@@ -78,6 +78,10 @@ static s32 platform_flags(const Platform *p) {
     flags = G64_FORGE_MOVABLE;
     if (!p->motion && upright(p))
         flags |= G64_FORGE_TURNABLE;
+    if (p->path)
+        flags |= G64_FORGE_PATH;
+    if (p->flags & 0x20000)
+        flags |= G64_FORGE_STATIC;
     return flags;
 }
 

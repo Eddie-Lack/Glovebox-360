@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps instances-build instances crossbuild-build crossbuild solosave startscreen regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge instances-build instances crossbuild-build crossbuild solosave startscreen regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -515,9 +515,27 @@ bots: bots-build
 	    "$$GLOVER_ROM" $$(echo $$run | tr , ' ') | tr -d '\r' >> build/tests/bots-windows.out; done
 	cmp build/tests/bots.out build/tests/bots-windows.out
 
+# The Forge's edits with the real game (tests/rom/forge.c), on Linux and under Wine; the outputs must be equal (needs
+# the ROM in GLOVER_ROM).
+FORGE_ROM_SRC := tests/rom/forge.c src/client/instances.c src/client/imsg.c src/client/forge.c \
+                 src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
+forge-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/forge $(FORGE_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/forge.exe $(FORGE_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+forge: forge-build
+	build/tests/forge "$$GLOVER_ROM" > build/tests/forge.out || { cat build/tests/forge.out; exit 1; }
+	tail -1 build/tests/forge.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/forge.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/forge-windows.out
+	cmp build/tests/forge.out build/tests/forge-windows.out
+
 # Players moving between instances of the real game (tests/rom/instances.c), on Linux and under Wine; the outputs must
 # be equal (needs the ROM in GLOVER_ROM).
-INSTANCES_SRC := tests/rom/instances.c src/client/instances.c src/client/imsg.c src/client/freecam.c src/rollback/engine_game.c \
+INSTANCES_SRC := tests/rom/instances.c src/client/instances.c src/client/imsg.c src/client/forge.c src/client/freecam.c src/rollback/engine_game.c \
                  src/rollback/rollback.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
                  $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  weemitt/src/port/statehash.c
@@ -602,6 +620,28 @@ build/tests/freecam_test: tests/net/freecam_test.c src/client/freecam.c src/clie
 build/tests/freecam_test.exe: tests/net/freecam_test.c src/client/freecam.c src/client/freecam.h
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/freecam_test.c src/client/freecam.c -lm
+
+# The Forge's messages, host side and history, and its edit camera, without the game (tests/net/forge_test.c,
+# tests/net/editcam_test.c).
+build/tests/forge_test: tests/net/forge_test.c src/client/forge.c src/client/forge.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/forge_test.c src/client/forge.c -lm
+
+build/tests/forge_test.exe: tests/net/forge_test.c src/client/forge.c src/client/forge.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/forge_test.c src/client/forge.c -lm
+
+build/tests/editcam_test: tests/net/editcam_test.c src/client/editcam.c src/client/editcam.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/editcam_test.c src/client/editcam.c -lm
+
+build/tests/editcam_test.exe: tests/net/editcam_test.c src/client/editcam.c src/client/editcam.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/editcam_test.c src/client/editcam.c -lm
+
+build/tests/forge_fuzz: tests/fuzz/forge_fuzz.c src/client/forge.c src/client/forge.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/forge_fuzz.c src/client/forge.c
 
 # The sound reader against the sound table, without the game (tests/net/sound_test.c).
 build/tests/sound_test: tests/net/sound_test.c src/client/sound.c src/client/sound.h weemitt/src/port/soundtable.c \
@@ -778,7 +818,8 @@ build/tests/rollback_fuzz: tests/fuzz/rollback_fuzz.c $(ROLLBACK_DEPS)
 # host to a joiner, the level file check, the bank check and the scripts' sandbox.
 test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build/tests/sound_test build/tests/seal_test \
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
-        build/tests/packsend_test build/tests/mouselook_test build/tests/freecam_test
+        build/tests/packsend_test build/tests/mouselook_test build/tests/freecam_test build/tests/forge_test \
+        build/tests/editcam_test
 	@mkdir -p build/tests/pack-linux
 	build/tests/pack_test build/tests/pack-linux tests/fixtures/cube.models.bin > build/tests/pack_test.out || { cat build/tests/pack_test.out; exit 1; }
 	tail -1 build/tests/pack_test.out
@@ -809,6 +850,10 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/mouselook_test.out
 	build/tests/freecam_test > build/tests/freecam_test.out || { cat build/tests/freecam_test.out; exit 1; }
 	tail -1 build/tests/freecam_test.out
+	build/tests/forge_test > build/tests/forge_test.out || { cat build/tests/forge_test.out; exit 1; }
+	tail -1 build/tests/forge_test.out
+	build/tests/editcam_test > build/tests/editcam_test.out || { cat build/tests/editcam_test.out; exit 1; }
+	tail -1 build/tests/editcam_test.out
 
 # The same tests, except the sound reader's, as a Windows program under Wine. Its offline hash must equal the Linux
 # program's.
@@ -869,7 +914,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
-FUZZ_TARGETS := fuzz-bankcheck fuzz-fla2 fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
+FUZZ_TARGETS := fuzz-bankcheck fuzz-fla2 fuzz-forge fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
     fuzz-session
 fuzz: $(FUZZ_TARGETS)
 
@@ -881,6 +926,9 @@ fuzz-bankcheck: build/tests/bankcheck_fuzz
 fuzz-fla2: build/tests/fla2_fuzz
 	@mkdir -p build/fuzz-corpus-fla2
 	build/tests/fla2_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4000 build/fuzz-corpus-fla2
+fuzz-forge: build/tests/forge_fuzz
+	@mkdir -p build/fuzz-corpus-forge
+	build/tests/forge_fuzz -max_total_time=$(FUZZ_TIME) -max_len=600 build/fuzz-corpus-forge
 fuzz-levcheck: build/tests/levcheck_fuzz
 	@mkdir -p build/fuzz-corpus-levcheck
 	build/tests/levcheck_fuzz -max_total_time=$(FUZZ_TIME) -max_len=2000 build/fuzz-corpus-levcheck

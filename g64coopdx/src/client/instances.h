@@ -23,6 +23,7 @@
  *   logack  0x04, instance (u8), join frame (u32), frames received (u32)              player to host
  *   ready   0x05, unused (u8): a player who's in the session and in no instance asks for one. The host puts
  *           them in the instance of the session's first level and answers with a move.   player to host
+ *   forge   0x06 and forgeack 0x07: the Forge's edits and the host's answers (forge.h)
  * Every message is checked before use: lengths, counts, players, instance numbers, frames.
  *
  * Progress made in one instance reaches the others as a session event (imsg.h, G64_EVENT_PROGRESS) on a confirmed
@@ -38,6 +39,7 @@
 #include "../rollback/rollback.h"
 
 #include "imsg.h"
+#include "forge.h"
 
 /* Sends one message: the host to player to; a player to the host (to is 0). */
 typedef void (*g64_isend_fn)(void *user, int to, const uint8_t *data, size_t len);
@@ -128,6 +130,12 @@ int g64_iclient_step(g64_iclient *c, rb_input local);
 int g64_iclient_set_input_delay(g64_iclient *c, int frames);
 /* For checks: fn is called with each final frame of the local game (confirmed and run on confirmed inputs). */
 void g64_iclient_on_final(g64_iclient *c, g64_final_fn fn, void *user);
+/* The Forge (forge.h): sends one forge message of the local player to the host, and gives the host's
+ * acknowledgments to fn. g64_iclient_forge_send returns 0, or -1 while the player has no game, or for a message that
+ * isn't one for the player's instance. */
+typedef void (*g64_forge_ack_fn)(void *user, const g64_forge_ack *ack);
+void g64_iclient_on_forge_ack(g64_iclient *c, g64_forge_ack_fn fn, void *user);
+int g64_iclient_forge_send(g64_iclient *c, const uint8_t *data, size_t len);
 /* The local player's instance number. */
 int g64_iclient_instance(const g64_iclient *c);
 /* 1 while the player moves to another instance (the game is being built). */

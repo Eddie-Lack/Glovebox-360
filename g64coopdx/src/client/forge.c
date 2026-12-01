@@ -1,0 +1,519 @@
+/* The Forge's edits on the network (forge.h). */
+#include "forge.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static void put16(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+}
+
+static uint32_t get16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
+
+/* A float travels as its 32 bits (IEEE 754), low byte first. */
+static void putf(uint8_t *p, float f) {
+    uint32_t v;
+    memcpy(&v, &f, 4);
+    put16(p, v);
+    put16(p + 2, v >> 16);
+}
+
+static float getf(const uint8_t *p) {
+    uint32_t v = get16(p) | get16(p + 2) << 16;
+    float f;
+    memcpy(&f, &v, 4);
+    return f;
+}
+
+/* 1 for a number between -limit and limit. NaN and the infinities fail. */
+static int within(float v, float limit) { return v >= -limit && v <= limit; }
+
+int g64_forge_edit_valid(const g64_forge_edit *e) {
+    if (e->player >= 16)
+        return 0;
+    switch (e->op) {
+    case G64_FORGE_ENTER:
+        return e->ref == 0 && e->v[0] == 0 && e->v[1] == 0 && e->v[2] == 0;
+    case G64_FORGE_LEAVE:
+        return e->ref == 0 && within(e->v[0], G64_FORGE_COORD) && within(e->v[1], G64_FORGE_COORD) &&
+               within(e->v[2], G64_FORGE_COORD);
+    case G64_FORGE_MOVE:
+        return (e->ref >> 12) < G64_FORGE_KINDS && within(e->v[0], G64_FORGE_COORD) &&
+               within(e->v[1], G64_FORGE_COORD) && within(e->v[2], G64_FORGE_COORD);
+    case G64_FORGE_TURN: {
+        float len;
+        if ((e->ref >> 12) >= G64_FORGE_KINDS || !within(e->v[0], 1.0f) || !within(e->v[1], 1.0f) ||
+            !within(e->v[2], 6.2832f))
+            return 0;
+        len = e->v[0] * e->v[0] + e->v[1] * e->v[1];
+        return len > 0.999f && len < 1.001f;
+    }
+    default:
+        return 0;
+    }
+}
+
+/* The bytes of an op's fields. */
+static size_t op_size(int op) {
+    switch (op) {
+    case G64_FORGE_ENTER: return 0;
+    case G64_FORGE_LEAVE: return 12;
+    case G64_FORGE_MOVE:
+    case G64_FORGE_TURN: return 14;
+    default: return (size_t)-1;
+    }
+}
+
+static void write_fields(uint8_t *d, const g64_forge_edit *e) {
+    if (e->op == G64_FORGE_LEAVE) {
+        putf(d, e->v[0]);
+        putf(d + 4, e->v[1]);
+        putf(d + 8, e->v[2]);
+    } else if (e->op == G64_FORGE_MOVE || e->op == G64_FORGE_TURN) {
+        put16(d, e->ref);
+        putf(d + 2, e->v[0]);
+        putf(d + 6, e->v[1]);
+        putf(d + 10, e->v[2]);
+    }
+}
+
+static void read_fields(const uint8_t *d, g64_forge_edit *e) {
+    e->ref = 0;
+    e->v[0] = e->v[1] = e->v[2] = 0;
+    if (e->op == G64_FORGE_LEAVE) {
+        e->v[0] = getf(d);
+        e->v[1] = getf(d + 4);
+        e->v[2] = getf(d + 8);
+    } else if (e->op == G64_FORGE_MOVE || e->op == G64_FORGE_TURN) {
+        e->ref = (uint16_t)get16(d);
+        e->v[0] = getf(d + 2);
+        e->v[1] = getf(d + 6);
+        e->v[2] = getf(d + 10);
+    }
+}
+
+size_t g64_write_forge(uint8_t *d, const g64_forge_msg *m) {
+    d[0] = G64_IMSG_FORGE;
+    d[1] = m->instance;
+    put16(d + 2, m->seq);
+    d[4] = m->edit.op;
+    d[5] = m->flags;
+    put16(d + 6, m->expect);
+    write_fields(d + 8, &m->edit);
+    return 8 + op_size(m->edit.op);
+}
+
+int g64_parse_forge(const uint8_t *d, size_t len, g64_forge_msg *out) {
+    g64_forge_msg m;
+    if (!d || len < 8 || len > G64_FORGE_MSG_MAX || d[0] != G64_IMSG_FORGE)
+        return -1;
+    memset(&m, 0, sizeof m);
+    m.instance = d[1];
+    m.seq = (uint16_t)get16(d + 2);
+    m.edit.op = d[4];
+    m.flags = d[5];
+    m.expect = (uint16_t)get16(d + 6);
+    if (op_size(m.edit.op) == (size_t)-1 || len != 8 + op_size(m.edit.op) || (m.flags & ~G64_FORGE_UNDO) != 0)
+        return -1;
+    /* Only a move or a turn can be undone, and only an undo names a version. */
+    if ((m.flags & G64_FORGE_UNDO) ? (m.edit.op != G64_FORGE_MOVE && m.edit.op != G64_FORGE_TURN) : m.expect != 0)
+        return -1;
+    read_fields(d + 8, &m.edit);
+    if (!g64_forge_edit_valid(&m.edit))
+        return -1;
+    *out = m;
+    return 0;
+}
+
+size_t g64_write_forge_ack(uint8_t *d, const g64_forge_ack *a) {
+    d[0] = G64_IMSG_FORGEACK;
+    d[1] = a->instance;
+    put16(d + 2, a->seq);
+    d[4] = a->result;
+    put16(d + 5, a->version);
+    return G64_FORGE_ACK_SIZE;
+}
+
+int g64_parse_forge_ack(const uint8_t *d, size_t len, g64_forge_ack *out) {
+    if (!d || len != G64_FORGE_ACK_SIZE || d[0] != G64_IMSG_FORGEACK || d[4] > G64_FORGE_NOTHING)
+        return -1;
+    out->instance = d[1];
+    out->seq = (uint16_t)get16(d + 2);
+    out->result = d[4];
+    out->version = (uint16_t)get16(d + 5);
+    return 0;
+}
+
+size_t g64_write_forge_event(uint8_t *d, const g64_forge_edit *e) {
+    d[0] = G64_EVENT_FORGE;
+    d[1] = (uint8_t)(e->op << 4 | (e->player & 15));
+    write_fields(d + 2, e);
+    return 2 + op_size(e->op);
+}
+
+int g64_parse_forge_event(const uint8_t *d, size_t len, g64_forge_edit *out) {
+    g64_forge_edit e;
+    if (!d || len < 2 || len > G64_FORGE_EVENT_MAX || d[0] != G64_EVENT_FORGE)
+        return -1;
+    memset(&e, 0, sizeof e);
+    e.op = d[1] >> 4;
+    e.player = d[1] & 15;
+    if (op_size(e.op) == (size_t)-1 || len != 2 + op_size(e.op))
+        return -1;
+    read_fields(d + 2, &e);
+    if (!g64_forge_edit_valid(&e))
+        return -1;
+    *out = e;
+    return 0;
+}
+
+/* ---- The host's side */
+
+typedef struct {
+    int used;
+    g64_forge_msg msg;
+    uint32_t order;   /* the edits go on frames in the order they came */
+    uint32_t frame;   /* the frame the edit is on, plus 1, or 0 while it waits for one */
+    uint16_t version; /* the object's version after this edit */
+} host_edit;
+
+typedef struct {
+    int have;          /* last is set */
+    g64_forge_ack last; /* the newest acknowledgment: a repeated message gets it again */
+    host_edit edit;    /* the player's one waiting edit */
+} host_player;
+
+struct g64_forge_host {
+    uint8_t instance;
+    uint32_t order;
+    host_player player[16];
+    uint16_t version[G64_FORGE_KINDS * G64_FORGE_INDEXES];
+};
+
+g64_forge_host *g64_forge_host_new(uint8_t instance) {
+    g64_forge_host *h = calloc(1, sizeof *h);
+    if (h)
+        h->instance = instance;
+    return h;
+}
+
+void g64_forge_host_free(g64_forge_host *h) { free(h); }
+
+uint16_t g64_forge_host_version(const g64_forge_host *h, uint16_t ref) {
+    return (ref >> 12) < G64_FORGE_KINDS ? h->version[ref] : 0;
+}
+
+static int answer(g64_forge_host *h, int to, uint16_t seq, int result, uint16_t version, g64_forge_reply *reply) {
+    host_player *p = &h->player[to];
+    p->have = 1;
+    p->last.instance = h->instance;
+    p->last.seq = seq;
+    p->last.result = (uint8_t)result;
+    p->last.version = version;
+    reply->to = to;
+    reply->ack = p->last;
+    return 1;
+}
+
+int g64_forge_host_receive(g64_forge_host *h, int from, const g64_forge_msg *m, g64_forge_reply *reply) {
+    host_player *p;
+    int changes;
+    if (!h || !m || !reply || from < 0 || from >= 16 || m->instance != h->instance)
+        return 0;
+    p = &h->player[from];
+    /* The edit that waits, sent again: its answer comes when its frame is final. */
+    if (p->edit.used)
+        return 0;
+    if (p->have) {
+        uint16_t ahead = (uint16_t)(m->seq - p->last.seq);
+        if (ahead == 0) {
+            /* The player didn't get the acknowledgment. */
+            reply->to = from;
+            reply->ack = p->last;
+            return 1;
+        }
+        if (ahead >= 0x8000)
+            return 0; /* an old message */
+    }
+    if (!g64_forge_edit_valid(&m->edit) || (m->flags & ~G64_FORGE_UNDO) != 0)
+        return answer(h, from, m->seq, G64_FORGE_REFUSED, 0, reply);
+    changes = m->edit.op == G64_FORGE_MOVE || m->edit.op == G64_FORGE_TURN;
+    if (m->flags & G64_FORGE_UNDO) {
+        if (!changes)
+            return answer(h, from, m->seq, G64_FORGE_REFUSED, 0, reply);
+        /* Someone changed the object after the edit that this undo or redo takes back. */
+        if (h->version[m->edit.ref] != m->expect)
+            return answer(h, from, m->seq, G64_FORGE_CHANGED, h->version[m->edit.ref], reply);
+    }
+    p->edit.used = 1;
+    p->edit.msg = *m;
+    p->edit.msg.edit.player = (uint8_t)from;
+    p->edit.order = h->order++;
+    p->edit.frame = 0;
+    p->edit.version = changes ? ++h->version[m->edit.ref] : 0;
+    return 0;
+}
+
+static host_edit *first_waiting(const g64_forge_host *h) {
+    const host_edit *best = NULL;
+    int p;
+    for (p = 0; p < 16; p++) {
+        const host_edit *e = &h->player[p].edit;
+        /* The counter wraps: the oldest is the one furthest behind the next number. */
+        if (e->used && e->frame == 0 && (!best || h->order - e->order > h->order - best->order))
+            best = e;
+    }
+    return (host_edit *)best;
+}
+
+int g64_forge_host_next(const g64_forge_host *h, g64_forge_edit *out) {
+    const host_edit *e = h ? first_waiting(h) : NULL;
+    if (!e)
+        return 0;
+    *out = e->msg.edit;
+    return 1;
+}
+
+void g64_forge_host_placed(g64_forge_host *h, uint32_t frame) {
+    host_edit *e = h ? first_waiting(h) : NULL;
+    if (e)
+        e->frame = frame + 1;
+}
+
+int g64_forge_host_final(g64_forge_host *h, uint32_t frame, int ok, g64_forge_reply *reply) {
+    int p;
+    if (!h)
+        return 0;
+    for (p = 0; p < 16; p++) {
+        host_edit *e = &h->player[p].edit;
+        if (e->used && e->frame == frame + 1) {
+            e->used = 0;
+            return answer(h, p, e->msg.seq, ok ? G64_FORGE_DONE : G64_FORGE_NOTHING, e->version, reply);
+        }
+    }
+    return 0;
+}
+
+void g64_forge_host_drop(g64_forge_host *h, int player) {
+    if (h && player >= 0 && player < 16)
+        memset(&h->player[player], 0, sizeof h->player[player]);
+}
+
+/* ---- The player's side */
+
+void g64_forge_client_reset(g64_forge_client *c) {
+    memset(c, 0, sizeof *c);
+    c->nextId = 1;
+    c->enterResult = c->leaveResult = c->undoResult = -1;
+}
+
+int g64_forge_client_busy(const g64_forge_client *c) { return c->flying || c->waitingCount > 0; }
+
+static g64_forge_out *append(g64_forge_client *c) {
+    g64_forge_out *o;
+    if (c->waitingCount >= G64_FORGE_WAITING)
+        return NULL;
+    o = &c->waiting[c->waitingCount++];
+    memset(o, 0, sizeof *o);
+    return o;
+}
+
+int g64_forge_client_enter(g64_forge_client *c) {
+    g64_forge_out *o = append(c);
+    if (!o)
+        return 0;
+    o->msg.edit.op = G64_FORGE_ENTER;
+    return 1;
+}
+
+int g64_forge_client_leave(g64_forge_client *c, const float at[3]) {
+    g64_forge_out *o;
+    g64_forge_client_close(c);
+    o = append(c);
+    if (!o)
+        return 0;
+    o->msg.edit.op = G64_FORGE_LEAVE;
+    memcpy(o->msg.edit.v, at, sizeof o->msg.edit.v);
+    return 1;
+}
+
+void g64_forge_client_close(g64_forge_client *c) {
+    if (c->undoCount > 0)
+        c->undo[c->undoCount - 1].open = 0;
+}
+
+static g64_forge_step *find_step(g64_forge_step *list, int count, uint32_t id) {
+    int i;
+    for (i = 0; i < count; i++)
+        if (list[i].id == id)
+            return &list[i];
+    return NULL;
+}
+
+static void remove_step(g64_forge_step *list, int *count, g64_forge_step *s) {
+    int i = (int)(s - list);
+    memmove(&list[i], &list[i + 1], sizeof *s * (size_t)(*count - i - 1));
+    (*count)--;
+}
+
+static g64_forge_step *push_step(g64_forge_step *list, int *count) {
+    if (*count == G64_FORGE_HISTORY) {
+        /* The oldest step goes. */
+        memmove(&list[0], &list[1], sizeof list[0] * (G64_FORGE_HISTORY - 1));
+        (*count)--;
+    }
+    memset(&list[*count], 0, sizeof list[0]);
+    return &list[(*count)++];
+}
+
+int g64_forge_client_edit(g64_forge_client *c, int op, uint16_t ref, const float before[3], const float after[3]) {
+    g64_forge_step *s = c->undoCount > 0 ? &c->undo[c->undoCount - 1] : NULL;
+    g64_forge_out *o;
+    if (op != G64_FORGE_MOVE && op != G64_FORGE_TURN)
+        return 0;
+    if (s && s->open && s->op == op && s->ref == ref) {
+        /* The drag goes on. Its edit that has not gone out takes the new value. */
+        o = c->waitingCount > 0 ? &c->waiting[c->waitingCount - 1] : NULL;
+        if (!o || o->kind != 0 || o->step != s->id) {
+            o = append(c);
+            if (!o)
+                return 0;
+            s->pending++;
+        }
+    } else {
+        o = append(c);
+        if (!o)
+            return 0;
+        g64_forge_client_close(c);
+        s = push_step(c->undo, &c->undoCount);
+        s->id = c->nextId++;
+        s->op = (uint8_t)op;
+        s->ref = ref;
+        memcpy(s->before, before, sizeof s->before);
+        s->open = 1;
+        s->pending = 1;
+        /* A new edit ends what could be done again. */
+        c->redoCount = 0;
+    }
+    memcpy(s->after, after, sizeof s->after);
+    o->kind = 0;
+    o->step = s->id;
+    o->msg.flags = 0;
+    o->msg.expect = 0;
+    o->msg.edit.op = (uint8_t)op;
+    o->msg.edit.ref = ref;
+    memcpy(o->msg.edit.v, after, sizeof o->msg.edit.v);
+    return 1;
+}
+
+/* 1 while an undo or a redo is on its way or waits. */
+static int undoing(const g64_forge_client *c) {
+    int i;
+    if (c->flying && c->flight.kind != 0)
+        return 1;
+    for (i = 0; i < c->waitingCount; i++)
+        if (c->waiting[i].kind != 0)
+            return 1;
+    return 0;
+}
+
+static int queue_undo(g64_forge_client *c, const g64_forge_step *s, int kind) {
+    g64_forge_out *o;
+    if (s->pending || undoing(c))
+        return 0;
+    o = append(c);
+    if (!o)
+        return 0;
+    o->kind = (uint8_t)kind;
+    o->step = s->id;
+    o->msg.flags = G64_FORGE_UNDO;
+    o->msg.expect = s->version;
+    o->msg.edit.op = s->op;
+    o->msg.edit.ref = s->ref;
+    memcpy(o->msg.edit.v, kind == 1 ? s->before : s->after, sizeof o->msg.edit.v);
+    return 1;
+}
+
+int g64_forge_client_undo(g64_forge_client *c) {
+    if (c->undoCount == 0)
+        return 0;
+    g64_forge_client_close(c);
+    return queue_undo(c, &c->undo[c->undoCount - 1], 1);
+}
+
+int g64_forge_client_redo(g64_forge_client *c) {
+    if (c->redoCount == 0)
+        return 0;
+    return queue_undo(c, &c->redo[c->redoCount - 1], 2);
+}
+
+size_t g64_forge_client_tick(g64_forge_client *c, uint8_t instance, uint8_t *out) {
+    if (!c->flying) {
+        if (c->waitingCount == 0)
+            return 0;
+        c->flight = c->waiting[0];
+        memmove(&c->waiting[0], &c->waiting[1], sizeof c->waiting[0] * (size_t)(c->waitingCount - 1));
+        c->waitingCount--;
+        c->flying = 1;
+        c->since = 0;
+        c->seq++;
+        c->flight.msg.seq = c->seq;
+        c->flight.msg.instance = instance;
+        return g64_write_forge(out, &c->flight.msg);
+    }
+    if (++c->since >= G64_FORGE_RESEND) {
+        c->since = 0;
+        return g64_write_forge(out, &c->flight.msg);
+    }
+    return 0;
+}
+
+int g64_forge_client_ack(g64_forge_client *c, const g64_forge_ack *a) {
+    g64_forge_out *f = &c->flight;
+    g64_forge_step *s;
+    if (!c->flying || a->seq != f->msg.seq || a->instance != f->msg.instance)
+        return 0;
+    c->flying = 0;
+    if (f->msg.edit.op == G64_FORGE_ENTER)
+        c->enterResult = a->result;
+    else if (f->msg.edit.op == G64_FORGE_LEAVE)
+        c->leaveResult = a->result;
+    if (f->kind == 0 && f->step) {
+        s = find_step(c->undo, c->undoCount, f->step);
+        if (s) {
+            if (s->pending)
+                s->pending--;
+            if (a->result == G64_FORGE_DONE)
+                s->version = a->version;
+            else if (!s->pending && !s->open)
+                remove_step(c->undo, &c->undoCount, s); /* the edit didn't happen: there is nothing to undo */
+            else
+                s->version = a->version;
+        }
+    } else if (f->kind == 1) {
+        c->undoResult = a->result;
+        s = find_step(c->undo, c->undoCount, f->step);
+        if (s && a->result == G64_FORGE_DONE) {
+            g64_forge_step moved = *s;
+            moved.version = a->version;
+            remove_step(c->undo, &c->undoCount, s);
+            *push_step(c->redo, &c->redoCount) = moved;
+        } else if (s) {
+            /* A step that can't be undone leaves the history: the steps before it can still be undone. */
+            remove_step(c->undo, &c->undoCount, s);
+        }
+    } else if (f->kind == 2) {
+        c->undoResult = a->result;
+        s = find_step(c->redo, c->redoCount, f->step);
+        if (s && a->result == G64_FORGE_DONE) {
+            g64_forge_step moved = *s;
+            moved.version = a->version;
+            remove_step(c->redo, &c->redoCount, s);
+            *push_step(c->undo, &c->undoCount) = moved;
+        } else if (s) {
+            remove_step(c->redo, &c->redoCount, s);
+        }
+    }
+    return 1;
+}

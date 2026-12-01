@@ -1,5 +1,6 @@
 /* Instances (instances.h). */
 #include "instances.h"
+#include "forge.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -67,11 +68,44 @@ void G64LuaSetSession(int key, unsigned value);
 void G64SetScriptSession(const unsigned *values);
 int G64LuaRequests(int out[][2], int max);
 
+/* The Forge's edits in the game (weemitt's g64forge.h). */
+int G64ForgePark(int player);
+int G64ForgeUnpark(int player, float x, float y, float z);
+int G64ForgeMove(int player, uint16_t ref, float x, float y, float z);
+int G64ForgeTurn(int player, uint16_t ref, float qy, float qw, float yaw);
+/* What the game did with the last Forge event: 1 done, 0 nothing, -1 before any. The host reads it right after the
+   frame of an edit it placed ran on the instance's reference game (host_on_final). */
+static int forgeDone = -1;
+
+static void apply_forge(const g64_forge_edit *e) {
+    switch (e->op) {
+    case G64_FORGE_ENTER:
+        forgeDone = G64ForgePark(e->player) != 0;
+        break;
+    case G64_FORGE_LEAVE:
+        forgeDone = G64ForgeUnpark(e->player, e->v[0], e->v[1], e->v[2]) != 0;
+        break;
+    case G64_FORGE_MOVE:
+        forgeDone = G64ForgeMove(e->player, e->ref, e->v[0], e->v[1], e->v[2]) != 0;
+        break;
+    case G64_FORGE_TURN:
+        forgeDone = G64ForgeTurn(e->player, e->ref, e->v[0], e->v[1], e->v[2]) != 0;
+        break;
+    default:
+        forgeDone = 0;
+    }
+}
+
 static void apply_event(const uint8_t *data, size_t len) {
     g64_progress p;
     G64Save s;
     int player;
     uint32_t glove, ball;
+    g64_forge_edit edit;
+    if (g64_parse_forge_event(data, len, &edit) == 0) {
+        apply_forge(&edit);
+        return;
+    }
     if (g64_parse_script_event(data, len, &player, &glove) == 0) {
         G64LuaSetSession(player, glove);
         return;
@@ -211,6 +245,8 @@ typedef struct inst {
                          not replace */
     uint32_t values[G64_SCRIPT_KEYS]; /* the scripts' values the instance has: its start's, then the events' */
     int next_key;                     /* the key the next script event starts looking at */
+    g64_forge_host *forge;            /* the Forge's waiting edits and versions, made at the first edit */
+    uint32_t forge_frame;             /* the frame the instance's last Forge edit went on, plus 1, or 0 */
     int world;        /* the session's world as the instance has it */
 } inst;
 
@@ -313,6 +349,14 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
     int k;
     if (h->on_final)
         h->on_final(h->final_user, i->id, frame, state);
+    if (i->forge_frame == frame + 1) {
+        /* This frame carried a Forge edit: its player learns what the game did. */
+        g64_forge_reply reply;
+        uint8_t d[G64_FORGE_ACK_SIZE];
+        i->forge_frame = 0;
+        if (g64_forge_host_final(i->forge, frame, forgeDone == 1, &reply))
+            h->send(h->user, reply.to, d, g64_write_forge_ack(d, &reply.ack));
+    }
     for (k = 0; k < g64ExitCount && k < 16 && h->exit_count < MAX_PENDING; k++) {
         h->exits[h->exit_count].slot = (int)(i - h->inst);
         h->exits[h->exit_count].r = g64Exits[k];
@@ -396,6 +440,7 @@ static void free_instance(g64_ihost *h, int i) {
     h->mismatches += rb_host_hash_mismatches(in->host);
     rb_host_free(in->host);
     rb_engine_game_free(in->game);
+    g64_forge_host_free(in->forge);
     free(in->log);
     free(in->log_event);
     memset(in, 0, sizeof *in);
@@ -476,6 +521,7 @@ static void leave_instance(g64_ihost *h, int p) {
     if (s < 0)
         return;
     rb_host_set_present(h->inst[s].host, p, 0);
+    g64_forge_host_drop(h->inst[s].forge, p);
     h->where[p] = -1;
     if (members_of(h, s) == 0)
         free_instance(h, s);
@@ -672,8 +718,10 @@ void g64_ihost_tick(g64_ihost *h) {
     h->clock++;
     h->exit_count = 0;
     for (i = 0; i < G64_MAX_INSTANCES; i++)
-        if (h->inst[i].used)
+        if (h->inst[i].used) {
+            forgeDone = -1;
             rb_host_tick(h->inst[i].host);
+        }
     /* The progress of every exit of this frame first: an exit to the hub then goes to the newest stage, even when the
        exit that made it comes later in the list. */
     for (i = 0; i < h->exit_count; i++)
@@ -745,6 +793,20 @@ void g64_ihost_tick(g64_ihost *h) {
             }
         if (p < h->players)
             continue;
+        {
+            /* A Forge edit that waits: the one that came first goes on this frame. A progress event doesn't
+               replace it. */
+            g64_forge_edit edit;
+            if (in->forge && g64_forge_host_next(in->forge, &edit)) {
+                if (rb_host_set_event(in->host, ev, g64_write_forge_event(ev, &edit)) == 0) {
+                    g64_forge_host_placed(in->forge, next);
+                    in->forge_frame = next + 1;
+                    in->event_frame = next + 1;
+                    in->event_colors = 1;
+                }
+                continue;
+            }
+        }
         /* A script's value that the instance doesn't have yet: one on a frame, the keys in turn. A key that changes
            often doesn't hold the others back. The event carries the value as it is now. */
         for (p = 0; p < G64_SCRIPT_KEYS; p++) {
@@ -796,6 +858,24 @@ int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
         if (s < 0 || h->inst[s].id != data[1])
             return 0;
         return rb_host_receive(h->inst[s].host, from, data + 2, len - 2);
+    case G64_IMSG_FORGE: {
+        g64_forge_msg m;
+        g64_forge_reply reply;
+        uint8_t d[G64_FORGE_ACK_SIZE];
+        inst *in;
+        if (g64_parse_forge(data, len, &m) != 0)
+            return -1;
+        s = h->where[from];
+        /* An edit for an instance the player has left is old: it is dropped. */
+        if (s < 0 || h->inst[s].id != m.instance)
+            return 0;
+        in = &h->inst[s];
+        if (!in->forge)
+            in->forge = g64_forge_host_new(in->id);
+        if (in->forge && g64_forge_host_receive(in->forge, from, &m, &reply))
+            h->send(h->user, reply.to, d, g64_write_forge_ack(d, &reply.ack));
+        return 0;
+    }
     case G64_IMSG_LOGACK: {
         uint8_t id;
         uint32_t join, have;
@@ -890,6 +970,8 @@ struct g64_iclient {
     uint64_t rollback_frames;
     g64_final_fn on_final;
     void *final_user;
+    g64_forge_ack_fn on_forge_ack;
+    void *forge_user;
 };
 
 static void client_final(void *user, uint32_t frame, const void *state) {
@@ -1047,6 +1129,14 @@ int g64_iclient_receive(g64_iclient *c, const uint8_t *data, size_t len) {
         if (c->moving || !c->rb || data[1] != c->id)
             return 0;
         return rb_client_receive(c->rb, data + 2, len - 2);
+    case G64_IMSG_FORGEACK: {
+        g64_forge_ack a;
+        if (g64_parse_forge_ack(data, len, &a) != 0)
+            return -1;
+        if (!c->moving && c->rb && a.instance == c->id && c->on_forge_ack)
+            c->on_forge_ack(c->forge_user, &a);
+        return 0;
+    }
     case G64_IMSG_MOVE: {
         g64_move mv;
         if (g64_parse_move(data, len, &mv) != 0 || mv.players != c->players)
@@ -1145,6 +1235,19 @@ int g64_iclient_set_input_delay(g64_iclient *c, int frames) {
 void g64_iclient_on_final(g64_iclient *c, g64_final_fn fn, void *user) {
     c->on_final = fn;
     c->final_user = user;
+}
+
+void g64_iclient_on_forge_ack(g64_iclient *c, g64_forge_ack_fn fn, void *user) {
+    c->on_forge_ack = fn;
+    c->forge_user = user;
+}
+
+int g64_iclient_forge_send(g64_iclient *c, const uint8_t *data, size_t len) {
+    g64_forge_msg m;
+    if (c->moving || !c->rb || g64_parse_forge(data, len, &m) != 0 || m.instance != c->id)
+        return -1;
+    c->send(c->user, 0, data, len);
+    return 0;
 }
 
 int g64_iclient_instance(const g64_iclient *c) { return c->id; }

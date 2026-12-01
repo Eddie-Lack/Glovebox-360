@@ -27,11 +27,13 @@
 
 #define G64_FORGE_MOVABLE 1
 #define G64_FORGE_TURNABLE 2
+#define G64_FORGE_PATH 4   /* a platform that follows a path: its anchor is the first path point */
+#define G64_FORGE_STATIC 8 /* a platform whose collision faces the game built once */
 
 typedef struct G64ForgeObject {
     u16 ref;
     u8 kind;
-    u8 flags;      /* G64_FORGE_MOVABLE, G64_FORGE_TURNABLE */
+    u8 flags;      /* G64_FORGE_MOVABLE and the others */
     s32 type;      /* the actor's type (enum ActorType), a garib's or a pick-up's type */
     f32 anchor[3]; /* the place a move sets: one that the object's own motion doesn't change */
     f32 draw[3];   /* where the object is now */
