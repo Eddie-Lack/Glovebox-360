@@ -1,0 +1,29 @@
+# Build output
+build/
+
+# The ROM, in every byte order. Never commit it.
+*.z64
+*.v64
+*.n64
+*.rom
+*.bps
+
+# Files that hold the game's memory or data from the ROM. Never commit them.
+*.state
+*.savestate
+*.st
+*.dump
+*.eep
+*.sav
+*.rec
+
+# Secrets
+.env
+.env.*
+
+# A "go build" in server/ leaves its program here
+/server/server
+
+# Python caches
+__pycache__/
+*.pyc

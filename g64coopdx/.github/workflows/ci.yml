@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels the run it replaces. Runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  server:
+    name: Lobby server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache: false
+      - name: Format, vet and test the server; the loopback, UDP, session and relay tests
+        run: make test
+      - name: Build the program
+        run: make server
+      - name: Build the container image
+        run: make image VERSION="${GITHUB_SHA::12}"
+      - name: Run the image and ask it for its health
+        run: |
+          docker run -d --name lobby -p 8080:8080 g64coopdx-lobby
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS http://localhost:8080/healthz; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:8080/v1/info | grep '"placeholder":false'
+
+  game:
+    name: Game builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the compilers and SDL2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev g++-mingw-w64-x86-64
+      - name: Build the Linux headless game and the Windows library and test host
+        run: make crossbuild-build
+      - name: Build the brute forcer's engine and savestates at 64 bits, for Linux and Windows
+        run: make savestates
+      - name: Build the rollback test with the real game, for Linux and Windows (it runs only with the ROM)
+        run: make rollback-game-build
+      - name: Build the multi-player test, for Linux and Windows (it runs only with the ROM)
+        run: make twoplayers-build
+      - name: Build the online program for Linux
+        run: make client
+      - name: Check the Windows files
+        run: |
+          file weemitt/build/lib-windows64-stub/glover.dll | grep -q 'PE32+'
+          file weemitt/build/libhost-windows64/glover-host.exe | grep -q 'PE32+'
+
+  windows:
+    name: Rollback tests on Windows (Wine)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64 and Wine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 wine64
+      - name: Run the loopback tests on Linux and under Wine, and compare their hashes
+        run: |
+          wine=$(command -v wine64 || command -v wine || echo /usr/lib/wine/wine64)
+          make test-windows WINE64="$wine"
+
+  fuzz:
+    name: Fuzz the message parsers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache: false
+      - name: Install clang's sanitizer and fuzzer libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-rt-dev || sudo apt-get install -y clang libclang-rt-18-dev
+      - name: Fuzz each parser for 60 seconds, four at a time
+        run: make -j4 --output-sync=target fuzz FUZZ_TIME=60
+
+  publish:
+    name: Publish the lobby image
+    needs: server
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push to the GitHub container registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/g64coopdx-lobby"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --build-arg VERSION="${GITHUB_SHA::12}" \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            -t "$image:latest" -t "$image:${GITHUB_SHA::12}" server
+          docker push --all-tags "$image"

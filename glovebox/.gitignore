@@ -1,0 +1,12 @@
+# Game data: never commit the ROM or anything extracted or built from it
+*.z64
+*.v64
+*.n64
+*.bps
+*.lev
+# cargo's build folders
+/target/
+/target-*/
+# The developer tools' Python environment
+/.venv/
+__pycache__/
