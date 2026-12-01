@@ -1,0 +1,49 @@
+# Guide for agents
+
+Glovebox-360 builds the Glover Forge: an in-game, third-person level editor for Glover (N64, USA, NGVE), modeled on
+Halo: Reach's Forge. Read this file, then [docs/forge.md](docs/forge.md).
+
+The repository holds copies of two of the owner's repositories:
+
+| Folder | Copy of | Its own rules |
+| --- | --- | --- |
+| `g64coopdx/` | [g64coopdx](https://github.com/Eddie-Lack/g64coopdx), with its copy of weemitt in `g64coopdx/weemitt/` | `g64coopdx/ROBOTS.md` (and `g64coopdx/weemitt/ROBOTS.md` below it) |
+| `glovebox/` | [Glovebox](https://github.com/Eddie-Lack/Glovebox) | `glovebox/ROBOTS.md` |
+
+`SOURCE` names the commit of each copy. The first commit holds the copies unchanged.
+
+## Rules
+
+- **Inside a copy, its own ROBOTS.md applies.** The rules below add to them.
+- **Never commit a ROM** or anything made from it: levels, banks, textures, sounds, memory dumps, savestates,
+  recordings that hold memory, save files. The program reads the player's own ROM.
+- **Never use leaked original source code**, the N64 SDK's source, or code from other ports or editors. The owner's
+  projects (weemitt, gloveworld, Glovebox, g64coopdx) may be used.
+- **The Forge lives in g64coopdx's game.** Game changes go in `g64coopdx/weemitt/`; online and session code in
+  `g64coopdx/src/`. Glovebox changes (reading and writing what the Forge makes) go in `glovebox/`.
+- **With the Forge off, the game plays as before.** `make regress` in `g64coopdx/` must show 0 differences. Its
+  baseline is this repository's first commit (`BASELINE_REF` in `g64coopdx/weemitt/tools/regress.py`). That
+  change belongs to this repository only: do not port it back.
+- **Every edit is a session event at a frame,** also with one player. The online game stays exact: two machines with
+  the same inputs and edits give the same state hash every frame, on Linux and Windows.
+- **Keep each change to a copy in its own commits,** with a message that names the copy. The changes are ported back
+  to the original repositories later: `git diff <first commit>..HEAD -- g64coopdx/` gives them as one patch.
+- **UI text:** labels and icons only. No tooltips, no hint lines and no advice in messages. List every new string in
+  the pull request.
+- Write all prose (docs, comments, commits, pull requests) in plain language (ISO 24495-1): short sentences, one idea
+  each, terms defined on first use. American English. No em dashes. No AI model names.
+- Do not end sentences with a purpose clause that explains why the preceding detail matters. State the fact and stop.
+- No `Co-Authored-By` lines and no session links in commits, pull requests or files.
+
+## Builds for playtesting
+
+`.github/workflows/forge.yml` builds the online program with the Forge for Windows and Linux on every push. A run
+started by hand with a version (such as `v0.1.0`) publishes a pre-release. The owner playtests the Windows build.
+
+## Everyday work
+
+```sh
+cd g64coopdx && make client          # the online program with the Forge (weemitt/build/studio64/weemitt-studio)
+cd g64coopdx && make test regress    # the tests without a ROM, then the logic against the baseline
+cd glovebox && cargo test --workspace
+```

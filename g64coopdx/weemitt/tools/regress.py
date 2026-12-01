@@ -31,7 +31,7 @@ OUT = ROOT / "build" / "regress"
 LEVELS = list(range(0, 48))
 # The commit whose logic is the reference. In g64coopdx it is the commit that added this copy of weemitt (weemitt's
 # de065e327c00, unchanged). An empty value means the repository's first commit.
-BASELINE_REF = "c592b7efa902907779c1f477ef7b5e236d37ff0b"
+BASELINE_REF = "2c60bb9e9ddacc78502a350e0b00404ff83b3b66"
 ATTRACT_FRAMES = 30000
 
 
