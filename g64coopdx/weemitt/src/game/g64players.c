@@ -229,6 +229,10 @@ static PTR32(G64Cave) globalCave;
 static PTR32(G64Slot) startSlot;
 /* The level has given its opening camera way to the normal one (G64ExtraPlayersStep). */
 static s32 ready;
+/* The Forge's parked players (below). */
+static u32 forgeParked;
+s32 G64ForgeParked(s32 player);
+static void forge_forget(s32 player);
 /* The players, by number, who came into this level after it started (G64AddPlayer). */
 static u32 cameLate;
 /* Online: where the first player's glove was on the level's first played frame, the level's start. A level's opening
@@ -855,6 +859,7 @@ static u32 ballKill;
 
 void G64ExtraPlayersFree(void) {
     texLoaded = 0;
+    forgeParked = 0;
     forget_ball_owners();
     forget_tips();
     forget_cameo();
@@ -976,6 +981,9 @@ void G64ExtraPlayersStep(void) {
     for (i = 1; i < slotCount; i++) {
         G64Slot *s = slots[i];
         if (!s)
+            continue;
+        /* A player in the Forge's edit mode has no part of the frame. */
+        if (G64ForgeParked(g64Member[i]))
             continue;
         swap_slot(s);
         /* Sounds made in this player's own update are theirs (the sound table, soundtable.h). */
@@ -1338,6 +1346,9 @@ void G64PlayerAction(s32 player, s32 action) {
         return;
     }
     if (action != G64_ACTION_CHECKPOINT)
+        return;
+    /* A player in the Forge's edit mode stays out of play. */
+    if (G64ForgeParked(player))
         return;
     if (i == 0) {
         h = &hand, b = &ball, c = &camera, ci = &cameraInfo.actor;
@@ -1785,11 +1796,13 @@ void G64StartPlayers(u32 present) {
     leaving = gone = 0;
     g64ExitCount = 0;
     framesRun = 0;
+    forgeParked = 0;
 }
 
 void G64RemovePlayer(s32 player) {
     s32 i = slot_of(player), j, blocks = 1;
     forget_tip(player);
+    forge_forget(player);
     if (cameoStarter == player + 1)
         cameoStarter = 0;
     {
@@ -3837,4 +3850,88 @@ void G64TestLoseBall(s32 player) {
         slot_ball_control(i)->loseTimer = 2;
 }
 
+/* The Forge's edit mode (g64forge.h): a parked player's glove and ball are out of play, far above the level, and the
+   game runs no part of the frame for them. forgeParked has a bit for each parked player, by number. */
+#include "g64forge.h"
+
+s32 G64ForgeParked(s32 player) {
+    return player >= 0 && player < G64_MAX_PLAYERS && ((forgeParked >> player) & 1);
+}
+
+s32 G64ForgeGlobalsParked(void) {
+    return forgeParked != 0 && ((forgeParked >> (g64Member[0] & (G64_MAX_PLAYERS - 1))) & 1);
+}
+
+static void forge_forget(s32 player) {
+    if (player >= 0 && player < G64_MAX_PLAYERS)
+        forgeParked &= ~(1u << player);
+}
+
+/* The player's glove, ball and cameras are in the globals for these two. */
+static void forge_shift(const Vec3 *d) {
+    shift_actor(&hand, d);
+    shift_actor(&ball, d);
+    shift_actor(&camera, d);
+    shift_actor(&cameraInfo.actor, d);
+}
+
+s32 G64ForgePark(s32 player) {
+    s32 i = slot_of(player);
+    Vec3 d;
+    s32 ok;
+    if (i < 0 || !g64Online || !ready || G64ForgeParked(player) || gameInfo.cameoActive || gamePaused
+        || !GameBeingPlayed() || (i > 0 && !slot_used(i)))
+        return 0;
+    if (i > 0)
+        swap_slot((G64Slot *)slots[i]);
+    /* A glove that is dying, that an enemy holds or that rides something stays in play. */
+    ok = !handControl.deathTimer && !handControl.attachedTo && !ballControl.enemy
+         && (hand.link == NULL || hand.link == &ball) && restarts[player].timer == 0
+         && (controlMethod == CONTROL_HAND || controlMethod == CONTROL_BALL);
+    if (ok) {
+        d.x = 0.0f;
+        d.y = G64_FORGE_PARK_LIFT;
+        d.z = 0.0f;
+        forge_shift(&d);
+        /* A platform waits for a ball or a glove that rests on it (MovePlatform). */
+        hand.obj->platform = NULL;
+        ball.obj->platform = NULL;
+        hand.obj->onGround = 0;
+        ball.obj->onGround = 0;
+        forgeParked |= 1u << player;
+    }
+    if (i > 0)
+        swap_slot((G64Slot *)slots[i]);
+    return ok;
+}
+
+s32 G64ForgeUnpark(s32 player, f32 x, f32 y, f32 z) {
+    s32 i = slot_of(player);
+    Vec3 d;
+    if (i < 0 || !G64ForgeParked(player) || (i > 0 && !slot_used(i)))
+        return 0;
+    if (i > 0)
+        swap_slot((G64Slot *)slots[i]);
+    d.x = x - hand.pos.x;
+    d.y = y - hand.pos.y;
+    d.z = z - hand.pos.z;
+    if (IsHandHoldingBall() || ball.link == &hand) {
+        forge_shift(&d);
+    } else {
+        /* A ball that was left behind comes back just above the glove, as after "Back to checkpoint". */
+        shift_actor(&hand, &d);
+        shift_actor(&camera, &d);
+        shift_actor(&cameraInfo.actor, &d);
+        d.x = x - ball.pos.x;
+        d.y = y + G64_BALL_DROP - ball.pos.y;
+        d.z = z - ball.pos.z;
+        shift_actor(&ball, &d);
+    }
+    forgeParked &= ~(1u << player);
+    if (i > 0)
+        swap_slot((G64Slot *)slots[i]);
+    return 1;
+}
+
 PORT_C_END
+

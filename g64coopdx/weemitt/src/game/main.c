@@ -6,6 +6,7 @@ PORT_C_BEGIN
 #include "nnsched.h"
 #include "game.h"
 #include "g64players.h"
+#include "g64forge.h"
 #include "soundtable.h"
 #include "camera.h"
 #include "maths.h"
@@ -1066,7 +1067,9 @@ void MainGameLoop(void) {
         EndTimer(0);
         UpdateFootprints();
     }
-    if (GameBeingPlayed() && !gamePaused) {
+    /* g64coopdx: a player in the Forge's edit mode has no part of the frame (g64forge.h). The test is always true
+       when nobody has used the Forge. */
+    if (GameBeingPlayed() && !gamePaused && !G64ForgeGlobalsParked()) {
         StartTimer(0, "Main");
         /* The logic that reads these two hit flags runs in ticks. A hit in any update of an original frame stays
            set until the first update of the next frame. */
@@ -1102,7 +1105,7 @@ void MainGameLoop(void) {
     soundtable_set_owner(g64Member[0]);
     if (!gamePaused) {
         if (GameBeingPlayed()) {
-            if (gameInfo.mode != 5) {
+            if (gameInfo.mode != 5 && !G64ForgeGlobalsParked()) {
                 ProcessInput();
                 BallworldInputFrame();
                 UpdateActorPositionDependencies();
