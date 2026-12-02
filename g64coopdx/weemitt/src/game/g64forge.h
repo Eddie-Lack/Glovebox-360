@@ -29,6 +29,25 @@
 #define G64_FORGE_TURNABLE 2
 #define G64_FORGE_PATH 4   /* a platform that follows a path: its anchor is the first path point */
 #define G64_FORGE_STATIC 8 /* a platform whose collision faces the game built once */
+#define G64_FORGE_DELETABLE 16
+
+/* The most objects of one kind that have a ref. An object's ref never changes and is never given again while the
+   level runs: a platform's, a garib's and a pick-up's index is the count of those made before it, and an enemy's is
+   its place in the game's table. */
+#define G64_FORGE_SLOTS 2048
+
+/* An object's state in the Forge. */
+#define G64_FORGE_LOCKED 1  /* no edit changes it until it is unlocked */
+#define G64_FORGE_DELETED 2 /* out of the level: hidden, and kept for an undo */
+#define G64_FORGE_ADDED 4   /* made by an edit, not by the level file */
+#define G64_FORGE_EDITED 8  /* an edit moved or turned it */
+
+/* What an add makes: the kind in the top 4 bits, as in a ref. The low 12 bits are, for a platform, the object's
+   place in the level's object banks; for an enemy, a garib or a pick-up, its type. */
+#define G64_FORGE_WHAT(kind, index) ((u16)(((kind) << 12) | (index)))
+#define G64_FORGE_NO_WHAT 0xFFF
+/* The most bytes of one object's tokens (G64ForgeTokens). */
+#define G64_FORGE_TOKENS_MAX 96
 
 typedef struct G64ForgeObject {
     u16 ref;
@@ -41,7 +60,19 @@ typedef struct G64ForgeObject {
     f32 qy, qw;    /* a platform's turn about the vertical axis, as a quaternion's y and w */
     f32 yaw;       /* an enemy's turn, in radians */
     char name[20];
+    u32 fileAt;    /* the offset in the level file of the token that made it, plus 1, or 0 */
+    u16 what;      /* what an add of the same thing names (G64_FORGE_WHAT) */
+    u8 state;      /* G64_FORGE_LOCKED and the others */
+    u8 tagged;     /* the level's puzzles may name it */
 } G64ForgeObject;
+
+/* One thing the palette offers. */
+typedef struct G64ForgeChoice {
+    u16 what;
+    u8 fits;       /* an add would be carried out now */
+    u8 pad;
+    char name[20];
+} G64ForgeChoice;
 
 /* Parks a player, by number. Returns 0, and changes nothing, for a player who isn't in play: not in this game,
    parked already, dying, held, in a cameo, or before the level's opening has ended. */
@@ -61,5 +92,44 @@ s32 G64ForgeTurn(s32 player, u16 ref, f32 qy, f32 qw, f32 yaw);
 /* The level's objects, for picking and the panel. They only read. */
 s32 G64ForgeObjects(G64ForgeObject *out, s32 max);
 s32 G64ForgeFind(u16 ref, G64ForgeObject *out);
+/* Every object that has a ref, the deleted ones too: for saving the level. */
+s32 G64ForgeAll(G64ForgeObject *out, s32 max);
+
+/* Locks or unlocks an object, for a parked player. A locked object is not moved, turned or deleted. Returns 0 when
+   nothing changed. */
+s32 G64ForgeLock(s32 player, u16 ref, s32 on);
+/* Takes an object out of the level, or brings a deleted one back. A deleted object keeps its ref and its memory:
+   the game no longer draws it, collides with it or runs it. */
+s32 G64ForgeDelete(s32 player, u16 ref);
+s32 G64ForgeRestore(s32 player, u16 ref);
+/* Adds an object at a place, for a parked player. Returns the new object's ref plus 1, or 0 when it doesn't fit:
+   the level's banks don't hold it, or the heap, the block list or a list of the game is too full. */
+s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z);
+/* 1 when G64ForgeAdd would add it now. It only reads. */
+s32 G64ForgeCanAdd(u16 what);
+/* What the palette offers of a kind. It only reads. */
+s32 G64ForgePalette(s32 kind, G64ForgeChoice *out, s32 max);
+/* The level file's tokens that make an object, without an end token: what G64ForgeAdd reads, and what a saved level
+   holds for an added object. yaw is a platform's or an enemy's turn in radians. Returns the bytes, or 0. */
+s32 G64ForgeTokens(u16 what, const f32 pos[3], f32 yaw, u8 *out, s32 max);
+/* A number of the Forge's own state (parked players, objects' states), for the hash that machines compare. 0 while
+   no edit has been made in the level. */
+u32 G64ForgeHash(void);
+
+/* The game tells the Forge what it makes and frees (platform.c, collect.c, parse.c). */
+void G64ForgeLevelStart(void);
+void G64ForgeParseAt(s32 at);
+void G64ForgePlatformsReset(void);
+void G64ForgePlatformMade(struct Platform *platform);
+void G64ForgePlatformGone(struct Platform *platform);
+void G64ForgePickupsReset(void);
+void G64ForgePickupMade(struct Collectable *pickup);
+void G64ForgePickupGone(struct Collectable *pickup);
+void G64ForgeEnemyMade(s32 index);
+void G64ForgeGaribsReset(void);
+void G64ForgeGaribMade(struct Garib *garib);
+/* 1 for a garib that an edit deleted (collect.c: a puzzle that drops a group leaves it out). */
+s32 G64ForgeGaribDeleted(struct Garib *garib);
+s32 G64ForgeEnemyDeleted(s32 index);
 
 #endif

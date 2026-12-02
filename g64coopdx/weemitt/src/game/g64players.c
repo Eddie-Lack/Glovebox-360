@@ -3859,6 +3859,19 @@ s32 G64ForgeParked(s32 player) {
     return player >= 0 && player < G64_MAX_PLAYERS && ((forgeParked >> player) & 1);
 }
 
+u32 G64ForgeParkedBits(void) {
+    return forgeParked;
+}
+
+/* 1 when a player holds the actor or is held by it. */
+s32 G64AnyPlayerHolds(Actor *a) {
+    s32 i;
+    for (i = 0; i == 0 || i < slotCount; i++)
+        if (slot_used(i) && slot_holds(i, a))
+            return 1;
+    return 0;
+}
+
 s32 G64ForgeGlobalsParked(void) {
     return forgeParked != 0 && ((forgeParked >> (g64Member[0] & (G64_MAX_PLAYERS - 1))) & 1);
 }
