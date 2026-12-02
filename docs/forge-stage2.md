@@ -128,10 +128,22 @@ it listed 86.
 
 `G64ForgeGround` walks a way in steps of 10 units and finds where it goes down through a floor, with the game's own
 look for the floor below a point (`Altitude`). The window asks it for the way from the camera along the view's
-middle, up to 1,500 units, and for the way from the picked object to the place beside it. The new object stands on
-the floor that the way met. Without one it stands at the way's end: 300 units ahead with nothing picked. A place
-under the level's water is raised over it. The function only reads, on the view's copy of the game. The place
-travels in the add's message.
+middle, up to 1,500 units, and for the way from the picked object's edge to the place beside it. The new object
+stands on the floor that the way met. Without one it stands at the way's end: 300 units ahead with nothing picked,
+and at most 60 units below the camera. A place under one of the level's waters is raised over it. The function only
+reads, on the view's copy of the game. The place travels in the add's message.
+
+- The way beside a picked object starts at the object's edge. The object's own faces are a floor too, and a way
+  from its middle put the copy on top of it.
+- Some seas are only drawn: Pirates 3 has no water in the game's list, and nothing to stand on under its sea. The
+  rule of 60 units keeps an add over such a sea in sight.
+
+### Levels without edit mode
+
+The game's opening and closing scenes (levels 46 and 47) run by a count of frames. A frame of the count makes
+objects that a later frame reads. A parked player held the opening in its level past frame 860, where the scene
+read a bullet that was not there, and the program stopped. `G64ForgePark` and `G64ForgeCanPark` refuse these two
+levels. The sweep found it.
 
 ## Deleting
 
@@ -379,15 +391,15 @@ Run on 2 December 2026, on Linux, with the ROM, after the fixes of the second ve
 | --- | --- |
 | `make regress` | 0 of 49 runs differ from the baseline |
 | `make test` | All pass. `forge_test`: 68 checks. `forgelev_test`: 13 checks |
-| `build/tests/forge ROM` (`make forge`, the Linux part) | 117 checks pass |
+| `build/tests/forge ROM` (`make forge`, the Linux part) | 119 checks pass |
 | Its stage 2 run, two players and a late joiner | 2,990 frames confirmed by each of 3 players, 0 desyncs, 0 hash mismatches |
 | Its save run | 48 of 48 levels come back with the same bytes. Pirates 3 with 11 changes is written, passes the checks, plays from the saved file with every object where the edits left it, and comes back the same when saved again |
-| Its safety run | The hub's chicken and the evil glove are not offered, and an add of one sent to the host does nothing. Boss level 40's 2 enemies can't be deleted. None of the exits of levels 6, 7 and 23 can be deleted. Pirates 3 takes 177 more platforms, then the game refuses, and the save with them plays from its file |
+| Its safety run | The hub's chicken and the evil glove are not offered, and an add of one sent to the host does nothing. Boss level 40's 2 enemies can't be deleted. None of the exits of levels 6, 7 and 23 can be deleted. Pirates 3 takes 177 more platforms, then the game refuses, and the save with them plays from its file. The place beside each of Pirates 3's 12 still platforms lies outside the platform. Of 289 ways down through Atlantis 1, 15 end under water and are raised over it |
 | Its travel run | None of the ROM's 48 levels may be sent with 1 or with 2,000 garibs added. Pirates 3 with half of its objects moved, and with all 123 that can be moved, is still made from level 22. The sample pack's level may be sent as it is, and with 500 garibs added |
-| `make forgesweep`, every row of the palette in every level | 191 checks pass. 1,698 rows are added in the levels where edit mode starts, with a playing glove beside them: the game plays on for 600 frames, no machine differs, and 45 saves with the adds play from their files with the objects that the edited game had. No run stops the program |
-| `tests/rom/forge_window.py` (`make forgewindow`) | 78 checks pass: the keys, the pad, the saved pack played, the refusals, a name with a y, an add on the ground, a host with a joiner through a local lobby, the PACK bar's mark, and which packs travel |
+| `make forgesweep`, every row of the palette in every level | 205 checks pass. All 1,725 rows of the 41 levels where edit mode starts are added, with a playing glove beside them: the game plays on for 600 frames, no machine differs, and 46 saves with the adds play from their files with the objects that the edited game had. No run stops the program |
+| `tests/rom/forge_window.py` (`make forgewindow`) | 79 checks pass: the keys, the pad, the saved pack played, the refusals, a name with a y, an add on the ground, a host with a joiner through a local lobby, the PACK bar's mark, SOLO below the gray START, and which packs travel |
 | `build/tests/instances ROM` | 121 checks pass, with the sample pack still sent to a joiner |
-| `tests/rom/startscreen.py` | 37 checks. One of them, "Leave, then Yes, closes the program", failed in 2 of 3 whole runs here and passed in 5 of 6 runs of its round alone, also with the sample pack's script as it was. It holds keys for 0.2 seconds at 20 frames a second |
+| `tests/rom/startscreen.py` | 37 checks pass in the last 2 whole runs. One check, "Leave, then Yes, closes the program", failed in the 2 whole runs before them. Its round alone passed in 11 of 12 runs with the sample pack's new script, and in 9 of 9 with the script as it was. The cause is not found |
 | `fuzz-forge`, 5 minutes | 14.6 million runs, no finding |
 | `fuzz-forgelev`, 5 minutes, twice | 21.0 and 26.0 million runs, no finding. The checker's crash file passes |
 | `build/tests/levcheck ROM` (`make levcheck`, the Linux part) | Passes: the check still reads every level as the parser does |
@@ -404,9 +416,10 @@ The palette in Pirates 3 offers 30 platforms, 12 enemies, 4 garibs and 9 pick-up
 
 | Levels | What happens |
 | --- | --- |
-| 14, 29, 39 | The game takes the players on to another level by itself before an edit can start |
-| 43, 44, 45 | Edit mode does not start |
-| 19, 34, 46, 47 | The game leaves the level by itself after a while. The rows are tried as far as each run goes |
+| 14, 39 | The game takes the players on to another level by itself before an edit can start, also when edit mode is asked for from the first frames |
+| 43, 44, 45 | Edit mode does not start: these are scenes |
+| 46, 47 | Edit mode does not start: the Forge refuses the opening and closing scenes ("Levels without edit mode") |
+| 19, 29, 34 | The game leaves the level by itself after a while. The sweep starts the level again for the next rows, until every row is tried: 18 runs in level 29 |
 
 A bonus level's game goes on to level 42 when the bonus ends. The players are then in level 42, and a save there
 is a save of level 42.
@@ -417,7 +430,7 @@ Two checks of stage 2 found 18 points. These are the changes, by the place in th
 
 | Point | Change | Where |
 | --- | --- | --- |
-| Adds that stopped the program | Only plain enemies are added. A platform in the pirates' bonus level gets its shadow. The sweep tests every row | "Plain enemies", "The pirates' bonus level" |
+| Adds that stopped the program | Only plain enemies are added. A platform in the pirates' bonus level gets its shadow. Nobody edits the opening and closing scenes. The sweep tests every row | "Plain enemies", "The pirates' bonus level", "Levels without edit mode" |
 | A save of a ROM level travelled with enough adds | The rule counts the ROM level's tokens | "A saved level of the game never travels" |
 | More built than the parser loads | The adds' blocks are counted, and the save asks too | "The parser's blocks" |
 | A deleted exit still took players out; a boss level ended | Exits and the enemies that are not plain can't be deleted | "Deleting" |
@@ -458,7 +471,7 @@ Two checks of stage 2 found 18 points. These are the changes, by the place in th
 | Glovebox's Export level pack refuses a turned platform | Its rule says only the game mod turns a platform. g64coopdx now does too |
 | No hash test that flips a bit on one machine of a session | A machine's game is loaded again from its confirmed state. The test checks that each kind of edit changes the hash, and that honest runs give no mismatch |
 | The other player sees nothing of an editor's camera | As in stage 1 |
-| The start screen test's "Leave, then Yes" | It fails in some runs on this machine. Its keys are held for a fifth of a second |
+| The start screen test's "Leave, then Yes" | It failed in 3 of 16 runs with the sample pack's new script, all of them early in the work, and in none of 9 with the old script. That is too few runs to say that the script's new function is the cause. The check holds each key for a fifth of a second |
 
 ## What to try in the playtest
 
