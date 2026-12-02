@@ -64,6 +64,7 @@ typedef struct G64ForgeObject {
     u16 what;      /* what an add of the same thing names (G64_FORGE_WHAT) */
     u8 state;      /* G64_FORGE_LOCKED and the others */
     u8 tagged;     /* the level's puzzles may name it */
+    f32 startYaw;  /* an enemy's turn at its start, in radians; -1 for an enemy that has none */
 } G64ForgeObject;
 
 /* One thing the palette offers. */

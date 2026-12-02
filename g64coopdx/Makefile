@@ -518,6 +518,8 @@ bots: bots-build
 # The Forge's edits with the real game (tests/rom/forge.c), on Linux and under Wine; the outputs must be equal (needs
 # the ROM in GLOVER_ROM).
 FORGE_ROM_SRC := tests/rom/forge.c src/client/instances.c src/client/imsg.c src/client/forge.c \
+                 src/client/forgelev.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
+                 $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 forge-build: savestates
 	@mkdir -p build/tests
@@ -635,6 +637,20 @@ build/tests/forge_test: tests/net/forge_test.c src/client/forge.c src/client/for
 build/tests/forge_test.exe: tests/net/forge_test.c src/client/forge.c src/client/forge.h
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/forge_test.c src/client/forge.c -lm
+
+# The Forge's level writer, without the game (tests/net/forgelev_test.c).
+FORGELEV_SRC := src/client/forgelev.c src/client/levcheck.c
+build/tests/forgelev_test: tests/net/forgelev_test.c $(FORGELEV_SRC) src/client/forgelev.h src/client/forgegame.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/forgelev_test.c $(FORGELEV_SRC) -lm
+
+build/tests/forgelev_test.exe: tests/net/forgelev_test.c $(FORGELEV_SRC) src/client/forgelev.h src/client/forgegame.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/forgelev_test.c $(FORGELEV_SRC) -lm
+
+build/tests/forgelev_fuzz: tests/fuzz/forgelev_fuzz.c $(FORGELEV_SRC) src/client/forgelev.h src/client/forgegame.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/forgelev_fuzz.c $(FORGELEV_SRC) -lm
 
 build/tests/editcam_test: tests/net/editcam_test.c src/client/editcam.c src/client/editcam.h
 	@mkdir -p build/tests
@@ -824,7 +840,7 @@ build/tests/rollback_fuzz: tests/fuzz/rollback_fuzz.c $(ROLLBACK_DEPS)
 test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build/tests/sound_test build/tests/seal_test \
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
         build/tests/packsend_test build/tests/mouselook_test build/tests/freecam_test build/tests/forge_test \
-        build/tests/editcam_test
+        build/tests/editcam_test build/tests/forgelev_test
 	@mkdir -p build/tests/pack-linux
 	build/tests/pack_test build/tests/pack-linux tests/fixtures/cube.models.bin > build/tests/pack_test.out || { cat build/tests/pack_test.out; exit 1; }
 	tail -1 build/tests/pack_test.out
@@ -859,6 +875,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/forge_test.out
 	build/tests/editcam_test > build/tests/editcam_test.out || { cat build/tests/editcam_test.out; exit 1; }
 	tail -1 build/tests/editcam_test.out
+	build/tests/forgelev_test > build/tests/forgelev_test.out || { cat build/tests/forgelev_test.out; exit 1; }
+	tail -1 build/tests/forgelev_test.out
 
 # The same tests, except the sound reader's, as a Windows program under Wine. Its offline hash must equal the Linux
 # program's.
@@ -866,7 +884,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/seal_test.exe build/tests/pack_test.exe build/tests/lua_test.exe build/g64pack.exe \
               build/tests/levcheck_test.exe build/tests/bankcheck_test.exe build/tests/packsend_test.exe \
               build/tests/mouselook_test.exe build/tests/freecam_test.exe build/tests/forge_test.exe \
-              build/tests/editcam_test.exe test-c
+              build/tests/editcam_test.exe build/tests/forgelev_test.exe test-c
 	@mkdir -p build/tests/pack-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mouselook_test.exe | tr -d '\r' \
 	    > build/tests/mouselook_test-windows.out
@@ -928,7 +946,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
-FUZZ_TARGETS := fuzz-bankcheck fuzz-fla2 fuzz-forge fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
+FUZZ_TARGETS := fuzz-bankcheck fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
     fuzz-session
 fuzz: $(FUZZ_TARGETS)
 
@@ -943,6 +961,9 @@ fuzz-fla2: build/tests/fla2_fuzz
 fuzz-forge: build/tests/forge_fuzz
 	@mkdir -p build/fuzz-corpus-forge
 	build/tests/forge_fuzz -max_total_time=$(FUZZ_TIME) -max_len=600 build/fuzz-corpus-forge
+fuzz-forgelev: build/tests/forgelev_fuzz
+	@mkdir -p build/fuzz-corpus-forgelev
+	build/tests/forgelev_fuzz -max_total_time=$(FUZZ_TIME) -max_len=3000 build/fuzz-corpus-forgelev
 fuzz-levcheck: build/tests/levcheck_fuzz
 	@mkdir -p build/fuzz-corpus-levcheck
 	build/tests/levcheck_fuzz -max_total_time=$(FUZZ_TIME) -max_len=2000 build/fuzz-corpus-levcheck

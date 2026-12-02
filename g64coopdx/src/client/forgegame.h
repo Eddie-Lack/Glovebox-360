@@ -43,6 +43,7 @@ typedef struct {
     uint16_t what;
     uint8_t state;
     uint8_t tagged;
+    float startYaw;
 } G64ForgeObject;
 
 typedef struct {

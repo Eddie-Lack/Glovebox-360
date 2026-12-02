@@ -365,6 +365,11 @@ int g64_pack_may_send(const g64_pack *p, const uint8_t *rom, size_t romSize, con
         snprintf(err, errSize, "the pack's level is level %d of the ROM", num);
         return -1;
     }
+    num = g64_pack_rom_derived(p, rom, romSize);
+    if (num >= 0) {
+        snprintf(err, errSize, "the pack's level holds most of level %d of the ROM", num);
+        return -1;
+    }
     why = g64_pack_check_strict(p, &at);
     if (why) {
         snprintf(err, errSize, "the pack's level file doesn't pass the check (%s)", why);
@@ -596,6 +601,94 @@ int g64_pack_rom_level(const g64_pack *p, const uint8_t *rom, size_t size) {
     return -1;
 }
 
+/* The tokens of a level file that place something: their hashes, sorted. A token counts when it has 12 bytes of
+   fields or more and isn't one that names only an object or an instruction, which two levels may share. */
+typedef struct {
+    const uint8_t *lev;
+    size_t n, last, count, room;
+    int lastToken, failed;
+    uint64_t *hash;
+} placed;
+
+static void placed_add(placed *w, size_t end) {
+    size_t size = end - w->last, i;
+    uint64_t h = 1469598103934665603ull;
+    int t = w->lastToken;
+    /* PLATFORM (98) and the three kinds of enemy instruction (154 to 156). */
+    if (size < 14 || t == 98 || (t >= 154 && t <= 156))
+        return;
+    if (w->count == w->room) {
+        size_t room = w->room ? w->room * 2 : 256;
+        uint64_t *more = realloc(w->hash, room * sizeof *more);
+        if (!more) {
+            w->failed = 1;
+            return;
+        }
+        w->hash = more;
+        w->room = room;
+    }
+    for (i = w->last; i < end; i++)
+        h = (h ^ w->lev[i]) * 1099511628211ull;
+    w->hash[w->count++] = h;
+}
+
+static void placed_token(void *user, size_t offset, int token) {
+    placed *w = user;
+    if (w->last)
+        placed_add(w, offset);
+    w->last = offset;
+    w->lastToken = token;
+}
+
+static int placed_order(const void *a, const void *b) {
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+static int placed_of(const uint8_t *lev, size_t n, placed *w) {
+    size_t at = 0;
+    memset(w, 0, sizeof *w);
+    w->lev = lev;
+    w->n = n;
+    if (g64_lev_check(lev, n, placed_token, w, &at) != NULL || w->failed) {
+        free(w->hash);
+        w->hash = NULL;
+        return -1;
+    }
+    qsort(w->hash, w->count, sizeof *w->hash, placed_order);
+    return 0;
+}
+
+int g64_pack_rom_derived(const g64_pack *p, const uint8_t *rom, size_t size) {
+    placed mine, theirs;
+    int num, found = -1;
+    if (!p || !p->lev || !rom)
+        return -1;
+    if (placed_of(p->lev, p->levSize, &mine) != 0)
+        return -1;
+    for (num = 0; num < G64_PACK_LEVELS && found < 0 && mine.count >= G64_PACK_DERIVED_MIN; num++) {
+        size_t at = 0, n = 0, i = 0, j = 0, same = 0;
+        if (g64_pack_level_from_rom(rom, size, num, &at, &n) != NULL)
+            break;
+        if (placed_of(rom + at, n, &theirs) != 0)
+            continue;
+        /* Each of the ROM level's tokens answers for one of the pack's. */
+        while (i < mine.count && j < theirs.count) {
+            if (mine.hash[i] == theirs.hash[j])
+                same++, i++, j++;
+            else if (mine.hash[i] < theirs.hash[j])
+                i++;
+            else
+                j++;
+        }
+        if (same >= G64_PACK_DERIVED_MIN && same * 2 >= mine.count)
+            found = num;
+        free(theirs.hash);
+    }
+    free(mine.hash);
+    return found;
+}
+
 void g64_pack_layout_of(const g64_pack *p, size_t romSize, g64_pack_layout *l) {
     memset(l, 0, sizeof *l);
     l->levAt = romSize;
@@ -681,15 +774,12 @@ static int keep_optional(const char *dir, const char *name, const uint8_t *d, si
     return 0;
 }
 
-int g64_pack_cache_save(const char *base, const g64_pack *p, char *err, size_t errSize) {
-    char packs[1024], dir[1024];
-    if (!p || !p->manifest || !p->lev || g64_pack_cache_dir(base, p->id, dir, sizeof dir) != 0 ||
-        snprintf(packs, sizeof packs, "%s/packs", base) >= (int)sizeof packs) {
+int g64_pack_save(const char *dir, const g64_pack *p, char *err, size_t errSize) {
+    if (!dir || !p || !p->manifest || !p->lev) {
         snprintf(err, errSize, "there's no folder to keep the level pack in");
         return -1;
     }
-    if (make_dir(packs) != 0 || make_dir(dir) != 0 ||
-        write_file(dir, "pack.txt", p->manifest, p->manifestSize) != 0 ||
+    if (make_dir(dir) != 0 || write_file(dir, "pack.txt", p->manifest, p->manifestSize) != 0 ||
         write_file(dir, "level.lev", p->lev, p->levSize) != 0) {
         snprintf(err, errSize, "the level pack couldn't be written to %s", dir);
         return -1;
@@ -702,6 +792,37 @@ int g64_pack_cache_save(const char *base, const g64_pack *p, char *err, size_t e
         return -1;
     }
     return 0;
+}
+
+int g64_pack_cache_save(const char *base, const g64_pack *p, char *err, size_t errSize) {
+    char packs[1024], dir[1024];
+    if (!p || !p->manifest || !p->lev || g64_pack_cache_dir(base, p->id, dir, sizeof dir) != 0 ||
+        snprintf(packs, sizeof packs, "%s/packs", base) >= (int)sizeof packs) {
+        snprintf(err, errSize, "there's no folder to keep the level pack in");
+        return -1;
+    }
+    if (make_dir(packs) != 0) {
+        snprintf(err, errSize, "the level pack couldn't be written to %s", dir);
+        return -1;
+    }
+    return g64_pack_save(dir, p, err, errSize);
+}
+
+int g64_pack_make(const char *name, int level, const uint8_t *lev, size_t levSize, const uint8_t *script,
+                  size_t scriptSize, const uint8_t *models, size_t modelsSize, const g64_pack_banks *banks,
+                  g64_pack *out, char *err, size_t errSize) {
+    char manifest[128];
+    int n;
+    memset(out, 0, sizeof *out);
+    out->level = -1;
+    if (!name || strlen(name) < 1 || strlen(name) > G64_PACK_NAME || level < 0 || level >= G64_PACK_LEVELS) {
+        snprintf(err, errSize, "the pack's name or level can't be used");
+        return -1;
+    }
+    n = snprintf(manifest, sizeof manifest, "format=1\nname=%s\nlevel=%d\n", name, level);
+    /* The reader checks the name's characters, the level file's structure and the other parts. */
+    return g64_pack_from_bytes((const uint8_t *)manifest, (size_t)n, lev, levSize, script, scriptSize, models,
+                               modelsSize, banks, 1, out, err, errSize);
 }
 
 int g64_pack_cache_load(const char *base, const uint8_t id[G64_PACK_ID], const g64_pack_banks *banks, g64_pack *out,

@@ -15,6 +15,9 @@
  * A third run is stage 2's: two players add an object of each kind from the palette, lock, delete, restore and
  * undo, a glove stands on an added platform, a third player joins late, and the Forge's own hash changes with
  * each kind of edit.
+ * A fourth run is the saved level's: every level of the ROM, written without edits, comes back with the same bytes,
+ * and each object's token in the file holds the object's place. Then Pirates 3 is edited, saved and played again
+ * from the saved file: the objects are where the edits left them.
  *
  * Usage: forge ROM. Without a ROM file it prints that it was skipped and exits with 0. make forge runs it. */
 #include <math.h>
@@ -24,9 +27,14 @@
 
 #include "../../src/client/forge.h"
 #include "../../src/client/forgegame.h"
+#include "../../src/client/forgelev.h"
 #include "../../src/client/instances.h"
+#include "../../src/client/levcheck.h"
+#include "../../src/client/pack.h"
+#include "../../src/client/packrom.h"
 
 int G64PlayerPosition(int player, float *x, float *y, float *z);
+int G64LevelUnplayable(void);
 
 /* A level with every kind of object: enum Level's PIRATES3 (weemitt/include/enums.h). */
 enum { LEVEL = 22 };
@@ -858,6 +866,322 @@ done:
     stop();
 }
 
+static float be_float(const uint8_t *p) {
+    uint32_t v = (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+    float f;
+    memcpy(&f, &v, 4);
+    return f;
+}
+
+static int be_token(const uint8_t *p) { return p[0] << 8 | p[1]; }
+
+/* Player p's one edit, answered. */
+static void did(int p) {
+    g64_forge_client_close(&forge[p]);
+    settle(p);
+}
+
+/* The object of a kind in a list whose anchor is at a place, on the axes of mask (bit 0 x, 1 y, 2 z). */
+static const G64ForgeObject *at_place(const G64ForgeObject *list, int n, int kind, const float at[3], int mask) {
+    int i, k;
+    for (i = 0; i < n; i++) {
+        int same = list[i].kind == kind && !(list[i].state & G64_FORGE_DELETED);
+        for (k = 0; k < 3; k++)
+            if ((mask >> k) & 1)
+                same &= list[i].anchor[k] == at[k];
+        if (same)
+            return &list[i];
+    }
+    return NULL;
+}
+
+static void saving(Engine *e, const void *boot) {
+    static G64ForgeObject all[MAX_OBJECTS], again[MAX_OBJECTS];
+    static const int makers[4] = {98, 131, 134, 135};
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int level, i, n, k;
+    int same = 0, tokens = 0, wrongToken = 0, wrongPlace = 0, objectsSeen = 0, levels = 0, flyThrough = 0;
+    /* Every level: no edits, the same bytes; and each object knows its token. */
+    for (level = 0; level < 48; level++) {
+        size_t at = 0, size = 0, outSize = 0;
+        uint8_t *out = NULL;
+        const uint8_t *lev;
+        int changes = -1;
+        if (g64_pack_level_from_rom(rom, romSize, level, &at, &size) != NULL)
+            continue;
+        lev = rom + at;
+        start(e, boot, 1, 1u, level);
+        if (!host || !player[0])
+            continue;
+        run(40);
+        if (!g64_iclient_game(player[0])) {
+            stop();
+            continue;
+        }
+        rb_engine_game_enter(g64_iclient_game(player[0]));
+        n = G64ForgeAll(all, MAX_OBJECTS);
+        levels++;
+        if (g64_forge_level_write(lev, size, all, n, G64ForgeTokens, &out, &outSize, &changes) == NULL &&
+            outSize == size && memcmp(out, lev, size) == 0 && changes == 0)
+            same++;
+        else
+            printf("     level %d does not come back the same\n", level);
+        free(out);
+        for (i = 0; i < n; i++) {
+            const G64ForgeObject *o = &all[i];
+            const uint8_t *t;
+            int token;
+            if (!o->fileAt)
+                continue;
+            objectsSeen++;
+            if (o->fileAt - 1 + 2 > size) {
+                if (level >= 44)
+                    flyThrough++;
+                else
+                    wrongToken++;
+                continue;
+            }
+            t = lev + o->fileAt - 1;
+            token = be_token(t);
+            /* A bridge's token makes many platforms, and a DUMMY makes one without a model. */
+            if (o->kind == G64_FORGE_PLATFORM && token != 98) {
+                if (!(token == 93 || token == 141 || token == 143 || token == 144)) {
+                    if (level >= 44)
+                        flyThrough++;
+                    else
+                        wrongToken++;
+                }
+                continue;
+            }
+            if (token != makers[o->kind]) {
+                /* The fly-throughs, the intro and the outro (levels 44 to 47) show another file than their own. A
+                   save there is refused: an edited object names no token of its kind. */
+                if (level >= 44)
+                    flyThrough++;
+                else
+                    wrongToken++;
+                continue;
+            }
+            tokens++;
+            if (o->kind == G64_FORGE_ENEMY)
+                wrongPlace += be_float(t + 6) != o->anchor[0] || be_float(t + 10) != o->anchor[1] ||
+                              be_float(t + 14) != o->anchor[2];
+            else if (o->kind == G64_FORGE_GARIB)
+                /* A garib falls from its place. */
+                wrongPlace += be_float(t + 2) != o->anchor[0] || be_float(t + 10) != o->anchor[2];
+            else if (o->kind == G64_FORGE_PICKUP)
+                wrongPlace += be_float(t + 8) != o->anchor[0] || be_float(t + 12) != o->anchor[1] ||
+                              be_float(t + 16) != o->anchor[2];
+            else if ((o->flags & G64_FORGE_STATIC) && (o->flags & G64_FORGE_MOVABLE) && be_token(t + 14) == 166)
+                /* A platform that stands still, with its POS right after its PLATFORM token. */
+                wrongPlace += be_float(t + 16) != o->anchor[0] || be_float(t + 20) != o->anchor[1] ||
+                              be_float(t + 24) != o->anchor[2];
+        }
+        stop();
+    }
+    snprintf(text, sizeof text, "%d of %d levels, written without edits, come back with the same bytes", same, levels);
+    check(same == levels && levels >= 40, text);
+    snprintf(text, sizeof text,
+             "%d objects of the level files: %d name their own token, %d name another token, %d are at another place "
+             "than their token says; %d objects of the fly-throughs, the intro and the outro name no token of their own file",
+             objectsSeen, tokens, wrongToken, wrongPlace, flyThrough);
+    check(tokens > 2000 && wrongToken == 0 && wrongPlace == 0, text);
+
+    /* Pirates 3, edited, saved and played from the saved file. */
+    {
+        G64ForgeObject plat, plat2, path, enemy, garib, garib2, pickup, o;
+        float to[5][3], addAt[4][3], q1[3] = {0.70710678f, 0.70710678f, 0}, q0[3] = {0, 1, 0};
+        uint16_t what[4], added[4];
+        static G64ForgeChoice choices[4096];
+        size_t at = 0, size = 0, outSize = 0, out2Size = 0, levAt;
+        uint8_t *out = NULL, *out2 = NULL, *with;
+        const char *why;
+        g64_pack pk;
+        char err[200];
+        int changes = 0, ok, m, rule = 0;
+        size_t ruleAt = 0;
+        start(e, boot, 1, 1u, LEVEL);
+        run(300);
+        check(enter_edit(0), "saving: a player alone goes into edit mode in Pirates 3");
+        ok = pick(0, G64_FORGE_PLATFORM, G64_FORGE_MOVABLE | G64_FORGE_TURNABLE | G64_FORGE_STATIC, G64_FORGE_PATH, &plat);
+        ok &= pick(0, G64_FORGE_PLATFORM, G64_FORGE_MOVABLE | G64_FORGE_PATH, 0, &path);
+        ok &= pick(0, G64_FORGE_ENEMY, G64_FORGE_MOVABLE | G64_FORGE_DELETABLE, 0, &enemy);
+        ok &= pick(0, G64_FORGE_GARIB, G64_FORGE_MOVABLE, 0, &garib);
+        ok &= pick(0, G64_FORGE_PICKUP, G64_FORGE_MOVABLE, 0, &pickup);
+        /* A second static platform that can be deleted, and a second garib. */
+        rb_engine_game_enter(g64_iclient_game(player[0]));
+        n = G64ForgeObjects(objects, MAX_OBJECTS);
+        memset(&plat2, 0, sizeof plat2);
+        memset(&garib2, 0, sizeof garib2);
+        for (i = 0; i < n; i++) {
+            if (objects[i].kind == G64_FORGE_PLATFORM && objects[i].ref != plat.ref &&
+                (objects[i].flags & (G64_FORGE_STATIC | G64_FORGE_DELETABLE | G64_FORGE_PATH)) ==
+                    (G64_FORGE_STATIC | G64_FORGE_DELETABLE) && !plat2.flags)
+                plat2 = objects[i];
+            if (objects[i].kind == G64_FORGE_GARIB && objects[i].ref != garib.ref && !garib2.flags)
+                garib2 = objects[i];
+        }
+        for (k = 0; k < 4; k++) {
+            m = G64ForgePalette(k, choices, 4096);
+            what[k] = 0xFFFF;
+            for (i = 0; i < m; i++)
+                if (choices[i].fits && (what[k] == 0xFFFF || (k == 0 && choices[i].what == plat.what)))
+                    what[k] = choices[i].what;
+            ok &= what[k] != 0xFFFF;
+        }
+        check(ok && plat2.flags && garib2.flags, "the level has what the test edits");
+        if (!ok || !plat2.flags || !garib2.flags) {
+            stop();
+            return;
+        }
+        {
+            const G64ForgeObject *src[5] = {&plat, &path, &enemy, &garib, &pickup};
+            for (i = 0; i < 5; i++) {
+                for (k = 0; k < 3; k++)
+                    to[i][k] = src[i]->anchor[k] + (k == 0 ? 35.0f : k == 1 ? 12.0f : -22.0f);
+                g64_forge_client_edit(&forge[0], G64_FORGE_MOVE, src[i]->ref, src[i]->anchor, to[i]);
+                did(0);
+            }
+        }
+        g64_forge_client_edit(&forge[0], G64_FORGE_TURN, plat.ref, q0, q1);
+        did(0);
+        {
+            float yaw0[3] = {0, 1, enemy.yaw}, yaw1[3] = {0, 1, 2.0f};
+            g64_forge_client_edit(&forge[0], G64_FORGE_TURN, enemy.ref, yaw0, yaw1);
+            did(0);
+        }
+        g64_forge_client_delete(&forge[0], plat2.ref);
+        did(0);
+        g64_forge_client_delete(&forge[0], garib2.ref);
+        did(0);
+        for (k = 0; k < 4; k++) {
+            addAt[k][0] = plat.anchor[0] + 90.0f * (float)(k + 1);
+            addAt[k][1] = plat.anchor[1] + 150.0f;
+            addAt[k][2] = plat.anchor[2] - 75.0f;
+            forge[0].editResult = -1;
+            g64_forge_client_add(&forge[0], what[k], addAt[k]);
+            did(0);
+            added[k] = forge[0].editRef;
+            ok &= forge[0].editResult == G64_FORGE_DONE;
+        }
+        g64_forge_client_edit(&forge[0], G64_FORGE_TURN, added[0], q0, q1);
+        did(0);
+        /* One more add, deleted again: the saved level doesn't hold it. */
+        {
+            float gone[3] = {plat.anchor[0], plat.anchor[1] + 300.0f, plat.anchor[2]};
+            forge[0].editResult = -1;
+            g64_forge_client_add(&forge[0], what[3], gone);
+            did(0);
+            g64_forge_client_undo(&forge[0]);
+            did(0);
+        }
+        rb_engine_game_enter(g64_iclient_game(player[0]));
+        n = G64ForgeAll(all, MAX_OBJECTS);
+        ok &= g64_pack_level_from_rom(rom, romSize, LEVEL, &at, &size) == NULL;
+        why = ok ? g64_forge_level_write(rom + at, size, all, n, G64ForgeTokens, &out, &outSize, &changes) : "no level";
+        snprintf(text, sizeof text, "the edited level is written: %d changes, %u bytes from %u (%s)", changes,
+                 (unsigned)outSize, (unsigned)size, why ? why : "it passes the structure check");
+        /* 5 moved (the platform and the enemy also turned), 2 deleted, 4 added. */
+        check(ok && !why && changes == 11, text);
+        stop();
+        if (why)
+            return;
+        memset(&pk, 0, sizeof pk);
+        ok = g64_pack_make("Forge test", LEVEL, out, outSize, NULL, 0, NULL, 0, NULL, &pk, err, sizeof err) == 0;
+        check(ok && g64_pack_check_strict(&pk, NULL) == NULL && pk.level == LEVEL,
+              "the saved level is a pack that passes the check for packs from a host");
+        if (ok) {
+            why = g64_pack_check_ids_rom(&pk, rom, romSize, &rule, &ruleAt);
+            check(why == NULL, "every object the saved level names is in the level's banks");
+            check(g64_pack_rom_level(&pk, rom, romSize) < 0 && g64_pack_rom_derived(&pk, rom, romSize) == LEVEL &&
+                      g64_pack_may_send(&pk, rom, romSize, NULL, err, sizeof err) != 0,
+                  "the saved level is made from the ROM's Pirates 3: the host does not send it to other players");
+            g64_pack_free(&pk);
+        }
+        /* The saved file takes the level's place, after the ROM's bytes. */
+        levAt = (romSize + 15) & ~(size_t)15;
+        with = malloc(levAt + outSize);
+        if (!with) {
+            free(out);
+            return;
+        }
+        memcpy(with, rom, romSize);
+        memset(with + romSize, 0, levAt - romSize);
+        memcpy(with + levAt, out, outSize);
+        engine_load(e, boot);
+        engine_set_rom(e, with, (unsigned long)(levAt + outSize));
+        g64_instances_pack(LEVEL, (unsigned)levAt, (unsigned)outSize);
+        start(e, boot, 1, 1u, LEVEL);
+        run(150);
+        rb_engine_game_enter(g64_iclient_game(player[0]));
+        check(!G64LevelUnplayable(), "the saved level plays");
+        m = G64ForgeAll(again, MAX_OBJECTS);
+        {
+            const G64ForgeObject *f;
+            int cOld[4] = {0, 0, 0, 0}, cNew[4] = {0, 0, 0, 0};
+            for (i = 0; i < n; i++)
+                if (all[i].fileAt || (all[i].state & G64_FORGE_ADDED))
+                    cOld[all[i].kind] += !(all[i].state & G64_FORGE_DELETED);
+            for (i = 0; i < m; i++)
+                cNew[again[i].kind] += again[i].fileAt != 0;
+            snprintf(text, sizeof text,
+                     "it makes the objects the edited game had: %d platforms, %d enemies, %d garibs, %d pick-ups", cNew[0],
+                     cNew[1], cNew[2], cNew[3]);
+            check(cOld[0] == cNew[0] && cOld[1] == cNew[1] && cOld[2] == cNew[2] && cOld[3] == cNew[3], text);
+            f = at_place(again, m, G64_FORGE_PLATFORM, to[0], 7);
+            ok = f && fabsf(f->qy - q1[0]) < 1e-4f && fabsf(f->qw - q1[1]) < 1e-4f && (f->flags & G64_FORGE_STATIC);
+            check(ok, "the moved and turned platform is at its new place, a quarter turned, and stands still");
+            f = at_place(again, m, G64_FORGE_PLATFORM, to[1], 7);
+            check(f && (f->flags & G64_FORGE_PATH), "the path platform's first point is at its new place");
+            f = at_place(again, m, G64_FORGE_ENEMY, to[2], 7);
+            check(f && f->type == enemy.type && (enemy.startYaw == -1.0f ? f->startYaw == -1.0f : f->startYaw == 2.0f),
+                  "the enemy's home is at its new place, with its new turn");
+            check(at_place(again, m, G64_FORGE_GARIB, to[3], 5) && at_place(again, m, G64_FORGE_PICKUP, to[4], 7),
+                  "the garib and the pick-up are at their new places");
+            check(!at_place(again, m, G64_FORGE_PLATFORM, plat2.anchor, 7) &&
+                      !at_place(again, m, G64_FORGE_GARIB, garib2.anchor, 5) &&
+                      !at_place(again, m, G64_FORGE_PLATFORM, plat.anchor, 7),
+                  "the deleted platform and garib are not there, and nothing is at the moved platform's old place");
+            ok = 1;
+            for (k = 0; k < 4; k++) {
+                f = at_place(again, m, k, addAt[k], k == G64_FORGE_GARIB ? 5 : 7);
+                ok &= f && f->what == what[k] && f->fileAt != 0;
+            }
+            f = at_place(again, m, G64_FORGE_PLATFORM, addAt[0], 7);
+            ok &= f && fabsf(f->qy - q1[0]) < 1e-4f;
+            check(ok, "the four added objects are there, of the same kinds, and the added platform is turned");
+        }
+        /* Saved again without edits: the same bytes. */
+        why = g64_forge_level_write(out, outSize, again, m, G64ForgeTokens, &out2, &out2Size, &changes);
+        check(!why && changes == 0 && out2Size == outSize && memcmp(out, out2, outSize) == 0,
+              "the saved level, written again without edits, has the same bytes");
+        /* One more edit of the saved level: the added platform turns back. Its LANDROT is written in place. */
+        check(enter_edit(0), "the player edits the saved level");
+        if (at_place(again, m, G64_FORGE_PLATFORM, addAt[0], 7)) {
+            o = *at_place(again, m, G64_FORGE_PLATFORM, addAt[0], 7);
+            g64_forge_client_edit(&forge[0], G64_FORGE_TURN, o.ref, q1, q0);
+            did(0);
+            rb_engine_game_enter(g64_iclient_game(player[0]));
+            m = G64ForgeAll(again, MAX_OBJECTS);
+            free(out2);
+            out2 = NULL;
+            why = g64_forge_level_write(out, outSize, again, m, G64ForgeTokens, &out2, &out2Size, &changes);
+            check(!why && changes == 1 && out2Size == outSize, "a turn of the saved level's platform is written into its token");
+        }
+        snprintf(text, sizeof text, "saving: %u desyncs, %u hash mismatches", g64_iclient_desyncs(player[0]),
+                 g64_ihost_hash_mismatches(host));
+        check(g64_iclient_desyncs(player[0]) == 0 && g64_ihost_hash_mismatches(host) == 0, text);
+        stop();
+        g64_instances_pack(-1, 0, 0);
+        engine_set_rom(e, rom, romSize);
+        free(with);
+        free(out);
+        free(out2);
+    }
+}
+
 /* For the test's author: forge ROM survey prints what each level has. */
 static void survey(Engine *e, const void *boot) {
     int level, i, n;
@@ -919,6 +1243,7 @@ int main(int argc, char **argv) {
     two_players(e, boot);
     alone(e, boot);
     adds_and_deletes(e, boot);
+    saving(e, boot);
     printf("%s the Forge's edits keep the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);

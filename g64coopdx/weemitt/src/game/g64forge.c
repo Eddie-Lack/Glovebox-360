@@ -341,6 +341,7 @@ static void describe_enemy(Enemy *e, s32 index, G64ForgeObject *o) {
         o->flags |= G64_FORGE_DELETABLE;
     o->type = e->actor.type;
     o->tagged = e->brain.tag != 0;
+    o->startYaw = e->brain.startRot;
     if (e->actor.type >= 0 && e->actor.type < 59)
         o->what = G64_FORGE_WHAT(G64_FORGE_ENEMY, e->actor.type);
     set_vec(o->anchor, &e->brain.startPos);
