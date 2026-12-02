@@ -5,7 +5,7 @@ Three rounds:
 
 1. A player alone with the sample pack (--try-pack), with the keyboard and the mouse, as xdotool gives them: Tab
    switches to edit mode, a click picks the raft under the cursor, D moves it, G sets its snap and E turns it, R
-   resets the turn, Ctrl+Z undoes, Tab switches back. The log must have a line for each, in that order. The panel
+   resets the turn, Ctrl+Z undoes, a number typed in the panel moves it, Tab switches back. The log must have a line for each, in that order. The panel
    must be in the picture (this check needs ImageMagick's import and convert, and is left out without them).
 2. The same player with a two-stick pad (WEEMITT_VIRTUAL_PADS and WEEMITT_VIRTUAL_PLAN): Back, A, the left stick, the
    right trigger, X, the right bumper, Y, the D-pad, B, Back.
@@ -130,6 +130,23 @@ def alone_keys(args, work, display):
         shot(display, "keys-6-undone")
         xdo(display, "key", "ctrl+y")
         time.sleep(0.8)
+        # A number typed in the panel's X field. Enter is also Start: held a moment, as a hand holds it, it must not
+        # open the pause menu, where the edit keys do nothing.
+        xdo(display, "mousemove", "--window", wid, "850", "66")
+        time.sleep(0.3)
+        xdo(display, "click", "1")
+        time.sleep(0.3)
+        xdo(display, "key", "ctrl+a")
+        xdo(display, "type", "50")
+        hold(display, "Return", 0.4)
+        ok &= check(one.wait_for(r"forge: moved \w+ to 50\.0", 10, "log") is not None,
+                    "a number typed in the panel moves the raft")
+        time.sleep(1.0)
+        turns = one.log().count("forge: turned")
+        xdo(display, "key", "e")
+        time.sleep(1.0)
+        ok &= check(one.log().count("forge: turned") == turns + 1, "the Enter that ended the number opens no pause menu")
+        shot(display, "keys-6b-typed")
         # The right button on nothing drops the raft; held, it turns the camera.
         xdo(display, "mousemove", "--window", wid, "200", "600", "click", "3")
         time.sleep(0.4)

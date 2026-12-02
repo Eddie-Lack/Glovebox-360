@@ -1473,7 +1473,18 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
     netplay_forge_controls c;
     const Uint8 *k = SDL_GetKeyboardState(NULL);
     int picked, w = 1, h = 1, mx = 0, my = 0;
+    static int wasTyping;
+    static unsigned short typedHeld;
+    int typing = !menu_is_open() && menu_takes_keys();
 
+    /* The Enter that ends a number in the panel is still down when the field lets go of the keyboard. A key that
+       is down at that moment gives the game no button until it is let go: Enter is Start, the pause menu. */
+    if (wasTyping && !typing) {
+        typedHeld = port_buttons;
+    }
+    wasTyping = typing;
+    typedHeld &= port_buttons;
+    port_buttons &= (unsigned short)~typedHeld;
     if (!netplay_active() || !netplay_forge_active()) {
         forgePressed = 0;
         forgeMouseX = forgeMouseY = 0;
