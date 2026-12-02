@@ -245,10 +245,20 @@ typedef struct {
     unsigned held;        /* NETPLAY_FORGE_LEFT and NETPLAY_FORGE_RIGHT while they are down */
     int aimMouse;         /* the pick aims at aimX, aimY (the mouse) and not at the picture's middle */
     float aimX, aimY;     /* as fractions of the window */
+    float aspect;         /* the window's width over its height */
+    int dragX, dragY;     /* the mouse's motion while the left button is held, in thousandths of the window's height */
     int sensitivity, invertY;
 } netplay_forge_controls;
+/* A mark over each object that can be picked, near enough to the edit camera. */
+#define NETPLAY_FORGE_MARKS 192
+typedef struct {
+    float at[3];
+    float radius;
+    unsigned char kind, locked;
+} netplay_forge_mark;
 typedef struct {
     int active;         /* this player edits */
+    int waiting;        /* this player wants to edit, and the game doesn't let them yet */
     int picked;         /* an object is picked */
     int locked;         /* it can't be moved */
     int turnable;
@@ -264,9 +274,20 @@ typedef struct {
     int aimMouse;       /* the pick aims at the mouse, not at the picture's middle */
     int haveAim, havePicked; /* the rings: the aimed object's place and size, and the picked one's */
     float aim[3], aimRadius, pickedAt[3], pickedRadius;
+    float pickedFront[3]; /* a point ahead of the picked object, in the way it faces, when it can turn */
+    int haveFront;
+    int haveRefused;     /* for two seconds after a refused undo or redo: the object's place and size */
+    float refusedAt[3], refusedRadius;
+    int missedPick;      /* for half a second after a pick that found nothing: where in the window, as fractions */
+    float missX, missY;
+    float right[3];      /* the edit camera's right, for the size of a ring in the picture */
+    int marks;
+    netplay_forge_mark mark[NETPLAY_FORGE_MARKS];
 } netplay_forge_view;
 void netplay_forge_toggle(void);
 int netplay_forge_active(void);
+/* 1 while this player wants to edit and the game doesn't let them yet (the level's opening, a death). */
+int netplay_forge_waiting(void);
 void netplay_forge_input(const netplay_forge_controls *in);
 const netplay_forge_view *netplay_forge_panel(void);
 /* From the panel: the picked object to a place, to a turn in degrees, its snap in degrees. */

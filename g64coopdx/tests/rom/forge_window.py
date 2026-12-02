@@ -215,18 +215,14 @@ def two_players(args, work, display):
         ok &= check(joiner.wait_for(r"player 2 of", 90, "log") is not None, "the game starts with two players")
         ok &= check(joiner.wait_for(r"level 0, frame 200", 90, "log") is not None, "the joiner plays in the hub")
         wid = window_of(joiner.proc.pid, display)
-        entered = False
-        for _ in range(12):
-            # The hub's opening holds the players for a while: the game refuses edit mode until it is over.
-            before = joiner.log().count("forge: edit refused")
-            xdo(display, "windowfocus", "--sync", wid)
-            xdo(display, "key", "Tab")
-            time.sleep(2.5)
-            if joiner.log().count("forge: edit refused") == before and "forge: edit on" in joiner.log():
-                entered = True
-                break
-            xdo(display, "key", "j")
-        ok &= check(entered, "the joiner switches to edit mode")
+        # The hub's opening holds the players for a while: one press waits until the game lets the player edit.
+        xdo(display, "windowfocus", "--sync", wid)
+        xdo(display, "key", "Tab")
+        ok &= check(joiner.wait_for(r"forge: edit on", 10, "log") is not None, "Tab asks for edit mode")
+        shot(display, "two-0-waiting")
+        ok &= check(joiner.wait_for(r"forge: parked", 60, "log") is not None,
+                    "the joiner is in edit mode once the hub's opening is over")
+        time.sleep(1)
         shot(display, "two-1-edit")
         xdo(display, "mousemove", "--window", wid, "40", "400", "click", "1")
         ok &= check(joiner.wait_for(r"forge: picked 1000", 10, "log") is not None, "the joiner picks an object")

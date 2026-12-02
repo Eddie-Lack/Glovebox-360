@@ -46,6 +46,8 @@ typedef struct G64ForgeObject {
 /* Parks a player, by number. Returns 0, and changes nothing, for a player who isn't in play: not in this game,
    parked already, dying, held, in a cameo, or before the level's opening has ended. */
 s32 G64ForgePark(s32 player);
+/* 1 when G64ForgePark would park the player now. It only reads. */
+s32 G64ForgeCanPark(s32 player);
 /* Brings a parked player back with the glove at a place. Returns 0 for a player who isn't parked. */
 s32 G64ForgeUnpark(s32 player, f32 x, f32 y, f32 z);
 s32 G64ForgeParked(s32 player);

@@ -59,4 +59,12 @@ void G64SetViewCameraAt(const f32 pos[3], const f32 target[3]) {
                 garib->distSq = DistanceBetweenPointsSquared(&garib->sprite.pos, &camera.pos);
 }
 
+/* The Forge's edit view: the fog begins near the far end of the view, as on the front end's screens (frontend.c). It
+   is called on a view's copy of the state, which is loaded again after the draw. */
+void G64ForgeViewFog(void) {
+    if (fog.min < 990)
+        fog.min = 990;
+    fog.max = 1000;
+}
+
 PORT_C_END

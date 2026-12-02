@@ -1348,6 +1348,8 @@ static float forgeWheel;        /* wheel steps, for the orbit's distance */
 static int forgeRmb;            /* the right button is held: the mouse turns the camera */
 static int forgeRmbMoved;       /* how far the mouse went during that hold */
 static int forgeMouseAim;       /* the mouse was used last: the pick aims at the cursor */
+static int forgeLmb;            /* the left button went down on the picture: its motion drags the picked object */
+static float forgeDragX, forgeDragY; /* that motion, in window heights */
 
 /* The toggle and the edit mode's buttons, before the menu sees the event. Returns 1 when it used the event. */
 static int forge_key_event(const SDL_Event *e) {
@@ -1356,8 +1358,15 @@ static int forge_key_event(const SDL_Event *e) {
     if (!netplay_active() || menu_is_open() || menu_takes_keys()) {
         return 0;
     }
-    if ((e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.scancode == SDL_SCANCODE_TAB)
-        || (e->type == SDL_CONTROLLERBUTTONDOWN && e->cbutton.button == SDL_CONTROLLER_BUTTON_BACK)) {
+    /* Alt+Tab belongs to the desktop. */
+    if (e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.scancode == SDL_SCANCODE_TAB
+        && !(e->key.keysym.mod & KMOD_ALT)) {
+        forgeMouseAim = 1;
+        netplay_forge_toggle();
+        return 1;
+    }
+    if (e->type == SDL_CONTROLLERBUTTONDOWN && e->cbutton.button == SDL_CONTROLLER_BUTTON_BACK) {
+        forgeMouseAim = 0;
         netplay_forge_toggle();
         return 1;
     }
@@ -1414,6 +1423,7 @@ static int forge_key_event(const SDL_Event *e) {
 static int forge_mouse_event(const SDL_Event *e) {
     if (!netplay_active() || !netplay_forge_active() || menu_is_open() || netplay_pause_open()) {
         forgeRmb = 0;
+        forgeLmb = 0;
         return 0;
     }
     if (e->type == SDL_MOUSEMOTION) {
@@ -1425,6 +1435,12 @@ static int forge_mouse_event(const SDL_Event *e) {
             forgeMouseX += e->motion.xrel;
             forgeMouseY += e->motion.yrel;
             forgeRmbMoved += abs(e->motion.xrel) + abs(e->motion.yrel);
+        } else if (forgeLmb && (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK)) {
+            int w = 1, h = 1;
+
+            SDL_GetWindowSize(SDL_GetWindowFromID(e->motion.windowID), &w, &h);
+            forgeDragX += (float)e->motion.xrel / (float)(h > 0 ? h : 1);
+            forgeDragY += (float)e->motion.yrel / (float)(h > 0 ? h : 1);
         }
         return 1;
     }
@@ -1432,8 +1448,11 @@ static int forge_mouse_event(const SDL_Event *e) {
         int down = e->type == SDL_MOUSEBUTTONDOWN;
 
         forgeMouseAim = 1;
-        if (e->button.button == SDL_BUTTON_LEFT && down) {
-            forgePressed |= NETPLAY_FORGE_PICK;
+        if (e->button.button == SDL_BUTTON_LEFT) {
+            if (down) {
+                forgePressed |= NETPLAY_FORGE_PICK;
+            }
+            forgeLmb = down;
         } else if (e->button.button == SDL_BUTTON_RIGHT) {
             if (down) {
                 forgeRmb = 1;
@@ -1490,11 +1509,15 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
         forgeMouseX = forgeMouseY = 0;
         forgeWheel = 0.0f;
         forgeRmb = 0;
+        forgeLmb = 0;
+        forgeDragX = forgeDragY = 0.0f;
         return;
     }
     picked = netplay_forge_panel()->picked;
     memset(&c, 0, sizeof(c));
-    if (!menu_is_open() && !menu_takes_keys() && !(SDL_GetModState() & KMOD_CTRL)) {
+    /* Ctrl takes the keys for undo and redo. AltGr, which Windows gives as Ctrl and Alt, doesn't. */
+    if (!menu_is_open() && !menu_takes_keys()
+        && !((SDL_GetModState() & KMOD_CTRL) && !(SDL_GetModState() & KMOD_RALT))) {
         float up = (k[SDL_SCANCODE_SPACE] ? 1.0f : 0.0f) - (k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT] ? 1.0f : 0.0f);
 
         c.moveX = (k[SDL_SCANCODE_D] ? 1.0f : 0.0f) - (k[SDL_SCANCODE_A] ? 1.0f : 0.0f);
@@ -1546,6 +1569,11 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
     c.aimMouse = forgeMouseAim;
     c.aimX = w > 0 ? (float)mx / (float)w : 0.5f;
     c.aimY = h > 0 ? (float)my / (float)h : 0.5f;
+    c.aspect = h > 0 ? (float)w / (float)h : 4.0f / 3.0f;
+    c.dragX = (int)(forgeDragX * 1000.0f);
+    c.dragY = (int)(forgeDragY * 1000.0f);
+    forgeDragX -= (float)c.dragX / 1000.0f;
+    forgeDragY -= (float)c.dragY / 1000.0f;
     c.sensitivity = st->mouseSensitivity;
     c.invertY = st->invertY;
     netplay_forge_input(&c);

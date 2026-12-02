@@ -3876,19 +3876,41 @@ static void forge_shift(const Vec3 *d) {
     shift_actor(&cameraInfo.actor, d);
 }
 
+/* 1 when the player in the globals may be parked now. A glove that is dying, that an enemy holds or that rides
+   something stays in play. */
+static s32 forge_may_park(s32 player) {
+    return !handControl.deathTimer && !handControl.attachedTo && !ballControl.enemy
+           && (hand.link == NULL || hand.link == &ball) && restarts[player].timer == 0
+           && (controlMethod == CONTROL_HAND || controlMethod == CONTROL_BALL);
+}
+
+static s32 forge_level_lets(s32 player, s32 i) {
+    return i >= 0 && g64Online && ready && !G64ForgeParked(player) && !gameInfo.cameoActive && !gamePaused
+           && GameBeingPlayed() && !(i > 0 && !slot_used(i));
+}
+
+s32 G64ForgeCanPark(s32 player) {
+    s32 i = slot_of(player);
+    s32 ok;
+    if (!forge_level_lets(player, i))
+        return 0;
+    if (i > 0)
+        swap_slot((G64Slot *)slots[i]);
+    ok = forge_may_park(player);
+    if (i > 0)
+        swap_slot((G64Slot *)slots[i]);
+    return ok;
+}
+
 s32 G64ForgePark(s32 player) {
     s32 i = slot_of(player);
     Vec3 d;
     s32 ok;
-    if (i < 0 || !g64Online || !ready || G64ForgeParked(player) || gameInfo.cameoActive || gamePaused
-        || !GameBeingPlayed() || (i > 0 && !slot_used(i)))
+    if (!forge_level_lets(player, i))
         return 0;
     if (i > 0)
         swap_slot((G64Slot *)slots[i]);
-    /* A glove that is dying, that an enemy holds or that rides something stays in play. */
-    ok = !handControl.deathTimer && !handControl.attachedTo && !ballControl.enemy
-         && (hand.link == NULL || hand.link == &ball) && restarts[player].timer == 0
-         && (controlMethod == CONTROL_HAND || controlMethod == CONTROL_BALL);
+    ok = forge_may_park(player);
     if (ok) {
         d.x = 0.0f;
         d.y = G64_FORGE_PARK_LIFT;

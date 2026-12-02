@@ -78,7 +78,12 @@ void g64_editcam_fly(g64_editcam *c, float right, float ahead, float up) {
 }
 
 void g64_editcam_pick(g64_editcam *c, const float target[3]) {
-    float d[3] = {target[0] - c->eye[0], target[1] - c->eye[1], target[2] - c->eye[2]};
+    float d[3] = {target[0] - c->eye[0], target[1] - c->eye[1], target[2] - c->eye[2]}, eye[3];
+    /* The view turns from where it looks now. */
+    g64_editcam_view(c, eye, c->look);
+    c->ease = G64_EC_EASE;
+    c->goal = 0.0f;
+    c->nearest = 0.0f;
     c->orbit = 1;
     memcpy(c->target, target, sizeof c->target);
     c->dist = clampf(sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), G64_EC_DIST_MIN, G64_EC_DIST_MAX);
@@ -86,23 +91,51 @@ void g64_editcam_pick(g64_editcam *c, const float target[3]) {
     place_eye(c);
 }
 
+void g64_editcam_approach(g64_editcam *c, float dist, float nearest) {
+    c->nearest = clampf(nearest, 0.0f, G64_EC_DIST_MAX);
+    c->goal = clampf(dist, c->nearest > G64_EC_DIST_MIN ? c->nearest : G64_EC_DIST_MIN, G64_EC_DIST_MAX);
+}
+
 void g64_editcam_orbit(g64_editcam *c, const float target[3], float zoom) {
+    float least = c->nearest > G64_EC_DIST_MIN ? c->nearest : G64_EC_DIST_MIN;
+    int k;
     if (!c->orbit)
         return;
     memcpy(c->target, target, sizeof c->target);
+    if (zoom != 0.0f)
+        c->goal = 0.0f;
+    if (c->goal > 0.0f) {
+        /* A third of the way each frame. */
+        c->dist += (c->goal - c->dist) * 0.35f;
+        if (fabsf(c->goal - c->dist) < 1.0f) {
+            c->dist = c->goal;
+            c->goal = 0.0f;
+        }
+    }
     /* A twentieth of the distance for each frame of a full push. */
-    c->dist = clampf(c->dist * (1.0f + 0.05f * clampf(zoom, -4, 4)), G64_EC_DIST_MIN, G64_EC_DIST_MAX);
+    c->dist = clampf(c->dist * (1.0f + 0.05f * clampf(zoom, -4, 4)), least, G64_EC_DIST_MAX);
+    if (c->ease > 0) {
+        float t = 1.0f / (float)c->ease;
+        for (k = 0; k < 3; k++)
+            c->look[k] += (target[k] - c->look[k]) * t;
+        c->ease--;
+    }
     place_eye(c);
 }
 
-void g64_editcam_drop(g64_editcam *c) { c->orbit = 0; }
+void g64_editcam_drop(g64_editcam *c) {
+    c->orbit = 0;
+    c->ease = 0;
+    c->goal = 0.0f;
+    c->nearest = 0.0f;
+}
 
 void g64_editcam_view(const g64_editcam *c, float eye[3], float look[3]) {
     float f[3];
     int k;
     memcpy(eye, c->eye, sizeof c->eye);
     if (c->orbit) {
-        memcpy(look, c->target, sizeof c->target);
+        memcpy(look, c->ease > 0 ? c->look : c->target, sizeof c->target);
         return;
     }
     forward(c, f);

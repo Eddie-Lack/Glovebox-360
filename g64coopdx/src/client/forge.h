@@ -143,6 +143,7 @@ typedef struct {
     /* What the last acknowledgments said, for the caller to read and set back to -1: the result of the last enter,
        leave, undo or redo. */
     int enterResult, leaveResult, undoResult;
+    uint16_t undoRef; /* the object of the undo or redo that undoResult answers */
     /* Each object's version after this player's last edit of it, and whether there was one. An undo or redo names
        it: the host refuses when another player's edit came after. */
     uint16_t last[G64_FORGE_KINDS * G64_FORGE_INDEXES];

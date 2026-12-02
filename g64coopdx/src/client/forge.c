@@ -464,6 +464,7 @@ static int queue_undo(g64_forge_client *c, g64_forge_step *s, int kind) {
     if (s->stale) {
         /* Another player changed the object between this step and a later edit of this player's: the step leaves
            the history, as after the host's refusal. */
+        c->undoRef = s->ref;
         if (kind == 1)
             remove_step(c->undo, &c->undoCount, s);
         else
@@ -582,6 +583,7 @@ int g64_forge_client_ack(g64_forge_client *c, const g64_forge_ack *a) {
         }
     } else if (f->kind == 1) {
         c->undoResult = a->result;
+        c->undoRef = f->msg.edit.ref;
         s = find_step(c->undo, c->undoCount, f->step);
         if (s && a->result == G64_FORGE_DONE) {
             g64_forge_step moved = *s;
@@ -594,6 +596,7 @@ int g64_forge_client_ack(g64_forge_client *c, const g64_forge_ack *a) {
         }
     } else if (f->kind == 2) {
         c->undoResult = a->result;
+        c->undoRef = f->msg.edit.ref;
         s = find_step(c->redo, c->redoCount, f->step);
         if (s && a->result == G64_FORGE_DONE) {
             g64_forge_step moved = *s;

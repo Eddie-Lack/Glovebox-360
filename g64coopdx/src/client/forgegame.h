@@ -33,6 +33,7 @@ typedef struct {
 } G64ForgeObject;
 
 int G64ForgeParked(int player);
+int G64ForgeCanPark(int player);
 int G64ForgeMove(int player, uint16_t ref, float x, float y, float z);
 int G64ForgeTurn(int player, uint16_t ref, float qy, float qw, float yaw);
 int G64ForgeObjects(G64ForgeObject *out, int max);
