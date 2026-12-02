@@ -2945,7 +2945,8 @@ u32 G64TipReaders(const Vec3 *pos) {
 s32 G64TipOpen(u32 players, s32 tag, const Vec3 *pos) {
     s32 p, opened = 0;
     for (p = 0; p < G64_MAX_PLAYERS; p++) {
-        if (!(players & lastPresent & (1u << p)) || tipLine[p])
+        /* A player in the Forge's edit mode reads no tip: they have no button to close it with. */
+        if (!(players & lastPresent & (1u << p)) || tipLine[p] || G64ForgeParked(p))
             continue;
         tipLine[p] = (s16)(TipFirstLine(tag) + 1);
         tipTime[p] = 0;
@@ -3898,6 +3899,11 @@ s32 G64ForgePark(s32 player) {
         ball.obj->platform = NULL;
         hand.obj->onGround = 0;
         ball.obj->onGround = 0;
+        /* They come back at rest. */
+        ZERO_VECTOR(&hand.vel);
+        ZERO_VECTOR(&ball.vel);
+        /* A tip they were reading closes. */
+        forget_tip(player);
         forgeParked |= 1u << player;
     }
     if (i > 0)

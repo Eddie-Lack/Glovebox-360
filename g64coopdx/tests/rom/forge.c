@@ -374,6 +374,53 @@ static void two_players(Engine *e, const void *boot) {
                   fabsf(pos[1] - at[1]) < 200 && fabsf(pos[2] - at[2]) < 80,
               what);
     }
+    /* The player in the game's own variables edits again: the other player's glove still walks. */
+    check(enter_edit(0), "player 0 goes into edit mode again");
+    {
+        float from[3], at[3], far = 0.0f;
+        parked(0, 1, from);
+        for (i = 0; i < 8; i++) {
+            float dx, dz;
+            run(20);
+            k = parked(0, 1, at);
+            dx = at[0] - from[0], dz = at[2] - from[2];
+            if (dx * dx + dz * dz > far)
+                far = dx * dx + dz * dz;
+        }
+        snprintf(what, sizeof what, "player 1 walks while player 0 edits: up to %.0f units from where they stood",
+                 sqrtf(far));
+        check(k == 0 && far > 30.0f * 30.0f && parked(0, 0, at) == 1, what);
+        /* Player 0 comes back over the static platform, which was moved and turned: its faces hold the glove. */
+        {
+            G64ForgeObject o;
+            float y1, y2;
+            find(0, obj[0].ref, &o);
+            at[0] = o.draw[0], at[1] = o.draw[1] + 80.0f, at[2] = o.draw[2];
+            forge[0].leaveResult = -1;
+            g64_forge_client_leave(&forge[0], at);
+            for (i = 0; i < 400 && g64_forge_client_busy(&forge[0]); i++)
+                frame();
+            check(forge[0].leaveResult == G64_FORGE_DONE && parked(0, 0, from) == 0, "player 0 is back in play again");
+            /* Their stick stays at rest while they are there. */
+            y1 = 1e9f, y2 = -1e9f;
+            for (i = 0; i < 30; i++) {
+                run(10);
+                parked(0, 0, from);
+                if (from[1] < y1)
+                    y1 = from[1];
+                if (from[1] > y2)
+                    y2 = from[1];
+            }
+            /* Pirates 3's first static platform is springy: a glove on it bounces and never comes to rest. */
+            snprintf(what, sizeof what,
+                     "the moved and turned platform at height %.0f holds player 0's glove: between %.0f and %.0f",
+                     o.draw[1], y1, y2);
+            check(y1 > o.draw[1] && y2 < o.draw[1] + 200.0f && fabsf(from[0] - at[0]) < 5.0f &&
+                      fabsf(from[2] - at[2]) < 5.0f,
+                  what);
+            editing[0] = 0;
+        }
+    }
     run(100);
     /* A third player joins: they run the log, with every edit in it. */
     player[2] = g64_iclient_new_with(e, boot, PLAYERS, 3u, none, 2, LEVEL, WINDOW, DEADLINE, player_send, &ids[2]);
