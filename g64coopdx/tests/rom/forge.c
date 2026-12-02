@@ -356,6 +356,26 @@ static void two_players(Engine *e, const void *boot) {
     settle(1);
     check(all_at(2, obj[1].ref, obj[1].anchor) && all_at(2, obj[2].ref, obj[2].anchor),
           "four undos put the path platform's first point and the enemy's home back, to the bit");
+    /* Both drag at once, each their own object, a new place every frame: every edit is answered, and each object
+       ends where its player put it. */
+    {
+        float a0[3], a1[3], b0[3], b1[3];
+        memcpy(a0, obj[3].anchor, sizeof a0);
+        memcpy(b0, obj[4].anchor, sizeof b0);
+        for (i = 1; i <= 60; i++) {
+            a1[0] = a0[0] + (float)i, a1[1] = a0[1], a1[2] = a0[2] + (float)i * 0.5f;
+            b1[0] = b0[0], b1[1] = b0[1] + (float)i * 0.25f, b1[2] = b0[2] - (float)i;
+            g64_forge_client_edit(&forge[0], G64_FORGE_MOVE, obj[3].ref, a0, a1);
+            g64_forge_client_edit(&forge[1], G64_FORGE_MOVE, obj[4].ref, b0, b1);
+            frame();
+        }
+        g64_forge_client_close(&forge[0]);
+        g64_forge_client_close(&forge[1]);
+        k = settle(0) & settle(1);
+        check(k && !g64_forge_client_busy(&forge[0]) && !g64_forge_client_busy(&forge[1]) &&
+                  all_at(2, obj[3].ref, a1) && all_at(2, obj[4].ref, b1),
+              "both players drag at once: every edit is answered, and both objects are where they were put");
+    }
     /* Both come back into play at a place: the first glove's place at the level's start. */
     parked(0, 0, back);
     back[1] -= G64_FORGE_PARK_LIFT;
@@ -390,6 +410,22 @@ static void two_players(Engine *e, const void *boot) {
         snprintf(what, sizeof what, "player 1 walks while player 0 edits: up to %.0f units from where they stood",
                  sqrtf(far));
         check(k == 0 && far > 30.0f * 30.0f && parked(0, 0, at) == 1, what);
+        /* A third player joins while player 0 edits: they run the log, with every edit in it. */
+        player[2] = g64_iclient_new_with(e, boot, PLAYERS, 3u, none, 2, LEVEL, WINDOW, DEADLINE, player_send, &ids[2]);
+        check(player[2] != NULL, "player 2 joins the running game while player 0 edits");
+        if (!player[2])
+            goto done;
+        g64_iclient_on_forge_ack(player[2], on_ack, &ids[2]);
+        run(600);
+        {
+            float p2[3], p0[3];
+            int in2 = parked(2, 2, p2), in0 = parked(2, 0, p0);
+            snprintf(what, sizeof what,
+                     "in player 2's game their own glove is in play at height %.0f, and player 0's is parked", p2[1]);
+            check(g64_iclient_game(player[2]) && !g64_iclient_moving(player[2]) && in2 == 0 && in0 == 1 &&
+                      fabsf(p2[1]) < 10000.0f && p0[1] > 500000.0f,
+                  what);
+        }
         /* Player 0 comes back over the static platform, which was moved and turned: its faces hold the glove. */
         {
             G64ForgeObject o;
@@ -422,13 +458,6 @@ static void two_players(Engine *e, const void *boot) {
         }
     }
     run(100);
-    /* A third player joins: they run the log, with every edit in it. */
-    player[2] = g64_iclient_new_with(e, boot, PLAYERS, 3u, none, 2, LEVEL, WINDOW, DEADLINE, player_send, &ids[2]);
-    check(player[2] != NULL, "player 2 joins the running game");
-    if (!player[2])
-        goto done;
-    g64_iclient_on_forge_ack(player[2], on_ack, &ids[2]);
-    run(600);
     {
         G64ForgeObject a, b;
         int same = find(0, obj[0].ref, &a) && find(2, obj[0].ref, &b) && memcmp(&a, &b, sizeof a) == 0;

@@ -246,7 +246,6 @@ typedef struct inst {
     uint32_t values[G64_SCRIPT_KEYS]; /* the scripts' values the instance has: its start's, then the events' */
     int next_key;                     /* the key the next script event starts looking at */
     g64_forge_host *forge;            /* the Forge's waiting edits and versions, made at the first edit */
-    uint32_t forge_frame;             /* the frame the instance's last Forge edit went on, plus 1, or 0 */
     int world;        /* the session's world as the instance has it */
 } inst;
 
@@ -349,11 +348,10 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
     int k;
     if (h->on_final)
         h->on_final(h->final_user, i->id, frame, state);
-    if (i->forge_frame == frame + 1) {
-        /* This frame carried a Forge edit: its player learns what the game did. */
+    if (i->forge) {
+        /* A frame that carried a Forge edit: its player learns what the game did. The edit knows its frame. */
         g64_forge_reply reply;
         uint8_t d[G64_FORGE_ACK_SIZE];
-        i->forge_frame = 0;
         if (g64_forge_host_final(i->forge, frame, forgeDone == 1, &reply))
             h->send(h->user, reply.to, d, g64_write_forge_ack(d, &reply.ack));
     }
@@ -800,7 +798,6 @@ void g64_ihost_tick(g64_ihost *h) {
             if (in->forge && g64_forge_host_next(in->forge, &edit)) {
                 if (rb_host_set_event(in->host, ev, g64_write_forge_event(ev, &edit)) == 0) {
                     g64_forge_host_placed(in->forge, next);
-                    in->forge_frame = next + 1;
                     in->event_frame = next + 1;
                     in->event_colors = 1;
                 }
