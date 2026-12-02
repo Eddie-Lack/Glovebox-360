@@ -200,6 +200,21 @@ int netplay_set_pack(const char *dir, char *err, size_t errSize) {
     return load_own_pack(err, errSize);
 }
 
+int netplay_pack_local(const unsigned char *rom, unsigned long romSize) {
+    /* The answer for the pack that is loaded now: the look through the ROM's 48 levels is done once. */
+    static char known[sizeof ownPackDir];
+    static size_t knownSize;
+    static int local;
+    if (!pack.lev || !rom)
+        return 0;
+    if (strcmp(known, ownPackDir) != 0 || knownSize != pack.levSize) {
+        snprintf(known, sizeof known, "%s", ownPackDir);
+        knownSize = pack.levSize;
+        local = g64_pack_rom_level(&pack, rom, romSize) >= 0 || g64_pack_rom_derived(&pack, rom, romSize) >= 0;
+    }
+    return local;
+}
+
 const char *netplay_pack_name(void) { return pack.lev ? pack.name : ""; }
 const char *netplay_pack_dir(void) { return pack.lev ? ownPackDir : ""; }
 int netplay_pack_level(void) { return pack.lev ? pack.level : -1; }
@@ -1724,6 +1739,7 @@ static float forgePlace[3], forgeTurn[3]; /* where the player has put the picked
 static float forgeFrom[3], forgeTurnFrom[3]; /* where it was when the drag began */
 static int forgeDragging, forgeTurning, forgeDragFrames;
 static int forgeSettle;        /* frames since the last edit: the place then follows the game again */
+static int forgeUndoKept;      /* 1 an undo, 2 a redo: the game did nothing, and its step is still in the history */
 static uint8_t forgeSnap[2][4096]; /* each platform's and enemy's snap: an index into forgeSnaps */
 static uint32_t forgeRefusedAt;
 static uint16_t forgeRefusedRef; /* the object of the refused undo or redo */
@@ -1741,11 +1757,21 @@ static int forgeCopyTurn;        /* that add is a copy: the new object takes for
 static float forgeCopy[3];
 static int forgePickNew = -1;    /* the ref of an added object to pick once the game lists it, or -1 */
 static uint32_t forgeEditRefusedAt; /* when an add, a delete or a lock was last refused */
+static int forgeEditRefusedButton;  /* the button it belongs to (NETPLAY_FORGE_AT_ADD and the others) */
+static int forgeAddIsCopy;          /* the add on its way is a copy */
+static int forgeSaveExists;         /* a saved pack has the save's name */
+static uint32_t forgeSaveLooked;    /* when that was last looked up */
 static char forgeSaveName[33];
 static uint32_t forgeSavedAt;
 static int forgeSaveOk;
 /* Room for every object that has a ref: three kinds of G64_FORGE_SLOTS, and the enemies. */
 static G64ForgeObject forgeAll[G64_FORGE_SLOTS * 3 + 64];
+
+/* A red cross beside a button for two seconds. */
+static void forge_refuse(int button) {
+    forgeEditRefusedAt = now_ms() ? now_ms() : 1;
+    forgeEditRefusedButton = button;
+}
 
 static void forge_ack(void *user, const g64_forge_ack *a) {
     (void)user;
@@ -1762,9 +1788,10 @@ static void forge_reset(void) {
     forgeAimed = -1;
     forgeCount = 0;
     forgeCam.speed = 2;
-    forgePalette = forgeAdding = forgeCopyTurn = 0;
+    forgePalette = forgeAdding = forgeCopyTurn = forgeAddIsCopy = 0;
     forgePickNew = -1;
     forgeSaveName[0] = 0;
+    forgeSaveLooked = 0;
 }
 
 int netplay_forge_active(void) { return active && !failed && forgeWant && !forgeWaitEnter; }
@@ -1873,7 +1900,7 @@ static void forge_turn_to(int kind, float degrees, float out[3]) {
 }
 
 static void forge_take(const G64ForgeObject *o);
-static void forge_new_place(const G64ForgeObject *o, float at[3]);
+static void forge_new_place(const G64ForgeObject *o, int kind, float at[3]);
 
 static uint8_t *forge_snap_of(uint16_t ref) {
     static uint8_t none;
@@ -1915,32 +1942,47 @@ static void forge_take(const G64ForgeObject *o) {
     {
         /* The orbit comes near enough to see the object, and stays outside it. */
         float r = o->radius > 5.0f ? o->radius : 5.0f;
-        float want = r * 3.0f + 150.0f;
-        g64_editcam_approach(&forgeCam, forgeCam.dist < want ? forgeCam.dist : want, r * 1.2f);
+        float want = r * 3.0f + 150.0f, least = r * 1.5f + 40.0f;
+        /* Nearer than the model's own size the camera would stand inside it: the orbit backs out. */
+        g64_editcam_approach(&forgeCam, forgeCam.dist < least ? least : forgeCam.dist < want ? forgeCam.dist : want,
+                             r * 1.2f);
     }
     plog_printf("g64coopdx: forge: picked %04x %s", forgeRef, o->name);
 }
 
-/* Where an added object goes: beside the picked object, to the camera's right; with nothing picked, ahead of the
-   camera. */
-static void forge_new_place(const G64ForgeObject *o, float at[3]) {
-    float eye[3], look[3], d[3], len;
+/* Where an added object goes. With an object picked: beside it, to the camera's right. With nothing picked: where
+   the middle of the view meets the ground, within 1,500 units, else 300 units ahead of the camera. The game's own
+   look for a floor keeps it out of the ground and over the water (G64ForgeGround). */
+static void forge_new_place(const G64ForgeObject *o, int kind, float at[3]) {
+    float eye[3], look[3], d[3], from[3], to[3], len, lift = kind == G64_FORGE_PLATFORM ? 0.0f : 20.0f;
     int k;
     if (o) {
         g64_editcam_ground(&forgeCam, 1.0f, 0.0f, d);
         len = (o->radius > 5.0f ? o->radius : 5.0f) * 2.0f + 30.0f;
+        for (k = 0; k < 3; k++) {
+            from[k] = forgePlace[k];
+            to[k] = forge_clamp(forgePlace[k] + d[k] * len);
+        }
+        /* The picked object may stand in the ground itself: the way starts a little above it. */
+        from[1] += 10.0f;
+        G64ForgeGround(from, to, lift, at);
+    } else {
+        g64_editcam_view(&forgeCam, eye, look);
         for (k = 0; k < 3; k++)
-            at[k] = forge_clamp(forgePlace[k] + d[k] * len);
-        return;
+            d[k] = look[k] - eye[k];
+        len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (len < 0.001f)
+            len = 1.0f;
+        for (k = 0; k < 3; k++)
+            to[k] = forge_clamp(eye[k] + d[k] / len * 1500.0f);
+        if (!G64ForgeGround(eye, to, lift, at)) {
+            for (k = 0; k < 3; k++)
+                to[k] = forge_clamp(eye[k] + d[k] / len * 300.0f);
+            G64ForgeGround(eye, to, lift, at);
+        }
     }
-    g64_editcam_view(&forgeCam, eye, look);
     for (k = 0; k < 3; k++)
-        d[k] = look[k] - eye[k];
-    len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-    if (len < 0.001f)
-        len = 1.0f;
-    for (k = 0; k < 3; k++)
-        at[k] = forge_clamp(eye[k] + d[k] / len * 300.0f);
+        at[k] = forge_clamp(at[k]);
 }
 
 void netplay_forge_set_place(float x, float y, float z) {
@@ -2003,16 +2045,26 @@ static const char *forge_type_name(int kind, int type) {
     return "";
 }
 
+/* The folder of a saved pack with a name: packs/forge-NAME in the program's folder for settings. The folder's name
+   starts with forge-, once. Returns 0 when there is no such folder. */
+static int forge_save_dir(const char *name, char *dir, size_t dirSize) {
+    char folder[40];
+    g64_forge_folder_name(name, folder, sizeof folder);
+    return packCache[0] && snprintf(dir, dirSize, "%s/packs/%s%s", packCache,
+                                    strncmp(folder, "forge-", 6) == 0 ? "" : "forge-", folder) < (int)dirSize;
+}
+
 /* Saves the level as a pack, from the view's copy of the state: the level's own file with what the edits changed
    (forgelev.h). The pack's folder is one of those the start screen's PACK bar lists. A pack made from one of the
    ROM's levels plays on this machine and is never sent to another (g64_pack_may_send). */
 static void forge_save(void) {
-    int level = g64_iclient_level(iclient), n, changes = 0, rule = 0;
+    /* The level that the game runs. A bonus level's game goes on to another level by itself. */
+    int level = G64Level(), n, changes = 0, rule = 0;
     const uint8_t *lev = NULL;
     size_t levSize = 0, at = 0, outSize = 0;
     uint8_t *out = NULL;
     const char *why = NULL;
-    char err[240], dir[1100], folder[40];
+    char err[240], dir[1100];
     int own = pack.lev && pack.level == level;
     g64_pack made;
     memset(&made, 0, sizeof made);
@@ -2032,6 +2084,9 @@ static void forge_save(void) {
         if (n >= (int)(sizeof forgeAll / sizeof forgeAll[0]))
             why = "the level has more objects than a save holds";
     }
+    /* The parser stops a level file that takes too many of the game's memory blocks. */
+    if (!why && !G64ForgeSaveFits())
+        why = "the level is larger than the game loads";
     if (!why) {
         why = g64_forge_level_write(lev, levSize, forgeAll, n, G64ForgeTokens, &out, &outSize, &changes);
     }
@@ -2048,10 +2103,7 @@ static void forge_save(void) {
         why = g64_pack_check_ids_rom(&made, baseRom, baseRomSize, &rule, &at);
     }
     if (!why) {
-        g64_forge_folder_name(forgeSaveName, folder, sizeof folder);
-        /* The folder's name starts with forge-, once. */
-        if (!packCache[0] || snprintf(dir, sizeof dir, "%s/packs/%s%s", packCache,
-                                      strncmp(folder, "forge-", 6) == 0 ? "" : "forge-", folder) >= (int)sizeof dir)
+        if (!forge_save_dir(forgeSaveName, dir, sizeof dir))
             why = "there's no folder to keep the level pack in";
         else if (g64_pack_save(dir, &made, err, sizeof err) != 0)
             why = err;
@@ -2060,6 +2112,7 @@ static void forge_save(void) {
         plog_printf("g64coopdx: forge: not saved: %s", why);
     } else {
         forgeSaveOk = 1;
+        forgeSaveLooked = 0;
         plog_printf("g64coopdx: forge: saved \"%s\" to %s (%d changes, %u bytes)", forgeSaveName, dir, changes,
                     (unsigned)outSize);
     }
@@ -2170,7 +2223,9 @@ static int forge_before_step(void) {
         static const char *const ops[5] = {"add", "delete", "restore", "lock", "unlock"};
         int op = forgeOut.editOp >= G64_FORGE_ADD && forgeOut.editOp <= G64_FORGE_UNLOCK ? forgeOut.editOp - G64_FORGE_ADD : 0;
         if (forgeOut.editResult != G64_FORGE_DONE) {
-            forgeEditRefusedAt = now_ms() ? now_ms() : 1;
+            forge_refuse(forgeOut.editOp == G64_FORGE_ADD      ? (forgeAddIsCopy ? NETPLAY_FORGE_AT_COPY : NETPLAY_FORGE_AT_ADD)
+                         : forgeOut.editOp == G64_FORGE_DELETE ? NETPLAY_FORGE_AT_DELETE
+                                                               : NETPLAY_FORGE_AT_LOCK);
             plog_printf("g64coopdx: forge: %s refused (%d)", ops[op], forgeOut.editResult);
         } else if (forgeOut.editOp == G64_FORGE_ADD) {
             plog_printf("g64coopdx: forge: added %04x", forgeOut.editRef);
@@ -2186,6 +2241,10 @@ static int forge_before_step(void) {
     if (forgeOut.undoResult >= 0) {
         if (forgeOut.undoResult != G64_FORGE_DONE) {
             forgeRefusedAt = now_ms() ? now_ms() : 1;
+            /* The game did nothing. A lock is the one cause that passes: the step then stays in the history.
+               Anything else (the object is gone) ends the step. forge_view reads the lock. */
+            if (forgeOut.undoResult == G64_FORGE_NOTHING)
+                forgeUndoKept = forgeOut.undoKind;
             plog_printf("g64coopdx: forge: undo refused (%d)", forgeOut.undoResult);
         } else {
             plog_printf("g64coopdx: forge: undone or done again");
@@ -2346,10 +2405,31 @@ static void forge_view(void) {
         forgeCount = G64ForgeObjects(forgeObjects, FORGE_OBJECTS);
         o = forge_picked();
     }
-    if (in.pressed & NETPLAY_FORGE_UNDO)
-        g64_forge_client_undo(&forgeOut);
-    if (in.pressed & NETPLAY_FORGE_REDO)
-        g64_forge_client_redo(&forgeOut);
+    /* An undo or a redo that the game didn't carry out left its step in the history. It stays there when the
+       object is locked, and goes when it is not: the object is gone, and no later try would do more. */
+    if (forgeUndoKept) {
+        G64ForgeObject kept;
+        if (!G64ForgeFind(forgeRefusedRef, &kept) || !(kept.state & G64_FORGE_LOCKED))
+            g64_forge_client_forget(&forgeOut, forgeUndoKept);
+        forgeUndoKept = 0;
+    }
+    /* An undo or a redo of a locked object's step is not sent: the game would refuse it. The step stays. */
+    for (k = 1; k <= 2; k++) {
+        const g64_forge_step *step = k == 1 ? (forgeOut.undoCount ? &forgeOut.undo[forgeOut.undoCount - 1] : NULL)
+                                            : (forgeOut.redoCount ? &forgeOut.redo[forgeOut.redoCount - 1] : NULL);
+        G64ForgeObject of;
+        if (!(in.pressed & (k == 1 ? NETPLAY_FORGE_UNDO : NETPLAY_FORGE_REDO)) || !step)
+            continue;
+        if ((step->ref >> 12) < G64_FORGE_KINDS && G64ForgeFind(step->ref, &of) && (of.state & G64_FORGE_LOCKED)) {
+            forgeRefusedAt = now_ms() ? now_ms() : 1;
+            forgeRefusedRef = step->ref;
+            plog_printf("g64coopdx: forge: %s refused here: %04x is locked", k == 1 ? "undo" : "redo", step->ref);
+        } else if (k == 1) {
+            g64_forge_client_undo(&forgeOut);
+        } else {
+            g64_forge_client_redo(&forgeOut);
+        }
+    }
     /* An added object is picked as soon as the game lists it. A copy then takes its model's turn. */
     if (forgePickNew >= 0) {
         for (k = 0; k < forgeCount; k++)
@@ -2369,7 +2449,7 @@ static void forge_view(void) {
             }
     }
     /* The palette: what the level's banks hold of the chosen kind, and whether each would fit now. */
-    if (in.pressed & NETPLAY_FORGE_PALETTE) {
+    if ((in.pressed & NETPLAY_FORGE_PALETTE) || (forgePalette && (in.pressed & NETPLAY_FORGE_CLOSE))) {
         forgePalette = !forgePalette;
         plog_printf("g64coopdx: forge: palette %s", forgePalette ? "open" : "closed");
     }
@@ -2394,53 +2474,56 @@ static void forge_view(void) {
             const char *name = c->name[0] ? c->name : forge_type_name(forgePalKind, c->what & 0xFFF);
             snprintf(forgeChoiceRows[k].name, sizeof forgeChoiceRows[k].name, "%s", name);
             forgeChoiceRows[k].fits = c->fits;
+            forgeChoiceRows[k].size = c->size & 3;
+            forgeChoiceRows[k].level = (c->size & G64_FORGE_CHOICE_LEVEL) != 0;
         }
     }
     if ((in.pressed & NETPLAY_FORGE_ADD) && forgePalette && !forgeAdding) {
         const G64ForgeChoice *c = forgeChoiceCount > 0 ? &forgeChoices[forgePalRow[forgePalKind]] : NULL;
         float at[3];
-        forge_new_place(o, at);
+        forge_new_place(o, forgePalKind, at);
+        /* The palette stays open: the next add needs no second press. */
         if (c && c->fits && g64_forge_client_add(&forgeOut, c->what, at)) {
             forgeAdding = 1;
-            forgeCopyTurn = 0;
-            forgePalette = 0;
+            forgeCopyTurn = forgeAddIsCopy = 0;
             plog_printf("g64coopdx: forge: add %04x at %.0f %.0f %.0f", c->what, (double)at[0], (double)at[1],
                         (double)at[2]);
         } else {
             /* It doesn't fit: the banks lack it, or the heap or one of the game's lists is full. */
-            forgeEditRefusedAt = now_ms() ? now_ms() : 1;
+            forge_refuse(NETPLAY_FORGE_AT_ADD);
             plog_printf("g64coopdx: forge: add refused here");
         }
     }
     if ((in.pressed & NETPLAY_FORGE_COPY) && o && !forgeAdding) {
         float at[3];
-        forge_new_place(o, at);
+        forge_new_place(o, o->kind, at);
         if ((o->what & 0xFFF) != G64_FORGE_NO_WHAT && G64ForgeCanAdd(o->what) &&
             g64_forge_client_add(&forgeOut, o->what, at)) {
             forgeAdding = 1;
-            forgeCopyTurn = 1;
+            forgeCopyTurn = forgeAddIsCopy = 1;
             memcpy(forgeCopy, forgeTurn, sizeof forgeCopy);
             plog_printf("g64coopdx: forge: copy %04x at %.0f %.0f %.0f", forgeRef, (double)at[0], (double)at[1],
                         (double)at[2]);
         } else {
-            forgeEditRefusedAt = now_ms() ? now_ms() : 1;
+            forge_refuse(NETPLAY_FORGE_AT_COPY);
             plog_printf("g64coopdx: forge: copy refused here");
         }
     }
-    if ((in.pressed & NETPLAY_FORGE_LOCK) && o)
-        g64_forge_client_lock(&forgeOut, forgeRef, !(o->state & G64_FORGE_LOCKED));
+    if ((in.pressed & NETPLAY_FORGE_LOCK) && o && !g64_forge_client_lock(&forgeOut, forgeRef, !(o->state & G64_FORGE_LOCKED)))
+        forge_refuse(NETPLAY_FORGE_AT_LOCK);
     if ((in.pressed & NETPLAY_FORGE_DELETE) && o) {
-        uint16_t ref = forgeRef;
+        /* A delete that can't be done leaves the object picked. One that is done takes the object out of the
+           list, and the pick ends with it. */
         int can = (o->flags & G64_FORGE_DELETABLE) && !(o->state & G64_FORGE_LOCKED);
-        forge_drop();
-        o = NULL;
-        if (!can || !g64_forge_client_delete(&forgeOut, ref)) {
-            forgeEditRefusedAt = now_ms() ? now_ms() : 1;
-            forgeRefusedAt = forgeEditRefusedAt;
-            forgeRefusedRef = ref;
+        if (can && forgeDragging) {
+            forgeDragging = 0;
+            forge_send_move(1);
+        }
+        if (!can || !g64_forge_client_delete(&forgeOut, forgeRef)) {
+            forge_refuse(NETPLAY_FORGE_AT_DELETE);
             plog_printf("g64coopdx: forge: delete refused here");
         } else {
-            plog_printf("g64coopdx: forge: delete %04x", ref);
+            plog_printf("g64coopdx: forge: delete %04x", forgeRef);
         }
     }
     /* The camera's place: it orbits the picked object, or flies. */
@@ -2493,7 +2576,8 @@ static void forge_view(void) {
     forgeView.redo = forgeOut.redoCount;
     forgeView.busy = g64_forge_client_busy(&forgeOut);
     forgeView.refused = forgeRefusedAt != 0 && now_ms() - forgeRefusedAt < 2000u;
-    forgeView.editRefused = forgeEditRefusedAt != 0 && now_ms() - forgeEditRefusedAt < 2000u;
+    forgeView.editRefused = forgeEditRefusedAt != 0 && now_ms() - forgeEditRefusedAt < 2000u ? forgeEditRefusedButton : 0;
+    forgeView.saveHold = in.saveHold;
     forgeView.palette = forgePalette;
     forgeView.paletteKind = forgePalKind;
     forgeView.paletteChoice = forgePalRow[forgePalKind];
@@ -2503,7 +2587,17 @@ static void forge_view(void) {
     if (forgeSaveName[0])
         snprintf(forgeView.saveName, sizeof forgeView.saveName, "%s", forgeSaveName);
     else
-        snprintf(forgeView.saveName, sizeof forgeView.saveName, "Forge %.20s", g64_level_name(g64_iclient_level(iclient)));
+        snprintf(forgeView.saveName, sizeof forgeView.saveName, "Forge %.20s", g64_level_name(G64Level()));
+    /* A saved pack with this name: a save writes over it. Looked up twice a second. */
+    if (forgeSaveLooked == 0 || now_ms() - forgeSaveLooked > 500u) {
+        char path[1200];
+        FILE *f = forge_save_dir(forgeView.saveName, path, sizeof path - 16) ? (strcat(path, "/pack.txt"), fopen(path, "rb")) : NULL;
+        forgeSaveExists = f != NULL;
+        if (f)
+            fclose(f);
+        forgeSaveLooked = now_ms() ? now_ms() : 1;
+    }
+    forgeView.saveExists = forgeSaveExists;
     g64_editcam_ground(&forgeCam, 1.0f, 0.0f, forgeView.right);
     if (forgeView.refused) {
         for (k = 0; k < forgeCount; k++)
@@ -2546,7 +2640,7 @@ static void forge_view(void) {
         forgeView.locked = !(o->flags & G64_FORGE_MOVABLE) || forgeView.padlock;
         forgeView.turnable = (o->flags & G64_FORGE_TURNABLE) != 0 && !forgeView.padlock;
         forgeView.deletable = (o->flags & G64_FORGE_DELETABLE) != 0 && !forgeView.padlock;
-        forgeView.copyable = (o->what & 0xFFF) != G64_FORGE_NO_WHAT;
+        forgeView.copyable = (o->what & 0xFFF) != G64_FORGE_NO_WHAT && G64ForgeCanAdd(o->what);
         snprintf(forgeView.name, sizeof forgeView.name, "%s", o->name[0] ? o->name : type[0] ? type : kinds[o->kind & 3]);
         for (k = 0; k < 3; k++)
             forgeView.pos[k] = forgeView.locked ? o->anchor[k] : forgePlace[k];

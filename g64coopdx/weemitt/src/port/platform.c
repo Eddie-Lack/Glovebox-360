@@ -1351,6 +1351,7 @@ static int forgeMouseAim;       /* the mouse was used last: the pick aims at the
 static int forgeLmb;            /* the left button went down on the picture: its motion drags the picked object */
 static float forgeDragX, forgeDragY; /* that motion, in window heights */
 static int forgeLmbMoved;       /* pixels the mouse went since the press: a drag begins after a few */
+static int forgeSaveHeld;       /* the pad's two bumpers are held with the palette open: the hold that saves */
 
 /* The toggle and the edit mode's buttons, before the menu sees the event. Returns 1 when it used the event. */
 static int forge_key_event(const SDL_Event *e) {
@@ -1433,7 +1434,7 @@ static int forge_key_event(const SDL_Event *e) {
         }
         if (netplay_forge_panel()->palette) {
             /* With the palette open the D-pad goes through it, A adds, Y copies and X deletes the picked object,
-               and B closes it. */
+               and B closes it. Both bumpers held for a second save (forge_poll). */
             switch (e->cbutton.button) {
                 case SDL_CONTROLLER_BUTTON_A: forgePressed |= NETPLAY_FORGE_ADD; break;
                 case SDL_CONTROLLER_BUTTON_B: forgePressed |= NETPLAY_FORGE_PALETTE; break;
@@ -1443,7 +1444,6 @@ static int forge_key_event(const SDL_Event *e) {
                 case SDL_CONTROLLER_BUTTON_DPAD_DOWN: forgePressed |= NETPLAY_FORGE_NEXT; break;
                 case SDL_CONTROLLER_BUTTON_DPAD_LEFT: forgePressed |= NETPLAY_FORGE_KIND_PREV; break;
                 case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: forgePressed |= NETPLAY_FORGE_KIND_NEXT; break;
-                case SDL_CONTROLLER_BUTTON_LEFTSTICK: forgePressed |= NETPLAY_FORGE_SAVE; break;
                 default: break;
             }
             return 0;
@@ -1562,7 +1562,7 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
     }
     wasTyping = typing;
     /* The palette takes Enter and the arrows. They give the game no button while it is open, and none after it
-       until they are let go: the Enter that adds an object closes the palette. */
+       until they are let go. */
     if (netplay_active() && netplay_forge_active() && netplay_forge_panel()->palette) {
         typedHeld |= port_buttons;
     }
@@ -1613,11 +1613,33 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
             c.lift = rt - lt;
             c.rise = rt - lt;
         }
-        if (picked) {
-            if (lb) c.held |= NETPLAY_FORGE_LEFT;
-            if (rb) c.held |= NETPLAY_FORGE_RIGHT;
-        } else if (lb || rb) {
-            c.rise = (rb ? 1.0f : 0.0f) - (lb ? 1.0f : 0.0f);
+        if (netplay_forge_panel()->palette && lb && rb) {
+            /* Save: both bumpers held for a second, with the palette open. A press by mistake saves nothing, and
+               the two together turn and fly nothing. */
+            static Uint32 since;
+            static int saved;
+            Uint32 now = SDL_GetTicks();
+            if (!forgeSaveHeld) {
+                forgeSaveHeld = 1;
+                since = now;
+                saved = 0;
+            }
+            c.saveHold = (float)(now - since) / 1000.0f;
+            if (c.saveHold >= 1.0f) {
+                c.saveHold = 1.0f;
+                if (!saved) {
+                    forgePressed |= NETPLAY_FORGE_SAVE;
+                    saved = 1;
+                }
+            }
+        } else {
+            forgeSaveHeld = 0;
+            if (picked) {
+                if (lb) c.held |= NETPLAY_FORGE_LEFT;
+                if (rb) c.held |= NETPLAY_FORGE_RIGHT;
+            } else if (lb || rb) {
+                c.rise = (rb ? 1.0f : 0.0f) - (lb ? 1.0f : 0.0f);
+            }
         }
         /* The D-pad goes through the palette while it is open. */
         if (!netplay_forge_panel()->palette) {

@@ -554,6 +554,7 @@ static int queue_undo(g64_forge_client *c, g64_forge_step *s, int kind) {
         /* Another player changed the object between this step and a later edit of this player's: the step leaves
            the history, as after the host's refusal. */
         c->undoRef = s->ref;
+        c->undoKind = (uint8_t)kind;
         if (kind == 1)
             remove_step(c->undo, &c->undoCount, s);
         else
@@ -592,6 +593,13 @@ int g64_forge_client_redo(g64_forge_client *c) {
     if (c->redoCount == 0)
         return 0;
     return queue_undo(c, &c->redo[c->redoCount - 1], 2);
+}
+
+void g64_forge_client_forget(g64_forge_client *c, int kind) {
+    if (kind == 1 && c->undoCount > 0 && !c->undo[c->undoCount - 1].pending)
+        c->undoCount--;
+    else if (kind == 2 && c->redoCount > 0)
+        c->redoCount--;
 }
 
 size_t g64_forge_client_tick(g64_forge_client *c, uint8_t instance, uint8_t *out) {
@@ -698,26 +706,30 @@ int g64_forge_client_ack(g64_forge_client *c, const g64_forge_ack *a) {
     } else if (f->kind == 1) {
         c->undoResult = a->result;
         c->undoRef = f->msg.edit.ref;
+        c->undoKind = 1;
         s = find_step(c->undo, c->undoCount, f->step);
         if (s && a->result == G64_FORGE_DONE) {
             g64_forge_step moved = *s;
             moved.version = a->version;
             remove_step(c->undo, &c->undoCount, s);
             *push_step(c->redo, &c->redoCount) = moved;
-        } else if (s) {
-            /* A step that can't be undone leaves the history: the steps before it can still be undone. */
+        } else if (s && a->result != G64_FORGE_NOTHING) {
+            /* Another player changed the object, or the host refused: the step can't be undone and leaves the
+               history. The steps before it can still be undone. A step that the game did nothing for stays: the
+               object may be locked (g64_forge_client_forget). */
             remove_step(c->undo, &c->undoCount, s);
         }
     } else if (f->kind == 2) {
         c->undoResult = a->result;
         c->undoRef = f->msg.edit.ref;
+        c->undoKind = 2;
         s = find_step(c->redo, c->redoCount, f->step);
         if (s && a->result == G64_FORGE_DONE) {
             g64_forge_step moved = *s;
             moved.version = a->version;
             remove_step(c->redo, &c->redoCount, s);
             *push_step(c->undo, &c->undoCount) = moved;
-        } else if (s) {
+        } else if (s && a->result != G64_FORGE_NOTHING) {
             remove_step(c->redo, &c->redoCount, s);
         }
     }

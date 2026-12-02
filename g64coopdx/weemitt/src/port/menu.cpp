@@ -1428,6 +1428,12 @@ static void draw_name_tags() {
 static bool forgeTyping;   /* a number field of the panel has the keyboard */
 static bool forgeShown;    /* the panel was drawn in the last frame */
 static bool forgeUnfocus;  /* a press outside the panel: its number field lets go of the keyboard */
+static ImVec2 forgePanelMin, forgePanelMax; /* the panel's rectangle in the last frame */
+
+/* 1 while a field of the Forge's panel has the keyboard: no key is the game's or the menu's then. */
+static bool forge_typing() {
+    return !menuOpen && forgeTyping && netplay_active() && netplay_forge_active();
+}
 
 /* A place's spot in the window, in pixels, and an object's radius there: the point at its radius to the edit
    camera's right. The same seen from any side. Returns false behind the camera. */
@@ -1548,6 +1554,35 @@ static void forge_cross() {
     ImGui::Dummy(ImVec2(s, s));
 }
 
+/* A pack that is there already and that the save writes over: an orange sheet with an arrow down onto it. */
+static void forge_over() {
+    ImGui::SameLine();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float s = ImGui::GetFrameHeight();
+    ImDrawList *list = ImGui::GetWindowDrawList();
+    ImU32 c = IM_COL32(255, 160, 30, 255);
+    list->AddRect(ImVec2(p.x + s * 0.2f, p.y + s * 0.55f), ImVec2(p.x + s * 0.8f, p.y + s * 0.9f), c, 2.0f, 0, 2.0f);
+    list->AddLine(ImVec2(p.x + s * 0.5f, p.y + s * 0.08f), ImVec2(p.x + s * 0.5f, p.y + s * 0.42f), c, 2.0f);
+    list->AddTriangleFilled(ImVec2(p.x + s * 0.3f, p.y + s * 0.3f), ImVec2(p.x + s * 0.7f, p.y + s * 0.3f),
+                            ImVec2(p.x + s * 0.5f, p.y + s * 0.52f), c);
+    ImGui::Dummy(ImVec2(s, s));
+}
+
+/* How far a held button has come: a ring that fills. */
+static void forge_hold(float part) {
+    ImGui::SameLine();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float s = ImGui::GetFrameHeight();
+    ImDrawList *list = ImGui::GetWindowDrawList();
+    ImVec2 c = ImVec2(p.x + s * 0.5f, p.y + s * 0.5f);
+    list->AddCircle(c, s * 0.36f, IM_COL32(110, 110, 110, 255), 24, 2.0f);
+    if (part > 0.0f) {
+        list->PathArcTo(c, s * 0.36f, -1.5708f, -1.5708f + 6.2832f * (part > 1.0f ? 1.0f : part), 24);
+        list->PathStroke(IM_COL32(255, 255, 255, 255), 0, 3.0f);
+    }
+    ImGui::Dummy(ImVec2(s, s));
+}
+
 static void forge_check() {
     ImGui::SameLine();
     ImVec2 p = ImGui::GetCursorScreenPos();
@@ -1654,10 +1689,18 @@ static void forge_panel() {
     if (haveView && !waiting) {
         ImVec2 c;
         float r;
+        /* Nothing is drawn outside the picture: a place behind its edge has a spot in the black bars. */
+        bg->PushClipRect(ImVec2(px0, py0), ImVec2(px1, py1), true);
         /* A small mark on each object that can be picked: its kind's color; gray and square when it is fixed. */
         for (int i = 0; i < v->marks; i++) {
             const netplay_forge_mark *m = &v->mark[i];
             if (!forge_spot(&view, v->right, m->at, m->radius, &c, &r)) {
+                continue;
+            }
+            /* The panel covers this one. */
+            float pm = 8.0f * scale;
+            if (c.x > forgePanelMin.x - pm && c.x < forgePanelMax.x + pm && c.y > forgePanelMin.y - pm
+                && c.y < forgePanelMax.y + pm) {
                 continue;
             }
             float d = 5.0f * scale;
@@ -1719,6 +1762,7 @@ static void forge_panel() {
             bg->AddLine(ImVec2(c.x - d, c.y), ImVec2(c.x + d, c.y), IM_COL32(255, 255, 255, 240), 2.0f * scale);
             bg->AddLine(ImVec2(c.x, c.y - d), ImVec2(c.x, c.y + d), IM_COL32(255, 255, 255, 240), 2.0f * scale);
         }
+        bg->PopClipRect();
     }
     /* The panel stands in the black bar right of the picture when it fits there; otherwise in the picture's top right
        corner, inside the frame. */
@@ -1740,8 +1784,11 @@ static void forge_panel() {
                           | ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::End();
         forgeTyping = false;
+        forgePanelMin = forgePanelMax = ImVec2(0.0f, 0.0f);
         return;
     }
+    forgePanelMin = ImGui::GetWindowPos();
+    forgePanelMax = ImVec2(forgePanelMin.x + ImGui::GetWindowSize().x, forgePanelMin.y + ImGui::GetWindowSize().y);
     ImGui::SetWindowFontScale(scale);
     if (waiting) {
         float s = ImGui::GetTextLineHeight();
@@ -1832,6 +1879,9 @@ static void forge_panel() {
         if (pad && v->palette) {
             forge_glyph("Y");
         }
+        if (v->editRefused == NETPLAY_FORGE_AT_COPY) {
+            forge_cross();
+        }
         ImGui::SameLine();
         ImGui::BeginDisabled(!v->deletable);
         if (ImGui::Button("Delete")) {
@@ -1840,6 +1890,9 @@ static void forge_panel() {
         ImGui::EndDisabled();
         if (pad && v->palette) {
             forge_glyph("X");
+        }
+        if (v->editRefused == NETPLAY_FORGE_AT_DELETE) {
+            forge_cross();
         }
         if (v->padlock) {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.58f, 0.10f, 1.0f));
@@ -1853,6 +1906,9 @@ static void forge_panel() {
         }
         if (pad && !v->palette) {
             forge_glyph("LS");
+        }
+        if (v->editRefused == NETPLAY_FORGE_AT_LOCK) {
+            forge_cross();
         }
         ImGui::Separator();
     }
@@ -1874,7 +1930,7 @@ static void forge_panel() {
         if (pad) {
             forge_glyph(v->palette ? "B" : "RS");
         }
-        if (v->editRefused) {
+        if (v->editRefused == NETPLAY_FORGE_AT_ADD) {
             forge_cross();
         }
         if (v->palette) {
@@ -1901,10 +1957,22 @@ static void forge_panel() {
             if (pad) {
                 forge_dpad_pair(0);
             }
-            ImGui::BeginChild("##choices", ImVec2(190.0f * scale, ImGui::GetTextLineHeightWithSpacing() * 8.5f), true);
+            /* The list is as tall as the window leaves room for, up to 16 rows. */
+            float rowH = ImGui::GetTextLineHeightWithSpacing();
+            float room = (size.y - ImGui::GetCursorScreenPos().y - 150.0f * scale) / rowH;
+            /* A short list is as tall as its rows. */
+            room = room < 6.5f ? 6.5f : room > 16.5f ? 16.5f : room;
+            if ((float)v->paletteCount + 1.0f < room) {
+                room = (float)v->paletteCount + 1.0f;
+            }
+            ImGui::BeginChild("##choices", ImVec2(190.0f * scale, rowH * room), true);
             for (int i = 0; i < v->paletteCount; i++) {
                 const netplay_forge_choice *c = &v->choices[i];
                 char row[40];
+                /* A line between the models of the level's own platforms and the banks' other models. */
+                if (i > 0 && v->choices[i - 1].level && !c->level) {
+                    ImGui::Separator();
+                }
                 snprintf(row, sizeof row, "%s##c%d", c->name, i);
                 if (!c->fits) {
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.55f, 0.55f, 1.0f));
@@ -1919,6 +1987,17 @@ static void forge_panel() {
                     float r = ImGui::GetTextLineHeight() * 0.22f;
                     ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(a.x - r * 2.5f, a.y - ImGui::GetTextLineHeight() * 0.5f), r,
                                                                 IM_COL32(230, 60, 60, 255), 12);
+                }
+                if (v->paletteKind == 0) {
+                    /* The model's size: one to four small blocks, at the row's right. */
+                    ImVec2 a = ImGui::GetItemRectMax();
+                    float b = ImGui::GetTextLineHeight() * 0.28f, y = a.y - ImGui::GetTextLineHeight() * 0.5f;
+                    float x = a.x - b * 5.0f - (c->fits ? 0.0f : b * 3.0f);
+                    for (int k = 0; k < 4; k++) {
+                        ImGui::GetWindowDrawList()->AddRectFilled(
+                            ImVec2(x - (float)k * b * 1.4f - b, y - b * 0.5f - (float)(3 - k) * 0.0f), ImVec2(x - (float)k * b * 1.4f, y + b * 0.5f),
+                            3 - k <= c->size ? IM_COL32(200, 200, 200, c->fits ? 255 : 120) : IM_COL32(80, 80, 80, 160));
+                    }
                 }
                 /* The row that the pad or the keys moved to comes into sight. */
                 if (i == v->paletteChoice && (shownRow != i || shownKind != v->paletteKind)) {
@@ -1970,6 +2049,20 @@ static void forge_panel() {
         ImGui::PushItemWidth(150.0f * scale);
         ImGui::InputText("##Name", name, sizeof name, ImGuiInputTextFlags_CallbackCharFilter, forge_name_filter);
         ImGui::PopItemWidth();
+        {
+            /* For tests: G64_TEST_FORGE_PANEL makes the log say where the name's field is, when it has moved. */
+            static int logOn = -1, lastX, lastY;
+            ImVec2 mid = ImVec2((ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
+                                (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+            if (logOn < 0) {
+                logOn = getenv("G64_TEST_FORGE_PANEL") != NULL;
+            }
+            if (logOn && (abs((int)mid.x - lastX) > 1 || abs((int)mid.y - lastY) > 1)) {
+                lastX = (int)mid.x;
+                lastY = (int)mid.y;
+                plog_printf("g64coopdx: forge: name field at %d %d", lastX, lastY);
+            }
+        }
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             netplay_forge_set_save_name(name);
         }
@@ -1980,7 +2073,13 @@ static void forge_panel() {
             netplay_forge_press(NETPLAY_FORGE_SAVE);
         }
         if (pad && v->palette) {
-            forge_glyph("LS");
+            /* The pad saves with both bumpers held for a second. */
+            forge_glyph("LB");
+            forge_glyph("RB");
+            forge_hold(v->saveHold);
+        }
+        if (v->saveExists) {
+            forge_over();
         }
         if (v->saved > 0) {
             forge_check();
@@ -2164,8 +2263,6 @@ void menu_bar() {
         }
         if (netplay_failed()) {
             ImGui::TextDisabled("   %s", netplay_failure());
-        } else {
-            ImGui::TextDisabled("   Esc: close the menu. The game goes on for everyone.");
         }
         ImGui::EndMainMenuBar();
         return;
@@ -2396,7 +2493,7 @@ int menu_handle_event(const SDL_Event *e) {
     }
     /* g64coopdx: Y opens the chat's line in an online game, unless the player gave Y to an input. */
     if (e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.scancode == SDL_SCANCODE_Y && !menuOpen &&
-        menu_online() && !netplay_failed() && rebindInput < 0) {
+        menu_online() && !netplay_failed() && rebindInput < 0 && !forge_typing()) {
         bool bound = false;
         for (int i = 0; i < IN_COUNT; i++) {
             for (int s = 0; s < KEY_SLOTS; s++) {
@@ -2423,6 +2520,19 @@ int menu_handle_event(const SDL_Event *e) {
             rebindPad = false;
             return 1;
         }
+#ifdef PORT_STUDIO
+        /* g64coopdx: in the Forge, Esc first ends the typing in a field, then closes the palette. Only then it
+           opens the menu. */
+        if (sc == SDL_SCANCODE_ESCAPE && !menuOpen && forge_typing()) {
+            forgeUnfocus = true;
+            return 1;
+        }
+        if (sc == SDL_SCANCODE_ESCAPE && !menuOpen && netplay_active() && netplay_forge_active() &&
+            netplay_forge_panel()->palette) {
+            netplay_forge_press(NETPLAY_FORGE_CLOSE);
+            return 1;
+        }
+#endif
         if (sc == SDL_SCANCODE_ESCAPE) {
             set_open(!menuOpen);
             return 1;
@@ -2467,7 +2577,7 @@ int menu_is_open(void) {
 
 int menu_takes_keys(void) {
 #ifdef PORT_STUDIO
-    if (!menuOpen && forgeTyping && netplay_active() && netplay_forge_active()) {
+    if (forge_typing()) {
         return 1;
     }
 #endif

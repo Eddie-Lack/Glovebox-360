@@ -127,6 +127,7 @@ static const char logoName[] = "G64COOPDX";
 #define ARROW_ROOM 14.0f
 /* The tint of a row's value. The large font's own letters are yellow with a red edge: the tint makes them green. */
 #define VALUE_TINT 0x60FF60
+#define HERE_TINT 0xFFA01E
 static Actor *bar(s32 i) {
     return foregroundObjects[i < 4 ? i : i + 1];
 }
@@ -456,8 +457,8 @@ s32 G64TitleMenu(void) {
                         memcpy(head, line, k);
                         head[k] = 0;
                         text(x0, (s32)(y - scale * 12.0f), 0xFFFFFF, alpha, scale, 0, head, 0);
-                        text(x0 + (s32)drawn_width(head, scale), (s32)(y - scale * 12.0f), VALUE_TINT, alpha, scale, 0,
-                             line + k, 0);
+                        text(x0 + (s32)drawn_width(head, scale), (s32)(y - scale * 12.0f),
+                             (page.rows[i].flags & G64_TITLE_HERE) ? HERE_TINT : VALUE_TINT, alpha, scale, 0, line + k, 0);
                     } else {
                         text(x0, (s32)(y - scale * 12.0f), off ? 0xA0A0A0 : 0xFFFFFF, alpha, scale, 0, line, 0);
                     }

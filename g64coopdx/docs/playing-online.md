@@ -444,17 +444,17 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
 | Reset its turn to 0 | Y | R, or **Reset** in the panel |
 | Orbit nearer, farther | D-pad left, right | Wheel, with an object picked |
 | Undo, redo | D-pad down, up, with the palette closed | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z); **Undo**, **Redo** in the panel |
-| Open or close the palette | Click the right stick; B closes it | F, or **Add** in the panel |
+| Open or close the palette | Click the right stick; B closes it | F, or **Add** in the panel; Esc closes it |
 | The palette's kind: platforms, enemies, garibs, pick-ups | D-pad left, right | Left, Right, or click the kind's picture |
 | The palette's row | D-pad up, down | Up, Down |
 | Add the chosen thing | A | Enter, or click the row |
 | Add a copy of the picked object | Y, with the palette open | C, or **Copy** in the panel |
 | Delete the picked object | X, with the palette open | Delete, or **Delete** in the panel |
 | Lock or unlock the picked object | Click the left stick, with the palette closed | L, or **Lock** in the panel |
-| Save the level as a pack | Click the left stick, with the palette open | Ctrl+S, or **Save** in the panel |
+| Save the level as a pack | Hold LB and RB together for one second, with the palette open | Ctrl+S, or **Save** in the panel |
 | Set exact numbers | | Click **X**, **Y**, **Z** or **Yaw** in the panel, type, press Enter or click elsewhere |
 | Your pause menu | Start | Enter |
-| The menu | | Esc |
+| The menu | | Esc, with the palette closed and no field typed in |
 
 - A dot marks each object near you that you can pick, in its kind's color: brown for a platform, red for an enemy,
   yellow for a garib, blue for a pick-up. A gray square marks one that can't be moved.
@@ -469,22 +469,32 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
   Off, holding the button turns smoothly: slowly at first, then faster.
 - The numbers for a platform on a path are its first path point. The numbers for an enemy are its home. The whole
   path, or the enemy, moves with them.
-- The palette offers what the level's banks hold: the level's models as platforms, the enemies whose models the
-  level has, the four kinds of garib, and the pick-ups whose models the level has. A row that can't be added now is
-  dim, with a red dot. An added object appears beside the picked object, or ahead of your camera with nothing
-  picked, and is picked at once.
+- The palette offers what the level's banks hold: platforms, the enemies whose models the level has, the four kinds
+  of garib, and the pick-ups whose models the level has. A row that can't be added now is dim, with a red dot.
+- The platforms' list starts with the models of the level's own platforms. A line ends them, and the banks' other
+  models follow. Small blocks at a row's right show the model's size, one to four. The list leaves out the models
+  of the level's ground, sky and water, and those the game uses for enemies, pick-ups and its own effects.
+- The enemies are those of the game's ordinary levels. A boss, a boss's helper, the hub's chicken and the evil glove
+  belong to their own level: they can't be added, copied or deleted.
+- The palette stays open after an add. F, B or Esc closes it.
+- An added object appears beside the picked object. With nothing picked it appears where the middle of your view
+  meets the ground, up to 1,500 units away, or else 300 units ahead of your camera. It never stands under the
+  ground or under water. It is picked at once.
 - A new platform stands still and is solid. A new enemy rests at its place. A copy takes the kind and the turn of
   its model, and nothing else: the copy of a platform on a path stands still.
-- An add that doesn't fit is refused, with a red cross beside **Add** for two seconds: the game's memory is too
-  full, the level has its 30 enemies or 128 pick-ups, or the model has too many faces to stand on.
+- An add that doesn't fit is refused: the game's memory is too full, the level has its 30 enemies or 128 pick-ups,
+  the model has too many faces to stand on, or the level would be larger than the game loads from a file.
+- A red cross shows for two seconds beside the button that was refused: **Add**, **Copy**, **Delete** or **Lock**.
+  **Copy** is dim while a copy would not fit. A refused delete leaves the object picked.
 - A deleted object is gone for everyone. Your undo brings the same object back. A platform that a puzzle of the
-  level names can't be deleted, and neither can an object that can't be moved.
+  level names can't be deleted, and neither can an exit or an object that can't be moved.
 - A locked object has a padlock, yellow in the panel. Nobody moves, turns or deletes it, not even the player who
   locked it, until a player unlocks it. Any player can lock and unlock.
 - Undo and redo are your own: they take back your moves, turns, adds and deletes, newest first, up to 64. A lock is
   not a step. If another player has
-  changed the object since, your undo of it is refused. A red cross shows beside the buttons, and a red ring beats
-  round the object, for two seconds.
+  changed the object since, your undo of it is refused, and the step is gone. A red cross shows beside the buttons,
+  and a red ring beats round the object, for two seconds. The undo of a step on a locked object is refused too, and
+  the step stays: undo it once the object is unlocked.
 - While your glove is dying or held, during a cutscene, or before a level's opening has ended, edit mode waits: the
   frame is gray and the panel shows an hourglass. It begins by itself once the game allows it. Press the button
   again to stop waiting.
@@ -502,7 +512,8 @@ Things to know for now:
 
 **Save** in the panel writes the level you are in as a level pack ("A custom level" above). The pack's name stands in
 the **Name** field: "Forge" and the level's name, until you type another. A green check mark shows for two seconds
-when the pack is written, and a red cross when it isn't. The log says why.
+when the pack is written, and a red cross when it isn't. The log says why. An orange sheet with an arrow beside
+**Save** means that a saved pack has this name already: the save writes over it.
 
 - The pack holds the level's own file with your changes: moved and turned objects at their new places, no deleted
   objects, and the added ones. Things the game changed by itself, such as a taken garib or a beaten enemy, are saved
@@ -511,10 +522,14 @@ when the pack is written, and a red cross when it isn't. The log says why.
   on Windows. Its folder's name is the pack's name in lower case, with `forge-` before it unless the name starts
   with "Forge". A second save with the same name writes over the first.
 - To play it, choose it on **HOST GAME**'s **PACK** bar, or give its folder to `--pack` or `--try-pack`.
+  **SOLO** below the bar starts in the pack's level at once. **START** hosts a game that begins in the hub: the
+  pack's level is behind its own door there.
 - A pack saved from the session's own pack keeps that pack's script and models.
 - **A pack saved from one of the game's own levels holds that level, which is game data. It plays on your machine,
-  and the host never sends it to another player.** A joiner would need the same folder. Build on a level pack that
-  holds no game data, such as the sample pack, when you want to play your level with friends.
+  and the host never sends it to another player.** Its name on the **PACK** bar is orange, and **START** is gray:
+  play it with **SOLO**. Objects that you add or move don't change that. Build on a level pack that holds no game
+  data, such as the sample pack, when you want to play your level with friends.
+- A level that holds more than the game loads from a file can't be saved. The palette's rows turn dim before that.
 - A level of the game that you didn't change can't be saved: there is nothing to save.
 - Every player can save. Each save is written on the machine of the player who saves.
 - Glovebox opens the pack's `level.lev`: its **Import XML** dialog takes a `.lev` file.

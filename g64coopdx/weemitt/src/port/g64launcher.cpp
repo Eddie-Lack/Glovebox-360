@@ -335,6 +335,7 @@ typedef struct {
 static pack_entry packList[PACKS_MAX];
 static int packCount;
 static int packChoice = -1; /* the chosen pack in packList, or -1 for none */
+static int packLocal;       /* the chosen pack holds a level of the game: it is never sent to another player */
 
 static void add_pack(const char *dir, const char *name) {
     int i;
@@ -586,9 +587,11 @@ static void build_page(launcher *L) {
             ROW(R_LISTED, "LISTED", netplay_public() ? "YES" : "NO", G64_TITLE_ARROWS);
             if (netplay_public())
                 ROW(R_TITLE, "TITLE", L->title, G64_TITLE_TEXT);
+            /* A pack made from a level of the game stays on this machine: its name is orange, and START is gray.
+               SOLO plays it. */
             ROW(R_PACK, "PACK", packChoice >= 0 ? packList[packChoice].name : "-",
-                packCount > 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF);
-            ROW(R_HOST, "START", "", 0);
+                (packCount > 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF) | (packLocal ? G64_TITLE_HERE : 0));
+            ROW(R_HOST, "START", "", packLocal ? G64_TITLE_OFF : 0);
             /* With a pack: the pack's level alone, at once (--try-pack). */
             if (packChoice >= 0)
                 ROW(R_TRY, "SOLO", "", 0);
@@ -815,6 +818,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         load_name();
     g64_load_options(1);
     find_packs();
+    packLocal = packChoice >= 0 && netplay_pack_local(rom, romSize);
     if (L.wanted == 0) {
         L.wanted = *players >= 2 && *players <= 16 ? *players : savedWanted ? savedWanted : 2;
         snprintf(L.title, sizeof L.title, "%s", netplay_public_title());
@@ -1216,6 +1220,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                         netplay_set_pack(NULL, err, sizeof err);
                     }
                     packChoice = next;
+                    packLocal = next >= 0 && netplay_pack_local(rom, romSize);
                     snprintf(savedPack, sizeof savedPack, "%s", next >= 0 ? packList[next].dir : "");
                     save_options(L.wanted);
                     change = 0;
@@ -1272,6 +1277,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 }
                 case R_HOST:
+                    if (packLocal)
+                        break;
                     if (start(&L, rom, romSize, NULL, PAGE_HOST))
                         printed = 0;
                     break;

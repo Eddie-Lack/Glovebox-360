@@ -15,6 +15,8 @@ extern "C" {
 #define G64_TITLE_TEXT 4
 /* A value that doesn't fit is cut at a word, with "..." after it, and the row keeps its letters' size. */
 #define G64_TITLE_CUT 8
+/* A value in the Forge's orange: a level pack that stays on this machine. */
+#define G64_TITLE_HERE 16
 /* A color that the player chose: this bit plus 0xRRGGBB (the session's G64_COLOR_SET). */
 #define G64_TITLE_COLOR_SET 0x1000000u
 

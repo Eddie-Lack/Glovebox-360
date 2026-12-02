@@ -652,6 +652,31 @@ static void adds_and_deletes(void) {
         ok &= a.undoResult == G64_FORGE_DONE && sent.edit.op == G64_FORGE_DELETE && sent.edit.ref == 0x0096;
         check(ok, "an add that waits is not marked by another object's answer, and its undo deletes what it made");
     }
+    {
+        /* An undo that the game doesn't carry out (the object is locked) leaves its step. It can be tried again. */
+        int steps = a.undoCount, redos;
+        gameSays = 0;
+        a.undoResult = -1;
+        ok = g64_forge_client_undo(&a);
+        pump(&a, 1);
+        ok &= a.undoResult == G64_FORGE_NOTHING && a.undoKind == 1 && a.undoCount == steps;
+        gameSays = 1;
+        a.undoResult = -1;
+        ok &= g64_forge_client_undo(&a);
+        pump(&a, 1);
+        ok &= a.undoResult == G64_FORGE_DONE && a.undoCount == steps - 1 && a.redoCount >= 1;
+        /* The same for a redo. A step that no later try would carry out is taken out by the caller. */
+        redos = a.redoCount;
+        gameSays = 0;
+        a.undoResult = -1;
+        ok &= g64_forge_client_redo(&a);
+        pump(&a, 1);
+        ok &= a.undoResult == G64_FORGE_NOTHING && a.undoKind == 2 && a.redoCount == redos;
+        g64_forge_client_forget(&a, 2);
+        ok &= a.redoCount == redos - 1;
+        gameSays = 1;
+        check(ok, "an undo or a redo that the game didn't carry out keeps its step, until the caller ends it");
+    }
     g64_forge_host_free(hostFor);
 }
 

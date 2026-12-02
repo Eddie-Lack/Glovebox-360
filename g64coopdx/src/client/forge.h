@@ -158,6 +158,7 @@ typedef struct {
        leave, undo or redo. */
     int enterResult, leaveResult, undoResult;
     uint16_t undoRef; /* the object of the undo or redo that undoResult answers */
+    uint8_t undoKind; /* 1 when undoResult answers an undo, 2 a redo */
     /* The same for the last add, delete, lock or unlock: its result, its op and its object (an add's new one). */
     int editResult;
     uint8_t editOp;
@@ -188,6 +189,11 @@ void g64_forge_client_close(g64_forge_client *c);
    while an edit of that step or another undo is still on its way. */
 int g64_forge_client_undo(g64_forge_client *c);
 int g64_forge_client_redo(g64_forge_client *c);
+/* Takes the newest step out of the undo history (kind 1) or the redo history (kind 2). An undo or a redo that the
+ * game didn't carry out (G64_FORGE_NOTHING) leaves its step there: a lock on the object is one cause, and the step
+ * can be tried again once the object is unlocked. The caller, who can read the game, ends a step that no later try
+ * would carry out. */
+void g64_forge_client_forget(g64_forge_client *c, int kind);
 /* 1 while an edit is on its way or waits. */
 int g64_forge_client_busy(const g64_forge_client *c);
 /* Once per game frame: writes the message to send now into out (G64_FORGE_MSG_MAX bytes) and returns its size, or

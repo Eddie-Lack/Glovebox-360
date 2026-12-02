@@ -223,9 +223,8 @@ def stage2_keys(one, display, wid):
     xdo(display, "key", "ctrl+z")
     time.sleep(1.2)
     ok &= check(one.log().count("forge: undone") == undone + 1, "Ctrl+Z brings it back")
-    # A platform and an enemy from the palette, with the mouse: the tab, then the first row.
-    xdo(display, "key", "f")
-    time.sleep(0.5)
+    # A platform and an enemy from the palette, which is still open: the tab, then the first row.
+    ok &= check(one.log().count("forge: palette") == 1, "the palette stays open after an add")
     xdo(display, "key", "Left")
     time.sleep(0.2)
     xdo(display, "key", "Left")
@@ -237,8 +236,6 @@ def stage2_keys(one, display, wid):
     xdo(display, "key", "e")
     time.sleep(0.8)
     shot(display, "keys-s2-7-platform")
-    xdo(display, "key", "f")
-    time.sleep(0.4)
     xdo(display, "key", "Right")
     time.sleep(0.4)
     xdo(display, "key", "Return")
@@ -250,6 +247,83 @@ def stage2_keys(one, display, wid):
                 "Ctrl+S saves the level as a pack")
     time.sleep(0.5)
     shot(display, "keys-s2-9-saved")
+    # Esc closes the palette, and opens no menu: the edit keys still work after it.
+    xdo(display, "key", "Escape")
+    ok &= check(one.wait_for(r"forge: palette closed", 10, "log") is not None, "Esc closes the palette")
+    time.sleep(0.5)
+    turns = one.log().count("forge: turned")
+    xdo(display, "key", "e")
+    time.sleep(1.0)
+    ok &= check(one.log().count("forge: turned") == turns + 1, "Esc opened no menu: E still turns the picked enemy")
+    shot(display, "keys-s2-10-closed")
+    return ok
+
+
+def refusals(two, display, wid):
+    """What is refused, and what a refusal leaves: a locked object's delete keeps the pick, the undo of a step on a
+    locked object keeps the step, a name with a y in it stays in its field, and an add with nothing picked stands
+    on the ground. The raft is picked when it starts."""
+    ok = True
+    hold(display, "d", 0.6)
+    ok &= check(two.wait_for(r"forge: moved", 10, "log") is not None, "the raft moves")
+    time.sleep(0.8)
+    xdo(display, "key", "l")
+    ok &= check(two.wait_for(r"forge: lock 0\w\w\w done", 10, "log") is not None, "L locks the raft")
+    time.sleep(0.5)
+    xdo(display, "key", "Delete")
+    ok &= check(two.wait_for(r"forge: delete refused here", 10, "log") is not None, "Delete of the locked raft is refused")
+    time.sleep(0.4)
+    shot(display, "refused-1-delete")
+    xdo(display, "key", "ctrl+z")
+    ok &= check(two.wait_for(r"forge: undo refused here: \w+ is locked", 10, "log") is not None,
+                "the undo of the locked raft's move is refused")
+    time.sleep(0.4)
+    shot(display, "refused-2-undo")
+    xdo(display, "key", "l")
+    ok &= check(two.wait_for(r"forge: unlock 0\w\w\w done", 10, "log") is not None,
+                "the raft is still picked after the refused delete: L unlocks it")
+    time.sleep(0.5)
+    undone = two.log().count("forge: undone")
+    xdo(display, "key", "ctrl+z")
+    time.sleep(1.2)
+    ok &= check(two.log().count("forge: undone") == undone + 1, "the step is still there: Ctrl+Z undoes the move now")
+    # A name with the chat key's letter in it.
+    at = re.findall(r"forge: name field at (\d+) (\d+)", two.log())
+    if at:
+        xdo(display, "mousemove", "--window", wid, at[-1][0], at[-1][1])
+        time.sleep(0.3)
+        xdo(display, "click", "1")
+        time.sleep(0.3)
+        xdo(display, "key", "ctrl+a")
+        xdo(display, "type", "--delay", "40", "My yard by Yoyo")
+        time.sleep(0.4)
+        shot(display, "refused-3-name")
+        hold(display, "Return", 0.3)
+        time.sleep(0.5)
+        xdo(display, "key", "ctrl+s")
+        ok &= check(two.wait_for(r'forge: saved "My yard by Yoyo" to', 10, "log") is not None,
+                    "a name with a y in it is typed into the field and saved")
+        time.sleep(0.8)
+        shot(display, "refused-4-saved-over")
+    else:
+        ok &= check(False, "the log says where the name's field is")
+    # Nothing picked: the new garib stands on the ground, not under it. The sample level's sand lies at about 0.
+    xdo(display, "mousemove", "--window", wid, "200", "600", "click", "3")
+    time.sleep(0.5)
+    xdo(display, "key", "f")
+    time.sleep(0.4)
+    xdo(display, "key", "Right")
+    time.sleep(0.2)
+    xdo(display, "key", "Right")
+    time.sleep(0.3)
+    xdo(display, "key", "Return")
+    m = two.wait_for(r"forge: add 2\w\w\w at (-?\d+) (-?\d+) (-?\d+)", 15, "log")
+    ok &= check(m is not None and int(m.group(2)) > -15, "an add with nothing picked stands on the ground" +
+                ("" if m is None else " (at height %s)" % m.group(2)))
+    time.sleep(1.0)
+    shot(display, "refused-5-on-ground")
+    xdo(display, "key", "Escape")
+    time.sleep(0.4)
     return ok
 
 
@@ -264,7 +338,8 @@ def saved_pack(args, work, display, folder, raft):
         ok &= check(r.returncode == 0, "the pack tool's check takes the saved pack")
         if r.returncode != 0:
             print(r.stdout.decode(errors="replace"))
-    two = Program(args, work, "forge-saved", display, {"WEEMITT_WINDOW_SIZE": "960x720", "G64_TEST_FORGE_PICK": raft},
+    two = Program(args, work, "forge-saved", display, {"WEEMITT_WINDOW_SIZE": "960x720", "G64_TEST_FORGE_PICK": raft,
+                                                       "G64_TEST_FORGE_PANEL": "1"},
                   ["--try-pack", folder])
     try:
         ok &= check(two.wait_for(r"level 10, frame 300", 90, "log") is not None, "the saved pack's level plays")
@@ -288,6 +363,7 @@ def saved_pack(args, work, display, folder, raft):
         xdo(display, "key", "ctrl+s")
         ok &= check(two.wait_for(r"forge: saved .* \(0 changes", 10, "log") is not None and picked,
                     "a save with an untouched object picked writes no change")
+        ok &= refusals(two, display, wid)
         two.wait_for(r"NEVER", 3, "log")
         ok &= check(clean_end(two), "the saved level: no desyncs and no hash mismatches")
     finally:
@@ -303,10 +379,12 @@ def alone_pad(args, work, display):
             "b:10:460:462,b:3:480:482,b:12:500:502,b:11:520:522,b:1:540:542,a:1:550:570:-32767,b:7:575:577,"
             "a:2:580:590:20000,"
             # Stage 2: the right stick's click opens the palette, the D-pad goes to the garibs and one row down, A
-            # adds. A click of the left stick locks the new garib, and another unlocks it. Then the palette again:
-            # Y copies, X deletes the copy, a click of the left stick saves, B closes.
-            "b:8:600:602,b:14:610:612,b:14:620:622,b:12:630:632,b:0:640:642,b:7:700:702,b:7:740:742,"
-            "b:8:780:782,b:3:800:802,b:2:870:872,b:7:910:912,b:1:930:932,b:4:960:963")
+            # adds, B closes the palette. A click of the left stick locks the new garib, and another unlocks it.
+            # Then the palette again: Y copies, X deletes the copy, a click of the left stick does nothing, both
+            # bumpers held for a second and a half save, B closes.
+            "b:8:600:602,b:14:610:612,b:14:620:622,b:12:630:632,b:0:640:642,b:1:670:672,b:7:700:702,b:7:740:742,"
+            "b:8:780:782,b:3:800:802,b:2:870:872,b:7:900:902,b:9:920:1100,b:10:920:1100,b:1:1120:1122,"
+            "b:4:1150:1153")
     one = Program(args, work, "forge-pad", display,
                   {"WEEMITT_WINDOW_SIZE": "960x720", "WEEMITT_VIRTUAL_PADS": "1", "WEEMITT_VIRTUAL_PLAN": plan},
                   ["--try-pack", "packs/garib-island"])
@@ -321,13 +399,15 @@ def alone_pad(args, work, display):
                     "the palette, the D-pad and A add a garib")
         time.sleep(1)
         shot(display, "pad-s2-1-added")
-        ok &= check(one.wait_for(r"forge: saved ", 40, "log") is not None, "a click of the left stick in the palette saves")
+        ok &= check(one.wait_for(r"forge: saved ", 40, "log") is not None,
+                    "both bumpers held with the palette open save")
+        ok &= check(one.log().count("forge: saved ") == 1, "one save: the left stick's click saves nothing")
         shot(display, "pad-s2-2-saved")
         ok &= check(one.wait_for(r"forge: edit off at", 40, "log") is not None, "Back switches back to play")
         time.sleep(2)
         shot(display, "pad-3-back")
         good, missing = in_order(one.log(), [r"forge: palette open", r"forge: add 2", r"forge: added 2", r"forge: picked 2",
-                                             r"forge: lock 2\w+ done", r"forge: unlock 2\w+ done", r"forge: palette open",
+                                             r"forge: palette closed", r"forge: lock 2\w+ done", r"forge: unlock 2\w+ done", r"forge: palette open",
                                              r"forge: copy 2", r"forge: added 2", r"forge: delete 2\w+ done",
                                              r"forge: saved", r"forge: palette closed"])
         ok &= check(good, "the log has the pad's stage 2 steps in order" + ("" if good else " (missing: %s)" % missing))

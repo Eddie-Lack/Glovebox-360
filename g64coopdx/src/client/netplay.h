@@ -97,6 +97,9 @@ int netplay_offer_script(void);
 size_t netplay_offer_models(void);
 void netplay_pack_answer(int yes);
 int netplay_pack_level(void);
+/* 1 when the loaded pack's level is made from one of the ROM's own levels, as a Forge save of a level of the game
+ * is. Such a pack holds game data: it plays on this machine and is never sent to another player. */
+int netplay_pack_local(const unsigned char *rom, unsigned long romSize);
 /* The host's choice that players may go to different worlds. Without it the session is in one world at a time: a
  * portal from the hub to another world is shut while players are in a world, and opens when everyone is in the
  * hub. Call it before netplay_start; netplay_any_world gives it after the start. */
@@ -242,7 +245,8 @@ enum {
     NETPLAY_FORGE_NEXT = 1 << 16,    /* the palette's next choice, and the one before */
     NETPLAY_FORGE_PREV = 1 << 17,
     NETPLAY_FORGE_KIND_NEXT = 1 << 18, /* the palette's next kind, and the one before */
-    NETPLAY_FORGE_KIND_PREV = 1 << 19
+    NETPLAY_FORGE_KIND_PREV = 1 << 19,
+    NETPLAY_FORGE_CLOSE = 1 << 20      /* close the palette */
 };
 typedef struct {
     float moveX, moveY;   /* the left stick or the keys: right and ahead, -1 to 1 */
@@ -258,6 +262,7 @@ typedef struct {
     float aspect;         /* the window's width over its height */
     int dragX, dragY;     /* the mouse's motion while the left button is held, in thousandths of the window's height */
     int sensitivity, invertY;
+    float saveHold;       /* how far the pad's hold for Save has come, 0 to 1 */
 } netplay_forge_controls;
 /* A mark over each object that can be picked, near enough to the edit camera. */
 #define NETPLAY_FORGE_MARKS 192
@@ -272,7 +277,11 @@ typedef struct {
 typedef struct {
     char name[24];
     unsigned char fits; /* the game would add it now */
+    unsigned char size; /* a platform's size class, 0 to 3 */
+    unsigned char level; /* one of the level's own platforms uses the model */
 } netplay_forge_choice;
+/* The button that a refusal belongs to. */
+enum { NETPLAY_FORGE_NO_BUTTON, NETPLAY_FORGE_AT_ADD, NETPLAY_FORGE_AT_COPY, NETPLAY_FORGE_AT_DELETE, NETPLAY_FORGE_AT_LOCK };
 typedef struct {
     int active;         /* this player edits */
     int waiting;        /* this player wants to edit, and the game doesn't let them yet */
@@ -300,8 +309,9 @@ typedef struct {
     float right[3];      /* the edit camera's right, for the size of a ring in the picture */
     int padlock;         /* a player locked the picked object: nobody changes it until it is unlocked */
     int deletable;       /* the picked object can be deleted */
-    int copyable;        /* a copy of it can be added */
-    int editRefused;     /* 1 for two seconds after an add, a delete or a lock that wasn't carried out */
+    int copyable;        /* a copy of it can be added now */
+    int editRefused;     /* for two seconds after an add, a copy, a delete or a lock that wasn't carried out: its
+                            button (NETPLAY_FORGE_AT_ADD and the others), else 0 */
     int palette;         /* the palette is open */
     int paletteKind;     /* the kind it shows: 0 platform, 1 enemy, 2 garib, 3 pick-up */
     int paletteChoice;   /* the chosen row */
@@ -309,6 +319,8 @@ typedef struct {
     const netplay_forge_choice *choices;
     int saved;           /* for two seconds after a save: 1 the pack was written, -1 it wasn't */
     char saveName[33];   /* the pack's name for the next save */
+    int saveExists;      /* a saved pack has this name: a save writes over it */
+    float saveHold;      /* how far the pad's hold for Save has come, 0 to 1 */
     int marks;
     netplay_forge_mark mark[NETPLAY_FORGE_MARKS];
 } netplay_forge_view;
