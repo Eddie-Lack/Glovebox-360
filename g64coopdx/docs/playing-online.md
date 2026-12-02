@@ -414,10 +414,15 @@ nothing.
 
 The Forge is an editor inside the running game. One button switches you between playing and editing. The game goes
 on for everyone. While you edit, your glove and ball are out of the level: nothing can touch them. When you switch
-back, they come back where your camera is.
+back, they come back where your camera is: on the floor below it, or on the floor above it if the camera is under the
+ground. With no floor near, they come back where you started editing.
 
-In edit mode your camera flies. Pick an object, and the camera orbits it. You can move the object, and turn it about
-the vertical axis. A panel in the top right corner shows the object's place and its turn in degrees. Every player in
+Go into a level to edit: the hub has almost nothing that can be moved.
+
+In edit mode the picture has an orange frame. Your camera flies. Pick an object, and the camera comes near it and
+orbits it. You can move the object, and turn it about the vertical axis. A panel shows the object's place and its turn
+in degrees. It stands right of the picture when the window is wide enough, or else in the picture's top right corner.
+The Esc menu's **Online game** menu has **Forge**, which switches too. Every player in
 the level sees each change at the same moment. The changes last until the level ends.
 
 Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings don't apply in it.
@@ -431,30 +436,37 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
 | Fly speed: 0.25, 0.5, 1, 2 or 4 times | Click the left stick: the next step | Wheel, with nothing picked |
 | Pick an object | A: the object at the cross in the picture's middle | Left click on it |
 | Drop the picked object | B, or A with nothing at the cross | Right click without moving the mouse, or left click on nothing |
-| Move the picked object level with the ground | Left stick | W, A, S, D |
+| Move the picked object level with the ground | Left stick | W, A, S, D, or hold the left button and drag |
 | Move it down, up | LT, RT | Left Shift, Space |
 | Turn it left, right | LB, RB | Q, E |
 | Its snap: Off, 15, 45, 90 degrees | X: the next one | G: the next one, or **Snap** in the panel |
 | Reset its turn to 0 | Y | R, or **Reset** in the panel |
 | Orbit nearer, farther | D-pad left, right | Wheel, with an object picked |
 | Undo, redo | D-pad down, up | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z); **Undo**, **Redo** in the panel |
-| Set exact numbers | | Click **X**, **Y**, **Z** or **Yaw** in the panel, type, press Enter |
+| Set exact numbers | | Click **X**, **Y**, **Z** or **Yaw** in the panel, type, press Enter or click elsewhere |
 | Your pause menu | Start | Enter |
 | The menu | | Esc |
 
-- A white ring marks the object you aim at. A yellow ring marks the picked object. A red ring and a padlock mean the
-  object can't be moved.
+- A dot marks each object near you that you can pick, in its kind's color: brown for a platform, red for an enemy,
+  yellow for a garib, blue for a pick-up. A gray square marks one that can't be moved.
+- A white ring marks the object you aim at. A yellow ring marks the picked object, with a tick toward its front when
+  it can turn. A red ring and a padlock mean the object can't be moved. A small red cross means a pick found nothing.
+- Objects too small to see, or very far away, can't be picked.
+- With a pad, the panel shows the button for each row.
 - You can pick platforms, enemies, garibs and pick-ups. The level's ground, water, and platforms that are tied to
   other platforms or that swing, push, shrink or crumble can't be moved.
 - Platforms and enemies can be turned. A platform that tilts, or that spins by itself, can't.
 - The snap belongs to the object. With a snap, each press turns one step, onto multiples of the snap. With the snap
-  Off, holding the button turns smoothly.
+  Off, holding the button turns smoothly: slowly at first, then faster.
 - The numbers for a platform on a path are its first path point. The numbers for an enemy are its home. The whole
   path, or the enemy, moves with them.
 - Undo and redo are your own: they take back your moves and turns, newest first, up to 64. If another player has
-  changed the object since, your undo of it is refused. A red cross shows beside the buttons for two seconds.
-- The game refuses edit mode while your glove is dying or held, during a cutscene, and before a level's opening has
-  ended. Press the button again a moment later.
+  changed the object since, your undo of it is refused. A red cross shows beside the buttons, and a red ring beats
+  round the object, for two seconds.
+- While your glove is dying or held, during a cutscene, or before a level's opening has ended, edit mode waits: the
+  frame is gray and the panel shows an hourglass. It begins by itself once the game allows it. Press the button
+  again to stop waiting.
+- The fog moves far away in edit mode, and the game's tips don't show.
 - "Back to checkpoint" does nothing while you edit.
 
 Things to know for now:

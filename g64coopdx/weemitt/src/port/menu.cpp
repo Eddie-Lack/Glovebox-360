@@ -1702,8 +1702,8 @@ static void forge_panel() {
             }
             snprintf(id, sizeof id, "##%s", axis[k]);
             /* Enter, or leaving the field, moves the object. */
-            bool enter = ImGui::InputFloat(id, &place[k], 0.0f, 0.0f, "%.1f", ImGuiInputTextFlags_EnterReturnsTrue);
-            if (enter || ImGui::IsItemDeactivatedAfterEdit()) {
+            ImGui::InputFloat(id, &place[k], 0.0f, 0.0f, "%.1f");
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
                 netplay_forge_set_place(place[0], place[1], place[2]);
             }
             editing[k] = ImGui::IsItemActive();
@@ -1718,8 +1718,8 @@ static void forge_panel() {
                 yaw = v->yaw;
             }
             forge_label("Yaw", labelW);
-            bool enter = ImGui::InputFloat("##Yaw", &yaw, 0.0f, 0.0f, "%.1f", ImGuiInputTextFlags_EnterReturnsTrue);
-            if (enter || ImGui::IsItemDeactivatedAfterEdit()) {
+            ImGui::InputFloat("##Yaw", &yaw, 0.0f, 0.0f, "%.1f");
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
                 netplay_forge_set_yaw(yaw);
             }
             editing[3] = ImGui::IsItemActive();
