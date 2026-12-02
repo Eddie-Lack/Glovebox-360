@@ -49,10 +49,42 @@ Each stage ends with a Windows build for the owner to playtest, and a short list
 
 | Stage | What | Playtest |
 | --- | --- | --- |
-| 1 | Edit mode on the hosted path (`--try-pack` and hosting alone): one button between playing and editing while the game runs; the orbit camera around a picked object; moving an object with the pad or the mouse; rotation with a per-object snap and a reset; back to play at once. Each move is a session event | Switch modes, pick, move and rotate platforms, garibs and enemies, switch back and play |
-| 2 | Adding and deleting objects from a palette; each player's undo and redo; locking; saving the level as a pack and loading it again; the level file written by the game and read back by Glovebox | Build a small jump course, save it, load it, open it in Glovebox |
+| 1 | Edit mode in the online game, alone (`--try-pack`, hosting alone) and with friends: one button between playing and editing while the game runs; a fly camera, and an orbit camera around a picked object; moving platforms, enemies, garibs and pick-ups with the pad or the keyboard and mouse; turning platforms and enemies with a per-object snap and a reset; exact numbers in a panel; each player's own undo and redo; back to play at once. Each change is a session event | Switch modes, pick, move and turn platforms, garibs and enemies, undo, switch back and play; then the same with a friend in the level |
+| 2 | Adding and deleting objects from a palette; locking; saving the level as a pack and loading it again; the level file written by the game and read back by Glovebox | Build a small jump course, save it, load it, open it in Glovebox |
 | 3 | Live budgets: the PC's limits, and the console meter | Fill a level until a limit shows |
 | 4 | More object banks than the level's own plus 4 | Place objects from several worlds in one level |
 | 5 | The canvas level: flat ground, a grid and a death plane | Build on the canvas |
 | 6 | Zones with shapes and sizes (kill, safe), and pieces for race, jump and infection maps: start and finish lines, checkpoints, timers, roles | Make a race track and a jump map |
-| 7 | Forging with friends: several players editing one level online, each with their own history | Forge with a friend |
+| 7 | Forging with friends, beyond stage 1's moves and turns: adding, deleting and locking together | Forge with a friend |
+
+## Stage 1 as built
+
+[forge-stage1.md](forge-stage1.md) is the plan. `g64coopdx/docs/playing-online.md`, "Forge", has the controls and
+what a player needs to know. What was built differs from the plan in these points:
+
+- The messages, the host's checks and each player's history are in one file, `g64coopdx/src/client/forge.c`. There is
+  no `forgehost.c`, and the parsers are not in `imsg.c`.
+- A player has one edit on its way at a time. The host keeps one waiting edit for each player, not a queue of 8. A
+  drag sends a move every 3 frames. The next one waits for the host's answer.
+- The parked bits are a variable of the game's code, beside the other players' state in `g64players.c`. The
+  savestates hold it. The state hash covers what follows from it: the glove's place.
+- The game with two players is tested in `g64coopdx/tests/rom/forge.c` (`make forge`), not in `instances.c`.
+- The pad's bumpers fly down and up only with nothing picked. The triggers do it always.
+- Redo is also Ctrl+Shift+Z. The wheel sets the fly speed with nothing picked.
+- An enemy's numbers in the panel are its home. The panel has no "Home" label.
+- Parking a player closes the tip they read, and no tip opens for a parked player.
+- A player who edits hears from the edit camera.
+- Copying and deleting are not built.
+
+Stage 1's strings: "Forge", "X", "Y", "Z", "Yaw", "Snap", "Off", "15", "45", "90", "Reset", "Undo", "Redo",
+"Speed", and the kinds "Platform", "Enemy", "Garib", "Pick-up", shown when an object has no name. A platform shows
+its model's name, and an enemy its name in the game ("Bovva", "Sneezy" and the others).
+
+What to try in the playtest:
+
+1. Host alone. Press Tab or Back. Fly, pick a platform, move it, turn it with each snap, reset it, undo and redo.
+   Type a number in the panel. Switch back and stand on the platform.
+2. Move a garib, a pick-up and an enemy. Switch back and collect them.
+3. With a friend in the same level: one edits while the other plays. Then both edit. Move the same object, then
+   undo: the undo of the player who moved first is refused.
+4. Switch modes in the middle of a jump, on a moving platform, and near an enemy.
