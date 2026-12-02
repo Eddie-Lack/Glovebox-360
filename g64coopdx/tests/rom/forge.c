@@ -1088,6 +1088,14 @@ static void saving(Engine *e, const void *boot) {
         stop();
         if (why)
             return;
+        /* For a look at the file with other tools: FORGE_SAVE_TO names a file for it. It holds the ROM's level. */
+        if (getenv("FORGE_SAVE_TO")) {
+            FILE *f = fopen(getenv("FORGE_SAVE_TO"), "wb");
+            if (f) {
+                fwrite(out, 1, outSize, f);
+                fclose(f);
+            }
+        }
         memset(&pk, 0, sizeof pk);
         ok = g64_pack_make("Forge test", LEVEL, out, outSize, NULL, 0, NULL, 0, NULL, &pk, err, sizeof err) == 0;
         check(ok && g64_pack_check_strict(&pk, NULL) == NULL && pk.level == LEVEL,
