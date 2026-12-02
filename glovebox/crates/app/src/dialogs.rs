@@ -440,7 +440,7 @@ pub fn ui(w: &mut Window, ctx: &egui::Context) {
             }
             Dialog::ImportXml(d) => {
                 title_bar(ui, "Import level XML");
-                style::para(ui, "The editor reads and checks the file. It must be libgarib level XML, or a level file (.lev) such as a g64coopdx pack's level.lev. Anything unknown is refused.");
+                style::para(ui, "The editor reads and checks the file. It must be libgarib level XML. Anything unknown is refused.");
                 let mut chosen = None;
                 let top = ui.cursor().top();
                 ui.horizontal(|ui| {
