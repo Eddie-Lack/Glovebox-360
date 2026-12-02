@@ -68,6 +68,10 @@ what a player needs to know. What was built differs from the plan in these point
   drag sends a move every 3 frames. The next one waits for the host's answer.
 - The parked bits are a variable of the game's code, beside the other players' state in `g64players.c`. The
   savestates hold it. The state hash covers what follows from it: the glove's place.
+- After the first verification, the build changed in these points ([forge-stage1.md](forge-stage1.md), "After the
+  first verification"): edit mode waits for the game instead of being refused; the glove comes back on a floor; the
+  host takes moves only from a player in edit mode, and versions count only what the game did; picking, the orbit,
+  the panel and the marks changed. The protocol is 17.
 - The game with two players is tested in `g64coopdx/tests/rom/forge.c` (`make forge`), not in `instances.c`.
 - The pad's bumpers fly down and up only with nothing picked. The triggers do it always.
 - Redo is also Ctrl+Shift+Z. The wheel sets the fly speed with nothing picked.
@@ -82,9 +86,14 @@ its model's name, and an enemy its name in the game ("Bovva", "Sneezy" and the o
 
 What to try in the playtest:
 
+Go into a level first. The hub has only bats and flies to move.
+
 1. Host alone. Press Tab or Back. Fly, pick a platform, move it, turn it with each snap, reset it, undo and redo.
    Type a number in the panel. Switch back and stand on the platform.
 2. Move a garib, a pick-up and an enemy. Switch back and collect them.
 3. With a friend in the same level: one edits while the other plays. Then both edit. Move the same object, then
    undo: the undo of the player who moved first is refused.
 4. Switch modes in the middle of a jump, on a moving platform, and near an enemy.
+5. Press Tab as soon as a level starts: the frame turns gray with an hourglass, then edit mode begins.
+6. Fly under the ground or over water and switch back: the glove comes back on a floor.
+7. Drag an object with the left button. Type a number and click in the picture.

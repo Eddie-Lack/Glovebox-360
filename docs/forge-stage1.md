@@ -459,3 +459,67 @@ Each change to `g64coopdx/` goes in its own commits, starting with "g64coopdx:".
 | A malicious player | Bad values in the game | Every field checked on the host; the game checks the ref again; fuzz target |
 | Faithfulness | The `main.c` gate changes logic | The gate is a test of a bit that is 0 without the Forge; `make regress` proves it |
 | Time | Not everything lands tonight | The cut lines above |
+
+## After the first verification
+
+Four checks of the first build (determinism, a playtest, Windows, usability) found the problems below. This section
+says what changed. The sections above stay as the plan.
+
+### Fixed
+
+| Problem | Change |
+| --- | --- |
+| A queued edit that the host's parser refused stalled the player's queue for good | The player's side checks an edit before it queues it. An edit that can't be sent, or that the host doesn't answer in 600 frames, counts as refused (`g64_forge_client_fail`) |
+| A turn a float step over length 1 was refused | A quaternion's parts may be up to 1.0001 |
+| A player who wasn't editing could make another player's undo fail | The host takes moves and turns only from a player whose enter the game carried out. An edit the game didn't carry out takes its version back, unless a later edit counted on it. The player's side ignores the version of such an answer |
+| Edit mode was refused for about 20 seconds after the hub started | A press waits until the game would park the player (`G64ForgeCanPark`, read on the view's state). A second press takes it back. The game's refusal makes it wait again |
+| The glove came back in the air or under the ground and died | `G64ForgeUnpark` puts it 30 units over the floor below the place (within 1,500), or on the floor above (within 1,500), or else where the player was parked |
+| A turned enemy didn't look turned | `G64ForgeTurn` sets the enemy's quaternion from its angles, as `MoveActor` does |
+| The pick's reach was wider than high in a wide window | The pick uses the window's shape |
+| From above, the ring and the pick shrank to a spot | An object's size in the picture is the point at its radius to the camera's right |
+| Far objects that couldn't be seen were picked | Objects farther than 4,000 or smaller than 0.4% of the picture's height can't be picked |
+| A pick kept the far orbit distance | The orbit comes to 3 times the object's radius plus 150, and no nearer than 1.2 times the radius |
+| A pick turned the view at once | The view turns over 6 game frames |
+| The fog hid the level | The edit view puts the fog's start at the far end, on the view's copy of the state |
+| The fly camera was fast | The fly speed at 1x is 12 units a game frame |
+| A smooth turn was fast | 0.5 degrees a frame for the first 10 frames, then 3 |
+| Nothing showed what could be picked | A dot on each pickable object within 3,000, in its kind's color; a gray square on fixed ones |
+| A missed pick looked the same as a click on nothing | A small red cross where the pick aimed, for half a second |
+| A refused undo was nearly invisible | A beating red ring round its object for two seconds, beside the red cross |
+| The mode wasn't clear | An orange frame round the picture in edit mode, gray while edit mode waits |
+| The panel's text was small, and it lay over the HUD or far from the picture | The panel grows with the window's height (1 to 2.5 times). It stands in the black bar right of the picture when it fits, else in the picture's top right corner |
+| A typed number was lost on a click in the picture | Leaving a field applies its number. The click that leaves it picks and drops nothing |
+| The mouse couldn't drag an object | The left button held after a pick drags it on the ground plane |
+| The pad had no link from buttons to rows | With a pad, each row shows its button: LB and RB at Yaw, X at Snap, Y at Reset, the D-pad's down and up at Undo and Redo |
+| Nothing in the game named the Forge | The Esc menu's Online game menu has a Forge item |
+| The pad's cross showed for a keyboard player | Tab aims with the mouse, Back with the pad. The cross has a dark edge |
+| Tips stayed open in edit mode | No tip is drawn in edit mode |
+| The log said `-0.0` | Angles under 0.005 degrees read as 0 |
+| Alt+Tab and AltGr | Tab with Alt does nothing. AltGr doesn't stop the keys |
+
+The protocol went from 16 to 17: the validator and the return to play changed.
+
+### Left out
+
+| Problem | Why |
+| --- | --- |
+| The parked bits are outside the compared hash | Savestates hold them, and rollbacks are right. A mistake in a new hash term would show as false mismatches tonight |
+| No Windows program runs in CI or here | Wine crashes in this container. Both playtesters on the Windows build run the same program |
+| The hub has little to edit | It is the retail hub. The docs tell players to go into a level |
+| The game's HUD stays in edit mode | It is drawn by the game's overlays. Hiding it cleanly needs more work than tonight allows. The frame shows the mode instead |
+| The other player sees nothing of an editing player | Where an editor's camera is isn't in the game's state. It needs a new message |
+| The edit camera moves at the game's frame rate | The picture is drawn once a game frame |
+| Camera collision, a pick by the object's shape | Larger changes |
+| No Forge item in the controller's pause menu | Its items are counted by tests and by players' habits. The Esc menu has one |
+| Copying and deleting | Kept out of this build |
+
+### Strings
+
+New strings: "Tab" (the shortcut beside **Forge** in the Esc menu), and the pad's marks "LB", "RB", "X", "Y". The
+Esc menu's "Forge" item reuses the panel's title. Icons: an hourglass, a D-pad, the marks, a red cross for a missed
+pick.
+
+Changed: "Speed" shows only with nothing picked. "X", "Y", "Z", "Yaw" and "Snap" stand left of their fields.
+
+The log lines, for tests only: `forge: edit on` now means the player asked. New: `forge: parked`, `forge: edit
+waits`, `forge: edit off before it began`.
