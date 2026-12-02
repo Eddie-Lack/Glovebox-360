@@ -2396,6 +2396,14 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             soundInstance = g64_iclient_instance(iclient);
             soundMoved = 0;
         }
+        /* In the Forge's edit mode the player hears from the edit camera: the game's camera is far above the level. */
+        if (forgeWant && forgeCamSet) {
+            float eye[3], look[3];
+            g64_editcam_view(&forgeCam, eye, look);
+            g64_sound_set_listener(sound, eye, atan2f(look[0] - eye[0], look[2] - eye[2]));
+        } else {
+            g64_sound_set_listener(sound, NULL, 0.0f);
+        }
         g64_sound_update(sound, me);
         soundout_tick();
     }
