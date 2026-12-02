@@ -102,6 +102,23 @@ that the file names from the player's own ROM ([model-banks.md](model-banks.md),
 bank needs the texture banks of all its sprites: the font's (bank 10), GENERIC (bank 2), the level's own, or retail
 texture banks that the file names. The client refuses a pack that lacks one.
 
+## Packs that the Forge saves
+
+The Forge ([playing-online.md](../playing-online.md#forge)) saves the level a player edits as a pack: `g64_pack_make`
+and `g64_pack_save` in `src/client/pack.c`, with the level file from `src/client/forgelev.c`. The level file is the
+level's own file with the edits' changes.
+
+- A turned platform is written with a LANDROT token after its PLATFORM token. g64coopdx's parser gives a LANDROT
+  that follows a platform's token to that platform (`ParseTokenPlatformTurn` in `weemitt/src/game/parse.c`). The
+  original game gave every LANDROT to the last landscape piece. None of the ROM's 48 levels has a LANDROT after a
+  platform. The structure check allows the token there.
+- **A level file made from one of the ROM's levels is game data and never travels.** `g64_pack_rom_derived` counts
+  the level file's tokens that place something: tokens with 12 bytes of fields or more, without PLATFORM tokens and
+  enemy instructions, which two levels may share. The file is made from a ROM level when at least 16 of them are
+  tokens of that level, byte for byte, and they are half of the file's own such tokens or more.
+  `g64_pack_may_send` refuses such a pack, as it refuses a pack whose level file is a ROM level's. The pack plays on
+  the machine that has it.
+
 ## The pack's id
 
 The id is the first 16 bytes of the BLAKE2b hash (32 bytes of output, no key) of the pack's canonical form:

@@ -50,7 +50,7 @@ Each stage ends with a Windows build for the owner to playtest, and a short list
 | Stage | What | Playtest |
 | --- | --- | --- |
 | 1 | Edit mode in the online game, alone (`--try-pack`, hosting alone) and with friends: one button between playing and editing while the game runs; a fly camera, and an orbit camera around a picked object; moving platforms, enemies, garibs and pick-ups with the pad or the keyboard and mouse; turning platforms and enemies with a per-object snap and a reset; exact numbers in a panel; each player's own undo and redo; back to play at once. Each change is a session event | Switch modes, pick, move and turn platforms, garibs and enemies, undo, switch back and play; then the same with a friend in the level |
-| 2 | Adding and deleting objects from a palette; locking; saving the level as a pack and loading it again; the level file written by the game and read back by Glovebox | Build a small jump course, save it, load it, open it in Glovebox |
+| 2 | Built ([forge-stage2.md](forge-stage2.md)): a palette that adds platforms, enemies, garibs and pick-ups from the level's banks; a copy of the picked object; deleting; locking; undo and redo of adds and deletes; saving the level as a pack, played with `--pack` or the PACK bar; Glovebox reads the saved level file | Build a small jump course, save it, load it, open it in Glovebox |
 | 3 | Live budgets: the PC's limits, and the console meter | Fill a level until a limit shows |
 | 4 | More object banks than the level's own plus 4 | Place objects from several worlds in one level |
 | 5 | The canvas level: flat ground, a grid and a death plane | Build on the canvas |
@@ -84,7 +84,21 @@ Stage 1's strings: "Forge", "X", "Y", "Z", "Yaw", "Snap", "Off", "15", "45", "90
 "Speed", and the kinds "Platform", "Enemy", "Garib", "Pick-up", shown when an object has no name. A platform shows
 its model's name, and an enemy its name in the game ("Bovva", "Sneezy" and the others).
 
-What to try in the playtest:
+## Stage 2 as built
+
+[forge-stage2.md](forge-stage2.md) says how stage 2 is built, with its messages, controls, strings and test results.
+`g64coopdx/docs/playing-online.md`, "Forge", has what a player needs to know. The main points:
+
+- An object's ref stays with it while the level runs. The game's lists change, and stage 1's refs moved with them.
+- An add reads the level file's own tokens through the parser. It is refused when it doesn't fit.
+- A deleted object stays in memory, hidden, and an undo brings the same object back.
+- The protocol is 18.
+- The saved level is the level's own file with the edits' changes. A level without edits comes back the same.
+- A level saved from one of the game's own levels holds game data. It plays on the machine that has it and is
+  never sent to a joiner. The sample pack is the base for a level to play with friends.
+- The game's counts are hidden in edit mode, and the compared hash holds the Forge's state.
+
+## Stage 1's playtest list
 
 Go into a level first. The hub has only bats and flies to move.
 

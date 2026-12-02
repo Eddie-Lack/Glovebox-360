@@ -420,10 +420,11 @@ ground. Over water or over nothing, they come back where you started editing.
 Go into a level to edit: the hub has almost nothing that can be moved.
 
 In edit mode the picture has an orange frame. Your camera flies. Pick an object, and the camera comes near it and
-orbits it. You can move the object, and turn it about the vertical axis. A panel shows the object's place and its turn
-in degrees. It stands right of the picture when the window is wide enough, or else in the picture's top right corner.
+orbits it. You can move the object, and turn it about the vertical axis. You can add objects from a palette, add a
+copy of the picked object, delete it, and lock it. A panel shows the object's place and its turn in degrees. It stands right of the picture when the window is wide enough, or else in the picture's top right corner.
 The Esc menu's **Online game** menu has **Forge**, which switches too. Every player in
-the level sees each change at the same moment. The changes last until the level ends.
+the level sees each change at the same moment. The changes last until the level ends, unless you save the level
+("Saving the level" below).
 
 Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings don't apply in it.
 
@@ -442,7 +443,15 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
 | Its snap: Off, 15, 45, 90 degrees | X: the next one | G: the next one, or **Snap** in the panel |
 | Reset its turn to 0 | Y | R, or **Reset** in the panel |
 | Orbit nearer, farther | D-pad left, right | Wheel, with an object picked |
-| Undo, redo | D-pad down, up | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z); **Undo**, **Redo** in the panel |
+| Undo, redo | D-pad down, up, with the palette closed | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z); **Undo**, **Redo** in the panel |
+| Open or close the palette | Click the right stick; B closes it | F, or **Add** in the panel |
+| The palette's kind: platforms, enemies, garibs, pick-ups | D-pad left, right | Left, Right, or click the kind's picture |
+| The palette's row | D-pad up, down | Up, Down |
+| Add the chosen thing | A | Enter, or click the row |
+| Add a copy of the picked object | Y, with the palette open | C, or **Copy** in the panel |
+| Delete the picked object | X, with the palette open | Delete, or **Delete** in the panel |
+| Lock or unlock the picked object | Click the left stick, with the palette closed | L, or **Lock** in the panel |
+| Save the level as a pack | Click the left stick, with the palette open | Ctrl+S, or **Save** in the panel |
 | Set exact numbers | | Click **X**, **Y**, **Z** or **Yaw** in the panel, type, press Enter or click elsewhere |
 | Your pause menu | Start | Enter |
 | The menu | | Esc |
@@ -460,13 +469,26 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
   Off, holding the button turns smoothly: slowly at first, then faster.
 - The numbers for a platform on a path are its first path point. The numbers for an enemy are its home. The whole
   path, or the enemy, moves with them.
-- Undo and redo are your own: they take back your moves and turns, newest first, up to 64. If another player has
+- The palette offers what the level's banks hold: the level's models as platforms, the enemies whose models the
+  level has, the four kinds of garib, and the pick-ups whose models the level has. A row that can't be added now is
+  dim, with a red dot. An added object appears beside the picked object, or ahead of your camera with nothing
+  picked, and is picked at once.
+- A new platform stands still and is solid. A new enemy rests at its place. A copy takes the kind and the turn of
+  its model, and nothing else: the copy of a platform on a path stands still.
+- An add that doesn't fit is refused, with a red cross beside **Add** for two seconds: the game's memory is too
+  full, the level has its 30 enemies or 128 pick-ups, or the model has too many faces to stand on.
+- A deleted object is gone for everyone. Your undo brings the same object back. A platform that a puzzle of the
+  level names can't be deleted, and neither can an object that can't be moved.
+- A locked object has a padlock, yellow in the panel. Nobody moves, turns or deletes it, not even the player who
+  locked it, until a player unlocks it. Any player can lock and unlock.
+- Undo and redo are your own: they take back your moves, turns, adds and deletes, newest first, up to 64. A lock is
+  not a step. If another player has
   changed the object since, your undo of it is refused. A red cross shows beside the buttons, and a red ring beats
   round the object, for two seconds.
 - While your glove is dying or held, during a cutscene, or before a level's opening has ended, edit mode waits: the
   frame is gray and the panel shows an hourglass. It begins by itself once the game allows it. Press the button
   again to stop waiting.
-- The fog moves far away in edit mode, and the game's tips don't show.
+- The fog moves far away in edit mode, and the game's tips and its counts of health, lives and garibs don't show.
 - "Back to checkpoint" does nothing while you edit.
 
 Things to know for now:
@@ -474,7 +496,28 @@ Things to know for now:
 - When you are the only player and you edit, enemies have nobody to chase.
 - An enemy that follows a set route may walk back toward it after a move.
 - A glove that stands on a platform that is moved away falls.
-- Objects can't be added or deleted yet, and the changes aren't saved.
+- A lock is not saved with the level.
+
+### Saving the level
+
+**Save** in the panel writes the level you are in as a level pack ("A custom level" above). The pack's name stands in
+the **Name** field: "Forge" and the level's name, until you type another. A green check mark shows for two seconds
+when the pack is written, and a red cross when it isn't. The log says why.
+
+- The pack holds the level's own file with your changes: moved and turned objects at their new places, no deleted
+  objects, and the added ones. Things the game changed by itself, such as a taken garib or a beaten enemy, are saved
+  as the level has them at its start.
+- The pack goes into the `packs` folder of the program's own folder for settings: `%APPDATA%\g64coopdx\Glover\packs`
+  on Windows. Its folder's name is `forge-` and the pack's name. A second save with the same name writes over the
+  first.
+- To play it, choose it on **HOST GAME**'s **PACK** bar, or give its folder to `--pack` or `--try-pack`.
+- A pack saved from the session's own pack keeps that pack's script and models.
+- **A pack saved from one of the game's own levels holds that level, which is game data. It plays on your machine,
+  and the host never sends it to another player.** A joiner would need the same folder. Build on a level pack that
+  holds no game data, such as the sample pack, when you want to play your level with friends.
+- A level of the game that you didn't change can't be saved: there is nothing to save.
+- Every player can save. Each save is written on the machine of the player who saves.
+- Glovebox opens the pack's `level.lev`: its **Import XML** dialog takes a `.lev` file.
 
 ## Your pause menu
 
