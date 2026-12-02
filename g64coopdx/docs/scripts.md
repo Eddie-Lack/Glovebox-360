@@ -54,6 +54,7 @@ The table `game`, and two functions of `math`:
 | `game.ball_pos(p)` | the place of player `p`'s ball: three numbers `x, y, z` |
 | `game.ball_type(p)` | the kind of player `p`'s ball, as the game numbers it |
 | `game.garibs(p)`, `game.health(p)`, `game.lives(p)` | player `p`'s garibs, health and lives |
+| `game.level_garibs()` | the garibs that the level holds, as the game's own count shows them after the slash. A Forge edit that adds or deletes a garib changes it |
 | `game.hurt(p)` | hurts player `p`'s glove by one point, by the game's own rules: a glove that was just hurt isn't hurt again, and a glove at its last point dies |
 | `game.set_health(p, n)` | sets player `p`'s health to `n`, 1 to 3 |
 | `game.add_life(p)` | gives player `p` one more life, as an extra life does, with its sound. A player keeps at most 99 lives |

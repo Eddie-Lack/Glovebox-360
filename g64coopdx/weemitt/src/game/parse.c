@@ -99,6 +99,7 @@ void G64Unplayable(const char *what);
 /* g64coopdx: the Forge's record of what the parser makes (g64forge.c). */
 void G64ForgeLevelStart(void);
 void G64ForgeParseAt(s32 at);
+void G64ForgeParsed(void);
 void G64ForgeEnemyMade(s32 index);
 /* g64coopdx: 1 when an object's instance is there, has a mesh, and each of its sprites has a texture. The parser
    used what the lookup gave without a test; a level file that names an object the level's banks don't hold made
@@ -721,6 +722,8 @@ void ParseLandscapeFile(s32 num) {
     for (tip = tipList.head.next; tip != &tipList.head; tip = tip->next) {
         tip->altitude = Altitude(&tip->pos, PORT_OUT(Vec3, &tip->normal), &platform, 0);
     }
+    /* g64coopdx: the Forge notes how many blocks the level's file took. */
+    G64ForgeParsed();
 }
 
 void SetPlatformTerrain(Platform *platform, s8 terrainType) {

@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge instances-build instances crossbuild-build crossbuild solosave startscreen forgewindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep instances-build instances crossbuild-build crossbuild solosave startscreen forgewindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -534,6 +534,17 @@ forge: forge-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/forge.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/forge-windows.out
 	cmp build/tests/forge.out build/tests/forge-windows.out
+
+# Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep
+# of tests/rom/forge.c). Four runs at a time, on Linux (needs the ROM in GLOVER_ROM).
+forgesweep: forge-build
+	@for r in "0 11" "12 23" "24 35" "36 47"; do set -- $$r; \
+	    build/tests/forge "$$GLOVER_ROM" sweep $$1 $$2 > build/tests/forgesweep-$$1.out 2>&1 & done; wait
+	@cat build/tests/forgesweep-0.out build/tests/forgesweep-12.out build/tests/forgesweep-24.out \
+	    build/tests/forgesweep-36.out > build/tests/forgesweep.out
+	@grep -v "^ok  " build/tests/forgesweep.out || true
+	@test "$$(grep -c '^ok   the Forge.s palette' build/tests/forgesweep.out)" = 4
+	@echo "ok   the Forge's palette in every level: $$(grep -c '^ok  ' build/tests/forgesweep.out) checks"
 
 # Players moving between instances of the real game (tests/rom/instances.c), on Linux and under Wine; the outputs must
 # be equal (needs the ROM in GLOVER_ROM).

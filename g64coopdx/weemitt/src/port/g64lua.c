@@ -301,6 +301,7 @@ int G64PlayerPosition(int p, float *x, float *y, float *z);
 int G64BallPosition(int p, float *x, float *y, float *z);
 int G64PlayerBallType(int p);
 int G64PlayerGaribs(int p);
+int G64LevelGaribs(void);
 int G64PlayerHealth(int p);
 int G64PlayerLives(int p);
 void G64HurtPlayer(int p);
@@ -386,6 +387,11 @@ static int api_ball_type(lua_State *L) {
 static int api_garibs(lua_State *L) {
     int p = player_arg(L, 1);
     return count_result(L, p, G64PlayerGaribs(p));
+}
+
+static int api_level_garibs(lua_State *L) {
+    lua_pushinteger(L, G64LevelGaribs());
+    return 1;
 }
 
 static int api_health(lua_State *L) {
@@ -601,6 +607,7 @@ static const luaL_Reg api[] = {{"frame", api_frame},         {"level", api_level
                                {"pos", api_pos},             {"place", api_place},   {"log", api_log},
                                {"ball_pos", api_ball_pos},   {"ball_type", api_ball_type},
                                {"garibs", api_garibs},       {"health", api_health}, {"lives", api_lives},
+                               {"level_garibs", api_level_garibs},
                                {"random", api_random},       {"hurt", api_hurt},
                                {"set_health", api_set_health}, {"show", api_show},
                                {"add_life", api_add_life},   {"spawn_pickup", api_spawn_pickup},

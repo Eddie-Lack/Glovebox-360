@@ -18,6 +18,7 @@ extern "C" {
 #define G64_FORGE_PATH 4
 #define G64_FORGE_STATIC 8
 #define G64_FORGE_DELETABLE 16
+#define G64_FORGE_EXIT 32
 #define G64_FORGE_SLOTS 2048
 #define G64_FORGE_LOCKED 1
 #define G64_FORGE_DELETED 2
@@ -27,6 +28,7 @@ extern "C" {
 #define G64_FORGE_NO_WHAT 0xFFF
 #define G64_FORGE_TOKENS_MAX 96
 #define G64_FORGE_PARK_LIFT 1000000.0f
+#define G64_FORGE_CHOICE_LEVEL 0x80
 
 typedef struct {
     uint16_t ref;
@@ -49,7 +51,7 @@ typedef struct {
 typedef struct {
     uint16_t what;
     uint8_t fits;
-    uint8_t pad;
+    uint8_t size; /* a platform's size class in the low 2 bits, and G64_FORGE_CHOICE_LEVEL */
     char name[20];
 } G64ForgeChoice;
 
@@ -68,6 +70,9 @@ int G64ForgeCanAdd(uint16_t what);
 int G64ForgePalette(int kind, G64ForgeChoice *out, int max);
 int G64ForgeTokens(uint16_t what, const float pos[3], float yaw, uint8_t *out, int max);
 unsigned int G64ForgeHash(void);
+int G64ForgeGround(const float from[3], const float to[3], float lift, float out[3]);
+int G64ForgeSaveFits(void);
+int G64Level(void);
 
 #ifdef __cplusplus
 }

@@ -3554,6 +3554,12 @@ s32 G64PlayerGaribs(s32 who) {
     return i < 0 || !slot_used(i) ? -1 : slot_player(i)->garibs;
 }
 
+/* The garibs that the level holds now: the number in the game's own count of garibs (overlay.c). */
+s32 G64LevelGaribs(void) {
+    extern s32 numGaribs;
+    return numGaribs;
+}
+
 s32 G64PlayerScore(s32 who) {
     s32 i = slot_of(who);
     return i < 0 || !slot_used(i) ? -1 : slot_player(i)->score;
@@ -3979,6 +3985,46 @@ static void forge_landing(Vec3 *at, const Vec3 *parkedAt) {
     }
     if (a < 0.0f || forge_under_water(at))
         *at = *parkedAt;
+}
+
+s32 G64ForgeGround(const f32 from[3], const f32 to[3], f32 lift, f32 out[3]) {
+    Vec3 p, q, *floor;
+    Platform *plat;
+    Water *w;
+    f32 d[3], len, done, a, lastY = from[1];
+    s32 k, hit = 0;
+    for (k = 0; k < 3; k++)
+        d[k] = to[k] - from[k];
+    len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    out[0] = to[0], out[1] = to[1], out[2] = to[2];
+    if (!(len > 0.001f && len < 20000.0f))
+        return 0;
+    for (done = 10.0f; !hit; done += 10.0f) {
+        if (done > len)
+            done = len;
+        p.x = from[0] + d[0] * done / len;
+        p.y = from[1] + d[1] * done / len;
+        p.z = from[2] + d[2] * done / len;
+        /* A floor that lies under the height of the step before, and over this step's point: the way went through
+           it. */
+        q = p;
+        q.y = (lastY > p.y ? lastY : p.y) + 2.0f;
+        a = Altitude(&q, &floor, &plat, NULL);
+        if (a >= 0.0f && q.y - a > p.y) {
+            out[0] = p.x, out[1] = q.y - a + lift, out[2] = p.z;
+            hit = 1;
+        }
+        lastY = p.y;
+        if (done >= len)
+            break;
+    }
+    p.x = out[0], p.y = out[1], p.z = out[2];
+    for (w = waterList.head.next; w != &waterList.head && w != NULL; w = w->next)
+        if (IsPointWithinBox(&w->box, &p) && p.y < w->height + lift) {
+            p.y = w->height + lift;
+            out[1] = p.y;
+        }
+    return hit;
 }
 
 s32 G64ForgeUnpark(s32 player, f32 x, f32 y, f32 z) {

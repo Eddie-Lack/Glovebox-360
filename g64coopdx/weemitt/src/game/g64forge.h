@@ -30,6 +30,7 @@
 #define G64_FORGE_PATH 4   /* a platform that follows a path: its anchor is the first path point */
 #define G64_FORGE_STATIC 8 /* a platform whose collision faces the game built once */
 #define G64_FORGE_DELETABLE 16
+#define G64_FORGE_EXIT 32   /* a platform that takes a player out of the level */
 
 /* The most objects of one kind that have a ref. An object's ref never changes and is never given again while the
    level runs: a platform's, a garib's and a pick-up's index is the count of those made before it, and an enemy's is
@@ -68,10 +69,11 @@ typedef struct G64ForgeObject {
 } G64ForgeObject;
 
 /* One thing the palette offers. */
+#define G64_FORGE_CHOICE_LEVEL 0x80 /* a model that one of the level's own platforms uses */
 typedef struct G64ForgeChoice {
     u16 what;
     u8 fits;       /* an add would be carried out now */
-    u8 pad;
+    u8 size;       /* a platform's size class, 0 to 3, and G64_FORGE_CHOICE_LEVEL */
     char name[20];
 } G64ForgeChoice;
 
@@ -106,6 +108,10 @@ s32 G64ForgeRestore(s32 player, u16 ref);
 /* Adds an object at a place, for a parked player. Returns the new object's ref plus 1, or 0 when it doesn't fit:
    the level's banks don't hold it, or the heap, the block list or a list of the game is too full. */
 s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z);
+/* Where an object that an edit places on the way from one place to another should stand. The way is walked in
+   short steps. Where it goes down through a floor, the place is on that floor, lift above it. Otherwise it is the
+   way's end, and above the water when the end is under water. It only reads. Returns 1 when the way met a floor. */
+s32 G64ForgeGround(const f32 from[3], const f32 to[3], f32 lift, f32 out[3]);
 /* 1 when G64ForgeAdd would add it now. It only reads. */
 s32 G64ForgeCanAdd(u16 what);
 /* What the palette offers of a kind. It only reads. */
@@ -132,5 +138,10 @@ void G64ForgeGaribMade(struct Garib *garib);
 /* 1 for a garib that an edit deleted (collect.c: a puzzle that drops a group leaves it out). */
 s32 G64ForgeGaribDeleted(struct Garib *garib);
 s32 G64ForgeEnemyDeleted(s32 index);
+/* The parser tells the Forge that the level's file is read (parse.c). */
+void G64ForgeParsed(void);
+/* 1 while the level's file with every added object would be read to its end: the parser stops a file that takes
+   too many blocks. */
+s32 G64ForgeSaveFits(void);
 
 #endif

@@ -35,6 +35,7 @@
 
 int G64PlayerPosition(int player, float *x, float *y, float *z);
 int G64LevelUnplayable(void);
+int G64Level(void);
 
 /* A level with every kind of object: enum Level's PIRATES3 (weemitt/include/enums.h). */
 enum { LEVEL = 22 };
@@ -46,6 +47,7 @@ enum { LEVEL = 22 };
 #define DEADLINE 4
 #define WINDOW 32
 #define MAX_OBJECTS 2048
+#define SWEEP_CHOICES 1024
 
 typedef struct {
     uint32_t at;
@@ -1217,7 +1219,505 @@ static void survey(Engine *e, const void *boot) {
         }
         printf("level %d: %d static, %d path (%d moving), %d enemies, %d garibs, %d pick-ups, %d locked\n", level, c[0],
                c[1], moving, c[2], c[3], c[4], c[5]);
+        /* The types of the level's own enemies, and what the palette offers. */
+        {
+            static G64ForgeChoice ch[SWEEP_CHOICES];
+            int k;
+            printf("     enemy types:");
+            n = G64ForgeAll(objects, MAX_OBJECTS);
+            for (i = 0; i < n; i++)
+                if (objects[i].kind == G64_FORGE_ENEMY)
+                    printf(" %d", (int)objects[i].type);
+            printf("\n     palette:");
+            for (k = 0; k < 4; k++) {
+                n = G64ForgePalette(k, ch, SWEEP_CHOICES);
+                printf(" %d", n);
+                if (k == G64_FORGE_ENEMY)
+                    for (i = 0; i < n; i++)
+                        printf("%s%d", i ? "," : " (", ch[i].what & 0xFFF);
+                if (k == G64_FORGE_ENEMY && n)
+                    printf(")");
+            }
+            printf("\n");
+        }
         stop();
+    }
+}
+
+static int sweep_plays(Engine *e, const void *boot, int level, const uint8_t *lev, size_t levSize, int made[4]);
+
+/* ---- What a player must not be able to do: add an enemy that belongs to one level, delete a boss, leave through a
+   deleted exit, build more than the parser reads, or send a level of the game to another player. */
+
+/* The first object of player p's game with a name. */
+static int named(int p, int kind, const char *name, G64ForgeObject *out) {
+    int n, i;
+    rb_engine_game_enter(g64_iclient_game(player[p]));
+    n = G64ForgeObjects(objects, MAX_OBJECTS);
+    for (i = 0; i < n; i++)
+        if (objects[i].kind == kind && !strcmp(objects[i].name, name)) {
+            *out = objects[i];
+            return 1;
+        }
+    return 0;
+}
+
+static void safety(Engine *e, const void *boot) {
+    static G64ForgeChoice choices[SWEEP_CHOICES];
+    static G64ForgeObject all[MAX_OBJECTS * 2];
+    static const int exits[3] = {6, 7, 23};
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    G64ForgeObject o;
+    char text[300];
+    float at[3];
+    int i, k, n, ok;
+    memset(&o, 0, sizeof o);
+
+    /* The hub: its chicken can't be added, copied or deleted, and neither can the evil glove. */
+    start(e, boot, 1, 1u, 0);
+    run(250);
+    check(enter_edit(0), "safety: the player edits the hub");
+    rb_engine_game_enter(g64_iclient_game(player[0]));
+    n = G64ForgePalette(G64_FORGE_ENEMY, choices, SWEEP_CHOICES);
+    ok = n > 0;
+    for (i = 0; i < n; i++)
+        ok &= (choices[i].what & 0xFFF) != 31 && (choices[i].what & 0xFFF) != 42 && (choices[i].what & 0xFFF) != 58;
+    ok &= !G64ForgeCanAdd(G64_FORGE_WHAT(G64_FORGE_ENEMY, 31)) && !G64ForgeCanAdd(G64_FORGE_WHAT(G64_FORGE_ENEMY, 42));
+    check(ok, "the palette offers no hub chicken and no evil glove, and the game would add neither");
+    parked(0, 0, at);
+    at[1] -= G64_FORGE_PARK_LIFT;
+    forge[0].editResult = -1;
+    g64_forge_client_add(&forge[0], G64_FORGE_WHAT(G64_FORGE_ENEMY, 31), at);
+    ok = edit_result(0) == G64_FORGE_NOTHING;
+    ok &= named(0, G64_FORGE_ENEMY, "Hub chicken", &o) && !(o.flags & G64_FORGE_DELETABLE) &&
+          (o.what & 0xFFF) == G64_FORGE_NO_WHAT;
+    forge[0].editResult = -1;
+    g64_forge_client_delete(&forge[0], o.ref);
+    ok &= edit_result(0) == G64_FORGE_NOTHING;
+    check(ok, "an add of a hub chicken sent to the host all the same does nothing; the hub's own can't be deleted");
+    stop();
+
+    /* A boss level: no enemy of it can be deleted. */
+    start(e, boot, 1, 1u, 40);
+    run(250);
+    check(enter_edit(0), "safety: the player edits boss level 40");
+    rb_engine_game_enter(g64_iclient_game(player[0]));
+    n = G64ForgeObjects(all, MAX_OBJECTS * 2);
+    ok = 1;
+    k = 0;
+    for (i = 0; i < n; i++)
+        if (all[i].kind == G64_FORGE_ENEMY) {
+            k++;
+            forge[0].editResult = -1;
+            g64_forge_client_delete(&forge[0], all[i].ref);
+            ok &= !(all[i].flags & G64_FORGE_DELETABLE) && edit_result(0) == G64_FORGE_NOTHING;
+        }
+    run(300);
+    snprintf(text, sizeof text, "none of boss level 40's %d enemies can be deleted, and the level goes on", k);
+    check(ok && k == 2 && g64_iclient_level(player[0]) == 40 && !g64_iclient_moving(player[0]), text);
+    stop();
+
+    /* An exit can't be deleted. The game's exits take players out whether they are drawn or not. */
+    for (k = 0; k < 3; k++) {
+        int found = 0;
+        start(e, boot, 1, 1u, exits[k]);
+        run(250);
+        ok = enter_edit(0);
+        rb_engine_game_enter(g64_iclient_game(player[0]));
+        n = ok ? G64ForgeAll(all, MAX_OBJECTS * 2) : 0;
+        for (i = 0; i < n; i++)
+            if (all[i].kind == G64_FORGE_PLATFORM && (all[i].flags & G64_FORGE_EXIT)) {
+                found++;
+                ok &= !(all[i].flags & G64_FORGE_DELETABLE);
+                if (all[i].flags & G64_FORGE_MOVABLE) {
+                    forge[0].editResult = -1;
+                    g64_forge_client_delete(&forge[0], all[i].ref);
+                    ok &= edit_result(0) == G64_FORGE_NOTHING && listed(0, all[i].ref);
+                }
+            }
+        snprintf(text, sizeof text, "level %d: none of its %d exits can be deleted", exits[k], found);
+        check(ok && found > 0, text);
+        stop();
+    }
+
+    /* Platforms until the game refuses: the saved level is still one that the parser reads to its end. */
+    {
+        G64ForgeObject base;
+        size_t lat = 0, lsize = 0, outSize = 0;
+        uint8_t *out = NULL;
+        const char *why;
+        int added = 0, changes = 0, want = 0, got[4] = {0, 0, 0, 0}, plays = 0, fits;
+        start(e, boot, 1, 1u, 22);
+        run(250);
+        check(enter_edit(0), "safety: the player edits Pirates 3");
+        pick(0, G64_FORGE_PLATFORM, G64_FORGE_MOVABLE | G64_FORGE_STATIC, G64_FORGE_PATH, &base);
+        rb_engine_game_enter(g64_iclient_game(player[0]));
+        {
+            /* Where an add would stand: a way down through a platform ends on it, and a way up through the air
+               ends at its own end. */
+            float from[3], to[3], out[3], up[3];
+            int hit, miss;
+            memcpy(from, base.anchor, sizeof from);
+            memcpy(to, base.anchor, sizeof to);
+            from[1] += 200.0f;
+            to[1] -= 200.0f;
+            hit = G64ForgeGround(from, to, 20.0f, out);
+            memcpy(up, from, sizeof up);
+            up[1] += 300.0f;
+            miss = G64ForgeGround(from, up, 20.0f, to);
+            snprintf(text, sizeof text,
+                     "a way down through a platform at height %.0f ends on it, at %.0f; a way up meets nothing",
+                     (double)base.anchor[1], (double)out[1]);
+            check(hit && out[0] == from[0] && out[2] == from[2] && out[1] > base.anchor[1] - 150.0f &&
+                      out[1] < from[1] && !miss && to[1] == up[1],
+                  text);
+        }
+        /* Straight into this machine's game: thousands of edits through the host would take minutes. */
+        for (i = 0; i < 5000 && G64ForgeCanAdd(base.what); i++)
+            added += G64ForgeAdd(0, base.what, base.anchor[0] + (float)(i % 40) * 30.0f, base.anchor[1] + 300.0f,
+                                 base.anchor[2] + (float)(i / 40) * 30.0f) > 0;
+        fits = G64ForgeSaveFits();
+        n = G64ForgeAll(all, MAX_OBJECTS * 2);
+        for (i = 0; i < n; i++)
+            want += all[i].kind == G64_FORGE_PLATFORM && (all[i].fileAt || (all[i].state & G64_FORGE_ADDED));
+        why = g64_pack_level_from_rom(rom, romSize, 22, &lat, &lsize);
+        if (!why)
+            why = g64_forge_level_write(rom + lat, lsize, all, n, G64ForgeTokens, &out, &outSize, &changes);
+        stop();
+        if (!why)
+            plays = sweep_plays(e, boot, 22, out, outSize, got);
+        snprintf(text, sizeof text,
+                 "Pirates 3 takes %d more platforms, then the game refuses; the save with them plays from its file "
+                 "with %d platforms (%d in the edited game)",
+                 added, got[0], want);
+        check(added > 20 && added < 5000 && fits && !why && plays && got[0] == want, text);
+        free(out);
+    }
+}
+
+/* Which saved levels may travel (pack.h, g64_pack_rom_derived). */
+static int travels(const uint8_t *rom, unsigned long romSize, int level, const uint8_t *lev, size_t n,
+                   const G64ForgeObject *objs, int count, int *derived) {
+    uint8_t *out = NULL;
+    size_t outSize = 0;
+    int changes = 0, sent = -1;
+    char err[200];
+    g64_pack pk;
+    memset(&pk, 0, sizeof pk);
+    *derived = -2;
+    if (g64_forge_level_write(lev, n, objs, count, G64ForgeTokens, &out, &outSize, &changes) != NULL)
+        return -1;
+    if (g64_pack_make("Forge test", level, out, outSize, NULL, 0, NULL, 0, NULL, &pk, err, sizeof err) == 0) {
+        *derived = g64_pack_rom_derived(&pk, rom, romSize);
+        sent = g64_pack_may_send(&pk, rom, romSize, NULL, err, sizeof err) == 0;
+        g64_pack_free(&pk);
+    }
+    free(out);
+    return sent;
+}
+
+static void travel(Engine *e, const void *boot) {
+    static G64ForgeObject adds[2000], all[MAX_OBJECTS * 2];
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int level, i, n, derived, bad = 0, levels = 0, sent;
+    size_t at = 0, size = 0;
+    for (i = 0; i < 2000; i++) {
+        memset(&adds[i], 0, sizeof adds[i]);
+        adds[i].kind = G64_FORGE_GARIB;
+        adds[i].state = G64_FORGE_ADDED;
+        adds[i].what = G64_FORGE_WHAT(G64_FORGE_GARIB, 0);
+        adds[i].anchor[0] = (float)i;
+        adds[i].anchor[1] = 50.0f;
+        adds[i].anchor[2] = 7.0f;
+        adds[i].qw = 1.0f;
+    }
+    /* Every level of the ROM, with 1 and with 2,000 garibs added: neither may be sent. */
+    for (level = 0; level < 48; level++) {
+        if (g64_pack_level_from_rom(rom, romSize, level, &at, &size) != NULL)
+            continue;
+        levels++;
+        for (i = 1; i <= 2000; i += 1999) {
+            sent = travels(rom, romSize, level, rom + at, size, adds, i, &derived);
+            if (sent != 0 || derived < 0) {
+                printf("     level %d with %d added garibs: made from level %d, may be sent %d\n", level, i, derived, sent);
+                bad++;
+            }
+        }
+    }
+    snprintf(text, sizeof text, "none of the ROM's %d levels may be sent with 1 or with 2,000 garibs added", levels);
+    check(levels >= 44 && bad == 0, text);
+    /* Pirates 3 with every second object moved, and with every object moved that can be. */
+    start(e, boot, 1, 1u, 22);
+    run(250);
+    rb_engine_game_enter(g64_iclient_game(player[0]));
+    n = G64ForgeAll(all, MAX_OBJECTS * 2);
+    stop();
+    g64_pack_level_from_rom(rom, romSize, 22, &at, &size);
+    {
+        int step, moved[2] = {0, 0}, got[2], from[2];
+        for (step = 2; step >= 1; step--) {
+            int seen = 0;
+            for (i = 0; i < n; i++) {
+                all[i].state &= ~G64_FORGE_EDITED;
+                if (!(all[i].flags & G64_FORGE_MOVABLE) || !all[i].fileAt || seen++ % step)
+                    continue;
+                all[i].state |= G64_FORGE_EDITED;
+                all[i].anchor[0] += 3.0f;
+                moved[step - 1]++;
+            }
+            got[step - 1] = travels(rom, romSize, 22, rom + at, size, all, n, &from[step - 1]);
+        }
+        snprintf(text, sizeof text,
+                 "Pirates 3 with %d objects moved, and with all %d that can be: made from level %d and %d, sent %d and %d",
+                 moved[1], moved[0], from[1], from[0], got[1], got[0]);
+        check(moved[1] > 50 && got[1] == 0 && from[1] == 22 && got[0] == 0 && from[0] == 22, text);
+    }
+    /* The sample pack holds no game data: it travels, also with objects added. */
+    {
+        FILE *f = fopen("packs/garib-island/level.lev", "rb");
+        static uint8_t lev[65536];
+        size_t levSize = f ? fread(lev, 1, sizeof lev, f) : 0;
+        if (f)
+            fclose(f);
+        if (levSize < 8) {
+            printf("skipped: no packs/garib-island/level.lev here\n");
+        } else {
+            int a = travels(rom, romSize, 10, lev, levSize, adds, 0, &derived), d0 = derived;
+            int b = travels(rom, romSize, 10, lev, levSize, adds, 500, &derived);
+            snprintf(text, sizeof text, "the sample pack's level may be sent as it is and with 500 garibs added (%d %d)", a, b);
+            check(a == 1 && b == 1 && d0 < 0 && derived < 0, text);
+        }
+    }
+    (void)boot;
+}
+
+/* 1 while both players of the sweep are in its level. */
+#define SWEEP_HERE() (g64_iclient_level(player[0]) == level && g64_iclient_level(player[1]) == level && \
+                      !g64_iclient_moving(player[0]) && !g64_iclient_moving(player[1]))
+
+/* ---- The sweep: every row of the palette in every level (forge ROM sweep FROM TO; `make forgesweep`). A player
+   plays and another edits. Each row that fits is added beside the playing glove, and the game runs on. Then the
+   level is saved with the adds and played from its file. A fault of the program ends the run with the add's name. */
+
+#include <signal.h>
+
+static char sweepAt[96];
+
+static void sweep_fault(int sig) {
+    printf("FAIL the program stopped (signal %d) at: %s\n", sig, sweepAt);
+    fflush(stdout);
+    _Exit(3);
+}
+
+static int sweep_unplayable(int p) {
+    rb_engine_game_enter(g64_iclient_game(player[p]));
+    return G64LevelUnplayable();
+}
+
+/* Plays a level from a saved file. Returns 1 when it plays, and counts its objects by kind. */
+static int sweep_plays(Engine *e, const void *boot, int level, const uint8_t *lev, size_t levSize, int made[4]) {
+    static G64ForgeObject again[MAX_OBJECTS * 2];
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    size_t levAt = (romSize + 15) & ~(size_t)15;
+    uint8_t *with = malloc(levAt + levSize);
+    int f, bad = 0, m, i, counted = 0, seen = 0;
+    if (!with)
+        return 0;
+    memcpy(with, rom, romSize);
+    memset(with + romSize, 0, levAt - romSize);
+    memcpy(with + levAt, lev, levSize);
+    engine_load(e, boot);
+    engine_set_rom(e, with, (unsigned long)(levAt + levSize));
+    g64_instances_pack(level, (unsigned)levAt, (unsigned)levSize);
+    start(e, boot, 1, 1u, level);
+    /* The glove stands still: the count is of the level as its file makes it. */
+    editing[0] = 1;
+    memset(made, 0, 4 * sizeof made[0]);
+    for (f = 0; f < 400; f++) {
+        frame();
+        if (g64_iclient_game(player[0]))
+            bad |= sweep_unplayable(0);
+        if (g64_iclient_game(player[0]) && !counted && ++seen == 20) {
+            counted = 1;
+            bad |= g64_iclient_level(player[0]) != level;
+            rb_engine_game_enter(g64_iclient_game(player[0]));
+            m = G64ForgeAll(again, MAX_OBJECTS * 2);
+            for (i = 0; i < m; i++)
+                made[again[i].kind & 3] += again[i].fileAt != 0;
+        }
+    }
+    bad |= !counted;
+    stop();
+    g64_instances_pack(-1, 0, 0);
+    engine_set_rom(e, rom, romSize);
+    engine_load(e, boot);
+    free(with);
+    return !bad;
+}
+
+static void sweep(Engine *e, const void *boot, int from, int to) {
+    static G64ForgeChoice choices[4][SWEEP_CHOICES];
+    static G64ForgeObject all[MAX_OBJECTS * 2];
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400];
+    int level;
+    for (level = from; level <= to && level < 48; level++) {
+        int counts[4] = {0, 0, 0, 0}, next[4] = {0, 0, 0, 0}, rows = 0, done = 0, never = 0, passes = 0, k, i;
+        int more = 1, listed = 0, haveOwn = 0, own[4] = {0, 0, 0, 0}, rest = 0, left = 0;
+        while (more && passes < 40 && left < 3) {
+            float base[3];
+            int added = 0, first = 1, n, full = 0, want[4] = {0, 0, 0, 0}, got[4] = {0, 0, 0, 0};
+            size_t at = 0, size = 0, outSize = 0;
+            uint8_t *out = NULL;
+            const char *why;
+            int changes = 0;
+            more = 0;
+            snprintf(sweepAt, sizeof sweepAt, "level %d, the start", level);
+            start(e, boot, 2, 3u, level);
+            /* The playing glove skips the opening with A, then stands still. In some levels the game takes the
+               players on to another level by itself, and in some a press of A does: the run is then tried
+               again with the glove at rest from the start. */
+            editing[0] = rest;
+            run(200);
+            editing[0] = 1;
+            run(50);
+            i = g64_iclient_game(player[0]) && g64_iclient_game(player[1]) && SWEEP_HERE() && enter_edit(1);
+            if (!i || !SWEEP_HERE()) {
+                int gone = !SWEEP_HERE();
+                stop();
+                if (gone && !rest) {
+                    rest = 1;
+                    more = 1;
+                    continue;
+                }
+                if (!passes)
+                    printf("ok   level %d: %s\n", level, gone ? "the game leaves the level by itself before an edit"
+                                                              : "edit mode does not start");
+                else
+                    check(0, "edit mode starts again in the level");
+                break;
+            }
+            passes++;
+            parked(0, 0, base);
+            if (!listed) {
+                rb_engine_game_enter(g64_iclient_game(player[1]));
+                for (k = 0; k < 4; k++) {
+                    counts[k] = G64ForgePalette(k, choices[k], SWEEP_CHOICES);
+                    rows += counts[k];
+                }
+                listed = 1;
+            }
+            for (k = 0; k < 4 && !full; k++) {
+                while (next[k] < counts[k]) {
+                    uint16_t what = choices[k][next[k]].what;
+                    float place[3];
+                    int fits, result;
+                    i = added;
+                    place[0] = base[0] + 45.0f * (float)(i % 7 - 3);
+                    place[1] = base[1] + 30.0f + 20.0f * (float)k;
+                    place[2] = base[2] + 45.0f * (float)(i / 7 % 7 - 3);
+                    rb_engine_game_enter(g64_iclient_game(player[1]));
+                    fits = G64ForgeCanAdd(what);
+                    snprintf(sweepAt, sizeof sweepAt, "level %d, the add of %04x \"%s\"", level, what,
+                             choices[k][next[k]].name);
+                    result = -1;
+                    if (fits) {
+                        forge[1].editResult = -1;
+                        g64_forge_client_add(&forge[1], what, place);
+                        result = edit_result(1);
+                    }
+                    if (result == G64_FORGE_DONE) {
+                        added++;
+                        done++;
+                        first = 0;
+                        next[k]++;
+                        run(20);
+                    } else if (first) {
+                        /* It doesn't fit a level without adds: the palette shows it dim. */
+                        never++;
+                        next[k]++;
+                    } else {
+                        /* The level is full: the rest is tried in a new run of the level. */
+                        full = 1;
+                        more = 1;
+                        break;
+                    }
+                    if (!SWEEP_HERE()) {
+                        full = 1;
+                        more = 1;
+                        break;
+                    }
+                    if (sweep_unplayable(0) || sweep_unplayable(1)) {
+                        snprintf(text, sizeof text, "level %d plays on after the add of %04x", level, what);
+                        check(0, text);
+                    }
+                }
+            }
+            snprintf(sweepAt, sizeof sweepAt, "level %d, 600 frames after %d adds (rows up to %d %d %d %d)", level,
+                     added, next[0], next[1], next[2], next[3]);
+            for (i = 0; i < 600 && SWEEP_HERE(); i++)
+                frame();
+            if (!SWEEP_HERE()) {
+                /* The game took the players to another level. What was added so far made no fault. */
+                left++;
+                printf("ok   level %d, run %d: %d adds, then the game leaves the level by itself\n", level, passes, added);
+                stop();
+                fflush(stdout);
+                continue;
+            }
+            snprintf(text, sizeof text,
+                     "level %d, run %d: %d adds, then 600 frames: it plays; desyncs %u %u; hash mismatches %u", level,
+                     passes, added, g64_iclient_desyncs(player[0]), g64_iclient_desyncs(player[1]),
+                     g64_ihost_hash_mismatches(host));
+            check(!sweep_unplayable(0) && !sweep_unplayable(1) && g64_iclient_desyncs(player[0]) == 0 &&
+                      g64_iclient_desyncs(player[1]) == 0 && g64_ihost_hash_mismatches(host) == 0,
+                  text);
+            /* The save with these adds, played from its file. It must make what the level's own file makes, and
+               the adds. */
+            rb_engine_game_enter(g64_iclient_game(player[1]));
+            n = G64ForgeAll(all, MAX_OBJECTS * 2);
+            for (i = 0; i < n; i++)
+                if (all[i].state & G64_FORGE_ADDED)
+                    want[all[i].kind & 3] += !(all[i].state & G64_FORGE_DELETED);
+            why = g64_pack_level_from_rom(rom, romSize, level, &at, &size);
+            if (!why)
+                why = g64_forge_level_write(rom + at, size, all, n, G64ForgeTokens, &out, &outSize, &changes);
+            stop();
+            snprintf(sweepAt, sizeof sweepAt, "level %d, the saved level of run %d played from its file", level, passes);
+            if (why) {
+                snprintf(text, sizeof text, "level %d, run %d: the save is written (%s)", level, passes, why);
+                check(0, text);
+            } else {
+                int plays;
+                if (!haveOwn) {
+                    haveOwn = sweep_plays(e, boot, level, rom + at, size, own);
+                    snprintf(text, sizeof text, "level %d: the ROM's own level plays from its file", level);
+                    check(haveOwn, text);
+                }
+                for (i = 0; i < 4; i++)
+                    want[i] += own[i];
+                plays = sweep_plays(e, boot, level, out, outSize, got);
+                snprintf(text, sizeof text,
+                         "level %d, run %d: the save with %d adds plays from its file, with %d platforms, %d enemies, "
+                         "%d garibs, %d pick-ups (the edited game had %d %d %d %d)",
+                         level, passes, added, got[0], got[1], got[2], got[3], want[0], want[1], want[2], want[3]);
+                check(plays && got[0] == want[0] && got[1] == want[1] && got[2] == want[2] && got[3] == want[3], text);
+            }
+            free(out);
+            fflush(stdout);
+        }
+        if (listed) {
+            snprintf(text, sizeof text, "level %d: %d rows (%d platforms, %d enemies, %d garibs, %d pick-ups): %d added in "
+                     "%d runs, %d never fit", level, rows, counts[0], counts[1], counts[2], counts[3], done, passes, never);
+            /* A level that the game leaves by itself, run after run, is tried as far as it goes. */
+            check(done + never == rows || left >= 3, text);
+        }
+        fflush(stdout);
     }
 }
 
@@ -1232,6 +1732,16 @@ int main(int argc, char **argv) {
         return 0;
     }
     fclose(rom);
+    if (argc > 4 && !strcmp(argv[2], "sweep")) {
+        /* Before the engine starts: the engine's own handler passes on a fault that isn't its own. */
+        signal(SIGSEGV, sweep_fault);
+        signal(SIGFPE, sweep_fault);
+#ifdef SIGBUS
+        signal(SIGBUS, sweep_fault);
+#endif
+        signal(SIGABRT, sweep_fault);
+        signal(SIGILL, sweep_fault);
+    }
     engine_default_options(&opt);
     e = engine_create(argv[1], &opt, err, sizeof err);
     if (!e) {
@@ -1248,10 +1758,22 @@ int main(int argc, char **argv) {
         survey(e, boot);
         return 0;
     }
+    if (argc > 4 && !strcmp(argv[2], "sweep")) {
+        sweep(e, boot, atoi(argv[3]), atoi(argv[4]));
+        printf("%s the Forge's palette, levels %d to %d\n", failed ? "FAIL" : "ok  ", atoi(argv[3]), atoi(argv[4]));
+        return failed;
+    }
+    if (argc > 2 && !strcmp(argv[2], "safety")) {
+        safety(e, boot);
+        travel(e, boot);
+        return failed;
+    }
     two_players(e, boot);
     alone(e, boot);
     adds_and_deletes(e, boot);
     saving(e, boot);
+    safety(e, boot);
+    travel(e, boot);
     printf("%s the Forge's edits keep the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);

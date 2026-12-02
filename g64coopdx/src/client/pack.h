@@ -128,9 +128,13 @@ const char *g64_pack_check_strict(const g64_pack *p, size_t *at);
 int g64_pack_rom_level(const g64_pack *p, const uint8_t *rom, size_t size);
 /* The number of the ROM's level that the pack's level file is made from, or -1. A level file is made from one of
  * the ROM's when at least G64_PACK_DERIVED_MIN of its tokens that place something are tokens of that level, byte for
- * byte, and they are half of its own such tokens or more. The Forge saves an edited level of the game as such a
- * file. It holds game data: it plays on the machine that has it, and never travels (g64_pack_may_send). */
+ * byte. A ROM level with few such tokens counts by its share: at least G64_PACK_DERIVED_FEW of them, and one in
+ * G64_PACK_DERIVED_SHARE or more. What else the file holds does not count: a level of the game with many objects
+ * added is still the game's. The Forge saves an edited level of the game as such a file. It holds game data: it
+ * plays on the machine that has it, and never travels (g64_pack_may_send). */
 #define G64_PACK_DERIVED_MIN 16
+#define G64_PACK_DERIVED_FEW 3
+#define G64_PACK_DERIVED_SHARE 3
 int g64_pack_rom_derived(const g64_pack *p, const uint8_t *rom, size_t size);
 /* ---- The level file's object ids against the banks the level will have (docs/discovery/model-banks.md, "The
  * level's object ids").

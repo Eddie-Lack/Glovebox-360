@@ -25,6 +25,7 @@ void AddSprite(GameSprite *sprite, GameSprite *after);
 void SubSprite(GameSprite *sprite);
 u32 UpdateCRC(char *ptr);
 void RestartEnemy(Enemy *enemy, f32 xpos, f32 ypos, f32 zpos, s32 tag, f32 initYRot, s32 enemyType);
+void InitActorStructures(Actor *tempActor, s32 initFlags);
 extern PTR32(char) nmeObjectName[];
 extern PTR32(char) collectableFileName[];
 extern SpriteAnim garibAnimation[];
@@ -53,6 +54,12 @@ static u8 state[G64_FORGE_KINDS][G64_FORGE_SLOTS];
 static s32 parseAt;
 /* The edits carried out in this level. While it is 0, the Forge has changed nothing. */
 static u32 edits;
+/* The level's last static block when its file was read, and the blocks that the adds have taken since. A saved
+   level makes every added object again while its file is read, and the parser stops a file at a set number of
+   blocks (parse.c, G64_PARSE_BLOCKS). */
+static s32 parsedBlocks, addedBlocks;
+/* The calls of JallocAlloc (jalloc.c). An add reads how many it made. */
+extern s32 g64JallocCalls;
 
 void G64ForgeLevelStart(void) {
     s32 k, i;
@@ -63,6 +70,11 @@ void G64ForgeLevelStart(void) {
         fileAt[G64_FORGE_ENEMY][i] = 0;
     parseAt = 0;
     edits = 0;
+    parsedBlocks = addedBlocks = 0;
+}
+
+void G64ForgeParsed(void) {
+    parsedBlocks = jallocControl.lastStatic;
 }
 
 void G64ForgeParseAt(s32 at) {
@@ -209,8 +221,10 @@ static s32 platform_flags(const Platform *p) {
         flags |= G64_FORGE_PATH;
     if (p->flags & 0x20000)
         flags |= G64_FORGE_STATIC;
-    /* A puzzle may name a platform with a tag. A level without it could read a platform that isn't there. */
-    if (!p->tag)
+    /* A puzzle may name a platform with a tag. A level without it could read a platform that isn't there. An exit
+       stays too: the game's exits keep taking players out when they are not drawn, and some stand at one place
+       with a second exit that no edit can change. */
+    if (!p->tag && !p->exitType)
         flags |= G64_FORGE_DELETABLE;
     return flags;
 }
@@ -243,6 +257,22 @@ static const struct {
     {WEEVIL, "Weevil"}, {CATERPILLAR, "Caterpillar"}, {BUTTERFLY, "Butterfly"}, {SPIDER, "Spider"}, {BAT, "Bat"},
     {FROG, "Frog"}, {DRAGFLY, "Dragonfly"}, {NME_FROG, "Frog"},
 };
+
+/* The enemy types an edit may add or delete: those that the game's ordinary levels place.
+   Each runs on its own. The others belong to one level: a boss and its parts, the hub's chicken, the evil glove.
+   Their code reads that level's own objects (nmeprocess2.c), and the level ends when they are gone. */
+static s32 enemy_plain(s32 type) {
+    switch (type) {
+        case BOVVA: case CANNONBALL: case SAMTEX: case MALLET: case GENERALWU: case LIONFISH: case CHESTER:
+        case REGGIE: case SWISH: case KNIGHT: case ROBES: case FUMBLE: case MIKE: case RAPTOR: case CRUMPET:
+        case TRACEY: case YOOFOW: case OPEC: case CYMON: case SUCKER: case BUGLE: case DENIS: case CHUCK:
+        case DIBBER: case FLY: case SNAIL: case LITTLEFISH: case LADYBIRD: case WEEVIL: case CATERPILLAR:
+        case BUTTERFLY: case SPIDER: case BAT: case FROG: case DRAGFLY:
+            return 1;
+        default:
+            return 0;
+    }
+}
 
 static void set_name(G64ForgeObject *o, const char *name, s32 max) {
     s32 i;
@@ -316,6 +346,8 @@ static s32 usable(ObjectInstance *inst) {
 static void describe_platform(Platform *p, s32 index, G64ForgeObject *o) {
     clear_object(o, G64_FORGE_PLATFORM, index);
     o->flags = (u8)platform_flags(p);
+    if (p->exitType)
+        o->flags |= G64_FORGE_EXIT;
     o->type = p->actor.type;
     set_vec(o->anchor, platform_anchor(p));
     set_vec(o->draw, &p->actor.pos);
@@ -337,12 +369,12 @@ static void describe_enemy(Enemy *e, s32 index, G64ForgeObject *o) {
     u32 i;
     clear_object(o, G64_FORGE_ENEMY, index);
     o->flags = enemy_live(e) ? G64_FORGE_MOVABLE | G64_FORGE_TURNABLE : 0;
-    if (enemy_live(e) && e->actor.active == 1)
+    if (enemy_live(e) && e->actor.active == 1 && enemy_plain(e->actor.type))
         o->flags |= G64_FORGE_DELETABLE;
     o->type = e->actor.type;
     o->tagged = e->brain.tag != 0;
     o->startYaw = e->brain.startRot;
-    if (e->actor.type >= 0 && e->actor.type < 59)
+    if (enemy_plain(e->actor.type))
         o->what = G64_FORGE_WHAT(G64_FORGE_ENEMY, e->actor.type);
     set_vec(o->anchor, &e->brain.startPos);
     set_vec(o->draw, &e->actor.pos);
@@ -742,7 +774,7 @@ s32 G64ForgeDelete(s32 player, u16 ref) {
             if (index >= numberOfEnemies)
                 return 0;
             e = &enemies[index];
-            if (!enemy_live(e) || e->actor.active != 1 || G64AnyPlayerHolds(&e->actor))
+            if (!enemy_live(e) || e->actor.active != 1 || !enemy_plain(e->actor.type) || G64AnyPlayerHolds(&e->actor))
                 return 0;
             if (e->samples[0].handle)
                 StopContinuousSample(&e->samples[0]);
@@ -955,9 +987,22 @@ s32 G64ForgeTokens(u16 what, const f32 pos[3], f32 yaw, u8 *out, s32 max) {
     return (s32)(d - out);
 }
 
+/* The parser's limit of blocks (parse.c, G64_PARSE_BLOCKS), and the most blocks that one object's tokens take. */
+#define FORGE_PARSE_BLOCKS 1100
+#define FORGE_OBJECT_BLOCKS 24
+
+/* 1 while the level's file with every add would still be read to its end. */
+static s32 file_fits(s32 more) {
+    return parsedBlocks + addedBlocks + more < FORGE_PARSE_BLOCKS;
+}
+
+s32 G64ForgeSaveFits(void) {
+    return gameInfo.mode != 13 && file_fits(0);
+}
+
 static s32 heap_fits(s32 need) {
     s32 free = jallocControl.heapSize - jallocControl.staticUsed - jallocControl.dynamicUsed;
-    return free - need >= FORGE_FREE && JallocFreeBlocks() >= FORGE_BLOCKS;
+    return free - need >= FORGE_FREE && JallocFreeBlocks() >= FORGE_BLOCKS && file_fits(FORGE_OBJECT_BLOCKS);
 }
 
 s32 G64ForgeCanAdd(u16 what) {
@@ -978,7 +1023,7 @@ s32 G64ForgeCanAdd(u16 what) {
             return faces >= 1 && faces <= FORGE_FACES && heap_fits(faces * (s32)sizeof(CollFace) + 0x10000);
         }
         case G64_FORGE_ENEMY:
-            if (index > 58 || numberOfEnemies >= 30 || nmeObjectName[index] == NULL)
+            if (!enemy_plain(index) || numberOfEnemies >= 30 || nmeObjectName[index] == NULL)
                 return 0;
             return usable(find_object(UpdateCRC((char *)nmeObjectName[index]))) && heap_fits(0x40000);
         case G64_FORGE_GARIB:
@@ -997,17 +1042,94 @@ s32 G64ForgeCanAdd(u16 what) {
     }
 }
 
+/* ---- The palette's platforms. The level's object banks hold every model of the level: its platforms, and also
+   its ground, its sky, its enemies, the gloves and the game's own helpers. */
+
+s32 G64GameObjectIds(u32 *ids, s32 max);
+
+/* 1 for a model that the game finds by a name of its own (an enemy, a pick-up, a bullet, the sheet that fades the
+   picture), or that the level uses as ground, background, water or a cameo. None of them is a platform. */
+static s32 helper_model(ObjectInstance *inst, u32 id, const u32 *own, s32 owns) {
+    Actor *a;
+    s32 i;
+    for (i = 0; i < owns; i++)
+        if (own[i] == id)
+            return 1;
+    for (a = actorList.head.next; a != &actorList.head && a != NULL; a = a->next)
+        if ((ObjectInstance *)a->inst == inst && a->type != PLAT_ACTOR)
+            return 1;
+    return 0;
+}
+
+/* 1 for a model that one of the level file's platforms uses. */
+static s32 level_platform_model(ObjectInstance *inst) {
+    s32 i;
+    for (i = 0; i < made[G64_FORGE_PLATFORM]; i++) {
+        Platform *p = platform_at(i);
+        if (p && (ObjectInstance *)p->actor.inst == inst && !(state[G64_FORGE_PLATFORM][i] & G64_FORGE_ADDED))
+            return 1;
+    }
+    return 0;
+}
+
+/* A model's size class, 0 to 3, from the farthest corner of its mesh. */
+static s32 model_size(const Object *obj) {
+    const Mesh *mesh = obj->mesh;
+    const Vec3 *v = mesh ? (const Vec3 *)mesh->verts : NULL;
+    f32 far = 0.0f, d;
+    s32 i;
+    if (!v)
+        return 0;
+    for (i = 0; i < mesh->numVerts; i++) {
+        d = v[i].x * v[i].x + v[i].y * v[i].y + v[i].z * v[i].z;
+        if (d > far)
+            far = d;
+    }
+    return far < 40.0f * 40.0f ? 0 : far < 120.0f * 120.0f ? 1 : far < 400.0f * 400.0f ? 2 : 3;
+}
+
+/* The platforms: first the models that the level's own platforms use, then the other models of the banks, the
+   small ones before the large ones. */
+static s32 palette_platforms(G64ForgeChoice *out, s32 max) {
+    u32 own[192];
+    s32 owns = G64GameObjectIds(own, 192), pass, i, n = 0;
+    u32 k;
+    if (owns > 192)
+        owns = 192;
+    for (pass = 0; pass < 5; pass++)
+        for (i = 0; i < G64_FORGE_NO_WHAT && n < max; i++) {
+            ObjectBankEntry *e = bank_entry(i);
+            ObjectInstance *inst;
+            G64ForgeChoice *c = &out[n];
+            G64ForgeObject named;
+            s32 level;
+            if (!e)
+                break;
+            inst = (ObjectInstance *)e->inst;
+            /* Only what could be a platform is offered: an object with a mesh of faces. */
+            if (!usable(inst) || inst->obj->mesh->numFaces < 1 || find_object(e->crc) != inst)
+                continue;
+            level = level_platform_model(inst);
+            if (level != (pass == 0) || (!level && model_size(inst->obj) != pass - 1)
+                || (!level && helper_model(inst, e->crc, own, owns)))
+                continue;
+            set_name(&named, inst->obj->name, 8);
+            c->what = G64_FORGE_WHAT(G64_FORGE_PLATFORM, i);
+            c->fits = (u8)G64ForgeCanAdd(c->what);
+            c->size = (u8)(model_size(inst->obj) | (level ? G64_FORGE_CHOICE_LEVEL : 0));
+            for (k = 0; k < sizeof(c->name); k++)
+                c->name[k] = named.name[k];
+            n++;
+        }
+    return n;
+}
+
 s32 G64ForgePalette(s32 kind, G64ForgeChoice *out, s32 max) {
     s32 n = 0, i, count = 0;
     u32 k;
     switch (kind) {
         case G64_FORGE_PLATFORM:
-            for (i = 0; i < 5; i++)
-                if (objectBanks[i].data && objectBanks[i].count > 0)
-                    count += objectBanks[i].count;
-            if (count > G64_FORGE_NO_WHAT)
-                count = G64_FORGE_NO_WHAT;
-            break;
+            return palette_platforms(out, max);
         case G64_FORGE_ENEMY:
             count = 59;
             break;
@@ -1025,15 +1147,9 @@ s32 G64ForgePalette(s32 kind, G64ForgeChoice *out, s32 max) {
         G64ForgeObject named;
         u16 what = G64_FORGE_WHAT(kind, i);
         named.name[0] = 0;
-        if (kind == G64_FORGE_PLATFORM) {
-            ObjectBankEntry *e = bank_entry(i);
-            ObjectInstance *inst = e ? (ObjectInstance *)e->inst : NULL;
-            /* Only what could be a platform is offered: an object with a mesh of faces. */
-            if (!usable(inst) || inst->obj->mesh->numFaces < 1 || find_object(e->crc) != inst)
-                continue;
-            set_name(&named, inst->obj->name, 8);
-        } else if (kind == G64_FORGE_ENEMY) {
-            if (nmeObjectName[i] == NULL || !usable(find_object(UpdateCRC((char *)nmeObjectName[i]))))
+        if (kind == G64_FORGE_ENEMY) {
+            if (!enemy_plain(i) || nmeObjectName[i] == NULL
+                || !usable(find_object(UpdateCRC((char *)nmeObjectName[i]))))
                 continue;
             for (k = 0; k < sizeof(enemyNames) / sizeof(enemyNames[0]); k++)
                 if (enemyNames[k].type == i)
@@ -1045,7 +1161,7 @@ s32 G64ForgePalette(s32 kind, G64ForgeChoice *out, s32 max) {
         }
         c->what = what;
         c->fits = (u8)G64ForgeCanAdd(what);
-        c->pad = 0;
+        c->size = 0;
         for (k = 0; k < sizeof(c->name); k++)
             c->name[k] = named.name[k];
         n++;
@@ -1057,7 +1173,8 @@ s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z) {
     u8 tokens[G64_FORGE_TOKENS_MAX + 2];
     s32 kind = what >> 12, n, index = -1;
     s32 before = kind == G64_FORGE_ENEMY ? numberOfEnemies : kind < G64_FORGE_KINDS ? made[kind] : 0;
-    Platform *platform = NULL;
+    s32 calls = g64JallocCalls;
+    Platform *platform = NULL, *under;
     f32 pos[3];
     if (!G64ForgeParked(player) || !coord_ok(x) || !coord_ok(y) || !coord_ok(z) || !G64ForgeCanAdd(what))
         return 0;
@@ -1069,7 +1186,10 @@ s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z) {
         return 0;
     put16(tokens + n, 0x7D00);
     parseAt = 0;
-    if (!G64ParseObject(tokens, &platform))
+    n = G64ParseObject(tokens, &platform);
+    /* What the object took, also when the parser stopped halfway. */
+    addedBlocks += g64JallocCalls - calls;
+    if (!n)
         return 0;
     /* What the parser does once the whole file is read (ParseLandscapeFile), for this object alone. */
     switch (kind) {
@@ -1078,6 +1198,15 @@ s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z) {
                 return 0;
             /* It stands still: its collision faces are built once. */
             platform->flags |= 0x20000;
+            /* This level gives each of its platforms a shadow in its first frame, and draws it in every frame
+               after (DoPiratesBonus in boss.c, shadow.c). */
+            if (gameInfo.level == PIRATESBONUS && platform->actor.shadow == NULL) {
+                calls = g64JallocCalls;
+                InitActorStructures(&platform->actor, 8);
+                platform->actor.shadow->altitude =
+                    Altitude(&platform->actor.pos, PORT_OUT(Vec3, &platform->actor.shadow->floor), &under, 0);
+                addedBlocks += g64JallocCalls - calls;
+            }
             index = before;
             break;
         case G64_FORGE_ENEMY:

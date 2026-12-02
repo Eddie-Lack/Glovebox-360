@@ -61,6 +61,10 @@ int G64PlayerGaribs(int p) {
     return p == 0 ? frames / 10 : -1;
 }
 
+int G64LevelGaribs(void) {
+    return 11;
+}
+
 /* The level's puzzle variables, as the stand-in game keeps them. */
 static int puzzleVars[100];
 

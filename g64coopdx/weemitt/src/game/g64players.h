@@ -426,6 +426,7 @@ s32 G64OrbitersByProxy(void);
 /* For tests: a player's count of garibs and their time left on a power-up (-1 when not in this game), the number of
    garibs left in the level and the place of the k-th of them, and the place and type of the k-th pick-up. */
 s32 G64PlayerGaribs(s32 player);
+s32 G64LevelGaribs(void);
 s32 G64PlayerPowerup(s32 player, s32 type);
 s32 G64PlayerScore(s32 player);
 s32 G64GaribPlace(s32 k, f32 *x, f32 *y, f32 *z);

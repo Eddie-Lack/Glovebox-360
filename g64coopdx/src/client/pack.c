@@ -666,7 +666,7 @@ int g64_pack_rom_derived(const g64_pack *p, const uint8_t *rom, size_t size) {
         return -1;
     if (placed_of(p->lev, p->levSize, &mine) != 0)
         return -1;
-    for (num = 0; num < G64_PACK_LEVELS && found < 0 && mine.count >= G64_PACK_DERIVED_MIN; num++) {
+    for (num = 0; num < G64_PACK_LEVELS && found < 0 && mine.count > 0; num++) {
         size_t at = 0, n = 0, i = 0, j = 0, same = 0;
         if (g64_pack_level_from_rom(rom, size, num, &at, &n) != NULL)
             break;
@@ -681,7 +681,10 @@ int g64_pack_rom_derived(const g64_pack *p, const uint8_t *rom, size_t size) {
             else
                 j++;
         }
-        if (same >= G64_PACK_DERIVED_MIN && same * 2 >= mine.count)
+        /* The count is of the ROM level's tokens, whatever else the pack holds: objects added to a level don't
+           make it less the game's. A level with few tokens counts by its share. */
+        if (same >= G64_PACK_DERIVED_MIN ||
+            (same >= G64_PACK_DERIVED_FEW && same * G64_PACK_DERIVED_SHARE >= theirs.count))
             found = num;
         free(theirs.hash);
     }
