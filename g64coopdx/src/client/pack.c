@@ -779,6 +779,16 @@ int g64_pack_save(const char *dir, const g64_pack *p, char *err, size_t errSize)
         snprintf(err, errSize, "there's no folder to keep the level pack in");
         return -1;
     }
+    {
+        /* The folder above it, when it isn't there yet. */
+        char above[1024];
+        const char *cut = strrchr(dir, '/');
+        if (cut && cut > dir && (size_t)(cut - dir) < sizeof above) {
+            memcpy(above, dir, (size_t)(cut - dir));
+            above[cut - dir] = 0;
+            make_dir(above);
+        }
+    }
     if (make_dir(dir) != 0 || write_file(dir, "pack.txt", p->manifest, p->manifestSize) != 0 ||
         write_file(dir, "level.lev", p->lev, p->levSize) != 0) {
         snprintf(err, errSize, "the level pack couldn't be written to %s", dir);

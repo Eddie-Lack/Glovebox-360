@@ -1375,10 +1375,36 @@ static int forge_key_event(const SDL_Event *e) {
     if (!editing) {
         return 0;
     }
+    if (e->type == SDL_KEYDOWN && netplay_forge_panel()->palette) {
+        /* The palette takes the arrows and Enter, also while a key repeats. */
+        switch (e->key.keysym.scancode) {
+            case SDL_SCANCODE_UP: forgePressed |= NETPLAY_FORGE_PREV; return 1;
+            case SDL_SCANCODE_DOWN: forgePressed |= NETPLAY_FORGE_NEXT; return 1;
+            case SDL_SCANCODE_LEFT: forgePressed |= NETPLAY_FORGE_KIND_PREV; return 1;
+            case SDL_SCANCODE_RIGHT: forgePressed |= NETPLAY_FORGE_KIND_NEXT; return 1;
+            case SDL_SCANCODE_RETURN:
+            case SDL_SCANCODE_KP_ENTER:
+                if (!e->key.repeat) {
+                    forgePressed |= NETPLAY_FORGE_ADD;
+                }
+                return 1;
+            default: break;
+        }
+    }
     if (e->type == SDL_KEYDOWN && !e->key.repeat) {
         int ctrl = (e->key.keysym.mod & KMOD_CTRL) != 0;
 
         switch (e->key.keysym.scancode) {
+            case SDL_SCANCODE_S:
+                if (ctrl) {
+                    forgePressed |= NETPLAY_FORGE_SAVE;
+                    return 1;
+                }
+                return 0;
+            case SDL_SCANCODE_F: forgePressed |= NETPLAY_FORGE_PALETTE; return 1;
+            case SDL_SCANCODE_C: forgePressed |= NETPLAY_FORGE_COPY; return 1;
+            case SDL_SCANCODE_L: forgePressed |= NETPLAY_FORGE_LOCK; return 1;
+            case SDL_SCANCODE_DELETE: forgePressed |= NETPLAY_FORGE_DELETE; return 1;
             case SDL_SCANCODE_Z:
                 if (ctrl) {
                     forgePressed |= (e->key.keysym.mod & KMOD_SHIFT) ? NETPLAY_FORGE_REDO : NETPLAY_FORGE_UNDO;
@@ -1401,6 +1427,27 @@ static int forge_key_event(const SDL_Event *e) {
     }
     if (e->type == SDL_CONTROLLERBUTTONDOWN) {
         forgeMouseAim = 0;
+        if (e->cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK) {
+            forgePressed |= NETPLAY_FORGE_PALETTE;
+            return 0;
+        }
+        if (netplay_forge_panel()->palette) {
+            /* With the palette open the D-pad goes through it, A adds, Y copies and X deletes the picked object,
+               and B closes it. */
+            switch (e->cbutton.button) {
+                case SDL_CONTROLLER_BUTTON_A: forgePressed |= NETPLAY_FORGE_ADD; break;
+                case SDL_CONTROLLER_BUTTON_B: forgePressed |= NETPLAY_FORGE_PALETTE; break;
+                case SDL_CONTROLLER_BUTTON_X: forgePressed |= NETPLAY_FORGE_DELETE; break;
+                case SDL_CONTROLLER_BUTTON_Y: forgePressed |= NETPLAY_FORGE_COPY; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_UP: forgePressed |= NETPLAY_FORGE_PREV; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_DOWN: forgePressed |= NETPLAY_FORGE_NEXT; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_LEFT: forgePressed |= NETPLAY_FORGE_KIND_PREV; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: forgePressed |= NETPLAY_FORGE_KIND_NEXT; break;
+                case SDL_CONTROLLER_BUTTON_LEFTSTICK: forgePressed |= NETPLAY_FORGE_SAVE; break;
+                default: break;
+            }
+            return 0;
+        }
         switch (e->cbutton.button) {
             case SDL_CONTROLLER_BUTTON_A: forgePressed |= NETPLAY_FORGE_PICK; break;
             case SDL_CONTROLLER_BUTTON_B: forgePressed |= NETPLAY_FORGE_DROP; break;
@@ -1408,7 +1455,10 @@ static int forge_key_event(const SDL_Event *e) {
             case SDL_CONTROLLER_BUTTON_Y: forgePressed |= NETPLAY_FORGE_RESET; break;
             case SDL_CONTROLLER_BUTTON_DPAD_DOWN: forgePressed |= NETPLAY_FORGE_UNDO; break;
             case SDL_CONTROLLER_BUTTON_DPAD_UP: forgePressed |= NETPLAY_FORGE_REDO; break;
-            case SDL_CONTROLLER_BUTTON_LEFTSTICK: forgePressed |= NETPLAY_FORGE_SPEED; break;
+            case SDL_CONTROLLER_BUTTON_LEFTSTICK:
+                /* The fly speed with nothing picked; the picked object's lock. */
+                forgePressed |= netplay_forge_panel()->picked ? NETPLAY_FORGE_LOCK : NETPLAY_FORGE_SPEED;
+                break;
             case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: forgePressed |= NETPLAY_FORGE_LEFT; break;
             case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: forgePressed |= NETPLAY_FORGE_RIGHT; break;
             default: break;
@@ -1511,6 +1561,11 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
         typedHeld = port_buttons;
     }
     wasTyping = typing;
+    /* The palette takes Enter and the arrows. They give the game no button while it is open, and none after it
+       until they are let go: the Enter that adds an object closes the palette. */
+    if (netplay_active() && netplay_forge_active() && netplay_forge_panel()->palette) {
+        typedHeld |= port_buttons;
+    }
     typedHeld &= port_buttons;
     port_buttons &= (unsigned short)~typedHeld;
     if (!netplay_active() || !netplay_forge_active()) {
@@ -1564,8 +1619,11 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
         } else if (lb || rb) {
             c.rise = (rb ? 1.0f : 0.0f) - (lb ? 1.0f : 0.0f);
         }
-        c.zoom = (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) ? 1.0f : 0.0f)
-                 - (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT) ? 1.0f : 0.0f);
+        /* The D-pad goes through the palette while it is open. */
+        if (!netplay_forge_panel()->palette) {
+            c.zoom = (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) ? 1.0f : 0.0f)
+                     - (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT) ? 1.0f : 0.0f);
+        }
     }
     if (forgeWheel != 0.0f) {
         c.zoom = forgeWheel;

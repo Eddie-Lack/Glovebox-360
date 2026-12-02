@@ -1510,6 +1510,54 @@ static void forge_icon(int kind, bool locked) {
     }
 }
 
+/* A kind's picture alone, in a square of side s at p. */
+static void forge_kind_shape(ImDrawList *list, ImVec2 p, float s, int kind, int alpha) {
+    ImVec2 c = ImVec2(p.x + s * 0.5f, p.y + s * 0.5f);
+
+    switch (kind) {
+        case 0:
+            list->AddRectFilled(ImVec2(p.x, c.y - s * 0.2f), ImVec2(p.x + s, c.y + s * 0.2f), forge_kind_color(0, alpha), 2.0f);
+            break;
+        case 1:
+            list->AddTriangleFilled(ImVec2(c.x, p.y), ImVec2(p.x + s, p.y + s), ImVec2(p.x, p.y + s), forge_kind_color(1, alpha));
+            break;
+        case 2:
+            list->AddCircleFilled(c, s * 0.45f, forge_kind_color(2, alpha), 16);
+            break;
+        default:
+            list->AddQuadFilled(ImVec2(c.x, p.y), ImVec2(p.x + s, c.y), ImVec2(c.x, p.y + s), ImVec2(p.x, c.y),
+                                forge_kind_color(3, alpha));
+            break;
+    }
+}
+
+/* A padlock in a square of side s at p. */
+static void forge_padlock(ImDrawList *list, ImVec2 p, float s, ImU32 color) {
+    list->AddCircle(ImVec2(p.x + s * 0.5f, p.y + s * 0.38f), s * 0.26f, color, 12, 2.0f);
+    list->AddRectFilled(ImVec2(p.x + s * 0.12f, p.y + s * 0.42f), ImVec2(p.x + s * 0.88f, p.y + s), color, 2.0f);
+}
+
+/* A red cross on the line: something was refused. A green check mark: something was done. */
+static void forge_cross() {
+    ImGui::SameLine();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float s = ImGui::GetFrameHeight();
+    ImDrawList *list = ImGui::GetWindowDrawList();
+    list->AddLine(ImVec2(p.x + 4.0f, p.y + 4.0f), ImVec2(p.x + s - 4.0f, p.y + s - 4.0f), IM_COL32(240, 60, 60, 255), 3.0f);
+    list->AddLine(ImVec2(p.x + s - 4.0f, p.y + 4.0f), ImVec2(p.x + 4.0f, p.y + s - 4.0f), IM_COL32(240, 60, 60, 255), 3.0f);
+    ImGui::Dummy(ImVec2(s, s));
+}
+
+static void forge_check() {
+    ImGui::SameLine();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float s = ImGui::GetFrameHeight();
+    ImDrawList *list = ImGui::GetWindowDrawList();
+    list->AddLine(ImVec2(p.x + s * 0.15f, p.y + s * 0.55f), ImVec2(p.x + s * 0.4f, p.y + s * 0.8f), IM_COL32(70, 220, 90, 255), 3.0f);
+    list->AddLine(ImVec2(p.x + s * 0.4f, p.y + s * 0.8f), ImVec2(p.x + s * 0.85f, p.y + s * 0.2f), IM_COL32(70, 220, 90, 255), 3.0f);
+    ImGui::Dummy(ImVec2(s, s));
+}
+
 /* An hourglass: edit mode waits for the game. */
 static void forge_hourglass(ImDrawList *list, ImVec2 c, float s, ImU32 color) {
     list->AddTriangleFilled(ImVec2(c.x - s, c.y - s), ImVec2(c.x + s, c.y - s), c, color);
@@ -1549,6 +1597,24 @@ static void forge_dpad(int arm) {
         list->AddRectFilled(ImVec2(p.x + a, p.y + 2 * a), ImVec2(p.x + 2 * a, p.y + h), lit);
     }
     ImGui::Dummy(ImVec2(h, h));
+}
+
+/* The pad's D-pad with two arms lit: left and right (0), or up and down (1). */
+static void forge_dpad_pair(int vertical) {
+    ImDrawList *list = ImGui::GetWindowDrawList();
+    ImGui::SameLine();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float h = ImGui::GetFrameHeight(), a = h / 3.0f;
+    ImU32 dim = IM_COL32(110, 110, 110, 255), lit = IM_COL32(255, 255, 255, 255);
+    list->AddRectFilled(ImVec2(p.x + a, p.y), ImVec2(p.x + 2 * a, p.y + h), vertical ? lit : dim);
+    list->AddRectFilled(ImVec2(p.x, p.y + a), ImVec2(p.x + h, p.y + 2 * a), vertical ? dim : lit);
+    list->AddRectFilled(ImVec2(p.x + a, p.y + a), ImVec2(p.x + 2 * a, p.y + 2 * a), dim);
+    ImGui::Dummy(ImVec2(h, h));
+}
+
+/* The save's name takes printable ASCII, as a pack's name must be. */
+static int forge_name_filter(ImGuiInputTextCallbackData *data) {
+    return data->EventChar >= 0x20 && data->EventChar <= 0x7E ? 0 : 1;
 }
 
 /* A label in a column of its own, then the field on the same line. */
@@ -1595,7 +1661,13 @@ static void forge_panel() {
                 continue;
             }
             float d = 5.0f * scale;
-            if (m->locked) {
+            if (m->padlock) {
+                /* A player locked it: a small padlock in its kind's color. */
+                float ps = 13.0f * scale;
+                bg->AddRectFilled(ImVec2(c.x - ps * 0.6f, c.y - ps * 0.6f), ImVec2(c.x + ps * 0.6f, c.y + ps * 0.6f),
+                                  IM_COL32(0, 0, 0, 170), 3.0f);
+                forge_padlock(bg, ImVec2(c.x - ps * 0.5f, c.y - ps * 0.5f), ps, forge_kind_color(m->kind, 255));
+            } else if (m->locked) {
                 d = 3.5f * scale;
                 bg->AddRectFilled(ImVec2(c.x - d - 1.5f, c.y - d - 1.5f), ImVec2(c.x + d + 1.5f, c.y + d + 1.5f),
                                   IM_COL32(0, 0, 0, 170));
@@ -1687,7 +1759,15 @@ static void forge_panel() {
     if (v->picked) {
         static const char *const axis[3] = {"X", "Y", "Z"};
 
-        forge_icon(v->kind, v->locked != 0);
+        forge_icon(v->kind, v->locked != 0 && !v->padlock);
+        if (v->padlock) {
+            /* A player's lock: a yellow padlock. A gray one is an object that the Forge can't change. */
+            ImGui::SameLine();
+            ImVec2 lp = ImGui::GetCursorScreenPos();
+            float ls = ImGui::GetTextLineHeight();
+            forge_padlock(ImGui::GetWindowDrawList(), lp, ls, IM_COL32(255, 210, 60, 255));
+            ImGui::Dummy(ImVec2(ls, ls));
+        }
         ImGui::SameLine();
         ImGui::TextUnformatted(v->name);
         for (int k = 0; k < 3; k++) {
@@ -1724,7 +1804,7 @@ static void forge_panel() {
             }
             editing[3] = ImGui::IsItemActive();
             typing |= editing[3];
-            if (pad) {
+            if (pad && !v->palette) {
                 forge_glyph("LB");
                 forge_glyph("RB");
             }
@@ -1732,15 +1812,128 @@ static void forge_panel() {
             if (ImGui::Combo("##Snap", &snap, snaps, 4)) {
                 netplay_forge_set_snap(degrees[snap]);
             }
-            if (pad) {
+            if (pad && !v->palette) {
                 forge_glyph("X");
             }
             if (ImGui::Button("Reset")) {
                 netplay_forge_press(NETPLAY_FORGE_RESET);
             }
-            if (pad) {
+            if (pad && !v->palette) {
                 forge_glyph("Y");
             }
+        }
+        /* Copy, delete and lock the picked object. With the pad, Y and X do the first two while the palette is
+           open, and a click of the left stick locks. */
+        ImGui::BeginDisabled(!v->copyable);
+        if (ImGui::Button("Copy")) {
+            netplay_forge_press(NETPLAY_FORGE_COPY);
+        }
+        ImGui::EndDisabled();
+        if (pad && v->palette) {
+            forge_glyph("Y");
+        }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!v->deletable);
+        if (ImGui::Button("Delete")) {
+            netplay_forge_press(NETPLAY_FORGE_DELETE);
+        }
+        ImGui::EndDisabled();
+        if (pad && v->palette) {
+            forge_glyph("X");
+        }
+        if (v->padlock) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.58f, 0.10f, 1.0f));
+        }
+        bool lockPressed = ImGui::Button("Lock");
+        if (v->padlock) {
+            ImGui::PopStyleColor();
+        }
+        if (lockPressed) {
+            netplay_forge_press(NETPLAY_FORGE_LOCK);
+        }
+        if (pad && !v->palette) {
+            forge_glyph("LS");
+        }
+        ImGui::Separator();
+    }
+    /* The palette: a button opens it. Its tabs are the four kinds, and its rows what the level's banks hold of the
+       kind. A click on a row adds that thing; with the pad, A adds the lit row. A row that doesn't fit now is dim,
+       with a red dot. */
+    {
+        static int shownRow = -1, shownKind = -1;
+        if (v->palette) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        }
+        bool toggle = ImGui::Button("Add");
+        if (v->palette) {
+            ImGui::PopStyleColor();
+        }
+        if (toggle) {
+            netplay_forge_press(NETPLAY_FORGE_PALETTE);
+        }
+        if (pad) {
+            forge_glyph(v->palette ? "B" : "RS");
+        }
+        if (v->editRefused) {
+            forge_cross();
+        }
+        if (v->palette) {
+            float s = ImGui::GetFrameHeight();
+            ImDrawList *list = ImGui::GetWindowDrawList();
+            for (int k = 0; k < 4; k++) {
+                char id[12];
+                snprintf(id, sizeof id, "##kind%d", k);
+                if (k > 0) {
+                    ImGui::SameLine();
+                }
+                ImVec2 p = ImGui::GetCursorScreenPos();
+                if (ImGui::InvisibleButton(id, ImVec2(s * 1.5f, s))) {
+                    netplay_forge_palette_choose(k, -1);
+                }
+                if (k == v->paletteKind) {
+                    list->AddRectFilled(p, ImVec2(p.x + s * 1.5f, p.y + s), IM_COL32(255, 160, 30, 90), 3.0f);
+                    list->AddRect(p, ImVec2(p.x + s * 1.5f, p.y + s), IM_COL32(255, 160, 30, 255), 3.0f, 0, 2.0f);
+                } else if (ImGui::IsItemHovered()) {
+                    list->AddRect(p, ImVec2(p.x + s * 1.5f, p.y + s), IM_COL32(200, 200, 200, 200), 3.0f);
+                }
+                forge_kind_shape(list, ImVec2(p.x + s * 0.4f, p.y + s * 0.15f), s * 0.7f, k, 255);
+            }
+            if (pad) {
+                forge_dpad_pair(0);
+            }
+            ImGui::BeginChild("##choices", ImVec2(190.0f * scale, ImGui::GetTextLineHeightWithSpacing() * 8.5f), true);
+            for (int i = 0; i < v->paletteCount; i++) {
+                const netplay_forge_choice *c = &v->choices[i];
+                char row[40];
+                snprintf(row, sizeof row, "%s##c%d", c->name, i);
+                if (!c->fits) {
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.55f, 0.55f, 1.0f));
+                }
+                if (ImGui::Selectable(row, i == v->paletteChoice)) {
+                    netplay_forge_palette_choose(v->paletteKind, i);
+                    netplay_forge_press(NETPLAY_FORGE_ADD);
+                }
+                if (!c->fits) {
+                    ImGui::PopStyleColor();
+                    ImVec2 a = ImGui::GetItemRectMax();
+                    float r = ImGui::GetTextLineHeight() * 0.22f;
+                    ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(a.x - r * 2.5f, a.y - ImGui::GetTextLineHeight() * 0.5f), r,
+                                                                IM_COL32(230, 60, 60, 255), 12);
+                }
+                /* The row that the pad or the keys moved to comes into sight. */
+                if (i == v->paletteChoice && (shownRow != i || shownKind != v->paletteKind)) {
+                    ImGui::SetScrollHereY(0.5f);
+                }
+            }
+            shownRow = v->paletteChoice;
+            shownKind = v->paletteKind;
+            ImGui::EndChild();
+            if (pad) {
+                forge_dpad_pair(1);
+                forge_glyph("A");
+            }
+        } else {
+            shownRow = -1;
         }
         ImGui::Separator();
     }
@@ -1763,13 +1956,37 @@ static void forge_panel() {
     }
     if (v->refused) {
         /* A red cross: the host refused the undo or redo. */
-        ImGui::SameLine();
-        ImVec2 p = ImGui::GetCursorScreenPos();
-        float s = ImGui::GetFrameHeight();
-        ImDrawList *list = ImGui::GetWindowDrawList();
-        list->AddLine(ImVec2(p.x + 4.0f, p.y + 4.0f), ImVec2(p.x + s - 4.0f, p.y + s - 4.0f), IM_COL32(240, 60, 60, 255), 3.0f);
-        list->AddLine(ImVec2(p.x + s - 4.0f, p.y + 4.0f), ImVec2(p.x + 4.0f, p.y + s - 4.0f), IM_COL32(240, 60, 60, 255), 3.0f);
-        ImGui::Dummy(ImVec2(s, s));
+        forge_cross();
+    }
+    /* The save: the pack's name, and the button. A check mark for two seconds when the pack was written, a red
+       cross when it wasn't. */
+    {
+        static char name[33];
+        static bool naming;
+        if (!naming) {
+            snprintf(name, sizeof name, "%s", v->saveName);
+        }
+        forge_label("Name", labelW);
+        ImGui::PushItemWidth(150.0f * scale);
+        ImGui::InputText("##Name", name, sizeof name, ImGuiInputTextFlags_CallbackCharFilter, forge_name_filter);
+        ImGui::PopItemWidth();
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            netplay_forge_set_save_name(name);
+        }
+        naming = ImGui::IsItemActive();
+        typing |= naming;
+        if (ImGui::Button("Save")) {
+            netplay_forge_set_save_name(name);
+            netplay_forge_press(NETPLAY_FORGE_SAVE);
+        }
+        if (pad && v->palette) {
+            forge_glyph("LS");
+        }
+        if (v->saved > 0) {
+            forge_check();
+        } else if (v->saved < 0) {
+            forge_cross();
+        }
     }
     if (!v->picked) {
         ImGui::Text("Speed  %gx", (double)v->speed);

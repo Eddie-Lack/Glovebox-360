@@ -11,6 +11,8 @@ PORT_C_BEGIN
 #include "enums.h"
 #include "game.h"
 #include "g64players.h"
+#include "overlay.h"
+#include "text.h"
 
 extern s32 controlMethod;
 extern u8 pauseMode;
@@ -59,12 +61,29 @@ void G64SetViewCameraAt(const f32 pos[3], const f32 target[3]) {
                 garib->distSq = DistanceBetweenPointsSquared(&garib->sprite.pos, &camera.pos);
 }
 
+/* Set in the Forge's edit view alone. It lies with the game's variables in a savestate: the state that is loaded
+   again after the draw has it at 0. */
+static s32 forgeViewNoHud;
+
 /* The Forge's edit view: the fog begins near the far end of the view, as on the front end's screens (frontend.c). It
    is called on a view's copy of the state, which is loaded again after the draw. */
 void G64ForgeViewFog(void) {
     if (fog.min < 990)
         fog.min = 990;
     fog.max = 1000;
+    /* The game's counts: their pictures are drawn by PrintStats (overlay.c), their numbers are texts. */
+    forgeViewNoHud = 1;
+    {
+        s32 i;
+        for (i = 0; i < MAX_STATS; i++)
+            if (stats[i].text)
+                stats[i].text->a = 0;
+    }
+}
+
+/* 1 in the Forge's edit view: the game's own counts (health, lives, garibs) aren't drawn (overlay.c). */
+s32 G64ForgeViewNoHud(void) {
+    return forgeViewNoHud;
 }
 
 PORT_C_END

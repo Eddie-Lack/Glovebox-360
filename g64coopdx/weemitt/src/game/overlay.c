@@ -319,6 +319,8 @@ void SubSprite(GameSprite *sprite) {
     }
 }
 
+s32 G64ForgeViewNoHud(void);
+
 void PrintOverlays(void) {
     Overlay *overlay;
 
@@ -332,8 +334,9 @@ void PrintOverlays(void) {
             }
         }
     }
+    /* g64coopdx: the Forge's edit view shows the level without the game's counts. */
     if (gameInfo.mode == 4 && gameInfo.level != PRESENT && gameInfo.level != SPACEBOSS_TWEEN && gameInfo.level != FLYTHRU
-        && gameInfo.level != FLYTHRU2) {
+        && gameInfo.level != FLYTHRU2 && !G64ForgeViewNoHud()) {
         PrintStats();
     }
     if (gameInfo.mode == 4 && gameInfo.level == FLYTHRU) {

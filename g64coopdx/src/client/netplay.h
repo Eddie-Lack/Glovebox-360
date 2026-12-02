@@ -232,7 +232,17 @@ enum {
     NETPLAY_FORGE_SPEED = 1 << 6,   /* the next speed step */
     NETPLAY_FORGE_SLOWER = 1 << 7,
     NETPLAY_FORGE_LEFT = 1 << 8,    /* turn the picked object left, right: a step for each press with a snap */
-    NETPLAY_FORGE_RIGHT = 1 << 9
+    NETPLAY_FORGE_RIGHT = 1 << 9,
+    NETPLAY_FORGE_PALETTE = 1 << 10, /* open or close the palette */
+    NETPLAY_FORGE_ADD = 1 << 11,     /* add the palette's chosen thing: beside the picked object, or ahead */
+    NETPLAY_FORGE_COPY = 1 << 12,    /* add a copy of the picked object beside it */
+    NETPLAY_FORGE_DELETE = 1 << 13,  /* delete the picked object */
+    NETPLAY_FORGE_LOCK = 1 << 14,    /* lock the picked object, or unlock it */
+    NETPLAY_FORGE_SAVE = 1 << 15,    /* save the level as a pack */
+    NETPLAY_FORGE_NEXT = 1 << 16,    /* the palette's next choice, and the one before */
+    NETPLAY_FORGE_PREV = 1 << 17,
+    NETPLAY_FORGE_KIND_NEXT = 1 << 18, /* the palette's next kind, and the one before */
+    NETPLAY_FORGE_KIND_PREV = 1 << 19
 };
 typedef struct {
     float moveX, moveY;   /* the left stick or the keys: right and ahead, -1 to 1 */
@@ -255,7 +265,14 @@ typedef struct {
     float at[3];
     float radius;
     unsigned char kind, locked;
+    unsigned char padlock; /* a player locked it */
 } netplay_forge_mark;
+/* One thing the palette offers. */
+#define NETPLAY_FORGE_CHOICES 512
+typedef struct {
+    char name[24];
+    unsigned char fits; /* the game would add it now */
+} netplay_forge_choice;
 typedef struct {
     int active;         /* this player edits */
     int waiting;        /* this player wants to edit, and the game doesn't let them yet */
@@ -281,6 +298,17 @@ typedef struct {
     int missedPick;      /* for half a second after a pick that found nothing: where in the window, as fractions */
     float missX, missY;
     float right[3];      /* the edit camera's right, for the size of a ring in the picture */
+    int padlock;         /* a player locked the picked object: nobody changes it until it is unlocked */
+    int deletable;       /* the picked object can be deleted */
+    int copyable;        /* a copy of it can be added */
+    int editRefused;     /* 1 for two seconds after an add, a delete or a lock that wasn't carried out */
+    int palette;         /* the palette is open */
+    int paletteKind;     /* the kind it shows: 0 platform, 1 enemy, 2 garib, 3 pick-up */
+    int paletteChoice;   /* the chosen row */
+    int paletteCount;
+    const netplay_forge_choice *choices;
+    int saved;           /* for two seconds after a save: 1 the pack was written, -1 it wasn't */
+    char saveName[33];   /* the pack's name for the next save */
     int marks;
     netplay_forge_mark mark[NETPLAY_FORGE_MARKS];
 } netplay_forge_view;
@@ -296,6 +324,10 @@ void netplay_forge_set_yaw(float degrees);
 void netplay_forge_set_snap(int degrees);
 /* A press of NETPLAY_FORGE_ buttons from the panel. */
 void netplay_forge_press(unsigned buttons);
+/* From the panel: the palette's kind and row, and the name of the pack that a save writes (1 to 32 printable ASCII
+   characters; another name is not taken). */
+void netplay_forge_palette_choose(int kind, int row);
+void netplay_forge_set_save_name(const char *name);
 
 #ifdef __cplusplus
 }
