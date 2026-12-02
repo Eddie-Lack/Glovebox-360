@@ -557,6 +557,25 @@ fn add_element(f: &Format, doc: &mut Doc, parent: NodeId, obj: &Obj) -> NodeId {
 
 /// A level file as the XML tree that libgarib's level-tool writes for it. Empty commands at the end are left out.
 pub fn disassemble(lev: &[u8]) -> Result<Doc, LevelError> {
+    disassemble_with(lev, false)
+}
+
+/// A level file that g64coopdx's Forge may have written, as a document. g64coopdx's parser gives a
+/// `SetActorRotation` that follows a platform's command to that platform, and the Forge writes one for a platform it
+/// turned. Here it becomes the platform's child, as the editor itself writes a turned platform. The unmodded game gives
+/// that command to the last land actor, and `disassemble` reads it that way. None of the game's own levels has one
+/// after a platform, so both read a vanilla level the same.
+pub fn disassemble_forge(lev: &[u8]) -> Result<Doc, LevelError> {
+    disassemble_with(lev, true)
+}
+
+/// A level file as XML text, read as `disassemble_forge` reads it: for a `.lev` file from outside, such as the
+/// `level.lev` of a g64coopdx pack.
+pub fn lev_xml(lev: &[u8]) -> Result<String, LevelError> {
+    Ok(disassemble_forge(lev)?.pretty_no_newline())
+}
+
+fn disassemble_with(lev: &[u8], forge: bool) -> Result<Doc, LevelError> {
     let f = format();
     let mut r = Reader { data: lev, pos: 0 };
     r.take(4)?; // The length. libgarib reads to the end of the file whatever it says.
@@ -584,8 +603,10 @@ pub fn disassemble(lev: &[u8]) -> Result<Doc, LevelError> {
         };
         let t = &f.types[body.ty];
         let mut parent = root;
-        if !t.disasm_modifies.is_empty() {
-            match t.disasm_modifies.iter().find(|m| Some(m.as_str()) == active) {
+        let platforms_turn = forge && t.tag == "SetActorRotation" && active == Some("PLATFORM");
+        let modifies = if platforms_turn { &t.modifies } else { &t.disasm_modifies };
+        if !modifies.is_empty() {
+            match modifies.iter().find(|m| Some(m.as_str()) == active) {
                 Some(kind) => parent = cursors.get(kind.as_str()).copied().unwrap_or(root),
                 None => active = None,
             }
@@ -1265,6 +1286,64 @@ mod tests {
         assert_eq!(axis.value("y"), Some(1));
         assert_eq!(axis.name_of(2), Some("z"));
         assert_eq!(f.type_by_id("platform").unwrap().field("object_id").unwrap().hash_namespace.as_deref(), Some("object"));
+    }
+
+    /// A level as g64coopdx's Forge writes it: a turned platform has a SetActorRotation right after its Platform
+    /// command, before its place.
+    #[test]
+    fn reads_a_forge_level() {
+        let f = format();
+        let xml = format!(
+            concat!(
+                "<Level name=\"TEST.ln\" libgarib-version=\"{}\" data-format-version=\"{}\">",
+                "<LandActor object_id=\"0x00ABCDEF\" name=\"land\" x=\"0.0\" y=\"0.0\" z=\"0.0\"/>",
+                "<Platform object_id=\"0x12345678\" name=\"box\">",
+                "<SetActorRotation x=\"0.0\" y=\"1.5707963705062866\" z=\"0.0\"/>",
+                "<PlatSetInitialPos x=\"1.5\" y=\"-2.0\" z=\"3.0\"/>",
+                "</Platform>",
+                "<Enemy type=\"bovva\" puzzle_tag=\"0\" x=\"1.0\" y=\"2.0\" z=\"3.0\" y_rotation=\"0.0\">",
+                "<NormalInstructions><EnemyInstruction instr_type=\"4\" lifetime=\"0\" execution_condition_param_a=\"0.0\" ",
+                "execution_condition_param_b=\"0.0\" flags=\"0\" execution_condition=\"always\">",
+                "<EnemyInstructionRest flags=\"0\" anim_start_playing=\"1\"/></EnemyInstruction></NormalInstructions>",
+                "<EnemyFinalize/></Enemy>",
+                "<GaribGroup group_id=\"0\" initial_state=\"1\"><Garib x=\"4.0\" y=\"5.0\" z=\"6.0\" type=\"garib\" dynamic_shadow=\"0\"/></GaribGroup>",
+                "<Powerup type=\"5\" u16_0x02=\"300\" u16_0x04=\"300\" x=\"7.0\" y=\"8.0\" z=\"9.0\"/>",
+                "<EndLevelData/>",
+                "</Level>"
+            ),
+            f.libgarib_version, f.data_format_version
+        );
+        let doc = Doc::parse(&xml).unwrap();
+        let lev = assemble(&doc).unwrap();
+        // The Forge's reader puts the turn into the platform, and the place stays with the platform.
+        let forge = disassemble_forge(&lev).unwrap();
+        assert_eq!(forge.serialize(), xml);
+        assert_eq!(assemble(&forge).unwrap(), lev);
+        assert!(needs_mod(&forge));
+        assert_eq!(assemble(&Doc::parse(&lev_xml(&lev).unwrap()).unwrap()).unwrap(), lev);
+        // The unmodded game's reading gives the turn to no platform. The bytes come back the same either way.
+        let plain = disassemble(&lev).unwrap();
+        let turn = plain.iter_tags(plain.root(), &["SetActorRotation"])[0];
+        assert_eq!(plain.parent(turn), Some(plain.root()));
+        assert_eq!(assemble(&plain).unwrap(), lev);
+        // A level without a platform's turn reads the same both ways.
+        let vanilla = sample();
+        assert_eq!(disassemble_forge(&vanilla).unwrap().serialize(), disassemble(&vanilla).unwrap().serialize());
+    }
+
+    /// g64coopdx's sample pack, when this repository holds it beside Glovebox: its level file reads as XML and
+    /// comes back with the same bytes. The pack holds no game data.
+    #[test]
+    fn reads_the_sample_packs_level() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../g64coopdx/packs/garib-island/level.lev");
+        let Ok(lev) = std::fs::read(&path) else {
+            println!("skipped: no g64coopdx sample pack beside Glovebox");
+            return;
+        };
+        let xml = lev_xml(&lev).unwrap();
+        let doc = Doc::parse(&xml).unwrap();
+        assert!(validate(&doc).is_empty(), "{:?}", validate(&doc));
+        assert_eq!(assemble(&doc).unwrap(), lev);
     }
 
     #[test]

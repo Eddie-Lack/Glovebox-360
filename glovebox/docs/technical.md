@@ -579,6 +579,20 @@ the level it was made for, and the game loads that level's banks with it. Each p
     (`dialogs::file_dropped`). A dropped ROM (an N64 header in any byte order, `shell::is_rom_file`) is left alone and
     logged: it isn't level XML.
   - Autosaved drafts go through the same validation when they're restored.
+- **Import XML also reads a level file (`.lev`)**, such as the `level.lev` of a g64coopdx pack that g64coopdx's Forge
+  saved. `level::lev_xml` turns the file into XML, and the dialog's checks then read that XML as any other. A file
+  that isn't a level file is refused with the reader's message. `gbtool levxml FILE-OR-PACK-FOLDER` prints the same
+  XML.
+  - The file is read by `level::disassemble_forge`. g64coopdx's parser gives a `SetActorRotation` that follows a
+    platform's command to that platform, and the Forge writes one for a platform it turned, before the platform's
+    place. `disassemble_forge` makes it the platform's child, as the editor writes a turned platform. `disassemble`
+    reads it as the unmodded game does, for the last land actor. No vanilla level has one after a platform, and both
+    read a vanilla level the same.
+  - A Forge level with a turned platform therefore counts as one that needs the game mod (`level::needs_mod`), and
+    `Export level pack` refuses it, though g64coopdx plays it. The rule has not been changed for g64coopdx's new
+    reading.
+  - The Forge's added objects are plain commands: a `Platform` with its place, an `Enemy` with one Rest instruction,
+    a `GaribGroup` with one `Garib`, a `Powerup`. They come before `EndLevelData`.
 - The back end repeats the safety checks for builds (`level::parse_level_xml`): no DTD or entities in its XML
   parser, a size limit, and strict validation of level IDs and import IDs. No part of the program opens a network
   connection.

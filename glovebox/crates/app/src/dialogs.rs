@@ -189,9 +189,23 @@ fn read_xml(w: &Window, d: &mut ImportXml, path: &Path) {
         d.lines.push(("err", format!("This file is {:.1} MB; level XML is at most {} MB. It wasn't read.", size as f64 / 1048576.0, MAX_CHARS >> 20)));
         return;
     }
-    let Some(text) = std::fs::read(path).ok().and_then(|b| String::from_utf8(b).ok()) else {
-        d.lines.push(("err", "The file couldn't be read.".to_string()));
-        return;
+    // A level file (.lev), such as the level.lev of a g64coopdx pack, is turned into XML first. The checks below
+    // then read that XML as they read any other.
+    let is_lev = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lev"));
+    let text = if is_lev {
+        match std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| glovebox_core::level::lev_xml(&b).map_err(|e| e.0)) {
+            Ok(t) => t,
+            Err(e) => {
+                d.lines.push(("err", format!("The level file couldn't be read: {e}")));
+                return;
+            }
+        }
+    } else {
+        let Some(text) = std::fs::read(path).ok().and_then(|b| String::from_utf8(b).ok()) else {
+            d.lines.push(("err", "The file couldn't be read.".to_string()));
+            return;
+        };
+        text
     };
     let ed = &w.ed;
     let decomp = ed.backend.decomp();
@@ -426,12 +440,12 @@ pub fn ui(w: &mut Window, ctx: &egui::Context) {
             }
             Dialog::ImportXml(d) => {
                 title_bar(ui, "Import level XML");
-                style::para(ui, "The editor reads and checks the file. It must be libgarib level XML. Anything unknown is refused.");
+                style::para(ui, "The editor reads and checks the file. It must be libgarib level XML, or a level file (.lev) such as a g64coopdx pack's level.lev. Anything unknown is refused.");
                 let mut chosen = None;
                 let top = ui.cursor().top();
                 ui.horizontal(|ui| {
                     if ui.button("Choose file…").clicked() {
-                        chosen = w.dialogs.open_file("Import level XML", None, &[("Level XML", &["xml"]), ("All files", &[])]);
+                        chosen = w.dialogs.open_file("Import level XML", None, &[("Level XML or .lev", &["xml", "lev"]), ("All files", &[])]);
                         if let Some(e) = chosen.is_none().then(|| w.dialogs.failed()).flatten() {
                             d.lines = vec![("err", e)];
                         }
@@ -441,7 +455,7 @@ pub fn ui(w: &mut Window, ctx: &egui::Context) {
                 if let Some(p) = chosen {
                     read_xml(w, d, &p);
                 }
-                style::para_on(ui, style::span(ui, top), None, "or drop an .xml file on the window");
+                style::para_on(ui, style::span(ui, top), None, "or drop an .xml or .lev file on the window");
                 for (level, text) in &d.lines {
                     check_line(ui, level, text, false, None, None, None);
                 }

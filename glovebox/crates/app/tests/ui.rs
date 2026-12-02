@@ -1011,6 +1011,25 @@ fn editor_on_the_fixture() {
     let ed = t.ed();
     let ok = ed.serialize() == xml && !ed.undo_stack.is_empty();
     t.detail("an import is one undo step", ok && refused && valid, format!("{refused} {valid}"));
+    // A level file (.lev), as g64coopdx's Forge saves one in a pack: the same dialog reads it. A broken one is refused.
+    let (lev, _) = glovebox_core::level::assemble_xml(xml.as_bytes()).unwrap();
+    let lev_file = t.home.join("level.lev");
+    std::fs::write(&lev_file, &lev).unwrap();
+    let cut_file = t.home.join("cut.lev");
+    std::fs::write(&cut_file, &lev[..lev.len() / 2]).unwrap();
+    t.files.0.borrow_mut().open.extend([cut_file, lev_file]);
+    let steps = t.ed().undo_stack.len();
+    t.click("Import XML");
+    t.click("Choose file…");
+    let refused = t.has_containing("The level file couldn't be read");
+    t.click("Choose file…");
+    t.shot("04e-import-lev");
+    let valid = t.has_containing("Valid level XML");
+    t.click("Import");
+    let ed = t.ed();
+    let (again, _) = glovebox_core::level::assemble_xml(ed.serialize().as_bytes()).unwrap();
+    let ok = again == lev && ed.undo_stack.len() == steps + 1;
+    t.detail("a .lev file imports through the same dialog", ok && refused && valid, format!("{refused} {valid} {}", again == lev));
 
     // The far plane and the checks' click targets
     let dl = t.w().checks.iter().filter(|c| c.text.starts_with("Draw load")).count();
