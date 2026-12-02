@@ -473,7 +473,7 @@ says what changed. The sections above stay as the plan.
 | A turn a float step over length 1 was refused | A quaternion's parts may be up to 1.0001 |
 | A player who wasn't editing could make another player's undo fail | The host takes moves and turns only from a player whose enter the game carried out. An edit the game didn't carry out takes its version back, unless a later edit counted on it. The player's side ignores the version of such an answer |
 | Edit mode was refused for about 20 seconds after the hub started | A press waits until the game would park the player (`G64ForgeCanPark`, read on the view's state). A second press takes it back. The game's refusal makes it wait again |
-| The glove came back in the air or under the ground and died | `G64ForgeUnpark` puts it 30 units over the floor below the place (within 1,500), or on the floor above (within 1,500), or else where the player was parked |
+| The glove came back in the air, in water or under the ground and died | `G64ForgeUnpark` puts it 30 units over the floor below the place, or on the floor above it (within 1,500). A place under the level's water, or over nothing, sends it back where the player was parked |
 | A turned enemy didn't look turned | `G64ForgeTurn` sets the enemy's quaternion from its angles, as `MoveActor` does |
 | The pick's reach was wider than high in a wide window | The pick uses the window's shape |
 | From above, the ring and the pick shrank to a spot | An object's size in the picture is the point at its radius to the camera's right |
@@ -489,7 +489,7 @@ says what changed. The sections above stay as the plan.
 | The mode wasn't clear | An orange frame round the picture in edit mode, gray while edit mode waits |
 | The panel's text was small, and it lay over the HUD or far from the picture | The panel grows with the window's height (1 to 2.5 times). It stands in the black bar right of the picture when it fits, else in the picture's top right corner |
 | A typed number was lost on a click in the picture | Leaving a field applies its number. The click that leaves it picks and drops nothing |
-| The mouse couldn't drag an object | The left button held after a pick drags it on the ground plane |
+| The mouse couldn't drag an object | The left button held after a pick drags it on the ground plane, once the mouse has moved 6 pixels |
 | The pad had no link from buttons to rows | With a pad, each row shows its button: LB and RB at Yaw, X at Snap, Y at Reset, the D-pad's down and up at Undo and Redo |
 | Nothing in the game named the Forge | The Esc menu's Online game menu has a Forge item |
 | The pad's cross showed for a keyboard player | Tab aims with the mouse, Back with the pad. The cross has a dark edge |
