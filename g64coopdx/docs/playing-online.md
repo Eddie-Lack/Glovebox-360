@@ -415,7 +415,7 @@ nothing.
 The Forge is an editor inside the running game. One button switches you between playing and editing. The game goes
 on for everyone. While you edit, your glove and ball are out of the level: nothing can touch them. When you switch
 back, they come back where your camera is: on the floor below it, or on the floor above it if the camera is under the
-ground. With no floor near, they come back where you started editing.
+ground. Over water or over nothing, they come back where you started editing.
 
 Go into a level to edit: the hub has almost nothing that can be moved.
 
