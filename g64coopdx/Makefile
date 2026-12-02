@@ -865,7 +865,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/session_test.exe \
               build/tests/seal_test.exe build/tests/pack_test.exe build/tests/lua_test.exe build/g64pack.exe \
               build/tests/levcheck_test.exe build/tests/bankcheck_test.exe build/tests/packsend_test.exe \
-              build/tests/mouselook_test.exe build/tests/freecam_test.exe test-c
+              build/tests/mouselook_test.exe build/tests/freecam_test.exe build/tests/forge_test.exe \
+              build/tests/editcam_test.exe test-c
 	@mkdir -p build/tests/pack-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mouselook_test.exe | tr -d '\r' \
 	    > build/tests/mouselook_test-windows.out
@@ -875,6 +876,14 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/freecam_test-windows.out
 	tail -1 build/tests/freecam_test-windows.out
 	cmp build/tests/freecam_test.out build/tests/freecam_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/forge_test.exe | tr -d '\r' \
+	    > build/tests/forge_test-windows.out
+	tail -1 build/tests/forge_test-windows.out
+	cmp build/tests/forge_test.out build/tests/forge_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/editcam_test.exe | tr -d '\r' \
+	    > build/tests/editcam_test-windows.out
+	tail -1 build/tests/editcam_test-windows.out
+	cmp build/tests/editcam_test.out build/tests/editcam_test-windows.out
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/packsend_test.exe tests/fixtures/cube.models.bin \
 	    | tr -d '\r' > build/tests/packsend_test-windows.out
 	tail -1 build/tests/packsend_test-windows.out

@@ -10,7 +10,8 @@ Three rounds:
 2. The same player with a two-stick pad (WEEMITT_VIRTUAL_PADS and WEEMITT_VIRTUAL_PLAN): Back, A, the left stick, the
    right trigger, X, the right bumper, Y, the D-pad, B, Back.
 3. A host and a joiner through a lobby on this machine, in the hub. The joiner switches to edit mode, picks an object
-   (G64_TEST_FORGE_PICK names it, as nothing may be under the cursor), moves it and switches back. Both programs must
+   (G64_TEST_FORGE_PICK names it, as nothing may be under the cursor), moves it and switches back. The host then does
+   the same. Both programs must
    end with 0 desyncs, and the host with 0 hash mismatches.
 
     tests/rom/forge_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby [--shots DIR]
@@ -188,7 +189,8 @@ def alone_pad(args, work, display):
 def two_players(args, work, display):
     ok = True
     # The first hub enemy by its ref: kind 1, place 0.
-    host, joiner = meet(args, work, display, {"G64_LAUNCHER_START": "2", "SDL_VIDEO_WINDOW_POS": "0,0"},
+    host, joiner = meet(args, work, display, {"G64_LAUNCHER_START": "2", "SDL_VIDEO_WINDOW_POS": "0,0",
+                                                    "G64_TEST_FORGE_PICK": "1000"},
                         {"G64_TEST_FORGE_PICK": "1000", "SDL_VIDEO_WINDOW_POS": "640,0"}, "forge-two")
     if not host:
         return check(False, "the host gets a room code")
@@ -222,8 +224,27 @@ def two_players(args, work, display):
         ok &= check(joiner.wait_for(r"forge: undone", 10, "log") is not None, "the joiner undoes a move")
         xdo(display, "key", "Tab")
         ok &= check(joiner.wait_for(r"forge: edit off at", 10, "log") is not None, "the joiner switches back")
-        time.sleep(6)
+        time.sleep(3)
         shot(display, "two-4-back")
+        # The host edits too, while the joiner's glove is in play.
+        hwid = window_of(host.proc.pid, display)
+        # Without a window manager the windows lie on each other: the host's comes to the top for the mouse.
+        xdo(display, "windowraise", hwid)
+        xdo(display, "windowfocus", "--sync", hwid)
+        xdo(display, "key", "Tab")
+        ok &= check(host.wait_for(r"forge: edit on", 10, "log") is not None, "the host switches to edit mode")
+        time.sleep(1.5)
+        xdo(display, "mousemove", "--window", hwid, "40", "400", "click", "1")
+        ok &= check(host.wait_for(r"forge: picked 1000", 10, "log") is not None, "the host picks the same object")
+        hold(display, "a", 1.0)
+        ok &= check(host.wait_for(r"forge: moved 1000", 10, "log") is not None, "the host moves it")
+        time.sleep(1.5)
+        shot(display, "two-5-host-moved")
+        xdo(display, "key", "Tab")
+        ok &= check(host.wait_for(r"forge: edit off at", 10, "log") is not None, "the host switches back")
+        time.sleep(6)
+        shot(display, "two-6-host-back")
+        ok &= check("refused" not in host.log(), "nothing of the host's was refused")
         ok &= check(clean_end(joiner, host=False), "the joiner ends with no desyncs")
         ok &= check(clean_end(host), "the host ends with no desyncs and no hash mismatches")
     finally:

@@ -410,6 +410,60 @@ The menu has no cheats, enhancements, developer tools or studio tools, online or
 **Settings** and **Log** only. In an online game it also has **Online game**. The keys that pause or step the game do
 nothing.
 
+## Forge
+
+The Forge is an editor inside the running game. One button switches you between playing and editing. The game goes
+on for everyone. While you edit, your glove and ball are out of the level: nothing can touch them. When you switch
+back, they come back where your camera is.
+
+In edit mode your camera flies. Pick an object, and the camera orbits it. You can move the object, and turn it about
+the vertical axis. A panel in the top right corner shows the object's place and its turn in degrees. Every player in
+the level sees each change at the same moment. The changes last until the level ends.
+
+Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings don't apply in it.
+
+| Action | Two-stick pad | Keyboard and mouse |
+| --- | --- | --- |
+| Switch between playing and editing | Back (View) | Tab |
+| Fly | Left stick | W, A, S, D |
+| Fly down, up | LB, RB, or LT, RT | Left Shift, Space |
+| Look around; orbit the picked object | Right stick | Hold the right button and move the mouse |
+| Fly speed: 0.25, 0.5, 1, 2 or 4 times | Click the left stick: the next step | Wheel, with nothing picked |
+| Pick an object | A: the object at the cross in the picture's middle | Left click on it |
+| Drop the picked object | B, or A with nothing at the cross | Right click without moving the mouse, or left click on nothing |
+| Move the picked object level with the ground | Left stick | W, A, S, D |
+| Move it down, up | LT, RT | Left Shift, Space |
+| Turn it left, right | LB, RB | Q, E |
+| Its snap: Off, 15, 45, 90 degrees | X: the next one | G: the next one, or **Snap** in the panel |
+| Reset its turn to 0 | Y | R, or **Reset** in the panel |
+| Orbit nearer, farther | D-pad left, right | Wheel, with an object picked |
+| Undo, redo | D-pad down, up | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z); **Undo**, **Redo** in the panel |
+| Set exact numbers | | Click **X**, **Y**, **Z** or **Yaw** in the panel, type, press Enter |
+| Your pause menu | Start | Enter |
+| The menu | | Esc |
+
+- A white ring marks the object you aim at. A yellow ring marks the picked object. A red ring and a padlock mean the
+  object can't be moved.
+- You can pick platforms, enemies, garibs and pick-ups. The level's ground, water, and platforms that are tied to
+  other platforms or that swing, push, shrink or crumble can't be moved.
+- Platforms and enemies can be turned. A platform that tilts, or that spins by itself, can't.
+- The snap belongs to the object. With a snap, each press turns one step, onto multiples of the snap. With the snap
+  Off, holding the button turns smoothly.
+- The numbers for a platform on a path are its first path point. The numbers for an enemy are its home. The whole
+  path, or the enemy, moves with them.
+- Undo and redo are your own: they take back your moves and turns, newest first, up to 64. If another player has
+  changed the object since, your undo of it is refused. A red cross shows beside the buttons for two seconds.
+- The game refuses edit mode while your glove is dying or held, during a cutscene, and before a level's opening has
+  ended. Press the button again a moment later.
+- "Back to checkpoint" does nothing while you edit.
+
+Things to know for now:
+
+- When you are the only player and you edit, enemies have nobody to chase.
+- An enemy that follows a set route may walk back toward it after a move.
+- A glove that stands on a platform that is moved away falls.
+- Objects can't be added or deleted yet, and the changes aren't saved.
+
 ## Your pause menu
 
 Start (Enter on the keyboard) opens your own pause menu. It doesn't stop the game: the others play on, and your
