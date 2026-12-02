@@ -12,6 +12,9 @@
  *   - player 2 joins the running game. They run its log, with the edits in it;
  *   - no machine is told of a desync, and every hash check of the host matches.
  * A second run has a player alone: parked in the game's own variables, while a path platform keeps moving.
+ * A third run is stage 2's: two players add an object of each kind from the palette, lock, delete, restore and
+ * undo, a glove stands on an added platform, a third player joins late, and the Forge's own hash changes with
+ * each kind of edit.
  *
  * Usage: forge ROM. Without a ROM file it prints that it was skipped and exits with 0. make forge runs it. */
 #include <math.h>
@@ -519,6 +522,342 @@ static void alone(Engine *e, const void *boot) {
     stop();
 }
 
+/* 1 when the object is among those an edit may pick, in player p's game. */
+static int listed(int p, uint16_t ref) {
+    rb_engine_game *g = g64_iclient_game(player[p]);
+    int n, i;
+    rb_engine_game_enter(g);
+    n = G64ForgeObjects(objects, MAX_OBJECTS);
+    for (i = 0; i < n; i++)
+        if (objects[i].ref == ref)
+            return 1;
+    return 0;
+}
+
+/* Player p's edit, sent and answered. Returns the result. */
+static int edit_result(int p) {
+    settle(p);
+    return forge[p].editResult;
+}
+
+/* 1 when both games have the object in the same state, with all bits of want and none of lack. */
+static int both_state(uint16_t ref, int want, int lack) {
+    G64ForgeObject a, b;
+    return find(0, ref, &a) && find(1, ref, &b) && memcmp(&a, &b, sizeof a) == 0 && (a.state & want) == want &&
+           !(a.state & lack);
+}
+
+static void adds_and_deletes(Engine *e, const void *boot) {
+    static const char *const kinds[4] = {"platform", "enemy", "garib", "pick-up"};
+    static G64ForgeChoice choices[4096];
+    G64ForgeObject base, garib, o;
+    uint16_t added[4], what[4];
+    float at[4][3], pos[3];
+    char text[260];
+    int k, i, n, p, ok;
+    uint32_t none[16][2];
+    unsigned h0, h1;
+    memset(none, 0, sizeof none);
+    start(e, boot, PLAYERS, 3u, LEVEL);
+    check(host && player[0] && player[1], "stage 2: two players start in Pirates 3");
+    if (!host || !player[0] || !player[1])
+        return;
+    run(300);
+    rb_engine_game_enter(g64_iclient_game(player[1]));
+    h0 = G64ForgeHash();
+    check(h0 == 0, "the Forge's hash is 0 before any edit");
+    check(enter_edit(1), "player 1 goes into edit mode");
+    rb_engine_game_enter(g64_iclient_game(player[1]));
+    h1 = G64ForgeHash();
+    check(h1 != 0, "the Forge's hash is not 0 once a player is parked");
+    if (!pick(1, G64_FORGE_PLATFORM, G64_FORGE_MOVABLE | G64_FORGE_STATIC, G64_FORGE_PATH, &base) ||
+        !pick(1, G64_FORGE_GARIB, G64_FORGE_MOVABLE | G64_FORGE_DELETABLE, 0, &garib)) {
+        check(0, "the level has a static platform and a garib");
+        goto done;
+    }
+    /* The palette: what the level's banks hold. */
+    rb_engine_game_enter(g64_iclient_game(player[1]));
+    for (k = 0; k < 4; k++) {
+        int fits = 0;
+        n = G64ForgePalette(k, choices, 4096);
+        what[k] = 0xFFFF;
+        for (i = 0; i < n; i++) {
+            fits += choices[i].fits;
+            /* The static platform's own model as the new platform; the first choice that fits of the others. */
+            if (choices[i].fits && (what[k] == 0xFFFF || (k == G64_FORGE_PLATFORM && choices[i].what == base.what)))
+                what[k] = choices[i].what;
+        }
+        snprintf(text, sizeof text, "the palette offers %d %s choices, %d of which fit", n, kinds[k], fits);
+        check(n > 0 && fits > 0 && what[k] != 0xFFFF, text);
+        if (what[k] == 0xFFFF)
+            goto done;
+    }
+    /* An add from a player who isn't in edit mode, and adds of things the game doesn't have. */
+    {
+        float there[3] = {base.anchor[0], base.anchor[1] + 100.0f, base.anchor[2]};
+        int before, after;
+        rb_engine_game_enter(g64_iclient_game(player[1]));
+        before = G64ForgeAll(objects, MAX_OBJECTS);
+        forge[0].editResult = -1;
+        g64_forge_client_add(&forge[0], what[0], there);
+        ok = edit_result(0) == G64_FORGE_REFUSED && forge[0].undoCount == 0;
+        forge[1].editResult = -1;
+        g64_forge_client_add(&forge[1], G64_FORGE_WHAT(G64_FORGE_PLATFORM, 0xFFE), there);
+        ok &= edit_result(1) == G64_FORGE_NOTHING;
+        forge[1].editResult = -1;
+        g64_forge_client_add(&forge[1], G64_FORGE_WHAT(G64_FORGE_ENEMY, 200), there);
+        ok &= edit_result(1) == G64_FORGE_NOTHING;
+        forge[1].editResult = -1;
+        g64_forge_client_add(&forge[1], G64_FORGE_WHAT(G64_FORGE_PICKUP, 7), there);
+        ok &= edit_result(1) == G64_FORGE_NOTHING && forge[1].undoCount == 0;
+        rb_engine_game_enter(g64_iclient_game(player[1]));
+        after = G64ForgeAll(objects, MAX_OBJECTS);
+        snprintf(text, sizeof text,
+                 "an add from play is refused, and adds of what the game lacks do nothing: %d objects before, %d after",
+                 before, after);
+        check(ok && before == after, text);
+    }
+    /* One of each kind. */
+    for (k = 0; k < 4; k++) {
+        at[k][0] = base.anchor[0] + 120.0f * (float)(k + 1);
+        at[k][1] = base.anchor[1] + 60.0f;
+        at[k][2] = base.anchor[2] + 40.0f;
+        forge[1].editResult = -1;
+        g64_forge_client_add(&forge[1], what[k], at[k]);
+        ok = edit_result(1) == G64_FORGE_DONE && forge[1].editOp == G64_FORGE_ADD;
+        added[k] = forge[1].editRef;
+        ok &= (added[k] >> 12) == k && both_state(added[k], G64_FORGE_ADDED, G64_FORGE_DELETED) &&
+              find(0, added[k], &o) && memcmp(o.anchor, at[k], sizeof o.anchor) == 0 && o.what == what[k] &&
+              o.fileAt == 0 && listed(0, added[k]) && listed(1, added[k]);
+        snprintf(text, sizeof text, "player 1 adds a %s (%s): ref %04x at %.0f %.0f %.0f in both games", kinds[k],
+                 o.name[0] ? o.name : "-", added[k], o.anchor[0], o.anchor[1], o.anchor[2]);
+        check(ok, text);
+        if (!ok)
+            goto done;
+    }
+    check(forge[1].undoCount == 4, "player 1's history has a step for each add");
+    /* The added platform moves and turns as the level's own do. */
+    {
+        float to[3] = {at[0][0], at[0][1] + 25.0f, at[0][2] - 60.0f}, q0[3] = {0, 1, 0};
+        float q1[3] = {0.70710678f, 0.70710678f, 0};
+        g64_forge_client_edit(&forge[1], G64_FORGE_MOVE, added[0], at[0], to);
+        g64_forge_client_close(&forge[1]);
+        settle(1);
+        g64_forge_client_edit(&forge[1], G64_FORGE_TURN, added[0], q0, q1);
+        g64_forge_client_close(&forge[1]);
+        settle(1);
+        ok = all_at(2, added[0], to) && find(0, added[0], &o) && o.qy == q1[0] && o.qw == q1[1] &&
+             both_state(added[0], G64_FORGE_ADDED | G64_FORGE_EDITED, 0);
+        check(ok, "the added platform moved and turned a quarter in both games");
+        memcpy(at[0], to, sizeof to);
+    }
+    /* Locks: player 0 locks the added platform. Nobody changes it until player 1 unlocks it. */
+    check(enter_edit(0), "player 0 goes into edit mode");
+    {
+        float to[3] = {at[0][0] + 10.0f, at[0][1], at[0][2]};
+        forge[0].editResult = -1;
+        g64_forge_client_lock(&forge[0], added[0], 1);
+        ok = edit_result(0) == G64_FORGE_DONE && both_state(added[0], G64_FORGE_LOCKED, 0);
+        check(ok, "player 0 locks the added platform: it is locked in both games");
+        g64_forge_client_edit(&forge[1], G64_FORGE_MOVE, added[0], at[0], to);
+        g64_forge_client_close(&forge[1]);
+        settle(1);
+        forge[1].editResult = -1;
+        g64_forge_client_delete(&forge[1], added[0]);
+        ok = edit_result(1) == G64_FORGE_NOTHING && all_at(2, added[0], at[0]) && listed(0, added[0]) &&
+             forge[1].undoCount == 6;
+        g64_forge_client_edit(&forge[0], G64_FORGE_MOVE, added[0], at[0], to);
+        g64_forge_client_close(&forge[0]);
+        settle(0);
+        ok &= all_at(2, added[0], at[0]) && forge[0].undoCount == 0;
+        check(ok, "a locked platform is not moved or deleted, by the other player or by the one who locked it");
+        forge[0].editResult = -1;
+        g64_forge_client_lock(&forge[0], added[0], 1);
+        check(edit_result(0) == G64_FORGE_NOTHING, "a second lock of it does nothing");
+        forge[1].editResult = -1;
+        g64_forge_client_lock(&forge[1], added[0], 0);
+        ok = edit_result(1) == G64_FORGE_DONE && both_state(added[0], 0, G64_FORGE_LOCKED);
+        g64_forge_client_edit(&forge[1], G64_FORGE_MOVE, added[0], at[0], to);
+        g64_forge_client_close(&forge[1]);
+        settle(1);
+        ok &= all_at(2, added[0], to);
+        check(ok, "player 1 unlocks it and moves it");
+        memcpy(at[0], to, sizeof to);
+    }
+    /* Deleting one of the level's own garibs, and its undo and redo. */
+    {
+        forge[1].editResult = -1;
+        g64_forge_client_delete(&forge[1], garib.ref);
+        ok = edit_result(1) == G64_FORGE_DONE && both_state(garib.ref, G64_FORGE_DELETED, 0) &&
+             !listed(0, garib.ref) && !listed(1, garib.ref);
+        check(ok, "player 1 deletes one of the level's garibs: it is gone from both games");
+        forge[1].editResult = -1;
+        g64_forge_client_delete(&forge[1], garib.ref);
+        check(edit_result(1) == G64_FORGE_NOTHING, "a deleted garib is not deleted twice");
+        forge[1].undoResult = -1;
+        ok = g64_forge_client_undo(&forge[1]);
+        settle(1);
+        ok &= forge[1].undoResult == G64_FORGE_DONE && both_state(garib.ref, 0, G64_FORGE_DELETED) &&
+              listed(0, garib.ref) && all_at(2, garib.ref, garib.anchor);
+        check(ok, "the undo brings the same garib back at its place");
+        forge[1].undoResult = -1;
+        ok = g64_forge_client_redo(&forge[1]);
+        settle(1);
+        ok &= forge[1].undoResult == G64_FORGE_DONE && both_state(garib.ref, G64_FORGE_DELETED, 0);
+        check(ok, "the redo deletes it again");
+    }
+    /* Each added object is deleted and restored: the undo of a delete brings the same ref back. */
+    for (k = 1; k < 4; k++) {
+        forge[0].editResult = -1;
+        g64_forge_client_delete(&forge[0], added[k]);
+        ok = edit_result(0) == G64_FORGE_DONE && both_state(added[k], G64_FORGE_DELETED | G64_FORGE_ADDED, 0) &&
+             !listed(1, added[k]);
+        forge[0].undoResult = -1;
+        ok &= g64_forge_client_undo(&forge[0]);
+        settle(0);
+        ok &= forge[0].undoResult == G64_FORGE_DONE && both_state(added[k], G64_FORGE_ADDED, G64_FORGE_DELETED) &&
+              listed(1, added[k]);
+        snprintf(text, sizeof text, "player 0 deletes the added %s and undoes it: it is back in both games", kinds[k]);
+        check(ok, text);
+    }
+    /* Player 0 has changed the added enemy, garib and pick-up since: player 1's undos of those adds are refused.
+       Player 1's history, newest first: the garib's delete, the platform's last move, its refused... */
+    {
+        int refusedCount = 0, undone = 0;
+        for (i = 0; i < 12 && forge[1].undoCount > 0; i++) {
+            forge[1].undoResult = -1;
+            if (!g64_forge_client_undo(&forge[1]))
+                break;
+            settle(1);
+            if (forge[1].undoResult == G64_FORGE_CHANGED)
+                refusedCount++;
+            else if (forge[1].undoResult == G64_FORGE_DONE)
+                undone++;
+        }
+        snprintf(text, sizeof text,
+                 "player 1 undoes everything: %d steps undone, %d refused for the three objects player 0 changed",
+                 undone, refusedCount);
+        ok = refusedCount == 3 && forge[1].undoCount == 0 && both_state(added[0], G64_FORGE_DELETED, 0) &&
+             both_state(added[1], G64_FORGE_ADDED, G64_FORGE_DELETED) && both_state(garib.ref, 0, G64_FORGE_DELETED);
+        check(ok, text);
+        check(!listed(0, added[0]) && !listed(1, added[0]), "the undo of the platform's add took it out of both games");
+        /* Redo: the same platform comes back, where it was moved to. */
+        for (i = 0; i < 12 && forge[1].redoCount > 0; i++) {
+            forge[1].undoResult = -1;
+            if (!g64_forge_client_redo(&forge[1]))
+                break;
+            settle(1);
+        }
+        ok = both_state(added[0], G64_FORGE_ADDED, G64_FORGE_DELETED) && listed(0, added[0]) &&
+             all_at(2, added[0], at[0]) && both_state(garib.ref, G64_FORGE_DELETED, 0);
+        check(ok, "player 1's redos bring the same platform back where it was, and delete the garib again");
+    }
+    /* Player 0 comes back into play over the added platform: its faces hold the glove. */
+    {
+        float y1 = 1e9f, y2 = -1e9f, land[3];
+        find(0, added[0], &o);
+        land[0] = o.draw[0], land[1] = o.draw[1] + 80.0f, land[2] = o.draw[2];
+        forge[0].leaveResult = -1;
+        g64_forge_client_leave(&forge[0], land);
+        for (i = 0; i < 400 && g64_forge_client_busy(&forge[0]); i++)
+            frame();
+        ok = forge[0].leaveResult == G64_FORGE_DONE && parked(0, 0, pos) == 0;
+        for (i = 0; i < 20; i++) {
+            run(10);
+            parked(0, 0, pos);
+            if (pos[1] < y1)
+                y1 = pos[1];
+            if (pos[1] > y2)
+                y2 = pos[1];
+        }
+        snprintf(text, sizeof text, "the added platform at height %.0f holds player 0's glove: between %.0f and %.0f",
+                 o.draw[1], y1, y2);
+        check(ok && y1 > o.draw[1] - 5.0f && y2 < o.draw[1] + 250.0f && fabsf(pos[0] - land[0]) < 10.0f &&
+                  fabsf(pos[2] - land[2]) < 10.0f,
+              text);
+        /* The platform is deleted under the glove: the glove falls. */
+        forge[1].editResult = -1;
+        g64_forge_client_delete(&forge[1], added[0]);
+        ok = edit_result(1) == G64_FORGE_DONE;
+        run(60);
+        parked(0, 0, pos);
+        snprintf(text, sizeof text, "player 1 deletes the platform under the glove: the glove is at height %.0f", pos[1]);
+        check(ok && pos[1] < o.draw[1] - 5.0f, text);
+        forge[1].undoResult = -1;
+        g64_forge_client_undo(&forge[1]);
+        settle(1);
+        check(forge[1].undoResult == G64_FORGE_DONE && listed(0, added[0]), "and brings it back");
+        editing[0] = 0;
+    }
+    /* A third player joins: they run the log, with every add, delete and lock in it. */
+    forge[1].editResult = -1;
+    g64_forge_client_lock(&forge[1], added[1], 1);
+    edit_result(1);
+    player[2] = g64_iclient_new_with(e, boot, PLAYERS, 3u, none, 2, LEVEL, WINDOW, DEADLINE, player_send, &ids[2]);
+    check(player[2] != NULL, "player 2 joins the running game");
+    if (!player[2])
+        goto done;
+    g64_iclient_on_forge_ack(player[2], on_ack, &ids[2]);
+    run(700);
+    {
+        static G64ForgeObject mine[MAX_OBJECTS], theirs[MAX_OBJECTS];
+        int n0, n2, same = 1, deleted = 0, addedCount = 0, locked = 0;
+        rb_engine_game_enter(g64_iclient_game(player[0]));
+        n0 = G64ForgeAll(mine, MAX_OBJECTS);
+        h0 = G64ForgeHash();
+        rb_engine_game_enter(g64_iclient_game(player[2]));
+        n2 = G64ForgeAll(theirs, MAX_OBJECTS);
+        h1 = G64ForgeHash();
+        for (i = 0; i < n0 && i < n2; i++) {
+            /* The states and the anchors are equal. The two games stand some frames apart, so what moves by itself
+               may be drawn at another place. */
+            same &= mine[i].ref == theirs[i].ref && mine[i].state == theirs[i].state && mine[i].what == theirs[i].what &&
+                    memcmp(mine[i].anchor, theirs[i].anchor, sizeof mine[i].anchor) == 0;
+            deleted += (mine[i].state & G64_FORGE_DELETED) != 0;
+            addedCount += (mine[i].state & G64_FORGE_ADDED) != 0;
+            locked += (mine[i].state & G64_FORGE_LOCKED) != 0;
+        }
+        snprintf(text, sizeof text,
+                 "player 2's game has the same %d objects in the same states: %d added, %d deleted, %d locked", n2,
+                 addedCount, deleted, locked);
+        check(g64_iclient_game(player[2]) && !g64_iclient_moving(player[2]) && n0 == n2 && same && addedCount == 4 &&
+                  deleted == 1 && locked == 1,
+              text);
+    }
+    for (p = 0; p < PLAYERS; p++) {
+        snprintf(text, sizeof text, "player %d: %u frames confirmed, %u desyncs", p, g64_iclient_confirmed(player[p]),
+                 g64_iclient_desyncs(player[p]));
+        check(g64_iclient_desyncs(player[p]) == 0 && g64_iclient_confirmed(player[p]) > 200, text);
+    }
+    snprintf(text, sizeof text, "%u hash checks, %u mismatches", g64_ihost_hash_matches(host),
+             g64_ihost_hash_mismatches(host));
+    check(g64_ihost_hash_matches(host) > 50 && g64_ihost_hash_mismatches(host) == 0, text);
+    /* The Forge's hash, which the compared hash holds, changes with each kind of edit. These calls change one
+       machine's game alone, at the test's end. */
+    {
+        unsigned h[5];
+        float there[3] = {at[1][0], at[1][1] + 3.0f, at[1][2]};
+        rb_engine_game_enter(g64_iclient_game(player[1]));
+        h[0] = G64ForgeHash();
+        ok = G64ForgeLock(1, garib.ref, 1) == 0; /* deleted: no lock */
+        ok &= G64ForgeHash() == h[0];
+        ok &= G64ForgeLock(1, added[2], 1);
+        h[1] = G64ForgeHash();
+        ok &= G64ForgeDelete(1, added[3]);
+        h[2] = G64ForgeHash();
+        ok &= G64ForgeRestore(1, garib.ref);
+        h[3] = G64ForgeHash();
+        ok &= G64ForgeAdd(1, what[2], there[0], there[1], there[2]) > 0;
+        h[4] = G64ForgeHash();
+        for (i = 0; i < 5; i++)
+            for (k = i + 1; k < 5; k++)
+                ok &= h[i] != h[k];
+        check(ok, "a lock, a delete, a restore and an add each change the Forge's hash");
+    }
+done:
+    stop();
+}
+
 /* For the test's author: forge ROM survey prints what each level has. */
 static void survey(Engine *e, const void *boot) {
     int level, i, n;
@@ -579,6 +918,7 @@ int main(int argc, char **argv) {
     }
     two_players(e, boot);
     alone(e, boot);
+    adds_and_deletes(e, boot);
     printf("%s the Forge's edits keep the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);

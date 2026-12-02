@@ -13,12 +13,18 @@
  *               1 enter  nothing                          8 bytes in all
  *               2 leave  x, y, z (f32)                    20
  *               3 move   ref (u16), x, y, z (f32)         22
- *               4 turn   ref (u16), qy, qw, yaw (f32)     22          player to host
- *   forgeack  0x07, instance (u8), seq (u16), result (u8), version (u16)      host to player
+ *               4 turn   ref (u16), qy, qw, yaw (f32)     22
+ *               5 add    what (u16), x, y, z (f32)        22
+ *               6 delete, 7 restore, 8 lock, 9 unlock: ref (u16)   10   player to host
+ *   forgeack  0x07, instance (u8), seq (u16), result (u8), version (u16), ref (u16: the object an add made)
+ *                                                                              host to player
  * The session event on a confirmed frame (beside those of imsg.h):
  *   forge     0x05, op in the high 4 bits and the player in the low 4 (u8), then the op's fields as above
  * Every float must be a finite number. Places are within G64_FORGE_COORD on each axis. A turn's qy and qw are a
- * quaternion's y and w of length 1, and yaw is within a full turn. */
+ * quaternion's y and w of length 1, and yaw is within a full turn. An add's what names the kind in its top 4 bits
+ * and, in the low 12, the place in the level's object banks (a platform) or the type (the other kinds); the game
+ * checks it again (weemitt's g64forge.h). A deleted object keeps its ref: restore brings the same object back.
+ * An undo or redo is a move, a turn, a delete or a restore with the undo flag. */
 #ifndef G64_FORGE_H
 #define G64_FORGE_H
 
@@ -33,13 +39,18 @@
 #define G64_FORGE_LEAVE 2
 #define G64_FORGE_MOVE 3
 #define G64_FORGE_TURN 4
+#define G64_FORGE_ADD 5
+#define G64_FORGE_DELETE 6
+#define G64_FORGE_RESTORE 7
+#define G64_FORGE_LOCK 8
+#define G64_FORGE_UNLOCK 9
 
 #define G64_FORGE_UNDO 0x01
 #define G64_FORGE_COORD 100000.0f
 #define G64_FORGE_KINDS 4
 #define G64_FORGE_INDEXES 4096
 #define G64_FORGE_MSG_MAX 22
-#define G64_FORGE_ACK_SIZE 7
+#define G64_FORGE_ACK_SIZE 9
 #define G64_FORGE_EVENT_MAX 16
 
 /* The acknowledgment's results. */
@@ -69,6 +80,7 @@ typedef struct {
     uint16_t seq;
     uint8_t result;
     uint16_t version;
+    uint16_t ref; /* the object that an add made, else 0 */
 } g64_forge_ack;
 
 /* 1 when every field of an edit is in range. */
@@ -99,9 +111,9 @@ int g64_forge_host_receive(g64_forge_host *h, int from, const g64_forge_msg *m, 
    frame and says so with g64_forge_host_placed. */
 int g64_forge_host_next(const g64_forge_host *h, g64_forge_edit *out);
 void g64_forge_host_placed(g64_forge_host *h, uint32_t frame);
-/* The frame is final, and ok says whether the game carried its edit out. Returns 1 and the reply for the player
-   whose edit was on that frame, or 0. */
-int g64_forge_host_final(g64_forge_host *h, uint32_t frame, int ok, g64_forge_reply *reply);
+/* The frame is final. ok says whether the game carried its edit out, and made is the ref of the object that an add
+   made. Returns 1 and the reply for the player whose edit was on that frame, or 0. */
+int g64_forge_host_final(g64_forge_host *h, uint32_t frame, int ok, uint16_t made, g64_forge_reply *reply);
 /* A player left the instance: their waiting edit and their seq are forgotten. */
 void g64_forge_host_drop(g64_forge_host *h, int player);
 uint16_t g64_forge_host_version(const g64_forge_host *h, uint16_t ref);
@@ -116,8 +128,8 @@ uint16_t g64_forge_host_version(const g64_forge_host *h, uint16_t ref);
 
 typedef struct {
     uint32_t id;
-    uint8_t op; /* G64_FORGE_MOVE or G64_FORGE_TURN */
-    uint16_t ref;
+    uint8_t op; /* G64_FORGE_MOVE, G64_FORGE_TURN, G64_FORGE_ADD or G64_FORGE_DELETE */
+    uint16_t ref; /* an add's is the object it made, once the host has answered */
     float before[3], after[3];
     uint16_t version; /* the object's version after this player's last edit of the step */
     uint8_t stale;    /* another player changed the object after this step: it can't be undone or done again */
@@ -144,6 +156,10 @@ typedef struct {
        leave, undo or redo. */
     int enterResult, leaveResult, undoResult;
     uint16_t undoRef; /* the object of the undo or redo that undoResult answers */
+    /* The same for the last add, delete, lock or unlock: its result, its op and its object (an add's new one). */
+    int editResult;
+    uint8_t editOp;
+    uint16_t editRef;
     /* Each object's version after this player's last edit of it, and whether there was one. An undo or redo names
        it: the host refuses when another player's edit came after. */
     uint16_t last[G64_FORGE_KINDS * G64_FORGE_INDEXES];
@@ -158,6 +174,12 @@ int g64_forge_client_leave(g64_forge_client *c, const float at[3]);
    edit joins it, and a waiting edit of the step that has not gone out is replaced. Returns 1, or 0 when there is
    no room. */
 int g64_forge_client_edit(g64_forge_client *c, int op, uint16_t ref, const float before[3], const float after[3]);
+/* Queues an add of what at a place, a delete of an object, or a lock or unlock. An add and a delete are steps of
+   the history: the undo of an add deletes the object, and its redo restores it. Return 1, or 0 when there is no
+   room. */
+int g64_forge_client_add(g64_forge_client *c, uint16_t what, const float at[3]);
+int g64_forge_client_delete(g64_forge_client *c, uint16_t ref);
+int g64_forge_client_lock(g64_forge_client *c, uint16_t ref, int on);
 /* Ends the open step (the stick is let go, or another object is picked). */
 void g64_forge_client_close(g64_forge_client *c);
 /* Queues the undo of the newest step, or the redo of the step undone last. Return 1, or 0 when there is none, or

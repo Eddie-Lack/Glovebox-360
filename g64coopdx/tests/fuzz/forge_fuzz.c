@@ -13,12 +13,12 @@
 
 static void in_range(const g64_forge_edit *e) {
     int k;
-    if (!g64_forge_edit_valid(e) || e->op < G64_FORGE_ENTER || e->op > G64_FORGE_TURN || e->player >= 16)
+    if (!g64_forge_edit_valid(e) || e->op < G64_FORGE_ENTER || e->op > G64_FORGE_UNLOCK || e->player >= 16)
         abort();
     for (k = 0; k < 3; k++)
         if (!(e->v[k] >= -G64_FORGE_COORD && e->v[k] <= G64_FORGE_COORD))
             abort();
-    if ((e->op == G64_FORGE_MOVE || e->op == G64_FORGE_TURN) && (e->ref >> 12) >= G64_FORGE_KINDS)
+    if (e->op >= G64_FORGE_MOVE && (e->ref >> 12) >= G64_FORGE_KINDS)
         abort();
 }
 
@@ -66,7 +66,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                     if (g64_write_forge_event(again, &e) > G64_FORGE_EVENT_MAX)
                         abort();
                     g64_forge_host_placed(h, frame);
-                    if (!g64_forge_host_final(h, frame, !(m.seq & 1), &r) || r.to != e.player)
+                    if (!g64_forge_host_final(h, frame, !(m.seq & 1), (uint16_t)(m.seq * 7u), &r) || r.to != e.player)
                         abort();
                     frame++;
                 }
@@ -77,6 +77,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                     g64_forge_client_leave(&c, m.edit.v);
                 else if (m.flags & G64_FORGE_UNDO)
                     (len & 2) ? g64_forge_client_undo(&c) : g64_forge_client_redo(&c);
+                else if (m.edit.op == G64_FORGE_ADD)
+                    g64_forge_client_add(&c, m.edit.ref, m.edit.v);
+                else if (m.edit.op == G64_FORGE_DELETE || m.edit.op == G64_FORGE_RESTORE)
+                    g64_forge_client_delete(&c, m.edit.ref);
+                else if (m.edit.op == G64_FORGE_LOCK || m.edit.op == G64_FORGE_UNLOCK)
+                    g64_forge_client_lock(&c, m.edit.ref, m.edit.op == G64_FORGE_LOCK);
                 else
                     g64_forge_client_edit(&c, m.edit.op, m.edit.ref, m.edit.v, m.edit.v);
                 if (len & 4)
@@ -95,6 +101,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                     a.seq = out.seq;
                     a.result = (uint8_t)(len % 4);
                     a.version = (uint16_t)frame;
+                    a.ref = (uint16_t)(frame * 2654435761u >> 16);
                     if (!g64_forge_client_ack(&c, &a))
                         abort();
                 }

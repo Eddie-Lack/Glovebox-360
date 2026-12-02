@@ -73,9 +73,15 @@ int G64ForgePark(int player);
 int G64ForgeUnpark(int player, float x, float y, float z);
 int G64ForgeMove(int player, uint16_t ref, float x, float y, float z);
 int G64ForgeTurn(int player, uint16_t ref, float qy, float qw, float yaw);
+int G64ForgeAdd(int player, uint16_t what, float x, float y, float z);
+int G64ForgeDelete(int player, uint16_t ref);
+int G64ForgeRestore(int player, uint16_t ref);
+int G64ForgeLock(int player, uint16_t ref, int on);
 /* What the game did with the last Forge event: 1 done, 0 nothing, -1 before any. The host reads it right after the
-   frame of an edit it placed ran on the instance's reference game (host_on_final). */
+   frame of an edit it placed ran on the instance's reference game (host_on_final). forgeMade is the ref of the
+   object that an add made. */
 static int forgeDone = -1;
+static uint16_t forgeMade;
 
 static void apply_forge(const g64_forge_edit *e) {
     switch (e->op) {
@@ -90,6 +96,22 @@ static void apply_forge(const g64_forge_edit *e) {
         break;
     case G64_FORGE_TURN:
         forgeDone = G64ForgeTurn(e->player, e->ref, e->v[0], e->v[1], e->v[2]) != 0;
+        break;
+    case G64_FORGE_ADD: {
+        int made = G64ForgeAdd(e->player, e->ref, e->v[0], e->v[1], e->v[2]);
+        forgeDone = made > 0;
+        forgeMade = made > 0 ? (uint16_t)(made - 1) : 0;
+        break;
+    }
+    case G64_FORGE_DELETE:
+        forgeDone = G64ForgeDelete(e->player, e->ref) != 0;
+        break;
+    case G64_FORGE_RESTORE:
+        forgeDone = G64ForgeRestore(e->player, e->ref) != 0;
+        break;
+    case G64_FORGE_LOCK:
+    case G64_FORGE_UNLOCK:
+        forgeDone = G64ForgeLock(e->player, e->ref, e->op == G64_FORGE_LOCK) != 0;
         break;
     default:
         forgeDone = 0;
@@ -352,7 +374,7 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
         /* A frame that carried a Forge edit: its player learns what the game did. The edit knows its frame. */
         g64_forge_reply reply;
         uint8_t d[G64_FORGE_ACK_SIZE];
-        if (g64_forge_host_final(i->forge, frame, forgeDone == 1, &reply))
+        if (g64_forge_host_final(i->forge, frame, forgeDone == 1, forgeMade, &reply))
             h->send(h->user, reply.to, d, g64_write_forge_ack(d, &reply.ack));
     }
     for (k = 0; k < g64ExitCount && k < 16 && h->exit_count < MAX_PENDING; k++) {
