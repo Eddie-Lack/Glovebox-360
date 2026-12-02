@@ -212,6 +212,10 @@ int netplay_any_ball(void) { return session && (g64_session_flags(session) & G64
 /* This player's colors (netplay_set_colors), and weemitt's table of every player's (g64players.c). */
 /* The free camera of this machine (freecam.h). */
 static g64_freecam freecam = {1, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f};
+/* The Forge's edit mode (below, before netplay_frame). */
+static void forge_ack(void *user, const g64_forge_ack *a);
+static void forge_reset(void);
+static int forgeInstance;
 
 void netplay_set_free_camera(int on, int invertY) {
     if (freecam.on != (on != 0))
@@ -1377,6 +1381,10 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             seenPresent |= (unsigned)g64_session_present(session, p) << p;
         iclient = g64_iclient_new_with(e, boot, players, members, colors, me, clevel, WINDOW, deadline, client_send,
                                        NULL);
+        if (iclient)
+            g64_iclient_on_forge_ack(iclient, forge_ack, NULL);
+        forge_reset();
+        forgeInstance = -1;
     }
     if (!iclient) {
         snprintf(err, errSize, "can't start the game");
@@ -1667,6 +1675,504 @@ int netplay_tag(int p, float *x, float *y, float *z) {
     return 1;
 }
 
+/* ---- The Forge's edit mode. The player's machine keeps the mode it wants, the edit camera, the picked object and
+ * where the player has dragged it. The game's state holds the truth: whether the player is parked, and where each
+ * object is. Edits go to the host through forgeOut; the picture shows the picked object at the dragged place at
+ * once, on the view's copy of the state. */
+#include "editcam.h"
+#include "forge.h"
+#include "forgegame.h"
+
+void G64SetViewCameraAt(const float pos[3], const float target[3]);
+/* weemitt's gfx.h: the latest drawn picture's camera, and a point's place in the window. */
+typedef struct {
+    int valid;
+    float vp[16];
+    float vpScale[2], vpTrans[2];
+    float frameX, frameY, frameW, frameH;
+} GfxSceneView;
+int gfx_scene_view(GfxSceneView *v);
+int gfx_scene_project(const GfxSceneView *v, float x, float y, float z, float *sx, float *sy, float *depth);
+
+#define FORGE_OBJECTS 2048
+/* Frames between two moves of a drag. */
+#define FORGE_DRAG_EVERY 3
+static const int forgeSnaps[4] = {0, 15, 45, 90};
+
+static g64_forge_client forgeOut;
+static g64_editcam forgeCam;
+static netplay_forge_controls forgeIn;
+static netplay_forge_view forgeView;
+static G64ForgeObject forgeObjects[FORGE_OBJECTS];
+static int forgeCount;
+static int forgeWant;          /* the mode this player wants: 1 editing */
+static int forgeParked;        /* the game has this player parked, in the view drawn last */
+static int forgeGrace;         /* frames in which the wanted mode may differ from the game's */
+static int forgeInstance = -1; /* the instance all of this belongs to */
+static int forgeCamSet;        /* the edit camera has a place */
+static float forgeGameEye[3], forgeGameLook[3]; /* the game's camera while the player played */
+static int forgePicked;        /* an object is picked: forgeRef */
+static uint16_t forgeRef;
+static float forgePlace[3], forgeTurn[3]; /* where the player has put the picked object: its anchor, and qy, qw, yaw */
+static float forgeFrom[3], forgeTurnFrom[3]; /* where it was when the drag began */
+static int forgeDragging, forgeTurning, forgeDragFrames;
+static int forgeSettle;        /* frames since the last edit: the place then follows the game again */
+static uint8_t forgeSnap[2][4096]; /* each platform's and enemy's snap: an index into forgeSnaps */
+static uint32_t forgeRefusedAt;
+static int forgeAimed = -1;    /* the object under the aim, an index into forgeObjects, or -1 */
+
+static void forge_ack(void *user, const g64_forge_ack *a) {
+    (void)user;
+    g64_forge_client_ack(&forgeOut, a);
+}
+
+static void forge_reset(void) {
+    g64_forge_client_reset(&forgeOut);
+    memset(&forgeIn, 0, sizeof forgeIn);
+    memset(&forgeView, 0, sizeof forgeView);
+    memset(forgeSnap, 0, sizeof forgeSnap);
+    forgeWant = forgeParked = forgeGrace = forgeCamSet = forgePicked = forgeDragging = forgeTurning = 0;
+    forgeAimed = -1;
+    forgeCount = 0;
+    forgeCam.speed = 2;
+}
+
+int netplay_forge_active(void) { return active && !failed && forgeWant; }
+const netplay_forge_view *netplay_forge_panel(void) { return &forgeView; }
+
+void netplay_forge_input(const netplay_forge_controls *in) {
+    unsigned pressed = forgeIn.pressed | in->pressed;
+    int mx = forgeIn.mouseX + in->mouseX, my = forgeIn.mouseY + in->mouseY;
+    float zoom = in->zoom;
+    /* Wheel steps add up; a held zoom is a level. */
+    if (forgeIn.zoom > 1.0f || forgeIn.zoom < -1.0f)
+        zoom += forgeIn.zoom;
+    forgeIn = *in;
+    forgeIn.pressed = pressed;
+    forgeIn.mouseX = mx;
+    forgeIn.mouseY = my;
+    forgeIn.zoom = zoom;
+}
+
+static float forge_clamp(float v) {
+    return v < -G64_FORGE_COORD ? -G64_FORGE_COORD : v > G64_FORGE_COORD ? G64_FORGE_COORD : v;
+}
+
+void netplay_forge_toggle(void) {
+    if (!active || failed || !iclient || g64_iclient_moving(iclient) || pauseOpen)
+        return;
+    if (!forgeWant) {
+        if (!g64_forge_client_enter(&forgeOut))
+            return;
+        forgeOut.enterResult = -1;
+        forgeWant = 1;
+        plog_printf("g64coopdx: forge: edit on");
+    } else {
+        float eye[3], look[3];
+        int k;
+        g64_editcam_view(&forgeCam, eye, look);
+        for (k = 0; k < 3; k++)
+            eye[k] = forge_clamp(eye[k]);
+        if (!g64_forge_client_leave(&forgeOut, eye))
+            return;
+        forgeOut.leaveResult = -1;
+        forgeWant = 0;
+        forgePicked = forgeDragging = forgeTurning = 0;
+        plog_printf("g64coopdx: forge: edit off at %.0f %.0f %.0f", (double)eye[0], (double)eye[1], (double)eye[2]);
+    }
+    forgeGrace = 40;
+}
+
+/* The picked object in the list of the view drawn last, or NULL when it is gone. */
+static const G64ForgeObject *forge_picked(void) {
+    int i;
+    if (!forgePicked)
+        return NULL;
+    for (i = 0; i < forgeCount; i++)
+        if (forgeObjects[i].ref == forgeRef)
+            return &forgeObjects[i];
+    return NULL;
+}
+
+/* An object's turn as an edit carries it: a platform's quaternion (qy, qw) with yaw 0, an enemy's yaw. */
+static void forge_turn_of(const G64ForgeObject *o, float out[3]) {
+    if (o->kind == G64_FORGE_ENEMY) {
+        out[0] = 0.0f;
+        out[1] = 1.0f;
+        out[2] = fmodf(o->yaw, 6.2831853f);
+    } else {
+        out[0] = o->qy;
+        out[1] = o->qw;
+        out[2] = 0.0f;
+    }
+}
+
+static float forge_degrees(const float turn[3], int kind) {
+    float d = (kind == G64_FORGE_ENEMY ? turn[2] : 2.0f * atan2f(turn[0], turn[1])) * 57.29578f;
+    d = fmodf(d, 360.0f);
+    if (d < 0)
+        d += 360.0f;
+    return d >= 359.995f ? 0.0f : d;
+}
+
+static void forge_turn_to(int kind, float degrees, float out[3]) {
+    float r;
+    degrees = fmodf(degrees, 360.0f);
+    if (degrees < 0)
+        degrees += 360.0f;
+    r = degrees * 0.0174532925f;
+    if (kind == G64_FORGE_ENEMY) {
+        out[0] = 0.0f;
+        out[1] = 1.0f;
+        out[2] = r;
+    } else {
+        out[0] = sinf(r * 0.5f);
+        out[1] = cosf(r * 0.5f);
+        out[2] = 0.0f;
+    }
+}
+
+static uint8_t *forge_snap_of(uint16_t ref) {
+    static uint8_t none;
+    none = 0;
+    return (ref >> 12) < 2 ? &forgeSnap[ref >> 12][ref & 0xFFF] : &none;
+}
+
+static void forge_send_move(int last) {
+    if (g64_forge_client_edit(&forgeOut, G64_FORGE_MOVE, forgeRef, forgeFrom, forgePlace) && last)
+        plog_printf("g64coopdx: forge: moved %04x to %.1f %.1f %.1f", forgeRef, (double)forgePlace[0],
+                    (double)forgePlace[1], (double)forgePlace[2]);
+    if (last)
+        g64_forge_client_close(&forgeOut);
+    forgeSettle = 0;
+}
+
+static void forge_send_turn(int kind) {
+    if (g64_forge_client_edit(&forgeOut, G64_FORGE_TURN, forgeRef, forgeTurnFrom, forgeTurn))
+        plog_printf("g64coopdx: forge: turned %04x to %.1f", forgeRef, (double)forge_degrees(forgeTurn, kind));
+    forgeSettle = 0;
+}
+
+static void forge_drop(void) {
+    if (forgeDragging)
+        forge_send_move(1);
+    g64_forge_client_close(&forgeOut);
+    forgePicked = forgeDragging = forgeTurning = 0;
+    g64_editcam_drop(&forgeCam);
+}
+
+void netplay_forge_set_place(float x, float y, float z) {
+    const G64ForgeObject *o = forge_picked();
+    if (!netplay_forge_active() || !o || !(o->flags & G64_FORGE_MOVABLE) || !(x == x) || !(y == y) || !(z == z))
+        return;
+    if (!forgeDragging)
+        memcpy(forgeFrom, forgePlace, sizeof forgeFrom);
+    forgePlace[0] = forge_clamp(x);
+    forgePlace[1] = forge_clamp(y);
+    forgePlace[2] = forge_clamp(z);
+    forgeDragging = 0;
+    g64_forge_client_close(&forgeOut);
+    forge_send_move(1);
+}
+
+void netplay_forge_set_yaw(float degrees) {
+    const G64ForgeObject *o = forge_picked();
+    if (!netplay_forge_active() || !o || !(o->flags & G64_FORGE_TURNABLE) || !(degrees > -100000.0f && degrees < 100000.0f))
+        return;
+    memcpy(forgeTurnFrom, forgeTurn, sizeof forgeTurnFrom);
+    forge_turn_to(o->kind, degrees, forgeTurn);
+    g64_forge_client_close(&forgeOut);
+    forge_send_turn(o->kind);
+    g64_forge_client_close(&forgeOut);
+}
+
+void netplay_forge_press(unsigned buttons) { forgeIn.pressed |= buttons; }
+
+void netplay_forge_set_snap(int degrees) {
+    int i;
+    if (!forgePicked)
+        return;
+    for (i = 0; i < 4; i++)
+        if (forgeSnaps[i] == degrees)
+            *forge_snap_of(forgeRef) = (uint8_t)i;
+}
+
+/* The object under the aim: the nearest to it in the picture, within its own size there or a twentieth of the
+   picture's height. Returns its index, or -1. */
+static int forge_aim(void) {
+    GfxSceneView view;
+    float ax = forgeIn.aimMouse ? forgeIn.aimX : 0.5f, ay = forgeIn.aimMouse ? forgeIn.aimY : 0.5f;
+    float best = 0, eye[3], look[3];
+    int i, found = -1;
+    if (!gfx_scene_view(&view) || !view.valid || view.frameW <= 0 || view.frameH <= 0)
+        return -1;
+    if (!forgeIn.aimMouse) {
+        ax = view.frameX + view.frameW * 0.5f;
+        ay = view.frameY + view.frameH * 0.5f;
+    }
+    g64_editcam_view(&forgeCam, eye, look);
+    for (i = 0; i < forgeCount; i++) {
+        const G64ForgeObject *o = &forgeObjects[i];
+        float sx, sy, tx, ty, depth, d, reach, dx, dy, dz, away;
+        if (!gfx_scene_project(&view, o->draw[0], o->draw[1], o->draw[2], &sx, &sy, &depth))
+            continue;
+        dx = o->draw[0] - eye[0], dy = o->draw[1] - eye[1], dz = o->draw[2] - eye[2];
+        away = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (away > 6000.0f)
+            continue;
+        /* Distances in the picture count in picture heights. */
+        dx = (sx - ax) * view.frameW / view.frameH * (4.0f / 3.0f);
+        dy = sy - ay;
+        d = sqrtf(dx * dx + dy * dy) / view.frameH;
+        reach = 0.05f;
+        if (gfx_scene_project(&view, o->draw[0], o->draw[1] + o->radius, o->draw[2], &tx, &ty, &depth)) {
+            float r = fabsf(ty - sy) / view.frameH * 0.7f;
+            if (r > reach)
+                reach = r > 0.4f ? 0.4f : r;
+        }
+        if (d > reach)
+            continue;
+        /* Small things in front of a large one win: the distance counts against the reach. */
+        d = d / reach + away * 0.00002f;
+        if (found < 0 || d < best) {
+            found = i;
+            best = d;
+        }
+    }
+    return found;
+}
+
+/* Before the frame's input goes out: the edits to send, and what the mode does to the controller. Returns 1 while
+   the player edits: their glove then gets no input. */
+static int forge_before_step(void) {
+    uint8_t m[G64_FORGE_MSG_MAX];
+    size_t n;
+    if (g64_iclient_moving(iclient) || !g64_iclient_game(iclient)) {
+        if (forgeWant || forgeInstance != -1)
+            forge_reset();
+        forgeInstance = -1;
+        return 0;
+    }
+    if (g64_iclient_instance(iclient) != forgeInstance) {
+        forge_reset();
+        forgeInstance = g64_iclient_instance(iclient);
+    }
+    n = g64_forge_client_tick(&forgeOut, (uint8_t)forgeInstance, m);
+    if (n)
+        g64_iclient_forge_send(iclient, m, n);
+    /* The game didn't park the player (a cameo, a death): back to play. */
+    if (forgeOut.enterResult > G64_FORGE_DONE) {
+        plog_printf("g64coopdx: forge: edit refused (%d)", forgeOut.enterResult);
+        forgeOut.enterResult = -1;
+        forgeWant = 0;
+    }
+    if (forgeOut.undoResult >= 0) {
+        if (forgeOut.undoResult != G64_FORGE_DONE) {
+            forgeRefusedAt = now_ms() ? now_ms() : 1;
+            plog_printf("g64coopdx: forge: undo refused (%d)", forgeOut.undoResult);
+        } else {
+            plog_printf("g64coopdx: forge: undone or done again");
+        }
+        forgeOut.undoResult = -1;
+        forgeSettle = 0;
+    }
+    return forgeWant;
+}
+
+/* In the view's copy of the state, with this player in the game's variables, before the draw: the camera, the pick,
+   the drag, and the panel's numbers. */
+static void forge_view(void) {
+    const G64ForgeObject *o;
+    netplay_forge_controls in = forgeIn;
+    float eye[3], look[3];
+    int k, busy = g64_forge_client_busy(&forgeOut);
+    forgeIn.pressed = 0;
+    forgeIn.mouseX = forgeIn.mouseY = 0;
+    forgeIn.zoom = forgeIn.zoom > 1.0f || forgeIn.zoom < -1.0f ? 0.0f : forgeIn.zoom;
+    forgeParked = G64ForgeParked(me);
+    /* The wanted mode follows the game once the toggle's edit is answered. */
+    if (forgeGrace > 0)
+        forgeGrace--;
+    else if (!busy && forgeWant != forgeParked)
+        forgeWant = forgeParked;
+    memset(&forgeView, 0, sizeof forgeView);
+    if (!forgeWant) {
+        /* The edit camera starts where the game's camera was while the player played. */
+        if (!forgeParked) {
+            G64ViewCamera(forgeGameEye, forgeGameLook);
+            forgeCamSet = 0;
+        }
+        forgePicked = 0;
+        forgeAimed = -1;
+        if (!forgeParked)
+            return;
+    }
+    if (!forgeCamSet) {
+        g64_editcam_start(&forgeCam, forgeGameEye, forgeGameLook);
+        forgeCamSet = 1;
+    }
+    if (pauseOpen)
+        memset(&in, 0, sizeof in);
+    /* The camera: the right stick and the mouse turn it. */
+    {
+        float sens = (float)(in.sensitivity < 1 ? 10 : in.sensitivity > 40 ? 40 : in.sensitivity) * (3.14159265f / 18000.0f);
+        float pitch = in.lookY * G64_EC_TURN - (float)(in.invertY ? -in.mouseY : in.mouseY) * sens;
+        g64_editcam_turn(&forgeCam, -in.lookX * G64_EC_TURN - (float)in.mouseX * sens,
+                         pitch);
+    }
+    if (in.pressed & NETPLAY_FORGE_SPEED)
+        g64_editcam_next_speed(&forgeCam, 1);
+    if (in.pressed & NETPLAY_FORGE_SLOWER)
+        g64_editcam_next_speed(&forgeCam, -1);
+    forgeCount = forgeParked ? G64ForgeObjects(forgeObjects, FORGE_OBJECTS) : 0;
+    o = forge_picked();
+    if (forgePicked && !o)
+        forge_drop();
+    if (o && forgeParked) {
+        float step[3], rate = g64_editcam_speed(&forgeCam) * (forgeCam.dist < 200.0f ? 200.0f : forgeCam.dist) * 0.012f;
+        int moving = (in.moveX != 0 || in.moveY != 0 || in.lift != 0) && (o->flags & G64_FORGE_MOVABLE);
+        uint8_t *snap = forge_snap_of(forgeRef);
+        /* With no edit under way the place is the game's. */
+        if (!forgeDragging && !busy && ++forgeSettle > 4) {
+            memcpy(forgePlace, o->anchor, sizeof forgePlace);
+            forge_turn_of(o, forgeTurn);
+        }
+        if (moving) {
+            if (!forgeDragging) {
+                memcpy(forgeFrom, forgePlace, sizeof forgeFrom);
+                forgeDragging = 1;
+                forgeDragFrames = 0;
+            }
+            g64_editcam_ground(&forgeCam, in.moveX, in.moveY, step);
+            forgePlace[0] = forge_clamp(forgePlace[0] + step[0] * rate);
+            forgePlace[1] = forge_clamp(forgePlace[1] + in.lift * rate);
+            forgePlace[2] = forge_clamp(forgePlace[2] + step[2] * rate);
+            if (++forgeDragFrames % FORGE_DRAG_EVERY == 0)
+                forge_send_move(0);
+        } else if (forgeDragging) {
+            forgeDragging = 0;
+            forge_send_move(1);
+        }
+        if ((in.pressed & NETPLAY_FORGE_SNAP) && (o->flags & G64_FORGE_TURNABLE))
+            *snap = (uint8_t)((*snap + 1) % 4);
+        if (o->flags & G64_FORGE_TURNABLE) {
+            int dir = 0, degrees = forgeSnaps[*snap % 4];
+            float now = forge_degrees(forgeTurn, o->kind), to = now;
+            if (degrees) {
+                /* A step for each press, onto the snap's own angles. */
+                dir = (in.pressed & NETPLAY_FORGE_RIGHT ? 1 : 0) - (in.pressed & NETPLAY_FORGE_LEFT ? 1 : 0);
+                if (dir > 0)
+                    to = floorf(now / (float)degrees + 1.001f) * (float)degrees;
+                else if (dir < 0)
+                    to = ceilf(now / (float)degrees - 1.001f) * (float)degrees;
+            } else {
+                dir = (in.held & NETPLAY_FORGE_RIGHT ? 1 : 0) - (in.held & NETPLAY_FORGE_LEFT ? 1 : 0);
+                to = now + 3.0f * (float)dir;
+            }
+            if (in.pressed & NETPLAY_FORGE_RESET) {
+                dir = 1;
+                to = 0.0f;
+            }
+            if (dir) {
+                if (!forgeTurning || degrees || (in.pressed & NETPLAY_FORGE_RESET)) {
+                    g64_forge_client_close(&forgeOut);
+                    memcpy(forgeTurnFrom, forgeTurn, sizeof forgeTurnFrom);
+                }
+                forge_turn_to(o->kind, to, forgeTurn);
+                forgeTurning = !degrees && !(in.pressed & NETPLAY_FORGE_RESET);
+                forge_send_turn(o->kind);
+                if (!forgeTurning)
+                    g64_forge_client_close(&forgeOut);
+            } else if (forgeTurning) {
+                forgeTurning = 0;
+                g64_forge_client_close(&forgeOut);
+            }
+        }
+        /* The picture shows the object where the player has put it, before the host's frame brings it there. */
+        if (o->flags & G64_FORGE_MOVABLE)
+            G64ForgeMove(me, forgeRef, forgePlace[0], forgePlace[1], forgePlace[2]);
+        if (o->flags & G64_FORGE_TURNABLE)
+            G64ForgeTurn(me, forgeRef, forgeTurn[0], forgeTurn[1], forgeTurn[2]);
+        forgeCount = G64ForgeObjects(forgeObjects, FORGE_OBJECTS);
+        o = forge_picked();
+    }
+    if (in.pressed & NETPLAY_FORGE_UNDO)
+        g64_forge_client_undo(&forgeOut);
+    if (in.pressed & NETPLAY_FORGE_REDO)
+        g64_forge_client_redo(&forgeOut);
+    /* The camera's place: it orbits the picked object, or flies. */
+    if (o) {
+        g64_editcam_orbit(&forgeCam, o->draw, in.zoom);
+    } else {
+        g64_editcam_fly(&forgeCam, in.moveX, in.moveY, in.rise);
+    }
+    forgeAimed = forgeParked ? forge_aim() : -1;
+    {
+        /* For tests: G64_TEST_FORGE_PICK=REF (four hex digits) makes a pick with nothing under the aim take that
+           object. */
+        static int testRef = -2;
+        if (testRef == -2) {
+            const char *v = getenv("G64_TEST_FORGE_PICK");
+            testRef = v ? (int)strtol(v, NULL, 16) : -1;
+        }
+        if (testRef >= 0 && forgeAimed < 0 && (in.pressed & NETPLAY_FORGE_PICK)) {
+            int i;
+            for (i = 0; i < forgeCount; i++)
+                if (forgeObjects[i].ref == testRef)
+                    forgeAimed = i;
+        }
+    }
+    if (in.pressed & NETPLAY_FORGE_DROP) {
+        forge_drop();
+        o = NULL;
+    } else if (in.pressed & NETPLAY_FORGE_PICK) {
+        if (forgeAimed >= 0 && (!forgePicked || forgeObjects[forgeAimed].ref != forgeRef)) {
+            forge_drop();
+            o = &forgeObjects[forgeAimed];
+            forgePicked = 1;
+            forgeRef = o->ref;
+            memcpy(forgePlace, o->anchor, sizeof forgePlace);
+            forge_turn_of(o, forgeTurn);
+            forgeSettle = 0;
+            g64_editcam_pick(&forgeCam, o->draw);
+            plog_printf("g64coopdx: forge: picked %04x %s", forgeRef, o->name);
+        } else if (forgeAimed < 0) {
+            forge_drop();
+            o = NULL;
+        }
+    }
+    g64_editcam_view(&forgeCam, eye, look);
+    G64SetViewCameraAt(eye, look);
+    /* The panel's numbers. */
+    forgeView.active = 1;
+    forgeView.aimMouse = in.aimMouse;
+    forgeView.speed = g64_editcam_speed(&forgeCam);
+    forgeView.undo = forgeOut.undoCount;
+    forgeView.redo = forgeOut.redoCount;
+    forgeView.busy = g64_forge_client_busy(&forgeOut);
+    forgeView.refused = forgeRefusedAt != 0 && now_ms() - forgeRefusedAt < 2000u;
+    if (forgeAimed >= 0 && (!o || forgeObjects[forgeAimed].ref != o->ref)) {
+        forgeView.haveAim = 1;
+        memcpy(forgeView.aim, forgeObjects[forgeAimed].draw, sizeof forgeView.aim);
+        forgeView.aimRadius = forgeObjects[forgeAimed].radius;
+    }
+    if (o) {
+        static const char *const kinds[4] = {"Platform", "Enemy", "Garib", "Pick-up"};
+        forgeView.picked = 1;
+        forgeView.kind = o->kind;
+        forgeView.locked = !(o->flags & G64_FORGE_MOVABLE);
+        forgeView.turnable = (o->flags & G64_FORGE_TURNABLE) != 0;
+        snprintf(forgeView.name, sizeof forgeView.name, "%s", o->name[0] ? o->name : kinds[o->kind & 3]);
+        for (k = 0; k < 3; k++)
+            forgeView.pos[k] = forgeView.locked ? o->anchor[k] : forgePlace[k];
+        forgeView.yaw = forgeView.turnable ? forge_degrees(forgeTurn, o->kind) : 0.0f;
+        forgeView.snap = forgeSnaps[*forge_snap_of(forgeRef) % 4];
+        forgeView.havePicked = 1;
+        memcpy(forgeView.pickedAt, o->draw, sizeof forgeView.pickedAt);
+        forgeView.pickedRadius = o->radius;
+    }
+}
+
 int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, int max) {
     rb_input in;
     rb_engine_game *game;
@@ -1814,6 +2320,12 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     memset(&in, 0, sizeof in);
     /* The menu's own button never comes from the controller. */
     buttons = (uint16_t)(buttons & ~ACTION_BUTTON);
+    /* In the Forge's edit mode the glove gets no input. Start still opens this player's pause menu, and the menu
+       reads the controller while it is open. */
+    if (forge_before_step() && !pauseOpen) {
+        buttons &= 0x1000;
+        stickX = stickY = 0;
+    }
     pause_menu(buttons, stickY);
     heldBack &= buttons;
     /* A choice ends with the game it was made in: "Back to the hub" must not act again in the hub it led to. */
@@ -1830,6 +2342,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         in.y = stickY;
         /* The free camera turns the stick by its angle, and takes C-left and C-right (freecam.h). */
         g64_freecam_input(&freecam, &in.buttons, &in.x, &in.y);
+    }
+    if (forgeWant && actionFrames == 0) {
+        in.buttons = 0;
+        in.x = in.y = 0;
     }
     /* The host decides who is present; the core fills it in. */
     in.present = 1;
@@ -1979,9 +2495,12 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
            the view. */
         float game[3], target[3], at[3];
         int allowed = G64ViewCamera(game, target);
-        if (g64_freecam_view(&freecam, game, target, allowed, g64_iclient_instance(iclient), at))
+        if (!forgeWant && !G64ForgeParked(me) &&
+            g64_freecam_view(&freecam, game, target, allowed, g64_iclient_instance(iclient), at))
             G64SetViewCamera(at);
     }
+    /* The Forge's edit mode: its camera, its pick and its drag, on the view's copy of the state. */
+    forge_view();
     return port_game_draw_view(tasks, max);
 }
 

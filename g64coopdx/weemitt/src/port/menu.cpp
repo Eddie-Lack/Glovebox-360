@@ -1423,6 +1423,172 @@ static void draw_name_tags() {
 #endif
 
 #ifdef PORT_STUDIO
+/* g64coopdx: the Forge's panel and its marks over the picture (src/client/netplay.h). Labels and icons only. The pad
+   doesn't move a focus in it: every row has its own pad button (docs/playing-online.md, "Forge"). */
+static bool forgeTyping;   /* a number field of the panel has the keyboard */
+static bool forgeShown;    /* the panel was drawn in the last frame */
+static bool forgeUnfocus;  /* a press outside the panel: its number field lets go of the keyboard */
+
+/* A ring round a place of the world, as large as the object looks there. */
+static void forge_ring(const GfxSceneView *view, const float at[3], float radius, ImU32 color, float thick) {
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    float sx, sy, tx, ty, depth, r = 14.0f;
+
+    if (!gfx_scene_project(view, at[0], at[1], at[2], &sx, &sy, &depth)) {
+        return;
+    }
+    if (gfx_scene_project(view, at[0], at[1] + radius, at[2], &tx, &ty, &depth)) {
+        float h = fabsf(ty - sy) * size.y;
+        r = h < 14.0f ? 14.0f : h > size.y * 0.45f ? size.y * 0.45f : h;
+    }
+    ImGui::GetBackgroundDrawList()->AddCircle(ImVec2(sx * size.x, sy * size.y), r, color, 48, thick);
+}
+
+/* A small picture for each kind of object: a slab, a spiked ball, a coin, a heart-like gem. */
+static void forge_icon(int kind, bool locked) {
+    ImDrawList *list = ImGui::GetWindowDrawList();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float s = ImGui::GetTextLineHeight();
+    ImVec2 c = ImVec2(p.x + s * 0.5f, p.y + s * 0.5f);
+
+    switch (kind) {
+        case 0:
+            list->AddRectFilled(ImVec2(p.x, c.y - s * 0.2f), ImVec2(p.x + s, c.y + s * 0.2f), IM_COL32(170, 130, 80, 255), 2.0f);
+            break;
+        case 1:
+            list->AddTriangleFilled(ImVec2(c.x, p.y), ImVec2(p.x + s, p.y + s), ImVec2(p.x, p.y + s), IM_COL32(220, 70, 70, 255));
+            break;
+        case 2:
+            list->AddCircleFilled(c, s * 0.45f, IM_COL32(240, 200, 40, 255), 16);
+            break;
+        default:
+            list->AddQuadFilled(ImVec2(c.x, p.y), ImVec2(p.x + s, c.y), ImVec2(c.x, p.y + s), ImVec2(p.x, c.y),
+                                IM_COL32(90, 190, 240, 255));
+            break;
+    }
+    ImGui::Dummy(ImVec2(s, s));
+    if (locked) {
+        /* A padlock. */
+        ImGui::SameLine();
+        p = ImGui::GetCursorScreenPos();
+        list->AddCircle(ImVec2(p.x + s * 0.5f, p.y + s * 0.38f), s * 0.26f, IM_COL32(230, 230, 230, 255), 12, 2.0f);
+        list->AddRectFilled(ImVec2(p.x + s * 0.12f, p.y + s * 0.42f), ImVec2(p.x + s * 0.88f, p.y + s),
+                            IM_COL32(230, 230, 230, 255), 2.0f);
+        ImGui::Dummy(ImVec2(s, s));
+    }
+}
+
+static void forge_panel() {
+    const netplay_forge_view *v = netplay_forge_panel();
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    GfxSceneView view;
+    static float place[3], yaw;
+    static bool editing[4];
+    bool typing = false;
+
+    forgeShown = true;
+    if (forgeUnfocus) {
+        ImGui::SetWindowFocus(NULL);
+        forgeUnfocus = false;
+    }
+    if (gfx_scene_view(&view)) {
+        if (v->haveAim) {
+            forge_ring(&view, v->aim, v->aimRadius, IM_COL32(255, 255, 255, 200), 1.5f);
+        }
+        if (v->havePicked) {
+            forge_ring(&view, v->pickedAt, v->pickedRadius, v->locked ? IM_COL32(230, 90, 90, 255) : IM_COL32(255, 210, 60, 255),
+                       3.0f);
+        }
+        if (!v->aimMouse) {
+            /* The pad aims at the picture's middle. */
+            ImVec2 c = ImVec2((view.frameX + view.frameW * 0.5f) * size.x, (view.frameY + view.frameH * 0.5f) * size.y);
+            ImDrawList *list = ImGui::GetBackgroundDrawList();
+            list->AddLine(ImVec2(c.x - 8.0f, c.y), ImVec2(c.x + 8.0f, c.y), IM_COL32(255, 255, 255, 220), 2.0f);
+            list->AddLine(ImVec2(c.x, c.y - 8.0f), ImVec2(c.x, c.y + 8.0f), IM_COL32(255, 255, 255, 220), 2.0f);
+        }
+    }
+    ImGui::SetNextWindowPos(ImVec2(size.x - 12.0f, menuOpen ? 34.0f : 12.0f), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.8f);
+    if (!ImGui::Begin("Forge", NULL,
+                      ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove
+                          | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize
+                          | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::End();
+        forgeTyping = false;
+        return;
+    }
+    ImGui::PushItemWidth(110.0f);
+    if (v->picked) {
+        static const char *const axis[3] = {"X", "Y", "Z"};
+
+        forge_icon(v->kind, v->locked != 0);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(v->name);
+        for (int k = 0; k < 3; k++) {
+            if (!editing[k]) {
+                place[k] = v->pos[k];
+            }
+            if (v->locked) {
+                ImGui::Text("%s  %.1f", axis[k], v->pos[k]);
+                continue;
+            }
+            if (ImGui::InputFloat(axis[k], &place[k], 0.0f, 0.0f, "%.1f", ImGuiInputTextFlags_EnterReturnsTrue)) {
+                netplay_forge_set_place(place[0], place[1], place[2]);
+            }
+            editing[k] = ImGui::IsItemActive();
+            typing |= editing[k];
+        }
+        if (v->turnable) {
+            static const char *const snaps[4] = {"Off", "15", "45", "90"};
+            static const int degrees[4] = {0, 15, 45, 90};
+            int snap = v->snap == 15 ? 1 : v->snap == 45 ? 2 : v->snap == 90 ? 3 : 0;
+
+            if (!editing[3]) {
+                yaw = v->yaw;
+            }
+            if (ImGui::InputFloat("Yaw", &yaw, 0.0f, 0.0f, "%.1f", ImGuiInputTextFlags_EnterReturnsTrue)) {
+                netplay_forge_set_yaw(yaw);
+            }
+            editing[3] = ImGui::IsItemActive();
+            typing |= editing[3];
+            if (ImGui::Combo("Snap", &snap, snaps, 4)) {
+                netplay_forge_set_snap(degrees[snap]);
+            }
+            if (ImGui::Button("Reset")) {
+                netplay_forge_press(NETPLAY_FORGE_RESET);
+            }
+        }
+        ImGui::Separator();
+    }
+    ImGui::BeginDisabled(v->undo == 0);
+    if (ImGui::Button("Undo")) {
+        netplay_forge_press(NETPLAY_FORGE_UNDO);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(v->redo == 0);
+    if (ImGui::Button("Redo")) {
+        netplay_forge_press(NETPLAY_FORGE_REDO);
+    }
+    ImGui::EndDisabled();
+    if (v->refused) {
+        /* A red cross: the host refused the undo or redo. */
+        ImGui::SameLine();
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        float s = ImGui::GetFrameHeight();
+        ImDrawList *list = ImGui::GetWindowDrawList();
+        list->AddLine(ImVec2(p.x + 4.0f, p.y + 4.0f), ImVec2(p.x + s - 4.0f, p.y + s - 4.0f), IM_COL32(240, 60, 60, 255), 3.0f);
+        list->AddLine(ImVec2(p.x + s - 4.0f, p.y + 4.0f), ImVec2(p.x + 4.0f, p.y + s - 4.0f), IM_COL32(240, 60, 60, 255), 3.0f);
+        ImGui::Dummy(ImVec2(s, s));
+    }
+    ImGui::Text("Speed  %gx", (double)v->speed);
+    ImGui::PopItemWidth();
+    ImGui::End();
+    forgeTyping = typing;
+}
+#endif
+
+#ifdef PORT_STUDIO
 static bool menu_online();
 
 /* g64coopdx: a name takes only what both of the game's fonts draw, as on the start screen. */
@@ -1848,6 +2014,21 @@ int menu_handle_event(const SDL_Event *e) {
         }
     }
 #ifdef PORT_STUDIO
+    if (!menuOpen && netplay_active() && netplay_forge_active() && forgeShown) {
+        /* g64coopdx: the Forge's panel shows with the menu closed: the mouse works on it, and its number fields take
+           the keyboard while one of them is typed in. */
+        bool mouse = e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP || e->type == SDL_MOUSEMOTION
+                     || e->type == SDL_MOUSEWHEEL;
+        bool keys = e->type == SDL_KEYDOWN || e->type == SDL_KEYUP || e->type == SDL_TEXTINPUT;
+        if (mouse || keys) {
+            ImGui_ImplSDL2_ProcessEvent(e);
+        }
+        /* A press outside the panel ends the typing there. */
+        if (e->type == SDL_MOUSEBUTTONDOWN && !ImGui::GetIO().WantCaptureMouse && forgeTyping) {
+            forgeUnfocus = true;
+        }
+        return (mouse && e->type != SDL_MOUSEMOTION && ImGui::GetIO().WantCaptureMouse) || (keys && forgeTyping);
+    }
     if (!menuOpen && studio_paused() && !menu_tools_hidden()) {
         /* The studio bar shows while paused: the mouse works on it. */
         ImGui_ImplSDL2_ProcessEvent(e);
@@ -1869,6 +2050,11 @@ int menu_is_open(void) {
 }
 
 int menu_takes_keys(void) {
+#ifdef PORT_STUDIO
+    if (!menuOpen && forgeTyping && netplay_active() && netplay_forge_active()) {
+        return 1;
+    }
+#endif
     if (!menuOpen) {
         return 0;
     }
@@ -1936,8 +2122,12 @@ void menu_draw(SDL_Window *window) {
     }
 #ifdef PORT_STUDIO
     bool tags = menu_online() && netplay_name_tags() && !netplay_failed();
+    bool forge = menu_online() && netplay_forge_active() && !netplay_failed();
+    if (!forge) {
+        forgeShown = forgeTyping = false;
+    }
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
-        && !studio_paused() && !tags) {
+        && !studio_paused() && !tags && !forge) {
         return;
     }
 #else
@@ -1956,6 +2146,9 @@ void menu_draw(SDL_Window *window) {
 #ifdef PORT_STUDIO
     if (tags) {
         draw_name_tags();
+    }
+    if (forge) {
+        forge_panel();
     }
     if (menuOpen && quickChat) {
         quick_chat_window();

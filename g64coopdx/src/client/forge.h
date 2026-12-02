@@ -118,6 +118,7 @@ typedef struct {
     uint16_t ref;
     float before[3], after[3];
     uint16_t version; /* the object's version after this player's last edit of the step */
+    uint8_t stale;    /* another player changed the object after this step: it can't be undone or done again */
     uint8_t pending;  /* edits of the step that have no acknowledgment yet */
     uint8_t open;     /* a drag goes on: the next edit of the same object joins this step */
 } g64_forge_step;
@@ -140,6 +141,10 @@ typedef struct {
     /* What the last acknowledgments said, for the caller to read and set back to -1: the result of the last enter,
        leave, undo or redo. */
     int enterResult, leaveResult, undoResult;
+    /* Each object's version after this player's last edit of it, and whether there was one. An undo or redo names
+       it: the host refuses when another player's edit came after. */
+    uint16_t last[G64_FORGE_KINDS * G64_FORGE_INDEXES];
+    uint8_t have[G64_FORGE_KINDS * G64_FORGE_INDEXES];
 } g64_forge_client;
 
 void g64_forge_client_reset(g64_forge_client *c);

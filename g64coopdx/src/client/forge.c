@@ -418,17 +418,27 @@ static int undoing(const g64_forge_client *c) {
     return 0;
 }
 
-static int queue_undo(g64_forge_client *c, const g64_forge_step *s, int kind) {
+static int queue_undo(g64_forge_client *c, g64_forge_step *s, int kind) {
     g64_forge_out *o;
     if (s->pending || undoing(c))
         return 0;
+    if (s->stale) {
+        /* Another player changed the object between this step and a later edit of this player's: the step leaves
+           the history, as after the host's refusal. */
+        if (kind == 1)
+            remove_step(c->undo, &c->undoCount, s);
+        else
+            remove_step(c->redo, &c->redoCount, s);
+        c->undoResult = G64_FORGE_CHANGED;
+        return 1;
+    }
     o = append(c);
     if (!o)
         return 0;
     o->kind = (uint8_t)kind;
     o->step = s->id;
     o->msg.flags = G64_FORGE_UNDO;
-    o->msg.expect = s->version;
+    o->msg.expect = c->last[s->ref];
     o->msg.edit.op = s->op;
     o->msg.edit.ref = s->ref;
     memcpy(o->msg.edit.v, kind == 1 ? s->before : s->after, sizeof o->msg.edit.v);
@@ -469,12 +479,34 @@ size_t g64_forge_client_tick(g64_forge_client *c, uint8_t instance, uint8_t *out
     return 0;
 }
 
+/* Every step of an object but one is stale. */
+static void mark_stale(g64_forge_client *c, uint16_t ref, uint32_t but) {
+    int i;
+    for (i = 0; i < c->undoCount; i++)
+        if (c->undo[i].ref == ref && c->undo[i].id != but)
+            c->undo[i].stale = 1;
+    for (i = 0; i < c->redoCount; i++)
+        if (c->redo[i].ref == ref && c->redo[i].id != but)
+            c->redo[i].stale = 1;
+}
+
 int g64_forge_client_ack(g64_forge_client *c, const g64_forge_ack *a) {
     g64_forge_out *f = &c->flight;
     g64_forge_step *s;
     if (!c->flying || a->seq != f->msg.seq || a->instance != f->msg.instance)
         return 0;
     c->flying = 0;
+    if ((f->msg.edit.op == G64_FORGE_MOVE || f->msg.edit.op == G64_FORGE_TURN) && a->result != G64_FORGE_REFUSED &&
+        (f->msg.edit.ref >> 12) < G64_FORGE_KINDS) {
+        uint16_t ref = f->msg.edit.ref;
+        /* The host counted this edit, or says where the object's version is now. A version that isn't one after
+           this player's last means another player's edit came between: the older steps of the object can't be
+           undone any more. */
+        if (a->result == G64_FORGE_CHANGED || (c->have[ref] && a->version != (uint16_t)(c->last[ref] + 1)))
+            mark_stale(c, ref, a->result == G64_FORGE_CHANGED ? 0 : f->step);
+        c->last[ref] = a->version;
+        c->have[ref] = 1;
+    }
     if (f->msg.edit.op == G64_FORGE_ENTER)
         c->enterResult = a->result;
     else if (f->msg.edit.op == G64_FORGE_LEAVE)

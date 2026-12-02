@@ -6,6 +6,8 @@ PORT_C_BEGIN
 #include "common.h"
 #include "actor.h"
 #include "camera.h"
+#include "collect.h"
+#include "maths.h"
 #include "enums.h"
 #include "game.h"
 #include "g64players.h"
@@ -35,6 +37,26 @@ void G64SetViewCamera(const f32 pos[3]) {
     camera.pos.x = pos[0];
     camera.pos.y = pos[1];
     camera.pos.z = pos[2];
+}
+
+/* The Forge's edit camera (src/client/editcam.h): the view's camera stands at pos and looks at target. Garibs keep
+   the distance from the camera that their logic measured (collect.c): it is measured again from here, for the draw.
+   For the view only. */
+void G64SetViewCameraAt(const f32 pos[3], const f32 target[3]) {
+    GaribGroup *group;
+    Garib *garib;
+    camera.pos.x = pos[0];
+    camera.pos.y = pos[1];
+    camera.pos.z = pos[2];
+    camera.prevPos = camera.pos;
+    cameraInfo.actor.pos.x = target[0];
+    cameraInfo.actor.pos.y = target[1];
+    cameraInfo.actor.pos.z = target[2];
+    cameraInfo.actor.prevPos = cameraInfo.actor.pos;
+    for (group = garibGroupList.head.prev; group != &garibGroupList.head && group != NULL; group = group->prev)
+        for (garib = group->garibs.head.prev; garib != &group->garibs.head && garib != NULL; garib = garib->prev)
+            if (garib->active)
+                garib->distSq = DistanceBetweenPointsSquared(&garib->sprite.pos, &camera.pos);
 }
 
 PORT_C_END

@@ -1024,7 +1024,51 @@ static void make_virtual_pads(void) {
     }
 }
 
+/* g64coopdx: WEEMITT_VIRTUAL_PLAN is a list of steps for virtual controller 0, for tests of a two-stick pad:
+   "b:BUTTON:FROM:TO" holds an SDL_CONTROLLER_BUTTON from frame FROM up to TO, and "a:AXIS:FROM:TO:VALUE" holds an
+   SDL_CONTROLLER_AXIS at VALUE (-32768 to 32767). Steps are separated by commas. An axis no step holds is at rest. */
+static void virtual_plan(long frame) {
+    static const char *plan;
+    static int read;
+    const char *p;
+    int axisSet[SDL_CONTROLLER_AXIS_MAX], axisValue[SDL_CONTROLLER_AXIS_MAX], buttonDown[SDL_CONTROLLER_BUTTON_MAX], i;
+
+    if (!read) {
+        read = 1;
+        plan = getenv("WEEMITT_VIRTUAL_PLAN");
+    }
+    if (plan == NULL || virtualPads[0] == NULL) {
+        return;
+    }
+    memset(axisSet, 0, sizeof(axisSet));
+    memset(buttonDown, 0, sizeof(buttonDown));
+    for (p = plan; p != NULL && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : NULL) {
+        int index = 0, value = 0;
+        long from = 0, to = 0;
+
+        if (sscanf(p, "b:%d:%ld:%ld", &index, &from, &to) == 3) {
+            if (index >= 0 && index < SDL_CONTROLLER_BUTTON_MAX && frame >= from && frame < to) {
+                buttonDown[index] = 1;
+            }
+        } else if (sscanf(p, "a:%d:%ld:%ld:%d", &index, &from, &to, &value) == 4) {
+            if (index >= 0 && index < SDL_CONTROLLER_AXIS_MAX && frame >= from && frame < to) {
+                axisSet[index] = 1;
+                axisValue[index] = value;
+            }
+        }
+    }
+    for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++) {
+        SDL_JoystickSetVirtualButton(virtualPads[0], i, (Uint8)buttonDown[i]);
+    }
+    for (i = 0; i < SDL_CONTROLLER_AXIS_MAX; i++) {
+        /* A trigger at rest reads -32768. */
+        int rest = i == SDL_CONTROLLER_AXIS_TRIGGERLEFT || i == SDL_CONTROLLER_AXIS_TRIGGERRIGHT ? -32768 : 0;
+        SDL_JoystickSetVirtualAxis(virtualPads[0], i, (Sint16)(axisSet[i] ? axisValue[i] : rest));
+    }
+}
+
 static void virtual_press(long frame) {
+    virtual_plan(frame);
     if (virtualPress[0] >= 0 && virtualPress[0] < 2 && virtualPads[virtualPress[0]] != NULL) {
         SDL_JoystickSetVirtualButton(virtualPads[virtualPress[0]], virtualPress[1],
                                      frame >= virtualPress[2] && frame < virtualPress[3]);
@@ -1294,6 +1338,211 @@ static int mouse_event(const SDL_Event *e, const Settings *st) {
     }
     return 0;
 }
+
+#ifdef PORT_STUDIO
+/* ---- g64coopdx: the Forge's edit mode (src/client/netplay.h). Its controls are a two-stick pad's, and the keyboard
+   and mouse. The Controls settings are not used in it. */
+static unsigned forgePressed;   /* NETPLAY_FORGE_ buttons that went down since the last window frame */
+static int forgeMouseX, forgeMouseY; /* the mouse's motion while the right button is held */
+static float forgeWheel;        /* wheel steps, for the orbit's distance */
+static int forgeRmb;            /* the right button is held: the mouse turns the camera */
+static int forgeRmbMoved;       /* how far the mouse went during that hold */
+static int forgeMouseAim;       /* the mouse was used last: the pick aims at the cursor */
+
+/* The toggle and the edit mode's buttons, before the menu sees the event. Returns 1 when it used the event. */
+static int forge_key_event(const SDL_Event *e) {
+    int editing;
+
+    if (!netplay_active() || menu_is_open() || menu_takes_keys()) {
+        return 0;
+    }
+    if ((e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.scancode == SDL_SCANCODE_TAB)
+        || (e->type == SDL_CONTROLLERBUTTONDOWN && e->cbutton.button == SDL_CONTROLLER_BUTTON_BACK)) {
+        netplay_forge_toggle();
+        return 1;
+    }
+    editing = netplay_forge_active() && !netplay_pause_open();
+    if (!editing) {
+        return 0;
+    }
+    if (e->type == SDL_KEYDOWN && !e->key.repeat) {
+        int ctrl = (e->key.keysym.mod & KMOD_CTRL) != 0;
+
+        switch (e->key.keysym.scancode) {
+            case SDL_SCANCODE_Z:
+                if (ctrl) {
+                    forgePressed |= (e->key.keysym.mod & KMOD_SHIFT) ? NETPLAY_FORGE_REDO : NETPLAY_FORGE_UNDO;
+                    return 1;
+                }
+                return 0;
+            case SDL_SCANCODE_Y:
+                /* Y alone opens the chat's line (menu.cpp). */
+                if (ctrl) {
+                    forgePressed |= NETPLAY_FORGE_REDO;
+                    return 1;
+                }
+                return 0;
+            case SDL_SCANCODE_R: forgePressed |= NETPLAY_FORGE_RESET; return 1;
+            case SDL_SCANCODE_G: forgePressed |= NETPLAY_FORGE_SNAP; return 1;
+            case SDL_SCANCODE_Q: forgePressed |= NETPLAY_FORGE_LEFT; return 1;
+            case SDL_SCANCODE_E: forgePressed |= NETPLAY_FORGE_RIGHT; return 1;
+            default: return 0;
+        }
+    }
+    if (e->type == SDL_CONTROLLERBUTTONDOWN) {
+        forgeMouseAim = 0;
+        switch (e->cbutton.button) {
+            case SDL_CONTROLLER_BUTTON_A: forgePressed |= NETPLAY_FORGE_PICK; break;
+            case SDL_CONTROLLER_BUTTON_B: forgePressed |= NETPLAY_FORGE_DROP; break;
+            case SDL_CONTROLLER_BUTTON_X: forgePressed |= NETPLAY_FORGE_SNAP; break;
+            case SDL_CONTROLLER_BUTTON_Y: forgePressed |= NETPLAY_FORGE_RESET; break;
+            case SDL_CONTROLLER_BUTTON_DPAD_DOWN: forgePressed |= NETPLAY_FORGE_UNDO; break;
+            case SDL_CONTROLLER_BUTTON_DPAD_UP: forgePressed |= NETPLAY_FORGE_REDO; break;
+            case SDL_CONTROLLER_BUTTON_LEFTSTICK: forgePressed |= NETPLAY_FORGE_SPEED; break;
+            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: forgePressed |= NETPLAY_FORGE_LEFT; break;
+            case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: forgePressed |= NETPLAY_FORGE_RIGHT; break;
+            default: break;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+/* The mouse in edit mode, after the menu had the event (the panel takes clicks on it). The left button picks under
+   the cursor. The right button turns the camera while it is held, and drops the picked object when the mouse didn't
+   move. Returns 1 when it used the event. */
+static int forge_mouse_event(const SDL_Event *e) {
+    if (!netplay_active() || !netplay_forge_active() || menu_is_open() || netplay_pause_open()) {
+        forgeRmb = 0;
+        return 0;
+    }
+    if (e->type == SDL_MOUSEMOTION) {
+        forgeMouseAim = 1;
+        if (mouseHeld && mouseSkip) {
+            /* The first motion after the window takes the mouse is the jump to where it was. */
+            mouseSkip = 0;
+        } else if (forgeRmb) {
+            forgeMouseX += e->motion.xrel;
+            forgeMouseY += e->motion.yrel;
+            forgeRmbMoved += abs(e->motion.xrel) + abs(e->motion.yrel);
+        }
+        return 1;
+    }
+    if (e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP) {
+        int down = e->type == SDL_MOUSEBUTTONDOWN;
+
+        forgeMouseAim = 1;
+        if (e->button.button == SDL_BUTTON_LEFT && down) {
+            forgePressed |= NETPLAY_FORGE_PICK;
+        } else if (e->button.button == SDL_BUTTON_RIGHT) {
+            if (down) {
+                forgeRmb = 1;
+                forgeRmbMoved = 0;
+            } else {
+                if (forgeRmb && forgeRmbMoved < 6) {
+                    forgePressed |= NETPLAY_FORGE_DROP;
+                }
+                forgeRmb = 0;
+            }
+        }
+        return 1;
+    }
+    if (e->type == SDL_MOUSEWHEEL) {
+        if (netplay_forge_panel()->picked) {
+            forgeWheel -= 3.0f * (float)e->wheel.y;
+        } else if (e->wheel.y != 0) {
+            forgePressed |= e->wheel.y > 0 ? NETPLAY_FORGE_SPEED : NETPLAY_FORGE_SLOWER;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* A stick's axis from -1 to 1, with a rest zone in the middle. */
+static float forge_axis(SDL_GameControllerAxis axis) {
+    float v = pad != NULL ? (float)SDL_GameControllerGetAxis(pad, axis) / 32767.0f : 0.0f;
+
+    if (v > -0.2f && v < 0.2f) {
+        return 0.0f;
+    }
+    return v < -1.0f ? -1.0f : v;
+}
+
+/* Once per window frame: the held controls of the edit mode, and what was pressed since the last one. */
+static void forge_poll(SDL_Window *window, const Settings *st) {
+    netplay_forge_controls c;
+    const Uint8 *k = SDL_GetKeyboardState(NULL);
+    int picked, w = 1, h = 1, mx = 0, my = 0;
+
+    if (!netplay_active() || !netplay_forge_active()) {
+        forgePressed = 0;
+        forgeMouseX = forgeMouseY = 0;
+        forgeWheel = 0.0f;
+        forgeRmb = 0;
+        return;
+    }
+    picked = netplay_forge_panel()->picked;
+    memset(&c, 0, sizeof(c));
+    if (!menu_is_open() && !menu_takes_keys() && !(SDL_GetModState() & KMOD_CTRL)) {
+        float up = (k[SDL_SCANCODE_SPACE] ? 1.0f : 0.0f) - (k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT] ? 1.0f : 0.0f);
+
+        c.moveX = (k[SDL_SCANCODE_D] ? 1.0f : 0.0f) - (k[SDL_SCANCODE_A] ? 1.0f : 0.0f);
+        c.moveY = (k[SDL_SCANCODE_W] ? 1.0f : 0.0f) - (k[SDL_SCANCODE_S] ? 1.0f : 0.0f);
+        c.rise = up;
+        c.lift = up;
+        if (k[SDL_SCANCODE_Q]) c.held |= NETPLAY_FORGE_LEFT;
+        if (k[SDL_SCANCODE_E]) c.held |= NETPLAY_FORGE_RIGHT;
+    }
+    if (pad != NULL && !menu_is_open()) {
+        float lx = forge_axis(SDL_CONTROLLER_AXIS_LEFTX), ly = -forge_axis(SDL_CONTROLLER_AXIS_LEFTY);
+        float lt = forge_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT), rt = forge_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+        int lb = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        int rb = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+
+        if (lx != 0.0f || ly != 0.0f) {
+            c.moveX = lx;
+            c.moveY = ly;
+            forgeMouseAim = 0;
+        }
+        c.lookX = forge_axis(SDL_CONTROLLER_AXIS_RIGHTX);
+        c.lookY = -forge_axis(SDL_CONTROLLER_AXIS_RIGHTY);
+        if (c.lookX != 0.0f || c.lookY != 0.0f) {
+            forgeMouseAim = 0;
+        }
+        /* The bumpers fly down and up with nothing picked, and turn the picked object. The triggers lower and raise
+           the object, and the fly camera too. */
+        if (lt > 0.0f || rt > 0.0f) {
+            c.lift = rt - lt;
+            c.rise = rt - lt;
+        }
+        if (picked) {
+            if (lb) c.held |= NETPLAY_FORGE_LEFT;
+            if (rb) c.held |= NETPLAY_FORGE_RIGHT;
+        } else if (lb || rb) {
+            c.rise = (rb ? 1.0f : 0.0f) - (lb ? 1.0f : 0.0f);
+        }
+        c.zoom = (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) ? 1.0f : 0.0f)
+                 - (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT) ? 1.0f : 0.0f);
+    }
+    if (forgeWheel != 0.0f) {
+        c.zoom = forgeWheel;
+    }
+    c.mouseX = forgeMouseX;
+    c.mouseY = forgeMouseY;
+    c.pressed = forgePressed;
+    SDL_GetWindowSize(window, &w, &h);
+    SDL_GetMouseState(&mx, &my);
+    c.aimMouse = forgeMouseAim;
+    c.aimX = w > 0 ? (float)mx / (float)w : 0.5f;
+    c.aimY = h > 0 ? (float)my / (float)h : 0.5f;
+    c.sensitivity = st->mouseSensitivity;
+    c.invertY = st->invertY;
+    netplay_forge_input(&c);
+    forgePressed = 0;
+    forgeMouseX = forgeMouseY = 0;
+    forgeWheel = 0.0f;
+}
+#endif
 
 /* One update of the game, written to the recording first. dt is what the game gets. */
 static long run_update(float dt, PortFrameTask *tasks, int max) {
@@ -2810,9 +3059,20 @@ int main(int argc, char **argv) {
 
             /* g64coopdx: Escape opens the menu in the online game too. There it offers only the player's own
                settings (the picture, the sound, the controls) and the online pause menu's choices (menu.cpp). */
+#ifdef PORT_STUDIO
+            /* g64coopdx: the Forge's toggle and its edit mode's buttons. */
+            if (forge_key_event(&e)) {
+                continue;
+            }
+#endif
             if (menu_handle_event(&e)) {
                 continue;
             }
+#ifdef PORT_STUDIO
+            if (forge_mouse_event(&e)) {
+                continue;
+            }
+#endif
             if (mouse_event(&e, &settings)) {
                 continue;
             }
@@ -2868,6 +3128,11 @@ int main(int argc, char **argv) {
 #ifdef PORT_STUDIO
             play = play && !(studio_paused() && !menu_tools_hidden())
                    && (netplay_active() ? !netplay_pause_open() : G64MouseInPlay());
+            /* In the Forge's edit mode the cursor is free, for picking and for the panel. The window holds the
+               mouse only while the right button turns the camera. */
+            if (netplay_active() && netplay_forge_active()) {
+                play = play && forgeRmb;
+            }
 #else
             play = play && G64MouseInPlay();
 #endif
@@ -2875,6 +3140,9 @@ int main(int argc, char **argv) {
         }
         read_input(&settings);
         virtual_press(windowTicks);
+#ifdef PORT_STUDIO
+        forge_poll(window, &settings);
+#endif
         read_debug_input(&settings);
 #ifdef PORT_AUDIO_MUS
         audioVolume = settings.muteUnfocused && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) ? 0 : settings.volume;

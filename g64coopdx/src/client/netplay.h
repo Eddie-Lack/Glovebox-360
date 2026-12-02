@@ -217,6 +217,65 @@ int netplay_tag(int p, float *x, float *y, float *z);
  * hub's first stage. */
 void netplay_set_start_level(int level);
 
+/* ---- The Forge's edit mode (forge.h, editcam.h, docs/playing-online.md, "Forge").
+ *
+ * netplay_forge_toggle switches this player between playing and editing. The window gives the edit mode's controls
+ * with netplay_forge_input, as often as it likes: pressed buttons and the mouse's motion add up until the next
+ * netplay_frame uses them. The panel reads netplay_forge_panel and acts through the netplay_forge_set functions. */
+enum {
+    NETPLAY_FORGE_PICK = 1 << 0,    /* pick the aimed object, or drop the picked one when none is aimed at */
+    NETPLAY_FORGE_DROP = 1 << 1,
+    NETPLAY_FORGE_SNAP = 1 << 2,    /* the picked object's next snap */
+    NETPLAY_FORGE_RESET = 1 << 3,   /* the picked object's turn back to none */
+    NETPLAY_FORGE_UNDO = 1 << 4,
+    NETPLAY_FORGE_REDO = 1 << 5,
+    NETPLAY_FORGE_SPEED = 1 << 6,   /* the next speed step */
+    NETPLAY_FORGE_SLOWER = 1 << 7,
+    NETPLAY_FORGE_LEFT = 1 << 8,    /* turn the picked object left, right: a step for each press with a snap */
+    NETPLAY_FORGE_RIGHT = 1 << 9
+};
+typedef struct {
+    float moveX, moveY;   /* the left stick or the keys: right and ahead, -1 to 1 */
+    float lookX, lookY;   /* the right stick: right and up, -1 to 1 */
+    float rise;           /* the fly camera up (1) or down (-1) */
+    float lift;           /* the picked object up (1) or down (-1) */
+    float zoom;           /* the orbit farther (1) or nearer (-1); the wheel adds whole steps */
+    int mouseX, mouseY;   /* the mouse's motion while it turns the camera */
+    unsigned pressed;     /* NETPLAY_FORGE_ buttons that went down */
+    unsigned held;        /* NETPLAY_FORGE_LEFT and NETPLAY_FORGE_RIGHT while they are down */
+    int aimMouse;         /* the pick aims at aimX, aimY (the mouse) and not at the picture's middle */
+    float aimX, aimY;     /* as fractions of the window */
+    int sensitivity, invertY;
+} netplay_forge_controls;
+typedef struct {
+    int active;         /* this player edits */
+    int picked;         /* an object is picked */
+    int locked;         /* it can't be moved */
+    int turnable;
+    int kind;           /* 0 platform, 1 enemy, 2 garib, 3 pick-up */
+    char name[24];
+    float pos[3];       /* its anchor, as the edits set it */
+    float yaw;          /* in degrees, 0 to 360 */
+    int snap;           /* in degrees; 0 is off */
+    float speed;        /* the speed step's factor */
+    int undo, redo;     /* steps that can be undone, and done again */
+    int refused;        /* 1 for two seconds after an undo or redo that the host refused */
+    int busy;           /* an edit waits for the host */
+    int aimMouse;       /* the pick aims at the mouse, not at the picture's middle */
+    int haveAim, havePicked; /* the rings: the aimed object's place and size, and the picked one's */
+    float aim[3], aimRadius, pickedAt[3], pickedRadius;
+} netplay_forge_view;
+void netplay_forge_toggle(void);
+int netplay_forge_active(void);
+void netplay_forge_input(const netplay_forge_controls *in);
+const netplay_forge_view *netplay_forge_panel(void);
+/* From the panel: the picked object to a place, to a turn in degrees, its snap in degrees. */
+void netplay_forge_set_place(float x, float y, float z);
+void netplay_forge_set_yaw(float degrees);
+void netplay_forge_set_snap(int degrees);
+/* A press of NETPLAY_FORGE_ buttons from the panel. */
+void netplay_forge_press(unsigned buttons);
+
 #ifdef __cplusplus
 }
 #endif

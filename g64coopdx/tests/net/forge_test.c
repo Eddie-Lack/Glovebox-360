@@ -285,6 +285,57 @@ static void player_side(void) {
     pump(&a, 1);
     ok &= a.undoCount == 2 && a.redoCount == 0 && a.undo[1].version == 3 && g64_forge_host_version(hostFor, 6) == 3;
     check(ok, "a redo puts the step back");
+    {
+        /* Three steps of one object by one player, undone one after the other: the player's own edits don't count
+           as changes by someone else. */
+        g64_forge_client c;
+        g64_forge_host *keep = hostFor;
+        int u;
+        hostFor = g64_forge_host_new(3);
+        g64_forge_client_reset(&c);
+        g64_forge_client_edit(&c, G64_FORGE_MOVE, 9, p0, p1);
+        g64_forge_client_close(&c);
+        pump(&c, 1);
+        g64_forge_client_edit(&c, G64_FORGE_TURN, 9, q0, q);
+        g64_forge_client_close(&c);
+        pump(&c, 1);
+        g64_forge_client_edit(&c, G64_FORGE_MOVE, 9, p1, p2);
+        g64_forge_client_close(&c);
+        pump(&c, 1);
+        for (u = 0, ok = 1; u < 3; u++) {
+            c.undoResult = -1;
+            ok &= g64_forge_client_undo(&c);
+            pump(&c, 1);
+            ok &= c.undoResult == G64_FORGE_DONE;
+        }
+        for (u = 0; u < 3; u++) {
+            c.undoResult = -1;
+            ok &= g64_forge_client_redo(&c);
+            pump(&c, 1);
+            ok &= c.undoResult == G64_FORGE_DONE;
+        }
+        check(ok && c.undoCount == 3 && c.redoCount == 0 && g64_forge_host_version(hostFor, 9) == 9,
+              "a player undoes and redoes three steps of one object in a row");
+        /* Another player's edit between two of this player's: the newer step can be undone, the older ones can't. */
+        g64_forge_client_reset(&b);
+        g64_forge_client_edit(&b, G64_FORGE_MOVE, 9, p2, p3);
+        g64_forge_client_close(&b);
+        pump(&b, 2);
+        g64_forge_client_edit(&c, G64_FORGE_MOVE, 9, p3, p0);
+        g64_forge_client_close(&c);
+        pump(&c, 1);
+        c.undoResult = -1;
+        ok = c.undoCount == 4 && g64_forge_client_undo(&c);
+        pump(&c, 1);
+        ok &= c.undoResult == G64_FORGE_DONE && c.undoCount == 3;
+        c.undoResult = -1;
+        ok &= g64_forge_client_undo(&c) && c.undoResult == G64_FORGE_CHANGED && c.undoCount == 2 &&
+              !g64_forge_client_busy(&c);
+        check(ok, "after another player's edit, the steps before it are refused on this machine");
+        g64_forge_host_free(hostFor);
+        hostFor = keep;
+        g64_forge_client_reset(&b);
+    }
     /* Player b moves object 5 after a did: a's undo of it is refused and leaves a's history. */
     g64_forge_client_edit(&b, G64_FORGE_MOVE, 5, p1, p3);
     g64_forge_client_close(&b);
