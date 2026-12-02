@@ -417,7 +417,8 @@ on for everyone. While you edit, your glove and ball are out of the level: nothi
 back, they come back where your camera is: on the floor below it, or on the floor above it if the camera is under the
 ground. Over water or over nothing, they come back where you started editing.
 
-Go into a level to edit: the hub has almost nothing that can be moved.
+Go into a level to edit: the hub has almost nothing that can be moved. The game's opening and closing scenes can't
+be edited.
 
 In edit mode the picture has an orange frame. Your camera flies. Pick an object, and the camera comes near it and
 orbits it. You can move the object, and turn it about the vertical axis. You can add objects from a palette, add a
@@ -478,8 +479,8 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
   belong to their own level: they can't be added, copied or deleted.
 - The palette stays open after an add. F, B or Esc closes it.
 - An added object appears beside the picked object. With nothing picked it appears where the middle of your view
-  meets the ground, up to 1,500 units away, or else 300 units ahead of your camera. It never stands under the
-  ground or under water. It is picked at once.
+  meets the ground, up to 1,500 units away, or else 300 units ahead of your camera and at most 60 units below it.
+  It stands on the floor that your view meets, never under it, and over the level's water. It is picked at once.
 - A new platform stands still and is solid. A new enemy rests at its place. A copy takes the kind and the turn of
   its model, and nothing else: the copy of a platform on a path stands still.
 - An add that doesn't fit is refused: the game's memory is too full, the level has its 30 enemies or 128 pick-ups,

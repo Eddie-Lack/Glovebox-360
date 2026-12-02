@@ -574,6 +574,15 @@ def packs_travel(args, work, display, saved_sample, saved_retail):
         finally:
             one.stop()
     if saved_retail:
+        # SOLO, the row after the gray START, plays the pack that stays on this machine: six rows down from PLAYERS.
+        one = Program(args, work, "bar-solo", display, {"G64_LAUNCHER_KEYS": "a,down,down,down,down,down,down,a"},
+                      ["--pack", saved_retail])
+        try:
+            ok &= check(one.wait_for(r"player 1 of 2, level 0,", 60, "log") is not None,
+                        "SOLO below the gray START plays the Forge save of the hub, in its level")
+        finally:
+            one.stop()
+    if saved_retail:
         log, joined = offer(args, work, display, saved_retail, "travel-retail", False)
         ok &= check("holds most of level 0 of the ROM: the pack isn't sent to other players" in log,
                     "the host does not send a Forge save of the game's own hub")

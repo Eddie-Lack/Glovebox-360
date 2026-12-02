@@ -1957,13 +1957,15 @@ static void forge_new_place(const G64ForgeObject *o, int kind, float at[3]) {
     float eye[3], look[3], d[3], from[3], to[3], len, lift = kind == G64_FORGE_PLATFORM ? 0.0f : 20.0f;
     int k;
     if (o) {
+        float r = o->radius > 5.0f ? o->radius : 5.0f;
         g64_editcam_ground(&forgeCam, 1.0f, 0.0f, d);
-        len = (o->radius > 5.0f ? o->radius : 5.0f) * 2.0f + 30.0f;
+        len = r * 2.0f + 30.0f;
+        /* The way starts at the picked object's edge, a little above its place: the object's own faces are a
+           floor too, and the new object must not come to stand on the picked one. */
         for (k = 0; k < 3; k++) {
-            from[k] = forgePlace[k];
+            from[k] = forgePlace[k] + d[k] * r;
             to[k] = forge_clamp(forgePlace[k] + d[k] * len);
         }
-        /* The picked object may stand in the ground itself: the way starts a little above it. */
         from[1] += 10.0f;
         G64ForgeGround(from, to, lift, at);
     } else {
@@ -1978,6 +1980,10 @@ static void forge_new_place(const G64ForgeObject *o, int kind, float at[3]) {
         if (!G64ForgeGround(eye, to, lift, at)) {
             for (k = 0; k < 3; k++)
                 to[k] = forge_clamp(eye[k] + d[k] / len * 300.0f);
+            /* A view down at nothing, such as a sea that is only drawn: the object stays near the camera's
+               height, where the player sees it. */
+            if (to[1] < eye[1] - 60.0f)
+                to[1] = eye[1] - 60.0f;
             G64ForgeGround(eye, to, lift, at);
         }
     }

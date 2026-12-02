@@ -3903,8 +3903,12 @@ static s32 forge_may_park(s32 player) {
            && (controlMethod == CONTROL_HAND || controlMethod == CONTROL_BALL);
 }
 
+/* The game's opening and closing scenes run by a count of frames, with objects of their own that a frame of the
+   count makes and a later frame reads (DoIntroEffects, DoOutroEffects in game.c). A parked player holds the scene
+   in its level past the frames that end it. Nobody edits there. */
 static s32 forge_level_lets(s32 player, s32 i) {
     return i >= 0 && g64Online && ready && !G64ForgeParked(player) && !gameInfo.cameoActive && !gamePaused
+           && gameInfo.level != INTRO && gameInfo.level != OUTRO
            && GameBeingPlayed() && !(i > 0 && !slot_used(i));
 }
 
@@ -4019,8 +4023,10 @@ s32 G64ForgeGround(const f32 from[3], const f32 to[3], f32 lift, f32 out[3]) {
             break;
     }
     p.x = out[0], p.y = out[1], p.z = out[2];
+    /* Under a water: in its box, or below its box where the way met no floor. */
     for (w = waterList.head.next; w != &waterList.head && w != NULL; w = w->next)
-        if (IsPointWithinBox(&w->box, &p) && p.y < w->height + lift) {
+        if (p.x >= w->box.pos.x && p.x <= w->box.pos.x + w->box.size.x && p.z >= w->box.pos.z
+            && p.z <= w->box.pos.z + w->box.size.z && p.y < w->height + lift && (p.y >= w->box.pos.y || !hit)) {
             p.y = w->height + lift;
             out[1] = p.y;
         }

@@ -1341,6 +1341,50 @@ static void safety(Engine *e, const void *boot) {
         stop();
     }
 
+    /* Ways straight down through a level with water, on a grid round the start: where one ends under the water,
+       the place is raised over it. */
+    for (k = 10; k <= 10; k++) {
+        float from[3], to[3], out[3], low = 0.0f;
+        int gx, gz, wet = 0, dry = 0, none = 0, under = 0;
+        start(e, boot, 1, 1u, k);
+        run(250);
+        ok = enter_edit(0);
+        parked(0, 0, at);
+        at[1] -= G64_FORGE_PARK_LIFT;
+        rb_engine_game_enter(g64_iclient_game(player[0]));
+        for (gx = -8; gx <= 8 && ok; gx++)
+            for (gz = -8; gz <= 8; gz++) {
+                from[0] = to[0] = at[0] + (float)gx * 150.0f;
+                from[2] = to[2] = at[2] + (float)gz * 150.0f;
+                from[1] = at[1] + 1500.0f;
+                to[1] = at[1] - 3000.0f;
+                if (G64ForgeGround(from, to, 20.0f, out)) {
+                    dry++;
+                } else if (out[1] > to[1]) {
+                    /* Every raised place of one water stands at one height. */
+                    if (!wet || out[1] < low)
+                        low = out[1];
+                    wet++;
+                } else {
+                    none++;
+                }
+                /* The same way, to an end just under the height that the first one gave. */
+                if (out[1] > to[1]) {
+                    float deep[3], again[3];
+                    memcpy(deep, to, sizeof deep);
+                    deep[1] = out[1] - 25.0f;
+                    G64ForgeGround(from, deep, 20.0f, again);
+                    under += again[1] < out[1] - 0.01f;
+                }
+            }
+        snprintf(text, sizeof text,
+                 "level %d: of 289 ways down, %d meet a floor, %d end under water and are raised over it (lowest at "
+                 "%.0f), %d meet nothing; a shorter way ends lower %d times",
+                 k, dry, wet, (double)low, none, under);
+        check(ok && dry > 0 && wet > 0 && under == 0, text);
+        stop();
+    }
+
     /* Platforms until the game refuses: the saved level is still one that the parser reads to its end. */
     {
         G64ForgeObject base;
@@ -1372,6 +1416,31 @@ static void safety(Engine *e, const void *boot) {
             check(hit && out[0] == from[0] && out[2] == from[2] && out[1] > base.anchor[1] - 150.0f &&
                       out[1] < from[1] && !miss && to[1] == up[1],
                   text);
+        }
+        {
+            /* Beside each platform that stands still, as the window asks for a copy's place: from the platform's
+               edge to twice its size away. The place is never over the platform itself. */
+            float from[3], to[3], out[3];
+            int tried = 0, onIt = 0, met = 0;
+            n = G64ForgeObjects(all, MAX_OBJECTS * 2);
+            for (i = 0; i < n; i++) {
+                float r = all[i].radius > 5.0f ? all[i].radius : 5.0f, dx;
+                if (all[i].kind != G64_FORGE_PLATFORM || !(all[i].flags & G64_FORGE_STATIC))
+                    continue;
+                memcpy(from, all[i].anchor, sizeof from);
+                memcpy(to, all[i].anchor, sizeof to);
+                from[0] += r;
+                from[1] += 10.0f;
+                to[0] += r * 2.0f + 30.0f;
+                met += G64ForgeGround(from, to, 0.0f, out);
+                dx = out[0] - all[i].anchor[0];
+                tried++;
+                onIt += !(dx >= r - 0.5f && dx <= r * 2.0f + 30.5f && out[2] == all[i].anchor[2]);
+            }
+            snprintf(text, sizeof text,
+                     "the place beside each of %d platforms lies outside the platform (%d of the ways meet a floor)",
+                     tried, met);
+            check(tried >= 10 && onIt == 0, text);
         }
         /* Straight into this machine's game: thousands of edits through the host would take minutes. */
         for (i = 0; i < 5000 && G64ForgeCanAdd(base.what); i++)
@@ -1569,7 +1638,7 @@ static void sweep(Engine *e, const void *boot, int from, int to) {
     for (level = from; level <= to && level < 48; level++) {
         int counts[4] = {0, 0, 0, 0}, next[4] = {0, 0, 0, 0}, rows = 0, done = 0, never = 0, passes = 0, k, i;
         int more = 1, listed = 0, haveOwn = 0, own[4] = {0, 0, 0, 0}, rest = 0, left = 0;
-        while (more && passes < 40 && left < 3) {
+        while (more && passes < 80 && left < 3) {
             float base[3];
             int added = 0, first = 1, n, full = 0, want[4] = {0, 0, 0, 0}, got[4] = {0, 0, 0, 0};
             size_t at = 0, size = 0, outSize = 0;
@@ -1581,17 +1650,22 @@ static void sweep(Engine *e, const void *boot, int from, int to) {
             start(e, boot, 2, 3u, level);
             /* The playing glove skips the opening with A, then stands still. In some levels the game takes the
                players on to another level by itself, and in some a press of A does: the run is then tried
-               again with the glove at rest from the start. */
-            editing[0] = rest;
-            run(200);
-            editing[0] = 1;
-            run(50);
+               again with the glove at rest from the start, and then with edit mode asked for at once. */
+            editing[0] = rest > 0;
+            if (rest < 2) {
+                run(200);
+                editing[0] = 1;
+                run(50);
+            } else {
+                /* The third way: edit mode is asked for from the first frames. */
+                run(20);
+            }
             i = g64_iclient_game(player[0]) && g64_iclient_game(player[1]) && SWEEP_HERE() && enter_edit(1);
             if (!i || !SWEEP_HERE()) {
                 int gone = !SWEEP_HERE();
                 stop();
-                if (gone && !rest) {
-                    rest = 1;
+                if (gone && rest < 2) {
+                    rest++;
                     more = 1;
                     continue;
                 }
@@ -1663,8 +1737,10 @@ static void sweep(Engine *e, const void *boot, int from, int to) {
             for (i = 0; i < 600 && SWEEP_HERE(); i++)
                 frame();
             if (!SWEEP_HERE()) {
-                /* The game took the players to another level. What was added so far made no fault. */
-                left++;
+                /* The game took the players to another level. What was added so far made no fault. The next run
+                   goes on with the next rows, as long as a run adds some. */
+                if (added == 0)
+                    left = 3;
                 printf("ok   level %d, run %d: %d adds, then the game leaves the level by itself\n", level, passes, added);
                 stop();
                 fflush(stdout);
@@ -1714,7 +1790,7 @@ static void sweep(Engine *e, const void *boot, int from, int to) {
         if (listed) {
             snprintf(text, sizeof text, "level %d: %d rows (%d platforms, %d enemies, %d garibs, %d pick-ups): %d added in "
                      "%d runs, %d never fit", level, rows, counts[0], counts[1], counts[2], counts[3], done, passes, never);
-            /* A level that the game leaves by itself, run after run, is tried as far as it goes. */
+            /* A level that the game leaves before a run can add a row is tried as far as it goes. */
             check(done + never == rows || left >= 3, text);
         }
         fflush(stdout);
