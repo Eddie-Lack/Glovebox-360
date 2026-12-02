@@ -233,6 +233,9 @@ static int check(const char *dir, const char *romPath) {
             }
             objects = check_objects(&p, rom, romSize);
             r |= objects;
+            /* A level file made from one of the ROM's levels, as the Forge saves one, is not sent either. */
+            if (level < 0)
+                level = g64_pack_rom_derived(&p, rom, romSize);
         }
         /* A pack whose level file fails the check for its structure isn't played at all (below). A host sends a
            pack to players who lack it only when it passes the check for packs from other players

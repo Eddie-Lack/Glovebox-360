@@ -251,10 +251,11 @@ def stage2_keys(one, display, wid):
     xdo(display, "key", "Escape")
     ok &= check(one.wait_for(r"forge: palette closed", 10, "log") is not None, "Esc closes the palette")
     time.sleep(0.5)
+    # The new enemy has no snap: E turns it while it is held.
     turns = one.log().count("forge: turned")
-    xdo(display, "key", "e")
+    hold(display, "e", 0.5)
     time.sleep(1.0)
-    ok &= check(one.log().count("forge: turned") == turns + 1, "Esc opened no menu: E still turns the picked enemy")
+    ok &= check(one.log().count("forge: turned") > turns, "Esc opened no menu: E still turns the picked enemy")
     shot(display, "keys-s2-10-closed")
     return ok
 
@@ -293,8 +294,13 @@ def refusals(two, display, wid):
         xdo(display, "mousemove", "--window", wid, at[-1][0], at[-1][1])
         time.sleep(0.3)
         xdo(display, "click", "1")
+        time.sleep(0.6)
+        xdo(display, "keydown", "ctrl")
+        time.sleep(0.1)
+        xdo(display, "key", "a")
+        time.sleep(0.1)
+        xdo(display, "keyup", "ctrl")
         time.sleep(0.3)
-        xdo(display, "key", "ctrl+a")
         xdo(display, "type", "--delay", "40", "My yard by Yoyo")
         time.sleep(0.4)
         shot(display, "refused-3-name")
@@ -551,6 +557,22 @@ def packs_travel(args, work, display, saved_sample, saved_retail):
                     "the host sends a Forge save of the sample pack, and the joiner plays with it")
     else:
         ok &= check(False, "there is a Forge save of the sample pack")
+    # HOST GAME with each pack on the PACK bar: the start screen knows which one stays on this machine. Its START is
+    # gray then, and its name orange.
+    for folder, name, stays in (("packs/garib-island", "bar-sample", False), (saved_retail, "bar-retail", True)):
+        if not folder:
+            continue
+        one = Program(args, work, name, display, {"G64_LAUNCHER_KEYS": "a", "WEEMITT_WINDOW_SIZE": "960x720"},
+                      ["--pack", folder])
+        try:
+            m = one.wait_for(r"start screen: the pack (stays on this machine|can be sent)", 40)
+            ok &= check(m is not None and (m.group(1) == "stays on this machine") == stays,
+                        "HOST GAME marks a Forge save of the game's hub as a pack that stays on this machine" if stays
+                        else "HOST GAME takes the sample pack as one that can be sent")
+            time.sleep(1.5)
+            shot(display, "host-" + name)
+        finally:
+            one.stop()
     if saved_retail:
         log, joined = offer(args, work, display, saved_retail, "travel-retail", False)
         ok &= check("holds most of level 0 of the ROM: the pack isn't sent to other players" in log,

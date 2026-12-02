@@ -223,7 +223,7 @@ A player who joins without the pack can download it from the host:
   ([discovery/level-file-safety.md](discovery/level-file-safety.md)). Take a pack only from a host you trust.
 - The program keeps a downloaded pack in the folder `packs` next to its settings (`%APPDATA%\g64coopdx\Glover\packs`
   on Windows, `~/.local/share/g64coopdx/Glover/packs` on Linux). The next time, it asks and then uses the kept copy.
-  Each kept pack has a folder named by its id, such as `packs/f98693a92e74c8a301d8b0a269f0febb`. `g64pack check` on
+  Each kept pack has a folder named by its id, such as `packs/109cbc63a4986e863d0b9bde180625c5`. `g64pack check` on
   that folder prints the pack's name. To host a pack you received, use that folder with `--pack`.
 - A player who has the folder can still start with `--pack FOLDER`, and nothing is downloaded.
 - A player who starts with a pack and joins a host without one plays without it.

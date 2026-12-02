@@ -591,6 +591,15 @@ static void build_page(launcher *L) {
                SOLO plays it. */
             ROW(R_PACK, "PACK", packChoice >= 0 ? packList[packChoice].name : "-",
                 (packCount > 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF) | (packLocal ? G64_TITLE_HERE : 0));
+            {
+                /* A test: G64_LAUNCHER_LOG=1 prints whether the chosen pack stays on this machine, when it changes. */
+                static int said = -1;
+                if (getenv("G64_LAUNCHER_LOG") && packChoice >= 0 && said != packLocal) {
+                    said = packLocal;
+                    printf("start screen: the pack %s\n", packLocal ? "stays on this machine" : "can be sent");
+                    fflush(stdout);
+                }
+            }
             ROW(R_HOST, "START", "", packLocal ? G64_TITLE_OFF : 0);
             /* With a pack: the pack's level alone, at once (--try-pack). */
             if (packChoice >= 0)
