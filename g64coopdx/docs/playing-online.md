@@ -508,8 +508,8 @@ when the pack is written, and a red cross when it isn't. The log says why.
   objects, and the added ones. Things the game changed by itself, such as a taken garib or a beaten enemy, are saved
   as the level has them at its start.
 - The pack goes into the `packs` folder of the program's own folder for settings: `%APPDATA%\g64coopdx\Glover\packs`
-  on Windows. Its folder's name is `forge-` and the pack's name. A second save with the same name writes over the
-  first.
+  on Windows. Its folder's name is the pack's name in lower case, with `forge-` before it unless the name starts
+  with "Forge". A second save with the same name writes over the first.
 - To play it, choose it on **HOST GAME**'s **PACK** bar, or give its folder to `--pack` or `--try-pack`.
 - A pack saved from the session's own pack keeps that pack's script and models.
 - **A pack saved from one of the game's own levels holds that level, which is game data. It plays on your machine,

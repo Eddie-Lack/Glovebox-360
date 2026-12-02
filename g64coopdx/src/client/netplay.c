@@ -1744,7 +1744,8 @@ static uint32_t forgeEditRefusedAt; /* when an add, a delete or a lock was last 
 static char forgeSaveName[33];
 static uint32_t forgeSavedAt;
 static int forgeSaveOk;
-static G64ForgeObject forgeAll[G64_FORGE_SLOTS * 2];
+/* Room for every object that has a ref: three kinds of G64_FORGE_SLOTS, and the enemies. */
+static G64ForgeObject forgeAll[G64_FORGE_SLOTS * 3 + 64];
 
 static void forge_ack(void *user, const g64_forge_ack *a) {
     (void)user;
@@ -2028,6 +2029,10 @@ static void forge_save(void) {
     }
     if (!why) {
         n = G64ForgeAll(forgeAll, (int)(sizeof forgeAll / sizeof forgeAll[0]));
+        if (n >= (int)(sizeof forgeAll / sizeof forgeAll[0]))
+            why = "the level has more objects than a save holds";
+    }
+    if (!why) {
         why = g64_forge_level_write(lev, levSize, forgeAll, n, G64ForgeTokens, &out, &outSize, &changes);
     }
     /* One of the ROM's levels without a change is no pack: a pack's level is never the ROM's own. */
@@ -2044,7 +2049,9 @@ static void forge_save(void) {
     }
     if (!why) {
         g64_forge_folder_name(forgeSaveName, folder, sizeof folder);
-        if (!packCache[0] || snprintf(dir, sizeof dir, "%s/packs/forge-%s", packCache, folder) >= (int)sizeof dir)
+        /* The folder's name starts with forge-, once. */
+        if (!packCache[0] || snprintf(dir, sizeof dir, "%s/packs/%s%s", packCache,
+                                      strncmp(folder, "forge-", 6) == 0 ? "" : "forge-", folder) >= (int)sizeof dir)
             why = "there's no folder to keep the level pack in";
         else if (g64_pack_save(dir, &made, err, sizeof err) != 0)
             why = err;
@@ -2250,6 +2257,10 @@ static void forge_view(void) {
         g64_editcam_next_speed(&forgeCam, 1);
     if (in.pressed & NETPLAY_FORGE_SLOWER)
         g64_editcam_next_speed(&forgeCam, -1);
+    /* The save reads the game's own state: before the picked object is shown where the player drags it, which
+       changes the view's copy. A drag under way is saved where the host last put it. */
+    if ((in.pressed & NETPLAY_FORGE_SAVE) && forgeParked)
+        forge_save();
     forgeCount = forgeParked ? G64ForgeObjects(forgeObjects, FORGE_OBJECTS) : 0;
     o = forge_picked();
     if (forgePicked && !o)
@@ -2432,8 +2443,6 @@ static void forge_view(void) {
             plog_printf("g64coopdx: forge: delete %04x", ref);
         }
     }
-    if (in.pressed & NETPLAY_FORGE_SAVE)
-        forge_save();
     /* The camera's place: it orbits the picked object, or flies. */
     if (o) {
         g64_editcam_orbit(&forgeCam, o->draw, in.zoom);

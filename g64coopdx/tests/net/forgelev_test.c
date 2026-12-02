@@ -168,7 +168,38 @@ static int count_of(const uint8_t *d, size_t n, int token) {
     return c;
 }
 
-int main(void) {
+/* Writes two inputs for the fuzz target (tests/fuzz/forgelev_fuzz.c) from the made-up level: the level without
+   objects, and with one moved garib. An input is a count, 24 bytes for each object, and the level file. */
+static void write_seeds(const char *prefix) {
+    char path[600];
+    uint8_t object[24];
+    float at[3] = {9.0f, 8.0f, 7.0f};
+    FILE *f;
+    snprintf(path, sizeof path, "%s-0", prefix);
+    f = fopen(path, "wb");
+    if (f) {
+        fputc(0, f);
+        fwrite(lev, 1, levSize, f);
+        fclose(f);
+    }
+    memset(object, 0, sizeof object);
+    object[0] = G64_FORGE_GARIB;
+    object[1] = G64_FORGE_EDITED;
+    object[2] = G64_FORGE_MOVABLE;
+    object[5] = (uint8_t)(atGarib1 + 1);
+    object[6] = (uint8_t)((atGarib1 + 1) >> 8);
+    memcpy(object + 7, at, 12);
+    snprintf(path, sizeof path, "%s-1", prefix);
+    f = fopen(path, "wb");
+    if (f) {
+        fputc(1, f);
+        fwrite(object, 1, sizeof object, f);
+        fwrite(lev, 1, levSize, f);
+        fclose(f);
+    }
+}
+
+int main(int argc, char **argv) {
     G64ForgeObject objs[8];
     uint8_t *out = NULL;
     size_t n = 0, at;
@@ -176,6 +207,10 @@ int main(void) {
     int changes = -1, ok, i;
     char name[40];
     make_level();
+    if (argc > 1) {
+        write_seeds(argv[1]);
+        return 0;
+    }
     check(g64_lev_check(lev, levSize, NULL, NULL, &at) == NULL, "the made-up level passes the structure check");
 
     why = g64_forge_level_write(lev, levSize, NULL, 0, fake_tokens, &out, &n, &changes);

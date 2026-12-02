@@ -169,10 +169,12 @@ def alone_keys(args, work, display):
         one.wait_for(r"NEVER", 4, "log")
         ok &= check(clean_end(one), "alone with the keys: no desyncs and no hash mismatches")
         saved = re.search(r'forge: saved "Forge Atlantis 1" to (\S+) ', one.log())
+        raft = re.search(r"forge: picked (\w+) raft", one.log())
     finally:
         one.stop()
     if saved:
-        ok &= saved_pack(args, work, display, saved.group(1))
+        SAVED["sample"] = saved.group(1)
+        ok &= saved_pack(args, work, display, saved.group(1), raft.group(1) if raft else "0000")
     return ok
 
 
@@ -251,7 +253,7 @@ def stage2_keys(one, display, wid):
     return ok
 
 
-def saved_pack(args, work, display, folder):
+def saved_pack(args, work, display, folder, raft):
     """The saved pack's folder holds a pack that the pack tool takes, and that plays."""
     ok = True
     ok &= check(os.path.exists(os.path.join(folder, "pack.txt")) and os.path.exists(os.path.join(folder, "level.lev")),
@@ -262,7 +264,8 @@ def saved_pack(args, work, display, folder):
         ok &= check(r.returncode == 0, "the pack tool's check takes the saved pack")
         if r.returncode != 0:
             print(r.stdout.decode(errors="replace"))
-    two = Program(args, work, "forge-saved", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, ["--try-pack", folder])
+    two = Program(args, work, "forge-saved", display, {"WEEMITT_WINDOW_SIZE": "960x720", "G64_TEST_FORGE_PICK": raft},
+                  ["--try-pack", folder])
     try:
         ok &= check(two.wait_for(r"level 10, frame 300", 90, "log") is not None, "the saved pack's level plays")
         time.sleep(1)
@@ -274,6 +277,17 @@ def saved_pack(args, work, display, folder):
         ok &= check(two.wait_for(r"forge: parked", 30, "log") is not None, "edit mode starts in the saved level")
         time.sleep(1.5)
         shot(display, "saved-2-edit")
+        # A save with an object picked and nothing changed: the picked object is shown where the player holds it,
+        # and the save must not take that for an edit.
+        # The raft, by its ref: it is not under the cursor here.
+        xdo(display, "mousemove", "--window", wid, "40", "700")
+        time.sleep(0.4)
+        xdo(display, "click", "1")
+        picked = two.wait_for(r"forge: picked \w+ raft", 10, "log") is not None
+        time.sleep(1.0)
+        xdo(display, "key", "ctrl+s")
+        ok &= check(two.wait_for(r"forge: saved .* \(0 changes", 10, "log") is not None and picked,
+                    "a save with an untouched object picked writes no change")
         two.wait_for(r"NEVER", 3, "log")
         ok &= check(clean_end(two), "the saved level: no desyncs and no hash mismatches")
     finally:
@@ -409,12 +423,64 @@ def two_players(args, work, display):
         ok &= check("refused" not in host.log(), "nothing of the host's was refused")
         if not ok:
             print("\n".join(l for l in joiner.log().splitlines() if "forge:" in l))
+        hub = re.search(r'forge: saved "Forge Hub 1" to (\S+) ', joiner.log())
+        if hub:
+            SAVED["retail"] = hub.group(1)
         ok &= check(clean_end(joiner, host=False), "the joiner ends with no desyncs")
         ok &= check(clean_end(host), "the host ends with no desyncs and no hash mismatches")
     finally:
         joiner.stop()
         host.stop()
     return ok
+
+
+def offer(args, work, display, folder, name, joins):
+    """A host with a pack and a joiner without it. Returns the host's log once the joiner is in, or once the host
+    has said whether it sends the pack."""
+    host = Program(args, work, name + "-host", display, {"G64_LAUNCHER_AUTO": "host", "G64_LAUNCHER_START": "2"},
+                   ["--name", "HOSTY", "--players", "3", "--pack", folder])
+    joiner = None
+    try:
+        m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
+        if not m:
+            return "", False
+        said = host.wait_for(r"can download it from this host|isn't sent to other players", 30) is not None
+        joined = False
+        if said and joins:
+            joiner = Program(args, work, name + "-join", display,
+                             {"G64_LAUNCHER_AUTO": "join:" + m.group(1), "G64_LAUNCHER_PACK": "yes"}, ["--name", "BUDDY"])
+            joined = joiner.wait_for(r"player 2 of", 120, "log") is not None and \
+                host.wait_for(r"level 0, frame 100", 60, "log") is not None
+        return host.text() + host.log(), joined
+    finally:
+        if joiner:
+            joiner.stop()
+        host.stop()
+
+
+def packs_travel(args, work, display, saved_sample, saved_retail):
+    """Which packs a host sends to a joiner: the sample pack and a Forge save of it travel, and the joiner plays. A
+    Forge save of one of the game's own levels holds game data and is not sent."""
+    ok = True
+    log, joined = offer(args, work, display, "packs/garib-island", "travel-sample", True)
+    ok &= check("can download it from this host" in log and joined,
+                "the host sends the sample pack, and the joiner plays with it")
+    if saved_sample:
+        log, joined = offer(args, work, display, saved_sample, "travel-forge", True)
+        ok &= check("can download it from this host" in log and joined,
+                    "the host sends a Forge save of the sample pack, and the joiner plays with it")
+    else:
+        ok &= check(False, "there is a Forge save of the sample pack")
+    if saved_retail:
+        log, joined = offer(args, work, display, saved_retail, "travel-retail", False)
+        ok &= check("holds most of level 0 of the ROM: the pack isn't sent to other players" in log,
+                    "the host does not send a Forge save of the game's own hub")
+    else:
+        ok &= check(False, "there is a Forge save of the hub")
+    return ok
+
+
+SAVED = {}
 
 
 def main():
@@ -455,6 +521,7 @@ def main():
         ok &= alone_keys(args, work, display)
         ok &= alone_pad(args, work, display)
         ok &= two_players(args, work, display)
+        ok &= packs_travel(args, work, display, SAVED.get("sample"), SAVED.get("retail"))
     finally:
         lobby.terminate()
         lobby.wait()

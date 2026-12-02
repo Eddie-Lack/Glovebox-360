@@ -101,7 +101,8 @@ A deleted object stays in the game's lists and in memory, with its ref. An undo 
 
 - Only what stage 1 lets a player move can be deleted. A platform with a tag can't: a puzzle may name it.
 - An enemy that holds a glove or a ball can't be deleted.
-- A restart of the level's enemies and a puzzle that drops a group of garibs leave deleted ones out.
+- A restart of the level's enemies, a puzzle that adds an enemy and a puzzle that drops a group of garibs leave
+  deleted ones out.
 
 ## Locking
 
@@ -189,6 +190,8 @@ add on one machine alone: each gives another number.
   platform's token decides what a later token means. The result must pass the structure check (`levcheck.h`).
 - The pack then passes the check for packs from a host, and the check of the level's object ids against the
   level's banks.
+- The save reads the game's own state, before the view shows the picked object where the player holds it. A picked
+  object that no edit changed is saved as the file has it.
 - The pack goes to `packs/forge-NAME` in the program's folder for settings, which the PACK bar lists. Each file is
   written beside its place and then moved there.
 - The session's script and models go with the level.
@@ -288,11 +291,12 @@ Run on 2 December 2026, on Linux, with the ROM.
 | `build/tests/forge ROM` (`make forge`, the Linux part) | 104 checks pass |
 | Its stage 2 run, two players and a late joiner | 2,990 frames confirmed by each of 3 players, 0 desyncs, 650 hash checks, 0 mismatches |
 | Its save run | 48 of 48 levels come back with the same bytes. 2,961 objects name their own token and stand where it says. Pirates 3 with 11 changes is written, passes the checks, plays from the saved file with every object where the edits left it, and comes back the same when saved again |
-| `tests/rom/forge_window.py` (`make forgewindow`) | 60 checks pass: the keys, the pad, the saved pack played, and a host with a joiner through a local lobby |
+| `tests/rom/forge_window.py` (`make forgewindow`) | 64 checks pass: the keys, the pad, the saved pack played, a host with a joiner through a local lobby, and which packs travel: the host sends the sample pack and a Forge save of it, and the joiner plays; it does not send a Forge save of the game's hub |
 | `build/tests/instances ROM` | 121 checks pass, with the sample pack still sent to a joiner |
 | `tests/rom/startscreen.py` | 37 checks pass |
-| `fuzz-forge`, 60 seconds | 2.7 million runs, no finding |
-| `fuzz-forgelev`, 60 seconds | 6.2 million runs, no finding |
+| `fuzz-forge`, 90 seconds | 7.6 million runs, no finding |
+| `fuzz-forgelev`, 90 seconds, from the test's made-up level as its first inputs | 4.2 million runs, no finding |
+| `build/tests/levcheck ROM` (`make levcheck`, the Linux part) | Passes: the check still reads every level as the parser does |
 | The Windows client | `make -C weemitt studio-windows64`, `lib-windows64-sound` and `make packtool-windows` build, as the workflow runs them |
 | Glovebox, `cargo test --workspace` | All pass, with the new tests `reads_a_forge_level` and `reads_the_sample_packs_level`, and the click test's `.lev` import |
 | Glovebox on a saved level | `gbtool levxml` prints Pirates 3 as the Forge saved it: the turned platforms hold their SetActorRotation, and the four added objects come before EndLevelData |

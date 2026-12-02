@@ -961,8 +961,10 @@ fuzz-fla2: build/tests/fla2_fuzz
 fuzz-forge: build/tests/forge_fuzz
 	@mkdir -p build/fuzz-corpus-forge
 	build/tests/forge_fuzz -max_total_time=$(FUZZ_TIME) -max_len=600 build/fuzz-corpus-forge
-fuzz-forgelev: build/tests/forgelev_fuzz
+# The corpus starts with the test's made-up level, without objects and with one moved garib. It holds no game data.
+fuzz-forgelev: build/tests/forgelev_fuzz build/tests/forgelev_test
 	@mkdir -p build/fuzz-corpus-forgelev
+	build/tests/forgelev_test build/fuzz-corpus-forgelev/seed
 	build/tests/forgelev_fuzz -max_total_time=$(FUZZ_TIME) -max_len=3000 build/fuzz-corpus-forgelev
 fuzz-levcheck: build/tests/levcheck_fuzz
 	@mkdir -p build/fuzz-corpus-levcheck
