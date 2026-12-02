@@ -97,6 +97,10 @@ its model's name, and an enemy its name in the game ("Bovva", "Sneezy" and the o
 - A level saved from one of the game's own levels holds game data. It plays on the machine that has it and is
   never sent to a joiner. The sample pack is the base for a level to play with friends.
 - The game's counts are hidden in edit mode, and the compared hash holds the Forge's state.
+- Two checks of the build found 18 points. Their fixes are in [forge-stage2.md](forge-stage2.md), "After the second
+  verification": only enemies of the game's ordinary levels are added, a level of the game never travels however
+  much is added to it, an add stands on the ground, the palette stays open, and the pad saves with both bumpers
+  held.
 
 ## Stage 1's playtest list
 

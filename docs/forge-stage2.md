@@ -15,7 +15,8 @@ Terms used here, beside those of stage 1:
 
 ## What the build does
 
-- A palette adds platforms, enemies, garibs and pick-ups from what the level's banks hold.
+- A palette adds platforms, enemies, garibs and pick-ups from what the level's banks hold. It stays open after an
+  add.
 - The picked object can be copied, deleted and locked.
 - Each player's undo and redo cover adds and deletes.
 - Save writes the level as a g64coopdx level pack. The host plays it with `--pack` or the PACK bar.
@@ -75,8 +76,9 @@ An added object is made from the level file's own tokens, read by the parser's o
 | --- | --- |
 | The heap | 4 MiB stay free after the add, as the parser asks of a level file |
 | The block list | 64 blocks stay free (`JallocFreeBlocks`) |
+| The parser's blocks | The level's file with every add would still be read to its end. The parser stops a file at block 1,100 (`G64_PARSE_BLOCKS`) |
 | A platform's model | In the level's banks, with a mesh of 1 to 2,000 faces, and every sprite's texture there |
-| An enemy | Its type is 0 to 58, its model is in the banks, and the level has fewer than 30 enemies |
+| An enemy | Its type is on the list of plain enemies, its model is in the banks, and the level has fewer than 30 enemies |
 | A garib | Its type is 0 to 3, and its picture is loaded |
 | A pick-up | Its type is one the parser makes (not 7 or 9), its model is in the banks, and the level has fewer than 128 |
 | Refs | Fewer than 2,048 objects of the kind were made |
@@ -87,6 +89,49 @@ everyone.
 The palette (`G64ForgePalette`) lists only what is in the banks, and marks each row with whether it fits now. The
 window shows a row that doesn't fit dim, with a red dot. An add that the game refuses shows a red cross beside
 **Add** for two seconds.
+
+### Plain enemies
+
+An enemy can be added, copied and deleted only when its type is one that the game's ordinary levels place
+(`enemy_plain` in `g64forge.c`): 35 of the 59 types. The others belong to one level: a boss and its parts, the
+hub's chicken, the evil glove, the robots. Their code reads that level's own objects, and a level without them
+crashed the game on every machine. A boss level ends when its enemies are gone. `G64ForgeCanAdd` and
+`G64ForgeDelete` refuse the other types, whatever a message asks for.
+
+### The parser's blocks
+
+A saved level makes every added object again while its file is read. The parser stops a file once the game's list
+of memory blocks reaches block 1,100. The Forge counts the level's last static block when its file was read
+(`G64ForgeParsed`), and the calls of `JallocAlloc` that each add made (`g64JallocCalls`). An add is refused when the
+sum, with room for one more object, reaches the parser's limit. `G64ForgeSaveFits` gives the same answer for a save.
+Pirates 3 takes 177 more platforms.
+
+### The pirates' bonus level
+
+The pirates' bonus level gives each platform a shadow in its first frame and draws each platform's shadow in every
+frame (`DoPiratesBonus`, `shadow.c`). An added platform had none, and the draw read a null pointer. An add in that
+level now gives the platform its shadow as the level does.
+
+### The palette's platforms
+
+The level's banks hold every model of the level. The list of platforms (`palette_platforms`):
+
+- starts with the models that the level file's own platforms use;
+- then holds the banks' other models, the small ones before the large ones;
+- leaves out a model that the game finds by a name of its own (an enemy, a pick-up, a bullet, the sheet that fades
+  the picture; `G64GameObjectIds`), and a model that the level uses as ground, background, water or a cameo.
+
+Each row has a size class, 0 to 3, from the farthest corner of the model's mesh. Pirates 3 lists 30 models, where
+it listed 86.
+
+### Where an add stands
+
+`G64ForgeGround` walks a way in steps of 10 units and finds where it goes down through a floor, with the game's own
+look for the floor below a point (`Altitude`). The window asks it for the way from the camera along the view's
+middle, up to 1,500 units, and for the way from the picked object to the place beside it. The new object stands on
+the floor that the way met. Without one it stands at the way's end: 300 units ahead with nothing picked. A place
+under the level's water is raised over it. The function only reads, on the view's copy of the game. The place
+travels in the add's message.
 
 ## Deleting
 
@@ -100,7 +145,10 @@ A deleted object stays in the game's lists and in memory, with its ref. An undo 
 | Pick-up | Out of the draw list. Not active | Drawn and active again |
 
 - Only what stage 1 lets a player move can be deleted. A platform with a tag can't: a puzzle may name it.
-- An enemy that holds a glove or a ball can't be deleted.
+- An exit can't be deleted. The game's exits take players out whether they are drawn or not, and the hub's wells
+  have a second exit at the same place that no edit can change.
+- An enemy that holds a glove or a ball can't be deleted. Neither can an enemy that is not a plain one ("Plain
+  enemies" above).
 - A restart of the level's enemies, a puzzle that adds an enemy and a puzzle that drops a group of garibs leave
   deleted ones out.
 
@@ -155,6 +203,12 @@ What is checked, on the player's machine before it sends, by the host's parser, 
   edit came after.
 - An edit that the game didn't carry out takes its version back, as in stage 1.
 - An add that the game refused leaves no step.
+- An add's step names no object until the host's answer names the one that the game made. Before, the step held
+  what to make in the object's place, and the answer about another object with that number marked it as changed.
+- The undo or redo of a step on a locked object is not sent, and the step stays. The window reads the lock in the
+  game. When the lock comes between the press and the game's frame, the game does nothing and the host answers
+  "nothing done": the step stays then too (`g64_forge_client_forget` ends a step whose object is gone). A step
+  leaves the history only when another player changed its object, or when the host refused the message.
 
 ## The hash
 
@@ -170,7 +224,8 @@ add on one machine alone: each gives another number.
 `src/client/forgelev.c` writes the level file. `forge_save` in `src/client/netplay.c` makes the pack.
 
 - The base is the level's own file: the session's pack's `level.lev` in the pack's level, else the ROM's level
-  file.
+  file. The level is the one that the game runs (`G64Level`): a bonus level's game goes on to another level by
+  itself.
 - The writer changes only what an edit changed:
 
   | Object | Change in the file |
@@ -186,8 +241,10 @@ add on one machine alone: each gives another number.
 
 - A level without edits comes back with the same bytes.
 - Objects that the game changed by itself are written as the level's file has them.
-- The writer fails when an edited object names no token of its kind, when a place is no number, or when a deleted
-  platform's token decides what a later token means. The result must pass the structure check (`levcheck.h`).
+- The writer fails when an edited object names no token of its kind, when two objects name one token, when a place
+  is no number, or when a deleted platform's token decides what a later token means. The result must pass the
+  structure check (`levcheck.h`).
+- The save is refused when the parser would stop the level's file ("The parser's blocks" above).
 - The pack then passes the check for packs from a host, and the check of the level's object ids against the
   level's banks.
 - The save reads the game's own state, before the view shows the picked object where the player holds it. A picked
@@ -210,6 +267,21 @@ that level. `g64_pack_rom_derived` finds such a file, and `g64_pack_may_send` re
 pack to a joiner. It plays on the machine that has it. A pack saved from a pack that holds no game data, such as
 the sample pack, travels as before.
 
+The rule counts the ROM level's tokens that place something and that the file holds byte for byte:
+
+| The ROM's level | The file is made from it when it holds |
+| --- | --- |
+| Any | 16 of its tokens or more (`G64_PACK_DERIVED_MIN`) |
+| One with few tokens (levels 46 and 47 have 10 and 12) | 3 of its tokens or more, and a third of them or more |
+
+What else the file holds does not count. The first rule also asked that the shared tokens were half of the file's
+own: 786 added objects then made Pirates 3 a level that could be sent. The sample pack shares 2 tokens with most
+levels of the ROM, and 7 at most with 500 garibs added.
+
+On HOST GAME, a pack that never travels has its name in orange on the PACK bar, and START is gray. SOLO plays it,
+and starts in its level. `--pack` on the command line still hosts with it: a joiner who has the same folder plays,
+and any other joiner is refused.
+
 ## Glovebox
 
 - `level::lev_xml` turns a level file into XML. It reads a LANDROT after a platform as the platform's turn
@@ -225,38 +297,51 @@ Stage 1's controls stay. These are new.
 
 | Action | Two-stick pad | Keyboard and mouse |
 | --- | --- | --- |
-| Open or close the palette | Click the right stick; B closes it | F, or **Add** in the panel |
+| Open or close the palette | Click the right stick; B closes it | F, or **Add** in the panel; Esc closes it |
 | The palette's kind | D-pad left, right | Left, Right, or click the kind's picture |
 | The palette's row | D-pad up, down | Up, Down |
 | Add the chosen thing | A | Enter, or click the row |
 | Add a copy of the picked object | Y, with the palette open | C, or **Copy** |
 | Delete the picked object | X, with the palette open | Delete, or **Delete** |
 | Lock or unlock the picked object | Click the left stick, with the palette closed | L, or **Lock** |
-| Save | Click the left stick, with the palette open | Ctrl+S, or **Save** |
+| Save | Hold LB and RB together for one second, with the palette open | Ctrl+S, or **Save** |
 
 - With the palette open, the pad's D-pad, A, B, X and Y belong to the palette. Undo, redo, the orbit's distance,
   snap, reset and the turn wait until it is closed.
-- An added object stands beside the picked object, to the camera's right. With nothing picked it stands 300 units
-  ahead of the camera. It is picked at once.
+- The palette stays open after an add. F, B or Esc closes it.
+- Esc ends the typing in a field first, then closes the palette, and only then opens the menu.
+- The pad's save is a hold of both bumpers. With the palette open the bumpers turn nothing, and the two together
+  fly nowhere. A click of the left stick with the palette open does nothing.
+- An added object stands beside the picked object, to the camera's right. With nothing picked it stands where the
+  middle of the view meets the ground, or 300 units ahead of the camera. It is picked at once, and the orbit backs
+  out until the camera is outside the model.
 - A copy takes its model's kind, type and turn.
 - Enter and the arrows give the game no button while the palette is open.
+- While a field of the panel has the keyboard, no key is the game's, the menu's or the chat's.
 
 What the window shows:
 
 - The palette's four tabs are the kinds' pictures. The open tab has an orange frame.
 - A row that doesn't fit now is dim, with a red dot.
-- A red cross beside **Add** for two seconds: an add, a copy, a delete or a lock was refused.
+- The platforms' rows: the models of the level's own platforms, a line, then the banks' other models. One to four
+  small blocks at a row's right show the model's size. The list is up to 16 rows tall.
+- A red cross for two seconds beside the button that was refused: **Add**, **Copy**, **Delete** or **Lock**. A
+  refused delete leaves the object picked. **Copy** is dim while a copy would not fit.
+- A red cross beside **Undo** and **Redo**, and a red ring round the object: an undo or a redo was refused.
 - A yellow padlock beside the picked object's name, and a yellow **Lock** button: a player locked it. A small
   padlock in the kind's color marks a locked object in the picture.
 - A green check mark beside **Save** for two seconds: the pack was written. A red cross: it wasn't.
-- With a pad, each row shows its button.
+- An orange sheet with an arrow down onto it, beside **Save**: a saved pack has this name, and a save writes over
+  it.
+- With a pad, each row shows its button. **Save** shows LB, RB and a ring that fills while they are held.
+- The marks of objects are drawn inside the picture only, and not under the panel.
 
 ## Strings
 
 New strings of the Forge's panel:
 
 - Buttons and labels: "Add", "Copy", "Delete", "Lock", "Save", "Name".
-- The pad's marks: "RS", "LS", "A", "B". ("X" and "Y" were there.)
+- The pad's marks: "RS", "LS", "A", "B". ("X", "Y", "LB" and "RB" were there.)
 - The garibs' types, in the palette and as a picked garib's name: "Garib", "Bang", "Extra life", "Mad garib".
 - The pick-ups' types: "Stun", "Death", "Frog", "Suction", "Hercules", "Speed up", "Rotor blades", "Bowling ball",
   "Power ball", "Ball bearing", "Beach ball", "Snowball", "Crystal ball", "Boomerang ball", "Vanish ball".
@@ -265,54 +350,104 @@ New strings of the Forge's panel:
 The palette's platforms show their models' names from the player's ROM, and its enemies the names of stage 1.
 
 Icons, not strings: the four kinds' pictures as tabs, the red dot, the red cross, the green check mark, the yellow
-padlock, the D-pad with two arms lit.
+padlock, the D-pad with two arms lit, the size blocks, the line in the platforms' list, the orange sheet with an
+arrow, the ring that fills, the orange name and the gray START on HOST GAME.
 
 Glovebox's Import XML dialog, changed texts:
 
-- "The editor reads and checks the file. It must be libgarib level XML, or a level file (.lev) such as a g64coopdx
-  pack's level.lev. Anything unknown is refused."
 - The file filter "Level XML or .lev".
 - "or drop an .xml or .lev file on the window"
 - New: "The level file couldn't be read: " and the reader's message.
 
+The dialog's first paragraph reads as before stage 2.
+
+After the second verification no string was added to a window. One was removed: the Esc menu's line "Esc: close the
+menu. The game goes on for everyone." (g64coopdx's, from before the Forge). The mark "LS" no longer stands beside
+**Save**: "LB" and "RB" do. Scripts have one more function, `game.level_garibs()`.
+
 The log lines, for tests only: `forge: palette open`, `forge: palette closed`, `forge: add WHAT at X Y Z`,
 `forge: added REF`, `forge: copy REF at X Y Z`, `forge: delete REF`, `forge: OP REF done`, `forge: OP refused (N)`,
 `forge: add refused here`, `forge: copy refused here`, `forge: delete refused here`,
-`forge: saved "NAME" to DIR (N changes, M bytes)`, `forge: not saved: WHY`.
+`forge: saved "NAME" to DIR (N changes, M bytes)`, `forge: not saved: WHY`, `forge: undo refused here: REF is locked`,
+`forge: redo refused here: REF is locked`, and with `G64_TEST_FORGE_PANEL` set, `forge: name field at X Y`.
 
 ## Test results
 
-Run on 2 December 2026, on Linux, with the ROM.
+Run on 2 December 2026, on Linux, with the ROM, after the fixes of the second verification.
 
 | Test | Result |
 | --- | --- |
 | `make regress` | 0 of 49 runs differ from the baseline |
-| `make test` | All pass. `forge_test`: 66 checks. `forgelev_test`: 12 checks |
-| `build/tests/forge ROM` (`make forge`, the Linux part) | 104 checks pass |
-| Its stage 2 run, two players and a late joiner | 2,990 frames confirmed by each of 3 players, 0 desyncs, 650 hash checks, 0 mismatches |
-| Its save run | 48 of 48 levels come back with the same bytes. 2,961 objects name their own token and stand where it says. Pirates 3 with 11 changes is written, passes the checks, plays from the saved file with every object where the edits left it, and comes back the same when saved again |
-| `tests/rom/forge_window.py` (`make forgewindow`) | 64 checks pass: the keys, the pad, the saved pack played, a host with a joiner through a local lobby, and which packs travel: the host sends the sample pack and a Forge save of it, and the joiner plays; it does not send a Forge save of the game's hub |
+| `make test` | All pass. `forge_test`: 68 checks. `forgelev_test`: 13 checks |
+| `build/tests/forge ROM` (`make forge`, the Linux part) | 117 checks pass |
+| Its stage 2 run, two players and a late joiner | 2,990 frames confirmed by each of 3 players, 0 desyncs, 0 hash mismatches |
+| Its save run | 48 of 48 levels come back with the same bytes. Pirates 3 with 11 changes is written, passes the checks, plays from the saved file with every object where the edits left it, and comes back the same when saved again |
+| Its safety run | The hub's chicken and the evil glove are not offered, and an add of one sent to the host does nothing. Boss level 40's 2 enemies can't be deleted. None of the exits of levels 6, 7 and 23 can be deleted. Pirates 3 takes 177 more platforms, then the game refuses, and the save with them plays from its file |
+| Its travel run | None of the ROM's 48 levels may be sent with 1 or with 2,000 garibs added. Pirates 3 with half of its objects moved, and with all 123 that can be moved, is still made from level 22. The sample pack's level may be sent as it is, and with 500 garibs added |
+| `make forgesweep`, every row of the palette in every level | 191 checks pass. 1,698 rows are added in the levels where edit mode starts, with a playing glove beside them: the game plays on for 600 frames, no machine differs, and 45 saves with the adds play from their files with the objects that the edited game had. No run stops the program |
+| `tests/rom/forge_window.py` (`make forgewindow`) | 78 checks pass: the keys, the pad, the saved pack played, the refusals, a name with a y, an add on the ground, a host with a joiner through a local lobby, the PACK bar's mark, and which packs travel |
 | `build/tests/instances ROM` | 121 checks pass, with the sample pack still sent to a joiner |
-| `tests/rom/startscreen.py` | 37 checks pass |
-| `fuzz-forge`, 90 seconds | 7.6 million runs, no finding |
-| `fuzz-forgelev`, 90 seconds, from the test's made-up level as its first inputs | 4.2 million runs, no finding |
+| `tests/rom/startscreen.py` | 37 checks. One of them, "Leave, then Yes, closes the program", failed in 2 of 3 whole runs here and passed in 5 of 6 runs of its round alone, also with the sample pack's script as it was. It holds keys for 0.2 seconds at 20 frames a second |
+| `fuzz-forge`, 5 minutes | 14.6 million runs, no finding |
+| `fuzz-forgelev`, 5 minutes, twice | 21.0 and 26.0 million runs, no finding. The checker's crash file passes |
 | `build/tests/levcheck ROM` (`make levcheck`, the Linux part) | Passes: the check still reads every level as the parser does |
 | The Windows client | `make -C weemitt studio-windows64`, `lib-windows64-sound` and `make packtool-windows` build, as the workflow runs them |
 | The workflow `forge.yml` on the branch's head | The Windows and the Linux job pass |
-| Glovebox, `cargo test --workspace` | All pass, with the new tests `reads_a_forge_level` and `reads_the_sample_packs_level`, and the click test's `.lev` import |
-| Glovebox on a saved level | `gbtool levxml` prints Pirates 3 as the Forge saved it: the turned platforms hold their SetActorRotation, and the four added objects come before EndLevelData |
+| Glovebox, `cargo test --workspace` | 257 tests pass |
 
 The two-player test of adds, deletes, locks and undo is in `g64coopdx/tests/rom/forge.c`, where stage 1's is, and
 not in `instances.c`.
 
-The palette in Pirates 3 offers 86 platforms, 15 enemies, 4 garibs and 9 pick-ups.
+The palette in Pirates 3 offers 30 platforms, 12 enemies, 4 garibs and 9 pick-ups.
+
+### What the sweep found about levels
+
+| Levels | What happens |
+| --- | --- |
+| 14, 29, 39 | The game takes the players on to another level by itself before an edit can start |
+| 43, 44, 45 | Edit mode does not start |
+| 19, 34, 46, 47 | The game leaves the level by itself after a while. The rows are tried as far as each run goes |
+
+A bonus level's game goes on to level 42 when the bonus ends. The players are then in level 42, and a save there
+is a save of level 42.
+
+## After the second verification
+
+Two checks of stage 2 found 18 points. These are the changes, by the place in this file that says more.
+
+| Point | Change | Where |
+| --- | --- | --- |
+| Adds that stopped the program | Only plain enemies are added. A platform in the pirates' bonus level gets its shadow. The sweep tests every row | "Plain enemies", "The pirates' bonus level" |
+| A save of a ROM level travelled with enough adds | The rule counts the ROM level's tokens | "A saved level of the game never travels" |
+| More built than the parser loads | The adds' blocks are counted, and the save asks too | "The parser's blocks" |
+| A deleted exit still took players out; a boss level ended | Exits and the enemies that are not plain can't be deleted | "Deleting" |
+| The level writer wrote past a buffer | One change for each token | "Saving" |
+| An add's step was marked by another object's answer | The step names no object until the answer | "Undo and redo" |
+| The letter y in the name opened the chat | A field keeps the keyboard | "Controls" |
+| The undo of a locked object's step lost the step | The step stays | "Undo and redo" |
+| A refused delete dropped the pick; one cross for all | The pick stays; the cross stands beside its button | "Controls" |
+| An add under the ground | The add stands on the floor that the view's middle meets | "Where an add stands" |
+| The platforms' list | The level's own first, helpers left out, a size mark, a taller list | "The palette's platforms" |
+| Nothing showed that a pack stays on this machine | An orange name and a gray START on HOST GAME; SOLO starts in the pack's level | "A saved level of the game never travels" |
+| Marks outside the picture | Clipped to the picture, none under the panel | "Controls" |
+| Save on the stick's click | Both bumpers held for a second; a mark for a save that writes over a pack | "Controls" |
+| The palette closed after each add | It stays open; Esc closes it | "Controls" |
+| A line of advice in the Esc menu | Removed | "Strings" |
+| Glovebox's Import XML paragraph | As before stage 2 | "Strings" |
+| The garibs' count against the sample pack's message; the camera inside a model | The script reads the level's count (`game.level_garibs`); the orbit backs out | "Controls" |
 
 ## What is left
 
 | Left | Why |
 | --- | --- |
 | No Windows program was run | Wine crashes in this container. The Windows client builds. `make forge` and `make test-windows` compare Linux and Windows output on a machine where Wine runs |
-| A saved level of the game can't be played with friends | It holds game data, which never travels. A joiner would need the same folder. The canvas level of stage 5 gives a base without game data |
+| A saved level of the game can't be played with friends | It holds game data, which never travels. The canvas level of stage 5 gives a base without game data |
+| A host started with `--pack` and a pack that stays on its machine | A joiner without the folder reads "the host plays with another level pack, or with none". HOST GAME no longer starts such a game |
+| A moved exit | The hub's wells have a second exit that no edit can change. It stays at the old place |
+| A new platform stands with its model's middle on the floor | Some models then stand half in the ground. The player lifts them |
+| The platforms' list holds the ground of the world's other levels | The game has no list of what is a platform. They come last, with the largest size mark |
+| Keg, Sneezy and the big fish are not offered | No ordinary level of the game places them, so nothing shows that they run alone |
+| A step is lost when the host refuses or never answers its undo | As in stage 1. Only a lock keeps the step |
 | A copy takes only the kind, the type and the turn | A copied enemy rests, and a copied path platform stands still. Copying a path or a script means writing them back as tokens |
 | An added enemy only rests | Glovebox has a ready script for each enemy type. They are not in the game |
 | A platform with a tag can't be deleted | A puzzle of the level may name it. The save would have to take the puzzle out too |
@@ -323,6 +458,7 @@ The palette in Pirates 3 offers 86 platforms, 15 enemies, 4 garibs and 9 pick-up
 | Glovebox's Export level pack refuses a turned platform | Its rule says only the game mod turns a platform. g64coopdx now does too |
 | No hash test that flips a bit on one machine of a session | A machine's game is loaded again from its confirmed state. The test checks that each kind of edit changes the hash, and that honest runs give no mismatch |
 | The other player sees nothing of an editor's camera | As in stage 1 |
+| The start screen test's "Leave, then Yes" | It fails in some runs on this machine. Its keys are held for a fifth of a second |
 
 ## What to try in the playtest
 
@@ -337,4 +473,7 @@ Use the sample pack (HOST GAME, PACK: Garib Island) when you want to play the sa
 7. Type a name and save. Leave the game. Host again with the saved pack on the PACK bar.
 8. Open the saved pack's `level.lev` in Glovebox, with Import XML.
 9. Add things until a row turns dim, or the red cross shows.
-10. Try all of it with the pad too.
+10. Try all of it with the pad too. Save with both bumpers held.
+11. Lock an object you moved, press undo, unlock it, press undo again.
+12. Type a name with a y in it. Save twice: the orange mark shows before the second save.
+13. On HOST GAME, choose a save of one of the game's levels on the PACK bar: START is gray, SOLO plays it.
