@@ -348,6 +348,18 @@ int main(int argc, char **argv) {
         levSize = keep;
         make_level();
     }
+    /* The list names one platform's token two and three times, each with a move and a turn. */
+    for (i = 0; i < 3; i++) {
+        objs[i] = object(G64_FORGE_PLATFORM, atPlatA, G64_FORGE_EDITED, 10, 20, 30);
+        objs[i].qy = 0.70710678f;
+        objs[i].qw = 0.70710678f;
+    }
+    ok = g64_forge_level_write(lev, levSize, objs, 2, fake_tokens, &out, &n, &changes) != NULL && out == NULL;
+    ok &= g64_forge_level_write(lev, levSize, objs, 3, fake_tokens, &out, &n, &changes) != NULL && out == NULL;
+    objs[1] = object(G64_FORGE_GARIB, atGarib1, G64_FORGE_DELETED, 0, 0, 0);
+    objs[2] = object(G64_FORGE_GARIB, atGarib1, G64_FORGE_EDITED, 1, 2, 3);
+    ok &= g64_forge_level_write(lev, levSize, objs + 1, 2, fake_tokens, &out, &n, &changes) != NULL && out == NULL;
+    check(ok, "a list that names one token for two or three objects is refused");
     g64_forge_folder_name("My  Jump Course #2!", name, sizeof name);
     ok = strcmp(name, "my-jump-course-2") == 0;
     g64_forge_folder_name("../..\\x", name, sizeof name);

@@ -49,6 +49,8 @@
 #define G64_FORGE_COORD 100000.0f
 #define G64_FORGE_KINDS 4
 #define G64_FORGE_INDEXES 4096
+/* A ref that names no object: its kind is none of the four. */
+#define G64_FORGE_NO_REF 0xFFFF
 #define G64_FORGE_MSG_MAX 22
 #define G64_FORGE_ACK_SIZE 9
 #define G64_FORGE_EVENT_MAX 16
@@ -129,7 +131,7 @@ uint16_t g64_forge_host_version(const g64_forge_host *h, uint16_t ref);
 typedef struct {
     uint32_t id;
     uint8_t op; /* G64_FORGE_MOVE, G64_FORGE_TURN, G64_FORGE_ADD or G64_FORGE_DELETE */
-    uint16_t ref; /* an add's is the object it made, once the host has answered */
+    uint16_t ref; /* an add's is the object it made, once the host has answered; G64_FORGE_NO_REF before */
     float before[3], after[3];
     uint16_t version; /* the object's version after this player's last edit of the step */
     uint8_t stale;    /* another player changed the object after this step: it can't be undone or done again */

@@ -25,6 +25,7 @@ typedef struct {
     int token;
     uint8_t mode; /* the mode after the tokens before this one */
     uint8_t drop;
+    uint8_t edited; /* an object of the list has changed this token: a second one is refused */
     /* Bytes that come right after this token in the new file: a LANDROT or a POS for a platform. */
     uint8_t extra[32];
     uint8_t extraSize;
@@ -202,6 +203,8 @@ static const char *write_platform(toks *w, uint8_t *work, size_t i, const G64For
         tok *t = &w->t[i];
         uint8_t place[14];
         uint8_t had = t->extraSize;
+        if (had > sizeof place)
+            return "a platform has two changes";
         memcpy(place, t->extra, had);
         t->extra[0] = 0;
         t->extra[1] = T_LANDROT;
@@ -295,6 +298,12 @@ const char *g64_forge_level_write(const uint8_t *lev, size_t n, const G64ForgeOb
             goto fail;
         }
         i = (size_t)ti;
+        /* Each object has its own token. A list that names one token twice is not the game's. */
+        if (w.t[i].edited) {
+            why = "two edited objects name one token";
+            goto fail;
+        }
+        w.t[i].edited = 1;
         changed++;
         if (obj->state & G64_FORGE_DELETED) {
             w.t[i].drop = 1;

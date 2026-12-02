@@ -627,6 +627,31 @@ static void adds_and_deletes(void) {
              !g64_forge_client_delete(&a, 0x7000) && a.undoCount == 2 && !g64_forge_client_busy(&a);
         check(ok, "an add or a delete that the host would refuse is not queued");
     }
+    {
+        /* A queued add of the palette's thing number 5 (what 0x0005), while another player changes the platform
+           with ref 0x0005: the answer about the platform must not mark the add's step. */
+        int before = a.undoCount;
+        g64_forge_client_edit(&a, G64_FORGE_MOVE, 0x0005, p0, p1);
+        g64_forge_client_close(&a);
+        pump(&a, 1);
+        g64_forge_client_edit(&b, G64_FORGE_MOVE, 0x0005, p0, p1);
+        g64_forge_client_close(&b);
+        pump(&b, 2);
+        g64_forge_client_edit(&a, G64_FORGE_MOVE, 0x0005, p1, p0);
+        g64_forge_client_close(&a);
+        hostMade = 0x0096;
+        ok = g64_forge_client_add(&a, 0x0005, at) && a.undo[a.undoCount - 1].ref == G64_FORGE_NO_REF;
+        pump(&a, 1);
+        ok &= a.undo[a.undoCount - 2].stale == 0 && a.undo[a.undoCount - 3].stale == 1 &&
+              a.undo[a.undoCount - 1].stale == 0;
+        pump(&a, 1);
+        ok &= a.undoCount == before + 3 && a.undo[a.undoCount - 1].ref == 0x0096 && a.undo[a.undoCount - 1].stale == 0;
+        a.undoResult = -1;
+        ok &= g64_forge_client_undo(&a);
+        pump(&a, 1);
+        ok &= a.undoResult == G64_FORGE_DONE && sent.edit.op == G64_FORGE_DELETE && sent.edit.ref == 0x0096;
+        check(ok, "an add that waits is not marked by another object's answer, and its undo deletes what it made");
+    }
     g64_forge_host_free(hostFor);
 }
 

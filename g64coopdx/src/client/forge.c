@@ -430,7 +430,9 @@ static g64_forge_out *one_step(g64_forge_client *c, int op, uint16_t ref, const 
         s = push_step(c->undo, &c->undoCount);
         s->id = c->nextId++;
         s->op = (uint8_t)op;
-        s->ref = ref;
+        /* An add's ref in the message is what to make, not an object. Its step names no object until the host
+           says which one the game made: another object's answer must not mark it. */
+        s->ref = op == G64_FORGE_ADD ? G64_FORGE_NO_REF : ref;
         s->pending = 1;
         if (at)
             memcpy(s->after, at, sizeof s->after);
@@ -546,7 +548,7 @@ static int undoing(const g64_forge_client *c) {
 
 static int queue_undo(g64_forge_client *c, g64_forge_step *s, int kind) {
     g64_forge_out *o;
-    if (s->pending || undoing(c))
+    if (s->pending || undoing(c) || (s->ref >> 12) >= G64_FORGE_KINDS)
         return 0;
     if (s->stale) {
         /* Another player changed the object between this step and a later edit of this player's: the step leaves
