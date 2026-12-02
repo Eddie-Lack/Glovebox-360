@@ -111,6 +111,8 @@ uint16_t g64_forge_host_version(const g64_forge_host *h, uint16_t ref);
 #define G64_FORGE_HISTORY 64
 #define G64_FORGE_WAITING 8
 #define G64_FORGE_RESEND 10
+/* Sends of one edit before it counts as refused: 600 game frames. The host answers when the edit's frame is final. */
+#define G64_FORGE_TRIES 60
 
 typedef struct {
     uint32_t id;
@@ -131,7 +133,7 @@ typedef struct {
 
 typedef struct {
     uint16_t seq;
-    int flying, since;
+    int flying, since, tries;
     g64_forge_out flight;
     g64_forge_out waiting[G64_FORGE_WAITING];
     int waitingCount;
@@ -166,6 +168,8 @@ int g64_forge_client_busy(const g64_forge_client *c);
 /* Once per game frame: writes the message to send now into out (G64_FORGE_MSG_MAX bytes) and returns its size, or
    0 for none. instance is the player's instance now. */
 size_t g64_forge_client_tick(g64_forge_client *c, uint8_t instance, uint8_t *out);
+/* The edit on its way counts as refused: it could not be sent, or the host never answered. */
+void g64_forge_client_fail(g64_forge_client *c);
 /* An acknowledgment from the host. Returns 1 when it answered the edit on its way. */
 int g64_forge_client_ack(g64_forge_client *c, const g64_forge_ack *a);
 

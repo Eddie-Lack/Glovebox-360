@@ -3911,13 +3911,46 @@ s32 G64ForgePark(s32 player) {
     return ok;
 }
 
+/* Where a player who leaves edit mode at a place comes back (Altitude, the game's own look for the floor below a
+   point). Over a floor within FORGE_FALL below: just above that floor. Under a floor within FORGE_FALL above (the edit
+   camera went through it): on that floor. Otherwise, over nothing: where the player was parked. */
+#define FORGE_FALL 1500.0f
+#define FORGE_ABOVE_FLOOR 30.0f
+static void forge_landing(Vec3 *at, const Vec3 *parkedAt) {
+    Vec3 p = *at;
+    Vec3 *floor;
+    Platform *plat;
+    f32 a = Altitude(&p, &floor, &plat, NULL);
+    if (a >= 0.0f && a < FORGE_FALL) {
+        if (a > FORGE_ABOVE_FLOOR)
+            at->y = p.y - a + FORGE_ABOVE_FLOOR;
+        return;
+    }
+    p.y = at->y + FORGE_FALL;
+    a = Altitude(&p, &floor, &plat, NULL);
+    if (a >= 0.0f && a < FORGE_FALL) {
+        at->y = p.y - a + FORGE_ABOVE_FLOOR;
+        return;
+    }
+    *at = *parkedAt;
+}
+
 s32 G64ForgeUnpark(s32 player, f32 x, f32 y, f32 z) {
     s32 i = slot_of(player);
-    Vec3 d;
+    Vec3 d, at, parkedAt;
     if (i < 0 || !G64ForgeParked(player) || (i > 0 && !slot_used(i)))
         return 0;
     if (i > 0)
         swap_slot((G64Slot *)slots[i]);
+    at.x = x;
+    at.y = y;
+    at.z = z;
+    parkedAt = hand.pos;
+    parkedAt.y -= G64_FORGE_PARK_LIFT;
+    forge_landing(&at, &parkedAt);
+    x = at.x;
+    y = at.y;
+    z = at.z;
     d.x = x - hand.pos.x;
     d.y = y - hand.pos.y;
     d.z = z - hand.pos.z;

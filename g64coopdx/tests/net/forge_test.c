@@ -116,6 +116,28 @@ static void messages(void) {
     check(ok, "forgeack is 7 bytes and reads back the same; an unknown result is refused");
 }
 
+/* Player p goes into edit mode on the host with seq: the game carries the enter out at frame. */
+static int host_enter(g64_forge_host *h, int p, uint16_t seq, uint32_t frame) {
+    g64_forge_msg m = message(G64_FORGE_ENTER, 0, 0, 0, 0);
+    g64_forge_reply r;
+    g64_forge_edit e;
+    m.seq = seq;
+    if (g64_forge_host_receive(h, p, &m, &r) || !g64_forge_host_next(h, &e) || e.player != p)
+        return 0;
+    g64_forge_host_placed(h, frame);
+    return g64_forge_host_final(h, frame, 1, &r) && r.to == p && r.ack.result == G64_FORGE_DONE;
+}
+
+/* A host whose players 1 and 2 edit; their next seq must be above 0. */
+static g64_forge_host *editing_host(void) {
+    g64_forge_host *h = g64_forge_host_new(3);
+    if (h && (!host_enter(h, 1, 0, 1) || !host_enter(h, 2, 0, 2))) {
+        g64_forge_host_free(h);
+        return NULL;
+    }
+    return h;
+}
+
 static void host_side(void) {
     g64_forge_host *h = g64_forge_host_new(3);
     g64_forge_msg m = message(G64_FORGE_MOVE, 5, 1, 2, 3), other;
@@ -131,6 +153,11 @@ static void host_side(void) {
           "an edit for another instance is dropped");
     check(!g64_forge_host_receive(h, 16, &m, &r) && !g64_forge_host_receive(h, -1, &m, &r),
           "an edit from a player number out of range is dropped");
+    ok = g64_forge_host_receive(h, 1, &m, &r) && r.ack.result == G64_FORGE_REFUSED && !g64_forge_host_next(h, &e) &&
+         g64_forge_host_version(h, 5) == 0;
+    check(ok, "a move from a player who isn't in edit mode is refused and leaves the object's version");
+    g64_forge_host_drop(h, 1);
+    check(host_enter(h, 1, 1, 10) && host_enter(h, 2, 1, 11), "players 1 and 2 go into edit mode");
     ok = !g64_forge_host_receive(h, 1, &m, &r) && g64_forge_host_next(h, &e) && e.player == 1 && e.ref == 5 &&
          g64_forge_host_version(h, 5) == 1;
     /* The same message again, and another one while the first waits: neither is queued. */
@@ -151,7 +178,7 @@ static void host_side(void) {
           r.ack.version == 1 && r.ack.instance == 3;
     g64_forge_host_placed(h, 41);
     ok &= !g64_forge_host_next(h, &e);
-    ok &= g64_forge_host_final(h, 41, 0, &r) && r.to == 2 && r.ack.seq == 100 && r.ack.result == G64_FORGE_NOTHING &&
+    ok &= g64_forge_host_final(h, 41, 1, &r) && r.to == 2 && r.ack.seq == 100 && r.ack.result == G64_FORGE_DONE &&
           r.ack.version == 2;
     check(ok, "edits go on frames in the order they came, and each is answered with what the game did");
     ok = g64_forge_host_receive(h, 1, &m, &r) && r.to == 1 && r.ack.seq == 7 && r.ack.result == G64_FORGE_DONE;
@@ -173,6 +200,11 @@ static void host_side(void) {
     ok &= !g64_forge_host_receive(h, 2, &other, &r) && g64_forge_host_next(h, &e) && e.player == 2 &&
           g64_forge_host_version(h, 5) == 3;
     check(ok, "an undo of an object that someone else changed since is refused; the newest edit's undo is taken");
+    /* The game doesn't carry that undo out (a locked object): the version goes back, and the answer says so. */
+    g64_forge_host_placed(h, 42);
+    ok = g64_forge_host_final(h, 42, 0, &r) && r.to == 2 && r.ack.result == G64_FORGE_NOTHING && r.ack.version == 2 &&
+         g64_forge_host_version(h, 5) == 2;
+    check(ok, "an edit the game didn't carry out leaves the object's version as it was");
     g64_forge_host_drop(h, 2);
     m = message(G64_FORGE_ENTER, 0, 0, 0, 0);
     m.seq = 500;
@@ -183,6 +215,8 @@ static void host_side(void) {
         /* Sixteen players at once: one waiting edit each, in order. */
         int p, n = 0;
         g64_forge_host *big = g64_forge_host_new(3);
+        for (p = 0; p < 16; p++)
+            host_enter(big, p, 0, 500u + (uint32_t)p);
         for (p = 15; p >= 0; p--) {
             m = message(G64_FORGE_MOVE, (uint16_t)p, 0, 0, 0);
             g64_forge_host_receive(big, p, &m, &r);
@@ -228,7 +262,7 @@ static void player_side(void) {
     float p0[3] = {0, 0, 0}, p1[3] = {1, 0, 0}, p2[3] = {2, 0, 0}, p3[3] = {3, 0, 0}, q0[3] = {0, 1, 0}, q[3] = {1, 0, 0};
     size_t n;
     int i, sends = 0, ok;
-    hostFor = g64_forge_host_new(3);
+    hostFor = editing_host();
     g64_forge_client_reset(&a);
     g64_forge_client_reset(&b);
     /* One edit on its way at a time, sent again every G64_FORGE_RESEND frames until its answer comes. */
@@ -265,7 +299,7 @@ static void player_side(void) {
     check(ok, "an undo waits for its step's answer, and one undo goes at a time");
     g64_forge_client_reset(&a);
     g64_forge_host_free(hostFor);
-    hostFor = g64_forge_host_new(3);
+    hostFor = editing_host();
     g64_forge_client_edit(&a, G64_FORGE_MOVE, 5, p0, p1);
     g64_forge_client_close(&a);
     pump(&a, 1);
@@ -291,7 +325,7 @@ static void player_side(void) {
         g64_forge_client c;
         g64_forge_host *keep = hostFor;
         int u;
-        hostFor = g64_forge_host_new(3);
+        hostFor = editing_host();
         g64_forge_client_reset(&c);
         g64_forge_client_edit(&c, G64_FORGE_MOVE, 9, p0, p1);
         g64_forge_client_close(&c);
@@ -366,7 +400,7 @@ static void player_side(void) {
     /* The history keeps the newest 64 steps. */
     g64_forge_client_reset(&a);
     g64_forge_host_free(hostFor);
-    hostFor = g64_forge_host_new(3);
+    hostFor = editing_host();
     for (i = 0; i < 70; i++) {
         g64_forge_client_edit(&a, G64_FORGE_MOVE, (uint16_t)(100 + i), p0, p1);
         g64_forge_client_close(&a);
@@ -374,6 +408,65 @@ static void player_side(void) {
     }
     check(a.undoCount == G64_FORGE_HISTORY && a.undo[0].ref == 106 && a.undo[63].ref == 169,
           "the history keeps the newest 64 steps");
+    {
+        /* Player 3 plays and sends a move of an object that player 1 moved: it changes nothing, and player 1's undo
+           still goes through. */
+        g64_forge_client c;
+        g64_forge_host_free(hostFor);
+        hostFor = editing_host();
+        g64_forge_client_reset(&a);
+        g64_forge_client_reset(&c);
+        g64_forge_client_edit(&a, G64_FORGE_MOVE, 30, p0, p1);
+        g64_forge_client_close(&a);
+        pump(&a, 1);
+        g64_forge_client_edit(&c, G64_FORGE_MOVE, 30, p1, p2);
+        g64_forge_client_close(&c);
+        pump(&c, 3);
+        ok = c.undoCount == 0 && g64_forge_host_version(hostFor, 30) == 1;
+        a.undoResult = -1;
+        ok &= g64_forge_client_undo(&a);
+        pump(&a, 1);
+        check(ok && a.undoResult == G64_FORGE_DONE, "a player who isn't editing can't block another player's undo");
+        /* The game refuses player 1's move (a locked object): the version stays, and the next undo is taken. */
+        g64_forge_host_free(hostFor);
+        hostFor = editing_host();
+        g64_forge_client_reset(&a);
+        g64_forge_client_edit(&a, G64_FORGE_MOVE, 31, p0, p1);
+        g64_forge_client_close(&a);
+        pump(&a, 1);
+        gameSays = 0;
+        g64_forge_client_edit(&a, G64_FORGE_MOVE, 31, p1, p2);
+        g64_forge_client_close(&a);
+        pump(&a, 1);
+        gameSays = 1;
+        a.undoResult = -1;
+        ok = a.undoCount == 1 && g64_forge_client_undo(&a);
+        pump(&a, 1);
+        check(ok && a.undoResult == G64_FORGE_DONE, "an edit the game didn't carry out doesn't block an undo");
+    }
+    {
+        /* An edit that never gets an answer counts as refused after G64_FORGE_TRIES sends; the next one goes. */
+        uint8_t d2[G64_FORGE_MSG_MAX];
+        float bad[3] = {1.00000012f, -5.96e-08f, 0}, good[3] = {0, 1, 0}, notTurn[3] = {0.5f, 0.5f, 0};
+        g64_forge_client_reset(&a);
+        g64_forge_client_enter(&a);
+        g64_forge_client_tick(&a, 3, d2);
+        for (i = 0; i < G64_FORGE_TRIES * G64_FORGE_RESEND + 1; i++)
+            g64_forge_client_tick(&a, 3, d2);
+        ok = !g64_forge_client_busy(&a) && a.enterResult == G64_FORGE_REFUSED;
+        check(ok, "an edit the host never answers counts as refused");
+        g64_forge_client_reset(&a);
+        g64_forge_client_edit(&a, G64_FORGE_MOVE, 40, p0, p1);
+        g64_forge_client_close(&a);
+        g64_forge_client_enter(&a);
+        g64_forge_client_tick(&a, 3, d2);
+        g64_forge_client_fail(&a);
+        ok = a.flying == 0 && a.undoCount == 0 && g64_forge_client_tick(&a, 3, d2) == 8;
+        check(ok, "an edit that couldn't be sent counts as refused, and the next one goes out");
+        g64_forge_client_reset(&a);
+        ok = g64_forge_client_edit(&a, G64_FORGE_TURN, 0x0a, good, bad) && !g64_forge_client_edit(&a, G64_FORGE_TURN, 0x0b, good, notTurn);
+        check(ok, "a turn a float step over length 1 is taken; one that isn't a turn never enters the history");
+    }
     g64_forge_host_free(hostFor);
 }
 

@@ -43,7 +43,8 @@ int g64_forge_edit_valid(const g64_forge_edit *e) {
                within(e->v[1], G64_FORGE_COORD) && within(e->v[2], G64_FORGE_COORD);
     case G64_FORGE_TURN: {
         float len;
-        if ((e->ref >> 12) >= G64_FORGE_KINDS || !within(e->v[0], 1.0f) || !within(e->v[1], 1.0f) ||
+        /* A unit quaternion's parts can come out a float step over 1. */
+        if ((e->ref >> 12) >= G64_FORGE_KINDS || !within(e->v[0], 1.0001f) || !within(e->v[1], 1.0001f) ||
             !within(e->v[2], 6.2832f))
             return 0;
         len = e->v[0] * e->v[0] + e->v[1] * e->v[1];
@@ -180,6 +181,7 @@ typedef struct {
 
 typedef struct {
     int have;          /* last is set */
+    int editing;       /* the game carried out this player's last enter, and no leave since */
     g64_forge_ack last; /* the newest acknowledgment: a repeated message gets it again */
     host_edit edit;    /* the player's one waiting edit */
 } host_player;
@@ -239,6 +241,9 @@ int g64_forge_host_receive(g64_forge_host *h, int from, const g64_forge_msg *m, 
     if (!g64_forge_edit_valid(&m->edit) || (m->flags & ~G64_FORGE_UNDO) != 0)
         return answer(h, from, m->seq, G64_FORGE_REFUSED, 0, reply);
     changes = m->edit.op == G64_FORGE_MOVE || m->edit.op == G64_FORGE_TURN;
+    /* Only a player in edit mode changes objects. Enter and leave always go to the game, which decides. */
+    if (changes && !p->editing)
+        return answer(h, from, m->seq, G64_FORGE_REFUSED, 0, reply);
     if (m->flags & G64_FORGE_UNDO) {
         if (!changes)
             return answer(h, from, m->seq, G64_FORGE_REFUSED, 0, reply);
@@ -288,8 +293,22 @@ int g64_forge_host_final(g64_forge_host *h, uint32_t frame, int ok, g64_forge_re
     for (p = 0; p < 16; p++) {
         host_edit *e = &h->player[p].edit;
         if (e->used && e->frame == frame + 1) {
+            uint8_t op = e->msg.edit.op;
+            uint16_t version = e->version;
             e->used = 0;
-            return answer(h, p, e->msg.seq, ok ? G64_FORGE_DONE : G64_FORGE_NOTHING, e->version, reply);
+            if (ok && op == G64_FORGE_ENTER)
+                h->player[p].editing = 1;
+            else if (ok && op == G64_FORGE_LEAVE)
+                h->player[p].editing = 0;
+            if (!ok && (op == G64_FORGE_MOVE || op == G64_FORGE_TURN)) {
+                /* An object's version counts only the edits the game carried out. It goes back when no later
+                   edit has counted on it. */
+                uint16_t ref = e->msg.edit.ref;
+                if (h->version[ref] == e->version)
+                    h->version[ref]--;
+                version = h->version[ref];
+            }
+            return answer(h, p, e->msg.seq, ok ? G64_FORGE_DONE : G64_FORGE_NOTHING, version, reply);
         }
     }
     return 0;
@@ -330,6 +349,14 @@ int g64_forge_client_enter(g64_forge_client *c) {
 int g64_forge_client_leave(g64_forge_client *c, const float at[3]) {
     g64_forge_out *o;
     g64_forge_client_close(c);
+    {
+        g64_forge_edit e;
+        memset(&e, 0, sizeof e);
+        e.op = G64_FORGE_LEAVE;
+        memcpy(e.v, at, sizeof e.v);
+        if (!g64_forge_edit_valid(&e))
+            return 0;
+    }
     o = append(c);
     if (!o)
         return 0;
@@ -370,7 +397,19 @@ static g64_forge_step *push_step(g64_forge_step *list, int *count) {
 int g64_forge_client_edit(g64_forge_client *c, int op, uint16_t ref, const float before[3], const float after[3]) {
     g64_forge_step *s = c->undoCount > 0 ? &c->undo[c->undoCount - 1] : NULL;
     g64_forge_out *o;
+    g64_forge_edit check;
     if (op != G64_FORGE_MOVE && op != G64_FORGE_TURN)
+        return 0;
+    /* An edit the host would refuse never enters the history: before and after are both what an undo or a redo
+       sends. */
+    memset(&check, 0, sizeof check);
+    check.op = (uint8_t)op;
+    check.ref = ref;
+    memcpy(check.v, after, sizeof check.v);
+    if (!g64_forge_edit_valid(&check))
+        return 0;
+    memcpy(check.v, before, sizeof check.v);
+    if (!g64_forge_edit_valid(&check))
         return 0;
     if (s && s->open && s->op == op && s->ref == ref) {
         /* The drag goes on. Its edit that has not gone out takes the new value. */
@@ -467,6 +506,7 @@ size_t g64_forge_client_tick(g64_forge_client *c, uint8_t instance, uint8_t *out
         c->waitingCount--;
         c->flying = 1;
         c->since = 0;
+        c->tries = 0;
         c->seq++;
         c->flight.msg.seq = c->seq;
         c->flight.msg.instance = instance;
@@ -474,9 +514,25 @@ size_t g64_forge_client_tick(g64_forge_client *c, uint8_t instance, uint8_t *out
     }
     if (++c->since >= G64_FORGE_RESEND) {
         c->since = 0;
+        if (++c->tries >= G64_FORGE_TRIES) {
+            /* The host never answered: the edit counts as refused, and the next one can go. */
+            g64_forge_client_fail(c);
+            return 0;
+        }
         return g64_write_forge(out, &c->flight.msg);
     }
     return 0;
+}
+
+void g64_forge_client_fail(g64_forge_client *c) {
+    g64_forge_ack a;
+    if (!c->flying)
+        return;
+    a.instance = c->flight.msg.instance;
+    a.seq = c->flight.msg.seq;
+    a.result = G64_FORGE_REFUSED;
+    a.version = 0;
+    g64_forge_client_ack(c, &a);
 }
 
 /* Every step of an object but one is stale. */
@@ -496,8 +552,9 @@ int g64_forge_client_ack(g64_forge_client *c, const g64_forge_ack *a) {
     if (!c->flying || a->seq != f->msg.seq || a->instance != f->msg.instance)
         return 0;
     c->flying = 0;
+    /* An edit that was refused or that the game didn't carry out left the object's version as it was. */
     if ((f->msg.edit.op == G64_FORGE_MOVE || f->msg.edit.op == G64_FORGE_TURN) && a->result != G64_FORGE_REFUSED &&
-        (f->msg.edit.ref >> 12) < G64_FORGE_KINDS) {
+        a->result != G64_FORGE_NOTHING && (f->msg.edit.ref >> 12) < G64_FORGE_KINDS) {
         uint16_t ref = f->msg.edit.ref;
         /* The host counted this edit, or says where the object's version is now. A version that isn't one after
            this player's last means another player's edit came between: the older steps of the object can't be

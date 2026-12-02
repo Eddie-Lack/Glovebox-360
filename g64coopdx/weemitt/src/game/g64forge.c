@@ -12,6 +12,8 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "g64forge.h"
 
+void GetQuaternionFromXYZRot(Quat *quat, Vec3 *rot);
+
 void QuaternionToMatrix(Quat *squat, Matrix *dmatrix);
 
 /* ---- Finding an object by its place in the game's list */
@@ -475,6 +477,10 @@ s32 G64ForgeTurn(s32 player, u16 ref, f32 qy, f32 qw, f32 yaw) {
         /* -1 means the enemy has no starting turn (enemy.c). */
         if (e->brain.startRot != -1.0f)
             e->brain.startRot = yaw;
+        /* The draw uses the quaternion. An enemy that isn't updated (far from every glove) would keep the old one;
+           MoveActor sets it the same way. */
+        if (!(e->actor.flags & 0x4000))
+            GetQuaternionFromXYZRot(&e->actor.rotQuat, &e->actor.rot);
         return 1;
     }
     return 0;

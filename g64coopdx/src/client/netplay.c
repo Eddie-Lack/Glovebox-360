@@ -1958,8 +1958,9 @@ static int forge_before_step(void) {
         forgeInstance = g64_iclient_instance(iclient);
     }
     n = g64_forge_client_tick(&forgeOut, (uint8_t)forgeInstance, m);
-    if (n)
-        g64_iclient_forge_send(iclient, m, n);
+    /* A message that can't go out counts as refused: the edits behind it don't wait for it. */
+    if (n && g64_iclient_forge_send(iclient, m, n) < 0)
+        g64_forge_client_fail(&forgeOut);
     /* The game didn't park the player (a cameo, a death): back to play. */
     if (forgeOut.enterResult > G64_FORGE_DONE) {
         plog_printf("g64coopdx: forge: edit refused (%d)", forgeOut.enterResult);
