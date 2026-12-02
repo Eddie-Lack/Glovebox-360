@@ -298,6 +298,7 @@ Run on 2 December 2026, on Linux, with the ROM.
 | `fuzz-forgelev`, 90 seconds, from the test's made-up level as its first inputs | 4.2 million runs, no finding |
 | `build/tests/levcheck ROM` (`make levcheck`, the Linux part) | Passes: the check still reads every level as the parser does |
 | The Windows client | `make -C weemitt studio-windows64`, `lib-windows64-sound` and `make packtool-windows` build, as the workflow runs them |
+| The workflow `forge.yml` on the branch's head | The Windows and the Linux job pass |
 | Glovebox, `cargo test --workspace` | All pass, with the new tests `reads_a_forge_level` and `reads_the_sample_packs_level`, and the click test's `.lev` import |
 | Glovebox on a saved level | `gbtool levxml` prints Pirates 3 as the Forge saved it: the turned platforms hold their SetActorRotation, and the four added objects come before EndLevelData |
 
