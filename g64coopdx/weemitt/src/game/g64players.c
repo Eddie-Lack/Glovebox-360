@@ -3891,13 +3891,15 @@ static s32 forge_level_lets(s32 player, s32 i) {
 
 s32 G64ForgeCanPark(s32 player) {
     s32 i = slot_of(player);
+    /* In a view, G64SwapPlayer has put the player in the globals already. */
+    s32 swap = i > 0 && swapped != i;
     s32 ok;
     if (!forge_level_lets(player, i))
         return 0;
-    if (i > 0)
+    if (swap)
         swap_slot((G64Slot *)slots[i]);
     ok = forge_may_park(player);
-    if (i > 0)
+    if (swap)
         swap_slot((G64Slot *)slots[i]);
     return ok;
 }
@@ -3934,27 +3936,36 @@ s32 G64ForgePark(s32 player) {
 }
 
 /* Where a player who leaves edit mode at a place comes back (Altitude, the game's own look for the floor below a
-   point). Over a floor within FORGE_FALL below: just above that floor. Under a floor within FORGE_FALL above (the edit
-   camera went through it): on that floor. Otherwise, over nothing: where the player was parked. */
+   point). Over a floor: just above it. Under a floor within FORGE_FALL above (the edit camera went through it): on
+   that floor. A place under the level's water, or over nothing: where the player was parked. */
 #define FORGE_FALL 1500.0f
 #define FORGE_ABOVE_FLOOR 30.0f
+static s32 forge_under_water(Vec3 *at) {
+    Water *w;
+    for (w = waterList.head.next; w != &waterList.head && w != NULL; w = w->next)
+        if (IsPointWithinBox(&w->box, at) && at->y < w->height)
+            return 1;
+    return 0;
+}
+
 static void forge_landing(Vec3 *at, const Vec3 *parkedAt) {
     Vec3 p = *at;
     Vec3 *floor;
     Platform *plat;
     f32 a = Altitude(&p, &floor, &plat, NULL);
-    if (a >= 0.0f && a < FORGE_FALL) {
+    if (a >= 0.0f) {
         if (a > FORGE_ABOVE_FLOOR)
             at->y = p.y - a + FORGE_ABOVE_FLOOR;
-        return;
+    } else {
+        p.y = at->y + FORGE_FALL;
+        a = Altitude(&p, &floor, &plat, NULL);
+        if (a >= 0.0f && a < FORGE_FALL)
+            at->y = p.y - a + FORGE_ABOVE_FLOOR;
+        else
+            a = -1.0f;
     }
-    p.y = at->y + FORGE_FALL;
-    a = Altitude(&p, &floor, &plat, NULL);
-    if (a >= 0.0f && a < FORGE_FALL) {
-        at->y = p.y - a + FORGE_ABOVE_FLOOR;
-        return;
-    }
-    *at = *parkedAt;
+    if (a < 0.0f || forge_under_water(at))
+        *at = *parkedAt;
 }
 
 s32 G64ForgeUnpark(s32 player, f32 x, f32 y, f32 z) {

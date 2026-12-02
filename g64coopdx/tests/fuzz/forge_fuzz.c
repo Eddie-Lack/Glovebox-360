@@ -66,7 +66,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                     if (g64_write_forge_event(again, &e) > G64_FORGE_EVENT_MAX)
                         abort();
                     g64_forge_host_placed(h, frame);
-                    if (!g64_forge_host_final(h, frame, len & 1, &r) || r.to != e.player)
+                    if (!g64_forge_host_final(h, frame, !(m.seq & 1), &r) || r.to != e.player)
                         abort();
                     frame++;
                 }

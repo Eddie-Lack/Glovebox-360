@@ -1350,6 +1350,7 @@ static int forgeRmbMoved;       /* how far the mouse went during that hold */
 static int forgeMouseAim;       /* the mouse was used last: the pick aims at the cursor */
 static int forgeLmb;            /* the left button went down on the picture: its motion drags the picked object */
 static float forgeDragX, forgeDragY; /* that motion, in window heights */
+static int forgeLmbMoved;       /* pixels the mouse went since the press: a drag begins after a few */
 
 /* The toggle and the edit mode's buttons, before the menu sees the event. Returns 1 when it used the event. */
 static int forge_key_event(const SDL_Event *e) {
@@ -1436,11 +1437,18 @@ static int forge_mouse_event(const SDL_Event *e) {
             forgeMouseY += e->motion.yrel;
             forgeRmbMoved += abs(e->motion.xrel) + abs(e->motion.yrel);
         } else if (forgeLmb && (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK)) {
-            int w = 1, h = 1;
+            SDL_Window *win = SDL_GetWindowFromID(e->motion.windowID);
+            int w = 0, h = 0;
 
-            SDL_GetWindowSize(SDL_GetWindowFromID(e->motion.windowID), &w, &h);
-            forgeDragX += (float)e->motion.xrel / (float)(h > 0 ? h : 1);
-            forgeDragY += (float)e->motion.yrel / (float)(h > 0 ? h : 1);
+            if (win != NULL) {
+                SDL_GetWindowSize(win, &w, &h);
+            }
+            /* A hand's click moves the mouse a pixel or two: that moves nothing. */
+            forgeLmbMoved += abs(e->motion.xrel) + abs(e->motion.yrel);
+            if (h > 0 && forgeLmbMoved > 6) {
+                forgeDragX += (float)e->motion.xrel / (float)h;
+                forgeDragY += (float)e->motion.yrel / (float)h;
+            }
         }
         return 1;
     }
@@ -1451,6 +1459,7 @@ static int forge_mouse_event(const SDL_Event *e) {
         if (e->button.button == SDL_BUTTON_LEFT) {
             if (down) {
                 forgePressed |= NETPLAY_FORGE_PICK;
+                forgeLmbMoved = 0;
             }
             forgeLmb = down;
         } else if (e->button.button == SDL_BUTTON_RIGHT) {
