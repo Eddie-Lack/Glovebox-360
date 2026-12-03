@@ -585,15 +585,10 @@ static void build_page(launcher *L) {
         if (v++ >= L->optTop)      \
             add_row(__VA_ARGS__);  \
     } while (0)
+            /* The bars in the order of their use: what most hosts set, START, then the game's rules. */
             ROW(R_PLAYERS, "PLAYERS", n, G64_TITLE_ARROWS);
-            ROW(R_BALL_CONTROLS, "BALL CONTROLS", netplay_host_normal_ball() ? "NORMAL" : "EASY", G64_TITLE_ARROWS);
-            ROW(R_ANY_BALL, "BALLS", netplay_host_any_ball() ? "SHARED" : "OWN", G64_TITLE_ARROWS);
-            ROW(R_ANY_WORLD, "WORLDS", netplay_host_any_world() ? "ANY" : "TOGETHER", G64_TITLE_ARROWS);
             /* The level the game starts in, by the names of the list of players. */
             ROW(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()), G64_TITLE_ARROWS);
-            ROW(R_LISTED, "LISTED", netplay_public() ? "YES" : "NO", G64_TITLE_ARROWS);
-            if (netplay_public())
-                ROW(R_TITLE, "TITLE", L->title, G64_TITLE_TEXT);
             /* A pack made from a level of the game stays on this machine: its name is orange, and START is gray.
                SOLO plays it. */
             ROW(R_PACK, "PACK", packChoice >= 0 ? packList[packChoice].name : "-",
@@ -611,6 +606,12 @@ static void build_page(launcher *L) {
             /* With a pack: the pack's level alone, at once (--try-pack). */
             if (packChoice >= 0)
                 ROW(R_TRY, "SOLO", "", 0);
+            ROW(R_BALL_CONTROLS, "BALL CONTROLS", netplay_host_normal_ball() ? "NORMAL" : "EASY", G64_TITLE_ARROWS);
+            ROW(R_ANY_BALL, "BALLS", netplay_host_any_ball() ? "SHARED" : "OWN", G64_TITLE_ARROWS);
+            ROW(R_ANY_WORLD, "WORLDS", netplay_host_any_world() ? "ANY" : "TOGETHER", G64_TITLE_ARROWS);
+            ROW(R_LISTED, "LISTED", netplay_public() ? "YES" : "NO", G64_TITLE_ARROWS);
+            if (netplay_public())
+                ROW(R_TITLE, "TITLE", L->title, G64_TITLE_TEXT);
 #undef ROW
             break;
         }
@@ -1071,7 +1072,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                              L.optTop < top_max(L.page));
                     L.selected = rowCount - 1;
                 } else if (move < 0 && L.optTop > 0) {
-                    L.optTop--;
+                    do {
+                        L.optTop--;
+                        build_page(&L);
+                    } while (rowCount > 0 && (rows[0].flags & G64_TITLE_OFF) && L.optTop > 0);
                     L.selected = 0;
                 } else if (move > 0) {
                     L.optTop = 0;

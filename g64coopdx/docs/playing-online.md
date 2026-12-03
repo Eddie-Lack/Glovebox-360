@@ -28,8 +28,8 @@ camera. It's a test build: see "Limits" below.
    It's the game's own title menu, with the online choices on its bars (its rows): **HOST GAME**, **JOIN GAME**,
    **OPTIONS** and **SOLO**. **SETTINGS** opens the menu with your settings ([Controls](#controls)), and **QUIT**
    closes the program.
-3. To host: open **HOST GAME**, set **PLAYERS** and press **START**. **START** is the last bar, below **PACK**: the
-   screen shows seven bars, and Down past **PACK** shows it. Up from **PLAYERS** goes to it too. The screen then shows a room code such as
+3. To host: open **HOST GAME**, set **PLAYERS** and press **START**. The bars are **PLAYERS**, **LEVEL**, **PACK**
+   and **START**, then the game's rules: **BALL CONTROLS**, **BALLS**, **WORLDS** and **LISTED**. The screen then shows a room code such as
    `F3J7WZ`; press **COPY CODE** and send it to the other players. The game starts when everyone is in, or when you
    press **START NOW**. Below the code, the screen shows how many players are in. A joiner's screen says what it
    waits for.

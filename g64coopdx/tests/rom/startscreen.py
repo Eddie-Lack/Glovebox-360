@@ -240,7 +240,7 @@ def round_three(args, work, display):
     """A pack alone: from HOST GAME (PACK, then SOLO under START), and with --try-pack. The game starts at once in the
     pack's level. Then QUIT on the first page ends the program."""
     ok = True
-    keys = ["a"] + ["down"] * 6 + ["right", "down", "down", "a"]
+    keys = ["a", "down", "down", "right", "down", "down", "a"]
     one = Program(args, work, "three-screen", display, {"G64_LAUNCHER_KEYS": ",".join(keys)}, [])
     two = Program(args, work, "three-try", display, {}, ["--try-pack", "packs/garib-island"])
     try:
