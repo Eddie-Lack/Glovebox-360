@@ -1424,11 +1424,6 @@ static void online_cheats_window() {
     ImGui::EndDisabled();
     ImGui::BeginDisabled(!v->allowed);
     /* The session's cheats, by the names of weemitt's own Cheats window. */
-    bool lives = (v->held & (1u << 3)) != 0;
-    if (ImGui::Checkbox("Infinite lives", &lives)) {
-        netplay_cheat_set(3, lives, -1);
-    }
-    cheat_mark("lives");
     bool health = (v->held & (1u << 6)) != 0;
     if (ImGui::Checkbox("Infinite health", &health)) {
         netplay_cheat_set(6, health, -1);
@@ -1510,7 +1505,10 @@ static void online_cheats_window() {
     if (ImGui::BeginTable("list", 2, ImGuiTableFlags_SizingFixedFit)) {
         for (int i = 0; i < NETPLAY_CHEATS; i++) {
             const char *name = netplay_cheat_name(i);
-            if (!name[0]) {
+            /* Three cheats do nothing online, and aren't listed: INFINITE LIVES (a death takes no life), SECRET
+               CHEAT (read only when the Carnival bonus level loads, and a level starts without it) and LEVEL SELECT
+               (the title menu's). */
+            if (!name[0] || i == 3 || i == 21 || i == 23) {
                 continue;
             }
             ImGui::TableNextColumn();

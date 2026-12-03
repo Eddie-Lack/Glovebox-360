@@ -559,7 +559,6 @@ it is, and changes a moment after the click.
 | Control | What it does |
 | --- | --- |
 | **Cheats for everyone** | The host's switch: every player may use the cheats |
-| **Infinite lives** | The game's INFINITE LIVES cheat, for the whole game. It changes nothing you can see: online a death takes no life |
 | **Infinite health** | The game's INFINITE ENERGY cheat, for the whole game: hits take no hearts. Falls, drowning and crushing still kill |
 | **Unlock all levels** | The game's OPEN PORTALS and OPEN LEVELS cheats, for the whole game: every portal in the hub and every door in the way rooms is open |
 | **Player** | The player the buttons below act on: **Everyone**, or one player by name |
@@ -570,7 +569,9 @@ it is, and changes a moment after the click.
 | **To the hub** | Sends the chosen players to the hub's newest stage |
 | **Game** | The game's own list of cheats, with its names |
 
-The four cheats named "for the whole game" hold in every level, for every player, until someone turns them off. A
+Three cheats of the game's list do nothing online and aren't in it: INFINITE LIVES (online a death takes no life), SECRET CHEAT and LEVEL SELECT.
+
+The three cheats named "for the whole game" (INFINITE ENERGY, OPEN PORTALS and OPEN LEVELS) hold in every level, for every player, until someone turns them off. A
 player who joins later has them too. With OPEN PORTALS on, the hub is its last stage (HUB8). A player who stands in
 an earlier stage of the hub stays there until they come into the hub again. **To the hub** takes them to the last
 stage at once.
@@ -581,8 +582,7 @@ box stays on until it's turned off. The spells (DEATH SPELL, FROG SPELL, HERCULE
 BALL and FROGGY) are each player's own. Their boxes show and change the player chosen under **Player**. With
 **Everyone** they show your own, and change everyone in your level. The boxes are disabled for a player who is in
 another level. CAMERA ROTATE R and CAMERA ROTATE L turn the chosen players' cameras once. ALL CHEATS OFF! turns off
-every cheat of your level, and the four for the whole game. Cheats that are on in other levels stay on. LEVEL SELECT does nothing online: it changes the game's title menu, which the
-online game doesn't show.
+every cheat of your level, and the three for the whole game. Cheats that are on in other levels stay on.
 
 A player who is sent to a level leaves their level as through a door: the players who stay play on. The one-world
 rule (**WORLDS**) doesn't apply to it. A player in the Forge's edit mode stays where they are.
