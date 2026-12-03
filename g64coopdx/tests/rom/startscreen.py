@@ -164,10 +164,22 @@ def round_one(args, work, display):
             subprocess.run(["xdotool", "windowfocus", "--sync", wid], env=env)
             time.sleep(0.5)
             subprocess.run(["xdotool", "type", "--delay", "60", "typed after the start screen"], env=env)
-            subprocess.run(["xdotool", "key", "Return"], env=env)
+            # In the Chat window too, Enter stays down for a while.
+            subprocess.run(["xdotool", "keydown", "Return"], env=env)
+            time.sleep(0.7)
+            subprocess.run(["xdotool", "keyup", "Return"], env=env)
 
             ok &= check(host.wait_for(r"chat: Player 2: typed after the start screen", 20, "log") is not None,
                         "a chat line typed in a game started from the start screen reaches the host")
+            # The next line in the Chat window, with no click: the line has the keyboard again. Enter is tapped.
+            time.sleep(0.5)
+            subprocess.run(["xdotool", "type", "--delay", "60", "window line two"], env=env)
+            subprocess.run(["xdotool", "key", "Return"], env=env)
+            ok &= check(host.wait_for(r"chat: Player 2: window line two", 20, "log") is not None,
+                        "a second line in the Chat window takes its text and sends")
+            time.sleep(1.0)
+            ok &= check(not re.search(r"menu test: the pause menu is open", joiner.log()),
+                        "Enter in the Chat window doesn't open the pause menu")
             # The chat key: Escape closes the menu, Y opens the chat's line, Enter sends it.
             subprocess.run(["xdotool", "key", "Escape"], env=env)
             time.sleep(1.0)

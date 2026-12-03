@@ -1575,13 +1575,19 @@ static void chat_window() {
             plog_printf("menu test: the chat's line has the keyboard");
         }
     }
-    bool send = ImGui::InputText("##say", chatInput, sizeof(chatInput), ImGuiInputTextFlags_EnterReturnsTrue);
+    bool entered = ImGui::InputText("##say", chatInput, sizeof(chatInput), ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
-    send |= ImGui::Button("Send");
+    bool send = ImGui::Button("Send") || entered;
     if (send && chatInput[0]) {
         netplay_chat_send(chatInput);
         chatInput[0] = 0;
-        ImGui::SetKeyboardFocusHere(-1);
+    }
+    if (send) {
+        /* Enter ends the typing in the line. The line gets the keyboard again in the next frame, for the next
+           line of chat. Until then no text line is active: the Enter that is still down must not reach the game,
+           where it is Start. */
+        chatFocus = true;
+        hold_back_keys();
     }
     ImGui::End();
 }
