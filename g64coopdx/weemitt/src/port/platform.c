@@ -2490,7 +2490,7 @@ static void parse_args(int argc, char **argv) {
         } else if (!strcmp(a, "--start-level") && next) {
             /* g64coopdx: the level the host starts the game in, 0 to 41. */
             opt.netStartLevel = atoi(argv[++i]);
-            if (opt.netStartLevel < 0 || opt.netStartLevel >= NETPLAY_HOST_LEVELS) {
+            if (opt.netStartLevel < 0 || opt.netStartLevel > 41) {
                 die("--start-level takes a level from 0 to 41, not %s", argv[i]);
             }
         } else if (!strcmp(a, "--try-pack") && next) {
