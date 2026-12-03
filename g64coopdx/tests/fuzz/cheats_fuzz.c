@@ -1,7 +1,8 @@
 /* A libFuzzer target for the cheats' messages (src/client/cheats.c): a request, its acknowledgment, and the session
  * event. Each input goes to the three parsers. What a parser accepts must be within the limits that the host and the
  * game rely on, and must give the same bytes when written again. The input's first byte also plays a sender: only
- * the host may make a request while the host doesn't let everyone, and only the host may change that.
+ * the host may make a request while the host doesn't let everyone, and only the host may change that. The input also
+ * drives the queue of a game's waiting cheat events against a model: at most two events of a player, oldest first.
  *
  * Build and run: make fuzz-cheats (clang with -fsanitize=fuzzer). */
 #include <stddef.h>
@@ -77,6 +78,52 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         default:
             abort();
         }
+    }
+    /* The queue of a game's waiting cheat events. Each input byte is a step: a player adds an event, or the oldest
+       is taken out. A model holds what the queue must hold. */
+    {
+        g64_cheat_queue q;
+        uint8_t model_from[G64_CHEAT_QUEUE];
+        uint8_t model_a[G64_CHEAT_QUEUE];
+        int count = 0, per[16];
+        size_t i;
+        memset(&q, 0, sizeof q);
+        memset(per, 0, sizeof per);
+        for (i = 0; i < size; i++) {
+            int from = data[i] & 15;
+            if (data[i] & 0x80) {
+                g64_cheat_event out;
+                int r = g64_cheat_queue_pop(&q, &out);
+                if ((r == 0) != (count > 0))
+                    abort();
+                if (r == 0) {
+                    if (out.a != model_a[0])
+                        abort();
+                    per[model_from[0]]--;
+                    count--;
+                    memmove(model_from, model_from + 1, (size_t)count);
+                    memmove(model_a, model_a + 1, (size_t)count);
+                }
+            } else {
+                g64_cheat_event in;
+                int room = count < G64_CHEAT_QUEUE && per[from] < G64_CHEAT_PER_PLAYER;
+                memset(&in, 0, sizeof in);
+                in.op = G64_CHEAT_HEALTH;
+                in.players = 1;
+                in.a = (uint8_t)i;
+                if (g64_cheat_queue_room(&q, from) != room || (g64_cheat_queue_push(&q, from, &in) == 0) != room)
+                    abort();
+                if (room) {
+                    model_from[count] = (uint8_t)from;
+                    model_a[count++] = in.a;
+                    per[from]++;
+                }
+            }
+            if (q.count != count || count > G64_CHEAT_QUEUE)
+                abort();
+        }
+        if (g64_cheat_queue_room(&q, -1) || g64_cheat_queue_room(&q, 16))
+            abort();
     }
     return 0;
 }
