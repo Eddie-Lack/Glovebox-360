@@ -20,7 +20,7 @@ u32 G64CheatHeld(void);
 s32 G64CheatOpen(void);
 /* Before each frame: the held cheats stay on. */
 void G64CheatFrame(void);
-/* Turns a cheat of the game's list on or off. A cheat that changes the level (LOW GRAVITY) or every ball (BIG BALL)
+/* Turns a cheat of the game's list on or off. The game's flash and message show only when something changed. A cheat that changes the level (LOW GRAVITY) or every ball (BIG BALL)
    holds for everyone in this game. A spell or a camera turn is for the players of the mask, a bit for each player
    number. ALL CHEATS OFF! turns off every cheat of this game. */
 void G64CheatSet(s32 num, s32 on, u32 players);
@@ -32,8 +32,10 @@ void G64CheatCheckpoint(u32 players);
 void G64CheatSend(u32 players, s32 level, s32 world);
 /* A player who came into a running level, in slot i: their ball gets what the cheats that are on gave the others. */
 void G64CheatArrive(s32 i);
-/* For the window: the cheats that are on for a player (the spells are each player's own), and the cheats the game
-   takes for them now (CheatAllowed). 0 for a player who isn't in this game. Call them between two frames. */
+/* For the window: the cheats that are on for a player (the spells are each player's own), and the cheats that can
+   go on for them now. A cheat of the whole game needs the game's consent for every player in it (CheatAllowed). A
+   spell or a camera turn needs it for the player, and waits until the level's opening has ended and every player has
+   their glove. 0 for a player who isn't in this game. Call them between two frames. */
 u32 G64CheatOn(s32 player);
 u32 G64CheatUsable(s32 player);
 /* A cheat's name in the game's list, or "". */

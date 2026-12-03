@@ -436,6 +436,43 @@ static void cheats(Engine *e, const void *boot) {
     stop();
 }
 
+/* Spells in a level's first frames. The other players' gloves are made when the level's opening has ended, as copies
+   of the first player's. A spell before that would be copied with the glove: a frog's object would then be freed
+   twice, which crashed the Pirates boss level. A player's own cheat does nothing until then. */
+static void early_spells(Engine *e, const void *boot, int level) {
+    static const int spells[] = {20, 16, 17, 18, 19};
+    char text[200], name[48];
+    unsigned i, mask = 0x7Fu << 14;
+    int early, late;
+    start(e, boot, PLAYERS, 3u, level);
+    /* Nobody moves: a glove that a boss kills loses its spells. */
+    still = 1;
+    run(10);
+    for (i = 0; i < sizeof spells / sizeof spells[0]; i++)
+        ask(0, G64_CHEAT_SET, -1, spells[i], 1);
+    /* What the first player has, the second has too, on both machines. */
+    early = ((on(0, 0) ^ on(0, 1)) & mask) == 0 && ((on(1, 0) ^ on(1, 1)) & mask) == 0 && same(3u);
+    run(500);
+    ask(0, G64_CHEAT_SET, -1, 20, 1);
+    ask(0, G64_CHEAT_SET, -1, 16, 1);
+    /* The machines agree. In the Pirates boss level, where the crash was, both players have both spells. Elsewhere
+       a boss's own rules may keep a spell from a glove. */
+    late = in_game(0) && G64Level() == level && on(0, 0) == on(1, 0) && on(0, 1) == on(1, 1) && same(3u);
+    if (level == 23)
+        late = late && ((on(0, 0) >> 20) & 1) && ((on(1, 1) >> 20) & 1) && ((on(0, 0) >> 16) & 1) &&
+               ((on(1, 1) >> 16) & 1);
+    /* The frogs end, by ALL CHEATS OFF! and by their own time. */
+    ask(0, G64_CHEAT_SET, -1, G64_CHEAT_ALL_OFF, 0);
+    run(300);
+    snprintf(text, sizeof text,
+             "level %d: spells asked in the first frames are the same for both players (%d), and spells asked "
+             "once the level has opened are the same on both machines (%d)", level, early, late);
+    check(early && late && (on(0, 0) & mask) == 0 && (on(1, 1) & mask) == 0, text);
+    snprintf(name, sizeof name, "level %d after the early spells", level);
+    clean(2, name);
+    stop();
+}
+
 /* The control: a cheat that one machine alone has must show as hash mismatches. Without it, equal hashes would
    prove nothing. */
 static void control(Engine *e, const void *boot, int kind) {
@@ -486,6 +523,13 @@ int main(int argc, char **argv) {
     start_level(e, boot, ATLANTIS1, 1, "Atlantis 1");
     start_level(e, boot, HUB3, 0, "Hub 3");
     cheats(e, boot);
+    {
+        /* The boss levels. */
+        static const int bosses[] = {13, 18, 23, 28, 33, 38, 40};
+        unsigned i;
+        for (i = 0; i < sizeof bosses / sizeof bosses[0]; i++)
+            early_spells(e, boot, bosses[i]);
+    }
     control(e, boot, 0);
     control(e, boot, 1);
     control(e, boot, 2);

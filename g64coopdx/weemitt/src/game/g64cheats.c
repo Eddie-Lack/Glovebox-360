@@ -103,39 +103,83 @@ static void flip_to(s32 num, s32 on) {
     ActivateCheat((u8)num, 0);
 }
 
-static void one_player(s32 num, s32 on) {
+/* The cheats that are each player's own: the spells and the two camera turns. */
+#define PER_PLAYER (SPELLS | (1u << 11) | (1u << 12))
+
+/* The cheats that the game takes now for the player in its variables (CheatAllowed). */
+static u32 usable_bits(void) {
+    u32 r = 0;
+    s32 j;
+    for (j = 0; j < G64_CHEATS; j++)
+        if (CheatAllowed(j))
+            r |= 1u << j;
+    return r;
+}
+
+/* The cheats that the game takes now for every player in this game. */
+static u32 usable_all(void) {
+    u32 r = usable_bits();
+    s32 i;
+    for (i = 1; i < g64Players && i < G64_MAX_PLAYERS; i++)
+        if (G64HazardBegin(i)) {
+            r &= usable_bits();
+            G64HazardEnd(i);
+        }
+    return r;
+}
+
+/* One player's part of a cheat, for the player in the game's variables. Returns 1 when something changed. */
+static s32 one_player(s32 num, s32 on) {
     if (num == 11 || num == 12) {
         ActivateCheat((u8)num, 0);
-    } else if ((SPELLS >> num) & 1) {
+        return 1;
+    }
+    if ((SPELLS >> num) & 1) {
         /* The game's code turns a spell on or off by the spell's own state. Its bit only follows. */
-        if (on_now(num) != (on != 0) && CheatAllowed(num))
-            ActivateCheat((u8)num, 0);
-    } else if (num == ALL_OFF) {
-        s32 j;
+        if (on_now(num) == (on != 0) || !CheatAllowed(num))
+            return 0;
+        ActivateCheat((u8)num, 0);
+        return 1;
+    }
+    if (num == ALL_OFF) {
+        s32 j, changed = 0;
         for (j = 0; j < G64_CHEATS; j++)
-            if (((SPELLS >> j) & 1) && on_now(j) && CheatAllowed(j))
+            if (((SPELLS >> j) & 1) && on_now(j) && CheatAllowed(j)) {
                 ActivateCheat((u8)j, 0);
+                changed = 1;
+            }
+        if (cameraUpVectAim.x != 0.0f || cameraUpVectAim.z != 0.0f || cameraUpVectAim.y != 1.0f)
+            changed = 1;
         cameraUpVectAim.x = 0.0f;
         cameraUpVectAim.z = 0.0f;
         cameraUpVectAim.y = 1.0f;
-    } else {
-        flip_to(num, on);
+        return changed;
     }
+    flip_to(num, on);
+    return 1;
 }
 
-/* Runs one_player for each player of the mask who is in this game. */
-static void each_player(u32 players, s32 num, s32 on) {
-    s32 i;
+/* Runs one_player for each player of the mask who is in this game. Returns 1 when something changed.
+
+   A player's own cheat waits for the level: it does nothing until the level's opening has ended and every player has
+   their glove (G64PlayersReady). The other players' gloves are made then, as copies of the first player's. A copy of
+   a glove that is a frog would share the frog's object with it, and each of the two would free it when its spell
+   ends. */
+static s32 each_player(u32 players, s32 num, s32 on) {
+    s32 i, changed = 0;
+    if ((((PER_PLAYER >> num) & 1) || num == ALL_OFF) && !G64PlayersReady())
+        return 0;
     for (i = 0; i < g64Players && i < G64_MAX_PLAYERS; i++) {
         if (!((players >> g64Member[i]) & 1))
             continue;
         if (i == 0) {
-            one_player(num, on);
+            changed |= one_player(num, on);
         } else if (G64HazardBegin(i)) {
-            one_player(num, on);
+            changed |= one_player(num, on);
             G64HazardEnd(i);
         }
     }
+    return changed;
 }
 
 /* The game's message for a cheat, as its code entry shows it, for everyone in the level. */
@@ -153,16 +197,19 @@ static void show(s32 num, s32 on) {
     PlaySampleNot3D(142, 100, 128, 128);
 }
 
-static void set(s32 num, s32 on, u32 players) {
+/* Sets one cheat. Returns 1 when something changed. */
+static s32 set(s32 num, s32 on, u32 players) {
     u32 bit = 1u << num;
     on = on != 0;
-    if (num == 11 || num == 12 || ((SPELLS >> num) & 1)) {
-        each_player(players, num, on);
-        return;
-    }
+    if (PER_PLAYER & bit)
+        return each_player(players, num, on);
     /* A cheat of the game that is already as asked stays as it is. */
     if ((((u32)cheatActivated & bit) != 0) == on)
-        return;
+        return 0;
+    /* The game refuses some cheats in some levels and states (CheatAllowed). One that it refuses for a player in
+       this game doesn't go on. */
+    if (on && !(usable_all() & bit))
+        return 0;
     if (EVERY_PLAYER & bit) {
         each_player(0xFFFFu, num, on);
         cheatActivated = on ? (s32)((u32)cheatActivated | bit) : (s32)((u32)cheatActivated & ~bit);
@@ -170,24 +217,28 @@ static void set(s32 num, s32 on, u32 players) {
         /* A bit alone, or with a change to the level (LOW GRAVITY, MAD GARIBS): once. */
         flip_to(num, on);
     }
+    return 1;
 }
 
 void G64CheatSet(s32 num, s32 on, u32 players) {
-    s32 j;
+    s32 j, changed = 0;
     if (num < 0 || num >= G64_CHEATS)
         return;
     if (num == ALL_OFF) {
         for (j = 0; j < G64_CHEATS; j++)
             if (cheatInfo[j].type == 0 && !((SPELLS >> j) & 1))
-                set(j, 0, 0xFFFFu);
-        each_player(0xFFFFu, ALL_OFF, 0);
+                changed |= set(j, 0, 0xFFFFu);
+        changed |= each_player(0xFFFFu, ALL_OFF, 0);
         /* The spells' bits only follow the spells: they are off now. The held cheats stay. */
         cheatActivated = (s32)(((u32)cheatActivated & ~SPELLS) | held);
     } else {
-        set(num, on, players);
+        changed = set(num, on, players);
     }
-    FlashScreen(255, 255, 255, 255, -30);
-    show(num, on);
+    /* The game's flash and message, only for a change. */
+    if (changed) {
+        FlashScreen(255, 255, 255, 255, -30);
+        show(num, on);
+    }
 }
 
 void G64CheatHealth(u32 players) {
@@ -248,21 +299,19 @@ static u32 on_bits(void) {
     return r;
 }
 
-static u32 usable_bits(void) {
-    u32 r = 0;
-    s32 j;
-    for (j = 0; j < G64_CHEATS; j++)
-        if (CheatAllowed(j))
-            r |= 1u << j;
-    return r;
-}
-
 u32 G64CheatOn(s32 player) {
     return for_player(player, on_bits);
 }
 
 u32 G64CheatUsable(s32 player) {
-    return for_player(player, usable_bits);
+    u32 own, r;
+    if (!G64HasPlayer(player))
+        return 0;
+    own = for_player(player, usable_bits);
+    r = (own & PER_PLAYER) | (usable_all() & ~PER_PLAYER);
+    if (!G64PlayersReady())
+        r &= ~PER_PLAYER;
+    return r;
 }
 
 PORT_C_END

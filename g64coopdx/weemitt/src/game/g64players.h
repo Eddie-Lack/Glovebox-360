@@ -133,6 +133,7 @@ void G64NudgePlayer(s32 player, f32 dx, f32 dy, f32 dz);
 void G64PlayerAction(s32 player, s32 action);
 /* 1 when the player with this number is in this game. */
 s32 G64HasPlayer(s32 player);
+s32 G64PlayersReady(void);
 /* Sets a player's health, 1 to 3. */
 void G64SetPlayerHealth(s32 who, s32 health);
 /* Between two frames: a player joins (a copy of the player in the globals: beside it before the level's first frame

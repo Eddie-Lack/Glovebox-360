@@ -1321,6 +1321,12 @@ s32 G64HasPlayer(s32 player) {
     return slot_of(player) >= 0;
 }
 
+/* 1 once the level's opening has ended and the other players have their gloves, as copies of the first player's
+   (G64ExtraPlayersStep). Online the start copy for players who come later is taken then too. */
+s32 G64PlayersReady(void) {
+    return ready != 0;
+}
+
 extern Vec3 handStart;
 
 /* Moves an actor by d, and stops it. */
