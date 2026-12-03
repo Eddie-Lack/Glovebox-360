@@ -1515,8 +1515,9 @@ static void online_cheats_window() {
             ImGui::PushID(i);
             snprintf(text, sizeof text, "cheat %d", i);
             if (i == 11 || i == 12 || i == 22) {
+                /* A camera turn is for the chosen players. ALL CHEATS OFF! is for this player's own level. */
                 if (ImGui::Button(name)) {
-                    netplay_cheat_set(i, 1, cheatTarget);
+                    netplay_cheat_set(i, 1, i == 22 ? -1 : cheatTarget);
                 }
                 cheat_mark(text);
             } else if (i >= 14 && i <= 20) {
