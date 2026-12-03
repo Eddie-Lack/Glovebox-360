@@ -34,7 +34,7 @@ camera. It's a test build: see "Limits" below.
    press **START NOW**. Below the code, the screen shows how many players are in. A joiner's screen says what it
    waits for.
    - **LEVEL** is the level the game starts in: Left and Right step through the hub's stages and the game's
-     levels, by name. It starts at **HUB 1**. Every player starts in that level, and a player who joins later comes
+     levels, by name. A long name shows without the word LEVEL. It starts at **HUB 1**. Every player starts in that level, and a player who joins later comes
      into it. The start screen keeps the choice for next time.
 4. To join: open **JOIN GAME**, type the code on the **CODE** bar (Ctrl+V pastes it) and press **JOIN**. A room code
    has no I, O, 0 or 1: the **CODE** bar skips them.

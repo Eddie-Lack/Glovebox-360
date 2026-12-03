@@ -588,7 +588,7 @@ static void build_page(launcher *L) {
             /* The bars in the order of their use: what most hosts set, START, then the game's rules. */
             ROW(R_PLAYERS, "PLAYERS", n, G64_TITLE_ARROWS);
             /* The level the game starts in, by the names of the list of players. */
-            ROW(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()), G64_TITLE_ARROWS);
+            ROW(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()), G64_TITLE_ARROWS | G64_TITLE_VALUE);
             /* A pack made from a level of the game stays on this machine: its name is orange, and START is gray.
                SOLO plays it. */
             ROW(R_PACK, "PACK", packChoice >= 0 ? packList[packChoice].name : "-",

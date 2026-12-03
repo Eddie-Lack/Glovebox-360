@@ -384,7 +384,8 @@ s32 G64TitleMenu(void) {
             s32 off = page.rows[i].flags & G64_TITLE_OFF;
             char line[80];
             f32 scale = (sel ? 0.9f : 0.75f) * (textSize < 0.85f ? textSize / 0.85f : 1.0f);
-            s32 alpha = off ? 110 : sel ? (s32)pulse : 255;
+            /* The chosen row's text pulses, and stays bright enough to read. */
+            s32 alpha = off ? 110 : sel ? (pulse < 150.0f ? 150 : (s32)pulse) : 255;
             b->pos.x = BAR_X;
             /* A larger y is higher in the picture. The bar's middle stands 11 points above the text's place. */
             b->pos.y = (121.0f - y) / 0.77f;
@@ -424,8 +425,16 @@ s32 G64TitleMenu(void) {
             {
                 f32 room = TILE_WIDTH * BAR_SCALE - 2.0f * TILE_MARGIN;
                 f32 width;
+                s32 valueOnly = 0;
                 if (sel && (page.rows[i].flags & G64_TITLE_ARROWS))
                     room -= 2.0f * ARROW_ROOM;
+                /* A row whose long value shows alone: the label goes when the letters would get smaller than 85 in
+                   100 of their size. */
+                if ((page.rows[i].flags & G64_TITLE_VALUE) && page.rows[i].value[0] && page.rows[i].label[0] &&
+                    drawn_width(line, scale) * 0.85f > room) {
+                    copy_text(line, sizeof line, page.rows[i].value);
+                    valueOnly = 1;
+                }
                 /* A row that cuts its value: whole words go from the end until the rest and "..." fit. */
                 if ((page.rows[i].flags & G64_TITLE_CUT) && drawn_width(line, scale) > room) {
                     s32 n = (s32)strlen(line), head = (s32)strlen(page.rows[i].label) + 1;
@@ -452,7 +461,9 @@ s32 G64TitleMenu(void) {
                    has another color than its label: the two stay apart. */
                 {
                     s32 x0 = MID - (s32)(width / 2.0f), k = (s32)strlen(page.rows[i].label) + 1;
-                    if (page.rows[i].value[0] && page.rows[i].label[0] && !off && k < (s32)strlen(line)) {
+                    if (valueOnly && !off) {
+                        text(x0, (s32)(y - scale * 12.0f), VALUE_TINT, alpha, scale, 0, line, 0);
+                    } else if (page.rows[i].value[0] && page.rows[i].label[0] && !off && k < (s32)strlen(line)) {
                         char head[80];
                         memcpy(head, line, k);
                         head[k] = 0;
