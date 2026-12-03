@@ -522,6 +522,7 @@ const char *netplay_level_name(int level) { return g64_level_name(level); }
 unsigned G64CheatOn(int player);
 unsigned G64CheatHeld(void);
 int G64CheatOpen(void);
+int G64HasPlayer(int player);
 const char *G64CheatName(int num);
 static netplay_cheat_view cheatView;
 static char cheatNames[NETPLAY_CHEATS][24];
@@ -530,8 +531,14 @@ static void read_cheats(void) {
     cheatView.host = me == 0;
     cheatView.open = G64CheatOpen() != 0;
     cheatView.allowed = cheatView.host || cheatView.open;
-    cheatView.on = G64CheatOn(me);
     cheatView.held = G64CheatHeld();
+    cheatView.here = 0;
+    for (i = 0; i < 16; i++) {
+        int in = i < players && G64HasPlayer(i);
+        cheatView.player_on[i] = in ? G64CheatOn(i) : 0;
+        cheatView.here |= in ? 1u << i : 0;
+    }
+    cheatView.on = cheatView.player_on[me & 15];
     for (i = 0; i < NETPLAY_CHEATS; i++)
         snprintf(cheatNames[i], sizeof cheatNames[i], "%s", G64CheatName(i));
     /* A test: G64_TEST_CHEATS makes the log say each change of what the window shows. */

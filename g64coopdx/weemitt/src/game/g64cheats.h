@@ -1,5 +1,5 @@
 /* g64coopdx: cheats in the online game (g64cheats.c). The host puts each change into a game as a session event on a
-   confirmed frame (src/client/cheats.h), so every machine makes it in the same frame. */
+   confirmed frame (src/client/cheats.h). Every machine makes it in the same frame. */
 #ifndef G64CHEATS_H
 #define G64CHEATS_H
 

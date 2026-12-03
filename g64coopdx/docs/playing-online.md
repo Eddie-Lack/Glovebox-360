@@ -28,7 +28,8 @@ camera. It's a test build: see "Limits" below.
    It's the game's own title menu, with the online choices on its bars (its rows): **HOST GAME**, **JOIN GAME**,
    **OPTIONS** and **SOLO**. **SETTINGS** opens the menu with your settings ([Controls](#controls)), and **QUIT**
    closes the program.
-3. To host: open **HOST GAME**, set **PLAYERS** and press **START**. The screen shows a room code such as
+3. To host: open **HOST GAME**, set **PLAYERS** and press **START**. **START** is the last bar, below **PACK**: the
+   screen shows seven bars, and Down past **PACK** shows it. Up from **PLAYERS** goes to it too. The screen then shows a room code such as
    `F3J7WZ`; press **COPY CODE** and send it to the other players. The game starts when everyone is in, or when you
    press **START NOW**. Below the code, the screen shows how many players are in. A joiner's screen says what it
    waits for.
@@ -558,7 +559,7 @@ it is, and changes a moment after the click.
 | Control | What it does |
 | --- | --- |
 | **Cheats for everyone** | The host's switch: every player may use the cheats |
-| **Infinite lives** | The game's INFINITE LIVES cheat, for the whole game. Online a death takes no life, so it changes nothing you can see |
+| **Infinite lives** | The game's INFINITE LIVES cheat, for the whole game. It changes nothing you can see: online a death takes no life |
 | **Infinite health** | The game's INFINITE ENERGY cheat, for the whole game: hits take no hearts. Falls, drowning and crushing still kill |
 | **Unlock all levels** | The game's OPEN PORTALS and OPEN LEVELS cheats, for the whole game: every portal in the hub and every door in the way rooms is open |
 | **Player** | The player the buttons below act on: **Everyone**, or one player by name |
@@ -570,14 +571,17 @@ it is, and changes a moment after the click.
 | **Game** | The game's own list of cheats, with its names |
 
 The four cheats named "for the whole game" hold in every level, for every player, until someone turns them off. A
-player who joins later has them too. With OPEN PORTALS on, the hub is its last stage (HUB8).
+player who joins later has them too. With OPEN PORTALS on, the hub is its last stage (HUB8). A player who stands in
+an earlier stage of the hub stays there until they come into the hub again. **To the hub** takes them to the last
+stage at once.
 
 The other cheats of the **Game** list belong to one level: the one you are in when you click. They hold for everyone
 who is in it, and for players who come into it later. They end when the last player leaves the level. A cheat with a
 box stays on until it's turned off. The spells (DEATH SPELL, FROG SPELL, HERCULES, SPEEDUP, BOOMERANG BALL, VANISH
-BALL and FROGGY) are each player's own: they act on the players chosen under **Player**, and the box shows your own.
-CAMERA ROTATE R and CAMERA ROTATE L turn the chosen players' cameras once. ALL CHEATS OFF! turns off every cheat,
-the four for the whole game too. LEVEL SELECT does nothing online: it changes the game's title menu, which the
+BALL and FROGGY) are each player's own. Their boxes show and change the player chosen under **Player**. With
+**Everyone** they show your own, and change everyone in your level. The boxes are disabled for a player who is in
+another level. CAMERA ROTATE R and CAMERA ROTATE L turn the chosen players' cameras once. ALL CHEATS OFF! turns off
+every cheat of your level, and the four for the whole game. Cheats that are on in other levels stay on. LEVEL SELECT does nothing online: it changes the game's title menu, which the
 online game doesn't show.
 
 A player who is sent to a level leaves their level as through a door: the players who stay play on. The one-world

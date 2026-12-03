@@ -4,7 +4,7 @@
  * A player asks the host for a cheat with a request. The host decides by the sender's player number, which the
  * session gives (never by a field of the message): the host itself may always, the others while the host lets
  * everyone. The host then puts the change into each game it concerns as a session event on a confirmed frame
- * (instances.c), so every machine makes it in the same frame, and a player who joins later runs it from the log.
+ * (instances.c). Every machine makes it in the same frame, and a player who joins later runs it from the log.
  *
  * Messages (the payload of a session game message), all numbers little-endian:
  *   cheat     0x08, number (u8, 1 to 255), op (u8), target (u8: a player, or 0xFF for everyone), a (u8), b (u8)

@@ -24,7 +24,7 @@ void FlashScreen(s16 r, s16 g, s16 b, s16 fadeVal, s16 fadeStep);
 void G64CheatBits(u32 clear, u32 set);
 
 /* The cheats that give every ball or glove something: POWERBALL, CONTROL BALL, ENEMY BALL, BIG BALL and FISH EYE.
-   Their bit is the game's, so they hold for every player in it. */
+   Their bit is the game's: they hold for every player in it. */
 #define EVERY_PLAYER ((1u << 4) | (1u << 5) | (1u << 7) | (1u << 9) | (1u << 10))
 /* The ones a player who comes later gets too. CONTROL BALL is left out: it would take the ball out of the hand of a
    glove that has just arrived. */

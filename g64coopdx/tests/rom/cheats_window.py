@@ -8,7 +8,7 @@ Three rounds, each with a host and a joiner through a lobby on this machine:
 2. Both have the Cheats window open (G64_TEST_CHEATS), and the mouse clicks its controls, as xdotool gives them. The
    log says where each control is. The joiner's click does nothing while the host doesn't let everyone. The host turns
    on a cheat of the game's list and a cheat of the session, and lets everyone. The joiner then turns on a cheat. The
-   host sends the joiner to Atlantis 1 and back to the hub, and then everyone to Atlantis 1.
+   host turns a spell on and off for the joiner alone. The host sends the joiner to Atlantis 1 and back to the hub, and then everyone to Atlantis 1.
 3. The host starts with the sample pack and --start-level 10. The joiner takes the pack. Both must start in the
    pack's level.
 
@@ -252,6 +252,14 @@ def cheats(args, work, display):
         time.sleep(0.5)
         shot(display, hwid, "cheats-host-2-players")
         ok &= check(click(display, host, hwid, "player 2"), "the list of players has the joiner")
+        # A spell is each player's own: HERCULES for the joiner alone, on and off again.
+        time.sleep(0.5)
+        click(display, host, hwid, "cheat 16")
+        ok &= check(wait_state(joiner, lambda s: s[0] & 0x10000) and not state(host)[0] & 0x10000,
+                    "the host's HERCULES for the joiner is on for the joiner alone")
+        time.sleep(0.5)
+        click(display, host, hwid, "cheat 16")
+        ok &= check(wait_state(joiner, lambda s: not s[0] & 0x10000), "a second click turns it off again")
         click(display, host, hwid, "level")
         time.sleep(0.5)
         shot(display, hwid, "cheats-host-3-levels")

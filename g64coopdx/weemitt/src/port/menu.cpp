@@ -1367,8 +1367,8 @@ static void players_window() {
 }
 
 /* g64coopdx: the online game's cheats (src/client/netplay.h, docs/playing-online.md, "Cheats"). Labels only. Each
-   click asks the host, who puts the change into the games on a confirmed frame. The boxes show the game's state, so
-   a change shows once it has happened. A player who may not use cheats sees the window with everything disabled. */
+   click asks the host, who puts the change into the games on a confirmed frame. The boxes show the game's state: a
+   change shows once it has happened. A player who may not use cheats sees the window with everything disabled. */
 static int cheatTarget = -1, cheatLevel;
 
 /* A test: G64_TEST_CHEATS=FRAME opens the Cheats window at that drawn frame of an online game, and the log says
@@ -1522,11 +1522,17 @@ static void online_cheats_window() {
                 }
                 cheat_mark(text);
             } else if (i >= 14 && i <= 20) {
-                bool on = (v->on & (1u << i)) != 0;
+                /* The chosen player's own, or this player's for everyone. A player in another level has a game that
+                   this machine doesn't run: their box is disabled. */
+                int whose = cheatTarget < 0 ? netplay_me() : cheatTarget;
+                bool there = ((v->here >> (whose & 15)) & 1) != 0;
+                bool on = (v->player_on[whose & 15] & (1u << i)) != 0;
+                ImGui::BeginDisabled(!there);
                 if (ImGui::Checkbox(name, &on)) {
-                    netplay_cheat_set(i, on, cheatTarget < 0 ? -1 : cheatTarget);
+                    netplay_cheat_set(i, on, cheatTarget);
                 }
                 cheat_mark(text);
+                ImGui::EndDisabled();
             } else {
                 bool on = ((v->on | v->held) & (1u << i)) != 0;
                 if (ImGui::Checkbox(name, &on)) {
