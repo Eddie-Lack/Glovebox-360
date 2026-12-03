@@ -2952,7 +2952,9 @@ void menu_draw(SDL_Window *window) {
             }
             chatWasOpen = win.chat;
             if (win.chat) chat_window();
-            ImGui::SetNextWindowPos(ImVec2(300, 30), ImGuiCond_FirstUseEver);
+            /* At the window's right edge: the middle of the picture, where a tip shows, stays free. */
+            ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10.0f, 30.0f), ImGuiCond_FirstUseEver,
+                                    ImVec2(1.0f, 0.0f));
             if (win.onlineCheats) online_cheats_window();
         }
 #endif
