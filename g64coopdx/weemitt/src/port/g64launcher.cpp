@@ -1063,7 +1063,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 }
             if (!more) {
                 if (move > 0 && L.optTop < top_max(L.page)) {
-                    L.optTop++;
+                    /* A gray row isn't chosen: the page goes on to the row after it. */
+                    do {
+                        L.optTop++;
+                        build_page(&L);
+                    } while (rowCount > 0 && (rows[rowCount - 1].flags & G64_TITLE_OFF) &&
+                             L.optTop < top_max(L.page));
                     L.selected = rowCount - 1;
                 } else if (move < 0 && L.optTop > 0) {
                     L.optTop--;
