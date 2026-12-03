@@ -276,14 +276,18 @@ void netplay_apply_colors(void) {
     }
 }
 
-/* The level the host starts the game in: the first hub section, the level of netplay_set_start_level (a pack's
-   test), or G64_START_LEVEL for tests. */
-static int startLevel = START_LEVEL;
-void netplay_set_start_level(int level) { startLevel = level >= 0 && level < G64_NUM_LEVELS ? level : START_LEVEL; }
+/* The level the host starts the game in: the host's choice (netplay_set_host_level; the hub's first stage unless
+   chosen), the level of netplay_set_start_level for one game (a pack's test), or G64_START_LEVEL for tests. */
+static int startLevel = -1, hostLevel = START_LEVEL;
+void netplay_set_start_level(int level) { startLevel = level >= 0 && level < G64_NUM_LEVELS ? level : -1; }
+void netplay_set_host_level(int level) {
+    hostLevel = level >= 0 && level < NETPLAY_HOST_LEVELS ? level : START_LEVEL;
+}
+int netplay_host_level(void) { return hostLevel; }
 
 static int start_level(void) {
     const char *v = getenv("G64_START_LEVEL");
-    int level = v ? atoi(v) : startLevel;
+    int level = v ? atoi(v) : startLevel >= 0 ? startLevel : hostLevel;
     return level >= 0 && level < G64_NUM_LEVELS ? level : START_LEVEL;
 }
 

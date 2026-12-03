@@ -61,6 +61,7 @@ typedef struct Options {
     const char *netPublic;   /* g64coopdx: --public TITLE (the host lists its room on the relay, with this title) */
     int netStartAlone;       /* g64coopdx: --start-alone (the host starts at once; the others join the running game) */
     int netTryPack;          /* g64coopdx: --try-pack DIR (the pack's level alone, at once, without the relay) */
+    int netStartLevel;       /* g64coopdx: --start-level N (the level the host starts the game in), or -1 */
     int netOtherArgs;        /* g64coopdx: an option other than the online settings and --rom was given */
     int netOnlineHost;       /* g64coopdx: --online-host (through the relay) */
     const char *netRoom;     /* g64coopdx: --online-join CODE */
@@ -2385,7 +2386,7 @@ static void usage(void) {
     printf("usage: weemitt [--rom FILE] [--level N] [--fullscreen] [--no-vsync] [--max-fps N] [--fixed] [--save FILE]\n"
            "               [--no-sound] [--space-demo] [--log FILE] [--easy-ball] [--camera-follow N] [--skip-intro]\n"
            "               [--infinite-lives] [--infinite-health] [--unlock-all] [--level-select] [--ballworld]\n"
-           "       weemitt-studio --online-host [--players N] | --online-join CODE   (g64coopdx's online game, relay)\n"
+           "       weemitt-studio --online-host [--players N] [--start-level N] | --online-join CODE   (g64coopdx's online game, relay)\n"
            "       weemitt-studio --host PORT [--players N] | --join HOST[:PORT]   (direct; the host forwards PORT)\n"
            "       weemitt --headless FRAMES [--level N] [--dt D] [--input SCRIPT] [--trace] [--hash | --hash-every N]\n"
            "                [--dump FRAME FILE] [--shot FRAME]... [--shot-prefix PATH] [--shot-size W H] [--audio-out FILE]\n"
@@ -2427,6 +2428,7 @@ static void parse_args(int argc, char **argv) {
     opt.texFilter = -1;
     opt.widescreen = -1;
     opt.level = -1;
+    opt.netStartLevel = -1;
     opt.netInputDelay = -1;
     opt.physics = -1;
     opt.interpShot = -1;
@@ -2442,7 +2444,7 @@ static void parse_args(int argc, char **argv) {
         /* g64coopdx: the start screen opens unless an option asks for something else (online settings and the ROM
            do not). */
         if (strcmp(a, "--rom") && strcmp(a, "--input-delay") && strcmp(a, "--deadline") && strcmp(a, "--relay") &&
-            strcmp(a, "--normal-ball") && strcmp(a, "--any-ball") && strcmp(a, "--any-world") && strcmp(a, "--pack") && strcmp(a, "--accept-pack") && strcmp(a, "--name") && strcmp(a, "--public") && strcmp(a, "--start-alone") && strcmp(a, "--launcher") && strcmp(a, "--players") && strcmp(a, "--input") &&
+            strcmp(a, "--normal-ball") && strcmp(a, "--any-ball") && strcmp(a, "--any-world") && strcmp(a, "--pack") && strcmp(a, "--accept-pack") && strcmp(a, "--name") && strcmp(a, "--public") && strcmp(a, "--start-alone") && strcmp(a, "--launcher") && strcmp(a, "--players") && strcmp(a, "--input") && strcmp(a, "--start-level") &&
             /* The picture and comfort options don't change what the program does. */
             strcmp(a, "--fullscreen") && strcmp(a, "--no-vsync") && strcmp(a, "--max-fps") &&
             strcmp(a, "--render-scale") && strcmp(a, "--msaa") && strcmp(a, "--texture-filter") &&
@@ -2485,6 +2487,12 @@ static void parse_args(int argc, char **argv) {
             opt.netAcceptPack = 1;
         } else if (!strcmp(a, "--pack") && next) {
             opt.netPack = argv[++i];
+        } else if (!strcmp(a, "--start-level") && next) {
+            /* g64coopdx: the level the host starts the game in, 0 to 41. */
+            opt.netStartLevel = atoi(argv[++i]);
+            if (opt.netStartLevel < 0 || opt.netStartLevel >= NETPLAY_HOST_LEVELS) {
+                die("--start-level takes a level from 0 to 41, not %s", argv[i]);
+            }
         } else if (!strcmp(a, "--try-pack") && next) {
             opt.netPack = argv[++i];
             opt.netTryPack = 1;
@@ -3015,6 +3023,9 @@ int main(int argc, char **argv) {
         }
         if (opt.netAnyBall) {
             netplay_set_any_ball(1);
+        }
+        if (opt.netStartLevel >= 0) {
+            netplay_set_host_level(opt.netStartLevel);
         }
         {
             /* Packs that come from a host are kept next to the settings. With options on the command line nobody

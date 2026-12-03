@@ -190,7 +190,7 @@ static void save_name(void) {
 
 /* The player's other choices, kept in options.txt in the program's own folder: the input delay, and the host's
    choices on HOST GAME (the players, the ball controls, the balls, the worlds, the list and its title). The first
-   line holds the numbers, the second the title. */
+   line holds the numbers, the second the title, the third the pack's folder and the fourth the start level. */
 static int optionsLoaded;
 static int savedWanted;
 static char savedPack[1024]; /* the folder of the pack chosen on HOST GAME, or "" */
@@ -227,8 +227,13 @@ void g64_load_options(int host) {
             if (fgetc(f) == '\n' && fgets(title, sizeof title, f))
                 title[strcspn(title, "\r\n")] = 0;
             netplay_set_public(listed != 0, title);
-            if (fgets(savedPack, sizeof savedPack, f))
+            if (fgets(savedPack, sizeof savedPack, f)) {
+                int startLevel;
                 savedPack[strcspn(savedPack, "\r\n")] = 0;
+                /* A file from before the LEVEL bar has no fourth line. */
+                if (fscanf(f, "%d", &startLevel) == 1)
+                    netplay_set_host_level(startLevel);
+            }
         }
     }
     fclose(f);
@@ -240,9 +245,9 @@ static void save_options(int wanted) {
     options_path(path, sizeof path);
     f = fopen(path, "w");
     if (f) {
-        fprintf(f, "%d %d %d %d %d %d %d\n%s\n%s\n", netplay_input_delay(), wanted, netplay_host_normal_ball(),
+        fprintf(f, "%d %d %d %d %d %d %d\n%s\n%s\n%d\n", netplay_input_delay(), wanted, netplay_host_normal_ball(),
                 netplay_host_any_ball(), netplay_host_any_world(), netplay_public(), netplay_name_tags(),
-                netplay_public_title(), savedPack);
+                netplay_public_title(), savedPack, netplay_host_level());
         fclose(f);
     }
 }
@@ -444,7 +449,7 @@ enum { PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_OPTIONS, PAGE_WAIT };
 /* What a row does. */
 enum {
     R_HOST_PAGE, R_JOIN_PAGE, R_OPTIONS_PAGE, R_ALONE, R_SETTINGS, R_QUIT,
-    R_PLAYERS, R_BALL_CONTROLS, R_ANY_BALL, R_ANY_WORLD, R_LISTED, R_TITLE, R_PACK, R_HOST, R_TRY,
+    R_PLAYERS, R_BALL_CONTROLS, R_ANY_BALL, R_ANY_WORLD, R_LEVEL, R_LISTED, R_TITLE, R_PACK, R_HOST, R_TRY,
     R_CODE, R_JOIN, R_ROOM,
     R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_DELAY, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_MENU_MUSIC, R_TAGS,
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
@@ -518,7 +523,7 @@ static void note(const char *text, unsigned rgb) {
    and the pack's SOLO only with a pack. */
 static int page_rows(int page) {
     if (page == PAGE_HOST)
-        return 7 + (netplay_public() ? 1 : 0) + (packChoice >= 0 ? 1 : 0);
+        return 8 + (netplay_public() ? 1 : 0) + (packChoice >= 0 ? 1 : 0);
     return choice == CUSTOM ? 12 : 10;
 }
 
@@ -584,6 +589,8 @@ static void build_page(launcher *L) {
             ROW(R_BALL_CONTROLS, "BALL CONTROLS", netplay_host_normal_ball() ? "NORMAL" : "EASY", G64_TITLE_ARROWS);
             ROW(R_ANY_BALL, "BALLS", netplay_host_any_ball() ? "SHARED" : "OWN", G64_TITLE_ARROWS);
             ROW(R_ANY_WORLD, "WORLDS", netplay_host_any_world() ? "ANY" : "TOGETHER", G64_TITLE_ARROWS);
+            /* The level the game starts in, by the names of the list of players. */
+            ROW(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()), G64_TITLE_ARROWS);
             ROW(R_LISTED, "LISTED", netplay_public() ? "YES" : "NO", G64_TITLE_ARROWS);
             if (netplay_public())
                 ROW(R_TITLE, "TITLE", L->title, G64_TITLE_TEXT);
@@ -1172,6 +1179,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_LISTED:
                     netplay_set_public(!netplay_public(), L.title);
+                    save_options(L.wanted);
+                    break;
+                case R_LEVEL:
+                    netplay_set_host_level((netplay_host_level() + change + NETPLAY_HOST_LEVELS) % NETPLAY_HOST_LEVELS);
                     save_options(L.wanted);
                     break;
                 case R_COLORS:

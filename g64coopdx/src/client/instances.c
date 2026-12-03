@@ -678,7 +678,7 @@ int g64_ihost_add(g64_ihost *h, int p) {
     /* A first level in the hub means its newest stage, as an exit to the hub does. */
     if (level <= HUB8)
         level = h->progress.hub_level <= HUB8 ? h->progress.hub_level : HUB8;
-    return enter(h, p, level, 0, -1, -1);
+    return enter(h, p, level, g64_level_world(level), -1, -1);
 }
 
 g64_ihost *g64_ihost_new(Engine *e, const void *boot, int players, int level, uint32_t deadline, g64_isend_fn send,
@@ -713,7 +713,8 @@ g64_ihost *g64_ihost_new_with(Engine *e, const void *boot, int players, unsigned
     }
     for (p = 0; p < RB_MAX_PLAYERS; p++)
         h->where[p] = h->caveFrom[p] = -1;
-    s = new_instance(h, level, 0, members);
+    g64_start_progress(level, &h->progress);
+    s = new_instance(h, level, g64_level_world(level), members);
     if (s < 0) {
         free(h);
         return NULL;
@@ -1110,6 +1111,8 @@ g64_iclient *g64_iclient_new_with(Engine *e, const void *boot, int players, unsi
         return c;
     memset(&r, 0, sizeof r);
     r.level = level;
+    r.world = r.session_world = g64_level_world(level);
+    g64_start_progress(level, &r.progress);
     r.members = members;
     for (p = 0; p < 16; p++) {
         r.colors[p][0] = colors ? colors[p][0] : g64PlayerColor[p][0];

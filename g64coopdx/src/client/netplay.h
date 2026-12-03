@@ -216,9 +216,15 @@ int netplay_name_tags(void);
 /* Where to draw player p's name over the picture, as of the last netplay_frame: 1 and the place over their glove,
  * in the game's world, when p is another player in this player's level. Only the picture uses it. */
 int netplay_tag(int p, float *x, float *y, float *z);
-/* The level the host starts the game in, before netplay_start (a pack's test, --try-pack). The default is the
- * hub's first stage. */
+/* The level the host starts one game in, before netplay_start (a pack's test, --try-pack). -1 takes it back: the
+ * game then starts in the host's level. */
 void netplay_set_start_level(int level);
+/* The host's choice of the level the game starts in (HOST GAME's LEVEL bar, --start-level): one of the playable
+ * levels, 0 to NETPLAY_HOST_LEVELS - 1. The default is 0, the hub's first stage. Every player starts there, and a
+ * player who joins later comes into it. Call it before netplay_start. */
+#define NETPLAY_HOST_LEVELS 42
+void netplay_set_host_level(int level);
+int netplay_host_level(void);
 
 /* ---- The Forge's edit mode (forge.h, editcam.h, docs/playing-online.md, "Forge").
  *

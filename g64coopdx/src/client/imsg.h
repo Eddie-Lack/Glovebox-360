@@ -57,6 +57,14 @@ typedef struct {
     uint32_t values[G64_SCRIPT_KEYS];
 } g64_move;
 
+/* The world a level belongs to (weemitt's enum World): 0, the hub's, for the levels 0 to 9 and for the scenes from
+   42 on; 1 to 6 for the levels of Atlantis to Space. An instance that starts in a level has this world, as the
+   instance that a door of the world leads to has. */
+int g64_level_world(int level);
+/* The session's progress at its start, for a game that starts in level: none, or for a later stage of the hub
+   (levels 1 to 7) a hub that has come that far. Every machine works it out the same. */
+void g64_start_progress(int level, g64_progress *out);
+
 /* The parsers (also the fuzz targets' way in). Each returns 0, or -1 for a malformed message. */
 int g64_parse_move(const uint8_t *d, size_t len, g64_move *out);
 size_t g64_write_move(uint8_t *d, const g64_move *m);
