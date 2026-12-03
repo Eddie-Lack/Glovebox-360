@@ -1518,6 +1518,9 @@ static int8_t lastStickY;
 
 void netplay_pause_toggle(void) {
     pauseOpen = !pauseOpen;
+    /* A test: G64_TEST_MENU_LOG=1 says in the log when the pause menu opens and closes (tests/rom/startscreen.py). */
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the pause menu is %s", pauseOpen ? "open" : "closed");
     pauseSelection = 0;
     leaveAsk = 0;
     heldBack = lastButtons;

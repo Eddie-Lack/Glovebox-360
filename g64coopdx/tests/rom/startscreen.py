@@ -143,7 +143,8 @@ def round_one(args, work, display):
     # same on both machines): the host's chat notes where it went.
     exits = {"G64_TEST_EXITS": "0:300:1:6"}
     host, joiner = meet(args, work, display, dict({"G64_LAUNCHER_START": "2", "G64_TEST_KICK": "1200"}, **exits),
-                        dict({"G64_TEST_CHAT_FOCUS": "30"}, **exits), "one", join_name=None)
+                        dict({"G64_TEST_CHAT_FOCUS": "30", "G64_TEST_MENU_LOG": "1"}, **exits), "one",
+                        join_name=None)
     if not host:
         return check(False, "the host gets a room code")
     try:
@@ -173,9 +174,30 @@ def round_one(args, work, display):
             subprocess.run(["xdotool", "key", "y"], env=env)
             time.sleep(1.5)
             subprocess.run(["xdotool", "type", "--delay", "60", "said with the chat key"], env=env)
-            subprocess.run(["xdotool", "key", "Return"], env=env)
+            # Enter stays down for a while, as a finger holds it. Enter is also Start, the game's pause.
+            subprocess.run(["xdotool", "keydown", "Return"], env=env)
+            time.sleep(0.7)
+            subprocess.run(["xdotool", "keyup", "Return"], env=env)
             ok &= check(host.wait_for(r"chat: Player 2: said with the chat key", 20, "log") is not None,
                         "the chat key opens a line that sends, without the key's own letter")
+            time.sleep(1.0)
+            ok &= check(not re.search(r"menu test: the pause menu is open", joiner.log()),
+                        "the Enter that sends a chat line doesn't open the pause menu")
+            # A second line: it opens, takes the text and sends it. The first Enter isn't held for it.
+            subprocess.run(["xdotool", "key", "y"], env=env)
+            time.sleep(1.5)
+            subprocess.run(["xdotool", "type", "--delay", "60", "said once more"], env=env)
+            time.sleep(1.0)
+            ok &= check(not re.search(r"chat: Player 2: said o", host.log()),
+                        "a second chat line waits for its own Enter")
+            subprocess.run(["xdotool", "keydown", "Return"], env=env)
+            time.sleep(0.7)
+            subprocess.run(["xdotool", "keyup", "Return"], env=env)
+            ok &= check(host.wait_for(r"chat: Player 2: said once more", 20, "log") is not None,
+                        "a second chat line takes its text and sends")
+            time.sleep(1.0)
+            ok &= check(not re.search(r"menu test: the pause menu is open", joiner.log()),
+                        "the game isn't paused after the second line")
         ok &= check(host.wait_for(r"chat: \* Player 2 went to Wayroom", 60, "log") is not None,
                     "a player with no name is Player 2, and the chat notes their move to another level")
         ok &= check(joiner.wait_for(r"g64coopdx: the host removed you from the game", 120, "log") is not None,
@@ -549,6 +571,7 @@ def main():
     p.add_argument("--exe", required=True)
     p.add_argument("--lobby", required=True)
     p.add_argument("--keep", action="store_true", help="keep the scratch folder")
+    p.add_argument("--round", type=int, default=0, help="run only this round, 1 to 4")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("startscreen: skipped, no ROM (set GLOVER_ROM)")
@@ -570,10 +593,9 @@ def main():
     ok = True
     try:
         time.sleep(1)
-        ok &= round_one(args, work, display)
-        ok &= round_two(args, work, display)
-        ok &= round_three(args, work, display)
-        ok &= round_four(args, work, display)
+        for number, one in enumerate((round_one, round_two, round_three, round_four), 1):
+            if args.round in (0, number):
+                ok &= one(args, work, display)
     finally:
         lobby.terminate()
         lobby.wait()

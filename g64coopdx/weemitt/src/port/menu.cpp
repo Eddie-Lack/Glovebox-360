@@ -71,10 +71,53 @@ bool leaveAsked;
 /* g64coopdx: the Chat window was on show in the last frame of the open menu. */
 bool chatWasOpen;
 
+/* The keys that were down when a line of text let go of the keyboard, up to HELD_KEYS of them: the Enter that sent
+   a chat line, the Escape that closed it. Each gives the game nothing until it is let go (menu_takes_keys): Enter is
+   Start by default, and would open the pause menu. */
+#define HELD_KEYS 16
+static int heldKeys[HELD_KEYS];
+static int heldCount;
+
+static void hold_back_keys() {
+    int n = 0;
+    const Uint8 *k = SDL_GetKeyboardState(&n);
+    heldCount = 0;
+    for (int sc = 0; sc < n && heldCount < HELD_KEYS; sc++) {
+        if (k[sc]) {
+            heldKeys[heldCount++] = sc;
+        }
+    }
+}
+
+/* True while one of those keys is still down. A key that was let go is forgotten. */
+static bool keys_held_back() {
+    int n = 0, kept = 0;
+    const Uint8 *k = SDL_GetKeyboardState(&n);
+    for (int i = 0; i < heldCount; i++) {
+        if (heldKeys[i] < n && k[heldKeys[i]]) {
+            heldKeys[kept++] = heldKeys[i];
+        }
+    }
+    heldCount = kept;
+    return kept > 0;
+}
+
 void set_open(bool open) {
     /* A test: G64_TEST_MENU_LOG=1 says in the log when the menu opens and closes (tests/rom/startscreen.py). */
     if (open != menuOpen && getenv("G64_TEST_MENU_LOG")) {
         plog_printf("menu test: the menu is %s", open ? "open" : "closed");
+    }
+    if (!open && menuOpen) {
+        /* A menu that closes while a text line has the keyboard: the keys that are down stay away from the game. */
+        if (menu_takes_keys()) {
+            hold_back_keys();
+        }
+        /* The closed menu gets no key events: the keys that are down now would stay down for it, and a line that
+           opens later would take the Enter that is long let go as held. Every key counts as let go. */
+        if (ImGui::GetCurrentContext() != NULL) {
+            ImGui::GetIO().ClearEventsQueue();
+            ImGui::GetIO().ClearInputKeys();
+        }
     }
     menuOpen = open;
     if (!open) {
@@ -2581,6 +2624,9 @@ int menu_takes_keys(void) {
         return 1;
     }
 #endif
+    if (keys_held_back()) {
+        return 1;
+    }
     if (!menuOpen) {
         return 0;
     }
