@@ -1762,6 +1762,9 @@ static void player_sent(s32 player, s32 level, s32 world) {
     G64ExitRecord *r;
     if ((gone & bit) || g64ExitCount >= G64_MAX_PLAYERS || slot_of(player) < 0)
         return;
+    /* A player in the Forge's edit mode stays out of play, in their level. */
+    if (G64ForgeParked(player))
+        return;
     gone |= bit;
     leaving |= bit;
     r = &g64Exits[g64ExitCount++];

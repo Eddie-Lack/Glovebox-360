@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The start level and the Cheats window in the real window, under Xvfb.
 
-Two rounds, each with a host and a joiner through a lobby on this machine:
+Three rounds, each with a host and a joiner through a lobby on this machine:
 
 1. The host sets HOST GAME's LEVEL bar to Atlantis 1 with the start screen's keys (G64_LAUNCHER_KEYS) and starts.
    The choice must be in options.txt. Both players must start in level 10.
@@ -9,6 +9,8 @@ Two rounds, each with a host and a joiner through a lobby on this machine:
    log says where each control is. The joiner's click does nothing while the host doesn't let everyone. The host turns
    on a cheat of the game's list and a cheat of the session, and lets everyone. The joiner then turns on a cheat. The
    host sends the joiner to Atlantis 1 and back to the hub, and then everyone to Atlantis 1.
+3. The host starts with the sample pack and --start-level 10. The joiner takes the pack. Both must start in the
+   pack's level.
 
 Both programs must end each round with 0 desyncs, and the host with 0 hash mismatches.
 
@@ -164,6 +166,35 @@ def start_level(args, work, display):
     return ok
 
 
+def pack_level(args, work, display):
+    """The sample pack and --start-level 10: the game starts in the pack's level, and the joiner gets the pack."""
+    ok = True
+    host = Program(args, work, "pack-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"},
+                   ["--name", "HOSTY", "--pack", "packs/garib-island", "--start-level", "10"])
+    joiner = None
+    try:
+        m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
+        if not m:
+            print(host.text()[-2000:])
+            return check(False, "the host gets a room code")
+        joiner = Program(args, work, "pack-join", display, {"G64_LAUNCHER_AUTO": "join:" + m.group(1),
+                                                            "G64_LAUNCHER_PACK": "yes",
+                                                            "SDL_VIDEO_WINDOW_POS": "640,0"}, ["--name", "BUDDY"])
+        ok &= check(host.wait_for(r"level 10, frame [3-9]\d\d", 120, "log") is not None and
+                    joiner.wait_for(r"level 10, frame [3-9]\d\d", 120, "log") is not None,
+                    "with a pack, both start in level 10")
+        ok &= check(not re.search(r"level 0, frame", host.log() + joiner.log()), "nobody was in the hub")
+        shot(display, window_of(host.proc.pid, display), "pack-level-host")
+        shot(display, window_of(joiner.proc.pid, display), "pack-level-joiner")
+        time.sleep(3)
+        ok &= check(clean_end(host) and clean_end(joiner, False), "no desync and no hash mismatch")
+    finally:
+        host.stop()
+        if joiner:
+            joiner.stop()
+    return ok
+
+
 def cheats(args, work, display):
     ok = True
     size = {"WEEMITT_WINDOW_SIZE": "640x720", "G64_TEST_CHEATS": "200"}
@@ -261,7 +292,7 @@ def main():
     p.add_argument("--exe", required=True)
     p.add_argument("--lobby", required=True)
     p.add_argument("--shots")
-    p.add_argument("--round", type=int, default=0, help="1 or 2 for one round; 0 for both")
+    p.add_argument("--round", type=int, default=0, help="1, 2 or 3 for one round; 0 for all")
     p.add_argument("--keep", action="store_true", help="keep the programs' logs")
     p.add_argument("--display", help="an X display that is running, such as :201; without it Xvfb starts one")
     args = p.parse_args()
@@ -295,6 +326,8 @@ def main():
             ok &= start_level(args, work, display)
         if args.round in (0, 2):
             ok &= cheats(args, work, display)
+        if args.round in (0, 3):
+            ok &= pack_level(args, work, display)
     finally:
         lobby.terminate()
         lobby.wait()

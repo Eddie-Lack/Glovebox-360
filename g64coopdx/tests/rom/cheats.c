@@ -20,6 +20,8 @@
 #include <string.h>
 
 #include "../../src/client/cheats.h"
+#include "../../src/client/forge.h"
+#include "../../src/client/forgegame.h"
 #include "../../src/client/instances.h"
 
 int G64Level(void);
@@ -31,6 +33,8 @@ int G64CheatOpen(void);
 void G64CheatStart(unsigned held, int open);
 void G64CheatSet(int num, int on, unsigned players);
 int G64LevelUnplayable(void);
+int G64ForgeParked(int player);
+int G64PlayerPosition(int p, float *x, float *y, float *z);
 
 enum { ATLANTIS1 = 10, PIRATES1 = 20, HUB3 = 2, HUB8 = 7 };
 
@@ -125,13 +129,27 @@ static rb_input controller(int p, uint32_t f) {
     return in;
 }
 
+/* Player 1's Forge client: one check puts that player in the Forge's edit mode. */
+static g64_forge_client forge1;
+static void on_forge_ack(void *user, const g64_forge_ack *a) {
+    (void)user;
+    g64_forge_client_ack(&forge1, a);
+}
+
 static void frame(void) {
     int p;
     deliver();
     g64_ihost_tick(host);
     for (p = 0; p < PLAYERS; p++)
-        if (player[p])
+        if (player[p]) {
+            if (p == 1 && !g64_iclient_moving(player[p]) && g64_iclient_game(player[p])) {
+                uint8_t m[G64_FORGE_MSG_MAX];
+                size_t n = g64_forge_client_tick(&forge1, (uint8_t)g64_iclient_instance(player[p]), m);
+                if (n)
+                    g64_iclient_forge_send(player[p], m, n);
+            }
             g64_iclient_step(player[p], controller(p, g64_iclient_frame(player[p])));
+        }
     now++;
 }
 
@@ -380,6 +398,36 @@ static void cheats(Engine *e, const void *boot) {
     check(g64_ihost_level_of(host, 0) == HUB8 && g64_ihost_level_of(host, 1) == HUB8 &&
               g64_ihost_level_of(host, 2) == HUB8 && g64_ihost_instances(host) == 1 && same(7u),
           "everyone back to the hub: with OPEN PORTALS held, its last stage");
+    /* A player in the Forge's edit mode stays where they are. */
+    {
+        int tries, in = 0;
+        g64_forge_client_reset(&forge1);
+        g64_iclient_on_forge_ack(player[1], on_forge_ack, NULL);
+        for (tries = 0; tries < 10 && !in; tries++) {
+            forge1.enterResult = -1;
+            g64_forge_client_enter(&forge1);
+            run(100);
+            in = forge1.enterResult == G64_FORGE_DONE;
+        }
+        ask(0, G64_CHEAT_SEND, -1, ATLANTIS1, 0);
+        check(in && g64_ihost_level_of(host, 0) == ATLANTIS1 && g64_ihost_level_of(host, 1) == HUB8 &&
+                  g64_ihost_level_of(host, 2) == ATLANTIS1 && in_game(1) && G64ForgeParked(1),
+              "level select leaves a player in the Forge's edit mode where they are");
+        {
+            /* Back into play below the place where the glove is parked. */
+            float at[3] = {0};
+            G64PlayerPosition(1, &at[0], &at[1], &at[2]);
+            at[1] -= G64_FORGE_PARK_LIFT - 40.0f;
+            forge1.leaveResult = -1;
+            g64_forge_client_leave(&forge1, at);
+            for (tries = 0; tries < 400 && g64_forge_client_busy(&forge1); tries++)
+                frame();
+            run(50);
+        }
+        ask(0, G64_CHEAT_SEND, -1, ATLANTIS1, 0);
+        check(g64_ihost_level_of(host, 1) == ATLANTIS1 && g64_ihost_instances(host) == 1,
+              "and takes them once they play again");
+    }
     ask(0, G64_CHEAT_SET, -1, G64_CHEAT_ALL_OFF, 0);
     check(g64_ihost_cheats(host) == 0 && held(0) == 0 && held(1) == 0 && held(2) == 0 && on(0, 0) == 0 && on(2, 2) == 0,
           "ALL CHEATS OFF! also ends the cheats of the session");

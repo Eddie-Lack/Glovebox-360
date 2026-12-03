@@ -1,7 +1,8 @@
 # Playing online (prototype)
 
 This is the first online version. Two to sixteen players play together over the internet or a local network. Everyone
-starts in the hub, the level with the portals to the game's worlds. The hub has a stage for each crystal in its
+starts in the hub, the level with the portals to the game's worlds, unless the host chooses another level
+([Start](#start)). The hub has a stage for each crystal in its
 fountain (HUB1 to HUB8), and everyone starts in the first. Each player can then go through portals and doors alone:
 every player sees the level they're in, with the other players who are in it. Each player sees their own glove's
 camera. It's a test build: see "Limits" below.
@@ -31,6 +32,9 @@ camera. It's a test build: see "Limits" below.
    `F3J7WZ`; press **COPY CODE** and send it to the other players. The game starts when everyone is in, or when you
    press **START NOW**. Below the code, the screen shows how many players are in. A joiner's screen says what it
    waits for.
+   - **LEVEL** is the level the game starts in: Left and Right step through the hub's stages and the game's
+     levels, by name. It starts at **HUB 1**. Every player starts in that level, and a player who joins later comes
+     into it. The start screen keeps the choice for next time.
 4. To join: open **JOIN GAME**, type the code on the **CODE** bar (Ctrl+V pastes it) and press **JOIN**. A room code
    has no I, O, 0 or 1: the **CODE** bar skips them.
 
@@ -52,7 +56,7 @@ a title takes only the letters, digits and marks that the game's letters have: `
 `:` and `?`. A **NAME** left empty shows the name the program uses, `PLAYER`.
 
 The number of players is the most the game takes. Players can join a game that has started, while it has a free
-place: they come into the game's first level, or the hub's newest stage if it started in the hub. A player who
+place: they come into the level the game started in, or the hub's newest stage if it started in the hub. A player who
 leaves frees their place for the next one. The host finds the room code again under Esc, **Online game**,
 **Players**.
 
@@ -98,9 +102,11 @@ g64coopdx.exe --rom glover.z64 --online-join F3J7WZ
 On Linux, write `./g64coopdx` in place of `g64coopdx.exe`.
 
 The host's program prints the room code (`Room code: F3J7WZ`). The game starts when every player is in. With
-`--start-alone` the host starts at once and the others join the running game. The start screen opens unless an
+`--start-alone` the host starts at once and the others join the running game. `--start-level N` sets the level the
+game starts in, as the **LEVEL** bar does: N is a level's number from 0 to 41, as `g64pack levels` lists them. 0 is
+the hub's first stage. The start screen opens unless an
 option asks for something else: it opens when the options are only `--rom` and online settings such as `--players`,
-`--pack` or `--name`. `--launcher` opens it in any case. The picture options (`--fullscreen`, `--no-vsync`,
+`--pack`, `--start-level` or `--name`. `--launcher` opens it in any case. The picture options (`--fullscreen`, `--no-vsync`,
 `--max-fps`, `--render-scale`, `--msaa`, `--texture-filter`, `--widescreen`), `--skip-intro` and `--log` count as
 such settings too. Any other option, such as a cheat, starts weemitt's own game without the start screen. That game
 uses weemitt's save file, `eeprom.bin`, not SOLO's.
@@ -196,6 +202,10 @@ the first or the last to show the others.
 To try a pack alone, choose it on **PACK** and press **SOLO** below **START**, or start the program with
 `--try-pack FOLDER`. The game starts at once in the pack's level, hosted on your own computer without the relay.
 Nobody else can join it.
+
+**PACK** and **LEVEL** are two choices. **START** with a pack starts in the **LEVEL** bar's level. Set **LEVEL** to
+the level that the pack replaces, and everyone starts in the pack's level. **SOLO** starts in the pack's level
+whatever **LEVEL** says.
 
 The game comes with one pack to try: the folder `packs/garib-island`, in the download and in the repository. It's a
 small level of its own in the place of Atlantis 1: a sand island with a row of 11 garibs, three boxes, two checkpoints
@@ -406,8 +416,9 @@ reach everyone: the models and colors in the same game frame on every machine. W
 keys and your controller still play it. While you type in a box of the menu, such as the chat's line, your keys go to
 the box.
 
-The menu has no cheats, enhancements, developer tools or studio tools, online or alone. When you play alone, it has
-**Settings** and **Log** only. In an online game it also has **Online game**. The keys that pause or step the game do
+The menu has none of weemitt's cheats, enhancements, developer tools or studio tools, online or alone. When you play
+alone, it has **Settings** and **Log** only. In an online game it also has **Online game**, with the online game's
+own cheats ([Cheats](#cheats)). The keys that pause or step the game do
 nothing.
 
 ## Forge
@@ -523,8 +534,8 @@ when the pack is written, and a red cross when it isn't. The log says why. An or
   on Windows. Its folder's name is the pack's name in lower case, with `forge-` before it unless the name starts
   with "Forge". A second save with the same name writes over the first.
 - To play it, choose it on **HOST GAME**'s **PACK** bar, or give its folder to `--pack` or `--try-pack`.
-  **SOLO** below the bar starts in the pack's level at once. **START** hosts a game that begins in the hub: the
-  pack's level is behind its own door there.
+  **SOLO** below the bar starts in the pack's level at once. **START** hosts a game that begins in the **LEVEL**
+  bar's level. From the hub, the pack's level is behind its own door.
 - A pack saved from the session's own pack keeps that pack's script and models.
 - **A pack saved from one of the game's own levels holds that level, which is game data. It plays on your machine,
   and the host never sends it to another player.** Its name on the **PACK** bar is orange, and **START** is gray:
@@ -534,6 +545,43 @@ when the pack is written, and a red cross when it isn't. The log says why. An or
 - A level of the game that you didn't change can't be saved: there is nothing to save.
 - Every player can save. Each save is written on the machine of the player who saves.
 - Glovebox opens the pack's `level.lev`: its **Import XML** dialog takes a `.lev` file.
+
+## Cheats
+
+The Esc menu's **Online game** menu has **Cheats**. The window is the host's: the host can use everything in it. The
+other players see the window with the host's choices, and can't change them. The host's **Cheats for everyone** box
+lets every player use the window. Only the host can change that box.
+
+A click asks the host's program. The change then happens in the same frame on every machine. A box shows the game as
+it is, and changes a moment after the click.
+
+| Control | What it does |
+| --- | --- |
+| **Cheats for everyone** | The host's switch: every player may use the cheats |
+| **Infinite lives** | The game's INFINITE LIVES cheat, for the whole game. Online a death takes no life, so it changes nothing you can see |
+| **Infinite health** | The game's INFINITE ENERGY cheat, for the whole game: hits take no hearts. Falls, drowning and crushing still kill |
+| **Unlock all levels** | The game's OPEN PORTALS and OPEN LEVELS cheats, for the whole game: every portal in the hub and every door in the way rooms is open |
+| **Player** | The player the buttons below act on: **Everyone**, or one player by name |
+| **Refill health** | Gives the chosen players three hearts |
+| **Back to checkpoint** | Puts the chosen players at their last checkpoint, or at the level's start |
+| **Level** and **Go** | Sends the chosen players to the level on the list: a stage of the hub or one of the game's levels. A player who is in that level stays |
+| **To my level** | Sends the chosen players to the level you are in |
+| **To the hub** | Sends the chosen players to the hub's newest stage |
+| **Game** | The game's own list of cheats, with its names |
+
+The four cheats named "for the whole game" hold in every level, for every player, until someone turns them off. A
+player who joins later has them too. With OPEN PORTALS on, the hub is its last stage (HUB8).
+
+The other cheats of the **Game** list belong to one level: the one you are in when you click. They hold for everyone
+who is in it, and for players who come into it later. They end when the last player leaves the level. A cheat with a
+box stays on until it's turned off. The spells (DEATH SPELL, FROG SPELL, HERCULES, SPEEDUP, BOOMERANG BALL, VANISH
+BALL and FROGGY) are each player's own: they act on the players chosen under **Player**, and the box shows your own.
+CAMERA ROTATE R and CAMERA ROTATE L turn the chosen players' cameras once. ALL CHEATS OFF! turns off every cheat,
+the four for the whole game too. LEVEL SELECT does nothing online: it changes the game's title menu, which the
+online game doesn't show.
+
+A player who is sent to a level leaves their level as through a door: the players who stay play on. The one-world
+rule (**WORLDS**) doesn't apply to it. A player in the Forge's edit mode stays where they are.
 
 ## Your pause menu
 
@@ -584,7 +632,8 @@ started stops, and a sound it had missed plays, up to half a second late.
 g64coopdx keeps its own folder for your settings, saves and logs: `%APPDATA%\g64coopdx\Glover` on Windows,
 `~/.local/share/g64coopdx/Glover` on Linux. On its
 first start it copies weemitt's settings, if there are any, so your keys and picture settings carry over. In an
-online game, your own settings that change the game don't apply: the cheats are off, the camera follows at the
+online game, your own settings that change the game don't apply: weemitt's cheat settings are off (the online game
+has its own, [Cheats](#cheats)), the camera follows at the
 original game's speed, and the ball controls are the host's choice ([above](#from-a-command-prompt)). Every machine
 must run the same game.
 
