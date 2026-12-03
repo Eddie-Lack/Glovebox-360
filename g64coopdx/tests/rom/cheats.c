@@ -28,6 +28,7 @@ int G64Level(void);
 int G64SessionWorld(void);
 int G64HasPlayer(int player);
 unsigned G64CheatOn(int player);
+unsigned G64CheatUsable(int player);
 unsigned G64CheatHeld(void);
 int G64CheatOpen(void);
 void G64CheatStart(unsigned held, int open);
@@ -443,11 +444,13 @@ static void early_spells(Engine *e, const void *boot, int level) {
     static const int spells[] = {20, 16, 17, 18, 19};
     char text[200], name[48];
     unsigned i, mask = 0x7Fu << 14;
-    int early, late;
+    int early, late, refused;
     start(e, boot, PLAYERS, 3u, level);
     /* Nobody moves: a glove that a boss kills loses its spells. */
     still = 1;
     run(10);
+    /* In the Pirates boss level the opening is still on: no spell can go on yet. */
+    refused = level != 23 || (in_game(0) && !(G64CheatUsable(0) & mask) && !(G64CheatUsable(1) & mask));
     for (i = 0; i < sizeof spells / sizeof spells[0]; i++)
         ask(0, G64_CHEAT_SET, -1, spells[i], 1);
     /* What the first player has, the second has too, on both machines. */
@@ -461,13 +464,17 @@ static void early_spells(Engine *e, const void *boot, int level) {
     if (level == 23)
         late = late && ((on(0, 0) >> 20) & 1) && ((on(1, 1) >> 20) & 1) && ((on(0, 0) >> 16) & 1) &&
                ((on(1, 1) >> 16) & 1);
+    /* The game refuses the death spell in a boss level: the window is told so, and a request does nothing. */
+    late = late && in_game(0) && !(G64CheatUsable(0) & (3u << 14)) && (G64CheatUsable(0) & (1u << 16));
+    ask(0, G64_CHEAT_SET, -1, 14, 1);
+    late = late && !((on(0, 0) >> 14) & 1) && !((on(1, 1) >> 14) & 1);
     /* The frogs end, by ALL CHEATS OFF! and by their own time. */
     ask(0, G64_CHEAT_SET, -1, G64_CHEAT_ALL_OFF, 0);
     run(300);
     snprintf(text, sizeof text,
              "level %d: spells asked in the first frames are the same for both players (%d), and spells asked "
              "once the level has opened are the same on both machines (%d)", level, early, late);
-    check(early && late && (on(0, 0) & mask) == 0 && (on(1, 1) & mask) == 0, text);
+    check(early && late && refused && (on(0, 0) & mask) == 0 && (on(1, 1) & mask) == 0, text);
     snprintf(name, sizeof name, "level %d after the early spells", level);
     clean(2, name);
     stop();

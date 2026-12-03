@@ -219,8 +219,10 @@ const char *netplay_level_name(int level);
 typedef struct {
     int host, allowed, open;
     unsigned on, held;
-    /* The players in this player's game (a bit for each), and the cheats that are on for each of them. */
-    unsigned here, player_on[16];
+    /* The players in this player's game (a bit for each), the cheats that are on for each of them, and the cheats
+     * that can go on for each of them now: the game refuses some in some levels, and a spell waits for the level's
+     * opening. */
+    unsigned here, player_on[16], player_usable[16];
 } netplay_cheat_view;
 const netplay_cheat_view *netplay_cheats(void);
 const char *netplay_cheat_name(int num);

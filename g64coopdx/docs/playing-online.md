@@ -583,7 +583,8 @@ who is in it, and for players who come into it later. They end when the last pla
 box stays on until it's turned off. The spells (DEATH SPELL, FROG SPELL, HERCULES, SPEEDUP, BOOMERANG BALL, VANISH
 BALL and FROGGY) are each player's own. Their boxes show and change the player chosen under **Player**. With
 **Everyone** they show your own, and change everyone in your level. The boxes are disabled for a player who is in
-another level. CAMERA ROTATE R and CAMERA ROTATE L turn the chosen players' cameras once. ALL CHEATS OFF! turns off
+another level. A box is also disabled while the game refuses its cheat: the death and frog spells in a boss level,
+CALL BALL in the cave, and every spell until the level's opening has ended. CAMERA ROTATE R and CAMERA ROTATE L turn the chosen players' cameras once. ALL CHEATS OFF! turns off
 every cheat of your level, and the three for the whole game. Cheats that are on in other levels stay on.
 
 A player who is sent to a level leaves their level as through a door: the players who stay play on. The one-world

@@ -1518,30 +1518,44 @@ static void online_cheats_window() {
             ImGui::TableNextColumn();
             ImGui::PushID(i);
             snprintf(text, sizeof text, "cheat %d", i);
-            if (i == 11 || i == 12 || i == 22) {
-                /* A camera turn is for the chosen players. ALL CHEATS OFF! is for this player's own level. */
+            /* The player whose own cheats the row shows: the chosen one, or this player for everyone. A player in
+               another level has a game that this machine doesn't run. */
+            int whose = (cheatTarget < 0 ? netplay_me() : cheatTarget) & 15;
+            bool there = ((v->here >> whose) & 1) != 0;
+            if (i == 22) {
+                /* ALL CHEATS OFF! is for this player's own level. */
                 if (ImGui::Button(name)) {
-                    netplay_cheat_set(i, 1, i == 22 ? -1 : cheatTarget);
+                    netplay_cheat_set(i, 1, -1);
                 }
                 cheat_mark(text);
+            } else if (i == 11 || i == 12) {
+                /* A camera turn is for the chosen players. */
+                ImGui::BeginDisabled(!there || !((v->player_usable[whose] >> i) & 1));
+                if (ImGui::Button(name)) {
+                    netplay_cheat_set(i, 1, cheatTarget);
+                }
+                cheat_mark(text);
+                ImGui::EndDisabled();
             } else if (i >= 14 && i <= 20) {
-                /* The chosen player's own, or this player's for everyone. A player in another level has a game that
-                   this machine doesn't run: their box is disabled. */
-                int whose = cheatTarget < 0 ? netplay_me() : cheatTarget;
-                bool there = ((v->here >> (whose & 15)) & 1) != 0;
-                bool on = (v->player_on[whose & 15] & (1u << i)) != 0;
-                ImGui::BeginDisabled(!there);
+                /* A spell is the chosen player's own. A box that is off is disabled while the game refuses the
+                   spell for them. */
+                bool on = (v->player_on[whose] & (1u << i)) != 0;
+                ImGui::BeginDisabled(!there || (!on && !((v->player_usable[whose] >> i) & 1)));
                 if (ImGui::Checkbox(name, &on)) {
                     netplay_cheat_set(i, on, cheatTarget);
                 }
                 cheat_mark(text);
                 ImGui::EndDisabled();
             } else {
+                /* A cheat of the whole level. A box that is off is disabled while the game refuses the cheat for
+                   a player in the level. */
                 bool on = ((v->on | v->held) & (1u << i)) != 0;
+                ImGui::BeginDisabled(!on && !((v->player_usable[netplay_me() & 15] >> i) & 1));
                 if (ImGui::Checkbox(name, &on)) {
                     netplay_cheat_set(i, on, -1);
                 }
                 cheat_mark(text);
+                ImGui::EndDisabled();
             }
             ImGui::PopID();
         }

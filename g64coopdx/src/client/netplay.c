@@ -520,6 +520,7 @@ const char *netplay_level_name(int level) { return g64_level_name(level); }
 
 /* Cheats (netplay.h). The view and the names are read while the local game is in the engine (netplay_frame). */
 unsigned G64CheatOn(int player);
+unsigned G64CheatUsable(int player);
 unsigned G64CheatHeld(void);
 int G64CheatOpen(void);
 int G64HasPlayer(int player);
@@ -536,6 +537,7 @@ static void read_cheats(void) {
     for (i = 0; i < 16; i++) {
         int in = i < players && G64HasPlayer(i);
         cheatView.player_on[i] = in ? G64CheatOn(i) : 0;
+        cheatView.player_usable[i] = in ? G64CheatUsable(i) : 0;
         cheatView.here |= in ? 1u << i : 0;
     }
     cheatView.on = cheatView.player_on[me & 15];
