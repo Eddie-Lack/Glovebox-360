@@ -38,7 +38,7 @@ char cfgPath[512];
 struct Windows {
     bool graphics, audio, controls, enhancements, cheats, developer, log, studioLevel;
     /* g64coopdx: the online game's player list and chat, and the player's own choices. */
-    bool players, chat, player;
+    bool players, chat, player, onlineCheats;
 } win;
 
 /* Rebinding: which input and key slot wait for a key press (-1: none). */
@@ -1366,6 +1366,182 @@ static void players_window() {
     ImGui::End();
 }
 
+/* g64coopdx: the online game's cheats (src/client/netplay.h, docs/playing-online.md, "Cheats"). Labels only. Each
+   click asks the host, who puts the change into the games on a confirmed frame. The boxes show the game's state, so
+   a change shows once it has happened. A player who may not use cheats sees the window with everything disabled. */
+static int cheatTarget = -1, cheatLevel;
+
+/* A test: G64_TEST_CHEATS=FRAME opens the Cheats window at that drawn frame of an online game, and the log says
+   where each of its controls is, when it has moved (tests/rom/cheats_window.py). */
+static int cheatMarks = -1;
+static void cheat_mark(const char *what) {
+    static struct {
+        char name[40];
+        int x, y;
+    } seen[128];
+    static int count;
+    int i;
+    if (cheatMarks <= 0) {
+        return;
+    }
+    int x = (int)((ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f);
+    /* A box's label can be wide: the mark is on the box at its left. */
+    x = (int)ImGui::GetItemRectMin().x + 9 < x ? (int)ImGui::GetItemRectMin().x + 9 : x;
+    int y = (int)((ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+    for (i = 0; i < count && strcmp(seen[i].name, what) != 0; i++) {
+    }
+    if (i == count) {
+        if (count == 128) {
+            return;
+        }
+        snprintf(seen[count++].name, sizeof seen[0].name, "%s", what);
+        seen[i].x = seen[i].y = -100;
+    }
+    if (abs(seen[i].x - x) > 1 || abs(seen[i].y - y) > 1) {
+        seen[i].x = x;
+        seen[i].y = y;
+        plog_printf("g64coopdx: cheats: [%s] at %d %d", what, x, y);
+    }
+}
+
+static void online_cheats_window() {
+    const netplay_cheat_view *v = netplay_cheats();
+    char text[48];
+    if (!ImGui::Begin("Cheats##online", &win.onlineCheats, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
+    if (cheatTarget >= netplay_players() || (cheatTarget >= 0 && !netplay_player_present(cheatTarget))) {
+        cheatTarget = -1;
+    }
+    /* The host's switch. The others see it as it is. */
+    ImGui::BeginDisabled(!v->host);
+    bool open = v->open != 0;
+    if (ImGui::Checkbox("Cheats for everyone", &open)) {
+        netplay_cheat_open(open);
+    }
+    cheat_mark("everyone");
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(!v->allowed);
+    /* The session's cheats, by the names of weemitt's own Cheats window. */
+    bool lives = (v->held & (1u << 3)) != 0;
+    if (ImGui::Checkbox("Infinite lives", &lives)) {
+        netplay_cheat_set(3, lives, -1);
+    }
+    cheat_mark("lives");
+    bool health = (v->held & (1u << 6)) != 0;
+    if (ImGui::Checkbox("Infinite health", &health)) {
+        netplay_cheat_set(6, health, -1);
+    }
+    cheat_mark("health");
+    bool unlock = (v->held & (3u << 24)) == (3u << 24);
+    if (ImGui::Checkbox("Unlock all levels", &unlock)) {
+        netplay_cheat_set(24, unlock, -1);
+        netplay_cheat_set(25, unlock, -1);
+    }
+    cheat_mark("unlock");
+
+    ImGui::SeparatorText("Player");
+    ImGui::SetNextItemWidth(220.0f);
+    if (ImGui::BeginCombo("##player", cheatTarget < 0 ? "Everyone" : netplay_display_name(cheatTarget))) {
+        if (ImGui::Selectable("Everyone", cheatTarget < 0)) {
+            cheatTarget = -1;
+        }
+        cheat_mark("player everyone");
+        for (int p = 0; p < netplay_players(); p++) {
+            if (!netplay_player_present(p)) {
+                continue;
+            }
+            ImGui::PushID(p);
+            if (ImGui::Selectable(netplay_display_name(p), cheatTarget == p)) {
+                cheatTarget = p;
+            }
+            snprintf(text, sizeof text, "player %d", p + 1);
+            cheat_mark(text);
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    cheat_mark("player");
+    if (ImGui::Button("Refill health")) {
+        netplay_cheat_health(cheatTarget);
+    }
+    cheat_mark("refill");
+    ImGui::SameLine();
+    if (ImGui::Button("Back to checkpoint")) {
+        netplay_cheat_checkpoint(cheatTarget);
+    }
+    cheat_mark("checkpoint");
+
+    ImGui::SeparatorText("Level");
+    ImGui::SetNextItemWidth(220.0f);
+    if (ImGui::BeginCombo("##level", netplay_level_name(cheatLevel), ImGuiComboFlags_HeightLarge)) {
+        for (int i = 0; i < NETPLAY_HOST_LEVELS; i++) {
+            if (ImGui::Selectable(netplay_level_name(i), cheatLevel == i)) {
+                cheatLevel = i;
+            }
+            snprintf(text, sizeof text, "level %d", i);
+            cheat_mark(text);
+        }
+        ImGui::EndCombo();
+    }
+    cheat_mark("level");
+    ImGui::SameLine();
+    if (ImGui::Button("Go")) {
+        netplay_cheat_send(cheatTarget, cheatLevel);
+    }
+    cheat_mark("go");
+    if (ImGui::Button("To my level")) {
+        int mine = netplay_player_level(netplay_me());
+        if (mine >= 0 && mine < NETPLAY_HOST_LEVELS) {
+            netplay_cheat_send(cheatTarget, mine);
+        }
+    }
+    cheat_mark("mine");
+    ImGui::SameLine();
+    if (ImGui::Button("To the hub")) {
+        netplay_cheat_send(cheatTarget, -1);
+    }
+    cheat_mark("hub");
+
+    /* The game's own list, with its names. A box is a cheat that stays on. A spell is each player's own: it has a
+       button for on and one for off. The others act once. */
+    ImGui::SeparatorText("Game");
+    if (ImGui::BeginTable("list", 2, ImGuiTableFlags_SizingFixedFit)) {
+        for (int i = 0; i < NETPLAY_CHEATS; i++) {
+            const char *name = netplay_cheat_name(i);
+            if (!name[0]) {
+                continue;
+            }
+            ImGui::TableNextColumn();
+            ImGui::PushID(i);
+            snprintf(text, sizeof text, "cheat %d", i);
+            if (i == 11 || i == 12 || i == 22) {
+                if (ImGui::Button(name)) {
+                    netplay_cheat_set(i, 1, cheatTarget);
+                }
+                cheat_mark(text);
+            } else if (i >= 14 && i <= 20) {
+                bool on = (v->on & (1u << i)) != 0;
+                if (ImGui::Checkbox(name, &on)) {
+                    netplay_cheat_set(i, on, cheatTarget < 0 ? -1 : cheatTarget);
+                }
+                cheat_mark(text);
+            } else {
+                bool on = ((v->on | v->held) & (1u << i)) != 0;
+                if (ImGui::Checkbox(name, &on)) {
+                    netplay_cheat_set(i, on, -1);
+                }
+                cheat_mark(text);
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    ImGui::EndDisabled();
+    ImGui::End();
+}
+
 /* g64coopdx: the chat. The lines come from other players: they're shown as text, never as a format. */
 static char chatInput[81];
 
@@ -2267,6 +2443,7 @@ void menu_bar() {
             if (!over) {
                 ImGui::MenuItem("Players", NULL, &win.players);
                 ImGui::MenuItem("Chat", NULL, &win.chat);
+                ImGui::MenuItem("Cheats", NULL, &win.onlineCheats);
                 /* The Forge's edit mode, as Tab and the pad's Back switch it. */
                 if (ImGui::MenuItem("Forge", "Tab", netplay_forge_active() || netplay_forge_waiting())) {
                     netplay_forge_toggle();
@@ -2654,10 +2831,17 @@ void menu_draw(SDL_Window *window) {
         if (chatAt == -2) {
             chatAt = getenv("G64_TEST_CHAT_FOCUS") ? atol(getenv("G64_TEST_CHAT_FOCUS")) : -1;
         }
-        if (menu_online() && ++onlineFrames == chatAt) {
+        if (menu_online() && onlineFrames + 1 == chatAt) {
             set_open(true);
             win.chat = true;
             chatFocus = true;
+        }
+        if (cheatMarks < 0) {
+            cheatMarks = getenv("G64_TEST_CHEATS") ? atoi(getenv("G64_TEST_CHEATS")) : 0;
+        }
+        if (menu_online() && ++onlineFrames == cheatMarks) {
+            set_open(true);
+            win.onlineCheats = true;
         }
     }
 #endif
@@ -2764,6 +2948,8 @@ void menu_draw(SDL_Window *window) {
             }
             chatWasOpen = win.chat;
             if (win.chat) chat_window();
+            ImGui::SetNextWindowPos(ImVec2(300, 30), ImGuiCond_FirstUseEver);
+            if (win.onlineCheats) online_cheats_window();
         }
 #endif
     }

@@ -209,6 +209,24 @@ int netplay_failed(void);
 int netplay_player_level(int p);
 /* A level's name, as g64pack levels lists it ("" for another number). */
 const char *netplay_level_name(int level);
+/* Cheats (cheats.h). The host may use them. Others may when the host lets everyone. netplay_cheats gives what the
+ * window shows, from the local game's newest frame: 1 for the host, 1 when this player may use cheats, 1 when the
+ * host lets everyone, the cheats of the game's list that are on for this player (a bit for each), and the ones held
+ * for the whole session. netplay_cheat_name gives a cheat's name in the game's list (0 to NETPLAY_CHEATS - 1).
+ * Each of the other functions asks the host. target is a player, or -1 for everyone. netplay_cheat_send takes a
+ * level from 0 to 41, or -1 for the hub. */
+#define NETPLAY_CHEATS 26
+typedef struct {
+    int host, allowed, open;
+    unsigned on, held;
+} netplay_cheat_view;
+const netplay_cheat_view *netplay_cheats(void);
+const char *netplay_cheat_name(int num);
+void netplay_cheat_set(int num, int on, int target);
+void netplay_cheat_send(int target, int level);
+void netplay_cheat_health(int target);
+void netplay_cheat_checkpoint(int target);
+void netplay_cheat_open(int on);
 /* The player's choice: draw each other player's name over their glove (1, the default) or not. It changes only the
  * picture. */
 void netplay_set_name_tags(int on);

@@ -30,6 +30,7 @@ static uint32_t now_ms(void) {
 #include "../rollback/rollback.h"
 #include "../session/session.h"
 #include "bankranges.h"
+#include "cheats.h"
 #include "freecam.h"
 #include "instances.h"
 #include "pack.h"
@@ -516,6 +517,53 @@ void netplay_start_now(void) {
 
 int netplay_player_present(int p) { return session && g64_session_present(session, p); }
 const char *netplay_level_name(int level) { return g64_level_name(level); }
+
+/* Cheats (netplay.h). The view and the names are read while the local game is in the engine (netplay_frame). */
+unsigned G64CheatOn(int player);
+unsigned G64CheatHeld(void);
+int G64CheatOpen(void);
+const char *G64CheatName(int num);
+static netplay_cheat_view cheatView;
+static char cheatNames[NETPLAY_CHEATS][24];
+static void read_cheats(void) {
+    int i;
+    cheatView.host = me == 0;
+    cheatView.open = G64CheatOpen() != 0;
+    cheatView.allowed = cheatView.host || cheatView.open;
+    cheatView.on = G64CheatOn(me);
+    cheatView.held = G64CheatHeld();
+    for (i = 0; i < NETPLAY_CHEATS; i++)
+        snprintf(cheatNames[i], sizeof cheatNames[i], "%s", G64CheatName(i));
+    /* A test: G64_TEST_CHEATS makes the log say each change of what the window shows. */
+    {
+        static int logOn = -1;
+        static netplay_cheat_view last;
+        if (logOn < 0)
+            logOn = getenv("G64_TEST_CHEATS") != NULL;
+        if (logOn > 0 && (logOn == 1 || memcmp(&last, &cheatView, sizeof last) != 0)) {
+            logOn = 2;
+            last = cheatView;
+            plog_printf("g64coopdx: cheats: on %08x held %08x everyone %d allowed %d", cheatView.on, cheatView.held,
+                        cheatView.open, cheatView.allowed);
+        }
+    }
+}
+const netplay_cheat_view *netplay_cheats(void) { return &cheatView; }
+const char *netplay_cheat_name(int num) { return num >= 0 && num < NETPLAY_CHEATS ? cheatNames[num] : ""; }
+static void cheat_ask(int op, int target, int a, int b) {
+    if (iclient && active && cheatView.allowed)
+        g64_iclient_cheat(iclient, op, target, a, b);
+}
+void netplay_cheat_set(int num, int on, int target) { cheat_ask(G64_CHEAT_SET, target, num, on != 0); }
+void netplay_cheat_send(int target, int level) {
+    cheat_ask(G64_CHEAT_SEND, target, level < 0 ? G64_CHEAT_HUB : level, 0);
+}
+void netplay_cheat_health(int target) { cheat_ask(G64_CHEAT_HEALTH, target, 0, 0); }
+void netplay_cheat_checkpoint(int target) { cheat_ask(G64_CHEAT_CHECKPOINT, target, 0, 0); }
+void netplay_cheat_open(int on) {
+    if (me == 0)
+        cheat_ask(G64_CHEAT_OPEN, -1, on != 0, 0);
+}
 
 /* The names over the other gloves (netplay_set_name_tags). */
 static int nameTags = 1;
@@ -2885,6 +2933,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
        drawn with this player swapped into the globals. */
     rb_engine_game_enter(game);
     holdsBall = G64PlayerHoldsBall(me) != 0;
+    read_cheats();
     engine_save(engine, viewState);
     viewPending = 1;
     read_tip();
