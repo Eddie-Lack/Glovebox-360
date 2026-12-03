@@ -1511,6 +1511,10 @@ static void online_cheats_window() {
             if (!name[0] || i == 3 || i == 21 || i == 23) {
                 continue;
             }
+            /* INFINITE ENERGY, OPEN PORTALS and OPEN LEVELS have their boxes at the top of the window. */
+            if (i == 6 || i == 24 || i == 25) {
+                continue;
+            }
             ImGui::TableNextColumn();
             ImGui::PushID(i);
             snprintf(text, sizeof text, "cheat %d", i);

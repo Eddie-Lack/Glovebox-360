@@ -570,7 +570,8 @@ it is, and changes a moment after the click.
 | **Game** | The game's own list of cheats, with its names |
 
 The window opens at the right edge of the program's window. Three cheats of the game's list do nothing online and
-aren't in it: INFINITE LIVES (online a death takes no life), SECRET CHEAT and LEVEL SELECT.
+aren't in it: INFINITE LIVES (online a death takes no life), SECRET CHEAT and LEVEL SELECT. INFINITE ENERGY, OPEN
+PORTALS and OPEN LEVELS aren't in the list either: they are the boxes at the top.
 
 The three cheats named "for the whole game" (INFINITE ENERGY, OPEN PORTALS and OPEN LEVELS) hold in every level, for every player, until someone turns them off. A
 player who joins later has them too. With OPEN PORTALS on, the hub is its last stage (HUB8). A player who stands in
