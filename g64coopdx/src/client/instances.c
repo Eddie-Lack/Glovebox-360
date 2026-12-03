@@ -1,6 +1,7 @@
 /* Instances (instances.h). */
 #include "instances.h"
 #include "forge.h"
+#include "cheats.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,10 @@ void port_game_start_level(int level);
 
 /* enum ExitType and enum Level (weemitt/include/enums.h): the exits that lead to the hub, and its last level. */
 enum { WORLD_EXIT = 3, ATLANTIS_EXIT = 6, SPACE_EXIT = 11, HUB_EXIT = 13, HUB8 = 7, CAVE = 8 };
+/* weemitt's G64_CHEAT_EXIT (g64cheats.h): the exit of a player whom a cheat sends to a level. */
+#define CHEAT_EXIT 100
+/* The game's cheat OPEN PORTALS: with it the hub is at its last stage. */
+#define OPEN_PORTALS (1u << 24)
 /* weemitt's G64_RAISED_CAVE (g64players.h). */
 #define RAISED_CAVE 0xFF
 
@@ -118,12 +123,47 @@ static void apply_forge(const g64_forge_edit *e) {
     }
 }
 
+/* The cheats in the game (weemitt's g64cheats.h). */
+void G64CheatStart(unsigned held, int open);
+void G64CheatState(unsigned held, int open);
+void G64CheatSet(int num, int on, unsigned players);
+void G64CheatHealth(unsigned players);
+void G64CheatCheckpoint(unsigned players);
+void G64CheatSend(unsigned players, int level, int world);
+
+static void apply_cheat(const g64_cheat_event *e) {
+    switch (e->op) {
+    case G64_CHEAT_STATE:
+        G64CheatState(e->mask, e->a);
+        break;
+    case G64_CHEAT_SET:
+        G64CheatSet(e->a, e->b, e->players);
+        break;
+    case G64_CHEAT_SEND:
+        G64CheatSend(e->players, e->a, e->b);
+        break;
+    case G64_CHEAT_HEALTH:
+        G64CheatHealth(e->players);
+        break;
+    case G64_CHEAT_CHECKPOINT:
+        G64CheatCheckpoint(e->players);
+        break;
+    default:
+        break;
+    }
+}
+
 static void apply_event(const uint8_t *data, size_t len) {
     g64_progress p;
     G64Save s;
     int player;
     uint32_t glove, ball;
     g64_forge_edit edit;
+    g64_cheat_event cheat;
+    if (g64_parse_cheat_event(data, len, &cheat) == 0) {
+        apply_cheat(&cheat);
+        return;
+    }
     if (g64_parse_forge_event(data, len, &edit) == 0) {
         apply_forge(&edit);
         return;
@@ -157,6 +197,8 @@ typedef struct {
     uint32_t colors[16][2]; /* every player's colors at the start */
     int session_world;      /* the world the session is in at the start, or 0 */
     uint32_t values[G64_SCRIPT_KEYS]; /* the session's values for scripts at the start */
+    uint32_t cheats;        /* the session's held cheats at the start */
+    int cheats_open;        /* every player may use the cheats, at the start */
 } start_record;
 
 /* The host's "any ball" rule (weemitt's g64players.c). Every game that is built starts with it. */
@@ -236,6 +278,8 @@ static void build_setup(void *ctx) {
     }
     G64StartPlayers(r->members);
     G64SetStartRecord(r->world, &s);
+    /* The held cheats are on while the level loads. */
+    G64CheatStart(r->cheats, r->cheats_open);
     port_game_start_level(r->level);
     /* The pack's script starts with the game: its first run is before the first frame. */
     G64LuaStart();
@@ -248,6 +292,9 @@ static rb_engine_game *build(const void *boot, const start_record *r) {
 static unsigned all_players(int players) { return players >= 16 ? 0xFFFFu : (1u << players) - 1u; }
 
 /* ---- The host */
+
+/* The cheat events that may wait in one instance. One more is dropped. */
+#define CHEAT_QUEUE 32
 
 typedef struct inst {
     struct g64_ihost *h;
@@ -269,6 +316,11 @@ typedef struct inst {
     int next_key;                     /* the key the next script event starts looking at */
     g64_forge_host *forge;            /* the Forge's waiting edits and versions, made at the first edit */
     int world;        /* the session's world as the instance has it */
+    uint32_t cheats;  /* the session's cheat state as the instance has it */
+    int cheats_open;
+    /* The cheat events that wait for a frame of their own, the oldest first. */
+    g64_cheat_event cheat_queue[CHEAT_QUEUE];
+    int cheat_count;
 } inst;
 
 typedef struct {
@@ -297,6 +349,9 @@ struct g64_ihost {
     const rb_game_ops *ops;
     int players;
     int level; /* the session's first level: a player who joins later starts there */
+    uint32_t cheats;  /* the session's held cheats (cheats.h, G64_CHEAT_HELD) */
+    int cheats_open;  /* every player may use the cheats */
+    uint8_t cheat_last[RB_MAX_PLAYERS]; /* the number of each player's last cheat request, or 0 */
     uint32_t colors[16][2]; /* every player's colors now */
     uint32_t deadline;
     g64_isend_fn send;
@@ -314,6 +369,7 @@ struct g64_ihost {
     struct {
         int wait, level, world, type, from;
         int keep; /* 1: the way out of the cave to the stage the player came from, while that stage runs */
+        int exact; /* 1: a cheat sent them to this level, also when it is an older stage of the hub */
         int id; /* the instance they wait for, or -1 for any */
         uint32_t frame;
     } back[RB_MAX_PLAYERS];
@@ -434,6 +490,8 @@ static int new_instance(g64_ihost *h, int level, int world, unsigned members) {
     in->start.session_world = in->world = session_world(h, world);
     memcpy(in->start.values, h->values, sizeof in->start.values);
     memcpy(in->values, h->values, sizeof in->values);
+    in->start.cheats = in->cheats = h->cheats;
+    in->start.cheats_open = in->cheats_open = h->cheats_open;
     in->next_key = 0;
     in->sent = h->progress;
     in->game = build(h->boot, &in->start);
@@ -481,6 +539,8 @@ static void send_move(g64_ihost *h, int p) {
     mv.session_world = (uint8_t)in->start.session_world;
     memcpy(mv.colors, in->start.colors, sizeof mv.colors);
     memcpy(mv.values, in->start.values, sizeof mv.values);
+    mv.cheats = in->start.cheats;
+    mv.cheats_open = (uint8_t)in->start.cheats_open;
     g64_write_move(d, &mv);
     h->send(h->user, p, d, sizeof d);
 }
@@ -575,6 +635,14 @@ static void merge_progress(g64_ihost *h, const G64Save *s) {
     a->worlds_done |= (uint8_t)(s->worldComplete & 0x7F);
 }
 
+/* The hub's newest stage: where an exit to the hub leads. With OPEN PORTALS held it is the last stage, as in the
+   game. */
+static int newest_hub(const g64_ihost *h) {
+    if (h->cheats & OPEN_PORTALS)
+        return HUB8;
+    return h->progress.hub_level <= HUB8 ? h->progress.hub_level : HUB8;
+}
+
 static int valid_exit(const g64_ihost *h, const pending_exit *e) {
     int p = e->r.player;
     return p >= 0 && p < h->players && h->where[p] == e->slot && e->r.level >= 0 && e->r.level < G64_NUM_LEVELS &&
@@ -616,7 +684,7 @@ static void take_exit(g64_ihost *h, const pending_exit *e) {
     /* An exit to the hub leads to its newest stage. The level the player leaves may not have heard yet of a crystal
        put in the fountain elsewhere. */
     if ((e->r.type == WORLD_EXIT || e->r.type == HUB_EXIT) && level <= HUB8)
-        level = h->progress.hub_level <= HUB8 ? h->progress.hub_level : HUB8;
+        level = newest_hub(h);
     from = h->inst[s].start.level;
     /* The way out of the crystal cave leads back to the hub stage the player came from, where the friends they left
        still are. The game's own exit would take the newest stage: the first visit to the cave counts as a crystal.
@@ -625,7 +693,7 @@ static void take_exit(g64_ihost *h, const pending_exit *e) {
        the newest stage, as in the game. */
     if (level == CAVE && from <= HUB8)
         h->caveFrom[p] = from;
-    if (from == CAVE && level <= HUB8 && e->r.world == 0 && h->caveFrom[p] >= 0) {
+    if (e->r.type != CHEAT_EXIT && from == CAVE && level <= HUB8 && e->r.world == 0 && h->caveFrom[p] >= 0) {
         if (find_instance(h, h->caveFrom[p], 0) >= 0)
             level = h->caveFrom[p];
         h->caveFrom[p] = -1;
@@ -636,7 +704,7 @@ static void take_exit(g64_ihost *h, const pending_exit *e) {
            two portals before either's game has heard of the other. The second one comes out in the hub again. */
         int world = e->r.world, now = session_world(h, 0);
         if (oneWorldRule && e->r.type >= ATLANTIS_EXIT && e->r.type <= SPACE_EXIT && now != 0 && now != world) {
-            level = h->progress.hub_level <= HUB8 ? h->progress.hub_level : HUB8;
+            level = newest_hub(h);
             world = 0;
         }
         /* An exit that leads back into the instance the player has just left: in that game they're gone from
@@ -646,7 +714,8 @@ static void take_exit(g64_ihost *h, const pending_exit *e) {
         h->back[p].world = world;
         h->back[p].type = e->r.type;
         h->back[p].from = from;
-        h->back[p].keep = from == CAVE && level != (h->progress.hub_level <= HUB8 ? h->progress.hub_level : HUB8);
+        h->back[p].keep = e->r.type != CHEAT_EXIT && from == CAVE && level != newest_hub(h);
+        h->back[p].exact = e->r.type == CHEAT_EXIT;
         if (h->inst[s].used && find_instance(h, level, world) == s) {
             h->back[p].wait = 1;
             h->back[p].id = h->inst[s].id;
@@ -677,7 +746,7 @@ int g64_ihost_add(g64_ihost *h, int p) {
         return 0;
     /* A first level in the hub means its newest stage, as an exit to the hub does. */
     if (level <= HUB8)
-        level = h->progress.hub_level <= HUB8 ? h->progress.hub_level : HUB8;
+        level = newest_hub(h);
     return enter(h, p, level, g64_level_world(level), -1, -1);
 }
 
@@ -757,8 +826,8 @@ void g64_ihost_tick(g64_ihost *h) {
         /* The hub's newest stage, as it is now. The way out of the cave keeps its stage while friends are in it. */
         if (h->back[p].keep && find_instance(h, h->back[p].level, 0) < 0)
             h->back[p].keep = 0;
-        if (h->back[p].world == 0 && h->back[p].level <= HUB8 && !h->back[p].keep)
-            h->back[p].level = h->progress.hub_level <= HUB8 ? h->progress.hub_level : HUB8;
+        if (h->back[p].world == 0 && h->back[p].level <= HUB8 && !h->back[p].keep && !h->back[p].exact)
+            h->back[p].level = newest_hub(h);
         t = find_instance(h, h->back[p].level, h->back[p].world);
         /* They wait only for the instance they left. If it has ended, another one of the level is new to them. */
         if (t >= 0 && h->inst[t].id == h->back[p].id && rb_host_confirmed(h->inst[t].host) <= h->back[p].frame)
@@ -814,6 +883,26 @@ void g64_ihost_tick(g64_ihost *h) {
             }
         if (p < h->players)
             continue;
+        /* The session's cheat state, then a cheat that waits: the oldest one goes on this frame. */
+        if (in->cheats != h->cheats || in->cheats_open != h->cheats_open) {
+            g64_cheat_event e = {G64_CHEAT_STATE, (uint8_t)h->cheats_open, 0, 0, h->cheats};
+            if (rb_host_set_event(in->host, ev, g64_write_cheat_event(ev, &e)) == 0) {
+                in->cheats = h->cheats;
+                in->cheats_open = h->cheats_open;
+                in->event_frame = next + 1;
+                in->event_colors = 1;
+            }
+            continue;
+        }
+        if (in->cheat_count > 0) {
+            if (rb_host_set_event(in->host, ev, g64_write_cheat_event(ev, &in->cheat_queue[0])) == 0) {
+                in->cheat_count--;
+                memmove(in->cheat_queue, in->cheat_queue + 1, sizeof in->cheat_queue[0] * (size_t)in->cheat_count);
+                in->event_frame = next + 1;
+                in->event_colors = 1;
+            }
+            continue;
+        }
         {
             /* A Forge edit that waits: the one that came first goes on this frame. A progress event doesn't
                replace it. */
@@ -861,6 +950,84 @@ void g64_ihost_tick(g64_ihost *h) {
     }
 }
 
+static void queue_cheat(inst *in, uint8_t op, unsigned players, int a, int b) {
+    g64_cheat_event *e;
+    if (!in->used || players == 0 || in->cheat_count >= CHEAT_QUEUE)
+        return;
+    e = &in->cheat_queue[in->cheat_count++];
+    e->op = op;
+    e->players = (uint16_t)players;
+    e->a = (uint8_t)a;
+    e->b = (uint8_t)b;
+    e->mask = 0;
+}
+
+int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
+    int slot, p, i;
+    unsigned players;
+    if (from < 0 || from >= h->players || !g64_cheat_allowed(from, h->cheats_open, m))
+        return -1;
+    if (m->target != G64_CHEAT_EVERYONE && m->target >= h->players)
+        return -1;
+    switch (m->op) {
+    case G64_CHEAT_OPEN:
+        h->cheats_open = m->a != 0;
+        return 0;
+    case G64_CHEAT_SEND: {
+        int level = m->a == G64_CHEAT_HUB ? newest_hub(h) : m->a, world = g64_level_world(level);
+        if (level < 0 || level >= G64_CHEAT_LEVELS)
+            return -1;
+        for (p = 0; p < h->players; p++) {
+            if (m->target != G64_CHEAT_EVERYONE && m->target != p)
+                continue;
+            /* A player who waits for an instance goes to this level when their turn comes. */
+            if (h->back[p].wait) {
+                h->back[p].level = level;
+                h->back[p].world = world;
+                h->back[p].keep = 0;
+                h->back[p].exact = 1;
+                h->back[p].id = -1;
+            }
+        }
+        /* One event for each game: its players who are to go. A player who is in the level already stays. */
+        for (i = 0; i < G64_MAX_INSTANCES; i++) {
+            inst *in = &h->inst[i];
+            if (!in->used || (in->start.level == level && in->start.world == world))
+                continue;
+            players = 0;
+            for (p = 0; p < h->players; p++)
+                if (h->where[p] == i && (m->target == G64_CHEAT_EVERYONE || m->target == p))
+                    players |= 1u << p;
+            queue_cheat(in, G64_CHEAT_SEND, players, level, world);
+        }
+        return 0;
+    }
+    case G64_CHEAT_SET:
+        if (m->a == G64_CHEAT_ALL_OFF)
+            h->cheats = 0;
+        else if ((G64_CHEAT_HELD >> m->a) & 1) {
+            /* A cheat of the session: every game gets the new state at its next frame (g64_ihost_tick). */
+            h->cheats = m->b ? h->cheats | 1u << m->a : h->cheats & ~(1u << m->a);
+            return 0;
+        }
+        /* fall through */
+    case G64_CHEAT_HEALTH:
+    case G64_CHEAT_CHECKPOINT:
+        /* For the game the target is in: the sender's own for everyone. */
+        slot = h->where[m->target == G64_CHEAT_EVERYONE ? from : m->target];
+        if (slot < 0)
+            return 0;
+        players = m->target == G64_CHEAT_EVERYONE ? 0xFFFFu : 1u << m->target;
+        queue_cheat(&h->inst[slot], m->op, players, m->a, m->b);
+        return 0;
+    default:
+        return -1;
+    }
+}
+
+unsigned g64_ihost_cheats(const g64_ihost *h) { return h->cheats; }
+int g64_ihost_cheats_open(const g64_ihost *h) { return h->cheats_open; }
+
 int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
     int s;
     /* A player who is in the session and in no instance asks for one. */
@@ -896,6 +1063,20 @@ int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
             h->send(h->user, reply.to, d, g64_write_forge_ack(d, &reply.ack));
         return 0;
     }
+    case G64_IMSG_CHEAT: {
+        g64_cheat_msg m;
+        uint8_t d[G64_CHEAT_ACK_SIZE];
+        if (g64_parse_cheat(data, len, &m) != 0)
+            return -1;
+        /* The sender is the player the session says it is: from. The request is taken once. One that isn't allowed
+           is acknowledged too, and does nothing. */
+        h->send(h->user, from, d, g64_write_cheat_ack(d, m.number));
+        if (m.number == h->cheat_last[from])
+            return 0;
+        h->cheat_last[from] = m.number;
+        g64_ihost_cheat(h, from, &m);
+        return 0;
+    }
     case G64_IMSG_LOGACK: {
         uint8_t id;
         uint32_t join, have;
@@ -919,6 +1100,7 @@ void g64_ihost_drop(g64_ihost *h, int p) {
         h->back[p].wait = 0;
         h->move[p].active = 0;
         h->caveFrom[p] = -1;
+        h->cheat_last[p] = 0;
         leave_instance(h, p);
     }
 }
@@ -968,6 +1150,10 @@ uint32_t g64_ihost_hash_mismatches(const g64_ihost *h) {
 
 /* ---- The player */
 
+/* The cheat requests one player may have on the way, and the steps between two sends of one. */
+#define CHEAT_REQUESTS 16
+#define CHEAT_RESEND 5
+
 struct g64_iclient {
     Engine *e;
     const void *boot;
@@ -992,7 +1178,41 @@ struct g64_iclient {
     void *final_user;
     g64_forge_ack_fn on_forge_ack;
     void *forge_user;
+    /* The cheat requests that the host hasn't acknowledged yet, the oldest first, the number of the last one made,
+       and the steps since the oldest was sent. */
+    g64_cheat_msg cheat_queue[CHEAT_REQUESTS];
+    int cheat_count;
+    uint8_t cheat_number;
+    uint32_t cheat_wait;
 };
+
+int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b) {
+    g64_cheat_msg m, check;
+    uint8_t d[G64_CHEAT_MSG_SIZE];
+    if (c->cheat_count >= CHEAT_REQUESTS)
+        return -1;
+    m.number = (uint8_t)(c->cheat_number == 255 ? 1 : c->cheat_number + 1);
+    m.op = (uint8_t)op;
+    m.target = (uint8_t)(target < 0 ? G64_CHEAT_EVERYONE : target);
+    m.a = (uint8_t)a;
+    m.b = (uint8_t)b;
+    if (target >= c->players || g64_parse_cheat(d, g64_write_cheat(d, &m), &check) != 0)
+        return -1;
+    c->cheat_number = m.number;
+    if (c->cheat_count == 0)
+        c->cheat_wait = 0;
+    c->cheat_queue[c->cheat_count++] = m;
+    return 0;
+}
+
+int g64_iclient_cheat_busy(const g64_iclient *c) { return c->cheat_count > 0; }
+
+/* Sends the oldest request, now and every CHEAT_RESEND steps until its acknowledgment comes. */
+static void send_cheats(g64_iclient *c) {
+    uint8_t d[G64_CHEAT_MSG_SIZE];
+    if (c->cheat_count > 0 && c->cheat_wait++ % CHEAT_RESEND == 0)
+        c->send(c->user, 0, d, g64_write_cheat(d, &c->cheat_queue[0]));
+}
 
 static void client_final(void *user, uint32_t frame, const void *state) {
     g64_iclient *c = user;
@@ -1047,6 +1267,8 @@ static int finish_move(g64_iclient *c) {
     r.session_world = c->mv.session_world;
     memcpy(r.colors, c->mv.colors, sizeof r.colors);
     memcpy(r.values, c->mv.values, sizeof r.values);
+    r.cheats = c->mv.cheats;
+    r.cheats_open = c->mv.cheats_open;
     c->game = build(c->boot, &r);
     if (!c->game)
         return -1;
@@ -1114,6 +1336,7 @@ g64_iclient *g64_iclient_new_with(Engine *e, const void *boot, int players, unsi
     r.world = r.session_world = g64_level_world(level);
     g64_start_progress(level, &r.progress);
     r.members = members;
+    /* A session starts with no cheats. */
     for (p = 0; p < 16; p++) {
         r.colors[p][0] = colors ? colors[p][0] : g64PlayerColor[p][0];
         r.colors[p][1] = colors ? colors[p][1] : g64PlayerColor[p][1];
@@ -1151,6 +1374,17 @@ int g64_iclient_receive(g64_iclient *c, const uint8_t *data, size_t len) {
         if (c->moving || !c->rb || data[1] != c->id)
             return 0;
         return rb_client_receive(c->rb, data + 2, len - 2);
+    case G64_IMSG_CHEATACK: {
+        uint8_t number;
+        if (g64_parse_cheat_ack(data, len, &number) != 0)
+            return -1;
+        if (c->cheat_count > 0 && c->cheat_queue[0].number == number) {
+            c->cheat_count--;
+            memmove(c->cheat_queue, c->cheat_queue + 1, sizeof c->cheat_queue[0] * (size_t)c->cheat_count);
+            c->cheat_wait = 0;
+        }
+        return 0;
+    }
     case G64_IMSG_FORGEACK: {
         g64_forge_ack a;
         if (g64_parse_forge_ack(data, len, &a) != 0)
@@ -1225,6 +1459,7 @@ int g64_iclient_receive(g64_iclient *c, const uint8_t *data, size_t len) {
 
 int g64_iclient_step(g64_iclient *c, rb_input local) {
     int n;
+    send_cheats(c);
     if (!c->moving && !c->rb) {
         /* In the session and in no instance: ask the host for one, a few times a second, until its move comes. */
         if (c->asked++ % 8 == 0) {

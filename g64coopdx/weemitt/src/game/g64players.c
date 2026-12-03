@@ -44,6 +44,7 @@ PORT_C_END
 
 PORT_C_BEGIN
 #include "g64players.h"
+#include "g64cheats.h"
 #include "tip.h"
 #include "soundtable.h"
 
@@ -1418,6 +1419,7 @@ void G64AddPlayer(s32 player) {
             slotCount = 1;
         new_late_slot(i);
         slotCount = g64Players;
+        G64CheatArrive(i);
     }
 }
 
@@ -1739,10 +1741,48 @@ s32 G64Level(void) {
 
 void G64LuaFrame(void);
 
+/* A cheat's send (g64cheats.h): for each player the level they leave for, plus 1, and its world. A session event
+   sets it right before a frame, and that frame's G64SetPresent makes the exit. Part of the game's state. */
+static u8 cheatSend[G64_MAX_PLAYERS], cheatSendWorld[G64_MAX_PLAYERS];
+
+void G64CheatSend(u32 players, s32 level, s32 world) {
+    s32 p;
+    if (level < 0 || level >= NUM_LEVELS || world < 0 || world >= NUM_WORLDS)
+        return;
+    for (p = 0; p < G64_MAX_PLAYERS; p++)
+        if (((players >> p) & 1) && slot_of(p) >= 0) {
+            cheatSend[p] = (u8)(level + 1);
+            cheatSendWorld[p] = (u8)world;
+        }
+}
+
+/* The player leaves for the level, as by an exit. The session's rule of one world at a time doesn't hold them. */
+static void player_sent(s32 player, s32 level, s32 world) {
+    u32 bit = 1u << player;
+    G64ExitRecord *r;
+    if ((gone & bit) || g64ExitCount >= G64_MAX_PLAYERS || slot_of(player) < 0)
+        return;
+    gone |= bit;
+    leaving |= bit;
+    r = &g64Exits[g64ExitCount++];
+    r->player = player;
+    r->type = G64_CHEAT_EXIT;
+    r->complete = 0;
+    r->level = level;
+    r->world = world;
+    G64ReadSave(&r->save);
+}
+
 void G64SetPresent(u32 present) {
     s32 p, i;
     g64ExitCount = 0;
     memset(portalShut, 0, sizeof portalShut);
+    G64CheatFrame();
+    for (p = 0; p < G64_MAX_PLAYERS; p++)
+        if (cheatSend[p]) {
+            player_sent(p, cheatSend[p] - 1, cheatSendWorld[p]);
+            cheatSend[p] = 0;
+        }
     /* A test's exits at set frames (g64TestExits): the same on every machine, since every copy holds them. */
     for (i = 0; i < G64_TEST_EXITS; i++) {
         G64TestExit *t = &g64TestExits[i];
@@ -1797,6 +1837,7 @@ void G64StartPlayers(u32 present) {
     g64ExitCount = 0;
     framesRun = 0;
     forgeParked = 0;
+    memset(cheatSend, 0, sizeof cheatSend);
 }
 
 void G64RemovePlayer(s32 player) {

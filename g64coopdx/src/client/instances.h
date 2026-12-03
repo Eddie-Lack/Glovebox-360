@@ -24,6 +24,7 @@
  *   ready   0x05, unused (u8): a player who's in the session and in no instance asks for one. The host puts
  *           them in the instance of the session's first level and answers with a move.   player to host
  *   forge   0x06 and forgeack 0x07: the Forge's edits and the host's answers (forge.h)
+ *   cheat   0x08 and cheatack 0x09: a player's cheat request and the host's acknowledgment (cheats.h)
  * Every message is checked before use: lengths, counts, players, instance numbers, frames.
  *
  * Progress made in one instance reaches the others as a session event (imsg.h, G64_EVENT_PROGRESS) on a confirmed
@@ -40,6 +41,7 @@
 
 #include "imsg.h"
 #include "forge.h"
+#include "cheats.h"
 
 /* Sends one message: the host to player to; a player to the host (to is 0). */
 typedef void (*g64_isend_fn)(void *user, int to, const uint8_t *data, size_t len);
@@ -94,6 +96,13 @@ void g64_ihost_tick(g64_ihost *h);
 int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len);
 /* Player p left the session: they leave their instance. */
 void g64_ihost_drop(g64_ihost *h, int p);
+/* Cheats (cheats.h). g64_ihost_cheat carries out player from's request m, whose fields g64_parse_cheat has checked:
+ * it changes the session's cheat state, or puts events for the games it concerns in line. Returns 0, or -1 when the
+ * player may not make it. A request that comes as a message goes through it too. g64_ihost_cheats gives the held
+ * cheats and g64_ihost_cheats_open whether every player may use the cheats. */
+int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m);
+unsigned g64_ihost_cheats(const g64_ihost *h);
+int g64_ihost_cheats_open(const g64_ihost *h);
 /* For checks: fn is called with each confirmed frame's final state of the reference copy of every instance, with
  * the instance's number. The state is valid only during the call. */
 typedef void (*g64_final_fn)(void *user, int instance, uint32_t frame, const void *state);
@@ -136,6 +145,12 @@ void g64_iclient_on_final(g64_iclient *c, g64_final_fn fn, void *user);
 typedef void (*g64_forge_ack_fn)(void *user, const g64_forge_ack *ack);
 void g64_iclient_on_forge_ack(g64_iclient *c, g64_forge_ack_fn fn, void *user);
 int g64_iclient_forge_send(g64_iclient *c, const uint8_t *data, size_t len);
+/* Cheats (cheats.h): asks the host for one. op is a G64_CHEAT_ request op, target a player or -1 for everyone, and
+ * a and b the op's values. The request is sent until the host acknowledges it. Returns 0, or -1 for a request that
+ * isn't valid or when too many wait. */
+int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b);
+/* 1 while a request waits for the host's acknowledgment. */
+int g64_iclient_cheat_busy(const g64_iclient *c);
 /* The local player's instance number. */
 int g64_iclient_instance(const g64_iclient *c);
 /* 1 while the player moves to another instance (the game is being built). */

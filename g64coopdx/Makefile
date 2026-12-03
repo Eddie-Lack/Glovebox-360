@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep instances-build instances crossbuild-build crossbuild solosave startscreen forgewindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats instances-build instances crossbuild-build crossbuild solosave startscreen forgewindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -517,7 +517,7 @@ bots: bots-build
 
 # The Forge's edits with the real game (tests/rom/forge.c), on Linux and under Wine; the outputs must be equal (needs
 # the ROM in GLOVER_ROM).
-FORGE_ROM_SRC := tests/rom/forge.c src/client/instances.c src/client/imsg.c src/client/forge.c \
+FORGE_ROM_SRC := tests/rom/forge.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/forge.c \
                  src/client/forgelev.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
                  $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
@@ -535,6 +535,24 @@ forge: forge-build
 	    > build/tests/forge-windows.out
 	cmp build/tests/forge.out build/tests/forge-windows.out
 
+# The host's start level and the cheats of the online game with the real game (tests/rom/cheats.c), on Linux and under
+# Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
+CHEATS_ROM_SRC := tests/rom/cheats.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/forge.c \
+                  src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
+cheats-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/cheats $(CHEATS_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/cheats.exe $(CHEATS_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+cheats: cheats-build
+	build/tests/cheats "$$GLOVER_ROM" > build/tests/cheats.out || { cat build/tests/cheats.out; exit 1; }
+	tail -1 build/tests/cheats.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/cheats.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/cheats-windows.out
+	cmp build/tests/cheats.out build/tests/cheats-windows.out
+
 # Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep
 # of tests/rom/forge.c). Four runs at a time, on Linux (needs the ROM in GLOVER_ROM).
 forgesweep: forge-build
@@ -548,7 +566,7 @@ forgesweep: forge-build
 
 # Players moving between instances of the real game (tests/rom/instances.c), on Linux and under Wine; the outputs must
 # be equal (needs the ROM in GLOVER_ROM).
-INSTANCES_SRC := tests/rom/instances.c src/client/instances.c src/client/imsg.c src/client/forge.c src/client/freecam.c src/rollback/engine_game.c \
+INSTANCES_SRC := tests/rom/instances.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/forge.c src/client/freecam.c src/rollback/engine_game.c \
                  src/rollback/rollback.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
                  $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  weemitt/src/port/statehash.c

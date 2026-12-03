@@ -3905,6 +3905,27 @@ void G64ApplyProgress(const G64Save *save) {
     }
 }
 
+/* g64coopdx: the online game's held cheats change (g64cheats.c): the bits of clear go off and the bits of set come
+   on. A way room door that OPEN LEVELS opens moves away, as at the level's start. A door that it would shut stays
+   open until the level starts again. */
+void G64CheatBits(u32 clear, u32 set) {
+    s32 tag, wasOpen[5];
+    Platform *platform;
+    if (gameInfo.level == WAYROOM)
+        for (tag = 1; tag <= 4; tag++)
+            wasOpen[tag] = G64WayRoomDoorOpen(tag);
+    cheatActivated = (s32)(((u32)cheatActivated & ~clear) | set);
+    if (gameInfo.level != WAYROOM)
+        return;
+    for (tag = 1; tag <= 4; tag++) {
+        if (wasOpen[tag] || !G64WayRoomDoorOpen(tag) || (platform = TagToFirstPlatform(tag)) == NULL)
+            continue;
+        platform->actor.pos.y = -5000.0f;
+        InitPlanes(platform->actor.inst->obj->mesh, &platform->actor.pos, platform->actor.faces, &platform->actor.scale,
+                   &platform->actor.rotQuat, 1);
+    }
+}
+
 /* g64coopdx: the progress after an exit: the save as the level leaves it, with what the level change after the fade
    and CheckForLevelCompleted would add (a level done, all its garibs, a world done). It changes nothing. */
 void G64ExitSave(s32 type, s32 complete, G64Save *save) {
