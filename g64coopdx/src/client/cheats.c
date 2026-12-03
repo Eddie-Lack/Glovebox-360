@@ -1,6 +1,8 @@
 /* Cheats in the online game: the messages and the session events (cheats.h). */
 #include "cheats.h"
 
+#include <string.h>
+
 static void put16(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)v;
     p[1] = (uint8_t)(v >> 8);
@@ -116,4 +118,31 @@ int g64_cheat_allowed(int from, int open, const g64_cheat_msg *m) {
     if (from == 0)
         return 1;
     return open && m->op != G64_CHEAT_OPEN;
+}
+
+int g64_cheat_queue_room(const g64_cheat_queue *q, int from) {
+    int i, mine = 0;
+    if (from < 0 || from >= 16 || q->count < 0 || q->count >= G64_CHEAT_QUEUE)
+        return 0;
+    for (i = 0; i < q->count; i++)
+        mine += q->from[i] == from;
+    return mine < G64_CHEAT_PER_PLAYER;
+}
+
+int g64_cheat_queue_push(g64_cheat_queue *q, int from, const g64_cheat_event *e) {
+    if (!g64_cheat_queue_room(q, from))
+        return -1;
+    q->e[q->count] = *e;
+    q->from[q->count++] = (uint8_t)from;
+    return 0;
+}
+
+int g64_cheat_queue_pop(g64_cheat_queue *q, g64_cheat_event *out) {
+    if (q->count <= 0)
+        return -1;
+    *out = q->e[0];
+    q->count--;
+    memmove(q->e, q->e + 1, sizeof q->e[0] * (size_t)q->count);
+    memmove(q->from, q->from + 1, sizeof q->from[0] * (size_t)q->count);
+    return 0;
 }

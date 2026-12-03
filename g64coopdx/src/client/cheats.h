@@ -81,4 +81,21 @@ size_t g64_write_cheat_event(uint8_t *d, const g64_cheat_event *e);
    G64_CHEAT_OPEN. */
 int g64_cheat_allowed(int from, int open, const g64_cheat_msg *m);
 
+/* The cheat events that wait for a frame of one game, oldest first, each with the player who asked for it. A player
+   has at most G64_CHEAT_PER_PLAYER events in it at a time: one player's requests leave room for everyone else's.
+   The host doesn't acknowledge a request that finds no room, and the player's program sends it again. */
+#define G64_CHEAT_QUEUE 32
+#define G64_CHEAT_PER_PLAYER 2
+typedef struct {
+    g64_cheat_event e[G64_CHEAT_QUEUE];
+    uint8_t from[G64_CHEAT_QUEUE];
+    int count;
+} g64_cheat_queue;
+/* 1 when player from (0 to 15) may add an event now. */
+int g64_cheat_queue_room(const g64_cheat_queue *q, int from);
+/* Adds an event of player from. Returns 0, or -1 when there is no room for it. */
+int g64_cheat_queue_push(g64_cheat_queue *q, int from, const g64_cheat_event *e);
+/* Takes the oldest event out. Returns 0, or -1 when the queue is empty. */
+int g64_cheat_queue_pop(g64_cheat_queue *q, g64_cheat_event *out);
+
 #endif

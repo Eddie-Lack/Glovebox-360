@@ -429,6 +429,33 @@ static void cheats(Engine *e, const void *boot) {
         check(g64_ihost_level_of(host, 1) == ATLANTIS1 && g64_ihost_instances(host) == 1,
               "and takes them once they play again");
     }
+    /* A player who may use cheats floods the host with requests. A game's line takes two events of a player at a
+       time. A request that finds no room isn't acknowledged, and nothing of it happens. The host's own request
+       still gets its frame. */
+    {
+        uint8_t d[G64_CHEAT_MSG_SIZE];
+        g64_cheat_msg f;
+        int n, k, r1, r2, r3, number = 100;
+        ask(0, G64_CHEAT_SET, -1, 8, 0);
+        f.number = 1, f.op = G64_CHEAT_SET, f.target = 2, f.a = 11, f.b = 1;
+        r1 = g64_ihost_cheat(host, 2, &f);
+        r2 = g64_ihost_cheat(host, 2, &f);
+        r3 = g64_ihost_cheat(host, 2, &f);
+        check(r1 == 0 && r2 == 0 && r3 == 1, "a player's third waiting request for a game finds no room");
+        for (n = 0; n < 300; n++) {
+            for (k = 0; k < 4; k++) {
+                f.number = (uint8_t)(number = number % 255 + 1);
+                g64_ihost_receive(host, 2, d, g64_write_cheat(d, &f));
+            }
+            if (n == 100)
+                g64_iclient_cheat(player[0], G64_CHEAT_SET, -1, 8, 1);
+            frame();
+        }
+        settle();
+        check(((on(0, 0) >> 8) & 1) && ((on(2, 2) >> 8) & 1) && same(7u),
+              "a flood of one player's requests doesn't lose the host's request");
+        ask(0, G64_CHEAT_SET, -1, 8, 0);
+    }
     ask(0, G64_CHEAT_SET, -1, G64_CHEAT_ALL_OFF, 0);
     check(g64_ihost_cheats(host) == 0 && held(0) == 0 && held(1) == 0 && held(2) == 0 && on(0, 0) == 0 && on(2, 2) == 0,
           "ALL CHEATS OFF! also ends the cheats of the session");

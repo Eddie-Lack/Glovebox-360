@@ -294,7 +294,6 @@ static unsigned all_players(int players) { return players >= 16 ? 0xFFFFu : (1u 
 /* ---- The host */
 
 /* The cheat events that may wait in one instance. One more is dropped. */
-#define CHEAT_QUEUE 32
 
 typedef struct inst {
     struct g64_ihost *h;
@@ -319,8 +318,8 @@ typedef struct inst {
     uint32_t cheats;  /* the session's cheat state as the instance has it */
     int cheats_open;
     /* The cheat events that wait for a frame of their own, the oldest first. */
-    g64_cheat_event cheat_queue[CHEAT_QUEUE];
-    int cheat_count;
+    g64_cheat_queue cheat_queue;
+    int cheat_rest; /* 1 after a cheat event: the next frame is first for the events of other kinds */
 } inst;
 
 typedef struct {
@@ -894,15 +893,19 @@ void g64_ihost_tick(g64_ihost *h) {
             }
             continue;
         }
-        if (in->cheat_count > 0) {
-            if (rb_host_set_event(in->host, ev, g64_write_cheat_event(ev, &in->cheat_queue[0])) == 0) {
-                in->cheat_count--;
-                memmove(in->cheat_queue, in->cheat_queue + 1, sizeof in->cheat_queue[0] * (size_t)in->cheat_count);
+        /* A cheat event takes every other frame at most: Forge edits and scripts' values keep their turn while
+           cheat events wait. */
+        if (in->cheat_queue.count > 0 && !in->cheat_rest) {
+            if (rb_host_set_event(in->host, ev, g64_write_cheat_event(ev, &in->cheat_queue.e[0])) == 0) {
+                g64_cheat_event done;
+                g64_cheat_queue_pop(&in->cheat_queue, &done);
+                in->cheat_rest = 1;
                 in->event_frame = next + 1;
                 in->event_colors = 1;
             }
             continue;
         }
+        in->cheat_rest = 0;
         {
             /* A Forge edit that waits: the one that came first goes on this frame. A progress event doesn't
                replace it. */
@@ -950,16 +953,29 @@ void g64_ihost_tick(g64_ihost *h) {
     }
 }
 
-static void queue_cheat(inst *in, uint8_t op, unsigned players, int a, int b) {
-    g64_cheat_event *e;
-    if (!in->used || players == 0 || in->cheat_count >= CHEAT_QUEUE)
+static void queue_cheat(inst *in, int from, uint8_t op, unsigned players, int a, int b) {
+    g64_cheat_event e;
+    if (!in->used || players == 0)
         return;
-    e = &in->cheat_queue[in->cheat_count++];
-    e->op = op;
-    e->players = (uint16_t)players;
-    e->a = (uint8_t)a;
-    e->b = (uint8_t)b;
-    e->mask = 0;
+    e.op = op;
+    e.players = (uint16_t)players;
+    e.a = (uint8_t)a;
+    e.b = (uint8_t)b;
+    e.mask = 0;
+    g64_cheat_queue_push(&in->cheat_queue, from, &e);
+}
+
+/* The players of instance i whom a send to the level concerns: none when the instance is that level's. */
+static unsigned send_players(const g64_ihost *h, int i, const g64_cheat_msg *m, int level, int world) {
+    const inst *in = &h->inst[i];
+    unsigned players = 0;
+    int p;
+    if (!in->used || (in->start.level == level && in->start.world == world))
+        return 0;
+    for (p = 0; p < h->players; p++)
+        if (h->where[p] == i && (m->target == G64_CHEAT_EVERYONE || m->target == p))
+            players |= 1u << p;
+    return players;
 }
 
 int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
@@ -977,6 +993,10 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
         int level = m->a == G64_CHEAT_HUB ? newest_hub(h) : m->a, world = g64_level_world(level);
         if (level < 0 || level >= G64_CHEAT_LEVELS)
             return -1;
+        /* Every game it concerns must have room for the event: all of the request happens, or none of it yet. */
+        for (i = 0; i < G64_MAX_INSTANCES; i++)
+            if (send_players(h, i, m, level, world) && !g64_cheat_queue_room(&h->inst[i].cheat_queue, from))
+                return 1;
         for (p = 0; p < h->players; p++) {
             if (m->target != G64_CHEAT_EVERYONE && m->target != p)
                 continue;
@@ -990,22 +1010,12 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
             }
         }
         /* One event for each game: its players who are to go. A player who is in the level already stays. */
-        for (i = 0; i < G64_MAX_INSTANCES; i++) {
-            inst *in = &h->inst[i];
-            if (!in->used || (in->start.level == level && in->start.world == world))
-                continue;
-            players = 0;
-            for (p = 0; p < h->players; p++)
-                if (h->where[p] == i && (m->target == G64_CHEAT_EVERYONE || m->target == p))
-                    players |= 1u << p;
-            queue_cheat(in, G64_CHEAT_SEND, players, level, world);
-        }
+        for (i = 0; i < G64_MAX_INSTANCES; i++)
+            queue_cheat(&h->inst[i], from, G64_CHEAT_SEND, send_players(h, i, m, level, world), level, world);
         return 0;
     }
     case G64_CHEAT_SET:
-        if (m->a == G64_CHEAT_ALL_OFF)
-            h->cheats = 0;
-        else if ((G64_CHEAT_HELD >> m->a) & 1) {
+        if (m->a != G64_CHEAT_ALL_OFF && ((G64_CHEAT_HELD >> m->a) & 1)) {
             /* A cheat of the session: every game gets the new state at its next frame (g64_ihost_tick). */
             h->cheats = m->b ? h->cheats | 1u << m->a : h->cheats & ~(1u << m->a);
             return 0;
@@ -1015,10 +1025,15 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     case G64_CHEAT_CHECKPOINT:
         /* For the game the target is in: the sender's own for everyone. */
         slot = h->where[m->target == G64_CHEAT_EVERYONE ? from : m->target];
+        if (slot >= 0 && !g64_cheat_queue_room(&h->inst[slot].cheat_queue, from))
+            return 1;
+        /* ALL CHEATS OFF! also ends the cheats of the session. */
+        if (m->op == G64_CHEAT_SET && m->a == G64_CHEAT_ALL_OFF)
+            h->cheats = 0;
         if (slot < 0)
             return 0;
         players = m->target == G64_CHEAT_EVERYONE ? 0xFFFFu : 1u << m->target;
-        queue_cheat(&h->inst[slot], m->op, players, m->a, m->b);
+        queue_cheat(&h->inst[slot], from, m->op, players, m->a, m->b);
         return 0;
     default:
         return -1;
@@ -1069,12 +1084,14 @@ int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
         if (g64_parse_cheat(data, len, &m) != 0)
             return -1;
         /* The sender is the player the session says it is: from. The request is taken once. One that isn't allowed
-           is acknowledged too, and does nothing. */
+           is acknowledged too, and does nothing. One that finds no room in a game's queue is not acknowledged: the
+           player's program sends it again. */
+        if (m.number != h->cheat_last[from]) {
+            if (g64_ihost_cheat(h, from, &m) == 1)
+                return 0;
+            h->cheat_last[from] = m.number;
+        }
         h->send(h->user, from, d, g64_write_cheat_ack(d, m.number));
-        if (m.number == h->cheat_last[from])
-            return 0;
-        h->cheat_last[from] = m.number;
-        g64_ihost_cheat(h, from, &m);
         return 0;
     }
     case G64_IMSG_LOGACK: {

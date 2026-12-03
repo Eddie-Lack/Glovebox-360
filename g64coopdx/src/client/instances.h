@@ -97,8 +97,9 @@ int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len);
 /* Player p left the session: they leave their instance. */
 void g64_ihost_drop(g64_ihost *h, int p);
 /* Cheats (cheats.h). g64_ihost_cheat carries out player from's request m, whose fields g64_parse_cheat has checked:
- * it changes the session's cheat state, or puts events for the games it concerns in line. Returns 0, or -1 when the
- * player may not make it. A request that comes as a message goes through it too. g64_ihost_cheats gives the held
+ * it changes the session's cheat state, or puts events for the games it concerns in line. Returns 0, -1 when the
+ * player may not make it, or 1 when a game's line has no room for the player now: nothing has happened then, and the
+ * request is to come again. A request that comes as a message goes through it too. g64_ihost_cheats gives the held
  * cheats and g64_ihost_cheats_open whether every player may use the cheats. */
 int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m);
 unsigned g64_ihost_cheats(const g64_ihost *h);
