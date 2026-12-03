@@ -689,6 +689,11 @@ build/tests/editcam_test.exe: tests/net/editcam_test.c src/client/editcam.c src/
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/editcam_test.c src/client/editcam.c -lm
 
+# The cheats' messages and events (src/client/cheats.c): the fuzz target. It needs no game.
+build/tests/cheats_fuzz: tests/fuzz/cheats_fuzz.c src/client/cheats.c src/client/cheats.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/cheats_fuzz.c src/client/cheats.c
+
 build/tests/forge_fuzz: tests/fuzz/forge_fuzz.c src/client/forge.c src/client/forge.h
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/forge_fuzz.c src/client/forge.c
@@ -828,7 +833,7 @@ build/tests/relay_test: tests/net/relay_test.c $(SESSION_SRC) src/session/sessio
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -std=gnu99 $(SANITIZE) -o $@ tests/net/relay_test.c $(SESSION_SRC) $(NET_SRC) $(ROLLBACK_SRC)
 
-build/tests/instances_fuzz: tests/fuzz/instances_fuzz.c src/client/imsg.c src/client/imsg.h $(ROLLBACK_SRC)
+build/tests/instances_fuzz: tests/fuzz/instances_fuzz.c src/client/imsg.c src/client/imsg.h src/client/cheats.h $(ROLLBACK_SRC)
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/instances_fuzz.c src/client/imsg.c \
 	    $(ROLLBACK_SRC)
@@ -975,7 +980,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
-FUZZ_TARGETS := fuzz-bankcheck fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
+FUZZ_TARGETS := fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
     fuzz-session
 fuzz: $(FUZZ_TARGETS)
 
@@ -984,6 +989,9 @@ fuzz-bankcheck: build/tests/bankcheck_fuzz
 	@mkdir -p build/fuzz-corpus-bankcheck
 	cp tests/fixtures/cube.models.bin build/fuzz-corpus-bankcheck/cube
 	build/tests/bankcheck_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4000 build/fuzz-corpus-bankcheck
+fuzz-cheats: build/tests/cheats_fuzz
+	@mkdir -p build/fuzz-corpus-cheats
+	build/tests/cheats_fuzz -max_total_time=$(FUZZ_TIME) -max_len=64 build/fuzz-corpus-cheats
 fuzz-fla2: build/tests/fla2_fuzz
 	@mkdir -p build/fuzz-corpus-fla2
 	build/tests/fla2_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4000 build/fuzz-corpus-fla2
