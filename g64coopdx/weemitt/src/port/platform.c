@@ -895,6 +895,29 @@ typedef struct {
     float at[3]; /* the point the camera circles: the glove's place at the start */
 } Backdrop;
 static Backdrop backdrops[BACKDROPS];
+/* Each level's camera: its height above the glove's place, the slope it looks down at (0 is level), its first turn
+   (radians) and the radius it drifts on. It turns BACKDROP_TURN radians a second. A level with an orbit circles the
+   glove's place at that distance instead, and looks at it. */
+#define BACKDROP_TURN 0.08f
+typedef struct {
+    int level;
+    float height, slope, turn, drift, orbit;
+} BackdropView;
+static const BackdropView backdropViews[] = {
+    {10, 220.0f, 0.50f, 0.0f, 60.0f},  /* Atlantis 1 */
+    {15, 220.0f, 0.50f, 0.0f, 60.0f},  /* Carnival 1 */
+    {22, 260.0f, 0.80f, 0.0f, 60.0f},  /* Pirates 3 */
+    {25, 350.0f, 0.70f, 3.1f, 60.0f},  /* Prehistoric 1 */
+    {30, 150.0f, 0.0f, 0.0f, 0.0f, 420.0f}, /* Fear 1 */
+    {35, 350.0f, 0.60f, 0.0f, 40.0f},  /* Space 1 */
+};
+static const BackdropView *backdrop_view(int level) {
+    size_t i;
+    for (i = 0; i + 1 < sizeof backdropViews / sizeof backdropViews[0]; i++)
+        if (backdropViews[i].level == level)
+            return &backdropViews[i];
+    return &backdropViews[i];
+}
 static int backdropCount;
 static int backdropLevel = -1; /* the level behind the page now, or -1 */
 static unsigned char *titleLive;
@@ -981,18 +1004,31 @@ static int backdrop_draw(void) {
         engine_load(e, titleLive);
         return 0;
     }
-    /* The camera circles the glove's starting place slowly, above it, and looks a little down at it. */
+    /* The camera stands above the glove's starting place and turns slowly, looking out and a little down. It drifts
+       on a small circle around that place. */
     if (backdropStart == 0) {
         backdropStart = SDL_GetPerformanceCounter();
     }
     backdropTime = (double)(SDL_GetPerformanceCounter() - backdropStart) / SDL_GetPerformanceFrequency();
-    a = (float)(backdropTime * 0.12);
-    eye[0] = b->at[0] - 420.0f * sinf(a);
-    eye[1] = b->at[1] + 150.0f;
-    eye[2] = b->at[2] - 420.0f * cosf(a);
-    look[0] = b->at[0];
-    look[1] = b->at[1] + 40.0f;
-    look[2] = b->at[2];
+    {
+        const BackdropView *v = backdrop_view(b->level);
+        float drift = (float)(backdropTime * 0.05);
+        a = v->turn + (float)(backdropTime * BACKDROP_TURN);
+        eye[0] = b->at[0] + v->drift * sinf(drift);
+        eye[1] = b->at[1] + v->height;
+        eye[2] = b->at[2] + v->drift * cosf(drift);
+        look[0] = eye[0] + 100.0f * sinf(a);
+        look[1] = eye[1] - 100.0f * v->slope;
+        look[2] = eye[2] + 100.0f * cosf(a);
+        if (v->orbit > 0.0f) {
+            eye[0] = b->at[0] - v->orbit * sinf(a);
+            eye[1] = b->at[1] + v->height;
+            eye[2] = b->at[2] - v->orbit * cosf(a);
+            look[0] = b->at[0];
+            look[1] = b->at[1] + 40.0f;
+            look[2] = b->at[2];
+        }
+    }
     G64SetViewCameraAt(eye, look);
     G64MenuBackdropView();
     n = port_game_draw_view(tasks, 16);

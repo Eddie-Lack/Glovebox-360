@@ -145,7 +145,10 @@ static const char logoName[] = "G64COOPDX";
    narrower. One point of the picture is BAR_STEP of the title's world at the bars' depth. */
 #define MENU_MID 80
 /* The pointer's place in the menu's layout: right of the bars. */
-#define MENU_POINTER_X 138
+#define MENU_POINTER_X 148
+/* The bars turn around a point left of their middle: in the menu's layout they move right by this much, and their
+   middle meets the text's. */
+#define MENU_BAR_SHIFT 9.0f
 /* The glove's place in the menu's layout, at the right above the panels. */
 #define MENU_GLOVE_X -110.0f
 #define MENU_GLOVE_Y 62.0f
@@ -620,7 +623,7 @@ s32 G64TitleMenu(void) {
             f32 scale = (sel ? 0.9f : 0.75f) * (textSize < 0.85f ? textSize / 0.85f : 1.0f);
             /* The chosen row's text pulses, and stays bright enough to read. */
             s32 alpha = off ? 110 : sel ? (pulse < 150.0f ? 150 : (s32)pulse) : 255;
-            b->pos.x = BAR_X + (MID - mid) * BAR_STEP;
+            b->pos.x = BAR_X + (MID - mid - (page.menu ? MENU_BAR_SHIFT : 0.0f)) * BAR_STEP;
             /* A larger y is higher in the picture. The bar's middle stands 11 points above the text's place. */
             b->pos.y = (121.0f - y) / 0.77f;
             b->pos.z = 400.0f;

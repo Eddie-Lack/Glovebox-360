@@ -689,7 +689,8 @@ static unsigned mark_of(unsigned word) {
 static void player_panels(void) {
     unsigned g = color_word(G64_MODEL_GLOVE), b = color_word(G64_MODEL_BALL);
     int i;
-    G64TitleGlove(1);
+    /* The glove and the ball stand above the panels when there's room: with one panel. */
+    G64TitleGlove(friendCount == 0);
     G64TitlePanel("PLAYER");
     G64TitlePanelRow(nameText[0] ? nameText : netplay_name()[0] ? netplay_name() : "-", choice == CUSTOM ? "CUSTOM" : palettes[choice].name, mark_of(g));
     G64TitlePanelRow("GLOVE", upper(G64ModelLabel(G64_MODEL_GLOVE, model_of(G64_MODEL_GLOVE))), mark_of(g));
@@ -940,7 +941,11 @@ static void build_page(launcher *L) {
         pack_panels(rowCount > 0 && rows[L->selected].what == R_MOD ? rows[L->selected].room : -1);
     if (L->page == PAGE_WAIT) {
         const char *names[PANEL_NAMES];
-        int n = netplay_wait_roster(names, PANEL_NAMES);
+        int got = netplay_wait_roster(names, PANEL_NAMES), n = 0;
+        /* A player with no name yet gets one at the start: such a name isn't shown. */
+        for (i = 0; i < got; i++)
+            if (names[i][0])
+                names[n++] = names[i];
         if (L->hosting && room[0]) {
             G64TitlePanel("ROOM");
             G64TitlePanelBig(room);
@@ -1151,6 +1156,11 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     L.roomsSeen = -1;
     L.relay = relay;
     L.page = PAGE_MAIN;
+    L.selected = 0;
+    L.optTop = 0;
+    L.trying = 0;
+    L.leaveAsk = 0;
+    L.copied = 0;
     L.connecting = 0;
     L.error[0] = 0;
     if (autoPress && !strncmp(autoPress, "join:", 5))
@@ -1590,13 +1600,18 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     }
                     break;
                 case R_CONTROLS:
-                    menu_open_window(MENU_WINDOW_CONTROLS);
-                    break;
                 case R_PICTURE:
-                    menu_open_window(MENU_WINDOW_GRAPHICS);
-                    break;
                 case R_SOUND:
-                    menu_open_window(MENU_WINDOW_AUDIO);
+                    menu_open_window(what == R_CONTROLS ? MENU_WINDOW_CONTROLS
+                                     : what == R_PICTURE ? MENU_WINDOW_GRAPHICS
+                                                         : MENU_WINDOW_AUDIO);
+                    /* A test: G64_LAUNCHER_LOG=1 prints the window that opens. */
+                    if (getenv("G64_LAUNCHER_LOG")) {
+                        printf("start screen window: %s\n", what == R_CONTROLS ? "CONTROLS"
+                                                         : what == R_PICTURE ? "PICTURE"
+                                                                             : "SOUND");
+                        fflush(stdout);
+                    }
                     break;
                 case R_MOD:
                     choose_pack(&L, rows[L.selected].room, rom, romSize);

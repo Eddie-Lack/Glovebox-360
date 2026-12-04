@@ -3,13 +3,16 @@
 
 1. Every page: the program walks the menu with the start screen's keys (G64_LAUNCHER_KEYS) and the test takes a
    picture of each page. The pictures go to --shots (default: a scratch folder that is deleted). Each page must show,
-   and each page has its level behind it (the log names each background once, with its time and size).
+   and each page has its level behind it (the log names each background once, with its time and size). The first
+   page shows the friends kept in friends.txt. SETTINGS opens the Esc menu's CONTROLS, PICTURE and SOUND windows,
+   and Esc gives the keys back to the bars. A host waits with a listed game of 3 players: its page shows the room
+   code and the players, and another program's JOIN GAME shows the game.
 2. Each mode and back: SINGLEPLAYER's CONTINUE, then MULTIPLAYER's HOST GAME alone. Each game leaves at a frame
    (G64_TEST_LEAVE) and the start screen comes back. Then EXIT ends the program.
 3. Many rounds: a player hosts alone, plays solo and joins a listed game, then leaves each, --rounds times. A second
    player hosts the listed game each round. Each kind of game must give the same hash at frame 300 (G64_TEST_HASH)
    every round. Solo's first round differs: the first game writes the save file. The program's memory (VmRSS) must
-   not keep growing.
+   not keep growing. The host of the listed game is kept as a friend in friends.txt.
 
     tests/rom/menu.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -55,12 +58,20 @@ def shoot(pid, display, path):
     return r.returncode == 0 and os.path.exists(path)
 
 
+def pref_dir(home):
+    return os.path.join(home, "g64coopdx", "Glover")
+
+
 def walk(args, work, display, shots):
     """Every page, with a picture of each."""
     ok = True
-    keys = []
+    # The first page waits longer: the title's opening comes first.
+    keys = ["w"] * 40
     for k, _ in WALK:
         keys += k + WAIT
+    os.makedirs(pref_dir(os.path.join(work, "walk")), exist_ok=True)
+    with open(os.path.join(pref_dir(os.path.join(work, "walk")), "friends.txt"), "w") as f:
+        f.write("BEE\nBUDDY\n")
     one = Program(args, work, "walk", display, {"G64_LAUNCHER_KEYS": ",".join(keys), "WEEMITT_WINDOW_SIZE": "960x720"},
                   ["--pack", "packs/garib-island", "--name", "WALKER"])
     try:
@@ -69,7 +80,7 @@ def walk(args, work, display, shots):
             ok &= check(m is not None, "the menu shows %s" % page)
             if m is None:
                 break
-            time.sleep(1.0)
+            time.sleep(6.0 if page == "MAIN" else 1.0)
             name = page.lower().replace(" ", "-")
             ok &= check(shoot(one.proc.pid, display, os.path.join(shots, "menu-%s.png" % name)),
                         "a picture of %s" % page)
@@ -80,6 +91,79 @@ def walk(args, work, display, shots):
             print("  level %s: %s ms, %s KB" % (level, ms, kb))
     finally:
         one.stop()
+    return ok
+
+
+def xkey(display, pid, *keys):
+    env = dict(os.environ, DISPLAY=display)
+    wid = window_of(pid, display)
+    if wid:
+        subprocess.run(["xdotool", "windowfocus", "--sync", wid], env=env, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+        time.sleep(0.3)
+    for k in keys:
+        subprocess.run(["xdotool", "key", k], env=env)
+        time.sleep(0.4)
+
+
+def windows(args, work, display, shots):
+    """SETTINGS' CONTROLS, PICTURE and SOUND open the Esc menu's windows. Esc closes each, and the bars take the keys
+    again."""
+    ok = True
+    one = Program(args, work, "windows", display, {"G64_LAUNCHER_KEYS": "down,down,down,a,down,down,down,a",
+                                                   "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    try:
+        for i, name in enumerate(("CONTROLS", "PICTURE", "SOUND")):
+            if i > 0:
+                xkey(display, one.proc.pid, "Escape")
+                time.sleep(1)
+                xkey(display, one.proc.pid, "Down", "Return")
+            m = one.wait_for(r"start screen window: %s\n" % name, 40)
+            ok &= check(m is not None, "SETTINGS, %s opens its window%s" % (name, "" if i == 0 else
+                                                                            ", after Esc closed the one before"))
+            if m is None:
+                break
+            time.sleep(1.5)
+            shoot(one.proc.pid, display, os.path.join(shots, "menu-window-%s.png" % name.lower()))
+    finally:
+        one.stop()
+    return ok
+
+
+def hosting(args, work, display, shots):
+    """A host waits for 3 players in a listed game with a long title: its page shows the room code and the players.
+    Another program's JOIN GAME lists the game, and a joiner comes in: the host counts 2 of 3."""
+    ok = True
+    title = "A VERY LONG TITLE FOR THE LIST!!"
+    # The windows don't overlap: a picture of a window shows what is on the screen there.
+    host = Program(args, work, "hosting", display, {"G64_LAUNCHER_AUTO": "host", "WEEMITT_WINDOW_SIZE": "960x720",
+                                                    "SDL_VIDEO_WINDOW_POS": "0,0"},
+                   ["--players", "3", "--public", title, "--name", "HOSTY"])
+    lister = joiner = None
+    try:
+        m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
+        ok &= check(m is not None, "the host gets a room")
+        if m is None:
+            return ok
+        time.sleep(8)
+        shoot(host.proc.pid, display, os.path.join(shots, "menu-hosting.png"))
+        lister = Program(args, work, "lister", display, {"G64_LAUNCHER_KEYS": "down,a,down,a",
+                                                         "WEEMITT_WINDOW_SIZE": "960x720",
+                                                         "SDL_VIDEO_WINDOW_POS": "960,0"}, ["--name", "LISTER"])
+        ok &= check(lister.wait_for(r"start screen page: JOIN GAME\n", 60) is not None, "the lister opens JOIN GAME")
+        time.sleep(8)
+        shoot(lister.proc.pid, display, os.path.join(shots, "menu-join-list.png"))
+        joiner = Program(args, work, "joiner", display, {"G64_LAUNCHER_AUTO": "join:" + m.group(1),
+                                                         "SDL_VIDEO_WINDOW_POS": "0,740"},
+                         ["--name", "BUDDY"])
+        # Under Xvfb the host's window draws black once a second program shows a window over it: the old start
+        # screen does the same. The count is read from the log.
+        ok &= check(host.wait_for(r"start screen note: 2 of 3 players are in", 60) is not None,
+                    "the host's page counts 2 of 3")
+    finally:
+        for p in (joiner, lister, host):
+            if p:
+                p.stop()
     return ok
 
 
@@ -138,6 +222,9 @@ def rounds(args, work, display):
                 break
             time.sleep(0.5)
         ok &= check(seen >= 3 * n, "%d rounds of host, solo and join, each back to the menu (%d)" % (n, seen))
+        friends = os.path.join(pref_dir(one.home), "friends.txt")
+        text = open(friends).read() if os.path.exists(friends) else ""
+        ok &= check("BEE" in text.split("\n"), "the host of the listed game is kept as a friend")
         hashes = re.findall(r"test hash: (host|join|solo) frame \d+: ([0-9a-f]+)", one.text())
         for kind in ("host", "join", "solo"):
             got = [h for k, h in hashes if k == kind]
@@ -196,6 +283,8 @@ def main():
     try:
         if args.only in (None, "walk"):
             ok &= walk(args, work, display, shots)
+            ok &= windows(args, work, display, shots)
+            ok &= hosting(args, work, display, shots)
         if args.only in (None, "modes"):
             ok &= modes(args, work, display)
         if args.only in (None, "rounds"):
