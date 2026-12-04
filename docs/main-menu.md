@@ -80,7 +80,8 @@ Nothing tears a game down. The work goes in this order.
   first. A write that changes nothing writes nothing. The first write of a session keeps the file as it was, as
   `eeprom-solo.bin.bak`. CHOSIS, an empty file and a file with a wrong checksum are never written.
 - **The canvas's song.** A save from the canvas gets `canvas.txt` in its folder. A pack of level 38 with that file
-  plays a song chosen by the session's seed, as the canvas does.
+  plays a song chosen by the session's seed, as the canvas does. Only the host reads the file. Its session flag
+  `G64_FLAG_CANVAS_SONG` gives the song to every machine.
 - **The backgrounds.** The first page's camera looks from side to side over Atlantis 1's beach. The level editor's
   circles Pirates 3's start and shows its walkways.
 
@@ -88,14 +89,16 @@ Nothing tears a game down. The work goes in this order.
 
 - **The bars.** LEVEL EDITOR has CANVAS, EDIT LEVEL, EDIT PACK and MY LEVELS. CANVAS starts the canvas. EDIT LEVEL
   lists the game's levels from Hub 1 to Space 3, without Crystal cave (8) and Space boss 2 (39): the game moves the
-  players on from those by itself. EDIT PACK lists every pack, and MY LEVELS the Forge's saves (folders named
+  players on from those by itself. EDIT LEVEL puts the player's own pack away: the game's own level is edited, and the
+  pack comes back after the game. EDIT PACK lists every pack, and MY LEVELS the Forge's saves (folders named
   `forge-`). A pack of a level the editor doesn't open is gray. EDIT PACK and MY LEVELS are gray with no pack. B on
   the game's wait goes back to the bar that started it.
 - **The session.** `netplay_start_editor` (g64coopdx/src/client/netplay.c) hosts a session with no socket: no
   network port, no relay, input delay 0. It starts at once, with 8 places. Every edit is still a session event on a
   confirmed frame, through the host's local queue. The command line has the same: `--canvas`, `--edit-level N` and
   `--try-pack DIR`.
-- **Edit mode.** The session's flags have `G64_FLAG_EDIT` (the level editor) and `G64_FLAG_CANVAS` (the canvas). The
+- **Edit mode.** The session's flags have `G64_FLAG_EDIT` (the level editor), `G64_FLAG_CANVAS` (the canvas) and
+  `G64_FLAG_CANVAS_SONG` (a save of the canvas, with the canvas's song). The
   host refuses every Forge message without the edit flag. The flag comes from the start bar: MULTIPLAYER never sets
   it, and a joiner can't change it. The protocol is 20. In the level editor the player is in edit mode at the start,
   as soon as the game lets them. Tab, Back and the Esc menu's Forge work only there.
