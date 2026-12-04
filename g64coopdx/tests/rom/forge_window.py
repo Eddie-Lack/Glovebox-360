@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """The Forge's edit mode in the real window, under Xvfb.
 
-Three rounds:
+Four rounds:
 
-1. A player alone with the sample pack (--try-pack), with the keyboard and the mouse, as xdotool gives them: Tab
-   switches to edit mode, a click picks the raft under the cursor, D moves it, G sets its snap and E turns it, R
+1. A player alone with the sample pack in the level editor (--try-pack), with the keyboard and the mouse, as xdotool
+   gives them: edit mode is on at the start, a click picks the raft under the cursor, D moves it, G sets its snap and E turns it, R
    resets the turn, Ctrl+Z undoes, a number typed in the panel moves it, Tab switches back. The log must have a line for each, in that order. The panel
    must be in the picture (this check needs ImageMagick's import and convert, and is left out without them).
-2. The same player with a two-stick pad (WEEMITT_VIRTUAL_PADS and WEEMITT_VIRTUAL_PLAN): Back, A, the left stick, the
-   right trigger, X, the right bumper, Y, the D-pad, B, Back.
-3. A host and a joiner through a lobby on this machine, in the hub. The joiner switches to edit mode, picks an object
-   (G64_TEST_FORGE_PICK names it, as nothing may be under the cursor), moves it and switches back. The host then does
-   the same. Both programs must
-   end with 0 desyncs, and the host with 0 hash mismatches.
+2. The same player with a two-stick pad (WEEMITT_VIRTUAL_PADS and WEEMITT_VIRTUAL_PLAN): Back to play and Back to edit
+   mode, A, the left stick, the right trigger, X, the right bumper, Y, the D-pad, B, Back.
+3. A host in the level editor in the hub (--edit-level 0) invites friends (G64_TEST_INVITE presses the pause menu's
+   Invite), and a joiner comes in with the room code. The joiner is in edit mode once the game lets it, picks an object
+   (G64_TEST_FORGE_PICK names it, as nothing may be under the cursor), moves it and switches back. The host, in edit
+   mode since the start, then does the same. Both programs must end with 0 desyncs, and the host with 0 hash
+   mismatches.
+4. A game of MULTIPLAYER has no edit mode: the joiner's Tab does nothing.
 
     tests/rom/forge_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby [--shots DIR]
 
@@ -92,16 +94,15 @@ def alone_keys(args, work, display):
         ok &= check(one.wait_for(r"level 10, frame 300", 90, "log") is not None, "the pack's level plays")
         wid = window_of(one.proc.pid, display)
         xdo(display, "windowfocus", "--sync", wid)
-        shot(display, "keys-0-play")
-        xdo(display, "key", "Tab")
-        ok &= check(one.wait_for(r"forge: edit on", 10, "log") is not None, "Tab switches to edit mode")
+        shot(display, "keys-0-start")
+        ok &= check(one.wait_for(r"forge: parked", 60, "log") is not None, "edit mode is on at the start")
         time.sleep(1.5)
         drawn = panel_drawn(display, wid)
         if drawn is not None:
             ok &= check(drawn, "the panel is in the picture")
         shot(display, "keys-1-edit")
         # The raft lies in front of the glove's start, under the picture's middle.
-        xdo(display, "mousemove", "--window", wid, "480", "430")
+        xdo(display, "mousemove", "--window", wid, "480", "520")
         time.sleep(0.5)
         shot(display, "keys-2-aim")
         xdo(display, "click", "1")
@@ -354,8 +355,7 @@ def saved_pack(args, work, display, folder, raft):
         ok &= check("can't be played" not in two.log() and "UNPLAYABLE" not in two.log(), "it is not marked unplayable")
         wid = window_of(two.proc.pid, display)
         xdo(display, "windowfocus", "--sync", wid)
-        xdo(display, "key", "Tab")
-        ok &= check(two.wait_for(r"forge: parked", 30, "log") is not None, "edit mode starts in the saved level")
+        ok &= check(two.wait_for(r"forge: parked", 30, "log") is not None, "edit mode is on in the saved level")
         time.sleep(1.5)
         shot(display, "saved-2-edit")
         # A save with an object picked and nothing changed: the picked object is shown where the player holds it,
@@ -379,9 +379,9 @@ def saved_pack(args, work, display, folder, raft):
 
 def alone_pad(args, work, display):
     ok = True
-    # Frames of the game: Back, A on the raft, the left stick, the right trigger, X three times (snap 90), the right
+    # Frames of the game: Back to play (edit mode is on at the start), Back to edit mode, A on the raft, the left stick, the right trigger, X three times (snap 90), the right
     # bumper, Y, D-pad down and up, B, the left stick ahead, a click of the left stick, the right stick, Back.
-    plan = ("b:4:300:303,b:0:340:343,a:0:360:390:32767,a:5:400:420:32767,b:2:430:432,b:2:440:442,b:2:450:452,"
+    plan = ("b:4:200:203,b:4:300:303,b:0:340:343,a:0:360:390:32767,a:5:400:420:32767,b:2:430:432,b:2:440:442,b:2:450:452,"
             "b:10:460:462,b:3:480:482,b:12:500:502,b:11:520:522,b:1:540:542,a:1:550:570:-32767,b:7:575:577,"
             "a:2:580:590:20000,"
             # Stage 2: the right stick's click opens the palette, the D-pad goes to the garibs and one row down, A
@@ -395,8 +395,9 @@ def alone_pad(args, work, display):
                   {"WEEMITT_WINDOW_SIZE": "960x720", "WEEMITT_VIRTUAL_PADS": "1", "WEEMITT_VIRTUAL_PLAN": plan},
                   ["--try-pack", "packs/garib-island"])
     try:
+        ok &= check(one.wait_for(r"forge: edit off at", 120, "log") is not None, "Back switches to play")
         ok &= check(one.wait_for(r"forge: picked \w+ raft", 120, "log") is not None,
-                    "Back switches to edit mode and A picks the raft at the picture's middle")
+                    "Back switches to edit mode again and A picks the raft at the picture's middle")
         shot(display, "pad-1-picked")
         ok &= check(one.wait_for(r"forge: turned \w+ to (90|270)\.0", 30, "log") is not None,
                     "X sets the snap and the right bumper turns a quarter")
@@ -409,7 +410,8 @@ def alone_pad(args, work, display):
                     "both bumpers held with the palette open save")
         ok &= check(one.log().count("forge: saved ") == 1, "one save: the left stick's click saves nothing")
         shot(display, "pad-s2-2-saved")
-        ok &= check(one.wait_for(r"forge: edit off at", 40, "log") is not None, "Back switches back to play")
+        ok &= check(one.wait_for(r"forge: edit off at(.|\n)*forge: edit off at", 40, "log") is not None,
+                    "Back switches back to play")
         time.sleep(2)
         shot(display, "pad-3-back")
         good, missing = in_order(one.log(), [r"forge: palette open", r"forge: add 2", r"forge: added 2", r"forge: picked 2",
@@ -417,7 +419,8 @@ def alone_pad(args, work, display):
                                              r"forge: copy 2", r"forge: added 2", r"forge: delete 2\w+ done",
                                              r"forge: saved", r"forge: palette closed"])
         ok &= check(good, "the log has the pad's stage 2 steps in order" + ("" if good else " (missing: %s)" % missing))
-        good, missing = in_order(one.log(), [r"forge: edit on", r"forge: picked", r"forge: moved", r"forge: moved",
+        good, missing = in_order(one.log(), [r"forge: edit on", r"forge: edit off", r"forge: edit on",
+                                             r"forge: picked", r"forge: moved", r"forge: moved",
                                              r"forge: turned", r"forge: turned \w+ to 0\.0", r"forge: undone",
                                              r"forge: undone", r"forge: edit off"])
         ok &= check(good, "the log has the pad's steps in order" + ("" if good else " (missing: %s)" % missing))
@@ -430,20 +433,30 @@ def alone_pad(args, work, display):
 
 def two_players(args, work, display):
     ok = True
-    # The first hub enemy by its ref: kind 1, place 0.
-    host, joiner = meet(args, work, display, {"G64_LAUNCHER_START": "2", "SDL_VIDEO_WINDOW_POS": "0,0",
-                                                    "G64_TEST_FORGE_PICK": "1000"},
-                        {"G64_TEST_FORGE_PICK": "1000", "SDL_VIDEO_WINDOW_POS": "640,0"}, "forge-two")
-    if not host:
-        return check(False, "the host gets a room code")
+    # The level editor in the hub, alone. Invite opens a room at frame 60. The first hub enemy by its ref: kind 1,
+    # place 0.
+    host = Program(args, work, "forge-two-host", display, {"SDL_VIDEO_WINDOW_POS": "0,0", "G64_TEST_FORGE_PICK": "1000",
+                                                           "G64_TEST_INVITE": "60"},
+                   ["--name", "HOSTY", "--edit-level", "0"])
+    joiner = None
     try:
-        ok &= check(joiner.wait_for(r"player 2 of", 90, "log") is not None, "the game starts with two players")
+        m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
+        ok &= check(m is not None, "Invite gives the level editor a room code")
+        ok &= check(re.search(r"player 1 of \d+, level 0, deadline \d+, input delay 0, level editor", host.text())
+                    is not None, "the level editor starts alone with no input delay")
+        if m is None:
+            return ok
+        joiner = Program(args, work, "forge-two-join", display, {"G64_LAUNCHER_AUTO": "join:" + m.group(1),
+                                                                 "G64_TEST_FORGE_PICK": "1000",
+                                                                 "SDL_VIDEO_WINDOW_POS": "640,0"}, ["--name", "BUDDY"])
+        ok &= check(joiner.wait_for(r"player 2 of", 90, "log") is not None, "the joiner comes into the level editor")
+        ok &= check(re.search(r"level editor", joiner.log()) is not None, "the joiner's game is the level editor")
         ok &= check(joiner.wait_for(r"level 0, frame 200", 90, "log") is not None, "the joiner plays in the hub")
         wid = window_of(joiner.proc.pid, display)
-        # The hub's opening holds the players for a while: one press waits until the game lets the player edit.
+        # A joiner of the level editor asks for edit mode at once. The hub's opening holds the players for a while:
+        # edit mode waits until the game lets the player edit.
         xdo(display, "windowfocus", "--sync", wid)
-        xdo(display, "key", "Tab")
-        ok &= check(joiner.wait_for(r"forge: edit on", 10, "log") is not None, "Tab asks for edit mode")
+        ok &= check(joiner.wait_for(r"forge: edit on", 10, "log") is not None, "the joiner asks for edit mode")
         shot(display, "two-0-waiting")
         ok &= check(joiner.wait_for(r"forge: parked", 60, "log") is not None,
                     "the joiner is in edit mode once the hub's opening is over")
@@ -493,8 +506,7 @@ def two_players(args, work, display):
         # Without a window manager the windows lie on each other: the host's comes to the top for the mouse.
         xdo(display, "windowraise", hwid)
         xdo(display, "windowfocus", "--sync", hwid)
-        xdo(display, "key", "Tab")
-        ok &= check(host.wait_for(r"forge: edit on", 10, "log") is not None, "the host switches to edit mode")
+        ok &= check(host.wait_for(r"forge: parked", 10, "log") is not None, "the host is in edit mode since the start")
         time.sleep(1.5)
         xdo(display, "mousemove", "--window", hwid, "40", "400", "click", "1")
         ok &= check(host.wait_for(r"forge: picked 1000", 10, "log") is not None, "the host picks the same object")
@@ -513,6 +525,30 @@ def two_players(args, work, display):
         if hub:
             SAVED["retail"] = hub.group(1)
         ok &= check(clean_end(joiner, host=False), "the joiner ends with no desyncs")
+        ok &= check(clean_end(host), "the host ends with no desyncs and no hash mismatches")
+    finally:
+        if joiner:
+            joiner.stop()
+        host.stop()
+    return ok
+
+
+def no_edit(args, work, display):
+    """MULTIPLAYER: the host's game has no edit mode, and Tab does nothing."""
+    ok = True
+    host, joiner = meet(args, work, display, {"G64_LAUNCHER_START": "2", "SDL_VIDEO_WINDOW_POS": "0,0"},
+                        {"SDL_VIDEO_WINDOW_POS": "640,0"}, "forge-none")
+    if not host:
+        return check(False, "the host gets a room code")
+    try:
+        ok &= check(joiner.wait_for(r"level 0, frame 200", 90, "log") is not None, "the joiner plays in the hub")
+        ok &= check("level editor" not in host.log(), "a game of MULTIPLAYER is no level editor")
+        wid = window_of(joiner.proc.pid, display)
+        xdo(display, "windowraise", wid)
+        xdo(display, "windowfocus", "--sync", wid)
+        xdo(display, "key", "Tab")
+        time.sleep(3)
+        ok &= check("forge:" not in joiner.log(), "Tab does nothing in a game of MULTIPLAYER")
         ok &= check(clean_end(host), "the host ends with no desyncs and no hash mismatches")
     finally:
         joiner.stop()
@@ -632,6 +668,7 @@ def main():
         ok &= alone_keys(args, work, display)
         ok &= alone_pad(args, work, display)
         ok &= two_players(args, work, display)
+        ok &= no_edit(args, work, display)
         ok &= packs_travel(args, work, display, SAVED.get("sample"), SAVED.get("retail"))
     finally:
         lobby.terminate()

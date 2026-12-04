@@ -13,6 +13,9 @@
    player hosts the listed game each round. Each kind of game must give the same hash at frame 300 (G64_TEST_HASH)
    every round. Solo's first round differs: the first game writes the save file. The program's memory (VmRSS) must
    not keep growing. The host of the listed game is kept as a friend in friends.txt.
+4. The level editor: its pages (EDIT LEVEL, EDIT PACK, MY LEVELS) with a saved level in the program's folder, then
+   CANVAS, a level from EDIT LEVEL and the save from MY LEVELS. Each starts alone with no input delay and edit mode
+   on, and leaves at a frame. The canvas is level 38, and the pictures show it in edit mode and in play.
 
     tests/rom/menu.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -249,6 +252,71 @@ def rounds(args, work, display):
     return ok
 
 
+# The level editor's pages from the first page, as keys.
+EDITOR = ["down", "down", "a"]
+
+
+def editor_program(args, work, name, display, keys, leave, size="640x480"):
+    """A program with a saved level of the Forge (a forge- folder in its packs) that presses keys on the start
+    screen."""
+    home = os.path.join(work, name)
+    saved = os.path.join(pref_dir(home), "packs", "forge-mine")
+    shutil.copytree("packs/garib-island", saved)
+    with open(os.path.join(saved, "pack.txt"), "w") as f:
+        f.write("format=1\nname=MINE\nlevel=10\n")
+    return Program(args, work, name, display, {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys),
+                                               "G64_TEST_LEAVE": str(leave), "WEEMITT_WINDOW_SIZE": size}, [])
+
+
+def editor(args, work, display, shots):
+    """The level editor's bars: each page, then the canvas, a level and a saved level, each alone in edit mode."""
+    ok = True
+    # The pages, then B back to LEVEL EDITOR and up to CANVAS.
+    keys = EDITOR + WAIT + ["down", "a"] + WAIT + ["b", "down", "a"] + WAIT + ["b", "down", "a"] + WAIT + \
+        ["b", "up", "up", "up"] + WAIT + ["a"]
+    one = editor_program(args, work, "editor", display, keys, 1500, "960x720")
+    try:
+        for page in ("LEVEL EDITOR", "EDIT LEVEL", "EDIT PACK", "MY LEVELS"):
+            m = one.wait_for(r"start screen page: %s\n" % re.escape(page), 90)
+            ok &= check(m is not None, "the menu shows %s" % page)
+            if m is None:
+                return ok
+            time.sleep(1.5)
+            shoot(one.proc.pid, display, os.path.join(shots, "editor-%s.png" % page.lower().replace(" ", "-")))
+        m = one.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+), level editor", 90)
+        ok &= check(m is not None and m.group(1) == "38" and m.group(2) == "0",
+                    "CANVAS starts the level editor in level 38 with no input delay")
+        ok &= check(one.wait_for(r"the canvas: level 38 without its boss", 10) is not None, "the canvas is made")
+        ok &= check(one.wait_for(r"forge: parked", 30) is not None, "edit mode is on at the start")
+        time.sleep(4)
+        shoot(one.proc.pid, display, os.path.join(shots, "editor-canvas-edit.png"))
+        # Tab goes back to play: the glove comes back.
+        xkey(display, one.proc.pid, "Tab")
+        time.sleep(5)
+        shoot(one.proc.pid, display, os.path.join(shots, "editor-canvas-play.png"))
+        ok &= check(one.wait_for(r"back to the start screen", 120) is not None, "the canvas goes back to the menu")
+    finally:
+        one.stop()
+    # A level from EDIT LEVEL: the third row, Hub 3 (level 2).
+    two = editor_program(args, work, "editlevel", display, EDITOR + ["down", "a"] + WAIT + ["down", "down", "a"], 600)
+    try:
+        m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+), level editor", 120)
+        ok &= check(m is not None and m.group(1) == "2" and m.group(2) == "0", "EDIT LEVEL starts the third level")
+        ok &= check(two.wait_for(r"forge: parked", 30) is not None, "edit mode is on in the level")
+        ok &= check(two.wait_for(r"back to the start screen", 120) is not None, "the level goes back to the menu")
+    finally:
+        two.stop()
+    # The saved level from MY LEVELS.
+    three = editor_program(args, work, "mylevels", display, EDITOR + ["down", "down", "down", "a"] + WAIT + ["a"], 600)
+    try:
+        m = three.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+), level editor", 120)
+        ok &= check(m is not None and m.group(1) == "10", "MY LEVELS starts the saved level in its level")
+        ok &= check(three.wait_for(r"back to the start screen", 120) is not None, "the saved level goes back")
+    finally:
+        three.stop()
+    return ok
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
@@ -256,7 +324,7 @@ def main():
     p.add_argument("--lobby", default="build/lobby")
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--shots", default=None)
-    p.add_argument("--only", default=None, help="walk, modes or rounds")
+    p.add_argument("--only", default=None, help="walk, modes, rounds or editor")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("menu: skipped, no ROM (set GLOVER_ROM)")
@@ -287,6 +355,8 @@ def main():
             ok &= hosting(args, work, display, shots)
         if args.only in (None, "modes"):
             ok &= modes(args, work, display)
+        if args.only in (None, "editor"):
+            ok &= editor(args, work, display, shots)
         if args.only in (None, "rounds"):
             ok &= rounds(args, work, display)
     finally:
