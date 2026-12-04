@@ -709,6 +709,11 @@ build/tests/soloslots_test.exe: tests/net/soloslots_test.c src/client/soloslots.
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/soloslots_test.c src/client/soloslots.c
 
+# Solo's save file read and written from outside the game (src/client/soloslots.c): the fuzz target.
+build/tests/soloslots_fuzz: tests/fuzz/soloslots_fuzz.c src/client/soloslots.c src/client/soloslots.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/soloslots_fuzz.c src/client/soloslots.c
+
 # The cheats' messages and events (src/client/cheats.c): the fuzz target. It needs no game.
 build/tests/cheats_fuzz: tests/fuzz/cheats_fuzz.c src/client/cheats.c src/client/cheats.h
 	@mkdir -p build/tests
@@ -1007,7 +1012,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
-    fuzz-session
+    fuzz-session fuzz-soloslots
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.
@@ -1055,6 +1060,9 @@ fuzz-relay-go:
 fuzz-rollback: build/tests/rollback_fuzz
 	@mkdir -p build/fuzz-corpus
 	build/tests/rollback_fuzz -max_total_time=$(FUZZ_TIME) -max_len=600 build/fuzz-corpus
+fuzz-soloslots: build/tests/soloslots_fuzz
+	@mkdir -p build/fuzz-corpus-soloslots
+	build/tests/soloslots_fuzz -max_total_time=$(FUZZ_TIME) -max_len=600 build/fuzz-corpus-soloslots
 fuzz-session: build/tests/session_fuzz
 	@mkdir -p build/fuzz-corpus-session
 	build/tests/session_fuzz -max_total_time=$(FUZZ_TIME) -max_len=1201 build/fuzz-corpus-session
