@@ -2287,6 +2287,26 @@ static void forge_panel() {
         /* A red cross: the host refused the undo or redo. */
         forge_cross();
     }
+    /* The back sides of faces that the game shows from one side only: see-through, in this picture only. */
+    {
+        bool back = netplay_forge_back_sides() != 0;
+        if (ImGui::Checkbox("Back sides", &back)) {
+            netplay_forge_set_back_sides(back);
+            plog_printf("g64coopdx: forge: back sides %s", back ? "on" : "off");
+        }
+        /* For tests: G64_TEST_FORGE_PANEL makes the log say where the box is, when it has moved. */
+        static int logOn = -1, lastX, lastY;
+        ImVec2 box = ImVec2(ImGui::GetItemRectMin().x + ImGui::GetFrameHeight() * 0.5f,
+                            (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+        if (logOn < 0) {
+            logOn = getenv("G64_TEST_FORGE_PANEL") != NULL;
+        }
+        if (logOn && (abs((int)box.x - lastX) > 1 || abs((int)box.y - lastY) > 1)) {
+            lastX = (int)box.x;
+            lastY = (int)box.y;
+            plog_printf("g64coopdx: forge: back sides box at %d %d", lastX, lastY);
+        }
+    }
     /* The save: the pack's name, and the button. A check mark for two seconds when the pack was written, a red
        cross when it wasn't. */
     {

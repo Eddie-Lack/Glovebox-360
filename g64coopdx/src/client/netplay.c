@@ -2330,6 +2330,10 @@ static int forgeParked;        /* the game has this player parked, in the view d
 static int forgeGrace;         /* frames in which the wanted mode may differ from the game's */
 static int forgeInstance = -1; /* the instance all of this belongs to */
 static int forgeCamSet;        /* the edit camera has a place */
+/* The Forge's back sides: this machine's choice (on at first), and whether the view drawn last was the edit view.
+   They change only the picture (gfx_set_back_faces). */
+static int forgeBackSides = 1;
+static int forgeEditDrawn;
 static float forgeGameEye[3], forgeGameLook[3]; /* the game's camera while the player played */
 static int forgePicked;        /* an object is picked: forgeRef */
 static uint16_t forgeRef;
@@ -2382,6 +2386,7 @@ static void forge_reset(void) {
     memset(&forgeView, 0, sizeof forgeView);
     memset(forgeSnap, 0, sizeof forgeSnap);
     forgeWant = forgeParked = forgeGrace = forgeCamSet = forgePicked = forgeDragging = forgeTurning = 0;
+    forgeEditDrawn = 0;
     forgeWaitEnter = forgeLogParked = 0;
     forgeAimed = -1;
     forgeCount = 0;
@@ -2400,6 +2405,10 @@ static void forge_start_editing(int on) { forgeAutoEnter = on; }
 int netplay_forge_active(void) { return active && !failed && forgeWant && !forgeWaitEnter; }
 int netplay_forge_waiting(void) { return active && !failed && forgeWant && forgeWaitEnter; }
 const netplay_forge_view *netplay_forge_panel(void) { return &forgeView; }
+
+void netplay_forge_set_back_sides(int on) { forgeBackSides = on != 0; }
+int netplay_forge_back_sides(void) { return forgeBackSides; }
+int netplay_forge_back_faces(void) { return forgeBackSides && forgeEditDrawn && !netplay_failed(); }
 
 void netplay_forge_input(const netplay_forge_controls *in) {
     unsigned pressed = forgeIn.pressed | in->pressed;
@@ -2889,6 +2898,7 @@ static void forge_view(void) {
     netplay_forge_controls in = forgeIn;
     float eye[3], look[3];
     int k, busy = g64_forge_client_busy(&forgeOut);
+    forgeEditDrawn = 0;
     forgeIn.pressed = 0;
     forgeIn.mouseX = forgeIn.mouseY = 0;
     forgeIn.dragX = forgeIn.dragY = 0;
@@ -2928,6 +2938,16 @@ static void forge_view(void) {
     if (!forgeCamSet) {
         g64_editcam_start(&forgeCam, forgeGameEye, forgeGameLook);
         forgeCamSet = 1;
+        {
+            /* For tests: G64_TEST_EDITCAM=X,Y,Z,YAW,PITCH starts the edit camera there (tests/rom/forge_window.py). */
+            const char *v = getenv("G64_TEST_EDITCAM");
+            float e[3], yaw, pitch;
+            if (v && sscanf(v, "%f,%f,%f,%f,%f", &e[0], &e[1], &e[2], &yaw, &pitch) == 5) {
+                memcpy(forgeCam.eye, e, sizeof e);
+                forgeCam.yaw = yaw;
+                forgeCam.pitch = pitch;
+            }
+        }
     }
     if (pauseOpen)
         memset(&in, 0, sizeof in);
@@ -3192,6 +3212,7 @@ static void forge_view(void) {
     }
     g64_editcam_view(&forgeCam, eye, look);
     G64SetViewCameraAt(eye, look);
+    forgeEditDrawn = 1;
     /* The edit view sees the whole level: the fog stands at the far end, in the view's copy only. */
     G64ForgeViewFog();
     /* The panel's numbers. */
@@ -3509,6 +3530,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         tipLines = 0;
         holdsBall = 0;
         zoomUsable = 0;
+        forgeEditDrawn = 0;
         return 0;
     }
     /* The engine may hold another game (the host's instances): the local game's newest frame goes back in, and is

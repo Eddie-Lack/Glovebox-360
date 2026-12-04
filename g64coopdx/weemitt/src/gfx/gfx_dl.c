@@ -530,8 +530,16 @@ static int clip_near(const GfxVertex *in, GfxVertex *out) {
     return n;
 }
 
+/* g64coopdx: the Forge's back sides (gfx_set_back_faces). */
+static int backFaces;
+
+void gfx_set_back_faces(int on) {
+    backFaces = on != 0;
+}
+
 static void triangle(int i0, int i1, int i2) {
     const GfxVertex *a;
+    int back = 0;
     u32 cull = gfxRdp.geometryMode & (GM_CULL_FRONT | GM_CULL_BACK);
     GfxVertex tri[3];
     GfxVertex clipped[6];
@@ -565,18 +573,27 @@ static void triangle(int i0, int i1, int i2) {
         float area = (poly[1].x / poly[1].w - ax) * (poly[2].y / poly[2].w - ay)
                      - (poly[1].y / poly[1].w - ay) * (poly[2].x / poly[2].w - ax);
         if ((area < 0.0f && (cull & GM_CULL_BACK)) || (area > 0.0f && (cull & GM_CULL_FRONT))) {
-            return;
+            /* The Forge's back sides: a back face of a solid surface is drawn see-through, after the scene. */
+            if (!backFaces || area >= 0.0f || !(gfxRdp.geometryMode & GM_ZBUFFER) || gfxLayer.on) {
+                return;
+            }
+            back = 1;
         }
     }
-    if (!gfx_prepare(GFX_PRIM_TRIANGLE, 0, NULL, NULL, rsp.vtx[i0].wide)) {
-        return;
+    if (back) {
+        gfx_render_back(1);
     }
-    gfx_add_vertices(poly, 3);
-    if (n == 4) {
-        /* The second half of a quadrilateral: vertices 0, 2 and 3. */
-        poly[4] = poly[0];
-        poly[5] = poly[2];
-        gfx_add_vertices(poly + 3, 3);
+    if (gfx_prepare(GFX_PRIM_TRIANGLE, 0, NULL, NULL, rsp.vtx[i0].wide)) {
+        gfx_add_vertices(poly, 3);
+        if (n == 4) {
+            /* The second half of a quadrilateral: vertices 0, 2 and 3. */
+            poly[4] = poly[0];
+            poly[5] = poly[2];
+            gfx_add_vertices(poly + 3, 3);
+        }
+    }
+    if (back) {
+        gfx_render_back(0);
     }
 }
 

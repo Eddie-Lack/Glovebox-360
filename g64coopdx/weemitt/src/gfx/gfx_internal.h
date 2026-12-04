@@ -266,6 +266,9 @@ void gfx_state_changed(void);
    width. Returns 0 when the primitive must be dropped. */
 int gfx_prepare(int kind, int tile, const GfxTexDesc *direct, const GfxSampler *directSampler, int wide);
 void gfx_add_vertices(const GfxVertex *v, int count);
+/* 1: the triangles that follow are back faces that the game culls, drawn see-through after the scene (gfx_set_back_faces
+   in gfx.h). 0: the triangles are drawn as the game asks. */
+void gfx_render_back(int on);
 void gfx_clear_color(const float rgba[4]);
 void gfx_clear_depth(void);
 
