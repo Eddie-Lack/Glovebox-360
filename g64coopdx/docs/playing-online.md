@@ -46,7 +46,7 @@ its name is at the top right. The game's menu theme plays.
 | Page | Bars |
 | --- | --- |
 | First page | **SINGLEPLAYER**, **MULTIPLAYER**, **LEVEL EDITOR**, **SETTINGS**, **MODS**, **EXIT**. The panel shows your name, colors, glove and ball, and **FRIENDS**: the players of your last online game |
-| SINGLEPLAYER | **CONTINUE** and **NEW GAME** both start solo at the game's file select ([below](#solo)). **LEVEL SELECT**, **CHEATS** and **LOAD PACK** are gray: they come later |
+| SINGLEPLAYER | **CONTINUE** goes on with the file you played last, and **NEW GAME** opens the game's file select ([Solo](#solo)). **LEVEL SELECT**, **CHEATS** and **LOAD PACK** play alone with the online game's rules ([Singleplayer's tools](#singleplayers-tools)) |
 | MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in |
 | LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS** ([The level editor](#the-level-editor)) |
 | SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **PICTURE** and **SOUND**, which open the Esc menu's windows |
@@ -93,7 +93,9 @@ The start screen keeps the choices on **HOST GAME** for next time, in `options.t
 
 ### Solo
 
-**SINGLEPLAYER**, **CONTINUE** starts the vanilla game at its file select. There, the second file is **CHOSIS**, a complete game: every
+**SINGLEPLAYER**, **NEW GAME** starts the vanilla game at its file select. **CONTINUE** goes on at once with the file
+you played last; its name is on the bar. It's gray until you have played a file. At the file select, the second file
+is **CHOSIS**, a complete game: every
 level done, every garib, every crystal in the cave. It's the only file with a name of more than 3 letters. Your
 glove's and ball's models and colors from **SETTINGS**, **PLAYER** show in solo too.
 
@@ -110,6 +112,27 @@ save, and online games don't touch it. `--save FILE --launcher` uses another fil
   `eeprom-solo.bin.bak`. Put that file back in place of `eeprom-solo.bin` to go back to it.
 
 An online game doesn't read or write this file. It starts from an empty save, which lasts as long as the game.
+Only Singleplayer's **LEVEL SELECT** and **CHEATS** read it and write to it ([below](#singleplayers-tools)).
+
+### Singleplayer's tools
+
+**LEVEL SELECT**, **CHEATS** and **LOAD PACK** play alone, with the online game's rules: a death takes no life, and an
+exit has no end screen. There's no network port, no input delay and no **Invite**. Edit mode is off. The pause menu's
+**Leave** and the Esc menu's **Game**, **Leave** go back to the menu.
+
+- **LEVEL SELECT**: pick a file on **SAVE FILE**, then a level. **SAVE FILE** shows each file's levels done, such as
+  `12/30`. An empty file is gray. The game starts in that level with the file's progress. There are no cheats.
+- **CHEATS**: the same, with the Esc menu's **Cheats** window open at the start.
+- **LOAD PACK**: pick a level pack. It plays alone, in its level. No save file takes part.
+
+What **LEVEL SELECT** and **CHEATS** write back to the file:
+
+- The levels you finish, and the levels where you take every garib, are added to the file's.
+- The hub's progress takes the larger of the file's and yours.
+- Nothing else changes: not the name, the score, the lives or the sound.
+- The file is written after each level you finish, and when you leave.
+- The first write keeps the file as it was, as `eeprom-solo.bin.bak`.
+- CHOSIS is never written. It's complete already.
 
 ## From a command prompt
 

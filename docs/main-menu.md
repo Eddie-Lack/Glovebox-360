@@ -39,7 +39,7 @@ Nothing tears a game down. The work goes in this order.
    at the start, friends invited by room code, and the canvas as the base. The canvas is made from the ROM's level
    38, so a level saved from it holds game data. It stays on the machine that saved it and is never sent to a
    joiner. Editing the canvas with friends still works: each machine makes the canvas from its own ROM.
-5. **Singleplayer with tools.** A one-player session that starts from a save slot and writes its progress back to
+5. **Singleplayer with tools.** Done. A one-player session that starts from a save slot and writes its progress back to
    it. Level select and the cheats, with the online game's rules: a death takes no life, and an exit has no end
    screen. Vanilla SOLO and CHOSIS stay.
 6. **Mods.** List, choose, delete and check packs, downloads and the editor's saves. Glovebox's Export level pack
@@ -47,6 +47,37 @@ Nothing tears a game down. The work goes in this order.
 7. **Live backgrounds.** Done. Each background level is built once from the power-on state and kept as a saved state.
    A scripted camera flies through it, with the game's sound off. The menu is drawn over the picture. The intro's
    fly-through has its own level, so it can't be reused for other levels.
+
+## What was built (stage 5)
+
+- **CONTINUE and NEW GAME.** Both are vanilla SOLO, the game as it is. CONTINUE goes on with the file played last,
+  at once: the start screen presses CONTINUE and the file's slot in the game's own file select
+  (`G64SoloContinue`, g64coopdx/weemitt/src/game/g64solo.c). Its value is that file's name. It is gray until a file
+  has been played. NEW GAME opens the game's file select, where a new game starts and any file can be picked. The
+  file played last is kept in `solo-last.txt` (1 to 6). Solo, LEVEL SELECT and CHEATS write it.
+- **LEVEL SELECT.** Its page SAVE FILE lists the six files of solo's save, `eeprom-solo.bin`, with each file's levels
+  done ("12/30"). An empty file is gray. CHOSIS is always there. The page opens on the file played last. Then the
+  level page lists the levels as EDIT LEVEL does. A level starts a one-player session with no socket and no input
+  delay (`netplay_start_single`, g64coopdx/src/client/netplay.c). It has the online game's rules: a death takes no
+  life, and an exit has no end screen. Edit mode is off. The session has no Invite. LEVEL SELECT offers no cheats:
+  the Esc menu has no Cheats, and the host refuses every cheat request (`g64_ihost_set_cheats`).
+- **CHEATS.** The same, with cheats. The Esc menu and its Cheats window open when the game starts.
+- **LOAD PACK.** Lists every pack, with its level. A pack plays alone in the same kind of session, at its level. No
+  save file takes part. It is gray with no pack.
+- **The start.** The session starts with the file's progress, on the host and on the client: the levels done, the
+  levels with all garibs, the hub's target and level, and the worlds done (`g64_instances_start_progress`). The file
+  is read when the level is picked (`g64_slots_read`, g64coopdx/src/client/soloslots.c).
+- **What is written back.** The session's progress: the level bits, the all-garib bits, the hub's target and the hub's
+  level. The bits are joined with the file's (OR), and the hub's two numbers take the larger value. Nothing else
+  changes: not the name, the score, the lives, the difficulty, the visited bits or the sound. The file's checksum is
+  made again with the game's own CRC. The vanilla game then takes the file as its own.
+- **When.** After each exit of the session, and once more when the session ends. Each write reads the file again
+  first. A write that changes nothing writes nothing. The first write of a session keeps the file as it was, as
+  `eeprom-solo.bin.bak`. CHOSIS, an empty file and a file with a wrong checksum are never written.
+- **The canvas's song.** A save from the canvas gets `canvas.txt` in its folder. A pack of level 38 with that file
+  plays a song chosen by the session's seed, as the canvas does.
+- **The backgrounds.** The first page's camera looks from side to side over Atlantis 1's beach. The level editor's
+  circles Pirates 3's start and shows its walkways.
 
 ## What was built (stage 4)
 
@@ -98,7 +129,7 @@ Nothing tears a game down. The work goes in this order.
   bars, down the left. Dark glass panels at the right show the player and the friends (the players of the last
   online game, kept in `friends.txt`), the room and its players while a game waits, and the packs on MODS. A tag at
   the top right names the level behind the page.
-- **The backgrounds.** Each page has a level: the first page Atlantis 1, SINGLEPLAYER Prehistoric 1, MULTIPLAYER and
+- **The backgrounds.** Each page has a level: the first page Atlantis 1, SINGLEPLAYER and its pages Prehistoric 1, MULTIPLAYER and
   its pages Carnival 1, LEVEL EDITOR Pirates 3, SETTINGS Fear 1 and MODS Space 1. A level is built the first time
   its page shows: power-on, the level's start, then 240 frames without input. Its state is kept. Each frame loads it,
   draws it from a scripted camera, and loads the start screen's state again. Each level has its own camera. Most
@@ -110,11 +141,12 @@ Nothing tears a game down. The work goes in this order.
 
 ## What is left
 
-- CONTINUE and NEW GAME both open the game's file select.
-- LEVEL SELECT, CHEATS and LOAD PACK (stage 5) are gray.
+- LEVEL SELECT starts at the level's start. It has no checkpoint picker.
+- The score, the lives and the garib counts aren't written back: the session's progress has only the levels and the
+  hub.
+- A file's difficulty plays no part in LEVEL SELECT: the online game's rules have no lives.
+- LOAD PACK plays one pack. Several packs in one game is stage 6.
 - The canvas is level 38 for now. A flat canvas with a grid and a death plane is stage 5 of [forge.md](forge.md).
-- A canvas save opened with MY LEVELS plays level 38's own song, not a song from the seed: it is a pack, not the
-  canvas.
 - Invite needs the relay. Without it, the pause menu's Invite says that the relay didn't answer.
 - MODS chooses a pack. Deleting and checking packs is stage 6.
 - JOIN GAME's bar for a listed game is narrower than before: a long title is cut short.
@@ -125,4 +157,5 @@ Nothing tears a game down. The work goes in this order.
 
 - A later pull from weemitt must be merged by hand in `src/port/platform.c` and `src/port/menu.cpp`.
 - Each new host flag or message changes the protocol. Older builds can't join.
-- The Windows program has not been tested in the container: Wine crashes there.
+- The Windows program has not been tested in the container: Wine crashes there. The ROM tests ran their Linux halves
+  only.
