@@ -253,7 +253,8 @@ def round_three(args, work, display):
     """A pack alone: from HOST GAME (PACK, then SOLO under START), and with --try-pack. The game starts at once in the
     pack's level. Then EXIT on the first page ends the program."""
     ok = True
-    keys = ["down", "a", "a", "down", "down", "right", "down", "down", "a"]
+    # The packs are in name order: Clones, Flood, Garib Island. Three presses of right choose Garib Island.
+    keys = ["down", "a", "a", "down", "down", "right", "right", "right", "down", "down", "a"]
     one = Program(args, work, "three-screen", display, {"G64_LAUNCHER_KEYS": ",".join(keys)}, [])
     two = Program(args, work, "three-try", display, {}, ["--try-pack", "packs/garib-island"])
     try:
@@ -597,11 +598,12 @@ def main():
             return
     work = tempfile.mkdtemp(prefix="startscreen-")
     rd, wr = os.pipe()
-    xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(wr), "-screen", "0", "1280x960x24"], pass_fds=(wr,),
+    # Xvfb writes its number to the pipe again each time it resets, and stops when it can't. The pipe stays open
+    # until the test ends, and -noreset keeps it from resetting when the programs leave for a moment.
+    xvfb = subprocess.Popen(["Xvfb", "-noreset", "-displayfd", str(wr), "-screen", "0", "1280x960x24"], pass_fds=(wr,),
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     os.close(wr)
     display = ":" + os.read(rd, 16).decode().strip()
-    os.close(rd)
     lobby = subprocess.Popen([args.lobby], env=dict(os.environ, PORT=str(LOBBY_PORT),
                                                     LOBBY_RELAY_PORT=str(RELAY_PORT)),
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

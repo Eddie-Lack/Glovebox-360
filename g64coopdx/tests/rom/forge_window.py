@@ -818,11 +818,12 @@ def main():
     display = args.display
     if not display:
         rd, wr = os.pipe()
-        xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(wr), "-screen", "0", "1280x960x24"], pass_fds=(wr,),
+        # Xvfb writes its number to the pipe again each time it resets, and stops when it can't. The pipe stays open
+        # until the test ends, and -noreset keeps it from resetting when the programs leave for a moment.
+        xvfb = subprocess.Popen(["Xvfb", "-noreset", "-displayfd", str(wr), "-screen", "0", "1280x960x24"], pass_fds=(wr,),
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(wr)
         display = ":" + os.read(rd, 16).decode().strip()
-        os.close(rd)
     lobby = subprocess.Popen([args.lobby], env=dict(os.environ, PORT=str(startscreen.LOBBY_PORT),
                                                     LOBBY_RELAY_PORT=str(startscreen.RELAY_PORT)),
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
