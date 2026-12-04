@@ -126,8 +126,8 @@ def click(display, program, wid, what, wait=5.0):
 
 def start_level(args, work, display):
     ok = True
-    # HOST GAME, down to LEVEL, ten levels on (Atlantis 1), a wait for the picture, down to START.
-    keys = ["a", "down"] + ["right"] * 10 + ["wait"] * 12 + ["down", "down", "a"]
+    # MULTIPLAYER, HOST GAME, down to LEVEL, ten levels on (Atlantis 1), a wait for the picture, down to START.
+    keys = ["down", "a", "a", "down"] + ["right"] * 10 + ["wait"] * 12 + ["down", "down", "a"]
     host = Program(args, work, "level-host", display, {"G64_LAUNCHER_KEYS": ",".join(keys),
                                                        "SDL_VIDEO_WINDOW_POS": "0,0"}, ["--name", "HOSTY"])
     joiner = None

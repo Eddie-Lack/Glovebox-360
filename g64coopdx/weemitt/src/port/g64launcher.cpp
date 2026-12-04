@@ -17,6 +17,9 @@ extern "C" {
 #include "../../../src/client/soundout.h"
 }
 #include "../../../src/session/session.h"
+extern "C" {
+const char *g64_level_name(int level);
+}
 
 /* The characters of a room code (the relay's relayCodeChars): no I, O, 0 or 1, which are easy to mix up. */
 static const char codeChars[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -333,16 +336,42 @@ void g64_set_player_name(const char *name) {
    the folder the program was started in, and the packs kept from hosts (in "packs" in the program's own folder). The
    name is the one in pack.txt. The pack itself is read only when it's chosen (netplay_set_pack). */
 #define PACKS_MAX 32
+/* Where a pack comes from: a folder next to the program or the command line, a download from a host, or a save of
+   the Forge (a folder whose name starts with forge-). */
+enum { FROM_FOLDER, FROM_DOWNLOAD, FROM_SAVE };
 typedef struct {
     char dir[1024];
     char name[33];
+    int level; /* the level that pack.txt names, or -1 */
+    int from;
 } pack_entry;
 static pack_entry packList[PACKS_MAX];
 static int packCount;
 static int packChoice = -1; /* the chosen pack in packList, or -1 for none */
 static int packLocal;       /* the chosen pack holds a level of the game: it is never sent to another player */
 
-static void add_pack(const char *dir, const char *name) {
+/* Reads a pack's name and level from its pack.txt. Returns 0 when the file has no name. */
+static int read_pack_txt(const char *dir, char *name, size_t size, int *level) {
+    char path[1100], line[128];
+    FILE *f;
+    snprintf(path, sizeof path, "%s/pack.txt", dir);
+    name[0] = 0;
+    *level = -1;
+    f = fopen(path, "r");
+    if (!f)
+        return 0;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (!strncmp(line, "name=", 5))
+            snprintf(name, size, "%.32s", line + 5);
+        else if (!strncmp(line, "level=", 6))
+            *level = atoi(line + 6);
+    }
+    fclose(f);
+    return name[0] != 0;
+}
+
+static void add_pack(const char *dir, const char *name, int level, int from) {
     int i;
     if (packCount >= PACKS_MAX)
         return;
@@ -351,32 +380,26 @@ static void add_pack(const char *dir, const char *name) {
             return;
     snprintf(packList[packCount].dir, sizeof packList[0].dir, "%s", dir);
     snprintf(packList[packCount].name, sizeof packList[0].name, "%s", name);
+    packList[packCount].level = level;
+    packList[packCount].from = from;
     packCount++;
 }
 
-static void scan_packs(const char *base) {
+/* The packs in a folder. In the program's folder for settings (pref 1), a pack is a download, or a save of the Forge. */
+static void scan_packs(const char *base, int pref) {
     DIR *d = opendir(base);
     struct dirent *e;
     if (!d)
         return;
     while ((e = readdir(d)) != NULL) {
-        char dir[1024], path[1100], line[128], name[33] = "";
-        FILE *f;
+        char dir[1024], name[33];
+        int level;
         if (e->d_name[0] == '.')
             continue;
         snprintf(dir, sizeof dir, "%s/%s", base, e->d_name);
-        snprintf(path, sizeof path, "%s/pack.txt", dir);
-        f = fopen(path, "r");
-        if (!f)
-            continue;
-        while (fgets(line, sizeof line, f))
-            if (!strncmp(line, "name=", 5)) {
-                line[strcspn(line, "\r\n")] = 0;
-                snprintf(name, sizeof name, "%.32s", line + 5);
-            }
-        fclose(f);
-        if (name[0])
-            add_pack(dir, name);
+        if (read_pack_txt(dir, name, sizeof name, &level))
+            add_pack(dir, name, level,
+                     !pref ? FROM_FOLDER : !strncmp(e->d_name, "forge-", 6) ? FROM_SAVE : FROM_DOWNLOAD);
     }
     closedir(d);
 }
@@ -389,18 +412,21 @@ static void find_packs(void) {
     packChoice = -1;
     /* A pack from the command line (--pack) comes first, and is the choice. */
     if (netplay_pack_dir()[0]) {
-        add_pack(netplay_pack_dir(), netplay_pack_name());
+        char name[33];
+        int level;
+        read_pack_txt(netplay_pack_dir(), name, sizeof name, &level);
+        add_pack(netplay_pack_dir(), netplay_pack_name(), level, FROM_FOLDER);
         packChoice = 0;
     }
     if (base) {
         snprintf(dir, sizeof dir, "%spacks", base);
-        scan_packs(dir);
+        scan_packs(dir, 0);
         SDL_free(base);
     }
-    scan_packs("packs");
+    scan_packs("packs", 0);
     if (pref) {
         snprintf(dir, sizeof dir, "%spacks", pref);
-        scan_packs(dir);
+        scan_packs(dir, 1);
         SDL_free(pref);
     }
     /* Else the pack chosen last time, when it's still there and still loads. */
@@ -444,16 +470,57 @@ static void step_shade(unsigned *c, int d) {
     *c = G64_COLOR_SET | shades[i].rgb;
 }
 
-/* The page that the start screen shows. */
-enum { PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_OPTIONS, PAGE_WAIT };
+/* The page that the start screen shows. The first page leads to SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS and
+   MODS. MULTIPLAYER leads to HOST GAME and JOIN GAME, SETTINGS to PLAYER, CAMERA and ONLINE. */
+enum {
+    PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_WAIT, PAGE_SINGLE, PAGE_MULTI, PAGE_EDITOR, PAGE_SETTINGS, PAGE_MODS,
+    PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE,
+};
 /* What a row does. */
 enum {
-    R_HOST_PAGE, R_JOIN_PAGE, R_OPTIONS_PAGE, R_ALONE, R_SETTINGS, R_QUIT,
+    R_HOST_PAGE, R_JOIN_PAGE, R_ALONE, R_QUIT,
+    R_SINGLE_PAGE, R_MULTI_PAGE, R_EDITOR_PAGE, R_SETTINGS_PAGE, R_MODS_PAGE, R_PLAYER_PAGE, R_CAMERA_PAGE,
+    R_ONLINE_PAGE, R_CONTROLS, R_PICTURE, R_SOUND, R_MOD, R_GRAY,
     R_PLAYERS, R_BALL_CONTROLS, R_ANY_BALL, R_ANY_WORLD, R_LEVEL, R_LISTED, R_TITLE, R_PACK, R_HOST, R_TRY,
     R_CODE, R_JOIN, R_ROOM,
-    R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_DELAY, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_MENU_MUSIC, R_TAGS,
+    R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_DELAY, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS,
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
 };
+
+/* The page that B goes back to, and the row there that led to the page. */
+static int parent_of(int page, int *what) {
+    switch (page) {
+        case PAGE_HOST: *what = R_HOST_PAGE; return PAGE_MULTI;
+        case PAGE_JOIN: *what = R_JOIN_PAGE; return PAGE_MULTI;
+        case PAGE_PLAYER: *what = R_PLAYER_PAGE; return PAGE_SETTINGS;
+        case PAGE_CAMERA: *what = R_CAMERA_PAGE; return PAGE_SETTINGS;
+        case PAGE_ONLINE: *what = R_ONLINE_PAGE; return PAGE_SETTINGS;
+        case PAGE_SINGLE: *what = R_SINGLE_PAGE; return PAGE_MAIN;
+        case PAGE_MULTI: *what = R_MULTI_PAGE; return PAGE_MAIN;
+        case PAGE_EDITOR: *what = R_EDITOR_PAGE; return PAGE_MAIN;
+        case PAGE_SETTINGS: *what = R_SETTINGS_PAGE; return PAGE_MAIN;
+        case PAGE_MODS: *what = R_MODS_PAGE; return PAGE_MAIN;
+        default: *what = -1; return PAGE_MAIN;
+    }
+}
+
+/* The level behind each page (g64_backdrop), by its number in the game. */
+static int backdrop_of(int page) {
+    switch (page) {
+        case PAGE_SINGLE: return 25;   /* Prehistoric 1 */
+        case PAGE_MULTI:
+        case PAGE_HOST:
+        case PAGE_JOIN:
+        case PAGE_WAIT: return 15;     /* Carnival 1 */
+        case PAGE_EDITOR: return 22;   /* Pirates 3 */
+        case PAGE_MODS: return 35;     /* Space 1 */
+        case PAGE_SETTINGS:
+        case PAGE_PLAYER:
+        case PAGE_CAMERA:
+        case PAGE_ONLINE: return 30;   /* Fear 1 */
+        default: return 10;            /* Atlantis 1 */
+    }
+}
 
 typedef struct {
     int what;
@@ -491,19 +558,20 @@ static void log_note(const char *text) {
         lastCount++;
 }
 
-/* Small text below the rows, broken into lines of at most 40 characters: the game draws no more of a text. */
+/* Small text below the rows, broken into lines of at most 30 characters: the menu's column is no wider. */
+#define NOTE_LINE 30
 static void note(const char *text, unsigned rgb) {
     char line[64];
     const char *s = text;
     log_note(text);
     while (*s) {
         int n = (int)strlen(s), cut = n;
-        if (n > 40) {
-            cut = 40;
-            while (cut > 20 && s[cut] != ' ')
+        if (n > NOTE_LINE) {
+            cut = NOTE_LINE;
+            while (cut > NOTE_LINE / 2 && s[cut] != ' ')
                 cut--;
             if (s[cut] != ' ')
-                cut = 40;
+                cut = NOTE_LINE;
         }
         snprintf(line, sizeof line, "%.*s", cut, s);
         G64TitleNote(line, rgb);
@@ -516,19 +584,23 @@ static void note(const char *text, unsigned rgb) {
 #define RED 0xFF7878u
 #define YELLOW 0xFFD278u
 
+/* The most names a panel shows. */
+#define PANEL_NAMES 8
+
 /* The open games that the join page shows at once, below the code and Join. */
 #define ROOMS_SHOWN (G64_TITLE_ROWS - 2)
-/* The options page and HOST GAME can have more rows than the game draws: they show G64_TITLE_ROWS of them, from
-   optTop on. The rows of the custom colors are there only while COLORS is CUSTOM; TITLE only while LISTED is YES,
-   and the pack's SOLO only with a pack. */
+/* HOST GAME and MODS can have more rows than the game draws: they show G64_TITLE_ROWS of them, from optTop on.
+   TITLE is there only while LISTED is YES, and the pack's SOLO only with a pack. */
 static int page_rows(int page) {
     if (page == PAGE_HOST)
         return 8 + (netplay_public() ? 1 : 0) + (packChoice >= 0 ? 1 : 0);
-    return choice == CUSTOM ? 12 : 10;
+    if (page == PAGE_MODS)
+        return packCount + 1;
+    return 0;
 }
 
 static int scrolls(int page) {
-    return page == PAGE_OPTIONS || page == PAGE_HOST;
+    return page == PAGE_MODS || page == PAGE_HOST;
 }
 
 static int top_max(int page) {
@@ -552,6 +624,107 @@ typedef struct {
     const char *relay;
 } launcher;
 
+/* The players of the last online game, shown as friends. They're kept in friends.txt in the program's folder for
+   settings, one name a line. */
+#define FRIENDS_MAX 8
+static char friends[FRIENDS_MAX][64];
+static int friendCount;
+
+static void friends_path(char *out, size_t size) {
+    char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+    snprintf(out, size, "%sfriends.txt", pref ? pref : "");
+    if (pref)
+        SDL_free(pref);
+}
+
+/* After a game, its players. Else the list in the file. */
+static void load_friends(void) {
+    char path[1024], line[64];
+    FILE *f;
+    int i;
+    friends_path(path, sizeof path);
+    if (netplay_last_count() > 0) {
+        friendCount = 0;
+        for (i = 0; i < netplay_last_count() && friendCount < FRIENDS_MAX; i++)
+            snprintf(friends[friendCount++], sizeof friends[0], "%s", netplay_last_name(i));
+        f = fopen(path, "w");
+        if (f) {
+            for (i = 0; i < friendCount; i++)
+                fprintf(f, "%s\n", friends[i]);
+            fclose(f);
+        }
+        return;
+    }
+    if (friendCount > 0)
+        return;
+    f = fopen(path, "r");
+    if (!f)
+        return;
+    while (friendCount < FRIENDS_MAX && fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (line[0])
+            snprintf(friends[friendCount++], sizeof friends[0], "%s", line);
+    }
+    fclose(f);
+}
+
+/* A text in capitals, as the menu writes its words. */
+static const char *upper(const char *text) {
+    static char out[4][64];
+    static int at;
+    char *o = out[at++ & 3];
+    size_t i;
+    for (i = 0; text[i] && i + 1 < sizeof out[0]; i++)
+        o[i] = text[i] >= 'a' && text[i] <= 'z' ? (char)(text[i] - 'a' + 'A') : text[i];
+    o[i] = 0;
+    return o;
+}
+
+/* A panel row's mark in a chosen color, or none for the color of the player's number. */
+static unsigned mark_of(unsigned word) {
+    return (word & G64_COLOR_SET) ? G64_TITLE_COLOR_SET | (word & 0xFFFFFF) : 0;
+}
+
+/* The panel with the player: the name and the palette, the glove's and the ball's models. Then the friends. */
+static void player_panels(void) {
+    unsigned g = color_word(G64_MODEL_GLOVE), b = color_word(G64_MODEL_BALL);
+    int i;
+    G64TitleGlove(1);
+    G64TitlePanel("PLAYER");
+    G64TitlePanelRow(nameText[0] ? nameText : netplay_name()[0] ? netplay_name() : "-", choice == CUSTOM ? "CUSTOM" : palettes[choice].name, mark_of(g));
+    G64TitlePanelRow("GLOVE", upper(G64ModelLabel(G64_MODEL_GLOVE, model_of(G64_MODEL_GLOVE))), mark_of(g));
+    G64TitlePanelRow("BALL", upper(G64ModelLabel(G64_MODEL_BALL, model_of(G64_MODEL_BALL))), mark_of(b));
+    if (friendCount > 0) {
+        G64TitlePanel("FRIENDS");
+        for (i = 0; i < friendCount; i++)
+            G64TitlePanelRow(friends[i], "", 0);
+    }
+}
+
+static const char *origin_of(int from) {
+    return from == FROM_SAVE ? "SAVED" : from == FROM_DOWNLOAD ? "DOWNLOADED" : "FOLDER";
+}
+
+#define GREEN_MARK (G64_TITLE_COLOR_SET | 0x50E050u)
+#define GRAY_MARK (G64_TITLE_COLOR_SET | 0x606060u)
+
+/* The packs, the chosen one with a green mark, and the pack of the chosen bar (-1: none). */
+static void pack_panels(int shown) {
+    int i;
+    if (packCount == 0)
+        return;
+    G64TitlePanel("LEVEL PACKS");
+    for (i = 0; i < packCount; i++)
+        G64TitlePanelRow(packList[i].name, packList[i].level >= 0 ? upper(g64_level_name(packList[i].level)) : "",
+                         i == packChoice ? GREEN_MARK : GRAY_MARK);
+    if (shown >= 0 && shown < packCount) {
+        G64TitlePanel(packList[shown].name);
+        G64TitlePanelRow("FROM", origin_of(packList[shown].from), 0);
+        if (packList[shown].level >= 0)
+            G64TitlePanelRow("LEVEL", upper(g64_level_name(packList[shown].level)), 0);
+    }
+}
+
 /* Builds the page's rows and text for the game to draw. The rows' words are in capitals, as the game writes its own
    menu items. The page has no help lines: only the rows, their values, the room code while hosting, how the wait
    goes, an error, and the facts about a level pack that the player is asked to take. */
@@ -562,16 +735,63 @@ static void build_page(launcher *L) {
     rowCount = 0;
     if (L->connecting)
         L->page = PAGE_WAIT;
+    G64TitleLayout(1);
     switch (L->page) {
         case PAGE_MAIN:
             G64TitlePage("");
+            add_row(R_SINGLE_PAGE, "SINGLEPLAYER", "", 0);
+            add_row(R_MULTI_PAGE, "MULTIPLAYER", "", 0);
+            add_row(R_EDITOR_PAGE, "LEVEL EDITOR", "", 0);
+            add_row(R_SETTINGS_PAGE, "SETTINGS", "", 0);
+            add_row(R_MODS_PAGE, "MODS", "", 0);
+            add_row(R_QUIT, "EXIT", "", 0);
+            player_panels();
+            break;
+        case PAGE_SINGLE:
+            /* CONTINUE and NEW GAME both open the game's file select today. */
+            G64TitlePage("SINGLEPLAYER");
+            add_row(R_ALONE, "CONTINUE", "", 0);
+            add_row(R_ALONE, "NEW GAME", "", 0);
+            add_row(R_GRAY, "LEVEL SELECT", "", G64_TITLE_OFF);
+            add_row(R_GRAY, "CHEATS", "", G64_TITLE_OFF);
+            add_row(R_GRAY, "LOAD PACK", "", G64_TITLE_OFF);
+            player_panels();
+            break;
+        case PAGE_MULTI:
+            G64TitlePage("MULTIPLAYER");
             add_row(R_HOST_PAGE, "HOST GAME", "", 0);
             add_row(R_JOIN_PAGE, "JOIN GAME", "", 0);
-            add_row(R_OPTIONS_PAGE, "OPTIONS", "", 0);
-            add_row(R_ALONE, "SOLO", "", 0);
-            add_row(R_SETTINGS, "SETTINGS", "", 0);
-            add_row(R_QUIT, "QUIT", "", 0);
+            player_panels();
             break;
+        case PAGE_EDITOR:
+            G64TitlePage("LEVEL EDITOR");
+            add_row(R_GRAY, "CANVAS", "", G64_TITLE_OFF);
+            add_row(R_GRAY, "EDIT LEVEL", "", G64_TITLE_OFF);
+            add_row(R_GRAY, "EDIT PACK", "", G64_TITLE_OFF);
+            add_row(R_GRAY, "MY LEVELS", "", G64_TITLE_OFF);
+            break;
+        case PAGE_SETTINGS:
+            G64TitlePage("SETTINGS");
+            add_row(R_PLAYER_PAGE, "PLAYER", "", 0);
+            add_row(R_CAMERA_PAGE, "CAMERA", "", 0);
+            add_row(R_ONLINE_PAGE, "ONLINE", "", 0);
+            add_row(R_CONTROLS, "CONTROLS", "", 0);
+            add_row(R_PICTURE, "PICTURE", "", 0);
+            add_row(R_SOUND, "SOUND", "", 0);
+            break;
+        case PAGE_MODS: {
+            int v = 0;
+            G64TitlePage("MODS");
+            if (L->optTop > top_max(PAGE_MODS))
+                L->optTop = top_max(PAGE_MODS);
+            /* NONE and each pack. The row's room is the pack's number, -1 for none. */
+            if (v++ >= L->optTop)
+                add_row(R_MOD, "NONE", "", 0, -1);
+            for (i = 0; i < packCount; i++)
+                if (v++ >= L->optTop)
+                    add_row(R_MOD, packList[i].name, "", G64_TITLE_CUT, i);
+            break;
+        }
         case PAGE_HOST: {
             char n[8];
             int v = 0;
@@ -640,41 +860,38 @@ static void build_page(launcher *L) {
             }
             break;
         }
-        case PAGE_OPTIONS: {
-            char d[8], m[8];
+        case PAGE_PLAYER: {
             int own = choice == CUSTOM;
             int fixed = choice < CUSTOM && palettes[choice].model != NULL;
             int g = shade_of(custom[0]), b = shade_of(custom[1]);
-            int v = 0;
-            snprintf(d, sizeof d, "%d", netplay_input_delay());
-            snprintf(m, sizeof m, "%d", port_mouse_sensitivity());
-            G64TitlePage("OPTIONS");
-            if (L->optTop > top_max(PAGE_OPTIONS))
-                L->optTop = top_max(PAGE_OPTIONS);
-            /* The rows before optTop aren't shown. */
-#define OPTION(...)                \
-    do {                           \
-        if (v++ >= L->optTop)      \
-            add_row(__VA_ARGS__);  \
-    } while (0)
-            OPTION(R_NAME, "NAME", nameText, G64_TITLE_TEXT);
-            OPTION(R_GLOVE_MODEL, "GLOVE MODEL", G64ModelLabel(G64_MODEL_GLOVE, model_of(G64_MODEL_GLOVE)),
-                   fixed ? G64_TITLE_OFF : G64_TITLE_ARROWS);
-            OPTION(R_BALL_MODEL, "BALL MODEL", G64ModelLabel(G64_MODEL_BALL, model_of(G64_MODEL_BALL)), G64_TITLE_ARROWS);
-            OPTION(R_COLORS, "COLORS", own ? "CUSTOM" : palettes[choice].name, G64_TITLE_ARROWS);
+            G64TitlePage("PLAYER");
+            add_row(R_NAME, "NAME", nameText, G64_TITLE_TEXT);
+            add_row(R_GLOVE_MODEL, "GLOVE MODEL", G64ModelLabel(G64_MODEL_GLOVE, model_of(G64_MODEL_GLOVE)),
+                    fixed ? G64_TITLE_OFF : G64_TITLE_ARROWS);
+            add_row(R_BALL_MODEL, "BALL MODEL", G64ModelLabel(G64_MODEL_BALL, model_of(G64_MODEL_BALL)), G64_TITLE_ARROWS);
+            add_row(R_COLORS, "COLORS", own ? "CUSTOM" : palettes[choice].name, G64_TITLE_ARROWS);
             if (own) {
-                OPTION(R_GLOVE, "GLOVE COLOR", g >= 0 ? shades[g].name : "SAVED", G64_TITLE_ARROWS);
-                OPTION(R_BALL, "BALL COLOR", b >= 0 ? shades[b].name : "SAVED", G64_TITLE_ARROWS);
+                add_row(R_GLOVE, "GLOVE COLOR", g >= 0 ? shades[g].name : "SAVED", G64_TITLE_ARROWS);
+                add_row(R_BALL, "BALL COLOR", b >= 0 ? shades[b].name : "SAVED", G64_TITLE_ARROWS);
             }
-            OPTION(R_DELAY, "INPUT DELAY", d, G64_TITLE_ARROWS);
-            OPTION(R_SENSITIVITY, "SENSITIVITY", m, G64_TITLE_ARROWS);
-            OPTION(R_FREE_CAMERA, "FREE CAMERA", port_free_camera() ? "YES" : "NO", G64_TITLE_ARROWS);
-            OPTION(R_INVERT_Y, "INVERT Y", port_invert_y() ? "YES" : "NO", G64_TITLE_ARROWS);
-            {
-                OPTION(R_MENU_MUSIC, "MENU MUSIC", port_menu_music() == 2 ? "OFF" : "ORIGINAL", G64_TITLE_ARROWS);
-            }
-            OPTION(R_TAGS, "NAME TAGS", netplay_name_tags() ? "YES" : "NO", G64_TITLE_ARROWS);
-#undef OPTION
+            player_panels();
+            break;
+        }
+        case PAGE_CAMERA: {
+            char m[8];
+            snprintf(m, sizeof m, "%d", port_mouse_sensitivity());
+            G64TitlePage("CAMERA");
+            add_row(R_SENSITIVITY, "SENSITIVITY", m, G64_TITLE_ARROWS);
+            add_row(R_FREE_CAMERA, "FREE CAMERA", port_free_camera() ? "YES" : "NO", G64_TITLE_ARROWS);
+            add_row(R_INVERT_Y, "INVERT Y", port_invert_y() ? "YES" : "NO", G64_TITLE_ARROWS);
+            break;
+        }
+        case PAGE_ONLINE: {
+            char d[8];
+            snprintf(d, sizeof d, "%d", netplay_input_delay());
+            G64TitlePage("ONLINE");
+            add_row(R_DELAY, "INPUT DELAY", d, G64_TITLE_ARROWS);
+            add_row(R_TAGS, "NAME TAGS", netplay_name_tags() ? "YES" : "NO", G64_TITLE_ARROWS);
             break;
         }
         case PAGE_WAIT:
@@ -718,9 +935,43 @@ static void build_page(launcher *L) {
 
     /* The room code that the host sends to the other players, and the level pack that the host offers: its name,
        its size and the warning are what the player decides on. */
+    /* The panels at the right: the packs, the room and who is in it. */
+    if (L->page == PAGE_MODS)
+        pack_panels(rowCount > 0 && rows[L->selected].what == R_MOD ? rows[L->selected].room : -1);
     if (L->page == PAGE_WAIT) {
-        if (L->hosting && room[0])
-            G64TitleBig(room);
+        const char *names[PANEL_NAMES];
+        int n = netplay_wait_roster(names, PANEL_NAMES);
+        if (L->hosting && room[0]) {
+            G64TitlePanel("ROOM");
+            G64TitlePanelBig(room);
+        }
+        if (n > 0) {
+            char count[16];
+            if (L->hosting)
+                snprintf(count, sizeof count, "PLAYERS %d/%d", n, L->wanted);
+            else
+                snprintf(count, sizeof count, "PLAYERS");
+            G64TitlePanel(count);
+            for (i = 0; i < n; i++)
+                G64TitlePanelRow(names[i], i == 0 && L->hosting ? "HOST" : "", 0);
+        }
+    }
+    {
+        /* A test: G64_LAUNCHER_LOG=1 prints the page's heading when the page changes. */
+        static int shownPage = -1;
+        static const char *const pageNames[] = {"MAIN",         "HOST GAME", "JOIN GAME", "WAIT",  "SINGLEPLAYER",
+                                                "MULTIPLAYER",  "LEVEL EDITOR", "SETTINGS", "MODS", "PLAYER",
+                                                "CAMERA",       "ONLINE"};
+        if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
+            shownPage = L->page;
+            printf("start screen page: %s\n", pageNames[L->page]);
+            fflush(stdout);
+        }
+    }
+    /* The level behind the page, and its name at the top right. */
+    g64_backdrop(backdrop_of(L->page));
+    G64TitleTag(upper(g64_level_name(backdrop_of(L->page))));
+    if (L->page == PAGE_WAIT) {
         if (L->leaveAsk)
             note(netplay_leave_question(), YELLOW);
         /* How the wait goes: the relay, the players who are in, the download of a pack. */
@@ -744,6 +995,23 @@ static void build_page(launcher *L) {
     if (L->error[0])
         note(L->error, RED);
     G64TitleColors(color_word(G64_MODEL_GLOVE), color_word(G64_MODEL_BALL));
+}
+
+/* Chooses a pack (-1: none) for HOST GAME. The pack is read at once: a pack that doesn't load says why, and isn't
+   chosen. The choice is kept for the next start. */
+static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigned long romSize) {
+    char err[300];
+    if (next >= 0 && netplay_set_pack(packList[next].dir, err, sizeof err) != 0) {
+        snprintf(L->error, sizeof L->error, "%s", err);
+        netplay_set_pack(NULL, err, sizeof err);
+        next = -1;
+    } else if (next < 0) {
+        netplay_set_pack(NULL, err, sizeof err);
+    }
+    packChoice = next;
+    packLocal = next >= 0 && netplay_pack_local(rom, romSize);
+    snprintf(savedPack, sizeof savedPack, "%s", next >= 0 ? packList[next].dir : "");
+    save_options(L->wanted);
 }
 
 void g64_launcher_solo(void) {
@@ -873,6 +1141,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         load_name();
     g64_load_options(1);
     find_packs();
+    load_friends();
     packLocal = packChoice >= 0 && netplay_pack_local(rom, romSize);
     if (L.wanted == 0) {
         L.wanted = *players >= 2 && *players <= 16 ? *players : savedWanted ? savedWanted : 2;
@@ -1272,33 +1541,17 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_INVERT_Y:
                     port_set_invert_y(!port_invert_y());
                     break;
-                case R_MENU_MUSIC:
-                    port_set_menu_music(port_menu_music() == 2 ? 1 : 2);
-                    break;
                 case R_TAGS:
                     netplay_set_name_tags(!netplay_name_tags());
                     save_options(L.wanted);
                     break;
-                case R_PACK: {
-                    /* The packs and none, one after another. The chosen pack is read at once: a pack that doesn't
-                       load says why, and isn't chosen. */
-                    char err[300];
-                    int next = packChoice + change;
-                    next = next < -1 ? packCount - 1 : next >= packCount ? -1 : next;
-                    if (next >= 0 && netplay_set_pack(packList[next].dir, err, sizeof err) != 0) {
-                        snprintf(L.error, sizeof L.error, "%s", err);
-                        netplay_set_pack(NULL, err, sizeof err);
-                        next = -1;
-                    } else if (next < 0) {
-                        netplay_set_pack(NULL, err, sizeof err);
-                    }
-                    packChoice = next;
-                    packLocal = next >= 0 && netplay_pack_local(rom, romSize);
-                    snprintf(savedPack, sizeof savedPack, "%s", next >= 0 ? packList[next].dir : "");
-                    save_options(L.wanted);
+                case R_PACK:
+                    /* The packs and none, one after another. */
+                    choose_pack(&L, packChoice + change < -1 ? packCount - 1 : packChoice + change >= packCount ? -1
+                                                                                                : packChoice + change,
+                                rom, romSize);
                     change = 0;
                     break;
-                }
                 default:
                     break;
             }
@@ -1309,20 +1562,50 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             switch (what) {
                 case R_HOST_PAGE:
                 case R_JOIN_PAGE:
-                case R_OPTIONS_PAGE:
-                    L.page = what == R_HOST_PAGE ? PAGE_HOST : what == R_JOIN_PAGE ? PAGE_JOIN : PAGE_OPTIONS;
+                case R_SINGLE_PAGE:
+                case R_MULTI_PAGE:
+                case R_EDITOR_PAGE:
+                case R_SETTINGS_PAGE:
+                case R_MODS_PAGE:
+                case R_PLAYER_PAGE:
+                case R_CAMERA_PAGE:
+                case R_ONLINE_PAGE:
+                    L.page = what == R_HOST_PAGE       ? PAGE_HOST
+                             : what == R_JOIN_PAGE     ? PAGE_JOIN
+                             : what == R_SINGLE_PAGE   ? PAGE_SINGLE
+                             : what == R_MULTI_PAGE    ? PAGE_MULTI
+                             : what == R_EDITOR_PAGE   ? PAGE_EDITOR
+                             : what == R_SETTINGS_PAGE ? PAGE_SETTINGS
+                             : what == R_MODS_PAGE     ? PAGE_MODS
+                             : what == R_PLAYER_PAGE   ? PAGE_PLAYER
+                             : what == R_CAMERA_PAGE   ? PAGE_CAMERA
+                                                       : PAGE_ONLINE;
                     L.selected = 0;
                     L.optTop = 0;
                     L.error[0] = 0;
+                    /* MODS opens on the chosen pack. */
+                    if (L.page == PAGE_MODS && packChoice >= 0) {
+                        L.optTop = packChoice + 1 - (G64_TITLE_ROWS - 1) > 0 ? packChoice + 1 - (G64_TITLE_ROWS - 1) : 0;
+                        L.selected = packChoice + 1 - L.optTop;
+                    }
+                    break;
+                case R_CONTROLS:
+                    menu_open_window(MENU_WINDOW_CONTROLS);
+                    break;
+                case R_PICTURE:
+                    menu_open_window(MENU_WINDOW_GRAPHICS);
+                    break;
+                case R_SOUND:
+                    menu_open_window(MENU_WINDOW_AUDIO);
+                    break;
+                case R_MOD:
+                    choose_pack(&L, rows[L.selected].room, rom, romSize);
                     break;
                 case R_ALONE:
                     netplay_rooms_close();
                     G64TitleOn(0);
                     SDL_StopTextInput();
                     return 0;
-                case R_SETTINGS:
-                    menu_open();
-                    break;
                 case R_QUIT:
                     netplay_cancel();
                     G64TitleOn(0);
@@ -1415,8 +1698,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     L.trying = 0;
                 }
             } else if (L.page != PAGE_MAIN) {
-                L.selected = L.page == PAGE_HOST ? 0 : L.page == PAGE_JOIN ? 1 : 2;
-                L.page = PAGE_MAIN;
+                int from;
+                L.page = parent_of(L.page, &from);
+                L.selectWhat = from;
+                L.optTop = 0;
             }
             L.error[0] = 0;
         }

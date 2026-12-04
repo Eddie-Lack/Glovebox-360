@@ -24,11 +24,9 @@ camera. It's a test build: see "Limits" below.
 ## Start
 
 1. Put your ROM next to the program (`g64coopdx.exe` on Windows, `g64coopdx` on Linux) and name it `glover.z64`.
-2. Start the program: double-click `g64coopdx.exe` on Windows, or run `./g64coopdx` on Linux. The start screen opens.
-   It's the game's own title menu, with the online choices on its bars (its rows): **HOST GAME**, **JOIN GAME**,
-   **OPTIONS** and **SOLO**. **SETTINGS** opens the menu with your settings ([Controls](#controls)), and **QUIT**
-   closes the program.
-3. To host: open **HOST GAME**, set **PLAYERS** and press **START**. The bars are **PLAYERS**, **LEVEL**, **PACK**
+2. Start the program: double-click `g64coopdx.exe` on Windows, or run `./g64coopdx` on Linux. The start screen opens
+   ([The menu](#the-menu)).
+3. To host: open **MULTIPLAYER**, then **HOST GAME**, set **PLAYERS** and press **START**. The bars are **PLAYERS**, **LEVEL**, **PACK**
    and **START**, then the game's rules: **BALL CONTROLS**, **BALLS**, **WORLDS** and **LISTED**. The screen then shows a room code such as
    `F3J7WZ`; press **COPY CODE** and send it to the other players. The game starts when everyone is in, or when you
    press **START NOW**. Below the code, the screen shows how many players are in. A joiner's screen says what it
@@ -36,8 +34,28 @@ camera. It's a test build: see "Limits" below.
    - **LEVEL** is the level the game starts in: Left and Right step through the hub's stages and the game's
      levels, by name. A long name shows without the word LEVEL. It starts at **HUB 1**. Every player starts in that level, and a player who joins later comes
      into it. The start screen keeps the choice for next time.
-4. To join: open **JOIN GAME**, type the code on the **CODE** bar (Ctrl+V pastes it) and press **JOIN**. A room code
+4. To join: open **MULTIPLAYER**, then **JOIN GAME**, type the code on the **CODE** bar (Ctrl+V pastes it) and press **JOIN**. A room code
    has no I, O, 0 or 1: the **CODE** bar skips them.
+
+### The menu
+
+The start screen is a menu drawn with the game's own bars and letters. The bars (its rows) are down the left. A
+panel at the right shows your player and other facts about the page. A level of the game plays behind each page, and
+its name is at the top right. The game's menu theme plays.
+
+| Page | Bars |
+| --- | --- |
+| First page | **SINGLEPLAYER**, **MULTIPLAYER**, **LEVEL EDITOR**, **SETTINGS**, **MODS**, **EXIT**. The panel shows your name, colors, glove and ball, and **FRIENDS**: the players of your last online game |
+| SINGLEPLAYER | **CONTINUE** and **NEW GAME** both start solo at the game's file select ([below](#solo)). **LEVEL SELECT**, **CHEATS** and **LOAD PACK** are gray: they come later |
+| MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in |
+| LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS**, all gray: they come later. Today the Forge is in every online game ([Forge](#forge)) |
+| SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **PICTURE** and **SOUND**, which open the Esc menu's windows |
+| MODS | **NONE** and each level pack the program finds. A picks the pack that **HOST GAME** offers. The panel lists the packs with their levels (the chosen one has a green mark), and where the chosen bar's pack comes from: **FOLDER**, **DOWNLOADED** or **SAVED** (by the Forge) |
+
+**EXIT** closes the program. When you leave a game that the menu started, you come back to the menu: the pause
+menu's **Leave the online game**, or **Game**, **Leave** in the Esc menu during solo.
+
+The program keeps the players of your last online game in `friends.txt` in g64coopdx's folder.
 
 On the start screen:
 
@@ -46,7 +64,7 @@ On the start screen:
 | Up, Down | D-pad or stick | Chooses a bar |
 | Left, Right | D-pad or stick | Changes the value on the bar (the bar shows - and +) |
 | Enter | A or Start | Presses the bar |
-| Esc | B | Goes back, or cancels while the program connects. A host on the **HOSTING** page is asked first: "Leave?" with **YES** and **NO**. On the first page, Esc opens the menu with **Settings** ([Controls](#controls)) |
+| Esc | B | Goes back to the page before, or cancels while the program connects. A host on the **HOSTING** page is asked first: "Leave?" with **YES** and **NO**. On the first page, Esc opens the menu with **Settings** ([Controls](#controls)) |
 | Letters | Left, Right, A and Z | Type on a bar with a blinking mark: a name, a title or a room code. With the controller, Left and Right change the last letter (Left past A takes it away), A adds a letter, and Z takes the last letter away |
 | Backspace | | Takes back a letter; on other bars it goes back. It doesn't cancel while the program connects |
 | F11 or Alt+Enter | | Switches between a window and full screen, as in the game. The program keeps the choice |
@@ -73,20 +91,22 @@ can join. `--public TITLE` does the same from a command prompt.
 The start screen keeps the choices on **HOST GAME** for next time, in `options.txt` in g64coopdx's folder
 ([below](#how-it-works)). `--players N` on the command line sets **PLAYERS** for that run.
 
-**SOLO** starts the vanilla game at its file select. There, the second file is **CHOSIS**, a complete game: every
+### Solo
+
+**SINGLEPLAYER**, **CONTINUE** starts the vanilla game at its file select. There, the second file is **CHOSIS**, a complete game: every
 level done, every garib, every crystal in the cave. It's the only file with a name of more than 3 letters. Your
-glove's and ball's models and colors from **OPTIONS** show in SOLO too.
+glove's and ball's models and colors from **SETTINGS**, **PLAYER** show in solo too.
 
 Solo play keeps its progress. The game saves at the usual times, for example when you leave a level or copy a file.
 The save goes to its own file, `eeprom-solo.bin`, in g64coopdx's folder ([below](#how-it-works)). It isn't weemitt's
 save, and online games don't touch it. `--save FILE --launcher` uses another file, and its file 2 becomes CHOSIS too.
 
-- Files 1, 3, 4, 5 and 6 are yours. They're there the next time you start SOLO.
-- File 2 is CHOSIS again at every SOLO start. What you do with CHOSIS isn't kept. Copy it to another file to keep a
+- Files 1, 3, 4, 5 and 6 are yours. They're there the next time you start solo.
+- File 2 is CHOSIS again at every solo start. What you do with CHOSIS isn't kept. Copy it to another file to keep a
   game that starts from 100%.
 - A damaged save file is read as weemitt reads one: a file whose checksum is wrong comes up empty. A short save
   file is read as far as it goes, and the rest is zeros.
-- The first time the game saves in a SOLO session, the program keeps the file as it was before, as
+- The first time the game saves in a solo session, the program keeps the file as it was before, as
   `eeprom-solo.bin.bak`. Put that file back in place of `eeprom-solo.bin` to go back to it.
 
 An online game doesn't read or write this file. It starts from an empty save, which lasts as long as the game.
@@ -110,7 +130,7 @@ option asks for something else: it opens when the options are only `--rom` and o
 `--pack`, `--start-level` or `--name`. `--launcher` opens it in any case. The picture options (`--fullscreen`, `--no-vsync`,
 `--max-fps`, `--render-scale`, `--msaa`, `--texture-filter`, `--widescreen`), `--skip-intro` and `--log` count as
 such settings too. Any other option, such as a cheat, starts weemitt's own game without the start screen. That game
-uses weemitt's save file, `eeprom.bin`, not SOLO's.
+uses weemitt's save file, `eeprom.bin`, not solo's.
 
 Nobody forwards a port: every player connects out to the relay, which passes the game's packets on inside the room.
 The relay runs on the lobby server, the project's own server on the internet. Windows may ask whether to allow the
@@ -120,9 +140,9 @@ Each program applies your input 1 frame (50 ms) after you press it, and sends it
 before they need it, and the other gloves move without corrections. The start screen's **INPUT DELAY** (or
 `--input-delay N`) changes it, from 0 to 8 frames. A higher value helps when the other gloves still jump to a
 corrected place; a lower one makes your own glove answer sooner. Each player chooses their own. It's under
-**OPTIONS**, and the program keeps it for next time.
+**SETTINGS**, **ONLINE**, and the program keeps it for next time.
 
-Your glove's and ball's colors are under **OPTIONS**, **COLORS**: **AUTOMATIC** (the color of your player number),
+Your glove's and ball's colors are under **SETTINGS**, **PLAYER**, **COLORS**: **AUTOMATIC** (the color of your player number),
 **CLASSIC** (the game's own), **CROSS-STITCH**, a few plain colors, or **CUSTOM**. CROSS-STITCH makes your glove
 Cross-Stitch, the evil glove, in his own colors. With CUSTOM, **GLOVE COLOR** and **BALL COLOR** each step through a
 list of colors. A color tints the glove's and the ball's own, so white keeps them as they are.
@@ -199,6 +219,8 @@ none (`-`). It finds each folder with a `pack.txt` in `packs` next to the progra
 started it in, and the packs it kept from hosts. A pack that doesn't load says why and isn't chosen. The start
 screen keeps the choice for next time. HOST GAME has more bars than the screen shows at once: Up and Down move past
 the first or the last to show the others.
+**MODS** on the first page lists the same packs. A on a pack chooses it for **HOST GAME**, and A on **NONE** takes it
+away.
 
 To try a pack alone, choose it on **PACK** and press **SOLO** below **START**, or start the program with
 `--try-pack FOLDER`. The game starts at once in the pack's level, hosted on your own computer without the relay.
@@ -297,10 +319,10 @@ pick-ups and water, and the extra level slots. Glovebox says when a level needs 
 
 ## Names, the player list and chat
 
-Type your name under **OPTIONS**, **NAME** (or add `--name NAME`). It can have 16 letters, and the program keeps it for
+Type your name under **SETTINGS**, **PLAYER**, **NAME** (or add `--name NAME`). It can have 16 letters, and the program keeps it for
 next time, also a name given with `--name`.
 
-Each other player's name shows over their glove. **NAME TAGS** under **OPTIONS** turns it off (**NO**) or on
+Each other player's name shows over their glove. **NAME TAGS** under **SETTINGS**, **ONLINE** turns it off (**NO**) or on
 (**YES**). The tags only change your own picture.
 
 In a game, press Esc and open **Online game**:
@@ -362,8 +384,8 @@ The master volume (Esc, **Settings**, **Audio**) starts at 20%. That's a part of
 the game is too quiet.
 
 The start screen plays the game's menu theme, from your own ROM. **Menu music** (Esc, **Settings**, **Audio**, or
-**MENU MUSIC** under **OPTIONS**) is **Original** (the default) or **Off**. The music follows the master and the music
-volume. It stops when a game or SOLO starts, and there's none with `--no-sound`.
+**SETTINGS**, **SOUND** on the start screen) is **Original** (the default) or **Off**. The music follows the master and the music
+volume. It stops when a game or solo starts, and there's none with `--no-sound`.
 
 The window holds the mouse while you play: the pointer's hidden and only its motion counts. It lets go while the
 Esc menu or your pause menu is open, and when you switch to another window. When you play alone, it also lets go on
@@ -371,7 +393,7 @@ the game's title screen and its menus.
 
 In an online game the mouse turns a free camera, your own. It goes all the way round your glove, as far from it as
 the game's camera is, and stays where you turn it. Mouse up and down raise and lower it. **INVERT Y** under
-**OPTIONS** swaps up and down. The stick and the d-pad move your glove from the free camera's point of view: up moves
+**SETTINGS**, **CAMERA** swaps up and down. The stick and the d-pad move your glove from the free camera's point of view: up moves
 it away from the camera. C-left and C-right turn the free camera too. The game's own camera shows in C-up's
 look-around mode, in the game's scenes and while a level points the camera at something. Then the mouse turns the
 game's camera, as with **FREE CAMERA** off. The free camera has no walls: it can stand inside one.
@@ -380,12 +402,12 @@ The game's own camera goes on underneath, the same on every machine, and the gam
 picture. Things that the game leaves out of its own view, such as faraway enemies, may stand still in your picture
 when the free camera looks their way.
 
-**FREE CAMERA** under **OPTIONS** turns it off (**NO**) or on (**YES**, the default). Off, the mouse turns the game's
+**FREE CAMERA** under **SETTINGS**, **CAMERA** turns it off (**NO**) or on (**YES**, the default). Off, the mouse turns the game's
 camera with the C buttons, as a controller does. Then the camera keeps the game's own rules: walls and floors stop
 it, and it turns no faster than a held C button turns it. Moving the mouse up or down does nothing. When you play
-alone (SOLO), the mouse always works this way.
+alone (solo), the mouse always works this way.
 
-**SENSITIVITY** under **OPTIONS** sets how far the camera turns for the same motion, from 1 to 40 (10 at first).
+**SENSITIVITY** under **SETTINGS**, **CAMERA** sets how far the camera turns for the same motion, from 1 to 40 (10 at first).
 The program keeps these choices with your other settings.
 
 Each click gives the button the game expects for what your glove does when the click starts:
@@ -407,7 +429,7 @@ If you played before this version, your settings file keeps your old keys: Space
 
 Esc opens the menu at the top of the window, as in weemitt, the PC port of Glover that g64coopdx builds on.
 **Settings** has **Graphics**, **Audio**, **Controls** and **Player**: in Controls you set your keys and your
-controller's buttons, also in the middle of an online game. **Player** has your choices from **OPTIONS**, also in the
+controller's buttons, also in the middle of an online game. **Player** has your choices from the start screen's **SETTINGS**, also in the
 middle of a game: **Free camera**, **Invert Y**, **Mouse sensitivity**, **Glove model**, **Ball model**, **Colors**
 (with **Glove color** and **Ball color** for CUSTOM), **Name tags** and **Name**. A name changes when you leave its
 box. The program keeps each change, as the start screen does. In an online game your new models, colors and name
@@ -601,7 +623,7 @@ letters and panes.
 | Resume | Closes the menu |
 | Back to checkpoint | Puts your glove and ball at your last checkpoint, or at the level's start |
 | Back to the hub | Takes you out of the level, the same way the hub exit does |
-| Leave the online game | Asks "Leave?" with Yes and No, and then closes the program; the others play on |
+| Leave the online game | Asks "Leave?" with Yes and No, and then goes back to the start screen; the others play on. A game started from a command prompt closes the program |
 
 Up and down choose, A picks, and B or Start closes it. The choices act for you alone. The Esc menu has the same
 choices under **Online game**.

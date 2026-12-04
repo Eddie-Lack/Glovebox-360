@@ -81,6 +81,21 @@ void G64ForgeViewFog(void) {
     }
 }
 
+/* The start screen's live background (platform.c): a level seen from a scripted camera, with no glove, no ball and
+   no counts. The glove and the ball move far away. It is called on a copy of the state, which is loaded again after
+   the draw. */
+void G64MenuBackdropView(void) {
+    s32 i;
+    forgeViewNoHud = 1;
+    for (i = 0; i < MAX_STATS; i++)
+        if (stats[i].text)
+            stats[i].text->a = 0;
+    hand.pos.x += 1000000.0f;
+    hand.prevPos.x += 1000000.0f;
+    ball.pos.x += 1000000.0f;
+    ball.prevPos.x += 1000000.0f;
+}
+
 /* 1 in the Forge's edit view: the game's own counts (health, lives, garibs) aren't drawn (overlay.c). */
 s32 G64ForgeViewNoHud(void) {
     return forgeViewNoHud;

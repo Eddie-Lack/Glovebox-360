@@ -832,6 +832,12 @@ static int titleFast; /* the frames run fast before the title menu */
 static void set_interp_volatile(void);
 static void virtual_press(long frame);
 
+int G64ViewCamera(float pos[3], float target[3]);
+void G64SetViewCameraAt(const float pos[3], const float target[3]);
+void G64MenuBackdropView(void);
+void G64TitleBackdrop(int on);
+int port_game_draw_view(PortFrameTask *tasks, int max);
+
 void g64_title_begin(const Settings *st) {
     unsigned cfbA, cfbB;
 
@@ -875,9 +881,132 @@ static int connect_wait(void) {
     return quit;
 }
 
+/* g64coopdx: the start screen's live backgrounds. Each page has a level behind it (g64_backdrop). A level is built
+   once, the first time a page shows it, from the power-on state: the state from before the first start screen, then
+   power-on (port_game_boot) and the level's start (port_game_start_level), then BACKDROP_SETTLE frames without
+   input. That state is kept. In each drawn frame the title's state is saved, the level's state is loaded and drawn
+   from a camera that circles the glove's place, and the title's state comes back and draws the page over it. The
+   level's state is never saved again: its logic never runs, and nothing of it reaches a game. */
+#define BACKDROPS 6
+#define BACKDROP_SETTLE 240
+typedef struct {
+    int level;
+    unsigned char *state;
+    float at[3]; /* the point the camera circles: the glove's place at the start */
+} Backdrop;
+static Backdrop backdrops[BACKDROPS];
+static int backdropCount;
+static int backdropLevel = -1; /* the level behind the page now, or -1 */
+static unsigned char *titleLive;
+static Uint64 backdropStart;
+static double backdropTime; /* seconds since the first background was drawn */
+static size_t backdropBytes;
+static double backdropBuildMs;
+
+void g64_backdrop(int level) {
+    backdropLevel = level;
+}
+
+/* The background of level, built the first time it's asked for. NULL when it can't be built. */
+static Backdrop *backdrop_of(int level) {
+    Engine *e = studio_engine();
+    Backdrop *b;
+    PortFrameTask settle[16];
+    Uint64 t0;
+    float pos[3];
+    int k;
+
+    for (k = 0; k < backdropCount; k++) {
+        if (backdrops[k].level == level) {
+            return backdrops[k].state ? &backdrops[k] : NULL;
+        }
+    }
+    if (backdropCount >= BACKDROPS || titleSaved == NULL || titleLive == NULL) {
+        return NULL;
+    }
+    t0 = SDL_GetPerformanceCounter();
+    b = &backdrops[backdropCount++];
+    b->level = level;
+    b->state = malloc(engine_state_size(e));
+    if (b->state == NULL) {
+        return NULL;
+    }
+    engine_load(e, titleSaved);
+    port_game_boot();
+    port_game_start_level(level);
+    for (k = 0; k < BACKDROP_SETTLE; k++) {
+        port_buttons = 0;
+        port_stick_x = port_stick_y = 0;
+        port_game_frame(settle, 16);
+    }
+    G64ViewCamera(pos, b->at);
+    {
+        size_t used = engine_save(e, b->state);
+        double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency();
+        /* Only the used part of the buffer stays. */
+        unsigned char *fit = realloc(b->state, used);
+        if (fit != NULL) {
+            b->state = fit;
+        }
+        backdropBytes += used;
+        backdropBuildMs += ms;
+        plog_printf("g64coopdx: the start screen's background, level %d: %.0f ms, %lu KB (all of them: %lu KB)",
+                    level, ms, (unsigned long)(used / 1024), (unsigned long)(backdropBytes / 1024));
+    }
+    engine_load(e, titleLive);
+    return b;
+}
+
+/* Draws the background level from its scripted camera, as the first part of the frame. The title's state is saved
+   first and loaded again after. Returns 1 when it drew. */
+static int backdrop_draw(void) {
+    static PortFrameTask tasks[16];
+    Engine *e = studio_engine();
+    Backdrop *b;
+    float eye[3], look[3], a;
+    long n;
+
+    if (backdropLevel < 0 || titleSaved == NULL) {
+        return 0;
+    }
+    if (titleLive == NULL) {
+        titleLive = malloc(engine_state_size(e));
+        if (titleLive == NULL) {
+            return 0;
+        }
+    }
+    engine_save(e, titleLive);
+    b = backdrop_of(backdropLevel);
+    if (b == NULL || engine_load(e, b->state) != 0) {
+        engine_load(e, titleLive);
+        return 0;
+    }
+    /* The camera circles the glove's starting place slowly, above it, and looks a little down at it. */
+    if (backdropStart == 0) {
+        backdropStart = SDL_GetPerformanceCounter();
+    }
+    backdropTime = (double)(SDL_GetPerformanceCounter() - backdropStart) / SDL_GetPerformanceFrequency();
+    a = (float)(backdropTime * 0.12);
+    eye[0] = b->at[0] - 420.0f * sinf(a);
+    eye[1] = b->at[1] + 150.0f;
+    eye[2] = b->at[2] - 420.0f * cosf(a);
+    look[0] = b->at[0];
+    look[1] = b->at[1] + 40.0f;
+    look[2] = b->at[2];
+    G64SetViewCameraAt(eye, look);
+    G64MenuBackdropView();
+    n = port_game_draw_view(tasks, 16);
+    if (n > 0) {
+        gfx_draw_frame_part((const GfxTask *)tasks, (int)n);
+    }
+    engine_load(e, titleLive);
+    return n > 0;
+}
+
 void g64_title_frame(SDL_Window *window) {
     Uint64 now = SDL_GetPerformanceCounter();
     int w, h;
+    int behind;
 
     static long titleFrames;
 
@@ -905,6 +1034,14 @@ void g64_title_frame(SDL_Window *window) {
             plog_printf("g64coopdx: the title menu did not start; the start screen shows the game as it is");
         }
     }
+    SDL_GL_GetDrawableSize(window, &w, &h);
+    gfx_set_drawable_size(w, h);
+    apply_gfx_options(titleSettings);
+    /* The background level first, when the page has one, then the title's page over it. The title keeps the
+       level's picture while it has a background (G64TitleBackdrop). Without one, it draws its own scene. */
+    gfx_draw_frame_begin(w, h);
+    behind = G64TitleReady() && backdrop_draw();
+    G64TitleBackdrop(behind);
     while (titleAcc >= port_game_retraces() / 60.0) {
         long n;
 
@@ -916,10 +1053,8 @@ void g64_title_frame(SDL_Window *window) {
             titleTaskCount = n;
         }
     }
-    SDL_GL_GetDrawableSize(window, &w, &h);
-    gfx_set_drawable_size(w, h);
-    apply_gfx_options(titleSettings);
-    gfx_draw_frame((const GfxTask *)titleTasks, (int)titleTaskCount, w, h);
+    gfx_draw_frame_part((const GfxTask *)titleTasks, (int)titleTaskCount);
+    gfx_draw_frame_end();
 }
 
 /* The controller for the start screen, as the game reads it (the player's Controls settings): which of up, down,
@@ -953,7 +1088,20 @@ void g64_title_end(void) {
     if (engine_load(studio_engine(), titleSaved) != 0) {
         die("%s", "the game's state from before the start screen does not load");
     }
-    /* The state stays: a game that ends goes back to the start screen (g64_title_begin). */
+    /* The state stays: a game that ends goes back to the start screen (g64_title_begin). The backgrounds go, and
+       come again the next time a page shows them. */
+    {
+        int k;
+
+        for (k = 0; k < backdropCount; k++) {
+            free(backdrops[k].state);
+        }
+        memset(backdrops, 0, sizeof(backdrops));
+        backdropCount = 0;
+        backdropBytes = 0;
+        free(titleLive);
+        titleLive = NULL;
+    }
 }
 #endif
 

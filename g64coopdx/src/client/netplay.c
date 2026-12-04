@@ -359,6 +359,33 @@ const char *netplay_display_name(int p) {
 
 const char *netplay_name(void) { return myName; }
 
+/* The other players of the last online game (netplay_end). */
+#define LAST_PLAYERS 8
+static char lastNames[LAST_PLAYERS][G64_NAME_MAX + 12];
+static int lastCount;
+int netplay_last_count(void) { return lastCount; }
+const char *netplay_last_name(int i) { return i >= 0 && i < lastCount ? lastNames[i] : ""; }
+
+int netplay_wait_roster(const char **names, int max) {
+    static char kept[G64_SESSION_MAX_PLAYERS][G64_NAME_MAX + 1];
+    int p, n = 0;
+    if (!session || cstate != C_SESSION || !chost) {
+        if (max > 0 && session) {
+            names[n++] = myName;
+        }
+        return n;
+    }
+    for (p = 0; p < cwanted && p < G64_SESSION_MAX_PLAYERS && n < max; p++) {
+        const char *name = p == 0 ? myName : g64_session_name(session, p);
+        if (name && name[0]) {
+            snprintf(kept[n], sizeof kept[0], "%s", name);
+            names[n] = kept[n];
+            n++;
+        }
+    }
+    return n;
+}
+
 /* Adds a line to the chat's list: a player's words with their name, or a notice (from < 0). */
 static void chat_add(int from, const char *text) {
     char *line;
@@ -1094,7 +1121,20 @@ int netplay_poll(void) {
     return 0;
 }
 
+static void keep_last_names(void) {
+    /* Who played: the start screen shows them as friends. */
+    if (session && players > 0) {
+        int p;
+        lastCount = 0;
+        for (p = 0; p < players && lastCount < LAST_PLAYERS; p++)
+            if (p != me && (g64_session_present(session, p) || ((g64_session_start_members(session) >> p) & 1)) &&
+                g64_session_name(session, p)[0])
+                snprintf(lastNames[lastCount++], sizeof lastNames[0], "%s", g64_session_name(session, p));
+    }
+}
+
 void netplay_cancel(void) {
+    keep_last_names();
     /* A host that gives up takes its room off the list. */
     if (session && sock && chost && publicRoom && crelay[0] && cstate != C_STARTED)
         net_relay_announce(sock, build_hash(), cwanted, 0, 0, 0, publicTitle[0] ? publicTitle : myName);

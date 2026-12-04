@@ -34,6 +34,19 @@ void G64TitleSelect(int row);
 void G64TitleNote(const char *text, unsigned rgb);
 /* Large text below the rows, such as a room code. */
 void G64TitleBig(const char *text);
+/* The menu's layout (1): the page's name at the top left, the bars below it at the left, panels at the right and a
+   tag at the top right, over a level that the program draws first. 0 is the first start screen's layout. */
+void G64TitleLayout(int menu);
+/* A panel at the right, with a heading. The large text and the rows that follow belong to it. A row has a text, a tag
+   at its right ("" for none) and a mark: 0, or G64_TITLE_COLOR_SET plus 0xRRGGBB for a colored mark at its left.
+   G64TitlePage takes the panels away. */
+void G64TitlePanel(const char *heading);
+void G64TitlePanelBig(const char *text);
+void G64TitlePanelRow(const char *text, const char *tag, unsigned mark);
+/* The menu's layout shows the glove and the ball at the right (1), or not (0). G64TitlePage hides them. */
+void G64TitleGlove(int on);
+/* The small tag at the top right: the name of the level behind the page. */
+void G64TitleTag(const char *text);
 /* A test: on, the glove and the ball stand still, turned by angle (radians); 0 at the start. */
 void G64TitleTurn(int on, float angle);
 /* The player's glove and ball colors (0, or G64_TITLE_COLOR_SET plus 0xRRGGBB), each with the number of the model

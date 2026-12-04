@@ -15,6 +15,7 @@ PORT_C_BEGIN
 #include "text.h"
 #include "jalloc.h"
 #include "g64title.h"
+#include "display.h"
 
 struct Text *NEW_TEXT(s16 x, s16 y, u8 r, u8 g, u8 b, u8 a, f32 sx, f32 sy, u8 oneShot, char *str, u8 centre);
 void SetFont(u8 type);
@@ -48,6 +49,22 @@ typedef struct {
 
 #define NOTES 10
 
+/* The panels at the right of the menu's layout (G64TitleLayout): a heading, large text such as a room code, and rows
+   of small text, each with a tag at its right and a colored mark at its left. */
+#define TITLE_PANELS 2
+#define PANEL_ROWS 8
+typedef struct {
+    char text[32];
+    char tag[24];
+    u32 mark; /* 0, or G64_TITLE_COLOR_SET plus 0xRRGGBB */
+} PanelRow;
+typedef struct {
+    char heading[24];
+    char big[16];
+    PanelRow rows[PANEL_ROWS];
+    s32 count;
+} TitlePanel;
+
 static struct {
     s32 on;
     char heading[40];
@@ -60,6 +77,11 @@ static struct {
     char big[16];
     u32 glove;
     u32 ball;
+    s32 menu; /* the menu's layout: the bars at the left, the panels at the right, over a level */
+    TitlePanel panels[TITLE_PANELS];
+    s32 panelCount;
+    char tag[24]; /* the small tag at the top right: the name of the level behind the page */
+    s32 showGlove; /* the menu's layout shows the glove and the ball */
 } page;
 
 /* The game draws text and pictures through one buffer of about 180 letters a frame (overlay_dl, font.c). The start
@@ -119,6 +141,20 @@ static const char logoName[] = "G64COOPDX";
    glove and ball turn at the right of them. */
 #define BAR_X -31.0f
 #define MID 185
+/* In the menu's layout (G64TitleLayout) the bars' middle is at x MENU_MID, at the left, and they are a little
+   narrower. One point of the picture is BAR_STEP of the title's world at the bars' depth. */
+#define MENU_MID 80
+/* The pointer's place in the menu's layout: right of the bars. */
+#define MENU_POINTER_X 138
+/* The glove's place in the menu's layout, at the right above the panels. */
+#define MENU_GLOVE_X -110.0f
+#define MENU_GLOVE_Y 62.0f
+#define MENU_BAR_SCALE 1.0f
+#define BAR_STEP (1.0f / 0.687f)
+/* The panels at the right: their left and right ends, and the bottom of the last one. */
+#define PANEL_X0 166
+#define PANEL_X1 312
+#define PANEL_BOTTOM 228
 /* The bars' width: the red tile is TILE_WIDTH points wide at a scale of 1. A row's text keeps TILE_MARGIN from the
    tile's ends, and a row with a minus and a plus keeps ARROW_ROOM more on each side for them. */
 #define BAR_SCALE 1.1f
@@ -189,6 +225,49 @@ void G64TitlePage(const char *heading) {
     page.selected = 0;
     page.noteCount = 0;
     page.big[0] = 0;
+    page.panelCount = 0;
+    page.tag[0] = 0;
+    page.showGlove = 0;
+}
+
+void G64TitleGlove(int on) {
+    page.showGlove = on;
+}
+
+void G64TitleLayout(int menu) {
+    page.menu = menu;
+}
+
+void G64TitlePanel(const char *heading) {
+    TitlePanel *p;
+    if (page.panelCount >= TITLE_PANELS)
+        return;
+    p = &page.panels[page.panelCount++];
+    memset(p, 0, sizeof *p);
+    copy_text(p->heading, sizeof p->heading, heading);
+}
+
+void G64TitlePanelBig(const char *text) {
+    if (page.panelCount > 0)
+        copy_text(page.panels[page.panelCount - 1].big, sizeof page.panels[0].big, text);
+}
+
+void G64TitlePanelRow(const char *text, const char *tag, unsigned mark) {
+    TitlePanel *p;
+    PanelRow *r;
+    if (page.panelCount == 0)
+        return;
+    p = &page.panels[page.panelCount - 1];
+    if (p->count >= PANEL_ROWS)
+        return;
+    r = &p->rows[p->count++];
+    copy_text_in(r->text, sizeof r->text, text, 1);
+    copy_text_in(r->tag, sizeof r->tag, tag, 1);
+    r->mark = mark;
+}
+
+void G64TitleTag(const char *text) {
+    copy_text_in(page.tag, sizeof page.tag, text, 1);
 }
 
 void G64TitleRow(const char *label, const char *value, int flags) {
@@ -228,6 +307,17 @@ void G64TitleColors(unsigned glove, unsigned ball) {
 
 s32 G64TitleActive(void) {
     return page.on;
+}
+
+/* The start screen over a level that another state draws first (platform.c): the title keeps that picture, and draws
+   no sky and no world of its own. */
+static s32 over;
+void G64TitleBackdrop(int on) {
+    over = on;
+}
+
+s32 G64TitleOver(void) {
+    return page.on && over;
 }
 
 /* 1 once the title menu runs with the start screen's page: the program runs the game fast up to there. */
@@ -313,6 +403,132 @@ static void text(s32 x, s32 y, u32 rgb, s32 alpha, f32 scale, s32 font, const ch
     NEW_TEXT(x, y, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, alpha, scale, scale, 1, line, centre);
 }
 
+/* The width of a text of either font at a scale (drawn_width). */
+static f32 width_of(char *s, s32 font, f32 scale) {
+    SetFont(font);
+    return GetStringPixelLength(s, 1.0f, 1.0f) * scale;
+}
+
+/* Where the panels stand: each one's top and bottom, stacked up from PANEL_BOTTOM. A panel has a heading, its large
+   text and its rows. */
+#define PANEL_GAP 6
+#define PANEL_HEAD 15
+#define PANEL_BIG 20
+#define PANEL_ROW 14
+static void panel_places(s32 top[TITLE_PANELS], s32 bottom[TITLE_PANELS]) {
+    s32 i, y = PANEL_BOTTOM;
+    for (i = page.panelCount - 1; i >= 0; i--) {
+        s32 h = PANEL_HEAD + (page.panels[i].big[0] ? PANEL_BIG : 0) + page.panels[i].count * PANEL_ROW + 4;
+        bottom[i] = y;
+        top[i] = y - h;
+        y = top[i] - PANEL_GAP;
+    }
+}
+
+/* The tag at the top right: its left end and its width. */
+#define TAG_RIGHT 308
+#define TAG_TOP 8
+#define TAG_H 11
+static s32 tag_width(void) {
+    return (s32)width_of(page.tag, 1, 0.42f) + 12;
+}
+
+/* Gfx for a rectangle filled with the primitive color, from (x0, y0) to (x1, y1), in quarter points. */
+static void fill_quarters(s32 x0, s32 y0, s32 x1, s32 y1) {
+    if (x1 <= x0 || y1 <= y0)
+        return;
+    /* The renderer draws a 1-cycle rectangle to one point past its lower right corner (gfx_dl.c). */
+    x1 -= 4;
+    y1 -= 4;
+    GBI_PUT(glistp++, GBI_OP(G_FILLRECT) | _SHIFTL(x1, 12, 12) | _SHIFTL(y1, 0, 12), _SHIFTL(x0, 12, 12) | _SHIFTL(y0, 0, 12));
+}
+
+/* A rectangle with round corners of radius r, in points: strips of a quarter point at the corners. */
+static void round_rect(f32 x0, f32 y0, f32 x1, f32 y1, f32 r) {
+    s32 q, rows = (s32)(r * 4.0f);
+    for (q = 0; q < rows; q++) {
+        f32 dy = r - (q + 0.5f) / 4.0f;
+        f32 in = r - sqrtf(r * r - dy * dy);
+        s32 a = (s32)((x0 + in) * 4.0f), b = (s32)((x1 - in) * 4.0f);
+        fill_quarters(a, (s32)(y0 * 4.0f) + q, b, (s32)(y0 * 4.0f) + q + 1);
+        fill_quarters(a, (s32)(y1 * 4.0f) - q - 1, b, (s32)(y1 * 4.0f) - q);
+    }
+    fill_quarters((s32)(x0 * 4.0f), (s32)(y0 * 4.0f) + rows, (s32)(x1 * 4.0f), (s32)(y1 * 4.0f) - rows);
+}
+
+static void prim(u32 rgb, s32 alpha) {
+    gDPPipeSync(glistp++);
+    gDPSetPrimColor(glistp++, 0, 0, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, alpha);
+}
+
+/* The panels' and the tag's dark glass, drawn after the bars and before the text (object.c). */
+void G64TitlePanelsDraw(void) {
+    s32 top[TITLE_PANELS], bottom[TITLE_PANELS], i, k;
+    if (!page.on || !page.menu || !barsMade)
+        return;
+    gDPPipeSync(glistp++);
+    gDPSetCycleType(glistp++, G_CYC_1CYCLE);
+    gDPSetRenderMode(glistp++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
+    gDPSetCombineMode(glistp++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    panel_places(top, bottom);
+    for (i = 0; i < page.panelCount; i++) {
+        TitlePanel *p = &page.panels[i];
+        s32 y = top[i] + PANEL_HEAD + (p->big[0] ? PANEL_BIG : 0);
+        /* A thin light edge, then the dark glass inside it. */
+        prim(0xFFFFFF, 40);
+        round_rect(PANEL_X0, top[i], PANEL_X1, bottom[i], 5.0f);
+        prim(0x080C20, 190);
+        round_rect(PANEL_X0 + 0.5f, top[i] + 0.5f, PANEL_X1 - 0.5f, bottom[i] - 0.5f, 4.6f);
+        for (k = 0; k < p->count; k++, y += PANEL_ROW) {
+            PanelRow *r = &p->rows[k];
+            prim(0xFFFFFF, 22);
+            round_rect(PANEL_X0 + 5, y, PANEL_X1 - 5, y + PANEL_ROW - 2, 2.5f);
+            if (r->tag[0]) {
+                f32 w = width_of(r->tag, 1, 0.38f) + 8.0f;
+                prim(0x3A3010, 200);
+                round_rect(PANEL_X1 - 8 - w, y + 2, PANEL_X1 - 8, y + PANEL_ROW - 4, 3.5f);
+            }
+            if (r->mark & G64_TITLE_COLOR_SET) {
+                prim(r->mark & 0xFFFFFF, 255);
+                round_rect(PANEL_X0 + 9, y + 3.5f, PANEL_X0 + 14, y + PANEL_ROW - 5.5f, 2.5f);
+            }
+        }
+    }
+    if (page.tag[0]) {
+        s32 w = tag_width();
+        prim(0x080C20, 170);
+        round_rect(TAG_RIGHT - w, TAG_TOP, TAG_RIGHT, TAG_TOP + TAG_H, 5.5f);
+    }
+    gDPPipeSync(glistp++);
+}
+
+/* The panels' and the tag's text, for the game to draw over the glass. */
+static void panels_text(void) {
+    s32 top[TITLE_PANELS], bottom[TITLE_PANELS], i, k;
+    panel_places(top, bottom);
+    for (i = 0; i < page.panelCount; i++) {
+        TitlePanel *p = &page.panels[i];
+        s32 y = top[i] + PANEL_HEAD;
+        text(PANEL_X0 + 7, top[i] + 4, 0xFFFFFF, 255, 0.4f, 0, p->heading, 0);
+        if (p->big[0]) {
+            text(PANEL_X0 + 7, y + 1, 0xFFFFFF, 255, 0.75f, 0, p->big, 0);
+            y += PANEL_BIG;
+        }
+        for (k = 0; k < p->count; k++, y += PANEL_ROW) {
+            PanelRow *r = &p->rows[k];
+            s32 x = PANEL_X0 + ((r->mark & G64_TITLE_COLOR_SET) ? 18 : 10);
+            text(x, y + 3, 0xFFFFFF, 255, 0.42f, 1, r->text, 0);
+            if (r->tag[0]) {
+                f32 w = width_of(r->tag, 1, 0.38f);
+                text(PANEL_X1 - 12 - (s32)w, y + 3, 0xFFD21F, 255, 0.38f, 1, r->tag, 0);
+            }
+        }
+    }
+    if (page.tag[0]) {
+        text(TAG_RIGHT - tag_width() + 6, TAG_TOP + 2, 0xFFFFFF, 255, 0.42f, 1, page.tag, 0);
+    }
+}
+
 u32 G64TitleTint(Actor *a);
 s32 G64TitleMenu(void);
 
@@ -320,6 +536,8 @@ s32 G64TitleMenu(void);
 s32 G64TitleMenu(void) {
     s32 i;
     f32 top, step, size, textSize, spinDecay;
+    s32 mid = page.menu ? MENU_MID : MID;
+    f32 barScale = page.menu ? MENU_BAR_SCALE : BAR_SCALE;
     f32 pulse = sinf(animFloat * 0.65) * 90.0f + 128.0f + 38.0f;
 
     ready = 1;
@@ -364,13 +582,29 @@ s32 G64TitleMenu(void) {
     }
     /* The title's Glover logo gives way to the program's name, in the game's large letters. */
     foregroundObjects[4]->alpha = 0;
-    for (i = 0; logoName[i] != 0; i++) {
-        char letter[2] = {logoName[i], 0};
-        text(40, 34 + i * 22, 0xFFFFFF, 255, 1.3f, 0, letter, 1);
-    }
-    row_layout(page.count, &top, &step, &size, &textSize);
-    if (page.heading[0]) {
-        text(MID, 24, 0xFFFFFF, 255, 0.8f, 0, page.heading, 1);
+    if (page.menu) {
+        /* The menu's layout: the game's name at the top left, small above the page's name, or large alone on the
+           first page. The bars below it, the panels at the right. */
+        if (page.heading[0]) {
+            text(14, 8, 0xFFFFFF, 255, 0.4f, 0, "GLOVER", 0);
+            text(14, 18, 0xFFFFFF, 255, 0.8f, 0, page.heading, 0);
+        } else {
+            text(14, 12, 0xFFFFFF, 255, 1.0f, 0, "GLOVER", 0);
+        }
+        panels_text();
+        top = 62.0f;
+        step = 26.0f;
+        size = 0.7f;
+        textSize = 0.62f;
+    } else {
+        for (i = 0; logoName[i] != 0; i++) {
+            char letter[2] = {logoName[i], 0};
+            text(40, 34 + i * 22, 0xFFFFFF, 255, 1.3f, 0, letter, 1);
+        }
+        row_layout(page.count, &top, &step, &size, &textSize);
+        if (page.heading[0]) {
+            text(MID, 24, 0xFFFFFF, 255, 0.8f, 0, page.heading, 1);
+        }
     }
     for (i = 0; i < G64_TITLE_ROWS; i++) {
         Actor *b = bar(i);
@@ -386,11 +620,11 @@ s32 G64TitleMenu(void) {
             f32 scale = (sel ? 0.9f : 0.75f) * (textSize < 0.85f ? textSize / 0.85f : 1.0f);
             /* The chosen row's text pulses, and stays bright enough to read. */
             s32 alpha = off ? 110 : sel ? (pulse < 150.0f ? 150 : (s32)pulse) : 255;
-            b->pos.x = BAR_X;
+            b->pos.x = BAR_X + (MID - mid) * BAR_STEP;
             /* A larger y is higher in the picture. The bar's middle stands 11 points above the text's place. */
             b->pos.y = (121.0f - y) / 0.77f;
             b->pos.z = 400.0f;
-            b->scale.x = BAR_SCALE;
+            b->scale.x = barScale;
             /* A newly chosen bar swells and settles. The title's bars spin instead, but these bars turn around a
                point far from their middle. */
             b->scale.y = size * (sel ? 1.0f : 0.9f) * (1.0f + jog[i] * 0.04f);
@@ -423,7 +657,7 @@ s32 G64TitleMenu(void) {
             }
             /* The text fits inside the tile: a long row gets smaller letters. */
             {
-                f32 room = TILE_WIDTH * BAR_SCALE - 2.0f * TILE_MARGIN;
+                f32 room = TILE_WIDTH * barScale - 2.0f * TILE_MARGIN;
                 f32 width;
                 s32 valueOnly = 0;
                 if (sel && (page.rows[i].flags & G64_TITLE_ARROWS))
@@ -460,7 +694,7 @@ s32 G64TitleMenu(void) {
                    placed by its left end. The game moves a centered text up by 12 points at its scale. A row's value
                    has another color than its label: the two stay apart. */
                 {
-                    s32 x0 = MID - (s32)(width / 2.0f), k = (s32)strlen(page.rows[i].label) + 1;
+                    s32 x0 = mid - (s32)(width / 2.0f), k = (s32)strlen(page.rows[i].label) + 1;
                     if (valueOnly && !off) {
                         text(x0, (s32)(y - scale * 12.0f), VALUE_TINT, alpha, scale, 0, line, 0);
                     } else if (page.rows[i].value[0] && page.rows[i].label[0] && !off && k < (s32)strlen(line)) {
@@ -478,11 +712,17 @@ s32 G64TitleMenu(void) {
                    plus). */
                 if (sel && (page.rows[i].flags & G64_TITLE_ARROWS)) {
                     s32 half = (s32)(width / 2.0f);
-                    text(MID - half - (s32)ARROW_ROOM / 2 - 2, (s32)y + 2, 0xFFFF60, 255, 0.8f, 1, "-", 1);
-                    text(MID + half + (s32)ARROW_ROOM / 2 + 2, (s32)y + 2, 0xFFFF60, 255, 0.8f, 1, "+", 1);
+                    text(mid - half - (s32)ARROW_ROOM / 2 - 2, (s32)y + 2, 0xFFFF60, 255, 0.8f, 1, "-", 1);
+                    text(mid + half + (s32)ARROW_ROOM / 2 + 2, (s32)y + 2, 0xFFFF60, 255, 0.8f, 1, "+", 1);
                 }
                 if (sel) {
-                    aimBallX = MID - (s32)(width / 2.0f) - (page.rows[i].flags & G64_TITLE_ARROWS ? 34 : 22);
+                    aimBallX = mid - (s32)(width / 2.0f) - (page.rows[i].flags & G64_TITLE_ARROWS ? 34 : 22);
+                    /* In the menu's layout the bars start at the picture's left edge: the pointer stands at the
+                       chosen bar's right end. */
+                    if (page.menu) {
+                        aimBallX = MENU_POINTER_X;
+                        aimBallY = (s32)y - 4;
+                    }
                     aimBallY = (s32)y - 10;
                 }
             }
@@ -499,7 +739,7 @@ s32 G64TitleMenu(void) {
     {
         f32 y = page.count > 0 ? top + page.count * step - step / 2.0f + 8.0f : 60.0f;
         f32 gap = 9.0f;
-        if (page.big[0]) {
+        if (page.big[0] && !page.menu) {
             text(MID, (s32)y + 12, 0xFFFF60, 255, 1.3f, 0, page.big, 1);
             y += 30.0f;
         }
@@ -515,7 +755,7 @@ s32 G64TitleMenu(void) {
             y = 226.0f - page.noteCount * gap;
         }
         for (i = 0; i < page.noteCount; i++) {
-            text(160, (s32)(y + i * gap), page.noteColor[i], 255, 0.45f, 1, page.notes[i], 1);
+            text(page.menu ? mid : 160, (s32)(y + i * gap), page.noteColor[i], 255, 0.45f, 1, page.notes[i], 1);
         }
     }
     /* The player's glove and ball turn slowly at the right, in the player's colors: the glove's middle at y 80 and the
@@ -559,6 +799,13 @@ s32 G64TitleMenu(void) {
         b->scale.x = b->scale.y = b->scale.z = 0.1f;
         b->rot.y = gloveTurn;
         b->alpha = 255;
+        /* In the menu's layout the glove and the ball stand above the player's panel, on the pages that show it
+           (G64TitleGlove). */
+        if (page.menu) {
+            g->pos.x = b->pos.x = page.showGlove ? MENU_GLOVE_X : 5000.0f;
+            g->pos.y = MENU_GLOVE_Y;
+            b->pos.y = MENU_GLOVE_Y - 65.0f;
+        }
     }
     TitleScreenCameraSpin2();
     for (i = 0; i < numForegroundObjects; i++) {

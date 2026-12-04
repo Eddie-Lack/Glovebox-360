@@ -89,6 +89,8 @@ void InitDisplayLists(void);
 void SetRenderMode(void);
 /* g64coopdx: the start screen (g64title.c) and the depth clear for it (main.c). */
 s32 G64TitleDepth(Actor *a);
+s32 G64TitleOver(void);
+void G64TitlePanelsDraw(void);
 void G64ClearDepth(void);
 void SetupViewing(void);
 void ApplyGlobalTransformations(void);
@@ -325,6 +327,10 @@ void CreateObjects(void) {
         gDPSetFogColor(glistp++, fog.r, fog.g, fog.b, 255);
         gSPFogPosition(glistp++, fog.min, fog.max);
     }
+    /* g64coopdx: the start screen over a level (G64TitleOver) draws only its bars, glove and ball. */
+    if (G64TitleOver()) {
+        goto foreground;
+    }
     for (ptr = distList.head.distNext; ptr != &distList.head; ptr = ptr->distNext) {
         if (!(ptr->inst->obj->flags & 2) && !(ptr->inst->obj->flags & 0x80)) {
             if (!(ptr->inst->obj->flags & 8)) {
@@ -391,6 +397,7 @@ void CreateObjects(void) {
         DrawBlurs();
         mirrorTextures = 0;
     }
+foreground:
     ClearViewing();
     noClip = 1;
     SetRenderMode();
@@ -410,6 +417,10 @@ void CreateObjects(void) {
     }
     if (UseZMode) {
         UseZMode = 0;
+    }
+    /* g64coopdx: the start screen's panels, over a level (g64title.c). */
+    if (G64TitleOver()) {
+        G64TitlePanelsDraw();
     }
     CleanupAndSendDisplayList(0, 0);
     EndTimer(3);

@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats instances-build instances crossbuild-build crossbuild solosave startscreen forgewindow cheatswindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -607,6 +607,12 @@ solosave: client
 # xdotool). Linux only.
 startscreen: client server
 	python3 tests/rom/startscreen.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
+# The start screen's menu under Xvfb, through a lobby on this machine: every page with a picture, solo and a hosted
+# game left back to the menu, EXIT, and ten rounds of host, solo and join with equal hashes and no growth in memory
+# (needs the ROM and xdotool). Linux only. MENU_SHOTS=DIR keeps the pictures.
+menu: client server
+	python3 tests/rom/menu.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby $(if $(MENU_SHOTS),--shots $(MENU_SHOTS))
 
 # The Forge's edit mode in the window: a player alone with the keyboard and mouse and with a two-stick pad, then a
 # host and a joiner through a local lobby; Linux, under Xvfb (needs the ROM and xdotool).

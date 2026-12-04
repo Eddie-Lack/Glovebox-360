@@ -20,6 +20,8 @@ void g64_pause_draw(SDL_Window *window);
 /* The game's own title screen behind the start screen (platform.c): runs its frames for the time that has passed
    and draws the newest one into the window. */
 void g64_title_frame(SDL_Window *window);
+/* The level that the start screen shows behind its page (platform.c), or -1 for the title's own scene. */
+void g64_backdrop(int level);
 /* The controller's d-pad (or stick), A (or Start) and B as the game reads them: the G64_PAD bits that are held. */
 int g64_title_pad(void);
 #define G64_PAD_UP 1

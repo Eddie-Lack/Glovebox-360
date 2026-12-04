@@ -153,6 +153,7 @@ extern PTR32(Gfx) overlay_dl_next;
 extern Gfx overlay_dl[];
 extern Gfx overlay_dl2[];
 Gfx *G64TitleTextStart(s32 buffer);
+s32 G64TitleOver(void);
 extern s32 dispFrameCount;
 extern Dynamic dynamic[2];
 extern MESG32 tlistPointers[2][10];
@@ -888,7 +889,10 @@ void GraphicsStep(void) {
     }
     InitDisplayLists();
     ClearZBuffer();
-    ClearFrameBuffer();
+    /* g64coopdx: the start screen over a level (G64TitleOver) keeps the level's picture. */
+    if (!G64TitleOver()) {
+        ClearFrameBuffer();
+    }
     CleanupAndSendDisplayList(0, 0);
     if (gfxIsDrawing || onlyDrawBackdrops) {
         EndTimer(1);
@@ -904,7 +908,9 @@ void GraphicsStep(void) {
         if (port_draw_mark_hook != NULL) {
             port_draw_mark_hook(PORT_DRAW_SKY, NULL);
         }
-        PrintBackdrops();
+        if (!G64TitleOver()) {
+            PrintBackdrops();
+        }
         CleanupAndSendDisplayList(1, 0);
         EndTimer(1);
         if (!onlyDrawBackdrops) {

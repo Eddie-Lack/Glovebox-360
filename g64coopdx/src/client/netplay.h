@@ -185,6 +185,13 @@ int netplay_me(void);
 const char *netplay_player_name(int p);
 /* Player p's name as the program shows it: the name they typed, or "Player N" with their number (N from 1). */
 const char *netplay_display_name(int p);
+/* The other players of the last online game, by the names they had at its end (netplay_end): how many, and each one's
+   name. Empty before the first game. */
+int netplay_last_count(void);
+const char *netplay_last_name(int i);
+/* While a game waits for its players: the names of those who are in. A host knows every name, a joiner only its own.
+   Returns how many it put in names. */
+int netplay_wait_roster(const char **names, int max);
 /* 1 when player p is in the game now. Places of the game that nobody has taken, and players who left, are not. */
 int netplay_player_present(int p);
 /* The host starts the game now, with the players who are in; others join the running game while it has places.

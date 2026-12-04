@@ -13,7 +13,7 @@ Four rounds. In the first two a host and a joiner meet on the start screen:
 2. The joiner types its name with the controller's steps and the room code with stray letters (G64_LAUNCHER_KEYS),
    and joins. The host leaves (WEEMITT_QUIT_FRAMES). The joiner must learn it at once, from the host's goodbye, not
    after the 10 seconds in which a silent host counts as gone.
-3. A pack alone, from HOST GAME and with --try-pack: the game starts in the pack's level. QUIT ends the program.
+3. A pack alone, from HOST GAME and with --try-pack: the game starts in the pack's level. EXIT ends the program.
 4. One program at a time, and a host and a joiner once:
    - The glove on the start screen must be drawn with the depth buffer. Held still facing front (G64_LAUNCHER_TURN),
      its eyes must show inside its outline. Turned away, the star on its back must show. Without the depth buffer the
@@ -124,10 +124,11 @@ def meet(args, work, display, host_env, join_env, round_name, by_keys=False, joi
         host.stop()
         return None, None
     if by_keys:
-        # A player with a controller: on OPTIONS, NAME, the old name goes, and the controller makes "BB" (A adds an
-        # A, right makes it a B). Then JOIN GAME, and the code typed with stray letters.
-        keys = ["down", "down", "a"] + ["back"] * 6 + ["pa", "pr", "pa", "pr", "b", "up", "a",
-                                                      "t:" + junk_code(m.group(1)), "a"]
+        # A player with a controller: on SETTINGS, PLAYER, NAME, the old name goes, and the controller makes "BB" (A
+        # adds an A, right makes it a B). B twice goes back to the first page. Then MULTIPLAYER, JOIN GAME, and the code
+        # typed with stray letters.
+        keys = ["down", "down", "down", "a", "a"] + ["back"] * 6 + ["pa", "pr", "pa", "pr", "b", "b", "up", "up", "a",
+                                                                    "down", "a", "t:" + junk_code(m.group(1)), "a"]
         joiner = Program(args, work, round_name + "-join", display, dict({"G64_LAUNCHER_KEYS": ",".join(keys)},
                                                                          **join_env), [])
     else:
@@ -250,9 +251,9 @@ def round_two(args, work, display):
 
 def round_three(args, work, display):
     """A pack alone: from HOST GAME (PACK, then SOLO under START), and with --try-pack. The game starts at once in the
-    pack's level. Then QUIT on the first page ends the program."""
+    pack's level. Then EXIT on the first page ends the program."""
     ok = True
-    keys = ["a", "down", "down", "right", "down", "down", "a"]
+    keys = ["down", "a", "a", "down", "down", "right", "down", "down", "a"]
     one = Program(args, work, "three-screen", display, {"G64_LAUNCHER_KEYS": ",".join(keys)}, [])
     two = Program(args, work, "three-try", display, {}, ["--try-pack", "packs/garib-island"])
     try:
@@ -273,7 +274,7 @@ def round_three(args, work, display):
     except subprocess.TimeoutExpired:
         code = None
     three.stop()
-    ok &= check(code == 0, "QUIT on the first page ends the program")
+    ok &= check(code == 0, "EXIT on the first page ends the program")
     return ok
 
 
@@ -291,8 +292,8 @@ def screenshot(pid, display):
     return w, h, parts[3]
 
 
-# The glove's box in a 960x720 window, with the glove at its place right of the bars (g64title.c).
-GLOVE_BOX = (780, 140, 920, 270)
+# The glove's box in a 960x720 window, with the glove at its place above the player's panel (g64title.c).
+GLOVE_BOX = (640, 130, 800, 320)
 
 
 def glove_marks(shot):
@@ -350,8 +351,8 @@ def glove_depth(args, work, display):
 
 def controller_erase(args, work, display):
     """A virtual controller's Z takes the last letter away on the NAME bar: two presses make HOSTY into HOS."""
-    # OPTIONS, then NAME is the chosen bar. Z (the left trigger, SDL axis 4) is pushed twice, later.
-    keys = ["down", "down", "a"]
+    # SETTINGS, PLAYER, then NAME is the chosen bar. Z (the left trigger, SDL axis 4) is pushed twice, later.
+    keys = ["down", "down", "down", "a", "a"]
     one = Program(args, work, "four-erase", display,
                   {"G64_LAUNCHER_KEYS": ",".join(keys), "WEEMITT_VIRTUAL_PADS": "1",
                    "WEEMITT_VIRTUAL_AXIS": "0:4:240:250:300:310"}, ["--launcher", "--name", "HOSTY"])

@@ -86,6 +86,11 @@ void gfx_set_target(unsigned int fbo);
 /* Draws one frame into the target framebuffer (gfx_set_target), which is drawableW x drawableH pixels. With count == 0 it shows
    the last frame again. Swap the window's buffers afterwards. */
 void gfx_draw_frame(const GfxTask *tasks, int count, int drawableW, int drawableH);
+/* The same frame in parts: each part's lists are read when gfx_draw_frame_part runs, so the game's memory may change
+   between two parts. A later part draws over the earlier ones: only the lists' own clears clear it. */
+void gfx_draw_frame_begin(int drawableW, int drawableH);
+void gfx_draw_frame_part(const GfxTask *tasks, int count);
+void gfx_draw_frame_end(void);
 
 /* Reads back the last frame at its own resolution (the frame buffer, without the window's bars), as RGBA rows from
    the top. Sets *w and *h. Returns a buffer the caller frees with free(), or NULL. For tests and screenshots. */

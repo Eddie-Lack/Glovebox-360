@@ -557,12 +557,12 @@ def packs_travel(args, work, display, saved_sample, saved_retail):
                     "the host sends a Forge save of the sample pack, and the joiner plays with it")
     else:
         ok &= check(False, "there is a Forge save of the sample pack")
-    # HOST GAME with each pack on the PACK bar: the start screen knows which one stays on this machine. Its START is
+    # MULTIPLAYER, HOST GAME with each pack on the PACK bar: the start screen knows which one stays on this machine. Its START is
     # gray then, and its name orange.
     for folder, name, stays in (("packs/garib-island", "bar-sample", False), (saved_retail, "bar-retail", True)):
         if not folder:
             continue
-        one = Program(args, work, name, display, {"G64_LAUNCHER_KEYS": "a", "WEEMITT_WINDOW_SIZE": "960x720"},
+        one = Program(args, work, name, display, {"G64_LAUNCHER_KEYS": "down,a,a", "WEEMITT_WINDOW_SIZE": "960x720"},
                       ["--pack", folder])
         try:
             m = one.wait_for(r"start screen: the pack (stays on this machine|can be sent)", 40)
@@ -575,7 +575,7 @@ def packs_travel(args, work, display, saved_sample, saved_retail):
             one.stop()
     if saved_retail:
         # SOLO, the row after the gray START, plays the pack that stays on this machine: Down from PACK skips the gray START.
-        one = Program(args, work, "bar-solo", display, {"G64_LAUNCHER_KEYS": "a,down,down,down,a"},
+        one = Program(args, work, "bar-solo", display, {"G64_LAUNCHER_KEYS": "down,a,a,down,down,down,a"},
                       ["--pack", saved_retail])
         try:
             ok &= check(one.wait_for(r"player 1 of 2, level 0,", 60, "log") is not None,

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""SOLO's save file: the online program plays alone, the game saves, the program quits and starts again.
+"""Solo's save file: the online program plays alone, the game saves, the program quits and starts again.
 
-Each run starts the online program in a window (under Xvfb), picks SOLO on the start screen and plays an input
-script at the file select. The script copies a file with the file select's COPY SLOT, and the game writes its
+Each run starts the online program in a window (under Xvfb), picks SINGLEPLAYER and CONTINUE on the start screen
+and plays an input script at the file select. The script copies a file with the file select's COPY SLOT, and the game writes its
 EEPROM. The test reads the save file after each run.
 
     tests/rom/solosave.py --rom ROM --exe weemitt/build/studio64/weemitt-studio
@@ -73,7 +73,7 @@ class Runner:
         with open(path, "w") as f:
             f.write(text)
         env = dict(os.environ)
-        env.update({"XDG_DATA_HOME": self.work, "G64_LAUNCHER_KEYS": "down,down,down,a",
+        env.update({"XDG_DATA_HOME": self.work, "G64_LAUNCHER_KEYS": "a,a",
                     "WEEMITT_INPUT_SCRIPT": path, "WEEMITT_QUIT_FRAMES": str(quit_frames),
                     "WEEMITT_WINDOW_SIZE": "640x480", "SDL_AUDIODRIVER": "dummy", "WINEDEBUG": "-all"})
         cmd = [self.args.exe, "--rom", self.args.rom]
