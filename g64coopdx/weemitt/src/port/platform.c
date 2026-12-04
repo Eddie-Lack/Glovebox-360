@@ -957,16 +957,17 @@ typedef struct {
 static Backdrop backdrops[BACKDROPS];
 /* Each level's camera: its height above the glove's place, the slope it looks down at (0 is level), its first turn
    (radians) and the radius it drifts on. It turns BACKDROP_TURN radians a second. A level with an orbit circles the
-   glove's place at that distance instead, and looks at it. */
+   glove's place at that distance instead, and looks at it. A level with a sway does not turn all the way round: it
+   looks from side to side, up to that many radians either side of its first turn. */
 #define BACKDROP_TURN 0.08f
 typedef struct {
     int level;
-    float height, slope, turn, drift, orbit;
+    float height, slope, turn, drift, orbit, sway;
 } BackdropView;
 static const BackdropView backdropViews[] = {
-    {10, 220.0f, 0.50f, 0.0f, 60.0f},  /* Atlantis 1 */
+    {10, 220.0f, 0.50f, 2.05f, 60.0f, 0.0f, 0.30f}, /* Atlantis 1: the beach */
     {15, 220.0f, 0.50f, 0.0f, 60.0f},  /* Carnival 1 */
-    {22, 260.0f, 0.80f, 0.0f, 60.0f},  /* Pirates 3 */
+    {22, 250.0f, 0.0f, 0.0f, 0.0f, 420.0f}, /* Pirates 3: the walkways */
     {25, 350.0f, 0.70f, 3.1f, 60.0f},  /* Prehistoric 1 */
     {30, 150.0f, 0.0f, 0.0f, 0.0f, 420.0f}, /* Fear 1 */
     {35, 350.0f, 0.60f, 0.0f, 40.0f},  /* Space 1 */
@@ -1073,7 +1074,8 @@ static int backdrop_draw(void) {
     {
         const BackdropView *v = backdrop_view(b->level);
         float drift = (float)(backdropTime * 0.05);
-        a = v->turn + (float)(backdropTime * BACKDROP_TURN);
+        a = v->sway > 0.0f ? v->turn + v->sway * sinf((float)(backdropTime * BACKDROP_TURN))
+                           : v->turn + (float)(backdropTime * BACKDROP_TURN);
         eye[0] = b->at[0] + v->drift * sinf(drift);
         eye[1] = b->at[1] + v->height;
         eye[2] = b->at[2] + v->drift * cosf(drift);
