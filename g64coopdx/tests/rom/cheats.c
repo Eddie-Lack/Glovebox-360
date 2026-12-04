@@ -180,6 +180,8 @@ static void start(Engine *e, const void *boot, int players, unsigned members, in
     now = 0;
     still = 0;
     host = g64_ihost_new_with(e, boot, players, members, none, level, DEADLINE, host_send, NULL);
+    if (host)
+        g64_ihost_set_edit(host, 1);
     for (p = 0; p < PLAYERS; p++) {
         ids[p] = p;
         player[p] = NULL;

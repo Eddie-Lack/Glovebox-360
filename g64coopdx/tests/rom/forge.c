@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/client/canvas.h"
 #include "../../src/client/forge.h"
 #include "../../src/client/forgegame.h"
 #include "../../src/client/forgelev.h"
@@ -36,6 +37,10 @@
 int G64PlayerPosition(int player, float *x, float *y, float *z);
 int G64LevelUnplayable(void);
 int G64Level(void);
+int G64SongNow(void);
+int G64LevelSong(int num, int song);
+void G64SetCanvas(int on, unsigned seed);
+int G64ViewCamera(float pos[3], float target[3]);
 
 /* A level with every kind of object: enum Level's PIRATES3 (weemitt/include/enums.h). */
 enum { LEVEL = 22 };
@@ -235,6 +240,9 @@ static void start(Engine *e, const void *boot, int players, unsigned members, in
     count = 0;
     now = 0;
     host = g64_ihost_new_with(e, boot, players, members, none, level, DEADLINE, host_send, NULL);
+    /* The level editor's game: edit mode is on (a multiplayer game's is off, no_edit_mode). */
+    if (host)
+        g64_ihost_set_edit(host, 1);
     for (p = 0; p < PLAYERS; p++) {
         ids[p] = p;
         editing[p] = 0;
@@ -530,6 +538,197 @@ static void alone(Engine *e, const void *boot) {
               g64_ihost_hash_mismatches(host) == 0,
           what);
     stop();
+}
+
+/* A multiplayer game has no edit mode: the host refuses a joiner's enter and every edit, and the game never sees
+   them. */
+static void no_edit_mode(Engine *e, const void *boot) {
+    G64ForgeObject o, after;
+    float pos[3];
+    int ok;
+    start(e, boot, 2, 3u, LEVEL);
+    check(host && player[0] && player[1], "two players start a multiplayer game in Pirates 3");
+    if (!host || !player[0] || !player[1])
+        return;
+    g64_ihost_set_edit(host, 0);
+    run(300);
+    forge[1].enterResult = -1;
+    g64_forge_client_enter(&forge[1]);
+    settle(1);
+    check(forge[1].enterResult == G64_FORGE_REFUSED && parked(0, 1, pos) == 0 && parked(1, 1, pos) == 0,
+          "without the editor's flag the host refuses a joiner's enter, and their glove stays in play");
+    /* A move sent as though the player were editing: refused too, and the object stays. */
+    ok = pick(1, G64_FORGE_PLATFORM, 0, G64_FORGE_PATH, &o);
+    if (ok) {
+        float to[3] = {o.anchor[0] + 300.0f, o.anchor[1], o.anchor[2]};
+        uint8_t m[G64_FORGE_MSG_MAX];
+        g64_forge_msg msg;
+        memset(&msg, 0, sizeof msg);
+        msg.instance = (uint8_t)g64_iclient_instance(player[1]);
+        msg.seq = 40000;
+        msg.edit.op = G64_FORGE_MOVE;
+        msg.edit.ref = o.ref;
+        memcpy(msg.edit.v, to, sizeof to);
+        g64_iclient_forge_send(player[1], m, g64_write_forge(m, &msg));
+        run(60);
+        ok = find(0, o.ref, &after) && memcmp(after.anchor, o.anchor, sizeof o.anchor) == 0 && find(1, o.ref, &after) &&
+             memcmp(after.anchor, o.anchor, sizeof o.anchor) == 0;
+    }
+    check(ok, "a move without the editor's flag changes nothing on any machine");
+    run(200);
+    check(g64_iclient_desyncs(player[0]) == 0 && g64_iclient_desyncs(player[1]) == 0 &&
+              g64_ihost_hash_matches(host) > 20 && g64_ihost_hash_mismatches(host) == 0,
+          "without edit mode: no desyncs and no hash mismatches");
+    stop();
+}
+
+/* The kinds of the objects in player p's game. */
+static void kinds(int p, int count[4]) {
+    int n, i;
+    memset(count, 0, 4 * sizeof count[0]);
+    rb_engine_game_enter(g64_iclient_game(player[p]));
+    n = G64ForgeObjects(objects, MAX_OBJECTS);
+    for (i = 0; i < n; i++)
+        if (objects[i].kind < 4)
+            count[objects[i].kind]++;
+}
+
+/* The level editor's canvas: level 38 without its boss, from the ROM's own file, with another level's song. It plays
+   for a long time with two walking players: no exit, no crash, the glove and the camera move, every machine the same.
+   It saves as a pack that stays on this machine. */
+static void canvas(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    uint8_t *lev = NULL, *with = NULL;
+    size_t levSize = 0, at = 0, n = 0, levAt;
+    const char *why;
+    g64_pack pk;
+    char err[200], what[240];
+    int dropped = 0, count[4], own = -1, song, ok, f, moved = 0, far = 0, bad = 0, level38 = 1;
+    float first[3], pos[3], cam[3], look[3];
+    if (g64_pack_level_from_rom(rom, romSize, G64_CANVAS_LEVEL, &at, &n) != NULL) {
+        check(0, "the canvas: the ROM has level 38");
+        return;
+    }
+    why = g64_canvas_strip(rom + at, n, &lev, &levSize, &dropped);
+    snprintf(what, sizeof what, "the canvas: level 38's file without its boss: %d tokens left out, %u of %u bytes",
+             dropped, (unsigned)levSize, (unsigned)n);
+    check(why == NULL && dropped > 10 && levSize < n, what);
+    if (why)
+        return;
+    {
+        /* Nothing that the strip leaves out is left: no enemy, puzzle, scene or tagged platform. */
+        uint8_t *again = NULL;
+        size_t m = 0;
+        int more = -1;
+        check(g64_canvas_strip(lev, levSize, &again, &m, &more) == NULL && more == 0 && m == levSize,
+              "the canvas: a second strip leaves it as it is");
+        free(again);
+    }
+    ok = g64_pack_make(G64_CANVAS_NAME, G64_CANVAS_LEVEL, lev, levSize, NULL, 0, NULL, 0, NULL, &pk, err, sizeof err) ==
+         0;
+    check(ok && g64_pack_check_strict(&pk, NULL) == NULL && g64_pack_rom_level(&pk, rom, romSize) < 0 &&
+              g64_pack_rom_derived(&pk, rom, romSize) == G64_CANVAS_LEVEL &&
+              g64_pack_may_send(&pk, rom, romSize, NULL, err, sizeof err) != 0,
+          "the canvas passes the strict check, and is made from the ROM's level 38: it never travels");
+    if (ok)
+        g64_pack_free(&pk);
+    /* Level 38 as the ROM has it: the boss's enemies and its own song. */
+    start(e, boot, 1, 1u, G64_CANVAS_LEVEL);
+    run(60);
+    kinds(0, count);
+    rb_engine_game_enter(g64_iclient_game(player[0]));
+    own = G64SongNow();
+    stop();
+    check(count[G64_FORGE_ENEMY] >= 1, "level 38 as the ROM has it has the boss's enemies");
+    /* The canvas in level 38's place, after the ROM's bytes, with the seed 7. */
+    levAt = (romSize + 15) & ~(size_t)15;
+    with = malloc(levAt + levSize);
+    if (!with) {
+        free(lev);
+        return;
+    }
+    memcpy(with, rom, romSize);
+    memset(with + romSize, 0, levAt - romSize);
+    memcpy(with + levAt, lev, levSize);
+    engine_load(e, boot);
+    engine_set_rom(e, with, (unsigned long)(levAt + levSize));
+    g64_instances_pack(G64_CANVAS_LEVEL, (unsigned)levAt, (unsigned)levSize);
+    g64_instances_canvas(1, 7);
+    start(e, boot, 2, 3u, G64_CANVAS_LEVEL);
+    run(60);
+    kinds(0, count);
+    rb_engine_game_enter(g64_iclient_game(player[0]));
+    song = G64SongNow();
+    snprintf(what, sizeof what, "the canvas has no enemy (%d), and plays song %d, not level 38's own %d",
+             count[G64_FORGE_ENEMY], song, own);
+    check(count[G64_FORGE_ENEMY] == 0 && song != own && song == G64LevelSong(G64_CANVAS_LEVEL, own), what);
+    G64PlayerPosition(0, &first[0], &first[1], &first[2]);
+    /* Two players walk for a minute and a half of the game. */
+    for (f = 0; f < 5400; f++) {
+        frame();
+        if (f % 30 != 0)
+            continue;
+        rb_engine_game_enter(g64_iclient_game(player[0]));
+        level38 &= G64Level() == G64_CANVAS_LEVEL && !G64LevelUnplayable();
+        G64PlayerPosition(0, &pos[0], &pos[1], &pos[2]);
+        G64ViewCamera(cam, look);
+        if (fabsf(pos[0] - first[0]) + fabsf(pos[2] - first[2]) > 200.0f)
+            moved = 1;
+        if (!(cam[0] == cam[0] && cam[1] == cam[1] && cam[2] == cam[2]))
+            bad++;
+        else if (fabsf(cam[0] - pos[0]) + fabsf(cam[1] - pos[1]) + fabsf(cam[2] - pos[2]) > 3000.0f)
+            far++;
+    }
+    snprintf(what, sizeof what, "the canvas plays 5400 frames in level 38: the glove walks (%d), the camera follows "
+             "it (%d frames far, %d not numbers)", moved, far, bad);
+    check(level38 && moved && far == 0 && bad == 0, what);
+    snprintf(what, sizeof what, "the canvas: %u desyncs, %u hash checks, %u mismatches",
+             g64_iclient_desyncs(player[0]) + g64_iclient_desyncs(player[1]), g64_ihost_hash_matches(host),
+             g64_ihost_hash_mismatches(host));
+    check(g64_iclient_desyncs(player[0]) == 0 && g64_iclient_desyncs(player[1]) == 0 &&
+              g64_ihost_hash_matches(host) > 100 && g64_ihost_hash_mismatches(host) == 0,
+          what);
+    /* The canvas, saved with an edit, as forge_save does: a pack that stays on this machine. */
+    check(enter_edit(1), "the canvas: a player goes into edit mode");
+    {
+        static G64ForgeObject all[MAX_OBJECTS];
+        static G64ForgeChoice choices[4096];
+        uint8_t *out = NULL;
+        size_t outSize = 0;
+        int m, i, changes = 0, added = 0, k;
+        rb_engine_game_enter(g64_iclient_game(player[1]));
+        G64PlayerPosition(0, &pos[0], &pos[1], &pos[2]);
+        for (k = 0; k < 4 && !added; k++) {
+            m = G64ForgePalette(k, choices, 4096);
+            for (i = 0; i < m && !added; i++)
+                if (choices[i].fits) {
+                    float there[3] = {pos[0] + 100.0f, pos[1] + 50.0f, pos[2]};
+                    rb_engine_game_enter(g64_iclient_game(player[1]));
+                    added = G64ForgeAdd(1, choices[i].what, there[0], there[1], there[2]) > 0;
+                }
+        }
+        rb_engine_game_enter(g64_iclient_game(player[1]));
+        m = G64ForgeAll(all, MAX_OBJECTS);
+        why = g64_forge_level_write(lev, levSize, all, m, G64ForgeTokens, &out, &outSize, &changes);
+        ok = why == NULL && g64_pack_make("Canvas test", G64_CANVAS_LEVEL, out, outSize, NULL, 0, NULL, 0, NULL, &pk,
+                                          err, sizeof err) == 0;
+        snprintf(what, sizeof what, "the canvas saves as a pack (%d added, %d changes%s%s): made from the ROM's "
+                 "level 38, it never travels", added, changes, why ? ": " : "", why ? why : "");
+        check(ok && added && changes >= 1 && g64_pack_rom_derived(&pk, rom, romSize) == G64_CANVAS_LEVEL &&
+                  g64_pack_may_send(&pk, rom, romSize, NULL, err, sizeof err) != 0,
+              what);
+        if (ok)
+            g64_pack_free(&pk);
+        free(out);
+    }
+    stop();
+    g64_instances_canvas(0, 0);
+    G64SetCanvas(0, 0);
+    g64_instances_pack(-1, 0, 0);
+    engine_set_rom(e, rom, romSize);
+    free(with);
+    free(lev);
 }
 
 /* 1 when the object is among those an edit may pick, in player p's game. */
@@ -1839,6 +2038,10 @@ int main(int argc, char **argv) {
         printf("%s the Forge's palette, levels %d to %d\n", failed ? "FAIL" : "ok  ", atoi(argv[3]), atoi(argv[4]));
         return failed;
     }
+    if (argc > 2 && !strcmp(argv[2], "canvas")) {
+        canvas(e, boot);
+        return failed;
+    }
     if (argc > 2 && !strcmp(argv[2], "safety")) {
         safety(e, boot);
         travel(e, boot);
@@ -1850,6 +2053,8 @@ int main(int argc, char **argv) {
     saving(e, boot);
     safety(e, boot);
     travel(e, boot);
+    no_edit_mode(e, boot);
+    canvas(e, boot);
     printf("%s the Forge's edits keep the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);

@@ -209,6 +209,14 @@ extern int g64OneWorld;
 static int oneWorldRule;
 
 void g64_instances_any_ball(int on) { anyBallRule = on != 0; }
+/* The level editor's canvas and the session's seed (weemitt's g64forge.c, G64SetCanvas). */
+void G64SetCanvas(int on, unsigned seed);
+static int canvasRule;
+static uint32_t canvasSeed;
+void g64_instances_canvas(int on, uint32_t seed) {
+    canvasRule = on != 0;
+    canvasSeed = seed;
+}
 void g64_instances_one_world(int on) { oneWorldRule = on != 0; }
 
 /* The session's level pack (weemitt's g64players.c, G64SetPack). */
@@ -261,6 +269,7 @@ static void build_setup(void *ctx) {
     g64Online = 1;
     g64AnyBall = anyBallRule;
     g64OneWorld = oneWorldRule;
+    G64SetCanvas(canvasRule, canvasSeed);
     G64SetPack(packLevel, packRom, packSize);
     G64SetPackScript(packScriptRom, packScriptSize);
     G64SetPackModels(packTexRom, packTexSize, packObjRom, packObjSize);
@@ -350,6 +359,7 @@ struct g64_ihost {
     int level; /* the session's first level: a player who joins later starts there */
     uint32_t cheats;  /* the session's held cheats (cheats.h, G64_CHEAT_HELD) */
     int cheats_open;  /* every player may use the cheats */
+    int edit;         /* players may use the Forge's edit mode (g64_ihost_set_edit) */
     uint8_t cheat_last[RB_MAX_PLAYERS]; /* the number of each player's last cheat request, or 0 */
     uint32_t colors[16][2]; /* every player's colors now */
     uint32_t deadline;
@@ -1041,6 +1051,8 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
 }
 
 unsigned g64_ihost_cheats(const g64_ihost *h) { return h->cheats; }
+void g64_ihost_set_edit(g64_ihost *h, int on) { h->edit = on != 0; }
+int g64_ihost_edit(const g64_ihost *h) { return h->edit; }
 int g64_ihost_cheats_open(const g64_ihost *h) { return h->cheats_open; }
 
 int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
@@ -1072,6 +1084,17 @@ int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
         if (s < 0 || h->inst[s].id != m.instance)
             return 0;
         in = &h->inst[s];
+        /* Only the level editor's game has edit mode: elsewhere every edit, the enter too, is refused here, and
+           nothing of it reaches a game. */
+        if (!h->edit) {
+            g64_forge_ack a;
+            memset(&a, 0, sizeof a);
+            a.instance = m.instance;
+            a.seq = m.seq;
+            a.result = G64_FORGE_REFUSED;
+            h->send(h->user, from, d, g64_write_forge_ack(d, &a));
+            return 0;
+        }
         if (!in->forge)
             in->forge = g64_forge_host_new(in->id);
         if (in->forge && g64_forge_host_receive(in->forge, from, &m, &reply))

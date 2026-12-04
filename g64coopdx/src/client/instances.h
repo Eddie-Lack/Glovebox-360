@@ -61,6 +61,10 @@ void g64_instances_any_ball(int on);
  * Every machine of a session must set the same before its first game is built. The host tells every instance which
  * world the session is in, as an event on a confirmed frame. */
 void g64_instances_one_world(int on);
+/* The level editor's canvas for every game that is built from now on (canvas.h): level 38 plays another level's
+ * song, chosen by seed, the session's (session.h). Its level file comes as a pack's (g64_instances_pack). Every
+ * machine of a session must set the same before its first game is built. */
+void g64_instances_canvas(int on, uint32_t seed);
 /* The session's level pack for every game that is built from now on: its level file takes the place of level's,
  * and is size bytes at offset rom of the ROM buffer, after the ROM's own bytes (engine_set_rom). A size of 0 means
  * no pack. Every machine of a session must set the same before its first game is built. */
@@ -83,6 +87,11 @@ void g64_instances_pack_retail(int first, const unsigned char *tex, int numTex, 
 g64_ihost *g64_ihost_new_with(Engine *e, const void *boot, int players, unsigned members,
                               const uint32_t colors[16][2], int level, uint32_t deadline, g64_isend_fn send,
                               void *user);
+/* The level editor's rule: players may use the Forge's edit mode (1), or not (0, the default). The host's
+ * session flag G64_FLAG_EDIT sets it. Without it the host refuses every Forge message, the enter too: a joiner can't
+ * turn edit mode on. */
+void g64_ihost_set_edit(g64_ihost *h, int on);
+int g64_ihost_edit(const g64_ihost *h);
 /* Player p's colors from now on. Every running instance gets them as an event on a confirmed frame, and every new
  * instance starts with them. */
 void g64_ihost_set_colors(g64_ihost *h, int p, uint32_t glove, uint32_t ball);
