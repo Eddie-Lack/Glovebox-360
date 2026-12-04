@@ -3337,8 +3337,8 @@ menu_again:
             if (editor) {
                 /* The level editor: a game on this machine alone, at once, with edit mode on. The pack's level with
                    --try-pack, a level of the game with --edit-level, or the canvas. */
-                r = netplay_start_editor(opt.netTryPack ? netplay_pack_level() : opt.netEditLevel, opt.netCanvas, NULL,
-                                         relay, port_rom, port_rom_size, err, sizeof err);
+                r = netplay_start_editor(opt.netEditLevel, opt.netCanvas, opt.netTryPack ? opt.netPack : NULL, relay,
+                                         port_rom, port_rom_size, err, sizeof err);
                 while (r == 0 && (r = netplay_poll()) == 0) {
                     SDL_Delay(1);
                 }
