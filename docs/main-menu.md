@@ -44,11 +44,43 @@ Nothing tears a game down. The work goes in this order.
 5. **Singleplayer with tools.** Done. A one-player session that starts from a save slot and writes its progress back to
    it. Level select and the cheats, with the online game's rules: a death takes no life, and an exit has no end
    screen. Vanilla SOLO and CHOSIS stay.
-6. **Mods.** List, choose, delete and check packs, downloads and the editor's saves. Glovebox's Export level pack
-   learns to write a turned platform. Several packs in one game is later work: today a game has one pack.
+6. **Mods.** The game's part is done: list, choose, delete and check packs, downloads and the editor's saves.
+   Glovebox's Export level pack learns to write a turned platform. Several packs in one game is later work: today a
+   game has one pack.
 7. **Live backgrounds.** Done. Each background level is built once from the power-on state and kept as a saved state.
    A scripted camera flies through it, with the game's sound off. The menu is drawn over the picture. The intro's
    fly-through has its own level, so it can't be reused for other levels.
+
+## What was built (stage 6, the game's part)
+
+- **A pack's page.** A on a pack on MODS opens its page. A on NONE still takes the choice away. The page's heading is
+  the pack's name. Its panel shows FROM (FOLDER, DOWNLOADED or SAVED), LEVEL, GAME DATA (YES for a pack made from a
+  level of the ROM), CHECK once checked, and CHOSEN for the chosen pack.
+- **The bars.** CHOOSE chooses the pack for HOST GAME and goes back to MODS on its row; its value is CHOSEN for the
+  chosen pack. PLAY plays it alone, as LOAD PACK does. EDIT opens it in the level editor, as EDIT PACK does; it is
+  gray for a level the editor doesn't open. CHECK and DELETE are below. B goes back to MODS on the pack's row.
+- **CHECK.** The checks a host runs before it offers a pack (`netplay_check_pack`, g64coopdx/src/client/netplay.c):
+  the files and models.bin's bank check, the level file's structure, the object ids against the level's banks, the
+  retail banks' sprites, and models.bin's rules that need the ROM. It reads the pack into a copy of its own: the
+  chosen pack stays. The bar's value is OK, or the failed check's name: FILES, SCRIPT, LEVEL FILE, OBJECTS, SPRITES,
+  MODELS or ROM. A red note gives the reason, as a start's error is shown. The pack's row on MODS shows the result
+  too: its letters get smaller instead of being cut.
+- **DELETE.** It asks DELETE? with YES and NO, and NO is chosen first. YES removes the pack's folder
+  (`g64_pack_delete`, g64coopdx/src/client/packdir.h). Deleting the chosen pack sets the choice to NONE, and the choice
+  isn't kept for the next start.
+- **Who may delete.** Only the player's own packs: those directly in `packs` in the settings folder (downloads and the
+  Forge's saves). The bar is gray for every other pack, such as the sample pack next to the program. A chosen
+  download or save keeps where it comes from in the list (before, the loaded pack always showed as FOLDER).
+- **The delete's safety.** The pack is named by the packs folder and one folder name, never by a free path. The name
+  is one part of a path: not empty, not `.` or `..`, with no `/`, `\` or `:`, and with no dot or space at its end.
+  The packs folder and the pack's folder must be folders, not links (`lstat` on Linux; on Windows a reparse point,
+  which covers a junction, is refused). Every entry in the pack's folder must be a file. A link or a folder in it
+  stops the delete before anything is removed. The files go first, then the folder, with the wide calls on Windows
+  (`u8_remove`, the new `u8_rmdir`). tests/net/packdir_test.c tests the names, the escapes and the links.
+- **The list stays in sync.** MODS, LOAD PACK, EDIT PACK, MY LEVELS, LEVEL EDITOR and SINGLEPLAYER read the packs
+  again when they open, and so does a delete and the end of a wait (a download may have come in before a failed
+  start). The menu already read them again after each game, so a new save shows. The choice and the checks' results
+  stay with their packs. The packs of each folder are listed in the order of their folders' names.
 
 ## What was built (stage 5)
 
@@ -168,10 +200,11 @@ Nothing tears a game down. The work goes in this order.
 - The score, the lives and the garib counts aren't written back: the session's progress has only the levels and the
   hub.
 - A file's difficulty plays no part in LEVEL SELECT: the online game's rules have no lives.
-- LOAD PACK plays one pack. Several packs in one game is stage 6.
+- LOAD PACK plays one pack. Several packs in one game is later work.
 - The canvas is level 38 for now. A flat canvas with a grid and a death plane is stage 5 of [forge.md](forge.md).
 - Invite needs the relay. Without it, the pause menu's Invite says that the relay didn't answer.
-- MODS chooses a pack. Deleting and checking packs is stage 6.
+- A pack's folder that holds a folder or a link can't be deleted from MODS. The player removes it by hand.
+- CHECK runs when the bar is pressed, and the results are forgotten after a game. A pack isn't checked on its own.
 - JOIN GAME's bar for a listed game is narrower than before: a long title is cut short.
 - Under Xvfb a host's window draws black once a second program's window opens over it. The old start screen does
   the same. The test reads the host's count of players from its log.
