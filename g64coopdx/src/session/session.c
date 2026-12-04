@@ -124,6 +124,7 @@ struct g64_session {
     /* The id of this machine's level pack, or zeros (g64_session_set_pack). */
     uint8_t pack[G64_PACK_ID_SIZE];
     int players, me, level, deadline, flags;
+    uint32_t seed; /* the host's random number for the game (g64_session_set_seed) */
     uint32_t lastSend, lastPing;
     /* The host: players 1 .. players - 1. A joiner: peer 0 is the host. */
     peer peers[G64_SESSION_MAX_PLAYERS];
@@ -221,7 +222,7 @@ static void fail(g64_session *g, const char *why) {
 
 g64_session *g64_session_host(net_socket *s, int players, uint32_t rom, int level, int deadline) {
     g64_session *g;
-    if (!s || players < 2 || players > G64_SESSION_MAX_PLAYERS || level < 0 || level > 255 || deadline < 1 ||
+    if (players < 2 || players > G64_SESSION_MAX_PLAYERS || level < 0 || level > 255 || deadline < 1 ||
         deadline > 255)
         return NULL;
     g = calloc(1, sizeof *g);
@@ -270,7 +271,11 @@ void g64_session_free(g64_session *g) {
 }
 
 /* In the clear: a hello, a welcome or a refusal. */
-static void send_bytes(g64_session *g, const net_addr *to, const uint8_t *d, size_t n) { net_send(g->sock, to, d, n); }
+/* A session with no socket (g64_session_host with NULL) sends nothing. */
+static void send_bytes(g64_session *g, const net_addr *to, const uint8_t *d, size_t n) {
+    if (g->sock)
+        net_send(g->sock, to, d, n);
+}
 
 /* Sealed, to a peer whose link is made. */
 static void send_sealed(g64_session *g, peer *q, const uint8_t *d, size_t n) {
@@ -279,7 +284,7 @@ static void send_sealed(g64_session *g, peer *q, const uint8_t *d, size_t n) {
     if (!q->sealed)
         return;
     len = g64_seal_lock(&q->seal, d, n, m, sizeof m);
-    if (len)
+    if (len && g->sock)
         net_send(g->sock, &q->addr, m, len);
 }
 
@@ -290,7 +295,7 @@ static void send_welcome(g64_session *g, int p) {
 }
 
 /* The start's bytes before the players, and for each player: two colors and a name. */
-#define START_HEAD 9
+#define START_HEAD 13
 #define START_EACH (9 + NAME_MAX)
 
 /* On the host: 1 for a player who's in the game now. */
@@ -320,6 +325,7 @@ static void send_start(g64_session *g, int p) {
         members &= ~(1u << p);
     m[5] = (uint8_t)present, m[6] = (uint8_t)(present >> 8);
     m[7] = (uint8_t)members, m[8] = (uint8_t)(members >> 8);
+    put32(m + 9, g->seed);
     for (q = 0; q < g->players; q++) {
         uint8_t *e = m + START_HEAD + START_EACH * q;
         const char *name = q == 0 ? g->name : g->peers[q].name;
@@ -664,6 +670,7 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
                 g->level = d[2];
                 g->deadline = d[3];
                 g->flags = d[4];
+                g->seed = get32(d + 9);
                 g->state = G64_SESSION_STARTED;
             }
         }
@@ -838,7 +845,7 @@ g64_session_state g64_session_poll(g64_session *g, uint32_t now, g64_game_fn on_
     int n, p;
     if (g->state == G64_SESSION_FAILED)
         return g->state;
-    while ((n = net_recv(g->sock, &from, d, sizeof d)) >= 0)
+    while (g->sock && (n = net_recv(g->sock, &from, d, sizeof d)) >= 0)
         g64_session_receive(g, &from, d, (size_t)n, now, on_game, user);
     if (g->host) {
         int joined = 1;
@@ -1212,6 +1219,15 @@ void g64_session_colors(const g64_session *g, int p, uint32_t *glove, uint32_t *
 void g64_session_set_flags(g64_session *g, int flags) {
     if (g->me == 0 && g->state == G64_SESSION_WAITING)
         g->flags = flags & G64_FLAGS_KNOWN;
+}
+uint32_t g64_session_seed(const g64_session *g) { return g->seed; }
+void g64_session_set_seed(g64_session *g, uint32_t seed) {
+    if (g->me == 0 && g->state == G64_SESSION_WAITING)
+        g->seed = seed;
+}
+void g64_session_set_socket(g64_session *g, net_socket *s) {
+    if (g->host)
+        g->sock = s;
 }
 const char *g64_session_error(const g64_session *g) { return g->error; }
 

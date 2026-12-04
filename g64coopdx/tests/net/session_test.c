@@ -246,6 +246,49 @@ static void test_bye(uint32_t *clock) {
 
 /* A game that players join after its start: a host for three starts alone. It has a clock of its own: it runs
    for longer than the main test's players may stay silent. */
+/* The level editor's game: a host with no socket plays alone and sends nothing. Its invite gives it a socket later,
+   and a player joins the running game with the host's flags and seed. */
+static void test_no_socket(uint32_t start) {
+    uint32_t clock = start;
+    char err[128];
+    net_socket *hs, *js;
+    g64_session *h, *j;
+    net_addr to;
+    int i;
+    h = g64_session_host(NULL, 4, ROM, 38, 3);
+    check(h != NULL, "a host may have no socket");
+    if (!h)
+        return;
+    g64_session_set_build(h, BUILD);
+    g64_session_set_flags(h, G64_FLAG_EDIT | G64_FLAG_CANVAS | 0x80);
+    g64_session_set_seed(h, 0xA1B2C3D4u);
+    g64_session_begin(h);
+    check(g64_session_poll(h, clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_joined(h) == 1 &&
+              g64_session_flags(h) == (G64_FLAG_EDIT | G64_FLAG_CANVAS),
+          "a host with no socket starts alone, and keeps only the flags it knows");
+    for (i = 0; i < 100; i++)
+        g64_session_poll(h, clock += 50, NULL, NULL);
+    check(g64_session_poll(h, clock, NULL, NULL) == G64_SESSION_STARTED, "a host with no socket stays started");
+    hs = net_open(0, err, sizeof err);
+    js = net_open(0, err, sizeof err);
+    memset(&to, 0, sizeof to);
+    to.family = 4, to.ip[0] = 127, to.ip[3] = 1, to.port = net_port(hs);
+    g64_session_set_socket(h, hs);
+    j = g64_session_join(js, &to, ROM, "friend");
+    g64_session_set_build(j, BUILD);
+    for (i = 0; i < 150; i++) {
+        clock += 10;
+        g64_session_poll(h, clock, NULL, NULL);
+        g64_session_poll(j, clock, NULL, NULL);
+    }
+    check(g64_session_poll(j, clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_me(j) == 1 &&
+              g64_session_level(j) == 38 && g64_session_flags(j) == (G64_FLAG_EDIT | G64_FLAG_CANVAS) &&
+              g64_session_seed(j) == 0xA1B2C3D4u && g64_session_joined(h) == 2,
+          "once the host has a socket a player joins, with the host's level, flags and seed");
+    g64_session_free(j), g64_session_free(h);
+    net_close(hs), net_close(js);
+}
+
 static void test_join_later(uint32_t start) {
     uint32_t time = start, *clock = &time;
     char err[128];
@@ -465,8 +508,8 @@ static void test_pack(uint32_t *clock) {
     info.levSize = 20000;
     info.scriptSize = 660;
     info.modelsSize = 3000;
-    check(G64_PROTOCOL == 19 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(18, clock),
-          "the protocol is 18, and a hello of protocol 17 is refused");
+    check(G64_PROTOCOL == 20 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(19, clock),
+          "the protocol is 20, and a hello of protocol 19 is refused");
     {
         /* A joiner without the pack, and one with another pack, before the start. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err), *s2 = net_open(0, err, sizeof err);
@@ -547,7 +590,7 @@ static void test_pack(uint32_t *clock) {
            loses the place. A start that comes while the offer is open doesn't count. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err);
         g64_session *host = g64_session_host(hs, 2, ROM, 0, 3), *a;
-        uint8_t want[21] = {0x4A, 7, 7, 7, 1}, start[9 + 25 * 2] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
+        uint8_t want[21] = {0x4A, 7, 7, 7, 1}, start[13 + 25 * 2] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
         int k;
         net_resolve("127.0.0.1", net_port(hs), &hostAddr, err, sizeof err);
         g64_session_set_build(host, BUILD);
@@ -948,6 +991,7 @@ int main(void) {
     test_welcomes(&clock);
     test_bye(&clock);
     test_join_later(clock);
+    test_no_socket(clock);
     /* A joiner who stops answering: the host's game goes on without it. */
     {
         int k;
