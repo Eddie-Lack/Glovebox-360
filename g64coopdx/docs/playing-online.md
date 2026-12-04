@@ -69,6 +69,20 @@ On the start screen:
 | Backspace | | Takes back a letter; on other bars it goes back. It doesn't cancel while the program connects |
 | F11 or Alt+Enter | | Switches between a window and full screen, as in the game. The program keeps the choice |
 
+The mouse works too:
+
+| Mouse | What it does |
+| --- | --- |
+| Move over a bar | Chooses the bar |
+| Left click | Presses the bar. On a bar with - and +, a click left of its text is -, and right of it is + |
+| Right click | Goes back, as B does |
+| Wheel | Scrolls a long list: EDIT LEVEL, MODS, HOST GAME, the open games on JOIN GAME |
+
+While you use the mouse, the game's pointer, the glove beside the chosen bar, follows it, and its fingertip is the
+mouse. A key or the controller sends the pointer back to the bar. The system's pointer is hidden on the start screen,
+but for the Esc menu's windows. A click on a gray bar, on a panel or on nothing does nothing. The mouse chooses a bar
+only when it moves: a mouse that rests leaves your keys' choice alone.
+
 The controller's buttons are the ones you set under Esc, **Settings**, **Controls** ([Controls](#controls)). The
 game's letters have capitals only, so names and titles show in capitals. They keep the letters you typed. A name or
 a title takes only the letters, digits and marks that the game's letters have: `!`, `'`, `*`, `,`, `-`, `.`, `/`,
@@ -408,6 +422,7 @@ A gamepad works as an N64 controller. On the mouse and keyboard:
 | Mouse | | Turns the free camera round your glove; with **FREE CAMERA** off, left and right turn the game's camera with C-left and C-right |
 | Left click | A, or B with the ball | Jumps; with the ball, bounces it |
 | Right click | B, or A with the ball | Points; with the ball, lobs it or slaps it |
+| Wheel | C-down | Brings the camera nearer (away from you) or takes it farther (toward you) |
 | W A S D or arrow keys | Stick | Moves; a diagonal is as fast as a straight move |
 | Left Shift or Z | Z | |
 | Space or Q | L | |
@@ -464,6 +479,12 @@ Each click gives the button the game expects for what your glove does when the c
   right click that you let go within 4 frames (a fifth of a second) gives a short A: a lob. One that you hold
   longer gives A until you let go, and at least 4 frames of it: the glove winds up and slaps when you let go.
 - While you read a tip, a left click is A and a right click is B.
+
+The wheel steps the camera's distance, as C-down does. The game has three distances. Each notch goes one step, and
+the wheel stops at the nearest and the farthest. A notch can take C-down twice: C-down goes round the three steps,
+and the wheel never does. The wheel does nothing while the game's camera can't zoom: in the look-around mode, in the
+game's scenes, while a level holds the camera, and where a level turns the zoom off. Each player has their own
+distance. It works alone, online and in the level editor's play mode. In edit mode the wheel belongs to the Forge.
 
 Your mouse sends nothing of its own over the network. It only presses your controller's buttons. The others get them
 as your normal input.
@@ -608,6 +629,10 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
   frame is gray and the panel shows an hourglass. It begins by itself once the game allows it. Press the button
   again to stop waiting.
 - The fog moves far away in edit mode, and the game's tips and its counts of health, lives and garibs don't show.
+- Many surfaces show from one side only: the game leaves out their back. The Wayroom's level numbers, doorways and
+  many walls vanish when you look from behind. **Back sides** in the panel shows their backs too, see-through. It is
+  on at first and stays as you set it until the program ends. Only your own picture changes, and only in edit mode.
+  The wheel's zoom in play mode and the others' pictures don't change.
 - "Back to checkpoint" does nothing while you edit.
 
 Things to know for now:
