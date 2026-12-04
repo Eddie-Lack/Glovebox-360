@@ -3612,6 +3612,12 @@ menu_again:
                frames run, and the newest one is drawn, blended with the one before. The settings that change the
                logic stay at their defaults. */
             static unsigned titleTick;
+            /* The controller as read for this window frame. Each game frame writes the game's own input into
+               port_buttons and the stick (engine_game.c), and the game never gets Start. A second game frame in
+               this window frame read that input: a held Start looked like a new press, and the pause menu
+               closed as it opened. */
+            unsigned short padButtons = port_buttons;
+            signed char padX = port_stick_x, padY = port_stick_y;
 
             while (acc >= port_game_retraces() / 60.0) {
                 long n;
@@ -3645,9 +3651,9 @@ menu_again:
                                     settings.musicVolume, settings.effectsVolume);
                 /* g64coopdx: the mouse steps once for each game frame. Its clicks take A or B by whether this
                    player's glove held the ball in the frame drawn last; while a tip is read they're A and B. */
-                n = netplay_frame(port_buttons | tapPending
+                n = netplay_frame(padButtons | tapPending
                                       | (mouseHeld ? ml_step(&mouse, netplay_holds_ball(), netplay_tip_lines() > 0) : 0),
-                                  port_stick_x, port_stick_y, tasks, 16);
+                                  padX, padY, tasks, 16);
                 tapPending = 0;
                 if (netplay_quit_requested()) {
                     running = 0;
