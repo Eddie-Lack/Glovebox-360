@@ -3,6 +3,7 @@ PORT_C_BEGIN
 #include "ident.h"
 #include "overlay.h"
 #include "g64players.h"
+#include "g64mods.h"
 #include "texture.h"
 #include "jalloc.h"
 #include "actor.h"
@@ -629,6 +630,8 @@ void PrintSprite(GameSprite *sprite) {
     s32 distInt;
     s32 stepX;
     s32 stepY;
+    s32 tint;
+    u8 envBlue;
 
     if (sprite->tex == NULL || sprite->scaleX == 0 || sprite->scaleY == 0) {
         return;
@@ -680,6 +683,18 @@ void PrintSprite(GameSprite *sprite) {
         gDPSetFogColor(glistp++, fog.r, fog.g, fog.b, (u32)fogLevel);
     }
     gDPSetPrimColor(glistp++, 0, 0, sprite->r, sprite->g, sprite->b, sprite->alpha);
+    /* g64coopdx: a garib that a script colored: the color times the picture, plus the color's blue (g64mods.c). */
+    tint = G64ModsSpriteTint(sprite, &envBlue);
+    if (tint) {
+        gDPSetEnvColor(glistp++, 0, 0, envBlue, 0);
+        if (fog.on) {
+            gDPSetCombineLERP(glistp++, TEXEL0, 0, PRIMITIVE, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0, 0, 0, 0, COMBINED,
+                              0, 0, 0, COMBINED);
+        } else {
+            gDPSetCombineLERP(glistp++, TEXEL0, 0, PRIMITIVE, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0,
+                              PRIMITIVE, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
+        }
+    }
     distInt = dist * fieldOfView;
     // Dividing each argument in its own local makes the ROM compute distInt << 8 twice.
     stepX = distInt << 8;
@@ -688,6 +703,13 @@ void PrintSprite(GameSprite *sprite) {
     stepY /= sprite->scaleY * 33;
     TileRectangle(PORT_OUT(Gfx, &glistp), sprite, sx, sy, depth, stepX, stepY);
     gDPPipeSync(glistp++);
+    if (tint) {
+        if (fog.on) {
+            gDPSetCombineMode(glistp++, G_CC_MODULATEIA_PRIM, G_CC_PASS2);
+        } else {
+            gDPSetCombineMode(glistp++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+        }
+    }
     lastSpriteTex = sprite->tex;
 }
 

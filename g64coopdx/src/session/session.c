@@ -193,6 +193,10 @@ static uint32_t pack_wait(const g64_pack_offer *o) {
 
 /* models.bin's size in an offer: 0 for none, or within its limits. */
 static int models_size_ok(size_t n) { return n == 0 || (n >= G64_PACK_MODELS_MIN && n <= G64_PACK_MODELS_LIMIT); }
+/* A pack has a level file of 8 bytes or more, or none: then it is a script alone, with a script and no models. */
+static int level_sizes_ok(size_t lev, size_t script, size_t models) {
+    return (lev >= 8 && lev <= G64_PACK_LEVEL_LIMIT) || (lev == 0 && script >= 1 && models == 0);
+}
 
 /* A color from the network: the chosen bit, 24 bits of color and a model's number, nothing else. */
 static int valid_color(uint32_t c) { return (c >> 29) == 0 && ((c >> 25) & 0xFu) < G64_MODELS; }
@@ -709,8 +713,8 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
             for (i = 0; i < G64_PACK_ID_SIZE; i++)
                 none &= o.id[i] == 0;
             if (none ? (offer_total(&o) != 0 || n != OFFER_SIZE)
-                     : (o.manifestSize < 1 || o.manifestSize > G64_PACK_MANIFEST_LIMIT || o.levSize < 8 ||
-                        o.levSize > G64_PACK_LEVEL_LIMIT || o.scriptSize > G64_PACK_SCRIPT_LIMIT ||
+                     : (o.manifestSize < 1 || o.manifestSize > G64_PACK_MANIFEST_LIMIT ||
+                        !level_sizes_ok(o.levSize, o.scriptSize, o.modelsSize) || o.scriptSize > G64_PACK_SCRIPT_LIMIT ||
                         !models_size_ok(o.modelsSize) || !o.name[0]))
                 break;
             /* An offer of this machine's own pack isn't one: the hello said which pack it has. */
@@ -1059,7 +1063,7 @@ void g64_session_send_pack(g64_session *g, const g64_pack_offer *info, const uin
     g->packBytes = NULL;
     g->packSend = 1;
     if (info && bytes && info->manifestSize >= 1 && info->manifestSize <= G64_PACK_MANIFEST_LIMIT &&
-        info->levSize >= 8 && info->levSize <= G64_PACK_LEVEL_LIMIT && info->scriptSize <= G64_PACK_SCRIPT_LIMIT &&
+        level_sizes_ok(info->levSize, info->scriptSize, info->modelsSize) && info->scriptSize <= G64_PACK_SCRIPT_LIMIT &&
         models_size_ok(info->modelsSize)) {
         g->packInfo = *info;
         clean_text(g->packInfo.name, sizeof g->packInfo.name, (const uint8_t *)info->name, G64_PACK_NAME_MAX);

@@ -194,6 +194,38 @@ Nothing tears a game down. The work goes in this order.
 - **The cost.** About 7.2 to 7.5 MB and 22 to 65 ms for each level, the first time its page shows. Six levels are
   44 MB.
 
+## Game modes: Flood and Clones
+
+Two game modes, written from scratch as packs of a script alone (`g64coopdx/packs/flood`, `g64coopdx/packs/clones`).
+A pack of a script alone has no level of its own: its `pack.txt` names no level, and its script plays in the game's
+own levels. MODS shows ALL LEVELS as its level. g64coopdx/docs/playing-online.md ("Game modes") says how the modes
+play, and g64coopdx/docs/scripts.md ("Calls for game modes") lists the new script calls.
+
+- **The game's part** (`g64mods.c`): a flat surface of water or lava drawn over the whole level, the level's exits
+  held shut, up to 64 clones that follow a player's path, the garibs' state and color, a kill, and a glove sent back
+  to the level's start. Their state is part of the hash that machines compare. Rollbacks take it back.
+- **Flood.** The flood rises from 150 below the start to just below the exit. A glove under it dies. A death drops
+  the flood to 150 below that player's checkpoint, 150 deeper for each death there. All players in a level share
+  one flood.
+- **Clones.** Each player has three clones, 4, 7 and 10 seconds behind. A clone's touch kills its own player. 6
+  purple garibs at most, picked with the script's seeded random numbers. Taking all of them removes every clone and
+  opens the exit. 3 lives per level; with none left, the player starts the level again with 3 lives.
+- **Tests.** `make mods` (tests/rom/mods.c) plays both with two players over a lossy network.
+
+### Open questions for the owner
+
+| Question | Today |
+| --- | --- |
+| Which levels get a flood | 8 levels that climb from the start to the exit: Atlantis 1 and 2, Carnival 1, Pirates 2 (water); Prehistoric 3, Fear 2 and 3, Space 3 (lava). The others play as usual |
+| How fast each flood rises | 2200 to 3400 frames (about 2 to 3 minutes) from the start to the exit, after 10 seconds. Not tuned by play |
+| What a death under the flood does | The glove goes back to its checkpoint, and the flood drops below it. Another choice: the player leaves the level |
+| How a flood is drawn | A flat grid of our own, colored and pulsing. The Prehistoric bonus's death plane is a turning cylinder in that level's own banks: it can't be used in other levels |
+| What happens when a player's lives run out in Clones | The player starts the level again from its start, with 3 lives. Another choice: back to the hub |
+| Whose path the clones follow | Each player's own clones follow that player and touch only that player |
+| Purple garibs | Shared: anyone can take them, and the clones go for everyone when all are taken |
+| Clones at the start | They start once the glove has moved a few steps from where it came into play |
+| Clones' look | The glove's model, dark purple. The legs keep their own colors |
+
 ## What is left
 
 - LEVEL SELECT starts at the level's start. It has no checkpoint picker.

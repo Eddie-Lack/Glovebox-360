@@ -74,10 +74,12 @@ int g64_pack_parse_manifest(const uint8_t *d, size_t n, g64_pack *out) {
             return -1;
         at = end + 1;
     }
-    if (seen != 7)
+    /* format and name are needed. A pack without level= has no level file: its script plays in the game's own
+       levels. */
+    if ((seen & 3) != 3)
         return -1;
     memcpy(out->name, p.name, sizeof out->name);
-    out->level = p.level;
+    out->level = (seen & 4) ? p.level : -1;
     return 0;
 }
 
@@ -170,7 +172,8 @@ void g64_pack_make_id(const uint8_t *manifest, size_t manifestSize, const uint8_
     crypto_blake2b_init(&ctx, sizeof hash);
     crypto_blake2b_update(&ctx, (const uint8_t *)head, sizeof head);
     hash_file(&ctx, "pack.txt", manifest, manifestSize);
-    hash_file(&ctx, "level.lev", lev, levSize);
+    if (lev)
+        hash_file(&ctx, "level.lev", lev, levSize);
     if (script)
         hash_file(&ctx, "script.lua", script, scriptSize);
     if (models)
@@ -240,7 +243,18 @@ int g64_pack_from_bytes(const uint8_t *manifest, size_t manifestSize, const uint
         snprintf(err, errSize, "the level pack's pack.txt isn't as it must be (format=1, name=, level=)");
         return -1;
     }
-    if (g64_pack_check_level(lev, levSize) != 0) {
+    if (out->level < 0) {
+        /* A pack of a script alone: no level file and no models, which only a level of the pack's own places. */
+        if (lev || levSize || models || !script) {
+            memset(out, 0, sizeof *out);
+            out->level = -1;
+            snprintf(err, errSize,
+                     lev || levSize ? "the level pack has a level.lev, but its pack.txt names no level"
+                     : models       ? "the level pack has a models.bin, but no level"
+                                    : "the level pack has neither a level nor a script");
+            return -1;
+        }
+    } else if (g64_pack_check_level(lev, levSize) != 0) {
         memset(out, 0, sizeof *out);
         out->level = -1;
         snprintf(err, errSize, "the level pack has no level.lev, or it isn't a level file");
@@ -263,7 +277,7 @@ int g64_pack_from_bytes(const uint8_t *manifest, size_t manifestSize, const uint
             return -1;
         }
     }
-    if (strict) {
+    if (strict && lev) {
         size_t at = 0;
         const char *why = g64_lev_check(lev, levSize, NULL, NULL, &at);
         if (why) {
@@ -275,8 +289,10 @@ int g64_pack_from_bytes(const uint8_t *manifest, size_t manifestSize, const uint
     }
     out->manifest = copy_bytes(manifest, manifestSize);
     out->manifestSize = manifestSize;
-    out->lev = copy_bytes(lev, levSize);
-    out->levSize = levSize;
+    if (lev) {
+        out->lev = copy_bytes(lev, levSize);
+        out->levSize = levSize;
+    }
     if (script) {
         out->script = copy_bytes(script, scriptSize);
         out->scriptSize = scriptSize;
@@ -286,7 +302,7 @@ int g64_pack_from_bytes(const uint8_t *manifest, size_t manifestSize, const uint
         out->modelsSize = modelsSize;
         out->modelsInfo = info;
     }
-    if (!out->manifest || !out->lev || (script && !out->script) || (models && !out->models)) {
+    if (!out->manifest || (lev && !out->lev) || (script && !out->script) || (models && !out->models)) {
         g64_pack_free(out);
         snprintf(err, errSize, "no memory for the level pack");
         return -1;
@@ -299,13 +315,14 @@ uint8_t *g64_pack_blob(const g64_pack *p, size_t *size) {
     size_t n = p->manifestSize + p->levSize + p->scriptSize + p->modelsSize;
     uint8_t *b;
     *size = 0;
-    if (!p->manifest || !p->lev || n == 0)
+    if (!p->manifest || n == 0)
         return NULL;
     b = (uint8_t *)malloc(n);
     if (!b)
         return NULL;
     memcpy(b, p->manifest, p->manifestSize);
-    memcpy(b + p->manifestSize, p->lev, p->levSize);
+    if (p->lev)
+        memcpy(b + p->manifestSize, p->lev, p->levSize);
     if (p->script)
         memcpy(b + p->manifestSize + p->levSize, p->script, p->scriptSize);
     if (p->models)
@@ -327,7 +344,7 @@ int g64_pack_from_blob(const uint8_t *blob, size_t n, size_t manifestSize, size_
         return -1;
     }
     /* A part of size 0 is a part the pack lacks: g64_pack_from_bytes takes NULL for it. */
-    return g64_pack_from_bytes(blob, manifestSize, blob + manifestSize, levSize,
+    return g64_pack_from_bytes(blob, manifestSize, levSize ? blob + manifestSize : NULL, levSize,
                                scriptSize ? blob + manifestSize + levSize : NULL, scriptSize,
                                modelsSize ? blob + manifestSize + levSize + scriptSize : NULL, modelsSize, banks,
                                strict, out, err, errSize);
@@ -357,10 +374,13 @@ int g64_pack_may_send(const g64_pack *p, const uint8_t *rom, size_t romSize, con
     const char *why;
     size_t at = 0;
     int num;
-    if (!p->lev) {
+    if (!p->manifest) {
         snprintf(err, errSize, "there's no pack");
         return -1;
     }
+    /* A pack of a script alone holds no level: its script was checked when it was read. */
+    if (!p->lev)
+        return 0;
     num = g64_pack_rom_level(p, rom, romSize);
     if (num >= 0) {
         snprintf(err, errSize, "the pack's level is level %d of the ROM", num);
@@ -419,9 +439,9 @@ int g64_pack_load(const char *dir, const g64_pack_banks *banks, g64_pack *out, c
         snprintf(err, errSize, "the level pack has no pack.txt, or it is too long");
         return -1;
     }
-    lev = read_file(dir, "level.lev", G64_PACK_LEVEL_MAX, &levSize);
-    if (!lev) {
-        snprintf(err, errSize, "the level pack has no level.lev, or it isn't a level file");
+    if (read_optional(dir, "level.lev", G64_PACK_LEVEL_MAX, &lev, &levSize) != 0) {
+        /* level.lev is optional too: pack.txt says whether the pack must have one. */
+        snprintf(err, errSize, "the level pack's level.lev is empty or too long");
     } else if (read_optional(dir, "script.lua", G64_PACK_SCRIPT_MAX, &script, &scriptSize) != 0) {
         /* The script and the models are optional: a file that is there must be one. */
         snprintf(err, errSize, "the level pack's script.lua is empty, too long, or not Lua source text");
@@ -771,7 +791,7 @@ static int keep_optional(const char *dir, const char *name, const uint8_t *d, si
 }
 
 int g64_pack_save(const char *dir, const g64_pack *p, char *err, size_t errSize) {
-    if (!dir || !p || !p->manifest || !p->lev) {
+    if (!dir || !p || !p->manifest) {
         snprintf(err, errSize, "there's no folder to keep the level pack in");
         return -1;
     }
@@ -786,7 +806,7 @@ int g64_pack_save(const char *dir, const g64_pack *p, char *err, size_t errSize)
         }
     }
     if (make_dir(dir) != 0 || write_file(dir, "pack.txt", p->manifest, p->manifestSize) != 0 ||
-        write_file(dir, "level.lev", p->lev, p->levSize) != 0) {
+        keep_optional(dir, "level.lev", p->lev, p->levSize) != 0) {
         snprintf(err, errSize, "the level pack couldn't be written to %s", dir);
         return -1;
     }
@@ -802,7 +822,7 @@ int g64_pack_save(const char *dir, const g64_pack *p, char *err, size_t errSize)
 
 int g64_pack_cache_save(const char *base, const g64_pack *p, char *err, size_t errSize) {
     char packs[1024], dir[1024];
-    if (!p || !p->manifest || !p->lev || g64_pack_cache_dir(base, p->id, dir, sizeof dir) != 0 ||
+    if (!p || !p->manifest || g64_pack_cache_dir(base, p->id, dir, sizeof dir) != 0 ||
         snprintf(packs, sizeof packs, "%s/packs", base) >= (int)sizeof packs) {
         snprintf(err, errSize, "there's no folder to keep the level pack in");
         return -1;
@@ -848,7 +868,7 @@ int g64_pack_cache_load(const char *base, const uint8_t id[G64_PACK_ID], const g
         snprintf(err, errSize, "the kept level pack isn't the one its folder names");
         return -1;
     }
-    {
+    if (out->lev) {
         size_t at = 0;
         const char *why = g64_pack_check_strict(out, &at);
         if (why) {

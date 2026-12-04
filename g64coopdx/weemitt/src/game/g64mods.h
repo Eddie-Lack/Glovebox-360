@@ -31,8 +31,12 @@ s32 G64ClonePosition(s32 k, f32 *x, f32 *y, f32 *z);
    out yet, and -1 when there's no garib with that number. */
 s32 G64GaribTotal(void);
 s32 G64GaribState(s32 k, f32 *x, f32 *y, f32 *z);
-/* Sets the garib's color as 0xRRGGBB, which the game multiplies into its picture. 0xFFFFFF is its own. */
+/* Sets the garib's color as 0xRRGGBB. The game multiplies it into the garib's picture, and adds three quarters of its
+   blue: the picture has none. 0xFFFFFF is its own. */
 s32 G64TintGarib(s32 k, u32 rgb);
+/* For PrintSprite: 1 and the blue to add when a script colored this sprite's garib. */
+struct GameSprite;
+s32 G64ModsSpriteTint(struct GameSprite *sprite, u8 *envBlue);
 
 /* The game's side: once a frame before the script runs (the clones' paths), after the players' proxies are updated
    (the clones' actors), in the world's drawing (the surface), and when the level's memory is freed. */

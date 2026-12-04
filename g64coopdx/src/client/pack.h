@@ -7,14 +7,17 @@
  *               nothing else:
  *                 format=1
  *                 name=NAME      1 to 32 printable ASCII characters
- *                 level=N        the level whose place the pack's level takes (weemitt's enum Level, 0 to 47)
+ *                 level=N        the level whose place the pack's level takes (weemitt's enum Level, 0 to 47).
+ *                                A pack without it is a script alone: no level.lev and no models.bin, and a
+ *                                script.lua that plays in the game's own levels. Its level is -1.
  *   level.lev   the level, in the game's own format, as Glovebox writes it. It starts with its size (u32, big-endian).
+ *               Only a pack with level= has one.
  *   script.lua  a script, as Lua source text (weemitt/src/port/g64lua.c). A pack may have none.
  *   models.bin  the pack's own models and the numbers of retail banks (docs/discovery/model-banks.md, "The file").
  *               A pack may have none.
  *
  * The pack's id is the first 16 bytes of the BLAKE2b hash (32 bytes) of its canonical form: the text "g64pack 1",
- * a zero byte, then for pack.txt, level.lev and, if the pack has them, script.lua and models.bin, in that order: the
+ * a zero byte, then for pack.txt and, if the pack has them, level.lev, script.lua and models.bin, in that order: the
  * file's name, a zero byte, its length (u32, little-endian) and its bytes. Every machine of a session must have the
  * pack with the same id. A pack without models.bin has the id it had before models.bin was part of the format.
  *
@@ -48,7 +51,7 @@ typedef struct {
     uint8_t id[G64_PACK_ID];
     uint8_t *manifest; /* pack.txt's bytes as they were read, owned by the pack: the id is made from them */
     size_t manifestSize;
-    uint8_t *lev; /* the level file, owned by the pack (g64_pack_free) */
+    uint8_t *lev; /* the level file, owned by the pack (g64_pack_free), or NULL for a script alone */
     size_t levSize;
     uint8_t *script; /* the script's source, owned by the pack, or NULL */
     size_t scriptSize;
