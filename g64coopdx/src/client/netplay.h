@@ -104,6 +104,16 @@ int netplay_pack_level(void);
 /* 1 when the loaded pack's level is made from one of the ROM's own levels, as a Forge save of a level of the game
  * is. Such a pack holds game data: it plays on this machine and is never sent to another player. */
 int netplay_pack_local(const unsigned char *rom, unsigned long romSize);
+/* MODS's CHECK: the checks a host runs on its pack before it offers it, on the pack in dir, with the player's ROM:
+ * the files and the bank check of models.bin, the level file's structure, its object ids against the level's banks,
+ * the retail banks' sprites, and the rules of models.bin that need the ROM. The chosen pack doesn't change. Returns
+ * 0 with "OK" in what, or -1 with the failed check's short name in what (FILES, SCRIPT, LEVEL FILE, OBJECTS, SPRITES,
+ * MODELS or ROM) and the reason in err. */
+int netplay_check_pack(const char *dir, const unsigned char *rom, unsigned long romSize, char *what, size_t whatSize,
+                       char *err, size_t errSize);
+/* 1 when the pack in dir holds game data (a copy of a level of the ROM, or a level made from one), 0 when it doesn't,
+ * -1 when it doesn't load. */
+int netplay_pack_game_data(const char *dir, const unsigned char *rom, unsigned long romSize);
 /* The host's choice that players may go to different worlds. Without it the session is in one world at a time: a
  * portal from the hub to another world is shut while players are in a world, and opens when everyone is in the
  * hub. Call it before netplay_start; netplay_any_world gives it after the start. */

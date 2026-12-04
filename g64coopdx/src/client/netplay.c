@@ -716,18 +716,18 @@ static uint32_t build_hash(void) { return g64_rom_hash((const uint8_t *)G64_BUIL
  * which reads the same code: the host offers its pack and a joiner checks a download before then, and from the
  * command line the game isn't even powered on. make rombanks shows that the two give the same ranges. An index
  * without banks, or one that skipped a bank, is refused (g64_rombanks_complete). Returns NULL with a message in err. */
-static G64RomBanks *rom_index(int game, char *err, size_t errSize) {
+static G64RomBanks *rom_index_of(const uint8_t *rom, size_t romSize, int game, char *err, size_t errSize) {
     G64RomImage img;
     G64RomBanks *index;
     G64RomBanksStats st;
-    if (!baseRom) {
+    if (!rom) {
         snprintf(err, errSize, "there's no ROM to check the level pack with");
         return NULL;
     }
-    img.rom = baseRom;
-    img.size = baseRomSize;
-    index = game ? g64_rombanks_build_game(baseRom, baseRomSize)
-                 : g64_rombanks_build(baseRom, baseRomSize, g64_bank_rom_range, &img);
+    img.rom = rom;
+    img.size = romSize;
+    index = game ? g64_rombanks_build_game(rom, romSize)
+                 : g64_rombanks_build(rom, romSize, g64_bank_rom_range, &img);
     if (!index) {
         snprintf(err, errSize, "out of memory");
         return NULL;
@@ -739,6 +739,10 @@ static G64RomBanks *rom_index(int game, char *err, size_t errSize) {
         return NULL;
     }
     return index;
+}
+
+static G64RomBanks *rom_index(int game, char *err, size_t errSize) {
+    return rom_index_of(baseRom, baseRomSize, game, err, errSize);
 }
 
 /* On the host: lets the session send the pack to joiners who lack it, when the pack may travel
@@ -984,6 +988,86 @@ static int check_pack_ids_and_models(char *err, size_t errSize) {
         return -1;
     }
     return 0;
+}
+
+/* The checks a host runs on its pack before it offers it (host_offer_pack and check_pack_ids_and_models), on the pack
+ * in dir, for MODS's CHECK. The pack is read into a copy of its own: the chosen pack stays as it is. A pack made from
+ * one of the ROM's levels is checked too: it plays on this machine, and the game reads it all the same. */
+int netplay_check_pack(const char *dir, const unsigned char *rom, unsigned long romSize, char *what, size_t whatSize,
+                       char *err, size_t errSize) {
+    g64_pack p;
+    G64RomBanks *index;
+    const char *why;
+    size_t at = 0;
+    int rule = 0;
+    memset(&p, 0, sizeof p);
+    p.level = -1;
+    snprintf(what, whatSize, "OK");
+    err[0] = 0;
+    /* The files, with the bank check of models.bin. */
+    if (g64_pack_load(dir, &gameBanks, &p, err, errSize) != 0) {
+        snprintf(what, whatSize, "%s", strstr(err, "models.bin") ? "MODELS" : strstr(err, "level.lev") ? "LEVEL FILE"
+                                        : strstr(err, "script")    ? "SCRIPT" : "FILES");
+        return -1;
+    }
+    /* The level file's structure. */
+    why = g64_pack_check_strict(&p, &at);
+    if (why) {
+        snprintf(what, whatSize, "LEVEL FILE");
+        snprintf(err, errSize, "the pack's level file doesn't pass the check (%s, at byte %u)", why, (unsigned)at);
+        g64_pack_free(&p);
+        return -1;
+    }
+    /* The level file's object ids against the level's banks, then the retail banks' sprites. A copy of a level of the
+       ROM has the ROM's own ids. */
+    if (g64_pack_rom_level(&p, rom, romSize) < 0) {
+        why = rom ? g64_pack_check_ids_rom(&p, rom, romSize, &rule, &at) : "there's no ROM";
+        if (why) {
+            snprintf(what, whatSize, "%s", rule == 2 ? "SPRITES" : rule ? "OBJECTS" : "ROM");
+            if (rule == 2)
+                snprintf(err, errSize, "the level pack's models were refused: %s (object bank %u)", why, (unsigned)at);
+            else if (rule)
+                snprintf(err, errSize, "the level pack's level file didn't pass the check of its objects: %s (at byte %u)",
+                         why, (unsigned)at);
+            else
+                snprintf(err, errSize, "the level pack's objects couldn't be checked: %s", why);
+            g64_pack_free(&p);
+            return -1;
+        }
+    }
+    /* The rules of models.bin that need the ROM. */
+    if (p.models) {
+        index = rom_index_of(rom, romSize, 0, err, errSize);
+        if (!index) {
+            snprintf(what, whatSize, "ROM");
+            g64_pack_free(&p);
+            return -1;
+        }
+        why = g64_models_check_rom(p.models, p.modelsSize, index, &at);
+        g64_rombanks_free(index);
+        if (why) {
+            snprintf(what, whatSize, "MODELS");
+            snprintf(err, errSize, "the level pack's models.bin didn't pass the check: %s (at byte %u)", why,
+                     (unsigned)at);
+            g64_pack_free(&p);
+            return -1;
+        }
+    }
+    g64_pack_free(&p);
+    return 0;
+}
+
+int netplay_pack_game_data(const char *dir, const unsigned char *rom, unsigned long romSize) {
+    g64_pack p;
+    char err[200];
+    int r;
+    memset(&p, 0, sizeof p);
+    p.level = -1;
+    if (!rom || g64_pack_load(dir, &gameBanks, &p, err, sizeof err) != 0)
+        return -1;
+    r = g64_pack_rom_level(&p, rom, romSize) >= 0 || g64_pack_rom_derived(&p, rom, romSize) >= 0;
+    g64_pack_free(&p);
+    return r;
 }
 
 /* Makes the session once the socket is ready: at once in the direct mode, after the relay's answer through it. */

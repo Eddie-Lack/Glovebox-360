@@ -23,6 +23,10 @@
    the player use it. After LEVEL SELECT, a game hosted alone gives the same hash at frame 300 as in a program that
    played none.
 6. A start that fails (G64_TEST_NO_START) goes back to the menu with the reason, and the next start plays.
+7. MODS: a pack's page with its facts. CHECK passes on the sample pack and fails on a pack whose level file is
+   broken, and the result shows on the pack's row. DELETE is gray on the sample pack. DELETE asks, then removes a
+   download and a save of the Forge from the disk; the chosen pack's deletion sets the choice to NONE. A pack saved
+   while the menu is open shows when MODS opens again. PLAY and EDIT start the pack alone.
 
     tests/rom/menu.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -492,6 +496,145 @@ def no_start(args, work, display, shots):
         one.stop()
     return ok
 
+# MODS from the first page, as keys.
+MODS = ["down"] * 4 + ["a"]
+DOWNLOAD_ID = "0123456789abcdef0123456789abcdef"
+
+
+def own_pack(home, folder, name, level=10):
+    """A copy of the sample pack's files in the program's folder for settings, as a download or a save of the Forge
+    is written: the pack's files only."""
+    path = os.path.join(pref_dir(home), "packs", folder)
+    os.makedirs(path)
+    for f in ("level.lev", "script.lua", "models.bin"):
+        shutil.copy(os.path.join("packs/garib-island", f), path)
+    with open(os.path.join(path, "pack.txt"), "w") as f:
+        f.write("format=1\nname=%s\nlevel=%d\n" % (name, level))
+    return path
+
+
+def break_level(path):
+    """The level file keeps its size and its name, and every byte after the name is 0xFF: no token the game has."""
+    lev = os.path.join(path, "level.lev")
+    data = bytearray(open(lev, "rb").read())
+    end = data.index(0, 4) + 1
+    data[end:] = b"\xff" * (len(data) - end)
+    with open(lev, "wb") as f:
+        f.write(data)
+
+
+def mods(args, work, display, shots):
+    """MODS's pack pages: CHECK, DELETE, the choice, and the list kept in sync."""
+    ok = True
+    home = os.path.join(work, "mods")
+    download = own_pack(home, DOWNLOAD_ID, "DOWNLOAD")
+    broken = own_pack(home, "forge-broken", "BROKEN")
+    break_level(broken)
+    mine = own_pack(home, "forge-mine", "MINE")
+    one = Program(args, work, "mods", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    pid = one.proc.pid
+
+    def keys(*k):
+        xkey(display, pid, *k)
+
+    def seen(pattern, seconds=20):
+        return one.wait_for(pattern, seconds)
+
+    try:
+        ok &= check(seen(r"start screen page: MAIN\n", 90) is not None, "the menu shows")
+        time.sleep(4)
+        keys("Down", "Down", "Down", "Down", "Return")
+        m = seen(r"start screen mods: (.*)\n")
+        ok &= check(m is not None and m.group(1) == "Garib Island; DOWNLOAD; BROKEN; MINE;",
+                    "MODS lists the sample pack, the download and the saves (%s)" % (m and m.group(1)))
+        # The sample pack's page: it comes from the program's folder, and DELETE is gray.
+        keys("Down", "Return")
+        m = seen(r"start screen pack: (Garib Island.*)\n")
+        ok &= check(m is not None and m.group(1) == "Garib Island, FOLDER, game data NO, gray: DELETE",
+                    "the sample pack's page: FOLDER, no game data, DELETE gray (%s)" % (m and m.group(1)))
+        keys("Down", "Down", "Down", "Return")
+        m = seen(r"start screen check: Garib Island: (.*)\n")
+        ok &= check(m is not None and m.group(1) == "OK", "CHECK passes on the sample pack (%s)" % (m and m.group(1)))
+        time.sleep(1)
+        shoot(pid, display, os.path.join(shots, "mods-pack.png"))
+        # Down from CHECK skips the gray DELETE: it goes round to CHOOSE. B goes back to MODS.
+        keys("Escape")
+        m = seen(r"start screen mods: Garib Island \(OK\);")
+        ok &= check(m is not None, "the check's result shows on the pack's row")
+        time.sleep(1)
+        shoot(pid, display, os.path.join(shots, "mods-list-checked.png"))
+        # The download: DELETE, then YES.
+        keys("Down", "Return")
+        m = seen(r"start screen pack: (DOWNLOAD.*)\n")
+        ok &= check(m is not None and m.group(1) == "DOWNLOAD, DOWNLOADED, game data NO, gray:",
+                    "the download's page: DOWNLOADED, every bar on (%s)" % (m and m.group(1)))
+        keys("Down", "Down", "Down", "Down", "Return")
+        ok &= check(seen(r"start screen page: PACK\n") is not None, "the page shows")
+        time.sleep(1)
+        shoot(pid, display, os.path.join(shots, "mods-delete-ask.png"))
+        keys("Up", "Return")
+        m = seen(r"start screen delete: DOWNLOAD: (.*)\n")
+        ok &= check(m is not None and m.group(1) == "deleted" and not os.path.exists(download),
+                    "DELETE removes the download's folder (%s)" % (m and m.group(1)))
+        ok &= check(seen(r"start screen mods: Garib Island \(OK\); BROKEN; MINE;\n") is not None,
+                    "the list goes on without the download")
+        # The broken pack: CHECK fails, and says why.
+        keys("Down", "Down", "Return")
+        ok &= check(seen(r"start screen pack: BROKEN, SAVED") is not None, "the broken pack's page")
+        keys("Down", "Down", "Down", "Return")
+        m = seen(r"start screen check: BROKEN: (.*)\n")
+        ok &= check(m is not None and m.group(1).startswith("LEVEL FILE: "),
+                    "CHECK fails on a broken level file (%s)" % (m and m.group(1)))
+        ok &= check(seen(r"start screen note: the pack's level file doesn't pass the check") is not None,
+                    "the page shows why in a note")
+        time.sleep(1)
+        shoot(pid, display, os.path.join(shots, "mods-check-failed.png"))
+        keys("Escape")
+        ok &= check(seen(r"BROKEN \(LEVEL FILE\);") is not None, "the failed check shows on the pack's row")
+        # A save of the Forge, chosen, then deleted: the choice goes to NONE.
+        keys("Down", "Return")
+        ok &= check(seen(r"start screen pack: MINE, SAVED, game data NO, gray:\n") is not None, "the save's page")
+        keys("Return")
+        ok &= check(seen(r"start screen choice: MINE\n") is not None, "CHOOSE chooses the save")
+        keys("Return")
+        ok &= check(seen(r"start screen choice: MINE\n(.|\n)*start screen page: PACK") is not None,
+                    "A on its row opens its page again")
+        keys("Down", "Down", "Down", "Down", "Return", "Up", "Return")
+        m = seen(r"start screen delete: MINE: (.*)\n")
+        ok &= check(m is not None and m.group(1) == "deleted" and not os.path.exists(mine),
+                    "DELETE removes the save's folder (%s)" % (m and m.group(1)))
+        ok &= check(seen(r"start screen choice: MINE\n(.|\n)*start screen choice: NONE\n"
+                         r"start screen delete: MINE: deleted") is not None,
+                    "deleting the chosen pack sets the choice to NONE")
+        options = os.path.join(pref_dir(home), "options.txt")
+        ok &= check(not os.path.exists(options) or "forge-mine" not in open(options).read(),
+                    "the choice isn't kept for the next start")
+        # A save made while the menu is open shows when MODS opens again.
+        own_pack(home, "forge-new", "NEW")
+        keys("Escape", "Return")
+        ok &= check(seen(r"start screen mods: Garib Island \(OK\); BROKEN \(LEVEL FILE\); NEW;\n") is not None,
+                    "a new save shows, and the checks stay with their packs")
+        ok &= check(os.path.isdir(broken) and os.path.exists("packs/garib-island/pack.txt"),
+                    "nothing else was deleted")
+    finally:
+        if not ok:
+            print(one.text()[-3000:])
+        one.stop()
+    # PLAY and EDIT from a pack's page: the sample pack alone, then in the level editor.
+    for bar, downs, pattern in (("PLAY", 1, r", singleplayer: level pack"), ("EDIT", 2, r", level editor")):
+        keys = MODS + WAIT + ["down", "a"] + WAIT + ["down"] * downs + ["a"]
+        two = Program(args, work, "mods-" + bar.lower(), display,
+                      {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300"}, [])
+        try:
+            m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 120)
+            ok &= check(m is not None and m.group(1) == "10" and m.group(2) == "0" and pattern in m.group(3),
+                        "%s plays the pack alone at its level (%s)" % (bar, m and m.group(0)))
+            ok &= check(two.wait_for(r"back to the start screen", 120) is not None, "%s goes back to the menu" % bar)
+        finally:
+            two.stop()
+    return ok
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
@@ -499,7 +642,7 @@ def main():
     p.add_argument("--lobby", default="build/lobby")
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--shots", default=None)
-    p.add_argument("--only", default=None, help="walk, modes, rounds, editor or single")
+    p.add_argument("--only", default=None, help="walk, modes, rounds, editor, mods or single")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("menu: skipped, no ROM (set GLOVER_ROM)")
@@ -532,6 +675,8 @@ def main():
             ok &= modes(args, work, display)
         if args.only in (None, "editor"):
             ok &= editor(args, work, display, shots)
+        if args.only in (None, "mods"):
+            ok &= mods(args, work, display, shots)
         if args.only in (None, "single"):
             ok &= single(args, work, display, shots)
             ok &= no_start(args, work, display, shots)
