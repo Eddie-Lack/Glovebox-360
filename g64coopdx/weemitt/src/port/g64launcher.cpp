@@ -1194,8 +1194,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     /* A test: G64_LAUNCHER_START=N presses START NOW once N players are in a hosted game. */
     int startAt = getenv("G64_LAUNCHER_START") ? atoi(getenv("G64_LAUNCHER_START")) : 0;
     /* A test: G64_LAUNCHER_ROUNDS lists what each visit of the start screen does, one after another and round again,
-       split by commas: alone (host, and start at once), solo, host2 (host, and start with 2 players) or list (join the
-       first open game) (tests/rom/menu.py). */
+       split by commas: alone (host, and start at once), solo, host2 (host, and start with 2 players), list (join the
+       first open game) or canvas (the level editor's CANVAS) (tests/rom/menu.py). */
     static int round;
     int soloNow = 0;
     if (getenv("G64_LAUNCHER_ROUNDS")) {
@@ -1229,6 +1229,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             autoPress = "list";
         } else if (!strcmp(what, "solo")) {
             soloNow = 30;
+        } else if (!strcmp(what, "canvas")) {
+            autoPress = "canvas";
         }
     }
     /* A test: G64_LAUNCHER_KEYS lists keys that the start screen gets one after another, four a second: up,
@@ -1439,6 +1441,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 autoPress = NULL;
             } else if (!strncmp(autoPress, "join:", 5)) {
                 start(&L, rom, romSize, L.code, PAGE_JOIN);
+                autoPress = NULL;
+            } else if (!strcmp(autoPress, "canvas")) {
+                start_editor(&L, rom, romSize, -1, 1, NULL);
                 autoPress = NULL;
             } else if (!strcmp(autoPress, "list") && netplay_rooms_count() > 0) {
                 const net_room *r = netplay_room(0);

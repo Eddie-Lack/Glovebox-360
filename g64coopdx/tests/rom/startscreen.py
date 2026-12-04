@@ -259,8 +259,8 @@ def round_three(args, work, display):
     try:
         ok &= check(one.wait_for(r"player 1 of 2, level 10,", 90, "log") is not None,
                     "HOST GAME's PACK and SOLO start the pack's level alone")
-        ok &= check(two.wait_for(r"player 1 of 2, level 10,", 90, "log") is not None,
-                    "--try-pack starts the pack's level alone")
+        ok &= check(two.wait_for(r"player 1 of \d+, level 10, .*level editor", 90, "log") is not None,
+                    "--try-pack starts the pack's level alone, in the level editor")
     finally:
         one.stop()
         two.stop()
@@ -502,18 +502,20 @@ def hold(env, key, seconds=0.2):
 
 
 def pause_leave(args, work, display):
-    """The pause menu's Leave asks once more: No keeps the game, Yes closes the program."""
+    """The pause menu's Leave asks once more: No keeps the game, Yes closes the program. The game is the level editor
+    (--try-pack): its menu has Invite before Leave."""
     ok = True
     one = Program(args, work, "three-leave", display, {}, ["--try-pack", "packs/garib-island"])
     env = dict(os.environ, DISPLAY=display)
     try:
-        if not check(one.wait_for(r"player 1 of 2, level 10,", 90, "log") is not None, "the pack's level starts"):
+        if not check(one.wait_for(r"player 1 of \d+, level 10,", 90, "log") is not None, "the pack's level starts"):
             return False
         time.sleep(3)
         subprocess.run(["xdotool", "windowfocus", "--sync", window_of(one.proc.pid, display)], env=env)
         time.sleep(0.5)
-        # Start opens the menu; Down three times reaches Leave; A asks; A again answers No (chosen at first).
-        for key in ["Return", "Down", "Down", "Down", "c", "c"]:
+        # Start opens the menu; Down four times reaches Leave, past Invite; A asks; A again answers No (chosen at
+        # first).
+        for key in ["Return", "Down", "Down", "Down", "Down", "c", "c"]:
             hold(env, key)
         time.sleep(2)
         ok &= check(one.proc.poll() is None, "Leave asks first, and No keeps the game")

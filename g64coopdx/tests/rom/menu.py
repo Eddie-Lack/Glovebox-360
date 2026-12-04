@@ -15,7 +15,9 @@
    not keep growing. The host of the listed game is kept as a friend in friends.txt.
 4. The level editor: its pages (EDIT LEVEL, EDIT PACK, MY LEVELS) with a saved level in the program's folder, then
    CANVAS, a level from EDIT LEVEL and the save from MY LEVELS. Each starts alone with no input delay and edit mode
-   on, and leaves at a frame. The canvas is level 38, and the pictures show it in edit mode and in play.
+   on, and leaves at a frame. The canvas is level 38, and the pictures show it in edit mode and in play. After the
+   canvas, a game hosted alone in the same program is as before: it is no level editor, it starts in the LEVEL bar's
+   level with the player's pack, and it gives the same hash at frame 300 as in a program that never edited.
 
     tests/rom/menu.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -297,15 +299,43 @@ def editor(args, work, display, shots):
         ok &= check(one.wait_for(r"back to the start screen", 120) is not None, "the canvas goes back to the menu")
     finally:
         one.stop()
-    # A level from EDIT LEVEL: the third row, Hub 3 (level 2).
-    two = editor_program(args, work, "editlevel", display, EDITOR + ["down", "a"] + WAIT + ["down", "down", "a"], 600)
+    # A level from EDIT LEVEL: the fifteenth row. The list scrolls, and has no Crystal cave (14): the row is Atlantis 2
+    # (level 15).
+    two = editor_program(args, work, "editlevel", display, EDITOR + ["down", "a"] + WAIT + ["down"] * 14 + ["a"], 600)
     try:
-        m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+), level editor", 120)
-        ok &= check(m is not None and m.group(1) == "2" and m.group(2) == "0", "EDIT LEVEL starts the third level")
+        m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+), level editor", 150)
+        ok &= check(m is not None and m.group(1) == "15" and m.group(2) == "0",
+                    "EDIT LEVEL's fifteenth row starts level 15, past the missing Crystal cave")
         ok &= check(two.wait_for(r"forge: parked", 30) is not None, "edit mode is on in the level")
         ok &= check(two.wait_for(r"back to the start screen", 120) is not None, "the level goes back to the menu")
     finally:
         two.stop()
+    # The canvas, then a game hosted alone, against a game hosted alone in a program that never edited. Both have a
+    # pack: the canvas puts it away, and it must come back.
+    env = {"G64_TEST_HASH": "300", "G64_TEST_LEAVE": "420"}
+    pack = ["--pack", "packs/garib-island"]
+    after = Program(args, work, "after-canvas", display, dict(env, G64_LAUNCHER_ROUNDS="canvas,alone"), pack)
+    fresh = Program(args, work, "fresh-host", display, dict(env, G64_LAUNCHER_ROUNDS="alone"), pack)
+    try:
+        m = after.wait_for(r"back to the start screen(.|\n)*back to the start screen", 240)
+        ok &= check(m is not None, "the canvas, then a game hosted alone, each back to the menu")
+        f = fresh.wait_for(r"test hash: host frame 300: ([0-9a-f]+)", 240)
+        starts = re.findall(r"player 1 of \d+, level (\d+), deadline \d+, input delay \d+(, level editor)?",
+                            after.text())
+        hashes = re.findall(r"test hash: host frame 300: ([0-9a-f]+)", after.text())
+        ok &= check(len(starts) >= 2 and starts[0] == ("38", ", level editor") and starts[1] == ("0", ""),
+                    "after the canvas, the hosted game is no level editor and starts in the hub (%s)" % starts[:2])
+        ok &= check(len(hashes) >= 2 and f is not None and hashes[1] == f.group(1),
+                    "the hosted game after the canvas gives the hash of a program that never edited (%s, %s)" %
+                    (hashes[1:2], f.group(1) if f else None))
+        text = after.text()
+        canvas_at = text.find("level editor")
+        ok &= check(canvas_at >= 0 and
+                    text.find('level pack "Garib Island" can download it from this host', canvas_at) > canvas_at,
+                    "the player's pack comes back after the canvas: the hosted game offers it")
+    finally:
+        after.stop()
+        fresh.stop()
     # The saved level from MY LEVELS.
     three = editor_program(args, work, "mylevels", display, EDITOR + ["down", "down", "down", "a"] + WAIT + ["a"], 600)
     try:

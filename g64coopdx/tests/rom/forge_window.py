@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Forge's edit mode in the real window, under Xvfb.
 
-Four rounds:
+Five rounds:
 
 1. A player alone with the sample pack in the level editor (--try-pack), with the keyboard and the mouse, as xdotool
    gives them: edit mode is on at the start, a click picks the raft under the cursor, D moves it, G sets its snap and E turns it, R
@@ -14,7 +14,9 @@ Four rounds:
    (G64_TEST_FORGE_PICK names it, as nothing may be under the cursor), moves it and switches back. The host, in edit
    mode since the start, then does the same. Both programs must end with 0 desyncs, and the host with 0 hash
    mismatches.
-4. A game of MULTIPLAYER has no edit mode: the joiner's Tab does nothing.
+4. The canvas (--canvas) invites a joiner, once without a pack and once with one of its own: the joiner makes the
+   canvas from its own ROM, with the session's seed, and plays with no desync.
+5. A game of MULTIPLAYER has no edit mode: the joiner's Tab does nothing.
 
     tests/rom/forge_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby [--shots DIR]
 
@@ -533,6 +535,43 @@ def two_players(args, work, display):
     return ok
 
 
+def canvas_invite(args, work, display, joiner_pack):
+    """The canvas with a friend in two programs: the host starts --canvas and invites; the joiner comes in with the
+    room code and makes the canvas from its own ROM. With joiner_pack, the joiner has a pack of its own, which the
+    canvas doesn't use."""
+    ok = True
+    name = "canvas-pack" if joiner_pack else "canvas"
+    host = Program(args, work, name + "-host", display, {"SDL_VIDEO_WINDOW_POS": "0,0", "G64_TEST_INVITE": "60"},
+                   ["--name", "HOSTY", "--canvas"])
+    joiner = None
+    try:
+        m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
+        ok &= check(m is not None, "Invite gives the canvas a room code")
+        if m is None:
+            return ok
+        joiner = Program(args, work, name + "-join", display, {"G64_LAUNCHER_AUTO": "join:" + m.group(1),
+                                                               "SDL_VIDEO_WINDOW_POS": "640,0"},
+                         ["--name", "BUDDY"] + (["--pack", "packs/garib-island"] if joiner_pack else []))
+        j = joiner.wait_for(r"player 2 of \d+, level 38, deadline \d+, input delay (\d+), level editor", 90, "log")
+        ok &= check(j is not None, "the joiner comes into the canvas" + (" with a pack of its own" if joiner_pack else ""))
+        ok &= check(j is not None and int(j.group(1)) > 0, "the joiner plays with its own input delay (%s), the host "
+                    "with none" % (j and j.group(1)))
+        ok &= check(joiner.wait_for(r"the canvas: level 38 without its boss", 10, "log") is not None,
+                    "the joiner makes the canvas from its own ROM")
+        hs = re.search(r"song seed ([0-9a-f]+)", host.log())
+        js = re.search(r"song seed ([0-9a-f]+)", joiner.log())
+        ok &= check(hs is not None and js is not None and hs.group(1) == js.group(1),
+                    "both have the session's seed (%s, %s)" % (hs and hs.group(1), js and js.group(1)))
+        ok &= check(joiner.wait_for(r"level 38, frame 600", 90, "log") is not None, "the joiner plays the canvas")
+        ok &= check(clean_end(joiner, host=False), "the joiner ends with no desyncs")
+        ok &= check(clean_end(host), "the host ends with no desyncs and no hash mismatches")
+    finally:
+        if joiner:
+            joiner.stop()
+        host.stop()
+    return ok
+
+
 def no_edit(args, work, display):
     """MULTIPLAYER: the host's game has no edit mode, and Tab does nothing."""
     ok = True
@@ -637,6 +676,7 @@ def main():
     p.add_argument("--exe", required=True)
     p.add_argument("--lobby", required=True)
     p.add_argument("--shots")
+    p.add_argument("--only", help="canvas: only the canvas with an invited friend")
     p.add_argument("--display", help="an X display that is running, such as :201; without it Xvfb starts one")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
@@ -665,11 +705,19 @@ def main():
     ok = True
     try:
         time.sleep(1)
+        if args.only == "canvas":
+            ok &= canvas_invite(args, work, display, False)
+            ok &= canvas_invite(args, work, display, True)
+            raise StopIteration
         ok &= alone_keys(args, work, display)
         ok &= alone_pad(args, work, display)
         ok &= two_players(args, work, display)
+        ok &= canvas_invite(args, work, display, False)
+        ok &= canvas_invite(args, work, display, True)
         ok &= no_edit(args, work, display)
         ok &= packs_travel(args, work, display, SAVED.get("sample"), SAVED.get("retail"))
+    except StopIteration:
+        pass
     finally:
         lobby.terminate()
         lobby.wait()
