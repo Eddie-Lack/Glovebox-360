@@ -478,7 +478,8 @@ the level it was made for, and the game loads that level's banks with it. Each p
   - Tests: `pack_turns_of_platforms` and `reads_a_forge_level` (level.rs), `a_pack_with_a_turned_platform`
     (pack.rs), and the click test in `editor_on_the_fixture`: a platform turned with the gizmo is exported, its
     `level.lev` imports with the same turn and draws turned, and it exports to the same bytes. A tilt grays the
-    button out.
+    button out. With the ROM, `every_vanilla_level_makes_a_pack` reads each of the 48 packs' `level.lev` back with
+    `lev_xml` and exports it to the same bytes.
   - Verified with g64coopdx: its Forge writer (`g64_forge_level_write`, built alone) turned Atlantis 1's smash box a
     quarter. `gbtool levxml` read it with the turn in the platform, and `gbtool pack` wrote the same bytes, up to the
     zeros that pad the file to a multiple of 8. `g64pack check` passed the ROM's rules and the level's objects. In
