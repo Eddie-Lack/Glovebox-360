@@ -465,7 +465,8 @@ You start in edit mode as soon as the game lets you. Tab or Back switches to pla
 
 The pause menu has **Invite**. It opens a room at the relay for your game. The room code shows on the bar ("Room
 ABC123") and in the chat. Friends join with **JOIN GAME** and the code, as they join any game that has started.
-They start in edit mode too. Their inputs come with the normal input delay.
+They start in edit mode too. Your input delay stays 0, and each friend plays with their own. The room isn't on the
+list of open games.
 
 - A friend's computer makes the canvas, or a level of the game, from its own ROM. Nothing of the game is sent.
 - A pack that holds a level of the game is never sent. With such a pack, the pause menu has no **Invite**.
