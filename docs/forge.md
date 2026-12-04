@@ -102,6 +102,15 @@ its model's name, and an enemy its name in the game ("Bovva", "Sneezy" and the o
   much is added to it, an add stands on the ground, the palette stays open, and the pad saves with both bumpers
   held.
 
+## The level editor
+
+Since stage 4 of [main-menu.md](main-menu.md), the Forge is only in the level editor: a session that the host
+starts with the edit flag (`G64_FLAG_EDIT`, protocol 20). The host refuses every Forge message without it. The level
+editor starts alone, with no socket and no input delay, in edit mode. The pause menu's Invite opens a room for it.
+Its canvas is level 38 without the boss, made on every machine from its own ROM. The stage 5 canvas (flat ground, a
+grid and a death plane) replaces it later. [main-menu.md](main-menu.md), "What was built (stage 4)", has the
+details.
+
 ## Stage 1's playtest list
 
 Go into a level first. The hub has only bats and flies to move.

@@ -34,10 +34,11 @@ Nothing tears a game down. The work goes in this order.
    its state. The program's main loop becomes menu, mode, menu.
 3. **The menu with today's modes.** Done, without the level editor's modes: its bars are gray. Singleplayer is SOLO. Multiplayer is HOST GAME and JOIN GAME. The level editor is
    a game alone with edit mode on. Settings opens today's settings. Mods lists the packs. Exit ends the program.
-4. **The level editor.** A one-player session with no network port and no input delay. A host flag for edit mode:
-   on in the level editor, off in Multiplayer. That changes the protocol. A level and pack picker, edit mode on at
-   the start, friends invited by room code, and the blank canvas (stage 5 of [forge.md](forge.md)) as the base. A
-   canvas holds no game data, so its levels travel to friends.
+4. **The level editor.** Done. A one-player session with no network port and no input delay. A host flag for edit
+   mode: on in the level editor, off in Multiplayer. That changes the protocol. A level and pack picker, edit mode on
+   at the start, friends invited by room code, and the canvas as the base. The canvas is made from the ROM's level
+   38, so a level saved from it holds game data. It stays on the machine that saved it and is never sent to a
+   joiner. Editing the canvas with friends still works: each machine makes the canvas from its own ROM.
 5. **Singleplayer with tools.** A one-player session that starts from a save slot and writes its progress back to
    it. Level select and the cheats, with the online game's rules: a death takes no life, and an exit has no end
    screen. Vanilla SOLO and CHOSIS stay.
@@ -46,6 +47,38 @@ Nothing tears a game down. The work goes in this order.
 7. **Live backgrounds.** Done. Each background level is built once from the power-on state and kept as a saved state.
    A scripted camera flies through it, with the game's sound off. The menu is drawn over the picture. The intro's
    fly-through has its own level, so it can't be reused for other levels.
+
+## What was built (stage 4)
+
+- **The bars.** LEVEL EDITOR has CANVAS, EDIT LEVEL, EDIT PACK and MY LEVELS. CANVAS starts the canvas. EDIT LEVEL
+  lists the game's levels from Hub 1 to Space 3, without Crystal cave (14) and Space boss 2 (39): the game moves the
+  players on from those by itself. EDIT PACK lists every pack, and MY LEVELS the Forge's saves (folders named
+  `forge-`). A pack of a level the editor doesn't open is gray. EDIT PACK and MY LEVELS are gray with no pack. B on
+  the game's wait goes back to the bar that started it.
+- **The session.** `netplay_start_editor` (g64coopdx/src/client/netplay.c) hosts a session with no socket: no
+  network port, no relay, input delay 0. It starts at once, with 8 places. Every edit is still a session event on a
+  confirmed frame, through the host's local queue. The command line has the same: `--canvas`, `--edit-level N` and
+  `--try-pack DIR`.
+- **Edit mode.** The session's flags have `G64_FLAG_EDIT` (the level editor) and `G64_FLAG_CANVAS` (the canvas). The
+  host refuses every Forge message without the edit flag. The flag comes from the start bar: MULTIPLAYER never sets
+  it, and a joiner can't change it. The protocol is 20. In the level editor the player is in edit mode at the start,
+  as soon as the game lets them. Tab, Back and the Esc menu's Forge work only there.
+- **Invite.** The pause menu has Invite in the level editor, for the host. It opens a socket and a room at the relay
+  for the running session, and gives the room code in the chat and on the item ("Room ABC123"). Friends join it with
+  JOIN GAME, as a game that has started. From then on the session plays with the normal input delay for the new
+  players; the host keeps its own place. A session with a pack that can't be sent has no Invite.
+- **The canvas.** Level 38's file without the boss: its two enemies (the robot and the evil glove), the puzzle that
+  starts the boss's scene, the scene, and the three platforms that only the robot moves (tags 1 to 3, the robot's feet
+  and a ball piece, under the floor). The floor, the walls, the doors, the hoop, the lights, the fog and the backdrop
+  stay. Every machine makes it from its own ROM (`g64_canvas_strip`, g64coopdx/src/client/canvas.c), so it is the
+  same everywhere and inside the hash. With the puzzle gone, the camera keeps the level's own height and distance.
+  Nothing is left that waits for the boss: there are no exits, triggers or doors that open. Two players played it for
+  5400 frames with no desync: the glove walks, the ball rolls, the camera follows.
+- **The canvas's music.** The session's start message carries a seed. The canvas plays one of the songs of the
+  game's ordinary levels (the hubs, the worlds' levels, the cave and the training course), chosen by the seed. Each
+  machine gets the same song.
+- **Saves.** A save from the canvas is a normal pack named "Forge Canvas", with level 38. It holds most of level 38
+  of the ROM, so it is ROM-derived and stays on this machine.
 
 ## What was built (stages 2, 3 and 7)
 
@@ -75,7 +108,11 @@ Nothing tears a game down. The work goes in this order.
 ## What is left
 
 - CONTINUE and NEW GAME both open the game's file select.
-- LEVEL SELECT, CHEATS and LOAD PACK (stage 5) and the level editor's bars (stage 4) are gray.
+- LEVEL SELECT, CHEATS and LOAD PACK (stage 5) are gray.
+- The canvas is level 38 for now. A flat canvas with a grid and a death plane is stage 5 of [forge.md](forge.md).
+- A canvas save opened with MY LEVELS plays level 38's own song, not a song from the seed: it is a pack, not the
+  canvas.
+- Invite needs the relay. Without it, the pause menu's Invite says that the relay didn't answer.
 - MODS chooses a pack. Deleting and checking packs is stage 6.
 - JOIN GAME's bar for a listed game is narrower than before: a long title is cut short.
 - Under Xvfb a host's window draws black once a second program's window opens over it. The old start screen does
