@@ -145,13 +145,17 @@ def rounds(args, work, display):
                 got = got[1:]
             ok &= check(len(got) >= (n - 1 if kind == "solo" else n) and len(set(got)) == 1,
                         "every %s game gives the same hash (%s)" % (kind, ", ".join(sorted(set(got)))))
-        # Memory, from the second round on: the first round builds what stays (the menu's levels, the sound).
+        # Memory, from the second round on: the first round builds what stays (the menu's levels, the sound). A
+        # reading falls at any moment of a game's end, so the readings go up and down: the lowest reading of the last
+        # third and the highest of all must stay near those of the first third.
         later = [m for m in mem[3:] if m]
-        if later:
+        if len(later) >= 6:
             print("  VmRSS after each game, KB: %s" % " ".join(str(m) for m in mem))
-            first, last = later[0], later[-1]
-            ok &= check(last <= first + 64 * 1024 and max(later) <= first + 128 * 1024,
-                        "the memory doesn't keep growing (%d KB, then %d KB)" % (first, last))
+            third = len(later) // 3
+            first, last = later[:third], later[-third:]
+            ok &= check(min(last) <= min(first) + 32 * 1024 and max(later) <= max(first) + 64 * 1024,
+                        "the memory doesn't keep growing (lowest %d KB, then %d KB; highest %d KB, then %d KB)" %
+                        (min(first), min(last), max(first), max(later)))
     finally:
         one.stop()
         host.stop()
