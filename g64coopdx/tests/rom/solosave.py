@@ -257,7 +257,7 @@ def main():
         last = os.path.join(os.path.dirname(r.save), "solo-last.txt")
         with open(last, "w") as f:
             f.write("3\n")
-        pick = ["a", "w", "w", "w", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w"] + ["down"] * 10 + ["a"]
+        pick = ["a", "w", "w", "w", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w"] + ["down"] * 9 + ["a"]
         log = r.single(pick, {"G64_TEST_EXITS": "10:200:0:3", "G64_TEST_LEAVE": "500"})
         check("level 10, deadline" in log and "singleplayer: level select, save file 3" in log,
               "LEVEL SELECT plays file 3 at Atlantis 1")

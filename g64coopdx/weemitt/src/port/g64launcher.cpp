@@ -647,11 +647,11 @@ static void note(const char *text, unsigned rgb) {
 /* The most names a panel shows. */
 #define PANEL_NAMES 8
 
-/* The levels the level editor opens: those a game can start in (0 to 41), but Crystal cave's (14) and Space boss 2's
+/* The levels the level editor opens: those a game can start in (0 to 41), but Crystal cave's (8) and Space boss 2's
    (39). The game moves the players on from those by itself. */
 #define EDITOR_LEVELS 42
 static int editable(int level) {
-    return level >= 0 && level < EDITOR_LEVELS && level != 14 && level != 39;
+    return level >= 0 && level < EDITOR_LEVELS && level != 8 && level != 39;
 }
 static int editable_count(void) {
     int i, n = 0;
