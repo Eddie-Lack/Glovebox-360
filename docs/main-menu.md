@@ -71,6 +71,11 @@ Nothing tears a game down. The work goes in this order.
   level. The bits are joined with the file's (OR), and the hub's two numbers take the larger value. Nothing else
   changes: not the name, the score, the lives, the difficulty, the visited bits or the sound. The file's checksum is
   made again with the game's own CRC. The vanilla game then takes the file as its own.
+- **Cheats.** A cheat changes no progress by itself: the progress comes only from the game's save at an exit. A level
+  finished with a cheat's help still counts. "Unlock all levels" changes where an exit to the hub leads, not the file's
+  bits.
+- **Any level on any file.** LEVEL SELECT opens every level on every file. A level finished there counts for the file,
+  even one the file hadn't reached. That is the design: the file is the player's own.
 - **When.** After each exit of the session, and once more when the session ends. Each write reads the file again
   first. A write that changes nothing writes nothing. The first write of a session keeps the file as it was, as
   `eeprom-solo.bin.bak`. CHOSIS, an empty file and a file with a wrong checksum are never written.
