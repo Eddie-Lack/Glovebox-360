@@ -196,7 +196,8 @@ static int load_own_pack(char *err, size_t errSize) {
     const char *why;
     if (g64_pack_load(ownPackDir, &gameBanks, &pack, err, errSize) != 0)
         return -1;
-    why = g64_pack_check_strict(&pack, NULL);
+    /* A pack of a script alone has no level file. */
+    why = pack.lev ? g64_pack_check_strict(&pack, NULL) : NULL;
     if (why) {
         snprintf(err, errSize, "the pack's level file doesn't pass the check (%s)", why);
         g64_pack_free(&pack);
@@ -234,8 +235,8 @@ int netplay_pack_local(const unsigned char *rom, unsigned long romSize) {
     return local;
 }
 
-const char *netplay_pack_name(void) { return pack.lev ? pack.name : ""; }
-const char *netplay_pack_dir(void) { return pack.lev ? ownPackDir : ""; }
+const char *netplay_pack_name(void) { return pack.manifest ? pack.name : ""; }
+const char *netplay_pack_dir(void) { return pack.manifest ? ownPackDir : ""; }
 int netplay_pack_level(void) { return pack.lev ? pack.level : -1; }
 
 /* A level that the Forge saved from the canvas: its folder holds canvas.txt (forge_save). It plays a song chosen by the
@@ -762,7 +763,7 @@ static int host_offer_pack(char *err, size_t errSize) {
     int bad, rule = 0;
     free(packBlob);
     packBlob = NULL;
-    if (!pack.lev) {
+    if (!pack.manifest) {
         g64_session_send_pack(session, NULL, NULL);
         return 0;
     }
@@ -1011,6 +1012,11 @@ int netplay_check_pack(const char *dir, const unsigned char *rom, unsigned long 
                                         : strstr(err, "script")    ? "SCRIPT" : "FILES");
         return -1;
     }
+    /* A pack of a script alone has no level file: its script was checked when it was read. */
+    if (!p.lev) {
+        g64_pack_free(&p);
+        return 0;
+    }
     /* The level file's structure. */
     why = g64_pack_check_strict(&p, &at);
     if (why) {
@@ -1093,10 +1099,10 @@ static int make_session(void) {
         g64_session_set_flags(session, hostFlags | editorFlags | (chost && canvas_pack() ? G64_FLAG_CANVAS_SONG : 0));
         /* The game's seed: any number, the same on every machine from the start on. */
         g64_session_set_seed(session, now_ms() * 2654435761u ^ (uint32_t)(size_t)&hostFlags);
-        sessionPack = pack.lev != NULL;
+        sessionPack = pack.manifest != NULL;
         g64_session_set_colors(session, myGlove, myBall);
         g64_session_set_build(session, build_hash());
-        g64_session_set_pack(session, pack.lev ? pack.id : NULL);
+        g64_session_set_pack(session, pack.manifest ? pack.id : NULL);
         if (chost) {
             char err[320];
             if (host_offer_pack(err, sizeof err) != 0)
@@ -1142,8 +1148,15 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
             editorPackChanged = 0;
             return fail_connect(err);
         }
+        if (!pack.lev) {
+            char why[200];
+            snprintf(err, errSize, "a pack of a script alone has no level to edit");
+            netplay_set_pack(editorOwnPack, why, sizeof why);
+            editorPackChanged = 0;
+            return fail_connect(err);
+        }
         level = pack.level;
-    } else if (!canvas && pack.lev) {
+    } else if (!canvas && pack.manifest) {
         /* EDIT LEVEL edits the game's own level: the player's own pack plays no part, as in LEVEL SELECT. It comes
            back after the game. */
         snprintf(editorOwnPack, sizeof editorOwnPack, "%s", ownPackDir);
@@ -1206,7 +1219,9 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
             editorPackChanged = 0;
             return fail_connect(err);
         }
-        level = pack.level;
+        /* A pack of a script alone plays in the game's own levels, from the level that HOST GAME's LEVEL bar
+           names. */
+        level = pack.lev ? pack.level : start_level();
     } else if (mode == NETPLAY_SINGLE_LEVELS || mode == NETPLAY_SINGLE_CHEATS) {
         /* The save file's progress, read now: the session starts with it, and its progress goes back into it. */
         unsigned char data[G64_SLOTS_SIZE];
@@ -1224,7 +1239,7 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
         singleSlot = slot;
         port_solo_save_backup();
         /* The player's own pack plays no part: the game's own levels are played. */
-        if (pack.lev) {
+        if (pack.manifest) {
             snprintf(editorOwnPack, sizeof editorOwnPack, "%s", ownPackDir);
             editorPackChanged = 1;
             netplay_set_pack(NULL, err, errSize);
@@ -1294,7 +1309,7 @@ static int start_session(const char *join, int hostPort, const char *relay, cons
     }
     /* The canvas is no pack of the session's: every machine makes it from its own ROM at the start. The player's own
        pack comes back after the game. */
-    if ((editorFlags & G64_FLAG_CANVAS) && pack.lev) {
+    if ((editorFlags & G64_FLAG_CANVAS) && pack.manifest) {
         g64_pack_free(&pack);
         packTaken = 1;
     }
@@ -1839,14 +1854,14 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
         plog_printf("g64coopdx: the canvas: level %d without its boss, %u bytes, song seed %08x", G64_CANVAS_LEVEL,
                     (unsigned)pack.levSize, (unsigned)g64_session_seed(session));
     }
-    if (pack.lev && (!baseRom || baseRomSize >= 0x0F000000u)) {
+    if (pack.manifest && (!baseRom || baseRomSize >= 0x0F000000u)) {
         /* The other machines play the pack: this one must not start without it. */
         snprintf(err, errSize, "the ROM is too large to play a level pack with");
         return -1;
     }
     if (pack.lev && check_pack_ids_and_models(err, errSize) != 0)
         return -1;
-    if (pack.lev) {
+    if (pack.manifest) {
         g64_pack_layout l;
         g64_pack_layout_of(&pack, baseRomSize, &l);
         free(packRom);
@@ -1873,13 +1888,18 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
                         (unsigned)pack.modelsInfo.numTex, (unsigned)pack.modelsInfo.numObj);
         }
         engine_set_rom(e, packRom, (unsigned long)l.size);
-        g64_instances_pack(pack.level, (unsigned)baseRomSize, (unsigned)pack.levSize);
+        /* A pack of a script alone takes no level's place: its script plays in the game's own levels. */
+        if (pack.lev)
+            g64_instances_pack(pack.level, (unsigned)baseRomSize, (unsigned)pack.levSize);
         /* The pack's script, after the level file. Every game runs it from its start. */
         if (pack.script) {
             g64_instances_pack_script((unsigned)l.scriptAt, (unsigned)pack.scriptSize);
             plog_printf("g64coopdx: the level pack has a script of %u bytes", (unsigned)pack.scriptSize);
         }
-        plog_printf("g64coopdx: level pack \"%s\" takes the place of level %d", pack.name, pack.level);
+        if (pack.lev)
+            plog_printf("g64coopdx: level pack \"%s\" takes the place of level %d", pack.name, pack.level);
+        else
+            plog_printf("g64coopdx: level pack \"%s\" is a script for the game's own levels", pack.name);
     }
     {
         /* The first game has the players who were in at the start, with their colors. A player who comes later

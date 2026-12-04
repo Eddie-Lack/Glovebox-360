@@ -402,15 +402,20 @@ static int packChoice = -1; /* the chosen pack in packList, or -1 for none */
 static int packLocal;       /* the chosen pack holds a level of the game: it is never sent to another player */
 
 /* Reads a pack's name and level from its pack.txt. Returns 0 when the file has no name. */
+/* A pack whose pack.txt names no level: a script alone, for the game's own levels. */
+#define PACK_ALL_LEVELS (-2)
+
 static int read_pack_txt(const char *dir, char *name, size_t size, int *level) {
     char path[1100], line[128];
     FILE *f;
     snprintf(path, sizeof path, "%s/pack.txt", dir);
     name[0] = 0;
-    *level = -1;
+    *level = PACK_ALL_LEVELS;
     f = u8_fopen(path, "r");
-    if (!f)
+    if (!f) {
+        *level = -1;
         return 0;
+    }
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         if (!strncmp(line, "name=", 5))
@@ -877,6 +882,13 @@ static const char *origin_of(int from) {
 #define GRAY_MARK (G64_TITLE_COLOR_SET | 0x606060u)
 #define RED_MARK (G64_TITLE_COLOR_SET | 0xE05050u)
 
+/* A pack's level as its rows show it. */
+static const char *pack_level_label(int level) {
+    if (level == PACK_ALL_LEVELS)
+        return "ALL LEVELS";
+    return level >= 0 ? upper(g64_level_name(level)) : "";
+}
+
 /* The packs, the chosen one with a green mark, and the pack of the chosen bar (-1: none). */
 static void pack_panels(int shown) {
     int i;
@@ -884,13 +896,13 @@ static void pack_panels(int shown) {
         return;
     G64TitlePanel("LEVEL PACKS");
     for (i = 0; i < packCount; i++)
-        G64TitlePanelRow(packList[i].name, packList[i].level >= 0 ? upper(g64_level_name(packList[i].level)) : "",
+        G64TitlePanelRow(packList[i].name, pack_level_label(packList[i].level),
                          i == packChoice ? GREEN_MARK : GRAY_MARK);
     if (shown >= 0 && shown < packCount) {
         G64TitlePanel(packList[shown].name);
         G64TitlePanelRow("FROM", origin_of(packList[shown].from), 0);
-        if (packList[shown].level >= 0)
-            G64TitlePanelRow("LEVEL", upper(g64_level_name(packList[shown].level)), 0);
+        if (packList[shown].level >= 0 || packList[shown].level == PACK_ALL_LEVELS)
+            G64TitlePanelRow("LEVEL", pack_level_label(packList[shown].level), 0);
         if (packList[shown].checked)
             G64TitlePanelRow("CHECK", packList[shown].check, packList[shown].checked > 0 ? GREEN_MARK : RED_MARK);
     }
@@ -910,8 +922,8 @@ static void mod_panel(int i) {
     const pack_entry *e = &packList[i];
     G64TitlePanel(e->name);
     G64TitlePanelRow("FROM", origin_of(e->from), 0);
-    if (e->level >= 0)
-        G64TitlePanelRow("LEVEL", upper(g64_level_name(e->level)), 0);
+    if (e->level >= 0 || e->level == PACK_ALL_LEVELS)
+        G64TitlePanelRow("LEVEL", pack_level_label(e->level), 0);
     if (e->gameData >= 0)
         G64TitlePanelRow("GAME DATA", e->gameData ? "YES" : "NO", 0);
     if (e->checked)
@@ -987,8 +999,9 @@ static void build_page(launcher *L) {
                 add_row(R_GRAY, "NONE", "", G64_TITLE_OFF);
             for (i = L->optTop; i < packCount; i++) {
                 int lv = packList[i].level;
-                add_row(R_LOAD_PACK, packList[i].name, lv >= 0 ? upper(netplay_level_name(lv)) : "",
-                        G64_TITLE_CUT | (lv >= 0 ? 0 : G64_TITLE_OFF), i);
+                add_row(R_LOAD_PACK, packList[i].name,
+                        lv == PACK_ALL_LEVELS ? "ALL LEVELS" : lv >= 0 ? upper(netplay_level_name(lv)) : "",
+                        G64_TITLE_CUT | (lv >= 0 || lv == PACK_ALL_LEVELS ? 0 : G64_TITLE_OFF), i);
             }
             break;
         }
@@ -1029,7 +1042,8 @@ static void build_page(launcher *L) {
             for (i = L->optTop; i < n; i++) {
                 int lv = packList[list[i]].level;
                 add_row(R_EDIT_PACK, packList[list[i]].name, lv >= 0 ? upper(netplay_level_name(lv)) : "",
-                        G64_TITLE_CUT | (lv < 0 || editable(lv) ? 0 : G64_TITLE_OFF), list[i]);
+                        G64_TITLE_CUT | ((lv < 0 && lv != PACK_ALL_LEVELS) || editable(lv) ? 0 : G64_TITLE_OFF),
+                        list[i]);
             }
             break;
         }
@@ -1088,7 +1102,7 @@ static void build_page(launcher *L) {
                 int lv = packList[m].level;
                 G64TitlePage(packList[m].name);
                 add_row(R_MOD_CHOOSE, "CHOOSE", m == packChoice ? "CHOSEN" : "", 0, m);
-                add_row(R_MOD_PLAY, "PLAY", "", lv >= 0 ? 0 : G64_TITLE_OFF, m);
+                add_row(R_MOD_PLAY, "PLAY", "", lv >= 0 || lv == PACK_ALL_LEVELS ? 0 : G64_TITLE_OFF, m);
                 add_row(R_MOD_EDIT, "EDIT", "", lv >= 0 && editable(lv) ? 0 : G64_TITLE_OFF, m);
                 add_row(R_MOD_CHECK, "CHECK", packList[m].check, 0, m);
                 add_row(R_MOD_DELETE, "DELETE", "", packList[m].owned ? 0 : G64_TITLE_OFF, m);
@@ -1100,7 +1114,7 @@ static void build_page(launcher *L) {
                 snprintf(line, sizeof line, "start screen pack: %s, %s, game data %s, gray:%s%s%s", packList[m].name,
                          origin_of(packList[m].from),
                          packList[m].gameData > 0 ? "YES" : packList[m].gameData == 0 ? "NO" : "-",
-                         packList[m].level >= 0 ? "" : " PLAY",
+                         packList[m].level >= 0 || packList[m].level == PACK_ALL_LEVELS ? "" : " PLAY",
                          packList[m].level >= 0 && editable(packList[m].level) ? "" : " EDIT",
                          packList[m].owned ? "" : " DELETE");
                 if (getenv("G64_LAUNCHER_LOG") && strcmp(said, line) != 0) {

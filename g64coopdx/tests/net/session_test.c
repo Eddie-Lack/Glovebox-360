@@ -509,8 +509,8 @@ static void test_pack(uint32_t *clock) {
     info.levSize = 20000;
     info.scriptSize = 660;
     info.modelsSize = 3000;
-    check(G64_PROTOCOL == 21 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(20, clock),
-          "the protocol is 21, and a hello of protocol 20 is refused");
+    check(G64_PROTOCOL == 22 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(21, clock),
+          "the protocol is 22, and a hello of protocol 21 is refused");
     {
         /* A joiner without the pack, and one with another pack, before the start. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err), *s2 = net_open(0, err, sizeof err);
@@ -650,6 +650,12 @@ static void test_pack(uint32_t *clock) {
         n = make_offer(offer, oneId, 40, 7, 0, 0, "n");
         g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of a level file that is too small is dropped");
+        n = make_offer(offer, oneId, 40, 0, 0, 0, "n");
+        g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
+        check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of a pack with no level and no script is dropped");
+        n = make_offer(offer, oneId, 40, 0, 500, 16, "n");
+        g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
+        check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of a script alone with a models.bin is dropped");
         n = make_offer(offer, noId, 40, 8, 0, 0, "n");
         g64_session_test_inner(a, 0, offer, 31, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of no pack that has sizes is dropped");
@@ -683,6 +689,16 @@ static void test_pack(uint32_t *clock) {
                   models[k].what);
             g64_session_free(a);
         }
+        /* A pack of a script alone: no level file. */
+        a = g64_session_join(s1, &hostAddr, ROM, "x");
+        g64_session_poll(a, *clock, NULL, NULL);
+        g64_session_receive(a, &from, welcome, sizeof welcome, *clock, NULL, NULL);
+        n = make_offer(offer, oneId, 40, 0, 500, 0, "n");
+        g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
+        check(g64_session_pack_state(a) == G64_PACK_OFFERED && g64_session_pack_offer(a)->levSize == 0 &&
+                  g64_session_pack_offer(a)->scriptSize == 500,
+              "an offer of a script alone is taken");
+        g64_session_free(a);
         net_close(s1);
     }
     {

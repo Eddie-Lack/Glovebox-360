@@ -43,13 +43,24 @@ no empty line, no comment, no other key.
 | --- | --- |
 | `format` | `1` |
 | `name` | 1 to 32 printable ASCII characters |
-| `level` | the level whose place the pack's level takes: 0 to 47 (weemitt's `enum Level`), with no leading zero |
+| `level` | the level whose place the pack's level takes: 0 to 47 (weemitt's `enum Level`), with no leading zero. Left out in a pack of a script alone (below) |
 
 The file is 1,024 bytes at most.
 
     format=1
     name=My first level
     level=10
+
+### A pack of a script alone
+
+A pack whose `pack.txt` has no `level` line is a script alone. It has `script.lua`, and no `level.lev` or
+`models.bin`. Its script plays in the game's own levels: it makes a game mode, such as `packs/flood` and
+`packs/clones`. The reader refuses such a pack with a `level.lev`, with a `models.bin`, or without a script. A
+pack that names a level must have its `level.lev`. In the code its level is -1 and its `lev` is NULL. The host's
+offer has a level file of size 0 (protocol 22). `g64pack make DIR --name NAME --script FILE` makes one.
+
+    format=1
+    name=Flood
 
 The manifest is a list of keys and not JSON. A list of keys needs a parser of some twenty lines, which is easier to
 make safe for bytes from the network.
@@ -129,7 +140,7 @@ level's own file with the edits' changes.
 The id is the first 16 bytes of the BLAKE2b hash (32 bytes of output, no key) of the pack's canonical form:
 
 1. the text `g64pack 1` and a zero byte;
-2. for `pack.txt`, then `level.lev`, then `script.lua` and `models.bin` if the pack has them: the file's name and a
+2. for `pack.txt`, then `level.lev`, `script.lua` and `models.bin` if the pack has them: the file's name and a
    zero byte, the file's length (4 bytes, little-endian), and the file's bytes.
 
 A pack without `models.bin` has the same id as before the file was part of the format.
