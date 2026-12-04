@@ -3845,7 +3845,7 @@ menu_again:
 #ifdef PORT_STUDIO
         /* g64coopdx: the Forge's back sides, in the edit view only (netplay_forge_back_faces). */
         {
-            static int backShown = -1;
+            static int backShown = 0;
             int back = netplay_active() && netplay_forge_back_faces();
             if (back != backShown) {
                 plog_printf("g64coopdx: forge: back sides drawn %s", back ? "on" : "off");
@@ -3855,7 +3855,9 @@ menu_again:
         }
 #endif
         gfx_draw_frame((const GfxTask *)tasks, (int)taskCount, w, h);
+#ifdef PORT_STUDIO
         gfx_set_back_faces(0);
+#endif
         menu_draw(window);
 #ifdef PORT_STUDIO
         /* With the menu open, the menu's own frame is the only one: a second frame of the same interface would
