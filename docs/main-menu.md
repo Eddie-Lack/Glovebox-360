@@ -16,6 +16,9 @@ The owner answered on 4 December 2026.
 | Singleplayer's tools (level select, cheats, the editor): the online game's rules, or the vanilla game's? | The online game's rules: a one-player session |
 | The name of the Forge mode | "Level editor" for now |
 | When to merge the Forge back into g64coopdx | Not yet, but soon |
+| The menus to build | The six mockups made with the game's own bars, pointer and fonts over real levels (4 December 2026) |
+| The canvas level, for now | Space boss 1's arena (level 38), with the boss removed, and music picked at random from other levels |
+| The wording | Simple: "Edit level", not "Edit a level" |
 
 ## What has to change
 
