@@ -127,7 +127,8 @@ exit has no end screen. There's no network port, no input delay and no **Invite*
 
 What **LEVEL SELECT** and **CHEATS** write back to the file:
 
-- The levels you finish, and the levels where you take every garib, are added to the file's.
+- The levels you finish, and the levels where you take every garib, are added to the file's. Any level counts, also
+  one the file hadn't reached, and also one you finish with a cheat's help.
 - The hub's progress takes the larger of the file's and yours.
 - Nothing else changes: not the name, the score, the lives or the sound.
 - The file is written after each level you finish, and when you leave.

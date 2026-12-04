@@ -118,6 +118,9 @@ level's own file with the edits' changes.
   tokens of that level, byte for byte, and they are half of the file's own such tokens or more.
   `g64_pack_may_send` refuses such a pack, as it refuses a pack whose level file is a ROM level's. The pack plays on
   the machine that has it.
+- **A save of the canvas has `canvas.txt` in its folder.** The file holds one line of text and no game data. With it, a
+  pack of level 38 plays a song chosen by the session's seed, as the canvas does (`canvas_pack` in
+  `src/client/netplay.c`). The pack's id, the pack tool and a host's offer don't read it: the pack never travels.
 
 ## The pack's id
 
