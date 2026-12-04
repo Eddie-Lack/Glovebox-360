@@ -300,8 +300,9 @@ and any other joiner is refused.
   (`level::disassemble_forge`).
 - The Import XML dialog takes a `.lev` file and runs its checks on that XML.
 - `gbtool levxml FILE-OR-PACK-FOLDER` prints the XML.
-- A level with a turned platform counts in Glovebox as one that needs its game mod. Its Export level pack refuses
-  such a level. That rule is not changed.
+- Glovebox's Export level pack writes a turned platform back as the Forge wrote it: a LANDROT right after the
+  PLATFORM token, with 0, the turn in radians, 0. It refuses a platform tilted about X or Z, and a turned platform
+  that spins, rocks or has a parent (glovebox/docs/technical.md, "Level packs for g64coopdx").
 
 ## Controls
 
@@ -469,7 +470,6 @@ Two checks of stage 2 found 18 points. These are the changes, by the place in th
 | No reload of a saved pack into the running game | Loading is `--pack` and the PACK bar, at the session's start |
 | A deleted object keeps its memory | The undo brings back the same object. The memory is free again when the level ends |
 | The palette has no retail banks that a pack names | It lists the five bank slots. Stage 4 raises the number of banks |
-| Glovebox's Export level pack refuses a turned platform | Its rule says only the game mod turns a platform. g64coopdx now does too |
 | No hash test that flips a bit on one machine of a session | A machine's game is loaded again from its confirmed state. The test checks that each kind of edit changes the hash, and that honest runs give no mismatch |
 | The other player sees nothing of an editor's camera | As in stage 1 |
 | The start screen test's "Leave, then Yes" | It failed in 3 of 16 runs with the sample pack's new script, all of them early in the work, and in none of 9 with the old script. That is too few runs to say that the script's new function is the cause. The check holds each key for a fifth of a second |
