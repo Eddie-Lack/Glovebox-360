@@ -30,6 +30,7 @@ static uint32_t now_ms(void) {
 #include "../rollback/rollback.h"
 #include "../session/session.h"
 #include "bankranges.h"
+#include "canvas.h"
 #include "cheats.h"
 #include "freecam.h"
 #include "instances.h"
@@ -120,6 +121,16 @@ static int fail_connect(const char *why) {
 
 /* The host's options for the session (session.h, G64_FLAG_), set before it hosts. */
 static int hostFlags;
+/* The level editor's game (netplay_start_editor): its flags (G64_FLAG_EDIT, and G64_FLAG_CANVAS for the canvas), and
+   1 while the session has no socket yet. The relay that its invite opens a room on, and how the invite goes: 0 not
+   asked, 1 waiting for the relay, 2 open, -1 failed. */
+static int editorFlags, localOnly, inviteState;
+static char inviteRelay[256];
+/* The player's own pack before EDIT PACK chose another, which comes back at the game's end. */
+static char editorOwnPack[1024];
+static int editorPackChanged;
+/* The session's pack, as the host made the session: it may stay on this machine (host_offer_pack). */
+static int sessionPack;
 
 void netplay_set_normal_ball(int on) { hostFlags = on ? hostFlags | G64_FLAG_NORMAL_BALL : hostFlags & ~G64_FLAG_NORMAL_BALL; }
 
@@ -224,6 +235,8 @@ void netplay_set_any_world(int on) { hostFlags = on ? hostFlags | G64_FLAG_ANY_W
 int netplay_host_any_world(void) { return (hostFlags & G64_FLAG_ANY_WORLD) != 0; }
 int netplay_any_world(void) { return session && (g64_session_flags(session) & G64_FLAG_ANY_WORLD) != 0; }
 int netplay_any_ball(void) { return session && (g64_session_flags(session) & G64_FLAG_ANY_BALL) != 0; }
+int netplay_editor(void) { return session && (g64_session_flags(session) & G64_FLAG_EDIT) != 0; }
+int netplay_canvas(void) { return session && (g64_session_flags(session) & G64_FLAG_CANVAS) != 0; }
 
 /* This player's colors (netplay_set_colors), and weemitt's table of every player's (g64players.c). */
 /* The free camera of this machine (freecam.h). */
@@ -231,6 +244,7 @@ static g64_freecam freecam = {1, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f};
 /* The Forge's edit mode (below, before netplay_frame). */
 static void forge_ack(void *user, const g64_forge_ack *a);
 static void forge_reset(void);
+static void forge_start_editing(void);
 static int forgeInstance;
 
 void netplay_set_free_camera(int on, int invertY) {
@@ -965,7 +979,10 @@ static int make_session(void) {
         session = g64_session_host(sock, cwanted, romHash, start_level(), cdeadline > 0 ? cdeadline : DEADLINE);
     }
     if (session) {
-        g64_session_set_flags(session, hostFlags);
+        g64_session_set_flags(session, hostFlags | editorFlags);
+        /* The game's seed: any number, the same on every machine from the start on. */
+        g64_session_set_seed(session, now_ms() * 2654435761u ^ (uint32_t)(size_t)&hostFlags);
+        sessionPack = pack.lev != NULL;
         g64_session_set_colors(session, myGlove, myBall);
         g64_session_set_build(session, build_hash());
         g64_session_set_pack(session, pack.lev ? pack.id : NULL);
@@ -987,9 +1004,47 @@ static int make_session(void) {
     return 0;
 }
 
+static int start_session(const char *join, int hostPort, const char *relay, const char *room, int wanted,
+                         int deadline, const uint8_t *rom, size_t romSize, char *err, size_t errSize);
+
 int netplay_start(const char *join, int hostPort, const char *relay, const char *room, int wanted, int deadline,
                   const uint8_t *rom, size_t romSize, char *err, size_t errSize) {
     netplay_cancel();
+    editorFlags = localOnly = inviteState = 0;
+    inviteRelay[0] = 0;
+    return start_session(join, hostPort, relay, room, wanted, deadline, rom, romSize, err, errSize);
+}
+
+/* The level editor's game has room for this many players: the host and friends who come with the invite. */
+#define EDITOR_PLACES 8
+
+int netplay_start_editor(int level, int canvas, const char *packDir, const char *relay, const uint8_t *rom,
+                         size_t romSize, char *err, size_t errSize) {
+    netplay_cancel();
+    if (packDir && packDir[0]) {
+        snprintf(editorOwnPack, sizeof editorOwnPack, "%s", ownPackDir);
+        editorPackChanged = 1;
+        if (netplay_set_pack(packDir, err, errSize) != 0) {
+            char why[200];
+            netplay_set_pack(editorOwnPack, why, sizeof why);
+            editorPackChanged = 0;
+            return fail_connect(err);
+        }
+        level = pack.level;
+    }
+    editorFlags = G64_FLAG_EDIT | (canvas ? G64_FLAG_CANVAS : 0);
+    localOnly = 1;
+    inviteState = 0;
+    snprintf(inviteRelay, sizeof inviteRelay, "%s", relay ? relay : "");
+    startAlone = 1;
+    netplay_set_start_level(canvas ? G64_CANVAS_LEVEL : level);
+    if (start_session(NULL, 0, NULL, NULL, EDITOR_PLACES, 0, rom, romSize, err, errSize) != 0)
+        return -1;
+    return 0;
+}
+
+static int start_session(const char *join, int hostPort, const char *relay, const char *room, int wanted,
+                         int deadline, const uint8_t *rom, size_t romSize, char *err, size_t errSize) {
     cerror[0] = 0;
     packAsking = packKept = 0;
     if (packTaken) {
@@ -1001,6 +1056,12 @@ int netplay_start(const char *join, int hostPort, const char *relay, const char 
             snprintf(err, errSize, "%s", why);
             return fail_connect(err);
         }
+    }
+    /* The canvas is no pack of the session's: every machine makes it from its own ROM at the start. The player's own
+       pack comes back after the game. */
+    if ((editorFlags & G64_FLAG_CANVAS) && pack.lev) {
+        g64_pack_free(&pack);
+        packTaken = 1;
     }
     cjoined = 0;
     cstatus[0] = 0;
@@ -1018,12 +1079,13 @@ int netplay_start(const char *join, int hostPort, const char *relay, const char 
     snprintf(crelay, sizeof crelay, "%s", relay ? relay : "");
     snprintf(cjoin, sizeof cjoin, "%s", join ? join : "");
     snprintf(croom, sizeof croom, "%s", room ? room : "");
-    if (net_init() != 0) {
+    /* The level editor's game opens no network port: its invite does that later (netplay_invite). */
+    if (!localOnly && net_init() != 0) {
         snprintf(err, errSize, "the network didn't start");
         return fail_connect(err);
     }
-    sock = net_open(join || relay ? 0 : (uint16_t)hostPort, err, errSize);
-    if (!sock)
+    sock = localOnly ? NULL : net_open(join || relay ? 0 : (uint16_t)hostPort, err, errSize);
+    if (!sock && !localOnly)
         return fail_connect(err);
     cstart = now_ms();
     if (relay) {
@@ -1053,7 +1115,8 @@ int netplay_poll(void) {
         return 1;
     if (cstate == C_IDLE)
         return fail_connect("not connecting");
-    net_relay_tick(sock, t);
+    if (sock)
+        net_relay_tick(sock, t);
     if (cstate == C_RELAY) {
         uint8_t d[NET_MAX_DATAGRAM];
         net_addr from;
@@ -1165,6 +1228,78 @@ int netplay_joined(void) { return cjoined; }
 int netplay_level(void) { return clevel; }
 int netplay_players(void) { return players; }
 int netplay_is_host(void) { return chost; }
+
+/* The level editor's invite: the game, which runs alone with no socket, gets one now and a room on the relay. Players
+ * then join the running game by the room's code, as any started game takes them. Nothing in the game changes. */
+int netplay_can_invite(void) {
+    /* A pack that stays on this machine can't go to joiners: the host would refuse them all. */
+    return active && !failed && chost && localOnly && inviteState <= 0 && inviteRelay[0] &&
+           (!sessionPack || packBlob != NULL);
+}
+
+void netplay_invite(void) {
+    net_addr relays[NET_RELAY_ADDRS];
+    char err[200];
+    int count;
+    if (!netplay_can_invite())
+        return;
+    if (net_init() != 0) {
+        chat_add(-1, "The network didn't start.");
+        inviteState = -1;
+        return;
+    }
+    count = net_resolve_all(inviteRelay, 27065, relays, NET_RELAY_ADDRS, err, sizeof err);
+    if (count >= 0 && !sock)
+        sock = net_open(0, err, sizeof err);
+    if (count < 0 || !sock || net_relay_host(sock, relays, count) != 0) {
+        chat_add(-1, count < 0 || !sock ? err : "The relay didn't answer.");
+        if (sock) {
+            net_close(sock);
+            sock = NULL;
+        }
+        inviteState = -1;
+        return;
+    }
+    cstart = now_ms();
+    inviteState = 1;
+    plog_printf("g64coopdx: invite: asking the relay at %s for a room", inviteRelay);
+}
+
+/* Once a frame: the relay's answer to the invite. */
+static void invite_poll(void) {
+    uint8_t d[NET_MAX_DATAGRAM];
+    net_addr from;
+    if (inviteState != 1 || !sock)
+        return;
+    net_relay_tick(sock, now_ms());
+    /* Nothing but the relay's own answers comes before the room is ready. */
+    while (net_recv(sock, &from, d, sizeof d) >= 0) {
+    }
+    if (net_relay_state(sock) == 0 && (int32_t)(now_ms() - cstart) <= 15000)
+        return;
+    if (net_relay_state(sock) <= 0) {
+        chat_add(-1, "The relay didn't answer.");
+        net_close(sock);
+        sock = NULL;
+        inviteState = -1;
+        return;
+    }
+    snprintf(croom, sizeof croom, "%s", net_relay_code(sock));
+    snprintf(crelay, sizeof crelay, "%s", inviteRelay);
+    g64_session_set_socket(session, sock);
+    localOnly = 0;
+    inviteState = 2;
+    {
+        char note[64];
+        snprintf(note, sizeof note, "Room code: %s", croom);
+        chat_add(-1, note);
+    }
+    printf("g64coopdx: Room code: %s\n", croom);
+    fflush(stdout);
+    plog_printf("g64coopdx: invite: room %s is open", croom);
+}
+
+int netplay_inviting(void) { return inviteState; }
 
 static int (*waitHook)(void);
 void netplay_set_wait_hook(int (*hook)(void)) { waitHook = hook; }
@@ -1443,6 +1578,26 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_pack(-1, 0, 0);
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
+    g64_instances_canvas(netplay_canvas(), g64_session_seed(session));
+    if (netplay_canvas()) {
+        /* The level editor's canvas: level 38 without its boss, from this machine's own ROM. It takes level 38's
+           place as a pack's level does. No machine sends it: every machine makes the same from the same ROM. */
+        uint8_t *lev = NULL;
+        size_t levSize = 0;
+        const char *why = g64_canvas_level(baseRom, baseRomSize, &lev, &levSize);
+        char perr[200];
+        g64_pack_free(&pack);
+        packTaken = 1;
+        if (why || g64_pack_make(G64_CANVAS_NAME, G64_CANVAS_LEVEL, lev, levSize, NULL, 0, NULL, 0, &gameBanks, &pack,
+                                 perr, sizeof perr) != 0) {
+            snprintf(err, errSize, "the canvas couldn't be made: %s", why ? why : perr);
+            free(lev);
+            return -1;
+        }
+        free(lev);
+        plog_printf("g64coopdx: the canvas: level %d without its boss, %u bytes, song seed %08x", G64_CANVAS_LEVEL,
+                    (unsigned)pack.levSize, (unsigned)g64_session_seed(session));
+    }
     if (pack.lev && (!baseRom || baseRomSize >= 0x0F000000u)) {
         /* The other machines play the pack: this one must not start without it. */
         snprintf(err, errSize, "the ROM is too large to play a level pack with");
@@ -1500,6 +1655,8 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
                 snprintf(err, errSize, "can't start the host's instances");
                 return -1;
             }
+            /* Only the level editor's game has edit mode. The host enforces it for every player. */
+            g64_ihost_set_edit(ihost, netplay_editor());
             for (p = 0; p < players && p < G64_SESSION_MAX_PLAYERS; p++) {
                 seenEpoch[p] = g64_session_epoch(session, p);
                 inNoted[p] = (int)((members >> p) & 1);
@@ -1516,12 +1673,16 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             g64_iclient_on_forge_ack(iclient, forge_ack, NULL);
         forge_reset();
         forgeInstance = -1;
+        /* The level editor starts in edit mode. The enter waits until the game lets the player edit. */
+        if (netplay_editor())
+            forge_start_editing();
     }
     if (!iclient) {
         snprintf(err, errSize, "can't start the game");
         return -1;
     }
-    g64_iclient_set_input_delay(iclient, inputDelay);
+    /* The level editor alone has no input delay: nobody else's input can come late. */
+    g64_iclient_set_input_delay(iclient, localOnly ? 0 : inputDelay);
     if (ihost) {
         int i;
         ramCopy = malloc(RAM_BYTES);
@@ -1533,8 +1694,8 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_iclient_on_final(iclient, on_local_final, NULL);
     testHashDone = 0;
     plog_printf("g64coopdx: build %s", netplay_build());
-    plog_printf("g64coopdx: player %d of %d, level %d, deadline %u, input delay %d", me + 1, players, clevel, deadline,
-                inputDelay);
+    plog_printf("g64coopdx: player %d of %d, level %d, deadline %u, input delay %d%s", me + 1, players, clevel, deadline,
+                localOnly ? 0 : inputDelay, netplay_editor() ? ", level editor" : "");
     {
         int p;
         for (p = 0; p < players && p < 16; p++)
@@ -1612,9 +1773,29 @@ static void restore_view(void) {
 /* A player who came into a running level runs a little behind the host's clock, and on a slow connection their
    first inputs after a pause may come too late for the host: the choice is held for 8 frames. */
 #define ACTION_FRAMES 8
-enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_LEAVE, PAUSE_ITEMS };
-static const char *const pauseItems[PAUSE_ITEMS] = {"Resume", "Back to checkpoint", "Back to the hub",
-                                                    "Leave the online game"};
+enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_INVITE, PAUSE_LEAVE, PAUSE_KINDS };
+/* The level editor's menu has Invite before Leave. Once the room is open, the row shows its code. */
+static int pause_count(void) {
+    return netplay_editor() && chost && (inviteState > 0 || netplay_can_invite()) ? PAUSE_KINDS : PAUSE_KINDS - 1;
+}
+static int pause_kind(int i) { return pause_count() == PAUSE_KINDS || i < PAUSE_INVITE ? i : i + 1; }
+static const char *pause_label(int i) {
+    static char room[24];
+    switch (pause_kind(i)) {
+    case PAUSE_RESUME: return "Resume";
+    case PAUSE_CHECKPOINT: return "Back to checkpoint";
+    case PAUSE_HUB: return "Back to the hub";
+    case PAUSE_INVITE:
+        if (inviteState == 2) {
+            snprintf(room, sizeof room, "Room %s", croom);
+            return room;
+        }
+        return "Invite";
+    case PAUSE_LEAVE: return netplay_editor() ? "Leave" : "Leave the online game";
+    default: return "";
+    }
+}
+#define PAUSE_ITEMS pause_count()
 static int pauseOpen, pauseSelection, pauseQuit, actionFrames, action;
 /* Leave asks once more: the menu then holds Yes and No (leaveAsk), with No chosen at first. */
 enum { LEAVE_YES, LEAVE_NO, LEAVE_ITEMS };
@@ -1645,11 +1826,16 @@ void netplay_pause_toggle(void) {
 int netplay_pause_open(void) { return pauseOpen; }
 int netplay_pause_selection(void) { return pauseSelection; }
 int netplay_pause_items(void) { return PAUSE_ITEMS; }
-const char *netplay_pause_item(int i) { return i >= 0 && i < PAUSE_ITEMS ? pauseItems[i] : ""; }
+const char *netplay_pause_item(int i) { return i >= 0 && i < PAUSE_ITEMS ? pause_label(i) : ""; }
 int netplay_quit_requested(void) { return pauseQuit; }
 
 void netplay_pause_pick(int item) {
-    switch (item) {
+    if (item < 0 || item >= PAUSE_ITEMS)
+        return;
+    switch (pause_kind(item)) {
+    case PAUSE_INVITE:
+        netplay_invite();
+        break;
     case PAUSE_CHECKPOINT:
         action = 1;
         actionFrames = ACTION_FRAMES;
@@ -1712,7 +1898,7 @@ static void pause_menu(uint16_t buttons, int8_t stickY) {
         pauseSelection = (pauseSelection + 1) % PAUSE_ITEMS;
     if (!(pressed & 0x8000))
         return;
-    if (pauseSelection == PAUSE_LEAVE) {
+    if (pause_kind(pauseSelection) == PAUSE_LEAVE) {
         leaveAsk = 1;
         leaveSelection = LEAVE_NO;
         return;
@@ -1917,6 +2103,12 @@ static void forge_reset(void) {
     forgeSaveLooked = 0;
 }
 
+/* The level editor's start: edit mode is asked for at once, and begins when the game lets the player edit. */
+static void forge_start_editing(void) {
+    forgeWant = forgeWaitEnter = 1;
+    plog_printf("g64coopdx: forge: edit on");
+}
+
 int netplay_forge_active(void) { return active && !failed && forgeWant && !forgeWaitEnter; }
 int netplay_forge_waiting(void) { return active && !failed && forgeWant && forgeWaitEnter; }
 const netplay_forge_view *netplay_forge_panel(void) { return &forgeView; }
@@ -1943,7 +2135,7 @@ static float forge_clamp(float v) {
 }
 
 void netplay_forge_toggle(void) {
-    if (!active || failed || !iclient || g64_iclient_moving(iclient) || pauseOpen)
+    if (!active || failed || !iclient || g64_iclient_moving(iclient) || pauseOpen || !netplay_editor())
         return;
     if (forgeWant && forgeWaitEnter) {
         /* A second press while the enter waits takes the wish back. */
@@ -2808,7 +3000,15 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         read_positions(smoothGame, before, haveBefore);
     else
         memset(haveBefore, 0, sizeof haveBefore);
-    net_relay_tick(sock, now_ms());
+    {
+        /* For tests: G64_TEST_INVITE=FRAME presses the level editor's Invite at that frame (tests/rom/forge_window.py). */
+        const char *invite = getenv("G64_TEST_INVITE");
+        if (invite && inviteState == 0 && g64_iclient_frame(iclient) >= (uint32_t)atoi(invite))
+            netplay_invite();
+    }
+    invite_poll();
+    if (sock)
+        net_relay_tick(sock, now_ms());
     send_ban();
     if (g64_session_poll(session, now_ms(), on_game, NULL) == G64_SESSION_FAILED) {
         fail_game(g64_session_error(session));
@@ -3112,8 +3312,12 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         if (pauseOpen && leaveAsk) {
             G64LineView(netplay_leave_question(), 40);
             G64MenuView(leaveItems, LEAVE_ITEMS, leaveSelection);
-        } else if (pauseOpen)
-            G64MenuView(pauseItems, PAUSE_ITEMS, pauseSelection);
+        } else if (pauseOpen) {
+            const char *items[PAUSE_KINDS];
+            for (i = 0; i < PAUSE_ITEMS; i++)
+                items[i] = pause_label(i);
+            G64MenuView(items, PAUSE_ITEMS, pauseSelection);
+        }
         else if (scriptLine[0] != 0)
             G64LineView(scriptLine, tipLines > 0 ? 22 : 50); /* above an open tip's box */
     }
@@ -3185,6 +3389,21 @@ void netplay_end(void) {
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_any_ball(0);
     g64_instances_one_world(0);
+    g64_instances_canvas(0, 0);
+    /* The player's own pack comes back: after the canvas, and after EDIT PACK chose another. */
+    if (editorPackChanged) {
+        char why[200];
+        netplay_set_pack(editorOwnPack, why, sizeof why);
+        editorPackChanged = 0;
+    } else if (packTaken) {
+        char why[200];
+        g64_pack_free(&pack);
+        packTaken = 0;
+        if (ownPackDir[0])
+            load_own_pack(why, sizeof why);
+    }
+    editorFlags = localOnly = inviteState = sessionPack = 0;
+    inviteRelay[0] = 0;
     forge_reset();
     forgeInstance = -1;
     failed = 0;

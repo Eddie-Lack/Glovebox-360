@@ -198,6 +198,22 @@ int netplay_player_present(int p);
  * netplay_set_start_alone(1) does it as soon as the host's room is ready. */
 void netplay_start_now(void);
 void netplay_set_start_alone(int on);
+/* The level editor (docs/playing-online.md, "Level editor"): a game on this machine with no network port and no
+ * input delay, started at once with this player alone, with edit mode on (the host's flag G64_FLAG_EDIT). canvas 1
+ * plays the canvas (canvas.h) and ignores level. With packDir, the game plays that pack in its level, and the
+ * player's own pack comes back after the game. relay is where netplay_invite opens a room later. Then netplay_poll
+ * as after netplay_start. Returns 0, or -1 with a message in err. */
+int netplay_start_editor(int level, int canvas, const char *packDir, const char *relay, const unsigned char *rom,
+                         size_t romSize, char *err, size_t errSize);
+/* After the start: 1 in the level editor's game (edit mode may be used), and 1 on its canvas. */
+int netplay_editor(void);
+int netplay_canvas(void);
+/* The level editor's invite: opens the game to friends through a room on the relay. netplay_can_invite says whether
+ * it may (the host, alone so far, with a relay, and a pack that may travel). netplay_inviting: 0 not asked, 1 waiting
+ * for the relay, 2 open (netplay_room_code has the code), -1 failed. */
+int netplay_can_invite(void);
+void netplay_invite(void);
+int netplay_inviting(void);
 int netplay_player_gone(int p);
 void netplay_kick(int p);
 /* Chat. netplay_chat_send sends a line (up to 80 characters) to every other player. The latest lines, oldest first,

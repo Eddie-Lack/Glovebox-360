@@ -60,7 +60,9 @@ typedef struct Options {
     const char *netName;     /* g64coopdx: --name NAME (this player's name in the online game) */
     const char *netPublic;   /* g64coopdx: --public TITLE (the host lists its room on the relay, with this title) */
     int netStartAlone;       /* g64coopdx: --start-alone (the host starts at once; the others join the running game) */
-    int netTryPack;          /* g64coopdx: --try-pack DIR (the pack's level alone, at once, without the relay) */
+    int netTryPack;          /* g64coopdx: --try-pack DIR (the level editor with the pack, at once) */
+    int netEditLevel;        /* g64coopdx: --edit-level N (the level editor in level N), or -1 */
+    int netCanvas;           /* g64coopdx: --canvas (the level editor on the canvas) */
     int netStartLevel;       /* g64coopdx: --start-level N (the level the host starts the game in), or -1 */
     int netOtherArgs;        /* g64coopdx: an option other than the online settings and --rom was given */
     int netOnlineHost;       /* g64coopdx: --online-host (through the relay) */
@@ -2576,6 +2578,7 @@ static void usage(void) {
            "               [--no-sound] [--space-demo] [--log FILE] [--easy-ball] [--camera-follow N] [--skip-intro]\n"
            "               [--infinite-lives] [--infinite-health] [--unlock-all] [--level-select] [--ballworld]\n"
            "       weemitt-studio --online-host [--players N] [--start-level N] | --online-join CODE   (g64coopdx's online game, relay)\n"
+           "       weemitt-studio --canvas | --edit-level N | --try-pack DIR   (g64coopdx's level editor, alone)\n"
            "       weemitt-studio --host PORT [--players N] | --join HOST[:PORT]   (direct; the host forwards PORT)\n"
            "       weemitt --headless FRAMES [--level N] [--dt D] [--input SCRIPT] [--trace] [--hash | --hash-every N]\n"
            "                [--dump FRAME FILE] [--shot FRAME]... [--shot-prefix PATH] [--shot-size W H] [--audio-out FILE]\n"
@@ -2618,6 +2621,7 @@ static void parse_args(int argc, char **argv) {
     opt.widescreen = -1;
     opt.level = -1;
     opt.netStartLevel = -1;
+    opt.netEditLevel = -1;
     opt.netInputDelay = -1;
     opt.physics = -1;
     opt.interpShot = -1;
@@ -2685,6 +2689,14 @@ static void parse_args(int argc, char **argv) {
         } else if (!strcmp(a, "--try-pack") && next) {
             opt.netPack = argv[++i];
             opt.netTryPack = 1;
+        } else if (!strcmp(a, "--edit-level") && next) {
+            /* g64coopdx: the level editor in one of the game's levels, 0 to 41. */
+            opt.netEditLevel = atoi(argv[++i]);
+            if (opt.netEditLevel < 0 || opt.netEditLevel > 41) {
+                die("--edit-level takes a level from 0 to 41, not %s", argv[i]);
+            }
+        } else if (!strcmp(a, "--canvas")) {
+            opt.netCanvas = 1;
         } else if (!strcmp(a, "--name") && next) {
             opt.netName = argv[++i];
         } else if (!strcmp(a, "--start-alone")) {
@@ -3195,7 +3207,8 @@ menu_again:
         int online = 0, level = 0, players = 0;
 
         const char *relay = opt.netRelay ? opt.netRelay : NET_RELAY_DEFAULT;
-        int direct = opt.netHost > 0 || opt.netJoin || opt.netOnlineHost || opt.netRoom || opt.netTryPack;
+        int editor = opt.netTryPack || opt.netEditLevel >= 0 || opt.netCanvas;
+        int direct = opt.netHost > 0 || opt.netJoin || opt.netOnlineHost || opt.netRoom || editor;
         int launcher = !direct && (!opt.netOtherArgs || opt.netLauncher);
 
         fromLauncher = launcher;
@@ -3243,11 +3256,7 @@ menu_again:
         if (opt.netPublic) {
             netplay_set_public(1, opt.netPublic);
         }
-        netplay_set_start_alone(opt.netStartAlone || opt.netTryPack);
-        if (opt.netTryPack) {
-            /* A pack's test: a game hosted here, with no relay, that starts at once in the pack's level. */
-            netplay_set_start_level(netplay_pack_level());
-        }
+        netplay_set_start_alone(opt.netStartAlone);
         if (opt.netName) {
             netplay_set_name(opt.netName);
             /* The name is kept for the next time, as a name typed on the start screen is. */
@@ -3265,9 +3274,26 @@ menu_again:
 
             /* The window stays open while the program waits: its close button and Ctrl+C give up the wait. */
             netplay_set_wait_hook(connect_wait);
-            r = netplay_connect(opt.netJoin, opt.netHost, opt.netOnlineHost || opt.netRoom ? relay : NULL, opt.netRoom,
-                                g64Players > 1 ? g64Players : 2, opt.netDeadline, port_rom, port_rom_size, &level,
-                                &players, err, sizeof err);
+            if (editor) {
+                /* The level editor: a game on this machine alone, at once, with edit mode on. The pack's level with
+                   --try-pack, a level of the game with --edit-level, or the canvas. */
+                r = netplay_start_editor(opt.netTryPack ? netplay_pack_level() : opt.netEditLevel, opt.netCanvas, NULL,
+                                         relay, port_rom, port_rom_size, err, sizeof err);
+                while (r == 0 && (r = netplay_poll()) == 0) {
+                    SDL_Delay(1);
+                }
+                r = r > 0 ? 0 : -1;
+                if (r != 0) {
+                    snprintf(err, sizeof err, "%s", netplay_error());
+                } else {
+                    level = netplay_level();
+                    players = netplay_players();
+                }
+            } else {
+                r = netplay_connect(opt.netJoin, opt.netHost, opt.netOnlineHost || opt.netRoom ? relay : NULL,
+                                    opt.netRoom, g64Players > 1 ? g64Players : 2, opt.netDeadline, port_rom,
+                                    port_rom_size, &level, &players, err, sizeof err);
+            }
             netplay_set_wait_hook(NULL);
             if (r == NETPLAY_GAVE_UP) {
                 netplay_cancel();
