@@ -65,16 +65,21 @@ Nothing tears a game down. The work goes in this order.
 - **The backgrounds.** Each page has a level: the first page Atlantis 1, SINGLEPLAYER Prehistoric 1, MULTIPLAYER and
   its pages Carnival 1, LEVEL EDITOR Pirates 3, SETTINGS Fear 1 and MODS Space 1. A level is built the first time
   its page shows: power-on, the level's start, then 240 frames without input. Its state is kept. Each frame loads it,
-  draws it from a camera that circles the level's start, and loads the start screen's state again. The glove, the
-  ball and the counts aren't drawn. The level's logic never runs again, so it makes no sound. All of it is freed when
-  a game starts.
-- **The cost.** About 7.2 to 7.5 MB and 22 to 34 ms for each level, the first time its page shows. Six levels are 44 MB.
+  draws it from a scripted camera, and loads the start screen's state again. Each level has its own camera. Most
+  stand above the level's start, drift on a small circle and turn slowly, looking out and down. Fear 1's circles the
+  start. The glove, the ball and the counts aren't drawn. The level's logic never runs again, so it makes no sound.
+  All of it is freed when a game starts.
+- **The cost.** About 7.2 to 7.5 MB and 22 to 65 ms for each level, the first time its page shows. Six levels are
+  44 MB.
 
 ## What is left
 
 - CONTINUE and NEW GAME both open the game's file select.
 - LEVEL SELECT, CHEATS and LOAD PACK (stage 5) and the level editor's bars (stage 4) are gray.
 - MODS chooses a pack. Deleting and checking packs is stage 6.
+- JOIN GAME's bar for a listed game is narrower than before: a long title is cut short.
+- Under Xvfb a host's window draws black once a second program's window opens over it. The old start screen does
+  the same. The test reads the host's count of players from its log.
 
 ## Risks
 
