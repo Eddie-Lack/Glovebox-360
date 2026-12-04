@@ -331,7 +331,8 @@ On Linux, write `./g64pack` in place of `g64pack` in the commands below.
        g64pack make MyLevel --name "My level" --level 10 --lev mylevel.lev
        g64pack make MyLevel --name "My level" --level 10 --rom built.z64
 
-   Add `--script script.lua` for a pack with a script. `--rom` takes a ROM that Glovebox built: `g64pack` refuses
+   Add `--script script.lua` for a pack with a script. A pack of a script alone has no level:
+   `g64pack make MyMode --name "My mode" --script script.lua`. `--rom` takes a ROM that Glovebox built: `g64pack` refuses
    the retail ROM, whose levels are game data.
 5. Host with `--pack MyLevel`. The other players download the pack when they join, or start with the same folder.
 
@@ -360,6 +361,49 @@ needs one. With `--models FILE`, `g64pack make` adds a `models.bin` that Glovebo
 
 A pack can't yet hold a level that uses what Glovebox's game mod adds: rotation and scale on enemies, platforms,
 pick-ups and water, and the extra level slots. Glovebox says when a level needs the mod.
+
+## Game modes
+
+A pack may be a script alone, with no level of its own. It plays in the game's own levels and changes their rules.
+MODS shows **ALL LEVELS** as its level. Choose it on **PACK** and host as usual; the joiners download it as they do
+any pack. **PLAY** on its page plays it alone, from the level that HOST GAME's **LEVEL** bar names. **EDIT** is gray:
+there is no level to edit.
+
+Two such packs come with the game, in `packs/flood` and `packs/clones`. Set **LEVEL** to one of their levels, or
+walk there from the hub.
+
+### Flood
+
+Water or lava rises through the level from below. A glove under it dies. Race to the exit.
+
+- The flood starts 150 below the level's start. It waits 10 seconds, then rises to just below the exit.
+- How fast it rises depends on the level: from about 2 minutes (Carnival 1) to almost 3 minutes (Fear 3, Space 3).
+- A glove under the flood dies and goes back to its checkpoint. The flood then drops to 150 below that checkpoint.
+  Each death at the same checkpoint drops it another 150. So you can always get going again.
+- A player who comes into the level later drops the flood to 150 below where they start.
+- All the players in a level share one flood. One player's death drops it for everyone.
+- The levels with a flood climb from the start up to the exit: Atlantis 1 and 2, Carnival 1 and Pirates 2 have
+  water; Prehistoric 3, Fear 2, Fear 3 and Space 3 have lava. The other levels play as usual.
+
+### Clones
+
+Dark copies of your glove follow your path, one after the other. A clone that touches you kills you. Take every
+purple garib: the clones go away, and the level's exit opens.
+
+- Each player has three clones. They follow your path 4, 7 and 10 seconds behind you. Keep moving.
+- Your clones start once you have moved a few steps from where you came into play: the level's start or your
+  checkpoint.
+- Your clones touch only you. Other players' clones pass through you.
+- After a death your clones go away. They start again once you are back and move on.
+- Some of the level's own garibs turn purple: up to 6, never more than a quarter of the level's garibs. The game picks
+  them at random when the level starts, the same for everyone.
+- Anyone can take a purple garib. When all are taken, every player's clones go away and the exit opens.
+- The exit stays shut until then.
+- You have 3 lives in each level. Every death takes one. With none left you start the level again from its start,
+  with 3 lives. The purple garibs that were taken stay taken.
+- The text on the screen shows **Purple garibs** taken and your **Lives**.
+- The worlds' three levels have clones: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space. Hubs, bosses and
+  bonus levels play as usual.
 
 ## Names, the player list and chat
 

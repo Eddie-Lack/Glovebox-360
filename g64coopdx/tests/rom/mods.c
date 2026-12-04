@@ -6,8 +6,9 @@
  * must act. Every machine runs the same lines.
  *   - Flood, Atlantis 1: the water rises after its wait; a glove put under it dies within a frame or two, which is
  *     no fall; the water then lies below that player's checkpoint; a level without a flood has no surface.
- *   - Clones, Atlantis 1, players who stand still: clones show, a clone's touch kills, every death takes a life, and
- *     after the third the player starts the level again with three lives. The exit stays locked.
+ *   - Clones, Atlantis 1, players who stand still, but whose gloves are moved away from where they came into play:
+ *     clones show, a clone's touch kills, every death takes a life, and after the third the player starts the level
+ *     again with three lives. The exit stays locked.
  *   - Clones, Atlantis 1: player 0's glove is put on every garib of the level in turn. Every purple garib is taken:
  *     the clones go and the exit opens.
  *   - No machine is told of a desync, and every hash check of the host matches.
@@ -292,6 +293,17 @@ static const char clonesCount[] =
     "function on_frame()\n"
     "  testFrame()\n"
     "  for k = 0, 5 do if game.clone_pos(k) then testCloneSeen = testCloneSeen + 1 end end\n";
+/* Players who stand still: their clones start only once they have moved away from where they came into play. Every
+   200 frames each glove is put 80 further along x, and stands there. */
+static const char clonesStep[] =
+    "  if game.frame() % 200 == 100 then\n"
+    "    for p = 0, 1 do\n"
+    "      if game.has_player(p) and not game.dying(p) then\n"
+    "        local x, y, z = game.pos(p)\n"
+    "        game.place(p, x + 80, y, z)\n"
+    "      end\n"
+    "    end\n"
+    "  end\n";
 static const char clonesCollect[] =
     "  local f = game.frame()\n"
     "  if f >= 60 and f % 3 == 0 and game.has_player(0) then\n"
@@ -307,7 +319,7 @@ static void clones(Engine *e, const void *boot) {
     int k, shown, locked;
     float x, y, z;
     still = 1;
-    snprintf(extra, sizeof extra, "%send\n", clonesCount);
+    snprintf(extra, sizeof extra, "%s%send\n", clonesCount, clonesStep);
     if (!start(e, boot, ATLANTIS1, "packs/clones/script.lua", extra))
         return;
     run(400);

@@ -2,8 +2,9 @@
 -- Take every purple garib: the clones go away, and the level's exit opens.
 --
 -- Each player has their own clones. They follow that player's path and touch only that player.
--- A clone starts where you came back to play (the level's start or a checkpoint) and follows CLONE_DELAYS frames
--- behind you. A death removes your clones. They start again, one after another, once you are back.
+-- Your clones start once you have moved AWAY from where you came into play (the level's start or a checkpoint), and
+-- follow CLONE_DELAYS frames behind you. A death removes your clones. They start again, one after another, once you
+-- are back and have moved away again.
 -- Each player has LIVES lives in a level. Every death takes one. With none left, you start the level again with
 -- LIVES lives: back to its first checkpoint. The purple garibs that anyone took stay taken.
 -- The purple garibs are the same for every player: some of the level's own garibs, chosen with the script's random
@@ -20,6 +21,7 @@ local LEVELS = {
 }
 local CLONE_DELAYS = {80, 140, 200}  -- frames behind the player, 20 a second
 local TOUCH = 22                      -- how near a clone kills
+local AWAY = 60                       -- how far a glove moves from where it came into play before its clones start
 local LIVES = 3
 local PURPLE = 6                      -- purple garibs, at most a quarter of the level's garibs
 local PURPLE_COLOR = 0xB040FF
@@ -32,6 +34,7 @@ local done = false
 local lives = {}        -- by player
 local back = {}         -- true while a player's clones are set; false after a death until the glove is back
 local restart = {}      -- true when a player has no lives left and starts the level again once back
+local from = {}         -- where a player's glove came into play, until it has moved AWAY
 
 local function first_clone(p)
   return p * #CLONE_DELAYS
@@ -104,6 +107,7 @@ function on_death(p)
   end
   remove_clones(p)
   back[p] = false
+  from[p] = nil
   lives[p] = lives[p] - 1
   if lives[p] <= 0 then
     restart[p] = true
@@ -156,8 +160,16 @@ function on_frame()
               lives[p] = LIVES
             end
           else
-            back[p] = true
-            set_clones(p)
+            local x, y, z = game.pos(p)
+            if not from[p] then
+              from[p] = {x, y, z}
+            end
+            local dx, dy, dz = x - from[p][1], y - from[p][2], z - from[p][3]
+            if dx * dx + dy * dy + dz * dz > AWAY * AWAY then
+              back[p] = true
+              from[p] = nil
+              set_clones(p)
+            end
           end
         elseif back[p] and not game.dying(p) then
           local x, y, z = game.pos(p)
