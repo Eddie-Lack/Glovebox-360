@@ -68,7 +68,7 @@ Nothing tears a game down. The work goes in this order.
   draws it from a camera that circles the level's start, and loads the start screen's state again. The glove, the
   ball and the counts aren't drawn. The level's logic never runs again, so it makes no sound. All of it is freed when
   a game starts.
-- **The cost.** About 7.2 to 7.5 MB and 22 to 34 ms for each level, the first time its page shows. Six levels are 43 MB.
+- **The cost.** About 7.2 to 7.5 MB and 22 to 34 ms for each level, the first time its page shows. Six levels are 44 MB.
 
 ## What is left
 
