@@ -462,11 +462,11 @@ int netplay_public(void) { return publicRoom; }
 const char *netplay_public_title(void) { return publicTitle; }
 
 /* The host tells the relay about its room. While the room has free places, before and after the game starts, the
-   host announces it every two seconds. */
+   host announces it every two seconds. The level editor's room is never listed: friends come with its code. */
 static int announcedOpen;
 static void announce_room(int open) {
     uint32_t t = now_ms();
-    if (!publicRoom || !sock || !session || !chost || !crelay[0])
+    if (!publicRoom || !sock || !session || !chost || !crelay[0] || (g64_session_flags(session) & G64_FLAG_EDIT))
         return;
     /* An open room is announced every two seconds. A full room is taken off the list once. */
     if (open ? announced && announcedOpen && t - announced < 2000 : announced && !announcedOpen)
