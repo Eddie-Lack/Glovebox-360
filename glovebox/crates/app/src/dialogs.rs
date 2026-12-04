@@ -289,7 +289,7 @@ pub fn open_patch_dialog(w: &mut Window) {
     if ed.needs_pak_heap() {
         lines.push(("note", "The imported models need more memory than the game's own heap. The patch adds the Expansion Pak game mod, which makes the heap about 4 MB larger. Players need the Expansion Pak; without one the game runs out of memory in this level.".to_string()));
     }
-    let pack = ed.mod_users().is_empty();
+    let pack = glovebox_core::level::pack_refusal(&ed.doc).is_none();
     w.dialog = Some(Dialog::Patch { lines, quickboot: false, pack });
 }
 
