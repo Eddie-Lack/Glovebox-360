@@ -2475,8 +2475,9 @@ void menu_bar() {
                 ImGui::MenuItem("Players", NULL, &win.players);
                 ImGui::MenuItem("Chat", NULL, &win.chat);
                 ImGui::MenuItem("Cheats", NULL, &win.onlineCheats);
-                /* The Forge's edit mode, as Tab and the pad's Back switch it. */
-                if (ImGui::MenuItem("Forge", "Tab", netplay_forge_active() || netplay_forge_waiting())) {
+                /* The Forge's edit mode, as Tab and the pad's Back switch it. Only the level editor has it. */
+                if (netplay_editor() &&
+                    ImGui::MenuItem("Forge", "Tab", netplay_forge_active() || netplay_forge_waiting())) {
                     netplay_forge_toggle();
                     set_open(false);
                 }

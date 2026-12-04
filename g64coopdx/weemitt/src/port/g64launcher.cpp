@@ -471,10 +471,11 @@ static void step_shade(unsigned *c, int d) {
 }
 
 /* The page that the start screen shows. The first page leads to SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS and
-   MODS. MULTIPLAYER leads to HOST GAME and JOIN GAME, SETTINGS to PLAYER, CAMERA and ONLINE. */
+   MODS. MULTIPLAYER leads to HOST GAME and JOIN GAME, SETTINGS to PLAYER, CAMERA and ONLINE, LEVEL EDITOR to EDIT
+   LEVEL, EDIT PACK and MY LEVELS. */
 enum {
     PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_WAIT, PAGE_SINGLE, PAGE_MULTI, PAGE_EDITOR, PAGE_SETTINGS, PAGE_MODS,
-    PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE,
+    PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE, PAGE_LEVELS, PAGE_PACKS, PAGE_SAVES,
 };
 /* What a row does. */
 enum {
@@ -485,6 +486,7 @@ enum {
     R_CODE, R_JOIN, R_ROOM,
     R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_DELAY, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS,
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
+    R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
 };
 
 /* The page that B goes back to, and the row there that led to the page. */
@@ -500,6 +502,9 @@ static int parent_of(int page, int *what) {
         case PAGE_EDITOR: *what = R_EDITOR_PAGE; return PAGE_MAIN;
         case PAGE_SETTINGS: *what = R_SETTINGS_PAGE; return PAGE_MAIN;
         case PAGE_MODS: *what = R_MODS_PAGE; return PAGE_MAIN;
+        case PAGE_LEVELS: *what = R_LEVELS_PAGE; return PAGE_EDITOR;
+        case PAGE_PACKS: *what = R_PACKS_PAGE; return PAGE_EDITOR;
+        case PAGE_SAVES: *what = R_SAVES_PAGE; return PAGE_EDITOR;
         default: *what = -1; return PAGE_MAIN;
     }
 }
@@ -512,7 +517,10 @@ static int backdrop_of(int page) {
         case PAGE_HOST:
         case PAGE_JOIN:
         case PAGE_WAIT: return 15;     /* Carnival 1 */
-        case PAGE_EDITOR: return 22;   /* Pirates 3 */
+        case PAGE_EDITOR:
+        case PAGE_LEVELS:
+        case PAGE_PACKS:
+        case PAGE_SAVES: return 22;    /* Pirates 3 */
         case PAGE_MODS: return 35;     /* Space 1 */
         case PAGE_SETTINGS:
         case PAGE_PLAYER:
@@ -587,6 +595,32 @@ static void note(const char *text, unsigned rgb) {
 /* The most names a panel shows. */
 #define PANEL_NAMES 8
 
+/* The levels the level editor opens: those a game can start in (0 to 41), but Crystal cave's (14) and Space boss 2's
+   (39). The game moves the players on from those by itself. */
+#define EDITOR_LEVELS 42
+static int editable(int level) {
+    return level >= 0 && level < EDITOR_LEVELS && level != 14 && level != 39;
+}
+static int editable_count(void) {
+    int i, n = 0;
+    for (i = 0; i < EDITOR_LEVELS; i++)
+        n += editable(i);
+    return n;
+}
+
+/* The packs of EDIT PACK (all of them) or MY LEVELS (the Forge's saves). Returns how many; with list, their numbers
+   in packList. */
+static int editor_packs(int page, int *list) {
+    int i, n = 0;
+    for (i = 0; i < packCount; i++)
+        if (page == PAGE_PACKS || packList[i].from == FROM_SAVE) {
+            if (list)
+                list[n] = i;
+            n++;
+        }
+    return n;
+}
+
 /* The open games that the join page shows at once, below the code and Join. */
 #define ROOMS_SHOWN (G64_TITLE_ROWS - 2)
 /* HOST GAME and MODS can have more rows than the game draws: they show G64_TITLE_ROWS of them, from optTop on.
@@ -596,11 +630,15 @@ static int page_rows(int page) {
         return 8 + (netplay_public() ? 1 : 0) + (packChoice >= 0 ? 1 : 0);
     if (page == PAGE_MODS)
         return packCount + 1;
+    if (page == PAGE_LEVELS)
+        return editable_count();
+    if (page == PAGE_PACKS || page == PAGE_SAVES)
+        return editor_packs(page, NULL) > 0 ? editor_packs(page, NULL) : 1;
     return 0;
 }
 
 static int scrolls(int page) {
-    return page == PAGE_MODS || page == PAGE_HOST;
+    return page == PAGE_MODS || page == PAGE_HOST || page == PAGE_LEVELS || page == PAGE_PACKS || page == PAGE_SAVES;
 }
 
 static int top_max(int page) {
@@ -616,7 +654,8 @@ typedef struct {
     int optTop;  /* the first row that the options page shows */
     int selectWhat; /* when not -1: the row that is chosen when the page is next built (a row's what) */
     int roomsSeen;  /* the number of open games when the join page was last built */
-    int trying;     /* the wait is for a pack's test alone (R_TRY) */
+    int trying;     /* the wait is for a game alone: a pack's test (R_TRY) or the level editor */
+    int backWhat;   /* the row chosen on the page that B goes back to from the wait */
     int leaveAsk;   /* the host asked to leave the HOSTING page: it asks once more */
     char code[NETPLAY_ROOM_CODE + 1];
     char title[33];
@@ -766,11 +805,39 @@ static void build_page(launcher *L) {
             break;
         case PAGE_EDITOR:
             G64TitlePage("LEVEL EDITOR");
-            add_row(R_GRAY, "CANVAS", "", G64_TITLE_OFF);
-            add_row(R_GRAY, "EDIT LEVEL", "", G64_TITLE_OFF);
-            add_row(R_GRAY, "EDIT PACK", "", G64_TITLE_OFF);
-            add_row(R_GRAY, "MY LEVELS", "", G64_TITLE_OFF);
+            add_row(R_CANVAS, "CANVAS", "", 0);
+            add_row(R_LEVELS_PAGE, "EDIT LEVEL", "", 0);
+            add_row(R_PACKS_PAGE, "EDIT PACK", "", packCount > 0 ? 0 : G64_TITLE_OFF);
+            add_row(R_SAVES_PAGE, "MY LEVELS", "", editor_packs(PAGE_SAVES, NULL) > 0 ? 0 : G64_TITLE_OFF);
             break;
+        case PAGE_LEVELS: {
+            /* The levels by their names. The row's room is the level's number. */
+            int v = 0;
+            G64TitlePage("EDIT LEVEL");
+            if (L->optTop > top_max(PAGE_LEVELS))
+                L->optTop = top_max(PAGE_LEVELS);
+            for (i = 0; i < EDITOR_LEVELS; i++)
+                if (editable(i) && v++ >= L->optTop)
+                    add_row(R_EDIT_LEVEL, upper(netplay_level_name(i)), "", G64_TITLE_CUT, i);
+            break;
+        }
+        case PAGE_PACKS:
+        case PAGE_SAVES: {
+            /* The packs, with their levels. The row's room is the pack's number in packList. A pack of a level the
+               editor doesn't open is gray. */
+            int list[PACKS_MAX], n = editor_packs(L->page, list);
+            G64TitlePage(L->page == PAGE_PACKS ? "EDIT PACK" : "MY LEVELS");
+            if (L->optTop > top_max(L->page))
+                L->optTop = top_max(L->page);
+            if (n == 0)
+                add_row(R_GRAY, "NONE", "", G64_TITLE_OFF);
+            for (i = L->optTop; i < n; i++) {
+                int lv = packList[list[i]].level;
+                add_row(R_EDIT_PACK, packList[list[i]].name, lv >= 0 ? upper(netplay_level_name(lv)) : "",
+                        G64_TITLE_CUT | (lv < 0 || editable(lv) ? 0 : G64_TITLE_OFF), list[i]);
+            }
+            break;
+        }
         case PAGE_SETTINGS:
             G64TitlePage("SETTINGS");
             add_row(R_PLAYER_PAGE, "PLAYER", "", 0);
@@ -966,7 +1033,8 @@ static void build_page(launcher *L) {
         static int shownPage = -1;
         static const char *const pageNames[] = {"MAIN",         "HOST GAME", "JOIN GAME", "WAIT",  "SINGLEPLAYER",
                                                 "MULTIPLAYER",  "LEVEL EDITOR", "SETTINGS", "MODS", "PLAYER",
-                                                "CAMERA",       "ONLINE"};
+                                                "CAMERA",       "ONLINE",       "EDIT LEVEL", "EDIT PACK",
+                                                "MY LEVELS"};
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", pageNames[L->page]);
@@ -1024,6 +1092,14 @@ void g64_launcher_solo(void) {
     G64SoloStart();
 }
 
+/* After a game alone that never began: the start screen's own choices come back (the start, the pack). */
+static void editor_gone(launcher *L, const unsigned char *rom, unsigned long romSize) {
+    netplay_set_start_alone(0);
+    netplay_set_start_level(-1);
+    L->trying = 0;
+    choose_pack(L, packChoice, rom, romSize);
+}
+
 /* Starts hosting, or joining the room code. Returns 1 when it started. */
 static int start(launcher *L, const unsigned char *rom, unsigned long romSize, const char *joinCode, int back) {
     char err[160];
@@ -1039,6 +1115,29 @@ static int start(launcher *L, const unsigned char *rom, unsigned long romSize, c
         snprintf(L->code, sizeof L->code, "%s", joinCode);
     L->copied = 0;
     L->back = back;
+    L->backWhat = joinCode ? R_JOIN : R_HOST;
+    L->selected = 0;
+    return 1;
+}
+
+/* Starts the level editor alone, at once: the canvas, a level of the game, or a pack (netplay_start_editor). Nobody
+   else is in it until the player invites friends from the pause menu. B goes back to the row that started it.
+   Returns 1 when it started. */
+static int start_editor(launcher *L, const unsigned char *rom, unsigned long romSize, int level, int canvas,
+                        const char *packDir) {
+    char err[200];
+    L->error[0] = 0;
+    if (netplay_start_editor(level, canvas, packDir, L->relay, rom, romSize, err, sizeof err) != 0) {
+        editor_gone(L, rom, romSize);
+        snprintf(L->error, sizeof L->error, "%s", err);
+        return 0;
+    }
+    L->connecting = 1;
+    L->hosting = 1;
+    L->trying = 1;
+    L->copied = 0;
+    L->back = L->page;
+    L->backWhat = L->selected < rowCount ? rows[L->selected].what : -1;
     L->selected = 0;
     return 1;
 }
@@ -1299,13 +1398,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 netplay_cancel();
                 L.connecting = 0;
                 L.page = L.back;
-                L.selectWhat = L.back == PAGE_HOST ? R_HOST : R_JOIN;
+                L.selectWhat = L.backWhat;
                 L.optTop = top_max(L.page);
-                if (L.trying) {
-                    netplay_set_start_alone(0);
-                    netplay_set_start_level(-1);
-                    L.trying = 0;
-                }
+                if (L.trying)
+                    editor_gone(&L, rom, romSize);
             }
         }
         room = netplay_room_code();
@@ -1580,6 +1676,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_PLAYER_PAGE:
                 case R_CAMERA_PAGE:
                 case R_ONLINE_PAGE:
+                case R_LEVELS_PAGE:
+                case R_PACKS_PAGE:
+                case R_SAVES_PAGE:
                     L.page = what == R_HOST_PAGE       ? PAGE_HOST
                              : what == R_JOIN_PAGE     ? PAGE_JOIN
                              : what == R_SINGLE_PAGE   ? PAGE_SINGLE
@@ -1589,6 +1688,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                              : what == R_MODS_PAGE     ? PAGE_MODS
                              : what == R_PLAYER_PAGE   ? PAGE_PLAYER
                              : what == R_CAMERA_PAGE   ? PAGE_CAMERA
+                             : what == R_LEVELS_PAGE   ? PAGE_LEVELS
+                             : what == R_PACKS_PAGE    ? PAGE_PACKS
+                             : what == R_SAVES_PAGE    ? PAGE_SAVES
                                                        : PAGE_ONLINE;
                     L.selected = 0;
                     L.optTop = 0;
@@ -1615,6 +1717,15 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_MOD:
                     choose_pack(&L, rows[L.selected].room, rom, romSize);
+                    break;
+                case R_CANVAS:
+                    start_editor(&L, rom, romSize, -1, 1, NULL);
+                    break;
+                case R_EDIT_LEVEL:
+                    start_editor(&L, rom, romSize, rows[L.selected].room, 0, NULL);
+                    break;
+                case R_EDIT_PACK:
+                    start_editor(&L, rom, romSize, -1, 0, packList[rows[L.selected].room].dir);
                     break;
                 case R_ALONE:
                     netplay_rooms_close();
@@ -1643,6 +1754,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                         L.trying = 1;
                         L.copied = 0;
                         L.back = PAGE_HOST;
+                        L.backWhat = R_TRY;
                         L.selected = 0;
                     }
                     break;
@@ -1705,13 +1817,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 netplay_cancel();
                 L.connecting = 0;
                 L.page = L.back;
-                L.selectWhat = L.back == PAGE_HOST ? R_HOST : R_JOIN;
+                L.selectWhat = L.backWhat;
                 L.optTop = top_max(L.page);
-                if (L.trying) {
-                    netplay_set_start_alone(0);
-                    netplay_set_start_level(-1);
-                    L.trying = 0;
-                }
+                if (L.trying)
+                    editor_gone(&L, rom, romSize);
             } else if (L.page != PAGE_MAIN) {
                 int from;
                 L.page = parent_of(L.page, &from);

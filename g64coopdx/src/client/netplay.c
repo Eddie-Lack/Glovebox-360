@@ -244,7 +244,7 @@ static g64_freecam freecam = {1, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f};
 /* The Forge's edit mode (below, before netplay_frame). */
 static void forge_ack(void *user, const g64_forge_ack *a);
 static void forge_reset(void);
-static void forge_start_editing(void);
+static void forge_start_editing(int on);
 static int forgeInstance;
 
 void netplay_set_free_camera(int on, int invertY) {
@@ -1674,8 +1674,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
         forge_reset();
         forgeInstance = -1;
         /* The level editor starts in edit mode. The enter waits until the game lets the player edit. */
-        if (netplay_editor())
-            forge_start_editing();
+        forge_start_editing(netplay_editor());
     }
     if (!iclient) {
         snprintf(err, errSize, "can't start the game");
@@ -2103,11 +2102,10 @@ static void forge_reset(void) {
     forgeSaveLooked = 0;
 }
 
-/* The level editor's start: edit mode is asked for at once, and begins when the game lets the player edit. */
-static void forge_start_editing(void) {
-    forgeWant = forgeWaitEnter = 1;
-    plog_printf("g64coopdx: forge: edit on");
-}
+/* The level editor's start: edit mode is asked for as soon as the player is in the level's instance, and begins
+   when the game lets the player edit. */
+static int forgeAutoEnter;
+static void forge_start_editing(int on) { forgeAutoEnter = on; }
 
 int netplay_forge_active(void) { return active && !failed && forgeWant && !forgeWaitEnter; }
 int netplay_forge_waiting(void) { return active && !failed && forgeWant && forgeWaitEnter; }
@@ -2415,7 +2413,8 @@ static void forge_save(void) {
     if (!why && !own && changes == 0)
         why = "nothing was changed";
     if (!why && !forgeSaveName[0])
-        snprintf(forgeSaveName, sizeof forgeSaveName, "Forge %.20s", g64_level_name(level));
+        snprintf(forgeSaveName, sizeof forgeSaveName, "Forge %.20s",
+                 netplay_canvas() ? G64_CANVAS_NAME : g64_level_name(level));
     /* The session's script and models go with the level: the level may use the pack's models. */
     if (!why && g64_pack_make(forgeSaveName, level, out, outSize, pack.script, pack.scriptSize, pack.models,
                               pack.modelsSize, &gameBanks, &made, err, sizeof err) != 0)
@@ -2524,6 +2523,11 @@ static int forge_before_step(void) {
     if (g64_iclient_instance(iclient) != forgeInstance) {
         forge_reset();
         forgeInstance = g64_iclient_instance(iclient);
+        if (forgeAutoEnter) {
+            forgeAutoEnter = 0;
+            forgeWant = forgeWaitEnter = 1;
+            plog_printf("g64coopdx: forge: edit on");
+        }
     }
     n = g64_forge_client_tick(&forgeOut, (uint8_t)forgeInstance, m);
     /* A message that can't go out counts as refused: the edits behind it don't wait for it. */
@@ -2908,7 +2912,8 @@ static void forge_view(void) {
     if (forgeSaveName[0])
         snprintf(forgeView.saveName, sizeof forgeView.saveName, "%s", forgeSaveName);
     else
-        snprintf(forgeView.saveName, sizeof forgeView.saveName, "Forge %.20s", g64_level_name(G64Level()));
+        snprintf(forgeView.saveName, sizeof forgeView.saveName, "Forge %.20s",
+                 netplay_canvas() ? G64_CANVAS_NAME : g64_level_name(G64Level()));
     /* A saved pack with this name: a save writes over it. Looked up twice a second. */
     if (forgeSaveLooked == 0 || now_ms() - forgeSaveLooked > 500u) {
         char path[1200];
