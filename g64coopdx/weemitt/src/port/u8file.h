@@ -99,6 +99,19 @@ static inline int u8_mkdir(const char *path) {
 #endif
 }
 
+/* Removes an empty folder. Returns 0 when it worked. POSIX's remove takes an empty folder away as rmdir does, and
+   needs no unistd.h, whose names clash with the game's. */
+static inline int u8_rmdir(const char *path) {
+#ifdef _WIN32
+    wchar_t w[U8_WIDE_MAX];
+    if (u8_wide(path, w, U8_WIDE_MAX))
+        return _wrmdir(w);
+    return _rmdir(path);
+#else
+    return remove(path);
+#endif
+}
+
 /* A folder's entries, with their names in UTF-8. */
 typedef struct {
 #ifdef _WIN32
