@@ -649,7 +649,7 @@ static void note(const char *text, unsigned rgb) {
 /* The levels of EDIT LEVEL, LEVEL SELECT and CHEATS: those a game can start in (0 to 41), but Space boss 2 (39). That
    level is a scene between the boss's parts: the game goes on to level 40 by itself, about 650 frames in, and edit
    mode never starts there. Edit mode starts in Crystal cave (8) at once, and in Atlantis bonus (14) after its
-   opening. Crystal cave plays as in the game: on a file with every world done, it goes on to the closing scene. */
+   opening. Crystal cave plays as in the game: on CHOSIS, it goes on to the closing scene. */
 #define EDITOR_LEVELS 42
 static int editable(int level) {
     return level >= 0 && level < EDITOR_LEVELS && level != 39;

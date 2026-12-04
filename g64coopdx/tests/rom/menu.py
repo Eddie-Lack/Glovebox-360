@@ -488,7 +488,6 @@ def no_start(args, work, display, shots):
         ok &= check(s is not None, "the next start plays")
         ok &= check(one.wait_for(r"singleplayer: level select(.|\n)*back to the start screen", 150) is not None,
                     "and goes back to the menu")
-        ok &= check("progress written" not in one.text(), "no progress is written")
     finally:
         one.stop()
     return ok

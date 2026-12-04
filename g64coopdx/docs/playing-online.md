@@ -122,8 +122,7 @@ exit has no end screen. There's no network port, no input delay and no **Invite*
 
 - **LEVEL SELECT**: pick a file on **SAVE FILE**, then a level. **SAVE FILE** shows each file's levels done, such as
   `12/30`. An empty file is gray. The game starts in that level with the file's progress. There are no cheats.
-  Space boss 2 isn't on the list: it's a scene. On a file with every world done, Crystal cave goes on to the ending,
-  as in the game.
+  Space boss 2 isn't on the list: it's a scene. On CHOSIS, Crystal cave goes on to the ending, as in the game.
 - **CHEATS**: the same, with the Esc menu's **Cheats** window open at the start.
 - **LOAD PACK**: pick a level pack. It plays alone, in its level. No save file takes part.
 
