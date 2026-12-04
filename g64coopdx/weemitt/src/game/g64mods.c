@@ -14,6 +14,7 @@ PORT_C_BEGIN
 #include "maths.h"
 #include "display.h"
 #include "collect.h"
+#include "overlay.h"
 #include "actor.h"
 #include "g64players.h"
 #include "g64forge.h"
@@ -398,8 +399,16 @@ s32 G64GaribState(s32 k, f32 *x, f32 *y, f32 *z) {
     return abs(garib->active) == 1;
 }
 
+/* The garibs' sprites that a script colored. The garib's picture is red and yellow, with no blue: a color multiplied
+   into it alone can't make it purple. PrintSprite draws these with the color multiplied in and the color's blue
+   added (G64ModsSpriteTint). Only the drawing reads the list. */
+#define TINTED_MAX 256
+static PTR32(GameSprite) tinted[TINTED_MAX];
+static s32 tintedCount;
+
 s32 G64TintGarib(s32 k, u32 rgb) {
     Garib *garib;
+    s32 i;
     if (k < 0)
         return 0;
     garib = garib_at(k, NULL);
@@ -408,7 +417,26 @@ s32 G64TintGarib(s32 k, u32 rgb) {
     garib->sprite.r = (u8)(rgb >> 16);
     garib->sprite.g = (u8)(rgb >> 8);
     garib->sprite.b = (u8)rgb;
+    for (i = 0; i < tintedCount && tinted[i] != &garib->sprite; i++)
+        ;
+    if ((rgb & 0xFFFFFF) == 0xFFFFFF) {
+        if (i < tintedCount)
+            tinted[i] = tinted[--tintedCount];
+    } else if (i == tintedCount && tintedCount < TINTED_MAX) {
+        tinted[tintedCount++] = &garib->sprite;
+    }
     return 1;
+}
+
+s32 G64ModsSpriteTint(GameSprite *sprite, u8 *envBlue) {
+    s32 i;
+    for (i = 0; i < tintedCount; i++) {
+        if (tinted[i] == sprite) {
+            *envBlue = (u8)(sprite->b * 3 / 4);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* ---- The level's memory */
@@ -417,6 +445,7 @@ s32 G64TintGarib(s32 k, u32 rgb) {
    nothing here points into the heap any more. What the script set (the surface, the lock, the clones) stays. */
 void G64ModsFree(void) {
     s32 k;
+    tintedCount = 0;
     for (k = 0; k < G64_CLONES; k++) {
         if (cloneActor[k] != NULL) {
             SubActor(cloneActor[k]);
