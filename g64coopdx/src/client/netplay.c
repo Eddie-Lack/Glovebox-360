@@ -36,6 +36,7 @@ static uint32_t now_ms(void) {
 #include "instances.h"
 #include "pack.h"
 #include "packrom.h"
+#include "soloslots.h"
 #include "sound.h"
 #include "soundout.h"
 #include "../../weemitt/src/port/soundtable.h"
@@ -131,6 +132,10 @@ static char editorOwnPack[1024];
 static int editorPackChanged;
 /* The session's pack, as the host made the session: it may stay on this machine (host_offer_pack). */
 static int sessionPack;
+/* Singleplayer's tools (netplay_start_single): the mode (NETPLAY_SINGLE_), the save file the session started from
+   (-1 for none), and that file's progress, which is the session's at its start. */
+static int singleMode, singleSlot = -1;
+static g64_progress singleProgress;
 
 void netplay_set_normal_ball(int on) { hostFlags = on ? hostFlags | G64_FLAG_NORMAL_BALL : hostFlags & ~G64_FLAG_NORMAL_BALL; }
 
@@ -230,6 +235,22 @@ int netplay_pack_local(const unsigned char *rom, unsigned long romSize) {
 const char *netplay_pack_name(void) { return pack.lev ? pack.name : ""; }
 const char *netplay_pack_dir(void) { return pack.lev ? ownPackDir : ""; }
 int netplay_pack_level(void) { return pack.lev ? pack.level : -1; }
+
+/* A level that the Forge saved from the canvas: its folder holds canvas.txt (forge_save). It plays a song chosen by the
+   session's seed, as the canvas does. Such a pack holds game data and never leaves this machine, so no other machine
+   has to know. */
+#define CANVAS_MARK "canvas.txt"
+static int canvas_pack(void) {
+    char path[sizeof ownPackDir + 16];
+    FILE *f;
+    if (!pack.lev || packTaken || pack.level != G64_CANVAS_LEVEL || !ownPackDir[0])
+        return 0;
+    snprintf(path, sizeof path, "%s/%s", ownPackDir, CANVAS_MARK);
+    f = fopen(path, "rb");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
 
 void netplay_set_any_world(int on) { hostFlags = on ? hostFlags | G64_FLAG_ANY_WORLD : hostFlags & ~G64_FLAG_ANY_WORLD; }
 int netplay_host_any_world(void) { return (hostFlags & G64_FLAG_ANY_WORLD) != 0; }
@@ -572,7 +593,7 @@ static void read_cheats(void) {
     int i;
     cheatView.host = me == 0;
     cheatView.open = G64CheatOpen() != 0;
-    cheatView.allowed = cheatView.host || cheatView.open;
+    cheatView.allowed = (cheatView.host || cheatView.open) && netplay_cheats_offered();
     cheatView.held = G64CheatHeld();
     cheatView.here = 0;
     for (i = 0; i < 16; i++) {
@@ -1010,7 +1031,8 @@ static int start_session(const char *join, int hostPort, const char *relay, cons
 int netplay_start(const char *join, int hostPort, const char *relay, const char *room, int wanted, int deadline,
                   const uint8_t *rom, size_t romSize, char *err, size_t errSize) {
     netplay_cancel();
-    editorFlags = localOnly = inviteState = 0;
+    editorFlags = localOnly = inviteState = singleMode = 0;
+    singleSlot = -1;
     inviteRelay[0] = 0;
     return start_session(join, hostPort, relay, room, wanted, deadline, rom, romSize, err, errSize);
 }
@@ -1033,6 +1055,8 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
         level = pack.level;
     }
     editorFlags = G64_FLAG_EDIT | (canvas ? G64_FLAG_CANVAS : 0);
+    singleMode = 0;
+    singleSlot = -1;
     localOnly = 1;
     inviteState = 0;
     snprintf(inviteRelay, sizeof inviteRelay, "%s", relay ? relay : "");
@@ -1041,6 +1065,121 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
     if (start_session(NULL, 0, NULL, NULL, EDITOR_PLACES, 0, rom, romSize, err, errSize) != 0)
         return -1;
     return 0;
+}
+
+/* Solo's save file and the game's cartridge id (weemitt's platform.c and g64solo.c). */
+int port_solo_save_read(unsigned char *out);
+int port_solo_save_reread(unsigned char *out);
+void port_solo_save_write(const unsigned char *data);
+void port_solo_save_backup(void);
+void G64SoloCartId(char out[4]);
+
+int netplay_save_files(netplay_save_file out[NETPLAY_SAVE_FILES]) {
+    unsigned char data[G64_SLOTS_SIZE];
+    g64_slot_info info[G64_SLOTS];
+    char cart[4];
+    int n, i;
+    memset(data, 0, sizeof data);
+    n = port_solo_save_read(data);
+    G64SoloCartId(cart);
+    g64_slots_read(data, n > 0 ? (size_t)n : 0, cart, info);
+    for (i = 0; i < NETPLAY_SAVE_FILES; i++) {
+        out[i].used = info[i].used;
+        snprintf(out[i].name, sizeof out[i].name, "%s", info[i].name);
+        out[i].levels = info[i].levels_done;
+    }
+    return 0;
+}
+
+int netplay_start_single(int mode, int slot, int level, const char *packDir, const uint8_t *rom, size_t romSize,
+                         char *err, size_t errSize) {
+    g64_slot_info info[G64_SLOTS];
+    netplay_cancel();
+    singleMode = 0;
+    singleSlot = -1;
+    if (mode == NETPLAY_SINGLE_PACK) {
+        if (!packDir || !packDir[0]) {
+            snprintf(err, errSize, "there's no level pack");
+            return fail_connect(err);
+        }
+        snprintf(editorOwnPack, sizeof editorOwnPack, "%s", ownPackDir);
+        editorPackChanged = 1;
+        if (netplay_set_pack(packDir, err, errSize) != 0) {
+            char why[200];
+            netplay_set_pack(editorOwnPack, why, sizeof why);
+            editorPackChanged = 0;
+            return fail_connect(err);
+        }
+        level = pack.level;
+    } else if (mode == NETPLAY_SINGLE_LEVELS || mode == NETPLAY_SINGLE_CHEATS) {
+        /* The save file's progress, read now: the session starts with it, and its progress goes back into it. */
+        unsigned char data[G64_SLOTS_SIZE];
+        char cart[4];
+        int n;
+        memset(data, 0, sizeof data);
+        n = port_solo_save_read(data);
+        G64SoloCartId(cart);
+        g64_slots_read(data, n > 0 ? (size_t)n : 0, cart, info);
+        if (slot < 0 || slot >= G64_SLOTS || !info[slot].used) {
+            snprintf(err, errSize, "that save file is empty");
+            return fail_connect(err);
+        }
+        singleProgress = info[slot].progress;
+        singleSlot = slot;
+        port_solo_save_backup();
+        /* The player's own pack plays no part: the game's own levels are played. */
+        if (pack.lev) {
+            snprintf(editorOwnPack, sizeof editorOwnPack, "%s", ownPackDir);
+            editorPackChanged = 1;
+            netplay_set_pack(NULL, err, errSize);
+        }
+    } else {
+        snprintf(err, errSize, "no such mode");
+        return fail_connect(err);
+    }
+    if (level < 0 || level >= G64_NUM_LEVELS) {
+        snprintf(err, errSize, "no such level");
+        if (editorPackChanged) {
+            char why[200];
+            netplay_set_pack(editorOwnPack, why, sizeof why);
+            editorPackChanged = 0;
+        }
+        singleSlot = -1;
+        return fail_connect(err);
+    }
+    singleMode = mode;
+    editorFlags = 0;
+    localOnly = 1;
+    inviteState = 0;
+    inviteRelay[0] = 0;
+    startAlone = 1;
+    netplay_set_start_level(level);
+    if (start_session(NULL, 0, NULL, NULL, 2, 0, rom, romSize, err, errSize) != 0)
+        return -1;
+    return 0;
+}
+
+int netplay_single(void) { return active || cstate != C_IDLE ? singleMode : 0; }
+
+int netplay_cheats_offered(void) { return singleMode != NETPLAY_SINGLE_LEVELS; }
+
+/* The session's progress goes back into the save file it started from: the level bits and the all-garib bits are
+   joined, and the hub's target and level take the larger value (g64_slots_merge). The file is read again first: it
+   is the player's, and nothing else of it changes. */
+static void single_write_back(const g64_progress *p) {
+    unsigned char data[G64_SLOTS_SIZE];
+    char cart[4];
+    int n;
+    if ((singleMode != NETPLAY_SINGLE_LEVELS && singleMode != NETPLAY_SINGLE_CHEATS) || singleSlot < 0 || !p)
+        return;
+    memset(data, 0, sizeof data);
+    n = port_solo_save_reread(data);
+    G64SoloCartId(cart);
+    if (n != G64_SLOTS_SIZE || !g64_slots_merge(data, cart, singleSlot, p))
+        return;
+    port_solo_save_write(data);
+    plog_printf("g64coopdx: save file %d: progress written: levels %08x, all garibs %08x, hub target %u, hub level %u",
+                singleSlot + 1, p->levels, p->all_garibs, p->hub_target, p->hub_level);
 }
 
 static int start_session(const char *join, int hostPort, const char *relay, const char *room, int wanted,
@@ -1497,6 +1636,7 @@ static void on_move(void *user, int player, int exit_type, int from_level, int l
                 "progress: levels %08x, all garibs %08x, hub target %u, hub level %u, worlds done %02x",
                 player + 1, exit_type, from_level, level, world, join, g->levels, g->all_garibs, g->hub_target,
                 g->hub_level, g->worlds_done);
+    single_write_back(g);
 }
 
 /* A test: G64_TEST_HASH=N prints the hash of the local game's state at its confirmed frame N, in the first game of
@@ -1578,7 +1718,9 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_pack(-1, 0, 0);
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
-    g64_instances_canvas(netplay_canvas(), g64_session_seed(session));
+    g64_instances_canvas(netplay_canvas() || canvas_pack(), g64_session_seed(session));
+    /* Singleplayer's LEVEL SELECT and CHEATS start with the save file's progress. */
+    g64_instances_start_progress(singleSlot >= 0 ? &singleProgress : NULL);
     if (netplay_canvas()) {
         /* The level editor's canvas: level 38 without its boss, from this machine's own ROM. It takes level 38's
            place as a pack's level does. No machine sends it: every machine makes the same from the same ROM. */
@@ -1657,6 +1799,8 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             }
             /* Only the level editor's game has edit mode. The host enforces it for every player. */
             g64_ihost_set_edit(ihost, netplay_editor());
+            /* Singleplayer's LEVEL SELECT has no cheats: the host refuses them, its own too. */
+            g64_ihost_set_cheats(ihost, netplay_cheats_offered());
             for (p = 0; p < players && p < G64_SESSION_MAX_PLAYERS; p++) {
                 seenEpoch[p] = g64_session_epoch(session, p);
                 inNoted[p] = (int)((members >> p) & 1);
@@ -1790,7 +1934,7 @@ static const char *pause_label(int i) {
             return room;
         }
         return "Invite";
-    case PAUSE_LEAVE: return netplay_editor() ? "Leave" : "Leave the online game";
+    case PAUSE_LEAVE: return netplay_editor() || singleMode ? "Leave" : "Leave the online game";
     default: return "";
     }
 }
@@ -2427,6 +2571,17 @@ static void forge_save(void) {
             why = "there's no folder to keep the level pack in";
         else if (g64_pack_save(dir, &made, err, sizeof err) != 0)
             why = err;
+    }
+    if (!why && level == G64_CANVAS_LEVEL && (netplay_canvas() || canvas_pack())) {
+        /* A save of the canvas keeps the canvas's song: the folder gets canvas.txt. */
+        char mark[sizeof dir + 16];
+        FILE *f;
+        snprintf(mark, sizeof mark, "%s/%s", dir, CANVAS_MARK);
+        f = fopen(mark, "wb");
+        if (f) {
+            fputs("The level editor's canvas: the song comes from the session's seed.\n", f);
+            fclose(f);
+        }
     }
     if (why) {
         plog_printf("g64coopdx: forge: not saved: %s", why);
@@ -3360,6 +3515,8 @@ void netplay_end(void) {
         iclient = NULL;
     }
     if (ihost) {
+        /* The progress of a save file's session goes back into the file, also when no exit wrote it yet. */
+        single_write_back(g64_ihost_progress(ihost));
         g64_ihost_free(ihost);
         ihost = NULL;
     }
@@ -3395,6 +3552,9 @@ void netplay_end(void) {
     g64_instances_any_ball(0);
     g64_instances_one_world(0);
     g64_instances_canvas(0, 0);
+    g64_instances_start_progress(NULL);
+    singleMode = 0;
+    singleSlot = -1;
     /* The player's own pack comes back: after the canvas, and after EDIT PACK chose another. */
     if (editorPackChanged) {
         char why[200];

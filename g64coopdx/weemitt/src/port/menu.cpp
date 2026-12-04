@@ -2467,14 +2467,19 @@ void menu_bar() {
     }
 #ifdef PORT_STUDIO
     if (menu_online()) {
-        if (ImGui::BeginMenu("Online game")) {
+        /* Singleplayer's tools play alone: no players to list and no chat. LEVEL SELECT has no cheats. */
+        bool single = netplay_single() != 0;
+        if (ImGui::BeginMenu(single ? "Game" : "Online game")) {
             /* The same choices as the controller's pause menu (netplay.c), for the mouse. Item 0 is Resume. After
                the game has ended for this player, only leaving is left. */
             bool over = netplay_failed() != 0;
             if (!over) {
-                ImGui::MenuItem("Players", NULL, &win.players);
-                ImGui::MenuItem("Chat", NULL, &win.chat);
-                ImGui::MenuItem("Cheats", NULL, &win.onlineCheats);
+                if (!single) {
+                    ImGui::MenuItem("Players", NULL, &win.players);
+                    ImGui::MenuItem("Chat", NULL, &win.chat);
+                }
+                if (netplay_cheats_offered())
+                    ImGui::MenuItem("Cheats", NULL, &win.onlineCheats);
                 /* The Forge's edit mode, as Tab and the pad's Back switch it. Only the level editor has it. */
                 if (netplay_editor() &&
                     ImGui::MenuItem("Forge", "Tab", netplay_forge_active() || netplay_forge_waiting())) {
@@ -2920,6 +2925,14 @@ void menu_draw(SDL_Window *window) {
             set_open(true);
             win.onlineCheats = true;
         }
+        /* Singleplayer's CHEATS opens the Cheats window when its game starts. */
+        static bool wasOnline;
+        bool online = menu_online();
+        if (online && !wasOnline && netplay_single() == NETPLAY_SINGLE_CHEATS) {
+            set_open(true);
+            win.onlineCheats = true;
+        }
+        wasOnline = online;
     }
 #endif
     if (menu_tools_hidden()) {
@@ -3028,7 +3041,7 @@ void menu_draw(SDL_Window *window) {
             /* At the window's right edge: the middle of the picture, where a tip shows, stays free. */
             ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10.0f, 30.0f), ImGuiCond_FirstUseEver,
                                     ImVec2(1.0f, 0.0f));
-            if (win.onlineCheats) online_cheats_window();
+            if (win.onlineCheats && netplay_cheats_offered()) online_cheats_window();
         }
 #endif
     }

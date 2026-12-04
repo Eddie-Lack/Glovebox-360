@@ -342,16 +342,12 @@ static int soloBackup;
    eeprom-solo.bin, or the file that --save names. Its second file is CHOSIS (g64solo.c), and the game writes all
    its files at once, so solo never writes another save file. The EEPROM starts empty, as at power-on, and then
    reads the file. */
+static void solo_save_path(char *out, size_t size);
 static void load_solo_save(void) {
     port_save_ballworld = port_get_ballworld();
     port_save_locked = 0;
     if (opt.savePath == NULL) {
-        char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
-        snprintf(savePath, sizeof(savePath), port_get_ballworld() ? "%seeprom-solo-ballworld.bin" : "%seeprom-solo.bin",
-                 pref ? pref : "");
-        if (pref) {
-            SDL_free(pref);
-        }
+        solo_save_path(savePath, sizeof(savePath));
     }
     memset(port_eeprom, 0, sizeof(port_eeprom));
     read_save();
@@ -367,44 +363,41 @@ __declspec(dllimport) int __stdcall MoveFileExA(const char *from, const char *to
 #define MOVEFILE_WRITE_THROUGH 0x8
 #endif
 
-/* Writes the EEPROM to the save file. It writes a new file next to it first and then puts that file in its place.
-   A write that fails leaves the old file as it was. */
-static void write_save(void) {
+/* Writes the 512 bytes of data to the save file at path. It writes a new file next to it first and then puts that
+   file in its place. A write that fails leaves the old file as it was. With *backup set, the write first keeps the
+   file as it was, as path.bak, when the write changes it, and clears *backup. */
+static void write_save_bytes(const char *path, const unsigned char *data, int *backup) {
     FILE *f;
     char tmp[1100];
     int ok;
 
-    port_eeprom_dirty = 0;
-    if (opt.headlessFrames || port_save_locked) {
-        return;
-    }
-    snprintf(tmp, sizeof(tmp), "%s.tmp", savePath);
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     f = fopen(tmp, "wb");
     if (f == NULL) {
         plog_printf("weemitt: cannot write the save file %s", tmp);
         return;
     }
-    ok = fwrite(port_eeprom, 1, sizeof(port_eeprom), f) == sizeof(port_eeprom);
+    ok = fwrite(data, 1, sizeof(port_eeprom), f) == sizeof(port_eeprom);
     ok = fclose(f) == 0 && ok;
     if (!ok) {
         plog_printf("weemitt: cannot write the save file %s", tmp);
         remove(tmp);
         return;
     }
-    if (soloBackup) {
-        /* The file as it was before this run's first write, when the write changes it (soloBackup). */
+    if (*backup) {
+        /* The file as it was before this run's first write, when the write changes it. */
         unsigned char old[sizeof(port_eeprom)];
         size_t n = 0;
         char bak[1100];
 
-        soloBackup = 0;
-        f = fopen(savePath, "rb");
+        *backup = 0;
+        f = fopen(path, "rb");
         if (f != NULL) {
             n = fread(old, 1, sizeof(old), f);
             fclose(f);
         }
-        if (n > 0 && (n != sizeof(old) || memcmp(old, port_eeprom, sizeof(old)) != 0)) {
-            snprintf(bak, sizeof(bak), "%s.bak", savePath);
+        if (n > 0 && (n != sizeof(old) || memcmp(old, data, sizeof(old)) != 0)) {
+            snprintf(bak, sizeof(bak), "%s.bak", path);
             f = fopen(bak, "wb");
             if (f != NULL) {
                 fwrite(old, 1, n, f);
@@ -414,15 +407,80 @@ static void write_save(void) {
     }
 #ifdef _WIN32
     /* Windows's rename does not replace a file. MoveFileEx does, in one step. */
-    ok = MoveFileExA(tmp, savePath, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    ok = MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 #else
-    ok = rename(tmp, savePath) == 0;
+    ok = rename(tmp, path) == 0;
 #endif
     if (!ok) {
-        plog_printf("weemitt: cannot replace the save file %s", savePath);
+        plog_printf("weemitt: cannot replace the save file %s", path);
         remove(tmp);
     }
 }
+
+static void write_save(void) {
+    port_eeprom_dirty = 0;
+    if (opt.headlessFrames || port_save_locked) {
+        return;
+    }
+    write_save_bytes(savePath, port_eeprom, &soloBackup);
+}
+
+#ifdef PORT_STUDIO
+/* g64coopdx: the path of solo's save file, as load_solo_save names it. */
+static void solo_save_path(char *out, size_t size) {
+    if (opt.savePath != NULL) {
+        snprintf(out, size, "%s", opt.savePath);
+    } else {
+        char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+        snprintf(out, size, port_get_ballworld() ? "%seeprom-solo-ballworld.bin" : "%seeprom-solo.bin", pref ? pref : "");
+        if (pref) {
+            SDL_free(pref);
+        }
+    }
+}
+
+/* g64coopdx: solo's save file for Singleplayer's LEVEL SELECT and CHEATS (src/client/soloslots.h), which read it and
+   write a file's progress back to it while solo isn't running. Reads up to 512 bytes into out and returns how many.
+   The path is the one of this read: an online game turns the ball world off, and the writes after the read go to the
+   file that was read. */
+static char slotsPath[1024];
+
+static int read_slots(unsigned char *out) {
+    FILE *f;
+    size_t n = 0;
+
+    f = slotsPath[0] ? fopen(slotsPath, "rb") : NULL;
+    if (f != NULL) {
+        n = fread(out, 1, sizeof(port_eeprom), f);
+        fclose(f);
+    }
+    return (int)n;
+}
+
+int port_solo_save_read(unsigned char *out) {
+    solo_save_path(slotsPath, sizeof(slotsPath));
+    return read_slots(out);
+}
+
+/* The file of the last port_solo_save_read again, as it is now. */
+int port_solo_save_reread(unsigned char *out) {
+    return read_slots(out);
+}
+
+/* 1 for the next write of port_solo_save_write: it keeps the file as it was, as eeprom-solo.bin.bak. */
+static int slotsBackup = 1;
+
+void port_solo_save_backup(void) {
+    slotsBackup = 1;
+}
+
+void port_solo_save_write(const unsigned char *data) {
+    if (opt.headlessFrames || !slotsPath[0]) {
+        return;
+    }
+    write_save_bytes(slotsPath, data, &slotsBackup);
+}
+#endif
 
 /* The folder for the files that the debug code writes (recordings). It is the save folder, or the folder of the file
    that --save names. The path ends with a separator. */
@@ -3717,6 +3775,11 @@ menu_again:
            Online, the save is the session's and stays in memory. */
         if (soloStart && !netplay_active() && port_eeprom_dirty) {
             write_save();
+        }
+        if (soloStart && !netplay_active()) {
+            /* The file solo plays is the one that Singleplayer's CONTINUE goes on with next time. */
+            extern int G64SoloSlot(void);
+            g64_solo_file_played(G64SoloSlot());
         }
         if (soloStart && fromLauncher && getenv("G64_TEST_LEAVE") && windowTicks >= atol(getenv("G64_TEST_LEAVE"))) {
             /* A test: G64_TEST_LEAVE=FRAME leaves solo at that game frame, as Leave does (tests/rom/menu.py). */
