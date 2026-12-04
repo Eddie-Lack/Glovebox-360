@@ -35,6 +35,9 @@ int g64_title_pad(void);
    at once, and the save's second file as a complete game (G64SoloStart). Call it after the state from before the
    start screen is back (g64_title_end). */
 void g64_launcher_solo(void);
+/* The save file that solo or a Singleplayer tool plays now (0 to 5): it is kept in solo-last.txt in the program's
+   folder, and CONTINUE goes on with it. */
+void g64_solo_file_played(int slot);
 /* The mouse's camera sensitivity (mouselook.h), kept in settings.ini with the other settings (platform.c). The new
    value is kept in range and saved at once. */
 int port_mouse_sensitivity(void);

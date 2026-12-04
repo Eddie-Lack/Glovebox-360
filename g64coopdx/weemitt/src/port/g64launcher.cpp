@@ -191,6 +191,47 @@ static void save_name(void) {
     g64_save_name();
 }
 
+/* The save file that solo played last (g64_solo_file_played), kept in solo-last.txt as its number, 1 to 6. */
+static int soloLast = -2; /* -2 not read yet, -1 none */
+
+static void solo_last_path(char *out, size_t size) {
+    char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+    snprintf(out, size, "%ssolo-last.txt", pref ? pref : "");
+    if (pref)
+        SDL_free(pref);
+}
+
+static int solo_last(void) {
+    if (soloLast == -2) {
+        char path[1024];
+        FILE *f;
+        int n = 0;
+        soloLast = -1;
+        solo_last_path(path, sizeof path);
+        f = fopen(path, "r");
+        if (f) {
+            if (fscanf(f, "%d", &n) == 1 && n >= 1 && n <= NETPLAY_SAVE_FILES)
+                soloLast = n - 1;
+            fclose(f);
+        }
+    }
+    return soloLast;
+}
+
+void g64_solo_file_played(int slot) {
+    char path[1024];
+    FILE *f;
+    if (slot < 0 || slot >= NETPLAY_SAVE_FILES || slot == solo_last())
+        return;
+    soloLast = slot;
+    solo_last_path(path, sizeof path);
+    f = fopen(path, "w");
+    if (f) {
+        fprintf(f, "%d\n", slot + 1);
+        fclose(f);
+    }
+}
+
 /* The player's other choices, kept in options.txt in the program's own folder: the input delay, and the host's
    choices on HOST GAME (the players, the ball controls, the balls, the worlds, the list and its title). The first
    line holds the numbers, the second the title, the third the pack's folder and the fourth the start level. */
@@ -472,10 +513,11 @@ static void step_shade(unsigned *c, int d) {
 
 /* The page that the start screen shows. The first page leads to SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS and
    MODS. MULTIPLAYER leads to HOST GAME and JOIN GAME, SETTINGS to PLAYER, CAMERA and ONLINE, LEVEL EDITOR to EDIT
-   LEVEL, EDIT PACK and MY LEVELS. */
+   LEVEL, EDIT PACK and MY LEVELS. SINGLEPLAYER's LEVEL SELECT and CHEATS lead to SAVE FILE and then to the levels,
+   LOAD PACK to the packs. */
 enum {
     PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_WAIT, PAGE_SINGLE, PAGE_MULTI, PAGE_EDITOR, PAGE_SETTINGS, PAGE_MODS,
-    PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE, PAGE_LEVELS, PAGE_PACKS, PAGE_SAVES,
+    PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE, PAGE_LEVELS, PAGE_PACKS, PAGE_SAVES, PAGE_FILES, PAGE_PLAY, PAGE_LOAD,
 };
 /* What a row does. */
 enum {
@@ -487,7 +529,11 @@ enum {
     R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_DELAY, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS,
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
     R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
+    R_CONTINUE, R_NEW_GAME, R_LEVEL_SELECT, R_CHEATS, R_LOAD_PAGE, R_FILE, R_PLAY_LEVEL, R_LOAD_PACK,
 };
+
+/* Singleplayer's tool on SAVE FILE and the levels' page: NETPLAY_SINGLE_LEVELS or NETPLAY_SINGLE_CHEATS. */
+static int singleTool = NETPLAY_SINGLE_LEVELS;
 
 /* The page that B goes back to, and the row there that led to the page. */
 static int parent_of(int page, int *what) {
@@ -505,6 +551,9 @@ static int parent_of(int page, int *what) {
         case PAGE_LEVELS: *what = R_LEVELS_PAGE; return PAGE_EDITOR;
         case PAGE_PACKS: *what = R_PACKS_PAGE; return PAGE_EDITOR;
         case PAGE_SAVES: *what = R_SAVES_PAGE; return PAGE_EDITOR;
+        case PAGE_FILES: *what = singleTool == NETPLAY_SINGLE_CHEATS ? R_CHEATS : R_LEVEL_SELECT; return PAGE_SINGLE;
+        case PAGE_PLAY: *what = R_FILE; return PAGE_FILES;
+        case PAGE_LOAD: *what = R_LOAD_PAGE; return PAGE_SINGLE;
         default: *what = -1; return PAGE_MAIN;
     }
 }
@@ -512,7 +561,10 @@ static int parent_of(int page, int *what) {
 /* The level behind each page (g64_backdrop), by its number in the game. */
 static int backdrop_of(int page) {
     switch (page) {
-        case PAGE_SINGLE: return 25;   /* Prehistoric 1 */
+        case PAGE_SINGLE:
+        case PAGE_FILES:
+        case PAGE_PLAY:
+        case PAGE_LOAD: return 25;     /* Prehistoric 1 */
         case PAGE_MULTI:
         case PAGE_HOST:
         case PAGE_JOIN:
@@ -630,15 +682,18 @@ static int page_rows(int page) {
         return 8 + (netplay_public() ? 1 : 0) + (packChoice >= 0 ? 1 : 0);
     if (page == PAGE_MODS)
         return packCount + 1;
-    if (page == PAGE_LEVELS)
+    if (page == PAGE_LEVELS || page == PAGE_PLAY)
         return editable_count();
+    if (page == PAGE_LOAD)
+        return packCount > 0 ? packCount : 1;
     if (page == PAGE_PACKS || page == PAGE_SAVES)
         return editor_packs(page, NULL) > 0 ? editor_packs(page, NULL) : 1;
     return 0;
 }
 
 static int scrolls(int page) {
-    return page == PAGE_MODS || page == PAGE_HOST || page == PAGE_LEVELS || page == PAGE_PACKS || page == PAGE_SAVES;
+    return page == PAGE_MODS || page == PAGE_HOST || page == PAGE_LEVELS || page == PAGE_PACKS || page == PAGE_SAVES ||
+           page == PAGE_PLAY || page == PAGE_LOAD;
 }
 
 static int top_max(int page) {
@@ -657,6 +712,8 @@ typedef struct {
     int trying;     /* the wait is for a game alone: a pack's test (R_TRY) or the level editor */
     int backWhat;   /* the row chosen on the page that B goes back to from the wait */
     int leaveAsk;   /* the host asked to leave the HOSTING page: it asks once more */
+    int file;       /* the save file chosen on SAVE FILE, 0 to 5 */
+    netplay_save_file files[NETPLAY_SAVE_FILES]; /* solo's save files, read when SINGLEPLAYER or SAVE FILE shows */
     char code[NETPLAY_ROOM_CODE + 1];
     char title[33];
     char error[320];
@@ -787,16 +844,56 @@ static void build_page(launcher *L) {
             add_row(R_QUIT, "EXIT", "", 0);
             player_panels();
             break;
-        case PAGE_SINGLE:
-            /* CONTINUE and NEW GAME both open the game's file select today. */
+        case PAGE_SINGLE: {
+            /* CONTINUE: solo goes on at once with the file it played last. NEW GAME: solo's file select, where a
+               new game starts (and any file can be chosen). Both are the game as it is. LEVEL SELECT and CHEATS play
+               a save file alone with the online game's rules, LOAD PACK a pack. */
+            int last = solo_last();
             G64TitlePage("SINGLEPLAYER");
-            add_row(R_ALONE, "CONTINUE", "", 0);
-            add_row(R_ALONE, "NEW GAME", "", 0);
-            add_row(R_GRAY, "LEVEL SELECT", "", G64_TITLE_OFF);
-            add_row(R_GRAY, "CHEATS", "", G64_TITLE_OFF);
-            add_row(R_GRAY, "LOAD PACK", "", G64_TITLE_OFF);
+            add_row(R_CONTINUE, "CONTINUE", last >= 0 && L->files[last].used ? L->files[last].name : "",
+                    last >= 0 && L->files[last].used ? G64_TITLE_CUT : G64_TITLE_OFF);
+            add_row(R_NEW_GAME, "NEW GAME", "", 0);
+            add_row(R_LEVEL_SELECT, "LEVEL SELECT", "", 0);
+            add_row(R_CHEATS, "CHEATS", "", 0);
+            add_row(R_LOAD_PAGE, "LOAD PACK", "", packCount > 0 ? 0 : G64_TITLE_OFF);
             player_panels();
             break;
+        }
+        case PAGE_FILES:
+            /* The six files with their levels done. An empty file is gray. The row's room is the file's number. */
+            G64TitlePage("SAVE FILE");
+            for (i = 0; i < NETPLAY_SAVE_FILES; i++) {
+                char done[8];
+                snprintf(done, sizeof done, "%d/30", L->files[i].levels);
+                add_row(R_FILE, L->files[i].used ? L->files[i].name : "EMPTY", L->files[i].used ? done : "",
+                        L->files[i].used ? 0 : G64_TITLE_OFF, i);
+            }
+            break;
+        case PAGE_PLAY: {
+            /* The levels as on EDIT LEVEL. The row's room is the level's number. */
+            int v = 0;
+            G64TitlePage(singleTool == NETPLAY_SINGLE_CHEATS ? "CHEATS" : "LEVEL SELECT");
+            if (L->optTop > top_max(PAGE_PLAY))
+                L->optTop = top_max(PAGE_PLAY);
+            for (i = 0; i < EDITOR_LEVELS; i++)
+                if (editable(i) && v++ >= L->optTop)
+                    add_row(R_PLAY_LEVEL, upper(netplay_level_name(i)), "", G64_TITLE_CUT, i);
+            break;
+        }
+        case PAGE_LOAD: {
+            /* Every pack, with its level. The row's room is the pack's number in packList. */
+            G64TitlePage("LOAD PACK");
+            if (L->optTop > top_max(PAGE_LOAD))
+                L->optTop = top_max(PAGE_LOAD);
+            if (packCount == 0)
+                add_row(R_GRAY, "NONE", "", G64_TITLE_OFF);
+            for (i = L->optTop; i < packCount; i++) {
+                int lv = packList[i].level;
+                add_row(R_LOAD_PACK, packList[i].name, lv >= 0 ? upper(netplay_level_name(lv)) : "",
+                        G64_TITLE_CUT | (lv >= 0 ? 0 : G64_TITLE_OFF), i);
+            }
+            break;
+        }
         case PAGE_MULTI:
             G64TitlePage("MULTIPLAYER");
             add_row(R_HOST_PAGE, "HOST GAME", "", 0);
@@ -1034,7 +1131,7 @@ static void build_page(launcher *L) {
         static const char *const pageNames[] = {"MAIN",         "HOST GAME", "JOIN GAME", "WAIT",  "SINGLEPLAYER",
                                                 "MULTIPLAYER",  "LEVEL EDITOR", "SETTINGS", "MODS", "PLAYER",
                                                 "CAMERA",       "ONLINE",       "EDIT LEVEL", "EDIT PACK",
-                                                "MY LEVELS"};
+                                                "MY LEVELS",    "SAVE FILE",    "LEVEL SELECT", "LOAD PACK"};
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", pageNames[L->page]);
@@ -1087,9 +1184,14 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
     save_options(L->wanted);
 }
 
+/* The file that CONTINUE goes on with, for the next solo start, or -1 for the file select (NEW GAME). */
+static int soloContinueSlot = -1;
+
 void g64_launcher_solo(void) {
     G64SoloModels(color_word(G64_MODEL_GLOVE), color_word(G64_MODEL_BALL));
     G64SoloStart();
+    G64SoloContinue(soloContinueSlot);
+    soloContinueSlot = -1;
 }
 
 /* After a game alone that never began: the start screen's own choices come back (the start, the pack). */
@@ -1132,6 +1234,30 @@ static int start_editor(launcher *L, const unsigned char *rom, unsigned long rom
         snprintf(L->error, sizeof L->error, "%s", err);
         return 0;
     }
+    L->connecting = 1;
+    L->hosting = 1;
+    L->trying = 1;
+    L->copied = 0;
+    L->back = L->page;
+    L->backWhat = L->selected < rowCount ? rows[L->selected].what : -1;
+    L->selected = 0;
+    return 1;
+}
+
+/* Starts one of Singleplayer's tools alone, at once (netplay_start_single): LEVEL SELECT or CHEATS with save file
+   L->file at level, or LOAD PACK with a pack. B on the wait goes back to the row that started it. Returns 1 when it
+   started. */
+static int start_single(launcher *L, const unsigned char *rom, unsigned long romSize, int mode, int level,
+                        const char *packDir) {
+    char err[200];
+    L->error[0] = 0;
+    if (netplay_start_single(mode, L->file, level, packDir, rom, romSize, err, sizeof err) != 0) {
+        editor_gone(L, rom, romSize);
+        snprintf(L->error, sizeof L->error, "%s", err);
+        return 0;
+    }
+    if (mode != NETPLAY_SINGLE_PACK)
+        g64_solo_file_played(L->file);
     L->connecting = 1;
     L->hosting = 1;
     L->trying = 1;
@@ -1255,6 +1381,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     }
     L.selectWhat = -1;
     L.roomsSeen = -1;
+    netplay_save_files(L.files);
     L.relay = relay;
     L.page = PAGE_MAIN;
     L.selected = 0;
@@ -1700,6 +1827,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     L.selected = 0;
                     L.optTop = 0;
                     L.error[0] = 0;
+                    if (L.page == PAGE_SINGLE)
+                        netplay_save_files(L.files);
                     /* MODS opens on the chosen pack. */
                     if (L.page == PAGE_MODS && packChoice >= 0) {
                         L.optTop = packChoice + 1 - (G64_TITLE_ROWS - 1) > 0 ? packChoice + 1 - (G64_TITLE_ROWS - 1) : 0;
@@ -1731,6 +1860,49 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_EDIT_PACK:
                     start_editor(&L, rom, romSize, -1, 0, packList[rows[L.selected].room].dir);
+                    break;
+                case R_CONTINUE:
+                    soloContinueSlot = solo_last();
+                    netplay_rooms_close();
+                    G64TitleOn(0);
+                    SDL_StopTextInput();
+                    return 0;
+                case R_NEW_GAME:
+                    soloContinueSlot = -1;
+                    netplay_rooms_close();
+                    G64TitleOn(0);
+                    SDL_StopTextInput();
+                    return 0;
+                case R_LEVEL_SELECT:
+                case R_CHEATS: {
+                    /* SAVE FILE opens on the file played last. */
+                    int last = solo_last();
+                    singleTool = what == R_CHEATS ? NETPLAY_SINGLE_CHEATS : NETPLAY_SINGLE_LEVELS;
+                    netplay_save_files(L.files);
+                    L.page = PAGE_FILES;
+                    L.optTop = 0;
+                    L.selected = last >= 0 && L.files[last].used ? last : 0;
+                    L.error[0] = 0;
+                    break;
+                }
+                case R_FILE:
+                    L.file = rows[L.selected].room;
+                    L.page = PAGE_PLAY;
+                    L.optTop = 0;
+                    L.selected = 0;
+                    L.error[0] = 0;
+                    break;
+                case R_LOAD_PAGE:
+                    L.page = PAGE_LOAD;
+                    L.optTop = 0;
+                    L.selected = 0;
+                    L.error[0] = 0;
+                    break;
+                case R_PLAY_LEVEL:
+                    start_single(&L, rom, romSize, singleTool, rows[L.selected].room, NULL);
+                    break;
+                case R_LOAD_PACK:
+                    start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, -1, packList[rows[L.selected].room].dir);
                     break;
                 case R_ALONE:
                     netplay_rooms_close();
