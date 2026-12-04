@@ -22,6 +22,7 @@
    with no input delay and leaves at a frame. LEVEL SELECT offers no cheats; CHEATS opens the Cheats window and lets
    the player use it. After LEVEL SELECT, a game hosted alone gives the same hash at frame 300 as in a program that
    played none.
+6. A start that fails (G64_TEST_NO_START) goes back to the menu with the reason, and the next start plays.
 
     tests/rom/menu.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -464,6 +465,34 @@ def single(args, work, display, shots):
     return ok
 
 
+def no_start(args, work, display, shots):
+    """A game that doesn't start goes back to the menu with the reason. G64_TEST_NO_START makes the program's first
+    start fail after the host's instances are made. Each visit of the menu starts LEVEL SELECT with CHOSIS at
+    Atlantis 1 (G64_LAUNCHER_ROUNDS): the second start plays, and leaves back to the menu."""
+    ok = True
+    one = Program(args, work, "nostart", display,
+                  {"G64_LAUNCHER_ROUNDS": "levels", "G64_TEST_LEAVE": "300", "G64_TEST_NO_START": "1",
+                   "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    try:
+        m = one.wait_for(r"the game didn't start: (.*)\n", 150)
+        ok &= check(m is not None, "the first start fails (%s)" % (m and m.group(1)))
+        if m is None:
+            return ok
+        n = one.wait_for(r"start screen note: can't start the game\n", 30)
+        ok &= check(n is not None and one.proc.poll() is None,
+                    "the program stays open, and the menu shows the reason")
+        text = one.text()
+        ok &= check(text.count("start screen page: MAIN") >= 2, "the menu's first page shows again")
+        shoot(one.proc.pid, display, os.path.join(shots, "menu-no-start.png"))
+        s = one.wait_for(r"player 1 of \d+, level 10, deadline \d+, input delay 0, singleplayer: level select", 150)
+        ok &= check(s is not None, "the next start plays")
+        ok &= check(one.wait_for(r"singleplayer: level select(.|\n)*back to the start screen", 150) is not None,
+                    "and goes back to the menu")
+        ok &= check("progress written" not in one.text(), "no progress is written")
+    finally:
+        one.stop()
+    return ok
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
@@ -506,6 +535,7 @@ def main():
             ok &= editor(args, work, display, shots)
         if args.only in (None, "single"):
             ok &= single(args, work, display, shots)
+            ok &= no_start(args, work, display, shots)
         if args.only in (None, "rounds"):
             ok &= rounds(args, work, display)
     finally:

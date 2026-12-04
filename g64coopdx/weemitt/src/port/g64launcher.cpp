@@ -1191,6 +1191,13 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
 /* The file that CONTINUE goes on with, for the next solo start, or -1 for the file select (NEW GAME). */
 static int soloContinueSlot = -1;
 
+/* The reason the last game didn't start (g64_launcher_error), shown once by the next start screen. */
+static char startError[320];
+
+void g64_launcher_error(const char *text) {
+    snprintf(startError, sizeof startError, "%s", text ? text : "");
+}
+
 void g64_launcher_solo(void) {
     G64SoloModels(color_word(G64_MODEL_GLOVE), color_word(G64_MODEL_BALL));
     G64SoloStart();
@@ -1399,7 +1406,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     L.leaveAsk = 0;
     L.copied = 0;
     L.connecting = 0;
-    L.error[0] = 0;
+    snprintf(L.error, sizeof L.error, "%s", startError);
+    startError[0] = 0;
     if (autoPress && !strncmp(autoPress, "join:", 5))
         snprintf(L.code, sizeof L.code, "%s", autoPress + 5);
     G64TitleOn(1);

@@ -1833,6 +1833,16 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
         /* The level editor starts in edit mode. The enter waits until the game lets the player edit. */
         forge_start_editing(netplay_editor());
     }
+    {
+        /* A test: G64_TEST_NO_START=1 makes the program's first game fail to start here, after the host's instances
+           are made (tests/rom/menu.py). */
+        static int failedOnce;
+        if (iclient && !failedOnce && getenv("G64_TEST_NO_START")) {
+            failedOnce = 1;
+            g64_iclient_free(iclient);
+            iclient = NULL;
+        }
+    }
     if (!iclient) {
         snprintf(err, errSize, "can't start the game");
         return -1;

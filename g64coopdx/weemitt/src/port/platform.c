@@ -3455,7 +3455,15 @@ menu_again:
 
         if (netplay_begin(studio_engine(), err, sizeof err) != 0) {
             fprintf(stderr, "g64coopdx: %s\n", err);
-            return 1;
+            if (!fromLauncher) {
+                return 1;
+            }
+            /* A game that the start screen started goes back to it, with the reason on the page. The main loop
+               doesn't run, and the way back below ends what netplay_begin made. */
+            plog_printf("g64coopdx: the game didn't start: %s", err);
+            g64_launcher_error(err);
+            running = 0;
+            leaveToMenu = 1;
         }
     }
 #endif
