@@ -30,17 +30,22 @@ Actor *G64PlayerGlove(s32 who);
 
 static s32 surfaceKind;
 static f32 surfaceY;
-/* The surface's grid of vertices, made the first time it is drawn in a level. They never change after that: the
+/* The surface's grid of vertices on the level's heap, made when a script first sets a surface in a level. That is
+   part of the game's step on every machine; a draw never changes the heap. They never change after that: the
    matrix moves the grid with the camera, and the primitive color makes it shimmer. */
 #define SURFACE_SIDE 9
 #define SURFACE_STEP 2500
 static PTR32(Vtx) surfaceVtx;
+
+static void make_surface(void);
 
 void G64SetSurface(s32 kind, f32 y) {
     if (kind < G64_SURFACE_NONE || kind > G64_SURFACE_LAVA)
         return;
     surfaceKind = kind;
     surfaceY = y;
+    if (kind != G64_SURFACE_NONE && surfaceVtx == NULL)
+        make_surface();
 }
 
 static void make_surface(void) {
@@ -77,8 +82,6 @@ void G64ModsDrawSurface(void) {
     f32 x, z;
     if (surfaceKind == G64_SURFACE_NONE)
         return;
-    if (surfaceVtx == NULL)
-        make_surface();
     v = surfaceVtx;
     if (v == NULL)
         return;
