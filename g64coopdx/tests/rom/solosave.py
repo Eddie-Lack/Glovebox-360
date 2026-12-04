@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Solo's save file: the online program plays alone, the game saves, the program quits and starts again.
 
-Each run starts the online program in a window (under Xvfb), picks SINGLEPLAYER and CONTINUE on the start screen
+Each run starts the online program in a window (under Xvfb), picks SINGLEPLAYER and NEW GAME on the start screen
 and plays an input script at the file select. The script copies a file with the file select's COPY SLOT, and the game writes its
 EEPROM. The test reads the save file after each run.
 
 Then Singleplayer's LEVEL SELECT plays a file at Atlantis 1 with a test exit, and the test checks that only that
 file's progress and checksum changed, that the vanilla game takes the file, and that a session with no level done
-leaves the file as it was.
+leaves the file as it was. CHEATS writes back the same way. CONTINUE goes on with the file played last, and is gray
+before any file was played.
 
     tests/rom/solosave.py --rom ROM --exe weemitt/build/studio64/weemitt-studio
     tests/rom/solosave.py --rom ROM --exe weemitt/build/studio-windows64/weemitt-studio.exe --wine wine
@@ -35,6 +36,7 @@ ALL_LEVELS = 0x3FFFFFFF
 A = "8000:0:0"
 DOWN = "0:0:-80"
 RIGHT = "0:80:0"
+NONE = "0:0:0"
 
 
 def script(steps):
@@ -242,9 +244,9 @@ def main():
         check(not others, "no other save file was written")
 
         # 6. Singleplayer's LEVEL SELECT writes a file's progress back. File 3 has a game of its own: no levels,
-        #    the hub's first part. File 4 is empty. It was played last, so CONTINUE is picked first; two rows down is LEVEL SELECT,
-        #    SAVE FILE opens on file 3, and the eleventh level is Atlantis 1 (level 10). The test exit at frame 200
-        #    finishes the level.
+        #    the hub's first part. File 4 is empty. File 3 was played last, so CONTINUE is picked first; two rows down
+        #    is LEVEL SELECT, SAVE FILE opens on file 3, and the eleventh level is Atlantis 1 (level 10). The test exit
+        #    at frame 200 finishes the level.
         d6 = bytearray(d2)
         put_slot(d6, 2, b"ABC", 0, 0, 1, 1)
         d6[SLOT_BASE + 3 * SLOT_SIZE:SLOT_BASE + 4 * SLOT_SIZE] = slot(d6, 0)
@@ -263,7 +265,8 @@ def main():
         d7 = r.read()
         changed = [i for i in range(512) if d7[i] != d6[i]]
         allowed = set(range(SLOT_BASE + 2 * SLOT_SIZE + 4, SLOT_BASE + 2 * SLOT_SIZE + 12)) | \
-            {SLOT_BASE + 2 * SLOT_SIZE + 0x12, SLOT_BASE + 2 * SLOT_SIZE + 0x13} | set(range(CRC_BASE + 8, CRC_BASE + 12))
+            {SLOT_BASE + 2 * SLOT_SIZE + 0x12, SLOT_BASE + 2 * SLOT_SIZE + 0x13} | \
+            set(range(CRC_BASE + 8, CRC_BASE + 12))
         check(changed and set(changed) <= allowed,
               "only file 3's levels, garibs, hub and checksum changed (%s)" % ", ".join("%03x" % i for i in changed))
         levels = int.from_bytes(slot(d7, 2)[4:8], "little")
@@ -274,8 +277,10 @@ def main():
 
         # 7. The game takes the written file: COPY SLOT picks the last file with a game, file 3, and copies it into
         #    file 4. A file the game read as damaged would be empty, and nothing would be copied.
+        #    With no file played last, CONTINUE is gray: the same keys pick NEW GAME, and no game starts.
         os.remove(last)
-        r.run(COPY_NEXT)
+        log = r.run(COPY_NEXT)
+        check("solo: file" not in log, "with no file played last, the keys reach the file select and start no game")
         d8 = r.read()
         check(slot(d8, 2) == slot(d7, 2), "the vanilla game keeps file 3 as LEVEL SELECT wrote it")
         check(slot(d8, 3) == slot(d7, 2), "the vanilla game copies it into file 4")
@@ -286,6 +291,27 @@ def main():
         log = r.single(pick, {"G64_TEST_LEAVE": "300"})
         check("singleplayer: level select, save file 3" in log, "LEVEL SELECT plays file 3 again")
         check(r.read() == d8 and "progress written" not in log, "with nothing done, the file is unchanged")
+
+        # 9. CHEATS writes back as LEVEL SELECT does: three rows below CONTINUE, then file 3 and the fifteenth level,
+        #    Carnival 1 (level 15), past the missing Crystal cave.
+        with open(last, "w") as f:
+            f.write("3\n")
+        pick = ["a", "w", "w", "w", "down", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w"] + \
+            ["down"] * 14 + ["a"]
+        log = r.single(pick, {"G64_TEST_EXITS": "15:200:0:3", "G64_TEST_LEAVE": "500"})
+        check("level 15, deadline" in log and "singleplayer: cheats, save file 3" in log,
+              "CHEATS plays file 3 at Carnival 1")
+        d9 = r.read()
+        changed = [i for i in range(512) if d9[i] != d8[i]]
+        levels = int.from_bytes(slot(d9, 2)[4:8], "little")
+        check(changed and set(changed) <= allowed and crc_ok(d9, 2),
+              "CHEATS changed only file 3's progress and checksum (%s)" % ", ".join("%03x" % i for i in changed))
+        check(levels & (1 << 5) and levels & (1 << 0), "file 3 has Carnival 1 done, and keeps Atlantis 1 (levels %08x)"
+              % levels)
+
+        # 10. CONTINUE goes on with file 3 at once: the keys that picked NEW GAME above now pick CONTINUE.
+        log = r.run([NONE] * 6)
+        check("solo: file 3 is played" in log, "CONTINUE starts the game in file 3, the file played last")
         print("solosave: all checks passed")
     finally:
         if args.keep:

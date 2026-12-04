@@ -3781,7 +3781,15 @@ menu_again:
         if (soloStart && !netplay_active()) {
             /* The file solo plays is the one that Singleplayer's CONTINUE goes on with next time. */
             extern int G64SoloSlot(void);
-            g64_solo_file_played(G64SoloSlot());
+            static int shownSlot = -1;
+            int slot = G64SoloSlot();
+            g64_solo_file_played(slot);
+            if (slot != shownSlot && slot >= 0) {
+                /* The log names the file that a game starts in (tests/rom/solosave.py). */
+                printf("solo: file %d is played\n", slot + 1);
+                fflush(stdout);
+            }
+            shownSlot = slot;
         }
         if (soloStart && fromLauncher && getenv("G64_TEST_LEAVE") && windowTicks >= atol(getenv("G64_TEST_LEAVE"))) {
             /* A test: G64_TEST_LEAVE=FRAME leaves solo at that game frame, as Leave does (tests/rom/menu.py). */
