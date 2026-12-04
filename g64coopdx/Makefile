@@ -700,6 +700,15 @@ build/tests/editcam_test.exe: tests/net/editcam_test.c src/client/editcam.c src/
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/editcam_test.c src/client/editcam.c -lm
 
+# Solo's save files read and written from outside the game (src/client/soloslots.c), without the game.
+build/tests/soloslots_test: tests/net/soloslots_test.c src/client/soloslots.c src/client/soloslots.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/soloslots_test.c src/client/soloslots.c
+
+build/tests/soloslots_test.exe: tests/net/soloslots_test.c src/client/soloslots.c src/client/soloslots.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/soloslots_test.c src/client/soloslots.c
+
 # The cheats' messages and events (src/client/cheats.c): the fuzz target. It needs no game.
 build/tests/cheats_fuzz: tests/fuzz/cheats_fuzz.c src/client/cheats.c src/client/cheats.h
 	@mkdir -p build/tests
@@ -885,7 +894,7 @@ build/tests/rollback_fuzz: tests/fuzz/rollback_fuzz.c $(ROLLBACK_DEPS)
 test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build/tests/sound_test build/tests/seal_test \
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
         build/tests/packsend_test build/tests/mouselook_test build/tests/freecam_test build/tests/forge_test \
-        build/tests/editcam_test build/tests/forgelev_test
+        build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test
 	@mkdir -p build/tests/pack-linux
 	build/tests/pack_test build/tests/pack-linux tests/fixtures/cube.models.bin > build/tests/pack_test.out || { cat build/tests/pack_test.out; exit 1; }
 	tail -1 build/tests/pack_test.out
@@ -903,6 +912,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/packtool.out
 	build/tests/sound_test > build/tests/sound_test.out || { cat build/tests/sound_test.out; exit 1; }
 	tail -1 build/tests/sound_test.out
+	build/tests/soloslots_test > build/tests/soloslots_test.out || { cat build/tests/soloslots_test.out; exit 1; }
+	tail -1 build/tests/soloslots_test.out
 	build/tests/loopback > build/tests/loopback.out || { cat build/tests/loopback.out; exit 1; }
 	tail -2 build/tests/loopback.out
 	build/tests/udp_test > build/tests/udp_test.out || { cat build/tests/udp_test.out; exit 1; }
@@ -929,7 +940,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/seal_test.exe build/tests/pack_test.exe build/tests/lua_test.exe build/g64pack.exe \
               build/tests/levcheck_test.exe build/tests/bankcheck_test.exe build/tests/packsend_test.exe \
               build/tests/mouselook_test.exe build/tests/freecam_test.exe build/tests/forge_test.exe \
-              build/tests/editcam_test.exe build/tests/forgelev_test.exe test-c
+              build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe test-c
 	@mkdir -p build/tests/pack-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mouselook_test.exe | tr -d '\r' \
 	    > build/tests/mouselook_test-windows.out
@@ -947,6 +958,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/editcam_test-windows.out
 	tail -1 build/tests/editcam_test-windows.out
 	cmp build/tests/editcam_test.out build/tests/editcam_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/soloslots_test.exe | tr -d '\r' \
+	    > build/tests/soloslots_test-windows.out
+	tail -1 build/tests/soloslots_test-windows.out
+	cmp build/tests/soloslots_test.out build/tests/soloslots_test-windows.out
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/packsend_test.exe tests/fixtures/cube.models.bin \
 	    | tr -d '\r' > build/tests/packsend_test-windows.out
 	tail -1 build/tests/packsend_test-windows.out
