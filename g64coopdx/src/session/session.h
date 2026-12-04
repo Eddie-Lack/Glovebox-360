@@ -73,7 +73,8 @@
 #define G64_FLAG_ANY_WORLD 0x04   /* players may go to different worlds; without it, one world at a time */
 #define G64_FLAG_EDIT 0x08        /* the level editor's game: players may use the Forge's edit mode */
 #define G64_FLAG_CANVAS 0x10      /* the level editor's canvas: level 38 without its boss (src/client/canvas.h) */
-#define G64_FLAGS_KNOWN 0x1F
+#define G64_FLAG_CANVAS_SONG 0x20 /* a save of the canvas: level 38 plays the canvas's song, chosen by the seed */
+#define G64_FLAGS_KNOWN 0x3F
 #define G64_COLOR_SET 0x1000000u
 #define G64_MODELS 8
 #define G64_NAME_MAX 16

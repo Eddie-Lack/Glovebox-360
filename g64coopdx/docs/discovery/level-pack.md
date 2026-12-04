@@ -120,7 +120,9 @@ level's own file with the edits' changes.
   the machine that has it.
 - **A save of the canvas has `canvas.txt` in its folder.** The file holds one line of text and no game data. With it, a
   pack of level 38 plays a song chosen by the session's seed, as the canvas does (`canvas_pack` in
-  `src/client/netplay.c`). The pack's id, the pack tool and a host's offer don't read it: the pack never travels.
+  `src/client/netplay.c`). The pack's id, the pack tool and a host's offer don't read it. Only the host reads it. The
+  host's session flag `G64_FLAG_CANVAS_SONG` then gives the song to every machine, also to a joiner whose copy of the
+  pack has no `canvas.txt`.
 
 ## The pack's id
 

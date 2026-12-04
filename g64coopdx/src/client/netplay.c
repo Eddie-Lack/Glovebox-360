@@ -258,6 +258,8 @@ int netplay_any_world(void) { return session && (g64_session_flags(session) & G6
 int netplay_any_ball(void) { return session && (g64_session_flags(session) & G64_FLAG_ANY_BALL) != 0; }
 int netplay_editor(void) { return session && (g64_session_flags(session) & G64_FLAG_EDIT) != 0; }
 int netplay_canvas(void) { return session && (g64_session_flags(session) & G64_FLAG_CANVAS) != 0; }
+/* A save of the canvas plays the canvas's song: the host's flag, the same on every machine. */
+static int canvas_song(void) { return session && (g64_session_flags(session) & G64_FLAG_CANVAS_SONG) != 0; }
 
 /* This player's colors (netplay_set_colors), and weemitt's table of every player's (g64players.c). */
 /* The free camera of this machine (freecam.h). */
@@ -1000,7 +1002,9 @@ static int make_session(void) {
         session = g64_session_host(sock, cwanted, romHash, start_level(), cdeadline > 0 ? cdeadline : DEADLINE);
     }
     if (session) {
-        g64_session_set_flags(session, hostFlags | editorFlags);
+        /* The host alone decides whether a save of the canvas plays the canvas's song: canvas.txt is in its folder,
+           not in the pack. Every machine then plays the same song. */
+        g64_session_set_flags(session, hostFlags | editorFlags | (chost && canvas_pack() ? G64_FLAG_CANVAS_SONG : 0));
         /* The game's seed: any number, the same on every machine from the start on. */
         g64_session_set_seed(session, now_ms() * 2654435761u ^ (uint32_t)(size_t)&hostFlags);
         sessionPack = pack.lev != NULL;
@@ -1718,8 +1722,8 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_pack(-1, 0, 0);
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
-    g64_instances_canvas(netplay_canvas() || canvas_pack(), g64_session_seed(session));
-    if (canvas_pack())
+    g64_instances_canvas(netplay_canvas() || canvas_song(), g64_session_seed(session));
+    if (canvas_song())
         plog_printf("g64coopdx: a save of the canvas: the canvas's song, song seed %08x",
                     (unsigned)g64_session_seed(session));
     /* Singleplayer's LEVEL SELECT and CHEATS start with the save file's progress. */
@@ -2584,7 +2588,7 @@ static void forge_save(void) {
         else if (g64_pack_save(dir, &made, err, sizeof err) != 0)
             why = err;
     }
-    if (!why && level == G64_CANVAS_LEVEL && (netplay_canvas() || canvas_pack())) {
+    if (!why && level == G64_CANVAS_LEVEL && (netplay_canvas() || canvas_song())) {
         /* A save of the canvas keeps the canvas's song: the folder gets canvas.txt. */
         char mark[sizeof dir + 16];
         FILE *f;

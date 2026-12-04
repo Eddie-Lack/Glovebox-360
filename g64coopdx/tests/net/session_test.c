@@ -260,11 +260,11 @@ static void test_no_socket(uint32_t start) {
     if (!h)
         return;
     g64_session_set_build(h, BUILD);
-    g64_session_set_flags(h, G64_FLAG_EDIT | G64_FLAG_CANVAS | 0x80);
+    g64_session_set_flags(h, G64_FLAG_EDIT | G64_FLAG_CANVAS | G64_FLAG_CANVAS_SONG | 0x80);
     g64_session_set_seed(h, 0xA1B2C3D4u);
     g64_session_begin(h);
     check(g64_session_poll(h, clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_joined(h) == 1 &&
-              g64_session_flags(h) == (G64_FLAG_EDIT | G64_FLAG_CANVAS),
+              g64_session_flags(h) == (G64_FLAG_EDIT | G64_FLAG_CANVAS | G64_FLAG_CANVAS_SONG),
           "a host with no socket starts alone, and keeps only the flags it knows");
     for (i = 0; i < 100; i++)
         g64_session_poll(h, clock += 50, NULL, NULL);
@@ -282,7 +282,8 @@ static void test_no_socket(uint32_t start) {
         g64_session_poll(j, clock, NULL, NULL);
     }
     check(g64_session_poll(j, clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_me(j) == 1 &&
-              g64_session_level(j) == 38 && g64_session_flags(j) == (G64_FLAG_EDIT | G64_FLAG_CANVAS) &&
+              g64_session_level(j) == 38 &&
+              g64_session_flags(j) == (G64_FLAG_EDIT | G64_FLAG_CANVAS | G64_FLAG_CANVAS_SONG) &&
               g64_session_seed(j) == 0xA1B2C3D4u && g64_session_joined(h) == 2,
           "once the host has a socket a player joins, with the host's level, flags and seed");
     g64_session_free(j), g64_session_free(h);
