@@ -261,6 +261,23 @@ void g64_instances_pack_retail(int first, const unsigned char *tex, int numTex, 
     packRetailFirst = first != 0;
 }
 
+/* The session's progress at its start, for every session from now on (g64_instances_start_progress), or none: then
+   g64_start_progress works it out from the level. */
+static int startProgressSet;
+static g64_progress startProgress;
+void g64_instances_start_progress(const g64_progress *p) {
+    startProgressSet = p != NULL;
+    if (p)
+        startProgress = *p;
+}
+
+static void first_progress(int level, g64_progress *out) {
+    if (startProgressSet)
+        *out = startProgress;
+    else
+        g64_start_progress(level, out);
+}
+
 static void build_setup(void *ctx) {
     const start_record *r = ctx;
     G64Save s;
@@ -360,6 +377,7 @@ struct g64_ihost {
     uint32_t cheats;  /* the session's held cheats (cheats.h, G64_CHEAT_HELD) */
     int cheats_open;  /* every player may use the cheats */
     int edit;         /* players may use the Forge's edit mode (g64_ihost_set_edit) */
+    int no_cheats;    /* nobody may use cheats, the host neither (g64_ihost_set_cheats) */
     uint8_t cheat_last[RB_MAX_PLAYERS]; /* the number of each player's last cheat request, or 0 */
     uint32_t colors[16][2]; /* every player's colors now */
     uint32_t deadline;
@@ -791,7 +809,7 @@ g64_ihost *g64_ihost_new_with(Engine *e, const void *boot, int players, unsigned
     }
     for (p = 0; p < RB_MAX_PLAYERS; p++)
         h->where[p] = h->caveFrom[p] = -1;
-    g64_start_progress(level, &h->progress);
+    first_progress(level, &h->progress);
     s = new_instance(h, level, g64_level_world(level), members);
     if (s < 0) {
         free(h);
@@ -991,7 +1009,7 @@ static unsigned send_players(const g64_ihost *h, int i, const g64_cheat_msg *m, 
 int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     int slot, p, i;
     unsigned players;
-    if (from < 0 || from >= h->players || !g64_cheat_allowed(from, h->cheats_open, m))
+    if (h->no_cheats || from < 0 || from >= h->players || !g64_cheat_allowed(from, h->cheats_open, m))
         return -1;
     if (m->target != G64_CHEAT_EVERYONE && m->target >= h->players)
         return -1;
@@ -1053,6 +1071,8 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
 unsigned g64_ihost_cheats(const g64_ihost *h) { return h->cheats; }
 void g64_ihost_set_edit(g64_ihost *h, int on) { h->edit = on != 0; }
 int g64_ihost_edit(const g64_ihost *h) { return h->edit; }
+void g64_ihost_set_cheats(g64_ihost *h, int on) { h->no_cheats = !on; }
+const g64_progress *g64_ihost_progress(const g64_ihost *h) { return &h->progress; }
 int g64_ihost_cheats_open(const g64_ihost *h) { return h->cheats_open; }
 
 int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
@@ -1374,7 +1394,7 @@ g64_iclient *g64_iclient_new_with(Engine *e, const void *boot, int players, unsi
     memset(&r, 0, sizeof r);
     r.level = level;
     r.world = r.session_world = g64_level_world(level);
-    g64_start_progress(level, &r.progress);
+    first_progress(level, &r.progress);
     r.members = members;
     /* A session starts with no cheats. */
     for (p = 0; p < 16; p++) {

@@ -65,6 +65,11 @@ void g64_instances_one_world(int on);
  * song, chosen by seed, the session's (session.h). Its level file comes as a pack's (g64_instances_pack). Every
  * machine of a session must set the same before its first game is built. */
 void g64_instances_canvas(int on, uint32_t seed);
+/* The session's progress at its start, for every session from now on: a save file's (Singleplayer's LEVEL SELECT
+ * and CHEATS), or NULL for the progress that g64_start_progress works out from the first level. The host and the
+ * player's own part both read it when they are made. It never crosses the network: such a session has one player.
+ * Every machine of a session must set the same. */
+void g64_instances_start_progress(const g64_progress *p);
 /* The session's level pack for every game that is built from now on: its level file takes the place of level's,
  * and is size bytes at offset rom of the ROM buffer, after the ROM's own bytes (engine_set_rom). A size of 0 means
  * no pack. Every machine of a session must set the same before its first game is built. */
@@ -92,6 +97,11 @@ g64_ihost *g64_ihost_new_with(Engine *e, const void *boot, int players, unsigned
  * turn edit mode on. */
 void g64_ihost_set_edit(g64_ihost *h, int on);
 int g64_ihost_edit(const g64_ihost *h);
+/* Whether the host takes cheat requests (1, the default), or refuses all of them, its own player's too (0:
+ * Singleplayer's LEVEL SELECT). */
+void g64_ihost_set_cheats(g64_ihost *h, int on);
+/* The session's progress as the host has it now: the start's, with every exit's progress joined in. */
+const g64_progress *g64_ihost_progress(const g64_ihost *h);
 /* Player p's colors from now on. Every running instance gets them as an event on a confirmed frame, and every new
  * instance starts with them. */
 void g64_ihost_set_colors(g64_ihost *h, int p, uint32_t glove, uint32_t ball);
