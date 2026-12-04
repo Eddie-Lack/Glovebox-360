@@ -87,7 +87,7 @@ Nothing tears a game down. The work goes in this order.
 ## What was built (stage 4)
 
 - **The bars.** LEVEL EDITOR has CANVAS, EDIT LEVEL, EDIT PACK and MY LEVELS. CANVAS starts the canvas. EDIT LEVEL
-  lists the game's levels from Hub 1 to Space 3, without Crystal cave (14) and Space boss 2 (39): the game moves the
+  lists the game's levels from Hub 1 to Space 3, without Crystal cave (8) and Space boss 2 (39): the game moves the
   players on from those by itself. EDIT PACK lists every pack, and MY LEVELS the Forge's saves (folders named
   `forge-`). A pack of a level the editor doesn't open is gray. EDIT PACK and MY LEVELS are gray with no pack. B on
   the game's wait goes back to the bar that started it.
