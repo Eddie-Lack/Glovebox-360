@@ -18,6 +18,10 @@
    on, and leaves at a frame. The canvas is level 38, and the pictures show it in edit mode and in play. After the
    canvas, a game hosted alone in the same program is as before: it is no level editor, it starts in the LEVEL bar's
    level with the player's pack, and it gives the same hash at frame 300 as in a program that never edited.
+5. SINGLEPLAYER's tools: LEVEL SELECT and CHEATS with CHOSIS, and LOAD PACK with the sample pack. Each plays alone
+   with no input delay and leaves at a frame. LEVEL SELECT offers no cheats; CHEATS opens the Cheats window and lets
+   the player use it. After LEVEL SELECT, a game hosted alone gives the same hash at frame 300 as in a program that
+   played none.
 
     tests/rom/menu.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -347,6 +351,103 @@ def editor(args, work, display, shots):
     return ok
 
 
+# SINGLEPLAYER's pages from the first page, as keys. With no file played yet, CONTINUE is gray and NEW GAME is
+# picked; on SAVE FILE the first file is empty, and CHOSIS (file 2) is picked.
+SINGLE = ["a"] + WAIT
+
+
+def single(args, work, display, shots):
+    """SINGLEPLAYER's LEVEL SELECT, CHEATS and LOAD PACK: each plays alone with no input delay and leaves at a frame.
+    LEVEL SELECT offers no cheats; CHEATS opens the Cheats window, and the host may use it. Then a game hosted alone
+    after LEVEL SELECT gives the hash of a program that never played one."""
+    ok = True
+    # LEVEL SELECT, CHOSIS, the eleventh row: Atlantis 1 (level 10).
+    keys = SINGLE + ["down", "a"] + WAIT + ["a"] + WAIT + ["down"] * 10 + WAIT + ["a"]
+    one = Program(args, work, "levelselect", display,
+                  {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "900",
+                   "G64_TEST_CHEATS": "1000000", "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    try:
+        for page in ("SINGLEPLAYER", "SAVE FILE", "LEVEL SELECT"):
+            m = one.wait_for(r"start screen page: %s\n" % re.escape(page), 90)
+            ok &= check(m is not None, "the menu shows %s" % page)
+            if m is None:
+                return ok
+            time.sleep(2.5 if page == "LEVEL SELECT" else 1.5)
+            shoot(one.proc.pid, display, os.path.join(shots, "single-%s.png" % page.lower().replace(" ", "-")))
+        m = one.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 90)
+        ok &= check(m is not None and m.group(1) == "10" and m.group(2) == "0" and
+                    m.group(3).strip() == ", singleplayer: level select, save file 2",
+                    "LEVEL SELECT starts CHOSIS alone at Atlantis 1 with no input delay (%s)" % (m and m.group(0)))
+        ok &= check(m is not None and "level editor" not in m.group(0), "it is no level editor")
+        time.sleep(6)
+        shoot(one.proc.pid, display, os.path.join(shots, "single-level-select-game.png"))
+        c = one.wait_for(r"cheats: on [0-9a-f]+ held [0-9a-f]+ everyone \d allowed (\d)", 30, "log")
+        ok &= check(c is not None and c.group(1) == "0", "LEVEL SELECT offers no cheats")
+        ok &= check(one.wait_for(r"back to the start screen", 120) is not None, "LEVEL SELECT goes back to the menu")
+        ok &= check("progress written" not in one.text(), "CHOSIS is never written")
+    finally:
+        one.stop()
+    # CHEATS, CHOSIS, the first row: the hub.
+    keys = SINGLE + ["down", "down", "a"] + WAIT + ["a"] + WAIT + ["a"]
+    two = Program(args, work, "cheats", display,
+                  {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "900",
+                   "G64_TEST_CHEATS": "1000000", "G64_TEST_MENU_LOG": "1", "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    try:
+        ok &= check(two.wait_for(r"start screen page: CHEATS\n", 90) is not None, "CHEATS' level page is headed CHEATS")
+        m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 90)
+        ok &= check(m is not None and m.group(1) == "0" and m.group(2) == "0" and
+                    m.group(3).strip() == ", singleplayer: cheats, save file 2",
+                    "CHEATS starts CHOSIS alone in the hub (%s)" % (m and m.group(0)))
+        ok &= check(two.wait_for(r"menu test: the menu is open", 30, "log") is not None or
+                    two.wait_for(r"menu test: the menu is open", 5) is not None, "CHEATS opens the menu at the start")
+        c = two.wait_for(r"cheats: on [0-9a-f]+ held [0-9a-f]+ everyone \d allowed (\d)", 30, "log")
+        ok &= check(c is not None and c.group(1) == "1", "CHEATS lets the player use cheats")
+        time.sleep(4)
+        shoot(two.proc.pid, display, os.path.join(shots, "single-cheats-game.png"))
+        ok &= check(two.wait_for(r"back to the start screen", 120) is not None, "CHEATS goes back to the menu")
+    finally:
+        two.stop()
+    # LOAD PACK: the sample pack, at its level.
+    keys = SINGLE + ["down", "down", "down", "a"] + WAIT + ["a"]
+    three = Program(args, work, "loadpack", display,
+                    {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "900",
+                     "WEEMITT_WINDOW_SIZE": "960x720"}, ["--pack", "packs/garib-island"])
+    try:
+        m = three.wait_for(r"start screen page: LOAD PACK\n", 90)
+        ok &= check(m is not None, "the menu shows LOAD PACK")
+        time.sleep(1.5)
+        shoot(three.proc.pid, display, os.path.join(shots, "single-load-pack.png"))
+        m = three.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 90)
+        ok &= check(m is not None and m.group(1) == "10" and m.group(2) == "0" and
+                    m.group(3).strip() == ", singleplayer: level pack",
+                    "LOAD PACK plays the pack alone at its level (%s)" % (m and m.group(0)))
+        time.sleep(5)
+        shoot(three.proc.pid, display, os.path.join(shots, "single-load-pack-game.png"))
+        ok &= check(three.wait_for(r"back to the start screen", 120) is not None, "LOAD PACK goes back to the menu")
+    finally:
+        three.stop()
+    # LEVEL SELECT, then a game hosted alone, against a game hosted alone in a program that played none.
+    env = {"G64_TEST_HASH": "300", "G64_TEST_LEAVE": "420"}
+    after = Program(args, work, "after-single", display, dict(env, G64_LAUNCHER_ROUNDS="levels,alone"), [])
+    fresh = Program(args, work, "fresh-host", display, dict(env, G64_LAUNCHER_ROUNDS="alone"), [])
+    try:
+        m = after.wait_for(r"back to the start screen(.|\n)*back to the start screen", 240)
+        ok &= check(m is not None, "LEVEL SELECT, then a game hosted alone, each back to the menu")
+        ok &= check(fresh.wait_for(r"back to the start screen", 240) is not None, "the other program's game ends")
+        starts = re.findall(r"player 1 of \d+, level (\d+), deadline \d+, input delay \d+(.*)", after.text())
+        ok &= check(len(starts) >= 2 and starts[1][1].strip() == "",
+                    "after LEVEL SELECT, the hosted game is no single game (%s)" % starts[:2])
+        a = re.findall(r"test hash: host frame 300: ([0-9a-f]+)", after.text())
+        b = re.findall(r"test hash: host frame 300: ([0-9a-f]+)", fresh.text())
+        ok &= check(len(a) >= 2 and len(b) >= 1 and a[1] == b[0],
+                    "the hosted game after LEVEL SELECT gives the hash of a program that played none (%s, %s)" %
+                    (a[1:2], b[:1]))
+    finally:
+        after.stop()
+        fresh.stop()
+    return ok
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
@@ -354,7 +455,7 @@ def main():
     p.add_argument("--lobby", default="build/lobby")
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--shots", default=None)
-    p.add_argument("--only", default=None, help="walk, modes, rounds or editor")
+    p.add_argument("--only", default=None, help="walk, modes, rounds, editor or single")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("menu: skipped, no ROM (set GLOVER_ROM)")
@@ -387,6 +488,8 @@ def main():
             ok &= modes(args, work, display)
         if args.only in (None, "editor"):
             ok &= editor(args, work, display, shots)
+        if args.only in (None, "single"):
+            ok &= single(args, work, display, shots)
         if args.only in (None, "rounds"):
             ok &= rounds(args, work, display)
     finally:

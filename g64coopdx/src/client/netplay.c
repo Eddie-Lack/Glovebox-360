@@ -1840,8 +1840,17 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_iclient_on_final(iclient, on_local_final, NULL);
     testHashDone = 0;
     plog_printf("g64coopdx: build %s", netplay_build());
-    plog_printf("g64coopdx: player %d of %d, level %d, deadline %u, input delay %d%s", me + 1, players, clevel, deadline,
-                localOnly ? 0 : inputDelay, netplay_editor() ? ", level editor" : "");
+    {
+        static const char *const singleNames[] = {"", ", singleplayer: level select", ", singleplayer: cheats",
+                                                  ", singleplayer: level pack"};
+        char single[64] = "";
+        if (singleMode > 0 && singleMode <= NETPLAY_SINGLE_PACK)
+            snprintf(single, sizeof single, "%s%s", singleNames[singleMode], singleSlot >= 0 ? ", save file " : "");
+        if (singleSlot >= 0)
+            snprintf(single + strlen(single), sizeof single - strlen(single), "%d", singleSlot + 1);
+        plog_printf("g64coopdx: player %d of %d, level %d, deadline %u, input delay %d%s%s", me + 1, players, clevel,
+                    deadline, localOnly ? 0 : inputDelay, netplay_editor() ? ", level editor" : "", single);
+    }
     {
         int p;
         for (p = 0; p < players && p < 16; p++)
