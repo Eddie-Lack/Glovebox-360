@@ -122,6 +122,8 @@ exit has no end screen. There's no network port, no input delay and no **Invite*
 
 - **LEVEL SELECT**: pick a file on **SAVE FILE**, then a level. **SAVE FILE** shows each file's levels done, such as
   `12/30`. An empty file is gray. The game starts in that level with the file's progress. There are no cheats.
+  Space boss 2 isn't on the list: it's a scene. On a file with every world done, Crystal cave goes on to the ending,
+  as in the game.
 - **CHEATS**: the same, with the Esc menu's **Cheats** window open at the start.
 - **LOAD PACK**: pick a level pack. It plays alone, in its level. No save file takes part.
 
@@ -477,7 +479,7 @@ none.
 | Bar | What it starts |
 | --- | --- |
 | CANVAS | The canvas: Space boss 1's arena without the boss. Its song is one of the game's levels' songs, chosen at random |
-| EDIT LEVEL | A level of the game, from a list. Crystal cave and Space boss 2 aren't there: the game moves you on from them by itself |
+| EDIT LEVEL | A level of the game, from a list. Space boss 2 isn't there: it's a scene, and the game moves you on to Space boss 3 by itself |
 | EDIT PACK | A level pack, from every pack the program finds. A pack of a level that the editor doesn't open is gray |
 | MY LEVELS | A level pack that you saved with the Forge |
 

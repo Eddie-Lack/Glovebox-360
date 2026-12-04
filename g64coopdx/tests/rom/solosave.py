@@ -257,7 +257,7 @@ def main():
         last = os.path.join(os.path.dirname(r.save), "solo-last.txt")
         with open(last, "w") as f:
             f.write("3\n")
-        pick = ["a", "w", "w", "w", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w"] + ["down"] * 9 + ["a"]
+        pick = ["a", "w", "w", "w", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w"] + ["down"] * 10 + ["a"]
         log = r.single(pick, {"G64_TEST_EXITS": "10:200:0:3", "G64_TEST_LEAVE": "500"})
         check("level 10, deadline" in log and "singleplayer: level select, save file 3" in log,
               "LEVEL SELECT plays file 3 at Atlantis 1")
@@ -292,12 +292,12 @@ def main():
         check("singleplayer: level select, save file 3" in log, "LEVEL SELECT plays file 3 again")
         check(r.read() == d8 and "progress written" not in log, "with nothing done, the file is unchanged")
 
-        # 9. CHEATS writes back as LEVEL SELECT does: three rows below CONTINUE, then file 3 and the fifteenth level,
-        #    Carnival 1 (level 15), past the missing Crystal cave.
+        # 9. CHEATS writes back as LEVEL SELECT does: three rows below CONTINUE, then file 3 and the sixteenth level,
+        #    Carnival 1 (level 15).
         with open(last, "w") as f:
             f.write("3\n")
         pick = ["a", "w", "w", "w", "down", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w"] + \
-            ["down"] * 14 + ["a"]
+            ["down"] * 15 + ["a"]
         log = r.single(pick, {"G64_TEST_EXITS": "15:200:0:3", "G64_TEST_LEAVE": "500"})
         check("level 15, deadline" in log and "singleplayer: cheats, save file 3" in log,
               "CHEATS plays file 3 at Carnival 1")

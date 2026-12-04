@@ -303,13 +303,13 @@ def editor(args, work, display, shots):
         ok &= check(one.wait_for(r"back to the start screen", 120) is not None, "the canvas goes back to the menu")
     finally:
         one.stop()
-    # A level from EDIT LEVEL: the fourteenth row. The list scrolls, and has no Crystal cave (8): the row is Atlantis
-    # bonus (level 14).
-    two = editor_program(args, work, "editlevel", display, EDITOR + ["down", "a"] + WAIT + ["down"] * 13 + ["a"], 600)
+    # A level from EDIT LEVEL: the fifteenth row. The list scrolls, and has every level up to 38: the row is Atlantis
+    # bonus (level 14). Edit mode starts there once its opening has run.
+    two = editor_program(args, work, "editlevel", display, EDITOR + ["down", "a"] + WAIT + ["down"] * 14 + ["a"], 600)
     try:
         m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+), level editor", 150)
         ok &= check(m is not None and m.group(1) == "14" and m.group(2) == "0",
-                    "EDIT LEVEL's fourteenth row starts Atlantis bonus (14), past the missing Crystal cave (%s)" %
+                    "EDIT LEVEL's fifteenth row starts Atlantis bonus (14) (%s)" %
                     (m and m.group(1)))
         ok &= check(two.wait_for(r"forge: parked", 30) is not None, "edit mode is on in the level")
         ok &= check(two.wait_for(r"back to the start screen", 120) is not None, "the level goes back to the menu")
@@ -377,8 +377,8 @@ def single(args, work, display, shots):
     LEVEL SELECT offers no cheats; CHEATS opens the Cheats window, and the host may use it. Then a game hosted alone
     after LEVEL SELECT gives the hash of a program that never played one."""
     ok = True
-    # LEVEL SELECT, CHOSIS, the tenth row: Atlantis 1 (level 10), past the missing Crystal cave (8).
-    keys = SINGLE + ["down", "a"] + WAIT + ["a"] + WAIT + ["down"] * 9 + WAIT + ["a"]
+    # LEVEL SELECT, CHOSIS, the eleventh row: Atlantis 1 (level 10).
+    keys = SINGLE + ["down", "a"] + WAIT + ["a"] + WAIT + ["down"] * 10 + WAIT + ["a"]
     one = Program(args, work, "levelselect", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "900",
                    "G64_TEST_CHEATS": "1000000", "WEEMITT_WINDOW_SIZE": "960x720"}, [])
