@@ -64,6 +64,7 @@ int G64ViewCamera(float pos[3], float target[3]);
 void G64SetViewCamera(const float pos[3]);
 int G64PortalShut(int player);
 int G64PlayerHoldsBall(int player);
+int G64PlayerCameraZoom(int player, int *step, int order[3]);
 void G64NudgePlayer(int p, float dx, float dy, float dz);
 int port_game_draw_view(void *tasks, int max);
 /* weemitt's log (src/port/log.c): the online program has no console on Windows, so its lines go to a file too. */
@@ -2220,6 +2221,14 @@ int netplay_tip_lines(void) { return tipLines; }
    input holds. */
 static int holdsBall;
 int netplay_holds_ball(void) { return holdsBall; }
+/* This player's camera zoom in the frame drawn last: its step, the steps from the nearest to the farthest, and
+   whether C-down steps it now. The mouse's wheel presses C-down by it (weemitt's src/port/mouselook.c). */
+static int zoomStep = 1, zoomOrder[3] = {0, 1, 2}, zoomUsable;
+int netplay_camera_zoom(int *step, int order[3]) {
+    *step = zoomStep;
+    memcpy(order, zoomOrder, sizeof zoomOrder);
+    return zoomUsable;
+}
 const char *netplay_tip_line(int i) { return i >= 0 && i < tipLines ? tipText[i] : ""; }
 int netplay_tip_more(void) { return tipMore; }
 
@@ -3479,12 +3488,14 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         soundMoved = 1;
         tipLines = 0;
         holdsBall = 0;
+        zoomUsable = 0;
         return 0;
     }
     /* The engine may hold another game (the host's instances): the local game's newest frame goes back in, and is
        drawn with this player swapped into the globals. */
     rb_engine_game_enter(game);
     holdsBall = G64PlayerHoldsBall(me) != 0;
+    zoomUsable = G64PlayerCameraZoom(me, &zoomStep, zoomOrder) != 0;
     read_cheats();
     engine_save(engine, viewState);
     viewPending = 1;
@@ -3708,6 +3719,7 @@ void netplay_end(void) {
     moveHeld = 0;
     tipLines = tipMore = 0;
     holdsBall = 0;
+    zoomUsable = 0;
     memset(tagHave, 0, sizeof tagHave);
     memset(before, 0, sizeof before);
     memset(offset, 0, sizeof offset);

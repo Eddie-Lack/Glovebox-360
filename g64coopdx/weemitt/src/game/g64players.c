@@ -58,6 +58,9 @@ extern s32 ballLeftBehind;
 extern f32 handInertia;
 extern Vec3 ballFrameVel;
 extern u8 disableZoom;
+/* The step of the camera's distance that C-down chose (camera.c), and the distance of each step. */
+extern s16 cameraZoom;
+extern f32 cameraZoomVal[3];
 extern s16 currentSaveSlot;
 
 void ReadController(s32 cntlr);
@@ -207,6 +210,9 @@ typedef struct G64Slot {
     u8 caveStage;
     u8 disableZoom;
     u8 caveStagePad[2];
+    /* The step of this player's camera distance, which their C-down chooses (camera.c). */
+    s16 cameraZoom;
+    s16 cameraZoomPad;
     /* The state of this player's camera zones (puzzle.c, PuzzleSwapCameraState), made the first time they run. */
     PTR32(u8) puzzleState;
     /* This player's frog tongue. */
@@ -428,6 +434,7 @@ static void swap_slot(G64Slot *s) {
     swap_bytes(&garibCount, &s->garibCount, sizeof(s16));
     swap_bytes(&gameInfo.caveStage, &s->caveStage, 1);
     swap_bytes(&disableZoom, &s->disableZoom, 1);
+    swap_bytes(&cameraZoom, &s->cameraZoom, sizeof(s16));
     swap_bytes(&tongueBullet, &s->tongueBullet, sizeof(tongueBullet));
     swap_bytes(&tongueTime, &s->tongueTime, sizeof(f32));
     swap_bytes(&tongueStuck, &s->tongueStuck, sizeof(s32));
@@ -577,6 +584,8 @@ static G64Slot *copy_globals(void) {
     s->spbCrosshairAlpha = spbCrosshairAlpha;
     s->ballPain = ballPain;
     s->caveStage = gameInfo.caveStage;
+    /* A new player's camera starts at the step that a level starts with (game.c). */
+    s->cameraZoom = 1;
     if (globalCave)
         s->cave = *(G64Cave *)globalCave;
     clone_slot_blocks(s);
@@ -3454,6 +3463,49 @@ s32 G64PlayerHoldsBall(s32 who) {
     return mode == HAND_JOINED || mode == HAND_PREWHACK || mode == HAND_THROWAIM || mode == HAND_THROW2CUP
            || mode == HAND_BOUNCE || mode == HAND_BOUNCE2CUP || mode == HAND_AIRBOURNEWHACK || mode == HAND_SPIN
            || mode == HAND_ROTOR;
+}
+
+/* The mouse's wheel (weemitt's src/port/mouselook.c) presses C-down, which steps the camera's distance. This reads the
+   player's step and the order of the three steps from the nearest to the farthest, and changes nothing. Returns 1
+   when C-down would step the distance now: the player steers the glove or the ball, the game's camera follows them,
+   no level holds it and the level allows the zoom. */
+s32 G64PlayerCameraZoom(s32 who, s32 *step, s32 order[3]) {
+    s32 i = slot_of(who), k, j;
+    s32 method, mode, held, noZoom;
+    f32 dist[3];
+    if (i < 0 && who == 0 && g64Players <= 1)
+        i = 0;
+    *step = 1;
+    for (k = 0; k < 3; k++) {
+        order[k] = k;
+        dist[k] = cameraZoomVal[k];
+    }
+    /* A sort of three: the nearest step first. Equal distances keep the game's order. */
+    for (k = 1; k < 3; k++)
+        for (j = k; j > 0 && dist[order[j]] < dist[order[j - 1]]; j--) {
+            s32 t = order[j];
+            order[j] = order[j - 1];
+            order[j - 1] = t;
+        }
+    if (i < 0 || !slot_used(i))
+        return 0;
+    if (i == 0) {
+        *step = cameraZoom;
+        method = controlMethod;
+        mode = cameraInfo.mode;
+        held = cameraInfo.overrideTimer;
+        noZoom = disableZoom;
+    } else {
+        G64Slot *s = (G64Slot *)slots[i];
+        *step = s->cameraZoom;
+        method = s->controlMethod;
+        mode = s->cameraInfo.mode;
+        held = s->cameraInfo.overrideTimer;
+        noZoom = s->disableZoom;
+    }
+    if (*step < 0 || *step > 2)
+        return 0;
+    return !gamePaused && (method == CONTROL_HAND || method == CONTROL_BALL) && mode == 1 && held == 0 && !noZoom;
 }
 
 s32 G64PlayerHandMode(s32 who) {

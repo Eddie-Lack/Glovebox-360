@@ -111,6 +111,17 @@ static f32 gloveTurn;
 static s32 turnFixed;
 static f32 turnAt;
 
+/* Where each bar of the frame drawn last lies in the 320x240 picture, for the mouse (G64TitleHit): its top and
+   bottom, its ends, and the ends of its text. */
+static struct {
+    s32 count;
+    f32 x0[G64_TITLE_ROWS], x1[G64_TITLE_ROWS], y0[G64_TITLE_ROWS], y1[G64_TITLE_ROWS];
+    f32 textL[G64_TITLE_ROWS], textR[G64_TITLE_ROWS];
+} hits;
+/* The mouse is the pointer: the glove beside the chosen bar stands at the mouse instead (G64TitlePointer). */
+static s32 pointerOn;
+static f32 pointerX, pointerY;
+
 /* The glove stands, then shows one of these moves, then stands again, a few seconds each, as a character does on a
    fighting game's character screen. Each move plays at its own speed. A move that loops plays for SHOW_TIME; a move
    that doesn't plays once. The game's own queue starts the next move when the one before has ended (AnimateActor),
@@ -149,6 +160,9 @@ static const char logoName[] = "G64COOPDX";
 /* The bars turn around a point left of their middle: in the menu's layout they move right by this much, and their
    middle meets the text's. */
 #define MENU_BAR_SHIFT 9.0f
+/* The fingertip of the pointer's glove, from the pointer's place (ballPicOL). */
+#define POINTER_TIP_X 15.0f
+#define POINTER_TIP_Y (-6.0f)
 /* The glove's place in the menu's layout, at the right above the panels. */
 #define MENU_GLOVE_X -110.0f
 #define MENU_GLOVE_Y 62.0f
@@ -711,6 +725,13 @@ s32 G64TitleMenu(void) {
                         text(x0, (s32)(y - scale * 12.0f), off ? 0xA0A0A0 : 0xFFFFFF, alpha, scale, 0, line, 0);
                     }
                 }
+                /* The bar's place, for the mouse. In the picture its middle is 2 points above the text's place. */
+                hits.x0[i] = mid - TILE_WIDTH * barScale / 2.0f;
+                hits.x1[i] = mid + TILE_WIDTH * barScale / 2.0f;
+                hits.y0[i] = y - 2.0f - step / 2.0f;
+                hits.y1[i] = y - 2.0f + step / 2.0f;
+                hits.textL[i] = mid - (s32)(width / 2.0f);
+                hits.textR[i] = hits.textL[i] + width;
                 /* A value that left and right change has a minus and a plus at its ends (the large font has no
                    plus). */
                 if (sel && (page.rows[i].flags & G64_TITLE_ARROWS)) {
@@ -731,7 +752,15 @@ s32 G64TitleMenu(void) {
             }
         }
     }
-    /* The pointer glides to the chosen row, as in the game's menus. */
+    hits.count = page.count;
+    /* The pointer glides to the chosen row, as in the game's menus. While the mouse is in use it stands at the
+       mouse: the glove's fingertip is the mouse's place. */
+    if (pointerOn) {
+        aimBallX = (s32)(pointerX - POINTER_TIP_X);
+        aimBallY = (s32)(pointerY - POINTER_TIP_Y);
+        ballPicOL.x = pointerX - POINTER_TIP_X;
+        ballPicOL.y = pointerY - POINTER_TIP_Y;
+    }
     ballPicOL.x -= (ballPicOL.x - aimBallX) / DeltaDiv(3.0f);
     ballPicOL.y -= (ballPicOL.y - aimBallY) / DeltaDiv(3.0f);
     spinDecay = DeltaPowD(0.9);
@@ -815,6 +844,31 @@ s32 G64TitleMenu(void) {
         GetQuaternionFromXYZRot(&foregroundObjects[i]->rotQuat, &foregroundObjects[i]->rot);
     }
     return FALSE;
+}
+
+int G64TitleHit(float x, float y, int *part) {
+    s32 i;
+    *part = 0;
+    if (!page.on || !barsMade)
+        return -1;
+    for (i = 0; i < hits.count && i < page.count; i++) {
+        if (x < hits.x0[i] || x >= hits.x1[i] || y < hits.y0[i] || y >= hits.y1[i])
+            continue;
+        if (page.rows[i].flags & G64_TITLE_ARROWS) {
+            if (x < hits.textL[i])
+                *part = -1;
+            else if (x >= hits.textR[i])
+                *part = 1;
+        }
+        return i;
+    }
+    return -1;
+}
+
+void G64TitlePointer(int on, float x, float y) {
+    pointerOn = on != 0;
+    pointerX = x < 0.0f ? 0.0f : x > 320.0f ? 320.0f : x;
+    pointerY = y < 0.0f ? 0.0f : y > 240.0f ? 240.0f : y;
 }
 
 PORT_C_END

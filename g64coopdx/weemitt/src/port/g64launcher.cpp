@@ -14,6 +14,7 @@
 #include "../../../src/client/netplay.h"
 #include "../../../src/client/packdir.h"
 #include "u8file.h"
+#include "../gfx/gfx.h"
 extern "C" {
 #include "../../../src/client/soundout.h"
 }
@@ -1523,6 +1524,8 @@ int g64_launcher(SDL_Window *window, const unsigned char *rom, unsigned long rom
     menuVolumes[0] = menuVolumes[1] = -1;
     menu_music_tick();
     r = launcher_run(window, rom, romSize, relay, level, players);
+    /* The start screen hid the system's cursor: the game's pointer stood in for it. */
+    SDL_ShowCursor(SDL_ENABLE);
     /* A game or SOLO comes next: the song stops, and songs from now on play as the game's. */
     if (menuMusicOn)
         soundout_menu_music(G64_MENU_OFF);
@@ -1530,9 +1533,25 @@ int g64_launcher(SDL_Window *window, const unsigned char *rom, unsigned long rom
     return r;
 }
 
+/* The mouse's place in the game's 320x240 picture, from its place in the window. Returns 0 before the first picture. */
+static int mouse_picture(SDL_Window *window, int wx, int wy, float *x, float *y) {
+    GfxSceneView v;
+    int w = 0, h = 0;
+    gfx_scene_view(&v);
+    SDL_GetWindowSize(window, &w, &h);
+    if (w <= 0 || h <= 0 || v.frameW <= 0.0f || v.frameH <= 0.0f)
+        return 0;
+    *x = ((float)wx / (float)w - v.frameX) / v.frameW * 320.0f;
+    *y = ((float)wy / (float)h - v.frameY) / v.frameH * 240.0f;
+    return 1;
+}
+
 static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned long romSize, const char *relay,
                         int *level, int *players) {
     static launcher L;
+    /* The mouse: in use since it last moved (the pointer stands at it), until a key or the controller is used. */
+    int mouseOn = 0;
+    float mouseX = 160.0f, mouseY = 120.0f;
     int printed = 0;
     /* A test: G64_LAUNCHER_AUTO=host or join:CODE presses Host or Join at once, list joins the first open game and
        start presses Start now. G64_LAUNCHER_PACK=yes or no answers the host's level pack. */
@@ -1633,6 +1652,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         int move = 0, change = 0, pressA = 0, pressB = 0, erase = 0, what;
         /* The controller's own left, right and A: on a text row they step through letters and add one. */
         int padChange = 0, padA = 0, padErase = 0;
+        /* A key or the controller was used: the pointer goes back to the chosen bar. The mouse wheel's notches. */
+        int keysUsed = 0, wheel = 0, mouseMoved = 0;
         char typed[64] = "";
         const char *room;
 
@@ -1658,6 +1679,42 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 if (menu_handle_event(&e) || e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_TEXTINPUT)
                     continue;
             }
+            /* The mouse: moving it over a bar chooses the bar, a left click presses it (or its minus or plus), a
+               right click goes back, and the wheel scrolls a long list. A click on nothing or on a gray bar does
+               nothing. While the Esc menu is open, the mouse is its own. */
+            if (menu_is_open() && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN ||
+                                   e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEWHEEL))
+                continue;
+            if (e.type == SDL_MOUSEMOTION) {
+                if (mouse_picture(window, e.motion.x, e.motion.y, &mouseX, &mouseY)) {
+                    mouseOn = 1;
+                    mouseMoved = 1;
+                }
+                continue;
+            }
+            if (e.type == SDL_MOUSEBUTTONDOWN) {
+                if (e.button.button == SDL_BUTTON_RIGHT) {
+                    pressB = 1;
+                } else if (e.button.button == SDL_BUTTON_LEFT &&
+                           mouse_picture(window, e.button.x, e.button.y, &mouseX, &mouseY)) {
+                    int part, r = G64TitleHit(mouseX, mouseY, &part);
+                    mouseOn = 1;
+                    if (r >= 0 && r < rowCount && !(rows[r].flags & G64_TITLE_OFF)) {
+                        L.selected = r;
+                        if (part != 0)
+                            change = part;
+                        else
+                            pressA = 1;
+                    }
+                }
+                continue;
+            }
+            if (e.type == SDL_MOUSEWHEEL) {
+                wheel += e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
+                continue;
+            }
+            if (e.type == SDL_KEYDOWN || e.type == SDL_TEXTINPUT)
+                keysUsed = 1;
             if (e.type == SDL_KEYDOWN) {
                 SDL_Keycode k = e.key.keysym.sym;
                 if (k == SDLK_UP)
@@ -1736,7 +1793,29 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 pressB = 1;
             if (now & G64_PAD_Z)
                 padErase = 1;
+            if (now)
+                keysUsed = 1;
             padHeld = held;
+        }
+        if (keysUsed)
+            mouseOn = 0;
+        /* The wheel scrolls a long list: up shows the rows before. It stops at the list's ends. */
+        if (wheel != 0 && !L.connecting) {
+            if (scrolls(L.page)) {
+                L.optTop -= wheel;
+                if (L.optTop > top_max(L.page))
+                    L.optTop = top_max(L.page);
+                if (L.optTop < 0)
+                    L.optTop = 0;
+            } else if (L.page == PAGE_JOIN) {
+                int n = netplay_rooms_count();
+                L.roomTop -= wheel;
+                if (L.roomTop > n - ROOMS_SHOWN)
+                    L.roomTop = n - ROOMS_SHOWN;
+                if (L.roomTop < 0)
+                    L.roomTop = 0;
+            }
+            mouseMoved = 1;
         }
 
         if (L.connecting) {
@@ -1782,6 +1861,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         }
 
         build_page(&L);
+
+        /* The mouse over a bar chooses it. Only a move counts (or the wheel, which moves the rows under it): a mouse
+           that rests leaves the keys' choice alone. */
+        if (mouseOn && mouseMoved && !menu_is_open()) {
+            int part, r = G64TitleHit(mouseX, mouseY, &part);
+            if (r >= 0 && r < rowCount && !(rows[r].flags & G64_TITLE_OFF))
+                L.selected = r;
+        }
 
         /* The tests' presses. */
         if (soloNow > 0 && --soloNow == 0) {
@@ -2308,8 +2395,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             L.error[0] = 0;
         }
 
-        /* The page with this frame's changes, then the game's frame. */
+        /* The page with this frame's changes, then the game's frame. The game's pointer stands at the mouse while
+           the mouse is in use. The system's cursor shows only while the Esc menu is open (its windows show it). */
         build_page(&L);
+        G64TitlePointer(mouseOn && !menu_is_open(), mouseX, mouseY);
+        if (!menu_is_open())
+            SDL_ShowCursor(SDL_DISABLE);
         g64_title_frame(window);
         menu_music_tick();
         menu_draw(window);

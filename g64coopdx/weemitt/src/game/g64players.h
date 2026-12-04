@@ -387,6 +387,7 @@ s32 G64PlayerInWater(s32 player);
    camera touches (x, y, z, d) and the camera's position; 0 when it touches none. */
 s32 G64PlayerHoldsBall(s32 player);
 s32 G64PlayerHandMode(s32 player);
+s32 G64PlayerCameraZoom(s32 player, s32 *step, s32 order[3]);
 s32 G64MouseInPlay(void);
 s32 G64CameraContact(s32 player, f32 *plane, f32 *pos);
 

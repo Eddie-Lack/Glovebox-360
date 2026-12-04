@@ -1450,6 +1450,7 @@ static unsigned short tapPending;
    hidden and only its motion counts. It lets go while the menu or a pause menu is open, in the game's own title and
    menus when playing alone, and when the window isn't the active one. The mouse gives controller buttons only while it's held. */
 int G64PlayerHoldsBall(int player);
+int G64PlayerCameraZoom(int player, int *step, int order[3]);
 int G64MouseInPlay(void);
 static MouseLook mouse;
 static int mouseHeld;        /* the window holds the mouse (SDL's relative mode) */
@@ -1576,6 +1577,22 @@ static int mouse_event(const SDL_Event *e, const Settings *st) {
     if ((e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP)
         && (e->button.button == SDL_BUTTON_LEFT || e->button.button == SDL_BUTTON_RIGHT)) {
         ml_button(&mouse, e->button.button == SDL_BUTTON_LEFT ? ML_LEFT : ML_RIGHT, e->type == SDL_MOUSEBUTTONDOWN);
+        return 1;
+    }
+    if (e->type == SDL_MOUSEWHEEL) {
+        /* g64coopdx: the wheel steps the camera's distance with C-down (mouselook.c): away from the player is
+           nearer. Its step is read from the frame drawn last online, and from the game alone. */
+        int notches = e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e->wheel.y : e->wheel.y;
+        int step = 1, order[ML_ZOOM_STEPS] = {0, 1, 2}, usable;
+#ifdef PORT_STUDIO
+        if (netplay_active()) {
+            usable = netplay_camera_zoom(&step, order);
+        } else
+#endif
+        {
+            usable = G64PlayerCameraZoom(0, &step, order);
+        }
+        ml_wheel(&mouse, notches, step, order, usable);
         return 1;
     }
     return 0;
