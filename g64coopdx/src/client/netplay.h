@@ -154,6 +154,9 @@ void netplay_pause_pick(int item);
 int netplay_pause_open(void);
 /* 1 when this player's glove held the ball in the frame drawn last (the mouse's clicks, weemitt's mouselook.h). */
 int netplay_holds_ball(void);
+/* This player's camera zoom step in the frame drawn last, and the three steps from the nearest to the farthest.
+   Returns 1 when C-down steps the zoom now (the mouse's wheel, weemitt's mouselook.h). */
+int netplay_camera_zoom(int *step, int order[3]);
 int netplay_pause_selection(void);
 int netplay_pause_items(void);
 const char *netplay_pause_item(int i);
