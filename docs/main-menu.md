@@ -131,6 +131,17 @@ Nothing tears a game down. The work goes in this order.
   per-game settings of the instances. The engine reads the player's own ROM again. Solo writes its save. The game's
   own state comes back from the state saved before the first start screen. `main` in platform.c loops: menu, mode,
   menu. The pause menu's Leave and solo's new Esc menu **Game**, **Leave** go back to the menu.
+- **A start that fails.** A game from the menu that fails to start (`netplay_begin`) goes back to the menu. The way
+  back ends what the start made, and the first page shows the reason in red. A game from the command line still ends
+  the program. `G64_TEST_NO_START` makes the first start fail, for `make menu`.
+- **The pause menu in a game's first seconds.** The online game takes the controller as read once for each window
+  frame. Each game frame writes the game's own input into `port_buttons`, and a second game frame in the same window
+  frame read that input. A held Start then came back as a new press, and the pause menu closed as it opened. Letting
+  go of the mouse when the menu opens is slow enough for two game frames: in the level editor's opening it happened
+  almost every time.
+- **Paths on Windows.** SDL gives paths in UTF-8. `weemitt/src/port/u8file.h` opens them with the wide calls on
+  Windows: solo's save with its `.tmp` and `.bak` files, the start screen's files, the pack folders' list, the
+  canvas's mark and the packs' own files. A folder name with letters outside the ANSI code page works.
 - **What was never undone before:** the session's quit flag, the instances, the boot and view states, the copies of
   the sound and the rollback checks, the engine's ROM (it stayed on the pack's), the instances' globals, the start
   screen's fast mode, the level seen by the online game's view (kept by the engine's address), and the state from
