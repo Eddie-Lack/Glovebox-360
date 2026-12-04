@@ -340,6 +340,21 @@ def editor(args, work, display, shots):
     finally:
         after.stop()
         fresh.stop()
+    # EDIT LEVEL with a pack of Atlantis 1 chosen: the game's own Atlantis 1 is edited, not the pack. The pack comes
+    # back for a game hosted after it.
+    pick = Program(args, work, "editlevel-pack", display,
+                   {"G64_LAUNCHER_ROUNDS": "editlevel,alone", "G64_TEST_LEAVE": "300"}, pack)
+    try:
+        m = pick.wait_for(r"back to the start screen(.|\n)*back to the start screen", 240)
+        ok &= check(m is not None, "EDIT LEVEL with a pack, then a game hosted alone, each back to the menu")
+        log = pick.log()
+        start = log.find("level 10, deadline")
+        ok &= check(start >= 0 and "level editor" in log[start:start + 80] and
+                    'takes the place of level 10' not in log[:start],
+                    "EDIT LEVEL edits the game's Atlantis 1, not the chosen pack")
+        ok &= check('takes the place of level 10' in log[start:], "the pack comes back for the hosted game")
+    finally:
+        pick.stop()
     # The saved level from MY LEVELS.
     three = editor_program(args, work, "mylevels", display, EDITOR + ["down", "down", "down", "a"] + WAIT + ["a"], 600)
     try:

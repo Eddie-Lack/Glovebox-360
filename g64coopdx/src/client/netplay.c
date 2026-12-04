@@ -1057,6 +1057,12 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
             return fail_connect(err);
         }
         level = pack.level;
+    } else if (!canvas && pack.lev) {
+        /* EDIT LEVEL edits the game's own level: the player's own pack plays no part, as in LEVEL SELECT. It comes
+           back after the game. */
+        snprintf(editorOwnPack, sizeof editorOwnPack, "%s", ownPackDir);
+        editorPackChanged = 1;
+        netplay_set_pack(NULL, err, errSize);
     }
     editorFlags = G64_FLAG_EDIT | (canvas ? G64_FLAG_CANVAS : 0);
     singleMode = 0;

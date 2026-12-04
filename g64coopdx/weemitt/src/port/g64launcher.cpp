@@ -1323,8 +1323,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     int startAt = getenv("G64_LAUNCHER_START") ? atoi(getenv("G64_LAUNCHER_START")) : 0;
     /* A test: G64_LAUNCHER_ROUNDS lists what each visit of the start screen does, one after another and round again,
        split by commas: alone (host, and start at once), solo, host2 (host, and start with 2 players), list (join the
-       first open game), canvas (the level editor's CANVAS) or levels (LEVEL SELECT with CHOSIS at Atlantis 1)
-       (tests/rom/menu.py). */
+       first open game), canvas (the level editor's CANVAS), levels (LEVEL SELECT with CHOSIS at Atlantis 1), cheats
+       (CHEATS with CHOSIS in the hub), pack (LOAD PACK with the first pack), editlevel (EDIT LEVEL's Atlantis 1) or
+       editpack (EDIT PACK with the first pack) (tests/rom/menu.py). */
     static int round;
     int soloNow = 0;
     if (getenv("G64_LAUNCHER_ROUNDS")) {
@@ -1360,8 +1361,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             soloNow = 30;
         } else if (!strcmp(what, "canvas")) {
             autoPress = "canvas";
-        } else if (!strcmp(what, "levels")) {
-            autoPress = "levels";
+        } else if (!strcmp(what, "levels") || !strcmp(what, "cheats") || !strcmp(what, "pack") ||
+                   !strcmp(what, "editlevel") || !strcmp(what, "editpack")) {
+            autoPress = what;
         }
     }
     /* A test: G64_LAUNCHER_KEYS lists keys that the start screen gets one after another, four a second: up,
@@ -1580,6 +1582,19 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             } else if (!strcmp(autoPress, "levels")) {
                 L.file = 1;
                 start_single(&L, rom, romSize, NETPLAY_SINGLE_LEVELS, 10, NULL);
+                autoPress = NULL;
+            } else if (!strcmp(autoPress, "cheats")) {
+                L.file = 1;
+                start_single(&L, rom, romSize, NETPLAY_SINGLE_CHEATS, 0, NULL);
+                autoPress = NULL;
+            } else if (!strcmp(autoPress, "pack") && packCount > 0) {
+                start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, 0, packList[0].dir);
+                autoPress = NULL;
+            } else if (!strcmp(autoPress, "editlevel")) {
+                start_editor(&L, rom, romSize, 10, 0, NULL);
+                autoPress = NULL;
+            } else if (!strcmp(autoPress, "editpack") && packCount > 0) {
+                start_editor(&L, rom, romSize, -1, 0, packList[0].dir);
                 autoPress = NULL;
             } else if (!strcmp(autoPress, "list") && netplay_rooms_count() > 0) {
                 const net_room *r = netplay_room(0);
