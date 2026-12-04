@@ -11,6 +11,7 @@ PORT_C_BEGIN
 #include "debris.h"
 #include "game.h"
 #include "g64players.h"
+#include "g64mods.h"
 #include "overlay.h"
 #include "platform.h"
 #include "banks.h"
@@ -395,6 +396,8 @@ void CreateObjects(void) {
         DrawFootprints();
         UpdateLightning();
         DrawBlurs();
+        /* g64coopdx: a script's surface over the level (g64mods.c). */
+        G64ModsDrawSurface();
         mirrorTextures = 0;
     }
 foreground:

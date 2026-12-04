@@ -44,6 +44,7 @@ PORT_C_END
 
 PORT_C_BEGIN
 #include "g64players.h"
+#include "g64mods.h"
 #include "g64cheats.h"
 #include "tip.h"
 #include "soundtable.h"
@@ -859,6 +860,8 @@ static s8 ballOwner[G64_MAX_PLAYERS];
 static u32 ballKill;
 
 void G64ExtraPlayersFree(void) {
+    /* A script's clones and surface (g64mods.c) live on the level's heap too. */
+    G64ModsFree();
     texLoaded = 0;
     forgeParked = 0;
     forget_ball_owners();
@@ -1161,6 +1164,10 @@ u32 G64ActorTint(Actor *a) {
     u32 c;
     /* The online program's start screen shows the glove in the player's colors (g64title.c). */
     c = G64TitleTint(a);
+    if (c)
+        return c;
+    /* A script's clone of a glove (g64mods.c). */
+    c = G64ModsTint(a);
     if (c)
         return c;
     p = G64ActorOwner(a, &isBall);
@@ -1518,7 +1525,8 @@ s32 G64PlayerExits(s32 type, s32 complete) {
 
 void G64CheckExit(Platform *platform) {
     s32 i, useHand, needBall;
-    if (!deltaTick)
+    /* A script may hold the exits shut (g64mods.c). */
+    if (!deltaTick || G64ModsExitLocked())
         return;
     needBall = G64ExitNeedsBall(platform, &useHand);
     for (i = 0; i < g64Players && i < G64_MAX_PLAYERS; i++) {
@@ -1819,6 +1827,8 @@ void G64SetPresent(u32 present) {
     lastPresent = present;
     /* A level pack's script runs once a frame, here: after the players of this frame are in, before the game's
        own step (src/port/g64lua.c). Without a script it does nothing. */
+    /* The clones' paths take this frame's gloves first (g64mods.c). */
+    G64ModsFrame();
     G64LuaFrame();
 }
 
@@ -4118,6 +4128,117 @@ s32 G64ForgeUnpark(s32 player, f32 x, f32 y, f32 z) {
     if (i > 0)
         swap_slot((G64Slot *)slots[i]);
     return 1;
+}
+
+/* ---- For scripts: a player's death, respawn and start (src/port/g64lua.c, src/game/g64mods.c) */
+
+void KillHand(s16 type);
+
+/* 1 when the player's glove is out of play for a script's kill: parked in the Forge's edit mode, held for a cameo, or
+   reading a tip. Run with the player in the globals. */
+static s32 kill_held(s32 who) {
+    return G64ForgeParked(who) || G64CameoHeld() || G64TipHeld();
+}
+
+/* 1 while the player's glove dies or comes back: its death's countdown runs, its health is 0, or its checkpoint's
+   respawn runs (RestartPlayer). A glove that dies under a script's flood is under it until its respawn moves it. */
+s32 G64PlayerDying(s32 who) {
+    s32 i = slot_of(who);
+    HandControl *hc;
+    G64Restart *r;
+    if (i < 0 || !slot_used(i))
+        return 0;
+    hc = slot_hand_control(i);
+    if (hc->deathTimer || slot_player(i)->health <= 0)
+        return 1;
+    if (!G64PerPlayerRestart())
+        return hc->checkpoint != NULL && hc->checkpoint->restartGate && hc->checkpoint->restartGate->restartTimer;
+    r = restart_of(i);
+    if (r->valid)
+        return r->timer != 0;
+    return hc->checkpoint != NULL && hc->checkpoint->restartGate && hc->checkpoint->restartGate->restartTimer;
+}
+
+/* For scripts: kills the player's glove now, by the game's own death (KillHand), as a fall out of the level does.
+   Nothing happens to a glove that dies or comes back already, or that is out of play (kill_held). Returns 1 when the
+   glove dies. The death is counted and reported to the script as any other. */
+s32 G64KillPlayer(s32 who) {
+    s32 i = slot_of(who);
+    s32 killed = 0;
+    if (i < 0 || !slot_used(i) || !GameBeingPlayed() || G64PlayerDying(who))
+        return 0;
+    if (i == 0) {
+        if (swapped || logicSlot)
+            return 0;
+        if (!kill_held(who)) {
+            KillHand(HURT_GO_BACKWARDS);
+            killed = 1;
+        }
+    } else if (G64HazardBegin(i)) {
+        if (!kill_held(who)) {
+            KillHand(HURT_GO_BACKWARDS);
+            killed = 1;
+        }
+        G64HazardEnd(i);
+    }
+    return killed;
+}
+
+/* For scripts: where the player's glove comes back after a death: their last checkpoint, or the level's start. */
+s32 G64RespawnPlace(s32 who, f32 *x, f32 *y, f32 *z) {
+    s32 i = slot_of(who);
+    HandControl *hc;
+    const Vec3 *at;
+    if (i < 0 || !slot_used(i))
+        return 0;
+    hc = slot_hand_control(i);
+    at = hc->checkpoint != NULL ? &hc->checkpoint->actor.pos : &handStart;
+    *x = at->x;
+    *y = at->y;
+    *z = at->z;
+    return 1;
+}
+
+/* For scripts: the player starts the level again. Their checkpoints are forgotten: the level's first one is theirs
+   again, and every later one counts as new. The glove, ball and camera go there, as by "Back to checkpoint". A
+   glove that dies or comes back is left alone. Returns 1 when the player was moved. */
+s32 G64PlayerToStart(s32 who) {
+    s32 i = slot_of(who);
+    G64Restart *r;
+    if (i < 0 || !slot_used(i) || !GameBeingPlayed() || G64PlayerDying(who) || G64ForgeParked(who))
+        return 0;
+    if (G64PerPlayerRestart()) {
+        r = restart_init(i);
+        if (r->touchedCount > 0 && r->touched[0] != NULL) {
+            Platform *first = r->touched[0];
+            r->touchedCount = 1;
+            r->gate = first;
+            r->timer = 0;
+            r->cameraPos = r->touchedCamera[0];
+            slot_hand_control(i)->checkpoint = first;
+        }
+    }
+    G64PlayerAction(who, G64_ACTION_CHECKPOINT);
+    return 1;
+}
+
+/* For a script's clones (g64mods.c): the player's glove as the game has it now, or NULL. */
+Actor *G64PlayerGlove(s32 who) {
+    s32 i = slot_of(who);
+    if (i < 0 || !slot_used(i))
+        return NULL;
+    return slot_glove(i);
+}
+
+/* 1 when the actor is one of the players' gloves or balls, or their proxies. */
+s32 G64IsPlayerActor(Actor *a) {
+    s32 i;
+    if (a == &hand || a == &ball)
+        return 1;
+    for (i = 1; i < slotCount; i++)
+        if (a == proxyHand[i] || a == proxyBall[i])
+            return 1;
+    return 0;
 }
 
 PORT_C_END

@@ -7,6 +7,7 @@ PORT_C_BEGIN
 #include "game.h"
 #include "g64players.h"
 #include "g64forge.h"
+#include "g64mods.h"
 #include "soundtable.h"
 #include "camera.h"
 #include "maths.h"
@@ -829,6 +830,8 @@ void GraphicsStep(void) {
 
     /* g64coopdx: the other players' gloves and balls are drawn as proxies (g64players.c). */
     G64UpdateProxies();
+    /* A script's clones of gloves (g64mods.c). */
+    G64ModsProxies();
     if (!gfxTasks) {
         if (codeDrawingRequest == 1) {
             gfxIsDrawing = 1;
