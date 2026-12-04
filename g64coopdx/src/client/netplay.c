@@ -1719,6 +1719,9 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_canvas(netplay_canvas() || canvas_pack(), g64_session_seed(session));
+    if (canvas_pack())
+        plog_printf("g64coopdx: a save of the canvas: the canvas's song, song seed %08x",
+                    (unsigned)g64_session_seed(session));
     /* Singleplayer's LEVEL SELECT and CHEATS start with the save file's progress. */
     g64_instances_start_progress(singleSlot >= 0 ? &singleProgress : NULL);
     if (netplay_canvas()) {

@@ -572,6 +572,45 @@ def canvas_invite(args, work, display, joiner_pack):
     return ok
 
 
+def canvas_saved(args, work, display):
+    """The canvas saved with Ctrl+S: its folder gets canvas.txt, and the saved level plays the canvas's song, chosen by
+    the session's seed, not level 38's boss song."""
+    ok = True
+    one = Program(args, work, "canvas-save", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, ["--canvas"])
+    folder = None
+    try:
+        ok &= check(one.wait_for(r"forge: parked", 90, "log") is not None, "the canvas starts in edit mode")
+        wid = window_of(one.proc.pid, display)
+        xdo(display, "windowfocus", "--sync", wid)
+        time.sleep(1)
+        xdo(display, "key", "ctrl+s")
+        m = one.wait_for(r'forge: saved "Forge [^"]+" to (\S+) ', 20, "log")
+        ok &= check(m is not None, "Ctrl+S saves the canvas")
+        folder = m.group(1) if m else None
+        ok &= check(folder is not None and os.path.exists(os.path.join(folder, "canvas.txt")),
+                    "the saved canvas's folder has canvas.txt")
+    finally:
+        one.stop()
+    if not folder:
+        return ok
+    two = Program(args, work, "canvas-saved", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, ["--try-pack", folder])
+    try:
+        ok &= check(two.wait_for(r"level 38, frame 300", 90, "log") is not None, "the saved canvas plays")
+        ok &= check(re.search(r"a save of the canvas: the canvas's song, song seed [0-9a-f]+", two.log()) is not None,
+                    "the saved canvas plays the canvas's song")
+    finally:
+        two.stop()
+    # A level 38 pack without canvas.txt is not the canvas: it keeps level 38's song.
+    os.remove(os.path.join(folder, "canvas.txt"))
+    three = Program(args, work, "canvas-unmarked", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, ["--try-pack", folder])
+    try:
+        ok &= check(three.wait_for(r"level 38, frame 300", 90, "log") is not None, "the unmarked level 38 plays")
+        ok &= check("a save of the canvas" not in three.log(), "without canvas.txt it is no canvas")
+    finally:
+        three.stop()
+    return ok
+
+
 def no_edit(args, work, display):
     """MULTIPLAYER: the host's game has no edit mode, and Tab does nothing."""
     ok = True
@@ -708,12 +747,14 @@ def main():
         if args.only == "canvas":
             ok &= canvas_invite(args, work, display, False)
             ok &= canvas_invite(args, work, display, True)
+            ok &= canvas_saved(args, work, display)
             raise StopIteration
         ok &= alone_keys(args, work, display)
         ok &= alone_pad(args, work, display)
         ok &= two_players(args, work, display)
         ok &= canvas_invite(args, work, display, False)
         ok &= canvas_invite(args, work, display, True)
+        ok &= canvas_saved(args, work, display)
         ok &= no_edit(args, work, display)
         ok &= packs_travel(args, work, display, SAVED.get("sample"), SAVED.get("retail"))
     except StopIteration:
