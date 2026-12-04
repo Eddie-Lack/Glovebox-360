@@ -48,7 +48,7 @@ its name is at the top right. The game's menu theme plays.
 | First page | **SINGLEPLAYER**, **MULTIPLAYER**, **LEVEL EDITOR**, **SETTINGS**, **MODS**, **EXIT**. The panel shows your name, colors, glove and ball, and **FRIENDS**: the players of your last online game |
 | SINGLEPLAYER | **CONTINUE** and **NEW GAME** both start solo at the game's file select ([below](#solo)). **LEVEL SELECT**, **CHEATS** and **LOAD PACK** are gray: they come later |
 | MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in |
-| LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS**, all gray: they come later. Today the Forge is in every online game ([Forge](#forge)) |
+| LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS** ([The level editor](#the-level-editor)) |
 | SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **PICTURE** and **SOUND**, which open the Esc menu's windows |
 | MODS | **NONE** and each level pack the program finds. A picks the pack that **HOST GAME** offers. The panel lists the packs with their levels (the chosen one has a green mark), and where the chosen bar's pack comes from: **FOLDER**, **DOWNLOADED** or **SAVED** (by the Forge) |
 
@@ -222,9 +222,9 @@ the first or the last to show the others.
 **MODS** on the first page lists the same packs. A on a pack chooses it for **HOST GAME**, and A on **NONE** takes it
 away.
 
-To try a pack alone, choose it on **PACK** and press **SOLO** below **START**, or start the program with
-`--try-pack FOLDER`. The game starts at once in the pack's level, hosted on your own computer without the relay.
-Nobody else can join it.
+To try a pack alone, choose it on **PACK** and press **SOLO** below **START**. The game starts at once in the pack's
+level, hosted on your own computer. Nobody else can join it. To edit the pack, use **LEVEL EDITOR**, **EDIT PACK**,
+or start the program with `--try-pack FOLDER`.
 
 **PACK** and **LEVEL** are two choices. **START** with a pack starts in the **LEVEL** bar's level. Set **LEVEL** to
 the level that the pack replaces, and everyone starts in the pack's level. **SOLO** starts in the pack's level
@@ -444,6 +444,34 @@ alone, it has **Settings** and **Log** only. In an online game it also has **Onl
 own cheats ([Cheats](#cheats)). The keys that pause or step the game do
 nothing.
 
+## The level editor
+
+**LEVEL EDITOR** on the first page starts a game on your computer alone, at once, in edit mode ([Forge](#forge)).
+It has no network port and no input delay. Only the level editor has edit mode: a game of **MULTIPLAYER** has
+none.
+
+| Bar | What it starts |
+| --- | --- |
+| CANVAS | The canvas: Space boss 1's arena without the boss. Its song is one of the game's levels' songs, chosen at random |
+| EDIT LEVEL | A level of the game, from a list. Crystal cave and Space boss 2 aren't there: the game moves you on from them by itself |
+| EDIT PACK | A level pack, from every pack the program finds. A pack of a level that the editor doesn't open is gray |
+| MY LEVELS | A level pack that you saved with the Forge |
+
+From the command line: `--canvas`, `--edit-level N` (a level's number, 0 to 41) or `--try-pack FOLDER`.
+
+You start in edit mode as soon as the game lets you. Tab or Back switches to playing and back.
+
+### Friends in the level editor
+
+The pause menu has **Invite**. It opens a room at the relay for your game. The room code shows on the bar ("Room
+ABC123") and in the chat. Friends join with **JOIN GAME** and the code, as they join any game that has started.
+They start in edit mode too. Their inputs come with the normal input delay.
+
+- A friend's computer makes the canvas, or a level of the game, from its own ROM. Nothing of the game is sent.
+- A pack that holds a level of the game is never sent. With such a pack, the pause menu has no **Invite**.
+- The canvas is made from the game's level 38. **A level you save from the canvas holds game data:** it stays on
+  your computer, like a save of any of the game's own levels.
+
 ## Forge
 
 The Forge is an editor inside the running game. One button switches you between playing and editing. The game goes
@@ -457,7 +485,8 @@ be edited.
 In edit mode the picture has an orange frame. Your camera flies. Pick an object, and the camera comes near it and
 orbits it. You can move the object, and turn it about the vertical axis. You can add objects from a palette, add a
 copy of the picked object, delete it, and lock it. A panel shows the object's place and its turn in degrees. It stands right of the picture when the window is wide enough, or else in the picture's top right corner.
-The Esc menu's **Online game** menu has **Forge**, which switches too. Every player in
+The Forge is only in the level editor ([above](#the-level-editor)). The Esc menu's **Online game** menu has **Forge**
+there, which switches too. Every player in
 the level sees each change at the same moment. The changes last until the level ends, unless you save the level
 ("Saving the level" below).
 
@@ -546,7 +575,7 @@ Things to know for now:
 ### Saving the level
 
 **Save** in the panel writes the level you are in as a level pack ("A custom level" above). The pack's name stands in
-the **Name** field: "Forge" and the level's name, until you type another. A green check mark shows for two seconds
+the **Name** field: "Forge" and the level's name ("Forge Canvas" on the canvas), until you type another. A green check mark shows for two seconds
 when the pack is written, and a red cross when it isn't. The log says why. An orange sheet with an arrow beside
 **Save** means that a saved pack has this name already: the save writes over it.
 
@@ -556,7 +585,8 @@ when the pack is written, and a red cross when it isn't. The log says why. An or
 - The pack goes into the `packs` folder of the program's own folder for settings: `%APPDATA%\g64coopdx\Glover\packs`
   on Windows. Its folder's name is the pack's name in lower case, with `forge-` before it unless the name starts
   with "Forge". A second save with the same name writes over the first.
-- To play it, choose it on **HOST GAME**'s **PACK** bar, or give its folder to `--pack` or `--try-pack`.
+- To edit it again, choose it on **MY LEVELS**. To play it, choose it on **HOST GAME**'s **PACK** bar, or give its
+  folder to `--pack`.
   **SOLO** below the bar starts in the pack's level at once. **START** hosts a game that begins in the **LEVEL**
   bar's level. From the hub, the pack's level is behind its own door.
 - A pack saved from the session's own pack keeps that pack's script and models.
@@ -624,6 +654,8 @@ letters and panes.
 | Back to checkpoint | Puts your glove and ball at your last checkpoint, or at the level's start |
 | Back to the hub | Takes you out of the level, the same way the hub exit does |
 | Leave the online game | Asks "Leave?" with Yes and No, and then goes back to the start screen; the others play on. A game started from a command prompt closes the program |
+| Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123") |
+| Leave | The level editor's name for Leave the online game |
 
 Up and down choose, A picks, and B or Start closes it. The choices act for you alone. The Esc menu has the same
 choices under **Online game**.
