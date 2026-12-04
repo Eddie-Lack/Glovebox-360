@@ -47,6 +47,12 @@ void G64TitlePanelRow(const char *text, const char *tag, unsigned mark);
 void G64TitleGlove(int on);
 /* The small tag at the top right: the name of the level behind the page. */
 void G64TitleTag(const char *text);
+/* The mouse. G64TitleHit gives the row whose bar is at (x, y) in the 320x240 picture, as the frame drawn last showed
+   it, or -1. On a row whose value left and right change, *part is -1 left of the text (the minus), 1 right of it (the
+   plus), and 0 on the text. G64TitlePointer makes the pointer (the glove beside the chosen bar) stand at (x, y), or
+   (on 0) glide back to the chosen bar. */
+int G64TitleHit(float x, float y, int *part);
+void G64TitlePointer(int on, float x, float y);
 /* A test: on, the glove and the ball stand still, turned by angle (radians); 0 at the start. */
 void G64TitleTurn(int on, float angle);
 /* The player's glove and ball colors (0, or G64_TITLE_COLOR_SET plus 0xRRGGBB), each with the number of the model

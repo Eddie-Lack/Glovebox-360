@@ -27,6 +27,10 @@
    broken, and the result shows on the pack's row. DELETE is gray on the sample pack. DELETE asks, then removes a
    download and a save of the Forge from the disk; the chosen pack's deletion sets the choice to NONE. A pack saved
    while the menu is open shows when MODS opens again. PLAY and EDIT start the pack alone.
+8. The mouse, as xdotool moves and clicks it: a move over a bar chooses it and the game's pointer stands at the
+   mouse; a key takes the pointer back to the chosen bar. A left click presses a bar, a right click goes back. Clicks
+   on the minus and the plus of INPUT DELAY change it (options.txt keeps it). The wheel scrolls EDIT LEVEL, and a click
+   on a bar of the scrolled list starts that level. A click on the panel at the right does nothing.
 
     tests/rom/menu.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -42,7 +46,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from startscreen import Program, check, window_of, LOBBY_PORT, RELAY_PORT  # noqa: E402
+from startscreen import Program, check, window_of, screenshot, LOBBY_PORT, RELAY_PORT  # noqa: E402
 
 # Each key waits 15 of the start screen's frames. "w" is a key that does nothing.
 WAIT = ["w"] * 12
@@ -635,6 +639,142 @@ def mods(args, work, display, shots):
     return ok
 
 
+# The menu's bars in a 960x720 window (three pixels for each of the picture's points): their middle, and the middle
+# of the bar of row i (g64title.c: the rows' places are 62 + 26 i, the bar's middle 2 points above).
+BAR_X = 240
+
+
+def bar_y(i):
+    return 3 * (60 + 26 * i)
+
+
+def xmouse(display, pid, *words):
+    """xdotool's words, for the program's window: mousemove X Y moves the mouse in the window."""
+    env = dict(os.environ, DISPLAY=display)
+    wid = window_of(pid, display)
+    if not wid:
+        return
+    subprocess.run(["xdotool", "windowfocus", "--sync", wid], env=env, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+    args = []
+    for w in words:
+        args.append(w)
+        if w == "mousemove":
+            args += ["--window", wid]
+    subprocess.run(["xdotool"] + args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def move_to(display, pid, x, y):
+    """A move that SDL sees as motion: two steps, the second onto the place."""
+    xmouse(display, pid, "mousemove", str(x - 4), str(y - 4))
+    time.sleep(0.3)
+    xmouse(display, pid, "mousemove", str(x), str(y))
+    time.sleep(0.6)
+
+
+def pale(shot, box):
+    """The pale pixels (the pointer's white glove) in a box of the picture."""
+    w, h, px = shot
+    x0, y0, x1, y1 = box
+    n = 0
+    for y in range(max(0, y0), min(h, y1)):
+        for x in range(max(0, x0), min(w, x1)):
+            i = (y * w + x) * 3
+            if px[i] > 200 and px[i + 1] > 200 and px[i + 2] > 200:
+                n += 1
+    return n
+
+
+def mouse(args, work, display, shots):
+    """The start screen with the mouse."""
+    ok = True
+    one = Program(args, work, "mouse", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    opts = os.path.join(pref_dir(os.path.join(work, "mouse")), "options.txt")
+    try:
+        ok &= check(one.wait_for(r"start screen page: MAIN\n", 60) is not None, "the menu shows")
+        time.sleep(6)
+        pid = one.proc.pid
+        # The pointer at the mouse, over the level at the right, and back at the bar after a key.
+        move_to(display, pid, 620, 330)
+        time.sleep(0.5)
+        at = screenshot(pid, display)
+        box = (520, 300, 640, 360)
+        xmouse(display, pid, "key", "Down")
+        time.sleep(1.5)
+        back = screenshot(pid, display)
+        if at and back:
+            ok &= check(pale(at, box) > 150 and pale(back, box) < pale(at, box) // 4,
+                        "the pointer stands at the mouse (%d pale pixels), and goes back to the bar after a key (%d)"
+                        % (pale(at, box), pale(back, box)))
+        # A click on the panel at the right presses nothing.
+        move_to(display, pid, 700, 600)
+        xmouse(display, pid, "click", "1")
+        time.sleep(1.0)
+        ok &= check("start screen page: SINGLEPLAYER" not in one.text() and "page: SETTINGS" not in one.text(),
+                    "a click on the panel does nothing")
+        # SETTINGS (row 3), ONLINE (row 2), INPUT DELAY's plus twice and minus once, then back with right clicks.
+        move_to(display, pid, BAR_X, bar_y(3))
+        xmouse(display, pid, "click", "1")
+        ok &= check(one.wait_for(r"start screen page: SETTINGS\n", 10) is not None,
+                    "a move over SETTINGS and a left click open SETTINGS")
+        move_to(display, pid, BAR_X, bar_y(2))
+        xmouse(display, pid, "click", "1")
+        ok &= check(one.wait_for(r"start screen page: ONLINE\n", 10) is not None, "a click on ONLINE opens it")
+        move_to(display, pid, BAR_X, bar_y(0))
+        before = None
+        for x, n in ((388, 2), (82, 1)):
+            move_to(display, pid, x, bar_y(0))
+            for _ in range(n):
+                xmouse(display, pid, "click", "1")
+                time.sleep(0.5)
+            time.sleep(0.5)
+            if before is None:
+                try:
+                    with open(opts) as f:
+                        before = int(f.read().split()[0])
+                except (OSError, ValueError, IndexError):
+                    before = -1
+        try:
+            with open(opts) as f:
+                after = int(f.read().split()[0])
+        except (OSError, ValueError, IndexError):
+            after = -1
+        ok &= check(before == 3 and after == 2,
+                    "two clicks on INPUT DELAY's plus make it 3 (%d), a click on its minus 2 (%d)" % (before, after))
+        xmouse(display, pid, "click", "3")
+        ok &= check(one.wait_for(r"page: ONLINE\n(.|\n)*page: SETTINGS\n", 10) is not None,
+                    "a right click goes back to SETTINGS")
+        xmouse(display, pid, "click", "3")
+        ok &= check(one.wait_for(r"page: SETTINGS\n(.|\n)*page: MAIN\n", 10) is not None,
+                    "another right click goes back to the first page")
+        # LEVEL EDITOR, EDIT LEVEL, five notches of the wheel, and the third bar shown: Hub 8 (level 7).
+        move_to(display, pid, BAR_X, bar_y(2))
+        xmouse(display, pid, "click", "1")
+        ok &= check(one.wait_for(r"start screen page: LEVEL EDITOR\n", 10) is not None, "a click opens LEVEL EDITOR")
+        move_to(display, pid, BAR_X, bar_y(1))
+        xmouse(display, pid, "click", "1")
+        ok &= check(one.wait_for(r"start screen page: EDIT LEVEL\n", 10) is not None, "a click opens EDIT LEVEL")
+        move_to(display, pid, BAR_X, bar_y(4))
+        xmouse(display, pid, "click", "--repeat", "5", "--delay", "120", "5")
+        time.sleep(1.0)
+        xmouse(display, pid, "click", "--repeat", "2", "--delay", "120", "4")
+        time.sleep(1.0)
+        xmouse(display, pid, "click", "--repeat", "2", "--delay", "120", "5")
+        time.sleep(1.0)
+        if shots:
+            subprocess.run(["import", "-window", window_of(pid, display), os.path.join(shots, "menu-mouse-wheel.png")],
+                           env=dict(os.environ, DISPLAY=display), stderr=subprocess.DEVNULL)
+        move_to(display, pid, BAR_X, bar_y(2))
+        xmouse(display, pid, "click", "1")
+        m = one.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+), level editor", 90)
+        ok &= check(m is not None and m.group(1) == "7",
+                    "five notches down, two up and two down scroll EDIT LEVEL by five, and a click on the third bar "
+                    "starts Hub 8 (level %s)" % (m and m.group(1)))
+    finally:
+        one.stop()
+    return ok
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
@@ -642,7 +782,7 @@ def main():
     p.add_argument("--lobby", default="build/lobby")
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--shots", default=None)
-    p.add_argument("--only", default=None, help="walk, modes, rounds, editor, mods or single")
+    p.add_argument("--only", default=None, help="walk, modes, rounds, editor, mods, single or mouse")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("menu: skipped, no ROM (set GLOVER_ROM)")
@@ -680,6 +820,8 @@ def main():
         if args.only in (None, "single"):
             ok &= single(args, work, display, shots)
             ok &= no_start(args, work, display, shots)
+        if args.only in (None, "mouse"):
+            ok &= mouse(args, work, display, shots)
         if args.only in (None, "rounds"):
             ok &= rounds(args, work, display)
     finally:
