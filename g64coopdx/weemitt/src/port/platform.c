@@ -835,12 +835,18 @@ static void virtual_press(long frame);
 void g64_title_begin(const Settings *st) {
     unsigned cfbA, cfbB;
 
-    titleSaved = malloc(engine_state_size(studio_engine()));
+    /* The first start screen saves the state; every later one starts from it again, after a game has ended. */
     if (titleSaved == NULL) {
-        die("%s", "no memory for the start screen");
+        titleSaved = malloc(engine_state_size(studio_engine()));
+        if (titleSaved == NULL) {
+            die("%s", "no memory for the start screen");
+        }
+        engine_save(studio_engine(), titleSaved);
+    } else if (engine_load(studio_engine(), titleSaved) != 0) {
+        die("%s", "the game's state from before the start screen does not load");
     }
-    engine_save(studio_engine(), titleSaved);
     titleSettings = st;
+    titleFast = 0;
     /* The title menu at once, without the logos and the fly-through. */
     port_set_skip_intro(1);
     port_game_init(-1);
@@ -947,8 +953,7 @@ void g64_title_end(void) {
     if (engine_load(studio_engine(), titleSaved) != 0) {
         die("%s", "the game's state from before the start screen does not load");
     }
-    free(titleSaved);
-    titleSaved = NULL;
+    /* The state stays: a game that ends goes back to the start screen (g64_title_begin). */
 }
 #endif
 
@@ -2796,6 +2801,10 @@ int main(int argc, char **argv) {
     int running = 1;
 #ifdef PORT_STUDIO
     int soloStart = 0; /* g64coopdx: the player chose to play alone on the start screen */
+    int soloHashDone = 0; /* g64coopdx: G64_TEST_HASH has printed solo's hash */
+    int fromLauncher = 0; /* g64coopdx: the game was started from the start screen, and goes back to it */
+    int leaveToMenu = 0;  /* g64coopdx: the player left the game */
+    int firstLevel = -2;  /* g64coopdx: opt.level as the command line gave it */
 #endif
     Settings settings;
     char settingsFile[512];
@@ -2992,6 +3001,8 @@ int main(int argc, char **argv) {
     apply_gfx_options(&settings);
     port_set_space_demo(opt.spaceDemo);
 #ifdef PORT_STUDIO
+    /* g64coopdx: a game that the start screen started comes back here when the player leaves it. */
+menu_again:
     {
         /* g64coopdx: meet the other players first, from the options or from the start screen (g64launcher.cpp), which
            opens when the program starts without options. Every machine then starts the same game: the host's level, a
@@ -3002,6 +3013,8 @@ int main(int argc, char **argv) {
         const char *relay = opt.netRelay ? opt.netRelay : NET_RELAY_DEFAULT;
         int direct = opt.netHost > 0 || opt.netJoin || opt.netOnlineHost || opt.netRoom || opt.netTryPack;
         int launcher = !direct && (!opt.netOtherArgs || opt.netLauncher);
+
+        fromLauncher = launcher;
 
         /* The player's choices from last time: the input delay, and on the start screen the host's choices too.
            The options below win over them. */
@@ -3096,6 +3109,7 @@ int main(int argc, char **argv) {
                 g64_launcher_solo();
                 port_set_skip_intro(1);
                 soloStart = 1;
+                menu_offer_leave(1);
                 load_solo_save();
             }
 
@@ -3120,6 +3134,9 @@ int main(int argc, char **argv) {
                 SDL_free(pref);
             }
 
+            if (firstLevel == -2) {
+                firstLevel = opt.level;
+            }
             opt.level = level;
             G64StartPlayers(players >= 16 ? 0xFFFFu : (1u << players) - 1u);
             memset(port_eeprom, 0xFF, sizeof(port_eeprom));
@@ -3364,6 +3381,7 @@ int main(int argc, char **argv) {
                 tapPending = 0;
                 if (netplay_quit_requested()) {
                     running = 0;
+                    leaveToMenu = fromLauncher;
                 }
                 windowTicks++;
                 if (n >= 0) {
@@ -3490,6 +3508,29 @@ int main(int argc, char **argv) {
         if (soloStart && !netplay_active() && port_eeprom_dirty) {
             write_save();
         }
+        if (soloStart && fromLauncher && getenv("G64_TEST_LEAVE") && windowTicks >= atol(getenv("G64_TEST_LEAVE"))) {
+            /* A test: G64_TEST_LEAVE=FRAME leaves solo at that game frame, as Leave does (tests/rom/menu.py). */
+            menu_offer_leave(1);
+            running = 0;
+            leaveToMenu = 1;
+        }
+        if (soloStart && fromLauncher && menu_take_leave()) {
+            running = 0;
+            leaveToMenu = 1;
+        }
+        {
+            /* A test: G64_TEST_HASH=N prints the hash of the game's memory at solo's game frame N (tests/rom/menu.py),
+               as netplay.c does for an online game. */
+            static long hashAt = -2;
+            if (hashAt == -2) {
+                hashAt = getenv("G64_TEST_HASH") ? atol(getenv("G64_TEST_HASH")) : -1;
+            }
+            if (soloStart && !netplay_active() && hashAt >= 0 && !soloHashDone && windowTicks >= hashAt) {
+                soloHashDone = 1;
+                printf("g64coopdx: test hash: solo frame %ld: %08x\n", windowTicks, port_hash_ram());
+                fflush(stdout);
+            }
+        }
 #endif
         if (quitFrames >= 0 && windowTicks >= quitFrames) {
             running = 0;
@@ -3580,6 +3621,35 @@ int main(int argc, char **argv) {
     /* g64coopdx: a player who leaves the online game tells the others. */
     if (netplay_active()) {
         netplay_cancel();
+    }
+    if (leaveToMenu) {
+        /* Back to the start screen. The online game ends with all it made (netplay_end); solo writes its save. The
+           game's own state, its EEPROM and the port's settings in it, comes back with the state from before the first
+           start screen (g64_title_begin). */
+        if (soloStart && port_eeprom_dirty) {
+            write_save();
+        }
+        netplay_end();
+        hold_mouse(0);
+        menu_set_open(0);
+        menu_close_windows();
+        if (firstLevel != -2) {
+            opt.level = firstLevel;
+        }
+        soloStart = 0;
+        menu_offer_leave(0);
+        soloHashDone = 0;
+        leaveToMenu = 0;
+        running = 1;
+        taskCount = 0;
+        acc = 0.0;
+        windowTicks = 0;
+        updatesRun = 0;
+        wasOriginal = 0;
+        tapPending = 0;
+        gfx_interp_set(-1.0f);
+        plog_printf("g64coopdx: back to the start screen");
+        goto menu_again;
     }
 #endif
     finish_recording();

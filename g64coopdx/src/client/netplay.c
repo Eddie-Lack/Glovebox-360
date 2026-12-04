@@ -1324,10 +1324,25 @@ static void on_move(void *user, int player, int exit_type, int from_level, int l
                 g->hub_level, g->worlds_done);
 }
 
+/* A test: G64_TEST_HASH=N prints the hash of the local game's state at its confirmed frame N, in the first game of
+   each online game (tests/rom/menu.py). */
+static long testHashAt = -2;
+static int testHashDone;
+
 static void on_local_final(void *user, int instance, uint32_t frame, const void *state) {
     kept_state *k = &kept[(frame / CHECK_EVERY) % CHECK_KEEP];
     const rb_game_ops *ops = rb_engine_ops(engine);
     (void)user;
+    if (testHashAt == -2)
+        testHashAt = getenv("G64_TEST_HASH") ? atol(getenv("G64_TEST_HASH")) : -1;
+    if (testHashAt >= 0 && !testHashDone && frame == (uint32_t)testHashAt) {
+        testHashDone = 1;
+        printf("g64coopdx: test hash: %s frame %u: %016llx\n", ihost ? "host" : "join", frame,
+               (unsigned long long)ops->hash_state(state));
+        fflush(stdout);
+    }
+    if (!ihost)
+        return;
     if (frame % CHECK_EVERY != 0 || reports >= CHECK_REPORTS || !k->used || k->instance != instance ||
         k->frame != frame || !ramCopy)
         return;
@@ -1474,8 +1489,9 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             kept[i].state = malloc(engine_state_size(e));
         g64_ihost_on_final(ihost, on_reference_final, NULL);
         g64_ihost_on_move(ihost, on_move, NULL);
-        g64_iclient_on_final(iclient, on_local_final, NULL);
     }
+    g64_iclient_on_final(iclient, on_local_final, NULL);
+    testHashDone = 0;
     plog_printf("g64coopdx: build %s", netplay_build());
     plog_printf("g64coopdx: player %d of %d, level %d, deadline %u, input delay %d", me + 1, players, clevel, deadline,
                 inputDelay);
@@ -1487,6 +1503,9 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     }
     return 0;
 }
+
+/* Counts the online games that netplay_end has ended. */
+static int levelGeneration;
 
 /* Smoothing of the other gloves. A correction after a wrong prediction moves another glove at once. The drawn glove
  * keeps the old place, and the gap closes over a few frames: offset is the gap still to close, per player. Only the
@@ -2736,6 +2755,13 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     if (!active)
         return -1;
     restore_view();
+    {
+        /* For tests: G64_TEST_LEAVE=FRAME leaves the game at that frame, or once it has failed, as Leave does
+           (tests/rom/menu.py). */
+        const char *leave = getenv("G64_TEST_LEAVE");
+        if (leave && (failed || g64_iclient_frame(iclient) >= (uint32_t)atoi(leave)))
+            pauseQuit = 1;
+    }
     if (failed)
         return draw_failed(tasks, max);
     if (g64_iclient_game(iclient) && g64_iclient_game(iclient) == smoothGame)
@@ -2837,10 +2863,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         /* Another player who goes to another level: the chat says where, by the level names of g64pack levels. The
            host knows at once; a joiner learns it with the list of players. */
         static int levelSeen[G64_SESSION_MAX_PLAYERS];
-        static Engine *levelsFor;
+        static int levelsFor = -1;
         int p;
-        if (levelsFor != engine) {
-            levelsFor = engine;
+        if (levelsFor != levelGeneration) {
+            levelsFor = levelGeneration;
             for (p = 0; p < G64_SESSION_MAX_PLAYERS; p++)
                 levelSeen[p] = -1;
         }
@@ -3072,3 +3098,85 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
 }
 
 const char *netplay_status(void) { return status; }
+
+/* The end of an online game, back to the start screen. Everything netplay_begin made goes: the instances, the states,
+   the pack's ROM, the sound reader and the checks' copies. The engine reads the player's own ROM again. The choices
+   that come from the player (name, colors, input delay, the host's options, the pack) stay. */
+void netplay_end(void) {
+    int i;
+    netplay_cancel();
+    rb_engine_release();
+    if (iclient) {
+        g64_iclient_free(iclient);
+        iclient = NULL;
+    }
+    if (ihost) {
+        g64_ihost_free(ihost);
+        ihost = NULL;
+    }
+    rb_engine_release();
+    if (engine && baseRom)
+        engine_set_rom(engine, baseRom, (unsigned long)baseRomSize);
+    free(packRom);
+    packRom = NULL;
+    free(packBlob);
+    packBlob = NULL;
+    free(boot);
+    boot = NULL;
+    free(viewState);
+    viewState = NULL;
+    viewPending = 0;
+    free(ramCopy);
+    ramCopy = NULL;
+    for (i = 0; i < CHECK_KEEP; i++) {
+        free(kept[i].state);
+        memset(&kept[i], 0, sizeof kept[i]);
+    }
+    reports = 0;
+    if (sound) {
+        g64_sound_free(sound);
+        sound = NULL;
+    }
+    soundout_stop_all();
+    soundInstance = -1;
+    soundMoved = 0;
+    g64_instances_pack(-1, 0, 0);
+    g64_instances_pack_script(0, 0);
+    g64_instances_pack_models(0, 0, 0, 0);
+    g64_instances_any_ball(0);
+    g64_instances_one_world(0);
+    forge_reset();
+    forgeInstance = -1;
+    failed = 0;
+    status[0] = 0;
+    me = players = 0;
+    lastPrinted = 0;
+    memset(dropped, 0, sizeof dropped);
+    memset(seenEpoch, 0, sizeof seenEpoch);
+    memset(inNoted, 0, sizeof inNoted);
+    memset(kickNoted, 0, sizeof kickNoted);
+    seenPresent = 0;
+    localCount = 0;
+    chatCount = 0;
+    scriptLine[0] = 0;
+    pauseOpen = pauseSelection = pauseQuit = actionFrames = action = 0;
+    leaveAsk = leaveSelection = 0;
+    actionInstance = -1;
+    lastButtons = heldBack = 0;
+    lastStickY = 0;
+    moveHeld = 0;
+    tipLines = tipMore = 0;
+    holdsBall = 0;
+    memset(tagHave, 0, sizeof tagHave);
+    memset(before, 0, sizeof before);
+    memset(offset, 0, sizeof offset);
+    memset(haveBefore, 0, sizeof haveBefore);
+    corrected = 0;
+    smoothGame = NULL;
+    memset(&cheatView, 0, sizeof cheatView);
+    startLevel = -1;
+    startAlone = 0;
+    testHashDone = 0;
+    levelGeneration++;
+    engine = NULL;
+}

@@ -68,6 +68,8 @@ void save_settings() {
 bool quickChat, quickFocused, skipText;
 /* g64coopdx: Leave was clicked once in the Online game menu: it asks once more. */
 bool leaveAsked;
+/* g64coopdx: the menu offers Leave while solo runs, and the player chose it (menu_take_leave). */
+bool soloOffer, soloLeave;
 /* g64coopdx: the Chat window was on show in the last frame of the open menu. */
 bool chatWasOpen;
 
@@ -2518,7 +2520,25 @@ void menu_bar() {
     }
 #endif
     if (menu_tools_hidden()) {
-        /* Playing alone: the settings and the log only. */
+        /* Playing alone: the settings, leaving the game and the log only. Leave asks once more, as in the online
+           game. */
+        if (soloOffer && ImGui::BeginMenu("Game")) {
+            if (!leaveAsked) {
+                if (ImGui::Selectable("Leave", false, ImGuiSelectableFlags_DontClosePopups)) {
+                    leaveAsked = true;
+                }
+            } else {
+                ImGui::TextDisabled("%s", "Leave?");
+                if (ImGui::MenuItem("Yes")) {
+                    soloLeave = true;
+                    set_open(false);
+                }
+                if (ImGui::Selectable("No", false, ImGuiSelectableFlags_DontClosePopups)) {
+                    leaveAsked = false;
+                }
+            }
+            ImGui::EndMenu();
+        }
         if (ImGui::BeginMenu("Log")) {
             ImGui::MenuItem("Log window", NULL, &win.log);
             ImGui::EndMenu();
@@ -2849,6 +2869,33 @@ int menu_takes_keys(void) {
 
 void menu_open(void) {
     set_open(true);
+}
+
+void menu_set_open(int open) {
+    set_open(open != 0);
+}
+
+void menu_close_windows(void) {
+    memset(&win, 0, sizeof win);
+}
+
+void menu_open_window(int which) {
+    set_open(true);
+    win.graphics = which == MENU_WINDOW_GRAPHICS;
+    win.audio = which == MENU_WINDOW_AUDIO;
+    win.controls = which == MENU_WINDOW_CONTROLS;
+    win.player = which == MENU_WINDOW_PLAYER;
+}
+
+void menu_offer_leave(int on) {
+    soloOffer = on != 0;
+    soloLeave = false;
+}
+
+int menu_take_leave(void) {
+    int r = soloLeave ? 1 : 0;
+    soloLeave = false;
+    return r;
 }
 
 void menu_draw(SDL_Window *window) {

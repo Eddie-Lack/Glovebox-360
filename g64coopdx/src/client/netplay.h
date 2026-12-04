@@ -45,6 +45,10 @@ int netplay_start(const char *join, int hostPort, const char *relay, const char 
 int netplay_poll(void);
 /* Stops connecting, or leaves the game. The other players are told at once (session.h, "bye"). */
 void netplay_cancel(void);
+/* Ends an online game that netplay_begin started, and everything it made: the session, the games, the states, the pack's
+   ROM in the engine, the sound. The program goes back to the start screen after it, and the next game starts as the
+   first one did. The player's own choices stay. */
+void netplay_end(void);
 /* While connecting: a line for the player, the room's code once the relay has given one ("" before), and how many
  * players are in (on the host). */
 const char *netplay_wait_status(void);

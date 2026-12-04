@@ -821,6 +821,44 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     const char *accept = getenv("G64_LAUNCHER_PACK");
     /* A test: G64_LAUNCHER_START=N presses START NOW once N players are in a hosted game. */
     int startAt = getenv("G64_LAUNCHER_START") ? atoi(getenv("G64_LAUNCHER_START")) : 0;
+    /* A test: G64_LAUNCHER_ROUNDS lists what each visit of the start screen does, one after another and round again,
+       split by commas: alone (host, and start at once), solo, host2 (host, and start with 2 players) or list (join the
+       first open game) (tests/rom/menu.py). */
+    static int round;
+    int soloNow = 0;
+    if (getenv("G64_LAUNCHER_ROUNDS")) {
+        static char what[16];
+        const char *r = getenv("G64_LAUNCHER_ROUNDS");
+        int n = 0, i;
+        for (i = 0; r[i]; i++)
+            n += r[i] == ',';
+        n++;
+        {
+            int k = round % n;
+            const char *at = r;
+            size_t len;
+            while (k-- > 0)
+                at = strchr(at, ',') + 1;
+            len = strchr(at, ',') ? (size_t)(strchr(at, ',') - at) : strlen(at);
+            snprintf(what, sizeof what, "%.*s", (int)len, at);
+        }
+        printf("start screen round %d: %s\n", round + 1, what);
+        fflush(stdout);
+        round++;
+        autoPress = NULL;
+        startAt = 0;
+        if (!strcmp(what, "alone")) {
+            autoPress = "host";
+            startAt = 1;
+        } else if (!strcmp(what, "host2")) {
+            autoPress = "host";
+            startAt = 2;
+        } else if (!strcmp(what, "list")) {
+            autoPress = "list";
+        } else if (!strcmp(what, "solo")) {
+            soloNow = 30;
+        }
+    }
     /* A test: G64_LAUNCHER_KEYS lists keys that the start screen gets one after another, four a second: up,
        down, left, right, a, b, back (backspace), a word to type (t:WORD), or the controller's A, left, right and Z
        (pa, pl, pr, pz). */
@@ -1012,6 +1050,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         build_page(&L);
 
         /* The tests' presses. */
+        if (soloNow > 0 && --soloNow == 0) {
+            netplay_rooms_close();
+            G64TitleOn(0);
+            SDL_StopTextInput();
+            return 0;
+        }
         if (autoPress && !L.connecting) {
             if (!strcmp(autoPress, "host")) {
                 if (start(&L, rom, romSize, NULL, PAGE_HOST)) {
