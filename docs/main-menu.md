@@ -29,10 +29,10 @@ Nothing tears a game down. The work goes in this order.
    in separate pull requests. Keep g64coopdx's own `BASELINE_REF` (c592b7e), not this repository's. Move the Forge's
    docs into g64coopdx's docs and fix the headers that point to them. Name c592b7e's `weemitt/` as the merge base in
    `weemitt/SOURCE`: weemitt's history was rewritten, and its commit de065e3 no longer exists.
-2. **Back to the menu.** A teardown of an online game: the session, the host's and the client's game copies, the
+2. **Back to the menu.** Done. A teardown of an online game: the session, the host's and the client's game copies, the
    pack's ROM, the sound table, and the Forge's and the cheats' state. A teardown of solo: write the save, clear
    its state. The program's main loop becomes menu, mode, menu.
-3. **The menu with today's modes.** Singleplayer is SOLO. Multiplayer is HOST GAME and JOIN GAME. The level editor is
+3. **The menu with today's modes.** Done, without the level editor's modes: its bars are gray. Singleplayer is SOLO. Multiplayer is HOST GAME and JOIN GAME. The level editor is
    a game alone with edit mode on. Settings opens today's settings. Mods lists the packs. Exit ends the program.
 4. **The level editor.** A one-player session with no network port and no input delay. A host flag for edit mode:
    on in the level editor, off in Multiplayer. That changes the protocol. A level and pack picker, edit mode on at
@@ -43,9 +43,38 @@ Nothing tears a game down. The work goes in this order.
    screen. Vanilla SOLO and CHOSIS stay.
 6. **Mods.** List, choose, delete and check packs, downloads and the editor's saves. Glovebox's Export level pack
    learns to write a turned platform. Several packs in one game is later work: today a game has one pack.
-7. **Live backgrounds.** Each background level is built once from the power-on state and kept as a saved state.
+7. **Live backgrounds.** Done. Each background level is built once from the power-on state and kept as a saved state.
    A scripted camera flies through it, with the game's sound off. The menu is drawn over the picture. The intro's
    fly-through has its own level, so it can't be reused for other levels.
+
+## What was built (stages 2, 3 and 7)
+
+- **The way back.** `netplay_end` (g64coopdx/src/client/netplay.c) ends an online game: the session, the instances,
+  the boot and view states, the pack's ROM, the sound reader and its songs, the Forge's and the cheats' state, and the
+  per-game settings of the instances. The engine reads the player's own ROM again. Solo writes its save. The game's
+  own state comes back from the state saved before the first start screen. `main` in platform.c loops: menu, mode,
+  menu. The pause menu's Leave and solo's new Esc menu **Game**, **Leave** go back to the menu.
+- **What was never undone before:** the session's quit flag, the instances, the boot and view states, the copies of
+  the sound and the rollback checks, the engine's ROM (it stayed on the pack's), the instances' globals, the start
+  screen's fast mode, the level seen by the online game's view (kept by the engine's address), and the state from
+  before the start screen (freed after the first visit).
+- **The menu.** The first page has SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS, MODS and EXIT on the game's
+  bars, down the left. Dark glass panels at the right show the player and the friends (the players of the last
+  online game, kept in `friends.txt`), the room and its players while a game waits, and the packs on MODS. A tag at
+  the top right names the level behind the page.
+- **The backgrounds.** Each page has a level: the first page Atlantis 1, SINGLEPLAYER Prehistoric 1, MULTIPLAYER and
+  its pages Carnival 1, LEVEL EDITOR Pirates 3, SETTINGS Fear 1 and MODS Space 1. A level is built the first time
+  its page shows: power-on, the level's start, then 240 frames without input. Its state is kept. Each frame loads it,
+  draws it from a camera that circles the level's start, and loads the start screen's state again. The glove, the
+  ball and the counts aren't drawn. The level's logic never runs again, so it makes no sound. All of it is freed when
+  a game starts.
+- **The cost.** About 7.2 to 7.5 MB and 22 to 34 ms for each level, the first time its page shows. Six levels are 43 MB.
+
+## What is left
+
+- CONTINUE and NEW GAME both open the game's file select.
+- LEVEL SELECT, CHEATS and LOAD PACK (stage 5) and the level editor's bars (stage 4) are gray.
+- MODS chooses a pack. Deleting and checking packs is stage 6.
 
 ## Risks
 
