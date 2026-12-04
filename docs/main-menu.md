@@ -19,6 +19,8 @@ The owner answered on 4 December 2026.
 | The menus to build | The six mockups made with the game's own bars, pointer and fonts over real levels (4 December 2026) |
 | The canvas level, for now | Space boss 1's arena (level 38), with the boss removed, and music picked at random from other levels |
 | The wording | Simple: "Edit level", not "Edit a level" |
+| May invited friends edit in the level editor? | Yes, as the host can |
+| Crystal cave in LEVEL SELECT on CHOSIS, which goes straight to the ending | Keep it in the list |
 
 ## What has to change
 
