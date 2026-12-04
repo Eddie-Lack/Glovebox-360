@@ -111,6 +111,20 @@ Its canvas is level 38 without the boss, made on every machine from its own ROM.
 grid and a death plane) replaces it later. [main-menu.md](main-menu.md), "What was built (stage 4)", has the
 details.
 
+## Back sides
+
+Many of the game's faces are drawn from one side only. In edit mode the Forge also draws their backs, see-through
+(alpha 0.4), with no depth write. The **Back sides** box in the panel turns them on and off. It is on at first. Play
+mode never draws them. They change only this machine's picture: the game's state, its hash and the network don't see
+them. The renderer keeps the culled faces aside and draws them before each depth clear and at the end of the frame
+(`gfx_set_back_faces`, `flush_back` in `g64coopdx/weemitt/src/gfx/gfx_render.c`). The level editor reaches levels 0
+to 41, so the Wayroom (level 42) and its level numbers can't be edited and shown this way.
+
+The new string: "Back sides".
+
+In play mode the mouse wheel zooms the camera as C-down presses. Each player has their own zoom step, and the
+protocol is 21.
+
 ## Stage 1's playtest list
 
 Go into a level first. The hub has only bats and flies to move.
