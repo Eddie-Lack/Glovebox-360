@@ -533,6 +533,34 @@ static void control(Engine *e, const void *boot, int kind) {
     stop();
 }
 
+/* Singleplayer's LEVEL SELECT: the session starts with a save file's progress on every machine, and the host takes
+   no cheat, not even its own. */
+static void single_file(Engine *e, const void *boot) {
+    g64_progress p;
+    g64_cheat_msg m;
+    const g64_progress *got;
+    memset(&p, 0, sizeof p);
+    p.levels = 0x1;
+    p.all_garibs = 0x1;
+    p.hub_target = 2;
+    p.hub_level = 1;
+    g64_instances_start_progress(&p);
+    start(e, boot, PLAYERS, 3u, ATLANTIS1 + 1);
+    g64_ihost_set_cheats(host, 0);
+    run(300);
+    got = g64_ihost_progress(host);
+    check(got && got->levels == 0x1 && got->all_garibs == 0x1 && got->hub_target == 2 && got->hub_level == 1,
+          "a save file's progress is the session's progress at the start");
+    check(same(3u), "both machines start with it: the same state");
+    m.number = 1, m.op = G64_CHEAT_SET, m.target = G64_CHEAT_EVERYONE, m.a = 8, m.b = 1;
+    check(g64_ihost_cheat(host, 0, &m) == -1, "with cheats off, the host refuses its own request");
+    ask(0, G64_CHEAT_SET, -1, 8, 1);
+    run(60);
+    check(on(0, 0) == 0 && on(1, 0) == 0 && g64_ihost_cheats(host) == 0, "with cheats off, no cheat comes on");
+    stop();
+    g64_instances_start_progress(NULL);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -559,6 +587,7 @@ int main(int argc, char **argv) {
     start_level(e, boot, ATLANTIS1, 1, "Atlantis 1");
     start_level(e, boot, HUB3, 0, "Hub 3");
     cheats(e, boot);
+    single_file(e, boot);
     {
         /* The boss levels. */
         static const int bosses[] = {13, 18, 23, 28, 33, 38, 40};
