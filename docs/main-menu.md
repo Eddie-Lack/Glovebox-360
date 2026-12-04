@@ -57,7 +57,8 @@ Nothing tears a game down. The work goes in this order.
   file played last is kept in `solo-last.txt` (1 to 6). Solo, LEVEL SELECT and CHEATS write it.
 - **LEVEL SELECT.** Its page SAVE FILE lists the six files of solo's save, `eeprom-solo.bin`, with each file's levels
   done ("12/30"). An empty file is gray. CHOSIS is always there. The page opens on the file played last. Then the
-  level page lists the levels as EDIT LEVEL does. A level starts a one-player session with no socket and no input
+  level page lists the levels as EDIT LEVEL does, without Space boss 2 (39). On CHOSIS, or any file with every world
+  done, Crystal cave (8) goes on to the closing scene (level 47) within 200 frames, as in the game. A level starts a one-player session with no socket and no input
   delay (`netplay_start_single`, g64coopdx/src/client/netplay.c). It has the online game's rules: a death takes no
   life, and an exit has no end screen. Edit mode is off. The session has no Invite. LEVEL SELECT offers no cheats:
   the Esc menu has no Cheats, and the host refuses every cheat request (`g64_ihost_set_cheats`).
@@ -88,8 +89,9 @@ Nothing tears a game down. The work goes in this order.
 ## What was built (stage 4)
 
 - **The bars.** LEVEL EDITOR has CANVAS, EDIT LEVEL, EDIT PACK and MY LEVELS. CANVAS starts the canvas. EDIT LEVEL
-  lists the game's levels from Hub 1 to Space 3, without Crystal cave (8) and Space boss 2 (39): the game moves the
-  players on from those by itself. EDIT LEVEL puts the player's own pack away: the game's own level is edited, and the
+  lists the game's levels from Hub 1 to Space 3, without Space boss 2 (39). Level 39 is a scene: the game goes
+  on to level 40 by itself, at about frame 650, and edit mode never starts there. Edit mode starts in Crystal cave
+  (8) at once, and in Atlantis bonus (14) after its opening, about 150 frames in. EDIT LEVEL puts the player's own pack away: the game's own level is edited, and the
   pack comes back after the game. EDIT PACK lists every pack, and MY LEVELS the Forge's saves (folders named
   `forge-`). A pack of a level the editor doesn't open is gray. EDIT PACK and MY LEVELS are gray with no pack. B on
   the game's wait goes back to the bar that started it.

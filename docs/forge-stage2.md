@@ -416,7 +416,8 @@ The palette in Pirates 3 offers 30 platforms, 12 enemies, 4 garibs and 9 pick-up
 
 | Levels | What happens |
 | --- | --- |
-| 14, 39 | The game takes the players on to another level by itself before an edit can start, also when edit mode is asked for from the first frames |
+| 14 | In the sweep, the player who is to edit presses A every 30 frames from the start. That player was in level 42 before an edit could start, in all three tries. In the two tries with the other player at rest, that player stayed in level 14. Checked again on 4 December 2026: a player alone starts edit mode there after the opening (`--edit-level 14`), and an idle player in LEVEL SELECT stays for 5,400 frames |
+| 39 | The game takes the players on to level 40 by itself before an edit can start, also when edit mode is asked for from the first frames |
 | 43, 44, 45 | Edit mode does not start: these are scenes |
 | 46, 47 | Edit mode does not start: the Forge refuses the opening and closing scenes ("Levels without edit mode") |
 | 19, 29, 34 | The game leaves the level by itself after a while. The sweep starts the level again for the next rows, until every row is tried: 18 runs in level 29 |
