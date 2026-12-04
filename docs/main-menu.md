@@ -65,15 +65,18 @@ Nothing tears a game down. The work goes in this order.
   as soon as the game lets them. Tab, Back and the Esc menu's Forge work only there.
 - **Invite.** The pause menu has Invite in the level editor, for the host. It opens a socket and a room at the relay
   for the running session, and gives the room code in the chat and on the item ("Room ABC123"). Friends join it with
-  JOIN GAME, as a game that has started. From then on the session plays with the normal input delay for the new
-  players; the host keeps its own place. A session with a pack that can't be sent has no Invite.
+  JOIN GAME, as a game that has started, and start in edit mode too. The host's input delay stays 0. A friend plays
+  with their own input delay. The room is never on the list of open games, even with LISTED on YES. A session with a
+  pack that can't be sent has no Invite.
 - **The canvas.** Level 38's file without the boss: its two enemies (the robot and the evil glove), the puzzle that
   starts the boss's scene, the scene, and the three platforms that only the robot moves (tags 1 to 3, the robot's feet
   and a ball piece, under the floor). The floor, the walls, the doors, the hoop, the lights, the fog and the backdrop
   stay. Every machine makes it from its own ROM (`g64_canvas_strip`, g64coopdx/src/client/canvas.c), so it is the
-  same everywhere and inside the hash. With the puzzle gone, the camera keeps the level's own height and distance.
-  Nothing is left that waits for the boss: there are no exits, triggers or doors that open. Two players played it for
-  5400 frames with no desync: the glove walks, the ball rolls, the camera follows.
+  same everywhere and inside the hash. What stays is one platform (the spinning hoop, without collision), 14
+  landscape pieces (the floor, the walls and the doors), two lights, the backdrop and the fog. The doors are
+  scenery: they stay shut, and no puzzle is left to open them. The level has no exit and no trigger. With the puzzle
+  gone, the camera keeps the level's own height and distance. Two players played it for 5400 frames with no desync:
+  the glove walks and the camera follows.
 - **The canvas's music.** The session's start message carries a seed. The canvas plays one of the songs of the
   game's ordinary levels (the hubs, the worlds' levels, the cave and the training course), chosen by the seed. Each
   machine gets the same song.

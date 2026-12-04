@@ -115,12 +115,13 @@ details.
 
 Go into a level first. The hub has only bats and flies to move.
 
-1. Host alone. Press Tab or Back. Fly, pick a platform, move it, turn it with each snap, reset it, undo and redo.
+1. LEVEL EDITOR, EDIT LEVEL, a level. Edit mode is on at the start. Fly, pick a platform, move it, turn it with each snap, reset it, undo and redo.
    Type a number in the panel. Switch back and stand on the platform.
 2. Move a garib, a pick-up and an enemy. Switch back and collect them.
 3. With a friend in the same level: one edits while the other plays. Then both edit. Move the same object, then
    undo: the undo of the player who moved first is refused.
 4. Switch modes in the middle of a jump, on a moving platform, and near an enemy.
-5. Press Tab as soon as a level starts: the frame turns gray with an hourglass, then edit mode begins.
+5. Start the level editor in a level with an opening scene: the frame is gray with an hourglass, then edit mode
+   begins.
 6. Fly under the ground or over water and switch back: the glove comes back on a floor.
 7. Drag an object with the left button. Type a number and click in the picture.
