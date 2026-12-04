@@ -1593,6 +1593,7 @@ static int mouse_event(const SDL_Event *e, const Settings *st) {
             usable = G64PlayerCameraZoom(0, &step, order);
         }
         ml_wheel(&mouse, notches, step, order, usable);
+        plog_printf("g64coopdx: wheel %d at zoom step %d%s", notches, step, usable ? "" : ", no zoom now");
         return 1;
     }
     return 0;
@@ -3841,7 +3842,20 @@ menu_again:
         }
         SDL_GL_GetDrawableSize(window, &w, &h);
         prepare_overlays(&settings);
+#ifdef PORT_STUDIO
+        /* g64coopdx: the Forge's back sides, in the edit view only (netplay_forge_back_faces). */
+        {
+            static int backShown = -1;
+            int back = netplay_active() && netplay_forge_back_faces();
+            if (back != backShown) {
+                plog_printf("g64coopdx: forge: back sides drawn %s", back ? "on" : "off");
+                backShown = back;
+            }
+            gfx_set_back_faces(back);
+        }
+#endif
         gfx_draw_frame((const GfxTask *)tasks, (int)taskCount, w, h);
+        gfx_set_back_faces(0);
         menu_draw(window);
 #ifdef PORT_STUDIO
         /* With the menu open, the menu's own frame is the only one: a second frame of the same interface would

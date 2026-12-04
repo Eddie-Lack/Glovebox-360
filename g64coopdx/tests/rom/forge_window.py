@@ -17,6 +17,10 @@ Five rounds:
 4. The canvas (--canvas) invites a joiner, once without a pack and once with one of its own: the joiner makes the
    canvas from its own ROM, with the session's seed, and plays with no desync.
 5. A game of MULTIPLAYER has no edit mode: the joiner's Tab does nothing.
+6. Back sides and the wheel, on the canvas: the edit camera starts under the floor (G64_TEST_EDITCAM) and looks up.
+   With Back sides on (the start), the floor's underside shows; a click on the panel's box turns it off, and the
+   picture shows the sky through the floor. Play mode never draws back sides. In play mode the mouse's wheel steps the
+   camera's distance: toward the player to the farthest step, away from the player back.
 
     tests/rom/forge_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby [--shots DIR]
 
@@ -33,7 +37,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import startscreen
-from startscreen import Program, check, meet, window_of
+from startscreen import Program, check, meet, window_of, screenshot
 
 SHOTS = None
 
@@ -705,6 +709,87 @@ def packs_travel(args, work, display, saved_sample, saved_retail):
     return ok
 
 
+def picture_change(a, b, box):
+    """The mean difference of two pictures' pixels in a box, from 0 to 255."""
+    w, h, pa = a
+    _, _, pb = b
+    x0, y0, x1, y1 = box
+    total = n = 0
+    for y in range(y0, y1, 2):
+        for x in range(x0, x1, 2):
+            i = (y * w + x) * 3
+            total += abs(pa[i] - pb[i]) + abs(pa[i + 1] - pb[i + 1]) + abs(pa[i + 2] - pb[i + 2])
+            n += 3
+    return total / n if n else 0.0
+
+
+def back_sides(args, work, display):
+    """Back sides on and off under the canvas's floor, none in play mode, and the wheel's zoom in play mode."""
+    ok = True
+    one = Program(args, work, "forge-back", display,
+                  {"WEEMITT_WINDOW_SIZE": "960x720", "G64_TEST_EDITCAM": "0,-150,0,0,0.9", "G64_TEST_FORGE_PANEL": "1"},
+                  ["--canvas"])
+    try:
+        ok &= check(one.wait_for(r"forge: parked", 90, "log") is not None, "the canvas starts in edit mode")
+        ok &= check(one.wait_for(r"forge: back sides drawn on", 20, "log") is not None,
+                    "the edit view draws back sides at the start")
+        box = one.wait_for(r"forge: back sides box at (\d+) (\d+)", 20, "log")
+        ok &= check(box is not None, "the panel has the Back sides box")
+        if box is None:
+            return ok
+        wid = window_of(one.proc.pid, display)
+        xdo(display, "windowfocus", "--sync", wid)
+        xdo(display, "mousemove", "--window", wid, "300", "650")
+        time.sleep(1.5)
+        # The panel settles in its first frames: the box's last place counts.
+        box = list(re.finditer(r"forge: back sides box at (\d+) (\d+)", one.log()))[-1]
+        on = screenshot(one.proc.pid, display)
+        shot(display, "back-1-on")
+        xdo(display, "mousemove", "--window", wid, box.group(1), box.group(2))
+        time.sleep(0.4)
+        xdo(display, "click", "1")
+        ok &= check(one.wait_for(r"forge: back sides off", 10, "log") is not None, "a click on the box turns it off")
+        ok &= check(one.wait_for(r"back sides drawn on(.|\n)*back sides drawn off", 10, "log") is not None,
+                    "and the edit view draws none")
+        xdo(display, "mousemove", "--window", wid, "300", "650")
+        time.sleep(1.5)
+        off = screenshot(one.proc.pid, display)
+        shot(display, "back-2-off")
+        if on and off:
+            change = picture_change(on, off, (40, 200, 600, 650))
+            ok &= check(change > 12.0, "the floor's underside shows with Back sides on, not with it off (%.1f)" % change)
+        xdo(display, "mousemove", "--window", wid, box.group(1), box.group(2))
+        time.sleep(0.4)
+        xdo(display, "click", "1")
+        ok &= check(one.wait_for(r"back sides drawn off(.|\n)*back sides drawn on", 10, "log") is not None,
+                    "another click turns it on again")
+        # Play mode: no back sides, and the wheel steps the camera.
+        xdo(display, "key", "Tab")
+        ok &= check(one.wait_for(r"forge: edit off at", 20, "log") is not None, "Tab switches to play")
+        ok &= check(one.wait_for(r"forge: edit off at(.|\n)*back sides drawn off", 20, "log") is not None,
+                    "play mode draws no back sides")
+        time.sleep(3)
+        xdo(display, "click", "5")
+        time.sleep(1.5)
+        xdo(display, "click", "5")
+        time.sleep(1.5)
+        xdo(display, "click", "4")
+        time.sleep(1.5)
+        xdo(display, "click", "4")
+        time.sleep(1.5)
+        steps = re.findall(r"wheel (-?\d+) at zoom step (\d)(, no zoom now)?", one.log())
+        print("  the wheel: %s" % steps)
+        ok &= check(steps[:4] == [("-1", "1", ""), ("-1", "2", ""), ("1", "2", ""), ("1", "1", "")],
+                    "the wheel toward the player steps the camera to the farthest step (2) and stops there; away "
+                    "from the player it steps back to 1")
+        xdo(display, "key", "Tab")
+        ok &= check(one.wait_for(r"forge: edit off at(.|\n)*back sides drawn on", 30, "log") is not None,
+                    "back in edit mode, back sides show again")
+    finally:
+        one.stop()
+    return ok
+
+
 SAVED = {}
 
 
@@ -715,7 +800,7 @@ def main():
     p.add_argument("--exe", required=True)
     p.add_argument("--lobby", required=True)
     p.add_argument("--shots")
-    p.add_argument("--only", help="canvas: only the canvas with an invited friend")
+    p.add_argument("--only", help="canvas: only the canvas with an invited friend; back: only back sides and the wheel")
     p.add_argument("--display", help="an X display that is running, such as :201; without it Xvfb starts one")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
@@ -749,6 +834,9 @@ def main():
             ok &= canvas_invite(args, work, display, True)
             ok &= canvas_saved(args, work, display)
             raise StopIteration
+        if args.only == "back":
+            ok &= back_sides(args, work, display)
+            raise StopIteration
         ok &= alone_keys(args, work, display)
         ok &= alone_pad(args, work, display)
         ok &= two_players(args, work, display)
@@ -756,6 +844,7 @@ def main():
         ok &= canvas_invite(args, work, display, True)
         ok &= canvas_saved(args, work, display)
         ok &= no_edit(args, work, display)
+        ok &= back_sides(args, work, display)
         ok &= packs_travel(args, work, display, SAVED.get("sample"), SAVED.get("retail"))
     except StopIteration:
         pass

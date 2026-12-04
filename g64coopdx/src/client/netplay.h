@@ -432,6 +432,12 @@ void netplay_forge_press(unsigned buttons);
 /* From the panel: the palette's kind and row, and the name of the pack that a save writes (1 to 32 printable ASCII
    characters; another name is not taken). */
 void netplay_forge_palette_choose(int kind, int row);
+/* The Forge's back sides: the panel's choice (on at first, kept while the program runs), and whether the frame drawn
+   last is an edit view with it on. Only the picture changes: faces that the game culls from behind show see-through
+   (weemitt's gfx_set_back_faces). Play mode never has them. */
+void netplay_forge_set_back_sides(int on);
+int netplay_forge_back_sides(void);
+int netplay_forge_back_faces(void);
 void netplay_forge_set_save_name(const char *name);
 
 #ifdef __cplusplus
