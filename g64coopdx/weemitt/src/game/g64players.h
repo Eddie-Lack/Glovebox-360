@@ -339,6 +339,11 @@ extern s32 g64PackTextureHits, g64PackObjectHits, g64PackTextureMisses;
 void G64SetPackModels(u32 texRom, u32 texSize, u32 objRom, u32 objSize);
 void G64SetPackRetail(s32 first, const u32 *tex, s32 numTex, const u32 *obj, s32 numObj);
 void G64LoadPackBanks(s32 num);
+/* The level editor's canvas (g64forge.c): G64SetCanvas turns it on or off for the games built from now on, with the
+   session's seed. While it's on, level 38 plays a song of another level, chosen by the seed. G64LevelSong gives the
+   song a level starts with: the level's own (song) whenever the canvas is off. */
+void G64SetCanvas(s32 on, u32 seed);
+s32 G64LevelSong(s32 num, s32 song);
 void G64DropPackBanks(void);
 s32 G64PackBankLoading(void);
 void G64PackTableCounts(s32 *numTex, s32 *numObj);

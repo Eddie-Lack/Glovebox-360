@@ -917,7 +917,8 @@ void LoadLevel(s32 num) {
         if (gameInfo.mode == 15) {
             PrepareSong(TITLE_TRACK);
         } else {
-            PrepareSong(levelInfo[num].song);
+            /* g64coopdx: the level editor's canvas plays another level's song (g64forge.c). */
+            PrepareSong(G64LevelSong(num, levelInfo[num].song));
         }
     }
     switch (num) {

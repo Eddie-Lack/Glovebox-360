@@ -518,7 +518,7 @@ bots: bots-build
 # The Forge's edits with the real game (tests/rom/forge.c), on Linux and under Wine; the outputs must be equal (needs
 # the ROM in GLOVER_ROM).
 FORGE_ROM_SRC := tests/rom/forge.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/forge.c \
-                 src/client/forgelev.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
+                 src/client/forgelev.c src/client/canvas.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
                  $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 forge-build: savestates
@@ -679,7 +679,7 @@ build/tests/forge_test.exe: tests/net/forge_test.c src/client/forge.c src/client
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/forge_test.c src/client/forge.c -lm
 
 # The Forge's level writer, without the game (tests/net/forgelev_test.c).
-FORGELEV_SRC := src/client/forgelev.c src/client/levcheck.c
+FORGELEV_SRC := src/client/forgelev.c src/client/canvas.c src/client/levcheck.c
 build/tests/forgelev_test: tests/net/forgelev_test.c $(FORGELEV_SRC) src/client/forgelev.h src/client/forgegame.h
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/forgelev_test.c $(FORGELEV_SRC) -lm

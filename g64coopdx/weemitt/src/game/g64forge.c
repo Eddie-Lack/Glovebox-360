@@ -1261,4 +1261,50 @@ u32 G64ForgeHash(void) {
     return h ? h : 1;
 }
 
+/* ---- The level editor's canvas: Space boss 1's arena with another level's song. The setting is the session's, the
+   same for every game built in it, as g64AnyBall is. */
+static s32 canvasOn;
+static u32 canvasSeed;
+
+void G64SetCanvas(s32 on, u32 seed) {
+    canvasOn = on != 0;
+    canvasSeed = seed;
+}
+
+/* The songs of the game's ordinary levels: the hub, the cave, the training course and each world's three levels.
+   Bosses and bonus levels are left out. Each song counts once, in the order of the levels. */
+static s32 CanvasSongs(u8 *songs, s32 max) {
+    static const u8 levels[] = {HUB1,          HUB2,          HUB3,          HUB4,          HUB5,
+                                HUB6,          HUB7,          HUB8,          CAVE,          ACOURSE,
+                                ATLANTIS1,     ATLANTIS2,     ATLANTIS3A,    CARNIVAL1,     CARNIVAL2A,
+                                CARNIVAL3A,    PIRATES1,      PIRATES2A,     PIRATES3B,     PREHISTORIC1A,
+                                PREHISTORIC2A, PREHISTORIC3B, FEAR1A,        FEAR2A,        FEAR3B,
+                                SPACE2A,       SPACE2B,       SPACE3};
+    s32 n = 0, i, j;
+    for (i = 0; i < (s32)(sizeof levels / sizeof levels[0]); i++) {
+        u8 song = levelInfo[levels[i]].song;
+        for (j = 0; j < n && songs[j] != song; j++) {
+        }
+        if (j == n && n < max) {
+            songs[n++] = song;
+        }
+    }
+    return n;
+}
+
+/* For tests: the song that plays now (tests/rom/forge.c). */
+s32 G64SongNow(void) {
+    return audioCtrl.current;
+}
+
+s32 G64LevelSong(s32 num, s32 song) {
+    u8 songs[64];
+    s32 n;
+    if (!canvasOn || num != SPACEBOSS1) {
+        return song;
+    }
+    n = CanvasSongs(songs, 64);
+    return n > 0 ? songs[canvasSeed % (u32)n] : song;
+}
+
 PORT_C_END

@@ -1,6 +1,8 @@
-/* A libFuzzer target for the Forge's level writer (src/client/forgelev.c). The input is a count of objects, the
- * objects' fields, and a level file. The writer must fail or give a file that passes the structure check, whose
- * first word is its size. A level without objects must come back with the same bytes.
+/* A libFuzzer target for the Forge's level writer (src/client/forgelev.c) and the level editor's canvas
+ * (src/client/canvas.c). The input is a count of objects, the objects' fields, and a level file. The writer must fail
+ * or give a file that passes the structure check, whose first word is its size. A level without objects must come
+ * back with the same bytes. The canvas's strip must fail or give such a file too, no larger than the input, which a
+ * second strip leaves as it is.
  *
  * Build and run: make fuzz (clang with -fsanitize=fuzzer). */
 #include <stddef.h>
@@ -8,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/client/canvas.h"
 #include "../../src/client/forgelev.h"
 #include "../../src/client/levcheck.h"
 
@@ -87,6 +90,24 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     why = g64_forge_level_write(file, size, NULL, 0, tokens, &out, &n, &changes);
     if (!why && (n != size || memcmp(out, file, n) != 0))
         __builtin_trap();
+    free(out);
+    out = NULL;
+    why = g64_canvas_strip(file, size, &out, &n, &changes);
+    if (why) {
+        if (out)
+            __builtin_trap();
+    } else {
+        uint8_t *again = NULL;
+        size_t m = 0;
+        int dropped = -1;
+        if (!out || n > size || g64_lev_check(out, n, NULL, NULL, &at) != NULL ||
+            ((size_t)out[0] << 24 | (size_t)out[1] << 16 | (size_t)out[2] << 8 | out[3]) != n)
+            __builtin_trap();
+        if (g64_canvas_strip(out, n, &again, &m, &dropped) != NULL || dropped != 0 || m != n ||
+            memcmp(again, out, n) != 0)
+            __builtin_trap();
+        free(again);
+    }
     free(out);
     free(file);
     return 0;
