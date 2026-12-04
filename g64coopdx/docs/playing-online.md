@@ -50,7 +50,7 @@ its name is at the top right. The game's menu theme plays.
 | MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in |
 | LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS** ([The level editor](#the-level-editor)) |
 | SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **PICTURE** and **SOUND**, which open the Esc menu's windows |
-| MODS | **NONE** and each level pack the program finds. A picks the pack that **HOST GAME** offers. The panel lists the packs with their levels (the chosen one has a green mark), and where the chosen bar's pack comes from: **FOLDER**, **DOWNLOADED** or **SAVED** (by the Forge) |
+| MODS | **NONE** and each level pack the program finds. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). The panel lists the packs with their levels (the chosen one has a green mark), and where the chosen bar's pack comes from: **FOLDER**, **DOWNLOADED** or **SAVED** (by the Forge) |
 
 **EXIT** closes the program. When you leave a game that the menu started, you come back to the menu: the pause
 menu's **Leave the online game**, or **Game**, **Leave** in the Esc menu during solo.
@@ -244,8 +244,27 @@ none (`-`). It finds each folder with a `pack.txt` in `packs` next to the progra
 started it in, and the packs it kept from hosts. A pack that doesn't load says why and isn't chosen. The start
 screen keeps the choice for next time. HOST GAME has more bars than the screen shows at once: Up and Down move past
 the first or the last to show the others.
-**MODS** on the first page lists the same packs. A on a pack chooses it for **HOST GAME**, and A on **NONE** takes it
-away.
+**MODS** on the first page lists the same packs. A on **NONE** takes the choice away. A on a pack opens its page.
+
+### A pack's page
+
+The page's panel shows where the pack comes from, its level, **GAME DATA** (**YES** when the pack is made from a
+level of your ROM, as a Forge save of a game level is), and the result of its check. Its bars:
+
+| Bar | What it does |
+| --- | --- |
+| **CHOOSE** | Chooses the pack for **HOST GAME**, and goes back to MODS. It says **CHOSEN** for the chosen pack |
+| **PLAY** | Plays the pack alone at its level, as **LOAD PACK** does |
+| **EDIT** | Opens the pack in the level editor, as **EDIT PACK** does. Gray for a level the editor doesn't open |
+| **CHECK** | Runs the checks a host runs before it offers a pack: the files and models.bin's bank check, the level file's structure, its objects against the level's banks, the retail banks' sprites, and models.bin's rules that need your ROM. The bar then says **OK**, or the name of the check that failed: **FILES**, **SCRIPT**, **LEVEL FILE**, **OBJECTS**, **SPRITES**, **MODELS** or **ROM**. A red note says why. The pack's row on MODS shows the result too |
+| **DELETE** | Asks **DELETE?**, with **YES** and **NO**. **YES** removes the pack's folder. Deleting the chosen pack sets the choice to **NONE** |
+
+You can delete only your own packs: the downloads and the Forge's saves, in `packs` in g64coopdx's folder. The packs
+next to the program, such as Garib Island, can't be deleted: **DELETE** is gray. A pack folder that holds a link or a
+folder isn't deleted either.
+
+MODS, LOAD PACK, EDIT PACK and MY LEVELS read the packs again when they open. A new save from the level editor, a new
+download, or a folder you copied in shows without a restart.
 
 To try a pack alone, choose it on **PACK** and press **SOLO** below **START**. The game starts at once in the pack's
 level, hosted on your own computer. Nobody else can join it. To edit the pack, use **LEVEL EDITOR**, **EDIT PACK**,
