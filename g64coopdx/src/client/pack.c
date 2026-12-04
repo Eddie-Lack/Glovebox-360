@@ -13,6 +13,7 @@
 
 #include "../../third_party/monocypher/monocypher.h"
 #include "levcheck.h"
+#include "../../weemitt/src/port/u8file.h"
 
 /* One "key=value" line of the manifest, without its end. Returns 0, or -1. seen has a bit for each key so far. */
 static int manifest_line(const char *line, size_t len, g64_pack *out, unsigned *seen) {
@@ -186,7 +187,7 @@ static uint8_t *read_file(const char *dir, const char *name, size_t max, size_t 
     FILE *f;
     if (snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path)
         return NULL;
-    f = fopen(path, "rb");
+    f = u8_fopen(path, "rb");
     if (!f)
         return NULL;
     d = malloc(max + 1);
@@ -399,7 +400,7 @@ static int read_optional(const char *dir, const char *name, size_t max, uint8_t 
     *data = NULL;
     *size = 0;
     if (snprintf(path, sizeof path, "%s/%s", dir, name) < (int)sizeof path)
-        f = fopen(path, "rb");
+        f = u8_fopen(path, "rb");
     if (!f)
         return 0;
     fclose(f);
@@ -719,13 +720,8 @@ void g64_pack_layout_fill(const g64_pack *p, const g64_pack_layout *l, uint8_t *
 
 /* Makes a folder. Returns 0 when it's there afterwards. */
 static int make_dir(const char *path) {
-#ifdef _WIN32
-    if (_mkdir(path) == 0)
+    if (u8_mkdir(path) == 0)
         return 0;
-#else
-    if (mkdir(path, 0700) == 0)
-        return 0;
-#endif
     return errno == EEXIST ? 0 : -1;
 }
 
@@ -738,18 +734,15 @@ static int write_file(const char *dir, const char *name, const uint8_t *d, size_
     if (snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path ||
         snprintf(tmp, sizeof tmp, "%s/%s.part", dir, name) >= (int)sizeof tmp)
         return -1;
-    f = fopen(tmp, "wb");
+    f = u8_fopen(tmp, "wb");
     if (!f)
         return -1;
     ok = fwrite(d, 1, n, f) == n;
     ok &= fclose(f) == 0;
-    if (ok) {
-        /* On Windows a rename doesn't replace a file. */
-        remove(path);
-        ok = rename(tmp, path) == 0;
-    }
+    if (ok)
+        ok = u8_replace(tmp, path) == 0;
     if (!ok)
-        remove(tmp);
+        u8_remove(tmp);
     return ok ? 0 : -1;
 }
 
@@ -773,7 +766,7 @@ static int keep_optional(const char *dir, const char *name, const uint8_t *d, si
     if (d)
         return write_file(dir, name, d, n);
     if (snprintf(path, sizeof path, "%s/%s", dir, name) < (int)sizeof path)
-        remove(path);
+        u8_remove(path);
     return 0;
 }
 

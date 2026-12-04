@@ -34,6 +34,7 @@ int engine_load(struct Engine *e, const void *buffer);
 #endif
 #include "settings.h"
 #include "mouselook.h"
+#include "u8file.h"
 
 #ifdef PORT_STUDIO
 /* g64coopdx: the developer tools and the studio's tools are off in the online program (menu.h). */
@@ -196,7 +197,7 @@ static void die(const char *fmt, const char *arg) {
 /* ---- The ROM. The game wants big-endian (.z64) byte order; .v64 swaps each pair of bytes and .n64 each word. */
 
 static void load_rom(const char *path) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = u8_fopen(path, "rb");
     long size;
     unsigned char *rom;
     char err[256];
@@ -246,13 +247,13 @@ static const char *find_rom(void) {
     for (i = 0; names[i]; i++) {
         if (base) {
             snprintf(buf, sizeof(buf), "%s%s", base, names[i]);
-            if ((f = fopen(buf, "rb")) != NULL) {
+            if ((f = u8_fopen(buf, "rb")) != NULL) {
                 fclose(f);
                 SDL_free(base);
                 return buf;
             }
         }
-        if ((f = fopen(names[i], "rb")) != NULL) {
+        if ((f = u8_fopen(names[i], "rb")) != NULL) {
             fclose(f);
             if (base) {
                 SDL_free(base);
@@ -279,7 +280,7 @@ static void copy_first_settings(const char *path) {
     char buf[4096];
     size_t n;
 
-    if (strcmp(PORT_PREF_ORG, "weemitt") == 0 || (in = fopen(path, "rb")) != NULL) {
+    if (strcmp(PORT_PREF_ORG, "weemitt") == 0 || (in = u8_fopen(path, "rb")) != NULL) {
         if (strcmp(PORT_PREF_ORG, "weemitt") != 0) {
             fclose(in);
         }
@@ -291,11 +292,11 @@ static void copy_first_settings(const char *path) {
     }
     snprintf(from, sizeof(from), "%ssettings.ini", weemitt);
     SDL_free(weemitt);
-    in = fopen(from, "rb");
+    in = u8_fopen(from, "rb");
     if (in == NULL) {
         return;
     }
-    out = fopen(path, "wb");
+    out = u8_fopen(path, "wb");
     if (out != NULL) {
         while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
             fwrite(buf, 1, n, out);
@@ -309,7 +310,7 @@ static void copy_first_settings(const char *path) {
    has; the rest stays as it was. The game checks the result: a wrong cartridge id makes a new save, and a file
    whose checksum is wrong becomes empty (CheckCRC in eeprom.c). */
 static void read_save(void) {
-    FILE *f = fopen(savePath, "rb");
+    FILE *f = u8_fopen(savePath, "rb");
 
     if (f != NULL) {
         if (fread(port_eeprom, 1, sizeof(port_eeprom), f) != sizeof(port_eeprom)) {
@@ -356,13 +357,6 @@ static void load_solo_save(void) {
 }
 #endif
 
-#ifdef _WIN32
-/* From kernel32. windows.h itself is not included: its names clash with this file's (mouse_event). */
-__declspec(dllimport) int __stdcall MoveFileExA(const char *from, const char *to, unsigned long flags);
-#define MOVEFILE_REPLACE_EXISTING 0x1
-#define MOVEFILE_WRITE_THROUGH 0x8
-#endif
-
 /* Writes the 512 bytes of data to the save file at path. It writes a new file next to it first and then puts that
    file in its place. A write that fails leaves the old file as it was. With *backup set, the write first keeps the
    file as it was, as path.bak, when the write changes it, and clears *backup. */
@@ -372,7 +366,7 @@ static void write_save_bytes(const char *path, const unsigned char *data, int *b
     int ok;
 
     snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-    f = fopen(tmp, "wb");
+    f = u8_fopen(tmp, "wb");
     if (f == NULL) {
         plog_printf("weemitt: cannot write the save file %s", tmp);
         return;
@@ -381,7 +375,7 @@ static void write_save_bytes(const char *path, const unsigned char *data, int *b
     ok = fclose(f) == 0 && ok;
     if (!ok) {
         plog_printf("weemitt: cannot write the save file %s", tmp);
-        remove(tmp);
+        u8_remove(tmp);
         return;
     }
     if (*backup) {
@@ -391,29 +385,25 @@ static void write_save_bytes(const char *path, const unsigned char *data, int *b
         char bak[1100];
 
         *backup = 0;
-        f = fopen(path, "rb");
+        f = u8_fopen(path, "rb");
         if (f != NULL) {
             n = fread(old, 1, sizeof(old), f);
             fclose(f);
         }
         if (n > 0 && (n != sizeof(old) || memcmp(old, data, sizeof(old)) != 0)) {
             snprintf(bak, sizeof(bak), "%s.bak", path);
-            f = fopen(bak, "wb");
+            f = u8_fopen(bak, "wb");
             if (f != NULL) {
                 fwrite(old, 1, n, f);
                 fclose(f);
             }
         }
     }
-#ifdef _WIN32
-    /* Windows's rename does not replace a file. MoveFileEx does, in one step. */
-    ok = MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
-#else
-    ok = rename(tmp, path) == 0;
-#endif
+    /* Windows's rename does not replace a file. u8_replace does, in one step. */
+    ok = u8_replace(tmp, path) == 0;
     if (!ok) {
         plog_printf("weemitt: cannot replace the save file %s", path);
-        remove(tmp);
+        u8_remove(tmp);
     }
 }
 
@@ -449,7 +439,7 @@ static int read_slots(unsigned char *out) {
     FILE *f;
     size_t n = 0;
 
-    f = slotsPath[0] ? fopen(slotsPath, "rb") : NULL;
+    f = slotsPath[0] ? u8_fopen(slotsPath, "rb") : NULL;
     if (f != NULL) {
         n = fread(out, 1, sizeof(port_eeprom), f);
         fclose(f);
@@ -576,7 +566,7 @@ static void load_pad_mappings(void) {
             continue;
         }
         snprintf(path, sizeof(path), "%sgamecontrollerdb.txt", dirs[i]);
-        if ((f = fopen(path, "r")) != NULL) {
+        if ((f = u8_fopen(path, "r")) != NULL) {
             int n;
 
             fclose(f);

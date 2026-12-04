@@ -39,6 +39,7 @@ static uint32_t now_ms(void) {
 #include "soloslots.h"
 #include "sound.h"
 #include "soundout.h"
+#include "../../weemitt/src/port/u8file.h"
 #include "../../weemitt/src/port/soundtable.h"
 
 /* weemitt's src/port/frame.h: the player's ROM. */
@@ -246,7 +247,7 @@ static int canvas_pack(void) {
     if (!pack.lev || packTaken || pack.level != G64_CANVAS_LEVEL || !ownPackDir[0])
         return 0;
     snprintf(path, sizeof path, "%s/%s", ownPackDir, CANVAS_MARK);
-    f = fopen(path, "rb");
+    f = u8_fopen(path, "rb");
     if (f)
         fclose(f);
     return f != NULL;
@@ -2609,7 +2610,7 @@ static void forge_save(void) {
         char mark[sizeof dir + 16];
         FILE *f;
         snprintf(mark, sizeof mark, "%s/%s", dir, CANVAS_MARK);
-        f = fopen(mark, "wb");
+        f = u8_fopen(mark, "wb");
         if (f) {
             fputs("The level editor's canvas: the song comes from the session's seed.\n", f);
             fclose(f);
@@ -3104,7 +3105,7 @@ static void forge_view(void) {
     /* A saved pack with this name: a save writes over it. Looked up twice a second. */
     if (forgeSaveLooked == 0 || now_ms() - forgeSaveLooked > 500u) {
         char path[1200];
-        FILE *f = forge_save_dir(forgeView.saveName, path, sizeof path - 16) ? (strcat(path, "/pack.txt"), fopen(path, "rb")) : NULL;
+        FILE *f = forge_save_dir(forgeView.saveName, path, sizeof path - 16) ? (strcat(path, "/pack.txt"), u8_fopen(path, "rb")) : NULL;
         forgeSaveExists = f != NULL;
         if (f)
             fclose(f);

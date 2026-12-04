@@ -6,13 +6,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <dirent.h>
 #include "../game/g64title.h"
 #include "../game/g64models.h"
 #include "g64launcher.h"
 #include "prefpath.h"
 #include "menu.h"
 #include "../../../src/client/netplay.h"
+#include "u8file.h"
 extern "C" {
 #include "../../../src/client/soundout.h"
 }
@@ -103,7 +103,7 @@ static void read_colors(void) {
     int mg = 0, mb = 0;
     colorsLoaded = 1;
     colors_path(path, sizeof path);
-    f = fopen(path, "r");
+    f = u8_fopen(path, "r");
     if (f) {
         /* A file from before the models has three numbers. */
         int n = fscanf(f, "%d %x %x %d %d", &c, &g, &b, &mg, &mb);
@@ -130,7 +130,7 @@ static void save_colors(void) {
     char path[1024];
     FILE *f;
     colors_path(path, sizeof path);
-    f = fopen(path, "w");
+    f = u8_fopen(path, "w");
     if (f) {
         fprintf(f, "%d %06x %06x %d %d\n", choice, custom[0] & 0xFFFFFF, custom[1] & 0xFFFFFF, models[0], models[1]);
         fclose(f);
@@ -155,7 +155,7 @@ static void load_name(void) {
     /* A name given on the command line stays. */
     if (!netplay_name_chosen()) {
         name_path(path, sizeof path);
-        f = fopen(path, "r");
+        f = u8_fopen(path, "r");
         if (f) {
             if (fgets(nameText, sizeof nameText, f))
                 nameText[strcspn(nameText, "\r\n")] = 0;
@@ -179,7 +179,7 @@ void g64_save_name(void) {
     char path[1024];
     FILE *f;
     name_path(path, sizeof path);
-    f = fopen(path, "w");
+    f = u8_fopen(path, "w");
     if (f) {
         fprintf(f, "%s\n", netplay_name());
         fclose(f);
@@ -208,7 +208,7 @@ static int solo_last(void) {
         int n = 0;
         soloLast = -1;
         solo_last_path(path, sizeof path);
-        f = fopen(path, "r");
+        f = u8_fopen(path, "r");
         if (f) {
             if (fscanf(f, "%d", &n) == 1 && n >= 1 && n <= NETPLAY_SAVE_FILES)
                 soloLast = n - 1;
@@ -225,7 +225,7 @@ void g64_solo_file_played(int slot) {
         return;
     soloLast = slot;
     solo_last_path(path, sizeof path);
-    f = fopen(path, "w");
+    f = u8_fopen(path, "w");
     if (f) {
         fprintf(f, "%d\n", slot + 1);
         fclose(f);
@@ -254,7 +254,7 @@ void g64_load_options(int host) {
         return;
     optionsLoaded = 1;
     options_path(path, sizeof path);
-    f = fopen(path, "r");
+    f = u8_fopen(path, "r");
     if (!f)
         return;
     /* A file from before the name tags has six numbers. */
@@ -287,7 +287,7 @@ static void save_options(int wanted) {
     char path[1024];
     FILE *f;
     options_path(path, sizeof path);
-    f = fopen(path, "w");
+    f = u8_fopen(path, "w");
     if (f) {
         fprintf(f, "%d %d %d %d %d %d %d\n%s\n%s\n%d\n", netplay_input_delay(), wanted, netplay_host_normal_ball(),
                 netplay_host_any_ball(), netplay_host_any_world(), netplay_public(), netplay_name_tags(),
@@ -348,7 +348,7 @@ void g64_set_name_tags(int on) {
     /* Only the name tags change in options.txt: during a game the host's choices in this program may not be the ones
        saved. A file from before the name tags has six numbers. */
     options_path(path, sizeof path);
-    f = fopen(path, "r");
+    f = u8_fopen(path, "r");
     if (f) {
         size_t n;
         if (fscanf(f, "%d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6 && fscanf(f, " %d", &v[6]) != 1)
@@ -362,7 +362,7 @@ void g64_set_name_tags(int on) {
         snprintf(rest, sizeof rest, "\n\n");
     }
     v[6] = netplay_name_tags();
-    f = fopen(path, "w");
+    f = u8_fopen(path, "w");
     if (f) {
         fprintf(f, "%d %d %d %d %d %d %d\n%s", v[0], v[1], v[2], v[3], v[4], v[5], v[6], rest);
         fclose(f);
@@ -398,7 +398,7 @@ static int read_pack_txt(const char *dir, char *name, size_t size, int *level) {
     snprintf(path, sizeof path, "%s/pack.txt", dir);
     name[0] = 0;
     *level = -1;
-    f = fopen(path, "r");
+    f = u8_fopen(path, "r");
     if (!f)
         return 0;
     while (fgets(line, sizeof line, f)) {
@@ -428,21 +428,20 @@ static void add_pack(const char *dir, const char *name, int level, int from) {
 
 /* The packs in a folder. In the program's folder for settings (pref 1), a pack is a download, or a save of the Forge. */
 static void scan_packs(const char *base, int pref) {
-    DIR *d = opendir(base);
-    struct dirent *e;
-    if (!d)
+    u8_dir d;
+    const char *e;
+    if (u8_opendir(&d, base) != 0)
         return;
-    while ((e = readdir(d)) != NULL) {
+    while ((e = u8_readdir(&d)) != NULL) {
         char dir[1024], name[33];
         int level;
-        if (e->d_name[0] == '.')
+        if (e[0] == '.')
             continue;
-        snprintf(dir, sizeof dir, "%s/%s", base, e->d_name);
+        snprintf(dir, sizeof dir, "%s/%s", base, e);
         if (read_pack_txt(dir, name, sizeof name, &level))
-            add_pack(dir, name, level,
-                     !pref ? FROM_FOLDER : !strncmp(e->d_name, "forge-", 6) ? FROM_SAVE : FROM_DOWNLOAD);
+            add_pack(dir, name, level, !pref ? FROM_FOLDER : !strncmp(e, "forge-", 6) ? FROM_SAVE : FROM_DOWNLOAD);
     }
-    closedir(d);
+    u8_closedir(&d);
 }
 
 static void find_packs(void) {
@@ -745,7 +744,7 @@ static void load_friends(void) {
         friendCount = 0;
         for (i = 0; i < netplay_last_count() && friendCount < FRIENDS_MAX; i++)
             snprintf(friends[friendCount++], sizeof friends[0], "%s", netplay_last_name(i));
-        f = fopen(path, "w");
+        f = u8_fopen(path, "w");
         if (f) {
             for (i = 0; i < friendCount; i++)
                 fprintf(f, "%s\n", friends[i]);
@@ -755,7 +754,7 @@ static void load_friends(void) {
     }
     if (friendCount > 0)
         return;
-    f = fopen(path, "r");
+    f = u8_fopen(path, "r");
     if (!f)
         return;
     while (friendCount < FRIENDS_MAX && fgets(line, sizeof line, f)) {
