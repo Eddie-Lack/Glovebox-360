@@ -11,7 +11,7 @@ The download: https://github.com/Eddie-Lack/glovebox-360/releases/tag/v0.7.0
 
 - Windows.
 - Your own Glover (USA) ROM. Both players need the same ROM. The host refuses a different one.
-- The file `glover-forge-windows.zip` from the release. Both players need the same release. v0.6.0 can't join v0.7.0.
+- The file `glover-forge-windows.zip` from the release. Both players need the same release.
 - A gamepad with two sticks, or a keyboard and mouse.
 
 ## Unzip and start
