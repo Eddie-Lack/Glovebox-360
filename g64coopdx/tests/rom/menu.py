@@ -29,8 +29,10 @@
    while the menu is open shows when MODS opens again. PLAY and EDIT start the pack alone.
 8. The mouse, as xdotool moves and clicks it: a move over a bar chooses it and the game's pointer stands at the
    mouse; a key takes the pointer back to the chosen bar. A left click presses a bar, a right click goes back. Clicks
-   on the minus and the plus of INPUT DELAY change it (options.txt keeps it). The wheel scrolls EDIT LEVEL, and a click
-   on a bar of the scrolled list starts that level. A click on the panel at the right does nothing.
+   on the minus and the plus of INPUT DELAY change it (options.txt keeps it). The first page has six rows and shows
+   five: the keys and the wheel scroll it, and a click on a bar of the scrolled page presses that bar. The wheel scrolls
+   EDIT LEVEL, and a click on a bar of the scrolled list starts that level. A click on the panel at the right does
+   nothing.
 
     tests/rom/menu.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -659,12 +661,13 @@ def mods(args, work, display, shots):
 
 
 # The menu's bars in a 960x720 window (three pixels for each of the picture's points): their middle, and the middle
-# of the bar of row i (g64title.c: the rows' places are 62 + 26 i, the bar's middle 2 points above).
+# of the bar of row i of the window (g64title.c: the rows' places are MENU_TOP + MENU_STEP i, that is 58 + 32 i, and
+# the bar's middle is 2 points above).
 BAR_X = 240
 
 
 def bar_y(i):
-    return 3 * (60 + 26 * i)
+    return 3 * (56 + 32 * i)
 
 
 def xmouse(display, pid, *words):
@@ -766,6 +769,27 @@ def mouse(args, work, display, shots):
         xmouse(display, pid, "click", "3")
         ok &= check(one.wait_for(r"page: SETTINGS\n(.|\n)*page: MAIN\n", 10) is not None,
                     "another right click goes back to the first page")
+        # The first page has six rows and shows five. From SETTINGS, two downs choose EXIT and the rows move up by one;
+        # an up chooses MODS, now the fourth bar. A click on the fourth bar opens MODS.
+        for k in ("Down", "Down", "Up"):
+            xmouse(display, pid, "key", k)
+            time.sleep(0.8)
+        move_to(display, pid, BAR_X, bar_y(3))
+        xmouse(display, pid, "click", "1")
+        ok &= check(one.wait_for(r"start screen page: MODS\n", 10) is not None,
+                    "the keys scroll the first page, and a click on its fourth bar opens MODS")
+        xmouse(display, pid, "click", "3")
+        ok &= check(one.wait_for(r"page: MODS\n(.|\n)*page: MAIN\n", 10) is not None, "a right click goes back")
+        # A notch of the wheel down moves the rows up by one: the first bar is MULTIPLAYER.
+        move_to(display, pid, BAR_X, bar_y(0))
+        xmouse(display, pid, "click", "5")
+        time.sleep(1.0)
+        xmouse(display, pid, "click", "1")
+        ok &= check(one.wait_for(r"start screen page: MULTIPLAYER\n", 10) is not None,
+                    "the wheel scrolls the first page, and a click on its first bar opens MULTIPLAYER")
+        xmouse(display, pid, "click", "3")
+        ok &= check(one.wait_for(r"page: MULTIPLAYER\n(.|\n)*page: MAIN\n", 10) is not None,
+                    "a right click goes back")
         # LEVEL EDITOR, EDIT LEVEL, five notches of the wheel, and the third bar shown: Hub 8 (level 7).
         move_to(display, pid, BAR_X, bar_y(2))
         xmouse(display, pid, "click", "1")

@@ -6,8 +6,9 @@
 extern "C" {
 #endif
 
-/* The most rows a page has. */
-#define G64_TITLE_ROWS 7
+/* The most rows the start screen draws at once. A page with more rows shows a window of them, which the launcher
+   moves (g64launcher.cpp). */
+#define G64_TITLE_ROWS 5
 /* A row's flags: grayed out, a value that left and right change, and a value that the player types (the chosen
    one shows a blinking mark). */
 #define G64_TITLE_OFF 1

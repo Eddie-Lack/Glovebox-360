@@ -660,11 +660,27 @@ typedef struct {
     int flags;
 } row_info;
 
+/* A page offers all its rows to add_row. The game draws a window of G64_TITLE_ROWS of them, from the row rowFirst
+   on (the launcher's optTop). rows holds the rows in the window; L.selected counts from its first. */
+#define ROWS_ALL 64
 static row_info rows[G64_TITLE_ROWS];
 static int rowCount;
+static int rowFirst;
+/* All the page's rows, and each one's flags. */
+static int rowAll;
+static int rowFlagsAll[ROWS_ALL];
+/* The first of all the rows whose what is rowWhat (the launcher's selectWhat), or -1. */
+static int rowWhat = -1, rowWhatAt = -1;
+/* The page that was built last. */
+static int builtPage = -1;
 
 static void add_row(int what, const char *label, const char *value, int flags, int room = 0) {
-    if (rowCount >= G64_TITLE_ROWS)
+    int at = rowAll++;
+    if (at < ROWS_ALL)
+        rowFlagsAll[at] = flags;
+    if (what == rowWhat && rowWhatAt < 0)
+        rowWhatAt = at;
+    if (at < rowFirst || rowCount >= G64_TITLE_ROWS)
         return;
     rows[rowCount].what = what;
     rows[rowCount].room = room;
@@ -749,8 +765,8 @@ static int editor_packs(int page, int *list) {
 
 /* The open games that the join page shows at once, below the code and Join. */
 #define ROOMS_SHOWN (G64_TITLE_ROWS - 2)
-/* HOST GAME and MODS can have more rows than the game draws: they show G64_TITLE_ROWS of them, from optTop on.
-   TITLE is there only while LISTED is YES, and the pack's SOLO only with a pack. */
+/* The number of rows of the long pages, before the page is built: when the page was built last, the build counts
+   them (top_max). TITLE is there only while LISTED is YES, and the pack's SOLO only with a pack. */
 static int page_rows(int page) {
     if (page == PAGE_HOST)
         return 8 + (netplay_public() ? 1 : 0) + (packChoice >= 0 ? 1 : 0);
@@ -765,13 +781,16 @@ static int page_rows(int page) {
     return 0;
 }
 
-static int scrolls(int page) {
-    return page == PAGE_MODS || page == PAGE_HOST || page == PAGE_LEVELS || page == PAGE_PACKS || page == PAGE_SAVES ||
-           page == PAGE_PLAY || page == PAGE_LOAD;
+/* The last first row of the window: the window's last row is the page's last. */
+static int top_max(int page) {
+    int n = page == builtPage ? rowAll : page_rows(page);
+    return n > G64_TITLE_ROWS ? n - G64_TITLE_ROWS : 0;
 }
 
-static int top_max(int page) {
-    return page_rows(page) > G64_TITLE_ROWS ? page_rows(page) - G64_TITLE_ROWS : 0;
+/* A page with more rows than the window scrolls. JOIN GAME keeps CODE and JOIN at the top and scrolls its open games
+   (roomTop). */
+static int scrolls(int page) {
+    return page != PAGE_JOIN && top_max(page) > 0;
 }
 
 /* The start screen's state. */
@@ -932,16 +951,23 @@ static void mod_panel(int i) {
         G64TitlePanelRow("CHOSEN", "", GREEN_MARK);
 }
 
-/* Builds the page's rows and text for the game to draw. The rows' words are in capitals, as the game writes its own
-   menu items. The page has no help lines: only the rows, their values, the room code while hosting, how the wait
-   goes, an error, and the facts about a level pack that the player is asked to take. */
-static void build_page(launcher *L) {
+/* Builds the page's rows and text for the game to draw. With adjust, it returns 0 when the window of rows had to
+   move: the page is then built again. The rows' words are in capitals, as the game writes its own menu items. The
+   page has no help lines: only the rows, their values, the room code while hosting, how the wait goes, an error,
+   and the facts about a level pack that the player is asked to take. */
+static int build_once(launcher *L, int adjust) {
     const char *room = netplay_room_code();
     int i;
 
-    rowCount = 0;
     if (L->connecting)
         L->page = PAGE_WAIT;
+    if (L->page == PAGE_JOIN)
+        L->optTop = 0;
+    rowCount = 0;
+    rowAll = 0;
+    rowFirst = L->optTop;
+    rowWhat = L->selectWhat;
+    rowWhatAt = -1;
     G64TitleLayout(1);
     switch (L->page) {
         case PAGE_MAIN:
@@ -981,23 +1007,18 @@ static void build_page(launcher *L) {
             break;
         case PAGE_PLAY: {
             /* The levels as on EDIT LEVEL. The row's room is the level's number. */
-            int v = 0;
             G64TitlePage(singleTool == NETPLAY_SINGLE_CHEATS ? "CHEATS" : "LEVEL SELECT");
-            if (L->optTop > top_max(PAGE_PLAY))
-                L->optTop = top_max(PAGE_PLAY);
             for (i = 0; i < EDITOR_LEVELS; i++)
-                if (editable(i) && v++ >= L->optTop)
+                if (editable(i))
                     add_row(R_PLAY_LEVEL, upper(netplay_level_name(i)), "", G64_TITLE_CUT, i);
             break;
         }
         case PAGE_LOAD: {
             /* Every pack, with its level. The row's room is the pack's number in packList. */
             G64TitlePage("LOAD PACK");
-            if (L->optTop > top_max(PAGE_LOAD))
-                L->optTop = top_max(PAGE_LOAD);
             if (packCount == 0)
                 add_row(R_GRAY, "NONE", "", G64_TITLE_OFF);
-            for (i = L->optTop; i < packCount; i++) {
+            for (i = 0; i < packCount; i++) {
                 int lv = packList[i].level;
                 add_row(R_LOAD_PACK, packList[i].name,
                         lv == PACK_ALL_LEVELS ? "ALL LEVELS" : lv >= 0 ? upper(netplay_level_name(lv)) : "",
@@ -1020,12 +1041,9 @@ static void build_page(launcher *L) {
             break;
         case PAGE_LEVELS: {
             /* The levels by their names. The row's room is the level's number. */
-            int v = 0;
             G64TitlePage("EDIT LEVEL");
-            if (L->optTop > top_max(PAGE_LEVELS))
-                L->optTop = top_max(PAGE_LEVELS);
             for (i = 0; i < EDITOR_LEVELS; i++)
-                if (editable(i) && v++ >= L->optTop)
+                if (editable(i))
                     add_row(R_EDIT_LEVEL, upper(netplay_level_name(i)), "", G64_TITLE_CUT, i);
             break;
         }
@@ -1035,11 +1053,9 @@ static void build_page(launcher *L) {
                editor doesn't open is gray. */
             int list[PACKS_MAX], n = editor_packs(L->page, list);
             G64TitlePage(L->page == PAGE_PACKS ? "EDIT PACK" : "MY LEVELS");
-            if (L->optTop > top_max(L->page))
-                L->optTop = top_max(L->page);
             if (n == 0)
                 add_row(R_GRAY, "NONE", "", G64_TITLE_OFF);
-            for (i = L->optTop; i < n; i++) {
+            for (i = 0; i < n; i++) {
                 int lv = packList[list[i]].level;
                 add_row(R_EDIT_PACK, packList[list[i]].name, lv >= 0 ? upper(netplay_level_name(lv)) : "",
                         G64_TITLE_CUT | ((lv < 0 && lv != PACK_ALL_LEVELS) || editable(lv) ? 0 : G64_TITLE_OFF),
@@ -1057,17 +1073,12 @@ static void build_page(launcher *L) {
             add_row(R_SOUND, "SOUND", "", 0);
             break;
         case PAGE_MODS: {
-            int v = 0;
             G64TitlePage("MODS");
-            if (L->optTop > top_max(PAGE_MODS))
-                L->optTop = top_max(PAGE_MODS);
             /* NONE and each pack. The row's room is the pack's number, -1 for none. */
-            if (v++ >= L->optTop)
-                add_row(R_MOD, "NONE", "", 0, -1);
+            add_row(R_MOD, "NONE", "", 0, -1);
             for (i = 0; i < packCount; i++)
-                if (v++ >= L->optTop)
-                    /* A checked pack's row keeps its result: the letters get smaller instead of the cut. */
-                    add_row(R_MOD, packList[i].name, packList[i].check, packList[i].check[0] ? 0 : G64_TITLE_CUT, i);
+                /* A checked pack's row keeps its result: the letters get smaller instead of the cut. */
+                add_row(R_MOD, packList[i].name, packList[i].check, packList[i].check[0] ? 0 : G64_TITLE_CUT, i);
             {
                 /* A test: G64_LAUNCHER_LOG=1 prints the list of packs when it changes. */
                 static char said[1200];
@@ -1127,17 +1138,9 @@ static void build_page(launcher *L) {
         }
         case PAGE_HOST: {
             char n[8];
-            int v = 0;
             snprintf(n, sizeof n, "%d", L->wanted);
             G64TitlePage("HOST GAME");
-            if (L->optTop > top_max(PAGE_HOST))
-                L->optTop = top_max(PAGE_HOST);
-            /* The rows before optTop aren't shown. */
-#define ROW(...)                   \
-    do {                           \
-        if (v++ >= L->optTop)      \
-            add_row(__VA_ARGS__);  \
-    } while (0)
+#define ROW(...) add_row(__VA_ARGS__)
             /* The bars in the order of their use: what most hosts set, START, then the game's rules. */
             ROW(R_PLAYERS, "PLAYERS", n, G64_TITLE_ARROWS);
             /* The level the game starts in, by the names of the list of players. */
@@ -1245,6 +1248,24 @@ static void build_page(launcher *L) {
             }
             break;
     }
+    builtPage = L->page;
+
+    /* The window stays inside the page. The row that selectWhat asks for comes into it when it's outside. */
+    if (adjust) {
+        int top = rowFirst, seen = 0;
+        for (i = 0; i < rowCount && L->selectWhat >= 0; i++)
+            seen |= rows[i].what == L->selectWhat;
+        if (L->selectWhat >= 0 && !seen && rowWhatAt >= 0)
+            top = rowWhatAt < rowFirst ? rowWhatAt : rowWhatAt - (G64_TITLE_ROWS - 1);
+        if (top > top_max(L->page))
+            top = top_max(L->page);
+        if (top < 0)
+            top = 0;
+        if (top != rowFirst) {
+            L->optTop = top;
+            return 0;
+        }
+    }
 
     if (L->selectWhat >= 0) {
         for (i = 0; i < rowCount; i++)
@@ -1342,6 +1363,19 @@ static void build_page(launcher *L) {
     if (L->error[0])
         note(L->error, RED);
     G64TitleColors(color_word(G64_MODEL_GLOVE), color_word(G64_MODEL_BALL));
+    return 1;
+}
+
+/* Builds the page. When its window of rows moves, the page is built again. */
+static void build_page(launcher *L) {
+    if (!build_once(L, 1))
+        build_once(L, 0);
+}
+
+/* Chooses the page's row at (counted among all its rows), with the window around it. */
+static void show_row(launcher *L, int at) {
+    L->optTop = at > G64_TITLE_ROWS - 1 ? at - (G64_TITLE_ROWS - 1) : 0;
+    L->selected = at - L->optTop;
 }
 
 /* Chooses a pack (-1: none) for HOST GAME. The pack is read at once: a pack that doesn't load says why, and isn't
@@ -1370,8 +1404,7 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
 static void mods_show(launcher *L, int i) {
     L->page = PAGE_MODS;
     L->deleteAsk = 0;
-    L->optTop = i + 1 - (G64_TITLE_ROWS - 1) > 0 ? i + 1 - (G64_TITLE_ROWS - 1) : 0;
-    L->selected = i + 1 - L->optTop;
+    show_row(L, i + 1);
 }
 
 /* MODS's CHECK on pack i: the checks a host runs before it offers a pack. */
@@ -1951,51 +1984,21 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 move = 0;
             }
         }
-        /* On the options page and HOST GAME, moving past the first or last shown row shows the one before or after.
-           Past the very
-           first or last row, the choice goes round to the other end. */
-        if (move != 0 && scrolls(L.page) && rowCount > 0) {
-            int i, more = 0;
-            for (i = L.selected + move; i >= 0 && i < rowCount; i += move)
-                if (!(rows[i].flags & G64_TITLE_OFF)) {
-                    more = 1;
-                    break;
-                }
-            if (!more) {
-                if (move > 0 && L.optTop < top_max(L.page)) {
-                    /* A gray row isn't chosen: the page goes on to the row after it. */
-                    do {
-                        L.optTop++;
-                        build_page(&L);
-                    } while (rowCount > 0 && (rows[rowCount - 1].flags & G64_TITLE_OFF) &&
-                             L.optTop < top_max(L.page));
-                    L.selected = rowCount - 1;
-                } else if (move < 0 && L.optTop > 0) {
-                    do {
-                        L.optTop--;
-                        build_page(&L);
-                    } while (rowCount > 0 && (rows[0].flags & G64_TITLE_OFF) && L.optTop > 0);
-                    L.selected = 0;
-                } else if (move > 0) {
-                    L.optTop = 0;
-                    L.selected = 0;
-                } else {
-                    L.optTop = top_max(L.page);
-                    L.selected = rowCount - 1;
-                }
-                move = 0;
-                build_page(&L);
-            }
-        }
-        /* Up and down skip rows that are grayed out. */
-        if (move != 0 && rowCount > 0) {
-            int i, s = L.selected;
-            for (i = 0; i < rowCount; i++) {
-                s = (s + move + rowCount) % rowCount;
-                if (!(rows[s].flags & G64_TITLE_OFF))
+        /* Up and down go to the next row that isn't grayed out. Past the first or last row, the choice goes round to
+           the other end. The window of rows follows the choice. */
+        if (move != 0 && rowCount > 0 && rowAll > 0) {
+            int i, s = rowFirst + L.selected;
+            for (i = 0; i < rowAll; i++) {
+                s = (s + move + rowAll) % rowAll;
+                if (s >= ROWS_ALL || !(rowFlagsAll[s] & G64_TITLE_OFF))
                     break;
             }
-            L.selected = s;
+            if (s < L.optTop)
+                L.optTop = s;
+            else if (s >= L.optTop + G64_TITLE_ROWS)
+                L.optTop = s - (G64_TITLE_ROWS - 1);
+            L.selected = s - L.optTop;
+            build_page(&L);
         }
         what = rowCount > 0 ? rows[L.selected].what : -1;
 
@@ -2269,8 +2272,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     singleTool = what == R_CHEATS ? NETPLAY_SINGLE_CHEATS : NETPLAY_SINGLE_LEVELS;
                     netplay_save_files(L.files);
                     L.page = PAGE_FILES;
-                    L.optTop = 0;
-                    L.selected = last >= 0 && L.files[last].used ? last : 0;
+                    show_row(&L, last >= 0 && L.files[last].used ? last : 0);
                     L.error[0] = 0;
                     break;
                 }

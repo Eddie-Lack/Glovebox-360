@@ -148,6 +148,9 @@ static const char logoName[] = "G64COOPDX";
    (5 to 7), the player's glove (8) and ball (9). The game's list holds 10 objects. */
 #define PLAYER_GLOVE 8
 #define PLAYER_BALL 9
+/* The bars: the title's four and the three more. A page draws up to G64_TITLE_ROWS of them; the others are parked
+   below the picture. */
+#define TITLE_BARS 7
 /* Where the bars stand, in the title screen's world: their middle is at x 185 (MID) of the picture. The player's
    glove and ball turn at the right of them. */
 #define BAR_X -31.0f
@@ -167,6 +170,13 @@ static const char logoName[] = "G64COOPDX";
 #define MENU_GLOVE_X -110.0f
 #define MENU_GLOVE_Y 62.0f
 #define MENU_BAR_SCALE 1.0f
+/* The rows in the menu's layout, as row_layout gives them: the first row's place, the distance from one row's middle
+   to the next, the bars' height and the letters' size. Five rows (G64_TITLE_ROWS) leave a clear gap between two bars
+   and end above the notes. */
+#define MENU_TOP 58.0f
+#define MENU_STEP 32.0f
+#define MENU_SIZE 0.62f
+#define MENU_TEXT 0.66f
 #define BAR_STEP (1.0f / 0.687f)
 /* The panels at the right: their left and right ends, and the bottom of the last one. */
 #define PANEL_X0 166
@@ -370,7 +380,7 @@ s32 G64TitleOutline(Actor *a) {
     s32 i;
     if (!page.on || a == NULL || !barsMade)
         return 0;
-    for (i = 0; i < G64_TITLE_ROWS; i++)
+    for (i = 0; i < TITLE_BARS; i++)
         if (a == bar(i))
             return 1;
     return 0;
@@ -394,8 +404,8 @@ u32 G64TitleModelWord(Actor *a, s32 *kind) {
 
 /* The layout of the rows: up to four as large as the title's, more as smaller bars. step is the distance from one
    row's middle to the next. size is the bars' height: a bar is about 31 points high at size 1, with a tenth less for
-   a row that isn't chosen. text is the letters' size, which leaves room in the bar above and below them. Seven rows
-   (G64_TITLE_ROWS) end above y 226, where the notes end. */
+   a row that isn't chosen. text is the letters' size, which leaves room in the bar above and below them. Five rows
+   (G64_TITLE_ROWS) end above y 226, where the notes end. The menu's layout has its own (MENU_TOP). */
 static void row_layout(s32 count, f32 *top, f32 *step, f32 *size, f32 *textSize) {
     if (count <= 4) {
         *top = 58.0f;
@@ -645,10 +655,10 @@ s32 G64TitleMenu(void) {
             text(14, 12, 0xFFFFFF, 255, 1.0f, 0, "GLOVER", 0);
         }
         panels_text();
-        top = 62.0f;
-        step = 26.0f;
-        size = 0.7f;
-        textSize = 0.62f;
+        top = MENU_TOP;
+        step = MENU_STEP;
+        size = MENU_SIZE;
+        textSize = MENU_TEXT;
     } else {
         for (i = 0; logoName[i] != 0; i++) {
             char letter[2] = {logoName[i], 0};
@@ -660,10 +670,13 @@ s32 G64TitleMenu(void) {
         }
     }
     flatCount = 0;
-    for (i = 0; i < G64_TITLE_ROWS; i++) {
+    for (i = 0; i < TITLE_BARS; i++) {
         Actor *b = bar(i);
-        if (i >= page.count) {
+        if (i >= page.count || i >= G64_TITLE_ROWS) {
             b->pos.y = -1000.0f; /* below the picture */
+            /* The start screen's own bars past the window aren't drawn at all. */
+            if (i >= G64_TITLE_ROWS)
+                b->alpha = 0;
             continue;
         }
         {

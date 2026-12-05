@@ -39,7 +39,9 @@ camera. It's a test build: see "Limits" below.
 
 ### The menu
 
-The start screen is a menu drawn with the game's own bars and letters. The bars (its rows) are down the left. A
+The start screen is a menu drawn with the game's own bars and letters. The bars (its rows) are down the left. The
+screen shows up to five bars. A page with more scrolls: the bars follow your choice as Up and Down move past the
+first or the last bar shown, and past the page's very first or last bar the choice goes round to the other end. A
 panel at the right shows your player and other facts about the page. A level of the game plays behind each page, and
 its name is at the top right. The game's menu theme plays.
 
@@ -76,7 +78,7 @@ The mouse works too:
 | Move over a bar | Chooses the bar |
 | Left click | Presses the bar. On a bar with - and +, a click left of its text is -, and right of it is + |
 | Right click | Goes back, as B does |
-| Wheel | Scrolls a long list: EDIT LEVEL, MODS, HOST GAME, the open games on JOIN GAME |
+| Wheel | Scrolls a page with more than five bars, such as the first page, EDIT LEVEL, MODS, HOST GAME and the open games on JOIN GAME |
 
 While you use the mouse, the game's pointer, the glove beside the chosen bar, follows it, and its fingertip is the
 mouse. A key or the controller sends the pointer back to the bar. The system's pointer is hidden on the start screen,
@@ -256,8 +258,8 @@ level it replaces. A pack may also hold a script ([scripts.md](scripts.md)).
 On the start screen, **HOST GAME** has a **PACK** bar: Left and Right step through the packs the program finds and
 none (`-`). It finds each folder with a `pack.txt` in `packs` next to the program, in `packs` in the folder you
 started it in, and the packs it kept from hosts. A pack that doesn't load says why and isn't chosen. The start
-screen keeps the choice for next time. HOST GAME has more bars than the screen shows at once: Up and Down move past
-the first or the last to show the others.
+screen keeps the choice for next time. HOST GAME has more bars than the screen shows at once
+([The menu](#the-menu)).
 **MODS** on the first page lists the same packs. A on **NONE** takes the choice away. A on a pack opens its page.
 
 ### A pack's page
