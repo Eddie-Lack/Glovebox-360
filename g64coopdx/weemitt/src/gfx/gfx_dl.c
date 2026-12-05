@@ -136,6 +136,7 @@ static struct {
     int texPairs;
     u32 texFrom[8];
     u32 texTo[8];
+    int outline;        /* g64coopdx: the triangles belong to a start screen bar, outlined in black (G_NOOP, below) */
 } rsp;
 
 /* ---- Addresses and memory. */
@@ -537,6 +538,34 @@ void gfx_set_back_faces(int on) {
     backFaces = on != 0;
 }
 
+/* g64coopdx: a start screen bar's outline. The triangle is drawn four times in black below the bar, one N64 point
+   to the left, the right, up and down, as the bars' texts are outlined (g64title.c). Clip space spans the 320 by 240
+   points of the screen, and the view's widening divides x. */
+static void outline_copies(const GfxVertex *poly, int n, int wide) {
+    static const float dir[4][2] = {{-1.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, -1.0f}, {0.0f, 1.0f}};
+    static const int corner[6] = {0, 1, 2, 0, 2, 3};
+    GfxVertex v[24];
+    int count = 0;
+    int d;
+    int k;
+
+    for (d = 0; d < 4; d++) {
+        float dx = dir[d][0] * 2.0f / SCREEN_W / wideK;
+        float dy = dir[d][1] * 2.0f / SCREEN_H;
+        for (k = 0; k < (n == 4 ? 6 : 3); k++) {
+            v[count] = poly[corner[k]];
+            v[count].x += dx * v[count].w;
+            v[count].y += dy * v[count].w;
+            count++;
+        }
+    }
+    gfx_render_outline(1);
+    if (gfx_prepare(GFX_PRIM_TRIANGLE, 0, NULL, NULL, wide)) {
+        gfx_add_vertices(v, count);
+    }
+    gfx_render_outline(0);
+}
+
 static void triangle(int i0, int i1, int i2) {
     const GfxVertex *a;
     int back = 0;
@@ -579,6 +608,9 @@ static void triangle(int i0, int i1, int i2) {
             }
             back = 1;
         }
+    }
+    if (rsp.outline) {
+        outline_copies(poly, n, rsp.vtx[i0].wide);
     }
     if (back) {
         gfx_render_back(1);
@@ -1173,6 +1205,16 @@ static void command(u32 op, u32 w0, u32 w1) {
                 }
             } else if ((w0 & 0xFFFFFF) == 3) {
                 rsp.texPairs = 0;
+            } else if ((w0 & 0xFFFFFF) == 4) {
+                /* 4: a start screen bar, outlined in black (src/game/object.c). A second word of 1 starts it, 0 ends
+                   it. A layer's draw and the recording passes draw no outline. */
+                if (w1 == 1 && !rsp.outline && !rsp.dry && !gfxLayer.on) {
+                    rsp.outline = 1;
+                    gfx_render_outline(0);
+                } else if (w1 == 0 && rsp.outline) {
+                    rsp.outline = 0;
+                    gfx_render_outline_end();
+                }
             } else if ((w1 >> 24) == 0x67) {
                 rsp.tinted = (w1 & 0xFFFFFF) != 0;
                 rsp.tint[0] = ((w1 >> 16) & 0xFF) / 255.0f;
@@ -1301,6 +1343,7 @@ void gfx_dl_begin_frame(void) {
     rsp.numLights = 0;
     rsp.tinted = 0;
     rsp.texPairs = 0;
+    rsp.outline = 0;
     memset(rsp.lights, 0, sizeof(rsp.lights));
     for (i = 0; i < 8; i++) {
         rsp.lights[i].z = 1.0f;

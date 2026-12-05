@@ -63,6 +63,7 @@ typedef struct ProgramKey {
     u8 forceBlend; /* the last cycle blends; otherwise it passes its P input */
     u8 layer;      /* LAYER_ */
     u8 back;       /* a back face of the Forge's back sides: see-through, premultiplied (BACK_FACE_ALPHA) */
+    u8 outline;    /* g64coopdx: a copy of a start screen bar's triangle in black, for its outline (gfx_render_outline) */
 } ProgramKey;
 
 /* g64coopdx: how much of a back face shows with the Forge's back sides on (gfx_set_back_faces): the rest is what
@@ -146,6 +147,10 @@ static struct {
     /* The Forge's back sides (gfx_render_back): the back faces' draws wait here, and go into the frame before the next
        depth clear and at the frame's end. Their state indexes backStates. */
     int back;        /* the triangles now are back faces */
+    /* g64coopdx: the start screen bars' outline (gfx_render_outline). While hold is 1, the draws wait with the back
+       faces' draws, and gfx_render_outline_end puts them in the frame after the black copies. */
+    int outline;     /* the triangles now are black copies */
+    int hold;
     GfxVertex *backVerts;
     int backVertCount, backVertCap;
     DrawState *backStates;
@@ -532,6 +537,10 @@ static void make_fragment_shader(Str *s, const ProgramKey *k) {
             put(s, "    fragColor.rgb *= %.3f;\n", BACK_FACE_ALPHA);
         }
     }
+    if (k->outline) {
+        /* The black copy keeps the surface's alpha, its alpha test and its blending. */
+        put(s, "    fragColor.rgb = vec3(0.0);\n");
+    }
     if (k->layer != LAYER_NONE) {
         int memRead = k->mode != MODE_COPY && k->mode != MODE_FILL && k->forceBlend && (p == BL_MEM || m == BL_MEM);
         int dst = DST_ZERO;
@@ -691,6 +700,7 @@ static int build_state(DrawState *ds, int kind, int tile, const GfxTexDesc *dire
     }
     key.layer = gfxLayer.on ? LAYER_COLOR : LAYER_NONE;
     key.back = R.back && kind == GFX_PRIM_TRIANGLE && key.mode != MODE_COPY && key.mode != MODE_FILL;
+    key.outline = R.outline && kind == GFX_PRIM_TRIANGLE && key.mode != MODE_COPY && key.mode != MODE_FILL;
 
     /* Textures. A tile with nothing loaded samples white. */
     for (i = 0; i < 2; i++) {
@@ -772,6 +782,9 @@ static int build_state(DrawState *ds, int kind, int tile, const GfxTexDesc *dire
             ds->dstFactor = DST_ONE_MINUS_SRC_ALPHA;
         }
     }
+    if (key.outline) {
+        ds->depthWrite = 0;
+    }
     memcpy(ds->scissor, rdp->scissor, sizeof(ds->scissor));
     ds->wide = (u8)wide;
     return 1;
@@ -799,6 +812,12 @@ static int push_cmd(int type) {
 
 void gfx_render_back(int on) {
     R.back = on != 0;
+}
+
+void gfx_render_outline(int on) {
+    R.outline = on != 0;
+    R.hold = 1;
+    R.dirty = 1;
 }
 
 /* A back face's draw state, at the end of the waiting back faces' draws. */
@@ -861,7 +880,7 @@ int gfx_prepare(int kind, int tile, const GfxTexDesc *direct, const GfxSampler *
     if (gfxLayer.on && !(gfxLayer.kind & gfxLayer.mask)) {
         return 0;
     }
-    if (R.back) {
+    if ((R.back || R.hold) && !R.outline) {
         return direct == NULL && prepare_back(kind, tile, wide);
     }
     if (!R.dirty && direct == NULL && kind == R.lastKind && tile == R.lastTile && wide == R.lastWide
@@ -893,7 +912,7 @@ int gfx_prepare(int kind, int tile, const GfxTexDesc *direct, const GfxSampler *
 }
 
 void gfx_add_vertices(const GfxVertex *v, int count) {
-    if (R.back) {
+    if ((R.back || R.hold) && !R.outline) {
         if (R.backCmdCount > 0
             && grow((void **)&R.backVerts, &R.backVertCap, R.backVertCount + count, sizeof(GfxVertex))) {
             memcpy(R.backVerts + R.backVertCount, v, count * sizeof(GfxVertex));
@@ -935,6 +954,14 @@ void gfx_clear_color(const float rgba[4]) {
     R.openDraw = -1;
 }
 
+/* The held draws of a bar go into the frame, over its black copies. */
+void gfx_render_outline_end(void) {
+    R.outline = 0;
+    R.hold = 0;
+    R.dirty = 1;
+    flush_back();
+}
+
 void gfx_clear_depth(void) {
     flush_back();
     push_cmd(CMD_CLEAR_DEPTH);
@@ -959,6 +986,8 @@ void gfx_render_begin(int width, int height, float wide) {
     R.lastKind = -1;
     R.lastWide = 0;
     R.back = 0;
+    R.outline = 0;
+    R.hold = 0;
     R.backCmdCount = R.backStateCount = R.backVertCount = 0;
     R.seed = (float)(((int)R.seed + 1) & 1023);
     memset(&gfxStats, 0, sizeof(gfxStats));

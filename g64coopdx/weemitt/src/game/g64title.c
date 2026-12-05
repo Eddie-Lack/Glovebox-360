@@ -365,6 +365,17 @@ s32 G64TitleDepth(Actor *a) {
     return page.on && barsMade && a != NULL && a == foregroundObjects[PLAYER_GLOVE];
 }
 
+/* 1 for a bar of the start screen's menu: the renderer draws a black outline around it (object.c, gfx_dl.c). */
+s32 G64TitleOutline(Actor *a) {
+    s32 i;
+    if (!page.on || a == NULL || !barsMade)
+        return 0;
+    for (i = 0; i < G64_TITLE_ROWS; i++)
+        if (a == bar(i))
+            return 1;
+    return 0;
+}
+
 /* The player's chosen model for the glove or the ball on the start screen: their color word, which holds the
    model's number (g64models.h), or 0 for another actor. *kind says which. */
 u32 G64TitleModelWord(Actor *a, s32 *kind) {
