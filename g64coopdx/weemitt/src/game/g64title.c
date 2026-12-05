@@ -173,10 +173,12 @@ static const char logoName[] = "G64COOPDX";
 /* The rows in the menu's layout, as row_layout gives them: the first row's place, the distance from one row's middle
    to the next, the bars' height and the letters' size. Five rows (G64_TITLE_ROWS) leave a clear gap between two bars
    and end above the notes. */
-#define MENU_TOP 58.0f
-#define MENU_STEP 32.0f
+#define MENU_TOP 54.0f
+#define MENU_STEP 31.0f
 #define MENU_SIZE 0.62f
 #define MENU_TEXT 0.66f
+/* The first note's place below the last row's: the bar's lower half and a little room. */
+#define MENU_NOTE_GAP 15.0f
 #define BAR_STEP (1.0f / 0.687f)
 /* The panels at the right: their left and right ends, and the bottom of the last one. */
 #define PANEL_X0 166
@@ -820,6 +822,9 @@ s32 G64TitleMenu(void) {
     /* The notes stand below the rows, across the picture: the game draws no text right of x 288. */
     {
         f32 y = page.count > 0 ? top + page.count * step - step / 2.0f + 8.0f : 60.0f;
+        /* In the menu's layout the notes start just below the last bar. */
+        if (page.menu && page.count > 0)
+            y = top + (page.count - 1) * step + MENU_NOTE_GAP;
         f32 gap = 9.0f;
         if (page.big[0] && !page.menu) {
             text(MID, (s32)y + 12, 0xFFFF60, 255, 1.3f, 0, page.big, 1);

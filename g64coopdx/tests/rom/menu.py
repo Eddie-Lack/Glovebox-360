@@ -661,13 +661,13 @@ def mods(args, work, display, shots):
 
 
 # The menu's bars in a 960x720 window (three pixels for each of the picture's points): their middle, and the middle
-# of the bar of row i of the window (g64title.c: the rows' places are MENU_TOP + MENU_STEP i, that is 58 + 32 i, and
+# of the bar of row i of the window (g64title.c: the rows' places are MENU_TOP + MENU_STEP i, that is 54 + 31 i, and
 # the bar's middle is 2 points above).
 BAR_X = 240
 
 
 def bar_y(i):
-    return 3 * (56 + 32 * i)
+    return 3 * (52 + 31 * i)
 
 
 def xmouse(display, pid, *words):

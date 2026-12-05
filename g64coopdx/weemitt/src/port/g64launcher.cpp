@@ -957,10 +957,11 @@ static void mod_panel(int i) {
    and the facts about a level pack that the player is asked to take. */
 static int build_once(launcher *L, int adjust) {
     const char *room = netplay_room_code();
-    int i;
+    int i, samePage;
 
     if (L->connecting)
         L->page = PAGE_WAIT;
+    samePage = L->page == builtPage;
     if (L->page == PAGE_JOIN)
         L->optTop = 0;
     rowCount = 0;
@@ -1262,6 +1263,9 @@ static int build_once(launcher *L, int adjust) {
         if (top < 0)
             top = 0;
         if (top != rowFirst) {
+            /* On the same page, the choice stays on its row when the window moves: a row came or went. */
+            if (samePage)
+                L->selected += rowFirst - top;
             L->optTop = top;
             return 0;
         }
