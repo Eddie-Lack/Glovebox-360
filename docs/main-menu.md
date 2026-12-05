@@ -181,9 +181,10 @@ Nothing tears a game down. The work goes in this order.
   screen's fast mode, the level seen by the online game's view (kept by the engine's address), and the state from
   before the start screen (freed after the first visit).
 - **The menu.** The first page has SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS, MODS and EXIT on the game's
-  bars, down the left. Dark glass panels at the right show the player and the friends (the players of the last
-  online game, kept in `friends.txt`), the room and its players while a game waits, and the packs on MODS. A tag at
-  the top right names the level behind the page.
+  bars, down the left. The screen shows up to five bars, with a clear gap between them. A page with more scrolls: its
+  bars follow the choice, the wheel and the mouse. Dark glass panels at the right show the player and the friends (the
+  players of the last online game, kept in `friends.txt`), the room and its players while a game waits, and the packs
+  on MODS. A tag at the top right names the level behind the page.
 - **The backgrounds.** Each page has a level: the first page Atlantis 1, SINGLEPLAYER and its pages Prehistoric 1, MULTIPLAYER and
   its pages Carnival 1, LEVEL EDITOR Pirates 3, SETTINGS Fear 1 and MODS Space 1. A level is built the first time
   its page shows: power-on, the level's start, then 240 frames without input. Its state is kept. Each frame loads it,
