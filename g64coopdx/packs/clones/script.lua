@@ -91,6 +91,7 @@ function on_join(p)
   lives[p] = LIVES
   back[p] = false
   restart[p] = false
+  from[p] = nil
 end
 
 function on_leave(p)
@@ -99,6 +100,7 @@ function on_leave(p)
   end
   remove_clones(p)
   lives[p] = nil
+  from[p] = nil
 end
 
 function on_death(p)

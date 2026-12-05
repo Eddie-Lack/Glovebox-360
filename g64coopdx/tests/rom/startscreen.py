@@ -253,7 +253,7 @@ def round_three(args, work, display):
     """A pack alone: from HOST GAME (PACK, then SOLO under START), and with --try-pack. The game starts at once in the
     pack's level. Then EXIT on the first page ends the program."""
     ok = True
-    # The packs are in name order: Clones, Flood, Garib Island. Three presses of right choose Garib Island.
+    # PACK steps through the packs in the order of their folders: Clones, Flood, then Garib Island.
     keys = ["down", "a", "a", "down", "down", "right", "right", "right", "down", "down", "a"]
     one = Program(args, work, "three-screen", display, {"G64_LAUNCHER_KEYS": ",".join(keys)}, [])
     two = Program(args, work, "three-try", display, {}, ["--try-pack", "packs/garib-island"])
