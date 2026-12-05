@@ -179,7 +179,6 @@ static const char logoName[] = "G64COOPDX";
 #define TILE_MARGIN 8.0f
 #define ARROW_ROOM 14.0f
 /* The tint of a row's value. The large font's own letters are yellow with a red edge: the tint makes them green. */
-#define VALUE_TINT 0x60FF60
 #define HERE_TINT 0xFFA01E
 static Actor *bar(s32 i) {
     return foregroundObjects[i < 4 ? i : i + 1];
@@ -410,14 +409,40 @@ static f32 drawn_width(char *s, f32 scale) {
 
 /* Draws one line of the page's text, which copy_text has already made safe. The game keeps 63 characters of a
    text. */
-static void text(s32 x, s32 y, u32 rgb, s32 alpha, f32 scale, s32 font, const char *s, s32 centre) {
+static struct Text *text(s32 x, s32 y, u32 rgb, s32 alpha, f32 scale, s32 font, const char *s, s32 centre) {
     char line[64];
     s32 n;
     for (n = 0; s[n] != 0 && n < 63; n++)
         line[n] = s[n];
     line[n] = 0;
     SetFont(font);
-    NEW_TEXT(x, y, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, alpha, scale, scale, 1, line, centre);
+    return NEW_TEXT(x, y, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, alpha, scale, scale, 1, line, centre);
+}
+
+#define FLAT_MAX G64_TITLE_ROWS
+static struct Text *flat[FLAT_MAX];
+static s32 flatCount;
+
+/* A gray bar's letters are drawn in one flat gray: a tint times the large font's yellow and red letters can't make
+   gray. ShowText asks for each text (sprite.c, g64SpriteFlat). */
+s32 G64TitleTextFlat(struct Text *t) {
+    s32 i;
+    for (i = 0; page.on && i < flatCount; i++)
+        if (flat[i] == t)
+            return 1;
+    return 0;
+}
+
+/* A bar's text in the large font with a black outline: the text, then the black text one point to each side. The
+   game draws a text added later in a frame below the ones added before it (AddText). */
+static void outlined(s32 x, s32 y, u32 rgb, s32 alpha, f32 scale, const char *s, s32 gray) {
+    struct Text *t = text(x, y, rgb, alpha, scale, 0, s, 0);
+    if (gray && flatCount < FLAT_MAX)
+        flat[flatCount++] = t;
+    text(x - 1, y, 0x000000, alpha, scale, 0, s, 0);
+    text(x + 1, y, 0x000000, alpha, scale, 0, s, 0);
+    text(x, y - 1, 0x000000, alpha, scale, 0, s, 0);
+    text(x, y + 1, 0x000000, alpha, scale, 0, s, 0);
 }
 
 /* The width of a text of either font at a scale (drawn_width). */
@@ -623,6 +648,7 @@ s32 G64TitleMenu(void) {
             text(MID, 24, 0xFFFFFF, 255, 0.8f, 0, page.heading, 1);
         }
     }
+    flatCount = 0;
     for (i = 0; i < G64_TITLE_ROWS; i++) {
         Actor *b = bar(i);
         if (i >= page.count) {
@@ -708,21 +734,21 @@ s32 G64TitleMenu(void) {
                     scale = scale * room / drawn_width(line, scale);
                 width = drawn_width(line, scale);
                 /* The game centers a text by a width that is wrong for a scale below 1 (drawn_width), so the row is
-                   placed by its left end. The game moves a centered text up by 12 points at its scale. A row's value
-                   has another color than its label: the two stay apart. */
+                   placed by its left end. The game moves a centered text up by 12 points at its scale. A row's label
+                   has a black outline and its value has none: the two are drawn apart. */
                 {
                     s32 x0 = mid - (s32)(width / 2.0f), k = (s32)strlen(page.rows[i].label) + 1;
                     if (valueOnly && !off) {
-                        text(x0, (s32)(y - scale * 12.0f), VALUE_TINT, alpha, scale, 0, line, 0);
+                        text(x0, (s32)(y - scale * 12.0f), 0xFFFFFF, alpha, scale, 0, line, 0);
                     } else if (page.rows[i].value[0] && page.rows[i].label[0] && !off && k < (s32)strlen(line)) {
                         char head[80];
                         memcpy(head, line, k);
                         head[k] = 0;
-                        text(x0, (s32)(y - scale * 12.0f), 0xFFFFFF, alpha, scale, 0, head, 0);
                         text(x0 + (s32)drawn_width(head, scale), (s32)(y - scale * 12.0f),
-                             (page.rows[i].flags & G64_TITLE_HERE) ? HERE_TINT : VALUE_TINT, alpha, scale, 0, line + k, 0);
+                             (page.rows[i].flags & G64_TITLE_HERE) ? HERE_TINT : 0xFFFFFF, alpha, scale, 0, line + k, 0);
+                        outlined(x0, (s32)(y - scale * 12.0f), 0xFFFFFF, alpha, scale, head, 0);
                     } else {
-                        text(x0, (s32)(y - scale * 12.0f), off ? 0xA0A0A0 : 0xFFFFFF, alpha, scale, 0, line, 0);
+                        outlined(x0, (s32)(y - scale * 12.0f), off ? 0x9A9A9A : 0xFFFFFF, off ? 230 : alpha, scale, line, off);
                     }
                 }
                 /* The bar's place, for the mouse. In the picture its middle is 2 points above the text's place. */
