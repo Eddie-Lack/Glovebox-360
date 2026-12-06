@@ -588,6 +588,12 @@ chaos: chaos-build
 	    > build/tests/chaos-windows.out
 	cmp build/tests/chaos.out build/tests/chaos-windows.out
 
+# The extra game modes in the window, under Xvfb: a host and a joiner through a lobby of the test's own
+# (tests/rom/chaos_window.py; needs the ROM and xdotool).
+.PHONY: chaoswindow
+chaoswindow: client server
+	python3 tests/rom/chaos_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
 # Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep
 # of tests/rom/forge.c). Four runs at a time, on Linux (needs the ROM in GLOVER_ROM).
 forgesweep: forge-build

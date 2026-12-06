@@ -38,6 +38,7 @@ import argparse
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -46,8 +47,22 @@ import json
 import struct
 import urllib.request
 
-LOBBY_PORT = 18397
-RELAY_PORT = 27397
+
+
+def free_port(kind):
+    """A port that no program on this machine holds now, for TCP (socket.SOCK_STREAM) or UDP (socket.SOCK_DGRAM)."""
+    s = socket.socket(socket.AF_INET, kind)
+    s.bind(("", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+# The test's own lobby listens on ports that are free when the test starts. With fixed ports, a second window test on
+# the same machine couldn't start its lobby: its programs then used the other test's lobby, and lost each other when
+# that test ended and stopped it.
+LOBBY_PORT = free_port(socket.SOCK_STREAM)
+RELAY_PORT = free_port(socket.SOCK_DGRAM)
 
 
 def check(ok, what):
