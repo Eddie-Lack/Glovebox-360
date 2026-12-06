@@ -760,7 +760,8 @@ static int api_first_person(lua_State *L) {
 
 /* ---- Calls for the hunter (docs/scripts.md, "Calls for the hunter"; weemitt's g64hunter.c) */
 
-void G64SetHunter(int k, int difficulty, float x, float y, float z);
+void G64SetHunter(int k, int difficulty, float x, float y, float z, int wait);
+int G64HunterGround(float x, float y, float z, float *groundY);
 int G64HunterPosition(int k, float *x, float *y, float *z);
 int G64HunterTarget(int k);
 int G64HunterTouch(int k);
@@ -775,14 +776,14 @@ static int hunter_arg(lua_State *L, int i) {
     return (int)k;
 }
 
-/* game.hunter(k, difficulty, x, y, z): hunter k, with a difficulty from 1 to 6, starts at a place. game.hunter(k)
-   takes it away. */
+/* game.hunter(k, difficulty, x, y, z, wait): hunter k, with a difficulty from 1 to 6, starts at a place and waits
+   there for wait frames, 0 (the default) to 1200. game.hunter(k) takes it away. */
 static int api_hunter(lua_State *L) {
     int k = hunter_arg(L, 1);
-    lua_Integer d;
+    lua_Integer d, wait;
     float x, y, z;
     if (lua_isnoneornil(L, 2)) {
-        G64SetHunter(k, 0, 0, 0, 0);
+        G64SetHunter(k, 0, 0, 0, 0, 0);
         return 0;
     }
     d = luaL_checkinteger(L, 2);
@@ -790,8 +791,20 @@ static int api_hunter(lua_State *L) {
     x = coord_arg(L, 3);
     y = coord_arg(L, 4);
     z = coord_arg(L, 5);
-    G64SetHunter(k, (int)d, x, y, z);
+    wait = luaL_optinteger(L, 6, 0);
+    luaL_argcheck(L, wait >= 0 && wait <= 1200, 6, "a hunter waits 0 to 1200 frames");
+    G64SetHunter(k, (int)d, x, y, z, (int)wait);
     return 0;
+}
+
+/* game.ground(x, y, z): the height of the ground under a place, or nothing with no ground under it. */
+static int api_ground(lua_State *L) {
+    float x = coord_arg(L, 1), y = coord_arg(L, 2), z = coord_arg(L, 3), gy = 0;
+    if (!G64HunterGround(x, y, z, &gy)) {
+        return 0;
+    }
+    lua_pushnumber(L, gy);
+    return 1;
 }
 
 /* game.hunter_pos(k): where hunter k is, while it is there. */
@@ -855,7 +868,8 @@ static int api_set_fog(lua_State *L) {
 static const luaL_Reg hunterApi[] = {{"hunter", api_hunter},         {"hunter_pos", api_hunter_pos},
                                      {"hunter_target", api_hunter_target}, {"hunter_touch", api_hunter_touch},
                                      {"set_out", api_set_out},       {"out", api_out},
-                                     {"set_fog", api_set_fog},       {NULL, NULL}};
+                                     {"set_fog", api_set_fog},       {"ground", api_ground},
+                                     {NULL, NULL}};
 
 static int api_log(lua_State *L);
 

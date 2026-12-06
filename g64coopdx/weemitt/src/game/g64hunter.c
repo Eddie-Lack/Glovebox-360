@@ -66,6 +66,8 @@ f32 port_cosf(f32 x);
 #define FALL 1200.0f
 /* Every STUCK_EVERY frames: a hunter that wanted to move and moved less than a quarter of it comes back on the path. */
 #define STUCK_EVERY 60
+/* The frames a hunter that can't come back on the path goes through walls. */
+#define GHOST 40
 /* How much larger than a player's glove the hunter is drawn. A glove's own scale is 0.05 (hand.c). */
 #define HUNTER_SIZE 1.4f
 #define GLOVE_SCALE 0.05f
@@ -111,6 +113,8 @@ typedef struct {
     Vec3 windowPos; /* where it was at the start of the stuck test's window */
     f32 wanted;   /* how far it wanted to move in the window */
     s32 comebacks;
+    s16 wait;     /* frames before it moves */
+    s16 ghost;    /* frames it goes straight at its target through walls (come_back) */
 } Hunter;
 
 static Hunter hunters[G64_HUNTERS];
@@ -133,9 +137,9 @@ static G64HVec *hv(Vec3 *v) {
 
 /* ---- What a script sets */
 
-void G64SetHunter(s32 k, s32 difficulty, f32 x, f32 y, f32 z) {
+void G64SetHunter(s32 k, s32 difficulty, f32 x, f32 y, f32 z, s32 wait) {
     Hunter *h;
-    if (k < 0 || k >= G64_HUNTERS || difficulty < 0 || difficulty > 6)
+    if (k < 0 || k >= G64_HUNTERS || difficulty < 0 || difficulty > 6 || wait < 0 || wait > G64_HUNTER_MAX_WAIT)
         return;
     h = &hunters[k];
     memset(h, 0, sizeof *h);
@@ -150,6 +154,7 @@ void G64SetHunter(s32 k, s32 difficulty, f32 x, f32 y, f32 z) {
     h->groundY = y;
     h->inAir = !kinds[difficulty].flies;
     h->windowPos = h->pos;
+    h->wait = (s16)wait;
 }
 
 s32 G64HunterPosition(s32 k, f32 *x, f32 *y, f32 *z) {
@@ -285,6 +290,12 @@ static s32 ground_at(f32 x, f32 y, f32 z, f32 *groundY) {
     return 1;
 }
 
+s32 G64HunterGround(f32 x, f32 y, f32 z, f32 *groundY) {
+    if (!GameBeingPlayed())
+        return 0;
+    return ground_at(x, y, z, groundY);
+}
+
 static s32 faces_block(Actor *a, const G64HVec *from, const G64HVec *to) {
     u32 k, n;
     if (a->inst == NULL || a->inst->obj == NULL || a->inst->obj->mesh == NULL || a->faces == NULL)
@@ -333,16 +344,49 @@ static void face(Hunter *h, f32 dx, f32 dz) {
         h->yaw = atan2(dx, dz);
 }
 
-/* The hunter comes back on its target's path, delay frames behind the target, or at the path's oldest place. */
+/* The least distance across the ground (x and z) from a place to a glove in play, or -1 with none in play. */
+static f32 nearest_glove(const Vec3 *at) {
+    s32 p;
+    f32 best = -1.0f;
+    for (p = 0; p < G64_MAX_PLAYERS; p++) {
+        Actor *g;
+        f32 d;
+        if (!in_play(p))
+            continue;
+        g = G64PlayerGlove(p);
+        d = g64h_dist2d(hv(&g->pos), hv((Vec3 *)at));
+        if (best < 0.0f || d < best)
+            best = d;
+    }
+    return best;
+}
+
+/* The hunter comes back on its target's path, at least delay frames behind the target. It never comes nearer to a
+   glove in play than it was: it takes the newest place of the path that is as far from every glove as it is. With
+   no such place it goes straight at its target through walls for GHOST frames, at its speed on the path, then falls
+   to the ground. */
 static void come_back(Hunter *h) {
-    s32 p = h->target, at;
+    s32 p = h->target, at, oldest;
+    f32 keep;
     Vec3 *ring;
+    h->comebacks++;
+    h->windowPos = h->pos;
+    h->wanted = 0.0f;
     if (p < 0 || trail[p] == NULL || trailLen[p] == 0)
         return;
     ring = trail[p];
-    at = trailLen[p] - 1 - kinds[h->kind].delay - 20;
-    if (at < g64h_oldest(TRAIL, trailLen[p]))
-        at = g64h_oldest(TRAIL, trailLen[p]);
+    keep = nearest_glove(&h->pos);
+    oldest = g64h_oldest(TRAIL, trailLen[p]);
+    for (at = trailLen[p] - 1 - kinds[h->kind].delay - 20; at >= oldest; at--)
+        if (nearest_glove(&ring[at % TRAIL]) >= keep)
+            break;
+    if (at < oldest || at < 0) {
+        h->ghost = GHOST;
+        h->inAir = 0;
+        h->onPath = 0;
+        h->vel.x = h->vel.y = h->vel.z = 0.0f;
+        return;
+    }
     h->pos = ring[at % TRAIL];
     h->groundY = h->pos.y;
     h->cursor = at;
@@ -352,8 +396,6 @@ static void come_back(Hunter *h) {
     h->mode = MODE_TRAIL;
     h->vel.x = h->vel.y = h->vel.z = 0.0f;
     h->windowPos = h->pos;
-    h->wanted = 0.0f;
-    h->comebacks++;
 }
 
 /* A jump or a fall: gravity, a little steering toward the goal, and a landing on the ground. */
@@ -512,9 +554,39 @@ static void step_hunter(s32 k) {
         h->sees = 0;
     }
     h->moving = 0;
+    if (h->wait > 0) {
+        /* It waits where it came out, and looks at its target. */
+        h->wait--;
+        if (h->inAir)
+            air_step(h, NULL);
+        if (target >= 0)
+            face(h, places[target].x - h->pos.x, places[target].z - h->pos.z);
+        h->windowPos = h->pos;
+        h->wanted = 0.0f;
+        return;
+    }
     if (target < 0) {
         if (h->inAir)
             air_step(h, NULL);
+        return;
+    }
+    if (h->ghost > 0) {
+        G64HVec goal = places[target];
+        g64h_toward(hv(&h->pos), &goal, kd->flies ? kd->directSpeed : kd->trailSpeed, 0);
+        face(h, h->pos.x - before.x, h->pos.z - before.z);
+        h->moving = 1;
+        if (--h->ghost == 0) {
+            /* It falls to the ground under it. Over no ground, or ground too far down, it goes on through walls. */
+            f32 gy;
+            if (ground_at(h->pos.x, h->pos.y, h->pos.z, &gy) && h->pos.y - gy <= DROP) {
+                h->inAir = 1;
+                h->groundY = gy;
+            } else {
+                h->ghost = GHOST;
+            }
+        }
+        h->windowPos = h->pos;
+        h->wanted = 0.0f;
         return;
     }
     if (kd->flies) {
@@ -718,7 +790,11 @@ u32 G64HunterTint(Actor *a) {
 #define EYE_UP 17.0f
 #define EYE_FORWARD 6.0f
 #define EYE_SIDE 3.5f
-#define EYE_SIZE 1.4f
+#define EYE_SIZE 0.8f
+/* Nearer to the camera than EYE_NEAR, an eye isn't drawn: the camera is in the hunter, as in first person at a catch.
+   Nearer than EYE_FULL, an eye shrinks with the distance: it never looks larger than it does at EYE_FULL. */
+#define EYE_NEAR 70.0f
+#define EYE_FULL 300.0f
 
 static void make_eyes(void) {
     static const s16 corner[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
@@ -764,9 +840,15 @@ void G64HunterDraw(void) {
             f32 ex = h->pos.x + (s * EYE_FORWARD + c * EYE_SIDE * side) * HUNTER_SIZE;
             f32 ey = h->pos.y + EYE_UP * HUNTER_SIZE;
             f32 ez = h->pos.z + (c * EYE_FORWARD - s * EYE_SIDE * side) * HUNTER_SIZE;
-            f32 sc = EYE_SIZE * HUNTER_SIZE / 100.0f;
+            f32 sc = EYE_SIZE * HUNTER_SIZE / 100.0f, ty;
             tx = camera.pos.x - ex;
+            ty = camera.pos.y - ey;
             tz = camera.pos.z - ez;
+            d = g64h_sqrt(tx * tx + ty * ty + tz * tz);
+            if (d < EYE_NEAR)
+                continue;
+            if (d < EYE_FULL)
+                sc *= d / EYE_FULL;
             d = g64h_sqrt(tx * tx + tz * tz);
             if (d < 0.01f)
                 continue;
@@ -851,6 +933,8 @@ u32 G64HunterHash(void) {
         MIX(hu->pathGen);
         MIX(hu->frames);
         MIX(hu->comebacks);
+        MIX(hu->wait);
+        MIX(hu->ghost);
         MIXF(hu->pos.x);
         MIXF(hu->pos.y);
         MIXF(hu->pos.z);

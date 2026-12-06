@@ -106,14 +106,12 @@ static void check(int ok, const char *what) {
     failed |= !ok;
 }
 
-/* Player 0 stands. Player 1 steps left and right, so the other machine's guesses about them are sometimes wrong and
-   the games go back and run frames again. The steps drift: the glove moves away from the start, and the hunter comes
-   out. From frame stillFrom, player 1's stick only moves a little inside the game's dead zone: the glove stays
-   still, but the guesses are still wrong at times. */
-static uint32_t stillFrom = 900;
+/* Both players stand at the level's start. Player 1's stick moves a little inside the game's dead zone: the glove
+   stays still, but the other machine's guesses about it are sometimes wrong, and the games go back and run frames
+   again. */
 static rb_input controller(int p, uint32_t f) {
     rb_input in;
-    int step = f < stillFrom ? 50 : 3;
+    int step = 3;
     memset(&in, 0, sizeof in);
     in.present = 1;
     if (p == 1)
@@ -277,11 +275,29 @@ static const char countLines[] =
     "end\n"
     "local testStart = game.to_start\n"
     "game.to_start = function(p) local r = testStart(p); if r then testStarts = testStarts + 1 end; return r end\n"
+    "testSpawnAt, testSpawnDist, testHold, testSawCaught, testSawCount = -1, -1, -1, 0, 0\n"
+    "local testShow = game.show\n"
+    "game.show = function(p, text, ...)\n"
+    "  if string.find(text, 'Caught ', 1, true) then testSawCaught = 1 end\n"
+    "  if string.find(text, 'Runs in ', 1, true) then testSawCount = 1 end\n"
+    "  return testShow(p, text, ...)\n"
+    "end\n"
     "local testHunter = game.hunter\n"
     "game.hunter = function(k, ...)\n"
     "  if select('#', ...) == 0 and game.hunter_pos(k) then\n"
     "    testRemoved = testRemoved + 1\n"
     "    if testRoundEnd < 0 then testRoundEnd = game.frame() end\n"
+    "  end\n"
+    "  local d, x, y, z, wait = ...\n"
+    "  if d and testSpawnAt < 0 then\n"
+    "    testSpawnAt, testHold = game.frame(), wait or 0\n"
+    "    for p = 0, 15 do\n"
+    "      if game.has_player(p) then\n"
+    "        local px, py, pz = game.pos(p)\n"
+    "        local dd = math.sqrt((x - px) ^ 2 + (z - pz) ^ 2)\n"
+    "        if testSpawnDist < 0 or dd < testSpawnDist then testSpawnDist = dd end\n"
+    "      end\n"
+    "    end\n"
     "  end\n"
     "  testHunter(k, ...)\n"
     "end\n"
@@ -330,6 +346,26 @@ static void hashed(const char *name) {
     check(ok && again > 0, text);
 }
 
+/* Each difficulty's fastest step across the ground, in units a frame (g64hunter.c's kinds), and the touch's reach. */
+static const double fastest[8] = {0, 5.25, 7.0, 7.0, 8.75, 8.75, 3.85, 8.75};
+#define TOUCH 30.0
+/* About 10 seconds of a glove's run (7 units a frame). */
+#define FAR_ENOUGH 1400.0
+
+/* The fair start: the hunter came out at least FAR_ENOUGH from every glove, waited 5 seconds or more, and caught
+   nobody before it could have run to them. */
+static void fair_start(const char *name, int which) {
+    char text[400];
+    double at = G64LuaGlobal("testSpawnAt"), dist = G64LuaGlobal("testSpawnDist"), hold = G64LuaGlobal("testHold");
+    double first = G64LuaGlobal("testFirstOut");
+    double soonest = at + hold + (dist - TOUCH) / fastest[which];
+    snprintf(text, sizeof text,
+             "%s: the hunter comes out at frame %.0f, %.0f from the nearest glove, and waits %.0f frames; standing "
+             "gloves are caught from frame %.0f, not before %.0f",
+             name, at, dist, hold, first, soonest);
+    check(at > 0 && dist >= FAR_ENOUGH && hold >= 100 && first >= soonest, text);
+}
+
 static void hunt(Engine *e, const void *boot, int which) {
     unsigned long long frames = 0;
     unsigned long romSize = 0;
@@ -347,7 +383,7 @@ static void hunt(Engine *e, const void *boot, int which) {
             ok &= in_game(p) && G64FirstPerson() == 2;
         check(ok, "Horror: both games are in First Person (Steady)");
     }
-    for (frames = 300; frames < 2400 && G64LuaGlobal("testRoundEnd") < 0; frames += 100) {
+    for (frames = 300; frames < 4000 && G64LuaGlobal("testRoundEnd") < 0; frames += 100) {
         run(100);
         in_game(0);
         if (getenv("HUNTER_DEBUG")) {
@@ -362,22 +398,46 @@ static void hunt(Engine *e, const void *boot, int which) {
         }
     }
     hashed(name);
+    fair_start(name, which);
     run(60);
     in_game(0);
     snprintf(text, sizeof text,
              "%s: the hunter comes out at frame %.0f; the first catch at %.0f puts a player out, whose glove moves "
              "%.1f while out; the hunter never chases a player who is out (%.0f); the round ends at %.0f, and %.0f "
-             "starts of the level follow; text [%s]",
+             "starts of the level follow; the screen showed Caught (%.0f) and the countdown (%.0f); text [%s]",
              name, G64LuaGlobal("testFirstSeen"), G64LuaGlobal("testFirstOut"), G64LuaGlobal("testOutMoved"),
-             G64LuaGlobal("testBad"), G64LuaGlobal("testRoundEnd"), G64LuaGlobal("testStarts"), G64LuaShown(0));
+             G64LuaGlobal("testBad"), G64LuaGlobal("testRoundEnd"), G64LuaGlobal("testStarts"),
+             G64LuaGlobal("testSawCaught"), G64LuaGlobal("testSawCount"), G64LuaShown(0));
     check(G64LuaGlobal("testFirstSeen") > 0 && G64LuaGlobal("testFirstOut") > G64LuaGlobal("testFirstSeen") &&
               G64LuaGlobal("testOutMoved") < 2.0 && G64LuaGlobal("testBad") == 0 &&
               G64LuaGlobal("testRoundEnd") > G64LuaGlobal("testFirstOut") && G64LuaGlobal("testStarts") >= 2 &&
-              G64ModsExitLocked() && strstr(G64LuaShown(0), "Caught ") != NULL,
+              G64ModsExitLocked() && G64LuaGlobal("testSawCaught") == 1 && G64LuaGlobal("testSawCount") == 1,
           text);
     snprintf(text, sizeof text, "%s in Atlantis 1", name);
     clean(text);
     stop(e, rom, romSize);
+}
+
+/* In each of the 18 levels with a hunter: where it comes out, from the gloves at the level's start. */
+static void spawn_sweep(Engine *e, const void *boot) {
+    static const int levels[18] = {10, 11, 12, 15, 16, 17, 20, 21, 22, 25, 26, 27, 30, 31, 32, 35, 36, 37};
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char extra[4096], text[200];
+    int i;
+    snprintf(extra, sizeof extra, "%send\n", countLines);
+    for (i = 0; i < 18; i++) {
+        double dist;
+        if (!start(e, boot, levels[i], scripts[2], extra))
+            return;
+        run(200);
+        in_game(0);
+        dist = G64LuaGlobal("testSpawnDist");
+        snprintf(text, sizeof text, "level %d: the hunter comes out at frame %.0f, %.0f from the nearest glove",
+                 levels[i], G64LuaGlobal("testSpawnAt"), dist);
+        check(G64LuaGlobal("testSpawnAt") > 0 && dist >= FAR_ENOUGH, text);
+        stop(e, rom, romSize);
+    }
 }
 
 static void garibs(Engine *e, const void *boot) {
@@ -435,8 +495,10 @@ int main(int argc, char **argv) {
     engine_save(e, boot);
     for (which = from; which <= to; which++)
         hunt(e, boot, which);
-    if (argc <= 2)
+    if (argc <= 2) {
         garibs(e, boot);
+        spawn_sweep(e, boot);
+    }
     printf("%s the hunter packs keep their rules and the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);

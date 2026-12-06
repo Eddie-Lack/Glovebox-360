@@ -469,15 +469,15 @@ usual.
 
 A dark glove with red eyes hunts you. Its touch catches you. Stay alive, or take every garib.
 
-- The hunter comes out where the first glove that moved away came into play: the level's start or a checkpoint.
-- It comes out once every glove has moved away, or 15 seconds after the first one did.
-- For its first 2 seconds out its touch catches nobody.
-- It chases the nearest player who is still in play.
+- The hunter comes out when every player is in the level. It comes out far from all of you: at the garib or the exit
+  that is farthest from the nearest glove.
+- It stands still for 5 seconds. The screen counts them down: **Runs in 5**, **4** and so on.
+- Then it chases the nearest player who is still in play.
 - Alone, a catch starts the level again.
 - With others, a caught player is out. Your glove turns gray and stands still until the round ends.
 - The round ends when everyone is caught. Everyone starts the level again, and the hunter comes out again.
 - Take every garib of the level: the hunter goes away, and the exit opens. The exit stays shut until then.
-- The text on the screen shows how long you have lived since the hunter came out, and the time you were caught.
+- The text on the screen shows how long you have lived since the hunter started to run, and the time you were caught.
 - The worlds' three levels have a hunter: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space.
 
 The six packs are six difficulties:
@@ -491,7 +491,8 @@ The six packs are six difficulties:
 | `Hunter 5` | As Hunter 4, and it runs to where you will be |
 | `Hunter 6` | Flies straight at you, through walls and floors. It is slow, and it never stops |
 
-- A hunter that falls or gets stuck comes back on your path, behind you.
+- A hunter that falls or gets stuck comes back on your path, behind you, but never nearer to you than it was. If
+  your path has no such place, it comes through the walls toward you, at its own speed.
 
 ### Horror
 

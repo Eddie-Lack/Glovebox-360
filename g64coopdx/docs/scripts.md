@@ -127,17 +127,20 @@ with red eyes. It chases the nearest player who is in play. What they set is gam
 
 | Call | What it gives or does |
 | --- | --- |
-| `game.hunter(k, d, x, y, z)` | puts hunter `k`, 0 to 3, at a place, with difficulty `d`, 1 to 6 (docs/playing-online.md, "Hunter"). A hunter that is there already starts again |
+| `game.hunter(k, d, x, y, z, wait)` | puts hunter `k`, 0 to 3, at a place, with difficulty `d`, 1 to 6 (docs/playing-online.md, "Hunter"). It stands there for `wait` frames, 0 to 1200 (0 when left out), then moves. A hunter that is there already starts again |
 | `game.hunter(k)` | removes hunter `k` |
 | `game.hunter_pos(k)` | the place of hunter `k`: three numbers, or nothing when it isn't there |
 | `game.hunter_target(k)` | the player hunter `k` chases, or nothing |
 | `game.hunter_touch(k)` | a player in play whose glove touches hunter `k` now, or nothing. What a touch does is the script's |
 | `game.set_out(p, on)` | with `true`, player `p` is out: the game takes no input from them, the hunters don't chase them, and their glove is gray. `false` brings them back |
 | `game.out(p)` | `true` while player `p` is out |
+| `game.ground(x, y, z)` | the height of the ground under a place, or nothing with no ground under it |
 | `game.set_fog(near, far, color)` | fog from `near` to `far`, 0 to 1000 as the game counts them, in a color `0xRRGGBB` (black when left out). `game.set_fog()` gives the level its own fog back |
 
 The hunter moves by the game's frames alone. It uses the trail of each player's glove, the level's floors and walls,
-and no random numbers.
+and no random numbers. A hunter that falls or gets stuck comes back on its target's trail, but never nearer to a glove
+than it was. With no such place on the trail, it goes straight at its target through walls, at its own speed, until
+there is ground under it.
 
 ## A script and the level's puzzles
 

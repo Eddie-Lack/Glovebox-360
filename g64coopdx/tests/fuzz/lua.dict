@@ -113,6 +113,7 @@
 "game.hunter_pos"
 "game.hunter_target"
 "game.hunter_touch"
+"game.ground"
 "game.set_out"
 "game.out"
 "game.set_fog"

@@ -5,9 +5,13 @@
 
 struct Actor;
 
-/* Up to G64_HUNTERS hunters. Hunter k with a difficulty from 1 to 6 starts at a place. Difficulty 0 removes it. */
+/* Up to G64_HUNTERS hunters. Hunter k with a difficulty from 1 to 6 starts at a place, and waits there for wait
+   frames, 0 to G64_HUNTER_MAX_WAIT. Difficulty 0 removes it. */
 #define G64_HUNTERS 4
-void G64SetHunter(s32 k, s32 difficulty, f32 x, f32 y, f32 z);
+#define G64_HUNTER_MAX_WAIT 1200
+void G64SetHunter(s32 k, s32 difficulty, f32 x, f32 y, f32 z, s32 wait);
+/* The ground's height under a place: 1 and the height, or 0 with no ground under it. */
+s32 G64HunterGround(f32 x, f32 y, f32 z, f32 *groundY);
 /* 1 and the hunter's place while hunter k is there. */
 s32 G64HunterPosition(s32 k, f32 *x, f32 *y, f32 *z);
 /* The player hunter k chases, or -1. */

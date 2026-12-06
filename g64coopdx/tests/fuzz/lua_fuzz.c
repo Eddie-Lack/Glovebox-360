@@ -190,7 +190,14 @@ int G64TintGarib(int k, unsigned rgb) {
 /* The hunter's calls (weemitt's g64hunter.c). */
 static float hunterAt[4][4];
 static unsigned outPlayers;
-void G64SetHunter(int k, int difficulty, float x, float y, float z) {
+int G64HunterGround(float x, float y, float z, float *groundY) {
+    (void)x;
+    (void)z;
+    *groundY = y - 10.0f;
+    return 1;
+}
+void G64SetHunter(int k, int difficulty, float x, float y, float z, int wait) {
+    (void)wait;
     if (k < 0 || k >= 4) {
         return;
     }
