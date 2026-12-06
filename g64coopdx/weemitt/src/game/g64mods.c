@@ -1,5 +1,6 @@
 /* g64coopdx: what a level pack's script may change in the game for a game mode (g64mods.h): a surface drawn over the
-   whole level, the level's exits held shut, clones of players' gloves that follow their paths, and the garibs' color.
+   whole level, the level's exits held shut, clones of players' gloves that follow their paths, the garibs' color, and
+   the first-person view.
    The scripts that use them are the packs in packs/ of the repository around this copy of weemitt.
 
    Everything here is part of the game's state. The variables below are saved with the game's other variables, and
@@ -142,6 +143,22 @@ void G64SetExitLock(s32 on) {
 
 s32 G64ModsExitLocked(void) {
     return exitLocked;
+}
+
+/* ---- The first-person view */
+
+/* G64_FIRST_PERSON_OFF, _ALWAYS or _STEADY. The client reads it and draws each player's own view from the glove
+   (src/client/firstperson.h). The game itself does nothing else with it. */
+static s32 firstPerson;
+
+void G64SetFirstPerson(s32 mode) {
+    if (mode < G64_FIRST_PERSON_OFF || mode > G64_FIRST_PERSON_STEADY)
+        return;
+    firstPerson = mode;
+}
+
+s32 G64FirstPerson(void) {
+    return firstPerson;
 }
 
 /* ---- Clones */
@@ -467,7 +484,7 @@ u32 G64ModsHash(void) {
     u32 h = 2166136261u;
     s32 k;
     u32 y;
-    s32 used = surfaceKind != 0 || exitLocked || recording != 0;
+    s32 used = surfaceKind != 0 || exitLocked || recording != 0 || firstPerson != 0;
     if (!used)
         return 0;
     memcpy(&y, &surfaceY, sizeof y);
@@ -483,6 +500,9 @@ u32 G64ModsHash(void) {
     }
     for (k = 0; k < G64_MAX_PLAYERS; k++)
         MIX(pathLen[k]);
+    /* Mixed in only when set: a hash from before the first-person view stays the same without it. */
+    if (firstPerson)
+        MIX(0x46500000u | (u32)firstPerson);
 #undef MIX
     return h ? h : 1;
 }

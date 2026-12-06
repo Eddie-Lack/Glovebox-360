@@ -332,6 +332,7 @@ int G64ClonePosition(int k, float *x, float *y, float *z);
 int G64GaribTotal(void);
 int G64GaribState(int k, float *x, float *y, float *z);
 int G64TintGarib(int k, unsigned int rgb);
+void G64SetFirstPerson(int mode);
 
 /* A player's number from a script: 0 to 15. */
 static int player_arg(lua_State *L, int i) {
@@ -749,6 +750,14 @@ static int api_tint_garib(lua_State *L) {
     return 1;
 }
 
+/* game.first_person(kind): every player sees their own view from their glove's eyes: "always" turns it with the
+   glove, "steady" with the way the glove goes, "off" gives the game's camera back. */
+static int api_first_person(lua_State *L) {
+    static const char *const kinds[] = {"off", "always", "steady", NULL};
+    G64SetFirstPerson(luaL_checkoption(L, 1, NULL, kinds));
+    return 0;
+}
+
 static int api_log(lua_State *L);
 
 static const luaL_Reg api[] = {{"frame", api_frame},         {"level", api_level},   {"has_player", api_has_player},
@@ -768,6 +777,7 @@ static const luaL_Reg api[] = {{"frame", api_frame},         {"level", api_level
                                {"clone", api_clone},         {"clone_pos", api_clone_pos},
                                {"garib_count", api_garib_count}, {"garib", api_garib},
                                {"tint_garib", api_tint_garib},
+                               {"first_person", api_first_person},
                                {NULL, NULL}};
 
 /* ---- The sandbox */

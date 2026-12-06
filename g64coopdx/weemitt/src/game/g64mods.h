@@ -15,6 +15,14 @@ void G64SetSurface(s32 kind, f32 y);
 void G64SetExitLock(s32 on);
 s32 G64ModsExitLocked(void);
 
+/* The first-person view: each player sees their own view from their glove's eyes. ALWAYS turns the view with the
+   glove's facing; STEADY with its direction of travel. The client draws it (src/client/firstperson.h). */
+#define G64_FIRST_PERSON_OFF 0
+#define G64_FIRST_PERSON_ALWAYS 1
+#define G64_FIRST_PERSON_STEADY 2
+void G64SetFirstPerson(s32 mode);
+s32 G64FirstPerson(void);
+
 /* Clones: up to G64_CLONES copies of players' gloves. Clone k follows player p's path from the frame it is set, delay
    frames behind, 1 to G64_CLONE_PATH - 1: it shows once the player has gone on for that many frames, where the glove
    was then. The game keeps the path of a player that a clone has named, from the first such frame, until the player
@@ -46,8 +54,8 @@ void G64ModsDrawSurface(void);
 void G64ModsFree(void);
 /* A clone's color, which DrawActor multiplies into the glove's (G64ActorTint), or 0 for an actor that isn't one. */
 u32 G64ModsTint(struct Actor *a);
-/* A number for the comparison between machines: the surface, the lock and the clones. 0 while no script has used
-   them. The paths and the clones' actors are in the game's memory, which the state hash covers already. */
+/* A number for the comparison between machines: the surface, the lock, the clones and the first-person view. 0 while
+   no script has used them. The paths and the clones' actors are in the game's memory, which the state hash covers already. */
 u32 G64ModsHash(void);
 
 #endif
