@@ -120,6 +120,25 @@ Kinds 7 and 9 are balls: `game.spawn_pickup` gives `false` for them, and a level
 Kinds 11 and 12 have no object. The game reads a level's objects from banks, which are blocks of the ROM that the
 level loads. A level has the pick-ups of its world's banks; Atlantis 1, for example, has kind 0.
 
+### Calls for the hunter
+
+These calls make the extra packs Hunter 1 to Hunter 6 and Horror (`packs-extra/`). A hunter is a large dark glove
+with red eyes. It chases the nearest player who is in play. What they set is game state, as with the calls above.
+
+| Call | What it gives or does |
+| --- | --- |
+| `game.hunter(k, d, x, y, z)` | puts hunter `k`, 0 to 3, at a place, with difficulty `d`, 1 to 6 (docs/playing-online.md, "Hunter"). A hunter that is there already starts again |
+| `game.hunter(k)` | removes hunter `k` |
+| `game.hunter_pos(k)` | the place of hunter `k`: three numbers, or nothing when it isn't there |
+| `game.hunter_target(k)` | the player hunter `k` chases, or nothing |
+| `game.hunter_touch(k)` | a player in play whose glove touches hunter `k` now, or nothing. What a touch does is the script's |
+| `game.set_out(p, on)` | with `true`, player `p` is out: the game takes no input from them, the hunters don't chase them, and their glove is gray. `false` brings them back |
+| `game.out(p)` | `true` while player `p` is out |
+| `game.set_fog(near, far, color)` | fog from `near` to `far`, 0 to 1000 as the game counts them, in a color `0xRRGGBB` (black when left out). `game.set_fog()` gives the level its own fog back |
+
+The hunter moves by the game's frames alone. It uses the trail of each player's glove, the level's floors and walls,
+and no random numbers.
+
 ## A script and the level's puzzles
 
 A level has 100 puzzle variables, whole numbers that start at 0. The level's puzzles test them and set them: in

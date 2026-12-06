@@ -459,6 +459,47 @@ You see the level from your glove's eyes, and the view looks the way you travel.
 - The mouse also tilts the view up and down. **INVERT Y** swaps up and down.
 - On a ball walk that goes against the stick, the stick is turned round for you: the ball goes the way you look.
 
+## Extra game modes
+
+More packs of a script alone are in `packs-extra/`. MODS doesn't list them. Host with one from a command prompt
+(`--pack packs-extra/hunter-3`), or copy its folder into `packs` next to the program. The joiners download it as
+usual.
+
+### Hunter
+
+A dark glove with red eyes hunts you. Its touch catches you. Stay alive, or take every garib.
+
+- The hunter comes out where the first glove that moved away came into play: the level's start or a checkpoint.
+- It comes out once every glove has moved away, or 15 seconds after the first one did.
+- For its first 2 seconds out its touch catches nobody.
+- It chases the nearest player who is still in play.
+- Alone, a catch starts the level again.
+- With others, a caught player is out. Your glove turns gray and stands still until the round ends.
+- The round ends when everyone is caught. Everyone starts the level again, and the hunter comes out again.
+- Take every garib of the level: the hunter goes away, and the exit opens. The exit stays shut until then.
+- The text on the screen shows how long you have lived since the hunter came out, and the time you were caught.
+- The worlds' three levels have a hunter: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space.
+
+The six packs are six difficulties:
+
+| Pack | The hunter |
+| --- | --- |
+| `Hunter 1` | Follows your path, at least 5 seconds behind you. It is slower than your glove |
+| `Hunter 2` | Follows your path, at least 3 seconds behind you, as fast as your glove |
+| `Hunter 3` | When it sees you, it cuts the corner and comes straight at you. Otherwise it follows your path, 1 second behind |
+| `Hunter 4` | As Hunter 3, and faster than your glove on open ground. It jumps gaps |
+| `Hunter 5` | As Hunter 4, and it runs to where you will be |
+| `Hunter 6` | Flies straight at you, through walls and floors. It is slow, and it never stops |
+
+- A hunter that falls or gets stuck comes back on your path, behind you.
+
+### Horror
+
+You see the game from your glove's eyes, as in **First Person (Steady)**. Black fog hides all but what is near. The
+hunter of **Hunter 5** comes for you. Its eyes glow in the dark.
+
+- The rules are those of **Hunter**.
+
 ## Names, the player list and chat
 
 Type your name under **SETTINGS**, **PLAYER**, **NAME** (or add `--name NAME`). It can have 16 letters, and the program keeps it for
