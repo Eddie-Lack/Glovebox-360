@@ -32,6 +32,7 @@ static uint32_t now_ms(void) {
 #include "bankranges.h"
 #include "canvas.h"
 #include "cheats.h"
+#include "scale.h"
 #include "freecam.h"
 #include "instances.h"
 #include "pack.h"
@@ -453,10 +454,15 @@ static void on_chat(void *user, int from, const char *text) {
     chat_add(from, text);
 }
 
+/* The map scaler's chat command (below). */
+static int scale_chat(const char *text);
+
 void netplay_chat_send(const char *text) {
     char line[G64_CHAT_MAX + 1];
     size_t i;
     if (!session || failed || !text || !text[0] || g64_session_me(session) < 0)
+        return;
+    if (scale_chat(text))
         return;
     /* The player sees their own line as the others will: with the same characters replaced. */
     for (i = 0; i < G64_CHAT_MAX && text[i]; i++)
@@ -639,6 +645,42 @@ void netplay_cheat_checkpoint(int target) { cheat_ask(G64_CHEAT_CHECKPOINT, targ
 void netplay_cheat_open(int on) {
     if (me == 0)
         cheat_ask(G64_CHEAT_OPEN, -1, on != 0, 0);
+}
+
+/* The map scaler (scale.h): the chat's /scale command, the host's answer, and the scale of the game shown. */
+int G64ScaleGet(int axis);
+static uint16_t scaleShown[3] = {G64_SCALE_ONE, G64_SCALE_ONE, G64_SCALE_ONE};
+/* Returns 1 when the chat line was the command: it goes to the host as a request, never as chat. */
+static int scale_chat(const char *text) {
+    uint16_t s[3];
+    int r = g64_scale_command(text, s);
+    if (r == 0)
+        return 0;
+    if (r < 0)
+        chat_add(-1, "Scale invalid");
+    else if (!iclient || !active)
+        chat_add(-1, "Scale refused");
+    else
+        g64_iclient_scale(iclient, s);
+    return 1;
+}
+/* After each frame: the host's answer, and a notice when the game shown has a new scale. */
+static void read_scale(void) {
+    uint16_t now[3];
+    int k, r = iclient ? g64_iclient_scale_result(iclient) : -1;
+    if (r == G64_SCALE_REFUSED)
+        chat_add(-1, "Scale refused");
+    else if (r == G64_SCALE_SAME)
+        chat_add(-1, "Scale unchanged");
+    for (k = 0; k < 3; k++)
+        now[k] = (uint16_t)G64ScaleGet(k);
+    if (memcmp(now, scaleShown, sizeof now) != 0) {
+        char line[40], value[24];
+        g64_scale_format(value, sizeof value, now);
+        snprintf(line, sizeof line, "Scale %s", value);
+        chat_add(-1, line);
+        memcpy(scaleShown, now, sizeof now);
+    }
 }
 
 /* The names over the other gloves (netplay_set_name_tags). */
@@ -3547,6 +3589,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     holdsBall = G64PlayerHoldsBall(me) != 0;
     zoomUsable = G64PlayerCameraZoom(me, &zoomStep, zoomOrder) != 0;
     read_cheats();
+    read_scale();
     engine_save(engine, viewState);
     viewPending = 1;
     read_tip();
@@ -3778,6 +3821,7 @@ void netplay_end(void) {
     corrected = 0;
     smoothGame = NULL;
     memset(&cheatView, 0, sizeof cheatView);
+    scaleShown[0] = scaleShown[1] = scaleShown[2] = G64_SCALE_ONE;
     startLevel = -1;
     startAlone = 0;
     testHashDone = 0;

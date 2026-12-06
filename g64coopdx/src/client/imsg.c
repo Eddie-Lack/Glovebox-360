@@ -1,6 +1,7 @@
 /* The messages that move players between instances (imsg.h). */
 #include "imsg.h"
 #include "cheats.h"
+#include "scale.h"
 #include "../session/session.h"
 
 static void put16(uint8_t *p, uint32_t v) {
@@ -56,6 +57,9 @@ size_t g64_write_move(uint8_t *d, const g64_move *m) {
     }
     put32(d + G64_MOVE_CHEATS, m->cheats);
     d[G64_MOVE_CHEATS + 4] = m->cheats_open;
+    put16(d + G64_MOVE_SCALE, m->scale[0]);
+    put16(d + G64_MOVE_SCALE + 2, m->scale[1]);
+    put16(d + G64_MOVE_SCALE + 4, m->scale[2]);
     return G64_MOVE_SIZE;
 }
 
@@ -101,6 +105,14 @@ int g64_parse_move(const uint8_t *d, size_t len, g64_move *out) {
     m.cheats_open = d[G64_MOVE_CHEATS + 4];
     if ((m.cheats & ~G64_CHEAT_HELD) != 0 || m.cheats_open > 1)
         return -1;
+    {
+        int k;
+        for (k = 0; k < 3; k++) {
+            m.scale[k] = (uint16_t)get16(d + G64_MOVE_SCALE + 2 * k);
+            if (m.scale[k] < G64_SCALE_LO || m.scale[k] > G64_SCALE_HI)
+                return -1;
+        }
+    }
     *out = m;
     return 0;
 }

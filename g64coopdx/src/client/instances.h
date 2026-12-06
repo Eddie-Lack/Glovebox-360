@@ -25,6 +25,8 @@
  *           them in the instance of the session's first level and answers with a move.   player to host
  *   forge   0x06 and forgeack 0x07: the Forge's edits and the host's answers (forge.h)
  *   cheat   0x08 and cheatack 0x09: a player's cheat request and the host's acknowledgment (cheats.h)
+ *   scale   0x0A and scaleack 0x0B: the map scaler's request and the host's answer (scale.h). A move also
+ *           carries the session's scale (imsg.h, G64_MOVE_SCALE).
  * Every message is checked before use: lengths, counts, players, instance numbers, frames.
  *
  * Progress made in one instance reaches the others as a session event (imsg.h, G64_EVENT_PROGRESS) on a confirmed
@@ -123,6 +125,12 @@ void g64_ihost_drop(g64_ihost *h, int p);
 int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m);
 unsigned g64_ihost_cheats(const g64_ihost *h);
 int g64_ihost_cheats_open(const g64_ihost *h);
+/* The map scaler (scale.h). g64_ihost_scale carries out player from's request for scale s (each axis clamped): it
+ * sets the session's scale, and every instance with another scale restarts its level at it. Returns G64_SCALE_DONE,
+ * G64_SCALE_SAME when the session has that scale already, or G64_SCALE_REFUSED when the player may not ask, in the
+ * level editor and where the host has no cheats. g64_ihost_scale_get gives the session's scale. */
+int g64_ihost_scale(g64_ihost *h, int from, const uint16_t s[3]);
+void g64_ihost_scale_get(const g64_ihost *h, uint16_t out[3]);
 /* For checks: fn is called with each confirmed frame's final state of the reference copy of every instance, with
  * the instance's number. The state is valid only during the call. */
 typedef void (*g64_final_fn)(void *user, int instance, uint32_t frame, const void *state);
@@ -171,6 +179,11 @@ int g64_iclient_forge_send(g64_iclient *c, const uint8_t *data, size_t len);
 int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b);
 /* 1 while a request waits for the host's acknowledgment. */
 int g64_iclient_cheat_busy(const g64_iclient *c);
+/* The map scaler (scale.h): asks the host for scale s (each axis clamped). A newer request replaces one that waits.
+ * The request is sent until the host answers. g64_iclient_scale_result gives the host's answer once (G64_SCALE_DONE,
+ * _SAME or _REFUSED), or -1 while there's none. */
+int g64_iclient_scale(g64_iclient *c, const uint16_t s[3]);
+int g64_iclient_scale_result(g64_iclient *c);
 /* The local player's instance number. */
 int g64_iclient_instance(const g64_iclient *c);
 /* 1 while the player moves to another instance (the game is being built). */

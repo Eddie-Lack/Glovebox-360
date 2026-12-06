@@ -2,6 +2,7 @@
 #include "instances.h"
 #include "forge.h"
 #include "cheats.h"
+#include "scale.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -123,6 +124,9 @@ static void apply_forge(const g64_forge_edit *e) {
     }
 }
 
+/* The map scaler in the game (weemitt's g64scale.h): the scale the next level start uses. */
+void G64SetScale(int x, int y, int z);
+
 /* The cheats in the game (weemitt's g64cheats.h). */
 void G64CheatStart(unsigned held, int open);
 void G64CheatState(unsigned held, int open);
@@ -160,8 +164,14 @@ static void apply_event(const uint8_t *data, size_t len) {
     uint32_t glove, ball;
     g64_forge_edit edit;
     g64_cheat_event cheat;
+    g64_scale_event scale;
     if (g64_parse_cheat_event(data, len, &cheat) == 0) {
         apply_cheat(&cheat);
+        return;
+    }
+    if (g64_parse_scale_event(data, len, &scale) == 0) {
+        /* The map scaler: the players leave for the level, as by a cheat's send. Their new instance has the scale. */
+        G64CheatSend(scale.players, scale.level, scale.world);
         return;
     }
     if (g64_parse_forge_event(data, len, &edit) == 0) {
@@ -199,6 +209,7 @@ typedef struct {
     uint32_t values[G64_SCRIPT_KEYS]; /* the session's values for scripts at the start */
     uint32_t cheats;        /* the session's held cheats at the start */
     int cheats_open;        /* every player may use the cheats, at the start */
+    uint16_t scale[3];      /* the session's scale at the start (scale.h) */
 } start_record;
 
 /* The host's "any ball" rule (weemitt's g64players.c). Every game that is built starts with it. */
@@ -306,6 +317,8 @@ static void build_setup(void *ctx) {
     G64SetStartRecord(r->world, &s);
     /* The held cheats are on while the level loads. */
     G64CheatStart(r->cheats, r->cheats_open);
+    /* The map scaler: the level file is read at the session's scale. */
+    G64SetScale(r->scale[0], r->scale[1], r->scale[2]);
     port_game_start_level(r->level);
     /* The pack's script starts with the game: its first run is before the first frame. */
     G64LuaStart();
@@ -346,6 +359,7 @@ typedef struct inst {
     /* The cheat events that wait for a frame of their own, the oldest first. */
     g64_cheat_queue cheat_queue;
     int cheat_rest; /* 1 after a cheat event: the next frame is first for the events of other kinds */
+    uint32_t scale_next; /* the map scaler: the first confirmed frame for the instance's next restart event */
 } inst;
 
 typedef struct {
@@ -363,6 +377,8 @@ typedef struct {
 } pending_exit;
 
 #define MAX_PENDING 64
+/* The map scaler: the confirmed frames between two restart events of one instance. */
+#define SCALE_RETRY 40
 /* Log chunks sent to one moving player per host frame, and frames between two sends of a move. */
 #define CHUNKS_PER_TICK 8
 #define MOVE_RESEND 8
@@ -379,6 +395,9 @@ struct g64_ihost {
     int edit;         /* players may use the Forge's edit mode (g64_ihost_set_edit) */
     int no_cheats;    /* nobody may use cheats, the host neither (g64_ihost_set_cheats) */
     uint8_t cheat_last[RB_MAX_PLAYERS]; /* the number of each player's last cheat request, or 0 */
+    uint16_t scale[3];                  /* the session's scale (scale.h) */
+    uint8_t scale_last[RB_MAX_PLAYERS]; /* the number of each player's last scale request, or 0 */
+    uint8_t scale_answer[RB_MAX_PLAYERS]; /* the host's answer to it */
     uint32_t colors[16][2]; /* every player's colors now */
     uint32_t deadline;
     g64_isend_fn send;
@@ -475,10 +494,15 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
     }
 }
 
+static int same_scale(const uint16_t a[3], const uint16_t b[3]) { return a[0] == b[0] && a[1] == b[1] && a[2] == b[2]; }
+
+/* The instance of a level and world. An instance at another scale than the session's is about to restart: nobody
+   comes into it. */
 static int find_instance(g64_ihost *h, int level, int world) {
     int i;
     for (i = 0; i < G64_MAX_INSTANCES; i++)
-        if (h->inst[i].used && h->inst[i].start.level == level && h->inst[i].start.world == world)
+        if (h->inst[i].used && h->inst[i].start.level == level && h->inst[i].start.world == world &&
+            same_scale(h->inst[i].start.scale, h->scale))
             return i;
     return -1;
 }
@@ -519,6 +543,7 @@ static int new_instance(g64_ihost *h, int level, int world, unsigned members) {
     memcpy(in->values, h->values, sizeof in->values);
     in->start.cheats = in->cheats = h->cheats;
     in->start.cheats_open = in->cheats_open = h->cheats_open;
+    memcpy(in->start.scale, h->scale, sizeof in->start.scale);
     in->next_key = 0;
     in->sent = h->progress;
     in->game = build(h->boot, &in->start);
@@ -568,6 +593,7 @@ static void send_move(g64_ihost *h, int p) {
     memcpy(mv.values, in->start.values, sizeof mv.values);
     mv.cheats = in->start.cheats;
     mv.cheats_open = (uint8_t)in->start.cheats_open;
+    memcpy(mv.scale, in->start.scale, sizeof mv.scale);
     g64_write_move(d, &mv);
     h->send(h->user, p, d, sizeof d);
 }
@@ -809,6 +835,7 @@ g64_ihost *g64_ihost_new_with(Engine *e, const void *boot, int players, unsigned
     }
     for (p = 0; p < RB_MAX_PLAYERS; p++)
         h->where[p] = h->caveFrom[p] = -1;
+    h->scale[0] = h->scale[1] = h->scale[2] = G64_SCALE_ONE;
     first_progress(level, &h->progress);
     s = new_instance(h, level, g64_level_world(level), members);
     if (s < 0) {
@@ -910,6 +937,28 @@ void g64_ihost_tick(g64_ihost *h) {
             }
         if (p < h->players)
             continue;
+        /* The map scaler: an instance at another scale than the session's sends its players to the same level. Their
+           new instance has the session's scale. A player whom the event missed (they had only just come) gets the next
+           one, SCALE_RETRY frames later. */
+        if (!same_scale(in->start.scale, h->scale) && next >= in->scale_next) {
+            g64_scale_event e;
+            unsigned players = 0;
+            for (p = 0; p < h->players; p++)
+                if (h->where[p] == i)
+                    players |= 1u << p;
+            if (players) {
+                e.players = (uint16_t)players;
+                e.level = (uint8_t)in->start.level;
+                e.world = (uint8_t)in->start.world;
+                memcpy(e.s, h->scale, sizeof e.s);
+                if (rb_host_set_event(in->host, ev, g64_write_scale_event(ev, &e)) == 0) {
+                    in->scale_next = next + SCALE_RETRY;
+                    in->event_frame = next + 1;
+                    in->event_colors = 1;
+                }
+                continue;
+            }
+        }
         /* The session's cheat state, then a cheat that waits: the oldest one goes on this frame. */
         if (in->cheats != h->cheats || in->cheats_open != h->cheats_open) {
             g64_cheat_event e = {G64_CHEAT_STATE, (uint8_t)h->cheats_open, 0, 0, h->cheats};
@@ -1068,6 +1117,25 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     }
 }
 
+int g64_ihost_scale(g64_ihost *h, int from, const uint16_t s[3]) {
+    uint16_t want[3];
+    int k;
+    /* The rule of the cheats. The level editor's Forge works on the level as its file has it: no scale there. */
+    if (h->no_cheats || h->edit || from < 0 || from >= h->players || !g64_scale_allowed(from, h->cheats_open))
+        return G64_SCALE_REFUSED;
+    for (k = 0; k < 3; k++)
+        want[k] = g64_scale_clamp(s[k]);
+    if (same_scale(want, h->scale))
+        return G64_SCALE_SAME;
+    memcpy(h->scale, want, sizeof h->scale);
+    /* Every instance restarts at its next free frame (g64_ihost_tick). */
+    for (k = 0; k < G64_MAX_INSTANCES; k++)
+        h->inst[k].scale_next = 0;
+    return G64_SCALE_DONE;
+}
+
+void g64_ihost_scale_get(const g64_ihost *h, uint16_t out[3]) { memcpy(out, h->scale, sizeof h->scale); }
+
 unsigned g64_ihost_cheats(const g64_ihost *h) { return h->cheats; }
 void g64_ihost_set_edit(g64_ihost *h, int on) { h->edit = on != 0; }
 int g64_ihost_edit(const g64_ihost *h) { return h->edit; }
@@ -1137,6 +1205,20 @@ int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
         h->send(h->user, from, d, g64_write_cheat_ack(d, m.number));
         return 0;
     }
+    case G64_IMSG_SCALE: {
+        g64_scale_msg m;
+        uint8_t d[G64_SCALE_ACK_SIZE];
+        if (g64_parse_scale(data, len, &m) != 0)
+            return -1;
+        /* The sender is the player the session says it is: from. The request is taken once, and a resent one gets
+           the same answer. */
+        if (m.number != h->scale_last[from]) {
+            h->scale_answer[from] = (uint8_t)g64_ihost_scale(h, from, m.s);
+            h->scale_last[from] = m.number;
+        }
+        h->send(h->user, from, d, g64_write_scale_ack(d, m.number, h->scale_answer[from]));
+        return 0;
+    }
     case G64_IMSG_LOGACK: {
         uint8_t id;
         uint32_t join, have;
@@ -1161,6 +1243,7 @@ void g64_ihost_drop(g64_ihost *h, int p) {
         h->move[p].active = 0;
         h->caveFrom[p] = -1;
         h->cheat_last[p] = 0;
+        h->scale_last[p] = 0;
         leave_instance(h, p);
     }
 }
@@ -1244,7 +1327,36 @@ struct g64_iclient {
     int cheat_count;
     uint8_t cheat_number;
     uint32_t cheat_wait;
+    /* The map scaler's request that waits for the host's answer (scale_waiting), the steps since it was sent, and the
+       last answer that wasn't read yet, or -1. */
+    g64_scale_msg scale_req;
+    int scale_waiting;
+    uint32_t scale_wait;
+    int scale_result;
 };
+
+int g64_iclient_scale(g64_iclient *c, const uint16_t s[3]) {
+    int k;
+    c->scale_req.number = (uint8_t)(c->scale_req.number >= 255 ? 1 : c->scale_req.number + 1);
+    for (k = 0; k < 3; k++)
+        c->scale_req.s[k] = g64_scale_clamp(s[k]);
+    c->scale_waiting = 1;
+    c->scale_wait = 0;
+    return 0;
+}
+
+int g64_iclient_scale_result(g64_iclient *c) {
+    int r = c->scale_result;
+    c->scale_result = -1;
+    return r;
+}
+
+/* Sends the scale request, now and every CHEAT_RESEND steps until the host's answer comes. */
+static void send_scale(g64_iclient *c) {
+    uint8_t d[G64_SCALE_MSG_SIZE];
+    if (c->scale_waiting && c->scale_wait++ % CHEAT_RESEND == 0)
+        c->send(c->user, 0, d, g64_write_scale(d, &c->scale_req));
+}
 
 int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b) {
     g64_cheat_msg m, check;
@@ -1329,6 +1441,7 @@ static int finish_move(g64_iclient *c) {
     memcpy(r.values, c->mv.values, sizeof r.values);
     r.cheats = c->mv.cheats;
     r.cheats_open = c->mv.cheats_open;
+    memcpy(r.scale, c->mv.scale, sizeof r.scale);
     c->game = build(c->boot, &r);
     if (!c->game)
         return -1;
@@ -1388,6 +1501,7 @@ g64_iclient *g64_iclient_new_with(Engine *e, const void *boot, int players, unsi
     c->send = send;
     c->user = user;
     c->level = level;
+    c->scale_result = -1;
     /* A player who isn't there at the start has no game yet: they ask the host for one (g64_iclient_step). */
     if (!(members & (1u << me)))
         return c;
@@ -1396,7 +1510,8 @@ g64_iclient *g64_iclient_new_with(Engine *e, const void *boot, int players, unsi
     r.world = r.session_world = g64_level_world(level);
     first_progress(level, &r.progress);
     r.members = members;
-    /* A session starts with no cheats. */
+    /* A session starts with no cheats, at the normal scale. */
+    r.scale[0] = r.scale[1] = r.scale[2] = G64_SCALE_ONE;
     for (p = 0; p < 16; p++) {
         r.colors[p][0] = colors ? colors[p][0] : g64PlayerColor[p][0];
         r.colors[p][1] = colors ? colors[p][1] : g64PlayerColor[p][1];
@@ -1442,6 +1557,16 @@ int g64_iclient_receive(g64_iclient *c, const uint8_t *data, size_t len) {
             c->cheat_count--;
             memmove(c->cheat_queue, c->cheat_queue + 1, sizeof c->cheat_queue[0] * (size_t)c->cheat_count);
             c->cheat_wait = 0;
+        }
+        return 0;
+    }
+    case G64_IMSG_SCALEACK: {
+        uint8_t number, result;
+        if (g64_parse_scale_ack(data, len, &number, &result) != 0)
+            return -1;
+        if (c->scale_waiting && c->scale_req.number == number) {
+            c->scale_waiting = 0;
+            c->scale_result = result;
         }
         return 0;
     }
@@ -1520,6 +1645,7 @@ int g64_iclient_receive(g64_iclient *c, const uint8_t *data, size_t len) {
 int g64_iclient_step(g64_iclient *c, rb_input local) {
     int n;
     send_cheats(c);
+    send_scale(c);
     if (!c->moving && !c->rb) {
         /* In the session and in no instance: ask the host for one, a few times a second, until its move comes. */
         if (c->asked++ % 8 == 0) {
