@@ -75,7 +75,8 @@ such a player does nothing.
 
 ### Calls for game modes
 
-These calls make game modes such as the packs Flood and Clones (`packs/flood`, `packs/clones`). What they set is part
+These calls make game modes such as the packs Flood, Clones, First Person and First Person (Steady) (`packs/flood`,
+`packs/clones`, `packs/first-person`, `packs/first-person-steady`). What they set is part
 of the game's state: every machine has the same, and a rollback takes it back.
 
 | Call | What it gives or does |
@@ -92,6 +93,7 @@ of the game's state: every machine has the same, and a rollback takes it back.
 | `game.clone_pos(k)` | the place of clone `k`: three numbers, or nothing while it doesn't show |
 | `game.garib_count()` | the number of the level's ordinary garibs, those taken too. Extra lives aren't counted |
 | `game.garib(k)` | garib `k`, from 0: its place, three numbers, then `true` when a glove can take it now. Gives `false` for one that is taken, or not out yet, and nothing when there is no garib `k` |
+| `game.first_person(kind)` | the first-person view for every player: `"always"` (the glove's own view, which turns head over heels with it), `"steady"` (a level view at the glove's eyes that looks the way the glove travels) or `"off"`. The mode is game state. Each machine draws its own player's view from it, and turns its own stick (docs/playing-online.md, "First Person") |
 | `game.tint_garib(k, color)` | colors garib `k`. The color is `0xRRGGBB`. The game multiplies it into the garib's picture, which is red and yellow, and adds three quarters of the color's blue. `0xB040FF` makes a purple garib, and `0xFFFFFF` gives it its own colors back. Gives `true` when there is such a garib |
 
 The garibs are numbered in the order of the level's own lists. The numbers stay the same while the level runs: a

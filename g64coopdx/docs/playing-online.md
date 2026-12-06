@@ -393,8 +393,9 @@ MODS shows **ALL LEVELS** as its level. Choose it on **PACK** and host as usual;
 any pack. **PLAY** on its page plays it alone, from the level that HOST GAME's **LEVEL** bar names. **EDIT** is gray:
 there is no level to edit.
 
-Two such packs come with the game, in `packs/flood` and `packs/clones`. Set **LEVEL** to one of their levels, or
-walk there from the hub.
+Four such packs come with the game, in `packs/flood`, `packs/clones`, `packs/first-person` and
+`packs/first-person-steady`. Set **LEVEL** to one of their levels, or walk there from the hub. The first-person packs
+play in every level.
 
 ### Flood
 
@@ -428,6 +429,34 @@ purple garib: the clones go away, and the level's exit opens.
 - The text on the screen shows **Purple garibs** taken and your **Lives**.
 - The worlds' three levels have clones: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space. Hubs, bosses and
   bonus levels play as usual.
+
+### First Person
+
+You see the level through your glove's eyes. The view turns, tips and rolls with the glove: a cartwheel turns it
+head over heels.
+
+- Your own glove doesn't show in your view. The others see it as usual.
+- The stick works from where you look, not from the game's camera:
+  - Up walks forward.
+  - Down turns you round once. Hold it and you walk on the other way.
+  - Left and right turn you. With up held, you run in an arc.
+- The d-pad works as the stick does.
+- C-left and C-right turn you in steps.
+- The mouse turns you left and right.
+- C-up shows the game's own camera, to look around. So do the game's scenes, the pause menu and the moments when a
+  level shows you something.
+- **FREE CAMERA** doesn't count while the mode is on.
+- On the ball you see from the ball's middle.
+
+### First Person (Steady)
+
+You see the level from your glove's eyes, and the view looks the way you travel. It stays level.
+
+- Cartwheels, L-mashing and the glove's other spins don't turn the view.
+- A short bounce or knock back doesn't turn it either. Going back for longer than a moment does.
+- The controls are those of **First Person**.
+- The mouse also tilts the view up and down. **INVERT Y** swaps up and down.
+- On a ball walk that goes against the stick, the stick is turned round for you: the ball goes the way you look.
 
 ## Names, the player list and chat
 
