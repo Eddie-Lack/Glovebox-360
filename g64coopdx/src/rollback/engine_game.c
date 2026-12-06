@@ -14,6 +14,8 @@ unsigned int G64ForgeHash(void);
 unsigned int G64CheatHash(void);
 unsigned int G64ModsHash(void);
 unsigned int G64ScaleHash(void);
+unsigned int G64HideHash(void);
+unsigned int G64HideInput(const unsigned short *buttons, int players);
 
 /* The hash that machines compare: the game's memory in the low half. With a script, the high half is the script's
    own number (weemitt's g64lua.c, G64LuaHash): its memory counts, its random numbers' state and the players it has
@@ -36,6 +38,8 @@ static uint64_t game_hash(void) {
     h ^= (uint64_t)G64ModsHash() * 0x85EBCA77u << 32;
     /* The map scaler's scale (weemitt's g64scale.c). It is 0 at the normal scale. */
     h ^= (uint64_t)G64ScaleHash() * 0xC2B2AE3Du << 32;
+    /* What a hide-and-seek script set (weemitt's g64hide.c). It is 0 while no script has used it. */
+    h ^= (uint64_t)G64HideHash() * 0x27D4EB2Fu << 32;
     return h;
 }
 
@@ -106,6 +110,17 @@ static void step(void *game, const rb_input *in, int players) {
             G64PlayerAction(p, in[p].x);
             acted |= 1u << p;
         }
+    /* A hide-and-seek script may hold players still (weemitt's g64hide.c): their stick and buttons do nothing in the
+       game. It gets the buttons first, as the controllers gave them. */
+    {
+        unsigned short raw[16];
+        unsigned held;
+        memset(raw, 0, sizeof raw);
+        for (p = 0; p < players && p < 16; p++)
+            raw[p] = in[p].present && !((acted >> p) & 1) ? in[p].buttons : 0;
+        held = G64HideInput(raw, players < 16 ? players : 16);
+        acted |= held;
+    }
     /* Inputs come by player number. The player in the globals (g64Member[0]) reads the game's own controller; the
        others read g64players.c's, by number. */
     q = g64Member[0] >= 0 && g64Member[0] < players ? g64Member[0] : 0;

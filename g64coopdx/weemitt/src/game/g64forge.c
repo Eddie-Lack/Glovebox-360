@@ -1271,6 +1271,11 @@ void G64SetCanvas(s32 on, u32 seed) {
     canvasSeed = seed;
 }
 
+/* The session's seed, which the client gives with the canvas's setting in every session (g64hide.c). */
+u32 G64SessionSeed(void) {
+    return canvasSeed;
+}
+
 /* The songs of the game's ordinary levels: the hub, the cave, the training course and each world's three levels.
    Bosses and bonus levels are left out. Each song counts once, in the order of the levels. */
 static s32 CanvasSongs(u8 *songs, s32 max) {

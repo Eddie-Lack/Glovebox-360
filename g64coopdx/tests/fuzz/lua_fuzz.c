@@ -188,6 +188,53 @@ int G64TintGarib(int k, unsigned rgb) {
     return 1;
 }
 
+/* The hide-and-seek calls (weemitt's g64hide.c): the stand-in keeps what they set. The level has two props, "garib"
+   and "crate". Player 0 holds A (0x8000). The session's seed is 1234. */
+static unsigned hideFrozen, hideBlind;
+static int hideNames, hideWatch[16], hideDisguise[16];
+static char hideBoard[8][41];
+void G64HideFreeze(int p, int on) {
+    hideFrozen = on ? hideFrozen | 1u << p : hideFrozen & ~(1u << p);
+}
+void G64HideBlind(int p, int on) {
+    hideBlind = on ? hideBlind | 1u << p : hideBlind & ~(1u << p);
+}
+void G64HideNames(int on) {
+    hideNames = on;
+}
+void G64HideWatch(int p, int who) {
+    hideWatch[p] = who + 1;
+}
+int G64HidePropCount(void) {
+    return 2;
+}
+int G64HidePropName(int k, char *out, int size) {
+    if (k < 0 || k > 1 || size < 6) {
+        return 0;
+    }
+    memcpy(out, k == 0 ? "garib" : "crate", 6);
+    return 1;
+}
+int G64HideDisguise(int p, int k) {
+    if (k > 1) {
+        return 0;
+    }
+    hideDisguise[p] = k + 1;
+    return 1;
+}
+int G64HideButtons(int p) {
+    return p == 0 ? 0x8000 : 0;
+}
+void G64HideBoard(int line, const char *text) {
+    size_t n = strlen(text);
+    n = n < 40 ? n : 40;
+    memcpy(hideBoard[line], text, n);
+    hideBoard[line][n] = 0;
+}
+unsigned int G64HideSeed(void) {
+    return 1234;
+}
+
 int G64PlayerHealth(int p) {
     return p == 0 ? health : -100;
 }

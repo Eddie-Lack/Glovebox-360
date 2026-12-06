@@ -74,6 +74,14 @@ int G64PlayerHoldsBall(int player);
 int G64PlayerCameraZoom(int player, int *step, int order[3]);
 void G64NudgePlayer(int p, float dx, float dy, float dz);
 int port_game_draw_view(void *tasks, int max);
+/* Hide-and-seek game modes (weemitt's g64hide.c): names hidden, a black screen, a watcher's view, the score board. The
+   game's state holds them; this machine reads them from the game it draws (hideNames below). */
+int G64HideNamesHidden(void);
+int G64HideWatching(int player);
+const char *G64HideBoardLine(int line);
+void G64HideView(int player);
+void G64HideBoardView(const char *const *lines, int count);
+static int hideNames;
 /* weemitt's log (src/port/log.c): the online program has no console on Windows, so its lines go to a file too. */
 void plog_printf(const char *fmt, ...);
 typedef struct {
@@ -705,6 +713,9 @@ int netplay_name_tags(void) { return nameTags; }
  * when it isn't known. */
 int netplay_player_level(int p) {
     if (!session || !active)
+        return -1;
+    /* A hide-and-seek round hides where the other players are. */
+    if (hideNames && p != g64_session_me(session))
         return -1;
     if (ihost)
         return g64_ihost_level_of(ihost, p);
@@ -3696,7 +3707,9 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     {
         int p;
         for (p = 0; p < G64_SESSION_MAX_PLAYERS; p++)
-            tagHave[p] = p < players && p != me && G64PlayerPosition(p, &tagPos[p][0], &tagPos[p][1], &tagPos[p][2]);
+            tagHave[p] = p < players && p != me && !G64HideNamesHidden() &&
+                         G64PlayerPosition(p, &tagPos[p][0], &tagPos[p][1], &tagPos[p][2]);
+        hideNames = G64HideNamesHidden();
     }
     {
         /* A portal to another world was shut for this player: they are told why, at most every five seconds. */
@@ -3744,6 +3757,46 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     /* The line of text that a level pack's script shows to this player, if any (weemitt's g64lua.c). It is read from
        the game that is about to be drawn, so it follows rollbacks. */
     snprintf(scriptLine, sizeof scriptLine, "%s", G64LuaShown(me));
+    {
+        /* A hide-and-seek mode's black screen, and its score board, where {N} stands for player N's name. Both come
+           before the other text: the text goes over the black screen. */
+        static char boardText[8][64];
+        const char *boardLines[8];
+        int line, n = 0;
+        G64HideView(me);
+        for (line = 0; line < 8; line++) {
+            const char *from = G64HideBoardLine(line);
+            size_t at = 0;
+            while (*from && at + 1 < sizeof boardText[line]) {
+                int who = -1, used = 0;
+                if (from[0] == '{' && from[1] >= '0' && from[1] <= '9') {
+                    who = from[1] - '0';
+                    used = 2;
+                    if (from[2] >= '0' && from[2] <= '9') {
+                        who = who * 10 + from[2] - '0';
+                        used = 3;
+                    }
+                    if (from[used] != '}' || who >= G64_SESSION_MAX_PLAYERS)
+                        who = -1;
+                }
+                if (who >= 0) {
+                    at += (size_t)snprintf(boardText[line] + at, sizeof boardText[line] - at, "%.12s",
+                                           netplay_display_name(who));
+                    if (at >= sizeof boardText[line])
+                        at = sizeof boardText[line] - 1;
+                    from += used + 1;
+                } else {
+                    boardText[line][at++] = *from++;
+                }
+            }
+            boardText[line][at] = 0;
+            boardLines[line] = boardText[line];
+            if (boardText[line][0])
+                n = line + 1;
+        }
+        if (n > 0)
+            G64HideBoardView(boardLines, n);
+    }
     /* This program's own text goes into the picture in the game's style: the chat's newest lines, each for a few
        seconds, the script's line, and the pause menu over them. */
     {
@@ -3773,7 +3826,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         G64TipView(me);
     /* In the Carnival bonus level the cannon points where this player aims. */
     G64CannonView(me);
-    G64SwapPlayer(me);
+    /* A watcher of a hide-and-seek mode sees another player's view (weemitt's g64hide.c). */
+    G64SwapPlayer(G64HideWatching(me) >= 0 ? G64HideWatching(me) : me);
     {
         /* The free camera stands in for this player's camera in the picture only: the state is loaded again after
            the view. */

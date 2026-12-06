@@ -12,6 +12,7 @@ PORT_C_BEGIN
 #include "game.h"
 #include "g64players.h"
 #include "g64mods.h"
+#include "g64hide.h"
 #include "overlay.h"
 #include "platform.h"
 #include "banks.h"
@@ -490,8 +491,13 @@ void DrawActor(Actor *ptr) {
     currentDrawActor = ptr;
     xluOverride = ptr->alpha;
     {
+        /* g64coopdx: a hider of a hide-and-seek mode drawn as an object of the level, or not drawn (g64hide.c). Such
+           a model has no player's color and no player's textures. */
+        f32 hideTime = 0.0f;
+        f32 hideSize = 1.0f;
+        Object *hideModel = G64HideModel(ptr, &hideTime, &hideSize);
         /* g64coopdx: each player's glove and ball in that player's color, through the renderer's tint (gfx_dl.c). */
-        u32 tint = G64ActorTint(ptr);
+        u32 tint = hideModel != NULL ? 0 : G64ActorTint(ptr);
         if (tint) {
             glistp->words.w0 = 0xC0000000;
             glistp->words.w1 = 0x67000000 | tint;
@@ -506,7 +512,13 @@ void DrawActor(Actor *ptr) {
         /* g64coopdx: a player's glove or ball in the model they chose (g64models.c), with its own textures. */
         f32 modelTime = animTime;
         f32 modelSize = 1.0f;
-        Object *model = G64ActorModel(ptr, &modelTime, &modelSize);
+        Object *model = hideModel;
+        if (model != NULL) {
+            modelTime = hideTime;
+            modelSize = hideSize;
+        } else {
+            model = G64ActorModel(ptr, &modelTime, &modelSize);
+        }
         if (model != NULL) {
             actorScale.x *= modelSize;
             actorScale.y *= modelSize;

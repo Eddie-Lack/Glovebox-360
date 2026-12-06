@@ -45,6 +45,7 @@ PORT_C_END
 PORT_C_BEGIN
 #include "g64players.h"
 #include "g64mods.h"
+#include "g64hide.h"
 #include "g64cheats.h"
 #include "tip.h"
 #include "soundtable.h"
@@ -871,6 +872,8 @@ static u32 ballKill;
 void G64ExtraPlayersFree(void) {
     /* A script's clones and surface (g64mods.c) live on the level's heap too. */
     G64ModsFree();
+    /* A hide-and-seek script's state (g64hide.c) belongs to the level too. */
+    G64HideFree();
     texLoaded = 0;
     forgeParked = 0;
     forget_ball_owners();
