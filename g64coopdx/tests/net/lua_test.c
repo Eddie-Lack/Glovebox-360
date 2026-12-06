@@ -231,6 +231,52 @@ int G64RulesTakeLife(int p) {
     ruleLives++;
     return 1;
 }
+/* The hide-and-seek calls (weemitt's g64hide.c): the stand-in keeps what they set. The level has two props, "garib"
+   and "crate". Player 0 holds A (0x8000). The session's seed is 1234. */
+static unsigned hideFrozen, hideBlind;
+static int hideNames, hideWatch[16], hideDisguise[16];
+static char hideBoard[8][41];
+void G64HideFreeze(int p, int on) {
+    hideFrozen = on ? hideFrozen | 1u << p : hideFrozen & ~(1u << p);
+}
+void G64HideBlind(int p, int on) {
+    hideBlind = on ? hideBlind | 1u << p : hideBlind & ~(1u << p);
+}
+void G64HideNames(int on) {
+    hideNames = on;
+}
+void G64HideWatch(int p, int who) {
+    hideWatch[p] = who + 1;
+}
+int G64HidePropCount(void) {
+    return 2;
+}
+int G64HidePropName(int k, char *out, int size) {
+    if (k < 0 || k > 1 || size < 6) {
+        return 0;
+    }
+    memcpy(out, k == 0 ? "garib" : "crate", 6);
+    return 1;
+}
+int G64HideDisguise(int p, int k) {
+    if (k > 1) {
+        return 0;
+    }
+    hideDisguise[p] = k + 1;
+    return 1;
+}
+int G64HideButtons(int p) {
+    return p == 0 ? 0x8000 : 0;
+}
+void G64HideBoard(int line, const char *text) {
+    size_t n = strlen(text);
+    n = n < 40 ? n : 40;
+    memcpy(hideBoard[line], text, n);
+    hideBoard[line][n] = 0;
+}
+unsigned int G64HideSeed(void) {
+    return 1234;
+}
 
 int G64PlayerHealth(int p) {
     return p == 0 ? health : -100;
@@ -686,6 +732,34 @@ int main(void) {
             ruleCheckpoints != 0 || rulePushes != 1 || rulePush[0] != 1.5f || rulePush[1] != -200.0f ||
             rulePush[2] != 200.0f || ruleLives != 1) {
             printf("FAIL calls for extra game modes\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* The hide-and-seek calls: the stand-in game keeps what the script set. */
+    {
+        static const char script[] =
+            "local s = game.seed() .. ' ' .. game.props() .. ' ' .. game.prop_name(1) .. ' ' .. game.buttons(0)\n"
+            "s = s .. ' ' .. (game.prop_name(5) == nil and 'none' or 'some')\n"
+            "game.freeze(2, true); game.freeze(3, true); game.freeze(3, false)\n"
+            "game.blind(1, true); game.hide_names(true); game.watch(4, 2); game.watch(5, 1); game.watch(5)\n"
+            "s = s .. ' ' .. (game.disguise(6, 1) and 'yes' or 'no') .. ' ' .. (game.disguise(7, 15) and 'yes' or 'no')\n"
+            "game.board(1, 'FOUND {2} AT 0 05'); game.board(8, string.rep('X', 50))\n"
+            "game.log(s)\n"
+            "game.log((pcall(game.board, 0, 'x') or pcall(game.board, 9, 'x') or pcall(game.freeze, 16, true) or\n"
+            "          pcall(game.freeze, 0) or pcall(game.disguise, 0, 16) or pcall(game.prop_name, -1) or\n"
+            "          pcall(game.watch, 0, 16) or pcall(game.blind, 0)) and 'ALLOWED' or 'refused')\n";
+        printf("calls for hide-and-seek modes\n");
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        printf("    frozen %04X, blind %04X, names %d, watch 4: %d, watch 5: %d, disguise 6: %d, 7: %d, board [%s] [%s]\n",
+               hideFrozen, hideBlind, hideNames, hideWatch[4] - 1, hideWatch[5] - 1, hideDisguise[6] - 1,
+               hideDisguise[7] - 1, hideBoard[0], hideBoard[7]);
+        if (!G64LuaActive() || hideFrozen != 4 || hideBlind != 2 || hideNames != 1 || hideWatch[4] != 3 ||
+            hideWatch[5] != 0 || hideDisguise[6] != 2 || hideDisguise[7] != 0 ||
+            strcmp(hideBoard[0], "FOUND {2} AT 0 05") != 0 || strlen(hideBoard[7]) != 40) {
+            printf("FAIL calls for hide-and-seek modes\n");
             failed++;
         }
         G64LuaReset();

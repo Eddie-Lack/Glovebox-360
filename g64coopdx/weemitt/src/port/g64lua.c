@@ -850,6 +850,108 @@ static const luaL_Reg rules_api[] = {{"line", api_line},           {"tint_ball",
                                      {"keep_ball", api_keep_ball}, {"checkpoints", api_checkpoints},
                                      {"push", api_push},           {"has_ball", api_has_ball},
                                      {"take_life", api_take_life}, {NULL, NULL}};
+/* ---- Calls for hide-and-seek game modes (weemitt's g64hide.c; docs/scripts.md, "Calls for hide-and-seek modes").
+   Their own table, put into game after the others (hide_api). */
+void G64HideFreeze(int p, int on);
+void G64HideBlind(int p, int on);
+void G64HideNames(int on);
+void G64HideWatch(int p, int who);
+int G64HidePropCount(void);
+int G64HidePropName(int k, char *out, int size);
+int G64HideDisguise(int p, int k);
+int G64HideButtons(int p);
+void G64HideBoard(int line, const char *text);
+unsigned int G64HideSeed(void);
+
+/* game.seed(): the session's seed, a whole number from 0 to 4294967295, the same on every machine. */
+static int api_seed(lua_State *L) {
+    lua_pushinteger(L, (lua_Integer)G64HideSeed());
+    return 1;
+}
+
+/* game.freeze(p, on): while on, player p's stick and buttons do nothing in the game. */
+static int api_freeze(lua_State *L) {
+    int p = player_arg(L, 1);
+    luaL_checkany(L, 2);
+    G64HideFreeze(p, lua_toboolean(L, 2));
+    return 0;
+}
+
+/* game.blind(p, on): while on, player p's screen is black. */
+static int api_blind(lua_State *L) {
+    int p = player_arg(L, 1);
+    luaL_checkany(L, 2);
+    G64HideBlind(p, lua_toboolean(L, 2));
+    return 0;
+}
+
+/* game.hide_names(on): while on, no machine shows the name tags or the levels of the player list. */
+static int api_hide_names(lua_State *L) {
+    luaL_checkany(L, 1);
+    G64HideNames(lua_toboolean(L, 1));
+    return 0;
+}
+
+/* game.watch(p, q): player p watches player q. game.watch(p) ends it. */
+static int api_watch(lua_State *L) {
+    int p = player_arg(L, 1);
+    G64HideWatch(p, lua_isnoneornil(L, 2) ? -1 : player_arg(L, 2));
+    return 0;
+}
+
+/* game.props(): how many objects a hider may look like in this level. */
+static int api_props(lua_State *L) {
+    lua_pushinteger(L, G64HidePropCount());
+    return 1;
+}
+
+/* A prop's number from a script: 0 to 15. */
+static int prop_arg(lua_State *L, int i) {
+    lua_Integer k = luaL_checkinteger(L, i);
+    luaL_argcheck(L, k >= 0 && k < 16, i, "a prop's number is 0 to 15");
+    return (int)k;
+}
+
+/* game.prop_name(k): prop k's name, or nothing when there's no prop k. */
+static int api_prop_name(lua_State *L) {
+    char name[16];
+    if (!G64HidePropName(prop_arg(L, 1), name, (int)sizeof name)) {
+        return 0;
+    }
+    lua_pushstring(L, name);
+    return 1;
+}
+
+/* game.disguise(p, k): player p looks like prop k. game.disguise(p) gives them their own look back. */
+static int api_disguise(lua_State *L) {
+    int p = player_arg(L, 1);
+    int k = lua_isnoneornil(L, 2) ? -1 : prop_arg(L, 2);
+    lua_pushboolean(L, G64HideDisguise(p, k));
+    return 1;
+}
+
+/* game.buttons(p): the buttons player p held in the frame before this one, as a number with a bit for each. */
+static int api_buttons(lua_State *L) {
+    lua_pushinteger(L, G64HideButtons(player_arg(L, 1)));
+    return 1;
+}
+
+/* game.board(line, text): line 1 to 8 of the score board that every player of the level sees. The text is cut to 40
+   characters. An empty text takes the line away. */
+static int api_board(lua_State *L) {
+    lua_Integer line = luaL_checkinteger(L, 1);
+    const char *s = luaL_checkstring(L, 2);
+    luaL_argcheck(L, line >= 1 && line <= 8, 1, "a board's line is 1 to 8");
+    G64HideBoard((int)line - 1, s);
+    return 0;
+}
+
+static const luaL_Reg hide_api[] = {{"seed", api_seed},           {"freeze", api_freeze},
+                                    {"blind", api_blind},         {"hide_names", api_hide_names},
+                                    {"watch", api_watch},         {"props", api_props},
+                                    {"prop_name", api_prop_name}, {"disguise", api_disguise},
+                                    {"buttons", api_buttons},     {"board", api_board},
+                                    {NULL, NULL}};
 
 static int api_log(lua_State *L);
 
@@ -1131,6 +1233,8 @@ static int load_script(lua_State *L) {
     luaL_newlib(L, api);
     /* The extra game modes' calls (above). */
     luaL_setfuncs(L, rules_api, 0);
+    /* The hide-and-seek calls (hide_api). */
+    luaL_setfuncs(L, hide_api, 0);
     lua_setglobal(L, "game");
     lua_getglobal(L, "math");
     lua_pushcfunction(L, api_sin);

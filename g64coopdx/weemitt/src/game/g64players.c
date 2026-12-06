@@ -46,6 +46,7 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "g64mods.h"
 #include "g64rules.h"
+#include "g64hide.h"
 #include "g64cheats.h"
 #include "tip.h"
 #include "soundtable.h"
@@ -874,6 +875,8 @@ void G64ExtraPlayersFree(void) {
     G64ModsFree();
     /* The extra game modes' lines (g64rules.c) too. */
     G64RulesFree();
+    /* A hide-and-seek script's state (g64hide.c) belongs to the level too. */
+    G64HideFree();
     texLoaded = 0;
     forgeParked = 0;
     forget_ball_owners();

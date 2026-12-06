@@ -1,0 +1,612 @@
+/* The extra game-mode packs Hide and Seek, Prop Hunt and Tag (packs-extra/hide-and-seek, packs-extra/prop-hunt,
+ * packs-extra/tag) with the real game, with the ROM.
+ *
+ * A host and three players run in one process over a simulated network that delays and loses messages, as in
+ * mods.c and cheats.c. A fourth player joins later. Each pack is a script alone, played in Atlantis 1. The test adds
+ * lines to the end of the pack's script: they keep the options' defaults in global variables, shorten the times,
+ * copy the script's state into global variables that the test reads, and move gloves where a rule must act. Every
+ * machine runs the same lines. Every player's stick pushes all the time, so a glove that isn't held moves.
+ *   - Hide and Seek: the first seeker comes from the session's seed, then the next by number. During the hiding time
+ *     the seeker's glove stays still (also when the seeker is the player in the game's globals), the seeker's screen
+ *     is black and the names are hidden, on every machine. A hider moved onto a seeker is found and seeks. A round
+ *     where all are found ends early; a round without finds ends when its time runs out; the next round starts. The
+ *     late joiner hides.
+ *   - Hide and Seek, "classic": a found hider watches the seeker who found them, and stays still.
+ *   - Hide and Seek with one player: a line asks for 2 players, and no round starts.
+ *   - Prop Hunt: the level has props; every hider looks like one; D-Down settles a hider, whose glove then stays
+ *     still; a find; the next round.
+ *   - Tag: a touch passes "it"; the player who passed it can't get it back for 2 seconds, and can after; the round
+ *     ends with the longest time as the loser; the next round starts with the next player.
+ *   - No machine is told of a desync, and every hash check of the host matches.
+ *
+ * Usage: hide ROM. Without a ROM file it prints that it was skipped and exits with 0. make hide runs it. */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../src/client/instances.h"
+
+int G64Level(void);
+int G64PlayerPosition(int p, float *x, float *y, float *z);
+int G64LuaActive(void);
+double G64LuaGlobal(const char *name);
+const char *G64LuaShown(int player);
+unsigned int G64HideHash(void);
+int G64HideIsBlind(int player);
+int G64HideNamesHidden(void);
+int G64HideWatching(int player);
+int G64HidePropName(int k, char *out, int size);
+const char *G64HideBoardLine(int line);
+int G64FontDraws(char c, int font);
+
+enum { ATLANTIS1 = 10 };
+
+#define PLAYERS 4
+#define LATENCY 2
+#define LOSS 30 /* per 1000 messages */
+#define MAX_PACKETS 8192
+#define DEADLINE 4
+#define WINDOW 32
+#define SEED 0x5EED1234u
+
+typedef struct {
+    uint32_t at;
+    int to; /* a player, or -1 for the host */
+    int from;
+    size_t len;
+    uint8_t data[1400];
+} packet;
+
+static packet packets[MAX_PACKETS];
+static int count;
+static uint32_t now, rng = 97531;
+static g64_ihost *host;
+static g64_iclient *player[PLAYERS];
+static int ids[PLAYERS];
+static int failed, settlePresses;
+
+static uint32_t rnd(void) {
+    rng ^= rng << 13;
+    rng ^= rng >> 17;
+    rng ^= rng << 5;
+    return rng;
+}
+
+static void queue(int from, int to, const uint8_t *data, size_t len) {
+    packet *p;
+    if ((int)(rnd() % 1000) < LOSS || count >= MAX_PACKETS || len > sizeof p->data)
+        return;
+    p = &packets[count++];
+    p->at = now + LATENCY;
+    p->to = to;
+    p->from = from;
+    p->len = len;
+    memcpy(p->data, data, len);
+}
+
+static void host_send(void *user, int to, const uint8_t *data, size_t len) {
+    (void)user;
+    queue(-1, to, data, len);
+}
+
+static void player_send(void *user, int to, const uint8_t *data, size_t len) {
+    (void)to;
+    queue(*(int *)user, -1, data, len);
+}
+
+static void deliver(void) {
+    int i, kept = 0;
+    for (i = 0; i < count; i++) {
+        packet *p = &packets[i];
+        if (p->at > now) {
+            packets[kept++] = *p;
+            continue;
+        }
+        if (p->to < 0)
+            g64_ihost_receive(host, p->from, p->data, p->len);
+        else if (player[p->to])
+            g64_iclient_receive(player[p->to], p->data, p->len);
+    }
+    count = kept;
+}
+
+static void check(int ok, const char *what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    failed |= !ok;
+}
+
+/* Every player walks in a square that changes every 40 frames. With settlePresses set, everyone presses D-Down for 4
+   frames of every 100. */
+static rb_input controller(int p, uint32_t f) {
+    static const signed char dirs[4][2] = {{0, 60}, {60, 0}, {0, -60}, {-60, 0}};
+    rb_input in;
+    memset(&in, 0, sizeof in);
+    in.present = 1;
+    in.x = dirs[(f / 40 + (uint32_t)p) % 4][0];
+    in.y = dirs[(f / 40 + (uint32_t)p) % 4][1];
+    if (settlePresses && f % 100 >= 50 && f % 100 < 54)
+        in.buttons = 0x0400;
+    return in;
+}
+
+static void run(int frames) {
+    int p;
+    while (frames-- > 0) {
+        deliver();
+        g64_ihost_tick(host);
+        for (p = 0; p < PLAYERS; p++)
+            if (player[p])
+                g64_iclient_step(player[p], controller(p, g64_iclient_frame(player[p])));
+        now++;
+    }
+}
+
+/* The pack's script with the test's lines after it, as the game reads a pack's script: after the ROM's bytes. */
+static uint8_t *withScript;
+
+static int start(Engine *e, const void *boot, int players, unsigned members, const char *file, const char *extra) {
+    uint32_t none[16][2];
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    FILE *f = fopen(file, "rb");
+    long n;
+    size_t extraSize = strlen(extra);
+    int p, ok = 1;
+    if (!f) {
+        check(0, file);
+        return 0;
+    }
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    withScript = malloc(romSize + (size_t)n + extraSize);
+    if (!withScript || fread(withScript + romSize, 1, (size_t)n, f) != (size_t)n) {
+        fclose(f);
+        check(0, "the pack's script is read");
+        return 0;
+    }
+    fclose(f);
+    memcpy(withScript, rom, romSize);
+    memcpy(withScript + romSize + n, extra, extraSize);
+    engine_set_rom(e, withScript, romSize + (size_t)n + extraSize);
+    g64_instances_pack_script((unsigned)romSize, (unsigned)((size_t)n + extraSize));
+    /* The session's seed, as the client gives it to every game (netplay.c). */
+    g64_instances_canvas(0, SEED);
+    memset(none, 0, sizeof none);
+    count = 0;
+    now = 0;
+    host = g64_ihost_new_with(e, boot, players, members, none, ATLANTIS1, DEADLINE, host_send, NULL);
+    for (p = 0; p < PLAYERS; p++) {
+        ids[p] = p;
+        player[p] = NULL;
+        if (p < players && ((members >> p) & 1)) {
+            player[p] = g64_iclient_new_with(e, boot, players, members, none, p, ATLANTIS1, WINDOW, DEADLINE,
+                                             player_send, &ids[p]);
+            ok &= player[p] != NULL;
+        }
+    }
+    return host && ok;
+}
+
+/* Player p comes into the running session. */
+static void join(Engine *e, const void *boot, int p, unsigned members) {
+    uint32_t none[16][2];
+    memset(none, 0, sizeof none);
+    player[p] = g64_iclient_new_with(e, boot, PLAYERS, members, none, p, ATLANTIS1, WINDOW, DEADLINE, player_send,
+                                     &ids[p]);
+}
+
+static void stop(Engine *e, const uint8_t *rom, unsigned long romSize) {
+    int p;
+    for (p = 0; p < PLAYERS; p++) {
+        g64_iclient_free(player[p]);
+        player[p] = NULL;
+    }
+    g64_ihost_free(host);
+    g64_instances_pack_script(0, 0);
+    g64_instances_canvas(0, 0);
+    engine_set_rom(e, rom, romSize);
+    free(withScript);
+    withScript = NULL;
+}
+
+/* Puts machine p's game in the engine. 0 when it has none. */
+static int in_game(int p) {
+    rb_engine_game *g = player[p] ? g64_iclient_game(player[p]) : NULL;
+    if (!g)
+        return 0;
+    rb_engine_game_enter(g);
+    return 1;
+}
+
+static double global(int p, const char *name) {
+    return in_game(p) ? G64LuaGlobal(name) : -1;
+}
+
+/* 1 when every machine with a game has the same value of the script's global. */
+static int same_global(const char *name) {
+    int p, first = -1, ok = 1;
+    for (p = 0; p < PLAYERS; p++) {
+        if (!in_game(p))
+            continue;
+        if (first < 0)
+            first = p;
+        else
+            ok &= global(p, name) == global(first, name);
+    }
+    return ok && first >= 0;
+}
+
+static void clean(const char *what) {
+    char text[240];
+    unsigned desyncs = 0;
+    unsigned long long again = 0;
+    int p;
+    for (p = 0; p < PLAYERS; p++)
+        if (player[p]) {
+            desyncs += g64_iclient_desyncs(player[p]);
+            again += g64_iclient_rollback_frames(player[p]);
+        }
+    snprintf(text, sizeof text, "%s: %u desyncs, %u hash checks, %u mismatches, %llu frames run again", what, desyncs,
+             g64_ihost_hash_matches(host), g64_ihost_hash_mismatches(host), again);
+    check(desyncs == 0 && g64_ihost_hash_matches(host) > 20 && g64_ihost_hash_mismatches(host) == 0, text);
+}
+
+/* Runs until the script's global reaches the value on machine 0, at most limit frames. */
+static int run_until(const char *name, double value, int limit) {
+    while (limit-- > 0) {
+        run(1);
+        if (global(0, name) == value)
+            return 1;
+    }
+    return 0;
+}
+
+/* ---- Hide and Seek and Prop Hunt */
+
+/* The test's lines: the defaults kept, the times shortened, the state copied out every frame. In the hiding time
+   the seeker's and the first hider's gloves are measured at its frames 10 and HIDE_FRAMES - 3. In each round but the
+   second, the seek moves a hider onto a seeker every 20 frames. */
+static const char hideExtra[] =
+    "\ntestHideDefault, testSeekDefault, testEndDefault = HIDE_FRAMES, SEEK_FRAMES, END_FRAMES\n"
+    "HIDE_FRAMES, SEEK_FRAMES, END_FRAMES = 100, 360, 60\n"
+    "testDriftMax, testMovedMin, testSeekers, testInfected, testProps, testDisguised, testSettled = 0, 1e9, 0, 0, 0, 0, 0\n"
+    "testSettledDrift, testEndAll, testEndTime, testRole3, testFirstSeeker = 0, 0, 0, -1, -1\n"
+    "local testA, testB, testS, testValid\n"
+    "local function testDist(a, b) local dx, dy, dz = a[1] - b[1], a[2] - b[2], a[3] - b[3]; return math.sqrt(dx * dx + dy * dy + dz * dz) end\n"
+    "local testFrame = on_frame\n"
+    "local testPhaseWas = 'wait'\n"
+    "function on_frame()\n"
+    "  testFrame()\n"
+    "  local f, t = game.frame(), game.frame() - phaseFrom\n"
+    "  testRound, testFound, testSeeker = round, #found, lastSeeker or -1\n"
+    "  if testFirstSeeker < 0 and lastSeeker then testFirstSeeker = lastSeeker end\n"
+    "  testPhase = phase == 'wait' and 0 or phase == 'hide' and 1 or phase == 'seek' and 2 or 3\n"
+    "  testRole3 = role[3] == 'hider' and 1 or role[3] == 'seeker' and 2 or role[3] == 'watcher' and 3 or -1\n"
+    "  if phase == 'end' and testPhaseWas ~= 'end' then\n"
+    "    if hiders_left() == 0 then testEndAll = testEndAll + 1 else testEndTime = testEndTime + 1 end\n"
+    "    if round == 1 then testFoundEnd = #found end\n"
+    "  end\n"
+    "  testPhaseWas = phase\n"
+    "  if phase == 'hide' and lastSeeker and here[lastSeeker] then\n"
+    "    local h\n"
+    "    for p = 0, 15 do if here[p] and role[p] == 'hider' then h = h or p end end\n"
+    "    if t == 5 then\n"
+    "      local n = 0\n"
+    "      for p = 0, 15 do if here[p] and role[p] == 'hider' and prop[p] then n = n + 1 end end\n"
+    "      testDisguised, testProps = n, game.props()\n"
+    "    end\n"
+    "    if t == 40 then testA = {game.pos(lastSeeker)}; testB = h and {game.pos(h)}; testValid = true end\n"
+    "    if testA and game.dying(lastSeeker) then testValid = false end\n"
+    "    if t == HIDE_FRAMES - 3 and testA then\n"
+    "      if testValid then\n"
+    "        testDriftMax = math.max(testDriftMax, testDist(testA, {game.pos(lastSeeker)}))\n"
+    "        testSeekers = testSeekers | (1 << lastSeeker)\n"
+    "      end\n"
+    "      if testB and not settled[h] then testMovedMin = math.min(testMovedMin, testDist(testB, {game.pos(h)})) end\n"
+    "      testA = nil\n"
+    "    end\n"
+    "  end\n"
+    "  if PROPS and phase == 'hide' then\n"
+    "    testS = testS or {}\n"
+    "    for p = 0, 15 do\n"
+    "      if settled[p] and not game.dying(p) then\n"
+    "        local m = testS[p]\n"
+    "        if not m then testS[p] = {at = f, h = game.health(p)}; testSettled = testSettled + 1\n"
+    "        elseif game.health(p) ~= m.h then m.pos = nil; m.h = game.health(p); m.at = f\n"
+    "        elseif f - m.at == 20 then m.pos = {game.pos(p)}\n"
+    "        elseif m.pos then local x, y, z = game.pos(p); testSettledDrift = math.max(testSettledDrift, testDist(m.pos, {x, m.pos[2], z})) end\n"
+    "      elseif testS[p] then testS[p].pos = nil end\n"
+    "    end\n"
+    "  end\n"
+    "  if phase == 'end' then testS = nil end\n"
+    "  if phase == 'seek' then\n"
+    "    local n = 0\n"
+    "    for p = 0, 15 do if here[p] and role[p] == 'seeker' and p ~= lastSeeker then n = n + 1 end end\n"
+    "    testInfected = math.max(testInfected, n)\n"
+    "    if round ~= 2 and t % 20 == 10 then\n"
+    "      local s = any_seeker()\n"
+    "      for h = 0, 15 do\n"
+    "        if s and here[h] and role[h] == 'hider' and not game.dying(s) then\n"
+    "          local x, y, z = game.pos(s)\n"
+    "          game.place(h, x, y, z)\n"
+    "          break\n"
+    "        end\n"
+    "      end\n"
+    "    end\n"
+    "  end\n"
+    "end\n";
+
+static void hide_and_seek(Engine *e, const void *boot, const char *file, const char *name, int props) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400];
+    int p, ok, blind, names, first;
+    settlePresses = props;
+    if (!start(e, boot, PLAYERS, 7u, file, hideExtra))
+        return;
+    run(60);
+    snprintf(text, sizeof text, "%s: the defaults: hiding %.0f frames, seeking %.0f frames", name,
+             global(0, "testHideDefault"), global(0, "testSeekDefault"));
+    check(global(0, "testHideDefault") == 45 * 20 && global(0, "testSeekDefault") == 4 * 60 * 20, text);
+    ok = run_until("testPhase", 1, 1500);
+    run(30);
+    first = (int)global(0, "testSeeker");
+    blind = names = 1;
+    for (p = 0; p < 3; p++) {
+        names &= in_game(p) && G64HideNamesHidden();
+        blind &= in_game(p) && G64HideIsBlind(first);
+        for (int q = 0; q < 3; q++)
+            if (q != first)
+                blind &= !G64HideIsBlind(q);
+    }
+    /* The seed picks among the players who are in when the first round starts, by number. */
+    snprintf(text, sizeof text,
+             "%s: round 1 starts; the seeker is player %d (seed %% players: %u or %u); black screen %d, names hidden "
+             "%d on every machine; text [%s]",
+             name, first, SEED % 2u, SEED % 3u, blind, names, in_game(first) ? G64LuaShown(first) : "");
+    check(ok && (first == (int)(SEED % 2u) || first == (int)(SEED % 3u)) && blind && names &&
+              strncmp(G64LuaShown(first), "SEEKER", 6) == 0,
+          text);
+    {
+        /* The board, and whether the game's small font draws the colon of the times. */
+        char line[48];
+        in_game(0);
+        snprintf(line, sizeof line, "%s", G64HideBoardLine(0));
+        snprintf(text, sizeof text, "%s: the board's first line [%s]; the small font draws ':' %d", name, line,
+                 G64FontDraws(':', 1));
+        check(strncmp(line, "ROUND 1", 7) == 0, text);
+    }
+    if (props) {
+        char propName[16];
+        int k, n = (int)global(0, "testProps");
+        text[0] = 0;
+        in_game(0);
+        for (k = 0; k < n; k++)
+            if (G64HidePropName(k, propName, (int)sizeof propName))
+                snprintf(text + strlen(text), sizeof text - strlen(text), " %s", propName);
+        printf("     props in Atlantis 1:%s\n", text);
+        snprintf(text, sizeof text, "%s: %d props; %.0f hiders look like one", name, n, global(0, "testDisguised"));
+        check(n >= 2 && global(0, "testDisguised") >= 1, text);
+    }
+    ok = run_until("testRound", 2, 1500);
+    snprintf(text, sizeof text,
+             "%s: round 1 ends when all are found (%.0f), after %.0f finds; a found hider seeks (%.0f more seekers); "
+             "round 2 starts",
+             name, global(0, "testEndAll"), global(0, "testFoundEnd"), global(0, "testInfected"));
+    check(ok && global(0, "testEndAll") == 1 && global(0, "testFoundEnd") >= 1 && global(0, "testInfected") >= 1, text);
+    /* Player 3 joins during round 2. */
+    run(40);
+    join(e, boot, 3, 7u);
+    ok = run_until("testRound", 3, 2000);
+    run(20);
+    snprintf(text, sizeof text,
+             "%s: round 2 has no finds and ends when its time runs out (%.0f); the next seeker by number seeks in round "
+             "3 (%d, %d); the late joiner is in it (role %.0f)",
+             name, global(0, "testEndTime"), first, (int)global(0, "testSeeker"), global(0, "testRole3"));
+    check(ok && global(0, "testEndTime") == 1 && (int)global(0, "testSeeker") != first &&
+              global(0, "testRole3") >= 1 && same_global("testRole3"),
+          text);
+    run_until("testRound", 5, 3000);
+    snprintf(text, sizeof text,
+             "%s: in the hiding times the seekers' gloves move at most %.2f (seekers %02x: the player in the globals "
+             "and another); a free hider's glove moves at least %.1f",
+             name, global(0, "testDriftMax"), (unsigned)global(0, "testSeekers"), global(0, "testMovedMin"));
+    check(global(0, "testDriftMax") < 2.0 && ((int)global(0, "testSeekers") & 1) &&
+              ((int)global(0, "testSeekers") & ~1) && (props || global(0, "testMovedMin") > 20.0),
+          text);
+    if (props) {
+        snprintf(text, sizeof text, "%s: D-Down settles hiders (%.0f), whose gloves then move at most %.2f along the ground", name,
+                 global(0, "testSettled"), global(0, "testSettledDrift"));
+        check(global(0, "testSettled") >= 2 && global(0, "testSettledDrift") < 10.0, text);
+    }
+    ok = same_global("testRound") && same_global("testFound") && same_global("testSeeker");
+    check(ok, "every machine has the same round, finds and seeker");
+    snprintf(text, sizeof text, "%s with three players and a late joiner", name);
+    clean(text);
+    stop(e, rom, romSize);
+}
+
+/* "classic": the test's lines set the mode, and record the first find's hider and seeker. */
+static const char classicExtra[] =
+    "\nMODE, HIDE_FRAMES, SEEK_FRAMES, END_FRAMES = 'classic', 100, 600, 60\n"
+    "testHider, testBy = -1, -1\n"
+    "local testFrame = on_frame\n"
+    "function on_frame()\n"
+    "  testFrame()\n"
+    "  local t = game.frame() - phaseFrom\n"
+    "  if phase == 'seek' and t == 30 and testHider < 0 then\n"
+    "    for h = 0, 15 do\n"
+    "      if here[h] and role[h] == 'hider' then\n"
+    "        local x, y, z = game.pos(lastSeeker)\n"
+    "        game.place(h, x, y, z)\n"
+    "        testHider, testBy = h, lastSeeker\n"
+    "        break\n"
+    "      end\n"
+    "    end\n"
+    "  end\n"
+    "  testWatcher = testHider >= 0 and role[testHider] == 'watcher' and 1 or 0\n"
+    "end\n";
+
+static void classic(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int p, h, by, watching = 1;
+    float x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    settlePresses = 0;
+    if (!start(e, boot, PLAYERS, 7u, "packs-extra/hide-and-seek/script.lua", classicExtra))
+        return;
+    run_until("testWatcher", 1, 2500);
+    run(10);
+    h = (int)global(0, "testHider");
+    by = (int)global(0, "testBy");
+    for (p = 0; p < 3; p++)
+        watching &= in_game(p) && G64HideWatching(h) == by;
+    if (in_game(0))
+        G64PlayerPosition(h, &x0, &y0, &z0);
+    run(60);
+    if (in_game(0))
+        G64PlayerPosition(h, &x1, &y1, &z1);
+    snprintf(text, sizeof text,
+             "Hide and Seek, classic: found player %d watches player %d on every machine (%d), and stays still "
+             "(moved %.2f)",
+             h, by, watching, sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0)));
+    check(h >= 0 && by >= 0 && watching && global(0, "testWatcher") == 1 &&
+              fabs(x1 - x0) + fabs(y1 - y0) + fabs(z1 - z0) < 2.0,
+          text);
+    clean("Hide and Seek, classic");
+    stop(e, rom, romSize);
+}
+
+static void alone(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[200];
+    settlePresses = 0;
+    if (!start(e, boot, 1, 1u, "packs-extra/hide-and-seek/script.lua", ""))
+        return;
+    run(400);
+    in_game(0);
+    snprintf(text, sizeof text, "Hide and Seek alone: text [%s], nothing set (hash %08x)", G64LuaShown(0),
+             G64HideHash());
+    check(G64LuaActive() && strstr(G64LuaShown(0), "2 PLAYERS") != NULL && G64HideHash() == 0, text);
+    stop(e, rom, romSize);
+}
+
+/* ---- Tag */
+
+/* The test's lines: a round of 500 frames. At its frame 60 "it" goes onto the next player; at 70, within the
+   immunity, the new "it" goes onto the one who passed it; at 130, after it, again. */
+static const char tagExtra[] =
+    "\ntestRoundDefault, testImmuneDefault = ROUND_FRAMES, IMMUNE_FRAMES\n"
+    "ROUND_FRAMES, END_FRAMES = 500, 60\n"
+    "testPasses, testBackEarly, testBackLate, testLoserOk, testSumOk, testFirst1, testFirst2 = 0, 0, 0, 0, 0, -1, -1\n"
+    "local testIt, testOld\n"
+    "local testFrame = on_frame\n"
+    "function on_frame()\n"
+    "  local wasPhase = phase\n"
+    "  testFrame()\n"
+    "  local t = game.frame() - phaseFrom\n"
+    "  testRound = round\n"
+    "  if round == 1 and testFirst1 < 0 then testFirst1 = firstIt end\n"
+    "  if round == 2 and testFirst2 < 0 then testFirst2 = firstIt end\n"
+    "  if phase == 'play' then\n"
+    "    if testIt and it ~= testIt then\n"
+    "      testPasses = testPasses + 1\n"
+    "      if it == testOld and t < 100 then testBackEarly = testBackEarly + 1 end\n"
+    "      if it == testOld and t >= 130 then testBackLate = testBackLate + 1 end\n"
+    "      testOld = testIt\n"
+    "    end\n"
+    "    testIt = it\n"
+    "    if round == 1 then\n"
+    "      local target\n"
+    "      if t == 60 then target = next_player(it) end\n"
+    "      if (t == 70 or t == 130) and passedBy then target = passedBy end\n"
+    "      if target and target ~= it then local x, y, z = game.pos(target); game.place(it, x, y, z) end\n"
+    "    end\n"
+    "  end\n"
+    "  if wasPhase == 'play' and phase == 'end' and round == 1 then\n"
+    "    local sum, most = 0, 0\n"
+    "    for p = 0, 15 do if here[p] then sum = sum + (itTime[p] or 0); most = math.max(most, itTime[p] or 0) end end\n"
+    "    testSumOk = sum == ROUND_FRAMES and 1 or 0\n"
+    "    testLoserOk = loser and itTime[loser] == most and 1 or 0\n"
+    "  end\n"
+    "end\n";
+
+static void tag(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400], board[3][48];
+    int ok, k;
+    settlePresses = 0;
+    if (!start(e, boot, PLAYERS, 7u, "packs-extra/tag/script.lua", tagExtra))
+        return;
+    run(60);
+    snprintf(text, sizeof text, "Tag: the defaults: a round of %.0f frames, %.0f frames safe",
+             global(0, "testRoundDefault"), global(0, "testImmuneDefault"));
+    check(global(0, "testRoundDefault") == 3 * 60 * 20 && global(0, "testImmuneDefault") == 2 * 20, text);
+    ok = run_until("testRound", 1, 1500);
+    run(200);
+    in_game(0);
+    for (k = 0; k < 3; k++)
+        snprintf(board[k], sizeof board[k], "%s", G64HideBoardLine(k));
+    snprintf(text, sizeof text,
+             "Tag: round 1 (first it: player %.0f): passes %.0f; passed back within 2 seconds %.0f, after them %.0f; "
+             "board [%s] [%s] [%s]",
+             global(0, "testFirst1"), global(0, "testPasses"), global(0, "testBackEarly"), global(0, "testBackLate"),
+             board[0], board[1], board[2]);
+    check(ok && global(0, "testPasses") >= 2 && global(0, "testBackEarly") == 0 && global(0, "testBackLate") == 1 &&
+              strncmp(board[0], "TAG", 3) == 0 && strchr(board[1], '{') != NULL,
+          text);
+    join(e, boot, 3, 7u);
+    ok = run_until("testRound", 2, 1500);
+    run(40);
+    snprintf(text, sizeof text,
+             "Tag: round 1 ends: the times add up to the round (%.0f), the loser has the longest (%.0f); round 2 starts "
+             "with the next player (%.0f, then %.0f)",
+             global(0, "testSumOk"), global(0, "testLoserOk"), global(0, "testFirst1"), global(0, "testFirst2"));
+    check(ok && global(0, "testSumOk") == 1 && global(0, "testLoserOk") == 1 &&
+              global(0, "testFirst2") != global(0, "testFirst1") && same_global("testFirst2"),
+          text);
+    run(300);
+    check(same_global("testPasses") && same_global("testRound"), "Tag: every machine has the same passes and round");
+    clean("Tag with three players and a late joiner");
+    stop(e, rom, romSize);
+}
+
+int main(int argc, char **argv) {
+    EngineOptions opt;
+    Engine *e;
+    char err[256];
+    void *boot;
+    FILE *rom = argc > 1 ? fopen(argv[1], "rb") : NULL;
+    if (!rom) {
+        printf("skipped: no ROM (hide ROM)\n");
+        return 0;
+    }
+    fclose(rom);
+    engine_default_options(&opt);
+    e = engine_create(argv[1], &opt, err, sizeof err);
+    if (!e) {
+        printf("FAIL the engine did not start: %s\n", err);
+        return 1;
+    }
+    boot = malloc(engine_state_size(e));
+    if (!boot) {
+        printf("FAIL out of memory\n");
+        return 1;
+    }
+    engine_save(e, boot);
+    hide_and_seek(e, boot, "packs-extra/hide-and-seek/script.lua", "Hide and Seek", 0);
+    classic(e, boot);
+    alone(e, boot);
+    hide_and_seek(e, boot, "packs-extra/prop-hunt/script.lua", "Prop Hunt", 1);
+    tag(e, boot);
+    printf("%s the extra game-mode packs keep their rules and the game the same on every machine\n",
+           failed ? "FAIL" : "ok  ");
+    free(boot);
+    engine_free(e);
+    return failed;
+}
