@@ -2,15 +2,15 @@
 """Pictures of the hunter packs in the real window, under Xvfb, through a lobby server on this machine.
 
 For each pack named, a host starts with the pack in Atlantis 1 (--pack, --start-level 10), and a joiner takes the
-pack. The joiner stands at the start. The host's glove walks away with the keyboard, and the hunter comes out. Both
-windows are saved as pictures every few seconds. Look at them: the hunter is a large dark glove with red eyes, and a
-caught player's glove is gray. At the end both programs must have no desync, and the host no hash mismatch.
+pack. The joiner stands at the start. The host's glove walks away by the client's test input, and the hunter comes
+out. Both windows save pictures at the game frames given. Look at them: the hunter is a large dark glove with red
+eyes, and a caught player's glove is gray. At the end both programs must have no desync, and the host no hash mismatch.
 
     tests/rom/hunter_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby --shots DIR
-                               [PACK ...]
+                               [--frames F,F,...] [--walk G64_TEST_INPUT] [PACK ...]
 
-PACK is a folder in packs-extra (hunter-1 to hunter-6, horror); without one, hunter-3 and horror. It needs the ROM,
-Xvfb, xdotool and ImageMagick's import, and skips without them.
+PACK is a folder in packs-extra (hunter-1 to hunter-6, horror); without one, hunter-3 and horror. It needs the ROM
+and Xvfb, and skips without them.
 """
 import argparse
 import os
@@ -23,20 +23,20 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import startscreen
 from startscreen import Program, check
-from cheats_window import clean_end, window_of, xdo
+from cheats_window import clean_end
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-def shot(display, wid, path):
-    xdo(display, "windowraise", wid, "windowfocus", "--sync", wid)
-    time.sleep(0.3)
-    subprocess.run(["import", "-window", wid, path], env=dict(os.environ, DISPLAY=display), stderr=subprocess.DEVNULL)
-
-
 def one_pack(args, work, display, pack):
     ok = True
-    host = Program(args, work, pack + "-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"},
+    frames = ",".join(str(f) for f in args.frames)
+    prefix = os.path.join(args.shots, pack + "-%s-")
+    # The host's glove walks away by the controller hook (G64_TEST_INPUT): the hunter comes out where the gloves came
+    # into play. Each window saves itself as a picture at the frames given (G64_TEST_SHOTS).
+    host = Program(args, work, pack + "-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0",
+                                                         "G64_TEST_INPUT": args.walk,
+                                                         "G64_TEST_SHOTS": (prefix % "host") + ":" + frames},
                    ["--name", "HOSTY", "--pack", os.path.join(ROOT, "packs-extra", pack), "--start-level", "10"])
     joiner = None
     try:
@@ -46,27 +46,18 @@ def one_pack(args, work, display, pack):
             return check(False, "%s: the host gets a room code" % pack)
         joiner = Program(args, work, pack + "-join", display, {"G64_LAUNCHER_AUTO": "join:" + m.group(1),
                                                                "G64_LAUNCHER_PACK": "yes",
-                                                               "SDL_VIDEO_WINDOW_POS": "640,0"}, ["--name", "BUDDY"])
+                                                               "SDL_VIDEO_WINDOW_POS": "640,0",
+                                                               "G64_TEST_SHOTS": (prefix % "join") + ":" + frames},
+                         ["--name", "BUDDY"])
         started = host.wait_for(r"level 10, frame [3-9]\d\d", 120, "log") is not None
         ok &= check(started, "%s: both start in Atlantis 1" % pack)
         if not started:
             return ok
-        hwid = window_of(host.proc.pid, display)
-        jwid = window_of(joiner.proc.pid, display)
-        # The level's opening.
-        time.sleep(args.wait)
-        # The keyboard goes to the window under the pointer.
-        xdo(display, "mousemove", "--window", hwid, "320", "400")
-        xdo(display, "windowraise", hwid, "windowfocus", "--sync", hwid)
-        # Away from the start: the hunter comes out where the gloves came into play.
-        for key, seconds in args.walk:
-            xdo(display, "keydown", key)
-            time.sleep(seconds)
-            xdo(display, "keyup", key)
-        for i in range(args.count):
-            time.sleep(args.every)
-            shot(display, hwid, os.path.join(args.shots, "%s-host-%d.png" % (pack, i)))
-            shot(display, jwid, os.path.join(args.shots, "%s-join-%d.png" % (pack, i)))
+        last = [(prefix % who) + "%05u.png" % args.frames[-1] for who in ("host", "join")]
+        deadline = time.time() + 240
+        while time.time() < deadline and not all(os.path.exists(f) for f in last):
+            time.sleep(1)
+        ok &= check(all(os.path.exists(f) for f in last), "%s: both windows took their pictures" % pack)
         time.sleep(2)
         ok &= check(clean_end(host) and clean_end(joiner, False), "%s: no desync and no hash mismatch" % pack)
     finally:
@@ -82,14 +73,12 @@ def main():
     ap.add_argument("--exe", required=True)
     ap.add_argument("--lobby", required=True)
     ap.add_argument("--shots", required=True)
-    ap.add_argument("--wait", type=float, default=6.0)
-    ap.add_argument("--every", type=float, default=1.5)
-    ap.add_argument("--count", type=int, default=6)
+    ap.add_argument("--frames", default="700,800,900,1000,1100,1200,1300,1500")
+    ap.add_argument("--walk", default="560-620:0:0:80;621-640:0:80:0")
     ap.add_argument("packs", nargs="*")
     args = ap.parse_args()
-    # The keys that walk the host's glove away: W, then D (the keyboard's stick, settings.c).
-    args.walk = [("w", 1.5), ("d", 0.6)]
-    for tool in ("Xvfb", "xdotool", "import"):
+    args.frames = [int(f) for f in args.frames.split(",")]
+    for tool in ("Xvfb",):
         if not shutil.which(tool):
             print("skipped: no %s" % tool)
             return 0
@@ -116,7 +105,10 @@ def main():
         lobby.wait()
         xvfb.terminate()
         xvfb.wait()
-        shutil.rmtree(work, ignore_errors=True)
+        if os.environ.get("HUNTER_KEEP"):
+            print("the programs' folders: %s" % work)
+        else:
+            shutil.rmtree(work, ignore_errors=True)
     print("%s the hunter packs in the window" % ("ok  " if ok else "FAIL"))
     return 0 if ok else 1
 

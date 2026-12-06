@@ -66,7 +66,10 @@ f32 port_cosf(f32 x);
 #define FALL 1200.0f
 /* Every STUCK_EVERY frames: a hunter that wanted to move and moved less than a quarter of it comes back on the path. */
 #define STUCK_EVERY 60
+/* How much larger than a player's glove the hunter is drawn. A glove's own scale is 0.05 (hand.c). */
 #define HUNTER_SIZE 1.4f
+#define GLOVE_SCALE 0.05f
+#define FOOT 13.0f
 #define HUNTER_TINT 0x2C1C22
 #define OUT_TINT 0x8A8A8A
 
@@ -668,6 +671,9 @@ void G64HunterProxies(void) {
         a->link = NULL;
         a->pos = h->pos;
         a->prevPos = h->pos;
+        /* A hunter's place is on the ground. A glove's place is its middle, FOOT above its lowest point (hand.c). */
+        a->pos.y += FOOT * HUNTER_SIZE;
+        a->prevPos.y = a->pos.y;
         a->vel.x = a->vel.y = a->vel.z = 0.0f;
         rot.x = 0.0f;
         rot.y = h->yaw;
@@ -675,7 +681,7 @@ void G64HunterProxies(void) {
         a->rot = rot;
         a->rotAim = rot;
         GetQuaternionFromXYZRot(&a->rotQuat, &rot);
-        a->scale.x = a->scale.y = a->scale.z = HUNTER_SIZE;
+        a->scale.x = a->scale.y = a->scale.z = GLOVE_SCALE * HUNTER_SIZE;
         a->alpha = 255;
         an = hunterAnim[k];
         if (an != NULL && g->anim != NULL) {
@@ -709,10 +715,10 @@ u32 G64HunterTint(Actor *a) {
 /* Two small red squares that face the camera, at the hunter's eyes. They take no fog: they glow in the dark. The
    square's four vertices are on the level's heap, made in the game's step (G64HunterFree frees them); a draw only
    reads them. */
-#define EYE_UP 30.0f
-#define EYE_FORWARD 9.0f
-#define EYE_SIDE 6.5f
-#define EYE_SIZE 2.6f
+#define EYE_UP 17.0f
+#define EYE_FORWARD 6.0f
+#define EYE_SIDE 3.5f
+#define EYE_SIZE 1.4f
 
 static void make_eyes(void) {
     static const s16 corner[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};

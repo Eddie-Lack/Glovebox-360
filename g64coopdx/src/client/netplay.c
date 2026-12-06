@@ -3403,14 +3403,17 @@ static void test_input(uint16_t *buttons, int8_t *stickX, int8_t *stickY) {
         v = strchr(v, ';');
         v = v ? v + 1 : NULL;
     }
-    if (shots && f != shotDone) {
+    if (shots && !testShot[0]) {
         const char *at = strchr(shots, ':');
         while (at) {
+            uint32_t want;
             at++;
-            if ((uint32_t)strtoul(at, NULL, 10) == f) {
+            want = (uint32_t)strtoul(at, NULL, 10);
+            /* A window frame can run more than one game frame: a frame that was passed over is taken at the next. */
+            if (want <= f && (shotDone == 0xFFFFFFFFu || want > shotDone)) {
                 snprintf(testShot, sizeof testShot, "%.*s%05u.png", (int)(strchr(shots, ':') - shots), shots,
-                         (unsigned)f);
-                shotDone = f;
+                         (unsigned)want);
+                shotDone = want;
                 break;
             }
             at = strchr(at, ',');
