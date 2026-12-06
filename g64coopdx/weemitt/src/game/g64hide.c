@@ -244,7 +244,8 @@ const char *G64HideBoardLine(s32 line) {
 
 /* The black screen: a pane of the game's own, black and as large as the picture. The game draws its counts and its
    text over it. Its own copy: the script's line and the pause menu use tipOverlay2 in the same picture. */
-static Overlay blackPane;
+#define BLACK_PANES 4
+static Overlay blackPane[BLACK_PANES];
 /* A garib for each player who looks like one: a copy of one of the level's garibs at the glove's place. */
 static GameSprite garibProp[G64_MAX_PLAYERS];
 
@@ -281,16 +282,20 @@ void G64HideView(s32 player) {
         AddSprite(&garibProp[p], NULL);
     }
     if (G64HideIsBlind(player) && tipOverlay2.tex != NULL) {
-        blackPane = tipOverlay2;
-        blackPane.next = blackPane.prev = NULL;
-        blackPane.x = 160.0f;
-        blackPane.y = 120.0f;
-        /* 32 for each point of the picture, with a margin: the pane's rounded corners lie outside it. */
-        blackPane.scaleX = 400 * 32;
-        blackPane.scaleY = 320 * 32;
-        blackPane.r = blackPane.g = blackPane.b = 0;
-        blackPane.alpha = 255;
-        AddOverlay(&blackPane);
+        /* The pane's picture lets a little of the level through. Four of them leave nothing to see. */
+        for (p = 0; p < BLACK_PANES; p++) {
+            Overlay *o = &blackPane[p];
+            *o = tipOverlay2;
+            o->next = o->prev = NULL;
+            o->x = 160.0f;
+            o->y = 120.0f;
+            /* 32 for each point of the picture, with a margin: the pane's rounded corners lie outside it. */
+            o->scaleX = 400 * 32;
+            o->scaleY = 320 * 32;
+            o->r = o->g = o->b = 0;
+            o->alpha = 255;
+            AddOverlay(o);
+        }
     }
 }
 
