@@ -26,6 +26,7 @@ PORT_C_BEGIN
 #include "spell.h"
 #include "delta.h"
 #include "g64players.h"
+#include "g64rules.h"
 
 extern f32 gravity;
 extern Debris debris[120];
@@ -1603,6 +1604,10 @@ void CheckRestartGate(Platform *platform) {
     if (restartGate) {
         platform->actor.scale.x = platform->actor.scale.y = platform->actor.scale.z =
             platform->actor.scale.x - (platform->actor.scale.x - restartGate->targetScale) * DeltaLerp(0.125f);
+        /* g64coopdx: an extra game mode may turn the checkpoints off (g64rules.c). */
+        if (G64RulesNoCheckpoints()) {
+            return;
+        }
         /* g64coopdx: each player's own checkpoint (g64players.c). */
         if (G64PerPlayerRestart()) {
             G64CheckRestartGate(platform);

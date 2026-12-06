@@ -177,6 +177,30 @@ int G64GaribState(int k, float *x, float *y, float *z) {
     *z = 2;
     return k != 2;
 }
+void G64RulesSetLine(int k, int a, int b, unsigned rgb) {
+    (void)k, (void)a, (void)b, (void)rgb;
+}
+void G64RulesRemoveLine(int k) {
+    (void)k;
+}
+void G64RulesTintBall(int p, unsigned rgb) {
+    (void)p, (void)rgb;
+}
+void G64RulesKeepBall(int on) {
+    (void)on;
+}
+void G64RulesCheckpoints(int on) {
+    (void)on;
+}
+void G64RulesPush(int p, float x, float y, float z) {
+    (void)p, (void)x, (void)y, (void)z;
+}
+int G64RulesHasBall(int p) {
+    return p == 0;
+}
+int G64RulesTakeLife(int p) {
+    return p == 0;
+}
 void G64SetFirstPerson(int mode) {
     (void)mode;
 }

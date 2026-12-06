@@ -459,6 +459,70 @@ You see the level from your glove's eyes, and the view looks the way you travel.
 - The mouse also tilts the view up and down. **INVERT Y** swaps up and down.
 - On a ball walk that goes against the stick, the stick is turned round for you: the ball goes the way you look.
 
+## Extra game modes
+
+Five more game modes come in the release with mods, in `packs-extra/`. Each is a pack of a script alone, as the game
+modes above are. Host one as you would any pack. They play in every level.
+
+### Tethered
+
+You and the others are tied together in a chain. Stay close.
+
+- Each player is tied to the next, in the order of the player list. A line shows each tie. It turns red while it
+  pulls.
+- A tie is 400 long. A glove that goes farther is pulled back toward the glove it's tied to. The other glove is
+  pulled too.
+- A glove that falls pulls the others after it.
+- A tie longer than 1600 pulls nothing until you come back closer. That happens after a death: you come back at your
+  own checkpoint.
+- A glove that dies or comes back isn't pulled, and doesn't pull.
+- Alone in a level, nothing is tied. The screen shows **Tethered: 1 player**.
+
+### Hot Potato
+
+One player's ball is the potato. It glows red, and a timer runs. Don't have it when the timer runs out.
+
+- The timer is a random time from 20 to 40 seconds. The screen shows who has the potato and the seconds left.
+- Touch another player's glove with your glove or with the potato to pass it on. Your glove touching their ball
+  counts too.
+- The potato can't go straight back to the player who passed it: they are safe for 2 seconds.
+- With two or more players, the player who has the potato when the timer runs out is out. They play on in the
+  level, but the potato never goes to them. The screen shows **Out**.
+- The last player in wins. The screen shows **Winner**. 10 seconds later a new round starts with everyone.
+- Alone, you lose a life and your glove dies when the timer runs out.
+- After each loss a new timer starts, with the potato on a random player who is still in.
+
+### Garib Race
+
+Take more garibs than the others in 3 minutes.
+
+- The race starts when the level starts. The screen shows the time left and each player's count, the most first.
+- Every garib you take adds 1 to your count. The count is the race's own: the game's garib counter counts as usual.
+- Touch another player to steal one of their garibs. The faster glove steals from the slower one.
+- A player who was stolen from is safe from steals for 3 seconds.
+- The level's exits stay shut during the race.
+- When the time is up, the player with the most garibs wins. Players with the same count share the win.
+- A level without garibs has no race.
+
+### One Hit
+
+Any damage sends your glove back to the level's start.
+
+- A hurt that you live through sends you to the start, with full health.
+- A death sends you to the start too: the checkpoints don't work.
+- The screen shows your **Hits**.
+
+### Ball Only
+
+Your glove can't let go of its ball, and can't leave it behind.
+
+- Z's release, B's throw and A's whack do nothing.
+- The game can still take your ball away: an enemy, deep water, a jump off the ball.
+- Without your ball for 3 seconds, you lose a life and your glove dies. You come back at your checkpoint.
+- The screen counts down **No ball** while you're without it.
+- When you come into a level, you have 5 more seconds to take your ball. After a death you have 2 more.
+- Online a death takes no life. In Ball Only the 3 seconds take one each time.
+
 ## Names, the player list and chat
 
 Type your name under **SETTINGS**, **PLAYER**, **NAME** (or add `--name NAME`). It can have 16 letters, and the program keeps it for

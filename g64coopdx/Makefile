@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -568,6 +568,25 @@ mods: mods-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mods.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/mods-windows.out
 	cmp build/tests/mods.out build/tests/mods-windows.out
+
+# The extra game-mode packs Tethered, Hot Potato, Garib Race, One Hit and Ball Only (packs-extra/) with the real game
+# and two or three players (tests/rom/rules.c), on Linux and under Wine; the outputs must be equal (needs the ROM in
+# GLOVER_ROM).
+RULES_ROM_SRC := tests/rom/rules.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+                 src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
+rules-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/rules $(RULES_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/rules.exe $(RULES_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+rules: rules-build
+	build/tests/rules "$$GLOVER_ROM" > build/tests/rules.out || { cat build/tests/rules.out; exit 1; }
+	tail -1 build/tests/rules.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/rules.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/rules-windows.out
+	cmp build/tests/rules.out build/tests/rules-windows.out
 
 # Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep
 # of tests/rom/forge.c). Four runs at a time, on Linux (needs the ROM in GLOVER_ROM).

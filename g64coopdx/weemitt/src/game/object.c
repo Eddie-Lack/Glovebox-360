@@ -12,6 +12,7 @@ PORT_C_BEGIN
 #include "game.h"
 #include "g64players.h"
 #include "g64mods.h"
+#include "g64rules.h"
 #include "overlay.h"
 #include "platform.h"
 #include "banks.h"
@@ -399,6 +400,8 @@ void CreateObjects(void) {
         DrawBlurs();
         /* g64coopdx: a script's surface over the level (g64mods.c). */
         G64ModsDrawSurface();
+        /* g64coopdx: the extra game modes' lines between gloves (g64rules.c). */
+        G64RulesDraw();
         mirrorTextures = 0;
     }
 foreground:

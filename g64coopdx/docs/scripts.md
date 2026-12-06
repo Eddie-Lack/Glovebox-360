@@ -120,6 +120,24 @@ Kinds 7 and 9 are balls: `game.spawn_pickup` gives `false` for them, and a level
 Kinds 11 and 12 have no object. The game reads a level's objects from banks, which are blocks of the ROM that the
 level loads. A level has the pick-ups of its world's banks; Atlantis 1, for example, has kind 0.
 
+### Calls for extra game modes
+
+These calls make the extra game modes Tethered, Hot Potato, Garib Race, One Hit and Ball Only (`packs-extra/`). What
+they set is part of the game's state, as with the calls above.
+
+| Call | What it gives or does |
+| --- | --- |
+| `game.line(k, p, q)` | draws line `k`, 0 to 15, from player `p`'s glove to player `q`'s. `game.line(k, p, q, color)` gives it a color, `0xRRGGBB`; the default is white. `game.line(k)` takes it away. A line shows only while both players are in the level |
+| `game.tint_ball(p, color)` | player `p`'s ball pulses in a color, `0xRRGGBB`, once a second. `game.tint_ball(p)` gives it its own colors back |
+| `game.keep_ball(on)` | with `true`, no glove lets go of its ball by its own move: Z's release, B's throw and A's whack do nothing. The game can still take a ball away: an enemy, deep water, a jump off the ball |
+| `game.checkpoints(on)` | with `false`, the level's checkpoints take no touch: a glove that dies comes back at the level's start, or at a checkpoint it reached before |
+| `game.push(p, x, y, z)` | adds a speed to player `p`'s glove, and to its ball when the glove holds it or walks on it. Each part is from -200 to 200. The game's own moves and walls act on it as on any speed |
+| `game.has_ball(p)` | `true` while player `p`'s glove holds its ball, bounces it or walks on it |
+| `game.take_life(p)` | takes one of player `p`'s lives, down to 0. Gives `true` when it took one. Online, a death takes no life: this is the way a script takes one |
+
+The lines, the balls' colors and the two rules stay set until the script changes them. A level that ends takes the
+lines and the colors away.
+
 ## A script and the level's puzzles
 
 A level has 100 puzzle variables, whole numbers that start at 0. The level's puzzles test them and set them: in
