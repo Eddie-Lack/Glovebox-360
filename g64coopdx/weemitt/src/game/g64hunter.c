@@ -787,9 +787,9 @@ u32 G64HunterTint(Actor *a) {
 /* Two small red squares that face the camera, at the hunter's eyes. They take no fog: they glow in the dark. The
    square's four vertices are on the level's heap, made in the game's step (G64HunterFree frees them); a draw only
    reads them. */
-#define EYE_UP 17.0f
+#define EYE_UP 15.0f
 #define EYE_FORWARD 6.0f
-#define EYE_SIDE 3.5f
+#define EYE_SIDE 2.2f
 #define EYE_SIZE 0.8f
 /* Nearer to the camera than EYE_NEAR, an eye isn't drawn: the camera is in the hunter, as in first person at a catch.
    Nearer than EYE_FULL, an eye shrinks with the distance: it never looks larger than it does at EYE_FULL. */
