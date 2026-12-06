@@ -125,6 +125,10 @@ jobs:
       run:
         working-directory: .
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/releases
+          path: source
       - uses: actions/download-artifact@v4
       - name: Create the pre-release
         env:
@@ -132,9 +136,12 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Bad version: $VERSION"; exit 1; }
+          # The release's description: what is new, from docs/releases/VERSION.md.
+          NOTES="source/docs/releases/$VERSION.md"
+          test -f "$NOTES" || { echo "No release notes: docs/releases/$VERSION.md"; exit 1; }
           (cd glover-forge-windows && zip -r ../glover-forge-windows.zip .)
           (cd glover-forge-windows-mods && zip -r ../glover-forge-windows-mods.zip .)
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" \
-            --prerelease --notes-file glover-forge-windows/FORGE.md \
+            --prerelease --notes-file "$NOTES" \
             glover-forge-windows.zip glover-forge-linux/glover-forge-linux.tar.gz \
             glover-forge-windows-mods.zip glover-forge-linux-mods/glover-forge-linux-mods.tar.gz

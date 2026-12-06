@@ -40,6 +40,10 @@ The repository holds copies of two of the owner's repositories:
 `.github/workflows/forge.yml` builds the online program with the Forge for Windows and Linux on every push. A run
 started by hand with a version (such as `v0.1.0`) publishes a pre-release. The owner playtests the Windows build.
 
+Before a release, write `docs/releases/VERSION.md` (such as `docs/releases/v0.9.1.md`). It is the release's description:
+a short list of what is new, the downloads, and a link to the wiki (https://github.com/Eddie-Lack/g64coopdx/wiki). Write
+it in the style of the player guide (`g64coopdx/docs/guide`). The run fails without it.
+
 ## Everyday work
 
 ```sh
