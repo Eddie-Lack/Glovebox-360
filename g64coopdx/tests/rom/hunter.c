@@ -1,0 +1,444 @@
+/* The game-mode packs Hunter 1 to Hunter 6 and Horror (packs-extra/hunter-1 to hunter-6, packs-extra/horror) with
+ * the real game, with the ROM.
+ *
+ * A host and two players run in one process over a simulated network that delays and loses messages, as in mods.c.
+ * The test adds a few lines to the end of the pack's script: they count what happened in global variables that the
+ * test reads. Every machine runs the same lines.
+ *   - The seven scripts are the same but for the lines that name the difficulty and Horror.
+ *   - Each difficulty, in Atlantis 1: player 0 runs away from the start and stands; player 1 steps from side to side
+ *     near the start. The hunter comes out, catches a player, who is out: that glove takes no input and the hunter
+ *     never chases it. The hunter then catches the other player, and the round ends: both start the level again.
+ *   - Horror: the same, and both games are in First Person (Steady).
+ *   - Hunter 1, Atlantis 1: player 0's glove is put on every garib of the level in turn. Three of its 50 garibs come
+ *     out only through the level's puzzles, so the test's lines give the level 40. Once 40 are taken, the
+ *     hunter goes and the exit opens.
+ *   - In every run no machine is told of a desync, every hash check of the host matches, frames were run again, and
+ *     the hunter's part of the hash is set on both machines.
+ *
+ * Usage: hunter ROM. Without a ROM file it prints that it was skipped and exits with 0. make hunter runs it. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../src/client/instances.h"
+
+int G64Level(void);
+int G64ModsExitLocked(void);
+int G64LuaActive(void);
+double G64LuaGlobal(const char *name);
+const char *G64LuaShown(int player);
+int G64FirstPerson(void);
+unsigned int G64HunterHash(void);
+int G64HunterPosition(int k, float *x, float *y, float *z);
+
+enum { ATLANTIS1 = 10 };
+
+#define PLAYERS 2
+#define LATENCY 2
+#define LOSS 30 /* per 1000 messages */
+#define MAX_PACKETS 8192
+#define DEADLINE 4
+#define WINDOW 32
+
+typedef struct {
+    uint32_t at;
+    int to; /* a player, or -1 for the host */
+    int from;
+    size_t len;
+    uint8_t data[1400];
+} packet;
+
+static packet packets[MAX_PACKETS];
+static int count;
+static uint32_t now, rng = 13579;
+static g64_ihost *host;
+static g64_iclient *player[PLAYERS];
+static int ids[PLAYERS];
+static int failed;
+
+static uint32_t rnd(void) {
+    rng ^= rng << 13;
+    rng ^= rng >> 17;
+    rng ^= rng << 5;
+    return rng;
+}
+
+static void queue(int from, int to, const uint8_t *data, size_t len) {
+    packet *p;
+    if ((int)(rnd() % 1000) < LOSS || count >= MAX_PACKETS || len > sizeof p->data)
+        return;
+    p = &packets[count++];
+    p->at = now + LATENCY;
+    p->to = to;
+    p->from = from;
+    p->len = len;
+    memcpy(p->data, data, len);
+}
+
+static void host_send(void *user, int to, const uint8_t *data, size_t len) {
+    (void)user;
+    queue(-1, to, data, len);
+}
+
+static void player_send(void *user, int to, const uint8_t *data, size_t len) {
+    (void)to;
+    queue(*(int *)user, -1, data, len);
+}
+
+static void deliver(void) {
+    int i, kept = 0;
+    for (i = 0; i < count; i++) {
+        packet *p = &packets[i];
+        if (p->at > now) {
+            packets[kept++] = *p;
+            continue;
+        }
+        if (p->to < 0)
+            g64_ihost_receive(host, p->from, p->data, p->len);
+        else if (player[p->to])
+            g64_iclient_receive(player[p->to], p->data, p->len);
+    }
+    count = kept;
+}
+
+static void check(int ok, const char *what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    failed |= !ok;
+}
+
+/* Player 0 stands. Player 1 steps left and right, so the other machine's guesses about them are sometimes wrong and
+   the games go back and run frames again. The steps drift: the glove moves away from the start, and the hunter comes
+   out. From frame stillFrom, player 1's stick only moves a little inside the game's dead zone: the glove stays
+   still, but the guesses are still wrong at times. */
+static uint32_t stillFrom = 900;
+static rb_input controller(int p, uint32_t f) {
+    rb_input in;
+    int step = f < stillFrom ? 50 : 3;
+    memset(&in, 0, sizeof in);
+    in.present = 1;
+    if (p == 1)
+        in.x = (int8_t)((f / 13) % 2 ? step : -step);
+    return in;
+}
+
+static void run(int frames) {
+    int p;
+    while (frames-- > 0) {
+        deliver();
+        g64_ihost_tick(host);
+        for (p = 0; p < PLAYERS; p++)
+            if (player[p])
+                g64_iclient_step(player[p], controller(p, g64_iclient_frame(player[p])));
+        now++;
+    }
+}
+
+/* The pack's script with the test's lines after it, as the game reads a pack's script: after the ROM's bytes. */
+static uint8_t *withScript;
+
+static int start(Engine *e, const void *boot, int level, const char *file, const char *extra) {
+    uint32_t none[16][2];
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    FILE *f = fopen(file, "rb");
+    long n;
+    size_t extraSize = strlen(extra);
+    int p;
+    if (!f) {
+        check(0, file);
+        return 0;
+    }
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    withScript = malloc(romSize + (size_t)n + extraSize);
+    if (!withScript || fread(withScript + romSize, 1, (size_t)n, f) != (size_t)n) {
+        fclose(f);
+        check(0, "the pack's script is read");
+        return 0;
+    }
+    fclose(f);
+    memcpy(withScript, rom, romSize);
+    memcpy(withScript + romSize + n, extra, extraSize);
+    engine_set_rom(e, withScript, romSize + (size_t)n + extraSize);
+    g64_instances_pack_script((unsigned)romSize, (unsigned)((size_t)n + extraSize));
+    memset(none, 0, sizeof none);
+    count = 0;
+    now = 0;
+    host = g64_ihost_new_with(e, boot, PLAYERS, 3u, none, level, DEADLINE, host_send, NULL);
+    for (p = 0; p < PLAYERS; p++) {
+        ids[p] = p;
+        player[p] = g64_iclient_new_with(e, boot, PLAYERS, 3u, none, p, level, WINDOW, DEADLINE, player_send, &ids[p]);
+    }
+    return host && player[0] && player[1];
+}
+
+static void stop(Engine *e, const uint8_t *rom, unsigned long romSize) {
+    int p;
+    for (p = 0; p < PLAYERS; p++) {
+        g64_iclient_free(player[p]);
+        player[p] = NULL;
+    }
+    g64_ihost_free(host);
+    g64_instances_pack_script(0, 0);
+    engine_set_rom(e, rom, romSize);
+    free(withScript);
+    withScript = NULL;
+}
+
+/* Puts machine p's game in the engine. 0 when it has none. */
+static int in_game(int p) {
+    rb_engine_game *g = player[p] ? g64_iclient_game(player[p]) : NULL;
+    if (!g)
+        return 0;
+    rb_engine_game_enter(g);
+    return 1;
+}
+
+static void clean(const char *what) {
+    char text[200];
+    unsigned desyncs = g64_iclient_desyncs(player[0]) + g64_iclient_desyncs(player[1]);
+    unsigned long long again = g64_iclient_rollback_frames(player[0]) + g64_iclient_rollback_frames(player[1]);
+    snprintf(text, sizeof text, "%s: %u desyncs, %u hash checks, %u mismatches, %llu frames run again", what, desyncs,
+             g64_ihost_hash_matches(host), g64_ihost_hash_mismatches(host), again);
+    check(desyncs == 0 && g64_ihost_hash_matches(host) > 20 && g64_ihost_hash_mismatches(host) == 0, text);
+}
+
+
+/* 1 when the two scripts are the same but for the lines that name the difficulty and Horror. */
+static char *read_text(const char *file) {
+    FILE *f = fopen(file, "rb");
+    long n;
+    char *t;
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    t = malloc((size_t)n + 1);
+    if (t && fread(t, 1, (size_t)n, f) != (size_t)n) {
+        free(t);
+        t = NULL;
+    }
+    if (t)
+        t[n] = 0;
+    fclose(f);
+    return t;
+}
+
+/* The text without its lines that start with "local DIFFICULTY" and "local HORROR". */
+static void strip(char *t) {
+    char *r = t, *w = t;
+    while (*r) {
+        char *end = strchr(r, '\n');
+        size_t len = end ? (size_t)(end - r + 1) : strlen(r);
+        if (strncmp(r, "local DIFFICULTY", 16) != 0 && strncmp(r, "local HORROR", 12) != 0) {
+            memmove(w, r, len);
+            w += len;
+        }
+        r += len;
+    }
+    *w = 0;
+}
+
+static const char *const scripts[7] = {
+    "packs-extra/hunter-1/script.lua", "packs-extra/hunter-2/script.lua", "packs-extra/hunter-3/script.lua",
+    "packs-extra/hunter-4/script.lua", "packs-extra/hunter-5/script.lua", "packs-extra/hunter-6/script.lua",
+    "packs-extra/horror/script.lua",
+};
+
+static void same_scripts(void) {
+    char *first = read_text(scripts[0]);
+    int i, ok = first != NULL;
+    if (first)
+        strip(first);
+    for (i = 1; i < 7 && ok; i++) {
+        char *t = read_text(scripts[i]);
+        if (!t) {
+            ok = 0;
+            break;
+        }
+        strip(t);
+        ok = strcmp(t, first) == 0;
+        free(t);
+    }
+    free(first);
+    check(ok, "the seven scripts differ only in their difficulty and Horror lines");
+}
+
+/* The test's lines: what the script does is counted. */
+static const char countLines[] =
+    "\ntestSeen, testOuts, testStarts, testRemoved, testOutMoved, testBad = 0, 0, 0, 0, 0, 0\n"
+    "testFirstOut, testRoundEnd, testFirstSeen = -1, -1, -1\n"
+    "local testSetOut = game.set_out\n"
+    "game.set_out = function(p, o)\n"
+    "  if o then testOuts = testOuts + 1; if testFirstOut < 0 then testFirstOut = game.frame() end end\n"
+    "  testSetOut(p, o)\n"
+    "end\n"
+    "local testStart = game.to_start\n"
+    "game.to_start = function(p) local r = testStart(p); if r then testStarts = testStarts + 1 end; return r end\n"
+    "local testHunter = game.hunter\n"
+    "game.hunter = function(k, ...)\n"
+    "  if select('#', ...) == 0 and game.hunter_pos(k) then\n"
+    "    testRemoved = testRemoved + 1\n"
+    "    if testRoundEnd < 0 then testRoundEnd = game.frame() end\n"
+    "  end\n"
+    "  testHunter(k, ...)\n"
+    "end\n"
+    "local testOutAt\n"
+    "local testFrame = on_frame\n"
+    "function on_frame()\n"
+    "  testFrame()\n"
+    "  if game.hunter_pos(0) then\n"
+    "    testSeen = testSeen + 1\n"
+    "    if testFirstSeen < 0 then testFirstSeen = game.frame() end\n"
+    "  end\n"
+    "  local t = game.hunter_target(0)\n"
+    "  if t and game.out(t) then testBad = testBad + 1 end\n"
+    "  if game.has_player(1) and game.out(1) then\n"
+    "    local x, y, z = game.pos(1)\n"
+    "    if not testOutAt then testOutAt = {x, z} end\n"
+    "    local d = math.abs(x - testOutAt[1]) + math.abs(z - testOutAt[2])\n"
+    "    if d > testOutMoved then testOutMoved = d end\n"
+    "  else\n"
+    "    testOutAt = nil\n"
+    "  end\n";
+/* With collect set, player 0's glove goes to each of the level's garibs in turn, one every 3 frames from frame 60. */
+static const char collectLines[] =
+    "  local f = game.frame()\n"
+    "  if f >= 60 and f % 3 == 0 and game.has_player(0) then\n"
+    "    local k = ((f - 60) // 3) % game.garib_count()\n"
+    "    local x, y, z, can = game.garib(k)\n"
+    "    if x then game.place(0, x, y, z) end\n"
+    "    testG0, testTotal, testCount = game.garibs(0), game.level_garibs(), game.garib_count()\n"
+    "  end\n";
+
+/* Both machines' games: in the script's level, with the hunter's part of the hash set. */
+static void hashed(const char *name) {
+    char text[200];
+    unsigned h[PLAYERS];
+    int p, ok = 1;
+    unsigned long long again = 0;
+    for (p = 0; p < PLAYERS; p++) {
+        ok &= in_game(p) && G64LuaActive() && G64Level() == ATLANTIS1;
+        h[p] = ok ? G64HunterHash() : 0;
+        ok &= h[p] != 0;
+        again += g64_iclient_rollback_frames(player[p]);
+    }
+    snprintf(text, sizeof text, "%s: both games hold the hunter in their hashes (%08x %08x), %llu frames run again", name,
+             h[0], h[1], again);
+    check(ok && again > 0, text);
+}
+
+static void hunt(Engine *e, const void *boot, int which) {
+    unsigned long long frames = 0;
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char extra[4096], text[400], name[40];
+    int horror = which == 7;
+    snprintf(name, sizeof name, horror ? "Horror" : "Hunter %d", which);
+    snprintf(extra, sizeof extra, "%send\n", countLines);
+    if (!start(e, boot, ATLANTIS1, scripts[which - 1], extra))
+        return;
+    run(300);
+    if (horror) {
+        int p, ok = 1;
+        for (p = 0; p < PLAYERS; p++)
+            ok &= in_game(p) && G64FirstPerson() == 2;
+        check(ok, "Horror: both games are in First Person (Steady)");
+    }
+    for (frames = 300; frames < 2400 && G64LuaGlobal("testRoundEnd") < 0; frames += 100) {
+        run(100);
+        in_game(0);
+        if (getenv("HUNTER_DEBUG")) {
+            float hx = 0, hy = 0, hz = 0, x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+            int G64PlayerPosition(int p, float *x, float *y, float *z);
+            int G64HunterTarget(int k);
+            G64HunterPosition(0, &hx, &hy, &hz);
+            G64PlayerPosition(0, &x0, &y0, &z0);
+            G64PlayerPosition(1, &x1, &y1, &z1);
+            printf("  %llu hunter %.0f %.0f %.0f target %d; p0 %.0f %.0f %.0f; p1 %.0f %.0f %.0f\n", frames, hx, hy, hz,
+                   G64HunterTarget(0), x0, y0, z0, x1, y1, z1);
+        }
+    }
+    hashed(name);
+    run(60);
+    in_game(0);
+    snprintf(text, sizeof text,
+             "%s: the hunter comes out at frame %.0f; the first catch at %.0f puts a player out, whose glove moves "
+             "%.1f while out; the hunter never chases a player who is out (%.0f); the round ends at %.0f, and %.0f "
+             "starts of the level follow; text [%s]",
+             name, G64LuaGlobal("testFirstSeen"), G64LuaGlobal("testFirstOut"), G64LuaGlobal("testOutMoved"),
+             G64LuaGlobal("testBad"), G64LuaGlobal("testRoundEnd"), G64LuaGlobal("testStarts"), G64LuaShown(0));
+    check(G64LuaGlobal("testFirstSeen") > 0 && G64LuaGlobal("testFirstOut") > G64LuaGlobal("testFirstSeen") &&
+              G64LuaGlobal("testOutMoved") < 2.0 && G64LuaGlobal("testBad") == 0 &&
+              G64LuaGlobal("testRoundEnd") > G64LuaGlobal("testFirstOut") && G64LuaGlobal("testStarts") >= 2 &&
+              G64ModsExitLocked() && strstr(G64LuaShown(0), "Caught ") != NULL,
+          text);
+    snprintf(text, sizeof text, "%s in Atlantis 1", name);
+    clean(text);
+    stop(e, rom, romSize);
+}
+
+static void garibs(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char extra[4096], text[300];
+    float x, y, z;
+    int locked, there;
+    snprintf(extra, sizeof extra, "\ngame.level_garibs = function() return 40 end\n%s%send\n", countLines,
+             collectLines);
+    if (!start(e, boot, ATLANTIS1, scripts[0], extra))
+        return;
+    run(1000);
+    in_game(0);
+    locked = G64ModsExitLocked();
+    there = G64HunterPosition(0, &x, &y, &z);
+    snprintf(text, sizeof text,
+             "Hunter 1: player 0's glove takes the garibs (%.0f of %.0f, %.0f in the lists): the exit is open (%d), "
+             "no hunter (%d); text [%s]",
+             G64LuaGlobal("testG0"), G64LuaGlobal("testTotal"), G64LuaGlobal("testCount"), !locked, there,
+             G64LuaShown(0));
+    check(!locked && !there && strstr(G64LuaShown(0), "Exit open") != NULL, text);
+    clean("Hunter 1, every garib taken");
+    stop(e, rom, romSize);
+}
+
+int main(int argc, char **argv) {
+    EngineOptions opt;
+    Engine *e;
+    char err[256];
+    void *boot;
+    int which, from = 1, to = 7;
+    FILE *rom = argc > 1 ? fopen(argv[1], "rb") : NULL;
+    if (!rom) {
+        printf("skipped: no ROM (hunter ROM)\n");
+        return 0;
+    }
+    fclose(rom);
+    /* hunter ROM N runs difficulty N alone (7 for Horror). */
+    if (argc > 2) {
+        from = to = atoi(argv[2]);
+    }
+    same_scripts();
+    engine_default_options(&opt);
+    e = engine_create(argv[1], &opt, err, sizeof err);
+    if (!e) {
+        printf("FAIL the engine did not start: %s\n", err);
+        return 1;
+    }
+    boot = malloc(engine_state_size(e));
+    if (!boot) {
+        printf("FAIL out of memory\n");
+        return 1;
+    }
+    engine_save(e, boot);
+    for (which = from; which <= to; which++)
+        hunt(e, boot, which);
+    if (argc <= 2)
+        garibs(e, boot);
+    printf("%s the hunter packs keep their rules and the game the same on every machine\n", failed ? "FAIL" : "ok  ");
+    free(boot);
+    engine_free(e);
+    return failed;
+}

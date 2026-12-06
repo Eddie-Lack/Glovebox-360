@@ -758,6 +758,105 @@ static int api_first_person(lua_State *L) {
     return 0;
 }
 
+/* ---- Calls for the hunter (docs/scripts.md, "Calls for the hunter"; weemitt's g64hunter.c) */
+
+void G64SetHunter(int k, int difficulty, float x, float y, float z);
+int G64HunterPosition(int k, float *x, float *y, float *z);
+int G64HunterTarget(int k);
+int G64HunterTouch(int k);
+void G64SetOut(int player, int out);
+int G64PlayerOut(int player);
+void G64SetHunterFog(int on, int near, int far, unsigned int rgb);
+
+/* A hunter's number from a script: 0 to 3. */
+static int hunter_arg(lua_State *L, int i) {
+    lua_Integer k = luaL_checkinteger(L, i);
+    luaL_argcheck(L, k >= 0 && k < 4, i, "a hunter's number is 0 to 3");
+    return (int)k;
+}
+
+/* game.hunter(k, difficulty, x, y, z): hunter k, with a difficulty from 1 to 6, starts at a place. game.hunter(k)
+   takes it away. */
+static int api_hunter(lua_State *L) {
+    int k = hunter_arg(L, 1);
+    lua_Integer d;
+    float x, y, z;
+    if (lua_isnoneornil(L, 2)) {
+        G64SetHunter(k, 0, 0, 0, 0);
+        return 0;
+    }
+    d = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, d >= 1 && d <= 6, 2, "a hunter's difficulty is 1 to 6");
+    x = coord_arg(L, 3);
+    y = coord_arg(L, 4);
+    z = coord_arg(L, 5);
+    G64SetHunter(k, (int)d, x, y, z);
+    return 0;
+}
+
+/* game.hunter_pos(k): where hunter k is, while it is there. */
+static int api_hunter_pos(lua_State *L) {
+    int k = hunter_arg(L, 1);
+    float x = 0, y = 0, z = 0;
+    int ok = G64HunterPosition(k, &x, &y, &z);
+    return push_place(L, ok, x, y, z);
+}
+
+static int push_player(lua_State *L, int p) {
+    if (p < 0) {
+        return 0;
+    }
+    lua_pushinteger(L, p);
+    return 1;
+}
+
+/* game.hunter_target(k): the player hunter k chases. */
+static int api_hunter_target(lua_State *L) {
+    return push_player(L, G64HunterTarget(hunter_arg(L, 1)));
+}
+
+/* game.hunter_touch(k): the player in play whose glove touches hunter k now. */
+static int api_hunter_touch(lua_State *L) {
+    return push_player(L, G64HunterTouch(hunter_arg(L, 1)));
+}
+
+/* game.set_out(p, out): with true, player p is out: the game takes no input from them, the hunters don't chase
+   them, and their glove is gray. */
+static int api_set_out(lua_State *L) {
+    int p = player_arg(L, 1);
+    luaL_checkany(L, 2);
+    G64SetOut(p, lua_toboolean(L, 2));
+    return 0;
+}
+
+/* game.out(p): true while player p is out. */
+static int api_out(lua_State *L) {
+    lua_pushboolean(L, G64PlayerOut(player_arg(L, 1)));
+    return 1;
+}
+
+/* game.set_fog(near, far, color): fog from near to far, 0 to 1000 as the game counts them, in a color 0xRRGGBB.
+   game.set_fog() gives the level its own fog back. */
+static int api_set_fog(lua_State *L) {
+    lua_Integer n, f, c;
+    if (lua_isnoneornil(L, 1)) {
+        G64SetHunterFog(0, 0, 0, 0);
+        return 0;
+    }
+    n = luaL_checkinteger(L, 1);
+    f = luaL_checkinteger(L, 2);
+    c = luaL_optinteger(L, 3, 0);
+    luaL_argcheck(L, n >= 0 && n < f && f <= 1000, 2, "fog goes from a near to a farther number, 0 to 1000");
+    luaL_argcheck(L, c >= 0 && c <= 0xFFFFFF, 3, "a color is 0 to 0xFFFFFF");
+    G64SetHunterFog(1, (int)n, (int)f, (unsigned int)c);
+    return 0;
+}
+
+static const luaL_Reg hunterApi[] = {{"hunter", api_hunter},         {"hunter_pos", api_hunter_pos},
+                                     {"hunter_target", api_hunter_target}, {"hunter_touch", api_hunter_touch},
+                                     {"set_out", api_set_out},       {"out", api_out},
+                                     {"set_fog", api_set_fog},       {NULL, NULL}};
+
 static int api_log(lua_State *L);
 
 static const luaL_Reg api[] = {{"frame", api_frame},         {"level", api_level},   {"has_player", api_has_player},
@@ -1036,6 +1135,7 @@ static int load_script(lua_State *L) {
     }
     wrap_field(L, NULL, "setmetatable", safe_setmetatable);
     luaL_newlib(L, api);
+    luaL_setfuncs(L, hunterApi, 0);
     lua_setglobal(L, "game");
     lua_getglobal(L, "math");
     lua_pushcfunction(L, api_sin);

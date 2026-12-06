@@ -195,6 +195,49 @@ int G64TintGarib(int k, unsigned rgb) {
     garibTint[k] = rgb;
     return 1;
 }
+/* The hunter's calls (weemitt's g64hunter.c). */
+static float hunterAt[4][4];
+static unsigned outPlayers;
+void G64SetHunter(int k, int difficulty, float x, float y, float z) {
+    if (k < 0 || k >= 4) {
+        return;
+    }
+    hunterAt[k][0] = (float)difficulty;
+    hunterAt[k][1] = x;
+    hunterAt[k][2] = y;
+    hunterAt[k][3] = z;
+}
+int G64HunterPosition(int k, float *x, float *y, float *z) {
+    if (k < 0 || k >= 4 || hunterAt[k][0] == 0) {
+        return 0;
+    }
+    *x = hunterAt[k][1];
+    *y = hunterAt[k][2];
+    *z = hunterAt[k][3];
+    return 1;
+}
+int G64HunterTarget(int k) {
+    return k >= 0 && k < 4 && hunterAt[k][0] != 0 ? 0 : -1;
+}
+int G64HunterTouch(int k) {
+    return k == 1 && hunterAt[k][0] != 0 ? 0 : -1;
+}
+void G64SetOut(int player, int out) {
+    if (out) {
+        outPlayers |= 1u << player;
+    } else {
+        outPlayers &= ~(1u << player);
+    }
+}
+int G64PlayerOut(int player) {
+    return (outPlayers >> player) & 1;
+}
+void G64SetHunterFog(int on, int near, int far, unsigned int rgb) {
+    (void)on;
+    (void)near;
+    (void)far;
+    (void)rgb;
+}
 
 int G64PlayerHealth(int p) {
     return p == 0 ? health : -100;
