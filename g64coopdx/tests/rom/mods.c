@@ -1,4 +1,5 @@
-/* The game-mode packs Flood and Clones (packs/flood, packs/clones) with the real game, with the ROM.
+/* The game-mode packs Flood, Clones, First Person and First Person (Steady) (packs/flood, packs/clones,
+ * packs/first-person, packs/first-person-steady) with the real game, with the ROM.
  *
  * A host and two players run in one process over a simulated network that delays and loses messages, as in
  * cheats.c. Each pack is a script alone: it plays over the game's own levels. The test adds a few lines to the end of
@@ -11,6 +12,9 @@
  *     again with three lives. The exit stays locked.
  *   - Clones, Atlantis 1: player 0's glove is put on every garib of the level in turn. Every purple garib is taken:
  *     the clones go and the exit opens.
+ *   - First Person and First Person (Steady), Atlantis 1, with players who move: every machine's game has the mode
+ *     from its first frame, and its hash holds it. Then a line the test adds turns the mode off at frame 300 on every
+ *     machine.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: mods ROM. Without a ROM file it prints that it was skipped and exits with 0. make mods runs it. */
@@ -30,6 +34,8 @@ int G64ClonePosition(int k, float *x, float *y, float *z);
 int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
 const char *G64LuaShown(int player);
+int G64FirstPerson(void);
+unsigned int G64ModsHash(void);
 
 enum { ATLANTIS1 = 10, ATLANTIS3 = 12 };
 
@@ -358,6 +364,49 @@ static void clones(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
+/* The test's line for the first-person packs: the mode goes off at frame 300. Before that, player 1 steps from side to
+   side (controller) and player 0 is moved along x every 40 frames. */
+static const char firstExtra[] =
+    "\nlocal testFrame = on_frame\n"
+    "function on_frame()\n"
+    "  if testFrame then testFrame() end\n"
+    "  if game.frame() % 40 == 20 and game.has_player(0) then\n"
+    "    local x, y, z = game.pos(0)\n"
+    "    game.place(0, x + 20, y, z)\n"
+    "  end\n"
+    "  if game.frame() == 300 then game.first_person('off') end\n"
+    "end\n";
+
+static void first_person(Engine *e, const void *boot, const char *file, int mode, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[240];
+    int p, ok = 1;
+    unsigned h0 = 0, h1 = 0;
+    still = 0;
+    if (!start(e, boot, ATLANTIS1, file, firstExtra))
+        return;
+    run(200);
+    for (p = 0; p < PLAYERS; p++) {
+        ok &= in_game(p) && G64LuaActive() && G64FirstPerson() == mode;
+        if (p == 0)
+            h0 = G64ModsHash();
+        else
+            h1 = G64ModsHash();
+    }
+    snprintf(text, sizeof text, "%s: both games have the mode (%d), and their hashes hold it (%08x %08x)", name, mode,
+             h0, h1);
+    check(ok && h0 != 0 && h0 == h1, text);
+    run(200);
+    ok = 1;
+    for (p = 0; p < PLAYERS; p++)
+        ok &= in_game(p) && G64FirstPerson() == 0;
+    check(ok, "the script turns the mode off on every machine");
+    snprintf(text, sizeof text, "%s in Atlantis 1", name);
+    clean(text);
+    stop(e, rom, romSize);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -383,6 +432,8 @@ int main(int argc, char **argv) {
     engine_save(e, boot);
     flood(e, boot);
     clones(e, boot);
+    first_person(e, boot, "packs/first-person/script.lua", 1, "First Person");
+    first_person(e, boot, "packs/first-person-steady/script.lua", 2, "First Person (Steady)");
     printf("%s the game-mode packs keep their rules and the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);
