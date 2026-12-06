@@ -9,6 +9,7 @@ PORT_C_BEGIN
 #include "g64forge.h"
 #include "g64mods.h"
 #include "g64rules.h"
+#include "g64chaos.h"
 #include "soundtable.h"
 #include "camera.h"
 #include "maths.h"
@@ -1075,6 +1076,10 @@ void MainGameLoop(void) {
         StartTimer(0, "Main");
         if (!cameraInfo.overrideTimer || !(cameraInfo.overrideFlags & 4)) {
             UpdateEnemies();
+            /* g64coopdx: an extra game mode's fast enemies run twice (g64chaos.h). Off unless a script turns it on. */
+            if (G64ChaosEnemiesTwice()) {
+                UpdateEnemies();
+            }
         }
         EndTimer(0);
         UpdateFootprints();

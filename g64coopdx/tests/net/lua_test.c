@@ -8,6 +8,7 @@
 int G64LuaLoad(const char *source, unsigned int size);
 void G64LuaFrame(void);
 int G64LuaActive(void);
+double G64LuaGlobal(const char *name);
 void G64LuaCounts(unsigned int out[4]);
 void G64LuaReset(void);
 void G64LuaEvent(int kind, int player);
@@ -185,6 +186,38 @@ int G64GaribState(int k, float *x, float *y, float *z) {
     *z = 2;
     return k != 2;
 }
+/* The extra game modes' calls (weemitt's g64chaos.c). */
+unsigned G64ChaosSeed(void) {
+    return 0x12345678u;
+}
+static int chaosScale[3] = {100, 100, 100};
+void G64ChaosRequestScale(int x, int y, int z) {
+    chaosScale[0] = x;
+    chaosScale[1] = y;
+    chaosScale[2] = z;
+}
+int G64ScaleGet(int axis) {
+    return axis >= 0 && axis < 3 ? chaosScale[axis] : 100;
+}
+static int chaosEffects;
+void G64ChaosLowGravity(int on) {
+    chaosEffects = (chaosEffects & ~1) | (on != 0);
+}
+void G64ChaosReverseStick(int on) {
+    chaosEffects = (chaosEffects & ~2) | (on != 0) << 1;
+}
+void G64ChaosSlippery(int on) {
+    chaosEffects = (chaosEffects & ~4) | (on != 0) << 2;
+}
+void G64ChaosFastEnemies(int on) {
+    chaosEffects = (chaosEffects & ~8) | (on != 0) << 3;
+}
+int G64ChaosBigGlove(int p, int frames) {
+    return p == 0 && frames > 0;
+}
+int G64ChaosOnGround(int p) {
+    return p == 0 ? 1 : -1;
+}
 void G64SetFirstPerson(int mode) {
     firstPerson = mode;
 }
@@ -232,7 +265,7 @@ int G64RulesTakeLife(int p) {
     return 1;
 }
 /* The hide-and-seek calls (weemitt's g64hide.c): the stand-in keeps what they set. The level has two props, "garib"
-   and "crate". Player 0 holds A (0x8000). The session's seed is 1234. */
+   and "crate". Player 0 holds A (0x8000). The session's seed is 0x12345678. */
 static unsigned hideFrozen, hideBlind;
 static int hideNames, hideWatch[16], hideDisguise[16];
 static char hideBoard[8][41];
@@ -275,7 +308,7 @@ void G64HideBoard(int line, const char *text) {
     hideBoard[line][n] = 0;
 }
 unsigned int G64HideSeed(void) {
-    return 1234;
+    return 0x12345678;
 }
 
 int G64PlayerHealth(int p) {
@@ -760,6 +793,41 @@ int main(void) {
             hideWatch[5] != 0 || hideDisguise[6] != 2 || hideDisguise[7] != 0 ||
             strcmp(hideBoard[0], "FOUND {2} AT 0 05") != 0 || strlen(hideBoard[7]) != 40) {
             printf("FAIL calls for hide-and-seek modes\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* The extra game modes' calls: the seed, the scale and its request (refused in the first run), the effects,
+       the big glove and the ground. */
+    {
+        static const char script[] =
+            "first = game.set_scale(50) and 1 or 0\n"
+            "seed, onground, offground = game.seed(), game.on_ground(0) and 1 or 0, game.on_ground(3) == nil and 1 or 0\n"
+            "big, bigOther = game.big_glove(0, 100) and 1 or 0, game.big_glove(3, 100) and 1 or 0\n"
+            "game.low_gravity(true); game.reverse_stick(true); game.slippery(true); game.fast_enemies(true)\n"
+            "game.slippery(false)\n"
+            "refused = (pcall(game.set_scale, 24) or pcall(game.set_scale, 100, 301) or pcall(game.big_glove, 0, 0) or\n"
+            "           pcall(game.big_glove, 0, 30001) or pcall(game.on_ground, 16) or pcall(game.low_gravity)) and 0 or 1\n"
+            "function on_frame()\n"
+            "  later = game.set_scale(80, 90, 70) and 1 or 0\n"
+            "  local x, y, z = game.scale()\n"
+            "  scaled = x * 10000 + y * 100 + z\n"
+            "end\n";
+        printf("calls for the extra game modes\n");
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        G64LuaFrame();
+        printf("    seed %.0f, set_scale in the first run %.0f, later %.0f, scale %.0f, effects %d, big glove %.0f %.0f, "
+               "on the ground %.0f %.0f, refused %.0f\n",
+               G64LuaGlobal("seed"), G64LuaGlobal("first"), G64LuaGlobal("later"), G64LuaGlobal("scaled"),
+               chaosEffects, G64LuaGlobal("big"), G64LuaGlobal("bigOther"), G64LuaGlobal("onground"),
+               G64LuaGlobal("offground"), G64LuaGlobal("refused"));
+        if (!G64LuaActive() || G64LuaGlobal("seed") != 0x12345678 || G64LuaGlobal("first") != 0 || G64LuaGlobal("later") != 1 ||
+            G64LuaGlobal("scaled") != 809070 || chaosEffects != 11 || G64LuaGlobal("big") != 1 ||
+            G64LuaGlobal("bigOther") != 0 || G64LuaGlobal("onground") != 1 || G64LuaGlobal("offground") != 1 ||
+            G64LuaGlobal("refused") != 1) {
+            printf("FAIL calls for the extra game modes\n");
             failed++;
         }
         G64LuaReset();

@@ -17,6 +17,7 @@ unsigned int G64ScaleHash(void);
 unsigned int G64RulesHash(void);
 unsigned int G64HideHash(void);
 unsigned int G64HideInput(const unsigned short *buttons, int players);
+unsigned int G64ChaosHash(void);
 
 /* The hash that machines compare: the game's memory in the low half. With a script, the high half is the script's
    own number (weemitt's g64lua.c, G64LuaHash): its memory counts, its random numbers' state and the players it has
@@ -44,6 +45,8 @@ static uint64_t game_hash(void) {
     h ^= (uint64_t)G64RulesHash() * 0x27D4EB2Fu << 32;
     /* What a hide-and-seek script set (weemitt's g64hide.c). It is 0 while no script has used it. */
     h ^= (uint64_t)G64HideHash() * 0x27D4EB2Fu << 32;
+    /* What an extra game mode's script set (weemitt's g64chaos.c). It is 0 while no script has used it. */
+    h ^= (uint64_t)G64ChaosHash() * 0x27D4EB2Fu << 32;
     return h;
 }
 

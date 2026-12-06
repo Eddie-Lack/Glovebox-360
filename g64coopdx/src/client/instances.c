@@ -126,6 +126,9 @@ static void apply_forge(const g64_forge_edit *e) {
 
 /* The map scaler in the game (weemitt's g64scale.h): the scale the next level start uses. */
 void G64SetScale(int x, int y, int z);
+/* The extra game modes (weemitt's g64chaos.h): the session's seed, and a script's request for the session's scale. */
+void G64ChaosSetSeed(unsigned seed);
+int G64ChaosScaleRequest(int out[3]);
 
 /* The cheats in the game (weemitt's g64cheats.h). */
 void G64CheatStart(unsigned held, int open);
@@ -298,6 +301,8 @@ static void build_setup(void *ctx) {
     g64AnyBall = anyBallRule;
     g64OneWorld = oneWorldRule;
     G64SetCanvas(canvasRule, canvasSeed);
+    /* The extra game modes: the session's seed for scripts (game.seed, weemitt's g64chaos.c). */
+    G64ChaosSetSeed(canvasSeed);
     G64SetPack(packLevel, packRom, packSize);
     G64SetPackScript(packScriptRom, packScriptSize);
     G64SetPackModels(packTexRom, packTexSize, packObjRom, packObjSize);
@@ -465,6 +470,8 @@ static void host_on_confirm(void *user, uint32_t frame, const rb_input *in, int 
     i->log_len++;
 }
 
+static int same_scale(const uint16_t a[3], const uint16_t b[3]) { return a[0] == b[0] && a[1] == b[1] && a[2] == b[2]; }
+
 /* After each confirmed frame the engine still holds the instance's reference game: its exits are final. */
 static void host_on_final(void *user, uint32_t frame, const void *state) {
     inst *i = user;
@@ -492,9 +499,22 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
             if (req[k][0] >= 0 && req[k][0] < G64_SCRIPT_KEYS)
                 h->values[req[k][0]] += (uint32_t)req[k][1];
     }
+    {
+        /* The extra game modes: a script asked for the session's scale in this frame. The host takes it as a player's
+           /scale that is allowed, except in the level editor. Every level restarts at it (g64_ihost_tick). */
+        int s[3];
+        if (G64ChaosScaleRequest(s) && !h->edit) {
+            uint16_t want[3];
+            for (k = 0; k < 3; k++)
+                want[k] = g64_scale_clamp(s[k]);
+            if (!same_scale(want, h->scale)) {
+                memcpy(h->scale, want, sizeof h->scale);
+                for (k = 0; k < G64_MAX_INSTANCES; k++)
+                    h->inst[k].scale_next = 0;
+            }
+        }
+    }
 }
-
-static int same_scale(const uint16_t a[3], const uint16_t b[3]) { return a[0] == b[0] && a[1] == b[1] && a[2] == b[2]; }
 
 /* The instance of a level and world. An instance at another scale than the session's is about to restart: nobody
    comes into it. */

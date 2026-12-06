@@ -558,6 +558,61 @@ One player is "it". Touch another player to pass it on.
 - The player who was it longest loses. The board marks them with an X. 8 seconds later the next round starts.
 - If the player who is it leaves, the next player by number is it.
 
+### Lava Waves
+
+The floor is lava. A sea of lava rises and falls in waves, and climbs through the level. A glove under it dies. Get
+high before each crest, and race to the exit.
+
+- A wave takes 15 seconds from crest to crest. The lava goes 90 up and 90 down.
+- The lava starts well below the level's start. After 10 seconds it starts to climb. Its crests stop just below the
+  exit.
+- A glove under the lava dies and goes back to its checkpoint. The lava then drops: its crests stay 60 below that
+  checkpoint. Each death at the same checkpoint drops it another 60.
+- All the players in a level share the lava.
+- The levels with lava are those of **Flood**: Atlantis 1 and 2, Carnival 1, Pirates 2, Prehistoric 3, Fear 2,
+  Fear 3 and Space 3. The other levels play as usual.
+
+### Hot Floor
+
+The floor is lava. Ground you stand on for 2 seconds hurts your glove. Keep moving.
+
+- Your glove may move a little and still stand on the same ground. Move further, or jump.
+- **Hot!** shows 1 second before the ground hurts.
+- After a hurt, 2 more seconds on the same ground hurt again.
+- In the air nothing hurts.
+- The worlds' three levels have a hot floor. Hubs, bosses and bonus levels play as usual.
+
+### Shrinking World
+
+The level gets smaller every minute. The last player standing wins. Alone, survive as long as you can.
+
+- Each minute the level starts again, a tenth smaller, from 100% down to 30%. Everyone goes back to its start.
+- The level can't shrink while you play in it: it shrinks only when it starts again.
+- Every level that has players starts again, not only yours.
+- With two or more players, each has 3 lives for the whole match. With none left you are **Out**.
+- When one player is left, that player wins. **Player 2 wins** names them as the player list does. Then a new match
+  starts at 100%.
+- Alone, one death ends the run. Your time and your best time of the session show. Then a new run starts at 100%.
+- The text on the screen shows the **Size** in percent, the time until it **Shrinks**, and your **Lives** or your **Time**.
+- The worlds' three levels shrink. Hubs, bosses and bonus levels play as usual.
+
+### Chaos
+
+Every 30 seconds a new random effect changes the game. Its name shows on the screen while it lasts.
+
+- The first effect starts after 10 seconds. Each lasts 30 seconds, until the next one.
+- The effects:
+  - **Low Gravity**: you jump higher and fall slower.
+  - **Reversed Stick**: the stick and the d-pad point the other way.
+  - **First Person**: you see from your glove's eyes, as in **First Person**. It lasts 15 seconds.
+  - **Fast Enemies**: the enemies move and attack faster.
+  - **Slippery Floor**: every ground is as slippery as ice.
+  - **Big Glove**: every glove gets the Hercules spell.
+- The same effect never comes twice in a row.
+- The effects come from the session's seed. Everyone gets the same; another session gets others.
+- Chaos plays in every level.
+- A small or a large level isn't an effect. The level's size can't change while you play in it.
+
 ## Names, the player list and chat
 
 Type your name under **SETTINGS**, **PLAYER**, **NAME** (or add `--name NAME`). It can have 16 letters, and the program keeps it for

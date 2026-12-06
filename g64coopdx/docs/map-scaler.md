@@ -89,6 +89,19 @@ the glove or an enemy stay as they are.
 - Platforms and enemies keep their speeds. A scaled path takes longer.
 - Enemies see and chase as far as before.
 
+## A script's scale
+
+A pack's script may ask for the session's scale with `game.set_scale` (docs/scripts.md, "Calls for the extra game
+modes"). Shrinking World (`packs-extra/shrinking-world`) does.
+
+- The request is game state for one frame (weemitt's g64chaos.c). The host reads it from the instance's reference game
+  after each confirmed frame (`host_on_final` in src/client/instances.c).
+- The host takes it as an allowed `/scale`: it sets the session's scale, and every instance restarts through event
+  0x07. The level editor ignores it.
+- A live change of scale isn't possible. Only the parser scales: `InitPlanes` builds the landscape's collision once,
+  while the level is read, and the parser places every object then. A scale set while a level runs changes nothing
+  until the level starts again.
+
 ## Tests
 
 - `make scale` (tests/rom/scale.c): two players and a late joiner. Refused requests and a forged message; 2/1/2 with

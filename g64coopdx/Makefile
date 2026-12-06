@@ -605,6 +605,31 @@ hide: hide-build
 	    > build/tests/hide-windows.out
 	cmp build/tests/hide.out build/tests/hide-windows.out
 
+# The extra game-mode packs Lava Waves, Hot Floor, Shrinking World and Chaos (packs-extra/) with the real game and two
+# players (tests/rom/chaos.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
+.PHONY: chaos-build chaos
+CHAOS_ROM_SRC := tests/rom/chaos.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+                 src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
+chaos-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/chaos $(CHAOS_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/chaos.exe $(CHAOS_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+chaos: chaos-build
+	build/tests/chaos "$$GLOVER_ROM" > build/tests/chaos.out || { cat build/tests/chaos.out; exit 1; }
+	tail -1 build/tests/chaos.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/chaos.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/chaos-windows.out
+	cmp build/tests/chaos.out build/tests/chaos-windows.out
+
+# The extra game modes in the window, under Xvfb: a host and a joiner through a lobby of the test's own
+# (tests/rom/chaos_window.py; needs the ROM and xdotool).
+.PHONY: chaoswindow
+chaoswindow: client server
+	python3 tests/rom/chaos_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
 # Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep
 # of tests/rom/forge.c). Four runs at a time, on Linux (needs the ROM in GLOVER_ROM).
 forgesweep: forge-build

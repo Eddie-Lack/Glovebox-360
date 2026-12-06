@@ -201,6 +201,38 @@ int G64RulesHasBall(int p) {
 int G64RulesTakeLife(int p) {
     return p == 0;
 }
+/* The extra game modes' calls (weemitt's g64chaos.c). */
+unsigned G64ChaosSeed(void) {
+    return 0x12345678u;
+}
+static int chaosScale[3] = {100, 100, 100};
+void G64ChaosRequestScale(int x, int y, int z) {
+    chaosScale[0] = x;
+    chaosScale[1] = y;
+    chaosScale[2] = z;
+}
+int G64ScaleGet(int axis) {
+    return axis >= 0 && axis < 3 ? chaosScale[axis] : 100;
+}
+static int chaosEffects;
+void G64ChaosLowGravity(int on) {
+    chaosEffects = (chaosEffects & ~1) | (on != 0);
+}
+void G64ChaosReverseStick(int on) {
+    chaosEffects = (chaosEffects & ~2) | (on != 0) << 1;
+}
+void G64ChaosSlippery(int on) {
+    chaosEffects = (chaosEffects & ~4) | (on != 0) << 2;
+}
+void G64ChaosFastEnemies(int on) {
+    chaosEffects = (chaosEffects & ~8) | (on != 0) << 3;
+}
+int G64ChaosBigGlove(int p, int frames) {
+    return p == 0 && frames > 0;
+}
+int G64ChaosOnGround(int p) {
+    return p == 0 ? 1 : -1;
+}
 void G64SetFirstPerson(int mode) {
     (void)mode;
 }

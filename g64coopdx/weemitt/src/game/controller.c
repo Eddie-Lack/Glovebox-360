@@ -2,6 +2,7 @@ PORT_C_BEGIN
 #include "common.h"
 #include "ident.h"
 #include "g64players.h"
+#include "g64chaos.h"
 #include "controller.h"
 #include "actor.h"
 #include "camera.h"
@@ -200,6 +201,11 @@ void ReadController(s32 cntlr) {
         } else if (pad[cntlr].button[BUTTON_DPAD_RIGHT]) {
             pad[cntlr].stickX = 79;
         }
+    }
+    /* g64coopdx: an extra game mode's reversed stick (g64chaos.h). Off unless a script turns it on. */
+    if (cntlr == ActiveController && !pauseMode && G64ChaosReversed()) {
+        pad[cntlr].stickX = -pad[cntlr].stickX;
+        pad[cntlr].stickY = -pad[cntlr].stickY;
     }
     pad[cntlr].mag = sqrtf(pad[cntlr].stickX * pad[cntlr].stickX + pad[cntlr].stickY * pad[cntlr].stickY);
     if (pad[cntlr].mag > 0.0f) {

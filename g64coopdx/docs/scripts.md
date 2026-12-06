@@ -159,6 +159,25 @@ Object 0 is the garib in a level that has garibs. The others are the level's pla
 size or a little bigger, each kind once. The list is the same on every machine and stays the same while the level
 runs.
 
+### Calls for the extra game modes
+
+These calls make the extra game modes Lava Waves, Hot Floor, Shrinking World and Chaos (`packs-extra/`). What they set
+is part of the game's state, as with the calls above. The game's side is weemitt's `src/game/g64chaos.c`.
+
+| Call | What it gives or does |
+| --- | --- |
+| `game.scale()` | the level's scale in hundredths, as the map scaler has it: three whole numbers `x, y, z`. 100 is the level as its file has it |
+| `game.set_scale(s)`, `game.set_scale(x, y, z)` | asks the host for the session's scale, in hundredths, 25 to 300. One number sets all three. Every level of the session then starts again at that scale, as the chat's `/scale` does ([map-scaler.md](map-scaler.md)), and the script starts again with it. The level editor ignores it. Gives `false` in the script's first run, before the level's first frame |
+| `game.on_ground(p)` | `true` while player `p`'s glove stands on something |
+| `game.low_gravity(on)` | with `true`, the level's gravity is half, as with the LOW GRAVITY cheat. `false` gives it back |
+| `game.reverse_stick(on)` | with `true`, every player's stick and d-pad point the other way |
+| `game.slippery(on)` | with `true`, every ground is as slippery as the game's ice. Water, ground that kills and ground that hurts stay as they are. `false` gives every ground its own slip back |
+| `game.fast_enemies(on)` | with `true`, the enemies run twice in each frame: they move, turn and attack faster |
+| `game.big_glove(p, frames)` | gives player `p`'s glove the game's Hercules spell for that many frames, 1 to 30000: a bigger, heavier glove. Gives `true` when the spell began now; `false` while the glove has it already, while the level's opening runs, and when the game refuses the spell, as for a frog |
+
+The scale can't change while a level runs. The level's collision is built from its file once, when the level starts.
+A script that asks for a scale ends with its level: what must last goes into the session's values (below).
+
 ## A script and the level's puzzles
 
 A level has 100 puzzle variables, whole numbers that start at 0. The level's puzzles test them and set them: in

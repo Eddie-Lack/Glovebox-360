@@ -47,6 +47,7 @@ PORT_C_BEGIN
 #include "g64mods.h"
 #include "g64rules.h"
 #include "g64hide.h"
+#include "g64chaos.h"
 #include "g64cheats.h"
 #include "tip.h"
 #include "soundtable.h"
@@ -1848,6 +1849,8 @@ void G64SetPresent(u32 present) {
        own step (src/port/g64lua.c). Without a script it does nothing. */
     /* The clones' paths take this frame's gloves first (g64mods.c). */
     G64ModsFrame();
+    /* The extra game modes: the last frame's request for a scale ends (g64chaos.c). */
+    G64ChaosFrame();
     G64LuaFrame();
 }
 
