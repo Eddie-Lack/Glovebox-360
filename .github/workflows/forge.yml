@@ -2,7 +2,8 @@ name: Forge builds
 
 # Builds g64coopdx's online program, with the Forge, for Windows and Linux, and keeps each as a workflow artifact. A
 # run started by hand with a version (such as v0.1.0) also publishes them as a pre-release. The builds hold no ROM
-# data: each player needs their own ROM.
+# data: each player needs their own ROM. Each build also comes as a +mods build, with the extra game modes in
+# g64coopdx/packs-extra.
 on:
   push:
   pull_request:
@@ -61,10 +62,17 @@ jobs:
           cp LICENSE "$d/LICENSE.txt"
           cp weemitt/LICENSE "$d/LICENSE-weemitt.txt"
           cp THIRD_PARTY_NOTICES.md "$d/"
+          # The +mods build: the same program, with the extra game modes of packs-extra in its packs folder.
+          cp -r "$d" ../glover-forge-windows-mods
+          if [ -d packs-extra ]; then cp -r packs-extra/. ../glover-forge-windows-mods/packs/; fi
       - uses: actions/upload-artifact@v4
         with:
           name: glover-forge-windows
           path: glover-forge-windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glover-forge-windows-mods
+          path: glover-forge-windows-mods
 
   linux:
     name: Linux (64-bit)
@@ -94,10 +102,17 @@ jobs:
           cp weemitt/LICENSE "$d/LICENSE-weemitt.txt"
           cp THIRD_PARTY_NOTICES.md "$d/"
           tar czf ../glover-forge-linux.tar.gz "$d"
+          # The +mods build, as for Windows.
+          if [ -d packs-extra ]; then cp -r packs-extra/. "$d/packs/"; fi
+          tar czf ../glover-forge-linux-mods.tar.gz "$d"
       - uses: actions/upload-artifact@v4
         with:
           name: glover-forge-linux
           path: glover-forge-linux.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glover-forge-linux-mods
+          path: glover-forge-linux-mods.tar.gz
 
   release:
     name: Publish a pre-release
@@ -118,6 +133,8 @@ jobs:
         run: |
           echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Bad version: $VERSION"; exit 1; }
           (cd glover-forge-windows && zip -r ../glover-forge-windows.zip .)
+          (cd glover-forge-windows-mods && zip -r ../glover-forge-windows-mods.zip .)
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" \
             --prerelease --notes-file glover-forge-windows/FORGE.md \
-            glover-forge-windows.zip glover-forge-linux/glover-forge-linux.tar.gz
+            glover-forge-windows.zip glover-forge-linux/glover-forge-linux.tar.gz \
+            glover-forge-windows-mods.zip glover-forge-linux-mods/glover-forge-linux-mods.tar.gz
