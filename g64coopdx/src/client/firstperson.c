@@ -118,6 +118,8 @@ int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t fra
     }
     f->mode = mode;
     f->reversed = g->reversed;
+    f->facing = g->facing;
+    f->onBall = g->onBall;
     if (f->haveLast && frame == f->lastFrame + 1)
         step = 1;
     else if (f->haveLast && frame == f->lastFrame)
@@ -213,8 +215,10 @@ void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y) {
            stick is turned round: the ball goes the way the view looks. */
         if (f->mode == G64_FP_STEADY && f->reversed)
             dir += PI_F;
-    } else if (sx != 0 && f->mode == G64_FP_ALWAYS) {
-        /* The Always view is the glove's: it turns only when the glove does. */
+    } else if (f->mode == G64_FP_ALWAYS && (sx != 0 || (!f->onBall && fabsf(g64_fp_wrap(f->heading - f->facing)) >
+                                                                     G64_FP_FACE_SLACK))) {
+        /* The Always view is the glove's: it turns only when the glove does. The glove gets a small stick toward the
+           heading while the stick turns it, and while it faces away from it (after the mouse or C-left and C-right). */
         dir = f->heading;
         mag = (float)G64_FP_TURN_STICK;
     } else {

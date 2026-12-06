@@ -70,16 +70,19 @@ void G64SetViewCameraAt(const f32 pos[3], const f32 target[3]) {
 }
 
 /* The first-person view (src/client/firstperson.h) of the view about to be drawn: the glove's place, the height it
-   stands at, and whether the stick works the other way round now. While the glove rolls the ball (JOINED), its place is the ball's middle: it stands on the ball's top. On
-   a ball walk the stick works the other way round, except on Easy (controller.c, ProcessInput). Returns what
-   G64ViewCamera returns: 0 where the game's camera must stay. */
-s32 G64FirstPersonGlove(f32 pos[3], f32 *standY, s32 *reversed) {
+   stands at, its facing (hand.rot.y, in the convention of camera.rot.y), whether it is on the ball, and whether the
+   stick works the other way round now. While the glove rolls the ball (JOINED), its place is the ball's middle: it
+   stands on the ball's top. On a ball walk the stick works the other way round, except on Easy (controller.c,
+   ProcessInput). Returns what G64ViewCamera returns: 0 where the game's camera must stay. */
+s32 G64FirstPersonGlove(f32 pos[3], f32 *standY, f32 *facing, s32 *onBall, s32 *reversed) {
     f32 game[3], target[3];
     s32 mode = hand.state != NULL ? hand.state->mode : -1;
     pos[0] = hand.pos.x;
     pos[1] = hand.pos.y;
     pos[2] = hand.pos.z;
     *standY = hand.pos.y;
+    *facing = hand.rot.y;
+    *onBall = mode == HAND_JOINED || mode == HAND_BALLWALK;
     if (mode == HAND_JOINED && ball.pos.y + ball.radius > *standY)
         *standY = ball.pos.y + ball.radius;
     *reversed = mode == HAND_BALLWALK && controlMethod == CONTROL_HAND

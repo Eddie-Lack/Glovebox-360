@@ -237,6 +237,26 @@ int main(void) {
     snprintf(text, sizeof text, "always: a stick only to the side gives the glove a creep toward the heading (%d %d)",
              x, y);
     check(x * x + y * y >= 36 && x * x + y * y <= 64, text);
+    /* Always, off the ball, the stick at rest: a glove that faces the heading gets no stick. After C-left the glove
+       faces away from the heading, and gets the small stick toward it. On the ball it doesn't. */
+    g.reversed = 0;
+    g.onBall = 0;
+    g.facing = f.heading;
+    g64_fp_view(&f, G64_FP_ALWAYS, 1, 2, 201, &g, eye, look, up);
+    buttons = 0, x = 0, y = 0;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(x == 0 && y == 0, "always: a glove that faces the heading gets no stick at rest");
+    for (k = 0; k < 2; k++) {
+        buttons = 0x0002, x = 0, y = 0;
+        g64_fp_input(&f, &buttons, &x, &y);
+    }
+    snprintf(text, sizeof text, "always: after C-left the glove gets a small stick toward the heading (%d %d)", x, y);
+    check(buttons == 0 && x * x + y * y >= 36 && x * x + y * y <= 64, text);
+    g.onBall = 1;
+    g64_fp_view(&f, G64_FP_ALWAYS, 1, 2, 202, &g, eye, look, up);
+    buttons = 0, x = 0, y = 0;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(x == 0 && y == 0, "always: on the ball the stick at rest stays at rest");
 
     printf("%s the first-person view\n", failures ? "FAIL" : "ok  ");
     return failures ? 1 : 0;

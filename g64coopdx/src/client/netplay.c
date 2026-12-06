@@ -65,7 +65,7 @@ int G64ViewCamera(float pos[3], float target[3]);
 void G64SetViewCamera(const float pos[3]);
 /* The first-person view (firstperson.h, weemitt's g64camera.c and g64mods.c). */
 int G64FirstPerson(void);
-int G64FirstPersonGlove(float pos[3], float *standY, int *reversed);
+int G64FirstPersonGlove(float pos[3], float *standY, float *facing, int *onBall, int *reversed);
 int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 int G64PortalShut(int player);
@@ -3744,7 +3744,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             memset(&glove, 0, sizeof glove);
             memcpy(glove.game, game, sizeof game);
             memcpy(glove.target, target, sizeof target);
-            allowed = G64FirstPersonGlove(glove.pos, &glove.standY, &glove.reversed);
+            allowed = G64FirstPersonGlove(glove.pos, &glove.standY, &glove.facing, &glove.onBall, &glove.reversed);
             if (!G64FirstPersonPose(glove.pose))
                 glove.pose[3][3] = 0.0f;
             /* The free camera's turn of the stick stops while first person holds the view. */

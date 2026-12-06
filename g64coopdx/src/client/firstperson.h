@@ -16,6 +16,9 @@
  *   - Left and right turn the heading. With up held, the glove runs in an arc.
  *   - The d-pad acts as a full stick, as the game reads it.
  *   - C-left and C-right turn the heading in steps. The game doesn't get them.
+ *   - The mouse turns the heading.
+ *   - Always only: a glove off the ball that faces away from the heading gets a small stick toward it. It turns to
+ *     the heading with a small step, and the view turns with it.
  *   - Steady only: on a ball walk that goes against the stick (not on Easy), the stick is turned round, and the ball
  *     goes the way the view looks. The Always view looks where the glove's eyes look: there the ball goes back, as
  *     in the game.
@@ -43,6 +46,9 @@
 /* In the Always mode, a stick held only to the side gives the glove this much stick toward the heading. The glove
    then turns to face it at a walk. The game reads 5 or less as no stick. */
 #define G64_FP_TURN_STICK 7
+/* In the Always mode, a glove off the ball that faces more than this away from the heading gets G64_FP_TURN_STICK
+   toward it, also with the stick at rest. The mouse and C-left and C-right then turn the view. */
+#define G64_FP_FACE_SLACK 0.15f
 
 /* The Steady view's yaw (g64_fp_steady_step). */
 typedef struct {
@@ -80,6 +86,8 @@ typedef struct {
     float pitch;       /* the Steady view's tilt from the mouse, in radians: up is positive */
     int backHeld;      /* the stick was back at the last input */
     int reversed;      /* the last view's glove walked a ball that goes against the stick */
+    float facing;      /* the last view's glove's facing */
+    int onBall;        /* the last view's glove was on the ball */
     g64_fp_steady steady;
     int haveLast;      /* last and lastFrame hold the glove's place at the last drawn frame */
     uint32_t lastFrame;
@@ -93,6 +101,8 @@ typedef struct {
     float pos[3];      /* the glove's place */
     float standY;      /* the height the glove stands at: its place, or the top of its ball while it rolls it */
     int reversed;      /* a ball walk that goes against the stick (G64FirstPersonGlove) */
+    float facing;      /* the glove's facing (hand.rot.y), in the convention of camera.rot.y */
+    int onBall;        /* the glove is on the ball: it rolls it or walks it */
     float pose[4][4];  /* the glove's drawn pose, in the game's row convention; pose[3][3] 0 when there is none */
     float game[3];     /* the game's camera */
     float target[3];   /* the point it looks at */

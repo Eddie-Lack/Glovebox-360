@@ -443,8 +443,9 @@ head over heels.
 - The d-pad works as the stick does.
 - C-left and C-right turn you in steps.
 - The mouse turns you left and right.
-- C-up shows the game's own camera, to look around. So do the game's scenes, the pause menu and the moments when a
-  level shows you something.
+- When you turn with the mouse or the C buttons, your glove takes a small step as it turns.
+- C-up shows the game's own camera. So do the game's scenes, the pause menu and the moments when a level shows you
+  something.
 - **FREE CAMERA** doesn't count while the mode is on.
 - On the ball you see from the ball's middle.
 
@@ -454,7 +455,7 @@ You see the level from your glove's eyes, and the view looks the way you travel.
 
 - Cartwheels, L-mashing and the glove's other spins don't turn the view.
 - A short bounce or knock back doesn't turn it either. Going back for longer than a moment does.
-- The controls are those of **First Person**.
+- The controls are those of **First Person**. The mouse and the C buttons turn the view without a step.
 - The mouse also tilts the view up and down. **INVERT Y** swaps up and down.
 - On a ball walk that goes against the stick, the stick is turned round for you: the ball goes the way you look.
 

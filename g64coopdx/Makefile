@@ -533,7 +533,7 @@ cheats: cheats-build
 	    > build/tests/cheats-windows.out
 	cmp build/tests/cheats.out build/tests/cheats-windows.out
 
-# The game-mode packs Flood and Clones (packs/flood, packs/clones) with the real game and two players
+# The game-mode packs Flood, Clones, First Person and First Person (Steady) (packs/) with the real game and two players
 # (tests/rom/mods.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 MODS_ROM_SRC := tests/rom/mods.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/forge.c \
                 src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
