@@ -177,6 +177,9 @@ int G64GaribState(int k, float *x, float *y, float *z) {
     *z = 2;
     return k != 2;
 }
+void G64SetFirstPerson(int mode) {
+    (void)mode;
+}
 int G64TintGarib(int k, unsigned rgb) {
     if (k < 0 || k >= 4) {
         return 0;
