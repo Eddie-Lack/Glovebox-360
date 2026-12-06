@@ -488,8 +488,8 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - D-Up picks the next object.
 - D-Down settles you: you can't move again until you are found or the round ends. Your object no longer changes.
 - A found hider looks like a glove again.
-- The objects are the level's garib and up to 15 of its platforms that are about a glove's size or a little bigger.
-  A level with none plays as Hide and Seek.
+- The objects are the level's garib and its platforms that are about a glove's size or a little bigger, up to 16 in
+  all. A level with none plays as Hide and Seek.
 
 ### Tag
 

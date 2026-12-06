@@ -131,7 +131,7 @@ the calls for game modes. The drawing follows from it on each machine.
 | `game.freeze(p, on)` | with `true`, player `p`'s stick and buttons do nothing in the game. `false` gives them back |
 | `game.blind(p, on)` | with `true`, player `p`'s screen is black. The game's text and the board still show |
 | `game.hide_names(on)` | with `true`, no machine shows the name tags, or the other players' levels in the player list |
-| `game.watch(p, q)` | player `p` sees what player `q` sees. `p`'s own glove and ball don't show. `game.watch(p)` ends it. It doesn't stop `p` moving: freeze them too |
+| `game.watch(p, q)` | player `p` sees what player `q` sees. `p`'s own glove and ball don't show. `game.watch(p)` ends it. While `p` watches, their stick and buttons do nothing in the game, as with `game.freeze` |
 | `game.props()` | how many objects a player may look like in this level, 0 to 16 |
 | `game.prop_name(k)` | the name of object `k`, from 0, or nothing when there is no object `k` |
 | `game.disguise(p, k)` | player `p` looks like object `k`: their glove and ball don't show, and the object stands where the glove is. Gives `true` when there is an object `k`. `game.disguise(p)` gives the player their own look back |
