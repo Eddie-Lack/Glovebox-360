@@ -766,7 +766,7 @@ int G64HunterTarget(int k);
 int G64HunterTouch(int k);
 void G64SetOut(int player, int out);
 int G64PlayerOut(int player);
-void G64SetHunterFog(int on, int near, int far, unsigned int rgb);
+void G64SetHunterFog(int on, int fogStart, int fogEnd, unsigned int rgb);
 
 /* A hunter's number from a script: 0 to 3. */
 static int hunter_arg(lua_State *L, int i) {

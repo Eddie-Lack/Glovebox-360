@@ -232,10 +232,10 @@ void G64SetOut(int player, int out) {
 int G64PlayerOut(int player) {
     return (outPlayers >> player) & 1;
 }
-void G64SetHunterFog(int on, int near, int far, unsigned int rgb) {
+void G64SetHunterFog(int on, int fogStart, int fogEnd, unsigned int rgb) {
     (void)on;
-    (void)near;
-    (void)far;
+    (void)fogStart;
+    (void)fogEnd;
     (void)rgb;
 }
 

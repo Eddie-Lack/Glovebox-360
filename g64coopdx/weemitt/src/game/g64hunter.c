@@ -191,16 +191,16 @@ u32 G64HunterOutBits(void) {
     return outBits;
 }
 
-void G64SetHunterFog(s32 on, s32 near, s32 far, u32 rgb) {
+void G64SetHunterFog(s32 on, s32 fogStart, s32 fogEnd, u32 rgb) {
     if (!on) {
         fogOn = 0;
         return;
     }
-    if (near < 0 || far > 1000 || near >= far)
+    if (fogStart < 0 || fogEnd > 1000 || fogStart >= fogEnd)
         return;
     fogOn = 1;
-    fogNear = near;
-    fogFar = far;
+    fogNear = fogStart;
+    fogFar = fogEnd;
     fogColor = rgb & 0xFFFFFF;
 }
 
