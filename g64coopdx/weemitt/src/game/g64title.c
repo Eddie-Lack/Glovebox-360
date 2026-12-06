@@ -474,6 +474,14 @@ static f32 width_of(char *s, s32 font, f32 scale) {
     return GetStringPixelLength(s, 1.0f, 1.0f) * scale;
 }
 
+/* BACK above the page's name in the menu's layout: shown on the frame drawn last, and its right edge. */
+static s32 backOn;
+static f32 backX1;
+
+static s32 back_under(f32 x, f32 y) {
+    return backOn && x >= 10.0f && x < backX1 && y >= 4.0f && y < 16.0f;
+}
+
 /* Where the panels stand: each one's top and bottom, stacked up from PANEL_BOTTOM. A panel has a heading, its large
    text and its rows. */
 #define PANEL_GAP 6
@@ -651,9 +659,13 @@ s32 G64TitleMenu(void) {
         /* The menu's layout: the game's name at the top left, small above the page's name, or large alone on the
            first page. The bars below it, the panels at the right. */
         if (page.heading[0]) {
-            text(14, 8, 0xFFFFFF, 255, 0.4f, 0, "GLOVER", 0);
+            /* Above the page's name, BACK: a click on it goes back as B does. Yellow under the pointer. */
+            backX1 = 14.0f + width_of("BACK", 0, 0.4f) + 4.0f;
+            backOn = 1;
+            text(14, 8, back_under(pointerX, pointerY) && pointerOn ? 0xFFFF60 : 0xFFFFFF, 255, 0.4f, 0, "BACK", 0);
             text(14, 18, 0xFFFFFF, 255, 0.8f, 0, page.heading, 0);
         } else {
+            backOn = 0;
             text(14, 12, 0xFFFFFF, 255, 1.0f, 0, "GLOVER", 0);
         }
         panels_text();
@@ -906,6 +918,8 @@ int G64TitleHit(float x, float y, int *part) {
     *part = 0;
     if (!page.on || !barsMade)
         return -1;
+    if (page.menu && back_under(x, y))
+        return G64_TITLE_HIT_BACK;
     for (i = 0; i < hits.count && i < page.count; i++) {
         if (x < hits.x0[i] || x >= hits.x1[i] || y < hits.y0[i] || y >= hits.y1[i])
             continue;

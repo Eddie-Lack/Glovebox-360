@@ -77,7 +77,7 @@ The mouse works too:
 | Mouse | What it does |
 | --- | --- |
 | Move over a bar | Chooses the bar |
-| Left click | Presses the bar. On a bar with - and +, a click left of its text is -, and right of it is + |
+| Left click | Presses the bar. On a bar with - and +, a click left of its text is -, and right of it is +. A click on **BACK**, above the page's name, goes back as B does |
 | Right click | Goes back, as B does |
 | Wheel | Scrolls a page with more than five bars, such as the first page, EDIT LEVEL, MODS, HOST GAME and the open games on JOIN GAME |
 

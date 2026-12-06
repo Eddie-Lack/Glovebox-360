@@ -725,7 +725,7 @@ def mouse(args, work, display, shots):
         time.sleep(1.0)
         ok &= check("start screen page: SINGLEPLAYER" not in one.text() and "page: SETTINGS" not in one.text(),
                     "a click on the panel does nothing")
-        # SETTINGS (row 3), ONLINE (row 2), INPUT DELAY's plus twice and minus once, then back with right clicks.
+        # SETTINGS (row 3), ONLINE (row 2), INPUT DELAY's plus twice and minus once, then back with a click on BACK and a right click.
         move_to(display, pid, BAR_X, bar_y(3))
         xmouse(display, pid, "click", "1")
         ok &= check(one.wait_for(r"start screen page: SETTINGS\n", 10) is not None,
@@ -754,9 +754,11 @@ def mouse(args, work, display, shots):
             after = -1
         ok &= check(before == 3 and after == 2,
                     "two clicks on INPUT DELAY's plus make it 3 (%d), a click on its minus 2 (%d)" % (before, after))
-        xmouse(display, pid, "click", "3")
+        # BACK above the page's name, at (14, 8) to about (30, 16) in the 320x240 picture: 3 times that here.
+        move_to(display, pid, 60, 33)
+        xmouse(display, pid, "click", "1")
         ok &= check(one.wait_for(r"page: ONLINE\n(.|\n)*page: SETTINGS\n", 10) is not None,
-                    "a right click goes back to SETTINGS")
+                    "a click on BACK goes back to SETTINGS")
         xmouse(display, pid, "click", "3")
         ok &= check(one.wait_for(r"page: SETTINGS\n(.|\n)*page: MAIN\n", 10) is not None,
                     "another right click goes back to the first page")

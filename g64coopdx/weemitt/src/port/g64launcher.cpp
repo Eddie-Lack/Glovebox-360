@@ -1752,7 +1752,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                            mouse_picture(window, e.button.x, e.button.y, &mouseX, &mouseY)) {
                     int part, r = G64TitleHit(mouseX, mouseY, &part);
                     mouseOn = 1;
-                    if (r >= 0 && r < rowCount && !(rows[r].flags & G64_TITLE_OFF)) {
+                    if (r == G64_TITLE_HIT_BACK)
+                        pressB = 1;
+                    else if (r >= 0 && r < rowCount && !(rows[r].flags & G64_TITLE_OFF)) {
                         L.selected = r;
                         if (part != 0)
                             change = part;

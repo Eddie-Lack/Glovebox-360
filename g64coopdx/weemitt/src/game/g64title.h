@@ -50,8 +50,9 @@ void G64TitleGlove(int on);
 void G64TitleTag(const char *text);
 /* The mouse. G64TitleHit gives the row whose bar is at (x, y) in the 320x240 picture, as the frame drawn last showed
    it, or -1. On a row whose value left and right change, *part is -1 left of the text (the minus), 1 right of it (the
-   plus), and 0 on the text. G64TitlePointer makes the pointer (the glove beside the chosen bar) stand at (x, y), or
+   plus), and 0 on the text. It gives G64_TITLE_HIT_BACK on BACK, above the page's name. G64TitlePointer makes the pointer (the glove beside the chosen bar) stand at (x, y), or
    (on 0) glide back to the chosen bar. */
+#define G64_TITLE_HIT_BACK (-2)
 int G64TitleHit(float x, float y, int *part);
 void G64TitlePointer(int on, float x, float y);
 /* A test: on, the glove and the ball stand still, turned by angle (radians); 0 at the start. */
