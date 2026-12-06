@@ -243,6 +243,56 @@ int G64TintGarib(int k, unsigned rgb) {
     garibTint[k] = rgb;
     return 1;
 }
+/* The hunter's calls (weemitt's g64hunter.c). */
+static float hunterAt[4][4];
+static unsigned outPlayers;
+int G64HunterGround(float x, float y, float z, float *groundY) {
+    (void)x;
+    (void)z;
+    *groundY = y - 10.0f;
+    return 1;
+}
+void G64SetHunter(int k, int difficulty, float x, float y, float z, int wait) {
+    (void)wait;
+    if (k < 0 || k >= 4) {
+        return;
+    }
+    hunterAt[k][0] = (float)difficulty;
+    hunterAt[k][1] = x;
+    hunterAt[k][2] = y;
+    hunterAt[k][3] = z;
+}
+int G64HunterPosition(int k, float *x, float *y, float *z) {
+    if (k < 0 || k >= 4 || hunterAt[k][0] == 0) {
+        return 0;
+    }
+    *x = hunterAt[k][1];
+    *y = hunterAt[k][2];
+    *z = hunterAt[k][3];
+    return 1;
+}
+int G64HunterTarget(int k) {
+    return k >= 0 && k < 4 && hunterAt[k][0] != 0 ? 0 : -1;
+}
+int G64HunterTouch(int k) {
+    return k == 1 && hunterAt[k][0] != 0 ? 0 : -1;
+}
+void G64SetOut(int player, int out) {
+    if (out) {
+        outPlayers |= 1u << player;
+    } else {
+        outPlayers &= ~(1u << player);
+    }
+}
+int G64PlayerOut(int player) {
+    return (outPlayers >> player) & 1;
+}
+void G64SetHunterFog(int on, int fogStart, int fogEnd, unsigned int rgb) {
+    (void)on;
+    (void)fogStart;
+    (void)fogEnd;
+    (void)rgb;
+}
 
 /* The hide-and-seek calls (weemitt's g64hide.c): the stand-in keeps what they set. The level has two props, "garib"
    and "crate". Player 0 holds A (0x8000). The session's seed is 1234. */

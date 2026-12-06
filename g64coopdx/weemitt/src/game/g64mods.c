@@ -20,6 +20,7 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "g64forge.h"
 #include "g64mods.h"
+#include "g64hunter.h"
 
 extern s32 frameCount;
 extern u8 gamePaused;
@@ -82,6 +83,8 @@ void G64ModsDrawSurface(void) {
     Vtx *v;
     s32 i, j, pulse;
     f32 x, z;
+    /* The hunters' eyes (g64hunter.c). */
+    G64HunterDraw();
     if (surfaceKind == G64_SURFACE_NONE)
         return;
     v = surfaceVtx;
@@ -242,6 +245,8 @@ static void forget_path(s32 p) {
    who has no glove here starts a new path when they come back. Nothing is kept while the game is paused. */
 void G64ModsFrame(void) {
     s32 p;
+    /* The hunters step first (g64hunter.c). */
+    G64HunterFrame();
     if (recording == 0 || gamePaused || !GameBeingPlayed())
         return;
     for (p = 0; p < G64_MAX_PLAYERS; p++) {
@@ -315,6 +320,8 @@ static Actor *new_clone(const Actor *from) {
    and turned and animated as it was then. A clone that isn't shown is hidden. */
 void G64ModsProxies(void) {
     s32 k;
+    /* The hunters' actors (g64hunter.c). */
+    G64HunterProxies();
     for (k = 0; k < G64_CLONES; k++) {
         ClonePose *pose = clone_pose(k);
         Actor *g, *a;
@@ -361,8 +368,13 @@ void G64ModsProxies(void) {
 
 u32 G64ModsTint(Actor *a) {
     s32 k;
+    u32 c;
     if (a == NULL)
         return 0;
+    /* A hunter, and the gloves of the players who are out (g64hunter.c). */
+    c = G64HunterTint(a);
+    if (c)
+        return c;
     for (k = 0; k < G64_CLONES; k++)
         if (cloneActor[k] != NULL && a == cloneActor[k])
             return 0x3A1858;
@@ -462,6 +474,8 @@ s32 G64ModsSpriteTint(GameSprite *sprite, u8 *envBlue) {
    nothing here points into the heap any more. What the script set (the surface, the lock, the clones) stays. */
 void G64ModsFree(void) {
     s32 k;
+    /* The hunters' actors and the players' paths (g64hunter.c). */
+    G64HunterFree();
     tintedCount = 0;
     for (k = 0; k < G64_CLONES; k++) {
         if (cloneActor[k] != NULL) {
@@ -484,7 +498,9 @@ u32 G64ModsHash(void) {
     u32 h = 2166136261u;
     s32 k;
     u32 y;
-    s32 used = surfaceKind != 0 || exitLocked || recording != 0 || firstPerson != 0;
+    /* The hunters' part (g64hunter.c): 0 while no script used them. */
+    u32 hunter = G64HunterHash();
+    s32 used = surfaceKind != 0 || exitLocked || recording != 0 || firstPerson != 0 || hunter != 0;
     if (!used)
         return 0;
     memcpy(&y, &surfaceY, sizeof y);
@@ -503,6 +519,8 @@ u32 G64ModsHash(void) {
     /* Mixed in only when set: a hash from before the first-person view stays the same without it. */
     if (firstPerson)
         MIX(0x46500000u | (u32)firstPerson);
+    if (hunter)
+        MIX(hunter);
 #undef MIX
     return h ? h : 1;
 }

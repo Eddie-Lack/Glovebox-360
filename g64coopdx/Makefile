@@ -630,6 +630,36 @@ chaos: chaos-build
 chaoswindow: client server
 	python3 tests/rom/chaos_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
+# The extra game-mode packs Hunter 1 to 6 and Horror (packs-extra/) with the real game and two players
+# (tests/rom/hunter.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM). First the
+# hunter's steering without the game (tests/net/hunter_test.c).
+.PHONY: hunter-build hunter hunter-unit
+HUNTER_ROM_SRC := tests/rom/hunter.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+                  src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
+build/tests/hunter_test: tests/net/hunter_test.c weemitt/src/game/g64huntersteer.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/hunter_test.c -lm
+
+hunter-unit: build/tests/hunter_test
+	build/tests/hunter_test > build/tests/hunter_test.out || { cat build/tests/hunter_test.out; exit 1; }
+	tail -1 build/tests/hunter_test.out
+
+test: hunter-unit
+
+hunter-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/hunter $(HUNTER_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/hunter.exe $(HUNTER_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+hunter: hunter-unit hunter-build
+	build/tests/hunter "$$GLOVER_ROM" > build/tests/hunter.out || { cat build/tests/hunter.out; exit 1; }
+	tail -1 build/tests/hunter.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/hunter.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/hunter-windows.out
+	cmp build/tests/hunter.out build/tests/hunter-windows.out
+
 # Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep
 # of tests/rom/forge.c). Four runs at a time, on Linux (needs the ROM in GLOVER_ROM).
 forgesweep: forge-build

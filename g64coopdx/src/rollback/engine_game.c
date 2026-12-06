@@ -18,6 +18,7 @@ unsigned int G64RulesHash(void);
 unsigned int G64HideHash(void);
 unsigned int G64HideInput(const unsigned short *buttons, int players);
 unsigned int G64ChaosHash(void);
+unsigned int G64HunterOutBits(void);
 
 /* The hash that machines compare: the game's memory in the low half. With a script, the high half is the script's
    own number (weemitt's g64lua.c, G64LuaHash): its memory counts, its random numbers' state and the players it has
@@ -128,6 +129,8 @@ static void step(void *game, const rb_input *in, int players) {
         held = G64HideInput(raw, players < 16 ? players : 16);
         acted |= held;
     }
+    /* A player whom a game mode's hunter caught is out (weemitt's g64hunter.c): the game takes no input from them. */
+    acted |= G64HunterOutBits() & 0xFFFFu;
     /* Inputs come by player number. The player in the globals (g64Member[0]) reads the game's own controller; the
        others read g64players.c's, by number. */
     q = g64Member[0] >= 0 && g64Member[0] < players ? g64Member[0] : 0;

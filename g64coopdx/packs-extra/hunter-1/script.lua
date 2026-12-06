@@ -1,0 +1,243 @@
+-- Hunter: a dark glove with red eyes chases the nearest player. Its touch catches.
+--
+-- When every glove is in the level, the hunter comes out at the place farthest from all of them: one of the level's
+-- garibs, or its exit, with ground under it. It waits there for HOLD frames, and the screen counts them down. Then it
+-- chases the nearest player who is still in play.
+-- Alone, a catch starts the level again. With others, a caught player is out: their glove is gray and stands still
+-- until the round ends. The round ends when everyone is caught: everyone starts the level again, and the hunter comes
+-- out again. Take every garib of the level: the hunter goes away, and the level's exit opens.
+-- The screen shows how long you have lived since the hunter started.
+--
+-- The packs Hunter 1 to Hunter 6 and Horror have this same script. Only the two lines below differ.
+local DIFFICULTY = 1
+local HORROR = false
+
+-- The levels with a hunter: the worlds' three levels, by number.
+local LEVELS = {
+  [10] = true, [11] = true, [12] = true,  -- Atlantis
+  [15] = true, [16] = true, [17] = true,  -- Carnival
+  [20] = true, [21] = true, [22] = true,  -- Pirates
+  [25] = true, [26] = true, [27] = true,  -- Prehistoric
+  [30] = true, [31] = true, [32] = true,  -- Fear
+  [35] = true, [36] = true, [37] = true,  -- Space
+}
+local HOLD = 100    -- frames the hunter waits where it came out: 5 seconds
+local SETTLE = 20   -- frames after a glove comes into play before the hunter may come out
+local HIGH = 400    -- a place this far above its ground is too high to come out at
+
+local NAME = HORROR and "Horror" or ("Hunter " .. DIFFICULTY)
+local on = LEVELS[game.level()] ~= nil
+
+local phase = "wait"  -- "wait": the hunter isn't out; "hunt"; "done": every garib taken
+local settle = {}     -- the frame from which a player counts as in the level
+local restart = {}    -- true for a player who must start the level again
+local caughtAt = {}   -- how long a caught player lived, in frames
+local roundStart = 0  -- the frame the hunter starts to move
+local lived = {}      -- how long each player lived in the last round, in frames
+
+if HORROR then
+  game.first_person("steady")
+  game.set_fog(940, 1000, 0x000000)
+end
+if on then
+  game.lock_exit(true)
+end
+
+local function clock(frames)
+  local s = frames // 20
+  return (s // 60) .. ":" .. string.format("%02d", s % 60)
+end
+
+local function in_play(p)
+  return game.has_player(p) and not game.out(p)
+end
+
+-- The place farthest from every glove, across the ground: a garib's or the exit's, with ground under it, at the
+-- ground's height. Nothing in a level without such a place.
+local function far_place()
+  local best, bestD
+  local function try(x, y, z)
+    local gy = game.ground(x, y, z)
+    if not gy or y - gy > HIGH then
+      return
+    end
+    local d
+    for p = 0, 15 do
+      if game.has_player(p) then
+        local px, py, pz = game.pos(p)
+        local dx, dz = x - px, z - pz
+        local dd = dx * dx + dz * dz
+        if not d or dd < d then
+          d = dd
+        end
+      end
+    end
+    if d and (not bestD or d > bestD) then
+      best, bestD = {x, gy, z}, d
+    end
+  end
+  for k = 0, (game.garib_count() or 0) - 1 do
+    local x, y, z = game.garib(k)
+    if x then
+      try(x, y, z)
+    end
+  end
+  local ex, ey, ez = game.exit_pos()
+  if ex then
+    try(ex, ey, ez)
+  end
+  return best
+end
+
+local function start_hunt()
+  local place = far_place()
+  if not place then
+    return
+  end
+  game.hunter(0, DIFFICULTY, place[1], place[2], place[3], HOLD)
+  phase = "hunt"
+  roundStart = game.frame() + HOLD
+  caughtAt = {}
+end
+
+-- Everyone is caught: everyone starts the level again, and the hunter waits.
+local function end_round()
+  game.hunter(0)
+  for p = 0, 15 do
+    if game.has_player(p) then
+      lived[p] = caughtAt[p] or (game.frame() - roundStart)
+      game.set_out(p, false)
+      restart[p] = true
+    end
+  end
+  phase = "wait"
+end
+
+local function catch(p)
+  caughtAt[p] = game.frame() - roundStart
+  local others = 0
+  for q = 0, 15 do
+    if q ~= p and in_play(q) then
+      others = others + 1
+    end
+  end
+  if others == 0 then
+    end_round()
+  else
+    game.set_out(p, true)
+  end
+end
+
+local function finish()
+  phase = "done"
+  game.hunter(0)
+  game.lock_exit(false)
+  for p = 0, 15 do
+    if game.has_player(p) then
+      game.set_out(p, false)
+    end
+  end
+end
+
+local function status(p)
+  local f = game.frame()
+  if phase == "done" then
+    game.show(p, NAME .. "   Exit open", 40)
+  elseif phase == "hunt" and f < roundStart then
+    game.show(p, NAME .. "   Runs in " .. ((roundStart - f + 19) // 20), 40)
+  elseif phase == "hunt" and caughtAt[p] then
+    game.show(p, NAME .. "   Caught " .. clock(caughtAt[p]), 40)
+  elseif phase == "hunt" then
+    game.show(p, NAME .. "   " .. clock(f - roundStart), 40)
+  elseif lived[p] then
+    game.show(p, NAME .. "   Caught " .. clock(lived[p]), 40)
+  else
+    game.show(p, NAME, 40)
+  end
+end
+
+function on_join(p)
+  if not on then
+    return
+  end
+  settle[p] = game.frame() + SETTLE
+end
+
+function on_leave(p)
+  if not on then
+    return
+  end
+  game.set_out(p, false)
+  settle[p] = nil
+  restart[p] = nil
+  caughtAt[p] = nil
+end
+
+function on_frame()
+  if not on then
+    return
+  end
+  local f = game.frame()
+  if phase ~= "done" then
+    local total = game.level_garibs()
+    for p = 0, 15 do
+      local g = game.garibs(p)
+      if total and total > 0 and g and g >= total then
+        finish()
+        break
+      end
+    end
+  end
+  for p = 0, 15 do
+    if restart[p] then
+      if not game.has_player(p) then
+        restart[p] = nil
+      elseif game.to_start(p) then
+        restart[p] = nil
+        settle[p] = f + SETTLE
+      end
+    end
+  end
+  if phase == "wait" then
+    -- Every glove is in the level and has stood there for SETTLE frames.
+    local here, ready = 0, 0
+    for p = 0, 15 do
+      if game.has_player(p) then
+        here = here + 1
+        if not game.dying(p) and not restart[p] and f >= (settle[p] or SETTLE) then
+          ready = ready + 1
+        end
+      end
+    end
+    if here > 0 and ready == here then
+      start_hunt()
+    end
+  elseif phase == "hunt" then
+    local p = f >= roundStart and game.hunter_touch(0)
+    if p then
+      catch(p)
+    end
+    if phase == "hunt" then
+      local left, here = 0, 0
+      for q = 0, 15 do
+        if game.has_player(q) then
+          here = here + 1
+          if not game.out(q) then
+            left = left + 1
+          end
+        end
+      end
+      if here > 0 and left == 0 then
+        end_round()
+      end
+    end
+  end
+  -- The text every second, and the countdown on its seconds.
+  if f % 20 == 0 or (phase == "hunt" and f < roundStart and (roundStart - f) % 20 == 0) then
+    for p = 0, 15 do
+      if game.has_player(p) then
+        status(p)
+      end
+    end
+  end
+end
