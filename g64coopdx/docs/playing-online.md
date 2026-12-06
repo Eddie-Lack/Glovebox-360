@@ -459,6 +459,48 @@ You see the level from your glove's eyes, and the view looks the way you travel.
 - The mouse also tilts the view up and down. **INVERT Y** swaps up and down.
 - On a ball walk that goes against the stick, the stick is turned round for you: the ball goes the way you look.
 
+## Extra game modes
+
+Three more packs of a script alone are in `packs-extra/`: Hide and Seek, Prop Hunt and Tag. Copy a pack's folder into
+`packs` next to the program and choose it on **PACK**, or host with `--pack packs-extra/tag`. They play in every level. Each needs at least 2 players
+in the level. With fewer, the text on the screen says so and nothing else happens. A board at the top left shows the
+round and the players' names. The times count in minutes and seconds.
+
+### Hide and Seek
+
+One player seeks, the others hide. Touch a hider to find them.
+
+- The first seeker comes from the session. Each new round, the next player by number seeks.
+- A round starts with 45 seconds of hiding. The seeker's screen is black, and the seeker can't move.
+- Then the seeker has 4 minutes to look.
+- A found hider seeks too. A script option (`MODE = "classic"`) makes a found hider watch the seeker who found them
+  instead.
+- During a round no one sees the name tags, or the other players' levels in the player list.
+- The board shows the seekers, then each find with its time.
+- The round ends when everyone is found, or when the time runs out. 8 seconds later the next round starts.
+- A player who comes in during a round hides.
+
+### Prop Hunt
+
+Hide and Seek, but each hider looks like an object of the level: a garib, a platform or a piece of scenery.
+
+- Each hider starts as an object picked at random.
+- D-Up picks the next object.
+- D-Down settles you: you can't move again until you are found or the round ends. Your object no longer changes.
+- A found hider looks like a glove again.
+- The objects are the level's garib and up to 15 of its platforms that are about a glove's size or a little bigger.
+  A level with none plays as Hide and Seek.
+
+### Tag
+
+One player is "it". Touch another player to pass it on.
+
+- The first player to be it comes from the session. Each new round starts with the next player by number.
+- The player who passed it is safe for 2 seconds: it can't come straight back.
+- A round lasts 3 minutes. The board shows each player's time as it, longest first. A star marks who is it now.
+- The player who was it longest loses. The board marks them with an X. 8 seconds later the next round starts.
+- If the player who is it leaves, the next player by number is it.
+
 ## Names, the player list and chat
 
 Type your name under **SETTINGS**, **PLAYER**, **NAME** (or add `--name NAME`). It can have 16 letters, and the program keeps it for

@@ -120,6 +120,28 @@ Kinds 7 and 9 are balls: `game.spawn_pickup` gives `false` for them, and a level
 Kinds 11 and 12 have no object. The game reads a level's objects from banks, which are blocks of the ROM that the
 level loads. A level has the pick-ups of its world's banks; Atlantis 1, for example, has kind 0.
 
+### Calls for hide-and-seek modes
+
+These calls make the packs Hide and Seek, Prop Hunt and Tag (`packs-extra/`). What they set is game state, as with
+the calls for game modes. The drawing follows from it on each machine.
+
+| Call | What it gives or does |
+| --- | --- |
+| `game.seed()` | the session's seed: a whole number from 0 to 4294967295, the same on every machine. It stays the same from level to level |
+| `game.freeze(p, on)` | with `true`, player `p`'s stick and buttons do nothing in the game. `false` gives them back |
+| `game.blind(p, on)` | with `true`, player `p`'s screen is black. The game's text and the board still show |
+| `game.hide_names(on)` | with `true`, no machine shows the name tags, or the other players' levels in the player list |
+| `game.watch(p, q)` | player `p` sees what player `q` sees. `p`'s own glove and ball don't show. `game.watch(p)` ends it. It doesn't stop `p` moving: freeze them too |
+| `game.props()` | how many objects a player may look like in this level, 0 to 16 |
+| `game.prop_name(k)` | the name of object `k`, from 0, or nothing when there is no object `k` |
+| `game.disguise(p, k)` | player `p` looks like object `k`: their glove and ball don't show, and the object stands where the glove is. Gives `true` when there is an object `k`. `game.disguise(p)` gives the player their own look back |
+| `game.buttons(p)` | the buttons player `p` held in the frame before this one, a bit for each: A `0x8000`, B `0x4000`, Z `0x2000`, Start `0x1000`, D-Up `0x0800`, D-Down `0x0400`, D-Left `0x0200`, D-Right `0x0100`, L `0x0020`, R `0x0010`, C-Up `0x0008`, C-Down `0x0004`, C-Left `0x0002`, C-Right `0x0001`. A frozen player's buttons count here |
+| `game.board(line, text)` | sets line 1 to 8 of the board, which every player of the level sees at the top left. The text is cut to 40 characters. An empty text takes the line away. `{N}` in the text, where N is a player's number, shows that player's name, up to 12 letters |
+
+Object 0 is the garib in a level that has garibs. The others are the level's platforms with a mesh, about a glove's
+size or a little bigger, each kind once. The list is the same on every machine and stays the same while the level
+runs.
+
 ## A script and the level's puzzles
 
 A level has 100 puzzle variables, whole numbers that start at 0. The level's puzzles test them and set them: in
