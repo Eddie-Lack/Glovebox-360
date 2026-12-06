@@ -8,7 +8,7 @@ The map scaler changes the size of a level along each axis. A player asks with t
 - The scale is three integers in hundredths: 100 is 1. Each is from 25 to 300 (`G64_SCALE_MIN`, `G64_SCALE_MAX` in
   weemitt/src/game/g64scale.h; `G64_SCALE_LO`, `G64_SCALE_HI` in src/client/scale.h). No float crosses the network.
 - The game keeps it in statics of g64scale.c. They are in the savestate. `G64ScaleHash` goes into the state hash
-  (src/rollback/engine_game.c). It is 0 at 1/1/1, so the hash at scale 1 is the hash without the scaler.
+  (src/rollback/engine_game.c). It is 0 at 1/1/1. The hash at scale 1 is the hash without the scaler.
 - The parser (weemitt/src/game/parse.c) multiplies each position and size of the level's file as it reads it. The
   game then builds its collision from the scaled values: `InitPlanes` and `InitPlatformInfo` apply each actor's
   scale. Nothing else in the game changes.
@@ -28,6 +28,9 @@ The map scaler changes the size of a level along each axis. A player asks with t
 
 Each factor is at most 3.
 
+- The meshes' 16-bit vertices don't change. Each actor's scale goes into its matrix, as the game's own scales do.
+- The collision planes keep their number. `InitPlanes` and `InitPlatformInfo` compute them in floats from the
+  actor's scale.
 - The drawing matrices are 16.16 fixed point (`guMtxF2L`). A translation must stay under 32,768.
 - The largest collision extent of a retail level is about 10,100 units. Times 3 that is about 30,300.
 - At 3 the lowest ground stays above the game's clamp at y -10,000.
@@ -89,7 +92,7 @@ the glove or an enemy stay as they are.
 ## Tests
 
 - `make scale` (tests/rom/scale.c): two players and a late joiner. Refused requests and a forged message; 2/1/2 with
-  the start at twice its x and z; play; 1.5/0.5/3 once the host lets everyone; the reset; the level editor and a host
-  without cheats; 0 desyncs and 0 hash mismatches. The control: a scale on one machine alone gives mismatches.
+  the start at twice its x and z; play; 1.5/0.5/3 once the host lets everyone; the reset; the hub; a level that
+  starts after the scale; two levels at once; the level editor and a host without cheats; 0 desyncs and 0 hash mismatches. The control: a scale on one machine alone gives mismatches.
 - `make fuzz-scale` (tests/fuzz/scale_fuzz.c): the three parsers, the rule and the chat command.
 - `make regress`: at 1/1/1 the logic is the baseline's.

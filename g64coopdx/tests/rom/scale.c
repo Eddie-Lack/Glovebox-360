@@ -8,7 +8,8 @@
  *   - a player who joins late comes into the scaled level;
  *   - the players play; the same scale again is "unchanged";
  *   - the host lets everyone use the cheats: another player's request now works;
- *   - a reset (100/100/100) brings back the level as its file has it, and the hash of scale 1;
+ *   - a reset (100/100/100) brings back the level as its file has it;
+ *   - the hub at 2/1/2; a level that starts after the scale has it; with players in two levels, both start again;
  *   - the level editor and a host without cheats refuse every request;
  *   - no machine is told of a desync, and every hash check of the host matches;
  *   - the control: a scale that one machine alone has gives hash mismatches.
@@ -24,12 +25,13 @@
 #include "../../src/client/scale.h"
 
 int G64Level(void);
+int G64LevelUnplayable(void);
 int G64HasPlayer(int player);
 int G64PlayerPosition(int p, float *x, float *y, float *z);
 int G64ScaleGet(int axis);
 void G64SetScale(int x, int y, int z);
 
-enum { ATLANTIS1 = 10 };
+enum { ATLANTIS1 = 10, PIRATES1 = 20, HUB3 = 2 };
 
 #define PLAYERS 4
 #define LATENCY 2
@@ -297,6 +299,56 @@ static void scale(Engine *e, const void *boot) {
     stop();
 }
 
+/* Runs until no player moves and each has a game at scale x/y/z, at most 3000 frames. Then 40 more. */
+static int wait_scaled(int x, int y, int z) {
+    int n, q, busy = 1;
+    for (n = 0; n < 3000 && busy; n++) {
+        frame();
+        busy = 0;
+        for (q = 0; q < PLAYERS; q++)
+            busy |= player[q] && (g64_iclient_moving(player[q]) || g64_iclient_cheat_busy(player[q]) ||
+                                  !scaled(q, x, y, z));
+    }
+    run(40);
+    return !busy;
+}
+
+/* The hub, where an online game starts; a level that starts after the scale; and two instances at once. */
+static void hub_and_levels(Engine *e, const void *boot) {
+    uint16_t s[3] = {100, 150, 100};
+    float at[3] = {0};
+    int r, n, ok;
+    start(e, boot, PLAYERS, 3u, HUB3);
+    run(300);
+    r = ask(0, 200, 100, 200);
+    ok = position(0, at) && fabsf(at[0]) < 30000 && fabsf(at[2]) < 30000;
+    check(r == G64_SCALE_DONE && scaled(0, 200, 100, 200) && scaled(1, 200, 100, 200) && ok &&
+              g64_ihost_level_of(host, 0) == HUB3 && g64_ihost_level_of(host, 1) == HUB3 &&
+              g64_ihost_instances(host) == 1 && in_game(1) && G64Level() == HUB3 && !G64LevelUnplayable(),
+          "the hub at 2/1/2: the same stage, one instance, playable");
+    run(300);
+    clean(2, "the hub at 2/1/2");
+    /* A level that starts after the scale has it. */
+    g64_iclient_cheat(player[0], G64_CHEAT_SEND, 1, PIRATES1, 0);
+    ok = wait_scaled(200, 100, 200);
+    check(ok && g64_ihost_level_of(host, 1) == PIRATES1 && g64_ihost_instances(host) == 2 && in_game(1) &&
+              G64Level() == PIRATES1 && !G64LevelUnplayable(),
+          "a player sent to another level after the scale finds it at 2/1/2");
+    /* Two instances: both start again at the new scale. */
+    g64_iclient_scale(player[0], s);
+    for (n = 0, r = -1; n < 400 && r < 0; n++) {
+        frame();
+        r = g64_iclient_scale_result(player[0]);
+    }
+    ok = wait_scaled(100, 150, 100);
+    check(r == G64_SCALE_DONE && ok && g64_ihost_level_of(host, 0) == HUB3 && g64_ihost_level_of(host, 1) == PIRATES1 &&
+              g64_ihost_instances(host) == 2,
+          "with players in two levels, both levels start again at 1/1.5/1");
+    run(300);
+    clean(2, "two levels at 1/1.5/1");
+    stop();
+}
+
 /* The level editor and a host without cheats refuse every request, also the host's own. */
 static void refused(Engine *e, const void *boot, int editor) {
     char text[120];
@@ -355,6 +407,7 @@ int main(int argc, char **argv) {
     }
     engine_save(e, boot);
     scale(e, boot);
+    hub_and_levels(e, boot);
     refused(e, boot, 1);
     refused(e, boot, 0);
     control(e, boot);
