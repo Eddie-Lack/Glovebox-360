@@ -1,0 +1,88 @@
+# Settings
+
+_Back to the [guide](README.md)_
+
+`SETTINGS` on the first page has your choices. The game keeps them for next time.
+
+Most of them are also in a game: `Esc`, `Settings`, `Player`. See _[Controls](Controls.md)_.
+
+## PLAYER
+
+| Bar | What it does |
+| --- | --- |
+| `NAME` | Your name, up to 16 letters. Left empty, you're `PLAYER` |
+| `GLOVE MODEL` | `GLOVER`, `CROSS-STITCH`, `WEEVIL`, `FISH`, `BUTTERFLY` |
+| `BALL MODEL` | `BALL`, `WEEVIL`, `FISH`, `BUTTERFLY` |
+| `COLORS` | `AUTOMATIC`, `CLASSIC`, `CROSS-STITCH`, a few plain colors, or `CUSTOM` |
+| `GLOVE COLOR`, `BALL COLOR` | With `CUSTOM`: a color each |
+
+A glove and a ball at the right of the screen show your choice
+
+In an online game, a player who typed no name is "Player" and their number, such as "Player 2"
+
+### Models
+
+- A model only changes the picture. The game itself still has Glover and his ball
+- The glove's model walks when you walk and stands when you stand
+- The frog spell still makes you the game's frog
+- Every player sees everyone's models. Each program draws them from its own ROM
+- They also show in solo
+
+### Colors
+
+- `AUTOMATIC` is the color of your player number
+- `CLASSIC` is the game's own
+- `CROSS-STITCH` makes your glove Cross-Stitch, the evil glove, in his own colors
+- A color tints the glove's and the ball's own. White keeps them as they are
+
+With `AUTOMATIC`:
+
+| Player | Color |
+| --- | --- |
+| 1 (the host) | The game's own |
+| 2 | Blue |
+| 3 | Green |
+| 4 | Yellow |
+| 5 | Red |
+| 6 | Purple |
+| 7 | Orange |
+| 8 | Cyan |
+| 9 and 10 | Blue |
+| 11 to 16 | The colors of players 3 to 8 |
+
+## CAMERA
+
+| Bar | What it does |
+| --- | --- |
+| `SENSITIVITY` | How far the camera turns for the same mouse move: 1 to 40. It starts at 10 |
+| `FREE CAMERA` | `YES` (the default): the mouse turns your own camera online. `NO`: it turns the game's camera |
+| `INVERT Y` | Swaps the mouse's up and down |
+
+_[Controls](Controls.md)_ says more about the free camera
+
+## ONLINE
+
+| Bar | What it does |
+| --- | --- |
+| `INPUT DELAY` | 0 to 8 frames. It starts at 1 frame (50 ms) |
+| `NAME TAGS` | `YES` shows each player's name over their glove. `NO` hides them. Only your own picture changes |
+
+### Input delay
+
+Your input plays 1 frame after you press it, and goes out at once. The others then get it before they need it.
+
+- Higher: fewer jumps of the other gloves
+- Lower: your own glove answers sooner
+
+Each player chooses their own. It only changes on the start screen.
+
+## CONTROLS, PICTURE and SOUND
+
+These open the windows of the `Esc` menu: your keys and buttons, the picture, and the volumes
+
+- The master volume starts at 20%. Raise it if the game is too quiet
+- `Menu music` is `Original` (the default) or `Off`
+
+---
+
+_[← The menu](The-menu.md)_ · _[Contents](README.md)_ · _[Controls →](Controls.md)_

@@ -1,0 +1,121 @@
+# Game modes
+
+_Back to the [guide](README.md)_
+
+A game mode is a pack with no level of its own. It plays in the game's own levels and changes their rules.
+
+These come with every download, in the `packs` folder
+
+## Play one
+
+1. `MULTIPLAYER`, `HOST GAME`
+2. Choose the mode on `PACK`
+3. Press `START`
+
+Your friends download it when they join, as any pack
+
+To try one alone: `MODS`, the mode, `PLAY`. Or `SINGLEPLAYER`, `LOAD PACK`.
+
+| Mode | Where it plays |
+| --- | --- |
+| Flood | Starts in Atlantis 1 |
+| Clones | Starts in Atlantis 1 |
+| First Person | Every level |
+| First Person (Steady) | Every level |
+
+A mode that starts in Atlantis 1 sets `LEVEL` there when you choose it. You can change `LEVEL` after.
+
+## Flood
+
+Water or lava rises through the level from below. A glove under it dies. Race to the exit.
+
+- The flood starts 150 below the level's start. It waits 10 seconds, then rises to just below the exit
+- It takes from about 2 minutes (Carnival 1) to almost 3 minutes (Fear 3, Space 3)
+- A glove under it dies and goes back to its checkpoint. The flood drops to 150 below that checkpoint
+- Each death at the same checkpoint drops it another 150. You can always get going again
+- A player who comes into the level later drops it to 150 below where they start
+- Everyone in a level shares one flood. One player's death drops it for everyone
+
+| Flood | Levels |
+| --- | --- |
+| Water | Atlantis 1 and 2, Carnival 1, Pirates 2 |
+| Lava | Prehistoric 3, Fear 2, Fear 3, Space 3 |
+
+The other levels play as usual
+
+## Clones
+
+Dark copies of your glove follow your path. A clone that touches you kills you.
+
+Take every purple garib: the clones go away, and the exit opens
+
+- You have three clones. They follow your path 4, 7 and 10 seconds behind. Keep moving
+- They start once you've moved a few steps from the start or your checkpoint
+- Your clones only touch you. Other players' clones pass through you
+- After a death your clones go away, and start again once you move on
+- Up to 6 of the level's garibs turn purple, never more than a quarter of them. The same for everyone
+- Anyone can take a purple garib. When all are taken, every clone goes away and the exit opens
+- The exit stays shut until then
+- You have 3 lives in each level. With none left you start the level again, with 3 lives. Purple garibs that were taken stay taken
+- The screen shows `Purple garibs` taken and your `Lives`
+
+The worlds' three levels have clones: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space
+
+Hubs, bosses and bonus levels play as usual
+
+## First Person
+
+You see the level through your glove's eyes. The view turns, tips and rolls with the glove: a cartwheel turns it head over heels.
+
+- Your own glove doesn't show in your view. The others see it
+- On the ball you see from the ball's middle
+- C-up shows the game's own camera. So do scenes, the pause menu, and when a level shows you something
+- `FREE CAMERA` doesn't count while the mode is on
+
+### The controls
+
+The stick works from where you look:
+
+- Up walks forward
+- Down turns you round once. Hold it to walk on the other way
+- Left and right turn you. With up held, you run in an arc
+- The d-pad works as the stick does
+- C-left and C-right turn you in steps
+- The mouse turns you left and right
+
+When you turn with the mouse or the C buttons, your glove takes a small step
+
+## First Person (Steady)
+
+You see from your glove's eyes, and the view looks the way you travel. It stays level.
+
+- Cartwheels, L-mashing and the glove's other spins don't turn the view
+- A short bounce or knock back doesn't turn it. Going back for longer does
+- The controls are those of First Person
+- The mouse and the C buttons turn the view without a step
+- The mouse also tilts the view up and down. `INVERT Y` swaps them
+- On a ball walk that goes against the stick, the stick turns round for you: the ball goes the way you look
+
+## Garib Island
+
+A small level, not a mode. It comes in `packs` too.
+
+A sand island in the place of Atlantis 1, with a row of 11 garibs, three boxes, two checkpoints and the exit
+
+- You land on a wooden raft that hovers and moves to and fro
+- A second raft sits in the sea, and a bell from Carnival stands by the row
+- The screen counts each player's garibs
+- A player who finds all 11 gets a life
+- It says who reaches the exit first
+
+Choose it on `PACK`, and set `LEVEL` to Atlantis 1 to start in it
+
+From the hub, it's behind Atlantis 1's door: the portal to Atlantis, then the door to Atlantis 1 in its way room
+
+## More modes
+
+The `-mods` download has 19 more. See _[Extra game modes](Extra-game-modes.md)_.
+
+---
+
+_[← Cheats and chat commands](Cheats-and-chat-commands.md)_ · _[Contents](README.md)_ · _[Extra game modes →](Extra-game-modes.md)_

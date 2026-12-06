@@ -1,0 +1,215 @@
+# Extra game modes
+
+_Back to the [guide](README.md)_
+
+These 19 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
+
+Host one as any mode: choose it on `PACK` in `HOST GAME`. See _[Game modes](Game-modes.md)_.
+
+Everyone in the game needs the `-mods` download
+
+| Mode | Where it starts |
+| --- | --- |
+| _[Tethered](#tethered)_ | The `LEVEL` you set |
+| _[Hot Potato](#hot-potato)_ | The `LEVEL` you set |
+| _[Garib Race](#garib-race)_ | Atlantis 1 |
+| _[One Hit](#one-hit)_ | The `LEVEL` you set |
+| _[Ball Only](#ball-only)_ | The `LEVEL` you set |
+| _[Hide and Seek](#hide-and-seek)_ | The `LEVEL` you set |
+| _[Prop Hunt](#prop-hunt)_ | The `LEVEL` you set |
+| _[Tag](#tag)_ | The `LEVEL` you set |
+| _[Lava Waves](#lava-waves)_ | Atlantis 1 |
+| _[Hot Floor](#hot-floor)_ | Atlantis 1 |
+| _[Shrinking World](#shrinking-world)_ | Atlantis 1 |
+| _[Chaos](#chaos)_ | The `LEVEL` you set |
+| _[Hunter 1 to 6](#hunter)_ | Atlantis 1 |
+| _[Horror](#horror)_ | Atlantis 1 |
+
+A mode that starts in Atlantis 1 sets `LEVEL` there when you choose it. You can change `LEVEL` after.
+
+Every mode plays in every level, but some only do something in some levels
+
+Hide and Seek, Prop Hunt, Tag and Tethered need at least 2 players
+
+## Tethered
+
+You're all tied together in a chain. Stay close.
+
+- Each player is tied to the next, in the order of the player list
+- A line shows each tie. It turns red while it pulls
+- A tie is 400 long. A glove that goes farther is pulled back, and pulls the other glove too
+- A glove that falls pulls the others after it
+- A tie longer than 1600 pulls nothing until you come closer, such as after a death
+- A glove that dies or comes back isn't pulled, and doesn't pull
+- Alone in a level, nothing is tied. The screen shows `Tethered: 1 player`
+
+## Hot Potato
+
+One player's ball is the potato. It glows red, and a timer runs. Don't have it when the timer runs out.
+
+- The timer is 20 to 40 seconds. The screen shows who has the potato and the seconds left
+- Touch another player's glove with your glove or the potato to pass it on. Your glove touching their ball counts too
+- The potato can't go straight back: the player who passed it is safe for 2 seconds
+- With two or more players, whoever has it when the timer runs out is `Out`. They play on, but never get the potato again
+- The last player in wins. The screen shows `Winner`. 10 seconds later a new round starts
+- Alone, you lose a life and your glove dies when the timer runs out
+- After each loss a new timer starts, with the potato on a random player who is still in
+
+Two gloves that stand on each other can pass the potato back and forth every 2 seconds
+
+## Garib Race
+
+Take more garibs than the others in 3 minutes
+
+- The race starts with the level. The screen shows the time left and everyone's count, the most first
+- Each garib adds 1 to your count. The game's own garib counter counts as usual
+- Touch another player to steal one of their garibs. The faster glove steals from the slower one
+- A player who was stolen from is safe for 3 seconds
+- The level's exits stay shut during the race
+- When the time's up, the most garibs wins. A tie shares the win
+- A level without garibs has no race
+
+## One Hit
+
+Any damage sends your glove back to the level's start
+
+- A hurt you live through sends you to the start, with full health
+- A death sends you to the start too: checkpoints don't work
+- The screen shows your `Hits`
+
+## Ball Only
+
+Your glove can't let go of its ball
+
+- Z's release, B's throw and A's whack do nothing
+- The game can still take your ball: an enemy, deep water, a jump off the ball
+- Without your ball for 3 seconds, you lose a life and your glove dies
+- The screen counts down `No ball` while you're without it
+- When you come into a level you get 5 more seconds to take your ball. After a death, 2 more
+- Online a death takes no life, but these 3 seconds take one each time
+
+## Hide and Seek
+
+One player seeks, the others hide. Touch a hider to find them.
+
+- Each round, the next player by number seeks
+- A round starts with 45 seconds of hiding. The seeker's screen is black, and the seeker can't move
+- Then the seeker has 4 minutes
+- A found hider seeks too
+- During a round nobody sees name tags, or the other players' levels in the player list
+- The board shows the seekers, then each find with its time
+- The round ends when everyone is found or the time runs out. 8 seconds later the next one starts
+- A player who comes in during a round hides
+
+## Prop Hunt
+
+Hide and Seek, but each hider looks like an object of the level: a garib, a platform or a piece of scenery
+
+- Each hider starts as a random object
+- D-Up picks the next object
+- D-Down settles you: you can't move until you're found or the round ends, and your object stays
+- A found hider looks like a glove again
+- The objects are the level's garib and its platforms of about a glove's size, up to 16. A level with none plays as Hide and Seek
+
+## Tag
+
+One player is "it". Touch another player to pass it on.
+
+- Each round starts with the next player by number as "it"
+- The player who passed it is safe for 2 seconds
+- A round lasts 3 minutes. The board shows each player's time as "it", longest first. A star marks who's "it" now
+- The player who was "it" longest loses. The board marks them with an X. 8 seconds later the next round starts
+- If the player who is "it" leaves, the next player by number is "it"
+
+## Lava Waves
+
+A sea of lava rises and falls in waves, and climbs through the level. A glove under it dies. Get high before each crest, and race to the exit.
+
+- A wave takes 15 seconds from crest to crest. The lava goes 90 up and 90 down
+- It starts well below the level's start, and climbs after 10 seconds. Its crests stop just below the exit
+- A glove under it dies and goes back to its checkpoint. The crests then stay 60 below that checkpoint
+- Each death at the same checkpoint drops it another 60
+- Everyone in a level shares the lava
+
+The levels with lava are Flood's: Atlantis 1 and 2, Carnival 1, Pirates 2, Prehistoric 3, Fear 2, Fear 3 and Space 3
+
+## Hot Floor
+
+Ground you stand on for 2 seconds hurts your glove. Keep moving.
+
+- A small move still counts as the same ground. Move further, or jump
+- `Hot!` shows 1 second before it hurts
+- After a hurt, 2 more seconds on the same ground hurt again
+- In the air nothing hurts
+
+The worlds' three levels have a hot floor. Hubs, bosses and bonus levels play as usual.
+
+## Shrinking World
+
+Every minute the level gets smaller. The last player standing wins. Alone, survive as long as you can.
+
+- Each minute the level starts again a tenth smaller, from 100% down to 30%. Everyone goes back to its start
+- Every level that has players starts again, not only yours
+- With two or more players, each has 3 lives for the whole match. With none left you're `Out`
+- When one player is left, they win, such as `Player 2 wins`. Then a new match starts at 100%
+- Alone, one death ends the run. Your time and your best time show. Then a new run starts at 100%
+- The screen shows the `Size`, the time until it `Shrinks`, and your `Lives` or your `Time`
+
+The worlds' three levels shrink. Hubs, bosses and bonus levels play as usual.
+
+## Chaos
+
+Every 30 seconds a new random effect changes the game. Its name shows while it lasts.
+
+| Effect | What it does |
+| --- | --- |
+| `Low Gravity` | You jump higher and fall slower |
+| `Reversed Stick` | The stick and the d-pad point the other way |
+| `First Person` | You see from your glove's eyes, for 15 seconds |
+| `Fast Enemies` | Enemies move and attack faster |
+| `Slippery Floor` | Every ground is as slippery as ice |
+| `Big Glove` | Every glove gets the Hercules spell |
+
+- The first effect starts after 10 seconds
+- The same effect never comes twice in a row
+- Everyone gets the same effects. Another game gets others
+
+## Hunter
+
+A dark glove with red eyes hunts you. Its touch catches you. Stay alive, or take every garib.
+
+- The hunter comes out when every player is in the level, at the garib or exit farthest from the nearest glove
+- It stands still for 5 seconds. The screen counts down: `Runs in 5`, `4` and so on
+- Then it chases the nearest player who's still in play
+- Alone, a catch starts the level again
+- With others, a caught player is out. Your glove turns gray and stands still until the round ends
+- The round ends when everyone is caught. The level starts again, and so does the hunter
+- Take every garib: the hunter goes away and the exit opens. The exit stays shut until then
+- The screen shows how long you've lived since the hunter started to run, and when you were caught
+
+The worlds' three levels have a hunter: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space
+
+| Pack | The hunter |
+| --- | --- |
+| `Hunter 1` | Follows your path, at least 5 seconds behind. Slower than you |
+| `Hunter 2` | Follows your path, at least 3 seconds behind. As fast as you |
+| `Hunter 3` | When it sees you, it cuts the corner and comes straight at you. Otherwise it follows your path, 1 second behind |
+| `Hunter 4` | As Hunter 3, and faster than you on open ground. It jumps gaps |
+| `Hunter 5` | As Hunter 4, and it runs to where you'll be |
+| `Hunter 6` | Flies straight at you, through walls and floors. Slow, but it never stops |
+
+A hunter that falls or gets stuck comes back on your path behind you, never nearer than it was
+
+Every garib counts, also those that only puzzles give out
+
+## Horror
+
+You see from your glove's eyes, as in First Person (Steady). Black fog hides all but what's near.
+
+The hunter of Hunter 5 comes for you. Its eyes glow in the dark.
+
+The rules are Hunter's
+
+---
+
+_[← Game modes](Game-modes.md)_ · _[Contents](README.md)_ · _[The level editor →](The-level-editor.md)_
