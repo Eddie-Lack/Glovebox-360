@@ -780,6 +780,110 @@ static const luaL_Reg api[] = {{"frame", api_frame},         {"level", api_level
                                {"first_person", api_first_person},
                                {NULL, NULL}};
 
+/* ---- Calls for the extra game modes (docs/scripts.md, "Calls for the extra game modes"): Lava Waves, Hot Floor,
+   Shrinking World and Chaos in packs-extra/. The game's side is weemitt's g64chaos.c. */
+
+unsigned int G64ChaosSeed(void);
+void G64ChaosRequestScale(int x, int y, int z);
+int G64ScaleGet(int axis);
+void G64ChaosLowGravity(int on);
+void G64ChaosReverseStick(int on);
+void G64ChaosSlippery(int on);
+void G64ChaosFastEnemies(int on);
+int G64ChaosBigGlove(int p, int frames);
+int G64ChaosOnGround(int p);
+
+/* game.seed(): the session's seed, a whole number from 0 to 4294967295, the same on every machine. */
+static int api_seed(lua_State *L) {
+    lua_pushinteger(L, (lua_Integer)G64ChaosSeed());
+    return 1;
+}
+
+/* game.scale(): the level's scale in hundredths, as the map scaler has it: three whole numbers x, y, z. */
+static int api_scale(lua_State *L) {
+    lua_pushinteger(L, G64ScaleGet(0));
+    lua_pushinteger(L, G64ScaleGet(1));
+    lua_pushinteger(L, G64ScaleGet(2));
+    return 3;
+}
+
+/* A factor of a scale from a script: 25 to 300 hundredths. */
+static int scale_arg(lua_State *L, int i, lua_Integer def) {
+    lua_Integer v = luaL_optinteger(L, i, def);
+    luaL_argcheck(L, v >= 25 && v <= 300, i, "a scale is 25 to 300 hundredths");
+    return (int)v;
+}
+
+/* game.set_scale(s) or game.set_scale(x, y, z): asks the host for the session's scale, in hundredths. Every level of
+   the session starts again at it, as the map scaler's /scale does. Gives false in the script's first run. */
+static int api_set_scale(lua_State *L) {
+    int x = scale_arg(L, 1, 100);
+    int y = scale_arg(L, 2, x), z = scale_arg(L, 3, x);
+    if (luaLoading) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    G64ChaosRequestScale(x, y, z);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* game.on_ground(p): true while player p's glove stands on something. */
+static int api_on_ground(lua_State *L) {
+    int r = G64ChaosOnGround(player_arg(L, 1));
+    if (r < 0) {
+        return 0;
+    }
+    lua_pushboolean(L, r);
+    return 1;
+}
+
+/* game.low_gravity(on), game.reverse_stick(on), game.slippery(on), game.fast_enemies(on): an effect for the whole
+   level, on or off. */
+static int api_low_gravity(lua_State *L) {
+    luaL_checkany(L, 1);
+    G64ChaosLowGravity(lua_toboolean(L, 1));
+    return 0;
+}
+
+static int api_reverse_stick(lua_State *L) {
+    luaL_checkany(L, 1);
+    G64ChaosReverseStick(lua_toboolean(L, 1));
+    return 0;
+}
+
+static int api_slippery(lua_State *L) {
+    luaL_checkany(L, 1);
+    G64ChaosSlippery(lua_toboolean(L, 1));
+    return 0;
+}
+
+static int api_fast_enemies(lua_State *L) {
+    luaL_checkany(L, 1);
+    G64ChaosFastEnemies(lua_toboolean(L, 1));
+    return 0;
+}
+
+/* game.big_glove(p, frames): the game's Hercules spell for player p, 1 to 30000 frames. Gives true when it began. */
+static int api_big_glove(lua_State *L) {
+    int p = player_arg(L, 1);
+    lua_Integer frames = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, frames >= 1 && frames <= 30000, 2, "a spell lasts 1 to 30000 frames");
+    lua_pushboolean(L, G64PlayerInLevel(p) && G64ChaosBigGlove(p, (int)frames));
+    return 1;
+}
+
+static const luaL_Reg chaosApi[] = {{"seed", api_seed},
+                                    {"scale", api_scale},
+                                    {"set_scale", api_set_scale},
+                                    {"on_ground", api_on_ground},
+                                    {"low_gravity", api_low_gravity},
+                                    {"reverse_stick", api_reverse_stick},
+                                    {"slippery", api_slippery},
+                                    {"fast_enemies", api_fast_enemies},
+                                    {"big_glove", api_big_glove},
+                                    {NULL, NULL}};
+
 /* ---- The sandbox */
 
 /* What a script must not reach: files, other code, the collector's controls, and anything whose result depends on
@@ -1036,6 +1140,8 @@ static int load_script(lua_State *L) {
     }
     wrap_field(L, NULL, "setmetatable", safe_setmetatable);
     luaL_newlib(L, api);
+    /* The calls for the extra game modes go into the same table. */
+    luaL_setfuncs(L, chaosApi, 0);
     lua_setglobal(L, "game");
     lua_getglobal(L, "math");
     lua_pushcfunction(L, api_sin);

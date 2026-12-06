@@ -14,6 +14,7 @@ unsigned int G64ForgeHash(void);
 unsigned int G64CheatHash(void);
 unsigned int G64ModsHash(void);
 unsigned int G64ScaleHash(void);
+unsigned int G64ChaosHash(void);
 
 /* The hash that machines compare: the game's memory in the low half. With a script, the high half is the script's
    own number (weemitt's g64lua.c, G64LuaHash): its memory counts, its random numbers' state and the players it has
@@ -36,6 +37,8 @@ static uint64_t game_hash(void) {
     h ^= (uint64_t)G64ModsHash() * 0x85EBCA77u << 32;
     /* The map scaler's scale (weemitt's g64scale.c). It is 0 at the normal scale. */
     h ^= (uint64_t)G64ScaleHash() * 0xC2B2AE3Du << 32;
+    /* What an extra game mode's script set (weemitt's g64chaos.c). It is 0 while no script has used it. */
+    h ^= (uint64_t)G64ChaosHash() * 0x27D4EB2Fu << 32;
     return h;
 }
 
