@@ -499,7 +499,7 @@ The level gets smaller every minute. The last player standing wins. Alone, survi
 - When one player is left, that player wins. **Player 2 wins** names them as the player list does. Then a new match
   starts at 100%.
 - Alone, one death ends the run. Your time and your best time of the session show. Then a new run starts at 100%.
-- The text on the screen shows the **Size**, the time until it **Shrinks**, and your **Lives** or your **Time**.
+- The text on the screen shows the **Size** in percent, the time until it **Shrinks**, and your **Lives** or your **Time**.
 - The worlds' three levels shrink. Hubs, bosses and bonus levels play as usual.
 
 ### Chaos

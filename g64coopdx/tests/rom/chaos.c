@@ -394,7 +394,7 @@ static void shrinking_world(Engine *e, const void *boot) {
     in_game(0);
     G64PlayerPosition(0, &one[0], &one[1], &one[2]);
     snprintf(text, sizeof text, "Shrinking World: both games at 100, with the text [%s]", G64LuaShown(0));
-    check(all_at(100) && strstr(G64LuaShown(0), "Size 100%  Shrinks 0:") && strstr(G64LuaShown(0), "Lives 3"), text);
+    check(all_at(100) && strstr(G64LuaShown(0), "Size 100  Shrinks 0:") && strstr(G64LuaShown(0), "Lives 3"), text);
     /* The round ends at frame 1200 of the level. */
     for (n = 0; n < 2000 && at90 < 0; n++) {
         run(1);
@@ -409,7 +409,7 @@ static void shrinking_world(Engine *e, const void *boot) {
              "went from %.1f, %.1f, %.1f to %.1f, %.1f, %.1f; 1 round in the session (%.0f); text [%s]",
              at90, one[0], one[1], one[2], two[0], two[1], two[2], G64LuaGlobal("testRounds"), G64LuaShown(0));
     check(at90 >= 0 && fabsf(two[0] - 0.9f * one[0]) < 3 && fabsf(two[2] - 0.9f * one[2]) < 3 &&
-              G64LuaGlobal("testRounds") == 1 && strstr(G64LuaShown(0), "Size 90%") != NULL,
+              G64LuaGlobal("testRounds") == 1 && strstr(G64LuaShown(0), "Size 90 ") != NULL,
           text);
     /* Player 1 dies three times: player 0 wins. */
     for (n = 0; n < 1500 && won < 0; n++) {

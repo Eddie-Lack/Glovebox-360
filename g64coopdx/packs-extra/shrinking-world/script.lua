@@ -169,7 +169,7 @@ function on_frame()
     local left = (ROUND - (f - roundStart)) // 20
     for p = 0, 15 do
       if game.has_player(p) then
-        local text = "Size " .. size .. "%"
+        local text = "Size " .. size
         if size > SMALLEST then
           text = text .. "  Shrinks " .. clock(left < 0 and 0 or left)
         end
