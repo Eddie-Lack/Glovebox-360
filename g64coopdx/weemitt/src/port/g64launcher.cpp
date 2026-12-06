@@ -1393,6 +1393,9 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
     } else if (next < 0) {
         netplay_set_pack(NULL, err, sizeof err);
     }
+    /* A newly chosen pack with a start= level puts it on the LEVEL bar. The host can change it after. */
+    if (next >= 0 && next != packChoice && netplay_pack_start() >= 0)
+        netplay_set_host_level(netplay_pack_start());
     packChoice = next;
     packLocal = next >= 0 && netplay_pack_local(rom, romSize);
     snprintf(savedPack, sizeof savedPack, "%s", next >= 0 ? packList[next].dir : "");
@@ -1400,6 +1403,7 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
     /* A test: G64_LAUNCHER_LOG=1 prints the choice. */
     if (getenv("G64_LAUNCHER_LOG")) {
         printf("start screen choice: %s\n", next >= 0 ? packList[next].name : "NONE");
+        printf("start screen level: %d\n", netplay_host_level());
         fflush(stdout);
     }
 }

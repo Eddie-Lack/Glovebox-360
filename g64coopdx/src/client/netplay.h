@@ -101,6 +101,8 @@ int netplay_offer_script(void);
 size_t netplay_offer_models(void);
 void netplay_pack_answer(int yes);
 int netplay_pack_level(void);
+/* The loaded pack's start= level (a pack of a script alone), or -1 for none. */
+int netplay_pack_start(void);
 /* 1 when the loaded pack's level is made from one of the ROM's own levels, as a Forge save of a level of the game
  * is. Such a pack holds game data: it plays on this machine and is never sent to another player. */
 int netplay_pack_local(const unsigned char *rom, unsigned long romSize);

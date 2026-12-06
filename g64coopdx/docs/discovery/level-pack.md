@@ -44,6 +44,7 @@ no empty line, no comment, no other key.
 | `format` | `1` |
 | `name` | 1 to 32 printable ASCII characters |
 | `level` | the level whose place the pack's level takes: 0 to 47 (weemitt's `enum Level`), with no leading zero. Left out in a pack of a script alone (below) |
+| `start` | in a pack of a script alone only, and may be left out: the level it starts in, numbered as `level` is |
 
 The file is 1,024 bytes at most.
 
@@ -59,8 +60,12 @@ A pack whose `pack.txt` has no `level` line is a script alone. It has `script.lu
 pack that names a level must have its `level.lev`. In the code its level is -1 and its `lev` is NULL. The host's
 offer has a level file of size 0 (protocol 22). `g64pack make DIR --name NAME --script FILE` makes one.
 
+Such a pack may have a `start` line. When the host chooses the pack, the **LEVEL** bar moves to that level. The host
+can still change it. **PLAY** and **LOAD PACK** start in it. A pack that names a level is refused with a `start` line.
+
     format=1
     name=Flood
+    start=10
 
 The manifest is a list of keys and not JSON. A list of keys needs a parser of some twenty lines, which is easier to
 make safe for bytes from the network.

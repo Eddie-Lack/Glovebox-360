@@ -162,7 +162,7 @@ void netplay_set_any_ball(int on) { hostFlags = on ? hostFlags | G64_FLAG_ANY_BA
 
 /* The level pack for the session (pack.h), the ROM this program was started with, and the buffer that holds that
    ROM with the pack's level file after it, which the game reads from once the session has begun. */
-static g64_pack pack = {.level = -1};
+static g64_pack pack = {.level = -1, .start = -1};
 static const uint8_t *baseRom;
 static size_t baseRomSize;
 static uint8_t *packRom;
@@ -253,6 +253,7 @@ int netplay_pack_local(const unsigned char *rom, unsigned long romSize) {
 const char *netplay_pack_name(void) { return pack.manifest ? pack.name : ""; }
 const char *netplay_pack_dir(void) { return pack.manifest ? ownPackDir : ""; }
 int netplay_pack_level(void) { return pack.lev ? pack.level : -1; }
+int netplay_pack_start(void) { return pack.manifest && !pack.lev ? pack.start : -1; }
 
 /* A level that the Forge saved from the canvas: its folder holds canvas.txt (forge_save). It plays a song chosen by the
    session's seed, as the canvas does. Such a pack holds game data and never leaves this machine, so no other machine
@@ -918,7 +919,7 @@ static int joiner_pack(void) {
     if (st == G64_PACK_OFFERED && !packAsking) {
         if (o->manifestSize + o->levSize + o->scriptSize + o->modelsSize == 0) {
             /* The host plays without a pack: so does this machine. */
-            g64_pack none = {.level = -1};
+            g64_pack none = {.level = -1, .start = -1};
             plog_printf("g64coopdx: the host plays without a level pack; this game does too");
             take_pack(&none);
             return 0;
@@ -1288,9 +1289,9 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
             editorPackChanged = 0;
             return fail_connect(err);
         }
-        /* A pack of a script alone plays in the game's own levels, from the level that HOST GAME's LEVEL bar
-           names. */
-        level = pack.lev ? pack.level : start_level();
+        /* A pack of a script alone plays in the game's own levels: from its start= level, or else from the level
+           that HOST GAME's LEVEL bar names. */
+        level = pack.lev ? pack.level : pack.start >= 0 ? pack.start : start_level();
     } else if (mode == NETPLAY_SINGLE_LEVELS || mode == NETPLAY_SINGLE_CHEATS) {
         /* The save file's progress, read now: the session starts with it, and its progress goes back into it. */
         unsigned char data[G64_SLOTS_SIZE];

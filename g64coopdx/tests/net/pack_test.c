@@ -465,7 +465,15 @@ int main(int argc, char **argv) {
     check(manifest("format=1\nname=A\nlevel=-1\n", &p) != 0, "a negative level is refused");
     check(manifest("format=1\nname=A\nlevel=07\n", &p) != 0, "a level with a leading zero is refused");
     check(manifest("format=1\nname=A\nlevel=1", &p) != 0, "a last line without its end is refused");
-    check(manifest("format=1\nname=A\n", &p) == 0 && p.level == -1, "a manifest without a level: a script alone");
+    check(manifest("format=1\nname=A\n", &p) == 0 && p.level == -1 && p.start == -1, "a manifest without a level: a script alone");
+    check(manifest("format=1\nname=A\nstart=10\n", &p) == 0 && p.level == -1 && p.start == 10,
+          "a script alone with a start level");
+    check(manifest("format=1\nname=A\nstart=0\n", &p) == 0 && p.start == 0, "start level 0");
+    check(manifest("format=1\nname=A\nlevel=1\nstart=10\n", &p) != 0, "a start level with a level is refused");
+    check(manifest("format=1\nname=A\nstart=48\n", &p) != 0, "a start level past the last is refused");
+    check(manifest("format=1\nname=A\nstart=07\n", &p) != 0, "a start level with a leading zero is refused");
+    check(manifest("format=1\nname=A\nstart=\n", &p) != 0, "an empty start level is refused");
+    check(manifest("format=1\nname=A\nstart=1\nstart=2\n", &p) != 0, "start twice is refused");
     check(manifest("format=1\nlevel=1\n", &p) != 0, "a missing name is refused");
     check(manifest("name=A\nlevel=1\n", &p) != 0, "a missing format is refused");
     check(manifest("format=1\nname=A\nname=B\nlevel=1\n", &p) != 0, "a key twice is refused");

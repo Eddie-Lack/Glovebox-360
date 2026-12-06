@@ -560,7 +560,10 @@ def mods(args, work, display, shots):
         ok &= check(m is not None and m.group(1) == "OK", "CHECK passes on a pack of a script alone (%s)"
                     % (m and m.group(1)))
         snap(shots, pid, display, "mods-script-pack", 1)
-        keys("Escape")
+        # CHOOSE: Flood's start= level goes on HOST GAME's LEVEL bar.
+        keys("Up", "Up", "Return")
+        ok &= check(seen(r"start screen choice: Flood\nstart screen level: 10\n") is not None,
+                    "CHOOSE on Flood sets LEVEL to its start level")
         ok &= check(seen(r"start screen mods: Clones; Flood \(OK\);") is not None, "back to MODS on its row")
         # The sample pack's page: it comes from the program's folder, and DELETE is gray.
         keys("Down", "Return")
@@ -632,9 +635,9 @@ def mods(args, work, display, shots):
             print(one.text()[-3000:])
         one.stop()
     # EDIT and PLAY from a pack's page: the sample pack in the level editor, then Clones alone. Clones, a pack of a
-    # script alone, plays from HOST GAME's LEVEL: the hub at first. LOAD PACK in single() plays the sample pack alone.
+    # script alone, starts in its start= level, Atlantis 1. LOAD PACK in single() plays the sample pack alone.
     for bar, row, downs, level, pattern in (("EDIT", 3, 2, "10", r", level editor"),
-                                            ("PLAY-SCRIPT", 1, 1, "0", r", singleplayer: level pack")):
+                                            ("PLAY-SCRIPT", 1, 1, "10", r", singleplayer: level pack")):
         keys = MODS + WAIT + ["down"] * row + ["a"] + WAIT + ["down"] * downs + ["a"]
         two = Program(args, work, "mods-" + bar.lower(), display,
                       {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300"}, [])

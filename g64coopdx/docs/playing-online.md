@@ -390,12 +390,13 @@ pick-ups and water, and the extra level slots. Glovebox says when a level needs 
 
 A pack may be a script alone, with no level of its own. It plays in the game's own levels and changes their rules.
 MODS shows **ALL LEVELS** as its level. Choose it on **PACK** and host as usual; the joiners download it as they do
-any pack. **PLAY** on its page plays it alone, from the level that HOST GAME's **LEVEL** bar names. **EDIT** is gray:
+any pack. A pack whose modes need a level's garibs and exit sets **LEVEL** to Atlantis 1 when you choose it. You can
+change **LEVEL** after. **PLAY** on its page plays it alone, from that level, or else from the level that HOST GAME's
+**LEVEL** bar names. **EDIT** is gray:
 there is no level to edit.
 
 Four such packs come with the game, in `packs/flood`, `packs/clones`, `packs/first-person` and
-`packs/first-person-steady`. Set **LEVEL** to one of their levels, or walk there from the hub. The first-person packs
-play in every level.
+`packs/first-person-steady`. Flood and Clones start in Atlantis 1. The first-person packs play in every level.
 
 ### Flood
 
@@ -462,7 +463,8 @@ You see the level from your glove's eyes, and the view looks the way you travel.
 ## Extra game modes
 
 More game modes come in the release with mods, in `packs-extra/`. Each is a pack of a script alone, as the game
-modes above are. Host one as you would any pack. They play in every level.
+modes above are. Host one as you would any pack. They play in every level. Hunter 1 to 6, Horror, Garib Race, Lava
+Waves, Hot Floor and Shrinking World start in Atlantis 1.
 
 ### Tethered
 

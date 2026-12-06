@@ -48,6 +48,7 @@
 typedef struct {
     char name[G64_PACK_NAME + 1];
     int level;
+    int start; /* start=: the level a pack of a script alone starts in, or -1 for the host's choice */
     uint8_t id[G64_PACK_ID];
     uint8_t *manifest; /* pack.txt's bytes as they were read, owned by the pack: the id is made from them */
     size_t manifestSize;

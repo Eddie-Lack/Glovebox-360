@@ -16,6 +16,24 @@
 #include "../../weemitt/src/port/u8file.h"
 
 /* One "key=value" line of the manifest, without its end. Returns 0, or -1. seen has a bit for each key so far. */
+/* A level's number in a manifest: one or two digits, below G64_PACK_LEVELS, with no leading zero. Each number has
+   one way to be written. */
+static int manifest_number(const char *s, size_t len, int *out) {
+    size_t i;
+    int v = 0;
+    if (len == 0 || len > 2 || (len == 2 && s[0] == '0'))
+        return -1;
+    for (i = 0; i < len; i++) {
+        if (s[i] < '0' || s[i] > '9')
+            return -1;
+        v = v * 10 + (s[i] - '0');
+    }
+    if (v >= G64_PACK_LEVELS)
+        return -1;
+    *out = v;
+    return 0;
+}
+
 static int manifest_line(const char *line, size_t len, g64_pack *out, unsigned *seen) {
     size_t i;
     if (len > 7 && memcmp(line, "format=", 7) == 0) {
@@ -36,19 +54,15 @@ static int manifest_line(const char *line, size_t len, g64_pack *out, unsigned *
         return 0;
     }
     if (len > 6 && memcmp(line, "level=", 6) == 0) {
-        int v = 0;
-        if ((*seen & 4) || len - 6 > 2)
+        if ((*seen & 4) || manifest_number(line + 6, len - 6, &out->level) != 0)
             return -1;
-        for (i = 6; i < len; i++) {
-            if (line[i] < '0' || line[i] > '9')
-                return -1;
-            v = v * 10 + (line[i] - '0');
-        }
-        /* No leading zero: one way to write each number. */
-        if (v >= G64_PACK_LEVELS || (len - 6 == 2 && line[6] == '0'))
-            return -1;
-        out->level = v;
         *seen |= 4;
+        return 0;
+    }
+    if (len > 6 && memcmp(line, "start=", 6) == 0) {
+        if ((*seen & 8) || manifest_number(line + 6, len - 6, &out->start) != 0)
+            return -1;
+        *seen |= 8;
         return 0;
     }
     return -1;
@@ -78,8 +92,12 @@ int g64_pack_parse_manifest(const uint8_t *d, size_t n, g64_pack *out) {
        levels. */
     if ((seen & 3) != 3)
         return -1;
+    /* start= is for a pack of a script alone. A pack with its own level starts there. */
+    if ((seen & 12) == 12)
+        return -1;
     memcpy(out->name, p.name, sizeof out->name);
     out->level = (seen & 4) ? p.level : -1;
+    out->start = (seen & 8) ? p.start : -1;
     return 0;
 }
 
@@ -888,6 +906,7 @@ void g64_pack_free(g64_pack *p) {
         free(p->models);
         memset(p, 0, sizeof *p);
         p->level = -1;
+        p->start = -1;
     }
 }
 
