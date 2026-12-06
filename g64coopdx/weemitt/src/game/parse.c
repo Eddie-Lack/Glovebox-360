@@ -35,6 +35,7 @@ PORT_C_BEGIN
 #include "object.h"
 #include "personal.h"
 #include "delta.h"
+#include "g64scale.h"
 
 extern char tempName[];
 extern Quat zeroQuat;
@@ -318,6 +319,40 @@ static s32 ValuesAllowed(s16 token, u8 *data, Platform *platform) {
     return TRUE;
 }
 
+/* g64coopdx: the map scaler (g64scale.h). An enemy's instruction that the parser has just added, the last of a list
+   with count entries. MOVETO, MOVETO2D and FACETO name a place, RANDOMMOVE a box, CIRCLE a center and a radius. The
+   other instructions give an offset from the enemy or the player, a speed or a number: they stay, as do the ranges
+   of the conditions. */
+static void ScaleInstruction(PTR32(NMEInstruction) *list, s32 count) {
+    NMEInstruction *ins;
+    f32 slop;
+
+    if (!G64ScaleOn() || count < 1 || list[count - 1] == NULL) {
+        return;
+    }
+    ins = list[count - 1];
+    switch (ins->type) {
+        case NME_MOVETO:
+        case NME_MOVETO2D:
+        case NME_FACETO:
+            G64ScaleVec(&ins->params.box.min);
+            break;
+        case NME_RANDOMMOVE:
+            G64ScaleVec(&ins->params.box.min);
+            G64ScaleVec(&ins->params.box.size);
+            /* The least step between two random points (enemy.c, NMEChooseRandomPoint). The game picks points until
+               one is that far from the last: in a smaller box the step must be smaller too. */
+            slop = (f32)ins->arg.i;
+            G64ScaleSmallest(&slop);
+            ins->arg.i = (s32)slop;
+            break;
+        case NME_CIRCLE:
+            G64ScaleVec(&ins->params.box.min);
+            G64ScaleLen(&ins->arg.f);
+            break;
+    }
+}
+
 /* g64coopdx: the tokens that make a platform or an enemy, which the parser's loop handled itself. The Forge reads
    an added object's tokens through the same code (G64ParseObject). */
 static void ParseTokenMake(s16 token, u8 **data, Platform **platformRef) {
@@ -349,6 +384,7 @@ static void ParseTokenMake(s16 token, u8 **data, Platform **platformRef) {
             (*platformRef)->actor.scale.x = (*platformRef)->actor.scale.z = 1.5f;
             (*platformRef)->actor.scale.y = 2.0f;
         }
+        G64ScaleVec(&(*platformRef)->actor.scale);
         (*platformRef)->actor.faces =
             (CollFace *)JallocAlloc((*platformRef)->actor.inst->obj->mesh->numFaces * sizeof(CollFace), 1, "Plat_Plane");
         (*platformRef)->actor.flags = 0x10004;
@@ -371,6 +407,9 @@ static void ParseTokenMake(s16 token, u8 **data, Platform **platformRef) {
         PORT_COPY(&y, data, 4);
         PORT_COPY(&z, data, 4);
         PORT_COPY(&w, data, 4);
+        G64ScaleAxis(&x, 0);
+        G64ScaleAxis(&y, 1);
+        G64ScaleAxis(&z, 2);
         /* g64coopdx: the type picks one of the game's 59 enemy kinds, and the level holds 30 enemies. An enemy
            whose object the level's banks don't hold has marked the level as one that can't be played. */
         if (nme < 0 || nme > 58 || numberOfEnemies >= 30) {
@@ -388,16 +427,22 @@ static void ParseTokenMake(s16 token, u8 **data, Platform **platformRef) {
         }
     } else if (token == TOKEN_CONFINE_ENEMY) {
         PORT_COPY(&enemies[numberOfEnemies - 1].brain.area, data, 0x18);
+        G64ScaleVec(&enemies[numberOfEnemies - 1].brain.area.pos);
+        G64ScaleVec(&enemies[numberOfEnemies - 1].brain.area.size);
     } else if (token == TOKEN_DISABLE_REDIRECTION) {
         enemies[numberOfEnemies - 1].brain.flags |= 4;
     } else if (token == TOKEN_END_ENEMY) {
         NMEGetNewInstruction(&enemies[numberOfEnemies - 1], 0, 0);
     } else if (token == TOKEN_NORMAL_INSTRUCTION) {
         NMEAddNormalInstruction(data);
+        ScaleInstruction(enemies[numberOfEnemies - 1].brain.normalList, enemies[numberOfEnemies - 1].brain.normalCount);
     } else if (token == TOKEN_CONDITIONAL_INSTRUCTION) {
         NMEAddConditionalInstruction(data);
+        ScaleInstruction(enemies[numberOfEnemies - 1].brain.conditionalList,
+                         enemies[numberOfEnemies - 1].brain.conditionalCount);
     } else if (token == TOKEN_ATTACK_INSTRUCTION) {
         NMEAddAttackInstruction(data);
+        ScaleInstruction(enemies[numberOfEnemies - 1].brain.attackList, enemies[numberOfEnemies - 1].brain.attackCount);
     }
 }
 
@@ -485,6 +530,8 @@ void ParseLandscapeFile(s32 num) {
 
     /* g64coopdx: the Forge's record of the level's objects starts again. */
     G64ForgeLevelStart();
+    /* g64coopdx: the map scaler. The far plane of a level without fog (StartNewLevel set it). */
+    G64ScaleLen16(&farPlaneDist);
     /* g64coopdx: nothing of the level before is the parser's (TokenAllowed). */
     platform = NULL;
     madePuzzle = madeVent = madeLandscape = madeCameo = madeGaribGroup = madeBuzzer = 0;
@@ -599,6 +646,7 @@ void ParseLandscapeFile(s32 num) {
                 lastVent->parent = TagToFirstPlatform(tag[0]);
             }
             PORT_COPY(&lastVent->origin, &data, 12);
+            G64ScaleVec(&lastVent->origin);
             PORT_COPY(&lastVent->velocity, &data, 12);
             lastVent->active = TRUE;
             switch (lastVent->type) {
@@ -833,6 +881,10 @@ s32 ParseTokenCameo(s16 token, u8 **data) {
             case 1:
                 PORT_COPY(&inst->target, data, 2);
                 PORT_COPY(&inst->u.pos, data, 12);
+                /* g64coopdx: the camera looks at a point. Other targets use the numbers as marks. */
+                if (inst->target == -1) {
+                    G64ScaleVec(&inst->u.pos);
+                }
                 break;
             case 5:
                 PORT_COPY(&inst->target, data, 2);
@@ -841,6 +893,15 @@ s32 ParseTokenCameo(s16 token, u8 **data) {
                 PORT_COPY(&inst->target, data, 2);
                 PORT_COPY(&inst->u.pos, data, 12);
                 PORT_COPY(&inst->speed, data, 4);
+                /* g64coopdx: a place to move to. Targets -4 and -5 hold an enemy's number, and an x of 0.1 means a
+                   move in height alone (cameo.c, MoveCameoPoint). */
+                if (inst->target != -4 && inst->target != -5) {
+                    if (ABS(inst->u.pos.x - 0.1) > 0.05) {
+                        G64ScaleVec(&inst->u.pos);
+                    } else {
+                        G64ScaleAxis(&inst->u.pos.y, 1);
+                    }
+                }
                 break;
             case 3:
                 PORT_COPY(&inst->target, data, 2);
@@ -892,6 +953,9 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
         PORT_COPY(buf, data, 16);
         PORT_COPY(&vec, data, 12);
         PORT_COPY(&x, data, 4);
+        G64ScaleVec(&vec);
+        G64ScaleLen16(&buf[2]);
+        G64ScaleLen(&x);
         if (gameInfo.mode != 15) {
             AddAmbientSfxAtPoint(buf[0], buf[1], &vec, buf[2], buf[3], buf[4], buf[5], buf[6], buf[7], x);
         }
@@ -906,6 +970,9 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
         PORT_COPY(&y, data, 4);
         PORT_COPY(&z, data, 4);
         PORT_COPY(buf, data, 2);
+        G64ScaleAxis(&x, 0);
+        G64ScaleAxis(&y, 1);
+        G64ScaleAxis(&z, 2);
         tip = (Tip *)JallocAlloc(sizeof(Tip), 1, "tip");
         tip->state = 0;
         tip->tag = buf[0];
@@ -949,6 +1016,7 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
     }
     if (token == TOKEN_HAND_START) {
         PORT_COPY(&handStart, data, 12);
+        G64ScaleVec(&handStart);
         hand.pos = handStart;
         return TRUE;
     }
@@ -957,6 +1025,7 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
         if (ballLeftBehind != gameInfo.level
             && (buf[0] != 2 || saveSlot[currentSaveSlot].hubTarget == saveSlot[currentSaveSlot].hubLevel)) {
             PORT_COPY(&ballStart, data, 12);
+            G64ScaleVec(&ballStart);
             if (buf[0] == 3 || (ballLeftBehind != -1 && ballLeftBehind != gameInfo.level)) {
                 ballStatic = 2;
             } else {
@@ -973,6 +1042,7 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
     }
     if (token == TOKEN_CAMERA_START) {
         PORT_COPY(&camera.pos, data, 12);
+        G64ScaleVec(&camera.pos);
         PORT_COPY(&camera.rot, data, 8);
         cameraInfo.actor.pos = hand.pos;
         return TRUE;
@@ -984,6 +1054,7 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
         PORT_COPY(&fog.b, data, 1);
         PORT_COPY(&fog.min, data, 2);
         PORT_COPY(&farPlaneDist, data, 2);
+        G64ScaleLen16(&farPlaneDist);
         /* g64coopdx: the game divides by the fog's far end less its near end when it draws. */
         if (fog.min == fog.max) {
             G64Unplayable("FOG");
@@ -1043,6 +1114,10 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
         PORT_COPY(&x, data, 4);
         PORT_COPY(&y, data, 4);
         PORT_COPY(&z, data, 4);
+        /* g64coopdx: the map scaler (g64scale.h). */
+        G64ScaleAxis(&x, 0);
+        G64ScaleAxis(&y, 1);
+        G64ScaleAxis(&z, 2);
         if (token == TOKEN_CAMEO_OBJ) {
             tempActor->type = CAMEO_ACTOR;
             InitActor2(tempActor, crc, x, y, z, 4);
@@ -1055,6 +1130,7 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
             tempActor->type = LANDSCAPE_ACTOR;
             InitActor2(tempActor, crc, x, y, z, 0);
         }
+        G64ScaleVec(&tempActor->scale);
         AddActor(tempActor);
         return TRUE;
     }
@@ -1065,6 +1141,7 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
     }
     if (token == TOKEN_LANDSCALE) {
         PORT_COPY(&lastLandscape->scale, data, 12);
+        G64ScaleVec(&lastLandscape->scale);
         return TRUE;
     }
     if (token == TOKEN_WIND) {
@@ -1076,6 +1153,9 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
         PORT_COPY(&wind->radius, data, 4);
         PORT_COPY(&wind->type, data, 4);
         PORT_COPY(&wind->tag, data, 4);
+        G64ScaleVec((Vec3 *)wind->pos);
+        G64ScaleVec((Vec3 *)wind->size);
+        G64ScaleLen(&wind->radius);
         AddWind(wind);
         return TRUE;
     }
@@ -1087,6 +1167,9 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
         PORT_COPY(&water->currentX, data, 4);
         PORT_COPY(&water->currentZ, data, 4);
         PORT_COPY(&water->tag, data, 2);
+        G64ScaleVec(&water->box.pos);
+        G64ScaleVec(&water->box.size);
+        G64ScaleAxis(&water->height, 1);
         AddWater(water);
         water->targetHeight = water->height;
         if (water->height - 25.0f < water->box.pos.y) {
@@ -1103,7 +1186,11 @@ s32 ParseTokenGeneric(s16 token, u8 **data) {
         PORT_COPY(&x, data, 4);
         PORT_COPY(&y, data, 4);
         PORT_COPY(&z, data, 4);
+        G64ScaleAxis(&x, 0);
+        G64ScaleAxis(&y, 1);
+        G64ScaleAxis(&z, 2);
         InitActor2(tempActor, crc, x, y, z, 0);
+        G64ScaleVec(&tempActor->scale);
         AddActor(tempActor);
         water->actor = tempActor;
         if (tempActor->inst == NULL) {
@@ -1225,22 +1312,35 @@ s32 ParseTokenPuzzle(s16 token, u8 **data) {
                         PORT_COPY(&parseCondition->cam->pos, data, 12);
                         PORT_COPY(&parseCondition->cam->size, data, 12);
                         PORT_COPY(&parseCondition->cam->radius, data, 4);
+                        G64ScaleVec(&parseCondition->cam->pos);
+                        G64ScaleVec(&parseCondition->cam->size);
+                        G64ScaleLen(&parseCondition->cam->radius);
                         break;
                     case 35:
                     case 37:
                     case 39:
                         PORT_COPY(&parseCondition->cam->pos, data, 12);
                         PORT_COPY(&parseCondition->cam->size, data, 12);
+                        G64ScaleVec(&parseCondition->cam->pos);
+                        G64ScaleVec(&parseCondition->cam->size);
                         break;
                     case 36:
                     case 38:
                     case 40:
                         PORT_COPY(&parseCondition->cam->pos, data, 12);
                         PORT_COPY(&parseCondition->cam->radius, data, 4);
+                        G64ScaleVec(&parseCondition->cam->pos);
+                        G64ScaleLen(&parseCondition->cam->radius);
                         break;
                     case 41:
                         PORT_COPY(&parseCondition->cam->pos, data, 12);
                         PORT_COPY(&parseCondition->cam->size, data, 8);
+                        /* g64coopdx: a cylinder: x, z and radius, then its top and bottom. */
+                        G64ScaleAxis(&parseCondition->cam->pos.x, 0);
+                        G64ScaleAxis(&parseCondition->cam->pos.y, 2);
+                        G64ScaleLen(&parseCondition->cam->pos.z);
+                        G64ScaleAxis(&parseCondition->cam->size.x, 1);
+                        G64ScaleAxis(&parseCondition->cam->size.y, 1);
                         break;
                 }
             } else {
@@ -1277,6 +1377,8 @@ s32 ParseTokenPuzzle(s16 token, u8 **data) {
                 switch (id) {
                     case 0x56:
                         PORT_COPY(parseAction->data, data, 10);
+                        /* g64coopdx: SET_FOG's far plane. */
+                        G64ScaleLen16(&parseAction->data[4]);
                         break;
                     case 0x55:
                         PORT_COPY(&parseAction->cam->pos, data, 4);
@@ -1284,6 +1386,9 @@ s32 ParseTokenPuzzle(s16 token, u8 **data) {
                     case 0x54:
                         PORT_COPY(sval, data, 16);
                         PORT_COPY(&parseAction->cam->pos, data, 12);
+                        /* g64coopdx: START_SOUND's place and radius. */
+                        G64ScaleVec(&parseAction->cam->pos);
+                        G64ScaleLen16(&sval[2]);
                         parseAction->data[0] = sval[0];
                         parseAction->data[1] = sval[1];
                         parseAction->data[2] = sval[2];
@@ -1303,8 +1408,14 @@ s32 ParseTokenPuzzle(s16 token, u8 **data) {
                         PORT_COPY(&parseAction->cam->speed, data, 4);
                         break;
                     case 0x49:
+                        PORT_COPY(&parseAction->cam->pos, data, 12);
+                        G64ScaleVec(&parseAction->cam->pos);
+                        break;
                     case 0x4D:
                         PORT_COPY(&parseAction->cam->pos, data, 12);
+                        /* g64coopdx: CAM_CIRCLE's center, x and z. Its distance is the camera's own. */
+                        G64ScaleAxis(&parseAction->cam->pos.x, 0);
+                        G64ScaleAxis(&parseAction->cam->pos.y, 2);
                         break;
                 }
                 PORT_COPY(&parseAction->delay, data, 2);
@@ -1312,10 +1423,19 @@ s32 ParseTokenPuzzle(s16 token, u8 **data) {
                 if (type == 17 || type == 18 || type == 19 || type == 14 || type == 15 || type == 16 || type == 8) {
                     /* These actions hold a Vec3 of floats in their s16 data: convert it as 32-bit words. */
                     port_copy_from_data(parseAction->data, data, 12, 4);
+                    /* g64coopdx: DROP_PICKUP, ADD_NME, LOOK_AT_PLAT, LOOK_AT_POINT and SET_CAMERA_POS give a place.
+                       SET_CONVEYOR and MOVE_PLAT give a speed, which stays. */
+                    if (type == 14 || type == 15 || type == 17 || type == 18 || type == 19) {
+                        G64ScaleVec((Vec3 *)parseAction->data);
+                    }
                 } else if (type == 34) {
                     PORT_COPY(parseAction->data, data, 8);
                 }
                 PORT_COPY(&parseAction->value, data, 4);
+                /* g64coopdx: SET_WATERLEVEL's height. */
+                if (type == ACTION_SET_WATERLEVEL) {
+                    G64ScaleAxis(&parseAction->value, 1);
+                }
                 PORT_COPY(&parseAction->tag, data, 2);
                 PORT_COPY(&parseAction->delay, data, 2);
                 PORT_COPY(&parseAction->flags, data, 4);
@@ -1360,6 +1480,7 @@ s32 ParseTokenCollectable(s16 token, u8 **data) {
     }
     if (token == TOKEN_GARIB) {
         PORT_COPY(&tempVect, data, 12);
+        G64ScaleVec(&tempVect);
         PORT_COPY(shortval, data, 4);
         garib = (Garib *)JallocAlloc(sizeof(Garib), 1, "Garib");
         AddGarib(parseGaribGroup, garib);
@@ -1397,6 +1518,7 @@ s32 ParseTokenCollectable(s16 token, u8 **data) {
         PORT_COPY(&sval2, data, 2);
         PORT_COPY(&sval3, data, 2);
         PORT_COPY(&tempVect, data, 12);
+        G64ScaleVec(&tempVect);
         if (sval != 7 && sval != 9) {
             CreateNewPickup(sval, &tempVect, sval2, sval3);
         }
@@ -1550,6 +1672,12 @@ s32 ParseTokenBridge(s16 token, u8 **data) {
         PORT_COPY(&x2, data, 4);
         PORT_COPY(&y2, data, 4);
         PORT_COPY(&z2, data, 4);
+        G64ScaleAxis(&x, 0);
+        G64ScaleAxis(&y, 1);
+        G64ScaleAxis(&z, 2);
+        G64ScaleAxis(&x2, 0);
+        G64ScaleAxis(&y2, 1);
+        G64ScaleAxis(&z2, 2);
         ropeBridge[numRopeBridges].first = ropeTag;
         ropeBridge[numRopeBridges].stiffness = inFloat[0];
         ropeBridge[numRopeBridges].last = ropeTag + sval[0] - 1;
@@ -1567,6 +1695,7 @@ s32 ParseTokenBridge(s16 token, u8 **data) {
             platform->actor.faces = (CollFace *)JallocAlloc(platform->actor.inst->obj->mesh->numFaces * sizeof(CollFace), 1, "Plat_Plane");
             platform->actor.flags = 4;
             AddActor(&platform->actor);
+            G64ScaleVec(&platform->actor.scale);
             platform->actor.rotQuat = zeroQuat;
             platform->actor.friction = 1.0f;
             PlatformAddPoint(platform, x + k * x2, y + k * y2, z + k * z2, 0);
@@ -1611,6 +1740,15 @@ s32 ParseTokenBridge(s16 token, u8 **data) {
         PORT_COPY(&x3, data, 4);
         PORT_COPY(&y3, data, 4);
         PORT_COPY(&z3, data, 4);
+        G64ScaleAxis(&x, 0);
+        G64ScaleAxis(&y, 1);
+        G64ScaleAxis(&z, 2);
+        G64ScaleAxis(&x2, 0);
+        G64ScaleAxis(&y2, 1);
+        G64ScaleAxis(&z2, 2);
+        G64ScaleAxis(&x3, 0);
+        G64ScaleAxis(&y3, 1);
+        G64ScaleAxis(&z3, 2);
         PORT_COPY(&inFloat[0], data, 4);
         PORT_COPY(&inFloat[1], data, 4);
         for (k = 0; k < sval[0]; k++) {
@@ -1627,6 +1765,7 @@ s32 ParseTokenBridge(s16 token, u8 **data) {
             platform->actor.faces = (CollFace *)JallocAlloc(platform->actor.inst->obj->mesh->numFaces * sizeof(CollFace), 1, "Plat_Plane");
             platform->actor.flags = 4;
             AddActor(&platform->actor);
+            G64ScaleVec(&platform->actor.scale);
             platform->actor.rotQuat = zeroQuat;
             platform->actor.friction = 1.0f;
             PlatformAddPoint(platform, x + k * x2, y + k * y2, z + k * z2, 0);
@@ -1657,6 +1796,15 @@ s32 ParseTokenBridge(s16 token, u8 **data) {
         PORT_COPY(&x3, data, 4);
         PORT_COPY(&y3, data, 4);
         PORT_COPY(&z3, data, 4);
+        G64ScaleAxis(&x, 0);
+        G64ScaleAxis(&y, 1);
+        G64ScaleAxis(&z, 2);
+        G64ScaleAxis(&x2, 0);
+        G64ScaleAxis(&y2, 1);
+        G64ScaleAxis(&z2, 2);
+        G64ScaleAxis(&x3, 0);
+        G64ScaleAxis(&y3, 1);
+        G64ScaleAxis(&z3, 2);
         PORT_COPY(&inFloat[0], data, 4);
         for (k = 0; k < sval[0]; k++) {
             platform = (Platform *)JallocAlloc(sizeof(Platform), 1, "Orbit_Plat");
@@ -1672,6 +1820,7 @@ s32 ParseTokenBridge(s16 token, u8 **data) {
             platform->actor.faces = (CollFace *)JallocAlloc(platform->actor.inst->obj->mesh->numFaces * sizeof(CollFace), 1, "Plat_Plane");
             platform->actor.flags = 4;
             AddActor(&platform->actor);
+            G64ScaleVec(&platform->actor.scale);
             platform->actor.rotQuat = zeroQuat;
             platform->actor.friction = 1.0f;
             platform->orbit = (PlatformOrbit *)JallocAlloc(sizeof(PlatformOrbit), 1, "Plat_Orbit");
@@ -1732,6 +1881,7 @@ s32 ParseTokenPlatformFeatures(s16 token, u8 **data, Platform *platform) {
     }
     if (token == TOKEN_COLL_OFFSET) {
         PORT_COPY(&offsetY, data, 4);
+        G64ScaleAxis(&offsetY, 1);
         return TRUE;
     }
     if (token == TOKEN_BUZZER) {
@@ -1752,6 +1902,8 @@ s32 ParseTokenPlatformFeatures(s16 token, u8 **data, Platform *platform) {
         buzzer->a = sval[3];
         PORT_COPY(&buzzer->p1, data, 12);
         PORT_COPY(&buzzer->p2, data, 12);
+        G64ScaleVec(&buzzer->p1);
+        G64ScaleVec(&buzzer->p2);
         PORT_COPY(&buzzer->jitter, data, 4);
         PORT_COPY(&buzzer->width, data, 4);
         if (!(buzzer->flags & 0x20)) {
@@ -1827,6 +1979,7 @@ s32 ParseTokenPlatformFeatures(s16 token, u8 **data, Platform *platform) {
         platform->motion->damping = 1.0f;
         PORT_COPY(&platform->catapult->launchDelay, data, 2);
         PORT_COPY(&platform->catapult->holdPos, data, 12);
+        G64ScaleVec(&platform->catapult->holdPos);
         PORT_COPY(&platform->catapult->launchSpeed, data, 4);
         PORT_COPY(&platform->catapult->launchVelY, data, 4);
         PORT_COPY(&platform->catapult->armRotVel, data, 4);
@@ -1855,6 +2008,7 @@ s32 ParseTokenPlatformFeatures(s16 token, u8 **data, Platform *platform) {
             PORT_COPY(&teleport->shrinkTime, data, 2);
             PORT_COPY(&teleport->growTime, data, 2);
             PORT_COPY(&teleport->pos, data, 12);
+            G64ScaleVec(&teleport->pos);
             teleport->active = 1;
             teleport->flags = sval[0];
             platform->teleport = teleport;
@@ -1871,6 +2025,7 @@ s32 ParseTokenPlatformFeatures(s16 token, u8 **data, Platform *platform) {
         PORT_COPY(&platform->fan->spread, data, 4);
         PORT_COPY(&platform->fan->blend, data, 4);
         PORT_COPY(&platform->fan->length, data, 4);
+        G64ScaleLen(&platform->fan->length);
         return TRUE;
     }
     if (token == TOKEN_MAGNET) {
@@ -1881,6 +2036,7 @@ s32 ParseTokenPlatformFeatures(s16 token, u8 **data, Platform *platform) {
         PORT_COPY(&platform->fan->spread, data, 4);
         PORT_COPY(&platform->fan->blend, data, 4);
         PORT_COPY(&platform->fan->length, data, 4);
+        G64ScaleLen(&platform->fan->length);
         if (platform->fan->on) {
             platform->actor.flags |= 0x400;
         }
@@ -1934,6 +2090,10 @@ s32 ParseTokenPlatformFeatures(s16 token, u8 **data, Platform *platform) {
                         platform->actor.pos.z = -1250.0f;
                         platform->restartGate->yaw = Aabs(6.301593f);
                         break;
+                }
+                /* g64coopdx: the map scaler. The hub's first checkpoint stands where the code above put it. */
+                if ((s8)(gameInfo.prevWorld - 1) >= 0 && (s8)(gameInfo.prevWorld - 1) <= 5) {
+                    G64ScaleVec(&platform->actor.pos);
                 }
             }
             handControl.checkpoint = platform;
@@ -2011,6 +2171,8 @@ s32 ParseTokenPlatformFeatures(s16 token, u8 **data, Platform *platform) {
         platform->confine = (PlatformConfine *)JallocAlloc(sizeof(PlatformConfine), 1, "Plat_Conf");
         PORT_COPY(platform->confine->min, data, 12);
         PORT_COPY(platform->confine->size, data, 12);
+        G64ScaleVec((Vec3 *)platform->confine->min);
+        G64ScaleVec((Vec3 *)platform->confine->size);
         return TRUE;
     }
     return FALSE;
@@ -2043,6 +2205,7 @@ s32 ParseTokenPlatformOrbit(s16 token, u8 **data, Platform *platform) {
         platform->orbit->axis[sval[0]] = 1;
         if (platform->path == NULL || platform->path->numPoints < 2) {
             PORT_COPY(&platform->orbit->center, data, 12);
+            G64ScaleVec(&platform->orbit->center);
             PORT_COPY(&platform->orbit->speed, data, 4);
         } else {
             PRINTF("WARNING!! Platform %d cannot orbit - more than one point specified\n", platformList.count);
@@ -2365,12 +2528,14 @@ s32 ParseTokenPlatformPath(s16 token, u8 **data, Platform *platform) {
     }
     if (token == TOKEN_POS) {
         PORT_COPY(&platform->actor.pos, data, 12);
+        G64ScaleVec(&platform->actor.pos);
         SetPlatformPos(platform, &platform->actor.pos, offsetY);
         return TRUE;
     }
     if (token == TOKEN_POINT) {
         PORT_COPY(sval, data, 2);
         PORT_COPY(inFloat, data, 12);
+        G64ScaleVec((Vec3 *)inFloat);
         PlatformAddPoint(platform, inFloat[0], inFloat[1], inFloat[2], sval[0]);
         return TRUE;
     }
@@ -2508,6 +2673,7 @@ s32 ParseTokenPlatformGeneric(s16 token, u8 **data, Platform *platform) {
     if (token == TOKEN_SCALE) {
         if (platform->path == NULL || platform->path->numPoints == 0) {
             PORT_COPY(&platform->actor.scale, data, 12);
+            G64ScaleVec(&platform->actor.scale);
         } else {
             PRINTF("WARNING!! Platform %d has scale after first point\n", platformList.count);
         }
@@ -2516,6 +2682,7 @@ s32 ParseTokenPlatformGeneric(s16 token, u8 **data, Platform *platform) {
     if (token == TOKEN_STRETCH) {
         platform->scale = (PlatformScale *)JallocAlloc(0x28, 1, "Plat_Str");
         PORT_COPY(platform->scale->max, data, 12);
+        G64ScaleVec((Vec3 *)platform->scale->max);
         PORT_COPY(&platform->scale->time, data, 2);
         PORT_COPY(&platform->scale->repeat, data, 2);
         platform->scale->count = 1;

@@ -25,7 +25,9 @@
 #define G64_MOVE_HEAD 23
 #define G64_MOVE_VALUES (G64_MOVE_HEAD + 16 * 8)
 #define G64_MOVE_CHEATS (G64_MOVE_VALUES + G64_SCRIPT_KEYS * 4)
-#define G64_MOVE_SIZE (G64_MOVE_CHEATS + 5)
+/* Then the session's scale for the map scaler: x, y and z in hundredths (u16 each, scale.h). */
+#define G64_MOVE_SCALE (G64_MOVE_CHEATS + 5)
+#define G64_MOVE_SIZE (G64_MOVE_SCALE + 6)
 #define G64_READY_SIZE 2
 #define G64_LOG_HEAD 9
 #define G64_LOGACK_SIZE 10
@@ -59,6 +61,8 @@ typedef struct {
     /* The session's cheat state at the instance's start (cheats.h, G64_CHEAT_STATE). */
     uint32_t cheats;
     uint8_t cheats_open;
+    /* The session's scale at the instance's start (scale.h): each axis G64_SCALE_LO to G64_SCALE_HI. */
+    uint16_t scale[3];
 } g64_move;
 
 /* The world a level belongs to (weemitt's enum World): 0, the hub's, for the levels 0 to 9 and for the scenes from

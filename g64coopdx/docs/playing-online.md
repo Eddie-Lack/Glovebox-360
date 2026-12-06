@@ -796,6 +796,39 @@ every cheat of your level, and the three for the whole game. Cheats that are on 
 A player who is sent to a level leaves their level as through a door: the players who stay play on. The one-world
 rule (**WORLDS**) doesn't apply to it. A player in the Forge's edit mode stays where they are.
 
+## Map scaler
+
+Type `/scale X/Y/Z` in the chat to change the size of the level. X and Y and Z are the factors along each axis. Y is
+the height. For example, `/scale 2/1/2` makes the level twice as wide and twice as long, at the same height.
+
+| Command | What it does |
+| --- | --- |
+| `/scale 2/1/2` | The level at twice its width and length |
+| `/scale 1.5` | The same factor on every axis |
+| `/scale r` | The level at its own size again (1/1/1) |
+
+- Each factor is from 0.25 to 3, with at most two decimals. A factor outside that range becomes the nearest end of it.
+- The rule of the cheats applies. The host may always use it. The other players may use it when the host's **Cheats
+  for everyone** box is on.
+- Every player's level starts again at the new scale, in the same frame on every machine. Players in other levels
+  start their level again too.
+- The scale stays for the rest of the game. Every level that starts has it, also for players who join later.
+- The chat shows `* Scale 2/1/2` when the scale of your game changes.
+- The level editor, and SINGLEPLAYER's LEVEL SELECT (where the host has no cheats), refuse it.
+
+What changes size: the level's ground and walls, objects, platforms, garibs and pick-ups, enemies and their paths,
+checkpoints, the start, water, wind, sounds and the far view. Glover and the ball keep their size and speed. Platforms
+and enemies keep their speeds: a scaled path takes longer.
+
+Limits:
+
+- Bosses and other places that the game's code sets (not the level's file) keep their places.
+- A factor that differs between X and Z is exact only for objects turned about the up axis.
+- Enemies see and chase as far as before.
+
+The chat's replies: `Scale invalid` (the values can't be read), `Scale refused` (you may not), `Scale unchanged` (the
+game has that scale already).
+
 ## Your pause menu
 
 Start (Enter on the keyboard) opens your own pause menu. It doesn't stop the game: the others play on, and your

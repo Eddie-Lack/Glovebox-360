@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats mods-build mods instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -497,7 +497,7 @@ bots: bots-build
 
 # The Forge's edits with the real game (tests/rom/forge.c), on Linux and under Wine; the outputs must be equal (needs
 # the ROM in GLOVER_ROM).
-FORGE_ROM_SRC := tests/rom/forge.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/forge.c \
+FORGE_ROM_SRC := tests/rom/forge.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/forge.c \
                  src/client/forgelev.c src/client/canvas.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
                  $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
@@ -517,7 +517,7 @@ forge: forge-build
 
 # The host's start level and the cheats of the online game with the real game (tests/rom/cheats.c), on Linux and under
 # Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
-CHEATS_ROM_SRC := tests/rom/cheats.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/forge.c \
+CHEATS_ROM_SRC := tests/rom/cheats.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/forge.c \
                   src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 cheats-build: savestates
 	@mkdir -p build/tests
@@ -533,9 +533,27 @@ cheats: cheats-build
 	    > build/tests/cheats-windows.out
 	cmp build/tests/cheats.out build/tests/cheats-windows.out
 
+# The map scaler with the real game (tests/rom/scale.c), on Linux and under Wine; the outputs must be equal (needs
+# the ROM in GLOVER_ROM).
+SCALE_ROM_SRC := tests/rom/scale.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+                 src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
+scale-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/scale $(SCALE_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/scale.exe $(SCALE_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+scale: scale-build
+	build/tests/scale "$$GLOVER_ROM" > build/tests/scale.out || { cat build/tests/scale.out; exit 1; }
+	tail -1 build/tests/scale.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/scale.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/scale-windows.out
+	cmp build/tests/scale.out build/tests/scale-windows.out
+
 # The game-mode packs Flood, Clones, First Person and First Person (Steady) (packs/) with the real game and two players
 # (tests/rom/mods.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
-MODS_ROM_SRC := tests/rom/mods.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/forge.c \
+MODS_ROM_SRC := tests/rom/mods.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/forge.c \
                 src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 mods-build: savestates
 	@mkdir -p build/tests
@@ -564,7 +582,7 @@ forgesweep: forge-build
 
 # Players moving between instances of the real game (tests/rom/instances.c), on Linux and under Wine; the outputs must
 # be equal (needs the ROM in GLOVER_ROM).
-INSTANCES_SRC := tests/rom/instances.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/forge.c src/client/freecam.c src/rollback/engine_game.c \
+INSTANCES_SRC := tests/rom/instances.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/forge.c src/client/freecam.c src/rollback/engine_game.c \
                  src/rollback/rollback.c src/client/levcheck.c src/client/canvas.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
                  $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  weemitt/src/port/statehash.c
@@ -738,6 +756,11 @@ build/tests/cheats_fuzz: tests/fuzz/cheats_fuzz.c src/client/cheats.c src/client
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/cheats_fuzz.c src/client/cheats.c
 
+# The map scaler's messages, event and chat command (src/client/scale.c): the fuzz target. It needs no game.
+build/tests/scale_fuzz: tests/fuzz/scale_fuzz.c src/client/scale.c src/client/scale.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/scale_fuzz.c src/client/scale.c
+
 build/tests/forge_fuzz: tests/fuzz/forge_fuzz.c src/client/forge.c src/client/forge.h
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/forge_fuzz.c src/client/forge.c
@@ -877,7 +900,7 @@ build/tests/relay_test: tests/net/relay_test.c $(SESSION_SRC) src/session/sessio
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -std=gnu99 $(SANITIZE) -o $@ tests/net/relay_test.c $(SESSION_SRC) $(NET_SRC) $(ROLLBACK_SRC)
 
-build/tests/instances_fuzz: tests/fuzz/instances_fuzz.c src/client/imsg.c src/client/imsg.h src/client/cheats.h $(ROLLBACK_SRC)
+build/tests/instances_fuzz: tests/fuzz/instances_fuzz.c src/client/imsg.c src/client/imsg.h src/client/cheats.h src/client/scale.h $(ROLLBACK_SRC)
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/instances_fuzz.c src/client/imsg.c \
 	    $(ROLLBACK_SRC)
@@ -1047,7 +1070,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
-    fuzz-session fuzz-soloslots
+    fuzz-scale fuzz-session fuzz-soloslots
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.
@@ -1058,6 +1081,10 @@ fuzz-bankcheck: build/tests/bankcheck_fuzz
 fuzz-cheats: build/tests/cheats_fuzz
 	@mkdir -p build/fuzz-corpus-cheats
 	build/tests/cheats_fuzz -max_total_time=$(FUZZ_TIME) -max_len=64 build/fuzz-corpus-cheats
+fuzz-scale: build/tests/scale_fuzz
+	@mkdir -p build/fuzz-corpus-scale
+	printf '/scale 2/1/2' > build/fuzz-corpus-scale/command
+	build/tests/scale_fuzz -max_total_time=$(FUZZ_TIME) -max_len=64 build/fuzz-corpus-scale
 fuzz-fla2: build/tests/fla2_fuzz
 	@mkdir -p build/fuzz-corpus-fla2
 	build/tests/fla2_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4000 build/fuzz-corpus-fla2

@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "../../src/client/cheats.h"
+#include "../../src/client/scale.h"
 #include "../../src/client/imsg.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -32,8 +33,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             m2.progress.worlds_done != m.progress.worlds_done || memcmp(m2.colors, m.colors, sizeof m.colors) != 0 ||
             m2.session_world != m.session_world || m.session_world >= G64_NUM_WORLDS ||
             memcmp(m2.values, m.values, sizeof m.values) != 0 || m2.cheats != m.cheats ||
-            m2.cheats_open != m.cheats_open || (m.cheats & ~G64_CHEAT_HELD) != 0 || m.cheats_open > 1)
+            m2.cheats_open != m.cheats_open || (m.cheats & ~G64_CHEAT_HELD) != 0 || m.cheats_open > 1 ||
+            memcmp(m2.scale, m.scale, sizeof m.scale) != 0)
             abort();
+        /* The map scaler's scale (scale.h). */
+        for (int k = 0; k < 3; k++)
+            if (m.scale[k] < G64_SCALE_LO || m.scale[k] > G64_SCALE_HI)
+                abort();
     }
     if (g64_parse_log(data, size, &c) == 0) {
         rb_input in[RB_MAX_PLAYERS];
