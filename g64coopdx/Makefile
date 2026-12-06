@@ -669,6 +669,15 @@ build/tests/freecam_test.exe: tests/net/freecam_test.c src/client/freecam.c src/
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/freecam_test.c src/client/freecam.c -lm
 
+# The first-person view, without the game (tests/net/firstperson_test.c).
+build/tests/firstperson_test: tests/net/firstperson_test.c src/client/firstperson.c src/client/firstperson.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/firstperson_test.c src/client/firstperson.c -lm
+
+build/tests/firstperson_test.exe: tests/net/firstperson_test.c src/client/firstperson.c src/client/firstperson.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/firstperson_test.c src/client/firstperson.c -lm
+
 # The Forge's messages, host side and history, and its edit camera, without the game (tests/net/forge_test.c,
 # tests/net/editcam_test.c).
 build/tests/forge_test: tests/net/forge_test.c src/client/forge.c src/client/forge.h
@@ -909,7 +918,8 @@ build/tests/rollback_fuzz: tests/fuzz/rollback_fuzz.c $(ROLLBACK_DEPS)
 test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build/tests/sound_test build/tests/seal_test \
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
         build/tests/packsend_test build/tests/mouselook_test build/tests/freecam_test build/tests/forge_test \
-        build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/packdir_test
+        build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/packdir_test \
+        build/tests/firstperson_test
 	@mkdir -p build/tests/pack-linux
 	build/tests/pack_test build/tests/pack-linux tests/fixtures/cube.models.bin > build/tests/pack_test.out || { cat build/tests/pack_test.out; exit 1; }
 	tail -1 build/tests/pack_test.out
@@ -945,6 +955,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/mouselook_test.out
 	build/tests/freecam_test > build/tests/freecam_test.out || { cat build/tests/freecam_test.out; exit 1; }
 	tail -1 build/tests/freecam_test.out
+	build/tests/firstperson_test > build/tests/firstperson_test.out || { cat build/tests/firstperson_test.out; exit 1; }
+	tail -1 build/tests/firstperson_test.out
 	build/tests/forge_test > build/tests/forge_test.out || { cat build/tests/forge_test.out; exit 1; }
 	tail -1 build/tests/forge_test.out
 	build/tests/editcam_test > build/tests/editcam_test.out || { cat build/tests/editcam_test.out; exit 1; }
@@ -958,7 +970,8 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/seal_test.exe build/tests/pack_test.exe build/tests/lua_test.exe build/g64pack.exe \
               build/tests/levcheck_test.exe build/tests/bankcheck_test.exe build/tests/packsend_test.exe \
               build/tests/mouselook_test.exe build/tests/freecam_test.exe build/tests/forge_test.exe \
-              build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/packdir_test.exe test-c
+              build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/packdir_test.exe \
+              build/tests/firstperson_test.exe test-c
 	@mkdir -p build/tests/pack-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mouselook_test.exe | tr -d '\r' \
 	    > build/tests/mouselook_test-windows.out
@@ -968,6 +981,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/freecam_test-windows.out
 	tail -1 build/tests/freecam_test-windows.out
 	cmp build/tests/freecam_test.out build/tests/freecam_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/firstperson_test.exe | tr -d '\r' \
+	    > build/tests/firstperson_test-windows.out
+	tail -1 build/tests/firstperson_test-windows.out
+	cmp build/tests/firstperson_test.out build/tests/firstperson_test-windows.out
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/forge_test.exe | tr -d '\r' \
 	    > build/tests/forge_test-windows.out
 	tail -1 build/tests/forge_test-windows.out

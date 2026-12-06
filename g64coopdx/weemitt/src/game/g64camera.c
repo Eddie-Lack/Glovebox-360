@@ -13,6 +13,14 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "overlay.h"
 #include "text.h"
+#include "hand.h"
+#include "save.h"
+#include "spacedemo.h"
+
+extern s16 currentSaveSlot;
+
+extern Vec3 cameraUpVect;
+extern s16 nearPlaneDist;
 
 extern s32 controlMethod;
 extern u8 pauseMode;
@@ -61,6 +69,41 @@ void G64SetViewCameraAt(const f32 pos[3], const f32 target[3]) {
                 garib->distSq = DistanceBetweenPointsSquared(&garib->sprite.pos, &camera.pos);
 }
 
+/* The first-person view (src/client/firstperson.h) of the view about to be drawn: the glove's place, the height it
+   stands at, and whether the stick works the other way round now. While the glove rolls the ball (JOINED), its place is the ball's middle: it stands on the ball's top. On
+   a ball walk the stick works the other way round, except on Easy (controller.c, ProcessInput). Returns what
+   G64ViewCamera returns: 0 where the game's camera must stay. */
+s32 G64FirstPersonGlove(f32 pos[3], f32 *standY, s32 *reversed) {
+    f32 game[3], target[3];
+    s32 mode = hand.state != NULL ? hand.state->mode : -1;
+    pos[0] = hand.pos.x;
+    pos[1] = hand.pos.y;
+    pos[2] = hand.pos.z;
+    *standY = hand.pos.y;
+    if (mode == HAND_JOINED && ball.pos.y + ball.radius > *standY)
+        *standY = ball.pos.y + ball.radius;
+    *reversed = mode == HAND_BALLWALK && controlMethod == CONTROL_HAND
+                && !(saveSlot[currentSaveSlot].difficultyLevel == DIFFICULTY_EASY || spaceDemo || easyBallControls);
+    return G64ViewCamera(game, target);
+}
+
+/* The first-person view: the view's camera stands at the glove's eyes, looks at look, and has up as its up direction.
+   This player's own glove isn't drawn in the view. The other players' views draw it as usual. For the view only. */
+void G64SetFirstPersonView(const f32 eye[3], const f32 look[3], const f32 up[3]) {
+    Vec3 u;
+    G64SetViewCameraAt(eye, look);
+    /* SetupViewing turns cameraUpVect by the camera's camera.rot.y (main.c): it is stored turned back by that. */
+    u.x = up[0];
+    u.y = up[1];
+    u.z = up[2];
+    RotateVector2D(&cameraUpVect, &u, -atan2f(look[0] - eye[0], look[2] - eye[2]));
+    hand.alpha = 0;
+    /* The eye is closer to walls than the game's camera ever is. A near plane at 6 would open a wall the glove touches
+       while its pose turns (a cartwheel shrinks the glove to 6.5). */
+    if (nearPlaneDist > 2)
+        nearPlaneDist = 2;
+}
+
 /* Set in the Forge's edit view alone. It lies with the game's variables in a savestate: the state that is loaded
    again after the draw has it at 0. */
 static s32 forgeViewNoHud;
@@ -99,6 +142,67 @@ void G64MenuBackdropView(void) {
 /* 1 in the Forge's edit view: the game's own counts (health, lives, garibs) aren't drawn (overlay.c). */
 s32 G64ForgeViewNoHud(void) {
     return forgeViewNoHud;
+}
+
+void QuaternionToMatrix(Quat *q, Matrix *m);
+
+/* The key of an animation's track at time t: from, to and the share of the way between them. As
+   TransformAndDrawObject finds them (object.c). */
+static s32 find_key(s32 n, const s32 *times, s32 stride, f32 t, f32 *share, s32 *to) {
+    s32 i;
+    for (i = 1; i < n; i++) {
+        s32 a = *(const s32 *)((const u8 *)times + (i - 1) * stride);
+        s32 b = *(const s32 *)((const u8 *)times + i * stride);
+        if (t < (f32)b) {
+            *to = i;
+            *share = (t - (f32)a) / (f32)(b > a ? b - a : 1);
+            return i - 1;
+        }
+    }
+    *to = n - 1;
+    *share = 1.0f;
+    return n - 1;
+}
+
+/* The first-person view: the drawn pose of the glove of the view about to be drawn, as a matrix in the game's row
+   convention (a point p in the model goes to p * m). It is the glove's place and turn (pos, rotQuat) with the turn and
+   place of its model's first part at the animation's time. A cartwheel turns that part. Returns 0 without a model. */
+s32 G64FirstPersonPose(f32 m[4][4]) {
+    Object *obj;
+    Matrix actor, part;
+    f32 t = 0.0f, share;
+    Quat q;
+    Vec3 p;
+    s32 from, to;
+    if (hand.inst == NULL || hand.inst->obj == NULL)
+        return 0;
+    obj = hand.inst->obj;
+    if (hand.anim != NULL && hand.anim->anims != NULL)
+        t = hand.anim->time;
+    if (obj->numRotKeys >= 2) {
+        from = find_key(obj->numRotKeys, &obj->rotKeys[0].time, sizeof(RotKey), t, &share, &to);
+        QuatSlerp(&obj->rotKeys[from].q, &obj->rotKeys[to].q, share, &q);
+    } else {
+        q = obj->rotKeys[0].q;
+    }
+    if (obj->numPosKeys >= 2) {
+        from = find_key(obj->numPosKeys, &obj->posKeys[0].time, sizeof(PosKey), t, &share, &to);
+        p.x = obj->posKeys[from].pos.x + (obj->posKeys[to].pos.x - obj->posKeys[from].pos.x) * share;
+        p.y = obj->posKeys[from].pos.y + (obj->posKeys[to].pos.y - obj->posKeys[from].pos.y) * share;
+        p.z = obj->posKeys[from].pos.z + (obj->posKeys[to].pos.z - obj->posKeys[from].pos.z) * share;
+    } else {
+        p = obj->posKeys[0].pos;
+    }
+    QuaternionToMatrix(&q, &part);
+    part.m[3][0] = p.x * hand.scale.x;
+    part.m[3][1] = p.y * hand.scale.y;
+    part.m[3][2] = p.z * hand.scale.z;
+    QuaternionToMatrix(&hand.rotQuat, &actor);
+    actor.m[3][0] = hand.pos.x;
+    actor.m[3][1] = hand.pos.y;
+    actor.m[3][2] = hand.pos.z;
+    guMtxCatF(part.m, actor.m, m);
+    return 1;
 }
 
 PORT_C_END

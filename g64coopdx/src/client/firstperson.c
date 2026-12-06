@@ -1,0 +1,239 @@
+/* The first-person view (firstperson.h). */
+#include "firstperson.h"
+
+#include <math.h>
+#include <string.h>
+
+#define PI_F 3.14159265f
+
+float g64_fp_wrap(float a) {
+    a = fmodf(a, 2.0f * PI_F);
+    if (a > PI_F)
+        a -= 2.0f * PI_F;
+    else if (a < -PI_F)
+        a += 2.0f * PI_F;
+    return a;
+}
+
+void g64_fp_reset(g64_firstperson *f) {
+    memset(f, 0, sizeof *f);
+}
+
+void g64_fp_steady_reset(g64_fp_steady *s) {
+    memset(s, 0, sizeof *s);
+}
+
+static float clampf(float v, float lo, float hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+/* The share of the step toward the target, at most max either way. */
+static float approach(float from, float to, float share, float max) {
+    return g64_fp_wrap(from + clampf(g64_fp_wrap(to - from) * share, -max, max));
+}
+
+float g64_fp_steady_step(g64_fp_steady *s, float dx, float dz, float heading) {
+    float speed = sqrtf(dx * dx + dz * dz), travel, off, turned;
+    if (!s->have) {
+        memset(s, 0, sizeof *s);
+        s->have = 1;
+        s->yaw = g64_fp_wrap(heading);
+        s->heading = s->yaw;
+    }
+    turned = g64_fp_wrap(heading - s->heading);
+    s->heading = g64_fp_wrap(heading);
+    /* A turn round (the stick pulled back): the view turns to the new heading at once, smoothly. */
+    if (turned > G64_FP_ABOUT || turned < -G64_FP_ABOUT)
+        s->chase = 1;
+    if (s->chase) {
+        s->reversed = 0;
+        s->yaw = approach(s->yaw, heading, 1.0f, G64_FP_CHASE_TURN);
+        if (fabsf(g64_fp_wrap(heading - s->yaw)) < 0.2f)
+            s->chase = 0;
+        return s->yaw;
+    }
+    if (speed < G64_FP_MOVING || speed > G64_FP_JUMP) {
+        /* Standing or creeping: the view turns as much as the player turned the heading, and no more. */
+        s->reversed = 0;
+        s->yaw = g64_fp_wrap(s->yaw + turned);
+        return s->yaw;
+    }
+    travel = atan2f(dx, dz);
+    off = g64_fp_wrap(travel - s->yaw);
+    if (fabsf(off) > G64_FP_BACK) {
+        if (++s->reversed < G64_FP_BACK_FRAMES)
+            return s->yaw;
+    } else {
+        s->reversed = 0;
+    }
+    /* Slower travel turns the view less: at a walk's speed (5) fully. */
+    s->yaw = approach(s->yaw, travel, G64_FP_FOLLOW * clampf(speed / 5.0f, 0.25f, 1.0f), G64_FP_MAX_TURN);
+    return s->yaw;
+}
+
+/* p * m for a point p in the glove's model, in the game's row convention. */
+static void transform(const float m[4][4], float x, float y, float z, float out[3]) {
+    int j;
+    for (j = 0; j < 3; j++)
+        out[j] = x * m[0][j] + y * m[1][j] + z * m[2][j] + m[3][j];
+}
+
+static void unit(float v[3]) {
+    float n = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (n > 1e-6f) {
+        v[0] /= n;
+        v[1] /= n;
+        v[2] /= n;
+    } else {
+        v[0] = v[2] = 0.0f;
+        v[1] = 1.0f;
+    }
+}
+
+int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t frame, const g64_fp_glove *g,
+                float eye[3], float look[3], float up[3]) {
+    float dx = g->game[0] - g->target[0], dz = g->game[2] - g->target[2];
+    int wasActive = f->active, step = 0, i;
+    /* The game's camera.rot.y: the direction from the camera to the point (camera.c, CalcCameraRot). */
+    f->gameYaw = atan2f(dx, dz) + PI_F;
+    f->active = 0;
+    if (mode != G64_FP_ALWAYS && mode != G64_FP_STEADY) {
+        f->mode = G64_FP_OFF;
+        return 0;
+    }
+    if (!allowed) {
+        f->mode = mode;
+        f->haveLast = 0;
+        return 0;
+    }
+    /* A new game, a new mode, or the first view after the game's camera stood in: the heading starts where the game's
+       camera looked, and the Steady view looks that way. Up then walks on as it did in the game's view. */
+    if (!f->have || f->key != key || f->mode != mode || !wasActive) {
+        f->heading = g64_fp_wrap(f->gameYaw);
+        f->have = 1;
+        f->key = key;
+        f->haveLast = 0;
+        f->haveEyeY = 0;
+        g64_fp_steady_reset(&f->steady);
+    }
+    f->mode = mode;
+    f->reversed = g->reversed;
+    if (f->haveLast && frame == f->lastFrame + 1)
+        step = 1;
+    else if (f->haveLast && frame == f->lastFrame)
+        step = -1; /* the same frame drawn again */
+    if (step == 1 || !f->steady.have)
+        g64_fp_steady_step(&f->steady, step == 1 ? g->pos[0] - f->last[0] : 0.0f,
+                           step == 1 ? g->pos[2] - f->last[2] : 0.0f, f->heading);
+    for (i = 0; i < 3; i++)
+        f->last[i] = g->pos[i];
+    f->lastFrame = frame;
+    f->haveLast = 1;
+
+    if (mode == G64_FP_ALWAYS && g->pose[3][3] != 0.0f) {
+        float dir[3] = {g->pose[2][0], g->pose[2][1], g->pose[2][2]};
+        transform(g->pose, G64_FP_EYE_X, G64_FP_EYE_Y, G64_FP_EYE_Z, eye);
+        unit(dir);
+        up[0] = g->pose[1][0];
+        up[1] = g->pose[1][1];
+        up[2] = g->pose[1][2];
+        unit(up);
+        for (i = 0; i < 3; i++)
+            look[i] = eye[i] + dir[i] * 100.0f;
+    } else {
+        float target = g->standY + G64_FP_STEADY_HEIGHT, yaw, pitch;
+        if (!f->haveEyeY || fabsf(target - f->eyeY) > 80.0f) {
+            f->eyeY = target;
+            f->haveEyeY = 1;
+        } else if (step == 1) {
+            /* L-mashing lifts the glove 19 and drops it again every few frames: the eye follows smoothly. */
+            f->eyeY += (target - f->eyeY) * 0.3f;
+        }
+        yaw = f->steady.yaw;
+        pitch = mode == G64_FP_STEADY ? clampf(G64_FP_STEADY_PITCH + f->pitch, -G64_FP_PITCH_MAX, G64_FP_PITCH_MAX)
+                                      : 0.0f;
+        eye[0] = g->pos[0];
+        eye[1] = f->eyeY;
+        eye[2] = g->pos[2];
+        look[0] = eye[0] + sinf(yaw) * cosf(pitch) * 100.0f;
+        look[1] = eye[1] + sinf(pitch) * 100.0f;
+        look[2] = eye[2] + cosf(yaw) * cosf(pitch) * 100.0f;
+        up[0] = up[2] = 0.0f;
+        up[1] = 1.0f;
+    }
+    f->active = 1;
+    return 1;
+}
+
+static int8_t clamp_axis(float v) {
+    long r = lroundf(v);
+    return (int8_t)(r < -80 ? -80 : r > 80 ? 80 : r);
+}
+
+void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y) {
+    int sx, sy;
+    float dir, mag, angle;
+    if (!f->active)
+        return;
+    /* C-right turns right: the yaw falls, as the game's stick to the right turns the glove. */
+    if (*buttons & 0x0001)
+        f->heading -= G64_FP_C_TURN;
+    if (*buttons & 0x0002)
+        f->heading += G64_FP_C_TURN;
+    *buttons = (uint16_t)(*buttons & ~0x0003);
+    sx = *x;
+    sy = *y;
+    /* The game reads a resting stick and the d-pad as a full stick (controller.c). */
+    if (sx == 0 && sy == 0 && (*buttons & 0x0F00)) {
+        if (*buttons & 0x0800)
+            sy = 79;
+        else if (*buttons & 0x0400)
+            sy = -79;
+        if (*buttons & 0x0200)
+            sx = -79;
+        else if (*buttons & 0x0100)
+            sx = 79;
+        *buttons = (uint16_t)(*buttons & ~0x0F00);
+    }
+    if (sx > -G64_FP_DEAD && sx < G64_FP_DEAD)
+        sx = 0;
+    if (sy > -G64_FP_DEAD && sy < G64_FP_DEAD)
+        sy = 0;
+    f->heading = g64_fp_wrap(f->heading - (float)sx / 80.0f * G64_FP_TURN);
+    *x = *y = 0;
+    /* Back turns the glove round: the heading turns half a turn once, when the stick goes back. The glove then walks
+       on toward it while the stick stays back. */
+    if (sy < 0 && !f->backHeld)
+        f->heading = g64_fp_wrap(f->heading + PI_F);
+    f->backHeld = sy < 0;
+    if (sy != 0) {
+        dir = f->heading;
+        mag = sqrtf((float)(sx * sx + sy * sy));
+        /* The Steady view follows the glove's travel. On a ball walk that goes against the stick (not on Easy), the
+           stick is turned round: the ball goes the way the view looks. */
+        if (f->mode == G64_FP_STEADY && f->reversed)
+            dir += PI_F;
+    } else if (sx != 0 && f->mode == G64_FP_ALWAYS) {
+        /* The Always view is the glove's: it turns only when the glove does. */
+        dir = f->heading;
+        mag = (float)G64_FP_TURN_STICK;
+    } else {
+        return;
+    }
+    if (mag > 80.0f)
+        mag = 80.0f;
+    /* The game moves the glove to camera.rot.y less the stick's angle, atan2(x, y). */
+    angle = f->gameYaw - dir;
+    *x = clamp_axis(mag * sinf(angle));
+    *y = clamp_axis(mag * cosf(angle));
+}
+
+void g64_fp_motion(g64_firstperson *f, int dx, int dy, int sensitivity, int invertY) {
+    /* A tenth of a degree for each count at sensitivity 10. */
+    float k = (float)(sensitivity < 1 ? 1 : sensitivity > 40 ? 40 : sensitivity) * (PI_F / 18000.0f);
+    if (!f->active)
+        return;
+    f->heading = g64_fp_wrap(f->heading - (float)dx * k);
+    /* Mouse up (dy below 0) looks up. */
+    f->pitch = clampf(f->pitch - (float)(invertY ? -dy : dy) * k, -G64_FP_PITCH_MAX, G64_FP_PITCH_MAX);
+}

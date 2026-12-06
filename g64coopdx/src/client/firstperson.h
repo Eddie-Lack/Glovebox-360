@@ -1,0 +1,133 @@
+/* The first-person view: each player sees the level from their own glove's eyes. A game-mode pack turns it on with
+ * game.first_person (weemitt's g64mods.c). The mode is game state, the same on every machine. The view itself is this
+ * machine's alone, as the free camera's is (freecam.h): the client draws it from a copy of the game's state, and the
+ * game's own camera keeps running underneath, unchanged.
+ *
+ * Two kinds:
+ *   - Always: the view is the glove's own. It turns, tips and rolls with the glove's drawn pose: a cartwheel turns
+ *     the view head over heels.
+ *   - Steady: the view stands at the glove's eyes and looks the way the glove travels. It stays level. Cartwheels,
+ *     L-mashing and the glove's other spins don't turn it (g64_fp_steady_step).
+ *
+ * The stick. The game moves the glove by the stick's angle from its own camera (hand.c, ProcessInput). In first
+ * person the stick works from a heading of this machine's own instead, which only the player turns:
+ *   - Up walks toward the heading.
+ *   - Down turns the heading round once, and the glove walks on toward it.
+ *   - Left and right turn the heading. With up held, the glove runs in an arc.
+ *   - The d-pad acts as a full stick, as the game reads it.
+ *   - C-left and C-right turn the heading in steps. The game doesn't get them.
+ *   - Steady only: on a ball walk that goes against the stick (not on Easy), the stick is turned round, and the ball
+ *     goes the way the view looks. The Always view looks where the glove's eyes look: there the ball goes back, as
+ *     in the game.
+ * The heading never follows the view. A view that follows the glove's facing would otherwise turn "back" round every
+ * frame: the glove turns up to 0.6 radians a frame, and the stick's "back" would follow it. The turned stick is a
+ * normal input, which the rollback core carries.
+ *
+ * Plain C. Nothing it computes enters the game's state except through the stick and the buttons. */
+#ifndef G64_FIRSTPERSON_H
+#define G64_FIRSTPERSON_H
+
+#include <stdint.h>
+
+/* The game's modes (G64_FIRST_PERSON_* in weemitt's g64mods.h). */
+#define G64_FP_OFF 0
+#define G64_FP_ALWAYS 1
+#define G64_FP_STEADY 2
+
+/* The heading's turn in one game frame at a full stick or d-pad, in radians (about 7 degrees). */
+#define G64_FP_TURN 0.12f
+/* The heading's turn of a held C-left or C-right in one game frame (about 5 degrees). */
+#define G64_FP_C_TURN 0.09f
+/* The stick's dead zone: a smaller value counts as 0. */
+#define G64_FP_DEAD 8
+/* In the Always mode, a stick held only to the side gives the glove this much stick toward the heading. The glove
+   then turns to face it at a walk. The game reads 5 or less as no stick. */
+#define G64_FP_TURN_STICK 7
+
+/* The Steady view's yaw (g64_fp_steady_step). */
+typedef struct {
+    int have;      /* the yaw is set */
+    float yaw;     /* in the convention of the game's camera.rot.y: the view looks along (sin yaw, cos yaw) in x, z */
+    float heading; /* the stick's heading at the last step */
+    int reversed;  /* game frames in a row in which the glove went back against the view */
+    int chase;     /* the heading turned round: the yaw turns to it */
+} g64_fp_steady;
+
+/* The Steady yaw follows the glove's travel only at this speed or more, in units a game frame. A glove walks at 5. */
+#define G64_FP_MOVING 1.2f
+/* A step of more than this is a jump of the glove (a respawn, a rollback's correction), not travel. */
+#define G64_FP_JUMP 60.0f
+/* Travel more than this angle away from the view is backward. */
+#define G64_FP_BACK 1.9f
+/* Backward travel turns the view only after this many game frames in a row (a ball walk, which goes against the
+   stick; a walk back). Shorter runs (a knock back, a bounce in L-mashing) don't. */
+#define G64_FP_BACK_FRAMES 14
+/* The share of the angle to the travel that the view turns in one frame, and the most it turns. */
+#define G64_FP_FOLLOW 0.2f
+/* A turn of the heading by more than this in one frame is a turn round. The yaw then turns to the heading at most
+   G64_FP_CHASE_TURN a frame. */
+#define G64_FP_ABOUT 1.5f
+#define G64_FP_CHASE_TURN 0.3f
+#define G64_FP_MAX_TURN 0.16f
+
+typedef struct {
+    int mode;          /* the game's mode at the last view */
+    int active;        /* the last view was first person: the stick is turned */
+    int have;          /* the heading is set */
+    int key;           /* the game the heading belongs to; another one sets it again */
+    float heading;     /* the stick's heading, in the convention of camera.rot.y */
+    float gameYaw;     /* the game's camera's camera.rot.y at the last view */
+    float pitch;       /* the Steady view's tilt from the mouse, in radians: up is positive */
+    int backHeld;      /* the stick was back at the last input */
+    int reversed;      /* the last view's glove walked a ball that goes against the stick */
+    g64_fp_steady steady;
+    int haveLast;      /* last and lastFrame hold the glove's place at the last drawn frame */
+    uint32_t lastFrame;
+    float last[3];
+    int haveEyeY;      /* the Steady view's eye height, smoothed */
+    float eyeY;
+} g64_firstperson;
+
+/* What the client reads from the game for one view (G64FirstPersonGlove and G64FirstPersonPose). */
+typedef struct {
+    float pos[3];      /* the glove's place */
+    float standY;      /* the height the glove stands at: its place, or the top of its ball while it rolls it */
+    int reversed;      /* a ball walk that goes against the stick (G64FirstPersonGlove) */
+    float pose[4][4];  /* the glove's drawn pose, in the game's row convention; pose[3][3] 0 when there is none */
+    float game[3];     /* the game's camera */
+    float target[3];   /* the point it looks at */
+} g64_fp_glove;
+
+/* The point in the glove's model that the Always view looks from, and the Steady view's height over standY. */
+#define G64_FP_EYE_X 0.0f
+#define G64_FP_EYE_Y 7.0f
+#define G64_FP_EYE_Z 6.0f
+#define G64_FP_STEADY_HEIGHT 10.0f
+/* The Steady view's tilt without the mouse: a little down, toward the ground in front of the glove. */
+#define G64_FP_STEADY_PITCH (-0.12f)
+#define G64_FP_PITCH_MAX 0.9f
+
+float g64_fp_wrap(float a);
+void g64_fp_reset(g64_firstperson *f);
+
+void g64_fp_steady_reset(g64_fp_steady *s);
+/* One game frame of the Steady yaw. dx and dz are the glove's step in this frame. heading is the stick's heading: the
+ * yaw starts there. While the glove stands or creeps, the yaw turns as much as the heading turned since the last step.
+ * While the glove moves, the yaw turns toward its travel: a share of the angle, at most G64_FP_MAX_TURN, less at low
+ * speed. Travel against the view turns it only after G64_FP_BACK_FRAMES frames in a row. A turn round of the heading
+ * (G64_FP_ABOUT) turns the yaw to the heading. It never reads the glove's facing or its pose, so their spins never reach
+ * it. Returns the new yaw. A pure function of its state and arguments. */
+float g64_fp_steady_step(g64_fp_steady *s, float dx, float dz, float heading);
+
+/* The view of one drawn frame. mode is the game's mode (G64FirstPerson), allowed says whether the game's camera may
+ * be replaced (G64ViewCamera), key names the game (its instance) and frame its frame number. Writes the eye, the
+ * point it looks at and the view's up direction, and returns 1; returns 0 when the game's camera stays. */
+int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t frame, const g64_fp_glove *g,
+                float eye[3], float look[3], float up[3]);
+/* One game frame of input, as freecam.h's g64_freecam_input. Does nothing while the last view wasn't first person. */
+void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y);
+/* Mouse motion while the window holds the mouse: dx turns the heading, dy tilts the Steady view. sensitivity as in
+ * g64_freecam_motion. */
+void g64_fp_motion(g64_firstperson *f, int dx, int dy, int sensitivity, int invertY);
+
+#endif

@@ -173,6 +173,8 @@ void netplay_set_free_camera(int on, int invertY);
 /* Mouse motion for the free camera. Returns 1 when the free camera stood in for the game's in the last view and took
  * it: the mouse then presses no C button. */
 int netplay_free_camera_motion(int dx, int dy, int sensitivity);
+/* For tests: the file name of a picture of the window that G64_TEST_SHOTS asks for now, once, or NULL. */
+const char *netplay_test_shot(void);
 /* The tip that the local player reads, as of the last netplay_frame: the number of lines on its page (0 when the
  * player reads none), each line, and 1 when another page follows. The game holds the reader and takes their A. */
 int netplay_tip_lines(void);

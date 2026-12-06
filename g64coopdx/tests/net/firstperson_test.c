@@ -1,0 +1,243 @@
+/* Tests of the first-person view (src/client/firstperson.c), without the game: the Steady view's yaw through a walk,
+ * a cartwheel, L-mashing on the ball, a knock back and a walk back; the stick's heading; the view's eye.
+ *
+ * The glove's steps below follow what the game does, as a probe of the real game showed it (Atlantis 1):
+ *   - A walk: 5.1 a frame along the glove's facing.
+ *   - A cartwheel (Z while walking): the glove stops dead for 4 frames, creeping under 0.7 a frame in any direction,
+ *     then flies 7.5 a frame along its facing, slows to under 1 and stands. Its facing (hand.rot.y) stays; only the
+ *     drawn pose turns head over heels, which the Steady yaw never reads.
+ *   - L-mashing on the ball (L pressed every third frame while the stick is held): the glove goes between the ball
+ *     walk and rolling the ball. Its speed goes up and down between 0.1 and 5, and now and then it goes back for 2 or
+ *     3 frames.
+ *
+ * Usage: firstperson_test. Exits with 1 if a test fails. */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../src/client/firstperson.h"
+
+#define PI_F 3.14159265f
+
+static int failures;
+
+static void check(int ok, const char *what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    if (!ok)
+        failures++;
+}
+
+static float off(float a, float b) { return fabsf(g64_fp_wrap(a - b)); }
+
+/* One frame of travel: speed along yaw. */
+static float travel(g64_fp_steady *s, float speed, float yaw, float heading) {
+    return g64_fp_steady_step(s, speed * sinf(yaw), speed * cosf(yaw), heading);
+}
+
+/* Most the yaw strays from want over frames of a cartwheel along yaw, with the heading fixed. */
+static float cartwheel(g64_fp_steady *s, float yaw, float heading) {
+    static const float creep[4][2] = {{0.62f, -0.24f}, {0.04f, -0.25f}, {0.30f, 2.9f}, {0.13f, -2.5f}};
+    static const float fly[] = {3.5f, 5.6f, 6.9f, 7.6f, 7.4f, 7.1f, 7.3f, 7.3f, 7.2f, 7.0f, 6.7f, 6.5f, 6.2f,
+                                6.5f, 4.8f, 3.9f, 3.4f, 3.1f, 1.5f, 0.7f, 0.3f, 0.2f, 0.0f, 0.0f};
+    float most = 0.0f, want = s->yaw, d;
+    size_t i;
+    for (i = 0; i < 4; i++) {
+        d = off(g64_fp_steady_step(s, creep[i][0] * sinf(creep[i][1]), creep[i][0] * cosf(creep[i][1]), heading), want);
+        most = d > most ? d : most;
+    }
+    for (i = 0; i < sizeof fly / sizeof fly[0]; i++) {
+        d = off(travel(s, fly[i], yaw, heading), want);
+        most = d > most ? d : most;
+    }
+    return most;
+}
+
+int main(void) {
+    g64_fp_steady s;
+    g64_firstperson f;
+    g64_fp_glove g;
+    float most, eye[3], look[3], up[3], heading;
+    char text[200];
+    uint16_t buttons;
+    int8_t x, y;
+    int i, k;
+
+    /* ---- The Steady yaw */
+
+    /* It starts at the heading. */
+    memset(&s, 0, sizeof s);
+    check(off(g64_fp_steady_step(&s, 0.0f, 0.0f, 1.0f), 1.0f) < 0.001f, "steady: the yaw starts at the heading");
+
+    /* A walk turns it to the way the glove goes, smoothly. */
+    for (i = 0, most = 0.0f; i < 40; i++) {
+        float before = s.yaw, step;
+        travel(&s, 5.1f, 1.64f, 1.64f);
+        step = off(s.yaw, before);
+        most = step > most ? step : most;
+    }
+    snprintf(text, sizeof text, "steady: a walk along 1.64 turns the view there (%.3f), at most %.3f a frame", s.yaw,
+             most);
+    check(off(s.yaw, 1.64f) < 0.02f && most <= G64_FP_MAX_TURN + 0.001f, text);
+
+    /* A cartwheel along the walk doesn't turn it. */
+    most = cartwheel(&s, 1.64f, 1.64f);
+    snprintf(text, sizeof text, "steady: a cartwheel doesn't turn the view: at most %.3f from where it looked", most);
+    check(most < 0.05f, text);
+
+    /* A cartwheel started from an arc: the glove ran in a curve, then cartwheeled along its facing at that moment. */
+    memset(&s, 0, sizeof s);
+    heading = 0.0f;
+    for (i = 0; i < 40; i++) {
+        heading += 0.06f;
+        travel(&s, 5.1f, heading - 0.1f, heading);
+    }
+    {
+        float yaw0 = s.yaw;
+        most = cartwheel(&s, heading - 0.1f, heading);
+        snprintf(text, sizeof text,
+                 "steady: a cartwheel from an arc turns the view at most %.3f; it ends %.3f from the cartwheel's way",
+                 most, off(s.yaw, heading - 0.1f));
+        check(most < 0.25f && off(s.yaw, heading - 0.1f) < off(yaw0, heading - 0.1f) + 0.01f, text);
+    }
+
+    /* L-mashing on the ball: speeds up and down, slow frames, and short runs back. The heading stays. */
+    {
+        static const float speed[] = {4.9f, 4.9f, 3.9f, 2.9f, 3.2f, 3.5f, 3.7f, 3.7f, 2.8f, 1.9f, 1.7f, 2.1f,
+                                      2.4f, 2.4f, 1.6f, 0.6f, 0.2f, 0.6f, 1.1f, 1.1f, 0.1f, 0.8f, 1.4f, 0.9f,
+                                      0.3f, 0.2f, 0.7f, 1.1f, 1.5f, 1.9f, 2.3f, 2.7f, 3.0f, 3.3f, 3.6f, 3.9f};
+        static const int back[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                   0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        memset(&s, 0, sizeof s);
+        g64_fp_steady_step(&s, 0.0f, 0.0f, 1.88f);
+        for (k = 0, most = 0.0f; k < 4; k++)
+            for (i = 0; i < (int)(sizeof speed / sizeof speed[0]); i++) {
+                float d = off(travel(&s, speed[i], back[i] ? 1.88f - PI_F : 1.88f, 1.88f), 1.88f);
+                most = d > most ? d : most;
+            }
+        snprintf(text, sizeof text, "steady: L-mashing on the ball doesn't turn the view: at most %.3f", most);
+        check(most < 0.05f, text);
+    }
+
+    /* A knock back (8 frames back at speed) doesn't turn it. */
+    memset(&s, 0, sizeof s);
+    g64_fp_steady_step(&s, 0.0f, 0.0f, 0.5f);
+    for (i = 0; i < 8; i++)
+        travel(&s, 6.0f, 0.5f + PI_F, 0.5f);
+    check(off(s.yaw, 0.5f) < 0.001f, "steady: a knock back doesn't turn the view");
+    /* Travel that goes on going back (a ball walk against the stick, a slide) turns it in the end. */
+    for (i = 0; i < 60; i++)
+        travel(&s, 5.0f, 0.5f + PI_F, 0.5f);
+    check(off(s.yaw, 0.5f + PI_F) < 0.1f, "steady: travel that goes on going back turns the view in the end");
+
+    /* Standing, the view turns as much as the heading turns: a turn on the spot. */
+    memset(&s, 0, sizeof s);
+    g64_fp_steady_step(&s, 0.0f, 0.0f, 0.0f);
+    for (i = 0; i < 10; i++)
+        g64_fp_steady_step(&s, 0.0f, 0.0f, 0.12f * (float)(i + 1));
+    check(off(s.yaw, 1.2f) < 0.001f, "steady: standing, the view turns with the heading");
+    /* A turn round of the heading turns the view round in a few frames. */
+    for (i = 0; i < 12; i++)
+        g64_fp_steady_step(&s, 0.0f, 0.0f, 1.2f + PI_F);
+    check(off(s.yaw, 1.2f + PI_F) < 0.2f, "steady: a turn round turns the view round within 12 frames");
+    /* A jump of the glove (a respawn) isn't travel. */
+    {
+        float yaw0 = s.yaw;
+        g64_fp_steady_step(&s, 300.0f, -200.0f, s.heading);
+        check(off(s.yaw, yaw0) < 0.001f, "steady: a jump of the glove isn't travel");
+    }
+
+    /* ---- The view and the stick */
+
+    memset(&f, 0, sizeof f);
+    memset(&g, 0, sizeof g);
+    g.pos[0] = 10.0f;
+    g.pos[1] = 20.0f;
+    g.pos[2] = 30.0f;
+    g.standY = 20.0f;
+    /* The game's camera looks along +x: the heading starts there. */
+    g.game[0] = -300.0f;
+    g.game[2] = 0.0f;
+    check(!g64_fp_view(&f, G64_FP_OFF, 1, 1, 100, &g, eye, look, up), "off: the game's camera stays");
+    check(!g64_fp_view(&f, G64_FP_STEADY, 0, 1, 100, &g, eye, look, up),
+          "where the game holds its camera (a scene, the look-around mode), the game's camera stays");
+    buttons = 0x0003, x = 10, y = 80;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(buttons == 0x0003 && x == 10 && y == 80, "then the input is as it came");
+
+    check(g64_fp_view(&f, G64_FP_STEADY, 1, 1, 101, &g, eye, look, up), "steady: the view is first person");
+    snprintf(text, sizeof text, "steady: the eye is at the glove, %.1f over where it stands; it looks along the facing",
+             eye[1] - g.standY);
+    check(eye[0] == 10.0f && eye[2] == 30.0f && fabsf(eye[1] - g.standY - G64_FP_STEADY_HEIGHT) < 0.01f &&
+              look[0] - eye[0] > 90.0f && up[1] == 1.0f,
+          text);
+
+    /* Up walks toward the heading (+x here), which is where the game's camera looks: the game's stick is up. */
+    buttons = 0, x = 0, y = 80;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(x == 0 && y == 80, "the stick up walks toward the heading");
+    /* The d-pad's up does the same, and leaves the buttons. */
+    buttons = 0x0800, x = 0, y = 0;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(buttons == 0 && x == 0 && y == 79, "the d-pad's up walks toward the heading");
+    /* Left turns the heading left. In Steady a stick only to the side doesn't move the glove. */
+    heading = f.heading;
+    buttons = 0, x = -80, y = 0;
+    g64_fp_input(&f, &buttons, &x, &y);
+    snprintf(text, sizeof text, "steady: the stick to the left turns the heading left by %.3f; the glove stays",
+             g64_fp_wrap(f.heading - heading));
+    check(fabsf(g64_fp_wrap(f.heading - heading) - G64_FP_TURN) < 0.001f && x == 0 && y == 0, text);
+    /* C-right and C-left turn it in steps, and the game doesn't get them. */
+    heading = f.heading;
+    buttons = 0x0001, x = 0, y = 0;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(buttons == 0 && fabsf(g64_fp_wrap(heading - f.heading) - G64_FP_C_TURN) < 0.001f,
+          "C-right turns the heading right, and the game doesn't get it");
+    /* Back turns the heading round once; held, the glove walks on. */
+    f.heading = PI_F / 2.0f;
+    buttons = 0, x = 0, y = -80;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(off(f.heading, -PI_F / 2.0f) < 0.001f && x == 0 && y == -80, "back turns the heading round");
+    buttons = 0, x = 0, y = -80;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(off(f.heading, -PI_F / 2.0f) < 0.001f && y == -80, "held back, the heading stays and the glove walks on");
+    /* A ball walk that goes against the stick: Steady turns the stick round. */
+    buttons = 0, x = 0, y = 0;
+    g64_fp_input(&f, &buttons, &x, &y);
+    g.reversed = 1;
+    g64_fp_view(&f, G64_FP_STEADY, 1, 1, 102, &g, eye, look, up);
+    buttons = 0, x = 0, y = 80;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(x == 0 && y == 80, "steady: on a ball walk against the stick, the stick is turned round");
+
+    /* Always: the eye is on the glove's pose. Here the pose is the glove upside down, facing -z, at the glove. */
+    memset(&f, 0, sizeof f);
+    g.reversed = 1;
+    memset(g.pose, 0, sizeof g.pose);
+    g.pose[0][0] = 1.0f;
+    g.pose[1][1] = -1.0f;
+    g.pose[2][2] = -1.0f;
+    g.pose[3][0] = g.pos[0];
+    g.pose[3][1] = g.pos[1];
+    g.pose[3][2] = g.pos[2];
+    g.pose[3][3] = 1.0f;
+    check(g64_fp_view(&f, G64_FP_ALWAYS, 1, 2, 200, &g, eye, look, up), "always: the view is first person");
+    snprintf(text, sizeof text, "always: the eye turns with the pose (%.1f %.1f %.1f), looks along it, upside down",
+             eye[0], eye[1], eye[2]);
+    check(fabsf(eye[1] - (g.pos[1] - G64_FP_EYE_Y)) < 0.01f && fabsf(eye[2] - (g.pos[2] - G64_FP_EYE_Z)) < 0.01f &&
+              look[2] - eye[2] < -90.0f && up[1] < -0.99f,
+          text);
+    /* Always: the ball walk's stick stays as the game has it, and a stick only to the side turns the glove at a
+       creep. */
+    buttons = 0, x = 0, y = 80;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(x == 0 && y == 80, "always: on a ball walk the stick stays as it is");
+    buttons = 0, x = 80, y = 0;
+    g64_fp_input(&f, &buttons, &x, &y);
+    snprintf(text, sizeof text, "always: a stick only to the side gives the glove a creep toward the heading (%d %d)",
+             x, y);
+    check(x * x + y * y >= 36 && x * x + y * y <= 64, text);
+
+    printf("%s the first-person view\n", failures ? "FAIL" : "ok  ");
+    return failures ? 1 : 0;
+}

@@ -33,6 +33,7 @@ static uint32_t now_ms(void) {
 #include "canvas.h"
 #include "cheats.h"
 #include "freecam.h"
+#include "firstperson.h"
 #include "instances.h"
 #include "pack.h"
 #include "packrom.h"
@@ -62,6 +63,11 @@ void G64ChatView(const char *const *lines, int count);
 void G64CannonView(int p);
 int G64ViewCamera(float pos[3], float target[3]);
 void G64SetViewCamera(const float pos[3]);
+/* The first-person view (firstperson.h, weemitt's g64camera.c and g64mods.c). */
+int G64FirstPerson(void);
+int G64FirstPersonGlove(float pos[3], float *standY, int *reversed);
+int G64FirstPersonPose(float m[4][4]);
+void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 int G64PortalShut(int player);
 int G64PlayerHoldsBall(int player);
 int G64PlayerCameraZoom(int player, int *step, int order[3]);
@@ -267,6 +273,8 @@ static int canvas_song(void) { return session && (g64_session_flags(session) & G
 /* This player's colors (netplay_set_colors), and weemitt's table of every player's (g64players.c). */
 /* The free camera of this machine (freecam.h). */
 static g64_freecam freecam = {1, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f};
+/* This machine's first-person view, while a game mode turns it on (firstperson.h). */
+static g64_firstperson firstPerson;
 /* The Forge's edit mode (below, before netplay_frame). */
 static void forge_ack(void *user, const g64_forge_ack *a);
 static void forge_reset(void);
@@ -281,6 +289,11 @@ void netplay_set_free_camera(int on, int invertY) {
 }
 
 int netplay_free_camera_motion(int dx, int dy, int sensitivity) {
+    /* In first person the mouse turns the heading and tilts the view. */
+    if (firstPerson.active) {
+        g64_fp_motion(&firstPerson, dx, dy, sensitivity, freecam.invertY);
+        return 1;
+    }
     /* While the game's camera stays (a scene, the look-around mode), the mouse turns it with the C buttons. */
     if (!freecam.on || !freecam.active)
         return 0;
@@ -3328,12 +3341,58 @@ static void forge_view(void) {
     }
 }
 
+/* For tests of the first-person view (tests/rom/firstperson_window.py). G64_TEST_INPUT="FROM-TO:BUTTONS:X:Y;..."
+   gives the controller for the game frames FROM to TO (BUTTONS in hex). G64_TEST_SHOTS="PREFIX:FRAME,FRAME,..." asks
+   for a picture of the window at each frame: netplay_test_shot names it. */
+static char testShot[600];
+
+static void test_input(uint16_t *buttons, int8_t *stickX, int8_t *stickY) {
+    const char *v = getenv("G64_TEST_INPUT"), *shots = getenv("G64_TEST_SHOTS");
+    uint32_t f = g64_iclient_frame(iclient);
+    static uint32_t shotDone = 0xFFFFFFFFu;
+    while (v && *v) {
+        unsigned from, to, b;
+        int x, y;
+        if (sscanf(v, "%u-%u:%x:%d:%d", &from, &to, &b, &x, &y) == 5 && f >= from && f <= to) {
+            *buttons = (uint16_t)b;
+            *stickX = (int8_t)(x < -80 ? -80 : x > 80 ? 80 : x);
+            *stickY = (int8_t)(y < -80 ? -80 : y > 80 ? 80 : y);
+        }
+        v = strchr(v, ';');
+        v = v ? v + 1 : NULL;
+    }
+    if (shots && f != shotDone) {
+        const char *at = strchr(shots, ':');
+        while (at) {
+            at++;
+            if ((uint32_t)strtoul(at, NULL, 10) == f) {
+                snprintf(testShot, sizeof testShot, "%.*s%05u.png", (int)(strchr(shots, ':') - shots), shots,
+                         (unsigned)f);
+                shotDone = f;
+                break;
+            }
+            at = strchr(at, ',');
+        }
+    }
+}
+
+const char *netplay_test_shot(void) {
+    static char name[sizeof testShot];
+    if (!testShot[0])
+        return NULL;
+    memcpy(name, testShot, sizeof name);
+    testShot[0] = 0;
+    return name;
+}
+
 int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, int max) {
     rb_input in;
     rb_engine_game *game;
     if (!active)
         return -1;
     restore_view();
+    if (iclient && (getenv("G64_TEST_INPUT") || getenv("G64_TEST_SHOTS")))
+        test_input(&buttons, &stickX, &stickY);
     {
         /* For tests: G64_TEST_LEAVE=FRAME leaves the game at that frame, or once it has failed, as Leave does
            (tests/rom/menu.py). */
@@ -3501,8 +3560,12 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         in.buttons = (uint16_t)(buttons & ~0x1000 & ~heldBack);
         in.x = stickX;
         in.y = stickY;
-        /* The free camera turns the stick by its angle, and takes C-left and C-right (freecam.h). */
-        g64_freecam_input(&freecam, &in.buttons, &in.x, &in.y);
+        /* The free camera turns the stick by its angle, and takes C-left and C-right (freecam.h). In first person
+           the stick works from the view's heading instead (firstperson.h). */
+        if (firstPerson.active)
+            g64_fp_input(&firstPerson, &in.buttons, &in.x, &in.y);
+        else
+            g64_freecam_input(&freecam, &in.buttons, &in.x, &in.y);
     }
     if (forgeWant && actionFrames == 0) {
         in.buttons = 0;
@@ -3673,9 +3736,29 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
            the view. */
         float game[3], target[3], at[3];
         int allowed = G64ViewCamera(game, target);
-        if (!forgeWant && !G64ForgeParked(me) &&
-            g64_freecam_view(&freecam, game, target, allowed, g64_iclient_instance(iclient), at))
-            G64SetViewCamera(at);
+        int fpMode = !forgeWant && !G64ForgeParked(me) ? G64FirstPerson() : 0;
+        if (fpMode) {
+            /* A game mode's first-person view stands in for the free camera (firstperson.h). */
+            g64_fp_glove glove;
+            float eye[3], look[3], up[3];
+            memset(&glove, 0, sizeof glove);
+            memcpy(glove.game, game, sizeof game);
+            memcpy(glove.target, target, sizeof target);
+            allowed = G64FirstPersonGlove(glove.pos, &glove.standY, &glove.reversed);
+            if (!G64FirstPersonPose(glove.pose))
+                glove.pose[3][3] = 0.0f;
+            /* The free camera's turn of the stick stops while first person holds the view. */
+            g64_freecam_view(&freecam, game, target, 0, g64_iclient_instance(iclient), at);
+            if (g64_fp_view(&firstPerson, fpMode, allowed, g64_iclient_instance(iclient), g64_iclient_frame(iclient),
+                            &glove, eye, look, up))
+                G64SetFirstPersonView(eye, look, up);
+        } else {
+            firstPerson.active = 0;
+            firstPerson.mode = 0;
+            if (!forgeWant && !G64ForgeParked(me) &&
+                g64_freecam_view(&freecam, game, target, allowed, g64_iclient_instance(iclient), at))
+                G64SetViewCamera(at);
+        }
     }
     /* The Forge's edit mode: its camera, its pick and its drag, on the view's copy of the state. */
     forge_view();
@@ -3753,6 +3836,7 @@ void netplay_end(void) {
     inviteRelay[0] = 0;
     forge_reset();
     forgeInstance = -1;
+    g64_fp_reset(&firstPerson);
     failed = 0;
     status[0] = 0;
     me = players = 0;

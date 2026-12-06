@@ -3885,6 +3885,26 @@ menu_again:
         if (netplay_active() && !menu_is_open()) {
             g64_pause_draw(window);
         }
+        {
+            /* g64coopdx: a test's picture of the window (G64_TEST_SHOTS, tests/rom/firstperson_window.py). */
+            const char *shotName = netplay_active() ? netplay_test_shot() : NULL;
+            unsigned char *rgba;
+            int sw, sh;
+            if (shotName != NULL && (rgba = gfx_read_window(&sw, &sh)) != NULL) {
+                unsigned char *rgb = malloc((size_t)sw * sh * 3);
+                int i;
+                for (i = 0; rgb != NULL && i < sw * sh; i++) {
+                    unsigned char *dst = rgb + ((size_t)(sh - 1 - i / sw) * sw + i % sw) * 3;
+                    dst[0] = rgba[i * 4];
+                    dst[1] = rgba[i * 4 + 1];
+                    dst[2] = rgba[i * 4 + 2];
+                }
+                if (rgb != NULL)
+                    write_png(shotName, sw, sh, rgb);
+                free(rgb);
+                free(rgba);
+            }
+        }
 #endif
         SDL_GL_SwapWindow(window);
         plog_tick(port_game_mode(), port_game_level());
