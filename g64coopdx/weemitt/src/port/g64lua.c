@@ -758,6 +758,99 @@ static int api_first_person(lua_State *L) {
     return 0;
 }
 
+/* ---- Calls for extra game modes (docs/scripts.md, "Calls for extra game modes"; weemitt's g64rules.c) */
+
+void G64RulesSetLine(int k, int a, int b, unsigned int rgb);
+void G64RulesRemoveLine(int k);
+void G64RulesTintBall(int p, unsigned int rgb);
+void G64RulesKeepBall(int on);
+void G64RulesCheckpoints(int on);
+void G64RulesPush(int p, float x, float y, float z);
+int G64RulesHasBall(int p);
+int G64RulesTakeLife(int p);
+
+static unsigned int color_arg(lua_State *L, int i, lua_Integer def) {
+    lua_Integer c = luaL_optinteger(L, i, def);
+    luaL_argcheck(L, c >= 0 && c <= 0xFFFFFF, i, "a color is 0 to 0xFFFFFF");
+    return (unsigned int)c;
+}
+
+/* game.line(k, p, q [, color]): line k, 0 to 15, between player p's and player q's gloves. game.line(k) takes it
+   away. */
+static int api_line(lua_State *L) {
+    lua_Integer k = luaL_checkinteger(L, 1);
+    int p, q;
+    luaL_argcheck(L, k >= 0 && k < 16, 1, "a line's number is 0 to 15");
+    if (lua_isnoneornil(L, 2)) {
+        G64RulesRemoveLine((int)k);
+        return 0;
+    }
+    p = player_arg(L, 2);
+    q = player_arg(L, 3);
+    G64RulesSetLine((int)k, p, q, color_arg(L, 4, 0xFFFFFF));
+    return 0;
+}
+
+/* game.tint_ball(p, color): player p's ball pulses in a color. game.tint_ball(p) takes the color away. */
+static int api_tint_ball(lua_State *L) {
+    int p = player_arg(L, 1);
+    G64RulesTintBall(p, color_arg(L, 2, 0));
+    return 0;
+}
+
+/* game.keep_ball(on): while on, no glove lets go of its ball by its own move. */
+static int api_keep_ball(lua_State *L) {
+    luaL_checkany(L, 1);
+    G64RulesKeepBall(lua_toboolean(L, 1));
+    return 0;
+}
+
+/* game.checkpoints(on): with false, the level's checkpoints take no touch. */
+static int api_checkpoints(lua_State *L) {
+    luaL_checkany(L, 1);
+    G64RulesCheckpoints(lua_toboolean(L, 1));
+    return 0;
+}
+
+/* game.push(p, x, y, z): adds a speed to player p's glove, each part from -200 to 200. */
+static int api_push(lua_State *L) {
+    int p = player_arg(L, 1);
+    float v[3];
+    int i;
+    for (i = 0; i < 3; i++) {
+        lua_Number n = luaL_checknumber(L, 2 + i);
+        luaL_argcheck(L, n >= -200.0 && n <= 200.0, 2 + i, "a push is from -200 to 200");
+        v[i] = (float)n;
+    }
+    if (G64PlayerInLevel(p)) {
+        G64RulesPush(p, v[0], v[1], v[2]);
+    }
+    return 0;
+}
+
+/* game.has_ball(p): true while player p's glove holds its ball, bounces it or walks on it. */
+static int api_has_ball(lua_State *L) {
+    int p = player_arg(L, 1);
+    int has = G64PlayerInLevel(p) ? G64RulesHasBall(p) : -1;
+    if (has < 0) {
+        return 0;
+    }
+    lua_pushboolean(L, has);
+    return 1;
+}
+
+/* game.take_life(p): one life fewer for player p, down to 0. Gives true when a life was taken. */
+static int api_take_life(lua_State *L) {
+    int p = player_arg(L, 1);
+    lua_pushboolean(L, G64PlayerInLevel(p) && G64RulesTakeLife(p));
+    return 1;
+}
+
+static const luaL_Reg rules_api[] = {{"line", api_line},           {"tint_ball", api_tint_ball},
+                                     {"keep_ball", api_keep_ball}, {"checkpoints", api_checkpoints},
+                                     {"push", api_push},           {"has_ball", api_has_ball},
+                                     {"take_life", api_take_life}, {NULL, NULL}};
+
 static int api_log(lua_State *L);
 
 static const luaL_Reg api[] = {{"frame", api_frame},         {"level", api_level},   {"has_player", api_has_player},
@@ -1036,6 +1129,8 @@ static int load_script(lua_State *L) {
     }
     wrap_field(L, NULL, "setmetatable", safe_setmetatable);
     luaL_newlib(L, api);
+    /* The extra game modes' calls (above). */
+    luaL_setfuncs(L, rules_api, 0);
     lua_setglobal(L, "game");
     lua_getglobal(L, "math");
     lua_pushcfunction(L, api_sin);

@@ -29,6 +29,7 @@ PORT_C_BEGIN
 #include "spell.h"
 #include "delta.h"
 #include "ballworld.h"
+#include "g64rules.h"
 #include "g64players.h"
 void FlashScreen(u8 r, u8 g, u8 b, s16 fadeVal, s16 fadeStep);
 
@@ -187,6 +188,10 @@ s32 ConditionsMet(s32 requestedAction) {
     s32 j;
 
     plane = NULL;
+    /* g64coopdx: an extra game mode may keep the ball in the hand (g64rules.c). */
+    if (G64RulesBlocks(requestedAction)) {
+        return FALSE;
+    }
     /* hand.pos - hand.prevPos is the travel over this update. The tests below compare it with speeds per original
        frame. */
     SUB_VECTORS(&vel, &hand.pos, &hand.prevPos);

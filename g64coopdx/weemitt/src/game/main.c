@@ -8,6 +8,7 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "g64forge.h"
 #include "g64mods.h"
+#include "g64rules.h"
 #include "soundtable.h"
 #include "camera.h"
 #include "maths.h"
@@ -832,6 +833,8 @@ void GraphicsStep(void) {
     G64UpdateProxies();
     /* A script's clones of gloves (g64mods.c). */
     G64ModsProxies();
+    /* The extra game modes' lines between gloves (g64rules.c). */
+    G64RulesProxies();
     if (!gfxTasks) {
         if (codeDrawingRequest == 1) {
             gfxIsDrawing = 1;

@@ -45,6 +45,7 @@ PORT_C_END
 PORT_C_BEGIN
 #include "g64players.h"
 #include "g64mods.h"
+#include "g64rules.h"
 #include "g64cheats.h"
 #include "tip.h"
 #include "soundtable.h"
@@ -871,6 +872,8 @@ static u32 ballKill;
 void G64ExtraPlayersFree(void) {
     /* A script's clones and surface (g64mods.c) live on the level's heap too. */
     G64ModsFree();
+    /* The extra game modes' lines (g64rules.c) too. */
+    G64RulesFree();
     texLoaded = 0;
     forgeParked = 0;
     forget_ball_owners();
@@ -1177,6 +1180,10 @@ u32 G64ActorTint(Actor *a) {
         return c;
     /* A script's clone of a glove (g64mods.c). */
     c = G64ModsTint(a);
+    if (c)
+        return c;
+    /* A ball that an extra game mode colors (g64rules.c). */
+    c = G64RulesTint(a);
     if (c)
         return c;
     p = G64ActorOwner(a, &isBall);
@@ -4291,6 +4298,22 @@ s32 G64IsPlayerActor(Actor *a) {
         if (a == proxyHand[i] || a == proxyBall[i])
             return 1;
     return 0;
+}
+
+/* ---- For the extra game modes (g64rules.c) */
+
+/* Puts player who's state in the game's variables, as a hurt does (G64HazardBegin). Gives the slot to hand to
+   G64RulesPlayerOut, or -1 when the player isn't here or the variables hold another player now. */
+s32 G64RulesPlayerIn(s32 who) {
+    s32 i = slot_of(who);
+    if (i == 0)
+        return swapped || logicSlot ? -1 : 0;
+    return i > 0 && G64HazardBegin(i) ? i : -1;
+}
+
+void G64RulesPlayerOut(s32 slot) {
+    if (slot > 0)
+        G64HazardEnd(slot);
 }
 
 PORT_C_END
