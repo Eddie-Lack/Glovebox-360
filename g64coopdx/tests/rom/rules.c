@@ -6,12 +6,14 @@
  * happened in global variables that the test reads, and move a glove where a rule must act. Every machine runs the
  * same lines.
  *   - Tethered, Atlantis 1, three players: player 2's glove is put far from player 1's. The tie pulls the two back
- *     together, and its line shows. Alone, the screen says so, and nothing is tied.
+ *     together, and its line shows. Alone, the screen says so, and nothing is tied. With two players, player 1 walks
+ *     away for 15 seconds, without and with its ball: the tie holds it near 400 from player 0.
  *   - Hot Potato, Atlantis 1, three players: the potato passes on a touch; its timer runs out twice: one player is
  *     out, then another, and the last one in wins. Alone, a timeout takes a life.
  *   - Garib Race, Atlantis 1, two players: player 0's glove takes garibs; player 1's glove runs into it and steals
  *     one. When the time is up, player 0 wins.
- *   - One Hit, Atlantis 1, two players: player 1 is hurt and goes back to the level's start with full health. On one
+ *   - One Hit, Atlantis 1, two players: player 1 is hurt and goes back to the level's start with full health. Then
+ *     both gloves die, and both come back at the level's start. On one
  *     machine without the network, a ball through the level's second gate makes no checkpoint while they are off.
  *   - Ball Only, Atlantis 1, two players: Z doesn't let go of the ball. Player 1's glove is put away from its ball:
  *     three seconds later it gives up a life and dies.
@@ -66,8 +68,9 @@ static g64_ihost *host;
 static g64_iclient *player[MAX_PLAYERS];
 static int ids[MAX_PLAYERS];
 static int failed;
-/* Frames in which player 0 holds Z: from zFrom, for zFrames frames. */
-static uint32_t zFrom, zFrames;
+/* Frames in which player 0 holds Z: from zFrom, for zFrames frames. Frames in which the last player holds the stick
+   forward: from walkFrom, for walkFrames frames. */
+static uint32_t zFrom, zFrames, walkFrom, walkFrames;
 
 static uint32_t rnd(void) {
     rng ^= rng << 13;
@@ -125,8 +128,12 @@ static rb_input controller(int p, uint32_t f) {
     rb_input in;
     memset(&in, 0, sizeof in);
     in.present = 1;
-    if (p == players - 1 && p > 0)
-        in.x = (int8_t)((f / 13) % 2 ? 3 : -3);
+    if (p == players - 1 && p > 0) {
+        if (f >= walkFrom && f < walkFrom + walkFrames)
+            in.y = 80;
+        else
+            in.x = (int8_t)((f / 13) % 2 ? 3 : -3);
+    }
     if (p == 0 && f >= zFrom && f < zFrom + zFrames)
         in.buttons = Z_BUTTON;
     return in;
@@ -177,7 +184,7 @@ static int start(Engine *e, const void *boot, int n, const char *file, const cha
     count = 0;
     now = 0;
     players = n;
-    zFrom = zFrames = 0;
+    zFrom = zFrames = walkFrom = walkFrames = 0;
     host = g64_ihost_new_with(e, boot, n, (1u << n) - 1, none, ATLANTIS1, DEADLINE, host_send, NULL);
     for (p = 0; p < n; p++) {
         ids[p] = p;
@@ -259,6 +266,54 @@ static const char tetherExtra[] =
     "  end\n"
     "end\n";
 
+/* The test's lines for Tethered's walk: player 1 walks forward from frame 200 to 500 (the test's controller). The
+   largest distance between players 0 and 1 from frame 220 on, while neither glove dies, is kept. With testGrab set,
+   both gloves take their balls first. */
+static const char walkExtra[] =
+    "\ntestMax, testHas = 0, 0\n"
+    "local testFrame = on_frame\n"
+    "function on_frame()\n"
+    "  local f = game.frame()\n"
+    "  if testGrab and f >= 20 and f < 160 then\n"
+    "    for p = 0, 1 do\n"
+    "      local x, y, z = game.ball_pos(p)\n"
+    "      if x and not game.has_ball(p) then game.place(p, x, y + 12, z) end\n"
+    "    end\n"
+    "  end\n"
+    "  testFrame()\n"
+    "  if f >= 220 and f < 500 and game.has_player(1) and not game.dying(0) and not game.dying(1) then\n"
+    "    local ax, ay, az = game.pos(0)\n"
+    "    local bx, by, bz = game.pos(1)\n"
+    "    local d = math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2 + (az - bz) ^ 2)\n"
+    "    if d > testMax then testMax = d end\n"
+    "    if game.has_ball(1) then testHas = testHas + 1 end\n"
+    "  end\n"
+    "end\n";
+
+static void walk(Engine *e, const void *boot, int grab) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300], extra[2048];
+    float a[3], b[3];
+    snprintf(extra, sizeof extra, "%stestGrab = %s\n", walkExtra, grab ? "true" : "false");
+    if (!start(e, boot, 2, "packs-extra/tethered/script.lua", extra))
+        return;
+    walkFrom = 200;
+    walkFrames = 300;
+    run(520);
+    in_game(1);
+    G64PlayerPosition(0, &a[0], &a[1], &a[2]);
+    G64PlayerPosition(1, &b[0], &b[1], &b[2]);
+    snprintf(text, sizeof text,
+             "Tethered: player 1 walks away for 15 seconds %s: at most %.0f from player 0 (%.0f frames with the ball), "
+             "%.0f at the end", grab ? "with its ball" : "without its ball", G64LuaGlobal("testMax"),
+             G64LuaGlobal("testHas"), dist(a, b));
+    check(G64LuaGlobal("testMax") > 300 && G64LuaGlobal("testMax") < 480 && (!grab || G64LuaGlobal("testHas") > 200),
+          text);
+    clean(grab ? "Tethered, a walk with the ball" : "Tethered, a walk");
+    stop(e, rom, romSize);
+}
+
 static void tethered(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -299,6 +354,9 @@ static void tethered(Engine *e, const void *boot) {
           text);
     clean("Tethered alone");
     stop(e, rom, romSize);
+
+    walk(e, boot, 0);
+    walk(e, boot, 1);
 }
 
 /* ---- Hot Potato */
@@ -441,8 +499,8 @@ static void race(Engine *e, const void *boot) {
 
 /* ---- One Hit */
 
-/* The test's lines for One Hit: new starts and checkpoints are counted. Player 1's glove is where it is at frame 100;
-   at frame 200 it is put 150 along x, and at frame 205 it is hurt. */
+/* The test's lines for One Hit: new starts and checkpoints are counted. At frame 200 player 1's glove is put 150
+   along x from where it was at frame 100, and at frame 205 it is hurt. At frames 400 and 405 both gloves die. */
 static const char oneHitExtra[] =
     "\ntestStarts, testCheckpoints, testSx, testSy, testSz, testHealth = 0, 0, 0, 0, 0, -1\n"
     "local testStart = game.to_start\n"
@@ -456,6 +514,8 @@ static const char oneHitExtra[] =
     "    game.place(1, testSx + 150, testSy + 10, testSz)\n"
     "  end\n"
     "  if f == 205 and game.has_player(1) then game.hurt(1) end\n"
+    "  if f == 400 and game.has_player(0) then game.kill(0) end\n"
+    "  if f == 405 and game.has_player(1) then game.kill(1) end\n"
     "  testFrame()\n"
     "  if f == 206 then testHealth = game.health(1) end\n"
     "end\n";
@@ -464,23 +524,34 @@ static void one_hit(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
     char text[300];
-    float at[3], from[3];
+    float at[3], at0[3], gate0[3], moved[3];
     int health;
     if (!start(e, boot, 2, "packs-extra/one-hit/script.lua", oneHitExtra))
         return;
     run(320);
     in_game(1);
+    G64GatePosition(0, &gate0[0], &gate0[1], &gate0[2]);
     G64PlayerPosition(1, &at[0], &at[1], &at[2]);
-    from[0] = (float)G64LuaGlobal("testSx");
-    from[1] = (float)G64LuaGlobal("testSy");
-    from[2] = (float)G64LuaGlobal("testSz");
+    moved[0] = (float)G64LuaGlobal("testSx") + 150;
+    moved[1] = (float)G64LuaGlobal("testSy");
+    moved[2] = (float)G64LuaGlobal("testSz");
     health = G64PlayerHealth(1);
     snprintf(text, sizeof text,
-             "One Hit: player 1 is hurt (health %.0f) and goes back to the start: %.0f new starts, %.0f from the start, "
-             "health %d; text [%s]",
-             G64LuaGlobal("testHealth"), G64LuaGlobal("testStarts"), dist(at, from), health, G64LuaShown(1));
-    check(G64LuaGlobal("testStarts") == 1 && dist(at, from) < 60 && health == 3 &&
+             "One Hit: player 1, put %.0f from the level's start, is hurt and goes back: %.0f new starts, %.0f from the "
+             "start, health %d; text [%s]",
+             dist(moved, gate0), G64LuaGlobal("testStarts"), dist(at, gate0), health, G64LuaShown(1));
+    check(G64LuaGlobal("testStarts") == 1 && dist(moved, gate0) > 120 && dist(at, gate0) < 60 && health == 3 &&
               strstr(G64LuaShown(1), "Hits 1") != NULL,
+          text);
+    run(400);
+    in_game(1);
+    G64PlayerPosition(0, &at0[0], &at0[1], &at0[2]);
+    G64PlayerPosition(1, &at[0], &at[1], &at[2]);
+    snprintf(text, sizeof text,
+             "One Hit: both gloves die and come back at the start: dying %d %d, %.0f and %.0f from it; text [%s]",
+             G64PlayerDying(0), G64PlayerDying(1), dist(at0, gate0), dist(at, gate0), G64LuaShown(1));
+    check(!G64PlayerDying(0) && !G64PlayerDying(1) && dist(at0, gate0) < 60 && dist(at, gate0) < 60 &&
+              strstr(G64LuaShown(1), "Hits 2") != NULL,
           text);
     clean("One Hit with two players");
     stop(e, rom, romSize);
@@ -492,9 +563,13 @@ static void one_hit(Engine *e, const void *boot) {
 /* The test's lines for Ball Only: kills, lives taken and frames with the ball are counted. From frame 140 to 220,
    player 0 holds Z (the test's controller). At frame 300 player 1's glove is put 300 from its ball, and stays there. */
 static const char ballExtra[] =
-    "\ntestKills, testLives, testHas0, testHasAfter, testLives1 = 0, 0, 0, 0, -1\n"
+    "\ntestKills, testLives, testHas0, testHasAfter, testLives1, testHas1, testKillAt = 0, 0, 0, 0, -1, -1, -1\n"
     "local testKill = game.kill\n"
-    "game.kill = function(p) local r = testKill(p); if r then testKills = testKills + 1 end; return r end\n"
+    "game.kill = function(p)\n"
+    "  local r = testKill(p)\n"
+    "  if r then testKills = testKills + 1; if testKillAt < 0 then testKillAt = game.frame() end end\n"
+    "  return r\n"
+    "end\n"
     "local testTake = game.take_life\n"
     "game.take_life = function(p) local r = testTake(p); if r then testLives = testLives + 1 end; return r end\n"
     "local testAt\n"
@@ -510,6 +585,7 @@ static const char ballExtra[] =
     "  if f < 140 and game.has_ball(0) then testHas0 = testHas0 + 1 end\n"
     "  if f >= 140 and f < 240 and game.has_ball(0) then testHasAfter = testHasAfter + 1 end\n"
     "  if f == 290 then testLives1 = game.lives(1) end\n"
+    "  if f == 299 then testHas1 = game.has_ball(1) and 1 or 0 end\n"
     "  if f == 300 and game.has_player(1) then\n"
     "    local x, y, z = game.pos(1)\n"
     "    testAt = {x + 300, y + 10, z}\n"
@@ -538,11 +614,12 @@ static void ball_only(Engine *e, const void *boot) {
     run(200);
     in_game(1);
     snprintf(text, sizeof text,
-             "Ball Only: player 1's glove, away from its ball, dies (%.0f kills, %.0f lives taken, lives %.0f then %d, "
-             "dying %d)",
-             G64LuaGlobal("testKills"), G64LuaGlobal("testLives"), G64LuaGlobal("testLives1"), G64PlayerLives(1),
-             G64PlayerDying(1));
-    check(G64LuaGlobal("testKills") == 1 && G64LuaGlobal("testLives") == 1 &&
+             "Ball Only: player 1's glove has its ball (%.0f), is put away from it at frame 300 and dies at frame %.0f "
+             "(%.0f kills, %.0f lives taken, lives %.0f then %d)",
+             G64LuaGlobal("testHas1"), G64LuaGlobal("testKillAt"), G64LuaGlobal("testKills"), G64LuaGlobal("testLives"),
+             G64LuaGlobal("testLives1"), G64PlayerLives(1));
+    check(G64LuaGlobal("testHas1") == 1 && G64LuaGlobal("testKillAt") >= 355 && G64LuaGlobal("testKillAt") <= 365 &&
+              G64LuaGlobal("testKills") == 1 && G64LuaGlobal("testLives") == 1 &&
               G64PlayerLives(1) == (int)G64LuaGlobal("testLives1") - 1,
           text);
     run(300);
