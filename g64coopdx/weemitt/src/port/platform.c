@@ -120,6 +120,7 @@ typedef struct Options {
     int widescreen;          /* --widescreen: WIDESCREEN_ (-1: not given) */
     int shotWindow;          /* headless: --shot-window saves the whole window, not only the renderer's frame */
     const char *audioOut;    /* headless, with the real sound player: --audio-out writes its frames to this file */
+    int vrTest;              /* g64coopdx: --vr-test, the VR view with a test head and both eyes in the window */
 } Options;
 
 static Options opt;
@@ -2363,6 +2364,92 @@ static double frame_diff(const unsigned char *a, const unsigned char *b, int w, 
     return sum / ((double)w * h * 3.0);
 }
 
+#ifdef PORT_STUDIO
+/* g64coopdx: VR without a headset (--vr-test, g64coopdx's docs/vr.md). A test head turns slowly, two test eyes see
+   it, and the window shows both eyes side by side. Step 2 of the VR mode gives the head, the eyes and their
+   framebuffers from OpenXR instead. */
+#define VR_TEST_EYE_SIZE 600
+static struct {
+    g64_vr_eye eyes[2];
+    g64_vr_quat built[2]; /* the head orientations of the views built for the frame before and the latest */
+    float gameFov;
+    float t;              /* the drawn frame's place between the two, as gfx_interp_set has it */
+    long frames;          /* game frames run */
+    int hold;             /* G64_VR_TEST_HOLD: the head stays still for the draw; the views follow the test head */
+    int fixed;            /* G64_VR_TEST_HEAD=YAW,PITCH (radians): the head stays there */
+    float fixedYaw, fixedPitch;
+} vrTest;
+
+/* The test head at a time in game frames. */
+static void vr_test_head(double frames, g64_vr_pose *head) {
+    if (vrTest.fixed) {
+        memset(head, 0, sizeof *head);
+        head->orientation = g64_vr_quat_yaw_pitch(vrTest.fixedYaw, vrTest.fixedPitch);
+    } else {
+        g64_vr_test_head(frames, head);
+    }
+}
+
+/* The test head before a game frame: the view is built where it looks. */
+static void vr_test_before_frame(long frames) {
+    g64_vr_pose head;
+    if (vrTest.frames == 0) {
+        g64_vr_test_eyes(vrTest.eyes);
+        vrTest.built[0] = vrTest.built[1] = g64_vr_quat_identity();
+        vrTest.gameFov = 45.0f;
+        vrTest.hold = getenv("G64_VR_TEST_HOLD") != NULL;
+        vrTest.fixed = getenv("G64_VR_TEST_HEAD") != NULL &&
+                       sscanf(getenv("G64_VR_TEST_HEAD"), "%f,%f", &vrTest.fixedYaw, &vrTest.fixedPitch) == 2;
+    }
+    vrTest.frames = frames;
+    vr_test_head((double)frames, &head);
+    netplay_set_vr(1, &head, vrTest.eyes);
+}
+
+/* After a game frame whose lists the renderer recorded. */
+static void vr_test_after_frame(void) {
+    vrTest.built[0] = vrTest.built[1];
+    netplay_vr_built(&vrTest.built[1], &vrTest.gameFov);
+}
+
+/* Both eyes, then the window's mirror of them. */
+static void vr_test_draw(const PortFrameTask *tasks, int count, int w, int h) {
+    unsigned int fbos[2];
+    g64_vr_pose head;
+    g64_vr_quat build = vrTest.built[1];
+    GfxEye eyes[2];
+    int e;
+
+    if (!gfx_eye_targets(VR_TEST_EYE_SIZE, VR_TEST_EYE_SIZE, fbos)) {
+        return;
+    }
+    /* The view drawn blends the last two game frames: so does the head orientation they were built with. */
+    if (gfx_interp_blending()) {
+        build = g64_vr_quat_slerp(vrTest.built[0], vrTest.built[1], vrTest.t);
+    }
+    if (vrTest.hold) {
+        memset(&head, 0, sizeof head);
+        head.orientation = g64_vr_quat_identity();
+    } else {
+        vr_test_head((double)vrTest.frames + vrTest.t, &head);
+    }
+    for (e = 0; e < 2; e++) {
+        g64_vr_eye_draw d;
+        g64_vr_eye_draw_make(build, &head, &vrTest.eyes[e], vrTest.gameFov, &d);
+        memcpy(eyes[e].view, d.view, sizeof d.view);
+        memcpy(eyes[e].panel, d.panel, sizeof d.panel);
+        memcpy(eyes[e].sky, d.sky, sizeof d.sky);
+        eyes[e].tanLeft = d.tanLeft;
+        eyes[e].tanRight = d.tanRight;
+        eyes[e].tanUp = d.tanUp;
+        eyes[e].tanDown = d.tanDown;
+        eyes[e].gameFov = vrTest.gameFov;
+    }
+    gfx_draw_frame_eyes((const GfxTask *)tasks, count, eyes, fbos, VR_TEST_EYE_SIZE, VR_TEST_EYE_SIZE);
+    gfx_draw_mirror(fbos, VR_TEST_EYE_SIZE, VR_TEST_EYE_SIZE, w, h);
+}
+#endif
+
 /* Tells the renderer which buffers the game rebuilds in every frame (see gfx_interp_set_volatile). */
 static void set_interp_volatile(void) {
     unsigned int lo;
@@ -2648,6 +2735,7 @@ static void usage(void) {
            "       weemitt-studio --online-host [--players N] [--start-level N] | --online-join CODE   (g64coopdx's online game, relay)\n"
            "       weemitt-studio --canvas | --edit-level N | --try-pack DIR   (g64coopdx's level editor, alone)\n"
            "       weemitt-studio --host PORT [--players N] | --join HOST[:PORT]   (direct; the host forwards PORT)\n"
+           "       weemitt-studio --vr-test ...   (g64coopdx's VR view with a test head, both eyes side by side)\n"
            "       weemitt --headless FRAMES [--level N] [--dt D] [--input SCRIPT] [--trace] [--hash | --hash-every N]\n"
            "                [--dump FRAME FILE] [--shot FRAME]... [--shot-prefix PATH] [--shot-size W H] [--audio-out FILE]\n"
            "--audio-out FILE (headless, with the real sound player) writes the sound's 16-bit stereo frames to FILE.\n"
@@ -2709,7 +2797,7 @@ static void parse_args(int argc, char **argv) {
             /* The picture and comfort options don't change what the program does. */
             strcmp(a, "--fullscreen") && strcmp(a, "--no-vsync") && strcmp(a, "--max-fps") &&
             strcmp(a, "--render-scale") && strcmp(a, "--msaa") && strcmp(a, "--texture-filter") &&
-            strcmp(a, "--widescreen") && strcmp(a, "--skip-intro") && strcmp(a, "--log")) {
+            strcmp(a, "--widescreen") && strcmp(a, "--skip-intro") && strcmp(a, "--log") && strcmp(a, "--vr-test")) {
             opt.netOtherArgs = 1;
         }
         if (!strcmp(a, "--rom") && next) {
@@ -2767,6 +2855,9 @@ static void parse_args(int argc, char **argv) {
             opt.netCanvas = 1;
         } else if (!strcmp(a, "--name") && next) {
             opt.netName = argv[++i];
+        } else if (!strcmp(a, "--vr-test")) {
+            /* g64coopdx: the VR view without a headset (docs/vr.md). */
+            opt.vrTest = 1;
         } else if (!strcmp(a, "--start-alone")) {
             /* g64coopdx: the host starts at once, and the others join the running game. */
             opt.netStartAlone = 1;
@@ -3673,6 +3764,9 @@ menu_again:
                                     settings.musicVolume, settings.effectsVolume);
                 /* g64coopdx: the mouse steps once for each game frame. Its clicks take A or B by whether this
                    player's glove held the ball in the frame drawn last; while a tip is read they're A and B. */
+                if (opt.vrTest) {
+                    vr_test_before_frame(windowTicks);
+                }
                 n = netplay_frame(padButtons | tapPending
                                       | (mouseHeld ? ml_step(&mouse, netplay_holds_ball(), netplay_tip_lines() > 0) : 0),
                                   padX, padY, tasks, 16);
@@ -3689,9 +3783,13 @@ menu_again:
                     /* The drawn frames blend the last two game frames, as in the Original mode. A correction after a
                        wrong prediction then moves the other gloves over a frame, not at once. */
                     gfx_interp_record((const GfxTask *)tasks, (int)n, (int)port_game_cut());
+                    if (opt.vrTest) {
+                        vr_test_after_frame();
+                    }
                 }
             }
             gfx_interp_set((float)(acc / (port_game_retraces() / 60.0)));
+            vrTest.t = (float)(acc / (port_game_retraces() / 60.0));
             if (titleTick++ % 30 == 0) {
                 SDL_SetWindowTitle(window, netplay_status());
             }
@@ -3873,6 +3971,11 @@ menu_again:
             }
             gfx_set_back_faces(back);
         }
+#endif
+#ifdef PORT_STUDIO
+        if (opt.vrTest && netplay_active()) {
+            vr_test_draw(tasks, (int)taskCount, w, h);
+        } else
 #endif
         gfx_draw_frame((const GfxTask *)tasks, (int)taskCount, w, h);
 #ifdef PORT_STUDIO

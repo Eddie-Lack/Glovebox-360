@@ -94,6 +94,11 @@ typedef struct {
     float last[3];
     int haveEyeY;      /* the Steady view's eye height, smoothed */
     float eyeY;
+    /* VR (vrview.h): the Steady view looks along the heading plus the head's yaw, at the head's pitch, and the stick
+       walks along the heading plus the head's yaw. The client sets these before each view. */
+    int vr;
+    float headYaw;     /* radians, in the convention of camera.rot.y: positive turns left */
+    float headPitch;   /* radians: up is positive */
 } g64_firstperson;
 
 /* What the client reads from the game for one view (G64FirstPersonGlove and G64FirstPersonPose). */
@@ -116,6 +121,8 @@ typedef struct {
 /* The Steady view's tilt without the mouse: a little down, toward the ground in front of the glove. */
 #define G64_FP_STEADY_PITCH (-0.12f)
 #define G64_FP_PITCH_MAX 0.9f
+/* In VR the head's pitch stops this far from straight up or down. */
+#define G64_FP_VR_PITCH_MAX 1.4f
 
 float g64_fp_wrap(float a);
 void g64_fp_reset(g64_firstperson *f);

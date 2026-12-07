@@ -1417,6 +1417,10 @@ int gfx_interp_begin_draw(void) {
     return 0;
 }
 
+int gfx_interp_blending(void) {
+    return I.drawing && I.prevValid && I.curValid;
+}
+
 void gfx_interp_end_draw(void) {
     gfxInterpMode = 0;
 }

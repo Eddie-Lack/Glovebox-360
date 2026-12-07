@@ -154,6 +154,11 @@ int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t fra
         yaw = f->steady.yaw;
         pitch = mode == G64_FP_STEADY ? clampf(G64_FP_STEADY_PITCH + f->pitch, -G64_FP_PITCH_MAX, G64_FP_PITCH_MAX)
                                       : 0.0f;
+        if (f->vr) {
+            /* The head turns the view, not the glove's travel. */
+            yaw = g64_fp_wrap(f->heading + f->headYaw);
+            pitch = clampf(f->headPitch, -G64_FP_VR_PITCH_MAX, G64_FP_VR_PITCH_MAX);
+        }
         eye[0] = g->pos[0];
         eye[1] = f->eyeY;
         eye[2] = g->pos[2];
@@ -162,6 +167,12 @@ int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t fra
         look[2] = eye[2] + cosf(yaw) * cosf(pitch) * 100.0f;
         up[0] = up[2] = 0.0f;
         up[1] = 1.0f;
+        if (f->vr) {
+            /* Square to the way the view looks, with no roll: the head may look nearly straight up or down. */
+            up[0] = -sinf(pitch) * sinf(yaw);
+            up[1] = cosf(pitch);
+            up[2] = -sinf(pitch) * cosf(yaw);
+        }
     }
     f->active = 1;
     return 1;
@@ -209,7 +220,7 @@ void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y) {
         f->heading = g64_fp_wrap(f->heading + PI_F);
     f->backHeld = sy < 0;
     if (sy != 0) {
-        dir = f->heading;
+        dir = f->heading + (f->vr ? f->headYaw : 0.0f);
         mag = sqrtf((float)(sx * sx + sy * sy));
         /* The Steady view follows the glove's travel. On a ball walk that goes against the stick (not on Easy), the
            stick is turned round: the ball goes the way the view looks. */

@@ -97,6 +97,32 @@ void gfx_draw_frame_begin(int drawableW, int drawableH);
 void gfx_draw_frame_part(const GfxTask *tasks, int count);
 void gfx_draw_frame_end(void);
 
+/* g64coopdx: a headset's eyes (g64coopdx's docs/vr.md). The game built its lists with a camera that looks where the
+   head looked then. Each eye's picture replaces the game's projection with the eye's own, after the eye's view from
+   the game's camera. Matrices are 16 floats in OpenGL's order (column-major, for column vectors); positions are in the
+   game's units. */
+typedef struct GfxEye {
+    float view[16];  /* the eye's view from the game's camera */
+    float panel[16]; /* the game's clip space on the head-locked panel, to the eye's clip space: the screen's parts */
+    float sky[16];   /* the game's screen at its own field of view, far away, to the eye's clip space: the backdrops */
+    float tanLeft, tanRight, tanUp, tanDown; /* the eye's field of view; left and down are negative */
+    float gameFov;   /* the game's own vertical field of view in degrees, before the view was widened */
+} GfxEye;
+
+/* Draws the frame once for each eye, eyeW x eyeH pixels, into the color of fbos[0] and fbos[1] (framebuffers of the
+   caller with a color image of that size, single-sampled). The tasks, the interpolation and the options are as for
+   gfx_draw_frame; the resolution scale and the widescreen mode don't apply. Leaves the target framebuffer bound. */
+void gfx_draw_frame_eyes(const GfxTask *tasks, int count, const GfxEye eyes[2], const unsigned int fbos[2], int eyeW,
+                         int eyeH);
+/* The window shows the two eyes' pictures side by side, each as large as fits in its half: the mirror of a headset.
+   gfx_read_window then reads it. */
+void gfx_draw_mirror(const unsigned int fbos[2], int eyeW, int eyeH, int drawableW, int drawableH);
+/* Two framebuffers with a color texture of eyeW x eyeH each, for a picture of the eyes without a headset
+   (--vr-test). Made again when the size changes; 0 frees them. Returns 1 when they are there. */
+int gfx_eye_targets(int eyeW, int eyeH, unsigned int fbos[2]);
+/* 1 when the drawn frames blend two game frames now (gfx_interp_set and two recorded frames). */
+int gfx_interp_blending(void);
+
 /* Reads back the last frame at its own resolution (the frame buffer, without the window's bars), as RGBA rows from
    the top. Sets *w and *h. Returns a buffer the caller frees with free(), or NULL. For tests and screenshots. */
 unsigned char *gfx_read_frame(int *w, int *h);

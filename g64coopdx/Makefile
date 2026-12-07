@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow vrtest regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -734,6 +734,12 @@ forgewindow: client server
 cheatswindow: client server
 	python3 tests/rom/cheats_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
+# The VR view without a headset (--vr-test, docs/vr.md): two eyes side by side, their small shift, the picture that
+# follows the test head and stays when only the built view turns, and the same hash as without VR; Linux, under Xvfb
+# (needs the ROM).
+vrtest: client
+	python3 tests/rom/vr_window.py --exe weemitt/build/studio64/weemitt-studio
+
 # The game's logic against g64coopdx's baseline (needs the ROM). The first run records the baseline from the commit
 # that BASELINE_REF in weemitt/tools/regress.py names.
 regress:
@@ -786,6 +792,17 @@ build/tests/firstperson_test: tests/net/firstperson_test.c src/client/firstperso
 build/tests/firstperson_test.exe: tests/net/firstperson_test.c src/client/firstperson.c src/client/firstperson.h
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/firstperson_test.c src/client/firstperson.c -lm
+
+# The VR view's math, and the first-person view's VR heading, without the game (tests/net/vrview_test.c).
+build/tests/vrview_test: tests/net/vrview_test.c src/client/vrview.c src/client/vrview.h src/client/firstperson.c \
+                         src/client/firstperson.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/vrview_test.c src/client/vrview.c src/client/firstperson.c -lm
+
+build/tests/vrview_test.exe: tests/net/vrview_test.c src/client/vrview.c src/client/vrview.h src/client/firstperson.c \
+                             src/client/firstperson.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/vrview_test.c src/client/vrview.c src/client/firstperson.c -lm
 
 # The Forge's messages, host side and history, and its edit camera, without the game (tests/net/forge_test.c,
 # tests/net/editcam_test.c).
@@ -1033,7 +1050,7 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
         build/tests/packsend_test build/tests/mouselook_test build/tests/freecam_test build/tests/forge_test \
         build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/packdir_test \
-        build/tests/firstperson_test
+        build/tests/firstperson_test build/tests/vrview_test
 	@mkdir -p build/tests/pack-linux
 	build/tests/pack_test build/tests/pack-linux tests/fixtures/cube.models.bin > build/tests/pack_test.out || { cat build/tests/pack_test.out; exit 1; }
 	tail -1 build/tests/pack_test.out
@@ -1071,6 +1088,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/freecam_test.out
 	build/tests/firstperson_test > build/tests/firstperson_test.out || { cat build/tests/firstperson_test.out; exit 1; }
 	tail -1 build/tests/firstperson_test.out
+	build/tests/vrview_test > build/tests/vrview_test.out || { cat build/tests/vrview_test.out; exit 1; }
+	tail -1 build/tests/vrview_test.out
 	build/tests/forge_test > build/tests/forge_test.out || { cat build/tests/forge_test.out; exit 1; }
 	tail -1 build/tests/forge_test.out
 	build/tests/editcam_test > build/tests/editcam_test.out || { cat build/tests/editcam_test.out; exit 1; }
@@ -1085,7 +1104,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/levcheck_test.exe build/tests/bankcheck_test.exe build/tests/packsend_test.exe \
               build/tests/mouselook_test.exe build/tests/freecam_test.exe build/tests/forge_test.exe \
               build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/packdir_test.exe \
-              build/tests/firstperson_test.exe test-c
+              build/tests/firstperson_test.exe build/tests/vrview_test.exe test-c
 	@mkdir -p build/tests/pack-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mouselook_test.exe | tr -d '\r' \
 	    > build/tests/mouselook_test-windows.out
@@ -1099,6 +1118,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/firstperson_test-windows.out
 	tail -1 build/tests/firstperson_test-windows.out
 	cmp build/tests/firstperson_test.out build/tests/firstperson_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/vrview_test.exe | tr -d '\r' \
+	    > build/tests/vrview_test-windows.out
+	tail -1 build/tests/vrview_test-windows.out
+	cmp build/tests/vrview_test.out build/tests/vrview_test-windows.out
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/forge_test.exe | tr -d '\r' \
 	    > build/tests/forge_test-windows.out
 	tail -1 build/tests/forge_test-windows.out

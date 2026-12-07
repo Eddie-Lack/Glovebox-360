@@ -112,6 +112,10 @@ void gfx_dl_run_task(u32 addr, int sprite2d);
    interpreter then draws the picture's x coordinates 1/wide as wide, around the middle of the frame buffer. */
 void gfx_dl_set_wide(float wide);
 
+/* g64coopdx: one eye's picture (GfxEye, gfx_draw_frame_eyes): the projections are the eye's while it is set. NULL
+   turns it off. */
+void gfx_dl_set_eye(const GfxEye *eye);
+
 /* The camera of the latest scene (gfx_dl.c) and the debug lines (gfx_debug.c). */
 extern GfxSceneView gfxScene;
 void gfx_debug_draw(GLuint fbo, int width, int height);

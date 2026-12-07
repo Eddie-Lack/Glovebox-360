@@ -35,6 +35,7 @@ static uint32_t now_ms(void) {
 #include "scale.h"
 #include "freecam.h"
 #include "firstperson.h"
+#include "vrview.h"
 #include "instances.h"
 #include "pack.h"
 #include "packrom.h"
@@ -69,6 +70,8 @@ int G64FirstPerson(void);
 int G64FirstPersonGlove(float pos[3], float *standY, float *facing, int *onBall, int *reversed);
 int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
+/* VR (vrview.h, weemitt's g64camera.c). */
+int G64SetVRView(int fov);
 int G64PortalShut(int player);
 int G64PlayerHoldsBall(int player);
 int G64PlayerCameraZoom(int player, int *step, int order[3]);
@@ -285,6 +288,29 @@ static int canvas_song(void) { return session && (g64_session_flags(session) & G
 static g64_freecam freecam = {1, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f};
 /* This machine's first-person view, while a game mode turns it on (firstperson.h). */
 static g64_firstperson firstPerson;
+
+/* VR (vrview.h, docs/vr.md): on, the head's latest pose and the eyes, and what the latest view was built with. */
+static int vrOn;
+static g64_vr_pose vrHead;
+static g64_vr_eye vrEyes[2];
+static g64_vr_quat vrBuilt;
+static float vrGameFov = 45.0f;
+
+void netplay_set_vr(int on, const g64_vr_pose *head, const g64_vr_eye eyes[2]) {
+    vrOn = on && head != NULL && eyes != NULL;
+    firstPerson.vr = vrOn;
+    if (vrOn) {
+        vrHead = *head;
+        vrEyes[0] = eyes[0];
+        vrEyes[1] = eyes[1];
+    }
+}
+
+int netplay_vr_built(g64_vr_quat *build, float *gameFov) {
+    *build = vrBuilt;
+    *gameFov = vrGameFov;
+    return vrOn;
+}
 /* The Forge's edit mode (below, before netplay_frame). */
 static void forge_ack(void *user, const g64_forge_ack *a);
 static void forge_reset(void);
@@ -3838,6 +3864,17 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         float game[3], target[3], at[3];
         int allowed = G64ViewCamera(game, target);
         int fpMode = !forgeWant && !G64ForgeParked(me) ? G64FirstPerson() : 0;
+        vrBuilt = g64_vr_quat_identity();
+        if (vrOn && !forgeWant && !G64ForgeParked(me)) {
+            /* VR always shows this player's view in first person, Steady: it never rolls or tips with the glove. The
+               view looks where the head looks now. */
+            fpMode = G64_FP_STEADY;
+            g64_vr_yaw_pitch(vrHead.orientation, &firstPerson.headYaw, &firstPerson.headPitch);
+            if (firstPerson.headPitch > G64_FP_VR_PITCH_MAX)
+                firstPerson.headPitch = G64_FP_VR_PITCH_MAX;
+            if (firstPerson.headPitch < -G64_FP_VR_PITCH_MAX)
+                firstPerson.headPitch = -G64_FP_VR_PITCH_MAX;
+        }
         if (fpMode) {
             /* A game mode's first-person view stands in for the free camera (firstperson.h). */
             g64_fp_glove glove;
@@ -3851,8 +3888,11 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             /* The free camera's turn of the stick stops while first person holds the view. */
             g64_freecam_view(&freecam, game, target, 0, g64_iclient_instance(iclient), at);
             if (g64_fp_view(&firstPerson, fpMode, allowed, g64_iclient_instance(iclient), g64_iclient_frame(iclient),
-                            &glove, eye, look, up))
+                            &glove, eye, look, up)) {
                 G64SetFirstPersonView(eye, look, up);
+                if (vrOn)
+                    vrBuilt = g64_vr_quat_yaw_pitch(firstPerson.headYaw, firstPerson.headPitch);
+            }
         } else {
             firstPerson.active = 0;
             firstPerson.mode = 0;
@@ -3863,6 +3903,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     }
     /* The Forge's edit mode: its camera, its pick and its drag, on the view's copy of the state. */
     forge_view();
+    /* VR: the view covers both eyes. Where the game's camera stayed (a scene, the look-around mode), vrBuilt is the
+       identity: the eyes then turn with the whole head from the game's camera. */
+    if (vrOn)
+        vrGameFov = (float)G64SetVRView(g64_vr_cover_fov(vrEyes));
     return port_game_draw_view(tasks, max);
 }
 

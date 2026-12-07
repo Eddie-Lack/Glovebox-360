@@ -552,6 +552,123 @@ void gfx_draw_frame(const GfxTask *tasks, int count, int drawableW, int drawable
     gfx_draw_frame_end();
 }
 
+/* ---- g64coopdx: a headset's eyes (gfx_draw_frame_eyes). */
+
+void gfx_draw_frame_eyes(const GfxTask *tasks, int count, const GfxEye eyes[2], const unsigned int fbos[2], int eyeW,
+                         int eyeH) {
+    int e;
+    int i;
+
+    if (!F.ready || count <= 0 || eyeW <= 0 || eyeH <= 0 || !ensure_targets(eyeW, eyeH)) {
+        return;
+    }
+    gfx_dl_set_wide(1.0f);
+    /* The game's memory doesn't change between the two eyes: the second eye uses the textures the first one read. */
+    gfx_mem_next_frame();
+    for (e = 0; e < 2; e++) {
+        gfx_dl_set_eye(&eyes[e]);
+        gfx_render_begin(eyeW, eyeH, 1.0f);
+        gfx_interp_begin_draw();
+        gfx_dl_begin_frame();
+        for (i = 0; i < count; i++) {
+            gfx_dl_run_task(tasks[i].addr, tasks[i].sprite2d);
+        }
+        gfx_interp_end_draw();
+        gfx_dl_set_eye(NULL);
+        glBindFramebuffer(GL_FRAMEBUFFER, F.fbo);
+        gfx_render_end();
+        /* The eye's picture goes to the caller's framebuffer, single-sampled. */
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, F.fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbos[e]);
+        glBlitFramebuffer(0, 0, eyeW, eyeH, 0, 0, eyeW, eyeH, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
+    gfx_tex_end_frame();
+    if (F.samples > 0) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, F.fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, F.resolveFbo);
+        glBlitFramebuffer(0, 0, eyeW, eyeH, 0, 0, eyeW, eyeH, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
+    F.haveFrame = 1;
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+}
+
+void gfx_draw_mirror(const unsigned int fbos[2], int eyeW, int eyeH, int drawableW, int drawableH) {
+    int halfW = drawableW / 2;
+    int w;
+    int h;
+    int e;
+
+    if (!F.ready || eyeW <= 0 || eyeH <= 0 || drawableW <= 0 || drawableH <= 0) {
+        return;
+    }
+    F.drawW = drawableW;
+    F.drawH = drawableH;
+    /* Each eye as large as fits in its half of the window, at its own shape. */
+    w = halfW;
+    h = (int)((long)eyeH * w / eyeW);
+    if (h > drawableH) {
+        h = drawableH;
+        w = (int)((long)eyeW * h / eyeH);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    glViewport(0, 0, drawableW, drawableH);
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    for (e = 0; e < 2; e++) {
+        int x = e * halfW + (halfW - w) / 2;
+        int y = (drawableH - h) / 2;
+
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, fbos[e]);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
+        glBlitFramebuffer(0, 0, eyeW, eyeH, x, y, x + w, y + h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    /* The pictures' alpha is the game's; the window's must be opaque. */
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+}
+
+int gfx_eye_targets(int eyeW, int eyeH, unsigned int fbos[2]) {
+    static GLuint fbo[2], tex[2];
+    static int haveW, haveH;
+    int e;
+    int bad = 0;
+
+    if (fbo[0] && (eyeW != haveW || eyeH != haveH || eyeW <= 0)) {
+        glDeleteFramebuffers(2, fbo);
+        glDeleteTextures(2, tex);
+        fbo[0] = fbo[1] = tex[0] = tex[1] = 0;
+    }
+    if (eyeW <= 0 || eyeH <= 0 || !F.ready) {
+        return 0;
+    }
+    if (!fbo[0]) {
+        for (e = 0; e < 2; e++) {
+            tex[e] = make_texture(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, eyeW, eyeH);
+            glGenFramebuffers(1, &fbo[e]);
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo[e]);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[e], 0);
+            bad |= glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE;
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, target);
+        haveW = eyeW;
+        haveH = eyeH;
+        if (bad) {
+            glDeleteFramebuffers(2, fbo);
+            glDeleteTextures(2, tex);
+            fbo[0] = fbo[1] = tex[0] = tex[1] = 0;
+            gfx_log("gfx: cannot create the eyes' %dx%d framebuffers", eyeW, eyeH);
+            return 0;
+        }
+    }
+    fbos[0] = fbo[0];
+    fbos[1] = fbo[1];
+    return 1;
+}
+
 /* Reads w x h pixels of the bound read framebuffer as RGBA rows from the top. */
 static unsigned char *read_rows(int w, int h) {
     unsigned char *pixels;

@@ -107,6 +107,21 @@ void G64SetFirstPersonView(const f32 eye[3], const f32 look[3], const f32 up[3])
         nearPlaneDist = 2;
 }
 
+extern s16 fieldOfView;
+extern Actor fadeOverlay;
+
+/* VR (g64coopdx's docs/vr.md): the view's field of view is fov degrees, wide enough for both of a headset's eyes. The
+   fade's overlay grows as the game grows it for a wide view (main.c). Returns the game's own field of view. For the
+   view only. */
+s32 G64SetVRView(s32 fov) {
+    s32 own = fieldOfView;
+    fieldOfView = (s16)fov;
+    if (fov > 48) {
+        fadeOverlay.scale.x = fadeOverlay.scale.y = fadeOverlay.scale.z = 4.0f;
+    }
+    return own;
+}
+
 /* Set in the Forge's edit view alone. It lies with the game's variables in a savestate: the state that is loaded
    again after the draw has it at 0. */
 static s32 forgeViewNoHud;

@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "../net/udp.h"
+#include "vrview.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -175,6 +176,14 @@ void netplay_set_free_camera(int on, int invertY);
 /* Mouse motion for the free camera. Returns 1 when the free camera stood in for the game's in the last view and took
  * it: the mouse then presses no C button. */
 int netplay_free_camera_motion(int dx, int dy, int sensitivity);
+/* VR (vrview.h, docs/vr.md). On, this machine's view is the headset's: first person, built where the head looks.
+   head is the head's pose for the next game frames, eyes the headset's eyes. Call it before netplay_frame. Off (0)
+   turns it off; head and eyes may then be NULL. */
+void netplay_set_vr(int on, const g64_vr_pose *head, const g64_vr_eye eyes[2]);
+/* The head orientation the latest view was built with (the identity where the game's camera stayed), and the game's
+   own field of view in degrees. Returns 1 while VR is on. */
+int netplay_vr_built(g64_vr_quat *build, float *gameFov);
+
 /* For tests: the file name of a picture of the window that G64_TEST_SHOTS asks for now, once, or NULL. */
 const char *netplay_test_shot(void);
 /* The tip that the local player reads, as of the last netplay_frame: the number of lines on its page (0 when the

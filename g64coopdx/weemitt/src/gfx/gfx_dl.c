@@ -137,7 +137,31 @@ static struct {
     u32 texFrom[8];
     u32 texTo[8];
     int outline;        /* g64coopdx: the triangles belong to a start screen bar, outlined in black (G_NOOP, below) */
+    /* g64coopdx: an eye's picture (gfx_dl_set_eye). proj is then the eye's projection, and these keep the game's. */
+    float gameProj[16]; /* the projection as the game's commands made it; proj when no eye is set */
+    float loadedP[16];  /* the latest projection loaded (G_MTX_LOAD): the game's perspective */
+    float gameInv[16];  /* the inverse of gameProj, when gameInvValid */
+    int gameInvValid;
+    int eyeKind;        /* EYE_ below: what the eye made of the latest projection */
 } rsp;
+
+/* g64coopdx: what an eye makes of a projection (eye_projection). */
+#define EYE_PANEL 0     /* the screen's parts: on the head-locked panel */
+#define EYE_SCENE 1     /* the scene: the eye's view and projection */
+#define EYE_HEAD 2      /* a view from the camera's own place (the fades): the eye's projection, held to the head */
+
+/* g64coopdx: the eye whose picture is drawn now, if any. */
+static struct {
+    int on;
+    GfxEye e;
+} eye;
+
+/* How screen_vertex places a rectangle's corners in an eye's picture. */
+#define SCREEN_PANEL 0  /* on the panel */
+#define SCREEN_EYE 1    /* the corners are the eye's own pixels: a 3D sprite moved into the eye, or a fill of the
+                           whole screen, which covers the eye */
+#define SCREEN_SKY 2    /* far away, where the game's own view would show it: a backdrop */
+static int screenMap;
 
 /* ---- Addresses and memory. */
 
@@ -233,6 +257,189 @@ static u32 next_use(u32 pc) {
     return 0;
 }
 
+/* g64coopdx: the eye's projection, with the depth terms of the game's perspective p: the depth, the fog and the
+   sprites' depth stay as the game made them. */
+static void eye_frustum(const float *p, float *e) {
+    float s = -p[11];
+    float w = eye.e.tanRight - eye.e.tanLeft;
+    float h = eye.e.tanUp - eye.e.tanDown;
+
+    memset(e, 0, 16 * sizeof(float));
+    e[0] = s * 2.0f / w;
+    e[5] = s * 2.0f / h;
+    e[8] = s * (eye.e.tanRight + eye.e.tanLeft) / w;
+    e[9] = s * (eye.e.tanUp + eye.e.tanDown) / h;
+    e[10] = p[10];
+    e[11] = p[11];
+    e[14] = p[14];
+    e[15] = p[15];
+}
+
+/* g64coopdx: an eye's picture replaces the projection the game just made (rsp.gameProj). The game's SetupViewing loads
+   its perspective and multiplies the camera's view into it: the eye then has the camera's view, the eye's view from
+   the camera and the eye's projection. ClearViewing multiplies a view from the camera's own place: its parts (the
+   fades) stay before the head. Any other projection draws the screen's parts: on the panel. mul is 1 for a
+   G_MTX_MUL, whose matrix is m. */
+static void eye_projection(int mul, const float *m) {
+    const float *p = rsp.loadedP;
+    float e[16];
+    float t[16];
+
+    if (mul && p[11] != 0.0f && p[3] == 0.0f && p[7] == 0.0f) {
+        eye_frustum(p, e);
+        if ((fabsf(rsp.gameProj[12] - p[12]) + fabsf(rsp.gameProj[13] - p[13]) + fabsf(rsp.gameProj[14] - p[14]))
+            > 0.01f) {
+            mat_mul(t, m, eye.e.view);
+            mat_mul(rsp.proj, t, e);
+            rsp.eyeKind = EYE_SCENE;
+        } else {
+            mat_mul(rsp.proj, m, e);
+            rsp.eyeKind = EYE_HEAD;
+        }
+        return;
+    }
+    mat_mul(rsp.proj, rsp.gameProj, eye.e.panel);
+    rsp.eyeKind = EYE_PANEL;
+}
+
+void gfx_dl_set_eye(const GfxEye *e) {
+    eye.on = e != NULL;
+    if (e != NULL) {
+        eye.e = *e;
+    }
+}
+
+/* r = a * b for a row vector. */
+static void vec_mul(float *r, const float *a, const float *m) {
+    int k;
+
+    for (k = 0; k < 4; k++) {
+        r[k] = a[0] * m[k] + a[1] * m[4 + k] + a[2] * m[8 + k] + a[3] * m[12 + k];
+    }
+}
+
+/* The inverse of a 4x4 matrix, by Gauss-Jordan elimination. Returns 0 when it has none. */
+static int mat_inverse(float *r, const float *m) {
+    float a[4][8];
+    int i;
+    int j;
+    int k;
+
+    for (i = 0; i < 4; i++) {
+        for (j = 0; j < 4; j++) {
+            a[i][j] = m[i * 4 + j];
+            a[i][4 + j] = i == j ? 1.0f : 0.0f;
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        int best = i;
+        float piv;
+
+        for (k = i + 1; k < 4; k++) {
+            if (fabsf(a[k][i]) > fabsf(a[best][i])) {
+                best = k;
+            }
+        }
+        if (fabsf(a[best][i]) < 1e-12f) {
+            return 0;
+        }
+        for (j = 0; j < 8; j++) {
+            float x = a[i][j];
+            a[i][j] = a[best][j];
+            a[best][j] = x;
+        }
+        piv = a[i][i];
+        for (j = 0; j < 8; j++) {
+            a[i][j] /= piv;
+        }
+        for (k = 0; k < 4; k++) {
+            float f = a[k][i];
+            if (k != i && f != 0.0f) {
+                for (j = 0; j < 8; j++) {
+                    a[k][j] -= f * a[i][j];
+                }
+            }
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        for (j = 0; j < 4; j++) {
+            r[i * 4 + j] = a[i][4 + j];
+        }
+    }
+    return 1;
+}
+
+/* g64coopdx: a 3D sprite that the game placed on its screen (r: left, top, right, bottom in pixels; z its depth in
+   clip space), moved into the eye's picture. The game's PrintSprite sizes a sprite by its distance times the field of
+   view, not by the field of view's tangent. Its size here is the one it has at the game's own field of view
+   (GfxEye.gameFov). Returns 0 when the eye can't see it. */
+static int sprite_to_eye(float *r, float z, float *zEye) {
+    const float *p = rsp.loadedP;
+    float ndc[4];
+    float world[4];
+    float clip[4];
+    float game[4];
+    float wideFov;
+    float tanOwn;
+    float k;
+    float sx;
+    float sy;
+    float cx;
+    float cy;
+    float hx;
+    float hy;
+
+    if (!rsp.gameInvValid) {
+        if (!mat_inverse(rsp.gameInv, rsp.gameProj)) {
+            return 0;
+        }
+        rsp.gameInvValid = 1;
+    }
+    if (rsp.vpScale[0] == 0.0f || rsp.vpScale[1] == 0.0f || p[5] == 0.0f || eye.e.gameFov <= 0.0f) {
+        return 0;
+    }
+    ndc[0] = ((r[0] + r[2]) * 0.5f - rsp.vpTrans[0]) / rsp.vpScale[0];
+    ndc[1] = (rsp.vpTrans[1] - (r[1] + r[3]) * 0.5f) / rsp.vpScale[1];
+    ndc[2] = z;
+    ndc[3] = 1.0f;
+    vec_mul(world, ndc, rsp.gameInv);
+    if (fabsf(world[3]) < 1e-9f) {
+        return 0;
+    }
+    world[0] /= world[3];
+    world[1] /= world[3];
+    world[2] /= world[3];
+    world[3] = 1.0f;
+    vec_mul(game, world, rsp.gameProj);
+    vec_mul(clip, world, rsp.proj);
+    if (clip[3] <= 1e-4f || game[3] <= 1e-4f) {
+        return 0;
+    }
+    /* The sprite's half size in world units, at the game's own field of view. */
+    wideFov = 2.0f * atanf(-p[11] / p[5]);
+    tanOwn = tanf(eye.e.gameFov * 3.14159265f / 360.0f);
+    k = game[3] * (wideFov * 180.0f / 3.14159265f / eye.e.gameFov) * tanOwn / -p[11];
+    sx = (r[2] - r[0]) * 0.5f / rsp.vpScale[0] * k * 4.0f / 3.0f;
+    sy = (r[3] - r[1]) * 0.5f / rsp.vpScale[1] * k;
+    /* Its middle and half size in the eye's clip space, then in the eye's pixels of a 320x240 screen. */
+    cx = clip[0] / clip[3];
+    cy = clip[1] / clip[3];
+    hx = sx * -p[11] * 2.0f / (eye.e.tanRight - eye.e.tanLeft) / clip[3];
+    hy = sy * -p[11] * 2.0f / (eye.e.tanUp - eye.e.tanDown) / clip[3];
+    r[0] = (cx - hx + 1.0f) * (SCREEN_W / 2);
+    r[2] = (cx + hx + 1.0f) * (SCREEN_W / 2);
+    r[1] = (1.0f - (cy + hy)) * (SCREEN_H / 2);
+    r[3] = (1.0f - (cy - hy)) * (SCREEN_H / 2);
+    *zEye = clip[2] / clip[3];
+    return 1;
+}
+
+/* g64coopdx: how the eye shows a rectangle of the screen: a fill of the whole screen covers the eye; the rest goes on
+   the panel. */
+static int screen_map_for(float x0, float y0, float x1, float y1) {
+    return x0 <= 0.0f && y0 <= 0.0f && x1 >= SCREEN_W && y1 >= SCREEN_H ? SCREEN_EYE : SCREEN_PANEL;
+}
+
 static void matrix(u32 w0, u32 w1) {
     u32 flags = (w0 >> 16) & 0xFF;
     float m[16];
@@ -264,17 +471,24 @@ static void matrix(u32 w0, u32 w1) {
     if (flags & G_MTX_PROJECTION) {
         if (flags & G_MTX_LOAD) {
             memcpy(rsp.proj, m, sizeof(m));
+            memcpy(rsp.loadedP, m, sizeof(m));
         } else {
-            mat_mul(r, m, rsp.proj);
+            mat_mul(r, m, rsp.gameProj);
             /* The game's SetupViewing loads the perspective and multiplies the camera's view matrix into it. Its
                ClearViewing does the same with a view from the origin, which leaves the last row as it was. */
             if (!rsp.dry
-                && (fabsf(r[12] - rsp.proj[12]) + fabsf(r[13] - rsp.proj[13]) + fabsf(r[14] - rsp.proj[14])) > 0.01f) {
+                && (fabsf(r[12] - rsp.gameProj[12]) + fabsf(r[13] - rsp.gameProj[13]) + fabsf(r[14] - rsp.gameProj[14]))
+                       > 0.01f) {
                 memcpy(gfxScene.vp, r, sizeof(r));
                 gfxScene.valid = 1;
                 scenePending = 1;
             }
             memcpy(rsp.proj, r, sizeof(r));
+        }
+        memcpy(rsp.gameProj, rsp.proj, sizeof(rsp.proj));
+        rsp.gameInvValid = 0;
+        if (eye.on && !rsp.dry && !rsp.host) {
+            eye_projection(!(flags & G_MTX_LOAD), m);
         }
         rsp.projRec = rec;
     } else {
@@ -636,6 +850,27 @@ static void screen_vertex(GfxVertex *v, float x, float y, float z, float s, floa
     v->y = 1.0f - y / (SCREEN_H / 2);
     v->z = z;
     v->w = 1.0f;
+    if (eye.on && screenMap != SCREEN_EYE) {
+        /* g64coopdx: the corner in the eye's clip space (gfx_dl_set_eye). The panel keeps the depth; a backdrop lies
+           far away along the way the game's own view would show it, and keeps its depth too. */
+        float n[4] = {x / (SCREEN_W / 2) - 1.0f, 1.0f - y / (SCREEN_H / 2), z, 1.0f};
+        float c[4];
+        const float *m = eye.e.panel;
+        int k;
+
+        if (screenMap == SCREEN_SKY) {
+            m = eye.e.sky;
+            n[2] = 1.0f;
+        }
+        for (k = 0; k < 4; k++) {
+            c[k] = m[k] * n[0] + m[4 + k] * n[1] + m[8 + k] * n[2] + m[12 + k] * n[3];
+        }
+        v->x = c[0];
+        v->y = c[1];
+        v->w = c[3];
+        z = z < -0.9999f ? -0.9999f : z > 0.9999f ? 0.9999f : z;
+        v->z = screenMap == SCREEN_SKY ? z * c[3] : c[2];
+    }
     v->r = shade[0];
     v->g = shade[1];
     v->b = shade[2];
@@ -720,9 +955,11 @@ static void fill_rect(float ulx, float uly, float lrx, float lry) {
         {
             int wide = stretch_to_frame(&ulx, &lrx);
 
+            screenMap = screen_map_for(ulx, uly, lrx, lry);
             if (gfx_prepare(GFX_PRIM_FILL, 0, NULL, NULL, wide)) {
                 quad(ulx, uly, lrx, lry, -1.0f, noTex, col);
             }
+            screenMap = SCREEN_PANEL;
         }
         return;
     }
@@ -732,9 +969,11 @@ static void fill_rect(float ulx, float uly, float lrx, float lry) {
         float x1 = lrx + 1.0f;
         int wide = !(gfxRdp.otherL & RM_ZS_PRIM) ? stretch_to_frame(&ulx, &x1) : view_is_wide();
 
+        screenMap = screen_map_for(ulx, uly, x1, lry + 1.0f);
         if (gfx_prepare(GFX_PRIM_RECT, 0, NULL, NULL, wide)) {
             quad(ulx, uly, x1, lry + 1.0f, rect_depth(), noTex, noShade);
         }
+        screenMap = SCREEN_PANEL;
     }
 }
 
@@ -782,7 +1021,7 @@ static void tex_rect(u32 w0, u32 w1, u32 h1, u32 h2, int flip) {
             rc[0] = ulx, rc[1] = uly, rc[2] = lrx, rc[3] = lry;
             if (gfxRdp.otherL & RM_ZS_PRIM) {
                 /* A 3D sprite: the game placed it with the latest camera. */
-                memcpy(view.vp, rsp.proj, sizeof(view.vp));
+                memcpy(view.vp, rsp.gameProj, sizeof(view.vp));
                 view.vpScale[0] = rsp.vpScale[0], view.vpScale[1] = rsp.vpScale[1];
                 view.vpTrans[0] = rsp.vpTrans[0], view.vpTrans[1] = rsp.vpTrans[1];
                 view.z = rect_depth();
@@ -802,8 +1041,34 @@ static void tex_rect(u32 w0, u32 w1, u32 h1, u32 h2, int flip) {
                          s, t, dsdx, dtdy, flip);
         return;
     }
+    if (rsp.dry) {
+        return;
+    }
+    /* g64coopdx: in an eye's picture a 3D sprite moves into the eye; other rectangles go on the panel. */
+    if (eye.on) {
+        float rc[4] = {ulx, uly, lrx, lry};
+
+        screenMap = screen_map_for(ulx, uly, lrx, lry);
+        if ((gfxRdp.otherL & RM_ZS_PRIM) && rsp.eyeKind == EYE_SCENE) {
+            if (!sprite_to_eye(rc, haveZ ? rectZ : rect_depth(), &rectZ)) {
+                return;
+            }
+            haveZ = 1;
+            screenMap = SCREEN_EYE;
+            /* The texture keeps its texels: the steps follow the new size. */
+            if (!flip) {
+                dsdx *= (lrx - ulx) / (rc[2] - rc[0]);
+                dtdy *= (lry - uly) / (rc[3] - rc[1]);
+            } else {
+                dsdx *= (lry - uly) / (rc[3] - rc[1]);
+                dtdy *= (lrx - ulx) / (rc[2] - rc[0]);
+            }
+            ulx = rc[0], uly = rc[1], lrx = rc[2], lry = rc[3];
+        }
+    }
     /* A 3D sprite lies in the widened view; other rectangles stay in the 4:3 area. */
-    if (rsp.dry || !gfx_prepare(GFX_PRIM_TEXRECT, tile, NULL, NULL, (gfxRdp.otherL & RM_ZS_PRIM) && view_is_wide())) {
+    if (!gfx_prepare(GFX_PRIM_TEXRECT, tile, NULL, NULL, (gfxRdp.otherL & RM_ZS_PRIM) && view_is_wide())) {
+        screenMap = SCREEN_PANEL;
         return;
     }
     if (!flip) {
@@ -823,6 +1088,7 @@ static void tex_rect(u32 w0, u32 w1, u32 h1, u32 h2, int flip) {
         st[3][0] = s + ds, st[3][1] = t;
     }
     quad(ulx, uly, lrx, lry, haveZ ? rectZ : rect_depth(), st, noShade);
+    screenMap = SCREEN_PANEL;
 }
 
 /* ---- Sprite2D microcode (backdrops). The microcode loads the image in strips and draws a texture rectangle for
@@ -915,9 +1181,12 @@ static void sprite_draw(u32 w1) {
     }
     /* A backdrop that fills the screen is stretched to the widened frame. */
     wide = stretch_to_frame(&x0, &x1);
+    /* g64coopdx: in an eye's picture a backdrop lies far away (SCREEN_SKY). */
+    screenMap = SCREEN_SKY;
     if (!rsp.dry && gfx_prepare(GFX_PRIM_TEXRECT, 0, &desc, &samp, wide)) {
         quad(x0, y0, x1, y1, -1.0f, st, noShade);
     }
+    screenMap = SCREEN_PANEL;
 }
 
 /* ---- Other RSP commands. */
@@ -1331,6 +1600,14 @@ void gfx_dl_begin_frame(void) {
     rsp.mvDepth = 0;
     mat_identity(rsp.mvStack[0]);
     mat_identity(rsp.proj);
+    mat_identity(rsp.gameProj);
+    mat_identity(rsp.loadedP);
+    rsp.gameInvValid = 0;
+    rsp.eyeKind = EYE_PANEL;
+    if (eye.on) {
+        memcpy(rsp.proj, eye.e.panel, sizeof(rsp.proj));
+    }
+    screenMap = SCREEN_PANEL;
     rsp.mvpValid = 0;
     memset(rsp.vtx, 0, sizeof(rsp.vtx));
     for (i = 0; i < NUM_VERTICES; i++) {
