@@ -44,6 +44,7 @@ Glover (USA). The game has no game data of its own. Everything comes from your R
 | _[Extra game modes](Extra-game-modes.md)_ | The modes in the `-mods` download |
 | _[The level editor](The-level-editor.md)_ | The Forge: edit a level while it runs, with friends |
 | _[Making packs](Making-packs.md)_ | Your own levels and modes as packs |
+| _[VR](VR.md)_ | Play in a headset, in first person |
 | _[Problems and reports](Problems-and-reports.md)_ | Desyncs, logs, and how to report a problem |
 
 ---

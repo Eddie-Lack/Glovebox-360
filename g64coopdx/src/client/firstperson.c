@@ -144,9 +144,14 @@ int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t fra
             look[i] = eye[i] + dir[i] * 100.0f;
     } else {
         float target = g->standY + G64_FP_STEADY_HEIGHT, yaw, pitch;
-        if (!f->haveEyeY || fabsf(target - f->eyeY) > 80.0f) {
+        if (!f->haveEyeY || fabsf(target - f->eyeY) > G64_FP_EYE_JUMP) {
             f->eyeY = target;
             f->haveEyeY = 1;
+        } else if (step == 1 && f->vr) {
+            /* VR: a low-pass by time, the same at every game frame rate. The bobbing of a walk and of L-mashing is
+               smoothed; a jump still lifts the eye. */
+            float dt = f->stepSeconds > 0.0f ? f->stepSeconds : 0.05f;
+            f->eyeY += (target - f->eyeY) * (1.0f - expf(-dt / G64_FP_VR_EYE_TAU));
         } else if (step == 1) {
             /* L-mashing lifts the glove 19 and drops it again every few frames: the eye follows smoothly. */
             f->eyeY += (target - f->eyeY) * 0.3f;
@@ -183,11 +188,54 @@ static int8_t clamp_axis(float v) {
     return (int8_t)(r < -80 ? -80 : r > 80 ? 80 : r);
 }
 
+/* VR: the stick and the d-pad walk the way they point, from where the head looks: up ahead, right to the right, down
+   back toward the player. Nothing here turns the heading: the right stick does (g64_fp_turn). C-left and C-right
+   reach the game. */
+static void fp_input_vr(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y) {
+    int sx = *x, sy = *y;
+    float dir, mag, angle;
+    if (sx == 0 && sy == 0 && (*buttons & 0x0F00)) {
+        if (*buttons & 0x0800)
+            sy = 79;
+        else if (*buttons & 0x0400)
+            sy = -79;
+        if (*buttons & 0x0200)
+            sx = -79;
+        else if (*buttons & 0x0100)
+            sx = 79;
+    }
+    *buttons = (uint16_t)(*buttons & ~0x0F00);
+    if (sx > -G64_FP_DEAD && sx < G64_FP_DEAD && sy > -G64_FP_DEAD && sy < G64_FP_DEAD) {
+        *x = *y = 0;
+        return;
+    }
+    mag = sqrtf((float)(sx * sx + sy * sy));
+    if (mag > 80.0f)
+        mag = 80.0f;
+    /* The stick's angle from up, to the right positive; the yaw falls to the right. */
+    dir = f->heading + f->headYaw - atan2f((float)sx, (float)sy);
+    if (f->mode == G64_FP_STEADY && f->reversed)
+        dir += PI_F;
+    angle = f->gameYaw - dir;
+    *x = clamp_axis(mag * sinf(angle));
+    *y = clamp_axis(mag * cosf(angle));
+}
+
+void g64_fp_turn(g64_firstperson *f, float radians) {
+    if (!f->active)
+        return;
+    f->heading = g64_fp_wrap(f->heading + radians);
+}
+
 void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y) {
     int sx, sy;
     float dir, mag, angle;
     if (!f->active)
         return;
+    if (f->vr) {
+        fp_input_vr(f, buttons, x, y);
+        return;
+    }
     /* C-right turns right: the yaw falls, as the game's stick to the right turns the glove. */
     if (*buttons & 0x0001)
         f->heading -= G64_FP_C_TURN;

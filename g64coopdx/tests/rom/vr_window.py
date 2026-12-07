@@ -16,6 +16,19 @@ A game alone in Atlantis 1 (level 10), three times, with no input:
 
 The three games must give the same hash at frame 300: the head turns only this machine's picture.
 
+Then the controllers (G64_VR_TEST_PAD feeds them through the same mapping as a headset's, src/client/vrinput.h), with
+--vr-test and the test head held ahead (G64_VR_TEST_HEAD=0,0):
+
+4. A, the left stick up and the right trigger from the controllers give the same hash as A, the stick up and Z from
+   the window's pad (G64_TEST_INPUT). Both differ from a game with no input: the glove jumped and walked.
+5. A snap turn to the right before the walk makes the glove walk another way: the hash differs. A snap to the right
+   and one back to the left give the walk's hash again.
+6. The menu button held 2 seconds recenters (the log says so) and sends no Start: the hash is the one with no input.
+
+Then the sky: Pirates 1 (level 20) with the test head held at 2.6 radians to the left and 0.4 up. The backdrop lies on a
+cylinder round the head (docs/vr.md, "The sky"): its clouds reach the eye's left edge. Where only the game's own view
+showed it, that edge was one flat color.
+
     tests/rom/vr_window.py --exe weemitt/build/studio64/weemitt-studio [--keep]
 
 It needs the ROM and Xvfb, and skips without them. The pictures are the program's own (G64_TEST_SHOTS). Their folder is
@@ -114,7 +127,7 @@ def busy(picture):
     return (sum((v - mean) ** 2 for v in values) / len(values)) ** 0.5
 
 
-def run(args, work, display, name, env, extra, frames):
+def run(args, work, display, name, env, extra, frames, level=10):
     """A game alone in level 10. Returns its hash at frame 300 and the pictures of the frames (paths), or None."""
     port = free_port(socket.SOCK_DGRAM)
     shots = os.path.join(work, name + "-")
@@ -122,7 +135,7 @@ def run(args, work, display, name, env, extra, frames):
     if frames:
         env["G64_TEST_SHOTS"] = shots + ":" + ",".join(str(f) for f in frames)
     program = Program(args, work, name, display, env,
-                      ["--host", str(port), "--start-alone", "--start-level", "10"] + extra)
+                      ["--host", str(port), "--start-alone", "--start-level", str(level)] + extra)
     try:
         m = program.wait_for(r"test hash: host frame 300: ([0-9a-f]+)", 120)
         paths = ["%s%05d.png" % (shots, f) for f in frames]
@@ -206,6 +219,50 @@ def checks(args, work, display):
     ok &= check(all(abs(dx) <= 1 and abs(dy) <= 1 for dx, dy in moves),
                 "with the head held for the draw, the picture stays while the views' head turns fast (%s)"
                 % ", ".join("%d %d" % (dx * 2, dy * 2) for dx, dy in moves))
+    ok &= controllers(args, work, display)
+    ok &= sky(args, work, display)
+    return ok
+
+
+def sky(args, work, display):
+    _, shots = run(args, work, display, "sky", {"G64_VR_TEST_HEAD": "2.6,0.4"}, ["--vr-test"], [200], level=20)
+    if not check(shots is not None, "Pirates 1 gives its picture"):
+        return False
+    left = eye(read_png(shots[0])[2], 0)
+    values = [left[y][x] for y in range(120, 300) for x in range(0, 100)]
+    mean = sum(values) / len(values)
+    spread = (sum((v - mean) ** 2 for v in values) / len(values)) ** 0.5
+    return check(spread > 5, "the sky's clouds reach the eye's left edge, outside the game's own view (spread %.1f)"
+                 % spread)
+
+
+def controllers(args, work, display):
+    ok = True
+    still = {"G64_VR_TEST_HEAD": "0,0"}
+    walk = "100-104:A:0:0:0:0:0:0:0:0;120-200:-:0:1:0:0:0:0:0:0;210-214:-:0:0:0:0:0:1:0:0"
+    none, _ = run(args, work, display, "none", still, ["--vr-test"], [])
+    pad, _ = run(args, work, display, "pad", dict(still, G64_TEST_INPUT="100-104:8000:0:0;120-200:0:0:80;210-214:2000:0:0"),
+                 ["--vr-test"], [])
+    vr, _ = run(args, work, display, "vrpad", dict(still, G64_VR_TEST_PAD=walk), ["--vr-test"], [])
+    ok &= check(none is not None and pad is not None and vr is not None, "the controller games give their hashes")
+    if not ok:
+        return False
+    ok &= check(vr == pad, "A, the left stick and the right trigger give the hash of A, the stick and Z (%s, %s)"
+                % (vr, pad))
+    ok &= check(vr != none, "the controllers moved the glove: the hash differs from no input (%s, %s)" % (vr, none))
+    snap, _ = run(args, work, display, "snap", dict(still, G64_VR_TEST_PAD="60-62:-:0:0:1:0:0:0:0:0;" + walk),
+                  ["--vr-test"], [])
+    back, _ = run(args, work, display, "back", dict(still, G64_VR_TEST_PAD="60-62:-:0:0:1:0:0:0:0:0;"
+                                                    "70-72:-:0:0:-1:0:0:0:0:0;" + walk), ["--vr-test"], [])
+    ok &= check(snap is not None and snap != vr, "a snap turn first makes the glove walk another way (%s, %s)"
+                % (snap, vr))
+    ok &= check(back == vr, "a snap right and one left give the walk's hash again (%s, %s)" % (back, vr))
+    program_out = os.path.join(work, "menu.out")
+    held, _ = run(args, work, display, "menu", dict(still, G64_VR_TEST_PAD="100-140:M:0:0:0:0:0:0:0:0"),
+                  ["--vr-test"], [])
+    text = open(program_out).read() if os.path.exists(program_out) else ""
+    ok &= check("vr: recentered (the menu button held)" in text, "the menu button held 2 seconds recenters")
+    ok &= check(held == none, "it sends no Start: the hash is the one with no input (%s, %s)" % (held, none))
     return ok
 
 

@@ -6,9 +6,12 @@ A game alone in Atlantis 1 (level 10), with no input:
 1. Without VR. Its hash at frame 300 is the one the others must give.
 2. With --vr and no runtime (XR_RUNTIME_JSON names a file that isn't there). The log says which step failed and that
    the game is drawn flat. The game runs, and its hash is the same.
-3. With --vr under Monado: monado-service with its simulated headset (SIMULATED_ENABLE) and its null compositor
-   (XRT_COMPOSITOR_NULL), which needs no display and no headset. The log names the runtime, the system, the OpenGL
-   extension, the swapchains and the reference space. The session runs and frames are submitted, with no failed step.
+3. With --vr under Monado: monado-service with its simulated headset (SIMULATED_ENABLE), two simulated simple
+   controllers (SIMULATED_LEFT and SIMULATED_RIGHT) and its null compositor (XRT_COMPOSITOR_NULL), which needs no
+   display and no headset. The log names the runtime, the system, the OpenGL extension, the swapchains and the
+   reference space. The session runs and frames are submitted, with no failed step. The controllers' action set is
+   attached, the runtime takes the bindings of every profile, and it binds both hands to the simple controller's
+   profile. The simulated controllers press nothing: vr_window.py feeds the mapping instead.
    The window's mirror shows the level in both eyes, and the eyes differ. The hash is the same.
 4. With --vr under Monado, the service is stopped after 100 frames. The session ends, the log says the game is drawn
    flat, and the game goes on to the same hash. The window then shows one flat picture, not two eyes.
@@ -51,10 +54,10 @@ def monado_runtime():
 class Monado:
     """monado-service with the simulated headset and the null compositor, in its own runtime folder."""
 
-    def __init__(self, work, name):
+    def __init__(self, work, name, extra=None):
         self.dir = os.path.join(work, name + "-xdg")
         os.makedirs(self.dir, mode=0o700, exist_ok=True)
-        env = dict(os.environ, XDG_RUNTIME_DIR=self.dir, XRT_COMPOSITOR_NULL="1", SIMULATED_ENABLE="1")
+        env = dict(os.environ, XDG_RUNTIME_DIR=self.dir, XRT_COMPOSITOR_NULL="1", SIMULATED_ENABLE="1", **(extra or {}))
         self.out = open(os.path.join(work, name + "-monado.out"), "w")
         # The service quits when its standard input closes or fails: it gets a pipe that stays open.
         self.proc = subprocess.Popen(["monado-service"], env=env, stdin=subprocess.PIPE, stdout=self.out,
@@ -164,7 +167,8 @@ def checks(args, work, display):
             "no Monado runtime manifest" if runtime is None else "no OpenXR loader (libopenxr_loader.so.1)"))
         return ok
 
-    monado = Monado(work, "xr")
+    # The simulated headset with two simulated simple controllers: the runtime binds the khr/simple_controller profile.
+    monado = Monado(work, "xr", {"SIMULATED_LEFT": "simple", "SIMULATED_RIGHT": "simple"})
     try:
         ok &= check(monado.ready, "monado-service runs with the simulated headset")
         if not monado.ready:
@@ -186,6 +190,12 @@ def checks(args, work, display):
     ok &= check(has(text, r"vr: 100 frames submitted"), "frames are submitted (100 or more)")
     ok &= check(not has(text, r"vr: OpenXR: .* failed|drawn flat"), "no step failed, also at the program's end")
     ok &= check(xr == flat, "with the headset, the hash at frame 300 is the same (%s, %s)" % (flat, xr))
+    ok &= check(has(text, r"vr: controllers: actions ready"), "the controllers' actions are made and attached")
+    ok &= check(not has(text, r"vr: controllers: .*(failed|refused|xrSyncActions)"),
+                "the runtime takes every profile's bindings, and the actions sync")
+    ok &= check(has(text, r"vr: controllers: /user/hand/left: /interaction_profiles/khr/simple_controller") and
+                has(text, r"vr: controllers: /user/hand/right: /interaction_profiles/khr/simple_controller"),
+                "the runtime binds the simulated controllers to the simple controller's profile")
     if shots:
         w, h, rows = read_png(shots[0])
         left, right = eye(rows, 0), eye(rows, 1)

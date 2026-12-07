@@ -6,6 +6,28 @@
 
 #define PI_F 3.14159265f
 
+static float unitsPerMeter = G64_VR_UNITS_PER_METER;
+
+void g64_vr_set_units_per_meter(float units) {
+    unitsPerMeter = units < 1.0f ? 1.0f : units > 1000.0f ? 1000.0f : units;
+}
+
+float g64_vr_units_per_meter(void) {
+    return unitsPerMeter;
+}
+
+float g64_vr_scale_units(int scale) {
+    /* The eye stands 23 units over the floor: 0.6 m, 1.64 m and 2.3 m. */
+    switch (scale) {
+    case G64_VR_SCALE_SMALL:
+        return 23.0f / 0.6f;
+    case G64_VR_SCALE_TALL:
+        return 10.0f;
+    default:
+        return G64_VR_UNITS_PER_METER;
+    }
+}
+
 g64_vr_quat g64_vr_quat_identity(void) {
     g64_vr_quat q = {0.0f, 0.0f, 0.0f, 1.0f};
     return q;
@@ -232,7 +254,7 @@ void g64_vr_eye_view(g64_vr_quat build, const g64_vr_pose *head, const g64_vr_ey
     g64_vr_quat_rotate(g64_vr_quat_normalize(head->orientation), eye->pose.position, off);
     for (k = 0; k < 3; k++)
         world.position[k] = head->position[k] + off[k];
-    g64_vr_pose_matrix(&world, G64_VR_UNITS_PER_METER, view);
+    g64_vr_pose_matrix(&world, unitsPerMeter, view);
     /* The game's camera is that frame turned by the build orientation. */
     quat_matrix(g64_vr_quat_normalize(build), rot);
     g64_vr_mat_mul(out, view, rot);
@@ -240,7 +262,7 @@ void g64_vr_eye_view(g64_vr_quat build, const g64_vr_pose *head, const g64_vr_ey
 
 void g64_vr_eye_draw_make(g64_vr_quat build, const g64_vr_pose *head, const g64_vr_eye *eye, float gameFov,
                           g64_vr_eye_draw *out) {
-    const float a = G64_VR_PANEL_TAN_X, b = G64_VR_PANEL_TAN_Y, d = G64_VR_PANEL_DIST * G64_VR_UNITS_PER_METER;
+    const float a = G64_VR_PANEL_TAN_X, b = G64_VR_PANEL_TAN_Y, d = G64_VR_PANEL_DIST * unitsPerMeter;
     float e[16], h[16], k[16], p[16], ip[16], ed[16];
     int r;
 
@@ -252,7 +274,7 @@ void g64_vr_eye_draw_make(g64_vr_quat build, const g64_vr_pose *head, const g64_
 
     /* The panel stands in the head's space: K takes the head's space to the eye's clip space. */
     g64_vr_projection(&eye->fov, 1.0f, 10000.0f, e);
-    g64_vr_pose_matrix(&eye->pose, G64_VR_UNITS_PER_METER, h);
+    g64_vr_pose_matrix(&eye->pose, unitsPerMeter, h);
     g64_vr_mat_mul(k, e, h);
     /* A point of the game's clip space (x, y, z, w) stands at (a d x, b d y, -d w, w) on the panel. Its depth keeps
        z / w: the eye's w is d w there, and z becomes d z. */
@@ -272,6 +294,28 @@ void g64_vr_eye_draw_make(g64_vr_quat build, const g64_vr_pose *head, const g64_
         memset(ip, 0, sizeof ip);
     g64_vr_mat_mul(ed, e, out->view);
     g64_vr_mat_mul(out->sky, ed, ip);
+
+    /* The sky's cylinder: a direction in the camera's level frame is turned by the build's pitch into the camera's
+       frame, then seen by the eye. */
+    {
+        float yaw, pitch, pm[16];
+        g64_vr_yaw_pitch(g64_vr_quat_normalize(build), &yaw, &pitch);
+        out->skyPitch = pitch;
+        quat_matrix(g64_vr_quat_axis(1.0f, 0.0f, 0.0f, -pitch), pm);
+        g64_vr_mat_mul(out->skyYaw, ed, pm);
+    }
+}
+
+void g64_vr_sky_direction(float x, float y, float pixelsPerRadian, float gameFov, float pitch, float dir[3]) {
+    float yaw = (x - 160.0f) / (pixelsPerRadian > 1e-3f ? pixelsPerRadian : 1e-3f);
+    float up = atanf((1.0f - y / 120.0f) * tanf(gameFov * PI_F / 360.0f)) + pitch;
+    if (up > 1.55f)
+        up = 1.55f;
+    if (up < -1.55f)
+        up = -1.55f;
+    dir[0] = sinf(yaw) * cosf(up);
+    dir[1] = sinf(up);
+    dir[2] = -cosf(yaw) * cosf(up);
 }
 
 void g64_vr_center_make(const g64_vr_pose *raw, g64_vr_pose *center) {

@@ -107,6 +107,14 @@ typedef struct GfxEye {
     float sky[16];   /* the game's screen at its own field of view, far away, to the eye's clip space: the backdrops */
     float tanLeft, tanRight, tanUp, tanDown; /* the eye's field of view; left and down are negative */
     float gameFov;   /* the game's own vertical field of view in degrees, before the view was widened */
+    /* The sky's cylinder (g64coopdx's docs/vr.md, "The sky"). With skyPerRad above 0, a backdrop lies on a cylinder
+       round the head: its screen x is a yaw, skyPerRad pixels for each radian. A backdrop skyPeriod pixels wide is
+       repeated all round. skyYaw takes a direction in the game's camera's level frame to the eye's clip space;
+       skyPitch is that camera's pitch. With skyPerRad 0, a backdrop lies far away where the game's view shows it. */
+    float skyYaw[16];
+    float skyPitch;
+    float skyPerRad;
+    float skyPeriod;
 } GfxEye;
 
 /* Draws the frame once for each eye, eyeW x eyeH pixels, into the color of fbos[0] and fbos[1] (framebuffers of the

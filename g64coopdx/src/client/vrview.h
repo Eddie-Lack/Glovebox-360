@@ -17,8 +17,15 @@
 #ifndef G64_VRVIEW_H
 #define G64_VRVIEW_H
 
-/* The game's units in one meter. A placeholder: step 3 of the VR mode sets the world's scale. */
-#define G64_VR_UNITS_PER_METER 10.0f
+/* The game's units in one meter, by default: the world's scale. A glove stands with its middle 13 units over a floor
+   (weemitt's docs/host-world.md), and the first-person eye is 10 units higher (G64_FP_STEADY_HEIGHT): 23 units. At 14
+   units a meter the eye feels 1.64 m high, as a person's. g64_vr_set_units_per_meter changes it. */
+#define G64_VR_UNITS_PER_METER 14.0f
+/* The menu's scales (VR SCALE): SMALL (the eye feels 0.6 m high), HUMAN (1.64 m) and TALL (2.3 m). */
+#define G64_VR_SCALE_SMALL 0
+#define G64_VR_SCALE_HUMAN 1
+#define G64_VR_SCALE_TALL 2
+#define G64_VR_SCALES 3
 /* The margin around both eyes' fields of view that the game's camera covers, in radians: the head may turn this much
    between two game frames before the picture's edges miss parts of the scene. */
 #define G64_VR_MARGIN 0.18f
@@ -52,8 +59,18 @@ typedef struct {
     float view[16];  /* the eye's view from the game's camera, in game units */
     float panel[16]; /* the game's screen (its clip space) on the head-locked panel, to the eye's clip space */
     float sky[16];   /* the game's screen at its own field of view, far away, to the eye's clip space */
+    float skyYaw[16]; /* a direction in the game's camera turned back by its pitch (its yaw alone, level) to the eye's
+                         clip space: the sky's cylinder */
+    float skyPitch;  /* the game's camera's pitch at build time, radians, up positive */
     float tanLeft, tanRight, tanUp, tanDown;
 } g64_vr_eye_draw;
+
+/* The world's scale: the game's units in one meter (G64_VR_UNITS_PER_METER at first). Values outside 1 to 1000 are
+   clamped. */
+void g64_vr_set_units_per_meter(float units);
+float g64_vr_units_per_meter(void);
+/* The units per meter of a menu scale (G64_VR_SCALE_SMALL and the others). */
+float g64_vr_scale_units(int scale);
 
 g64_vr_quat g64_vr_quat_identity(void);
 g64_vr_quat g64_vr_quat_mul(g64_vr_quat a, g64_vr_quat b);
@@ -90,6 +107,13 @@ void g64_vr_eye_view(g64_vr_quat build, const g64_vr_pose *head, const g64_vr_ey
    it). */
 void g64_vr_eye_draw_make(g64_vr_quat build, const g64_vr_pose *head, const g64_vr_eye *eye, float gameFov,
                           g64_vr_eye_draw *out);
+
+/* A backdrop's point on the sky's cylinder (docs/vr.md, "The sky"). The game scrolls a wrapping backdrop by
+   pixelsPerRadian for each radian its camera turns. A point (x, y) of the game's 320 x 240 screen lies at the yaw
+   (x - 160) / pixelsPerRadian to the right of the camera's way, and at the height the game's own projection (a
+   vertical field of view of gameFov degrees) gives y, plus the camera's pitch. Writes the direction in the camera's
+   level frame (x right, y up, -z ahead), for skyYaw. */
+void g64_vr_sky_direction(float x, float y, float pixelsPerRadian, float gameFov, float pitch, float dir[3]);
 
 /* The center of the head's space: where the game's camera looks ahead. g64_vr_center_make takes it from a head's pose
    in the runtime's space: the head's yaw and place, without its pitch and roll. g64_vr_center_apply gives a head's

@@ -183,6 +183,14 @@ void netplay_set_vr(int on, const g64_vr_pose *head, const g64_vr_eye eyes[2]);
 /* The head orientation the latest view was built with (the identity where the game's camera stayed), and the game's
    own field of view in degrees. Returns 1 while VR is on. */
 int netplay_vr_built(g64_vr_quat *build, float *gameFov);
+/* VR: how the latest view's wrapping backdrop scrolls (weemitt's G64VRSky): pixels of the game's screen for each
+   radian, and its width in pixels. Both 0 when it has none. */
+void netplay_vr_sky(float *perRad, float *period);
+/* VR: turns this machine's first-person heading by radians, positive to the left (the right stick's turn,
+   vrinput.h). Only the view and the stick's direction change; the game never sees the heading. */
+void netplay_vr_turn(float radians);
+/* The game frame the next netplay_frame runs (for tests that feed input by frame), or 0 without a game. */
+unsigned netplay_game_frame(void);
 
 /* For tests: the file name of a picture of the window that G64_TEST_SHOTS asks for now, once, or NULL. */
 const char *netplay_test_shot(void);

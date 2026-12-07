@@ -143,6 +143,9 @@ void settings_defaults(Settings *st) {
     st->mouseSensitivity = ML_SENS_DEFAULT;
     st->freeCamera = 1;
     st->invertY = 0;
+    st->vr = 0;
+    st->vrTurn = 0;
+    st->vrScale = 1;
     st->menuMusic = 1;
     st->volume = VOLUME_DEFAULT;
     st->musicVolume = 100;
@@ -417,6 +420,14 @@ void settings_load(Settings *st, const char *path) {
             st->freeCamera = atoi(val) != 0;
         } else if (!strcmp(key, "invert_y")) {
             st->invertY = atoi(val) != 0;
+        } else if (!strcmp(key, "vr")) {
+            st->vr = atoi(val) != 0;
+        } else if (!strcmp(key, "vr_turn")) {
+            st->vrTurn = atoi(val) != 0;
+        } else if (!strcmp(key, "vr_scale")) {
+            int v = atoi(val);
+
+            st->vrScale = v < 0 ? 0 : v > 2 ? 2 : v;
         } else if (!strcmp(key, "menu_music")) {
             int v = atoi(val);
 
@@ -527,6 +538,7 @@ int settings_save(const Settings *st, const char *path) {
     fprintf(f, "[play]\nmusic_volume=%d\neffects_volume=%d\nmenu_music=%d\nmute_unfocused=%d\nskip_intro=%d\ninfinite_lives=%d\ninfinite_health=%d\nunlock_all=%d\nlevel_select=%d\npause_cheats=%d\n",
             st->musicVolume, st->effectsVolume, st->menuMusic, st->muteUnfocused, st->skipIntro, st->infiniteLives, st->infiniteHealth,
             st->unlockAll, st->levelSelect, st->pauseCheats);
+    fprintf(f, "[vr]\nvr=%d\nvr_turn=%d\nvr_scale=%d\n", st->vr, st->vrTurn, st->vrScale);
     for (i = 0; i < IN_COUNT; i++) {
         fprintf(f, "key.%s=", inputNames[i]);
         for (s = 0; s < KEY_SLOTS; s++) {

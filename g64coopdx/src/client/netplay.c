@@ -72,6 +72,8 @@ int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 /* VR (vrview.h, weemitt's g64camera.c). */
 int G64SetVRView(int fov);
+int G64VRSky(float *perRad, float *period);
+int port_game_retraces(void);
 int G64PortalShut(int player);
 int G64PlayerHoldsBall(int player);
 int G64PlayerCameraZoom(int player, int *step, int order[3]);
@@ -310,6 +312,17 @@ int netplay_vr_built(g64_vr_quat *build, float *gameFov) {
     *build = vrBuilt;
     *gameFov = vrGameFov;
     return vrOn;
+}
+
+static float vrSkyPerRad, vrSkyPeriod;
+
+void netplay_vr_sky(float *perRad, float *period) {
+    *perRad = vrSkyPerRad;
+    *period = vrSkyPeriod;
+}
+
+void netplay_vr_turn(float radians) {
+    g64_fp_turn(&firstPerson, radians);
 }
 /* The Forge's edit mode (below, before netplay_frame). */
 static void forge_ack(void *user, const g64_forge_ack *a);
@@ -3459,6 +3472,10 @@ static void test_input(uint16_t *buttons, int8_t *stickX, int8_t *stickY) {
     }
 }
 
+unsigned netplay_game_frame(void) {
+    return active && iclient ? (unsigned)g64_iclient_frame(iclient) : 0u;
+}
+
 const char *netplay_test_shot(void) {
     static char name[sizeof testShot];
     if (!testShot[0])
@@ -3869,6 +3886,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             /* VR always shows this player's view in first person, Steady: it never rolls or tips with the glove. The
                view looks where the head looks now. */
             fpMode = G64_FP_STEADY;
+            firstPerson.stepSeconds = (float)port_game_retraces() / 60.0f;
             g64_vr_yaw_pitch(vrHead.orientation, &firstPerson.headYaw, &firstPerson.headPitch);
             if (firstPerson.headPitch > G64_FP_VR_PITCH_MAX)
                 firstPerson.headPitch = G64_FP_VR_PITCH_MAX;
@@ -3905,8 +3923,15 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     forge_view();
     /* VR: the view covers both eyes. Where the game's camera stayed (a scene, the look-around mode), vrBuilt is the
        identity: the eyes then turn with the whole head from the game's camera. */
-    if (vrOn)
+    if (vrOn) {
         vrGameFov = (float)G64SetVRView(g64_vr_cover_fov(vrEyes));
+        float perRad = vrSkyPerRad, period = vrSkyPeriod;
+        G64VRSky(&vrSkyPerRad, &vrSkyPeriod);
+        if (perRad != vrSkyPerRad || period != vrSkyPeriod)
+            plog_printf("g64coopdx: vr: sky: %s (%.1f pixels a radian, %.0f pixels wide)",
+                        vrSkyPerRad > 0.0f ? "a backdrop round the head" : "no wrapping backdrop", vrSkyPerRad,
+                        vrSkyPeriod);
+    }
     return port_game_draw_view(tasks, max);
 }
 

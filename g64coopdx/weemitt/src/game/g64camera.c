@@ -13,6 +13,7 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "overlay.h"
 #include "text.h"
+#include "texture.h"
 #include "hand.h"
 #include "save.h"
 #include "spacedemo.h"
@@ -120,6 +121,24 @@ s32 G64SetVRView(s32 fov) {
         fadeOverlay.scale.x = fadeOverlay.scale.y = fadeOverlay.scale.z = 4.0f;
     }
     return own;
+}
+
+/* VR (g64coopdx's docs/vr.md, "The sky"): how the first wrapping backdrop scrolls. The game moves it by wrap times
+   its width for each turn of its camera (UpdateBackSprites in overlay.c): perRad pixels of its 320-pixel screen for
+   each radian. period is its width in pixels, at its scale. Returns 0 when the level has no wrapping backdrop. Reads
+   the game's state only. */
+s32 G64VRSky(f32 *perRad, f32 *period) {
+    Backdrop *backdrop;
+    for (backdrop = backdropList.head.next; backdrop != &backdropList.head && backdrop != NULL;
+         backdrop = backdrop->next) {
+        if (backdrop->wrap > 0 && backdrop->tex != NULL && backdrop->scaleX > 0) {
+            *period = backdrop->tex->width * backdrop->scaleX / 1024.0f;
+            *perRad = backdrop->wrap * *period / (2.0f * 3.14159265f);
+            return *period > 0.0f;
+        }
+    }
+    *perRad = *period = 0.0f;
+    return 0;
 }
 
 /* Set in the Forge's edit view alone. It lies with the game's variables in a savestate: the state that is loaded

@@ -1,6 +1,7 @@
 /* The OpenXR layer of the VR mode (vrxr.h, docs/vr.md). Written from the OpenXR 1.0 specification and the Khronos
  * headers in third_party/openxr. */
 #include "vrxr.h"
+#include "vrinput.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -91,7 +92,19 @@ static struct {
     F(xrBeginFrame)                                                                                                    \
     F(xrEndFrame)                                                                                                      \
     F(xrPollEvent)                                                                                                     \
-    F(xrGetOpenGLGraphicsRequirementsKHR)
+    F(xrGetOpenGLGraphicsRequirementsKHR)                                                                              \
+    F(xrStringToPath)                                                                                                  \
+    F(xrPathToString)                                                                                                  \
+    F(xrCreateActionSet)                                                                                               \
+    F(xrDestroyActionSet)                                                                                              \
+    F(xrCreateAction)                                                                                                  \
+    F(xrSuggestInteractionProfileBindings)                                                                             \
+    F(xrAttachSessionActionSets)                                                                                       \
+    F(xrSyncActions)                                                                                                   \
+    F(xrGetActionStateBoolean)                                                                                         \
+    F(xrGetActionStateFloat)                                                                                           \
+    F(xrGetActionStateVector2f)                                                                                        \
+    F(xrGetCurrentInteractionProfile)
 
 #define G64_XR_DECLARE(name) static PFN_##name p_##name;
 G64_XR_FUNCS(G64_XR_DECLARE)
@@ -100,6 +113,11 @@ static PFN_xrEnumerateInstanceExtensionProperties p_xrEnumerateInstanceExtension
 static PFN_xrCreateInstance p_xrCreateInstance;
 
 #define G64_XR_MAX_IMAGES 8
+
+/* The controllers' actions (vrinput.h). */
+enum {
+    ACT_MOVE, ACT_TURN, ACT_A, ACT_B, ACT_X, ACT_Y, ACT_START, ACT_Z, ACT_L, ACT_R, ACT_DPAD, G64_XR_ACTIONS
+};
 
 static struct {
     void *loader;
@@ -130,6 +148,12 @@ static struct {
     g64_vr_eye eyes[2];
     XrView views[2];   /* the eyes in the reference space at the frame's time: the projection layer's poses */
     int viewsValid;
+    /* The controllers (vrinput.h): one action set, attached to the session. */
+    XrActionSet actionSet;
+    XrAction actions[G64_XR_ACTIONS];
+    int actionsOn;     /* the set is attached: the actions are read each frame */
+    int syncLogged;    /* a failed xrSyncActions was logged */
+    g64_vr_controls controls;
 } xr;
 
 static const char *result_name(XrResult r) {
@@ -577,6 +601,8 @@ static int make_swapchains(void) {
     return 1;
 }
 
+static void make_actions(void);
+
 int g64_xr_start(struct SDL_Window *window) {
     XrInstanceCreateInfo ici;
     XrInstanceProperties ip;
@@ -711,8 +737,245 @@ int g64_xr_start(struct SDL_Window *window) {
         g64_xr_stop();
         return 0;
     }
+    make_actions();
     plog_printf("g64coopdx: vr: session made; it waits for the runtime's READY");
     return 1;
+}
+
+/* The controllers: an action set with the N64's controls, the bindings each controller profile suggests, and the set
+   attached to the session. A profile the runtime refuses, or a set it won't attach, writes one line: the game then
+   plays with the window's pad and keyboard. */
+static const struct {
+    const char *name;
+    const char *label;
+    XrActionType type;
+} actionDefs[G64_XR_ACTIONS] = {
+    {"move", "Move", XR_ACTION_TYPE_VECTOR2F_INPUT},  {"turn", "Turn and C up and down", XR_ACTION_TYPE_VECTOR2F_INPUT},
+    {"a", "A", XR_ACTION_TYPE_BOOLEAN_INPUT},         {"b", "B", XR_ACTION_TYPE_BOOLEAN_INPUT},
+    {"c_left", "C left", XR_ACTION_TYPE_BOOLEAN_INPUT}, {"c_right", "C right", XR_ACTION_TYPE_BOOLEAN_INPUT},
+    {"start", "Start", XR_ACTION_TYPE_BOOLEAN_INPUT}, {"z", "Z", XR_ACTION_TYPE_FLOAT_INPUT},
+    {"l", "L", XR_ACTION_TYPE_FLOAT_INPUT},           {"r", "R", XR_ACTION_TYPE_FLOAT_INPUT},
+    {"dpad", "D-pad", XR_ACTION_TYPE_FLOAT_INPUT},
+};
+
+typedef struct {
+    int action;
+    const char *path;
+} binding_def;
+
+static const binding_def touchBindings[] = {
+    {ACT_MOVE, "/user/hand/left/input/thumbstick"},    {ACT_TURN, "/user/hand/right/input/thumbstick"},
+    {ACT_A, "/user/hand/right/input/a/click"},         {ACT_B, "/user/hand/right/input/b/click"},
+    {ACT_X, "/user/hand/left/input/x/click"},          {ACT_Y, "/user/hand/left/input/y/click"},
+    {ACT_START, "/user/hand/left/input/menu/click"},   {ACT_Z, "/user/hand/right/input/trigger/value"},
+    {ACT_L, "/user/hand/left/input/trigger/value"},    {ACT_R, "/user/hand/right/input/squeeze/value"},
+    {ACT_DPAD, "/user/hand/left/input/squeeze/value"},
+};
+/* The Index controllers have A and B on each hand and no menu button: the left A and B are C-left and C-right, and
+   the left stick's click is Start. */
+static const binding_def indexBindings[] = {
+    {ACT_MOVE, "/user/hand/left/input/thumbstick"},    {ACT_TURN, "/user/hand/right/input/thumbstick"},
+    {ACT_A, "/user/hand/right/input/a/click"},         {ACT_B, "/user/hand/right/input/b/click"},
+    {ACT_X, "/user/hand/left/input/a/click"},          {ACT_Y, "/user/hand/left/input/b/click"},
+    {ACT_START, "/user/hand/left/input/thumbstick/click"}, {ACT_Z, "/user/hand/right/input/trigger/value"},
+    {ACT_L, "/user/hand/left/input/trigger/value"},    {ACT_R, "/user/hand/right/input/squeeze/value"},
+    {ACT_DPAD, "/user/hand/left/input/squeeze/value"},
+};
+/* The simple controller has a select and a menu button on each hand: A, B and Start only. */
+static const binding_def simpleBindings[] = {
+    {ACT_A, "/user/hand/right/input/select/click"},    {ACT_B, "/user/hand/left/input/select/click"},
+    {ACT_START, "/user/hand/left/input/menu/click"},   {ACT_START, "/user/hand/right/input/menu/click"},
+};
+
+static void suggest(const char *profile, const binding_def *defs, int count) {
+    XrActionSuggestedBinding b[16];
+    XrInteractionProfileSuggestedBinding s;
+    XrPath path;
+    XrResult r;
+    int i;
+
+    if (XR_FAILED(r = p_xrStringToPath(xr.instance, profile, &path))) {
+        plog_printf("g64coopdx: vr: controllers: the profile %s: xrStringToPath: %s", profile, result_name(r));
+        return;
+    }
+    for (i = 0; i < count && i < 16; i++) {
+        b[i].action = xr.actions[defs[i].action];
+        if (XR_FAILED(r = p_xrStringToPath(xr.instance, defs[i].path, &b[i].binding))) {
+            plog_printf("g64coopdx: vr: controllers: %s: xrStringToPath: %s", defs[i].path, result_name(r));
+            return;
+        }
+    }
+    memset(&s, 0, sizeof s);
+    s.type = XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING;
+    s.interactionProfile = path;
+    s.countSuggestedBindings = (uint32_t)i;
+    s.suggestedBindings = b;
+    r = p_xrSuggestInteractionProfileBindings(xr.instance, &s);
+    if (XR_FAILED(r)) {
+        plog_printf("g64coopdx: vr: controllers: the runtime refused the bindings for %s: %s", profile, result_name(r));
+    }
+}
+
+static void make_actions(void) {
+    XrActionSetCreateInfo si;
+    XrActionCreateInfo ai;
+    XrSessionActionSetsAttachInfo at;
+    XrResult r;
+    int i;
+
+    memset(&si, 0, sizeof si);
+    si.type = XR_TYPE_ACTION_SET_CREATE_INFO;
+    snprintf(si.actionSetName, sizeof si.actionSetName, "gameplay");
+    snprintf(si.localizedActionSetName, sizeof si.localizedActionSetName, "Gameplay");
+    r = p_xrCreateActionSet(xr.instance, &si, &xr.actionSet);
+    if (XR_FAILED(r)) {
+        xr.actionSet = XR_NULL_HANDLE;
+        plog_printf("g64coopdx: vr: controllers: xrCreateActionSet failed: %s; the window's pad and keyboard play",
+                    result_name(r));
+        return;
+    }
+    for (i = 0; i < G64_XR_ACTIONS; i++) {
+        memset(&ai, 0, sizeof ai);
+        ai.type = XR_TYPE_ACTION_CREATE_INFO;
+        ai.actionType = actionDefs[i].type;
+        snprintf(ai.actionName, sizeof ai.actionName, "%s", actionDefs[i].name);
+        snprintf(ai.localizedActionName, sizeof ai.localizedActionName, "%s", actionDefs[i].label);
+        r = p_xrCreateAction(xr.actionSet, &ai, &xr.actions[i]);
+        if (XR_FAILED(r)) {
+            plog_printf("g64coopdx: vr: controllers: xrCreateAction (%s) failed: %s; the window's pad and keyboard "
+                        "play", actionDefs[i].name, result_name(r));
+            return;
+        }
+    }
+    suggest("/interaction_profiles/oculus/touch_controller", touchBindings,
+            (int)(sizeof touchBindings / sizeof touchBindings[0]));
+    suggest("/interaction_profiles/valve/index_controller", indexBindings,
+            (int)(sizeof indexBindings / sizeof indexBindings[0]));
+    suggest("/interaction_profiles/khr/simple_controller", simpleBindings,
+            (int)(sizeof simpleBindings / sizeof simpleBindings[0]));
+    memset(&at, 0, sizeof at);
+    at.type = XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO;
+    at.countActionSets = 1;
+    at.actionSets = &xr.actionSet;
+    r = p_xrAttachSessionActionSets(xr.session, &at);
+    if (XR_FAILED(r)) {
+        plog_printf("g64coopdx: vr: controllers: xrAttachSessionActionSets failed: %s; the window's pad and keyboard "
+                    "play", result_name(r));
+        return;
+    }
+    xr.actionsOn = 1;
+    plog_printf("g64coopdx: vr: controllers: actions ready (Touch, Index and simple controllers)");
+}
+
+/* The profile the runtime chose for each hand, after it changed. */
+static void log_profiles(void) {
+    static const char *const hands[2] = {"/user/hand/left", "/user/hand/right"};
+    int h;
+
+    for (h = 0; h < 2; h++) {
+        XrPath hand;
+        XrInteractionProfileState st;
+        char name[XR_MAX_PATH_LENGTH];
+        uint32_t n = 0;
+
+        memset(&st, 0, sizeof st);
+        st.type = XR_TYPE_INTERACTION_PROFILE_STATE;
+        if (XR_FAILED(p_xrStringToPath(xr.instance, hands[h], &hand)) ||
+            XR_FAILED(p_xrGetCurrentInteractionProfile(xr.session, hand, &st))) {
+            continue;
+        }
+        if (st.interactionProfile == XR_NULL_PATH ||
+            XR_FAILED(p_xrPathToString(xr.instance, st.interactionProfile, sizeof name, &n, name))) {
+            plog_printf("g64coopdx: vr: controllers: %s: none", hands[h]);
+        } else {
+            plog_printf("g64coopdx: vr: controllers: %s: %s", hands[h], name);
+        }
+    }
+}
+
+/* The controllers' states for this frame. Without focus, or for an action no controller gives, they rest. */
+static void read_actions(void) {
+    XrActiveActionSet active;
+    XrActionsSyncInfo si;
+    XrActionStateGetInfo gi;
+    XrResult r;
+    g64_vr_controls c;
+    int i;
+
+    memset(&xr.controls, 0, sizeof xr.controls);
+    if (!xr.actionsOn) {
+        return;
+    }
+    active.actionSet = xr.actionSet;
+    active.subactionPath = XR_NULL_PATH;
+    memset(&si, 0, sizeof si);
+    si.type = XR_TYPE_ACTIONS_SYNC_INFO;
+    si.countActiveActionSets = 1;
+    si.activeActionSets = &active;
+    r = p_xrSyncActions(xr.session, &si);
+    if (XR_FAILED(r)) {
+        if (!xr.syncLogged) {
+            xr.syncLogged = 1;
+            plog_printf("g64coopdx: vr: controllers: xrSyncActions: %s", result_name(r));
+        }
+        return;
+    }
+    if (r == XR_SESSION_NOT_FOCUSED) {
+        return;
+    }
+    memset(&c, 0, sizeof c);
+    for (i = 0; i < G64_XR_ACTIONS; i++) {
+        memset(&gi, 0, sizeof gi);
+        gi.type = XR_TYPE_ACTION_STATE_GET_INFO;
+        gi.action = xr.actions[i];
+        if (actionDefs[i].type == XR_ACTION_TYPE_VECTOR2F_INPUT) {
+            XrActionStateVector2f v;
+            memset(&v, 0, sizeof v);
+            v.type = XR_TYPE_ACTION_STATE_VECTOR2F;
+            if (XR_FAILED(p_xrGetActionStateVector2f(xr.session, &gi, &v)) || !v.isActive) {
+                continue;
+            }
+            c.active = 1;
+            if (i == ACT_MOVE) {
+                c.lx = v.currentState.x;
+                c.ly = v.currentState.y;
+            } else {
+                c.rx = v.currentState.x;
+                c.ry = v.currentState.y;
+            }
+        } else if (actionDefs[i].type == XR_ACTION_TYPE_FLOAT_INPUT) {
+            XrActionStateFloat f;
+            memset(&f, 0, sizeof f);
+            f.type = XR_TYPE_ACTION_STATE_FLOAT;
+            if (XR_FAILED(p_xrGetActionStateFloat(xr.session, &gi, &f)) || !f.isActive) {
+                continue;
+            }
+            c.active = 1;
+            *(i == ACT_Z ? &c.rt : i == ACT_L ? &c.lt : i == ACT_R ? &c.rg : &c.lg) = f.currentState;
+        } else {
+            XrActionStateBoolean b;
+            memset(&b, 0, sizeof b);
+            b.type = XR_TYPE_ACTION_STATE_BOOLEAN;
+            if (XR_FAILED(p_xrGetActionStateBoolean(xr.session, &gi, &b)) || !b.isActive) {
+                continue;
+            }
+            c.active = 1;
+            *(i == ACT_A ? &c.a : i == ACT_B ? &c.b : i == ACT_X ? &c.x : i == ACT_Y ? &c.y : &c.menu) =
+                b.currentState ? 1 : 0;
+        }
+    }
+    xr.controls = c;
+}
+
+int g64_xr_controls(g64_vr_controls *c) {
+    *c = xr.controls;
+    return xr.controls.active;
+}
+
+void g64_xr_recenter(void) {
+    if (xr.session != XR_NULL_HANDLE) {
+        xr.recenter = 1;
+    }
 }
 
 static void end_session(void) {
@@ -777,6 +1040,11 @@ static void poll_events(void) {
             /* The player recentered in the runtime: the next located head is the new center. */
             xr.recenter = 1;
             break;
+        case XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED:
+            if (xr.actionsOn) {
+                log_profiles();
+            }
+            break;
         case XR_TYPE_EVENT_DATA_EVENTS_LOST:
             plog_printf("g64coopdx: vr: the runtime lost %u events",
                         (unsigned)((const XrEventDataEventsLost *)&ev)->lostEventCount);
@@ -827,6 +1095,7 @@ int g64_xr_frame_begin(void) {
     }
     xr.began = 1;
     xr.viewsValid = 0;
+    read_actions();
     return 1;
 }
 
@@ -1100,6 +1369,9 @@ void g64_xr_stop(void) {
                     gl.DeleteFramebuffers(1, &xr.imageFbo[e][i]);
                 }
             }
+        }
+        if (xr.actionSet != XR_NULL_HANDLE) {
+            p_xrDestroyActionSet(xr.actionSet);
         }
         if (xr.viewSpace != XR_NULL_HANDLE) {
             p_xrDestroySpace(xr.viewSpace);

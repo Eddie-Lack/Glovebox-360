@@ -99,6 +99,7 @@ typedef struct {
     int vr;
     float headYaw;     /* radians, in the convention of camera.rot.y: positive turns left */
     float headPitch;   /* radians: up is positive */
+    float stepSeconds; /* the length of a game frame in seconds, for VR's eye height (0: 1/20) */
 } g64_firstperson;
 
 /* What the client reads from the game for one view (G64FirstPersonGlove and G64FirstPersonPose). */
@@ -123,6 +124,10 @@ typedef struct {
 #define G64_FP_PITCH_MAX 0.9f
 /* In VR the head's pitch stops this far from straight up or down. */
 #define G64_FP_VR_PITCH_MAX 1.4f
+/* In VR the eye's height follows the glove's through a low-pass with this time constant, in seconds. A change of more
+   than G64_FP_EYE_JUMP in one game frame (a teleport, a respawn, a level's start) is taken at once. */
+#define G64_FP_VR_EYE_TAU 0.12f
+#define G64_FP_EYE_JUMP 80.0f
 
 float g64_fp_wrap(float a);
 void g64_fp_reset(g64_firstperson *f);
@@ -143,6 +148,9 @@ int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t fra
                 float eye[3], float look[3], float up[3]);
 /* One game frame of input, as freecam.h's g64_freecam_input. Does nothing while the last view wasn't first person. */
 void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y);
+/* Turns the heading by radians (positive turns left): VR's snap and smooth turn (vrinput.h). Does nothing while the last
+ * view wasn't first person. */
+void g64_fp_turn(g64_firstperson *f, float radians);
 /* Mouse motion while the window holds the mouse: dx turns the heading, dy tilts the Steady view. sensitivity as in
  * g64_freecam_motion. */
 void g64_fp_motion(g64_firstperson *f, int dx, int dy, int sensitivity, int invertY);

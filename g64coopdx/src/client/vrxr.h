@@ -19,6 +19,7 @@
 #ifndef G64_VRXR_H
 #define G64_VRXR_H
 
+#include "vrinput.h"
 #include "vrview.h"
 
 struct SDL_Window;
@@ -42,6 +43,11 @@ int g64_xr_locate(void);
 int g64_xr_pose(g64_vr_pose *head, g64_vr_eye eyes[2]);
 /* The size of each eye's picture. Returns 0 while the layer is down. */
 int g64_xr_eye_size(int *w, int *h);
+/* The controllers as the begun frame read them (xrSyncActions). Returns 0, with the controls at rest, while the runtime
+   gives no input: no controller, no focus, or no action set. */
+int g64_xr_controls(g64_vr_controls *c);
+/* The next located head sets the center again: where it looks is ahead. */
+void g64_xr_recenter(void);
 /* Ends the begun frame. With fbos (two framebuffers of the eye size, color single-sampled), their pictures are copied
    into the swapchains' images and sent as a projection layer, when the runtime wants a picture; with NULL, the frame
    ends without one. Does nothing when no frame began. */

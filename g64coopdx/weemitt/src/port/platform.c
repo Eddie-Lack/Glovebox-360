@@ -1542,6 +1542,45 @@ void port_set_invert_y(int on) {
     }
 }
 
+static void save_mouse_settings(void) {
+    if (mouseSettings && mouseSettingsPath && mouseSettingsPath[0]) {
+        settings_save(mouseSettings, mouseSettingsPath);
+    }
+}
+
+int port_vr(void) {
+    return mouseSettings ? mouseSettings->vr : 0;
+}
+
+void port_set_vr(int on) {
+    if (mouseSettings) {
+        mouseSettings->vr = on != 0;
+        save_mouse_settings();
+    }
+}
+
+int port_vr_turn(void) {
+    return mouseSettings ? mouseSettings->vrTurn : 0;
+}
+
+void port_set_vr_turn(int smooth) {
+    if (mouseSettings) {
+        mouseSettings->vrTurn = smooth != 0;
+        save_mouse_settings();
+    }
+}
+
+int port_vr_scale(void) {
+    return mouseSettings ? mouseSettings->vrScale : 1;
+}
+
+void port_set_vr_scale(int scale) {
+    if (mouseSettings) {
+        mouseSettings->vrScale = scale < 0 ? 0 : scale > 2 ? 2 : scale;
+        save_mouse_settings();
+    }
+}
+
 /* Takes or lets go of the mouse. Whatever the mouse held ends either way. */
 static void hold_mouse(int on) {
     if (on == mouseHeld) {
@@ -2471,6 +2510,9 @@ static void vr_test_draw(const PortFrameTask *tasks, int count, int w, int h) {
         eyes[e].tanUp = d.tanUp;
         eyes[e].tanDown = d.tanDown;
         eyes[e].gameFov = vrTest.gameFov;
+        memcpy(eyes[e].skyYaw, d.skyYaw, sizeof d.skyYaw);
+        eyes[e].skyPitch = d.skyPitch;
+        netplay_vr_sky(&eyes[e].skyPerRad, &eyes[e].skyPeriod);
     }
     gfx_draw_frame_eyes((const GfxTask *)tasks, count, eyes, fbos, eyeW, eyeH);
     gfx_draw_mirror(fbos, eyeW, eyeH, w, h);
@@ -2479,11 +2521,66 @@ static void vr_test_draw(const PortFrameTask *tasks, int count, int w, int h) {
     }
 }
 
+/* The VR controllers (src/client/vrinput.h): the controls folded since the last game frame, the latest ones, and the
+   mapping's state. Each game frame maps them into the N64's buttons and stick, merged with the window's pad. */
+static g64_vr_controls vrHeld, vrLive;
+static g64_vr_pad vrPad;
+static int vrPadReady;
+/* A snap turn in this game frame: the drawn frames don't blend it from the frame before. The view jumps at once. */
+static int vrSnapCut;
+
+/* Once a window frame: the headset's controllers as its frame read them. A press shorter than a game frame stays
+   folded in until a game frame takes it. */
+static void vr_controls_window_frame(void) {
+    if (!vrTest.xr) {
+        memset(&vrLive, 0, sizeof vrLive);
+        return;
+    }
+    g64_xr_controls(&vrLive);
+    g64_vr_controls_fold(&vrHeld, &vrLive);
+}
+
+/* Once a game frame, with VR on: the controllers (or a test's, G64_VR_TEST_PAD) mapped and merged into the input the
+   game frame gets. The right stick's turn goes to the first-person heading; a long press of the menu button recenters
+   the headset. */
+static void vr_controls_game_frame(const Settings *st, unsigned short *buttons, signed char *x, signed char *y) {
+    const char *test = getenv("G64_VR_TEST_PAD");
+    g64_vr_controls c;
+    g64_vr_pad_out out;
+    uint16_t b = *buttons;
+    int8_t sx = *x, sy = *y;
+
+    if (!vrPadReady) {
+        vrPadReady = 1;
+        g64_vr_pad_reset(&vrPad);
+    }
+    vrPad.turnMode = st->vrTurn ? G64_VR_TURN_SMOOTH : G64_VR_TURN_SNAP;
+    if (test != NULL) {
+        g64_vr_test_controls(test, netplay_game_frame(), &c);
+    } else {
+        c = vrHeld;
+        vrHeld = vrLive;
+    }
+    g64_vr_pad_map(&vrPad, &c, (float)port_game_retraces() / 60.0f, &out);
+    g64_vr_pad_merge(&out, &b, &sx, &sy);
+    *buttons = b;
+    *x = sx;
+    *y = sy;
+    if (out.turn != 0.0f) {
+        netplay_vr_turn(out.turn);
+        vrSnapCut |= vrPad.turnMode == G64_VR_TURN_SNAP;
+    }
+    if (out.recenter) {
+        plog_printf("g64coopdx: vr: recentered (the menu button held)");
+        g64_xr_recenter();
+    }
+}
+
 /* --vr, at the start of each window frame: the OpenXR layer starts with a game of the netplay client, and goes down
    when the runtime ends its session; the game is then drawn flat. While the session runs, the headset's frame begins
    here (xrWaitFrame paces the window frame). Returns 1 then. */
 static int vr_xr_frame_start(SDL_Window *window) {
-    if (!opt.vr || !netplay_active()) {
+    if (!(opt.vr || port_vr()) || !netplay_active()) {
         return 0;
     }
     if (!vrTest.xrTried) {
@@ -2512,6 +2609,9 @@ static void vr_xr_end(void) {
     vrTest.xr = 0;
     vrTest.xrTried = 0;
     vrTest.ready = 0;
+    memset(&vrHeld, 0, sizeof vrHeld);
+    memset(&vrLive, 0, sizeof vrLive);
+    vrPadReady = 0;
 }
 #endif
 
@@ -3806,6 +3906,9 @@ menu_again:
             unsigned short padButtons = port_buttons;
             signed char padX = port_stick_x, padY = port_stick_y;
 
+            vr_controls_window_frame();
+            g64_vr_set_units_per_meter(g64_vr_scale_units(settings.vrScale));
+
             while (acc >= port_game_retraces() / 60.0) {
                 long n;
 
@@ -3838,12 +3941,19 @@ menu_again:
                                     settings.musicVolume, settings.effectsVolume);
                 /* g64coopdx: the mouse steps once for each game frame. Its clicks take A or B by whether this
                    player's glove held the ball in the frame drawn last; while a tip is read they're A and B. */
-                if (opt.vrTest || vrTest.xr) {
-                    vr_test_before_frame(windowTicks);
+                {
+                    unsigned short frameButtons =
+                        padButtons | tapPending
+                        | (mouseHeld ? ml_step(&mouse, netplay_holds_ball(), netplay_tip_lines() > 0) : 0);
+                    signed char frameX = padX, frameY = padY;
+
+                    if (opt.vrTest || vrTest.xr) {
+                        vr_test_before_frame(windowTicks);
+                        /* g64coopdx: the VR controllers play along with the window's pad and keyboard. */
+                        vr_controls_game_frame(&settings, &frameButtons, &frameX, &frameY);
+                    }
+                    n = netplay_frame(frameButtons, frameX, frameY, tasks, 16);
                 }
-                n = netplay_frame(padButtons | tapPending
-                                      | (mouseHeld ? ml_step(&mouse, netplay_holds_ball(), netplay_tip_lines() > 0) : 0),
-                                  padX, padY, tasks, 16);
                 tapPending = 0;
                 if (netplay_quit_requested()) {
                     running = 0;
@@ -3856,7 +3966,8 @@ menu_again:
                 if (n > 0) {
                     /* The drawn frames blend the last two game frames, as in the Original mode. A correction after a
                        wrong prediction then moves the other gloves over a frame, not at once. */
-                    gfx_interp_record((const GfxTask *)tasks, (int)n, (int)port_game_cut());
+                    gfx_interp_record((const GfxTask *)tasks, (int)n, (int)port_game_cut() || vrSnapCut);
+                    vrSnapCut = 0;
                     if (opt.vrTest || vrTest.xr) {
                         vr_test_after_frame();
                     }

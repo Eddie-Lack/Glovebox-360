@@ -302,11 +302,21 @@ static void eye_projection(int mul, const float *m) {
     rsp.eyeKind = EYE_PANEL;
 }
 
+/* g64coopdx: the wrapping backdrops already drawn all round in this eye: their image and their place in a turn. The
+   game draws such a backdrop twice, side by side; the cylinder takes it once. */
+#define SKY_SEEN_MAX 8
+static struct {
+    u32 addr;
+    float phase;
+} skySeen[SKY_SEEN_MAX];
+static int skySeenCount;
+
 void gfx_dl_set_eye(const GfxEye *e) {
     eye.on = e != NULL;
     if (e != NULL) {
         eye.e = *e;
     }
+    skySeenCount = 0;
 }
 
 /* r = a * b for a row vector. */
@@ -1091,6 +1101,120 @@ static void tex_rect(u32 w0, u32 w1, u32 h1, u32 h2, int flip) {
     screenMap = SCREEN_PANEL;
 }
 
+/* g64coopdx: a point of a backdrop on the sky's cylinder, in the eye's clip space. The math is vrview.c's
+   g64_vr_sky_direction. */
+static void sky_vertex(GfxVertex *v, float x, float y, float s, float t, const float *shade) {
+    const float *m = eye.e.skyYaw;
+    float yaw = (x - SCREEN_W / 2) / eye.e.skyPerRad;
+    float up = atanf((1.0f - y / (SCREEN_H / 2)) * tanf(eye.e.gameFov * 3.14159265f / 360.0f)) + eye.e.skyPitch;
+    float d[3];
+    float c[4];
+    int k;
+
+    up = up > 1.55f ? 1.55f : up < -1.55f ? -1.55f : up;
+    d[0] = sinf(yaw) * cosf(up);
+    d[1] = sinf(up);
+    d[2] = -cosf(yaw) * cosf(up);
+    for (k = 0; k < 4; k++) {
+        c[k] = m[k] * d[0] + m[4 + k] * d[1] + m[8 + k] * d[2];
+    }
+    v->x = c[0];
+    v->y = c[1];
+    v->w = c[3];
+    /* Far away, as the backdrop's depth on the screen: the nearest depth, which the game's backdrops have. */
+    v->z = -0.9999f * c[3];
+    v->r = shade[0];
+    v->g = shade[1];
+    v->b = shade[2];
+    v->a = shade[3];
+    v->s = s;
+    v->t = t;
+}
+
+/* g64coopdx: the part xa to xb of a backdrop drawn at x0, y0 to x1, y1, on the sky's cylinder, in small pieces: a
+   piece's straight edges stay close to the cylinder. st as for quad. */
+static void sky_strip(float x0, float y0, float x1, float y1, float xa, float xb, const float st[4][2],
+                      const float *shade) {
+    int cols = (int)ceilf((xb - xa) / (eye.e.skyPerRad * 0.08f));
+    const int rows = 6;
+    int i;
+    int j;
+
+    if (xb <= xa || x1 == x0 || y1 == y0) {
+        return;
+    }
+    cols = cols < 1 ? 1 : cols > 256 ? 256 : cols;
+    for (i = 0; i < cols; i++) {
+        float xs[2];
+        float us[2];
+
+        xs[0] = xa + (xb - xa) * i / cols;
+        xs[1] = xa + (xb - xa) * (i + 1) / cols;
+        us[0] = (xs[0] - x0) / (x1 - x0);
+        us[1] = (xs[1] - x0) / (x1 - x0);
+        for (j = 0; j < rows; j++) {
+            float vs[2] = {(float)j / rows, (float)(j + 1) / rows};
+            GfxVertex q[4];
+            GfxVertex tri[6];
+            int k;
+
+            for (k = 0; k < 4; k++) {
+                float u = us[k == 1 || k == 2];
+                float w = vs[k >= 2];
+                /* st's corners: (x0, y0), (x1, y0), (x1, y1), (x0, y1). */
+                float s = (st[0][0] + (st[1][0] - st[0][0]) * u) * (1.0f - w) + (st[3][0] + (st[2][0] - st[3][0]) * u) * w;
+                float t = (st[0][1] + (st[1][1] - st[0][1]) * u) * (1.0f - w) + (st[3][1] + (st[2][1] - st[3][1]) * u) * w;
+                sky_vertex(&q[k], xs[k == 1 || k == 2], y0 + (y1 - y0) * w, s, t, shade);
+            }
+            tri[0] = q[0];
+            tri[1] = q[1];
+            tri[2] = q[2];
+            tri[3] = q[0];
+            tri[4] = q[2];
+            tri[5] = q[3];
+            gfx_add_vertices(tri, 6);
+        }
+    }
+}
+
+/* g64coopdx: a backdrop on the sky's cylinder. One as wide as the wrapping backdrop (skyPeriod) is repeated all round,
+   once for each of its places in a turn; any other is drawn where the game put it. */
+static void sky_cylinder(u32 addr, float x0, float y0, float x1, float y1, const float st[4][2], const float *shade) {
+    float full = 2.0f * 3.14159265f * eye.e.skyPerRad;
+    float from = SCREEN_W / 2 - full / 2;
+    float period = eye.e.skyPeriod;
+    float phase;
+    float base;
+    int i;
+
+    if (period <= 0.0f || fabsf((x1 - x0) - period) > 1.0f || full < period) {
+        sky_strip(x0, y0, x1, y1, x0, x1, st, shade);
+        return;
+    }
+    phase = fmodf(x0 - from, period);
+    if (phase < 0.0f) {
+        phase += period;
+    }
+    for (i = 0; i < skySeenCount; i++) {
+        float d = fabsf(skySeen[i].phase - phase);
+        if (skySeen[i].addr == addr && (d < 0.5f || d > period - 0.5f)) {
+            return;
+        }
+    }
+    if (skySeenCount < SKY_SEEN_MAX) {
+        skySeen[skySeenCount].addr = addr;
+        skySeen[skySeenCount].phase = phase;
+        skySeenCount++;
+    }
+    /* The copies from the turn's start (behind, to the left) to its end (behind, to the right), each cut at the ends:
+       one whole turn, without overlap. */
+    for (base = from + phase - period; base < from + full; base += period) {
+        float a = base < from ? from : base;
+        float b = base + period > from + full ? from + full : base + period;
+        sky_strip(base, y0, base + period, y1, a, b, st, shade);
+    }
+}
+
 /* ---- Sprite2D microcode (backdrops). The microcode loads the image in strips and draws a texture rectangle for
    each, with the RDP state the game set up. Here the whole image is one texture. */
 
@@ -1181,10 +1305,15 @@ static void sprite_draw(u32 w1) {
     }
     /* A backdrop that fills the screen is stretched to the widened frame. */
     wide = stretch_to_frame(&x0, &x1);
-    /* g64coopdx: in an eye's picture a backdrop lies far away (SCREEN_SKY). */
+    /* g64coopdx: in an eye's picture a backdrop lies far away (SCREEN_SKY), on a cylinder round the head when the
+       sky's scroll is known. */
     screenMap = SCREEN_SKY;
     if (!rsp.dry && gfx_prepare(GFX_PRIM_TEXRECT, 0, &desc, &samp, wide)) {
-        quad(x0, y0, x1, y1, -1.0f, st, noShade);
+        if (eye.on && eye.e.skyPerRad > 0.0f) {
+            sky_cylinder(desc.addr, x0, y0, x1, y1, st, noShade);
+        } else {
+            quad(x0, y0, x1, y1, -1.0f, st, noShade);
+        }
     }
     screenMap = SCREEN_PANEL;
 }

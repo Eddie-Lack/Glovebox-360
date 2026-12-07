@@ -799,16 +799,19 @@ build/tests/firstperson_test.exe: tests/net/firstperson_test.c src/client/firstp
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/firstperson_test.c src/client/firstperson.c -lm
 
-# The VR view's math, and the first-person view's VR heading, without the game (tests/net/vrview_test.c).
+# The VR view's math, the first-person view's VR heading and the controllers' mapping, without the game
+# (tests/net/vrview_test.c).
 build/tests/vrview_test: tests/net/vrview_test.c src/client/vrview.c src/client/vrview.h src/client/firstperson.c \
-                         src/client/firstperson.h
+                         src/client/firstperson.h src/client/vrinput.c src/client/vrinput.h
 	@mkdir -p build/tests
-	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/vrview_test.c src/client/vrview.c src/client/firstperson.c -lm
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/vrview_test.c src/client/vrview.c src/client/firstperson.c \
+	    src/client/vrinput.c -lm
 
 build/tests/vrview_test.exe: tests/net/vrview_test.c src/client/vrview.c src/client/vrview.h src/client/firstperson.c \
-                             src/client/firstperson.h
+                             src/client/firstperson.h src/client/vrinput.c src/client/vrinput.h
 	@mkdir -p build/tests
-	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/vrview_test.c src/client/vrview.c src/client/firstperson.c -lm
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/vrview_test.c src/client/vrview.c src/client/firstperson.c \
+	    src/client/vrinput.c -lm
 
 # The Forge's messages, host side and history, and its edit camera, without the game (tests/net/forge_test.c,
 # tests/net/editcam_test.c).

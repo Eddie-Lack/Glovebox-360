@@ -54,6 +54,14 @@ void port_set_menu_music(int mode);
 /* 0 when the start screen has no sound (headless, --no-sound); the master and the music volume in percent. */
 int port_menu_sound(int *master, int *music);
 void port_set_invert_y(int on);
+/* VR (g64coopdx's docs/vr.md), kept in settings.ini: VR in a headset in each game (0 or 1, as --vr), the right
+   stick's turn (0 a snap, 1 smooth) and the world's scale (0 small, 1 human, 2 tall). */
+int port_vr(void);
+void port_set_vr(int on);
+int port_vr_turn(void);
+void port_set_vr_turn(int smooth);
+int port_vr_scale(void);
+void port_set_vr_scale(int scale);
 /* Reads the player's saved name (name.txt in the program's folder) unless a name was already given. */
 void g64_load_name(void);
 /* Saves a name that was given on the command line (--name) as the player's name for the next time. */

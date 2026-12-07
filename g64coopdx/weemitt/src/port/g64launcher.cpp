@@ -595,7 +595,7 @@ enum {
     R_ONLINE_PAGE, R_CONTROLS, R_PICTURE, R_SOUND, R_MOD, R_GRAY,
     R_PLAYERS, R_BALL_CONTROLS, R_ANY_BALL, R_ANY_WORLD, R_LEVEL, R_LISTED, R_TITLE, R_PACK, R_HOST, R_TRY,
     R_CODE, R_JOIN, R_ROOM,
-    R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_DELAY, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS,
+    R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_DELAY, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE, R_TAGS,
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
     R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
     R_CONTINUE, R_NEW_GAME, R_LEVEL_SELECT, R_CHEATS, R_LOAD_PAGE, R_FILE, R_PLAY_LEVEL, R_LOAD_PACK,
@@ -1221,6 +1221,11 @@ static int build_once(launcher *L, int adjust) {
             add_row(R_SENSITIVITY, "SENSITIVITY", m, G64_TITLE_ARROWS);
             add_row(R_FREE_CAMERA, "FREE CAMERA", port_free_camera() ? "YES" : "NO", G64_TITLE_ARROWS);
             add_row(R_INVERT_Y, "INVERT Y", port_invert_y() ? "YES" : "NO", G64_TITLE_ARROWS);
+            /* VR in a headset (docs/vr.md): on, each game starts it, as --vr does. */
+            add_row(R_VR, "VR", port_vr() ? "YES" : "NO", G64_TITLE_ARROWS);
+            add_row(R_VR_TURN, "VR TURN", port_vr_turn() ? "SMOOTH" : "SNAP", G64_TITLE_ARROWS);
+            add_row(R_VR_SCALE, "VR SCALE", port_vr_scale() == 0 ? "SMALL" : port_vr_scale() == 2 ? "TALL" : "HUMAN",
+                    G64_TITLE_ARROWS);
             break;
         }
         case PAGE_ONLINE: {
@@ -2126,6 +2131,15 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_INVERT_Y:
                     port_set_invert_y(!port_invert_y());
+                    break;
+                case R_VR:
+                    port_set_vr(!port_vr());
+                    break;
+                case R_VR_TURN:
+                    port_set_vr_turn(!port_vr_turn());
+                    break;
+                case R_VR_SCALE:
+                    port_set_vr_scale((port_vr_scale() + change + 3) % 3);
                     break;
                 case R_TAGS:
                     netplay_set_name_tags(!netplay_name_tags());
