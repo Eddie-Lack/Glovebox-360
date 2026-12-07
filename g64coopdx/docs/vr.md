@@ -38,7 +38,8 @@ loaded again after the view. With VR on:
   where the game's camera stays (`G64ViewCamera` returns 0: the level's start, scenes, the look-around mode). The eyes
   then turn with the whole head, from the game's camera.
 
-The game culls objects by their distance only (`IsActorVisible`). Its 3D sprites (garibs, sparkles) are placed on its
+The game seems to cull objects by their distance only: `IsActorVisible` in object.c checks no angle. Only a few of
+the game's files were searched for other culls. Its 3D sprites (garibs, sparkles) are placed on its
 screen, and those off its screen aren't drawn. The wide field of view keeps them in.
 
 ### Draw time
@@ -87,6 +88,7 @@ the netplay client (LEVEL SELECT, CHEATS, LOAD PACK, PLAY on a pack, a hosted ga
   (`gfx_draw_mirror`).
 - `G64_VR_TEST_HOLD=1` holds the head still for the draw. The views are still built where the test head looks.
 - `G64_VR_TEST_HEAD=YAW,PITCH` holds the head at that place, in radians.
+- `G64_VR_TEST_SPEED=N` makes the test head turn N times as fast.
 
 The glue is in [platform.c](../weemitt/src/port/platform.c) (`vr_test_before_frame`, `vr_test_after_frame`,
 `vr_test_draw`). Without `--vr-test`, none of it runs, and the renderer draws as before.

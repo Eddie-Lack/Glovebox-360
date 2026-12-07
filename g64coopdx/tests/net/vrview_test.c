@@ -25,6 +25,9 @@ static void check(int ok, const char *what) {
 
 static int near(float a, float b, float tol) { return fabsf(a - b) <= tol; }
 
+/* A value to print: one that rounds to zero prints as 0.000, never -0.000, whatever the C library gives. */
+static double shown(float v) { return fabsf(v) < 0.0005f ? 0.0 : (double)v; }
+
 /* m * (x, y, z, w), OpenGL's order. */
 static void apply(const float m[16], const float v[4], float out[4]) {
     int r;
@@ -58,31 +61,31 @@ int main(void) {
     fov.left = -0.9f, fov.right = 0.7f, fov.up = 0.8f, fov.down = -1.0f;
     g64_vr_projection(&fov, 1.0f, 1000.0f, m);
     ndc(m, tanf(0.7f) * 10.0f, 0.0f, -10.0f, p);
-    snprintf(text, sizeof text, "projection: the right edge is at x 1 (%.3f)", p[0]);
+    snprintf(text, sizeof text, "projection: the right edge is at x 1 (%.3f)", shown(p[0]));
     check(near(p[0], 1.0f, 1e-4f), text);
     ndc(m, tanf(-0.9f) * 10.0f, 0.0f, -10.0f, p);
-    snprintf(text, sizeof text, "projection: the left edge is at x -1 (%.3f)", p[0]);
+    snprintf(text, sizeof text, "projection: the left edge is at x -1 (%.3f)", shown(p[0]));
     check(near(p[0], -1.0f, 1e-4f), text);
     ndc(m, 0.0f, tanf(0.8f) * 10.0f, -10.0f, p);
-    snprintf(text, sizeof text, "projection: the top edge is at y 1 (%.3f)", p[1]);
+    snprintf(text, sizeof text, "projection: the top edge is at y 1 (%.3f)", shown(p[1]));
     check(near(p[1], 1.0f, 1e-4f), text);
     ndc(m, 0.0f, tanf(-1.0f) * 10.0f, -10.0f, p);
-    snprintf(text, sizeof text, "projection: the bottom edge is at y -1 (%.3f)", p[1]);
+    snprintf(text, sizeof text, "projection: the bottom edge is at y -1 (%.3f)", shown(p[1]));
     check(near(p[1], -1.0f, 1e-4f), text);
     ndc(m, 0.0f, 0.0f, -10.0f, p);
-    snprintf(text, sizeof text, "projection: straight ahead lies off the middle of an asymmetric eye (%.3f %.3f)", p[0],
-             p[1]);
+    snprintf(text, sizeof text, "projection: straight ahead lies off the middle of an asymmetric eye (%.3f %.3f)",
+             shown(p[0]), shown(p[1]));
     check(p[0] > 0.05f && p[1] > 0.05f, text);
     ndc(m, 0.0f, 0.0f, -1.0f, p);
-    snprintf(text, sizeof text, "projection: the near plane is at depth -1 (%.3f)", p[2]);
+    snprintf(text, sizeof text, "projection: the near plane is at depth -1 (%.3f)", shown(p[2]));
     check(near(p[2], -1.0f, 1e-4f), text);
     ndc(m, 0.0f, 0.0f, -1000.0f, p);
-    snprintf(text, sizeof text, "projection: the far plane is at depth 1 (%.3f)", p[2]);
+    snprintf(text, sizeof text, "projection: the far plane is at depth 1 (%.3f)", shown(p[2]));
     check(near(p[2], 1.0f, 1e-3f), text);
 
     /* The game's projection, 45 degrees and 4:3, as guPerspective makes it. */
     g64_vr_game_projection(45.0f, 2.0f, 1000.0f, m);
-    snprintf(text, sizeof text, "game projection: 45 degrees and 4:3 (%.3f %.3f)", m[0], m[5]);
+    snprintf(text, sizeof text, "game projection: 45 degrees and 4:3 (%.3f %.3f)", shown(m[0]), shown(m[5]));
     check(near(m[5], 1.0f / tanf(22.5f * PI_F / 180.0f), 1e-4f) && near(m[0], m[5] * 0.75f, 1e-4f), text);
 
     /* The yaw's sign and the axes: a positive yaw turns left, a positive pitch looks up. */
@@ -91,20 +94,23 @@ int main(void) {
         float v[3], yaw, pitch;
         g64_vr_quat q = g64_vr_quat_yaw_pitch(0.4f, 0.0f);
         g64_vr_quat_rotate(q, ahead, v);
-        snprintf(text, sizeof text, "a yaw of 0.4 looks to the left (%.3f %.3f %.3f)", v[0], v[1], v[2]);
+        snprintf(text, sizeof text, "a yaw of 0.4 looks to the left (%.3f %.3f %.3f)", shown(v[0]), shown(v[1]),
+                 shown(v[2]));
         check(v[0] < -0.38f && v[0] > -0.40f && near(v[1], 0.0f, 1e-5f), text);
         q = g64_vr_quat_yaw_pitch(0.0f, 0.3f);
         g64_vr_quat_rotate(q, ahead, v);
-        snprintf(text, sizeof text, "a pitch of 0.3 looks up (%.3f %.3f %.3f)", v[0], v[1], v[2]);
+        snprintf(text, sizeof text, "a pitch of 0.3 looks up (%.3f %.3f %.3f)", shown(v[0]), shown(v[1]),
+                 shown(v[2]));
         check(near(v[1], sinf(0.3f), 1e-4f), text);
         q = g64_vr_quat_yaw_pitch(-0.7f, 0.25f);
         g64_vr_yaw_pitch(q, &yaw, &pitch);
-        snprintf(text, sizeof text, "yaw and pitch come back from the quaternion (%.3f %.3f)", yaw, pitch);
+        snprintf(text, sizeof text, "yaw and pitch come back from the quaternion (%.3f %.3f)", shown(yaw),
+                 shown(pitch));
         check(near(yaw, -0.7f, 1e-4f) && near(pitch, 0.25f, 1e-4f), text);
         /* A roll of the head changes neither. */
         q = g64_vr_quat_mul(q, g64_vr_quat_axis(0.0f, 0.0f, 1.0f, 0.5f));
         g64_vr_yaw_pitch(q, &yaw, &pitch);
-        snprintf(text, sizeof text, "a roll leaves the yaw and the pitch (%.3f %.3f)", yaw, pitch);
+        snprintf(text, sizeof text, "a roll leaves the yaw and the pitch (%.3f %.3f)", shown(yaw), shown(pitch));
         check(near(yaw, -0.7f, 1e-4f) && near(pitch, 0.25f, 1e-4f), text);
     }
 
@@ -116,11 +122,11 @@ int main(void) {
         g64_vr_eye_view(g64_vr_quat_identity(), &head, &eyes[1], m);
         apply(m, v, c);
         snprintf(text, sizeof text, "the right eye sees a point ahead to its left by half the eyes' distance (%.3f)",
-                 c[0]);
+                 shown(c[0]));
         check(near(c[0], -0.032f * G64_VR_UNITS_PER_METER, 1e-4f) && near(c[2], -50.0f, 1e-4f), text);
         g64_vr_eye_view(g64_vr_quat_identity(), &head, &eyes[0], m);
         apply(m, v, r);
-        snprintf(text, sizeof text, "the left eye sees it to its right (%.3f)", r[0]);
+        snprintf(text, sizeof text, "the left eye sees it to its right (%.3f)", shown(r[0]));
         check(near(r[0], 0.032f * G64_VR_UNITS_PER_METER, 1e-4f), text);
 
         /* The head turns left after the build: what the game's camera saw ahead goes to the right. */
@@ -128,12 +134,12 @@ int main(void) {
         g64_vr_eye_view(g64_vr_quat_identity(), &head, &eyes[0], m);
         apply(m, v, c);
         snprintf(text, sizeof text, "a head turned left after the build sees the point ahead to the right (%.3f)",
-                 c[0] / -c[2]);
+                 shown(c[0] / -c[2]));
         check(near(c[0] / -c[2], tanf(0.3f), 0.01f), text);
         /* The game's camera was built turned as the head is now: the eye only stands aside. */
         g64_vr_eye_view(head.orientation, &head, &eyes[0], m);
         snprintf(text, sizeof text, "built with the head's own turn, the eye's view does not turn (%.3f %.3f %.3f)",
-                 m[0], m[5], m[10]);
+                 shown(m[0]), shown(m[5]), shown(m[10]));
         check(near(m[0], 1.0f, 1e-5f) && near(m[5], 1.0f, 1e-5f) && near(m[10], 1.0f, 1e-5f) &&
                   near(m[8], 0.0f, 1e-5f) && near(m[2], 0.0f, 1e-5f) && near(m[12], 0.32f, 1e-4f),
               text);
@@ -142,7 +148,7 @@ int main(void) {
         head.position[0] = 0.1f;
         g64_vr_eye_view(g64_vr_quat_identity(), &head, &eyes[0], m);
         apply(m, v, c);
-        snprintf(text, sizeof text, "a head that moves right sees the point move left (%.3f)", c[0]);
+        snprintf(text, sizeof text, "a head that moves right sees the point move left (%.3f)", shown(c[0]));
         check(near(c[0], (0.032f - 0.1f) * G64_VR_UNITS_PER_METER, 1e-4f), text);
     }
 
@@ -163,29 +169,29 @@ int main(void) {
         g64_vr_eye_draw_make(g64_vr_quat_identity(), &head, &center, 45.0f, &d);
         ndc(d.panel, 0.0f, 0.0f, 0.5f, p);
         snprintf(text, sizeof text, "panel: the screen's middle is the eye's middle (%.3f %.3f), depth kept (%.3f)",
-                 p[0], p[1], p[2]);
+                 shown(p[0]), shown(p[1]), shown(p[2]));
         check(near(p[0], 0.0f, 1e-4f) && near(p[1], 0.0f, 1e-4f) && near(p[2], 0.5f, 1e-4f), text);
         ndc(d.panel, 1.0f, 1.0f, 0.0f, p);
-        snprintf(text, sizeof text, "panel: the screen's corner (%.3f %.3f)", p[0], p[1]);
+        snprintf(text, sizeof text, "panel: the screen's corner (%.3f %.3f)", shown(p[0]), shown(p[1]));
         check(near(p[0], G64_VR_PANEL_TAN_X / tanf(50.0f * PI_F / 180.0f), 1e-4f) &&
                   near(p[1], G64_VR_PANEL_TAN_Y / tanf(50.0f * PI_F / 180.0f), 1e-4f),
               text);
         /* The left eye sees the panel a little to its right. */
         g64_vr_eye_draw_make(g64_vr_quat_identity(), &head, &eyes[0], 45.0f, &d);
         ndc(d.panel, 0.0f, 0.0f, 0.0f, p);
-        snprintf(text, sizeof text, "panel: the left eye sees it a little to the right (%.3f)", p[0]);
+        snprintf(text, sizeof text, "panel: the left eye sees it a little to the right (%.3f)", shown(p[0]));
         check(p[0] > 0.005f && p[0] < 0.05f, text);
 
         /* The sky: the right edge of the game's own 45-degree view lies at that angle in the eye. */
         g64_vr_eye_draw_make(g64_vr_quat_identity(), &head, &center, 45.0f, &d);
         ndc(d.sky, 1.0f, 0.0f, 1.0f, p);
-        snprintf(text, sizeof text, "sky: the game's right edge in the eye (%.3f)", p[0]);
+        snprintf(text, sizeof text, "sky: the game's right edge in the eye (%.3f)", shown(p[0]));
         check(near(p[0], tanf(22.5f * PI_F / 180.0f) * 4.0f / 3.0f / tanf(50.0f * PI_F / 180.0f), 1e-3f), text);
         /* A head turned left after the build sees the sky's middle to the right. */
         head.orientation = g64_vr_quat_yaw_pitch(0.2f, 0.0f);
         g64_vr_eye_draw_make(g64_vr_quat_identity(), &head, &center, 45.0f, &d);
         ndc(d.sky, 0.0f, 0.0f, 1.0f, p);
-        snprintf(text, sizeof text, "sky: a head turned left sees it go right (%.3f)", p[0]);
+        snprintf(text, sizeof text, "sky: a head turned left sees it go right (%.3f)", shown(p[0]));
         check(near(p[0], tanf(0.2f) / tanf(50.0f * PI_F / 180.0f), 1e-3f), text);
     }
 
@@ -206,7 +212,7 @@ int main(void) {
         float yaw, pitch;
         g64_vr_quat q = g64_vr_quat_slerp(g64_vr_quat_yaw_pitch(0.2f, 0.0f), g64_vr_quat_yaw_pitch(0.6f, 0.0f), 0.25f);
         g64_vr_yaw_pitch(q, &yaw, &pitch);
-        snprintf(text, sizeof text, "a quarter of the blend from 0.2 to 0.6 is 0.3 (%.3f)", yaw);
+        snprintf(text, sizeof text, "a quarter of the blend from 0.2 to 0.6 is 0.3 (%.3f)", shown(yaw));
         check(near(yaw, 0.3f, 1e-4f), text);
     }
 
@@ -219,7 +225,7 @@ int main(void) {
         check(near(yaw, 0.0f, 1e-5f) && near(pitch, 0.0f, 1e-5f), "the test head looks ahead at frame 0");
         g64_vr_test_head(50.0, &head);
         g64_vr_yaw_pitch(head.orientation, &yaw, &pitch);
-        snprintf(text, sizeof text, "the test head at frame 50 (%.3f %.3f)", yaw, pitch);
+        snprintf(text, sizeof text, "the test head at frame 50 (%.3f %.3f)", shown(yaw), shown(pitch));
         check(near(yaw, 0.5f, 1e-4f) && pitch > 0.0f, text);
     }
 
@@ -239,18 +245,18 @@ int main(void) {
         f.headPitch = 0.3f;
         g64_fp_view(&f, G64_FP_STEADY, 1, 1, 10, &g, eye, look, up);
         yaw = atan2f(look[0] - eye[0], look[2] - eye[2]);
-        snprintf(text, sizeof text, "vr: the view looks along the heading plus the head's yaw (%.3f)", yaw);
+        snprintf(text, sizeof text, "vr: the view looks along the heading plus the head's yaw (%.3f)", shown(yaw));
         check(near(yaw, 0.5f, 1e-3f), text);
-        snprintf(text, sizeof text, "vr: the view has the head's pitch (%.3f)", (look[1] - eye[1]) / 100.0f);
+        snprintf(text, sizeof text, "vr: the view has the head's pitch (%.3f)", shown((look[1] - eye[1]) / 100.0f));
         check(near((look[1] - eye[1]) / 100.0f, sinf(0.3f), 1e-3f), text);
         snprintf(text, sizeof text, "vr: the up direction is square to the view (%.3f)",
-                 fabsf(up[0] * (look[0] - eye[0]) + up[1] * (look[1] - eye[1]) + up[2] * (look[2] - eye[2])));
+                 shown(fabsf(up[0] * (look[0] - eye[0]) + up[1] * (look[1] - eye[1]) + up[2] * (look[2] - eye[2]))));
         check(near(up[0] * (look[0] - eye[0]) + up[1] * (look[1] - eye[1]) + up[2] * (look[2] - eye[2]), 0.0f, 1e-3f),
               text);
         g64_fp_input(&f, &buttons, &x, &y);
         /* The game moves the glove to camera.rot.y less the stick's angle. */
         yaw = g64_fp_wrap(f.gameYaw - atan2f((float)x, (float)y));
-        snprintf(text, sizeof text, "vr: stick up walks the way the head looks (%.3f)", yaw);
+        snprintf(text, sizeof text, "vr: stick up walks the way the head looks (%.3f)", shown(yaw));
         check(near(yaw, 0.5f, 0.03f), text);
         buttons = 0, x = 0, y = 0;
         g64_fp_input(&f, &buttons, &x, &y);

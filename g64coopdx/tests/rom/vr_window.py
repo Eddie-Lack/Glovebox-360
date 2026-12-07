@@ -8,9 +8,11 @@ A game alone in Atlantis 1 (level 10), three times, with no input:
    differ by a small shift to the side: the right eye sees near things further left than the left eye does. The test
    head turns left by 0.35 radians from frame 200 to 225 and by 0.5 radians to 250: the left eye's picture moves to
    the right by about that angle (99 and 144 pixels of the 640 an eye has here).
-3. With --vr-test and G64_VR_TEST_HOLD: the head stays still for the draw, and only the views the game builds follow
-   the test head. The picture must stay where it is from frame 200 to 225. A wrong turn between the build and the
-   draw would move it by twice the head's turn.
+3. With --vr-test, G64_VR_TEST_HOLD and G64_VR_TEST_SPEED=10: the head stays still for the draw, and only the views
+   the game builds follow the test head, which turns ten times as fast (up to 9 degrees a game frame, as a real head
+   may). The picture must stay where it is in frames 200 to 203 and 225, within a pixel. A wrong turn between the
+   build and the draw would move it by twice the head's turn. A blend of the drawn frames between two game frames
+   that differs from the blend of their views would make it shake.
 
 The three games must give the same hash at frame 300: the head turns only this machine's picture.
 
@@ -173,7 +175,8 @@ def checks(args, work, display):
     ok &= check(flat is not None, "without VR, the game gives its hash at frame 300")
     vr, shots = run(args, work, display, "vr", {}, ["--vr-test"], [200, 225, 250])
     ok &= check(vr is not None, "with --vr-test, the game gives its hash and its pictures")
-    hold, held = run(args, work, display, "hold", {"G64_VR_TEST_HOLD": "1"}, ["--vr-test"], [200, 225])
+    hold, held = run(args, work, display, "hold", {"G64_VR_TEST_HOLD": "1", "G64_VR_TEST_SPEED": "10"}, ["--vr-test"],
+                     [200, 201, 202, 203, 225])
     ok &= check(hold is not None, "with the head held for the draw, the game gives its hash and its pictures")
     if not ok:
         return False
@@ -197,11 +200,12 @@ def checks(args, work, display):
     ok &= check(18 <= turn[0][1] <= 32 and 30 <= turn[1][1] <= 42,
                 "as the head turns left, the picture moves right (%d and %d pixels)"
                 % (turn[0][1] * 4, turn[1][1] * 4))
-    pics = [eye(read_png(s)[2], 0, 4) for s in held]
-    still = shift(pics[0], pics[1], (65, 95), range(-50, 51), range(-5, 6))
-    ok &= check(abs(still[1]) <= 1 and abs(still[2]) <= 1,
-                "with the head held for the draw, the picture stays while the views' head turns (%d, %d pixels)"
-                % (still[1] * 4, still[2] * 4))
+    # At half the pixels: a move of one is two of the window's pixels.
+    pics = [eye(read_png(s)[2], 0, 2) for s in held]
+    moves = [shift(pics[0], pic, (130, 190), range(-8, 9), range(-4, 5))[1:] for pic in pics[1:]]
+    ok &= check(all(abs(dx) <= 1 and abs(dy) <= 1 for dx, dy in moves),
+                "with the head held for the draw, the picture stays while the views' head turns fast (%s)"
+                % ", ".join("%d %d" % (dx * 2, dy * 2) for dx, dy in moves))
     return ok
 
 

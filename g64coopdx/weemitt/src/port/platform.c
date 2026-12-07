@@ -2378,6 +2378,8 @@ static struct {
     int hold;             /* G64_VR_TEST_HOLD: the head stays still for the draw; the views follow the test head */
     int fixed;            /* G64_VR_TEST_HEAD=YAW,PITCH (radians): the head stays there */
     float fixedYaw, fixedPitch;
+    float speed;          /* G64_VR_TEST_SPEED: the test head turns this many times as fast (1 by default) */
+    int ready;
 } vrTest;
 
 /* The test head at a time in game frames. */
@@ -2386,14 +2388,16 @@ static void vr_test_head(double frames, g64_vr_pose *head) {
         memset(head, 0, sizeof *head);
         head->orientation = g64_vr_quat_yaw_pitch(vrTest.fixedYaw, vrTest.fixedPitch);
     } else {
-        g64_vr_test_head(frames, head);
+        g64_vr_test_head(frames * vrTest.speed, head);
     }
 }
 
 /* The test head before a game frame: the view is built where it looks. */
 static void vr_test_before_frame(long frames) {
     g64_vr_pose head;
-    if (vrTest.frames == 0) {
+    if (!vrTest.ready) {
+        vrTest.ready = 1;
+        vrTest.speed = getenv("G64_VR_TEST_SPEED") ? (float)atof(getenv("G64_VR_TEST_SPEED")) : 1.0f;
         g64_vr_test_eyes(vrTest.eyes);
         vrTest.built[0] = vrTest.built[1] = g64_vr_quat_identity();
         vrTest.gameFov = 45.0f;
