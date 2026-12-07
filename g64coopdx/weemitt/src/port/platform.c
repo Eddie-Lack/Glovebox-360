@@ -2863,7 +2863,7 @@ static void parse_args(int argc, char **argv) {
             /* The picture and comfort options don't change what the program does. */
             strcmp(a, "--fullscreen") && strcmp(a, "--no-vsync") && strcmp(a, "--max-fps") &&
             strcmp(a, "--render-scale") && strcmp(a, "--msaa") && strcmp(a, "--texture-filter") &&
-            strcmp(a, "--widescreen") && strcmp(a, "--skip-intro") && strcmp(a, "--log") && strcmp(a, "--vr-test")) {
+            strcmp(a, "--widescreen") && strcmp(a, "--skip-intro") && strcmp(a, "--log") && strcmp(a, "--vr-test") && strcmp(a, "--vr")) {
             opt.netOtherArgs = 1;
         }
         if (!strcmp(a, "--rom") && next) {
@@ -4179,6 +4179,11 @@ menu_again:
             write_save();
         }
         vr_xr_end();
+        if (pacingKey == -2) {
+            /* The headset paced the game. The start screen has the window's own swap interval again. */
+            SDL_GL_SetSwapInterval(settings.vsync ? 1 : 0);
+            pacingKey = -1;
+        }
         netplay_end();
         hold_mouse(0);
         menu_set_open(0);

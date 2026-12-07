@@ -216,6 +216,41 @@ int main(void) {
         check(near(yaw, 0.3f, 1e-4f), text);
     }
 
+    /* The center: a head turned 0.7 left and looking up 0.3, at (1, 1.6, -2) meters in the runtime's space. Relative
+       to the center, it looks ahead at its own pitch and stands at the middle. A head turned 0.2 more and moved
+       0.5 m along the center's forward is turned 0.2 and 0.5 m ahead. */
+    {
+        static const float ahead[3] = {0.0f, 0.0f, -1.0f};
+        g64_vr_pose raw, center, out;
+        float yaw, pitch, fwd[3];
+        raw.orientation = g64_vr_quat_yaw_pitch(0.7f, 0.3f);
+        raw.position[0] = 1.0f, raw.position[1] = 1.6f, raw.position[2] = -2.0f;
+        g64_vr_center_make(&raw, &center);
+        g64_vr_center_apply(&center, &raw, &out);
+        g64_vr_yaw_pitch(out.orientation, &yaw, &pitch);
+        snprintf(text, sizeof text, "center: the head at the center looks ahead (%.3f) at its pitch (%.3f), at the "
+                 "middle (%.3f %.3f %.3f)", shown(yaw), shown(pitch), shown(out.position[0]), shown(out.position[1]),
+                 shown(out.position[2]));
+        check(near(yaw, 0.0f, 1e-4f) && near(pitch, 0.3f, 1e-4f) && near(out.position[0], 0.0f, 1e-5f) &&
+                  near(out.position[1], 0.0f, 1e-5f) && near(out.position[2], 0.0f, 1e-5f), text);
+        g64_vr_quat_rotate(center.orientation, ahead, fwd);
+        raw.orientation = g64_vr_quat_yaw_pitch(0.9f, 0.0f);
+        raw.position[0] += 0.5f * fwd[0], raw.position[1] += 0.5f * fwd[1], raw.position[2] += 0.5f * fwd[2];
+        g64_vr_center_apply(&center, &raw, &out);
+        g64_vr_yaw_pitch(out.orientation, &yaw, &pitch);
+        snprintf(text, sizeof text, "center: a head turned 0.2 more and 0.5 m forward (%.3f; %.3f %.3f %.3f)",
+                 shown(yaw), shown(out.position[0]), shown(out.position[1]), shown(out.position[2]));
+        check(near(yaw, 0.2f, 1e-4f) && near(pitch, 0.0f, 1e-4f) && near(out.position[0], 0.0f, 1e-5f) &&
+                  near(out.position[1], 0.0f, 1e-5f) && near(out.position[2], -0.5f, 1e-5f), text);
+        /* A step to the head's right at the center is a step along +x. */
+        raw.orientation = g64_vr_quat_yaw_pitch(0.7f, 0.0f);
+        raw.position[0] = 1.0f + cosf(0.7f) * 0.25f, raw.position[1] = 1.6f, raw.position[2] = -2.0f - sinf(0.7f) * 0.25f;
+        g64_vr_center_apply(&center, &raw, &out);
+        snprintf(text, sizeof text, "center: a step to the right is along +x (%.3f %.3f %.3f)",
+                 shown(out.position[0]), shown(out.position[1]), shown(out.position[2]));
+        check(near(out.position[0], 0.25f, 1e-5f) && near(out.position[2], 0.0f, 1e-5f), text);
+    }
+
     /* The test head: still at frame 0, turned left at frame 50, its pitch down at frame 200. */
     {
         g64_vr_pose head;

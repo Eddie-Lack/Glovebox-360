@@ -11,7 +11,9 @@ A game alone in Atlantis 1 (level 10), with no input:
    extension, the swapchains and the reference space. The session runs and frames are submitted, with no failed step.
    The window's mirror shows the level in both eyes, and the eyes differ. The hash is the same.
 4. With --vr under Monado, the service is stopped after 100 frames. The session ends, the log says the game is drawn
-   flat, and the game goes on to the same hash.
+   flat, and the game goes on to the same hash. The window then shows one flat picture, not two eyes.
+5. With --vr under Monado, two games from the start screen (SINGLEPLAYER's LEVEL SELECT, each left at frame 420): each
+   game starts its own session, submits frames and ends it, and both give the same hash at frame 300.
 
     tests/rom/vr_xr.py --exe weemitt/build/studio64/weemitt-studio [--keep]
 
@@ -203,12 +205,45 @@ def checks(args, work, display):
             program.wait_for(r"vr: 100 frames submitted", 60)
             monado.stop()
 
-        lost, _, text = run(args, work, display, "lost", env, ["--vr"], [], during=stop_service)
+        lost, shots, text = run(args, work, display, "lost", env, ["--vr"], [300], during=stop_service)
     finally:
         monado.stop()
     ok &= check(has(text, r"vr: 100 frames submitted") and has(text, r"g64coopdx: vr: .*drawn flat"),
                 "when the runtime goes away, the log says the game is drawn flat")
     ok &= check(lost == flat, "the game goes on to the same hash at frame 300 (%s, %s)" % (flat, lost))
+    if shots:
+        w, h, rows = read_png(shots[0])
+        left, right = eye(rows, 0), eye(rows, 1)
+        differ = sum(abs(p - q) for ra, rb in zip(left, right) for p, q in zip(ra, rb)) / (len(left) * len(left[0]))
+        ok &= check(differ > 10, "then the window shows one flat picture, not two eyes (the halves differ by %.1f)"
+                    % differ)
+
+    monado = Monado(work, "rounds")
+    try:
+        ok &= check(monado.ready, "monado-service runs for two games")
+        if not monado.ready:
+            return False
+        env = {"XR_RUNTIME_JSON": runtime, "XDG_RUNTIME_DIR": monado.dir, "G64_LAUNCHER_ROUNDS": "levels",
+               "G64_TEST_LEAVE": "420", "G64_TEST_HASH": "300"}
+        program = Program(args, work, "rounds", display, env, ["--vr", "--name", "VR"])
+        try:
+            end = time.time() + 600
+            while time.time() < end and program.text().count("back to the start screen") < 2:
+                if program.proc.poll() is not None:
+                    break
+                time.sleep(0.5)
+        finally:
+            program.stop()
+        text = program.text()
+    finally:
+        monado.stop()
+    hashes = re.findall(r"test hash: \w+ frame 300: ([0-9a-f]+)", text)
+    ok &= check(text.count("back to the start screen") >= 2, "two games, each left to the start screen")
+    ok &= check(len(re.findall(r"vr: session running", text)) >= 2 and len(re.findall(r"vr: session ended", text)) >= 2
+                and len(re.findall(r"vr: 100 frames submitted", text)) >= 2,
+                "each game starts a session, submits frames and ends it")
+    ok &= check(not has(text, r"vr: OpenXR: .* failed|drawn flat"), "no step failed in the two games")
+    ok &= check(len(hashes) >= 2 and len(set(hashes[:2])) == 1, "both games give the same hash (%s)" % ", ".join(hashes))
     return ok
 
 

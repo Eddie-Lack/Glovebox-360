@@ -91,7 +91,7 @@ the netplay client (LEVEL SELECT, CHEATS, LOAD PACK, PLAY on a pack, a hosted ga
 - `G64_VR_TEST_SPEED=N` makes the test head turn N times as fast.
 
 The glue is in [platform.c](../weemitt/src/port/platform.c) (`vr_test_before_frame`, `vr_test_after_frame`,
-`vr_test_draw`). Without `--vr-test`, none of it runs, and the renderer draws as before.
+`vr_test_draw`). Without `--vr-test` or `--vr`, none of it runs, and the renderer draws as before.
 
 ## The headset: `--vr`
 
@@ -110,7 +110,7 @@ every other function through it. The loader finds the active runtime by itself.
   Apache 2.0, and `LICENSE-jsoncpp.txt`). CI builds it from the official OpenXR SDK at `release-1.1.65`, checked
   against its commit, with MinGW (tools/build_openxr_loader.sh). It needs only Windows's own DLLs. The runtimes install
   their runtime, not a loader that a program can count on.
-- On Linux the loader comes from the system: `libopenxr-loader1` on Debian and Ubuntu, `openxr` on Arch.
+- On Linux the loader comes from the system: the package `libopenxr-loader1` on Debian and Ubuntu.
 - `third_party/openxr` holds the Khronos headers only.
 
 ### The session
@@ -182,12 +182,12 @@ The blend's time is the time when `xrWaitFrame` returns, not the predicted displ
 display period, so the blend moves by equal steps; the display time would only add a constant to it. Against the
 game's own clock, a constant is only latency. The display time is also on the runtime's clock: it would need
 `XR_KHR_win32_convert_performance_counter_time` or `XR_KHR_convert_timespec_time`. A blend past the latest game frame
-would need a prediction, which the renderer doesn't make. The head itself is located at the predicted display time:
-the runtime's correction of the picture (reprojection) counts on that.
+would need a prediction, which the renderer doesn't make. The head itself is located at the predicted display time.
+The runtime corrects the picture for the head's last move (reprojection) from that time.
 
 ### The log
 
-`--log FILE` writes the program's lines to a file. The Windows program has no console, so this is how to read them.
+`--log FILE` writes the program's lines to a file. The Windows program has no console: its lines are only in the file.
 A good start looks like this (from Monado's simulated headset):
 
     g64coopdx: vr: XR_KHR_opengl_enable: offered (24 extensions offered)
@@ -208,17 +208,18 @@ A good start looks like this (from Monado's simulated headset):
     g64coopdx: vr: session state: SYNCHRONIZED
     g64coopdx: vr: session state: VISIBLE
     g64coopdx: vr: session state: FOCUSED
+    g64coopdx: vr: the first copy into the swapchains is done
     g64coopdx: vr: 1 frame submitted
     g64coopdx: vr: 10 frames submitted
     g64coopdx: vr: 100 frames submitted
 
 The count goes on at every 1000 frames. At the end: `session ended; N frames submitted`. A failure is one line, such
-as `g64coopdx: vr: OpenXR: xrGetSystem (a head-mounted display) failed: XR_ERROR_FORM_FACTOR_UNAVAILABLE (-34); the game
-is drawn flat`.
+as `g64coopdx: vr: OpenXR: xrGetSystem (a head-mounted display) failed: XR_ERROR_FORM_FACTOR_UNAVAILABLE (-35); the game
+is drawn flat`. An OpenGL error in the first copy into the swapchains is logged too.
 
 What to look for with a Quest 3:
 
-- `runtime:` names the active runtime: "Oculus" for Meta's Quest Link runtime, "SteamVR/OpenXR" for SteamVR.
+- `runtime:` names the active runtime and its version: Meta's, SteamVR's or Monado's.
 - `system:` names the headset. `eye 0` and `eye 1` give the size the runtime recommends for each eye. The program draws
   at that size.
 - `the headset shows a frame every ... ms`: 13.89 at 72 Hz, 11.11 at 90 Hz, 8.33 at 120 Hz.
@@ -228,15 +229,14 @@ What to look for with a Quest 3:
 
 With Meta's Quest Link (a cable) or Air Link (Wi-Fi):
 
-1. Install the Meta Quest Link app on the PC. In its Settings, General, set Meta Quest Link as the active OpenXR
-   runtime.
+1. Install the Meta Quest Link app on the PC. In its settings, make Meta Quest Link the active OpenXR runtime.
 2. Start Link or Air Link from the headset. The headset shows the Link home.
 3. Start the program with `--vr --log vr.log` (a shortcut, or a command prompt in its folder:
    `g64coopdx.exe --vr --log vr.log`).
 4. Start a game from the start screen: SINGLEPLAYER's LEVEL SELECT, for example. The headset shows the level.
 
 With SteamVR: connect the Quest to SteamVR (Steam Link, or Link with SteamVR started from it). In SteamVR's settings,
-OpenXR, set SteamVR as the OpenXR runtime. Then steps 3 and 4.
+make SteamVR the active OpenXR runtime. Then steps 3 and 4.
 
 On Linux: Monado or SteamVR as the active runtime (`/etc/xdg/openxr/1/active_runtime.json`, or `XR_RUNTIME_JSON`), the
 system's `libopenxr-loader1`, and an X11 session (or SDL on X11: `SDL_VIDEODRIVER=x11`).
@@ -247,7 +247,7 @@ system's `libopenxr-loader1`, and an X11 session (or SDL on X11: `SDL_VIDEODRIVE
 
 | What | Where |
 | --- | --- |
-| The math: quaternions, the eye's projection, the eye's view, the panel, the sky, the cover field of view, the test head | src/client/vrview.h, vrview.c |
+| The math: quaternions, the eye's projection, the eye's view, the panel, the sky, the cover field of view, the center, the test head | src/client/vrview.h, vrview.c |
 | The VR heading and pitch of the first-person view | src/client/firstperson.h (`vr`, `headYaw`, `headPitch`), firstperson.c |
 | The view built for VR | src/client/netplay.c (`netplay_set_vr`, `netplay_vr_built`, the view in `netplay_frame`) |
 | The wide field of view on the view's copy | `G64SetVRView` in weemitt/src/game/g64camera.c |
@@ -278,10 +278,20 @@ system's `libopenxr-loader1`, and an X11 session (or SDL on X11: `SDL_VIDEODRIVE
     The session runs, 100 frames and more are submitted, and no step fails. The mirror shows the level in both eyes,
     and they differ. The hash at frame 300 is the same.
   - Under Monado, with the service stopped after 100 frames: the log says the game is drawn flat, and it goes on to
-    the same hash.
+    the same hash. The window then shows one flat picture.
+  - Under Monado, two games from the start screen (LEVEL SELECT, each left): each starts a session, submits frames and
+    ends it. Both give the same hash. `--vr` keeps the start screen, as `--vr-test` does.
 
   Without `monado-service` or a loader it runs only the first two. Monado is in Debian and Ubuntu:
   `apt-get install monado-service libopenxr-loader1`.
+- `make test` also checks the center (`g64_vr_center_make`, `g64_vr_center_apply`): a head turned and moved in the
+  runtime's space looks ahead at its own pitch at the center; a turn and a step forward or to the right after it.
+- A run with the loader hidden (a private mount with `/dev/null` over `libopenxr_loader.so.1`) logged
+  `the loader libopenxr_loader.so.1 wasn't found (...); the game is drawn flat` and gave the same hash. This run isn't
+  in `make vrxr`.
+- A run under Monado's real compositor in an X window on Xvfb (`XRT_COMPOSITOR_FORCE_XCB=1` in place of
+  `XRT_COMPOSITOR_NULL=1`): Monado's window showed both eyes of the level, upright, with the same colors as the
+  program's mirror. The sRGB swapchains took the game's colors without a change. This run isn't in `make vrxr`.
 - `make regress` shows 0 differences. A game without `--vr-test` or `--vr` draws the same pictures as before.
 - The Windows program builds with the layer (`make -C weemitt studio-windows64`), and the loader builds with MinGW.
   Neither runs here: Wine doesn't run in the test machine.
@@ -289,8 +299,8 @@ system's `libopenxr-loader1`, and an X11 session (or SDL on X11: `SDL_VIDEODRIVE
 What isn't tested:
 
 - A real headset: Meta's Quest Link runtime, SteamVR, Air Link. The Windows binding (WGL) has never made a session.
-- The pictures the runtime gets: Monado's null compositor shows nothing. Its simulated head stands still, and its eyes
-  are 128 x 128. The head's turns and the eyes' sizes of a real headset are only tested by `--vr-test`.
+- The pictures the runtime gets, in `make vrxr`: Monado's null compositor shows nothing. The log checks only that the
+  first copy into the swapchains gave no OpenGL error. The simulated head stands still, and its eyes are 128 x 128. The head's turns and the eyes' sizes of a real headset are only tested by `--vr-test`.
 - The colors in a headset: the sRGB swapchain and the copy without conversion are as the specification says, but no
   one has seen them.
 - A STOPPING and a READY again in one game (the headset taken off and put on), and the runtime's recentering.

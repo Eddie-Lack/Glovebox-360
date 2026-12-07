@@ -91,6 +91,12 @@ void g64_vr_eye_view(g64_vr_quat build, const g64_vr_pose *head, const g64_vr_ey
 void g64_vr_eye_draw_make(g64_vr_quat build, const g64_vr_pose *head, const g64_vr_eye *eye, float gameFov,
                           g64_vr_eye_draw *out);
 
+/* The center of the head's space: where the game's camera looks ahead. g64_vr_center_make takes it from a head's pose
+   in the runtime's space: the head's yaw and place, without its pitch and roll. g64_vr_center_apply gives a head's
+   pose relative to it: the center's yaw and place taken away. */
+void g64_vr_center_make(const g64_vr_pose *raw, g64_vr_pose *center);
+void g64_vr_center_apply(const g64_vr_pose *center, const g64_vr_pose *raw, g64_vr_pose *out);
+
 /* A headset for tests without one (--vr-test): two eyes 64 mm apart with symmetric fields of view of 50 degrees each
    way. */
 void g64_vr_test_eyes(g64_vr_eye eyes[2]);

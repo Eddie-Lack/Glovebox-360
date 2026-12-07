@@ -59,6 +59,7 @@ static struct {
     void (G64_GLAPI *Disable)(unsigned int);
     unsigned char (G64_GLAPI *IsEnabled)(unsigned int);
     const unsigned char *(G64_GLAPI *GetString)(unsigned int);
+    unsigned int (G64_GLAPI *GetError)(void);
 } gl;
 
 /* The OpenXR functions, all through xrGetInstanceProcAddr. */
@@ -122,8 +123,9 @@ static struct {
     /* The head and eyes. */
     int located;
     int recenter;      /* the next located head sets the center */
-    g64_vr_quat centerInv;   /* the turn that takes the head's yaw at the center away */
-    float centerPos[3];
+    g64_vr_pose center;      /* the head's yaw and place at the center, in the reference space */
+    float lastPos[3];        /* the head's last valid place, in the reference space */
+    int glChecked;     /* the first copy into the swapchains was checked for an OpenGL error */
     g64_vr_pose head;
     g64_vr_eye eyes[2];
     XrView views[2];   /* the eyes in the reference space at the frame's time: the projection layer's poses */
@@ -175,6 +177,7 @@ static int load_gl(void) {
     G64_GL_LOAD(Disable, "glDisable")
     G64_GL_LOAD(IsEnabled, "glIsEnabled")
     G64_GL_LOAD(GetString, "glGetString")
+    G64_GL_LOAD(GetError, "glGetError")
 #undef G64_GL_LOAD
     return 1;
 }
@@ -526,7 +529,7 @@ static int make_swapchains(void) {
 
         memset(&info, 0, sizeof info);
         info.type = XR_TYPE_SWAPCHAIN_CREATE_INFO;
-        info.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT;
+        info.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
         info.format = format;
         info.sampleCount = 1;
         info.width = (uint32_t)xr.eyeW;
@@ -683,7 +686,7 @@ int g64_xr_start(struct SDL_Window *window) {
                 (unsigned)XR_VERSION_MINOR(req.maxApiVersionSupported), version ? version : "unknown");
     if (major > 0 && XR_MAKE_VERSION(major, minor, 0) < XR_MAKE_VERSION(XR_VERSION_MAJOR(req.minApiVersionSupported),
                                                                         XR_VERSION_MINOR(req.minApiVersionSupported), 0)) {
-        fail("the OpenGL version (older than the runtime takes)", XR_ERROR_GRAPHICS_REQUIREMENTS_CALL_MISSING);
+        fail("the OpenGL version (older than the runtime takes)", XR_ERROR_GRAPHICS_DEVICE_INVALID);
         g64_xr_stop();
         return 0;
     }
@@ -858,30 +861,23 @@ int g64_xr_locate(void) {
     r = p_xrLocateSpace(xr.viewSpace, xr.space, xr.frame.predictedDisplayTime, &loc);
     if (XR_SUCCEEDED(r) && (loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) {
         g64_vr_pose raw = pose_of(&loc.pose);
-        float rel[3];
 
-        if (!(loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT)) {
-            /* Orientation only: the head stays where it was. */
-            raw.position[0] = xr.centerPos[0];
-            raw.position[1] = xr.centerPos[1];
-            raw.position[2] = xr.centerPos[2];
+        if (loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) {
+            memcpy(xr.lastPos, raw.position, sizeof xr.lastPos);
+        } else {
+            /* Orientation only: the head stays where it was last. */
+            memcpy(raw.position, xr.lastPos, sizeof raw.position);
         }
         if (xr.recenter) {
-            /* The center: the head's yaw and place now. Its pitch and roll stay the head's. */
             float yaw, pitch;
 
-            g64_vr_yaw_pitch(raw.orientation, &yaw, &pitch);
-            xr.centerInv = g64_vr_quat_yaw_pitch(-yaw, 0.0f);
-            memcpy(xr.centerPos, raw.position, sizeof xr.centerPos);
+            g64_vr_center_make(&raw, &xr.center);
+            g64_vr_yaw_pitch(xr.center.orientation, &yaw, &pitch);
             xr.recenter = 0;
             plog_printf("g64coopdx: vr: centered: yaw %.2f, place %.2f %.2f %.2f m", yaw, raw.position[0],
                         raw.position[1], raw.position[2]);
         }
-        rel[0] = raw.position[0] - xr.centerPos[0];
-        rel[1] = raw.position[1] - xr.centerPos[1];
-        rel[2] = raw.position[2] - xr.centerPos[2];
-        xr.head.orientation = g64_vr_quat_normalize(g64_vr_quat_mul(xr.centerInv, raw.orientation));
-        g64_vr_quat_rotate(xr.centerInv, rel, xr.head.position);
+        g64_vr_center_apply(&xr.center, &raw, &xr.head);
         xr.located = 1;
     } else if (XR_FAILED(r)) {
         plog_printf("g64coopdx: vr: xrLocateSpace: %s", result_name(r));
@@ -973,10 +969,24 @@ static int copy_eyes(const unsigned int fbos[2]) {
         wi.timeout = XR_INFINITE_DURATION;
         r = p_xrWaitSwapchainImage(xr.swapchain[e], &wi);
         if (XR_SUCCEEDED(r)) {
+            if (!xr.glChecked && e == 0) {
+                while (gl.GetError() != 0) {
+                }
+            }
             gl.BindFramebuffer(G64_GL_READ_FRAMEBUFFER, fbos[e]);
             gl.BindFramebuffer(G64_GL_DRAW_FRAMEBUFFER, xr.imageFbo[e][index]);
             gl.BlitFramebuffer(0, 0, xr.eyeW, xr.eyeH, 0, 0, xr.eyeW, xr.eyeH, G64_GL_COLOR_BUFFER_BIT,
                                G64_GL_NEAREST);
+            if (!xr.glChecked && e == 1) {
+                /* The first copy only: an error here would leave the headset dark with a good log. */
+                unsigned int err = gl.GetError();
+                xr.glChecked = 1;
+                if (err != 0) {
+                    plog_printf("g64coopdx: vr: OpenGL error 0x%04X in the copy into the swapchains", err);
+                } else {
+                    plog_printf("g64coopdx: vr: the first copy into the swapchains is done");
+                }
+            }
         } else {
             fail("xrWaitSwapchainImage", r);
             xr.lost = 1;

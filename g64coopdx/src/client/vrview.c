@@ -274,6 +274,25 @@ void g64_vr_eye_draw_make(g64_vr_quat build, const g64_vr_pose *head, const g64_
     g64_vr_mat_mul(out->sky, ed, ip);
 }
 
+void g64_vr_center_make(const g64_vr_pose *raw, g64_vr_pose *center) {
+    float yaw, pitch;
+
+    g64_vr_yaw_pitch(raw->orientation, &yaw, &pitch);
+    center->orientation = g64_vr_quat_yaw_pitch(yaw, 0.0f);
+    memcpy(center->position, raw->position, sizeof center->position);
+}
+
+void g64_vr_center_apply(const g64_vr_pose *center, const g64_vr_pose *raw, g64_vr_pose *out) {
+    g64_vr_quat inv = g64_vr_quat_conj(center->orientation);
+    float rel[3];
+
+    rel[0] = raw->position[0] - center->position[0];
+    rel[1] = raw->position[1] - center->position[1];
+    rel[2] = raw->position[2] - center->position[2];
+    out->orientation = g64_vr_quat_normalize(g64_vr_quat_mul(inv, raw->orientation));
+    g64_vr_quat_rotate(inv, rel, out->position);
+}
+
 void g64_vr_test_eyes(g64_vr_eye eyes[2]) {
     int i;
     memset(eyes, 0, 2 * sizeof eyes[0]);
