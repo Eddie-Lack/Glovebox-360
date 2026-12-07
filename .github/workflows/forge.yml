@@ -42,6 +42,13 @@ jobs:
           key: sdl2-mingw-x86_64-release-2.30.x-v1
       - name: Build SDL2 for Windows
         run: test -f weemitt/deps/SDL2-mingw/x86_64-w64-mingw32/bin/SDL2.dll || sh weemitt/tools/build_sdl_mingw.sh x86_64
+      - name: Keep the OpenXR loader for Windows between runs
+        uses: actions/cache@v4
+        with:
+          path: g64coopdx/weemitt/deps/openxr-mingw
+          key: openxr-loader-mingw-x86_64-release-1.1.65-v1
+      - name: Build the OpenXR loader for Windows
+        run: test -f weemitt/deps/openxr-mingw/openxr_loader.dll || sh tools/build_openxr_loader.sh
       - name: Build the online program
         run: make -C weemitt -j"$(nproc)" studio-windows64
       - name: Build its sound player
@@ -56,6 +63,8 @@ jobs:
           cp weemitt/build/lib-windows64-sound/glover.dll "$d/g64coopdx-sound.dll"
           cp build/g64pack.exe "$d/"
           cp weemitt/deps/SDL2-mingw/x86_64-w64-mingw32/bin/SDL2.dll "$d/"
+          # The OpenXR loader for --vr (docs/vr.md), with its licenses.
+          cp weemitt/deps/openxr-mingw/openxr_loader.dll weemitt/deps/openxr-mingw/LICENSE-*.txt "$d/"
           cp docs/playing-online.md "$d/README.md"
           cp ../docs/forge.md "$d/FORGE.md"
           cp -r packs "$d/"
