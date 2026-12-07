@@ -29,6 +29,7 @@ size_t engine_save(struct Engine *e, void *buffer);
 int engine_load(struct Engine *e, const void *buffer);
 /* g64coopdx: the online mode (g64coopdx's src/client/netplay.c). */
 #include "../../../src/client/netplay.h"
+#include "../../../src/client/vrxr.h"
 #include "g64launcher.h"
 #include "../game/g64title.h"
 #endif
@@ -121,6 +122,7 @@ typedef struct Options {
     int shotWindow;          /* headless: --shot-window saves the whole window, not only the renderer's frame */
     const char *audioOut;    /* headless, with the real sound player: --audio-out writes its frames to this file */
     int vrTest;              /* g64coopdx: --vr-test, the VR view with a test head and both eyes in the window */
+    int vr;                  /* g64coopdx: --vr, the VR view in a headset through OpenXR (src/client/vrxr.h) */
 } Options;
 
 static Options opt;
@@ -2365,9 +2367,9 @@ static double frame_diff(const unsigned char *a, const unsigned char *b, int w, 
 }
 
 #ifdef PORT_STUDIO
-/* g64coopdx: VR without a headset (--vr-test, g64coopdx's docs/vr.md). A test head turns slowly, two test eyes see
-   it, and the window shows both eyes side by side. Step 2 of the VR mode gives the head, the eyes and their
-   framebuffers from OpenXR instead. */
+/* g64coopdx: VR (g64coopdx's docs/vr.md). With --vr-test, a test head turns slowly and two test eyes see it. With
+   --vr, the head, the eyes and the frames come from a headset through the OpenXR layer (src/client/vrxr.h). The window
+   shows both eyes side by side. */
 #define VR_TEST_EYE_SIZE 600
 static struct {
     g64_vr_eye eyes[2];
@@ -2380,6 +2382,8 @@ static struct {
     float fixedYaw, fixedPitch;
     float speed;          /* G64_VR_TEST_SPEED: the test head turns this many times as fast (1 by default) */
     int ready;
+    int xr;               /* --vr: the head, the eyes and the frames come from the OpenXR layer (vrxr.h) */
+    int xrTried;          /* the layer was started for this game (once: a failure leaves the game flat) */
 } vrTest;
 
 /* The test head at a time in game frames. */
@@ -2392,9 +2396,20 @@ static void vr_test_head(double frames, g64_vr_pose *head) {
     }
 }
 
-/* The test head before a game frame: the view is built where it looks. */
+/* The test head, or the headset's, before a game frame: the view is built where it looks. */
 static void vr_test_before_frame(long frames) {
     g64_vr_pose head;
+    if (vrTest.xr) {
+        if (!vrTest.ready) {
+            vrTest.ready = 1;
+            vrTest.built[0] = vrTest.built[1] = g64_vr_quat_identity();
+            vrTest.gameFov = 45.0f;
+        }
+        vrTest.frames = frames;
+        g64_xr_pose(&head, vrTest.eyes);
+        netplay_set_vr(1, &head, vrTest.eyes);
+        return;
+    }
     if (!vrTest.ready) {
         vrTest.ready = 1;
         vrTest.speed = getenv("G64_VR_TEST_SPEED") ? (float)atof(getenv("G64_VR_TEST_SPEED")) : 1.0f;
@@ -2416,22 +2431,30 @@ static void vr_test_after_frame(void) {
     netplay_vr_built(&vrTest.built[1], &vrTest.gameFov);
 }
 
-/* Both eyes, then the window's mirror of them. */
+/* Both eyes, then the window's mirror of them. With --vr the pictures then go to the headset. */
 static void vr_test_draw(const PortFrameTask *tasks, int count, int w, int h) {
     unsigned int fbos[2];
     g64_vr_pose head;
     g64_vr_quat build = vrTest.built[1];
     GfxEye eyes[2];
+    int eyeW = VR_TEST_EYE_SIZE, eyeH = VR_TEST_EYE_SIZE;
     int e;
 
-    if (!gfx_eye_targets(VR_TEST_EYE_SIZE, VR_TEST_EYE_SIZE, fbos)) {
+    if (vrTest.xr) {
+        g64_xr_eye_size(&eyeW, &eyeH);
+    }
+    if (!gfx_eye_targets(eyeW, eyeH, fbos)) {
         return;
     }
     /* The view drawn blends the last two game frames: so does the head orientation they were built with. */
     if (gfx_interp_blending()) {
         build = g64_vr_quat_slerp(vrTest.built[0], vrTest.built[1], vrTest.t);
     }
-    if (vrTest.hold) {
+    if (vrTest.xr) {
+        /* The head as late as possible: at the time the headset will show this frame. */
+        g64_xr_locate();
+        g64_xr_pose(&head, vrTest.eyes);
+    } else if (vrTest.hold) {
         memset(&head, 0, sizeof head);
         head.orientation = g64_vr_quat_identity();
     } else {
@@ -2449,8 +2472,46 @@ static void vr_test_draw(const PortFrameTask *tasks, int count, int w, int h) {
         eyes[e].tanDown = d.tanDown;
         eyes[e].gameFov = vrTest.gameFov;
     }
-    gfx_draw_frame_eyes((const GfxTask *)tasks, count, eyes, fbos, VR_TEST_EYE_SIZE, VR_TEST_EYE_SIZE);
-    gfx_draw_mirror(fbos, VR_TEST_EYE_SIZE, VR_TEST_EYE_SIZE, w, h);
+    gfx_draw_frame_eyes((const GfxTask *)tasks, count, eyes, fbos, eyeW, eyeH);
+    gfx_draw_mirror(fbos, eyeW, eyeH, w, h);
+    if (vrTest.xr) {
+        g64_xr_frame_end(fbos);
+    }
+}
+
+/* --vr, at the start of each window frame: the OpenXR layer starts with a game of the netplay client, and goes down
+   when the runtime ends its session; the game is then drawn flat. While the session runs, the headset's frame begins
+   here (xrWaitFrame paces the window frame). Returns 1 then. */
+static int vr_xr_frame_start(SDL_Window *window) {
+    if (!opt.vr || !netplay_active()) {
+        return 0;
+    }
+    if (!vrTest.xrTried) {
+        vrTest.xrTried = 1;
+        vrTest.ready = 0;
+        vrTest.xr = g64_xr_start(window);
+    }
+    if (vrTest.xr && !g64_xr_on()) {
+        g64_xr_stop();
+        vrTest.xr = 0;
+        netplay_set_vr(0, NULL, NULL);
+    }
+    if (!vrTest.xr || !g64_xr_frame_begin()) {
+        return 0;
+    }
+    g64_xr_locate();
+    return 1;
+}
+
+/* The end of a game: the layer stops, and the next game starts it again. */
+static void vr_xr_end(void) {
+    if (vrTest.xr) {
+        g64_xr_stop();
+        netplay_set_vr(0, NULL, NULL);
+    }
+    vrTest.xr = 0;
+    vrTest.xrTried = 0;
+    vrTest.ready = 0;
 }
 #endif
 
@@ -2739,6 +2800,7 @@ static void usage(void) {
            "       weemitt-studio --online-host [--players N] [--start-level N] | --online-join CODE   (g64coopdx's online game, relay)\n"
            "       weemitt-studio --canvas | --edit-level N | --try-pack DIR   (g64coopdx's level editor, alone)\n"
            "       weemitt-studio --host PORT [--players N] | --join HOST[:PORT]   (direct; the host forwards PORT)\n"
+           "       weemitt-studio --vr ...   (g64coopdx's VR view in a headset, through OpenXR)\n"
            "       weemitt-studio --vr-test ...   (g64coopdx's VR view with a test head, both eyes side by side)\n"
            "       weemitt --headless FRAMES [--level N] [--dt D] [--input SCRIPT] [--trace] [--hash | --hash-every N]\n"
            "                [--dump FRAME FILE] [--shot FRAME]... [--shot-prefix PATH] [--shot-size W H] [--audio-out FILE]\n"
@@ -2859,6 +2921,9 @@ static void parse_args(int argc, char **argv) {
             opt.netCanvas = 1;
         } else if (!strcmp(a, "--name") && next) {
             opt.netName = argv[++i];
+        } else if (!strcmp(a, "--vr")) {
+            /* g64coopdx: the VR view in a headset, through OpenXR (docs/vr.md). */
+            opt.vr = 1;
         } else if (!strcmp(a, "--vr-test")) {
             /* g64coopdx: the VR view without a headset (docs/vr.md). */
             opt.vrTest = 1;
@@ -3588,7 +3653,12 @@ menu_again:
         Uint64 now;
         int w;
         int h;
+        int vrPaced = 0; /* g64coopdx: the headset paces this window frame (--vr) */
 
+#ifdef PORT_STUDIO
+        /* g64coopdx: with --vr the headset's frame begins before the input is read (vr_xr_frame_start). */
+        vrPaced = vr_xr_frame_start(window);
+#endif
         inject_taps(windowTicks, &settings);
         inject_mouse(drawn);
         inject_step_test(windowTicks, &settings);
@@ -3768,7 +3838,7 @@ menu_again:
                                     settings.musicVolume, settings.effectsVolume);
                 /* g64coopdx: the mouse steps once for each game frame. Its clicks take A or B by whether this
                    player's glove held the ball in the frame drawn last; while a tip is read they're A and B. */
-                if (opt.vrTest) {
+                if (opt.vrTest || vrTest.xr) {
                     vr_test_before_frame(windowTicks);
                 }
                 n = netplay_frame(padButtons | tapPending
@@ -3787,7 +3857,7 @@ menu_again:
                     /* The drawn frames blend the last two game frames, as in the Original mode. A correction after a
                        wrong prediction then moves the other gloves over a frame, not at once. */
                     gfx_interp_record((const GfxTask *)tasks, (int)n, (int)port_game_cut());
-                    if (opt.vrTest) {
+                    if (opt.vrTest || vrTest.xr) {
                         vr_test_after_frame();
                     }
                 }
@@ -3977,13 +4047,15 @@ menu_again:
         }
 #endif
 #ifdef PORT_STUDIO
-        if (opt.vrTest && netplay_active()) {
+        if ((opt.vrTest || vrTest.xr) && netplay_active()) {
             vr_test_draw(tasks, (int)taskCount, w, h);
         } else
 #endif
         gfx_draw_frame((const GfxTask *)tasks, (int)taskCount, w, h);
 #ifdef PORT_STUDIO
         gfx_set_back_faces(0);
+        /* A headset's frame that began must end, also when nothing was sent to it. */
+        g64_xr_frame_end(NULL);
 #endif
         menu_draw(window);
 #ifdef PORT_STUDIO
@@ -4032,6 +4104,16 @@ menu_again:
             int software = 1;
 
             settings.fpsCap = settings.maxFps == 0 ? cap : 0;
+            if (vrPaced) {
+                /* g64coopdx: xrWaitFrame paced this frame. The window's swap mustn't wait for its own VSync too, and
+                   the software limiter stays off. */
+                if (pacingKey != -2) {
+                    SDL_GL_SetSwapInterval(0);
+                    pacingKey = -2;
+                    pacing = 0;
+                }
+                continue;
+            }
             if (drawn % 120 == 1 || refresh == 0) {
                 refresh = display_refresh(window);
             }
@@ -4096,6 +4178,7 @@ menu_again:
         if (soloStart && port_eeprom_dirty) {
             write_save();
         }
+        vr_xr_end();
         netplay_end();
         hold_mouse(0);
         menu_set_open(0);
@@ -4118,6 +4201,9 @@ menu_again:
         plog_printf("g64coopdx: back to the start screen");
         goto menu_again;
     }
+#endif
+#ifdef PORT_STUDIO
+    vr_xr_end();
 #endif
     finish_recording();
     menu_shutdown();

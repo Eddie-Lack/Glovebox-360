@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow vrtest regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -739,6 +739,12 @@ cheatswindow: client server
 # (needs the ROM).
 vrtest: client
 	python3 tests/rom/vr_window.py --exe weemitt/build/studio64/weemitt-studio
+
+# The VR mode's OpenXR layer (--vr, docs/vr.md) under Monado's simulated headset: the log's lines, the session and its
+# frames, the mirror's two eyes, the same hash as without VR; without a runtime, and with a runtime that goes away, the
+# game is drawn flat. Without monado-service it tests only the fallback. Linux, under Xvfb (needs the ROM).
+vrxr: client
+	python3 tests/rom/vr_xr.py --exe weemitt/build/studio64/weemitt-studio
 
 # The game's logic against g64coopdx's baseline (needs the ROM). The first run records the baseline from the commit
 # that BASELINE_REF in weemitt/tools/regress.py names.

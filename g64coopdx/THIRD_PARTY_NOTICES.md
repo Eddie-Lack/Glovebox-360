@@ -85,6 +85,24 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## OpenXR
+
+`third_party/openxr/` holds four of the Khronos OpenXR headers from the OpenXR SDK 1.1.65, unchanged. The VR mode's
+OpenXR layer (src/client/vrxr.c) includes them. `third_party/openxr/README.md` names the source and the commit. They
+are under the Apache License 2.0 or the MIT license; g64coopdx uses them under the Apache License 2.0. Its full text is
+`third_party/openxr/LICENSE-Apache-2.0.txt`. Their notice:
+
+```
+Copyright (c) 2017-2026 The Khronos Group Inc.
+
+SPDX-License-Identifier: Apache-2.0 OR MIT
+```
+
+The Windows release ships `openxr_loader.dll`, the Khronos OpenXR loader, built from the same SDK by
+tools/build_openxr_loader.sh. It is under the Apache License 2.0 (`LICENSE-openxr-loader.txt` next to it). It holds
+JsonCpp, which is in the public domain or under the MIT license (`LICENSE-jsoncpp.txt` next to it). The program loads
+the loader at run time; on Linux it uses the system's loader.
+
 ## libgarib
 
 `src/client/fla2.c`, the bounded reader of compressed (FLA2) banks, is ported from Glovebox's

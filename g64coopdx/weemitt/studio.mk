@@ -56,7 +56,7 @@ G64_ROOT := ..
 G64_SRCS := $(addprefix $(G64_ROOT)/src/,client/netplay.c client/instances.c client/imsg.c client/pack.c client/levcheck.c session/session.c session/seal.c \
             net/udp.c rollback/rollback.c rollback/engine_game.c client/sound.c client/soundout.c \
             client/fla2.c client/rombanks.c client/rombanks_game.c client/bankcheck.c client/bankranges.c \
-            client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/soloslots.c client/packdir.c)
+            client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/soloslots.c client/packdir.c)
 G64_OBJS := $(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_SRCS))
 STUDIO_OBJS += $(G64_OBJS) $(BUILD)/src/port/g64launcher.o $(BUILD)/g64/monocypher.o
 
@@ -84,6 +84,12 @@ $(shell mkdir -p $(BUILD)/g64 && { echo '$(G64_BUILD_LINE)' | cmp -s - $(G64_BUI
 $(BUILD)/g64/client/netplay.o: $(G64_ROOT)/src/client/netplay.c $(wildcard $(G64_ROOT)/src/*/*.h) src/port/u8file.h $(G64_BUILD_H)
 	@mkdir -p $(dir $@)
 	$(CC) $(BF_CFLAGS) -DG64_BUILD_HEADER -I$(BUILD)/g64 -c $< -o $@
+
+# The OpenXR layer of the VR mode talks to SDL and OpenGL, with the Khronos headers of third_party/openxr.
+$(BUILD)/g64/client/vrxr.o: $(G64_ROOT)/src/client/vrxr.c $(G64_ROOT)/src/client/vrxr.h $(G64_ROOT)/src/client/vrview.h \
+                            $(wildcard $(G64_ROOT)/third_party/openxr/include/openxr/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -I$(G64_ROOT)/third_party/openxr/include -c $< -o $@
 
 # The sound output talks to SDL.
 $(BUILD)/g64/client/soundout.o: $(G64_ROOT)/src/client/soundout.c $(wildcard $(G64_ROOT)/src/*/*.h) src/lib/glover.h
