@@ -60,6 +60,12 @@ static int luaLoading;
 #define SHOW_FRAMES_MAX 1200
 static char luaShown[16][SHOW_TEXT + 1];
 static int luaShownUntil[16];
+/* The short text over each player's ball (game.ball_text), and the frame at which it goes away. It's part of the
+   game's saved state, as luaShown is. */
+#define BALL_TEXT 8
+#define BALL_TEXT_FRAMES 10
+static char luaBallText[16][BALL_TEXT + 1];
+static int luaBallTextUntil[16];
 
 /* The work that is left to the call into the script that runs now: one for each step of Lua and for each byte the
    script asks for. At 0 the script is stopped (spent, below).
@@ -192,6 +198,8 @@ void G64LuaReset(void) {
     luaEventCount = 0;
     memset(luaShown, 0, sizeof luaShown);
     memset(luaShownUntil, 0, sizeof luaShownUntil);
+    memset(luaBallText, 0, sizeof luaBallText);
+    memset(luaBallTextUntil, 0, sizeof luaBallTextUntil);
     memset(luaSession, 0, sizeof luaSession);
     luaRequestCount = 0;
 }
@@ -242,6 +250,15 @@ unsigned int G64LuaHash(void) {
         const char *t = luaShown[i];
         if (t[0] != 0) {
             k = (k ^ (unsigned int)luaShownUntil[i]) * 16777619u;
+            for (; *t != 0; t++) {
+                k = (k ^ (unsigned char)*t) * 16777619u;
+            }
+        }
+    }
+    for (i = 0; i < 16; i++) {
+        const char *t = luaBallText[i];
+        if (t[0] != 0) {
+            k = (k ^ (unsigned int)luaBallTextUntil[i]) * 16777619u;
             for (; *t != 0; t++) {
                 k = (k ^ (unsigned char)*t) * 16777619u;
             }
@@ -478,6 +495,23 @@ static int api_show(lua_State *L) {
     return 0;
 }
 
+/* game.ball_text(p, text): a short text over player p's ball, for every player in the level to see, for 10 frames.
+   game.ball_text(p, text, frames): for that many frames, 1 to 1200. An empty text takes it away. The text is cut to
+   8 characters, and a character that is not plain printable ASCII becomes a question mark. */
+static int api_ball_text(lua_State *L) {
+    int p = player_arg(L, 1);
+    size_t n = 0, i;
+    const char *s = luaL_checklstring(L, 2, &n);
+    lua_Integer frames = luaL_optinteger(L, 3, BALL_TEXT_FRAMES);
+    luaL_argcheck(L, frames >= 1 && frames <= SHOW_FRAMES_MAX, 3, "a ball's text shows for 1 to 1200 frames");
+    for (i = 0; i < n && i < BALL_TEXT; i++) {
+        luaBallText[p][i] = s[i] >= 32 && s[i] < 127 ? s[i] : '?';
+    }
+    luaBallText[p][i] = 0;
+    luaBallTextUntil[p] = i > 0 ? G64FramesRun() + (int)frames : 0;
+    return 0;
+}
+
 /* A number of one of the level's puzzle variables from a script: 0 to 99. */
 static int var_arg(lua_State *L, int i) {
     lua_Integer n = luaL_checkinteger(L, i);
@@ -556,6 +590,14 @@ const char *G64LuaShown(int player) {
         return "";
     }
     return luaShown[player];
+}
+
+/* For the program that draws the picture: the text over a player's ball now, or an empty text. */
+const char *G64LuaBallText(int player) {
+    if (luaState == NULL || player < 0 || player > 15 || G64FramesRun() >= luaBallTextUntil[player]) {
+        return "";
+    }
+    return luaBallText[player];
 }
 
 /* The next random number: 64 bits (splitmix64). The state starts from the script's text and the level
@@ -849,7 +891,8 @@ static int api_take_life(lua_State *L) {
 static const luaL_Reg rules_api[] = {{"line", api_line},           {"tint_ball", api_tint_ball},
                                      {"keep_ball", api_keep_ball}, {"checkpoints", api_checkpoints},
                                      {"push", api_push},           {"has_ball", api_has_ball},
-                                     {"take_life", api_take_life}, {NULL, NULL}};
+                                     {"take_life", api_take_life}, {"ball_text", api_ball_text},
+                                     {NULL, NULL}};
 /* ---- Calls for hide-and-seek game modes (weemitt's g64hide.c; docs/scripts.md, "Calls for hide-and-seek modes").
    Their own table, put into game after the others (hide_api). */
 void G64HideFreeze(int p, int on);

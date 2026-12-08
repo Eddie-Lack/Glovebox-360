@@ -54,6 +54,8 @@ int G64PlayerPosition(int p, float *x, float *y, float *z);
 void G64SwapPlayer(int p);
 void G64TipView(int p);
 const char *G64LuaShown(int player);
+const char *G64LuaBallText(int player);
+int G64BallPosition(int p, float *x, float *y, float *z);
 unsigned G64LuaStops(void);
 const char *G64LuaStopLine(void);
 int G64LevelUnplayable(void);
@@ -2548,6 +2550,23 @@ int netplay_tag(int p, float *x, float *y, float *z) {
     return 1;
 }
 
+/* The texts over the balls and the balls' places (netplay_ball_text). An empty text: none. */
+static float ballTextPos[G64_SESSION_MAX_PLAYERS][3];
+static char ballText[G64_SESSION_MAX_PLAYERS][12];
+static int ballTextCount;
+
+int netplay_ball_text(int p, float *x, float *y, float *z, char *text, int size) {
+    if (p < 0 || p >= G64_SESSION_MAX_PLAYERS || ballText[p][0] == 0 || failed || size <= 0)
+        return 0;
+    *x = ballTextPos[p][0];
+    *y = ballTextPos[p][1];
+    *z = ballTextPos[p][2];
+    snprintf(text, (size_t)size, "%s", ballText[p]);
+    return 1;
+}
+
+int netplay_ball_texts(void) { return ballTextCount > 0 && !failed; }
+
 /* ---- The Forge's edit mode. The player's machine keeps the mode it wants, the edit camera, the picked object and
  * where the player has dragged it. The game's state holds the truth: whether the player is parked, and where each
  * object is. Edits go to the host through forgeOut; the picture shows the picked object at the dragged place at
@@ -3847,6 +3866,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     game = g64_iclient_game(iclient);
     if (!game) {
         memset(tagHave, 0, sizeof tagHave);
+        ballTextCount = 0;
+        memset(ballText, 0, sizeof ballText);
         soundMoved = 1;
         tipLines = 0;
         holdsBall = 0;
@@ -3904,6 +3925,17 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             tagHave[p] = p < players && p != me && !G64HideNamesHidden() &&
                          G64PlayerPosition(p, &tagPos[p][0], &tagPos[p][1], &tagPos[p][2]);
         hideNames = G64HideNamesHidden();
+        /* The texts that a level pack's script shows over the balls, this player's own too. The hide-and-seek
+           modes' hidden names don't hide them: the script chose to show them. */
+        ballTextCount = 0;
+        for (p = 0; p < G64_SESSION_MAX_PLAYERS; p++) {
+            const char *t = p < players ? G64LuaBallText(p) : "";
+            ballText[p][0] = 0;
+            if (t[0] != 0 && G64BallPosition(p, &ballTextPos[p][0], &ballTextPos[p][1], &ballTextPos[p][2])) {
+                snprintf(ballText[p], sizeof ballText[p], "%s", t);
+                ballTextCount++;
+            }
+        }
     }
     {
         /* A portal to another world was shut for this player: they are told why, at most every five seconds. */
@@ -4191,6 +4223,8 @@ void netplay_end(void) {
     holdsBall = 0;
     zoomUsable = 0;
     memset(tagHave, 0, sizeof tagHave);
+    ballTextCount = 0;
+    memset(ballText, 0, sizeof ballText);
     memset(before, 0, sizeof before);
     memset(offset, 0, sizeof offset);
     memset(haveBefore, 0, sizeof haveBefore);

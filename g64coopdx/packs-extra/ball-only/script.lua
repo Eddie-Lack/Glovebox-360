@@ -6,6 +6,7 @@
 -- A glove that comes into the level has GRACE more frames to take its ball first, and a glove that comes back after
 -- a death has BACK more.
 -- The count stops while the glove dies or comes back.
+-- While the count runs, the seconds left show over the glove's ball.
 
 local LIMIT = 60             -- 3 seconds, at 20 frames a second
 local GRACE = 100
@@ -41,6 +42,12 @@ function on_frame()
         game.show(p, "No ball " .. (LIMIT - without[p] + 19) // 20, 10)
       elseif game.frame() % 20 == 0 then
         game.show(p, "Ball Only   Lives " .. game.lives(p), 40)
+      end
+      -- The whole seconds left, over the ball, for every player to see.
+      if without[p] > 0 then
+        game.ball_text(p, "" .. math.max(0, (LIMIT - without[p] + 19) // 20), 2)
+      else
+        game.ball_text(p, "")
       end
     end
   end

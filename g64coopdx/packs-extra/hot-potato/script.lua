@@ -8,6 +8,7 @@
 -- loses is out: out of the game, but still in the level. The last player in wins, and a new round starts with
 -- everyone in it after ROUND_WAIT frames.
 -- A new timer starts after each loss, with the potato on a random player who is still in.
+-- While the timer runs, its seconds left show over the potato.
 
 local MIN_TIME = 400        -- 20 seconds, at 20 frames a second
 local MAX_TIME = 800        -- 40 seconds
@@ -36,6 +37,7 @@ end
 local function give(p)
   if holder and holder ~= p then
     game.tint_ball(holder)
+    game.ball_text(holder, "")
   end
   holder = p
   if p then
@@ -180,6 +182,10 @@ function on_frame()
   timer = timer - 1
   if timer <= 0 then
     lose(holder)
+  end
+  -- The potato's seconds left, over the potato.
+  if holder and timer > 0 then
+    game.ball_text(holder, "" .. seconds(timer), 2)
   end
   if game.frame() % 10 == 0 then
     status()

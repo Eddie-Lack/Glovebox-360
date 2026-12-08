@@ -13,6 +13,7 @@ void G64LuaCounts(unsigned int out[4]);
 void G64LuaReset(void);
 void G64LuaEvent(int kind, int player);
 const char *G64LuaShown(int player);
+const char *G64LuaBallText(int player);
 void G64LuaSetSession(int key, unsigned value);
 void G64SetScriptSession(const unsigned *values);
 int G64LuaRequests(int out[][2], int max);
@@ -689,6 +690,45 @@ int main(void) {
         }
         G64LuaReset();
         printf("    after the script: [%s]\n", G64LuaShown(2));
+    }
+
+    /* Text over a player's ball: 10 frames by default, or the frames given; cut to 8 characters; an empty text
+       takes it away. */
+    {
+        static const char script[] =
+            "game.ball_text(0, '3')\n"
+            "game.ball_text(1, 'much too long', 2)\n"
+            "game.ball_text(2, 'a\\tb\\200c')\n"
+            "game.ball_text(3, 'gone', 5); game.ball_text(3, '')\n"
+            "function on_frame()\n"
+            "  if game.frame() == 4 then game.ball_text(0, '2', 1) end\n"
+            "  if game.frame() == 7 then\n"
+            "    game.log((pcall(game.ball_text, 16, 'x') or pcall(game.ball_text, -1, 'x') or\n"
+            "              pcall(game.ball_text, 0, 'x', 0) or pcall(game.ball_text, 0, 'x', 1201) or\n"
+            "              pcall(game.ball_text, 0)) and 'ALLOWED' or 'refused')\n"
+            "  end\n"
+            "end\n";
+        printf("text over a player's ball\n");
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        printf("    [%s] [%s] [%s] [%s]\n", G64LuaBallText(0), G64LuaBallText(1), G64LuaBallText(2),
+               G64LuaBallText(3));
+        if (strcmp(G64LuaBallText(0), "3") != 0 || strcmp(G64LuaBallText(1), "much too") != 0 ||
+            strcmp(G64LuaBallText(2), "a?b?c") != 0 || G64LuaBallText(3)[0] != 0) {
+            printf("FAIL text over a player's ball: the texts\n");
+            failed++;
+        }
+        for (frames = 0; frames < 12; frames++) {
+            G64LuaFrame();
+            printf("    frame %d: [%s] [%s]\n", frames, G64LuaBallText(0), G64LuaBallText(1));
+        }
+        printf("    [%s] [%s]\n", G64LuaBallText(-1), G64LuaBallText(16));
+        if (!G64LuaActive()) {
+            printf("FAIL text over a player's ball: the script stopped\n");
+            failed++;
+        }
+        G64LuaReset();
+        printf("    after the script: [%s]\n", G64LuaBallText(2));
     }
 
     /* The session's values: a script reads the values the game started with, asks for amounts to be added (8 in a

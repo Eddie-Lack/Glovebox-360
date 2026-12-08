@@ -9,14 +9,15 @@
  *     together, and its line shows. Alone, the screen says so, and nothing is tied. With two players, player 1 walks
  *     away for 15 seconds, without and with its ball: the tie holds it near 400 from player 0.
  *   - Hot Potato, Atlantis 1, three players: the potato passes on a touch; its timer runs out twice: one player is
- *     out, then another, and the last one in wins. Alone, a timeout takes a life.
+ *     out, then another, and the last one in wins. The seconds left show over the holder's ball. Alone, a timeout
+ *     takes a life.
  *   - Garib Race, Atlantis 1, two players: player 0's glove takes garibs; player 1's glove runs into it and steals
  *     one. When the time is up, player 0 wins.
  *   - One Hit, Atlantis 1, two players: player 1 is hurt and goes back to the level's start with full health. Then
  *     both gloves die, and both come back at the level's start. On one
  *     machine without the network, a ball through the level's second gate makes no checkpoint while they are off.
  *   - Ball Only, Atlantis 1, two players: Z doesn't let go of the ball. Player 1's glove is put away from its ball:
- *     three seconds later it gives up a life and dies.
+ *     the seconds left show over its ball, and three seconds later it gives up a life and dies.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: rules ROM. Without a ROM file it prints that it was skipped and exits with 0. make rules runs it. */
@@ -38,6 +39,7 @@ int G64GatePosition(int k, float *x, float *y, float *z);
 int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
 const char *G64LuaShown(int player);
+const char *G64LuaBallText(int player);
 int G64TestRuleLine(int k, float *ends);
 unsigned int G64RulesHash(void);
 int G64RulesHasBall(int p);
@@ -421,6 +423,13 @@ static void potato(Engine *e, const void *boot) {
     snprintf(text, sizeof text, "Hot Potato: the potato passed on a touch (%.0f passes); text [%s]",
              G64LuaGlobal("testPasses"), G64LuaShown(0));
     check(G64LuaGlobal("testPasses") >= 1 && strstr(G64LuaShown(0), "Potato") != NULL, text);
+    {
+        /* The potato's seconds left over the holder's ball, as the picture reads them after a step. */
+        int holder = (int)G64LuaGlobal("testHolder");
+        const char *over = G64LuaBallText(holder);
+        snprintf(text, sizeof text, "Hot Potato: the seconds over player %d's ball [%s]", holder, over);
+        check(holder >= 0 && over[0] >= '1' && over[0] <= '9' && G64LuaBallText((holder + 1) % 3)[0] == 0, text);
+    }
     run(1500);
     in_game(0);
     snprintf(text, sizeof text,
@@ -611,7 +620,13 @@ static void ball_only(Engine *e, const void *boot) {
              "frames)",
              G64LuaGlobal("testHas0"), G64LuaGlobal("testHasAfter"));
     check(G64LuaGlobal("testHas0") > 0 && G64LuaGlobal("testHasAfter") == 100, text);
-    run(200);
+    /* Frame 330: player 1 has been without the ball for 30 frames. The seconds left show over the ball. */
+    run(70);
+    in_game(1);
+    snprintf(text, sizeof text, "Ball Only: the seconds over player 1's ball [%s], over player 0's [%s]",
+             G64LuaBallText(1), G64LuaBallText(0));
+    check(strcmp(G64LuaBallText(1), "2") == 0 && G64LuaBallText(0)[0] == 0, text);
+    run(130);
     in_game(1);
     snprintf(text, sizeof text,
              "Ball Only: player 1's glove has its ball (%.0f), is put away from it at frame 300 and dies at frame %.0f "

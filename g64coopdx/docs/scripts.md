@@ -134,6 +134,7 @@ they set is part of the game's state, as with the calls above.
 | `game.push(p, x, y, z)` | adds a speed to player `p`'s glove, and to its ball when the glove holds it or walks on it. Each part is from -200 to 200. The game's own moves and walls act on it as on any speed |
 | `game.has_ball(p)` | `true` while player `p`'s glove holds its ball, bounces it or walks on it |
 | `game.take_life(p)` | takes one of player `p`'s lives, down to 0. Gives `true` when it took one. Online, a death takes no life: this is the way a script takes one |
+| `game.ball_text(p, text)` | shows a short text over player `p`'s ball for 10 frames, such as a countdown. `game.ball_text(p, text, frames)` shows it for that many frames, 1 to 1200. It follows the ball, and every player in the level sees it in their own view. A new text takes the old one's place, and an empty text takes it away. The text is cut to 8 characters of plain ASCII. The window draws it over the picture: the VR headset doesn't show it |
 
 The lines, the balls' colors and the two rules stay set until the script changes them. A level that ends takes the
 lines and the colors away.
