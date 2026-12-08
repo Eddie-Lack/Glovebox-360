@@ -2527,6 +2527,20 @@ void menu_bar() {
                     }
                     continue;
                 }
+                /* Level select: the levels by their names, gray while this player may not use it. */
+                if (i == netplay_pause_levels_item()) {
+                    if (ImGui::BeginMenu(netplay_pause_item(i), netplay_level_select_allowed() != 0)) {
+                        int here = netplay_player_level(netplay_me());
+                        for (int level = 0; level < NETPLAY_HOST_LEVELS; level++) {
+                            if (ImGui::MenuItem(netplay_level_name(level), NULL, level == here)) {
+                                netplay_level_select(level);
+                                set_open(false);
+                            }
+                        }
+                        ImGui::EndMenu();
+                    }
+                    continue;
+                }
                 if (ImGui::MenuItem(netplay_pause_item(i))) {
                     netplay_pause_pick(i);
                     set_open(false);

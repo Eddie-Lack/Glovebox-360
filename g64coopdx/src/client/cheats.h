@@ -18,7 +18,9 @@
  *                         ENERGY, OPEN PORTALS and OPEN LEVELS hold for the whole session. ALL CHEATS OFF! also ends
  *                         those. The others are for the game the target is in: the sender's own game for everyone.
  *   G64_CHEAT_SEND        the target goes to a level (a, 0 to 41, or G64_CHEAT_HUB for the hub's newest stage).
- *                         Everyone means every player of the session.
+ *                         Everyone means every player of the session. The pause menu's Level select sends this,
+ *                         with the sender as the target. A host that takes no cheats (g64_ihost_set_cheats) still
+ *                         takes that one.
  *   G64_CHEAT_HEALTH      full health for the target. Everyone means everyone in the sender's game.
  *   G64_CHEAT_CHECKPOINT  the target goes back to their last checkpoint. Everyone as for the health.
  *   G64_CHEAT_OPEN        every player may use the cheats (a, 0 or 1). Only the host may send it.

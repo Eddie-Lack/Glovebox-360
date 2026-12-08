@@ -60,6 +60,7 @@ int G64LevelUnplayable(void);
 /* The pause menu, a script's line and the chat's newest lines, drawn by the game in its own style (weemitt's
    g64players.c). */
 void G64MenuView(const char *const *items, int count, int selected);
+void G64MenuListView(const char *title, const char *const *items, int count, int selected, unsigned gray);
 void G64LineView(const char *text, int top);
 void G64ChatView(const char *const *lines, int count);
 void G64CannonView(int p);
@@ -2180,18 +2181,38 @@ static void restore_view(void) {
 /* A player who came into a running level runs a little behind the host's clock, and on a slow connection their
    first inputs after a pause may come too late for the host: the choice is held for 8 frames. */
 #define ACTION_FRAMES 8
-enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_INVITE, PAUSE_LEAVE, PAUSE_KINDS };
-/* The level editor's menu has Invite before Leave. Once the room is open, the row shows its code. */
-static int pause_count(void) {
-    return netplay_editor() && chost && (inviteState > 0 || netplay_can_invite()) ? PAUSE_KINDS : PAUSE_KINDS - 1;
+enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_LEVELS, PAUSE_INVITE, PAUSE_LEAVE, PAUSE_KINDS };
+/* The menu's rows, as kinds. The level editor's menu has Invite before Leave; once the room is open, the row shows
+   its code. The canvas has no Level select: its level is the canvas. */
+static int pause_kinds(int kinds[PAUSE_KINDS]) {
+    int k, n = 0;
+    for (k = 0; k < PAUSE_KINDS; k++) {
+        if (k == PAUSE_INVITE && !(netplay_editor() && chost && (inviteState > 0 || netplay_can_invite())))
+            continue;
+        if (k == PAUSE_LEVELS && netplay_canvas())
+            continue;
+        kinds[n++] = k;
+    }
+    return n;
 }
-static int pause_kind(int i) { return pause_count() == PAUSE_KINDS || i < PAUSE_INVITE ? i : i + 1; }
+static int pause_count(void) {
+    int kinds[PAUSE_KINDS];
+    return pause_kinds(kinds);
+}
+static int pause_kind(int i) {
+    int kinds[PAUSE_KINDS], n = pause_kinds(kinds);
+    return i >= 0 && i < n ? kinds[i] : -1;
+}
+static int level_select_allowed(void);
+/* A row that can't be picked now: Level select for a player who may not use it. */
+static int pause_gray(int i) { return pause_kind(i) == PAUSE_LEVELS && !level_select_allowed(); }
 static const char *pause_label(int i) {
     static char room[24];
     switch (pause_kind(i)) {
     case PAUSE_RESUME: return "Resume";
     case PAUSE_CHECKPOINT: return "Back to checkpoint";
     case PAUSE_HUB: return "Back to the hub";
+    case PAUSE_LEVELS: return "Level select";
     case PAUSE_INVITE:
         if (inviteState == 2) {
             snprintf(room, sizeof room, "Room %s", croom);
@@ -2208,6 +2229,11 @@ static int pauseOpen, pauseSelection, pauseQuit, actionFrames, action;
 enum { LEAVE_YES, LEAVE_NO, LEAVE_ITEMS };
 static const char *const leaveItems[LEAVE_ITEMS] = {"Yes", "No"};
 static int leaveAsk, leaveSelection;
+/* Level select's list: open or not, and its chosen row. Row 0 is Back; row 1 + L is level L. The pane shows
+   LEVEL_ROWS rows at a time, and scrolls with the choice. */
+#define LEVEL_ROWS 6
+#define LEVEL_LIST (NETPLAY_HOST_LEVELS + 1)
+static int levelsOpen, levelsSelection;
 
 const char *netplay_leave_question(void) {
     return "Leave?";
@@ -2227,7 +2253,39 @@ void netplay_pause_toggle(void) {
         plog_printf("menu test: the pause menu is %s", pauseOpen ? "open" : "closed");
     pauseSelection = 0;
     leaveAsk = 0;
+    levelsOpen = 0;
     heldBack = lastButtons;
+}
+
+/* Level select: this player may send themselves to a level when they may use the cheats' level select (the host,
+   or everyone while the host lets them). The request is the Cheats window's (cheats.h, G64_CHEAT_SEND), with this
+   player as the target. Singleplayer's LEVEL SELECT has no cheats, but its host still takes this one request. */
+static int level_select_allowed(void) {
+    return active && iclient && !netplay_canvas() && (me == 0 || cheatView.open);
+}
+int netplay_level_select_allowed(void) { return level_select_allowed(); }
+void netplay_level_select(int level) {
+    if (!level_select_allowed() || level < 0 || level >= NETPLAY_HOST_LEVELS)
+        return;
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: level select sends this player to level %d", level);
+    g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, level, 0);
+}
+int netplay_pause_levels_item(void) {
+    int i;
+    for (i = 0; i < PAUSE_ITEMS; i++)
+        if (pause_kind(i) == PAUSE_LEVELS)
+            return i;
+    return -1;
+}
+
+/* Opens Level select's list on the level this player is in. */
+static void levels_open(void) {
+    int here = netplay_player_level(me);
+    levelsOpen = 1;
+    levelsSelection = here >= 0 && here < NETPLAY_HOST_LEVELS ? here + 1 : 1;
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the level list is open at row %d", levelsSelection);
 }
 
 int netplay_pause_open(void) { return pauseOpen; }
@@ -2253,6 +2311,15 @@ void netplay_pause_pick(int item) {
         actionFrames = ACTION_FRAMES;
         actionInstance = iclient ? g64_iclient_instance(iclient) : -1;
         break;
+    case PAUSE_LEVELS:
+        /* The list opens in the pause menu. */
+        if (level_select_allowed()) {
+            if (!pauseOpen)
+                netplay_pause_toggle();
+            pauseSelection = item;
+            levels_open();
+        }
+        break;
     case PAUSE_LEAVE:
         pauseQuit = 1;
         break;
@@ -2265,16 +2332,65 @@ void netplay_pause_pick(int item) {
  * press moves one row: after a move, the next one waits until the d-pad's up and down and the stick are at rest. A
  * key that drives both, or a press that two frames see, then can't move two rows. */
 static int moveHeld;
-static void pause_menu(uint16_t buttons, int8_t stickY) {
+static int8_t lastStickX;
+/* The next row from row by step (1 or -1) in a menu of count rows, round the ends, past the gray rows. */
+static int next_row(int row, int step, int count) {
+    int n;
+    for (n = 0; n < count; n++) {
+        row = (row + step + count) % count;
+        if (!pause_gray(row))
+            break;
+    }
+    return row;
+}
+/* Level select's list: up and down choose, left and right go a pane's rows at a time, A picks, B goes back to the
+   menu, Start closes it. */
+static void levels_menu(uint16_t pressed, int up, int down, int left, int right) {
+    /* The host may stop letting everyone while the list is open: it closes. */
+    if (!level_select_allowed()) {
+        levelsOpen = 0;
+        return;
+    }
+    if (pressed & 0x1000) {
+        netplay_pause_toggle();
+        return;
+    }
+    if (pressed & 0x4000) {
+        levelsOpen = 0;
+        return;
+    }
+    if (up)
+        levelsSelection = (levelsSelection + LEVEL_LIST - 1) % LEVEL_LIST;
+    if (down)
+        levelsSelection = (levelsSelection + 1) % LEVEL_LIST;
+    if (left)
+        levelsSelection = levelsSelection > LEVEL_ROWS ? levelsSelection - LEVEL_ROWS : 0;
+    if (right)
+        levelsSelection = levelsSelection + LEVEL_ROWS < LEVEL_LIST ? levelsSelection + LEVEL_ROWS : LEVEL_LIST - 1;
+    if ((up || down || left || right) && getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the level list is at row %d", levelsSelection);
+    if (!(pressed & 0x8000))
+        return;
+    if (levelsSelection == 0) {
+        levelsOpen = 0;
+        return;
+    }
+    netplay_level_select(levelsSelection - 1);
+    netplay_pause_toggle();
+}
+static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     uint16_t pressed = (uint16_t)(buttons & ~lastButtons);
     int up = (pressed & 0x0800) || (stickY > 40 && lastStickY <= 40);
     int down = (pressed & 0x0400) || (stickY < -40 && lastStickY >= -40);
-    int rest = !(buttons & 0x0C00) && stickY >= -40 && stickY <= 40;
+    int left = (pressed & 0x0200) || (stickX < -40 && lastStickX >= -40);
+    int right = (pressed & 0x0100) || (stickX > 40 && lastStickX <= 40);
+    int rest = !(buttons & 0x0F00) && stickY >= -40 && stickY <= 40 && stickX >= -40 && stickX <= 40;
     lastButtons = buttons;
     lastStickY = stickY;
+    lastStickX = stickX;
     if (moveHeld && !rest)
-        up = down = 0;
-    moveHeld = (moveHeld || up || down) && !rest;
+        up = down = left = right = 0;
+    moveHeld = (moveHeld || up || down || left || right) && !rest;
     if (!pauseOpen) {
         if (pressed & 0x1000)
             netplay_pause_toggle();
@@ -2295,19 +2411,30 @@ static void pause_menu(uint16_t buttons, int8_t stickY) {
         }
         return;
     }
+    if (levelsOpen) {
+        levels_menu(pressed, up, down, left, right);
+        return;
+    }
     if (pressed & (0x1000 | 0x4000)) {
         netplay_pause_toggle();
         return;
     }
     if (up)
-        pauseSelection = (pauseSelection + PAUSE_ITEMS - 1) % PAUSE_ITEMS;
+        pauseSelection = next_row(pauseSelection, -1, PAUSE_ITEMS);
     if (down)
-        pauseSelection = (pauseSelection + 1) % PAUSE_ITEMS;
-    if (!(pressed & 0x8000))
+        pauseSelection = next_row(pauseSelection, 1, PAUSE_ITEMS);
+    if ((up || down) && getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the pause menu is at %s%s", pause_label(pauseSelection),
+                    pause_gray(pauseSelection) ? " (gray)" : "");
+    if (!(pressed & 0x8000) || pause_gray(pauseSelection))
         return;
     if (pause_kind(pauseSelection) == PAUSE_LEAVE) {
         leaveAsk = 1;
         leaveSelection = LEAVE_NO;
+        return;
+    }
+    if (pause_kind(pauseSelection) == PAUSE_LEVELS) {
+        levels_open();
         return;
     }
     netplay_pause_pick(pauseSelection);
@@ -2383,6 +2510,7 @@ static void fail_game(const char *why) {
     failed = 1;
     tipLines = 0;
     pauseOpen = 0;
+    levelsOpen = 0;
     snprintf(status, sizeof status, "g64coopdx: %s", why);
     plog_printf("%s", status);
 }
@@ -3512,6 +3640,19 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         if (invite && inviteState == 0 && g64_iclient_frame(iclient) >= (uint32_t)atoi(invite))
             netplay_invite();
     }
+    {
+        /* For tests: G64_TEST_OPEN_CHEATS=FILE makes the host let everyone use cheats once the file exists
+           (tests/rom/cheats_window.py). */
+        static int opened;
+        const char *path = getenv("G64_TEST_OPEN_CHEATS");
+        FILE *f;
+        if (path && !opened && me == 0 && cheatView.allowed && (f = fopen(path, "rb")) != NULL) {
+            fclose(f);
+            opened = 1;
+            netplay_cheat_open(1);
+            plog_printf("menu test: the host lets everyone use cheats");
+        }
+    }
     invite_poll();
     if (sock)
         net_relay_tick(sock, now_ms());
@@ -3646,7 +3787,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         buttons &= 0x1000;
         stickX = stickY = 0;
     }
-    pause_menu(buttons, stickY);
+    pause_menu(buttons, stickX, stickY);
     heldBack &= buttons;
     /* A choice ends with the game it was made in: "Back to the hub" must not act again in the hub it led to. */
     if (actionFrames > 0 && (g64_iclient_moving(iclient) || g64_iclient_instance(iclient) != actionInstance))
@@ -3859,11 +4000,25 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         if (pauseOpen && leaveAsk) {
             G64LineView(netplay_leave_question(), 40);
             G64MenuView(leaveItems, LEAVE_ITEMS, leaveSelection);
+        } else if (pauseOpen && levelsOpen) {
+            /* The rows round the choice, with the choice third from the top where the list allows. */
+            const char *items[LEVEL_ROWS];
+            int first = levelsSelection - 2;
+            if (first > LEVEL_LIST - LEVEL_ROWS)
+                first = LEVEL_LIST - LEVEL_ROWS;
+            if (first < 0)
+                first = 0;
+            for (i = 0; i < LEVEL_ROWS; i++)
+                items[i] = first + i == 0 ? "Back" : netplay_level_name(first + i - 1);
+            G64MenuListView("Level select", items, LEVEL_ROWS, levelsSelection - first, 0);
         } else if (pauseOpen) {
             const char *items[PAUSE_KINDS];
-            for (i = 0; i < PAUSE_ITEMS; i++)
+            unsigned gray = 0;
+            for (i = 0; i < PAUSE_ITEMS; i++) {
                 items[i] = pause_label(i);
-            G64MenuView(items, PAUSE_ITEMS, pauseSelection);
+                gray |= pause_gray(i) ? 1u << i : 0;
+            }
+            G64MenuListView(NULL, items, PAUSE_ITEMS, pauseSelection, gray);
         }
         else if (scriptLine[0] != 0)
             G64LineView(scriptLine, tipLines > 0 ? 22 : 50); /* above an open tip's box */
@@ -4021,9 +4176,10 @@ void netplay_end(void) {
     scriptLine[0] = 0;
     pauseOpen = pauseSelection = pauseQuit = actionFrames = action = 0;
     leaveAsk = leaveSelection = 0;
+    levelsOpen = levelsSelection = 0;
     actionInstance = -1;
     lastButtons = heldBack = 0;
-    lastStickY = 0;
+    lastStickY = lastStickX = 0;
     moveHeld = 0;
     tipLines = tipMore = 0;
     holdsBall = 0;

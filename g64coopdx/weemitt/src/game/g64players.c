@@ -3156,7 +3156,14 @@ static s32 wrap_text(const char *text, char out[][VIEW_WIDTH + 1], s32 max) {
 
 /* The pause menu: the game's green pane, its "PAUSED" in the game's language, and the choices in the game's menu
    font. The chosen one is full size and blinks, as in the game's own pause menu; the others are smaller. */
+void G64MenuListView(const char *title, const char *const *items, s32 count, s32 selected, u32 gray);
 void G64MenuView(const char *const *items, s32 count, s32 selected) {
+    G64MenuListView(NULL, items, count, selected, 0);
+}
+
+/* The same pane with another title (in capitals, in the title's font), or with "PAUSED" when title is NULL. A choice
+   whose bit is set in gray can't be picked: it is drawn gray. */
+void G64MenuListView(const char *title, const char *const *items, s32 count, s32 selected, u32 gray) {
     char line[64];
     s32 i, y;
     if (count < 1 || count > 6)
@@ -3173,13 +3180,25 @@ void G64MenuView(const char *const *items, s32 count, s32 selected) {
     /* The pane is count * 16 + 64 high around 110; the game's own menu has its title 24 below the pane's top. */
     y = 110 - (count * 16 + 64) / 2 + 24;
     SetFont(0);
-    NEW_TEXT(160, y, 255, 255, 255, 252, 1.0f, 1.0f, 1, pauseString[gameInfo.language], 1);
+    if (title != NULL) {
+        s32 n = 0;
+        for (; *title != 0 && n < 40; title++) {
+            char c = *title >= 'a' && *title <= 'z' ? *title - 'a' + 'A' : *title;
+            line[n++] = G64FontDraws(c, 0) ? c : ' ';
+        }
+        line[n] = 0;
+        /* The title's font is wide: a longer title than PAUSED is drawn smaller, inside the pane. */
+        NEW_TEXT(160, y, 255, 255, 255, 252, 0.7f, 0.7f, 1, line, 1);
+    } else {
+        NEW_TEXT(160, y, 255, 255, 255, 252, 1.0f, 1.0f, 1, pauseString[gameInfo.language], 1);
+    }
     SetFont(1);
     y += 30;
     for (i = 0; i < count; i++, y += 20) {
         f32 size = i == selected ? 1.0f : 0.8f;
         u8 alpha = i == selected && !(frameCount2 & 4) ? 126 : 252;
-        NEW_TEXT(160, y, 255, 255, 255, alpha, size, size, 1, view_string(line, items[i]), 1);
+        u8 tone = (gray >> i) & 1 ? 110 : 255;
+        NEW_TEXT(160, y, tone, tone, tone, alpha, size, size, 1, view_string(line, items[i]), 1);
     }
     SetFont(0);
 }

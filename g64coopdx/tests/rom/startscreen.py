@@ -529,9 +529,9 @@ def pause_leave(args, work, display):
         time.sleep(3)
         subprocess.run(["xdotool", "windowfocus", "--sync", window_of(one.proc.pid, display)], env=env)
         time.sleep(0.5)
-        # Start opens the menu; Down four times reaches Leave, past Invite; A asks; A again answers No (chosen at
-        # first).
-        for key in ["Return", "Down", "Down", "Down", "Down", "c", "c"]:
+        # Start opens the menu; Down five times reaches Leave, past Level select and Invite; A asks; A again answers
+        # No (chosen at first).
+        for key in ["Return", "Down", "Down", "Down", "Down", "Down", "c", "c"]:
             hold(env, key)
         time.sleep(2)
         ok &= check(one.proc.poll() is None, "Leave asks first, and No keeps the game")

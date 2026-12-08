@@ -11,6 +11,11 @@ Three rounds, each with a host and a joiner through a lobby on this machine:
    host turns a spell on and off for the joiner alone. The host sends the joiner to Atlantis 1 and back to the hub, and then everyone to Atlantis 1.
 3. The host starts with the sample pack and --start-level 10. The joiner takes the pack. Both must start in the
    pack's level.
+4. The pause menu's Level select, with the keys of the pad as xdotool gives them (G64_TEST_MENU_LOG logs the menu).
+   The joiner's row is gray while the host doesn't let everyone use cheats: down skips it, and the joiner stays in
+   the hub. The host opens the list, which starts at the hub's first stage, goes down to Atlantis 1 and picks it: the
+   host goes to level 10, and the joiner stays. Then the host lets everyone (G64_TEST_OPEN_CHEATS), and the joiner
+   picks Atlantis 1 too.
 
 Both programs must end each round with 0 desyncs, and the host with 0 hash mismatches.
 
@@ -299,6 +304,83 @@ def cheats(args, work, display):
     return ok
 
 
+def press(display, program, *keys):
+    """Keys held long enough for the game's frames to see them, in the program's window."""
+    env = dict(os.environ, DISPLAY=display)
+    wid = window_of(program.proc.pid, display)
+    xdo(display, "windowraise", wid)
+    xdo(display, "windowfocus", "--sync", wid)
+    time.sleep(0.3)
+    for key in keys:
+        startscreen.hold(env, key)
+
+
+def pause_levels(args, work, display):
+    ok = True
+    flag = os.path.join(work, "open-cheats")
+    size = {"WEEMITT_WINDOW_SIZE": "640x480", "G64_TEST_MENU_LOG": "1"}
+    host, joiner = meet(args, work, display,
+                        dict({"G64_LAUNCHER_START": "2", "SDL_VIDEO_WINDOW_POS": "0,0", "G64_TEST_OPEN_CHEATS": flag},
+                             **size),
+                        dict({"SDL_VIDEO_WINDOW_POS": "640,0"}, **size), "pause")
+    if not host:
+        return check(False, "the host gets a room code")
+    try:
+        ok &= check(joiner.wait_for(r"player 2 of", 90, "log") is not None, "the game starts with two players")
+        ok &= check(wait_level(host, 0, 60) and wait_level(joiner, 0, 60), "both play in the hub")
+        time.sleep(3)
+        hwid = window_of(host.proc.pid, display)
+        jwid = window_of(joiner.proc.pid, display)
+        # The joiner: Start, then down three times. Level select is gray: the third down goes past it to Leave.
+        press(display, joiner, "Return", "Down", "Down")
+        settle(1)
+        shot(display, jwid, "pause-joiner-gray")
+        press(display, joiner, "Down")
+        ok &= check(joiner.wait_for(r"menu test: the pause menu is at Back to the hub\n(.|\n)*"
+                                    r"menu test: the pause menu is at Leave the online game\n", 10, "log") is not None,
+                    "the joiner's Level select is gray, and down goes past it")
+        ok &= check("the level list is open" not in joiner.log(), "the joiner can't open the level list")
+        press(display, joiner, "x")
+        # The host: Start, down three times to Level select, A. The list opens on the hub's first stage (row 1).
+        press(display, host, "Return", "Down", "Down", "Down")
+        ok &= check(host.wait_for(r"menu test: the pause menu is at Level select\n", 10, "log") is not None,
+                    "the host's Level select can be chosen")
+        press(display, host, "c")
+        ok &= check(host.wait_for(r"menu test: the level list is open at row 1\n", 10, "log") is not None,
+                    "the list opens at the host's level, the hub's first stage")
+        press(display, host, *(["Down"] * 10))
+        ok &= check(host.wait_for(r"menu test: the level list is at row 11\n", 10, "log") is not None,
+                    "down ten times reaches Atlantis 1")
+        settle(1)
+        shot(display, hwid, "pause-host-levels")
+        press(display, host, "c")
+        ok &= check(host.wait_for(r"menu test: level select sends this player to level 10\n", 10, "log") is not None,
+                    "A picks Atlantis 1")
+        ok &= check(wait_level(host, 10, 60), "the host goes to level 10")
+        time.sleep(3)
+        ok &= check(level_now(joiner)[0] == 0, "the joiner stays in the hub")
+        # The host lets everyone: the joiner's Level select can be chosen now.
+        with open(flag, "w") as f:
+            f.write("1\n")
+        ok &= check(host.wait_for(r"menu test: the host lets everyone use cheats", 20, "log") is not None,
+                    "the host lets everyone use cheats")
+        time.sleep(3)
+        press(display, joiner, "Return", "Down", "Down", "Down")
+        ok &= check(joiner.wait_for(r"menu test: the pause menu is at Level select\n", 10, "log") is not None,
+                    "the joiner's Level select can be chosen now")
+        press(display, joiner, "c", *(["Down"] * 10))
+        settle(1)
+        shot(display, jwid, "pause-joiner-levels")
+        press(display, joiner, "c")
+        ok &= check(wait_level(joiner, 10, 60), "the joiner goes to level 10")
+        time.sleep(4)
+        ok &= check(clean_end(host) and clean_end(joiner, False), "no desync and no hash mismatch")
+    finally:
+        host.stop()
+        joiner.stop()
+    return ok
+
+
 def main():
     global SHOTS
     p = argparse.ArgumentParser()
@@ -306,7 +388,7 @@ def main():
     p.add_argument("--exe", required=True)
     p.add_argument("--lobby", required=True)
     p.add_argument("--shots")
-    p.add_argument("--round", type=int, default=0, help="1, 2 or 3 for one round; 0 for all")
+    p.add_argument("--round", type=int, default=0, help="1, 2, 3 or 4 for one round; 0 for all")
     p.add_argument("--keep", action="store_true", help="keep the programs' logs")
     p.add_argument("--display", help="an X display that is running, such as :201; without it Xvfb starts one")
     args = p.parse_args()
@@ -343,6 +425,8 @@ def main():
             ok &= cheats(args, work, display)
         if args.round in (0, 3):
             ok &= pack_level(args, work, display)
+        if args.round in (0, 4):
+            ok &= pause_levels(args, work, display)
     finally:
         lobby.terminate()
         lobby.wait()

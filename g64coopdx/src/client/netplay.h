@@ -168,6 +168,13 @@ int netplay_camera_zoom(int *step, int order[3]);
 int netplay_pause_selection(void);
 int netplay_pause_items(void);
 const char *netplay_pause_item(int i);
+/* The pause menu's Level select: the row's number in the menu (-1 on the canvas, which has none), whether this player
+ * may use it now (the host, or everyone while the host lets everyone use cheats), and the request that sends this
+ * player to a level (0 to NETPLAY_HOST_LEVELS - 1). The host makes the move a session event, as the Cheats window's
+ * Go (netplay_cheat_send). netplay_pause_pick on the row opens the level list in the pause menu. */
+int netplay_pause_levels_item(void);
+int netplay_level_select_allowed(void);
+void netplay_level_select(int level);
 int netplay_quit_requested(void);
 /* The question before leaving, the same for the host and the joiners. */
 const char *netplay_leave_question(void);

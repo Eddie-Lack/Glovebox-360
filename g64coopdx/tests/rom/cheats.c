@@ -557,6 +557,19 @@ static void single_file(Engine *e, const void *boot) {
     ask(0, G64_CHEAT_SET, -1, 8, 1);
     run(60);
     check(on(0, 0) == 0 && on(1, 0) == 0 && g64_ihost_cheats(host) == 0, "with cheats off, no cheat comes on");
+    /* The pause menu's Level select: the host may still send itself to a level, and nobody else. */
+    m.number = 2, m.op = G64_CHEAT_SEND, m.target = 1, m.a = PIRATES1, m.b = 0;
+    check(g64_ihost_cheat(host, 0, &m) == -1, "with cheats off, the host can't send another player");
+    m.target = G64_CHEAT_EVERYONE;
+    check(g64_ihost_cheat(host, 0, &m) == -1, "with cheats off, the host can't send everyone");
+    m.target = 1;
+    check(g64_ihost_cheat(host, 1, &m) == -1, "with cheats off, a player can't send themselves");
+    ask(0, G64_CHEAT_SEND, 0, PIRATES1, 0);
+    run(100);
+    check(g64_ihost_level_of(host, 0) == PIRATES1 && g64_ihost_level_of(host, 1) == ATLANTIS1 + 1 &&
+              g64_iclient_level(player[0]) == PIRATES1 && g64_ihost_cheats(host) == 0,
+          "with cheats off, the host sends itself to a level, and nothing else changes");
+    clean(2, "the game after the host's own level select");
     stop();
     g64_instances_start_progress(NULL);
 }
