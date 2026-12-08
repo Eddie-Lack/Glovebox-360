@@ -1,7 +1,8 @@
 -- Garib Race: take more garibs than the others before the time runs out. Touch another player to steal one of
 -- theirs.
 --
--- The race starts at the level's first frame and lasts RACE frames. The level's exits stay shut while it runs.
+-- The race starts at the level's first frame and lasts the race time (race()). The level's exits stay shut while it
+-- runs. A shorter race time can end a race that runs at once.
 -- Each player's count starts at 0. A garib taken adds 1 to the count of the player who took it.
 -- When two gloves touch, the faster one takes one garib from the other, if the other has one. The slower one is then
 -- safe from steals for SAFE frames. The speed is how far a glove went in the last frame.
@@ -9,10 +10,14 @@
 -- The counts are the race's own. The game's garib counter counts as usual.
 -- A level without garibs has no race.
 
-local RACE = 3600           -- 3 minutes, at 20 frames a second
-local SAFE = 60             -- 3 seconds
+local SAFE = 60             -- 3 seconds, at 20 frames a second
 local TOUCH = 30
 local SHOWN = 6             -- players on the text line at most
+
+-- Frames in a race: the option RACE TIME, 3 minutes unless the host sets it.
+local function race()
+  return game.option(0, "RACE TIME", 3, 1, 10, 1, "MIN") * 1200
+end
 
 local on = game.level_garibs() > 0
 local started
@@ -114,7 +119,7 @@ function on_frame()
     end
     last[p] = {x, y, z}
   end
-  local left = RACE - (game.frame() - started)
+  local left = math.max(race() - (game.frame() - started), 0)
   if not over then
     for i = 1, #list do
       for j = i + 1, #list do

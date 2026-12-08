@@ -1,15 +1,19 @@
--- Tethered: the players are tied together in a chain, in the order of their numbers. A tie is at most REACH long.
--- A glove pulled past it is drawn back toward the glove it is tied to. A glove that falls pulls the others after it.
--- A line shows each tie.
+-- Tethered: the players are tied together in a chain, in the order of their numbers. A tie is at most the tie length
+-- long (reach()). A glove pulled past it is drawn back toward the glove it is tied to. A glove that falls pulls the
+-- others after it. A line shows each tie.
 --
--- Each tie pulls both its gloves toward each other: PULL of speed for each unit past REACH, at most PULL_MAX.
--- A tie longer than SLACK pulls nothing until its gloves come back closer: after a death, a glove comes back at its
--- own checkpoint, which may be far away.
+-- Each tie pulls both its gloves toward each other: PULL of speed for each unit past the tie length, at most PULL_MAX.
+-- A tie longer than SLACK times the tie length pulls nothing until its gloves come back closer: after a death, a glove
+-- comes back at its own checkpoint, which may be far away.
 -- A glove that dies or comes back isn't pulled, and doesn't pull.
 -- With one player in the level, nothing is tied. The screen says so.
 
-local REACH = 400
-local SLACK = 1600
+-- The tie length: the option TIE LENGTH, 400 unless the host sets it.
+local function reach()
+  return game.option(0, "TIE LENGTH", 400, 200, 1000, 50)
+end
+
+local SLACK = 4
 local PULL = 1.5
 local PULL_MAX = 60
 local COLOR = 0xFFE070       -- a tie that holds
@@ -32,10 +36,11 @@ local function pull(a, b, push)
   local bx, by, bz = game.pos(b)
   local dx, dy, dz = bx - ax, by - ay, bz - az
   local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-  if d <= REACH or d > SLACK then
+  local r = reach()
+  if d <= r or d > SLACK * r then
     return false
   end
-  local s = (d - REACH) * PULL
+  local s = (d - r) * PULL
   if s > PULL_MAX then
     s = PULL_MAX
   end

@@ -27,6 +27,30 @@ Everyone in the game needs the `-mods` download
 
 A mode that starts in Atlantis 1 sets `LEVEL` there when you choose it. You can change `LEVEL` after.
 
+The Hunters share one bar on `MODS`, `HUNTER`. Pick the difficulty on its page
+
+## Options
+
+Set them on the mode's page in `MODS`, with left and right. The host's values count for everyone
+
+During a game you host: the Esc menu, `Mod options`
+
+| Mode | Options |
+| --- | --- |
+| Hot Potato | `SHORTEST TIMER` 20 s, `LONGEST TIMER` 40 s |
+| Garib Race | `RACE TIME` 3 min |
+| Best Friends | `BALL TIME` 3 s |
+| Hide and Seek, Prop Hunt | `HIDE TIME` 45 s, `SEEK TIME` 4 min |
+| Tag | `ROUND TIME` 3 min |
+| Tethered | `TIE LENGTH` 400 |
+| Lava Waves | `HEAD START` 10 s, `WAVE TIME` 15 s |
+| Hot Floor | `STAND TIME` 2 s |
+| Shrinking World | `ROUND TIME` 60 s, `LIVES` 3 |
+| Chaos | `EFFECT TIME` 30 s |
+| Hunter, Horror | `HUNTER WAITS` 5 s |
+
+Best Friends and Hot Potato show the seconds left as a number over the ball
+
 Every mode plays in every level, but some only do something in some levels
 
 Hide and Seek, Prop Hunt, Tag and Tethered need at least 2 players

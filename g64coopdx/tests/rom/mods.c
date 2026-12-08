@@ -11,7 +11,8 @@
  *     clones show, a clone's touch kills, every death takes a life, and after the third the player starts the level
  *     again with three lives. The exit stays locked.
  *   - Clones, Atlantis 1: player 0's glove is put on every garib of the level in turn. Every purple garib is taken:
- *     the clones go and the exit opens.
+ *     the clones go and the exit opens. Again with the host's option PURPLE GARIBS at 3: the level has 3 purple
+ *     garibs in place of the 6 it chose at its start, before the option came.
  *   - First Person and First Person (Steady), Atlantis 1, with players who move: every machine's game has the mode
  *     from its first frame, and its hash holds it. Then a line the test adds turns the mode off at frame 300 on every
  *     machine.
@@ -361,6 +362,19 @@ static void clones(Engine *e, const void *boot) {
              !locked, shown, G64LuaGlobal("testCloneSeen"), G64LuaShown(0));
     check(!locked && shown == 0 && G64LuaGlobal("testCloneSeen") > 0 && strstr(G64LuaShown(0), "Purple garibs 6/6") != NULL, text);
     clean("Clones, the purple garibs taken");
+    stop(e, rom, romSize);
+
+    /* PURPLE GARIBS, the script's option 1, at 3. */
+    if (!start(e, boot, ATLANTIS1, "packs/clones/script.lua", extra))
+        return;
+    g64_ihost_set_option(host, 1, 3);
+    run(600);
+    in_game(0);
+    locked = G64ModsExitLocked();
+    snprintf(text, sizeof text, "Clones with 3 purple garibs: every garib taken opens the exit (%d); text [%s]",
+             !locked, G64LuaShown(0));
+    check(!locked && strstr(G64LuaShown(0), "Purple garibs 3/3") != NULL, text);
+    clean("Clones with 3 purple garibs");
     stop(e, rom, romSize);
 }
 

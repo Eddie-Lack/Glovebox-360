@@ -37,13 +37,15 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 # Each pack: its folder, the script's lines changed, and when to take pictures (seconds after both play).
 PACKS = {
-    "lava": ("lava-waves", [("local GRACE = 200", "local GRACE = 0"), ("local DEPTH = 260", "local DEPTH = 15"),
-                            ("local AMP = 90", "local AMP = 20"), ("local PERIOD = 300", "local PERIOD = 100")],
+    "lava": ("lava-waves", [('game.option(0, "HEAD START", 10, 0, 60, 5, "S") * 20', "0"),
+                            ("local DEPTH = 260", "local DEPTH = 15"), ("local AMP = 90", "local AMP = 20"),
+                            ('game.option(1, "WAVE TIME", 15, 5, 30, 1, "S") * 20', "100")],
              [0.5, 1.5, 2.5, 3.5, 4.5]),
     "hot": ("hot-floor", [], [1.2, 1.6, 2.0, 2.4, 2.8]),
-    "shrink": ("shrinking-world", [("local ROUND = 1200", "local ROUND = 600"), ("local STEP = 10", "local STEP = 35")],
+    "shrink": ("shrinking-world", [('game.option(0, "ROUND TIME", 60, 20, 180, 10, "S") * 20', "600"),
+                                   ("local STEP = 10", "local STEP = 35")],
                [3, 40, 70]),
-    "chaos": ("chaos", [("local GRACE = 200", "local GRACE = 0"), ("local EVERY = 600", "local EVERY = 120"),
+    "chaos": ("chaos", [("local GRACE = 200", "local GRACE = 0"), ('return game.option(0, "EFFECT TIME", 30, 10, 120, 5, "S") * 20', "return 120"),
                         ("local SHORT = 300", "local SHORT = 100"),
                         ("local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1", "local pick = k % #EFFECTS + 1"),
                         ("local before = mix(game.seed(), game.level(), k - 1) % #EFFECTS + 1", "local before = 0")],

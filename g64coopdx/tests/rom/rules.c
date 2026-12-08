@@ -11,8 +11,9 @@
  *   - Hot Potato, Atlantis 1, three players: the potato passes on a touch; its timer runs out twice: one player is
  *     out, then another, and the last one in wins. The seconds left show over the holder's ball. Alone, a timeout
  *     takes a life.
- *   - Garib Race, Atlantis 1, two players: player 0's glove takes garibs; player 1's glove runs into it and steals
- *     one. When the time is up, player 0 wins.
+ *   - Garib Race, Atlantis 1, two players, with the host's option RACE TIME at 1 minute: player 0's glove takes
+ *     garibs; player 1's glove runs into it and steals one. The clock counts from 1 minute. When the time is up,
+ *     player 0 wins.
  *   - One Hit, Atlantis 1, two players: player 1 is hurt and goes back to the level's start with full health. Then
  *     both gloves die, and both come back at the level's start. On one
  *     machine without the network, a ball through the level's second gate makes no checkpoint while they are off.
@@ -486,17 +487,19 @@ static void race(Engine *e, const void *boot) {
     int locked;
     if (!start(e, boot, 2, "packs-extra/garib-race/script.lua", raceExtra))
         return;
+    /* RACE TIME, the script's option 0, at 1 minute: the race ends at frame 1200. */
+    g64_ihost_set_option(host, 0, 1);
     run(260);
     in_game(1);
     locked = G64ModsExitLocked();
     snprintf(text, sizeof text,
              "Garib Race: player 0 took %.0f garibs; player 1 ran into player 0 and stole one (%.0f steal texts); the "
-             "exit is locked; text [%s]",
+             "exit is locked; the clock counts from 1 minute: text [%s]",
              G64LuaGlobal("testGaribs0"), G64LuaGlobal("testSteals"), G64LuaShown(1));
     check(G64LuaGlobal("testGaribs0") >= 3 && G64LuaGlobal("testSteals") == 1 && locked &&
-              strstr(G64LuaShown(1), "P2 1") != NULL,
+              strstr(G64LuaShown(1), "P2 1") != NULL && strncmp(G64LuaShown(1), "0:4", 3) == 0,
           text);
-    run(3500);
+    run(1100);
     in_game(0);
     snprintf(want, sizeof want, "Winner P1  %.0f", G64LuaGlobal("testGaribs0") - 1);
     snprintf(text, sizeof text, "Garib Race: the time is up and player 0 wins: text [%s], the exit open (%d)",

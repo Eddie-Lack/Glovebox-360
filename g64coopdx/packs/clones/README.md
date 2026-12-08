@@ -7,7 +7,7 @@ you kills you. Take every purple garib: the clones go away and the exit opens.
 | File | What |
 | --- | --- |
 | `pack.txt` | The pack's name. It names no level: the script plays in the game's own levels |
-| `script.lua` | The script, written from scratch. Its first lines hold the levels, the clones' delays, the lives and the number of purple garibs |
+| `script.lua` | The script, written from scratch. Its first lines hold the levels, the clones' delays and the options LIVES and PURPLE GARIBS |
 
 Make it again with `g64pack make packs/clones --name Clones --script packs/clones/script.lua`. `make mods` tests it
 with two players and the ROM (`tests/rom/mods.c`).

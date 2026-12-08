@@ -1,12 +1,17 @@
 -- Tag: one player is "it". Touching another player passes it on. The player who is it longest in a round loses.
 --
--- A round lasts ROUND_FRAMES. The board shows each player's time as it, and a star marks who is it now. The player
--- who passed it can't get it back for IMMUNE_FRAMES. The first player to be it comes from the session's seed. Each
--- new round starts with the next player by number. A player who comes in during a round starts with no time. If the
--- player who is it leaves, the next player by number is it. The game needs at least 2 players.
+-- A round lasts the round time (round_frames()). The board shows each player's time as it, and a star marks who is it
+-- now. The player who passed it can't get it back for IMMUNE_FRAMES. The first player to be it comes from the
+-- session's seed. Each new round starts with the next player by number. A player who comes in during a round starts
+-- with no time. If the player who is it leaves, the next player by number is it. The game needs at least 2 players.
 
--- Options. Times in frames, 20 a second.
-local ROUND_FRAMES = 3 * 60 * 20
+-- Frames in a round: the option ROUND TIME, 3 minutes unless the host sets it. A shorter round time can end a round
+-- that runs at once.
+local function round_frames()
+  return game.option(0, "ROUND TIME", 3, 1, 10, 1, "MIN") * 1200
+end
+
+-- Times in frames, 20 a second.
 local IMMUNE_FRAMES = 2 * 20
 local END_FRAMES = 8 * 20
 local TOUCH = 35                  -- how near "it" must come to another player
@@ -69,7 +74,7 @@ local function board()
     if (itTime[a] or 0) ~= (itTime[b] or 0) then return (itTime[a] or 0) > (itTime[b] or 0) end
     return a < b
   end)
-  local left = phase == "play" and ROUND_FRAMES - (game.frame() - phaseFrom) or 0
+  local left = phase == "play" and math.max(round_frames() - (game.frame() - phaseFrom), 0) or 0
   game.board(1, "TAG  ROUND " .. round .. "  " .. clock(left))
   for i = 1, 7 do
     local p = list[i]
@@ -148,7 +153,7 @@ function on_frame()
     return
   end
   local t = f - phaseFrom
-  if phase == "play" and t >= ROUND_FRAMES then
+  if phase == "play" and t >= round_frames() then
     end_round()
   elseif phase == "play" then
     itTime[it] = (itTime[it] or 0) + 1

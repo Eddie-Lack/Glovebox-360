@@ -16,6 +16,10 @@ Your friends download it when they join, as any pack
 
 To try one alone: `MODS`, the mode, `PLAY`. Or `SINGLEPLAYER`, `LOAD PACK`. Then pick the level to start in
 
+The two First Person modes share one bar on `MODS`, `FIRST PERSON`. Pick `SPINNING` or `STEADY` on its page
+
+Flood has the option `HEAD START` (10 s). Clones has `LIVES` (3) and `PURPLE GARIBS` (6). Set them on the mode's page in `MODS`, or during a game you host in the Esc menu's `Mod options`
+
 | Mode | Where it plays |
 | --- | --- |
 | Flood | Starts in Atlantis 1 |

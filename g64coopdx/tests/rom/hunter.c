@@ -11,7 +11,8 @@
  *   - Horror: the same, and both games are in First Person (Steady).
  *   - Hunter 1, Atlantis 1: player 0's glove is put on every garib of the level in turn. Three of its 50 garibs come
  *     out only through the level's puzzles, so the test's lines give the level 40. Once 40 are taken, the
- *     hunter goes and the exit opens.
+ *     hunter goes and the exit opens. The host's option HUNTER WAITS is at 10 seconds: the hunter that comes out
+ *     in the session's first level waits 200 frames.
  *   - In every run no machine is told of a desync, every hash check of the host matches, frames were run again, and
  *     the hunter's part of the hash is set on both machines.
  *
@@ -450,8 +451,13 @@ static void garibs(Engine *e, const void *boot) {
              collectLines);
     if (!start(e, boot, ATLANTIS1, scripts[0], extra))
         return;
+    /* HUNTER WAITS, the script's option 0, at 10 seconds. */
+    g64_ihost_set_option(host, 0, 10);
     run(1000);
     in_game(0);
+    snprintf(text, sizeof text, "Hunter 1 with HUNTER WAITS at 10 seconds: the hunter comes out at frame %.0f and "
+             "waits %.0f frames", G64LuaGlobal("testSpawnAt"), G64LuaGlobal("testHold"));
+    check(G64LuaGlobal("testSpawnAt") > 0 && G64LuaGlobal("testHold") == 200, text);
     locked = G64ModsExitLocked();
     there = G64HunterPosition(0, &x, &y, &z);
     snprintf(text, sizeof text,

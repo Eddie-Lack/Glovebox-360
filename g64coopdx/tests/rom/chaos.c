@@ -406,10 +406,10 @@ static void shrinking_world(Engine *e, const void *boot) {
         G64PlayerPosition(0, &two[0], &two[1], &two[2]);
     snprintf(text, sizeof text,
              "Shrinking World: after a minute both games start Atlantis 1 again at 90 (after %d steps); the start "
-             "went from %.1f, %.1f, %.1f to %.1f, %.1f, %.1f; 1 round in the session (%.0f); text [%s]",
+             "went from %.1f, %.1f, %.1f to %.1f, %.1f, %.1f; the round's 60 seconds in the session (%.0f); text [%s]",
              at90, one[0], one[1], one[2], two[0], two[1], two[2], G64LuaGlobal("testRounds"), G64LuaShown(0));
     check(at90 >= 0 && fabsf(two[0] - 0.9f * one[0]) < 3 && fabsf(two[2] - 0.9f * one[2]) < 3 &&
-              G64LuaGlobal("testRounds") == 1 && strstr(G64LuaShown(0), "Size 90 ") != NULL,
+              G64LuaGlobal("testRounds") == 60 && strstr(G64LuaShown(0), "Size 90 ") != NULL,
           text);
     /* Player 1 dies three times: player 0 wins. */
     for (n = 0; n < 1500 && won < 0; n++) {
@@ -433,8 +433,8 @@ static void shrinking_world(Engine *e, const void *boot) {
     run(40);
     in_game(1);
     snprintf(text, sizeof text,
-             "Shrinking World: the new match starts the level again at 100 (after %d steps); deaths %.0f, rounds %.0f; "
-             "text [%s]",
+             "Shrinking World: the new match starts the level again at 100 (after %d steps); deaths %.0f, seconds of "
+             "rounds %.0f; text [%s]",
              at100, G64LuaGlobal("testDeaths"), G64LuaGlobal("testRounds"), G64LuaShown(1));
     check(at100 >= 0 && G64LuaGlobal("testDeaths") == 0 && G64LuaGlobal("testRounds") == 0 &&
               strstr(G64LuaShown(1), "Lives 3") != NULL,
