@@ -80,10 +80,12 @@ The mouse only chooses a bar when it moves
 - A or a click on `NONE` turns every mod off
 - The chosen row says `CHOSEN`, also `NONE` when no mod is on
 - A on a pack opens its page
-- The panel lists the packs and their levels. The chosen one has a green mark
-- It also says where the chosen bar's pack comes from: `FOLDER`, `DOWNLOADED` or `SAVED` (by the Forge)
+- The panel shows the highlighted pack: what it is, where it comes from (`FOLDER`, `DOWNLOADED` or `SAVED` by the Forge) and its level
+- `CHOSEN` with a green mark shows on the chosen one
 
-A pack of a mode alone shows `ALL LEVELS` as its level
+A pack of a mode alone shows the level it starts in, or `ALL LEVELS`
+
+A pack says what it is in its `about.txt`. A pack without one shows no description
 
 The game finds packs in `packs` next to the program, in `packs` in the folder you started it from, and in `packs` in your own folder (downloads and Forge saves)
 
@@ -91,7 +93,7 @@ MODS reads the packs again each time it opens. A new download, save or copied fo
 
 ### A pack's page
 
-The panel shows where the pack comes from, its level, `GAME DATA` and its check
+The panel shows what the pack is, where it comes from, its level, `GAME DATA` and its check
 
 `GAME DATA` is `YES` when the pack holds a level from your ROM, as a Forge save of a game level does
 

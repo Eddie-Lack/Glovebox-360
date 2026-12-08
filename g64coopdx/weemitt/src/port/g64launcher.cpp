@@ -393,6 +393,7 @@ typedef struct {
     char check[16];     /* the check's short result: OK, or the failed check's name */
     char checkWhy[300]; /* why it failed */
     int gameData;       /* 1 the pack holds game data, 0 not, -1 it doesn't load, -2 not known yet */
+    char about[240];    /* what the pack is, from its about.txt: shown on MODS for the highlighted pack */
 } pack_entry;
 static pack_entry packList[PACKS_MAX];
 /* The packs folder in the program's folder for settings: downloads and the Forge's saves. The player owns the packs
@@ -431,6 +432,28 @@ static int read_pack_txt(const char *dir, char *name, size_t size, int *level, i
     return name[0] != 0;
 }
 
+/* A pack's about.txt: a few sentences that say what it is. It stays on this machine: it isn't part of the pack that
+   a host sends, nor of its hash. Its lines are joined with spaces. */
+static void read_about(const char *dir, char *out, size_t size) {
+    char path[1100], line[256];
+    size_t n = 0;
+    FILE *f;
+    out[0] = 0;
+    snprintf(path, sizeof path, "%s/about.txt", dir);
+    f = u8_fopen(path, "r");
+    if (!f)
+        return;
+    while (fgets(line, sizeof line, f) && n + 1 < size) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (!line[0])
+            continue;
+        n += (size_t)snprintf(out + n, size - n, "%s%s", n ? " " : "", line);
+        if (n >= size)
+            n = size - 1;
+    }
+    fclose(f);
+}
+
 static void add_pack(const char *dir, const char *name, int level, int start, int from) {
     pack_entry *e;
     int i;
@@ -447,6 +470,7 @@ static void add_pack(const char *dir, const char *name, int level, int start, in
     e->start = level == PACK_ALL_LEVELS && start >= 0 && start < NETPLAY_HOST_LEVELS ? start : -1;
     e->from = from;
     e->owned = g64_pack_owned_name(packsOwned, dir) != NULL;
+    read_about(dir, e->about, sizeof e->about);
     e->gameData = -2;
     packCount++;
 }
@@ -920,23 +944,35 @@ static const char *pack_level_label(int level) {
     return level >= 0 ? upper(g64_level_name(level)) : "";
 }
 
-/* The packs, the chosen one with a green mark, and the pack of the chosen bar (-1: none). */
+/* The level a pack's rows show: its own level, or the start level of a pack of a script alone. */
+static int pack_shown_level(const pack_entry *e) {
+    return e->level == PACK_ALL_LEVELS && e->start >= 0 ? e->start : e->level;
+}
+
+/* MODS's panel for the highlighted bar: the pack's name, what it is, and its facts. NONE (-1) has its own words.
+   -2 shows nothing. */
 static void pack_panels(int shown) {
-    int i;
-    if (packCount == 0)
+    const pack_entry *e;
+    if (shown == -1) {
+        G64TitlePanel("NONE");
+        G64TitlePanelText("Glover as it was meant to be played. No mods.");
+        if (packChoice < 0)
+            G64TitlePanelRow("CHOSEN", "", GREEN_MARK);
         return;
-    G64TitlePanel("LEVEL PACKS");
-    for (i = 0; i < packCount; i++)
-        G64TitlePanelRow(packList[i].name, pack_level_label(packList[i].level),
-                         i == packChoice ? GREEN_MARK : GRAY_MARK);
-    if (shown >= 0 && shown < packCount) {
-        G64TitlePanel(packList[shown].name);
-        G64TitlePanelRow("FROM", origin_of(packList[shown].from), 0);
-        if (packList[shown].level >= 0 || packList[shown].level == PACK_ALL_LEVELS)
-            G64TitlePanelRow("LEVEL", pack_level_label(packList[shown].level), 0);
-        if (packList[shown].checked)
-            G64TitlePanelRow("CHECK", packList[shown].check, packList[shown].checked > 0 ? GREEN_MARK : RED_MARK);
     }
+    if (shown < 0 || shown >= packCount)
+        return;
+    e = &packList[shown];
+    G64TitlePanel(e->name);
+    if (e->about[0])
+        G64TitlePanelText(e->about);
+    G64TitlePanelRow("FROM", origin_of(e->from), 0);
+    if (pack_shown_level(e) >= 0 || e->level == PACK_ALL_LEVELS)
+        G64TitlePanelRow("LEVEL", pack_level_label(pack_shown_level(e)), 0);
+    if (e->checked)
+        G64TitlePanelRow("CHECK", e->check, e->checked > 0 ? GREEN_MARK : RED_MARK);
+    if (shown == packChoice)
+        G64TitlePanelRow("CHOSEN", "", GREEN_MARK);
 }
 
 /* The pack whose page shows, as its number in packList, or -1 when it's gone. */
@@ -961,9 +997,11 @@ static int pack_by_dir(const char *dir) {
 static void mod_panel(int i) {
     const pack_entry *e = &packList[i];
     G64TitlePanel(e->name);
+    if (e->about[0])
+        G64TitlePanelText(e->about);
     G64TitlePanelRow("FROM", origin_of(e->from), 0);
-    if (e->level >= 0 || e->level == PACK_ALL_LEVELS)
-        G64TitlePanelRow("LEVEL", pack_level_label(e->level), 0);
+    if (pack_shown_level(e) >= 0 || e->level == PACK_ALL_LEVELS)
+        G64TitlePanelRow("LEVEL", pack_level_label(pack_shown_level(e)), 0);
     if (e->gameData >= 0)
         G64TitlePanelRow("GAME DATA", e->gameData ? "YES" : "NO", 0);
     if (e->checked)
@@ -975,7 +1013,7 @@ static void mod_panel(int i) {
 /* Builds the page's rows and text for the game to draw. With adjust, it returns 0 when the window of rows had to
    move: the page is then built again. The rows' words are in capitals, as the game writes its own menu items. The
    page has no help lines: only the rows, their values, the room code while hosting, how the wait goes, an error,
-   and the facts about a level pack that the player is asked to take. */
+   the facts about a level pack that the player is asked to take, and on MODS what each pack is (its about.txt). */
 static int build_once(launcher *L, int adjust) {
     const char *room = netplay_room_code();
     int i, samePage;
@@ -1337,9 +1375,9 @@ static int build_once(launcher *L, int adjust) {
 
     /* The room code that the host sends to the other players, and the level pack that the host offers: its name,
        its size and the warning are what the player decides on. */
-    /* The panels at the right: the packs, the room and who is in it. */
+    /* The panels at the right: the highlighted pack, the room and who is in it. */
     if (L->page == PAGE_MODS)
-        pack_panels(rowCount > 0 && rows[L->selected].what == R_MOD ? rows[L->selected].room : -1);
+        pack_panels(rowCount > 0 && rows[L->selected].what == R_MOD ? rows[L->selected].room : -2);
     if (L->page == PAGE_PACK_LEVELS && pack_by_dir(L->playDir) >= 0)
         mod_panel(pack_by_dir(L->playDir));
     if (L->page == PAGE_MOD && mod_index(L) >= 0) {

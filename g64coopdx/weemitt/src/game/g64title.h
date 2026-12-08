@@ -43,6 +43,8 @@ void G64TitleLayout(int menu);
    G64TitlePage takes the panels away. */
 void G64TitlePanel(const char *heading);
 void G64TitlePanelBig(const char *text);
+/* A paragraph under the last panel's heading, wrapped to the panel's width. */
+void G64TitlePanelText(const char *text);
 void G64TitlePanelRow(const char *text, const char *tag, unsigned mark);
 /* The menu's layout shows the glove and the ball at the right (1), or not (0). G64TitlePage hides them. */
 void G64TitleGlove(int on);

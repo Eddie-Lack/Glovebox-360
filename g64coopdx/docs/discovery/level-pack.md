@@ -28,6 +28,10 @@ A level pack is a folder with a custom level for a session. This file is the for
 | `level.lev` | the level, in the game's own format, as Glovebox writes it |
 | `script.lua` | a script, as Lua source text. A pack may have none ([scripts.md](../scripts.md)) |
 | `models.bin` | the pack's own models and the numbers of retail banks, the ROM's own banks. A pack may have none ([model-banks.md](model-banks.md)) |
+| `about.txt` | a few sentences that say what the pack is, shown on MODS. A pack may have none. Its lines are joined with spaces; 239 bytes are read |
+
+`about.txt` stays on the machine. The reader doesn't read it, it isn't part of the pack's id, and a host doesn't send it.
+A downloaded pack has none.
 
 A pack holds no game data. The level file names models and textures by their ids, and each player's own ROM
 supplies them. The models in `models.bin` are the author's own. They must hold none of the ROM's ids or data.

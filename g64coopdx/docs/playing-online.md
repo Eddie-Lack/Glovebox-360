@@ -52,7 +52,7 @@ its name is at the top right. The game's menu theme plays.
 | MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in |
 | LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS** ([The level editor](#the-level-editor)) |
 | SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **PICTURE** and **SOUND**, which open the Esc menu's windows |
-| MODS | **NONE** and each level pack the program finds. The chosen row says **CHOSEN**, **NONE** included. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). The panel lists the packs with their levels (the chosen one has a green mark), and where the chosen bar's pack comes from: **FOLDER**, **DOWNLOADED** or **SAVED** (by the Forge) |
+| MODS | **NONE** and each level pack the program finds. The chosen row says **CHOSEN**, **NONE** included. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). The panel shows the highlighted pack: its name, what it is (its `about.txt`), where it comes from (**FOLDER**, **DOWNLOADED** or **SAVED** by the Forge), its level, and **CHOSEN** when it is the choice |
 
 **EXIT** closes the program. When you leave a game that the menu started, you come back to the menu: the pause
 menu's **Leave the online game**, or **Game**, **Leave** in the Esc menu during solo. In solo, B on the file select
@@ -274,7 +274,7 @@ screen keeps the choice for next time. HOST GAME has more bars than the screen s
 
 ### A pack's page
 
-The page's panel shows where the pack comes from, its level, **GAME DATA** (**YES** when the pack is made from a
+The page's panel shows what the pack is, where it comes from, its level, **GAME DATA** (**YES** when the pack is made from a
 level of your ROM, as a Forge save of a game level is), and the result of its check. Its bars:
 
 | Bar | What it does |

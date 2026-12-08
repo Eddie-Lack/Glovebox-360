@@ -58,9 +58,14 @@ typedef struct {
     char tag[24];
     u32 mark; /* 0, or G64_TITLE_COLOR_SET plus 0xRRGGBB */
 } PanelRow;
+#define PANEL_ABOUT 240
+#define PANEL_LINES 8
 typedef struct {
     char heading[24];
     char big[16];
+    char about[PANEL_ABOUT]; /* a paragraph under the heading, wrapped to the panel's width when it is drawn */
+    char lines[PANEL_LINES][64];
+    s32 lineCount; /* -1 until the paragraph is wrapped */
     PanelRow rows[PANEL_ROWS];
     s32 count;
 } TitlePanel;
@@ -273,6 +278,16 @@ void G64TitlePanel(const char *heading) {
     p = &page.panels[page.panelCount++];
     memset(p, 0, sizeof *p);
     copy_text(p->heading, sizeof p->heading, heading);
+    p->lineCount = -1;
+}
+
+void G64TitlePanelText(const char *text) {
+    TitlePanel *p;
+    if (page.panelCount == 0)
+        return;
+    p = &page.panels[page.panelCount - 1];
+    copy_text_in(p->about, sizeof p->about, text, 1);
+    p->lineCount = -1;
 }
 
 void G64TitlePanelBig(const char *text) {
@@ -488,10 +503,52 @@ static s32 back_under(f32 x, f32 y) {
 #define PANEL_HEAD 15
 #define PANEL_BIG 20
 #define PANEL_ROW 14
+#define PANEL_LINE 9
+#define ABOUT_SCALE 0.4f
+#define ABOUT_WIDTH (PANEL_X1 - PANEL_X0 - 16)
+
+/* Breaks a panel's paragraph into lines that fit the panel, at spaces. A word wider than a line is cut. */
+static void wrap_about(TitlePanel *p) {
+    const char *s = p->about;
+    if (p->lineCount >= 0)
+        return;
+    p->lineCount = 0;
+    while (*s == ' ')
+        s++;
+    while (*s != 0 && p->lineCount < PANEL_LINES) {
+        char *line = p->lines[p->lineCount++];
+        s32 end = 0, fit = -1;
+        /* Take whole words while the line still fits. The first word is taken whatever its width. */
+        for (;;) {
+            s32 e = end;
+            while (s[e] != 0 && s[e] != ' ' && e < 63)
+                e++;
+            memcpy(line, s, e);
+            line[e] = 0;
+            if (fit >= 0 && width_of(line, 1, ABOUT_SCALE) > ABOUT_WIDTH)
+                break;
+            fit = e;
+            if (s[e] == 0 || e >= 63)
+                break;
+            end = e + 1;
+        }
+        line[fit] = 0;
+        s += fit;
+        while (*s == ' ')
+            s++;
+    }
+}
+
+static s32 panel_height(TitlePanel *p) {
+    wrap_about(p);
+    return PANEL_HEAD + (p->big[0] ? PANEL_BIG : 0) + p->lineCount * PANEL_LINE + (p->lineCount ? 4 : 0) +
+           p->count * PANEL_ROW + 4;
+}
+
 static void panel_places(s32 top[TITLE_PANELS], s32 bottom[TITLE_PANELS]) {
     s32 i, y = PANEL_BOTTOM;
     for (i = page.panelCount - 1; i >= 0; i--) {
-        s32 h = PANEL_HEAD + (page.panels[i].big[0] ? PANEL_BIG : 0) + page.panels[i].count * PANEL_ROW + 4;
+        s32 h = panel_height(&page.panels[i]);
         bottom[i] = y;
         top[i] = y - h;
         y = top[i] - PANEL_GAP;
@@ -546,7 +603,7 @@ void G64TitlePanelsDraw(void) {
     panel_places(top, bottom);
     for (i = 0; i < page.panelCount; i++) {
         TitlePanel *p = &page.panels[i];
-        s32 y = top[i] + PANEL_HEAD + (p->big[0] ? PANEL_BIG : 0);
+        s32 y = top[i] + PANEL_HEAD + (p->big[0] ? PANEL_BIG : 0) + p->lineCount * PANEL_LINE + (p->lineCount ? 4 : 0);
         /* A thin light edge, then the dark glass inside it. */
         prim(0xFFFFFF, 40);
         round_rect(PANEL_X0, top[i], PANEL_X1, bottom[i], 5.0f);
@@ -587,6 +644,10 @@ static void panels_text(void) {
             text(PANEL_X0 + 7, y + 1, 0xFFFFFF, 255, 0.75f, 0, p->big, 0);
             y += PANEL_BIG;
         }
+        for (k = 0; k < p->lineCount; k++, y += PANEL_LINE)
+            text(PANEL_X0 + 8, y + 1, 0xD8DCF0, 255, ABOUT_SCALE, 1, p->lines[k], 0);
+        if (p->lineCount)
+            y += 4;
         for (k = 0; k < p->count; k++, y += PANEL_ROW) {
             PanelRow *r = &p->rows[k];
             s32 x = PANEL_X0 + ((r->mark & G64_TITLE_COLOR_SET) ? 18 : 10);
