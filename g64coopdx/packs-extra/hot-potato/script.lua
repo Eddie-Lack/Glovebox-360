@@ -2,15 +2,24 @@
 -- when it, or the glove of the player who has it, touches that player's glove, or when the glove touches that
 -- player's ball. When the timer runs out, the player who has the potato loses.
 --
--- The timer is a random time from MIN_TIME to MAX_TIME frames, from the script's random numbers: the same on every
--- machine. After a pass, the potato can't go straight back to the player who passed it for BACK frames.
+-- The timer is a random time from the options SHORTEST TIMER to LONGEST TIMER, from the script's random numbers:
+-- the same on every machine. After a pass, the potato can't go straight back to the player who passed it for BACK frames.
 -- Alone in the level, a player who loses gives up a life and the glove dies. With two or more players, a player who
 -- loses is out: out of the game, but still in the level. The last player in wins, and a new round starts with
 -- everyone in it after ROUND_WAIT frames.
 -- A new timer starts after each loss, with the potato on a random player who is still in.
+-- While the timer runs, its seconds left show over the potato.
 
-local MIN_TIME = 400        -- 20 seconds, at 20 frames a second
-local MAX_TIME = 800        -- 40 seconds
+-- The timer's range in frames: the options SHORTEST TIMER and LONGEST TIMER, 20 and 40 seconds unless the host sets
+-- them. When the shortest is longer than the longest, they swap.
+local function timer_range()
+  local a = game.option(0, "SHORTEST TIMER", 20, 5, 120, 5, "S") * 20
+  local b = game.option(1, "LONGEST TIMER", 40, 5, 120, 5, "S") * 20
+  if a > b then
+    a, b = b, a
+  end
+  return a, b
+end
 local BACK = 40
 local TOUCH = 40            -- how near counts as a touch
 local ROUND_WAIT = 200
@@ -36,6 +45,7 @@ end
 local function give(p)
   if holder and holder ~= p then
     game.tint_ball(holder)
+    game.ball_text(holder, "")
   end
   holder = p
   if p then
@@ -50,7 +60,7 @@ local function new_timer()
     return
   end
   give(list[game.random(#list)])
-  timer = game.random(MIN_TIME, MAX_TIME)
+  timer = game.random(timer_range())
   from = nil
 end
 
@@ -180,6 +190,10 @@ function on_frame()
   timer = timer - 1
   if timer <= 0 then
     lose(holder)
+  end
+  -- The potato's seconds left, over the potato.
+  if holder and timer > 0 then
+    game.ball_text(holder, "" .. seconds(timer), 2)
   end
   if game.frame() % 10 == 0 then
     status()

@@ -1666,6 +1666,28 @@ static void quick_chat_window() {
     ImGui::End();
 }
 
+/* g64coopdx: where player p's name tag goes in the window: its text, and its top left and bottom right corners in
+   pixels. False when p has no name tag, or it is off the picture. */
+static bool name_tag_place(const GfxSceneView *view, ImVec2 size, int p, char *text, int textSize, ImVec2 *at,
+                           ImVec2 *end) {
+    float x, y, z, sx, sy, depth;
+    if (!netplay_tag(p, &x, &y, &z) || !netplay_player_present(p)) {
+        return false;
+    }
+    /* Just above the glove: its place is about its middle. */
+    if (!gfx_scene_project(view, x, y + 22.0f, z, &sx, &sy, &depth)) {
+        return false;
+    }
+    if (sx < view->frameX || sx > view->frameX + view->frameW || sy < view->frameY || sy > view->frameY + view->frameH) {
+        return false;
+    }
+    snprintf(text, (size_t)textSize, "%s", netplay_display_name(p));
+    ImVec2 box = ImGui::CalcTextSize(text);
+    *at = ImVec2(sx * size.x - box.x * 0.5f, sy * size.y - box.y);
+    *end = ImVec2(at->x + box.x, at->y + box.y);
+    return true;
+}
+
 /* g64coopdx: each other player's name over their glove, where the last drawn picture has it. It changes nothing in
    the game. */
 static void draw_name_tags() {
@@ -1677,24 +1699,80 @@ static void draw_name_tags() {
         return;
     }
     for (int p = 0; p < netplay_players(); p++) {
-        float x, y, z, sx, sy, depth;
         char text[24];
-        if (!netplay_tag(p, &x, &y, &z) || !netplay_player_present(p)) {
+        ImVec2 at, end;
+        if (!name_tag_place(&view, size, p, text, (int)sizeof(text), &at, &end)) {
             continue;
         }
-        /* Just above the glove: its place is about its middle. */
-        if (!gfx_scene_project(&view, x, y + 22.0f, z, &sx, &sy, &depth)) {
+        list->AddRectFilled(ImVec2(at.x - 3.0f, at.y - 1.0f), ImVec2(end.x + 3.0f, end.y + 1.0f), IM_COL32(0, 0, 0, 140),
+                            3.0f);
+        list->AddText(at, IM_COL32(255, 255, 255, 255), text);
+    }
+}
+
+/* g64coopdx: the font of the texts over the balls: ImGui's own font, made at five times its size (menu_init). */
+static ImFont *ballFont;
+
+/* g64coopdx: the text that a level pack's script shows over a player's ball (game.ball_text), such as a countdown,
+   where the last drawn picture has the ball. Large, yellow, with a dark outline. It changes nothing in the game. */
+static void draw_ball_texts() {
+    GfxSceneView view;
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    ImDrawList *list = ImGui::GetBackgroundDrawList();
+    ImFont *font = ballFont != NULL ? ballFont : ImGui::GetFont();
+    /* About 65 pixels high in a window 1080 pixels high, and never smaller than 40. */
+    float px = size.y / 1080.0f * 65.0f;
+    float edge;
+
+    if (!gfx_scene_view(&view)) {
+        return;
+    }
+    px = px < 40.0f ? 40.0f : px;
+    edge = px / 16.0f < 1.5f ? 1.5f : px / 16.0f;
+    for (int p = 0; p < netplay_players(); p++) {
+        float x, y, z, sx, sy, depth;
+        char text[16];
+        if (!netplay_ball_text(p, &x, &y, &z, text, (int)sizeof(text)) || !netplay_player_present(p)) {
+            continue;
+        }
+        /* Over the ball: its place is its middle. */
+        if (!gfx_scene_project(&view, x, y + 18.0f, z, &sx, &sy, &depth)) {
             continue;
         }
         if (sx < view.frameX || sx > view.frameX + view.frameW || sy < view.frameY || sy > view.frameY + view.frameH) {
             continue;
         }
-        snprintf(text, sizeof(text), "%s", netplay_display_name(p));
-        ImVec2 textSize = ImGui::CalcTextSize(text);
+        ImVec2 textSize = font->CalcTextSizeA(px, FLT_MAX, 0.0f, text);
         ImVec2 at = ImVec2(sx * size.x - textSize.x * 0.5f, sy * size.y - textSize.y);
-        list->AddRectFilled(ImVec2(at.x - 3.0f, at.y - 1.0f), ImVec2(at.x + textSize.x + 3.0f, at.y + textSize.y + 1.0f),
-                            IM_COL32(0, 0, 0, 140), 3.0f);
-        list->AddText(at, IM_COL32(255, 255, 255, 255), text);
+        /* A ball next to a glove: the text goes over that player's name tag, not on it. A second pass catches a tag
+           that the first move put the text on. */
+        for (int pass = 0; pass < 2 && netplay_name_tags(); pass++) {
+            for (int q = 0; q < netplay_players(); q++) {
+                char name[24];
+                ImVec2 tagAt, tagEnd;
+                if (name_tag_place(&view, size, q, name, (int)sizeof(name), &tagAt, &tagEnd) &&
+                    at.x < tagEnd.x + 3.0f && at.x + textSize.x > tagAt.x - 3.0f && at.y < tagEnd.y + 1.0f &&
+                    at.y + textSize.y > tagAt.y - 1.0f) {
+                    at.y = tagAt.y - 2.0f - textSize.y;
+                }
+            }
+        }
+        {
+            /* The whole text, with its outline, stays inside the picture. */
+            float left = view.frameX * size.x + edge, top = view.frameY * size.y + edge;
+            float right = (view.frameX + view.frameW) * size.x - edge - textSize.x;
+            float bottom = (view.frameY + view.frameH) * size.y - edge - textSize.y;
+            at.x = at.x > right ? right : at.x < left ? left : at.x;
+            at.y = at.y > bottom ? bottom : at.y < top ? top : at.y;
+        }
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx != 0 || dy != 0) {
+                    list->AddText(font, px, ImVec2(at.x + dx * edge, at.y + dy * edge), IM_COL32(40, 20, 0, 255), text);
+                }
+            }
+        }
+        list->AddText(font, px, at, IM_COL32(255, 225, 40, 255), text);
     }
 }
 #endif
@@ -2760,6 +2838,16 @@ void menu_init(SDL_Window *window, SDL_GLContext gl, Settings *st) {
     /* No keyboard navigation: the arrow keys and the others go to the game while the menu is open. */
     ImGui::StyleColorsDark();
     ImGui::GetStyle().WindowRounding = 4.0f;
+#ifdef PORT_STUDIO
+    /* g64coopdx: the default font first, so it stays the default, then the same font five times as large for the
+       texts over the balls (draw_ball_texts). */
+    io.Fonts->AddFontDefault();
+    {
+        ImFontConfig big;
+        big.SizePixels = 65.0f;
+        ballFont = io.Fonts->AddFontDefault(&big);
+    }
+#endif
     ImGui_ImplSDL2_InitForOpenGL(window, gl);
     ImGui_ImplOpenGL3_Init("#version 330 core");
     plog_ring_enable();
@@ -3032,12 +3120,13 @@ void menu_draw(SDL_Window *window) {
     }
 #ifdef PORT_STUDIO
     bool tags = menu_online() && netplay_name_tags() && !netplay_failed();
+    bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed();
     bool forge = menu_online() && (netplay_forge_active() || netplay_forge_waiting()) && !netplay_failed();
     if (!forge) {
         forgeShown = forgeTyping = false;
     }
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
-        && !studio_paused() && !tags && !forge) {
+        && !studio_paused() && !tags && !ballTexts && !forge) {
         return;
     }
 #else
@@ -3056,6 +3145,9 @@ void menu_draw(SDL_Window *window) {
 #ifdef PORT_STUDIO
     if (tags) {
         draw_name_tags();
+    }
+    if (ballTexts) {
+        draw_ball_texts();
     }
     if (forge) {
         forge_panel();

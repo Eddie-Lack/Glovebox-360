@@ -346,6 +346,11 @@ int netplay_name_tags(void);
 /* Where to draw player p's name over the picture, as of the last netplay_frame: 1 and the place over their glove,
  * in the game's world, when p is another player in this player's level. Only the picture uses it. */
 int netplay_tag(int p, float *x, float *y, float *z);
+/* The text a level pack's script shows over player p's ball (game.ball_text), as of the last netplay_frame: 1, the
+ * text and the ball's place in the game's world, while there is one. It counts this player too. Only the picture
+ * uses it. netplay_ball_texts gives 1 while any player has one. */
+int netplay_ball_text(int p, float *x, float *y, float *z, char *text, int size);
+int netplay_ball_texts(void);
 /* The level the host starts one game in, before netplay_start (a pack's test, --try-pack). -1 takes it back: the
  * game then starts in the host's level. */
 void netplay_set_start_level(int level);

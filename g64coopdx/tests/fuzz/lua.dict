@@ -114,6 +114,7 @@
 "game.push"
 "game.has_ball"
 "game.take_life"
+"game.ball_text"
 "\"water\""
 "\"lava\""
 "game.seed"

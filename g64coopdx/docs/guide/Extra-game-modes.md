@@ -48,6 +48,7 @@ You're all tied together in a chain. Stay close.
 One player's ball is the potato. It glows red, and a timer runs. Don't have it when the timer runs out.
 
 - The timer is 20 to 40 seconds. The screen shows who has the potato and the seconds left
+- The seconds left float over the potato too
 - Touch another player's glove with your glove or the potato to pass it on. Your glove touching their ball counts too
 - The potato can't go straight back: the player who passed it is safe for 2 seconds
 - With two or more players, whoever has it when the timer runs out is `Out`. They play on, but never get the potato again
@@ -85,6 +86,7 @@ Your glove can't let go of its ball
 - The game can still take your ball: an enemy, deep water, a jump off the ball
 - Without your ball for 3 seconds, you lose a life and your glove dies
 - The screen counts down `No ball` while you're without it
+- The seconds left float over your ball too, for everyone to see
 - When you come into a level you get 5 more seconds to take your ball. After a death, 2 more
 - Online a death takes no life, but these 3 seconds take one each time
 
