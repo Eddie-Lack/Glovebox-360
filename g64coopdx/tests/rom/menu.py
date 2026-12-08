@@ -565,6 +565,13 @@ def mods(args, work, display, shots):
         ok &= check(seen(r"start screen choice: Flood\nstart screen level: 10\n") is not None,
                     "CHOOSE on Flood sets LEVEL to its start level")
         ok &= check(seen(r"start screen mods: Clones; First Person; First Person \(Steady\); Flood \(OK\);") is not None, "back to MODS on its row")
+        # CHOOSE on the chosen pack takes the choice back, and CHOOSE again chooses it once more.
+        keys("Return", "Return")
+        ok &= check(seen(r"start screen choice: Flood\n(.|\n)*start screen choice: NONE\n") is not None,
+                    "CHOOSE on the chosen pack chooses NONE")
+        keys("Return", "Return")
+        ok &= check(seen(r"start screen choice: NONE\n(.|\n)*start screen choice: Flood\n") is not None,
+                    "CHOOSE again chooses the pack")
         # The sample pack's page: it comes from the program's folder, and DELETE is gray.
         keys("Down", "Return")
         m = seen(r"start screen pack: (Garib Island.*)\n")

@@ -52,7 +52,7 @@ its name is at the top right. The game's menu theme plays.
 | MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in |
 | LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS** ([The level editor](#the-level-editor)) |
 | SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **PICTURE** and **SOUND**, which open the Esc menu's windows |
-| MODS | **NONE** and each level pack the program finds. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). The panel lists the packs with their levels (the chosen one has a green mark), and where the chosen bar's pack comes from: **FOLDER**, **DOWNLOADED** or **SAVED** (by the Forge) |
+| MODS | **NONE** and each level pack the program finds. The chosen row says **CHOSEN**, **NONE** included. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). The panel lists the packs with their levels (the chosen one has a green mark), and where the chosen bar's pack comes from: **FOLDER**, **DOWNLOADED** or **SAVED** (by the Forge) |
 
 **EXIT** closes the program. When you leave a game that the menu started, you come back to the menu: the pause
 menu's **Leave the online game**, or **Game**, **Leave** in the Esc menu during solo. In solo, B on the file select
@@ -268,7 +268,7 @@ none (`-`). It finds each folder with a `pack.txt` in `packs` next to the progra
 started it in, and the packs it kept from hosts. A pack that doesn't load says why and isn't chosen. The start
 screen keeps the choice for next time. HOST GAME has more bars than the screen shows at once
 ([The menu](#the-menu)).
-**MODS** on the first page lists the same packs. A on **NONE** takes the choice away. A on a pack opens its page.
+**MODS** on the first page lists the same packs. The chosen row says **CHOSEN**. A on **NONE** takes the choice away. A on a pack opens its page.
 
 ### A pack's page
 
@@ -277,7 +277,7 @@ level of your ROM, as a Forge save of a game level is), and the result of its ch
 
 | Bar | What it does |
 | --- | --- |
-| **CHOOSE** | Chooses the pack for **HOST GAME**, and goes back to MODS. It says **CHOSEN** for the chosen pack |
+| **CHOOSE** | Chooses the pack for **HOST GAME**, and goes back to MODS. It says **CHOSEN** for the chosen pack. On the chosen pack it takes the choice back: no pack is chosen |
 | **PLAY** | Plays the pack alone at its level, as **LOAD PACK** does |
 | **EDIT** | Opens the pack in the level editor, as **EDIT PACK** does. Gray for a level the editor doesn't open |
 | **CHECK** | Runs the checks a host runs before it offers a pack: the files and models.bin's bank check, the level file's structure, its objects against the level's banks, the retail banks' sprites, and models.bin's rules that need your ROM. The bar then says **OK**, or the name of the check that failed: **FILES**, **SCRIPT**, **LEVEL FILE**, **OBJECTS**, **SPRITES**, **MODELS** or **ROM**. A red note says why. The pack's row on MODS shows the result too |

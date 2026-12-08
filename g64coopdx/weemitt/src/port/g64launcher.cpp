@@ -1076,10 +1076,13 @@ static int build_once(launcher *L, int adjust) {
         case PAGE_MODS: {
             G64TitlePage("MODS");
             /* NONE and each pack. The row's room is the pack's number, -1 for none. */
-            add_row(R_MOD, "NONE", "", 0, -1);
-            for (i = 0; i < packCount; i++)
+            /* The chosen row, NONE included, says CHOSEN. A click on NONE turns every mod off. */
+            add_row(R_MOD, "NONE", packChoice < 0 ? "CHOSEN" : "", 0, -1);
+            for (i = 0; i < packCount; i++) {
                 /* A checked pack's row keeps its result: the letters get smaller instead of the cut. */
-                add_row(R_MOD, packList[i].name, packList[i].check, packList[i].check[0] ? 0 : G64_TITLE_CUT, i);
+                const char *value = i == packChoice ? "CHOSEN" : packList[i].check;
+                add_row(R_MOD, packList[i].name, value, value[0] ? 0 : G64_TITLE_CUT, i);
+            }
             {
                 /* A test: G64_LAUNCHER_LOG=1 prints the list of packs when it changes. */
                 static char said[1200];
@@ -2230,10 +2233,15 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     }
                     break;
                 case R_MOD_CHOOSE:
-                    choose_pack(&L, rows[L.selected].room, rom, romSize);
+                {
+                    /* CHOOSE on the chosen pack takes the choice back: no mod is chosen. MODS then shows the pack's
+                       row without CHOSEN. */
+                    int m = rows[L.selected].room;
+                    choose_pack(&L, m == packChoice ? -1 : m, rom, romSize);
                     if (!L.error[0])
-                        mods_show(&L, packChoice);
+                        mods_show(&L, m);
                     break;
+                }
                 case R_MOD_PLAY:
                     start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, -1, packList[rows[L.selected].room].dir);
                     break;

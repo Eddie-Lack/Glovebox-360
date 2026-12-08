@@ -77,7 +77,8 @@ The mouse only chooses a bar when it moves
 
 `MODS` lists `NONE` and every pack the game finds
 
-- A on `NONE` takes your choice away
+- A or a click on `NONE` turns every mod off
+- The chosen row says `CHOSEN`, also `NONE` when no mod is on
 - A on a pack opens its page
 - The panel lists the packs and their levels. The chosen one has a green mark
 - It also says where the chosen bar's pack comes from: `FOLDER`, `DOWNLOADED` or `SAVED` (by the Forge)
@@ -96,7 +97,7 @@ The panel shows where the pack comes from, its level, `GAME DATA` and its check
 
 | Bar | What it does |
 | --- | --- |
-| `CHOOSE` | Chooses the pack for `HOST GAME` and goes back. It says `CHOSEN` for the chosen pack |
+| `CHOOSE` | Chooses the pack for `HOST GAME` and goes back. It says `CHOSEN` for the chosen pack. On the chosen pack it turns the pack off |
 | `PLAY` | Plays the pack alone, in its level |
 | `EDIT` | Opens the pack in the level editor. Gray for a level the editor can't open, and for a mode alone |
 | `CHECK` | Runs the checks a host runs before it offers the pack |
