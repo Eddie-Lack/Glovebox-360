@@ -1049,8 +1049,8 @@ Esc menu has the same choices under **Online game** (**Game** when you play alon
 of the levels for the mouse.
 
 **Level select** asks the host to send you to the level, as the Cheats window's **Go** does ([Cheats](#cheats)). The
-host may always use it. The others may while the host lets everyone use cheats. On the level editor's canvas there is
-no **Level select**. Singleplayer's **LEVEL SELECT** has no cheats, but you are its host, and **Level select** works
+host may always use it. The others may while the host lets everyone use cheats. It is gray in the Forge's edit mode,
+where a player sent to a level stays. On the level editor's canvas there is no **Level select**. Singleplayer's **LEVEL SELECT** has no cheats, but you are its host, and **Level select** works
 there too. Picking the level you are in does nothing.
 
 ## Tips

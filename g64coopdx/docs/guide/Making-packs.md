@@ -72,7 +72,7 @@ level=10
 | `format=1` | Always 1 |
 | `name=` | The pack's name, 1 to 32 plain characters |
 | `level=` | The level it takes the place of. A mode has none |
-| `start=` | A mode only: the level `LEVEL` moves to when the host chooses it. `start=10` is Atlantis 1 |
+| `start=` | A mode only: the level `LEVEL` moves to when the host chooses it, and the level chosen first when you play it alone. `start=10` is Atlantis 1 |
 
 ### Don't edit pack.txt by hand!
 

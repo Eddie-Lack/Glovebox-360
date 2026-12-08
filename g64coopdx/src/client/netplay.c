@@ -2260,9 +2260,11 @@ void netplay_pause_toggle(void) {
 
 /* Level select: this player may send themselves to a level when they may use the cheats' level select (the host,
    or everyone while the host lets them). The request is the Cheats window's (cheats.h, G64_CHEAT_SEND), with this
-   player as the target. Singleplayer's LEVEL SELECT has no cheats, but its host still takes this one request. */
+   player as the target. Singleplayer's LEVEL SELECT has no cheats, but its host still takes this one request. A
+   player in the Forge's edit mode stays where they are when sent: there the row is gray. */
 static int level_select_allowed(void) {
-    return active && iclient && !netplay_canvas() && (me == 0 || cheatView.open);
+    return active && iclient && !netplay_canvas() && !netplay_forge_active() && !netplay_forge_waiting() &&
+           (me == 0 || cheatView.open);
 }
 int netplay_level_select_allowed(void) { return level_select_allowed(); }
 void netplay_level_select(int level) {
@@ -2383,9 +2385,12 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     uint16_t pressed = (uint16_t)(buttons & ~lastButtons);
     int up = (pressed & 0x0800) || (stickY > 40 && lastStickY <= 40);
     int down = (pressed & 0x0400) || (stickY < -40 && lastStickY >= -40);
-    int left = (pressed & 0x0200) || (stickX < -40 && lastStickX >= -40);
-    int right = (pressed & 0x0100) || (stickX > 40 && lastStickX <= 40);
-    int rest = !(buttons & 0x0F00) && stickY >= -40 && stickY <= 40 && stickX >= -40 && stickX <= 40;
+    /* Left and right count only in Level select's list, and not in a frame where up or down moved. */
+    int sideways = pauseOpen && levelsOpen;
+    int left = sideways && !up && !down && ((pressed & 0x0200) || (stickX < -40 && lastStickX >= -40));
+    int right = sideways && !up && !down && ((pressed & 0x0100) || (stickX > 40 && lastStickX <= 40));
+    int rest = !(buttons & (sideways ? 0x0F00 : 0x0C00)) && stickY >= -40 && stickY <= 40 &&
+               (!sideways || (stickX >= -40 && stickX <= 40));
     lastButtons = buttons;
     lastStickY = stickY;
     lastStickX = stickX;

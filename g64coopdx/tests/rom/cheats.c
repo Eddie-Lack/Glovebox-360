@@ -11,6 +11,8 @@
  *   - a player who joins late runs the level's log with the cheats in it, and has the same;
  *   - the host lets everyone use the cheats: the other player's request now works, but not the switch itself;
  *   - the host sends one player, then everyone, to a level, and everyone to the hub: the right players move;
+ *   - Singleplayer's LEVEL SELECT, a host with cheats off: the host refuses every cheat, but still sends itself to a
+ *     level (the pause menu's Level select), and refuses to send anyone else;
  *   - no machine is told of a desync, and every hash check of the host matches;
  *   - the control: a cheat that one machine alone has gives hash mismatches.
  *
