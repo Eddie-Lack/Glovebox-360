@@ -1,18 +1,20 @@
 -- Shrinking World: the level gets smaller every minute. The last player standing wins. Alone, survive as long as
 -- you can.
 --
--- A round lasts ROUND frames. At its end the script asks for the session's scale STEP hundredths smaller, down to
--- SMALLEST, with game.set_scale. Every level of the session then starts again at the new scale: everyone goes back to
--- the level's start. The map scaler can't change the scale of a level that runs. At SMALLEST the rounds go on and the
--- level stays as it is.
--- With two or more players in the level, each has LIVES lives for the whole match. A player who has lost them all is
--- out. When at most one player is left who isn't out, that player wins. A new match starts at the normal size.
+-- A round lasts the round time (round_frames()). At its end the script asks for the session's scale STEP hundredths
+-- smaller, down to SMALLEST, with game.set_scale. Every level of the session then starts again at the new scale:
+-- everyone goes back to the level's start. The map scaler can't change the scale of a level that runs. At SMALLEST the
+-- rounds go on and the level stays as it is.
+-- With two or more players in the level, each has the lives (lives()) for the whole match. A player who has lost them
+-- all is out. When at most one player is left who isn't out, that player wins. A new match starts at the normal size.
 -- Alone, one death ends the run. The time you lasted shows, with your best of the session. A new run starts at the
 -- normal size.
 -- What must last from one start of the level to the next is in the session's values:
 --   0 and 1: each player's deaths in this match, 4 bits each (players 0 to 7, then 8 to 15)
 --   2: the best run alone, in seconds
---   3: the rounds of this match that have ended
+--   3: the seconds of the rounds of this match that have ended
+-- A new round time counts from the round that runs. A shorter one can end it at once. Fewer lives can put players
+-- out at once.
 
 -- The levels it plays in: the worlds' three levels, by number. Hubs, bosses and bonus levels play as usual.
 local LEVELS = {
@@ -23,15 +25,23 @@ local LEVELS = {
   [30] = true, [31] = true, [32] = true,  -- Fear
   [35] = true, [36] = true, [37] = true,  -- Space
 }
-local ROUND = 1200    -- frames in a round: a minute, 20 frames a second
 local STEP = 10       -- how much smaller each round makes the level, in hundredths
 local SMALLEST = 30   -- the smallest scale, in hundredths
-local LIVES = 3
-local SHOW_END = 100  -- frames the end of a match shows before the next one
+local SHOW_END = 100  -- frames the end of a match shows before the next one, 20 a second
+
+-- Frames in a round: the option ROUND TIME, a minute unless the host sets it.
+local function round_frames()
+  return game.option(0, "ROUND TIME", 60, 20, 180, 10, "S") * 20
+end
+
+-- Each player's lives in a match with others: the option LIVES, 3 unless the host sets it.
+local function lives()
+  return game.option(1, "LIVES", 3, 1, 9)
+end
 
 local on = LEVELS[game.level()] ~= nil
 local deaths = {}     -- by player, this match
-local rounds = game.session(3)
+local past = game.session(3) -- the seconds of the rounds that have ended
 local roundStart = 0  -- the frame at which this round started
 local asked = false   -- the end of this round has been asked for
 local ended           -- the frame at which the match ended, while its end shows
@@ -52,15 +62,15 @@ end
 
 -- The seconds this match has lasted.
 local function seconds()
-  return (rounds * ROUND + (game.frame() - roundStart)) // 20
+  return past + (game.frame() - roundStart) // 20
 end
 
 local function players()
-  local n, alive, last = 0, 0, nil
+  local n, alive, last, most = 0, 0, nil, lives()
   for p = 0, 15 do
     if game.has_player(p) then
       n = n + 1
-      if deaths[p] < LIVES then
+      if deaths[p] < most then
         alive = alive + 1
         last = p
       end
@@ -85,7 +95,7 @@ local function new_match()
   for p = 0, 15 do
     deaths[p] = 0
   end
-  rounds = 0
+  past = 0
   roundStart = game.frame()
   asked = false
   ended = nil
@@ -127,7 +137,7 @@ function on_death(p)
     end_match("Time " .. clock(t) .. "  Best " .. clock(best))
     return
   end
-  if deaths[p] < LIVES then
+  if deaths[p] < lives() then
     deaths[p] = deaths[p] + 1
     game.add_session(p < 8 and 0 or 1, 1 << (4 * (p % 8)))
   end
@@ -150,8 +160,9 @@ function on_frame()
     return
   end
   local size = scale_now()
-  if f - roundStart >= ROUND and not asked then
-    game.add_session(3, 1)
+  if f - roundStart >= round_frames() and not asked then
+    local lasted = (f - roundStart) // 20
+    game.add_session(3, lasted)
     if size > SMALLEST then
       -- The level starts again at the smaller scale, and the script with it.
       local want = size - STEP
@@ -161,12 +172,12 @@ function on_frame()
       game.set_scale(want)
       asked = true
     else
-      rounds = rounds + 1
+      past = past + lasted
       roundStart = f
     end
   end
   if f % 10 == 0 then
-    local left = (ROUND - (f - roundStart)) // 20
+    local left = (round_frames() - (f - roundStart)) // 20
     for p = 0, 15 do
       if game.has_player(p) then
         local text = "Size " .. size
@@ -175,10 +186,10 @@ function on_frame()
         end
         if n <= 1 then
           text = text .. "  Time " .. clock(seconds())
-        elseif deaths[p] >= LIVES then
+        elseif deaths[p] >= lives() then
           text = text .. "  Out"
         else
-          text = text .. "  Lives " .. (LIVES - deaths[p])
+          text = text .. "  Lives " .. (lives() - deaths[p])
         end
         game.show(p, text, 15)
       end

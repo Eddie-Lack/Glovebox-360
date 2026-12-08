@@ -2,8 +2,9 @@
 -- it dies. Get high before each crest, and race to the exit.
 --
 -- The waves' middle starts DEPTH below the level's start. The lava's height is that middle plus a wave of AMP up and
--- down, one wave every PERIOD frames. After GRACE frames the middle rises to AMP below the level's exit in the
--- level's number of frames (LEVELS), so the crests stop just below the exit.
+-- down, one wave every wave time (period()). After the head start (grace()) the middle rises to AMP below the level's
+-- exit in the level's number of frames (LEVELS), so the crests stop just below the exit. Once it rises, a longer head
+-- start doesn't stop it. A new wave time goes on from the same point of the wave.
 -- A glove that dies goes back to its checkpoint, and the middle falls to put the crests DRAIN below that checkpoint.
 -- A player who dies again at the same checkpoint drains it DRAIN deeper each time. So a level never locks a player
 -- out. A player who comes into the level later also lowers it below where they start.
@@ -21,21 +22,38 @@ local LEVELS = {
   [32] = 3400,  -- Fear 3
   [37] = 3400,  -- Space 3
 }
-local GRACE = 200   -- frames before the middle rises
 local DEPTH = 260   -- how far below the start the middle starts
 local AMP = 90      -- how far a wave goes up and down from the middle
-local PERIOD = 300  -- frames from one crest to the next
 local DRAIN = 60    -- how far below a checkpoint a death puts the crests
 local BELOW_EXIT = 30
 
+-- Frames before the middle rises: the option HEAD START, 10 seconds unless the host sets it.
+local function grace()
+  return game.option(0, "HEAD START", 10, 0, 60, 5, "S") * 20
+end
+
+-- Frames from one crest to the next: the option WAVE TIME, 15 seconds unless the host sets it.
+local function period()
+  return game.option(1, "WAVE TIME", 15, 5, 30, 1, "S") * 20
+end
+
 local frames = LEVELS[game.level()]
 local middle, top, rise, started
+local rising = false
+local waveStart, wave  -- the frame the wave's count starts from, and its wave time
 local lastCheckpoint, streak = {}, {}
 
 -- The lava's height now: the middle plus the wave.
 local function height()
-  local t = (game.frame() - started) % PERIOD
-  return middle + AMP * math.sin(t * 2 * math.pi / PERIOD)
+  local f, want = game.frame(), period()
+  if want ~= wave then
+    -- The same point of the wave, at the new wave time.
+    local t = (f - waveStart) % wave
+    waveStart = f - t * want // wave
+    wave = want
+  end
+  local t = (f - waveStart) % wave
+  return middle + AMP * math.sin(t * 2 * math.pi / wave)
 end
 
 local function begin(p)
@@ -51,6 +69,7 @@ local function begin(p)
   end
   rise = (top - middle) / frames
   started = game.frame()
+  waveStart, wave = started, period()
 end
 
 -- The crests stay at least `below` under height y.
@@ -97,7 +116,10 @@ function on_frame()
   if not middle then
     return
   end
-  if game.frame() - started > GRACE and middle < top then
+  if not rising and game.frame() - started > grace() then
+    rising = true
+  end
+  if rising and middle < top then
     middle = middle + rise
     if middle > top then
       middle = top

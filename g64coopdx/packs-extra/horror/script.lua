@@ -1,8 +1,8 @@
 -- Hunter: a dark glove with red eyes chases the nearest player. Its touch catches.
 --
 -- When every glove is in the level, the hunter comes out at the place farthest from all of them: one of the level's
--- garibs, or its exit, with ground under it. It waits there for HOLD frames, and the screen counts them down. Then it
--- chases the nearest player who is still in play.
+-- garibs, or its exit, with ground under it. It waits there for the hunter's wait (hold()), and the screen counts it
+-- down. Then it chases the nearest player who is still in play.
 -- Alone, a catch starts the level again. With others, a caught player is out: their glove is gray and stands still
 -- until the round ends. The round ends when everyone is caught: everyone starts the level again, and the hunter comes
 -- out again. Take every garib of the level: the hunter goes away, and the level's exit opens.
@@ -21,9 +21,13 @@ local LEVELS = {
   [30] = true, [31] = true, [32] = true,  -- Fear
   [35] = true, [36] = true, [37] = true,  -- Space
 }
-local HOLD = 100    -- frames the hunter waits where it came out: 5 seconds
 local SETTLE = 20   -- frames after a glove comes into play before the hunter may come out
 local HIGH = 400    -- a place this far above its ground is too high to come out at
+
+-- Frames the hunter waits where it came out: the option HUNTER WAITS, 5 seconds unless the host sets it.
+local function hold()
+  return game.option(0, "HUNTER WAITS", 5, 0, 30, 1, "S") * 20
+end
 
 local NAME = HORROR and "Horror" or ("Hunter " .. DIFFICULTY)
 local on = LEVELS[game.level()] ~= nil
@@ -94,9 +98,10 @@ local function start_hunt()
   if not place then
     return
   end
-  game.hunter(0, DIFFICULTY, place[1], place[2], place[3], HOLD)
+  local wait = hold()
+  game.hunter(0, DIFFICULTY, place[1], place[2], place[3], wait)
   phase = "hunt"
-  roundStart = game.frame() + HOLD
+  roundStart = game.frame() + wait
   caughtAt = {}
 end
 

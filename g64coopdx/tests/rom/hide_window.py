@@ -108,7 +108,7 @@ def shots_of(display, host, joiner, label):
 
 def hide_and_seek(args, work, display):
     ok = True
-    pack = short_pack(work, "hide-and-seek", [("local HIDE_FRAMES = 45 * 20", "local HIDE_FRAMES = 40 * 20")])
+    pack = short_pack(work, "hide-and-seek", [('game.option(0, "HIDE TIME", 45, 15, 120, 15, "S") * 20', "40 * 20")])
     host, joiner = play(args, work, display, "hide", pack)
     if not joiner:
         return check(False, "Hide and Seek: the host gets a room code")
@@ -133,7 +133,7 @@ def hide_and_seek(args, work, display):
 def prop_hunt(args, work, display):
     ok = True
     # Every hider starts as prop 1, an object of the level's platforms (prop 0 is the garib).
-    pack = short_pack(work, "prop-hunt", [("local HIDE_FRAMES = 45 * 20", "local HIDE_FRAMES = 25 * 20"),
+    pack = short_pack(work, "prop-hunt", [('game.option(0, "HIDE TIME", 45, 15, 120, 15, "S") * 20', "25 * 20"),
                                           ("(prop[p] or game.random(n) - 1)", "(prop[p] or 1)")])
     host, joiner = play(args, work, display, "prop", pack)
     if not joiner:

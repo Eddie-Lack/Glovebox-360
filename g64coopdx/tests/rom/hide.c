@@ -3,7 +3,7 @@
  *
  * A host and three players run in one process over a simulated network that delays and loses messages, as in
  * mods.c and cheats.c. A fourth player joins later. Each pack is a script alone, played in Atlantis 1. The test adds
- * lines to the end of the pack's script: they keep the options' defaults in global variables, shorten the times,
+ * lines to the end of the pack's script: they keep the times' defaults in global variables, shorten the times,
  * copy the script's state into global variables that the test reads, and move gloves where a rule must act. Every
  * machine runs the same lines. Every player's stick pushes all the time, so a glove that isn't held moves.
  *   - Hide and Seek: the first seeker comes from the session's seed, then the next by number. During the hiding time
@@ -266,11 +266,13 @@ static int run_until(const char *name, double value, int limit) {
 /* ---- Hide and Seek and Prop Hunt */
 
 /* The test's lines: the defaults kept, the times shortened, the state copied out every frame. In the hiding time
-   the seeker's and the first hider's gloves are measured at its frames 10 and HIDE_FRAMES - 3. In each round but the
+   the seeker's and the first hider's gloves are measured at its frames 40 and 3 before its end. In each round but the
    second, the seek moves a hider onto a seeker every 20 frames. */
 static const char hideExtra[] =
-    "\ntestHideDefault, testSeekDefault, testEndDefault = HIDE_FRAMES, SEEK_FRAMES, END_FRAMES\n"
-    "HIDE_FRAMES, SEEK_FRAMES, END_FRAMES = 100, 360, 60\n"
+    "\ntestHideDefault, testSeekDefault, testEndDefault = hide_frames(), seek_frames(), END_FRAMES\n"
+    "hide_frames = function() return 100 end\n"
+    "seek_frames = function() return 360 end\n"
+    "END_FRAMES = 60\n"
     "testDriftMax, testMovedMin, testSeekers, testInfected, testProps, testDisguised, testSettled = 0, 1e9, 0, 0, 0, 0, 0\n"
     "testSettledDrift, testEndAll, testEndTime, testRole3, testFirstSeeker = 0, 0, 0, -1, -1\n"
     "local testA, testB, testS, testValid\n"
@@ -299,7 +301,7 @@ static const char hideExtra[] =
     "    end\n"
     "    if t == 40 then testA = {game.pos(lastSeeker)}; testB = h and {game.pos(h)}; testValid = true end\n"
     "    if testA and game.dying(lastSeeker) then testValid = false end\n"
-    "    if t == HIDE_FRAMES - 3 and testA then\n"
+    "    if t == hide_frames() - 3 and testA then\n"
     "      if testValid then\n"
     "        testDriftMax = math.max(testDriftMax, testDist(testA, {game.pos(lastSeeker)}))\n"
     "        testSeekers = testSeekers | (1 << lastSeeker)\n"
@@ -430,7 +432,9 @@ static void hide_and_seek(Engine *e, const void *boot, const char *file, const c
 
 /* "classic": the test's lines set the mode, and record the first find's hider and seeker. */
 static const char classicExtra[] =
-    "\nMODE, HIDE_FRAMES, SEEK_FRAMES, END_FRAMES = 'classic', 100, 600, 60\n"
+    "\nMODE, END_FRAMES = 'classic', 60\n"
+    "hide_frames = function() return 100 end\n"
+    "seek_frames = function() return 600 end\n"
     "testHider, testBy = -1, -1\n"
     "local testFrame = on_frame\n"
     "function on_frame()\n"
@@ -500,8 +504,9 @@ static void alone(Engine *e, const void *boot) {
 /* The test's lines: a round of 500 frames. At its frame 60 "it" goes onto the next player; at 70, within the
    immunity, the new "it" goes onto the one who passed it; at 130, after it, again. */
 static const char tagExtra[] =
-    "\ntestRoundDefault, testImmuneDefault = ROUND_FRAMES, IMMUNE_FRAMES\n"
-    "ROUND_FRAMES, END_FRAMES = 500, 60\n"
+    "\ntestRoundDefault, testImmuneDefault = round_frames(), IMMUNE_FRAMES\n"
+    "round_frames = function() return 500 end\n"
+    "END_FRAMES = 60\n"
     "testPasses, testBackEarly, testBackLate, testLoserOk, testSumOk, testFirst1, testFirst2 = 0, 0, 0, 0, 0, -1, -1\n"
     "local testIt, testOld\n"
     "local testFrame = on_frame\n"
@@ -530,7 +535,7 @@ static const char tagExtra[] =
     "  if wasPhase == 'play' and phase == 'end' and round == 1 then\n"
     "    local sum, most = 0, 0\n"
     "    for p = 0, 15 do if here[p] then sum = sum + (itTime[p] or 0); most = math.max(most, itTime[p] or 0) end end\n"
-    "    testSumOk = sum == ROUND_FRAMES and 1 or 0\n"
+    "    testSumOk = sum == round_frames() and 1 or 0\n"
     "    testLoserOk = loser and itTime[loser] == most and 1 or 0\n"
     "  end\n"
     "end\n";

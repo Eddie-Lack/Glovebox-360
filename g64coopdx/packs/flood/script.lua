@@ -1,7 +1,8 @@
 -- Flood: water or lava rises through the level from below. A glove under it dies. Race to the exit.
 --
--- The flood starts DEPTH below the level's start and waits GRACE frames. Then it rises to the height of the
--- level's exit in the level's number of frames (LEVELS), and stops just below the exit.
+-- The flood starts DEPTH below the level's start and waits for the head start (grace()). Then it rises to the height
+-- of the level's exit in the level's number of frames (LEVELS), and stops just below the exit. Once it rises, a
+-- longer head start doesn't stop it.
 -- A glove that dies goes back to its checkpoint, and the flood falls to DRAIN below that checkpoint. A player who dies
 -- again at the same checkpoint drains it DRAIN deeper each time. So a level never locks a player out.
 -- A player who comes into the level later also lowers it to DEPTH below where they start.
@@ -19,13 +20,18 @@ local LEVELS = {
   [32] = {kind = "lava", frames = 3400},   -- Fear 3
   [37] = {kind = "lava", frames = 3400},   -- Space 3
 }
-local GRACE = 200   -- frames before the flood rises
 local DEPTH = 150   -- how far below the start it starts
 local DRAIN = 150   -- how far below a checkpoint a death takes it
 local BELOW_EXIT = 30
 
+-- Frames before the flood rises: the option HEAD START, 10 seconds unless the host sets it.
+local function grace()
+  return game.option(0, "HEAD START", 10, 0, 60, 5, "S") * 20
+end
+
 local level = LEVELS[game.level()]
 local flood, top, rise, started
+local rising = false
 local lastCheckpoint, streak = {}, {}
 
 local function begin(p)
@@ -83,7 +89,10 @@ function on_frame()
   if not flood then
     return
   end
-  if game.frame() - started > GRACE and flood < top then
+  if not rising and game.frame() - started > grace() then
+    rising = true
+  end
+  if rising and flood < top then
     flood = flood + rise
     if flood > top then
       flood = top

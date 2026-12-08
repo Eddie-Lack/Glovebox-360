@@ -6,7 +6,7 @@ An extra game mode for g64coopdx: a pack of a script alone. The players are tied
 | File | What |
 | --- | --- |
 | `pack.txt` | The pack's name. It names no level: the script plays in the game's own levels |
-| `script.lua` | The script, written from scratch. Its first lines hold the tie's length, its pull and its colors |
+| `script.lua` | The script, written from scratch. Its first lines hold the option TIE LENGTH, the tie's pull and its colors |
 
 Make it again with `g64pack make packs-extra/tethered --name "Tethered" --script packs-extra/tethered/script.lua`.
 `make rules` tests it with the ROM (`tests/rom/rules.c`).

@@ -6,7 +6,7 @@ An extra game mode for g64coopdx: a pack of a script alone. Take more garibs tha
 | File | What |
 | --- | --- |
 | `pack.txt` | The pack's name. It names no level: the script plays in the game's own levels |
-| `script.lua` | The script, written from scratch. Its first lines hold the race's length, the safe time after a steal and the touch |
+| `script.lua` | The script, written from scratch. Its first lines hold the option RACE TIME, the safe time after a steal and the touch |
 
 Make it again with `g64pack make packs-extra/garib-race --name "Garib Race" --script packs-extra/garib-race/script.lua`.
 `make rules` tests it with the ROM (`tests/rom/rules.c`).

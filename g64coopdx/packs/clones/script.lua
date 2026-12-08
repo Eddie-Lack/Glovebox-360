@@ -5,10 +5,11 @@
 -- Your clones start once you have moved AWAY from where you came into play (the level's start or a checkpoint), and
 -- follow CLONE_DELAYS frames behind you. A death removes your clones. They start again, one after another, once you
 -- are back and have moved away again.
--- Each player has LIVES lives in a level. Every death takes one. With none left, you start the level again with
--- LIVES lives: back to its first checkpoint. The purple garibs that anyone took stay taken.
--- The purple garibs are the same for every player: some of the level's own garibs, chosen with the script's random
--- numbers, which are the same on every machine. Anyone can take them. When all are taken, every clone goes away.
+-- Each player has the lives (max_lives()) in a level. Every death takes one. With none left, you start the level
+-- again with all your lives: back to its first checkpoint. The purple garibs that anyone took stay taken.
+-- The purple garibs are the same for every player: some of the level's own garibs (purple_garibs()), chosen with the
+-- script's random numbers, which are the same on every machine. Anyone can take them. When all are taken, every clone
+-- goes away. When the host changes their number, garibs that nobody took become purple or lose their color.
 
 -- The levels with clones: the worlds' three levels, by number.
 local LEVELS = {
@@ -22,16 +23,28 @@ local LEVELS = {
 local CLONE_DELAYS = {80, 140, 200}  -- frames behind the player, 20 a second
 local TOUCH = 22                      -- how near a clone kills
 local AWAY = 60                       -- how far a glove moves from where it came into play before its clones start
-local LIVES = 3
-local PURPLE = 6                      -- purple garibs, at most a quarter of the level's garibs
 local PURPLE_COLOR = 0xB040FF
+local OWN_COLOR = 0xFFFFFF            -- a garib's own colors
+
+-- Each player's lives in a level: the option LIVES, 3 unless the host sets it.
+local function max_lives()
+  return game.option(0, "LIVES", 3, 1, 9)
+end
+
+-- The purple garibs: the option PURPLE GARIBS, 6 unless the host sets it. A level has at most a quarter of its garibs
+-- purple.
+local function purple_garibs()
+  return game.option(1, "PURPLE GARIBS", 6, 1, 12)
+end
 
 local on = LEVELS[game.level()] ~= nil
 local purple            -- the purple garibs' numbers, once chosen
+local pool              -- the garibs that may be purple: the first `picked` have been picked
+local picked = 0
 local taken = {}        -- by garib number
 local takenCount = 0
 local done = false
-local lives = {}        -- by player
+local deaths = {}       -- by player: the deaths since the player's lives were full
 local back = {}         -- true while a player's clones are set; false after a death until the glove is back
 local restart = {}      -- true when a player has no lives left and starts the level again once back
 local from = {}         -- where a player's glove came into play, until it has moved AWAY
@@ -52,23 +65,50 @@ local function set_clones(p)
   end
 end
 
+-- Makes the purple garibs as many as the option asks. More: the next garibs of the pool that are still there. Fewer:
+-- the last ones that nobody took get their own colors back, and go back to the pool.
+local function fit_purple()
+  local want = math.min(purple_garibs(), #pool // 4)
+  while #purple < want and picked < #pool do
+    picked = picked + 1
+    local j = game.random(picked, #pool)
+    pool[picked], pool[j] = pool[j], pool[picked]
+    local k = pool[picked]
+    local x, y, z, can = game.garib(k)
+    if can then
+      purple[#purple + 1] = k
+      game.tint_garib(k, PURPLE_COLOR)
+    end
+  end
+  local i = #purple
+  while #purple > want and i >= 1 do
+    local k = purple[i]
+    if not taken[k] then
+      game.tint_garib(k, OWN_COLOR)
+      table.remove(purple, i)
+      for at = 1, picked do
+        if pool[at] == k then
+          pool[at], pool[picked] = pool[picked], pool[at]
+          picked = picked - 1
+          break
+        end
+      end
+    end
+    i = i - 1
+  end
+end
+
 local function choose_purple()
   local n = game.garib_count()
-  local here = {}
+  pool = {}
   for k = 0, n - 1 do
     local x, y, z, can = game.garib(k)
     if can then
-      here[#here + 1] = k
+      pool[#pool + 1] = k
     end
   end
-  local want = math.min(PURPLE, #here // 4)
   purple = {}
-  for i = 1, want do
-    local j = game.random(i, #here)
-    here[i], here[j] = here[j], here[i]
-    purple[i] = here[i]
-    game.tint_garib(here[i], PURPLE_COLOR)
-  end
+  fit_purple()
   if #purple > 0 then
     game.lock_exit(true)
   else
@@ -80,7 +120,8 @@ local function status(p)
   if done then
     game.show(p, "Purple garibs " .. takenCount .. "/" .. #purple, 60)
   else
-    game.show(p, "Purple garibs " .. takenCount .. "/" .. #purple .. "   Lives " .. lives[p], 40)
+    local left = math.max(max_lives() - deaths[p], 0)
+    game.show(p, "Purple garibs " .. takenCount .. "/" .. #purple .. "   Lives " .. left, 40)
   end
 end
 
@@ -88,7 +129,7 @@ function on_join(p)
   if not on then
     return
   end
-  lives[p] = LIVES
+  deaths[p] = 0
   back[p] = false
   restart[p] = false
   from[p] = nil
@@ -99,19 +140,19 @@ function on_leave(p)
     return
   end
   remove_clones(p)
-  lives[p] = nil
+  deaths[p] = nil
   from[p] = nil
 end
 
 function on_death(p)
-  if not on or done or lives[p] == nil then
+  if not on or done or deaths[p] == nil then
     return
   end
   remove_clones(p)
   back[p] = false
   from[p] = nil
-  lives[p] = lives[p] - 1
-  if lives[p] <= 0 then
+  deaths[p] = deaths[p] + 1
+  if deaths[p] >= max_lives() then
     restart[p] = true
   end
 end
@@ -120,7 +161,7 @@ local function finish()
   done = true
   game.lock_exit(false)
   for p = 0, 15 do
-    if lives[p] then
+    if deaths[p] then
       remove_clones(p)
     end
   end
@@ -137,6 +178,7 @@ function on_frame()
     choose_purple()
   end
   if not done then
+    fit_purple()
     for i = 1, #purple do
       local k = purple[i]
       if not taken[k] then
@@ -147,19 +189,19 @@ function on_frame()
         end
       end
     end
-    if takenCount == #purple then
+    if takenCount >= #purple then
       finish()
     end
   end
   for p = 0, 15 do
-    if lives[p] and game.has_player(p) then
+    if deaths[p] and game.has_player(p) then
       if not done then
         if not back[p] and not game.dying(p) then
           if restart[p] then
             -- No lives left: the level starts again for this player.
             if game.to_start(p) then
               restart[p] = false
-              lives[p] = LIVES
+              deaths[p] = 0
             end
           else
             local x, y, z = game.pos(p)

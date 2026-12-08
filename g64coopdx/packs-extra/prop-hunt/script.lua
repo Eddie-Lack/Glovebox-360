@@ -1,9 +1,10 @@
 -- Prop Hunt: Hide and Seek where the hiders look like objects of the level. The seeker finds a hider by touching them.
 --
--- A round starts with a hiding time. The seeker's screen is black and the seeker can't move. Then the seeker looks.
--- A found hider seeks too (MODE "infection"), or watches the seeker who found them (MODE "classic").
--- The round ends when every hider is found, or when the seeking time runs out. A new round starts with the next
--- seeker. The first seeker comes from the session's seed. Then each player seeks in turn, by player number.
+-- A round starts with a hiding time (hide_frames()). The seeker's screen is black and the seeker can't move. Then the
+-- seeker looks. A found hider seeks too (MODE "infection"), or watches the seeker who found them (MODE "classic").
+-- The round ends when every hider is found, or when the seeking time (seek_frames()) runs out. A new round starts with
+-- the next seeker. The first seeker comes from the session's seed. Then each player seeks in turn, by player number.
+-- A shorter hiding or seeking time ends one that runs at once.
 -- During a round the name tags and the player list's levels are hidden. The board shows who was found and when.
 -- A player who comes in during a round hides. The game needs at least 2 players.
 --
@@ -13,12 +14,20 @@
 -- Options. Times in frames, 20 a second.
 local MODE = "infection"          -- "infection" or "classic"
 local PROPS = true
-local HIDE_FRAMES = 45 * 20
-local SEEK_FRAMES = 4 * 60 * 20
 local END_FRAMES = 8 * 20
 local TOUCH = 35                  -- how near a seeker must come to a hider
 local SETTLE_BUTTON = 0x0400      -- D-Down
 local NEXT_BUTTON = 0x0800        -- D-Up
+
+-- Frames in the hiding time: the option HIDE TIME, 45 seconds unless the host sets it.
+local function hide_frames()
+  return game.option(0, "HIDE TIME", 45, 15, 120, 15, "S") * 20
+end
+
+-- Frames in the seeking time: the option SEEK TIME, 4 minutes unless the host sets it.
+local function seek_frames()
+  return game.option(1, "SEEK TIME", 4, 1, 10, 1, "MIN") * 1200
+end
 
 local phase = "wait"              -- "wait", "hide", "seek" or "end"
 local phaseFrom = 0               -- the frame the phase began
@@ -256,7 +265,8 @@ function on_frame()
     end
   end
   if phase == "hide" then
-    local left = clock(HIDE_FRAMES - t)
+    local hide = hide_frames()
+    local left = clock(math.max(hide - t, 0))
     for p = 0, 15 do
       if here[p] then
         if role[p] == "seeker" then
@@ -268,7 +278,7 @@ function on_frame()
         end
       end
     end
-    if t >= HIDE_FRAMES then
+    if t >= hide then
       phase = "seek"
       phaseFrom = f
       for p = 0, 15 do
@@ -288,7 +298,8 @@ function on_frame()
         end
       end
     end
-    local left = clock(SEEK_FRAMES - t)
+    local seek = seek_frames()
+    local left = clock(math.max(seek - t, 0))
     for p = 0, 15 do
       if here[p] then
         local what = role[p] == "seeker" and "SEEK" or role[p] == "watcher" and "FOUND" or settled[p] and "SETTLED"
@@ -296,7 +307,7 @@ function on_frame()
         game.show(p, what .. "  " .. left .. "  " .. hiders_left() .. " LEFT", 10)
       end
     end
-    if t >= SEEK_FRAMES or hiders_left() == 0 or not any_seeker() then
+    if t >= seek or hiders_left() == 0 or not any_seeker() then
       end_round()
     end
   elseif phase == "end" then

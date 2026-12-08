@@ -1,10 +1,11 @@
 -- Hot Floor: the floor is lava. Ground you stand on for 2 seconds hurts your glove. Keep moving.
 --
 -- A glove on the ground has a spot: where it stood when it came down or last moved on. A glove that stays on the
--- ground within NEAR of its spot for HOLD frames is hurt by one point, by the game's own rules. Its spot then starts
--- again where it is: HOLD more frames there hurt it again. A glove that leaves the ground, or moves more than NEAR
--- from its spot, gets a new spot.
--- WARN frames before the hurt, the player's screen shows "Hot!".
+-- ground within NEAR of its spot for the stand time (hold()) is hurt by one point, by the game's own rules. Its spot
+-- then starts again where it is: the stand time there hurts it again. A glove that leaves the ground, or moves more
+-- than NEAR from its spot, gets a new spot.
+-- WARN frames before the hurt, the player's screen shows "Hot!". With a stand time of 1 second, it shows for half of
+-- it.
 
 -- The levels with a hot floor: the worlds' three levels, by number. Hubs, bosses and bonus levels play as usual.
 local LEVELS = {
@@ -15,9 +16,13 @@ local LEVELS = {
   [30] = true, [31] = true, [32] = true,  -- Fear
   [35] = true, [36] = true, [37] = true,  -- Space
 }
-local HOLD = 40   -- frames on one spot before a hurt, 20 a second
-local WARN = 20   -- frames before the hurt that "Hot!" shows
+local WARN = 20   -- frames before the hurt that "Hot!" shows, 20 a second
 local NEAR = 40   -- how far a glove may move and stay on its spot
+
+-- Frames on one spot before a hurt: the option STAND TIME, 2 seconds unless the host sets it.
+local function hold()
+  return game.option(0, "STAND TIME", 2, 1, 10, 1, "S") * 20
+end
 
 local on = LEVELS[game.level()] ~= nil
 local spot = {}   -- by player: {x, y, z, frames}
@@ -62,10 +67,12 @@ function on_frame()
           spot[p] = s
         end
         s[4] = s[4] + 1
-        if s[4] == HOLD - WARN then
-          game.show(p, "Hot!", WARN)
+        local h = hold()
+        local warn = math.min(WARN, h // 2)
+        if s[4] == h - warn then
+          game.show(p, "Hot!", warn)
         end
-        if s[4] >= HOLD then
+        if s[4] >= h then
           game.hurt(p)
           spot[p] = {x, y, z, 0}
         end
