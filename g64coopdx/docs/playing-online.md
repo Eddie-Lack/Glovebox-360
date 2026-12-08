@@ -433,8 +433,8 @@ purple garib: the clones go away, and the level's exit opens.
 
 ### First Person
 
-You see the level through your glove's eyes. The view turns, tips and rolls with the glove: a cartwheel turns it
-head over heels.
+You see the level through your glove's eyes. The view tips and rolls with the glove: a cartwheel turns it head over
+heels. It faces the way the stick walks: hold up and turn with the mouse, and the glove walks where you look.
 
 - Your own glove doesn't show in your view. The others see it as usual.
 - The stick works from where you look, not from the game's camera:
@@ -452,10 +452,11 @@ head over heels.
 
 ### First Person (Steady)
 
-You see the level from your glove's eyes, and the view looks the way you travel. It stays level.
+You see the level from your glove's eyes. The view stays level, and faces the way the stick walks: hold up and turn
+with the mouse, and the glove walks where you look.
 
-- Cartwheels, L-mashing and the glove's other spins don't turn the view.
-- A short bounce or knock back doesn't turn it either. Going back for longer than a moment does.
+- Cartwheels, L-mashing, bounces and knock backs don't turn the view.
+- Back on the stick turns the view round in about half a second.
 - The controls are those of **First Person**. The mouse and the C buttons turn the view without a step.
 - The mouse also tilts the view up and down. **INVERT Y** swaps up and down.
 - On a ball walk that goes against the stick, the stick is turned round for you: the ball goes the way you look.

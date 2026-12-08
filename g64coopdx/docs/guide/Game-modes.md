@@ -65,7 +65,9 @@ Hubs, bosses and bonus levels play as usual
 
 ## First Person
 
-You see the level through your glove's eyes. The view turns, tips and rolls with the glove: a cartwheel turns it head over heels.
+You see the level through your glove's eyes. The view tips and rolls with the glove: a cartwheel turns it head over heels.
+
+- The view always faces where you're going. Hold up and turn with the mouse, and you walk where you look
 
 - Your own glove doesn't show in your view. The others see it
 - On the ball you see from the ball's middle
@@ -87,10 +89,11 @@ When you turn with the mouse or the C buttons, your glove takes a small step
 
 ## First Person (Steady)
 
-You see from your glove's eyes, and the view looks the way you travel. It stays level.
+You see from your glove's eyes. The view stays level.
 
-- Cartwheels, L-mashing and the glove's other spins don't turn the view
-- A short bounce or knock back doesn't turn it. Going back for longer does
+- The view always faces where you're going. Hold up and turn with the mouse, and you walk where you look
+- Cartwheels, L-mashing, bounces and knock backs don't turn the view
+- Pulling back on the stick swings the view round in half a second
 - The controls are those of First Person
 - The mouse and the C buttons turn the view without a step
 - The mouse also tilts the view up and down. `INVERT Y` swaps them

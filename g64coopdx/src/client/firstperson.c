@@ -114,6 +114,7 @@ int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t fra
         f->key = key;
         f->haveLast = 0;
         f->haveEyeY = 0;
+        f->haveViewYaw = 0;
         g64_fp_steady_reset(&f->steady);
     }
     f->mode = mode;
@@ -132,14 +133,51 @@ int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t fra
     f->lastFrame = frame;
     f->haveLast = 1;
 
+    /* The view looks along the heading: the mouse and the stick turn the view, and up walks where it looks. */
+    if (!f->haveViewYaw) {
+        f->viewYaw = f->heading;
+        f->viewChase = 0;
+        f->haveViewYaw = 1;
+    }
+    {
+        float d = g64_fp_wrap(f->heading - f->viewYaw);
+        if (fabsf(d) > G64_FP_ABOUT)
+            f->viewChase = 1;
+        if (!f->viewChase) {
+            f->viewYaw = f->heading;
+        } else if (step == 1) {
+            f->viewYaw = g64_fp_wrap(f->viewYaw + clampf(d, -G64_FP_CHASE_TURN, G64_FP_CHASE_TURN));
+            if (fabsf(g64_fp_wrap(f->heading - f->viewYaw)) <= G64_FP_CHASE_TURN) {
+                f->viewYaw = f->heading;
+                f->viewChase = 0;
+            }
+        }
+    }
+
     if (mode == G64_FP_ALWAYS && g->pose[3][3] != 0.0f) {
         float dir[3] = {g->pose[2][0], g->pose[2][1], g->pose[2][2]};
+        /* The glove's pose tips and rolls the view. Its yaw is the view's: the pose is turned about the up axis by
+           the angle from the glove's facing to the view's yaw. The glove turns to the heading on its own. */
+        float turn = g64_fp_wrap(f->viewYaw - g->facing), cs = cosf(turn), sn = sinf(turn), x;
         transform(g->pose, G64_FP_EYE_X, G64_FP_EYE_Y, G64_FP_EYE_Z, eye);
         unit(dir);
         up[0] = g->pose[1][0];
         up[1] = g->pose[1][1];
         up[2] = g->pose[1][2];
         unit(up);
+        /* A turn by the yaw convention of camera.rot.y: x' = x cos + z sin, z' = z cos - x sin. */
+        x = dir[0];
+        dir[0] = x * cs + dir[2] * sn;
+        dir[2] = dir[2] * cs - x * sn;
+        x = up[0];
+        up[0] = x * cs + up[2] * sn;
+        up[2] = up[2] * cs - x * sn;
+        {
+            /* The eye turns about the glove's place with the view. */
+            float ex = eye[0] - g->pos[0], ez = eye[2] - g->pos[2];
+            eye[0] = g->pos[0] + ex * cs + ez * sn;
+            eye[2] = g->pos[2] + ez * cs - ex * sn;
+        }
         for (i = 0; i < 3; i++)
             look[i] = eye[i] + dir[i] * 100.0f;
     } else {
@@ -156,7 +194,7 @@ int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t fra
             /* L-mashing lifts the glove 19 and drops it again every few frames: the eye follows smoothly. */
             f->eyeY += (target - f->eyeY) * 0.3f;
         }
-        yaw = f->steady.yaw;
+        yaw = f->viewYaw;
         pitch = mode == G64_FP_STEADY ? clampf(G64_FP_STEADY_PITCH + f->pitch, -G64_FP_PITCH_MAX, G64_FP_PITCH_MAX)
                                       : 0.0f;
         if (f->vr) {

@@ -4,10 +4,12 @@
  * game's own camera keeps running underneath, unchanged.
  *
  * Two kinds:
- *   - Always: the view is the glove's own. It turns, tips and rolls with the glove's drawn pose: a cartwheel turns
- *     the view head over heels.
- *   - Steady: the view stands at the glove's eyes and looks the way the glove travels. It stays level. Cartwheels,
- *     L-mashing and the glove's other spins don't turn it (g64_fp_steady_step).
+ *   - Always: the view is the glove's own. It tips and rolls with the glove's drawn pose: a cartwheel turns the view
+ *     head over heels. Its yaw is the heading's: the pose is turned about the up axis from the glove's facing.
+ *   - Steady: the view stands at the glove's eyes and looks along the heading. It stays level. Cartwheels, L-mashing
+ *     and the glove's other spins don't turn it.
+ * In both, up walks where the view looks. A turn round of the heading (back on the stick) turns the view at
+ * G64_FP_CHASE_TURN a game frame (viewYaw).
  *
  * The stick. The game moves the glove by the stick's angle from its own camera (hand.c, ProcessInput). In first
  * person the stick works from a heading of this machine's own instead, which only the player turns:
@@ -18,7 +20,7 @@
  *   - C-left and C-right turn the heading in steps. The game doesn't get them.
  *   - The mouse turns the heading.
  *   - Always only: a glove off the ball that faces away from the heading gets a small stick toward it. It turns to
- *     the heading with a small step, and the view turns with it.
+ *     the heading with a small step.
  *   - Steady only: on a ball walk that goes against the stick (not on Easy), the stick is turned round, and the ball
  *     goes the way the view looks. The Always view looks where the glove's eyes look: there the ball goes back, as
  *     in the game.
@@ -94,6 +96,11 @@ typedef struct {
     float last[3];
     int haveEyeY;      /* the Steady view's eye height, smoothed */
     float eyeY;
+    /* The view's yaw: the heading, so that up walks where the view looks. A turn round of the heading (more than
+       G64_FP_ABOUT at once) turns it at G64_FP_CHASE_TURN a game frame. */
+    int haveViewYaw;
+    int viewChase;
+    float viewYaw;
     /* VR (vrview.h): the Steady view looks along the heading plus the head's yaw, at the head's pitch, and the stick
        walks along the heading plus the head's yaw. The client sets these before each view. */
     int vr;

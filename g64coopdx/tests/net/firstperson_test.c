@@ -210,6 +210,37 @@ int main(void) {
     g64_fp_input(&f, &buttons, &x, &y);
     check(x == 0 && y == 80, "steady: on a ball walk against the stick, the stick is turned round");
 
+    /* Steady: the view looks along the heading while the glove walks, also while the heading turns. A turn round of
+       the heading turns the view at G64_FP_CHASE_TURN a frame, then the view is on the heading again. */
+    {
+        g64_firstperson s2;
+        g64_fp_glove w = g;
+        float yaw;
+        int k, frames = 0;
+        memset(&s2, 0, sizeof s2);
+        w.reversed = 0;
+        g64_fp_view(&s2, G64_FP_STEADY, 1, 3, 300, &w, eye, look, up);
+        for (k = 1; k <= 10; k++) {
+            g64_fp_turn(&s2, 0.1f);
+            w.pos[0] += 5.0f; /* travel along +x, away from the heading */
+            g64_fp_view(&s2, G64_FP_STEADY, 1, 3, (uint32_t)(300 + k), &w, eye, look, up);
+        }
+        yaw = atan2f(look[0] - eye[0], look[2] - eye[2]);
+        snprintf(text, sizeof text, "steady: walking, the view looks along the heading (%.3f, heading %.3f)", yaw,
+                 s2.heading);
+        check(off(yaw, s2.heading) < 0.001f, text);
+        g64_fp_turn(&s2, PI_F);
+        for (k = 11; k <= 30; k++) {
+            g64_fp_view(&s2, G64_FP_STEADY, 1, 3, (uint32_t)(300 + k), &w, eye, look, up);
+            yaw = atan2f(look[0] - eye[0], look[2] - eye[2]);
+            frames++;
+            if (off(yaw, s2.heading) < 0.001f)
+                break;
+        }
+        snprintf(text, sizeof text, "steady: a turn round turns the view over %d frames", frames);
+        check(frames >= 10 && frames <= 12, text);
+    }
+
     /* Always: the eye is on the glove's pose. Here the pose is the glove upside down, facing -z, at the glove. */
     memset(&f, 0, sizeof f);
     g.reversed = 1;
@@ -221,12 +252,30 @@ int main(void) {
     g.pose[3][1] = g.pos[1];
     g.pose[3][2] = g.pos[2];
     g.pose[3][3] = 1.0f;
+    /* The game's camera looks along +z here: the heading starts there. The glove faces it, so the view's yaw needs no
+       turn. A flip about the glove's side axis keeps its facing. */
+    g.game[0] = 0.0f;
+    g.game[2] = -300.0f;
+    g.facing = 0.0f;
     check(g64_fp_view(&f, G64_FP_ALWAYS, 1, 2, 200, &g, eye, look, up), "always: the view is first person");
     snprintf(text, sizeof text, "always: the eye turns with the pose (%.1f %.1f %.1f), looks along it, upside down",
              eye[0], eye[1], eye[2]);
     check(fabsf(eye[1] - (g.pos[1] - G64_FP_EYE_Y)) < 0.01f && fabsf(eye[2] - (g.pos[2] - G64_FP_EYE_Z)) < 0.01f &&
               look[2] - eye[2] < -90.0f && up[1] < -0.99f,
           text);
+    /* The view looks along the heading, not the glove's facing: the pose turns about the up axis by the angle between
+       them. A turn of the heading by 1 radian turns the look from -z by 1 radian, and the eye about the glove. */
+    g64_fp_turn(&f, 1.0f);
+    g64_fp_view(&f, G64_FP_ALWAYS, 1, 2, 201, &g, eye, look, up);
+    snprintf(text, sizeof text, "always: the view turns with the heading (eye %.1f %.1f, look %.1f %.1f)", eye[0],
+             eye[2], look[0] - eye[0], look[2] - eye[2]);
+    check(fabsf(eye[0] - (g.pos[0] - G64_FP_EYE_Z * sinf(1.0f))) < 0.01f &&
+              fabsf(eye[2] - (g.pos[2] - G64_FP_EYE_Z * cosf(1.0f))) < 0.01f &&
+              fabsf(look[0] - eye[0] + 100.0f * sinf(1.0f)) < 0.01f &&
+              fabsf(look[2] - eye[2] + 100.0f * cosf(1.0f)) < 0.01f && up[1] < -0.99f,
+          text);
+    g64_fp_turn(&f, -1.0f);
+    g64_fp_view(&f, G64_FP_ALWAYS, 1, 2, 202, &g, eye, look, up);
     /* Always: the ball walk's stick stays as the game has it, and a stick only to the side turns the glove at a
        creep. */
     buttons = 0, x = 0, y = 80;
