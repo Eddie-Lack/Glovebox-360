@@ -2091,6 +2091,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
                 if (sessionOptions[p].set && (optionsSet >> p & 1)) {
                     sessionValues[p] = g64_pack_option_clamp(&sessionOptions[p], optionValues[p]);
                     g64_ihost_set_option(ihost, p, sessionValues[p]);
+                    plog_printf("g64coopdx: option %s is %d", sessionOptions[p].label, sessionValues[p]);
                 }
             }
             for (p = 0; p < players && p < G64_SESSION_MAX_PLAYERS; p++) {

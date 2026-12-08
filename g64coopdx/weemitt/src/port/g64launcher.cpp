@@ -1364,7 +1364,7 @@ static int build_once(launcher *L, int adjust) {
                 for (k = 0; k < G64_PACK_OPTIONS; k++)
                     if (packList[m].opts[k].set)
                         add_row(R_MOD_OPTION, packList[m].opts[k].label, option_text(&packList[m], k),
-                                G64_TITLE_ARROWS | G64_TITLE_VALUE, k);
+                                G64_TITLE_ARROWS, k);
                 add_row(R_MOD_EDIT, "EDIT", "", lv >= 0 && editable(lv) ? 0 : G64_TITLE_OFF, m);
                 add_row(R_MOD_CHECK, "CHECK", packList[m].check, 0, m);
                 add_row(R_MOD_DELETE, "DELETE", "", packList[m].owned ? 0 : G64_TITLE_OFF, m);
