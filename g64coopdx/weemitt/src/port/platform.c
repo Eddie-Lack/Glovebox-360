@@ -3315,7 +3315,7 @@ static void protect_ram_guard(void) {
 
 int main(int argc, char **argv) {
     SDL_Window *window;
-    SDL_GLContext gl;
+    SDL_GLContext gl = NULL;
     PortFrameTask tasks[16];
     long taskCount = 0;
     unsigned int cfbA;
@@ -3481,8 +3481,6 @@ int main(int argc, char **argv) {
         settings.physicsMode = opt.physics;
     }
 
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
@@ -3500,7 +3498,18 @@ int main(int argc, char **argv) {
     if (window == NULL) {
         die("cannot open a window: %s", SDL_GetError());
     }
-    gl = SDL_GL_CreateContext(window);
+    /* The renderer needs OpenGL 3.3. The newest version the driver offers is asked for first: a driver gives exactly
+       the version asked for, and some VR runtimes take only 4.0 and newer (Virtual Desktop's VDXR). */
+    {
+        static const int versions[][2] = {{4, 6}, {4, 5}, {4, 3}, {4, 1}, {4, 0}, {3, 3}};
+        size_t v;
+
+        for (v = 0; v < sizeof(versions) / sizeof(versions[0]) && gl == NULL; v++) {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, versions[v][0]);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, versions[v][1]);
+            gl = SDL_GL_CreateContext(window);
+        }
+    }
     if (gl == NULL) {
         die("cannot create an OpenGL 3.3 context: %s", SDL_GetError());
     }
