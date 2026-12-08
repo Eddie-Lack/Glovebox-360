@@ -1113,7 +1113,7 @@ static void pack_panels(int shown) {
     const pack_entry *e;
     if (shown == -1) {
         G64TitlePanel("NONE");
-        G64TitlePanelText("Glover as it was meant to be played. No mods.");
+        G64TitlePanelText("Glover as it was meant to be played.");
         if (packChoice < 0)
             G64TitlePanelRow("CHOSEN", "", GREEN_MARK);
         return;

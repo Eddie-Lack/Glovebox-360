@@ -1,1 +1,4 @@
-A dark glove with red eyes hunts the nearest player. Its touch catches. Difficulty 4 of 6: don't look back.
+group=HUNTER
+pick=DIFFICULTY
+variant=4
+It hunts the nearest player. Its touch is deadly. Difficulty 4 of 6: don't look back.

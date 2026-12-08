@@ -1,1 +1,4 @@
-See the game through Glover's eyes. The view spins with every cartwheel. Bring a strong stomach.
+group=FIRST PERSON
+pick=CAMERA
+variant=SPINNING
+See the game through Glover's eyes. The camera spins with every cartwheel - bring a strong stomach.

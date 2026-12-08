@@ -1,1 +1,4 @@
-See the world through Glover's eyes, with a view that stays level. All the immersion, none of the nausea.
+group=FIRST PERSON
+pick=CAMERA
+variant=STEADY
+All the immersion, none of the nausea.

@@ -14,7 +14,7 @@ Everyone in the game needs the `-mods` download
 | _[Hot Potato](#hot-potato)_ | The `LEVEL` you set |
 | _[Garib Race](#garib-race)_ | Atlantis 1 |
 | _[One Hit](#one-hit)_ | The `LEVEL` you set |
-| _[Ball Only](#ball-only)_ | The `LEVEL` you set |
+| _[Best Friends](#best-friends)_ | The `LEVEL` you set |
 | _[Hide and Seek](#hide-and-seek)_ | The `LEVEL` you set |
 | _[Prop Hunt](#prop-hunt)_ | The `LEVEL` you set |
 | _[Tag](#tag)_ | The `LEVEL` you set |
@@ -77,7 +77,7 @@ Any damage sends your glove back to the level's start
 - A death sends you to the start too: checkpoints don't work
 - The screen shows your `Hits`
 
-## Ball Only
+## Best Friends
 
 Your glove can't let go of its ball
 

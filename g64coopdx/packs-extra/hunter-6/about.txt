@@ -1,1 +1,4 @@
-A dark glove with red eyes hunts the nearest player. Its touch catches. Difficulty 6 of 6: the deadliest. It never stops.
+group=HUNTER
+pick=DIFFICULTY
+variant=6
+It hunts the nearest player. Its touch is deadly. Difficulty 6 of 6: the deadliest. It never stops.

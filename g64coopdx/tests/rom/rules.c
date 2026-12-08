@@ -1,4 +1,4 @@
-/* The extra game-mode packs Tethered, Hot Potato, Garib Race, One Hit and Ball Only (packs-extra/) with the real
+/* The extra game-mode packs Tethered, Hot Potato, Garib Race, One Hit and Best Friends (packs-extra/) with the real
  * game, with the ROM.
  *
  * A host and up to three players run in one process over a simulated network that delays and loses messages, as in
@@ -15,7 +15,7 @@
  *   - One Hit, Atlantis 1, two players: player 1 is hurt and goes back to the level's start with full health. Then
  *     both gloves die, and both come back at the level's start. On one
  *     machine without the network, a ball through the level's second gate makes no checkpoint while they are off.
- *   - Ball Only, Atlantis 1, two players: Z doesn't let go of the ball. Player 1's glove is put away from its ball:
+ *   - Best Friends, Atlantis 1, two players: Z doesn't let go of the ball. Player 1's glove is put away from its ball:
  *     three seconds later it gives up a life and dies.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
@@ -558,9 +558,9 @@ static void one_hit(Engine *e, const void *boot) {
 
 }
 
-/* ---- Ball Only */
+/* ---- Best Friends */
 
-/* The test's lines for Ball Only: kills, lives taken and frames with the ball are counted. From frame 140 to 220,
+/* The test's lines for Best Friends: kills, lives taken and frames with the ball are counted. From frame 140 to 220,
    player 0 holds Z (the test's controller). At frame 300 player 1's glove is put 300 from its ball, and stays there. */
 static const char ballExtra[] =
     "\ntestKills, testLives, testHas0, testHasAfter, testLives1, testHas1, testKillAt = 0, 0, 0, 0, -1, -1, -1\n"
@@ -607,14 +607,14 @@ static void ball_only(Engine *e, const void *boot) {
     run(260);
     in_game(0);
     snprintf(text, sizeof text,
-             "Ball Only: player 0 has the ball (%.0f frames before Z) and keeps it while Z is held (%.0f of 100 "
+             "Best Friends: player 0 has the ball (%.0f frames before Z) and keeps it while Z is held (%.0f of 100 "
              "frames)",
              G64LuaGlobal("testHas0"), G64LuaGlobal("testHasAfter"));
     check(G64LuaGlobal("testHas0") > 0 && G64LuaGlobal("testHasAfter") == 100, text);
     run(200);
     in_game(1);
     snprintf(text, sizeof text,
-             "Ball Only: player 1's glove has its ball (%.0f), is put away from it at frame 300 and dies at frame %.0f "
+             "Best Friends: player 1's glove has its ball (%.0f), is put away from it at frame 300 and dies at frame %.0f "
              "(%.0f kills, %.0f lives taken, lives %.0f then %d)",
              G64LuaGlobal("testHas1"), G64LuaGlobal("testKillAt"), G64LuaGlobal("testKills"), G64LuaGlobal("testLives"),
              G64LuaGlobal("testLives1"), G64PlayerLives(1));
@@ -625,10 +625,10 @@ static void ball_only(Engine *e, const void *boot) {
     run(300);
     in_game(1);
     snprintf(text, sizeof text,
-             "Ball Only: player 1 comes back with the ball and keeps it (%.0f kills, has the ball %d)",
+             "Best Friends: player 1 comes back with the ball and keeps it (%.0f kills, has the ball %d)",
              G64LuaGlobal("testKills"), G64RulesHasBall(1));
     check(G64LuaGlobal("testKills") == 1 && G64RulesHasBall(1) == 1, text);
-    clean("Ball Only with two players");
+    clean("Best Friends with two players");
     stop(e, rom, romSize);
 
     /* Without the rule, Z lets go of the ball. */
@@ -639,7 +639,7 @@ static void ball_only(Engine *e, const void *boot) {
     zFrames = 80;
     run(260);
     in_game(0);
-    snprintf(text, sizeof text, "Ball Only, the rule off: Z lets go of the ball (%.0f frames before, %.0f of 100 after)",
+    snprintf(text, sizeof text, "Best Friends, the rule off: Z lets go of the ball (%.0f frames before, %.0f of 100 after)",
              G64LuaGlobal("testHas0"), G64LuaGlobal("testHasAfter"));
     check(G64LuaGlobal("testHas0") > 0 && G64LuaGlobal("testHasAfter") < 50, text);
     stop(e, rom, romSize);

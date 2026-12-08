@@ -520,7 +520,7 @@ Any damage sends your glove back to the level's start.
 - A death sends you to the start too: the checkpoints don't work.
 - The screen shows your **Hits**.
 
-### Ball Only
+### Best Friends
 
 Your glove can't let go of its ball, and can't leave it behind.
 
@@ -529,7 +529,7 @@ Your glove can't let go of its ball, and can't leave it behind.
 - Without your ball for 3 seconds, you lose a life and your glove dies. You come back at your checkpoint.
 - The screen counts down **No ball** while you're without it.
 - When you come into a level, you have 5 more seconds to take your ball. After a death you have 2 more.
-- Online a death takes no life. In Ball Only the 3 seconds take one each time.
+- Online a death takes no life. In Best Friends the 3 seconds take one each time.
 
 ### Hide and Seek
 

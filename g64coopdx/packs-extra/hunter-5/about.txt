@@ -1,1 +1,4 @@
-A dark glove with red eyes hunts the nearest player. Its touch catches. Difficulty 5 of 6: run.
+group=HUNTER
+pick=DIFFICULTY
+variant=5
+It hunts the nearest player. Its touch is deadly. Difficulty 5 of 6: run.

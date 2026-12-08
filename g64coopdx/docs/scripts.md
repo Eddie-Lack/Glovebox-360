@@ -122,7 +122,7 @@ level loads. A level has the pick-ups of its world's banks; Atlantis 1, for exam
 
 ### Calls for extra game modes
 
-These calls make the extra game modes Tethered, Hot Potato, Garib Race, One Hit and Ball Only (`packs-extra/`). What
+These calls make the extra game modes Tethered, Hot Potato, Garib Race, One Hit and Best Friends (`packs-extra/`). What
 they set is part of the game's state, as with the calls above.
 
 | Call | What it gives or does |
