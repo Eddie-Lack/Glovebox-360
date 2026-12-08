@@ -102,10 +102,13 @@ Nothing tears a game down. The work goes in this order.
   closing scene (level 47) within 200 frames, as in the game. On a file with 10 levels done it stays. A level starts a one-player session with no socket and no input
   delay (`netplay_start_single`, g64coopdx/src/client/netplay.c). It has the online game's rules: a death takes no
   life, and an exit has no end screen. Edit mode is off. The session has no Invite. LEVEL SELECT offers no cheats:
-  the Esc menu has no Cheats, and the host refuses every cheat request (`g64_ihost_set_cheats`).
+  the Esc menu has no Cheats, and the host refuses every cheat request (`g64_ihost_set_cheats`), but one: a player
+  who sends themselves to a level, from the pause menu's Level select.
 - **CHEATS.** The same, with cheats. The Esc menu and its Cheats window open when the game starts.
 - **LOAD PACK.** Lists every pack, with its level. A pack plays alone in the same kind of session, at its level. No
-  save file takes part. It is gray with no pack.
+  save file takes part. It is gray with no pack. A pack of a script alone first opens a page of the game's levels
+  under its name (`PAGE_PACK_LEVELS`), with its `start=` level chosen, or else the LEVEL bar's. It starts at the
+  level picked. PLAY on a pack's page does the same.
 - **The start.** The session starts with the file's progress, on the host and on the client: the levels done, the
   levels with all garibs, the hub's target and level, and the worlds done (`g64_instances_start_progress`). The file
   is read when the level is picked (`g64_slots_read`, g64coopdx/src/client/soloslots.c).
