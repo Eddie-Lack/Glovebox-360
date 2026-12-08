@@ -255,8 +255,9 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
  * else), without edit mode. A death takes no life and an exit has no end screen, as online.
  *   NETPLAY_SINGLE_LEVELS  LEVEL SELECT: save file slot's progress, at level. No cheats: the host refuses them.
  *   NETPLAY_SINGLE_CHEATS  CHEATS: the same, and the Cheats window may be used.
- *   NETPLAY_SINGLE_PACK    LOAD PACK: the pack in packDir, at its level. slot is not used, and no save file is read
- *                          or written.
+ *   NETPLAY_SINGLE_PACK    LOAD PACK: the pack in packDir, at its level. A pack of a script alone starts at level
+ *                          when it is 0 or more, or else at its start= level, or else at the LEVEL bar's. slot is not
+ *                          used, and no save file is read or written.
  * In the first two the session starts with the file's progress, and its progress goes back into the file after each
  * exit and at the game's end (soloslots.h). Then netplay_poll as after netplay_start. Returns 0, or -1 with a message
  * in err. */

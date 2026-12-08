@@ -1329,9 +1329,10 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
             editorPackChanged = 0;
             return fail_connect(err);
         }
-        /* A pack of a script alone plays in the game's own levels: from its start= level, or else from the level
-           that HOST GAME's LEVEL bar names. */
-        level = pack.lev ? pack.level : pack.start >= 0 ? pack.start : start_level();
+        /* A pack with its own level plays there. A pack of a script alone plays in the game's own levels: at the
+           level asked for (the start screen's level page), or else at its start= level, or else at the level that
+           HOST GAME's LEVEL bar names. */
+        level = pack.lev ? pack.level : level >= 0 ? level : pack.start >= 0 ? pack.start : start_level();
     } else if (mode == NETPLAY_SINGLE_LEVELS || mode == NETPLAY_SINGLE_CHEATS) {
         /* The save file's progress, read now: the session starts with it, and its progress goes back into it. */
         unsigned char data[G64_SLOTS_SIZE];

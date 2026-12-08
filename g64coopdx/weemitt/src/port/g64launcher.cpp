@@ -386,6 +386,7 @@ typedef struct {
     char dir[1024];
     char name[33];
     int level; /* the level that pack.txt names, or -1 */
+    int start; /* the start= level of a pack of a script alone, or -1 */
     int from;
     int owned;          /* the pack lies directly in packsOwned: the player may delete it */
     int checked;        /* 0 not checked yet, 1 passed MODS's CHECK, -1 failed it */
@@ -405,12 +406,13 @@ static int packLocal;       /* the chosen pack holds a level of the game: it is 
 /* A pack whose pack.txt names no level: a script alone, for the game's own levels. */
 #define PACK_ALL_LEVELS (-2)
 
-static int read_pack_txt(const char *dir, char *name, size_t size, int *level) {
+static int read_pack_txt(const char *dir, char *name, size_t size, int *level, int *start) {
     char path[1100], line[128];
     FILE *f;
     snprintf(path, sizeof path, "%s/pack.txt", dir);
     name[0] = 0;
     *level = PACK_ALL_LEVELS;
+    *start = -1;
     f = u8_fopen(path, "r");
     if (!f) {
         *level = -1;
@@ -422,12 +424,14 @@ static int read_pack_txt(const char *dir, char *name, size_t size, int *level) {
             snprintf(name, size, "%.32s", line + 5);
         else if (!strncmp(line, "level=", 6))
             *level = atoi(line + 6);
+        else if (!strncmp(line, "start=", 6))
+            *start = atoi(line + 6);
     }
     fclose(f);
     return name[0] != 0;
 }
 
-static void add_pack(const char *dir, const char *name, int level, int from) {
+static void add_pack(const char *dir, const char *name, int level, int start, int from) {
     pack_entry *e;
     int i;
     if (packCount >= PACKS_MAX)
@@ -440,6 +444,7 @@ static void add_pack(const char *dir, const char *name, int level, int from) {
     snprintf(e->dir, sizeof e->dir, "%s", dir);
     snprintf(e->name, sizeof e->name, "%s", name);
     e->level = level;
+    e->start = level == PACK_ALL_LEVELS && start >= 0 && start < NETPLAY_HOST_LEVELS ? start : -1;
     e->from = from;
     e->owned = g64_pack_owned_name(packsOwned, dir) != NULL;
     e->gameData = -2;
@@ -460,12 +465,12 @@ static void scan_packs(const char *base, int pref) {
         return;
     while ((e = u8_readdir(&d)) != NULL) {
         char dir[1024], name[33];
-        int level;
+        int level, start;
         if (e[0] == '.')
             continue;
         snprintf(dir, sizeof dir, "%s/%s", base, e);
-        if (read_pack_txt(dir, name, sizeof name, &level))
-            add_pack(dir, name, level, !pref ? FROM_FOLDER : !strncmp(e, "forge-", 6) ? FROM_SAVE : FROM_DOWNLOAD);
+        if (read_pack_txt(dir, name, sizeof name, &level, &start))
+            add_pack(dir, name, level, start, !pref ? FROM_FOLDER : !strncmp(e, "forge-", 6) ? FROM_SAVE : FROM_DOWNLOAD);
     }
     u8_closedir(&d);
     qsort(packList + first, (size_t)(packCount - first), sizeof packList[0], by_dir);
@@ -483,11 +488,11 @@ static int list_packs(void) {
         snprintf(packsOwned, sizeof packsOwned, "%spacks", pref);
     if (netplay_pack_dir()[0]) {
         char name[33];
-        int level;
+        int level, start;
         const char *owned = g64_pack_owned_name(packsOwned, netplay_pack_dir());
-        read_pack_txt(netplay_pack_dir(), name, sizeof name, &level);
+        read_pack_txt(netplay_pack_dir(), name, sizeof name, &level, &start);
         /* A download or a save of the Forge keeps where it comes from when it is the choice. */
-        add_pack(netplay_pack_dir(), netplay_pack_name(), level,
+        add_pack(netplay_pack_dir(), netplay_pack_name(), level, start,
                  !owned ? FROM_FOLDER : !strncmp(owned, "forge-", 6) ? FROM_SAVE : FROM_DOWNLOAD);
         loaded = 0;
     }
@@ -582,11 +587,12 @@ static void step_shade(unsigned *c, int d) {
 /* The page that the start screen shows. The first page leads to SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS and
    MODS. MULTIPLAYER leads to HOST GAME and JOIN GAME, SETTINGS to PLAYER, CAMERA and ONLINE, LEVEL EDITOR to EDIT
    LEVEL, EDIT PACK and MY LEVELS. SINGLEPLAYER's LEVEL SELECT and CHEATS lead to SAVE FILE and then to the levels,
-   LOAD PACK to the packs. MODS leads to each pack's own page. */
+   LOAD PACK to the packs. MODS leads to each pack's own page. PLAY on a pack's page and a pack on LOAD PACK lead to
+   the pack's levels when the pack is a script alone. */
 enum {
     PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_WAIT, PAGE_SINGLE, PAGE_MULTI, PAGE_EDITOR, PAGE_SETTINGS, PAGE_MODS,
     PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE, PAGE_LEVELS, PAGE_PACKS, PAGE_SAVES, PAGE_FILES, PAGE_PLAY, PAGE_LOAD,
-    PAGE_MOD,
+    PAGE_MOD, PAGE_PACK_LEVELS,
 };
 /* What a row does. */
 enum {
@@ -599,8 +605,11 @@ enum {
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
     R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
     R_CONTINUE, R_NEW_GAME, R_LEVEL_SELECT, R_CHEATS, R_LOAD_PAGE, R_FILE, R_PLAY_LEVEL, R_LOAD_PACK,
-    R_MOD_CHOOSE, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO,
+    R_MOD_CHOOSE, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO, R_PACK_LEVEL,
 };
+
+/* The pack's levels (PAGE_PACK_LEVELS): the page they were opened from, PAGE_MOD or PAGE_LOAD. */
+static int packLevelsFrom = PAGE_MOD;
 
 /* Singleplayer's tool on SAVE FILE and the levels' page: NETPLAY_SINGLE_LEVELS or NETPLAY_SINGLE_CHEATS. */
 static int singleTool = NETPLAY_SINGLE_LEVELS;
@@ -625,6 +634,7 @@ static int parent_of(int page, int *what) {
         case PAGE_FILES: *what = singleTool == NETPLAY_SINGLE_CHEATS ? R_CHEATS : R_LEVEL_SELECT; return PAGE_SINGLE;
         case PAGE_PLAY: *what = R_FILE; return PAGE_FILES;
         case PAGE_LOAD: *what = R_LOAD_PAGE; return PAGE_SINGLE;
+        case PAGE_PACK_LEVELS: *what = packLevelsFrom == PAGE_LOAD ? R_LOAD_PACK : R_MOD_PLAY; return packLevelsFrom;
         default: *what = -1; return PAGE_MAIN;
     }
 }
@@ -644,6 +654,7 @@ static int backdrop_of(int page) {
         case PAGE_LEVELS:
         case PAGE_PACKS:
         case PAGE_SAVES: return 22;    /* Pirates 3 */
+        case PAGE_PACK_LEVELS: return packLevelsFrom == PAGE_LOAD ? 25 : 35;
         case PAGE_MODS:
         case PAGE_MOD: return 35;      /* Space 1 */
         case PAGE_SETTINGS:
@@ -772,7 +783,7 @@ static int page_rows(int page) {
         return 8 + (netplay_public() ? 1 : 0) + (packChoice >= 0 ? 1 : 0);
     if (page == PAGE_MODS)
         return packCount + 1;
-    if (page == PAGE_LEVELS || page == PAGE_PLAY)
+    if (page == PAGE_LEVELS || page == PAGE_PLAY || page == PAGE_PACK_LEVELS)
         return editable_count();
     if (page == PAGE_LOAD)
         return packCount > 0 ? packCount : 1;
@@ -807,6 +818,7 @@ typedef struct {
     int leaveAsk;   /* the host asked to leave the HOSTING page: it asks once more */
     int file;       /* the save file chosen on SAVE FILE, 0 to 5 */
     char modDir[1024]; /* the pack whose page shows (PAGE_MOD), by its folder */
+    char playDir[1024]; /* the pack whose levels show (PAGE_PACK_LEVELS), by its folder */
     int deleteAsk;     /* the pack's page asks whether to delete it */
     netplay_save_file files[NETPLAY_SAVE_FILES]; /* solo's save files, read when SINGLEPLAYER or SAVE FILE shows */
     char code[NETPLAY_ROOM_CODE + 1];
@@ -932,6 +944,15 @@ static int mod_index(const launcher *L) {
     int i;
     for (i = 0; i < packCount; i++)
         if (!strcmp(packList[i].dir, L->modDir))
+            return i;
+    return -1;
+}
+
+/* A pack by its folder, as its number in packList, or -1 when it's gone. */
+static int pack_by_dir(const char *dir) {
+    int i;
+    for (i = 0; i < packCount; i++)
+        if (!strcmp(packList[i].dir, dir))
             return i;
     return -1;
 }
@@ -1062,6 +1083,21 @@ static int build_once(launcher *L, int adjust) {
                         G64_TITLE_CUT | ((lv < 0 && lv != PACK_ALL_LEVELS) || editable(lv) ? 0 : G64_TITLE_OFF),
                         list[i]);
             }
+            break;
+        }
+        case PAGE_PACK_LEVELS: {
+            /* A pack of a script alone plays in the game's own levels: the levels as on LEVEL SELECT, under the
+               pack's name. The row's room is the level's number. */
+            int m = pack_by_dir(L->playDir);
+            if (m < 0) {
+                L->page = packLevelsFrom;
+                G64TitlePage("");
+                break;
+            }
+            G64TitlePage(packList[m].name);
+            for (i = 0; i < EDITOR_LEVELS; i++)
+                if (editable(i))
+                    add_row(R_PACK_LEVEL, upper(netplay_level_name(i)), "", G64_TITLE_CUT, i);
             break;
         }
         case PAGE_SETTINGS:
@@ -1304,6 +1340,8 @@ static int build_once(launcher *L, int adjust) {
     /* The panels at the right: the packs, the room and who is in it. */
     if (L->page == PAGE_MODS)
         pack_panels(rowCount > 0 && rows[L->selected].what == R_MOD ? rows[L->selected].room : -1);
+    if (L->page == PAGE_PACK_LEVELS && pack_by_dir(L->playDir) >= 0)
+        mod_panel(pack_by_dir(L->playDir));
     if (L->page == PAGE_MOD && mod_index(L) >= 0) {
         mod_panel(mod_index(L));
         /* Why the check failed, in red as a start's error is shown. */
@@ -1339,7 +1377,7 @@ static int build_once(launcher *L, int adjust) {
                                                 "MULTIPLAYER",  "LEVEL EDITOR", "SETTINGS", "MODS", "PLAYER",
                                                 "CAMERA",       "ONLINE",       "EDIT LEVEL", "EDIT PACK",
                                                 "MY LEVELS",    "SAVE FILE",    "LEVEL SELECT", "LOAD PACK",
-                                                "PACK"};
+                                                "PACK",         "PACK LEVELS"};
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
@@ -1556,6 +1594,21 @@ static int start_single(launcher *L, const unsigned char *rom, unsigned long rom
     L->backWhat = L->selected < rowCount ? rows[L->selected].what : -1;
     L->selected = 0;
     return 1;
+}
+
+/* The levels of pack m, a pack of a script alone, opened from page from (PAGE_MOD or PAGE_LOAD). The pack's start=
+   level is chosen, or else HOST GAME's LEVEL bar's level. */
+static void pack_levels_show(launcher *L, int m, int from) {
+    int level = packList[m].start >= 0 ? packList[m].start : netplay_host_level(), at = 0, i;
+    snprintf(L->playDir, sizeof L->playDir, "%s", packList[m].dir);
+    packLevelsFrom = from;
+    L->page = PAGE_PACK_LEVELS;
+    L->error[0] = 0;
+    for (i = 0; i < level && i < EDITOR_LEVELS; i++)
+        at += editable(i);
+    if (at >= editable_count())
+        at = editable_count() - 1;
+    show_row(L, at);
 }
 
 /* The start screen's music (soundout.h): the mode that plays, -1 for none yet, and the volumes it plays at. */
@@ -2243,8 +2296,21 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 }
                 case R_MOD_PLAY:
-                    start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, -1, packList[rows[L.selected].room].dir);
+                case R_LOAD_PACK: {
+                    /* A pack with its own level plays there at once. A pack of a script alone asks for the level. */
+                    int m = rows[L.selected].room;
+                    if (packList[m].level == PACK_ALL_LEVELS)
+                        pack_levels_show(&L, m, what == R_MOD_PLAY ? PAGE_MOD : PAGE_LOAD);
+                    else
+                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, -1, packList[m].dir);
                     break;
+                }
+                case R_PACK_LEVEL: {
+                    int m = pack_by_dir(L.playDir);
+                    if (m >= 0)
+                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, rows[L.selected].room, packList[m].dir);
+                    break;
+                }
                 case R_MOD_EDIT:
                     start_editor(&L, rom, romSize, -1, 0, packList[rows[L.selected].room].dir);
                     break;
@@ -2313,9 +2379,6 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_PLAY_LEVEL:
                     start_single(&L, rom, romSize, singleTool, rows[L.selected].room, NULL);
-                    break;
-                case R_LOAD_PACK:
-                    start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, -1, packList[rows[L.selected].room].dir);
                     break;
                 case R_QUIT:
                     netplay_cancel();
@@ -2398,6 +2461,19 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             pressB = 0;
         }
         /* B on a pack's page: from DELETE? back to the page, from the page back to MODS on the pack's row. */
+        /* B on a pack's levels: back to the pack's page at PLAY, or to LOAD PACK at the pack. */
+        if (pressB && !L.connecting && L.page == PAGE_PACK_LEVELS) {
+            int m = pack_by_dir(L.playDir);
+            L.page = packLevelsFrom;
+            if (packLevelsFrom == PAGE_LOAD && m >= 0) {
+                show_row(&L, m);
+            } else {
+                L.selectWhat = R_MOD_PLAY;
+                L.optTop = 0;
+            }
+            L.error[0] = 0;
+            pressB = 0;
+        }
         if (pressB && !L.connecting && L.page == PAGE_MOD) {
             if (L.deleteAsk) {
                 L.deleteAsk = 0;

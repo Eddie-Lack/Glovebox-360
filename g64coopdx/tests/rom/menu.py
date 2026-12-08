@@ -21,14 +21,16 @@
    LEVEL bar's level with the player's pack, and it gives the same hash at frame 300 as in a program that never
    edited.
 5. SINGLEPLAYER's tools: LEVEL SELECT and CHEATS with CHOSIS, and LOAD PACK with the sample pack. Each plays alone
-   with no input delay and leaves at a frame. LEVEL SELECT offers no cheats; CHEATS opens the Cheats window and lets
+   with no input delay and leaves at a frame. LOAD PACK on Clones, a pack of a script alone, opens its levels; B goes
+   back, and the level picked is where it plays. LEVEL SELECT offers no cheats; CHEATS opens the Cheats window and lets
    the player use it. After LEVEL SELECT, a game hosted alone gives the same hash at frame 300 as in a program that
    played none.
 6. A start that fails (G64_TEST_NO_START) goes back to the menu with the reason, and the next start plays.
 7. MODS: a pack's page with its facts. CHECK passes on the sample pack and fails on a pack whose level file is
    broken, and the result shows on the pack's row. DELETE is gray on the sample pack. DELETE asks, then removes a
    download and a save of the Forge from the disk; the chosen pack's deletion sets the choice to NONE. A pack saved
-   while the menu is open shows when MODS opens again. PLAY and EDIT start the pack alone.
+   while the menu is open shows when MODS opens again. PLAY and EDIT start the pack alone. PLAY on a pack of a
+   script alone opens its levels on its start= level, or else on the LEVEL bar's, and plays at the level picked.
 8. The mouse, as xdotool moves and clicks it: a move over a bar chooses it and the game's pointer stands at the
    mouse; a key takes the pointer back to the chosen bar. A left click presses a bar, a right click goes back. Clicks
    on the minus and the plus of INPUT DELAY change it (options.txt keeps it). The first page has six rows and shows
@@ -450,6 +452,22 @@ def single(args, work, display, shots):
         ok &= check(three.wait_for(r"back to the start screen", 120) is not None, "LOAD PACK goes back to the menu")
     finally:
         three.stop()
+    # LOAD PACK with Clones, a pack of a script alone: its levels open on its start= level. B goes back to LOAD PACK
+    # at Clones, A opens the levels again, and up then A plays Training course (level 9), the row above.
+    keys = SINGLE + ["down", "down", "down", "a"] + WAIT + ["a"] + WAIT + ["b"] + WAIT + ["a"] + WAIT + ["up", "a"]
+    four = Program(args, work, "loadscript", display,
+                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
+                    "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    try:
+        m = four.wait_for(r"start screen page: PACK LEVELS\n(.|\n)*start screen page: LOAD PACK\n(.|\n)*"
+                          r"start screen page: PACK LEVELS\n", 120)
+        ok &= check(m is not None, "LOAD PACK on a pack of a script alone opens its levels, and B goes back")
+        m = four.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 90)
+        ok &= check(m is not None and m.group(1) == "9" and m.group(3).strip() == ", singleplayer: level pack",
+                    "LOAD PACK plays Clones alone at the chosen level (%s)" % (m and m.group(0)))
+        ok &= check(four.wait_for(r"back to the start screen", 120) is not None, "it goes back to the menu")
+    finally:
+        four.stop()
     # LEVEL SELECT, then a game hosted alone, against a game hosted alone in a program that played none.
     env = {"G64_TEST_HASH": "300", "G64_TEST_LEAVE": "420"}
     after = Program(args, work, "after-single", display, dict(env, G64_LAUNCHER_ROUNDS="levels,alone"), [])
@@ -641,17 +659,29 @@ def mods(args, work, display, shots):
         if not ok:
             print(one.text()[-3000:])
         one.stop()
-    # EDIT and PLAY from a pack's page: the sample pack in the level editor, then Clones alone. Clones, a pack of a
-    # script alone, starts in its start= level, Atlantis 1. LOAD PACK in single() plays the sample pack alone.
-    for bar, row, downs, level, pattern in (("EDIT", 5, 2, "10", r", level editor"),
-                                            ("PLAY-SCRIPT", 1, 1, "10", r", singleplayer: level pack")):
+    # EDIT and PLAY from a pack's page: the sample pack in the level editor, then Clones and First Person alone.
+    # PLAY on a pack of a script alone opens the pack's levels. Clones has start=10: its levels open on Atlantis 1,
+    # and A plays there; down first plays Atlantis 2. First Person has no start=: its levels open on the LEVEL bar's
+    # level, the hub's first stage. On the sample pack, which has its own level, PLAY plays at once (single()).
+    for bar, row, downs, then, level, pattern in (
+            ("EDIT", 5, 2, [], "10", r", level editor"),
+            ("PLAY-SCRIPT", 1, 1, ["a"], "10", r", singleplayer: level pack"),
+            ("PLAY-SCRIPT-DOWN", 1, 1, ["down", "a"], "11", r", singleplayer: level pack"),
+            ("PLAY-SCRIPT-BAR", 2, 1, ["a"], "0", r", singleplayer: level pack")):
         keys = MODS + WAIT + ["down"] * row + ["a"] + WAIT + ["down"] * downs + ["a"]
+        if then:
+            keys += WAIT * 2 + then
         two = Program(args, work, "mods-" + bar.lower(), display,
-                      {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300"}, [])
+                      {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
+                       "WEEMITT_WINDOW_SIZE": "960x720"}, [])
         try:
+            if then:
+                ok &= check(two.wait_for(r"start screen page: PACK LEVELS\n", 120) is not None,
+                            "%s opens the pack's levels" % bar)
+                snap(shots, two.proc.pid, display, "mods-" + bar.lower(), 2)
             m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 120)
             ok &= check(m is not None and m.group(1) == level and m.group(2) == "0" and pattern in m.group(3),
-                        "%s plays the pack alone at its level (%s)" % (bar, m and m.group(0)))
+                        "%s plays the pack alone at level %s (%s)" % (bar, level, m and m.group(0)))
             back = two.wait_for(r"back to the start screen", 120) is not None
             ok &= check(back, "%s goes back to the menu" % bar)
             if m is None or not back:
