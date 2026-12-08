@@ -511,8 +511,8 @@ static void chaos_seeded(Engine *e, const void *boot) {
 /* Each effect in turn: turns of 120 frames from frame 60, First Person 60 frames. Turn k has effect k % 6. */
 static const char *const chaosTurns[] = {"local GRACE = 200",
                                          "local GRACE = 60",
-                                         "local EVERY = 600",
-                                         "local EVERY = 120",
+                                         "return game.option(0, \"EFFECT TIME\", 30, 10, 120, 5, \"S\") * 20",
+                                         "return 120",
                                          "local SHORT = 300",
                                          "local SHORT = 60",
                                          "local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",

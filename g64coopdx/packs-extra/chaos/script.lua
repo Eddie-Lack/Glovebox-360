@@ -1,9 +1,9 @@
 -- Chaos: every 30 seconds a new random effect changes the game. Its name shows on the screen while it lasts.
 --
--- The first effect starts after GRACE frames. Each lasts EVERY frames, until the next one, except First Person,
--- which lasts SHORT frames. The effect of each turn comes from the session's seed (game.seed), the level and the
--- turn's number: every machine picks the same, and another session gets other effects. The same effect never comes
--- twice in a row.
+-- The first effect starts after GRACE frames. Each lasts the effect time (every()), until the next one, except
+-- First Person, which lasts SHORT frames. The effect of each turn comes from the session's seed (game.seed), the
+-- level and the turn's number: every machine picks the same, and another session gets other effects. The same effect
+-- never comes twice in a row.
 -- The effects:
 --   Low Gravity     the level's gravity is half
 --   Reversed Stick  the stick and the d-pad point the other way
@@ -14,8 +14,13 @@
 -- A small or a large level isn't an effect: the map scaler can only change the scale when the level starts again.
 
 local GRACE = 200   -- frames before the first effect, 20 a second
-local EVERY = 600   -- frames between two effects: 30 seconds
-local SHORT = 300   -- frames that First Person lasts: 15 seconds
+local SHORT = 300   -- frames that First Person lasts: 15 seconds, or the effect time if that is shorter
+
+-- Frames between two effects: the option EFFECT TIME, 30 seconds unless the host sets it. A change counts from the
+-- next effect on.
+local function every()
+  return game.option(0, "EFFECT TIME", 30, 10, 120, 5, "S") * 20
+end
 
 local EFFECTS = {
   {name = "Low Gravity", set = function(on) game.low_gravity(on) end},
@@ -50,20 +55,30 @@ end
 
 local current        -- the effect that is on, or nil
 local turn = -1      -- its turn
+local at = 0         -- the turn that runs now, from GRACE on
+local atStart = GRACE -- the frame it started
 
--- The effect that should be on at frame f, its turn and the frames it has left.
+-- The effect that should be on at frame f, its turn and the frames it has left. The game calls it once a frame, in
+-- order.
 local function wanted(f)
   if f < GRACE then
     return nil, -1, 0
   end
-  local k = (f - GRACE) // EVERY
-  local into = (f - GRACE) % EVERY
-  local e = effect_of(k)
-  local length = EFFECTS[e].frames or EVERY
-  if into >= length then
-    return nil, k, 0
+  local slot = every()
+  while f - atStart >= slot do
+    atStart = atStart + slot
+    at = at + 1
   end
-  return e, k, length - into
+  local into = f - atStart
+  local e = effect_of(at)
+  local length = EFFECTS[e].frames or slot
+  if length > slot then
+    length = slot
+  end
+  if into >= length then
+    return nil, at, 0
+  end
+  return e, at, length - into
 end
 
 local function give_glove(left)
