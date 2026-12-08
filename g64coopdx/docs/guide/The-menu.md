@@ -98,7 +98,7 @@ The panel shows where the pack comes from, its level, `GAME DATA` and its check
 | Bar | What it does |
 | --- | --- |
 | `CHOOSE` | Chooses the pack for `HOST GAME` and goes back. It says `CHOSEN` for the chosen pack. On the chosen pack it turns the pack off |
-| `PLAY` | Plays the pack alone, in its level |
+| `PLAY` | Plays the pack alone, in its level. A mode alone asks for the level first |
 | `EDIT` | Opens the pack in the level editor. Gray for a level the editor can't open, and for a mode alone |
 | `CHECK` | Runs the checks a host runs before it offers the pack |
 | `DELETE` | Asks `DELETE?`. `YES` removes the pack's folder |

@@ -72,13 +72,19 @@ The first write keeps the old file as `eeprom-solo.bin.bak`
 
 Pick a pack. It plays alone, in its level.
 
-A game mode plays from the level it starts in, or from `HOST GAME`'s `LEVEL`
+A game mode has no level of its own: the levels open first, under the mode's name
+
+- The level the mode starts in is chosen, or else `HOST GAME`'s `LEVEL`
+- Pick a level, and the mode starts there
+- B goes back to `LOAD PACK`
 
 No save file takes part
 
 ## Leaving
 
 The pause menu's `Leave` and the `Esc` menu's `Game`, `Leave` go back to the menu
+
+The pause menu's `Level select` takes you to another level. It works in `LEVEL SELECT` too, without cheats. See _[Controls](Controls.md)_
 
 ---
 

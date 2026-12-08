@@ -14,7 +14,7 @@ These come with every download, in the `packs` folder
 
 Your friends download it when they join, as any pack
 
-To try one alone: `MODS`, the mode, `PLAY`. Or `SINGLEPLAYER`, `LOAD PACK`.
+To try one alone: `MODS`, the mode, `PLAY`. Or `SINGLEPLAYER`, `LOAD PACK`. Then pick the level to start in
 
 | Mode | Where it plays |
 | --- | --- |

@@ -148,7 +148,9 @@ exit has no end screen. There's no network port, no input delay and no **Invite*
   `12/30`. An empty file is gray. The game starts in that level with the file's progress. There are no cheats.
   Space boss 2 isn't on the list: it's a scene. On CHOSIS, Crystal cave goes on to the ending, as in the game.
 - **CHEATS**: the same, with the Esc menu's **Cheats** window open at the start.
-- **LOAD PACK**: pick a level pack. It plays alone, in its level. No save file takes part.
+- **LOAD PACK**: pick a level pack. It plays alone, in its level. A pack of a script alone has no level of its own:
+  its levels open first, with its `start=` level chosen, or else the level of HOST GAME's **LEVEL** bar. The level you
+  pick is where it starts. B goes back to **LOAD PACK**. No save file takes part.
 
 What **LEVEL SELECT** and **CHEATS** write back to the file:
 
@@ -278,7 +280,7 @@ level of your ROM, as a Forge save of a game level is), and the result of its ch
 | Bar | What it does |
 | --- | --- |
 | **CHOOSE** | Chooses the pack for **HOST GAME**, and goes back to MODS. It says **CHOSEN** for the chosen pack. On the chosen pack it takes the choice back: no pack is chosen |
-| **PLAY** | Plays the pack alone at its level, as **LOAD PACK** does |
+| **PLAY** | Plays the pack alone at its level, as **LOAD PACK** does. A pack of a script alone opens its levels first, as on **LOAD PACK** |
 | **EDIT** | Opens the pack in the level editor, as **EDIT PACK** does. Gray for a level the editor doesn't open |
 | **CHECK** | Runs the checks a host runs before it offers a pack: the files and models.bin's bank check, the level file's structure, its objects against the level's banks, the retail banks' sprites, and models.bin's rules that need your ROM. The bar then says **OK**, or the name of the check that failed: **FILES**, **SCRIPT**, **LEVEL FILE**, **OBJECTS**, **SPRITES**, **MODELS** or **ROM**. A red note says why. The pack's row on MODS shows the result too |
 | **DELETE** | Asks **DELETE?**, with **YES** and **NO**. **YES** removes the pack's folder. Deleting the chosen pack sets the choice to **NONE** |
@@ -391,8 +393,9 @@ pick-ups and water, and the extra level slots. Glovebox says when a level needs 
 A pack may be a script alone, with no level of its own. It plays in the game's own levels and changes their rules.
 MODS shows **ALL LEVELS** as its level. Choose it on **PACK** and host as usual; the joiners download it as they do
 any pack. A pack whose modes need a level's garibs and exit sets **LEVEL** to Atlantis 1 when you choose it. You can
-change **LEVEL** after. **PLAY** on its page plays it alone, from that level, or else from the level that HOST GAME's
-**LEVEL** bar names. **EDIT** is gray:
+change **LEVEL** after. **PLAY** on its page and **LOAD PACK** open the levels under the pack's name, with that level
+chosen, or else the level that HOST GAME's **LEVEL** bar names. The pack plays alone from the level you pick. **EDIT**
+is gray:
 there is no level to edit.
 
 Four such packs come with the game, in `packs/flood`, `packs/clones`, `packs/first-person` and
@@ -989,6 +992,9 @@ every cheat of your level, and the three for the whole game. Cheats that are on 
 A player who is sent to a level leaves their level as through a door: the players who stay play on. The one-world
 rule (**WORLDS**) doesn't apply to it. A player in the Forge's edit mode stays where they are.
 
+The pause menu's **Level select** makes the same request, for you alone ([Your pause menu](#your-pause-menu)). It
+follows the same rule: the host, or everyone while **Cheats for everyone** is on.
+
 ## Map scaler
 
 Type `/scale X/Y/Z` in the chat to change the size of the level. X and Y and Z are the factors along each axis. Y is
@@ -1033,12 +1039,19 @@ letters and panes.
 | Resume | Closes the menu |
 | Back to checkpoint | Puts your glove and ball at your last checkpoint, or at the level's start |
 | Back to the hub | Takes you out of the level, the same way the hub exit does |
+| Level select | Opens the list of levels, headed LEVEL SELECT. It starts at your level. Up and down choose, left and right go six rows at a time, A sends you to the level, and **Back** or B goes back to the menu. Gray when you may not use it |
 | Leave the online game | Asks "Leave?" with Yes and No, and then goes back to the start screen; the others play on. A game started from a command prompt closes the program |
 | Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123") |
 | Leave | The level editor's name for Leave the online game |
 
-Up and down choose, A picks, and B or Start closes it. The choices act for you alone. The Esc menu has the same
-choices under **Online game**.
+Up and down choose, A picks, and B or Start closes it. A gray choice is skipped. The choices act for you alone. The
+Esc menu has the same choices under **Online game** (**Game** when you play alone). There, **Level select** is a list
+of the levels for the mouse.
+
+**Level select** asks the host to send you to the level, as the Cheats window's **Go** does ([Cheats](#cheats)). The
+host may always use it. The others may while the host lets everyone use cheats. On the level editor's canvas there is
+no **Level select**. Singleplayer's **LEVEL SELECT** has no cheats, but you are its host, and **Level select** works
+there too. Picking the level you are in does nothing.
 
 ## Tips
 

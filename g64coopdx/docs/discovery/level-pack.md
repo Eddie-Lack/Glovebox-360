@@ -61,7 +61,9 @@ pack that names a level must have its `level.lev`. In the code its level is -1 a
 offer has a level file of size 0 (protocol 22). `g64pack make DIR --name NAME --script FILE` makes one.
 
 Such a pack may have a `start` line. When the host chooses the pack, the **LEVEL** bar moves to that level. The host
-can still change it. **PLAY** and **LOAD PACK** start in it. A pack that names a level is refused with a `start` line.
+can still change it. **PLAY** and **LOAD PACK** open a page of the game's levels first, with that level chosen (or
+else the level of HOST GAME's **LEVEL** bar), and start in the level the player picks. A pack that names a level is
+refused with a `start` line.
 
     format=1
     name=Flood

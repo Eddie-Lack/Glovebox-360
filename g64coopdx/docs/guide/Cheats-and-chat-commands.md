@@ -25,6 +25,8 @@ A cheat happens in the same frame for everyone. A box changes a moment after the
 | `To the hub` | Sends them to the hub's newest stage |
 | `Game` | The game's own cheats, by their names |
 
+Your pause menu's `Level select` sends you alone to a level, with the same rule: the host, or everyone while `Cheats for everyone` is on. See _[Controls](Controls.md)_
+
 ### Cheats for the whole game
 
 `Infinite health` and `Unlock all levels` hold in every level, for every player, until someone turns them off

@@ -104,11 +104,29 @@ The others play on, and your glove waits. An enemy can still hurt it.
 | `Resume` | Closes the menu |
 | `Back to checkpoint` | Your glove and ball go to your last checkpoint, or the level's start |
 | `Back to the hub` | Takes you out of the level, as the hub exit does |
+| `Level select` | The list of levels. Pick one to go there |
 | `Leave the online game` | Asks `Leave?`, then goes back to the start screen. The others play on |
 | `Invite` | In the level editor: opens a room for friends |
 | `Leave` | The level editor's name for `Leave the online game` |
 
 Up and down choose, A picks, B or Start closes it
+
+### Level select
+
+The list starts at your level
+
+| Button | What it does |
+| --- | --- |
+| Up, down | Choose a level |
+| Left, right | Six rows at a time |
+| A | Takes you to the level. The others play on |
+| B or `Back` | Back to the pause menu |
+
+The host can always use it. You can when the host turns on `Cheats for everyone`. Else it's gray
+
+There's no `Level select` on the level editor's canvas
+
+The `Esc` menu has it too: `Online game` (`Game` when you play alone), `Level select`, then a level
 
 ## Tips
 
