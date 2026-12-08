@@ -89,6 +89,8 @@ int main(int argc, char **argv) {
     expect("an empty label", "game.option(0, '', 1, 0, 5)", 0, -1, "", 0, 0, 0, 0, "");
     expect("a long label", "game.option(0, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 1, 0, 5)", 0, -1, "", 0, 0, 0, 0, "");
     expect("an escape", "game.option(0, 'A\\\\nB', 1, 0, 5)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("a percent sign", "game.option(0, 'A%dB', 1, 0, 5)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("a percent unit", "game.option(0, 'A', 1, 0, 5, 1, '%n')", 0, -1, "", 0, 0, 0, 0, "");
     expect("a long unit", "game.option(0, 'A', 1, 0, 5, 1, 'SECONDSS')", 0, -1, "", 0, 0, 0, 0, "");
     expect("cut short", "game.option(0, 'A', 1, 0", 0, -1, "", 0, 0, 0, 0, "");
     expect("no close", "game.option(0, 'A', 1, 0, 5 x", 0, -1, "", 0, 0, 0, 0, "");

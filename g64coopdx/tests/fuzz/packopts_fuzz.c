@@ -19,7 +19,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             continue;
         found++;
         if (memchr(o[n].label, 0, sizeof o[n].label) == NULL || memchr(o[n].unit, 0, sizeof o[n].unit) == NULL ||
-            o[n].label[0] == 0 || o[n].min > o[n].max || o[n].step < 1 || o[n].def < o[n].min ||
+            o[n].label[0] == 0 || strchr(o[n].label, '%') || strchr(o[n].unit, '%') || o[n].min > o[n].max || o[n].step < 1 || o[n].def < o[n].min ||
             o[n].def > o[n].max || o[n].min < -G64_OPTION_LIMIT || o[n].max > G64_OPTION_LIMIT ||
             g64_pack_option_clamp(&o[n], o[n].def) != o[n].def)
             abort();

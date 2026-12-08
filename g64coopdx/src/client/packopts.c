@@ -55,7 +55,8 @@ static int text(cursor *c, char *out, size_t size) {
     q = *c->p++;
     while (c->p < c->end && *c->p != q) {
         char ch = *c->p++;
-        if (ch < 32 || ch > 126 || ch == '\\' || n + 1 >= size)
+        /* A percent sign would reach the slider as a format. */
+        if (ch < 32 || ch > 126 || ch == '\\' || ch == '%' || n + 1 >= size)
             return 0;
         out[n++] = ch;
     }
