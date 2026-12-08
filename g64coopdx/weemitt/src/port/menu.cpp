@@ -38,7 +38,7 @@ char cfgPath[512];
 struct Windows {
     bool graphics, audio, controls, enhancements, cheats, developer, log, studioLevel;
     /* g64coopdx: the online game's player list and chat, and the player's own choices. */
-    bool players, chat, player, onlineCheats;
+    bool players, chat, player, onlineCheats, modOptions;
 } win;
 
 /* Rebinding: which input and key slot wait for a key press (-1: none). */
@@ -1406,6 +1406,33 @@ static void cheat_mark(const char *what) {
     }
 }
 
+/* g64coopdx: the pack's options during a game this machine hosts (src/client/packopts.h). Labels only: each
+   option's label and its unit come from the pack's script. A change reaches every level a few frames later. */
+static void mod_options_window() {
+    const g64_pack_option *o = netplay_options();
+    if (!ImGui::Begin("Mod options", &win.modOptions, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
+    for (int n = 0; o && n < G64_PACK_OPTIONS; n++) {
+        if (!o[n].set) {
+            continue;
+        }
+        int v = netplay_option(n);
+        ImGui::PushID(n);
+        ImGui::SetNextItemWidth(160.0f);
+        /* The slider moves in the option's steps from its lowest value. */
+        int steps = (o[n].max - o[n].min) / o[n].step, at = (v - o[n].min) / o[n].step;
+        char shown[40];
+        snprintf(shown, sizeof shown, "%d%s%s", v, o[n].unit[0] ? " " : "", o[n].unit);
+        if (ImGui::SliderInt(o[n].label, &at, 0, steps, shown, ImGuiSliderFlags_AlwaysClamp)) {
+            netplay_set_option(n, o[n].min + at * o[n].step);
+        }
+        ImGui::PopID();
+    }
+    ImGui::End();
+}
+
 static void online_cheats_window() {
     const netplay_cheat_view *v = netplay_cheats();
     char text[48];
@@ -2500,6 +2527,9 @@ void menu_bar() {
                 }
                 if (netplay_cheats_offered())
                     ImGui::MenuItem("Cheats", NULL, &win.onlineCheats);
+                /* The pack's options, for the host of a game whose pack has some. */
+                if (netplay_options())
+                    ImGui::MenuItem("Mod options", NULL, &win.modOptions);
                 /* The Forge's edit mode, as Tab and the pad's Back switch it. Only the level editor has it. */
                 if (netplay_editor() &&
                     ImGui::MenuItem("Forge", "Tab", netplay_forge_active() || netplay_forge_waiting())) {
@@ -3076,6 +3106,7 @@ void menu_draw(SDL_Window *window) {
             ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10.0f, 30.0f), ImGuiCond_FirstUseEver,
                                     ImVec2(1.0f, 0.0f));
             if (win.onlineCheats && netplay_cheats_offered()) online_cheats_window();
+            if (win.modOptions && netplay_options()) mod_options_window();
         }
 #endif
     }

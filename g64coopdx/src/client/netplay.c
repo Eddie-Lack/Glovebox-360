@@ -111,6 +111,39 @@ static g64_session *session;
 static int active, failed, me, players;
 /* The instances (instances.c): the host's part on the host, and every machine's own player. */
 static g64_ihost *ihost;
+/* The pack's options: the values for the next game this machine hosts (netplay_set_pack_options), and during it,
+   the options its script declares and their values. */
+static int optionValues[G64_PACK_OPTIONS];
+static unsigned optionsSet;
+static g64_pack_option sessionOptions[G64_PACK_OPTIONS];
+static int sessionValues[G64_PACK_OPTIONS];
+
+void netplay_set_pack_options(const int values[16], unsigned set) {
+    int n;
+    for (n = 0; n < G64_PACK_OPTIONS; n++)
+        optionValues[n] = values[n];
+    optionsSet = set;
+}
+
+const g64_pack_option *netplay_options(void) {
+    int n;
+    if (!ihost)
+        return NULL;
+    for (n = 0; n < G64_PACK_OPTIONS; n++)
+        if (sessionOptions[n].set)
+            return sessionOptions;
+    return NULL;
+}
+
+int netplay_option(int n) { return n >= 0 && n < G64_PACK_OPTIONS ? sessionValues[n] : 0; }
+
+void netplay_set_option(int n, int value) {
+    if (!ihost || n < 0 || n >= G64_PACK_OPTIONS || !sessionOptions[n].set)
+        return;
+    sessionValues[n] = g64_pack_option_clamp(&sessionOptions[n], value);
+    g64_ihost_set_option(ihost, n, sessionValues[n]);
+    plog_printf("g64coopdx: option %s is %d", sessionOptions[n].label, sessionValues[n]);
+}
 static g64_iclient *iclient;
 static void *boot; /* the state right after power-on: every level is built from it */
 static char status[160];
@@ -2048,6 +2081,16 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             g64_ihost_set_edit(ihost, netplay_editor());
             /* Singleplayer's LEVEL SELECT has no cheats: the host refuses them, its own too. */
             g64_ihost_set_cheats(ihost, netplay_cheats_offered());
+            /* The pack's options. Every game starts without them, as a joiner's does, and has them a few frames
+               later; the scripts read them each frame. */
+            g64_pack_options((const char *)pack.script, pack.script ? pack.scriptSize : 0, sessionOptions);
+            for (p = 0; p < G64_PACK_OPTIONS; p++) {
+                sessionValues[p] = sessionOptions[p].def;
+                if (sessionOptions[p].set && (optionsSet >> p & 1)) {
+                    sessionValues[p] = g64_pack_option_clamp(&sessionOptions[p], optionValues[p]);
+                    g64_ihost_set_option(ihost, p, sessionValues[p]);
+                }
+            }
             for (p = 0; p < players && p < G64_SESSION_MAX_PLAYERS; p++) {
                 seenEpoch[p] = g64_session_epoch(session, p);
                 inNoted[p] = (int)((members >> p) & 1);

@@ -46,8 +46,11 @@ static unsigned int luaEventCount;
    last from level to level. luaSession is this game's copy. A script doesn't write it: it asks for an amount to be
    added (luaRequests, the key and the amount), the host adds it to the session's value, and the new value comes
    back to every game of the session as a session event at a frame (G64LuaSetSession). startSession is what a game
-   starts with: the client sets it the same on every machine before the game is built, and nothing resets it. */
-#define SESSION_KEYS 16
+   starts with: the client sets it the same on every machine before the game is built, and nothing resets it.
+   The script's own values are the first OWN_KEYS. The others are the pack's options, which the host sets
+   (game.option): option n is OWN_KEYS + n, as its value plus 1, and 0 while it isn't set. */
+#define OWN_KEYS 16
+#define SESSION_KEYS 32
 #define REQUEST_MAX 8
 static unsigned int luaSession[SESSION_KEYS];
 static unsigned int startSession[SESSION_KEYS];
@@ -229,9 +232,18 @@ unsigned int G64LuaHash(void) {
         k = (k ^ luaEvents[i][0]) * 16777619u;
         k = (k ^ luaEvents[i][1]) * 16777619u;
     }
-    for (i = 0; i < SESSION_KEYS; i++) {
+    for (i = 0; i < OWN_KEYS; i++) {
         for (b = 0; b < 32; b += 8) {
             k = (k ^ ((luaSession[i] >> b) & 0xFF)) * 16777619u;
+        }
+    }
+    /* An option counts once it is set. A game whose host set none has the hash it had before options were made. */
+    for (; i < SESSION_KEYS; i++) {
+        if (luaSession[i] != 0) {
+            k = (k ^ (unsigned int)i) * 16777619u;
+            for (b = 0; b < 32; b += 8) {
+                k = (k ^ ((luaSession[i] >> b) & 0xFF)) * 16777619u;
+            }
         }
     }
     for (i = 0; i < luaRequestCount; i++) {
@@ -503,7 +515,7 @@ static int api_set_var(lua_State *L) {
 /* A key of the session's values from a script: 0 to 15. */
 static int key_arg(lua_State *L, int i) {
     lua_Integer k = luaL_checkinteger(L, i);
-    luaL_argcheck(L, k >= 0 && k < SESSION_KEYS, i, "a key of the session's values is 0 to 15");
+    luaL_argcheck(L, k >= 0 && k < OWN_KEYS, i, "a key of the session's values is 0 to 15");
     return (int)k;
 }
 
@@ -543,6 +555,44 @@ int G64LuaRequests(int out[][2], int max) {
         out[i][1] = luaRequests[i][1];
     }
     return n;
+}
+
+/* game.option(n, label, default, min, max[, step[, unit]]): the value of the pack's option n, 0 to 15, as the host set
+   it, or default while it isn't set. The menu reads the label, the range, the step and the unit from the script's
+   text (packopts.c), and the value comes from the network: it is kept within min and max, and on the steps from min,
+   as the menu keeps it. */
+static int api_option(lua_State *L) {
+    lua_Integer n = luaL_checkinteger(L, 1), def, lo, hi, step = 1, v;
+    unsigned int raw;
+    luaL_argcheck(L, n >= 0 && n < SESSION_KEYS - OWN_KEYS, 1, "an option's number is 0 to 15");
+    luaL_checkstring(L, 2);
+    def = luaL_checkinteger(L, 3);
+    lo = luaL_checkinteger(L, 4);
+    hi = luaL_checkinteger(L, 5);
+    if (!lua_isnoneornil(L, 6)) {
+        step = luaL_checkinteger(L, 6);
+    }
+    if (!lua_isnoneornil(L, 7)) {
+        luaL_checkstring(L, 7);
+    }
+    luaL_argcheck(L, lo >= -1000000 && hi <= 1000000 && lo <= hi, 4, "an option's range is within -1000000 to 1000000");
+    luaL_argcheck(L, def >= lo && def <= hi, 3, "an option's default is within its range");
+    luaL_argcheck(L, step >= 1 && step <= 1000000, 6, "an option's step is 1 to 1000000");
+    raw = luaSession[OWN_KEYS + n];
+    if (raw == 0) {
+        lua_pushinteger(L, def);
+        return 1;
+    }
+    v = (lua_Integer)(int)(raw - 1);
+    if (v < lo) {
+        v = lo;
+    }
+    if (v > hi) {
+        v = hi;
+    }
+    v = lo + (v - lo) / step * step;
+    lua_pushinteger(L, v);
+    return 1;
 }
 
 /* The values a game starts with. The client sets them before it builds a game, the same on every machine. */
@@ -1076,6 +1126,7 @@ static const luaL_Reg api[] = {{"frame", api_frame},         {"level", api_level
                                {"set_health", api_set_health}, {"show", api_show},
                                {"add_life", api_add_life},   {"spawn_pickup", api_spawn_pickup},
                                {"session", api_session},     {"add_session", api_add_session},
+                               {"option", api_option},
                                {"var", api_var},             {"set_var", api_set_var},
                                {"kill", api_kill},           {"dying", api_dying},
                                {"checkpoint", api_checkpoint}, {"to_start", api_to_start},
@@ -1529,7 +1580,10 @@ void G64LuaSetSession(int key, unsigned int value) {
         return;
     }
     luaSession[key] = value;
-    G64LuaEvent(3, key);
+    /* A script hears of its own values. An option is read with game.option when the script needs it. */
+    if (key < OWN_KEYS) {
+        G64LuaEvent(3, key);
+    }
 }
 
 /* One frame of the script: on_leave for each player who is gone since the last frame, on_join for each who is

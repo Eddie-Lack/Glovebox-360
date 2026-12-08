@@ -9,6 +9,7 @@
 #ifndef G64_NETPLAY_H
 #define G64_NETPLAY_H
 
+#include "packopts.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -78,6 +79,14 @@ void netplay_set_any_ball(int on);
  * (pack.h). Every player of a session must have the same pack. Call it
  * before netplay_start. An empty dir means no pack. Returns 0, or -1 with a message in err. */
 int netplay_set_pack(const char *dir, char *err, size_t errSize);
+/* The values of the pack's options (packopts.h) for the next game that this machine hosts: values[n] for each bit n
+   of set. The host sets them at the game's start. */
+void netplay_set_pack_options(const int values[16], unsigned set);
+/* During a game that this machine hosts: the options its pack's script declares (16, each with set), or NULL, and
+   an option's value now. netplay_set_option changes one: every level has it a few frames later. */
+const g64_pack_option *netplay_options(void);
+int netplay_option(int n);
+void netplay_set_option(int n, int value);
 const char *netplay_pack_name(void);
 /* The folder of the player's own pack (netplay_set_pack), or "" without one. */
 const char *netplay_pack_dir(void);

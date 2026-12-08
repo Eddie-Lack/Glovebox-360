@@ -711,7 +711,7 @@ int main(void) {
             "             pcall(game.add_session, 0, 1.5)) and 'ALLOWED' or 'refused'))\n"
             "  end\n"
             "end\n";
-        unsigned values[16] = {0};
+        unsigned values[32] = {0};
         int req[8][2], n, i;
         printf("the session's values\n");
         values[2] = 42;
@@ -741,6 +741,53 @@ int main(void) {
         memset(values, 0, sizeof values);
         G64SetScriptSession(values);
         printf("    without a script: %d requests\n", G64LuaRequests(req, 8));
+    }
+
+    /* The pack's options: game.option gives the default until the host sets the option (the session's value 16 + n,
+       as the value plus 1), then the value within the range and on the steps. A set option doesn't call on_session.
+       Bad declarations are errors. */
+    {
+        static const char script[] =
+            "local heard = ''\n"
+            "function on_session(k) heard = heard .. ' heard ' .. k end\n"
+            "function on_frame()\n"
+            "  local bad = (pcall(game.option, 16, 'X', 1, 0, 2) or pcall(game.option, 0, 'X', 5, 0, 2) or\n"
+            "               pcall(game.option, 0, 'X', 1, 2, 0) or pcall(game.option, 0, 'X', 1, 0, 2, 0) or\n"
+            "               pcall(game.option, 0, 'X', 1, -2000000, 2)) and ' ALLOWED' or ''\n"
+            "  game.show(0, game.option(0, 'EFFECT TIME', 30, 5, 120, 5, 'S') .. ' ' ..\n"
+            "               game.option(1, 'LIVES', 3, 1, 9) .. bad .. heard)\n"
+            "end\n";
+        static const struct {
+            int key;
+            unsigned value;
+            const char *want;
+        } steps[] = {
+            {-1, 0, "30 3"},       /* nothing set: the defaults */
+            {16, 46, "45 3"},      /* option 0 set to 45 */
+            {16, 48, "45 3"},      /* 47 is between two steps: 45 */
+            {17, 100, "45 9"},     /* option 1 set to 99: kept at 9 */
+            {16, 1, "5 9"},        /* option 0 set to 0: kept at 5 */
+            {16, 0, "30 9"},       /* option 0 not set again: its default */
+            {3, 7, "30 9 heard 3"} /* a script's own value is still heard */
+        };
+        unsigned values[32] = {0};
+        size_t i;
+        printf("the pack's options\n");
+        G64SetScriptSession(values);
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        for (i = 0; i < sizeof steps / sizeof steps[0]; i++) {
+            if (steps[i].key >= 0)
+                G64LuaSetSession(steps[i].key, steps[i].value);
+            G64LuaFrame();
+            frames++;
+            printf("    [%s]\n", G64LuaShown(0));
+            if (strcmp(G64LuaShown(0), steps[i].want) != 0) {
+                printf("FAIL the pack's options: [%s], expected [%s]\n", G64LuaShown(0), steps[i].want);
+                failed++;
+            }
+        }
+        G64LuaReset();
     }
 
     /* The game modes' calls: a kill, a glove that dies, its checkpoint, a new start, the exit and its lock, the

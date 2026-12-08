@@ -18,8 +18,11 @@
 #define G64_IMSG_LOGACK 0x04
 #define G64_IMSG_READY 0x05
 
-/* The session's values for scripts: G64_SCRIPT_KEYS whole numbers of 32 bits (docs/scripts.md). */
-#define G64_SCRIPT_KEYS 16
+/* The session's values for scripts: G64_SCRIPT_KEYS whole numbers of 32 bits (docs/scripts.md). The scripts' own
+   are the first G64_SCRIPT_OWN_KEYS. The others are the pack's options that the host sets (packopts.h): option n is
+   key G64_SCRIPT_OWN_KEYS + n, as its value plus 1, and 0 while the host hasn't set it. */
+#define G64_SCRIPT_OWN_KEYS 16
+#define G64_SCRIPT_KEYS 32
 /* A move's bytes before the colors, and with them: two colors (u32) for each of 16 players, then the scripts'
    values (u32 each), then the session's cheats: the held ones (u32) and whether everyone may use them (u8). */
 #define G64_MOVE_HEAD 23

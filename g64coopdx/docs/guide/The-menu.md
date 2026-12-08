@@ -80,6 +80,7 @@ The mouse only chooses a bar when it moves
 - A or a click on `NONE` turns every mod off
 - The chosen row says `CHOSEN`, also `NONE` when no mod is on
 - A on a pack opens its page
+- Similar modes share one bar, such as `HUNTER` and `FIRST PERSON`. Its page has a bar to pick which one, such as `DIFFICULTY`
 - The panel shows the highlighted pack: what it is, where it comes from (`FOLDER`, `DOWNLOADED` or `SAVED` by the Forge) and its level
 - `CHOSEN` with a green mark shows on the chosen one
 
@@ -96,6 +97,10 @@ MODS reads the packs again each time it opens. A new download, save or copied fo
 The panel shows what the pack is, where it comes from, its level, `GAME DATA` and its check
 
 `GAME DATA` is `YES` when the pack holds a level from your ROM, as a Forge save of a game level does
+
+A mode with options shows a bar for each one, under `PLAY`. Left and right change it. The game keeps your values for next time
+
+During a game you host, the Esc menu's `Mod options` changes them. Everyone gets the change a moment later
 
 | Bar | What it does |
 | --- | --- |

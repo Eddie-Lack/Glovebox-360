@@ -52,7 +52,7 @@ its name is at the top right. The game's menu theme plays.
 | MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in |
 | LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS** ([The level editor](#the-level-editor)) |
 | SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **PICTURE** and **SOUND**, which open the Esc menu's windows |
-| MODS | **NONE** and each level pack the program finds. The chosen row says **CHOSEN**, **NONE** included. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). The panel shows the highlighted pack: its name, what it is (its `about.txt`), where it comes from (**FOLDER**, **DOWNLOADED** or **SAVED** by the Forge), its level, and **CHOSEN** when it is the choice |
+| MODS | **NONE** and each level pack the program finds. The chosen row says **CHOSEN**, **NONE** included. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). Packs of one group share one bar, named by the group, such as **HUNTER**: it opens the chosen pack of the group, or the one shown last. The panel shows the highlighted pack: its name, what it is (its `about.txt`), where it comes from (**FOLDER**, **DOWNLOADED** or **SAVED** by the Forge), its level, and **CHOSEN** when it is the choice |
 
 **EXIT** closes the program. When you leave a game that the menu started, you come back to the menu: the pause
 menu's **Leave the online game**, or **Game**, **Leave** in the Esc menu during solo. In solo, B on the file select
@@ -279,8 +279,10 @@ level of your ROM, as a Forge save of a game level is), and the result of its ch
 
 | Bar | What it does |
 | --- | --- |
+| The group's bar, such as **DIFFICULTY** | Only for a pack of a group. Left and right step through the group's packs. When the pack was the choice, the choice goes with it |
 | **CHOOSE** | Chooses the pack for **HOST GAME**, and goes back to MODS. It says **CHOSEN** for the chosen pack. On the chosen pack it takes the choice back: no pack is chosen |
 | **PLAY** | Plays the pack alone at its level, as **LOAD PACK** does. A pack of a script alone opens its levels first, as on **LOAD PACK** |
+| An option, such as **EFFECT TIME** | One bar for each option the pack's script declares ([scripts.md](scripts.md#options)), with its value. Left and right change it, round from one end to the other. The program keeps the values in `mod-options.txt` in its folder. The host's values go to every player at the game's start. During a game, the host changes them in the Esc menu's **Mod options** |
 | **EDIT** | Opens the pack in the level editor, as **EDIT PACK** does. Gray for a level the editor doesn't open |
 | **CHECK** | Runs the checks a host runs before it offers a pack: the files and models.bin's bank check, the level file's structure, its objects against the level's banks, the retail banks' sprites, and models.bin's rules that need your ROM. The bar then says **OK**, or the name of the check that failed: **FILES**, **SCRIPT**, **LEVEL FILE**, **OBJECTS**, **SPRITES**, **MODELS** or **ROM**. A red note says why. The pack's row on MODS shows the result too |
 | **DELETE** | Asks **DELETE?**, with **YES** and **NO**. **YES** removes the pack's folder. Deleting the chosen pack sets the choice to **NONE** |

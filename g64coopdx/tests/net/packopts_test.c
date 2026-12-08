@@ -1,0 +1,108 @@
+/* The reader of a pack's options (src/client/packopts.c): calls it takes, calls it skips, and the packs' own scripts.
+ * Every game.option call in a script of packs/ and packs-extra/ must be one the menu can read, and the same number
+ * must not be declared twice in different ways.
+ *
+ * Arguments: script files to check. Prints "ok: 0 failures" at the end. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../src/client/packopts.h"
+
+static int failed;
+
+static void expect(const char *name, const char *script, int count, int n, const char *label, int def, int min,
+                   int max, int step, const char *unit) {
+    g64_pack_option o[G64_PACK_OPTIONS];
+    int got = g64_pack_options(script, strlen(script), o);
+    if (got != count) {
+        printf("FAIL %s: %d options, expected %d\n", name, got, count);
+        failed++;
+        return;
+    }
+    if (n < 0)
+        return;
+    if (!o[n].set || strcmp(o[n].label, label) != 0 || o[n].def != def || o[n].min != min || o[n].max != max ||
+        o[n].step != step || strcmp(o[n].unit, unit) != 0) {
+        printf("FAIL %s: option %d is [%s] %d %d..%d step %d [%s]\n", name, n, o[n].label, o[n].def, o[n].min, o[n].max,
+               o[n].step, o[n].unit);
+        failed++;
+    }
+}
+
+/* The game.option calls of a script that the reader doesn't take: each one's number must be declared by another. */
+static void check_script(const char *path) {
+    static char buf[256 * 1024];
+    g64_pack_option o[G64_PACK_OPTIONS];
+    FILE *f = fopen(path, "rb");
+    size_t size;
+    const char *p;
+    int calls = 0;
+    if (!f) {
+        printf("FAIL %s: can't read it\n", path);
+        failed++;
+        return;
+    }
+    size = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[size] = 0;
+    g64_pack_options(buf, size, o);
+    for (p = strstr(buf, "game.option("); p; p = strstr(p + 1, "game.option(")) {
+        /* The call's own declaration, read alone, must match the first one of its number. */
+        g64_pack_option one[G64_PACK_OPTIONS];
+        const char *end = strchr(p, ')');
+        int k;
+        calls++;
+        if (!end || g64_pack_options(p, (size_t)(end - p) + 1, one) != 1) {
+            printf("FAIL %s: a game.option call the menu can't read: %.60s\n", path, p);
+            failed++;
+            continue;
+        }
+        for (k = 0; k < G64_PACK_OPTIONS; k++)
+            if (one[k].set && (strcmp(one[k].label, o[k].label) != 0 || one[k].def != o[k].def ||
+                               one[k].min != o[k].min || one[k].max != o[k].max || one[k].step != o[k].step ||
+                               strcmp(one[k].unit, o[k].unit) != 0)) {
+                printf("FAIL %s: option %d is declared in two ways\n", path, k);
+                failed++;
+            }
+    }
+    if (calls)
+        printf("    %s: %d calls\n", path, calls);
+}
+
+int main(int argc, char **argv) {
+    int i;
+    printf("the reader\n");
+    expect("one option", "local t = game.option(0, \"EFFECT TIME\", 30, 5, 120, 5, \"S\") * 20", 1, 0,
+           "EFFECT TIME", 30, 5, 120, 5, "S");
+    expect("no step", "game.option( 3 , 'LIVES' , 3 , 1 , 9 )", 1, 3, "LIVES", 3, 1, 9, 1, "");
+    expect("a step, no unit", "game.option(15, \"A\", -4, -10, 10, 2)", 1, 15, "A", -4, -10, 10, 2, "");
+    expect("default kept in range", "game.option(1, \"B\", 99, 0, 10)", 1, 1, "B", 10, 0, 10, 1, "");
+    expect("the first of a number counts", "game.option(2,'X',1,0,5) game.option(2,'Y',2,0,5)", 1, 2, "X", 1, 0, 5,
+           1, "");
+    expect("a name", "game.option(0, 'X', DEFAULT, 0, 5)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("a fraction", "game.option(0, 'X', 1.5, 0, 5)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("number 16", "game.option(16, 'X', 1, 0, 5)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("min above max", "game.option(0, 'X', 1, 5, 0)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("too large", "game.option(0, 'X', 1, 0, 1000001)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("step 0", "game.option(0, 'X', 1, 0, 5, 0)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("an empty label", "game.option(0, '', 1, 0, 5)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("a long label", "game.option(0, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 1, 0, 5)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("an escape", "game.option(0, 'A\\\\nB', 1, 0, 5)", 0, -1, "", 0, 0, 0, 0, "");
+    expect("a long unit", "game.option(0, 'A', 1, 0, 5, 1, 'SECONDSS')", 0, -1, "", 0, 0, 0, 0, "");
+    expect("cut short", "game.option(0, 'A', 1, 0", 0, -1, "", 0, 0, 0, 0, "");
+    expect("no close", "game.option(0, 'A', 1, 0, 5 x", 0, -1, "", 0, 0, 0, 0, "");
+    {
+        g64_pack_option o = {1, "A", "", 0, 5, 120, 5};
+        if (g64_pack_option_clamp(&o, 47) != 45 || g64_pack_option_clamp(&o, 0) != 5 ||
+            g64_pack_option_clamp(&o, 999) != 120 || g64_pack_option_clamp(&o, 7) != 5) {
+            printf("FAIL the clamp\n");
+            failed++;
+        }
+    }
+    printf("the packs' scripts\n");
+    for (i = 1; i < argc; i++)
+        check_script(argv[i]);
+    printf("ok: %d failures\n", failed);
+    return failed != 0;
+}

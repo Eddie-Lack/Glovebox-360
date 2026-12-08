@@ -234,6 +234,33 @@ starts. Every level's script reads the same values, and a level that starts late
 - The requests of the frame in which the script stops ([Limits](#limits)) don't count.
 - A value that passes 2147483647 wraps to the negative numbers.
 
+## Options
+
+A game mode can have options that the host sets: how long a round lasts, how many lives a player has. Each option is
+a whole number. The script declares and reads it with one call:
+
+| Call | What it gives or does |
+| --- | --- |
+| `game.option(n, label, default, min, max)` | the value of option `n`, 0 to 15, as the host set it, or `default` while the host hasn't set it. The value is kept within `min` and `max`, from -1000000 to 1000000 |
+| `game.option(n, label, default, min, max, step)` | the same, with values on steps of `step` from `min` |
+| `game.option(n, label, default, min, max, step, unit)` | the same, with a short unit that the menu shows after the value, such as `"S"` |
+
+    -- 30 seconds between two effects, 10 to 120 in steps of 5.
+    local function every()
+      return game.option(0, "EFFECT TIME", 30, 10, 120, 5, "S") * 20
+    end
+
+- The menu reads the options from the script's text, without running it. Write each call's arguments as plain
+  numbers and texts in quotes: a call with a name or a sum in them isn't shown. The label is 1 to 23 characters and
+  the unit 1 to 7, without a backslash. The first call with a number counts; write the others the same.
+- MODS shows each option as a bar on the pack's page. The host changes it there before a game, and during a game in
+  the Esc menu's **Mod options**. Only the host sets options. A player who downloaded the pack needs nothing.
+- Every level starts without the options, also the first, and has them a few frames later. A level that starts
+  after that starts with them. A change during a game reaches every level a few frames later. So read an option
+  when you need it, in `on_frame`, and don't keep it in a variable from the script's first run.
+- An option is one of the session's values (above), from number 16 on. A script can't ask to add to it, and
+  `on_session` doesn't tell of it.
+
 ## What is left out, and why
 
 From Lua's own libraries a script has `table`, `string` and `math`, and the basic functions (`pairs`, `ipairs`,

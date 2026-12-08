@@ -103,6 +103,11 @@ int g64_ihost_edit(const g64_ihost *h);
  * LEVEL SELECT). With 0, a player who may use cheats can still send themselves to a level (G64_CHEAT_SEND with the
  * sender as the target): the pause menu's Level select. */
 void g64_ihost_set_cheats(g64_ihost *h, int on);
+/* Sets the pack's option n (0 to 15) to value, from -G64_OPTION_VALUE_MAX to G64_OPTION_VALUE_MAX: the session's
+ * value G64_SCRIPT_OWN_KEYS + n (imsg.h). It reaches every level as a session event at a frame, as a script's value
+ * does, and a level that starts later starts with it. The script reads it with game.option (docs/scripts.md). */
+#define G64_OPTION_VALUE_MAX 1000000
+void g64_ihost_set_option(g64_ihost *h, int n, int value);
 /* The session's progress as the host has it now: the start's, with every exit's progress joined in. */
 const g64_progress *g64_ihost_progress(const g64_ihost *h);
 /* Player p's colors from now on. Every running instance gets them as an event on a confirmed frame, and every new

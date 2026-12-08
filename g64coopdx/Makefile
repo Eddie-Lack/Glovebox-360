@@ -855,6 +855,18 @@ build/tests/soloslots_test.exe: tests/net/soloslots_test.c src/client/soloslots.
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/soloslots_test.c src/client/soloslots.c
 
 # The removal of a pack the player owns (src/client/packdir.c), without the game.
+build/tests/packopts_test: tests/net/packopts_test.c src/client/packopts.c src/client/packopts.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/packopts_test.c src/client/packopts.c
+
+build/tests/packopts_test.exe: tests/net/packopts_test.c src/client/packopts.c src/client/packopts.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/packopts_test.c src/client/packopts.c
+
+build/tests/packopts_fuzz: tests/fuzz/packopts_fuzz.c src/client/packopts.c src/client/packopts.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/packopts_fuzz.c src/client/packopts.c
+
 build/tests/packdir_test: tests/net/packdir_test.c src/client/packdir.c src/client/packdir.h weemitt/src/port/u8file.h
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/packdir_test.c src/client/packdir.c
@@ -1059,8 +1071,11 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
         build/tests/packsend_test build/tests/mouselook_test build/tests/freecam_test build/tests/forge_test \
         build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/packdir_test \
-        build/tests/firstperson_test build/tests/vrview_test
+        build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test
 	@mkdir -p build/tests/pack-linux
+	build/tests/packopts_test packs/*/script.lua packs-extra/*/script.lua > build/tests/packopts_test.out \
+	    || { cat build/tests/packopts_test.out; exit 1; }
+	tail -1 build/tests/packopts_test.out
 	build/tests/pack_test build/tests/pack-linux tests/fixtures/cube.models.bin > build/tests/pack_test.out || { cat build/tests/pack_test.out; exit 1; }
 	tail -1 build/tests/pack_test.out
 	build/tests/seal_test > build/tests/seal_test.out || { cat build/tests/seal_test.out; exit 1; }
@@ -1113,7 +1128,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/levcheck_test.exe build/tests/bankcheck_test.exe build/tests/packsend_test.exe \
               build/tests/mouselook_test.exe build/tests/freecam_test.exe build/tests/forge_test.exe \
               build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/packdir_test.exe \
-              build/tests/firstperson_test.exe build/tests/vrview_test.exe test-c
+              build/tests/firstperson_test.exe build/tests/vrview_test.exe build/tests/packopts_test.exe test-c
 	@mkdir -p build/tests/pack-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mouselook_test.exe | tr -d '\r' \
 	    > build/tests/mouselook_test-windows.out
@@ -1148,6 +1163,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/packdir_test-windows.out
 	tail -1 build/tests/packdir_test-windows.out
 	cmp build/tests/packdir_test.out build/tests/packdir_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/packopts_test.exe packs/*/script.lua \
+	    packs-extra/*/script.lua | tr -d '\r' > build/tests/packopts_test-windows.out
+	tail -1 build/tests/packopts_test-windows.out
+	cmp build/tests/packopts_test.out build/tests/packopts_test-windows.out
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/packsend_test.exe tests/fixtures/cube.models.bin \
 	    | tr -d '\r' > build/tests/packsend_test-windows.out
 	tail -1 build/tests/packsend_test-windows.out
@@ -1193,7 +1212,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
-    fuzz-scale fuzz-session fuzz-soloslots
+    fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.
@@ -1204,6 +1223,9 @@ fuzz-bankcheck: build/tests/bankcheck_fuzz
 fuzz-cheats: build/tests/cheats_fuzz
 	@mkdir -p build/fuzz-corpus-cheats
 	build/tests/cheats_fuzz -max_total_time=$(FUZZ_TIME) -max_len=64 build/fuzz-corpus-cheats
+fuzz-packopts: build/tests/packopts_fuzz
+	@mkdir -p build/fuzz-corpus-packopts
+	build/tests/packopts_fuzz -max_total_time=$(FUZZ_TIME) -max_len=512 -dict=tests/fuzz/packopts.dict build/fuzz-corpus-packopts
 fuzz-scale: build/tests/scale_fuzz
 	@mkdir -p build/fuzz-corpus-scale
 	printf '/scale 2/1/2' > build/fuzz-corpus-scale/command

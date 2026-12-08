@@ -496,7 +496,7 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
            for each confirmed frame, in whole numbers of 32 bits that wrap. */
         int req[8][2], n = G64LuaRequests(req, 8);
         for (k = 0; k < n; k++)
-            if (req[k][0] >= 0 && req[k][0] < G64_SCRIPT_KEYS)
+            if (req[k][0] >= 0 && req[k][0] < G64_SCRIPT_OWN_KEYS)
                 h->values[req[k][0]] += (uint32_t)req[k][1];
     }
     {
@@ -1164,6 +1164,13 @@ unsigned g64_ihost_cheats(const g64_ihost *h) { return h->cheats; }
 void g64_ihost_set_edit(g64_ihost *h, int on) { h->edit = on != 0; }
 int g64_ihost_edit(const g64_ihost *h) { return h->edit; }
 void g64_ihost_set_cheats(g64_ihost *h, int on) { h->no_cheats = !on; }
+
+void g64_ihost_set_option(g64_ihost *h, int n, int value) {
+    if (n < 0 || n >= G64_SCRIPT_KEYS - G64_SCRIPT_OWN_KEYS || value < -G64_OPTION_VALUE_MAX ||
+        value > G64_OPTION_VALUE_MAX)
+        return;
+    h->values[G64_SCRIPT_OWN_KEYS + n] = (uint32_t)(value + 1);
+}
 const g64_progress *g64_ihost_progress(const g64_ihost *h) { return &h->progress; }
 int g64_ihost_cheats_open(const g64_ihost *h) { return h->cheats_open; }
 

@@ -28,10 +28,21 @@ A level pack is a folder with a custom level for a session. This file is the for
 | `level.lev` | the level, in the game's own format, as Glovebox writes it |
 | `script.lua` | a script, as Lua source text. A pack may have none ([scripts.md](../scripts.md)) |
 | `models.bin` | the pack's own models and the numbers of retail banks, the ROM's own banks. A pack may have none ([model-banks.md](model-banks.md)) |
-| `about.txt` | a few sentences that say what the pack is, shown on MODS. A pack may have none. Its lines are joined with spaces; 239 bytes are read |
+| `about.txt` | what the menu shows of the pack. A pack may have none. Its lines of `group=`, `pick=` and `variant=` are below. Its other lines are a few sentences that say what the pack is, joined with spaces; 239 bytes are read |
 
 `about.txt` stays on the machine. The reader doesn't read it, it isn't part of the pack's id, and a host doesn't send it.
 A downloaded pack has none.
+
+Packs with the same `group=` are one bar on MODS, named by the group. The group's page has a bar named by `pick=`
+(`MODE` without one), whose value steps through the group's packs, each shown by its `variant=` (its name without
+one). The Hunter packs are one group:
+
+    group=HUNTER
+    pick=DIFFICULTY
+    variant=3
+    It hunts the nearest player. Its touch is deadly. Difficulty 3 of 6: a fair fight.
+
+A pack's options are in its script ([scripts.md](../scripts.md#options)).
 
 A pack holds no game data. The level file names models and textures by their ids, and each player's own ROM
 supplies them. The models in `models.bin` are the author's own. They must hold none of the ROM's ids or data.

@@ -13,6 +13,7 @@
 #include "menu.h"
 #include "../../../src/client/netplay.h"
 #include "../../../src/client/packdir.h"
+#include "../../../src/client/packopts.h"
 #include "u8file.h"
 #include "../gfx/gfx.h"
 extern "C" {
@@ -394,6 +395,11 @@ typedef struct {
     char checkWhy[300]; /* why it failed */
     int gameData;       /* 1 the pack holds game data, 0 not, -1 it doesn't load, -2 not known yet */
     char about[240];    /* what the pack is, from its about.txt: shown on MODS for the highlighted pack */
+    /* MODS shows the packs of one group as one bar (about.txt's group=). The pack's page has a bar named pick= that
+       steps through the group's packs, each shown by its variant=. */
+    char group[24], pick[24], variant[24];
+    g64_pack_option opts[G64_PACK_OPTIONS]; /* the options its script declares (packopts.h) */
+    int optValue[G64_PACK_OPTIONS];         /* the values the host has set for them */
 } pack_entry;
 static pack_entry packList[PACKS_MAX];
 /* The packs folder in the program's folder for settings: downloads and the Forge's saves. The player owns the packs
@@ -432,25 +438,112 @@ static int read_pack_txt(const char *dir, char *name, size_t size, int *level, i
     return name[0] != 0;
 }
 
-/* A pack's about.txt: a few sentences that say what it is. It stays on this machine: it isn't part of the pack that
-   a host sends, nor of its hash. Its lines are joined with spaces. */
-static void read_about(const char *dir, char *out, size_t size) {
+/* A pack's about.txt: a few sentences that say what it is, and lines of key=value for the menu: group=, pick= and
+   variant=. It stays on this machine: it isn't part of the pack that a host sends, nor of its hash. The sentences'
+   lines are joined with spaces. */
+static void read_about(const char *dir, pack_entry *e) {
     char path[1100], line[256];
-    size_t n = 0;
+    size_t n = 0, size = sizeof e->about;
     FILE *f;
-    out[0] = 0;
+    e->about[0] = e->group[0] = e->pick[0] = e->variant[0] = 0;
     snprintf(path, sizeof path, "%s/about.txt", dir);
     f = u8_fopen(path, "r");
     if (!f)
         return;
-    while (fgets(line, sizeof line, f) && n + 1 < size) {
+    while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
         if (!line[0])
             continue;
-        n += (size_t)snprintf(out + n, size - n, "%s%s", n ? " " : "", line);
-        if (n >= size)
-            n = size - 1;
+        if (!strncmp(line, "group=", 6))
+            snprintf(e->group, sizeof e->group, "%.23s", line + 6);
+        else if (!strncmp(line, "pick=", 5))
+            snprintf(e->pick, sizeof e->pick, "%.23s", line + 5);
+        else if (!strncmp(line, "variant=", 8))
+            snprintf(e->variant, sizeof e->variant, "%.23s", line + 8);
+        else if (n + 1 < size) {
+            n += (size_t)snprintf(e->about + n, size - n, "%s%s", n ? " " : "", line);
+            if (n >= size)
+                n = size - 1;
+        }
     }
+    fclose(f);
+}
+
+/* The options that a pack's script declares, and their values: the defaults, then the ones the player set
+   (mod-options.txt in the program's folder for settings, a line of the pack's name, the option's number and its
+   value, separated by tabs). */
+static void options_file(char *path, size_t size) {
+    char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+    snprintf(path, size, "%smod-options.txt", pref ? pref : "");
+    SDL_free(pref);
+}
+
+static void read_options(const char *dir, pack_entry *e) {
+    char path[1100], line[128];
+    static char script[256 * 1024];
+    size_t got = 0;
+    int k;
+    FILE *f;
+    snprintf(path, sizeof path, "%s/script.lua", dir);
+    f = u8_fopen(path, "rb");
+    if (f) {
+        got = fread(script, 1, sizeof script, f);
+        fclose(f);
+    }
+    g64_pack_options(script, got, e->opts);
+    for (k = 0; k < G64_PACK_OPTIONS; k++)
+        e->optValue[k] = e->opts[k].def;
+    options_file(path, sizeof path);
+    f = u8_fopen(path, "r");
+    if (!f)
+        return;
+    while (fgets(line, sizeof line, f)) {
+        char *tab = strchr(line, '\t'), *tab2;
+        if (!tab)
+            continue;
+        *tab = 0;
+        tab2 = strchr(tab + 1, '\t');
+        if (!tab2 || strcmp(line, e->name) != 0)
+            continue;
+        k = atoi(tab + 1);
+        if (k >= 0 && k < G64_PACK_OPTIONS && e->opts[k].set)
+            e->optValue[k] = g64_pack_option_clamp(&e->opts[k], atoi(tab2 + 1));
+    }
+    fclose(f);
+}
+
+/* Writes every pack's values that differ from its defaults, and keeps the lines of packs that aren't listed now. */
+static void save_mod_options(void) {
+    char path[1100], line[128], kept[4096];
+    size_t keptLen = 0;
+    int i, k;
+    FILE *f;
+    options_file(path, sizeof path);
+    kept[0] = 0;
+    f = u8_fopen(path, "r");
+    if (f) {
+        while (fgets(line, sizeof line, f)) {
+            char name[128];
+            int listed = 0;
+            snprintf(name, sizeof name, "%s", line);
+            name[strcspn(name, "\t")] = 0;
+            for (i = 0; i < packCount && !listed; i++)
+                listed = !strcmp(packList[i].name, name);
+            if (!listed && strchr(line, '\t') && keptLen + strlen(line) + 2 < sizeof kept) {
+                keptLen += (size_t)snprintf(kept + keptLen, sizeof kept - keptLen, "%s%s", line,
+                                            line[strlen(line) - 1] == '\n' ? "" : "\n");
+            }
+        }
+        fclose(f);
+    }
+    f = u8_fopen(path, "w");
+    if (!f)
+        return;
+    fputs(kept, f);
+    for (i = 0; i < packCount; i++)
+        for (k = 0; k < G64_PACK_OPTIONS; k++)
+            if (packList[i].opts[k].set && packList[i].optValue[k] != packList[i].opts[k].def)
+                fprintf(f, "%s\t%d\t%d\n", packList[i].name, k, packList[i].optValue[k]);
     fclose(f);
 }
 
@@ -470,7 +563,8 @@ static void add_pack(const char *dir, const char *name, int level, int start, in
     e->start = level == PACK_ALL_LEVELS && start >= 0 && start < NETPLAY_HOST_LEVELS ? start : -1;
     e->from = from;
     e->owned = g64_pack_owned_name(packsOwned, dir) != NULL;
-    read_about(dir, e->about, sizeof e->about);
+    read_about(dir, e);
+    read_options(dir, e);
     e->gameData = -2;
     packCount++;
 }
@@ -629,7 +723,7 @@ enum {
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
     R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
     R_CONTINUE, R_NEW_GAME, R_LEVEL_SELECT, R_CHEATS, R_LOAD_PAGE, R_FILE, R_PLAY_LEVEL, R_LOAD_PACK,
-    R_MOD_CHOOSE, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO, R_PACK_LEVEL,
+    R_MOD_PICK, R_MOD_OPTION, R_MOD_CHOOSE, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO, R_PACK_LEVEL,
 };
 
 /* The pack's levels (PAGE_PACK_LEVELS): the page they were opened from, PAGE_MOD or PAGE_LOAD. */
@@ -944,6 +1038,70 @@ static const char *pack_level_label(int level) {
     return level >= 0 ? upper(g64_level_name(level)) : "";
 }
 
+/* The first pack of i's group in the list, or i for a pack without a group. */
+static int group_first(int i) {
+    int j;
+    if (!packList[i].group[0])
+        return i;
+    for (j = 0; j < i; j++)
+        if (!strcmp(packList[j].group, packList[i].group))
+            return j;
+    return i;
+}
+
+/* The pack that the bar of i's group opens: the chosen one if it is in the group, else the one last shown, else
+   the group's first. */
+static char groupShown[1024];
+static int group_member(int i) {
+    int j;
+    if (!packList[i].group[0])
+        return i;
+    if (packChoice >= 0 && !strcmp(packList[packChoice].group, packList[i].group))
+        return packChoice;
+    for (j = 0; j < packCount; j++)
+        if (!strcmp(packList[j].dir, groupShown) && !strcmp(packList[j].group, packList[i].group))
+            return j;
+    return group_first(i);
+}
+
+/* The next pack of m's group after it (step 1) or before it (step -1), round the group. */
+static int group_step(int m, int step) {
+    int j = m, n;
+    for (n = 0; n < packCount; n++) {
+        j = (j + step + packCount) % packCount;
+        if (!strcmp(packList[j].group, packList[m].group))
+            return j;
+    }
+    return m;
+}
+
+/* An option's value as its bar shows it: the number and the script's unit. */
+static const char *option_text(const pack_entry *e, int k) {
+    static char t[32];
+    snprintf(t, sizeof t, "%d%s%s", e->optValue[k], e->opts[k].unit[0] ? " " : "", e->opts[k].unit);
+    return t;
+}
+
+/* Gives the online program the values of the pack in dir (NULL: none) for the game that starts now. */
+static void send_options(const char *dir) {
+    int values[G64_PACK_OPTIONS], k, i;
+    unsigned set = 0;
+    for (k = 0; k < G64_PACK_OPTIONS; k++)
+        values[k] = 0;
+    for (i = 0; dir && i < packCount; i++) {
+        if (strcmp(packList[i].dir, dir) != 0)
+            continue;
+        for (k = 0; k < G64_PACK_OPTIONS; k++) {
+            if (packList[i].opts[k].set) {
+                values[k] = packList[i].optValue[k];
+                set |= 1u << k;
+            }
+        }
+        break;
+    }
+    netplay_set_pack_options(values, set);
+}
+
 /* The level a pack's rows show: its own level, or the start level of a pack of a script alone. */
 static int pack_shown_level(const pack_entry *e) {
     return e->level == PACK_ALL_LEVELS && e->start >= 0 ? e->start : e->level;
@@ -1153,9 +1311,15 @@ static int build_once(launcher *L, int adjust) {
             /* The chosen row, NONE included, says CHOSEN. A click on NONE turns every mod off. */
             add_row(R_MOD, "NONE", packChoice < 0 ? "CHOSEN" : "", 0, -1);
             for (i = 0; i < packCount; i++) {
+                /* A group's packs are one bar, where the group's first pack is. Its room is the pack it opens. */
+                int m = group_member(i);
+                const char *value;
+                if (group_first(i) != i)
+                    continue;
                 /* A checked pack's row keeps its result: the letters get smaller instead of the cut. */
-                const char *value = i == packChoice ? "CHOSEN" : packList[i].check;
-                add_row(R_MOD, packList[i].name, value, value[0] ? 0 : G64_TITLE_CUT, i);
+                value = m == packChoice ? "CHOSEN" : packList[m].check;
+                add_row(R_MOD, packList[i].group[0] ? packList[i].group : packList[i].name, value,
+                        value[0] ? 0 : G64_TITLE_CUT, m);
             }
             {
                 /* A test: G64_LAUNCHER_LOG=1 prints the list of packs when it changes. */
@@ -1188,10 +1352,19 @@ static int build_once(launcher *L, int adjust) {
                 add_row(R_DELETE_YES, "YES", "", 0);
                 add_row(R_DELETE_NO, "NO", "", 0);
             } else {
-                int lv = packList[m].level;
-                G64TitlePage(packList[m].name);
+                int lv = packList[m].level, k;
+                G64TitlePage(packList[m].group[0] ? packList[m].group : packList[m].name);
+                /* A group's page steps through its packs. */
+                if (packList[m].group[0])
+                    add_row(R_MOD_PICK, packList[m].pick[0] ? packList[m].pick : "MODE",
+                            packList[m].variant[0] ? packList[m].variant : packList[m].name,
+                            G64_TITLE_ARROWS | G64_TITLE_VALUE, m);
                 add_row(R_MOD_CHOOSE, "CHOOSE", m == packChoice ? "CHOSEN" : "", 0, m);
                 add_row(R_MOD_PLAY, "PLAY", "", lv >= 0 || lv == PACK_ALL_LEVELS ? 0 : G64_TITLE_OFF, m);
+                for (k = 0; k < G64_PACK_OPTIONS; k++)
+                    if (packList[m].opts[k].set)
+                        add_row(R_MOD_OPTION, packList[m].opts[k].label, option_text(&packList[m], k),
+                                G64_TITLE_ARROWS | G64_TITLE_VALUE, k);
                 add_row(R_MOD_EDIT, "EDIT", "", lv >= 0 && editable(lv) ? 0 : G64_TITLE_OFF, m);
                 add_row(R_MOD_CHECK, "CHECK", packList[m].check, 0, m);
                 add_row(R_MOD_DELETE, "DELETE", "", packList[m].owned ? 0 : G64_TITLE_OFF, m);
@@ -1494,9 +1667,17 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
 
 /* MODS, with pack i's row chosen (-1: NONE). */
 static void mods_show(launcher *L, int i) {
+    int at = 0, j;
+    /* The bar's place: NONE, then one bar for each pack without a group and for each group. */
+    if (i >= 0 && i < packCount) {
+        int first = group_first(i);
+        for (j = 0; j <= first; j++)
+            if (group_first(j) == j)
+                at++;
+    }
     L->page = PAGE_MODS;
     L->deleteAsk = 0;
-    show_row(L, i + 1);
+    show_row(L, at);
 }
 
 /* MODS's CHECK on pack i: the checks a host runs before it offers a pack. */
@@ -1595,6 +1776,7 @@ static int start_editor(launcher *L, const unsigned char *rom, unsigned long rom
                         const char *packDir) {
     char err[200];
     L->error[0] = 0;
+    send_options(packDir);
     if (netplay_start_editor(level, canvas, packDir, L->relay, rom, romSize, err, sizeof err) != 0) {
         editor_gone(L, rom, romSize);
         snprintf(L->error, sizeof L->error, "%s", err);
@@ -1617,6 +1799,7 @@ static int start_single(launcher *L, const unsigned char *rom, unsigned long rom
                         const char *packDir) {
     char err[200];
     L->error[0] = 0;
+    send_options(packDir);
     if (netplay_start_single(mode, L->file, level, packDir, rom, romSize, err, sizeof err) != 0) {
         editor_gone(L, rom, romSize);
         snprintf(L->error, sizeof L->error, "%s", err);
@@ -2167,6 +2350,41 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         /* Left and right change a value. */
         if (change != 0) {
             switch (what) {
+                case R_MOD_PICK: {
+                    /* The group's next pack. When the group's pack was the choice, the choice goes with it. */
+                    int m = mod_index(&L), next;
+                    if (m < 0)
+                        break;
+                    next = group_step(m, change);
+                    snprintf(L.modDir, sizeof L.modDir, "%s", packList[next].dir);
+                    snprintf(groupShown, sizeof groupShown, "%s", packList[next].dir);
+                    if (packList[next].gameData == -2)
+                        packList[next].gameData = netplay_pack_game_data(packList[next].dir, rom, romSize);
+                    if (m == packChoice)
+                        choose_pack(&L, next, rom, romSize);
+                    break;
+                }
+                case R_MOD_OPTION: {
+                    int m = mod_index(&L), k = rows[L.selected].room;
+                    g64_pack_option *o;
+                    if (m < 0 || k < 0 || k >= G64_PACK_OPTIONS || !packList[m].opts[k].set)
+                        break;
+                    o = &packList[m].opts[k];
+                    /* Past either end the value goes round to the other. */
+                    if (change > 0 && packList[m].optValue[k] + o->step > o->max)
+                        packList[m].optValue[k] = o->min;
+                    else if (change < 0 && packList[m].optValue[k] - o->step < o->min)
+                        packList[m].optValue[k] = g64_pack_option_clamp(o, o->max);
+                    else
+                        packList[m].optValue[k] = g64_pack_option_clamp(o, packList[m].optValue[k] + change * o->step);
+                    save_mod_options();
+                    if (getenv("G64_LAUNCHER_LOG")) {
+                        printf("start screen option: %s: %s %s\n", packList[m].name, o->label,
+                               option_text(&packList[m], k));
+                        fflush(stdout);
+                    }
+                    break;
+                }
                 case R_PLAYERS:
                     L.wanted += change;
                     L.wanted = L.wanted < 2 ? 16 : L.wanted > 16 ? 2 : L.wanted;
@@ -2314,6 +2532,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     } else {
                         int m = rows[L.selected].room;
                         snprintf(L.modDir, sizeof L.modDir, "%s", packList[m].dir);
+                        snprintf(groupShown, sizeof groupShown, "%s", packList[m].dir);
                         if (packList[m].gameData == -2)
                             packList[m].gameData = netplay_pack_game_data(packList[m].dir, rom, romSize);
                         L.page = PAGE_MOD;
@@ -2448,6 +2667,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_HOST:
                     if (packLocal)
                         break;
+                    send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
                     if (start(&L, rom, romSize, NULL, PAGE_HOST))
                         printed = 0;
                     break;
