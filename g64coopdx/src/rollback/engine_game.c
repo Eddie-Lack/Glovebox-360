@@ -16,8 +16,10 @@ unsigned int G64ModsHash(void);
 unsigned int G64ScaleHash(void);
 unsigned int G64RulesHash(void);
 unsigned int G64HideHash(void);
-unsigned int G64HideInput(const unsigned short *buttons, int players);
-unsigned int G64HideButtonless(void);
+unsigned int G64HideInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
+                          int players);
+unsigned short G64HideGameButtons(int player, unsigned short buttons);
+unsigned int G64HideStickTaken(void);
 unsigned int G64ChaosHash(void);
 unsigned int G64HunterOutBits(void);
 
@@ -107,7 +109,7 @@ static void leave(void) {
 static void step(void *game, const rb_input *in, int players) {
     rb_engine_game *g = game;
     int p, q;
-    unsigned present = 0, acted = 0, bare;
+    unsigned present = 0, acted = 0, noStick;
     enter(g);
     /* Who is in the game: a player arrives or leaves when their bit changes (g64players.c). */
     for (p = 0; p < players && p < 16; p++)
@@ -120,31 +122,40 @@ static void step(void *game, const rb_input *in, int players) {
             acted |= 1u << p;
         }
     /* A hide-and-seek script may hold players still (weemitt's g64hide.c): their stick and buttons do nothing in the
-       game. It gets the buttons first, as the controllers gave them. */
+       game. It gets the buttons and sticks first, as the controllers gave them, and moves the props with them. */
     {
         unsigned short raw[16];
+        signed char sx[16], sy[16];
         unsigned held;
         memset(raw, 0, sizeof raw);
+        memset(sx, 0, sizeof sx);
+        memset(sy, 0, sizeof sy);
         for (p = 0; p < players && p < 16; p++)
-            raw[p] = in[p].present && !((acted >> p) & 1) ? in[p].buttons : 0;
-        held = G64HideInput(raw, players < 16 ? players : 16);
+            if (in[p].present && !((acted >> p) & 1)) {
+                raw[p] = in[p].buttons;
+                sx[p] = in[p].x;
+                sy[p] = in[p].y;
+            }
+        held = G64HideInput(raw, sx, sy, players < 16 ? players : 16);
         acted |= held;
     }
-    /* A player who looks like a prop walks with the stick, but the game gets none of their buttons. */
-    bare = G64HideButtonless() & 0xFFFFu;
+    /* A player who looks like a prop walks with the stick and the D-pad. The game gets few of their buttons, and no
+       stick while they turn the prop with Z. */
+    noStick = G64HideStickTaken() & 0xFFFFu;
     /* A player whom a game mode's hunter caught is out (weemitt's g64hunter.c): the game takes no input from them. */
     acted |= G64HunterOutBits() & 0xFFFFu;
     /* Inputs come by player number. The player in the globals (g64Member[0]) reads the game's own controller; the
        others read g64players.c's, by number. */
     q = g64Member[0] >= 0 && g64Member[0] < players ? g64Member[0] : 0;
-    port_buttons = ((acted | bare) >> q) & 1 ? 0 : in[q].buttons;
-    port_stick_x = (acted >> q) & 1 ? 0 : in[q].x;
-    port_stick_y = (acted >> q) & 1 ? 0 : in[q].y;
+    port_buttons = (acted >> q) & 1 ? 0 : G64HideGameButtons(q, in[q].buttons);
+    port_stick_x = ((acted | noStick) >> q) & 1 ? 0 : in[q].x;
+    port_stick_y = ((acted | noStick) >> q) & 1 ? 0 : in[q].y;
     for (p = 0; p < players && p < 16; p++) {
         int quiet = (acted >> p) & 1;
-        g64Buttons[p] = quiet || ((bare >> p) & 1) ? 0 : in[p].buttons;
-        g64StickX[p] = quiet ? 0 : in[p].x;
-        g64StickY[p] = quiet ? 0 : in[p].y;
+        int still = ((acted | noStick) >> p) & 1;
+        g64Buttons[p] = quiet ? 0 : G64HideGameButtons(p, in[p].buttons);
+        g64StickX[p] = still ? 0 : in[p].x;
+        g64StickY[p] = still ? 0 : in[p].y;
     }
     lastCount = port_game_frame(lastTasks, RB_ENGINE_MAX_TASKS);
     engine_count_logic(engine);

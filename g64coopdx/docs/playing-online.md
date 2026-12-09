@@ -416,6 +416,9 @@ chosen, or else the level that HOST GAME's **LEVEL** bar names. The pack plays a
 is gray:
 there is no level to edit.
 
+In a game with a pack's script, the players stay together. When one player takes an exit, or is sent to a level, every
+other player goes there too. A player who joins later joins the others where they are.
+
 Four such packs come with the game, in `packs/flood`, `packs/clones`, `packs/first-person` and
 `packs/first-person-steady`. Flood and Clones start in Atlantis 1. The first-person packs play in every level.
 
@@ -565,17 +568,24 @@ One player seeks, the others hide. Touch a hider to find them.
 
 ### Prop Hunt
 
-Hide and Seek, but each hider looks like an object of the level: a garib, a platform or a piece of scenery.
+Hide and Seek, but each hider looks like an object of the level: a garib, a platform, a piece of scenery or a basic prop.
 
 - Each hider starts as an object picked at random.
-- D-Up picks the next object.
-- D-Down settles you: you can't move again until you are found or the round ends. Your object no longer changes.
-- The two controls show in the lower right corner of your picture until you settle.
-- As an object you can only walk with the stick. Your other buttons do nothing in the game: no jumps, slaps, crawls
-  or cartwheels.
+- You walk with the stick or the D-pad.
+- A raises your object and B lowers it. It rises up to 95 units above your glove, about one and a half of the glove's
+  double jumps, and stops under a ceiling.
+- While you hold Z, the stick and the C buttons turn your object.
+- R picks the next object.
+- L sets you in place: you can't move until you press L again. You can still call out.
+- C-up calls out with Glover's voice. Seekers near your object hear it. You can call once every 2 seconds.
+- The controls show in the lower right corner of your picture.
+- As an object you can't jump, slap, crawl or cartwheel. C-down, C-left and C-right still move the camera.
+- The seeker finds you by touching your object. The touch reaches a little higher than a glove's: a seeker's double
+  jump reaches an object at its top height.
 - A found hider looks like a glove again.
-- The objects are the level's garib and its platforms that are about a glove's size or a little bigger, up to 16 in
-  all. A level with none plays as Hide and Seek.
+- The objects are the level's garib, its platforms that are about a glove's size or a little bigger, and 5 basic props
+  that every level has: a sign post, a star pad, a target pad, a round pad and a small striped box. There are up to 24
+  in all.
 
 ### Tag
 

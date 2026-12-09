@@ -8,17 +8,22 @@
 -- During a round the name tags and the player list's levels are hidden. The board shows who was found and when.
 -- A player who comes in during a round hides. The game needs at least 2 players.
 --
--- With PROPS true (the pack Prop Hunt) each hider looks like an object of the level. D-Up picks another object.
--- D-Down settles: the hider can't move again until the round ends. A hider walks with the stick only: the game gets
--- none of a prop's buttons. A hider who hasn't settled sees the controls in the lower right corner.
+-- With PROPS true (the pack Prop Hunt) each hider looks like an object of the level, or one of the basic props every
+-- level has. A hider walks with the stick or the D-pad. A rises and B lowers the prop (the game moves it), and with Z
+-- held the stick and the C buttons turn it. R picks another object. L sets the prop in its place, and L again lets it
+-- go. C-up calls out: the seekers near the prop hear it. The game gets no other button of a prop. A hider sees the
+-- controls in the lower right corner. The seeker finds a hider by touching the prop.
 
 -- Options. Times in frames, 20 a second.
 local MODE = "infection"          -- "infection" or "classic"
 local PROPS = true
 local END_FRAMES = 8 * 20
 local TOUCH = 35                  -- how near a seeker must come to a hider
-local SETTLE_BUTTON = 0x0400      -- D-Down
-local NEXT_BUTTON = 0x0800        -- D-Up
+local SET_BUTTON = 0x0020         -- L
+local NEXT_BUTTON = 0x0010        -- R
+local CALL_BUTTON = 0x0008        -- C-up
+local TURN_BUTTON = 0x2000        -- Z: C-up turns the prop while it's held
+local CALL_FRAMES = 40            -- the shortest time between two calls
 
 -- Frames in the hiding time: the option HIDE TIME, 45 seconds unless the host sets it.
 local function hide_frames()
@@ -37,6 +42,7 @@ local role = {}                   -- "seeker", "hider" or "watcher", by player
 local prop = {}                   -- each hider's prop
 local settled = {}
 local lastButtons = {}
+local lastCall = {}               -- the frame of each hider's last call
 local lastSeeker                  -- the round's first seeker
 local round = 0
 local found = {}                  -- {player, frames into the seek}, in order
@@ -55,12 +61,17 @@ local function clock(frames)
   return (s // 60) .. ":" .. string.format("%02d", s % 60)
 end
 
+-- Whether seeker a touches hider b: b's prop when b looks like one, else b's glove. A prop's touch reaches half again as
+-- high: a seeker's double jump reaches a prop at its top height.
 local function near(a, b)
   if game.dying(a) or game.dying(b) then return false end
   local ax, ay, az = game.pos(a)
-  local bx, by, bz = game.pos(b)
+  local bx, by, bz, tall
+  if PROPS then bx, by, bz = game.prop_pos(b) end
+  tall = bx and 1.5 or 1
+  if not bx then bx, by, bz = game.pos(b) end
   if not ax or not bx then return false end
-  local dx, dy, dz = ax - bx, ay - by, az - bz
+  local dx, dy, dz = ax - bx, (ay - by) / tall, az - bz
   return dx * dx + dy * dy + dz * dz < TOUCH * TOUCH
 end
 
@@ -127,8 +138,11 @@ local function become_hider(p)
   role[p] = "hider"
   if PROPS then
     disguise(p)
-    game.legend(1, "D-UP  NEXT PROP")
-    game.legend(2, "D-DOWN  SETTLE")
+    game.legend(1, "A  RISE    B  LOWER")
+    game.legend(2, "HOLD Z  TURN")
+    game.legend(3, "R  NEXT PROP")
+    game.legend(4, "L  SET OR LET GO")
+    game.legend(5, "C-UP  CALL OUT")
     game.legend_show(p, true)
   end
 end
@@ -238,20 +252,24 @@ function on_leave(p)
   if phase == "hide" or phase == "seek" then board() end
 end
 
--- A hider of Prop Hunt picks another object with NEXT_BUTTON, and settles with SETTLE_BUTTON.
+-- A hider of Prop Hunt picks another object with NEXT_BUTTON, sets the prop or lets it go with SET_BUTTON, and calls
+-- out with CALL_BUTTON.
 local function prop_buttons(p)
   local b = game.buttons(p) or 0
   local pressed = b & ~(lastButtons[p] or 0)
   lastButtons[p] = b
-  if role[p] ~= "hider" or settled[p] or game.props() == 0 then return end
-  if pressed & NEXT_BUTTON ~= 0 then
+  if role[p] ~= "hider" or game.props() == 0 then return end
+  if pressed & NEXT_BUTTON ~= 0 and not settled[p] then
     prop[p] = (prop[p] or 0) + 1
     disguise(p)
   end
-  if pressed & SETTLE_BUTTON ~= 0 then
-    settled[p] = true
-    game.freeze(p, true)
-    game.legend_show(p, false)
+  if pressed & SET_BUTTON ~= 0 then
+    settled[p] = not settled[p] or nil
+    game.freeze(p, settled[p] == true)
+  end
+  if pressed & CALL_BUTTON ~= 0 and b & TURN_BUTTON == 0 and game.frame() - (lastCall[p] or -1000) >= CALL_FRAMES then
+    lastCall[p] = game.frame()
+    game.call_out(p)
   end
 end
 

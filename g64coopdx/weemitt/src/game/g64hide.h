@@ -9,8 +9,10 @@ struct Object;
 
 #define G64_HIDE_BOARD_LINES 8
 #define G64_HIDE_BOARD_TEXT 40
-#define G64_HIDE_PROPS 16
-#define G64_HIDE_LEGEND_LINES 4
+#define G64_HIDE_PROPS 24
+#define G64_HIDE_LEGEND_LINES 6
+/* How high a prop may rise above its glove: about one and a half of the glove's double jumps. */
+#define G64_HIDE_LIFT 95
 #define G64_HIDE_LEGEND_TEXT 24
 
 /* The script's calls. A player is 0 to 15. */
@@ -20,28 +22,37 @@ void G64HideNames(s32 on);
 /* Player watches who: their glove and ball aren't drawn, and their screen shows who's view. -1 ends it. A watcher's
    stick and buttons do nothing. */
 void G64HideWatch(s32 player, s32 who);
-/* The objects a hider may look like: 0 is a garib when the level has garibs, then the small models of the level's
-   platforms. */
+/* The objects a hider may look like: 0 is a garib when the level has one, then the small models of the level's
+   platforms, then the basic props that every level loads. */
 s32 G64HidePropCount(void);
 s32 G64HidePropName(s32 k, char *out, s32 size);
-/* Player looks like prop k, or like themselves with k -1. Gives 1 when it did. */
+/* Player looks like prop k, or like themselves with k -1. Gives 1 when it did. A player who stops looking like a prop
+   loses the prop's height and turn. */
 s32 G64HideDisguise(s32 player, s32 k);
+/* The place of player's prop: the glove's place, raised by the prop's height. 1 while player looks like a prop. */
+s32 G64HidePropPosition(s32 player, f32 *x, f32 *y, f32 *z);
+/* Player's prop calls out: Glover's voice at the prop's place. */
+void G64HideCallOut(s32 player);
 /* The buttons player held in the frame before this one, as the controller gave them. */
 s32 G64HideButtons(s32 player);
 /* Line 0 to 7 of the score board. An empty text takes the line away. */
 void G64HideBoard(s32 line, const char *text);
-/* Line 0 to 3 of the controls' legend, drawn in the lower right corner of the players who see it. An empty text takes
+/* Line 0 to 5 of the controls' legend, drawn in the lower right corner of the players who see it. An empty text takes
    the line away. G64HideLegendShow shows it to player (on 1) or takes it away (on 0). */
 void G64HideLegend(s32 line, const char *text);
 void G64HideLegendShow(s32 player, s32 on);
 u32 G64HideSeed(void);
 
-/* The online game's side. G64HideInput takes this frame's buttons by player number and gives the players whose stick
-   and buttons do nothing in the game (engine_game.c). */
-u32 G64HideInput(const u16 *buttons, s32 players);
-/* The players who look like a prop: their stick walks, but the game gets none of their buttons (engine_game.c). A
-   prop can't jump, slap, crawl or cartwheel. The script still reads their buttons (G64HideButtons). */
-u32 G64HideButtonless(void);
+/* The online game's side. G64HideInput takes this frame's buttons and sticks by player number and gives the players
+   whose stick and buttons do nothing in the game (engine_game.c). It moves the props that aren't held: A raises a prop,
+   B lowers it, and with Z held the stick and the C buttons turn it. */
+u32 G64HideInput(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 players);
+/* The buttons of player that the game gets. A prop walks with the stick and the D-pad, and the C buttons other than
+   C-up move the camera. Z takes the stick and the C buttons for the turn. The game gets no other button of a prop: it
+   can't jump, slap, crawl or cartwheel. The script still reads every button (G64HideButtons). */
+u16 G64HideGameButtons(s32 player, u16 buttons);
+/* The players whose stick the game doesn't get: props that hold Z. */
+u32 G64HideStickTaken(void);
 /* What the client reads from the game it draws: whether names are hidden, whether a player's screen is black, whom a
    player watches (-1 nobody), and a line of the score board. */
 s32 G64HideNamesHidden(void);
@@ -55,6 +66,8 @@ const char *G64HideBoardLine(s32 line);
 void G64HideView(s32 player);
 void G64HideBoardView(const char *const *lines, s32 count);
 struct Object *G64HideModel(struct Actor *a, f32 *time, f32 *size);
+/* For a prop's glove: 1, with the place and the turn that DrawActor draws it with. pos and q may be NULL. */
+s32 G64HidePose(struct Actor *a, Vec3 *pos, Quat *q);
 
 /* The level's memory is freed: everything here starts again. */
 void G64HideFree(void);

@@ -129,15 +129,20 @@ One player seeks, the others hide. Touch a hider to find them.
 
 ## Prop Hunt
 
-Hide and Seek, but each hider looks like an object of the level: a garib, a platform or a piece of scenery
+Hide and Seek, but each hider looks like an object of the level: a garib, a platform, a piece of scenery or a basic prop
 
 - Each hider starts as a random object
-- D-Up picks the next object
-- D-Down settles you: you can't move until you're found or the round ends, and your object stays
-- The two controls show in the lower right corner until you settle
-- As an object you can only walk. No jumping, slapping, crawling or cartwheels
+- Walk with the stick or the D-pad
+- A raises your object, B lowers it. It goes up to about one and a half double jumps, and stops under a ceiling
+- Hold Z to turn your object with the stick and the C buttons
+- R picks the next object
+- L sets you in place. Press L again to move
+- C-up calls out. Seekers near you hear it. Once every 2 seconds
+- The controls show in the lower right corner
+- As an object you can't jump, slap, crawl or cartwheel
+- The seeker finds you by touching your object
 - A found hider looks like a glove again
-- The objects are the level's garib and its platforms of about a glove's size, up to 16. A level with none plays as Hide and Seek
+- Every level has 5 basic props: a sign post, a star pad, a target pad, a round pad and a small striped box. A level adds its garib and its platforms of about a glove's size, up to 24 in all
 
 ## Tag
 

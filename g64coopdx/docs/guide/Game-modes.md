@@ -14,6 +14,8 @@ These come with every download, in the `packs` folder
 
 Your friends download it when they join, as any pack
 
+Everyone stays together: when one player leaves a level, everyone goes along. A player who joins later comes straight to the others
+
 To try one alone: `MODS`, the mode, `PLAY`. Or `SINGLEPLAYER`, `LOAD PACK`. Then pick the level to start in
 
 The two First Person modes share one bar on `MODS`, `FIRST PERSON`. Pick `SPINNING` or `STEADY` on its page

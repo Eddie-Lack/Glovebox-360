@@ -337,7 +337,7 @@ void G64HideBoard(int line, const char *text) {
     memcpy(hideBoard[line], text, n);
     hideBoard[line][n] = 0;
 }
-static char hideLegend[4][25];
+static char hideLegend[6][25];
 static unsigned hideLegendShown;
 void G64HideLegend(int line, const char *text) {
     size_t n = strlen(text);
@@ -350,6 +350,19 @@ void G64HideLegendShow(int player, int on) {
 }
 unsigned int G64HideSeed(void) {
     return 1234;
+}
+static int hideCalls;
+int G64HidePropPosition(int p, float *x, float *y, float *z) {
+    if (p != 6) {
+        return 0;
+    }
+    *x = 1;
+    *y = 52;
+    *z = 3;
+    return 1;
+}
+void G64HideCallOut(int p) {
+    hideCalls |= 1 << p;
 }
 
 int G64PlayerHealth(int p) {

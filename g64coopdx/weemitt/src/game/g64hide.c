@@ -17,6 +17,7 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "g64mods.h"
 #include "g64hide.h"
+#include "g64hunter.h"
 
 extern Overlay tipOverlay2;
 struct Text *NEW_TEXT(s16 x, s16 y, u8 r, u8 g, u8 b, u8 a, f32 sx, f32 sy, u8 oneShot, char *str, u8 centre);
@@ -25,6 +26,7 @@ void AddOverlay(Overlay *overlay);
 int G64FontDraws(char c, s32 font);
 u32 G64SessionSeed(void);
 s32 G64HasPlayer(s32 player);
+#include "sound.h"
 
 /* used: a script has called one of these. Until then nothing here changes, and the hash is 0. */
 static s32 used;
@@ -36,12 +38,20 @@ static u16 rawButtons[G64_MAX_PLAYERS];
 static char board[G64_HIDE_BOARD_LINES][G64_HIDE_BOARD_TEXT + 1];
 static char legend[G64_HIDE_LEGEND_LINES][G64_HIDE_LEGEND_TEXT + 1];
 static u32 legendShown;
+/* Each prop's height above its glove, 0 to G64_HIDE_LIFT, and its turn: yaw, pitch and roll in 65536ths of a turn.
+   Whole numbers: the hash holds them, and no machine rounds them differently. */
+static s16 propLift[G64_MAX_PLAYERS];
+static u16 propTurn[G64_MAX_PLAYERS][3];
+/* The props whose stick the game doesn't get this frame: they hold Z. */
+static u32 stickTaken;
 
 /* The props: built once a level, when a script first asks. propId is the model's id in the object banks (0 for the
    garib), propScale the size its platform has. */
 static s32 propsMade, propCount;
 static u32 propId[G64_HIDE_PROPS];
 static f32 propScale[G64_HIDE_PROPS];
+/* The garib that a garib prop is drawn as: a copy of one of the level's garibs, taken when the props are built. */
+static GameSprite garibLook;
 
 static s32 player_ok(s32 p) {
     return p >= 0 && p < G64_MAX_PLAYERS;
@@ -155,39 +165,86 @@ static f32 model_radius(const Object *obj) {
     return sqrtf(far);
 }
 
-/* The garib, when the level has one, then the models of the level's platforms that are about a glove's size, each
-   once, in the order of the actor list. The list is the same on every machine. */
+static GameSprite *a_garib_sprite(void);
+
+/* The basic props: models of object bank 1, which every level loads, and the size each is drawn at. By name: the same
+   models on every machine. */
+static const struct {
+    const char *name;
+    f32 scale;
+} basicProps[] = { { "signpos", 1.0f }, { "glovebu", 1.0f }, { "ballbut", 1.0f }, { "lift", 1.0f }, { "Box02", 0.2f } };
+
+/* A model with this flag draws nothing as a prop (the hoop and the big box). */
+#define NOT_A_PROP 0x2
+
+static void add_prop(u32 id, f32 scale) {
+    s32 i;
+    for (i = 0; i < propCount && propId[i] != id; i++)
+        ;
+    if (i < propCount || propCount >= G64_HIDE_PROPS)
+        return;
+    propId[propCount] = id;
+    propScale[propCount] = scale;
+    propCount++;
+}
+
+static s32 same_name(const char *name, const char *want) {
+    s32 i;
+    for (i = 0; want[i] != 0; i++)
+        if (name[i] != want[i])
+            return 0;
+    return name[i] == 0 || name[i] == '.' || i >= 8;
+}
+
+static void add_basic_props(void) {
+    s32 b, x, y;
+    for (b = 0; b < (s32)(sizeof basicProps / sizeof basicProps[0]); b++)
+        for (x = 0; x < 5; x++) {
+            if (!objectBanks[x].data)
+                continue;
+            for (y = 0; y < objectBanks[x].count; y++) {
+                ObjectBankEntry *e = &objectBanks[x].entries[y];
+                ObjectInstance *inst = (ObjectInstance *)e->inst;
+                if (e->crc != 0 && inst != NULL && inst->obj != NULL && same_name(inst->obj->name, basicProps[b].name)
+                    && !(inst->obj->flags & NOT_A_PROP) && model_radius(inst->obj) > 0.0f)
+                    add_prop(e->crc, basicProps[b].scale);
+            }
+        }
+}
+
+/* The garib, when the level has one to copy, then the models of the level's platforms that are about a glove's size,
+   each once, in the order of the actor list, then the basic props. The list is the same on every machine. */
 static void make_props(void) {
     Actor *a;
-    s32 i;
+    GameSprite *g;
     propsMade = 1;
     propCount = 0;
-    if (G64GaribTotal() > 0) {
-        propId[0] = 0;
-        propScale[0] = 1.0f;
-        propCount = 1;
+    /* A garib only when there's one to copy: a prop that has nothing to draw would be invisible. */
+    g = a_garib_sprite();
+    if (g != NULL) {
+        garibLook = *g;
+        garibLook.next = garibLook.prev = NULL;
+        add_prop(0, 1.0f);
     }
-    for (a = actorList.head.next; a != &actorList.head && a != NULL && propCount < G64_HIDE_PROPS; a = a->next) {
+    /* The level's own leave room for the basic props. */
+    for (a = actorList.head.next;
+         a != &actorList.head && a != NULL && propCount < G64_HIDE_PROPS - (s32)(sizeof basicProps / sizeof basicProps[0]);
+         a = a->next) {
         ObjectInstance *inst = (ObjectInstance *)a->inst;
         ObjectBankEntry *e;
         f32 r, s;
-        if (a->type != PLAT_ACTOR || inst == NULL || inst->obj == NULL || G64IsProxy(a))
+        if (a->type != PLAT_ACTOR || inst == NULL || inst->obj == NULL || G64IsProxy(a) || a->alpha == 0)
             continue;
         s = a->scale.x;
         r = model_radius(inst->obj) * s;
-        if (s <= 0.0f || r < 8.0f || r > 90.0f)
+        if (s <= 0.0f || r < 8.0f || r > 90.0f || (inst->obj->flags & NOT_A_PROP))
             continue;
         e = entry_of(inst, 0);
         if (e == NULL || e->crc == 0)
             continue;
-        for (i = 0; i < propCount && propId[i] != e->crc; i++)
-            ;
-        if (i < propCount)
-            continue;
-        propId[propCount] = e->crc;
-        propScale[propCount] = s;
-        propCount++;
+        add_prop(e->crc, s);
     }
+    add_basic_props();
 }
 
 s32 G64HidePropCount(void) {
@@ -226,33 +283,114 @@ s32 G64HideDisguise(s32 player, s32 k) {
     if (!player_ok(player) || k < -1 || k >= G64HidePropCount())
         return 0;
     disguise[player] = (s8)(k + 1);
+    if (k < 0) {
+        propLift[player] = 0;
+        memset(propTurn[player], 0, sizeof propTurn[player]);
+    }
     return 1;
+}
+
+s32 G64HidePropPosition(s32 player, f32 *x, f32 *y, f32 *z) {
+    if (!player_ok(player) || disguise[player] == 0 || !G64PlayerPosition(player, x, y, z))
+        return 0;
+    *y += propLift[player];
+    return 1;
+}
+
+void G64HideCallOut(s32 player) {
+    Vec3 at;
+    if (!G64HidePropPosition(player, &at.x, &at.y, &at.z))
+        return;
+    used = 1;
+    PlaySample(249, &at, 110, 128);
 }
 
 /* ---- The online game's side */
 
-u32 G64HideInput(const u16 *buttons, s32 players) {
+#define B_A 0x8000
+#define B_B 0x4000
+#define B_Z 0x2000
+#define B_DPAD 0x0F00
+#define B_CUP 0x0008
+#define B_CDOWN 0x0004
+#define B_CLEFT 0x0002
+#define B_CRIGHT 0x0001
+/* A prop rises or sinks this much a frame. It stays this far below a ceiling. */
+#define LIFT_STEP 3
+#define LIFT_ROOM 12
+/* A prop turns this much a frame for each step of the stick, and for a C button. */
+#define TURN_STICK 16
+#define TURN_C 1024
+
+/* 1 when nothing lies between the glove and a prop lift units above it, with room above the prop. */
+static s32 room_above(const Vec3 *glove, s32 lift) {
+    Vec3 top = *glove;
+    top.y += lift + LIFT_ROOM;
+    return G64HunterClear(glove, &top);
+}
+
+/* A prop that isn't held rises with A and sinks with B; with Z held the stick and the C buttons turn it. Under a ceiling
+   it sinks until there's room. */
+static void move_prop(s32 p, u16 b, s32 sx, s32 sy) {
+    Vec3 glove;
+    s32 lift = propLift[p];
+    if (!G64PlayerPosition(p, &glove.x, &glove.y, &glove.z))
+        return;
+    if ((b & B_A) && !(b & B_B) && lift < G64_HIDE_LIFT) {
+        s32 up = lift + LIFT_STEP > G64_HIDE_LIFT ? G64_HIDE_LIFT : lift + LIFT_STEP;
+        if (room_above(&glove, up))
+            lift = up;
+    } else if ((b & B_B) && !(b & B_A)) {
+        lift = lift > LIFT_STEP ? lift - LIFT_STEP : 0;
+    }
+    if (lift > 0 && !room_above(&glove, lift))
+        lift = lift > 2 * LIFT_STEP ? lift - 2 * LIFT_STEP : 0;
+    propLift[p] = (s16)lift;
+    if (b & B_Z) {
+        propTurn[p][0] = (u16)(propTurn[p][0] + sx * TURN_STICK);
+        propTurn[p][1] = (u16)(propTurn[p][1] - sy * TURN_STICK);
+        if (b & B_CUP)
+            propTurn[p][1] = (u16)(propTurn[p][1] - TURN_C);
+        if (b & B_CDOWN)
+            propTurn[p][1] = (u16)(propTurn[p][1] + TURN_C);
+        if (b & B_CLEFT)
+            propTurn[p][2] = (u16)(propTurn[p][2] + TURN_C);
+        if (b & B_CRIGHT)
+            propTurn[p][2] = (u16)(propTurn[p][2] - TURN_C);
+    }
+}
+
+u32 G64HideInput(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 players) {
     u32 held = 0;
     s32 p;
+    stickTaken = 0;
     if (!used)
         return 0;
     for (p = 0; p < G64_MAX_PLAYERS; p++) {
         rawButtons[p] = p < players ? buttons[p] : 0;
         if (((frozen >> p) & 1) || watching[p])
             held |= 1u << p;
+        if (disguise[p] == 0 || p >= players)
+            continue;
+        if (rawButtons[p] & B_Z)
+            stickTaken |= 1u << p;
+        /* A settled prop stays as it is until it's let go. */
+        if (!((held >> p) & 1))
+            move_prop(p, rawButtons[p], stickX[p], stickY[p]);
     }
     return held;
 }
 
-u32 G64HideButtonless(void) {
-    u32 bare = 0;
-    s32 p;
-    if (!used)
-        return 0;
-    for (p = 0; p < G64_MAX_PLAYERS; p++)
-        if (disguise[p] != 0)
-            bare |= 1u << p;
-    return bare;
+u16 G64HideGameButtons(s32 player, u16 buttons) {
+    if (!used || !player_ok(player) || disguise[player] == 0)
+        return buttons;
+    if (buttons & B_Z)
+        return buttons & B_DPAD;
+    return buttons & (B_DPAD | B_CDOWN | B_CLEFT | B_CRIGHT);
+}
+
+u32 G64HideStickTaken(void) {
+    return used ? stickTaken : 0;
 }
 
 s32 G64HideNamesHidden(void) {
@@ -323,10 +461,13 @@ void G64HideView(s32 player) {
     for (p = 0; p < G64_MAX_PLAYERS; p++) {
         GameSprite *from;
         f32 x, y, z;
-        if (disguise[p] == 0 || propId[disguise[p] - 1] != 0 || watching[p] || !G64PlayerPosition(p, &x, &y, &z))
+        if (disguise[p] == 0 || propId[disguise[p] - 1] != 0 || watching[p] || !G64HidePropPosition(p, &x, &y, &z))
             continue;
+        /* The level's garib when one is left, else the copy taken when the props were built. */
         from = a_garib_sprite();
         if (from == NULL)
+            from = &garibLook;
+        if (from->tex == NULL)
             continue;
         garibProp[p] = *from;
         garibProp[p].next = garibProp[p].prev = NULL;
@@ -402,6 +543,37 @@ struct Object *G64HideModel(struct Actor *a, f32 *time, f32 *size) {
     return ((ObjectInstance *)e->inst)->obj;
 }
 
+s32 G64HidePose(struct Actor *a, Vec3 *pos, Quat *q) {
+    s32 owner, isBall, k;
+    f32 h[3], c[3], sn[3];
+    s32 i;
+    if (!used || a == NULL)
+        return 0;
+    owner = G64ActorOwner(a, &isBall);
+    if (owner < 0 || isBall || watching[owner] || disguise[owner] == 0 || !G64ModelDrawn())
+        return 0;
+    k = disguise[owner] - 1;
+    if (propId[k] == 0)
+        return 0;
+    if (pos != NULL) {
+        *pos = a->pos;
+        pos->y += propLift[owner];
+    }
+    if (q != NULL) {
+        /* yaw about y, then pitch about x, then roll about z: q = qy * qx * qz. Only drawn, never kept. */
+        for (i = 0; i < 3; i++) {
+            h[i] = propTurn[owner][i] * (3.14159265f / 65536.0f);
+            c[i] = cosf(h[i]);
+            sn[i] = sinf(h[i]);
+        }
+        q->w = c[0] * c[1] * c[2] + sn[0] * sn[1] * sn[2];
+        q->x = c[0] * sn[1] * c[2] + sn[0] * c[1] * sn[2];
+        q->y = sn[0] * c[1] * c[2] - c[0] * sn[1] * sn[2];
+        q->z = c[0] * c[1] * sn[2] - sn[0] * sn[1] * c[2];
+    }
+    return 1;
+}
+
 /* ---- The level's end, and the hash */
 
 void G64HideFree(void) {
@@ -417,6 +589,10 @@ void G64HideFree(void) {
     legendShown = 0;
     memset(propId, 0, sizeof propId);
     memset(propScale, 0, sizeof propScale);
+    memset(propLift, 0, sizeof propLift);
+    memset(propTurn, 0, sizeof propTurn);
+    memset(&garibLook, 0, sizeof garibLook);
+    stickTaken = 0;
 }
 
 u32 G64HideHash(void) {
@@ -433,6 +609,9 @@ u32 G64HideHash(void) {
         MIX(watching[i]);
         MIX(disguise[i]);
         MIX(rawButtons[i]);
+        MIX(propLift[i]);
+        MIX(propTurn[i][0] | (u32)propTurn[i][1] << 16);
+        MIX(propTurn[i][2]);
     }
     for (i = 0; i < propCount; i++)
         MIX(propId[i]);

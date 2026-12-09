@@ -13,10 +13,14 @@
  *     late joiner hides.
  *   - Hide and Seek, "classic": a found hider watches the seeker who found them, and stays still.
  *   - Hide and Seek with one player: a line asks for 2 players, and no round starts.
- *   - Prop Hunt: the level has props; every hider looks like one; D-Down settles a hider, whose glove then stays
- *     still; a find; the next round.
+ *   - Prop Hunt: the level has props; every hider looks like one; a prop's A and B don't reach the game, but A raises
+ *     the prop and its D-pad does reach the game; with Z held the game gets no stick from it; L sets a hider, whose
+ *     glove then stays still; a find; the next round.
  *   - Tag: a touch passes "it"; the player who passed it can't get it back for 2 seconds, and can after; the round
  *     ends with the longest time as the loser; the next round starts with the next player.
+ *   - In a mod the players stay together: a player sent to a level takes the others along, and a late joiner joins
+ *     them there.
+ *   - Every level a player can be in has the 5 basic props.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: hide ROM. Without a ROM file it prints that it was skipped and exits with 0. make hide runs it. */
@@ -25,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/client/cheats.h"
 #include "../../src/client/instances.h"
 
 int G64Level(void);
@@ -33,8 +38,9 @@ int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
 const char *G64LuaShown(int player);
 unsigned int G64HideHash(void);
-unsigned int G64HideButtonless(void);
+int G64HidePropPosition(int player, float *x, float *y, float *z);
 extern unsigned short g64Buttons[16];
+extern signed char g64StickX[16], g64StickY[16];
 int G64HideIsBlind(int player);
 int G64HideNamesHidden(void);
 int G64HideWatching(int player);
@@ -118,8 +124,9 @@ static void check(int ok, const char *what) {
     failed |= !ok;
 }
 
-/* Every player walks in a square that changes every 40 frames. With settlePresses set, everyone presses D-Down for 4
-   frames of every 100. With aPresses set, everyone presses A for 4 other frames of every 100. */
+/* Every player walks in a square that changes every 40 frames. With settlePresses set, everyone presses L for 4
+   frames of every 100. With aPresses set, everyone presses A and D-Up for 4 other frames of every 100, and Z for 4
+   more. */
 static rb_input controller(int p, uint32_t f) {
     static const signed char dirs[4][2] = {{0, 60}, {60, 0}, {0, -60}, {-60, 0}};
     rb_input in;
@@ -128,9 +135,11 @@ static rb_input controller(int p, uint32_t f) {
     in.x = dirs[(f / 40 + (uint32_t)p) % 4][0];
     in.y = dirs[(f / 40 + (uint32_t)p) % 4][1];
     if (settlePresses && f % 100 >= 50 && f % 100 < 54)
-        in.buttons = 0x0400;
+        in.buttons = 0x0020;
     if (aPresses && f % 100 >= 10 && f % 100 < 14)
-        in.buttons = 0x8000;
+        in.buttons = 0x8800;
+    if (aPresses && f % 100 >= 20 && f % 100 < 24)
+        in.buttons = 0x2000;
     return in;
 }
 
@@ -349,7 +358,8 @@ static void hide_and_seek(Engine *e, const void *boot, const char *file, const c
     const uint8_t *rom = engine_rom(e, &romSize);
     char text[400];
     int p, ok, blind, names, first;
-    settlePresses = props;
+    /* The props are set with L only after the check of their buttons: a set prop doesn't move. */
+    settlePresses = 0;
     if (!start(e, boot, PLAYERS, 7u, file, hideExtra))
         return;
     run(60);
@@ -395,29 +405,39 @@ static void hide_and_seek(Engine *e, const void *boot, const char *file, const c
         printf("     props in Atlantis 1:%s\n", text);
         snprintf(text, sizeof text, "%s: %d props; %.0f hiders look like one", name, n, global(0, "testDisguised"));
         check(n >= 2 && global(0, "testDisguised") >= 1, text);
-        /* A prop walks, but the game gets none of its buttons: the A that every player presses doesn't reach it. Each
-           machine's own player is read in its own game, where its input is never a guess. */
+        /* A prop walks, but the game gets few of its buttons: the A that every player presses doesn't reach it, and
+           raises the prop. The D-pad reaches the game. With Z held the game gets no stick. Each machine's own player
+           is read in its own game, where its input is never a guess. */
         {
-            int f, q, props = 0, pressed = 0;
+            int f, q, props = 0, pressed = 0, dpad = 0, stickWithZ = 0, zFrames = 0;
+            float lift = 0;
             aPresses = 1;
             for (f = 0; f < 100; f++) {
                 run(1);
                 for (q = 0; q < PLAYERS; q++) {
-                    unsigned bare;
-                    if (!in_game(q))
+                    float x, y, z, px, py, pz;
+                    if (!in_game(q) || !G64HidePropPosition(q, &px, &py, &pz) || !G64PlayerPosition(q, &x, &y, &z))
                         continue;
-                    bare = G64HideButtonless();
-                    if ((bare >> q) & 1) {
-                        props++;
-                        pressed |= g64Buttons[q] != 0;
-                    }
+                    props++;
+                    pressed |= (g64Buttons[q] & 0xC000) != 0;
+                    dpad |= (g64Buttons[q] & 0x0800) != 0;
+                    if (py - y > lift)
+                        lift = py - y;
+                    if (g64Buttons[q] == 0 && (g64StickX[q] | g64StickY[q]) == 0)
+                        zFrames++;
+                    if (g64Buttons[q] & 0x2000)
+                        stickWithZ = 1;
                 }
             }
             aPresses = 0;
-            snprintf(text, sizeof text, "%s: a prop's A doesn't reach the game (%d prop frames, %s)", name, props,
-                     pressed ? "PRESSED" : "none");
-            check(props > 0 && !pressed, text);
+            snprintf(text, sizeof text,
+                     "%s: a prop's A doesn't reach the game (%d prop frames, %s), its D-Up does (%s), A raises it (%.0f), "
+                     "Z takes its stick (%d frames, Z %s)",
+                     name, props, pressed ? "PRESSED" : "none", dpad ? "yes" : "NO", lift, zFrames,
+                     stickWithZ ? "REACHED" : "kept");
+            check(props > 0 && !pressed && dpad && lift >= 6 && zFrames > 0 && !stickWithZ, text);
         }
+        settlePresses = 1;
     }
     ok = run_until("testRound", 2, 1500);
     snprintf(text, sizeof text,
@@ -446,7 +466,7 @@ static void hide_and_seek(Engine *e, const void *boot, const char *file, const c
               ((int)global(0, "testSeekers") & ~1) && (props || global(0, "testMovedMin") > 20.0),
           text);
     if (props) {
-        snprintf(text, sizeof text, "%s: D-Down settles hiders (%.0f), whose gloves then move at most %.2f along the ground", name,
+        snprintf(text, sizeof text, "%s: L sets hiders (%.0f), whose gloves then move at most %.2f along the ground", name,
                  global(0, "testSettled"), global(0, "testSettledDrift"));
         check(global(0, "testSettled") >= 2 && global(0, "testSettledDrift") < 10.0, text);
     }
@@ -608,6 +628,79 @@ static void tag(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
+/* In a mod the players stay together: the level select sends player 0 to Pirates 1, and the others go too. A player
+   who comes later joins them there. */
+static void together(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int n, p, busy;
+    enum { PIRATES1 = 20 };
+    settlePresses = 0;
+    if (!start(e, boot, PLAYERS, 7u, "packs-extra/tag/script.lua", ""))
+        return;
+    run(100);
+    if (g64_iclient_cheat(player[0], G64_CHEAT_SEND, 0, PIRATES1, 0) != 0)
+        check(0, "together: the level select's request is taken");
+    for (n = 0, busy = 1; n < 2000 && busy; n++) {
+        run(1);
+        busy = 0;
+        for (p = 0; p < PLAYERS; p++)
+            busy |= player[p] && (g64_iclient_cheat_busy(player[p]) || g64_iclient_moving(player[p]) ||
+                                  !g64_iclient_game(player[p]));
+    }
+    run(100);
+    snprintf(text, sizeof text, "together: player 0 sent to Pirates 1 takes the others along (levels %d %d %d, %d game)",
+             g64_ihost_level_of(host, 0), g64_ihost_level_of(host, 1), g64_ihost_level_of(host, 2),
+             g64_ihost_instances(host));
+    check(g64_ihost_level_of(host, 0) == PIRATES1 && g64_ihost_level_of(host, 1) == PIRATES1 &&
+              g64_ihost_level_of(host, 2) == PIRATES1 && g64_ihost_instances(host) == 1,
+          text);
+    join(e, boot, 3, 7u);
+    run(300);
+    snprintf(text, sizeof text, "together: a player who comes later joins them (level %d)", g64_ihost_level_of(host, 3));
+    check(g64_ihost_level_of(host, 3) == PIRATES1 && g64_ihost_instances(host) == 1, text);
+    clean("together");
+    stop(e, rom, romSize);
+}
+
+/* Every level a player can be in has the basic props, also a level without garibs or small platforms (the bosses). The
+   level is started from the power-on state and run a little, as an instance starts. */
+int G64HidePropCount(void);
+void port_game_start_level(int level);
+static void props_everywhere(Engine *e, const void *boot) {
+    static const char *const basic[] = {"signpos", "glovebu", "ballbut", "lift", "Box02"};
+    char text[400], name[16];
+    int level, k, b, fewest = 99, fewestLevel = -1, missing = 0;
+    for (level = 0; level < 43; level++) {
+        int n, found = 0;
+        EngineInput in;
+        memset(&in, 0, sizeof in);
+        engine_load(e, boot);
+        port_game_start_level(level);
+        for (k = 0; k < 30; k++)
+            engine_step(e, &in);
+        n = G64HidePropCount();
+        for (b = 0; b < (int)(sizeof basic / sizeof basic[0]); b++)
+            for (k = 0; k < n; k++)
+                if (G64HidePropName(k, name, (int)sizeof name) && strcmp(name, basic[b]) == 0) {
+                    found++;
+                    break;
+                }
+        if (found < (int)(sizeof basic / sizeof basic[0])) {
+            printf("     level %d: %d of the basic props\n", level, found);
+            missing++;
+        }
+        if (n < fewest) {
+            fewest = n;
+            fewestLevel = level;
+        }
+    }
+    snprintf(text, sizeof text, "every level has the 5 basic props (%d without); the fewest props: %d, in level %d",
+             missing, fewest, fewestLevel);
+    check(missing == 0 && fewest >= 5, text);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -636,6 +729,8 @@ int main(int argc, char **argv) {
     alone(e, boot);
     hide_and_seek(e, boot, "packs-extra/prop-hunt/script.lua", "Prop Hunt", 1);
     tag(e, boot);
+    together(e, boot);
+    props_everywhere(e, boot);
     printf("%s the extra game-mode packs keep their rules and the game the same on every machine\n",
            failed ? "FAIL" : "ok  ");
     free(boot);

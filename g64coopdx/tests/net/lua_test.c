@@ -358,7 +358,7 @@ void G64HideBoard(int line, const char *text) {
     memcpy(hideBoard[line], text, n);
     hideBoard[line][n] = 0;
 }
-static char hideLegend[4][25];
+static char hideLegend[6][25];
 static unsigned hideLegendShown;
 void G64HideLegend(int line, const char *text) {
     size_t n = strlen(text);
@@ -371,6 +371,19 @@ void G64HideLegendShow(int player, int on) {
 }
 unsigned int G64HideSeed(void) {
     return 0x12345678;
+}
+static int hideCalls;
+int G64HidePropPosition(int p, float *x, float *y, float *z) {
+    if (p != 6) {
+        return 0;
+    }
+    *x = 1;
+    *y = 52;
+    *z = 3;
+    return 1;
+}
+void G64HideCallOut(int p) {
+    hideCalls |= 1 << p;
 }
 
 int G64PlayerHealth(int p) {
@@ -928,12 +941,15 @@ int main(void) {
             "s = s .. ' ' .. (game.disguise(6, 1) and 'yes' or 'no') .. ' ' .. (game.disguise(7, 15) and 'yes' or 'no')\n"
             "game.board(1, 'FOUND {2} AT 0 05'); game.board(8, string.rep('X', 50))\n"
             "game.legend(1, 'D-UP  NEXT PROP'); game.legend(4, string.rep('Y', 30)); game.legend_show(3, true)\n"
-            "game.legend_show(5, true); game.legend_show(5, false)\n"
+            "game.legend_show(5, true); game.legend_show(5, false); game.legend(6, 'C-UP  CALL')\n"
+            "local px, py = game.prop_pos(6); s = s .. ' ' .. py .. ' ' .. (game.prop_pos(2) == nil and 'none' or 'some')\n"
+            "game.call_out(6)\n"
             "game.log(s)\n"
             "game.log((pcall(game.board, 0, 'x') or pcall(game.board, 9, 'x') or pcall(game.freeze, 16, true) or\n"
-            "          pcall(game.freeze, 0) or pcall(game.disguise, 0, 16) or pcall(game.prop_name, -1) or\n"
+            "          pcall(game.freeze, 0) or pcall(game.disguise, 0, 24) or pcall(game.prop_name, -1) or\n"
             "          pcall(game.watch, 0, 16) or pcall(game.blind, 0) or pcall(game.legend, 0, 'x') or\n"
-            "          pcall(game.legend, 5, 'x') or pcall(game.legend_show, 16, true)) and 'ALLOWED' or 'refused')\n";
+            "          pcall(game.legend, 7, 'x') or pcall(game.legend_show, 16, true) or pcall(game.call_out, 16) or\n"
+            "          pcall(game.prop_pos, -1)) and 'ALLOWED' or 'refused')\n";
         printf("calls for hide-and-seek modes\n");
         frames = 0;
         G64LuaLoad(script, (unsigned int)strlen(script));
@@ -943,7 +959,8 @@ int main(void) {
         if (!G64LuaActive() || hideFrozen != 4 || hideBlind != 2 || hideNames != 1 || hideWatch[4] != 3 ||
             hideWatch[5] != 0 || hideDisguise[6] != 2 || hideDisguise[7] != 0 ||
             strcmp(hideBoard[0], "FOUND {2} AT 0 05") != 0 || strlen(hideBoard[7]) != 40 ||
-            strcmp(hideLegend[0], "D-UP  NEXT PROP") != 0 || strlen(hideLegend[3]) != 24 || hideLegendShown != 8) {
+            strcmp(hideLegend[0], "D-UP  NEXT PROP") != 0 || strlen(hideLegend[3]) != 24 || hideLegendShown != 8 ||
+            strcmp(hideLegend[5], "C-UP  CALL") != 0 || hideCalls != 0x40) {
             printf("FAIL calls for hide-and-seek modes\n");
             failed++;
         }

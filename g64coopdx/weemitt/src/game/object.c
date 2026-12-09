@@ -443,6 +443,12 @@ void DrawActor(Actor *ptr) {
     Quat tempQ;
     f32 animTime = 0.0f;
     s32 animating;
+    /* g64coopdx: a hide-and-seek prop's glove is drawn at the prop's height, with the prop's own turn and no squash
+       (g64hide.c). Its place is game state, so it is also drawn when the glove itself is out of sight. */
+    Vec3 posePos;
+    Quat poseQ;
+    s32 posed = G64HidePose(ptr, &posePos, &poseQ);
+    s32 squashed;
 
     staticObjectMtx = ptr->staticMtx;
     if (staticObjectMtx != NULL && !calcMtx) {
@@ -452,7 +458,7 @@ void DrawActor(Actor *ptr) {
     }
     /* g64coopdx: another player's glove and ball (g64players.c) animate even out of this camera's sight. The game's
        state comes from one camera on every machine, and that player's own view must not freeze them. */
-    if (!noClip && !G64IsProxy(ptr) && !IsActorVisible(ptr)) {
+    if (!noClip && !G64IsProxy(ptr) && !posed && !IsActorVisible(ptr)) {
         return;
     }
     animating = !gamePaused && animateActors
@@ -466,10 +472,15 @@ void DrawActor(Actor *ptr) {
         return;
     }
     matrixStackCount = 0;
+    squashed = !posed && ptr->state != NULL && ptr->state->squash != 0.0f;
     if (calcMtx == TRUE || !staticObj) {
-        guTranslateF(transmat, ptr->pos.x, ptr->pos.y, ptr->pos.z);
+        if (posed) {
+            guTranslateF(transmat, posePos.x, posePos.y, posePos.z);
+        } else {
+            guTranslateF(transmat, ptr->pos.x, ptr->pos.y, ptr->pos.z);
+        }
         PushMatrix(transmat);
-        if (ptr->state != NULL && ptr->state->squash != 0.0f) {
+        if (squashed) {
             guScaleF(scalemat, ptr->state->squashXZ, ptr->state->squashY, ptr->state->squashXZ);
             QuaternionToMatrix(&ptr->state->squashQ, rotmat);
             guMtxCatF(scalemat, rotmat, scalemat);
@@ -479,7 +490,7 @@ void DrawActor(Actor *ptr) {
             QuaternionToMatrix(&tempQ, transmat);
             PushMatrix(transmat);
         }
-        QuaternionToMatrix(&ptr->rotQuat, rotmat);
+        QuaternionToMatrix(posed ? &poseQ : &ptr->rotQuat, rotmat);
         PushMatrix(rotmat);
         actorScale.x = ptr->scale.x;
         actorScale.y = ptr->scale.y;
@@ -570,7 +581,7 @@ void DrawActor(Actor *ptr) {
     if (calcMtx == TRUE || !staticObj) {
         PopMatrix();
         PopMatrix();
-        if (ptr->state != NULL && ptr->state->squash != 0.0f) {
+        if (squashed) {
             PopMatrix();
             PopMatrix();
         }

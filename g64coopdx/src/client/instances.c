@@ -804,6 +804,26 @@ static void take_exit(g64_ihost *h, const pending_exit *e) {
     }
 }
 
+/* In a game with a pack's script (a mod), the players stay together: an exit that one player takes moves every other
+   player too, from wherever they are. A player who is in the level the exit leads to already stays. */
+static void bring_along(g64_ihost *h, const pending_exit *e) {
+    int q, level = e->r.level;
+    if ((e->r.type == WORLD_EXIT || e->r.type == HUB_EXIT) && level <= HUB8)
+        level = newest_hub(h);
+    for (q = 0; q < h->players; q++) {
+        pending_exit c;
+        int s = h->where[q];
+        if (q == e->r.player || s < 0 || h->back[q].wait || !h->inst[s].used)
+            continue;
+        if (h->inst[s].start.level == level && h->inst[s].start.world == e->r.world)
+            continue;
+        c = *e;
+        c.r.player = q;
+        c.slot = s;
+        take_exit(h, &c);
+    }
+}
+
 void g64_ihost_set_colors(g64_ihost *h, int p, uint32_t glove, uint32_t ball) {
     if (p < 0 || p >= h->players || !g64_valid_color(glove) || !g64_valid_color(ball))
         return;
@@ -812,11 +832,17 @@ void g64_ihost_set_colors(g64_ihost *h, int p, uint32_t glove, uint32_t ball) {
 }
 
 int g64_ihost_add(g64_ihost *h, int p) {
-    int level = h->level;
+    int level = h->level, q;
     if (p < 0 || p >= h->players)
         return -1;
     if (h->where[p] >= 0)
         return 0;
+    /* In a mod, a player who comes later joins the others where they are. */
+    for (q = 0; q < h->players && packScriptSize > 0; q++)
+        if (q != p && h->where[q] >= 0 && h->inst[h->where[q]].used) {
+            int s = h->where[q];
+            return enter(h, p, h->inst[s].start.level, h->inst[s].start.world, -1, -1);
+        }
     /* A first level in the hub means its newest stage, as an exit to the hub does. */
     if (level <= HUB8)
         level = newest_hub(h);
@@ -891,8 +917,12 @@ void g64_ihost_tick(g64_ihost *h) {
     for (i = 0; i < h->exit_count; i++)
         if (valid_exit(h, &h->exits[i]))
             merge_progress(h, &h->exits[i].r.save);
-    for (i = 0; i < h->exit_count; i++)
+    for (i = 0; i < h->exit_count; i++) {
+        int moved = valid_exit(h, &h->exits[i]);
         take_exit(h, &h->exits[i]);
+        if (moved && packScriptSize > 0)
+            bring_along(h, &h->exits[i]);
+    }
     for (p = 0; p < h->players; p++) {
         int t;
         if (!h->back[p].wait)

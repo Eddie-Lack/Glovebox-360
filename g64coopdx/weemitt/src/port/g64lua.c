@@ -957,6 +957,8 @@ void G64HideBoard(int line, const char *text);
 void G64HideLegend(int line, const char *text);
 void G64HideLegendShow(int player, int on);
 unsigned int G64HideSeed(void);
+int G64HidePropPosition(int player, float *x, float *y, float *z);
+void G64HideCallOut(int player);
 
 /* game.seed(): the session's seed, a whole number from 0 to 4294967295, the same on every machine. */
 static int api_seed(lua_State *L) {
@@ -1000,10 +1002,10 @@ static int api_props(lua_State *L) {
     return 1;
 }
 
-/* A prop's number from a script: 0 to 15. */
+/* A prop's number from a script: 0 to 23. */
 static int prop_arg(lua_State *L, int i) {
     lua_Integer k = luaL_checkinteger(L, i);
-    luaL_argcheck(L, k >= 0 && k < 16, i, "a prop's number is 0 to 15");
+    luaL_argcheck(L, k >= 0 && k < 24, i, "a prop's number is 0 to 23");
     return (int)k;
 }
 
@@ -1041,12 +1043,31 @@ static int api_board(lua_State *L) {
     return 0;
 }
 
-/* game.legend(line, text): line 1 to 4 of a legend of controls, in the lower right corner of the players who see it.
+/* game.prop_pos(p): where player p's prop is, while p looks like a prop: the glove's place raised by the prop's
+   height. */
+static int api_prop_pos(lua_State *L) {
+    float x = 0, y = 0, z = 0;
+    if (!G64HidePropPosition(player_arg(L, 1), &x, &y, &z)) {
+        return 0;
+    }
+    lua_pushnumber(L, x);
+    lua_pushnumber(L, y);
+    lua_pushnumber(L, z);
+    return 3;
+}
+
+/* game.call_out(p): player p's prop calls out with Glover's voice, heard near the prop. */
+static int api_call_out(lua_State *L) {
+    G64HideCallOut(player_arg(L, 1));
+    return 0;
+}
+
+/* game.legend(line, text): line 1 to 6 of a legend of controls, in the lower right corner of the players who see it.
    The text is cut to 24 characters. An empty text takes the line away. */
 static int api_legend(lua_State *L) {
     lua_Integer line = luaL_checkinteger(L, 1);
     const char *s = luaL_checkstring(L, 2);
-    luaL_argcheck(L, line >= 1 && line <= 4, 1, "a legend's line is 1 to 4");
+    luaL_argcheck(L, line >= 1 && line <= 6, 1, "a legend's line is 1 to 6");
     G64HideLegend((int)line - 1, s);
     return 0;
 }
@@ -1064,6 +1085,7 @@ static const luaL_Reg hide_api[] = {{"seed", api_seed},           {"freeze", api
                                     {"prop_name", api_prop_name}, {"disguise", api_disguise},
                                     {"buttons", api_buttons},     {"board", api_board},
                                     {"legend", api_legend},       {"legend_show", api_legend_show},
+                                    {"prop_pos", api_prop_pos},   {"call_out", api_call_out},
                                     {NULL, NULL}};
 /* ---- Calls for the hunter (docs/scripts.md, "Calls for the hunter"; weemitt's g64hunter.c) */
 

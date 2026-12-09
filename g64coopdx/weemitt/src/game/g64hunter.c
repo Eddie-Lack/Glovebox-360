@@ -311,19 +311,12 @@ static s32 faces_block(Actor *a, const G64HVec *from, const G64HVec *to) {
     return 0;
 }
 
-/* 1 when no collision face of the level or of a platform lies between the two places: the faces Altitude reads. */
-static s32 line_of_sight(const Vec3 *a, const Vec3 *b) {
-    G64HVec from, to;
+/* 1 when no collision face of the level or of a platform lies between the two points: the faces Altitude reads. */
+static s32 segment_clear(const G64HVec *from, const G64HVec *to) {
     Actor *act;
     Platform *pl;
-    from.x = a->x;
-    from.y = a->y + EYE_HEIGHT;
-    from.z = a->z;
-    to.x = b->x;
-    to.y = b->y + EYE_HEIGHT;
-    to.z = b->z;
     for (act = collisionList.head.collNext; act != &collisionList.head; act = act->collNext)
-        if (faces_block(act, &from, &to))
+        if (faces_block(act, from, to))
             return 0;
     for (pl = platformList.head.next; pl != &platformList.head; pl = pl->next) {
         if (pl->flags & 0x84)
@@ -331,10 +324,35 @@ static s32 line_of_sight(const Vec3 *a, const Vec3 *b) {
         /* As Altitude does: a platform's faces follow it once a frame. */
         if (pl->lastUpdate < frameCount)
             RecalculatePlatformInfo(pl);
-        if (faces_block(&pl->actor, &from, &to))
+        if (faces_block(&pl->actor, from, to))
             return 0;
     }
     return 1;
+}
+
+/* The same between two places, each at the height of an eye. */
+static s32 line_of_sight(const Vec3 *a, const Vec3 *b) {
+    G64HVec from, to;
+    from.x = a->x;
+    from.y = a->y + EYE_HEIGHT;
+    from.z = a->z;
+    to.x = b->x;
+    to.y = b->y + EYE_HEIGHT;
+    to.z = b->z;
+    return segment_clear(&from, &to);
+}
+
+s32 G64HunterClear(const Vec3 *a, const Vec3 *b) {
+    G64HVec from, to;
+    if (!GameBeingPlayed())
+        return 0;
+    from.x = a->x;
+    from.y = a->y;
+    from.z = a->z;
+    to.x = b->x;
+    to.y = b->y;
+    to.z = b->z;
+    return segment_clear(&from, &to);
 }
 
 /* ---- Moving */
