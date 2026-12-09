@@ -60,6 +60,7 @@ no empty line, no comment, no other key.
 | `name` | 1 to 32 printable ASCII characters |
 | `level` | the level whose place the pack's level takes: 0 to 47 (weemitt's `enum Level`), with no leading zero. Left out in a pack of a script alone (below) |
 | `start` | in a pack of a script alone only, and may be left out: the level it starts in, numbered as `level` is |
+| `bosses` | `off`, and may be left out: the boss arenas play without their bosses ("Boss arenas without their bosses" below). Any other value is refused |
 
 The file is 1,024 bytes at most.
 
@@ -86,6 +87,29 @@ refused with a `start` line.
 
 The manifest is a list of keys and not JSON. A list of keys needs a parser of some twenty lines, which is easier to
 make safe for bytes from the network.
+
+### Boss arenas without their bosses
+
+A pack with `bosses=off` plays the boss arenas without their bosses and their opening scenes. The extra game modes
+where a playthrough doesn't matter have it: Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race and Shrinking World.
+Ordinary levels keep their scenes.
+
+Every machine makes the arenas from its own ROM at the session's start, as it makes the level editor's canvas. No
+machine sends them. `g64_boss_free_make` (`src/client/bossfree.h`) makes them, and the client puts them after the
+pack's parts in its ROM buffer, each from an offset that is a multiple of 8. The game loads each in place of the
+arena's own file (`G64SetBossFree` in `weemitt/src/game/g64players.c`, `LoadLandscapeFile`). A pack's own level wins
+over an arena.
+
+- The arenas: Atlantis (13), Carnival (18), Pirates (23), Prehistoric (28) and Fortress (33). `g64_boss_strip`
+  (`src/client/canvas.h`) leaves out every enemy, every cameo, and every puzzle that names an enemy or starts a cameo.
+  The other puzzles stay: the camera's settings, and Prehistoric's platform that a glove sets off.
+- Space boss 1 (38) is the canvas (`g64_canvas_strip`).
+- The control room (39) and the last space boss (40) keep their own files. The control room is a scene that plays
+  for one player. In the last boss's level the game holds every glove in place.
+- In an arena without its boss the game skips its code for the boss and the boss's health bar (`G64BossFree`). The
+  Pirates arena keeps its wall, and the Carnival arena its turntable and its camera.
+- In Atlantis's arena a puzzle on the boss's death moves the exit in. Without the boss, that exit never comes. Players
+  leave an arena with the level select or the cheats.
 
 ### `level.lev`
 

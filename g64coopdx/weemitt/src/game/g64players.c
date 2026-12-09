@@ -1480,6 +1480,33 @@ void G64SetPack(s32 level, u32 rom, u32 size) {
     g64PackSize = size;
 }
 
+/* The boss arenas without their bosses, for a pack with bosses=off (src/client/bossfree.h): for each
+   level, where its stripped file is in the ROM buffer and its size, or size 0 for the ROM's own file. The client sets
+   them before every build, as it sets the pack. A pack's own level wins over its entry here. */
+u32 g64BossFreeRom[G64_LEVELS], g64BossFreeSize[G64_LEVELS];
+
+void G64SetBossFree(s32 level, u32 rom, u32 size) {
+    s32 i;
+    if (level < 0) {
+        for (i = 0; i < G64_LEVELS; i++)
+            g64BossFreeRom[i] = g64BossFreeSize[i] = 0;
+    } else if (level < G64_LEVELS) {
+        g64BossFreeRom[level] = rom;
+        g64BossFreeSize[level] = size;
+    }
+}
+
+/* 1 when level num loads a boss arena's file without its boss. */
+s32 G64BossFreeFile(s32 num) {
+    return num >= 0 && num < G64_LEVELS && num != g64PackLevel && g64BossFreeSize[num] >= 4;
+}
+
+/* 1 when the level being played is a boss arena without its boss. The game's code for the arena must not look for
+   the boss: enemies[0] isn't there. */
+s32 G64BossFree(void) {
+    return G64BossFreeFile(gameInfo.level);
+}
+
 const char *TextureBankRange(u32 num, u32 *start, u32 *end);
 const char *ObjectBankRange(u32 num, u32 *start, u32 *end);
 

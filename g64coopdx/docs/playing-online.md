@@ -491,6 +491,9 @@ More game modes come in the release with mods, in `packs-extra/`. Each is a pack
 modes above are. Host one as you would any pack. They play in every level. Hunter 1 to 6, Horror, Garib Race, Lava
 Waves, Hot Floor and Shrinking World start in Atlantis 1.
 
+In Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race and Shrinking World the boss arenas of Atlantis, Carnival,
+Pirates, Prehistoric, Fortress and Space boss 1 have no boss and no opening scene. Leave them with the level select.
+
 ### Tethered
 
 You and the others are tied together in a chain. Stay close.
@@ -633,7 +636,7 @@ The level gets smaller every minute. The last player standing wins. Alone, survi
   starts at 100%.
 - Alone, one death ends the run. Your time and your best time of the session show. Then a new run starts at 100%.
 - The text on the screen shows the **Size** in percent, the time until it **Shrinks**, and your **Lives** or your **Time**.
-- The worlds' three levels shrink. Hubs, bosses and bonus levels play as usual.
+- The worlds' three levels shrink. Hubs and bonus levels play as usual. The boss arenas have no boss.
 
 ### Chaos
 

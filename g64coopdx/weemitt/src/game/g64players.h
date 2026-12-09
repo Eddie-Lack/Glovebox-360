@@ -329,6 +329,11 @@ extern s32 g64AnyBall;
 extern s32 g64PackLevel;
 extern u32 g64PackRom, g64PackSize;
 void G64SetPack(s32 level, u32 rom, u32 size);
+#define G64_LEVELS 48
+extern u32 g64BossFreeRom[G64_LEVELS], g64BossFreeSize[G64_LEVELS];
+void G64SetBossFree(s32 level, u32 rom, u32 size);
+s32 G64BossFreeFile(s32 num);
+s32 G64BossFree(void);
 /* A level pack's own models (g64packbanks.c): where its texture bank and its object bank are in the ROM buffer, and
    the retail banks it names by number. G64LoadPackBanks loads the pack's banks into free slots and the retail banks
    into a table on the heap when the level is the pack's (LoadLevel, game.c). G64DropPackBanks forgets the table

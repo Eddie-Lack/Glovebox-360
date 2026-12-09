@@ -474,6 +474,17 @@ int main(int argc, char **argv) {
     check(manifest("format=1\nname=A\nstart=07\n", &p) != 0, "a start level with a leading zero is refused");
     check(manifest("format=1\nname=A\nstart=\n", &p) != 0, "an empty start level is refused");
     check(manifest("format=1\nname=A\nstart=1\nstart=2\n", &p) != 0, "start twice is refused");
+    check(manifest("format=1\nname=A\n", &p) == 0 && p.bossesOff == 0, "without bosses=, the bosses stay");
+    check(manifest("format=1\nname=A\nbosses=off\n", &p) == 0 && p.bossesOff == 1, "bosses=off");
+    check(manifest("format=1\nname=A\nstart=13\nbosses=off\n", &p) == 0 && p.bossesOff == 1 && p.start == 13,
+          "bosses=off with a start level");
+    check(manifest("format=1\nname=A\nlevel=13\nbosses=off\n", &p) == 0 && p.bossesOff == 1 && p.level == 13,
+          "bosses=off with a level of the pack's own");
+    check(manifest("format=1\nname=A\nbosses=on\n", &p) != 0, "bosses=on is refused");
+    check(manifest("format=1\nname=A\nbosses=\n", &p) != 0, "an empty bosses= is refused");
+    check(manifest("format=1\nname=A\nbosses=OFF\n", &p) != 0, "bosses=OFF is refused");
+    check(manifest("format=1\nname=A\nbosses=offf\n", &p) != 0, "bosses=offf is refused");
+    check(manifest("format=1\nname=A\nbosses=off\nbosses=off\n", &p) != 0, "bosses twice is refused");
     check(manifest("format=1\nlevel=1\n", &p) != 0, "a missing name is refused");
     check(manifest("name=A\nlevel=1\n", &p) != 0, "a missing format is refused");
     check(manifest("format=1\nname=A\nname=B\nlevel=1\n", &p) != 0, "a key twice is refused");

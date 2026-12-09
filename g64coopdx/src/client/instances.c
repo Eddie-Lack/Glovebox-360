@@ -245,6 +245,21 @@ static unsigned packTexRom, packTexSize, packObjRom, packObjSize;
 static unsigned packRetailTex[4], packRetailObj[4];
 static int packNumRetailTex, packNumRetailObj, packRetailFirst;
 
+/* The boss arenas without their bosses (bossfree.h; weemitt's G64SetBossFree): each level's file in the ROM buffer,
+   or size 0. */
+void G64SetBossFree(int level, unsigned rom, unsigned size);
+static unsigned bossFreeRom[G64_NUM_LEVELS], bossFreeSize[G64_NUM_LEVELS];
+
+void g64_instances_boss_free(int level, unsigned rom, unsigned size) {
+    if (level < 0) {
+        memset(bossFreeRom, 0, sizeof bossFreeRom);
+        memset(bossFreeSize, 0, sizeof bossFreeSize);
+    } else if (level < G64_NUM_LEVELS) {
+        bossFreeRom[level] = rom;
+        bossFreeSize[level] = size;
+    }
+}
+
 void g64_instances_pack(int level, unsigned rom, unsigned size) {
     packLevel = size ? level : -1;
     packRom = rom;
@@ -304,6 +319,10 @@ static void build_setup(void *ctx) {
     /* The extra game modes: the session's seed for scripts (game.seed, weemitt's g64chaos.c). */
     G64ChaosSetSeed(canvasSeed);
     G64SetPack(packLevel, packRom, packSize);
+    G64SetBossFree(-1, 0, 0);
+    for (p = 0; p < G64_NUM_LEVELS; p++)
+        if (bossFreeSize[p])
+            G64SetBossFree(p, bossFreeRom[p], bossFreeSize[p]);
     G64SetPackScript(packScriptRom, packScriptSize);
     G64SetPackModels(packTexRom, packTexSize, packObjRom, packObjSize);
     G64SetPackRetail(packRetailFirst, packRetailTex, packNumRetailTex, packRetailObj, packNumRetailObj);

@@ -2,7 +2,8 @@
  * (src/client/canvas.c). The input is a count of objects, the objects' fields, and a level file. The writer must fail
  * or give a file that passes the structure check, whose first word is its size. A level without objects must come
  * back with the same bytes. The canvas's strip must fail or give such a file too, no larger than the input, which a
- * second strip leaves as it is.
+ * second strip leaves as it is. The boss arenas' strip (g64_boss_strip) must fail or give such a file too, with no
+ * enemy and no cameo in it, which a second strip leaves as it is.
  *
  * Build and run: make fuzz (clang with -fsanitize=fuzzer). */
 #include <stddef.h>
@@ -34,6 +35,14 @@ static int tokens(uint16_t what, const float pos[3], float yaw, uint8_t *out, in
     out[20] = 0, out[21] = (uint8_t)((what >> 2) & 3);
     out[22] = out[23] = 0;
     return 24;
+}
+
+/* A token of an enemy or a cameo in a file that the boss strip made. */
+static void no_boss(void *user, size_t offset, int token) {
+    (void)user;
+    (void)offset;
+    if (token == 131 || token == 170)
+        __builtin_trap();
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -104,6 +113,24 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             ((size_t)out[0] << 24 | (size_t)out[1] << 16 | (size_t)out[2] << 8 | out[3]) != n)
             __builtin_trap();
         if (g64_canvas_strip(out, n, &again, &m, &dropped) != NULL || dropped != 0 || m != n ||
+            memcmp(again, out, n) != 0)
+            __builtin_trap();
+        free(again);
+    }
+    free(out);
+    out = NULL;
+    why = g64_boss_strip(file, size, &out, &n, &changes);
+    if (why) {
+        if (out)
+            __builtin_trap();
+    } else {
+        uint8_t *again = NULL;
+        size_t m = 0;
+        int dropped = -1;
+        if (!out || n > size || g64_lev_check(out, n, no_boss, NULL, &at) != NULL ||
+            ((size_t)out[0] << 24 | (size_t)out[1] << 16 | (size_t)out[2] << 8 | out[3]) != n)
+            __builtin_trap();
+        if (g64_boss_strip(out, n, &again, &m, &dropped) != NULL || dropped != 0 || m != n ||
             memcmp(again, out, n) != 0)
             __builtin_trap();
         free(again);

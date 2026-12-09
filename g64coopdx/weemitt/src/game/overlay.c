@@ -1029,8 +1029,9 @@ void PrintStats(void) {
     sprintf(stats[LIVES_STATS].text->str, "%2d", MAX(G64HudLives(), 0));
     stats[LIVES_STATS].text->str[strlen(stats[LIVES_STATS].text->str)] = '*';
     stats[LIVES_STATS].text->str[strlen(stats[LIVES_STATS].text->str) + 1] = 0;
-    if (gameInfo.level == ATLANTISBOSS || gameInfo.level == CARNIVALBOSS || gameInfo.level == PIRATESBOSS || gameInfo.level == SPACEBOSS3
-        || gameInfo.level == PREHISTORICBOSS) {
+    /* g64coopdx: an arena without its boss (G64BossFree) has no health bar: enemies[0] isn't there. */
+    if ((gameInfo.level == ATLANTISBOSS || gameInfo.level == CARNIVALBOSS || gameInfo.level == PIRATESBOSS || gameInfo.level == SPACEBOSS3
+        || gameInfo.level == PREHISTORICBOSS) && !G64BossFree()) {
         for (x = 0; x < enemies[0].actor.state->hits; x++) {
             bossHealthOL[x].x = x * 32 + 44;
             PrintOverlay(&bossHealthOL[x]);

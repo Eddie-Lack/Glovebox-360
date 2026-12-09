@@ -30,6 +30,7 @@ static uint32_t now_ms(void) {
 #include "../rollback/rollback.h"
 #include "../session/session.h"
 #include "bankranges.h"
+#include "bossfree.h"
 #include "canvas.h"
 #include "cheats.h"
 #include "scale.h"
@@ -2030,6 +2031,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
        game reads its ROM from there: the level's loader then finds the file as it finds the ROM's. The host has
        checked that every player has the same pack. */
     g64_instances_pack(-1, 0, 0);
+    g64_instances_boss_free(-1, 0, 0);
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_canvas(netplay_canvas() || canvas_song(), g64_session_seed(session));
@@ -2066,15 +2068,41 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
         return -1;
     if (pack.manifest) {
         g64_pack_layout l;
+        g64_boss_free arenas;
+        size_t arenasAt;
+        int i;
         g64_pack_layout_of(&pack, baseRomSize, &l);
+        memset(&arenas, 0, sizeof arenas);
+        if (pack.bossesOff) {
+            /* bosses=off: the boss arenas without their bosses, from this machine's own ROM, after the pack's parts.
+               No machine sends them: every machine makes the same from the same ROM. */
+            const char *why = g64_boss_free_make(baseRom, baseRomSize, pack.lev ? pack.level : -1, &arenas);
+            if (why) {
+                snprintf(err, errSize, "the boss arenas couldn't be made: %s", why);
+                return -1;
+            }
+        }
+        arenasAt = (l.size + 7) & ~(size_t)7;
         free(packRom);
-        packRom = malloc(l.size);
+        packRom = malloc(arenas.count ? arenasAt + arenas.dataSize : l.size);
         if (!packRom) {
+            g64_boss_free_release(&arenas);
             snprintf(err, errSize, "out of memory");
             return -1;
         }
         memcpy(packRom, baseRom, baseRomSize);
         g64_pack_layout_fill(&pack, &l, packRom);
+        if (arenas.count) {
+            memset(packRom + l.size, 0, arenasAt - l.size);
+            memcpy(packRom + arenasAt, arenas.data, arenas.dataSize);
+            for (i = 0; i < arenas.count; i++)
+                g64_instances_boss_free(arenas.level[i], (unsigned)(arenasAt + arenas.at[i]),
+                                        (unsigned)arenas.size[i]);
+            plog_printf("g64coopdx: the level pack has bosses=off: %d boss arenas without their bosses",
+                        arenas.count);
+            l.size = arenasAt + arenas.dataSize;
+            g64_boss_free_release(&arenas);
+        }
         if (l.texSize) {
             /* The game loads the pack's own banks in the pack's level (weemitt's g64packbanks.c). */
             g64_instances_pack_models((unsigned)l.texAt, (unsigned)l.texSize, (unsigned)l.objAt, (unsigned)l.objSize);
@@ -4368,6 +4396,7 @@ static void game_end(int lobby) {
     soundMoved = 0;
     soundVolumes[0] = soundVolumes[1] = soundVolumes[2] = -1;
     g64_instances_pack(-1, 0, 0);
+    g64_instances_boss_free(-1, 0, 0);
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_any_ball(0);

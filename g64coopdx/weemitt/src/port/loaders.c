@@ -235,6 +235,9 @@ void *LoadLandscapeFile(s32 num) {
        buffer, and starts with its size as a ROM's level file does. The client has checked that size. */
     if (g64PackLevel == num && g64PackSize >= 4) {
         rom = g64PackRom;
+    } else if (G64BossFreeFile(num)) {
+        /* A boss arena without its boss (G64SetBossFree), also after the ROM's own bytes. */
+        rom = g64BossFreeRom[num];
     } else {
         rom = file_offset(PORT_ROM_ADDR(landscapeFilesRomStart), PORT_ROM_ADDR(landscapeFilesRomEnd), num, "LEV");
     }
@@ -244,6 +247,9 @@ void *LoadLandscapeFile(s32 num) {
     port_dma(word, rom, 4);
     size = port_be32(word);
     if (g64PackLevel == num && g64PackSize >= 4 && size != g64PackSize) {
+        return NULL;
+    }
+    if (G64BossFreeFile(num) && size != g64BossFreeSize[num]) {
         return NULL;
     }
     buf = JallocAlloc(DMAGetSize(rom, rom + size), 1, "LandData");

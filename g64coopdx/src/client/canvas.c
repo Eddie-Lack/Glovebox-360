@@ -101,7 +101,26 @@ static void putbe32(uint8_t *p, uint32_t v) {
     p[3] = (uint8_t)v;
 }
 
-const char *g64_canvas_strip(const uint8_t *lev, size_t n, uint8_t **out, size_t *outSize, int *dropped) {
+static int be16(const uint8_t *lev, const tok *t) { return t->size >= 4 ? lev[t->at + 2] << 8 | lev[t->at + 3] : -1; }
+
+/* A puzzle condition or action that names an enemy or starts a scene. The first word of the token's data is the
+   condition's type plus 9 or the action's type plus 45 (parse.c). */
+static int names_boss(const uint8_t *lev, const tok *t) {
+    int id = be16(lev, t);
+    if (t->token == T_CONDITION)
+        /* NME_ON, NME_JUST_ON, NME_TOUCHING, NME_JUST_TOUCHED, CONFINED, JUST_CONFINED and NME_DEAD. */
+        return id == 19 || id == 20 || id == 25 || id == 26 || id == 31 || id == 32 || id == 33;
+    if (t->token == T_ACTION)
+        /* ADD_NME, NME_GOTO_ACTION and START_CAMEO. */
+        return id == 60 || id == 67 || id == 81;
+    return 0;
+}
+
+/* The rules: the canvas's (every puzzle, and the platforms with tags 1 to 3) or a boss arena's (the puzzles that
+   name an enemy or start a scene). */
+enum { RULE_CANVAS, RULE_BOSS };
+
+static const char *strip(const uint8_t *lev, size_t n, int rule, uint8_t **out, size_t *outSize, int *dropped) {
     toks w;
     size_t i, j, at, first, end, size;
     const char *why;
@@ -131,7 +150,8 @@ const char *g64_canvas_strip(const uint8_t *lev, size_t n, uint8_t **out, size_t
     }
     first = w.t[0].at;
     end = w.t[w.count - 1].at;
-    /* What the boss is made of: its enemies, the puzzle and the scene, and the platforms with tags 1 to 3. */
+    /* What the boss is made of: its enemies, the puzzles and the scenes, and on the canvas the platforms with tags 1
+       to 3. */
     for (i = 0; i + 1 < w.count; i++) {
         int t = w.t[i].token;
         if (t == T_ENEMY) {
@@ -139,14 +159,19 @@ const char *g64_canvas_strip(const uint8_t *lev, size_t n, uint8_t **out, size_t
             for (j = i + 1; j + 1 < w.count && enemys_own(w.t[j].token); j++)
                 w.t[j].drop = 1;
         } else if (t == T_PUZZLE) {
-            w.t[i].drop = 1;
+            int boss = rule == RULE_CANVAS;
             for (j = i + 1; j + 1 < w.count && puzzles_own(w.t[j].token); j++)
-                w.t[j].drop = 1;
+                boss |= names_boss(lev, &w.t[j]);
+            if (boss) {
+                w.t[i].drop = 1;
+                for (j = i + 1; j + 1 < w.count && puzzles_own(w.t[j].token); j++)
+                    w.t[j].drop = 1;
+            }
         } else if (t == T_CAMEO) {
             w.t[i].drop = 1;
             for (j = i + 1; j + 1 < w.count && cameos_own(w.t[j].token); j++)
                 w.t[j].drop = 1;
-        } else if (t == T_PLATFORM) {
+        } else if (t == T_PLATFORM && rule == RULE_CANVAS) {
             int tagged = 0;
             for (j = i + 1; j + 1 < w.count && !makes_platform(w.t[j].token); j++)
                 if (w.t[j].token == T_TAG && w.t[j].size >= 4) {
@@ -200,4 +225,12 @@ const char *g64_canvas_strip(const uint8_t *lev, size_t n, uint8_t **out, size_t
     if (dropped)
         *dropped = count;
     return NULL;
+}
+
+const char *g64_canvas_strip(const uint8_t *lev, size_t n, uint8_t **out, size_t *outSize, int *dropped) {
+    return strip(lev, n, RULE_CANVAS, out, outSize, dropped);
+}
+
+const char *g64_boss_strip(const uint8_t *lev, size_t n, uint8_t **out, size_t *outSize, int *dropped) {
+    return strip(lev, n, RULE_BOSS, out, outSize, dropped);
 }

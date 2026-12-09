@@ -1,3 +1,4 @@
 format=1
 name=Garib Race
 start=10
+bosses=off

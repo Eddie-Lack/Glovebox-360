@@ -12,8 +12,10 @@
  * and the Forge saves a canvas level from it. It is made from the ROM's data: a pack saved from it stays on the
  * machine that saved it (pack.h, g64_pack_rom_derived).
  *
- * Pure functions: no game, no network, no clock. tests/rom/forge.c plays the canvas, and tests/fuzz/forgelev_fuzz.c
- * feeds g64_canvas_strip random bytes. */
+ * The same file strips the boss arenas for a pack with bosses=off (g64_boss_strip, bossfree.h).
+ *
+ * Pure functions: no game, no network, no clock. tests/rom/forge.c plays the canvas, tests/rom/hide.c the arenas, and
+ * tests/fuzz/forgelev_fuzz.c feeds g64_canvas_strip and g64_boss_strip random bytes. */
 #ifndef G64_CANVAS_H
 #define G64_CANVAS_H
 
@@ -42,5 +44,15 @@ static inline const char *g64_canvas_level(const uint8_t *rom, size_t romSize, u
     why = g64_pack_level_from_rom(rom, romSize, G64_CANVAS_LEVEL, &at, &n);
     return why ? why : g64_canvas_strip(rom + at, n, out, outSize, NULL);
 }
+
+/* A boss arena's file without its boss, for a pack with bosses=off (bossfree.h). These tokens are left out:
+ *   - every enemy with its instructions (in the arenas, the boss, its helpers and the evil glove of its scene);
+ *   - every cameo (a scene) with its instructions;
+ *   - every puzzle with a condition on an enemy (NME_ON, NME_JUST_ON, NME_TOUCHING, NME_JUST_TOUCHED, CONFINED,
+ *     JUST_CONFINED, NME_DEAD) or an action that adds an enemy, sends one to an instruction, or starts a cameo, with
+ *     all its conditions and actions. Other puzzles stay, such as the camera's and Prehistoric's platform that a glove
+ *     sets off.
+ * The rest stays: the floor, the walls, the platforms, the exits and the scenery. Returns as g64_canvas_strip. */
+const char *g64_boss_strip(const uint8_t *lev, size_t n, uint8_t **out, size_t *outSize, int *dropped);
 
 #endif

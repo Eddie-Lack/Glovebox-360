@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/client/canvas.h"
 #include "../../src/client/forgelev.h"
 #include "../../src/client/levcheck.h"
 
@@ -112,6 +113,27 @@ static void make_level(void) {
     lev[3] = (uint8_t)levSize;
 }
 
+/* The made-up level with a boss arena's parts before its end token: a puzzle that waits for an enemy's death, a
+   puzzle that only sets the camera, a puzzle that starts a cameo, and the cameo with an instruction. */
+static void make_boss_level(void) {
+    make_level();
+    levSize -= 2;
+    /* NME_DEAD (24 + 9) of enemy 1, then START_MOVE (0 + 45). */
+    b16(4), b16(7), b16(1), b16(149), b16(33), b16(1), b16(1);
+    b16(150), b16(45), bf(10), b16(0), b16(0), b16(0), b16(4);
+    /* SET_CAM_DIST (20 + 45). */
+    b16(4), b16(150), b16(65), bf(150), b16(0), b16(0), b16(0), b16(0);
+    /* START_CAMEO (36 + 45). */
+    b16(4), b16(7), b16(1), b16(150), b16(81), b16(0), b16(0), b16(0), b16(0), b16(0), b16(0);
+    /* A cameo with a ROTATE_ACTOR instruction. */
+    b16(170), b16(171), b16(3), b16(-1), bf(8), b16(40), b16(2);
+    b16(0x7D00);
+    lev[0] = (uint8_t)(levSize >> 24);
+    lev[1] = (uint8_t)(levSize >> 16);
+    lev[2] = (uint8_t)(levSize >> 8);
+    lev[3] = (uint8_t)levSize;
+}
+
 static G64ForgeObject object(int kind, size_t fileAt, int state, float x, float y, float z) {
     G64ForgeObject o;
     memset(&o, 0, sizeof o);
@@ -197,6 +219,16 @@ static void write_seeds(const char *prefix) {
         fwrite(lev, 1, levSize, f);
         fclose(f);
     }
+    /* The boss arena's parts, for both strips. */
+    make_boss_level();
+    snprintf(path, sizeof path, "%s-2", prefix);
+    f = fopen(path, "wb");
+    if (f) {
+        fputc(0, f);
+        fwrite(lev, 1, levSize, f);
+        fclose(f);
+    }
+    make_level();
 }
 
 int main(int argc, char **argv) {
@@ -371,6 +403,35 @@ int main(int argc, char **argv) {
     for (i = 0; name[i]; i++)
         ok &= (name[i] >= 'a' && name[i] <= 'z') || (name[i] >= '0' && name[i] <= '9');
     check(ok, "a pack's folder name holds lower-case letters, digits and single dashes only");
+
+    /* The boss arenas' strip (canvas.h). */
+    make_boss_level();
+    check(g64_lev_check(lev, levSize, NULL, NULL, &at) == NULL, "the made-up boss arena passes the structure check");
+    why = g64_boss_strip(lev, levSize, &out, &n, &changes);
+    ok = !why && g64_lev_check(out, n, NULL, NULL, &at) == NULL;
+    ok = ok && count_of(out, n, 131) == 0 && count_of(out, n, 132) == 0 && count_of(out, n, 154) == 0;
+    check(ok, "the boss strip leaves out every enemy with its instructions");
+    ok = ok && count_of(out, n, 170) == 0 && count_of(out, n, 171) == 0;
+    check(ok, "the boss strip leaves out the cameo with its instruction");
+    ok = ok && count_of(out, n, 4) == 1 && count_of(out, n, 149) == 0 && count_of(out, n, 150) == 1 &&
+         count_of(out, n, 7) == 0;
+    for (i = 0; ok && i < seenCount; i++)
+        if (seen[i] == 150)
+            ok = out[seenAt[i] + 2] == 0 && out[seenAt[i] + 3] == 65;
+    check(ok, "the boss strip leaves out the puzzles on an enemy and the one that starts the cameo, and keeps the "
+              "camera's");
+    ok = ok && count_of(out, n, 98) == 3 && count_of(out, n, 133) == 1 && count_of(out, n, 134) == 2 &&
+         count_of(out, n, 135) == 1 && count_of(out, n, 166) == 1;
+    check(ok, "the boss strip keeps the platforms, garibs and pick-ups");
+    ok = ok && (size_t)(out[0] << 24 | out[1] << 16 | out[2] << 8 | out[3]) == n &&
+         changes == 3 + 4 + 4 + 3 + 2;
+    /* The two enemies (3 and 4 tokens), the two puzzles (4 and 3) and the cameo (2). */
+    check(ok, "the stripped file's first word is its size, and the count of tokens left out is right");
+    free(out);
+    out = NULL;
+    why = g64_canvas_strip(lev, levSize, &out, &n, &changes);
+    check(!why && count_of(out, n, 4) == 0 && count_of(out, n, 150) == 0, "the canvas's strip leaves out every puzzle");
+    free(out);
     printf("%s the Forge's level writer\n", failures ? "FAIL" : "ok  ");
     return failures != 0;
 }

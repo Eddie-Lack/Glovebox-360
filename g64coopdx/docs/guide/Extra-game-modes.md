@@ -55,6 +55,14 @@ Every mode plays in every level, but some only do something in some levels
 
 Hide and Seek, Prop Hunt, Tag and Tethered need at least 2 players
 
+## No bosses!
+
+In Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race and Shrinking World the boss arenas have no boss and no opening scene
+
+- Atlantis, Carnival, Pirates, Prehistoric, Fortress and Space boss 1
+- The control room and the last space boss stay as they are
+- Leave an arena with the level select
+
 ## Tethered
 
 You're all tied together in a chain. Stay close.
@@ -188,7 +196,7 @@ Every minute the level gets smaller. The last player standing wins. Alone, survi
 - Alone, one death ends the run. Your time and your best time show. Then a new run starts at 100%
 - The screen shows the `Size`, the time until it `Shrinks`, and your `Lives` or your `Time`
 
-The worlds' three levels shrink. Hubs, bosses and bonus levels play as usual.
+The worlds' three levels shrink. Hubs and bonus levels play as usual. The boss arenas have no boss.
 
 ## Chaos
 

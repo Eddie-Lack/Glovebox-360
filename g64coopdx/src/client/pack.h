@@ -10,6 +10,8 @@
  *                 level=N        the level whose place the pack's level takes (weemitt's enum Level, 0 to 47).
  *                                A pack without it is a script alone: no level.lev and no models.bin, and a
  *                                script.lua that plays in the game's own levels. Its level is -1.
+ *                 bosses=off     the boss arenas play without their bosses and their opening scenes (canvas.h,
+ *                                g64_boss_free_make). Any other value is refused.
  *   level.lev   the level, in the game's own format, as Glovebox writes it. It starts with its size (u32, big-endian).
  *               Only a pack with level= has one.
  *   script.lua  a script, as Lua source text (weemitt/src/port/g64lua.c). A pack may have none.
@@ -49,6 +51,7 @@ typedef struct {
     char name[G64_PACK_NAME + 1];
     int level;
     int start; /* start=: the level a pack of a script alone starts in, or -1 for the host's choice */
+    int bossesOff; /* bosses=off: 1 when the boss arenas play without their bosses (canvas.h, g64_boss_free_make) */
     uint8_t id[G64_PACK_ID];
     uint8_t *manifest; /* pack.txt's bytes as they were read, owned by the pack: the id is made from them */
     size_t manifestSize;

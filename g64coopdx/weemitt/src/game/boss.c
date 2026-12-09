@@ -174,11 +174,21 @@ static s32 prehistHit;
 static s32 prehistHardHit;
 static s32 hitFlagAnswered;
 
+static void CarnivalBossPlayers(void);
+
 void DoBoss(void) {
     char buf[8];
     f32 flash;
 
-    if (!gamePaused) {
+    if (!gamePaused && G64BossFree()) {
+        /* g64coopdx: an arena without its boss keeps only the parts that don't look at the boss: the Pirates arena's
+           wall and the Carnival arena's turntable and camera. */
+        if (gameInfo.level == PIRATESBOSS) {
+            DoPiratesBoss();
+        } else if (gameInfo.level == CARNIVALBOSS) {
+            CarnivalBossPlayers();
+        }
+    } else if (!gamePaused) {
         switch (gameInfo.level) {
             case SPACEBOSS_TWEEN:
                 DoControlRoom();
@@ -357,6 +367,9 @@ void DoPiratesBoss(void) {
             PiratesArenaWall(&G64SlotBall(i)->pos);
         }
     }
+    if (G64BossFree()) {
+        return;
+    }
     if (enemies[0].actor.active != 1) {
         platform = TagToFirstPlatform(1);
         /* scratch counts the original frames since the boss died. */
@@ -422,6 +435,19 @@ static void CarnivalBossPlayer(void) {
         cameraInfo.orbiting = 1;
         cameraInfo.orbitAngle = atan2(hand.pos.x, hand.pos.z);
         cameraInfo.orbitSpeed = 1.3f;
+    }
+}
+
+/* g64coopdx: CarnivalBossPlayer for every player, in an arena without its boss (G64BossFree). */
+static void CarnivalBossPlayers(void) {
+    s32 p;
+
+    CarnivalBossPlayer();
+    for (p = 1; p < G64SlotCount(); p++) {
+        if (G64HazardBegin(p)) {
+            CarnivalBossPlayer();
+            G64HazardEnd(p);
+        }
     }
 }
 

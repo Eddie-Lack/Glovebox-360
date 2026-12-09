@@ -59,6 +59,13 @@ static int manifest_line(const char *line, size_t len, g64_pack *out, unsigned *
         *seen |= 4;
         return 0;
     }
+    if (len > 7 && memcmp(line, "bosses=", 7) == 0) {
+        if ((*seen & 16) || len != 10 || memcmp(line + 7, "off", 3) != 0)
+            return -1;
+        out->bossesOff = 1;
+        *seen |= 16;
+        return 0;
+    }
     if (len > 6 && memcmp(line, "start=", 6) == 0) {
         if ((*seen & 8) || manifest_number(line + 6, len - 6, &out->start) != 0)
             return -1;
@@ -98,6 +105,7 @@ int g64_pack_parse_manifest(const uint8_t *d, size_t n, g64_pack *out) {
     memcpy(out->name, p.name, sizeof out->name);
     out->level = (seen & 4) ? p.level : -1;
     out->start = (seen & 8) ? p.start : -1;
+    out->bossesOff = (seen & 16) != 0;
     return 0;
 }
 

@@ -20,6 +20,9 @@
  *     ends with the longest time as the loser; the next round starts with the next player.
  *   - In a mod the players stay together: a player sent to a level takes the others along, and a late joiner joins
  *     them there.
+ *   - A pack with bosses=off (Prop Hunt's): every boss arena of bossfree.h, from the start level and through the level
+ *     select, with three players and a late joiner, has no boss enemy and plays no cameo. Without it, the arena has
+ *     its boss and its scene.
  *   - Every level a player can be in has the 5 basic props.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
@@ -29,8 +32,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/client/bossfree.h"
 #include "../../src/client/cheats.h"
 #include "../../src/client/instances.h"
+#include "../../src/client/pack.h"
 #include "../../weemitt/src/port/soundtable.h"
 
 int G64Level(void);
@@ -74,6 +79,8 @@ static g64_ihost *host;
 static g64_iclient *player[PLAYERS];
 static int ids[PLAYERS];
 static int failed, settlePresses, aPresses, bHeld;
+/* The level every game starts in, and whether the boss arenas are without their bosses (a pack with bosses=off). */
+static int startLevel = ATLANTIS1, bossesOff;
 
 static uint32_t rnd(void) {
     rng ^= rng << 13;
@@ -178,28 +185,48 @@ static int start(Engine *e, const void *boot, int players, unsigned members, con
     fseek(f, 0, SEEK_END);
     n = ftell(f);
     fseek(f, 0, SEEK_SET);
-    withScript = malloc(romSize + (size_t)n + extraSize);
-    if (!withScript || fread(withScript + romSize, 1, (size_t)n, f) != (size_t)n) {
+    {
+        /* With bosses=off the boss arenas go after the script, as the client puts them (netplay.c). */
+        g64_boss_free arenas;
+        size_t end = romSize + (size_t)n + extraSize, at = (end + 7) & ~(size_t)7;
+        memset(&arenas, 0, sizeof arenas);
+        if (bossesOff && g64_boss_free_make(rom, romSize, -1, &arenas) != NULL) {
+            fclose(f);
+            check(0, "the boss arenas are made");
+            return 0;
+        }
+        withScript = calloc(1, arenas.count ? at + arenas.dataSize : end);
+        if (!withScript || fread(withScript + romSize, 1, (size_t)n, f) != (size_t)n) {
+            fclose(f);
+            g64_boss_free_release(&arenas);
+            check(0, "the pack's script is read");
+            return 0;
+        }
         fclose(f);
-        check(0, "the pack's script is read");
-        return 0;
+        memcpy(withScript, rom, romSize);
+        memcpy(withScript + romSize + n, extra, extraSize);
+        g64_instances_boss_free(-1, 0, 0);
+        for (p = 0; p < arenas.count; p++)
+            g64_instances_boss_free(arenas.level[p], (unsigned)(at + arenas.at[p]), (unsigned)arenas.size[p]);
+        if (arenas.count) {
+            memcpy(withScript + at, arenas.data, arenas.dataSize);
+            end = at + arenas.dataSize;
+        }
+        g64_boss_free_release(&arenas);
+        engine_set_rom(e, withScript, end);
     }
-    fclose(f);
-    memcpy(withScript, rom, romSize);
-    memcpy(withScript + romSize + n, extra, extraSize);
-    engine_set_rom(e, withScript, romSize + (size_t)n + extraSize);
     g64_instances_pack_script((unsigned)romSize, (unsigned)((size_t)n + extraSize));
     /* The session's seed, as the client gives it to every game (netplay.c). */
     g64_instances_canvas(0, SEED);
     memset(none, 0, sizeof none);
     count = 0;
     now = 0;
-    host = g64_ihost_new_with(e, boot, players, members, none, ATLANTIS1, DEADLINE, host_send, NULL);
+    host = g64_ihost_new_with(e, boot, players, members, none, startLevel, DEADLINE, host_send, NULL);
     for (p = 0; p < PLAYERS; p++) {
         ids[p] = p;
         player[p] = NULL;
         if (p < players && ((members >> p) & 1)) {
-            player[p] = g64_iclient_new_with(e, boot, players, members, none, p, ATLANTIS1, WINDOW, DEADLINE,
+            player[p] = g64_iclient_new_with(e, boot, players, members, none, p, startLevel, WINDOW, DEADLINE,
                                              player_send, &ids[p]);
             ok &= player[p] != NULL;
         }
@@ -211,7 +238,7 @@ static int start(Engine *e, const void *boot, int players, unsigned members, con
 static void join(Engine *e, const void *boot, int p, unsigned members) {
     uint32_t none[16][2];
     memset(none, 0, sizeof none);
-    player[p] = g64_iclient_new_with(e, boot, PLAYERS, members, none, p, ATLANTIS1, WINDOW, DEADLINE, player_send,
+    player[p] = g64_iclient_new_with(e, boot, PLAYERS, members, none, p, startLevel, WINDOW, DEADLINE, player_send,
                                      &ids[p]);
 }
 
@@ -223,6 +250,7 @@ static void stop(Engine *e, const uint8_t *rom, unsigned long romSize) {
     }
     g64_ihost_free(host);
     g64_instances_pack_script(0, 0);
+    g64_instances_boss_free(-1, 0, 0);
     g64_instances_canvas(0, 0);
     engine_set_rom(e, rom, romSize);
     free(withScript);
@@ -683,6 +711,120 @@ static void together(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
+/* ---- Boss arenas without their bosses (bossfree.h) */
+
+int G64EnemyInfo(int i, float *x, float *y, float *z);
+int G64CameoPlayer(void);
+
+/* The active enemies of the bosses' types (32 to 42 and 56) in machine p's game, or -1 without a game. */
+static int boss_enemies(int p) {
+    int i, t, n = 0;
+    float x, y, z;
+    if (!in_game(p))
+        return -1;
+    for (i = 0; i < 64; i++) {
+        t = G64EnemyInfo(i, &x, &y, &z) - 1;
+        n += (t >= 32 && t <= 42) || t == 56;
+    }
+    return n;
+}
+
+/* Runs frames frames. Returns the most boss enemies any machine had, and adds the frames where a cameo played on any
+   machine to *cameo. */
+static int run_watched(int frames, int *cameo) {
+    int p, most = 0, n, played;
+    while (frames-- > 0) {
+        run(1);
+        for (p = played = 0; p < PLAYERS; p++) {
+            if (!player[p] || (p > 0 && now % 10 != 0))
+                continue;
+            n = boss_enemies(p);
+            most = n > most ? n : most;
+            played |= n >= 0 && G64CameoPlayer() >= 0;
+        }
+        *cameo += played;
+    }
+    return most;
+}
+
+/* Sends player 0 to a level through the level select. The others go along. Returns 1 when every player is there. */
+static int send_all(int level) {
+    int n, p, busy;
+    if (g64_iclient_cheat(player[0], G64_CHEAT_SEND, 0, level, 0) != 0)
+        return 0;
+    for (n = 0, busy = 1; n < 2000 && busy; n++) {
+        run(1);
+        busy = 0;
+        for (p = 0; p < PLAYERS; p++)
+            busy |= player[p] && (g64_iclient_cheat_busy(player[p]) || g64_iclient_moving(player[p]) ||
+                                  !g64_iclient_game(player[p]));
+    }
+    for (p = 0; p < PLAYERS; p++)
+        if (player[p] && g64_ihost_level_of(host, p) != level)
+            return 0;
+    return !busy;
+}
+
+/* Prop Hunt's pack.txt has bosses=off. Three players start in the Atlantis boss's arena, the level select takes them
+   through the other arenas, and a fourth player joins in the last. In each arena no boss enemy is there, no cameo
+   plays, and the game runs 500 frames. Then Tag's script without bosses=off starts in the same arena: its boss is
+   there. */
+static void bosses(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    uint8_t manifest[256];
+    g64_pack pack;
+    size_t n;
+    int i, cameo, most, sent, level;
+    FILE *f = fopen("packs-extra/prop-hunt/pack.txt", "rb");
+    memset(&pack, 0, sizeof pack);
+    n = f ? fread(manifest, 1, sizeof manifest, f) : 0;
+    if (f)
+        fclose(f);
+    check(g64_pack_parse_manifest(manifest, n, &pack) == 0 && pack.bossesOff == 1, "Prop Hunt's pack has bosses=off");
+    settlePresses = aPresses = bHeld = 0;
+    bossesOff = 1;
+    startLevel = g64_boss_arenas[0];
+    if (!start(e, boot, PLAYERS, 7u, "packs-extra/prop-hunt/script.lua", "")) {
+        bossesOff = 0;
+        startLevel = ATLANTIS1;
+        return;
+    }
+    for (i = 0; i < G64_BOSS_ARENAS; i++) {
+        sent = i == 0 || send_all(g64_boss_arenas[i]);
+        if (i == G64_BOSS_ARENAS - 1)
+            join(e, boot, 3, 7u);
+        cameo = 0;
+        most = run_watched(500, &cameo);
+        snprintf(text, sizeof text,
+                 "bosses=off: level %d with %d players (levels %d %d %d %d): %d boss enemies, %d frames of a cameo",
+                 g64_boss_arenas[i], i == G64_BOSS_ARENAS - 1 ? 4 : 3, g64_ihost_level_of(host, 0),
+                 g64_ihost_level_of(host, 1), g64_ihost_level_of(host, 2),
+                 i == G64_BOSS_ARENAS - 1 ? g64_ihost_level_of(host, 3) : -1, most, cameo);
+        level = g64_boss_arenas[i];
+        check(sent && most == 0 && cameo == 0 && g64_ihost_level_of(host, 0) == level &&
+                  g64_ihost_level_of(host, 1) == level && g64_ihost_level_of(host, 2) == level &&
+                  (i < G64_BOSS_ARENAS - 1 || g64_ihost_level_of(host, 3) == level),
+              text);
+    }
+    clean("bosses=off in the boss arenas");
+    stop(e, rom, romSize);
+    bossesOff = 0;
+    if (!start(e, boot, PLAYERS, 7u, "packs-extra/tag/script.lua", "")) {
+        startLevel = ATLANTIS1;
+        return;
+    }
+    cameo = 0;
+    most = run_watched(500, &cameo);
+    snprintf(text, sizeof text, "without bosses=off level %d keeps its boss: %d boss enemies, %d frames of a cameo",
+             g64_boss_arenas[0], most, cameo);
+    check(most > 0 && cameo > 0, text);
+    clean("without bosses=off");
+    stop(e, rom, romSize);
+    startLevel = ATLANTIS1;
+}
+
 /* Every level a player can be in has the basic props, also a level without garibs or small platforms (the bosses). The
    level is started from the power-on state and run a little, as an instance starts. */
 int G64HidePropCount(void);
@@ -751,6 +893,7 @@ int main(int argc, char **argv) {
     hide_and_seek(e, boot, "packs-extra/prop-hunt/script.lua", "Prop Hunt", 1);
     tag(e, boot);
     together(e, boot);
+    bosses(e, boot);
     props_everywhere(e, boot);
     printf("%s the extra game-mode packs keep their rules and the game the same on every machine\n",
            failed ? "FAIL" : "ok  ");

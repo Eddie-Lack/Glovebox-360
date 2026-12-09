@@ -590,6 +590,8 @@ rules: rules-build
 # The extra game-mode packs Hide and Seek, Prop Hunt and Tag (packs-extra/) with the real game, three players and a late
 # joiner (tests/rom/hide.c). On Linux; under Wine its output must be the same (needs the ROM in GLOVER_ROM).
 HIDE_ROM_SRC := tests/rom/hide.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/forge.c \
+                src/client/bossfree.c src/client/canvas.c src/client/levcheck.c src/client/pack.c src/client/packrom.c \
+                $(MODELS_SRC) $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                 src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 hide-build: savestates
 	@mkdir -p build/tests

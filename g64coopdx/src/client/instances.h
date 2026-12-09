@@ -76,6 +76,10 @@ void g64_instances_start_progress(const g64_progress *p);
  * and is size bytes at offset rom of the ROM buffer, after the ROM's own bytes (engine_set_rom). A size of 0 means
  * no pack. Every machine of a session must set the same before its first game is built. */
 void g64_instances_pack(int level, unsigned rom, unsigned size);
+/* A boss arena without its boss for every game that is built from now on (bossfree.h): its file takes the place of
+ * level's, and is size bytes at offset rom of the ROM buffer. A level below 0 clears every arena. The pack's own level
+ * wins over an arena. Every machine of a session must set the same before its first game is built. */
+void g64_instances_boss_free(int level, unsigned rom, unsigned size);
 /* The pack's script for every game that is built from now on: size bytes of Lua source at offset rom of the ROM
  * buffer. A size of 0 means no script. Each game runs it at its start, and its on_frame function once a frame
  * (weemitt/src/port/g64lua.c). */
