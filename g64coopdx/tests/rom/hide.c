@@ -31,6 +31,7 @@
 
 #include "../../src/client/cheats.h"
 #include "../../src/client/instances.h"
+#include "../../weemitt/src/port/soundtable.h"
 
 int G64Level(void);
 int G64PlayerPosition(int p, float *x, float *y, float *z);
@@ -72,7 +73,7 @@ static uint32_t now, rng = 97531;
 static g64_ihost *host;
 static g64_iclient *player[PLAYERS];
 static int ids[PLAYERS];
-static int failed, settlePresses, aPresses;
+static int failed, settlePresses, aPresses, bHeld;
 
 static uint32_t rnd(void) {
     rng ^= rng << 13;
@@ -125,8 +126,8 @@ static void check(int ok, const char *what) {
 }
 
 /* Every player walks in a square that changes every 40 frames. With settlePresses set, everyone presses L for 4
-   frames of every 100. With aPresses set, everyone presses A and D-Up for 4 other frames of every 100, and Z for 4
-   more. */
+   frames of every 100. With aPresses set, everyone holds A for 40 frames of every 100 (with D-Up for 4 of them), then
+   presses Z for 4 frames and C-up for 2. */
 static rb_input controller(int p, uint32_t f) {
     static const signed char dirs[4][2] = {{0, 60}, {60, 0}, {0, -60}, {-60, 0}};
     rb_input in;
@@ -136,10 +137,14 @@ static rb_input controller(int p, uint32_t f) {
     in.y = dirs[(f / 40 + (uint32_t)p) % 4][1];
     if (settlePresses && f % 100 >= 50 && f % 100 < 54)
         in.buttons = 0x0020;
-    if (aPresses && f % 100 >= 10 && f % 100 < 14)
-        in.buttons = 0x8800;
-    if (aPresses && f % 100 >= 20 && f % 100 < 24)
+    if (aPresses && f % 100 < 40)
+        in.buttons = f % 100 >= 10 && f % 100 < 14 ? 0x8800 : 0x8000;
+    if (aPresses && f % 100 >= 50 && f % 100 < 54)
         in.buttons = 0x2000;
+    if (aPresses && f % 100 >= 60 && f % 100 < 62)
+        in.buttons = 0x0008;
+    if (bHeld)
+        in.buttons = 0x4000;
     return in;
 }
 
@@ -405,11 +410,12 @@ static void hide_and_seek(Engine *e, const void *boot, const char *file, const c
         printf("     props in Atlantis 1:%s\n", text);
         snprintf(text, sizeof text, "%s: %d props; %.0f hiders look like one", name, n, global(0, "testDisguised"));
         check(n >= 2 && global(0, "testDisguised") >= 1, text);
-        /* A prop walks, but the game gets few of its buttons: the A that every player presses doesn't reach it, and
-           raises the prop. The D-pad reaches the game. With Z held the game gets no stick. Each machine's own player
-           is read in its own game, where its input is never a guess. */
+        /* A prop walks, but the game gets few of its buttons: the A that every player holds doesn't reach it, and
+           raises the prop up to 95. The D-pad reaches the game. With Z held the game gets no stick. C-up calls out:
+           Glover's voice in the game's sound table. Each machine's own player is read in its own game, where its input
+           is never a guess. */
         {
-            int f, q, props = 0, pressed = 0, dpad = 0, stickWithZ = 0, zFrames = 0;
+            int f, q, k, props = 0, pressed = 0, dpad = 0, stickWithZ = 0, zFrames = 0, calls = 0;
             float lift = 0;
             aPresses = 1;
             for (f = 0; f < 100; f++) {
@@ -430,13 +436,26 @@ static void hide_and_seek(Engine *e, const void *boot, const char *file, const c
                 }
             }
             aPresses = 0;
+            for (q = 0; q < PLAYERS; q++) {
+                const SoundTable *t;
+                if (!in_game(q) || (t = soundtable_get()) == NULL)
+                    continue;
+                for (k = 0; k < SOUNDTABLE_EVENTS; k++)
+                    /* Glover's voice from no player's own update: the jump's comes from the glove's. */
+                    calls += t->events[k].id == 249 && t->events[k].pitch == 128 && t->events[k].owner == -1;
+            }
             snprintf(text, sizeof text,
-                     "%s: a prop's A doesn't reach the game (%d prop frames, %s), its D-Up does (%s), A raises it (%.0f), "
-                     "Z takes its stick (%d frames, Z %s)",
+                     "%s: a prop's A doesn't reach the game (%d prop frames, %s), its D-Up does (%s), A raises it to %.0f, "
+                     "Z takes its stick (%d frames, Z %s), C-up calls out (%d calls in the games' sound)",
                      name, props, pressed ? "PRESSED" : "none", dpad ? "yes" : "NO", lift, zFrames,
-                     stickWithZ ? "REACHED" : "kept");
-            check(props > 0 && !pressed && dpad && lift >= 6 && zFrames > 0 && !stickWithZ, text);
+                     stickWithZ ? "REACHED" : "kept", calls);
+            check(props > 0 && !pressed && dpad && lift >= 90 && lift <= 95 && zFrames > 0 && !stickWithZ && calls > 0,
+                  text);
         }
+        /* B brings the props down again. */
+        bHeld = 1;
+        run(40);
+        bHeld = 0;
         settlePresses = 1;
     }
     ok = run_until("testRound", 2, 1500);
@@ -723,6 +742,8 @@ int main(int argc, char **argv) {
         printf("FAIL out of memory\n");
         return 1;
     }
+    /* The sound table records what the games play: the props' calls are read from it. It lives in the saved state. */
+    soundtable_enable(1);
     engine_save(e, boot);
     hide_and_seek(e, boot, "packs-extra/hide-and-seek/script.lua", "Hide and Seek", 0);
     classic(e, boot);

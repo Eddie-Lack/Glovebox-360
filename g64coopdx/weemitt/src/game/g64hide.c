@@ -174,8 +174,13 @@ static const struct {
     f32 scale;
 } basicProps[] = { { "signpos", 1.0f }, { "glovebu", 1.0f }, { "ballbut", 1.0f }, { "lift", 1.0f }, { "Box02", 0.2f } };
 
-/* A model with this flag draws nothing as a prop (the hoop and the big box). */
-#define NOT_A_PROP 0x2
+/* A see-through model draws nothing as a prop: the hoop, the big box, the level's glass and light beams. Such a
+   model has this flag and an alpha below 255. */
+#define SEE_THROUGH 0x2
+
+static s32 see_through(const Object *obj) {
+    return (obj->flags & SEE_THROUGH) || obj->alpha[0] != 255;
+}
 
 static void add_prop(u32 id, f32 scale) {
     s32 i;
@@ -206,7 +211,7 @@ static void add_basic_props(void) {
                 ObjectBankEntry *e = &objectBanks[x].entries[y];
                 ObjectInstance *inst = (ObjectInstance *)e->inst;
                 if (e->crc != 0 && inst != NULL && inst->obj != NULL && same_name(inst->obj->name, basicProps[b].name)
-                    && !(inst->obj->flags & NOT_A_PROP) && model_radius(inst->obj) > 0.0f)
+                    && !see_through(inst->obj) && model_radius(inst->obj) > 0.0f)
                     add_prop(e->crc, basicProps[b].scale);
             }
         }
@@ -237,7 +242,7 @@ static void make_props(void) {
             continue;
         s = a->scale.x;
         r = model_radius(inst->obj) * s;
-        if (s <= 0.0f || r < 8.0f || r > 90.0f || (inst->obj->flags & NOT_A_PROP))
+        if (s <= 0.0f || r < 8.0f || r > 90.0f || see_through(inst->obj))
             continue;
         e = entry_of(inst, 0);
         if (e == NULL || e->crc == 0)
