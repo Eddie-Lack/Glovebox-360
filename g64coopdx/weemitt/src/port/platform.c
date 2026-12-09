@@ -1655,6 +1655,62 @@ static float forgeDragX, forgeDragY; /* that motion, in window heights */
 static int forgeLmbMoved;       /* pixels the mouse went since the press: a drag begins after a few */
 static int forgeSaveHeld;       /* the pad's two bumpers are held with the palette open: the hold that saves */
 
+/* g64coopdx: the online pause menu with the mouse. The window lets go of the mouse while the menu is open
+   (hold_mouse): a move chooses the row under the pointer, a left click picks it, a right click goes back, and the
+   wheel moves the choice. Returns 1 when it used the event. */
+static int pause_mouse_event(SDL_Window *window, const SDL_Event *e) {
+    GfxSceneView v;
+    int w = 0, h = 0, button;
+    float x, y;
+    /* The pointer chooses a row only once it has moved 6 pixels from where it was when the menu opened: the window
+       letting go of the mouse moves it too, and that move must not choose. */
+    static int seen, moved, fromX, fromY;
+    if (!netplay_active() || !netplay_pause_open() || menu_is_open()) {
+        seen = 0;
+        return 0;
+    }
+    if (!seen) {
+        SDL_GetMouseState(&fromX, &fromY);
+        seen = 1;
+        moved = 0;
+    }
+    if (e->type == SDL_MOUSEMOTION) {
+        if (!moved && abs(e->motion.x - fromX) + abs(e->motion.y - fromY) < 6) {
+            return 1;
+        }
+        moved = 1;
+        button = NETPLAY_MOUSE_MOVE;
+    } else if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_LEFT) {
+        button = NETPLAY_MOUSE_PICK;
+    } else if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_RIGHT) {
+        button = NETPLAY_MOUSE_BACK;
+    } else if (e->type == SDL_MOUSEWHEEL && e->wheel.y != 0) {
+        int up = (e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e->wheel.y : e->wheel.y) > 0;
+        button = up ? NETPLAY_MOUSE_UP : NETPLAY_MOUSE_DOWN;
+    } else {
+        return e->type == SDL_MOUSEBUTTONUP;
+    }
+    gfx_scene_view(&v);
+    SDL_GetWindowSize(window, &w, &h);
+    if (w <= 0 || h <= 0 || v.frameW <= 0.0f || v.frameH <= 0.0f) {
+        return 1;
+    }
+    {
+        int mx = e->type == SDL_MOUSEMOTION ? e->motion.x : e->button.x, my = e->type == SDL_MOUSEMOTION ? e->motion.y
+                                                                                                        : e->button.y;
+        if (e->type == SDL_MOUSEWHEEL) {
+            SDL_GetMouseState(&mx, &my);
+        }
+        x = ((float)mx / (float)w - v.frameX) / v.frameW * 320.0f;
+        y = ((float)my / (float)h - v.frameY) / v.frameH * 240.0f;
+    }
+    if (getenv("G64_TEST_MENU_LOG") && button != NETPLAY_MOUSE_MOVE) {
+        plog_printf("menu test: the mouse in the pause menu: %d at %.0f %.0f", button, x, y);
+    }
+    netplay_pause_mouse(x, y, button);
+    return 1;
+}
+
 /* The toggle and the edit mode's buttons, before the menu sees the event. Returns 1 when it used the event. */
 static int forge_key_event(const SDL_Event *e) {
     int editing;
@@ -3792,6 +3848,11 @@ menu_again:
             }
 #ifdef PORT_STUDIO
             if (forge_mouse_event(&e)) {
+                continue;
+            }
+#endif
+#ifdef PORT_STUDIO
+            if (pause_mouse_event(window, &e)) {
                 continue;
             }
 #endif

@@ -2292,6 +2292,8 @@ static uint16_t lastButtons;
    closes the menu must not also jump or grab. */
 static uint16_t heldBack;
 static int8_t lastStickY;
+/* Buttons that the mouse pressed in the pause menu (netplay_pause_mouse), taken by the next pause_menu. */
+static uint16_t mousePressed;
 
 void netplay_pause_toggle(void) {
     pauseOpen = !pauseOpen;
@@ -2301,6 +2303,7 @@ void netplay_pause_toggle(void) {
     pauseSelection = 0;
     leaveAsk = 0;
     levelsOpen = 0;
+    mousePressed = 0;
     heldBack = lastButtons;
 }
 
@@ -2428,7 +2431,8 @@ static void levels_menu(uint16_t pressed, int up, int down, int left, int right)
     netplay_pause_toggle();
 }
 static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
-    uint16_t pressed = (uint16_t)(buttons & ~lastButtons);
+    uint16_t pressed = (uint16_t)((buttons & ~lastButtons) | mousePressed);
+    mousePressed = 0;
     int up = (pressed & 0x0800) || (stickY > 40 && lastStickY <= 40);
     int down = (pressed & 0x0400) || (stickY < -40 && lastStickY >= -40);
     /* Left and right count only in Level select's list, and not in a frame where up or down moved. */
@@ -2491,6 +2495,62 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     }
     netplay_pause_pick(pauseSelection);
     netplay_pause_toggle();
+}
+
+/* The row of a pane of count rows that G64MenuListView draws at the point x, y of the 320 by 240 picture, or -1. The
+   pane is count * 16 + 64 high around 110 and 175 wide around 160. Its first row's text stands 54 below its top,
+   and each row 20 below the one before; a row's text is drawn above the point it's given. */
+static int pane_row(int count, float x, float y) {
+    float first = 110.0f - (float)(count * 16 + 64) / 2.0f + 54.0f;
+    int row;
+    if (x < 72.0f || x > 248.0f)
+        return -1;
+    row = (int)floorf((y - first + 14.0f) / 20.0f);
+    return row >= 0 && row < count ? row : -1;
+}
+
+/* The first of Level select's rows that the pane shows: the choice is third from the top where the list allows. */
+static int levels_first(void) {
+    int first = levelsSelection - 2;
+    if (first > LEVEL_LIST - LEVEL_ROWS)
+        first = LEVEL_LIST - LEVEL_ROWS;
+    return first < 0 ? 0 : first;
+}
+
+int netplay_pause_mouse(float x, float y, int button) {
+    int row;
+    if (!active || !pauseOpen)
+        return 0;
+    if (button == NETPLAY_MOUSE_BACK) {
+        mousePressed |= 0x4000;
+        return 1;
+    }
+    if (button == NETPLAY_MOUSE_UP || button == NETPLAY_MOUSE_DOWN) {
+        /* The wheel moves the choice as the d-pad does. */
+        mousePressed |= button == NETPLAY_MOUSE_UP ? 0x0800 : 0x0400;
+        return 1;
+    }
+    if (leaveAsk) {
+        row = pane_row(LEAVE_ITEMS, x, y);
+        if (row >= 0)
+            leaveSelection = row;
+    } else if (levelsOpen) {
+        int first = levels_first();
+        row = pane_row(LEVEL_ROWS, x, y);
+        /* The list scrolls with the choice: a move over a row chooses it only on a click, or the list would run
+           away from the pointer. */
+        if (row >= 0 && button == NETPLAY_MOUSE_PICK)
+            levelsSelection = first + row;
+    } else {
+        row = pane_row(PAUSE_ITEMS, x, y);
+        if (row >= 0 && !pause_gray(row))
+            pauseSelection = row;
+        else if (row >= 0)
+            row = -1;
+    }
+    if (button == NETPLAY_MOUSE_PICK && row >= 0)
+        mousePressed |= 0x8000;
+    return 1;
 }
 
 /* The tip that the local player reads (weemitt's g64players.c, "Tips"): the page's lines, copied from the local
@@ -4085,11 +4145,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         } else if (pauseOpen && levelsOpen) {
             /* The rows round the choice, with the choice third from the top where the list allows. */
             const char *items[LEVEL_ROWS];
-            int first = levelsSelection - 2;
-            if (first > LEVEL_LIST - LEVEL_ROWS)
-                first = LEVEL_LIST - LEVEL_ROWS;
-            if (first < 0)
-                first = 0;
+            int first = levels_first();
             for (i = 0; i < LEVEL_ROWS; i++)
                 items[i] = first + i == 0 ? "Back" : netplay_level_name(first + i - 1);
             G64MenuListView("Level select", items, LEVEL_ROWS, levelsSelection - first, 0);

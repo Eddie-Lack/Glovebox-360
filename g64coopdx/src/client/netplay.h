@@ -169,6 +169,11 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
 void netplay_pause_toggle(void);
 void netplay_pause_pick(int item);
 int netplay_pause_open(void);
+/* The mouse in the pause menu. x and y are a point of the game's 320 by 240 picture. NETPLAY_MOUSE_MOVE chooses the
+ * row under the point, NETPLAY_MOUSE_PICK chooses it and picks it as A does, NETPLAY_MOUSE_BACK goes back as B does,
+ * and NETPLAY_MOUSE_UP and NETPLAY_MOUSE_DOWN move the choice as the d-pad does. Returns 1 while the menu is open. */
+enum { NETPLAY_MOUSE_MOVE, NETPLAY_MOUSE_PICK, NETPLAY_MOUSE_BACK, NETPLAY_MOUSE_UP, NETPLAY_MOUSE_DOWN };
+int netplay_pause_mouse(float x, float y, int button);
 /* 1 when this player's glove held the ball in the frame drawn last (the mouse's clicks, weemitt's mouselook.h). */
 int netplay_holds_ball(void);
 /* This player's camera zoom step in the frame drawn last, and the three steps from the nearest to the farthest.

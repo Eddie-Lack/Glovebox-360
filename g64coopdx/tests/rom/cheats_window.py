@@ -359,6 +359,24 @@ def pause_levels(args, work, display):
         ok &= check(wait_level(host, 10, 60), "the host goes to level 10")
         time.sleep(3)
         ok &= check(level_now(joiner)[0] == 0, "the joiner stays in the hub")
+        # The mouse: Start, then the pointer over Back to the hub (the third of five rows, 128 of the picture's 240
+        # high) chooses it, and a left click picks it. A right click closes the menu.
+        press(display, host, "Return")
+        settle(1)
+        xdo(display, "mousemove", "--window", hwid, "320", "256")
+        settle(1)
+        shot(display, hwid, "pause-host-mouse")
+        xdo(display, "click", "1")
+        ok &= check(host.wait_for(r"menu test: the mouse in the pause menu: 1 at 160 128\n", 10, "log") is not None,
+                    "a left click in the pause menu, at Back to the hub")
+        ok &= check(wait_level(host, 0, 60), "the click sends the host back to the hub")
+        time.sleep(2)
+        press(display, host, "Return")
+        settle(1)
+        xdo(display, "click", "3")
+        ok &= check(host.wait_for(r"menu test: the mouse in the pause menu: 2 at(.|\n)*"
+                                  r"menu test: the pause menu is closed\n", 10, "log") is not None,
+                    "a right click closes the pause menu")
         # The host lets everyone: the joiner's Level select can be chosen now.
         with open(flag, "w") as f:
             f.write("1\n")

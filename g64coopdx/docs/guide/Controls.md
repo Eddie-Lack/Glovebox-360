@@ -111,6 +111,8 @@ The others play on, and your glove waits. An enemy can still hurt it.
 
 Up and down choose, A picks, B or Start closes it
 
+With the mouse: point at a choice, left click picks it, right click closes the menu, and the wheel moves up and down
+
 ### Level select
 
 The list starts at your level
@@ -121,6 +123,9 @@ The list starts at your level
 | Left, right | Six rows at a time |
 | A | Takes you to the level. The others play on |
 | B or `Back` | Back to the pause menu |
+| Left click | Takes you to the level you click |
+| Right click | Back to the pause menu |
+| Wheel | Choose a level |
 
 The host can always use it. You can when the host turns on `Cheats for everyone`. Else it's gray
 
