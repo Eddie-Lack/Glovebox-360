@@ -31,6 +31,8 @@ void menu_open(void);
 /* g64coopdx: opens (1) or closes (0) the menu. menu_close_windows closes its windows. */
 void menu_set_open(int open);
 void menu_close_windows(void);
+/* g64coopdx: true while the Controls window waits for a key or a button to give an input. */
+int menu_rebinding(void);
 /* g64coopdx: opens the menu with one of its windows: MENU_WINDOW_ below. */
 enum { MENU_WINDOW_GRAPHICS, MENU_WINDOW_AUDIO, MENU_WINDOW_CONTROLS, MENU_WINDOW_PLAYER };
 void menu_open_window(int which);

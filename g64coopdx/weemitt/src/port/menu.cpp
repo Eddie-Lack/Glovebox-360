@@ -3033,6 +3033,10 @@ void menu_set_open(int open) {
     set_open(open != 0);
 }
 
+int menu_rebinding(void) {
+    return rebindInput >= 0;
+}
+
 void menu_close_windows(void) {
     memset(&win, 0, sizeof win);
 }

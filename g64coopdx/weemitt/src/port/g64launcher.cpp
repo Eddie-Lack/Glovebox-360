@@ -1946,6 +1946,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     }
     /* A test: G64_LAUNCHER_KEYS lists keys that the start screen gets one after another, four a second: up,
        down, left, right, a, b, back (backspace), a word to type (t:WORD), or the controller's A and right (pa, pr). */
+    int testPadB = 0; /* the test key pb: the controller's B, for one frame */
     const char *keys = getenv("G64_LAUNCHER_KEYS");
     int keyFrame = 0;
     Uint32 padAt = 0;
@@ -2105,6 +2106,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 pressA = padA = 1;
             else if (n == 2 && !strncmp(keys, "pr", 2))
                 change = padChange = 1;
+            else if (n == 2 && !strncmp(keys, "pb", 2))
+                testPadB = 1;
             else if (n > 2 && !strncmp(keys, "t:", 2))
                 snprintf(typed, sizeof typed, "%.*s", (int)(n - 2), keys + 2);
             keys = end ? end + 1 : keys + n;
@@ -2112,7 +2115,24 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         /* The controller, as the game reads it. A move repeats every quarter second while it's held; A, B and Z act
            once for each press. */
         {
-            int held = menu_is_open() ? 0 : g64_title_pad();
+            /* A B given to an input in the Controls window doesn't close it, also on the frame it's taken. */
+            static int rebinding;
+            int raw = g64_title_pad() | (testPadB ? G64_PAD_B : 0), held = raw;
+            testPadB = 0;
+            /* While the Esc menu is open, the start screen takes no buttons. B closes the menu: a window that a
+               setting's bar opened has no other way to close from the controller. */
+            if (menu_is_open()) {
+                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding()) {
+                    menu_close_windows();
+                    menu_set_open(0);
+                    if (getenv("G64_LAUNCHER_LOG")) {
+                        printf("start screen window: closed by the controller\n");
+                        fflush(stdout);
+                    }
+                }
+                held = 0;
+            }
+            rebinding = menu_rebinding();
             int dir = held & (G64_PAD_UP | G64_PAD_DOWN | G64_PAD_LEFT | G64_PAD_RIGHT);
             int now = held & ~padHeld;
             if (dir != 0 && ((now & dir) || SDL_GetTicks() - padAt > 250)) {
@@ -2132,7 +2152,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 padErase = 1;
             if (now)
                 keysUsed = 1;
-            padHeld = held;
+            /* The buttons down now count as held, also while the menu is open: the B that closes it doesn't go
+               back a page as well. */
+            padHeld = raw;
         }
         if (keysUsed)
             mouseOn = 0;

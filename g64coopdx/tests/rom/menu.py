@@ -166,6 +166,19 @@ def windows(args, work, display, shots):
             snap(shots, one.proc.pid, display, "menu-window-" + name.lower(), 1.5)
     finally:
         one.stop()
+    # The controller's B (the test key pb) closes a window that a bar opened, and stays on SETTINGS: the next bar
+    # opens its own window.
+    pad = Program(args, work, "windows-pad", display,
+                  {"G64_LAUNCHER_KEYS": ",".join(["down"] * 3 + ["a"] + ["down"] * 3 + ["a"] + ["w"] * 6 + ["pb"] +
+                                                 ["w"] * 6 + ["down", "a"]),
+                   "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    try:
+        ok &= check(pad.wait_for(r"start screen window: CONTROLS\n", 40) is not None, "CONTROLS opens its window")
+        ok &= check(pad.wait_for(r"start screen window: closed by the controller\n", 20) is not None, "the controller's B closes it")
+        ok &= check(pad.wait_for(r"start screen window: PICTURE\n", 20) is not None,
+                    "the bars take the controller again, on the same page")
+    finally:
+        pad.stop()
     return ok
 
 
