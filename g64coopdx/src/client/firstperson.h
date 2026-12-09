@@ -8,21 +8,21 @@
  *     head over heels. Its yaw is the heading's: the pose is turned about the up axis from the glove's facing.
  *   - Steady: the view stands at the glove's eyes and looks along the heading. It stays level. Cartwheels, L-mashing
  *     and the glove's other spins don't turn it.
- * In both, up walks where the view looks. A turn round of the heading (back on the stick) turns the view at
- * G64_FP_CHASE_TURN a game frame (viewYaw).
+ * In both, up walks where the view looks.
  *
  * The stick. The game moves the glove by the stick's angle from its own camera (hand.c, ProcessInput). In first
- * person the stick works from a heading of this machine's own instead, which only the player turns:
- *   - Up walks toward the heading.
- *   - Down turns the heading round once, and the glove walks on toward it.
- *   - Left and right turn the heading. With up held, the glove runs in an arc.
+ * person the stick works from a heading of this machine's own instead, which only the player turns. The controls are
+ * those of a first-person shooter:
+ *   - The stick walks the way it points, from where the view looks: up ahead, down back, left and right to the
+ *     sides (a strafe). The view doesn't turn.
  *   - The d-pad acts as a full stick, as the game reads it.
- *   - C-left and C-right turn the heading in steps. The game doesn't get them.
+ *   - C-left and C-right turn the heading. A held turn starts slow and speeds up. The game doesn't get them. A
+ *     controller's right stick gives them (settings.c).
  *   - The mouse turns the heading.
- *   - Always only: a glove off the ball that faces away from the heading gets a small stick toward it. It turns to
- *     the heading with a small step.
+ *   - Always only: a glove off the ball at rest that faces away from the heading gets a small stick toward it. It
+ *     turns to the heading with a small step.
  *   - Steady only: on a ball walk that goes against the stick (not on Easy), the stick is turned round, and the ball
- *     goes the way the view looks. The Always view looks where the glove's eyes look: there the ball goes back, as
+ *     goes the way the stick points. The Always view looks where the glove's eyes look: there the ball goes back, as
  *     in the game.
  * The heading never follows the view. A view that follows the glove's facing would otherwise turn "back" round every
  * frame: the glove turns up to 0.6 radians a frame, and the stick's "back" would follow it. The turned stick is a
@@ -39,10 +39,13 @@
 #define G64_FP_ALWAYS 1
 #define G64_FP_STEADY 2
 
-/* The heading's turn in one game frame at a full stick or d-pad, in radians (about 7 degrees). */
-#define G64_FP_TURN 0.12f
-/* The heading's turn of a held C-left or C-right in one game frame (about 5 degrees). */
-#define G64_FP_C_TURN 0.09f
+/* The heading's turn of a held C-left or C-right in its first game frame, in radians (about 3 degrees). Each frame it
+   stays held adds G64_FP_C_TURN_RAMP, up to G64_FP_C_TURN_MAX (about 10 degrees). */
+#define G64_FP_C_TURN 0.06f
+#define G64_FP_C_TURN_RAMP 0.02f
+#define G64_FP_C_TURN_MAX 0.18f
+/* The first-person view's field of view in degrees. The game's own is 45. */
+#define G64_FP_FOV 70
 /* The stick's dead zone: a smaller value counts as 0. */
 #define G64_FP_DEAD 8
 /* In the Always mode, a stick held only to the side gives the glove this much stick toward the heading. The glove
@@ -86,7 +89,7 @@ typedef struct {
     float heading;     /* the stick's heading, in the convention of camera.rot.y */
     float gameYaw;     /* the game's camera's camera.rot.y at the last view */
     float pitch;       /* the Steady view's tilt from the mouse, in radians: up is positive */
-    int backHeld;      /* the stick was back at the last input */
+    int turnHeld;      /* game frames in a row with C-left or C-right held */
     int reversed;      /* the last view's glove walked a ball that goes against the stick */
     float facing;      /* the last view's glove's facing */
     int onBall;        /* the last view's glove was on the ball */

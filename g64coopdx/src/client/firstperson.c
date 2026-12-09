@@ -274,11 +274,20 @@ void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y) {
         fp_input_vr(f, buttons, x, y);
         return;
     }
-    /* C-right turns right: the yaw falls, as the game's stick to the right turns the glove. */
-    if (*buttons & 0x0001)
-        f->heading -= G64_FP_C_TURN;
-    if (*buttons & 0x0002)
-        f->heading += G64_FP_C_TURN;
+    /* C-right turns right: the yaw falls, as the game's stick to the right turns the glove. A held turn starts slow
+       for a small aim and speeds up to G64_FP_C_TURN_MAX. */
+    if (*buttons & 0x0003) {
+        float turn = G64_FP_C_TURN + (float)f->turnHeld * G64_FP_C_TURN_RAMP;
+        if (turn > G64_FP_C_TURN_MAX)
+            turn = G64_FP_C_TURN_MAX;
+        if (*buttons & 0x0001)
+            f->heading = g64_fp_wrap(f->heading - turn);
+        if (*buttons & 0x0002)
+            f->heading = g64_fp_wrap(f->heading + turn);
+        f->turnHeld++;
+    } else {
+        f->turnHeld = 0;
+    }
     *buttons = (uint16_t)(*buttons & ~0x0003);
     sx = *x;
     sy = *y;
@@ -298,24 +307,20 @@ void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y) {
         sx = 0;
     if (sy > -G64_FP_DEAD && sy < G64_FP_DEAD)
         sy = 0;
-    f->heading = g64_fp_wrap(f->heading - (float)sx / 80.0f * G64_FP_TURN);
     *x = *y = 0;
-    /* Back turns the glove round: the heading turns half a turn once, when the stick goes back. The glove then walks
-       on toward it while the stick stays back. */
-    if (sy < 0 && !f->backHeld)
-        f->heading = g64_fp_wrap(f->heading + PI_F);
-    f->backHeld = sy < 0;
-    if (sy != 0) {
-        dir = f->heading + (f->vr ? f->headYaw : 0.0f);
+    if (sx != 0 || sy != 0) {
+        /* The stick walks the way it points, from where the view looks: up ahead, down back, left and right to the
+           sides. Right is a quarter turn less than the heading. */
+        dir = f->heading - atan2f((float)sx, (float)sy);
         mag = sqrtf((float)(sx * sx + sy * sy));
-        /* The Steady view follows the glove's travel. On a ball walk that goes against the stick (not on Easy), the
-           stick is turned round: the ball goes the way the view looks. */
+        /* On a ball walk that goes against the stick (not on Easy), the stick is turned round: the ball goes the way
+           the stick points. */
         if (f->mode == G64_FP_STEADY && f->reversed)
             dir += PI_F;
-    } else if (f->mode == G64_FP_ALWAYS && (sx != 0 || (!f->onBall && fabsf(g64_fp_wrap(f->heading - f->facing)) >
-                                                                     G64_FP_FACE_SLACK))) {
-        /* The Always view is the glove's: it turns only when the glove does. The glove gets a small stick toward the
-           heading while the stick turns it, and while it faces away from it (after the mouse or C-left and C-right). */
+    } else if (f->mode == G64_FP_ALWAYS && !f->onBall &&
+               fabsf(g64_fp_wrap(f->heading - f->facing)) > G64_FP_FACE_SLACK) {
+        /* The Always view is the glove's: a glove at rest that faces away from the heading (after a strafe, a walk
+           back, the mouse, or the right stick) gets a small stick toward it, and turns to it. */
         dir = f->heading;
         mag = (float)G64_FP_TURN_STICK;
     } else {

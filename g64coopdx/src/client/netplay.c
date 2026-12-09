@@ -4145,6 +4145,13 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             if (g64_fp_view(&firstPerson, fpMode, allowed, g64_iclient_instance(iclient), g64_iclient_frame(iclient),
                             &glove, eye, look, up)) {
                 G64SetFirstPersonView(eye, look, up);
+                /* A wider view than the game's (G64_FP_FOV). It never narrows a view the game made wider (a cheat's
+                   wide view). In VR the eyes' own view stands below. */
+                if (!vrOn) {
+                    int own = G64SetVRView(G64_FP_FOV);
+                    if (own > G64_FP_FOV)
+                        G64SetVRView(own);
+                }
                 if (vrOn)
                     vrBuilt = g64_vr_quat_yaw_pitch(firstPerson.headYaw, firstPerson.headPitch);
             }

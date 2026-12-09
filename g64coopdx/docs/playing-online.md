@@ -439,17 +439,18 @@ purple garib: the clones go away, and the level's exit opens.
 ### First Person
 
 You see the level through your glove's eyes. The view tips and rolls with the glove: a cartwheel turns it head over
-heels. It faces the way the stick walks: hold up and turn with the mouse, and the glove walks where you look.
+heels. The controls are those of a first-person shooter. The view is wider than the game's (70 degrees, where the game
+has 45).
 
 - Your own glove doesn't show in your view. The others see it as usual.
-- The stick works from where you look, not from the game's camera:
-  - Up walks forward.
-  - Down turns you round once. Hold it and you walk on the other way.
-  - Left and right turn you. With up held, you run in an arc.
+- The stick walks the way it points, from where you look:
+  - Up walks forward. Down walks back.
+  - Left and right walk to the side (a strafe). The view doesn't turn.
 - The d-pad works as the stick does.
-- C-left and C-right turn you in steps.
+- C-left and C-right turn you. A held turn starts slow and speeds up. On a modern controller, the right stick gives
+  them.
 - The mouse turns you left and right.
-- When you turn with the mouse or the C buttons, your glove takes a small step as it turns.
+- When your glove stops, it turns to face where you look, with a small step.
 - C-up shows the game's own camera. So do the game's scenes, the pause menu and the moments when a level shows you
   something.
 - **FREE CAMERA** doesn't count while the mode is on.
@@ -457,14 +458,13 @@ heels. It faces the way the stick walks: hold up and turn with the mouse, and th
 
 ### First Person (Steady)
 
-You see the level from your glove's eyes. The view stays level, and faces the way the stick walks: hold up and turn
-with the mouse, and the glove walks where you look.
+You see the level from your glove's eyes. The view stays level.
 
 - Cartwheels, L-mashing, bounces and knock backs don't turn the view.
-- Back on the stick turns the view round in about half a second.
-- The controls are those of **First Person**. The mouse and the C buttons turn the view without a step.
+- The controls and the view's width are those of **First Person**. Your glove doesn't turn to where you look when it
+  stops.
 - The mouse also tilts the view up and down. **INVERT Y** swaps up and down.
-- On a ball walk that goes against the stick, the stick is turned round for you: the ball goes the way you look.
+- On a ball walk that goes against the stick, the stick is turned round for you: the ball goes the way the stick points.
 
 ## Extra game modes
 

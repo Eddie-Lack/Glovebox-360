@@ -111,9 +111,9 @@ void G64SetFirstPersonView(const f32 eye[3], const f32 look[3], const f32 up[3])
 extern s16 fieldOfView;
 extern Actor fadeOverlay;
 
-/* VR (g64coopdx's docs/vr.md): the view's field of view is fov degrees, wide enough for both of a headset's eyes. The
-   fade's overlay grows as the game grows it for a wide view (main.c). Returns the game's own field of view. For the
-   view only. */
+/* The view's field of view is fov degrees: in VR (g64coopdx's docs/vr.md) wide enough for both of a headset's eyes,
+   and in the first-person view a little wider than the game's. The fade's overlay grows as the game grows it for a
+   wide view (main.c). Returns the game's own field of view. For the view only. */
 s32 G64SetVRView(s32 fov) {
     s32 own = fieldOfView;
     fieldOfView = (s16)fov;

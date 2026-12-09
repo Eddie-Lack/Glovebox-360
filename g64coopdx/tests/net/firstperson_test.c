@@ -180,27 +180,54 @@ int main(void) {
     buttons = 0x0800, x = 0, y = 0;
     g64_fp_input(&f, &buttons, &x, &y);
     check(buttons == 0 && x == 0 && y == 79, "the d-pad's up walks toward the heading");
-    /* Left turns the heading left. In Steady a stick only to the side doesn't move the glove. */
+    /* Left and right strafe: the glove walks to the side, and the heading stays. Right is a quarter turn less than
+       the heading. The game's camera looks along the heading here, so the game's stick is the same. */
     heading = f.heading;
     buttons = 0, x = -80, y = 0;
     g64_fp_input(&f, &buttons, &x, &y);
-    snprintf(text, sizeof text, "steady: the stick to the left turns the heading left by %.3f; the glove stays",
-             g64_fp_wrap(f.heading - heading));
-    check(fabsf(g64_fp_wrap(f.heading - heading) - G64_FP_TURN) < 0.001f && x == 0 && y == 0, text);
-    /* C-right and C-left turn it in steps, and the game doesn't get them. */
+    check(f.heading == heading && x == -80 && y == 0, "the stick to the left walks to the left; the heading stays");
+    buttons = 0, x = 80, y = 0;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(f.heading == heading && x == 80 && y == 0, "the stick to the right walks to the right");
+    /* Back walks back, and the heading stays. A diagonal walks the diagonal. */
+    buttons = 0, x = 0, y = -80;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(f.heading == heading && x == 0 && y == -80, "back walks back; the view doesn't turn round");
+    buttons = 0, x = 40, y = 40;
+    g64_fp_input(&f, &buttons, &x, &y);
+    check(x == 40 && y == 40, "a diagonal walks the diagonal");
+    /* With the heading a quarter turn to the left of the game's camera, right walks toward the game's up, and up
+       toward the game's left. */
+    f.heading = g64_fp_wrap(heading + PI_F / 2.0f);
+    buttons = 0, x = 80, y = 0;
+    g64_fp_input(&f, &buttons, &x, &y);
+    snprintf(text, sizeof text, "the heading turned left: right walks toward the game's up (%d %d)", x, y);
+    check(x == 0 && y == 80, text);
+    buttons = 0, x = 0, y = 80;
+    g64_fp_input(&f, &buttons, &x, &y);
+    snprintf(text, sizeof text, "the heading turned left: up walks toward the game's left (%d %d)", x, y);
+    check(x == -80 && y == 0, text);
+    f.heading = heading;
+    /* C-right and C-left turn it, and the game doesn't get them. A held turn speeds up to G64_FP_C_TURN_MAX. */
     heading = f.heading;
     buttons = 0x0001, x = 0, y = 0;
     g64_fp_input(&f, &buttons, &x, &y);
     check(buttons == 0 && fabsf(g64_fp_wrap(heading - f.heading) - G64_FP_C_TURN) < 0.001f,
           "C-right turns the heading right, and the game doesn't get it");
-    /* Back turns the heading round once; held, the glove walks on. */
-    f.heading = PI_F / 2.0f;
-    buttons = 0, x = 0, y = -80;
+    for (k = 0; k < 30; k++) {
+        heading = f.heading;
+        buttons = 0x0001, x = 0, y = 0;
+        g64_fp_input(&f, &buttons, &x, &y);
+    }
+    snprintf(text, sizeof text, "a held C-right speeds up to %.3f a frame", g64_fp_wrap(heading - f.heading));
+    check(fabsf(g64_fp_wrap(heading - f.heading) - G64_FP_C_TURN_MAX) < 0.001f, text);
+    heading = f.heading;
+    buttons = 0, x = 0, y = 0;
     g64_fp_input(&f, &buttons, &x, &y);
-    check(off(f.heading, -PI_F / 2.0f) < 0.001f && x == 0 && y == -80, "back turns the heading round");
-    buttons = 0, x = 0, y = -80;
+    buttons = 0x0002, x = 0, y = 0;
     g64_fp_input(&f, &buttons, &x, &y);
-    check(off(f.heading, -PI_F / 2.0f) < 0.001f && y == -80, "held back, the heading stays and the glove walks on");
+    check(fabsf(g64_fp_wrap(f.heading - heading) - G64_FP_C_TURN) < 0.001f, "let go, a turn starts slow again");
+    f.heading = -PI_F / 2.0f;
     /* A ball walk that goes against the stick: Steady turns the stick round. */
     buttons = 0, x = 0, y = 0;
     g64_fp_input(&f, &buttons, &x, &y);
@@ -276,16 +303,15 @@ int main(void) {
           text);
     g64_fp_turn(&f, -1.0f);
     g64_fp_view(&f, G64_FP_ALWAYS, 1, 2, 202, &g, eye, look, up);
-    /* Always: the ball walk's stick stays as the game has it, and a stick only to the side turns the glove at a
-       creep. */
+    /* Always: the ball walk's stick stays as the game has it, and a stick to the side strafes. */
     buttons = 0, x = 0, y = 80;
     g64_fp_input(&f, &buttons, &x, &y);
     check(x == 0 && y == 80, "always: on a ball walk the stick stays as it is");
     buttons = 0, x = 80, y = 0;
     g64_fp_input(&f, &buttons, &x, &y);
-    snprintf(text, sizeof text, "always: a stick only to the side gives the glove a creep toward the heading (%d %d)",
-             x, y);
-    check(x * x + y * y >= 36 && x * x + y * y <= 64, text);
+    snprintf(text, sizeof text, "always: a stick to the side walks the glove to the side at a full stick (%d %d)", x,
+             y);
+    check(x * x + y * y >= 6300 && x * x + y * y <= 6500, text);
     /* Always, off the ball, the stick at rest: a glove that faces the heading gets no stick. After C-left the glove
        faces away from the heading, and gets the small stick toward it. On the ball it doesn't. */
     g.reversed = 0;
@@ -295,7 +321,7 @@ int main(void) {
     buttons = 0, x = 0, y = 0;
     g64_fp_input(&f, &buttons, &x, &y);
     check(x == 0 && y == 0, "always: a glove that faces the heading gets no stick at rest");
-    for (k = 0; k < 2; k++) {
+    for (k = 0; k < 3; k++) {
         buttons = 0x0002, x = 0, y = 0;
         g64_fp_input(&f, &buttons, &x, &y);
     }

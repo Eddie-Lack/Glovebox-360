@@ -71,7 +71,6 @@ Hubs, bosses and bonus levels play as usual
 
 You see the level through your glove's eyes. The view tips and rolls with the glove: a cartwheel turns it head over heels.
 
-- The view always faces where you're going. Hold up and turn with the mouse, and you walk where you look
 
 - Your own glove doesn't show in your view. The others see it
 - On the ball you see from the ball's middle
@@ -80,28 +79,27 @@ You see the level through your glove's eyes. The view tips and rolls with the gl
 
 ### The controls
 
-The stick works from where you look:
+They're the controls of a first-person shooter:
 
-- Up walks forward
-- Down turns you round once. Hold it to walk on the other way
-- Left and right turn you. With up held, you run in an arc
+- The stick walks the way it points, from where you look. Up walks forward, down walks back
+- Left and right walk to the side. The view doesn't turn
 - The d-pad works as the stick does
-- C-left and C-right turn you in steps
+- C-left and C-right turn you. On a modern controller that's the right stick
+- A held turn starts slow and speeds up
 - The mouse turns you left and right
+- The view is wider than the game's: 70 degrees, where the game has 45
 
-When you turn with the mouse or the C buttons, your glove takes a small step
+When your glove stops, it turns to face where you look, with a small step
 
 ## First Person (Steady)
 
 You see from your glove's eyes. The view stays level.
 
-- The view always faces where you're going. Hold up and turn with the mouse, and you walk where you look
 - Cartwheels, L-mashing, bounces and knock backs don't turn the view
-- Pulling back on the stick swings the view round in half a second
 - The controls are those of First Person
-- The mouse and the C buttons turn the view without a step
+- Your glove doesn't turn to where you look when it stops
 - The mouse also tilts the view up and down. `INVERT Y` swaps them
-- On a ball walk that goes against the stick, the stick turns round for you: the ball goes the way you look
+- On a ball walk that goes against the stick, the stick turns round for you: the ball goes the way the stick points
 
 ## Garib Island
 
