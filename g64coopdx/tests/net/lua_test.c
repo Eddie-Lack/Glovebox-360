@@ -358,6 +358,17 @@ void G64HideBoard(int line, const char *text) {
     memcpy(hideBoard[line], text, n);
     hideBoard[line][n] = 0;
 }
+static char hideLegend[4][25];
+static unsigned hideLegendShown;
+void G64HideLegend(int line, const char *text) {
+    size_t n = strlen(text);
+    n = n < 24 ? n : 24;
+    memcpy(hideLegend[line], text, n);
+    hideLegend[line][n] = 0;
+}
+void G64HideLegendShow(int player, int on) {
+    hideLegendShown = on ? hideLegendShown | 1u << player : hideLegendShown & ~(1u << player);
+}
 unsigned int G64HideSeed(void) {
     return 0x12345678;
 }
@@ -916,10 +927,13 @@ int main(void) {
             "game.blind(1, true); game.hide_names(true); game.watch(4, 2); game.watch(5, 1); game.watch(5)\n"
             "s = s .. ' ' .. (game.disguise(6, 1) and 'yes' or 'no') .. ' ' .. (game.disguise(7, 15) and 'yes' or 'no')\n"
             "game.board(1, 'FOUND {2} AT 0 05'); game.board(8, string.rep('X', 50))\n"
+            "game.legend(1, 'D-UP  NEXT PROP'); game.legend(4, string.rep('Y', 30)); game.legend_show(3, true)\n"
+            "game.legend_show(5, true); game.legend_show(5, false)\n"
             "game.log(s)\n"
             "game.log((pcall(game.board, 0, 'x') or pcall(game.board, 9, 'x') or pcall(game.freeze, 16, true) or\n"
             "          pcall(game.freeze, 0) or pcall(game.disguise, 0, 16) or pcall(game.prop_name, -1) or\n"
-            "          pcall(game.watch, 0, 16) or pcall(game.blind, 0)) and 'ALLOWED' or 'refused')\n";
+            "          pcall(game.watch, 0, 16) or pcall(game.blind, 0) or pcall(game.legend, 0, 'x') or\n"
+            "          pcall(game.legend, 5, 'x') or pcall(game.legend_show, 16, true)) and 'ALLOWED' or 'refused')\n";
         printf("calls for hide-and-seek modes\n");
         frames = 0;
         G64LuaLoad(script, (unsigned int)strlen(script));
@@ -928,7 +942,8 @@ int main(void) {
                hideDisguise[7] - 1, hideBoard[0], hideBoard[7]);
         if (!G64LuaActive() || hideFrozen != 4 || hideBlind != 2 || hideNames != 1 || hideWatch[4] != 3 ||
             hideWatch[5] != 0 || hideDisguise[6] != 2 || hideDisguise[7] != 0 ||
-            strcmp(hideBoard[0], "FOUND {2} AT 0 05") != 0 || strlen(hideBoard[7]) != 40) {
+            strcmp(hideBoard[0], "FOUND {2} AT 0 05") != 0 || strlen(hideBoard[7]) != 40 ||
+            strcmp(hideLegend[0], "D-UP  NEXT PROP") != 0 || strlen(hideLegend[3]) != 24 || hideLegendShown != 8) {
             printf("FAIL calls for hide-and-seek modes\n");
             failed++;
         }

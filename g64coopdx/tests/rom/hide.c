@@ -33,6 +33,8 @@ int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
 const char *G64LuaShown(int player);
 unsigned int G64HideHash(void);
+unsigned int G64HideButtonless(void);
+extern unsigned short g64Buttons[16];
 int G64HideIsBlind(int player);
 int G64HideNamesHidden(void);
 int G64HideWatching(int player);
@@ -64,7 +66,7 @@ static uint32_t now, rng = 97531;
 static g64_ihost *host;
 static g64_iclient *player[PLAYERS];
 static int ids[PLAYERS];
-static int failed, settlePresses;
+static int failed, settlePresses, aPresses;
 
 static uint32_t rnd(void) {
     rng ^= rng << 13;
@@ -117,7 +119,7 @@ static void check(int ok, const char *what) {
 }
 
 /* Every player walks in a square that changes every 40 frames. With settlePresses set, everyone presses D-Down for 4
-   frames of every 100. */
+   frames of every 100. With aPresses set, everyone presses A for 4 other frames of every 100. */
 static rb_input controller(int p, uint32_t f) {
     static const signed char dirs[4][2] = {{0, 60}, {60, 0}, {0, -60}, {-60, 0}};
     rb_input in;
@@ -127,6 +129,8 @@ static rb_input controller(int p, uint32_t f) {
     in.y = dirs[(f / 40 + (uint32_t)p) % 4][1];
     if (settlePresses && f % 100 >= 50 && f % 100 < 54)
         in.buttons = 0x0400;
+    if (aPresses && f % 100 >= 10 && f % 100 < 14)
+        in.buttons = 0x8000;
     return in;
 }
 
@@ -391,6 +395,29 @@ static void hide_and_seek(Engine *e, const void *boot, const char *file, const c
         printf("     props in Atlantis 1:%s\n", text);
         snprintf(text, sizeof text, "%s: %d props; %.0f hiders look like one", name, n, global(0, "testDisguised"));
         check(n >= 2 && global(0, "testDisguised") >= 1, text);
+        /* A prop walks, but the game gets none of its buttons: the A that every player presses doesn't reach it. Each
+           machine's own player is read in its own game, where its input is never a guess. */
+        {
+            int f, q, props = 0, pressed = 0;
+            aPresses = 1;
+            for (f = 0; f < 100; f++) {
+                run(1);
+                for (q = 0; q < PLAYERS; q++) {
+                    unsigned bare;
+                    if (!in_game(q))
+                        continue;
+                    bare = G64HideButtonless();
+                    if ((bare >> q) & 1) {
+                        props++;
+                        pressed |= g64Buttons[q] != 0;
+                    }
+                }
+            }
+            aPresses = 0;
+            snprintf(text, sizeof text, "%s: a prop's A doesn't reach the game (%d prop frames, %s)", name, props,
+                     pressed ? "PRESSED" : "none");
+            check(props > 0 && !pressed, text);
+        }
     }
     ok = run_until("testRound", 2, 1500);
     snprintf(text, sizeof text,

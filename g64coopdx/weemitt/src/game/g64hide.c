@@ -34,6 +34,8 @@ static s8 watching[G64_MAX_PLAYERS]; /* whom each player watches, plus 1 */
 static s8 disguise[G64_MAX_PLAYERS]; /* each player's prop, plus 1 */
 static u16 rawButtons[G64_MAX_PLAYERS];
 static char board[G64_HIDE_BOARD_LINES][G64_HIDE_BOARD_TEXT + 1];
+static char legend[G64_HIDE_LEGEND_LINES][G64_HIDE_LEGEND_TEXT + 1];
+static u32 legendShown;
 
 /* The props: built once a level, when a script first asks. propId is the model's id in the object banks (0 for the
    garib), propScale the size its platform has. */
@@ -90,6 +92,26 @@ void G64HideBoard(s32 line, const char *text) {
     for (i = 0; text != NULL && text[i] != 0 && i < G64_HIDE_BOARD_TEXT; i++)
         board[line][i] = text[i] >= 32 && text[i] < 127 ? text[i] : '?';
     board[line][i] = 0;
+}
+
+void G64HideLegend(s32 line, const char *text) {
+    s32 i;
+    if (line < 0 || line >= G64_HIDE_LEGEND_LINES)
+        return;
+    used = 1;
+    for (i = 0; text != NULL && text[i] != 0 && i < G64_HIDE_LEGEND_TEXT; i++)
+        legend[line][i] = text[i] >= 32 && text[i] < 127 ? text[i] : '?';
+    legend[line][i] = 0;
+}
+
+void G64HideLegendShow(s32 player, s32 on) {
+    if (!player_ok(player))
+        return;
+    used = 1;
+    if (on)
+        legendShown |= 1u << player;
+    else
+        legendShown &= ~(1u << player);
 }
 
 u32 G64HideSeed(void) {
@@ -222,6 +244,17 @@ u32 G64HideInput(const u16 *buttons, s32 players) {
     return held;
 }
 
+u32 G64HideButtonless(void) {
+    u32 bare = 0;
+    s32 p;
+    if (!used)
+        return 0;
+    for (p = 0; p < G64_MAX_PLAYERS; p++)
+        if (disguise[p] != 0)
+            bare |= 1u << p;
+    return bare;
+}
+
 s32 G64HideNamesHidden(void) {
     return namesHidden;
 }
@@ -259,6 +292,30 @@ static GameSprite *a_garib_sprite(void) {
     return NULL;
 }
 
+s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
+
+/* The controls' legend: its lines in the lower right corner, right-aligned, above the game's counts there. */
+static void legend_view(void) {
+    char row[G64_HIDE_LEGEND_TEXT + 1];
+    s32 i, k, n = 0, y;
+    for (i = 0; i < G64_HIDE_LEGEND_LINES; i++)
+        if (legend[i][0])
+            n = i + 1;
+    SetFont(1);
+    for (i = 0, y = 192 - 11 * (n - 1); i < n; i++, y += 11) {
+        /* The characters that the game's small font draws, in capitals; any other becomes a space. */
+        for (k = 0; legend[i][k] != 0; k++) {
+            char c = legend[i][k] >= 'a' && legend[i][k] <= 'z' ? legend[i][k] - 'a' + 'A' : legend[i][k];
+            row[k] = G64FontDraws(c, 1) ? c : ' ';
+        }
+        row[k] = 0;
+        if (k > 0)
+            NEW_TEXT((s16)(306 - GetStringPixelLength(row, 0.55f, 0.55f)), (s16)y, 255, 255, 200, 252, 0.55f, 0.55f,
+                     1, row, 0);
+    }
+    SetFont(0);
+}
+
 void G64HideView(s32 player) {
     s32 p;
     if (!used)
@@ -281,6 +338,8 @@ void G64HideView(s32 player) {
         garibProp[p].anim.def.type = 0;
         AddSprite(&garibProp[p], NULL);
     }
+    if (player_ok(player) && ((legendShown >> player) & 1) && !G64HideIsBlind(player))
+        legend_view();
     if (G64HideIsBlind(player) && tipOverlay2.tex != NULL) {
         /* The pane's picture lets a little of the level through. Four of them leave nothing to see. */
         for (p = 0; p < BLACK_PANES; p++) {
@@ -354,6 +413,8 @@ void G64HideFree(void) {
     memset(disguise, 0, sizeof disguise);
     memset(rawButtons, 0, sizeof rawButtons);
     memset(board, 0, sizeof board);
+    memset(legend, 0, sizeof legend);
+    legendShown = 0;
     memset(propId, 0, sizeof propId);
     memset(propScale, 0, sizeof propScale);
 }
@@ -378,6 +439,13 @@ u32 G64HideHash(void) {
     for (i = 0; i < G64_HIDE_BOARD_LINES; i++)
         for (k = 0; k < G64_HIDE_BOARD_TEXT && board[i][k]; k++)
             MIX((u8)board[i][k]);
+    /* The legend counts only once a script set it: the hash of a game without one stays as it was. */
+    if (legendShown) {
+        MIX(legendShown);
+        for (i = 0; i < G64_HIDE_LEGEND_LINES; i++)
+            for (k = 0; k < G64_HIDE_LEGEND_TEXT && legend[i][k]; k++)
+                MIX((u8)legend[i][k]);
+    }
 #undef MIX
     return h ? h : 1;
 }

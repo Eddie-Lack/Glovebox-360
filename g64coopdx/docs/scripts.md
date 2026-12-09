@@ -152,8 +152,10 @@ the calls for game modes. The drawing follows from it on each machine.
 | `game.watch(p, q)` | player `p` sees what player `q` sees. `p`'s own glove and ball don't show. `game.watch(p)` ends it. While `p` watches, their stick and buttons do nothing in the game, as with `game.freeze` |
 | `game.props()` | how many objects a player may look like in this level, 0 to 16 |
 | `game.prop_name(k)` | the name of object `k`, from 0, or nothing when there is no object `k` |
-| `game.disguise(p, k)` | player `p` looks like object `k`: their glove and ball don't show, and the object stands where the glove is. Gives `true` when there is an object `k`. `game.disguise(p)` gives the player their own look back |
+| `game.disguise(p, k)` | player `p` looks like object `k`: their glove and ball don't show, and the object stands where the glove is. Their stick walks, but the game gets none of their buttons: an object can't jump, slap, crawl or cartwheel. `game.buttons` still reads them. Gives `true` when there is an object `k`. `game.disguise(p)` gives the player their own look back |
 | `game.buttons(p)` | the buttons player `p` held in the frame before this one, a bit for each: A `0x8000`, B `0x4000`, Z `0x2000`, Start `0x1000`, D-Up `0x0800`, D-Down `0x0400`, D-Left `0x0200`, D-Right `0x0100`, L `0x0020`, R `0x0010`, C-Up `0x0008`, C-Down `0x0004`, C-Left `0x0002`, C-Right `0x0001`. A frozen player's buttons count here |
+| `game.legend(line, text)` | sets line 1 to 4 of a legend of controls, drawn in the lower right corner of the players who see it. The text is cut to 24 characters. An empty text takes the line away |
+| `game.legend_show(p, on)` | with `true`, player `p` sees the legend. A black screen hides it |
 | `game.board(line, text)` | sets line 1 to 8 of the board, which every player of the level sees at the top left. The text is cut to 40 characters. An empty text takes the line away. `{N}` in the text, where N is a player's number, shows that player's name, up to 12 letters |
 
 Object 0 is the garib in a level that has garibs. The others are the level's platforms with a mesh, about a glove's

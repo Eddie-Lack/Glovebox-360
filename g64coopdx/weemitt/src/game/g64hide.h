@@ -10,6 +10,8 @@ struct Object;
 #define G64_HIDE_BOARD_LINES 8
 #define G64_HIDE_BOARD_TEXT 40
 #define G64_HIDE_PROPS 16
+#define G64_HIDE_LEGEND_LINES 4
+#define G64_HIDE_LEGEND_TEXT 24
 
 /* The script's calls. A player is 0 to 15. */
 void G64HideFreeze(s32 player, s32 on);
@@ -28,11 +30,18 @@ s32 G64HideDisguise(s32 player, s32 k);
 s32 G64HideButtons(s32 player);
 /* Line 0 to 7 of the score board. An empty text takes the line away. */
 void G64HideBoard(s32 line, const char *text);
+/* Line 0 to 3 of the controls' legend, drawn in the lower right corner of the players who see it. An empty text takes
+   the line away. G64HideLegendShow shows it to player (on 1) or takes it away (on 0). */
+void G64HideLegend(s32 line, const char *text);
+void G64HideLegendShow(s32 player, s32 on);
 u32 G64HideSeed(void);
 
 /* The online game's side. G64HideInput takes this frame's buttons by player number and gives the players whose stick
    and buttons do nothing in the game (engine_game.c). */
 u32 G64HideInput(const u16 *buttons, s32 players);
+/* The players who look like a prop: their stick walks, but the game gets none of their buttons (engine_game.c). A
+   prop can't jump, slap, crawl or cartwheel. The script still reads their buttons (G64HideButtons). */
+u32 G64HideButtonless(void);
 /* What the client reads from the game it draws: whether names are hidden, whether a player's screen is black, whom a
    player watches (-1 nobody), and a line of the score board. */
 s32 G64HideNamesHidden(void);

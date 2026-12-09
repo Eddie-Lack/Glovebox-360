@@ -9,7 +9,8 @@
 -- A player who comes in during a round hides. The game needs at least 2 players.
 --
 -- With PROPS true (the pack Prop Hunt) each hider looks like an object of the level. D-Up picks another object.
--- D-Down settles: the hider can't move again until the round ends.
+-- D-Down settles: the hider can't move again until the round ends. A hider walks with the stick only: the game gets
+-- none of a prop's buttons. A hider who hasn't settled sees the controls in the lower right corner.
 
 -- Options. Times in frames, 20 a second.
 local MODE = "infection"          -- "infection" or "classic"
@@ -68,7 +69,10 @@ local function release(p)
   game.freeze(p, false)
   game.blind(p, false)
   game.watch(p)
-  if PROPS then game.disguise(p) end
+  if PROPS then
+    game.disguise(p)
+    game.legend_show(p, false)
+  end
   settled[p] = nil
   prop[p] = nil
 end
@@ -121,7 +125,12 @@ end
 local function become_hider(p)
   release(p)
   role[p] = "hider"
-  if PROPS then disguise(p) end
+  if PROPS then
+    disguise(p)
+    game.legend(1, "D-UP  NEXT PROP")
+    game.legend(2, "D-DOWN  SETTLE")
+    game.legend_show(p, true)
+  end
 end
 
 -- The next seeker: the session's seed picks the first, then the next player by number.
@@ -179,7 +188,10 @@ local function end_round()
     if here[p] then
       game.freeze(p, false)
       game.blind(p, false)
-      if PROPS then game.disguise(p) end
+      if PROPS then
+        game.disguise(p)
+        game.legend_show(p, false)
+      end
     end
   end
   board()
@@ -187,7 +199,10 @@ end
 
 local function find(h, s)
   found[#found + 1] = {h, game.frame() - phaseFrom}
-  if PROPS then game.disguise(h) end
+  if PROPS then
+    game.disguise(h)
+    game.legend_show(h, false)
+  end
   settled[h] = nil
   if MODE == "classic" then
     role[h] = "watcher"
@@ -236,6 +251,7 @@ local function prop_buttons(p)
   if pressed & SETTLE_BUTTON ~= 0 then
     settled[p] = true
     game.freeze(p, true)
+    game.legend_show(p, false)
   end
 end
 

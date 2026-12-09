@@ -954,6 +954,8 @@ int G64HidePropName(int k, char *out, int size);
 int G64HideDisguise(int p, int k);
 int G64HideButtons(int p);
 void G64HideBoard(int line, const char *text);
+void G64HideLegend(int line, const char *text);
+void G64HideLegendShow(int player, int on);
 unsigned int G64HideSeed(void);
 
 /* game.seed(): the session's seed, a whole number from 0 to 4294967295, the same on every machine. */
@@ -1039,11 +1041,29 @@ static int api_board(lua_State *L) {
     return 0;
 }
 
+/* game.legend(line, text): line 1 to 4 of a legend of controls, in the lower right corner of the players who see it.
+   The text is cut to 24 characters. An empty text takes the line away. */
+static int api_legend(lua_State *L) {
+    lua_Integer line = luaL_checkinteger(L, 1);
+    const char *s = luaL_checkstring(L, 2);
+    luaL_argcheck(L, line >= 1 && line <= 4, 1, "a legend's line is 1 to 4");
+    G64HideLegend((int)line - 1, s);
+    return 0;
+}
+
+/* game.legend_show(p, on): shows the legend to player p, or takes it away. */
+static int api_legend_show(lua_State *L) {
+    int p = player_arg(L, 1);
+    G64HideLegendShow(p, lua_toboolean(L, 2));
+    return 0;
+}
+
 static const luaL_Reg hide_api[] = {{"seed", api_seed},           {"freeze", api_freeze},
                                     {"blind", api_blind},         {"hide_names", api_hide_names},
                                     {"watch", api_watch},         {"props", api_props},
                                     {"prop_name", api_prop_name}, {"disguise", api_disguise},
                                     {"buttons", api_buttons},     {"board", api_board},
+                                    {"legend", api_legend},       {"legend_show", api_legend_show},
                                     {NULL, NULL}};
 /* ---- Calls for the hunter (docs/scripts.md, "Calls for the hunter"; weemitt's g64hunter.c) */
 
