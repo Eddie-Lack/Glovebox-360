@@ -96,20 +96,22 @@ def back_to_lobby(args, work, display):
         except subprocess.TimeoutExpired:
             code = None
         ok &= check(code == 0, "the joiner from the command line leaves")
-        ok &= check(host.wait_for(r"start screen note: 2 of 4 players are in\n", 30) is not None,
+        ok &= check(host.wait_for(r"back in the lobby, hosting\n(.|\n)*start screen note: 2 of 4 players are in\n", 30)
+                    is not None,
                     "the first joiner is in the host's waiting room again, and the other's place is free")
         third = Program(args, work, "lobby-third", display,
                         dict({"G64_LAUNCHER_AUTO": "join:" + m.group(1), "SDL_VIDEO_WINDOW_POS": "320,480"}, **size),
                         ["--name", "THIRD"])
-        ok &= check(host.wait_for(r"start screen note: 3 of 4 players are in\n", 60) is not None,
+        ok &= check(host.wait_for(r"back in the lobby, hosting\n(.|\n)*start screen note: 3 of 4 players are in\n", 60)
+                    is not None,
                     "a third player joins the waiting room")
         cheats_window.settle(1)
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-hosting")
         cheats_window.shot(display, window_of(joiner.proc.pid, display), "lobby-joining")
         first = host.log()
-        # HOSTING's rows in the lobby: COPY CODE, START NOW, CANCEL and LEVEL. Up goes round to LEVEL, ten levels on
-        # is Atlantis 1, and up twice is START NOW.
-        tap(display, host, "Up", *(["Right"] * 10))
+        # HOSTING's rows in the lobby: COPY CODE, START NOW (chosen at first), CANCEL and LEVEL. Down twice is LEVEL,
+        # ten levels on is Atlantis 1, and up twice is START NOW.
+        tap(display, host, "Down", "Down", *(["Right"] * 10))
         cheats_window.settle(1)
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-level")
         tap(display, host, "Up", "Up", "Return")

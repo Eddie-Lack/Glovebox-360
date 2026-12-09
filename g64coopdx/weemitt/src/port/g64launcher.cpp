@@ -819,20 +819,26 @@ static void add_row(int what, const char *label, const char *value, int flags, i
 }
 
 /* A test: G64_LAUNCHER_LOG=1 prints each note of the page on the standard output when it's new. */
+static char logNotes[16][64];
+static int logNoteCount;
+
+/* Back in the lobby, every note is new again. */
+static void log_note_forget(void) {
+    logNoteCount = 0;
+}
+
 static void log_note(const char *text) {
-    static char last[16][64];
-    static int lastCount;
     int i;
     if (!getenv("G64_LAUNCHER_LOG"))
         return;
-    for (i = 0; i < lastCount; i++)
-        if (!strcmp(last[i], text))
+    for (i = 0; i < logNoteCount; i++)
+        if (!strcmp(logNotes[i], text))
             return;
     printf("start screen note: %s\n", text);
     fflush(stdout);
-    snprintf(last[lastCount % 16], sizeof last[0], "%s", text);
-    if (lastCount < 16)
-        lastCount++;
+    snprintf(logNotes[logNoteCount % 16], sizeof logNotes[0], "%s", text);
+    if (logNoteCount < 16)
+        logNoteCount++;
 }
 
 /* Small text below the rows, broken into lines of at most 30 characters: the menu's column is no wider. */
@@ -2005,6 +2011,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         L.page = PAGE_WAIT;
         if (L.hosting && netplay_players() >= 2)
             L.wanted = netplay_players();
+        /* The host's START NOW is chosen, the joiner's CANCEL. */
+        L.selectWhat = L.hosting ? R_START_NOW : R_CANCEL;
+        log_note_forget();
         if (getenv("G64_LAUNCHER_LOG")) {
             printf("start screen: back in the lobby, %s\n", L.hosting ? "hosting" : "joining");
             fflush(stdout);
