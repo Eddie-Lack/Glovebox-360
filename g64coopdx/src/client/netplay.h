@@ -51,6 +51,15 @@ void netplay_cancel(void);
    ROM in the engine, the sound. The program goes back to the start screen after it, and the next game starts as the
    first one did. The player's own choices stay. */
 void netplay_end(void);
+/* Back to the lobby (session.h, "lobby"). netplay_lobby_requested is 1 after the host chose Back to the lobby in the
+ * pause menu, or on a joiner once the host's lobby message came. netplay_lobby then ends the game and everything it
+ * made, as netplay_end does, but keeps the session: the players, their connections, the room, the chat and the pack.
+ * The host tells everyone. The program goes back to the start screen's waiting page, and netplay_poll waits for the
+ * next start there as before the first one; the next game starts from power-on as the first one did.
+ * netplay_in_lobby is 1 while the session waits there. */
+int netplay_lobby_requested(void);
+void netplay_lobby(void);
+int netplay_in_lobby(void);
 /* While connecting: a line for the player, the room's code once the relay has given one ("" before), and how many
  * players are in (on the host). */
 const char *netplay_wait_status(void);
@@ -190,6 +199,10 @@ int netplay_pause_levels_item(void);
 int netplay_level_select_allowed(void);
 void netplay_level_select(int level);
 int netplay_quit_requested(void);
+/* The pause menu's Back to the lobby: its row's number in the menu (-1 when the menu has none: on a joiner, in the
+ * level editor, in singleplayer and in a game alone), and its question. */
+int netplay_pause_lobby_item(void);
+const char *netplay_lobby_question(void);
 /* The question before leaving, the same for the host and the joiners. */
 const char *netplay_leave_question(void);
 /* The free camera of this machine (freecam.h): on or off, and the mouse's up and down the other way round. */

@@ -5,6 +5,8 @@
  * inputs and are polled now and then. As a result, messages meet every state. A third host, for two players, has
  * started: the messages that count only in a running game (a joiner's profile) meet it. It is a level editor's host:
  * its start message holds the edit and canvas flags and a seed. A joiner never takes a flag that no build knows.
+ * A fourth joiner is in a running game: the messages of a game and of the lobby (game numbers) meet it. The running
+ * host goes back to the lobby and starts again now and then.
  *
  * Build and run: make fuzz (clang with -fsanitize=fuzzer). */
 #include <stddef.h>
@@ -27,7 +29,7 @@ static void chat(void *user, int from, const char *text) {
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-    static g64_session *host, *join, *load, *to, *run;
+    static g64_session *host, *join, *load, *to, *run, *play;
     static uint8_t packBytes[3000];
     static const uint8_t packId[G64_PACK_ID_SIZE] = {5, 6, 7};
     static net_socket *sock;
@@ -49,7 +51,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
        make a datagram that opens, so nothing it sends keeps a player alive, and a kick ends the joiner. */
     if (!host || !g64_session_name(host, 1)[0] || !g64_session_name(host, 2)[0] || g64_session_me(join) != 1 ||
         g64_session_poll(join, now, game, NULL) == G64_SESSION_FAILED ||
-        g64_session_poll(load, now, game, NULL) == G64_SESSION_FAILED || g64_session_gone(run, 1)) {
+        g64_session_poll(load, now, game, NULL) == G64_SESSION_FAILED || g64_session_gone(run, 1) ||
+        g64_session_poll(play, now, game, NULL) == G64_SESSION_FAILED) {
         /* Two players join the host, and the joiner is welcomed: the messages behind the seal need players
            to come from. The public keys are any bytes that give a secret. */
         uint8_t hello[69 + 4] = {0x40, 'G', '6', '4', G64_PROTOCOL, 0xcd, 0xab, 0x34, 0x12};
@@ -61,8 +64,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         memcpy(info.name, "fuzz", 4);
         info.manifestSize = 40, info.levSize = 2000, info.modelsSize = 20;
         info.scriptSize = sizeof packBytes - 2060;
+        /* The start of game 0 for two players, which makes the fourth joiner's game run. */
+        uint8_t start[14 + 25 * 2] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
         if (host)
-            g64_session_free(host), g64_session_free(join), g64_session_free(load), g64_session_free(run);
+            g64_session_free(host), g64_session_free(join), g64_session_free(load), g64_session_free(run),
+                g64_session_free(play);
         host = g64_session_host(sock, 4, 0x1234abcdu, 0, 3);
         g64_session_set_pack(host, packId);
         g64_session_send_pack(host, &info, packBytes);
@@ -88,6 +94,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         offer[17] = 40, offer[19] = 0xD0, offer[20] = 7, offer[23] = 0xAC, offer[24] = 3, offer[27] = 20;
         memcpy(offer + 31, "fuzz", 4);
         g64_session_test_inner(load, 0, offer, sizeof offer, now, game, NULL);
+        /* The joiner in a running game: welcomed as player 1 of 2, then the start. */
+        play = g64_session_join(sock, &senders[0], 0x1234abcdu, "play");
+        g64_session_poll(play, now, game, NULL);
+        welcome[1] = 1, welcome[2] = 2;
+        g64_session_receive(play, &senders[0], welcome, sizeof welcome, now, game, NULL);
+        g64_session_test_inner(play, 0, start, sizeof start, now, game, NULL);
         /* The running host: one joiner's hello is enough for two players, and the poll starts the game. */
         run = g64_session_host(sock, 2, 0x1234abcdu, 0, 3);
         g64_session_set_flags(run, G64_FLAG_EDIT | G64_FLAG_CANVAS);
@@ -97,7 +109,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         g64_session_poll(run, now, game, NULL);
         if (g64_session_joined(host) != 2 || g64_session_me(join) != 1 || g64_session_pack_accept(load) != 0 ||
             g64_session_poll(run, now, game, NULL) != G64_SESSION_STARTED ||
-            g64_session_flags(run) != (G64_FLAG_EDIT | G64_FLAG_CANVAS) || g64_session_seed(run) != 0x5eed1234u)
+            g64_session_flags(run) != (G64_FLAG_EDIT | G64_FLAG_CANVAS) || g64_session_seed(run) != 0x5eed1234u ||
+            g64_session_poll(play, now, game, NULL) != G64_SESSION_STARTED)
             __builtin_trap();
     }
     if (size < 1)
@@ -106,7 +119,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     /* Half of the inputs are raw datagrams: hellos, welcomes, refusals, and sealed datagrams that don't open.
        The other half are messages as they are after the seal is opened: no fuzzer can make a datagram that opens,
        and the parser behind the seal must still meet every input. */
-    to = !(data[0] & 0x80) ? (data[0] & 0x10 ? run : host) : data[0] & 0x20 ? load : join;
+    to = !(data[0] & 0x80) ? (data[0] & 0x10 ? run : host) : data[0] & 0x20 ? load : data[0] & 0x10 ? play : join;
     if (data[0] & 0x40)
         g64_session_test_inner(to, 1 + (data[0] & 3), data + 1, size - 1, now, game, NULL);
     else
@@ -151,11 +164,24 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         g64_session_kick(host, 1 + (data[2] & 3));
     if (size > 2 && data[1] == 0xED)
         g64_session_chat(data[0] & 0x80 ? join : host, "a line");
+    /* Now and then the running host goes back to the lobby, or starts the next game. Its game number goes up by one
+       for each lobby, and only in a running game. */
+    if (size > 2 && (data[1] == 0xEA || data[1] == 0xE9)) {
+        int before = g64_session_game(run), wasRunning = g64_session_poll(run, now, game, NULL) == G64_SESSION_STARTED;
+        if (data[1] == 0xEA) {
+            if (g64_session_lobby(run) != wasRunning ||
+                g64_session_game(run) != (wasRunning ? (before + 1) & 0xFF : before))
+                __builtin_trap();
+        } else {
+            g64_session_begin(run);
+        }
+    }
     if (now % 64 == 0) {
         g64_session_poll(host, now, game, NULL);
         g64_session_poll(join, now, game, NULL);
         g64_session_poll(load, now, game, NULL);
         g64_session_poll(run, now, game, NULL);
+        g64_session_poll(play, now, game, NULL);
     }
     return 0;
 }

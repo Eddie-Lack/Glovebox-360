@@ -91,6 +91,20 @@ game's letters have capitals only, so names and titles show in capitals. They ke
 a title takes only the letters, digits and marks that the game's letters have: `!`, `'`, `*`, `,`, `-`, `.`, `/`,
 `:` and `?`. A **NAME** left empty shows the name the program uses, `PLAYER`.
 
+### Back to the lobby
+
+The host's pause menu has **Back to the lobby**, also under Esc, **Online game**. It asks **Back to the lobby?** first.
+**Yes** ends the game for everyone, and the whole party goes back to the start screen's waiting room. The session
+stays: the same players, the room code, the chat and the level pack.
+
+- The host lands on **HOSTING**. It has **COPY CODE**, **START NOW**, **CANCEL** and the next game's level (HOST
+  GAME's **LEVEL** bar). **START NOW** starts a new game from power-on, as the first one did.
+- A joiner lands on **JOINING** and waits for the start. Leaving there leaves the party, as before the first game.
+- New players can join the waiting room while it has a free place.
+- The pack can't change in the waiting room. To play another pack, leave and host again.
+- A player who doesn't answer within 10 seconds loses their place.
+- The level editor, singleplayer's tools and a pack's **SOLO** have no **Back to the lobby**.
+
 The number of players is the most the game takes. Players can join a game that has started, while it has a free
 place: they come into the level the game started in, or the hub's newest stage if it started in the hub. A player who
 leaves frees their place for the next one. The host finds the room code again under Esc, **Online game**,

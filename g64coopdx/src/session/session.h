@@ -18,7 +18,7 @@
  *   start    0x43, players (u8: the game's places), level (u8), deadline (u8), flags (u8: the host's options,
  *            G64_FLAG_), present (u16: a bit for each player who is in now), start members (u16: a bit for each
  *            player who was in at the start), seed (u32: the host's random number for the game; the canvas's
- *            song comes from it), and for each place: glove color (u32), ball color (u32), name (16
+ *            song comes from it), game (u8: the game's number, see lobby), and for each place: glove color (u32), ball color (u32), name (16
  *            bytes, padded with zeros), level (u8: the level the player is in, 0 to 47, or 255 when unknown; it's for
  *            the list of players only, and never enters a game). After the start the host sends it again every second as the list of
  *            players: a player may join a game that has started, and takes a free place or the place of a player
@@ -27,7 +27,8 @@
  * Bits 25 to 28 of a color hold the number of the model the player chose for the glove or the ball (weemitt's
  * g64models.h), less than G64_MODELS. 0 is the game's own model. The model only changes what's drawn.
  *   ping     0x44 (either way; keeps the connection and a router's mapping open)
- *   game     0x45, then one rollback message
+ *   game     0x45, game (u8: the game's number), then one rollback message. A message whose number isn't the
+ *            running game's is dropped: it's from an earlier game and came late.
  *   chat     0x46, from (u8: the sender's player number; the host fills it in from the address), line number (u8),
  *            text (up to G64_CHAT_MAX bytes). A joiner sends its lines to the host, which passes them on. A sender
  *            repeats a line a few times; a receiver drops a line whose number is that player's last one.
@@ -37,6 +38,14 @@
  *            the start: the player changed their colors, models or name. It's sent again until the list of players
  *            has them. The host drops a message whose number isn't newer than the last one's. The colors reach every
  *            game through a session event at a frame (src/client/instances.c).
+ *   lobby    0x4F, game (u8). Host to a player in the game: the host ended the game for everyone, and the players
+ *            wait for its next start (g64_session_lobby). The number is the next game's: 0 for the first game, one
+ *            more after each lobby, round from 255 to 0. It goes again every RESEND ms until the player answers
+ *            with the same bytes. A joiner goes back to the waiting room only for a number newer than its own;
+ *            it answers every lobby message while it waits for that game. A player who doesn't answer within
+ *            TIMEOUT ms loses the place. The joiners keep their places, their keys and their names. A start or a
+ *            game message with an older number is dropped. A start with a newer number during a game means the
+ *            lobby message was lost: the joiner goes back to the waiting room, and the lobby message follows.
  * The level pack (src/client/pack.h). A joiner whose hello names another pack than the host's, or none, is
  * welcomed all the same when the host may send its pack, and isn't in the game until it has the pack:
  *   offer    0x49, the pack's id (16 bytes), the sizes of its manifest (u16), level file (u32), script (u32, 0
@@ -62,7 +71,7 @@
 
 #include "../net/udp.h"
 
-#define G64_PROTOCOL 22
+#define G64_PROTOCOL 23
 /* The game's levels (0 to 47), for the list of players. */
 #define G64_SESSION_LEVELS 48
 #define G64_DEFAULT_PORT 27064
@@ -218,6 +227,16 @@ int g64_session_player_level(const g64_session *g, int p);
 /* On the host: starts the game now, with the players who are in. Others may still join, while there are places.
  * Without it the game starts when every place is taken. */
 void g64_session_begin(g64_session *g);
+/* On the host after the start: ends the game for everyone and goes back to the waiting room with the same players
+ * (the lobby message). The state is G64_SESSION_WAITING again, and the next game starts only at
+ * g64_session_begin, also when every place is taken. A player who left during the game frees the place. Returns 1
+ * when the session went back, 0 when it wasn't the host of a running game. */
+int g64_session_lobby(g64_session *g);
+/* The game's number (the lobby message): 0 for the first game, one more after each lobby, round from 255 to 0. */
+int g64_session_game(const g64_session *g);
+/* On the host before the start: the level the game starts in (0 to 255; the start's level byte). In the waiting
+ * room after a lobby the host may choose another level. */
+void g64_session_set_start_level(g64_session *g, int level);
 /* After the start: a bit for each player who was in at the start. A player whose bit isn't set joined later. */
 unsigned g64_session_start_members(const g64_session *g);
 /* Player p's colors at the start, or 0 for a player who wasn't in at the start. Every machine builds the first

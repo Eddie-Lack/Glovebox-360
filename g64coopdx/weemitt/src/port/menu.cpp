@@ -66,8 +66,8 @@ void save_settings() {
 /* g64coopdx: the chat key's line (quickChat), whether it has had the keyboard yet, and a typed letter of the chat
    key that must not go into it. */
 bool quickChat, quickFocused, skipText;
-/* g64coopdx: Leave was clicked once in the Online game menu: it asks once more. */
-bool leaveAsked;
+/* g64coopdx: Leave was clicked once in the Online game menu: it asks once more. Back to the lobby asks the same way. */
+bool leaveAsked, lobbyAsked;
 /* g64coopdx: the menu offers Leave while solo runs, and the player chose it (menu_take_leave). */
 bool soloOffer, soloLeave;
 /* g64coopdx: the Chat window was on show in the last frame of the open menu. */
@@ -126,6 +126,7 @@ void set_open(bool open) {
         quickChat = false;
         chatWasOpen = false;
         leaveAsked = false;
+        lobbyAsked = false;
     }
     rebindDev = 0;
     rebindInput = -1;
@@ -2631,6 +2632,24 @@ void menu_bar() {
                         }
                         if (ImGui::Selectable("No", false, ImGuiSelectableFlags_DontClosePopups)) {
                             leaveAsked = false;
+                        }
+                    }
+                    continue;
+                }
+                /* Back to the lobby, for the host: it asks once more, as Leave does. */
+                if (i == netplay_pause_lobby_item() && !over) {
+                    if (!lobbyAsked) {
+                        if (ImGui::Selectable(netplay_pause_item(i), false, ImGuiSelectableFlags_DontClosePopups)) {
+                            lobbyAsked = true;
+                        }
+                    } else {
+                        ImGui::TextDisabled("%s", netplay_lobby_question());
+                        if (ImGui::MenuItem("Yes")) {
+                            netplay_pause_pick(i);
+                            set_open(false);
+                        }
+                        if (ImGui::Selectable("No", false, ImGuiSelectableFlags_DontClosePopups)) {
+                            lobbyAsked = false;
                         }
                     }
                     continue;

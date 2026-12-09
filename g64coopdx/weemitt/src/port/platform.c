@@ -3384,6 +3384,7 @@ int main(int argc, char **argv) {
     int soloHashDone = 0; /* g64coopdx: G64_TEST_HASH has printed solo's hash */
     int fromLauncher = 0; /* g64coopdx: the game was started from the start screen, and goes back to it */
     int leaveToMenu = 0;  /* g64coopdx: the player left the game */
+    int toLobby = 0;      /* g64coopdx: the host took everyone back to the lobby (netplay_lobby) */
     int firstLevel = -2;  /* g64coopdx: opt.level as the command line gave it */
 #endif
     Settings settings;
@@ -3600,66 +3601,71 @@ menu_again:
         int online = 0, level = 0, players = 0;
 
         const char *relay = opt.netRelay ? opt.netRelay : NET_RELAY_DEFAULT;
-        int editor = opt.netTryPack || opt.netEditLevel >= 0 || opt.netCanvas;
-        int direct = opt.netHost > 0 || opt.netJoin || opt.netOnlineHost || opt.netRoom || editor;
-        int launcher = !direct && (!opt.netOtherArgs || opt.netLauncher);
+        /* Back from a game to the lobby: the session goes on in the start screen's waiting page, also for a session
+           that the options started. The options aren't applied again: they would change the session's pack. */
+        int lobby = netplay_in_lobby();
+        int editor = !lobby && (opt.netTryPack || opt.netEditLevel >= 0 || opt.netCanvas);
+        int direct = !lobby && (opt.netHost > 0 || opt.netJoin || opt.netOnlineHost || opt.netRoom || editor);
+        int launcher = lobby || (!direct && (!opt.netOtherArgs || opt.netLauncher));
 
         fromLauncher = launcher;
 
         /* The player's choices from last time: the input delay, and on the start screen the host's choices too.
            The options below win over them. */
-        g64_load_options(launcher);
-        if (opt.netNormalBall) {
-            netplay_set_normal_ball(1);
-        }
-        if (opt.netAnyWorld) {
-            netplay_set_any_world(1);
-        }
-        if (opt.netPack) {
-            char why[200];
-            if (netplay_set_pack(opt.netPack, why, sizeof why) != 0) {
-                char msg[1300];
-
-                snprintf(msg, sizeof(msg), "%s: %s", opt.netPack, why);
-                die("%s", msg);
+        if (!lobby) {
+            g64_load_options(launcher);
+            if (opt.netNormalBall) {
+                netplay_set_normal_ball(1);
             }
-        }
-        if (opt.netAnyBall) {
-            netplay_set_any_ball(1);
-        }
-        if (opt.netStartLevel >= 0) {
-            netplay_set_host_level(opt.netStartLevel);
-        }
-        {
-            /* Packs that come from a host are kept next to the settings. With options on the command line nobody
-               can be asked: the host's pack is taken only with --accept-pack. The start screen asks. */
-            char *prefDir = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+            if (opt.netAnyWorld) {
+                netplay_set_any_world(1);
+            }
+            if (opt.netPack) {
+                char why[200];
+                if (netplay_set_pack(opt.netPack, why, sizeof why) != 0) {
+                    char msg[1300];
 
-            if (prefDir != NULL) {
-                size_t len = strlen(prefDir);
-
-                while (len > 1 && (prefDir[len - 1] == '/' || prefDir[len - 1] == '\\')) {
-                    prefDir[--len] = 0;
+                    snprintf(msg, sizeof(msg), "%s: %s", opt.netPack, why);
+                    die("%s", msg);
                 }
-                netplay_set_pack_cache(prefDir);
-                SDL_free(prefDir);
             }
-            netplay_set_pack_policy(0, opt.netAcceptPack);
-        }
-        if (opt.netPublic) {
-            netplay_set_public(1, opt.netPublic);
-        }
-        netplay_set_start_alone(opt.netStartAlone);
-        if (opt.netName) {
-            netplay_set_name(opt.netName);
-            /* The name is kept for the next time, as a name typed on the start screen is. */
-            g64_save_name();
-        } else {
-            /* The name the player typed on the start screen last time, also when this run skips that screen. */
-            g64_load_name();
-        }
-        if (opt.netInputDelay >= 0) {
-            netplay_set_input_delay(opt.netInputDelay);
+            if (opt.netAnyBall) {
+                netplay_set_any_ball(1);
+            }
+            if (opt.netStartLevel >= 0) {
+                netplay_set_host_level(opt.netStartLevel);
+            }
+            {
+                /* Packs that come from a host are kept next to the settings. With options on the command line nobody
+                   can be asked: the host's pack is taken only with --accept-pack. The start screen asks. */
+                char *prefDir = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+
+                if (prefDir != NULL) {
+                    size_t len = strlen(prefDir);
+
+                    while (len > 1 && (prefDir[len - 1] == '/' || prefDir[len - 1] == '\\')) {
+                        prefDir[--len] = 0;
+                    }
+                    netplay_set_pack_cache(prefDir);
+                    SDL_free(prefDir);
+                }
+                netplay_set_pack_policy(0, opt.netAcceptPack);
+            }
+            if (opt.netPublic) {
+                netplay_set_public(1, opt.netPublic);
+            }
+            netplay_set_start_alone(opt.netStartAlone);
+            if (opt.netName) {
+                netplay_set_name(opt.netName);
+                /* The name is kept for the next time, as a name typed on the start screen is. */
+                g64_save_name();
+            } else {
+                /* The name the player typed on the start screen last time, also when this run skips that screen. */
+                g64_load_name();
+            }
+            if (opt.netInputDelay >= 0) {
+                netplay_set_input_delay(opt.netInputDelay);
+            }
         }
         if (direct) {
             char err[320];
@@ -4029,6 +4035,13 @@ menu_again:
                     running = 0;
                     leaveToMenu = fromLauncher;
                 }
+                /* g64coopdx: back to the lobby: the game ends for everyone, and the session waits in the start
+                   screen's waiting page. */
+                if (netplay_lobby_requested()) {
+                    running = 0;
+                    leaveToMenu = 1;
+                    toLobby = 1;
+                }
                 windowTicks++;
                 if (n >= 0) {
                     taskCount = n;
@@ -4348,8 +4361,8 @@ menu_again:
         }
     }
 #ifdef PORT_STUDIO
-    /* g64coopdx: a player who leaves the online game tells the others. */
-    if (netplay_active()) {
+    /* g64coopdx: a player who leaves the online game tells the others. Back to the lobby keeps the session. */
+    if (netplay_active() && !toLobby) {
         netplay_cancel();
     }
     if (leaveToMenu) {
@@ -4365,7 +4378,12 @@ menu_again:
             SDL_GL_SetSwapInterval(settings.vsync ? 1 : 0);
             pacingKey = -1;
         }
-        netplay_end();
+        if (toLobby) {
+            netplay_lobby();
+        } else {
+            netplay_end();
+        }
+        toLobby = 0;
         hold_mouse(0);
         menu_set_open(0);
         menu_close_windows();

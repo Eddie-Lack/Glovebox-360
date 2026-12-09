@@ -105,6 +105,7 @@ The others play on, and your glove waits. An enemy can still hurt it.
 | `Back to checkpoint` | Your glove and ball go to your last checkpoint, or the level's start |
 | `Back to the hub` | Takes you out of the level, as the hub exit does |
 | `Level select` | The list of levels. Pick one, and you go there |
+| `Back to the lobby` | Host only. Asks `Back to the lobby?`, then ends the game for everyone. You all go back to the waiting room, still together, and you can start a new game there |
 | `Leave the online game` | Asks `Leave?`, then goes back to the start screen. The others play on |
 | `Invite` | In the level editor: opens a room for friends |
 | `Leave` | The level editor's name for `Leave the online game` |

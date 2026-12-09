@@ -290,6 +290,109 @@ static void test_no_socket(uint32_t start) {
     net_close(hs), net_close(js);
 }
 
+/* Back to the lobby: the host ends a running game for everyone, the players wait with their places, and the host
+ * starts a new game. A message of the earlier game that comes late is dropped. */
+static int lobbyGot[3], lobbyByte[3];
+static void lobby_game(void *user, int from, const uint8_t *data, size_t len) {
+    int i = *(const int *)user;
+    (void)from;
+    if (len > 0) {
+        lobbyGot[i]++;
+        lobbyByte[i] = data[0];
+    }
+}
+
+static void test_lobby(uint32_t start) {
+    static const int who[3] = {0, 1, 2};
+    uint32_t time = start, *clock = &time;
+    char err[128];
+    net_socket *hs = net_open(0, err, sizeof err), *js[2];
+    g64_session *h, *j[2];
+    net_addr to;
+    int i, k, alive = 2;
+    uint8_t one = 7, oldGame[3] = {0x45, 0, 9}, newGame[3] = {0x45, 1, 9};
+    /* A start of game 0, as a list of players of the first game that comes late. */
+    uint8_t oldStart[14 + 25 * 3] = {0x43, 3, 0, 3, 0, 7, 0, 7, 0};
+    memset(&to, 0, sizeof to);
+    to.family = 4, to.ip[0] = 127, to.ip[3] = 1, to.port = net_port(hs);
+    h = g64_session_host(hs, 3, ROM, 0, 3);
+    g64_session_set_build(h, BUILD);
+    for (k = 0; k < 2; k++) {
+        js[k] = net_open(0, err, sizeof err);
+        j[k] = g64_session_join(js[k], &to, ROM, k ? "two" : "one");
+        g64_session_set_build(j[k], BUILD);
+    }
+#define RUN_LOBBY(n)                                                         \
+    for (i = 0; i < (n); i++) {                                              \
+        *clock += 10;                                                        \
+        g64_session_poll(h, *clock, lobby_game, (void *)&who[0]);            \
+        for (k = 0; k < alive; k++)                                          \
+            g64_session_poll(j[k], *clock, lobby_game, (void *)&who[1 + k]); \
+    }
+    RUN_LOBBY(100)
+    check(g64_session_poll(h, *clock, NULL, NULL) == G64_SESSION_STARTED &&
+              g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_STARTED &&
+              g64_session_poll(j[1], *clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_game(h) == 0 &&
+              g64_session_game(j[0]) == 0,
+          "lobby: three players start game 0");
+    g64_session_send_game(h, 1, &one, 1);
+    g64_session_send_game(j[0], 0, &one, 1);
+    RUN_LOBBY(5)
+    check(lobbyGot[0] == 1 && lobbyGot[1] == 1, "lobby: game messages travel in game 0");
+    check(g64_session_lobby(h) == 1 && g64_session_poll(h, *clock, NULL, NULL) == G64_SESSION_WAITING &&
+              g64_session_game(h) == 1 && g64_session_joined(h) == 1 && !g64_session_present(h, 1),
+          "lobby: the host goes back to the waiting room, and the players count once they answer");
+    RUN_LOBBY(30)
+    check(g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_WAITING &&
+              g64_session_poll(j[1], *clock, NULL, NULL) == G64_SESSION_WAITING && g64_session_game(j[0]) == 1 &&
+              g64_session_game(j[1]) == 1 && g64_session_me(j[1]) == 2 && g64_session_joined(h) == 3 &&
+              g64_session_poll(h, *clock, NULL, NULL) == G64_SESSION_WAITING,
+          "lobby: the players are back in the waiting room with their places, and a full room waits for the host");
+    /* Messages of game 0 that come late: a game message to the host and a start to a joiner. */
+    lobbyGot[0] = lobbyGot[1] = 0;
+    g64_session_test_inner(h, 1, oldGame, sizeof oldGame, *clock, lobby_game, (void *)&who[0]);
+    g64_session_test_inner(j[0], 0, oldStart, sizeof oldStart, *clock, lobby_game, (void *)&who[1]);
+    check(lobbyGot[0] == 0 && g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_WAITING,
+          "lobby: a late game message and a late start of game 0 change nothing in the waiting room");
+    g64_session_set_start_level(h, 5);
+    g64_session_begin(h);
+    RUN_LOBBY(30)
+    check(g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_STARTED &&
+              g64_session_poll(j[1], *clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_level(j[0]) == 5 &&
+              g64_session_game(j[1]) == 1 && g64_session_start_members(j[1]) == 7 &&
+              g64_session_start_members(h) == 7,
+          "lobby: the host starts game 1 in another level, with every player of the waiting room");
+    lobbyGot[0] = lobbyGot[1] = 0;
+    g64_session_test_inner(h, 1, oldGame, sizeof oldGame, *clock, lobby_game, (void *)&who[0]);
+    g64_session_test_inner(j[0], 0, oldGame, sizeof oldGame, *clock, lobby_game, (void *)&who[1]);
+    g64_session_test_inner(j[0], 0, oldStart, sizeof oldStart, *clock, lobby_game, (void *)&who[1]);
+    check(lobbyGot[0] == 0 && lobbyGot[1] == 0 && g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_STARTED,
+          "lobby: a game message and a start of game 0 that come in game 1 are dropped");
+    g64_session_test_inner(h, 1, newGame, sizeof newGame, *clock, lobby_game, (void *)&who[0]);
+    g64_session_send_game(h, 2, &one, 1);
+    RUN_LOBBY(5)
+    check(lobbyGot[0] == 1 && lobbyByte[0] == 9 && lobbyGot[2] == 1, "lobby: game 1's own messages count");
+    /* A second lobby, where one player has stopped: the other comes back, and the silent one loses the place. */
+    alive = 1;
+    g64_session_lobby(h);
+    RUN_LOBBY(1200)
+    check(g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_WAITING && g64_session_game(j[0]) == 2 &&
+              g64_session_peer_addr(h, 2) == NULL && g64_session_peer_addr(h, 1) != NULL && g64_session_joined(h) == 2,
+          "lobby: a player who doesn't answer the lobby message loses the place");
+    g64_session_begin(h);
+    RUN_LOBBY(30)
+    check(g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_game(j[0]) == 2 &&
+              g64_session_start_members(j[0]) == 3,
+          "lobby: game 2 starts with the players who came back");
+#undef RUN_LOBBY
+    g64_session_free(h);
+    for (k = 0; k < 2; k++) {
+        g64_session_free(j[k]);
+        net_close(js[k]);
+    }
+    net_close(hs);
+}
+
 static void test_join_later(uint32_t start) {
     uint32_t time = start, *clock = &time;
     char err[128];
@@ -509,7 +612,7 @@ static void test_pack(uint32_t *clock) {
     info.levSize = 20000;
     info.scriptSize = 660;
     info.modelsSize = 3000;
-    check(G64_PROTOCOL == 22 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(21, clock),
+    check(G64_PROTOCOL == 23 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(22, clock),
           "the protocol is 22, and a hello of protocol 21 is refused");
     {
         /* A joiner without the pack, and one with another pack, before the start. */
@@ -591,7 +694,7 @@ static void test_pack(uint32_t *clock) {
            loses the place. A start that comes while the offer is open doesn't count. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err);
         g64_session *host = g64_session_host(hs, 2, ROM, 0, 3), *a;
-        uint8_t want[21] = {0x4A, 7, 7, 7, 1}, start[13 + 25 * 2] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
+        uint8_t want[21] = {0x4A, 7, 7, 7, 1}, start[14 + 25 * 2] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
         int k;
         net_resolve("127.0.0.1", net_port(hs), &hostAddr, err, sizeof err);
         g64_session_set_build(host, BUILD);
@@ -1008,6 +1111,7 @@ int main(void) {
     test_welcomes(&clock);
     test_bye(&clock);
     test_join_later(clock);
+    test_lobby(clock);
     test_no_socket(clock);
     /* A joiner who stops answering: the host's game goes on without it. */
     {

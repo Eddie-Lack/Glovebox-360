@@ -1501,6 +1501,10 @@ static int build_once(launcher *L, int adjust) {
                 if (L->hosting && (room[0] || !L->relay[0]))
                     add_row(R_START_NOW, "START NOW", "", 0);
                 add_row(R_CANCEL, "CANCEL", "", 0);
+                /* Back in the lobby after a game, the host may choose the next game's level (HOST GAME's LEVEL). */
+                if (L->hosting && netplay_in_lobby())
+                    add_row(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()),
+                            G64_TITLE_ARROWS | G64_TITLE_VALUE);
             }
             break;
     }
@@ -1899,7 +1903,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
        G64_LAUNCHER_PACK=yes or no answers the host's level pack. */
     const char *autoPress = getenv("G64_LAUNCHER_AUTO");
     const char *accept = getenv("G64_LAUNCHER_PACK");
-    /* A test: G64_LAUNCHER_START=N presses START NOW once N players are in a hosted game. */
+    /* A test: G64_LAUNCHER_START=N presses START NOW once N players are in a hosted game (not in the lobby). */
     int startAt = getenv("G64_LAUNCHER_START") ? atoi(getenv("G64_LAUNCHER_START")) : 0;
     /* A test: G64_LAUNCHER_ROUNDS lists what each visit of the start screen does, one after another and round again,
        split by commas: alone (host, and start at once), solo (Singleplayer's NEW GAME), host2 (host, and start with
@@ -1907,7 +1911,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
        CHOSIS at Atlantis 1) or editlevel (EDIT LEVEL's Atlantis 1) (tests/rom/menu.py). */
     static int round;
     int soloNow = 0;
-    if (getenv("G64_LAUNCHER_ROUNDS")) {
+    /* Back from a game to the lobby (netplay_lobby): the start screen opens on the waiting page of the same
+       session. The tests' presses don't count here. */
+    int lobby = netplay_in_lobby();
+    if (lobby) {
+        autoPress = NULL;
+        accept = NULL;
+    }
+    if (getenv("G64_LAUNCHER_ROUNDS") && !lobby) {
         static char what[16];
         const char *r = getenv("G64_LAUNCHER_ROUNDS");
         int n = 0, i;
@@ -1949,6 +1960,11 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     int testPadB = 0; /* the test key pb: the controller's B, for one frame */
     const char *keys = getenv("G64_LAUNCHER_KEYS");
     int keyFrame = 0;
+    /* The tests' keys and START NOW are for the first visit: in the lobby the test presses the keys itself. */
+    if (lobby) {
+        keys = NULL;
+        startAt = 0;
+    }
     Uint32 padAt = 0;
     int padHeld = 0;
 
@@ -1957,7 +1973,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     if (!nameLoaded)
         load_name();
     g64_load_options(1);
-    find_packs();
+    /* In the lobby the session's pack stays: no pack is loaded here. */
+    if (!lobby)
+        find_packs();
     load_friends();
     packLocal = packChoice >= 0 && netplay_pack_local(rom, romSize);
     if (L.wanted == 0) {
@@ -1978,6 +1996,20 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     L.connecting = 0;
     snprintf(L.error, sizeof L.error, "%s", startError);
     startError[0] = 0;
+    if (lobby) {
+        /* The host's HOSTING page or a joiner's JOINING page. B leaves the session as before the first game. */
+        L.connecting = 1;
+        L.hosting = netplay_is_host();
+        L.back = L.hosting ? PAGE_HOST : PAGE_JOIN;
+        L.backWhat = L.hosting ? R_HOST : R_JOIN;
+        L.page = PAGE_WAIT;
+        if (L.hosting && netplay_players() >= 2)
+            L.wanted = netplay_players();
+        if (getenv("G64_LAUNCHER_LOG")) {
+            printf("start screen: back in the lobby, %s\n", L.hosting ? "hosting" : "joining");
+            fflush(stdout);
+        }
+    }
     if (autoPress && !strncmp(autoPress, "join:", 5))
         snprintf(L.code, sizeof L.code, "%s", autoPress + 5);
     G64TitleOn(1);

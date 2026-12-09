@@ -166,6 +166,13 @@ const char *netplay_failure(void) { return failed && !strncmp(status, "g64coopdx
 enum { C_IDLE, C_RELAY, C_SESSION, C_STARTED, C_FAILED };
 static int cstate = C_IDLE;
 static int chost; /* this machine hosts */
+/* Back to the lobby (netplay_lobby): inLobby is 1 while the session waits in the waiting room after a game, and
+   lobbySession is 1 once this session has been back to the lobby. gameNumber is the session's game number that the
+   running game began with (g64_session_game). */
+static int inLobby, lobbySession, gameNumber;
+/* Back to the lobby during a game: the host chose it (pauseLobby), or on a joiner the host's lobby message came
+   (lobbyCame). */
+static int pauseLobby, lobbyCame;
 static char cerror[320], cstatus[160];
 static uint32_t cstart, romHash;
 static int cwanted, cdeadline, chostPort, cjoined;
@@ -274,6 +281,24 @@ int netplay_set_pack(const char *dir, char *err, size_t errSize) {
     }
     snprintf(ownPackDir, sizeof ownPackDir, "%s", dir);
     return load_own_pack(err, errSize);
+}
+
+/* The end of the session's pack: the host's copy for joiners goes, and the player's own pack comes back (after the
+   canvas, after EDIT PACK chose another, or on a joiner who took the host's pack). */
+static void session_pack_end(void) {
+    free(packBlob);
+    packBlob = NULL;
+    if (editorPackChanged) {
+        char why[200];
+        netplay_set_pack(editorOwnPack, why, sizeof why);
+        editorPackChanged = 0;
+    } else if (packTaken) {
+        char why[200];
+        g64_pack_free(&pack);
+        packTaken = 0;
+        if (ownPackDir[0])
+            load_own_pack(why, sizeof why);
+    }
 }
 
 int netplay_pack_local(const unsigned char *rom, unsigned long romSize) {
@@ -681,8 +706,14 @@ int netplay_me(void) { return session ? g64_session_me(session) : -1; }
 const char *netplay_player_name(int p) { return session ? g64_session_name(session, p) : ""; }
 void netplay_set_start_alone(int on) { startAlone = on != 0; }
 void netplay_start_now(void) {
-    if (session && chost)
+    if (session && chost) {
+        /* In the waiting room after a game the host may have chosen another level. Each game gets a new seed. */
+        if (lobbySession) {
+            g64_session_set_start_level(session, start_level());
+            g64_session_set_seed(session, now_ms() * 2654435761u ^ (uint32_t)g64_session_game(session));
+        }
         g64_session_begin(session);
+    }
 }
 
 int netplay_player_present(int p) { return session && g64_session_present(session, p); }
@@ -1559,10 +1590,11 @@ int netplay_poll(void) {
             clevel = g64_session_level(session);
             cstate = C_STARTED;
             active = 1;
+            inLobby = 0;
             return 1;
         }
         /* The session can be made in this same call, a moment after t was read: the difference is signed. */
-        if (!chost && (int32_t)(t - cstart) > CONNECT_TIMEOUT_MS)
+        if (!chost && !lobbySession && (int32_t)(t - cstart) > CONNECT_TIMEOUT_MS)
             return fail_connect("nobody came");
         cjoined = g64_session_joined(session);
         if (!chost && joiner_pack() != 0)
@@ -1613,6 +1645,11 @@ void netplay_cancel(void) {
         net_close(sock);
         sock = NULL;
     }
+    /* A player who leaves the waiting room after a game: the session's pack goes, as at a game's end
+       (netplay_end). */
+    if (inLobby)
+        session_pack_end();
+    inLobby = lobbySession = 0;
     cstate = C_IDLE;
     active = 0;
 }
@@ -1624,6 +1661,7 @@ int netplay_joined(void) { return cjoined; }
 int netplay_level(void) { return clevel; }
 int netplay_players(void) { return players; }
 int netplay_is_host(void) { return chost; }
+int netplay_in_lobby(void) { return inLobby && session && cstate == C_SESSION; }
 
 /* The level editor's invite: the game, which runs alone with no socket, gets one now and a room on the relay. Players
  * then join the running game by the room's code, as any started game takes them. Nothing in the game changes. */
@@ -1968,6 +2006,8 @@ void netplay_solo_sound_frame(int master, int music, int effects) {
 int netplay_begin(Engine *e, char *err, size_t errSize) {
     uint32_t deadline = (uint32_t)g64_session_deadline(session);
     engine = e;
+    gameNumber = g64_session_game(session);
+    pauseLobby = lobbyCame = 0;
     read_test_exits();
     boot = malloc(engine_state_size(e));
     viewState = malloc(engine_state_size(e));
@@ -2228,13 +2268,21 @@ static void restore_view(void) {
 /* A player who came into a running level runs a little behind the host's clock, and on a slow connection their
    first inputs after a pause may come too late for the host: the choice is held for 8 frames. */
 #define ACTION_FRAMES 8
-enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_LEVELS, PAUSE_INVITE, PAUSE_LEAVE, PAUSE_KINDS };
+enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_LEVELS, PAUSE_INVITE, PAUSE_LOBBY, PAUSE_LEAVE, PAUSE_KINDS };
+/* Back to the lobby: the host of an online game with other players (not the level editor, not singleplayer, not a
+   game alone such as a pack's SOLO) ends the game for everyone and takes them back to the waiting room. */
+static int lobby_allowed(void) {
+    return active && chost && session && sock && !netplay_editor() && !singleMode && !localOnly && !startAlone;
+}
 /* The menu's rows, as kinds. The level editor's menu has Invite before Leave; once the room is open, the row shows
-   its code. The canvas has no Level select: its level is the canvas. */
+   its code. The host of an online game has Back to the lobby before Leave. The canvas has no Level select: its level
+   is the canvas. */
 static int pause_kinds(int kinds[PAUSE_KINDS]) {
     int k, n = 0;
     for (k = 0; k < PAUSE_KINDS; k++) {
         if (k == PAUSE_INVITE && !(netplay_editor() && chost && (inviteState > 0 || netplay_can_invite())))
+            continue;
+        if (k == PAUSE_LOBBY && !lobby_allowed())
             continue;
         if (k == PAUSE_LEVELS && netplay_canvas())
             continue;
@@ -2266,16 +2314,18 @@ static const char *pause_label(int i) {
             return room;
         }
         return "Invite";
+    case PAUSE_LOBBY: return "Back to the lobby";
     case PAUSE_LEAVE: return netplay_editor() || singleMode ? "Leave" : "Leave the online game";
     default: return "";
     }
 }
 #define PAUSE_ITEMS pause_count()
 static int pauseOpen, pauseSelection, pauseQuit, actionFrames, action;
-/* Leave asks once more: the menu then holds Yes and No (leaveAsk), with No chosen at first. */
+/* Leave asks once more: the menu then holds Yes and No (leaveAsk), with No chosen at first. Back to the lobby asks
+   the same way, with its own question (askLobby). */
 enum { LEAVE_YES, LEAVE_NO, LEAVE_ITEMS };
 static const char *const leaveItems[LEAVE_ITEMS] = {"Yes", "No"};
-static int leaveAsk, leaveSelection;
+static int leaveAsk, leaveSelection, askLobby;
 /* Level select's list: open or not, and its chosen row. Row 0 is Back; row 1 + L is level L. The pane shows
    LEVEL_ROWS rows at a time, and scrolls with the choice. */
 #define LEVEL_ROWS 6
@@ -2284,6 +2334,9 @@ static int levelsOpen, levelsSelection;
 
 const char *netplay_leave_question(void) {
     return "Leave?";
+}
+const char *netplay_lobby_question(void) {
+    return "Back to the lobby?";
 }
 /* The game the choice was made in: it isn't repeated in the next one. */
 static int actionInstance;
@@ -2301,7 +2354,7 @@ void netplay_pause_toggle(void) {
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: the pause menu is %s", pauseOpen ? "open" : "closed");
     pauseSelection = 0;
-    leaveAsk = 0;
+    leaveAsk = askLobby = 0;
     levelsOpen = 0;
     mousePressed = 0;
     heldBack = lastButtons;
@@ -2345,6 +2398,14 @@ int netplay_pause_selection(void) { return pauseSelection; }
 int netplay_pause_items(void) { return PAUSE_ITEMS; }
 const char *netplay_pause_item(int i) { return i >= 0 && i < PAUSE_ITEMS ? pause_label(i) : ""; }
 int netplay_quit_requested(void) { return pauseQuit; }
+int netplay_lobby_requested(void) { return pauseLobby || lobbyCame; }
+int netplay_pause_lobby_item(void) {
+    int i;
+    for (i = 0; i < PAUSE_ITEMS; i++)
+        if (pause_kind(i) == PAUSE_LOBBY)
+            return i;
+    return -1;
+}
 
 void netplay_pause_pick(int item) {
     if (item < 0 || item >= PAUSE_ITEMS)
@@ -2370,6 +2431,12 @@ void netplay_pause_pick(int item) {
                 netplay_pause_toggle();
             pauseSelection = item;
             levels_open();
+        }
+        break;
+    case PAUSE_LOBBY:
+        if (lobby_allowed()) {
+            pauseLobby = 1;
+            plog_printf("g64coopdx: the host takes everyone back to the lobby");
         }
         break;
     case PAUSE_LEAVE:
@@ -2461,9 +2528,11 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
         if (up || down)
             leaveSelection = (leaveSelection + 1) % LEAVE_ITEMS;
         if (pressed & 0x8000) {
-            if (leaveSelection == LEAVE_YES)
+            if (leaveSelection == LEAVE_YES && askLobby)
+                netplay_pause_pick(pauseSelection);
+            else if (leaveSelection == LEAVE_YES)
                 pauseQuit = 1;
-            leaveAsk = 0;
+            leaveAsk = askLobby = 0;
         }
         return;
     }
@@ -2484,9 +2553,12 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
                     pause_gray(pauseSelection) ? " (gray)" : "");
     if (!(pressed & 0x8000) || pause_gray(pauseSelection))
         return;
-    if (pause_kind(pauseSelection) == PAUSE_LEAVE) {
+    if (pause_kind(pauseSelection) == PAUSE_LEAVE || pause_kind(pauseSelection) == PAUSE_LOBBY) {
         leaveAsk = 1;
+        askLobby = pause_kind(pauseSelection) == PAUSE_LOBBY;
         leaveSelection = LEAVE_NO;
+        if (getenv("G64_TEST_MENU_LOG"))
+            plog_printf("menu test: the pause menu asks %s", askLobby ? netplay_lobby_question() : netplay_leave_question());
         return;
     }
     if (pause_kind(pauseSelection) == PAUSE_LEVELS) {
@@ -3745,6 +3817,7 @@ const char *netplay_test_shot(void) {
 int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, int max) {
     rb_input in;
     rb_engine_game *game;
+    g64_session_state sessionState;
     if (!active)
         return -1;
     restore_view();
@@ -3756,6 +3829,16 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         const char *leave = getenv("G64_TEST_LEAVE");
         if (leave && (failed || g64_iclient_frame(iclient) >= (uint32_t)atoi(leave)))
             pauseQuit = 1;
+    }
+    {
+        /* For tests: G64_TEST_LOBBY=FRAME makes the host pick Back to the lobby at that frame of the program's first
+           game (tests/rom/lobby_window.py). */
+        static int lobbyOnce;
+        const char *lobby = getenv("G64_TEST_LOBBY");
+        if (lobby && !lobbyOnce && lobby_allowed() && g64_iclient_frame(iclient) >= (uint32_t)atoi(lobby)) {
+            lobbyOnce = 1;
+            netplay_pause_pick(netplay_pause_lobby_item());
+        }
     }
     if (failed)
         return draw_failed(tasks, max);
@@ -3786,10 +3869,21 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     if (sock)
         net_relay_tick(sock, now_ms());
     send_ban();
-    if (g64_session_poll(session, now_ms(), on_game, NULL) == G64_SESSION_FAILED) {
+    sessionState = g64_session_poll(session, now_ms(), on_game, NULL);
+    if (sessionState == G64_SESSION_FAILED) {
         fail_game(g64_session_error(session));
         return draw_failed(tasks, max);
     }
+    /* On a joiner: the host took everyone back to the lobby. The game ends here, and the window goes back to the
+       waiting room (netplay_lobby). A session that has started the next game already is caught by its number. */
+    if (!chost && (sessionState != G64_SESSION_STARTED || g64_session_game(session) != gameNumber)) {
+        if (!lobbyCame)
+            plog_printf("g64coopdx: the host takes everyone back to the lobby");
+        lobbyCame = 1;
+        return 0;
+    }
+    if (pauseLobby)
+        return 0;
     /* The relay's word of a ban, for a joiner whose kick message was lost. The relay's word isn't sealed, so it
        counts only once the host has also been silent for three seconds. */
     if (!chost && crelay[0] && net_relay_state(sock) < 0 && g64_session_host_silent(session, now_ms()) > 3000) {
@@ -4140,7 +4234,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             G64ChatView(lines, n);
         /* The pause menu covers the middle of the picture: the script's line waits behind it. */
         if (pauseOpen && leaveAsk) {
-            G64LineView(netplay_leave_question(), 40);
+            G64LineView(askLobby ? netplay_lobby_question() : netplay_leave_question(), 40);
             G64MenuView(leaveItems, LEAVE_ITEMS, leaveSelection);
         } else if (pauseOpen && levelsOpen) {
             /* The rows round the choice, with the choice third from the top where the list allows. */
@@ -4237,12 +4331,12 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
 
 const char *netplay_status(void) { return status; }
 
-/* The end of an online game, back to the start screen. Everything netplay_begin made goes: the instances, the states,
-   the pack's ROM, the sound reader and the checks' copies. The engine reads the player's own ROM again. The choices
-   that come from the player (name, colors, input delay, the host's options, the pack) stay. */
-void netplay_end(void) {
+/* The end of a game. Everything netplay_begin made goes: the instances, the states, the pack's ROM, the sound reader
+   and the checks' copies. The engine reads the player's own ROM again. The choices that come from the player (name,
+   colors, input delay, the host's options, the pack) stay. With lobby, the session stays as it is (netplay_lobby):
+   its players, its pack, its chat and the level editor's or singleplayer's mode, which a lobby never has. */
+static void game_end(int lobby) {
     int i;
-    netplay_cancel();
     rb_engine_release();
     if (iclient) {
         g64_iclient_free(iclient);
@@ -4259,8 +4353,6 @@ void netplay_end(void) {
         engine_set_rom(engine, baseRom, (unsigned long)baseRomSize);
     free(packRom);
     packRom = NULL;
-    free(packBlob);
-    packBlob = NULL;
     free(boot);
     boot = NULL;
     free(viewState);
@@ -4288,28 +4380,20 @@ void netplay_end(void) {
     g64_instances_one_world(0);
     g64_instances_canvas(0, 0);
     g64_instances_start_progress(NULL);
-    singleMode = 0;
-    singleSlot = -1;
-    /* The player's own pack comes back: after the canvas, and after EDIT PACK chose another. */
-    if (editorPackChanged) {
-        char why[200];
-        netplay_set_pack(editorOwnPack, why, sizeof why);
-        editorPackChanged = 0;
-    } else if (packTaken) {
-        char why[200];
-        g64_pack_free(&pack);
-        packTaken = 0;
-        if (ownPackDir[0])
-            load_own_pack(why, sizeof why);
+    if (!lobby) {
+        singleMode = 0;
+        singleSlot = -1;
+        session_pack_end();
+        editorFlags = localOnly = inviteState = sessionPack = 0;
+        inviteRelay[0] = 0;
     }
-    editorFlags = localOnly = inviteState = sessionPack = 0;
-    inviteRelay[0] = 0;
     forge_reset();
     forgeInstance = -1;
     g64_fp_reset(&firstPerson);
     failed = 0;
     status[0] = 0;
-    me = players = 0;
+    if (!lobby)
+        me = players = 0;
     lastPrinted = 0;
     memset(dropped, 0, sizeof dropped);
     memset(seenEpoch, 0, sizeof seenEpoch);
@@ -4317,10 +4401,12 @@ void netplay_end(void) {
     memset(kickNoted, 0, sizeof kickNoted);
     seenPresent = 0;
     localCount = 0;
-    chatCount = 0;
+    if (!lobby)
+        chatCount = 0;
     scriptLine[0] = 0;
     pauseOpen = pauseSelection = pauseQuit = actionFrames = action = 0;
-    leaveAsk = leaveSelection = 0;
+    leaveAsk = leaveSelection = askLobby = 0;
+    pauseLobby = lobbyCame = 0;
     levelsOpen = levelsSelection = 0;
     actionInstance = -1;
     lastButtons = heldBack = 0;
@@ -4344,4 +4430,27 @@ void netplay_end(void) {
     testHashDone = 0;
     levelGeneration++;
     engine = NULL;
+}
+
+/* The end of an online game, back to the start screen: the game and the session. */
+void netplay_end(void) {
+    netplay_cancel();
+    game_end(0);
+}
+
+/* Back to the lobby: the game ends, and the session goes back to its waiting room with the same players. The host
+   tells everyone (g64_session_lobby). netplay_poll then waits for the next start, as before the first one. */
+void netplay_lobby(void) {
+    if (!session || cstate != C_STARTED)
+        return;
+    if (chost)
+        g64_session_lobby(session);
+    game_end(1);
+    cstate = C_SESSION;
+    active = 0;
+    announced = 0;
+    cstart = now_ms();
+    inLobby = lobbySession = 1;
+    cstatus[0] = 0;
+    plog_printf("g64coopdx: back to the lobby: the session waits for the next start");
 }

@@ -11,7 +11,7 @@
    other message travels sealed (seal.h), inside a datagram that starts with G64_SEAL_TYPE. */
 enum { MSG_HELLO = 0x40, MSG_WELCOME, MSG_REFUSE, MSG_START, MSG_PING, MSG_GAME, MSG_CHAT, MSG_KICK };
 /* The level pack's messages (session.h). 0x48 is the sealed datagram's own type. */
-enum { MSG_PACK_OFFER = 0x49, MSG_PACK_WANT, MSG_PACK_PIECE, MSG_PACK_READY, MSG_BYE, MSG_PROFILE };
+enum { MSG_PACK_OFFER = 0x49, MSG_PACK_WANT, MSG_PACK_PIECE, MSG_PACK_READY, MSG_BYE, MSG_PROFILE, MSG_LOBBY };
 /* A bye goes out this many times at once: it's the last message, and nothing repeats it later. */
 #define BYE_SENDS 3
 /* The offer: the type, the id, the four sizes (u16, u32, u32, u32), then the name. */
@@ -96,6 +96,10 @@ typedef struct {
     /* On the host: when a removed player's program was last told, at most every RESEND ms. */
     uint32_t kickTold;
     int started;    /* the peer has sent a game message, so it has the start */
+    /* On the host after g64_session_lobby: the player hasn't answered the lobby message yet. They get it every
+       RESEND ms, and don't count as joined. lobbySince is when the host first sent it; lobbyTold when it last did. */
+    int lobbyWait;
+    uint32_t lobbySince, lobbyTold;
     int gone;       /* stopped answering after the start */
     char name[NAME_MAX + 1];
     uint32_t glove, ball; /* the player's colors (session.h, G64_COLOR_SET) */
@@ -125,6 +129,13 @@ struct g64_session {
     uint8_t pack[G64_PACK_ID_SIZE];
     int players, me, level, deadline, flags;
     uint32_t seed; /* the host's random number for the game (g64_session_set_seed) */
+    /* The game's number: 0 for the first game, one more after each lobby (g64_session_lobby). The start, the game
+       messages and the lobby message carry it. A joiner's gameKnown is 1 once a start or a lobby message gave it. */
+    uint8_t game;
+    int gameKnown;
+    /* On the host after g64_session_lobby: the game starts only at g64_session_begin, also when every place is
+       taken. */
+    int hold;
     uint32_t lastSend, lastPing;
     /* The host: players 1 .. players - 1. A joiner: peer 0 is the host. */
     peer peers[G64_SESSION_MAX_PLAYERS];
@@ -299,13 +310,13 @@ static void send_welcome(g64_session *g, int p) {
 }
 
 /* The start's bytes before the players, and for each player: two colors and a name. */
-#define START_HEAD 13
+#define START_HEAD 14
 #define START_EACH (9 + NAME_MAX)
 
 /* On the host: 1 for a player who's in the game now. */
 static int host_present(const g64_session *g, int p) {
     const peer *q = &g->peers[p];
-    return p == 0 || (q->used && q->proven && !q->gone && !q->kicked && !q->needPack);
+    return p == 0 || (q->used && q->proven && !q->gone && !q->kicked && !q->needPack && !q->lobbyWait);
 }
 
 /* A name or a chat line from the network or from this machine: printable ASCII, and '?' for anything else. */
@@ -330,6 +341,7 @@ static void send_start(g64_session *g, int p) {
     m[5] = (uint8_t)present, m[6] = (uint8_t)(present >> 8);
     m[7] = (uint8_t)members, m[8] = (uint8_t)(members >> 8);
     put32(m + 9, g->seed);
+    m[13] = g->game;
     for (q = 0; q < g->players; q++) {
         uint8_t *e = m + START_HEAD + START_EACH * q;
         const char *name = q == 0 ? g->name : g->peers[q].name;
@@ -629,10 +641,18 @@ static void host_inner(g64_session *g, int p, const uint8_t *d, int n, uint32_t 
         clean_text(c->name, sizeof c->name, d + PROFILE_HEAD, (size_t)(n - PROFILE_HEAD));
         return;
     }
-    if (d[0] == MSG_GAME && n > 1) {
+    if (d[0] == MSG_LOBBY && n == 2) {
+        /* The player's answer to the lobby message: they are back in the waiting room of this game number. */
+        if (d[1] == g->game)
+            g->peers[p].lobbyWait = 0;
+        return;
+    }
+    /* A game message counts only in a running game, and only with this game's number. A message from an earlier
+       game that comes late is dropped. */
+    if (d[0] == MSG_GAME && n > 2 && d[1] == g->game && g->state == G64_SESSION_STARTED && !g->peers[p].lobbyWait) {
         g->peers[p].started = 1;
-        if (g->state == G64_SESSION_STARTED && on_game)
-            on_game(user, p, d + 1, (size_t)(n - 1));
+        if (on_game)
+            on_game(user, p, d + 2, (size_t)(n - 2));
     }
 }
 
@@ -641,6 +661,22 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
     if (n < 1)
         return;
     switch (d[0]) {
+    case MSG_LOBBY:
+        /* The host ended the game for everyone: this machine goes back to the waiting room, with the next game's
+           number. A repeat, or a message with an older number, only gets the answer. Every one is answered while
+           this machine waits for that game. */
+        if (n == 2 && g->me >= 1) {
+            if (!g->gameKnown || (int8_t)(uint8_t)(d[1] - g->game) > 0) {
+                g->game = d[1];
+                g->gameKnown = 1;
+                g->state = G64_SESSION_WAITING;
+                g->startMembers = 0;
+                g->present = 0;
+            }
+            if (g->state == G64_SESSION_WAITING && d[1] == g->game)
+                send_sealed(g, &g->peers[0], d, 2);
+        }
+        break;
     case MSG_START:
         /* The start, and after it the same message again and again as the list of players: who's in now, with
            their names and colors. */
@@ -656,6 +692,17 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
                       valid_color(get32(d + START_HEAD + 4 + START_EACH * q));
             if (!ok || (present & ~all) != 0 || (members & ~all) != 0 || !(present & 1) || !(members & 1))
                 break;
+            /* The game's number. A start of an earlier game that comes late is dropped. A start of a later game
+               during a game means that the lobby message was lost: this machine goes back to the waiting room,
+               and the host's lobby message follows. */
+            if (g->gameKnown && d[13] != g->game) {
+                if ((int8_t)(uint8_t)(d[13] - g->game) > 0 && g->state == G64_SESSION_STARTED) {
+                    g->state = G64_SESSION_WAITING;
+                    g->startMembers = 0;
+                    g->present = 0;
+                }
+                break;
+            }
             for (q = 0; q < g->players; q++) {
                 g->colors[q][0] = get32(d + START_HEAD + START_EACH * q);
                 g->colors[q][1] = get32(d + START_HEAD + 4 + START_EACH * q);
@@ -666,6 +713,8 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
             }
             g->present = present;
             if (g->state == G64_SESSION_WAITING) {
+                g->game = d[13];
+                g->gameKnown = 1;
                 g->startMembers = members;
                 for (q = 0; q < g->players; q++) {
                     g->startColors[q][0] = g->colors[q][0];
@@ -680,8 +729,9 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
         }
         break;
     case MSG_GAME:
-        if (n > 1 && g->state == G64_SESSION_STARTED && on_game)
-            on_game(user, 0, d + 1, (size_t)(n - 1));
+        /* Only this game's messages: one from an earlier game that comes late is dropped. */
+        if (n > 2 && g->state == G64_SESSION_STARTED && d[1] == g->game && on_game)
+            on_game(user, 0, d + 2, (size_t)(n - 2));
         break;
     case MSG_CHAT:
         /* The host passes on a line with its sender's number. */
@@ -695,7 +745,8 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
     case MSG_BYE:
         /* The host left: the same end as a host that stopped answering, without the wait. */
         if (n == 1)
-            fail(g, g->state == G64_SESSION_STARTED ? "the host stopped answering" : "no answer from the host");
+            fail(g, g->state == G64_SESSION_STARTED || g->gameKnown ? "the host stopped answering"
+                                                                    : "no answer from the host");
         break;
     case MSG_PACK_OFFER:
         /* The host plays with another pack than this machine's, or with none. Only the first offer counts: a host
@@ -884,15 +935,34 @@ g64_session_state g64_session_poll(g64_session *g, uint32_t now, g64_game_fn on_
             }
             if (q->needPack)
                 continue;
+            if (q->lobbyWait) {
+                /* Back to the lobby: the message goes again until the player answers it. A player who hasn't
+                   answered within TIMEOUT ms has no place any more. */
+                uint8_t m[2] = {MSG_LOBBY, g->game};
+                if (q->lobbySince == 0)
+                    q->lobbySince = now ? now : 1;
+                if (now - q->lobbySince > TIMEOUT) {
+                    if (g->state == G64_SESSION_STARTED)
+                        q->gone = 1;
+                    else
+                        q->used = 0;
+                    continue;
+                }
+                if (q->lobbyTold == 0 || now - q->lobbyTold >= RESEND) {
+                    q->lobbyTold = now ? now : 1;
+                    send_sealed(g, q, m, sizeof m);
+                }
+                continue;
+            }
             joined++;
         }
-        if (g->state == G64_SESSION_WAITING && joined == g->players)
+        if (g->state == G64_SESSION_WAITING && joined == g->players && !g->hold)
             g64_session_begin(g);
         /* The start goes to each player whose sealed message has opened, every RESEND ms until they answer with a
            game message. After that the same message is the list of players, sent every ROSTER_EVERY ms. */
         for (p = 1; p < g->players && g->state == G64_SESSION_STARTED; p++) {
             peer *q = &g->peers[p];
-            if (!q->used || q->gone || !q->proven || q->needPack)
+            if (!q->used || q->gone || !q->proven || q->needPack || q->lobbyWait)
                 continue;
             if (q->lastStart == 0 || now - q->lastStart >= (uint32_t)(q->started ? ROSTER_EVERY : RESEND)) {
                 q->lastStart = now ? now : 1;
@@ -979,40 +1049,86 @@ g64_session_state g64_session_poll(g64_session *g, uint32_t now, g64_game_fn on_
             send_chat(g, &g->peers[0], g->me, g->chatId, (const uint8_t *)g->chatOut, strlen(g->chatOut));
         }
         if (now - g->peers[0].heard > TIMEOUT)
-            fail(g, g->state == G64_SESSION_STARTED ? "the host stopped answering" : "no answer from the host");
+            fail(g, g->state == G64_SESSION_STARTED || g->gameKnown ? "the host stopped answering"
+                                                                    : "no answer from the host");
     }
     return g->state;
 }
 
 void g64_session_send_game(g64_session *g, int to, const uint8_t *data, size_t len) {
     uint8_t m[NET_MAX_DATAGRAM];
-    if (len + 1 + G64_SEAL_OVERHEAD > sizeof m || g->state != G64_SESSION_STARTED)
+    if (len + 2 + G64_SEAL_OVERHEAD > sizeof m || g->state != G64_SESSION_STARTED)
         return;
     if (g->host) {
-        if (to < 1 || to >= g->players || !g->peers[to].used || g->peers[to].gone || g->peers[to].needPack)
+        if (to < 1 || to >= g->players || !g->peers[to].used || g->peers[to].gone || g->peers[to].needPack ||
+            g->peers[to].lobbyWait)
             return;
     } else {
         to = 0;
     }
     m[0] = MSG_GAME;
-    memcpy(m + 1, data, len);
-    send_sealed(g, &g->peers[to], m, len + 1);
+    m[1] = g->game;
+    memcpy(m + 2, data, len);
+    send_sealed(g, &g->peers[to], m, len + 2);
 }
 
 void g64_session_begin(g64_session *g) {
     int p;
     if (!g->host || g->state != G64_SESSION_WAITING)
         return;
+    g->hold = 0;
     g->startMembers = 1;
     g->startColors[0][0] = g->glove;
     g->startColors[0][1] = g->ball;
-    for (p = 1; p < g->players; p++)
-        if (g->peers[p].used && !g->peers[p].kicked && !g->peers[p].needPack) {
+    for (p = 1; p < g->players; p++) {
+        /* A player who hasn't answered the lobby message yet isn't one of the start's players. If they answer,
+           they come into the running game as a player who came later. */
+        if (g->peers[p].used && g->peers[p].lobbyWait)
+            g->peers[p].late = 1;
+        else if (g->peers[p].used && !g->peers[p].kicked && !g->peers[p].needPack) {
             g->startMembers |= 1u << p;
             g->startColors[p][0] = g->peers[p].glove;
             g->startColors[p][1] = g->peers[p].ball;
         }
+    }
     g->state = G64_SESSION_STARTED;
+}
+
+int g64_session_lobby(g64_session *g) {
+    int p;
+    if (!g->host || g->state != G64_SESSION_STARTED)
+        return 0;
+    g->state = G64_SESSION_WAITING;
+    g->hold = 1;
+    g->game++;
+    g->startMembers = 0;
+    for (p = 1; p < g->players; p++) {
+        peer *q = &g->peers[p];
+        if (!q->used)
+            continue;
+        if (q->gone) {
+            /* A player who left during the game, or whom the host removed: the place is free again. A removed
+               player's address stays out (the bans). */
+            g64_seal_wipe(q, sizeof *q);
+            continue;
+        }
+        q->started = 0;
+        q->late = 0;
+        q->lastStart = 0;
+        /* A player who is still downloading the pack wasn't in the game: nothing changes for them. */
+        if (q->proven && !q->needPack && !q->kicked) {
+            q->lobbyWait = 1;
+            q->lobbySince = q->lobbyTold = 0;
+        }
+    }
+    return 1;
+}
+
+int g64_session_game(const g64_session *g) { return g->game; }
+
+void g64_session_set_start_level(g64_session *g, int level) {
+    if (g->host && g->state == G64_SESSION_WAITING && level >= 0 && level <= 255)
+        g->level = level;
 }
 
 unsigned g64_session_start_members(const g64_session *g) { return g->startMembers; }
@@ -1242,6 +1358,6 @@ int g64_session_joined(const g64_session *g) {
     /* After the start a player counts once a sealed message from them has opened: a hello alone may be anyone's. */
     for (p = 1; p < g->players; p++)
         n += g->peers[p].used && !g->peers[p].kicked && !g->peers[p].gone && !g->peers[p].needPack &&
-             (g->state != G64_SESSION_STARTED || g->peers[p].proven);
+             !g->peers[p].lobbyWait && (g->state != G64_SESSION_STARTED || g->peers[p].proven);
     return n;
 }
