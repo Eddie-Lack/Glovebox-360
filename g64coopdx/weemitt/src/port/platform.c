@@ -3601,14 +3601,16 @@ menu_again:
         int online = 0, level = 0, players = 0;
 
         const char *relay = opt.netRelay ? opt.netRelay : NET_RELAY_DEFAULT;
-        /* Back from a game to the lobby: the session goes on in the start screen's waiting page, also for a session
-           that the options started. The options aren't applied again: they would change the session's pack. */
+        /* Back from a game to the lobby: the session goes on in the start screen's waiting page. Only a session that
+           the start screen started goes back to it. The options aren't applied again: they would change the session's
+           pack. */
         int lobby = netplay_in_lobby();
         int editor = !lobby && (opt.netTryPack || opt.netEditLevel >= 0 || opt.netCanvas);
         int direct = !lobby && (opt.netHost > 0 || opt.netJoin || opt.netOnlineHost || opt.netRoom || editor);
         int launcher = lobby || (!direct && (!opt.netOtherArgs || opt.netLauncher));
 
         fromLauncher = launcher;
+        netplay_set_lobby_allowed(launcher);
 
         /* The player's choices from last time: the input delay, and on the start screen the host's choices too.
            The options below win over them. */
@@ -4036,11 +4038,12 @@ menu_again:
                     leaveToMenu = fromLauncher;
                 }
                 /* g64coopdx: back to the lobby: the game ends for everyone, and the session waits in the start
-                   screen's waiting page. */
+                   screen's waiting page. A program that the options started has no start screen to go back to: it
+                   leaves the session, as Leave does. */
                 if (netplay_lobby_requested()) {
                     running = 0;
-                    leaveToMenu = 1;
-                    toLobby = 1;
+                    leaveToMenu = fromLauncher;
+                    toLobby = fromLauncher;
                 }
                 windowTicks++;
                 if (n >= 0) {

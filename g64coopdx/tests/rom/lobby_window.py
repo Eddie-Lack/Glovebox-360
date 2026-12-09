@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Back to the lobby in the real window, under Xvfb.
 
-A host and a joiner meet through a lobby on this machine and play. The host opens the pause menu with the keys of the
-pad as xdotool gives them, goes down to Back to the lobby, and answers its question: No first, then Yes. Both programs
-go back to the start screen's waiting page with the same session: the host to HOSTING, the joiner to JOINING. The host
-chooses Atlantis 1 on the page's LEVEL bar and presses START NOW. Both play the new game from power-on in level 10.
+A host and two joiners meet through a lobby on this machine and play. The host and the first joiner come from the
+start screen; the second joiner joins from the command line (--online-join). The host opens the pause menu with the keys of the pad as xdotool gives
+them, goes down to Back to the lobby, and answers its question: No first, then Yes. The host and the first joiner go
+back to the start screen's waiting page with the same session: the host to HOSTING, the joiner to JOINING. The
+joiner from the command line has no start screen to go back to: it leaves, as Leave does. A third player who
+didn't play the first game joins the waiting room from the start screen. The host chooses Atlantis 1 on the page's
+LEVEL bar and presses START NOW. All three play the new game from power-on in level 10.
 
-Both programs must end each game with 0 desyncs, and the host with 0 hash mismatches.
+Every program must end each game with 0 desyncs, and the host with 0 hash mismatches.
 
     tests/rom/lobby_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby [--shots DIR]
 
@@ -24,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cheats_window
 import startscreen
 from cheats_window import clean_end, press, wait_level, window_of
-from startscreen import check, meet
+from startscreen import Program, check
 
 
 def tap(display, program, *keys):
@@ -33,22 +36,35 @@ def tap(display, program, *keys):
     wid = window_of(program.proc.pid, display)
     subprocess.run(["xdotool", "windowraise", wid], env=env, stderr=subprocess.DEVNULL)
     subprocess.run(["xdotool", "windowfocus", "--sync", wid], env=env, stderr=subprocess.DEVNULL)
-    time.sleep(0.3)
-    for key in keys:
+    time.sleep(0.5)
+    # A key that no bar takes first: the first key after the focus can be lost.
+    for key in ("w",) + keys:
         subprocess.run(["xdotool", "key", key], env=env, stderr=subprocess.DEVNULL)
-        time.sleep(0.3)
+        time.sleep(0.4)
 
 
 def back_to_lobby(args, work, display):
     ok = True
     size = {"WEEMITT_WINDOW_SIZE": "640x480", "G64_TEST_MENU_LOG": "1"}
-    host, joiner = meet(args, work, display, dict({"G64_LAUNCHER_START": "2", "SDL_VIDEO_WINDOW_POS": "0,0"}, **size),
-                        dict({"SDL_VIDEO_WINDOW_POS": "640,0"}, **size), "lobby")
-    if not host:
+    host = Program(args, work, "lobby-host", display,
+                   dict({"G64_LAUNCHER_AUTO": "host", "G64_LAUNCHER_START": "3", "SDL_VIDEO_WINDOW_POS": "0,0"}, **size),
+                   ["--name", "HOSTY", "--players", "4"])
+    m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
+    if not m:
+        print(host.text()[-2000:])
+        host.stop()
         return check(False, "the host gets a room code")
+    joiner = Program(args, work, "lobby-join", display,
+                     dict({"G64_LAUNCHER_AUTO": "join:" + m.group(1), "SDL_VIDEO_WINDOW_POS": "640,0"}, **size),
+                     ["--name", "BUDDY"])
+    direct = Program(args, work, "lobby-direct", display, dict({"SDL_VIDEO_WINDOW_POS": "640,480"}, **size),
+                     ["--name", "DIRECT", "--online-join", m.group(1)])
+    third = None
     try:
-        ok &= check(joiner.wait_for(r"player 2 of", 90, "log") is not None, "the game starts with two players")
-        ok &= check(wait_level(host, 0, 60) and wait_level(joiner, 0, 60), "both play in the hub")
+        ok &= check(joiner.wait_for(r"player \d of 4", 90, "log") is not None and
+                    direct.wait_for(r"player \d of 4", 90, "log") is not None, "the game starts with three players")
+        ok &= check(wait_level(host, 0, 60) and wait_level(joiner, 0, 60) and wait_level(direct, 0, 60),
+                    "all three play in the hub")
         time.sleep(3)
         # The joiner's menu has no Back to the lobby: from Resume, up goes round to Leave, the last row. Up again goes
         # past Level select, which is gray for the joiner, to Back to the hub.
@@ -75,8 +91,18 @@ def back_to_lobby(args, work, display):
                     "the host goes back to its HOSTING page")
         ok &= check(joiner.wait_for(r"start screen: back in the lobby, joining\n", 30) is not None,
                     "the joiner goes back to its JOINING page")
-        ok &= check(host.wait_for(r"start screen note: 2 of 3 players are in\n", 30) is not None,
-                    "the joiner is in the host's waiting room again")
+        try:
+            code = direct.proc.wait(30)
+        except subprocess.TimeoutExpired:
+            code = None
+        ok &= check(code == 0, "the joiner from the command line leaves")
+        ok &= check(host.wait_for(r"start screen note: 2 of 4 players are in\n", 30) is not None,
+                    "the first joiner is in the host's waiting room again, and the other's place is free")
+        third = Program(args, work, "lobby-third", display,
+                        dict({"G64_LAUNCHER_AUTO": "join:" + m.group(1), "SDL_VIDEO_WINDOW_POS": "320,480"}, **size),
+                        ["--name", "THIRD"])
+        ok &= check(host.wait_for(r"start screen note: 3 of 4 players are in\n", 60) is not None,
+                    "a third player joins the waiting room")
         cheats_window.settle(1)
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-hosting")
         cheats_window.shot(display, window_of(joiner.proc.pid, display), "lobby-joining")
@@ -87,19 +113,26 @@ def back_to_lobby(args, work, display):
         cheats_window.settle(1)
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-level")
         tap(display, host, "Up", "Up", "Return")
-        ok &= check(joiner.wait_for(r"player 2 of 3, level 10,", 90, "log") is not None,
+        ok &= check(joiner.wait_for(r"player \d of 4, level 10,", 90, "log") is not None,
                     "the joiner plays the new game in level 10")
-        ok &= check(host.wait_for(r"player 1 of 3, level 10,", 90, "log") is not None,
+        ok &= check(host.wait_for(r"player 1 of 4, level 10,", 90, "log") is not None,
                     "the host plays the new game in level 10")
-        ok &= check(wait_level(host, 10, 60) and wait_level(joiner, 10, 60), "both play in level 10")
+        ok &= check(third.wait_for(r"player \d of 4, level 10,", 90, "log") is not None,
+                    "the third player plays the new game in level 10")
+        ok &= check(wait_level(host, 10, 60) and wait_level(joiner, 10, 60) and wait_level(third, 10, 60),
+                    "all three play in level 10")
         ok &= check(host.log()[len(first):].count("build ") == 1, "the host built the new game once")
         cheats_window.settle(1)
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-again-host")
         time.sleep(8)
-        ok &= check(clean_end(host) and clean_end(joiner, False), "no desync and no hash mismatch in the new game")
+        ok &= check(clean_end(host) and clean_end(joiner, False) and clean_end(third, False),
+                    "no desync and no hash mismatch in the new game")
     finally:
         host.stop()
         joiner.stop()
+        direct.stop()
+        if third:
+            third.stop()
     return ok
 
 

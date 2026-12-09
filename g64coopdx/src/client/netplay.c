@@ -2270,9 +2270,13 @@ static void restore_view(void) {
 #define ACTION_FRAMES 8
 enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_LEVELS, PAUSE_INVITE, PAUSE_LOBBY, PAUSE_LEAVE, PAUSE_KINDS };
 /* Back to the lobby: the host of an online game with other players (not the level editor, not singleplayer, not a
-   game alone such as a pack's SOLO) ends the game for everyone and takes them back to the waiting room. */
+   game alone such as a pack's SOLO) ends the game for everyone and takes them back to the waiting room. Only a game
+   that the start screen started has it (netplay_set_lobby_allowed). */
+static int lobbyWindow = 1;
+void netplay_set_lobby_allowed(int on) { lobbyWindow = on != 0; }
 static int lobby_allowed(void) {
-    return active && chost && session && sock && !netplay_editor() && !singleMode && !localOnly && !startAlone;
+    return lobbyWindow && active && chost && session && sock && !netplay_editor() && !singleMode && !localOnly &&
+           !startAlone;
 }
 /* The menu's rows, as kinds. The level editor's menu has Invite before Leave; once the room is open, the row shows
    its code. The host of an online game has Back to the lobby before Leave. The canvas has no Level select: its level
@@ -3829,16 +3833,6 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         const char *leave = getenv("G64_TEST_LEAVE");
         if (leave && (failed || g64_iclient_frame(iclient) >= (uint32_t)atoi(leave)))
             pauseQuit = 1;
-    }
-    {
-        /* For tests: G64_TEST_LOBBY=FRAME makes the host pick Back to the lobby at that frame of the program's first
-           game (tests/rom/lobby_window.py). */
-        static int lobbyOnce;
-        const char *lobby = getenv("G64_TEST_LOBBY");
-        if (lobby && !lobbyOnce && lobby_allowed() && g64_iclient_frame(iclient) >= (uint32_t)atoi(lobby)) {
-            lobbyOnce = 1;
-            netplay_pause_pick(netplay_pause_lobby_item());
-        }
     }
     if (failed)
         return draw_failed(tasks, max);

@@ -104,6 +104,8 @@ stays: the same players, the room code, the chat and the level pack.
 - The pack can't change in the waiting room. To play another pack, leave and host again.
 - A player who doesn't answer within 10 seconds loses their place.
 - The level editor, singleplayer's tools and a pack's **SOLO** have no **Back to the lobby**.
+- A game started from a command prompt has no start screen to go back to. Its host has no **Back to the lobby**, and
+  a joiner started that way leaves the game when the host goes back to the lobby.
 
 The number of players is the most the game takes. Players can join a game that has started, while it has a free
 place: they come into the level the game started in, or the hub's newest stage if it started in the hub. A player who

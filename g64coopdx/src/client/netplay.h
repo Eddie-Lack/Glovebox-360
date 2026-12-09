@@ -58,6 +58,10 @@ void netplay_end(void);
  * next start there as before the first one; the next game starts from power-on as the first one did.
  * netplay_in_lobby is 1 while the session waits there. */
 int netplay_lobby_requested(void);
+/* 1 (the default) when this program has a start screen to go back to: the window gives 0 for a game that its options
+ * started. With 0 the host's pause menu has no Back to the lobby, and a joiner leaves the session when the host's
+ * lobby message comes. */
+void netplay_set_lobby_allowed(int on);
 void netplay_lobby(void);
 int netplay_in_lobby(void);
 /* While connecting: a line for the player, the room's code once the relay has given one ("" before), and how many

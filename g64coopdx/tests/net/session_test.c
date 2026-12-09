@@ -384,6 +384,17 @@ static void test_lobby(uint32_t start) {
     check(g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_game(j[0]) == 2 &&
               g64_session_start_members(j[0]) == 3,
           "lobby: game 2 starts with the players who came back");
+    /* A third lobby. The player who came back leaves the waiting room: the place is free again. */
+    g64_session_lobby(h);
+    RUN_LOBBY(30)
+    check(g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_WAITING && g64_session_joined(h) == 2,
+          "lobby: the player is back in the waiting room of game 3");
+    g64_session_bye(j[0]);
+    alive = 0;
+    RUN_LOBBY(5)
+    check(g64_session_peer_addr(h, 1) == NULL && g64_session_joined(h) == 1 &&
+              g64_session_poll(h, *clock, NULL, NULL) == G64_SESSION_WAITING,
+          "lobby: a player who leaves the waiting room frees the place");
 #undef RUN_LOBBY
     g64_session_free(h);
     for (k = 0; k < 2; k++) {
