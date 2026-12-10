@@ -56,13 +56,14 @@ window loop reads it: the frame-rate limit each frame, the key mapping in `read_
     their scissor covers the whole frame and the clip codes of `G_CULLDL` are widened by k. A projection is a
     perspective one when its w column isn't (0, 0, 0, 1): some objects (the title screen's sky, a walkway in level 20)
     load the camera with the projection, and their w comes from x and y as well as z. Menus and other texture
-    rectangles keep their 4:3 shape in the middle. A fill or texture rectangle that spans the whole screen width (a
-    flash, a bar) is stretched over the whole frame, with its texture. The Sprite2D backdrops (the skies) keep their
+    rectangles keep their 4:3 shape in the middle. A fill that spans the whole screen width (a bar) is stretched over
+    the whole frame. The Sprite2D backdrops (the skies) keep their
     scale: a backdrop that reaches the middle area's left or right edge is continued with whole copies out to the
     frame's edge, as the game repeats it.
     g64coopdx: the level's HUD moves to the frame's edges. The game marks each part as it draws it, through
     `port_hud_side_hook` (porthooks.h): PrintStats (overlay.c) marks the hearts, the lives, the garib icon, the boss's
-    health and the power-up bars, and ShowText (text.c) marks the counts' texts. A part left of the screen's middle
+    health and the power-up bars, and ShowText (text.c) marks the counts' texts. The stars of a garib and the life
+    that flies from the lives start at a HUD icon, and keep its side. A part left of the screen's middle
     goes to the left edge, the others to the right edge. The marks hold the address of the next command in the frame's
     list and live outside the game's memory (`gfx_hud_side` in src/gfx/gfx.h). The fade (PrintFadeOverlay) is a
     polygon sized for 4:3; it is marked too and stretched over the frame. The star wipe keeps its shape.

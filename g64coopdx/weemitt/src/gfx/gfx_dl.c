@@ -130,8 +130,11 @@ void gfx_hud_side(unsigned int addr, int side) {
         return;
     }
     side = side < 0 ? -1 : side > 2 ? 0 : side;
-    /* Nothing was drawn since the last mark: it takes the new side. */
-    if (l->count > 0 && l->addr[l->count - 1] == addr) {
+    /* A mark with the side of the one before it changes nothing. Nothing was drawn since the last mark: it takes
+       the new side. */
+    if (l->count > 0 && l->side[l->count - 1] == side) {
+        return;
+    } else if (l->count > 0 && l->addr[l->count - 1] == addr) {
         l->side[l->count - 1] = (s8)side;
     } else if (l->count > 0 && l->addr[l->count - 1] > addr) {
         return;
@@ -1183,23 +1186,12 @@ static void tex_rect(u32 w0, u32 w1, u32 h1, u32 h2, int flip) {
             ulx = rc[0], uly = rc[1], lrx = rc[2], lry = rc[3];
         }
     }
-    /* A 3D sprite lies in the widened view. A HUD part on a side of the screen moves to that edge of the frame, and
-       a rectangle over the whole screen width (a flash, a fade) is stretched over the frame with its texture. Other
-       rectangles stay in the 4:3 area. */
+    /* A 3D sprite lies in the widened view. A HUD part on a side of the screen moves to that edge of the frame.
+       Other rectangles stay in the 4:3 area. */
     if (gfxRdp.otherL & RM_ZS_PRIM) {
         wide = view_is_wide();
     } else if (!eye.on) {
-        float w = lrx - ulx;
-
         wide = hud_to_edge(&ulx, &lrx);
-        if (!wide && stretch_to_frame(&ulx, &lrx)) {
-            wide = 1;
-            if (!flip) {
-                dsdx *= w / (lrx - ulx);
-            } else {
-                dtdy *= w / (lrx - ulx);
-            }
-        }
     }
     if (!gfx_prepare(GFX_PRIM_TEXRECT, tile, NULL, NULL, wide)) {
         screenMap = SCREEN_PANEL;
@@ -1427,11 +1419,15 @@ static void sprite_draw(u32 w1) {
             x0 = rc[0], y0 = rc[1], x1 = rc[2], y1 = rc[3];
         }
     }
-    /* g64coopdx: a widened frame shows the backdrop beyond the 4:3 area's sides, at its own scale. The game's
-       backdrops repeat across the screen (Backdrop's wrap): it draws the image once more where one copy leaves a
-       gap in the 4:3 area. A copy that reaches the area's left or right edge has no other copy beyond that edge.
-       Here more whole copies continue it out to the frame's edge. */
+    /* g64coopdx: a widened frame shows the backdrop beyond the 4:3 area's sides, at its own scale. A sky repeats
+       across the screen (Backdrop's wrap): the game draws the image once more where one copy leaves a gap in the 4:3
+       area. A copy that reaches the area's left or right edge has no other copy beyond that edge. Here more whole
+       copies continue it out to the frame's edge. A backdrop that doesn't repeat (a picture, marked with
+       gfx_hud_side 2) is stretched over the frame. */
     wide = wideK > 1.0f && !eye.on;
+    if (wide && hudSide == 2) {
+        stretch_to_frame(&x0, &x1);
+    }
     screenMap = SCREEN_SKY;
     if (!rsp.dry && gfx_prepare(GFX_PRIM_TEXRECT, 0, &desc, &samp, wide)) {
         if (eye.on && eye.e.skyPerRad > 0.0f) {
@@ -1439,7 +1435,7 @@ static void sprite_draw(u32 w1) {
         } else {
             quad(x0, y0, x1, y1, -1.0f, st, noShade);
         }
-        if (wide) {
+        if (wide && hudSide != 2) {
             float extra = (wideK - 1.0f) * (SCREEN_W / 2);
             float w = x1 - x0;
             float x;

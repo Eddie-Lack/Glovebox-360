@@ -359,6 +359,19 @@ void PrintOverlays(void) {
     }
 }
 
+/* g64coopdx: the side of the screen of each screen debris that starts at a HUD icon (AddScreenDebris): the stars of
+   a garib and the life that flies from the lives. They move with their icon in a widened picture. */
+static s8 g64DebrisSide[40];
+
+static s32 HudDebrisSide(Overlay *overlay) {
+    ScreenDebris *debris = (ScreenDebris *)overlay;
+
+    if (debris >= &screenDebris[0] && debris < &screenDebris[40]) {
+        return g64DebrisSide[debris - &screenDebris[0]];
+    }
+    return 0;
+}
+
 void PrintOverlaysBehind(void) {
     Overlay *overlay;
 
@@ -368,8 +381,14 @@ void PrintOverlaysBehind(void) {
     if (overlayList.count && displayLogos) {
         for (overlay = overlayList.head.next; overlay != &overlayList.head; overlay = overlay->next) {
             if (!overlay->behind) {
+                if (port_hud_side_hook != NULL) {
+                    G64HudSide(HudDebrisSide(overlay));
+                }
                 PrintOverlay(overlay);
             }
+        }
+        if (port_hud_side_hook != NULL) {
+            G64HudSide(0);
         }
     }
 }
@@ -425,9 +444,16 @@ void PrintBackdrops(void) {
         gSPDisplayList(glistp++, rspInitForBackdrops_dl);
         for (backdrop = backdropList.head.next; backdrop != &backdropList.head; backdrop = backdrop->next) {
             if (backdrop->visible && backdrop->tex) {
+                /* g64coopdx: a backdrop that doesn't repeat (a picture) is stretched over a widened frame. */
+                if (port_hud_side_hook != NULL) {
+                    G64HudSide(backdrop->wrap ? 0 : PORT_HUD_STRETCH);
+                }
                 gDPSetPrimColor(glistp++, 0, 0, backdrop->r, backdrop->g, backdrop->b, backdrop->alpha);
                 PrintBackdrop(backdrop);
             }
+        }
+        if (port_hud_side_hook != NULL) {
+            G64HudSide(0);
         }
     }
     gDPPipeSync(glistp++);
@@ -1229,6 +1255,8 @@ ScreenDebris *AddScreenDebris(s32 xPos, s32 yPos, f32 xVel, f32 yVel, s32 type, 
         x = type;
     }
     debris = &screenDebris[x];
+    g64DebrisSide[x] = xPos == (s32)garibsGotOL.x && yPos == (s32)garibsGotOL.y ? -1
+                       : xPos == (s32)numLivesOL.x && yPos == (s32)numLivesOL.y ? 1 : 0;
     debris->scaleX = debris->scaleY = 0x400;
     if (type == SDT_STAR || type == SDT_STAR2) {
         debris->curScale = 0x400;
