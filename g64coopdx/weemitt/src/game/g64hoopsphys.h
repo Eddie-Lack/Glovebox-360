@@ -201,9 +201,37 @@ static inline int g64hp_clamp_box(G64HPVec *pos, G64HPVec *vel, float x0, float 
     return moved;
 }
 
-/* Holds a glove or a bot on the court. */
+/* Holds a glove or a bot on the court. Behind a board (its width and 8 more on each side) the bound is
+   G64HP_BEHIND_X: nobody stands behind the board. */
+#define G64HP_BEHIND_X 292.0f
 static inline int g64hp_clamp_court(G64HPVec *pos, G64HPVec *vel) {
-    return g64hp_clamp_box(pos, vel, -G64HP_BOUND_X, G64HP_BOUND_X, G64HP_BOUND_Z0, G64HP_BOUND_Z1);
+    int moved = g64hp_clamp_box(pos, vel, -G64HP_BOUND_X, G64HP_BOUND_X, G64HP_BOUND_Z0, G64HP_BOUND_Z1);
+    if (pos->z > G64HP_BOARD_Z0 - 8.0f && pos->z < G64HP_BOARD_Z1 + 8.0f
+        && (pos->x > G64HP_BEHIND_X || pos->x < -G64HP_BEHIND_X)) {
+        float s = pos->x < 0.0f ? -1.0f : 1.0f;
+        pos->x = s * G64HP_BEHIND_X;
+        moved = 1;
+        if (vel && vel->x * s > 0.0f)
+            vel->x = 0.0f;
+    }
+    return moved;
+}
+
+/* The bots a team wants: its places (size, or the other team's players when they are more) less its own players,
+   from 0 to max. */
+static inline int g64hp_bots_wanted(int size, int mine, int others, int max) {
+    int want = (others > size ? others : size) - mine;
+    return want < 0 ? 0 : want > max ? max : want;
+}
+
+/* 1 when a player who holds the ball passes it by themselves. idle: frames without a button or the stick. quiet:
+   frames without A, B, Z, R or L. hold: frames with the ball. A player away passes after 30 idle frames. A player who
+   only moves the stick passes after holding the ball 140 frames without a button, or after 20 when they pressed no
+   button for 300 frames. */
+static inline int g64hp_quiet_pass(int idle, int quiet, int hold) {
+    if (idle >= 30)
+        return 1;
+    return quiet >= hold && (hold >= 140 || (quiet >= 300 && hold >= 20));
 }
 
 /* The ball's contacts. Each returns 1 on a contact. */
@@ -525,10 +553,10 @@ static inline int g64hp_predict(const G64HPBall *ball, float height, int max, G6
 static inline float g64hp_base_chance(float d) {
     float c;
     if (d < 40.0f)
-        return 0.86f;
+        return 0.72f;
     if (d <= 150.0f)
-        return 0.70f - (d - 40.0f) * 0.0018f;
-    c = 0.42f - (d - 150.0f) * 0.0022f;
+        return 0.58f - (d - 40.0f) * 0.0018f;
+    c = 0.40f - (d - 150.0f) * 0.0022f;
     return c < 0.08f ? 0.08f : c;
 }
 
@@ -538,7 +566,7 @@ static inline float g64hp_base_chance(float d) {
 #define G64HP_FIRE_BONUS 0.3f
 #define G64HP_CHANCE_CAP 0.97f
 /* The human's meter and the bots' difficulty, as factors. */
-#define G64HP_METER_PERFECT 1.15f
+#define G64HP_METER_PERFECT 1.25f
 #define G64HP_METER_NORMAL 1.0f
 #define G64HP_METER_EARLY 0.8f
 #define G64HP_METER_LATE 0.7f
@@ -558,13 +586,14 @@ static inline float g64hp_meter_factor(int m) {
 
 /* A shot's chance: the base for the distance d, times the contest by the nearest opponent at contest (in x and z),
    times the jump shot's bonus when air is set, times factor (the meter's or the difficulty's, or both multiplied),
-   plus bonus (G64HP_FIRE_BONUS for FIRE or a hot streak, or 0). At most G64HP_CHANCE_CAP, at least 0. */
-static inline float g64hp_shot_chance(float d, float contest, int air, float factor, float bonus) {
+   plus bonus (G64HP_FIRE_BONUS for FIRE or a hot streak, or 0). A perfect release (perfect set) is hurt less by the
+   contest. At most G64HP_CHANCE_CAP, at least 0. */
+static inline float g64hp_shot_chance(float d, float contest, int air, float factor, float bonus, int perfect) {
     float c = g64hp_base_chance(d);
     if (contest < G64HP_CONTEST_CLOSE)
-        c *= 0.55f;
+        c *= perfect ? 0.75f : 0.55f;
     else if (contest < G64HP_CONTEST_NEAR)
-        c *= 0.78f;
+        c *= perfect ? 0.9f : 0.78f;
     if (air)
         c *= G64HP_AIR_BONUS;
     c = c * factor + bonus;

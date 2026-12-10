@@ -4,14 +4,18 @@
  * hunter.c. The session starts in level 38 without its boss (the canvas), as a pack with bosses=off does. The test
  * adds a few lines to the end of the pack's script: they record the match's events in global variables that the test
  * reads. Every machine runs the same lines.
- *   1. Two players who stand still, on different teams, with bots: a whole game of 3 minutes. Both teams score, the
- *      ball changes hands at least 6 times, shots and passes happen, a loose ball never lies longer than 120 frames,
- *      and the game ends with a winner.
+ *   1. Two players who stand still, on different teams, with bots: a whole game of 3 minutes. The level's first
+ *      tip-off waits for the level's start. Both teams score, the ball changes hands at least 6 times, shots and
+ *      passes happen, a loose ball never lies longer than 120 frames, and the game ends with a winner. After the end
+ *      the ball lies still on the floor.
  *   2. Player 0 plays: a held and released B shoots, Z passes. A third player joins during the game and takes a bot's
  *      place on the team with fewer players. Player 1 leaves, and a bot takes their place where their glove was.
+ *      Player 0's shoves knock the ball loose, and another than its holder takes it.
  *   3. The mode off: the script in a level other than 38, and another pack's script in level 38. The mode's part of
  *      the hash stays 0.
- *   In runs 1 and 2 no machine is told of a desync, every hash check of the host matches, frames were run again, and
+ *   4. A script stops the match in level 38 and starts it again. While it is off, the bots are gone and every player's
+ *      ball is back in the level. The match starts again with its bots.
+ *   In runs 1, 2 and 4 no machine is told of a desync, every hash check of the host matches, frames were run again, and
  *   the mode's part of the hash is set on every machine.
  *
  * Usage: hoops ROM. Without a ROM file it prints that it was skipped and exits with 0. make hoops runs it. */
@@ -28,6 +32,7 @@ int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
 const char *G64HideBoardLine(int line);
 int G64PlayerPosition(int p, float *x, float *y, float *z);
+int G64BallPosition(int p, float *x, float *y, float *z);
 unsigned int G64HoopsHash(void);
 int G64HoopsHasBall(int player);
 int G64HoopsTeam(int player);
@@ -39,7 +44,7 @@ int G64HoopsTestEntity(int i, int *team, float *x, float *z);
 
 enum { ATLANTIS1 = 10, CANVAS = 38 };
 /* G64HoopsTestCount's counts (g64hoops.h). */
-enum { SHOTS, PASSES, MAKES, STEALS, BLOCKS, CHANGES, DUNKS, POWERS, PLAYER_SHOTS, PLAYER_PASSES, COUNTS };
+enum { SHOTS, PASSES, MAKES, STEALS, BLOCKS, CHANGES, DUNKS, POWERS, PLAYER_SHOTS, PLAYER_PASSES, FUMBLES, COUNTS };
 /* The ball's states, and the module's entities: players 0 to 15, then each team's 4 bots. */
 enum { HELD, FLIGHT, LOOSE, DEAD };
 #define BOT0 16
@@ -190,8 +195,15 @@ static rb_input play(uint32_t f) {
                 bHeld++;
             }
         }
-    } else if (holder >= 0 && f % 12 == 0)
+    } else if (holder >= 0 && f % 12 == 0) {
         in.buttons |= 0x4000; /* B: a steal from an opponent, or a call for a teammate's pass */
+    } else if (holder >= 0 && f % 12 == 6) {
+        int ht;
+        float hx, hz;
+        /* Z beside an opponent who holds the ball: a shove. */
+        if (G64HoopsTestEntity(holder, &ht, &hx, &hz) && ht != team && (hx - x) * (hx - x) + (hz - z) * (hz - z) < 24.0f * 24.0f)
+            in.buttons |= 0x2000;
+    }
     return in;
 }
 
@@ -411,7 +423,16 @@ static void idle_game(Engine *e, const void *boot) {
     startLevel = CANVAS;
     if (!start(e, boot, PLAYERS, 3u, script, testLines))
         return;
-    run(100);
+    run(60);
+    {
+        int holder;
+        float x, y, z;
+        in_game(0);
+        snprintf(text, sizeof text, "the level's first tip-off waits for the level's start: the phase is %d at frame 60",
+                 G64HoopsPhase());
+        check(G64HoopsPhase() == 1 && G64HoopsTestBall(&holder, &x, &y, &z) == DEAD, text);
+    }
+    run(40);
     in_game(0);
     snprintf(text, sizeof text,
              "two players stand: player 0 is on team %.0f and player 1 on team %.0f; RED has %d bots and BLUE %d; "
@@ -439,6 +460,22 @@ static void idle_game(Engine *e, const void *boot) {
               strstr(G64HideBoardLine(1), " WINS") != NULL &&
               c[PLAYER_SHOTS] == 0 && c[PLAYER_PASSES] == 0,
           text);
+    {
+        /* After the end: the ball lies still on the floor. */
+        int holder, state, phase;
+        float x0, y0, z0, x1, y1, z1;
+        in_game(0);
+        phase = G64HoopsPhase();
+        G64HoopsTestBall(&holder, &x0, &y0, &z0);
+        run(20);
+        in_game(0);
+        state = G64HoopsTestBall(&holder, &x1, &y1, &z1);
+        snprintf(text, sizeof text,
+                 "after the game's end the ball lies still: phase %d, state %d, at %.1f %.1f %.1f, then %.1f %.1f %.1f",
+                 phase, state, x0, y0, z0, x1, y1, z1);
+        check(phase == 4 && G64HoopsPhase() == 4 && state == DEAD && y0 == 9.0f && x0 == x1 && y0 == y1 && z0 == z1,
+              text);
+    }
     hashed("two players who stand", CANVAS, 1);
     clean("Basketball with two players who stand");
     stop(e, rom, romSize);
@@ -511,6 +548,9 @@ static void players_game(Engine *e, const void *boot) {
              G64HoopsTestCount(CHANGES), G64HoopsTestCount(PLAYER_SHOTS), heldShots, G64HoopsTestCount(PLAYER_PASSES),
              looseMax);
     check(G64HoopsScore(0) + G64HoopsScore(1) > 0 && looseMax <= STALL, text);
+    snprintf(text, sizeof text, "player 0's shoves: %d balls knocked loose went to another than their holder",
+             G64HoopsTestCount(FUMBLES));
+    check(G64HoopsTestCount(FUMBLES) >= 1, text);
     hashed("player 0 plays, a player joins and one leaves", CANVAS, 1);
     clean("Basketball with a player who plays, a late joiner and a player who leaves");
     playing = 0;
@@ -540,6 +580,51 @@ static void mode_off(Engine *e, const void *boot) {
         return;
     run(300);
     hashed("the script of Hunter 1 in the canvas", CANVAS, 0);
+    stop(e, rom, romSize);
+}
+
+/* Run 4: the script stops the match in level 38 for a while, then starts it again. */
+static const char stopLines[] =
+    "\nlocal stopFrame = on_frame\n"
+    "function on_frame()\n"
+    "  stopFrame()\n"
+    "  local f = game.frame()\n"
+    "  if f >= 400 and f < 700 then game.hoops(false) end\n"
+    "end\n";
+
+static void stop_start(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400];
+    int p, ballsBack = 1, bots0, phase;
+    float x, y, z, bx, by, bz;
+    playing = 0;
+    bossesOff = 1;
+    startLevel = CANVAS;
+    if (!start(e, boot, PLAYERS, 3u, script, stopLines))
+        return;
+    run(300);
+    in_game(0);
+    bots0 = bots(0) + bots(1);
+    hashed("the match before a stop", CANVAS, 1);
+    run(250);
+    in_game(0);
+    phase = G64HoopsPhase();
+    for (p = 0; p < 2; p++)
+        ballsBack &= G64BallPosition(p, &bx, &by, &bz) && G64PlayerPosition(p, &x, &y, &z) && by > -1000.0f &&
+                     (bx - x) * (bx - x) + (bz - z) * (bz - z) < 80.0f * 80.0f;
+    snprintf(text, sizeof text,
+             "the script stops the match: %d bots before, %d after; the phase is %d; both players' balls are back "
+             "beside their gloves: %d",
+             bots0, bots(0) + bots(1), phase, ballsBack);
+    check(bots0 == 4 && bots(0) + bots(1) == 0 && phase == 0 && ballsBack, text);
+    run(300);
+    in_game(0);
+    snprintf(text, sizeof text, "the script starts the match again: the phase is %d, with %d bots",
+             G64HoopsPhase(), bots(0) + bots(1));
+    check(G64HoopsPhase() >= 1 && bots(0) + bots(1) == 4, text);
+    hashed("the match started again", CANVAS, 1);
+    clean("Basketball stopped and started again");
     stop(e, rom, romSize);
 }
 
@@ -573,6 +658,8 @@ int main(int argc, char **argv) {
         players_game(e, boot);
     if (argc <= 2 || atoi(argv[2]) == 3)
         mode_off(e, boot);
+    if (argc <= 2 || atoi(argv[2]) == 4)
+        stop_start(e, boot);
     printf("%s the basketball pack plays its match and keeps the game the same on every machine\n",
            failed ? "FAIL" : "ok  ");
     free(boot);

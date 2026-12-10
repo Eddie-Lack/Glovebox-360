@@ -35,7 +35,7 @@ enum {
 /* The power-ups' kinds. */
 enum { G64_HOOPS_FIRE = 1, G64_HOOPS_SPEED, G64_HOOPS_BIG, G64_HOOPS_MAGNET, G64_HOOPS_FREEZE };
 
-/* The script's calls. on 0 stops the match. A team has 1 to 4 places, a game lasts 1 to 10 minutes, the bots'
+/* The script's calls. on 0 stops the match: in level 38 the level is given back as it was. A team has 1 to 4 places, a game lasts 1 to 10 minutes, the bots'
    difficulty is 1 (easy) to 3 (hard). New values start with the next game; during a tip-off they apply at once. */
 void G64SetHoops(s32 on, s32 teamSize, s32 minutes, s32 difficulty, s32 powerups);
 s32 G64HoopsScore(s32 team);
@@ -74,7 +74,8 @@ u32 G64HoopsHash(void);
 
 /* For tests: the ball's state (0 held, 1 flight, 2 loose, 3 dead), its holder (an entity: a player 0 to 15, a bot 16
    and up, or -1), its place, and the counts of shots, passes, makes, steals, blocks, changes of hands, dunks,
-   power-ups taken, and the players' own shots (dunks included) and passes (0 to 9). G64HoopsTestEntity gives an
+   power-ups taken, the players' own shots (dunks included) and passes, and the shoves that knocked the ball to
+   another than its holder (0 to 10). G64HoopsTestEntity gives an
    entity's kind (0 none, 1 a player, 2 a bot), its team and its place. */
 s32 G64HoopsTestBall(s32 *holder, f32 *x, f32 *y, f32 *z);
 s32 G64HoopsTestCount(s32 which);

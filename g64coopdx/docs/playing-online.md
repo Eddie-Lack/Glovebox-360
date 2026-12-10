@@ -699,22 +699,35 @@ places that no player takes.
 
 - Each team has 3 places. You join the team with fewer players, **RED** on a tie. If a team is full of bots, you take
   a bot's place. When you leave, a bot takes yours.
-- More players than places still all play. A team then has no bots.
-- **RED** attacks the hoop on the right, **BLUE** the hoop on the left. Each key is painted in the color of the team
-  that attacks it.
-- Everyone sees the court from the same camera, from the side. It follows the ball. **FREE CAMERA** doesn't count
-  while the match runs.
-- Your glove has your team's color. A triangle over each player's glove shows the team. Yours is bigger and edged in
-  white. A ring on the floor marks who holds the ball.
-- A game lasts 3 minutes. The clock runs only while the ball is in play. A tie at the end gives 30 seconds of
-  overtime, again until one team leads.
+- More players than places still all play. A team then has no bots. Bots fill the other team up to the same number,
+  at most 4 bots.
+- **RED** attacks the hoop on the right, **BLUE** the hoop on the left. Each key and the edge of each board are painted
+  in the color of the team that attacks it.
+- Everyone sees the court from the same camera, from the side and a little above, with both sidelines in view. It
+  follows the ball, a little ahead of the team that has it. After a game it moves to the middle of the court.
+  **FREE CAMERA** doesn't count while the match runs.
+- Your glove has your team's color. A triangle over each player's glove shows the team. Yours is bigger, edged in
+  white, and drawn over everything. It rises higher while you hold the ball. A ring on the floor marks who holds the
+  ball.
+- The game's hearts and counters are hidden while the match runs.
+- At a tip-off everyone stands on their spot until the ball goes up, after 1.5 seconds. In the level's first game it goes
+  up after almost 4 seconds, once the level's start is over.
+- A game lasts 3 minutes. The clock runs only while the ball is in play. A shot on its way when the clock reaches 0
+  still counts if it goes in. A tie at the end gives 30 seconds of overtime, again until one team leads.
 - A basket is 2 points, a dunk 2, a shot from beyond the arc 3. After a basket the other team gets the ball under the
   hoop it defends.
-- The shot clock is 16 seconds. A shot that hits the rim or the board starts it again. When it runs out, the other team
-  gets the ball.
+- The shot clock is 16 seconds. A shot that hits the rim or the board starts it again. A pass off the board doesn't.
+  When it runs out, the other team gets the ball.
 - There are no fouls, no out of bounds and no traveling. Walls keep the ball on the court.
 - A loose ball that no one takes for 6 seconds goes to the nearest glove of the team that didn't touch it last.
-- After the game's end the winner shows for 8 seconds. Then a new game starts with a tip-off.
+- After the game's end the winner shows on the board for 10 seconds. The ball stops, the power-ups go away and every
+  power-up's effect ends. The winners jump, and the bots walk to their spots for the next tip-off. Then a new game
+  starts.
+- A player who touches nothing for 2 seconds is away. Inbounds and the bots' passes go to someone else. An away player
+  who holds the ball passes it after 1.5 seconds.
+- A player who holds the ball and presses no button passes it to the most open teammate after 7 seconds. A player who
+  pressed no button for 15 seconds passes it after 1 second.
+- Nobody stands behind a board.
 - Basketball plays only in Space boss 1. In any other level the game plays as usual.
 
 The controls:
@@ -728,27 +741,42 @@ The controls:
 | R or L | Turbo: run faster while the bar lasts. It fills again when you let go | The same |
 
 - The C buttons do nothing. Start opens the pause menu as usual.
-- Holding B jumps and fills a meter beside your glove. Let go when it is green for the best shot: from about 0.3 to
-  0.45 seconds. The meter flashes white. Too early or too late is worse. After 0.8 seconds the shot goes by itself.
-- Your shot's chance falls with distance and with an opponent close to you. A jump shot helps a little.
-- A defender who reaches the ball early in a shot blocks it.
+- Holding B jumps and fills a meter beside your glove. A white band on the meter marks the best release: from about
+  0.3 to 0.45 seconds. The meter is green there. Let go in the band and it flashes white; anywhere else it flashes
+  gray. Too early or too late is worse. After 0.8 seconds the shot goes by itself.
+- Your shot's chance falls with distance and with an opponent close to you. A jump shot helps a little. A release in
+  the white band helps more, and an opponent close to you then matters less. An open jump shot from beyond the arc with
+  the best release goes in about half the time.
+- A defender who reaches the ball early in a shot may block it: 7 times in 10, less with easy bots, more with hard ones.
+- A defender near the rim may block a dunk: 1 time in 4 before the dunker hangs on the rim, and again at the dunk's end
+  for a defender who jumped at the rim. Each defender has one try in a dunk.
+- Whoever holds the ball runs a little slower, and turbo helps less with the ball.
+- Your steal reaches a little farther than a bot's, and works about half the time.
 - A pass can be caught by an opponent on its way.
-- Make 3 baskets in a row: you are **ON FIRE** for 15 seconds, as with the power-up **FIRE**.
+- A player's steal can't happen in the first 0.4 seconds after the ball changes hands, a bot's in the first 0.75
+  seconds.
+- A shoved player who drops the ball can't take it back for 0.6 seconds.
+- A dunk hangs on the rim for 0.4 seconds before the ball goes down.
+- Turbo shows as a bar under your triangle. When it runs out, it works again once the bar is a quarter full. It fills
+  in 5 seconds.
+- Make 3 baskets in a row: you are **ON FIRE** for 15 seconds, as with the power-up **HOT**.
 
-Power-ups float over the court as spinning gems, at most two at a time, every 9 to 14 seconds. A gem goes away after
-12 seconds. Run into one to take it. Its effect lasts 10 seconds, and your glove pulses in its color.
+Power-ups float over the court as spinning gems, each on a ring in its color, at most two at a time, every 9 to 14
+seconds. A gem appears in the camera's view, and goes away after 12 seconds. The bots go for a gem only after it has been out for 3 seconds. Run into one
+to take it. Its effect lasts 10 seconds. A ring in its color pulses on the floor under your glove, and a small gem
+floats beside your triangle.
 
 | Power-up | Color | What it does |
 | --- | --- | --- |
-| **FIRE** | Red-orange | Your shots go in more often. You dunk from farther out, and your dunks always go in |
+| **HOT** | Red-orange. Its ring under a glove pulses orange and white | Your shots go in more often. You dunk from farther out, and your dunks always go in |
 | **SPEED** | Yellow | You run faster, and turbo is free |
 | **BIG** | Green | Your glove is bigger. It reaches farther to steal, block, catch and take the ball. Your dunks always go in |
 | **MAGNET** | Purple | Every steal in reach works. You take the other team's passes and loose balls from farther away |
-| **FREEZE** | Cyan | The other team moves slower for 5 seconds. Their gloves turn cyan |
+| **FREEZE** | Cyan | The other team moves slower for 5 seconds. Their gloves flash white |
 
-The board at the top left shows the score, the game clock and the shot clock. Its second line shows the latest event
-for 2 seconds, such as **RED SCORES 2**, **THREE**, **DUNK**, **STEAL**, **BLOCK** or the power-up taken. The legend in
-the lower right corner shows the buttons.
+The board at the top in the middle shows the score, the game clock and the shot clock. Its second line shows the
+latest event for 2 seconds, such as **RED SCORES 2**, **THREE**, **DUNK**, **STEAL**, **BLOCK** or the power-up taken,
+and the winner at the game's end. The legend in the lower right corner shows the buttons for 10 seconds after you join.
 
 The host sets the options on the pack's page in MODS, or during a game in the Esc menu's **Mod options**:
 

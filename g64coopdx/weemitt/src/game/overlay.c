@@ -322,6 +322,7 @@ void SubSprite(GameSprite *sprite) {
 }
 
 s32 G64ForgeViewNoHud(void);
+s32 G64HoopsRunning(void);
 
 /* g64coopdx: 1 when this frame's PrintStats drew the counts. Their texts then keep their side (text.c). */
 s32 g64HudStats;
@@ -340,11 +341,19 @@ void PrintOverlays(void) {
             }
         }
     }
-    /* g64coopdx: the Forge's edit view shows the level without the game's counts. */
+    /* g64coopdx: the Forge's edit view shows the level without the game's counts. So does the basketball mode
+       (g64hoops.c): its numbers are texts, which it hides. */
     if (gameInfo.mode == 4 && gameInfo.level != PRESENT && gameInfo.level != SPACEBOSS_TWEEN && gameInfo.level != FLYTHRU
         && gameInfo.level != FLYTHRU2 && !G64ForgeViewNoHud()) {
-        PrintStats();
-        G64HudSide(0);
+        if (G64HoopsRunning()) {
+            s32 i;
+            for (i = 0; i < MAX_STATS; i++)
+                if (stats[i].text)
+                    stats[i].text->a = 0;
+        } else {
+            PrintStats();
+            G64HudSide(0);
+        }
     }
     if (gameInfo.mode == 4 && gameInfo.level == FLYTHRU) {
         if (startText != NULL) {

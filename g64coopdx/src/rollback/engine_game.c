@@ -161,11 +161,14 @@ static void step(void *game, const rb_input *in, int players) {
         g64StickY[p] = still ? 0 : in[p].y;
     }
     /* The basketball mode (weemitt's g64hoops.c) runs its match's frame with the controllers' buttons and sticks.
-       The game then gets only the stick (or the D-pad as a stick) and A of each player, as the mode gives them. */
+       The game then gets only the stick (or the D-pad as a stick) and A of each player, as the mode gives them. A
+       player the game holds still this frame (a pause menu's choice, a hide-and-seek or hunter mode) stays still. */
     if (G64HoopsInput(raw, sx, sy, players < 16 ? players : 16)) {
         for (p = 0; p < players && p < 16; p++) {
             unsigned short b = g64Buttons[p];
             signed char x = g64StickX[p], y = g64StickY[p];
+            if ((acted >> p) & 1)
+                continue;
             G64HoopsGameInput(p, &b, &x, &y);
             g64Buttons[p] = b;
             g64StickX[p] = x;

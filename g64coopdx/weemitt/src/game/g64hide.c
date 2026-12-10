@@ -437,7 +437,10 @@ static GameSprite *a_garib_sprite(void) {
 
 s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 
-/* The controls' legend: its lines in the lower right corner, right-aligned, above the game's counts there. */
+s32 G64HoopsRunning(void);
+
+/* The controls' legend: its lines in the lower right corner, right-aligned, above the game's counts there. The
+   basketball mode hides the counts: the legend goes down to the picture's foot. */
 static void legend_view(void) {
     char row[G64_HIDE_LEGEND_TEXT + 1];
     s32 i, k, n = 0, y;
@@ -445,7 +448,7 @@ static void legend_view(void) {
         if (legend[i][0])
             n = i + 1;
     SetFont(1);
-    for (i = 0, y = 192 - 11 * (n - 1); i < n; i++, y += 11) {
+    for (i = 0, y = (G64HoopsRunning() ? 222 : 192) - 11 * (n - 1); i < n; i++, y += 11) {
         /* The characters that the game's small font draws, in capitals; any other becomes a space. */
         for (k = 0; legend[i][k] != 0; k++) {
             char c = legend[i][k] >= 'a' && legend[i][k] <= 'z' ? legend[i][k] - 'a' + 'A' : legend[i][k];
@@ -504,9 +507,11 @@ void G64HideView(s32 player) {
     }
 }
 
+/* The board's lines on the left, under the game's counts. In the basketball mode, which hides the counts, they are
+   centered at the top of the picture. */
 void G64HideBoardView(const char *const *lines, s32 count) {
     char row[G64_HIDE_BOARD_TEXT + 1];
-    s32 i, k, y = 64;
+    s32 i, k, top = G64HoopsRunning(), y = top ? 10 : 64;
     if (count > G64_HIDE_BOARD_LINES)
         count = G64_HIDE_BOARD_LINES;
     SetFont(1);
@@ -518,7 +523,8 @@ void G64HideBoardView(const char *const *lines, s32 count) {
         }
         row[k] = 0;
         if (k > 0)
-            NEW_TEXT(14, (s16)y, 255, 255, 200, 252, 0.55f, 0.55f, 1, row, 0);
+            NEW_TEXT((s16)(top ? 160 - GetStringPixelLength(row, 0.55f, 0.55f) / 2 : 14), (s16)y, 255, 255, 200, 252,
+                     0.55f, 0.55f, 1, row, 0);
     }
     SetFont(0);
 }

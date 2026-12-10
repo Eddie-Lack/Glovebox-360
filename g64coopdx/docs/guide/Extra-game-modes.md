@@ -258,11 +258,15 @@ The rules are Hunter's
 Three on three, `RED` against `BLUE`, on a court in Space boss 1's arena. Bots fill the empty places.
 
 - You join the team with fewer players. If it's full of bots, you take a bot's place. When you leave, a bot takes yours
-- With more players than places, everyone still plays
-- `RED` shoots at the hoop on the right, `BLUE` at the one on the left
-- Everyone sees the court from the same camera, from the side. It follows the ball
-- Your glove has your team's color. A triangle over each player shows the team. Yours is bigger, with a white edge
+- With more players than places, everyone still plays. Bots even out the other team, up to 4
+- `RED` shoots at the hoop on the right, `BLUE` at the one on the left. The key and the board's edge show whose hoop it is
+- Everyone sees the court from the same camera, from the side. It follows the ball, and goes to the middle after a game
+- Your glove has your team's color. A triangle over each player shows the team. Yours is bigger, with a white edge, and goes up while you have the ball
 - A ring on the floor marks who has the ball
+- The hearts and counters are hidden during the match
+- Touch nothing for 2 seconds and you're away: nobody passes to you, and you pass the ball on by yourself
+- Hold the ball 7 seconds without a button and you pass it on by yourself too
+- In the level's first game the ball goes up after almost 4 seconds
 
 | Button | With the ball | Without it |
 | --- | --- | --- |
@@ -277,36 +281,42 @@ The C buttons do nothing. Start pauses as usual
 ### The shot meter
 
 - Hold `B`: your glove jumps and a meter fills beside it
-- Let go while it's green for the best shot. It flashes white
+- Let go in the white band, while it's green, for the best shot. It flashes white. A worse release flashes gray
 - Too early or too late is worse. After a moment the shot goes by itself
-- Far shots and shots with an opponent close miss more
-- A defender who reaches the ball early in a shot blocks it
+- Far shots and shots with an opponent close miss more. A release in the white band helps against a close opponent
+- A defender who reaches the ball early in a shot can block it, 7 times in 10
+- A defender near the rim can block a dunk, 1 time in 4
+- With the ball you run a little slower. Your steals reach a little farther than the bots' and work about half the time
+- The bar under your triangle is your turbo. When it runs out, wait until it's a quarter full
 
 ### The rules
 
 - A basket is 2, a dunk 2, a shot from beyond the arc 3
 - A game is 3 minutes. The clock only runs while the ball is in play
 - A tie gives 30 seconds of overtime, until someone leads
+- A shot in the air when the clock hits 0 still counts
 - The shot clock is 16 seconds. A shot that hits the rim or the board starts it again
+- No steal right after the ball changes hands
+- A shoved player who drops the ball can't grab it right back
 - No fouls, no out of bounds, no traveling. Walls keep the ball in
-- 3 baskets in a row: you're `ON FIRE` for 15 seconds, as with `FIRE`
-- At the end the winner shows for 8 seconds. Then a new game starts
+- 3 baskets in a row: you're `ON FIRE` for 15 seconds, as with `HOT`
+- At the end the winner shows for 10 seconds, and the winners jump. Power-ups go away. Then a new game starts
 
 ### Power-ups
 
-Spinning gems on the court, two at most. Run into one. It lasts 10 seconds, and your glove pulses in its color
+Spinning gems on the court, in view, each on a ring in its color, two at most. Run into one. It lasts 10 seconds. A ring in its color pulses under your glove, and a small gem floats beside your triangle
 
 | Power-up | Color | What it does |
 | --- | --- | --- |
-| `FIRE` | Red-orange | Your shots go in more. Dunks from farther out, and they always go in |
+| `HOT` | Red-orange, its ring pulses white | Your shots go in more. Dunks from farther out, and they always go in |
 | `SPEED` | Yellow | You run faster, and turbo is free |
 | `BIG` | Green | A bigger glove that reaches farther. Your dunks always go in |
 | `MAGNET` | Purple | Every steal in reach works. You grab passes and loose balls from farther away |
-| `FREEZE` | Cyan | The other team is slow for 5 seconds, and turns cyan |
+| `FREEZE` | Cyan | The other team is slow for 5 seconds, and flashes white |
 
-The board at the top left shows the score and the clocks, and the latest play for 2 seconds
+The board at the top shows the score and the clocks, the latest play for 2 seconds, and the winner at the end
 
-The buttons show in the lower right corner
+The buttons show in the lower right corner for 10 seconds after you join
 
 ---
 

@@ -1,17 +1,21 @@
 -- Basketball: two teams on a court in the canvas. The game runs the match (game.hoops). This script reads the host's
--- options, writes the board and the legend, and shows each event for a short time.
+-- options, writes the board and the legend, and shows each event for a short time. The winner stays on the board
+-- until the next game. The legend shows for 10 seconds after a player joins.
 
 local LEVEL = 38
 local EVENT_FRAMES = 2 * 20       -- how long an event stays on the board, in frames
+local LEGEND_FRAMES = 10 * 20     -- how long the legend shows
 
 local TEAM = { [0] = "RED", [1] = "BLUE" }
-local POWER = { "FIRE", "SPEED", "BIG", "MAGNET", "FREEZE" }
+local POWER = { "HOT", "SPEED", "BIG", "MAGNET", "FREEZE" }
 
 local here = {}
 local lastKey                     -- the latest event seen, as its kind and frame
 local eventText = ""
 local eventUntil = 0
 local legendOn = {}
+local legendUntil = {}            -- the frame each player's legend goes away
+local winText = ""
 
 local function clock(frames)
   local s = (frames + 19) // 20
@@ -48,11 +52,13 @@ end
 
 function on_join(p)
   here[p] = true
+  legendUntil[p] = game.frame() + LEGEND_FRAMES
 end
 
 function on_leave(p)
   here[p] = nil
   legendOn[p] = nil
+  legendUntil[p] = nil
 end
 
 function on_frame()
@@ -73,6 +79,7 @@ function on_frame()
     lastKey = key
     eventText = event_text(kind, p, team, value)
     eventUntil = f + EVENT_FRAMES
+    if kind == 9 then winText = eventText end
   end
 
   if f % 5 == 0 or f == eventUntil then
@@ -83,14 +90,19 @@ function on_frame()
       line = line .. "   SHOT " .. (game.hoops_shot_clock() + 19) // 20
     end
     game.board(1, line)
-    game.board(2, f < eventUntil and eventText or "")
+    if phase == 4 then
+      game.board(2, winText)
+    else
+      game.board(2, f < eventUntil and eventText or "")
+    end
   end
 
   legend()
   for q = 0, 15 do
-    if here[q] and not legendOn[q] then
-      legendOn[q] = true
-      game.legend_show(q, true)
+    local want = here[q] and f < (legendUntil[q] or 0) or false
+    if want ~= (legendOn[q] or false) then
+      legendOn[q] = want
+      game.legend_show(q, want)
     end
   end
 end

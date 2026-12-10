@@ -401,16 +401,22 @@ static void predict(void) {
 }
 
 static void chance(void) {
-    check(near(g64hp_shot_chance(20, 500, 0, 1, 0), 0.86f, 1e-6f), "chance: a layup 0.86");
-    check(near(g64hp_shot_chance(100, 500, 0, 1, 0), 0.70f - 60 * 0.0018f, 1e-6f), "chance: a two falls with distance");
-    check(near(g64hp_shot_chance(200, 500, 0, 1, 0), 0.42f - 50 * 0.0022f, 1e-6f), "chance: a three");
-    check(near(g64hp_shot_chance(600, 500, 0, 1, 0), 0.08f, 1e-6f), "chance: at least 0.08 before modifiers");
-    check(near(g64hp_shot_chance(20, 10, 0, 1, 0), 0.86f * 0.55f, 1e-6f), "chance: a close contest times 0.55");
-    check(near(g64hp_shot_chance(20, 30, 0, 1, 0), 0.86f * 0.78f, 1e-6f), "chance: a near contest times 0.78");
-    check(near(g64hp_shot_chance(100, 500, 1, G64HP_EASY, 0), (0.70f - 60 * 0.0018f) * 1.08f * 0.8f, 1e-6f),
+    check(near(g64hp_shot_chance(20, 500, 0, 1, 0, 0), 0.72f, 1e-6f), "chance: a layup 0.72");
+    check(near(g64hp_shot_chance(100, 500, 0, 1, 0, 0), 0.58f - 60 * 0.0018f, 1e-6f), "chance: a two falls with distance");
+    check(near(g64hp_shot_chance(200, 500, 0, 1, 0, 0), 0.40f - 50 * 0.0022f, 1e-6f), "chance: a three");
+    check(near(g64hp_shot_chance(600, 500, 0, 1, 0, 0), 0.08f, 1e-6f), "chance: at least 0.08 before modifiers");
+    check(near(g64hp_shot_chance(20, 10, 0, 1, 0, 0), 0.72f * 0.55f, 1e-6f), "chance: a close contest times 0.55");
+    check(near(g64hp_shot_chance(20, 30, 0, 1, 0, 0), 0.72f * 0.78f, 1e-6f), "chance: a near contest times 0.78");
+    check(near(g64hp_shot_chance(100, 500, 1, G64HP_EASY, 0, 0), (0.58f - 60 * 0.0018f) * 1.08f * 0.8f, 1e-6f),
           "chance: the jump shot and the difficulty");
-    check(near(g64hp_shot_chance(20, 500, 0, G64HP_METER_PERFECT, G64HP_FIRE_BONUS), 0.97f, 1e-6f),
+    check(near(g64hp_shot_chance(20, 500, 0, G64HP_METER_PERFECT, G64HP_FIRE_BONUS, 0), 0.97f, 1e-6f),
           "chance: FIRE adds 0.3, at most 0.97");
+    check(near(g64hp_shot_chance(20, 10, 0, 1, 0, 1), 0.72f * 0.75f, 1e-6f) &&
+              near(g64hp_shot_chance(20, 30, 0, 1, 0, 1), 0.72f * 0.9f, 1e-6f),
+          "chance: a perfect release, contested: times 0.75 close and 0.9 near");
+    check(near(g64hp_shot_chance(151, 500, 1, G64HP_METER_PERFECT, 0, 1), 0.537f, 1e-3f) &&
+              near(g64hp_shot_chance(151, 10, 1, G64HP_METER_PERFECT, 0, 1), 0.403f, 1e-3f),
+          "chance: a perfect jump three goes in 54% open and 40% closely guarded");
     check(g64hp_meter_factor(7) == G64HP_METER_PERFECT && g64hp_meter_factor(4) == 1 &&
               g64hp_meter_factor(11) == 1 && g64hp_meter_factor(1) == G64HP_METER_EARLY &&
               g64hp_meter_factor(16) == G64HP_METER_LATE,
@@ -494,6 +500,21 @@ static void geometry(void) {
     v = g64hp_vec(5, 0, -5);
     check(g64hp_clamp_court(&p, &v) && p.x == G64HP_BOUND_X && p.z == G64HP_BOUND_Z0 && v.x == 0 && v.z == 0,
           "clamp: on the court, the outward velocity 0");
+    p = g64hp_vec(305, 0, 1300);
+    v = g64hp_vec(3, 0, 0);
+    check(g64hp_clamp_court(&p, &v) && p.x == G64HP_BEHIND_X && v.x == 0,
+          "clamp: nobody stands behind the board");
+    p = g64hp_vec(-305, 0, 1150);
+    check(!g64hp_clamp_court(&p, NULL) && p.x == -305, "clamp: beside the board the court's bound holds");
+    check(g64hp_quiet_pass(30, 30, 5) && !g64hp_quiet_pass(29, 29, 5) && !g64hp_quiet_pass(0, 139, 139) &&
+              g64hp_quiet_pass(0, 140, 140) && !g64hp_quiet_pass(0, 100, 140) && !g64hp_quiet_pass(0, 299, 20) &&
+              g64hp_quiet_pass(0, 300, 20) && !g64hp_quiet_pass(0, 300, 19),
+          "quiet pass: an away player at 30 frames; a player who only moves the stick after 140 with the ball, or 20 "
+          "after 300 without a button; never on a drive with a button pressed");
+    check(g64hp_bots_wanted(3, 1, 1, 4) == 2 && g64hp_bots_wanted(1, 1, 2, 4) == 1 &&
+              g64hp_bots_wanted(1, 2, 1, 4) == 0 && g64hp_bots_wanted(3, 4, 3, 4) == 0 &&
+              g64hp_bots_wanted(4, 0, 0, 4) == 4 && g64hp_bots_wanted(3, 1, 8, 4) == 4,
+          "bots: a team fills up to its size or to the other team's players");
     {
         G64HPVec vel, target;
         int n = g64hp_pass(g64hp_vec(0, 30, 1300), g64hp_vec(110, 13, 1300), g64hp_vec(0, 0, 2), 20, &vel, &target);

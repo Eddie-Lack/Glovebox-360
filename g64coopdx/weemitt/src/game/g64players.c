@@ -4388,17 +4388,46 @@ static void park_ball(Actor *b, s32 *ballStatic_, s32 *ballWithHand_, Vec3 *ball
 }
 
 /* Every player's ball is parked: the one in the globals and each slot's. Once a frame while the mode runs, before
-   the game's frame: it holds for players who join, die or come back. */
+   the game's frame: it holds for players who join, die or come back. The gloves' idle time stays 0: a glove never
+   lies down for the long idle (hand.c). */
 void G64ParkAllBalls(void) {
     s32 i;
     if (swapped || logicSlot)
         return;
     park_ball(&ball, &ballStatic, &ballWithHand, &ballStart);
+    handControl.idleTime = 0;
     for (i = 1; i < slotCount; i++) {
         G64Slot *s = slots[i];
         if (!s)
             continue;
         park_ball(&s->ball, &s->ballStatic, &s->ballWithHand, &s->ballStart);
+        slot_hand_control(i)->idleTime = 0;
+    }
+}
+
+/* One parked ball back in the game: it drops beside its glove, free, as a ball the glove left on the floor. */
+static void unpark_ball(Actor *b, const Actor *glove, s32 *ballStatic_, s32 *ballWithHand_, Vec3 *ballStart_) {
+    *ballStatic_ = 0;
+    *ballWithHand_ = FALSE;
+    b->link = NULL;
+    b->pos.x = glove->pos.x + 20.0f;
+    b->pos.y = glove->pos.y + 10.0f;
+    b->pos.z = glove->pos.z;
+    b->vel.x = b->vel.y = b->vel.z = 0.0f;
+    b->flags |= 0x100;
+    *ballStart_ = b->pos;
+}
+
+void G64UnparkAllBalls(void) {
+    s32 i;
+    if (swapped || logicSlot)
+        return;
+    unpark_ball(&ball, &hand, &ballStatic, &ballWithHand, &ballStart);
+    for (i = 1; i < slotCount; i++) {
+        G64Slot *s = slots[i];
+        if (!s)
+            continue;
+        unpark_ball(&s->ball, &s->hand, &s->ballStatic, &s->ballWithHand, &s->ballStart);
     }
 }
 
