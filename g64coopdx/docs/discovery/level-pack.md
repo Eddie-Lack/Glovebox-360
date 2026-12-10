@@ -91,8 +91,8 @@ make safe for bytes from the network.
 ### Boss arenas without their bosses
 
 A pack with `bosses=off` plays the boss arenas without their bosses and their opening scenes. The extra game modes
-where a playthrough doesn't matter have it: Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race and Shrinking World.
-Ordinary levels keep their scenes.
+where a playthrough doesn't matter have it: Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race, Shrinking World
+and Basketball. Ordinary levels keep their scenes.
 
 Every machine makes the arenas from its own ROM at the session's start, as it makes the level editor's canvas. No
 machine sends them. `g64_boss_free_make` (`src/client/bossfree.h`) makes them, and the client puts them after the

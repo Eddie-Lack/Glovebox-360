@@ -22,6 +22,9 @@ unsigned short G64HideGameButtons(int player, unsigned short buttons);
 unsigned int G64HideStickTaken(void);
 unsigned int G64ChaosHash(void);
 unsigned int G64HunterOutBits(void);
+unsigned int G64HoopsInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
+                           int players);
+void G64HoopsGameInput(int player, unsigned short *buttons, signed char *stickX, signed char *stickY);
 
 /* The hash that machines compare: the game's memory in the low half. With a script, the high half is the script's
    own number (weemitt's g64lua.c, G64LuaHash): its memory counts, its random numbers' state and the players it has
@@ -110,6 +113,8 @@ static void step(void *game, const rb_input *in, int players) {
     rb_engine_game *g = game;
     int p, q;
     unsigned present = 0, acted = 0, noStick;
+    unsigned short raw[16];
+    signed char sx[16], sy[16];
     enter(g);
     /* Who is in the game: a player arrives or leaves when their bit changes (g64players.c). */
     for (p = 0; p < players && p < 16; p++)
@@ -124,8 +129,6 @@ static void step(void *game, const rb_input *in, int players) {
     /* A hide-and-seek script may hold players still (weemitt's g64hide.c): their stick and buttons do nothing in the
        game. It gets the buttons and sticks first, as the controllers gave them, and moves the props with them. */
     {
-        unsigned short raw[16];
-        signed char sx[16], sy[16];
         unsigned held;
         memset(raw, 0, sizeof raw);
         memset(sx, 0, sizeof sx);
@@ -156,6 +159,21 @@ static void step(void *game, const rb_input *in, int players) {
         g64Buttons[p] = quiet ? 0 : G64HideGameButtons(p, in[p].buttons);
         g64StickX[p] = still ? 0 : in[p].x;
         g64StickY[p] = still ? 0 : in[p].y;
+    }
+    /* The basketball mode (weemitt's g64hoops.c) runs its match's frame with the controllers' buttons and sticks.
+       The game then gets only the stick (or the D-pad as a stick) and A of each player, as the mode gives them. */
+    if (G64HoopsInput(raw, sx, sy, players < 16 ? players : 16)) {
+        for (p = 0; p < players && p < 16; p++) {
+            unsigned short b = g64Buttons[p];
+            signed char x = g64StickX[p], y = g64StickY[p];
+            G64HoopsGameInput(p, &b, &x, &y);
+            g64Buttons[p] = b;
+            g64StickX[p] = x;
+            g64StickY[p] = y;
+        }
+        port_buttons = g64Buttons[q];
+        port_stick_x = g64StickX[q];
+        port_stick_y = g64StickY[q];
     }
     lastCount = port_game_frame(lastTasks, RB_ENGINE_MAX_TASKS);
     engine_count_logic(engine);

@@ -14,6 +14,7 @@ PORT_C_BEGIN
 #include "g64mods.h"
 #include "g64rules.h"
 #include "g64hide.h"
+#include "g64hoops.h"
 #include "overlay.h"
 #include "platform.h"
 #include "banks.h"
@@ -458,7 +459,7 @@ void DrawActor(Actor *ptr) {
     }
     /* g64coopdx: another player's glove and ball (g64players.c) animate even out of this camera's sight. The game's
        state comes from one camera on every machine, and that player's own view must not freeze them. */
-    if (!noClip && !G64IsProxy(ptr) && !posed && !IsActorVisible(ptr)) {
+    if (!noClip && !G64IsProxy(ptr) && !G64HoopsActor(ptr) && !posed && !IsActorVisible(ptr)) {
         return;
     }
     animating = !gamePaused && animateActors
@@ -510,6 +511,10 @@ void DrawActor(Actor *ptr) {
         f32 hideTime = 0.0f;
         f32 hideSize = 1.0f;
         Object *hideModel = G64HideModel(ptr, &hideTime, &hideSize);
+        /* g64coopdx: the basketball mode's parked balls aren't drawn (g64hoops.c). */
+        if (hideModel == NULL) {
+            hideModel = G64HoopsModel(ptr, &hideTime, &hideSize);
+        }
         /* g64coopdx: each player's glove and ball in that player's color, through the renderer's tint (gfx_dl.c). */
         u32 tint = hideModel != NULL ? 0 : G64ActorTint(ptr);
         if (tint) {
@@ -540,6 +545,13 @@ void DrawActor(Actor *ptr) {
             textures = 0;
         } else {
             textures = G64ActorTextures(ptr, texFrom, texTo, 4);
+        }
+        /* g64coopdx: a basketball player's glove with the BIG power-up is drawn larger (g64hoops.c). */
+        {
+            f32 hoopsSize = G64HoopsSize(ptr);
+            actorScale.x *= hoopsSize;
+            actorScale.y *= hoopsSize;
+            actorScale.z *= hoopsSize;
         }
         for (t = 0; t < textures; t++) {
             glistp->words.w0 = 0xC0000001;

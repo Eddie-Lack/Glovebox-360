@@ -2,7 +2,7 @@
 
 _Back to the [guide](README.md)_
 
-These 19 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
+These 20 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
 
 Host one as any mode: choose it on `PACK` in `HOST GAME`. See _[Game modes](Game-modes.md)_.
 
@@ -24,8 +24,9 @@ Everyone in the game needs the `-mods` download
 | _[Chaos](#chaos)_ | The `LEVEL` you set |
 | _[Hunter 1 to 6](#hunter)_ | Atlantis 1 |
 | _[Horror](#horror)_ | Atlantis 1 |
+| _[Basketball](#basketball)_ | Space boss 1, and only there |
 
-A mode that starts in Atlantis 1 sets `LEVEL` there when you choose it. You can change `LEVEL` after.
+A mode that starts in Atlantis 1 or Space boss 1 sets `LEVEL` there when you choose it. You can change `LEVEL` after.
 
 The Hunters share one bar on `MODS`, `HUNTER`. Pick the difficulty on its page
 
@@ -48,16 +49,17 @@ During a game you host: the Esc menu, `Mod options`
 | Shrinking World | `ROUND TIME` 60 s, `LIVES` 3 |
 | Chaos | `EFFECT TIME` 30 s |
 | Hunter, Horror | `HUNTER WAITS` 5 s |
+| Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3, `BOTS` 2 (1 easy, 3 hard), `POWER-UPS` 1 (0 is off) |
 
 Best Friends and Hot Potato show the seconds left as a number over the ball
 
-Every mode plays in every level, but some only do something in some levels
+Every mode plays in every level, but some only do something in some levels. Basketball only plays in Space boss 1
 
 Hide and Seek, Prop Hunt, Tag and Tethered need at least 2 players
 
 ## No bosses!
 
-In Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race and Shrinking World the boss arenas have no boss and no opening scene
+In Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race, Shrinking World and Basketball the boss arenas have no boss and no opening scene
 
 - Atlantis, Carnival, Pirates, Prehistoric, Fortress and Space boss 1
 - The control room and the last space boss stay as they are
@@ -250,6 +252,61 @@ You see from your glove's eyes, as in First Person (Steady). Black fog hides all
 The hunter of Hunter 5 comes for you. Its eyes glow in the dark.
 
 The rules are Hunter's
+
+## Basketball
+
+Three on three, `RED` against `BLUE`, on a court in Space boss 1's arena. Bots fill the empty places.
+
+- You join the team with fewer players. If it's full of bots, you take a bot's place. When you leave, a bot takes yours
+- With more players than places, everyone still plays
+- `RED` shoots at the hoop on the right, `BLUE` at the one on the left
+- Everyone sees the court from the same camera, from the side. It follows the ball
+- Your glove has your team's color. A triangle over each player shows the team. Yours is bigger, with a white edge
+- A ring on the floor marks who has the ball
+
+| Button | With the ball | Without it |
+| --- | --- | --- |
+| Stick or D-pad | Run | Run |
+| `A` | Jump. Again in the air for a double jump | The same |
+| `B` | Hold to shoot, let go. Near the rim, running at it or in the air: dunk | Steal from an opponent. Call for a pass from a teammate |
+| `Z` | Pass. Point the stick at a teammate, or leave it centered for the most open one | Shove the nearest opponent. They may drop the ball |
+| `R` or `L` | Turbo, while the bar lasts | The same |
+
+The C buttons do nothing. Start pauses as usual
+
+### The shot meter
+
+- Hold `B`: your glove jumps and a meter fills beside it
+- Let go while it's green for the best shot. It flashes white
+- Too early or too late is worse. After a moment the shot goes by itself
+- Far shots and shots with an opponent close miss more
+- A defender who reaches the ball early in a shot blocks it
+
+### The rules
+
+- A basket is 2, a dunk 2, a shot from beyond the arc 3
+- A game is 3 minutes. The clock only runs while the ball is in play
+- A tie gives 30 seconds of overtime, until someone leads
+- The shot clock is 16 seconds. A shot that hits the rim or the board starts it again
+- No fouls, no out of bounds, no traveling. Walls keep the ball in
+- 3 baskets in a row: you're `ON FIRE` for 15 seconds, as with `FIRE`
+- At the end the winner shows for 8 seconds. Then a new game starts
+
+### Power-ups
+
+Spinning gems on the court, two at most. Run into one. It lasts 10 seconds, and your glove pulses in its color
+
+| Power-up | Color | What it does |
+| --- | --- | --- |
+| `FIRE` | Red-orange | Your shots go in more. Dunks from farther out, and they always go in |
+| `SPEED` | Yellow | You run faster, and turbo is free |
+| `BIG` | Green | A bigger glove that reaches farther. Your dunks always go in |
+| `MAGNET` | Purple | Every steal in reach works. You grab passes and loose balls from farther away |
+| `FREEZE` | Cyan | The other team is slow for 5 seconds, and turns cyan |
+
+The board at the top left shows the score and the clocks, and the latest play for 2 seconds
+
+The buttons show in the lower right corner
 
 ---
 

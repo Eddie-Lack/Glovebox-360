@@ -121,7 +121,7 @@ From the hub, it's behind Atlantis 1's door: the portal to Atlantis, then the do
 
 ## More modes
 
-The `-mods` download has 19 more. See _[Extra game modes](Extra-game-modes.md)_.
+The `-mods` download has 20 more. See _[Extra game modes](Extra-game-modes.md)_.
 
 ---
 

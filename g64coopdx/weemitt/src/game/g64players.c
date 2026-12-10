@@ -45,6 +45,7 @@ PORT_C_END
 PORT_C_BEGIN
 #include "g64players.h"
 #include "g64mods.h"
+#include "g64hoops.h"
 #include "g64rules.h"
 #include "g64hide.h"
 #include "g64chaos.h"
@@ -942,6 +943,8 @@ static void player_frame(s32 p) {
         MoveCam();
         PlayerSpinCamera();
     }
+    /* The basketball mode's side camera (g64hoops.c). */
+    G64HoopsCamera();
     /* A quake rolls the camera, and the roll goes back to its aim. The game does this for the first player in
        CheckCameraForWater (water.c). */
     AddScaledVector(&cameraUpVect, &cameraUpVect, DeltaPow(0.49f), &cameraUpVectAim, DeltaTake(0.49f, 0.51f));
@@ -4366,6 +4369,37 @@ s32 G64RulesPlayerIn(s32 who) {
 void G64RulesPlayerOut(s32 slot) {
     if (slot > 0)
         G64HazardEnd(slot);
+}
+
+/* ---- For the basketball mode (g64hoops.c) */
+
+/* Parks one player's ball out of the game, as the game's own exit does (game.c): not with the glove, held still far
+   under the level, and without its shadow. The R ball spell and B's locate leave a ball with ballStatic 2 alone. */
+static void park_ball(Actor *b, s32 *ballStatic_, s32 *ballWithHand_, Vec3 *ballStart_) {
+    *ballStatic_ = 2;
+    *ballWithHand_ = FALSE;
+    b->link = NULL;
+    b->pos.x = 0.0f;
+    b->pos.y = -5000.0f;
+    b->pos.z = 0.0f;
+    b->vel.x = b->vel.y = b->vel.z = 0.0f;
+    b->flags &= ~0x100;
+    *ballStart_ = b->pos;
+}
+
+/* Every player's ball is parked: the one in the globals and each slot's. Once a frame while the mode runs, before
+   the game's frame: it holds for players who join, die or come back. */
+void G64ParkAllBalls(void) {
+    s32 i;
+    if (swapped || logicSlot)
+        return;
+    park_ball(&ball, &ballStatic, &ballWithHand, &ballStart);
+    for (i = 1; i < slotCount; i++) {
+        G64Slot *s = slots[i];
+        if (!s)
+            continue;
+        park_ball(&s->ball, &s->ballStatic, &s->ballWithHand, &s->ballStart);
+    }
 }
 
 PORT_C_END

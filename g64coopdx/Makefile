@@ -648,6 +648,20 @@ hunter-unit: build/tests/hunter_test
 
 test: hunter-unit
 
+# The basketball mode's physics and geometry without the game (tests/net/hoops_test.c), and the header compiled as
+# C++ (the game's files are C++).
+.PHONY: hoops-unit
+build/tests/hoops_test: tests/net/hoops_test.c weemitt/src/game/g64hoopsphys.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) -ffp-contract=off $(SANITIZE) -o $@ tests/net/hoops_test.c -lm
+	$(CXX) -x c++ -std=gnu++14 -Wall -Wextra -Werror -fsyntax-only -include weemitt/src/game/g64hoopsphys.h /dev/null
+
+hoops-unit: build/tests/hoops_test
+	build/tests/hoops_test > build/tests/hoops_test.out || { cat build/tests/hoops_test.out; exit 1; }
+	tail -1 build/tests/hoops_test.out
+
+test: hoops-unit
+
 hunter-build: savestates
 	@mkdir -p build/tests
 	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/hunter $(HUNTER_ROM_SRC) $(ENGINE_LINUX) \
@@ -661,6 +675,26 @@ hunter: hunter-unit hunter-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/hunter.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/hunter-windows.out
 	cmp build/tests/hunter.out build/tests/hunter-windows.out
+
+# The extra game-mode pack Basketball (packs-extra/basketball) with the real game, two or three players and bots
+# (tests/rom/hoops.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM). First the
+# physics without the game (make hoops-unit).
+.PHONY: hoops-build hoops
+HOOPS_ROM_SRC := tests/rom/hoops.c $(filter-out tests/rom/hide.c,$(HIDE_ROM_SRC))
+
+hoops-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/hoops $(HOOPS_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/hoops.exe $(HOOPS_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+hoops: hoops-unit hoops-build
+	build/tests/hoops "$$GLOVER_ROM" > build/tests/hoops.out || { cat build/tests/hoops.out; exit 1; }
+	tail -1 build/tests/hoops.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/hoops.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/hoops-windows.out
+	cmp build/tests/hoops.out build/tests/hoops-windows.out
 
 # Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep
 # of tests/rom/forge.c). Four runs at a time, on Linux (needs the ROM in GLOVER_ROM).

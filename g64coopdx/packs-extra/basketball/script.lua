@@ -1,0 +1,96 @@
+-- Basketball: two teams on a court in the canvas. The game runs the match (game.hoops). This script reads the host's
+-- options, writes the board and the legend, and shows each event for a short time.
+
+local LEVEL = 38
+local EVENT_FRAMES = 2 * 20       -- how long an event stays on the board, in frames
+
+local TEAM = { [0] = "RED", [1] = "BLUE" }
+local POWER = { "FIRE", "SPEED", "BIG", "MAGNET", "FREEZE" }
+
+local here = {}
+local lastKey                     -- the latest event seen, as its kind and frame
+local eventText = ""
+local eventUntil = 0
+local legendOn = {}
+
+local function clock(frames)
+  local s = (frames + 19) // 20
+  return (s // 60) .. ":" .. string.format("%02d", s % 60)
+end
+
+-- Who did it: the player's name, or the team's name for a bot.
+local function who(p, team)
+  if p >= 0 then return "{" .. p .. "}" end
+  return TEAM[team] or ""
+end
+
+local function event_text(kind, p, team, value)
+  if kind == 1 then return who(p, team) .. " SCORES 2" end
+  if kind == 2 then return who(p, team) .. " THREE" end
+  if kind == 3 then return who(p, team) .. " DUNK" end
+  if kind == 4 then return who(p, team) .. " BLOCK" end
+  if kind == 5 then return who(p, team) .. " STEAL" end
+  if kind == 6 then return who(p, team) .. " " .. (POWER[value] or "") end
+  if kind == 7 then return who(p, team) .. " ON FIRE" end
+  if kind == 8 then return "SHOT CLOCK" end
+  if kind == 9 then return (TEAM[value] or "") .. " WINS" end
+  if kind == 10 then return "OVERTIME" end
+  if kind == 11 then return "TIP-OFF" end
+  return ""
+end
+
+local function legend()
+  game.legend(1, "A  JUMP")
+  game.legend(2, "B  SHOOT / DUNK / STEAL")
+  game.legend(3, "Z  PASS / SHOVE")
+  game.legend(4, "R  TURBO")
+end
+
+function on_join(p)
+  here[p] = true
+end
+
+function on_leave(p)
+  here[p] = nil
+  legendOn[p] = nil
+end
+
+function on_frame()
+  if game.level() ~= LEVEL then
+    game.hoops(false)
+    return
+  end
+  local minutes = game.option(0, "GAME LENGTH", 3, 1, 10, 1, "MIN")
+  local size = game.option(1, "TEAM SIZE", 3, 1, 4, 1)
+  local bots = game.option(2, "BOTS", 2, 1, 3, 1)
+  local power = game.option(3, "POWER-UPS", 1, 0, 1, 1)
+  game.hoops(true, size, minutes, bots, power == 1)
+
+  local f = game.frame()
+  local kind, p, team, value, at = game.hoops_event()
+  local key = kind .. ":" .. at
+  if kind ~= 0 and key ~= lastKey then
+    lastKey = key
+    eventText = event_text(kind, p, team, value)
+    eventUntil = f + EVENT_FRAMES
+  end
+
+  if f % 5 == 0 or f == eventUntil then
+    local line = "RED " .. game.hoops_score(0) .. "   BLUE " .. game.hoops_score(1) .. "   " ..
+      clock(game.hoops_clock())
+    local phase = game.hoops_phase()
+    if phase == 2 or phase == 5 then
+      line = line .. "   SHOT " .. (game.hoops_shot_clock() + 19) // 20
+    end
+    game.board(1, line)
+    game.board(2, f < eventUntil and eventText or "")
+  end
+
+  legend()
+  for q = 0, 15 do
+    if here[q] and not legendOn[q] then
+      legendOn[q] = true
+      game.legend_show(q, true)
+    end
+  end
+end

@@ -294,6 +294,42 @@ void G64SetHunterFog(int on, int fogStart, int fogEnd, unsigned int rgb) {
     (void)rgb;
 }
 
+/* The basketball calls (weemitt's g64hoops.c): the stand-in keeps what game.hoops set. RED has 12 points, BLUE 9.
+   Player 0 is on RED and holds the ball. */
+static int hoopsOn, hoopsSize, hoopsMinutes;
+void G64SetHoops(int on, int teamSize, int minutes, int difficulty, int powerups) {
+    (void)difficulty;
+    (void)powerups;
+    hoopsOn = on;
+    hoopsSize = teamSize;
+    hoopsMinutes = minutes;
+}
+int G64HoopsScore(int team) {
+    return team == 0 ? 12 : 9;
+}
+int G64HoopsClock(void) {
+    return hoopsMinutes * 1200;
+}
+int G64HoopsShotClock(void) {
+    return 320;
+}
+int G64HoopsPhase(void) {
+    return hoopsOn ? 2 : 0;
+}
+int G64HoopsTeam(int player) {
+    return hoopsOn && player < hoopsSize ? player & 1 : -1;
+}
+int G64HoopsEvent(int *player, int *team, int *value, int *frame) {
+    *player = 0;
+    *team = 0;
+    *value = 3;
+    *frame = 40;
+    return hoopsOn ? 2 : 0;
+}
+int G64HoopsHasBall(int player) {
+    return hoopsOn && player == 0;
+}
+
 /* The hide-and-seek calls (weemitt's g64hide.c): the stand-in keeps what they set. The level has two props, "garib"
    and "crate". Player 0 holds A (0x8000). The session's seed is 1234. */
 static unsigned hideFrozen, hideBlind;

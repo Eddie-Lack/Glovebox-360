@@ -21,6 +21,7 @@ PORT_C_BEGIN
 #include "g64forge.h"
 #include "g64mods.h"
 #include "g64hunter.h"
+#include "g64hoops.h"
 
 extern s32 frameCount;
 extern u8 gamePaused;
@@ -85,6 +86,8 @@ void G64ModsDrawSurface(void) {
     f32 x, z;
     /* The hunters' eyes (g64hunter.c). */
     G64HunterDraw();
+    /* The basketball court and what lies on it (g64hoops.c). */
+    G64HoopsDraw();
     if (surfaceKind == G64_SURFACE_NONE)
         return;
     v = surfaceVtx;
@@ -322,6 +325,8 @@ void G64ModsProxies(void) {
     s32 k;
     /* The hunters' actors (g64hunter.c). */
     G64HunterProxies();
+    /* The basketball bots and match ball (g64hoops.c). */
+    G64HoopsProxies();
     for (k = 0; k < G64_CLONES; k++) {
         ClonePose *pose = clone_pose(k);
         Actor *g, *a;
@@ -371,6 +376,10 @@ u32 G64ModsTint(Actor *a) {
     u32 c;
     if (a == NULL)
         return 0;
+    /* The basketball teams' colors (g64hoops.c). */
+    c = G64HoopsTint(a);
+    if (c)
+        return c;
     /* A hunter, and the gloves of the players who are out (g64hunter.c). */
     c = G64HunterTint(a);
     if (c)
@@ -476,6 +485,8 @@ void G64ModsFree(void) {
     s32 k;
     /* The hunters' actors and the players' paths (g64hunter.c). */
     G64HunterFree();
+    /* The basketball mode's actors and vertices (g64hoops.c). */
+    G64HoopsFree();
     tintedCount = 0;
     for (k = 0; k < G64_CLONES; k++) {
         if (cloneActor[k] != NULL) {
@@ -500,7 +511,9 @@ u32 G64ModsHash(void) {
     u32 y;
     /* The hunters' part (g64hunter.c): 0 while no script used them. */
     u32 hunter = G64HunterHash();
-    s32 used = surfaceKind != 0 || exitLocked || recording != 0 || firstPerson != 0 || hunter != 0;
+    /* The basketball mode's part (g64hoops.c): 0 while no script used it. */
+    u32 hoops = G64HoopsHash();
+    s32 used = surfaceKind != 0 || exitLocked || recording != 0 || firstPerson != 0 || hunter != 0 || hoops != 0;
     if (!used)
         return 0;
     memcpy(&y, &surfaceY, sizeof y);
@@ -521,6 +534,8 @@ u32 G64ModsHash(void) {
         MIX(0x46500000u | (u32)firstPerson);
     if (hunter)
         MIX(hunter);
+    if (hoops)
+        MIX(hoops);
 #undef MIX
     return h ? h : 1;
 }

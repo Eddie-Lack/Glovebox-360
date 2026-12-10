@@ -280,6 +280,42 @@ void G64SetHunterFog(int on, int fogStart, int fogEnd, unsigned int rgb) {
     (void)rgb;
 }
 
+/* The basketball calls (weemitt's g64hoops.c): the stand-in keeps what game.hoops set. RED has 12 points, BLUE 9.
+   Player 0 is on RED and holds the ball. */
+static int hoopsOn, hoopsSize, hoopsMinutes;
+void G64SetHoops(int on, int teamSize, int minutes, int difficulty, int powerups) {
+    (void)difficulty;
+    (void)powerups;
+    hoopsOn = on;
+    hoopsSize = teamSize;
+    hoopsMinutes = minutes;
+}
+int G64HoopsScore(int team) {
+    return team == 0 ? 12 : 9;
+}
+int G64HoopsClock(void) {
+    return hoopsMinutes * 1200;
+}
+int G64HoopsShotClock(void) {
+    return 320;
+}
+int G64HoopsPhase(void) {
+    return hoopsOn ? 2 : 0;
+}
+int G64HoopsTeam(int player) {
+    return hoopsOn && player < hoopsSize ? player & 1 : -1;
+}
+int G64HoopsEvent(int *player, int *team, int *value, int *frame) {
+    *player = 0;
+    *team = 0;
+    *value = 3;
+    *frame = 40;
+    return hoopsOn ? 2 : 0;
+}
+int G64HoopsHasBall(int player) {
+    return hoopsOn && player == 0;
+}
+
 /* The extra game modes' calls (weemitt's g64rules.c): the stand-in keeps what they set. Player 0 has its ball. */
 static int ruleLine[16][3], ruleTint[16], ruleKeep = -1, ruleCheckpoints = -1, rulePushes, ruleLives;
 static float rulePush[3];
@@ -962,6 +998,32 @@ int main(void) {
             strcmp(hideLegend[0], "D-UP  NEXT PROP") != 0 || strlen(hideLegend[3]) != 24 || hideLegendShown != 8 ||
             strcmp(hideLegend[5], "C-UP  CALL") != 0 || hideCalls != 0x40) {
             printf("FAIL calls for hide-and-seek modes\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* The basketball calls: the stand-in keeps game.hoops's settings and answers the others. A wrong answer or a
+       call that a script may not make stops the script. */
+    {
+        static const char script[] =
+            "game.hoops(true, 2, 5, 3, false)\n"
+            "local kind, p, team, value, at = game.hoops_event()\n"
+            "local s = game.hoops_score(0) .. ' ' .. game.hoops_score(1) .. ' ' .. game.hoops_clock() .. ' ' ..\n"
+            "  game.hoops_shot_clock() .. ' ' .. game.hoops_phase() .. ' ' .. game.hoops_team(1) .. ' ' ..\n"
+            "  game.hoops_team(3) .. ' ' .. kind .. ' ' .. p .. ' ' .. team .. ' ' .. value .. ' ' .. at .. ' ' ..\n"
+            "  (game.hoops_has_ball(0) and 'true' or 'false') .. ' ' .. (game.hoops_has_ball(1) and 'true' or 'false')\n"
+            "game.log(s)\n"
+            "if s ~= '12 9 6000 320 2 1 -1 2 0 0 3 40 true false' then error('wrong answers') end\n"
+            "if pcall(game.hoops, true, 5) or pcall(game.hoops, true, 3, 11) or pcall(game.hoops, true, 3, 3, 4) or\n"
+            "   pcall(game.hoops_score, 2) or pcall(game.hoops_team, 16) or pcall(game.hoops_has_ball, -1) then\n"
+            "  error('allowed')\n"
+            "end\n";
+        printf("calls for basketball\n");
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        if (!G64LuaActive() || hoopsOn != 1 || hoopsSize != 2 || hoopsMinutes != 5) {
+            printf("FAIL calls for basketball\n");
             failed++;
         }
         G64LuaReset();

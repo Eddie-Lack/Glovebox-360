@@ -205,6 +205,45 @@ and no random numbers. A hunter that falls or gets stuck comes back on its targe
 than it was. With no such place on the trail, it goes straight at its target through walls, at its own speed, until
 there is ground under it.
 
+### Calls for basketball
+
+These calls make the extra pack Basketball (`packs-extra/basketball`). The match runs in the game: weemitt's
+`src/game/g64hoops.c`. It plays only in level 38 with the boss arenas off (`bosses=off`). In any other level it waits.
+Its state is game state, as with the calls above. Times are in frames, 20 to a second.
+
+| Call | What it gives or does |
+| --- | --- |
+| `game.hoops(on, size, minutes, difficulty, powerups)` | with `true`, the match runs: `size` places on each team, 1 to 4 (3 when left out), a game of `minutes`, 1 to 10 (3), bots of `difficulty` 1 (easy) to 3 (hard) (2), and power-ups on or off (`true`, `false`, 1 or 0; on when left out). The same values every frame change nothing. New values apply during a tip-off, or else at the next game. `game.hoops(false)` stops the match |
+| `game.hoops_score(team)` | the points of team 0 (RED) or 1 (BLUE) |
+| `game.hoops_clock()` | the frames left in the game, or in the overtime |
+| `game.hoops_shot_clock()` | the frames left on the shot clock |
+| `game.hoops_phase()` | 0 off, 1 the tip-off, 2 play, 3 a dead ball after a basket or the shot clock, 4 the game's end, 5 play in the overtime |
+| `game.hoops_team(p)` | player `p`'s team: 0, 1, or -1 for a player on no team |
+| `game.hoops_event()` | the latest event, as five numbers: its kind, its player (-1 for a bot or for no one), its team, its value and the match's frame it came in. The frame is the match's own count, not `game.frame()`. A new event has another kind or another frame |
+| `game.hoops_has_ball(p)` | `true` while player `p` holds the match ball |
+
+The events' kinds:
+
+| Kind | Event | Team | Value |
+| --- | --- | --- | --- |
+| 0 | none yet | | |
+| 1 | a basket | the scorers | 2 |
+| 2 | a three | the scorers | 3 |
+| 3 | a dunk | the scorers | 2 |
+| 4 | a block | the blocker's | |
+| 5 | a steal | the stealer's | |
+| 6 | a power-up taken | the taker's | 1 FIRE, 2 SPEED, 3 BIG, 4 MAGNET, 5 FREEZE |
+| 7 | a hot streak: 3 baskets in a row | the scorer's | |
+| 8 | the shot clock ran out | the team that had the ball | |
+| 9 | the game's end | the winners | the winners |
+| 10 | an overtime | | |
+| 11 | a tip-off | | |
+
+Players join a team when they come into the level: the team with fewer players, RED on a tie. Bots fill each team up
+to its size. A player who joins takes a bot's place, and a player who leaves gives it back. The match gives each
+player's game only the stick and A; it reads B, Z, R, L and the D-pad itself. The camera is the same for everyone.
+`game.buttons` still reads every button.
+
 ## A script and the level's puzzles
 
 A level has 100 puzzle variables, whole numbers that start at 0. The level's puzzles test them and set them: in

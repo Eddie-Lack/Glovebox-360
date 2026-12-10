@@ -11,6 +11,7 @@ PORT_C_BEGIN
 #include "enums.h"
 #include "game.h"
 #include "g64players.h"
+#include "g64hoops.h"
 #include "overlay.h"
 #include "text.h"
 #include "texture.h"
@@ -38,6 +39,9 @@ s32 G64ViewCamera(f32 pos[3], f32 target[3]) {
     target[0] = cameraInfo.actor.pos.x;
     target[1] = cameraInfo.actor.pos.y;
     target[2] = cameraInfo.actor.pos.z;
+    /* The basketball mode's side camera is the same for every player: no free camera. */
+    if (G64HoopsRunning())
+        return 0;
     return G64MouseInPlay() && (controlMethod == CONTROL_HAND || controlMethod == CONTROL_BALL) &&
            cameraInfo.mode == 1 && cameraInfo.overrideTimer == 0 && !gameInfo.cameoActive;
 }

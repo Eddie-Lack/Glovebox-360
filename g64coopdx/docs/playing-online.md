@@ -488,10 +488,11 @@ You see the level from your glove's eyes. The view stays level.
 ## Extra game modes
 
 More game modes come in the release with mods, in `packs-extra/`. Each is a pack of a script alone, as the game
-modes above are. Host one as you would any pack. They play in every level. Hunter 1 to 6, Horror, Garib Race, Lava
-Waves, Hot Floor and Shrinking World start in Atlantis 1.
+modes above are. Host one as you would any pack. They play in every level, except Basketball. Hunter 1 to 6, Horror,
+Garib Race, Lava Waves, Hot Floor and Shrinking World start in Atlantis 1. Basketball starts in Space boss 1, and
+plays only there.
 
-In Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race and Shrinking World the boss arenas of Atlantis, Carnival,
+In Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race, Shrinking World and Basketball the boss arenas of Atlantis, Carnival,
 Pirates, Prehistoric, Fortress and Space boss 1 have no boss and no opening scene. Leave them with the level select.
 
 ### Tethered
@@ -690,6 +691,75 @@ You see the game from your glove's eyes, as in **First Person (Steady)**. Black 
 hunter of **Hunter 5** comes for you. Its eyes glow in the dark.
 
 - The rules are those of **Hunter**.
+
+### Basketball
+
+Two teams, **RED** and **BLUE**, play basketball on a court in Space boss 1's arena, without its boss. Bots fill the
+places that no player takes.
+
+- Each team has 3 places. You join the team with fewer players, **RED** on a tie. If a team is full of bots, you take
+  a bot's place. When you leave, a bot takes yours.
+- More players than places still all play. A team then has no bots.
+- **RED** attacks the hoop on the right, **BLUE** the hoop on the left. Each key is painted in the color of the team
+  that attacks it.
+- Everyone sees the court from the same camera, from the side. It follows the ball. **FREE CAMERA** doesn't count
+  while the match runs.
+- Your glove has your team's color. A triangle over each player's glove shows the team. Yours is bigger and edged in
+  white. A ring on the floor marks who holds the ball.
+- A game lasts 3 minutes. The clock runs only while the ball is in play. A tie at the end gives 30 seconds of
+  overtime, again until one team leads.
+- A basket is 2 points, a dunk 2, a shot from beyond the arc 3. After a basket the other team gets the ball under the
+  hoop it defends.
+- The shot clock is 16 seconds. A shot that hits the rim or the board starts it again. When it runs out, the other team
+  gets the ball.
+- There are no fouls, no out of bounds and no traveling. Walls keep the ball on the court.
+- A loose ball that no one takes for 6 seconds goes to the nearest glove of the team that didn't touch it last.
+- After the game's end the winner shows for 8 seconds. Then a new game starts with a tip-off.
+- Basketball plays only in Space boss 1. In any other level the game plays as usual.
+
+The controls:
+
+| Button | With the ball | Without the ball |
+| --- | --- | --- |
+| Stick or D-pad | Run | Run |
+| A | Jump. Press again in the air for a double jump | The same |
+| B | Hold to shoot, and let go. Near the rim, while you run at it or jump: a dunk | Steal, when an opponent holds the ball. Call for a pass, when a teammate holds it |
+| Z | Pass. Point the stick at a teammate, or leave it in the middle for the most open one | Shove the nearest opponent. A shoved player may drop the ball |
+| R or L | Turbo: run faster while the bar lasts. It fills again when you let go | The same |
+
+- The C buttons do nothing. Start opens the pause menu as usual.
+- Holding B jumps and fills a meter beside your glove. Let go when it is green for the best shot: from about 0.3 to
+  0.45 seconds. The meter flashes white. Too early or too late is worse. After 0.8 seconds the shot goes by itself.
+- Your shot's chance falls with distance and with an opponent close to you. A jump shot helps a little.
+- A defender who reaches the ball early in a shot blocks it.
+- A pass can be caught by an opponent on its way.
+- Make 3 baskets in a row: you are **ON FIRE** for 15 seconds, as with the power-up **FIRE**.
+
+Power-ups float over the court as spinning gems, at most two at a time, every 9 to 14 seconds. A gem goes away after
+12 seconds. Run into one to take it. Its effect lasts 10 seconds, and your glove pulses in its color.
+
+| Power-up | Color | What it does |
+| --- | --- | --- |
+| **FIRE** | Red-orange | Your shots go in more often. You dunk from farther out, and your dunks always go in |
+| **SPEED** | Yellow | You run faster, and turbo is free |
+| **BIG** | Green | Your glove is bigger. It reaches farther to steal, block, catch and take the ball. Your dunks always go in |
+| **MAGNET** | Purple | Every steal in reach works. You take the other team's passes and loose balls from farther away |
+| **FREEZE** | Cyan | The other team moves slower for 5 seconds. Their gloves turn cyan |
+
+The board at the top left shows the score, the game clock and the shot clock. Its second line shows the latest event
+for 2 seconds, such as **RED SCORES 2**, **THREE**, **DUNK**, **STEAL**, **BLOCK** or the power-up taken. The legend in
+the lower right corner shows the buttons.
+
+The host sets the options on the pack's page in MODS, or during a game in the Esc menu's **Mod options**:
+
+| Option | What it sets |
+| --- | --- |
+| **GAME LENGTH** | Minutes a game lasts, 1 to 10 (3) |
+| **TEAM SIZE** | Places on each team, 1 to 4 (3) |
+| **BOTS** | How well the bots play: 1 easy, 2 normal, 3 hard (2) |
+| **POWER-UPS** | 1 on, 0 off (1) |
+
+A change applies during a tip-off, or else at the next game.
 
 ## Names, the player list and chat
 

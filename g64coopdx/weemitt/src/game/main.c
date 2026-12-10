@@ -8,6 +8,7 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "g64forge.h"
 #include "g64mods.h"
+#include "g64hoops.h"
 #include "g64rules.h"
 #include "g64chaos.h"
 #include "soundtable.h"
@@ -1153,6 +1154,8 @@ void MainGameLoop(void) {
             PlayerSpinCamera();
             LoadCameraRequests(&requests);
         }
+        /* g64coopdx: the basketball mode's side camera (g64hoops.c). */
+        G64HoopsCamera();
         /* g64coopdx: the other players' parts of the frame (g64players.c). */
         G64ExtraPlayersStep();
         G64AnyBallStep();

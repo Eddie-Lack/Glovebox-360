@@ -1200,6 +1200,104 @@ static const luaL_Reg hunterApi[] = {{"hunter", api_hunter},         {"hunter_po
                                      {"set_fog", api_set_fog},       {"ground", api_ground},
                                      {NULL, NULL}};
 
+/* ---- Calls for basketball (docs/scripts.md, "Calls for basketball"; weemitt's g64hoops.c) */
+
+void G64SetHoops(int on, int teamSize, int minutes, int difficulty, int powerups);
+int G64HoopsScore(int team);
+int G64HoopsClock(void);
+int G64HoopsShotClock(void);
+int G64HoopsPhase(void);
+int G64HoopsTeam(int player);
+int G64HoopsEvent(int *player, int *team, int *value, int *frame);
+int G64HoopsHasBall(int player);
+
+/* game.hoops(on, teamSize, minutes, difficulty, powerups): with true, the match runs in the canvas with these
+   settings: 1 to 4 places a team (3), a game of 1 to 10 minutes (3), bots 1 easy to 3 hard (2), power-ups on or off
+   (on). The same values every frame change nothing. With false the match stops. */
+static int api_hoops(lua_State *L) {
+    lua_Integer size, minutes, difficulty;
+    int powerups;
+    luaL_checkany(L, 1);
+    if (!lua_toboolean(L, 1)) {
+        G64SetHoops(0, 3, 3, 2, 1);
+        return 0;
+    }
+    size = luaL_optinteger(L, 2, 3);
+    luaL_argcheck(L, size >= 1 && size <= 4, 2, "a team has 1 to 4 places");
+    minutes = luaL_optinteger(L, 3, 3);
+    luaL_argcheck(L, minutes >= 1 && minutes <= 10, 3, "a game lasts 1 to 10 minutes");
+    difficulty = luaL_optinteger(L, 4, 2);
+    luaL_argcheck(L, difficulty >= 1 && difficulty <= 3, 4, "the bots' difficulty is 1 to 3");
+    powerups = lua_isnoneornil(L, 5) ? 1 : lua_isboolean(L, 5) ? lua_toboolean(L, 5) : luaL_checkinteger(L, 5) != 0;
+    G64SetHoops(1, (int)size, (int)minutes, (int)difficulty, powerups);
+    return 0;
+}
+
+/* A team from a script: 0 RED or 1 BLUE. */
+static int team_arg(lua_State *L, int i) {
+    lua_Integer t = luaL_checkinteger(L, i);
+    luaL_argcheck(L, t == 0 || t == 1, i, "a team is 0 (RED) or 1 (BLUE)");
+    return (int)t;
+}
+
+/* game.hoops_score(team): the team's points. */
+static int api_hoops_score(lua_State *L) {
+    lua_pushinteger(L, G64HoopsScore(team_arg(L, 1)));
+    return 1;
+}
+
+/* game.hoops_clock(): the frames left in the game. */
+static int api_hoops_clock(lua_State *L) {
+    lua_pushinteger(L, G64HoopsClock());
+    return 1;
+}
+
+/* game.hoops_shot_clock(): the frames left on the shot clock. */
+static int api_hoops_shot_clock(lua_State *L) {
+    lua_pushinteger(L, G64HoopsShotClock());
+    return 1;
+}
+
+/* game.hoops_phase(): 0 off, 1 tip-off, 2 play, 3 after a basket, 4 game over, 5 play in overtime. */
+static int api_hoops_phase(lua_State *L) {
+    lua_pushinteger(L, G64HoopsPhase());
+    return 1;
+}
+
+/* game.hoops_team(p): player p's team, 0 or 1, or -1 for a player on no team. */
+static int api_hoops_team(lua_State *L) {
+    lua_pushinteger(L, G64HoopsTeam(player_arg(L, 1)));
+    return 1;
+}
+
+/* game.hoops_event(): the latest event's kind, player (-1 for a bot), team, value and frame. Kind 0 is none. */
+static int api_hoops_event(lua_State *L) {
+    int player = -1, team = -1, value = 0, frame = 0;
+    int kind = G64HoopsEvent(&player, &team, &value, &frame);
+    lua_pushinteger(L, kind);
+    lua_pushinteger(L, player);
+    lua_pushinteger(L, team);
+    lua_pushinteger(L, value);
+    lua_pushinteger(L, frame);
+    return 5;
+}
+
+/* game.hoops_has_ball(p): true while player p holds the match ball. */
+static int api_hoops_has_ball(lua_State *L) {
+    lua_pushboolean(L, G64HoopsHasBall(player_arg(L, 1)));
+    return 1;
+}
+
+static const luaL_Reg hoopsApi[] = {{"hoops", api_hoops},
+                                    {"hoops_score", api_hoops_score},
+                                    {"hoops_clock", api_hoops_clock},
+                                    {"hoops_shot_clock", api_hoops_shot_clock},
+                                    {"hoops_phase", api_hoops_phase},
+                                    {"hoops_team", api_hoops_team},
+                                    {"hoops_event", api_hoops_event},
+                                    {"hoops_has_ball", api_hoops_has_ball},
+                                    {NULL, NULL}};
+
 static int api_log(lua_State *L);
 
 static const luaL_Reg api[] = {{"frame", api_frame},         {"level", api_level},   {"has_player", api_has_player},
@@ -1582,6 +1680,7 @@ static int load_script(lua_State *L) {
     /* The calls for the extra game modes go into the same table. */
     luaL_setfuncs(L, chaosApi, 0);
     luaL_setfuncs(L, hunterApi, 0);
+    luaL_setfuncs(L, hoopsApi, 0);
     lua_setglobal(L, "game");
     lua_getglobal(L, "math");
     lua_pushcfunction(L, api_sin);

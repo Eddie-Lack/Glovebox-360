@@ -158,6 +158,8 @@ void G64ApplyStartRecord(void);
    put at a position. */
 s32 G64FindExit(s32 type, f32 *x, f32 *y, f32 *z);
 void G64PlacePlayer(s32 player, f32 x, f32 y, f32 z);
+/* The basketball mode (g64hoops.c): every player's ball is parked out of the game, before the game's frame. */
+void G64ParkAllBalls(void);
 void G64SetPresent(u32 present);
 
 /* Enemies and bullets look at one player each (g64players.c, "Enemies and bullets"). G64EnemyBegin swaps that player
