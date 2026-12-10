@@ -227,10 +227,29 @@ static const char *strip(const uint8_t *lev, size_t n, int rule, uint8_t **out, 
     return NULL;
 }
 
+/* A token dropped from between a puzzle and one of its tokens joins that token to the puzzle in the next strip. The
+   strip runs again until it drops nothing more. Every run drops at least one token, so this ends. */
+static const char *strip_all(const uint8_t *lev, size_t n, int rule, uint8_t **out, size_t *outSize, int *dropped) {
+    int total = 0, count = 0;
+    const char *why = strip(lev, n, rule, out, outSize, &count);
+    while (!why && count > 0) {
+        uint8_t *again = NULL;
+        size_t m = 0;
+        total += count;
+        why = strip(*out, *outSize, rule, &again, &m, &count);
+        free(*out);
+        *out = again;
+        *outSize = m;
+    }
+    if (dropped)
+        *dropped = why ? 0 : total;
+    return why;
+}
+
 const char *g64_canvas_strip(const uint8_t *lev, size_t n, uint8_t **out, size_t *outSize, int *dropped) {
-    return strip(lev, n, RULE_CANVAS, out, outSize, dropped);
+    return strip_all(lev, n, RULE_CANVAS, out, outSize, dropped);
 }
 
 const char *g64_boss_strip(const uint8_t *lev, size_t n, uint8_t **out, size_t *outSize, int *dropped) {
-    return strip(lev, n, RULE_BOSS, out, outSize, dropped);
+    return strip_all(lev, n, RULE_BOSS, out, outSize, dropped);
 }
