@@ -13,3 +13,4 @@ void menu_open_window(int which) {}
 void menu_offer_leave(int on) {}
 int menu_take_leave(void) { return 0; }
 void menu_draw(SDL_Window *window) {}
+int menu_rebinding(void) { return 0; }

@@ -630,6 +630,33 @@ static void read_pad(const Settings *st, unsigned short *buttons, int *stickX, i
     *stickY = y;
 }
 
+/* g64coopdx: the controller's Start closes the Esc menu when it is open. That press gives the game no Start, also
+   while it stays down. The Controls window that waits for a button keeps it. */
+static void start_closes_menu(const Settings *st) {
+    static int was, held;
+    int now = 0;
+
+    if (pad != NULL) {
+        now = settings_pad_down(st, pad, IN_START);
+    } else if (joy != NULL) {
+        now = settings_joy_down(st, joy, IN_START);
+    }
+    if (now && !was && menu_is_open() && !menu_rebinding()) {
+        menu_set_open(0);
+        held = 1;
+        if (getenv("G64_TEST_MENU_LOG")) {
+            plog_printf("menu test: closed by the controller's Start");
+        }
+    }
+    if (!now) {
+        held = 0;
+    }
+    if (held) {
+        port_buttons &= (unsigned short)~BTN_START;
+    }
+    was = now;
+}
+
 static void read_input(const Settings *st) {
     const Uint8 *k = SDL_GetKeyboardState(NULL);
     unsigned short b = 0;
@@ -660,6 +687,7 @@ static void read_input(const Settings *st) {
     port_buttons = b;
     port_stick_x = (signed char)x;
     port_stick_y = (signed char)y;
+    start_closes_menu(st);
 }
 
 /* ---- The debug pad (Developer window, "Game debug"): the keyboard's debug keys, or a second device. */

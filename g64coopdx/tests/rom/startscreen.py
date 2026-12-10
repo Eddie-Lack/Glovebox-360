@@ -411,6 +411,44 @@ def menu_open_play(args, work, display):
     return ok
 
 
+def start_closes_menu(args, work, display):
+    """The controller's Start closes the Escape menu, and that press doesn't pause the game. A virtual controller
+    holds Start at window frame 1500 for 30 frames (WEEMITT_VIRTUAL_PLAN), well after Escape opened the menu. C then
+    closes Mr Tip's first words, and Up moves the glove: the game wasn't paused."""
+    one = Program(args, work, "four-start", display, {"G64_TEST_MENU_LOG": "1", "WEEMITT_VIRTUAL_PADS": "1",
+                                                      "WEEMITT_VIRTUAL_PLAN": "b:6:1500:1530"},
+                  ["--level", "0", "--trace-updates"])
+    env = dict(os.environ, DISPLAY=display)
+    try:
+        if not check(one.wait_for(r"update fc 2 ", 120) is not None, "the level starts"):
+            return False
+        subprocess.run(["xdotool", "windowfocus", "--sync", window_of(one.proc.pid, display)], env=env)
+        time.sleep(0.5)
+        subprocess.run(["xdotool", "key", "Escape"], env=env)
+        closed = one.wait_for(r"menu test: closed by the controller's Start", 120)
+        time.sleep(1)
+        # C (A) closes Mr Tip's first words.
+        for _ in range(6):
+            hold(env, "c", 0.3)
+        hold(env, "Up", 3.0)
+        time.sleep(1)
+    finally:
+        one.stop()
+    text = one.text()
+    opened = text.find("menu test: the menu is open")
+    ok = check(opened >= 0 and closed is not None and text.find("closed by the controller's Start") > opened,
+               "the controller's Start closes the open menu")
+    ok &= check(text.rfind("menu test: the menu is closed") > opened, "the menu is closed")
+    mark = text.find("closed by the controller's Start")
+    places = re.findall(r"hand vel \S+ \S+ \S+ pos (\S+) \S+ (\S+)", text[mark:] if mark >= 0 else "")
+    moved = 0.0
+    if places:
+        (x0, z0), (x1, z1) = places[0], places[-1]
+        moved = ((float(x1) - float(x0)) ** 2 + (float(z1) - float(z0)) ** 2) ** 0.5
+    ok &= check(moved > 50, "the game isn't paused after that Start (the glove moved %.0f units)" % moved)
+    return ok
+
+
 def model_change(args, work, display):
     """A joiner chooses another glove model during the game (G64_TEST_MODEL, as the Esc menu's Player window does).
     The host's game gets it through its colors event, and the games stay equal: the host's hash checks and the
@@ -506,6 +544,7 @@ def round_four(args, work, display):
     ok &= model_change(args, work, display)
     ok &= controller_erase(args, work, display)
     ok &= menu_open_play(args, work, display)
+    ok &= start_closes_menu(args, work, display)
     return ok
 
 

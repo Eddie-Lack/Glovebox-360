@@ -79,6 +79,8 @@ The window holds the mouse while you play. It lets go while a menu is open, and 
 
 The game goes on while it's open, also when you play alone
 
+Start on a controller closes it. That press doesn't pause the game
+
 | Menu | What it has |
 | --- | --- |
 | `Settings` | `Graphics`, `Audio`, `Controls` and `Player` |
