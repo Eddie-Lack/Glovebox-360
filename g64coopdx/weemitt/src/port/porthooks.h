@@ -42,4 +42,13 @@ extern f32 port_camera_dist_scale;
 #define PORT_DRAW_ACTOR_END 5
 extern void (*port_draw_mark_hook)(s32 kind, struct Actor *actor);
 
+/* g64coopdx: the HUD's sides for a widened picture (gfx_hud_side in src/gfx/gfx.h). GraphicsStep (main.c) calls it
+   with PORT_HUD_FRAME, the start of the frame's list and its size in bytes. The game's HUD (overlay.c, text.c) calls
+   it with the side of the part that it draws next: -1 left, 1 right, 0 none, and the address of the next command.
+   PORT_HUD_STRETCH marks the fade and the star wipe, which cover the screen: they are stretched over the frame. The
+   window program sets it. */
+#define PORT_HUD_STRETCH 2
+#define PORT_HUD_FRAME 9
+extern void (*port_hud_side_hook)(s32 side, u32 addr, u32 size);
+
 #endif

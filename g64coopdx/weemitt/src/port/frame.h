@@ -73,6 +73,8 @@ void port_game_framebuffers(unsigned int *a, unsigned int *b);
 int port_game_mode(void);
 /* Called by port_fatal (libultra.c) after its message, in place of exit(1), when set. It must not return. */
 extern void (*port_fatal_hook)(void);
+/* g64coopdx: the HUD's sides for a widened picture (porthooks.h, gfx_hud_side). */
+extern void (*port_hud_side_hook)(int side, unsigned int addr, unsigned int size);
 int port_game_level(void);
 /* What the Developer menu draws over the 3D view (devview.c). Both read the game's state and change nothing. */
 typedef struct PortDebugLine {

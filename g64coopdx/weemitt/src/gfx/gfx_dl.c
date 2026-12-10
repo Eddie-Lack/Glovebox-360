@@ -84,6 +84,94 @@ void gfx_dl_set_wide(float wide) {
     wideK = wide < 1.0f ? 1.0f : wide;
 }
 
+/* g64coopdx: the HUD's sides (gfx_hud_side), for the game's two frame lists. The marks of a list rise with their
+   addresses. */
+#define HUD_MARKS 64
+typedef struct HudList {
+    u32 lo, hi;
+    int count;
+    u32 addr[HUD_MARKS];
+    s8 side[HUD_MARKS];
+} HudList;
+static HudList hudLists[2];
+static int hudNext;
+static int hudList = -1; /* the list of the command that runs now, -1 for none */
+static int hudIndex;     /* the marks at or before that command */
+static int hudSide;      /* its side */
+
+void gfx_hud_frame(unsigned int lo, unsigned int hi) {
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        if (hudLists[i].lo == lo) {
+            break;
+        }
+    }
+    if (i == 2) {
+        i = hudNext;
+        hudNext ^= 1;
+    }
+    hudLists[i].lo = lo;
+    hudLists[i].hi = hi;
+    hudLists[i].count = 0;
+    hudList = -1;
+}
+
+void gfx_hud_side(unsigned int addr, int side) {
+    HudList *l = NULL;
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        if (addr >= hudLists[i].lo && addr < hudLists[i].hi) {
+            l = &hudLists[i];
+        }
+    }
+    if (l == NULL) {
+        return;
+    }
+    side = side < 0 ? -1 : side > 2 ? 0 : side;
+    /* Nothing was drawn since the last mark: it takes the new side. */
+    if (l->count > 0 && l->addr[l->count - 1] == addr) {
+        l->side[l->count - 1] = (s8)side;
+    } else if (l->count > 0 && l->addr[l->count - 1] > addr) {
+        return;
+    } else if (l->count < HUD_MARKS - 1 || (l->count < HUD_MARKS && side == 0)) {
+        /* The last mark is kept for a side of 0: a full list doesn't move the rest of the frame. */
+        l->addr[l->count] = addr;
+        l->side[l->count] = (s8)side;
+        l->count++;
+    }
+    hudList = -1;
+}
+
+/* The side of the command at addr in a list that a task runs. */
+static void hud_at(u32 addr) {
+    const HudList *l;
+    int i;
+
+    if (hudList < 0 || addr < hudLists[hudList].lo || addr >= hudLists[hudList].hi) {
+        hudList = -1;
+        hudIndex = 0;
+        for (i = 0; i < 2; i++) {
+            if (hudLists[i].count > 0 && addr >= hudLists[i].lo && addr < hudLists[i].hi) {
+                hudList = i;
+            }
+        }
+        if (hudList < 0) {
+            hudSide = 0;
+            return;
+        }
+    }
+    l = &hudLists[hudList];
+    if (hudIndex > 0 && l->addr[hudIndex - 1] > addr) {
+        hudIndex = 0;
+    }
+    while (hudIndex < l->count && l->addr[hudIndex] <= addr) {
+        hudIndex++;
+    }
+    hudSide = hudIndex > 0 ? l->side[hudIndex - 1] : 0;
+}
+
 /* A vertex in the RSP's buffer: as the GPU gets it, and its clip codes for G_CULLDL. */
 typedef struct RspVertex {
     GfxVertex v;
@@ -550,13 +638,15 @@ static const float *current_mvp(void) {
 }
 
 /* True when what the game draws now is the 3D view over the whole screen width: a perspective projection (its
-   w comes from z, not 1) and a viewport that spans the screen from its left to its right edge. Only then does a
-   wider frame show more of the world. */
+   w comes from the position, not 1) and a viewport that spans the screen from its left to its right edge. Only then
+   does a wider frame show more of the world. Some objects load the camera with the projection. Their w then can
+   come from x and y as well as z. */
 static int view_is_wide(void) {
     float left = rsp.vpTrans[0] - rsp.vpScale[0];
     float right = rsp.vpTrans[0] + rsp.vpScale[0];
 
-    return wideK > 1.0f && rsp.proj[11] != 0.0f && left <= 0.5f && right >= SCREEN_W - 0.5f;
+    return wideK > 1.0f && (rsp.proj[3] != 0.0f || rsp.proj[7] != 0.0f || rsp.proj[11] != 0.0f) && left <= 0.5f
+           && right >= SCREEN_W - 0.5f;
 }
 
 /* ---- Vertices. */
@@ -590,6 +680,9 @@ static void load_vertices(u32 addr, int n, int v0) {
     int wide = view_is_wide();
     /* The clip codes (for G_CULLDL) cover the wider view. */
     float reach = wide ? wideK : 1.0f;
+    /* g64coopdx: the fade and the star wipe (gfx_hud_side 2) cover the whole frame: their 4:3 picture is stretched
+       over it. */
+    float narrow = hudSide == 2 ? 1.0f : wideK;
     int i;
 
     if (p == NULL || rsp.host) {
@@ -617,11 +710,11 @@ static void load_vertices(u32 addr, int n, int v0) {
 
         rv->clip = (cx < -cw * reach ? 1 : 0) | (cx > cw * reach ? 2 : 0) | (cy < -cw ? 4 : 0) | (cy > cw ? 8 : 0)
                    | (cz > cw ? 16 : 0) | (cw < 0 ? 32 : 0);
-        rv->wide = (u8)wide;
+        rv->wide = (u8)(wide || hudSide == 2);
         if (rsp.dry) {
             continue;
         }
-        v->x = (cx * kx + cw * ox) / wideK;
+        v->x = (cx * kx + cw * ox) / narrow;
         v->y = cy * ky + cw * oy;
         v->z = cz;
         v->w = cw;
@@ -925,6 +1018,19 @@ static int stretch_to_frame(float *x0, float *x1) {
     return 0;
 }
 
+/* g64coopdx: a HUD part on a side of the screen (gfx_hud_side) moves to that edge of the widened frame. Returns 1
+   when it moved. */
+static int hud_to_edge(float *x0, float *x1) {
+    float shift = hudSide * (wideK - 1.0f) * (SCREEN_W / 2);
+
+    if ((hudSide != -1 && hudSide != 1) || wideK <= 1.0f) {
+        return 0;
+    }
+    *x0 += shift;
+    *x1 += shift;
+    return 1;
+}
+
 static int is_framebuffer(u32 addr) {
     addr &= 0x1FFFFFFF;
     return (rsp.cfb[0] && addr == (rsp.cfb[0] & 0x1FFFFFFF)) || (rsp.cfb[1] && addr == (rsp.cfb[1] & 0x1FFFFFFF));
@@ -963,7 +1069,7 @@ static void fill_rect(float ulx, float uly, float lrx, float lry) {
             return;
         }
         {
-            int wide = stretch_to_frame(&ulx, &lrx);
+            int wide = hud_to_edge(&ulx, &lrx) || stretch_to_frame(&ulx, &lrx);
 
             screenMap = screen_map_for(ulx, uly, lrx, lry);
             if (gfx_prepare(GFX_PRIM_FILL, 0, NULL, NULL, wide)) {
@@ -977,7 +1083,7 @@ static void fill_rect(float ulx, float uly, float lrx, float lry) {
        port's renderer does: a full-screen fade then covers the last row and column too. */
     {
         float x1 = lrx + 1.0f;
-        int wide = !(gfxRdp.otherL & RM_ZS_PRIM) ? stretch_to_frame(&ulx, &x1) : view_is_wide();
+        int wide = !(gfxRdp.otherL & RM_ZS_PRIM) ? hud_to_edge(&ulx, &x1) || stretch_to_frame(&ulx, &x1) : view_is_wide();
 
         screenMap = screen_map_for(ulx, uly, x1, lry + 1.0f);
         if (gfx_prepare(GFX_PRIM_RECT, 0, NULL, NULL, wide)) {
@@ -1004,6 +1110,7 @@ static void tex_rect(u32 w0, u32 w1, u32 h1, u32 h2, int flip) {
     float dt;
     float rectZ = 0.0f;
     int haveZ = 0;
+    int wide = 0;
 
     if (CYCLE_TYPE(gfxRdp.otherH) == CYC_COPY) {
         /* Copy mode steps four texels per dsdx unit and includes the lower right edge. */
@@ -1076,8 +1183,25 @@ static void tex_rect(u32 w0, u32 w1, u32 h1, u32 h2, int flip) {
             ulx = rc[0], uly = rc[1], lrx = rc[2], lry = rc[3];
         }
     }
-    /* A 3D sprite lies in the widened view; other rectangles stay in the 4:3 area. */
-    if (!gfx_prepare(GFX_PRIM_TEXRECT, tile, NULL, NULL, (gfxRdp.otherL & RM_ZS_PRIM) && view_is_wide())) {
+    /* A 3D sprite lies in the widened view. A HUD part on a side of the screen moves to that edge of the frame, and
+       a rectangle over the whole screen width (a flash, a fade) is stretched over the frame with its texture. Other
+       rectangles stay in the 4:3 area. */
+    if (gfxRdp.otherL & RM_ZS_PRIM) {
+        wide = view_is_wide();
+    } else if (!eye.on) {
+        float w = lrx - ulx;
+
+        wide = hud_to_edge(&ulx, &lrx);
+        if (!wide && stretch_to_frame(&ulx, &lrx)) {
+            wide = 1;
+            if (!flip) {
+                dsdx *= w / (lrx - ulx);
+            } else {
+                dtdy *= w / (lrx - ulx);
+            }
+        }
+    }
+    if (!gfx_prepare(GFX_PRIM_TEXRECT, tile, NULL, NULL, wide)) {
         screenMap = SCREEN_PANEL;
         return;
     }
@@ -1303,16 +1427,33 @@ static void sprite_draw(u32 w1) {
             x0 = rc[0], y0 = rc[1], x1 = rc[2], y1 = rc[3];
         }
     }
-    /* A backdrop that fills the screen is stretched to the widened frame. */
-    wide = stretch_to_frame(&x0, &x1);
-    /* g64coopdx: in an eye's picture a backdrop lies far away (SCREEN_SKY), on a cylinder round the head when the
-       sky's scroll is known. */
+    /* g64coopdx: a widened frame shows the backdrop beyond the 4:3 area's sides, at its own scale. The game's
+       backdrops repeat across the screen (Backdrop's wrap): it draws the image once more where one copy leaves a
+       gap in the 4:3 area. A copy that reaches the area's left or right edge has no other copy beyond that edge.
+       Here more whole copies continue it out to the frame's edge. */
+    wide = wideK > 1.0f && !eye.on;
     screenMap = SCREEN_SKY;
     if (!rsp.dry && gfx_prepare(GFX_PRIM_TEXRECT, 0, &desc, &samp, wide)) {
         if (eye.on && eye.e.skyPerRad > 0.0f) {
             sky_cylinder(desc.addr, x0, y0, x1, y1, st, noShade);
         } else {
             quad(x0, y0, x1, y1, -1.0f, st, noShade);
+        }
+        if (wide) {
+            float extra = (wideK - 1.0f) * (SCREEN_W / 2);
+            float w = x1 - x0;
+            float x;
+
+            if (x0 <= 0.0f && w >= 1.0f) {
+                for (x = x0 - w; x + w > -extra; x -= w) {
+                    quad(x, y0, x + w, y1, -1.0f, st, noShade);
+                }
+            }
+            if (x1 >= SCREEN_W && w >= 1.0f) {
+                for (x = x1; x < SCREEN_W + extra; x += w) {
+                    quad(x, y0, x + w, y1, -1.0f, st, noShade);
+                }
+            }
         }
     }
     screenMap = SCREEN_PANEL;
@@ -1650,6 +1791,12 @@ static void run_list(u32 addr, int depth) {
         }
         if (gfxLayer.on && depth == 0) {
             layer_at(addr + (pc - start));
+        }
+        if (depth == 0) {
+            hudSide = 0;
+            if (wideK > 1.0f && !eye.on) {
+                hud_at(addr + (pc - start));
+            }
         }
         w0 = u32_at(p);
         w1 = u32_at(p + 4);

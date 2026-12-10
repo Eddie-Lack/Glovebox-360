@@ -64,6 +64,7 @@ void (*port_free_level_hook)(void);
 void (*port_post_update_hook)(void);
 void (*port_view_hook)(Mtx *projection, Mtx *view, u16 *perspNorm);
 void (*port_draw_mark_hook)(s32 kind, struct Actor *actor);
+void (*port_hud_side_hook)(s32 side, u32 addr, u32 size);
 s32 (*port_camera_hook)(void);
 s32 (*port_no_shatter_hook)(void *face);
 s32 (*port_point_sound_off_hook)(void);

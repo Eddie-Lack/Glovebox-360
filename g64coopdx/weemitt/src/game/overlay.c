@@ -22,6 +22,7 @@ PORT_C_BEGIN
 #include "ball.h"
 #include "object.h"
 #include "delta.h"
+#include "porthooks.h"
 
 extern s32 backbodge;
 
@@ -322,9 +323,13 @@ void SubSprite(GameSprite *sprite) {
 
 s32 G64ForgeViewNoHud(void);
 
+/* g64coopdx: 1 when this frame's PrintStats drew the counts. Their texts then keep their side (text.c). */
+s32 g64HudStats;
+
 void PrintOverlays(void) {
     Overlay *overlay;
 
+    g64HudStats = 0;
     gDPPipeSync(glistp++);
     gSPDisplayList(glistp++, rspInitForOverlays_dl);
     gSPDisplayList(glistp++, rdpInitForOverlays_dl);
@@ -339,6 +344,7 @@ void PrintOverlays(void) {
     if (gameInfo.mode == 4 && gameInfo.level != PRESENT && gameInfo.level != SPACEBOSS_TWEEN && gameInfo.level != FLYTHRU
         && gameInfo.level != FLYTHRU2 && !G64ForgeViewNoHud()) {
         PrintStats();
+        G64HudSide(0);
     }
     if (gameInfo.mode == 4 && gameInfo.level == FLYTHRU) {
         if (startText != NULL) {
@@ -877,6 +883,7 @@ void PrintFadeOverlay(void) {
             fadeOverlay.alpha = DeltaTickLerp(tickFadeAlpha, alpha);
             starZ = DeltaTickLerp(tickStarZ, starZ);
         }
+        G64HudSide(PORT_HUD_STRETCH);
         DrawActor(&fadeOverlay);
         fadeOverlay.alpha = alpha;
         if (fieldOfView > 70) {
@@ -884,6 +891,7 @@ void PrintFadeOverlay(void) {
         } else {
             starOverlay.pos.z = starZ;
         }
+        G64HudSide(0);
         DrawActor(&starOverlay);
         starOverlay.rot.z += 0.12 * deltaTime;
         GetQuaternionFromXYZRot(&starOverlay.rotQuat, &starOverlay.rot);
@@ -947,6 +955,18 @@ void FlashScreen(u8 r, u8 g, u8 b, s16 fadeVal, s16 fadeStep) {
 static s16 tickPopTimer;
 static u32 tickPopFrame;
 
+/* g64coopdx: the side of the screen that the HUD part drawn next keeps in a widened picture (porthooks.h). HudSideAt
+   gives the left for a part left of the screen's middle, and the right for the others. G64HudSide(0) ends it. */
+void G64HudSide(s32 side) {
+    if (port_hud_side_hook != NULL) {
+        port_hud_side_hook(side, PORT_P2W((Gfx *)glistp), 0);
+    }
+}
+
+static void HudSideAt(f32 x) {
+    G64HudSide(x < 160 ? -1 : 1);
+}
+
 void PrintStats(void) {
     s16 xOffset[5]; // the original has four, but up to five bars are written (the N64 build ran past the end)
     s32 x;
@@ -965,6 +985,7 @@ void PrintStats(void) {
     if (frameCount <= 0) {
         return;
     }
+    g64HudStats = 1;
     SetFont(0);
     if (printController) {
         PrintOverlay(&controllerOL[0]);
@@ -1015,12 +1036,14 @@ void PrintStats(void) {
         ol->scaleX = ol->scaleY = stats[HEALTH_STATS].scale;
         ol->alpha = stats[HEALTH_STATS].alpha;
         ol->x = x * 16 + 32;
+        HudSideAt(ol->x);
         PrintOverlay(ol);
     }
     numLivesOL.y = 210.0f;
     numLivesOL.scaleX = numLivesOL.scaleY = stats[LIVES_STATS].scale;
     numLivesOL.alpha = stats[LIVES_STATS].alpha;
     numLivesOL.x = 280.0f;
+    HudSideAt(numLivesOL.x);
     PrintOverlay(&numLivesOL);
     for (x = 0; x < 4; x++) {
         stats[LIVES_STATS].text->str[x] = 0;
@@ -1034,6 +1057,7 @@ void PrintStats(void) {
         || gameInfo.level == PREHISTORICBOSS) && !G64BossFree()) {
         for (x = 0; x < enemies[0].actor.state->hits; x++) {
             bossHealthOL[x].x = x * 32 + 44;
+            G64HudSide(-1);
             PrintOverlay(&bossHealthOL[x]);
         }
         if (enemies[0].actor.state->hitFadeTimer) {
@@ -1057,6 +1081,7 @@ void PrintStats(void) {
                 bossHealthOL[x].g = 255;
                 bossHealthOL[x].b = 255;
             }
+            G64HudSide(-1);
             PrintOverlay(&bossHealthOL[x]);
             if (enemies[0].actor.state->hitFadeTimer >= 20) {
                 bossHealthOL[x].r = r;
@@ -1069,6 +1094,7 @@ void PrintStats(void) {
     if (numGaribs) {
         garibsGotOL.alpha = stats[GARIB_STATS].alpha;
         garibsGotOL.scaleX = garibsGotOL.scaleY = stats[GARIB_STATS].scale;
+        HudSideAt(garibsGotOL.x);
         PrintOverlay(&garibsGotOL);
         if (player.garibs >= numGaribs && numGaribs > 0) {
             stats[GARIB_STATS].text->b = 128;
@@ -1097,6 +1123,7 @@ void PrintStats(void) {
             }
             xpos = (num % 2) * 260 + pickupX + xOffset[num];
             ypos = (num / 2) * pickupSep + pickupY;
+            HudSideAt(xpos);
             gDPFillRectangle(glistp++, xpos, ypos - MIN(player.powerups[x] / 18, 56), xpos + 8, ypos);
             if (player.powerups[x] >= 10) {
                 for (j = 0; j < numPickBubs; j++) {
@@ -1132,6 +1159,7 @@ void PrintStats(void) {
     for (x = 0, num = 0; x < 15; x++) {
         if (player.powerups[x] >= 3 && (!ballControl.transformState || x < 7 || x >= 13)) {
             pickupTimerOL[num].x = (num % 2) * 260 + 34 + xOffset[num];
+            HudSideAt(pickupTimerOL[num].x);
             PrintOverlay(&pickupTimerOL[num]);
             num++;
             if (num == 5) {

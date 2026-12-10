@@ -73,6 +73,12 @@ int gfx_max_samples(void);
 /* The addresses of the game's two colour images (cfb_16_a and cfb_16_b). A fill of any other colour image clears the
    depth buffer. */
 void gfx_set_framebuffers(unsigned int cfb0, unsigned int cfb1);
+/* g64coopdx: the HUD's sides in a widened picture (GFX_WIDE_HORPLUS). The game's list for a frame lies at lo to hi:
+   gfx_hud_frame forgets the sides marked in it. From the command at addr on, gfx_hud_side moves the screen's
+   rectangles to the frame's left edge (side -1) or right edge (1), or leaves them in the 4:3 area (0). Side 2
+   stretches the triangles over the frame. A list that a command calls keeps that command's side. */
+void gfx_hud_frame(unsigned int lo, unsigned int hi);
+void gfx_hud_side(unsigned int addr, int side);
 
 /* Added to every address the display lists hold: PORT_PTR_DELTA (ptr32.h). It is 0 on the normal builds, where
    the addresses are host pointers. */

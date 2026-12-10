@@ -23,6 +23,12 @@ int gfx_max_samples(void) {
 void gfx_set_framebuffers(unsigned int cfb0, unsigned int cfb1) {
 }
 
+void gfx_hud_frame(unsigned int lo, unsigned int hi) {
+}
+
+void gfx_hud_side(unsigned int addr, int side) {
+}
+
 void gfx_set_memory_base(uintptr_t base) {
 }
 

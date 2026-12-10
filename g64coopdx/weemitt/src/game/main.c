@@ -894,6 +894,9 @@ void GraphicsStep(void) {
     if (port_draw_mark_hook != NULL) {
         port_draw_mark_hook(PORT_DRAW_FRAME, NULL);
     }
+    if (port_hud_side_hook != NULL) {
+        port_hud_side_hook(PORT_HUD_FRAME, PORT_P2W((Gfx *)glistp), sizeof(dynamicp->glist));
+    }
     InitDisplayLists();
     ClearZBuffer();
     /* g64coopdx: the start screen over a level (G64TitleOver) keeps the level's picture. */

@@ -192,6 +192,8 @@ void FadeScreenOut(void);
 void FadeScreenIn(void);
 s32 ScreenFadedOut(void);
 void PrintStats(void);
+/* g64coopdx: the side of the screen that the HUD part drawn next keeps in a widened picture (porthooks.h). */
+void G64HudSide(s32 side);
 void InitScreenDebris(void);
 void AddStarBurst(s32 xPos, s32 yPos, s32 numStars, s32 type);
 void HandleScreenDebris(void);

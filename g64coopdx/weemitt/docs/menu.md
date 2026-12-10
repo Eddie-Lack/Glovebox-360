@@ -53,15 +53,24 @@ window loop reads it: the frame-rate limit each frame, the key mapping in `read_
     window and widens the view: every x coordinate that reaches the renderer is divided by k, the window's aspect
     divided by 4:3. The N64's screen becomes the middle of the frame. Triangles drawn with a perspective projection
     and a viewport over the whole screen width (the 3D world, 3D sprites) also draw what lies beyond the middle area:
-    their scissor covers the whole frame and the clip codes of `G_CULLDL` are widened by k. The HUD, menus and
-    other texture rectangles keep their 4:3 shape in the middle. A rectangle or Sprite2D backdrop that spans the whole
-    screen width (a fade, a bar) is stretched over the whole frame. A window narrower than 4:3 gets bars above and
-    below. The game's logic does not change: the view is widened only in the renderer. The record pass of the
-    interpolation widens the view the same way as the draw, so Original physics blends correctly.
+    their scissor covers the whole frame and the clip codes of `G_CULLDL` are widened by k. A projection is a
+    perspective one when its w column isn't (0, 0, 0, 1): some objects (the title screen's sky, a walkway in level 20)
+    load the camera with the projection, and their w comes from x and y as well as z. Menus and other texture
+    rectangles keep their 4:3 shape in the middle. A fill or texture rectangle that spans the whole screen width (a
+    flash, a bar) is stretched over the whole frame, with its texture. The Sprite2D backdrops (the skies) keep their
+    scale: a backdrop that reaches the middle area's left or right edge is continued with whole copies out to the
+    frame's edge, as the game repeats it.
+    g64coopdx: the level's HUD moves to the frame's edges. The game marks each part as it draws it, through
+    `port_hud_side_hook` (porthooks.h): PrintStats (overlay.c) marks the hearts, the lives, the garib icon, the boss's
+    health and the power-up bars, and ShowText (text.c) marks the counts' texts. A part left of the screen's middle
+    goes to the left edge, the others to the right edge. The marks hold the address of the next command in the frame's
+    list and live outside the game's memory (`gfx_hud_side` in src/gfx/gfx.h). The fade (PrintFadeOverlay) is a
+    polygon sized for 4:3; it is marked too and stretched over the frame. The star wipe keeps its shape.
+    A window narrower than 4:3 gets bars above and below. The game's logic does not change: the view is widened only
+    in the renderer. The record pass of the interpolation widens the view the same way as the draw, so Original
+    physics blends correctly.
     Limits: the game builds its display lists from what its own code finds inside its 4:3 view. Objects outside it
-    are missing at the sides and pop in at the edge of the middle area (a wooden walkway in level 20 ends at the
-    4:3 edge). Some effects are polygons sized for 4:3: the title screen's sky is blue only in the middle, and the
-    star wipe at the start and end of a level covers only the middle, so the world shows beside it.
+    can be missing at the sides and pop in at the edge of the middle area.
 - Settings, Controls has two tabs. Keyboard: every input that the keyboard drives (A, B, Z, Start, L, R, the C buttons,
   the D-pad and the four directions of the stick) has two keys. Click a key button, then press the new key. Escape
   cancels. A right-click clears the key. A key belongs to one input: binding it takes it from the input that had it.

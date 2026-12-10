@@ -4,6 +4,8 @@ PORT_C_BEGIN
 #include "text.h"
 #include "font.h"
 #include "jalloc.h"
+#include "overlay.h"
+#include "porthooks.h"
 
 extern s32 frameCount;
 extern s32 frameCount2;
@@ -150,6 +152,19 @@ void ClearAllText(void) {
     }
 }
 
+/* g64coopdx: the HUD's counts keep their side of the screen in a widened picture (overlay.c, G64HudSide). */
+static s32 HudTextSide(Text *text) {
+    extern s32 g64HudStats;
+    s32 i;
+
+    for (i = 0; g64HudStats && i < MAX_STATS; i++) {
+        if (stats[i].text == text) {
+            return text->x < 160 ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
 void ShowText(void) {
     Text *text;
 
@@ -161,12 +176,18 @@ void ShowText(void) {
             font_set_scale(text->scaleX, text->scaleY);
             /* g64coopdx: the start screen's gray bars (g64title.c). */
             g64SpriteFlat = G64TitleTextFlat(text);
+            if (port_hud_side_hook != NULL) {
+                G64HudSide(HudTextSide(text));
+            }
             font_show_string(PORT_OUT(Gfx, &glistp), text->str, text->font);
             g64SpriteFlat = 0;
             if (text->oneShot == 1) {
                 text->oneShot = 2;
             }
         }
+    }
+    if (port_hud_side_hook != NULL) {
+        G64HudSide(0);
     }
     font_finish(PORT_OUT(Gfx, &glistp));
 }

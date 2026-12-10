@@ -630,6 +630,15 @@ static void read_pad(const Settings *st, unsigned short *buttons, int *stickX, i
     *stickY = y;
 }
 
+/* g64coopdx: the game's HUD tells the renderer its sides (porthooks.h). */
+static void hud_side(int side, unsigned int addr, unsigned int size) {
+    if (side == 9) { /* PORT_HUD_FRAME */
+        gfx_hud_frame(addr, addr + size);
+    } else {
+        gfx_hud_side(addr, side);
+    }
+}
+
 /* g64coopdx: the controller's Start closes the Esc menu when it is open. That press gives the game no Start, also
    while it stays down. The Controls window that waits for a button keeps it. */
 static void start_closes_menu(const Settings *st) {
@@ -2359,6 +2368,7 @@ static void open_shot_window(void) {
     }
     gfx_set_loader(SDL_GL_GetProcAddress);
     gfx_init();
+    port_hud_side_hook = hud_side;
     {
         Settings st;
 
@@ -3616,6 +3626,7 @@ int main(int argc, char **argv) {
     open_pad();
     gfx_set_loader(SDL_GL_GetProcAddress);
     gfx_init();
+    port_hud_side_hook = hud_side;
     apply_gfx_options(&settings);
     port_set_space_demo(opt.spaceDemo);
 #ifdef PORT_STUDIO
