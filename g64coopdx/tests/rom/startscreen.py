@@ -413,39 +413,49 @@ def menu_open_play(args, work, display):
 
 def start_closes_menu(args, work, display):
     """The controller's Start closes the Escape menu, and that press doesn't pause the game. A virtual controller
-    holds Start at window frame 1500 for 30 frames (WEEMITT_VIRTUAL_PLAN), well after Escape opened the menu. C then
-    closes Mr Tip's first words, and Up moves the glove: the game wasn't paused."""
-    one = Program(args, work, "four-start", display, {"G64_TEST_MENU_LOG": "1", "WEEMITT_VIRTUAL_PADS": "1",
-                                                      "WEEMITT_VIRTUAL_PLAN": "b:6:1500:1530"},
-                  ["--level", "0", "--trace-updates"])
-    env = dict(os.environ, DISPLAY=display)
-    try:
-        if not check(one.wait_for(r"update fc 2 ", 120) is not None, "the level starts"):
-            return False
-        subprocess.run(["xdotool", "windowfocus", "--sync", window_of(one.proc.pid, display)], env=env)
-        time.sleep(0.5)
-        subprocess.run(["xdotool", "key", "Escape"], env=env)
-        closed = one.wait_for(r"menu test: closed by the controller's Start", 120)
-        time.sleep(1)
-        # C (A) closes Mr Tip's first words.
-        for _ in range(6):
-            hold(env, "c", 0.3)
-        hold(env, "Up", 3.0)
-        time.sleep(1)
-    finally:
-        one.stop()
-    text = one.text()
-    opened = text.find("menu test: the menu is open")
-    ok = check(opened >= 0 and closed is not None and text.find("closed by the controller's Start") > opened,
-               "the controller's Start closes the open menu")
-    ok &= check(text.rfind("menu test: the menu is closed") > opened, "the menu is closed")
-    mark = text.find("closed by the controller's Start")
-    places = re.findall(r"hand vel \S+ \S+ \S+ pos (\S+) \S+ (\S+)", text[mark:] if mark >= 0 else "")
-    moved = 0.0
-    if places:
-        (x0, z0), (x1, z1) = places[0], places[-1]
-        moved = ((float(x1) - float(x0)) ** 2 + (float(z1) - float(z0)) ** 2) ** 0.5
-    ok &= check(moved > 50, "the game isn't paused after that Start (the glove moved %.0f units)" % moved)
+    holds Start at window frame 1500 for 30 frames (WEEMITT_VIRTUAL_PLAN), well after Escape opened the menu. Alone
+    (--level 0), C then closes Mr Tip's first words, and Up moves the glove: the game wasn't paused. In an online game
+    alone (--start-alone), the online pause menu doesn't open."""
+    ok = True
+    host = ["--host", str(free_port(socket.SOCK_DGRAM)), "--start-alone", "--start-level", "1"]
+    for name, extra in (("four-start", ["--level", "0", "--trace-updates"]), ("four-start-online", host)):
+        online = name.endswith("online")
+        one = Program(args, work, name, display, {"G64_TEST_MENU_LOG": "1", "WEEMITT_VIRTUAL_PADS": "1",
+                                                  "WEEMITT_VIRTUAL_PLAN": "b:6:1500:1530"}, extra)
+        env = dict(os.environ, DISPLAY=display)
+        try:
+            started = one.wait_for(r"frame 100," if online else r"update fc 2 ", 120, "log" if online else "out")
+            if not check(started is not None, "the level starts"):
+                return False
+            subprocess.run(["xdotool", "windowfocus", "--sync", window_of(one.proc.pid, display)], env=env)
+            time.sleep(0.5)
+            subprocess.run(["xdotool", "key", "Escape"], env=env)
+            closed = one.wait_for(r"menu test: closed by the controller's Start", 120)
+            time.sleep(1)
+            if not online:
+                # C (A) closes Mr Tip's first words.
+                for _ in range(6):
+                    hold(env, "c", 0.3)
+                hold(env, "Up", 3.0)
+            time.sleep(1)
+        finally:
+            one.stop()
+        text = one.text()
+        opened = text.find("menu test: the menu is open")
+        mark = text.find("closed by the controller's Start")
+        ok &= check(opened >= 0 and closed is not None and mark > opened,
+                    "the controller's Start closes the open menu (%s)" % ("online" if online else "alone"))
+        ok &= check(text.rfind("menu test: the menu is closed") > opened, "the menu is closed")
+        if online:
+            ok &= check(mark >= 0 and "the pause menu is open" not in text[mark:],
+                        "that Start doesn't open the online pause menu")
+            continue
+        places = re.findall(r"hand vel \S+ \S+ \S+ pos (\S+) \S+ (\S+)", text[mark:] if mark >= 0 else "")
+        moved = 0.0
+        if places:
+            (x0, z0), (x1, z1) = places[0], places[-1]
+            moved = ((float(x1) - float(x0)) ** 2 + (float(z1) - float(z0)) ** 2) ** 0.5
+        ok &= check(moved > 50, "the game isn't paused after that Start (the glove moved %.0f units)" % moved)
     return ok
 
 
