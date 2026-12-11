@@ -89,6 +89,8 @@ Start on a controller closes it. That press doesn't pause the game
 
 `Player` has your choices from the start screen: free camera, invert Y, mouse sensitivity, models, colors, name tags and name. Online, your new models, colors and name reach everyone.
 
+Online, `Player` also has `Scorebug`: the style of Basketball's scorebug on your screen. See _[Extra game modes](Extra-game-modes.md#the-scorebug)_
+
 Alone, `Player` has `Mouse sensitivity` only
 
 While you type in a box, your keys go to the box

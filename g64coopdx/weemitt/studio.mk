@@ -54,7 +54,7 @@ STUDIO_OBJS := $(BUILD)/src/port/studio.o
 # g64coopdx: the online mode (src/client/netplay.c of the repository around this copy) and what it needs.
 G64_ROOT := ..
 G64_SRCS := $(addprefix $(G64_ROOT)/src/,client/netplay.c client/instances.c client/imsg.c client/pack.c client/packopts.c client/levcheck.c session/session.c session/seal.c \
-            net/udp.c rollback/rollback.c rollback/engine_game.c client/sound.c client/soundout.c \
+            net/udp.c rollback/rollback.c rollback/engine_game.c client/sound.c client/soundout.c client/crowdsound.c \
             client/fla2.c client/rombanks.c client/rombanks_game.c client/bankcheck.c client/bankranges.c \
             client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrinput.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/bossfree.c client/soloslots.c client/packdir.c)
 G64_OBJS := $(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_SRCS))

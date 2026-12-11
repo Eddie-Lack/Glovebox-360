@@ -243,7 +243,8 @@ Players join a team when they come into the level: the team with fewer players, 
 to its size, or to the other team's players when they are more. A player who joins takes a bot's place, and a player
 who leaves gives it back. The match gives each player's game only the stick and A; it reads B, Z, R, L and the D-pad
 itself. The camera is the same for everyone. `game.buttons` still reads every button. While the match runs, the game's
-own counts are hidden, `game.board` is drawn centered at the top, and `game.legend` sits lower in its corner.
+own counts are hidden and `game.legend` sits lower in its corner. `game.board` is drawn centered at the top only on a
+machine whose **Scorebug** is **Off**. On the others the scorebug shows the match in its place.
 
 ## A script and the level's puzzles
 

@@ -25,5 +25,10 @@ enum { G64_MENU_ORIGINAL = 1, G64_MENU_OFF = 2 };
 void soundout_menu_music(int mode);
 /* Stops every effect and song, and sets the game's master volumes to full: a game has ended. */
 void soundout_stop_all(void);
+/* The basketball mode's arena sound (crowdsound.h), on this machine only. running and level (0 to 1000) set the
+ * crowd's murmur; with running 0 it all fades out. soundout_crowd_event starts a cheer, a horn or a cancel (kind is
+ * G64_CROWD_*), from the fans of side -1 (RED), 1 (BLUE) or 0 (both). Its volume follows the effects volume. */
+void soundout_crowd(int running, int level);
+void soundout_crowd_event(int kind, int side);
 
 #endif

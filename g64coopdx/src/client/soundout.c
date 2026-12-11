@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "../../weemitt/src/lib/glover.h"
+#include "crowdsound.h"
 
 void plog_printf(const char *fmt, ...);
 
@@ -28,6 +29,17 @@ static Uint64 taken;            /* samples the device has taken from the player 
 static SDL_atomic_t volume;     /* the master volume, percent */
 static g64_sound_backend backend;
 
+/* The basketball mode's arena sound (crowdsound.h), mixed after the game's. The game's thread sets what it should
+   play through these atomics; the generator itself belongs to the device's thread. crowdCount[kind] counts the
+   starts of each kind; crowdStamp[kind] is the number of the latest in the order of all starts, and crowdSide[kind] its
+   side. */
+static g64_crowd crowd;
+static SDL_atomic_t crowdOn, crowdLevel, crowdSeq, crowdCount[G64_CROWD_KINDS], crowdStamp[G64_CROWD_KINDS],
+    crowdSide[G64_CROWD_KINDS];
+static SDL_atomic_t effectsGain = {100}; /* the player's effects volume, percent */
+static SDL_atomic_t effectsMaster; /* the game's own effects volume (MusSetMasterVolume), 0 to 0x7FFF */
+static int crowdSeen[G64_CROWD_KINDS];
+
 static int32_t (*f_default)(GloverConfig *);
 static int32_t (*f_create)(const GloverConfig *, Glover **, char *, uint32_t);
 static int32_t (*f_destroy)(Glover *);
@@ -36,6 +48,29 @@ static int32_t (*f_advance)(Glover *, float);
 static int32_t (*f_read)(Glover *, int16_t *, int32_t);
 static int32_t (*f_rate)(Glover *);
 
+
+static void crowd_mix(int16_t *out, int frames) {
+    int k, i, n = 0, order[G64_CROWD_KINDS], stamp[G64_CROWD_KINDS];
+    /* The crowd's volume: the player's effects volume times the game's own, in thousandths. */
+    int gain = (int)((long long)SDL_AtomicGet(&effectsGain) * 10 * SDL_AtomicGet(&effectsMaster) / 0x7FFF);
+    g64_crowd_set(&crowd, SDL_AtomicGet(&crowdOn), SDL_AtomicGet(&crowdLevel), gain);
+    /* The kinds started since the last call, in the order they were started: a cancel and a start in one call play
+       as they came. */
+    for (k = 0; k < G64_CROWD_KINDS; k++) {
+        int c = SDL_AtomicGet(&crowdCount[k]);
+        if (c == crowdSeen[k])
+            continue;
+        crowdSeen[k] = c;
+        stamp[k] = SDL_AtomicGet(&crowdStamp[k]);
+        for (i = n; i > 0 && stamp[order[i - 1]] - stamp[k] > 0; i--)
+            order[i] = order[i - 1];
+        order[i] = k;
+        n++;
+    }
+    for (i = 0; i < n; i++)
+        g64_crowd_trigger(&crowd, order[i], SDL_AtomicGet(&crowdSide[order[i]]));
+    g64_crowd_mix(&crowd, out, frames);
+}
 
 static void SDLCALL callback(void *user, Uint8 *stream, int len) {
     int16_t *out = (int16_t *)stream;
@@ -50,6 +85,7 @@ static void SDLCALL callback(void *user, Uint8 *stream, int len) {
     /* The player has fallen behind: silence, not old samples. Only what it gave counts, so the lead stays the same
        after a stall. */
     memset(out + got * 2, 0, (size_t)(frames - got) * 4);
+    crowd_mix(out, frames);
     if (v < 100)
         for (i = 0; i < frames * 2; i++)
             out[i] = (int16_t)(out[i] * v / 100);
@@ -124,6 +160,7 @@ static void b_master(void *user, int music, int effects) {
         c.a = 1;
         c.b = effects;
         run(&c, NULL);
+        SDL_AtomicSet(&effectsMaster, effects > 0x7FFF ? 0x7FFF : effects);
     }
 }
 
@@ -187,6 +224,11 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     want.samples = 1024;
     want.callback = callback;
     SDL_AtomicSet(&volume, 100);
+    SDL_AtomicSet(&effectsMaster, 0x7FFF);
+    SDL_AtomicSet(&crowdOn, 0);
+    g64_crowd_init(&crowd, rate, 0x6A09E667u);
+    for (int k = 0; k < G64_CROWD_KINDS; k++)
+        crowdSeen[k] = SDL_AtomicGet(&crowdCount[k]);
     taken = 0;
     advanced = 0;
     device = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
@@ -257,6 +299,8 @@ void soundout_stop_all(void) {
     stop.op = GLOVER_SOUND_STOP_ALL;
     stop.a = 3;
     run(&stop, NULL);
+    SDL_AtomicSet(&crowdOn, 0);
+    SDL_AtomicSet(&effectsMaster, 0x7FFF);
     /* The game's master volumes went to the player with its songs (b_master). A game that ended during a fade, or
        with its pause menu open, left them low. They go back to the sound player's own start (MusInitialize). */
     memset(&stop, 0, sizeof stop);
@@ -269,9 +313,23 @@ void soundout_stop_all(void) {
 void soundout_volumes(int master, int music, int effects) {
     GloverSoundCmd c;
     SDL_AtomicSet(&volume, master < 0 ? 0 : master > 100 ? 100 : master);
+    SDL_AtomicSet(&effectsGain, effects < 0 ? 0 : effects > 100 ? 100 : effects);
     memset(&c, 0, sizeof c);
     c.op = GLOVER_SOUND_GAIN;
     c.a = music;
     c.b = effects;
     run(&c, NULL);
+}
+
+void soundout_crowd(int running, int level) {
+    SDL_AtomicSet(&crowdLevel, level);
+    SDL_AtomicSet(&crowdOn, running != 0);
+}
+
+void soundout_crowd_event(int kind, int side) {
+    if (kind < 0 || kind >= G64_CROWD_KINDS)
+        return;
+    SDL_AtomicSet(&crowdSide[kind], side);
+    SDL_AtomicSet(&crowdStamp[kind], SDL_AtomicIncRef(&crowdSeq) + 1);
+    SDL_AtomicIncRef(&crowdCount[kind]);
 }

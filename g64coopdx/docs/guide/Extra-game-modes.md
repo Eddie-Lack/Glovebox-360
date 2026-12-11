@@ -314,7 +314,42 @@ Spinning gems on the court, in view, each on a ring in its color, two at most. R
 | `MAGNET` | Purple | Every steal in reach works. You grab passes and loose balls from farther away |
 | `FREEZE` | Cyan | The other team is slow for 5 seconds, and flashes white |
 
-The board at the top shows the score and the clocks, the latest play for 2 seconds, and the winner at the end
+### The arena
+
+The arena, the scorebug and the crowd's sound are only on your machine. Other players can pick another scorebug, and the game stays in step
+
+- The level's own floor and walls are hidden during the match
+- Stands run along the far side and behind each baseline, with nearly 800 seats. `RED`'s fans sit on the left, `BLUE`'s on the right
+- After a basket the scoring team's fans jump and raise their arms. A three, a dunk or `ON FIRE` gets a bigger cheer
+- At the end and at overtime everyone cheers. In calm play the fans do the wave now and then
+- Billboards of made-up sponsors sit on top of the stands. LED boards scroll the sponsors, and flash `SCORE!`, `THREE!`, `SLAM DUNK!`, `ON FIRE!`, `DEFENSE!`, `OVERTIME!` or `FINAL`
+- There's a scorer's table, and a bench for each team. The table shows the score, and the play's word with the LED boards
+
+### The scorebug
+
+The scorebug shows the score, the clock, the shot clock, the period and who has the ball. Pick it in the Esc menu: `Settings`, `Player`, `Scorebug`
+
+| Style | Where |
+| --- | --- |
+| `Corner` | A box in the top left. It's the default |
+| `Bar` | A thin bar near the bottom, a team at each end |
+| `Arcade` | Big gold scores in the top corners, the clock in the middle |
+| `Retro` | A small gray box in the top left |
+| `Off` | The old board at the top, on a dark plate |
+
+- The shot clock turns red under 5 seconds. It hides when the game clock has less time
+- A team that scores lights up, and a `+2` or `+3` shows by its score
+- At the end the winner lights up and the loser goes dark
+- Each play shows for 4 seconds with the player's name. A bot's play shows its team
+- The winner shows at the end, such as `RED WINS`
+- On a wide screen the scorebug sits at the left edge and the buttons at the right
+
+### The crowd's sound
+
+- A murmur, cheers and clapping after a play, an "ooh" after a block or a steal
+- A horn when the shot clock runs out, at overtime and at the end
+- A cheer is louder on the scoring team's side
+- It follows `Effects volume` and `Master volume`
 
 The buttons show in the lower right corner for 10 seconds after you join
 

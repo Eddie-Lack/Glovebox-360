@@ -43,6 +43,7 @@ static uint32_t now_ms(void) {
 #include "soloslots.h"
 #include "sound.h"
 #include "soundout.h"
+#include "crowdsound.h"
 #include "../../weemitt/src/port/u8file.h"
 #include "../../weemitt/src/port/soundtable.h"
 
@@ -1998,6 +1999,26 @@ int netplay_host_any_ball(void) { return (hostFlags & G64_FLAG_ANY_BALL) != 0; }
 static g64_sound *sound;
 static int soundInstance = -1, soundMoved;
 static int soundVolumes[3] = {-1, -1, -1};
+
+/* The basketball mode's arena sound (soundout_crowd, crowdsound.h): what the last read of the match showed. */
+static g64_crowd_read crowdRead;
+
+/* Once per window frame, with the local game's newest frame in the globals. on is 0 when there's no game to read. */
+static void crowd_frame(int on) {
+    int phase, kind, p, team, value, frame, n, i, kinds[4], sides[4];
+    if (!on || !G64HoopsRunning()) {
+        soundout_crowd(0, 0);
+        memset(&crowdRead, 0, sizeof crowdRead);
+        return;
+    }
+    phase = G64HoopsPhase();
+    kind = G64HoopsEvent(&p, &team, &value, &frame);
+    soundout_crowd(1, g64_crowd_murmur_level(phase));
+    n = g64_crowd_decide(&crowdRead, phase, kind, team, frame, G64HoopsScore(1) > G64HoopsScore(0) ? 1 : -1, kinds,
+                         sides);
+    for (i = 0; i < n; i++)
+        soundout_crowd_event(kinds[i], sides[i]);
+}
 
 void netplay_set_volumes(int master, int music, int effects) {
     if (master == soundVolumes[0] && music == soundVolumes[1] && effects == soundVolumes[2])
@@ -4111,6 +4132,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         ballTextCount = 0;
         memset(ballText, 0, sizeof ballText);
         soundMoved = 1;
+        if (sound)
+            crowd_frame(0);
         tipLines = 0;
         holdsBall = 0;
         zoomUsable = 0;
@@ -4134,6 +4157,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             g64_sound_reset(sound);
             soundInstance = g64_iclient_instance(iclient);
             soundMoved = 0;
+            memset(&crowdRead, 0, sizeof crowdRead);
         }
         /* In the Forge's edit mode the player hears from the edit camera: the game's camera is far above the level. */
         if (forgeWant && forgeCamSet) {
@@ -4144,6 +4168,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             g64_sound_set_listener(sound, NULL, 0.0f);
         }
         g64_sound_update(sound, me);
+        crowd_frame(1);
         soundout_tick();
     }
     {
@@ -4415,6 +4440,7 @@ static void game_end(int lobby) {
         sound = NULL;
     }
     soundout_stop_all();
+    memset(&crowdRead, 0, sizeof crowdRead);
     soundInstance = -1;
     soundMoved = 0;
     soundVolumes[0] = soundVolumes[1] = soundVolumes[2] = -1;

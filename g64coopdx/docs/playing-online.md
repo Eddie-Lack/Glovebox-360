@@ -720,7 +720,7 @@ places that no player takes.
   When it runs out, the other team gets the ball.
 - There are no fouls, no out of bounds and no traveling. Walls keep the ball on the court.
 - A loose ball that no one takes for 6 seconds goes to the nearest glove of the team that didn't touch it last.
-- After the game's end the winner shows on the board for 10 seconds. The ball stops, the power-ups go away and every
+- After the game's end the winner shows for 10 seconds. The ball stops, the power-ups go away and every
   power-up's effect ends. The winners jump, and the bots walk to their spots for the next tip-off. Then a new game
   starts.
 - A player who touches nothing for 2 seconds is away. Inbounds and the bots' passes go to someone else. An away player
@@ -774,7 +774,47 @@ floats beside your triangle.
 | **MAGNET** | Purple | Every steal in reach works. You take the other team's passes and loose balls from farther away |
 | **FREEZE** | Cyan | The other team moves slower for 5 seconds. Their gloves flash white |
 
-The board at the top in the middle shows the score, the game clock and the shot clock. Its second line shows the
+The court stands in an arena. Each machine draws the arena and the scorebug and plays the crowd's sound for itself. They don't change the game:
+machines with another scorebug stay in step.
+
+- The level's own floor and walls are hidden while the match runs. An apron in the teams' colors lies around the court.
+- Stands with 6 rows run along the far side, with aisles, and an end stand stands behind each baseline. They have
+  nearly 800 seats. **RED**'s fans sit on the left half, **BLUE**'s on the right. Some seats are empty.
+- After a basket the scoring team's fans jump and raise their arms for 4.5 seconds. A three, a dunk or **ON FIRE**
+  gives a bigger cheer, for 6.5 seconds. A block or a steal gives a short one. At the game's end and at overtime both
+  sides cheer. In calm play the fans start a wave now and then.
+- Billboards of made-up sponsors run along the top of the stands. LED boards along the far sideline and the
+  baselines scroll the sponsors' names. After a play they show **SCORE!**, **THREE!**, **SLAM DUNK!**, **ON FIRE!**,
+  **DEFENSE!** or **OVERTIME!**, and **FINAL** at the game's end.
+- A scorer's table at the far sideline shows the score, and the play's word while the LED boards show it. Each team
+  has a bench with 3 players.
+
+The scorebug shows the score, the clock, the shot clock, the period and who has the ball. Choose its style in the Esc
+menu: **Settings**, **Player**, **Scorebug**. The program keeps your choice in `options.txt`.
+
+| Style | Where |
+| --- | --- |
+| **Corner** (the default) | A box in the top left corner. The ball's arrow and the power-up marks are in it |
+| **Bar** | A thin bar just above the foot of the picture, with a team at each end and the clocks in the middle |
+| **Arcade** | Big gold scores in the top corners and the clock in the middle at the top |
+| **Retro** | A small gray box in the top left corner |
+| **Off** | The board at the top on a dark plate, as before |
+
+- The shot clock turns red under 5 seconds. It is hidden when the game clock has less time left.
+- A team that scores lights up and fades back to its color, its score grows a little for a moment, and a **+2** or
+  **+3** shows beside it.
+- At the game's end the winner's color is brighter and the loser's darker.
+- Each play shows for 4 seconds with the player's name, such as `PLAYER 2  THREE`. A bot's play shows its team's
+  name. **SHOT CLOCK**, **OVERTIME**, **TIP-OFF** and the winner, such as **RED WINS**, show too.
+- In a picture wider than 4:3 the scorebug keeps to the left edge and the buttons' list to the right edge. Over
+  **Bar** the list moves up.
+
+The crowd has its own sound, made by the program: a murmur, cheers and clapping after a play, an "ooh" after a block
+or a steal, and a horn when the shot clock runs out, at overtime and at the game's end. A cheer is louder on the
+scoring team's side: **RED**'s on the left, **BLUE**'s on the right. The sound follows **Effects volume** and **Master
+volume** under **Settings**, **Audio**, and the game's own sound settings.
+
+The board at the top in the middle, on a dark plate, shows the score, the game clock and the shot clock. Its second line shows the
 latest event for 2 seconds, such as **RED SCORES 2**, **THREE**, **DUNK**, **STEAL**, **BLOCK** or the power-up taken,
 and the winner at the game's end. The legend in the lower right corner shows the buttons for 10 seconds after you join.
 
@@ -910,7 +950,8 @@ Esc opens the menu at the top of the window, as in weemitt, the PC port of Glove
 **Settings** has **Graphics**, **Audio**, **Controls** and **Player**: in Controls you set your keys and your
 controller's buttons, also in the middle of an online game. **Player** has your choices from the start screen's **SETTINGS**, also in the
 middle of a game: **Free camera**, **Invert Y**, **Mouse sensitivity**, **Glove model**, **Ball model**, **Colors**
-(with **Glove color** and **Ball color** for CUSTOM), **Name tags** and **Name**. A name changes when you leave its
+(with **Glove color** and **Ball color** for CUSTOM), **Name tags**, **Scorebug** and **Name**. **Scorebug** is
+the basketball mode's scorebug on your machine ([Basketball](#basketball)). A name changes when you leave its
 box. The program keeps each change, as the start screen does. In an online game your new models, colors and name
 reach everyone: the models and colors in the same game frame on every machine. When you play alone, **Player** has
 **Mouse sensitivity** only. **INPUT DELAY** changes only on the start screen. **Online game** has the pause menu's choices
