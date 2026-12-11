@@ -320,8 +320,9 @@ The arena, the scorebug and the crowd's sound are only on your machine. Other pl
 
 - The level's own floor and walls are hidden during the match
 - Stands run along the far side and behind each baseline, with nearly 800 seats. `RED`'s fans sit on the left, `BLUE`'s on the right
-- After a basket the scoring team's fans jump and raise their arms. A three, a dunk or `ON FIRE` gets a bigger cheer
-- At the end and at overtime everyone cheers. In calm play the fans do the wave now and then
+- The fans are little Glovers, with cuffs in their team's color. Some are bouncing balls, and some are frogs
+- After a basket the scoring team's fans stand up and raise their arms, and many of them jump. The balls bounce and the frogs hop. A three, a dunk or `ON FIRE` gets a bigger cheer
+- At overtime everyone cheers. At the end only the winners' fans cheer. In calm play the fans do the wave now and then
 - Billboards of made-up sponsors sit on top of the stands. LED boards scroll the sponsors, and flash `SCORE!`, `THREE!`, `SLAM DUNK!`, `ON FIRE!`, `DEFENSE!`, `OVERTIME!` or `FINAL`
 - There's a scorer's table, and a bench for each team. The table shows the score, and the play's word with the LED boards
 

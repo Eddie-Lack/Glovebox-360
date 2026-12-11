@@ -780,9 +780,14 @@ machines with another scorebug stay in step.
 - The level's own floor and walls are hidden while the match runs. An apron in the teams' colors lies around the court.
 - Stands with 6 rows run along the far side, with aisles, and an end stand stands behind each baseline. They have
   nearly 800 seats. **RED**'s fans sit on the left half, **BLUE**'s on the right. Some seats are empty.
-- After a basket the scoring team's fans jump and raise their arms for 4.5 seconds. A three, a dunk or **ON FIRE**
-  gives a bigger cheer, for 6.5 seconds. A block or a steal gives a short one. At the game's end and at overtime both
-  sides cheer. In calm play the fans start a wave now and then.
+- The fans are little Glovers: white gloves upside down, with eyes, two fingers for legs and the cuff on top. Most
+  cuffs are in their team's color, the others gray, black, yellow, green or purple. About 3 fans in 20 are bouncing
+  balls (red and yellow, pale blue, purple or steel gray) and 1 in 10 is a frog. The benches' players are Glovers in
+  their team's color.
+- After a basket the scoring team's fans stand up and raise their arms for 4.5 seconds. Half of them jump and sway.
+  The balls bounce and the frogs hop. A three, a dunk or **ON FIRE** gives a bigger cheer, for 6.5 seconds. A block
+  or a steal gives a short one. At overtime both sides cheer. At the game's end only the winners' fans cheer. In calm
+  play the fans start a wave now and then.
 - Billboards of made-up sponsors run along the top of the stands. LED boards along the far sideline and the
   baselines scroll the sponsors' names. After a play they show **SCORE!**, **THREE!**, **SLAM DUNK!**, **ON FIRE!**,
   **DEFENSE!** or **OVERTIME!**, and **FINAL** at the game's end.
