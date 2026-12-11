@@ -3,18 +3,18 @@
 Glovebox-360 builds the Glover Forge: an in-game, third-person level editor for Glover (N64, USA, NGVE), modeled on
 Halo: Reach's Forge. Read this file, then [docs/forge.md](docs/forge.md).
 
-The repository holds copies of two of the owner's repositories:
+The repository holds two programs:
 
-| Folder | Copy of | Its own rules |
+| Folder | What it is | Its own rules |
 | --- | --- | --- |
-| `g64coopdx/` | [g64coopdx](https://github.com/Eddie-Lack/g64coopdx), with its copy of weemitt in `g64coopdx/weemitt/` | `g64coopdx/ROBOTS.md` (and `g64coopdx/weemitt/ROBOTS.md` below it) |
-| `glovebox/` | [Glovebox](https://github.com/Eddie-Lack/Glovebox) | `glovebox/ROBOTS.md` |
+| `g64coopdx/` | g64coopdx, with its copy of weemitt in `g64coopdx/weemitt/`. This folder is g64coopdx's home now. The [standalone repository](https://github.com/Eddie-Lack/g64coopdx) is no longer worked on: everything in it up to its commit 5cf0ca4 is here | `g64coopdx/ROBOTS.md` (and `g64coopdx/weemitt/ROBOTS.md` below it) |
+| `glovebox/` | A copy of [Glovebox](https://github.com/Eddie-Lack/Glovebox), which stays its own repository | `glovebox/ROBOTS.md` |
 
-`SOURCE` names the commit of each copy. The first commit holds the copies unchanged.
+`SOURCE` names the commit each folder started from. The first commit holds them unchanged.
 
 ## Rules
 
-- **Inside a copy, its own ROBOTS.md applies.** The rules below add to them.
+- **Inside a folder, its own ROBOTS.md applies.** The rules below add to them.
 - **Never commit a ROM** or anything made from it: levels, banks, textures, sounds, memory dumps, savestates,
   recordings that hold memory, save files. The program reads the player's own ROM.
 - **Never use leaked original source code**, the N64 SDK's source, or code from other ports or editors. The owner's
@@ -22,12 +22,12 @@ The repository holds copies of two of the owner's repositories:
 - **The Forge lives in g64coopdx's game.** Game changes go in `g64coopdx/weemitt/`; online and session code in
   `g64coopdx/src/`. Glovebox changes (reading and writing what the Forge makes) go in `glovebox/`.
 - **With the Forge off, the game plays as before.** `make regress` in `g64coopdx/` must show 0 differences. Its
-  baseline is this repository's first commit (`BASELINE_REF` in `g64coopdx/weemitt/tools/regress.py`). That
-  change belongs to this repository only: do not port it back.
+  baseline is this repository's first commit (`BASELINE_REF` in `g64coopdx/weemitt/tools/regress.py`).
 - **Every edit is a session event at a frame,** also with one player. The online game stays exact: two machines with
   the same inputs and edits give the same state hash every frame, on Linux and Windows.
-- **Keep each change to a copy in its own commits,** with a message that names the copy. The changes are ported back
-  to the original repositories later: `git diff <first commit>..HEAD -- g64coopdx/` gives them as one patch.
+- **Keep each change to a folder in its own commits,** with a message that names the folder (`g64coopdx: `,
+  `glovebox: `). Changes to `glovebox/` are ported back to Glovebox later: `git diff <first commit>..HEAD --
+  glovebox/` gives them as one patch. Changes to `g64coopdx/` stay here.
 - **UI text:** labels and icons only. No tooltips, no hint lines and no advice in messages. List every new string in
   the pull request.
 - Write all prose (docs, comments, commits, pull requests) in plain language (ISO 24495-1): short sentences, one idea
