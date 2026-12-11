@@ -5,8 +5,8 @@ PC port. Read this file, then docs/ (start with docs/discovery/README.md).
 
 The repository holds the design in docs/, g64coopdx's own code in `src/`, `tests/` and `tools/`, the sample pack in
 `packs/`, the lobby server and its relay in `server/`, and `weemitt/`. `weemitt/` is g64coopdx's own copy of weemitt
-(a `git subtree`; `weemitt/SOURCE` names the weemitt commit). Co-op changes the game code in the copy. The work
-follows docs/discovery/roadmap.md. Each phase's section there says what's done and what's left.
+(a `git subtree`; `weemitt/SOURCE` says which weemitt it was last merged with). Co-op changes the game code in the
+copy. The work follows docs/discovery/roadmap.md. Each phase's section there says what's done and what's left.
 
 ## Rules
 
@@ -114,6 +114,7 @@ run locally: set `GLOVER_ROM`.
 | The lobby server | `server/` |
 | Where the services run, and how to deploy them | docs/hosting.md |
 | The design and the roadmap | docs/discovery/ |
+| The Forge (the level editor in the game) and the main menu: their design, plans and what was built | Glovebox-360's docs/, outside this folder (start with `../docs/forge.md`) |
 | A change to the game's logic (from phase 0) | `weemitt/`, g64coopdx's copy |
 | The rollback core, and the real game behind it | src/rollback (`rollback.h`, `engine_game.h`) |
 | The toy game, the loopback tests, fuzz targets | tests/toy, tests/net, tests/fuzz |
