@@ -232,8 +232,8 @@ Other projections and the screen's parts:
 | A 3D sprite (a texture rectangle with the primitive depth, in the scene) | moved into the eye: back from the game's screen to the world through the game's projection, then into the eye; its size as at the game's own field of view (`sprite_to_eye`) |
 | A backdrop (the Sprite2D microcode: the sky's pictures) | on a cylinder round the head, all round (`skyYaw`; see "The sky"). In a level without a wrapping backdrop: far away, where the game's own field of view would show it (`sky`) |
 
-The window's own interface (the Esc menu, the pause menu, the Cheats window, the name tags and the scripts' texts over the
-balls) draws over the window only.
+The window's own interface (the Esc menu, the Cheats window, the name tags and the scripts' texts over the balls) draws
+over the window only. The pause menu and its Settings are drawn by the game, on the head-locked panel.
 
 The recording pass for the interpolation keeps the game's own matrices: no eye is set then.
 
@@ -505,7 +505,7 @@ What isn't tested:
 - Haptics: the controllers don't buzz.
 - The Esc menu, the Cheats window, the Forge's panel, the name tags and the scripts' texts over the balls
   (`game.ball_text`) draw over the window only. Online menus that the game draws
-  (the pause menu, the chat) show on the head-locked panel.
+  (the pause menu with its Settings, the chat) show on the head-locked panel.
 - A child backdrop off the game's own screen stays hidden.
 - The fade and the star are held to the head. The star's depth follows the wide field of view (overlay.c).
 - The renderer's culling (`G_CULLDL`) in the recording pass uses the built view. A list outside it, but seen by an

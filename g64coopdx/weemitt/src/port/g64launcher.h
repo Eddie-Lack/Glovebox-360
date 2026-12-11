@@ -3,6 +3,7 @@
 #define G64LAUNCHER_H
 
 #include <SDL2/SDL.h>
+#include "g64settings.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -62,6 +63,13 @@ int port_vr_turn(void);
 void port_set_vr_turn(int smooth);
 int port_vr_scale(void);
 void port_set_vr_scale(int scale);
+/* g64coopdx: settings of settings.ini that the pause menu changes (platform.c). port_set_setting keeps the value in
+   its range and saves the file at once. PORT_SET_MAX_FPS is 0 for no limit. */
+enum { PORT_SET_VSYNC, PORT_SET_MAX_FPS, PORT_SET_RENDER_SCALE, PORT_SET_MSAA, PORT_SET_TEX_FILTER,
+       PORT_SET_WIDESCREEN, PORT_SET_VOLUME, PORT_SET_MUSIC_VOLUME, PORT_SET_EFFECTS_VOLUME, PORT_SET_MUTE_UNFOCUSED,
+       PORT_SET_STICK_DEAD, PORT_SET_STICK_RANGE };
+int port_setting(int which);
+void port_set_setting(int which, int value);
 /* Reads the player's saved name (name.txt in the program's folder) unless a name was already given. */
 void g64_load_name(void);
 /* Saves a name that was given on the command line (--name) as the player's name for the next time. */

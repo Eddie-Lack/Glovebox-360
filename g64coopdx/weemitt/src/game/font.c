@@ -81,6 +81,19 @@ void font_set_transparent(s32 flag) {
     }
 }
 
+/* g64coopdx: how many strings were dropped because the text's buffer was full, since a test last reset the count
+   (G64FontDropped). The game never reads it. It is outside port_ram and the hash, but in the online program it is in
+   the game's data that a savestate holds: the client reads it before it loads the state back after a view. */
+static s32 g64FontDropped;
+
+s32 G64FontDropped(s32 reset) {
+    s32 n = g64FontDropped;
+    if (reset) {
+        g64FontDropped = 0;
+    }
+    return n;
+}
+
 void font_show_string(Gfx **glistp, char *str, Font *font) {
     Sprite *sp;
     Gfx *gxp;
@@ -89,14 +102,17 @@ void font_show_string(Gfx **glistp, char *str, Font *font) {
     /* g64coopdx: the online program's start screen draws through a larger buffer (g64title.c). */
     if (G64TitleTextStart(draw_buffer) != NULL) {
         if (G64TitleTextFull(overlay_dl_next, fontmagicnum)) {
+            g64FontDropped++;
             return;
         }
     } else if (draw_buffer) {
         if (&overlay_dl[NUM_DL(180 - fontmagicnum)] < overlay_dl_next) {
+            g64FontDropped++;
             return;
         }
     } else {
         if (&overlay_dl2[NUM_DL(180 - fontmagicnum)] < overlay_dl_next) {
+            g64FontDropped++;
             return;
         }
     }

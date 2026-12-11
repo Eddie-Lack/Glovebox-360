@@ -794,8 +794,8 @@ machines with another scorebug stay in step.
 - A scorer's table at the far sideline shows the score, and the play's word while the LED boards show it. Each team
   has a bench with 3 players.
 
-The scorebug shows the score, the clock, the shot clock, the period and who has the ball. Choose its style in the Esc
-menu: **Settings**, **Player**, **Scorebug**. The program keeps your choice in `options.txt`.
+The scorebug shows the score, the clock, the shot clock, the period and who has the ball. Choose its style in your
+pause menu: **Settings**, **Player**, **SCOREBUG**. The program keeps your choice in `options.txt`.
 
 | Style | Where |
 | --- | --- |
@@ -817,7 +817,7 @@ menu: **Settings**, **Player**, **Scorebug**. The program keeps your choice in `
 The crowd has its own sound, made by the program: a murmur, cheers and clapping after a play, an "ooh" after a block
 or a steal, and a horn when the shot clock runs out, at overtime and at the game's end. A cheer is louder on the
 scoring team's side: **RED**'s on the left, **BLUE**'s on the right. The sound follows **Effects volume** and **Master
-volume** under **Settings**, **Audio**, and the game's own sound settings.
+volume** under your pause menu's **Settings**, **Audio**, and the game's own sound settings.
 
 The board at the top in the middle, on a dark plate, shows the score, the game clock and the shot clock. Its second line shows the
 latest event for 2 seconds, such as **RED SCORES 2**, **THREE**, **DUNK**, **STEAL**, **BLOCK** or the power-up taken,
@@ -971,12 +971,13 @@ A gamepad works as an N64 controller. On the mouse and keyboard:
 | Enter | Start | |
 | Esc | | The menu |
 | Y | | The chat's line, in an online game |
-| F11 or Alt+Enter | | Switches between a window and full screen, as **Full screen** in Esc, **Settings**, **Graphics** does. The program keeps the choice |
+| F11 or Alt+Enter | | Switches between a window and full screen, as **Full screen** in Esc, **Settings**, **Graphics** does (in a game, **FULL SCREEN** in your pause menu's **Settings**, **Graphics**). The program keeps the choice |
 
-Under Esc, **Settings**, **Controls** you can change every key. A key belongs to one input at a time: when you give
+Under Esc, **Settings**, **Controls** you can change every key. In a game, your pause menu's **Settings**,
+**Controls**, **KEYBOARD** or **CONTROLLER** opens the same window. A key belongs to one input at a time: when you give
 it to another input, the first one loses it, and shows `(none)` if it had no other key.
 
-The master volume (Esc, **Settings**, **Audio**) starts at 20%. That's a part of the game's own level. Raise it if
+The master volume (Esc, **Settings**, **Audio**, or in a game your pause menu's **Settings**, **Audio**) starts at 20%. That's a part of the game's own level. Raise it if
 the game is too quiet.
 
 The start screen plays the game's menu theme, from your own ROM. **Menu music** (Esc, **Settings**, **Audio**, or
@@ -1029,22 +1030,27 @@ as your normal input.
 If you played before this version, your settings file keeps your old keys: Space stays A, and R does nothing. Esc,
 **Settings**, **Controls**, **Keyboard**, **Reset to defaults** gives you the new keys.
 
-Esc opens the menu at the top of the window, as in weemitt, the PC port of Glover that g64coopdx builds on.
-**Settings** has **Graphics**, **Audio**, **Controls** and **Player**: in Controls you set your keys and your
-controller's buttons, also in the middle of an online game. **Player** has your choices from the start screen's **SETTINGS**, also in the
-middle of a game: **Free camera**, **Invert Y**, **Mouse sensitivity**, **Glove model**, **Ball model**, **Colors**
-(with **Glove color** and **Ball color** for CUSTOM), **Name tags**, **Scorebug** and **Name**. **Scorebug** is
-the basketball mode's scorebug on your machine ([Basketball](#basketball)). A name changes when you leave its
-box. The program keeps each change, as the start screen does. In an online game your new models, colors and name
-reach everyone: the models and colors in the same game frame on every machine. When you play alone, **Player** has
-**Mouse sensitivity** only. **INPUT DELAY** changes only on the start screen. **Online game** has the pause menu's choices
-([below](#your-pause-menu)) for the mouse. The game goes on while the menu is open, also when you play alone. Your
+Esc opens the menu at the top of the window, as in weemitt, the PC port of Glover that g64coopdx builds on. On the
+start screen and in solo, **Settings** has **Graphics**, **Audio**, **Controls** and **Player**: in Controls you set
+your keys and your controller's buttons. There, **Player** has **Mouse sensitivity** only. The start screen's
+**SETTINGS** has the rest.
+
+In an online game, and in every game that the start screen's Singleplayer tools and the level editor start, the Esc
+menu has no **Settings**. The settings are in your pause menu's **Settings** ([below](#your-pause-menu)). Its rows
+for your keys, your controller and your name open the Esc menu's **Controls** and **Player** windows. In a game, the
+Controls window has your keys and your buttons, without the stick's dead zone and full tilt, and the Player window
+has only **Name**. The other choices are rows of the pause menu. **SCOREBUG** is the basketball mode's scorebug on
+your machine ([Basketball](#basketball)). A name changes when you leave its box. The program keeps each change, as
+the start screen does. A game that failed for you has no pause menu: there the Esc menu has **Settings** again,
+until you leave. In those games your new models, colors and name reach everyone: the models and colors in the same game frame on every machine.
+**INPUT DELAY** changes only on the start screen. **Online game** has the pause menu's choices ([below](#your-pause-menu))
+for the mouse. The game goes on while the menu is open, also when you play alone. Your
 keys and your controller still play it. While you type in a box of the menu, such as the chat's line, your keys go to
 the box.
 
-The menu has none of weemitt's cheats, enhancements, developer tools or studio tools, online or alone. When you play
-alone, it has **Settings** and **Log** only. In an online game it also has **Online game**, with the online game's
-own cheats ([Cheats](#cheats)). The keys that pause or step the game do
+The menu has none of weemitt's cheats, enhancements, developer tools or studio tools, online or alone. In solo, it has
+**Settings** and **Log** only. In an online game it has **Online game**, with the online game's own cheats
+([Cheats](#cheats)), and **Log**. The keys that pause or step the game do
 nothing.
 
 ## The level editor
@@ -1292,12 +1298,25 @@ Start (Enter on the keyboard) opens your own pause menu. It doesn't stop the gam
 glove waits. An enemy can still hurt your glove while it waits, and so can anything else in the level. The menu, the chat's lines over the picture and a script's text are drawn by the game, in its own
 letters and panes.
 
+The menu fades in and out as the game's own pause menu does. Its pane grows out of the top left corner, and then its
+text comes up. That takes 12 game frames, about 0.6 seconds in a level, and the menu takes no button until it's
+done. Start while the menu fades out opens it again, from its first step. Between the game's frames, the pane grows
+and shrinks smoothly: the renderer blends its sizes as one group (`G_NOOP` 5 in weemitt/src/gfx/gfx_dl.c). On the way out the text fades, and the pane shrinks into the bottom right corner. Two things differ from the
+game's own menu:
+
+- Your glove gets your buttons back as soon as the menu closes. The game's own menu holds Glover while it fades out.
+- The sound stays as loud while the menu is open. The game goes on behind it.
+
+A script's line, Mr Tip's box and the name tags wait until the pane has gone. The question before **Leave** (and
+before **Back to the lobby**) is a list in the pane, with the question as its title.
+
 | Choice | What it does |
 | --- | --- |
 | Resume | Closes the menu |
 | Back to checkpoint | Puts your glove and ball at your last checkpoint, or at the level's start |
 | Back to the hub | Takes you out of the level, the same way the hub exit does |
 | Level select | Opens the list of levels, headed LEVEL SELECT. It starts at your level. Up and down choose, left and right go six rows at a time, A sends you to the level, and **Back** or B goes back to the menu. Gray when you may not use it |
+| Settings | Opens your settings in the pane ([below](#settings-in-the-pause-menu)) |
 | Leave the online game | Asks "Leave?" with Yes and No, and then goes back to the start screen; the others play on. A game started from a command prompt closes the program |
 | Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123") |
 | Leave | The level editor's name for Leave the online game |
@@ -1305,6 +1324,30 @@ letters and panes.
 Up and down choose, A picks, and B or Start closes it. A gray choice is skipped. The choices act for you alone. The
 Esc menu has the same choices under **Online game** (**Game** when you play alone). There, **Level select** is a list
 of the levels for the mouse.
+
+### Settings in the pause menu
+
+**Settings** shows **Back**, **Graphics**, **Audio**, **Controls** and **Player**. A opens a section. Each row shows
+its value. Up and down choose a row, left and right change its value, and A changes it too. **Back** or B goes back.
+A click on a row's label chooses the row. A click on its value's left half is left, on its right half right.
+A list shows 5 rows at a time, and scrolls with your choice. The program keeps each change at once. Most changes show
+at once too. While a list of settings is open, the chat's lines aren't drawn over the picture. They're still in the
+Chat window.
+
+| Section | Rows |
+| --- | --- |
+| Graphics | **FULL SCREEN**, **VSYNC**, **FRAME RATE LIMIT** (30, 60, 120, 144, 240 or **UNLIMITED**), **RESOLUTION SCALE** (50 to 400, in steps of 25), **ANTI-ALIASING** (**OFF**, **2X**, **4X**, **8X**, as far as your graphics card goes), **TEXTURE FILTERING** (**N64**, **BILINEAR**, **NEAREST**), **WIDESCREEN** (**OFF**, **STRETCH**, **EXTEND VIEW**) |
+| Audio | **MASTER VOLUME**, **MUSIC VOLUME** and **EFFECTS VOLUME** (0 to 100, in steps of 10), **MENU MUSIC** (**ORIGINAL** or **OFF**), **MUTE UNFOCUSED** |
+| Controls | **KEYBOARD** and **CONTROLLER** open the Esc menu's Controls window on that tab, **DEAD ZONE** (0 to 50), **FULL TILT AT** (50 to 100) |
+| Player | **NAME** (A opens the Esc menu's Player window, with the name's box; with no name chosen, the row shows the name the others see), **GLOVE MODEL**, **BALL MODEL**, **COLORS** (with **GLOVE COLOR** and **BALL COLOR** for **CUSTOM**), **SENSITIVITY**, **FREE CAMERA**, **INVERT Y**, **NAME TAGS**, **SCOREBUG** |
+
+While any window of the Esc menu is open (one that a row opened, or the Chat, Players or Cheats window), your keys,
+your mouse and your controller go to it. The pause menu waits behind it. B on your controller closes every Esc
+window and the bar, unless the Controls window waits for a button. Esc closes them too. The Controls and Player
+windows move inside the picture when it is too small for them.
+
+**Physics** has no row: the online game always runs the original way. The VR rows and **INPUT DELAY** are on the
+start screen only.
 
 **Level select** asks the host to send you to the level, as the Cheats window's **Go** does ([Cheats](#cheats)). The
 host may always use it. The others may while the host lets everyone use cheats. It is gray in the Forge's edit mode,

@@ -21,6 +21,7 @@ _Back to the [guide](README.md)_
 - B on the file select goes back to the bars. B on the bars goes back to the start screen
 - `QUIT GAME` in the game's pause menu goes back to the start screen
 - In the `Esc` menu, `Game`, `Leave` goes back too
+- Your settings are in the `Esc` menu's `Settings`
 
 ### CHOSIS
 

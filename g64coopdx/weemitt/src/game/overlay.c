@@ -410,8 +410,14 @@ void PrintOverlaysBehind(void) {
     }
 }
 
+/* g64coopdx: 1 once when the online pause menu's pane was set in tipOverlay2 (G64PaneView, g64players.c). */
+s32 G64PaneGroupTake(void);
+extern s32 g64ViewDraw;
+extern Overlay tipOverlay2;
+
 void PrintOverlay(Overlay *overlay) {
     Sprite *sp = &overlay->sprite;
+    s32 group;
     Gfx *gfx;
     f32 x1;
     f32 y1;
@@ -434,6 +440,14 @@ void PrintOverlay(Overlay *overlay) {
             overlay->frame = 0;
         }
     }
+    /* g64coopdx: the online pause menu's pane, in a view draw only, is a group of rectangles that the renderer
+       blends between game frames as one (G_NOOP 5 in gfx_dl.c): it grows and shrinks smoothly. */
+    group = overlay == &tipOverlay2 && g64ViewDraw && G64PaneGroupTake();
+    if (group) {
+        glistp->words.w0 = 0xC0000005;
+        glistp->words.w1 = 1;
+        glistp++;
+    }
     gfx = glistp;
     spInit(&gfx);
     sp->rsp_dl_next = overlay_dl_next[0];
@@ -450,6 +464,11 @@ void PrintOverlay(Overlay *overlay) {
     overlay_dl_next[0] = sp->rsp_dl_next;
     spFinish(&gfx);
     glistp = gfx - 1;
+    if (group) {
+        glistp->words.w0 = 0xC0000005;
+        glistp->words.w1 = 0;
+        glistp++;
+    }
 }
 
 void PrintBackdrops(void) {

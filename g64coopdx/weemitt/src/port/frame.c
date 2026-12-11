@@ -491,6 +491,10 @@ s32 port_game_level(void) {
     return gameInfo.level;
 }
 
+s32 port_game_frame_count(void) {
+    return frameCount;
+}
+
 extern u32 rseed;
 
 /* One line of game state for comparing runs (platform.c --trace): the frame counter, the mode and level, the

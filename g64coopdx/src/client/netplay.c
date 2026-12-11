@@ -46,6 +46,7 @@ static uint32_t now_ms(void) {
 #include "crowdsound.h"
 #include "../../weemitt/src/port/u8file.h"
 #include "../../weemitt/src/port/soundtable.h"
+#include "../../weemitt/src/port/g64settings.h"
 
 /* weemitt's src/port/frame.h: the player's ROM. */
 extern unsigned char *port_rom;
@@ -65,6 +66,12 @@ int G64LevelUnplayable(void);
    g64players.c). */
 void G64MenuView(const char *const *items, int count, int selected);
 void G64MenuListView(const char *title, const char *const *items, int count, int selected, unsigned gray);
+void G64PaneView(const char *title, const char *const *labels, const char *const *values, int count, int selected,
+                 unsigned gray, int ramp);
+int G64PaneHeight(int count);
+int G64PaneWidth(int values);
+int G64FontDropped(int reset);
+unsigned int port_hash_ram(void);
 void G64LineView(const char *text, int top);
 void G64ChatView(const char *const *lines, int count);
 void G64CannonView(int p);
@@ -2323,11 +2330,30 @@ static void measure_corrections(void) {
     }
 }
 
+/* A test: G64_TEST_VIEW_HASH=FROM-TO prints port_hash_ram() for each game frame in the range, right after the view's
+   state is saved and again right after it is loaded back (tests/rom/pause_window.py). The two must be equal: the load
+   puts back everything that the view's draw wrote (the pane, the overlays' list, the text). It does not show that the
+   draw writes nothing. The pause menu's own state (pauseRamp, the lists' choices) is in statics outside port_ram.
+   The second line also gives how many strings the game's text buffer dropped in the view's draw. */
+static int viewHashFrame = -1;
+static int view_hash_wanted(uint32_t frame) {
+    const char *v = getenv("G64_TEST_VIEW_HASH");
+    unsigned from, to;
+    return v && sscanf(v, "%u-%u", &from, &to) == 2 && frame >= from && frame <= to;
+}
+
 /* Puts the game back from the local player's view (netplay_frame) to the state the local game left. */
 static void restore_view(void) {
     if (viewPending) {
+        /* The count of dropped strings is in the game's data: it is read before the load puts it back. */
+        int dropped = viewHashFrame >= 0 ? G64FontDropped(0) : 0;
         engine_load(engine, viewState);
         viewPending = 0;
+        if (viewHashFrame >= 0) {
+            printf("g64coopdx: view hash after frame %d: %08x, dropped %d\n", viewHashFrame, port_hash_ram(), dropped);
+            fflush(stdout);
+            viewHashFrame = -1;
+        }
     }
 }
 
@@ -2338,7 +2364,8 @@ static void restore_view(void) {
 /* A player who came into a running level runs a little behind the host's clock, and on a slow connection their
    first inputs after a pause may come too late for the host: the choice is held for 8 frames. */
 #define ACTION_FRAMES 8
-enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_LEVELS, PAUSE_INVITE, PAUSE_LOBBY, PAUSE_LEAVE, PAUSE_KINDS };
+enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_LEVELS, PAUSE_SETTINGS, PAUSE_INVITE, PAUSE_LOBBY, PAUSE_LEAVE,
+       PAUSE_KINDS };
 /* Back to the lobby: the host of an online game with other players (not the level editor, not singleplayer, not a
    game alone such as a pack's SOLO) ends the game for everyone and takes them back to the waiting room. Only a game
    that the start screen started has it (netplay_set_lobby_allowed). */
@@ -2348,7 +2375,8 @@ static int lobby_allowed(void) {
     return lobbyWindow && active && chost && session && sock && !netplay_editor() && !singleMode && !localOnly &&
            !startAlone;
 }
-/* The menu's rows, as kinds. The level editor's menu has Invite before Leave; once the room is open, the row shows
+/* The menu's rows, as kinds. Settings comes after Level select in every menu. The level editor's menu has Invite
+   before Leave; once the room is open, the row shows
    its code. The host of an online game has Back to the lobby before Leave. The canvas has no Level select: its level
    is the canvas. */
 static int pause_kinds(int kinds[PAUSE_KINDS]) {
@@ -2382,6 +2410,7 @@ static const char *pause_label(int i) {
     case PAUSE_CHECKPOINT: return "Back to checkpoint";
     case PAUSE_HUB: return "Back to the hub";
     case PAUSE_LEVELS: return "Level select";
+    case PAUSE_SETTINGS: return "Settings";
     case PAUSE_INVITE:
         if (inviteState == 2) {
             snprintf(room, sizeof room, "Room %s", croom);
@@ -2406,6 +2435,35 @@ static int leaveAsk, leaveSelection, askLobby;
 #define LEVEL_LIST (NETPLAY_HOST_LEVELS + 1)
 static int levelsOpen, levelsSelection;
 
+/* The pane's animation, as the game's own pause menu draws it (UpdatePause): 12 game frames in, 12 out. 1 to 12
+   while it opens, RAMP_OPEN while it is open, 101 to 112 while it closes, 0 with no pane. It is this machine's own:
+   it is never in the game's memory, the engine's states or the hash. Two things differ from the game on purpose.
+   On the way out the glove gets its input back at once: the online game doesn't stop, and the game would hold Glover
+   for 12 more frames. The sound's volume doesn't drop while the menu is open: the other players still play. */
+#define RAMP_OPEN 13
+#define RAMP_CLOSE 100
+static int pauseRamp;
+/* What the pane shows: its title (none for "PAUSED"), its rows, and a value for each row in a list of settings. The
+   draw fills one each frame (pane_fill). The copy in pauseShown is what the pane showed when it began to close: it
+   fades with those rows while the menu itself is already closed. */
+#define PANE_ROWS 7
+#define PANE_TEXT 41
+struct pane {
+    char title[PANE_TEXT];
+    int hasTitle;
+    char labels[PANE_ROWS][PANE_TEXT];
+    char values[PANE_ROWS][PANE_TEXT];
+    int count, selected, hasValues;
+    unsigned gray;
+};
+static struct pane pauseShown;
+
+/* Settings in the pause menu: 0 closed, 1 the sections' list (Graphics, Audio, Controls, Player), 2 a section's rows.
+   The rows are the start screen's (g64settings.h), read again each frame. Row 0 of each list is Back. A list with
+   values shows SET_ROWS rows at a time, and scrolls with the choice. */
+#define SET_ROWS 5
+static int setOpen, setSection, setSelection;
+
 const char *netplay_leave_question(void) {
     return "Leave?";
 }
@@ -2422,14 +2480,29 @@ static int8_t lastStickY;
 /* Buttons that the mouse pressed in the pause menu (netplay_pause_mouse), taken by the next pause_menu. */
 static uint16_t mousePressed;
 
+static void pane_fill(struct pane *p);
+static void ramp_log(void) {
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: pause ramp %d at frame %u", pauseRamp, iclient ? (unsigned)g64_iclient_frame(iclient) : 0u);
+}
+
 void netplay_pause_toggle(void) {
+    /* The pane fades out with what it showed. */
+    if (pauseOpen) {
+        pane_fill(&pauseShown);
+        pauseRamp = RAMP_CLOSE + 1;
+    } else {
+        pauseRamp = 1;
+    }
     pauseOpen = !pauseOpen;
     /* A test: G64_TEST_MENU_LOG=1 says in the log when the pause menu opens and closes (tests/rom/startscreen.py). */
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: the pause menu is %s", pauseOpen ? "open" : "closed");
+    ramp_log();
     pauseSelection = 0;
     leaveAsk = askLobby = 0;
     levelsOpen = 0;
+    setOpen = 0;
     mousePressed = 0;
     heldBack = lastButtons;
 }
@@ -2467,7 +2540,70 @@ static void levels_open(void) {
         plog_printf("menu test: the level list is open at row %d", levelsSelection);
 }
 
+/* The list of Settings that shows (setOpen): Back, then the sections or the section's rows. Returns how many. */
+static int set_list(G64SettingRow rows[G64_SETTING_ROWS + 1]) {
+    int i;
+    memset(&rows[0], 0, sizeof rows[0]);
+    rows[0].id = -1;
+    rows[0].label = "Back";
+    if (setOpen == 1) {
+        for (i = 0; i < G64_SETTINGS_SECTIONS; i++) {
+            memset(&rows[1 + i], 0, sizeof rows[1 + i]);
+            rows[1 + i].id = -1;
+            rows[1 + i].label = g64_settings_label(i);
+        }
+        return 1 + G64_SETTINGS_SECTIONS;
+    }
+    return 1 + g64_settings_rows(setSection, rows + 1, G64_SETTING_ROWS);
+}
+
+/* The first row that a pane of rows rows shows of a list of count: the choice is third from the top where the list
+   allows. */
+static int list_first(int selection, int count, int rows) {
+    int first = selection - 2;
+    if (first > count - rows)
+        first = count - rows;
+    return first < 0 ? 0 : first;
+}
+
+static void settings_log(void) {
+    G64SettingRow rows[G64_SETTING_ROWS + 1];
+    int count = set_list(rows);
+    if (!getenv("G64_TEST_MENU_LOG") || setSelection < 0 || setSelection >= count)
+        return;
+    plog_printf("menu test: the pause menu is at %s%s%s%s", rows[setSelection].label, rows[setSelection].value[0] ? " " : "",
+                rows[setSelection].value, (rows[setSelection].flags & G64_SETTING_OFF) ? " (gray)" : "");
+}
+
+static void settings_shows(void) {
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the pause menu shows %s",
+                    setOpen == 2 ? g64_settings_label(setSection) : setOpen == 1 ? "Settings" : "the menu");
+}
+
+/* Opens Settings' list of sections in the pause menu, at its first section. */
+static void settings_open(void) {
+    setOpen = 1;
+    setSelection = 1;
+    settings_shows();
+    settings_log();
+}
+
+/* B, or A on Back: one list up. The main list is still at Settings. */
+static void settings_back(void) {
+    if (setOpen == 2) {
+        setOpen = 1;
+        setSelection = 1 + setSection;
+    } else {
+        setOpen = 0;
+    }
+    settings_shows();
+    if (setOpen)
+        settings_log();
+}
+
 int netplay_pause_open(void) { return pauseOpen; }
+int netplay_pause_shown(void) { return active && (pauseOpen || pauseRamp > RAMP_CLOSE); }
 int netplay_pause_selection(void) { return pauseSelection; }
 int netplay_pause_items(void) { return PAUSE_ITEMS; }
 const char *netplay_pause_item(int i) { return i >= 0 && i < PAUSE_ITEMS ? pause_label(i) : ""; }
@@ -2499,13 +2635,22 @@ void netplay_pause_pick(int item) {
         actionInstance = iclient ? g64_iclient_instance(iclient) : -1;
         break;
     case PAUSE_LEVELS:
-        /* The list opens in the pause menu. */
+        /* The list opens in the pause menu, in place of any other list. */
         if (level_select_allowed()) {
             if (!pauseOpen)
                 netplay_pause_toggle();
             pauseSelection = item;
+            setOpen = leaveAsk = askLobby = 0;
             levels_open();
         }
+        break;
+    case PAUSE_SETTINGS:
+        /* The sections open in the pause menu, in place of any other list. */
+        if (!pauseOpen)
+            netplay_pause_toggle();
+        pauseSelection = item;
+        levelsOpen = leaveAsk = askLobby = 0;
+        settings_open();
         break;
     case PAUSE_LOBBY:
         if (lobby_allowed()) {
@@ -2571,13 +2716,84 @@ static void levels_menu(uint16_t pressed, int up, int down, int left, int right)
     netplay_level_select(levelsSelection - 1);
     netplay_pause_toggle();
 }
+/* Settings' lists: up and down choose (past the gray rows), left and right change a row's value, A opens a section,
+   changes a value, or opens the window that a row names, B goes one list up, Start closes the menu. */
+static void settings_menu(uint16_t pressed, int up, int down, int left, int right) {
+    G64SettingRow rows[G64_SETTING_ROWS + 1];
+    int count = set_list(rows), k, step;
+    G64SettingRow *r;
+    if (setSelection >= count)
+        setSelection = count - 1;
+    if (pressed & 0x1000) {
+        netplay_pause_toggle();
+        return;
+    }
+    if (pressed & 0x4000) {
+        settings_back();
+        return;
+    }
+    if (up || down) {
+        step = up ? -1 : 1;
+        for (k = 0; k < count; k++) {
+            setSelection = (setSelection + step + count) % count;
+            if (!(rows[setSelection].flags & G64_SETTING_OFF))
+                break;
+        }
+        settings_log();
+        return;
+    }
+    r = &rows[setSelection];
+    if (setOpen == 2 && setSelection > 0 && (left || right) && (r->flags & G64_SETTING_ARROWS) &&
+        !(r->flags & G64_SETTING_OFF)) {
+        g64_setting_change(r->id, left ? -1 : 1);
+        settings_log();
+        return;
+    }
+    if (!(pressed & 0x8000) || (r->flags & G64_SETTING_OFF))
+        return;
+    if (setSelection == 0) {
+        settings_back();
+    } else if (setOpen == 1) {
+        setSection = setSelection - 1;
+        setOpen = 2;
+        setSelection = 1;
+        settings_shows();
+        settings_log();
+    } else if (r->flags & G64_SETTING_WINDOW) {
+        g64_setting_open(r->id);
+    } else if (r->flags & G64_SETTING_ARROWS) {
+        g64_setting_change(r->id, 1);
+        settings_log();
+    }
+}
+
+int menu_is_open(void);
+
+/* One game frame of the pane's animation. */
+static void pause_ramp_step(void) {
+    if (pauseRamp >= 1 && pauseRamp < RAMP_OPEN)
+        pauseRamp++;
+    else if (pauseRamp > RAMP_CLOSE && pauseRamp < RAMP_CLOSE + 12)
+        pauseRamp++;
+    else if (pauseRamp >= RAMP_CLOSE + 12)
+        pauseRamp = 0;
+    else
+        return;
+    ramp_log();
+    if (pauseRamp == RAMP_OPEN && getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the pause menu takes input");
+}
+
 static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
-    uint16_t pressed = (uint16_t)((buttons & ~lastButtons) | mousePressed);
+    uint16_t pressed;
+    pause_ramp_step();
+    pressed = (uint16_t)((buttons & ~lastButtons) | mousePressed);
     mousePressed = 0;
     int up = (pressed & 0x0800) || (stickY > 40 && lastStickY <= 40);
     int down = (pressed & 0x0400) || (stickY < -40 && lastStickY >= -40);
-    /* Left and right count only in Level select's list, and not in a frame where up or down moved. */
-    int sideways = pauseOpen && levelsOpen;
+    /* Left and right count only in Level select's list and a section of Settings, and not in a frame where up or
+       down moved. */
+    int sideways = pauseOpen && (levelsOpen || setOpen == 2);
     int left = sideways && !up && !down && ((pressed & 0x0200) || (stickX < -40 && lastStickX >= -40));
     int right = sideways && !up && !down && ((pressed & 0x0100) || (stickX > 40 && lastStickX <= 40));
     int rest = !(buttons & (sideways ? 0x0F00 : 0x0C00)) && stickY >= -40 && stickY <= 40 &&
@@ -2588,6 +2804,15 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     if (moveHeld && !rest)
         up = down = left = right = 0;
     moveHeld = (moveHeld || up || down || left || right) && !rest;
+    /* While the pane opens it takes no press, as the game's own menu takes none before its count reaches 13. A
+       button held through the opening is in lastButtons, and doesn't act when it ends. Start while the pane closes
+       opens the menu again: the pane grows again from its first step. */
+    if (pauseOpen && pauseRamp >= 1 && pauseRamp < RAMP_OPEN)
+        return;
+    /* While the Esc menu is open (a window that Settings opened, say), the keyboard and the mouse are its: the pane
+       takes no press. The button that closes it is already held when it closes. */
+    if (pauseOpen && menu_is_open())
+        return;
     if (!pauseOpen) {
         if (pressed & 0x1000)
             netplay_pause_toggle();
@@ -2612,6 +2837,10 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     }
     if (levelsOpen) {
         levels_menu(pressed, up, down, left, right);
+        return;
+    }
+    if (setOpen) {
+        settings_menu(pressed, up, down, left, right);
         return;
     }
     if (pressed & (0x1000 | 0x4000)) {
@@ -2639,34 +2868,97 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
         levels_open();
         return;
     }
+    if (pause_kind(pauseSelection) == PAUSE_SETTINGS) {
+        settings_open();
+        return;
+    }
     netplay_pause_pick(pauseSelection);
     netplay_pause_toggle();
 }
 
-/* The row of a pane of count rows that G64MenuListView draws at the point x, y of the 320 by 240 picture, or -1. The
-   pane is count * 16 + 64 high around 110 and 175 wide around 160. Its first row's text stands 54 below its top,
-   and each row 20 below the one before; a row's text is drawn above the point it's given. */
-static int pane_row(int count, float x, float y) {
-    float first = 110.0f - (float)(count * 16 + 64) / 2.0f + 54.0f;
+/* The row of a pane of count rows that G64PaneView draws at the point x, y of the 320 by 240 picture, or -1. The
+   pane is G64PaneHeight(count) high around 110 and width wide around 160. Its first row's text stands 54 below its
+   top, and each row 20 below the one before; a row's text is drawn above the point it's given. */
+static int pane_row(int count, float x, float y, int width) {
+    float first = 110.0f - (float)G64PaneHeight(count) / 2.0f + 54.0f;
     int row;
-    if (x < 72.0f || x > 248.0f)
+    if (x < 160.0f - width / 2.0f || x > 160.0f + width / 2.0f)
         return -1;
     row = (int)floorf((y - first + 14.0f) / 20.0f);
     return row >= 0 && row < count ? row : -1;
 }
 
-/* The first of Level select's rows that the pane shows: the choice is third from the top where the list allows. */
+/* The first of Level select's rows that the pane shows. */
 static int levels_first(void) {
-    int first = levelsSelection - 2;
-    if (first > LEVEL_LIST - LEVEL_ROWS)
-        first = LEVEL_LIST - LEVEL_ROWS;
-    return first < 0 ? 0 : first;
+    return list_first(levelsSelection, LEVEL_LIST, LEVEL_ROWS);
+}
+
+/* What the pane shows now: the main list, Level select's rows or the question before Leave. */
+static void pane_fill(struct pane *p) {
+    int i;
+    memset(p, 0, sizeof *p);
+    if (leaveAsk) {
+        snprintf(p->title, sizeof p->title, "%s", askLobby ? netplay_lobby_question() : netplay_leave_question());
+        p->hasTitle = 1;
+        p->count = LEAVE_ITEMS;
+        for (i = 0; i < LEAVE_ITEMS; i++)
+            snprintf(p->labels[i], sizeof p->labels[i], "%s", leaveItems[i]);
+        p->selected = leaveSelection;
+    } else if (levelsOpen) {
+        /* The rows round the choice, with the choice third from the top where the list allows. */
+        int first = levels_first();
+        snprintf(p->title, sizeof p->title, "Level select");
+        p->hasTitle = 1;
+        p->count = LEVEL_ROWS;
+        for (i = 0; i < LEVEL_ROWS; i++)
+            snprintf(p->labels[i], sizeof p->labels[i], "%s", first + i == 0 ? "Back" : netplay_level_name(first + i - 1));
+        p->selected = levelsSelection - first;
+    } else if (setOpen) {
+        G64SettingRow rows[G64_SETTING_ROWS + 1];
+        int count = set_list(rows), first = 0;
+        snprintf(p->title, sizeof p->title, "%s", setOpen == 2 ? g64_settings_label(setSection) : "Settings");
+        p->hasTitle = 1;
+        p->count = count;
+        if (setOpen == 2) {
+            p->hasValues = 1;
+            p->count = count < SET_ROWS ? count : SET_ROWS;
+            first = list_first(setSelection, count, SET_ROWS);
+        }
+        for (i = 0; i < p->count; i++) {
+            snprintf(p->labels[i], sizeof p->labels[i], "%s", rows[first + i].label);
+            snprintf(p->values[i], sizeof p->values[i], "%s", rows[first + i].value);
+            p->gray |= (rows[first + i].flags & G64_SETTING_OFF) ? 1u << i : 0;
+        }
+        p->selected = setSelection - first;
+    } else {
+        p->count = PAUSE_ITEMS < PANE_ROWS ? PAUSE_ITEMS : PANE_ROWS;
+        for (i = 0; i < p->count; i++) {
+            snprintf(p->labels[i], sizeof p->labels[i], "%s", pause_label(i));
+            p->gray |= pause_gray(i) ? 1u << i : 0;
+        }
+        p->selected = pauseSelection;
+    }
+}
+
+/* Draws a pane at a step of its animation. */
+static void pane_draw(const struct pane *p, int ramp) {
+    const char *labels[PANE_ROWS], *values[PANE_ROWS];
+    int i;
+    for (i = 0; i < p->count; i++) {
+        labels[i] = p->labels[i];
+        values[i] = p->values[i];
+    }
+    G64PaneView(p->hasTitle ? p->title : NULL, labels, p->hasValues ? values : NULL, p->count, p->selected, p->gray,
+                ramp);
 }
 
 int netplay_pause_mouse(float x, float y, int button) {
     int row;
     if (!active || !pauseOpen)
         return 0;
+    /* While the pane opens, the mouse belongs to it but does nothing. */
+    if (pauseRamp >= 1 && pauseRamp < RAMP_OPEN)
+        return 1;
     if (button == NETPLAY_MOUSE_BACK) {
         mousePressed |= 0x4000;
         return 1;
@@ -2677,18 +2969,38 @@ int netplay_pause_mouse(float x, float y, int button) {
         return 1;
     }
     if (leaveAsk) {
-        row = pane_row(LEAVE_ITEMS, x, y);
+        row = pane_row(LEAVE_ITEMS, x, y, G64PaneWidth(0));
         if (row >= 0)
             leaveSelection = row;
     } else if (levelsOpen) {
         int first = levels_first();
-        row = pane_row(LEVEL_ROWS, x, y);
+        row = pane_row(LEVEL_ROWS, x, y, G64PaneWidth(0));
         /* The list scrolls with the choice: a move over a row chooses it only on a click, or the list would run
            away from the pointer. */
         if (row >= 0 && button == NETPLAY_MOUSE_PICK)
             levelsSelection = first + row;
+    } else if (setOpen) {
+        G64SettingRow rows[G64_SETTING_ROWS + 1];
+        int count = set_list(rows), shown = setOpen == 2 && count > SET_ROWS ? SET_ROWS : count;
+        int first = setOpen == 2 ? list_first(setSelection, count, SET_ROWS) : 0, width = G64PaneWidth(setOpen == 2);
+        row = pane_row(shown, x, y, width);
+        if (row >= 0 && (rows[first + row].flags & G64_SETTING_OFF))
+            row = -1;
+        /* A section's list scrolls with the choice: there a move chooses nothing. */
+        if (row >= 0 && setOpen == 1)
+            setSelection = row;
+        if (row >= 0 && setOpen == 2 && button == NETPLAY_MOUSE_PICK) {
+            setSelection = first + row;
+            /* A click on the value's left half is left, on its right half right. A click on the label of a row with
+               a value only chooses the row. A click on Back, or on a row that opens a window, is A. */
+            if (first + row > 0 && (rows[first + row].flags & G64_SETTING_ARROWS)) {
+                if (x >= 160.0f)
+                    mousePressed |= x < 160.0f + width / 4.0f ? 0x0200 : 0x0100;
+                row = -1;
+            }
+        }
     } else {
-        row = pane_row(PAUSE_ITEMS, x, y);
+        row = pane_row(PAUSE_ITEMS, x, y, G64PaneWidth(0));
         if (row >= 0 && !pause_gray(row))
             pauseSelection = row;
         else if (row >= 0)
@@ -2768,7 +3080,9 @@ static void fail_game(const char *why) {
     failed = 1;
     tipLines = 0;
     pauseOpen = 0;
+    pauseRamp = 0;
     levelsOpen = 0;
+    setOpen = 0;
     snprintf(status, sizeof status, "g64coopdx: %s", why);
     plog_printf("%s", status);
 }
@@ -3880,6 +4194,17 @@ unsigned netplay_game_frame(void) {
     return active && iclient ? (unsigned)g64_iclient_frame(iclient) : 0u;
 }
 
+/* 1 while a test's picture waits for the next drawn frame. The drawn frame is then the latest game frame as it is, or
+   G64_TEST_SHOT_T's blend of the two latest (tests/rom/pause_window.py): the picture doesn't depend on the timing. */
+int netplay_test_shot_waiting(void) {
+    return testShot[0] != 0;
+}
+
+float netplay_test_shot_t(void) {
+    const char *t = getenv("G64_TEST_SHOT_T");
+    return t ? (float)atof(t) : -1.0f;
+}
+
 const char *netplay_test_shot(void) {
     static char name[sizeof testShot];
     if (!testShot[0])
@@ -4149,6 +4474,12 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     read_scale();
     engine_save(engine, viewState);
     viewPending = 1;
+    if (view_hash_wanted(g64_iclient_frame(iclient))) {
+        viewHashFrame = (int)g64_iclient_frame(iclient);
+        printf("g64coopdx: view hash before frame %d: %08x\n", viewHashFrame, port_hash_ram());
+        fflush(stdout);
+        G64FontDropped(1);
+    }
     read_tip();
     /* The sound of the local game's newest frame, before this player is swapped into the globals. A new game (after a
        move) starts the reader afresh. */
@@ -4300,33 +4631,25 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             n++;
         for (i = 0; i < n; i++)
             lines[i] = chatLines[chatCount - n + i];
-        if (n > 0)
+        /* A list of settings fills the game's text buffer: the chat's lines wait until it goes. They are still in the
+           Chat window and the log. */
+        if (n > 0 && !(pauseOpen && setOpen == 2) && !(!pauseOpen && pauseRamp > RAMP_CLOSE && pauseShown.hasValues))
             G64ChatView(lines, n);
-        /* The pause menu covers the middle of the picture: the script's line waits behind it. */
-        if (pauseOpen && leaveAsk) {
-            G64LineView(askLobby ? netplay_lobby_question() : netplay_leave_question(), 40);
-            G64MenuView(leaveItems, LEAVE_ITEMS, leaveSelection);
-        } else if (pauseOpen && levelsOpen) {
-            /* The rows round the choice, with the choice third from the top where the list allows. */
-            const char *items[LEVEL_ROWS];
-            int first = levels_first();
-            for (i = 0; i < LEVEL_ROWS; i++)
-                items[i] = first + i == 0 ? "Back" : netplay_level_name(first + i - 1);
-            G64MenuListView("Level select", items, LEVEL_ROWS, levelsSelection - first, 0);
-        } else if (pauseOpen) {
-            const char *items[PAUSE_KINDS];
-            unsigned gray = 0;
-            for (i = 0; i < PAUSE_ITEMS; i++) {
-                items[i] = pause_label(i);
-                gray |= pause_gray(i) ? 1u << i : 0;
-            }
-            G64MenuListView(NULL, items, PAUSE_ITEMS, pauseSelection, gray);
-        }
-        else if (scriptLine[0] != 0)
+        /* The pause menu covers the middle of the picture, also while it fades in and out: the script's line waits
+           behind it. Both use the same pane of the game's. The question before Leave is a list with its title, as
+           Level select and Settings are. */
+        if (pauseOpen) {
+            struct pane p;
+            pane_fill(&p);
+            pane_draw(&p, pauseRamp >= 1 && pauseRamp <= RAMP_OPEN ? pauseRamp : RAMP_OPEN);
+        } else if (pauseRamp > RAMP_CLOSE) {
+            pane_draw(&pauseShown, pauseRamp);
+        } else if (pauseRamp == 0 && scriptLine[0] != 0)
             G64LineView(scriptLine, tipLines > 0 ? 22 : 50); /* above an open tip's box */
     }
-    /* The tip that this player reads, in the game's own box. None in the Forge's edit mode. */
-    if (!forgeWant || forgeWaitEnter)
+    /* The tip that this player reads, in the game's own box. None in the Forge's edit mode. While the pause menu's
+       pane shows, the tip waits behind it: both use the same pane of the game's. */
+    if ((!forgeWant || forgeWaitEnter) && !netplay_pause_shown())
         G64TipView(me);
     /* In the Carnival bonus level the cannon points where this player aims. */
     G64CannonView(me);
@@ -4477,6 +4800,8 @@ static void game_end(int lobby) {
         chatCount = 0;
     scriptLine[0] = 0;
     pauseOpen = pauseSelection = pauseQuit = actionFrames = action = 0;
+    pauseRamp = 0;
+    setOpen = setSection = setSelection = 0;
     leaveAsk = leaveSelection = askLobby = 0;
     pauseLobby = lobbyCame = 0;
     levelsOpen = levelsSelection = 0;

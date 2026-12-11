@@ -675,6 +675,38 @@ static void start_closes_menu(const Settings *st) {
     was = now;
 }
 
+#ifdef PORT_STUDIO
+/* g64coopdx: in a game, while this player's pause menu is open, the controller's B closes the Esc menu and its windows
+   (the windows that the pause menu's Settings open), as on the start screen. The Controls window that waits for a
+   button keeps it. The press gives the pause menu nothing: it takes no press while the Esc menu is open, and the
+   button is already held when it closes. */
+static void b_closes_menu(const Settings *st) {
+    static int was, held;
+    int now = 0;
+
+    if (pad != NULL) {
+        now = settings_pad_down(st, pad, IN_B);
+    } else if (joy != NULL) {
+        now = settings_joy_down(st, joy, IN_B);
+    }
+    if (now && !was && menu_is_open() && !menu_rebinding() && netplay_active() && netplay_pause_open()) {
+        menu_close_windows();
+        menu_set_open(0);
+        held = 1;
+        if (getenv("G64_TEST_MENU_LOG")) {
+            plog_printf("menu test: closed by the controller's B");
+        }
+    }
+    if (!now) {
+        held = 0;
+    }
+    if (held) {
+        port_buttons &= (unsigned short)~BTN_B;
+    }
+    was = now;
+}
+#endif
+
 static void read_input(const Settings *st) {
     const Uint8 *k = SDL_GetKeyboardState(NULL);
     unsigned short b = 0;
@@ -706,6 +738,9 @@ static void read_input(const Settings *st) {
     port_stick_x = (signed char)x;
     port_stick_y = (signed char)y;
     start_closes_menu(st);
+#ifdef PORT_STUDIO
+    b_closes_menu(st);
+#endif
 }
 
 /* ---- The debug pad (Developer window, "Game debug"): the keyboard's debug keys, or a second device. */
@@ -1626,6 +1661,55 @@ void port_set_vr_scale(int scale) {
         save_mouse_settings();
     }
 }
+
+#ifdef PORT_STUDIO
+/* g64coopdx: the settings of settings.ini that the pause menu's Settings change (g64launcher.h, PORT_SET_). The Graphics,
+   Audio and Controls windows write the same fields. The renderer and the sound read them each frame. */
+static int *setting_field(int which, int *min, int *max) {
+    Settings *st = mouseSettings;
+    *min = 0;
+    *max = 100;
+    switch (which) {
+    case PORT_SET_VSYNC: *max = 1; return &st->vsync;
+    case PORT_SET_MAX_FPS: *max = FPS_LIMIT_MAX; return &st->maxFps;
+    case PORT_SET_RENDER_SCALE: *min = RENDER_SCALE_MIN; *max = RENDER_SCALE_MAX; return &st->renderScale;
+    case PORT_SET_MSAA: *max = 8; return &st->msaa;
+    case PORT_SET_TEX_FILTER: *max = TEXFILTER_NEAREST; return &st->texFilter;
+    case PORT_SET_WIDESCREEN: *max = WIDESCREEN_HORPLUS; return &st->widescreen;
+    case PORT_SET_VOLUME: return &st->volume;
+    case PORT_SET_MUSIC_VOLUME: return &st->musicVolume;
+    case PORT_SET_EFFECTS_VOLUME: return &st->effectsVolume;
+    case PORT_SET_MUTE_UNFOCUSED: *max = 1; return &st->muteUnfocused;
+    case PORT_SET_STICK_DEAD: *max = 50; return &st->stickDead;
+    case PORT_SET_STICK_RANGE: *min = 50; return &st->stickRange;
+    default: return NULL;
+    }
+}
+
+int port_setting(int which) {
+    int min, max, *v = mouseSettings ? setting_field(which, &min, &max) : NULL;
+    return v ? *v : 0;
+}
+
+void port_set_setting(int which, int value) {
+    int min, max, *v = mouseSettings ? setting_field(which, &min, &max) : NULL;
+    if (v == NULL) {
+        return;
+    }
+    /* The frame rate's 0 is no limit; the other values keep to the window's range. */
+    if (which == PORT_SET_MAX_FPS && value != 0) {
+        min = FPS_LIMIT_MIN;
+    }
+    if (which == PORT_SET_MSAA) {
+        value = value >= 8 ? 8 : value >= 4 ? 4 : value >= 2 ? 2 : 0;
+    }
+    *v = value < min ? min : value > max ? max : value;
+    if (which == PORT_SET_VSYNC) {
+        SDL_GL_SetSwapInterval(*v ? 1 : 0);
+    }
+    save_mouse_settings();
+}
+#endif
 
 /* Takes or lets go of the mouse. Whatever the mouse held ends either way. */
 static void hold_mouse(int on) {
@@ -2632,6 +2716,19 @@ static g64_vr_pad vrPad;
 static int vrPadReady;
 /* A snap turn in this game frame: the drawn frames don't blend it from the frame before. The view jumps at once. */
 static int vrSnapCut;
+
+/* g64coopdx: port_game_cut for the online game. port_game_cut keeps the frame before in the game's data, which the
+   online program loads back after each view (src/client/netplay.c): it saw a cut in every frame, and the drawn frames
+   never blended. These values are the window program's own. */
+static int online_cut(void) {
+    static int mode = -1, level = -1, count = -1;
+    int cut = port_game_mode() != mode || port_game_level() != level || port_game_frame_count() < count;
+
+    mode = port_game_mode();
+    level = port_game_level();
+    count = port_game_frame_count();
+    return cut;
+}
 
 /* Once a window frame: the headset's controllers as its frame read them. A press shorter than a game frame stays
    folded in until a game frame takes it. */
@@ -4118,7 +4215,7 @@ menu_again:
                 if (n > 0) {
                     /* The drawn frames blend the last two game frames, as in the Original mode. A correction after a
                        wrong prediction then moves the other gloves over a frame, not at once. */
-                    gfx_interp_record((const GfxTask *)tasks, (int)n, (int)port_game_cut() || vrSnapCut);
+                    gfx_interp_record((const GfxTask *)tasks, (int)n, online_cut() || vrSnapCut);
                     vrSnapCut = 0;
                     if (opt.vrTest || vrTest.xr) {
                         vr_test_after_frame();
@@ -4126,6 +4223,10 @@ menu_again:
                 }
             }
             gfx_interp_set((float)(acc / (port_game_retraces() / 60.0)));
+            /* A test's picture is drawn at a fixed blend (netplay_test_shot_t). */
+            if (netplay_test_shot_waiting()) {
+                gfx_interp_set(netplay_test_shot_t());
+            }
             vrTest.t = (float)(acc / (port_game_retraces() / 60.0));
             if (titleTick++ % 30 == 0) {
                 SDL_SetWindowTitle(window, netplay_status());

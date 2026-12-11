@@ -3191,46 +3191,140 @@ void G64MenuView(const char *const *items, s32 count, s32 selected) {
     G64MenuListView(NULL, items, count, selected, 0);
 }
 
-/* The same pane with another title (in capitals, in the title's font), or with "PAUSED" when title is NULL. A choice
-   whose bit is set in gray can't be picked: it is drawn gray. */
-void G64MenuListView(const char *title, const char *const *items, s32 count, s32 selected, u32 gray) {
-    char line[64];
-    s32 i, y;
-    if (count < 1 || count > 6)
+/* The pane's height in the 320 by 240 picture for count rows: count * 16 + 64 up to 6 rows, as the game's own pause
+   menu grows; a seventh row makes it count * 20 + 44. */
+s32 G64PaneHeight(s32 count) {
+    return count <= 6 ? count * 16 + 64 : count * 20 + 44;
+}
+
+/* The pane's width: 175 for a plain list, 260 for a list with a value on each row. */
+s32 G64PaneWidth(s32 values) {
+    return values ? 260 : 175;
+}
+
+/* Up to 40 characters of a text, in capitals, in the characters that font draws. */
+static char *pane_text(char *out, const char *text, s32 font) {
+    s32 n = 0;
+    for (; text != NULL && *text != 0 && n < VIEW_WIDTH; text++) {
+        char c = *text >= 'a' && *text <= 'z' ? *text - 'a' + 'A' : *text;
+        out[n++] = G64FontDraws(c, font) ? c : ' ';
+    }
+    out[n] = 0;
+    return out;
+}
+
+/* 1 from the pane's draw until PrintOverlay draws tipOverlay2 (G64PaneGroupTake), in the same view draw. It is
+   outside port_ram and the hash. In the online program it is in the game's data, which the load after the view puts
+   back. */
+static s32 paneGroup;
+
+s32 G64PaneGroupTake(void) {
+    s32 was = paneGroup;
+    paneGroup = 0;
+    return was;
+}
+
+/* The pause pane. values is NULL for a plain list (the rows centered), or one value for each row (the label at the
+   left, the value at the right, the wide pane). An empty value leaves its row's right side empty. ramp is 13 for the
+   open pane, 1 to 12 while it opens and 101 to 112 while it closes, as the game's own pause menu (UpdatePause) draws
+   them: the pane grows out of the top left corner in 6 frames and its text comes up in 6 more; on the way out the
+   text goes in 6 frames and the pane shrinks into the bottom right corner. The title is in capitals in the title's
+   font, or "PAUSED" when title is NULL. A row whose bit is set in gray can't be picked: it is drawn gray. */
+void G64PaneView(const char *title, const char *const *labels, const char *const *values, s32 count, s32 selected,
+                 u32 gray, s32 ramp) {
+    char line[VIEW_WIDTH + 1];
+    s32 i, y, height, width, full, part, wide, step, alpha;
+    if (count < 1 || count > 7)
         return;
-    tipOverlay2.x = 160.0f;
-    tipOverlay2.y = 110.0f;
-    tipOverlay2.scaleX = 5600;
-    tipOverlay2.scaleY = (count * 128 + 512) * 4;
+    height = G64PaneHeight(count);
+    width = G64PaneWidth(values != NULL);
+    full = height * 32;
+    part = full / 6;
+    wide = width * 32;
+    step = wide / 6;
     tipOverlay2.alpha = 200;
     tipOverlay2.r = 0;
     tipOverlay2.g = 200;
     tipOverlay2.b = 0;
+    if (ramp >= 1 && ramp <= 6) {
+        tipOverlay2.x = (f32)(26 * ramp);
+        tipOverlay2.y = (f32)(18 * ramp);
+        tipOverlay2.scaleX = step * ramp;
+        tipOverlay2.scaleY = part * ramp;
+        alpha = 0;
+    } else if (ramp >= 107 && ramp <= 111) {
+        s32 j = ramp - 106;
+        tipOverlay2.x = (f32)(160 + 26 * j);
+        tipOverlay2.y = (f32)(110 + 20 * j);
+        tipOverlay2.scaleX = wide - step * j;
+        tipOverlay2.scaleY = full - part * j;
+        alpha = 0;
+    } else if ((ramp >= 7 && ramp <= 13) || (ramp >= 101 && ramp <= 106)) {
+        tipOverlay2.x = 160.0f;
+        tipOverlay2.y = 110.0f;
+        tipOverlay2.scaleX = wide;
+        tipOverlay2.scaleY = full;
+        alpha = ramp <= 12 ? 42 * (ramp - 6) : ramp == 13 ? 252 : 252 - 42 * (ramp - 100);
+    } else {
+        return;
+    }
     AddOverlay(&tipOverlay2);
-    /* The pane is count * 16 + 64 high around 110; the game's own menu has its title 24 below the pane's top. */
-    y = 110 - (count * 16 + 64) / 2 + 24;
+    paneGroup = 1;
+    if (alpha <= 0)
+        return;
+    /* The game's own menu has its title 24 below the pane's top. */
+    y = 110 - height / 2 + 24;
     SetFont(0);
     if (title != NULL) {
-        s32 n = 0;
-        for (; *title != 0 && n < 40; title++) {
-            char c = *title >= 'a' && *title <= 'z' ? *title - 'a' + 'A' : *title;
-            line[n++] = G64FontDraws(c, 0) ? c : ' ';
-        }
-        line[n] = 0;
-        /* The title's font is wide: a longer title than PAUSED is drawn smaller, inside the pane. */
-        NEW_TEXT(160, y, 255, 255, 255, 252, 0.7f, 0.7f, 1, line, 1);
+        /* The title's font is wide: a longer title than PAUSED is drawn smaller, and smaller again where it
+           would be wider than the pane. */
+        f32 size = 0.7f;
+        s32 w;
+        pane_text(line, title, 0);
+        w = GetStringPixelLength(line, size, size);
+        if (w > width - 20)
+            size = size * (f32)(width - 20) / (f32)w;
+        NEW_TEXT(160, y, 255, 255, 255, alpha, size, size, 1, line, 1);
     } else {
-        NEW_TEXT(160, y, 255, 255, 255, 252, 1.0f, 1.0f, 1, pauseString[gameInfo.language], 1);
+        NEW_TEXT(160, y, 255, 255, 255, alpha, 1.0f, 1.0f, 1, pauseString[gameInfo.language], 1);
     }
     SetFont(1);
     y += 30;
     for (i = 0; i < count; i++, y += 20) {
-        f32 size = i == selected ? 1.0f : 0.8f;
-        u8 alpha = i == selected && !(frameCount2 & 4) ? 126 : 252;
+        /* The chosen row is full size and blinks at half the text's alpha; the others are smaller. */
+        u8 a = i == selected && !(frameCount2 & 4) ? alpha / 2 : alpha;
         u8 tone = (gray >> i) & 1 ? 110 : 255;
-        NEW_TEXT(160, y, tone, tone, tone, alpha, size, size, 1, view_string(line, items[i]), 1);
+        if (values == NULL) {
+            f32 size = i == selected ? 1.0f : 0.8f;
+            NEW_TEXT(160, y, tone, tone, tone, a, size, size, 1, pane_text(line, labels[i], 1), 1);
+            continue;
+        }
+        {
+            /* The wide pane: smaller letters, the label at the left and the value round the right quarter. The
+               chosen row's value has a mark on each side, as on the start screen. */
+            f32 size = i == selected ? 0.8f : 0.7f;
+            s32 x = 160 - width / 2 + 12;
+            /* The label starts at the pane's left. It is drawn centered on its own middle: the game places centered
+               text and text from its left at different heights. */
+            pane_text(line, labels[i], 1);
+            NEW_TEXT(x + GetStringPixelLength(line, size, size) / 2, y, tone, tone, tone, a, size, size, 1, line, 1);
+            if (values[i] != NULL && values[i][0] != 0) {
+                s32 mid = 160 + width / 4;
+                NEW_TEXT(mid, y, tone, tone, tone, a, size, size, 1, pane_text(line, values[i], 1), 1);
+                if (i == selected && !((gray >> i) & 1)) {
+                    s32 half = GetStringPixelLength(line, size, size) / 2;
+                    s32 marks = G64FontDraws('<', 1) && G64FontDraws('>', 1);
+                    NEW_TEXT(mid - half - 8, y, 255, 255, 96, alpha, size, size, 1, (char *)(marks ? "<" : "-"), 1);
+                    NEW_TEXT(mid + half + 8, y, 255, 255, 96, alpha, size, size, 1, (char *)(marks ? ">" : "+"), 1);
+                }
+            }
+        }
     }
     SetFont(0);
+}
+
+void G64MenuListView(const char *title, const char *const *items, s32 count, s32 selected, u32 gray) {
+    G64PaneView(title, items, NULL, count, selected, gray, 13);
 }
 
 /* A line of text in the upper middle of the picture, on a pane of the game's as wide as the text: what a level

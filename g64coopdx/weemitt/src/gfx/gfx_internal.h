@@ -183,6 +183,8 @@ typedef struct GfxRectView {
 
 void gfx_interp_record_rect(u32 key, u32 lkey, const float *r, const GfxRectView *view);
 int gfx_interp_draw_rect(u32 key, float *r, const GfxRectView *view, float *z);
+/* g64coopdx: 1 while the rectangles recorded belong to a group that blends as one (G_NOOP 5 in gfx_dl.c). */
+void gfx_interp_rect_group(int on);
 void gfx_interp_viewport(float *scale, float *trans, int recording);
 int gfx_interp_begin_draw(void);
 void gfx_interp_end_draw(void);

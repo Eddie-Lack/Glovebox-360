@@ -580,7 +580,7 @@ def pause_leave(args, work, display):
     """The pause menu's Leave asks once more: No keeps the game, Yes closes the program. The game is the level editor
     (--try-pack): its menu has Invite before Leave."""
     ok = True
-    one = Program(args, work, "three-leave", display, {}, ["--try-pack", "packs/garib-island"])
+    one = Program(args, work, "three-leave", display, {"G64_TEST_MENU_LOG": "1"}, ["--try-pack", "packs/garib-island"])
     env = dict(os.environ, DISPLAY=display)
     try:
         if not check(one.wait_for(r"player 1 of \d+, level 10,", 90, "log") is not None, "the pack's level starts"):
@@ -588,9 +588,11 @@ def pause_leave(args, work, display):
         time.sleep(3)
         subprocess.run(["xdotool", "windowfocus", "--sync", window_of(one.proc.pid, display)], env=env)
         time.sleep(0.5)
-        # Start opens the menu; Up goes round to Leave, the last row, below Invite; A asks; A again answers No (chosen
-        # at first).
-        for key in ["Return", "Up", "c", "c"]:
+        # Start opens the menu, which takes input once its pane has faded in; Up goes round to Leave, the last row,
+        # below Invite; A asks; A again answers No (chosen at first).
+        hold(env, "Return")
+        ok &= check(one.wait_for(r"menu test: the pause menu takes input", 10, "log") is not None, "the pause menu opens")
+        for key in ["Up", "c", "c"]:
             hold(env, key)
         time.sleep(2)
         ok &= check(one.proc.poll() is None, "Leave asks first, and No keeps the game")

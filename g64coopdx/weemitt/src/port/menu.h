@@ -36,6 +36,8 @@ int menu_rebinding(void);
 /* g64coopdx: opens the menu with one of its windows: MENU_WINDOW_ below. */
 enum { MENU_WINDOW_GRAPHICS, MENU_WINDOW_AUDIO, MENU_WINDOW_CONTROLS, MENU_WINDOW_PLAYER };
 void menu_open_window(int which);
+/* g64coopdx: opens the menu with the Controls window on its Keyboard (0) or Controller (1) tab. */
+void menu_open_controls(int tab);
 /* g64coopdx: on (1) while solo runs, the menu offers Leave; menu_take_leave is 1 once after the player chose it. */
 void menu_offer_leave(int on);
 int menu_take_leave(void);

@@ -102,7 +102,8 @@ The log holds no game data. It's safe to send.
 ## Known gaps
 
 - The Esc menu, the Cheats window and the level editor's panel only show in the window
-- The pause menu and the chat show on a flat panel in front of you
+- The pause menu, its `Settings` and the chat show on a flat panel in front of you
+- `KEYBOARD`, `CONTROLLER` and `NAME` in the pause menu's `Settings` open a window that only shows in the window
 - The controllers don't buzz
 - Solo (`NEW GAME`, `CONTINUE`) stays flat. VR works in `LEVEL SELECT`, `CHEATS`, `LOAD PACK` and online games
 

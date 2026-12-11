@@ -1548,8 +1548,10 @@ static void command(u32 op, u32 w0, u32 w1) {
     if (rsp.dry && op != G_MTX && op != G_VTX && op != G_POPMTX && op != G_MOVEWORD && op != G_MOVEMEM
         && op != G_SETTIMG && op != G_LOADBLOCK && op != G_LOADTILE && op != G_LOADTLUT && op != G_SETTILE
         && op != G_SETTILESIZE && op != G_SPRITE2D_BASE && op != G_CULLDL && op != G_SETOTHERMODE_H
-        && op != G_SETOTHERMODE_L && op != G_SETOTHERMODE && op != G_SETPRIMDEPTH) {
-        /* The rectangles need the cycle type, the depth source and the primitive depth. */
+        && op != G_SETOTHERMODE_L && op != G_SETOTHERMODE && op != G_SETPRIMDEPTH
+        && !(op == 0xC0 && (w0 & 0xFFFFFF) == 5)) {
+        /* The rectangles need the cycle type, the depth source and the primitive depth. g64coopdx: and the marks of a
+           group of rectangles (G_NOOP 5, below). */
         return;
     }
 
@@ -1750,6 +1752,10 @@ static void command(u32 op, u32 w0, u32 w1) {
                     rsp.outline = 0;
                     gfx_render_outline_end();
                 }
+            } else if ((w0 & 0xFFFFFF) == 5) {
+                /* 5: the rectangles that follow, up to a second word of 0, are a group that blends as one between
+                   game frames (the online pause menu's pane, src/game/overlay.c). */
+                gfx_interp_rect_group(w1 != 0);
             } else if ((w1 >> 24) == 0x67) {
                 rsp.tinted = (w1 & 0xFFFFFF) != 0;
                 rsp.tint[0] = ((w1 >> 16) & 0xFF) / 255.0f;
@@ -1893,6 +1899,7 @@ void gfx_dl_begin_frame(void) {
     rsp.tinted = 0;
     rsp.texPairs = 0;
     rsp.outline = 0;
+    gfx_interp_rect_group(0);
     memset(rsp.lights, 0, sizeof(rsp.lights));
     for (i = 0; i < 8; i++) {
         rsp.lights[i].z = 1.0f;

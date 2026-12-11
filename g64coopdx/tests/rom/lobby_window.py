@@ -26,7 +26,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cheats_window
 import startscreen
-from cheats_window import clean_end, press, wait_level, window_of
+from cheats_window import clean_end, open_pause, press, wait_level, window_of
 from startscreen import Program, check
 
 
@@ -66,15 +66,16 @@ def back_to_lobby(args, work, display):
         ok &= check(wait_level(host, 0, 60) and wait_level(joiner, 0, 60) and wait_level(direct, 0, 60),
                     "all three play in the hub")
         time.sleep(3)
-        # The joiner's menu has no Back to the lobby: from Resume, up goes round to Leave, the last row. Up again goes
-        # past Level select, which is gray for the joiner, to Back to the hub.
-        press(display, joiner, "Return", "Up", "Up")
+        # The joiner's menu has no Back to the lobby: from Resume, up goes round to Leave, the last row. Up again
+        # reaches Settings, and once more goes past Level select, which is gray for the joiner, to Back to the hub.
+        open_pause(display, joiner, "Up", "Up", "Up")
         ok &= check(joiner.wait_for(r"menu test: the pause menu is at Leave the online game\n(.|\n)*"
+                                    r"menu test: the pause menu is at Settings\n(.|\n)*"
                                     r"menu test: the pause menu is at Back to the hub\n", 10, "log") is not None,
                     "the joiner's pause menu has no Back to the lobby")
         press(display, joiner, "x")
-        # The host: Start, down four times to Back to the lobby, A asks, and A again answers No (chosen at first).
-        press(display, host, "Return", "Down", "Down", "Down", "Down")
+        # The host: Start, down five times to Back to the lobby, A asks, and A again answers No (chosen at first).
+        open_pause(display, host, "Down", "Down", "Down", "Down", "Down")
         ok &= check(host.wait_for(r"menu test: the pause menu is at Back to the lobby\n", 10, "log") is not None,
                     "the host's pause menu has Back to the lobby")
         press(display, host, "c")

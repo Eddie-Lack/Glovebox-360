@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow lobbywindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -774,6 +774,13 @@ cheatswindow: client server
 # their waiting pages, and the host starts a new game in another level; Linux, under Xvfb (needs the ROM and xdotool).
 lobbywindow: client server
 	python3 tests/rom/lobby_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
+# The pause menu in the window (tests/rom/pause_window.py): its fade in and out against the game's own, the game's
+# memory and hash unchanged by it, A ignored while it fades in, and Settings in it: its sections and rows with the
+# keys and the mouse, each change in options.txt or settings.ini at once, the Controls window and the controller's B
+# that closes it, and no Settings in the Esc bar during a game; Linux, under Xvfb (needs the ROM and xdotool).
+pausewindow: client
+	python3 tests/rom/pause_window.py --exe weemitt/build/studio64/weemitt-studio
 
 # The VR view without a headset (--vr-test, docs/vr.md): two eyes side by side, their small shift, the picture that
 # follows the test head and stays when only the built view turns, and the same hash as without VR; Linux, under Xvfb

@@ -454,13 +454,46 @@ void input_groups(bool pad, bool joy = false) {
     }
 }
 
+static int controlsTab = -1;
+
+#ifdef PORT_STUDIO
+static bool menu_online();
+#endif
+/* g64coopdx: moves the window being built back inside the window's picture, below the bar, where it lies partly
+   outside it. The pause menu opens the Controls and Player windows at fixed points, which a small window may not
+   hold. */
+static void keep_on_screen() {
+    ImVec2 d = ImGui::GetIO().DisplaySize, p = ImGui::GetWindowPos(), s = ImGui::GetWindowSize();
+    float x = p.x + s.x > d.x ? d.x - s.x : p.x, y = p.y + s.y > d.y ? d.y - s.y : p.y;
+    float top = ImGui::GetFrameHeight();
+    x = x < 0.0f ? 0.0f : x;
+    y = y < top ? top : y;
+    if (x != p.x || y != p.y) {
+        ImGui::SetWindowPos(ImVec2(x, y));
+    }
+}
+
+/* g64coopdx: 1 in a game, where the pause menu's Settings hold the stick's settings. */
+static bool controls_in_pause_menu() {
+#ifdef PORT_STUDIO
+    return menu_online();
+#else
+    return false;
+#endif
+}
+
 void controls_window() {
     if (!ImGui::Begin("Controls", &win.controls, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
     }
+    keep_on_screen();
     if (ImGui::BeginTabBar("controls_tabs")) {
-        if (ImGui::BeginTabItem("Keyboard")) {
+        /* g64coopdx: the pause menu's KEYBOARD and CONTROLLER rows open the window on their tab, once
+           (menu_open_controls). */
+        bool pickKeys = controlsTab == 0, pickPad = controlsTab == 1;
+        controlsTab = -1;
+        if (ImGui::BeginTabItem("Keyboard", NULL, pickKeys ? ImGuiTabItemFlags_SetSelected : 0)) {
             ImGui::TextUnformatted("Each input has two keys.");
             if (ImGui::Button("Reset to defaults")) {
                 settings_default_keys(cfg);
@@ -472,7 +505,7 @@ void controls_window() {
         }
         /* WEEMITT_MENU_TAB=controller (test option) opens the window on this tab. */
         const char *tab = getenv("WEEMITT_MENU_TAB");
-        bool pick = testFrames >= 0 && frameCount == testFrames && tab && !strcmp(tab, "controller");
+        bool pick = (testFrames >= 0 && frameCount == testFrames && tab && !strcmp(tab, "controller")) || pickPad;
 
         if (ImGui::BeginTabItem("Controller", NULL, pick ? ImGuiTabItemFlags_SetSelected : 0)) {
             char devName[128];
@@ -495,21 +528,24 @@ void controls_window() {
                 rebindInput = -1;
                 settingsDirty = true;
             }
-            ImGui::SeparatorText(joy ? "Stick (axes 0 and 1)" : "Left stick");
-            ImGui::SetNextItemWidth(200.0f);
-            if (ImGui::SliderInt("Dead zone", &cfg->stickDead, 0, 50, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
-                settingsDirty = true;
-            }
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("How far the stick must move before the glove moves.");
-            }
-            ImGui::SetNextItemWidth(200.0f);
-            if (ImGui::SliderInt("Full tilt at", &cfg->stickRange, 50, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
-                settingsDirty = true;
-            }
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("How far the stick must move to reach the N64 stick's full range.\n"
-                                  "Lower it if your stick does not reach the rim.");
+            /* g64coopdx: in a game the pause menu's Controls section has DEAD ZONE and FULL TILT AT. */
+            if (!controls_in_pause_menu()) {
+                ImGui::SeparatorText(joy ? "Stick (axes 0 and 1)" : "Left stick");
+                ImGui::SetNextItemWidth(200.0f);
+                if (ImGui::SliderInt("Dead zone", &cfg->stickDead, 0, 50, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
+                    settingsDirty = true;
+                }
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("How far the stick must move before the glove moves.");
+                }
+                ImGui::SetNextItemWidth(200.0f);
+                if (ImGui::SliderInt("Full tilt at", &cfg->stickRange, 50, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
+                    settingsDirty = true;
+                }
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("How far the stick must move to reach the N64 stick's full range.\n"
+                                      "Lower it if your stick does not reach the rim.");
+                }
             }
             input_groups(true, joy);
             ImGui::EndTabItem();
@@ -2481,9 +2517,9 @@ static int name_filter(ImGuiInputTextCallbackData *data) {
     return data->EventChar < 128 && G64TitleDrawable((char)data->EventChar) ? 0 : 1;
 }
 
-/* g64coopdx: the player's own choices, also during a game: the start screen's OPTIONS (g64launcher.h) and the free
-   camera. Each change is saved at once. Online, a new color or model goes to every machine through the host
-   (session.h, profile), and a new name with the list of players. The free camera is online only. */
+/* g64coopdx: the player's own choices. On the start screen and in solo it holds the mouse's sensitivity. In a game
+   the pause menu's Settings hold every choice (g64settings.h), and the window holds only the name: the pause menu's
+   NAME row opens it. A new name goes to every machine with the list of players. */
 static void player_window() {
     static char name[17]; /* G64_NAME_MAX (session.h) and its end */
     static bool nameShown;
@@ -2492,85 +2528,8 @@ static void player_window() {
         ImGui::End();
         return;
     }
+    keep_on_screen();
     if (menu_online()) {
-        bool on = port_free_camera() != 0, invert = port_invert_y() != 0;
-        if (ImGui::Checkbox("Free camera", &on)) {
-            port_set_free_camera(on);
-        }
-        if (ImGui::Checkbox("Invert Y", &invert)) {
-            port_set_invert_y(invert);
-        }
-    }
-    int sens = port_mouse_sensitivity();
-    ImGui::SetNextItemWidth(160.0f);
-    if (ImGui::SliderInt("Mouse sensitivity", &sens, 1, 40)) {
-        port_set_mouse_sensitivity(sens);
-    }
-    if (menu_online()) {
-        ImGui::Separator();
-        static const char *const kindLabel[2] = {"Glove model", "Ball model"};
-        for (int kind = G64_MODEL_GLOVE; kind <= G64_MODEL_BALL; kind++) {
-            int now = g64_model(kind);
-            ImGui::SetNextItemWidth(160.0f);
-            if (ImGui::BeginCombo(kindLabel[kind], G64ModelLabel(kind, now))) {
-                for (int i = 0; i < G64ModelCount(kind); i++) {
-                    if (ImGui::Selectable(G64ModelLabel(kind, i), i == now)) {
-                        g64_set_model(kind, i);
-                    }
-                }
-                ImGui::EndCombo();
-            }
-        }
-        int pal = g64_palette();
-        ImGui::SetNextItemWidth(160.0f);
-        if (ImGui::BeginCombo("Colors", g64_palette_name(pal))) {
-            for (int i = 0; i <= g64_palette_count(); i++) {
-                if (ImGui::Selectable(g64_palette_name(i), i == pal)) {
-                    g64_set_palette(i);
-                }
-            }
-            ImGui::EndCombo();
-        }
-        if (g64_palette() == g64_palette_count()) {
-            static const char *const colorLabel[2] = {"Glove color", "Ball color"};
-            /* The colors of the start screen's list, by their names. */
-            for (int kind = G64_MODEL_GLOVE; kind <= G64_MODEL_BALL; kind++) {
-                int now = g64_shade_of(g64_custom_color(kind));
-                ImGui::SetNextItemWidth(160.0f);
-                if (ImGui::BeginCombo(colorLabel[kind], g64_shade_name(now))) {
-                    for (int i = 0; i < g64_shade_count(); i++) {
-                        if (ImGui::Selectable(g64_shade_name(i), i == now)) {
-                            g64_set_custom_color(kind, g64_shade_rgb(i));
-                        }
-                    }
-                    ImGui::EndCombo();
-                }
-            }
-        }
-        ImGui::Separator();
-        bool tags = netplay_name_tags() != 0;
-        if (ImGui::Checkbox("Name tags", &tags)) {
-            g64_set_name_tags(tags);
-        }
-        /* The basketball mode's scorebug on this machine: the styles' numbers in netplay_set_scorebug, in the
-           list's order. */
-        static const int bugStyle[5] = {1, 2, 3, 4, 0};
-        static const char *const bugLabel[5] = {"Corner", "Bar", "Arcade", "Retro", "Off"};
-        int bug = netplay_scorebug(), bugAt = 0;
-        for (int i = 0; i < 5; i++) {
-            if (bugStyle[i] == bug) {
-                bugAt = i;
-            }
-        }
-        ImGui::SetNextItemWidth(160.0f);
-        if (ImGui::BeginCombo("Scorebug", bugLabel[bugAt])) {
-            for (int i = 0; i < 5; i++) {
-                if (ImGui::Selectable(bugLabel[i], i == bugAt)) {
-                    g64_set_scorebug(bugStyle[i]);
-                }
-            }
-            ImGui::EndCombo();
-        }
         /* The name is taken when its field lets go of the keyboard. */
         if (!nameShown) {
             snprintf(name, sizeof(name), "%s", netplay_name());
@@ -2580,6 +2539,12 @@ static void player_window() {
         ImGui::InputText("Name", name, sizeof(name), ImGuiInputTextFlags_CallbackCharFilter, name_filter);
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             g64_set_player_name(name);
+        }
+    } else {
+        int sens = port_mouse_sensitivity();
+        ImGui::SetNextItemWidth(160.0f);
+        if (ImGui::SliderInt("Mouse sensitivity", &sens, 1, 40)) {
+            port_set_mouse_sensitivity(sens);
         }
     }
     ImGui::End();
@@ -2601,7 +2566,21 @@ void menu_bar() {
     if (!ImGui::BeginMainMenuBar()) {
         return;
     }
-    if (ImGui::BeginMenu("Settings")) {
+    /* g64coopdx: in a game the settings are in the pause menu's Settings (netplay.c), and the windows it opens. The
+       start screen and solo keep this menu: they have no such pause menu. Nor has a game that failed for this
+       player: its pause menu is gone until the player leaves. */
+    bool settingsMenu = !menu_online();
+#ifdef PORT_STUDIO
+    settingsMenu = settingsMenu || netplay_failed();
+#endif
+    {
+        static int told = -1;
+        if (getenv("G64_TEST_MENU_LOG") && told != (int)settingsMenu) {
+            told = settingsMenu;
+            plog_printf("menu test: the Esc bar has Settings: %s", settingsMenu ? "yes" : "no");
+        }
+    }
+    if (settingsMenu && ImGui::BeginMenu("Settings")) {
         ImGui::MenuItem("Graphics", NULL, &win.graphics);
         ImGui::MenuItem("Audio", NULL, &win.audio);
         ImGui::MenuItem("Controls", NULL, &win.controls);
@@ -3087,6 +3066,11 @@ void menu_open_window(int which) {
     win.player = which == MENU_WINDOW_PLAYER;
 }
 
+void menu_open_controls(int tab) {
+    menu_open_window(MENU_WINDOW_CONTROLS);
+    controlsTab = tab == 1 ? 1 : 0;
+}
+
 void menu_offer_leave(int on) {
     soloOffer = on != 0;
     soloLeave = false;
@@ -3161,7 +3145,8 @@ void menu_draw(SDL_Window *window) {
         plog_printf("menu test: the log window shows the latest lines");
     }
 #ifdef PORT_STUDIO
-    bool tags = menu_online() && netplay_name_tags() && !netplay_failed();
+    /* The name tags wait while the pause menu's pane shows: the pane is over the picture. */
+    bool tags = menu_online() && netplay_name_tags() && !netplay_failed() && !netplay_pause_shown();
     bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed();
     bool forge = menu_online() && (netplay_forge_active() || netplay_forge_waiting()) && !netplay_failed();
     if (!forge) {

@@ -15,6 +15,7 @@
 #include "../../../src/client/packdir.h"
 #include "../../../src/client/packopts.h"
 #include "u8file.h"
+#include "log.h"
 #include "../gfx/gfx.h"
 extern "C" {
 #include "../../../src/client/soundout.h"
@@ -359,9 +360,9 @@ void g64_set_custom_color(int kind, unsigned rgb) {
     save_colors();
     apply_colors();
 }
-/* Writes this machine's own choices, the name tags and the scorebug, into options.txt. Only they change: during a
-   game the host's choices in this program may not be the ones saved. */
-static void save_own_options(void) {
+/* Writes this machine's own choices, the name tags and the scorebug, into options.txt, and with withDelay the input
+   delay too. Only they change: during a game the host's choices in this program may not be the ones saved. */
+static void save_own_options(int withDelay) {
     char path[1024], rest[2048] = "";
     int v[OPTION_NUMBERS] = {netplay_input_delay(), 0, 0, 0, 0, 0, 1, 1};
     FILE *f;
@@ -376,6 +377,8 @@ static void save_own_options(void) {
     } else {
         snprintf(rest, sizeof rest, "\n\n");
     }
+    if (withDelay)
+        v[0] = netplay_input_delay();
     v[6] = netplay_name_tags();
     v[7] = netplay_scorebug();
     f = u8_fopen(path, "w");
@@ -387,12 +390,12 @@ static void save_own_options(void) {
 
 void g64_set_name_tags(int on) {
     netplay_set_name_tags(on);
-    save_own_options();
+    save_own_options(0);
 }
 
 void g64_set_scorebug(int style) {
     netplay_set_scorebug(style);
-    save_own_options();
+    save_own_options(0);
 }
 void g64_set_player_name(const char *name) {
     netplay_set_name(name);
@@ -747,7 +750,368 @@ enum {
     R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
     R_CONTINUE, R_NEW_GAME, R_LEVEL_SELECT, R_CHEATS, R_LOAD_PAGE, R_FILE, R_PLAY_LEVEL, R_LOAD_PACK,
     R_MOD_PICK, R_MOD_OPTION, R_MOD_CHOOSE, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO, R_PACK_LEVEL,
+    /* The settings that only the pause menu shows (g64settings.h). */
+    R_SCOREBUG, R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN, R_VOLUME,
+    R_MUSIC_VOLUME, R_EFFECTS_VOLUME, R_MENU_MUSIC, R_MUTE_UNFOCUSED, R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD,
+    R_STICK_RANGE,
 };
+
+/* The settings' rows that the start screen and the pause menu share (g64settings.h). Each row is built in one place,
+   and each change is made in one place: g64_setting_change. */
+static_assert(G64_SETTING_OFF == G64_TITLE_OFF && G64_SETTING_ARROWS == G64_TITLE_ARROWS &&
+                  G64_SETTING_TEXT == G64_TITLE_TEXT,
+              "the settings' flags are the start screen's");
+static void save_own_options(int withDelay);
+
+const char *g64_settings_label(int section) {
+    static const char *const names[G64_SETTINGS_SECTIONS] = {"Graphics", "Audio", "Controls", "Player"};
+    return section >= 0 && section < G64_SETTINGS_SECTIONS ? names[section] : "";
+}
+
+/* The frame rate limit's steps, with 0 for no limit after the last. */
+static const int fpsSteps[] = {30, 60, 120, 144, 240, 0};
+#define FPS_STEPS ((int)(sizeof fpsSteps / sizeof fpsSteps[0]))
+/* The basketball scorebug's styles in the list's order (netplay_set_scorebug's numbers), as the Player window has them. */
+static const int bugStyles[5] = {1, 2, 3, 4, 0};
+static const char *const bugNames[5] = {"CORNER", "BAR", "ARCADE", "RETRO", "OFF"};
+static int bug_index(void) {
+    int i;
+    for (i = 0; i < 5; i++)
+        if (bugStyles[i] == netplay_scorebug())
+            return i;
+    return 0;
+}
+/* The anti-aliasing levels that this GPU can draw. */
+static const int msaaLevels[] = {0, 2, 4, 8};
+static int msaa_usable(int i) {
+    return msaaLevels[i] == 0 || msaaLevels[i] <= gfx_max_samples();
+}
+
+/* One row of a list, by its R_ number. Returns 0 when the row isn't shown now. */
+static int setting_row(int list, int id, G64SettingRow *r) {
+    char *v = r->value;
+    size_t n = sizeof r->value;
+    r->id = id;
+    r->flags = G64_SETTING_ARROWS;
+    v[0] = 0;
+    switch (id) {
+    case R_NAME:
+        r->label = "NAME";
+        if (list == G64_SETTINGS_TITLE_PLAYER) {
+            snprintf(v, n, "%s", nameText);
+            r->flags = G64_SETTING_TEXT;
+        } else {
+            /* With no name chosen, the name that the other players see. */
+            snprintf(v, n, "%s", netplay_name()[0] ? netplay_name() : netplay_display_name(netplay_me()));
+            r->flags = G64_SETTING_WINDOW;
+        }
+        return 1;
+    case R_GLOVE_MODEL:
+        r->label = "GLOVE MODEL";
+        snprintf(v, n, "%s", G64ModelLabel(G64_MODEL_GLOVE, model_of(G64_MODEL_GLOVE)));
+        /* The palette that fixes the model leaves no choice. */
+        if (choice < CUSTOM && palettes[choice].model != NULL)
+            r->flags = G64_SETTING_OFF;
+        return 1;
+    case R_BALL_MODEL:
+        r->label = "BALL MODEL";
+        snprintf(v, n, "%s", G64ModelLabel(G64_MODEL_BALL, model_of(G64_MODEL_BALL)));
+        return 1;
+    case R_COLORS:
+        r->label = "COLORS";
+        snprintf(v, n, "%s", choice == CUSTOM ? "CUSTOM" : palettes[choice].name);
+        return 1;
+    case R_GLOVE:
+    case R_BALL: {
+        int s = shade_of(custom[id == R_GLOVE ? 0 : 1]);
+        if (choice != CUSTOM)
+            return 0;
+        r->label = id == R_GLOVE ? "GLOVE COLOR" : "BALL COLOR";
+        snprintf(v, n, "%s", s >= 0 ? shades[s].name : "SAVED");
+        return 1;
+    }
+    case R_DELAY:
+        r->label = "INPUT DELAY";
+        snprintf(v, n, "%d", netplay_input_delay());
+        return 1;
+    case R_SENSITIVITY:
+        r->label = "SENSITIVITY";
+        snprintf(v, n, "%d", port_mouse_sensitivity());
+        return 1;
+    case R_FREE_CAMERA:
+        r->label = "FREE CAMERA";
+        snprintf(v, n, "%s", port_free_camera() ? "YES" : "NO");
+        return 1;
+    case R_INVERT_Y:
+        r->label = "INVERT Y";
+        snprintf(v, n, "%s", port_invert_y() ? "YES" : "NO");
+        return 1;
+    case R_VR:
+        /* VR in a headset (docs/vr.md): on, each game starts it, as --vr does. */
+        r->label = "VR";
+        snprintf(v, n, "%s", port_vr() ? "YES" : "NO");
+        return 1;
+    case R_VR_TURN:
+        r->label = "VR TURN";
+        snprintf(v, n, "%s", port_vr_turn() ? "SMOOTH" : "SNAP");
+        return 1;
+    case R_VR_SCALE:
+        r->label = "VR SCALE";
+        snprintf(v, n, "%s", port_vr_scale() == 0 ? "SMALL" : port_vr_scale() == 2 ? "TALL" : "HUMAN");
+        return 1;
+    case R_TAGS:
+        r->label = "NAME TAGS";
+        snprintf(v, n, "%s", netplay_name_tags() ? "YES" : "NO");
+        return 1;
+    case R_SCOREBUG:
+        r->label = "SCOREBUG";
+        snprintf(v, n, "%s", bugNames[bug_index()]);
+        return 1;
+    case R_FULLSCREEN:
+        r->label = "FULL SCREEN";
+        snprintf(v, n, "%s", port_fullscreen() ? "YES" : "NO");
+        return 1;
+    case R_VSYNC:
+        r->label = "VSYNC";
+        snprintf(v, n, "%s", port_setting(PORT_SET_VSYNC) ? "YES" : "NO");
+        return 1;
+    case R_MAX_FPS:
+        r->label = "FRAME RATE LIMIT";
+        if (port_setting(PORT_SET_MAX_FPS) > 0)
+            snprintf(v, n, "%d", port_setting(PORT_SET_MAX_FPS));
+        else
+            snprintf(v, n, "UNLIMITED");
+        return 1;
+    case R_RENDER_SCALE:
+        r->label = "RESOLUTION SCALE";
+        snprintf(v, n, "%d", port_setting(PORT_SET_RENDER_SCALE));
+        return 1;
+    case R_MSAA:
+        r->label = "ANTI-ALIASING";
+        if (port_setting(PORT_SET_MSAA) > 0)
+            snprintf(v, n, "%dX", port_setting(PORT_SET_MSAA));
+        else
+            snprintf(v, n, "OFF");
+        return 1;
+    case R_TEX_FILTER: {
+        static const char *const names[3] = {"N64", "BILINEAR", "NEAREST"};
+        int f = port_setting(PORT_SET_TEX_FILTER);
+        r->label = "TEXTURE FILTERING";
+        snprintf(v, n, "%s", names[f >= 0 && f < 3 ? f : 0]);
+        return 1;
+    }
+    case R_WIDESCREEN: {
+        static const char *const names[3] = {"OFF", "STRETCH", "EXTEND VIEW"};
+        int w = port_setting(PORT_SET_WIDESCREEN);
+        r->label = "WIDESCREEN";
+        snprintf(v, n, "%s", names[w >= 0 && w < 3 ? w : 0]);
+        return 1;
+    }
+    case R_VOLUME:
+    case R_MUSIC_VOLUME:
+    case R_EFFECTS_VOLUME:
+        r->label = id == R_VOLUME ? "MASTER VOLUME" : id == R_MUSIC_VOLUME ? "MUSIC VOLUME" : "EFFECTS VOLUME";
+        snprintf(v, n, "%d", port_setting(id == R_VOLUME         ? PORT_SET_VOLUME
+                                          : id == R_MUSIC_VOLUME ? PORT_SET_MUSIC_VOLUME
+                                                                 : PORT_SET_EFFECTS_VOLUME));
+        return 1;
+    case R_MENU_MUSIC:
+        r->label = "MENU MUSIC";
+        snprintf(v, n, "%s", port_menu_music() == 2 ? "OFF" : "ORIGINAL");
+        return 1;
+    case R_MUTE_UNFOCUSED:
+        r->label = "MUTE UNFOCUSED";
+        snprintf(v, n, "%s", port_setting(PORT_SET_MUTE_UNFOCUSED) ? "YES" : "NO");
+        return 1;
+    case R_KEYBOARD:
+    case R_CONTROLLER:
+        r->label = id == R_KEYBOARD ? "KEYBOARD" : "CONTROLLER";
+        r->flags = G64_SETTING_WINDOW;
+        return 1;
+    case R_STICK_DEAD:
+        r->label = "DEAD ZONE";
+        snprintf(v, n, "%d", port_setting(PORT_SET_STICK_DEAD));
+        return 1;
+    case R_STICK_RANGE:
+        r->label = "FULL TILT AT";
+        snprintf(v, n, "%d", port_setting(PORT_SET_STICK_RANGE));
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+int g64_settings_rows(int list, G64SettingRow *rows, int max) {
+    static const int graphics[] = {R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN};
+    static const int audio[] = {R_VOLUME, R_MUSIC_VOLUME, R_EFFECTS_VOLUME, R_MENU_MUSIC, R_MUTE_UNFOCUSED};
+    static const int controls[] = {R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD, R_STICK_RANGE};
+    static const int player[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL,
+                                 R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS, R_SCOREBUG};
+    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
+    static const int titleCamera[] = {R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE};
+    static const int titleOnline[] = {R_DELAY, R_TAGS};
+    static const struct {
+        const int *ids;
+        int count;
+    } lists[] = {
+        {graphics, 7}, {audio, 5}, {controls, 4}, {player, 11}, {titlePlayer, 6}, {titleCamera, 6}, {titleOnline, 2},
+    };
+    int i, n = 0;
+    if (list < 0 || list >= (int)(sizeof lists / sizeof lists[0]))
+        return 0;
+    if (!colorsLoaded)
+        read_colors();
+    for (i = 0; i < lists[list].count && n < max; i++)
+        if (setting_row(list, lists[list].ids[i], &rows[n]))
+            n++;
+    return n;
+}
+
+/* A number that steps by step between min and max, from a value that may lie between the steps. */
+static int step_number(int value, int change, int step, int min, int max) {
+    int v = change > 0 ? (value / step + 1) * step : ((value + step - 1) / step - 1) * step;
+    return v < min ? min : v > max ? max : v;
+}
+
+void g64_setting_change(int id, int change) {
+    if (!colorsLoaded)
+        read_colors();
+    change = change < 0 ? -1 : 1;
+    switch (id) {
+    case R_COLORS:
+        choice = (choice + change + CUSTOM + 1) % (CUSTOM + 1);
+        apply_colors();
+        save_colors();
+        break;
+    case R_GLOVE_MODEL:
+    case R_BALL_MODEL: {
+        int kind = id == R_GLOVE_MODEL ? G64_MODEL_GLOVE : G64_MODEL_BALL, n = G64ModelCount(kind);
+        if (kind == G64_MODEL_GLOVE && choice < CUSTOM && palettes[choice].model != NULL)
+            break;
+        models[kind] = (model_of(kind) + change + n) % n;
+        apply_colors();
+        save_colors();
+        break;
+    }
+    case R_GLOVE:
+    case R_BALL:
+        step_shade(&custom[id == R_GLOVE ? 0 : 1], change);
+        apply_colors();
+        save_colors();
+        break;
+    case R_DELAY: {
+        int d = netplay_input_delay() + change;
+        netplay_set_input_delay(d < 0 ? 0 : d > 8 ? 8 : d);
+        save_own_options(1);
+        break;
+    }
+    case R_SENSITIVITY:
+        port_set_mouse_sensitivity(port_mouse_sensitivity() + change);
+        break;
+    case R_FREE_CAMERA:
+        port_set_free_camera(!port_free_camera());
+        break;
+    case R_INVERT_Y:
+        port_set_invert_y(!port_invert_y());
+        break;
+    case R_VR:
+        port_set_vr(!port_vr());
+        break;
+    case R_VR_TURN:
+        port_set_vr_turn(!port_vr_turn());
+        break;
+    case R_VR_SCALE:
+        port_set_vr_scale((port_vr_scale() + change + 3) % 3);
+        break;
+    case R_TAGS:
+        g64_set_name_tags(!netplay_name_tags());
+        break;
+    case R_SCOREBUG:
+        g64_set_scorebug(bugStyles[(bug_index() + change + 5) % 5]);
+        break;
+    case R_FULLSCREEN:
+        port_set_fullscreen(!port_fullscreen());
+        break;
+    case R_VSYNC:
+        port_set_setting(PORT_SET_VSYNC, !port_setting(PORT_SET_VSYNC));
+        break;
+    case R_MAX_FPS: {
+        /* A value between the steps goes to the next step up, or down. No limit is past the last step. */
+        int now = port_setting(PORT_SET_MAX_FPS), i, at = FPS_STEPS - 1;
+        for (i = 0; i < FPS_STEPS - 1; i++)
+            if (now > 0 && fpsSteps[i] >= now) {
+                at = i;
+                break;
+            }
+        if (change > 0 && (at == FPS_STEPS - 1 || fpsSteps[at] == now))
+            at++;
+        else if (change < 0)
+            at--;
+        at = at < 0 ? 0 : at >= FPS_STEPS ? FPS_STEPS - 1 : at;
+        port_set_setting(PORT_SET_MAX_FPS, fpsSteps[at]);
+        break;
+    }
+    case R_RENDER_SCALE:
+        port_set_setting(PORT_SET_RENDER_SCALE,
+                         step_number(port_setting(PORT_SET_RENDER_SCALE), change, 25, RENDER_SCALE_MIN, RENDER_SCALE_MAX));
+        break;
+    case R_MSAA: {
+        int now = port_setting(PORT_SET_MSAA), i, at = 0, k;
+        for (i = 0; i < 4; i++)
+            if (msaaLevels[i] == now)
+                at = i;
+        /* Round the levels, past those this GPU can't draw. */
+        for (k = 0; k < 4; k++) {
+            at = (at + change + 4) % 4;
+            if (msaa_usable(at))
+                break;
+        }
+        port_set_setting(PORT_SET_MSAA, msaaLevels[at]);
+        break;
+    }
+    case R_TEX_FILTER:
+        port_set_setting(PORT_SET_TEX_FILTER, (port_setting(PORT_SET_TEX_FILTER) + change + 3) % 3);
+        break;
+    case R_WIDESCREEN:
+        port_set_setting(PORT_SET_WIDESCREEN, (port_setting(PORT_SET_WIDESCREEN) + change + 3) % 3);
+        break;
+    case R_VOLUME:
+    case R_MUSIC_VOLUME:
+    case R_EFFECTS_VOLUME: {
+        int which = id == R_VOLUME ? PORT_SET_VOLUME : id == R_MUSIC_VOLUME ? PORT_SET_MUSIC_VOLUME : PORT_SET_EFFECTS_VOLUME;
+        port_set_setting(which, step_number(port_setting(which), change, 10, 0, 100));
+        break;
+    }
+    case R_MENU_MUSIC:
+        port_set_menu_music(port_menu_music() == 2 ? 1 : 2);
+        break;
+    case R_MUTE_UNFOCUSED:
+        port_set_setting(PORT_SET_MUTE_UNFOCUSED, !port_setting(PORT_SET_MUTE_UNFOCUSED));
+        break;
+    case R_STICK_DEAD:
+        port_set_setting(PORT_SET_STICK_DEAD, step_number(port_setting(PORT_SET_STICK_DEAD), change, 5, 0, 50));
+        break;
+    case R_STICK_RANGE:
+        port_set_setting(PORT_SET_STICK_RANGE, step_number(port_setting(PORT_SET_STICK_RANGE), change, 5, 50, 100));
+        break;
+    default:
+        break;
+    }
+}
+
+void g64_setting_open(int id) {
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: window %s", id == R_NAME ? "Player" : "Controls");
+    if (id == R_NAME)
+        menu_open_window(MENU_WINDOW_PLAYER);
+    else if (id == R_KEYBOARD || id == R_CONTROLLER)
+        menu_open_controls(id == R_KEYBOARD ? 0 : 1);
+}
+
+/* Whether the row is one that g64_setting_change changes. */
+static int setting_owned(int id) {
+    return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_STICK_RANGE);
+}
 
 /* The pack's levels (PAGE_PACK_LEVELS): the page they were opened from, PAGE_MOD or PAGE_LOAD. */
 static int packLevelsFrom = PAGE_MOD;
@@ -1476,43 +1840,20 @@ static int build_once(launcher *L, int adjust) {
             }
             break;
         }
-        case PAGE_PLAYER: {
-            int own = choice == CUSTOM;
-            int fixed = choice < CUSTOM && palettes[choice].model != NULL;
-            int g = shade_of(custom[0]), b = shade_of(custom[1]);
-            G64TitlePage("PLAYER");
-            add_row(R_NAME, "NAME", nameText, G64_TITLE_TEXT);
-            add_row(R_GLOVE_MODEL, "GLOVE MODEL", G64ModelLabel(G64_MODEL_GLOVE, model_of(G64_MODEL_GLOVE)),
-                    fixed ? G64_TITLE_OFF : G64_TITLE_ARROWS);
-            add_row(R_BALL_MODEL, "BALL MODEL", G64ModelLabel(G64_MODEL_BALL, model_of(G64_MODEL_BALL)), G64_TITLE_ARROWS);
-            add_row(R_COLORS, "COLORS", own ? "CUSTOM" : palettes[choice].name, G64_TITLE_ARROWS);
-            if (own) {
-                add_row(R_GLOVE, "GLOVE COLOR", g >= 0 ? shades[g].name : "SAVED", G64_TITLE_ARROWS);
-                add_row(R_BALL, "BALL COLOR", b >= 0 ? shades[b].name : "SAVED", G64_TITLE_ARROWS);
-            }
-            player_panels();
-            break;
-        }
-        case PAGE_CAMERA: {
-            char m[8];
-            snprintf(m, sizeof m, "%d", port_mouse_sensitivity());
-            G64TitlePage("CAMERA");
-            add_row(R_SENSITIVITY, "SENSITIVITY", m, G64_TITLE_ARROWS);
-            add_row(R_FREE_CAMERA, "FREE CAMERA", port_free_camera() ? "YES" : "NO", G64_TITLE_ARROWS);
-            add_row(R_INVERT_Y, "INVERT Y", port_invert_y() ? "YES" : "NO", G64_TITLE_ARROWS);
-            /* VR in a headset (docs/vr.md): on, each game starts it, as --vr does. */
-            add_row(R_VR, "VR", port_vr() ? "YES" : "NO", G64_TITLE_ARROWS);
-            add_row(R_VR_TURN, "VR TURN", port_vr_turn() ? "SMOOTH" : "SNAP", G64_TITLE_ARROWS);
-            add_row(R_VR_SCALE, "VR SCALE", port_vr_scale() == 0 ? "SMALL" : port_vr_scale() == 2 ? "TALL" : "HUMAN",
-                    G64_TITLE_ARROWS);
-            break;
-        }
+        case PAGE_PLAYER:
+        case PAGE_CAMERA:
         case PAGE_ONLINE: {
-            char d[8];
-            snprintf(d, sizeof d, "%d", netplay_input_delay());
-            G64TitlePage("ONLINE");
-            add_row(R_DELAY, "INPUT DELAY", d, G64_TITLE_ARROWS);
-            add_row(R_TAGS, "NAME TAGS", netplay_name_tags() ? "YES" : "NO", G64_TITLE_ARROWS);
+            /* The rows that the pause menu's Settings share (g64_settings_rows). */
+            G64SettingRow set[G64_SETTING_ROWS];
+            int list = L->page == PAGE_PLAYER   ? G64_SETTINGS_TITLE_PLAYER
+                       : L->page == PAGE_CAMERA ? G64_SETTINGS_TITLE_CAMERA
+                                                : G64_SETTINGS_TITLE_ONLINE;
+            int n = g64_settings_rows(list, set, G64_SETTING_ROWS);
+            G64TitlePage(L->page == PAGE_PLAYER ? "PLAYER" : L->page == PAGE_CAMERA ? "CAMERA" : "ONLINE");
+            for (i = 0; i < n; i++)
+                add_row(set[i].id, set[i].label, set[i].value, set[i].flags);
+            if (L->page == PAGE_PLAYER)
+                player_panels();
             break;
         }
         case PAGE_WAIT:
@@ -2496,53 +2837,6 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     netplay_set_host_level((netplay_host_level() + change + NETPLAY_HOST_LEVELS) % NETPLAY_HOST_LEVELS);
                     save_options(L.wanted);
                     break;
-                case R_COLORS:
-                    choice = (choice + change + CUSTOM + 1) % (CUSTOM + 1);
-                    apply_colors();
-                    save_colors();
-                    break;
-                case R_GLOVE_MODEL:
-                case R_BALL_MODEL: {
-                    int kind = what == R_GLOVE_MODEL ? G64_MODEL_GLOVE : G64_MODEL_BALL, n = G64ModelCount(kind);
-                    models[kind] = (model_of(kind) + change + n) % n;
-                    apply_colors();
-                    save_colors();
-                    break;
-                }
-                case R_GLOVE:
-                case R_BALL:
-                    step_shade(&custom[what == R_GLOVE ? 0 : 1], change);
-                    apply_colors();
-                    save_colors();
-                    break;
-                case R_DELAY: {
-                    int d = netplay_input_delay() + change;
-                    netplay_set_input_delay(d < 0 ? 0 : d > 8 ? 8 : d);
-                    save_options(L.wanted);
-                    break;
-                }
-                case R_SENSITIVITY:
-                    port_set_mouse_sensitivity(port_mouse_sensitivity() + change);
-                    break;
-                case R_FREE_CAMERA:
-                    port_set_free_camera(!port_free_camera());
-                    break;
-                case R_INVERT_Y:
-                    port_set_invert_y(!port_invert_y());
-                    break;
-                case R_VR:
-                    port_set_vr(!port_vr());
-                    break;
-                case R_VR_TURN:
-                    port_set_vr_turn(!port_vr_turn());
-                    break;
-                case R_VR_SCALE:
-                    port_set_vr_scale((port_vr_scale() + change + 3) % 3);
-                    break;
-                case R_TAGS:
-                    netplay_set_name_tags(!netplay_name_tags());
-                    save_options(L.wanted);
-                    break;
                 case R_PACK:
                     /* The packs and none, one after another. */
                     choose_pack(&L, packChoice + change < -1 ? packCount - 1 : packChoice + change >= packCount ? -1
@@ -2551,6 +2845,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     change = 0;
                     break;
                 default:
+                    /* The settings' rows (g64_settings_rows). */
+                    if (setting_owned(what))
+                        g64_setting_change(what, change);
+                    /* The start screen writes the host's choices with them, as before. */
+                    if (what == R_TAGS || what == R_DELAY)
+                        save_options(L.wanted);
                     break;
             }
         }

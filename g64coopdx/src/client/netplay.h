@@ -182,6 +182,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
 void netplay_pause_toggle(void);
 void netplay_pause_pick(int item);
 int netplay_pause_open(void);
+/* 1 while this player's pause pane shows: open, or fading out. */
+int netplay_pause_shown(void);
 /* The mouse in the pause menu. x and y are a point of the game's 320 by 240 picture. NETPLAY_MOUSE_MOVE chooses the
  * row under the point, NETPLAY_MOUSE_PICK chooses it and picks it as A does, NETPLAY_MOUSE_BACK goes back as B does,
  * and NETPLAY_MOUSE_UP and NETPLAY_MOUSE_DOWN move the choice as the d-pad does. Returns 1 while the menu is open. */
@@ -232,6 +234,9 @@ unsigned netplay_game_frame(void);
 
 /* For tests: the file name of a picture of the window that G64_TEST_SHOTS asks for now, once, or NULL. */
 const char *netplay_test_shot(void);
+/* 1 while a test's picture waits; the blend its frame is drawn at (-1 for the latest game frame as it is). */
+int netplay_test_shot_waiting(void);
+float netplay_test_shot_t(void);
 /* The tip that the local player reads, as of the last netplay_frame: the number of lines on its page (0 when the
  * player reads none), each line, and 1 when another page follows. The game holds the reader and takes their A. */
 int netplay_tip_lines(void);

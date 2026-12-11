@@ -330,7 +330,7 @@ The arena, the scorebug and the crowd's sound are only on your machine. Other pl
 
 ### The scorebug
 
-The scorebug shows the score, the clock, the shot clock, the period and who has the ball. Pick it in the Esc menu: `Settings`, `Player`, `Scorebug`
+The scorebug shows the score, the clock, the shot clock, the period and who has the ball. Pick it in your pause menu: `Settings`, `Player`, `SCOREBUG`
 
 | Style | Where |
 | --- | --- |

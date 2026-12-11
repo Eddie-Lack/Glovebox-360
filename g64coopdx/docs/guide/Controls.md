@@ -29,7 +29,7 @@ The level editor has its own controls, see _[The level editor](The-level-editor.
 
 Chat and the player list are on _[Playing together](Playing-together.md)_
 
-Change any key or button in `Esc`, `Settings`, `Controls`. A key belongs to one input at a time.
+Change any key or button in `Esc`, `Settings`, `Controls`. In a game, it's your pause menu's `Settings`, `Controls`, `KEYBOARD` or `CONTROLLER`. A key belongs to one input at a time.
 
 ### Played an older version?
 
@@ -83,15 +83,13 @@ Start on a controller closes it. That press doesn't pause the game
 
 | Menu | What it has |
 | --- | --- |
-| `Settings` | `Graphics`, `Audio`, `Controls` and `Player` |
+| `Settings` | `Graphics`, `Audio`, `Controls` and `Player`. On the start screen and in solo only |
 | `Online game` | `Players`, `Chat`, `Cheats`, and the pause menu's choices. Online only |
 | `Log` | The log |
 
-`Player` has your choices from the start screen: free camera, invert Y, mouse sensitivity, models, colors, name tags and name. Online, your new models, colors and name reach everyone.
+Here, `Player` has `Mouse sensitivity` only. The start screen's `SETTINGS` has the rest
 
-Online, `Player` also has `Scorebug`: the style of Basketball's scorebug on your screen. See _[Extra game modes](Extra-game-modes.md#the-scorebug)_
-
-Alone, `Player` has `Mouse sensitivity` only
+In a game, your settings are in your pause menu: see _[Settings in the pause menu](#settings-in-the-pause-menu)_
 
 While you type in a box, your keys go to the box
 
@@ -109,6 +107,7 @@ The others play on, and your glove waits. An enemy can still hurt it.
 | `Back to checkpoint` | Your glove and ball go to your last checkpoint, or the level's start |
 | `Back to the hub` | Takes you out of the level, as the hub exit does |
 | `Level select` | The list of levels. Pick one, and you go there |
+| `Settings` | Your settings. See _[below](#settings-in-the-pause-menu)_ |
 | `Back to the lobby` | Host only. Asks `Back to the lobby?`, then ends the game for everyone. You all go back to the waiting room, still together, and you can start a new game there |
 | `Leave the online game` | Asks `Leave?`, then goes back to the start screen. The others play on |
 | `Invite` | In the level editor: opens a room for friends |
@@ -117,6 +116,12 @@ The others play on, and your glove waits. An enemy can still hurt it.
 Up and down choose, A picks, B or Start closes it
 
 With the mouse: point at a choice, left click picks it, right click closes the menu, and the wheel moves up and down
+
+It fades in and out, as the game's own pause menu does. It takes no button until it's in, about 0.6 seconds
+
+Press Start while it fades out and it opens again
+
+Your glove gets your buttons back as soon as it closes. The sound stays as loud while it's open
 
 ### Level select
 
@@ -139,6 +144,36 @@ There's no `Level select` on the level editor's canvas
 It's gray in the Forge's edit mode too
 
 The `Esc` menu has it too: `Online game` (`Game` when you play alone), `Level select`, then a level
+
+### Settings in the pause menu
+
+`Settings` has `Graphics`, `Audio`, `Controls` and `Player`. Each row shows its value
+
+| Button | What it does |
+| --- | --- |
+| Up, down | Choose a row |
+| Left, right | Change the value |
+| A | Opens a section, or changes the value |
+| B or `Back` | Back one list |
+| Left click | Chooses the row. On the value's left half it's left, on its right half it's right |
+| Right click | Back one list |
+
+| Section | Rows |
+| --- | --- |
+| `Graphics` | `FULL SCREEN`, `VSYNC`, `FRAME RATE LIMIT`, `RESOLUTION SCALE`, `ANTI-ALIASING`, `TEXTURE FILTERING`, `WIDESCREEN` |
+| `Audio` | `MASTER VOLUME`, `MUSIC VOLUME`, `EFFECTS VOLUME`, `MENU MUSIC`, `MUTE UNFOCUSED` |
+| `Controls` | `KEYBOARD`, `CONTROLLER`, `DEAD ZONE`, `FULL TILT AT` |
+| `Player` | `NAME`, `GLOVE MODEL`, `BALL MODEL`, `COLORS`, `GLOVE COLOR`, `BALL COLOR`, `SENSITIVITY`, `FREE CAMERA`, `INVERT Y`, `NAME TAGS`, `SCOREBUG` |
+
+Each change is kept at once
+
+`KEYBOARD` and `CONTROLLER` open the Controls window with your keys or your buttons, and `NAME` opens a window with your name. B on your controller or `Esc` closes it
+
+While any `Esc` window is open, your pause menu waits behind it. B on your controller closes that window too, the Chat window included
+
+Your name tags and Mr Tip's box hide while your pause menu shows
+
+The chat's lines hide while a section is open. They're still in the Chat window
 
 ## Tips
 

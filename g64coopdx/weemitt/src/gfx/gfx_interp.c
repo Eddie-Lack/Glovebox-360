@@ -87,6 +87,10 @@ typedef struct Table {
 #define MAX_RECT_MOVE 80.0f /* screen pixels between two frames */
 #define LOOSE_RECT_MOVE 40.0f /* the same for a rectangle that matches by its image only */
 #define MAX_SPRITE_MOVE 80.0f /* world units between two frames, for a 3D sprite */
+#define GROUP_RECT_MOVE 64.0f /* screen pixels between two frames, for a rectangle of a group */
+
+/* g64coopdx: 1 while the rectangles drawn belong to a group (gfx_interp_rect_group). */
+static int rectGroup;
 
 typedef struct RRec {
     u32 key, lkey; /* lkey: the image alone, without the part shown */
@@ -94,6 +98,7 @@ typedef struct RRec {
     u32 seenStamp;
     u8 used;
     u8 is3d; /* a 3D sprite: placed by the game with the camera of its frame; world and dist are set */
+    u8 group; /* g64coopdx: drawn inside a group that blends as one (gfx_interp_rect_group) */
     float r[4]; /* x0, y0, x1, y1 */
     float world[3]; /* the world position behind the centre of the rectangle */
     float dist;     /* the distance from the camera to it */
@@ -996,6 +1001,7 @@ void gfx_interp_record_rect(u32 key, u32 lkey, const float *r, const GfxRectView
     q->lkey = lkey;
     q->ord = n;
     q->match = -1;
+    q->group = (u8)(rectGroup && view == NULL);
     memcpy(q->r, r, sizeof(q->r));
     if (view != NULL && unproject(view, (r[0] + r[2]) * 0.5f, (r[1] + r[3]) * 0.5f, q->world)) {
         q->is3d = 1;
@@ -1109,12 +1115,12 @@ static void match_flat_rects(void) {
     int k;
 
     for (j = 0; j < R->count[c ^ 1]; j++) {
-        if (!R->rec[c ^ 1][j].is3d) {
+        if (!R->rec[c ^ 1][j].is3d && !R->rec[c ^ 1][j].group) {
             pa[np++] = j;
         }
     }
     for (i = 0; i < R->count[c]; i++) {
-        if (!R->rec[c][i].is3d) {
+        if (!R->rec[c][i].is3d && !R->rec[c][i].group) {
             qa[nq++] = i;
         }
     }
@@ -1239,11 +1245,61 @@ static int flat_image_count(int f, u32 lkey) {
     return n;
 }
 
+void gfx_interp_rect_group(int on) {
+    rectGroup = on != 0;
+}
+
+/* g64coopdx: the rectangles of a group (a pane that grows and shrinks, such as the online pause menu's) take the
+   previous frame's rectangles of a group in their order, when both frames have as many. Their keys change as the pane
+   grows (the steps of the texture change with its size), and the pane moves and grows too far for the rules of the
+   letters. Their size may change freely. */
+static void match_groups(void) {
+    int c = I.cur;
+    int np = 0;
+    int nq = 0;
+    int i;
+    int j;
+    int k;
+
+    for (j = 0; j < R->count[c ^ 1]; j++) {
+        np += R->rec[c ^ 1][j].group;
+    }
+    for (i = 0; i < R->count[c]; i++) {
+        nq += R->rec[c][i].group;
+    }
+    if (np == 0 || np != nq) {
+        return;
+    }
+    for (i = 0, j = 0, k = 0; k < nq; k++, i++, j++) {
+        RRec *q;
+        RRec *p;
+        float dx;
+        float dy;
+
+        while (!R->rec[c][i].group) {
+            i++;
+        }
+        while (!R->rec[c ^ 1][j].group) {
+            j++;
+        }
+        q = &R->rec[c][i];
+        p = &R->rec[c ^ 1][j];
+        dx = (q->r[0] + q->r[2] - p->r[0] - p->r[2]) * 0.5f;
+        dy = (q->r[1] + q->r[3] - p->r[1] - p->r[3]) * 0.5f;
+        if (dx * dx + dy * dy < GROUP_RECT_MOVE * GROUP_RECT_MOVE) {
+            q->match = j;
+            p->used = 1;
+            I.stats.rectsBlended++;
+        }
+    }
+}
+
 static void match_rects(void) {
     int c = I.cur;
     int i;
 
     match_sprites();
+    match_groups();
     match_flat_rects();
     /* An image whose part changes in every frame (a spinning star on the HUD) has a new key in every frame. It may
        take the previous frame's rectangle of the same image when the image is drawn once in each frame. */
@@ -1257,7 +1313,7 @@ static void match_rects(void) {
             continue;
         }
         I.stats.rects++;
-        if (q->match >= 0 || flat_image_count(c, q->lkey) != 1 || flat_image_count(c ^ 1, q->lkey) != 1) {
+        if (q->match >= 0 || q->group || flat_image_count(c, q->lkey) != 1 || flat_image_count(c ^ 1, q->lkey) != 1) {
             continue;
         }
         for (j = R->bucketC[c ^ 1][q->lkey & (NB - 1)]; j >= 0; j = R->rec[c ^ 1][j].nextC) {

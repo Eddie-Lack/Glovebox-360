@@ -4,7 +4,7 @@ _Back to the [guide](README.md)_
 
 `SETTINGS` on the first page has your choices. The game keeps them for next time.
 
-Most of them are also in a game: `Esc`, `Settings`, `Player`. See _[Controls](Controls.md)_.
+Most of them are also in a game: your pause menu's `Settings`. See _[Controls](Controls.md#settings-in-the-pause-menu)_.
 
 ## PLAYER
 
@@ -82,6 +82,8 @@ Each player chooses their own. It only changes on the start screen.
 ## CONTROLS, PICTURE and SOUND
 
 These open the windows of the `Esc` menu: your keys and buttons, the picture, and the volumes
+
+In a game, they're in your pause menu's `Settings`: `Graphics`, `Audio` and `Controls`
 
 - The master volume starts at 20%. Raise it if the game is too quiet
 - `Menu music` is `Original` (the default) or `Off`

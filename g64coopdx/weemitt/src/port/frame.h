@@ -76,6 +76,8 @@ extern void (*port_fatal_hook)(void);
 /* g64coopdx: the HUD's sides for a widened picture (porthooks.h, gfx_hud_side). */
 extern void (*port_hud_side_hook)(int side, unsigned int addr, unsigned int size);
 int port_game_level(void);
+/* The game's frame counter (frameCount). */
+int port_game_frame_count(void);
 /* What the Developer menu draws over the 3D view (devview.c). Both read the game's state and change nothing. */
 typedef struct PortDebugLine {
     float a[3], b[3];       /* the ends, in world space */
