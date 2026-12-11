@@ -20,6 +20,8 @@ PORT_C_BEGIN
 #include "porthooks.h"
 #include "g64players.h"
 #include "g64cheats.h"
+#include "g64arena.h"
+#include "g64hoopshud.h"
 
 extern MESG32 tlistPointers[2][10];
 extern u8 draw_buffer;
@@ -412,7 +414,11 @@ s32 port_game_draw_view(PortFrameTask *tasks, s32 max) {
     s32 i;
 
     currentTask = 1;
+    /* g64coopdx: a draw that may differ from machine to machine happens only here (src/game/g64arena.h). */
+    g64ViewDraw = 1;
     GraphicsStep();
+    G64HudTextsDone();
+    g64ViewDraw = 0;
     if (dontClearScreen) {
         return -1;
     }

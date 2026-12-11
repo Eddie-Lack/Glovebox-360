@@ -4053,6 +4053,22 @@ menu_again:
                         g64_set_model(0, modelTo);
                     }
                 }
+                {
+                    /* A test: G64_TEST_SCOREBUG=FRAME:STYLE chooses the basketball scorebug at that frame of the online
+                       game, as the Player window does (tests/rom/startscreen.py). */
+                    static long bugAt = -2, bugFrames;
+                    static int bugTo;
+                    if (bugAt == -2) {
+                        const char *v = getenv("G64_TEST_SCOREBUG");
+                        bugAt = -1;
+                        if (v != NULL && sscanf(v, "%ld:%d", &bugAt, &bugTo) != 2) {
+                            bugAt = -1;
+                        }
+                    }
+                    if (++bugFrames == bugAt) {
+                        g64_set_scorebug(bugTo);
+                    }
+                }
                 netplay_set_volumes(settings.muteUnfocused && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)
                                         ? 0 : settings.volume,
                                     settings.musicVolume, settings.effectsVolume);

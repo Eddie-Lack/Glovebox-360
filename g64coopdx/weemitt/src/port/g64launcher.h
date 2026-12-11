@@ -87,6 +87,8 @@ const char *g64_shade_name(int i);
 unsigned g64_shade_rgb(int i);
 int g64_shade_of(unsigned rgb);
 void g64_set_name_tags(int on);
+/* The basketball scorebug's style on this machine (netplay_set_scorebug), kept in options.txt. */
+void g64_set_scorebug(int style);
 void g64_set_player_name(const char *name);
 
 #ifdef __cplusplus

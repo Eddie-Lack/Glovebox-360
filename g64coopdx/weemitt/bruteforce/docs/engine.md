@@ -43,7 +43,9 @@ A state holds:
 1. The game's variables outside `port_ram`: `gstate_data` and `gstate_bss`, about 1 MB. Most of it is
    `converted` in weemitt's `loaders.c` (1 MB), a bitmap used only while a bank loads. `port_rom` and
    `port_rom_size` (the ROM buffer of the process) are stored as 0. A load puts the engine's own values back.
-2. The memory after the heap that `ram.S` places (`port_hw`): 880 bytes.
+2. The memory after the heap that `ram.S` places (`port_hw`): 880 bytes. In g64coopdx this piece also holds
+   `port_win` up to `g64Arena`, its last object. `g64Arena` holds only the basketball arena's lists, which a view draw
+   builds. A state leaves it out, and a load leaves it as it is.
 3. `port_ram` below the heap, 2.69 MB (0x2B0D10 bytes): the N64's low memory (the z-buffer, the RDP output and the
    music heap), then the main segment as copied from the ROM: its rodata and its MIPS code (which the port never
    runs or writes), then its data and bss.

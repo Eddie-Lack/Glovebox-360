@@ -25,7 +25,7 @@ Four rounds. In the first two a host and a joiner meet on the start screen:
    - In a game alone, with the Escape menu open, the game goes on and a game key moves the glove (--trace-updates
      prints its place).
    - A joiner chooses another glove model during the game, through the lobby: it reaches the host, and the games
-     stay equal.
+     stay equal. The joiner also chooses a scorebug: options.txt keeps it.
    - Menu music, captured with SDL's disk audio driver: the original plays at about 120 beats a minute, Off is
      silent, and nothing clips.
 
@@ -463,7 +463,8 @@ def model_change(args, work, display):
     """A joiner chooses another glove model during the game (G64_TEST_MODEL, as the Esc menu's Player window does).
     The host's game gets it through its colors event, and the games stay equal: the host's hash checks and the
     joiner's game find no difference."""
-    host, joiner = meet(args, work, display, {"G64_LAUNCHER_START": "2"}, {"G64_TEST_MODEL": "400:2"}, "four-model")
+    host, joiner = meet(args, work, display, {"G64_LAUNCHER_START": "2"},
+                        {"G64_TEST_MODEL": "400:2", "G64_TEST_SCOREBUG": "420:3"}, "four-model")
     if not host:
         return check(False, "the host gets a room code")
     try:
@@ -474,6 +475,15 @@ def model_change(args, work, display):
         jlines = re.findall(r"frame \d+, .*", joiner.log())
         ok &= check(bool(lines) and lines[-1].endswith(" 0 mismatches") and bool(jlines) and " 0 desyncs" in jlines[-1],
                     "after the change every machine's game is the same")
+        # The joiner also chose the scorebug Arcade (G64_TEST_SCOREBUG, as the Player window does): options.txt keeps
+        # it as the first line's eighth number, after the name tags.
+        try:
+            with open(os.path.join(joiner.home, "g64coopdx", "Glover", "options.txt")) as f:
+                first = f.read().split("\n")[0].split()
+        except OSError:
+            first = []
+        ok &= check(len(first) == 8 and first[6] == "1" and first[7] == "3",
+                    "the joiner's scorebug is in options.txt (%s)" % " ".join(first))
     finally:
         host.stop()
         joiner.stop()

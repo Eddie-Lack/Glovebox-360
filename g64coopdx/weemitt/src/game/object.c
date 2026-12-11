@@ -338,6 +338,10 @@ void CreateObjects(void) {
     }
     for (ptr = distList.head.distNext; ptr != &distList.head; ptr = ptr->distNext) {
         if (!(ptr->inst->obj->flags & 2) && !(ptr->inst->obj->flags & 0x80)) {
+            /* g64coopdx: the basketball arena hides the level (g64hoops.c). */
+            if (G64HoopsHideActor(ptr)) {
+                continue;
+            }
             if (!(ptr->inst->obj->flags & 8)) {
                 ProcessBackgroundLights(ptr);
             }
@@ -367,6 +371,9 @@ void CreateObjects(void) {
     }
     for (ptr = distList.head.distPrev; ptr != &distList.head; ptr = ptr->distPrev) {
         if ((ptr->inst->obj->flags & 2) && !(ptr->inst->obj->flags & 0x80)) {
+            if (G64HoopsHideActor(ptr)) {
+                continue;
+            }
             if (!(ptr->inst->obj->flags & 8)) {
                 ProcessBackgroundLights(ptr);
             }

@@ -249,10 +249,28 @@ static void options_path(char *out, size_t size) {
         SDL_free(pref);
 }
 
+/* Reads the first line's numbers into v (OPTION_NUMBERS of them). The numbers a line lacks keep their value in v.
+   Returns how many it held, at most OPTION_NUMBERS. A file from before the name tags has six numbers, and one from
+   before the scorebug seven. */
+#define OPTION_NUMBERS 8
+static int read_option_numbers(FILE *f, int *v) {
+    char line[256];
+    int n = 0, at = 0, used;
+    if (!fgets(line, sizeof line, f))
+        return 0;
+    while (n < OPTION_NUMBERS && sscanf(line + at, "%d%n", &v[n], &used) == 1) {
+        at += used;
+        n++;
+    }
+    return n;
+}
+
 void g64_load_options(int host) {
     char path[1024], title[64] = "";
     FILE *f;
-    int delay, wanted, normal, anyBall, anyWorld, listed, tags = 1;
+    /* The input delay, the players wanted, the ball controls, any ball, any world, listed, the name tags and the
+       scorebug. */
+    int v[OPTION_NUMBERS] = {0, 0, 0, 0, 0, 0, 1, 1};
     if (optionsLoaded)
         return;
     optionsLoaded = 1;
@@ -260,20 +278,18 @@ void g64_load_options(int host) {
     f = u8_fopen(path, "r");
     if (!f)
         return;
-    /* A file from before the name tags has six numbers. */
-    if (fscanf(f, "%d %d %d %d %d %d", &delay, &wanted, &normal, &anyBall, &anyWorld, &listed) == 6) {
-        if (fscanf(f, " %d", &tags) != 1)
-            tags = 1;
-        netplay_set_input_delay(delay);
-        netplay_set_name_tags(tags);
+    if (read_option_numbers(f, v) >= 6) {
+        netplay_set_input_delay(v[0]);
+        netplay_set_name_tags(v[6]);
+        netplay_set_scorebug(v[7]);
         if (host) {
-            savedWanted = wanted >= 2 && wanted <= 16 ? wanted : 0;
-            netplay_set_normal_ball(normal != 0);
-            netplay_set_any_ball(anyBall != 0);
-            netplay_set_any_world(anyWorld != 0);
-            if (fgetc(f) == '\n' && fgets(title, sizeof title, f))
+            savedWanted = v[1] >= 2 && v[1] <= 16 ? v[1] : 0;
+            netplay_set_normal_ball(v[2] != 0);
+            netplay_set_any_ball(v[3] != 0);
+            netplay_set_any_world(v[4] != 0);
+            if (fgets(title, sizeof title, f))
                 title[strcspn(title, "\r\n")] = 0;
-            netplay_set_public(listed != 0, title);
+            netplay_set_public(v[5] != 0, title);
             if (fgets(savedPack, sizeof savedPack, f)) {
                 int startLevel;
                 savedPack[strcspn(savedPack, "\r\n")] = 0;
@@ -292,9 +308,9 @@ static void save_options(int wanted) {
     options_path(path, sizeof path);
     f = u8_fopen(path, "w");
     if (f) {
-        fprintf(f, "%d %d %d %d %d %d %d\n%s\n%s\n%d\n", netplay_input_delay(), wanted, netplay_host_normal_ball(),
-                netplay_host_any_ball(), netplay_host_any_world(), netplay_public(), netplay_name_tags(),
-                netplay_public_title(), savedPack, netplay_host_level());
+        fprintf(f, "%d %d %d %d %d %d %d %d\n%s\n%s\n%d\n", netplay_input_delay(), wanted,
+                netplay_host_normal_ball(), netplay_host_any_ball(), netplay_host_any_world(), netplay_public(),
+                netplay_name_tags(), netplay_scorebug(), netplay_public_title(), savedPack, netplay_host_level());
         fclose(f);
     }
 }
@@ -343,21 +359,17 @@ void g64_set_custom_color(int kind, unsigned rgb) {
     save_colors();
     apply_colors();
 }
-void g64_set_name_tags(int on) {
+/* Writes this machine's own choices, the name tags and the scorebug, into options.txt. Only they change: during a
+   game the host's choices in this program may not be the ones saved. */
+static void save_own_options(void) {
     char path[1024], rest[2048] = "";
-    int v[7] = {netplay_input_delay(), 0, 0, 0, 0, 0, 1};
+    int v[OPTION_NUMBERS] = {netplay_input_delay(), 0, 0, 0, 0, 0, 1, 1};
     FILE *f;
-    netplay_set_name_tags(on);
-    /* Only the name tags change in options.txt: during a game the host's choices in this program may not be the ones
-       saved. A file from before the name tags has six numbers. */
     options_path(path, sizeof path);
     f = u8_fopen(path, "r");
     if (f) {
         size_t n;
-        if (fscanf(f, "%d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6 && fscanf(f, " %d", &v[6]) != 1)
-            v[6] = 1;
-        while (fgetc(f) != '\n' && !feof(f)) {
-        }
+        read_option_numbers(f, v);
         n = fread(rest, 1, sizeof rest - 1, f);
         rest[n] = 0;
         fclose(f);
@@ -365,11 +377,22 @@ void g64_set_name_tags(int on) {
         snprintf(rest, sizeof rest, "\n\n");
     }
     v[6] = netplay_name_tags();
+    v[7] = netplay_scorebug();
     f = u8_fopen(path, "w");
     if (f) {
-        fprintf(f, "%d %d %d %d %d %d %d\n%s", v[0], v[1], v[2], v[3], v[4], v[5], v[6], rest);
+        fprintf(f, "%d %d %d %d %d %d %d %d\n%s", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], rest);
         fclose(f);
     }
+}
+
+void g64_set_name_tags(int on) {
+    netplay_set_name_tags(on);
+    save_own_options();
+}
+
+void g64_set_scorebug(int style) {
+    netplay_set_scorebug(style);
+    save_own_options();
 }
 void g64_set_player_name(const char *name) {
     netplay_set_name(name);

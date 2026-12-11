@@ -24,6 +24,8 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "g64hoops.h"
 #include "g64hoopsphys.h"
+#include "g64arena.h"
+#include "g64hoopshud.h"
 
 extern s32 frameCount;
 extern u8 gamePaused;
@@ -251,6 +253,12 @@ static s32 away(s32 i) {
 
 s32 G64HoopsRunning(void) {
     return S.started && running();
+}
+
+/* The level's own landscape is not drawn while the match runs: the arena stands round the court (g64arena.c). The
+   test reads only the match's state, which is the same on every machine. The landscape's collision stays. */
+s32 G64HoopsHideActor(Actor *a) {
+    return a->type == LANDSCAPE_ACTOR && G64HoopsRunning();
 }
 
 s32 G64HoopsScore(s32 team) {
@@ -2284,11 +2292,14 @@ void G64HoopsCamera(void) {
     if (!G64HoopsRunning())
         return;
     cameraInfo.actor.pos.x = S.camX;
-    cameraInfo.actor.pos.y = 30.0f;
+    /* The camera looks at y 35, above the floor, from 390 in front of the court's middle. The stands' billboards show
+       whole (g64arena.c), and the near sideline lies at about row 216 of 240, above the Bar scorebug
+       (g64hoopshud.c). */
+    cameraInfo.actor.pos.y = 35.0f;
     cameraInfo.actor.pos.z = G64HP_CENTER_Z + 20.0f;
     camera.pos.x = S.camX;
     camera.pos.y = 200.0f;
-    camera.pos.z = G64HP_CENTER_Z + 360.0f;
+    camera.pos.z = G64HP_CENTER_Z + 390.0f;
     camera.vel.x = camera.vel.y = camera.vel.z = 0.0f;
     CalcCameraRot();
 }
@@ -2641,6 +2652,19 @@ void G64HoopsDraw(void) {
     draw_mode(1, 0);
     draw_quads(v, courtOpaque, courtQuads);
     pop_matrix();
+    /* The arena around the court: one call, built only in a view draw (g64arena.c). It follows a pop: the matrix
+       before it is then not keyed by the call's address, which changes from view to view (gfx_interp.c). */
+    {
+        G64ArenaMatch m;
+        m.frame = S.frame;
+        m.phase = S.phase;
+        m.score[0] = S.score[0];
+        m.score[1] = S.score[1];
+        m.evKind = S.evKind;
+        m.evTeam = S.evTeam;
+        m.evFrame = S.evFrame;
+        G64ArenaCall(&m);
+    }
     /* On the floor: the ring under the ball's holder, the power-ups' rings and the shadows. */
     draw_mode(1, 1);
     if (S.state == BS_HELD && S.holder >= 0 && S.ent[S.holder].kind)
@@ -2730,6 +2754,46 @@ void G64HoopsFree(void) {
         for (i = 0; i < ENTS; i++)
             S.ent[i].kind = 0;
     }
+}
+
+/* The scorebug (g64hoopshud.c): PrintOverlays (overlay.c) calls this in every step. It draws only in a view draw:
+   this machine's scorebug, or with the scorebug off the plates under the board and the legend. It returns 1 when it
+   drew. It only reads the match. */
+s32 G64HoopsHud(void) {
+    G64HudMatch m;
+    s32 i, t, n[2] = {0, 0};
+    if (!g64ViewDraw || !G64HoopsRunning())
+        return 0;
+    if (!G64HudOn())
+        return G64HudPlates();
+    m.frame = S.frame;
+    m.phase = S.phase;
+    m.overtime = S.overtime;
+    m.clock = S.clock;
+    m.shotClock = S.shotClock;
+    m.score[0] = S.score[0];
+    m.score[1] = S.score[1];
+    m.holder = S.state == BS_HELD && (S.heldTeam == 0 || S.heldTeam == 1) ? S.heldTeam : -1;
+    for (t = 0; t < 2; t++)
+        for (i = 0; i < 4; i++)
+            m.power[t][i] = 0;
+    for (i = 0; i < ENTS; i++) {
+        const Ent *e = &S.ent[i];
+        if (e->kind && (e->team == 0 || e->team == 1) && n[e->team] < 4 && shown_power(e))
+            m.power[e->team][n[e->team]++] = shown_power(e);
+    }
+    m.evKind = S.evKind;
+    m.evPlayer = S.evPlayer;
+    m.evTeam = S.evTeam;
+    m.evValue = S.evValue;
+    m.evFrame = S.evFrame;
+    m.winner = S.winner;
+    m.color[0] = teamColor[0];
+    m.color[1] = teamColor[1];
+    for (i = 0; i < 6; i++)
+        m.powerColor[i] = powerColor[i];
+    G64HudDraw(&m);
+    return 1;
 }
 
 u32 G64HoopsHash(void) {

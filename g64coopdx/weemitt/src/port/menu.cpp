@@ -2552,6 +2552,25 @@ static void player_window() {
         if (ImGui::Checkbox("Name tags", &tags)) {
             g64_set_name_tags(tags);
         }
+        /* The basketball mode's scorebug on this machine: the styles' numbers in netplay_set_scorebug, in the
+           list's order. */
+        static const int bugStyle[5] = {1, 2, 3, 4, 0};
+        static const char *const bugLabel[5] = {"Corner", "Bar", "Arcade", "Retro", "Off"};
+        int bug = netplay_scorebug(), bugAt = 0;
+        for (int i = 0; i < 5; i++) {
+            if (bugStyle[i] == bug) {
+                bugAt = i;
+            }
+        }
+        ImGui::SetNextItemWidth(160.0f);
+        if (ImGui::BeginCombo("Scorebug", bugLabel[bugAt])) {
+            for (int i = 0; i < 5; i++) {
+                if (ImGui::Selectable(bugLabel[i], i == bugAt)) {
+                    g64_set_scorebug(bugStyle[i]);
+                }
+            }
+            ImGui::EndCombo();
+        }
         /* The name is taken when its field lets go of the keyboard. */
         if (!nameShown) {
             snprintf(name, sizeof(name), "%s", netplay_name());

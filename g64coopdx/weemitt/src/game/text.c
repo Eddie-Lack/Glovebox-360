@@ -6,6 +6,7 @@ PORT_C_BEGIN
 #include "jalloc.h"
 #include "overlay.h"
 #include "porthooks.h"
+#include "g64hoopshud.h"
 
 extern s32 frameCount;
 extern s32 frameCount2;
@@ -155,7 +156,12 @@ void ClearAllText(void) {
 /* g64coopdx: the HUD's counts keep their side of the screen in a widened picture (overlay.c, G64HudSide). */
 static s32 HudTextSide(Text *text) {
     extern s32 g64HudStats;
-    s32 i;
+    s32 i, hud = G64HudTextSide(text);
+
+    /* The scorebug's and the basketball legend's texts in a view draw (g64hoopshud.c). */
+    if (hud != 9) {
+        return hud;
+    }
 
     for (i = 0; g64HudStats && i < MAX_STATS; i++) {
         if (stats[i].text == text) {
@@ -175,7 +181,7 @@ void ShowText(void) {
             font_set_color(text->r, text->g, text->b, text->a);
             font_set_scale(text->scaleX, text->scaleY);
             /* g64coopdx: the start screen's gray bars (g64title.c). */
-            g64SpriteFlat = G64TitleTextFlat(text);
+            g64SpriteFlat = G64TitleTextFlat(text) || G64HudTextFlat(text);
             if (port_hud_side_hook != NULL) {
                 G64HudSide(HudTextSide(text));
             }

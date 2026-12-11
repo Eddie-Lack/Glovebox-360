@@ -146,6 +146,10 @@ WINDOW_OBJECTS = [
     ("musDropBuffer", 0x2000),
     ("musDmaZeros", 0x1000),  # what a request for wave data that the port cannot serve reads (A_LOADBUFF)
     ("objectMtxMore", 0x18000),  # Mtx[2][768]: a frame's object matrices past objectMtx, for each draw buffer
+    # g64coopdx: the basketball arena's display lists, vertices and textures (src/game/g64arena.c). Only the view draw
+    # fills them. They are outside the hash and the savestates. Keep this entry last: the brute forcer's engine saves the
+    # memory after the heap up to g64Arena (bruteforce/engine/engine.c, hw_size).
+    ("g64Arena", 0x180000),
 ]
 
 

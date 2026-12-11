@@ -90,6 +90,12 @@ int G64HideWatching(int player);
 const char *G64HideBoardLine(int line);
 void G64HideView(int player);
 void G64HideBoardView(const char *const *lines, int count);
+void G64ArenaSetHud(int style);
+void G64HudName(const char *name);
+int G64HoopsEvent(int *player, int *team, int *value, int *frame);
+int G64HoopsRunning(void);
+int G64HoopsPhase(void);
+int G64HoopsScore(int team);
 static int hideNames;
 /* weemitt's log (src/port/log.c): the online program has no console on Windows, so its lines go to a file too. */
 void plog_printf(const char *fmt, ...);
@@ -810,6 +816,21 @@ static void read_scale(void) {
         chat_add(-1, line);
         memcpy(scaleShown, now, sizeof now);
     }
+}
+
+/* The basketball scorebug's style on this machine (netplay_set_scorebug): G64_HUD_OFF to G64_HUD_RETRO
+   (weemitt's g64hoopshud.h), 1 Corner by default. */
+static int scorebug = 1;
+void netplay_set_scorebug(int style) { scorebug = style >= 0 && style <= 4 ? style : 1; }
+int netplay_scorebug(void) { return scorebug; }
+
+/* Before a view's draw: this machine's scorebug style, and the name of the player in the match's latest event. Both
+   are read only in the view. */
+static void hud_view(void) {
+    int p, t, v, f;
+    G64ArenaSetHud(scorebug);
+    G64HoopsEvent(&p, &t, &v, &f);
+    G64HudName(p >= 0 && p < G64_SESSION_MAX_PLAYERS ? netplay_display_name(p) : "");
 }
 
 /* The names over the other gloves (netplay_set_name_tags). */
@@ -2742,6 +2763,7 @@ static int draw_failed(void *tasks, int max) {
     viewPending = 1;
     G64LineView(netplay_failure(), 50);
     G64SwapPlayer(me);
+    hud_view();
     return port_game_draw_view(tasks, max);
 }
 
@@ -4209,6 +4231,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         static char boardText[8][64];
         const char *boardLines[8];
         int line, n = 0;
+        hud_view();
         G64HideView(me);
         for (line = 0; line < 8; line++) {
             const char *from = G64HideBoardLine(line);

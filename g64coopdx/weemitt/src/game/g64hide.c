@@ -27,6 +27,7 @@ int G64FontDraws(char c, s32 font);
 u32 G64SessionSeed(void);
 s32 G64HasPlayer(s32 player);
 #include "sound.h"
+#include "g64hoopshud.h"
 
 /* used: a script has called one of these. Until then nothing here changes, and the hash is 0. */
 static s32 used;
@@ -443,23 +444,34 @@ s32 G64HoopsRunning(void);
    basketball mode hides the counts: the legend goes down to the picture's foot. */
 static void legend_view(void) {
     char row[G64_HIDE_LEGEND_TEXT + 1];
-    s32 i, k, n = 0, y;
+    s32 i, k, n = 0, y, y0;
+    f32 widest = 0.0f;
     for (i = 0; i < G64_HIDE_LEGEND_LINES; i++)
         if (legend[i][0])
             n = i + 1;
     SetFont(1);
-    for (i = 0, y = (G64HoopsRunning() ? 222 : 192) - 11 * (n - 1); i < n; i++, y += 11) {
+    y0 = (G64HoopsRunning() ? G64HudLegendBottom() : 192) - 11 * (n - 1);
+    for (i = 0, y = y0; i < n; i++, y += 11) {
         /* The characters that the game's small font draws, in capitals; any other becomes a space. */
         for (k = 0; legend[i][k] != 0; k++) {
             char c = legend[i][k] >= 'a' && legend[i][k] <= 'z' ? legend[i][k] - 'a' + 'A' : legend[i][k];
             row[k] = G64FontDraws(c, 1) ? c : ' ';
         }
         row[k] = 0;
-        if (k > 0)
-            NEW_TEXT((s16)(306 - GetStringPixelLength(row, 0.55f, 0.55f)), (s16)y, 255, 255, 200, 252, 0.55f, 0.55f,
-                     1, row, 0);
+        /* In the basketball mode the legend keeps to the right edge of a widened picture (g64hoopshud.c). */
+        if (k > 0) {
+            f32 w = GetStringPixelLength(row, 0.55f, 0.55f);
+            struct Text *t = NEW_TEXT((s16)(306 - w), (s16)y, 255, 255, 200, 252, 0.55f, 0.55f, 1, row, 0);
+            if (w > widest)
+                widest = w;
+            if (G64HoopsRunning())
+                G64HudTextMark(t, 1, 0);
+        }
     }
     SetFont(0);
+    /* A dark plate under it over the arena (g64hoopshud.c). */
+    if (n > 0 && widest > 0.0f)
+        G64HudPlate(306 - widest - 5, y0 - 3, 312, y0 + 11 * (n - 1) + 11, 1);
 }
 
 void G64HideView(s32 player) {
@@ -511,9 +523,13 @@ void G64HideView(s32 player) {
    centered at the top of the picture. */
 void G64HideBoardView(const char *const *lines, s32 count) {
     char row[G64_HIDE_BOARD_TEXT + 1];
-    s32 i, k, top = G64HoopsRunning(), y = top ? 10 : 64;
+    s32 i, k, top = G64HoopsRunning(), y = top ? 10 : 64, shown = 0;
+    f32 widest = 0.0f;
     if (count > G64_HIDE_BOARD_LINES)
         count = G64_HIDE_BOARD_LINES;
+    /* This machine's scorebug shows the score and the events in place of the board (g64hoopshud.c). */
+    if (G64HudOn())
+        return;
     SetFont(1);
     for (i = 0; i < count; i++, y += 11) {
         /* The characters that the game's small font draws, in capitals; any other becomes a space. */
@@ -522,11 +538,18 @@ void G64HideBoardView(const char *const *lines, s32 count) {
             row[k] = G64FontDraws(c, 1) ? c : ' ';
         }
         row[k] = 0;
-        if (k > 0)
-            NEW_TEXT((s16)(top ? 160 - GetStringPixelLength(row, 0.55f, 0.55f) / 2 : 14), (s16)y, 255, 255, 200, 252,
-                     0.55f, 0.55f, 1, row, 0);
+        if (k > 0) {
+            f32 w = GetStringPixelLength(row, 0.55f, 0.55f);
+            NEW_TEXT((s16)(top ? 160 - w / 2 : 14), (s16)y, 255, 255, 200, 252, 0.55f, 0.55f, 1, row, 0);
+            if (w > widest)
+                widest = w;
+            shown = i + 1;
+        }
     }
     SetFont(0);
+    /* In the basketball mode, a dark plate under it over the billboards (g64hoopshud.c). */
+    if (top && shown > 0)
+        G64HudPlate(160 - widest / 2 - 6, 7, 160 + widest / 2 + 6, 10 + 11 * (shown - 1) + 11, 0);
 }
 
 struct Object *G64HideModel(struct Actor *a, f32 *time, f32 *size) {

@@ -11,7 +11,8 @@
      write there stops at a fault, and the fault handler moves the nearer mark past the page and makes it writable
      (track.c). Memory in the gap has never been written, so it is zero. A load clears what lies in the state's gap
      but not in the engine's.
-   - The memory after the heap that ram.S also places (port_hw, the N64's hardware registers).
+   - The memory after the heap that ram.S also places (port_hw, the N64's hardware registers, and port_win), except
+     g64Arena.
    - The engine's frame counter. */
 #include "engine.h"
 /* PORT_PTR_BASE: how the game's memory stores a pointer (weemitt's src/port/ptr32.h). */
@@ -104,13 +105,17 @@ static size_t bss_size(void) {
     return __stop_gstate_bss - __start_gstate_bss;
 }
 
-/* The memory that ram.S places after the heap. */
+/* The memory that ram.S places after the heap, up to g64Arena. g64coopdx: g64Arena, the last object there, holds
+   only lists that a view draw builds and the renderer reads (weemitt's src/game/g64arena.c). It is not game state: a
+   state leaves it out, and a load leaves it as it is. It must stay the last object (tools/gen/gen_ram.py). */
+extern unsigned char g64Arena[];
+
 static unsigned char *hw_start(void) {
     return port_ram + HEAP_TOP;
 }
 
 static size_t hw_size(void) {
-    return __stop_gram_bss - hw_start();
+    return g64Arena - hw_start();
 }
 
 /* Where port_rom and port_rom_size lie in the game's bss. They describe this process's copy of the ROM: a state holds

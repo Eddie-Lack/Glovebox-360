@@ -199,7 +199,8 @@ sound player.
 host objects that the sound player's memory points to: `musGlobals`, `musPlayer`, `musHeap`, `musDmaState`, the
 output buffers and `musDmaZeros`. `WINDOW_OBJECTS` in `tools/gen/gen_ram.py` lists them with the bytes reserved for
 each, and `gen/port_win.h` gives the sizes to the C code. g64coopdx adds `objectMtxMore` there: a frame's object
-matrices past the 256 in `Dynamic`, which a display list points to. `mus_internal.h` checks with `static_assert` that each
+matrices past the 256 in `Dynamic`, which a display list points to. It also adds `g64Arena` as the last object:
+the basketball arena's lists and textures, which only a view draw writes (`src/game/g64arena.c`). `mus_internal.h` checks with `static_assert` that each
 object fits. Both memory hashes stop at `port_hw_end`.
 
 ### What changed

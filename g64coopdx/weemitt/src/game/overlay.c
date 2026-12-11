@@ -323,6 +323,7 @@ void SubSprite(GameSprite *sprite) {
 
 s32 G64ForgeViewNoHud(void);
 s32 G64HoopsRunning(void);
+s32 G64HoopsHud(void);
 
 /* g64coopdx: 1 when this frame's PrintStats drew the counts. Their texts then keep their side (text.c). */
 s32 g64HudStats;
@@ -350,6 +351,13 @@ void PrintOverlays(void) {
             for (i = 0; i < MAX_STATS; i++)
                 if (stats[i].text)
                     stats[i].text->a = 0;
+            /* This machine's scorebug: drawn in a view draw only (g64hoopshud.c). The overlays' state is set again
+               after its rectangles. */
+            if (G64HoopsHud()) {
+                gDPPipeSync(glistp++);
+                gSPDisplayList(glistp++, rspInitForOverlays_dl);
+                gSPDisplayList(glistp++, rdpInitForOverlays_dl);
+            }
         } else {
             PrintStats();
             G64HudSide(0);

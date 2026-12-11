@@ -17,6 +17,16 @@
  *      ball is back in the level. The match starts again with its bots.
  *   In runs 1, 2 and 4 no machine is told of a desync, every hash check of the host matches, frames were run again, and
  *   the mode's part of the hash is set on every machine.
+ *   In every run the machines draw views as the window program does, each its own way: machine 0 after every frame,
+ *   machine 1 after every third frame, machine 2 never. Each view takes an arena in turn (none, the whole arena, the
+ *   arena without its crowd), at another pace on each machine, and another arena is set before each machine's step.
+ *   The views' lists differ. The host's hash checks compare each machine's port_hash_ram (and the script's hash), and
+ *   they still match. Each view checked (every eighth) leaves port_hash_ram as it found it. The arena's list is built
+ *   in each view that drew the match and in no other step; with the mode off nothing calls it.
+ *   The machines' scorebugs differ too: each view takes a style in turn (Corner, Bar, Arcade, Retro, Off), at another
+ *   pace on each machine, and another style is set before each machine's step. A scorebug is drawn in each view that
+ *   drew the match with a style other than Off, and in no other. Machines 0 and 1 each draw the match with every
+ *   style and every arena.
  *
  * Usage: hoops ROM. Without a ROM file it prints that it was skipped and exits with 0. make hoops runs it. */
 #include <math.h>
@@ -41,6 +51,16 @@ int G64HoopsPhase(void);
 int G64HoopsTestBall(int *holder, float *x, float *y, float *z);
 int G64HoopsTestCount(int which);
 int G64HoopsTestEntity(int i, int *team, float *x, float *z);
+int G64HoopsRunning(void);
+void G64SwapPlayer(int player);
+int port_game_draw_view(void *tasks, int max);
+void G64ArenaSetShow(int show);
+void G64ArenaTestCounts(int *views, int *steps);
+void G64ArenaSetHud(int style);
+int G64ArenaHudViews(void);
+void G64HudName(const char *name);
+void G64HideView(int player);
+unsigned int port_hash_ram(void);
 
 enum { ATLANTIS1 = 10, CANVAS = 38 };
 /* G64HoopsTestCount's counts (g64hoops.h). */
@@ -82,6 +102,23 @@ static int playing;
 static int looseNow, looseMax;
 
 static int in_game(int p);
+
+/* The views each machine draws, as the window program does after its frames (netplay.c): machine 0 after every
+   frame, machine 1 after every third frame, machine 2 never. Each machine's arena changes from view to view, through
+   none, the whole arena and the arena without its crowd. A view's draw goes back afterwards. Its lists differ from
+   machine to machine; the hash must not. viewsBuilt counts the views that drew the match, which each build the
+   arena's list. viewsDrawn counts all views. Every eighth view is checked (viewsChecked), and viewsKept counts those
+   after which port_hash_ram was as before the view. */
+static Engine *viewEngine;
+static void *viewState;
+static int viewsBuilt, arenaViews0, arenaSteps0, viewsDrawn, viewsChecked, viewsKept;
+/* The scorebug (g64hoopshud.c): each machine's style changes from view to view, through Corner, Bar, Arcade, Retro
+   and Off, and another style is set before each machine's step. hudWanted counts the views that drew the match with a
+   scorebug; G64ArenaHudViews counts the views that drew one. */
+static int hudWanted, hudViews0;
+/* For machines 0 and 1: the styles (a bit per style) and the arenas (a bit per arena) of their views that drew the
+   match. */
+static int stylesSeen[2], showsSeen[2];
 
 static uint32_t rnd(void) {
     rng ^= rng << 13;
@@ -240,10 +277,77 @@ static void run(int frames) {
         deliver();
         g64_ihost_tick(host);
         for (p = 0; p < PLAYERS; p++)
-            if (player[p])
+            if (player[p]) {
+                /* A step never reads the style or the arena: a different one on each machine changes nothing. */
+                G64ArenaSetHud((p * 3 + now) % 5);
+                G64ArenaSetShow((p + now) % 3);
                 g64_iclient_step(player[p], controller(p, g64_iclient_frame(player[p])));
+            }
         now++;
         watch();
+        for (p = 0; p < 2; p++)
+            if (viewState && (p == 0 || now % 3 == 0) && in_game(p)) {
+                static uint64_t tasks[16 * 4];
+                int style = p == 0 ? (now / 7) % 5 : (now / 11 + 2) % 5;
+                int show = p == 0 ? (now / 5 + 1) % 3 : (now / 13 + 2) % 3;
+                /* The hash of all memory is slow: every eighth view checks it. */
+                int checked = viewsDrawn % 8 == 0;
+                unsigned before = checked ? port_hash_ram() : 0;
+                engine_save(viewEngine, viewState);
+                viewsBuilt += G64HoopsRunning() != 0;
+                hudWanted += G64HoopsRunning() != 0 && style != 0;
+                if (G64HoopsRunning()) {
+                    stylesSeen[p] |= 1 << style;
+                    showsSeen[p] |= 1 << show;
+                }
+                G64SwapPlayer(p);
+                G64ArenaSetShow(show);
+                /* As netplay.c does before a view: the style, the event's name, and the legend. */
+                G64ArenaSetHud(style);
+                G64HudName(p == 0 ? "HOSTY" : "JOINER");
+                G64HideView(p);
+                port_game_draw_view(tasks, 16);
+                engine_load(viewEngine, viewState);
+                viewsDrawn++;
+                viewsChecked += checked;
+                viewsKept += checked && port_hash_ram() == before;
+            }
+        /* The game that the checks after run read is machine 0's, as watch left it. */
+        in_game(0);
+    }
+}
+
+/* The arena's lists since the run's start: built in the views that drew the match (all but at most 1) and in no
+   other draw, and the other steps' calls go to the list that does nothing (on is 1). With the mode off there are no
+   calls at all. */
+static void arena_counted(const char *what, int on) {
+    char text[240];
+    int views, steps;
+    G64ArenaTestCounts(&views, &steps);
+    views -= arenaViews0;
+    steps -= arenaSteps0;
+    snprintf(text, sizeof text, "%s: the arena's list is built in %d of the %d views that drew the match, and %s", what,
+             views, viewsBuilt, on ? (steps > 0 ? "the steps call the empty list" : "no step calls it")
+             : (steps == 0 ? "no step calls it" : "steps call it"));
+    /* In each run one view draws the match but builds no list: the first, in the match's first frame. */
+    check(views <= viewsBuilt && views + 1 >= viewsBuilt
+              && (on ? viewsBuilt > 0 && steps > 0 : viewsBuilt == 0 && steps == 0), text);
+    snprintf(text, sizeof text, "%s: port_hash_ram is as before the view after %d of the %d views checked", what,
+             viewsKept, viewsChecked);
+    check(viewsKept == viewsChecked && viewsChecked > 0, text);
+}
+
+/* The scorebugs since the run's start: drawn in each view that drew the match with a style other than Off (all but
+   at most 1, as the arena's list), and in no other. */
+static void hud_counted(const char *what, int on) {
+    char text[240];
+    int views = G64ArenaHudViews() - hudViews0;
+    snprintf(text, sizeof text, "%s: a scorebug is drawn in %d of the %d views that drew the match with one", what,
+             views, hudWanted);
+    check(views <= hudWanted && views + 1 >= hudWanted && (on ? hudWanted > 0 : hudWanted == 0 && views == 0), text);
+    if (on) {
+        snprintf(text, sizeof text, "%s: machines 0 and 1 drew the match with every style and every arena", what);
+        check(stylesSeen[0] == 31 && stylesSeen[1] == 31 && showsSeen[0] == 7 && showsSeen[1] == 7, text);
     }
 }
 
@@ -301,6 +405,12 @@ static int start(Engine *e, const void *boot, int players, unsigned members, con
     memset(none, 0, sizeof none);
     count = 0;
     now = 0;
+    viewsBuilt = 0;
+    viewsDrawn = viewsChecked = viewsKept = 0;
+    hudWanted = 0;
+    stylesSeen[0] = stylesSeen[1] = showsSeen[0] = showsSeen[1] = 0;
+    hudViews0 = G64ArenaHudViews();
+    G64ArenaTestCounts(&arenaViews0, &arenaSteps0);
     looseNow = looseMax = 0;
     hadBall = possessions = bHeld = heldShots = 0;
     releasedAt = -1;
@@ -363,6 +473,8 @@ static void clean(const char *what) {
              g64_ihost_hash_matches(host), g64_ihost_hash_mismatches(host), again);
     check(desyncs == 0 && g64_ihost_hash_matches(host) > 20 && g64_ihost_hash_mismatches(host) == 0 && again > 0,
           text);
+    arena_counted(what, 1);
+    hud_counted(what, 1);
 }
 
 /* Every machine's game: in the canvas, with the mode's part of the hash set (set 1) or 0 (set 0). */
@@ -572,6 +684,8 @@ static void mode_off(Engine *e, const void *boot) {
     check(G64LuaGlobal("testPhase") == 0 && G64HoopsPhase() == 0,
           "the basketball script in Atlantis 1: the match is off");
     hashed("the basketball script in Atlantis 1", ATLANTIS1, 0);
+    arena_counted("the basketball script in Atlantis 1", 0);
+    hud_counted("the basketball script in Atlantis 1", 0);
     stop(e, rom, romSize);
     /* Another pack's script in the canvas. */
     bossesOff = 1;
@@ -580,6 +694,8 @@ static void mode_off(Engine *e, const void *boot) {
         return;
     run(300);
     hashed("the script of Hunter 1 in the canvas", CANVAS, 0);
+    arena_counted("the script of Hunter 1 in the canvas", 0);
+    hud_counted("the script of Hunter 1 in the canvas", 0);
     stop(e, rom, romSize);
 }
 
@@ -651,6 +767,8 @@ int main(int argc, char **argv) {
         return 1;
     }
     engine_save(e, boot);
+    viewEngine = e;
+    viewState = malloc(engine_state_size(e));
     /* hoops ROM N runs run N alone. */
     if (argc <= 2 || atoi(argv[2]) == 1)
         idle_game(e, boot);
@@ -663,6 +781,7 @@ int main(int argc, char **argv) {
     printf("%s the basketball pack plays its match and keeps the game the same on every machine\n",
            failed ? "FAIL" : "ok  ");
     free(boot);
+    free(viewState);
     engine_free(e);
     return failed;
 }

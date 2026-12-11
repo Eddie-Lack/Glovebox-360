@@ -364,6 +364,10 @@ void netplay_cheat_open(int on);
 /* The player's choice: draw each other player's name over their glove (1, the default) or not. It changes only the
  * picture. */
 void netplay_set_name_tags(int on);
+/* The basketball scorebug's style on this machine: 0 Off, 1 Corner, 2 Bar, 3 Arcade, 4 Retro (weemitt's
+   g64hoopshud.h). */
+void netplay_set_scorebug(int style);
+int netplay_scorebug(void);
 int netplay_name_tags(void);
 /* Where to draw player p's name over the picture, as of the last netplay_frame: 1 and the place over their glove,
  * in the game's world, when p is another player in this player's level. Only the picture uses it. */

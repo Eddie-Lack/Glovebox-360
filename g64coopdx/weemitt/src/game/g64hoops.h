@@ -70,7 +70,11 @@ u32 G64HoopsTint(struct Actor *a);
 struct Object *G64HoopsModel(struct Actor *a, f32 *time, f32 *size);
 f32 G64HoopsSize(struct Actor *a);
 s32 G64HoopsActor(struct Actor *a);
+/* 1 for the level's landscape while the match runs: it is not drawn. */
+s32 G64HoopsHideActor(struct Actor *a);
 u32 G64HoopsHash(void);
+/* The scorebug, from PrintOverlays (overlay.c): 1 when it drew, in a view draw only (g64hoopshud.h). */
+s32 G64HoopsHud(void);
 
 /* For tests: the ball's state (0 held, 1 flight, 2 loose, 3 dead), its holder (an entity: a player 0 to 15, a bot 16
    and up, or -1), its place, and the counts of shots, passes, makes, steals, blocks, changes of hands, dunks,
