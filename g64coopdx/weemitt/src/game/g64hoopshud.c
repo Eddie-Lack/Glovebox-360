@@ -141,17 +141,33 @@ static void clock_text(char *out, s32 frames) {
 }
 
 static const char *period(const G64HudMatch *m) {
+    static char buf[8];
+    s32 at = 0;
     if (m->phase == G64_HOOPS_TIPOFF)
         return "TIP";
     if (m->phase == G64_HOOPS_GAMEOVER)
         return "FINAL";
-    return m->overtime ? "OT" : "1ST";
+    if (!m->style)
+        return m->overtime ? "OT" : "1ST";
+    /* The sim: Q1 to Q4, then OT, OT2 and on. */
+    if (m->period <= 4) {
+        put(buf, &at, sizeof buf, "Q");
+        put_num(buf, &at, sizeof buf, m->period < 1 ? 1 : m->period);
+    } else {
+        put(buf, &at, sizeof buf, "OT");
+        if (m->period > 5)
+            put_num(buf, &at, sizeof buf, m->period - 4);
+    }
+    return buf;
 }
 
-/* The shot clock shows in play, while it is shorter than the game's clock. */
+/* The shot clock shows in play, while it is shorter than the game's clock. A style may show it only near its end
+   (shotShowUnder; the sim's is longer than its shot clock). */
 static s32 shot_shown(const G64HudMatch *m) {
-    return m->phase == G64_HOOPS_PLAY && (m->shotClock + 19) / 20 < (m->clock + 19) / 20;
+    return m->phase == G64_HOOPS_PLAY && (m->shotClock + 19) / 20 < (m->clock + 19) / 20
+           && (!m->style || m->shotClock < m->shotShowUnder);
 }
+
 
 static s32 since(const G64HudMatch *m) {
     return m->frame - m->evFrame;
@@ -180,7 +196,10 @@ static s32 ticker(const G64HudMatch *m, char *out, s32 size, s32 *team) {
         put(out, &at, size, " WINS");
         return 1;
     }
-    if (k == G64_HOOPS_EV_NONE || dt < 0 || dt >= TICKER_FRAMES)
+    /* The sim's break keeps its label (END OF Q1, HALFTIME, OVERTIME) until the next period starts. */
+    if (k == G64_HOOPS_EV_NONE || dt < 0
+        || (dt >= TICKER_FRAMES
+            && !(m->phase == G64_HOOPS_BREAK && (k == G64_HOOPS_EV_PERIOD || k == G64_HOOPS_EV_OVERTIME))))
         return 0;
     who = m->evPlayer >= 0 && eventName[0] ? eventName : *team >= 0 ? teamName[*team] : "";
     switch (k) {
@@ -197,6 +216,18 @@ static s32 ticker(const G64HudMatch *m, char *out, s32 size, s32 *team) {
             return 1;
         case G64_HOOPS_EV_GAMEOVER:
             return 0;
+        case G64_HOOPS_EV_OUT:
+            put(out, &at, size, "OUT OF BOUNDS");
+            return 1;
+        case G64_HOOPS_EV_PERIOD:
+            *team = -1;
+            if (m->evValue == 2) {
+                put(out, &at, size, "HALFTIME");
+            } else {
+                put(out, &at, size, "END OF Q");
+                put_num(out, &at, size, m->evValue);
+            }
+            return 1;
         default:
             break;
     }
@@ -216,6 +247,10 @@ static s32 ticker(const G64HudMatch *m, char *out, s32 size, s32 *team) {
         put(out, &at, size, m->evValue >= 1 && m->evValue <= 5 ? powerName[m->evValue] : "");
     else if (k == G64_HOOPS_EV_FIRE)
         put(out, &at, size, "ON FIRE");
+    else if (k == G64_HOOPS_EV_FOUL)
+        put(out, &at, size, "FOUL");
+    else if (k == G64_HOOPS_EV_FREETHROW)
+        put(out, &at, size, m->evValue ? "FREE THROW" : "MISSED FREE THROW");
     else
         return 0;
     return 1;
@@ -433,6 +468,12 @@ static s32 fade_in(const G64HudMatch *m, s32 a) {
     return a * (dt + 1) / 4;
 }
 
+/* The sim's BONUS beside a team in the bonus, in a style's place for it. */
+static void bonus(const G64HudMatch *m, s32 team, f32 x, f32 y, s32 align, s32 side) {
+    if (m->style && m->bonus[team])
+        text(x, y, 0xFFD840, 252, 1, 0.4f, "BONUS", align, side, 0);
+}
+
 /* ---- Corner: a box in the upper left. Two team rows with their color, name and score; the clock, the period and
    the shot clock at its right; the event under it. */
 #define C_X 8.0f
@@ -478,6 +519,7 @@ static void corner(const G64HudMatch *m) {
     for (t = 0; t < 2; t++) {
         f32 ry = C_Y + 1 + t * C_ROW, sc = 0.6f * pop(m, t);
         text(C_X + 5, ry + 3.5f, 0xFFFFFF, 252, 1, 0.5f, teamName[t], 0, -1, 0);
+        bonus(m, t, C_X + 47, ry + 4.0f, 2, -1);
         num_text(s + 20, m->score[t]);
         digits(C_X + 59, ry + 6.0f - 7.0f * sc, 0xFFFFFF, sc, s + 20, 1, -1, 0, 20.0f);
         plusShown[t] = plus(m, t, C_X + 72, ry + 3.5f, 0, -1);
@@ -546,6 +588,7 @@ static void bar(const G64HudMatch *m) {
     for (t = 0; t < 2; t++) {
         f32 sc = 0.5f * pop(m, t);
         text(t ? 314 : 6, B_Y + 3.5f, 0xFFFFFF, 252, 1, 0.5f, teamName[t], t ? 2 : 0, t ? 1 : -1, 0);
+        bonus(m, t, t ? 262 : 58, B_Y + 4.0f, t ? 0 : 2, t ? 1 : -1);
         num_text(s + 20, m->score[t]);
         digits(t ? 246 : 74, B_Y + 5.5f - 8.0f * sc, 0xFFFFFF, sc, s + 20, 1, t ? 1 : -1, 0, 23.0f);
         plusShown[t] = plus(m, t, t ? 230 : 90, B_Y + 3.5f, t ? 2 : 0, t ? 1 : -1);
@@ -607,6 +650,7 @@ static void arcade(const G64HudMatch *m) {
     for (t = 0; t < 2; t++) {
         f32 mid = t ? 280 : 40, sc = 0.75f * pop(m, t);
         text(mid, 6.5f, 0xFFFFFF, 252, 1, 0.5f, teamName[t], 1, t ? 1 : -1, 0);
+        bonus(m, t, mid, 38.5f, 1, t ? 1 : -1);
         num_text(s + 20, m->score[t]);
         digits(mid, 21 - 7.0f * sc, 0, sc, s + 20, 1, t ? 1 : -1, 1, 52.0f);
     }
@@ -649,6 +693,11 @@ static void retro(const G64HudMatch *m) {
         color(slab(m, t), 255);
         rect(x0 + 5, ry + 1, x0 + 11, ry + 8);
         pips(m, t, x0 + 46, ry + 2, 5.0f, -1);
+        if (m->style && m->bonus[t]) {
+            /* The sim's BONUS beside the box, on a plate of its own. */
+            color(0x202028, 235);
+            rect(x1 + 1.5f, ry + 0.5f, x1 + 4 + width("BONUS", 1, 0.4f) + 2.5f, ry + 9);
+        }
         if (m->holder == t) {
             color(0xFFD840, 255);
             arrow(x0 + 50, ry + 4.5f, 6.0f, -1);
@@ -668,6 +717,7 @@ static void retro(const G64HudMatch *m) {
     for (t = 0; t < 2; t++) {
         f32 ry = y0 + 4.5f + t * 12;
         text(x0 + 14, ry + 2, 0xFFFFFF, 252, 1, 0.5f, teamName[t], 0, -1, 0);
+        bonus(m, t, x1 + 4, ry + 2.5f, 0, -1);
         num_text(s + 20, m->score[t]);
         digits(x0 + 76, ry + 0.5f, 0, 0.5f, s + 20, 2, -1, 1, 22.0f);
     }

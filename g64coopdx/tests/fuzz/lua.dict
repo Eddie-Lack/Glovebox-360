@@ -143,3 +143,5 @@
 "game.hoops_team"
 "game.hoops_event"
 "game.hoops_has_ball"
+"game.hoops_period"
+"game.hoops_fouls"

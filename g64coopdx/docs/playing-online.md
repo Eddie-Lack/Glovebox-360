@@ -488,11 +488,11 @@ You see the level from your glove's eyes. The view stays level.
 ## Extra game modes
 
 More game modes come in the release with mods, in `packs-extra/`. Each is a pack of a script alone, as the game
-modes above are. Host one as you would any pack. They play in every level, except Basketball. Hunter 1 to 6, Horror,
-Garib Race, Lava Waves, Hot Floor and Shrinking World start in Atlantis 1. Basketball starts in Space boss 1, and
-plays only there.
+modes above are. Host one as you would any pack. They play in every level, except Basketball and Basketball Sim. Hunter 1 to 6,
+Horror, Garib Race, Lava Waves, Hot Floor and Shrinking World start in Atlantis 1. Basketball and Basketball Sim start
+in Space boss 1, and play only there.
 
-In Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race, Shrinking World and Basketball the boss arenas of Atlantis, Carnival,
+In Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race, Shrinking World, Basketball and Basketball Sim the boss arenas of Atlantis, Carnival,
 Pirates, Prehistoric, Fortress and Space boss 1 have no boss and no opening scene. Leave them with the level select.
 
 ### Tethered
@@ -833,6 +833,84 @@ The host sets the options on the pack's page in MODS, or during a game in the Es
 | **POWER-UPS** | 1 on, 0 off (1) |
 
 A change applies during a tip-off, or else at the next game.
+
+### Basketball Sim
+
+The match of **Basketball** in its sim style. It plays more like a real basketball game, and its gloves have longer
+arms and legs. The pack is `packs-extra/basketball-sim`. What **Basketball** says above holds, except for the points
+below.
+
+- A game has 4 quarters. A break of 3 seconds follows the first and the third, and a break of 6 seconds is the
+  halftime. A tie after the fourth quarter gives an overtime of 1 minute, again until one team leads.
+- The clock runs only while the ball is in play. It stops on a dead ball and runs again once an inbound pass is caught.
+- The shot clock is 20 seconds. The scorebug and the board show it. When it runs out, the other team inbounds.
+- There are no power-ups, no hot streaks and no shoves. The shot meter isn't drawn. A player's glove jumps as **B** goes
+  down for a shot. The jump's top comes about 6 frames later. A glove flashes white after a release at the top of its jump (**B** held 6 to 9 frames).
+- Shots go in less often than in **Basketball**. The chance falls with the distance, with a defender close by and with a
+  shot on the run. A release at the top of the jump raises it. A miss bounces farther from a longer shot. Off the rim
+  or the board a miss keeps about two thirds of its speed along the floor.
+- The gloves' arms and legs are drawn longer, and the arms reach a quarter farther: steals, blocks, catches and
+  rebounds. Drawing is the same on every machine's view, and the game's state is the same everywhere. A glove in a
+  chosen model keeps its own shape, but its reach is longer too.
+- A steal succeeds less often than in **Basketball**, and never from behind the ball handler. A try from behind can
+  still be a reach-in.
+- A pass to a player goes to where the player stands. A pass to a bot leads it.
+- **Z** without the ball puts your hands up. You move slower, and you block passes and bother shots more.
+- A long pass or a pass across the key can be caught or tipped by a defender in its way.
+- After a basket the other team inbounds from under the hoop. A ball that goes out of bounds goes to the other team,
+  from the spot where it left the court. A quarter starts with an inbound at midcourt.
+- The inbounder can't move or jump. **Z** passes. A bot passes after 1 to 2 seconds, a player after 5 seconds, an away
+  player after 2 seconds. Defenders keep away from the inbounder.
+
+Fouls (off with **FOULS** 0):
+
+- A defender right in front of a jump shooter, closing in or in the air, can foul him. A missed shot gives 2 free
+  throws, or 3 for a three. A made shot counts, with 1 free throw more. The game clock stops at the foul, and the
+  fouled shot can't be blocked.
+- A basket, a last free throw made or a ball out of bounds at 0:00 ends the period after the dead ball. No inbound
+  follows.
+- A failed steal can be a reach-in. The other team inbounds. From a team's fourth foul in a quarter the other team is
+  in the bonus: a reach-in then gives 2 free throws.
+- A failed block of a dunk can be a foul: 2 free throws, or 1 when the dunk goes in.
+- Team fouls start again at 0 each quarter.
+
+The bots in the sim:
+
+- On offense each bot has a spot for the possession: the ball handler takes the top, the others a wing, a corner or
+  the post. Off the ball they move between their spot and the one next to it.
+- When the handler first comes within 200 of the rim, the bots start a play: a pick and roll (40 in 100), a give and
+  go (30), a post up (20) or an isolation (10). Easy bots run an isolation half of the time. A play needs a bot
+  teammate.
+- A bot shoots when its chance from where it stands passes a bar for its difficulty. A three needs three quarters of
+  the bar. Under 8 seconds on the shot clock the bar is lower, and under 4 seconds it shoots.
+- On defense each bot guards one man, between him and the rim: 18 from a handler near the rim, 26 farther out, and 30
+  from a man without the ball, pulled toward the lane. The men change only with the ball's team and at a dead ball.
+- A bot helps on a handler near the rim who got past his defender, and the beaten defender takes the helper's man.
+  On a screen that holds a defender, the two defenders switch men.
+- On a shot the defenders box out. When the ball comes down, two of them go for it. One of the shooter's teammates
+  goes for it too: at once if he is within 150 of the ball's landing place, or else when it comes down. The shooter
+  and the others get back. A bot that boxes out keeps its ground against other bots.
+- A bot never takes a ball that is over the rim and still going in.
+- A bot with the ball behind the board comes out in front of the rim before it shoots.
+- A player whose glove is off the screen sees its mark at the screen's edge, also in a widened window. It is drawn on
+  that machine only.
+
+At a free throw the shooter stands at the line in a white ring. Two of each team wait along the lane and the others
+behind the arc. A player holds **B**: a gold ring closes on the shooter, and it is white for the best release (**B**
+held 6 to 9 frames). The shooter doesn't jump. A bot shoots by itself. After the last free throw goes in, the other
+team inbounds. After a miss the ball is live.
+
+The scorebug shows the period as **Q1** to **Q4**, then **OT**, **OT2** and on, and **BONUS** beside a team in the
+bonus. Its new plays are **FOUL**, **FREE THROW**, **MISSED FREE THROW**, **OUT OF BOUNDS**, **END OF Q1**,
+**HALFTIME** and **END OF Q3**. A break's label stays on the scorebug and the board until the next period. The crowd says "ooh" at a foul and cheers a free throw that goes in. A short horn ends
+each quarter.
+
+| Option | What it sets |
+| --- | --- |
+| **QUARTER LENGTH** | Minutes a quarter lasts, 1 to 5 (2) |
+| **TEAM SIZE** | Places on each team, 1 to 4 (3) |
+| **BOTS** | How well the bots play: 1 easy, 2 normal, 3 hard (2) |
+| **FOULS** | 1 on, 0 off (1) |
 
 ## Names, the player list and chat
 

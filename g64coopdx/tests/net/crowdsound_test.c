@@ -90,16 +90,20 @@ static int verbose;
 
 /* One read of the match; the starts it gives as a string of letters (o ooh, c cheer, b big, r roar, s short horn,
    h horn, l long horn, x cancel), with each side as -, + or 0. */
-static const char *decide(g64_crowd_read *r, int phase, int kind, int team, int frame, int winner) {
+static const char *decide_value(g64_crowd_read *r, int phase, int kind, int team, int value, int frame, int winner) {
     static char text[32];
     int kinds[4], sides[4], n, i, k = 0;
-    n = g64_crowd_decide(r, phase, kind, team, frame, winner, kinds, sides);
+    n = g64_crowd_decide(r, phase, kind, team, value, frame, winner, kinds, sides);
     for (i = 0; i < n; i++) {
         text[k++] = "ocbrshlx"[kinds[i]];
         text[k++] = sides[i] < 0 ? '-' : sides[i] > 0 ? '+' : '0';
     }
     text[k] = 0;
     return text;
+}
+
+static const char *decide(g64_crowd_read *r, int phase, int kind, int team, int frame, int winner) {
+    return decide_value(r, phase, kind, team, 0, frame, winner);
 }
 
 static void decisions(void) {
@@ -156,6 +160,23 @@ static void decisions(void) {
     check(!strcmp(decide(&r, G64_CROWD_PH_PLAY, G64_CROWD_EV_STEAL, 1, 10, 0), ""), "an old event much later: no cancel");
     check(g64_crowd_murmur_level(G64_CROWD_PH_SCORED) > g64_crowd_murmur_level(G64_CROWD_PH_PLAY),
           "the murmur is louder after a score");
+
+    /* The sim variant's events. */
+    memset(&r, 0, sizeof r);
+    decide(&r, G64_CROWD_PH_PLAY, G64_CROWD_EV_TIPOFF, -1, 0, 0);
+    check(!strcmp(decide(&r, G64_CROWD_PH_PLAY, G64_CROWD_EV_FOUL, 0, 200, 0), "o-"), "a foul: an ooh");
+    check(!strcmp(decide_value(&r, G64_CROWD_PH_FREETHROW, G64_CROWD_EV_FREETHROW, 1, 1, 300, 0), "c+"),
+          "a free throw in: a cheer");
+    check(!strcmp(decide_value(&r, G64_CROWD_PH_FREETHROW, G64_CROWD_EV_FREETHROW, 1, 0, 400, 0), ""),
+          "a free throw missed: no sound");
+    check(!strcmp(decide(&r, G64_CROWD_PH_PLAY, G64_CROWD_EV_OUT, 1, 500, 0), ""), "out of bounds: no sound");
+    check(!strcmp(decide_value(&r, G64_CROWD_PH_BREAK, G64_CROWD_EV_PERIOD, -1, 1, 600, 0), "s0"),
+          "a period's end: the short horn");
+    check(g64_crowd_murmur_level(G64_CROWD_PH_FREETHROW) < g64_crowd_murmur_level(G64_CROWD_PH_PLAY),
+          "the murmur is quiet at a free throw");
+    check(g64_crowd_murmur_level(G64_CROWD_PH_BREAK) == g64_crowd_murmur_level(G64_CROWD_PH_PLAY)
+              && g64_crowd_murmur_level(G64_CROWD_PH_BREAK) < g64_crowd_murmur_level(G64_CROWD_PH_GAMEOVER),
+          "the murmur at a break is as at play, under the game's end");
 }
 
 int main(int argc, char **argv) {

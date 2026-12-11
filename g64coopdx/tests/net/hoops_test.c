@@ -524,6 +524,57 @@ static void geometry(void) {
     }
 }
 
+/* The sim variant: its shot chances, its misses over the grid, and out of bounds. */
+static void sim(void) {
+    int hoop, d, y, a, total = 0, made = 0, iron = 0, ok = 1;
+    G64HPRng r;
+    check(near(g64hp_sim_chance(20, 100, 0, 0, 1, 1), 0.80f, 0.005f) &&
+              near(g64hp_sim_chance(100, 100, 0, 1, 1, 1), 0.46f, 0.005f) &&
+              near(g64hp_sim_chance(200, 100, 0, 1, 1, 1), 0.16f, 0.005f),
+          "sim: an open layup 0.80, a jump shot from 100 0.46, from 200 0.16");
+    check(near(g64hp_sim_chance(100, 10, 0, 1, 1, 1), 0.46f * 0.55f, 0.005f) &&
+              near(g64hp_sim_chance(100, 20, 0, 1, 1, 1), 0.46f * 0.72f, 0.005f) &&
+              near(g64hp_sim_chance(100, 40, 0, 1, 1, 1), 0.46f * 0.88f, 0.005f),
+          "sim: a defender close by lowers the chance");
+    check(near(g64hp_sim_chance(100, 100, 4, 0, 1, 1), 0.46f * 0.82f * 0.96f, 0.005f) &&
+              near(g64hp_sim_chance(20, 100, 4, 0, 1, 1), 0.80f, 0.005f),
+          "sim: a shot on the run lowers it, but not a layup");
+    check(near(g64hp_sim_chance(100, 100, 0, 1, g64hp_sim_timing(7), 1), 0.46f * 1.08f, 0.005f) &&
+              near(g64hp_sim_chance(100, 100, 0, 1, g64hp_sim_timing(1), 1), 0.46f * 0.85f, 0.005f) &&
+              near(g64hp_sim_chance(100, 100, 0, 1, g64hp_sim_timing(14), 1), 0.46f * 0.80f, 0.005f),
+          "sim: a release at the jump's top raises it, an early or late one lowers it");
+    for (d = 0; d <= 600; d += 5)
+        for (a = 0; a < 4; a++) {
+            float c = g64hp_sim_chance((float)d, (float)(a * 15), (float)a, a & 1, a ? 1.08f : 0.8f, a ? 1.06f : 0.9f);
+            if (c < 0.02f || c > 0.92f)
+                ok = 0;
+        }
+    check(ok, "sim: every chance lies from 0.02 to 0.92");
+    g64hp_rng_seed(&r, 11);
+    for (hoop = 0; hoop < 2; hoop++)
+        for (d = 0; d <= 520; d += d < 60 ? 2 : 10)
+            for (y = 36; y <= 105; y += 9)
+                for (a = -9; a <= 9; a += 3) {
+                    G64HPVec p0;
+                    G64HPBall b;
+                    int f, n;
+                    if (!grid_spot(hoop, d, a, y, &p0))
+                        continue;
+                    b.pos = p0;
+                    n = g64hp_sim_miss(&r, p0, hoop, &b.vel);
+                    f = run(&b, n + 60, 0);
+                    total++;
+                    made += (f & G64HP_MADE) != 0;
+                    iron += (f & (G64HP_HIT_RIM | G64HP_HIT_BOARD)) != 0;
+                }
+    printf("     sim misses: %d of %d went in, %d hit iron or the board\n", made, total, iron);
+    check(made == 0 && iron == total, "sim: every sim miss hits iron or the board and stays out, at both hoops");
+    check(!g64hp_out(g64hp_vec(0, G64HP_BALL_R, 1300)) && !g64hp_out(g64hp_vec(319, G64HP_BALL_R, 1300)) &&
+              g64hp_out(g64hp_vec(321, G64HP_BALL_R, 1300)) && g64hp_out(g64hp_vec(0, G64HP_BALL_R, 1129)) &&
+              g64hp_out(g64hp_vec(0, G64HP_BALL_R, 1471)) && !g64hp_out(g64hp_vec(0, 2 * G64HP_BALL_R, 1471)),
+          "sim: a low ball past the lines is out; one in the air is not");
+}
+
 int main(void) {
     solver();
     baskets();
@@ -538,6 +589,7 @@ int main(void) {
     chance();
     rng();
     geometry();
+    sim();
     printf("%s: %d failures\n", failures ? "FAIL" : "ok", failures);
     return failures != 0;
 }

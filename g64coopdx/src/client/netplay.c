@@ -2014,7 +2014,7 @@ static void crowd_frame(int on) {
     phase = G64HoopsPhase();
     kind = G64HoopsEvent(&p, &team, &value, &frame);
     soundout_crowd(1, g64_crowd_murmur_level(phase));
-    n = g64_crowd_decide(&crowdRead, phase, kind, team, frame, G64HoopsScore(1) > G64HoopsScore(0) ? 1 : -1, kinds,
+    n = g64_crowd_decide(&crowdRead, phase, kind, team, value, frame, G64HoopsScore(1) > G64HoopsScore(0) ? 1 : -1, kinds,
                          sides);
     for (i = 0; i < n; i++)
         soundout_crowd_event(kinds[i], sides[i]);

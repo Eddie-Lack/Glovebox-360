@@ -23,6 +23,10 @@ typedef struct G64HudMatch {
     s32 winner;
     u32 color[2]; /* the teams' colors, 0xRRGGBB */
     u32 powerColor[6];
+    s32 style;         /* 0 the arcade game, 1 the sim (g64hoops.c, G64SetHoopsStyle) */
+    s32 period;        /* the sim's period: 1 to 4, then the overtimes */
+    s32 bonus[2];      /* the sim: 1 while the other team's fouls give this team free throws */
+    s32 shotShowUnder; /* the sim: the shot clock shows under this many frames */
 } G64HudMatch;
 
 /* Draws this machine's scorebug. PrintOverlays (overlay.c) calls it through G64HoopsHud (g64hoops.c), in a view draw

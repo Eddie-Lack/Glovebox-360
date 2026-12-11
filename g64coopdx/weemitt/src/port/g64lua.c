@@ -1210,13 +1210,18 @@ int G64HoopsPhase(void);
 int G64HoopsTeam(int player);
 int G64HoopsEvent(int *player, int *team, int *value, int *frame);
 int G64HoopsHasBall(int player);
+void G64SetHoopsStyle(int style, int fouls);
+int G64HoopsPeriod(void);
+int G64HoopsFouls(int team);
 
-/* game.hoops(on, teamSize, minutes, difficulty, powerups): with true, the match runs in the canvas with these
-   settings: 1 to 4 places a team (3), a game of 1 to 10 minutes (3), bots 1 easy to 3 hard (2), power-ups on or off
-   (on). The same values every frame change nothing. With false the match stops. */
+/* game.hoops(on, teamSize, minutes, difficulty, powerups, style, fouls): with true, the match runs in the canvas with
+   these settings: 1 to 4 places a team (3), a game of 1 to 10 minutes (3), bots 1 easy to 3 hard (2), power-ups on or
+   off (on), the style 0 arcade or 1 sim (0), and the sim's fouls on or off (on). In the sim, minutes is a quarter's
+   length, 1 to 5, and there are no power-ups. The same values every frame change nothing. With false the match
+   stops. */
 static int api_hoops(lua_State *L) {
-    lua_Integer size, minutes, difficulty;
-    int powerups;
+    lua_Integer size, minutes, difficulty, style;
+    int powerups, fouls;
     luaL_checkany(L, 1);
     if (!lua_toboolean(L, 1)) {
         G64SetHoops(0, 3, 3, 2, 1);
@@ -1229,7 +1234,12 @@ static int api_hoops(lua_State *L) {
     difficulty = luaL_optinteger(L, 4, 2);
     luaL_argcheck(L, difficulty >= 1 && difficulty <= 3, 4, "the bots' difficulty is 1 to 3");
     powerups = lua_isnoneornil(L, 5) ? 1 : lua_isboolean(L, 5) ? lua_toboolean(L, 5) : luaL_checkinteger(L, 5) != 0;
+    style = luaL_optinteger(L, 6, 0);
+    luaL_argcheck(L, style == 0 || style == 1, 6, "the style is 0 (arcade) or 1 (sim)");
+    luaL_argcheck(L, style == 0 || minutes <= 5, 3, "a quarter lasts 1 to 5 minutes");
+    fouls = lua_isnoneornil(L, 7) ? 1 : lua_isboolean(L, 7) ? lua_toboolean(L, 7) : luaL_checkinteger(L, 7) != 0;
     G64SetHoops(1, (int)size, (int)minutes, (int)difficulty, powerups);
+    G64SetHoopsStyle((int)style, fouls);
     return 0;
 }
 
@@ -1258,7 +1268,8 @@ static int api_hoops_shot_clock(lua_State *L) {
     return 1;
 }
 
-/* game.hoops_phase(): 0 off, 1 tip-off, 2 play, 3 after a basket, 4 game over, 5 play in overtime. */
+/* game.hoops_phase(): 0 off, 1 tip-off, 2 play, 3 after a basket, 4 game over, 5 play in overtime, 6 free throws and
+   7 a break between periods (the sim). */
 static int api_hoops_phase(lua_State *L) {
     lua_pushinteger(L, G64HoopsPhase());
     return 1;
@@ -1282,6 +1293,18 @@ static int api_hoops_event(lua_State *L) {
     return 5;
 }
 
+/* game.hoops_period(): the sim's period, 1 to 4, then 5 and up for the overtimes; 0 in the arcade or off. */
+static int api_hoops_period(lua_State *L) {
+    lua_pushinteger(L, G64HoopsPeriod());
+    return 1;
+}
+
+/* game.hoops_fouls(team): the team's fouls in this period (the sim). */
+static int api_hoops_fouls(lua_State *L) {
+    lua_pushinteger(L, G64HoopsFouls(team_arg(L, 1)));
+    return 1;
+}
+
 /* game.hoops_has_ball(p): true while player p holds the match ball. */
 static int api_hoops_has_ball(lua_State *L) {
     lua_pushboolean(L, G64HoopsHasBall(player_arg(L, 1)));
@@ -1296,6 +1319,8 @@ static const luaL_Reg hoopsApi[] = {{"hoops", api_hoops},
                                     {"hoops_team", api_hoops_team},
                                     {"hoops_event", api_hoops_event},
                                     {"hoops_has_ball", api_hoops_has_ball},
+                                    {"hoops_period", api_hoops_period},
+                                    {"hoops_fouls", api_hoops_fouls},
                                     {NULL, NULL}};
 
 static int api_log(lua_State *L);

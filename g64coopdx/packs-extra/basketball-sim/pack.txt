@@ -1,0 +1,4 @@
+format=1
+name=Basketball Sim
+start=38
+bosses=off

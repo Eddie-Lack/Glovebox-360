@@ -268,8 +268,14 @@ void g64_crowd_mix(g64_crowd *c, int16_t *out, int frames) {
 }
 
 int g64_crowd_murmur_level(int phase) {
-    /* Louder at the tip-off, after a score, at the game's end and in an overtime. */
-    return phase == G64_CROWD_PH_SCORED ? 600 : phase == G64_CROWD_PH_PLAY ? 450 : phase == G64_CROWD_PH_TIPOFF ? 500 : 550;
+    /* Louder at the tip-off, after a score, at the game's end and in an overtime. Quiet at a free throw. A break
+       between periods is as loud as play. */
+    return phase == G64_CROWD_PH_SCORED      ? 600
+           : phase == G64_CROWD_PH_PLAY      ? 450
+           : phase == G64_CROWD_PH_TIPOFF    ? 500
+           : phase == G64_CROWD_PH_FREETHROW ? 380
+           : phase == G64_CROWD_PH_BREAK     ? 450
+                                             : 550;
 }
 
 static int put(g64_crowd_read *r, int *n, int kinds[4], int sides[4], int kind, int side) {
@@ -287,7 +293,7 @@ static int put(g64_crowd_read *r, int *n, int kinds[4], int sides[4], int kind, 
     return 1;
 }
 
-int g64_crowd_decide(g64_crowd_read *r, int phase, int kind, int team, int frame, int winner, int kinds[4],
+int g64_crowd_decide(g64_crowd_read *r, int phase, int kind, int team, int value, int frame, int winner, int kinds[4],
                      int sides[4]) {
     int n = 0, recent, side, moved;
     r->reads++;
@@ -333,7 +339,15 @@ int g64_crowd_decide(g64_crowd_read *r, int phase, int kind, int team, int frame
             break;
         case G64_CROWD_EV_BLOCK:
         case G64_CROWD_EV_STEAL:
+        case G64_CROWD_EV_FOUL:
             put(r, &n, kinds, sides, G64_CROWD_OOH, side);
+            break;
+        case G64_CROWD_EV_FREETHROW:
+            if (value)
+                put(r, &n, kinds, sides, G64_CROWD_CHEER, side);
+            break;
+        case G64_CROWD_EV_PERIOD:
+            put(r, &n, kinds, sides, G64_CROWD_HORN_SHORT, 0);
             break;
         case G64_CROWD_EV_SHOTCLOCK:
             /* team ran out of time: the other side's fans cheer. */

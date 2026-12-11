@@ -329,6 +329,18 @@ int G64HoopsEvent(int *player, int *team, int *value, int *frame) {
 int G64HoopsHasBall(int player) {
     return hoopsOn && player == 0;
 }
+/* The sim variant: the style and fouls game.hoops set. The period is 2; RED has 3 fouls, BLUE 4. */
+static int hoopsStyle = -1, hoopsFouls = -1;
+void G64SetHoopsStyle(int style, int fouls) {
+    hoopsStyle = style;
+    hoopsFouls = fouls;
+}
+int G64HoopsPeriod(void) {
+    return hoopsOn && hoopsStyle == 1 ? 2 : 0;
+}
+int G64HoopsFouls(int team) {
+    return team == 0 ? 3 : 4;
+}
 
 /* The hide-and-seek calls (weemitt's g64hide.c): the stand-in keeps what they set. The level has two props, "garib"
    and "crate". Player 0 holds A (0x8000). The session's seed is 1234. */

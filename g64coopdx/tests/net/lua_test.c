@@ -315,6 +315,18 @@ int G64HoopsEvent(int *player, int *team, int *value, int *frame) {
 int G64HoopsHasBall(int player) {
     return hoopsOn && player == 0;
 }
+/* The sim variant: the style and fouls game.hoops set. The period is 2; RED has 3 fouls, BLUE 4. */
+static int hoopsStyle = -1, hoopsFouls = -1;
+void G64SetHoopsStyle(int style, int fouls) {
+    hoopsStyle = style;
+    hoopsFouls = fouls;
+}
+int G64HoopsPeriod(void) {
+    return hoopsOn && hoopsStyle == 1 ? 2 : 0;
+}
+int G64HoopsFouls(int team) {
+    return team == 0 ? 3 : 4;
+}
 
 /* The extra game modes' calls (weemitt's g64rules.c): the stand-in keeps what they set. Player 0 has its ball. */
 static int ruleLine[16][3], ruleTint[16], ruleKeep = -1, ruleCheckpoints = -1, rulePushes, ruleLives;
@@ -1027,6 +1039,41 @@ int main(void) {
             failed++;
         }
         G64LuaReset();
+    }
+
+    /* The sim variant's arguments and calls: a style, fouls off, the period and a team's fouls. A bad style and a
+       quarter longer than 5 minutes stop the script. game.hoops with 5 arguments sets style 0. */
+    {
+        static const char script[] =
+            "game.hoops(true, 3, 2, 2, false, 1, false)\n"
+            "local s = game.hoops_period() .. ' ' .. game.hoops_fouls(0) .. ' ' .. game.hoops_fouls(1)\n"
+            "game.log(s)\n"
+            "if s ~= '2 3 4' then error('wrong answers') end\n"
+            "if pcall(game.hoops, true, 3, 2, 2, false, 2) or pcall(game.hoops, true, 3, 2, 2, false, -1) or\n"
+            "   pcall(game.hoops, true, 3, 2, 2, false, 'sim') or pcall(game.hoops, true, 3, 6, 2, false, 1) or\n"
+            "   pcall(game.hoops_fouls, 2) then\n"
+            "  error('allowed')\n"
+            "end\n"
+            "game.hoops(true, 3, 2, 2, false, 1)\n"
+            "simFouls = 1\n";
+        printf("calls for the basketball sim\n");
+        frames = 0;
+        hoopsStyle = hoopsFouls = -1;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        if (!G64LuaActive() || hoopsOn != 1 || hoopsStyle != 1 || hoopsFouls != 1 || hoopsMinutes != 2) {
+            printf("FAIL calls for the basketball sim\n");
+            failed++;
+        }
+        G64LuaReset();
+        {
+            static const char arcade[] = "game.hoops(true, 3, 3, 2, true)\n";
+            G64LuaLoad(arcade, (unsigned int)strlen(arcade));
+            if (!G64LuaActive() || hoopsStyle != 0) {
+                printf("FAIL game.hoops with 5 arguments sets the arcade\n");
+                failed++;
+            }
+            G64LuaReset();
+        }
     }
 
     /* The extra game modes' calls: the seed, the scale and its request (refused in the first run), the effects,

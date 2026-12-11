@@ -2,7 +2,7 @@
 
 _Back to the [guide](README.md)_
 
-These 20 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
+These 21 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
 
 Host one as any mode: choose it on `PACK` in `HOST GAME`. See _[Game modes](Game-modes.md)_.
 
@@ -25,6 +25,7 @@ Everyone in the game needs the `-mods` download
 | _[Hunter 1 to 6](#hunter)_ | Atlantis 1 |
 | _[Horror](#horror)_ | Atlantis 1 |
 | _[Basketball](#basketball)_ | Space boss 1, and only there |
+| _[Basketball Sim](#basketball-sim)_ | Space boss 1, and only there |
 
 A mode that starts in Atlantis 1 or Space boss 1 sets `LEVEL` there when you choose it. You can change `LEVEL` after.
 
@@ -50,16 +51,17 @@ During a game you host: the Esc menu, `Mod options`
 | Chaos | `EFFECT TIME` 30 s |
 | Hunter, Horror | `HUNTER WAITS` 5 s |
 | Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3, `BOTS` 2 (1 easy, 3 hard), `POWER-UPS` 1 (0 is off) |
+| Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3, `BOTS` 2 (1 easy, 3 hard), `FOULS` 1 (0 is off) |
 
 Best Friends and Hot Potato show the seconds left as a number over the ball
 
-Every mode plays in every level, but some only do something in some levels. Basketball only plays in Space boss 1
+Every mode plays in every level, but some only do something in some levels. Basketball and Basketball Sim only play in Space boss 1
 
 Hide and Seek, Prop Hunt, Tag and Tethered need at least 2 players
 
 ## No bosses!
 
-In Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race, Shrinking World and Basketball the boss arenas have no boss and no opening scene
+In Hide and Seek, Prop Hunt, Tag, Hot Potato, Garib Race, Shrinking World, Basketball and Basketball Sim the boss arenas have no boss and no opening scene
 
 - Atlantis, Carnival, Pirates, Prehistoric, Fortress and Space boss 1
 - The control room and the last space boss stay as they are
@@ -353,6 +355,79 @@ The scorebug shows the score, the clock, the shot clock, the period and who has 
 - It follows `Effects volume` and `Master volume`
 
 The buttons show in the lower right corner for 10 seconds after you join
+
+## Basketball Sim
+
+The same court as _[Basketball](#basketball)_, played more like a real basketball game. The Glovers have longer arms and legs
+
+Everything in Basketball's lists holds, except what's below
+
+- Four quarters of 2 minutes. A short break after each, a longer one at halftime
+- A tie after the fourth quarter gives a minute of overtime, until someone leads
+- The clock stops on a dead ball, and runs again when the ball comes in
+- The shot clock is 20 seconds. It shows on the scorebug and the board
+- No power-ups, no `ON FIRE`, no shoves, no shot meter. Your glove flashes white for a good release
+- Your glove jumps when you press `B` to shoot
+- Shots go in less than in Basketball. Distance, a defender close by and shooting on the run all count
+- Longer arms reach farther: steals, blocks, catches and rebounds
+- A Glover in a chosen model keeps its own shape. Its arms still reach farther
+- Misses come off the rim softer than in Basketball
+- A pass to you goes where you stand, not where you're heading
+
+| Button | With the ball | Without it |
+| --- | --- | --- |
+| `B` | Hold to shoot: you jump. Let go at the jump's top, about a third of a second. Near the rim, running at it: dunk | Steal. Not from behind |
+| `Z` | Pass | Hands up. You move slower, but you block passes and bother shots more |
+| `R` or `L` | Sprint | The same |
+
+### Inbounds
+
+- After a basket, the other team passes the ball in from under the hoop
+- A ball that goes out of bounds goes to the other team, from the spot it left
+- A shot clock violation gives the ball to the other team too
+- A new quarter starts with a pass in from midcourt
+- The passer can't move. Press `Z` to pass. After 5 seconds the ball goes in by itself
+- Defenders keep their distance from the passer
+
+### Fouls
+
+Turn them off with `FOULS` 0
+
+- A defender right in front of a jump shooter can foul him: 2 free throws, or 3 for a three
+- The clock stops at the foul. The fouled shot can't be blocked
+- A foul on a shot that goes in counts the basket, plus 1 free throw
+- A steal that fails can be a reach-in foul. The other team passes in
+- A failed block of a dunk can be a foul too
+- From a team's fourth foul in a quarter, the other team is in the `BONUS`: a reach-in gives 2 free throws
+- Team fouls start again each quarter
+
+### Free throws
+
+- The shooter stands at the line, inside a white ring. Two of each team wait along the lane, the others behind the arc
+- Press and hold `B`. A gold ring closes on you. Let go while it's white, about a third of a second
+- You don't jump at the line. A bot shoots by itself
+- After a made last free throw, the other team passes in. After a miss, the ball is live
+
+### The bots
+
+- On offense they spread out: one at the top, the others on the wings, in a corner or at the post. They keep moving
+- Near the rim they run a play: a pick and roll, a give and go, a post up or a one-on-one
+- They shoot when the shot is good enough. Late in the shot clock they take worse ones
+- On defense each bot guards one man. It stays close to the man with the ball, and drops toward the lane when its man hasn't got it
+- A bot helps when the ball handler gets past his defender. Two bots switch men on a screen
+- On a shot they box out. After a miss only one of the shooter's teammates goes for the ball. The others get back
+
+When your glove is off the screen, its mark waits at the screen's edge
+
+A basket or a last free throw at 0:00 ends the quarter. Nobody passes in
+
+### The scorebug
+
+- The period shows as `Q1` to `Q4`, then `OT`
+- `BONUS` shows beside a team in the bonus
+- New plays: `FOUL`, `FREE THROW`, `MISSED FREE THROW`, `OUT OF BOUNDS`, `END OF Q1`, `HALFTIME`, `END OF Q3`
+- `END OF Q1`, `HALFTIME` and `END OF Q3` stay until the next quarter starts
+- The crowd says "ooh" at a foul and cheers a free throw. A short horn ends each quarter
 
 ---
 

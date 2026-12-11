@@ -31,6 +31,160 @@ PORT_C_BEGIN
 
 extern s16 farPlaneDist;
 extern Quat zeroQuat;
+
+/* g64coopdx: the basketball sim's longer arms and legs (g64hoops.c, G64HoopsLimbs). DrawActor sets the lengths for a
+   glove of the sim in a view draw, and sets them back to 1 after it. They are 1 in every other draw: a draw with
+   them at 1 runs as before. limbLift raises the glove's body by the legs' extra length at the current pose. */
+static f32 limbLeg = 1.0f;
+static f32 limbArm = 1.0f;
+static f32 limbHand = 1.0f;
+static f32 limbLift = 0.0f;
+void QuaternionToMatrix(Quat *q, f32 mf[4][4]);
+void QuatSlerp(Quat *src1, Quat *sp2, f32 t, Quat *dquat);
+
+/* A limb's part by its object's name: 1 the body (GHeart), 2 a thigh, 3 a shin, 4 an arm, 5 a hand, 0 none. */
+static s32 limb_kind(Object *obj) {
+    if (!memcmp(obj->name, "GHeart", 6))
+        return 1;
+    if (!memcmp(obj->name, "GThigh", 6))
+        return 2;
+    if (!memcmp(obj->name, "GShin", 5))
+        return 3;
+    if (!memcmp(obj->name, "GArm", 4))
+        return 4;
+    if (!memcmp(obj->name, "GHand", 5))
+        return 5;
+    return 0;
+}
+
+/* The key pair and the fraction between them at time, as TransformAndDrawObject finds them. */
+static void limb_keys(const s32 *times, s32 stride, s32 n, f32 time, s32 *from, s32 *to, f32 *t) {
+    s32 i;
+    *from = *to = n - 1;
+    *t = 1.0f;
+    for (i = 0; i < n; i++) {
+        s32 ki = *(const s32 *)((const u8 *)times + i * stride);
+        if (time < ki) {
+            if (i > 0) {
+                s32 k0 = *(const s32 *)((const u8 *)times + (i - 1) * stride);
+                *from = i - 1;
+                *to = i;
+                *t = (time - k0) / (f32)abs(ki - k0);
+            }
+            return;
+        }
+    }
+}
+
+/* An object's joint offset and its turn at time, as a row-vector matrix (3 by 3). */
+static void limb_pose(Object *o, f32 time, f32 pos[3], f32 rot[3][3]) {
+    s32 from, to, r, c;
+    f32 t, m[4][4];
+    Quat q;
+    pos[0] = pos[1] = pos[2] = 0.0f;
+    if (o->numPosKeys >= 1) {
+        limb_keys(&o->posKeys[0].time, sizeof(PosKey), o->numPosKeys, time, &from, &to, &t);
+        pos[0] = o->posKeys[from].pos.x + (o->posKeys[to].pos.x - o->posKeys[from].pos.x) * t;
+        pos[1] = o->posKeys[from].pos.y + (o->posKeys[to].pos.y - o->posKeys[from].pos.y) * t;
+        pos[2] = o->posKeys[from].pos.z + (o->posKeys[to].pos.z - o->posKeys[from].pos.z) * t;
+    }
+    if (o->numRotKeys >= 2) {
+        limb_keys(&o->rotKeys[0].time, sizeof(RotKey), o->numRotKeys, time, &from, &to, &t);
+        QuatSlerp(&o->rotKeys[from].q, &o->rotKeys[to].q, t, &q);
+        QuaternionToMatrix(&q, m);
+    } else if (o->numRotKeys == 1) {
+        QuaternionToMatrix(&o->rotKeys[0].q, m);
+    } else {
+        for (r = 0; r < 4; r++)
+            for (c = 0; c < 4; c++)
+                m[r][c] = r == c ? 1.0f : 0.0f;
+    }
+    for (r = 0; r < 3; r++)
+        for (c = 0; c < 3; c++)
+            rot[r][c] = m[r][c];
+}
+
+/* v times the row-vector matrix m, in place. */
+static void limb_mul(f32 v[3], f32 m[3][3]) {
+    f32 x = v[0] * m[0][0] + v[1] * m[1][0] + v[2] * m[2][0];
+    f32 y = v[0] * m[0][1] + v[1] * m[1][1] + v[2] * m[2][1];
+    f32 z = v[0] * m[0][2] + v[1] * m[1][2] + v[2] * m[2][2];
+    v[0] = x;
+    v[1] = y;
+    v[2] = z;
+}
+
+/* a = b times c (3 by 3). */
+static void limb_mat(f32 a[3][3], f32 b[3][3], f32 c[3][3]) {
+    s32 r, k;
+    for (r = 0; r < 3; r++)
+        for (k = 0; k < 3; k++)
+            a[r][k] = b[r][0] * c[0][k] + b[r][1] * c[1][k] + b[r][2] * c[2][k];
+}
+
+/* The deepest drop of a leg under the body, in the body's parent's frame: from each thigh's joint down through the
+   knee to the foot, 85 below the knee in the shin's frame, at time. up maps o's frame to the body's parent's. */
+static void limb_drop(Object *o, f32 time, f32 up[3][3], f32 *drop) {
+    for (; o != NULL; o = o->sibling) {
+        f32 pos[3], rot[3][3], chain[3][3];
+        limb_pose(o, time, pos, rot);
+        limb_mat(chain, rot, up);
+        if (limb_kind(o) == 2 && o->child != NULL && limb_kind(o->child) == 3) {
+            Object *shin = o->child;
+            f32 knee[3], srot[3][3], foot[3] = {0.0f, -85.0f, 0.0f};
+            limb_pose(shin, time, knee, srot);
+            limb_mul(foot, srot);
+            foot[0] += knee[0];
+            foot[1] += knee[1];
+            foot[2] += knee[2];
+            limb_mul(foot, chain);
+            if (-foot[1] > *drop)
+                *drop = -foot[1];
+        } else if (o->child != NULL) {
+            limb_drop(o->child, time, chain, drop);
+        }
+    }
+}
+
+/* The body's lift for legs limbLeg long at time: their extra length below the body at this pose. */
+static f32 limb_lift(Object *root, f32 time) {
+    Object *o;
+    f32 drop = 0.0f;
+    for (o = root; o != NULL; o = o->sibling)
+        if (limb_kind(o) == 1) {
+            f32 pos[3], rot[3][3];
+            limb_pose(o, time, pos, rot);
+            if (o->child != NULL)
+                limb_drop(o->child, time, rot, &drop);
+            break;
+        }
+    return (limbLeg - 1.0f) * drop;
+}
+
+/* The direction a limb's part is stretched along, in its own frame: down for a shin, toward the next joint for a
+   thigh or an arm, and along its own joint offset for a hand. */
+static void limb_dir(Object *obj, s32 kind, f32 d[3]) {
+    f32 l;
+    d[0] = 0.0f;
+    d[1] = -1.0f;
+    d[2] = 0.0f;
+    if ((kind == 2 || kind == 4) && obj->child != NULL && obj->child->numPosKeys > 0) {
+        d[0] = obj->child->posKeys[0].pos.x;
+        d[1] = obj->child->posKeys[0].pos.y;
+        d[2] = obj->child->posKeys[0].pos.z;
+    } else if (kind == 5 && obj->numPosKeys > 0) {
+        d[0] = obj->posKeys[0].pos.x;
+        d[1] = obj->posKeys[0].pos.y;
+        d[2] = obj->posKeys[0].pos.z;
+    }
+    l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (l > 0.0f) {
+        d[0] /= l;
+        d[1] /= l;
+        d[2] /= l;
+    }
+}
+
 u32 UpdateCRC(char *ptr);
 extern PTR32(ObjectInstance) crystalBall;
 extern PTR32(ObjectInstance) crystalBallBit;
@@ -560,6 +714,10 @@ void DrawActor(Actor *ptr) {
             actorScale.y *= hoopsSize;
             actorScale.z *= hoopsSize;
         }
+        /* g64coopdx: the basketball sim's gloves with longer arms and legs, in a view draw only (g64hoops.c). */
+        if (model == NULL && ptr->inst->obj != NULL && G64HoopsLimbs(ptr, &limbLeg, &limbArm, &limbHand)) {
+            limbLift = limb_lift(ptr->inst->obj, animTime);
+        }
         for (t = 0; t < textures; t++) {
             glistp->words.w0 = 0xC0000001;
             glistp->words.w1 = texFrom[t];
@@ -581,6 +739,8 @@ void DrawActor(Actor *ptr) {
         } else if (ptr->inst->obj != NULL) {
             TransformAndDrawObject(ptr->inst->obj, animTime, 0, 0);
         }
+        limbLeg = limbArm = limbHand = 1.0f;
+        limbLift = 0.0f;
         if (outline) {
             glistp->words.w0 = 0xC0000004;
             glistp->words.w1 = 0;
@@ -770,6 +930,19 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
                                    &obj->rotKeys[0].q);
             }
         }
+        /* g64coopdx: the basketball sim's longer limbs (above): the body goes up, and the knees and hands go out. */
+        s32 limb = limbLeg != 1.0f || limbArm != 1.0f ? limb_kind(obj) : 0;
+        if (limb == 1) {
+            YTranslateAmount += limbLift;
+        } else if (limb == 3) {
+            XTranslateAmount *= limbLeg;
+            YTranslateAmount *= limbLeg;
+            ZTranslateAmount *= limbLeg;
+        } else if (limb == 5) {
+            XTranslateAmount *= limbArm;
+            YTranslateAmount *= limbArm;
+            ZTranslateAmount *= limbArm;
+        }
         guTranslateF(transmat, XTranslateAmount * actorScale.x * parentScaleStack[parentScaleStackLevel].x,
                      YTranslateAmount * actorScale.y * parentScaleStack[parentScaleStackLevel].y,
                      ZTranslateAmount * actorScale.z * parentScaleStack[parentScaleStackLevel].z);
@@ -779,6 +952,16 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
         rotmat[3][3] = transmat[3][3];
         PushMatrix(rotmat);
         guScaleF(scalemat, XScaleAmount * actorScale.x, YScaleAmount * actorScale.y, ZScaleAmount * actorScale.z);
+        if (limb >= 2) {
+            /* The part's mesh stretched along its bone d: v * (I + k d d^T) * diag(scale). */
+            f32 d[3], diag[3] = {scalemat[0][0], scalemat[1][1], scalemat[2][2]};
+            f32 k = (limb <= 3 ? limbLeg : limb == 4 ? limbArm : limbHand) - 1.0f;
+            s32 r, c;
+            limb_dir(obj, limb, d);
+            for (r = 0; r < 3; r++)
+                for (c = 0; c < 3; c++)
+                    scalemat[r][c] = ((r == c ? 1.0f : 0.0f) + k * d[r] * d[c]) * diag[c];
+        }
         PushMatrix(scalemat);
     }
     changeRenderMode = FALSE;

@@ -81,6 +81,7 @@ typedef struct G64Arena {
     u32 magic;
     s32 parity, show, views, steps;
     s32 hud, hudViews; /* this machine's scorebug style (g64hoopshud.h), and the views that drew it */
+    f32 wide;          /* how much wider than 4:3 this machine's window draws the view */
 } G64Arena;
 
 extern G64Arena g64Arena;
@@ -622,6 +623,7 @@ static G64Arena *arena(void) {
         a->show = 1;
         a->hud = G64_HUD_CORNER;
         a->hudViews = 0;
+        a->wide = 1.0f;
         a->views = 0;
         a->steps = 0;
         a->magic = ARENA_MAGIC;
@@ -639,6 +641,14 @@ void G64ArenaSetHud(s32 style) {
 
 s32 G64ArenaHud(void) {
     return arena()->hud;
+}
+
+void G64ArenaSetWide(f32 wide) {
+    arena()->wide = wide >= 1.0f && wide <= 8.0f ? wide : 1.0f;
+}
+
+f32 G64ArenaWide(void) {
+    return arena()->wide;
 }
 
 void G64ArenaHudDrawn(void) {

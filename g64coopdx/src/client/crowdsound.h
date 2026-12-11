@@ -51,7 +51,15 @@ typedef struct {
 
 /* The match as the client reads it from the game, with g64hoops.h's values: the phase (G64HoopsPhase) and the
    latest event's kind (G64HoopsEvent). */
-enum { G64_CROWD_PH_TIPOFF = 1, G64_CROWD_PH_PLAY, G64_CROWD_PH_SCORED, G64_CROWD_PH_GAMEOVER, G64_CROWD_PH_OVERTIME };
+enum {
+    G64_CROWD_PH_TIPOFF = 1,
+    G64_CROWD_PH_PLAY,
+    G64_CROWD_PH_SCORED,
+    G64_CROWD_PH_GAMEOVER,
+    G64_CROWD_PH_OVERTIME,
+    G64_CROWD_PH_FREETHROW, /* the sim variant's phases */
+    G64_CROWD_PH_BREAK
+};
 enum {
     G64_CROWD_EV_BASKET = 1,
     G64_CROWD_EV_THREE,
@@ -63,7 +71,11 @@ enum {
     G64_CROWD_EV_SHOTCLOCK,
     G64_CROWD_EV_GAMEOVER,
     G64_CROWD_EV_OVERTIME,
-    G64_CROWD_EV_TIPOFF
+    G64_CROWD_EV_TIPOFF,
+    G64_CROWD_EV_FOUL, /* the sim variant's events */
+    G64_CROWD_EV_FREETHROW,
+    G64_CROWD_EV_OUT,
+    G64_CROWD_EV_PERIOD
 };
 
 /* What the last read of the match showed. Zero it when the match stops or another game is read. */
@@ -75,8 +87,9 @@ typedef struct {
    must play, and returns their count. A new event or the game's end starts sounds. The first read after a reset starts
    none. The same event at a frame up to 20 away is one event that a rollback moved. An older event or phase that comes
    back within 30 reads of a start cancels it: a rollback took it back. team is the event's team (0 RED, 1 BLUE);
-   winner is the side of the team ahead (-1 RED, 1 BLUE). */
-int g64_crowd_decide(g64_crowd_read *r, int phase, int kind, int team, int frame, int winner, int kinds[4],
+   value is the event's value (a free throw's is 1 when it went in); winner is the side of the team ahead (-1 RED,
+   1 BLUE). */
+int g64_crowd_decide(g64_crowd_read *r, int phase, int kind, int team, int value, int frame, int winner, int kinds[4],
                      int sides[4]);
 /* The murmur's level for a phase, in thousandths. */
 int g64_crowd_murmur_level(int phase);

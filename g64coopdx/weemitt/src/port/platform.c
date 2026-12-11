@@ -138,6 +138,15 @@ static void apply_gfx_options(const Settings *st) {
     gfx_set_options(&g);
 }
 
+/* g64coopdx: how much wider than 4:3 the 3D view is drawn in a w by h window (gfx.c's layout), for the basketball
+   mode's edge mark. It is this machine's own and only a view draw reads it (G64ArenaSetWide). */
+void G64ArenaSetWide(float wide);
+
+static void set_view_wide(const Settings *st, int w, int h) {
+    int mode = opt.widescreen >= 0 ? opt.widescreen : st->widescreen;
+    G64ArenaSetWide(mode == GFX_WIDE_HORPLUS && h > 0 && w * 3 > h * 4 ? w * 3.0f / (h * 4.0f) : 1.0f);
+}
+
 static Uint64 timeBase;
 static unsigned long long fakeTimeUs;
 static int useFakeTime;
@@ -2374,6 +2383,7 @@ static void open_shot_window(void) {
 
         settings_defaults(&st);
         apply_gfx_options(&st);
+        set_view_wide(&st, opt.shotWidth, opt.shotHeight);
     }
     gfx_set_drawable_size(opt.shotWidth, opt.shotHeight);
 }
@@ -3994,6 +4004,7 @@ menu_again:
         SDL_GL_GetDrawableSize(window, &w, &h);
         gfx_set_drawable_size(w, h);
         apply_gfx_options(&settings);
+        set_view_wide(&settings, w, h);
         now = SDL_GetPerformanceCounter();
         acc += (double)(now - last) / SDL_GetPerformanceFrequency();
         last = now;

@@ -207,17 +207,19 @@ there is ground under it.
 
 ### Calls for basketball
 
-These calls make the extra pack Basketball (`packs-extra/basketball`). The match runs in the game: weemitt's
+These calls make the extra packs Basketball (`packs-extra/basketball`) and Basketball Sim (`packs-extra/basketball-sim`). The match runs in the game: weemitt's
 `src/game/g64hoops.c`. It plays only in level 38 with the boss arenas off (`bosses=off`). In any other level it waits.
 Its state is game state, as with the calls above. Times are in frames, 20 to a second.
 
 | Call | What it gives or does |
 | --- | --- |
-| `game.hoops(on, size, minutes, difficulty, powerups)` | with `true`, the match runs: `size` places on each team, 1 to 4 (3 when left out; a team with fewer gets bots up to the other team's players, at most 4 bots), a game of `minutes`, 1 to 10 (3), bots of `difficulty` 1 (easy) to 3 (hard) (2), and power-ups on or off (`true`, `false`, 1 or 0; on when left out). The same values every frame change nothing. New values apply during a tip-off, or else at the next game. `game.hoops(false)` stops the match: in level 38 the bots and the match ball go, every player's ball comes back beside the glove, and the view is the level's again. `game.hoops(true)` after it starts a new match |
+| `game.hoops(on, size, minutes, difficulty, powerups, style, fouls)` | with `true`, the match runs: `size` places on each team, 1 to 4 (3 when left out; a team with fewer gets bots up to the other team's players, at most 4 bots), a game of `minutes`, 1 to 10 (3), bots of `difficulty` 1 (easy) to 3 (hard) (2), and power-ups on or off (`true`, `false`, 1 or 0; on when left out). `style` is 0 for the arcade match (when left out) or 1 for the sim (Basketball Sim). In the sim, `minutes` is a quarter's length, 1 to 5, the power-ups are off, and `fouls` turns fouls on or off (`true`, `false`, 1 or 0; on when left out). The same values every frame change nothing. New values apply during a tip-off, or else at the next game. `game.hoops(false)` stops the match: in level 38 the bots and the match ball go, every player's ball comes back beside the glove, and the view is the level's again. `game.hoops(true)` after it starts a new match |
 | `game.hoops_score(team)` | the points of team 0 (RED) or 1 (BLUE) |
-| `game.hoops_clock()` | the frames left in the game, or in the overtime |
+| `game.hoops_clock()` | the frames left in the game, or in the overtime (the sim: in the quarter or the overtime) |
 | `game.hoops_shot_clock()` | the frames left on the shot clock |
-| `game.hoops_phase()` | 0 off, 1 the tip-off, 2 play, 3 a dead ball after a basket or the shot clock, 4 the game's end, 5 play in the overtime |
+| `game.hoops_phase()` | 0 off, 1 the tip-off, 2 play, 3 a dead ball after a basket or the shot clock, 4 the game's end, 5 play in the overtime, 6 free throws (the sim), 7 a break between periods (the sim) |
+| `game.hoops_period()` | the sim's period: 1 to 4, then 5 and up for the overtimes; 0 in the arcade match or with the match off |
+| `game.hoops_fouls(team)` | the fouls of team 0 or 1 in the sim's current period |
 | `game.hoops_team(p)` | player `p`'s team: 0, 1, or -1 for a player on no team |
 | `game.hoops_event()` | the latest event, as five numbers: its kind, its player (-1 for a bot or for no one), its team, its value and the match's frame it came in. The frame is the match's own count, not `game.frame()`. A new event has another kind or another frame |
 | `game.hoops_has_ball(p)` | `true` while player `p` holds the match ball |
@@ -238,6 +240,10 @@ The events' kinds:
 | 9 | the game's end | the winners | the winners |
 | 10 | an overtime | | |
 | 11 | a tip-off | | |
+| 12 | a foul (the sim) | the fouler's | the free throws for a miss; 1 for a jump shot that goes in; 0 for an inbound |
+| 13 | a free throw (the sim) | the shooter's | 1 made, 0 missed |
+| 14 | out of bounds (the sim) | the team that gets the ball | |
+| 15 | a period's end (the sim) | | the period that ended |
 
 Players join a team when they come into the level: the team with fewer players, RED on a tie. Bots fill each team up
 to its size, or to the other team's players when they are more. A player who joins takes a bot's place, and a player

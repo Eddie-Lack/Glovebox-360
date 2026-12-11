@@ -29,6 +29,10 @@ void G64ArenaSetShow(s32 show);
    It lives with the arena's lists, outside the game's memory and its saved states. It is read only in a view draw. */
 void G64ArenaSetHud(s32 style);
 s32 G64ArenaHud(void);
+/* How much wider than 4:3 this machine's window draws the view (1 for 4:3, the default). It lives with the arena's
+   lists, outside the game's memory and its saved states. It is read only in a view draw. */
+void G64ArenaSetWide(f32 wide);
+f32 G64ArenaWide(void);
 /* The scorebug's draws: counted in each view that drew one. G64ArenaHudViews is for tests. */
 void G64ArenaHudDrawn(void);
 s32 G64ArenaHudViews(void);

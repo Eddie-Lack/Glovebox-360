@@ -761,4 +761,92 @@ static inline int g64hp_miss_shot(G64HPRng *r, G64HPVec p0, int hoop, G64HPVec *
     return n;
 }
 
+/* ---- The sim variant (Basketball Sim) */
+
+/* The sim's base chance for the distance d to the rim's center: a layup or a hook under 40, then less with distance,
+   and faster beyond 100 and beyond the arc. */
+static inline float g64hp_sim_base(float d) {
+    float c;
+    if (d < 40.0f)
+        return 0.80f;
+    if (d < 100.0f)
+        return 0.52f - (d - 40.0f) * 0.0010f;
+    if (d < 150.0f)
+        return 0.46f - (d - 100.0f) * 0.0016f;
+    c = 0.36f - (d - 150.0f) * 0.0040f;
+    return c < 0.05f ? 0.05f : c;
+}
+
+/* The release's timing for B held m frames: 6 to 9 near the jump's top, 3 to 5 or 10 to 12 fair, under 3 early, and
+   late above 12 (the shot goes by itself at 16). */
+static inline float g64hp_sim_timing(int m) {
+    if (m >= 6 && m <= 9)
+        return 1.08f;
+    if (m >= 3 && m <= 12)
+        return 1.0f;
+    return m < 3 ? 0.85f : 0.80f;
+}
+
+/* A sim shot's chance. d: the distance to the rim's center. gap: the nearest defender's distance over his reach,
+   already doubled for one behind the shooter and shortened for one with hands up. speed: the shooter's speed at the
+   release, a frame. air: a jump shot. timing: g64hp_sim_timing's, or 1 for a bot. factor: the bots' difficulty, or 1.
+   From 0.02 to 0.92. */
+static inline float g64hp_sim_chance(float d, float gap, float speed, int air, float timing, float factor) {
+    float c = g64hp_sim_base(d);
+    if (gap < 18.0f)
+        c *= 0.55f;
+    else if (gap < 30.0f)
+        c *= 0.72f;
+    else if (gap < 45.0f)
+        c *= 0.88f;
+    if (d >= 40.0f) {
+        if (speed >= 3.0f)
+            c *= 0.82f;
+        else if (speed >= 1.0f)
+            c *= 0.94f;
+        if (!air)
+            c *= 0.96f;
+    }
+    c = c * timing * factor;
+    return c > 0.92f ? 0.92f : c < 0.02f ? 0.02f : c;
+}
+
+/* A sim miss from p0: as g64hp_miss_shot, with an offset by distance. Shots from under 100 miss by 12 to 14, from
+   under the arc by 12 to 16, threes by 15 to 18: a long miss bounces farther. It takes the same two numbers from r.
+   Every way is run, the board's too, until one hits the rim or the board and stays out. */
+static inline int g64hp_sim_miss(G64HPRng *r, G64HPVec p0, int hoop, G64HPVec *vel) {
+    float d = g64hp_dist_xz(p0, g64hp_rim(hoop));
+    int lo = d < 100.0f ? 12 : d < 150.0f ? 12 : 15, hi = d < 100.0f ? 14 : d < 150.0f ? 16 : 18;
+    int way = g64hp_rng_range(r, 0, 3), i, n = 0;
+    float o = (float)g64hp_rng_range(r, lo, hi);
+    for (i = 0; i < 4; i++, way = (way + 1) & 3) {
+        G64HPVec t;
+        G64HPBall b;
+        int k, all = 0;
+        if (way == 0)
+            t = g64hp_miss_target(p0, hoop, -o, 0.0f);
+        else if (way == 1)
+            t = g64hp_miss_target(p0, hoop, 0.0f, o);
+        else if (way == 2)
+            t = g64hp_miss_target(p0, hoop, 0.0f, -o);
+        else
+            t = g64hp_board_target(p0, hoop, o);
+        b.pos = p0;
+        n = g64hp_shoot(p0, t, &b.vel);
+        *vel = b.vel;
+        for (k = 0; k < n + 60 && !(all & G64HP_MADE); k++)
+            all |= g64hp_ball_step(&b);
+        if (!(all & G64HP_MADE) && (all & (G64HP_HIT_RIM | G64HP_HIT_BOARD)))
+            break;
+    }
+    return n;
+}
+
+/* 1 when the ball is out of bounds: low (its center under two radii) and outside the lines. */
+static inline int g64hp_out(G64HPVec ball) {
+    if (ball.y >= 2.0f * G64HP_BALL_R)
+        return 0;
+    return ball.x > G64HP_COURT_X || ball.x < -G64HP_COURT_X || ball.z < G64HP_COURT_Z0 || ball.z > G64HP_COURT_Z1;
+}
+
 #endif

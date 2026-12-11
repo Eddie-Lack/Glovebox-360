@@ -676,9 +676,9 @@ hunter: hunter-unit hunter-build
 	    > build/tests/hunter-windows.out
 	cmp build/tests/hunter.out build/tests/hunter-windows.out
 
-# The extra game-mode pack Basketball (packs-extra/basketball) with the real game, two or three players and bots
-# (tests/rom/hoops.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM). First the
-# physics without the game (make hoops-unit).
+# The extra game-mode packs Basketball and Basketball Sim (packs-extra/basketball, packs-extra/basketball-sim) with the
+# real game, two or three players and bots (tests/rom/hoops.c), on Linux and under Wine; the outputs must be equal
+# (needs the ROM in GLOVER_ROM). First the physics without the game (make hoops-unit).
 .PHONY: hoops-build hoops
 HOOPS_ROM_SRC := tests/rom/hoops.c $(filter-out tests/rom/hide.c,$(HIDE_ROM_SRC))
 
