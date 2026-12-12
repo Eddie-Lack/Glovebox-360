@@ -91,7 +91,10 @@ typedef struct Settings {
     int infiniteHealth;                /* hold the game's INFINITE ENERGY cheat on */
     int unlockAll;                     /* hold the game's OPEN PORTALS and OPEN LEVELS cheats on */
     int levelSelect;                   /* hold the game's LEVEL SELECT cheat on */
-    int pauseCheats;                   /* R or Z in the pause menu opens the cheat list (default on) */
+    int pauseCheats;                   /* R or Z in the pause menu opens the cheat list (default on; off in g64coopdx) */
+    int soloChosis;                    /* g64coopdx: solo makes an empty second file CHOSIS, 0 or 1 (g64solo.c) */
+    int soloModels;                    /* g64coopdx: solo draws the player's own glove and ball models, 0 or 1 */
+    int soloFreeCamera;                /* g64coopdx: the free camera in Singleplayer's one-player sessions, 0 or 1 */
     /* The Developer window's debug tools (docs/menu.md). Only the two keys and the range are saved. */
     int pauseLogic;                    /* not saved: the game logic is paused */
     int stepRequests;                  /* not saved: single steps asked for, which the window loop answers while paused */
@@ -155,7 +158,9 @@ int settings_pad_code_from_axis(int axis, int v);
 int settings_pad_down(const Settings *st, void *pad, int input);
 /* Turns the raw left stick (SDL values, y down) into the N64 stick (about -80 to 80, y up). */
 void settings_stick(const Settings *st, int rawX, int rawY, int *outX, int *outY);
-/* Reads path into st. A missing file leaves the defaults. */
+/* Reads path into st. A missing file leaves the defaults. A program with a folder of its own (prefpath.h) keeps the
+   settings that change solo's game in a [solo] section, under names that start with solo_: weemitt's own names for
+   them (easy_ball, the held cheats and the others) are not read. */
 void settings_load(Settings *st, const char *path);
 /* Writes st to path. Returns 0 when it worked. After settings_keep_file, a value that is as it was at the start of
    the run is written as the file had it: the command line's one-run options do not reach the file. */

@@ -129,6 +129,27 @@ const char *settings_input_name(int input) {
     return input >= 0 && input < IN_COUNT ? inputNames[input] : "?";
 }
 
+/* A program with a folder of its own (g64coopdx's online program, prefpath.h). Its file starts as a copy of
+   weemitt's (platform.c, copy_first_settings). */
+static int own_folder(void) {
+    return strcmp(PORT_PREF_ORG, "weemitt") != 0;
+}
+
+/* The settings that change solo's game. A program with a folder of its own reads them only as solo_ and the name. */
+static int solo_key(const char *key) {
+    static const char *const names[] = {"easy_ball", "ballworld", "camera_follow", "infinite_lives",
+                                        "infinite_health", "unlock_all", "level_select", "pause_cheats",
+                                        "record_input"};
+    size_t i;
+
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (!strcmp(key, names[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void settings_defaults(Settings *st) {
     memset(st, 0, sizeof(*st));
     st->physicsMode = PHYSICS_ORIGINAL;
@@ -150,7 +171,8 @@ void settings_defaults(Settings *st) {
     st->volume = VOLUME_DEFAULT;
     st->musicVolume = 100;
     st->effectsVolume = 100;
-    st->pauseCheats = 1;
+    /* The console has no cheat list in its pause menu. weemitt keeps its own default. */
+    st->pauseCheats = own_folder() ? 0 : 1;
     st->debugRange = DEBUG_RANGE_DEFAULT;
     st->collisionTypes = 0x1ff;
     st->stepKey = STEP_KEY_DEFAULT;
@@ -381,6 +403,15 @@ void settings_load(Settings *st, const char *path) {
             continue;
         }
         *val++ = 0;
+        if (own_folder()) {
+            /* weemitt's own names for solo's settings come from the copy of its file: they are not solo's. */
+            if (solo_key(key)) {
+                continue;
+            }
+            if (!strncmp(key, "solo_", 5) && solo_key(key + 5)) {
+                key += 5;
+            }
+        }
         if (!strcmp(key, "physics_mode")) {
             int v = atoi(val);
 
@@ -423,6 +454,12 @@ void settings_load(Settings *st, const char *path) {
             st->levelSelect = atoi(val) != 0;
         } else if (!strcmp(key, "pause_cheats")) {
             st->pauseCheats = atoi(val) != 0;
+        } else if (!strcmp(key, "solo_chosis")) {
+            st->soloChosis = atoi(val) != 0;
+        } else if (!strcmp(key, "solo_models")) {
+            st->soloModels = atoi(val) != 0;
+        } else if (!strcmp(key, "solo_free_camera")) {
+            st->soloFreeCamera = atoi(val) != 0;
         } else if (!strcmp(key, "camera_follow")) {
             double v = atof(val);
 
@@ -588,6 +625,7 @@ static void for_file(const Settings *st, Settings *out) {
     KEEP(windowH); KEEP(pauseMenu); KEEP(pauseUnfocused); KEEP(studioSearch); KEEP(studioInput); KEEP(studioLevel);
     KEEP(studioStates);
     KEEP(mouseSensitivity); KEEP(freeCamera); KEEP(invertY); KEEP(vr); KEEP(vrTurn); KEEP(vrScale); KEEP(menuMusic);
+    KEEP(soloChosis); KEEP(soloModels); KEEP(soloFreeCamera);
 #undef KEEP
 }
 
@@ -605,17 +643,35 @@ int settings_save(const Settings *live, const char *path) {
     fprintf(f, "# weemitt settings. The menu (Escape) writes this file.\n# Keys are SDL scancode numbers (4 is A, 44 is Space); 0 means no key.\n"
                "[graphics]\n# physics_mode: 0 Smooth, 1 Original (interpolated), 2 Original (no blending).\nphysics_mode=%d\nvsync=%d\nmax_fps=%d\n"
                "[window]\n# window_w 0: the default size, centered.\nfullscreen=%d\nwindow_x=%d\nwindow_y=%d\nwindow_w=%d\nwindow_h=%d\n"
-               "pause_menu=%d\npause_unfocused=%d\n"
-               "[enhancements]\neasy_ball=%d\nballworld=%d\ncamera_follow=%.2f\n"
-               "[audio]\nmaster_volume=%d\nmusic_volume=%d\neffects_volume=%d\nmenu_music=%d\nmute_unfocused=%d\n"
-               "[developer]\nlog_file=%d\nlog_verbose=%d\nrecord_input=%d\n"
-               "[controller]\nstick_dead=%d\nstick_range=%d\nmouse_sensitivity=%d\nfree_camera=%d\ninvert_y=%d\n",
+               "pause_menu=%d\npause_unfocused=%d\n",
             st->physicsMode, st->vsync, st->maxFps, st->fullscreen, st->windowX, st->windowY, st->windowW, st->windowH,
-            st->pauseMenu, st->pauseUnfocused, st->easyBall, st->ballworld, (double)st->cameraFollow, st->volume,
-            st->musicVolume, st->effectsVolume, st->menuMusic, st->muteUnfocused, st->logFile, st->logVerbose,
-            st->recordInput, st->stickDead, st->stickRange, st->mouseSensitivity, st->freeCamera, st->invertY);
-    fprintf(f, "[play]\nskip_intro=%d\ninfinite_lives=%d\ninfinite_health=%d\nunlock_all=%d\nlevel_select=%d\npause_cheats=%d\n",
-            st->skipIntro, st->infiniteLives, st->infiniteHealth, st->unlockAll, st->levelSelect, st->pauseCheats);
+            st->pauseMenu, st->pauseUnfocused);
+    if (!own_folder()) {
+        fprintf(f, "[enhancements]\neasy_ball=%d\nballworld=%d\ncamera_follow=%.2f\n", st->easyBall, st->ballworld,
+                (double)st->cameraFollow);
+    }
+    fprintf(f, "[audio]\nmaster_volume=%d\nmusic_volume=%d\neffects_volume=%d\nmenu_music=%d\nmute_unfocused=%d\n"
+               "[developer]\nlog_file=%d\nlog_verbose=%d\n",
+            st->volume, st->musicVolume, st->effectsVolume, st->menuMusic, st->muteUnfocused, st->logFile,
+            st->logVerbose);
+    if (!own_folder()) {
+        fprintf(f, "record_input=%d\n", st->recordInput);
+    }
+    fprintf(f, "[controller]\nstick_dead=%d\nstick_range=%d\nmouse_sensitivity=%d\nfree_camera=%d\ninvert_y=%d\n",
+            st->stickDead, st->stickRange, st->mouseSensitivity, st->freeCamera, st->invertY);
+    fprintf(f, "[play]\nskip_intro=%d\n", st->skipIntro);
+    if (own_folder()) {
+        /* Solo's own settings (the start screen's SINGLEPLAYER, OPTIONS). Every one is off in the console's game. */
+        fprintf(f, "[solo]\nsolo_easy_ball=%d\nsolo_ballworld=%d\nsolo_camera_follow=%.2f\nsolo_infinite_lives=%d\n"
+                   "solo_infinite_health=%d\nsolo_unlock_all=%d\nsolo_level_select=%d\nsolo_pause_cheats=%d\n"
+                   "solo_record_input=%d\nsolo_chosis=%d\nsolo_models=%d\nsolo_free_camera=%d\n",
+                st->easyBall, st->ballworld, (double)st->cameraFollow, st->infiniteLives, st->infiniteHealth,
+                st->unlockAll, st->levelSelect, st->pauseCheats, st->recordInput, st->soloChosis, st->soloModels,
+                st->soloFreeCamera);
+    } else {
+        fprintf(f, "infinite_lives=%d\ninfinite_health=%d\nunlock_all=%d\nlevel_select=%d\npause_cheats=%d\n",
+                st->infiniteLives, st->infiniteHealth, st->unlockAll, st->levelSelect, st->pauseCheats);
+    }
     fprintf(f, "[vr]\nvr=%d\nvr_turn=%d\nvr_scale=%d\n", st->vr, st->vrTurn, st->vrScale);
     fprintf(f, "[studio]\n# The studio's windows that show: 1 or 0.\nstudio_search=%d\nstudio_input=%d\nstudio_level=%d\nstudio_states=%d\n",
             st->studioSearch, st->studioInput, st->studioLevel, st->studioStates);

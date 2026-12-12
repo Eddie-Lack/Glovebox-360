@@ -60,6 +60,13 @@ static int slot_ok(const uint8_t *data, int i) {
     return g64_slots_crc(s, SLOT_SIZE) == get32(data + CRCS_AT + 4 * i) && s[0] != EMPTY_NAME;
 }
 
+/* 1 when file i holds CHOSIS: its 3 letters and every level and garib (g64solo.c). */
+static int is_chosis(const uint8_t *data, int i) {
+    const uint8_t *s = data + SLOTS_AT + SLOT_SIZE * i;
+    return i == G64_SLOT_CHOSIS && memcmp(s, "CHO", 3) == 0 && get32(s + 4) == G64_SLOT_ALL_LEVELS &&
+           get32(s + 8) == G64_SLOT_ALL_LEVELS;
+}
+
 static void chosis(g64_slot_info *o) {
     memset(o, 0, sizeof *o);
     o->used = 1;
@@ -70,19 +77,20 @@ static void chosis(g64_slot_info *o) {
     o->levels_done = 30;
 }
 
-int g64_slots_read(const uint8_t *data, size_t size, const char cart[4], g64_slot_info out[G64_SLOTS]) {
+int g64_slots_read(const uint8_t *data, size_t size, const char cart[4], int on, g64_slot_info out[G64_SLOTS]) {
     int i, n = 0, ok = file_ok(data, size, cart);
     for (i = 0; i < G64_SLOTS; i++) {
         g64_slot_info *o = &out[i];
         const uint8_t *s;
-        int k;
-        if (i == G64_SLOT_CHOSIS) {
+        int k, used = ok && slot_ok(data, i);
+        /* CHOSIS on the disk, or the CHOSIS that solo makes in an empty file 2 with the option on. */
+        if ((used && is_chosis(data, i)) || (!used && on && i == G64_SLOT_CHOSIS)) {
             chosis(o);
             n++;
             continue;
         }
         memset(o, 0, sizeof *o);
-        if (!ok || !slot_ok(data, i))
+        if (!used)
             continue;
         s = data + SLOTS_AT + SLOT_SIZE * i;
         o->used = 1;
@@ -107,8 +115,8 @@ int g64_slots_merge(uint8_t data[G64_SLOTS_SIZE], const char cart[4], int slot, 
     uint8_t *s;
     uint32_t levels, garibs;
     uint8_t target, level;
-    if (!p || slot < 0 || slot >= G64_SLOTS || slot == G64_SLOT_CHOSIS || !file_ok(data, G64_SLOTS_SIZE, cart) ||
-        !slot_ok(data, slot))
+    if (!p || slot < 0 || slot >= G64_SLOTS || !file_ok(data, G64_SLOTS_SIZE, cart) || !slot_ok(data, slot) ||
+        is_chosis(data, slot))
         return 0;
     s = data + SLOTS_AT + SLOT_SIZE * slot;
     levels = get32(s + 4) | (p->levels & G64_SLOT_ALL_LEVELS);

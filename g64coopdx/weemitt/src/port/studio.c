@@ -147,6 +147,10 @@ void studio_init(const unsigned char *rom, unsigned long romSize) {
     selftest = getenv("WEEMITT_STUDIO_SELFTEST") != NULL;
 }
 
+int studio_selftest_on(void) {
+    return selftest;
+}
+
 /* ---- Saved states. */
 
 /* The index of the last state at or before frame, or -1. */

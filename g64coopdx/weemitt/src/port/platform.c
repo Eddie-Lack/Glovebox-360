@@ -1699,6 +1699,18 @@ static void start_recording(const char *path, const Settings *st) {
     plog_printf("weemitt: recording the input to %s (%s)", path, info.buildId);
 }
 
+/* The settings that change the game's logic, from st: the ball controls, Ballworld, the camera's follow speed, the
+   cheat list in the pause menu and the cheats held on. g64coopdx's solo takes them again at each start: an online
+   game in between sets its own. */
+static void apply_logic_settings(const Settings *st) {
+    port_set_easy_ball(st->easyBall);
+    port_set_ballworld(st->ballworld);
+    port_set_camera_follow(st->cameraFollow);
+    port_set_pause_cheats(st->pauseCheats);
+    port_set_cheat_hold((st->infiniteLives ? 1 << 3 : 0) | (st->infiniteHealth ? 1 << 6 : 0)
+                        | (st->levelSelect ? 1 << 23 : 0) | (st->unlockAll ? 3 << 24 : 0));
+}
+
 /* Buttons whose press event came after the latest update and that the keyboard and controller state may not show
    any more (a tap shorter than a drawn frame). The next update has them held. */
 static unsigned short tapPending;
@@ -1750,17 +1762,34 @@ void port_set_mouse_sensitivity(int s) {
     }
 }
 
+/* g64coopdx: during Singleplayer's one-player sessions (LEVEL SELECT, CHEATS, LOAD PACK), the pause menu's FREE
+   CAMERA is theirs (settings.ini's solo_free_camera). */
+static int *free_camera_field(void) {
+#ifdef PORT_STUDIO
+    if (netplay_single()) {
+        return &mouseSettings->soloFreeCamera;
+    }
+#endif
+    return &mouseSettings->freeCamera;
+}
+
 int port_free_camera(void) {
-    return mouseSettings ? mouseSettings->freeCamera : 1;
+    return mouseSettings ? *free_camera_field() : 1;
 }
 
 void port_set_free_camera(int on) {
     if (mouseSettings) {
-        mouseSettings->freeCamera = on != 0;
+        *free_camera_field() = on != 0;
         if (mouseSettingsPath && mouseSettingsPath[0]) {
             settings_save(mouseSettings, mouseSettingsPath);
         }
     }
+}
+
+/* g64coopdx: SINGLEPLAYER's CHOSIS option (settings.ini's solo_chosis), for the save files' reader in
+   src/client/soloslots.h. */
+int port_solo_chosis(void) {
+    return mouseSettings ? mouseSettings->soloChosis : 0;
 }
 
 int port_menu_music(void) {
@@ -1855,17 +1884,41 @@ static int *setting_field(int which, int *min, int *max) {
     case PORT_SET_MUTE_UNFOCUSED: *max = 1; return &st->muteUnfocused;
     case PORT_SET_STICK_DEAD: *max = 50; return &st->stickDead;
     case PORT_SET_STICK_RANGE: *min = 50; return &st->stickRange;
+    case PORT_SET_SOLO_EASY_BALL: *max = 1; return &st->easyBall;
+    case PORT_SET_SOLO_BALLWORLD: *max = 1; return &st->ballworld;
+    case PORT_SET_SOLO_INFINITE_LIVES: *max = 1; return &st->infiniteLives;
+    case PORT_SET_SOLO_INFINITE_HEALTH: *max = 1; return &st->infiniteHealth;
+    case PORT_SET_SOLO_UNLOCK_ALL: *max = 1; return &st->unlockAll;
+    case PORT_SET_SOLO_LEVEL_SELECT: *max = 1; return &st->levelSelect;
+    case PORT_SET_SOLO_PAUSE_CHEATS: *max = 1; return &st->pauseCheats;
+    case PORT_SET_SOLO_RECORD_INPUT: *max = 1; return &st->recordInput;
+    case PORT_SET_SOLO_CHOSIS: *max = 1; return &st->soloChosis;
+    case PORT_SET_SOLO_MODELS: *max = 1; return &st->soloModels;
+    case PORT_SET_SOLO_FREE_CAMERA: *max = 1; return &st->soloFreeCamera;
     default: return NULL;
     }
 }
 
 int port_setting(int which) {
-    int min, max, *v = mouseSettings ? setting_field(which, &min, &max) : NULL;
+    int min, max, *v;
+    if (which == PORT_SET_SOLO_CAMERA_FOLLOW) {
+        return mouseSettings ? (int)(mouseSettings->cameraFollow * 100.0f + 0.5f) : 100;
+    }
+    v = mouseSettings ? setting_field(which, &min, &max) : NULL;
     return v ? *v : 0;
 }
 
 void port_set_setting(int which, int value) {
-    int min, max, *v = mouseSettings ? setting_field(which, &min, &max) : NULL;
+    int min, max, *v;
+    if (which == PORT_SET_SOLO_CAMERA_FOLLOW) {
+        /* In percent, 100 to 300, as settings.ini's 1.0 to 3.0. */
+        if (mouseSettings) {
+            mouseSettings->cameraFollow = (float)(value < 100 ? 100 : value > 300 ? 300 : value) / 100.0f;
+            save_mouse_settings();
+        }
+        return;
+    }
+    v = mouseSettings ? setting_field(which, &min, &max) : NULL;
     if (v == NULL) {
         return;
     }
@@ -2333,6 +2386,12 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
 }
 #endif
 
+#ifdef PORT_STUDIO
+/* g64coopdx: the studio's timeline (studio.c) records every update and keeps a saved state every few frames. Solo
+   from the start screen has no studio window: it keeps no timeline. The self-test and --load-state keep theirs. */
+static int timelineOff;
+#endif
+
 /* One update of the game, written to the recording first. dt is what the game gets. */
 static long run_update(float dt, PortFrameTask *tasks, int max) {
     unsigned long reads = port_controller_reads;
@@ -2353,14 +2412,18 @@ static long run_update(float dt, PortFrameTask *tasks, int max) {
         port_buttons |= mouseButtons;
     }
 #ifdef PORT_STUDIO
-    studio_before_update(&port_buttons, &port_stick_x, &port_stick_y);
+    if (!timelineOff) {
+        studio_before_update(&port_buttons, &port_stick_x, &port_stick_y);
+    }
 #endif
     if (rec_active()) {
         rec_update(dt, (int)port_get_easy_ball(), port_get_camera_follow(), port_buttons, port_stick_x, port_stick_y);
     }
     n = port_game_update(dt, tasks, max);
 #ifdef PORT_STUDIO
-    studio_after_update(tasks, n);
+    if (!timelineOff) {
+        studio_after_update(tasks, n);
+    }
 #endif
     if (rec_active()) {
         if (port_controller_reads != reads) {
@@ -4141,14 +4204,14 @@ int main(int argc, char **argv) {
     settings.unlockAll |= opt.unlockAll;
     settings.levelSelect |= opt.levelSelect;
     port_set_skip_intro(settings.skipIntro);
-    port_set_pause_cheats(settings.pauseCheats);
-    port_set_cheat_hold((settings.infiniteLives ? 1 << 3 : 0) | (settings.infiniteHealth ? 1 << 6 : 0)
-                        | (settings.levelSelect ? 1 << 23 : 0) | (settings.unlockAll ? 3 << 24 : 0));
+    apply_logic_settings(&settings);
     if (opt.replayPath) {
         replay_open(&settings);
         settings.easyBall = replayInfo.easyBall;
         settings.cameraFollow = replayInfo.cameraFollow;
-    } else if (opt.recordPath != NULL || (!opt.headlessFrames && settings.recordInput)) {
+    } else if (opt.recordPath != NULL
+               || (!opt.headlessFrames && settings.recordInput && strcmp(PORT_PREF_ORG, "weemitt") == 0)) {
+        /* g64coopdx's program records only solo (below, at solo's start). */
         char path[1024];
 
         if (opt.recordPath != NULL) {
@@ -4377,11 +4440,21 @@ menu_again:
             g64_title_end();
             if (r == 0) {
                 /* Playing alone goes straight to the file select: no logos and no title menu before it. */
+                /* Solo's own settings (settings.ini's [solo]): an online game since the last start set its own.
+                   Ballworld comes first: it picks the save file. */
+                apply_logic_settings(&settings);
                 g64_launcher_solo();
                 port_set_skip_intro(1);
                 soloStart = 1;
+                timelineOff = !studio_selftest_on() && opt.loadState == NULL;
                 menu_offer_leave(1);
                 load_solo_save();
+                if (settings.recordInput && !rec_active()) {
+                    char path[1024];
+
+                    rec_default_path(path, sizeof(path));
+                    start_recording(path, &settings);
+                }
             }
 
             if (r < 0) {
@@ -4698,7 +4771,8 @@ menu_again:
                 port_set_ballworld(0);
                 port_set_cheat_hold(0);
                 port_set_pause_cheats(0);
-                netplay_set_free_camera(settings.freeCamera, settings.invertY);
+                netplay_set_free_camera(netplay_single() ? settings.soloFreeCamera : settings.freeCamera,
+                                        settings.invertY);
                 {
                     /* A test: G64_TEST_MODEL=FRAME:MODEL chooses the glove's model at that frame of the online game,
                        as the Player window does (tests/rom/startscreen.py). */
@@ -5105,6 +5179,10 @@ menu_again:
         if (soloStart && port_eeprom_dirty) {
             write_save();
         }
+        if (soloStart) {
+            finish_recording();
+        }
+        timelineOff = 0;
         /* An Archipelago run writes its own save and closes its connection. */
         if (soloStart && g64_launcher_ap()) {
             ap_client_end();
