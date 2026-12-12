@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-/* One F3DEX2 command, as libultraship's Gfx holds it. */
+/* One F3DEX2 command, as the host interpreter's Gfx holds it. */
 typedef struct GfxHostCmd {
     uintptr_t w0, w1;
 } GfxHostCmd;

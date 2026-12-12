@@ -26,8 +26,8 @@ this synthesizer.
 15. [Audio commands](#15-audio-commands)
 16. [Function reference](#16-function-reference)
 17. [libmus and the synthesizer together](#17-libmus-and-the-synthesizer-together)
-18. [Rules for the translators](#18-rules-for-the-translators)
-19. [Translation groups](#19-translation-groups)
+18. [Rules for changing this code](#18-rules-for-changing-this-code)
+19. [Files and functions](#19-files-and-functions)
 20. [Status](#20-status)
 
 ## 1. Sources and method
@@ -1715,64 +1715,65 @@ nothing there, so the test uses the stand-in.
 **Set up.** `CustomSynNew` calls `alLoadParam(&pv->decoder, SYN_SET_SOURCE, NULL)`, which does nothing (the ROM's
 does the same).
 
-## 18. Rules for the translators
+## 18. Rules for changing this code
 
-1. **Floating point must match the ROM bit for bit.** Use the game's flags (`-msse2 -mfpmath=sse
-   -ffp-contract=off`). Keep every conversion this map shows: the `f32` product then `f64` division in the time
+These rules hold for every change to `src/audio/synth/`.
+
+1. **Floating point must match the ROM bit for bit.** The code is built with the game's flags (`-msse2 -mfpmath=sse
+   -ffp-contract=off`). Every conversion this map shows must stay: the `f32` product then `f64` division in the time
    functions, the double arithmetic of `synGetRate` in its order (`1.0 / count` first, then `* 2^30`), the `f32`
    arithmetic of `synGetVol`, the resampler and the chorus, and the `f64` steps inside them (`(f64)ratio >
    1.99996`, `1.0 - (f64)delta`, `(f64)val > 2.0`, `(f64)val - 4.0`, `(f64)val - 1.0`). `libmus` sets flush-to-zero
    while it holds `musLock`; the synthesizer runs inside that lock.
 2. **Float to integer** is truncation (`trunc.w.s`, `trunc.w.d`): a C cast. Values here are in range.
 3. **Unsigned compares.** The loop end test, `nSam`'s minimum, the heap test and every delay line position test are
-   unsigned in the ROM (`sltu`). Write them with `u32`.
+   unsigned in the ROM (`sltu`), and they are `u32` in the code.
 4. **Integer widths.** DMEM offsets are `s16` locals; the counts in `A_SETBUFF` are masked to 16 bits; the 24-bit
    fields of `A_CLEARBUFF`, `A_DMEMMOVE` and `A_LOADADPCM` are masked with 0xFFFFFF. `rateLeftFrac` and
    `rateRightFrac` are `u16`; the targets, volumes and rates are `s16`. Products such as `volume * synEqPower[pan]`
    are 32-bit before the shift.
-5. **Commands.** Build `w0` and `w1` with shifts and masks as section 15 shows. Never use abi.h's bit fields or its
-   macros' `_SHIFTL` on addresses (they mask to the field width).
-6. **Addresses.** Store the words of the pointers (section 4); no `0x1FFFFFFF` mask, no `osVirtualToPhysical`.
-7. **Keep the quirks:** the reverb's `prev_out_ptr` sign (14.1), the double save (14.1), the `>` wrap test (14.1),
+5. **Commands.** `w0` and `w1` are built with shifts and masks as section 15 shows. abi.h's bit fields and its
+   macros' `_SHIFTL` must not be used on addresses: they mask to the field width.
+6. **Addresses.** Commands hold the words of the pointers (section 4), with no `0x1FFFFFFF` mask and no
+   `osVirtualToPhysical`.
+7. **The quirks stay:** the reverb's `prev_out_ptr` sign (14.1), the double save (14.1), the `>` wrap test (14.1),
    the `_saveBuffer`/`_loadBuffer` asymmetry (14.2), `volume = 1` on reset (9.4), the start without a pull (9.3),
    the ramp over the full `rampLength` after a pan or fx change (10.3), the unchecked first `__allocParam` in
    `alSynAllocVoice` (9.1), the `+ 8` in the load size (12.3), the double writes in `alEnvmixerNew` (7).
-8. **Asserts.** The ROM's `__assert` does nothing. A port may check `samples >= 0` and `samples <= 160` in
-   `alEnvmixerPull` in debug builds; never change behaviour for good data.
-9. **The pitch through `void *`.** Use the `SynValue` union.
+8. **Asserts.** The ROM's `__assert` does nothing. A debug build may check `samples >= 0` and `samples <= 160` in
+   `alEnvmixerPull`, but the behaviour for good data must not change.
+9. **The pitch through `void *`.** It passes through the `SynValue` union.
 10. **Comments.** Short plain sentences. Comment only arithmetic that is not obvious.
 
-## 19. Translation groups
+## 19. Files and functions
 
-Five groups of 750 to 900 instructions each. The file of each group is in brackets. Every group includes
-`synth_internal.h` (and not `mus_internal.h`).
+Every file is in `src/audio/synth/` and includes `synth_internal.h` (and not `mus_internal.h`).
 
-| Group | Functions | Instructions |
-| --- | --- | --- |
-| synth-core [synth-core.c] | alInit, alClose, alLink, alUnlink, alHeapInit, alHeapDBAlloc, alCopy, alSynNew, alAudioFrame, __allocParam, __freeParam, _collectPVoices, _freePVoice, synTimeToSamplesExact, _timeToSamples, synNextPlayer, alSynDelete, alSynAddPlayer, alFilterNew, alFxNew | 842 |
-| synth-voice [synth-voice.c] | alSynAllocVoice, _allocatePVoice, alSynStopVoice, alSynStartVoice, alSynSetPitch, alSynSetVol, alSynSetFXMix, alSynSetPan, alSynAllocFX, alAuxBusNew, alAuxBusParam, alAuxBusPull, alMainBusNew, alMainBusParam, alMainBusPull, alSaveNew, alSaveParam, alSavePull, alResampleNew, alResampleParam, alResamplePull | 895 |
-| synth-load [synth-load.c] | alLoadNew, alLoadParam, alAdpcmPull, alRaw16Pull, synDecodeChunk | 752 |
-| synth-envmix [synth-envmix.c] | alEnvmixerNew, alEnvmixerParam, alEnvmixerPull, synPullSubFrame, synGetRate, synGetVol; the log2 table | 825 |
-| synth-fx [synth-fx.c] | init_lpfilter, alFxPull, alFxParam, alFxParamHdl, _loadOutputBuffer, _loadBuffer, _saveBuffer, _filterBuffer, _doModFunc | 801 |
+| File | Functions |
+| --- | --- |
+| synth-core.c | alInit, alClose, alLink, alUnlink, alHeapInit, alHeapDBAlloc, alCopy, alSynNew, alAudioFrame, __allocParam, __freeParam, _collectPVoices, _freePVoice, synTimeToSamplesExact, _timeToSamples, synNextPlayer, alSynDelete, alSynAddPlayer, alFilterNew, alFxNew |
+| synth-voice.c | alSynAllocVoice, _allocatePVoice, alSynStopVoice, alSynStartVoice, alSynSetPitch, alSynSetVol, alSynSetFXMix, alSynSetPan, alSynAllocFX, alAuxBusNew, alAuxBusParam, alAuxBusPull, alMainBusNew, alMainBusParam, alMainBusPull, alSaveNew, alSaveParam, alSavePull, alResampleNew, alResampleParam, alResamplePull |
+| synth-load.c | alLoadNew, alLoadParam, alAdpcmPull, alRaw16Pull, synDecodeChunk |
+| synth-envmix.c | alEnvmixerNew, alEnvmixerParam, alEnvmixerPull, synPullSubFrame, synGetRate, synGetVol; the log2 table |
+| synth-fx.c | init_lpfilter, alFxPull, alFxParam, alFxParamHdl, _loadOutputBuffer, _loadBuffer, _saveBuffer, _filterBuffer, _doModFunc |
 
 Not translated: `_frexpf` and `_ldexpf` (never called; `synGetRate` has the same steps), `__assert` (empty).
 `synExecuteCommands` is in `rsp_audio.c`, the interpreter (section 15.4).
 
-Notes per group:
+Notes for each file:
 
-- **synth-core**: sections 7 and 8. `alAudioFrame` ends with `synExecuteCommands` (section 15.4). `alFxNew` (14.6) is
-  here because it is set up code; it needs `init_lpfilter` from synth-fx, which it may call instead of inlining.
-  `alFxNew`'s presets are the same numbers as libmus's (`musFxSmallRoom` and the others in `mus-reverb.c`); declare
-  them as `static const s32` arrays here or read the ROM's copies at 801F4420-801F45AF from `port_ram` (they are
-  swapped there as `s32`).
-- **synth-voice**: sections 9.1, 9.2, 11 and 13. The bus pulls and the save pull are short; the resampler is section
-  11.
-- **synth-load**: section 12. `alRaw16Pull` never runs in Glover; translate it from the assembly and section 12.4
-  with the same care.
-- **synth-envmix**: sections 9.3, 9.4 and 10. Define the log2 table as `static const f64` with the six-decimal
-  literals of section 3. Use `synEqPower` (the `port_ram` table) for both pan and fx mix.
-- **synth-fx**: section 14. Compute delay line positions as `u32` addresses (section 14.1). The shared chorus
-  resampler and low-pass of libmus's set up mean one state block serves every section that uses it.
+- **synth-core.c** (sections 7 and 8): `alAudioFrame` ends with `synExecuteCommands` (section 15.4). `alFxNew`
+  (14.6) is here because it is set-up code. It calls `init_lpfilter` from synth-fx.c, where the ROM has that code
+  inline. `alFxNew`'s presets are the same numbers as libmus's (`musFxSmallRoom` and the others in
+  `mus-reverb.c`). The code reads the ROM's copies at 801F4420-801F45AF from `port_ram`, where they are swapped as
+  `s32`.
+- **synth-voice.c** (sections 9.1, 9.2, 11 and 13): the bus pulls and the save pull are short; the resampler is
+  section 11.
+- **synth-load.c** (section 12): `alRaw16Pull` never runs in Glover. It follows the assembly and section 12.4.
+- **synth-envmix.c** (sections 9.3, 9.4 and 10): the log2 table is a `static const f64` array with the six-decimal
+  literals of section 3. Both pan and fx mix use `synEqPower` (the `port_ram` table).
+- **synth-fx.c** (section 14): delay line positions are `u32` addresses (section 14.1). libmus's set up shares the
+  chorus resampler and the low-pass, so one state block serves every section that uses them.
 
 ## 20. Status
 
@@ -1782,7 +1783,7 @@ The port plays Glover's music and sound effects with libmus, this synthesizer an
 ### 20.1 What is done
 
 - **Translation.** 61 of the 64 functions of section 3 are in `src/audio/synth/`. `_frexpf` and `_ldexpf` are never
-  called, and `__assert` is empty. The groups and their files are in section 19.
+  called, and `__assert` is empty. The files and their functions are in section 19.
 - **Headers.** libmus and the synthesizer share one definition of each structure (section 17).
 - **Frames.** The glue runs `alAudioFrame` with the ROM's frame of 1104 samples, then the interpreter (section 17).
 - **Wave data.** The DMA routine uses the ROM's DMA buffers in `musHeap` (section 4).
@@ -1798,11 +1799,6 @@ The port plays Glover's music and sound effects with libmus, this synthesizer an
   ROM's own audio microcode on a model of the RSP. Both give the same DMEM, states and output, bit for bit, for
   2000 to 3000 random cases of each command that the synthesizer uses, 40 lists like the synthesizer's and all
   242085 ADPCM frames of the game's 321 waves.
-- **The groups against the ROM's code.** Each translator tested a group outside the repository. synth-load and
-  synth-fx ran against a MIPS interpreter that executed the ROM's own instructions for those functions, on random
-  inputs. They gave the same commands, states and floats. The resampler's float steps matched a model of the ROM's
-  instructions on 200000 random pulls. synth-core, synth-voice and synth-envmix were checked against values worked
-  out from the assembly: the timing of section 8, the ramp rates of section 10.4 and the command words.
 - **The heap.** `tools/mustest/build.sh` runs `MusInitialize` with the real synthesizer. The heap use is 281168
   bytes, as on the N64. The voices, the channels, the message ring, the save filter, both buses and every reverb
   buffer are at their N64 offsets in `audio_memory`.
@@ -1857,7 +1853,7 @@ The port plays Glover's music and sound effects with libmus, this synthesizer an
 ### 20.4 Open questions
 
 - **A whole frame against the N64.** No test compares a whole command list or a stretch of output with the N64's
-  for the same state. The microcode is matched, and each group of functions was checked on its own. A comparison
+  for the same state. The interpreter matches the microcode. A comparison
   could take a memory snapshot of the N64 between two audio frames, load libmus's and the synthesizer's state into
   the port, run `alAudioFrame` and compare the next command list with the one in the N64's memory.
 - **The regression test.** It covers the logic with the stand-in player. A baseline made with `AUDIO=mus` would

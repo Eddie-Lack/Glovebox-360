@@ -1,4 +1,4 @@
-/* The display lists for a host's own F3DEX2 interpreter (gfx_hostgfx.h), such as libultraship's Fast3D.
+/* The display lists for a host's own F3DEX2 interpreter (gfx_hostgfx.h), such as Fast3D.
 
    gfx_dl.c walks the game's F3DEX lists without drawing (gfx_dl_host_walk). It resolves the segments, follows the
    draw marks and blends the matrices between two recorded frames, and reports each command here. This file writes
@@ -16,7 +16,7 @@
    - The game keeps 16-bit and 32-bit texels and every palette in host byte order (port_convert_texture_bank). The
      host reads N64 byte order, so these get a converted copy. 4-bit and 8-bit texels at an even address are passed
      as they are. Each copy, and each texture passed as it is, is hashed once per generation. When its texels
-     change, the copy is converted again in place and the entry list starts with G_INVALTEXCACHE for its address. */
+     change, the copy is converted again in place and the entry list starts with an invalidation of its address. */
 #include "gfx_host.h"
 #include <math.h>
 #include <stdlib.h>
@@ -57,7 +57,7 @@
 #define R_SETZIMG 0xFE
 #define R_SETCIMG 0xFF
 
-/* F3DEX2 and libultraship opcodes. */
+/* F3DEX2 opcodes, and the host's command that invalidates its texture cache. */
 #define F2_VTX 0x01u
 #define F2_MODIFYVTX 0x02u
 #define F2_CULLDL 0x03u
@@ -74,7 +74,7 @@
 #define F2_SETOTHERMODE_L 0xE2u
 #define F2_SETOTHERMODE_H 0xE3u
 #define F2_MV_LIGHT 10u
-#define OTR_INVALTEXCACHE 0x34u
+#define HOST_INVALTEXCACHE 0x34u
 
 /* F3DEX G_MOVEMEM and G_MOVEWORD indices. */
 #define X_MV_VIEWPORT 0x80
@@ -118,7 +118,7 @@
 #define EVICT_AGE 3600 /* generations a texture may go unused before its copy is freed */
 #define TEX_BUCKETS 4096
 #define START_COMMANDS 7 /* the state an entry list starts with, and one more with the host's fog */
-#define SPRITE_V0 32 /* the vertex slots of a 3D sprite's corners: Fast3D has 64, F3DEX uses the first 32 */
+#define SPRITE_V0 32 /* a 3D sprite's corner slots: F3DEX uses the first 32, the interpreter needs 36 */
 
 /* ---- The output: one growing buffer per call depth, and an arena that keeps the finished lists. */
 
@@ -1284,7 +1284,7 @@ int gfx_host_build(const GfxHostRequest *rq, GfxHostResult *out) {
             return 0;
         }
         for (i = 0; i < inval; i++) {
-            list[i].w0 = (uintptr_t)OTR_INVALTEXCACHE << 24;
+            list[i].w0 = (uintptr_t)HOST_INVALTEXCACHE << 24;
             list[i].w1 = (uintptr_t)H.inval[i];
         }
         start = list + inval;

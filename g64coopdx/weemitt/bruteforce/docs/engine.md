@@ -146,62 +146,21 @@ A frame takes about 20% less time with the trimmed draw. The picture and the dis
 
 ## Speed
 
-Measured on the build machine (Intel Xeon at 2.8 GHz), the boss level (13) with generated input: about 25,000 game
-frames a second on one core, with any of the three builds. weemitt's headless build is as fast: 600 frames of level 5
-take 0.07 s with the level load. A save or a load costs as much as about 8 game frames, so cheaper loads come first
-in the speed work ([plan.md](plan.md), "Speed").
+`glover bench` measures the speed on the computer it runs on (README, "The benchmark"). Build with `make OPT=fast`
+for the fastest game code. It reports game frames a second in one process, with the full and with the trimmed
+draw; the size of a state; the time of a save and of a load; and game frames and candidates a second for groups
+of workers. A candidate is a load of a saved state and 20 game frames. For steady numbers on a laptop, plug it in
+and choose the best performance power mode.
 
-The owner's laptop (8 cores, 16 logical processors, Windows 11), the `fast` build, level 13,
-10 seconds a test, on 23 October 2026:
+On the build machine (Intel Xeon at 2.8 GHz), the boss level (13) with generated input runs at about 25,000 game
+frames a second on one core, with any of the three builds. weemitt's headless build is as fast: 600 frames of
+level 5 take 0.07 s with the level load. A state is about 4.6 MB.
 
-| Test | Result |
-| --- | --- |
-| Game frames a second, one process | 35,125 (0.028 ms a frame) |
-| State size | 4.64 MB (game variables 1.02, memory below the heap 2.69, heap 0.93) |
-| Saves a second | 6,815 (0.147 ms) |
-| Loads a second | 7,009 (0.143 ms) the same state; 5,628 (0.178 ms) two states in turn |
+On a laptop with 8 cores and 16 logical processors, the `fast` build runs about 50,000 game frames a
+second in one process, and about 57,000 with the trimmed draw. A save or a load after a game frame takes about
+0.01 ms, because only the changed pages are copied ("Copying only what changed"). The search then tries about
+22,000 candidates a second with 16 workers, and about 17,500 with 8. 16 workers give more than 8, so the search
+keeps one worker per logical processor. The 20 game frames of a candidate take most of its time; the load and the
+rest take about 13%.
 
-| Workers | Frames a second, all | Frames a second, each | Candidates a second, all |
-| --- | --- | --- | --- |
-| 1 | 35,809 | 35,809 | 1,226 |
-| 8 | 181,381 | 22,673 | 2,497 |
-| 16 | 257,510 | 16,094 | 2,369 |
-
-A candidate is a load and 20 game frames. Game frames scale to 7.2 times one worker's with 16 workers, but
-candidates only to 2 times. The loads limit them: 2,500 loads a second copy about 12 GB a second, and all workers
-share the memory's bandwidth. Copying back only the memory written since the save comes first in the speed work.
-
-The same laptop with the build that copies only the changed pages (`fast`, 23 October 2026). The save and load test
-passed there too.
-
-| Test | Result |
-| --- | --- |
-| Game frames a second, one process | 46,897 (0.021 ms a frame) |
-| A save | 0.213 ms into an empty buffer; 0.013 ms after a game frame, into the same buffer |
-| A load | 0.014 ms after a game frame; 0.037 ms two states 300 frames apart in turn |
-
-| Workers | Frames a second, all | Frames a second, each | Candidates a second, all |
-| --- | --- | --- | --- |
-| 1 | 46,748 | 46,748 | 2,496 |
-| 8 | 243,370 | 30,421 | 12,651 |
-| 16 | 440,961 | 27,560 | 21,221 |
-
-With 16 workers the search tries 8.2 times as many candidates a second as before (2,586 with the earlier build,
-measured the same day). 16 workers give 68% more than 8, so the search keeps one worker per logical processor.
-
-With the trimmed draw as well (`fast`, 3 November 2026):
-
-| Test | Result |
-| --- | --- |
-| Game frames a second, one process | 50,384 with the full draw; 56,977 with the trimmed draw |
-| A save | 0.138 ms into an empty buffer; 0.011 ms after a game frame |
-| A load | 0.015 ms after a game frame; 0.042 ms two states 300 frames apart in turn |
-
-| Workers | Frames a second, all | Frames a second, each | Candidates a second, all |
-| --- | --- | --- | --- |
-| 1 | 47,748 | 47,748 | 2,737 |
-| 8 | 309,009 | 38,626 | 17,506 |
-| 16 | 506,341 | 31,646 | 21,949 |
-
-With 16 workers a candidate's 20 frames take 0.63 ms. A worker could then try at most 1,580 candidates a second,
-25,300 for all 16. The load and the rest of each candidate take the other 13%.
+The work that could make the engine faster is listed in [plan.md](plan.md), "Speed".

@@ -116,9 +116,10 @@ The owner chose to keep g64coopdx's own copy of the game code. Option B does tha
   (`src/game`), the runtime (`src/port`, which also names `hand` and `ball`: `hostworld.c`, `frame.c`, `platform.c`),
   the renderer (`src/gfx`), the sound player (`src/audio`), the generated tables (`gen/`), the brute forcer's engine
   (`bruteforce/engine`) and the tools. It's added with `git subtree`, which keeps weemitt's history.
-- **Where it came from.** A file, `weemitt/SOURCE`, names the weemitt commit the copy came from, as weemitt's own
-  `GAME_SOURCE` names its gloveworld commit. Each later pull from weemitt updates it.
-- **How fixes arrive.** By hand, when they help co-op: `git subtree pull` for a batch, or a cherry-pick for one fix.
+- **Where it came from.** A file, `weemitt/SOURCE`, names the weemitt commit the copy came from, as
+  `weemitt/gen/SOURCE` names its gloveworld commit. The standalone weemitt is now archived: the copy is the only
+  weemitt, and its last pull is recorded in `weemitt/SOURCE`.
+- **How fixes arrived.** By hand, when they helped co-op: `git subtree pull` for a batch, or a cherry-pick for one fix.
   weemitt's direction (accuracy, the host world, the studio) mostly doesn't touch co-op, so most of its commits are
   not needed.
 - **Everything new is in g64coopdx's own folders:** the network layer, sessions, rollback, the lobby, the interface,

@@ -5,7 +5,8 @@ PC port. Read this file, then docs/ (start with docs/discovery/README.md).
 
 The repository holds the design in docs/, g64coopdx's own code in `src/`, `tests/` and `tools/`, the sample pack in
 `packs/`, the lobby server and its relay in `server/`, and `weemitt/`. `weemitt/` is g64coopdx's own copy of weemitt
-(a `git subtree`; `weemitt/SOURCE` says which weemitt it was last merged with). Co-op changes the game code in the
+(a `git subtree`). It is the only weemitt now: the standalone repository is archived, and `weemitt/SOURCE` names its
+last commit, which the copy holds. Co-op changes the game code in the
 copy. The work follows docs/discovery/roadmap.md. Each phase's section there says what's done and what's left.
 
 ## Rules
@@ -24,7 +25,7 @@ copy. The work follows docs/discovery/roadmap.md. Each phase's section there say
   the original game (the memory layout rule, weemitt's baseline, the frame-rate and emulator checks) do not apply
   here. Its rules on the ROM and on leaked or other ports' code agree with this file.
 - **Game changes go in `weemitt/`, and only there.** Keep co-op code in its own functions and files where you can.
-  Later fixes from weemitt then merge more easily. Record each pull from weemitt in `weemitt/SOURCE`.
+  weemitt's own fixes, tools and docs are made in the copy too. There is no other weemitt to pull from.
 - **Pointers in the game's memory must point into `port_ram`.** On the 64-bit builds a stored pointer is an offset
   into it. Put new players' state on the game's heap. Growing a global means regenerating `gen/`.
 - **g64coopdx keeps its own baseline.** It is the commit named by `BASELINE_REF` in `weemitt/tools/regress.py`.

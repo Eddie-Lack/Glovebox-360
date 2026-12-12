@@ -1,7 +1,7 @@
 # libmus in Glover: a map for the native port
 
-This document describes libmus, the music and sound effect driver in Glover (USA, NGVE). It is the first step of
-the native reimplementation in `src/audio/mus/`. The shared declarations are in
+This document describes libmus, the music and sound effect driver in Glover (USA, NGVE), and its native
+reimplementation in `src/audio/mus/`. The shared declarations are in
 [`src/audio/mus/mus_internal.h`](../src/audio/mus/mus_internal.h). The names used below are the names in that
 header.
 
@@ -20,8 +20,8 @@ header.
 11. [Function reference](#11-function-reference)
 12. [Platform glue and its native replacement](#12-platform-glue-and-its-native-replacement)
 13. [Callers in the game](#13-callers-in-the-game)
-14. [Rules for the translators](#14-rules-for-the-translators)
-15. [Translation groups](#15-translation-groups)
+14. [Rules for changing this code](#14-rules-for-changing-this-code)
+15. [Notes for each file](#15-notes-for-each-file)
 16. [Reimplementation status](#16-reimplementation-status)
 
 ## 1. Sources and method
@@ -1370,73 +1370,66 @@ Not used by the game: `MusStartSong` (internal), `MusStartEffect`, `MusBankStart
 The game sets the music volume with `MusHandleSetVolume(handle, 80)` and effect volumes with the `volume`
 argument of `MusStartEffect2` (0..255). Both scale `handleVolume`, where 128 is unity.
 
-## 14. Rules for the translators
+## 14. Rules for changing this code
+
+These rules hold for every change to `src/audio/mus/`.
 
 1. **Floating point must match the ROM bit for bit.** Build the audio code with `-msse2 -mfpmath=sse
    -ffp-contract=off` and without `-ffast-math` (the Makefile's `GAME_CXXFLAGS` has these). With these flags `f32`
    and `f64` operations round like the MIPS FPU. Keep every `f32`/`f64` conversion that this map shows (they are
    in the ROM). The ROM runs with flush-to-zero on
-   (`FPCSR` 0x01000800, set by `osInitialize`); set the FTZ bit of MXCSR on the audio thread to match edge cases.
+   (`FPCSR` 0x01000800, set by `osInitialize`); the FTZ bit of MXCSR must be set on the audio thread to match edge
+   cases.
    The same `FPCSR` value enables the invalid-operation trap, so data that would produce a NaN crashes the N64
    (for example an envelope with attack 0 and peak equal to initial). Glover's data never does this.
 2. **Integer widths.** Use the field types of the header. Reproduce `u8` and `u16` truncation where the ROM
    stores to a byte or halfword (envelope volume, pan, counters). Products noted as unsigned (`multu`) in section
    8 are 32-bit unsigned.
-3. **Float to integer.** `(s32)f` truncation matches `trunc.w.s`. For the one unsigned conversion (command 0x95)
-   use `musFloatToU32`.
+3. **Float to integer.** `(s32)f` truncation matches `trunc.w.s`. The one unsigned conversion (command 0x95) uses
+   `musFloatToU32`.
 4. **Unsigned to float.** Where the ROM converts a `u8` or `u32` to float it adds 2^32 to negative results; in C
-   write `(f32)(u32)x`.
-5. **`__sinf`.** Use libultra's `sinf` as the ROM computes it (the ROM's `__sinf` at 801C6000), not the C
-   library's. `port_pre.h` already maps `__sinf` to `port_sinf` (`src/port/libultra.c`), which is bit-exact.
-6. **Endianness.** Follow section 5: `musRead16/32` for songs, byte reads for streams, `musBankInit` for pbanks.
-7. **Keep the quirks.** This map lists behaviours that look like bugs. Translate them as they are: the 0xA8 bend
+   this is `(f32)(u32)x`.
+5. **`__sinf`.** The vibrato needs libultra's `sinf` as the ROM computes it (the ROM's `__sinf` at 801C6000), not
+   the C library's. `port_pre.h` maps `__sinf` to `port_sinf` (`src/port/libultra.c`), which is bit-exact.
+6. **Endianness.** Section 5 gives the readers: `musRead16/32` for songs, byte reads for streams, `musBankInit` for pbanks.
+7. **Keep the quirks.** This map lists behaviours that look like bugs. The code keeps them as they are: the 0xA8 bend
    square (5.2), the pan resend (8.3), the 0x95 negative bend save (8.9), the tempo command on effects (8.8), the
    channel 0 check in `musSongChannelFind` (9.2), the default envelope (6.2), the shared chorus and low-pass state
    (10).
 8. **Edge cases with bad data.** Command bytes above 0xAA, `loopDepth == 0` at command 0x96, and commands 0x90 and
-   0x9E in effects are undefined in the ROM. A port may add an assertion there; do not change the behaviour of good
-   data.
+   0x9E in effects are undefined in the ROM. The code may add an assertion there, but the behaviour for good data
+   must not change.
 9. **Comments.** Short plain sentences. Comment only arithmetic that is not obvious.
 10. **Locks.** Public `Mus*` functions take `musLock` (section 12.2).
 
-## 15. Translation groups
+## 15. Notes for each file
 
-Each group is about 300 to 750 assembly lines. The file of each group is in brackets. Every group includes
-`mus_internal.h`.
+Section 16.1 lists the functions of each file.
 
-| Group | Functions | Lines | Glue |
-| --- | --- | --- | --- |
-| mus-cmd-a [mus-cmd-a.c] | commands 0x80-0x90 (801BF800-801BFD0C) | 402 | no |
-| mus-cmd-b [mus-cmd-b.c] | commands 0x91-0xAA (801BFD6C-801C02BC), musRandom | 503 | no |
-| mus-player [mus-player.c] | musPlayerHandler, musChannelNextEvent, musVoiceStart, the `musCommands` table | 515 | no |
-| mus-voice [mus-voice.c] | volume and pan, pitch, envelope, pan sweep, trill, vibrato, streams, musPow2 | 711 | no |
-| mus-start [mus-start.c] | MusStartSong, MusStartEffect, MusStartEffect2, MusBankStart*, musChannelReset, musSongChannelFind, musEffectStart | 559 | no |
-| mus-handle [mus-handle.c] | MusSetMasterVolume, MusStop, MusAsk, MusHandle*, MusSetFxType, MusSetSongFxChange, musFifo*, musHandleSetFlags | 654 | no |
-| mus-init [mus-init.c] | MusInitialize, MusBankInitialize, musBankInit, musMemSet, musMemCopy, the relocation helper; defines the libmus globals | 452 | no |
-| mus-reverb [mus-reverb.c] | CustomInit, CustomSynNew, CustomAllocFX, CustomFxNew, CustomFxSet, CustomSetDefaultFx, CustomMaxSections, CustomMaxLength, ChangeCustomEffect; defines `musReverb` and the table of presets | 623 | no (but tied to the native synthesizer's internals) |
-| mus-glue [mus-glue.c] | amCreateAudioMgr, amAudioThread, amHandleFrame, amHandleTaskDone, amDmaCallback, amDmaNew, amClearDma | 755 | yes: replaced by the native model of section 12.2 |
+### Where the globals are defined
 
-Who defines what: `musCommands` in mus-player; `musReverb`, `musCustomFxCount` and
-`musCustomFxPresets` in mus-reverb; `musLock`, `musUnlock`, `musAudioPoll`, `musAudioRender`, `musAiFrequency`,
-`amDmaNew` and the native `amCreateAudioMgr` in mus-glue; every other global of section 7 in mus-init. All are
+`musCommands` is in mus-player.c; `musReverb`, `musCustomFxCount` and `musCustomFxPresets` are in mus-reverb.c;
+`musLock`, `musUnlock`, `musAudioPoll`, `musAudioRender`, `musAiFrequency`, `amDmaNew` and the native
+`amCreateAudioMgr` are in mus-glue.c; every other global of section 7 is in mus-init.c. All are
 ordinary C globals outside `port_ram`, except the objects that the sound player's memory points to. `gen/ram.S`
 defines those in `port_win`, after the game's memory: `musGlobals`, `musPlayer`, `musHeap`, the DMA state
 `musDmaState`, the output buffers `musBuffer` and `musDropBuffer`, and `musDmaZeros` ([port64.md](port64.md)).
 
-Notes per group:
+### What each file must keep
 
-- **mus-cmd-a, mus-cmd-b**: section 5.2 and 8. `musCmdSetEnvelope` is also called with a pointer into a song's
-  envelope table; it must not assume the stream continues after its 7 bytes.
-- **mus-player**: section 8.1 and 8.2. Voice `i` is `&musVoices[i]`; the synthesizer is `&musGlobals.drvr`.
-- **mus-voice**: section 8.3 to 8.7. Watch the order of float operations in `musPow2` and the pitch sum.
-- **mus-start**: section 9. Songs are read with `musRead32` (never modified). Zero offsets give NULL pointers.
-- **mus-handle**: section 9.5, 5.7 and 10 (`MusSetSongFxChange`). Clamping in `MusHandleSetTempo` and
-  `MusHandleSetReverb` happens before the handle loop, after the handle-0 test. `MusAsk` and `MusHandleAsk` call
-  `musAudioPoll()` first (section 12.2).
-- **mus-init**: section 11.1 and 5.5. `musBankInit` replaces the ROM's relocation with the in-place conversion.
-- **mus-reverb**: section 10. `CustomSynNew` builds the native synthesizer's filter graph with the synthesizer's
-  own types (`synth_internal.h`).
-- **mus-glue**: section 12. Not a translation: write the native model.
+- **mus-cmd-a.c, mus-cmd-b.c** (sections 5.2 and 8): `musCmdSetEnvelope` is also called with a pointer into a
+  song's envelope table, so it must not assume that the stream continues after its 7 bytes.
+- **mus-player.c** (sections 8.1 and 8.2): voice `i` is `&musVoices[i]`; the synthesizer is `&musGlobals.drvr`.
+- **mus-voice.c** (sections 8.3 to 8.7): the order of the float operations in `musPow2` and in the pitch sum is
+  the ROM's.
+- **mus-start.c** (section 9): songs are read with `musRead32` and never changed. Zero offsets give NULL pointers.
+- **mus-handle.c** (sections 9.5, 5.7 and 10 for `MusSetSongFxChange`): `MusHandleSetTempo` and
+  `MusHandleSetReverb` clamp their value before the handle loop, after the test for handle 0. `MusAsk` and
+  `MusHandleAsk` call `musAudioPoll()` first (section 12.2).
+- **mus-init.c** (sections 11.1 and 5.5): `musBankInit` converts the pbank in place, where the ROM relocates it.
+- **mus-reverb.c** (section 10): `CustomSynNew` builds the native synthesizer's filter graph with the
+  synthesizer's own types (`synth_internal.h`).
+- **mus-glue.c** (section 12): the native model of section 12.2, not a translation of the ROM's glue.
 
 ## 16. Reimplementation status
 
@@ -1479,14 +1472,6 @@ loses its ROM size or offsets. `synth_internal.h`, which it includes, checks the
   `musicMemoryUsed` and the pointers that libmus keeps in its globals. The output rate is 22047 Hz on both.
 - With the game's objects, the synthesizer and the platform layer, `make AUDIO=mus` links: no symbol is defined
   twice and none is missing.
-- A smoke test outside the repository (it reads the ROM) converted both pbanks, played each of the 60 songs for
-  1500 player calls and each of the 420 effects for 300, and then stopped them. Every argument passed to the
-  `alSyn*` functions was in range, every started wave pointed into the ROM image, and the lock was balanced.
-  The run reached 22 of the 43 commands (0x80-0x82, 0x84, 0x85, 0x87, 0x88, 0x8B, 0x8D, 0x90, 0x95-0x97,
-  0x99-0x9C, 0xA2, 0xA3 and 0xA6-0xA8).
-- Each translator also checked its group: emulations of the ROM's instructions against the C on random inputs
-  (commands 0x80-0x90 and `musRandom`), the pbank conversion of all 321 waves against a model of the ROM's
-  arithmetic, and the channel reset values and allocation order.
 
 Not checked yet: the player's state over time against the N64. That needs a trace of the channels per player
 call from an emulator, compared with the port's.
@@ -1571,7 +1556,7 @@ Rules the synthesizer must follow:
 ### 16.5 Open questions and known differences
 
 Bad data. The ROM leaves these cases undefined. The parser of section 1 found no command byte above 0xAA in
-Glover's data, and the smoke test of section 16.2 met none of the other cases.
+Glover's data.
 
 - A command byte above 0xAA. The ROM reads past its table and crashes. The port logs the byte and ends the
   channel (`musChannelNextEvent`). This is the only deliberate change of behaviour.

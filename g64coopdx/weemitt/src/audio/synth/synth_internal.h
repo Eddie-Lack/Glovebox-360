@@ -496,7 +496,7 @@ static inline Acmd *synCmdPoleFilter(Acmd *p, s32 flags, s32 gain, u32 state) {
  * Functions. ROM address in the comment; new names are explained in the map.
  * ---------------------------------------------------------------------- */
 
-/* Group synth-core: set up, the frame, the parameter pool and helpers */
+/* synth-core.c: set up, the frame, the parameter pool and helpers */
 void alInit(ALGlobals *g, ALSynConfig *c);                                    /* 801CB190; unused by Glover */
 void alClose(ALGlobals *g);                                                   /* 801CB1BC */
 void alLink(ALLink *element, ALLink *after);                                  /* 801CB1EC */
@@ -518,7 +518,7 @@ void alSynAddPlayer(ALSynth *s, ALPlayer *client);                            /*
 void alFilterNew(ALFilter *f, ALFilterHandler handler, ALSetParam setParam, s32 type); /* 801CA040 */
 void alFxNew(ALFx *r, ALSynConfig *c, ALHeap *hp);                            /* 801C7F54; unused by Glover */
 
-/* Group synth-voice: the voice API, the buses, the save filter and the resampler */
+/* synth-voice.c: the voice API, the buses, the save filter and the resampler */
 s32 alSynAllocVoice(ALSynth *s, ALVoice *voice, ALVoiceConfig *vc);           /* 801CBA00 */
 s32 _allocatePVoice(ALSynth *s, PVoice **pvoice, s16 priority);               /* 801CBB28 */
 void alSynStopVoice(ALSynth *s, ALVoice *voice);                              /* 801CBBE0 */
@@ -541,14 +541,14 @@ void alResampleNew(ALResampler *r, ALHeap *hp);                               /*
 Acmd *alResamplePull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset, Acmd *p); /* 801CA1D0 */
 s32 alResampleParam(void *filter, s32 paramID, void *param);                  /* 801CA3BC */
 
-/* Group synth-load: the load filter */
+/* synth-load.c: the load filter */
 void alLoadNew(ALLoadFilter *f, ALDMANew dmaNew, ALHeap *hp);                 /* 801C84A4 */
 Acmd *alAdpcmPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset, Acmd *p); /* 801C86E0 */
 Acmd *alRaw16Pull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset, Acmd *p); /* 801C8B24 */
 s32 alLoadParam(void *filter, s32 paramID, void *param);                      /* 801C8EC0 */
 Acmd *synDecodeChunk(Acmd *p, ALLoadFilter *f, s32 tsam, s32 nbytes, s16 outp, s16 inp, u32 flags); /* 801C906C */
 
-/* Group synth-envmix: the envelope mixer */
+/* synth-envmix.c: the envelope mixer */
 void alEnvmixerNew(ALEnvMixer *e, ALHeap *hp);                                /* 801C83EC */
 Acmd *alEnvmixerPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset, Acmd *p); /* 801C9300 */
 s32 alEnvmixerParam(void *filter, s32 paramID, void *param);                  /* 801C984C */
@@ -556,7 +556,7 @@ Acmd *synPullSubFrame(ALEnvMixer *e, s16 *inp, s16 *outp, s32 outCount, s32 samp
 s16 synGetRate(f64 vol, f64 tgt, s32 count, u16 *ratel);                      /* 801C9D24 */
 f32 synGetVol(f32 ivol, s32 samples, s16 ratem, u16 ratel);                   /* 801C9FA4 */
 
-/* Group synth-fx: the reverb */
+/* synth-fx.c: the reverb */
 void init_lpfilter(ALLowPass *lp);                                            /* 801C7EB0 */
 Acmd *alFxPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset, Acmd *p); /* 801CA480 */
 s32 alFxParam(void *filter, s32 paramID, void *param);                        /* 801CA830 */

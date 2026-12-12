@@ -1,5 +1,5 @@
 """List the pointers in the game's data: the structures with pointer members, and the globals in port_ram whose
-type holds a pointer. Step 2 of the 64-bit port (docs/port64.md) turns these into Ptr32 words.
+type holds a pointer. The 64-bit port (docs/port64.md) stores these as Ptr32 words.
 
 The tool reads the debug information of the Linux build's game and runtime objects (build/linux/src/game and
 src/port). Pointers that the game keeps in integer fields (display-list words, s32 casts) have no pointer type and

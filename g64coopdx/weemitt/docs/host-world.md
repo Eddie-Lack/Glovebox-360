@@ -2,7 +2,7 @@
 
 A host program that loads the library ([library.md](library.md)) can put the glove and the ball into its own world.
 It gives the game triangles to collide with, moving bodies, places for the glove and the ball, and a camera. The
-host can be another game's engine. A Ship of Harkinian mod is the first such host. The code is
+host can be another game's engine. The code is
 `src/port/hostworld.c` (the game side), `src/lib/coll.c` and `src/lib/view.c` (the `glover_` calls), and
 `src/port/hostscene.c` (the test scenes).
 
@@ -13,8 +13,8 @@ Nothing of this runs until a host asks for it. The game reaches it through funct
 
 The library does not convert units. The host scales its world into game units, and uses the same scale for the
 meshes, the poses, the places and the views. The scale is a setting of the host, not of the library. The ball's
-radius is 9 game units. A host whose world is much larger picks a scale below 1. The Ship of Harkinian mod has it as
-its own setting.
+radius is 9 game units. A host whose world is much larger picks a scale below 1. A host can offer it as
+one of its own settings.
 
 ## The calls
 
@@ -175,8 +175,8 @@ up again at once: on a flat floor, 18 units apart it did, 30 apart it did not.
 
 ### Voids
 
-A void is a triangle with `GLOVER_MESH_VOID`, such as the floor of a pit that voids the host's own player out or
-respawns it. It collides as any other triangle, with its terrain. The library does not kill
+A void is a triangle with `GLOVER_MESH_VOID`, such as the floor of a pit where the host would kill or respawn its
+own player. It collides as any other triangle, with its terrain. The library does not kill
 the glove or the ball on it, and it does not move them: the host places them, usually at the last safe place, with
 `glover_place`.
 
@@ -247,10 +247,10 @@ its surface, and a current.
   under the surface, all with its own code (`water.c`).
 - **The box.** As for the level's own waters (`TOKEN_WATER` in `parse.c`), the box reaches at least 25 units below
   and above the surface. The box has no bottom of its own: the water lies on the host's triangles. A host whose water
-  has no bottom, and whose floors lie at several heights under one surface, cuts the volume into several waters, each
-  down to the first floor under it.
-- **Rooms.** A host whose world has rooms, where a water counts only in its own room, passes only the waters of the
-  player's room and calls `glover_coll_set_water` again when the room changes.
+  volume reaches below floors at several heights under one surface cuts it into several waters, each down to the
+  first floor under it.
+- **Areas.** A host whose world is split into areas, where a water counts only in its own area, passes only the
+  waters of the player's area and calls `glover_coll_set_water` again when the area changes.
 - **The current.** The game adds the current to the velocity of what is in the water once per original frame, and
   slows it by 0.8 a frame (0.9 for what floats). The glove then drifts at about 4 times the current, and the floating
   ball at about 8 (7.9 on `hostwater.scene`: the ball's own drag takes off a little more).
@@ -306,7 +306,8 @@ Removing a body calls the game's `KillPlatform`, after the library has cleared t
 
 - **`GLOVER_VIEW_DRAW`**: a hook in `SetupViewing` (`main.c`), after the game builds its matrices, builds them again
   from the view with the port's own `guPerspective` and `guLookAt`. The sprites (`overlay.c`) use the same
-  matrices. The game's logic does not change.
+  matrices. It moves nothing in the game, but it can change the game's logic: the view's far distance becomes the
+  game's draw distance, which decides the actors that the game updates (below).
 - **`GLOVER_VIEW_STEER`**: before each update the game's camera is put at the eye, looking at the point. The game
   then skips `MoveCam` and `PlayerSpinCamera`. The controls, the sound and the game's distance tests follow the
   host's camera: with the stick pushed up the glove walks away from the eye. The game's camera logic does not run
@@ -319,16 +320,19 @@ the glove's and the ball's. With `GLOVER_VIEW_DRAW` alone, that camera is still 
 `GLOVER_VIEW_STEER` it is at the host's eye.
 
 While a drawing view is on, the far distance is the view's `farZ`, at most 32,767, in place of the level's own (1000
-in level 12). A host at a large scale has its camera farther from the glove in game units: at 1.77 game units per
-host unit, the level's 1000 units are 565 of the host's. The hook writes `farPlaneDist` at each drawn frame, and the
+in level 12). A host at a large scale has its camera farther from the glove in game units: at 2 game units per
+host unit, the level's 1000 units are 500 of the host's. The hook writes `farPlaneDist` at each drawn frame, and the
 logic between two frames sees the view's value too. A level load writes the level's value again, and the next frame
-replaces it. When the view stops drawing, the level's value comes back.
+replaces it. When the view stops drawing, the level's value comes back. A far distance other than the level's
+changes the logic: the game updates the actors within it (`IsActorVisible`), and those draw random numbers. A run
+with a drawing view can therefore have another `rseed` than the same run without it. With the level's own far
+distance the run is the same.
 
 Four other rules measure the distance from the camera: the sound fades out at the level's sound distance
 (`MAX_SFX_DIST`, 1000 units in level 12), wakes on the water are made within 283 units (`CreateWake`), debris
 within 1500, and shadows within 600. The far distance does not change them. A host at a large scale gives them its
-own scale with `GLOVER_OPT_CAMERA_DISTANCE_SCALE` ([library.md](library.md#sound)). At 1.77 game units per host
-unit, a scale of 1/1.77 measures the four in the host's units: the sound then fades out at 1000 host units.
+own scale with `GLOVER_OPT_CAMERA_DISTANCE_SCALE` ([library.md](library.md#sound)). At 2 game units per host
+unit, a scale of 0.5 measures the four in the host's units: the sound then fades out at 1000 host units.
 
 Both apply while a level is played. The menus and the attract mode keep the game's own camera.
 
@@ -444,6 +448,8 @@ data:
 | `hostwater.scene` | a host water over a floor: the glove swims, the ball floats, then the water goes |
 | `reload.scene` | a reload of the level: the world is built again |
 | `respawn.scene` | a respawn that stays after a reload of the level |
+| `hold.scene` | the glove holds the ball; a place of one of them moves both |
+| `water.scene` | a floor under level 12's water: the ball rests on it |
 | `view.scene`, `steer.scene`, `mirror.scene` | a drawing view, a steering view, and the mirror view |
 
 [testing.md](testing.md#the-host-world) lists the tests.

@@ -1,32 +1,30 @@
 # The 64-bit port
 
-The port was a 32-bit program because the game's structures hold 32-bit pointers (see
-[architecture.md](architecture.md)). The goal is a 64-bit build from the same sources, for use inside Ship of
-Harkinian mods and Steam games. This file holds the plan, what each step changed and what the next step needs.
-Steps 1 to 4 are done: `make linux64`, `make windows64` and `make headless64` build the 64-bit programs
-([building.md](building.md)), and `make lib64` and `make lib-windows64` build the game as a library
+The game's structures hold 32-bit pointers (see [architecture.md](architecture.md)), so the port was first a 32-bit
+program only. The same sources now also build as 64-bit programs, for use inside other programs, such as game
+engines and Steam games. This file describes how: the game as C++, the pointer words (`Ptr32`), the 64-bit builds
+and the game as a library. `make linux64`, `make windows64` and `make headless64` build the 64-bit programs
+([building.md](building.md)). `make lib64` and `make lib-windows64` build the game as a library
 ([library.md](library.md)), also as 32-bit (`make lib32`, `make lib-windows32`).
 
-## The plan
+## The approach
 
-The plan comes from an earlier study of the port. A class template `Ptr32<T>` is 4 bytes wide and holds a word for
-a place in `port_ram`. It converts to and from `T *`, so `p->field`, `p[i]` and `*p` keep working. The pointer fields of the structures that keep the N64's layout use it. Their layout
-then stays the same on a 64-bit host, which `tools/check_layouts.py` can prove.
+A class template `Ptr32<T>` is 4 bytes wide and holds a word for a place in `port_ram`. It converts to and from
+`T *`, so `p->field`, `p[i]` and `*p` keep working. The pointer fields of the structures that keep the N64's layout
+use it. Their layout then stays the same on a 64-bit host, which `tools/check_layouts.py` proves.
 
-1. Compile the game as C++ on 32-bit, with `Ptr32<T>` still a plain pointer. `regress.py` must stay the same.
-   **Done** (below).
-2. Store every pointer of the game's memory as a 32-bit word, `Ptr32<T>`. `regress.py` and `check_layouts.py` must
-   stay the same. **Done** for the game, the runtime and the sound player (below).
-3. Build for 64-bit (`-m64`, and the 64-bit Windows target). Fix the casts between pointers and integers. Port the
-   loaders and the display-list readers in `src/gfx/`. **Done** (below).
-4. Build the game as a library with no window. **Done**: the first version (below).
+1. The game is compiled as C++, also on 32-bit. With `Ptr32<T>` as a plain pointer the logic is the same as in C.
+2. Every pointer of the game's memory is stored as a 32-bit word, `Ptr32<T>`.
+3. The 64-bit builds (`-m64`, and the 64-bit Windows target) cast between pointers and integers only through the
+   port's macros. The loaders and the display-list readers in `src/gfx/` read words.
+4. The game also builds as a library with no window.
 
-## Step 1: the game as C++
+## The game as C++
 
 ### The build
 
 The Makefile compiles `src/game/*.c` with `g++` (`i686-w64-mingw32-g++` for Windows). `GAME_FLAGS` holds the flags
-that both languages share; nothing in it changed. The C++ files add `GAME_CXXFLAGS`:
+that both languages share. The C++ files add `GAME_CXXFLAGS`:
 
 | Flag | Why |
 | --- | --- |
@@ -35,9 +33,9 @@ that both languages share; nothing in it changed. The C++ files add `GAME_CXXFLA
 | `-fno-exceptions -fno-rtti` | the game throws nothing; the objects need nothing from libstdc++ |
 | `-fno-finite-loops` | C++ lets GCC assume that a loop without side effects ends. `eeprom.c` waits with `while (eepromMessageQueue[0] != 0) {}`, which `g++` would remove |
 
-The rest of the runtime (`src/port`) and `gen/` stay C, with `GAME_CFLAGS` (`-std=gnu89` and `GAME_FLAGS`). Step 2
-made the runtime's files that read the game's structures C++ (`PORT_CXX_SRCS`), and then the sound player
-(`src/audio`, below). The brute forcer's Makefile reads `GAME_CXXFLAGS` from the main Makefile and compiles the same
+The rest of the runtime (`src/port`) and `gen/` stay C, with `GAME_CFLAGS` (`-std=gnu89` and `GAME_FLAGS`). The
+runtime's files that read the game's structures (`PORT_CXX_SRCS`) and the sound player (`src/audio`, below) are C++
+too. The brute forcer's Makefile reads `GAME_CXXFLAGS` from the main Makefile and compiles the same
 files the same way. The headless build and the brute forcer still link with `gcc`: the game's objects use no libstdc++
 symbol.
 
@@ -54,10 +52,11 @@ Every symbol keeps its C name. The port's C code, `gen/ram.S`, `gen/ramtab.c`, t
   (`D_80105B9C` and the others: words that follow other data in the ROM) are declared `extern`.
 - In GNU C89, a function defined `inline` without `static` or `extern` is also emitted as an ordinary global
   function. In C++ an `inline` function is emitted only where a file needs a copy, as a weak symbol. The 55 such
-  functions lost the keyword. Other files call many of them, and `gen/ramtab.c` takes the address of `doCopyMode`.
+  functions are not `inline` in the port. Other files call many of them, and `gen/ramtab.c` takes the address of `doCopyMode`.
 
 A static variable at file scope gets a C++ name in the object's local symbols (`_ZL10sphereHits` for `sphereHits`).
-Language linkage does not apply to it. Debuggers show the plain name. The global symbols are the same as before.
+Language linkage does not apply to it. Debuggers show the plain name. The global symbols are the same as in a C
+build.
 
 ### Math
 
@@ -78,7 +77,7 @@ differently. `port_pre.h` sets `__USE_MINGW_ANSI_STDIO` to 0 in C++, which keeps
 | A cast of a `void *` to the target's type (113 of them on the results of `JallocAlloc`) | 127 |
 | A cast between pointers to `char`, `signed char` and `unsigned char` (19), or from an `s32` pointer to an `int` pointer (1) | 20 |
 | A prototype that C did without: `RestoreDrawList`, `DestroyAndFreeActor`, `StartNewLevel`, `MainTitleWait`, `WaitOKScr`, `TimeTrialScr` | 6 |
-| A call that casts an argument to the parameter's type (the bits pass as before) | 3 |
+| A call that casts an argument to the parameter's type (the bits pass unchanged) | 3 |
 | An old-style definition rewritten with a prototype (`WaitOKScr`) | 1 |
 | A `const` object that gets an initializer (`noEdges` in `puzzle.c`) | 1 |
 | `inline` removed from an external function | 55 |
@@ -92,31 +91,7 @@ differently. `port_pre.h` sets `__USE_MINGW_ANSI_STDIO` to 0 in C++, which keeps
 The other differences between C and C++ that could change the logic do not occur in the game's code: variables of
 an enum type, `sizeof` of a character constant, `goto` over an initialization, keywords of C++ used as names.
 
-### How step 1 was proved
-
-- Every build compiles: `make`, `make headless`, `make windows`, `make studio`, `make studio-windows`,
-  `make space-demo`, and in `bruteforce/` `make` and `make windows`.
-- `nm`: in every build, each game object defines and uses the same global symbols as before, with the same types.
-  So do the brute forcer's and the studio's `game.o`. No game object needs a C++ runtime symbol.
-- `tools/regress.py check`: every run is the same as the baseline.
-- `tools/dtcheck.py 5 20 attract` prints the same as on the commit before step 1.
-- The brute forcer's tests (`tests/run.py`) pass, and `tests/sync.py` finds every scenario equal to the ROM.
-- The studio's self-test (`WEEMITT_STUDIO_SELFTEST=1`, level 13, 1500 frames) has no failures.
-- `tools/check_layouts.py` finds no structure that differs. It compares 2,070 structures, where it compared 2,031
-  before: in C++ the debug information names the structures that only a `typedef` names. `tools/check_calls.py`
-  reports the same calls as before.
-- The machine code. The game's files were compiled as C and as C++, from the same sources, and the two were compared
-  function by function, with the constants that the code reads resolved to their values. On Linux, 832 of 916
-  functions are the same. The other 84 differ in register choice, block order, and code that GCC duplicated or
-  merged. In 76 of them the floating-point operations and the calls are the same too. The rest: one `minss` in place
-  of a compare and branch (`SquashActor`; without `-ffast-math` GCC uses `minss` only where it gives the same
-  result, NaN included), the same arithmetic duplicated into another block or merged from two blocks
-  (`MoveBallToHand`, `MoveCameoPoint`, `CameraFollowDiv`, `UpdatePause`, `EndOfWorldScreen`), and an operand read
-  from memory in place of a register (`UpdateBlastCircle`, `MaintainAction`). On Windows, 805 functions are the
-  same. Of the 111 others, 4 differ in their floating-point operations or calls: `SquashActor`, `MoveBallToHand`,
-  `MoveCameoPoint` and `CameraFollowDiv`, as on Linux.
-
-## Step 2: Ptr32
+## Ptr32
 
 ### The representation
 
@@ -129,10 +104,9 @@ an enum type, `sizeof` of a character constant, `goto` over an initialization, k
 | --- | --- | --- | --- |
 | The normal 32-bit builds (Linux, headless, Windows, studio, space demo, brute forcer) | none | the address of `port_ram` | 0 |
 | Displaced (`make headless-displaced`) | `PORT_PTR_DISPLACED`, `PORT_PTR_CHECK` | `0x0C000000` | `0x02000000` |
-| 64-bit (step 3) | `__LP64__` or `_WIN64` | `0x0C000000` | `port_ptr_delta`, set by a C++ initializer |
+| 64-bit | `__LP64__` or `_WIN64` | `0x0C000000` | `port_ptr_delta`, set by a C++ initializer |
 
-On the normal builds W is the host pointer itself. Every word in memory is the same as before step 2, so the
-regression baseline did not change. `PORT_PTR_ENCODED` is defined for the displaced and the 64-bit builds.
+On the normal builds W is the host pointer itself, and every word in memory is the same as with plain pointers. `PORT_PTR_ENCODED` is defined for the displaced and the 64-bit builds.
 
 The types, all of one 32-bit word, trivially copyable:
 
@@ -169,11 +143,11 @@ Rules:
   `font_` functions, and none of them reads the caller's slot.
 - A `Ptr32` passed through `...` (to `sprintf`) is passed as its word. Such calls cast it to the pointer type. The
   audit compile (below) finds none left in the game's files and the runtime's C++ files.
-- A declaration of a function must have the definition's pointer parameters. `Altitude` was declared with `s32 *`
-  for its `Platform **` in eight files; it is now declared once, in `collision.h`. `check_calls.py` lists any
-  parameter whose pointer depth differs from the definition's. A function in a table (`port_fn_table`) must take
-  the parameter types that the table's calls pass: `HiscoresInit`, `HiscoresDone` and `DoneTitleWait` took `s32`
-  for the screen's pointers, and now take `s32 *` and `Screen *`.
+- A declaration of a function must have the definition's pointer parameters. `Altitude`, for example, is declared
+  once, in `collision.h`, with its `Platform **`. `check_calls.py` lists any parameter whose pointer depth differs
+  from the definition's. A function in a table (`port_fn_table`) must take the parameter types that the table's
+  calls pass: `HiscoresInit`, `HiscoresDone` and `DoneTitleWait` take `s32 *` and `Screen *` for the screen's
+  pointers.
 
 ### The displaced build
 
@@ -203,7 +177,7 @@ matrices past the 256 in `Dynamic`, which a display list points to. It also adds
 the basketball arena's lists and textures, which only a view draw writes (`src/game/g64arena.c`). `mus_internal.h` checks with `static_assert` that each
 object fits. Both memory hashes stop at `port_hw_end`.
 
-### What changed
+### What it changes
 
 | Part | Change |
 | --- | --- |
@@ -217,17 +191,16 @@ object fits. Both memory hashes stop at `port_hw_end`.
 | Hashes | `hash_ram` and `engine_check_hash` read words through `PORT_PTR_BASE`; the engine's hash ends at `port_hw_end` |
 | Renderer | its range comes from `PORT_PTR_BASE` and its base from `PORT_PTR_DELTA`; the base is a `uintptr_t` |
 | Brute forcer | `engine_n64_address` reads words; `engine_host_to_n64` converts the hooks' arguments |
-| The casts that the displaced build found | the heap (`JallocInit`, `JallocAlloc`), the texture and object banks (`Rom2Ram`), the font's bitmaps, the face indices of five loops, `sprintf` of a `Ptr32` string, `OS_K0_TO_PHYSICAL`, the address operands of `gbi.h`, `MusConfig` in `dma.c`, the colour images and dynamic buffers that `frame.c` passes to the renderer |
+| Casts that the displaced build showed to be needed | the heap (`JallocInit`, `JallocAlloc`), the texture and object banks (`Rom2Ram`), the font's bitmaps, the face indices of five loops, `sprintf` of a `Ptr32` string, `OS_K0_TO_PHYSICAL`, the address operands of `gbi.h`, `MusConfig` in `dma.c`, the colour images and dynamic buffers that `frame.c` passes to the renderer |
 
 `MusConfig.wbk` in `dma.c` holds a cartridge address, not a pointer, and is a `u32`.
 
-The heap's block names are not pointers: `JallocAlloc` copies each name into `char name[11]`. An earlier version of
-this file said otherwise.
+The heap's block names are not pointers: `JallocAlloc` copies each name into `char name[11]`.
 
 ### The sound player
 
 The sound player (`src/audio`) keeps its structures in the libmus heap, `audio_memory` in `port_ram`, and its pbanks
-in `port_ram` too. It was done after the rest of step 2, in this order:
+in `port_ram` too. Its parts:
 
 | Part | Change |
 | --- | --- |
@@ -238,78 +211,24 @@ in `port_ram` too. It was done after the rest of step 2, in this order:
 | Functions | `port_audio_fn_table` (`mus-glue.c`) lists the 19 functions that the sound player's structures point to. On an encoded build their handles follow `port_fn_table`'s |
 | Reverb presets | `ALSynConfig.params` points to a preset, so libmus reads the ROM's copies of its six presets in `port_ram` (`D_801F4190` and the others), as the synthesizer does for `alFxNew`'s. They hold the same values as the host copies did |
 | Command lists | an address in an audio command is a word: `PORT_P2W` or the cast of a `PTR32` member makes it, and the interpreter (`rsp_audio.c`) reads it with `PORT_W2P`. So are `ALSave.dramOut` and the address that the DMA routine returns. The reverb computes its delay line positions on the words |
-| What the displaced build found | `alHeapDBAlloc` stored a word in `ALHeap.cur`; `SYN_SET_PITCH` sent the bits of an `f32` through `SynValue.p`, which encoded them (`synParamFromBits` and `synParamBits` pass the bits as they are). A review found a third: `amDmaNew` stored a raw pointer in the load filter's `dmaState` |
+| Places that need care | `alHeapDBAlloc` stores a word in `ALHeap.cur`. `SYN_SET_PITCH` sends the bits of an `f32` through `SynValue.p`, so `synParamFromBits` and `synParamBits` pass the bits as they are, without encoding. `amDmaNew` stores an encoded pointer in the load filter's `dmaState` |
 
-The plan put the sound code's casts in step 3. The command lists are in `port_ram`, so their addresses follow the
-rule of step 2 for an integer that holds an address, and `ptrdiff.py --audio` can compare them. `musRamToHost` in
-`mus-glue.c` needs no `PORT_W2P`, unlike what the plan said: it adds an offset to `port_ram`, which gives the host
-pointer on every build. The plan named only `musGlobals` and `musPlayer` for `port_win`. The other objects there are
-pointed to as well: by `ALSynth.heap`, by the load filters' `dmaState`, and by the addresses in the command lists.
+The command lists are in `port_ram`, so their addresses follow the rule for an integer that holds an address, and
+`ptrdiff.py --audio` compares them. `musRamToHost` in `mus-glue.c` needs no `PORT_W2P`: it adds an offset to
+`port_ram`, which gives the host pointer on every build. Each object in `port_win` is pointed to from the game's
+memory: `musGlobals` and `musPlayer`, and the others by `ALSynth.heap`, by the load filters' `dmaState` and by the
+addresses in the command lists.
 
-### How step 2 was proved
+### The tools that measure it
 
-Each commit:
-
-- All 9 builds compile: `make`, `headless`, `windows`, `studio`, `studio-windows`, `space-demo`,
-  `space-demo-windows`, and in `bruteforce/` `make` and `make windows`.
-- `regress.py check`: 0 of 49 runs differ. `dtcheck.py 5 20 attract` prints the same as before step 1.
-- `check_layouts.py`: no structure differs. `check_calls.py`: the same calls, and no parameter with another pointer
-  depth.
-- `tools/cmpcode.py` compares the machine code of the same sources built with `-DPORT_PTR32_ALIAS` (plain pointers)
-  and without. At the end, on Linux, 758 of 1071 functions are the same. Of the others, 19 differ in their
-  floating-point operations or calls, all in the classes of step 1: GCC inlined another set of functions
-  (`RotatePlatform` into `UpdatePlatform`, `CalcMaxActorRadius` into `ApplyAction`, and others), duplicated or
-  merged a block, or read a constant from memory instead of a register. On Windows 745 are the same and 12 of the
-  others differ in operations or calls.
-
-At the end of each group, and at the end:
-
-- The brute forcer's tests pass on Linux and under Wine, `sync.py` finds every scenario equal, and the studio's
-  self-test has no failures.
-- `glover bench` gives the same check line, and the same speed within noise (the numbers are in the commit
-  messages).
-
-The bench's numbers vary by 5 to 10% from run to run, even on one pinned CPU. The count of instructions is exact:
-`valgrind --tool=cachegrind` over `glover play --level 13 --frames 3000` counts 808.5 million before step 2 and
-809.4 million after it (0.1% more), and 684.1 and 684.9 million with `--trim-draw`. The output is the same. The
-brute forcer uses the stand-in sound player, so the sound player's part of step 2 changed its count by less than 200
-instructions.
-
-The displaced build:
-
-- `regress.py check --exe build/headless-displaced/weemitt`: 0 of 49 runs differ from the baseline, with no fatal
-  error and no fault.
-- `dtcheck.py 5 20 attract --exe build/headless-displaced/weemitt` prints the same as the normal build.
-- `ptrdiff.py`: levels 0, 5 and 13 at frames 0, 10 and 300 have no word that differs. With `--input` (the input
-  of `regress.py`), levels 1, 5, 8, 13, 20, 30 and 36 at frames 600 and 1500 have none either.
-- `ptrdiff.py --audio`, with the real sound player: the same levels and frames, with and without `--input`, have no
-  word that differs. The sound player's function words differ, as they should (177 in the heap at level 5, frame
-  300). The state trace with the memory hash every 10 frames is the same for the two builds over 1500 frames of
-  levels 0, 1, 5, 8, 13, 20, 30, 36 and 41 with the input of `regress.py`.
-
-The sound player, at each of its commits:
-
-- `tools/mustest/build.sh`, `tools/audiotest/build.sh` with the ROM, and `tools/audiotest/render.sh` give output that
-  is byte for byte the same as on the commit before the sound player's part of step 2: their text, and the 96 WAV
-  files and logs of `render.sh`. The three tools no longer built after the rest of step 2; the first commit of this
-  part fixed their scripts, and the reference output comes from the commit before with the same fixes to the
-  scripts.
-- `cmpcode.py` of the sound player's objects, before (C) and after: 136 of 186 functions are the same. One differs in
-  its floating-point operations: in `synGetRate` the C build multiplies by -16 where the C++ build negates and
-  multiplies by 16, which gives the same bits.
-- The valgrind count of the headless build with the real sound player (`--headless 1500 --level 13`) is 13,278.6
-  million instructions before and 13,271.9 million after. The trace is the same.
-
-### The tools that measure step 2
-
-| Tool | What it counts | At the start of step 2 | Now |
-| --- | --- | --- | --- |
-| `tools/list_pointers.py --check` | raw pointer members of the game's structures, globals in `port_ram` that hold raw pointers, functions that pass a `Ptr32` | 249 members; 114 globals; with `--audio`, 87 more members and 1 more global | 0, also with `--audio` |
-| `tools/check_layouts.py --m64` | structures whose layout differs from the N64's in a 64-bit compile; globals whose size differs from the 32-bit build's | 89 structures, about 200 globals | 0 structures, 0 globals, also with `--audio` |
-| `make check64` | errors of a 64-bit compile of the game's files, the runtime's C++ files and the sound player; then, as a second count, of the program's other C files (platform layer, renderer, studio, brute forcer) | 1,128 (the runtime's files were not yet in it) | 209 at the end of step 2: 152 in `banks.c` (casts of the ROM addresses `xxxRomStart` to `u32`), 1 in the sound player and 56 in the runtime and other game files; 6 in the other C files. After step 3: 0 and 0 |
-| `tools/check_ptr_slots.py` | the slots that the loader relocates, by the type that holds them | 1,165 of 1,783 data slots and 2 of 65 function slots typed as raw pointers | 0 raw pointers; 1,759 of 1,783 data slots and 65 of 65 function slots are `Ptr32`, `Fn32` or `PortMesg` (657 of them in the tails of unsized arrays); 24 data slots lie in data that no file declares |
-| `tools/cmpcode.py A B` | functions whose machine code differs between two trees of objects | | |
-| `tools/ptrdiff.py` | words that differ between the headless and the displaced build's memory | | 0, also with `--audio` |
+| Tool | What it counts | On the current code |
+| --- | --- | --- |
+| `tools/list_pointers.py --check` | raw pointer members of the game's structures, globals in `port_ram` that hold raw pointers, functions that pass a `Ptr32` | 0, also with `--audio` |
+| `tools/check_layouts.py --m64` | structures whose layout differs from the N64's in a 64-bit compile; globals whose size differs from the 32-bit build's | 0 structures, 0 globals, also with `--audio` |
+| `make check64` | errors of a 64-bit compile of the game's files, the runtime's C++ files and the sound player; then, as a second count, of the program's other C files (platform layer, renderer, studio, brute forcer) | 0 and 0 |
+| `tools/check_ptr_slots.py` | the slots that the loader relocates, by the type that holds them | 0 raw pointers; 1,759 of 1,783 data slots and 65 of 65 function slots are `Ptr32`, `Fn32` or `PortMesg` (657 of them in the tails of unsized arrays); 24 data slots lie in data that no file declares |
+| `tools/cmpcode.py A B` | functions whose machine code differs between two trees of objects | |
+| `tools/ptrdiff.py` | words that differ between the headless and the displaced build's memory | 0, also with `--audio` |
 
 `list_pointers.py` reads the objects built with the game's flags and counts only the structures that the game's
 headers, `src/game/` and `src/audio/` declare. `check_layouts.py --audio` also compares the sound player's files.
@@ -320,7 +239,7 @@ that compile too (`PORT_TYPES_ONLY`), for `port_audio_fn_table` in `mus-glue.c`.
 `Ptr32` passed through `...` a warning (with `-Wconditionally-supported`). Each cast it finds either gives a number
 that the game uses as a number (a ROM offset before a bank is converted, a display-list word) or needs `PORT_W2P`.
 
-## Step 3: the 64-bit build
+## The 64-bit build
 
 ### The builds
 
@@ -340,11 +259,11 @@ Both 64-bit programs load above 4 GB. The Linux program is position-independent,
 pointer cut to 32 bits then never points into the program: it faults where it is used. No other image base is set.
 
 `port_ptr_delta` is `(uintptr_t)port_ram - PORT_PTR_BASE`, set by a C++ initializer in `loaders.c`. It holds before
-any of the program's code runs, also when the game is linked into another program (step 4). `gen/ram.S` aligns
+any of the program's code runs, also when the game is linked into another program (see "The game as a library"). `gen/ram.S` aligns
 `port_ram` on 32 MB on Linux and on 4096 bytes on Windows, so the delta is a multiple of 16, which `alHeapInit`
 needs. The words stay the same as on the displaced build: `0x0C000000` plus the offset into `port_ram`.
 
-### What changed
+### What it changes
 
 | Part | Change |
 | --- | --- |
@@ -352,18 +271,18 @@ needs. The words stay the same as on the displaced build: `0x0C000000` plus the 
 | `frame.h` and its users | the interface between the game and the platform layer uses `int` and `unsigned int` where it used `long`: `port_rom_size`, the counters, `port_game_*`, `port_debug_*`. So do `devview.c`, the sound callback in `platform.c` and the brute forcer's declaration of `port_rom_size` |
 | ROM addresses | `PORT_ROM_ADDR(p)` (`ptr32.h`) gives the number of a ROM or PI address that the game keeps in a pointer: 150 casts in `banks.c`, 3 in `dma.c`, 2 in `loaders.c`, and one each in `main.c` (`boot`), `sound.c` (`PrepareSong`) and `mus-init.c` (`MusBankInitialize`). `port_set_rom_symbols` stores the symbols through `uintptr_t` |
 | Host addresses | the size of the RSP boot code is the difference of two `PORT_P2W` words. `LoadTextureBank` adds a palette's offset to the texture's `u8` pointer, not to its address as a `u32` |
-| Calls | `hand.c` declared `SetupLight` with `s32` for two `f32` parameters, and `puzzle.c` declared `AddAmbientSfxAtPoint` with `s32` for its `f32` range. Both pass 0. On i386 the bits of 0 and 0.0f are the same on the stack. On x86-64 an integer goes in a general register and a float in an SSE register: the callee read whatever the SSE register held. The declarations now match the definitions |
-| Formats | the state trace (`port_game_trace`) printed `s32` and `u32` values with `%ld` and `%lx`, and `credits.c` a score with `%lu`. They use `%d`, `%x` and `%u` |
+| Calls | `hand.c` declares `SetupLight` and `puzzle.c` declares `AddAmbientSfxAtPoint` with their `f32` parameters, as the definitions have them. Both calls pass 0. On i386 the bits of 0 and 0.0f are the same on the stack. On x86-64 an integer goes in a general register and a float in an SSE register: with an `s32` in the declaration the callee would read whatever the SSE register held |
+| Formats | the state trace (`port_game_trace`) prints `s32` and `u32` values with `%d` and `%x`, and `credits.c` a score with `%u`, not with the `long` formats |
 | Crash handlers | `log.c` reads `REG_RIP` on x86-64 Linux and the registers `Rax` to `Rsp` on Win64, and prints addresses at their full width. `track.c` (the brute forcer) reads `REG_RIP` too |
-| Memory hash | `hash_ram` counts a word in the program's image as a marker. On the encoded builds no word of the game's memory is a host address, and the image's range is the baseline build's, two constants. The displaced build had that range already |
+| Memory hash | `hash_ram` counts a word in the program's image as a marker. On the encoded builds no word of the game's memory is a host address, and the image's range is the baseline build's, two constants |
 | Libm | `port_pow`, `port_log1p` and `port_expm1` (`portmath.c`) take the place of the C library's (below) |
 | Tools | `ptrdiff.py --other EXE` compares the headless build's memory with any build's. `tools/build_sdl_mingw.sh x86_64` builds SDL2 for 64-bit Windows. A recording names its program `linux64` or `windows64` |
 
-The renderer, the loaders and the display-list readers needed no change: step 2 had made them read words through
-`PORT_PTR_DELTA`, and the 64-bit build draws the same picture as the 32-bit one.
+The renderer, the loaders and the display-list readers need nothing of their own: they read words through
+`PORT_PTR_DELTA` (see "Ptr32"), and the 64-bit build draws the same picture as the 32-bit one.
 
 A link with `-flto` checks the declarations of every function and global against the definition across files
-(`-Wlto-type-mismatch`, `-Wodr`). After the two calls above, the mismatches it reports are of other kinds: an
+(`-Wlto-type-mismatch`, `-Wodr`). The mismatches it reports are of other kinds than the two calls above: an
 `s16` or `u8` parameter declared as `s32` or the other way (the callee reads the low bits on both hosts), a pointer
 declared with another pointed-to type, and the C declarations in `gen/ramtab.c` that only take addresses. None
 passes a value in another register class or at another width.
@@ -377,8 +296,7 @@ The game's code calls five functions of the C library whose results could differ
 
 What the regression traces show: none of the five runs at the original timing. The frame-rate helpers return their
 argument when `deltaTime` is 1, the camera follow speed 1 skips `CameraFollowLerp`, and the credits' `pow` runs only
-when `deltaTime` is not 1. `regress.py check --exe build/headless64/weemitt` matched the baseline with glibc's
-functions. `tan` gives the same float for every float field of view from 0.01 to 179.99 degrees, on i386 and x86-64
+when `deltaTime` is not 1. `tan` gives the same float for every float field of view from 0.01 to 179.99 degrees, on i386 and x86-64
 glibc (all 118 million of them were compared). `sincos` only draws.
 
 What a direct test shows: the functions do give other bits. Over two million arguments of the kind the helpers pass
@@ -395,7 +313,7 @@ and they call no library function. So every build, 32-bit or 64-bit, Linux or Wi
 test above, built for the four targets (Windows under Wine), gave the same doubles on all four.
 Their error is within 10 units in the last place of a double (1 for `log1p` and `pow` of the helpers' arguments).
 
-The other choices did not work:
+Two other choices do not work:
 
 - Keep the C library: the 64-bit build would differ from the 32-bit one at a short update, rarely, and only in the
   frame-rate path. A recording made at a high frame rate on one build could then go out of sync on the other.
@@ -403,83 +321,32 @@ The other choices did not work:
   precision, with glibc's own steps around them. The port would need glibc's code (LGPL) or a copy of its algorithm,
   and the Windows builds would still differ.
 
-The 32-bit build stays exact at the original timing: the functions do not run there. At a short update their last
-bits can change. The test: rounded to a float, `port_pow`, `-port_expm1(dt * port_log1p(-k))` and `1 /
--port_expm1(dt * port_log1p(-1 / d))` gave the same result as i386 glibc for all of four million arguments.
-`dtcheck.py 5 20 attract` prints the same as before, and the 32-bit build's state traces at `--dt 0.25` and `--dt
-0.5` with `--dt-jitter 0.3` and the input of `regress.py` (levels 1, 5, 8, 13, 20, 25, 30, 35, 36 and 41, 900
-frames, with the memory hash every 10 frames) are the same as before the change.
+The 32-bit build is exact at the original timing: the functions do not run there. At a short update their last bits
+could differ from the C library's. Rounded to a float, `port_pow`, `-port_expm1(dt * port_log1p(-k))` and `1 /
+-port_expm1(dt * port_log1p(-1 / d))` give the same result as i386 glibc for all of four million arguments.
 
 `tan` stays the C library's: glibc gives the same floats on i386 and x86-64, and so does the 64-bit Windows build
 under Wine. A native Windows C library could differ in a last bit of the projection matrix. That changes a matrix
 in the game's memory and the picture, not the game's state.
 
-### How step 3 was proved
-
-The 32-bit builds:
-
-- All 9 builds compile, with no warning: `make`, `headless`, `windows`, `studio`, `studio-windows`, `space-demo`,
-  `space-demo-windows`, and in `bruteforce/` `make` and `make windows`. So do `headless-displaced`, `headless-mus`
-  and `headless-displaced-mus`. `make check` passes.
-- `regress.py check`: 0 of 49 runs differ. `dtcheck.py 5 20 attract` prints the same as before step 1.
-- `tools/mustest/build.sh`, `tools/audiotest/build.sh` with the ROM and `tools/audiotest/render.sh` give the same
-  text and the same 96 WAV files and logs as before step 3. `render_song.c` printed `s32` values with `%ld`, which
-  warned once `s32` was `int`; it prints them with `%d`.
-- The brute forcer's tests pass on Linux and under Wine, `sync.py` finds every scenario equal, and the studio's
-  self-test has no failures.
-- `check_layouts.py`, also with `--m64` and `--audio`: no structure differs, and no global in `port_ram` has another
-  size on 64-bit. `check_calls.py`: no call passes an integer for a float any more. `list_pointers.py --check
-  --audio`: 0 left.
-- `cmpcode.py` against the commit before step 3: on Linux 1,179 of 1,197 functions are the same. The 13 that differ
-  in their operations or calls are the callers of `pow`, `log1p` and `expm1`, which now call the port's functions.
-  The other 5 differ in register choice only. On Windows 2,600 of 2,632 are the same, with the same 13.
-
-The 64-bit builds:
-
-- `make check64`: 0 errors, and 0 in the host files. `linux64`, `windows64`, `headless64` and `headless64-mus`
-  compile with no warning.
-- `regress.py check --exe build/headless64/weemitt`: 0 of 49 runs differ from the baseline, through the same hash.
-  `dtcheck.py 5 20 attract --exe build/headless64/weemitt` prints the same as the 32-bit build.
-- `ptrdiff.py --other build/headless64/weemitt`: levels 0, 5 and 13 at frames 0, 10 and 300, and with `--input`
-  levels 1, 13 and 35 at frames 600 and 1500, have no word that differs from the 32-bit headless build. With
-  `--audio --other build/headless64-mus/weemitt --input`, neither do levels 0, 5 and 13 at frames 0, 10 and 300.
-- The state trace with the memory hash every 10 frames: `headless64-mus` gives the same as `headless-mus` over 1500
-  frames of levels 0, 1, 5, 8, 13, 20, 30, 36 and 41 with the input of `regress.py`. At `--dt 0.25` and `--dt 0.5`
-  with `--dt-jitter 0.3`, `headless64` gives the same as `headless` over 900 frames of levels 1, 5, 8, 13, 20, 25,
-  30, 35, 36 and 41.
-- `build/linux64/weemitt` opens its window under Xvfb, draws level 5 and quits after 400 frames. Its pictures from
-  the renderer's screenshot path (`--headless 300 --level 5 --shot 100 --shot 299`) are the same, pixel for pixel,
-  as the 32-bit build's.
-- `build/windows64/weemitt.exe` runs under Wine (`wine64`, a 64-bit prefix). Its state trace with the memory hash
-  is the same as the 64-bit and the 32-bit Linux builds' over 900 frames of levels 5, 13 and 36, and over 900
-  frames of level 13 at `--dt 0.25` with jitter. Its memory at frames 0 and 300 of level 5 is the same as
-  `headless64-mus`'s, word for word. The 32-bit Windows build gives the same state there too; its hash differs, as
-  it always did: on the normal builds the hash counts the program's own image, which lies elsewhere on Windows.
-  The game's memory holds the save, so the hash compares equal only when both runs start from the same save. Give
-  each run a new `--save` file, or point `XDG_DATA_HOME` at an empty folder on Linux.
-
-Before the fix of the two calls, `regress.py` found 2 of 49 runs of the 64-bit build that differ: level 35 from
-frame 120 and the attract mode from frame 4550. `ptrdiff.py --other` put the first word that differs at frame 118 of
-level 35, in a light of the glove's spell. `check_calls.py` had listed both calls.
-
-## Step 4: the game as a library
+## The game as a library
 
 ### What it is
 
 `make lib64` builds `build/lib64/libglover.so` and `make lib-windows64` builds `build/lib-windows64/glover.dll`:
 the game, the sound player and the renderer, with no window, no `main` and no SDL. `make lib32` and `make
 lib-windows32` build the same as 32-bit libraries. A host program calls it through `src/lib/glover.h`.
-[library.md](library.md) is the guide for its users. This first version runs one game per process (a new game needs
-the library loaded again) and has no savestates.
+[library.md](library.md) is the guide for its users. It runs one game per process (a new game needs the library
+loaded again) and has no savestates.
 
-### What changed
+### What it adds
 
 | Part | Change |
 | --- | --- |
-| `src/port/rom.c` | `port_rom_prepare`: the byte-order fix and the checks of the ROM, moved out of `load_rom` in `platform.c` with the same messages; then a new check that the ROM has all its 8 MB |
-| `src/port/statehash.c` | `port_hash_ram`: the memory hash, moved out of `platform.c` unchanged |
+| `src/port/rom.c` | `port_rom_prepare`: the byte-order fix and the checks of the ROM, which `load_rom` in `platform.c` uses too, and a check that the ROM has all its 8 MB |
+| `src/port/statehash.c` | `port_hash_ram`: the memory hash, which the program uses too |
 | `libultra.c`, `port.h`, `frame.h` | `port_fatal_hook`: `port_fatal` calls it, when set, after the message and before `exit(1)` |
-| `jalloc.c`, `banks.c` | the two out-of-memory paths of the heap and the unknown object bank called `port_fatal` instead of looping forever |
+| `jalloc.c`, `banks.c` | the two out-of-memory paths of the heap and the unknown object bank call `port_fatal`; the game's code loops forever there |
 | `mus-glue.c` | `port_audio_sink`: when set, it gets each block of frames that the sound player makes on the game's clock |
 | `frame.c` | `port_game_bodies`: the positions that the trace prints; `port_level_count` and `port_goto_level_count` |
 | `ptr32.h` | `PORT_LIB` turns the encoded words on, also on i386 |
@@ -499,15 +366,14 @@ one runs, sets MXCSR to `0x1F80` and puts the host's value back, and catches a f
 back to the guard with `__builtin_longjmp`, which needs no unwinding support from the system. The game is then dead,
 and later calls return `GLOVER_ERR_DEAD`.
 
-`gen/ram.S` and `port_ram`'s alignment did not change. On Linux the library is loaded where the system chooses, with
-`port_ram` on a 32 MB boundary; `port_ptr_delta` is set when the library loads.
+`gen/ram.S` and `port_ram`'s alignment are the same as in the programs. On Linux the library is loaded where the
+system chooses, with `port_ram` on a 32 MB boundary; `port_ptr_delta` is set when the library loads.
 
 The 32-bit library stores the game's pointers as offsets (`PORT_PTR_ENCODED`), as the 64-bit builds and the
 displaced test build do. With plain addresses it would give other memory hashes than the 32-bit program: the hash
 counts a word as a pointer when its value lies in the memory or in the program's image, and texture data and other
-values fall into those ranges at other places when the library loads at another address. A first try with plain
-addresses and the library's own image range gave the right traces but other hashes. With the offsets the hash uses
-fixed ranges and equals the 32-bit program's. `-fvisibility=hidden` does not hide
+values fall into those ranges at other places when the library loads at another address. With the offsets the hash
+uses fixed ranges and equals the 32-bit program's. `-fvisibility=hidden` does not hide
 the `.globl` symbols of `gen/ram.S`; the version script `src/lib/glover.map` does. With `-fPIC` alone GCC would
 treat every global function as replaceable at load time and inline fewer of them; hidden visibility keeps the code
 as in the 64-bit program.
@@ -516,58 +382,42 @@ The headless mode's clock advances by each update's length times the frame's ret
 length before the demo's override, so the library takes the clock from the host (`clockUs`). The test host gives the
 headless mode's clock, and the memory, with the profiler timers in it, is the same.
 
-### How step 4 was proved
+`glover.h` checks its structure sizes with `_Static_assert` only from C11 on: `gcc -std=c99 -pedantic -Werror`
+rejects it. A log callback during `glover_create` gets `GLOVER_ERR_REENTER` for the game it gets, so `glover_create`
+hands the host the game's pointer before the game starts, and takes it back if the start fails.
 
-Each commit kept the earlier checks: all builds compile with no warning (the 9 programs, the displaced and `-mus`
-test builds, the 4 64-bit builds and the brute forcer for Linux and Windows); `make check` and `make check64` (0
-and 0); `check_layouts.py` (also `--m64` and `--audio`), `check_calls.py` and `list_pointers.py --check --audio`;
-`regress.py check`, also with the 64-bit headless build, 0 of 49 runs differ; `dtcheck.py 5 20 attract` prints the
-same as before step 1. The sound tools (`mustest`, `audiotest`, `render.sh`) gave byte-identical output, the brute
-forcer's tests passed on Linux and under Wine, `sync.py` found every scenario equal, `glover bench` gave the same
-check line, and the studio's self-test had no failures.
+## Checks
 
-- The seams (`rom.c`, `statehash.c`, the fatal hook, the sound sink): the `--hash-every` traces of the headless, the
-  64-bit headless and the displaced builds, and the `headless64-mus` traces over 1500 frames of nine levels, are
-  the same as before. `cmpcode.py` on 32-bit Linux finds only `JallocAllocStatic`, `JallocAllocDynamic`,
-  `LoadObjectBank` and `port_fatal` changed by the fatal hook. On the 64-bit and Windows builds other functions of
-  `banks.c` and `jalloc.c` differ too, but only in the offsets of relocations and strings, which `cmpcode.py` does
-  not hide there.
-- The library with the stand-in sound player, through the test host: `regress.py check --exe
-  build/libhost64/glover-host` finds 0 of 49 runs that differ; `dtcheck.py` prints the same; `ptrdiff.py --other`
-  finds no word that differs, with and without `--input`.
-- The library with the real sound player: `ptrdiff.py --audio --other` finds no word that differs, and the traces
-  with the memory hash equal `headless64-mus`'s over 1500 frames of levels 0, 1, 5, 8, 13, 20, 30, 36 and 41.
-- The 32-bit library with the stand-in sound player, through the 32-bit test host: `regress.py check` finds 0 of 49
-  runs that differ from the baseline, and `dtcheck.py` prints the same.
-- `tools/libcheck.py --wine --gl` passes for the 64-bit and the 32-bit library ([testing.md](testing.md#the-library)):
-  the exports and imports, the header, a host that defines the game's names, the host's MXCSR, the fatal path (also
-  inside `glover_create`), re-entry, the argument checks and the calls after `glover_destroy`, a second game after
-  the library is loaded again, the ROM's byte orders and errors, a run on a small thread, the sound (the same hash in
-  every run and from a second thread, the count that the game time gives, nothing dropped, and the samples equal to
-  the headless build's `--audio-out`, byte for byte), the Windows DLLs under Wine (the same traces and hashes as the
-  Linux library), and the pictures (equal to `linux64 --shot` and `linux --shot`, pixel for pixel, with the OpenGL
-  state after each call as `glover.h` states).
-- The renderer without SDL: the `--shot` pictures and the `--interp-check` output of `linux` and `linux64` are byte
-  for byte the same as before, and `linux64` draws in a window under Xvfb.
+These checks cover the C++ build, the pointer words, the 64-bit builds and the library:
 
-### What the plan had wrong
+- `make check` runs `check_ptr_slots.py`, then builds the headless and the displaced build and compares their
+  memory (`ptrdiff.py`), runs three levels of `regress.py check` with the displaced build, and compares the pair
+  with the real sound player (`ptrdiff.py --audio`).
+- `make check64` counts the errors of a 64-bit compile. Both counts must be 0.
+- `tools/check_layouts.py` (also with `--m64` and `--audio`), `tools/check_calls.py` and `tools/list_pointers.py
+  --check --audio` must report no difference.
+- `tools/regress.py check`, also with `--exe build/headless64/weemitt`, `--exe build/headless-displaced/weemitt` and
+  `--exe build/libhost64/glover-host` (the library through the test host), must find every run the same as the
+  baseline.
+- `tools/ptrdiff.py --other EXE` compares the headless build's memory with any build's, word for word, and
+  `--input` plays the input of `regress.py`. With `--audio --other build/headless64-mus/weemitt` it compares the
+  builds with the real sound player.
+- `tools/libcheck.py` checks the library ([testing.md](testing.md#the-library)).
+- `tools/cmpcode.py A B` compares the machine code of two builds of the same sources, function by function. It
+  shows what a change of flags or of the pointer type does to the code: most functions stay the same, and the
+  others mostly differ in register choice, block order, or code that GCC duplicated, merged or inlined.
 
-- The plan named five of the renderer's files that include SDL. Seven did: `gfx_render.c` and `gfx_tex.c` too.
-- `glover.h` checks its structure sizes with `_Static_assert`. That is C11, and `gcc -std=c99 -pedantic -Werror`
-  rejects it, so the header uses it only from C11 on.
-- A log callback during `glover_create` must get `GLOVER_ERR_REENTER` for the game it gets. So `glover_create`
-  hands the host the game's pointer before the game starts, and takes it back if the start fails.
-- The plan put the 32-bit library off: it would need the encoded words on i386. That mode already existed for the
-  displaced test build, so the 32-bit library needed only `PORT_LIB` in `ptr32.h`'s condition.
-- A review found gaps in the first version, fixed since: a fatal error inside `glover_create` kept the ROM's copy;
-  `glover_gl_shutdown` did nothing after `glover_destroy` or a fatal error, and a second `glover_gl_init` leaked the
-  first one's objects; `glover_destroy` gave no result; start levels, `glover_goto_level` levels and the renderer's
-  options were not checked; `glover_gl_draw` left the depth mask, the depth function, dithering and texture bindings
-  changed; a ROM cut short passed the checks, and the game would read past its end.
+On the normal 32-bit Windows build the memory hash differs from Linux's: the hash counts the program's own image,
+which lies elsewhere on Windows ([testing.md](testing.md)). The game's memory holds the save, so two runs give the
+same hash only when they start from the same save. Give each run a new `--save` file, or point `XDG_DATA_HOME` at an
+empty folder on Linux.
+
+The speed of `glover bench` varies by 5 to 10% from run to run, even on one pinned CPU. The count of instructions is
+exact: `valgrind --tool=cachegrind` over `glover play --level 13 --frames 3000` measures the cost of a change.
 
 ## What is left
 
-Step 4's first version leaves these for later:
+The library leaves these for later:
 
 1. **Savestates, a new game after `glover_destroy`, and more than one game in a process.** They need the brute
    forcer's renamed sections (bruteforce/docs/engine.md). The brute forcer's 64-bit build now puts `.data.rel`,
@@ -584,7 +434,9 @@ Step 4's first version leaves these for later:
    and of the effects is done: `GLOVER_OPT_MUSIC_VOLUME` and `GLOVER_OPT_EFFECTS_VOLUME` ([library.md](library.md#sound)).
 6. **Interpolated drawing** (`gfx_interp_record` at each game frame), and saving and restoring the host's OpenGL
    state.
-7. **A Direct3D or Fast3D path** for Ship of Harkinian's default renderer on Windows.
+7. **A renderer that does not need OpenGL.** Done for a host with its own F3DEX2 interpreter: `glover_host_gfx`
+   gives it display lists (version 4, [library.md](library.md#lists-for-the-hosts-interpreter)). Left: a Direct3D
+   path in the library.
 8. **The window program, the headless mode and the studio on the library**, and a static `libglover.a` with its
    symbols made local (`ld -r` and `--keep-global-symbols`).
 9. **The Developer and Cheats features** (`glover_dev.h`), the trace of each update, and symbol lookup.

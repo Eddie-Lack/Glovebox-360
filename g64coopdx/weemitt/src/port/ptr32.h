@@ -1,4 +1,4 @@
-/* Pointers in the game's memory (docs/port64.md, step 2). port_ram holds the N64's RDRAM and the game's heap at the
+/* Pointers in the game's memory (docs/port64.md, "Ptr32"). port_ram holds the N64's RDRAM and the game's heap at the
    N64 offsets, and its structures keep the N64's layout, with 4-byte pointers. A pointer stored there is a 32-bit
    word W:
 

@@ -125,6 +125,9 @@ size_t engine_state_used(const void *buffer);
 /* Where the state's game data starts in buffer. Before it come the header and the versions of the state's pieces,
    which name the content of each page for cheap saves and loads: two saves of the same game can differ there. */
 size_t engine_state_data(const void *buffer);
+/* What a state's header names, as this process would write it: a value of the program's layout (where the game's
+   memory, variables and code lie) and a hash of the ROM. */
+void engine_identity(const Engine *e, uint32_t *layout, uint32_t *rom);
 
 /* The game's memory, read-only: N64 address 0x80000000 + n is engine_ram(e)[n]. Values are in the PC's byte order,
    and a pointer in the game's data is a Ptr32 word (weemitt's src/port/ptr32.h): engine_n64_address turns it into
