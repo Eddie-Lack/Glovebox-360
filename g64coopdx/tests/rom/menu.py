@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The start screen's menu, and the way back to it from each mode.
 
-1. Every page: the program walks the menu with the start screen's keys (G64_LAUNCHER_KEYS). Each page must show,
-   and each page has its level behind it (the log names each background once, with its time and size). SETTINGS
-   opens the Esc menu's CONTROLS, PICTURE and SOUND windows, and Esc gives the keys back to the bars.
+1. Every page, SINGLEPLAYER's OPTIONS too: the program walks the menu with the start screen's keys
+   (G64_LAUNCHER_KEYS). Each page must show, and each page has its level behind it (the log names each background
+   once, with its time and size). SETTINGS opens the Esc menu's CONTROLS, PICTURE and SOUND windows, and Esc gives
+   the keys back to the bars.
    With --shots DIR the test takes a picture of each page and window and keeps them in DIR. The first page's picture
    shows the two friends that the test writes in friends.txt. A host then waits with a listed game of 3 players, and
    the pictures show its page with the room code and the players, and another program's JOIN GAME with the game. A
@@ -20,7 +21,7 @@
    After the canvas, a game hosted alone in the same program is as before: it is no level editor, it starts in the
    LEVEL bar's level with the player's pack, and it gives the same hash at frame 300 as in a program that never
    edited.
-5. SINGLEPLAYER's tools: LEVEL SELECT and CHEATS with CHOSIS, and LOAD PACK with the sample pack. Each plays alone
+5. SINGLEPLAYER's tools: LEVEL SELECT and CHEATS with CHOSIS (the CHOSIS option on), and LOAD PACK with the sample pack. Each plays alone
    with no input delay and leaves at a frame. LOAD PACK on Clones, a pack of a script alone, opens its levels; B goes
    back, and the level picked is where it plays. LEVEL SELECT offers no cheats; CHEATS opens the Cheats window and lets
    the player use it. After LEVEL SELECT, a game hosted alone gives the same hash at frame 300 as in a program that
@@ -61,7 +62,8 @@ WAIT = ["w"] * 12
 WALK = [
     ([], "MAIN"),
     (["a"], "SINGLEPLAYER"),
-    (["b", "down", "a"], "MULTIPLAYER"),
+    (["down"] * 5 + ["a"], "OPTIONS"),
+    (["b", "b", "down", "a"], "MULTIPLAYER"),
     (["a"], "HOST GAME"),
     (["b", "down", "a"], "JOIN GAME"),
     (["b", "b", "down", "a"], "LEVEL EDITOR"),
@@ -93,6 +95,13 @@ def snap(shots, pid, display, name, wait):
 
 def pref_dir(home):
     return os.path.join(home, "g64coopdx", "Glover")
+
+
+def chosis_on(work, name):
+    """SINGLEPLAYER's CHOSIS option on in the program's settings.ini: an empty file 2 is CHOSIS."""
+    os.makedirs(pref_dir(os.path.join(work, name)), exist_ok=True)
+    with open(os.path.join(pref_dir(os.path.join(work, name)), "settings.ini"), "w") as f:
+        f.write("[solo]\nsolo_chosis=1\n")
 
 
 def walk(args, work, display, shots):
@@ -396,7 +405,7 @@ def editor(args, work, display, shots):
 
 
 # SINGLEPLAYER's pages from the first page, as keys. With no file played yet, CONTINUE is gray and NEW GAME is
-# picked; on SAVE FILE the first file is empty, and CHOSIS (file 2) is picked.
+# picked; on SAVE FILE the first file is empty, and CHOSIS (file 2, with the CHOSIS option on) is picked.
 SINGLE = ["a"] + WAIT
 
 
@@ -407,6 +416,7 @@ def single(args, work, display, shots):
     ok = True
     # LEVEL SELECT, CHOSIS, the eleventh row: Atlantis 1 (level 10).
     keys = SINGLE + ["down", "a"] + WAIT + ["a"] + WAIT + ["down"] * 10 + WAIT + ["a"]
+    chosis_on(work, "levelselect")
     one = Program(args, work, "levelselect", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
                    "G64_TEST_CHEATS": "1000000", "WEEMITT_WINDOW_SIZE": "960x720"}, [])
@@ -431,6 +441,7 @@ def single(args, work, display, shots):
         one.stop()
     # CHEATS, CHOSIS, the first row: the hub.
     keys = SINGLE + ["down", "down", "a"] + WAIT + ["a"] + WAIT + ["a"]
+    chosis_on(work, "cheats")
     two = Program(args, work, "cheats", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
                    "G64_TEST_CHEATS": "1000000", "G64_TEST_MENU_LOG": "1", "WEEMITT_WINDOW_SIZE": "960x720"}, [])
@@ -483,6 +494,7 @@ def single(args, work, display, shots):
         four.stop()
     # LEVEL SELECT, then a game hosted alone, against a game hosted alone in a program that played none.
     env = {"G64_TEST_HASH": "300", "G64_TEST_LEAVE": "420"}
+    chosis_on(work, "after-single")
     after = Program(args, work, "after-single", display, dict(env, G64_LAUNCHER_ROUNDS="levels,alone"), [])
     fresh = Program(args, work, "fresh-host", display, dict(env, G64_LAUNCHER_ROUNDS="alone"), [])
     try:
@@ -508,6 +520,7 @@ def no_start(args, work, display, shots):
     start fail after the host's instances are made. Each visit of the menu starts LEVEL SELECT with CHOSIS at
     Atlantis 1 (G64_LAUNCHER_ROUNDS): the second start plays, and leaves back to the menu."""
     ok = True
+    chosis_on(work, "nostart")
     one = Program(args, work, "nostart", display,
                   {"G64_LAUNCHER_ROUNDS": "levels", "G64_TEST_LEAVE": "300", "G64_TEST_NO_START": "1",
                    "WEEMITT_WINDOW_SIZE": "960x720"}, [])

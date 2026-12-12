@@ -11,6 +11,12 @@ file's progress and checksum changed, that the vanilla game takes the file, and 
 leaves the file as it was. CHEATS writes back the same way. CONTINUE goes on with the file played last, and is gray
 before any file was played.
 
+File 2 belongs to the player. CHOSIS is SINGLEPLAYER's option (settings.ini's [solo] solo_chosis), on for the runs
+above: it fills an empty file 2. A file 2 with the player's own game is kept with the option on and off, and with
+the option off an empty file 2 stays empty. Solo's other settings are its own too: a standalone weemitt's
+settings.ini full of cheats gives the game of a program with no settings, and the same cheats in solo's [solo]
+section change it.
+
 Then the way in and out of solo: NEW GAME starts a new game in the first empty file, with the name the player types.
 B on the file select's bars goes back to the start screen, and so does QUIT GAME in the game's pause menu. Solo
 makes sound, recorded with SDL's disk audio driver, and the start screen's music plays again after it. The sound
@@ -20,7 +26,9 @@ table's recording changes nothing in the game: solo gives the same memory hash w
     tests/rom/solosave.py --rom ROM --exe weemitt/build/studio-windows64/weemitt-studio.exe --wine wine
 
 On Linux the save is the program's own file, eeprom-solo.bin in its folder (XDG_DATA_HOME points at a scratch
-folder). Under Wine the test names the file with --save. The runs make their save files in a scratch folder, which
+folder). Under Wine the test names the file with --save. The program's folder is then the Wine prefix's own
+(AppData/Roaming/g64coopdx/Glover, and weemitt's beside it): the test keeps its settings.ini and solo-last.txt there
+during the run, and puts back what was there before. The runs make their save files in a scratch folder, which
 the test deletes at the end. Save files are never committed.
 """
 import argparse
@@ -125,6 +133,28 @@ class Runner:
         self.n = 0
         self.folder = os.path.join(work, "g64coopdx", "Glover")
         self.save = os.path.join(self.folder, "eeprom-solo.bin")
+        # The folders that SDL names for the program (settings.ini, solo-last.txt) and for a standalone weemitt.
+        self.pref = self.pref_of("g64coopdx")
+        self.weemitt = self.pref_of("weemitt")
+
+    def pref_of(self, org):
+        if not self.args.wine:
+            return os.path.join(self.work, org, "Glover")
+        prefix = os.environ.get("WINEPREFIX") or os.path.join(os.path.expanduser("~"), ".wine")
+        user = os.environ.get("USER") or os.environ.get("LOGNAME") or "root"
+        return os.path.join(prefix, "drive_c", "users", user, "AppData", "Roaming", org, "Glover")
+
+    def settings(self, text, org="g64coopdx"):
+        """Writes the program's settings.ini (or a standalone weemitt's, with org), or removes it for text None."""
+        folder = self.pref if org == "g64coopdx" else self.weemitt
+        path = os.path.join(folder, "settings.ini")
+        if text is None:
+            if os.path.exists(path):
+                os.remove(path)
+            return
+        os.makedirs(folder, exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
 
     def script_env(self, steps):
         """An input script with the steps, in the environment's WEEMITT_INPUT_SCRIPT. Returns it and its last frame."""
@@ -219,8 +249,23 @@ def main():
         print("solosave: skipped, no ROM (set GLOVER_ROM)")
         return
     work = tempfile.mkdtemp(prefix="solosave-")
+    r = Runner(args, work)
+    # The files that the runs write in the program's folders. Under Wine they are the prefix's: what was there before
+    # comes back at the end.
+    kept = {}
+    for path in (os.path.join(r.pref, "settings.ini"), os.path.join(r.pref, "solo-last.txt"),
+                 os.path.join(r.weemitt, "settings.ini")):
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                kept[path] = f.read()
+            os.remove(path)
+        else:
+            kept[path] = None
     try:
-        r = Runner(args, work)
+        last = os.path.join(r.pref, "solo-last.txt")
+        # CHOSIS on: an empty file 2 becomes CHOSIS.
+        chosis = "[solo]\nsolo_chosis=1\n"
+        r.settings(chosis)
 
         # 1. No save file yet. File 2 is CHOSIS; its copy in file 3 is the player's progress.
         r.run(COPY_NEXT)
@@ -286,7 +331,6 @@ def main():
         r.write(d6)
         if os.path.exists(r.save + ".bak"):
             os.remove(r.save + ".bak")
-        last = os.path.join(os.path.dirname(r.save), "solo-last.txt")
         with open(last, "w") as f:
             f.write("3\n")
         pick = ["a", "w", "w", "w", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w"] + ["down"] * 10 + ["a"]
@@ -359,8 +403,7 @@ def main():
         r.write(d10)
         if os.path.exists(last):
             os.remove(last)
-        with open(os.path.join(r.folder, "settings.ini"), "w") as f:
-            f.write("[audio]\nmaster_volume=100\n[play]\nmenu_music=2\n")
+        r.settings("[audio]\nmaster_volume=100\n[play]\nmenu_music=2\n" + chosis)
         raw = os.path.join(r.work, "back.raw")
         log = r.single(["a", "w", "w", "w", "a"], {"SDL_AUDIODRIVER": "disk", "SDL_DISKAUDIOFILE": raw}, BACK)
         check("solo: the game's title menu" in log and "solo: file" not in log,
@@ -371,8 +414,7 @@ def main():
 
         # 12. QUIT GAME in the game's pause menu goes back to the start screen, and the start screen's music plays
         #     again at its volume: the last seconds, before the replayed keys pick SINGLEPLAYER again.
-        with open(os.path.join(r.folder, "settings.ini"), "w") as f:
-            f.write("[audio]\nmaster_volume=100\n[play]\nmenu_music=1\n")
+        r.settings("[audio]\nmaster_volume=100\n[play]\nmenu_music=1\n" + chosis)
         with open(last, "w") as f:
             f.write("3\n")
         raw = os.path.join(r.work, "quit.raw")
@@ -383,7 +425,7 @@ def main():
         heard = sound_levels(raw)
         check(len(heard) > 4 and min(heard[-4:-1]) > 300,
               "the start screen's music plays after solo (levels each second: %s)" % " ".join(str(v) for v in heard))
-        os.remove(os.path.join(r.folder, "settings.ini"))
+        r.settings(chosis)
 
         # 13. The sound table's recording changes nothing in the game: CONTINUE's game in file 3 has the same hash in
         #     the hub with sound and with --no-sound. The save is the same at both starts.
@@ -399,8 +441,65 @@ def main():
             check(("sound from" in log) == (not options), "the run %s sound" % ("without" if options else "with"))
         check(hashes[0] is not None and hashes[0] == hashes[1],
               "solo's game is the same with and without its sound (%s)" % ", ".join(str(h) for h in hashes))
+
+        # 14. File 2 with the player's own game, XYZ, and no other file. COPY_NEXT copies it into file 3. File 2 is
+        #     kept with the CHOSIS option off and on.
+        own = bytearray(d5)
+        put_slot(own, 1, b"XYZ", 0x7, 0x3, 2, 1)
+        for text, name in ((None, "off"), (chosis, "on")):
+            r.settings(text)
+            if os.path.exists(last):
+                os.remove(last)
+            r.write(own)
+            r.run(COPY_NEXT)
+            d14 = r.read()
+            check(slot(d14, 1) == slot(own, 1) and crc_ok(d14, 1),
+                  "CHOSIS %s: the player's file 2 is kept (%r)" % (name, bytes(slot(d14, 1)[0:3])))
+            check(slot(d14, 2) == slot(own, 1), "CHOSIS %s: its copy in file 3 is saved" % name)
+
+        # 15. CHOSIS off and an empty save: NEW GAME's game in file 1 is saved, and file 2 stays empty.
+        r.settings(None)
+        r.write(d5)
+        log = r.run(NEW_GAME)
+        d15 = r.read()
+        check("solo: file 1 is played" in log and slot(d15, 0)[0:3] == b"AAA", "CHOSIS off: NEW GAME plays file 1")
+        check(is_empty(slot(d15, 1)), "CHOSIS off: the empty file 2 stays empty")
+
+        # 16. Solo's settings are its own. CONTINUE's game in file 3 has one hash with no settings, the same hash with
+        #     a standalone weemitt's settings.ini full of cheats (copied as the program's first settings), and another
+        #     with the same cheats in solo's own [solo] section.
+        cheats = "easy_ball=1\ncamera_follow=3.00\ninfinite_lives=1\ninfinite_health=1\nunlock_all=1\n" \
+                 "level_select=1\npause_cheats=1\n"
+        runs = (("no settings", None, None),
+                ("weemitt's cheats", None, "[enhancements]\n[play]\n" + cheats),
+                ("solo's cheats", "[solo]\n" + "".join("solo_" + line + "\n" for line in cheats.split()), None))
+        hashes = []
+        for name, mine, weemitt in runs:
+            r.settings(mine)
+            r.settings(weemitt, "weemitt")
+            r.write(d10)
+            with open(last, "w") as f:
+                f.write("3\n")
+            log = r.single(["a", "w", "w", "w", "a"], {"G64_TEST_HASH": "800", "G64_TEST_LEAVE": "860"})
+            m = re.search(r"test hash: solo frame 800: ([0-9a-f]+)", log)
+            check(m is not None and "solo: file 3 is played" in log, "%s: CONTINUE plays file 3" % name)
+            hashes.append(m.group(1))
+            if weemitt is not None:
+                check(os.path.exists(os.path.join(r.pref, "settings.ini")),
+                      "%s: the program's first settings.ini is a copy of weemitt's" % name)
+        r.settings(None, "weemitt")
+        check(hashes[1] == hashes[0], "weemitt's cheats don't reach solo (%s, %s)" % (hashes[0], hashes[1]))
+        check(hashes[2] != hashes[0], "solo's own cheats change its game (%s, %s)" % (hashes[0], hashes[2]))
         print("solosave: all checks passed")
     finally:
+        for path, data in kept.items():
+            if data is None:
+                if os.path.exists(path):
+                    os.remove(path)
+            else:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as f:
+                    f.write(data)
         if args.keep:
             print("solosave: kept", work)
         else:

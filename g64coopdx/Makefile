@@ -738,10 +738,13 @@ crossbuild: crossbuild-build
 
 # Solo keeps its save: the online program plays alone, saves, quits and starts again, on Linux and under Wine. Also
 # LEVEL SELECT and CHEATS, which write a file's progress back, Singleplayer's CONTINUE and NEW GAME, the way back to the
-# start screen, and solo's sound. It runs in a window under Xvfb (needs the ROM and xvfb-run).
+# start screen, solo's sound, the CHOSIS option and solo's own settings. It runs in a window under Xvfb (needs the ROM
+# and xvfb-run). The Windows program plays its sound with g64coopdx-sound.dll beside it, as in a release.
 solosave: client
 	$(WEEMITT) studio-windows64
+	$(WEEMITT) lib-windows64-sound
 	cp weemitt/deps/SDL2-mingw/x86_64-w64-mingw32/bin/SDL2.dll weemitt/build/studio-windows64/
+	cp weemitt/build/lib-windows64-sound/glover.dll weemitt/build/studio-windows64/g64coopdx-sound.dll
 	python3 tests/rom/solosave.py --exe weemitt/build/studio64/weemitt-studio
 	WINEPREFIX=$(WINEPREFIX64) python3 tests/rom/solosave.py --exe weemitt/build/studio-windows64/weemitt-studio.exe \
 	    --wine $(WINE64)
