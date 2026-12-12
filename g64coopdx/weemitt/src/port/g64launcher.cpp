@@ -1124,6 +1124,8 @@ static char apServer[128] = "archipelago.gg:";
 static char apSlot[64];
 static char apPassword[64];
 static int apWaiting;
+/* 1 when the last good connection used a password (archipelago.txt's third line). The password itself is not kept. */
+static int apUsedPassword;
 static int soloAp;
 
 static int singleTool = NETPLAY_SINGLE_LEVELS;
@@ -1630,8 +1632,9 @@ static int build_once(launcher *L, int adjust) {
             add_row(R_AP_SERVER, "SERVER", apServer, G64_TITLE_TEXT);
             add_row(R_AP_SLOT, "SLOT", apSlot, G64_TITLE_TEXT);
             add_row(R_AP_PASSWORD, "PASSWORD", stars, G64_TITLE_TEXT);
+            /* While it connects the row stays lit: the cursor stays on it, and B stops the connection. */
             add_row(R_AP_CONNECT, apWaiting ? "CONNECTING" : "CONNECT", "",
-                    apServer[0] && apSlot[0] && !apWaiting ? 0 : G64_TITLE_OFF);
+                    apServer[0] && apSlot[0] ? 0 : G64_TITLE_OFF);
             break;
         }
         case PAGE_FILES:
@@ -2121,6 +2124,19 @@ static void delete_pack(launcher *L, int i, const unsigned char *rom, unsigned l
         L->deleteAsk = 0;
 }
 
+/* The row to fix after a failed connection: the field the reason points at. */
+static int ap_reason_row(int reason) {
+    switch (reason) {
+        case AP_REASON_ADDRESS:
+        case AP_REASON_CONNECT:
+        case AP_REASON_TLS: return R_AP_SERVER;
+        case AP_REASON_SLOT:
+        case AP_REASON_GAME: return R_AP_SLOT;
+        case AP_REASON_PASSWORD: return R_AP_PASSWORD;
+        default: return R_AP_CONNECT;
+    }
+}
+
 /* The start screen's label for a failed connection (apclient.h's reasons). */
 static const char *ap_reason_label(int reason) {
     switch (reason) {
@@ -2160,6 +2176,8 @@ static void load_ap_fields(void) {
         line[strcspn(line, "\r\n")] = 0;
         snprintf(apSlot, sizeof apSlot, "%s", line);
     }
+    if (fgets(line, sizeof line, f))
+        apUsedPassword = strncmp(line, "password", 8) == 0;
     fclose(f);
 }
 
@@ -2170,7 +2188,7 @@ static void save_ap_fields(void) {
     f = u8_fopen(path, "w");
     if (!f)
         return;
-    fprintf(f, "%s\n%s\n", apServer, apSlot);
+    fprintf(f, "%s\n%s\n%s\n", apServer, apSlot, apUsedPassword ? "password" : "");
     fclose(f);
 }
 
@@ -2686,6 +2704,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         if (apWaiting) {
             ap_client_frame();
             if (ap_client_status() == AP_CLIENT_READY) {
+                /* The fields are kept only once they have worked. */
+                apUsedPassword = apPassword[0] != 0;
+                save_ap_fields();
                 apWaiting = 0;
                 soloAp = 1;
                 soloNewGame = 0;
@@ -2696,6 +2717,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             }
             if (ap_client_status() == AP_CLIENT_FAILED) {
                 snprintf(L.error, sizeof L.error, "%s", ap_reason_label(ap_client_reason()));
+                L.selectWhat = ap_reason_row(ap_client_reason());
                 ap_client_end();
                 apWaiting = 0;
                 build_page(&L);
@@ -3145,7 +3167,13 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_AP_PAGE:
                     L.page = PAGE_AP;
-                    L.selected = apServer[0] && apSlot[0] ? 3 : 0;
+                    /* The page opens where the player has something to do: the server or the slot when one is empty,
+                       the password when the last good connection used one, and CONNECT otherwise. */
+                    L.selectWhat = !apServer[0] ? R_AP_SERVER
+                                   : !apSlot[0] ? R_AP_SLOT
+                                   : apUsedPassword && !apPassword[0] ? R_AP_PASSWORD
+                                                                      : R_AP_CONNECT;
+                    L.selected = 0;
                     L.optTop = 0;
                     L.error[0] = 0;
                     break;
@@ -3159,7 +3187,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                         L.error[0] = 0;
                         if (ap_client_begin(apServer, apSlot, apPassword, folder) == 0)
                             apWaiting = 1;
-                        save_ap_fields();
+                        L.selectWhat = R_AP_CONNECT;
+                        build_page(&L);
                     }
                     break;
                 case R_CONTINUE:
@@ -3285,6 +3314,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             ap_client_end();
             apWaiting = 0;
             pressB = 0;
+            L.selectWhat = R_AP_CONNECT;
             build_page(&L);
         }
         /* B goes back to the first page. On a waiting page it cancels. */

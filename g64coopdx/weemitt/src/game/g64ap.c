@@ -24,6 +24,7 @@ PORT_C_BEGIN
 #include "g64ap.h"
 #include "g64forge.h"
 #include "g64players.h"
+#include "puzzle.h"
 
 extern s32 numGaribs;
 extern s16 currentSaveSlot;
@@ -372,6 +373,40 @@ s32 G64ApNumberAll(u32 *seen, s32 words) {
             }
         }
     return n;
+}
+
+/* For tests and for the design of in-level items: the level's tagged platforms and exits, its puzzles, and the
+   glove's place, as lines of text into out. Returns the length written. */
+s32 G64ApDescribe(char *out, s32 size) {
+    Platform *p;
+    Puzzle *z;
+    s32 at = 0, n = 0;
+#define PUT(...) do { if (at < size) at += snprintf(out + at, (size_t)(size - at), __VA_ARGS__); } while (0)
+    PUT("level %d world %d garibs %d\n", gameInfo.level, gameInfo.world, numGaribs);
+    PUT("hand %.0f %.0f %.0f\n", hand.pos.x, hand.pos.y, hand.pos.z);
+    for (p = platformList.head.next; p != &platformList.head && p != NULL; p = p->next, n++) {
+        const char *name = "";
+        if (p->tag == 0 && p->exitType == 0)
+            continue;
+        if (p->actor.inst != NULL && ((ObjectInstance *)p->actor.inst)->obj != NULL)
+            name = ((Object *)((ObjectInstance *)p->actor.inst)->obj)->name;
+        PUT("plat %d tag %d exit %d at %.0f %.0f %.0f name %.8s path %d motion %d orbit %d\n", n, p->tag, p->exitType,
+            p->actor.pos.x, p->actor.pos.y, p->actor.pos.z, name, p->path != NULL, p->motion != NULL,
+            p->orbit != NULL);
+    }
+    n = 0;
+    for (z = puzzleList.head.next; z != &puzzleList.head && z != NULL; z = z->next, n++) {
+        PuzzleCond *c;
+        PuzzleAction *a;
+        PUT("puzzle %d needs %d times %d\n", n, z->conds.requiredCount, z->conds.timesLeft);
+        for (c = z->conds.head.next; c != &z->conds.head && c != NULL; c = c->next)
+            PUT("  cond type %d tag %d value %d\n", c->type, c->tag, c->value);
+        for (a = z->actions.head.next; a != &z->actions.head && a != NULL; a = a->next)
+            PUT("  act type %d tag %d value %g delay %d data %d %d %d %d %d %d\n", a->type, a->tag, a->value, a->delay,
+                a->data[0], a->data[1], a->data[2], a->data[3], a->data[4], a->data[5]);
+    }
+#undef PUT
+    return at < size ? at : size;
 }
 
 /* The enemies that drop a garib when they are beaten (enemyStats' flag 0x40, as parse.c counts them). */

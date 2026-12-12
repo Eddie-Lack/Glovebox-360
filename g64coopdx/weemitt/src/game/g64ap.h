@@ -87,5 +87,6 @@ s32 G64ApLives(void);
 s32 G64ApHubTarget(void);
 s32 G64ApLevel(void);
 s32 G64ApNumberAll(u32 *seen, s32 words);
+s32 G64ApDescribe(char *out, s32 size);
 
 #endif
