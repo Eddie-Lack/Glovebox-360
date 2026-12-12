@@ -49,6 +49,13 @@ jobs:
           key: openxr-loader-mingw-x86_64-release-1.1.65-v1
       - name: Build the OpenXR loader for Windows
         run: test -f weemitt/deps/openxr-mingw/openxr_loader.dll || sh tools/build_openxr_loader.sh
+      - name: Keep the Archipelago client's libraries for Windows between runs
+        uses: actions/cache@v4
+        with:
+          path: g64coopdx/weemitt/deps/ap-mingw64
+          key: ap-deps-mingw64-mbedtls-3.6.8-zlib-1.3.2-v1
+      - name: Build the Archipelago client's libraries for Windows
+        run: make ap-deps-windows
       - name: Build the online program
         run: make -C weemitt -j"$(nproc)" studio-windows64
       - name: Build its sound player
@@ -92,10 +99,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libsdl2-dev
+      - name: Keep the Archipelago client's libraries for Linux between runs
+        uses: actions/cache@v4
+        with:
+          path: g64coopdx/weemitt/deps/ap-linux64
+          key: ap-deps-linux64-mbedtls-3.6.8-zlib-1.3.2-v1
       - name: Build the online program
         run: make client
       - name: Run the tests that need no ROM
         run: make test
+      - name: Run the Archipelago client's tests that need no server
+        run: make build/tests/ap_test && build/tests/ap_test
       - name: Pack it
         run: |
           d=glover-forge-linux
