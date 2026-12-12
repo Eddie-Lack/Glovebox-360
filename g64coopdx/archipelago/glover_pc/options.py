@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from Options import Choice, DeathLink, PerGameCommonOptions, Range, Toggle
+from Options import Choice, DeathLink, DefaultOnToggle, PerGameCommonOptions, Range, Toggle
 
 
 class CrystalsNeeded(Range):
@@ -25,8 +25,13 @@ class StartingWorld(Choice):
 
 class DoorKeys(Toggle):
     """Each world's level 2, level 3 and boss doors open with keys of their own. Without this option, the doors open
-    in the game's order."""
+    in the game's order. With Level Gates as well, it needs Garibsanity."""
     display_name = "Door Keys"
+
+
+class LevelGates(DefaultOnToggle):
+    """Seventeen levels hold back a puzzle near their end until its item arrives, such as Fear 1 Drawbridge."""
+    display_name = "Level Gates"
 
 
 class Garibsanity(Toggle):
@@ -47,6 +52,7 @@ class GloverPCOptions(PerGameCommonOptions):
     crystals_needed: CrystalsNeeded
     starting_world: StartingWorld
     door_keys: DoorKeys
+    level_gates: LevelGates
     garibsanity: Garibsanity
     trap_percentage: TrapPercentage
     death_link: DeathLink

@@ -25,6 +25,8 @@ PORT_C_BEGIN
 #include "g64forge.h"
 #include "g64players.h"
 #include "puzzle.h"
+#include "maths.h"
+#include <math.h>
 
 extern s32 numGaribs;
 extern s32 easyBallControls;
@@ -34,6 +36,7 @@ extern s32 deltaTick;
 s32 GameBeingPlayed(void);
 s32 IsBonusLevel(void);
 void KillHand(s16 type);
+void G64PuzzleRunNow(Puzzle *puzzle);
 void GainExtraLife(void);
 s32 G64PlayerDying(s32 who);
 Platform *TagToFirstPlatform(s32 tag);
@@ -52,6 +55,34 @@ static s32 eventHead, eventCount;
 /* The bits already reported, and the goal. */
 static u32 reportedEnd, reportedAll;
 static s32 goalSent;
+/* The in-level items: the level, the level file's puzzle that opens the way to the end, and the item's name. The
+   puzzle numbers count from the first puzzle in the game's list, after the level has loaded. They come from the
+   level files of the player's ROM (docs/archipelago.md, "In-level items"). */
+static const struct {
+    s16 level;
+    s16 puzzle;
+} gates[G64AP_GATES] = {
+    {10, 4},  /* Atlantis 1 Door */
+    {11, 9},  /* Atlantis 2 Door */
+    {12, 18}, /* Atlantis 3 Whale */
+    {15, 3},  /* Carnival 1 Rocket */
+    {16, 2},  /* Carnival 2 Fan */
+    {17, 2},  /* Carnival 3 Door */
+    {20, 15}, /* Pirates 1 Plank */
+    {21, 4},  /* Pirates 2 Door */
+    {22, 12}, /* Pirates 3 Platform */
+    {26, 9},  /* Prehistoric 2 Platforms */
+    {27, 21}, /* Prehistoric 3 Lift */
+    {30, 4},  /* Fear 1 Drawbridge */
+    {31, 1},  /* Fear 2 Door */
+    {32, 7},  /* Fear 3 Spikes */
+    {35, 15}, /* Space 1 Door */
+    {36, 10}, /* Space 2 Door */
+    {37, 13}, /* Space 3 Gate */
+};
+/* The level's gate's puzzle met its conditions while its item was missing: it runs when the item arrives. */
+static s32 gatePending;
+
 /* The run's start (G64ApSetStart): keep the castle intro and Mr Tip's first tip. Off unless the player's settings
    keep them. G64ApSetMode leaves these as they are. */
 static s32 keepIntro, keepTip;
@@ -193,6 +224,22 @@ void G64ApFrame(void) {
     }
     reportedEnd = end;
     reportedAll = all;
+    /* An in-level item that arrives after its puzzle's conditions held: the puzzle runs now. */
+    if (gatePending && gameInfo.level == loadedLevel) {
+        s32 puzzle, g = G64ApGateOf(gameInfo.level, &puzzle);
+        if (g < 0 || !mode.levelGates) {
+            gatePending = 0;
+        } else if (items.gates >> g & 1) {
+            Puzzle *z;
+            s32 n = 0;
+            gatePending = 0;
+            for (z = puzzleList.head.next; z != &puzzleList.head && z != NULL; z = z->next, n++)
+                if (n == puzzle) {
+                    G64PuzzleRunNow(z);
+                    break;
+                }
+        }
+    }
     if (!goalSent && s->hubLevel >= mode.crystalsNeeded) {
         goalSent = 1;
         raise(G64AP_EVENT_GOAL, s->hubLevel);
@@ -218,6 +265,7 @@ void G64ApLevelLoaded(void) {
         return;
     loadedLevel = gameInfo.level;
     dropped = 0;
+    gatePending = 0;
     made = MIN(G64ForgeGaribsWithRef(), G64AP_MAX_GARIBS * 2);
     fileGaribs = made;
     for (i = 0; i < made; i++)
@@ -309,6 +357,41 @@ s32 G64ApSkipCameo(s32 tag) {
 /* Mr Tip's tip that opens by itself in the first hub map, during the castle intro. */
 s32 G64ApSkipFirstTip(void) {
     return on && !keepTip;
+}
+
+s32 G64ApGateOf(s32 level, s32 *puzzle) {
+    s32 g;
+    for (g = 0; g < G64AP_GATES; g++)
+        if (gates[g].level == level) {
+            *puzzle = gates[g].puzzle;
+            return g;
+        }
+    *puzzle = -1;
+    return -1;
+}
+
+s32 G64ApPuzzleNumber(Puzzle *puzzle) {
+    Puzzle *z;
+    s32 n = 0;
+    for (z = puzzleList.head.next; z != &puzzleList.head && z != NULL; z = z->next, n++)
+        if (z == puzzle)
+            return n;
+    return -1;
+}
+
+s32 G64ApGateHolds(Puzzle *puzzle) {
+    s32 want, g;
+    if (!on || !mode.levelGates)
+        return 0;
+    g = G64ApGateOf(gameInfo.level, &want);
+    if (g < 0 || items.gates >> g & 1 || G64ApPuzzleNumber(puzzle) != want)
+        return 0;
+    gatePending = 1;
+    return 1;
+}
+
+s32 G64ApGatePending(void) {
+    return gatePending;
 }
 
 s32 G64ApSpell(void) {
@@ -445,6 +528,106 @@ s32 G64ApDescribe(char *out, s32 size) {
     }
 #undef PUT
     return at < size ? at : size;
+}
+
+static f32 dist3(const Vec3 *a, const Vec3 *b) {
+    f32 x = a->x - b->x, y = a->y - b->y, z = a->z - b->z;
+    return sqrtf(x * x + y * y + z * z);
+}
+
+/* For tests: the garibs past the level's gate. A garib counts as past it when it is no farther from the level's end
+   exit than the gate's object is, plus a margin of 100 units. This is a test of distance, not of the paths in the
+   level. An enemy's garib counts at the enemy's start. Returns the number past it, or -1 for a level without a gate,
+   an end exit or the gate's object. */
+s32 G64ApGaribsPastGate(u32 *past, s32 words) {
+    s32 want, g, k, n = 0, found = 0;
+    Puzzle *z;
+    Platform *p, *exitPlat = NULL, *gatePlat = NULL;
+    f32 reach;
+    for (k = 0; k < words; k++)
+        past[k] = 0;
+    g = G64ApGateOf(gameInfo.level, &want);
+    if (g < 0)
+        return -1;
+    for (p = platformList.head.next; p != &platformList.head && p != NULL; p = p->next)
+        if (p->exitType == 1 && exitPlat == NULL)
+            exitPlat = p;
+    for (z = puzzleList.head.next, k = 0; z != &puzzleList.head && z != NULL && !found; z = z->next, k++) {
+        PuzzleAction *a;
+        if (k != want)
+            continue;
+        for (a = z->actions.head.next; a != &z->actions.head && a != NULL && !found; a = a->next) {
+            if (a->tag == 0 || (a->type != ACTION_START_MOVE && a->type != ACTION_START_SPIN
+                                && a->type != ACTION_SET_EXISTANCE && a->type != ACTION_START_ORBIT))
+                continue;
+            for (p = platformList.head.next; p != &platformList.head && p != NULL; p = p->next)
+                if (p->tag == a->tag) {
+                    gatePlat = p;
+                    found = 1;
+                    break;
+                }
+        }
+    }
+    if (exitPlat == NULL || gatePlat == NULL)
+        return -1;
+    reach = dist3(&gatePlat->actor.pos, &exitPlat->actor.pos) + 100.0f;
+    {
+        GaribGroup *gg;
+        Garib *b;
+        for (gg = garibGroupList.head.next; gg != &garibGroupList.head && gg != NULL; gg = gg->next)
+            for (b = gg->garibs.head.next; b != &gg->garibs.head && b != NULL; b = b->next) {
+                s32 number = G64ApGaribNumber(b);
+                if (number >= 0 && number < words * 32 && dist3(&b->sprite.pos, &exitPlat->actor.pos) <= reach) {
+                    past[number / 32] |= 1u << (number % 32);
+                    n++;
+                }
+            }
+        for (k = 0; k < numberOfEnemies && k < 30; k++) {
+            s32 number = enemyNumber[k];
+            if (number >= 0 && number < words * 32 && dist3(&enemies[k].actor.pos, &exitPlat->actor.pos) <= reach) {
+                past[number / 32] |= 1u << (number % 32);
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
+/* For tests: the level's gate puzzle meets its conditions now, as RunPuzzle would see it. Returns what
+   G64ApGateHolds says, or -1 for a level without a gate. */
+s32 G64ApTestMeetGate(void) {
+    s32 want, n = 0;
+    Puzzle *z;
+    if (G64ApGateOf(gameInfo.level, &want) < 0)
+        return -1;
+    for (z = puzzleList.head.next; z != &puzzleList.head && z != NULL; z = z->next, n++)
+        if (n == want)
+            return G64ApGateHolds(z);
+    return -1;
+}
+
+/* For tests: a sum of the place and turn of every platform the gate's puzzle moves. It changes when the gate opens. */
+f32 G64ApGateSum(void) {
+    s32 want, n = 0;
+    Puzzle *z;
+    f32 sum = 0.0f;
+    if (G64ApGateOf(gameInfo.level, &want) < 0)
+        return 0.0f;
+    for (z = puzzleList.head.next; z != &puzzleList.head && z != NULL; z = z->next, n++) {
+        PuzzleAction *a;
+        if (n != want)
+            continue;
+        for (a = z->actions.head.next; a != &z->actions.head && a != NULL; a = a->next) {
+            Platform *p;
+            if (a->tag == 0)
+                continue;
+            for (p = platformList.head.next; p != &platformList.head && p != NULL; p = p->next)
+                if (p->tag == a->tag)
+                    sum += p->actor.pos.x + p->actor.pos.y + p->actor.pos.z + p->actor.rotQuat.x + p->actor.rotQuat.y
+                           + p->actor.rotQuat.z + p->actor.rotQuat.w;
+        }
+    }
+    return sum;
 }
 
 /* The enemies that drop a garib when they are beaten (enemyStats' flag 0x40, as parse.c counts them). */

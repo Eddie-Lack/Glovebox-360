@@ -259,7 +259,7 @@ static int mark_list(ApProto *p, const ApJson *d, int32_t list) {
 
 static void on_connected(ApProto *p, const ApJson *d, int32_t cmd) {
     int32_t sd = ap_json_get(d, cmd, "slot_data");
-    int64_t team, slot, crystals, doors, garibs, death, world;
+    int64_t team, slot, crystals, doors, garibs, death, world, gatesOn = 0;
     ApSlotData s;
     char buf[160];
     ApOut o;
@@ -269,7 +269,9 @@ static void on_connected(ApProto *p, const ApJson *d, int32_t cmd) {
         || get_int(d, sd, "crystals_needed", 1, 7, &crystals) < 0 || get_int(d, sd, "door_keys", 0, 1, &doors) < 0
         || get_int(d, sd, "garibsanity", 0, 1, &garibs) < 0 || get_int(d, sd, "death_link", 0, 1, &death) < 0
         || get_int(d, sd, "starting_world", 0, 5, &world) < 0
-        || mark_list(p, d, ap_json_get(d, cmd, "checked_locations")) < 0) {
+        || mark_list(p, d, ap_json_get(d, cmd, "checked_locations")) < 0
+        /* level_gates came with the in-level items: a seed made before them has none. */
+        || (ap_json_get(d, sd, "level_gates") >= 0 && get_int(d, sd, "level_gates", 0, 1, &gatesOn) < 0)) {
         p->state = AP_PROTO_BROKEN;
         return;
     }
@@ -278,6 +280,7 @@ static void on_connected(ApProto *p, const ApJson *d, int32_t cmd) {
     s.garibsanity = (int)garibs;
     s.deathLink = (int)death;
     s.startingWorld = (int)world;
+    s.levelGates = (int)gatesOn;
     p->slotData = s;
     p->team = (int)team;
     p->slotNumber = (int)slot;

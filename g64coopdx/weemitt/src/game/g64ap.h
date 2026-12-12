@@ -10,6 +10,7 @@
 #define G64AP_H
 
 struct Garib;
+struct Puzzle;
 
 #define G64AP_WORLDS 6
 #define G64AP_BITS 30           /* 5 level bits for each world: 3 levels, the boss and the bonus */
@@ -40,10 +41,14 @@ typedef struct G64ApEvent {
     s32 value;
 } G64ApEvent;
 
+/* In-level items (Level Gates): a puzzle near a level's end that waits for its item. */
+#define G64AP_GATES 17
+
 typedef struct G64ApMode {
     s32 doorKeys;       /* the wayroom's doors open with keys */
     s32 garibsanity;    /* single garibs are locations */
     s32 crystalsNeeded; /* 1 to 7 */
+    s32 levelGates;     /* in-level items hold their puzzles back */
 } G64ApMode;
 
 typedef struct G64ApItems {
@@ -51,6 +56,7 @@ typedef struct G64ApItems {
     u32 doorKeys;  /* bit w * 3 + n: n is 0 for level 2's door, 1 for level 3's, 2 for the boss's */
     s32 crystals;
     s32 locateSpell;
+    u32 gates;     /* bit g for in-level item g (g64ap.c's gate table) */
 } G64ApItems;
 
 /* The mode, and the items held. G64ApSetMode with NULL turns the mode off and empties the queues. */
@@ -70,6 +76,17 @@ void G64ApLevelLoaded(void);
 s32 G64ApPortalShut(s32 exitType);
 s32 G64ApDoorOpen(s32 tag, s32 gameOpens);
 s32 G64ApSpell(void);
+/* The level file's puzzle number of a puzzle, counted from the first in the game's list, or -1. */
+s32 G64ApPuzzleNumber(struct Puzzle *puzzle);
+/* RunPuzzle, when a puzzle's conditions hold: 1 when an in-level item holds it back. The game then runs it when the
+   item arrives in this level. */
+s32 G64ApGateHolds(struct Puzzle *puzzle);
+/* For tests: the gate of a level (its item number, or -1), its puzzle, and whether it waits to run now. */
+s32 G64ApGateOf(s32 level, s32 *puzzle);
+s32 G64ApGatePending(void);
+s32 G64ApGaribsPastGate(u32 *past, s32 words);
+s32 G64ApTestMeetGate(void);
+f32 G64ApGateSum(void);
 /* The run's start: 1 keeps the castle intro, 1 keeps Mr Tip's first tip. */
 void G64ApSetStart(s32 keepIntro, s32 keepTip);
 s32 G64ApSkipCameo(s32 tag);

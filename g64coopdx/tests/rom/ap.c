@@ -12,6 +12,9 @@
  *   deathlink: a death from DeathLink takes a life and is not sent back; a death in the level is sent.
  *   start:   a run holds the easy ball controls on; the first hub map skips the castle intro and Mr Tip's first tip,
  *            and keeps both when the player's settings ask for them.
+ *   gates:   each of the 17 in-level items finds its puzzle, the object it moves and the level's end; the garibs past
+ *            each gate match the APWorld's count; in Fear 1 a held drawbridge stays up until its item arrives, then
+ *            comes down; with the item held, or with Level Gates off, nothing holds it.
  *   off:     with the mode off, no portal is shut and no event comes.
  * It prints one line per check: make ap runs it on Linux and under Wine and compares the outputs.
  *
@@ -30,11 +33,12 @@ typedef struct {
     int kind, value;
 } G64ApEvent;
 typedef struct {
-    int doorKeys, garibsanity, crystalsNeeded;
+    int doorKeys, garibsanity, crystalsNeeded, levelGates;
 } G64ApMode;
 typedef struct {
     unsigned worldKeys, doorKeys;
     int crystals, locateSpell;
+    unsigned gates;
 } G64ApItems;
 
 void G64SetStartRecord(int world, const G64Save *s);
@@ -61,6 +65,10 @@ void G64ApSetStart(int keepIntro, int keepTip);
 int G64ApCameoActive(void);
 int G64ApReadingTip(void);
 int G64ApEasyBall(void);
+int G64ApGaribsPastGate(unsigned *past, int words);
+int G64ApTestMeetGate(void);
+float G64ApGateSum(void);
+int G64ApGatePending(void);
 
 #define EVENT_LOCATION 1
 #define EVENT_DEATH 2
@@ -124,7 +132,7 @@ static int events(int kind, int value, int *other) {
 }
 
 static void counts_case(void) {
-    G64ApMode mode = {0, 1, 7};
+    G64ApMode mode = {0, 1, 7, 0};
     int level, bad = 0, levels = 0;
     char what[200];
     for (level = 10; level <= 41; level++) {
@@ -151,7 +159,7 @@ static void counts_case(void) {
 }
 
 static void garib_case(void) {
-    G64ApMode mode = {0, 1, 7};
+    G64ApMode mode = {0, 1, 7, 0};
     G64ApEvent e;
     float x, y, z;
     int found = 0, other = 0, f;
@@ -173,8 +181,8 @@ static void garib_case(void) {
 
 /* The glove stands on the Atlantis portal for up to 600 frames. Returns the level it is in then. */
 static int try_portal(unsigned worldKeys) {
-    G64ApMode mode = {0, 0, 7};
-    G64ApItems items = {worldKeys, 0, 0, 0};
+    G64ApMode mode = {0, 0, 7, 0};
+    G64ApItems items = {worldKeys, 0, 0, 0, 0};
     G64Save save = {0, 0, 1, 1, 0, 0};
     float x, y, z;
     int f;
@@ -200,8 +208,8 @@ static void portals_case(void) {
 }
 
 static void doors_case(void) {
-    G64ApMode mode = {1, 0, 7};
-    G64ApItems none = {1, 0, 0, 0}, key = {1, 1, 0, 0};
+    G64ApMode mode = {1, 0, 7, 0};
+    G64ApItems none = {1, 0, 0, 0, 0}, key = {1, 1, 0, 0, 0};
     G64Save save = {1, 0, 0, 0, 0, 0}; /* Atlantis 1 done */
     int locked, opened, vanilla;
     start(WAYROOM, &mode, &none, 1, &save);
@@ -216,15 +224,15 @@ static void doors_case(void) {
 }
 
 static void crystals_case(void) {
-    G64ApMode mode = {0, 0, 7};
-    G64ApItems items = {1, 0, 3, 0};
+    G64ApMode mode = {0, 0, 7, 0};
+    G64ApItems items = {1, 0, 3, 0, 0};
     start(0, &mode, &items, 0, NULL);
     step(10);
     check(G64ApHubTarget() == 3, "3 crystals received give the save 3 crystals to place");
 }
 
 static void events_case(void) {
-    G64ApMode mode = {0, 0, 7};
+    G64ApMode mode = {0, 0, 7, 0};
     G64Save save = {(1u << 0) | (1u << 3), (1u << 0) | (1u << 3), 1, 0, 0, 0};
     int end0, all0, end3, all3, other;
     start(0, &mode, NULL, 0, &save);
@@ -255,7 +263,7 @@ static void events_case(void) {
 }
 
 static void items_case(void) {
-    G64ApMode mode = {0, 0, 7};
+    G64ApMode mode = {0, 0, 7, 0};
     int lives;
     start(10, &mode, NULL, 0, NULL);
     step(100);
@@ -268,7 +276,7 @@ static void items_case(void) {
 }
 
 static void deathlink_case(void) {
-    G64ApMode mode = {0, 0, 7};
+    G64ApMode mode = {0, 0, 7, 0};
     int lives, sent, other;
     start(10, &mode, NULL, 0, NULL);
     step(100);
@@ -287,7 +295,7 @@ static void deathlink_case(void) {
 
 /* The first hub map for up to 400 frames, with no presses: 1 when a cameo played, 2 when a tip opened. */
 static int hub_start(int keepIntro, int keepTip) {
-    G64ApMode mode = {0, 0, 7};
+    G64ApMode mode = {0, 0, 7, 0};
     EngineInput in;
     int f, seen = 0;
     engine_load(engine, boot);
@@ -303,7 +311,7 @@ static int hub_start(int keepIntro, int keepTip) {
 }
 
 static void start_case(void) {
-    G64ApMode mode = {0, 0, 7};
+    G64ApMode mode = {0, 0, 7, 0};
     int skip = hub_start(0, 0), both = hub_start(1, 1), introOnly = hub_start(1, 0);
     char what[160];
     start(10, &mode, NULL, 0, NULL);
@@ -317,6 +325,50 @@ static void start_case(void) {
              introOnly);
     check(introOnly == 1, what);
     G64ApSetStart(0, 0);
+}
+
+/* The levels with a gate, and the number of garibs the APWorld counts past each (archipelago/glover_pc/data.py's
+   GATE_GARIBS). */
+static const int gateLevels[17] = {10, 11, 12, 15, 16, 17, 20, 21, 22, 26, 27, 30, 31, 32, 35, 36, 37};
+static const int gatePast[17] = {0, 0, 0, 16, 29, 0, 0, 0, 14, 39, 7, 0, 2, 46, 38, 0, 31};
+
+static void gates_case(void) {
+    G64ApMode gated = {0, 0, 7, 1}, open = {0, 0, 7, 0};
+    G64ApItems none = {0x3F, 0, 0, 0, 0}, held = {0x3F, 0, 0, 0, 1u << 11};
+    int i, ok = 1, before, after, kept;
+    float s0, s1, s2;
+    char what[200];
+    for (i = 0; i < 17; i++) {
+        unsigned past[4];
+        int n;
+        start(gateLevels[i], &gated, &none, 0, NULL);
+        n = G64ApGaribsPastGate(past, 4);
+        if (n != gatePast[i]) {
+            snprintf(what, sizeof what, "level %d: %d garibs past the gate, the world counts %d", gateLevels[i], n,
+                     gatePast[i]);
+            check(0, what);
+            ok = 0;
+        }
+    }
+    check(ok, "the 17 gates find their puzzles, objects and ends, and the garibs past them match the world");
+
+    /* Fear 1: the drawbridge's puzzle meets its conditions without the item. */
+    start(30, &gated, &none, 0, NULL);
+    step(30);
+    s0 = G64ApGateSum();
+    before = G64ApTestMeetGate();
+    step(200);
+    s1 = G64ApGateSum();
+    check(before == 1 && G64ApGatePending() && s1 == s0, "Fear 1: without its item, the drawbridge stays up and waits");
+    G64ApSetItems(&held);
+    step(300);
+    s2 = G64ApGateSum();
+    check(!G64ApGatePending() && s2 != s1, "Fear 1: when the item arrives, the drawbridge comes down");
+    after = G64ApTestMeetGate();
+    check(after == 0, "Fear 1: with the item held, nothing holds the drawbridge");
+    start(30, &open, &none, 0, NULL);
+    kept = G64ApTestMeetGate();
+    check(kept == 0, "with Level Gates off, nothing holds the drawbridge");
 }
 
 static void off_case(void) {
@@ -362,6 +414,7 @@ int main(int argc, char **argv) {
     items_case();
     deathlink_case();
     start_case();
+    gates_case();
     off_case();
     G64ApSetMode(NULL);
     printf("%s the Archipelago mode's game side\n", failed ? "FAIL" : "ok  ");

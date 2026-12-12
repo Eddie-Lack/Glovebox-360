@@ -364,9 +364,20 @@ static s32 StartsCameo(Puzzle *puzzle) {
     return FALSE;
 }
 
+/* g64coopdx: runs a puzzle's actions now, as its conditions would: for an in-level item of the Archipelago mode that
+   arrives after the conditions held (g64ap.c). */
+void G64PuzzleRunNow(Puzzle *puzzle) {
+    if (puzzle->conds.timesLeft) {
+        puzzle->conds.timesLeft--;
+    }
+    PuzzleStartActionList(&puzzle->actions);
+}
+
 static void RunPuzzle(Puzzle *puzzle) {
     G64PuzzleMetReset();
-    if (puzzle->conds.timesLeft && PuzzleEvaluateConditionList(&puzzle->conds)) {
+    /* g64coopdx: an in-level item of the Archipelago mode holds its puzzle back until it arrives (g64ap.c). The
+       puzzle keeps its times left. */
+    if (puzzle->conds.timesLeft && PuzzleEvaluateConditionList(&puzzle->conds) && !G64ApGateHolds(puzzle)) {
         puzzle->conds.timesLeft--;
         /* g64coopdx: a cameo plays for the player who met the puzzle's condition (g64players.c, "Cameos"). */
         if (StartsCameo(puzzle)) {

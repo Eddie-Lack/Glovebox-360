@@ -29,6 +29,8 @@
 #define AP_ITEM_HEALTH 41
 #define AP_ITEM_FROG 50
 #define AP_ITEM_STUN 51
+#define AP_ITEM_GATE_FIRST 60 /* 60 to 76: the in-level items, in the game's gate table's order */
+#define AP_GATES 17
 
 #define AP_PROTO_WAIT_ROOM 0      /* waiting for RoomInfo */
 #define AP_PROTO_WAIT_CONNECTED 1 /* Connect sent */
@@ -46,7 +48,7 @@
 #define AP_REFUSED_OTHER 32
 
 typedef struct ApSlotData {
-    int crystalsNeeded, doorKeys, garibsanity, deathLink, startingWorld;
+    int crystalsNeeded, doorKeys, garibsanity, deathLink, startingWorld, levelGates;
 } ApSlotData;
 
 typedef struct ApProto {

@@ -3,7 +3,7 @@ from .bases import GloverPCTestBase
 
 
 class TestDefault(GloverPCTestBase):
-    options = {"starting_world": "atlantis"}
+    options = {"starting_world": "atlantis", "level_gates": False}
 
     def test_location_count(self) -> None:
         # 18 level ends, 18 all-garibs, 6 bosses, 6 bonus ends, 6 bonus all-garibs, and the goal.
@@ -38,7 +38,7 @@ class TestFewerCrystals(GloverPCTestBase):
 
 
 class TestDoorKeys(GloverPCTestBase):
-    options = {"door_keys": True, "starting_world": "pirates"}
+    options = {"door_keys": True, "starting_world": "pirates", "level_gates": False}
 
     def test_doors_need_keys(self) -> None:
         self.assertTrue(self.can_reach_location("Pirates 1: End"))
@@ -58,7 +58,7 @@ class TestRandomStart(GloverPCTestBase):
     options = {"starting_world": "random", "trap_percentage": 100}
 
     def test_one_key_precollected(self) -> None:
-        keys = [item.name for item in self.multiworld.precollected_items[self.player]]
+        keys = [item.name for item in self.multiworld.precollected_items[self.player] if item.name.endswith(" Key")]
         self.assertEqual(len(keys), 1)
         self.assertIn(keys[0], [data.key_name(w) for w in range(len(data.WORLDS))])
 
@@ -92,3 +92,74 @@ class TestGaribsanity(GloverPCTestBase):
         self.assertEqual(data.LOCATION_NAME_TO_ID["Atlantis 1: Garib 1"], data.BASE_ID + data.KIND_GARIB)
         self.assertEqual(data.LOCATION_NAME_TO_ID["Space Bonus: Garib 50"], data.BASE_ID + 29 * 1000 + 100 + 49)
         self.assertNotIn("Atlantis 1: Garib 51", data.LOCATION_NAME_TO_ID)
+
+
+class TestLevelGates(GloverPCTestBase):
+    options = {"starting_world": "fear", "garibsanity": True}
+
+    def test_gate_items_are_in_the_pool(self) -> None:
+        names = [item.name for item in self.multiworld.itempool if item.player == self.player]
+        start = [item.name for item in self.multiworld.precollected_items[self.player]]
+        self.assertIn("Fear 1 Drawbridge", start)
+        for _w, _s, name in data.GATES:
+            if name != "Fear 1 Drawbridge":
+                self.assertIn(name, names)
+        self.assertEqual(len(data.GATES), 17)
+
+    def test_end_and_every_garib_need_the_gate(self) -> None:
+        self.collect_by_name("Fear 1 Drawbridge")
+        self.assertFalse(self.can_reach_location("Fear 2: End"))
+        self.assertFalse(self.can_reach_location("Fear 2: All Garibs"))
+        self.collect_by_name("Fear 2 Door")
+        self.assertTrue(self.can_reach_location("Fear 2: End"))
+        self.assertTrue(self.can_reach_location("Fear 2: All Garibs"))
+
+    def test_single_garibs_follow_the_distance_test(self) -> None:
+        # Fear 3: garib 1 lies before the spikes, garib 5 past them (data.GATE_GARIBS).
+        self.collect_by_name("Fear 2 Door")
+        self.assertTrue(self.can_reach_location("Fear 3: Garib 1"))
+        self.assertFalse(self.can_reach_location("Fear 3: Garib 5"))
+        self.collect_by_name("Fear 3 Spikes")
+        self.assertTrue(self.can_reach_location("Fear 3: Garib 5"))
+
+    def test_without_door_keys_a_door_needs_the_gates_before_it(self) -> None:
+        self.assertTrue(self.can_reach_location("Fear 2: Garib 1"))
+        self.assertFalse(self.can_reach_location("Fear 3: Garib 1"))
+        self.collect_by_name("Fear 2 Door")
+        self.assertTrue(self.can_reach_location("Fear 3: Garib 1"))
+        self.assertFalse(self.can_reach_location("Fear Boss Beaten"))
+        self.collect_by_name("Fear 3 Spikes")
+        self.assertTrue(self.can_reach_location("Fear Boss Beaten"))
+        self.assertTrue(self.can_reach_location("Fear Bonus: End"))
+
+    def test_slot_data_has_the_option(self) -> None:
+        self.assertEqual(self.world.fill_slot_data()["level_gates"], 1)
+
+
+class TestLevelGatesWithDoorKeys(GloverPCTestBase):
+    options = {"starting_world": "carnival", "door_keys": True, "garibsanity": True}
+
+    def test_bonus_needs_keys_and_gates(self) -> None:
+        self.collect_by_name(["Carnival 2", "Carnival 3"])
+        self.assertFalse(self.can_reach_location("Carnival Bonus: End"))
+        self.collect_by_name(["Carnival 2 Fan", "Carnival 3 Door"])
+        self.assertTrue(self.can_reach_location("Carnival Bonus: End"))
+        self.assertFalse(self.can_reach_location("Carnival Boss Beaten"))
+        self.collect_by_name("Carnival Boss")
+        self.assertTrue(self.can_reach_location("Carnival Boss Beaten"))
+
+
+class TestDoorKeysAndGatesNeedGaribsanity(GloverPCTestBase):
+    options = {"door_keys": True, "level_gates": True, "garibsanity": False}
+    run_default_tests = False
+
+    def setUp(self) -> None:
+        from Options import OptionError
+        self.refused = False
+        try:
+            super().setUp()
+        except OptionError:
+            self.refused = True
+
+    def test_refused(self) -> None:
+        self.assertTrue(self.refused)

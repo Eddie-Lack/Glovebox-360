@@ -23,11 +23,12 @@ typedef struct {
     int kind, value;
 } G64ApEvent;
 typedef struct {
-    int doorKeys, garibsanity, crystalsNeeded;
+    int doorKeys, garibsanity, crystalsNeeded, levelGates;
 } G64ApMode;
 typedef struct {
     unsigned worldKeys, doorKeys;
     int crystals, locateSpell;
+    unsigned gates;
 } G64ApItems;
 void G64ApSetMode(const G64ApMode *mode);
 void G64ApSetItems(const G64ApItems *items);
@@ -228,6 +229,9 @@ static void give_items(void) {
     }
     it.crystals = (int)ap_proto_count(&c.proto, AP_ITEM_CRYSTAL);
     it.locateSpell = ap_proto_count(&c.proto, AP_ITEM_SPELL) > 0;
+    for (w = 0; w < AP_GATES; w++)
+        if (ap_proto_count(&c.proto, AP_ITEM_GATE_FIRST + w))
+            it.gates |= 1u << w;
     G64ApSetItems(&it);
     /* Items that act once, in the order received, from where the save says the game stopped. */
     while (c.save.itemsApplied < (uint32_t)c.proto.itemCount) {
@@ -298,6 +302,7 @@ void ap_client_frame(void) {
         m.doorKeys = c.slotData.doorKeys;
         m.garibsanity = c.slotData.garibsanity;
         m.crystalsNeeded = c.slotData.crystalsNeeded;
+        m.levelGates = c.slotData.levelGates;
         G64ApSetMode(&m);
         c.status = AP_CLIENT_READY;
     } else if (c.protoUp && c.proto.state == AP_PROTO_READY && c.status == AP_CLIENT_AWAY) {
@@ -353,6 +358,7 @@ void ap_client_game_start(void) {
     m.doorKeys = c.slotData.doorKeys;
     m.garibsanity = c.slotData.garibsanity;
     m.crystalsNeeded = c.slotData.crystalsNeeded;
+    m.levelGates = c.slotData.levelGates;
     G64ApSetMode(&m);
     c.gameOn = 1;
     if (c.protoUp && c.proto.state == AP_PROTO_READY)
