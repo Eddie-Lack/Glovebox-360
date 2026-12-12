@@ -7,7 +7,8 @@ Glover PC is Glover (N64, USA) played in g64coopdx, the PC program. The program 
 - Each world's portal in the hub opens with that world's key. The player starts with one key.
 - Crystals are items. They do not come from the bosses.
 - The goal is to place the number of crystals that the options set in the cave.
-- With door keys, each world's level 2, level 3 and boss doors open with keys of their own.
+- With door keys, each world's level 2, level 3 and boss doors open with items of their own. Each is named after
+  its level, such as "Carnival 3" or "Fear Boss".
 
 ## The locations
 

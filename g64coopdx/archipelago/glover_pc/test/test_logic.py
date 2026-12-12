@@ -45,12 +45,12 @@ class TestDoorKeys(GloverPCTestBase):
         self.assertFalse(self.can_reach_location("Pirates 2: End"))
         self.assertFalse(self.can_reach_location("Pirates Boss Beaten"))
         self.assertFalse(self.can_reach_location("Pirates Bonus: End"))
-        self.collect_by_name("Pirates 2 Door")
+        self.collect_by_name("Pirates 2")
         self.assertTrue(self.can_reach_location("Pirates 2: End"))
         self.assertFalse(self.can_reach_location("Pirates Bonus: End"))
-        self.collect_by_name("Pirates 3 Door")
+        self.collect_by_name("Pirates 3")
         self.assertTrue(self.can_reach_location("Pirates Bonus: End"))
-        self.collect_by_name("Pirates Boss Door")
+        self.collect_by_name("Pirates Boss")
         self.assertTrue(self.can_reach_location("Pirates Boss Beaten"))
 
 
@@ -65,6 +65,13 @@ class TestRandomStart(GloverPCTestBase):
     def test_filler_is_traps(self) -> None:
         filler = [item for item in self.multiworld.itempool if item.player == self.player and item.name in data.FILLER]
         self.assertEqual(filler, [])
+
+
+class TestNames(GloverPCTestBase):
+    def test_door_keys_are_named_after_their_levels(self) -> None:
+        self.assertEqual(data.ITEM_NAME_TO_ID["Carnival 3"], data.BASE_ID + 10 + 1 * 3 + 1)
+        self.assertEqual(data.ITEM_NAME_TO_ID["Fear Boss"], data.BASE_ID + 10 + 4 * 3 + 2)
+        self.assertNotIn("Fear 1", data.ITEM_NAME_TO_ID)
 
 
 class TestIds(GloverPCTestBase):

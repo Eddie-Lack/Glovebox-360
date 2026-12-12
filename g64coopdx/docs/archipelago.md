@@ -113,7 +113,8 @@ The APWorld holds each level's count (`GARIB_COUNTS` in `data.py`): 1,496 garibs
 
 Options add more:
 
-- **Door keys**: 18 progression items, one for each world's level 2, level 3 and boss door. Each opens its door in the
+- **Door keys**: 18 progression items, one for each world's level 2, level 3 and boss door. Each is named after its
+  level, such as "Carnival 3" or "Fear Boss" (the owner's choice). Each opens its door in the
   wayroom. Without the option, the doors open in the game's order.
 - **Traps**: potions that act on arrival, such as the frog or the stun. A trap item is applied at a safe frame.
 

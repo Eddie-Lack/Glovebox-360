@@ -81,7 +81,8 @@ def key_name(world: int) -> str:
 
 
 def door_name(world: int, slot: int) -> str:
-    return f"{level_name(world, slot)} Door"
+    """A door key's name: the level it opens, such as "Carnival 3" or "Fear Boss"."""
+    return level_name(world, slot)
 
 
 CRYSTAL = "Crystal"
