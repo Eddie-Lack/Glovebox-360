@@ -358,7 +358,7 @@ The buttons show in the lower right corner for 10 seconds after you join
 
 ## Basketball Sim
 
-The same court as _[Basketball](#basketball)_, played more like a real basketball game. The Glovers have longer arms and legs
+The same court as _[Basketball](#basketball)_, played more like a real basketball game. The Glovers have very long arms and legs, and the hoops stand higher
 
 Everything in Basketball's lists holds, except what's below
 
@@ -369,6 +369,8 @@ Everything in Basketball's lists holds, except what's below
 - No power-ups, no `ON FIRE`, no shoves, no shot meter. Your glove flashes white for a good release
 - Your glove jumps when you press `B` to shoot
 - Shots go in less than in Basketball. Distance, a defender close by and shooting on the run all count
+- Legs are drawn 2.7 times as long and arms 2.9 times as long
+- The hoops are higher than in Basketball. They match the taller Glovers
 - Longer arms reach farther: steals, blocks, catches and rebounds
 - A Glover in a chosen model keeps its own shape. Its arms still reach farther
 - Misses come off the rim softer than in Basketball

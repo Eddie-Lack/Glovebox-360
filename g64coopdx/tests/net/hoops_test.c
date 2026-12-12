@@ -1,9 +1,12 @@
 /* The basketball mode's physics and geometry without the game (weemitt/src/game/g64hoopsphys.h): the shot solver,
  * baskets, misses off the rim, the floor, the board, the walls, no pass through the rim at shot speed, the landing
- * prediction, the shot's chance, the random numbers and the bots' geometry. make hoops-unit runs it; make test does
- * too. */
+ * prediction, the shot's chance, the random numbers and the bots' geometry, and the Basketball Sim's higher hoops.
+ * make hoops-unit runs it; make test does too. */
 #include <stdio.h>
 
+/* The hoops' rise (G64HP_RISE): 0 as in the arcade game, and 14 as in the Basketball Sim for risen(). */
+static float testRise;
+#define G64HP_RISE testRise
 #include "../../weemitt/src/game/g64hoopsphys.h"
 
 static int failures;
@@ -575,6 +578,102 @@ static void sim(void) {
           "sim: a low ball past the lines is out; one in the air is not");
 }
 
+/* The Basketball Sim's hoops, 14 higher: every height of a hoop goes up 14. A shot from 14 higher flies as the same shot
+   at the lower hoop, 14 higher; made shots go in and misses stay out over the whole court. */
+static void risen(void) {
+    static const float spots[][2] = {{150, 1300}, {60, 1240}, {200, 1400}, {-30, 1300}, {250, 1300}, {240, 1180},
+                                     {100, 1450}, {270, 1290}};
+    int hoop, d, y, a, i, total = 0, missed = 0, made = 0, iron = 0, same = 1, landed = 1;
+    G64HPRng r;
+    G64HPVec lo, hi;
+    testRise = 14.0f;
+    g64hp_board_box(0, &lo, &hi);
+    check(g64hp_rim(0).y == 70.0f && g64hp_rim(1).y == 70.0f && lo.y == 62.0f && hi.y == 102.0f &&
+              G64HP_LAYUP_Y == 74.0f && g64hp_make_target(0).y == 71.0f,
+          "risen: the rims at 70, the boards from 62 to 102, the layup's release at 74");
+    for (i = 0; i < 8; i++)
+        for (hoop = 0; hoop < 2; hoop++) {
+            G64HPVec p0 = g64hp_vec(hoop ? -spots[i][0] : spots[i][0], 41, spots[i][1]);
+            G64HPBall b0, b1;
+            int k, n0, n1, f0 = 0, f1 = 0;
+            testRise = 0.0f;
+            p0.y = g64hp_release_y(p0, hoop, p0.y);
+            b0.pos = p0;
+            n0 = g64hp_shoot(p0, g64hp_make_target(hoop), &b0.vel);
+            testRise = 14.0f;
+            p0.y = g64hp_release_y(g64hp_vec(p0.x, 55, p0.z), hoop, 55);
+            b1.pos = p0;
+            n1 = g64hp_shoot(p0, g64hp_make_target(hoop), &b1.vel);
+            for (k = 0; k <= n0 + 1; k++) {
+                testRise = 0.0f;
+                f0 |= g64hp_ball_step(&b0);
+                testRise = 14.0f;
+                f1 |= g64hp_ball_step(&b1);
+                if (!near(b1.pos.x, b0.pos.x, 0.01f) || !near(b1.pos.z, b0.pos.z, 0.01f) ||
+                    !near(b1.pos.y, b0.pos.y + 14.0f, 0.01f))
+                    same = 0;
+            }
+            if (n0 != n1 || !(f0 & G64HP_MADE) || f0 != f1)
+                same = 0;
+        }
+    check(same, "risen: a made shot from 14 higher flies as at the lower hoop, 14 higher, and goes in at the same frame");
+    for (hoop = 0; hoop < 2; hoop++)
+        for (d = 0; d <= 520; d += d < 60 ? 1 : 5)
+            for (y = 36; y <= 105; y += 6)
+                for (a = -9; a <= 9; a += 2) {
+                    G64HPVec p0;
+                    int f, n, frame;
+                    if (!grid_spot(hoop, d, a, y + 14, &p0))
+                        continue;
+                    f = shot(p0, hoop, &frame, &n);
+                    total++;
+                    missed += !(f & (hoop ? G64HP_MADE1 : G64HP_MADE0));
+                }
+    printf("     risen made shots: %d of %d went in\n", total - missed, total);
+    check(missed == 0, "risen: every made shot within 520 goes in, at both hoops, from 50 to 119 high");
+    total = 0;
+    g64hp_rng_seed(&r, 11);
+    for (hoop = 0; hoop < 2; hoop++)
+        for (d = 0; d <= 520; d += d < 60 ? 2 : 10)
+            for (y = 36; y <= 105; y += 9)
+                for (a = -9; a <= 9; a += 3) {
+                    G64HPVec p0;
+                    G64HPBall b;
+                    int f, n;
+                    if (!grid_spot(hoop, d, a, y + 14, &p0))
+                        continue;
+                    b.pos = p0;
+                    n = g64hp_sim_miss(&r, p0, hoop, &b.vel);
+                    f = run(&b, n + 60, 0);
+                    total++;
+                    made += (f & G64HP_MADE) != 0;
+                    iron += (f & (G64HP_HIT_RIM | G64HP_HIT_BOARD)) != 0;
+                }
+    printf("     risen sim misses: %d of %d went in, %d hit iron or the board\n", made, total, iron);
+    check(made == 0 && iron == total, "risen: every sim miss hits iron or the board and stays out, at both hoops");
+    /* A miss off the rim comes down to a rebound's height 44 where the same miss 14 lower comes to 30. */
+    for (i = 0; i < 8; i++) {
+        G64HPVec p0 = g64hp_vec(spots[i][0], 41, spots[i][1]), w0, w1;
+        G64HPBall b0, b1;
+        G64HPRng r0, r1;
+        int k0, k1;
+        g64hp_rng_seed(&r0, (uint32_t)(i + 3));
+        r1 = r0;
+        testRise = 0.0f;
+        b0.pos = p0;
+        g64hp_sim_miss(&r0, p0, 0, &b0.vel);
+        k0 = g64hp_predict(&b0, 30.0f, 200, &w0);
+        testRise = 14.0f;
+        b1.pos = g64hp_vec(p0.x, 55, p0.z);
+        g64hp_sim_miss(&r1, b1.pos, 0, &b1.vel);
+        k1 = g64hp_predict(&b1, 44.0f, 200, &w1);
+        if (k0 < 0 || k0 != k1 || !near(w0.x, w1.x, 0.05f) || !near(w0.z, w1.z, 0.05f))
+            landed = 0;
+    }
+    check(landed, "risen: a miss comes down to 44 at the frame and place the same miss 14 lower comes down to 30");
+    testRise = 0.0f;
+}
+
 int main(void) {
     solver();
     baskets();
@@ -590,6 +689,7 @@ int main(void) {
     rng();
     geometry();
     sim();
+    risen();
     printf("%s: %d failures\n", failures ? "FAIL" : "ok", failures);
     return failures != 0;
 }

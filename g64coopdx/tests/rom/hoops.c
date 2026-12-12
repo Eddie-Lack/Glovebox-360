@@ -16,8 +16,9 @@
  *   4. A script stops the match in level 38 and starts it again. While it is off, the bots are gone and every player's
  *      ball is back in the level. The match starts again with its bots.
  *   5. The pack Basketball Sim (packs-extra/basketball-sim): a whole game of four quarters with a late joiner and a
- *      player who leaves during free throws (or after 2000 frames without one). Player 0 plays as in run 2, and is off
- *      the floor at each release of a held shot. The bots run plays.
+ *      player who leaves during free throws (or after 2000 frames without one). Player 0 plays as in run 2, from a spot
+ *      near a sideline, and is off the floor at each release of a held shot. The bots run plays. Each basket's ball is
+ *      above the arcade's rim (56) and at most the sim's (70).
  *   6. A Basketball Sim game, then the arcade game in the same session: the script stops the match and starts it with
  *      the arcade's call. The arcade game has the arcade's rules: the sim's state is all 0, no sim event or phase,
  *      the arcade's clocks, and power-ups.
@@ -125,6 +126,10 @@ static int startLevel = CANVAS, bossesOff = 1;
 static int playing;
 /* What machine 0's game showed, frame by frame: the longest time a loose ball lay, in frames. */
 static int looseNow, looseMax;
+/* The sim's baskets in machine 0's game: how many, and the ball's lowest and highest place in the frame of each (it
+   has just gone down through the rim). Only a rise of 2 or more counts, which leaves out a free throw's point. */
+static int basketScore = -1, baskets, andOnes;
+static float basketLow, basketHigh;
 
 static int in_game(int p);
 
@@ -197,7 +202,7 @@ static void check(int ok, const char *what) {
 
 /* Player 0 when it plays: with the ball it passes at once on every other possession. On the others it runs to a spot
    115 in front of the rim it attacks (outside the dunk's reach), then holds B for 8 frames and lets go: a shot from
-   the meter. Without the ball it runs to the ball and taps B while another holds it: a steal, or a call for the pass.
+   the meter. In the sim the spot is 60 in front of the rim and 135 toward a sideline. Without the ball it runs to the ball and taps B while another holds it: a steal, or a call for the pass.
    A held shot is one that the players' count of shots shows within 4 frames after B is let go. */
 static int simReleases, simAirReleases;
 static int hadBall, possessions, bHeld, shotsAtHold, releasedAt = -1, heldShots;
@@ -230,6 +235,11 @@ static rb_input play(uint32_t f) {
     if (have) {
         tx = rimX - (team == 0 ? 115.0f : -115.0f);
         tz = 1300.0f;
+        /* The sim: the spot is near the sideline, and long misses there go out of bounds. */
+        if (G64HoopsStyle() == 1) {
+            tx = rimX - (team == 0 ? 60.0f : -60.0f);
+            tz = 1300.0f + 135.0f;
+        }
     } else {
         tx = bx;
         tz = bz;
@@ -305,6 +315,24 @@ static void watch(void) {
             if ((kind = G64HoopsTestEntity(k, &t, &ex, &ez)) != 0)
                 printf(" %d:%d:%d:%a:%a", k, kind, t, ex, ez);
         printf("\n");
+    }
+    if (G64HoopsStyle() == 1) {
+        int sum = G64HoopsScore(0) + G64HoopsScore(1);
+        if (basketScore >= 0 && sum >= basketScore + 2) {
+            G64HoopsTestBall(&holder, &x, &y, &z);
+            /* An and-one's free throw puts the ball on the floor in the frame of the basket. */
+            if (y < 10.0f) {
+                andOnes++;
+            } else {
+                if (baskets++ == 0 || y < basketLow)
+                    basketLow = y;
+                if (baskets == 1 || y > basketHigh)
+                    basketHigh = y;
+            }
+        }
+        basketScore = sum;
+    } else {
+        basketScore = -1;
     }
     if (G64HoopsTestBall(&holder, &x, &y, &z) == LOOSE && G64HoopsPhase() >= 1) {
         if (++looseNow > looseMax)
@@ -832,6 +860,9 @@ static void sim_game(Engine *e, const void *boot) {
     int frames, c[COUNTS], k, joinStyle = -1, joinPeriod = -1, leftAt, plays;
     playing = 1;
     simReleases = simAirReleases = 0;
+    basketScore = -1;
+    baskets = 0;
+    andOnes = 0;
     bossesOff = 1;
     startLevel = CANVAS;
     if (!start(e, boot, PLAYERS, 3u, simScript, simLines))
@@ -909,6 +940,10 @@ static void sim_game(Engine *e, const void *boot) {
     check(G64HoopsTestCount(SIM_OUT) >= 1 && G64HoopsTestCount(SIM_FOULS) >= 1 && G64HoopsTestCount(SIM_FTS) >= 1 &&
               G64LuaGlobal("testFtFrames") > 0,
           text);
+    /* The sim's rim is at 70, the arcade's at 56: a basket's ball has just gone down through 70. */
+    snprintf(text, sizeof text, "the sim's higher hoops: %d baskets, the ball from %.1f to %.1f high in their frames; "
+             "%d and-ones", baskets, basketLow, basketHigh, andOnes);
+    check(baskets >= 5 && basketLow > 56.0f && basketHigh <= 70.0f, text);
     snprintf(text, sizeof text, "the sim: player 0's held shots left the floor before B was let go: %d of %d",
              simAirReleases, simReleases);
     check(simReleases >= 1 && simAirReleases == simReleases, text);

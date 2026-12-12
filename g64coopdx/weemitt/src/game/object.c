@@ -34,11 +34,25 @@ extern Quat zeroQuat;
 
 /* g64coopdx: the basketball sim's longer arms and legs (g64hoops.c, G64HoopsLimbs). DrawActor sets the lengths for a
    glove of the sim in a view draw, and sets them back to 1 after it. They are 1 in every other draw: a draw with
-   them at 1 runs as before. limbLift raises the glove's body by the legs' extra length at the current pose. */
+   them at 1 runs as before. limbLift raises the glove's body by the legs' extra length at the current pose: the feet
+   stay where they are with legs of length 1. */
 static f32 limbLeg = 1.0f;
 static f32 limbArm = 1.0f;
 static f32 limbHand = 1.0f;
 static f32 limbLift = 0.0f;
+/* The long limbs' stretched parts are this thick across: copies at their own size cover their ends (below). */
+#define LIMB_THIN 0.86f
+/* The last thigh drawn: its shin, drawn next, fills the long leg with the thigh's mesh. */
+static Object *limbThigh;
+/* A long leg's line from the hip to the foot points at most this far from straight down under the glove (the angle's
+   cosine, about 57 degrees). Most of the bots' poses stay inside it. The player's sprint, passes and deep landings go
+   past it, and long legs there would be drawn as splits. limb_lift turns each thigh of the glove (limbThighObj) to
+   limbThighRot, and the draw takes the same turn. */
+#define LIMB_SWING 0.55f
+static Object *limbThighObj[2];
+static f32 limbThighRot[2][3][3];
+static void limb_turn(const f32 a[3], const f32 b[3], f32 m[3][3]);
+static void limb_dir(Object *obj, s32 kind, f32 d[3]);
 void QuaternionToMatrix(Quat *q, f32 mf[4][4]);
 void QuatSlerp(Quat *src1, Quat *sp2, f32 t, Quat *dquat);
 
@@ -122,12 +136,67 @@ static void limb_mat(f32 a[3][3], f32 b[3][3], f32 c[3][3]) {
             a[r][k] = b[r][0] * c[0][k] + b[r][1] * c[1][k] + b[r][2] * c[2][k];
 }
 
+/* A long leg's thigh turn rot at time, held to LIMB_SWING: the line from the hip to the foot (85 below the knee in the
+   shin's frame) turns about the hip to within LIMB_SWING of straight down. up maps the thigh's parent's frame to the
+   body's parent's (the glove's). The thigh and its turn go in limbThighObj and limbThighRot. */
+static void limb_swing(Object *o, f32 time, f32 rot[3][3], f32 up[3][3]) {
+    f32 b[3], to[3], c, h, l, turn[3][3], t1[3][3], t2[3][3];
+    s32 r, q, n;
+    if (o->child != NULL && limb_kind(o->child) == 3) {
+        f32 srot[3][3];
+        limb_pose(o->child, time, to, srot);
+        b[0] = 0.0f;
+        b[1] = -85.0f;
+        b[2] = 0.0f;
+        limb_mul(b, srot);
+        for (r = 0; r < 3; r++)
+            b[r] += to[r];
+    } else {
+        limb_dir(o, 2, b);
+    }
+    limb_mul(b, rot);
+    limb_mul(b, up);
+    l = sqrtf(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
+    if (l <= 0.0f)
+        l = 1.0f;
+    for (r = 0; r < 3; r++)
+        b[r] /= l;
+    c = -b[1];
+    h = sqrtf(b[0] * b[0] + b[2] * b[2]);
+    if (c < LIMB_SWING) {
+        /* The hip-to-foot line in the glove's frame, turned up or down to LIMB_SWING from down, toward the same
+           side. */
+        f32 s = sqrtf(1.0f - LIMB_SWING * LIMB_SWING);
+        to[0] = h > 0.001f ? b[0] / h * s : 0.0f;
+        to[1] = -LIMB_SWING;
+        to[2] = h > 0.001f ? b[2] / h * s : s;
+        limb_turn(b, to, turn);
+        /* rot, then into the glove's frame, the turn there, and back: rot * up * turn * up^T. */
+        limb_mat(t1, rot, up);
+        limb_mat(t2, t1, turn);
+        for (r = 0; r < 3; r++)
+            for (q = 0; q < 3; q++)
+                rot[r][q] = t2[r][0] * up[q][0] + t2[r][1] * up[q][1] + t2[r][2] * up[q][2];
+    }
+    for (n = 0; n < 2; n++)
+        if (limbThighObj[n] == NULL || limbThighObj[n] == o) {
+            limbThighObj[n] = o;
+            for (r = 0; r < 3; r++)
+                for (q = 0; q < 3; q++)
+                    limbThighRot[n][r][q] = rot[r][q];
+            return;
+        }
+}
+
 /* The deepest drop of a leg under the body, in the body's parent's frame: from each thigh's joint down through the
-   knee to the foot, 85 below the knee in the shin's frame, at time. up maps o's frame to the body's parent's. */
+   knee to the foot, 85 below the knee in the shin's frame, at time. up maps o's parent's frame to the body's parent's.
+   A long thigh is held by limb_swing. */
 static void limb_drop(Object *o, f32 time, f32 up[3][3], f32 *drop) {
     for (; o != NULL; o = o->sibling) {
         f32 pos[3], rot[3][3], chain[3][3];
         limb_pose(o, time, pos, rot);
+        if (limb_kind(o) == 2 && limbLeg > 1.0f)
+            limb_swing(o, time, rot, up);
         limb_mat(chain, rot, up);
         if (limb_kind(o) == 2 && o->child != NULL && limb_kind(o->child) == 3) {
             Object *shin = o->child;
@@ -150,6 +219,7 @@ static void limb_drop(Object *o, f32 time, f32 up[3][3], f32 *drop) {
 static f32 limb_lift(Object *root, f32 time) {
     Object *o;
     f32 drop = 0.0f;
+    limbThighObj[0] = limbThighObj[1] = NULL;
     for (o = root; o != NULL; o = o->sibling)
         if (limb_kind(o) == 1) {
             f32 pos[3], rot[3][3];
@@ -183,6 +253,16 @@ static void limb_dir(Object *obj, s32 kind, f32 d[3]) {
         d[1] /= l;
         d[2] /= l;
     }
+}
+
+/* The length of a limb's part along its bone, in model units: to the next joint for a thigh or an arm, and to the
+   foot (85 below the knee, as limb_drop measures it) for a shin. */
+static f32 limb_len(Object *obj, s32 kind) {
+    if ((kind == 2 || kind == 4) && obj->child != NULL && obj->child->numPosKeys > 0) {
+        Vec3 *p = &obj->child->posKeys[0].pos;
+        return sqrtf(p->x * p->x + p->y * p->y + p->z * p->z);
+    }
+    return kind == 3 ? 85.0f : 0.0f;
 }
 
 u32 UpdateCRC(char *ptr);
@@ -717,6 +797,7 @@ void DrawActor(Actor *ptr) {
         /* g64coopdx: the basketball sim's gloves with longer arms and legs, in a view draw only (g64hoops.c). */
         if (model == NULL && ptr->inst->obj != NULL && G64HoopsLimbs(ptr, &limbLeg, &limbArm, &limbHand)) {
             limbLift = limb_lift(ptr->inst->obj, animTime);
+            limbThigh = NULL;
         }
         for (t = 0; t < textures; t++) {
             glistp->words.w0 = 0xC0000001;
@@ -741,6 +822,8 @@ void DrawActor(Actor *ptr) {
         }
         limbLeg = limbArm = limbHand = 1.0f;
         limbLift = 0.0f;
+        limbThigh = NULL;
+        limbThighObj[0] = limbThighObj[1] = NULL;
         if (outline) {
             glistp->words.w0 = 0xC0000004;
             glistp->words.w1 = 0;
@@ -767,6 +850,56 @@ void DrawActor(Actor *ptr) {
     }
 }
 
+/* One more draw of a part's display list dl with the 3 by 3 matrix m and the move t, in its part's frame. */
+static void limb_copy(PTR32(u8) dl, f32 m[3][3], const f32 t[3]) {
+    f32 mf[4][4];
+    Mtx *mtx;
+    s32 r, c;
+    for (r = 0; r < 3; r++) {
+        for (c = 0; c < 3; c++)
+            mf[r][c] = m[r][c];
+        mf[r][3] = 0.0f;
+        mf[3][r] = t[r];
+    }
+    mf[3][3] = 1.0f;
+    PushMatrix(mf);
+    ComputeResultMatrix();
+    mtx = NextObjectMtx();
+    guMtxF2L(D_80284D74, mtx);
+    gSPMatrix(glistp++, OS_K0_TO_PHYSICAL(mtx), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
+    gSPDisplayList(glistp++, dl);
+    gSPPopMatrix(glistp++, G_MTX_MODELVIEW);
+    PopMatrix();
+}
+
+/* The row-vector turn that takes the unit vector a to the unit vector b. */
+static void limb_turn(const f32 a[3], const f32 b[3], f32 m[3][3]) {
+    f32 v[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+    f32 c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2], k;
+    s32 r, q;
+    if (c < -0.999f) {
+        /* Opposite: half a turn about an axis across a. */
+        f32 u[3] = {0.0f, 0.0f, 0.0f}, l;
+        u[a[0] * a[0] < 0.5f ? 0 : 2] = 1.0f;
+        l = u[0] * a[0] + u[1] * a[1] + u[2] * a[2];
+        for (r = 0; r < 3; r++)
+            u[r] -= l * a[r];
+        l = sqrtf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+        for (r = 0; r < 3; r++)
+            for (q = 0; q < 3; q++)
+                m[r][q] = 2.0f * u[r] * u[q] / (l * l) - (r == q ? 1.0f : 0.0f);
+        return;
+    }
+    /* Rodrigues for column vectors: I + [v]x + [v]x^2 / (1 + c). Row vectors take its transpose. */
+    k = 1.0f / (1.0f + c);
+    for (r = 0; r < 3; r++)
+        for (q = 0; q < 3; q++)
+            m[q][r] = (r == q ? c : 0.0f) + k * v[r] * v[q];
+    m[1][2] += v[0], m[2][1] -= v[0];
+    m[2][0] += v[1], m[0][2] -= v[1];
+    m[0][1] += v[2], m[1][0] -= v[2];
+}
+
 void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
     Quat tempQuat;
     f32 rotmat[4][4];
@@ -787,6 +920,10 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
     s32 i;
     s32 a;
     GameSprite *sprite;
+    /* g64coopdx: the basketball sim's long limbs: the copies of a part drawn at its own size at its ends (below). */
+    s32 limbCopies = 0;
+    f32 limbM[3][3], limbAt[2][3];
+    PTR32(u8) limbDL[2];
 
     XScaleAmount = 1.0f;
     YScaleAmount = 1.0f;
@@ -934,6 +1071,14 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
         s32 limb = limbLeg != 1.0f || limbArm != 1.0f ? limb_kind(obj) : 0;
         if (limb == 1) {
             YTranslateAmount += limbLift;
+        } else if (limb == 2) {
+            /* The thigh's turn as limb_lift held it. */
+            s32 n, r, c;
+            for (n = 0; n < 2; n++)
+                if (limbThighObj[n] == obj)
+                    for (r = 0; r < 3; r++)
+                        for (c = 0; c < 3; c++)
+                            rotmat[r][c] = limbThighRot[n][r][c];
         } else if (limb == 3) {
             XTranslateAmount *= limbLeg;
             YTranslateAmount *= limbLeg;
@@ -956,11 +1101,57 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
             /* The part's mesh stretched along its bone d: v * (I + k d d^T) * diag(scale). */
             f32 d[3], diag[3] = {scalemat[0][0], scalemat[1][1], scalemat[2][2]};
             f32 k = (limb <= 3 ? limbLeg : limb == 4 ? limbArm : limbHand) - 1.0f;
+            f32 p = 1.0f;
             s32 r, c;
             limb_dir(obj, limb, d);
+            if (limb <= 4 && k > 0.0f && obj->displayList != NULL) {
+                /* A long thigh, shin or arm. Stretched whole, its round ends and the foot turn into spikes. So copies
+                   at its own size make its ends, and a thinner stretched part (LIMB_THIN across) joins them:
+                   - a thigh: a copy at the knee; the thin thigh from the hip.
+                   - an arm: copies at the shoulder and at the wrist; the thin arm between them.
+                   - a shin: the shin and its foot at the leg's end; between the knee and it, its thigh's mesh turned
+                     along the shin. The shin's own mesh would put a foot there.
+                   The thin parts' ends stay inside the copies. */
+                f32 len = limb_len(obj, limb);
+                if (limb == 3 && limbThigh != NULL && limbThigh->displayList != NULL) {
+                    f32 dt[3], turn[3][3], st[3][3], tl = limb_len(limbThigh, 2), s2;
+                    limb_dir(limbThigh, 2, dt);
+                    s2 = tl > 0.0f ? k * len / tl : 1.0f;
+                    limb_turn(dt, d, turn);
+                    for (r = 0; r < 3; r++)
+                        for (c = 0; c < 3; c++)
+                            st[r][c] = ((r == c ? LIMB_THIN : 0.0f) + (s2 - LIMB_THIN) * d[r] * d[c]) * diag[c];
+                    for (r = 0; r < 3; r++)
+                        for (c = 0; c < 3; c++)
+                            limbM[r][c] = turn[r][0] * st[0][c] + turn[r][1] * st[1][c] + turn[r][2] * st[2][c];
+                    limbDL[0] = limbThigh->displayList;
+                    for (r = 0; r < 3; r++)
+                        limbAt[0][r] = 0.0f;
+                    limbCopies = 1;
+                    /* The shin itself: its own size, moved down to the leg's end. */
+                    k = 0.0f;
+                    for (r = 0; r < 3; r++)
+                        scalemat[3][r] = (limbLeg - 1.0f) * len * d[r] * diag[r];
+                } else if (limb != 3) {
+                    /* The thin part reaches halfway to the far copy, which overlaps it: k + 1 long, its round end
+                       would stick out past the copy. */
+                    p = LIMB_THIN;
+                    for (r = 0; r < 3; r++) {
+                        for (c = 0; c < 3; c++)
+                            limbM[r][c] = r == c ? diag[c] : 0.0f;
+                        limbAt[0][r] = k * len * d[r] * diag[r];
+                        limbAt[1][r] = 0.0f;
+                    }
+                    limbDL[0] = limbDL[1] = obj->displayList;
+                    limbCopies = limb == 4 ? 2 : 1;
+                    k *= 0.5f;
+                }
+                if (limb == 2)
+                    limbThigh = obj;
+            }
             for (r = 0; r < 3; r++)
                 for (c = 0; c < 3; c++)
-                    scalemat[r][c] = ((r == c ? 1.0f : 0.0f) + k * d[r] * d[c]) * diag[c];
+                    scalemat[r][c] = ((r == c ? p : 0.0f) + (p == 1.0f ? k : k + 1.0f - p) * d[r] * d[c]) * diag[c];
         }
         PushMatrix(scalemat);
     }
@@ -1066,6 +1257,8 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
     matrixStackCount--;
     if (calcMtx == 1 || !staticObj) {
         PopMatrix();
+        for (i = 0; i < limbCopies; i++)
+            limb_copy(limbDL[i], limbM, limbAt[i]);
         if (obj->child != NULL) {
             parentScaleStack[parentScaleStackLevel + 1].x = XScaleAmount;
             parentScaleStack[parentScaleStackLevel + 1].y = YScaleAmount;
@@ -1354,3 +1547,4 @@ Mtx *NextObjectMtx(void) {
 }
 
 PORT_C_END
+

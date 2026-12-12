@@ -24,6 +24,9 @@ PORT_C_BEGIN
 #include "enums.h"
 #include "g64players.h"
 #include "g64hoops.h"
+/* The hoops' heights in the physics follow the variant: its row's rise (hoopsTune below). */
+static f32 hoops_rise(void);
+#define G64HP_RISE hoops_rise()
 #include "g64hoopsphys.h"
 #include "g64arena.h"
 #include "g64hoopshud.h"
@@ -241,6 +244,12 @@ typedef struct {
     s32 bonusAt;
     f32 ftBase;
     f32 shotHop; /* the sim: a player's glove leaves the floor at this speed when B goes down for a shot */
+    /* The sim's taller players and higher hoops: the rise of the hoops, and of the ball's heights that the code
+       measures from the floor or from a glove's middle (a pass's start and end, a catch's and an interception's
+       window, a loose ball's, a block's and a dunk's). The tuning's heights above (holdY, blockUp, pickupUp,
+       markLift) already hold it. catchDY is a half window, and the rise goes on the window's middle. 0 in the
+       arcade. The gloves' tops rise by as much: their legs are drawn longer by that much (object.c). */
+    f32 rise;
 } HoopsTune;
 
 static const HoopsTune hoopsTune[2] = {
@@ -263,6 +272,7 @@ static const HoopsTune hoopsTune[2] = {
      0.0f, 0.0f, 0.0f, 0.0f,
      0,
      0.0f,
+     0.0f,
      0.0f},
     {400, 401, 1200, 4, 60, 120, 30,
      0.86f, 0.85f, 1.15f, 1.08f, 1.5f, 0.5f, 30.0f,
@@ -274,8 +284,8 @@ static const HoopsTune hoopsTune[2] = {
      {0.20f, 0.10f, 0.20f, 0.30f},
      0.92f,
      4,
-     1.25f, 41.0f, 30.0f, 48.0f, 40.0f, 4.0f,
-     135, 145, 115,
+     1.4f, 55.0f, 30.0f, 62.0f, 54.0f, 18.0f,
+     270, 290, 115,
      0, 0, 0, 0,
      160.0f, 350.0f, 20.0f, 10.0f, 90.0f, 130.0f, 0.08f,
      {0.42f, 0.36f, 0.42f, 0.46f}, {1.25f, 1.1f, 1.25f, 1.35f}, {0.25f, 0.15f, 0.25f, 0.35f},
@@ -283,12 +293,20 @@ static const HoopsTune hoopsTune[2] = {
      0.22f, 0.06f, 0.3f, 0.25f,
      4,
      0.70f,
-     7.0f}};
+     7.0f,
+     14.0f}};
 #define T (&hoopsTune[S.style & 1])
+
+static f32 hoops_rise(void) {
+    return T->rise;
+}
 
 /* On the heap: the court's vertices, the bots' actors and animations, and the match ball's actor. */
 static PTR32(Vtx) courtVtx;
 static s32 courtOpaque, courtQuads;
+/* Each hoop's quads in courtVtx: its post's first, the rest of the hoop's first, and its end. The court is built at the
+   hoops' base heights. A draw raises the hoops by the variant's rise. */
+static s32 courtHoop[2][3];
 static PTR32(Actor) botActor[2 * BOTS_TEAM];
 static PTR32(AnimState) botAnim[2 * BOTS_TEAM];
 static PTR32(Actor) ballActor;
@@ -738,7 +756,11 @@ static void pass_to(s32 i, s32 r, s32 own) {
     G64HPVec vel, target;
     /* The sim: a pass to a player goes where the player is. A player who turns lost a lead pass. */
     G64HPVec lead = S.style && r < HUMANS && t->kind == 1 ? V(0.0f, 0.0f, 0.0f) : V(t->vx, 0.0f, t->vz);
-    s32 n = g64hp_pass(S.ball.pos, ent_pos(t), lead, 20.0f, &vel, &target);
+    /* The sim's taller players: a pass from the dribble leaves the hands higher by the rise, and every pass arrives at
+       the chest higher by the rise. A ball over the glove in the air is at holdY, which already holds the rise. */
+    f32 up = e->inAir || e->meterOn || e->dunk || e->jumpShot ? 0.0f : T->rise;
+    G64HPVec from = V(S.ball.pos.x, S.ball.pos.y + up, S.ball.pos.z);
+    s32 n = g64hp_pass(from, ent_pos(t), lead, 20.0f + T->rise, &vel, &target);
     if (S.style) {
         S.passFrames = n;
         S.passTried = 0;
@@ -747,6 +769,7 @@ static void pass_to(s32 i, s32 r, s32 own) {
             S.inbHold = -1;
     }
     S.flight = 0;
+    S.ball.pos = from;
     S.ball.vel = vel;
     S.state = BS_FLIGHT;
     S.fly = FLY_PASS;
@@ -1183,7 +1206,7 @@ static void shove_try(s32 i) {
     S.ent[o].shoveX = dir.x * (40.0f / 6.0f);
     S.ent[o].shoveZ = dir.z * (40.0f / 6.0f);
     if (S.state == BS_HELD && S.holder == o && g64hp_rng_chance(&S.rng, 0.5f)) {
-        S.ball.pos = V(S.ent[o].x, 20.0f, S.ent[o].z);
+        S.ball.pos = V(S.ent[o].x, 20.0f + T->rise, S.ent[o].z);
         make_loose(dir.x * 3.0f, 4.0f, dir.z * 3.0f);
         S.lastTouch = o;
         /* The holder can't take it straight back. */
@@ -1245,7 +1268,7 @@ static s32 dunk_block(s32 i, s32 atEnd) {
         }
         e->dunk = 0;
         e->hang = 0;
-        S.ball.pos = V(rim.x, 64.0f, rim.z);
+        S.ball.pos = V(rim.x, 64.0f + T->rise, rim.z);
         make_loose(-sign(rim.x) * 3.5f, 2.0f, 0.0f);
         S.lastTouch = k;
         S.counts[COUNT_BLOCKS]++;
@@ -1276,11 +1299,11 @@ static void finish_dunk(s32 i) {
     S.flight = BLOCK_FRAMES;
     if (has_power(e, G64_HOOPS_BIG) || on_fire(e) || g64hp_rng_chance(&S.rng, T->dunkMake)) {
         S.dunker = i;
-        S.ball.pos = V(rim.x, 60.0f, rim.z);
+        S.ball.pos = V(rim.x, 60.0f + T->rise, rim.z);
         S.ball.vel = V(0.0f, -6.0f, 0.0f);
     } else {
         /* It pops off the rim. */
-        S.ball.pos = V(rim.x - sign(rim.x) * 16.0f, 64.0f, rim.z);
+        S.ball.pos = V(rim.x - sign(rim.x) * 16.0f, 64.0f + T->rise, rim.z);
         S.ball.vel = V(-sign(rim.x) * 2.5f, 5.0f, 1.0f);
     }
 }
@@ -1772,10 +1795,10 @@ static void bot_decide(s32 i) {
     } else {
         /* A free ball: where it comes down. */
         G64HPVec where;
-        if (S.state == BS_LOOSE && S.ball.pos.y < 30.0f) {
+        if (S.state == BS_LOOSE && S.ball.pos.y < 30.0f + T->rise) {
             where = S.ball.pos;
         } else {
-            g64hp_predict(&S.ball, 30.0f, 60, &where);
+            g64hp_predict(&S.ball, 30.0f + T->rise, 60, &where);
         }
         g64hp_clamp_court(&where, NULL);
         if (S.style ? sim_chases(i, where) : chases(i, where)) {
@@ -1966,7 +1989,7 @@ static s32 first_within(f32 r0, f32 dy0, s32 sameTeamAs, s32 except, s32 magnetR
         if (d >= r)
             continue;
         if (dy0 > 0.0f) {
-            f32 dy = S.ball.pos.y - (e->y + FOOT);
+            f32 dy = S.ball.pos.y - (e->y + (FOOT + T->rise));
             if (dy >= dy0 || dy <= -dy0)
                 continue;
         } else if (S.ball.pos.y >= e->y + T->pickupUp * (reach(e) > T->reachK ? 1.5f : 1.0f)) {
@@ -2072,7 +2095,8 @@ static void ball_frame(void) {
         if (r >= 0 && S.ent[r].kind) {
             Ent *e = &S.ent[r];
             if (g64hp_dist_xz(ent_pos(e), S.ball.pos) < CATCH_R * reach(e)
-                && S.ball.pos.y - (e->y + FOOT) < T->catchDY && S.ball.pos.y - (e->y + FOOT) > -T->catchDY) {
+                && S.ball.pos.y - (e->y + (FOOT + T->rise)) < T->catchDY
+                && S.ball.pos.y - (e->y + (FOOT + T->rise)) > -T->catchDY) {
                 give_ball(r);
                 held_place();
                 return;
@@ -2290,25 +2314,27 @@ static void make_court(void) {
         f32 s = h == 0 ? 1.0f : -1.0f, rx = s * G64HP_RIM_X, bx = s * G64HP_BOARD_X;
         /* The post outside the court, its arm to the board, and the board: white with an edge in the color of the
            team that attacks it. */
-        box(v, &n, s * G64HP_POST_X - 4.0f, 0.0f, G64HP_RIM_Z - 4.0f, s * G64HP_POST_X + 4.0f, G64HP_POST_TOP,
+        courtHoop[h][0] = n;
+        box(v, &n, s * G64HP_POST_X - 4.0f, 0.0f, G64HP_RIM_Z - 4.0f, s * G64HP_POST_X + 4.0f, G64HP_POST_TOP0,
             G64HP_RIM_Z + 4.0f, 0x9A9AA0, 0x6A6A70);
+        courtHoop[h][1] = n;
         box(v, &n, s < 0 ? s * G64HP_POST_X : bx + 2.0f, 76.0f, G64HP_RIM_Z - 2.0f, s < 0 ? bx - 2.0f : s * G64HP_POST_X,
             80.0f, G64HP_RIM_Z + 2.0f, 0x9A9AA0, 0x6A6A70);
-        box(v, &n, s < 0 ? bx - 2.0f : bx, G64HP_BOARD_Y0, G64HP_BOARD_Z0, s < 0 ? bx : bx + 2.0f, G64HP_BOARD_Y1,
-            G64HP_BOARD_Z1, 0xF8F8F8, 0xD8D8D8);
+        box(v, &n, s < 0 ? bx - 2.0f : bx, G64HP_BOARD_BASE0, G64HP_BOARD_Z0, s < 0 ? bx : bx + 2.0f,
+            G64HP_BOARD_BASE1, G64HP_BOARD_Z1, 0xF8F8F8, 0xD8D8D8);
         {
             f32 fx = bx - s * 0.6f, e = 3.0f;
-            f32 zs[2] = {G64HP_BOARD_Z0, G64HP_BOARD_Z1}, ys[2] = {G64HP_BOARD_Y0, G64HP_BOARD_Y1};
+            f32 zs[2] = {G64HP_BOARD_Z0, G64HP_BOARD_Z1}, ys[2] = {G64HP_BOARD_BASE0, G64HP_BOARD_BASE1};
             for (i = 0; i < 2; i++) {
                 c[0] = fx, c[1] = ys[i] - (i ? e : 0.0f), c[2] = G64HP_BOARD_Z0;
                 c[3] = fx, c[4] = ys[i] - (i ? e : 0.0f), c[5] = G64HP_BOARD_Z1;
                 c[6] = fx, c[7] = ys[i] + (i ? 0.0f : e), c[8] = G64HP_BOARD_Z1;
                 c[9] = fx, c[10] = ys[i] + (i ? 0.0f : e), c[11] = G64HP_BOARD_Z0;
                 quad(v, &n, c, teamColor[h]);
-                c[0] = fx, c[1] = G64HP_BOARD_Y0, c[2] = zs[i] - (i ? e : 0.0f);
-                c[3] = fx, c[4] = G64HP_BOARD_Y0, c[5] = zs[i] + (i ? 0.0f : e);
-                c[6] = fx, c[7] = G64HP_BOARD_Y1, c[8] = zs[i] + (i ? 0.0f : e);
-                c[9] = fx, c[10] = G64HP_BOARD_Y1, c[11] = zs[i] - (i ? e : 0.0f);
+                c[0] = fx, c[1] = G64HP_BOARD_BASE0, c[2] = zs[i] - (i ? e : 0.0f);
+                c[3] = fx, c[4] = G64HP_BOARD_BASE0, c[5] = zs[i] + (i ? 0.0f : e);
+                c[6] = fx, c[7] = G64HP_BOARD_BASE1, c[8] = zs[i] + (i ? 0.0f : e);
+                c[9] = fx, c[10] = G64HP_BOARD_BASE1, c[11] = zs[i] - (i ? e : 0.0f);
                 quad(v, &n, c, teamColor[h]);
             }
             /* The small square over the rim. */
@@ -2320,7 +2346,7 @@ static void make_court(void) {
         for (i = 0; i < 16; i++) {
             f32 a0 = 6.2831853f * (f32)i / 16.0f, a1 = 6.2831853f * (f32)(i + 1) / 16.0f;
             f32 c0 = port_cosf(a0), s0 = port_sinf(a0), c1 = port_cosf(a1), s1 = port_sinf(a1);
-            f32 ri = G64HP_RIM_R - 0.5f, ro = G64HP_RIM_R + 2.5f, y = G64HP_RIM_Y;
+            f32 ri = G64HP_RIM_R - 0.5f, ro = G64HP_RIM_R + 2.5f, y = G64HP_RIM_Y0;
             c[0] = rx + c0 * ri, c[1] = y, c[2] = G64HP_RIM_Z + s0 * ri;
             c[3] = rx + c1 * ri, c[4] = y, c[5] = G64HP_RIM_Z + s1 * ri;
             c[6] = rx + c1 * ro, c[7] = y, c[8] = G64HP_RIM_Z + s1 * ro;
@@ -2340,6 +2366,7 @@ static void make_court(void) {
                 quad(v, &n, c, 0xF0F0F0);
             }
         }
+        courtHoop[h][2] = n;
     }
     courtOpaque = n;
     /* The keys in their team's color, toward the floor's; then the lines. */
@@ -2844,7 +2871,7 @@ static s32 sim_thief(void) {
         if (dx < 110.0f && dx > -110.0f && dz < 45.0f && dz > -45.0f)
             inKey = 1;
     }
-    if ((!inKey && !longPass) || S.ball.pos.y >= 30.0f)
+    if ((!inKey && !longPass) || S.ball.pos.y >= 30.0f + T->rise)
         return -1;
     for (k = 0; k < ENTS; k++) {
         Ent *e = &S.ent[k];
@@ -2853,7 +2880,7 @@ static s32 sim_thief(void) {
             continue;
         if (g64hp_dist_xz(ent_pos(e), S.ball.pos) >= STEAL_PASS_R * reach(e))
             continue;
-        dy = S.ball.pos.y - (e->y + FOOT);
+        dy = S.ball.pos.y - (e->y + (FOOT + T->rise));
         if (dy >= STEAL_PASS_DY || dy <= -STEAL_PASS_DY)
             continue;
         if (is_bot(k) ? e->fx * (S.ball.pos.x - e->x) + e->fz * (S.ball.pos.z - e->z) <= 0.0f : S.sim[k].handsUp == 0)
@@ -3745,7 +3772,7 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
     /* The phase. */
     if (S.phase == G64_HOOPS_TIPOFF && S.state == BS_DEAD) {
         if (--S.phaseTimer <= 0) {
-            S.ball.pos = V(0.0f, 40.0f, G64HP_CENTER_Z);
+            S.ball.pos = V(0.0f, 40.0f + T->rise, G64HP_CENTER_Z);
             make_loose(0.0f, 9.0f, 0.0f);
             S.lastTouch = NOBODY;
         }
@@ -4261,7 +4288,25 @@ void G64HoopsDraw(void) {
     /* The court. */
     draw_mode(0, 0);
     push_matrix(0.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0.25f, 0.0f);
-    draw_quads(v, 0, courtOpaque);
+    if (T->rise == 0.0f) {
+        draw_quads(v, 0, courtOpaque);
+    } else {
+        /* The sim's higher hoops: the posts grow from the floor, and the rest of each hoop goes up by the rise. */
+        s32 h, from = 0;
+        for (h = 0; h < 2; h++) {
+            draw_quads(v, from, courtHoop[h][0]);
+            pop_matrix();
+            push_matrix(0.0f, 0.0f, 0.0f, 0.25f, 0.25f * (G64HP_POST_TOP0 + T->rise) / G64HP_POST_TOP0, 0.25f, 0.0f);
+            draw_quads(v, courtHoop[h][0], courtHoop[h][1]);
+            pop_matrix();
+            push_matrix(0.0f, T->rise, 0.0f, 0.25f, 0.25f, 0.25f, 0.0f);
+            draw_quads(v, courtHoop[h][1], courtHoop[h][2]);
+            pop_matrix();
+            push_matrix(0.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0.25f, 0.0f);
+            from = courtHoop[h][2];
+        }
+        draw_quads(v, from, courtOpaque);
+    }
     draw_mode(1, 0);
     draw_quads(v, courtOpaque, courtQuads);
     pop_matrix();
@@ -4364,7 +4409,7 @@ void G64HoopsDraw(void) {
         /* The sim draws no meter: only the release's flash, a small square. */
         if (!T->meterDrawn) {
             if (e->flash)
-                flat_quad(sh, x - 1.0f, y + 30.0f, z, 8.0f, 8.0f, e->flashGood ? 0xFFFFFF : 0x808080);
+                flat_quad(sh, x - 1.0f, y + 30.0f + T->markLift, z, 8.0f, 8.0f, e->flashGood ? 0xFFFFFF : 0x808080);
             continue;
         }
         m = e->meterOn ? (f32)(e->meter > 16 ? 16 : e->meter) / 16.0f : 1.0f;

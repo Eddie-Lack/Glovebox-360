@@ -849,9 +849,11 @@ below.
 - Shots go in less often than in **Basketball**. The chance falls with the distance, with a defender close by and with a
   shot on the run. A release at the top of the jump raises it. A miss bounces farther from a longer shot. Off the rim
   or the board a miss keeps about two thirds of its speed along the floor.
-- The gloves' arms and legs are drawn longer, and the arms reach a quarter farther: steals, blocks, catches and
-  rebounds. Drawing is the same on every machine's view, and the game's state is the same everywhere. A glove in a
-  chosen model keeps its own shape, but its reach is longer too.
+- The gloves' legs are drawn 2.7 times as long and their arms 2.9 times as long. The arms reach two fifths farther:
+  steals, blocks, catches and rebounds. Drawing is the same on every machine's view, and the game's state is the same
+  everywhere. A glove in a chosen model keeps its own shape, but its reach is longer too.
+- The hoops stand 14 higher than in **Basketball**: the rim is at 70, not 56. The gloves stand taller by about as
+  much. The ball is held, passed, caught, picked up and rebounded higher too, and blocks and dunks reach higher.
 - A steal succeeds less often than in **Basketball**, and never from behind the ball handler. A try from behind can
   still be a reach-in.
 - A pass to a player goes to where the player stands. A pass to a bot leads it.

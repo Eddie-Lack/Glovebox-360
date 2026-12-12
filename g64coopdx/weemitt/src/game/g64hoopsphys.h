@@ -21,7 +21,16 @@
 #define G64HP_COURT_Z0 1130.0f
 #define G64HP_COURT_Z1 1470.0f
 #define G64HP_RIM_X 282.0f /* rim centers at x = +-282 */
-#define G64HP_RIM_Y 56.0f
+/* The hoops' rise. The rim's height (G64HP_RIM_Y), the board's (G64HP_BOARD_Y0 and G64HP_BOARD_Y1) and the layup's
+   (G64HP_LAYUP_Y) are their base heights plus G64HP_RISE. The base heights (the _0 and _BASE names) are the arcade's.
+   The court is built at them, and the post (G64HP_POST_TOP0) has no risen height: a draw stretches it (g64hoops.c).
+   G64HP_RISE is 0 unless the file that includes this one defines it first. The game defines it as the variant's
+   rise (g64hoops.c): the Basketball Sim's hoops stand higher than the arcade's. */
+#ifndef G64HP_RISE
+#define G64HP_RISE 0.0f
+#endif
+#define G64HP_RIM_Y0 56.0f
+#define G64HP_RIM_Y (G64HP_RIM_Y0 + G64HP_RISE)
 #define G64HP_RIM_Z 1300.0f
 #define G64HP_RIM_R 14.0f    /* the rim's inner radius */
 #define G64HP_RIM_TUBE 1.5f  /* the rim tube's radius */
@@ -29,10 +38,12 @@
 #define G64HP_BOARD_DEPTH 2.0f
 #define G64HP_BOARD_Z0 1270.0f
 #define G64HP_BOARD_Z1 1330.0f
-#define G64HP_BOARD_Y0 48.0f
-#define G64HP_BOARD_Y1 88.0f
+#define G64HP_BOARD_BASE0 48.0f
+#define G64HP_BOARD_BASE1 88.0f
+#define G64HP_BOARD_Y0 (G64HP_BOARD_BASE0 + G64HP_RISE)
+#define G64HP_BOARD_Y1 (G64HP_BOARD_BASE1 + G64HP_RISE)
 #define G64HP_POST_X 336.0f
-#define G64HP_POST_TOP 92.0f
+#define G64HP_POST_TOP0 92.0f
 #define G64HP_THREE_R 150.0f      /* the three-point arc's radius around the rim center, in x and z */
 #define G64HP_THREE_CORNER 140.0f /* the straight corner lines at z = 1300 +- 140 */
 #define G64HP_KEY_LEN 110.0f      /* the key runs from the baseline 110 into the court */
@@ -491,7 +502,7 @@ static inline G64HPVec g64hp_board_target(G64HPVec from, int hoop, float side) {
    starts below G64HP_LAYUP_Y rises into the rim from below. A layup or a jump shot there leaves the glove at its
    jump's top. */
 #define G64HP_LAYUP_R 32.0f
-#define G64HP_LAYUP_Y 60.0f
+#define G64HP_LAYUP_Y (60.0f + G64HP_RISE)
 
 /* The height a shot from (x, z) at the hoop should start at, from the holder's ball height y. */
 static inline float g64hp_release_y(G64HPVec from, int hoop, float y) {
