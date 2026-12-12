@@ -32,33 +32,16 @@ PORT_C_BEGIN
 extern s16 farPlaneDist;
 extern Quat zeroQuat;
 
-/* g64coopdx: the basketball sim's longer and thicker arms and legs and bigger hands (g64hoops.c, G64HoopsLimbs).
-   DrawActor sets the lengths, widths and the hands' size for a glove of the sim in a view draw, and sets them back to 1
-   after it. They are 1 in every other draw: a draw with them at 1 runs as before. limbLift raises the glove's body by
-   the legs' extra length at the current pose: the feet stay where they are with legs of length 1. */
+/* g64coopdx: the basketball sim's longer arms and legs (g64hoops.c, G64HoopsLimbs). DrawActor sets the lengths for a
+   glove of the sim in a view draw, and sets them back to 1 after it. They are 1 in every other draw: a draw with
+   them at 1 runs as before. limbLift raises the glove's body by the legs' extra length at the current pose: the feet
+   stay where they are with legs of length 1. */
 static f32 limbLeg = 1.0f;
 static f32 limbArm = 1.0f;
 static f32 limbHand = 1.0f;
 static f32 limbLift = 0.0f;
-/* The legs' and arms' widths: every piece of a leg or an arm is this many times as thick across its bone. A hand is
-   limbHandW times its size along all three axes. */
-static f32 limbLegW = 1.0f;
-static f32 limbArmW = 1.0f;
-static f32 limbHandW = 1.0f;
-/* Thick legs at the model's hips would touch. Each hip moves out from the body's middle: its side offset is
-   1 + LIMB_HIP * (limbLegW - 1) times the model's. */
-#define LIMB_HIP 0.9f
-/* Thick arms would cover the body's sides. Each shoulder moves out the same way, by LIMB_SHOULDER * (limbArmW - 1). */
-#define LIMB_SHOULDER 0.3f
-/* A shin's foot points along this axis of the shin's frame. Along it a thick leg's shin and its filler are
-   1 + LIMB_FOOT * (limbLegW - 1) times as thick: the full width would make the foot that much longer too. */
-#define LIMB_FOOT_AXIS 2
-#define LIMB_FOOT 0.4f
-/* The long limbs' stretched parts are LIMB_THIN times as thick across as a limb of width 1. A thick limb's stretched
-   parts are LIMB_THIN_STEP less than its width: the step at their ends stays the size it has at width 1. Copies at
-   their own length cover their ends (below). */
+/* The long limbs' stretched parts are this thick across: copies at their own size cover their ends (below). */
 #define LIMB_THIN 0.86f
-#define LIMB_THIN_STEP (1.0f - LIMB_THIN)
 /* The last thigh drawn: its shin, drawn next, fills the long leg with the thigh's mesh. */
 static Object *limbThigh;
 /* A long leg's line from the hip to the foot points at most this far from straight down under the glove (the angle's
@@ -811,10 +794,8 @@ void DrawActor(Actor *ptr) {
             actorScale.y *= hoopsSize;
             actorScale.z *= hoopsSize;
         }
-        /* g64coopdx: the basketball sim's gloves with longer and thicker arms and legs and bigger hands, in a view draw
-           only (g64hoops.c). */
-        if (model == NULL && ptr->inst->obj != NULL &&
-            G64HoopsLimbs(ptr, &limbLeg, &limbArm, &limbHand, &limbLegW, &limbArmW, &limbHandW)) {
+        /* g64coopdx: the basketball sim's gloves with longer arms and legs, in a view draw only (g64hoops.c). */
+        if (model == NULL && ptr->inst->obj != NULL && G64HoopsLimbs(ptr, &limbLeg, &limbArm, &limbHand)) {
             limbLift = limb_lift(ptr->inst->obj, animTime);
             limbThigh = NULL;
         }
@@ -840,7 +821,6 @@ void DrawActor(Actor *ptr) {
             TransformAndDrawObject(ptr->inst->obj, animTime, 0, 0);
         }
         limbLeg = limbArm = limbHand = 1.0f;
-        limbLegW = limbArmW = limbHandW = 1.0f;
         limbLift = 0.0f;
         limbThigh = NULL;
         limbThighObj[0] = limbThighObj[1] = NULL;
@@ -1087,25 +1067,18 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
                                    &obj->rotKeys[0].q);
             }
         }
-        /* g64coopdx: the basketball sim's longer and thicker limbs (above): the body goes up, the hips and shoulders
-           go apart, and the knees and hands go out. */
-        s32 limb = limbLeg != 1.0f || limbArm != 1.0f || limbHand != 1.0f || limbLegW != 1.0f || limbArmW != 1.0f ||
-                           limbHandW != 1.0f
-                       ? limb_kind(obj)
-                       : 0;
+        /* g64coopdx: the basketball sim's longer limbs (above): the body goes up, and the knees and hands go out. */
+        s32 limb = limbLeg != 1.0f || limbArm != 1.0f ? limb_kind(obj) : 0;
         if (limb == 1) {
             YTranslateAmount += limbLift;
         } else if (limb == 2) {
-            /* The thigh's turn as limb_lift held it, and the hip moved out for a thick leg. */
+            /* The thigh's turn as limb_lift held it. */
             s32 n, r, c;
-            XTranslateAmount *= 1.0f + LIMB_HIP * (limbLegW - 1.0f);
             for (n = 0; n < 2; n++)
                 if (limbThighObj[n] == obj)
                     for (r = 0; r < 3; r++)
                         for (c = 0; c < 3; c++)
                             rotmat[r][c] = limbThighRot[n][r][c];
-        } else if (limb == 4) {
-            XTranslateAmount *= 1.0f + LIMB_SHOULDER * (limbArmW - 1.0f);
         } else if (limb == 3) {
             XTranslateAmount *= limbLeg;
             YTranslateAmount *= limbLeg;
@@ -1125,21 +1098,15 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
         PushMatrix(rotmat);
         guScaleF(scalemat, XScaleAmount * actorScale.x, YScaleAmount * actorScale.y, ZScaleAmount * actorScale.z);
         if (limb >= 2) {
-            /* The part's mesh stretched along its bone d to `along` times its length, and to ax times its width
-               across it: v * (diag(ax) + (along - ax) d d^T) * diag(scale), with ax the same on every axis but a
-               shin's foot axis. A shin's d is its frame's -y. Every piece of a leg or an arm is w times as thick,
-               less LIMB_THIN_STEP for a stretched part. A hand is w times its size along all three axes. */
+            /* The part's mesh stretched along its bone d: v * (I + k d d^T) * diag(scale). */
             f32 d[3], diag[3] = {scalemat[0][0], scalemat[1][1], scalemat[2][2]};
             f32 k = (limb <= 3 ? limbLeg : limb == 4 ? limbArm : limbHand) - 1.0f;
-            f32 w = limb <= 3 ? limbLegW : limb == 4 ? limbArmW : limbHandW;
-            f32 foot = 1.0f + LIMB_FOOT * (w - 1.0f);
-            f32 across = w, along, ax[3];
+            f32 p = 1.0f;
             s32 r, c;
             limb_dir(obj, limb, d);
             if (limb <= 4 && k > 0.0f && obj->displayList != NULL) {
                 /* A long thigh, shin or arm. Stretched whole, its round ends and the foot turn into spikes. So copies
-                   at its own length (and w times as thick) make its ends, and a thinner stretched part (w less
-                   LIMB_THIN_STEP across) joins them:
+                   at its own size make its ends, and a thinner stretched part (LIMB_THIN across) joins them:
                    - a thigh: a copy at the knee; the thin thigh from the hip.
                    - an arm: copies at the shoulder and at the wrist; the thin arm between them.
                    - a shin: the shin and its foot at the leg's end; between the knee and it, its thigh's mesh turned
@@ -1152,10 +1119,8 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
                     s2 = tl > 0.0f ? k * len / tl : 1.0f;
                     limb_turn(dt, d, turn);
                     for (r = 0; r < 3; r++)
-                        ax[r] = r == LIMB_FOOT_AXIS ? foot - LIMB_THIN_STEP : w - LIMB_THIN_STEP;
-                    for (r = 0; r < 3; r++)
                         for (c = 0; c < 3; c++)
-                            st[r][c] = ((r == c ? ax[r] : 0.0f) + (s2 - ax[r]) * d[r] * d[c]) * diag[c];
+                            st[r][c] = ((r == c ? LIMB_THIN : 0.0f) + (s2 - LIMB_THIN) * d[r] * d[c]) * diag[c];
                     for (r = 0; r < 3; r++)
                         for (c = 0; c < 3; c++)
                             limbM[r][c] = turn[r][0] * st[0][c] + turn[r][1] * st[1][c] + turn[r][2] * st[2][c];
@@ -1170,10 +1135,10 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
                 } else if (limb != 3) {
                     /* The thin part reaches halfway to the far copy, which overlaps it: k + 1 long, its round end
                        would stick out past the copy. */
-                    across = w - LIMB_THIN_STEP;
+                    p = LIMB_THIN;
                     for (r = 0; r < 3; r++) {
                         for (c = 0; c < 3; c++)
-                            limbM[r][c] = ((r == c ? w : 0.0f) + (1.0f - w) * d[r] * d[c]) * diag[c];
+                            limbM[r][c] = r == c ? diag[c] : 0.0f;
                         limbAt[0][r] = k * len * d[r] * diag[r];
                         limbAt[1][r] = 0.0f;
                     }
@@ -1184,12 +1149,9 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
                 if (limb == 2)
                     limbThigh = obj;
             }
-            along = limb == 5 ? (k + 1.0f) * w : k + 1.0f;
-            for (r = 0; r < 3; r++)
-                ax[r] = limb == 3 && r == LIMB_FOOT_AXIS ? foot : across;
             for (r = 0; r < 3; r++)
                 for (c = 0; c < 3; c++)
-                    scalemat[r][c] = ((r == c ? ax[r] : 0.0f) + (along - ax[r]) * d[r] * d[c]) * diag[c];
+                    scalemat[r][c] = ((r == c ? p : 0.0f) + (p == 1.0f ? k : k + 1.0f - p) * d[r] * d[c]) * diag[c];
         }
         PushMatrix(scalemat);
     }

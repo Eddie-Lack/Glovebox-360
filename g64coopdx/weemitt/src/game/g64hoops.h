@@ -45,7 +45,7 @@ enum { G64_HOOPS_FIRE = 1, G64_HOOPS_SPEED, G64_HOOPS_BIG, G64_HOOPS_MAGNET, G64
    difficulty is 1 (easy) to 3 (hard). New values start with the next game; during a tip-off they apply at once. */
 void G64SetHoops(s32 on, s32 teamSize, s32 minutes, s32 difficulty, s32 powerups);
 /* The variant: style 0 is the arcade game, 1 the sim (four quarters of minutes each, a shot clock of 20 seconds,
-   inbound passes, out of bounds, longer and thicker arms and legs, no power-ups). fouls turns the sim's fouls and free throws on.
+   inbound passes, out of bounds, longer arms and legs, no power-ups). fouls turns the sim's fouls and free throws on.
    game.hoops calls it after G64SetHoops on every call. A new variant starts with the next game. */
 void G64SetHoopsStyle(s32 style, s32 fouls);
 /* The variant while the mode runs, else 0. */
@@ -54,9 +54,8 @@ s32 G64HoopsStyle(void);
 s32 G64HoopsPeriod(void);
 /* A team's fouls in this period (the sim). */
 s32 G64HoopsFouls(s32 team);
-/* The view draw's arm and leg lengths and widths and the hands' size for a glove: 1 with the factors for a glove of
-   the sim, else 0 (object.c). */
-s32 G64HoopsLimbs(struct Actor *a, f32 *leg, f32 *arm, f32 *hand, f32 *legW, f32 *armW, f32 *handW);
+/* The view draw's arm and leg lengths for a glove: 1 with the factors for a glove of the sim, else 0 (object.c). */
+s32 G64HoopsLimbs(struct Actor *a, f32 *leg, f32 *arm, f32 *hand);
 s32 G64HoopsScore(s32 team);
 /* Frames left in the game, and on the shot clock. */
 s32 G64HoopsClock(void);

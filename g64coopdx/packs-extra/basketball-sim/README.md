@@ -1,8 +1,8 @@
 # Basketball Sim
 
 A game mode for g64coopdx, in the extra packs: a pack of a script alone. It is the match of
-[Basketball](../basketball/README.md) in its sim style. Gloves with longer, thicker arms and legs play four quarters with
-a shot clock, inbound passes, out of bounds, fouls and free throws. There are no power-ups.
+[Basketball](../basketball/README.md) in its sim style. Gloves with longer arms and legs play four quarters with a shot
+clock, inbound passes, out of bounds, fouls and free throws. There are no power-ups.
 [playing-online.md](../../docs/playing-online.md#basketball-sim) says how it plays.
 
 | File | What |
