@@ -35,6 +35,17 @@ The repository holds two programs:
 - Do not end sentences with a purpose clause that explains why the preceding detail matters. State the fact and stop.
 - No `Co-Authored-By` lines and no session links in commits, pull requests or files.
 
+## Archipelago
+
+g64coopdx gets an Archipelago mode in Single Player. Archipelago is a multiworld randomizer (archipelago.gg). The
+design is [g64coopdx/docs/archipelago.md](g64coopdx/docs/archipelago.md).
+
+- **Do not use the other Glover world.** An Archipelago world for Glover already exists, and its developer has asked
+  for no AI involvement. Do not read, search for, fetch, quote or reuse that project in any form: its APWorld, its
+  client, its docs, its item or location lists, or its repository. Do not contact its developer. Build from
+  Archipelago's own public documentation and code (MIT), gloveworld, the game's code in `g64coopdx/weemitt/`, and
+  tests in the game. Other games' APWorlds may be studied for design only. Write your own code.
+
 ## Builds for playtesting
 
 `.github/workflows/forge.yml` builds the online program with the Forge for Windows and Linux on every push. A run
