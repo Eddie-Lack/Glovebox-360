@@ -477,6 +477,19 @@ static void entrances_case(void) {
         step(1);
     }
     check(G64ApLevel() == WAYROOM && G64ApWorld() == 3, "the Atlantis portal leads to the Pirates wayroom");
+    step(100);
+    ExitLevel(13, 1, 1);
+    hub = next_level();
+    step(100);
+    {
+        float px, py, pz, ax, ay, az, bx, by, bz, da, db;
+        G64PlayerPosition(0, &px, &py, &pz);
+        G64ApExitPlace(6, &ax, &ay, &az);
+        G64ApExitPlace(8, &bx, &by, &bz);
+        da = (px - ax) * (px - ax) + (pz - az) * (pz - az);
+        db = (px - bx) * (px - bx) + (pz - bz) * (pz - bz);
+        check(hub >= 0 && hub <= 7 && da < db, "back from the Pirates wayroom, the glove stands at the Atlantis portal");
+    }
 
     /* Atlantis's level 1 door leads to Carnival 3, whose end leads to Prehistoric 1. The bonus's door leads to
        Carnival's bonus, which ends in the Atlantis wayroom. */
