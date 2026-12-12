@@ -1758,8 +1758,15 @@ static ImFont *ballFont;
 static void draw_ap_notice() {
     char text[80];
     float alpha;
+    static char logged[80];
     if (!g64_launcher_ap() || !ap_client_notice(text, (int)sizeof text, &alpha)) {
         return;
+    }
+    /* The log names each notice once (tests). */
+    if (strcmp(text, logged) != 0) {
+        snprintf(logged, sizeof logged, "%s", text);
+        printf("archipelago notice: %s\n", text);
+        fflush(stdout);
     }
     ImVec2 size = ImGui::GetIO().DisplaySize;
     ImDrawList *list = ImGui::GetForegroundDrawList();
@@ -3184,8 +3191,10 @@ void menu_draw(SDL_Window *window) {
     if (!forge) {
         forgeShown = forgeTyping = false;
     }
+    /* An Archipelago run's notice draws over solo's picture too (draw_ap_notice). */
+    bool apNotice = g64_launcher_ap() && ap_client_notice_waiting();
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
-        && !studio_paused() && !tags && !ballTexts && !forge) {
+        && !studio_paused() && !tags && !ballTexts && !forge && !apNotice) {
         return;
     }
 #else

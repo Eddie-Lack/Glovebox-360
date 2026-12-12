@@ -288,6 +288,10 @@ static void queue_notices(void) {
     }
 }
 
+int ap_client_notice_waiting(void) {
+    return c.noticeCount > 0;
+}
+
 int ap_client_notice(char *out, int size, float *alpha) {
     double now = now_seconds(), t;
     while (c.noticeCount > 0) {

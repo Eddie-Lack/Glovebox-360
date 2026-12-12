@@ -44,6 +44,8 @@ const char *ap_client_game_save(void);
    for 4 seconds, in the order the items came. Writes it into out and its opacity, 0 to 1, into alpha (it fades in
    and out). Returns 0 when there is none. */
 int ap_client_notice(char *out, int size, float *alpha);
+/* 1 when a notice waits or shows. */
+int ap_client_notice_waiting(void);
 /* Writes the save and closes the connection. The game's mode goes off. */
 void ap_client_end(void);
 
