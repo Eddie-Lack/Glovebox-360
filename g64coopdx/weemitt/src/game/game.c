@@ -14,6 +14,7 @@ PORT_C_BEGIN
 #include "ident.h"
 #include "game.h"
 #include "g64players.h"
+#include "g64ap.h"
 #include "overlay.h"
 #include "jalloc.h"
 #include "save.h"
@@ -1462,7 +1463,8 @@ void StartNewLevel(s32 num) {
     if (saveSlot[slot].difficultyLevel == DIFFICULTY_EASY) {
         cheatActivated |= 1;
     }
-    if (saveSlot[slot].difficultyLevel == DIFFICULTY_EASY || saveSlot[slot].hubLevel == 7) {
+    /* g64coopdx: the Archipelago mode's garib locate spell (g64ap.c). */
+    if (saveSlot[slot].difficultyLevel == DIFFICULTY_EASY || saveSlot[slot].hubLevel == 7 || G64ApSpell()) {
         locateGaribsAllowed = 1;
     } else {
         locateGaribsAllowed = 0;
@@ -1510,11 +1512,13 @@ void StartNewLevel(s32 num) {
     handControl.idleTime = 0;
     player.spell = 15;
     LoadLevel(num);
+    /* g64coopdx: the Archipelago mode numbers the level's garibs, and may hold the wayroom's doors (g64ap.c). */
+    G64ApLevelLoaded();
     if (num == 42) {
         for (i = 1; i < 4; i++) {
-            if ((cheatActivated & 0x2000000) ||
+            if (G64ApDoorOpen(i, (cheatActivated & 0x2000000) ||
                 ((saveSlot[currentSaveSlot].levels >> ((gameInfo.world - 1) * 5 + i - 1)) & 1) ||
-                ((saveSlot[currentSaveSlot].levels >> ((gameInfo.world - 1) * 5 + i)) & 1)) {
+                ((saveSlot[currentSaveSlot].levels >> ((gameInfo.world - 1) * 5 + i)) & 1))) {
                 TagToFirstPlatform(i)->actor.pos.y = -5000.0f;
             }
         }
@@ -2362,7 +2366,8 @@ void CheckForExits(void) {
                 gameInfo.level++;
                 break;
             case WORLD_EXIT:
-                if (!((saveSlot[currentSaveSlot].levels >> levelInfo[gameInfo.level].bit) & 1)) {
+                /* g64coopdx: in the Archipelago mode, crystals are items (g64ap.c). */
+                if (!((saveSlot[currentSaveSlot].levels >> levelInfo[gameInfo.level].bit) & 1) && !G64ApOn()) {
                     saveSlot[currentSaveSlot].hubTarget++;
                 }
                 gameInfo.worldComplete[gameInfo.world] = 1;
@@ -2398,7 +2403,7 @@ void CheckForExits(void) {
                 gameInfo.prevLevel = gameInfo.level;
                 gameInfo.level = CAVE;
                 gameInfo.prevWorld = 0;
-                if (saveSlot[currentSaveSlot].hubTarget == 0) {
+                if (saveSlot[currentSaveSlot].hubTarget == 0 && !G64ApOn()) {
                     saveSlot[currentSaveSlot].hubTarget = 1;
                 }
                 if (ball.link != &hand && !ballStatic) {
@@ -2591,7 +2596,11 @@ void CheckForExit(Platform *platform) {
         position.y = platform->actor.pos.y + 4.0f;
         AddPuff(&position, &velocity, 1.0f);
     }
-    if (ballStatic == 0 && gameInfo.world == HUB && gameInfo.level != CAVE && gameInfo.level != ACOURSE
+    /* g64coopdx: in the Archipelago mode, a world's key opens its portal, and the wait for a crystal is off. */
+    if (gameInfo.world == HUB && G64ApPortalShut(platform->exitType)) {
+        return;
+    }
+    if (ballStatic == 0 && gameInfo.world == HUB && gameInfo.level != CAVE && gameInfo.level != ACOURSE && !G64ApOn()
         && saveSlot[currentSaveSlot].hubTarget != saveSlot[currentSaveSlot].hubLevel && platform->exitType != 12 && platform->exitType != 21
         /* g64coopdx: the list has the 7 worlds, for the exit types 5 to 11. */
         && platform->exitType >= 5 && platform->exitType <= 11 && gameInfo.worldComplete[platform->exitType - 5] == 0) {

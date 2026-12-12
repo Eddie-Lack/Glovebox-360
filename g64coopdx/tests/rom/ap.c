@@ -1,0 +1,329 @@
+/* The Archipelago mode's game side (weemitt's g64ap.c, docs/archipelago.md), with the ROM. Each case starts a level
+ * from the state right after power-on.
+ *   counts:  every level with garibs has the count the APWorld holds (archipelago/glover_pc/data.py), the level
+ *            file's garibs and the enemies' garibs add up to it, and the file's garibs get the numbers 0 to n-1.
+ *   garib:   a garib taken with Garibsanity on is a location in its level.
+ *   portals: without its key, the Atlantis portal in the hub doesn't take the glove out; with the key, it does.
+ *   doors:   with door keys, a done level 1 doesn't open level 2's door; the door's key does. With the mode off,
+ *            the game's own rule opens it.
+ *   crystals: the save's crystal count follows the crystals received.
+ *   events:  level bits in the save become locations; a boss level's garib bit does not.
+ *   items:   an extra life and a frog trap act in the level.
+ *   deathlink: a death from DeathLink takes a life and is not sent back; a death in the level is sent.
+ *   off:     with the mode off, no portal is shut and no event comes.
+ * It prints one line per check: make ap runs it on Linux and under Wine and compares the outputs.
+ *
+ * Usage: ap ROM. Without a ROM file it prints that it was skipped and exits with 0. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../weemitt/bruteforce/engine/engine.h"
+
+typedef struct {
+    unsigned levels, allGaribs;
+    unsigned char hubTarget, hubLevel, worldComplete, raisedBit;
+} G64Save;
+typedef struct {
+    int kind, value;
+} G64ApEvent;
+typedef struct {
+    int doorKeys, garibsanity, crystalsNeeded;
+} G64ApMode;
+typedef struct {
+    unsigned worldKeys, doorKeys;
+    int crystals, locateSpell;
+} G64ApItems;
+
+void G64SetStartRecord(int world, const G64Save *s);
+void G64PlacePlayer(int p, float x, float y, float z);
+int G64GaribPlace(int k, float *x, float *y, float *z);
+int G64PlayerPowerup(int p, int type);
+int G64KillPlayer(int who);
+void port_game_start_level(int level);
+void G64ApSetMode(const G64ApMode *mode);
+void G64ApSetItems(const G64ApItems *items);
+int G64ApGive(int kind);
+int G64ApTakeEvent(G64ApEvent *out);
+int G64ApLevelBit(int level);
+int G64ApGaribsInLevel(void);
+int G64ApGaribsMade(void);
+int G64ApEnemyGaribs(void);
+int G64ApExitPlace(int exitType, float *x, float *y, float *z);
+int G64ApDoorSunk(int tag);
+int G64ApLives(void);
+int G64ApHubTarget(void);
+int G64ApLevel(void);
+int G64ApNumberAll(unsigned *seen, int words);
+
+#define EVENT_LOCATION 1
+#define EVENT_DEATH 2
+#define GIVE_LIFE 1
+#define GIVE_FROG 3
+#define GIVE_DEATH 5
+#define FROGGY 2
+#define WAYROOM 42
+
+/* The APWorld's GARIB_COUNTS, by level bit. 0 for the bosses. */
+static const int counts[30] = {50, 60, 80, 0, 25, 65, 80, 80, 0, 20, 70, 60, 80, 0, 50,
+                               80, 80, 80, 0, 60, 60, 60, 70, 0, 56, 50, 50, 80, 0, 50};
+
+static Engine *engine;
+static void *boot;
+static int failed;
+
+static void check(int ok, const char *what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    failed |= !ok;
+}
+
+static void step(unsigned frames) {
+    EngineInput in;
+    unsigned f;
+    for (f = 0; f < frames; f++) {
+        memset(&in, 0, sizeof in);
+        /* A presses close the tips. */
+        in.buttons = f % 30 == 0 ? 0x8000 : 0;
+        engine_step(engine, &in);
+    }
+}
+
+/* A level with the mode on (or off for a NULL mode), these items and this start record. */
+static void start(int level, const G64ApMode *mode, const G64ApItems *items, int world, const G64Save *save) {
+    G64ApEvent e;
+    engine_load(engine, boot);
+    G64ApSetMode(mode);
+    if (mode && items)
+        G64ApSetItems(items);
+    if (save)
+        G64SetStartRecord(world, save);
+    port_game_start_level(level);
+    step(5);
+    while (G64ApTakeEvent(&e)) {
+    }
+}
+
+/* Takes the events, and counts those of a kind and value. */
+static int events(int kind, int value, int *other) {
+    G64ApEvent e;
+    int n = 0;
+    *other = 0;
+    while (G64ApTakeEvent(&e)) {
+        if (e.kind == kind && e.value == value)
+            n++;
+        else
+            (*other)++;
+    }
+    return n;
+}
+
+static void counts_case(void) {
+    G64ApMode mode = {0, 1, 7};
+    int level, bad = 0, levels = 0;
+    char what[200];
+    for (level = 10; level <= 41; level++) {
+        int bit = G64ApLevelBit(level), total, made, enemy, numbered, k;
+        unsigned seen[4];
+        if (bit < 0 || bit % 5 == 3)
+            continue;
+        start(level, &mode, NULL, 0, NULL);
+        total = G64ApGaribsInLevel();
+        made = G64ApGaribsMade();
+        enemy = G64ApEnemyGaribs();
+        numbered = G64ApNumberAll(seen, 4);
+        for (k = 0; k < made; k++)
+            if (!(seen[k / 32] >> (k % 32) & 1))
+                numbered = -1;
+        snprintf(what, sizeof what, "level %d (bit %d): %d garibs (the world says %d), %d from the file numbered 0 to %d, "
+                 "%d from enemies", level, bit, total, counts[bit], made, made - 1, enemy);
+        check(total == counts[bit] && made + enemy == total && numbered == made, what);
+        bad |= total != counts[bit];
+        levels++;
+    }
+    snprintf(what, sizeof what, "%d levels match the world's garib counts", levels);
+    check(levels == 24 && !bad, what);
+}
+
+static void garib_case(void) {
+    G64ApMode mode = {0, 1, 7};
+    G64ApEvent e;
+    float x, y, z;
+    int found = 0, other = 0, f;
+    start(10, &mode, NULL, 0, NULL);
+    step(100);
+    check(G64GaribPlace(0, &x, &y, &z), "Atlantis 1 has a garib to take");
+    for (f = 0; f < 30; f++) {
+        G64PlacePlayer(0, x, y, z);
+        step(1);
+    }
+    while (G64ApTakeEvent(&e)) {
+        if (e.kind == EVENT_LOCATION && e.value >= 100 && e.value < 100 + 50)
+            found++;
+        else
+            other++;
+    }
+    check(found >= 1 && other == 0, "a garib taken in Atlantis 1 is the location of one of its 50 garibs");
+}
+
+/* The glove stands on the Atlantis portal for up to 600 frames. Returns the level it is in then. */
+static int try_portal(unsigned worldKeys) {
+    G64ApMode mode = {0, 0, 7};
+    G64ApItems items = {worldKeys, 0, 0, 0};
+    G64Save save = {0, 0, 1, 1, 0, 0};
+    float x, y, z;
+    int f;
+    start(0, &mode, &items, 0, &save);
+    step(100);
+    if (!G64ApExitPlace(6, &x, &y, &z))
+        return -1;
+    for (f = 0; f < 600 && G64ApLevel() <= 7; f++) {
+        if (f < 60)
+            G64PlacePlayer(0, x, y + 10.0f, z);
+        step(1);
+    }
+    return G64ApLevel();
+}
+
+static void portals_case(void) {
+    int shut = try_portal(0), open = try_portal(1);
+    char what[160];
+    snprintf(what, sizeof what, "without the Atlantis key the glove stays in the hub (level %d)", shut);
+    check(shut >= 0 && shut <= 7, what);
+    snprintf(what, sizeof what, "with the Atlantis key the portal takes the glove to the wayroom (level %d)", open);
+    check(open == WAYROOM, what);
+}
+
+static void doors_case(void) {
+    G64ApMode mode = {1, 0, 7};
+    G64ApItems none = {1, 0, 0, 0}, key = {1, 1, 0, 0};
+    G64Save save = {1, 0, 0, 0, 0, 0}; /* Atlantis 1 done */
+    int locked, opened, vanilla;
+    start(WAYROOM, &mode, &none, 1, &save);
+    locked = G64ApDoorSunk(1);
+    start(WAYROOM, &mode, &key, 1, &save);
+    opened = G64ApDoorSunk(1);
+    start(WAYROOM, NULL, NULL, 1, &save);
+    vanilla = G64ApDoorSunk(1);
+    check(!locked, "with door keys, a done level 1 leaves level 2's door shut");
+    check(opened, "level 2's key opens its door");
+    check(vanilla, "with the mode off, a done level 1 opens level 2's door");
+}
+
+static void crystals_case(void) {
+    G64ApMode mode = {0, 0, 7};
+    G64ApItems items = {1, 0, 3, 0};
+    start(0, &mode, &items, 0, NULL);
+    step(10);
+    check(G64ApHubTarget() == 3, "3 crystals received give the save 3 crystals to place");
+}
+
+static void events_case(void) {
+    G64ApMode mode = {0, 0, 7};
+    G64Save save = {(1u << 0) | (1u << 3), (1u << 0) | (1u << 3), 1, 0, 0, 0};
+    int end0, all0, end3, all3, other;
+    start(0, &mode, NULL, 0, &save);
+    /* start() took the events of the first frames: set the mode again and look at the next ones. */
+    G64ApSetMode(&mode);
+    step(2);
+    {
+        G64ApEvent e;
+        end0 = all0 = end3 = all3 = other = 0;
+        while (G64ApTakeEvent(&e)) {
+            if (e.kind != EVENT_LOCATION)
+                other++;
+            else if (e.value == 0)
+                end0++;
+            else if (e.value == 1)
+                all0++;
+            else if (e.value == 3000)
+                end3++;
+            else if (e.value == 3001)
+                all3++;
+            else
+                other++;
+        }
+    }
+    check(end0 == 1 && all0 == 1, "Atlantis 1's end and garib bits are two locations, once each");
+    check(end3 == 1 && all3 == 0, "the Atlantis boss's bit is a location, and its garib bit is not");
+    check(other == 0, "no other events");
+}
+
+static void items_case(void) {
+    G64ApMode mode = {0, 0, 7};
+    int lives;
+    start(10, &mode, NULL, 0, NULL);
+    step(100);
+    lives = G64ApLives();
+    G64ApGive(GIVE_LIFE);
+    G64ApGive(GIVE_FROG);
+    step(5);
+    check(G64ApLives() == lives + 1, "an extra life gives one life");
+    check(G64PlayerPowerup(0, FROGGY) > 0, "a frog trap turns the glove into a frog");
+}
+
+static void deathlink_case(void) {
+    G64ApMode mode = {0, 0, 7};
+    int lives, sent, other;
+    start(10, &mode, NULL, 0, NULL);
+    step(100);
+    lives = G64ApLives();
+    G64ApGive(GIVE_DEATH);
+    step(300);
+    sent = events(EVENT_DEATH, 10, &other);
+    check(G64ApLives() == lives - 1, "a death from DeathLink takes a life");
+    check(sent == 0, "a death from DeathLink is not sent back");
+    lives = G64ApLives();
+    check(G64KillPlayer(0), "the glove dies in the level");
+    step(300);
+    sent = events(EVENT_DEATH, 10, &other);
+    check(G64ApLives() == lives - 1 && sent == 1, "a death in the level takes a life and is sent once");
+}
+
+static void off_case(void) {
+    G64ApEvent e;
+    int n = 0;
+    start(10, NULL, NULL, 0, NULL);
+    step(100);
+    G64KillPlayer(0);
+    step(300);
+    while (G64ApTakeEvent(&e))
+        n++;
+    check(n == 0, "with the mode off, a death raises no event");
+    check(G64ApGive(GIVE_LIFE) == 0, "with the mode off, no item is queued");
+}
+
+int main(int argc, char **argv) {
+    EngineOptions opt;
+    char err[256];
+    FILE *rom = argc > 1 ? fopen(argv[1], "rb") : NULL;
+    if (!rom) {
+        printf("skipped: no ROM (ap ROM)\n");
+        return 0;
+    }
+    fclose(rom);
+    engine_default_options(&opt);
+    engine = engine_create(argv[1], &opt, err, sizeof err);
+    if (!engine) {
+        printf("FAIL the engine did not start: %s\n", err);
+        return 1;
+    }
+    boot = malloc(engine_state_size(engine));
+    if (!boot) {
+        printf("FAIL out of memory\n");
+        return 1;
+    }
+    engine_save(engine, boot);
+    counts_case();
+    garib_case();
+    portals_case();
+    doors_case();
+    crystals_case();
+    events_case();
+    items_case();
+    deathlink_case();
+    off_case();
+    G64ApSetMode(NULL);
+    printf("%s the Archipelago mode's game side\n", failed ? "FAIL" : "ok  ");
+    engine_free(engine);
+    return failed;
+}

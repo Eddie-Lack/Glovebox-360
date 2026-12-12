@@ -228,10 +228,24 @@ The libraries are listed in `THIRD_PARTY_NOTICES.md` when they are added.
 - **With the ROM:** the hub with keys, the wayroom with door keys, the crystals and the ending, and `make regress`
   with the mode off.
 
+## What the game test covers
+
+`make ap` (tests/rom/ap.c) runs the game side with the ROM. It checks:
+
+- the garib count of every level against the APWorld, and the numbers of the level file's garibs;
+- a garib taken with Garibsanity on, as a location;
+- the Atlantis portal, shut without its key and open with it;
+- level 2's door with door keys, shut without its key and open with it, and open by the game's rule with the mode
+  off;
+- the crystals received, as the save's crystals to place;
+- level bits as locations, and no location for a boss's garib bit;
+- an extra life and a frog trap;
+- a death from DeathLink, which takes a life and is not sent back, and a death in the level, which is sent;
+- no event and no item with the mode off.
+
+`make regress` shows 0 differences with the hooks in.
+
 ## What waits for a test in the game
 
-- The `HUB8` map with portals gated by keys.
-- The wayroom's doors driven by door keys.
-- Crystals given out of order, and the ending at the goal.
-- A safe frame for a received death in every kind of level.
-- The garib ids and counts, for garibsanity.
+- Crystals given out of order, and the ending at the goal, played through.
+- A received death in every kind of level.

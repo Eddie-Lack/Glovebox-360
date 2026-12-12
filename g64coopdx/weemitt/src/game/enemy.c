@@ -27,6 +27,7 @@ PORT_C_BEGIN
 #include "nmeprocess2.h"
 #include "delta.h"
 #include "g64players.h"
+#include "g64ap.h"
 
 extern s16 farPlaneDist;
 f32 NMEThrustTime(void);
@@ -1538,6 +1539,8 @@ void KillEnemy(Enemy *enemy) {
         NMEGaribGroup->suspended = 0;
         garib = (Garib *)JallocAlloc(sizeof(Garib), 1, "Garib");
         AddGarib(NMEGaribGroup, garib);
+        /* g64coopdx: the Archipelago mode numbers an enemy's garib by the enemy (g64ap.c). */
+        G64ApEnemyGarib(garib, (s32)(enemy - enemies));
         SetVector2D(&garib->sprite.pos, &enemy->actor.pos);
         garib->sprite.pos.y = enemy->actor.pos.y + 3.0f;
         garib->mode = 0;

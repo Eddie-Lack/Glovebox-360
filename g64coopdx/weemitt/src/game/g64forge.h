@@ -137,6 +137,8 @@ void G64ForgeGaribsReset(void);
 void G64ForgeGaribMade(struct Garib *garib);
 /* 1 for a garib that an edit deleted (collect.c: a puzzle that drops a group leaves it out). */
 s32 G64ForgeGaribDeleted(struct Garib *garib);
+s32 G64ForgeGaribIndex(struct Garib *garib);
+s32 G64ForgeGaribsWithRef(void);
 s32 G64ForgeEnemyDeleted(s32 index);
 /* The parser tells the Forge that the level's file is read (parse.c). */
 void G64ForgeParsed(void);

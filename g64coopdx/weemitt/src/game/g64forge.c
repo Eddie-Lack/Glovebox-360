@@ -173,6 +173,19 @@ static u8 *state_of(u16 ref) {
     return kind < G64_FORGE_KINDS && index < G64_FORGE_SLOTS ? &state[kind][index] : NULL;
 }
 
+/* g64coopdx's Archipelago mode (g64ap.c): a garib's ref index, or -1, and the number of garibs with a ref. */
+s32 G64ForgeGaribIndex(Garib *garib) {
+    s32 i;
+    for (i = 0; i < made[G64_FORGE_GARIB] && i < G64_FORGE_SLOTS; i++)
+        if ((Garib *)garibOf[i] == garib)
+            return i;
+    return -1;
+}
+
+s32 G64ForgeGaribsWithRef(void) {
+    return made[G64_FORGE_GARIB];
+}
+
 s32 G64ForgeGaribDeleted(Garib *garib) {
     s32 i;
     if (!edits)

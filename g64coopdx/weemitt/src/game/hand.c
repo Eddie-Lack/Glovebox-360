@@ -31,6 +31,7 @@ PORT_C_BEGIN
 #include "ballworld.h"
 #include "g64rules.h"
 #include "g64players.h"
+#include "g64ap.h"
 void FlashScreen(u8 r, u8 g, u8 b, s16 fadeVal, s16 fadeStep);
 
 void StartEarthquakeAtPoint(Vec3 *pos, s16 duration, f32 maxStrength, f32 minStrength, s16 numCycles, s32 flags);
@@ -3831,6 +3832,8 @@ void LoseLife(void) {
         }
         return;
     }
+    /* g64coopdx: a life lost is sent for DeathLink in the Archipelago mode (g64ap.c). */
+    G64ApLifeLost();
     /* g64coopdx: in co-op a death takes no life (the owner's rules, g64players.c): it's counted instead. */
     if (G64PerPlayerRestart()) {
         G64NoteDeath();

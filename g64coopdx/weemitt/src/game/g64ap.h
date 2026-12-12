@@ -1,0 +1,91 @@
+/* g64coopdx: the Archipelago mode's game side (docs/archipelago.md).
+ *
+ * The mode is off unless G64ApSetMode turns it on. With it off, every hook returns the game's own answer and changes
+ * nothing.
+ *
+ * The game side never touches the network. The client (src/archipelago) sets the items the player holds, queues the
+ * items that act once, and takes the events the game raises: a location checked, a life lost, the goal. G64ApFrame
+ * runs at the start of each game update and does the work between frames. */
+#ifndef G64AP_H
+#define G64AP_H
+
+struct Garib;
+
+#define G64AP_WORLDS 6
+#define G64AP_BITS 30           /* 5 level bits for each world: 3 levels, the boss and the bonus */
+#define G64AP_SLOT_BOSS 3
+#define G64AP_SLOT_BONUS 4
+#define G64AP_MAX_GARIBS 128    /* the most garibs a level may number: 80 is the most in the game */
+
+/* A location's number: bit * 1000 + kind. The APWorld's id is its BASE_ID plus this number (data.py). */
+#define G64AP_KIND_END 0
+#define G64AP_KIND_ALL_GARIBS 1
+#define G64AP_KIND_GARIB 100
+#define G64AP_LOCATION(bit, kind) ((bit) * 1000 + (kind))
+
+/* Items that act once (G64ApGive). */
+#define G64AP_GIVE_LIFE 1
+#define G64AP_GIVE_HEALTH 2
+#define G64AP_GIVE_FROG 3
+#define G64AP_GIVE_STUN 4
+#define G64AP_GIVE_DEATH 5  /* a DeathLink death from another player */
+
+/* Events the game raises (G64ApTakeEvent). */
+#define G64AP_EVENT_LOCATION 1 /* value: the location's number */
+#define G64AP_EVENT_DEATH 2    /* a life lost here, for DeathLink */
+#define G64AP_EVENT_GOAL 3     /* value: the crystals placed */
+
+typedef struct G64ApEvent {
+    s32 kind;
+    s32 value;
+} G64ApEvent;
+
+typedef struct G64ApMode {
+    s32 doorKeys;       /* the wayroom's doors open with keys */
+    s32 garibsanity;    /* single garibs are locations */
+    s32 crystalsNeeded; /* 1 to 7 */
+} G64ApMode;
+
+typedef struct G64ApItems {
+    u32 worldKeys; /* bit w for world w, 0 (Atlantis) to 5 (Space) */
+    u32 doorKeys;  /* bit w * 3 + n: n is 0 for level 2's door, 1 for level 3's, 2 for the boss's */
+    s32 crystals;
+    s32 locateSpell;
+} G64ApItems;
+
+/* The mode, and the items held. G64ApSetMode with NULL turns the mode off and empties the queues. */
+void G64ApSetMode(const G64ApMode *mode);
+s32 G64ApOn(void);
+void G64ApSetItems(const G64ApItems *items);
+/* Queues an item that acts once. Returns 0 when the queue is full. */
+s32 G64ApGive(s32 kind);
+/* Takes the oldest event. Returns 0 when there is none. */
+s32 G64ApTakeEvent(G64ApEvent *out);
+/* The level bit of a level (enum Level), or -1 for a level that has none. */
+s32 G64ApLevelBit(s32 level);
+
+/* Hooks in the game's code. */
+void G64ApFrame(void);
+void G64ApLevelLoaded(void);
+s32 G64ApPortalShut(s32 exitType);
+s32 G64ApDoorOpen(s32 tag, s32 gameOpens);
+s32 G64ApSpell(void);
+void G64ApGaribTaken(struct Garib *garib);
+void G64ApEnemyGarib(struct Garib *garib, s32 enemy);
+void G64ApLifeLost(void);
+
+/* For tests: the level's garib count, the garibs the level file made, the enemies that drop one, the exit types. */
+s32 G64ApGaribsInLevel(void);
+s32 G64ApGaribsMade(void);
+s32 G64ApEnemyGaribs(void);
+u32 G64ApExitTypes(void);
+/* For tests: a garib's number in the level, or -1. */
+s32 G64ApGaribNumber(struct Garib *garib);
+s32 G64ApExitPlace(s32 exitType, f32 *x, f32 *y, f32 *z);
+s32 G64ApDoorSunk(s32 tag);
+s32 G64ApLives(void);
+s32 G64ApHubTarget(void);
+s32 G64ApLevel(void);
+s32 G64ApNumberAll(u32 *seen, s32 words);
+
+#endif

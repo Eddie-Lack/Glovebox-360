@@ -1,0 +1,384 @@
+/* g64coopdx: the Archipelago mode's game side (g64ap.h, docs/archipelago.md).
+
+   With the mode on:
+   - A world's portal in the hub opens with the world's key. The hub's own rule, which shuts the portals while a
+     crystal waits to be placed, is off.
+   - With door keys, the wayroom's doors for level 2, level 3 and the boss open with their keys.
+   - Crystals are items. The bosses and the first visit to the cave give none. The save's hubTarget follows the
+     crystals received, and the cave places them as it always does.
+   - A level's end, its every garib, and each single garib are locations.
+   - A lost life is sent for DeathLink, and a received death takes a life at a safe frame.
+
+   This state is the program's, outside port_ram. Solo play has no savestates. */
+PORT_C_BEGIN
+#include "common.h"
+#include "libc.h"
+#include "jalloc.h"
+#include "enums.h"
+#include "save.h"
+#include "game.h"
+#include "collect.h"
+#include "platform.h"
+#include "actor.h"
+#include "hand.h"
+#include "g64ap.h"
+#include "g64forge.h"
+#include "g64players.h"
+
+extern s32 numGaribs;
+extern s16 currentSaveSlot;
+extern u8 gamePaused;
+extern s32 deltaTick;
+s32 GameBeingPlayed(void);
+s32 IsBonusLevel(void);
+void KillHand(s16 type);
+void GainExtraLife(void);
+s32 G64PlayerDying(s32 who);
+Platform *TagToFirstPlatform(s32 tag);
+
+#define QUEUE 64
+
+static s32 on;
+static G64ApMode mode;
+static G64ApItems items;
+
+static s32 gives[QUEUE];
+static s32 giveHead, giveCount;
+static G64ApEvent events[QUEUE];
+static s32 eventHead, eventCount;
+
+/* The bits already reported, and the goal. */
+static u32 reportedEnd, reportedAll;
+static s32 goalSent;
+/* A death that came from DeathLink: the life it takes is not sent back. */
+static s32 linkDeath;
+
+/* The level's garib numbers (G64ApLevelLoaded). fileNumber holds the number of each garib with a ref made at load,
+   or -1 for an extra life. enemyNumber holds the number of each enemy's garib, by the enemy's place in the table. */
+static s32 loadedLevel = -1;
+static s32 fileGaribs;
+static s16 fileNumber[G64AP_MAX_GARIBS * 2];
+static s16 enemyNumber[30];
+/* The garibs that enemies have dropped: the garib's ref and the enemy. */
+static s16 droppedRef[30], droppedEnemy[30];
+static s32 dropped;
+
+void G64ApSetMode(const G64ApMode *m) {
+    on = m != NULL;
+    memclear(&mode, sizeof mode);
+    memclear(&items, sizeof items);
+    if (m) {
+        mode = *m;
+        if (mode.crystalsNeeded < 1)
+            mode.crystalsNeeded = 1;
+        if (mode.crystalsNeeded > 7)
+            mode.crystalsNeeded = 7;
+    }
+    giveHead = giveCount = eventHead = eventCount = 0;
+    reportedEnd = reportedAll = 0;
+    goalSent = linkDeath = 0;
+    loadedLevel = -1;
+    dropped = 0;
+}
+
+s32 G64ApOn(void) {
+    return on;
+}
+
+void G64ApSetItems(const G64ApItems *it) {
+    items = *it;
+    if (items.crystals < 0)
+        items.crystals = 0;
+    if (items.crystals > 7)
+        items.crystals = 7;
+}
+
+s32 G64ApGive(s32 kind) {
+    if (!on || giveCount >= QUEUE || kind < G64AP_GIVE_LIFE || kind > G64AP_GIVE_DEATH)
+        return 0;
+    gives[(giveHead + giveCount++) % QUEUE] = kind;
+    return 1;
+}
+
+static void raise(s32 kind, s32 value) {
+    if (eventCount >= QUEUE)
+        return; /* the client takes the events every frame; a full queue loses none that it can't send again */
+    events[(eventHead + eventCount) % QUEUE].kind = kind;
+    events[(eventHead + eventCount) % QUEUE].value = value;
+    eventCount++;
+}
+
+s32 G64ApTakeEvent(G64ApEvent *out) {
+    if (eventCount == 0)
+        return 0;
+    *out = events[eventHead];
+    eventHead = (eventHead + 1) % QUEUE;
+    eventCount--;
+    return 1;
+}
+
+s32 G64ApLevelBit(s32 level) {
+    if (level >= 10 && level < 35)
+        return level - 10;
+    if (level >= 35 && level <= 37)
+        return level - 10;
+    if (level >= SPACEBOSS1 && level <= SPACEBOSS3)
+        return 5 * 5 + G64AP_SLOT_BOSS;
+    if (level == SPACEBONUS)
+        return 5 * 5 + G64AP_SLOT_BONUS;
+    return -1;
+}
+
+/* Slots 0 to 5 are the save's files. The level select uses slot 6, after them (port_game_start_level). */
+static s32 slot_ok(void) {
+    return currentSaveSlot >= 0 && currentSaveSlot <= 6;
+}
+
+/* A frame where a death or a trap may come: the glove is in play in a level, not paused and not dying. */
+static s32 safe_frame(void) {
+    return gameInfo.mode == 4 && GameBeingPlayed() && !gamePaused && gameInfo.level != CAVE
+           && gameInfo.level != INTRO && gameInfo.level != OUTRO && !G64PlayerDying(0);
+}
+
+static void apply(s32 kind) {
+    switch (kind) {
+        case G64AP_GIVE_LIFE:
+            GainExtraLife();
+            break;
+        case G64AP_GIVE_HEALTH:
+            player.health = 3;
+            break;
+        case G64AP_GIVE_FROG:
+            ActivateCollectable(FROGGY, 200);
+            break;
+        case G64AP_GIVE_STUN:
+            ActivateCollectable(STUN, 100);
+            break;
+        case G64AP_GIVE_DEATH:
+            linkDeath = 1;
+            KillHand(HURT_GO_BACKWARDS);
+            break;
+    }
+}
+
+void G64ApFrame(void) {
+    SaveSlot *s;
+    u32 end, all;
+    s32 bit;
+    if (!on || !deltaTick || !slot_ok())
+        return;
+    s = &saveSlot[currentSaveSlot];
+    /* The crystals: never fewer than the cave holds. */
+    s->hubTarget = MAX(s->hubLevel, items.crystals);
+    /* New level bits are new locations. A boss level has no garibs, and its garib bit means nothing. */
+    end = (u32)s->levels & ((1u << G64AP_BITS) - 1);
+    all = (u32)s->allGaribs & ((1u << G64AP_BITS) - 1);
+    for (bit = 0; bit < G64AP_BITS; bit++)
+        if (bit % 5 == G64AP_SLOT_BOSS)
+            all &= ~(1u << bit);
+    for (bit = 0; bit < G64AP_BITS; bit++) {
+        if ((end >> bit & 1) && !(reportedEnd >> bit & 1))
+            raise(G64AP_EVENT_LOCATION, G64AP_LOCATION(bit, G64AP_KIND_END));
+        if ((all >> bit & 1) && !(reportedAll >> bit & 1))
+            raise(G64AP_EVENT_LOCATION, G64AP_LOCATION(bit, G64AP_KIND_ALL_GARIBS));
+    }
+    reportedEnd = end;
+    reportedAll = all;
+    if (!goalSent && s->hubLevel >= mode.crystalsNeeded) {
+        goalSent = 1;
+        raise(G64AP_EVENT_GOAL, s->hubLevel);
+    }
+    /* Items that act once wait for a safe frame. A death in a bonus level would end it: it is dropped there. */
+    while (giveCount > 0 && safe_frame()) {
+        s32 kind = gives[giveHead];
+        giveHead = (giveHead + 1) % QUEUE;
+        giveCount--;
+        if (kind == G64AP_GIVE_DEATH && IsBonusLevel())
+            continue;
+        apply(kind);
+        if (kind == G64AP_GIVE_DEATH)
+            break; /* the glove is dying: the rest wait */
+    }
+}
+
+/* Numbers the level's garibs. The level file's come first, in the order the game made them, without extra lives.
+   The enemies that drop a garib come next, in the order of the game's table. */
+void G64ApLevelLoaded(void) {
+    s32 i, n = 0, made;
+    if (!on)
+        return;
+    loadedLevel = gameInfo.level;
+    dropped = 0;
+    made = MIN(G64ForgeGaribsWithRef(), G64AP_MAX_GARIBS * 2);
+    fileGaribs = made;
+    for (i = 0; i < made; i++)
+        fileNumber[i] = -1;
+    {
+        GaribGroup *g;
+        Garib *b;
+        for (g = garibGroupList.head.next; g != &garibGroupList.head && g != NULL; g = g->next)
+            for (b = g->garibs.head.next; b != &g->garibs.head && b != NULL; b = b->next) {
+                s32 ref = G64ForgeGaribIndex(b);
+                if (ref >= 0 && ref < made && b->type != EXTRA_LIFE)
+                    fileNumber[ref] = 0;
+            }
+    }
+    for (i = 0; i < made; i++)
+        if (fileNumber[i] == 0)
+            fileNumber[i] = (s16)n++;
+    for (i = 0; i < 30; i++) {
+        enemyNumber[i] = -1;
+        if (i < numberOfEnemies && (enemyStats[enemies[i].actor.type].flags & 0x40))
+            enemyNumber[i] = (s16)n++;
+    }
+}
+
+void G64ApEnemyGarib(struct Garib *garib, s32 enemy) {
+    s32 ref;
+    if (!on || dropped >= 30 || enemy < 0 || enemy >= 30)
+        return;
+    ref = G64ForgeGaribIndex(garib);
+    if (ref < 0)
+        return;
+    droppedRef[dropped] = (s16)ref;
+    droppedEnemy[dropped] = (s16)enemy;
+    dropped++;
+}
+
+s32 G64ApGaribNumber(struct Garib *garib) {
+    s32 ref, i;
+    if (loadedLevel != gameInfo.level)
+        return -1;
+    ref = G64ForgeGaribIndex(garib);
+    if (ref < 0)
+        return -1;
+    if (ref < fileGaribs)
+        return fileNumber[ref];
+    for (i = 0; i < dropped; i++)
+        if (droppedRef[i] == ref)
+            return enemyNumber[droppedEnemy[i]];
+    return -1;
+}
+
+void G64ApGaribTaken(struct Garib *garib) {
+    s32 bit, number;
+    if (!on || !mode.garibsanity)
+        return;
+    bit = G64ApLevelBit(gameInfo.level);
+    number = G64ApGaribNumber(garib);
+    if (bit < 0 || number < 0 || number >= G64AP_MAX_GARIBS)
+        return;
+    raise(G64AP_EVENT_LOCATION, G64AP_LOCATION(bit, G64AP_KIND_GARIB + number));
+}
+
+/* Exit types 6 to 11 are the portals of worlds 1 to 6. With the mode on, a portal is shut without its key. */
+s32 G64ApPortalShut(s32 exitType) {
+    if (!on || exitType < 6 || exitType > 11)
+        return 0;
+    return !(items.worldKeys >> (exitType - 6) & 1);
+}
+
+/* The wayroom's door with tag 1, 2 or 3: level 2's, level 3's or the boss's. */
+s32 G64ApDoorOpen(s32 tag, s32 gameOpens) {
+    s32 world = gameInfo.world - 1;
+    if (!on || !mode.doorKeys || tag < 1 || tag > 3 || world < 0 || world >= G64AP_WORLDS)
+        return gameOpens;
+    return items.doorKeys >> (world * 3 + tag - 1) & 1;
+}
+
+s32 G64ApSpell(void) {
+    return on && items.locateSpell;
+}
+
+void G64ApLifeLost(void) {
+    if (!on)
+        return;
+    if (linkDeath) {
+        linkDeath = 0;
+        return;
+    }
+    raise(G64AP_EVENT_DEATH, gameInfo.level);
+}
+
+/* ---- For tests. */
+
+s32 G64ApGaribsInLevel(void) {
+    return numGaribs;
+}
+
+u32 G64ApExitTypes(void) {
+    Platform *p;
+    u32 mask = 0;
+    for (p = platformList.head.next; p != &platformList.head && p != NULL; p = p->next)
+        if (p->exitType > 0 && p->exitType < 32)
+            mask |= 1u << p->exitType;
+    return mask;
+}
+
+s32 G64ApGaribsMade(void) {
+    GaribGroup *g;
+    Garib *b;
+    s32 n = 0;
+    for (g = garibGroupList.head.next; g != &garibGroupList.head && g != NULL; g = g->next)
+        for (b = g->garibs.head.next; b != &g->garibs.head && b != NULL; b = b->next)
+            n += b->type != EXTRA_LIFE;
+    return n;
+}
+
+/* The place of the first platform with this exit type. Returns 0 when the level has none. */
+s32 G64ApExitPlace(s32 exitType, f32 *x, f32 *y, f32 *z) {
+    Platform *p;
+    for (p = platformList.head.next; p != &platformList.head && p != NULL; p = p->next)
+        if (p->exitType == exitType) {
+            *x = p->actor.pos.x;
+            *y = p->actor.pos.y;
+            *z = p->actor.pos.z;
+            return 1;
+        }
+    return 0;
+}
+
+/* 1 when the wayroom's door with this tag has sunk. */
+s32 G64ApDoorSunk(s32 tag) {
+    Platform *p = TagToFirstPlatform(tag);
+    return p != NULL && p->actor.pos.y == -5000.0f;
+}
+
+s32 G64ApLives(void) {
+    return player.lives;
+}
+
+s32 G64ApHubTarget(void) {
+    return slot_ok() ? saveSlot[currentSaveSlot].hubTarget : -1;
+}
+
+s32 G64ApLevel(void) {
+    return gameInfo.level;
+}
+
+/* Numbers every garib in the level's lists: a mask of the numbers seen, and the count of garibs with a number. */
+s32 G64ApNumberAll(u32 *seen, s32 words) {
+    GaribGroup *g;
+    Garib *b;
+    s32 n = 0, k;
+    for (k = 0; k < words; k++)
+        seen[k] = 0;
+    for (g = garibGroupList.head.next; g != &garibGroupList.head && g != NULL; g = g->next)
+        for (b = g->garibs.head.next; b != &g->garibs.head && b != NULL; b = b->next) {
+            s32 number = G64ApGaribNumber(b);
+            if (number >= 0 && number < words * 32) {
+                seen[number / 32] |= 1u << (number % 32);
+                n++;
+            }
+        }
+    return n;
+}
+
+/* The enemies that drop a garib when they are beaten (enemyStats' flag 0x40, as parse.c counts them). */
+s32 G64ApEnemyGaribs(void) {
+    s32 i, n = 0;
+    for (i = 0; i < numberOfEnemies && i < 30; i++)
+        n += (enemyStats[enemies[i].actor.type].flags & 0x40) != 0;
+    return n;
+}
+PORT_C_END

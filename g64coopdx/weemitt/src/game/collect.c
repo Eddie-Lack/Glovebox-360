@@ -21,6 +21,7 @@ PORT_C_BEGIN
 #include "delta.h"
 #include "ballworld.h"
 #include "g64players.h"
+#include "g64ap.h"
 
 /* g64coopdx: the Forge's refs (g64forge.c). */
 void G64ForgePickupsReset(void);
@@ -304,6 +305,10 @@ void UpdateGaribs(void) {
                 }
                 if (distance < (radius + 15.0) * (radius + 15.0)) {
                     garib->active = 0;
+                    /* g64coopdx: a garib taken is a location in the Archipelago mode (g64ap.c). */
+                    if (garib->type != EXTRA_LIFE) {
+                        G64ApGaribTaken(garib);
+                    }
                     SubSprite(&garib->sprite);
                     AddDebris(TRAIL, &garib->sprite.pos, &zero, NULL, NULL);
                     if (collectedBy == 1) {

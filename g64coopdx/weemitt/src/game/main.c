@@ -6,6 +6,7 @@ PORT_C_BEGIN
 #include "nnsched.h"
 #include "game.h"
 #include "g64players.h"
+#include "g64ap.h"
 #include "g64forge.h"
 #include "g64mods.h"
 #include "g64hoops.h"
@@ -672,6 +673,8 @@ void RunGameInit(void) {
 
 /* RunGame's work for one frame. */
 void GameStep(void) {
+    /* g64coopdx: the Archipelago mode's work between frames (g64ap.c). It does nothing with the mode off. */
+    G64ApFrame();
     ClearText();
     if (gameInfo.mode == 2) {
         LevelSelectScreen();
