@@ -2042,7 +2042,8 @@ static int build_once(launcher *L, int adjust) {
                                                 "MULTIPLAYER",  "LEVEL EDITOR", "SETTINGS", "MODS", "PLAYER",
                                                 "CAMERA",       "ONLINE",       "EDIT LEVEL", "EDIT PACK",
                                                 "MY LEVELS",    "SAVE FILE",    "LEVEL SELECT", "LOAD PACK",
-                                                "PACK",         "PACK LEVELS",  "ARCHIPELAGO"};
+                                                "PACK",         "PACK LEVELS",  "ARCHIPELAGO",  "OPTIONS"};
+        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_SOLO_OPTIONS + 1, "a name for every page");
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
