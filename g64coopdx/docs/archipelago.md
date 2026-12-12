@@ -317,13 +317,29 @@ PASSWORD and CONNECT.
 - `ap_client_frame` runs once per window frame in solo (weemitt/src/port/platform.c). Leaving solo writes the save
   and closes the connection.
 
-The new strings are labels: ARCHIPELAGO, SERVER, SLOT, PASSWORD, CONNECT and CONNECTING, and the reasons BAD
-ADDRESS, NO SERVER, SECURE CONNECTION FAILED, NO SUCH SLOT, WRONG PASSWORD, SLOT IS NOT GLOVER PC, SERVER TOO OLD,
-SAVE DAMAGED and SERVER ERROR. The game makes the file name AP.
+The new strings are labels: ARCHIPELAGO, SERVER, SLOT, PASSWORD, CONNECT and CONNECTING; the reasons BAD ADDRESS, NO
+SERVER, SECURE CONNECTION FAILED, NO SUCH SLOT, WRONG PASSWORD, SLOT IS NOT GLOVER PC, SERVER TOO OLD, SAVE DAMAGED
+and SERVER ERROR; and the PLAYER page's AP INTRO and AP FIRST TIP. The game makes the file name AP. The item notice
+joins an item's name and a sender's name with "from", such as "Fear 1 Drawbridge from Alex": the owner's exception
+to the labels-only rule.
 
-A playtest in the window, under Xvfb, with a local Archipelago server: the page and its fields, CONNECT into the
-hub, an Extra Life sent from the server's console (3 lives to 4), a Frog Trap, a DeathLink from another client (a
-life lost), NO SUCH SLOT and NO SERVER.
+The page:
+
+- It opens on SERVER or SLOT when one is empty, on PASSWORD when the last good connection used one, and on CONNECT
+  otherwise.
+- CONNECT reads CONNECTING while it waits, and the cursor stays on it. After a failure the cursor goes to the field
+  the reason points at.
+- The program keeps the server and the slot only after a good connection.
+- B stops a connection at once. A thread stuck in a TCP connect frees itself when it ends.
+
+Item notices show at the top of the picture for 4 seconds each, in the order the items came (`draw_ap_notice` in
+weemitt/src/port/menu.cpp). The items held when the game starts show none.
+
+Playtests in the window, under Xvfb, with local Archipelago servers: the page and its fields, CONNECT into the hub,
+an Extra Life from the server's console (3 lives to 4), a Frog Trap, a DeathLink from another client (a life lost),
+NO SUCH SLOT and NO SERVER. After the fixes: the page opening on SLOT, the cursor back on SLOT after NO SUCH SLOT,
+the hub with no castle intro and no tip, and "Crystal from Beta" and "Garib Locate Spell from Beta" as a second slot
+checked its locations.
 
 ## In-level items
 
