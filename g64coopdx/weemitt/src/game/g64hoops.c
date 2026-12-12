@@ -237,6 +237,8 @@ typedef struct {
     s32 dunkHang;
     f32 reachK, holdY, catchDY, blockUp, pickupUp, markLift;
     s32 legPct, armPct, handPct;
+    /* The legs' and arms' thickness across their bones, and the hands' size, in percent of the model's. */
+    s32 legWPct, armWPct, handWPct;
     s32 powerups, hot, shove, meterDrawn;
     f32 camY, camZ, lookY, lookZ, camAhead, camClamp, camEase;
     f32 shootOver[4], simFactor[4], helpSag[4], ftBot[4];
@@ -265,6 +267,7 @@ static const HoopsTune hoopsTune[2] = {
      8,
      1.0f, 37.0f, 26.0f, 40.0f, 34.0f, 0.0f,
      100, 100, 100,
+     100, 100, 100,
      1, 1, 1, 1,
      200.0f, 390.0f, 35.0f, 20.0f, 50.0f, 200.0f, 0.15f,
      {0.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
@@ -286,6 +289,7 @@ static const HoopsTune hoopsTune[2] = {
      4,
      1.4f, 55.0f, 30.0f, 62.0f, 54.0f, 18.0f,
      270, 290, 115,
+     200, 200, 150,
      0, 0, 0, 0,
      160.0f, 350.0f, 20.0f, 10.0f, 90.0f, 130.0f, 0.08f,
      {0.42f, 0.36f, 0.42f, 0.46f}, {1.25f, 1.1f, 1.25f, 1.35f}, {0.25f, 0.15f, 0.25f, 0.35f},
@@ -4111,10 +4115,10 @@ f32 G64HoopsSize(Actor *a) {
     return 1.0f;
 }
 
-/* The sim's longer arms and legs, in a view draw only: the leg, arm and hand lengths from the variant's row for a
-   glove of the match drawn with the game's own model. Every machine draws them the same: the row comes from the
-   hashed variant. */
-s32 G64HoopsLimbs(Actor *a, f32 *leg, f32 *arm, f32 *hand) {
+/* The sim's longer and thicker arms and legs and bigger hands, in a view draw only: the leg, arm and hand lengths, the
+   leg and arm widths and the hands' size from the variant's row for a glove of the match drawn with the game's own
+   model. Every machine draws them the same: the row comes from the hashed variant. */
+s32 G64HoopsLimbs(Actor *a, f32 *leg, f32 *arm, f32 *hand, f32 *legW, f32 *armW, f32 *handW) {
     s32 k, p, isBall, glove = 0;
     if (!g64ViewDraw || a == NULL || !G64HoopsRunning() || !S.style)
         return 0;
@@ -4130,6 +4134,9 @@ s32 G64HoopsLimbs(Actor *a, f32 *leg, f32 *arm, f32 *hand) {
     *leg = (f32)T->legPct / 100.0f;
     *arm = (f32)T->armPct / 100.0f;
     *hand = (f32)T->handPct / 100.0f;
+    *legW = (f32)T->legWPct / 100.0f;
+    *armW = (f32)T->armWPct / 100.0f;
+    *handW = (f32)T->handWPct / 100.0f;
     return 1;
 }
 
