@@ -1,0 +1,230 @@
+# Archipelago
+
+This page is the design for Archipelago in g64coopdx. Archipelago is a multiworld randomizer (archipelago.gg). It
+shuffles the items of several games together. Each player plays their own game. A check in one game can send an item
+to another player's game.
+
+Status: a design. Nothing in it is built yet. The choices marked **Owner's choice** wait for the owner.
+
+## Terms
+
+- **Location** (or **check**): a place or event in the game that holds an item, such as a level's exit.
+- **Item**: a thing the server gives to a game, such as a key to a world.
+- **Progression item**: an item that the logic needs to reach a location.
+- **Logic**: the rules that say which items a location needs.
+- **APWorld**: the Python package that tells Archipelago about a game: its locations, items, logic and options.
+- **Seed**: one generated game. It fixes which item sits at which location.
+- **Slot**: one player in a seed.
+- **Client**: the code in the program that talks to the Archipelago server.
+- **DeathLink**: an option. When one player dies, every player with DeathLink dies.
+
+## The rule on the other Glover world
+
+An Archipelago world for Glover already exists. Its developer has asked for no AI involvement. This work does not
+read, search for, fetch, quote or reuse that project in any form: its APWorld, its client, its docs, its item or
+location lists, or its repository. It does not contact its developer. Everything here comes from Archipelago's own
+public documentation and code (MIT), from gloveworld (the decompilation), from the game's code in `weemitt/`, and from
+tests in the game. Other games' APWorlds may be studied for design only.
+
+## Where it fits
+
+- Archipelago is a mode of Single Player. The SINGLEPLAYER page gets an ARCHIPELAGO row.
+- It runs on g64coopdx's own copy of weemitt.
+- With Archipelago off, the game plays as before. `make regress` stays at 0 differences.
+- The Windows program comes first. Linux builds and tests too.
+- Online co-op with Archipelago is later work. Every item and location is an event at a frame, as session events
+  are. Solo play applies them at the next frame. A later online mode can put the same events into a session.
+
+## The game facts the design rests on
+
+From gloveworld and the port. "D" is gloveworld, "P" is `weemitt/src`.
+
+- The game has 6 worlds: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space (`enum World`, D
+  include/enums.h). Each world has 3 levels, a boss and a bonus level. Space's boss spans levels 38 to 40.
+- Each level has a bit: `(world - 1) * 5 + n`. `n` is 0 to 2 for the levels, 3 for the boss and 4 for the bonus.
+- The save slot (`SaveSlot`, D include/save.h) holds three 30-bit fields: `levels` (done), `allGaribs` (done with
+  every garib) and `visited`. It also holds `hubTarget` (crystals earned) and `hubLevel` (crystals placed in the
+  cave).
+- `CheckForLevelCompleted` (D game.c) sets the `levels` and `allGaribs` bits at a level's end screen.
+- The game does not remember single garibs. Every visit loads them all again. The level file sets their number
+  (`numGaribs`, counted in `parse.c` while the level loads).
+- The wayroom's doors open in order: a level's door opens when the level before it is done (`StartNewLevel`, D
+  game.c).
+- A bonus door opens on Normal difficulty when the bonus is done or all 3 levels of the world have every garib
+  (`BonusOpen`, D game.c). It never opens on Easy.
+- Beating a boss for the first time raises `hubTarget`. The first visit to the cave also gives one. `DoCaveStuff`
+  places each crystal and raises `hubLevel`. At 7 crystals placed, the ending plays.
+- The hub closes a world's portal while a crystal waits to be placed (`CheckForExit`, D game.c, exit types 6 to 11).
+- All of the glove's moves are open from the start. The garib locate spell is the only gated one.
+- Potions (`enum Pickup`) change the ball or the glove for a time. They lie in the levels.
+- `LoseLife` (P game/hand.c) takes a life. `KillHand` starts a death.
+
+These facts are from the code. The ones marked "test" below need a run in the game with the ROM.
+
+## Locations
+
+The recommended set has 54 locations.
+
+| Location | Count | Sent when |
+| --- | --- | --- |
+| A level's end | 18 | The level's `levels` bit is set for the first time |
+| A level with every garib | 18 | The level's `allGaribs` bit is set for the first time |
+| A boss beaten | 6 | The boss's `levels` bit is set for the first time |
+| A bonus level's end | 6 | The bonus's `levels` bit is set for the first time |
+| A bonus level with every garib | 6 | The bonus's `allGaribs` bit is set for the first time |
+
+The client watches the save slot's bits. A new bit becomes a location event. Nothing in the level code changes for
+these.
+
+An option adds single garibs as locations ("garibsanity"). The game has no record of single garibs, so this needs:
+
+- an id for each garib: its level, its group's index and its index in the group, in the level file's order (test);
+- a hook in `UpdateGaribs` (P game/collect.c) that sends the id;
+- a table of how many garibs each level has, in the APWorld. The numbers are facts about the game, counted with a
+  tool from the player's own ROM. The table holds counts only.
+
+**Owner's choice: how fine the checks are.** Recommended: the 54 locations above in the first version, and
+garibsanity as an option after it. The 54 need no change to the level code and no table from the ROM.
+
+## Items
+
+| Item | Count | Kind | What it does |
+| --- | --- | --- | --- |
+| A world's key | 6 | Progression | Opens that world's portal in the hub |
+| A crystal | 7 | Progression | Raises `hubTarget`; the glove places it in the cave |
+| Garib locate spell | 1 | Useful | Turns on the spell, as cheat bit 1 does |
+| Extra life | rest | Filler | One life |
+| Health | rest | Filler | Full health |
+
+Options add more:
+
+- **Door keys**: 18 progression items, one for each world's level 2, level 3 and boss door. Each opens its door in the
+  wayroom. Without the option, the doors open in the game's order.
+- **Traps**: potions that act on arrival, such as the frog or the stun. A trap item is applied at a safe frame.
+
+The hub always loads its last map (`HUB8`, as cheat bit `0x1000000` does). The portals then follow the keys, not the
+crystals (test).
+
+## The logic
+
+- The hub and the cave are open at the start. The player starts with one world's key. The option "Starting world"
+  picks which, or picks at random.
+- A world's levels need its key. Without door keys, the game's order needs nothing more: level 1 opens the way to
+  level 2, and so on.
+- With door keys, a door needs its key.
+- A level's garib location needs the level. The potions a level needs lie in the level, so the logic adds nothing.
+- A bonus level needs its world's 3 garib locations. It needs Normal difficulty. The mode plays on Normal.
+- The goal needs the crystals.
+
+## The goal
+
+**Owner's choice: the goal.** Recommended: place all 7 crystals in the cave. The game's own ending plays, and the
+client sends the goal (`StatusUpdate` with status 30). The other choices are:
+
+- beat the Space boss;
+- place a number of crystals that the options set, from 1 to 7.
+
+## Options
+
+| Option | Values | Recommended default |
+| --- | --- | --- |
+| Goal | Crystals, Space boss, Crystal count | Crystals |
+| Crystals needed | 1 to 7 | 7 |
+| Starting world | Atlantis to Space, Random | Atlantis |
+| Door keys | On, Off | Off |
+| Garibsanity | On, Off | Off (later version) |
+| Traps | 0 to 100 percent of the filler | 0 |
+| Infinite lives | On, Off | Off |
+| DeathLink | On, Off | Off |
+
+**Owner's choice: which options.** Recommended: Goal, Crystals needed, Starting world, Door keys, Traps and DeathLink
+in the first version. Garibsanity comes in the next.
+
+## DeathLink
+
+- **Sending.** A hook at the start of `LoseLife` sends a death. A death that came from the server is not sent back. A
+  death in a bonus level is not sent: the game does not count it as a life.
+- **Receiving.** A received death waits for a safe frame. The frame is safe when the game is in play
+  (`gameInfo.mode` 4), not paused, the hand is not already dying, and the level is not the cave, the intro or the
+  outro. The game then calls `KillHand`. A death that arrives in a bonus level is dropped.
+- The Bounce body is `{"time", "source", "cause"}`. The client ignores the copy of its own death by its `time`.
+
+## The save data
+
+The Archipelago save is a file of its own. It never touches `eeprom.bin`, `eeprom-solo.bin` or the online save. It
+lives in `archipelago/` beside the other saves, one file for each seed and slot:
+`archipelago/<seed name>-<slot>.sav`. It holds:
+
+- a version number;
+- the seed's name, the slot's name and the server's address (no password);
+- one `SaveSlot` image (0x1C bytes), as the game keeps it;
+- the index of the next item to receive;
+- the items applied so far, by kind (keys, crystals, door keys, spells);
+- the locations already checked;
+- the checks not yet confirmed by the server;
+- the received deaths not yet applied.
+
+The game writes it as it writes the solo save: a new file, then a replace, with a `.bak` on the first write. A
+damaged file starts no run and shows the error. The server's own state (its checked locations and the full item
+list on `Sync`) rebuilds the file.
+
+## Where the code goes
+
+| What | Where |
+| --- | --- |
+| This design | `g64coopdx/docs/archipelago.md` |
+| The APWorld (Python) | `g64coopdx/archipelago/world/` |
+| Its tests | `g64coopdx/archipelago/world/test/` |
+| The game's hooks: gates, location events, item grants, deaths | `weemitt/src/game/g64ap.c` and `g64ap.h` |
+| The client: connect, sync, checks, items, reconnect, DeathLink | `src/archipelago/` |
+| The JSON reader and the WebSocket frames | `src/archipelago/`, each with a fuzz target in `tests/fuzz/` |
+| The menu row and its connect page | `weemitt/src/port/g64launcher.cpp` |
+| The save file | `weemitt/src/port/platform.c`, beside the solo save |
+| The player's guide page | `docs/guide/Archipelago.md` |
+
+The game's hooks never touch the network. The client never touches the game's memory. The two meet at a queue of
+events. Each event has a kind, a value and the frame it applies at. The game reads the queue between frames.
+
+## The network library
+
+Archipelago speaks JSON over WebSocket on port 38281. Hosted rooms use TLS (`wss://`). The server asks clients to
+support compression (permessage-deflate) and calls an uncompressed link deprecated.
+
+The recommended stack:
+
+| Part | Library | License |
+| --- | --- | --- |
+| TLS | mbedTLS 3.6 LTS | Apache-2.0 |
+| Compression | zlib | zlib license |
+| WebSocket handshake and frames | g64coopdx's own code | MIT |
+
+- mbedTLS 3.6 is one tree of C. It builds with a plain Makefile on Linux and with MinGW-w64 for Windows. Version 4
+  splits its crypto into another project.
+- The certificates come from the system. On Windows the client reads the system store (`CertOpenSystemStore`). On
+  Linux it reads the system's bundle. The program ships no certificate bundle.
+- The WebSocket part is small: the HTTP upgrade, frames, masking, and permessage-deflate on zlib. Owning it keeps
+  one Makefile and gives each parser a fuzz target.
+- The client tries `ws://` first for a bare address, then `wss://`, as Archipelago's own client does.
+
+The other choice is libwebsockets (MIT). It does the whole job, but it is large and builds with CMake. wslay (MIT)
+does frames only and was last changed in 2022.
+
+The libraries are listed in `THIRD_PARTY_NOTICES.md` when they are added.
+
+## Tests
+
+- **Without a server:** the APWorld's tests and Archipelago's generic tests (`AP_TEST_WORLDS=... pytest`); a seed
+  generated from a test yaml; the JSON reader and the WebSocket frames against fixed messages; the save file, also
+  damaged; the fuzz targets.
+- **With a local server:** `MultiServer.py` with the test seed. A script plays the game without a window and checks:
+  connect, a location sent, an item received and applied, a reconnect that resyncs, a DeathLink each way, the goal.
+- **With the ROM:** the hub with keys, the wayroom with door keys, the crystals and the ending, and `make regress`
+  with the mode off.
+
+## What waits for a test in the game
+
+- The `HUB8` map with portals gated by keys.
+- The wayroom's doors driven by door keys.
+- Crystals given out of order, and the ending at the goal.
+- A safe frame for a received death in every kind of level.
+- The garib ids and counts, for garibsanity.

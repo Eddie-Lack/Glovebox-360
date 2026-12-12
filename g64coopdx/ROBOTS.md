@@ -40,6 +40,9 @@ copy. The work follows docs/discovery/roadmap.md. Each phase's section there say
   before use. Clamp inputs to what a controller can give. Every parser has a fuzz target.
 - **Scripts are deterministic.** The Lua sandbox gives no clock, no address, no unseeded random number and no
   system call. Lua's state lives in the game's arena, inside the savestate.
+- **Do not use the other Glover Archipelago world.** Its developer has asked for no AI involvement. Do not read,
+  search for, fetch, quote or reuse it in any form, and do not contact its developer. docs/archipelago.md has the
+  whole rule and the sources to use instead.
 - **The Windows program comes first.** Test it under Wine or on Windows.
 - Write all prose (docs, comments, commits, pull requests) in plain language (ISO 24495-1): short sentences, one idea
   each, terms defined on first use. American English. No em dashes. No AI model names.
@@ -181,4 +184,5 @@ run locally: set `GLOVER_ROM`.
 | Back to the lobby: the host ends a game for everyone and the session waits in the start screen's waiting room; the lobby message, the game number in the start and the game messages, the game's end without the session's | src/session (`g64_session_lobby`, `MSG_LOBBY` in `session.c`; "lobby" in `session.h`), src/client/netplay.c (`netplay_lobby`, `game_end`, `PAUSE_LOBBY`), weemitt/src/port/platform.c (`toLobby`, `menu_again`), weemitt/src/port/g64launcher.cpp (`netplay_in_lobby` in `launcher_run`), weemitt/src/port/menu.cpp (the **Online game** menu); docs/playing-online.md ("Back to the lobby"); `test_lobby` in tests/net/session_test.c, tests/fuzz/session_fuzz.c, tests/rom/lobby_window.py (`make lobbywindow`) |
 | Boss arenas without their bosses for a pack with `bosses=off`: the strip, the arenas made on every machine from its own ROM, their places in the ROM buffer, the game's table and what the game skips without the boss | src/client (`bossfree.h`, `g64_boss_strip` in `canvas.h`, the buffer in `netplay_begin`, `g64_instances_boss_free` in `instances.h`), weemitt/src/game/g64players.c (`G64SetBossFree`, `G64BossFree`), `LoadLandscapeFile` in weemitt/src/port/loaders.c, `DoBoss` in weemitt/src/game/boss.c, `PrintStats` in weemitt/src/game/overlay.c; docs/discovery/level-pack.md ("Boss arenas without their bosses"); tests/net/forgelev_test.c, tests/fuzz/forgelev_fuzz.c, `bosses` in tests/rom/hide.c |
 | Players who stay together in a game with a pack's script: an exit that one player takes moves the others, and a late joiner joins them | src/client/instances.c (`bring_along`, `g64_ihost_add`); docs/playing-online.md ("Game modes"); `together` in tests/rom/hide.c |
+| The Archipelago mode (a multiworld randomizer in Single Player): its design, the APWorld, the game's hooks and the client | docs/archipelago.md; `archipelago/world/`, `weemitt/src/game/g64ap.c`, `src/archipelago/` once built |
 | How players host and join | docs/playing-online.md |
