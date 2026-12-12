@@ -1,0 +1,110 @@
+# A console-faithful Single Player
+
+This page is the plan for g64coopdx's Single Player. By default the game should play as the console does: the same
+logic, timing, load times, picture and input. Every difference from the console becomes an option that the player
+turns on. Later come a PRACTICE mode, with the practice ROM's tools, and a STUDIO entry.
+
+"Solo" is SINGLEPLAYER's CONTINUE and NEW GAME: the game itself, from its file select. "The one-player sessions" are
+SINGLEPLAYER's LEVEL SELECT, CHEATS and LOAD PACK. They play alone with the online game's rules.
+
+Marks:
+
+- **[unverified]**: worked out from the code, but not run or measured.
+- **[measure]**: needs a measurement on a console.
+
+## The gaps
+
+Each gap has a number, G1 to G22. A gap is a way in which the PC game differs from the console.
+
+### Things the port adds
+
+| # | Gap | Fix |
+| --- | --- | --- |
+| G1 | Solo took the standalone weemitt's `settings.ini`: Easy ball, the camera's follow speed, Ballworld, the held cheats and Record input. No window showed them | Solo's own settings (done, milestone 1) |
+| G2 | The pause menu's cheat list was on | Off by default (done, milestone 1) |
+| G3 | CHOSIS took the place of file 2 at every start | An option, off by default, that fills only an empty file 2 (done, milestone 1) |
+| G4 | The logos, the fly-through, the title menu and the attract demos are skipped | Show the console's boot; the skip becomes an option |
+| G5 | The input latch keeps taps shorter than a frame | An option, off by default |
+| G6 | The studio's timeline recorded solo, with no window to show it | Off in solo (done, milestone 1) |
+| G7 | Solo drew the player's own glove and ball models | The game's own models by default (done, milestone 1) |
+
+### Picture, sound and input
+
+| # | Gap | Fix |
+| --- | --- | --- |
+| G8 | Frames are blended: the picture is up to one game frame behind | "Original (no blending)" as the default, with frames held by VSync |
+| G9 | The stick mapping is round, with a dead zone. A full diagonal is about 20% weaker **[measure]** | The N64's octagon gate as the default |
+| G10 | Sound plays about 200 ms after the game asks for it | About 50 ms **[measure]** |
+| G11 | The sound reader works out volume and pan again from the camera | The game's own pan and volume |
+| G12 | 4x anti-aliasing at window size; no dither and no VI filter | A "console picture" preset |
+
+### Timing
+
+| # | Gap | Fix |
+| --- | --- | --- |
+| G13 | The video rate is exactly 60 Hz. NTSC is about 59.83 Hz **[unverified]** | Pace by the measured rate |
+| G14 | A load takes one frame. The console takes seconds, then catches up | A load model from measured times |
+| G15 | Saves don't stall | Stall for the measured time |
+| G16 | No lag frames | A measured lag table for each level |
+| G17 | One draw for each game frame | The console's draw counts, with their own regress baseline |
+| G18 | The music's requests return at once | Part of the load model |
+
+### Small logic details
+
+| # | Gap | Fix |
+| --- | --- | --- |
+| G19 | Tiny floats are not flushed to zero | Flush them, then run `make regress` |
+| G20 | Guards change cases where the console would crash or hang | Keep them, and list them in the wiki |
+| G21 | The heap is 24 MB. The console's out-of-memory hang can't happen | An option for the console's heap |
+| G22 | Some math was never compared with the N64 | Compare it again |
+
+## The defaults and the options
+
+The defaults are the console's: its boot and title menu, the player's own six files, the game's own ball controls,
+no cheats, the game's own models, whole frames without blending, one pad read for each frame, the N64's stick, short
+sound buffering, the measured video rate, and the console's load times and save stalls once they are measured.
+
+Every other behavior is an option, off by default. Options that change the logic (Easy ball, the cheats, Ballworld,
+the camera's follow speed, the latch) will later show a "MODIFIED" mark on the HUD and the pause screen.
+
+## Milestones
+
+| # | Milestone | Content | Checks | Status |
+| --- | --- | --- | --- | --- |
+| 1 | Honest defaults | G1, G2, G3, G6, G7. Solo's own settings. In the one-player sessions, the free camera is off and the D-pad reaches the game | `make regress` at 0 differences. A standalone weemitt's `settings.ini` full of cheats leaves solo's game as it is. File 2 is kept at a solo start. `make menu`, `make solosave` and `make cheats` pass | Done |
+| 2 | Console input and picture | G5, G9, G8, G10, G12. Each old behavior stays as an option | A mapping unit test. A press at frame N moves the glove at N+1. No sound underruns in 10 minutes | |
+| 3 | Console boot | G4: the logos, the fly-through, the title menu and the attract demos in solo. The skips become options | `make solosave` and `make menu` reach Options and Hi Scores. A demo plays after 600 idle frames | |
+| 4 | Accuracy clean-up | G19, G22. Update `weemitt/docs/n64-comparison.md`. List G20's guards in the wiki | `make regress` at 0 differences with flushing on | |
+| 5 | Console measurements | A timing strip in the practice ROM, measured on an EverDrive and a cartridge | The strip agrees with the practice ROM's frame log | |
+| 6 | Console timing | G13, G14, G15, G18, from the measurements. Instant loads become an option | A level against a console capture, within one frame for each load **[measure]** | |
+| 7 | Draws and lag | G17, then G16, behind a "console frame pacing" setting with its own baseline. Moving a baseline needs the owner | The first 60 frames of each level match the strip log | |
+| 8 | PRACTICE, first pass | The menu entry. Warp, reset, savestates, HUD, frame advance, slow motion. The one-player tools move here | A new `tests/rom/practice.c` | |
+| 9 | STUDIO entry | The studio's windows for STUDIO only: state files, routes, the Input window | weemitt's studio self-test from the entry | |
+| 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | |
+
+Milestones 1 to 4 need no console. Milestones 5 to 7 wait for the owner's captures. Milestones 8 and 9 can run
+alongside them.
+
+## What milestone 1 changed
+
+- **Solo's own settings.** g64coopdx's `settings.ini` keeps the settings that change solo's game in a `[solo]`
+  section: `solo_easy_ball`, `solo_ballworld`, `solo_camera_follow`, `solo_infinite_lives`, `solo_infinite_health`,
+  `solo_unlock_all`, `solo_level_select`, `solo_pause_cheats`, `solo_record_input`, `solo_chosis`, `solo_models` and
+  `solo_free_camera`. weemitt's own names for them are not read, also when the file started as a copy of weemitt's
+  (`settings_load` in `weemitt/src/port/settings.c`).
+- **Each solo start takes them again** (`apply_logic_settings` in `weemitt/src/port/platform.c`). An online game in
+  between sets its own.
+- **SINGLEPLAYER, OPTIONS** on the start screen shows every one of them, off by default (`PAGE_SOLO_OPTIONS` in
+  `weemitt/src/port/g64launcher.cpp`).
+- **The pause cheat list** is off by default in g64coopdx. weemitt's own default stays on.
+- **CHOSIS** is the option `solo_chosis`. With it on, an empty file 2 becomes CHOSIS. A file 2 with the player's own
+  game is never changed (`G64SoloFillSave` in `weemitt/src/game/g64solo.c`). The save file's reader for LEVEL SELECT
+  and CHEATS follows the same rule (`g64_slots_read` in `src/client/soloslots.c`).
+- **The glove and ball** are the game's own in solo, unless `solo_models` is on (`g64_launcher_solo`).
+- **The studio's timeline** is off in solo. The self-test and `--load-state` keep it.
+- **Record input** records solo only, from its start to its end.
+- **The free camera** is off in the one-player sessions, unless `solo_free_camera` is on. With it off, the D-pad
+  and C-left and C-right reach the game as on the console.
+
+The pull from the standalone weemitt (`weemitt/SOURCE`) also brought "Original (no blending)" (`PHYSICS_FIXED`),
+which milestone 2 needs.

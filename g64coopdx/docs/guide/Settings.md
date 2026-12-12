@@ -55,7 +55,7 @@ With `AUTOMATIC`:
 | Bar | What it does |
 | --- | --- |
 | `SENSITIVITY` | How far the camera turns for the same mouse move: 1 to 40. It starts at 10 |
-| `FREE CAMERA` | `YES` (the default): the mouse turns your own camera online. `NO`: it turns the game's camera |
+| `FREE CAMERA` | `YES` (the default): the mouse turns your own camera online. `NO`: it turns the game's camera. `LEVEL SELECT`, `CHEATS` and `LOAD PACK` have their own, on `SINGLEPLAYER`, `OPTIONS` |
 | `INVERT Y` | Swaps the mouse's up and down |
 | `VR` | `YES` plays in a headset. See _[VR](VR.md)_ |
 | `VR TURN` | `SNAP` or `SMOOTH`: how the right stick turns you in VR |

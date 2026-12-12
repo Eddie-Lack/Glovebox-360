@@ -48,7 +48,7 @@ its name is at the top right. The game's menu theme plays.
 | Page | Bars |
 | --- | --- |
 | First page | **SINGLEPLAYER**, **MULTIPLAYER**, **LEVEL EDITOR**, **SETTINGS**, **MODS**, **EXIT**. The panel shows your name, colors, glove and ball, and **FRIENDS**: the players of your last online game |
-| SINGLEPLAYER | **CONTINUE** goes on with the file you played last, and **NEW GAME** starts a new game at the game's file select ([Solo](#solo)). **LEVEL SELECT**, **CHEATS** and **LOAD PACK** play alone with the online game's rules ([Singleplayer's tools](#singleplayers-tools)) |
+| SINGLEPLAYER | **CONTINUE** goes on with the file you played last, and **NEW GAME** starts a new game at the game's file select ([Solo](#solo)). **LEVEL SELECT**, **CHEATS** and **LOAD PACK** play alone with the online game's rules ([Singleplayer's tools](#singleplayers-tools)). **ARCHIPELAGO** plays in an Archipelago room. **OPTIONS** holds solo's own settings ([Solo's options](#solos-options)) |
 | MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in |
 | LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS** ([The level editor](#the-level-editor)) |
 | SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **PICTURE** and **SOUND**, which open the Esc menu's windows |
@@ -128,10 +128,13 @@ The start screen keeps the choices on **HOST GAME** for next time, in `options.t
 
 **SINGLEPLAYER**, **NEW GAME** starts the vanilla game at its file select, with the game's own **NEW GAME** pressed.
 The glove is on the first empty file. Pick a file and type your name, and the game starts. **CONTINUE** goes on at
-once with the file you played last; its name is on the bar. It's gray until you have played a file. At the file
-select, the second file is **CHOSIS**, a complete game: every
-level done, every garib, every crystal in the cave. It's the only file with a name of more than 3 letters. Your
-glove's and ball's models and colors from **SETTINGS**, **PLAYER** show in solo too.
+once with the file you played last; its name is on the bar. It's gray until you have played a file. Solo plays as
+the console does: no cheats, the game's own glove and ball, and the game's own ball controls. **SINGLEPLAYER**,
+**OPTIONS** turns on solo's options ([below](#solos-options)).
+
+**CHOSIS** is a complete game: every level done, every garib, every crystal in the cave. It's the only file with a
+name of more than 3 letters. It's an option, off at first. With **OPTIONS**, **CHOSIS** on, an empty second file
+becomes CHOSIS at the file select.
 
 Solo has no title menu. B on the file select takes the glove from the files back to the bars, and B on the bars
 takes you back to the start screen. **QUIT GAME** in the game's pause menu goes back to the start screen too.
@@ -141,11 +144,12 @@ under Esc, **Settings**, **Audio**. There's no sound with `--no-sound`.
 
 Solo play keeps its progress. The game saves at the usual times, for example when you leave a level or copy a file.
 The save goes to its own file, `eeprom-solo.bin`, in g64coopdx's folder ([below](#how-it-works)). It isn't weemitt's
-save, and online games don't touch it. `--save FILE --launcher` uses another file, and its file 2 becomes CHOSIS too.
+save, and online games don't touch it. `--save FILE --launcher` uses another file.
 
-- Files 1, 3, 4, 5 and 6 are yours. They're there the next time you start solo.
-- File 2 is CHOSIS again at every solo start. What you do with CHOSIS isn't kept. Copy it to another file to keep a
-  game that starts from 100%.
+- All six files are yours. They're there the next time you start solo.
+- With the CHOSIS option on, an empty file 2 becomes CHOSIS, and a CHOSIS file is CHOSIS again at every solo start.
+  What you do with CHOSIS isn't kept. Copy it to another file to keep a game that starts from 100%. A file 2 with
+  your own game is never changed.
 - A damaged save file is read as weemitt reads one: a file whose checksum is wrong comes up empty. A short save
   file is read as far as it goes, and the rest is zeros.
 - The first time the game saves in a solo session, the program keeps the file as it was before, as
@@ -154,14 +158,36 @@ save, and online games don't touch it. `--save FILE --launcher` uses another fil
 An online game doesn't read or write this file. It starts from an empty save, which lasts as long as the game.
 Only Singleplayer's **LEVEL SELECT** and **CHEATS** read it and write to it ([below](#singleplayers-tools)).
 
+### Solo's options
+
+**SINGLEPLAYER**, **OPTIONS** holds solo's own settings. Each one is off at first, as on the console, and counts from
+the next solo start. They're kept in `settings.ini`'s `[solo]` section, under names that start with `solo_`. A
+standalone weemitt's settings (its `easy_ball`, its held cheats and the others) don't reach solo, also when g64coopdx's
+first `settings.ini` is a copy of weemitt's.
+
+| Bar | What it does |
+| --- | --- |
+| **EASY BALL** | The stick isn't reversed on the ball, at every difficulty |
+| **BALLWORLD** | Every level as the ball alone, with a save of its own (`eeprom-solo-ballworld.bin`) |
+| **CAMERA FOLLOW** | How fast the camera follows the glove: 100 (the game's own) to 300, in steps of 25 |
+| **CHOSIS** | An empty file 2 becomes CHOSIS |
+| **MY GLOVE AND BALL** | The glove and ball models from **SETTINGS**, **PLAYER** |
+| **PAUSE CHEAT LIST** | R or Z in the game's pause menu opens the game's cheat list |
+| **INFINITE LIVES**, **INFINITE ENERGY** | The game's cheats, held on |
+| **OPEN LEVELS** | The game's OPEN PORTALS and OPEN LEVELS cheats, held on |
+| **LEVEL SELECT CHEAT** | The game's LEVEL SELECT cheat, held on |
+| **FREE CAMERA** | The free camera in **LEVEL SELECT**, **CHEATS** and **LOAD PACK**. Off, the d-pad and C-left and C-right reach the game as on the console |
+| **RECORD INPUT** | Records solo's input from its start to a `.rec` file |
+
 ### Singleplayer's tools
 
 **LEVEL SELECT**, **CHEATS** and **LOAD PACK** play alone, with the online game's rules: a death takes no life, and an
-exit has no end screen. There's no network port, no input delay and no **Invite**. Edit mode is off. The pause menu's
-**Leave** and the Esc menu's **Game**, **Leave** go back to the menu.
+exit has no end screen. There's no network port, no input delay and no **Invite**. Edit mode is off. The free camera
+is off, unless **OPTIONS**, **FREE CAMERA** is on; the pause menu's **FREE CAMERA** changes that option during these
+games. The pause menu's **Leave** and the Esc menu's **Game**, **Leave** go back to the menu.
 
 - **LEVEL SELECT**: pick a file on **SAVE FILE**, then a level. **SAVE FILE** shows each file's levels done, such as
-  `12/30`. An empty file is gray. The game starts in that level with the file's progress. There are no cheats.
+  `12/30`. An empty file is gray. With the CHOSIS option on, an empty file 2 is CHOSIS. The game starts in that level with the file's progress. There are no cheats.
   Space boss 2 isn't on the list: it's a scene. On CHOSIS, Crystal cave goes on to the ending, as in the game.
 - **CHEATS**: the same, with the Esc menu's **Cheats** window open at the start.
 - **LOAD PACK**: pick a level pack. It plays alone, in its level. A pack of a script alone has no level of its own:
