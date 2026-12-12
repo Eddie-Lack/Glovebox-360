@@ -1,0 +1,9 @@
+name: Tester
+game: Glover PC
+Glover PC:
+  crystals_needed: 5
+  starting_world: random
+  door_keys: true
+  garibsanity: false
+  trap_percentage: 20
+  death_link: true

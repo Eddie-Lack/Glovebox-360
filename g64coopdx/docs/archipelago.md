@@ -176,8 +176,8 @@ list on `Sync`) rebuilds the file.
 | What | Where |
 | --- | --- |
 | This design | `g64coopdx/docs/archipelago.md` |
-| The APWorld (Python) | `g64coopdx/archipelago/world/` |
-| Its tests | `g64coopdx/archipelago/world/test/` |
+| The APWorld (Python) | `g64coopdx/archipelago/glover_pc/` |
+| Its tests | `g64coopdx/archipelago/glover_pc/test/`; `archipelago/test.sh` runs them |
 | The game's hooks: gates, location events, item grants, deaths | `weemitt/src/game/g64ap.c` and `g64ap.h` |
 | The client: connect, sync, checks, items, reconnect, DeathLink | `src/archipelago/` |
 | The JSON reader and the WebSocket frames | `src/archipelago/`, each with a fuzz target in `tests/fuzz/` |
