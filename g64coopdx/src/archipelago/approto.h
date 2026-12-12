@@ -33,6 +33,10 @@
 #define AP_ITEM_STUN 51
 #define AP_ITEM_GATE_FIRST 60 /* 60 to 76: the in-level items, in the game's gate table's order */
 #define AP_GATES 17
+#define AP_ITEM_MOVE_FIRST 80 /* 80 to 91: the moves, in the game's G64AP_MOVE_ order */
+#define AP_MOVES 12
+#define AP_ITEM_BALL_FIRST 100 /* 100 to 103: Bowling Ball, Ball Bearing, Crystal Ball, Power Ball */
+#define AP_BALLS 4
 
 #define AP_PROTO_WAIT_ROOM 0      /* waiting for RoomInfo */
 #define AP_PROTO_WAIT_CONNECTED 1 /* Connect sent */
@@ -51,6 +55,7 @@
 
 typedef struct ApSlotData {
     int crystalsNeeded, doorKeys, garibsanity, deathLink, startingWorld, levelGates;
+    int moves, ballForms, powerBall; /* moves: bit m for each move that is an item */
 } ApSlotData;
 
 typedef struct ApProto {

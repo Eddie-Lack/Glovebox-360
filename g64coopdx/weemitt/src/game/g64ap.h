@@ -41,6 +41,21 @@ typedef struct G64ApEvent {
     s32 value;
 } G64ApEvent;
 
+/* Moves that may be items (Move options). */
+#define G64AP_MOVE_JUMP 0
+#define G64AP_MOVE_DOUBLE_JUMP 1
+#define G64AP_MOVE_CARTWHEEL 2
+#define G64AP_MOVE_CRAWL 3
+#define G64AP_MOVE_FIST_SLAM 4
+#define G64AP_MOVE_CLIMB 5
+#define G64AP_MOVE_PUSH 6
+#define G64AP_MOVE_THROW 7
+#define G64AP_MOVE_BOUNCE 8
+#define G64AP_MOVE_SLAP 9
+#define G64AP_MOVE_ROLL 10
+#define G64AP_MOVE_CATCH 11
+#define G64AP_MOVES 12
+
 /* In-level items (Level Gates): a puzzle near a level's end that waits for its item. */
 #define G64AP_GATES 17
 
@@ -49,6 +64,9 @@ typedef struct G64ApMode {
     s32 garibsanity;    /* single garibs are locations */
     s32 crystalsNeeded; /* 1 to 7 */
     s32 levelGates;     /* in-level items hold their puzzles back */
+    u32 moves;          /* bit m (G64AP_MOVE_): the move is an item, and missing until it arrives */
+    s32 ballForms;      /* the ball's forms are items: R's cycle skips a form not held */
+    s32 powerBall;      /* with ballForms: the Power Ball follows the Crystal Ball once it is held */
 } G64ApMode;
 
 typedef struct G64ApItems {
@@ -57,6 +75,8 @@ typedef struct G64ApItems {
     s32 crystals;
     s32 locateSpell;
     u32 gates;     /* bit g for in-level item g (g64ap.c's gate table) */
+    u32 moves;     /* bit m for move m (G64AP_MOVE_) */
+    u32 balls;     /* bit f for ball form f (the game's BallMode): Bowling 1, Power 2, Bearing 3, Crystal 6 */
 } G64ApItems;
 
 /* The mode, and the items held. G64ApSetMode with NULL turns the mode off and empties the queues. */
@@ -76,6 +96,13 @@ void G64ApLevelLoaded(void);
 s32 G64ApPortalShut(s32 exitType);
 s32 G64ApDoorOpen(s32 tag, s32 gameOpens);
 s32 G64ApSpell(void);
+/* Moves: 1 when the mode holds back the hand's action (enum HandAction) or the double jump. */
+s32 G64ApMoveBlocks(s32 action);
+s32 G64ApDoubleJumpBlocked(void);
+/* R's next ball form for the ball's form, as a pick-up number, or -1 for the Rubber Ball. With the mode or its ball
+   forms off, the game's own table. */
+s32 G64ApNextBall(s32 form);
+void G64ApBallCycle(s32 *out);
 /* The level file's puzzle number of a puzzle, counted from the first in the game's list, or -1. */
 s32 G64ApPuzzleNumber(struct Puzzle *puzzle);
 /* RunPuzzle, when a puzzle's conditions hold: 1 when an in-level item holds it back. The game then runs it when the

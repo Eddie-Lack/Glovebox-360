@@ -1,5 +1,6 @@
 PORT_C_BEGIN
 #include "common.h"
+#include "g64ap.h"
 #include "ident.h"
 #include "actor.h"
 #include "ball.h"
@@ -1300,7 +1301,8 @@ void ChangeBallInto(s32 type) {
 void HandTransformBall(void) {
     PlaySample(176, &ball.pos, 100, 128);
     ballControl.snow = 0.0f;
-    ActivateCollectable(nextBallState[ballControl.type], -1);
+    /* g64coopdx: the Archipelago mode may skip forms not held (g64ap.c). */
+    ActivateCollectable(G64ApNextBall(ballControl.type), -1);
     ball.spinAxis = *(Vec3 *)&vertQ;
     ballControl.transformState = -20;
     ball.spinSpeed = 2.0f;

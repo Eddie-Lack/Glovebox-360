@@ -80,6 +80,13 @@ class TestIds(GloverPCTestBase):
         self.assertEqual(data.LOCATION_NAME_TO_ID["Space Bonus: All Garibs"], data.BASE_ID + 29 * 1000 + 1)
         self.assertEqual(data.LOCATION_NAME_TO_ID["Fear Boss Beaten"], data.BASE_ID + 23 * 1000)
 
+    def test_move_and_ball_ids_match_the_client(self) -> None:
+        # src/archipelago/approto.h: AP_ITEM_MOVE_FIRST 80, AP_ITEM_BALL_FIRST 100.
+        self.assertEqual(data.ITEM_NAME_TO_ID["Jump"], data.BASE_ID + 80)
+        self.assertEqual(data.ITEM_NAME_TO_ID["Catch"], data.BASE_ID + 91)
+        self.assertEqual(data.ITEM_NAME_TO_ID["Bowling Ball"], data.BASE_ID + 100)
+        self.assertEqual(data.ITEM_NAME_TO_ID["Power Ball"], data.BASE_ID + 103)
+
 
 class TestGaribsanity(GloverPCTestBase):
     options = {"garibsanity": True}

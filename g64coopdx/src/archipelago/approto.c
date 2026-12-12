@@ -328,6 +328,11 @@ const char *ap_item_name(int32_t item) {
         "Prehistoric 3 Lift", "Fear 1 Drawbridge", "Fear 2 Door", "Fear 3 Spikes", "Space 1 Door", "Space 2 Door",
         "Space 3 Gate",
     };
+    static const char *const moves[AP_MOVES] = {
+        "Jump", "Double Jump", "Cartwheel", "Crawl", "Fist Slam", "Climb", "Push", "Throw", "Bounce", "Slap", "Roll",
+        "Catch",
+    };
+    static const char *const balls[AP_BALLS] = {"Bowling Ball", "Ball Bearing", "Crystal Ball", "Power Ball"};
     static char built[40];
     size_t k;
     if (item >= AP_ITEM_KEY_FIRST && item < AP_ITEM_KEY_FIRST + 6) {
@@ -341,6 +346,10 @@ const char *ap_item_name(int32_t item) {
     }
     if (item >= AP_ITEM_GATE_FIRST && item < AP_ITEM_GATE_FIRST + AP_GATES)
         return gates[item - AP_ITEM_GATE_FIRST];
+    if (item >= AP_ITEM_MOVE_FIRST && item < AP_ITEM_MOVE_FIRST + AP_MOVES)
+        return moves[item - AP_ITEM_MOVE_FIRST];
+    if (item >= AP_ITEM_BALL_FIRST && item < AP_ITEM_BALL_FIRST + AP_BALLS)
+        return balls[item - AP_ITEM_BALL_FIRST];
     for (k = 0; k < sizeof fixed / sizeof fixed[0]; k++)
         if (atoi(fixed[k][0]) == item)
             return fixed[k][1];
@@ -349,7 +358,7 @@ const char *ap_item_name(int32_t item) {
 
 static void on_connected(ApProto *p, const ApJson *d, int32_t cmd) {
     int32_t sd = ap_json_get(d, cmd, "slot_data");
-    int64_t team, slot, crystals, doors, garibs, death, world, gatesOn = 0;
+    int64_t team, slot, crystals, doors, garibs, death, world, gatesOn = 0, moves = 0, ballForms = 0, power = 0;
     ApSlotData s;
     char buf[160];
     ApOut o;
@@ -361,7 +370,11 @@ static void on_connected(ApProto *p, const ApJson *d, int32_t cmd) {
         || get_int(d, sd, "starting_world", 0, 5, &world) < 0
         || mark_list(p, d, ap_json_get(d, cmd, "checked_locations")) < 0
         /* level_gates came with the in-level items: a seed made before them has none. */
-        || (ap_json_get(d, sd, "level_gates") >= 0 && get_int(d, sd, "level_gates", 0, 1, &gatesOn) < 0)) {
+        || (ap_json_get(d, sd, "level_gates") >= 0 && get_int(d, sd, "level_gates", 0, 1, &gatesOn) < 0)
+        /* The moves and ball forms came later still. */
+        || (ap_json_get(d, sd, "moves") >= 0 && get_int(d, sd, "moves", 0, (1 << AP_MOVES) - 1, &moves) < 0)
+        || (ap_json_get(d, sd, "ball_forms") >= 0 && get_int(d, sd, "ball_forms", 0, 1, &ballForms) < 0)
+        || (ap_json_get(d, sd, "power_ball") >= 0 && get_int(d, sd, "power_ball", 0, 1, &power) < 0)) {
         p->state = AP_PROTO_BROKEN;
         return;
     }
@@ -371,6 +384,9 @@ static void on_connected(ApProto *p, const ApJson *d, int32_t cmd) {
     s.deathLink = (int)death;
     s.startingWorld = (int)world;
     s.levelGates = (int)gatesOn;
+    s.moves = (int)moves;
+    s.ballForms = (int)ballForms;
+    s.powerBall = (int)power;
     read_players(p, d, ap_json_get(d, cmd, "players"));
     p->slotData = s;
     p->team = (int)team;

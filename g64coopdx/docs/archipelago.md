@@ -380,6 +380,40 @@ is no farther from the level's end exit than the gate's object, plus 100 units. 
 enemy's start. The test finds garibs past the gate in 9 levels and none in the other 8. It doesn't follow the level's
 paths, so a playtest may move garibs in or out.
 
+## Moves and ball forms
+
+Each of 12 moves may be an item. Each has its own option, off by default. A move that is an item does nothing until
+its item arrives. The game asks `G64ApMoveBlocks` in `ConditionsMet` (weemitt/src/game/hand.c), next to the extra
+game modes' check. The double jump and the jump onto the ball with L have their own checks. The game's own jumps
+still happen: a trampoline, a catapult, a dismount and a quake call `ApplyAction` directly.
+
+| Item | Number | The hand's actions it allows |
+| --- | --- | --- |
+| Jump | 80 | `HAND_JUMP` |
+| Double Jump | 81 | The second A press in the air |
+| Cartwheel | 82 | `HAND_CARTWHEEL` |
+| Crawl | 83 | `HAND_CRAWL` |
+| Fist Slam | 84 | `HAND_SLAM` |
+| Climb | 85 | `HAND_CLING`, the ledge grab |
+| Push | 86 | `HAND_PUSH` |
+| Throw | 87 | `HAND_THROW`, `HAND_THROWAIM`, `HAND_LOB` |
+| Bounce | 88 | `HAND_BOUNCE` |
+| Slap | 89 | `HAND_PREWHACK`, `HAND_WHACK`, `HAND_AIRBOURNEWHACK` |
+| Roll | 90 | `HAND_BALLWALK` |
+| Catch | 91 | `HAND_CATCH` |
+
+The ball's forms may be items too: Bowling Ball (100), Ball Bearing (101), Crystal Ball (102) and Power Ball (103). R
+changes the ball in a fixed order: Rubber, Bowling, Bearing, Crystal, then back to Rubber. The Power Ball comes after
+the Crystal Ball only with the game's cheat. In a run, `G64ApNextBall` takes the next form in that order that the
+player holds. With the Power Ball option on, the Power Ball follows the Crystal Ball once its item arrives. The beach
+ball and the snowball go back to Rubber, as in the game. With the forms not items, the cycle is the game's own.
+
+The slot data gives `moves` (a mask of 12 bits, one for each move that is an item), `ball_forms` and `power_ball`.
+A seed without them has none of these items.
+
+The logic waits for a study of each level: which moves and forms its end, its garibs and its gate need. The options
+come with that logic.
+
 ## What waits for a test in the game
 
 - Crystals given out of order, and the ending at the goal, played through.

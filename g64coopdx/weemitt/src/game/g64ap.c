@@ -452,6 +452,86 @@ s32 G64ApDoorSunk(s32 tag) {
     return p != NULL && p->actor.pos.y == -5000.0f;
 }
 
+static s32 move_of(s32 action) {
+    switch (action) {
+        case HAND_JUMP:
+            return G64AP_MOVE_JUMP;
+        case HAND_CARTWHEEL:
+            return G64AP_MOVE_CARTWHEEL;
+        case HAND_CRAWL:
+            return G64AP_MOVE_CRAWL;
+        case HAND_SLAM:
+            return G64AP_MOVE_FIST_SLAM;
+        case HAND_CLING:
+            return G64AP_MOVE_CLIMB;
+        case HAND_PUSH:
+            return G64AP_MOVE_PUSH;
+        case HAND_THROW:
+        case HAND_THROWAIM:
+        case HAND_LOB:
+            return G64AP_MOVE_THROW;
+        case HAND_BOUNCE:
+            return G64AP_MOVE_BOUNCE;
+        case HAND_PREWHACK:
+        case HAND_WHACK:
+        case HAND_AIRBOURNEWHACK:
+            return G64AP_MOVE_SLAP;
+        case HAND_BALLWALK:
+            return G64AP_MOVE_ROLL;
+        case HAND_CATCH:
+            return G64AP_MOVE_CATCH;
+    }
+    return -1;
+}
+
+static s32 move_missing(s32 m) {
+    return on && m >= 0 && (mode.moves >> m & 1) && !(items.moves >> m & 1);
+}
+
+/* Only the player's own starts come here. The game's own jumps (trampolines, catapults, a dismount, a quake) call
+   ApplyAction directly and still happen. */
+s32 G64ApMoveBlocks(s32 action) {
+    return move_missing(move_of(action));
+}
+
+s32 G64ApDoubleJumpBlocked(void) {
+    return move_missing(G64AP_MOVE_DOUBLE_JUMP);
+}
+
+/* The forms in R's order: Rubber, Bowling, Bearing, Crystal, then Power. */
+#define BALL_ORDER 5
+static const s8 ballOrder[BALL_ORDER] = {BALL_MODE_NORMAL, BALL_MODE_BOWLING, BALL_MODE_BEARING, BALL_MODE_CRYSTAL,
+                                         BALL_MODE_POWER};
+
+s32 G64ApNextBall(s32 form) {
+    extern s16 nextBallState[];
+    s32 i, at = -1;
+    if (!on || !mode.ballForms)
+        return (form >= 0 && form < 7) ? nextBallState[form] : -1;
+    for (i = 0; i < BALL_ORDER; i++)
+        if (ballOrder[i] == form)
+            at = i;
+    /* The beach ball and the snowball are not in the cycle: R gives the Rubber Ball, as in the game. */
+    if (at < 0)
+        return -1;
+    for (i = at + 1; i < BALL_ORDER; i++) {
+        s32 f = ballOrder[i];
+        if (f == BALL_MODE_POWER && !mode.powerBall)
+            continue;
+        if (items.balls >> f & 1)
+            return f + 6;
+    }
+    return -1;
+}
+
+/* For tests: R's cycle of ball forms (the game's nextBallState), as pick-up numbers, for forms 0 to 6. */
+void G64ApBallCycle(s32 *out) {
+    extern s16 nextBallState[];
+    s32 i;
+    for (i = 0; i < 7; i++)
+        out[i] = nextBallState[i];
+}
+
 /* For tests: 1 while a cameo plays, and 1 while a tip is open. */
 s32 G64ApCameoActive(void) {
     return gameInfo.cameoActive != 0;
@@ -514,6 +594,12 @@ s32 G64ApDescribe(char *out, s32 size) {
         PUT("plat %d tag %d exit %d at %.0f %.0f %.0f name %.8s path %d motion %d orbit %d\n", n, p->tag, p->exitType,
             p->actor.pos.x, p->actor.pos.y, p->actor.pos.z, name, p->path != NULL, p->motion != NULL,
             p->orbit != NULL);
+    }
+    {
+        Collectable *k;
+        for (k = collectableList.head.next; k != &collectableList.head && k != NULL; k = k->next)
+            PUT("pickup type %d tag %d active %d duration %d at %.0f %.0f %.0f\n", k->type, k->tag, k->active,
+                k->duration, k->actor.pos.x, k->actor.pos.y, k->actor.pos.z);
     }
     n = 0;
     for (z = puzzleList.head.next; z != &puzzleList.head && z != NULL; z = z->next, n++) {

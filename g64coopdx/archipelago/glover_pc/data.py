@@ -160,4 +160,13 @@ ITEM_NAME_TO_ID[STUN_TRAP] = BASE_ID + 51
 for _g, (_w, _slot, _name) in enumerate(GATES):
     ITEM_NAME_TO_ID[_name] = BASE_ID + 60 + _g  # 60 to 76
 
+# The moves and ball forms that may be items, in the game's order (weemitt/src/game/g64ap.h, G64AP_MOVE_).
+MOVES = ("Jump", "Double Jump", "Cartwheel", "Crawl", "Fist Slam", "Climb", "Push", "Throw", "Bounce", "Slap", "Roll",
+         "Catch")
+BALLS = ("Bowling Ball", "Ball Bearing", "Crystal Ball", "Power Ball")
+for _m, _name in enumerate(MOVES):
+    ITEM_NAME_TO_ID[_name] = BASE_ID + 80 + _m  # 80 to 91
+for _b, _name in enumerate(BALLS):
+    ITEM_NAME_TO_ID[_name] = BASE_ID + 100 + _b  # 100 to 103
+
 CRYSTAL_COUNT = 7

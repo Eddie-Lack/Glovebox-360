@@ -364,8 +364,13 @@ static void names_tests(void) {
                   "{\"team\":0,\"slot\":2,\"alias\":\"\",\"name\":\"Al\\u00e9x\\nX\"},"
                   "{\"team\":0,\"slot\":3,\"alias\":\"An alias that is much longer than thirty-two letters\",\"name\":\"B\"}],"
                   "\"slot_data\":{\"crystals_needed\":7,\"door_keys\":0,\"garibsanity\":0,\"death_link\":0,"
-                  "\"starting_world\":0,\"level_gates\":1}}]"));
+                  "\"starting_world\":0,\"level_gates\":1,\"moves\":4095,\"ball_forms\":1,\"power_ball\":0}}]"));
     check(p.state == AP_PROTO_READY && p.slotData.levelGates == 1, "names: level_gates in the slot data");
+    check(p.slotData.moves == 4095 && p.slotData.ballForms == 1 && p.slotData.powerBall == 0,
+          "names: moves, ball_forms and power_ball in the slot data");
+    check(ap_item_name(80) && strcmp(ap_item_name(80), "Jump") == 0 && ap_item_name(103)
+              && strcmp(ap_item_name(103), "Power Ball") == 0 && ap_item_name(92) == NULL && ap_item_name(104) == NULL,
+          "names: the move and ball items' names");
     check(ap_proto_player(&p, 2) && strcmp(ap_proto_player(&p, 2), "Al?x?X") == 0,
           "names: a name falls back from an empty alias, and keeps printable characters only");
     check(ap_proto_player(&p, 3) && strlen(ap_proto_player(&p, 3)) == 32, "names: a name is cut at 32 characters");
@@ -380,6 +385,18 @@ static void names_tests(void) {
               && strcmp(ap_item_name(1), "Atlantis Key") == 0 && strcmp(ap_item_name(27), "Space Boss") == 0
               && strcmp(ap_item_name(63), "Carnival 1 Rocket") == 0 && ap_item_name(99) == NULL,
           "names: the items' names match the APWorld's");
+}
+
+/* A moves mask past the 12 moves breaks the connection. */
+static void moves_range_test(void) {
+    ApProto p;
+    ap_proto_init(&p, "Glove", "", "u", "");
+    free(feed(&p, "[{\"cmd\":\"RoomInfo\",\"seed_name\":\"S1\"}]"));
+    free(feed(&p, "[{\"cmd\":\"Connected\",\"team\":0,\"slot\":1,\"checked_locations\":[],\"players\":[],"
+                  "\"slot_data\":{\"crystals_needed\":7,\"door_keys\":0,\"garibsanity\":0,\"death_link\":0,"
+                  "\"starting_world\":0,\"moves\":4096}}]"));
+    check(p.state == AP_PROTO_BROKEN, "slot data: a moves mask past the 12 moves is refused");
+    ap_proto_free(&p);
 }
 
 static void save_tests(void) {
@@ -431,6 +448,7 @@ int main(void) {
     ws_tests();
     proto_tests();
     names_tests();
+    moves_range_test();
     save_tests();
     address_tests();
     printf("%s the Archipelago client's parts\n", failed ? "FAIL" : "ok  ");

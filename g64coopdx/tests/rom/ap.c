@@ -34,11 +34,13 @@ typedef struct {
 } G64ApEvent;
 typedef struct {
     int doorKeys, garibsanity, crystalsNeeded, levelGates;
+    unsigned moves;
+    int ballForms, powerBall;
 } G64ApMode;
 typedef struct {
     unsigned worldKeys, doorKeys;
     int crystals, locateSpell;
-    unsigned gates;
+    unsigned gates, moves, balls;
 } G64ApItems;
 
 void G64SetStartRecord(int world, const G64Save *s);
@@ -69,6 +71,11 @@ int G64ApGaribsPastGate(unsigned *past, int words);
 int G64ApTestMeetGate(void);
 float G64ApGateSum(void);
 int G64ApGatePending(void);
+int G64ApNextBall(int form);
+void G64ApBallCycle(int *out);
+void G64TestChangeBall(int player);
+int G64PlayerBallType(int player);
+int G64PlayerPosition(int p, float *x, float *y, float *z);
 
 #define EVENT_LOCATION 1
 #define EVENT_DEATH 2
@@ -132,7 +139,7 @@ static int events(int kind, int value, int *other) {
 }
 
 static void counts_case(void) {
-    G64ApMode mode = {0, 1, 7, 0};
+    G64ApMode mode = {0, 1, 7, 0, 0, 0, 0};
     int level, bad = 0, levels = 0;
     char what[200];
     for (level = 10; level <= 41; level++) {
@@ -159,7 +166,7 @@ static void counts_case(void) {
 }
 
 static void garib_case(void) {
-    G64ApMode mode = {0, 1, 7, 0};
+    G64ApMode mode = {0, 1, 7, 0, 0, 0, 0};
     G64ApEvent e;
     float x, y, z;
     int found = 0, other = 0, f;
@@ -181,8 +188,8 @@ static void garib_case(void) {
 
 /* The glove stands on the Atlantis portal for up to 600 frames. Returns the level it is in then. */
 static int try_portal(unsigned worldKeys) {
-    G64ApMode mode = {0, 0, 7, 0};
-    G64ApItems items = {worldKeys, 0, 0, 0, 0};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0};
+    G64ApItems items = {worldKeys, 0, 0, 0, 0, 0, 0};
     G64Save save = {0, 0, 1, 1, 0, 0};
     float x, y, z;
     int f;
@@ -208,8 +215,8 @@ static void portals_case(void) {
 }
 
 static void doors_case(void) {
-    G64ApMode mode = {1, 0, 7, 0};
-    G64ApItems none = {1, 0, 0, 0, 0}, key = {1, 1, 0, 0, 0};
+    G64ApMode mode = {1, 0, 7, 0, 0, 0, 0};
+    G64ApItems none = {1, 0, 0, 0, 0, 0, 0}, key = {1, 1, 0, 0, 0, 0, 0};
     G64Save save = {1, 0, 0, 0, 0, 0}; /* Atlantis 1 done */
     int locked, opened, vanilla;
     start(WAYROOM, &mode, &none, 1, &save);
@@ -224,15 +231,15 @@ static void doors_case(void) {
 }
 
 static void crystals_case(void) {
-    G64ApMode mode = {0, 0, 7, 0};
-    G64ApItems items = {1, 0, 3, 0, 0};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0};
+    G64ApItems items = {1, 0, 3, 0, 0, 0, 0};
     start(0, &mode, &items, 0, NULL);
     step(10);
     check(G64ApHubTarget() == 3, "3 crystals received give the save 3 crystals to place");
 }
 
 static void events_case(void) {
-    G64ApMode mode = {0, 0, 7, 0};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0};
     G64Save save = {(1u << 0) | (1u << 3), (1u << 0) | (1u << 3), 1, 0, 0, 0};
     int end0, all0, end3, all3, other;
     start(0, &mode, NULL, 0, &save);
@@ -263,7 +270,7 @@ static void events_case(void) {
 }
 
 static void items_case(void) {
-    G64ApMode mode = {0, 0, 7, 0};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0};
     int lives;
     start(10, &mode, NULL, 0, NULL);
     step(100);
@@ -276,7 +283,7 @@ static void items_case(void) {
 }
 
 static void deathlink_case(void) {
-    G64ApMode mode = {0, 0, 7, 0};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0};
     int lives, sent, other;
     start(10, &mode, NULL, 0, NULL);
     step(100);
@@ -295,7 +302,7 @@ static void deathlink_case(void) {
 
 /* The first hub map for up to 400 frames, with no presses: 1 when a cameo played, 2 when a tip opened. */
 static int hub_start(int keepIntro, int keepTip) {
-    G64ApMode mode = {0, 0, 7, 0};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0};
     EngineInput in;
     int f, seen = 0;
     engine_load(engine, boot);
@@ -311,7 +318,7 @@ static int hub_start(int keepIntro, int keepTip) {
 }
 
 static void start_case(void) {
-    G64ApMode mode = {0, 0, 7, 0};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0};
     int skip = hub_start(0, 0), both = hub_start(1, 1), introOnly = hub_start(1, 0);
     char what[160];
     start(10, &mode, NULL, 0, NULL);
@@ -333,8 +340,8 @@ static const int gateLevels[17] = {10, 11, 12, 15, 16, 17, 20, 21, 22, 26, 27, 3
 static const int gatePast[17] = {0, 0, 0, 16, 29, 0, 0, 0, 14, 39, 7, 0, 2, 46, 38, 0, 31};
 
 static void gates_case(void) {
-    G64ApMode gated = {0, 0, 7, 1}, open = {0, 0, 7, 0};
-    G64ApItems none = {0x3F, 0, 0, 0, 0}, held = {0x3F, 0, 0, 0, 1u << 11};
+    G64ApMode gated = {0, 0, 7, 1, 0, 0, 0}, open = {0, 0, 7, 0, 0, 0, 0};
+    G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, held = {0x3F, 0, 0, 0, 1u << 11, 0, 0};
     int i, ok = 1, before, after, kept;
     float s0, s1, s2;
     char what[200];
@@ -369,6 +376,76 @@ static void gates_case(void) {
     start(30, &open, &none, 0, NULL);
     kept = G64ApTestMeetGate();
     check(kept == 0, "with Level Gates off, nothing holds the drawbridge");
+}
+
+/* Presses A for a few frames on the ground and returns the glove's highest rise. */
+static float jump_rise(void) {
+    EngineInput in;
+    float x, y, z, y0, top;
+    int f;
+    G64PlayerPosition(0, &x, &y0, &z);
+    top = y0;
+    for (f = 0; f < 40; f++) {
+        memset(&in, 0, sizeof in);
+        in.buttons = f < 10 ? 0x8000 : 0;
+        engine_step(engine, &in);
+        G64PlayerPosition(0, &x, &y, &z);
+        if (y > top)
+            top = y;
+    }
+    return top - y0;
+}
+
+static void moves_case(void) {
+    G64ApMode noJump = {0, 0, 7, 0, 1u << 0, 0, 0}, vanilla = {0, 0, 7, 0, 0, 0, 0};
+    G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, jump = {0x3F, 0, 0, 0, 0, 1u << 0, 0};
+    float held, missing, off;
+    start(10, &vanilla, &none, 0, NULL);
+    step(200);
+    off = jump_rise();
+    start(10, &noJump, &none, 0, NULL);
+    step(200);
+    missing = jump_rise();
+    start(10, &noJump, &jump, 0, NULL);
+    step(200);
+    held = jump_rise();
+    check(off > 20.0f, "with Jump not an item, A jumps");
+    check(missing < 1.0f, "with Jump an item and missing, A does not jump");
+    check(held > 20.0f && held == off, "with the Jump item held, A jumps as in the game");
+}
+
+/* R's next form, as a pick-up number: the form's number + 6, or -1 for the Rubber Ball. */
+static void balls_case(void) {
+    G64ApMode forms = {0, 0, 7, 0, 0, 1, 1}, noPower = {0, 0, 7, 0, 0, 1, 0}, vanilla = {0, 0, 7, 0, 0, 0, 0};
+    G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, bearing = {0x3F, 0, 0, 0, 0, 0, 1u << 3},
+               all = {0x3F, 0, 0, 0, 0, 0, (1u << 1) | (1u << 2) | (1u << 3) | (1u << 6)};
+    int cycle[7], i, same = 1;
+    start(10, &vanilla, &none, 0, NULL);
+    G64ApBallCycle(cycle);
+    for (i = 0; i < 7; i++)
+        same &= G64ApNextBall(i) == cycle[i];
+    check(same, "with ball forms not items, R's cycle is the game's");
+    start(10, &forms, &none, 0, NULL);
+    check(G64ApNextBall(0) == -1, "with no ball items, R keeps the Rubber Ball");
+    start(10, &forms, &bearing, 0, NULL);
+    check(G64ApNextBall(0) == 9 && G64ApNextBall(3) == -1, "with the Ball Bearing alone, R goes Rubber, Bearing, Rubber");
+    start(10, &forms, &all, 0, NULL);
+    check(G64ApNextBall(0) == 7 && G64ApNextBall(1) == 9 && G64ApNextBall(3) == 12 && G64ApNextBall(6) == 8
+              && G64ApNextBall(2) == -1,
+          "with every ball item, R goes Rubber, Bowling, Bearing, Crystal, Power, Rubber");
+    start(10, &noPower, &all, 0, NULL);
+    check(G64ApNextBall(6) == -1, "with Power Ball off, the Crystal Ball goes back to Rubber");
+    check(G64ApNextBall(4) == -1 && G64ApNextBall(5) == -1, "the beach ball and the snowball go back to Rubber");
+
+    /* In the game: R's change with the Ball Bearing alone. */
+    start(10, &forms, &bearing, 0, NULL);
+    step(200);
+    G64TestChangeBall(0);
+    step(60);
+    i = G64PlayerBallType(0);
+    G64TestChangeBall(0);
+    step(60);
+    check(i == 3 && G64PlayerBallType(0) == 0, "in the game, R turns the ball to the Ball Bearing and back to Rubber");
 }
 
 static void off_case(void) {
@@ -415,6 +492,8 @@ int main(int argc, char **argv) {
     deathlink_case();
     start_case();
     gates_case();
+    moves_case();
+    balls_case();
     off_case();
     G64ApSetMode(NULL);
     printf("%s the Archipelago mode's game side\n", failed ? "FAIL" : "ok  ");

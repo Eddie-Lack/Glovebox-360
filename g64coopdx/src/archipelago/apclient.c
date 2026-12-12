@@ -24,11 +24,13 @@ typedef struct {
 } G64ApEvent;
 typedef struct {
     int doorKeys, garibsanity, crystalsNeeded, levelGates;
+    unsigned moves;
+    int ballForms, powerBall;
 } G64ApMode;
 typedef struct {
     unsigned worldKeys, doorKeys;
     int crystals, locateSpell;
-    unsigned gates;
+    unsigned gates, moves, balls;
 } G64ApItems;
 void G64ApSetMode(const G64ApMode *mode);
 void G64ApSetItems(const G64ApItems *items);
@@ -240,6 +242,16 @@ static void give_items(void) {
     for (w = 0; w < AP_GATES; w++)
         if (ap_proto_count(&c.proto, AP_ITEM_GATE_FIRST + w))
             it.gates |= 1u << w;
+    for (w = 0; w < AP_MOVES; w++)
+        if (ap_proto_count(&c.proto, AP_ITEM_MOVE_FIRST + w))
+            it.moves |= 1u << w;
+    {
+        /* The ball items' forms in the game's BallMode: Bowling 1, Bearing 3, Crystal 6, Power 2. */
+        static const int forms[AP_BALLS] = {1, 3, 6, 2};
+        for (w = 0; w < AP_BALLS; w++)
+            if (ap_proto_count(&c.proto, AP_ITEM_BALL_FIRST + w))
+                it.balls |= 1u << forms[w];
+    }
     G64ApSetItems(&it);
     /* Items that act once, in the order received, from where the save says the game stopped. */
     while (c.save.itemsApplied < (uint32_t)c.proto.itemCount) {
@@ -361,6 +373,9 @@ void ap_client_frame(void) {
         m.garibsanity = c.slotData.garibsanity;
         m.crystalsNeeded = c.slotData.crystalsNeeded;
         m.levelGates = c.slotData.levelGates;
+        m.moves = (unsigned)c.slotData.moves;
+        m.ballForms = c.slotData.ballForms;
+        m.powerBall = c.slotData.powerBall;
         G64ApSetMode(&m);
         c.status = AP_CLIENT_READY;
     } else if (c.protoUp && c.proto.state == AP_PROTO_READY && c.status == AP_CLIENT_AWAY) {
@@ -419,6 +434,9 @@ void ap_client_game_start(void) {
     m.garibsanity = c.slotData.garibsanity;
     m.crystalsNeeded = c.slotData.crystalsNeeded;
     m.levelGates = c.slotData.levelGates;
+    m.moves = (unsigned)c.slotData.moves;
+    m.ballForms = c.slotData.ballForms;
+    m.powerBall = c.slotData.powerBall;
     G64ApSetMode(&m);
     c.gameOn = 1;
     /* The items held at the start show no notice: only the ones that come during play. */
