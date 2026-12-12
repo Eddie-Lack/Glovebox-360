@@ -67,6 +67,11 @@ typedef struct G64ApMode {
     u32 moves;          /* bit m (G64AP_MOVE_): the move is an item, and missing until it arrives */
     s32 ballForms;      /* the ball's forms are items: R's cycle skips a form not held */
     s32 powerBall;      /* with ballForms: the Power Ball follows the Crystal Ball once it is held */
+    /* Entrances. 0 keeps the game's own. portalTo[p]: 1 + the world (0 Atlantis to 5 Space) behind hub portal p.
+       slotTo[b]: 1 + the level bit whose level the entrance at level bit b leads to. The entrance at a bit is the
+       wayroom's door for it, and the end of the level before it in its world. */
+    s8 portalTo[G64AP_WORLDS];
+    s8 slotTo[G64AP_BITS];
 } G64ApMode;
 
 typedef struct G64ApItems {
@@ -103,6 +108,12 @@ s32 G64ApDoubleJumpBlocked(void);
    forms off, the game's own table. */
 s32 G64ApNextBall(s32 form);
 void G64ApBallCycle(s32 *out);
+/* Entrances: after the game picks the level an exit leads to, the mode may change it (CheckForExits). */
+void G64ApAfterExit(s32 type, s32 fromLevel, s32 fromWorld);
+s32 G64ApBonusOpen(s32 world, s32 *open);
+s32 G64ApSlotLevel(s32 bit);
+s32 G64ApEntranceSlot(void);
+s32 G64ApWorld(void);
 /* The level file's puzzle number of a puzzle, counted from the first in the game's list, or -1. */
 s32 G64ApPuzzleNumber(struct Puzzle *puzzle);
 /* RunPuzzle, when a puzzle's conditions hold: 1 when an in-level item holds it back. The game then runs it when the

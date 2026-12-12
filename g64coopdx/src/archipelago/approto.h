@@ -56,6 +56,9 @@
 typedef struct ApSlotData {
     int crystalsNeeded, doorKeys, garibsanity, deathLink, startingWorld, levelGates;
     int moves, ballForms, powerBall; /* moves: bit m for each move that is an item */
+    /* Entrances, or -1 for the game's own: the world (0 to 5) behind each hub portal, and the level bit (0 to 29)
+       whose level each level bit's entrance leads to. */
+    signed char portals[6], entrances[30];
 } ApSlotData;
 
 typedef struct ApProto {

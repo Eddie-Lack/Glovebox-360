@@ -23,6 +23,7 @@ In Archipelago, this game is `Glover PC`
 - The run is done when the cave holds the crystals your options ask for
 - With door keys, each world's level 2, level 3 and boss doors open with items of their own, such as `Carnival 3` or `Fear Boss`
 - With Level Gates, on by default, 17 levels hold back a door, bridge or lift near their end until its item arrives, such as `Fear 1 Drawbridge`. You start with your starting world's level 1 item
+- With the entrance randomizer, portals lead to other worlds, or doors to other levels. A level's end leads to the level behind the next door. Keys open the portals they are named for
 - A run plays at Normal, with the stick working on the ball as on Easy
 - A new run skips the castle intro and Mr Tip's first tip. `AP INTRO` and `AP FIRST TIP` on the `PLAYER` page keep them
 - Extra lives and full health come as items. With traps, so do the frog and the stun

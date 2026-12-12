@@ -170,3 +170,70 @@ class TestDoorKeysAndGatesNeedGaribsanity(GloverPCTestBase):
 
     def test_refused(self) -> None:
         self.assertTrue(self.refused)
+
+
+class TestWorldPortals(GloverPCTestBase):
+    options = {"entrance_randomizer": "world_portals"}
+
+    def test_portals_are_a_shuffle(self) -> None:
+        world = self.multiworld.worlds[self.player]
+        self.assertEqual(sorted(world.portals), list(range(6)))
+        self.assertEqual(world.entrances, list(range(30)))
+
+    def test_starting_portal_leads_to_its_wayroom(self) -> None:
+        world = self.multiworld.worlds[self.player]
+        behind = data.WORLDS[world.portals[world.starting_world]]
+        self.assertTrue(self.can_reach_region(f"{behind} Wayroom"))
+
+    def test_slot_data(self) -> None:
+        slot_data = self.multiworld.worlds[self.player].fill_slot_data()
+        self.assertEqual(len(slot_data["portals"]), 6)
+        self.assertEqual(slot_data["entrances"], list(range(30)))
+
+
+class TestLevelsWithinWorlds(GloverPCTestBase):
+    options = {"entrance_randomizer": "levels_within_worlds"}
+
+    def test_levels_stay_in_their_world(self) -> None:
+        world = self.multiworld.worlds[self.player]
+        self.assertEqual(sorted(world.entrances), list(range(30)))
+        for bit, target in enumerate(world.entrances):
+            self.assertEqual(bit // 5, target // 5)
+            if bit % 5 >= data.BOSS_SLOT:
+                self.assertEqual(bit, target)
+
+
+class TestLevelsAcrossWorlds(GloverPCTestBase):
+    options = {"entrance_randomizer": "levels_across_worlds", "level_gates": True}
+
+    def test_levels_move_and_bosses_stay(self) -> None:
+        world = self.multiworld.worlds[self.player]
+        self.assertEqual(sorted(world.entrances), list(range(30)))
+        for bit, target in enumerate(world.entrances):
+            self.assertEqual(bit % 5 < data.BOSS_SLOT, target % 5 < data.BOSS_SLOT)
+            if bit % 5 >= data.BOSS_SLOT:
+                self.assertEqual(bit, target)
+
+    def test_door_one_leads_where_the_entrances_say(self) -> None:
+        world = self.multiworld.worlds[self.player]
+        start = world.portals[world.starting_world]
+        target = world.entrances[data.level_bit(start, 0)]
+        self.assertTrue(self.can_reach_location(data.end_name(target // 5, target % 5)))
+
+
+class TestBossesAndBonusAcrossWorlds(GloverPCTestBase):
+    options = {"entrance_randomizer": "levels_across_worlds", "shuffle_bosses_and_bonus": True}
+
+    def test_every_bit_moves_together(self) -> None:
+        world = self.multiworld.worlds[self.player]
+        self.assertEqual(sorted(world.entrances), list(range(30)))
+
+
+class TestBossesAndBonusWithinWorlds(GloverPCTestBase):
+    options = {"entrance_randomizer": "levels_within_worlds", "shuffle_bosses_and_bonus": True,
+               "door_keys": True, "level_gates": False}
+
+    def test_levels_stay_in_their_world(self) -> None:
+        world = self.multiworld.worlds[self.player]
+        for bit, target in enumerate(world.entrances):
+            self.assertEqual(bit // 5, target // 5)

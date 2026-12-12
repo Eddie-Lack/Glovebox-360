@@ -399,6 +399,41 @@ static void moves_range_test(void) {
     ap_proto_free(&p);
 }
 
+static void entrances_test(const char *lists, int ok, const char *what) {
+    ApProto p;
+    char msg[1024];
+    ap_proto_init(&p, "Glove", "", "u", "");
+    free(feed(&p, "[{\"cmd\":\"RoomInfo\",\"seed_name\":\"S1\"}]"));
+    snprintf(msg, sizeof msg,
+             "[{\"cmd\":\"Connected\",\"team\":0,\"slot\":1,\"checked_locations\":[],\"players\":[],"
+             "\"slot_data\":{\"crystals_needed\":7,\"door_keys\":0,\"garibsanity\":0,\"death_link\":0,"
+             "\"starting_world\":0%s}}]",
+             lists);
+    free(feed(&p, msg));
+    check(ok ? p.state == AP_PROTO_READY : p.state == AP_PROTO_BROKEN, what);
+    ap_proto_free(&p);
+}
+
+static void entrances_tests(void) {
+    ApProto p;
+    entrances_test(",\"portals\":[2,1,0,3,4,5],\"entrances\":[7,15,2,3,9,5,6,0,8,4,10,11,12,13,14,1,16,17,18,19,"
+                   "20,21,22,23,24,25,26,27,28,29]",
+                   1, "slot data: portals and entrances are read");
+    entrances_test(",\"portals\":[2,1,0,3,4]", 0, "slot data: portals with 5 worlds are refused");
+    entrances_test(",\"portals\":[2,1,0,3,4,6]", 0, "slot data: a portal to a 7th world is refused");
+    entrances_test(",\"entrances\":[0,1]", 0, "slot data: entrances with 2 bits are refused");
+    entrances_test(",\"portals\":{\"a\":1}", 0, "slot data: portals that are not a list are refused");
+    ap_proto_init(&p, "Glove", "", "u", "");
+    free(feed(&p, "[{\"cmd\":\"RoomInfo\",\"seed_name\":\"S1\"}]"));
+    free(feed(&p, "[{\"cmd\":\"Connected\",\"team\":0,\"slot\":1,\"checked_locations\":[],\"players\":[],"
+                  "\"slot_data\":{\"crystals_needed\":7,\"door_keys\":0,\"garibsanity\":0,\"death_link\":0,"
+                  "\"starting_world\":0,\"portals\":[2,1,0,3,4,5]}}]"));
+    check(p.slotData.portals[0] == 2 && p.slotData.portals[2] == 0 && p.slotData.entrances[0] == -1
+              && p.slotData.entrances[29] == -1,
+          "slot data: the portals' worlds, and no entrances when the list is missing");
+    ap_proto_free(&p);
+}
+
 static void save_tests(void) {
     ApSave s, r;
     uint8_t buf[AP_SAVE_MAX];
@@ -449,6 +484,7 @@ int main(void) {
     proto_tests();
     names_tests();
     moves_range_test();
+    entrances_tests();
     save_tests();
     address_tests();
     printf("%s the Archipelago client's parts\n", failed ? "FAIL" : "ok  ");

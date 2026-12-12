@@ -26,6 +26,7 @@ typedef struct {
     int doorKeys, garibsanity, crystalsNeeded, levelGates;
     unsigned moves;
     int ballForms, powerBall;
+    signed char portalTo[6], slotTo[30];
 } G64ApMode;
 typedef struct {
     unsigned worldKeys, doorKeys;
@@ -225,6 +226,15 @@ static int reason_of_refusal(int r) {
     return AP_REASON_PROTOCOL;
 }
 
+/* The entrances for the game: 0 keeps the game's own, else 1 + the world or the level bit. */
+static void set_entrances(G64ApMode *m) {
+    int i;
+    for (i = 0; i < 6; i++)
+        m->portalTo[i] = (signed char)(c.slotData.portals[i] + 1);
+    for (i = 0; i < 30; i++)
+        m->slotTo[i] = (signed char)(c.slotData.entrances[i] + 1);
+}
+
 /* The items held, from the list received, for the game. */
 static void give_items(void) {
     G64ApItems it;
@@ -376,6 +386,7 @@ void ap_client_frame(void) {
         m.moves = (unsigned)c.slotData.moves;
         m.ballForms = c.slotData.ballForms;
         m.powerBall = c.slotData.powerBall;
+        set_entrances(&m);
         G64ApSetMode(&m);
         c.status = AP_CLIENT_READY;
     } else if (c.protoUp && c.proto.state == AP_PROTO_READY && c.status == AP_CLIENT_AWAY) {
@@ -437,6 +448,7 @@ void ap_client_game_start(void) {
     m.moves = (unsigned)c.slotData.moves;
     m.ballForms = c.slotData.ballForms;
     m.powerBall = c.slotData.powerBall;
+    set_entrances(&m);
     G64ApSetMode(&m);
     c.gameOn = 1;
     /* The items held at the start show no notice: only the ones that come during play. */

@@ -414,6 +414,35 @@ A seed without them has none of these items.
 The logic waits for a study of each level: which moves and forms its end, its garibs and its gate need. The options
 come with that logic.
 
+## Entrances
+
+The Entrance Randomizer option moves where entrances lead. It is off by default. Its values:
+
+| Value | What moves |
+| --- | --- |
+| `world_portals` | Each hub portal leads to another world's wayroom |
+| `levels_within_worlds` | Each wayroom door leads to another level of the same world |
+| `levels_across_worlds` | Each wayroom door leads to a level of any world |
+
+Shuffle Bosses and Bonus Levels (off by default) lets the bosses and bonus levels move with the levels. Without it,
+they stay behind their own doors.
+
+A level's place is its level bit: world * 5 + slot. The entrance at a bit is its wayroom door. In the game, a level's
+end leads straight to the next level of its world, and level 3's end to the boss. With entrances moved, the end of
+the level behind an entrance leads to the level behind the next entrance. After the boss's entrance, the glove goes
+to the hub, or to the wayroom when its bonus door is open. After the bonus's entrance, it goes to the wayroom. Keys
+open portals: the Atlantis Key opens the Atlantis portal, whichever world is behind it. The hub puts a returning
+glove at the portal it went through.
+
+A wayroom door opens as in the game, with the levels behind the doors: door n opens when the level behind door n - 1,
+or behind door n, is done. The bonus door opens when the bonus is done, or when every garib of the levels behind
+doors 1 to 3 is taken. A boss behind one of those doors counts once beaten.
+
+The game's side is `G64ApAfterExit` in weemitt/src/game/g64ap.c. It runs after the game picks the next level in
+`CheckForExits` (game.c) and changes the level and world. `G64ApDoorOpen` and `G64ApBonusOpen` open the doors. The
+slot data gives `portals` (6 worlds, 0 to 5) and `entrances` (30 level bits, 0 to 29). A seed without the option
+sends neither, and the game's own entrances stay.
+
 ## What waits for a test in the game
 
 - Crystals given out of order, and the ending at the goal, played through.

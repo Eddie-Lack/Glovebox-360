@@ -33,6 +33,7 @@ extern s32 easyBallControls;
 extern s16 currentSaveSlot;
 extern u8 gamePaused;
 extern s32 deltaTick;
+extern s32 cheatActivated;
 s32 GameBeingPlayed(void);
 s32 IsBonusLevel(void);
 void KillHand(s16 type);
@@ -98,8 +99,14 @@ static s16 enemyNumber[30];
 /* The garibs that enemies have dropped: the garib's ref and the enemy. */
 static s16 droppedRef[30], droppedEnemy[30];
 static s32 dropped;
+/* The level bit of the entrance the glove came in by, while it plays the levels behind it. -1 outside them. */
+static s32 entranceSlot = -1;
+static s32 entrances_moved(void);
+static s32 slot_target(s32 b);
+static s32 bit_done(s32 b);
 
 void G64ApSetMode(const G64ApMode *m) {
+    s32 i;
     on = m != NULL;
     memclear(&mode, sizeof mode);
     memclear(&items, sizeof items);
@@ -109,7 +116,14 @@ void G64ApSetMode(const G64ApMode *m) {
             mode.crystalsNeeded = 1;
         if (mode.crystalsNeeded > 7)
             mode.crystalsNeeded = 7;
+        for (i = 0; i < G64AP_WORLDS; i++)
+            if (mode.portalTo[i] < 0 || mode.portalTo[i] > G64AP_WORLDS)
+                mode.portalTo[i] = 0;
+        for (i = 0; i < G64AP_BITS; i++)
+            if (mode.slotTo[i] < 0 || mode.slotTo[i] > G64AP_BITS)
+                mode.slotTo[i] = 0;
     }
+    entranceSlot = -1;
     giveHead = giveCount = eventHead = eventCount = 0;
     reportedEnd = reportedAll = 0;
     goalSent = linkDeath = 0;
@@ -338,9 +352,16 @@ s32 G64ApPortalShut(s32 exitType) {
 /* The wayroom's door with tag 1, 2 or 3: level 2's, level 3's or the boss's. */
 s32 G64ApDoorOpen(s32 tag, s32 gameOpens) {
     s32 world = gameInfo.world - 1;
-    if (!on || !mode.doorKeys || tag < 1 || tag > 3 || world < 0 || world >= G64AP_WORLDS)
+    if (!on || tag < 1 || tag > 3 || world < 0 || world >= G64AP_WORLDS)
         return gameOpens;
-    return items.doorKeys >> (world * 3 + tag - 1) & 1;
+    if (mode.doorKeys)
+        return items.doorKeys >> (world * 3 + tag - 1) & 1;
+    /* With entrances moved: as in the game, a door opens when the level behind the door before it, or its own, is
+       done. */
+    if (entrances_moved() && slot_ok())
+        return (cheatActivated & 0x2000000) || bit_done(slot_target(world * 5 + tag - 1))
+               || bit_done(slot_target(world * 5 + tag));
+    return gameOpens;
 }
 
 void G64ApSetStart(s32 intro, s32 tip) {
@@ -522,6 +543,142 @@ s32 G64ApNextBall(s32 form) {
             return f + 6;
     }
     return -1;
+}
+
+/* The level behind level bit b in the game: a world's 3 levels, its boss and its bonus. */
+s32 G64ApSlotLevel(s32 b) {
+    if (b < 0 || b >= G64AP_BITS)
+        return -1;
+    if (b < 25)
+        return 10 + b;
+    if (b % 5 < 3)
+        return 35 + b % 5;
+    return b % 5 == G64AP_SLOT_BOSS ? SPACEBOSS1 : SPACEBONUS;
+}
+
+static s32 slot_target(s32 b) {
+    return mode.slotTo[b] ? mode.slotTo[b] - 1 : b;
+}
+
+/* The world (1 to 6) behind hub portal p (0 to 5), and the portal in front of world w. */
+static s32 portal_world(s32 p) {
+    return mode.portalTo[p] ? mode.portalTo[p] : p + 1;
+}
+
+static s32 world_portal(s32 w) {
+    s32 p;
+    for (p = 0; p < G64AP_WORLDS; p++)
+        if (portal_world(p) == w)
+            return p;
+    return w - 1;
+}
+
+static s32 entrances_moved(void) {
+    s32 i;
+    for (i = 0; i < G64AP_WORLDS; i++)
+        if (mode.portalTo[i])
+            return 1;
+    for (i = 0; i < G64AP_BITS; i++)
+        if (mode.slotTo[i])
+            return 1;
+    return 0;
+}
+
+/* A level bit done for the wayroom's doors: its end. For the bonus's door, its garibs; a boss has none, so its end. */
+static s32 bit_done(s32 b) {
+    return (u32)saveSlot[currentSaveSlot].levels >> b & 1;
+}
+
+static s32 bit_all(s32 b) {
+    if (b % 5 == G64AP_SLOT_BOSS)
+        return bit_done(b);
+    return (u32)saveSlot[currentSaveSlot].allGaribs >> b & 1;
+}
+
+/* BonusOpen for the wayroom of world w (1 to 6), with the levels behind its doors. Answers only when entrances
+   move. */
+s32 G64ApBonusOpen(s32 w, s32 *open) {
+    s32 b;
+    if (!on || !entrances_moved() || w < 1 || w > G64AP_WORLDS || !slot_ok())
+        return 0;
+    b = (w - 1) * 5;
+    *open = bit_done(slot_target(b + G64AP_SLOT_BONUS))
+            || (bit_all(slot_target(b)) && bit_all(slot_target(b + 1)) && bit_all(slot_target(b + 2)));
+    return 1;
+}
+
+s32 G64ApWorld(void) {
+    return gameInfo.world;
+}
+
+s32 G64ApEntranceSlot(void) {
+    return entranceSlot;
+}
+
+static void to_hub_from(s32 w) {
+    gameInfo.level = (cheatActivated & 0x1000000) ? HUB8 : saveSlot[currentSaveSlot].hubLevel;
+    gameInfo.world = HUB;
+    /* The hub puts the glove at the portal of gameInfo.prevWorld: the portal in front of the world. */
+    gameInfo.prevWorld = world_portal(w) + 1;
+}
+
+/* The levels behind an entrance are done: the next entrance in the world, or back to the hub or the wayroom, as
+   after the same place in the game's own order. */
+static void finish_slot(void) {
+    s32 b = entranceSlot, w = b / 5 + 1, n = b % 5, open;
+    entranceSlot = -1;
+    if (n < G64AP_SLOT_BOSS) {
+        entranceSlot = b + 1;
+        gameInfo.level = G64ApSlotLevel(slot_target(b + 1));
+    } else if (n == G64AP_SLOT_BONUS || (G64ApBonusOpen(w, &open) && open)) {
+        gameInfo.level = WAYROOM;
+        gameInfo.world = w;
+    } else {
+        to_hub_from(w);
+    }
+}
+
+void G64ApAfterExit(s32 type, s32 fromLevel, s32 fromWorld) {
+    if (!on || !entrances_moved() || !slot_ok())
+        return;
+    switch (type) {
+        case ATLANTIS_EXIT:
+        case CARNIVAL_EXIT:
+        case PIRATES_EXIT:
+        case PREHISTORIC_EXIT:
+        case FEAR_EXIT:
+        case SPACE_EXIT:
+            gameInfo.world = portal_world(type - ATLANTIS_EXIT);
+            entranceSlot = -1;
+            break;
+        case LEVEL_1_EXIT:
+        case LEVEL_2_EXIT:
+        case LEVEL_3_EXIT:
+        case LEVEL_BOSS_EXIT:
+        case LEVEL_BONUS_EXIT:
+            if (fromLevel == WAYROOM && fromWorld >= 1 && fromWorld <= G64AP_WORLDS) {
+                entranceSlot = (fromWorld - 1) * 5 + type - LEVEL_1_EXIT;
+                gameInfo.level = G64ApSlotLevel(slot_target(entranceSlot));
+            }
+            break;
+        case LEVEL_EXIT:
+        case WORLD_EXIT:
+        case BONUS_DONE_EXIT:
+            if (entranceSlot >= 0)
+                finish_slot();
+            break;
+        case HUB_EXIT:
+            if (entranceSlot >= 0)
+                to_hub_from(entranceSlot / 5 + 1);
+            else if (fromWorld >= 1 && fromWorld <= G64AP_WORLDS)
+                gameInfo.prevWorld = world_portal(fromWorld) + 1;
+            entranceSlot = -1;
+            break;
+        case QUIT_EXIT:
+        case CAVE_EXIT:
+            entranceSlot = -1;
+            break;
+    }
 }
 
 /* For tests: R's cycle of ball forms (the game's nextBallState), as pick-up numbers, for forms 0 to 6. */

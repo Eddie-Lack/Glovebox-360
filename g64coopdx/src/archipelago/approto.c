@@ -268,6 +268,23 @@ static int mark_list(ApProto *p, const ApJson *d, int32_t list) {
     return 0;
 }
 
+/* Reads an optional list of exactly n whole numbers from 0 to max. A missing list gives -1 for each. */
+static int int_list(const ApJson *d, int32_t object, const char *key, int32_t n, int64_t max, signed char *out) {
+    int32_t list = ap_json_get(d, object, key), k, i;
+    memset(out, -1, (size_t)n);
+    if (list < 0)
+        return 0;
+    if (!ap_json_is(d, list, AP_JSON_ARRAY) || d->nodes[list].count != n)
+        return -1;
+    for (k = d->nodes[list].child, i = 0; i < n; i++, k = d->nodes[k].next) {
+        int64_t v;
+        if (k < 0 || k >= d->used || ap_json_int(d, k, &v) < 0 || v < 0 || v > max)
+            return -1;
+        out[i] = (signed char)v;
+    }
+    return 0;
+}
+
 /* Keeps a name as the game may show it: printable ASCII only, other bytes as '?', at most 32. */
 static void shown_name(char *out, const char *in) {
     size_t i, n = 0;
@@ -374,7 +391,8 @@ static void on_connected(ApProto *p, const ApJson *d, int32_t cmd) {
         /* The moves and ball forms came later still. */
         || (ap_json_get(d, sd, "moves") >= 0 && get_int(d, sd, "moves", 0, (1 << AP_MOVES) - 1, &moves) < 0)
         || (ap_json_get(d, sd, "ball_forms") >= 0 && get_int(d, sd, "ball_forms", 0, 1, &ballForms) < 0)
-        || (ap_json_get(d, sd, "power_ball") >= 0 && get_int(d, sd, "power_ball", 0, 1, &power) < 0)) {
+        || (ap_json_get(d, sd, "power_ball") >= 0 && get_int(d, sd, "power_ball", 0, 1, &power) < 0)
+        || int_list(d, sd, "portals", 6, 5, s.portals) < 0 || int_list(d, sd, "entrances", 30, 29, s.entrances) < 0) {
         p->state = AP_PROTO_BROKEN;
         return;
     }

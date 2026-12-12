@@ -13,6 +13,10 @@ Glover PC:
   door_keys: false
   # Every garib is a check: 1,496 more.
   garibsanity: false
+  # Where entrances lead: off, world_portals, levels_within_worlds or levels_across_worlds.
+  entrance_randomizer: off
+  # With the levels' entrances moved, the bosses and bonus levels move too.
+  shuffle_bosses_and_bonus: false
   # The share of the filler that is traps, in percent: 0 to 100.
   trap_percentage: 0
   # A life you lose is sent to the other players with DeathLink, and theirs come to you.

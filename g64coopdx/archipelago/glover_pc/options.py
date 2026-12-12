@@ -39,6 +39,23 @@ class Garibsanity(Toggle):
     display_name = "Garibsanity"
 
 
+class EntranceRandomizer(Choice):
+    """Moves where entrances lead. "world_portals": each hub portal leads to another world's wayroom.
+    "levels_within_worlds": each wayroom door leads to another level of the same world. "levels_across_worlds": each
+    wayroom door leads to any world's level. A level's end leads to the level behind the next door."""
+    display_name = "Entrance Randomizer"
+    option_off = 0
+    option_world_portals = 1
+    option_levels_within_worlds = 2
+    option_levels_across_worlds = 3
+    default = 0
+
+
+class ShuffleBossesAndBonus(Toggle):
+    """With the levels' entrances moved, the bosses and bonus levels move with them."""
+    display_name = "Shuffle Bosses and Bonus Levels"
+
+
 class TrapPercentage(Range):
     """The share of the filler items that are traps, in percent."""
     display_name = "Trap Percentage"
@@ -54,5 +71,7 @@ class GloverPCOptions(PerGameCommonOptions):
     door_keys: DoorKeys
     level_gates: LevelGates
     garibsanity: Garibsanity
+    entrance_randomizer: EntranceRandomizer
+    shuffle_bosses_and_bonus: ShuffleBossesAndBonus
     trap_percentage: TrapPercentage
     death_link: DeathLink

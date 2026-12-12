@@ -44,12 +44,34 @@ class GloverPCWorld(World):
     required_client_version = (0, 6, 7)
 
     starting_world: int
+    portals: list[int]    # the world behind each hub portal
+    entrances: list[int]  # the level bit behind each level bit's entrance
 
     def generate_early(self) -> None:
         if self.options.door_keys and self.options.level_gates and not self.options.garibsanity:
             # 47 of the 54 items would open the way, with 2 checks behind each: no fill fits them.
             raise OptionError(f"{self.player_name}: Door Keys and Level Gates together need Garibsanity.")
         self.starting_world = self.options.starting_world.value
+        self.portals = list(range(len(data.WORLDS)))
+        self.entrances = list(range(len(data.WORLDS) * 5))
+        er = self.options.entrance_randomizer
+        slots = (*data.LEVEL_SLOTS, data.BOSS_SLOT, data.BONUS_SLOT) if self.options.shuffle_bosses_and_bonus \
+            else data.LEVEL_SLOTS
+        if er == er.option_world_portals:
+            self.random.shuffle(self.portals)
+        elif er == er.option_levels_within_worlds:
+            for w in range(len(data.WORLDS)):
+                bits = [data.level_bit(w, s) for s in slots]
+                moved = bits[:]
+                self.random.shuffle(moved)
+                for b, t in zip(bits, moved):
+                    self.entrances[b] = t
+        elif er == er.option_levels_across_worlds:
+            bits = [data.level_bit(w, s) for w in range(len(data.WORLDS)) for s in slots]
+            moved = bits[:]
+            self.random.shuffle(moved)
+            for b, t in zip(bits, moved):
+                self.entrances[b] = t
 
     def create_regions(self) -> None:
         hub = Region("Hub", self.player, self.multiworld)
@@ -57,17 +79,14 @@ class GloverPCWorld(World):
         door_keys = bool(self.options.door_keys)
         garibs = bool(self.options.garibsanity)
 
-        for w, world_name in enumerate(data.WORLDS):
-            key = data.key_name(w)
-            wayroom = Region(f"{world_name} Wayroom", self.player, self.multiworld)
-            self.multiworld.regions.append(wayroom)
-            hub.connect(wayroom, f"{world_name} Portal", lambda state, k=key: state.has(k, self.player))
-
+        levels: dict[int, Region] = {}
+        for w in range(len(data.WORLDS)):
             for slot in (*data.LEVEL_SLOTS, data.BOSS_SLOT, data.BONUS_SLOT):
                 region = Region(data.level_name(w, slot), self.player, self.multiworld)
                 self.multiworld.regions.append(region)
                 bit = data.level_bit(w, slot)
-                gate = self._gate(w, slot)
+                levels[bit] = region
+                gate = self._gate_of_bit(bit)
                 past = set(data.GATE_GARIBS.get(bit, ())) if gate else set()
                 # A level's end, and its every-garib record (which the game sets on the end screen), need the gate.
                 self._add_location(region, data.end_name(w, slot), bit, data.KIND_END, gate)
@@ -77,7 +96,21 @@ class GloverPCWorld(World):
                         for i in range(data.GARIB_COUNTS.get(bit, 0)):
                             self._add_location(region, data.garib_name(w, slot, i), bit, data.KIND_GARIB + i,
                                                gate if i in past else None)
-                wayroom.connect(region, f"{data.level_name(w, slot)} Door", self._door_rule(w, slot, door_keys))
+
+        # Each wayroom is named for the world it belongs to. Hub portal p, opened by key p, leads to the wayroom of
+        # world portals[p]. Door n of world w's wayroom leads to the level at entrances[w * 5 + n].
+        wayrooms = []
+        for w, world_name in enumerate(data.WORLDS):
+            wayroom = Region(f"{world_name} Wayroom", self.player, self.multiworld)
+            self.multiworld.regions.append(wayroom)
+            wayrooms.append(wayroom)
+        for p, world_name in enumerate(data.WORLDS):
+            key = data.key_name(p)
+            hub.connect(wayrooms[self.portals[p]], f"{world_name} Portal", lambda state, k=key: state.has(k, self.player))
+        for w in range(len(data.WORLDS)):
+            for slot in (*data.LEVEL_SLOTS, data.BOSS_SLOT, data.BONUS_SLOT):
+                wayrooms[w].connect(levels[self.entrances[data.level_bit(w, slot)]],
+                                    f"{data.level_name(w, slot)} Door", self._door_rule(w, slot, door_keys))
 
         # The goal: the crystals placed in the cave.
         cave = Region("Cave", self.player, self.multiworld)
@@ -88,8 +121,12 @@ class GloverPCWorld(World):
         cave.locations.append(goal)
 
     def _gate(self, w: int, slot: int) -> str | None:
-        """The in-level item a level's end needs, or None."""
-        return data.gate_of(w, slot) if self.options.level_gates else None
+        """The in-level item that the end of the level behind door (w, slot) needs, or None."""
+        return self._gate_of_bit(self.entrances[data.level_bit(w, slot)])
+
+    def _gate_of_bit(self, bit: int) -> str | None:
+        """The in-level item the end of the level at a bit needs, or None."""
+        return data.gate_of(bit // 5, bit % 5) if self.options.level_gates else None
 
     def _add_location(self, region: Region, name: str, bit: int, kind: int, gate: str | None = None) -> None:
         location = GloverPCLocation(self.player, name, data.location_id(bit, kind), region)
@@ -147,7 +184,7 @@ class GloverPCWorld(World):
                      for w in range(len(data.WORLDS)) for s in data.DOOR_SLOTS]
         if self.options.level_gates:
             # The starting world's level 1 gate comes with its key: the run then has checks open at its start.
-            start_gate = data.gate_of(self.starting_world, 0)
+            start_gate = self._gate(self.portals[self.starting_world], 0)
             if start_gate:
                 self.multiworld.push_precollected(self.create_item(start_gate))
             pool += [self.create_item(name) for _w, _s, name in data.GATES if name != start_gate]
@@ -170,5 +207,8 @@ class GloverPCWorld(World):
     def fill_slot_data(self) -> dict[str, Any]:
         slot_data = self.options.as_dict("crystals_needed", "door_keys", "garibsanity", "death_link", "level_gates")
         slot_data["starting_world"] = self.starting_world
+        if self.options.entrance_randomizer:
+            slot_data["portals"] = self.portals
+            slot_data["entrances"] = self.entrances
         slot_data["slot_data_version"] = 1
         return slot_data
