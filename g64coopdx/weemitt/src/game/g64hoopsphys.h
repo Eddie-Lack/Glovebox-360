@@ -235,6 +235,32 @@ static inline int g64hp_bots_wanted(int size, int mine, int others, int max) {
     return want < 0 ? 0 : want > max ? max : want;
 }
 
+/* 5 on 5: each team's places, in the order of its entities (players first, then bots): the point guard, the shooting
+   guard, the small forward, the power forward and the center. A sixth and later are centers too. */
+enum { G64HP_PG, G64HP_SG, G64HP_SF, G64HP_PF, G64HP_C };
+static inline int g64hp_five_pos(int rank) {
+    return rank < G64HP_PG ? G64HP_PG : rank > G64HP_C ? G64HP_C : rank;
+}
+
+/* The offense's spots around the rim: the top, a wing, a corner and the post. A slot is a spot times 2, plus 1 for
+   one side and 0 for the other. */
+enum { G64HP_SPOT_TOP, G64HP_SPOT_WING, G64HP_SPOT_CORNER, G64HP_SPOT_POST };
+
+/* 5 on 5: a place's slot without the ball. The guards take the wings, the forwards the corners and the center the
+   post. The ball's holder takes the top, and the holder's own slot stays empty. */
+static inline int g64hp_five_slot(int pos) {
+    static const int slot[5] = {G64HP_SPOT_WING * 2, G64HP_SPOT_WING * 2 + 1, G64HP_SPOT_CORNER * 2,
+                                G64HP_SPOT_CORNER * 2 + 1, G64HP_SPOT_POST * 2 + 1};
+    return slot[g64hp_five_pos(pos)];
+}
+
+/* 5 on 5: 1 when a place suits the handler's partner in a play. A pick and roll and a post up take a big (the power
+   forward or the center). A give and go (give 1) takes a guard or the small forward. */
+static inline int g64hp_five_partner(int give, int pos) {
+    pos = g64hp_five_pos(pos);
+    return give ? pos <= G64HP_SF : pos >= G64HP_PF;
+}
+
 /* 1 when a player who holds the ball passes it by themselves. idle: frames without a button or the stick. quiet:
    frames without A, B, Z, R or L. hold: frames with the ball. A player away passes after 30 idle frames. A player who
    only moves the stick passes after holding the ball 140 frames without a button, or after 20 when they pressed no

@@ -1015,10 +1015,11 @@ int main(void) {
         G64LuaReset();
     }
 
-    /* The basketball calls: the stand-in keeps game.hoops's settings and answers the others. A wrong answer or a
-       call that a script may not make stops the script. */
+    /* The basketball calls: the stand-in keeps game.hoops's settings and answers the others. A team of 5 is allowed,
+       one of 6 is not. A wrong answer or a call that a script may not make stops the script. */
     {
         static const char script[] =
+            "if not pcall(game.hoops, true, 5) then error('5 on 5 refused') end\n"
             "game.hoops(true, 2, 5, 3, false)\n"
             "local kind, p, team, value, at = game.hoops_event()\n"
             "local s = game.hoops_score(0) .. ' ' .. game.hoops_score(1) .. ' ' .. game.hoops_clock() .. ' ' ..\n"
@@ -1027,7 +1028,7 @@ int main(void) {
             "  (game.hoops_has_ball(0) and 'true' or 'false') .. ' ' .. (game.hoops_has_ball(1) and 'true' or 'false')\n"
             "game.log(s)\n"
             "if s ~= '12 9 6000 320 2 1 -1 2 0 0 3 40 true false' then error('wrong answers') end\n"
-            "if pcall(game.hoops, true, 5) or pcall(game.hoops, true, 3, 11) or pcall(game.hoops, true, 3, 3, 4) or\n"
+            "if pcall(game.hoops, true, 6) or pcall(game.hoops, true, 3, 11) or pcall(game.hoops, true, 3, 3, 4) or\n"
             "   pcall(game.hoops_score, 2) or pcall(game.hoops_team, 16) or pcall(game.hoops_has_ball, -1) then\n"
             "  error('allowed')\n"
             "end\n";

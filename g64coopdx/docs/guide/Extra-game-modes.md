@@ -50,8 +50,8 @@ During a game you host: the Esc menu, `Mod options`
 | Shrinking World | `ROUND TIME` 60 s, `LIVES` 3 |
 | Chaos | `EFFECT TIME` 30 s |
 | Hunter, Horror | `HUNTER WAITS` 5 s |
-| Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3, `BOTS` 2 (1 easy, 3 hard), `POWER-UPS` 1 (0 is off) |
-| Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3, `BOTS` 2 (1 easy, 3 hard), `FOULS` 1 (0 is off) |
+| Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `POWER-UPS` 1 (0 is off) |
+| Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `FOULS` 1 (0 is off) |
 
 Best Friends and Hot Potato show the seconds left as a number over the ball
 
@@ -259,13 +259,17 @@ The rules are Hunter's
 
 Three on three, `RED` against `BLUE`, on a court in Space boss 1's arena. Bots fill the empty places.
 
+- The host can make it 1 on 1 up to 5 on 5 with `TEAM SIZE`
 - You join the team with fewer players. If it's full of bots, you take a bot's place. When you leave, a bot takes yours
-- With more players than places, everyone still plays. Bots even out the other team, up to 4
+- With more players than places, everyone still plays. Bots even out the other team, up to 4 (5 in 5 on 5)
 - `RED` shoots at the hoop on the right, `BLUE` at the one on the left. The key and the board's edge show whose hoop it is
 - Everyone sees the court from the same camera, from the side. It follows the ball, and goes to the middle after a game
 - Your glove has your team's color. A triangle over each player shows the team. Yours is bigger, with a white edge, and goes up while you have the ball
 - A ring on the floor marks who has the ball
 - The hearts and counters are hidden during the match
+- In 5 on 5 each team has a point guard, a shooting guard, a small forward, a power forward and a center. Players take the first places, bots the rest
+- In 5 on 5 the bots spread out by place: guards on the wings, forwards in the corners, the center at the post. Each guards the other team's player in the same place
+- In 5 on 5 the camera is a little farther back
 - Touch nothing for 2 seconds and you're away: nobody passes to you, and you pass the ball on by yourself
 - Hold the ball 7 seconds without a button and you pass it on by yourself too
 - In the level's first game the ball goes up after almost 4 seconds
@@ -405,7 +409,7 @@ Turn them off with `FOULS` 0
 
 ### Free throws
 
-- The shooter stands at the line, inside a white ring. Two of each team wait along the lane, the others behind the arc
+- The shooter stands at the line, inside a white ring. Two of each team wait along the lane, the others behind the arc. In 5 on 5 a third defender waits on the lane too
 - Press and hold `B`. A gold ring closes on you. Let go while it's white, about a third of a second
 - You don't jump at the line. A bot shoots by itself
 - After a made last free throw, the other team passes in. After a miss, the ball is live
@@ -414,6 +418,7 @@ Turn them off with `FOULS` 0
 
 - On offense they spread out: one at the top, the others on the wings, in a corner or at the post. They keep moving
 - Near the rim they run a play: a pick and roll, a give and go, a post up or a one-on-one
+- In 5 on 5 a pick and roll or a post up goes to a big: the power forward or the center. A give and go goes to a guard or the small forward
 - They shoot when the shot is good enough. Late in the shot clock they take worse ones
 - On defense each bot guards one man. It stays close to the man with the ball, and drops toward the lane when its man hasn't got it
 - A bot helps when the ball handler gets past his defender. Two bots switch men on a screen

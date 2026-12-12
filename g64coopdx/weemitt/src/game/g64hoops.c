@@ -46,11 +46,19 @@ void CalcCameraRot(void);
 f32 port_sinf(f32 x);
 f32 port_cosf(f32 x);
 
-/* Entities: players 0 to 15 by number, then bots: team t's bot k is BOT0 + t * BOTS_TEAM + k. */
+/* Entities: players 0 to 15 by number, then bots: team t's bot k is BOT0 + t * BOTS_TEAM + k for k 0 to 3. A team's
+   fifth bot (k 4, in 5 on 5) comes after them all: FIFTH0 + t. bot_ent gives each. OLD_ENTS is the count before 5 on
+   5: G64HoopsHash leaves the fifth bots out while they are all 0. */
 #define HUMANS 16
 #define BOTS_TEAM 4
+#define BOTS_MAX 5
 #define BOT0 HUMANS
-#define ENTS (HUMANS + 2 * BOTS_TEAM)
+#define OLD_ENTS (HUMANS + 2 * BOTS_TEAM)
+#define FIFTH0 OLD_ENTS
+#define ENTS (OLD_ENTS + 2)
+#define BOTS (ENTS - BOT0)
+#define SIZE_MAX_TEAM 5
+#define FIVE_STEAL 0.6f /* the arcade's bots' steal chance in 5 on 5, times the tuning's */
 #define NOBODY (-1)
 
 #define B_A 0x8000
@@ -221,6 +229,8 @@ typedef struct {
 } HoopsState;
 
 static HoopsState S;
+/* G64HoopsHash takes sim as S's last words. */
+typedef char g64hoops_sim_last[offsetof(HoopsState, sim) + ENTS * sizeof(SimEnt) == sizeof(HoopsState) ? 1 : -1];
 
 /* The variants' tunings: row 0 the arcade's, row 1 the sim's (the sim design's section 3). Row 0 holds the values the
    arcade used before the variant, literally. Each use keeps the expression's shape and order. */
@@ -307,8 +317,9 @@ static s32 courtOpaque, courtQuads;
 /* Each hoop's quads in courtVtx: its post's first, the rest of the hoop's first, and its end. The court is built at the
    hoops' base heights. A draw raises the hoops by the variant's rise. */
 static s32 courtHoop[2][3];
-static PTR32(Actor) botActor[2 * BOTS_TEAM];
-static PTR32(AnimState) botAnim[2 * BOTS_TEAM];
+/* Bot i's actor is botActor[i - BOT0]. */
+static PTR32(Actor) botActor[BOTS];
+static PTR32(AnimState) botAnim[BOTS];
 static PTR32(Actor) ballActor;
 
 enum {
@@ -332,6 +343,7 @@ typedef char g64hoops_stats_fit[SS_COUNT <= 20 && SIM_COUNTS <= 16 ? 1 : -1];
 enum { PLAY_NONE, PLAY_PNR, PLAY_GIVEGO, PLAY_POST, PLAY_ISO };
 /* The offense's spots. */
 enum { SLOT_TOP, SLOT_WING, SLOT_CORNER, SLOT_POST };
+typedef char g64hoops_slots[SLOT_POST == G64HP_SPOT_POST && SLOT_CORNER == G64HP_SPOT_CORNER ? 1 : -1];
 #define SIM_COUNT0 11
 
 static G64HPVec V(f32 x, f32 y, f32 z) {
@@ -353,7 +365,7 @@ void G64SetHoops(s32 on, s32 teamSize, s32 minutes, s32 difficulty, s32 powerups
         S.on = 0;
         return;
     }
-    if (teamSize < 1 || teamSize > 4 || minutes < 1 || minutes > 10 || difficulty < 1 || difficulty > 3)
+    if (teamSize < 1 || teamSize > SIZE_MAX_TEAM || minutes < 1 || minutes > 10 || difficulty < 1 || difficulty > 3)
         return;
     if (!S.used) {
         S.used = 1;
@@ -917,10 +929,33 @@ static s32 humans_on(s32 team) {
     return n;
 }
 
+/* Team's bot k: 0 to 3 in their block, the fifth after every other entity. */
+static s32 bot_ent(s32 team, s32 k) {
+    return k < BOTS_TEAM ? BOT0 + team * BOTS_TEAM + k : FIFTH0 + team;
+}
+
+/* 5 on 5. */
+static s32 five(void) {
+    return S.size == 5;
+}
+
+/* The most bots a team may have: 4, or 5 in 5 on 5. */
+static s32 bots_max(void) {
+    return five() ? BOTS_MAX : BOTS_TEAM;
+}
+
+/* 5 on 5: entity i's place (G64HP_PG to G64HP_C), from its order in its team. */
+static s32 five_pos(s32 i) {
+    s32 k, n = 0;
+    for (k = 0; k < i; k++)
+        n += S.ent[k].kind && S.ent[k].team == S.ent[i].team;
+    return g64hp_five_pos(n);
+}
+
 static s32 bots_on(s32 team) {
     s32 k, n = 0;
-    for (k = 0; k < BOTS_TEAM; k++)
-        n += S.ent[BOT0 + team * BOTS_TEAM + k].kind != 0;
+    for (k = 0; k < BOTS_MAX; k++)
+        n += S.ent[bot_ent(team, k)].kind != 0;
     return n;
 }
 
@@ -929,10 +964,11 @@ static f32 dist_to_ball(s32 i) {
 }
 
 static void remove_bot(s32 team, s32 toHuman) {
-    s32 k, worst = -1;
+    s32 j, k, worst = -1;
     f32 wd = -1.0f;
-    for (k = BOT0 + team * BOTS_TEAM; k < BOT0 + (team + 1) * BOTS_TEAM; k++) {
+    for (j = 0; j < BOTS_MAX; j++) {
         f32 d;
+        k = bot_ent(team, j);
         if (!S.ent[k].kind)
             continue;
         d = dist_to_ball(k);
@@ -941,6 +977,9 @@ static void remove_bot(s32 team, s32 toHuman) {
             worst = k;
         }
     }
+    /* Out of 5 on 5 a team's fifth bot goes first. */
+    if (!five() && S.ent[bot_ent(team, BOTS_TEAM)].kind)
+        worst = bot_ent(team, BOTS_TEAM);
     if (worst < 0)
         return;
     if (S.state == BS_HELD && S.holder == worst) {
@@ -956,11 +995,12 @@ static void remove_bot(s32 team, s32 toHuman) {
 }
 
 static void add_bot(s32 team) {
-    s32 k, at = -1;
+    s32 k, at = -1, slot = 0;
     f32 x, z;
-    for (k = BOT0 + team * BOTS_TEAM; k < BOT0 + (team + 1) * BOTS_TEAM; k++)
-        if (!S.ent[k].kind) {
-            at = k;
+    for (k = 0; k < bots_max(); k++)
+        if (!S.ent[bot_ent(team, k)].kind) {
+            at = bot_ent(team, k);
+            slot = k;
             break;
         }
     if (at < 0)
@@ -972,7 +1012,7 @@ static void add_bot(s32 team) {
         z = S.leftZ[team];
         S.leftTeam[team] = 0;
     } else {
-        formation(team, at - BOT0 - team * BOTS_TEAM + humans_on(team), &x, &z);
+        formation(team, slot + humans_on(team), &x, &z);
     }
     place_ent(at, x, z);
     if (S.orphanTeam == team) {
@@ -1017,7 +1057,7 @@ static void roster(void) {
             e->kind = 0;
             /* A team full of bots gives one up: the one farthest from the ball. If it holds the ball, the player
                takes it. */
-            if (bots_on(t) > g64hp_bots_wanted(S.size, humans_on(t) + 1, humans_on(1 - t), BOTS_TEAM))
+            if (bots_on(t) > g64hp_bots_wanted(S.size, humans_on(t) + 1, humans_on(1 - t), bots_max()))
                 remove_bot(t, p);
             e->kind = 1;
             place_ent(p, x, z);
@@ -1032,7 +1072,10 @@ static void roster(void) {
         e->inAir = e->y > 2.0f;
     }
     for (t = 0; t < 2; t++) {
-        s32 want = g64hp_bots_wanted(S.size, humans_on(t), humans_on(1 - t), BOTS_TEAM);
+        s32 want = g64hp_bots_wanted(S.size, humans_on(t), humans_on(1 - t), bots_max());
+        /* Out of 5 on 5 no fifth bot stays: a bot in one of the first four slots takes its place. */
+        if (!five() && S.ent[bot_ent(t, BOTS_TEAM)].kind)
+            remove_bot(t, -1);
         while (bots_on(t) > want)
             remove_bot(t, -1);
         while (bots_on(t) < want)
@@ -1054,7 +1097,12 @@ static void assign_men(void) {
             f32 bd = 0.0f;
             if (!e->kind || e->team != t)
                 continue;
-            for (k = 0; k < ENTS; k++) {
+            /* 5 on 5: each guards the opponent in its own place when nobody guards them yet. */
+            if (five())
+                for (k = 0; k < ENTS && best < 0; k++)
+                    if (S.ent[k].kind && S.ent[k].team != t && !(taken & (1u << k)) && five_pos(k) == five_pos(i))
+                        best = k;
+            for (k = 0; k < ENTS && !(five() && best >= 0); k++) {
                 Ent *o = &S.ent[k];
                 f32 d;
                 if (!o->kind || o->team == t || (taken & (1u << k)))
@@ -1561,6 +1609,32 @@ static void offense_spot(s32 i, s32 carrier) {
     }
     if (carrier >= 0 && S.ent[carrier].z > G64HP_CENTER_Z)
         side = -1.0f;
+    if (five()) {
+        /* 5 on 5: the place's spot (g64hp_five_slot), on the far side from the ball for a slot's side 1. The forwards
+           and the center cut. */
+        s32 pos = five_pos(i), slot = g64hp_five_slot(pos);
+        f32 z = (slot & 1) ? side : -side;
+        if (e->cutTime < 25 && pos >= G64HP_SF) {
+            e->gx = rim.x - s * 25.0f;
+            e->gz = rim.z;
+            return;
+        }
+        switch (slot >> 1) {
+            case SLOT_WING:
+                e->gx = rim.x - s * 120.0f;
+                e->gz = rim.z + z * g64hp_sqrt(WING_R * WING_R - 120.0f * 120.0f);
+                break;
+            case SLOT_CORNER:
+                e->gx = rim.x - s * 30.0f;
+                e->gz = rim.z + z * 140.0f;
+                break;
+            default:
+                e->gx = rim.x - s * 35.0f;
+                e->gz = rim.z + z * 48.0f;
+                break;
+        }
+        return;
+    }
     /* Players choose their own places: only bots count. */
     for (k = BOT0; k < i; k++)
         if (S.ent[k].kind && S.ent[k].team == e->team && k != carrier)
@@ -1776,7 +1850,9 @@ static void bot_decide(s32 i) {
             defense_spot(i);
             if (guardsCarrier) {
                 f32 d = g64hp_dist_xz(ent_pos(e), ent_pos(&S.ent[S.holder]));
-                steal_try(i, botSteal[S.diff & 3], STEAL_R, STEAL_AFTER);
+                /* The arcade's 5 on 5 steals less: a crowded court gives more steals and fewer shots. */
+                steal_try(i, five() && !S.style ? botSteal[S.diff & 3] * FIVE_STEAL : botSteal[S.diff & 3], STEAL_R,
+                          STEAL_AFTER);
                 if (T->shove && S.diff == 3 && d < SHOVE_R && e->shoveCd == 0 && g64hp_rng_chance(&S.rng, 0.1f))
                     shove_try(i);
             }
@@ -2626,6 +2702,11 @@ static void ft_place(void) {
         } else if (e->team != S.ftTeam && nd < 2) {
             x = rim.x - s * 20.0f;
             z = G64HP_CENTER_Z + (nd++ ? 52.0f : -52.0f);
+        } else if (five() && e->team != S.ftTeam && nd < 3) {
+            /* 5 on 5: a third defender on the lane, above the shooting team's. */
+            x = rim.x - s * 90.0f;
+            z = G64HP_CENTER_Z - 52.0f;
+            nd++;
         } else if (e->team == S.ftTeam && no < 2) {
             x = rim.x - s * 55.0f;
             z = G64HP_CENTER_Z + (no++ ? 52.0f : -52.0f);
@@ -3062,6 +3143,11 @@ static void new_possession(s32 team, s32 holder) {
             S.sim[k].slot = SLOT_TOP * 2;
             continue;
         }
+        if (five()) {
+            /* 5 on 5: by place (g64hp_five_slot). */
+            S.sim[k].slot = g64hp_five_slot(five_pos(k));
+            continue;
+        }
         switch (rank++ & 3) {
             case 0:
                 S.sim[k].slot = SLOT_WING * 2 + 1;
@@ -3209,6 +3295,15 @@ static void sim_offense_spot(s32 i, s32 carrier) {
             s32 k, n = 0;
             for (k = BOT0; k < i; k++)
                 n += on_team(k, team) && k != carrier;
+            if (five()) {
+                /* 5 on 5: the far corner, the far wing, the near corner, the far post. */
+                static const s32 spot[4] = {SLOT_CORNER, SLOT_WING, SLOT_CORNER, SLOT_POST};
+                s32 far = S.ent[carrier].z > rim.z ? 0 : 1;
+                p = slot_spot(team, spot[n & 3] * 2 + ((n & 3) == 2 ? 1 - far : far));
+                e->gx = p.x;
+                e->gz = p.z;
+                return;
+            }
             p = slot_spot(team, (n & 1 ? SLOT_WING : SLOT_CORNER) * 2 + ((n & 1) ^ (S.ent[carrier].z > rim.z ? 0 : 1)));
             e->gx = p.x;
             e->gz = p.z;
@@ -3273,7 +3368,7 @@ static void start_play(s32 i) {
     Ent *e = &S.ent[i];
     static const s32 weights[2][4] = {{40, 30, 20, 10}, {22, 17, 11, 50}};
     const s32 *w = weights[S.diff == 1];
-    s32 r = g64hp_rng_range(&S.rng, 0, 99), play = PLAY_ISO, k, best = NOBODY;
+    s32 r = g64hp_rng_range(&S.rng, 0, 99), play = PLAY_ISO, k, best = NOBODY, pass;
     f32 bd = 0.0f;
     G64HPVec to;
     if (r < w[0])
@@ -3286,16 +3381,19 @@ static void start_play(s32 i) {
     to = play == PLAY_PNR    ? ent_pos(e)
          : play == PLAY_POST ? slot_spot(e->team, SLOT_POST * 2 + (e->z > G64HP_CENTER_Z ? 1 : 0))
                              : slot_spot(e->team, SLOT_WING * 2 + (e->z > G64HP_CENTER_Z ? 1 : 0));
-    for (k = BOT0; k < ENTS; k++) {
-        f32 d;
-        if (k == i || !on_team(k, e->team))
-            continue;
-        d = g64hp_dist2_xz(ent_pos(&S.ent[k]), to);
-        if (best < 0 || d < bd) {
-            best = k;
-            bd = d;
+    /* 5 on 5 looks first among the places that suit the play (g64hp_five_partner), then among all. */
+    for (pass = five() ? 0 : 1; pass < 2 && best < 0; pass++)
+        for (k = BOT0; k < ENTS; k++) {
+            f32 d;
+            if (k == i || !on_team(k, e->team)
+                || (pass == 0 && !g64hp_five_partner(play == PLAY_GIVEGO, five_pos(k))))
+                continue;
+            d = g64hp_dist2_xz(ent_pos(&S.ent[k]), to);
+            if (best < 0 || d < bd) {
+                best = k;
+                bd = d;
+            }
         }
-    }
     if (best < 0)
         play = PLAY_ISO;
     S.play = play;
@@ -3639,7 +3737,7 @@ static void next_period(void) {
 /* Gives up the bots' actors and the match ball's actor. */
 static void free_actors(void) {
     s32 k;
-    for (k = 0; k < 2 * BOTS_TEAM; k++) {
+    for (k = 0; k < BOTS; k++) {
         if (botActor[k] != NULL) {
             SubActor(botActor[k]);
             JallocFree(&botActor[k]);
@@ -3902,6 +4000,16 @@ void G64HoopsGameInput(s32 player, u16 *buttons, s8 *stickX, s8 *stickY) {
 
 /* ---- The camera */
 
+/* The camera's height and distance in front of the court's middle: the variant's, a little farther back in 5 on 5. */
+#define FIVE_CAM 1.15f
+static f32 cam_y(void) {
+    return five() ? T->camY * FIVE_CAM : T->camY;
+}
+
+static f32 cam_z(void) {
+    return five() ? T->camZ * FIVE_CAM : T->camZ;
+}
+
 /* After MoveCam, for each player's camera: the side view, the same for everyone. */
 void G64HoopsCamera(void) {
     if (!G64HoopsRunning())
@@ -3913,8 +4021,8 @@ void G64HoopsCamera(void) {
     cameraInfo.actor.pos.y = T->lookY;
     cameraInfo.actor.pos.z = G64HP_CENTER_Z + T->lookZ;
     camera.pos.x = S.camX;
-    camera.pos.y = T->camY;
-    camera.pos.z = G64HP_CENTER_Z + T->camZ;
+    camera.pos.y = cam_y();
+    camera.pos.z = G64HP_CENTER_Z + cam_z();
     camera.vel.x = camera.vel.y = camera.vel.z = 0.0f;
     CalcCameraRot();
 }
@@ -3986,7 +4094,7 @@ void G64HoopsProxies(void) {
     g = model_glove();
     if (g == NULL)
         return;
-    for (k = 0; k < 2 * BOTS_TEAM; k++) {
+    for (k = 0; k < BOTS; k++) {
         Ent *e = &S.ent[BOT0 + k];
         Actor *a;
         AnimState *an;
@@ -4081,7 +4189,7 @@ u32 G64HoopsTint(Actor *a) {
         return 0;
     if (ballActor != NULL && a == ballActor)
         return 0xFF7010;
-    for (k = 0; k < 2 * BOTS_TEAM; k++)
+    for (k = 0; k < BOTS; k++)
         if (botActor[k] != NULL && a == botActor[k])
             return S.ent[BOT0 + k].kind ? ent_tint(&S.ent[BOT0 + k]) : 0;
     p = G64ActorOwner(a, &isBall);
@@ -4118,7 +4226,7 @@ s32 G64HoopsLimbs(Actor *a, f32 *leg, f32 *arm, f32 *hand, f32 *air) {
     s32 k, p, isBall, glove = -1;
     if (!g64ViewDraw || a == NULL || !G64HoopsRunning() || !S.style)
         return 0;
-    for (k = 0; k < 2 * BOTS_TEAM; k++)
+    for (k = 0; k < BOTS; k++)
         if (botActor[k] != NULL && a == botActor[k] && S.ent[BOT0 + k].kind)
             glove = BOT0 + k;
     if (glove < 0) {
@@ -4142,7 +4250,7 @@ s32 G64HoopsActor(Actor *a) {
         return 0;
     if (ballActor != NULL && a == ballActor)
         return 1;
-    for (k = 0; k < 2 * BOTS_TEAM; k++)
+    for (k = 0; k < BOTS; k++)
         if (botActor[k] != NULL && a == botActor[k])
             return 1;
     return 0;
@@ -4387,7 +4495,7 @@ void G64HoopsDraw(void) {
         /* The sim's closer camera can lose this player's glove at a side: its mark waits at that side's edge, at the
            glove's height and depth. The edge is the view's: 4:3, or wider in a widened window (G64ArenaWide). */
         if (S.style && g64ViewDraw) {
-            f32 depth = -(top - T->camY) * 0.381f - (e->z - G64HP_CENTER_Z - T->camZ) * 0.925f;
+            f32 depth = -(top - cam_y()) * 0.381f - (e->z - G64HP_CENTER_Z - cam_z()) * 0.925f;
             f32 half = depth * 0.5523f * G64ArenaWide() - 10.0f, dx = e->x - S.camX;
             if (half > 20.0f && (dx > half || dx < -half)) {
                 f32 x = S.camX + (dx > 0.0f ? half : -half);
@@ -4463,11 +4571,11 @@ s32 G64HoopsHud(void) {
     m.score[1] = S.score[1];
     m.holder = S.state == BS_HELD && (S.heldTeam == 0 || S.heldTeam == 1) ? S.heldTeam : -1;
     for (t = 0; t < 2; t++)
-        for (i = 0; i < 4; i++)
+        for (i = 0; i < 5; i++)
             m.power[t][i] = 0;
     for (i = 0; i < ENTS; i++) {
         const Ent *e = &S.ent[i];
-        if (e->kind && (e->team == 0 || e->team == 1) && n[e->team] < 4 && shown_power(e))
+        if (e->kind && (e->team == 0 || e->team == 1) && n[e->team] < (five() ? 5 : 4) && shown_power(e))
             m.power[e->team][n[e->team]++] = shown_power(e);
     }
     m.evKind = S.evKind;
@@ -4489,20 +4597,48 @@ s32 G64HoopsHud(void) {
     return 1;
 }
 
-u32 G64HoopsHash(void) {
-    u32 h = 2166136261u, w;
+static u32 hash_words(u32 h, size_t from, size_t to) {
     const u8 *p = (const u8 *)&S;
+    u32 w;
     size_t i;
-    size_t end = offsetof(HoopsState, wantStyle);
-    if (!S.used)
-        return 0;
-    /* The arcade's hash covers what S held before the sim variant. The sim block counts only in the sim. */
-    if (S.style || S.wantStyle)
-        end = sizeof S;
-    for (i = 0; i + 4 <= end; i += 4) {
+    for (i = from; i + 4 <= to; i += 4) {
         memcpy(&w, p + i, 4);
         h = (h ^ w) * 16777619u;
     }
+    return h;
+}
+
+/* 1 when the bytes of S from from to to are all 0. */
+static s32 all_zero(size_t from, size_t to) {
+    const u8 *p = (const u8 *)&S;
+    size_t i;
+    for (i = from; i < to; i++)
+        if (p[i])
+            return 0;
+    return 1;
+}
+
+u32 G64HoopsHash(void) {
+    u32 h = 2166136261u;
+    size_t end = offsetof(HoopsState, wantStyle), ent4 = offsetof(HoopsState, ent) + OLD_ENTS * sizeof(Ent),
+           ent5 = offsetof(HoopsState, ent) + ENTS * sizeof(Ent),
+           sim4 = offsetof(HoopsState, sim) + OLD_ENTS * sizeof(SimEnt),
+           sim5 = offsetof(HoopsState, sim) + ENTS * sizeof(SimEnt);
+    if (!S.used)
+        return 0;
+    /* The arcade's hash covers what S held before the sim variant. The sim block counts only in the sim. Both walk S
+       as it was before 5 on 5, without the fifth bots. The fifth bots come last, once one of their words is not 0:
+       until a game of 5 on 5, the hash is the one it was before. */
+    if (S.style || S.wantStyle)
+        end = sizeof S;
+    h = hash_words(h, 0, ent4);
+    h = hash_words(h, ent5, end < sim4 ? end : sim4);
+    if (end > sim5)
+        h = hash_words(h, sim5, end);
+    if (!all_zero(ent4, ent5))
+        h = hash_words(h, ent4, ent5);
+    if (end > sim4 && !all_zero(sim4, sim5))
+        h = hash_words(h, sim4, sim5);
     return h ? h : 1;
 }
 
