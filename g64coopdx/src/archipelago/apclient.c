@@ -48,6 +48,9 @@ int G64ApTakeEvent(G64ApEvent *out);
 #define SAVE_EVERY 20
 #define RETRY_FIRST 100
 #define RETRY_MOST 600
+#define NOTICES 32
+#define NOTICE_SECONDS 4.0
+#define NOTICE_FADE 0.3
 
 static struct {
     int status, reason;
@@ -62,6 +65,11 @@ static struct {
     int loaded, dirty, sinceSave;
     int gameOn; /* the game has started (ap_client_game_start) */
     ApSlotData slotData; /* the first connection's, kept while a later one is away */
+    /* Notices: the items shown so far, and the queue of texts. noticeAt is when the first one began, or 0. */
+    int32_t itemsShown;
+    char notices[NOTICES][80];
+    int noticeHead, noticeCount;
+    double noticeAt;
     int retryIn, retryWait;
     char seed[AP_NAME_MAX];
 } c;
@@ -253,6 +261,52 @@ static void give_items(void) {
         c.proto.deathsIn--;
 }
 
+/* Queues a notice for each item that came since the last. */
+static void queue_notices(void) {
+    if (c.proto.itemCount < c.itemsShown)
+        c.itemsShown = c.proto.itemCount;
+    while (c.itemsShown < c.proto.itemCount) {
+        int32_t i = c.itemsShown++;
+        const char *item = ap_item_name(c.proto.items[i] - AP_BASE_ID);
+        const char *from = c.proto.senders[i] != c.proto.slotNumber ? ap_proto_player(&c.proto, c.proto.senders[i])
+                                                                     : NULL;
+        char *text;
+        if (!item)
+            continue;
+        if (c.noticeCount >= NOTICES) {
+            /* A burst of items: the oldest notice gives way. */
+            c.noticeHead = (c.noticeHead + 1) % NOTICES;
+            c.noticeCount--;
+            c.noticeAt = 0;
+        }
+        text = c.notices[(c.noticeHead + c.noticeCount) % NOTICES];
+        if (from)
+            snprintf(text, 80, "%s from %s", item, from);
+        else
+            snprintf(text, 80, "%s", item);
+        c.noticeCount++;
+    }
+}
+
+int ap_client_notice(char *out, int size, float *alpha) {
+    double now = now_seconds(), t;
+    while (c.noticeCount > 0) {
+        if (c.noticeAt == 0)
+            c.noticeAt = now;
+        t = now - c.noticeAt;
+        if (t < NOTICE_SECONDS) {
+            snprintf(out, (size_t)size, "%s", c.notices[c.noticeHead]);
+            *alpha = (float)(t < NOTICE_FADE ? t / NOTICE_FADE
+                             : t > NOTICE_SECONDS - NOTICE_FADE ? (NOTICE_SECONDS - t) / NOTICE_FADE : 1.0);
+            return 1;
+        }
+        c.noticeHead = (c.noticeHead + 1) % NOTICES;
+        c.noticeCount--;
+        c.noticeAt = 0;
+    }
+    return 0;
+}
+
 static void take_events(void) {
     G64ApEvent e;
     while (G64ApTakeEvent(&e)) {
@@ -312,8 +366,10 @@ void ap_client_frame(void) {
     if (c.gameOn && (c.status == AP_CLIENT_READY || c.status == AP_CLIENT_AWAY)) {
         take_events();
         /* A new connection's list of items is empty until it is ready: the game keeps the items it has. */
-        if (c.protoUp && c.proto.state == AP_PROTO_READY)
+        if (c.protoUp && c.proto.state == AP_PROTO_READY) {
             give_items();
+            queue_notices();
+        }
     }
     /* What the protocol has to send. */
     if (c.protoUp && c.net) {
@@ -361,6 +417,8 @@ void ap_client_game_start(void) {
     m.levelGates = c.slotData.levelGates;
     G64ApSetMode(&m);
     c.gameOn = 1;
+    /* The items held at the start show no notice: only the ones that come during play. */
+    c.itemsShown = c.protoUp ? c.proto.itemCount : 0;
     if (c.protoUp && c.proto.state == AP_PROTO_READY)
         give_items();
 }

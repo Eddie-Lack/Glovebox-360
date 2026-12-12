@@ -355,6 +355,33 @@ static void proto_tests(void) {
     ap_proto_free(&p);
 }
 
+static void names_tests(void) {
+    ApProto p;
+    ap_proto_init(&p, "Glove", "", "u", "");
+    free(feed(&p, "[{\"cmd\":\"RoomInfo\",\"seed_name\":\"S1\"}]"));
+    free(feed(&p, "[{\"cmd\":\"Connected\",\"team\":0,\"slot\":1,\"checked_locations\":[],\"players\":["
+                  "{\"team\":0,\"slot\":1,\"alias\":\"Glove\",\"name\":\"Glove\"},"
+                  "{\"team\":0,\"slot\":2,\"alias\":\"\",\"name\":\"Al\\u00e9x\\nX\"},"
+                  "{\"team\":0,\"slot\":3,\"alias\":\"An alias that is much longer than thirty-two letters\",\"name\":\"B\"}],"
+                  "\"slot_data\":{\"crystals_needed\":7,\"door_keys\":0,\"garibsanity\":0,\"death_link\":0,"
+                  "\"starting_world\":0,\"level_gates\":1}}]"));
+    check(p.state == AP_PROTO_READY && p.slotData.levelGates == 1, "names: level_gates in the slot data");
+    check(ap_proto_player(&p, 2) && strcmp(ap_proto_player(&p, 2), "Al?x?X") == 0,
+          "names: a name falls back from an empty alias, and keeps printable characters only");
+    check(ap_proto_player(&p, 3) && strlen(ap_proto_player(&p, 3)) == 32, "names: a name is cut at 32 characters");
+    check(ap_proto_player(&p, 9) == NULL, "names: an unknown slot has no name");
+    free(feed(&p, "[{\"cmd\":\"ReceivedItems\",\"index\":0,\"items\":[{\"item\":7270071,\"location\":5,"
+                  "\"player\":2,\"flags\":1},{\"item\":7270030,\"location\":6,\"player\":1,\"flags\":1}]}]"));
+    check(p.itemCount == 2 && p.senders[0] == 2 && p.senders[1] == 1, "names: each item keeps its sender");
+    free(feed(&p, "[{\"cmd\":\"RoomUpdate\",\"players\":[{\"team\":0,\"slot\":2,\"alias\":\"Bo\",\"name\":\"Al\"}]}]"));
+    check(strcmp(ap_proto_player(&p, 2), "Bo") == 0, "names: RoomUpdate changes an alias");
+    ap_proto_free(&p);
+    check(strcmp(ap_item_name(71), "Fear 1 Drawbridge") == 0 && strcmp(ap_item_name(13), "Carnival 2") == 0
+              && strcmp(ap_item_name(1), "Atlantis Key") == 0 && strcmp(ap_item_name(27), "Space Boss") == 0
+              && strcmp(ap_item_name(63), "Carnival 1 Rocket") == 0 && ap_item_name(99) == NULL,
+          "names: the items' names match the APWorld's");
+}
+
 static void save_tests(void) {
     ApSave s, r;
     uint8_t buf[AP_SAVE_MAX];
@@ -403,6 +430,7 @@ int main(void) {
     json_tests();
     ws_tests();
     proto_tests();
+    names_tests();
     save_tests();
     address_tests();
     printf("%s the Archipelago client's parts\n", failed ? "FAIL" : "ok  ");

@@ -22,6 +22,7 @@ extern "C" {
 #include "../../../src/client/netplay.h"
 }
 #include "g64launcher.h"
+#include "../../../src/archipelago/apclient.h"
 #include "../game/g64models.h"
 #include "../game/g64title.h"
 #endif
@@ -1752,6 +1753,37 @@ static ImFont *ballFont;
 
 /* g64coopdx: the text that a level pack's script shows over a player's ball (game.ball_text), such as a countdown,
    where the last drawn picture has the ball. Large, yellow, with a dark outline. It changes nothing in the game. */
+/* An Archipelago run's notice (src/archipelago/apclient.h): the item that came and who sent it, at the top of the
+   picture, in the ball texts' font with their outline. */
+static void draw_ap_notice() {
+    char text[80];
+    float alpha;
+    if (!g64_launcher_ap() || !ap_client_notice(text, (int)sizeof text, &alpha)) {
+        return;
+    }
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    ImDrawList *list = ImGui::GetForegroundDrawList();
+    ImFont *font = ballFont != NULL ? ballFont : ImGui::GetFont();
+    float px = size.y / 1080.0f * 56.0f;
+    px = px < 28.0f ? 28.0f : px;
+    float edge = px / 16.0f < 1.5f ? 1.5f : px / 16.0f;
+    ImVec2 textSize = font->CalcTextSizeA(px, FLT_MAX, 0.0f, text);
+    if (textSize.x > size.x - 2.0f * px) {
+        px *= (size.x - 2.0f * px) / textSize.x;
+        textSize = font->CalcTextSizeA(px, FLT_MAX, 0.0f, text);
+    }
+    ImVec2 at = ImVec2((size.x - textSize.x) * 0.5f, size.y * 0.12f);
+    int a = (int)(alpha * 255.0f);
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            if (dx || dy) {
+                list->AddText(font, px, ImVec2(at.x + dx * edge, at.y + dy * edge), IM_COL32(40, 20, 0, a), text);
+            }
+        }
+    }
+    list->AddText(font, px, at, IM_COL32(255, 225, 40, a), text);
+}
+
 static void draw_ball_texts() {
     GfxSceneView view;
     ImVec2 size = ImGui::GetIO().DisplaySize;
@@ -3176,6 +3208,7 @@ void menu_draw(SDL_Window *window) {
     if (ballTexts) {
         draw_ball_texts();
     }
+    draw_ap_notice();
     if (forge) {
         forge_panel();
     }
