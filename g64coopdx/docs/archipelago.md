@@ -4,7 +4,18 @@ This page is the design for Archipelago in g64coopdx. Archipelago is a multiworl
 shuffles the items of several games together. Each player plays their own game. A check in one game can send an item
 to another player's game.
 
-Status: a design. Nothing in it is built yet. The choices marked **Owner's choice** wait for the owner.
+Status: a design. Nothing in it is built yet.
+
+## Decided
+
+The owner chose these on 2026-12-12:
+
+- **Checks:** the 54 locations below, and single garibs ("garibsanity") as an option in the first version.
+- **Goal:** a number of crystals that the options set, from 1 to 7.
+- **Options in the first version:** Starting world, Door keys, Traps and DeathLink, with Garibsanity and the goal's
+  options.
+- **Game name:** `Glover PC`. Archipelago cannot install two worlds with the same name, and the other world may use
+  the plain name.
 
 ## Terms
 
@@ -83,8 +94,7 @@ An option adds single garibs as locations ("garibsanity"). The game has no recor
 - a table of how many garibs each level has, in the APWorld. The numbers are facts about the game, counted with a
   tool from the player's own ROM. The table holds counts only.
 
-**Owner's choice: how fine the checks are.** Recommended: the 54 locations above in the first version, and
-garibsanity as an option after it. The 54 need no change to the level code and no table from the ROM.
+Garibsanity is in the first version. Its ids and its count table wait for a test with the ROM.
 
 ## Items
 
@@ -114,31 +124,24 @@ crystals (test).
 - With door keys, a door needs its key.
 - A level's garib location needs the level. The potions a level needs lie in the level, so the logic adds nothing.
 - A bonus level needs its world's 3 garib locations. It needs Normal difficulty. The mode plays on Normal.
-- The goal needs the crystals.
+- The goal needs as many crystals as "Crystals needed" says.
 
 ## The goal
 
-**Owner's choice: the goal.** Recommended: place all 7 crystals in the cave. The game's own ending plays, and the
-client sends the goal (`StatusUpdate` with status 30). The other choices are:
-
-- beat the Space boss;
-- place a number of crystals that the options set, from 1 to 7.
+The goal is to place a number of crystals in the cave. The option "Crystals needed" sets the number, from 1 to 7.
+When the cave holds that many, the client sends the goal (`StatusUpdate` with status 30). At 7 the game's own ending
+plays. Below 7, the cave places the crystals and the run is over; the player may keep playing.
 
 ## Options
 
 | Option | Values | Recommended default |
 | --- | --- | --- |
-| Goal | Crystals, Space boss, Crystal count | Crystals |
 | Crystals needed | 1 to 7 | 7 |
 | Starting world | Atlantis to Space, Random | Atlantis |
 | Door keys | On, Off | Off |
-| Garibsanity | On, Off | Off (later version) |
+| Garibsanity | On, Off | Off |
 | Traps | 0 to 100 percent of the filler | 0 |
-| Infinite lives | On, Off | Off |
 | DeathLink | On, Off | Off |
-
-**Owner's choice: which options.** Recommended: Goal, Crystals needed, Starting world, Door keys, Traps and DeathLink
-in the first version. Garibsanity comes in the next.
 
 ## DeathLink
 
