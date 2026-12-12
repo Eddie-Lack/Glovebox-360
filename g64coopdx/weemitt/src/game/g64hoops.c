@@ -4112,21 +4112,24 @@ f32 G64HoopsSize(Actor *a) {
 }
 
 /* The sim's longer arms and legs, in a view draw only: the leg, arm and hand lengths from the variant's row for a
-   glove of the match drawn with the game's own model. Every machine draws them the same: the row comes from the
-   hashed variant. */
-s32 G64HoopsLimbs(Actor *a, f32 *leg, f32 *arm, f32 *hand) {
-    s32 k, p, isBall, glove = 0;
+   glove of the match drawn with the game's own model, and the feet's height above the floor. Every machine draws them
+   the same: the row comes from the hashed variant. */
+s32 G64HoopsLimbs(Actor *a, f32 *leg, f32 *arm, f32 *hand, f32 *air) {
+    s32 k, p, isBall, glove = -1;
     if (!g64ViewDraw || a == NULL || !G64HoopsRunning() || !S.style)
         return 0;
     for (k = 0; k < 2 * BOTS_TEAM; k++)
         if (botActor[k] != NULL && a == botActor[k] && S.ent[BOT0 + k].kind)
-            glove = 1;
-    if (!glove) {
+            glove = BOT0 + k;
+    if (glove < 0) {
         p = G64ActorOwner(a, &isBall);
-        glove = p >= 0 && p < HUMANS && !isBall && S.ent[p].kind == 1;
+        if (p >= 0 && p < HUMANS && !isBall && S.ent[p].kind == 1)
+            glove = p;
     }
-    if (!glove)
+    if (glove < 0)
         return 0;
+    /* The feet's height above the floor, in the model's units. */
+    *air = S.ent[glove].y / (GLOVE_SCALE * (has_power(&S.ent[glove], G64_HOOPS_BIG) ? 1.5f : 1.0f));
     *leg = (f32)T->legPct / 100.0f;
     *arm = (f32)T->armPct / 100.0f;
     *hand = (f32)T->handPct / 100.0f;
