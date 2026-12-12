@@ -43,7 +43,8 @@ copy. The work follows docs/discovery/roadmap.md. Each phase's section there say
 - **Do not use the other Glover Archipelago world.** Its developer has asked for no AI involvement. Do not read,
   search for, fetch, quote or reuse it in any form, and do not contact its developer. docs/archipelago.md has the
   whole rule and the sources to use instead.
-- **The Windows program comes first.** Test it under Wine or on Windows.
+- **The Windows program comes first.** Test it under Wine or on Windows. The Makefile runs Wine through tools/wine.sh, which unsets
+  TMPDIR: Debian's and Ubuntu's Wine 9 abort at their start with TMPDIR set and no /run/user/UID.
 - Write all prose (docs, comments, commits, pull requests) in plain language (ISO 24495-1): short sentences, one idea
   each, terms defined on first use. American English. No em dashes. No AI model names.
 - Do not end sentences with a purpose clause that explains why the preceding detail matters. State the fact and

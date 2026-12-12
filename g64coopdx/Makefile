@@ -810,7 +810,11 @@ SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=all
 ROLLBACK_SRC := src/rollback/rollback.c tests/toy/toy.c
 ROLLBACK_DEPS := $(ROLLBACK_SRC) src/rollback/rollback.h tests/toy/toy.h
 MINGW64 ?= x86_64-w64-mingw32-gcc
-WINE64 ?= $(shell command -v wine64 || command -v wine)
+# Wine, through tools/wine.sh, which unsets TMPDIR: Debian's and Ubuntu's Wine 9 abort at their start with TMPDIR set
+# and no /run/user/UID. It is exported for the scripts that start Wine themselves (tests/rom/crossbuild.py,
+# weemitt/tools/libcheck.py). Empty without Wine.
+WINE64 ?= $(if $(shell command -v wine64 || command -v wine),$(CURDIR)/tools/wine.sh)
+export WINE64
 # A 64-bit Wine prefix, as weemitt/docs/building.md uses.
 WINEPREFIX64 ?= $(HOME)/.wine64
 FUZZ_TIME ?= 30
