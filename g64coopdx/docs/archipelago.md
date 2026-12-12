@@ -87,14 +87,18 @@ The recommended set has 54 locations.
 The client watches the save slot's bits. A new bit becomes a location event. Nothing in the level code changes for
 these.
 
-An option adds single garibs as locations ("garibsanity"). The game has no record of single garibs, so this needs:
+An option adds single garibs as locations ("garibsanity"). The game has no record of single garibs. A run in the game
+with the ROM found how to number them:
 
-- an id for each garib: its level, its group's index and its index in the group, in the level file's order (test);
-- a hook in `UpdateGaribs` (P game/collect.c) that sends the id;
-- a table of how many garibs each level has, in the APWorld. The numbers are facts about the game, counted with a
-  tool from the player's own ROM. The table holds counts only.
+- A level's total (`numGaribs`) counts the level file's garibs, without extra lives, and one garib for each enemy that
+  drops one when it is beaten (`enemyStats` flag 0x40). For every level, the two parts add up to the total.
+- The level file's garibs come first. Their number is their order among the garibs the game makes at load, as the
+  Forge numbers them (`G64ForgeGaribMade`).
+- The enemies' garibs come next, in the order of the enemies in the game's table (`enemies[]`).
+- Every hub map, from `HUB1` to `HUB8`, has all 6 world portals (exit types 6 to 11). Keys can gate them directly.
 
-Garibsanity is in the first version. Its ids and its count table wait for a test with the ROM.
+The APWorld holds each level's count (`GARIB_COUNTS` in `data.py`): 1,496 garibs in all. The counts are numbers only.
+`tests/rom/ap.c` checks them against the game with the player's own ROM.
 
 ## Items
 

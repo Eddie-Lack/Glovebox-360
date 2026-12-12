@@ -72,3 +72,16 @@ class TestIds(GloverPCTestBase):
         self.assertEqual(data.LOCATION_NAME_TO_ID["Atlantis 1: End"], data.BASE_ID)
         self.assertEqual(data.LOCATION_NAME_TO_ID["Space Bonus: All Garibs"], data.BASE_ID + 29 * 1000 + 1)
         self.assertEqual(data.LOCATION_NAME_TO_ID["Fear Boss Beaten"], data.BASE_ID + 23 * 1000)
+
+
+class TestGaribsanity(GloverPCTestBase):
+    options = {"garibsanity": True}
+
+    def test_location_count(self) -> None:
+        self.assertEqual(sum(data.GARIB_COUNTS.values()), 1496)
+        self.assertEqual(len(self.multiworld.get_locations(self.player)), 55 + 1496)
+
+    def test_garib_ids(self) -> None:
+        self.assertEqual(data.LOCATION_NAME_TO_ID["Atlantis 1: Garib 1"], data.BASE_ID + data.KIND_GARIB)
+        self.assertEqual(data.LOCATION_NAME_TO_ID["Space Bonus: Garib 50"], data.BASE_ID + 29 * 1000 + 100 + 49)
+        self.assertNotIn("Atlantis 1: Garib 51", data.LOCATION_NAME_TO_ID)

@@ -3,7 +3,6 @@
 from typing import Any
 
 from BaseClasses import Item, ItemClassification, Location, Region, Tutorial
-from Options import OptionError
 from worlds.AutoWorld import WebWorld, World
 
 from . import data
@@ -46,9 +45,6 @@ class GloverPCWorld(World):
     starting_world: int
 
     def generate_early(self) -> None:
-        if self.options.garibsanity and not data.GARIB_COUNTS:
-            raise OptionError(f"{self.player_name}: Garibsanity needs the garib counts, which are not in this "
-                              f"version of Glover PC.")
         self.starting_world = self.options.starting_world.value
 
     def create_regions(self) -> None:

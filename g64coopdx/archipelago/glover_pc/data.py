@@ -20,10 +20,17 @@ KIND_END = 0
 KIND_ALL_GARIBS = 1
 KIND_GARIB = 100  # plus the garib's index, from 0
 
-# The number of garibs in each level, by bit. The numbers are facts about the
-# game, counted from the player's own ROM by tools/ap_garibs. A level that is
-# not listed has no garib locations yet, and Garibsanity cannot be used.
-GARIB_COUNTS: dict[int, int] = {}
+# The number of garibs in each level and bonus level, by bit: the game's numGaribs once the level has loaded. It counts
+# the level file's garibs and one for each enemy that drops a garib. tests/rom/ap.c checks these numbers against the
+# game with the player's own ROM.
+GARIB_COUNTS: dict[int, int] = {
+    0: 50, 1: 60, 2: 80, 4: 25,    # Atlantis
+    5: 65, 6: 80, 7: 80, 9: 20,    # Carnival
+    10: 70, 11: 60, 12: 80, 14: 50,  # Pirates
+    15: 80, 16: 80, 17: 80, 19: 60,  # Prehistoric
+    20: 60, 21: 60, 22: 70, 24: 56,  # Fear
+    25: 50, 26: 50, 27: 80, 29: 50,  # Space
+}
 
 
 def level_bit(world: int, slot: int) -> int:
