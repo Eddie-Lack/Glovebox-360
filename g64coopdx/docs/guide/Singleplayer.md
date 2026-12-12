@@ -11,6 +11,7 @@ _Back to the [guide](README.md)_
 | `LEVEL SELECT` | Pick a file, then a level |
 | `CHEATS` | The same as `LEVEL SELECT`, with the `Cheats` window open |
 | `LOAD PACK` | Pick a pack and play it alone, in its level |
+| `ARCHIPELAGO` | Play in an Archipelago room. See _[Archipelago](Archipelago.md)_ |
 
 ## Solo
 

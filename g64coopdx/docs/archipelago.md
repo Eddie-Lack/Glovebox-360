@@ -4,7 +4,8 @@ This page is the design for Archipelago in g64coopdx. Archipelago is a multiworl
 shuffles the items of several games together. Each player plays their own game. A check in one game can send an item
 to another player's game.
 
-Status: a design. Nothing in it is built yet.
+Status: built for solo play. The APWorld, the game side, the client and the menu are in. Online co-op with
+Archipelago is later work.
 
 ## Decided
 
@@ -274,6 +275,32 @@ the DeathLink tag when the slot data asks for it.
   Both connect; each checks its 54 locations and receives its 55 items; one connects again and gets everything back;
   a death goes from one to the other; an unknown slot is refused.
 - `make fuzz-approto`, `fuzz-apws` and `fuzz-apsave`: the parsers under libFuzzer.
+
+## The menu
+
+SINGLEPLAYER has an ARCHIPELAGO row (weemitt/src/port/g64launcher.cpp, `PAGE_AP`). Its page has SERVER, SLOT,
+PASSWORD and CONNECT.
+
+- The fields keep any printable character as typed. A slot's name is case-sensitive. The page draws what the
+  menu's font has. The password shows as stars.
+- The program keeps the server and the slot in `archipelago.txt` in its folder. It doesn't keep the password.
+- CONNECT starts the client and waits on the page. B while it waits stops the connection. A failed connection
+  shows its reason under CONNECT.
+- Once the client is ready, solo starts with the run's own save file, `archipelago/<name>.eep`, beside the client's
+  save, `archipelago/<name>.ap`. The game makes the file `AP` at Normal the first time (`G64SoloFillSave`), and
+  CONTINUE goes on with it. That save has no CHOSIS.
+- The start screen gives the game back its memory when it closes. The client then sets the game's mode and items
+  again (`ap_client_game_start`). Until then it gives the game no items.
+- `ap_client_frame` runs once per window frame in solo (weemitt/src/port/platform.c). Leaving solo writes the save
+  and closes the connection.
+
+The new strings are labels: ARCHIPELAGO, SERVER, SLOT, PASSWORD, CONNECT and CONNECTING, and the reasons BAD
+ADDRESS, NO SERVER, SECURE CONNECTION FAILED, NO SUCH SLOT, WRONG PASSWORD, SLOT IS NOT GLOVER PC, SERVER TOO OLD,
+SAVE DAMAGED and SERVER ERROR. The game makes the file name AP.
+
+A playtest in the window, under Xvfb, with a local Archipelago server: the page and its fields, CONNECT into the
+hub, an Extra Life sent from the server's console (3 lives to 4), a Frog Trap, a DeathLink from another client (a
+life lost), NO SUCH SLOT and NO SERVER.
 
 ## What waits for a test in the game
 

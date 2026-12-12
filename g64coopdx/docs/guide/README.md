@@ -39,6 +39,7 @@ Glover (USA). The game has no game data of its own. Everything comes from your R
 | _[Hosting and joining](Hosting-and-joining.md)_ | Room codes, the list of open games, packs from the host |
 | _[Playing together](Playing-together.md)_ | Chat, the player list, and how the game works with more players |
 | _[Singleplayer](Singleplayer.md)_ | Solo, your save, the level select |
+| _[Archipelago](Archipelago.md)_ | Glover PC in an Archipelago multiworld |
 | _[Cheats and chat commands](Cheats-and-chat-commands.md)_ | The Cheats window and `/scale` |
 | _[Game modes](Game-modes.md)_ | Flood, Clones, First Person and Garib Island |
 | _[Extra game modes](Extra-game-modes.md)_ | The modes in the `-mods` download |

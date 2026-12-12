@@ -1,5 +1,6 @@
 #!/bin/sh
-# Runs Archipelago's tests on the Glover PC world, then generates a seed from seed/GloverPC.yaml.
+# Runs Archipelago's tests on the Glover PC world, generates a seed from seed/GloverPC.yaml, and builds
+# build/glover_pc.apworld with Archipelago's own "Build APWorlds".
 # It needs Python 3.12 or 3.13 and git. It works in build/archipelago.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -23,3 +24,6 @@ mkdir -p "$root/players"
 cp "$here/seed/GloverPC.yaml" "$root/players/"
 yes "" | "$root/venv/bin/python" Generate.py --seed 12345 --player_files_path "$root/players" \
     --outputpath "$root/output"
+"$root/venv/bin/python" Launcher.py "Build APWorlds" -- "Glover PC" < /dev/null > "$root/build-apworld.log" 2>&1
+cp "$root/ap/build/apworlds/glover_pc.apworld" "$here/../build/glover_pc.apworld"
+echo "The world is build/glover_pc.apworld"
