@@ -15,6 +15,8 @@
 #include "../../../src/client/packdir.h"
 #include "../../../src/client/packopts.h"
 #include "../../../src/archipelago/apclient.h"
+/* The Archipelago mode's start options, in the game (weemitt/src/game/g64ap.h). */
+extern "C" void G64ApSetStart(int keepIntro, int keepTip);
 #include "u8file.h"
 #include "log.h"
 #include "../gfx/gfx.h"
@@ -750,7 +752,7 @@ enum {
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
     R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
     R_CONTINUE, R_NEW_GAME, R_LEVEL_SELECT, R_CHEATS, R_LOAD_PAGE, R_FILE, R_PLAY_LEVEL, R_LOAD_PACK,
-    R_AP_PAGE, R_AP_SERVER, R_AP_SLOT, R_AP_PASSWORD, R_AP_CONNECT,
+    R_AP_PAGE, R_AP_SERVER, R_AP_SLOT, R_AP_PASSWORD, R_AP_CONNECT, R_AP_INTRO, R_AP_TIP,
     R_MOD_PICK, R_MOD_OPTION, R_MOD_CHOOSE, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO, R_PACK_LEVEL,
     /* The settings that only the pause menu shows (g64settings.h). */
     R_SCOREBUG, R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN, R_VOLUME,
@@ -788,6 +790,10 @@ static const int msaaLevels[] = {0, 2, 4, 8};
 static int msaa_usable(int i) {
     return msaaLevels[i] == 0 || msaaLevels[i] <= gfx_max_samples();
 }
+
+/* An Archipelago run's start: 1 keeps the castle intro, 1 keeps Mr Tip's first tip (archipelago.txt). */
+static int apKeepIntro, apKeepTip;
+static void save_ap_fields(void);
 
 /* One row of a list, by its R_ number. Returns 0 when the row isn't shown now. */
 static int setting_row(int list, int id, G64SettingRow *r) {
@@ -847,6 +853,14 @@ static int setting_row(int list, int id, G64SettingRow *r) {
     case R_INVERT_Y:
         r->label = "INVERT Y";
         snprintf(v, n, "%s", port_invert_y() ? "YES" : "NO");
+        return 1;
+    case R_AP_INTRO:
+        r->label = "AP INTRO";
+        snprintf(v, n, "%s", apKeepIntro ? "YES" : "NO");
+        return 1;
+    case R_AP_TIP:
+        r->label = "AP FIRST TIP";
+        snprintf(v, n, "%s", apKeepTip ? "YES" : "NO");
         return 1;
     case R_VR:
         /* VR in a headset (docs/vr.md): on, each game starts it, as --vr does. */
@@ -949,14 +963,14 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     static const int controls[] = {R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD, R_STICK_RANGE};
     static const int player[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL,
                                  R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS, R_SCOREBUG};
-    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
+    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_AP_INTRO, R_AP_TIP};
     static const int titleCamera[] = {R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE};
     static const int titleOnline[] = {R_DELAY, R_TAGS};
     static const struct {
         const int *ids;
         int count;
     } lists[] = {
-        {graphics, 7}, {audio, 5}, {controls, 4}, {player, 11}, {titlePlayer, 6}, {titleCamera, 6}, {titleOnline, 2},
+        {graphics, 7}, {audio, 5}, {controls, 4}, {player, 11}, {titlePlayer, 8}, {titleCamera, 6}, {titleOnline, 2},
     };
     int i, n = 0;
     if (list < 0 || list >= (int)(sizeof lists / sizeof lists[0]))
@@ -1012,6 +1026,14 @@ void g64_setting_change(int id, int change) {
         break;
     case R_FREE_CAMERA:
         port_set_free_camera(!port_free_camera());
+        break;
+    case R_AP_INTRO:
+        apKeepIntro = !apKeepIntro;
+        save_ap_fields();
+        break;
+    case R_AP_TIP:
+        apKeepTip = !apKeepTip;
+        save_ap_fields();
         break;
     case R_INVERT_Y:
         port_set_invert_y(!port_invert_y());
@@ -2178,6 +2200,10 @@ static void load_ap_fields(void) {
     }
     if (fgets(line, sizeof line, f))
         apUsedPassword = strncmp(line, "password", 8) == 0;
+    if (fgets(line, sizeof line, f))
+        apKeepIntro = strncmp(line, "intro", 5) == 0;
+    if (fgets(line, sizeof line, f))
+        apKeepTip = strncmp(line, "tip", 3) == 0;
     fclose(f);
 }
 
@@ -2188,7 +2214,8 @@ static void save_ap_fields(void) {
     f = u8_fopen(path, "w");
     if (!f)
         return;
-    fprintf(f, "%s\n%s\n%s\n", apServer, apSlot, apUsedPassword ? "password" : "");
+    fprintf(f, "%s\n%s\n%s\n%s\n%s\n", apServer, apSlot, apUsedPassword ? "password" : "", apKeepIntro ? "intro" : "",
+            apKeepTip ? "tip" : "");
     fclose(f);
 }
 
@@ -2219,6 +2246,7 @@ void g64_launcher_solo(void) {
        mode and items go in now: the start screen's end gave the game its memory back. */
     if (soloAp) {
         soloContinueSlot = 0;
+        G64ApSetStart(apKeepIntro, apKeepTip);
         ap_client_game_start();
     }
     G64SoloContinue(soloContinueSlot);

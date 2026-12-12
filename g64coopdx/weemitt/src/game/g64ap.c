@@ -27,6 +27,7 @@ PORT_C_BEGIN
 #include "puzzle.h"
 
 extern s32 numGaribs;
+extern s32 easyBallControls;
 extern s16 currentSaveSlot;
 extern u8 gamePaused;
 extern s32 deltaTick;
@@ -51,6 +52,9 @@ static s32 eventHead, eventCount;
 /* The bits already reported, and the goal. */
 static u32 reportedEnd, reportedAll;
 static s32 goalSent;
+/* The run's start (G64ApSetStart): keep the castle intro and Mr Tip's first tip. Off unless the player's settings
+   keep them. G64ApSetMode leaves these as they are. */
+static s32 keepIntro, keepTip;
 /* A death that came from DeathLink: the life it takes is not sent back. */
 static s32 linkDeath;
 
@@ -166,7 +170,11 @@ void G64ApFrame(void) {
     SaveSlot *s;
     u32 end, all;
     s32 bit;
-    if (!on || !deltaTick || !slot_ok())
+    if (!on)
+        return;
+    /* A run plays at Normal with the easy difficulty's stick direction on the ball (the owner's choice). */
+    easyBallControls = 1;
+    if (!deltaTick || !slot_ok())
         return;
     s = &saveSlot[currentSaveSlot];
     /* The crystals: never fewer than the cave holds. */
@@ -287,6 +295,22 @@ s32 G64ApDoorOpen(s32 tag, s32 gameOpens) {
     return items.doorKeys >> (world * 3 + tag - 1) & 1;
 }
 
+void G64ApSetStart(s32 intro, s32 tip) {
+    keepIntro = intro != 0;
+    keepTip = tip != 0;
+}
+
+/* The first hub map starts cameo 0, the castle intro, each time it loads. A run stays there until it places a
+   crystal. */
+s32 G64ApSkipCameo(s32 tag) {
+    return on && !keepIntro && gameInfo.level == HUB1 && tag == 0;
+}
+
+/* Mr Tip's tip that opens by itself in the first hub map, during the castle intro. */
+s32 G64ApSkipFirstTip(void) {
+    return on && !keepTip;
+}
+
 s32 G64ApSpell(void) {
     return on && items.locateSpell;
 }
@@ -343,6 +367,20 @@ s32 G64ApExitPlace(s32 exitType, f32 *x, f32 *y, f32 *z) {
 s32 G64ApDoorSunk(s32 tag) {
     Platform *p = TagToFirstPlatform(tag);
     return p != NULL && p->actor.pos.y == -5000.0f;
+}
+
+/* For tests: 1 while a cameo plays, and 1 while a tip is open. */
+s32 G64ApCameoActive(void) {
+    return gameInfo.cameoActive != 0;
+}
+
+s32 G64ApReadingTip(void) {
+    extern s32 readingTip;
+    return readingTip != 0;
+}
+
+s32 G64ApEasyBall(void) {
+    return easyBallControls != 0;
 }
 
 s32 G64ApLives(void) {

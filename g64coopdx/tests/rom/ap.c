@@ -10,6 +10,8 @@
  *   events:  level bits in the save become locations; a boss level's garib bit does not.
  *   items:   an extra life and a frog trap act in the level.
  *   deathlink: a death from DeathLink takes a life and is not sent back; a death in the level is sent.
+ *   start:   a run holds the easy ball controls on; the first hub map skips the castle intro and Mr Tip's first tip,
+ *            and keeps both when the player's settings ask for them.
  *   off:     with the mode off, no portal is shut and no event comes.
  * It prints one line per check: make ap runs it on Linux and under Wine and compares the outputs.
  *
@@ -55,6 +57,10 @@ int G64ApLives(void);
 int G64ApHubTarget(void);
 int G64ApLevel(void);
 int G64ApNumberAll(unsigned *seen, int words);
+void G64ApSetStart(int keepIntro, int keepTip);
+int G64ApCameoActive(void);
+int G64ApReadingTip(void);
+int G64ApEasyBall(void);
 
 #define EVENT_LOCATION 1
 #define EVENT_DEATH 2
@@ -279,6 +285,40 @@ static void deathlink_case(void) {
     check(G64ApLives() == lives - 1 && sent == 1, "a death in the level takes a life and is sent once");
 }
 
+/* The first hub map for up to 400 frames, with no presses: 1 when a cameo played, 2 when a tip opened. */
+static int hub_start(int keepIntro, int keepTip) {
+    G64ApMode mode = {0, 0, 7};
+    EngineInput in;
+    int f, seen = 0;
+    engine_load(engine, boot);
+    G64ApSetMode(&mode);
+    G64ApSetStart(keepIntro, keepTip);
+    port_game_start_level(0);
+    for (f = 0; f < 400; f++) {
+        memset(&in, 0, sizeof in);
+        engine_step(engine, &in);
+        seen |= G64ApCameoActive() | G64ApReadingTip() << 1;
+    }
+    return seen;
+}
+
+static void start_case(void) {
+    G64ApMode mode = {0, 0, 7};
+    int skip = hub_start(0, 0), both = hub_start(1, 1), introOnly = hub_start(1, 0);
+    char what[160];
+    start(10, &mode, NULL, 0, NULL);
+    step(5);
+    check(G64ApEasyBall(), "a run holds the easy ball controls on");
+    snprintf(what, sizeof what, "by default the first hub map plays no castle intro and opens no tip (seen %d)", skip);
+    check(skip == 0, what);
+    snprintf(what, sizeof what, "with both kept, the castle intro plays and Mr Tip's first tip opens (seen %d)", both);
+    check(both == 3, what);
+    snprintf(what, sizeof what, "with the intro kept and the tip not, the intro plays and no tip opens (seen %d)",
+             introOnly);
+    check(introOnly == 1, what);
+    G64ApSetStart(0, 0);
+}
+
 static void off_case(void) {
     G64ApEvent e;
     int n = 0;
@@ -321,6 +361,7 @@ int main(int argc, char **argv) {
     events_case();
     items_case();
     deathlink_case();
+    start_case();
     off_case();
     G64ApSetMode(NULL);
     printf("%s the Archipelago mode's game side\n", failed ? "FAIL" : "ok  ");

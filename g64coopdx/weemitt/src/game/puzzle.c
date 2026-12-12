@@ -26,6 +26,7 @@ PORT_C_BEGIN
 #include "delta.h"
 #include "porthooks.h"
 #include "g64players.h"
+#include "g64ap.h"
 
 extern s8 disableZoom;
 
@@ -651,8 +652,13 @@ void PuzzleExecuteAction(PuzzleAction *action) {
             FlashScreen(0, 0, 255, 245, -30);
             return;
         case ACTION_START_CAMEO: {
-            /* g64coopdx: the cameo starts with its player in the globals. */
-            s32 slot = G64CameoStartBegin();
+            /* g64coopdx: the cameo starts with its player in the globals. An Archipelago run may skip the castle
+               intro (g64ap.c). */
+            s32 slot;
+            if (G64ApSkipCameo(action->tag)) {
+                return;
+            }
+            slot = G64CameoStartBegin();
             StartCameo(action->tag);
             G64CameoSwapOut(slot);
             return;
