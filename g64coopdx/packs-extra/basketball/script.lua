@@ -67,7 +67,7 @@ function on_frame()
     return
   end
   local minutes = game.option(0, "GAME LENGTH", 3, 1, 10, 1, "MIN")
-  local size = game.option(1, "TEAM SIZE", 3, 1, 4, 1)
+  local size = game.option(1, "TEAM SIZE", 3, 1, 5, 1)
   local bots = game.option(2, "BOTS", 2, 1, 3, 1)
   local power = game.option(3, "POWER-UPS", 1, 0, 1, 1)
   game.hoops(true, size, minutes, bots, power == 1)

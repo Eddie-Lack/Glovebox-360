@@ -54,8 +54,9 @@ s32 G64HoopsStyle(void);
 s32 G64HoopsPeriod(void);
 /* A team's fouls in this period (the sim). */
 s32 G64HoopsFouls(s32 team);
-/* The view draw's arm and leg lengths for a glove: 1 with the factors for a glove of the sim, else 0 (object.c). */
-s32 G64HoopsLimbs(struct Actor *a, f32 *leg, f32 *arm, f32 *hand);
+/* The view draw's arm and leg lengths for a glove: 1 with the factors for a glove of the sim, else 0 (object.c). air
+   is the glove's feet's height above the floor, in the model's units. */
+s32 G64HoopsLimbs(struct Actor *a, f32 *leg, f32 *arm, f32 *hand, f32 *air);
 s32 G64HoopsScore(s32 team);
 /* Frames left in the game, and on the shot clock. */
 s32 G64HoopsClock(void);

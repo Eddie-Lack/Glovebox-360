@@ -1228,7 +1228,7 @@ static int api_hoops(lua_State *L) {
         return 0;
     }
     size = luaL_optinteger(L, 2, 3);
-    luaL_argcheck(L, size >= 1 && size <= 4, 2, "a team has 1 to 4 places");
+    luaL_argcheck(L, size >= 1 && size <= 5, 2, "a team has 1 to 5 places");
     minutes = luaL_optinteger(L, 3, 3);
     luaL_argcheck(L, minutes >= 1 && minutes <= 10, 3, "a game lasts 1 to 10 minutes");
     difficulty = luaL_optinteger(L, 4, 2);

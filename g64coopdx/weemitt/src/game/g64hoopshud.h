@@ -18,7 +18,7 @@ typedef struct G64HudMatch {
     s32 clock, shotClock; /* frames left, 20 a second */
     s32 score[2];
     s32 holder;   /* the team that holds the ball, or -1 */
-    s32 power[2][4]; /* the power-ups that each team's entities show, 0 for none, at most 4 */
+    s32 power[2][5]; /* the power-ups that each team's entities show, 0 for none, at most 5 (4 but in 5 on 5) */
     s32 evKind, evPlayer, evTeam, evValue, evFrame; /* the latest event (G64HoopsEvent) */
     s32 winner;
     u32 color[2]; /* the teams' colors, 0xRRGGBB */

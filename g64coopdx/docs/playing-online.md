@@ -697,10 +697,15 @@ hunter of **Hunter 5** comes for you. Its eyes glow in the dark.
 Two teams, **RED** and **BLUE**, play basketball on a court in Space boss 1's arena, without its boss. Bots fill the
 places that no player takes.
 
-- Each team has 3 places. You join the team with fewer players, **RED** on a tie. If a team is full of bots, you take
-  a bot's place. When you leave, a bot takes yours.
+- Each team has 3 places, or the number the host sets with **TEAM SIZE**, 1 to 5. You join the team with fewer
+  players, **RED** on a tie. If a team is full of bots, you take a bot's place. When you leave, a bot takes yours.
 - More players than places still all play. A team then has no bots. Bots fill the other team up to the same number,
-  at most 4 bots.
+  at most 4 bots, or 5 with **TEAM SIZE** 5.
+- With **TEAM SIZE** 5 the teams play five on five. Each team's places, its players by number and then its bots, are
+  the point guard, the shooting guard, the small forward, the power forward and the center. Off the ball a bot goes to
+  its place's spot: the guards to the wings, the forwards to the corners, the center to the post. In **Basketball**
+  the forwards and the center also cut to the rim. Each bot first guards the opponent in its own place. The camera
+  stands a little farther back.
 - **RED** attacks the hoop on the right, **BLUE** the hoop on the left. Each key and the edge of each board are painted
   in the color of the team that attacks it.
 - Everyone sees the court from the same camera, from the side and a little above, with both sidelines in view. It
@@ -828,7 +833,7 @@ The host sets the options on the pack's page in MODS, or during a game in the Es
 | Option | What it sets |
 | --- | --- |
 | **GAME LENGTH** | Minutes a game lasts, 1 to 10 (3) |
-| **TEAM SIZE** | Places on each team, 1 to 4 (3) |
+| **TEAM SIZE** | Places on each team, 1 to 5 (3) |
 | **BOTS** | How well the bots play: 1 easy, 2 normal, 3 hard (2) |
 | **POWER-UPS** | 1 on, 0 off (1) |
 
@@ -883,6 +888,10 @@ The bots in the sim:
 - When the handler first comes within 200 of the rim, the bots start a play: a pick and roll (40 in 100), a give and
   go (30), a post up (20) or an isolation (10). Easy bots run an isolation half of the time. A play needs a bot
   teammate.
+- In five on five the spots go by place: the handler takes the top, the guards the wings, the forwards the corners and
+  the center the post. The spot of the handler's own place stays empty. A pick and roll and a post up take the power
+  forward or the center when one is a bot, a give and go a guard or the small forward. In an isolation the others go
+  to the far corner, the far wing, the near corner and the far post.
 - A bot shoots when its chance from where it stands passes a bar for its difficulty. A three needs three quarters of
   the bar. Under 8 seconds on the shot clock the bar is lower, and under 4 seconds it shoots.
 - On defense each bot guards one man, between him and the rim: 18 from a handler near the rim, 26 farther out, and 30
@@ -898,9 +907,9 @@ The bots in the sim:
   that machine only.
 
 At a free throw the shooter stands at the line in a white ring. Two of each team wait along the lane and the others
-behind the arc. A player holds **B**: a gold ring closes on the shooter, and it is white for the best release (**B**
-held 6 to 9 frames). The shooter doesn't jump. A bot shoots by itself. After the last free throw goes in, the other
-team inbounds. After a miss the ball is live.
+behind the arc. In five on five a third defender waits on the lane too. A player holds **B**: a gold ring closes on
+the shooter, and it is white for the best release (**B** held 6 to 9 frames). The shooter doesn't jump. A bot shoots
+by itself. After the last free throw goes in, the other team inbounds. After a miss the ball is live.
 
 The scorebug shows the period as **Q1** to **Q4**, then **OT**, **OT2** and on, and **BONUS** beside a team in the
 bonus. Its new plays are **FOUL**, **FREE THROW**, **MISSED FREE THROW**, **OUT OF BOUNDS**, **END OF Q1**,
@@ -910,7 +919,7 @@ each quarter.
 | Option | What it sets |
 | --- | --- |
 | **QUARTER LENGTH** | Minutes a quarter lasts, 1 to 5 (2) |
-| **TEAM SIZE** | Places on each team, 1 to 4 (3) |
+| **TEAM SIZE** | Places on each team, 1 to 5 (3) |
 | **BOTS** | How well the bots play: 1 easy, 2 normal, 3 hard (2) |
 | **FOULS** | 1 on, 0 off (1) |
 
