@@ -14,6 +14,7 @@
 #include "../../../src/client/netplay.h"
 #include "../../../src/client/packdir.h"
 #include "../../../src/client/packopts.h"
+#include "../../../src/archipelago/apclient.h"
 #include "u8file.h"
 #include "log.h"
 #include "../gfx/gfx.h"
@@ -736,7 +737,7 @@ static void step_shade(unsigned *c, int d) {
 enum {
     PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_WAIT, PAGE_SINGLE, PAGE_MULTI, PAGE_EDITOR, PAGE_SETTINGS, PAGE_MODS,
     PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE, PAGE_LEVELS, PAGE_PACKS, PAGE_SAVES, PAGE_FILES, PAGE_PLAY, PAGE_LOAD,
-    PAGE_MOD, PAGE_PACK_LEVELS,
+    PAGE_MOD, PAGE_PACK_LEVELS, PAGE_AP,
 };
 /* What a row does. */
 enum {
@@ -749,6 +750,7 @@ enum {
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
     R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
     R_CONTINUE, R_NEW_GAME, R_LEVEL_SELECT, R_CHEATS, R_LOAD_PAGE, R_FILE, R_PLAY_LEVEL, R_LOAD_PACK,
+    R_AP_PAGE, R_AP_SERVER, R_AP_SLOT, R_AP_PASSWORD, R_AP_CONNECT,
     R_MOD_PICK, R_MOD_OPTION, R_MOD_CHOOSE, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO, R_PACK_LEVEL,
     /* The settings that only the pause menu shows (g64settings.h). */
     R_SCOREBUG, R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN, R_VOLUME,
@@ -1117,6 +1119,13 @@ static int setting_owned(int id) {
 static int packLevelsFrom = PAGE_MOD;
 
 /* Singleplayer's tool on SAVE FILE and the levels' page: NETPLAY_SINGLE_LEVELS or NETPLAY_SINGLE_CHEATS. */
+/* Archipelago (PAGE_AP): the fields, the wait for the first connection, and the run that solo starts next. */
+static char apServer[128] = "archipelago.gg:";
+static char apSlot[64];
+static char apPassword[64];
+static int apWaiting;
+static int soloAp;
+
 static int singleTool = NETPLAY_SINGLE_LEVELS;
 
 /* The page that B goes back to, and the row there that led to the page. */
@@ -1139,6 +1148,7 @@ static int parent_of(int page, int *what) {
         case PAGE_FILES: *what = singleTool == NETPLAY_SINGLE_CHEATS ? R_CHEATS : R_LEVEL_SELECT; return PAGE_SINGLE;
         case PAGE_PLAY: *what = R_FILE; return PAGE_FILES;
         case PAGE_LOAD: *what = R_LOAD_PAGE; return PAGE_SINGLE;
+        case PAGE_AP: *what = R_AP_PAGE; return PAGE_SINGLE;
         case PAGE_PACK_LEVELS: *what = packLevelsFrom == PAGE_LOAD ? R_LOAD_PACK : R_MOD_PLAY; return packLevelsFrom;
         default: *what = -1; return PAGE_MAIN;
     }
@@ -1148,6 +1158,7 @@ static int parent_of(int page, int *what) {
 static int backdrop_of(int page) {
     switch (page) {
         case PAGE_SINGLE:
+        case PAGE_AP:
         case PAGE_FILES:
         case PAGE_PLAY:
         case PAGE_LOAD: return 25;     /* Prehistoric 1 */
@@ -1603,7 +1614,24 @@ static int build_once(launcher *L, int adjust) {
             add_row(R_LEVEL_SELECT, "LEVEL SELECT", "", 0);
             add_row(R_CHEATS, "CHEATS", "", 0);
             add_row(R_LOAD_PAGE, "LOAD PACK", "", packCount > 0 ? 0 : G64_TITLE_OFF);
+            add_row(R_AP_PAGE, "ARCHIPELAGO", "", 0);
             player_panels();
+            break;
+        }
+        case PAGE_AP: {
+            /* Archipelago (docs/archipelago.md): the server, the slot's name and the room's password, then CONNECT.
+               The password shows as stars. */
+            char stars[sizeof apPassword];
+            size_t k, n = strlen(apPassword);
+            for (k = 0; k < n; k++)
+                stars[k] = '*';
+            stars[n] = 0;
+            G64TitlePage("ARCHIPELAGO");
+            add_row(R_AP_SERVER, "SERVER", apServer, G64_TITLE_TEXT);
+            add_row(R_AP_SLOT, "SLOT", apSlot, G64_TITLE_TEXT);
+            add_row(R_AP_PASSWORD, "PASSWORD", stars, G64_TITLE_TEXT);
+            add_row(R_AP_CONNECT, apWaiting ? "CONNECTING" : "CONNECT", "",
+                    apServer[0] && apSlot[0] && !apWaiting ? 0 : G64_TITLE_OFF);
             break;
         }
         case PAGE_FILES:
@@ -1962,7 +1990,7 @@ static int build_once(launcher *L, int adjust) {
                                                 "MULTIPLAYER",  "LEVEL EDITOR", "SETTINGS", "MODS", "PLAYER",
                                                 "CAMERA",       "ONLINE",       "EDIT LEVEL", "EDIT PACK",
                                                 "MY LEVELS",    "SAVE FILE",    "LEVEL SELECT", "LOAD PACK",
-                                                "PACK",         "PACK LEVELS"};
+                                                "PACK",         "PACK LEVELS",  "ARCHIPELAGO"};
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
@@ -2093,6 +2121,67 @@ static void delete_pack(launcher *L, int i, const unsigned char *rom, unsigned l
         L->deleteAsk = 0;
 }
 
+/* The start screen's label for a failed connection (apclient.h's reasons). */
+static const char *ap_reason_label(int reason) {
+    switch (reason) {
+        case AP_REASON_ADDRESS: return "BAD ADDRESS";
+        case AP_REASON_CONNECT: return "NO SERVER";
+        case AP_REASON_TLS: return "SECURE CONNECTION FAILED";
+        case AP_REASON_SLOT: return "NO SUCH SLOT";
+        case AP_REASON_PASSWORD: return "WRONG PASSWORD";
+        case AP_REASON_GAME: return "SLOT IS NOT GLOVER PC";
+        case AP_REASON_VERSION: return "SERVER TOO OLD";
+        case AP_REASON_SAVE: return "SAVE DAMAGED";
+        default: return "SERVER ERROR";
+    }
+}
+
+/* Archipelago's server and slot, kept in archipelago.txt in the program's folder: one on each line. The password
+   is not kept. */
+static void ap_fields_path(char *out, size_t size) {
+    char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+    snprintf(out, size, "%sarchipelago.txt", pref ? pref : "");
+    if (pref)
+        SDL_free(pref);
+}
+
+static void load_ap_fields(void) {
+    char path[700], line[160];
+    FILE *f;
+    ap_fields_path(path, sizeof path);
+    f = u8_fopen(path, "r");
+    if (!f)
+        return;
+    if (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        snprintf(apServer, sizeof apServer, "%s", line);
+    }
+    if (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        snprintf(apSlot, sizeof apSlot, "%s", line);
+    }
+    fclose(f);
+}
+
+static void save_ap_fields(void) {
+    char path[700];
+    FILE *f;
+    ap_fields_path(path, sizeof path);
+    f = u8_fopen(path, "w");
+    if (!f)
+        return;
+    fprintf(f, "%s\n%s\n", apServer, apSlot);
+    fclose(f);
+}
+
+int g64_launcher_ap(void) {
+    return soloAp;
+}
+
+void g64_launcher_ap_done(void) {
+    soloAp = 0;
+}
+
 /* The file that CONTINUE goes on with, for the next solo start, or -1 for the file select. */
 static int soloContinueSlot = -1;
 /* 1: the next solo start presses the file select's NEW GAME (G64SoloNewGame). */
@@ -2108,6 +2197,12 @@ void g64_launcher_error(const char *text) {
 void g64_launcher_solo(void) {
     G64SoloModels(color_word(G64_MODEL_GLOVE), color_word(G64_MODEL_BALL));
     G64SoloStart();
+    /* An Archipelago run plays its own file 0, which the game makes when it is empty (G64SoloFillSave). The game's
+       mode and items go in now: the start screen's end gave the game its memory back. */
+    if (soloAp) {
+        soloContinueSlot = 0;
+        ap_client_game_start();
+    }
     G64SoloContinue(soloContinueSlot);
     if (soloNewGame)
         G64SoloNewGame();
@@ -2342,6 +2437,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         load_colors();
     if (!nameLoaded)
         load_name();
+    {
+        static int apLoaded;
+        if (!apLoaded)
+            load_ap_fields();
+        apLoaded = 1;
+    }
     g64_load_options(1);
     /* In the lobby the session's pack stays: no pack is loaded here. */
     if (!lobby)
@@ -2582,6 +2683,24 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             mouseMoved = 1;
         }
 
+        if (apWaiting) {
+            ap_client_frame();
+            if (ap_client_status() == AP_CLIENT_READY) {
+                apWaiting = 0;
+                soloAp = 1;
+                soloNewGame = 0;
+                netplay_rooms_close();
+                G64TitleOn(0);
+                SDL_StopTextInput();
+                return 0;
+            }
+            if (ap_client_status() == AP_CLIENT_FAILED) {
+                snprintf(L.error, sizeof L.error, "%s", ap_reason_label(ap_client_reason()));
+                ap_client_end();
+                apWaiting = 0;
+                build_page(&L);
+            }
+        }
         if (L.connecting) {
             int r = netplay_poll();
             if (r > 0) {
@@ -2710,7 +2829,50 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
 
         /* Typing goes into the chosen row when it holds text: the name, the title or the room code. Backspace
            takes a character away there; elsewhere it goes back, as B does. */
-        if (what == R_NAME || what == R_TITLE || what == R_CODE) {
+        if (what == R_AP_SERVER || what == R_AP_SLOT || what == R_AP_PASSWORD) {
+            /* Archipelago's fields keep any printable character as typed: a slot's name is case-sensitive, and
+               the page draws what the font has. The controller steps through the menu's letters. */
+            char *buf = what == R_AP_SERVER ? apServer : what == R_AP_SLOT ? apSlot : apPassword;
+            size_t size = what == R_AP_SERVER ? sizeof apServer : what == R_AP_SLOT ? sizeof apSlot : sizeof apPassword;
+            size_t n = strlen(buf);
+            const char *t;
+            int changed = 0;
+            if (!apWaiting) {
+                if ((erase || padErase) && n > 0) {
+                    buf[--n] = 0;
+                    changed = 1;
+                }
+                for (t = typed; *t; t++)
+                    if (*t >= 32 && *t < 127 && *t != '%' && n + 1 < size) {
+                        buf[n++] = *t;
+                        buf[n] = 0;
+                        changed = 1;
+                    }
+                if (padChange || padA) {
+                    int count = (int)strlen(textChars);
+                    if (padA && n + 1 < size) {
+                        buf[n++] = textChars[0];
+                        buf[n] = 0;
+                    } else if (padChange && n > 0) {
+                        const char *at = strchr(textChars, buf[n - 1] >= 'a' && buf[n - 1] <= 'z' ? buf[n - 1] - 32
+                                                                                                 : buf[n - 1]);
+                        int i = at ? (int)(at - textChars) + padChange : 0;
+                        if (i < 0)
+                            buf[--n] = 0;
+                        else
+                            buf[n - 1] = textChars[i % count];
+                    } else if (padChange > 0 && n + 1 < size) {
+                        buf[n++] = textChars[0];
+                        buf[n] = 0;
+                    }
+                    changed = 1;
+                    if (padA)
+                        pressA = 0;
+                }
+            }
+            if (changed)
+                build_page(&L);
+        } else if (what == R_NAME || what == R_TITLE || what == R_CODE) {
             char *buf = what == R_NAME ? nameText : what == R_TITLE ? L.title : L.code;
             size_t size = what == R_NAME ? sizeof nameText : what == R_TITLE ? sizeof L.title : sizeof L.code;
             size_t n = strlen(buf);
@@ -2981,7 +3143,27 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_EDIT_PACK:
                     start_editor(&L, rom, romSize, -1, 0, packList[rows[L.selected].room].dir);
                     break;
+                case R_AP_PAGE:
+                    L.page = PAGE_AP;
+                    L.selected = apServer[0] && apSlot[0] ? 3 : 0;
+                    L.optTop = 0;
+                    L.error[0] = 0;
+                    break;
+                case R_AP_CONNECT:
+                    if (!apWaiting && apServer[0] && apSlot[0]) {
+                        char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+                        char folder[700];
+                        snprintf(folder, sizeof folder, "%sarchipelago", pref ? pref : "");
+                        if (pref)
+                            SDL_free(pref);
+                        L.error[0] = 0;
+                        if (ap_client_begin(apServer, apSlot, apPassword, folder) == 0)
+                            apWaiting = 1;
+                        save_ap_fields();
+                    }
+                    break;
                 case R_CONTINUE:
+                    soloAp = 0;
                     soloContinueSlot = solo_last();
                     soloNewGame = 0;
                     netplay_rooms_close();
@@ -2989,6 +3171,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     SDL_StopTextInput();
                     return 0;
                 case R_NEW_GAME:
+                    soloAp = 0;
                     soloContinueSlot = -1;
                     soloNewGame = 1;
                     netplay_rooms_close();
@@ -3096,6 +3279,13 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 default:
                     break;
             }
+        }
+        /* B on ARCHIPELAGO while it connects stops the connection and stays on the page. */
+        if (pressB && apWaiting) {
+            ap_client_end();
+            apWaiting = 0;
+            pressB = 0;
+            build_page(&L);
         }
         /* B goes back to the first page. On a waiting page it cancels. */
         /* A host leaving the HOSTING page is asked once more: the room goes for everyone in it. B again keeps it. */

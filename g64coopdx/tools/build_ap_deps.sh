@@ -3,8 +3,9 @@
 # mbedTLS (TLS) and zlib (the WebSocket's compression). It builds them for 64-bit Linux and for 64-bit Windows with
 # MinGW, into weemitt/deps/ap-linux64 and weemitt/deps/ap-mingw64 (include/ and lib/ in each).
 #
-#   tools/build_ap_deps.sh
+#   tools/build_ap_deps.sh [linux64|mingw64]
 #
+# Without a target it builds both.
 # The sources are the official repositories at one tag each, checked against the tag's commit. mbedTLS is under the
 # Apache License 2.0 and zlib under the zlib license (THIRD_PARTY_NOTICES.md). Needs git, make, python3, gcc and the
 # 64-bit MinGW compiler (Debian/Ubuntu: mingw-w64).
@@ -50,6 +51,13 @@ build() { # name cc ar extra-make-args
     cp "$work/zlib/zlib.h" "$work/zlib/zconf.h" "$out/include/"
     rm -rf "$work"
 }
-build linux64 gcc ar ""
-build mingw64 x86_64-w64-mingw32-gcc x86_64-w64-mingw32-ar "WINDOWS_BUILD=1"
+case "${1:-all}" in
+    linux64) build linux64 gcc ar "" ;;
+    mingw64) build mingw64 x86_64-w64-mingw32-gcc x86_64-w64-mingw32-ar "WINDOWS_BUILD=1" ;;
+    all)
+        build linux64 gcc ar ""
+        build mingw64 x86_64-w64-mingw32-gcc x86_64-w64-mingw32-ar "WINDOWS_BUILD=1"
+        ;;
+    *) echo "usage: $0 [linux64|mingw64]" >&2; exit 2 ;;
+esac
 echo "The Archipelago client's libraries are in $DEPS/ap-linux64 and $DEPS/ap-mingw64 (mbedTLS $MBEDTLS_TAG, zlib $ZLIB_TAG)"

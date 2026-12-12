@@ -59,6 +59,8 @@ static struct {
     int protoUp;
     ApSave save;
     int loaded, dirty, sinceSave;
+    int gameOn; /* the game has started (ap_client_game_start) */
+    ApSlotData slotData; /* the first connection's, kept while a later one is away */
     int retryIn, retryWait;
     char seed[AP_NAME_MAX];
 } c;
@@ -292,16 +294,17 @@ void ap_client_frame(void) {
         }
         /* The checks the save holds from an earlier play go to the server now. */
         seed_proto();
-        m.doorKeys = c.proto.slotData.doorKeys;
-        m.garibsanity = c.proto.slotData.garibsanity;
-        m.crystalsNeeded = c.proto.slotData.crystalsNeeded;
+        c.slotData = c.proto.slotData;
+        m.doorKeys = c.slotData.doorKeys;
+        m.garibsanity = c.slotData.garibsanity;
+        m.crystalsNeeded = c.slotData.crystalsNeeded;
         G64ApSetMode(&m);
         c.status = AP_CLIENT_READY;
     } else if (c.protoUp && c.proto.state == AP_PROTO_READY && c.status == AP_CLIENT_AWAY) {
         c.status = AP_CLIENT_READY;
         c.retryWait = 0;
     }
-    if (c.status == AP_CLIENT_READY || c.status == AP_CLIENT_AWAY) {
+    if (c.gameOn && (c.status == AP_CLIENT_READY || c.status == AP_CLIENT_AWAY)) {
         take_events();
         /* A new connection's list of items is empty until it is ready: the game keeps the items it has. */
         if (c.protoUp && c.proto.state == AP_PROTO_READY)
@@ -343,6 +346,19 @@ void ap_client_frame(void) {
     }
 }
 
+void ap_client_game_start(void) {
+    G64ApMode m;
+    if (c.status != AP_CLIENT_READY && c.status != AP_CLIENT_AWAY)
+        return;
+    m.doorKeys = c.slotData.doorKeys;
+    m.garibsanity = c.slotData.garibsanity;
+    m.crystalsNeeded = c.slotData.crystalsNeeded;
+    G64ApSetMode(&m);
+    c.gameOn = 1;
+    if (c.protoUp && c.proto.state == AP_PROTO_READY)
+        give_items();
+}
+
 int ap_client_status(void) {
     return c.status;
 }
@@ -358,7 +374,8 @@ const char *ap_client_game_save(void) {
 void ap_client_end(void) {
     if (c.status == AP_CLIENT_OFF)
         return;
-    take_events();
+    if (c.gameOn)
+        take_events();
     write_save();
     disconnect();
     G64ApSetMode(NULL);

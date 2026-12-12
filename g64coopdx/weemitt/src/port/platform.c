@@ -31,6 +31,7 @@ int engine_load(struct Engine *e, const void *buffer);
 #include "../../../src/client/netplay.h"
 #include "../../../src/client/vrxr.h"
 #include "g64launcher.h"
+#include "../../../src/archipelago/apclient.h"
 #include "../game/g64title.h"
 #endif
 #include "settings.h"
@@ -430,7 +431,10 @@ static void write_save(void) {
 #ifdef PORT_STUDIO
 /* g64coopdx: the path of solo's save file, as load_solo_save names it. */
 static void solo_save_path(char *out, size_t size) {
-    if (opt.savePath != NULL) {
+    /* An Archipelago run has a save file of its own for its seed and slot (src/archipelago/apclient.h). */
+    if (g64_launcher_ap() && ap_client_game_save() != NULL) {
+        snprintf(out, size, "%s", ap_client_game_save());
+    } else if (opt.savePath != NULL) {
         snprintf(out, size, "%s", opt.savePath);
     } else {
         char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
@@ -4354,6 +4358,10 @@ menu_again:
                 fflush(stdout);
             }
             shownSlot = slot;
+            /* An Archipelago run's client: the server's messages, the items and the checks (apclient.h). */
+            if (g64_launcher_ap()) {
+                ap_client_frame();
+            }
             /* Solo's sound, also while the game is paused or the menu is open. */
             netplay_solo_sound_frame(settings.muteUnfocused && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)
                                          ? 0 : settings.volume,
@@ -4541,6 +4549,11 @@ menu_again:
            start screen (g64_title_begin). */
         if (soloStart && port_eeprom_dirty) {
             write_save();
+        }
+        /* An Archipelago run writes its own save and closes its connection. */
+        if (soloStart && g64_launcher_ap()) {
+            ap_client_end();
+            g64_launcher_ap_done();
         }
         vr_xr_end();
         if (pacingKey == -2) {

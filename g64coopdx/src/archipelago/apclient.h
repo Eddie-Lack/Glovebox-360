@@ -24,8 +24,16 @@
 #define AP_REASON_PROTOCOL 8
 #define AP_REASON_SAVE 9
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Starts a client. folder is where the saves go (it is made when missing). Returns 0, or -1 when one is running. */
 int ap_client_begin(const char *address, const char *slot, const char *password, const char *folder);
+/* The game is about to start: the game's mode and items are set again. The start screen gives the game back its
+   memory as it was before the screen (weemitt's g64_title_end), and that clears them. Until this call the client
+   gives the game no items and takes no events. */
+void ap_client_game_start(void);
 /* One game update's work. */
 void ap_client_frame(void);
 int ap_client_status(void);
@@ -34,5 +42,9 @@ int ap_client_reason(void);
 const char *ap_client_game_save(void);
 /* Writes the save and closes the connection. The game's mode goes off. */
 void ap_client_end(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

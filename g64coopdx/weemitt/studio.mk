@@ -57,7 +57,14 @@ G64_SRCS := $(addprefix $(G64_ROOT)/src/,client/netplay.c client/instances.c cli
             net/udp.c rollback/rollback.c rollback/engine_game.c client/sound.c client/soundout.c client/crowdsound.c \
             client/fla2.c client/rombanks.c client/rombanks_game.c client/bankcheck.c client/bankranges.c \
             client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrinput.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/bossfree.c client/soloslots.c client/packdir.c)
+# g64coopdx: the Archipelago client (src/archipelago) and its libraries, mbedTLS and zlib, which
+# tools/build_ap_deps.sh builds into deps/ap-linux64 and deps/ap-mingw64.
+G64_AP_SRCS := $(addprefix $(G64_ROOT)/src/archipelago/,apclient.c apnet.c approto.c apjson.c apws.c apsave.c)
+G64_AP_DIR := deps/$(if $(filter windows,$(TARGET)),ap-mingw64,ap-linux64)
+G64_AP_LIBS := -L$(G64_AP_DIR)/lib -lmbedtls -lmbedx509 -lmbedcrypto -lz $(if $(filter windows,$(TARGET)),-lcrypt32)
+G64_SRCS += $(G64_AP_SRCS)
 G64_OBJS := $(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_SRCS))
+$(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_AP_SRCS)): BF_CFLAGS += -I$(G64_AP_DIR)/include
 STUDIO_OBJS += $(G64_OBJS) $(BUILD)/src/port/g64launcher.o $(BUILD)/g64/monocypher.o
 
 # The cryptography library that seals the session's messages (third_party/monocypher of the repository around).
@@ -65,7 +72,7 @@ $(BUILD)/g64/monocypher.o: $(G64_ROOT)/third_party/monocypher/monocypher.c
 	@mkdir -p $(dir $@)
 	$(CC) $(BF_CFLAGS) -c $< -o $@
 
-$(BUILD)/src/port/g64launcher.o: src/port/g64launcher.cpp src/port/g64launcher.h src/game/g64title.h src/game/g64models.h $(G64_ROOT)/src/client/netplay.h src/port/u8file.h
+$(BUILD)/src/port/g64launcher.o: src/port/g64launcher.cpp src/port/g64launcher.h src/game/g64title.h src/game/g64models.h $(G64_ROOT)/src/client/netplay.h src/port/u8file.h $(G64_ROOT)/src/archipelago/apclient.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(HOST_CXXFLAGS) -c $< -o $@
 
@@ -124,6 +131,6 @@ $(BUILD)/src/port/platform.o: src/port/studio.h
 
 $(EXE): $(BUILD)/game.o $(STUDIO_RAM_OBJ) $(BUILD)/src/port/devview.o $(HOST_OBJS) $(BF_ENGINE_OBJS) \
         $(BF_PROGRAM_OBJS) $(STUDIO_OBJS)
-	$(CXX) $(ARCH_FLAGS) $(LDFLAGS) -o $@ $^ $(SDL_LIBS) -lm $(if $(filter windows,$(TARGET)),-lws2_32 -lbcrypt,-lrt -lpthread)
+	$(CXX) $(ARCH_FLAGS) $(LDFLAGS) -o $@ $^ $(G64_AP_LIBS) $(SDL_LIBS) -lm $(if $(filter windows,$(TARGET)),-lws2_32 -lbcrypt,-lrt -lpthread)
 
 $(BUILD)/src/port/menu.o: src/port/studio.h

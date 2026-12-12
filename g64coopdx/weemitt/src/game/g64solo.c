@@ -17,6 +17,7 @@ PORT_C_BEGIN
 #include "game.h"
 #include "g64players.h"
 #include "g64models.h"
+#include "g64ap.h"
 
 extern SaveSlot blankSlot;
 extern s32 curSoundFXVol;
@@ -141,6 +142,22 @@ void G64SoloFillSave(void) {
     SaveSlot *s = &saveSlot[CHOSIS_SLOT];
     s32 i;
     if (!soloSave) {
+        return;
+    }
+    /* g64coopdx: an Archipelago run's save has one file, AP, at Normal: the bonus levels need it (g64ap.c). The
+       game makes it the first time, and CONTINUE goes on with it. CHOSIS is not in this save. */
+    if (G64ApOn()) {
+        s = &saveSlot[0];
+        if (s->name[0] == blankSlot.name[0]) {
+            memcpy(s, &blankSlot, sizeof(SaveSlot));
+            s->name[0] = 'A';
+            s->name[1] = 'P';
+            s->name[2] = 0;
+            s->unk03 = 0;
+            s->difficultyLevel = DIFFICULTY_MEDIUM;
+            s->sfxVolume = curSoundFXVol;
+            s->musicVolume = curSoundMUSVol;
+        }
         return;
     }
     memcpy(s, &blankSlot, sizeof(SaveSlot));
