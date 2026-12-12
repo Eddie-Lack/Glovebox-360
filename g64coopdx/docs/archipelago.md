@@ -216,7 +216,26 @@ The recommended stack:
 The other choice is libwebsockets (MIT). It does the whole job, but it is large and builds with CMake. wslay (MIT)
 does frames only and was last changed in 2022.
 
-The libraries are listed in `THIRD_PARTY_NOTICES.md` when they are added.
+`tools/build_ap_deps.sh` fetches mbedTLS 3.6.8 and zlib 1.3.2 from their official repositories, checks each tag's
+commit, and builds them as static libraries for Linux and for Windows into `weemitt/deps/`. `THIRD_PARTY_NOTICES.md`
+lists both.
+
+## The client
+
+The client is in `src/archipelago/`:
+
+- `apnet.c`: the connection's own thread. It opens TCP, then TLS when asked, and the WebSocket. The game's thread
+  sends and takes whole messages through two queues.
+- `apws.c`: the WebSocket's upgrade, frames and compression. The client sends uncompressed messages, which the
+  extension allows. It inflates the server's messages up to 4 MB.
+- `apjson.c`: a bounded JSON reader, which refuses texts deeper than 32 or with too many nodes, and a writer.
+- `approto.c`: the protocol, without I/O. It checks every count, index and id from the server.
+- `apsave.c`: the save file, with a CRC-32.
+- `apclient.c`: the work of each game update. It gives the game its items, sends the game's checks, deaths and goal,
+  keeps the save, and connects again after a lost connection, waiting 5 seconds at first and up to 30.
+
+The client connects with `items_handling` 7: every item comes from the server, the starting key included. It adds
+the DeathLink tag when the slot data asks for it.
 
 ## Tests
 
@@ -244,6 +263,17 @@ The libraries are listed in `THIRD_PARTY_NOTICES.md` when they are added.
 - no event and no item with the mode off.
 
 `make regress` shows 0 differences with the hooks in.
+
+## What the client's tests cover
+
+- `make ap-test` (tests/net/ap_test.c): the JSON reader's limits and escapes; the RFC's upgrade example, a wrong
+  answer, fragments around a ping, two compressed messages that share a window, broken frames, and a message that
+  inflates past 4 MB; the protocol through a whole connection, with the item index rules, Sync, refusals, a room with
+  another seed, DeathLink and bad slot data; the save file, with every byte changed in turn; addresses.
+- `make ap-live` (tests/net/ap_live.c): two Glover PC slots in a room of Archipelago's own server, plain and with TLS.
+  Both connect; each checks its 54 locations and receives its 55 items; one connects again and gets everything back;
+  a death goes from one to the other; an unknown slot is refused.
+- `make fuzz-approto`, `fuzz-apws` and `fuzz-apsave`: the parsers under libFuzzer.
 
 ## What waits for a test in the game
 

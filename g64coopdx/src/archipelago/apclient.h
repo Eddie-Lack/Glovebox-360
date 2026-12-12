@@ -1,0 +1,38 @@
+/* The Archipelago client in the program (docs/archipelago.md): the connection (apnet.h), the protocol (approto.h),
+ * the save (apsave.h) and the game's side (weemitt's g64ap.h), put together.
+ *
+ * ap_client_begin starts a connection. The program calls ap_client_frame once per game update: it reads the server's
+ * messages, gives the game its items, sends the game's checks, deaths and goal, keeps the save, and connects again
+ * after a lost connection. */
+#ifndef APCLIENT_H
+#define APCLIENT_H
+
+#define AP_CLIENT_OFF 0
+#define AP_CLIENT_CONNECTING 1 /* the first connection is not ready yet */
+#define AP_CLIENT_READY 2      /* connected, and the game has its mode */
+#define AP_CLIENT_AWAY 3       /* the connection was lost: the game plays on, and the client connects again */
+#define AP_CLIENT_FAILED 4     /* the first connection failed or was refused: see ap_client_reason */
+
+/* Reasons for AP_CLIENT_FAILED. */
+#define AP_REASON_ADDRESS 1
+#define AP_REASON_CONNECT 2
+#define AP_REASON_TLS 3
+#define AP_REASON_SLOT 4
+#define AP_REASON_PASSWORD 5
+#define AP_REASON_GAME 6
+#define AP_REASON_VERSION 7
+#define AP_REASON_PROTOCOL 8
+#define AP_REASON_SAVE 9
+
+/* Starts a client. folder is where the saves go (it is made when missing). Returns 0, or -1 when one is running. */
+int ap_client_begin(const char *address, const char *slot, const char *password, const char *folder);
+/* One game update's work. */
+void ap_client_frame(void);
+int ap_client_status(void);
+int ap_client_reason(void);
+/* The path of the game's own save file for this seed and slot, once the client is ready; NULL before. */
+const char *ap_client_game_save(void);
+/* Writes the save and closes the connection. The game's mode goes off. */
+void ap_client_end(void);
+
+#endif

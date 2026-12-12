@@ -103,6 +103,50 @@ tools/build_openxr_loader.sh. It is under the Apache License 2.0 (`LICENSE-openx
 JsonCpp, which is in the public domain or under the MIT license (`LICENSE-jsoncpp.txt` next to it). The program loads
 the loader at run time; on Linux it uses the system's loader.
 
+## mbedTLS and zlib
+
+The Archipelago client (src/archipelago, docs/archipelago.md) links two libraries. tools/build_ap_deps.sh fetches
+each from its official repository at one tag, checks the tag's commit, and builds it as a static library into
+`weemitt/deps/`. The repository holds neither.
+
+- [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 3.6.8 (commit 82e69999f911): TLS, certificates, SHA-1 and base64
+  for the client's secure connections. It is dual-licensed, Apache License 2.0 or GPL-2.0-or-later; g64coopdx uses it
+  under the Apache License 2.0. Its full text is `third_party/openxr/LICENSE-Apache-2.0.txt`. Its notice:
+
+  ```
+  Copyright The Mbed TLS Contributors
+  SPDX-License-Identifier: Apache-2.0 OR GPL-2.0-or-later
+  ```
+
+- [zlib](https://github.com/madler/zlib) 1.3.2 (commit da607da739fa): the WebSocket's compression and the save's
+  CRC-32. Its license:
+
+  ```
+  Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler
+
+  This software is provided 'as-is', without any express or implied
+  warranty.  In no event will the authors be held liable for any damages
+  arising from the use of this software.
+
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
+
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
+
+  Jean-loup Gailly        Mark Adler
+  ```
+
+The Archipelago world (`archipelago/glover_pc`) is Python code for [Archipelago](https://github.com/ArchipelagoMW/Archipelago),
+which is under the MIT license. The world imports Archipelago's modules when Archipelago loads it; the repository holds
+none of Archipelago's code.
+
 ## libgarib
 
 `src/client/fla2.c`, the bounded reader of compressed (FLA2) banks, is ported from Glovebox's

@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-test ap-live
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -1276,7 +1276,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
-FUZZ_TARGETS := fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
+FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
     fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts
 fuzz: $(FUZZ_TARGETS)
 
@@ -1365,3 +1365,63 @@ ap: ap-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/ap.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/ap-windows.out
 	cmp build/tests/ap.out build/tests/ap-windows.out
+
+# The Archipelago client (src/archipelago) and its libraries, mbedTLS and zlib, which tools/build_ap_deps.sh builds
+# into weemitt/deps/ap-linux64 and weemitt/deps/ap-mingw64.
+AP_SRC := src/archipelago/apjson.c src/archipelago/apws.c src/archipelago/approto.c src/archipelago/apsave.c \
+    src/archipelago/apnet.c
+AP_DEPS := $(wildcard src/archipelago/*.h)
+AP_LINUX := weemitt/deps/ap-linux64
+AP_MINGW := weemitt/deps/ap-mingw64
+AP_LIBS := -lmbedtls -lmbedx509 -lmbedcrypto -lz
+ap-deps:
+	test -f $(AP_LINUX)/lib/libmbedtls.a -a -f $(AP_MINGW)/lib/libmbedtls.a || sh tools/build_ap_deps.sh
+
+build/tests/ap_test: tests/net/ap_test.c $(AP_SRC) $(AP_DEPS) | ap-deps
+	@mkdir -p build/tests
+	$(CC) -std=gnu99 -O2 -Wall -Wextra -Werror -I $(AP_LINUX)/include -o $@ tests/net/ap_test.c $(AP_SRC) \
+	    -L $(AP_LINUX)/lib $(AP_LIBS) -lpthread
+build/tests/ap_test.exe: tests/net/ap_test.c $(AP_SRC) $(AP_DEPS) | ap-deps
+	@mkdir -p build/tests
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -I $(AP_MINGW)/include -o $@ tests/net/ap_test.c \
+	    $(AP_SRC) -L $(AP_MINGW)/lib $(AP_LIBS) -lws2_32 -lbcrypt -lcrypt32
+
+# The Archipelago client's parts without a server, on Linux and under Wine; the two outputs must be equal.
+ap-test: build/tests/ap_test build/tests/ap_test.exe
+	build/tests/ap_test > build/tests/ap_test.out || { cat build/tests/ap_test.out; exit 1; }
+	tail -1 build/tests/ap_test.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/ap_test.exe | tr -d '\r' > build/tests/ap_test-windows.out
+	cmp build/tests/ap_test.out build/tests/ap_test-windows.out
+
+# The Archipelago client's parsers under libFuzzer: the protocol with its JSON reader, the WebSocket's frames and
+# upgrade answer, and the save file.
+build/tests/approto_fuzz: tests/fuzz/approto_fuzz.c $(AP_SRC) $(AP_DEPS) | ap-deps
+	@mkdir -p build/tests
+	clang -g -O1 -fsanitize=fuzzer,address,undefined -I $(AP_LINUX)/include -o $@ tests/fuzz/approto_fuzz.c \
+	    $(AP_SRC) -L $(AP_LINUX)/lib $(AP_LIBS) -lpthread
+build/tests/apws_fuzz: tests/fuzz/apws_fuzz.c $(AP_SRC) $(AP_DEPS) | ap-deps
+	@mkdir -p build/tests
+	clang -g -O1 -fsanitize=fuzzer,address,undefined -I $(AP_LINUX)/include -o $@ tests/fuzz/apws_fuzz.c \
+	    $(AP_SRC) -L $(AP_LINUX)/lib $(AP_LIBS) -lpthread
+build/tests/apsave_fuzz: tests/fuzz/apsave_fuzz.c $(AP_SRC) $(AP_DEPS) | ap-deps
+	@mkdir -p build/tests
+	clang -g -O1 -fsanitize=fuzzer,address,undefined -I $(AP_LINUX)/include -o $@ tests/fuzz/apsave_fuzz.c \
+	    $(AP_SRC) -L $(AP_LINUX)/lib $(AP_LIBS) -lpthread
+fuzz-approto: build/tests/approto_fuzz
+	@mkdir -p build/fuzz-corpus-approto
+	build/tests/approto_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-approto tests/fuzz/approto-seeds
+fuzz-apws: build/tests/apws_fuzz
+	@mkdir -p build/fuzz-corpus-apws
+	build/tests/apws_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-apws
+fuzz-apsave: build/tests/apsave_fuzz
+	@mkdir -p build/fuzz-corpus-apsave
+	build/tests/apsave_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-apsave
+
+# The client against a local Archipelago server, plain and with TLS (tests/net/ap_live.sh; needs make apworld's
+# Archipelago and openssl).
+build/tests/ap_live: tests/net/ap_live.c $(AP_SRC) $(AP_DEPS) | ap-deps
+	@mkdir -p build/tests
+	$(CC) -std=gnu99 -O2 -Wall -Wextra -Werror -I $(AP_LINUX)/include -o $@ tests/net/ap_live.c $(AP_SRC) \
+	    -L $(AP_LINUX)/lib $(AP_LIBS) -lpthread
+ap-live: build/tests/ap_live
+	sh tests/net/ap_live.sh
