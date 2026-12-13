@@ -514,6 +514,59 @@ The game's side is `G64ApAfterExit` in weemitt/src/game/g64ap.c. It runs after t
 slot data gives `portals` (6 worlds, 0 to 5) and `entrances` (30 level bits, 0 to 29). A seed without the option
 sends neither, and the game's own entrances stay.
 
+## Warps
+
+A warp is a platform with a teleport record: it sends the glove, the ball or both to a fixed point in the same
+level. The game has 12, in 6 levels, and Fear Bonus has 4 more that only wrap its arena's edges. The Warp Randomizer
+option links each of the 12 to the arrival point of another, in its own level or another level. It is off by
+default.
+
+| Warp | Level | What it is in the game | Pad's area | Arrives in |
+| --- | --- | --- | --- | --- |
+| 1 | Atlantis 3 | Into the secret room | Main part | Secret Room |
+| 2 | Atlantis 3 | Out of the secret room | Secret Room | Main part |
+| 3 | Carnival 2 | The pad under the water | Main part | Main part |
+| 4 | Carnival 3 | Up from the pit | Pit | Main part |
+| 5 | Pirates 3 | The short hop behind the Bowling door | Main part | Main part |
+| 6 | Pirates 3 | Up from the lower room, with the ball | Lower Room | Main part |
+| 7 | Pirates 3 | Down to the lower room | Main part | Lower Room |
+| 8 | Pirates 3 | Up from the lower room | Lower Room | Main part |
+| 9 | Fear 3 | The teleport door past the spikes | Main part | End Side |
+| 10 | Space 1 | Back from the far side | Far Side | Main part |
+| 11 | Space 1 | Out to the far side | Main part | Far Side |
+| 12 | Space 3 | Up to a ledge | Main part | Main part |
+
+**The values.** `decoupled`: each warp's target is drawn on its own. `coupled`: the warps are linked in twos, and
+each of a pair leads to where the other arrived in the game. Both draw again until every closed-off area has a way
+in: a secret room whose only way in starts inside it would be shut.
+
+**In the game.** `G64ApWarpLeaves` (g64ap.c) is asked in `CheckActorForTeleport` (actor.c). A linked warp takes the
+glove and the ball together, also where the game's own warp takes one of them: one arrival point is in water, where
+a glove without the ball dies. A ball that rolls in alone stays. A warp to another level ends the level without its
+end screen (`G64ApAfterExit`), loads the other level, and puts the glove at the arrival point once the level's start
+has set it down. Space 1's far-side arrival moves 270 units: the platform at the game's own point is not there when
+the level starts. A death after a warp goes back to the level's own checkpoint, which may be in another area.
+
+**The areas.** The level files hold no walls or floors, so which places connect is read from the positions of the
+pads, arrival points, garibs and ends, and from the earlier study of each level. The owner has the draft to correct.
+The areas are in `WARP_AREAS` (data.py): each closed-off area, its garibs and whether it holds the level's end.
+Carnival 3's pit is entered by a drop. Fear 3's End Side holds the level's end, so Fear 3 Spikes guards the door's
+pad and not the end. The least sure entries are Carnival 2 and Space 3.
+
+**The logic.** With the option on, each closed-off area is a region, and reaching it is an event. A warp is an
+entrance from its pad's area to the area of the arrival point it leads to. A pad in a level's main part needs what
+the level's end needs. A level's end sits in its area. The every-garib check needs every area of its level that
+holds garibs. The logic may leave a player in an area with no way on: the pause menu's way back to the hub always
+works, and the owner allowed that.
+
+**Garibs that stay collected.** The game builds a level fresh each time the glove enters. With warps linked, a
+level's garibs may not all be in reach in one visit. So with the option on, a garib taken stays taken
+(`keepGaribs`): on a later visit it is gone and counts toward the level's total (`take_kept_garibs`). The game sends
+every garib taken as a location number, also without Garibsanity. The client keeps them in the run's save and gives
+them back to the game at the start. The server ignores the numbers that are no locations of the seed.
+
+The slot data gives `warps`: 12 numbers from 0 to 11, each once. A seed without the option sends none.
+
 ## What waits for a test in the game
 
 - Crystals given out of order, and the ending at the goal, played through.

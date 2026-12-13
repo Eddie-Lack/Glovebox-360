@@ -216,3 +216,67 @@ NEEDS: dict[int, tuple[list, list]] = {
     28: ([], []),                                          # Space Boss
     29: ([], []),                                          # Space Bonus
 }
+
+
+# The game's 12 warps, in the game's order (weemitt/src/game/g64ap.c, warpLevel). Each has the level bit, the area its
+# pad is in and the area it arrives in. Area 0 is the level's main part, which its door leads to. The other areas
+# can't be walked into from it. docs/archipelago.md, "Warps", says how sure each entry is.
+WARPS = (
+    (2, 0, 1),    # 0 Atlantis 3: into the secret room
+    (2, 1, 0),    # 1 Atlantis 3: out of the secret room
+    (6, 0, 0),    # 2 Carnival 2: the pad under the water
+    (7, 1, 0),    # 3 Carnival 3: up from the pit
+    (12, 0, 0),   # 4 Pirates 3: the short hop behind the Bowling door
+    (12, 1, 0),   # 5 Pirates 3: up from the lower room, with the ball
+    (12, 0, 1),   # 6 Pirates 3: down to the lower room
+    (12, 1, 0),   # 7 Pirates 3: up from the lower room
+    (22, 0, 1),   # 8 Fear 3: the teleport door past the spikes
+    (25, 1, 0),   # 9 Space 1: back from the far side
+    (25, 0, 1),   # 10 Space 1: out to the far side
+    (27, 0, 0),   # 11 Space 3
+)
+# A level's areas beyond its main part, from 1: the name, its garibs (from 0) and whether it holds the level's end.
+WARP_AREAS: dict[int, tuple[tuple[str, frozenset[int], bool], ...]] = {
+    2: (("Secret Room", frozenset(range(0, 8)), False),),
+    7: (("Pit", frozenset((*range(8, 12), *range(17, 30))), False),),
+    12: (("Lower Room", frozenset(range(4, 12)), False),),
+    22: (("End Side", frozenset((*range(4, 10), *range(30, 41), *range(45, 53))), True),),
+    25: (("Far Side", frozenset(range(0, 10)), False),),
+}
+# Areas a player can get into from another without a warp: the level bit, from, to. Carnival 3's pit is a drop.
+WARP_WALKS = ((7, 0, 1),)
+# Warps whose pad stands behind its level's in-level item. The areas they lead to need no item of their own.
+WARP_PAD_GATED = frozenset((8,))
+
+
+def area_of_garib(bit: int, index: int) -> int:
+    for n, (_name, garibs, _end) in enumerate(WARP_AREAS.get(bit, ()), 1):
+        if index in garibs:
+            return n
+    return 0
+
+
+def end_area(bit: int) -> int:
+    for n, (_name, _garibs, end) in enumerate(WARP_AREAS.get(bit, ()), 1):
+        if end:
+            return n
+    return 0
+
+
+def area_name(bit: int, area: int) -> str:
+    return f"{level_name(bit // 5, bit % 5)}: {WARP_AREAS[bit][area - 1][0]}"
+
+
+def warps_reach_every_area(links) -> bool:
+    """With warp w leading to the arrival point of warp links[w], can every area be reached from the main parts?"""
+    reached = {(bit, 0) for bit, _pad, _arrival in WARPS}
+    grew = True
+    while grew:
+        grew = False
+        edges = [((bit, a), (bit, b)) for bit, a, b in WARP_WALKS]
+        edges += [((WARPS[w][0], WARPS[w][1]), (WARPS[to][0], WARPS[to][2])) for w, to in enumerate(links)]
+        for source, target in edges:
+            if source in reached and target not in reached:
+                reached.add(target)
+                grew = True
+    return all((bit, n) in reached for bit, areas in WARP_AREAS.items() for n in range(1, len(areas) + 1))

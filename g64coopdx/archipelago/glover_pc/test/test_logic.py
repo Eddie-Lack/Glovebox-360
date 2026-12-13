@@ -356,3 +356,56 @@ class TestJumpInTwoGames(unittest.TestCase):
             multiworld = setup_multiworld([world, world], seed=seed, options=[{"shuffle_jump": True}, {}])
             distribute_items_restrictive(multiworld)
             self.assertTrue(multiworld.can_beat_game())
+
+
+class TestWarpLinks(unittest.TestCase):
+    def test_the_games_own_warps_reach_every_area(self) -> None:
+        self.assertTrue(data.warps_reach_every_area(list(range(12))))
+
+    def test_a_secret_room_that_leads_only_to_itself_is_shut(self) -> None:
+        links = list(range(12))
+        links[0], links[1] = 1, 0  # the walkway's pad arrives on the walkway; the room's pad arrives in the room
+        self.assertFalse(data.warps_reach_every_area(links))
+
+    def test_another_levels_warp_opens_the_secret_room(self) -> None:
+        links = list(range(12))
+        links[0], links[11] = 11, 0  # Space 3's warp arrives in Atlantis 3's secret room
+        self.assertTrue(data.warps_reach_every_area(links))
+
+
+class TestWarpsDecoupled(GloverPCTestBase):
+    options = {"warp_randomizer": "decoupled", "garibsanity": True}
+
+    def test_links(self) -> None:
+        world = self.multiworld.worlds[self.player]
+        self.assertEqual(sorted(world.warps), list(range(12)))
+        self.assertTrue(data.warps_reach_every_area(world.warps))
+        self.assertEqual(world.fill_slot_data()["warps"], world.warps)
+
+    def test_the_end_side_holds_fear_3s_end(self) -> None:
+        self.assertEqual(self.multiworld.get_location("Fear 3: End", self.player).parent_region.name, "Fear 3: End Side")
+        self.assertEqual(self.multiworld.get_location("Atlantis 3: Garib 1", self.player).parent_region.name,
+                         "Atlantis 3: Secret Room")
+        self.assertEqual(self.multiworld.get_location("Atlantis 3: Garib 9", self.player).parent_region.name,
+                         "Atlantis 3")
+
+
+class TestWarpsCoupled(GloverPCTestBase):
+    options = {"warp_randomizer": "coupled"}
+
+    def test_links_come_in_twos(self) -> None:
+        world = self.multiworld.worlds[self.player]
+        for warp, to in enumerate(world.warps):
+            self.assertNotEqual(warp, to)
+            self.assertEqual(world.warps[to], warp)
+
+
+class TestWarpsOff(GloverPCTestBase):
+    def test_no_warps_in_slot_data(self) -> None:
+        self.assertNotIn("warps", self.multiworld.worlds[self.player].fill_slot_data())
+        self.assertEqual(self.multiworld.get_location("Fear 3: End", self.player).parent_region.name, "Fear 3")
+
+
+class TestWarpsWithEverything(GloverPCTestBase):
+    options = {**ALL_BUT_JUMP, "warp_randomizer": "decoupled", "entrance_randomizer": "levels_across_worlds",
+               "shuffle_bosses_and_bonus": True}

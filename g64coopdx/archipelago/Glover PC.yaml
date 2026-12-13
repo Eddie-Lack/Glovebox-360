@@ -34,6 +34,8 @@ Glover PC:
   entrance_randomizer: off
   # With the levels' entrances moved, the bosses and bonus levels move too.
   shuffle_bosses_and_bonus: false
+  # The warps inside levels lead to other warps' arrival points: off, decoupled or coupled.
+  warp_randomizer: off
   # The share of the filler that is traps, in percent: 0 to 100.
   trap_percentage: 0
   # A life you lose is sent to the other players with DeathLink, and theirs come to you.

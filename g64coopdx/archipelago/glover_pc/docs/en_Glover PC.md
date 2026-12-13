@@ -17,6 +17,8 @@ Glover PC is Glover (N64, USA) played in g64coopdx, the PC program. The program 
 - Each of 12 moves can be an item, each with its own option, such as "Jump" or "Fist Slam". Without its item, the
   glove can't use the move. Without Push, neither the glove nor the ball moves a push block.
 - The entrance randomizer can move where the hub's portals and the wayrooms' doors lead.
+- The warp randomizer links the 12 warps inside levels to other warps' arrival points, in the same level or
+  another. A garib taken then stays taken on later visits to its level.
 - The game plays at Normal, with the stick working on the ball as on Easy.
 
 ## The locations

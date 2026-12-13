@@ -75,7 +75,7 @@ static int all_settled(Client **cs, int n) {
 static int all_items(Client **cs, int n) {
     int k;
     for (k = 0; k < n; k++)
-        if (cs[k]->proto.itemCount < 56)
+        if (cs[k]->proto.itemCount < 59)
             return 0;
     return 1;
 }
@@ -140,9 +140,9 @@ static void run(const char *address, const char *label) {
     gates = 0;
     for (int g = 0; g < AP_GATES; g++)
         gates += ap_proto_count(&a.proto, AP_ITEM_GATE_FIRST + g) > 0;
-    snprintf(what, sizeof what, "%s: each slot receives 56 items (Alpha %d, Beta %d), Alpha's 6 keys, 7 crystals and 17 gates",
+    snprintf(what, sizeof what, "%s: each slot receives 59 items (Alpha %d, Beta %d), Alpha's 6 keys, 7 crystals and 17 gates",
              label, (int)a.proto.itemCount, (int)b.proto.itemCount);
-    check(a.proto.itemCount == 56 && b.proto.itemCount == 56 && keys == 6 && gates == 17
+    check(a.proto.itemCount == 59 && b.proto.itemCount == 59 && keys == 6 && gates == 17
               && ap_proto_count(&a.proto, AP_ITEM_CRYSTAL) == 7,
           what);
     /* DeathLink. */
@@ -156,9 +156,9 @@ static void run(const char *address, const char *label) {
     one[0] = &a;
     pump(one, 1, 15000, all_settled);
     pump(one, 1, 1500, NULL);
-    snprintf(what, sizeof what, "%s: Alpha connects again and gets its 56 items and 54 checked locations back",
+    snprintf(what, sizeof what, "%s: Alpha connects again and gets its 59 items and 54 checked locations back",
              label);
-    check(a.proto.state == AP_PROTO_READY && a.proto.itemCount == 56 && count_checked(&a) == 54, what);
+    check(a.proto.state == AP_PROTO_READY && a.proto.itemCount == 59 && count_checked(&a) == 54, what);
     /* A slot the room doesn't have. */
     open_client(&x, address, "Nobody");
     one[0] = &x;

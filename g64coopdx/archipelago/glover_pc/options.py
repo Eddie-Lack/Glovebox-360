@@ -126,6 +126,17 @@ class PowerBall(DefaultOnToggle):
     display_name = "Power Ball"
 
 
+class WarpRandomizer(Choice):
+    """The 12 warps inside levels lead to other warps' arrival points, in the same level or another. "decoupled": each
+    warp's target is drawn on its own. "coupled": warps are linked in twos, each leading to where the other arrived.
+    A garib you take then stays taken when you come back to its level."""
+    display_name = "Warp Randomizer"
+    option_off = 0
+    option_decoupled = 1
+    option_coupled = 2
+    default = 0
+
+
 class TrapPercentage(Range):
     """The share of the filler items that are traps, in percent."""
     display_name = "Trap Percentage"
@@ -143,6 +154,7 @@ class GloverPCOptions(PerGameCommonOptions):
     garibsanity: Garibsanity
     entrance_randomizer: EntranceRandomizer
     shuffle_bosses_and_bonus: ShuffleBossesAndBonus
+    warp_randomizer: WarpRandomizer
     shuffle_jump: ShuffleJump
     shuffle_double_jump: ShuffleDoubleJump
     shuffle_cartwheel: ShuffleCartwheel
