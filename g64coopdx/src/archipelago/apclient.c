@@ -26,7 +26,7 @@ typedef struct {
     int doorKeys, garibsanity, crystalsNeeded, levelGates;
     unsigned moves;
     int ballForms, powerBall;
-    signed char portalTo[6], slotTo[30];
+    signed char portalTo[6], slotTo[30], warpTo[12];
 } G64ApMode;
 typedef struct {
     unsigned worldKeys, doorKeys;

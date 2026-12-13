@@ -101,6 +101,16 @@ static s16 droppedRef[30], droppedEnemy[30];
 static s32 dropped;
 /* The level bit of the entrance the glove came in by, while it plays the levels behind it. -1 outside them. */
 static s32 entranceSlot = -1;
+/* The warps: each one's level. In a level they count in the order of its platforms. */
+static const s8 warpLevel[G64AP_WARPS] = {12, 12, 16, 17, 22, 22, 22, 22, 32, 35, 35, 37};
+/* The loaded level's warps: the platform, its warp's number and the arrival point the level file gave it. */
+static Platform *warpPlat[4];
+static s8 warpNumber[4];
+static Vec3 warpPoint[4];
+static s32 warpsHere;
+/* A warp to another level in progress: the warp whose arrival point the glove goes to. -1 for none. leaving is
+   set until the level changes, arriving until the glove stands at the point. */
+static s32 warpLeaving = -1, warpArriving = -1;
 static s32 entrances_moved(void);
 static s32 slot_target(s32 b);
 static s32 bit_done(s32 b);
@@ -122,7 +132,12 @@ void G64ApSetMode(const G64ApMode *m) {
         for (i = 0; i < G64AP_BITS; i++)
             if (mode.slotTo[i] < 0 || mode.slotTo[i] > G64AP_BITS)
                 mode.slotTo[i] = 0;
+        for (i = 0; i < G64AP_WARPS; i++)
+            if (mode.warpTo[i] < 0 || mode.warpTo[i] > G64AP_WARPS)
+                mode.warpTo[i] = 0;
     }
+    warpLeaving = warpArriving = -1;
+    warpsHere = 0;
     entranceSlot = -1;
     giveHead = giveCount = eventHead = eventCount = 0;
     reportedEnd = reportedAll = 0;
@@ -238,6 +253,18 @@ void G64ApFrame(void) {
     }
     reportedEnd = end;
     reportedAll = all;
+    /* After a warp from another level: once the level's start has put the glove down, it goes to the arrival point. */
+    if (warpArriving >= 0 && gameInfo.level == loadedLevel && gameInfo.mode == 4 && GameBeingPlayed()) {
+        s32 k;
+        if (warpLevel[warpArriving] != gameInfo.level) {
+            warpArriving = -1;
+        } else if (handControl.checkpoint == NULL || *G64RestartTimer(handControl.checkpoint) == 0) {
+            for (k = 0; k < warpsHere; k++)
+                if (warpNumber[k] == warpArriving)
+                    G64ApArrive(warpPoint[k].x, warpPoint[k].y, warpPoint[k].z);
+            warpArriving = -1;
+        }
+    }
     /* An in-level item that arrives after its puzzle's conditions held: the puzzle runs now. */
     if (gatePending && gameInfo.level == loadedLevel) {
         s32 puzzle, g = G64ApGateOf(gameInfo.level, &puzzle);
@@ -273,6 +300,110 @@ void G64ApFrame(void) {
 
 /* Numbers the level's garibs. The level file's come first, in the order the game made them, without extra lives.
    The enemies that drop a garib come next, in the order of the game's table. */
+/* Finds the loaded level's warps and gives each linked one its new arrival point. A record without flags sends
+   nobody anywhere (Carnival 3's mirror) and is no warp. */
+static void find_warps(void) {
+    Platform *p;
+    s32 first = -1, i, k;
+    warpsHere = 0;
+    for (i = 0; i < G64AP_WARPS; i++)
+        if (warpLevel[i] == gameInfo.level && first < 0)
+            first = i;
+    if (first < 0)
+        return;
+    for (p = platformList.head.next; p != &platformList.head && p != NULL && warpsHere < 4; p = p->next) {
+        if (p->teleport == NULL || p->teleport->flags == 0)
+            continue;
+        if (first + warpsHere >= G64AP_WARPS || warpLevel[first + warpsHere] != gameInfo.level)
+            break;
+        warpPlat[warpsHere] = p;
+        warpNumber[warpsHere] = (s8)(first + warpsHere);
+        warpPoint[warpsHere] = p->teleport->pos;
+        warpsHere++;
+    }
+    for (k = 0; k < warpsHere; k++) {
+        s32 to = mode.warpTo[(s32)warpNumber[k]] - 1;
+        if (to < 0 || warpLevel[to] != gameInfo.level)
+            continue;
+        for (i = 0; i < warpsHere; i++)
+            if (warpNumber[i] == to)
+                warpPlat[k]->teleport->pos = warpPoint[i];
+    }
+}
+
+s32 G64ApWarpLeaves(Actor *actor, Platform *platform) {
+    s32 k, to;
+    if (!on || warpsHere == 0)
+        return 0;
+    for (k = 0; k < warpsHere; k++)
+        if (warpPlat[k] == platform)
+            break;
+    if (k == warpsHere)
+        return 0;
+    to = mode.warpTo[(s32)warpNumber[k]] - 1;
+    if (to < 0 || warpLevel[to] == gameInfo.level)
+        return 0;
+    /* The glove takes the ball along. A ball that rolls in alone stays in the level. */
+    if (actor == &hand && warpLeaving < 0 && !(gameInfo.exitFlags & 1)) {
+        warpLeaving = to;
+        ExitLevel(SUB_LEVEL_EXIT, 1, 0);
+    }
+    return 1;
+}
+
+s32 G64ApWarpCount(void) {
+    return warpsHere;
+}
+
+s32 G64ApWarpInfo(s32 k, s32 *warp, f32 *pad, f32 *arrival, s32 *flags) {
+    if (k < 0 || k >= warpsHere)
+        return 0;
+    *warp = warpNumber[k];
+    pad[0] = warpPlat[k]->actor.pos.x;
+    pad[1] = warpPlat[k]->actor.pos.y;
+    pad[2] = warpPlat[k]->actor.pos.z;
+    arrival[0] = warpPoint[k].x;
+    arrival[1] = warpPoint[k].y;
+    arrival[2] = warpPoint[k].z;
+    *flags = warpPlat[k]->teleport->flags;
+    return 1;
+}
+
+/* The glove and the ball stand at a point, as after a warp. */
+void G64ApArrive(f32 x, f32 y, f32 z) {
+    hand.pos.x = ball.pos.x = x;
+    hand.pos.z = ball.pos.z = z;
+    hand.pos.y = y + hand.radius;
+    ball.pos.y = y + ball.radius;
+    hand.prevPos = hand.pos;
+    ball.prevPos = ball.pos;
+    ZERO_VECTOR(&hand.vel);
+    ZERO_VECTOR(&ball.vel);
+}
+
+/* For tests: where garib number n is. An enemy's garib is at the enemy. */
+s32 G64ApGaribPlaceByNumber(s32 number, f32 *x, f32 *y, f32 *z) {
+    GaribGroup *gg;
+    Garib *b;
+    s32 k;
+    for (gg = garibGroupList.head.next; gg != &garibGroupList.head && gg != NULL; gg = gg->next)
+        for (b = gg->garibs.head.next; b != &gg->garibs.head && b != NULL; b = b->next)
+            if (G64ApGaribNumber(b) == number) {
+                *x = b->sprite.pos.x;
+                *y = b->sprite.pos.y;
+                *z = b->sprite.pos.z;
+                return 1;
+            }
+    for (k = 0; k < numberOfEnemies && k < 30; k++)
+        if (enemyNumber[k] == number) {
+            *x = enemies[k].actor.pos.x;
+            *y = enemies[k].actor.pos.y;
+            *z = enemies[k].actor.pos.z;
+            return 1;
+        }
+    return 0;
+}
+
 void G64ApLevelLoaded(void) {
     s32 i, n = 0, made;
     if (!on)
@@ -302,6 +433,7 @@ void G64ApLevelLoaded(void) {
         if (i < numberOfEnemies && (enemyStats[enemies[i].actor.type].flags & 0x40))
             enemyNumber[i] = (s16)n++;
     }
+    find_warps();
 }
 
 void G64ApEnemyGarib(struct Garib *garib, s32 enemy) {
@@ -664,6 +796,21 @@ void G64ApAfterExit(s32 type, s32 fromLevel, s32 fromWorld) {
     s32 bit;
     if (!on || !slot_ok())
         return;
+    if (warpLeaving >= 0) {
+        /* A warp to another level: the level of the arrival point, and the entrance that level sits behind. */
+        s32 to = warpLeaving, s;
+        warpLeaving = -1;
+        if (type == SUB_LEVEL_EXIT) {
+            gameInfo.level = warpLevel[to];
+            warpArriving = to;
+            bit = G64ApLevelBit(warpLevel[to]);
+            entranceSlot = -1;
+            for (s = 0; s < G64AP_BITS && entrances_moved(); s++)
+                if (slot_target(s) == bit)
+                    entranceSlot = s;
+            return;
+        }
+    }
     if (!entrances_moved()) {
         /* With door keys, a level's end leads to the next level only with that level's door key. */
         bit = G64ApLevelBit(fromLevel);
