@@ -3691,6 +3691,7 @@ void menu_draw(SDL_Window *window) {
     /* The name tags wait while the pause menu's pane shows: the pane is over the picture. */
     bool tags = menu_online() && netplay_name_tags() && !netplay_failed() && !netplay_pause_shown();
     bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed();
+    int flash = menu_online() ? netplay_flash() : 0;
     bool forge = menu_online() && (netplay_forge_active() || netplay_forge_waiting()) && !netplay_failed();
     if (!forge) {
         forgeShown = forgeTyping = false;
@@ -3698,7 +3699,7 @@ void menu_draw(SDL_Window *window) {
     /* An Archipelago run's notice draws over solo's picture too (draw_ap_notice). */
     bool apNotice = g64_launcher_ap() && ap_client_notice_waiting();
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
-        && !studio_paused() && !tags && !ballTexts && !forge && !notice && !apNotice) {
+        && !studio_paused() && !tags && !ballTexts && !forge && !notice && !apNotice && flash == 0) {
         return;
     }
 #else
@@ -3720,6 +3721,11 @@ void menu_draw(SDL_Window *window) {
     }
     if (ballTexts) {
         draw_ball_texts();
+    }
+    if (flash > 0) {
+        /* Non-stop's flash over a move between instances, over the whole picture. */
+        ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize,
+                                                      IM_COL32(255, 255, 255, flash));
     }
     draw_ap_notice();
     if (forge) {

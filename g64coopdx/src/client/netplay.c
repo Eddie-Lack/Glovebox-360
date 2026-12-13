@@ -207,6 +207,29 @@ static int hostFlags;
    1 while the session has no socket yet. The relay that its invite opens a room on, and how the invite goes: 0 not
    asked, 1 waiting for the relay, 2 open, -1 failed. */
 static int editorFlags, localOnly, inviteState;
+/* Non-stop online: a move to another instance waits for the host's answer. A white flash covers it on this machine:
+   full while the move waits, then gone over about ten frames. flashLevel is the level of the last frame (-2: none). */
+static int nonstopFlash, flashAlpha, flashLevel = -2;
+
+static void flash_frame(void) {
+    int level, moving;
+    if (!nonstopFlash || !iclient) {
+        flashAlpha = 0;
+        return;
+    }
+    level = g64_iclient_level(iclient);
+    moving = g64_iclient_moving(iclient);
+    if (moving || (flashLevel != -2 && level != flashLevel)) {
+        if (flashAlpha == 0)
+            plog_printf("g64coopdx: Non-stop's flash at frame %u, level %d", (unsigned)g64_iclient_frame(iclient), level);
+        flashAlpha = 255;
+    }
+    else
+        flashAlpha = flashAlpha > 24 ? flashAlpha - 24 : 0;
+    flashLevel = level;
+}
+
+int netplay_flash(void) { return active && !failed ? flashAlpha : 0; }
 static char inviteRelay[256];
 /* The player's own pack before EDIT PACK chose another, which comes back at the game's end. */
 static char editorOwnPack[1024];
@@ -2085,6 +2108,8 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_boss_free(-1, 0, 0);
     g64_instances_nonstop(0);
     soundout_crossfade(0);
+    nonstopFlash = flashAlpha = 0;
+    flashLevel = -2;
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_canvas(netplay_canvas() || canvas_song(), g64_session_seed(session));
@@ -2181,6 +2206,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             g64_instances_pack(G64_NONSTOP_LEVEL, (unsigned)hallAt, (unsigned)hallSize);
             g64_instances_nonstop(pack.nonstop);
             soundout_crossfade(1);
+            nonstopFlash = !localOnly;
             plog_printf("g64coopdx: the level pack plays Non-stop (%s): the super-wayroom of %u bytes takes the place "
                         "of level %d",
                         pack.nonstop == G64_PACK_NONSTOP_STRAIGHT ? "straight" : "wayroom", (unsigned)hallSize,
@@ -4271,6 +4297,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     }
     if (failed)
         return draw_failed(tasks, max);
+    flash_frame();
     if (g64_iclient_game(iclient) && g64_iclient_game(iclient) == smoothGame)
         read_positions(smoothGame, before, haveBefore);
     else
@@ -4810,6 +4837,8 @@ static void game_end(int lobby) {
     g64_instances_boss_free(-1, 0, 0);
     g64_instances_nonstop(0);
     soundout_crossfade(0);
+    nonstopFlash = flashAlpha = 0;
+    flashLevel = -2;
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_any_ball(0);

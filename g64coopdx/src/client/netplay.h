@@ -382,6 +382,8 @@ int netplay_tag(int p, float *x, float *y, float *z);
  * uses it. netplay_ball_texts gives 1 while any player has one. */
 int netplay_ball_text(int p, float *x, float *y, float *z, char *text, int size);
 int netplay_ball_texts(void);
+/* Non-stop online: the white flash over a move between instances, its alpha (0 to 255). */
+int netplay_flash(void);
 /* The level the host starts one game in, before netplay_start (a pack's test, --try-pack). -1 takes it back: the
  * game then starts in the host's level. */
 void netplay_set_start_level(int level);
