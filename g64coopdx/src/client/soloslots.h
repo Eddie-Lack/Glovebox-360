@@ -8,8 +8,9 @@
  *   0x1A0  eight checksums (u32): one for each file, then the high scores' and the best times'.
  * A file whose checksum is wrong reads as empty, as the game reads it (CheckCRC). An empty file's name starts with 13.
  *
- * File 2 is CHOSIS, a complete game: solo makes it again at each start, whatever the file holds (g64solo.c). These
- * functions treat it the same way: it is always there, with every level done, and it is never written.
+ * File 2 may be CHOSIS, a complete game (g64solo.c). With SINGLEPLAYER's CHOSIS option on, solo makes an empty file 2
+ * CHOSIS at its start. These functions treat it the same way: a CHOSIS file, or an empty file 2 with the option on,
+ * reads as CHOSIS, with every level done, and CHOSIS is never written. Any other file 2 is a file like the others.
  *
  * Every byte of the file is checked before use: the file is the player's, and may be damaged. */
 #ifndef G64_SOLOSLOTS_H
@@ -34,8 +35,9 @@ typedef struct {
 } g64_slot_info;
 
 /* Reads the six files from size bytes of a save file (size may be 0: no file). cart is the game's cartridge id (4
- * bytes). Returns the number of files that have a game. */
-int g64_slots_read(const uint8_t *data, size_t size, const char cart[4], g64_slot_info out[G64_SLOTS]);
+ * bytes). chosis is the CHOSIS option: 1 makes an empty file 2 read as CHOSIS. Returns the number of files that have a
+ * game. */
+int g64_slots_read(const uint8_t *data, size_t size, const char cart[4], int chosis, g64_slot_info out[G64_SLOTS]);
 
 /* Adds the session's progress p to file slot in a whole save file (512 bytes, as g64_slots_read took it): the level
  * bits and the all-garib bits are joined, and the hub's target and level take the larger value. Nothing else in the

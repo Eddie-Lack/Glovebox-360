@@ -7,7 +7,8 @@ The lobby server uses only Go's standard library.
 ## weemitt
 
 `weemitt/` is a copy of [weemitt](https://github.com/Eddie-Lack/weemitt), the native PC port of Glover, added with
-`git subtree`. `weemitt/SOURCE` names the weemitt commit it was last taken from. It is under weemitt's MIT license
+`git subtree`. That repository is archived, and the copy is now the only weemitt. `weemitt/SOURCE` names the weemitt
+commit it was last taken from. It is under weemitt's MIT license
 ([weemitt/LICENSE](weemitt/LICENSE)), and its own [THIRD_PARTY_NOTICES.md](weemitt/THIRD_PARTY_NOTICES.md) lists the
 code that weemitt holds from other projects (Dear ImGui, and the game logic from gloveworld). g64coopdx's changes to
 the copy are under the same license.

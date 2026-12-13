@@ -1,3 +1,24 @@
-The merge base for pulls from weemitt is the weemitt/ folder of g64coopdx's commit
-c592b7efa902907779c1f477ef7b5e236d37ff0b. That folder was weemitt's commit de065e327c00e26246f8801a27bb74d5f456eca0.
-weemitt's history was rewritten later, and that commit no longer exists.
+This folder is g64coopdx's copy of weemitt. It is now the only weemitt. The standalone repository
+(github.com/Eddie-Lack/weemitt) is archived, and no work happens there.
+
+The copy was made in g64coopdx's commit c592b7efa902907779c1f477ef7b5e236d37ff0b. Its weemitt/ folder (tree
+2a3e48b630855c8183a22b369fb9cdc4f74783e2) was weemitt's commit de065e327c00e26246f8801a27bb74d5f456eca0. weemitt's
+history was rewritten later, and that commit no longer exists.
+
+The last pull took the standalone weemitt's main at 1a279dda320247be7689ef0281cbc18bc0dbfaa3 (2026-11-28), its
+final commit. The pull was a three-way merge with tree 2a3e48b as the base. Every branch of the standalone holds
+nothing beyond that commit.
+
+What the pull did not take:
+- .github/workflows/build.yml. A workflow runs only from a repository's root. Glovebox-360's forge.yml builds the
+  programs.
+- weemitt's own window placement for the Controls and Player windows. g64coopdx keeps its own (keep_on_screen in
+  menu.cpp), since the pause menu opens them at fixed points.
+- weemitt's change of the menu's keys: the menu takes the keyboard only while a text field or a key binding needs
+  it (menu_takes_keys), as before.
+- weemitt's port_fullscreen and port_set_fullscreen. g64coopdx's own pair stays; it saves the choice at once.
+
+What the pull removed, as the standalone did:
+- GAME_SOURCE (gen/SOURCE names the gloveworld commit).
+- bruteforce/docs/upstream.md.
+- tools/gfxtest/ (it needed a browser port that is not public).

@@ -12,13 +12,14 @@ _Back to the [guide](README.md)_
 | `CHEATS` | The same as `LEVEL SELECT`, with the `Cheats` window open |
 | `LOAD PACK` | Pick a pack and play it alone, in its level |
 | `ARCHIPELAGO` | Play in an Archipelago room. See _[Archipelago](Archipelago.md)_ |
+| `OPTIONS` | Solo's own settings. See _[Options](#options)_ |
 
 ## Solo
 
 `NEW GAME` and `CONTINUE` play the game as it is, with its music and sounds
 
 - Pick a file and type your name, and the game starts
-- Your glove's and ball's models and colors show in solo too
+- Solo plays as the console does: no cheats, and the game's own glove and ball. `OPTIONS` changes that
 - B on the file select goes back to the bars. B on the bars goes back to the start screen
 - `QUIT GAME` in the game's pause menu goes back to the start screen
 - In the `Esc` menu, `Game`, `Leave` goes back too
@@ -26,17 +27,20 @@ _Back to the [guide](README.md)_
 
 ### CHOSIS
 
-File 2 is `CHOSIS`, a complete game: every level done, every garib, every crystal in the cave
+`CHOSIS` is a complete game: every level done, every garib, every crystal in the cave
 
-- It's the same again at every solo start. What you do with it isn't kept
-- Copy it to another file to keep a game that starts from 100%
+- It's off at first. Turn on `OPTIONS`, `CHOSIS`
+- With it on, an empty file 2 becomes `CHOSIS` at every solo start
+- A `CHOSIS` file is the same again at every solo start. What you do with it isn't kept
+- A file 2 with your own game is never touched
+- Copy `CHOSIS` to another file to keep a game that starts from 100%
 
 ### Your save
 
 Solo saves at the game's usual times, such as when you leave a level
 
 - The save is `eeprom-solo.bin` in your own folder (see _[Getting started](Getting-started.md)_)
-- Files 1, 3, 4, 5 and 6 are yours
+- All six files are yours. File 2 holds `CHOSIS` only when you turn it on
 - The first save of a session keeps the file as it was, as `eeprom-solo.bin.bak`. Put it back in place of `eeprom-solo.bin` to go back to it
 - A file with a damaged checksum comes up empty
 
@@ -69,6 +73,29 @@ The file is written after each level you finish, and when you leave
 The first write keeps the old file as `eeprom-solo.bin.bak`
 
 `CHOSIS` is never written
+
+## Options
+
+`OPTIONS` on `SINGLEPLAYER`. Every option is off at first, as on the console
+
+| Bar | What it does |
+| --- | --- |
+| `EASY BALL` | The stick isn't reversed on the ball, at every difficulty |
+| `BALLWORLD` | Every level as the ball alone. Ballworld has its own save |
+| `CAMERA FOLLOW` | How fast the camera follows the glove, from `100` (the game's own) to `300` |
+| `CHOSIS` | An empty file 2 becomes `CHOSIS`. See _[CHOSIS](#chosis)_ |
+| `MY GLOVE AND BALL` | Your own glove and ball models from `SETTINGS`, `PLAYER` |
+| `PAUSE CHEAT LIST` | R or Z in the game's pause menu opens the game's cheat list |
+| `INFINITE LIVES` | The game's cheat, held on |
+| `INFINITE ENERGY` | The game's cheat, held on |
+| `OPEN LEVELS` | The game's open portals and open levels cheats, held on |
+| `LEVEL SELECT CHEAT` | The game's level select cheat, held on |
+| `FREE CAMERA` | The free camera in `LEVEL SELECT`, `CHEATS` and `LOAD PACK`. Off: the D-pad moves the glove as on the console |
+| `RECORD INPUT` | Records solo's input to a file in your folder |
+
+Each one counts from the next solo start
+
+They're kept in `settings.ini`, in its `[solo]` part. A standalone weemitt's settings don't reach solo
 
 ## LOAD PACK
 

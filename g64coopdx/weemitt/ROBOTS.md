@@ -4,6 +4,10 @@ weemitt is a native PC port of the N64 game Glover (USA, NGVE). Its game code is
 decompilation [gloveworld](https://github.com/Eddie-Lack/gloveworld), compiled for 32-bit x86 and changed for
 the PC. Unlike gloveworld, nothing here has to match the ROM. Read this file first, then [docs/](docs/README.md).
 
+This folder is g64coopdx's copy of weemitt, and the only weemitt. The standalone repository
+(github.com/Eddie-Lack/weemitt) is archived; `SOURCE` names its last commit. Work on weemitt happens here.
+`../ROBOTS.md` (g64coopdx's) wins over this file where they differ.
+
 ## Rules
 
 - **Never commit a ROM**, any file that holds data copied from it (memory dumps, savestates, recordings,

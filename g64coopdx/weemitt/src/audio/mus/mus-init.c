@@ -8,7 +8,7 @@
  * (sections 5.5, 7 and 11.1).
  *
  * In the ROM, amCreateAudioMgr creates the audio thread, the DMA buffers and
- * the RSP task buffers. The port's version of that function (group mus-glue)
+ * the RSP task buffers. The port's version of that function (mus-glue.c)
  * opens a host audio stream instead. MusInitialize calls it with the ROM's
  * arguments.
  *
@@ -32,8 +32,8 @@ PORT_C_BEGIN
  *
  * The ROM keeps these in bss at 802AB010-802AB314. gen/ram.S already defines
  * the ROM's names inside port_ram, so these are new globals outside it. Like
- * bss, they start at zero. Group mus-player defines musCommands. Group
- * mus-reverb defines musReverb and the reverb presets. gen/ram.S defines
+ * bss, they start at zero. mus-player.c defines musCommands. mus-reverb.c
+ * defines musReverb and the reverb presets. gen/ram.S defines
  * musGlobals, musPlayer and musHeap in port_win (mus_internal.h).
  * ---------------------------------------------------------------------- */
 

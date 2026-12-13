@@ -615,7 +615,7 @@ s32 ChangeCustomEffect(s32 type);                  /* 801C3FC0 */
 f32 __sinf(f32 x);
 
 /* ------------------------------------------------------------------------
- * Platform glue: native replacements (group "mus-glue")
+ * Platform glue: native replacements (mus-glue.c)
  *
  * ROM functions replaced, not translated:
  *   amCreateAudioMgr 801C2C10  creates the audio thread, DMA buffers, task buffers

@@ -393,11 +393,11 @@ GLOVER_API int32_t glover_gl_draw_layer(Glover *g, GloverGlLayer *l);
 GLOVER_API int32_t glover_gl_composite(Glover *g, uint32_t fbo, int32_t w, int32_t h, float bias, uint32_t flags);
 
 /* ---- The display lists for the host's own interpreter (version 4, docs/library.md): the latest lists translated into
-   F3DEX2, the microcode of libultraship's Fast3D, with host pointers. */
+   F3DEX2, the microcode the host's interpreter reads, with host pointers. */
 #define GLOVER_GBI_F3DEX2 1
 #define GLOVER_HOSTGFX_SPLIT 1u        /* GloverHostGfx.flags: the triangles that write no depth go to xlu */
 #define GLOVER_HOSTGFX_FOG 2u          /* GloverHostGfx.flags: every triangle takes the host's fog, not the game's */
-typedef struct GloverGfx { uintptr_t w0, w1; } GloverGfx;   /* libultraship's Gfx: one command */
+typedef struct GloverGfx { uintptr_t w0, w1; } GloverGfx;   /* the interpreter's Gfx: one command */
 typedef struct GloverHostGfx {
     uint32_t size;                 /* sizeof(GloverHostGfx) */
     uint32_t gbi;                  /* GLOVER_GBI_F3DEX2 */
@@ -432,10 +432,10 @@ typedef struct GloverHostGfx {
      glover_update;
    - the lists and the blended matrices are the library's, valid until the next glover_host_gfx;
    - texture copies (16-bit and 32-bit texels and palettes, in N64 byte order) are valid for the game's life, or
-     until a list carries a G_INVALTEXCACHE with their address;
+     until a list carries an invalidation (opcode 0x34) of their address;
    - every pointer is even.
    A texture rectangle of the requested parts (the game's 3D sprites: dust, sparkles) becomes two triangles in the
-   world, where the game's projection puts its corners at its depth: Fast3D draws texture rectangles without depth.
+   world, where the game's projection puts its corners at its depth: an interpreter may draw rectangles without depth.
    With GLOVER_HOSTGFX_SPLIT the triangles whose render mode does not write depth (the shadows, the rings on the water,
    the sprites) go to a second list, xlu, and the rest stay in list. Both lists carry every state command. A host
    that draws its own translucent surfaces after its opaque ones runs list among the opaque ones and xlu after its

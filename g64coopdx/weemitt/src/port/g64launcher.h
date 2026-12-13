@@ -32,9 +32,9 @@ int g64_title_pad(void);
 #define G64_PAD_A 16
 #define G64_PAD_B 32
 #define G64_PAD_Z 64
-/* After the start screen, when the player chose to play alone: the player's glove and ball models, the file select
-   at once, and the save's second file as a complete game (G64SoloStart). Call it after the state from before the
-   start screen is back (g64_title_end). */
+/* After the start screen, when the player chose to play alone: the file select at once (G64SoloStart), and
+   SINGLEPLAYER's OPTIONS for the glove and ball models and for CHOSIS. Call it after the state from before the start
+   screen is back (g64_title_end). */
 void g64_launcher_solo(void);
 /* 1 when the solo game that starts now is an Archipelago run (src/archipelago/apclient.h). */
 int g64_launcher_ap(void);
@@ -70,7 +70,11 @@ void port_set_vr_scale(int scale);
    its range and saves the file at once. PORT_SET_MAX_FPS is 0 for no limit. */
 enum { PORT_SET_VSYNC, PORT_SET_MAX_FPS, PORT_SET_RENDER_SCALE, PORT_SET_MSAA, PORT_SET_TEX_FILTER,
        PORT_SET_WIDESCREEN, PORT_SET_VOLUME, PORT_SET_MUSIC_VOLUME, PORT_SET_EFFECTS_VOLUME, PORT_SET_MUTE_UNFOCUSED,
-       PORT_SET_STICK_DEAD, PORT_SET_STICK_RANGE };
+       PORT_SET_STICK_DEAD, PORT_SET_STICK_RANGE,
+       /* Solo's own settings (settings.ini's [solo]): 0 or 1, and the camera's follow speed in percent (100 to 300). */
+       PORT_SET_SOLO_EASY_BALL, PORT_SET_SOLO_BALLWORLD, PORT_SET_SOLO_CAMERA_FOLLOW, PORT_SET_SOLO_INFINITE_LIVES,
+       PORT_SET_SOLO_INFINITE_HEALTH, PORT_SET_SOLO_UNLOCK_ALL, PORT_SET_SOLO_LEVEL_SELECT, PORT_SET_SOLO_PAUSE_CHEATS,
+       PORT_SET_SOLO_RECORD_INPUT, PORT_SET_SOLO_CHOSIS, PORT_SET_SOLO_MODELS, PORT_SET_SOLO_FREE_CAMERA };
 int port_setting(int which);
 void port_set_setting(int which, int value);
 /* Reads the player's saved name (name.txt in the program's folder) unless a name was already given. */

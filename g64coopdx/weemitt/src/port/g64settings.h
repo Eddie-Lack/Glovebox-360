@@ -7,7 +7,8 @@
 extern "C" {
 #endif
 
-/* The lists of rows: the pause menu's four sections, and the start screen's three pages that hold settings. */
+/* The lists of rows: the pause menu's four sections, and the start screen's four pages that hold settings (PLAYER,
+   CAMERA, ONLINE, and SINGLEPLAYER's OPTIONS). */
 enum {
     G64_SETTINGS_GRAPHICS,
     G64_SETTINGS_AUDIO,
@@ -17,6 +18,7 @@ enum {
     G64_SETTINGS_TITLE_PLAYER = G64_SETTINGS_SECTIONS,
     G64_SETTINGS_TITLE_CAMERA,
     G64_SETTINGS_TITLE_ONLINE,
+    G64_SETTINGS_TITLE_SOLO,
 };
 /* A row's flags. The first three are the start screen's (G64_TITLE_OFF, _ARROWS and _TEXT in g64title.h): the row is
    gray, left and right change it, or it takes typed text. A on a G64_SETTING_WINDOW row opens a window of the Esc

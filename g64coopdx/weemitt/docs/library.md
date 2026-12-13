@@ -3,8 +3,8 @@
 The game builds as a library with no window: `libglover.so` on Linux and `glover.dll` on Windows, each 64-bit or
 32-bit, and `libglover.dylib` on macOS and `glover.framework` on iOS, both arm64. A host program loads it, gives it the player's ROM, and runs the game one update at a time. The host gets the display
 lists, the sound and the game's memory, and can let the library draw the picture with the host's OpenGL context.
-Possible hosts are a Ship of Harkinian mod or a mod for a Steam game. The interface is one C header,
-`src/lib/glover.h`. [port64.md](port64.md) tells how the 64-bit build came about.
+Possible hosts are another game's engine or a mod for a Steam game. The interface is one C header,
+`src/lib/glover.h`. [port64.md](port64.md) describes the 64-bit build.
 
 ## Building
 
@@ -49,8 +49,8 @@ renderer (`src/gfx`) and `src/lib`. It does not have the platform layer, the men
 
 ### Apple's systems
 
-The Apple libraries build only on macOS, with Xcode's clang (`xcrun`). GitHub's macOS runners build and test them:
-epona's iOS workflow runs these targets. `TARGET=macos`, `ios` or `iossim` with `LIB=1 BITS=64` builds any
+The Apple libraries build only on macOS, with Xcode's clang (`xcrun`). GitHub's macOS runners can build and test
+them. `TARGET=macos`, `ios` or `iossim` with `LIB=1 BITS=64` builds any
 configuration for them; `MACOS_MIN` (11.0) and `IOS_MIN` (15.0) give the oldest systems they run on.
 
 - The game's flags are the same as on Linux, with `-ffp-contract=off` (no fused multiply-add). Clang has no
@@ -305,7 +305,7 @@ steers. [host-world.md](host-world.md) describes the calls (`glover_coll_`, `glo
 
 ### Drawing over the host's picture
 
-A host that draws its own world (the Ship of Harkinian mod draws its own game) puts Glover's actors over it. Since
+A host that draws its own world, such as another game's engine, puts Glover's actors over it. Since
 version 3 the library draws a layer for this: some parts of the latest picture, with alpha, and with the depth of
 each pixel.
 
@@ -415,10 +415,10 @@ The colour pass blends with `GL_ONE`, `GL_ONE_MINUS_SRC_ALPHA`, tests `GL_LEQUAL
 
 ### Lists for the host's interpreter
 
-A host that runs its own interpreter of display lists draws Glover with it: the Ship of Harkinian mod hands them to
-libultraship's Fast3D, which draws with OpenGL, Metal or Direct3D. Since version 4, `glover_host_gfx` translates the
-latest lists into F3DEX2, the microcode Fast3D is built for. A command is two words of pointer size, as
-libultraship's `Gfx` on that host. The library then needs no OpenGL: `RENDERER=hostgfx` builds it without the renderer
+A host that runs its own interpreter of display lists draws Glover with it. An F3DEX2 interpreter such as Fast3D
+can draw with OpenGL, Metal or Direct3D. Since version 4, `glover_host_gfx` translates the latest lists into F3DEX2,
+the microcode such an interpreter is built for. A command is two words of pointer size, as the interpreter's `Gfx`
+holds it on that host. The library then needs no OpenGL: `RENDERER=hostgfx` builds it without the renderer
 (`make lib64-hostgfx`).
 
 ```c
@@ -462,67 +462,66 @@ glover_host_gfx(g, &h);                    /* h.list: the entry, which ends with
 - **The state it starts from.** Each entry list first sets the state that weemitt's renderer starts each frame with:
   no geometry mode, other modes or combiner, white primitive and environment colours, an opaque black fog colour,
   and the texture off. A list then draws the same wherever the host runs it.
-- **What it leaves out.** The colour and depth images and their clears, the scissor, the viewport and the segments:
-  the host's stay, and the library resolves the game's segments itself. A fill rectangle in a requested part, a
-  texture rectangle in the copy mode, and a change of a vertex's colour (`G_MODIFYVTX` of its colour, which Fast3D
-  reads as a change of its texture coordinates) are left out and counted in `skipped`, as are `G_MW_MATRIX` and
-  `G_MW_POINTS`, which change a matrix or a vertex in place. `G_MW_LIGHTCOL`, which Fast3D
-  does not take, becomes a `G_MOVEMEM` of the light with its new colour. `unknown` counts commands of no known
-  microcode.
-- **Texture rectangles.** The actors draw 3D sprites as texture rectangles: the dust under the walking glove,
-  sparkles, collectables. Fast3D draws a texture rectangle at the near end, without depth. So each one in a requested
+- **What it leaves out.** The colour and depth images and their clears, the scissor, the viewport and the segments: the
+  host's stay, and the library resolves the game's segments itself. A fill rectangle in a requested part, a texture
+  rectangle in the copy mode, and a change of a vertex's colour (`G_MODIFYVTX` of its colour, which the interpreter may
+  read as a change of its texture coordinates) are left out and counted in `skipped`, as are `G_MW_MATRIX` and
+  `G_MW_POINTS`, which change a matrix or a vertex in place. `G_MW_LIGHTCOL`, which the interpreter may not take,
+  becomes a `G_MOVEMEM` of the light with its new colour. `unknown` counts commands of no known microcode.
+- **Texture rectangles.** The actors draw 3D sprites as texture rectangles: the dust under the walking glove, sparkles,
+  collectables. The interpreter may draw a texture rectangle at the near end, without depth. So each one in a requested
   part becomes two triangles in the world: its corners are taken back through the game's projection at its depth (the
   primitive depth with `G_ZS_PRIM`, else just behind the near plane) and drawn with the host's projection. Lighting,
   fog, culling and texture generation are off for them, the depth test follows their other mode's `Z_CMP`, and the
   game's geometry mode and texture scale are set again after them. `rects` counts them. The corners go into the vertex
-  slots 32 to 35, which F3DEX does not have (Fast3D has 64), so the game's own vertices stay. The sprite's model matrix
-  is loaded without a push, and the game's modelview is loaded again after it: Fast3D refuses a push on a full stack.
-  With `t >= 0` they are blended between frames as the window program blends them: a 3D sprite at its blended place
-  in the world.
+  slots 32 to 35, which F3DEX does not have (the interpreter needs at least 36), so the game's own vertices stay. The
+  sprite's model matrix is loaded without a push, and the game's modelview is loaded again after it: the interpreter
+  refuses a push on a full stack. With `t >= 0` they are blended between frames as the window program blends them: a 3D
+  sprite at its blended place in the world.
 - **The depth source.** Every other mode in the list takes the pixel's depth: `G_ZS_PRIM` is cleared. The game's
-  primitive depth belongs to its own projection, and its sprites carry their depth in their corners. libultraship's
-  older Fast3D ignored `G_ZS_PRIM`; newer ones (SoH 9.3.1) write the primitive depth for every triangle drawn with it.
-- **Formats.** With a TLUT the game's 4-bit and 8-bit textures are colour-indexed whatever their tile's format says,
-  and without one an RGBA format of that size is intensity, as `gfx_tex.c` decodes them. Fast3D takes a tile's format
-  as it is, so the translation writes CI or I into those tiles, and sets them again when the TLUT mode changes. Fast3D
-  reads every palette as RGBA16: an IA16 palette is given as RGBA16 entries (grey, with alpha from bit 7 of the
-  alpha byte).
+  primitive depth belongs to its own projection, and its sprites carry their depth in their corners. An
+  interpreter may ignore `G_ZS_PRIM`, or it may write the primitive depth for every triangle drawn with it.
+- **Formats.** With a TLUT the game's 4-bit and 8-bit textures are colour-indexed whatever their tile's format says, and
+  without one an RGBA format of that size is intensity, as `gfx_tex.c` decodes them. The interpreter takes a tile's
+  format as it is, so the translation writes CI or I into those tiles, and sets them again when the TLUT mode changes.
+  It reads every palette as RGBA16: an IA16 palette is given as RGBA16 entries (grey, with alpha from bit 7 of the alpha
+  byte).
 - **The projection.** A projection group is a projection load and the projection multiplies that follow it, as the
   game's `SetupViewing` writes them in `main.c`, `shadow.c` and `object.c`. With `projection[0]` set, each group
   becomes `projection[0]` loaded and the rest multiplied in order. For row vectors this gives
   `P = projection[3] x projection[2] x projection[1] x projection[0]`. The game's model matrices map to game units,
   and its view is in its projection, so the host's matrices take a point in game units to the host's clip space.
-  The mod passes the host game's projection, a scale towards the eye, the host game's view and a scale from game
-  units to the host game's units.
-- **Pointers.** Every pointer in the lists is even (Fast3D reads an odd one as a segment address). Matrices,
+  A host can pass, for example, its projection, a scale towards the eye, its view and a scale from game units to its
+  own units.
+- **Pointers.** Every pointer in the lists is even (the interpreter reads an odd one as a segment address). Matrices,
   vertices, lights and 4-bit and 8-bit texels point into the game's memory: valid until the next `glover_update`. The
   lists and the blended matrices are in the library's arena: valid until the next `glover_host_gfx`. The game keeps
-  16-bit and 32-bit texels and every palette in the host's byte order, and Fast3D reads the N64's, so these are copies
-  in the N64's order. The translation reads ahead from each `G_SETTIMG` to its load and to the tile that draws it:
-  a 4-bit texture that the game loads as 16-bit words is passed as it is. A copy stays valid for the game's life, or
-  until a list carries a `G_INVALTEXCACHE` for its address.
+  16-bit and 32-bit texels and every palette in the host's byte order, and the interpreter reads the N64's, so these are
+  copies in the N64's order. The translation reads ahead from each `G_SETTIMG` to its load and to the tile that draws
+  it: a 4-bit texture that the game loads as 16-bit words is passed as it is. A copy stays valid for the game's life, or
+  until a list carries the host's texture invalidation (opcode 0x34) for its address.
 - **Textures that change.** The game rewrites some textures. Each texture, copied or not, is hashed once after each
-  update, when it is first used. When it changed, its copy is converted again in place, and the entry list starts
-  with `G_INVALTEXCACHE` for its address (Fast3D's texture cache is keyed by the address). A palette that changed
-  also invalidates each texture drawn with it, one by one: an invalidation of address 0 would empty Fast3D's whole
-  cache, the host's textures too. A texture first seen at an address, and each new copy, gets an invalidation too:
-  the host may hold an older texture there, such as one of its own from memory it freed. A copy unused for 3600
-  updates is freed, with an invalidation. Textures loaded in parts that are not requested go through the same copies:
-  a later part may draw with them. `glover_destroy` frees the copies and the lists and forgets every texture.
+  update, when it is first used. When it changed, its copy is converted again in place, and the entry list starts with
+  an invalidation (opcode 0x34) of its address (the interpreter's texture cache is keyed by the address). A palette that
+  changed also invalidates each texture drawn with it, one by one: an invalidation of address 0 would empty the
+  interpreter's whole cache, the host's textures too. A texture first seen at an address, and each new copy, gets an
+  invalidation too: the host may hold an older texture there, such as one of its own from memory it freed. A copy unused
+  for 3600 updates is freed, with an invalidation. Textures loaded in parts that are not requested go through the same
+  copies: a later part may draw with them. `glover_destroy` frees the copies and the lists and forgets every texture.
 - **The blend.** A call with `t >= 0` makes each later update record its new lists (the matrices of
   `docs/interpolation.md`), with the cuts of `GloverFrame.cut`. A `t` from 0 to below 1 then blends the model
   matrices between the last two recorded frames, as the window program's interpolated drawing does; the blended ones
   are written into the arena. The projection groups are the host's, so its camera decides the view. The recording
   follows every list, as the translation does, and does not cull by the game's view: a list outside the game's 4:3
-  view but inside a wider host window still has its record to blend. Matrices too large for Fast3D's fixed point
-  are clamped, the same on every processor.
+  view but inside a wider host window still has its record to blend. Matrices too large for the interpreter's fixed
+  point are clamped, the same on every processor.
 - **The rules.** Call it between updates, on the game's thread, after the first lists. As for the layer, leave the
   lists out until `GloverBodies.ready` is 1. It reads the game's memory and writes none: the memory hash does not
   change. `commands`, `triangles` (in the requested parts), `textures` (the images loaded there), `skipped` and
   `unknown` tell what it wrote. It returns `GLOVER_ERR_UNSUPPORTED` in a library without `src/gfx` (`lib64-stub`).
-- **What Fast3D does differently.** It lights in model space, where weemitt normalises the normal in eye space; it has
-  no flat shading, it does not cull with `G_CULLDL`, and its texture filter and combiner round differently. The
-  picture differs from the layer's in these ways.
+- **What the interpreter may do differently.** It may light in model space, where weemitt normalises the normal in
+  eye space. It may have no flat shading or not cull with `G_CULLDL`, and its texture filter and combiner may round
+  differently. The picture then differs from the layer's in these ways.
 - **The tests.** `libcheck.py` runs the test host with `--hostgfx 1` over five levels, with the latest frame, with
   `--hostgfx-t 0.5`, and with that and `--hostgfx-split` (the triangles of both lists together, no invalidation in
   `xlu`): no failed call, no unknown command, every pointer even, the vertices inside the game's memory

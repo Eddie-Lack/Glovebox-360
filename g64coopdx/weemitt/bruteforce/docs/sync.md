@@ -82,8 +82,8 @@ The sync tools run the real ROM in one of two emulators. `$GLOVER_EMULATOR` choo
 
 BizHawk's core is a 2013 fork of mupen64plus's core 2.0. It times the hardware differently from mupen64plus 2.5.9:
 the video period, the first vertical interrupt after reset, the RDRAM registers, and the delay of the RDP's
-interrupt. A BizHawk movie therefore gets other lag frames in mupen64plus 2.5.9. On the owner's movie the game's
-`frameCount` at the end is 656 with BizHawk's core and 660 with mupen64plus 2.5.9.
+interrupt. A BizHawk movie therefore gets other lag frames in mupen64plus 2.5.9, and the game's `frameCount` at the
+movie's end differs between the two emulators.
 
 In both emulators:
 
@@ -133,25 +133,11 @@ read F; the emulator's log holds it at read F + 1.
 
 ## Results
 
-Run on 23 October 2026 on BizHawk's core with 3000 reads per boss scenario (the level starts near read 1000). Every
-scenario gives the same state as the emulator at every top read:
-
-| Scenario | Top reads compared | Reads run at a stop |
-| --- | --- | --- |
-| attract | 5356 | 49 |
-| boss-atlantis | 2646 | 18 |
-| boss-carnival | 2642 | 18 |
-| boss-pirates | 2625 | 34 |
-| boss-prehistoric | 2640 | 23 |
-| boss-fear | 2633 | 25 |
-| boss-space1 | 2641 | 18 |
-| boss-space3 | 2608 | 26 |
-
-The owner's first BizHawk movie (6133 video frames from power-on: a new game, the intro, then the glove moves in
-level 0 and the game is paused) converts, and the engine matches the emulator at all 1819 top reads. At the
-movie's end BizHawk's core here gives `frameCount` 656 (0x802004E0), the glove at -395.0347, -53.0, 314.4996
-(`hand.pos`, x at 0x8029030C), and 3770 lag frames. Values from BizHawk itself at the same frame confirm that the
-core here runs as BizHawk does.
+`python3 tests/sync.py --rom ROM` runs every scenario on BizHawk's core with the default number of reads: 6000 for
+the attract mode and 3000 for each boss scenario, where the level starts near read 1000. Every scenario gives the
+same state as the emulator at every top read. For each scenario the test prints how many reads it compared and how
+many of them ran at a stop inside a logic frame. The attract mode compares about 5,300 reads, and each boss scenario
+about 2,600, of which 18 to 34 run at a stop.
 
 ## Reads in the middle of a frame
 
@@ -203,5 +189,5 @@ score differed from the search's by about 0.2 %. `tools/check.py` reports such d
 
 ## Open questions
 
-- Whether BizHawk's core here plays a movie exactly as BizHawk does. The values at the end of the owner's movie
-  (see "Results") are to be compared with BizHawk's.
+- Whether BizHawk's core, as built here, plays a movie exactly as the BizHawk program does. `tests/sync.py` compares
+  the engine with the core, not with the BizHawk program.

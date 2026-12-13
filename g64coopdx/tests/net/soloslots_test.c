@@ -84,8 +84,10 @@ int main(void) {
     CHECK(g64_slots_crc(seq, sizeof seq) == game_crc(seq, sizeof seq));
     CHECK(g64_slots_crc(seq, 0) == 0);
 
+    /* No file and the CHOSIS option off: no file has a game. */
+    CHECK(g64_slots_read(NULL, 0, cart, 0, info) == 0 && !info[G64_SLOT_CHOSIS].used);
     /* No file: only CHOSIS. */
-    CHECK(g64_slots_read(NULL, 0, cart, info) == 1);
+    CHECK(g64_slots_read(NULL, 0, cart, 1, info) == 1);
     CHECK(info[G64_SLOT_CHOSIS].used && !strcmp(info[G64_SLOT_CHOSIS].name, "CHOSIS"));
     CHECK(info[G64_SLOT_CHOSIS].levels_done == 30 && info[G64_SLOT_CHOSIS].progress.worlds_done == 0x7E);
     CHECK(!info[0].used && !info[5].used);
@@ -93,7 +95,7 @@ int main(void) {
     blank(d);
     game(d, 0, "ABC", 0x0000000F, 0x00000003, 2, 2);
     game(d, 3, "xy!", 0xFFFFFFFF, 0, 200, 9);
-    CHECK(g64_slots_read(d, sizeof d, cart, info) == 3);
+    CHECK(g64_slots_read(d, sizeof d, cart, 1, info) == 3);
     CHECK(info[0].used && !strcmp(info[0].name, "ABC") && info[0].levels_done == 4);
     CHECK(info[0].progress.levels == 0xF && info[0].progress.all_garibs == 3 && info[0].progress.hub_level == 2);
     /* The boss of world 1 is bit 3. */
@@ -105,9 +107,9 @@ int main(void) {
 
     /* Another cartridge id or a short file: every file is empty. */
     d[0] ^= 1;
-    CHECK(g64_slots_read(d, sizeof d, cart, info) == 1 && !info[0].used);
+    CHECK(g64_slots_read(d, sizeof d, cart, 1, info) == 1 && !info[0].used);
     d[0] ^= 1;
-    CHECK(g64_slots_read(d, 0x1A0, cart, info) == 1);
+    CHECK(g64_slots_read(d, 0x1A0, cart, 1, info) == 1);
 
     /* A merge adds bits and raises the hub, and the game's checksum then holds. */
     memcpy(before, d, sizeof d);
@@ -117,7 +119,7 @@ int main(void) {
     p.hub_target = 3;
     p.hub_level = 1;
     CHECK(g64_slots_merge(d, cart, 0, &p) == 1);
-    CHECK(g64_slots_read(d, sizeof d, cart, info) == 3);
+    CHECK(g64_slots_read(d, sizeof d, cart, 1, info) == 3);
     CHECK(info[0].progress.levels == 0x3F && info[0].progress.all_garibs == 0x13);
     CHECK(info[0].progress.hub_target == 3 && info[0].progress.hub_level == 2);
     CHECK(game_crc(slot(d, 0), 0x1C) == (uint32_t)(d[0x1A0] | d[0x1A1] << 8 | d[0x1A2] << 16 | (uint32_t)d[0x1A3] << 24));
@@ -143,6 +145,22 @@ int main(void) {
     slot(d, 0)[12] ^= 0x55;
     CHECK(g64_slots_merge(d, cart, 0, &p) == 0);
     slot(d, 0)[12] ^= 0x55;
+    /* File 2 with the player's own game is a file like the others, whatever the CHOSIS option. */
+    memcpy(before, d, sizeof d);
+    game(d, G64_SLOT_CHOSIS, "DEF", 0x3, 0x1, 1, 1);
+    CHECK(g64_slots_read(d, sizeof d, cart, 1, info) == 3 && !strcmp(info[G64_SLOT_CHOSIS].name, "DEF"));
+    CHECK(g64_slots_read(d, sizeof d, cart, 0, info) == 3 && info[G64_SLOT_CHOSIS].progress.levels == 0x3);
+    p.levels = 0x4;
+    CHECK(g64_slots_merge(d, cart, G64_SLOT_CHOSIS, &p) == 1);
+    CHECK(g64_slots_read(d, sizeof d, cart, 0, info) == 3 && info[G64_SLOT_CHOSIS].progress.levels == 0x7);
+    /* CHOSIS on the disk reads as CHOSIS with the option off too, and is never written. */
+    game(d, G64_SLOT_CHOSIS, "CHO", G64_SLOT_ALL_LEVELS, G64_SLOT_ALL_LEVELS, 7, 7);
+    CHECK(g64_slots_read(d, sizeof d, cart, 0, info) == 3 && !strcmp(info[G64_SLOT_CHOSIS].name, "CHOSIS"));
+    p.hub_target = 8;
+    CHECK(g64_slots_merge(d, cart, G64_SLOT_CHOSIS, &p) == 0);
+    memcpy(d, before, sizeof d);
+    p.levels = G64_SLOT_ALL_LEVELS;
+    p.hub_target = 3;
     /* A progress with numbers out of range adds only what fits. */
     p.levels = 0xC0000000u;
     p.all_garibs = 0;

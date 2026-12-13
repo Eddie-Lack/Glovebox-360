@@ -383,6 +383,11 @@ size_t engine_state_data(const void *buffer) {
     return sizeof(h) + 8 * (size_t)track_count(h.markHi, h.markLo);
 }
 
+void engine_identity(const Engine *e, uint32_t *layout, uint32_t *rom) {
+    *layout = build_value();
+    *rom = e->romHash;
+}
+
 int engine_load(Engine *e, const void *buffer) {
     const uint8_t *p = buffer;
     StateHeader h;

@@ -145,8 +145,8 @@ A model matrix is split into a stretch, a rotation (a quaternion) and a translat
 by a part `t` of the turn from the partner to the record (see below) and blends the stretch entry by entry. Two kinds of split
 exist. When the rows of the 3x3 part are at right angles, the stretch is the length of each row (scale). When they
 are not, the model is squashed or sheared, as the ball is after a bounce: the split is then a polar decomposition
-(the rotation that Newton's iteration finds, and a symmetric stretch). Before this split existed, such a matrix was
-blended entry by entry, and a spinning ball was a cut in most frames, with its translation too. A matrix with a
+(the rotation that Newton's iteration finds, and a symmetric stretch). A spinning, squashed ball then blends as a
+turn. A matrix with a
 mirror, a scale near zero or a perspective part is blended entry by entry, and the projection matrix is blended that
 way. Two matrices of different kinds (a scale and a polar stretch, or a hidden model that comes back) blend their
 translation only when the entries differ much.
@@ -169,8 +169,10 @@ frames, like a part that turned 120 degrees the other way. Each record therefore
 - The first frame of a spin has no last turn, so it takes the shortest way.
 
 The glove's spin when the ball transforms (hold R with the ball in hand) turns the palm by 115 degrees a frame,
-and its fingers by 150 to 175 degrees in the first frame. With the earlier limit of 100 degrees these were move only,
-and the transform looked like 20 frames a second for the first 0.4 seconds.
+and its fingers by 150 to 175 degrees in the first frame. Most of these are below the limit of 170 degrees and
+blend.
+In the drawn frames between two game frames the palm turns by 10 to 60 degrees each time, and the end of one game
+frame is the start of the next.
 
 ### Rectangles and the viewport
 
@@ -200,17 +202,15 @@ the viewport and the depth.
   the latest frame's, so the world position is exact.
 - **Matching**: a 3D sprite takes the nearest unused 3D sprite of the previous frame by world position, within 80
   units. A sprite with another image counts 40 units farther, since the images of a spinning or animated sprite change
-  every frame. The screen position plays no part, so a fast camera turn does not stop a match. (The earlier
-  rule matched by screen position and image within 40 pixels, and lost a garib when the camera turned faster than that.)
+  every frame. The screen position plays no part, so a fast camera turn does not stop a match.
 - **Drawing**: the world position is the blend of the partner's and the latest one (the latest one when there is no
   partner). It is projected with the view-projection matrix of the drawn frame, which holds the blended camera. The
   rectangle keeps its size scaled by the ratio of the distances to the camera, and its clip depth is the new depth.
   A sprite that does not move then stays fixed in the world as the camera turns, and a garib that bobs or moves
   blends along its path.
 
-The recording pass previously skipped the render mode commands. It now runs `G_SETOTHERMODE_H`, `G_SETOTHERMODE_L`,
-`G_SETOTHERMODE` and `G_SETPRIMDEPTH`, so the rectangles of the recording pass have the same corners as the drawn
-ones in copy mode too.
+The recording pass runs the render mode commands `G_SETOTHERMODE_H`, `G_SETOTHERMODE_L`, `G_SETOTHERMODE` and
+`G_SETPRIMDEPTH`. Its rectangles then have the same corners as the drawn ones, in copy mode too.
 
 ### Not interpolated
 
@@ -242,39 +242,22 @@ Matrices matched with a partner, over 400 to 600 frames of play with generated i
 | 22 | 53 | 96.6% | 40.4% | 2.0% |
 | 35 | 128 | 99.0% | 38.0% | 3.5% |
 
-After the move-only blend and the 3D sprites, the mean difference of `--interp-check` (the picture at `t` = 0 against
-the previous frame's own picture, 300 frames of generated play) changed as follows.
-
-| Level | Before | After |
-| --- | --- | --- |
-| 0 | 0.0202 | 0.0200 |
-| 5 | 0.2166 | 0.1897 |
-| 10 | 2.3848 | 2.3109 |
-| 16 | 1.9843 | 1.7161 |
-| 20 | 1.3493 | 1.2604 |
-| 22 | 0.9530 | 0.7435 |
-| 35 | 1.3978 | 1.2509 |
-| 35 with `--space-demo` | 1.1185 | 1.0200 |
-
-The turn rule for fast spins (the section "Turns of more than half a turn") changed the means of levels 5, 16 and 35
-by 0 to 0.01, since a level seldom has a part that spins that fast:
-
-| Level | Before | After |
-| --- | --- | --- |
-| 5 | 0.1897 | 0.1897 |
-| 16 | 1.7161 | 1.7145 |
-| 35 | 1.2509 | 1.2415 |
-
-The ball transform in level 35 (R held from frame 100) shows the change. The screen angle of the palm's x axis, at
-`t` = 0, 0.25, 0.5 and 0.75 of the game frames 107 to 110, was constant for three drawn frames and then jumped by
-50 to 60 degrees at the next game frame. It now turns by 10 to 60 degrees between drawn frames, and the end of one
-game frame is the start of the next.
-
 The attract mode (6000 frames) gives 99.5%. The matrices without a partner are mostly new objects and cuts.
 
 `--interp-check` measures the picture. For each game frame it draws the latest frame at `t` = 0 and compares it with
-the previous frame's own picture. In level 35 the mean difference is 0.25 colour levels (of 255), against 7 to 10 for
-two plain frames. The differences left are particles, morphing meshes and fades.
+the previous frame's own picture, and prints the mean difference in colour levels (of 255). It also prints the
+difference between the two plain frames. To repeat the check for a level, run the window build under a virtual
+display with input for that level. `input_script` in `tools/regress.py` writes generated play in the format of
+`--input`:
+
+```sh
+python3 -c 'import sys; sys.path.insert(0, "tools"); import regress; print(regress.input_script(5, 302), end="")' > in.txt
+xvfb-run -a ./build/linux/weemitt --rom ROM --headless 300 --level 5 --input in.txt --interp-check
+```
+
+With 300 frames of generated play, the mean difference at `t` = 0 is about 0.02 in level 0. In levels 5, 10, 16, 20,
+22 and 35 it is between about 0.2 and 2.3. Two plain frames differ far more: 7 to 10 in level 35. The differences
+left are particles, morphing meshes and fades (see "Not interpolated").
 
 ## Tests
 

@@ -7,7 +7,7 @@ The repository holds two programs:
 
 | Folder | What it is | Its own rules |
 | --- | --- | --- |
-| `g64coopdx/` | g64coopdx, with its copy of weemitt in `g64coopdx/weemitt/`. This folder is g64coopdx's home now. The [standalone repository](https://github.com/Eddie-Lack/g64coopdx) is no longer worked on: everything in it up to its commit 5cf0ca4 is here | `g64coopdx/ROBOTS.md` (and `g64coopdx/weemitt/ROBOTS.md` below it) |
+| `g64coopdx/` | g64coopdx, with its copy of weemitt in `g64coopdx/weemitt/`. This folder is g64coopdx's home now. The copy is the only weemitt: the [standalone weemitt](https://github.com/Eddie-Lack/weemitt) is archived, and `g64coopdx/weemitt/SOURCE` names its last commit. The [standalone repository](https://github.com/Eddie-Lack/g64coopdx) is no longer worked on: everything in it up to its commit 5cf0ca4 is here | `g64coopdx/ROBOTS.md` (and `g64coopdx/weemitt/ROBOTS.md` below it) |
 | `glovebox/` | A copy of [Glovebox](https://github.com/Eddie-Lack/Glovebox), which stays its own repository | `glovebox/ROBOTS.md` |
 
 `SOURCE` names the commit each folder started from. The first commit holds them unchanged.

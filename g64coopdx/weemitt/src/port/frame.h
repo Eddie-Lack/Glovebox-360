@@ -75,6 +75,11 @@ int port_game_mode(void);
 extern void (*port_fatal_hook)(void);
 /* g64coopdx: the HUD's sides for a widened picture (porthooks.h, gfx_hud_side). */
 extern void (*port_hud_side_hook)(int side, unsigned int addr, unsigned int size);
+/* Set: the game's own messages (port_log, the game's debug printing) are dropped. The studio's search workers set
+   it. */
+extern int port_log_quiet;
+/* port_fatal's latest message, for the hook. */
+extern char port_fatal_message[900];
 int port_game_level(void);
 /* The game's frame counter (frameCount). */
 int port_game_frame_count(void);

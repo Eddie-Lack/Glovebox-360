@@ -1,7 +1,7 @@
 /* nullvideo: a video plugin that draws nothing, for BizHawk's mupen64plus core (tools/sync/bizhawk/setup.sh).
 
    The core waits for the video plugin to raise the RDP's interrupt at the end of a display list, as every real plugin
-   does. In this core no video plugin adds emulated time: GLideN64, which the owner's movies use, runs inside
+   does. In this core no video plugin adds emulated time: GLideN64, the video plugin of BizHawk's movies, runs inside
    ProcessDList as this one does. UpdateScreen comes once at each vertical interrupt (a video frame); vicount_value
    gives the count to pollinput, as tools/sync/vicount.c does for the system's mupen64plus. */
 #define M64P_PLUGIN_PROTOTYPES 1

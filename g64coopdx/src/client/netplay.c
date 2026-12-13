@@ -1387,6 +1387,7 @@ int port_solo_save_read(unsigned char *out);
 int port_solo_save_reread(unsigned char *out);
 void port_solo_save_write(const unsigned char *data);
 void port_solo_save_backup(void);
+int port_solo_chosis(void);
 void G64SoloCartId(char out[4]);
 
 int netplay_save_files(netplay_save_file out[NETPLAY_SAVE_FILES]) {
@@ -1397,7 +1398,7 @@ int netplay_save_files(netplay_save_file out[NETPLAY_SAVE_FILES]) {
     memset(data, 0, sizeof data);
     n = port_solo_save_read(data);
     G64SoloCartId(cart);
-    g64_slots_read(data, n > 0 ? (size_t)n : 0, cart, info);
+    g64_slots_read(data, n > 0 ? (size_t)n : 0, cart, port_solo_chosis(), info);
     for (i = 0; i < NETPLAY_SAVE_FILES; i++) {
         out[i].used = info[i].used;
         snprintf(out[i].name, sizeof out[i].name, "%s", info[i].name);
@@ -1437,7 +1438,7 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
         memset(data, 0, sizeof data);
         n = port_solo_save_read(data);
         G64SoloCartId(cart);
-        g64_slots_read(data, n > 0 ? (size_t)n : 0, cart, info);
+        g64_slots_read(data, n > 0 ? (size_t)n : 0, cart, port_solo_chosis(), info);
         if (slot < 0 || slot >= G64_SLOTS || !info[slot].used) {
             snprintf(err, errSize, "that save file is empty");
             return fail_connect(err);

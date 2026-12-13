@@ -20,7 +20,7 @@ Facts learned while building the brute forcer, with how each was found. Names ar
   0 in `UpdatePause` (`ExitLevel`), and again about 15 frames later, when the hub starts. The search counts a load
   only when the count goes back from 30 or more (`count_loads` in `src/search.c`).
 - The engine runs a load in one game frame. A console takes seconds, at a time that does not depend on the input.
-  From the owner's console videos of Fear (the results screens skipped with A and B): from the hub into Fear 1 the
+  From console videos of Fear (the results screens skipped with A and B): from the hub into Fear 1 the
   screen is dark for about 3.8 s. Between two levels there are two dark stretches, of about 3.0 s and 3.5 s, with
   the results screen between them. Black there is Y 16 (limited range).
 - In BizHawk's Mupen64Plus core a load takes about 1.75 times as long as on a console (Carnival: 3.6 s on a console,

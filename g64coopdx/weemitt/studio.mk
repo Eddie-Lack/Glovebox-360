@@ -123,9 +123,12 @@ $(BUILD)/bf/%.o: $(BF)/%.c $(wildcard $(BF)/engine/*.h $(BF)/src/*.h) $(BF)/engi
 	@mkdir -p $(dir $@)
 	$(CC) $(BF_CFLAGS) -c $< -o $@
 
-$(BUILD)/src/port/studio.o: src/port/studio.c src/port/studio.h $(BF)/engine/engine.h
+# The build's identity in a state file (src/port/studio.c): a hash of game.o, which holds the game's code and the
+# layout of its variables, and the program's version.
+$(BUILD)/src/port/studio.o: src/port/studio.c src/port/studio.h $(BF)/engine/engine.h $(BUILD)/game.o $(BUILD)/build-id
 	@mkdir -p $(dir $@)
-	$(CC) $(HOST_CFLAGS) -c $< -o $@
+	$(CC) $(HOST_CFLAGS) -DSTUDIO_GAME_HASH=0x$$(sha256sum $(BUILD)/game.o | cut -c1-16)ull \
+	    -DSTUDIO_VERSION="\"$$(cat $(BUILD)/build-id)\"" -c $< -o $@
 
 $(BUILD)/src/port/platform.o: src/port/studio.h
 

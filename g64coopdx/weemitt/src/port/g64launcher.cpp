@@ -734,12 +734,12 @@ static void step_shade(unsigned *c, int d) {
 /* The page that the start screen shows. The first page leads to SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS and
    MODS. MULTIPLAYER leads to HOST GAME and JOIN GAME, SETTINGS to PLAYER, CAMERA and ONLINE, LEVEL EDITOR to EDIT
    LEVEL, EDIT PACK and MY LEVELS. SINGLEPLAYER's LEVEL SELECT and CHEATS lead to SAVE FILE and then to the levels,
-   LOAD PACK to the packs. MODS leads to each pack's own page. PLAY on a pack's page and a pack on LOAD PACK lead to
+   LOAD PACK to the packs, OPTIONS to solo's own settings. MODS leads to each pack's own page. PLAY on a pack's page and a pack on LOAD PACK lead to
    the pack's levels when the pack is a script alone. */
 enum {
     PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_WAIT, PAGE_SINGLE, PAGE_MULTI, PAGE_EDITOR, PAGE_SETTINGS, PAGE_MODS,
     PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE, PAGE_LEVELS, PAGE_PACKS, PAGE_SAVES, PAGE_FILES, PAGE_PLAY, PAGE_LOAD,
-    PAGE_MOD, PAGE_PACK_LEVELS, PAGE_AP,
+    PAGE_MOD, PAGE_PACK_LEVELS, PAGE_AP, PAGE_SOLO_OPTIONS,
 };
 /* What a row does. */
 enum {
@@ -758,7 +758,28 @@ enum {
     R_SCOREBUG, R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN, R_VOLUME,
     R_MUSIC_VOLUME, R_EFFECTS_VOLUME, R_MENU_MUSIC, R_MUTE_UNFOCUSED, R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD,
     R_STICK_RANGE,
+    /* SINGLEPLAYER's OPTIONS: solo's own settings (settings.ini's [solo]). Every one is off in the console's game. */
+    R_SOLO_EASY_BALL, R_SOLO_BALLWORLD, R_SOLO_CAMERA_FOLLOW, R_SOLO_CHOSIS, R_SOLO_MODELS, R_SOLO_PAUSE_CHEATS,
+    R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH, R_SOLO_UNLOCK_ALL, R_SOLO_LEVEL_SELECT, R_SOLO_FREE_CAMERA,
+    R_SOLO_RECORD_INPUT,
+    R_OPTIONS_PAGE,
 };
+
+/* The PORT_SET_ number of each yes-or-no row of SINGLEPLAYER's OPTIONS, from R_SOLO_EASY_BALL on (0 for CAMERA
+   FOLLOW, which has its own steps). */
+static const int soloSettings[] = {
+    PORT_SET_SOLO_EASY_BALL,      PORT_SET_SOLO_BALLWORLD,     0,
+    PORT_SET_SOLO_CHOSIS,         PORT_SET_SOLO_MODELS,        PORT_SET_SOLO_PAUSE_CHEATS,
+    PORT_SET_SOLO_INFINITE_LIVES, PORT_SET_SOLO_INFINITE_HEALTH, PORT_SET_SOLO_UNLOCK_ALL,
+    PORT_SET_SOLO_LEVEL_SELECT,   PORT_SET_SOLO_FREE_CAMERA,   PORT_SET_SOLO_RECORD_INPUT,
+};
+static const char *const soloLabels[] = {
+    "EASY BALL",      "BALLWORLD",       "CAMERA FOLLOW", "CHOSIS",      "MY GLOVE AND BALL",  "PAUSE CHEAT LIST",
+    "INFINITE LIVES", "INFINITE ENERGY", "OPEN LEVELS",   "LEVEL SELECT CHEAT", "FREE CAMERA", "RECORD INPUT",
+};
+static_assert(sizeof soloSettings / sizeof soloSettings[0] == R_SOLO_RECORD_INPUT - R_SOLO_EASY_BALL + 1 &&
+                  sizeof soloLabels / sizeof soloLabels[0] == R_SOLO_RECORD_INPUT - R_SOLO_EASY_BALL + 1,
+              "a setting and a label for each OPTIONS row");
 
 /* The settings' rows that the start screen and the pause menu share (g64settings.h). Each row is built in one place,
    and each change is made in one place: g64_setting_change. */
@@ -952,7 +973,17 @@ static int setting_row(int list, int id, G64SettingRow *r) {
         r->label = "FULL TILT AT";
         snprintf(v, n, "%d", port_setting(PORT_SET_STICK_RANGE));
         return 1;
+    case R_SOLO_CAMERA_FOLLOW:
+        /* The speed in percent of the game's own. */
+        r->label = soloLabels[id - R_SOLO_EASY_BALL];
+        snprintf(v, n, "%d", port_setting(PORT_SET_SOLO_CAMERA_FOLLOW));
+        return 1;
     default:
+        if (id >= R_SOLO_EASY_BALL && id <= R_SOLO_RECORD_INPUT) {
+            r->label = soloLabels[id - R_SOLO_EASY_BALL];
+            snprintf(v, n, "%s", port_setting(soloSettings[id - R_SOLO_EASY_BALL]) ? "YES" : "NO");
+            return 1;
+        }
         return 0;
     }
 }
@@ -966,11 +997,16 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_AP_INTRO, R_AP_TIP};
     static const int titleCamera[] = {R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE};
     static const int titleOnline[] = {R_DELAY, R_TAGS};
+    static const int titleSolo[] = {R_SOLO_EASY_BALL,      R_SOLO_BALLWORLD,       R_SOLO_CAMERA_FOLLOW,
+                                    R_SOLO_CHOSIS,         R_SOLO_MODELS,          R_SOLO_PAUSE_CHEATS,
+                                    R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH, R_SOLO_UNLOCK_ALL,
+                                    R_SOLO_LEVEL_SELECT,   R_SOLO_FREE_CAMERA,     R_SOLO_RECORD_INPUT};
     static const struct {
         const int *ids;
         int count;
     } lists[] = {
         {graphics, 7}, {audio, 5}, {controls, 4}, {player, 11}, {titlePlayer, 8}, {titleCamera, 6}, {titleOnline, 2},
+        {titleSolo, 12},
     };
     int i, n = 0;
     if (list < 0 || list >= (int)(sizeof lists / sizeof lists[0]))
@@ -1118,7 +1154,15 @@ void g64_setting_change(int id, int change) {
     case R_STICK_RANGE:
         port_set_setting(PORT_SET_STICK_RANGE, step_number(port_setting(PORT_SET_STICK_RANGE), change, 5, 50, 100));
         break;
+    case R_SOLO_CAMERA_FOLLOW:
+        port_set_setting(PORT_SET_SOLO_CAMERA_FOLLOW,
+                         step_number(port_setting(PORT_SET_SOLO_CAMERA_FOLLOW), change, 25, 100, 300));
+        break;
     default:
+        if (id >= R_SOLO_EASY_BALL && id <= R_SOLO_RECORD_INPUT) {
+            int which = soloSettings[id - R_SOLO_EASY_BALL];
+            port_set_setting(which, !port_setting(which));
+        }
         break;
     }
 }
@@ -1134,7 +1178,7 @@ void g64_setting_open(int id) {
 
 /* Whether the row is one that g64_setting_change changes. */
 static int setting_owned(int id) {
-    return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_STICK_RANGE);
+    return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_SOLO_RECORD_INPUT);
 }
 
 /* The pack's levels (PAGE_PACK_LEVELS): the page they were opened from, PAGE_MOD or PAGE_LOAD. */
@@ -1173,6 +1217,7 @@ static int parent_of(int page, int *what) {
         case PAGE_PLAY: *what = R_FILE; return PAGE_FILES;
         case PAGE_LOAD: *what = R_LOAD_PAGE; return PAGE_SINGLE;
         case PAGE_AP: *what = R_AP_PAGE; return PAGE_SINGLE;
+        case PAGE_SOLO_OPTIONS: *what = R_OPTIONS_PAGE; return PAGE_SINGLE;
         case PAGE_PACK_LEVELS: *what = packLevelsFrom == PAGE_LOAD ? R_LOAD_PACK : R_MOD_PLAY; return packLevelsFrom;
         default: *what = -1; return PAGE_MAIN;
     }
@@ -1183,6 +1228,7 @@ static int backdrop_of(int page) {
     switch (page) {
         case PAGE_SINGLE:
         case PAGE_AP:
+        case PAGE_SOLO_OPTIONS:
         case PAGE_FILES:
         case PAGE_PLAY:
         case PAGE_LOAD: return 25;     /* Prehistoric 1 */
@@ -1639,6 +1685,7 @@ static int build_once(launcher *L, int adjust) {
             add_row(R_CHEATS, "CHEATS", "", 0);
             add_row(R_LOAD_PAGE, "LOAD PACK", "", packCount > 0 ? 0 : G64_TITLE_OFF);
             add_row(R_AP_PAGE, "ARCHIPELAGO", "", 0);
+            add_row(R_OPTIONS_PAGE, "OPTIONS", "", 0);
             player_panels();
             break;
         }
@@ -1895,14 +1942,19 @@ static int build_once(launcher *L, int adjust) {
         }
         case PAGE_PLAYER:
         case PAGE_CAMERA:
-        case PAGE_ONLINE: {
+        case PAGE_ONLINE:
+        case PAGE_SOLO_OPTIONS: {
             /* The rows that the pause menu's Settings share (g64_settings_rows). */
             G64SettingRow set[G64_SETTING_ROWS];
             int list = L->page == PAGE_PLAYER   ? G64_SETTINGS_TITLE_PLAYER
                        : L->page == PAGE_CAMERA ? G64_SETTINGS_TITLE_CAMERA
-                                                : G64_SETTINGS_TITLE_ONLINE;
+                       : L->page == PAGE_ONLINE ? G64_SETTINGS_TITLE_ONLINE
+                                                : G64_SETTINGS_TITLE_SOLO;
             int n = g64_settings_rows(list, set, G64_SETTING_ROWS);
-            G64TitlePage(L->page == PAGE_PLAYER ? "PLAYER" : L->page == PAGE_CAMERA ? "CAMERA" : "ONLINE");
+            G64TitlePage(L->page == PAGE_PLAYER   ? "PLAYER"
+                         : L->page == PAGE_CAMERA ? "CAMERA"
+                         : L->page == PAGE_ONLINE ? "ONLINE"
+                                                  : "OPTIONS");
             for (i = 0; i < n; i++)
                 add_row(set[i].id, set[i].label, set[i].value, set[i].flags);
             if (L->page == PAGE_PLAYER)
@@ -2015,7 +2067,8 @@ static int build_once(launcher *L, int adjust) {
                                                 "MULTIPLAYER",  "LEVEL EDITOR", "SETTINGS", "MODS", "PLAYER",
                                                 "CAMERA",       "ONLINE",       "EDIT LEVEL", "EDIT PACK",
                                                 "MY LEVELS",    "SAVE FILE",    "LEVEL SELECT", "LOAD PACK",
-                                                "PACK",         "PACK LEVELS",  "ARCHIPELAGO"};
+                                                "PACK",         "PACK LEVELS",  "ARCHIPELAGO",  "OPTIONS"};
+        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_SOLO_OPTIONS + 1, "a name for every page");
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
@@ -2240,8 +2293,11 @@ void g64_launcher_error(const char *text) {
 }
 
 void g64_launcher_solo(void) {
-    G64SoloModels(color_word(G64_MODEL_GLOVE), color_word(G64_MODEL_BALL));
+    /* The game's own glove and ball, unless OPTIONS asks for the player's. */
+    int own = port_setting(PORT_SET_SOLO_MODELS);
+    G64SoloModels(own ? color_word(G64_MODEL_GLOVE) : 0, own ? color_word(G64_MODEL_BALL) : 0);
     G64SoloStart();
+    G64SoloChosis(port_setting(PORT_SET_SOLO_CHOSIS));
     /* An Archipelago run plays its own file 0, which the game makes when it is empty (G64SoloFillSave). The game's
        mode and items go in now: the start screen's end gave the game its memory back. */
     if (soloAp) {
@@ -3083,6 +3139,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_LEVELS_PAGE:
                 case R_PACKS_PAGE:
                 case R_SAVES_PAGE:
+                case R_OPTIONS_PAGE:
                     L.page = what == R_HOST_PAGE       ? PAGE_HOST
                              : what == R_JOIN_PAGE     ? PAGE_JOIN
                              : what == R_SINGLE_PAGE   ? PAGE_SINGLE
@@ -3095,6 +3152,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                              : what == R_LEVELS_PAGE   ? PAGE_LEVELS
                              : what == R_PACKS_PAGE    ? PAGE_PACKS
                              : what == R_SAVES_PAGE    ? PAGE_SAVES
+                             : what == R_OPTIONS_PAGE  ? PAGE_SOLO_OPTIONS
                                                        : PAGE_ONLINE;
                     L.selected = 0;
                     L.optTop = 0;

@@ -17,14 +17,16 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     g64_slot_info info[G64_SLOTS], again[G64_SLOTS];
     uint8_t file[G64_SLOTS_SIZE], before[G64_SLOTS_SIZE];
     g64_progress p;
-    int i, k, n;
+    int i, k, n, on;
     /* The first 4 bytes are the cartridge id half the time: then the slots are read. */
     memset(file, 0, sizeof file);
     memcpy(file, data, size < sizeof file ? size : sizeof file);
     if (size > 0 && (data[0] & 1))
         memcpy(file, cart, 4);
-    n = g64_slots_read(file, size < sizeof file ? size : sizeof file, cart, info);
-    if (n < 1 || n > G64_SLOTS || !info[G64_SLOT_CHOSIS].used)
+    /* The CHOSIS option is on half the time: then file 2 always has a game. */
+    on = size < 2 || (data[1] & 1);
+    n = g64_slots_read(file, size < sizeof file ? size : sizeof file, cart, on, info);
+    if (n < 0 || n > G64_SLOTS || (on && !info[G64_SLOT_CHOSIS].used))
         abort();
     for (i = 0; i < G64_SLOTS; i++) {
         const g64_slot_info *o = &info[i];
@@ -44,7 +46,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     /* A whole file: each slot takes its own progress (no change), then progress from the input's tail. */
     for (i = 0; i < G64_SLOTS; i++) {
         memcpy(before, file, sizeof file);
-        if (info[i].used && i != G64_SLOT_CHOSIS && g64_slots_merge(file, cart, i, &info[i].progress) != 0)
+        if (info[i].used && strcmp(info[i].name, "CHOSIS") != 0 && g64_slots_merge(file, cart, i, &info[i].progress) != 0)
             abort();
         if (memcmp(before, file, sizeof file) != 0)
             abort();
@@ -65,7 +67,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                 abort();
             continue;
         }
-        if (!info[i].used || i == G64_SLOT_CHOSIS)
+        if (!info[i].used || !strcmp(info[i].name, "CHOSIS"))
             abort();
         for (b = 0; b < sizeof file; b++) {
             int mine = (b >= at + 4 && b < at + 12) || b == at + 0x12 || b == at + 0x13 ||
@@ -73,7 +75,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             if (!mine && file[b] != before[b])
                 abort();
         }
-        g64_slots_read(file, sizeof file, cart, again);
+        g64_slots_read(file, sizeof file, cart, on, again);
         if (!again[i].used || (again[i].progress.levels & info[i].progress.levels) != info[i].progress.levels)
             abort();
     }

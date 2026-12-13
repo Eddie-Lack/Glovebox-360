@@ -4,8 +4,9 @@
    CHO, and the file select draws the whole name (G64SlotName).
 
    Solo keeps its save in a file of its own, eeprom-solo.bin in the program's folder (platform.c, load_solo_save).
-   The game writes it as it writes its EEPROM. The second file becomes CHOSIS again at each start, whatever the file
-   holds; the other five files keep their games. Online, the save stays in memory.
+   The game writes it as it writes its EEPROM. CHOSIS is an option (SINGLEPLAYER's OPTIONS, G64SoloChosis), off by
+   default. With it on, an empty second file becomes CHOSIS at each start, and a CHOSIS file is made complete again. A
+   second file with the player's own game is never changed. Online, the save stays in memory.
 
    Solo has no title menu after the start either. When the game would show it again (B on the file select, or a quit
    from the game's pause menu), solo goes back to the start screen (G64SoloBack). */
@@ -28,6 +29,8 @@ extern s16 sfxVol;
 void MusSetMasterVolume(s32 flags, s32 volume);
 
 static s32 soloSave;
+/* SINGLEPLAYER's CHOSIS option (G64SoloChosis). */
+static s32 soloChosis;
 static s32 soloSkip;
 static s32 soloArrived;
 /* The title menu came back after the start (G64SoloBack). */
@@ -131,13 +134,24 @@ void G64SoloCartId(char out[4]) {
     }
 }
 
+void G64SoloChosis(s32 on) {
+    soloChosis = on != 0;
+}
+
+/* The file holds CHOSIS: its 3 letters and every level and garib. */
+static s32 is_chosis(const SaveSlot *s) {
+    return s->name[0] == 'C' && s->name[1] == 'H' && s->name[2] == 'O' && s->levels == ALL_LEVELS &&
+           s->allGaribs == ALL_LEVELS;
+}
+
 void G64SoloModels(unsigned glove, unsigned ball) {
     g64PlayerColor[0][0] = glove & G64_MODEL_MASK;
     g64PlayerColor[0][1] = ball & G64_MODEL_MASK;
 }
 
-/* RunGameInit, after the game has read the save: the second file becomes CHOSIS. The game writes it to disk with
-   the other files at its next save. */
+/* RunGameInit, after the game has read the save: with the CHOSIS option on, an empty second file, or a CHOSIS file,
+   becomes CHOSIS as new. The game writes it to disk with the other files at its next save. A file that the game read
+   as damaged is empty by now (CheckCRC). */
 void G64SoloFillSave(void) {
     SaveSlot *s = &saveSlot[CHOSIS_SLOT];
     s32 i;
@@ -158,6 +172,9 @@ void G64SoloFillSave(void) {
             s->sfxVolume = curSoundFXVol;
             s->musicVolume = curSoundMUSVol;
         }
+        return;
+    }
+    if (!soloChosis || (s->name[0] != blankSlot.name[0] && !is_chosis(s))) {
         return;
     }
     memcpy(s, &blankSlot, sizeof(SaveSlot));
@@ -187,8 +204,7 @@ void G64SoloFillSave(void) {
 /* The name the file select draws for a file. */
 const char *G64SlotName(s32 slot) {
     const SaveSlot *s = &saveSlot[slot];
-    if (soloSave && slot == CHOSIS_SLOT && s->name[0] == 'C' && s->name[1] == 'H' && s->name[2] == 'O' &&
-        s->levels == ALL_LEVELS && s->allGaribs == ALL_LEVELS) {
+    if (soloSave && slot == CHOSIS_SLOT && is_chosis(s)) {
         return "CHOSIS";
     }
     return (const char *)s->name;
