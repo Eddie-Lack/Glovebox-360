@@ -60,6 +60,7 @@ size_t g64_write_move(uint8_t *d, const g64_move *m) {
     put16(d + G64_MOVE_SCALE, m->scale[0]);
     put16(d + G64_MOVE_SCALE + 2, m->scale[1]);
     put16(d + G64_MOVE_SCALE + 4, m->scale[2]);
+    put32(d + G64_MOVE_CLOCK, m->clock);
     return G64_MOVE_SIZE;
 }
 
@@ -103,6 +104,7 @@ int g64_parse_move(const uint8_t *d, size_t len, g64_move *out) {
     }
     m.cheats = get32(d + G64_MOVE_CHEATS);
     m.cheats_open = d[G64_MOVE_CHEATS + 4];
+    m.clock = get32(d + G64_MOVE_CLOCK);
     if ((m.cheats & ~G64_CHEAT_HELD) != 0 || m.cheats_open > 1)
         return -1;
     {

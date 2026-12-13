@@ -213,6 +213,7 @@ typedef struct {
     uint32_t cheats;        /* the session's held cheats at the start */
     int cheats_open;        /* every player may use the cheats, at the start */
     uint16_t scale[3];      /* the session's scale at the start (scale.h) */
+    uint32_t clock;         /* the host's clock at the start: the Non-stop mode's timer counts from it */
 } start_record;
 
 /* The host's "any ball" rule (weemitt's g64players.c). Every game that is built starts with it. */
@@ -248,6 +249,9 @@ static int packNumRetailTex, packNumRetailObj, packRetailFirst;
 /* The boss arenas without their bosses (bossfree.h; weemitt's G64SetBossFree): each level's file in the ROM buffer,
    or size 0. */
 void G64SetBossFree(int level, unsigned rom, unsigned size);
+/* weemitt's g64nonstop.c. */
+void G64SetNonStop(int mode);
+void G64SetNonStopClock(unsigned clock);
 static unsigned bossFreeRom[G64_NUM_LEVELS], bossFreeSize[G64_NUM_LEVELS];
 
 void g64_instances_boss_free(int level, unsigned rom, unsigned size) {
@@ -300,6 +304,10 @@ void g64_instances_start_progress(const g64_progress *p) {
         startProgress = *p;
 }
 
+/* The Non-stop mode for every session from now on (g64_instances_nonstop). */
+static int nonstopRule;
+void g64_instances_nonstop(int mode) { nonstopRule = mode; }
+
 static void first_progress(int level, g64_progress *out) {
     if (startProgressSet)
         *out = startProgress;
@@ -343,6 +351,9 @@ static void build_setup(void *ctx) {
     G64CheatStart(r->cheats, r->cheats_open);
     /* The map scaler: the level file is read at the session's scale. */
     G64SetScale(r->scale[0], r->scale[1], r->scale[2]);
+    /* The Non-stop mode, and the session's frame at the start for its timer. */
+    G64SetNonStop(nonstopRule);
+    G64SetNonStopClock(r->clock);
     port_game_start_level(r->level);
     /* The pack's script starts with the game: its first run is before the first frame. */
     G64LuaStart();
@@ -583,6 +594,7 @@ static int new_instance(g64_ihost *h, int level, int world, unsigned members) {
     in->start.cheats = in->cheats = h->cheats;
     in->start.cheats_open = in->cheats_open = h->cheats_open;
     memcpy(in->start.scale, h->scale, sizeof in->start.scale);
+    in->start.clock = h->clock;
     in->next_key = 0;
     in->sent = h->progress;
     in->game = build(h->boot, &in->start);
@@ -633,6 +645,7 @@ static void send_move(g64_ihost *h, int p) {
     mv.cheats = in->start.cheats;
     mv.cheats_open = (uint8_t)in->start.cheats_open;
     memcpy(mv.scale, in->start.scale, sizeof mv.scale);
+    mv.clock = in->start.clock;
     g64_write_move(d, &mv);
     h->send(h->user, p, d, sizeof d);
 }
@@ -1522,6 +1535,7 @@ static int finish_move(g64_iclient *c) {
     r.cheats = c->mv.cheats;
     r.cheats_open = c->mv.cheats_open;
     memcpy(r.scale, c->mv.scale, sizeof r.scale);
+    r.clock = c->mv.clock;
     c->game = build(c->boot, &r);
     if (!c->game)
         return -1;

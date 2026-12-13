@@ -32,6 +32,7 @@ static uint32_t now_ms(void) {
 #include "bankranges.h"
 #include "bossfree.h"
 #include "canvas.h"
+#include "nonstop.h"
 #include "cheats.h"
 #include "scale.h"
 #include "freecam.h"
@@ -2082,6 +2083,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
        checked that every player has the same pack. */
     g64_instances_pack(-1, 0, 0);
     g64_instances_boss_free(-1, 0, 0);
+    g64_instances_nonstop(0);
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_canvas(netplay_canvas() || canvas_song(), g64_session_seed(session));
@@ -2119,7 +2121,9 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     if (pack.manifest) {
         g64_pack_layout l;
         g64_boss_free arenas;
-        size_t arenasAt;
+        size_t arenasAt, hallAt = 0;
+        uint8_t *hall = NULL;
+        size_t hallSize = 0;
         int i;
         g64_pack_layout_of(&pack, baseRomSize, &l);
         memset(&arenas, 0, sizeof arenas);
@@ -2132,10 +2136,27 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
                 return -1;
             }
         }
+        if (pack.nonstop) {
+            /* nonstop=: the super-wayroom, made from this machine's own ROM, takes level 8's place. No machine sends
+               it: every machine makes the same from the same ROM. */
+            char ierr[200];
+            G64RomBanks *index = rom_index_of(baseRom, baseRomSize, 1, ierr, sizeof ierr);
+            const char *why = index ? g64_nonstop_level(baseRom, baseRomSize, g64_rombanks_bank_has, index, &hall,
+                                                        &hallSize)
+                                    : ierr;
+            g64_rombanks_free(index);
+            if (why) {
+                g64_boss_free_release(&arenas);
+                snprintf(err, errSize, "the super-wayroom couldn't be made: %s", why);
+                return -1;
+            }
+        }
         arenasAt = (l.size + 7) & ~(size_t)7;
+        hallAt = arenas.count ? (arenasAt + arenas.dataSize + 7) & ~(size_t)7 : arenasAt;
         free(packRom);
-        packRom = malloc(arenas.count ? arenasAt + arenas.dataSize : l.size);
+        packRom = malloc(hall ? hallAt + hallSize : arenas.count ? arenasAt + arenas.dataSize : l.size);
         if (!packRom) {
+            free(hall);
             g64_boss_free_release(&arenas);
             snprintf(err, errSize, "out of memory");
             return -1;
@@ -2152,6 +2173,18 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
                         arenas.count);
             l.size = arenasAt + arenas.dataSize;
             g64_boss_free_release(&arenas);
+        }
+        if (hall) {
+            memset(packRom + l.size, 0, hallAt - l.size);
+            memcpy(packRom + hallAt, hall, hallSize);
+            g64_instances_pack(G64_NONSTOP_LEVEL, (unsigned)hallAt, (unsigned)hallSize);
+            g64_instances_nonstop(pack.nonstop);
+            plog_printf("g64coopdx: the level pack plays Non-stop (%s): the super-wayroom of %u bytes takes the place "
+                        "of level %d",
+                        pack.nonstop == G64_PACK_NONSTOP_STRAIGHT ? "straight" : "wayroom", (unsigned)hallSize,
+                        G64_NONSTOP_LEVEL);
+            l.size = hallAt + hallSize;
+            free(hall);
         }
         if (l.texSize) {
             /* The game loads the pack's own banks in the pack's level (weemitt's g64packbanks.c). */
@@ -2182,6 +2215,9 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
         else
             plog_printf("g64coopdx: level pack \"%s\" is a script for the game's own levels", pack.name);
     }
+    /* Non-stop in Single Player: the session runs on this machine alone, and a level change waits 1 frame. */
+    if (localOnly && pack.manifest && pack.nonstop)
+        deadline = 1;
     {
         /* The first game has the players who were in at the start, with their colors. A player who comes later
            has no game at first: the host's move brings it. */
@@ -4770,6 +4806,7 @@ static void game_end(int lobby) {
     soundVolumes[0] = soundVolumes[1] = soundVolumes[2] = -1;
     g64_instances_pack(-1, 0, 0);
     g64_instances_boss_free(-1, 0, 0);
+    g64_instances_nonstop(0);
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_any_ball(0);

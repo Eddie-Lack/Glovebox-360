@@ -80,6 +80,9 @@ void g64_instances_pack(int level, unsigned rom, unsigned size);
  * level's, and is size bytes at offset rom of the ROM buffer. A level below 0 clears every arena. The pack's own level
  * wins over an arena. Every machine of a session must set the same before its first game is built. */
 void g64_instances_boss_free(int level, unsigned rom, unsigned size);
+/* The Non-stop mode for the sessions from now on: 0 (off), or a pack's nonstop= (pack.h). The super-wayroom itself is
+   the pack's level in level 8 (g64_instances_pack). */
+void g64_instances_nonstop(int mode);
 /* The pack's script for every game that is built from now on: size bytes of Lua source at offset rom of the ROM
  * buffer. A size of 0 means no script. Each game runs it at its start, and its on_frame function once a frame
  * (weemitt/src/port/g64lua.c). */

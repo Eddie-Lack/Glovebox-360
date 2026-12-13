@@ -66,6 +66,18 @@ static int manifest_line(const char *line, size_t len, g64_pack *out, unsigned *
         *seen |= 16;
         return 0;
     }
+    if (len > 8 && memcmp(line, "nonstop=", 8) == 0) {
+        if (*seen & 32)
+            return -1;
+        if (len == 15 && memcmp(line + 8, "wayroom", 7) == 0)
+            out->nonstop = G64_PACK_NONSTOP_WAYROOM;
+        else if (len == 16 && memcmp(line + 8, "straight", 8) == 0)
+            out->nonstop = G64_PACK_NONSTOP_STRAIGHT;
+        else
+            return -1;
+        *seen |= 32;
+        return 0;
+    }
     if (len > 6 && memcmp(line, "start=", 6) == 0) {
         if ((*seen & 8) || manifest_number(line + 6, len - 6, &out->start) != 0)
             return -1;
@@ -102,10 +114,14 @@ int g64_pack_parse_manifest(const uint8_t *d, size_t n, g64_pack *out) {
     /* start= is for a pack of a script alone. A pack with its own level starts there. */
     if ((seen & 12) == 12)
         return -1;
+    /* nonstop= makes its own level: a pack with it has none. */
+    if ((seen & 36) == 36)
+        return -1;
     memcpy(out->name, p.name, sizeof out->name);
     out->level = (seen & 4) ? p.level : -1;
     out->start = (seen & 8) ? p.start : -1;
     out->bossesOff = (seen & 16) != 0;
+    out->nonstop = (seen & 32) ? p.nonstop : 0;
     return 0;
 }
 

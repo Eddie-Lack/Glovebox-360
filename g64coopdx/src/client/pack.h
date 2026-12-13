@@ -47,11 +47,16 @@
 /* The most bytes of models.bin: the two banks and the largest header. */
 #define G64_PACK_MODELS_MAX (G64_MODELS_BANKS_MAX + G64_MODELS_HEADER_MAX)
 
+/* The Non-stop mode (docs/non-stop.md): after a boss, back to the super-wayroom or straight to the next world. */
+#define G64_PACK_NONSTOP_WAYROOM 1
+#define G64_PACK_NONSTOP_STRAIGHT 2
+
 typedef struct {
     char name[G64_PACK_NAME + 1];
     int level;
     int start; /* start=: the level a pack of a script alone starts in, or -1 for the host's choice */
     int bossesOff; /* bosses=off: 1 when the boss arenas play without their bosses (canvas.h, g64_boss_free_make) */
+    int nonstop; /* nonstop=: 0, or G64_PACK_NONSTOP_WAYROOM or G64_PACK_NONSTOP_STRAIGHT (nonstop.h) */
     uint8_t id[G64_PACK_ID];
     uint8_t *manifest; /* pack.txt's bytes as they were read, owned by the pack: the id is made from them */
     size_t manifestSize;
