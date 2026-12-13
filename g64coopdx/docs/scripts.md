@@ -50,6 +50,8 @@ The table `game`, and two functions of `math`:
 | Call | What it gives or does |
 | --- | --- |
 | `game.frame()` | the number of frames this game has run |
+| `game.clock()` | the session's clock: the host's frame when this game started, plus the frames it has run. It counts on through moves between levels, and is the same on every machine |
+| `game.clock_stop()` | in Non-stop, the clock at the frame the timer stopped (the last crystal's flight starts), or nothing before that and in other packs |
 | `game.level()` | the level's number, 0 to 47, as `g64pack levels` lists them |
 | `game.has_player(p)` | `true` when player `p` is in this level. Players are numbered 0 to 15, the same on every machine; the host is 0. The window's title and the player list count from 1: player 0 here is player 1 there |
 | `game.pos(p)` | the place of player `p`'s glove: three numbers `x, y, z` |

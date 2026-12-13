@@ -2,7 +2,7 @@
 
 _Back to the [guide](README.md)_
 
-These 21 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
+These 23 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
 
 Host one as any mode: choose it on `PACK` in `HOST GAME`. See _[Game modes](Game-modes.md)_.
 
@@ -26,10 +26,13 @@ Everyone in the game needs the `-mods` download
 | _[Horror](#horror)_ | Atlantis 1 |
 | _[Basketball](#basketball)_ | Space boss 1, and only there |
 | _[Basketball Sim](#basketball-sim)_ | Space boss 1, and only there |
+| _[Non-stop](#non-stop)_ | The super-wayroom |
 
 A mode that starts in Atlantis 1 or Space boss 1 sets `LEVEL` there when you choose it. You can change `LEVEL` after.
 
 The Hunters share one bar on `MODS`, `HUNTER`. Pick the difficulty on its page
+
+The two Non-stop packs share one bar on `MODS`, `NON-STOP`. Pick `AFTER A BOSS` on its page
 
 ## Options
 
@@ -435,6 +438,27 @@ A basket or a last free throw at 0:00 ends the quarter. Nobody passes in
 - New plays: `FOUL`, `FREE THROW`, `MISSED FREE THROW`, `OUT OF BOUNDS`, `END OF Q1`, `HALFTIME`, `END OF Q3`
 - `END OF Q1`, `HALFTIME` and `END OF Q3` stay until the next quarter starts
 - The crowd says "ooh" at a foul and cheers a free throw. A short horn ends each quarter
+
+## Non-stop
+
+The whole game in one run, against the clock
+
+- You start in the super-wayroom: a part for each world, each in its world's look, with a door to each of its levels
+- A walk runs past the parts' doorways, then over a bridge into the crystal cave
+- The doors open as in the game. Bonus doors are there too, but you don't need them
+- The timer starts when you enter Atlantis 1. It's on the screen all the time
+- A level's end takes you straight to the next level's start. No loading screen, no wait. The music crossfades
+- Online, a short white flash covers the jump
+
+| `AFTER A BOSS` | Where a boss's end takes you |
+| --- | --- |
+| `WAYROOM` | Back to the super-wayroom, in front of the next world's door |
+| `NEXT WORLD` | Straight to the next world's level 1 |
+
+After Space's last boss you land on the bridge
+
+- Walk up to the fountain. Glover gives back every crystal, one after another
+- The timer stops the moment the last one starts. The game's ending and credits follow, with your time
 
 ---
 

@@ -949,6 +949,24 @@ each quarter.
 | **BOTS** | How well the bots play: 1 easy, 2 normal, 3 hard (2) |
 | **FOULS** | 1 on, 0 off (1) |
 
+### Non-stop
+
+The whole game in one run, with a timer (docs/non-stop.md). Two packs, one bar on MODS: `NON-STOP`, with `AFTER A
+BOSS` set to `WAYROOM` (the pack Non-stop) or `NEXT WORLD` (the pack Non-stop (Next World)).
+
+- The game starts in the super-wayroom: one level in place of the crystal cave, with a part for each world in that
+  world's look and a door to each of its levels. A walk runs past the parts' doorways and on over a bridge into the
+  crystal cave.
+- The doors open as in the game. The bonus levels' doors are there, and their levels play.
+- The timer starts with Atlantis 1, and shows on the screen as minutes, seconds and hundredths.
+- A level's end leads straight to the next level's start. There's no loading screen, no fade and no wait. The music
+  crossfades.
+- A boss's end leads back to the super-wayroom, in front of the next world's door, or with `NEXT WORLD` straight to
+  the next world's level 1. After Space's last boss, both lead to the bridge.
+- Near the fountain, every crystal flies back, one every 10 frames. The timer stops when the last one starts. The
+  game's ending and credits follow, with the final time.
+- Online, a short white flash covers the wait for the next level. In Single Player's LOAD PACK the wait is one frame.
+
 ## Names, the player list and chat
 
 Type your name under **SETTINGS**, **PLAYER**, **NAME** (or add `--name NAME`). It can have 16 letters, and the program keeps it for
