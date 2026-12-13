@@ -467,11 +467,12 @@ def main():
 
         # 16. Solo's settings are its own. CONTINUE's game in file 3 has one hash with no settings, the same hash with
         #     a standalone weemitt's settings.ini full of cheats (copied as the program's first settings), and another
-        #     with the same cheats in solo's own [solo] section.
-        cheats = "easy_ball=1\nballworld=1\ncamera_follow=3.00\ninfinite_lives=1\ninfinite_health=1\nunlock_all=1\n" \
+        #     with the same cheats in solo's own [solo] section. Ballworld is in weemitt's file only. With solo's
+        #     own Ballworld, CONTINUE does not play file 3.
+        cheats = "easy_ball=1\ncamera_follow=3.00\ninfinite_lives=1\ninfinite_health=1\nunlock_all=1\n" \
                  "level_select=1\npause_cheats=1\n"
         runs = (("no settings", None, None),
-                ("weemitt's cheats", None, "[enhancements]\n[play]\n" + cheats),
+                ("weemitt's cheats", None, "[enhancements]\nballworld=1\n[play]\n" + cheats),
                 ("solo's cheats", "[solo]\n" + "".join("solo_" + line + "\n" for line in cheats.split()), None))
         hashes = []
         for name, mine, weemitt in runs:
