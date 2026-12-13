@@ -137,9 +137,31 @@ jobs:
           name: glover-forge-linux-mods
           path: glover-forge-linux-mods.tar.gz
 
+  apworld:
+    name: The Archipelago world
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Archipelago's requirements build pycairo from source, which needs cairo's headers.
+      - name: Install cairo
+        run: sudo apt-get update && sudo apt-get install -y libcairo2-dev pkg-config
+      - name: Test the world and build glover_pc.apworld
+        run: make apworld
+      - name: Pack it with its template yaml
+        run: |
+          mkdir -p ../glover-pc-apworld
+          cp build/glover_pc.apworld "archipelago/Glover PC.yaml" ../glover-pc-apworld/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glover-pc-apworld
+          path: glover-pc-apworld
+
   release:
     name: Publish a pre-release
-    needs: [windows, linux]
+    needs: [windows, linux, apworld]
     if: github.event_name == 'workflow_dispatch' && inputs.version != ''
     runs-on: ubuntu-latest
     permissions:
@@ -167,4 +189,5 @@ jobs:
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" \
             --prerelease --notes-file "$NOTES" \
             glover-forge-windows.zip glover-forge-linux/glover-forge-linux.tar.gz \
-            glover-forge-windows-mods.zip glover-forge-linux-mods/glover-forge-linux-mods.tar.gz
+            glover-forge-windows-mods.zip glover-forge-linux-mods/glover-forge-linux-mods.tar.gz \
+            glover-pc-apworld/glover_pc.apworld "glover-pc-apworld/Glover PC.yaml"

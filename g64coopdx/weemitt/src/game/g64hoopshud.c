@@ -334,20 +334,52 @@ static void arrow(f32 x, f32 y, f32 h, s32 dir) {
     }
 }
 
+/* The number of power-ups the team holds. */
+static s32 pip_count(const G64HudMatch *m, s32 team) {
+    s32 i, n = 0;
+    for (i = 0; i < 5; i++)
+        n += m->power[team][i] >= 1 && m->power[team][i] <= 5;
+    return n;
+}
+
 /* The power-ups as round marks in the power's color with a white ring, from x to the right (dir 1) or to the left
-   (dir -1). y is their top. */
-static void pips(const G64HudMatch *m, s32 team, f32 x, f32 y, f32 size, s32 dir) {
-    s32 i;
-    for (i = 0; i < 4; i++) {
+   (dir -1). y is their top. Five marks (5v5) are smaller: together they take the width of four. room is the width
+   they may take beside the team's name (0: no limit). Five marks that do not fit shrink a little, or go on two rows:
+   three, then two. */
+static void pips(const G64HudMatch *m, s32 team, f32 x, f32 y, f32 size, s32 dir, f32 room) {
+    s32 i, k = 0, per = 5, n = pip_count(m, team);
+    f32 gap = 1.5f, down = 0;
+    if (n == 5) {
+        y += size * 0.1f;
+        size *= 0.8f;
+        gap = 1.0f;
+        if (room > 0 && 5 * size + 4 * gap > room) {
+            f32 f = room / (5 * size + 4 * gap);
+            if (f >= 0.75f) {
+                size *= f;
+                gap *= f;
+            } else {
+                f32 mid = y + size / 2;
+                gap = 0.8f;
+                size = (room - 2 * gap) / 3;
+                size = size < 2.5f ? 2.5f : size > 4.0f ? 4.0f : size;
+                per = 3;
+                down = size + 0.6f;
+                y = mid - (2 * size + 0.6f) / 2;
+            }
+        }
+    }
+    for (i = 0; i < 5; i++) {
         s32 p = m->power[team][i];
-        f32 a = dir > 0 ? x : x - size;
+        f32 at = x + dir * (k % per) * (size + gap), top = y + (k / per) * down;
+        f32 a = dir > 0 ? at : at - size;
         if (p < 1 || p > 5)
             continue;
+        k++;
         color(0xFFFFFF, 240);
-        round_rect(a, y, a + size, y + size, size / 2);
+        round_rect(a, top, a + size, top + size, size / 2);
         color(m->powerColor[p], 255);
-        round_rect(a + 0.75f, y + 0.75f, a + size - 0.75f, y + size - 0.75f, size / 2 - 0.75f);
-        x += dir * (size + 1.5f);
+        round_rect(a + 0.75f, top + 0.75f, a + size - 0.75f, top + size - 0.75f, size / 2 - 0.75f);
     }
 }
 
@@ -497,7 +529,7 @@ static void corner(const G64HudMatch *m) {
         grad(C_X + 1, ry, C_X + 48, ry + C_ROW - 1, c, mix(c, 0x000000, 55), 255, 5);
         color(0x000000, 110);
         rect(C_X + 48, ry, C_X + 70, ry + C_ROW - 1);
-        pips(m, t, C_X + 46, ry + 1.5f, 5.0f, -1);
+        pips(m, t, C_X + 46, ry + 1.5f, 5.0f, -1, 46 - (5 + width(teamName[t], 1, 0.5f) + 3));
     }
     /* The right column: a thin line, then the shot clock's badge. */
     color(0x3A4458, 255);
@@ -577,7 +609,7 @@ static void bar(const G64HudMatch *m) {
             slant(232, B_Y + 0.75f, 320, y1, -6);
         color(0x000000, 110);
         rect(t ? 234 : 62, B_Y + 2, t ? 258 : 86, y1 - 1.5f);
-        pips(m, t, t ? 262 : 58, B_Y + 3.5f, 5.0f, t ? 1 : -1);
+        pips(m, t, t ? 262 : 58, B_Y + 3.5f, 5.0f, t ? 1 : -1, 0);
     }
     G64HudSide(0);
     if (shot_shown(m)) {
@@ -632,7 +664,7 @@ static void arcade(const G64HudMatch *m) {
         round_rect(x0, 5, x1, 31, 5);
         color(0x000000, 70);
         round_rect(x0 + 3, 14, x1 - 3, 28, 3);
-        pips(m, t, t ? x1 - 4 : x0 + 4, 6.5f, 5.0f, t ? -1 : 1);
+        pips(m, t, t ? x1 - 4 : x0 + 4, 6.5f, 5.0f, t ? -1 : 1, 0);
         if (m->holder == t) {
             color(0xFFFFFF, 240);
             round_rect(x0 + 6, 34, x1 - 6, 37, 1.5f);
@@ -649,7 +681,13 @@ static void arcade(const G64HudMatch *m) {
     gDPPipeSync(glistp++);
     for (t = 0; t < 2; t++) {
         f32 mid = t ? 280 : 40, sc = 0.75f * pop(m, t);
-        text(mid, 6.5f, 0xFFFFFF, 252, 1, 0.5f, teamName[t], 1, t ? 1 : -1, 0);
+        f32 nameX = mid;
+        if (pip_count(m, t) == 5) {
+            /* Five marks take 24 from the plate's edge: the name moves past them. */
+            f32 half = width(teamName[t], 1, 0.5f) / 2;
+            nameX = t ? (nameX < 279 - half ? nameX : 279 - half) : (nameX > 41 + half ? nameX : 41 + half);
+        }
+        text(nameX, 6.5f, 0xFFFFFF, 252, 1, 0.5f, teamName[t], 1, t ? 1 : -1, 0);
         bonus(m, t, mid, 38.5f, 1, t ? 1 : -1);
         num_text(s + 20, m->score[t]);
         digits(mid, 21 - 7.0f * sc, 0, sc, s + 20, 1, t ? 1 : -1, 1, 52.0f);
@@ -692,7 +730,7 @@ static void retro(const G64HudMatch *m) {
         f32 ry = y0 + 4.5f + t * 12;
         color(slab(m, t), 255);
         rect(x0 + 5, ry + 1, x0 + 11, ry + 8);
-        pips(m, t, x0 + 46, ry + 2, 5.0f, -1);
+        pips(m, t, x0 + 46, ry + 2, 5.0f, -1, 46 - (14 + width(teamName[t], 1, 0.5f) + 3));
         if (m->style && m->bonus[t]) {
             /* The sim's BONUS beside the box, on a plate of its own. */
             color(0x202028, 235);

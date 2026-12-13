@@ -22,8 +22,12 @@
  *   6. A Basketball Sim game, then the arcade game in the same session: the script stops the match and starts it with
  *      the arcade's call. The arcade game has the arcade's rules: the sim's state is all 0, no sim event or phase,
  *      the arcade's clocks, and power-ups.
- *   In runs 1, 2, 4, 5 and 6 no machine is told of a desync, every hash check of the host matches, frames were run again, and
- *   the mode's part of the hash is set on every machine.
+ *   7. Basketball in 5 on 5: player 0 alone with 9 bots (BLUE's fifth among them), two late joiners who take bots'
+ *      places, a player who leaves, and a whole game of 3 minutes. While a team holds the ball its entities stand
+ *      apart.
+ *   8. Basketball Sim in 5 on 5, the same way, with quarters of 1 minute: the plays, fouls, free throws and inbounds.
+ *   In runs 1, 2 and 4 to 8 no machine is told of a desync, every hash check of the host matches, frames were run
+ *   again, and the mode's part of the hash is set on every machine.
  *   In every run the machines draw views as the window program does, each its own way: machine 0 after every frame,
  *   machine 1 after every third frame, machine 2 never. Each view takes an arena in turn (none, the whole arena, the
  *   arena without its crowd), at another pace on each machine, and another arena is set before each machine's step.
@@ -89,10 +93,13 @@ enum { ST_FGA = 0, ST_FGM = BANDS, ST_FTA = 2 * BANDS, ST_FTM, ST_OREB, ST_DREB,
        ST_RELEASE, ST_DRAWN, ST_COUNT };
 int G64HoopsTestStat(int team, int k);
 void G64HoopsTestBench(int on);
-/* The ball's states, and the module's entities: players 0 to 15, then each team's 4 bots. */
+/* The ball's states, and the module's entities: players 0 to 15, then each team's 4 bots, then each team's fifth bot
+   (5 on 5). */
 enum { HELD, FLIGHT, LOOSE, DEAD };
 #define BOT0 16
 #define BOTS_TEAM 4
+#define FIFTH0 24
+#define ENTS 26
 #define STALL 120
 
 #define PLAYERS 3
@@ -311,7 +318,7 @@ static void watch(void) {
         float ex, ez;
         kind = G64HoopsTestBall(&holder, &x, &y, &z);
         printf("T %u %08x %d %d %a %a %a", now, G64HoopsHash(), kind, holder, x, y, z);
-        for (k = 0; k < 24; k++)
+        for (k = 0; k < ENTS; k++)
             if ((kind = G64HoopsTestEntity(k, &t, &ex, &ez)) != 0)
                 printf(" %d:%d:%d:%a:%a", k, kind, t, ex, ez);
         printf("\n");
@@ -577,6 +584,7 @@ static int bots(int team) {
     float x, z;
     for (k = BOT0 + team * BOTS_TEAM; k < BOT0 + (team + 1) * BOTS_TEAM; k++)
         n += G64HoopsTestEntity(k, &t, &x, &z) == 2;
+    n += G64HoopsTestEntity(FIFTH0 + team, &t, &x, &z) == 2;
     return n;
 }
 
@@ -1027,10 +1035,198 @@ static void sim_then_arcade(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
-/* hoops ROM stats SEED [BOTS [MINUTES]]: one game of the Basketball Sim pack with bots alone (the match leaves the
-   player out), on one machine with no views, from session seed SEED. It prints each team's counts for tuning and checks
-   nothing. make hoops doesn't run it. */
-static void stats_game(Engine *e, const void *boot, unsigned s, int diff, int minutes) {
+/* Runs 7 and 8: 5 on 5 in each pack. The test's lines set TEAM SIZE to 5, and the game's length to 3 minutes (the
+   arcade) or the quarter's to 1 minute (the sim). Player 0 starts alone and plays: the match has 9 bots, BLUE's fifth
+   bot among them. Player 1 joins and takes a bot's place on BLUE; player 2 joins and takes one on RED. Player 1
+   leaves, and BLUE has 5 bots again. The game goes to its end. While a team holds the ball, its entities stand apart:
+   the mean of the nearest two teammates' distance is measured. In the arcade the host then sets TEAM SIZE 3 for one
+   game of 1 minute, and 5 again: no fifth bot stays in 3 on 3, and BLUE's comes back. */
+static const char fiveLines[] =
+    "local fiveSwitch = %d\n"
+    "local fiveOption = game.option\n"
+    "game.option = function(i, ...)\n"
+    "  if i == 1 then return (fiveSwitch == 1 and testOver == 1) and 3 or 5 end\n"
+    "  if i == 0 then return (fiveSwitch == 1 and testOver >= 1) and 1 or %d end\n"
+    "  return fiveOption(i, ...)\n"
+    "end\n";
+
+/* The entities of team in machine 0's game. */
+static int team_count(int team) {
+    int k, n = 0, t;
+    float x, z;
+    for (k = 0; k < ENTS; k++)
+        n += G64HoopsTestEntity(k, &t, &x, &z) != 0 && t == team;
+    return n;
+}
+
+/* While a team holds the ball: the distance of its nearest two entities, summed, and the frames counted. */
+static double spaceSum;
+static int spaceFrames;
+
+static void spacing(void) {
+    int holder, a, b, ta, tb, team;
+    float x, y, z, ax, az, bx, bz, best = 1e9f;
+    if (G64HoopsTestBall(&holder, &x, &y, &z) != HELD || holder < 0 || G64HoopsPhase() != 2 ||
+        !G64HoopsTestEntity(holder, &team, &x, &z))
+        return;
+    for (a = 0; a < ENTS; a++) {
+        if (!G64HoopsTestEntity(a, &ta, &ax, &az) || ta != team)
+            continue;
+        for (b = a + 1; b < ENTS; b++) {
+            float d;
+            if (!G64HoopsTestEntity(b, &tb, &bx, &bz) || tb != team)
+                continue;
+            d = sqrtf((ax - bx) * (ax - bx) + (az - bz) * (az - bz));
+            if (d < best)
+                best = d;
+        }
+    }
+    spaceSum += best;
+    spaceFrames++;
+}
+
+static void five_game(Engine *e, const void *boot, int sim) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const char *name = sim ? "5 on 5 in the sim" : "5 on 5 in the arcade";
+    char text[600], lines[2400];
+    int frames, k, t, red, blue, fifths, c[COUNTS];
+    float x, z;
+    playing = 1;
+    bossesOff = 1;
+    startLevel = CANVAS;
+    looseMax = looseNow = 0;
+    spaceSum = 0;
+    spaceFrames = 0;
+    snprintf(lines, sizeof lines, "%s", sim ? simLines : testLines);
+    snprintf(lines + strlen(lines), sizeof lines - strlen(lines), fiveLines, !sim, sim ? 1 : 3);
+    if (!start(e, boot, PLAYERS, 1u, sim ? simScript : script, lines))
+        return;
+    run(100);
+    in_game(0);
+    fifths = G64HoopsTestEntity(FIFTH0 + 1, &t, &x, &z) == 2 && t == 1;
+    snprintf(text, sizeof text,
+             "%s: player 0 alone is on team %d; RED has %d bots and BLUE %d, BLUE's fifth bot among them %d; %d and %d "
+             "a team; the style is %d",
+             name, G64HoopsTeam(0), bots(0), bots(1), fifths, team_count(0), team_count(1), G64HoopsStyle());
+    check(G64HoopsTeam(0) == 0 && bots(0) == 4 && bots(1) == 5 && fifths == 1 && team_count(0) == 5 &&
+              team_count(1) == 5 && G64HoopsStyle() == sim,
+          text);
+    for (frames = 0; frames < 800; frames += 10) {
+        run(10);
+        spacing();
+    }
+    /* Player 1 joins: BLUE has no player, so player 1 takes one of its bots' places. */
+    join(e, boot, 1, 1u);
+    for (frames = 0; frames < 600 && !(in_game(0) && G64HoopsTeam(1) >= 0); frames += 10)
+        run(10);
+    run(40);
+    in_game(0);
+    snprintf(text, sizeof text, "%s: player 1 joins on team %d after %d frames: RED has %d bots and BLUE %d; %d and %d "
+             "a team", name, G64HoopsTeam(1), frames, bots(0), bots(1), team_count(0), team_count(1));
+    check(G64HoopsTeam(1) == 1 && bots(0) == 4 && bots(1) == 4 && team_count(0) == 5 && team_count(1) == 5, text);
+    for (frames = 0; frames < 600; frames += 10) {
+        run(10);
+        spacing();
+    }
+    /* Player 2 joins: the teams have one player each, so player 2 goes to RED in a bot's place. */
+    join(e, boot, 2, 1u);
+    for (frames = 0; frames < 600 && !(in_game(0) && G64HoopsTeam(2) >= 0); frames += 10)
+        run(10);
+    run(40);
+    in_game(0);
+    snprintf(text, sizeof text, "%s: player 2 joins on team %d after %d frames: RED has %d bots and BLUE %d", name,
+             G64HoopsTeam(2), frames, bots(0), bots(1));
+    check(G64HoopsTeam(2) == 0 && bots(0) == 3 && bots(1) == 4, text);
+    for (frames = 0; frames < 600; frames += 10) {
+        run(10);
+        spacing();
+    }
+    /* Player 1 leaves: BLUE fills up to 5 bots again. */
+    g64_ihost_drop(host, 1);
+    g64_iclient_free(player[1]);
+    player[1] = NULL;
+    for (frames = 0; frames < 400 && !(in_game(0) && bots(1) == 5); frames++)
+        run(1);
+    in_game(0);
+    red = team_count(0);
+    blue = team_count(1);
+    snprintf(text, sizeof text, "%s: player 1 leaves: after %d frames BLUE has %d bots; %d and %d a team", name, frames,
+             bots(1), red, blue);
+    check(bots(1) == 5 && G64HoopsTeam(1) == -1 && red == 5 && blue == 5, text);
+    for (frames = 0; frames < 20000 && !(in_game(0) && G64LuaGlobal("testOver") >= 1); frames += 10) {
+        run(10);
+        spacing();
+    }
+    run(10);
+    in_game(0);
+    for (k = 0; k < COUNTS; k++)
+        c[k] = G64HoopsTestCount(k);
+    snprintf(text, sizeof text,
+             "%s goes to its end after %d more frames: RED %d, BLUE %d; %d shots, %d makes, %d passes, %d steals, %d "
+             "changes of hands; a loose ball lay at most %d; board [%s] [%s]",
+             name, frames, G64HoopsScore(0), G64HoopsScore(1), c[SHOTS], c[MAKES], c[PASSES], c[STEALS], c[CHANGES],
+             looseMax, G64HideBoardLine(0), G64HideBoardLine(1));
+    check(G64LuaGlobal("testOver") >= 1 && G64HoopsScore(0) > 0 && G64HoopsScore(1) > 0 && c[SHOTS] >= 10 &&
+              c[MAKES] > 0 && c[PASSES] > 0 && c[CHANGES] >= 6 && looseMax <= STALL &&
+              strncmp(G64HideBoardLine(0), "RED ", 4) == 0 && strstr(G64HideBoardLine(1), " WINS") != NULL,
+          text);
+    snprintf(text, sizeof text, "%s: with the ball, a team's nearest two stood %.1f apart on average, over %d checks",
+             name, spaceFrames ? spaceSum / spaceFrames : 0.0, spaceFrames);
+    check(spaceFrames >= 100 && spaceSum / spaceFrames >= 30.0, text);
+    if (sim) {
+        int plays = G64HoopsTestCount(SIM_PNR) + G64HoopsTestCount(SIM_GIVEGO) + G64HoopsTestCount(SIM_POST) +
+                    G64HoopsTestCount(SIM_ISO);
+        snprintf(text, sizeof text,
+                 "%s: periods %.0f, the shot clock showed at most %d; %d plays (%d pick and roll, %d give and go, %d "
+                 "post up, %d isolation), %d helps; out of bounds %d, fouls %d, free throws %d (%d made), inbounds %d",
+                 name, G64LuaGlobal("testMaxPeriod"), G64HoopsTestCount(SIM_SHOT_MAX), plays,
+                 G64HoopsTestCount(SIM_PNR), G64HoopsTestCount(SIM_GIVEGO), G64HoopsTestCount(SIM_POST), G64HoopsTestCount(SIM_ISO),
+                 G64HoopsTestCount(SIM_HELPS), G64HoopsTestCount(SIM_OUT), G64HoopsTestCount(SIM_FOULS),
+                 G64HoopsTestCount(SIM_FTS), G64HoopsTestCount(SIM_FT_MADE), G64HoopsTestCount(SIM_INBOUNDS));
+        check(G64LuaGlobal("testMaxPeriod") >= 4 && G64HoopsTestCount(SIM_SHOT_MAX) <= 400 && plays >= 4 &&
+                  G64HoopsTestCount(SIM_PNR) >= 1 && G64HoopsTestCount(SIM_FOULS) >= 1 &&
+                  G64HoopsTestCount(SIM_FTS) >= 1 && G64HoopsTestCount(SIM_INBOUNDS) > 0,
+              text);
+    } else {
+        int sizeAt = -1, sawFifth = 0, red3 = -1, blue3 = -1;
+        /* The next game is 3 on 3. */
+        for (frames = 0; frames < 3000 && !(in_game(0) && G64HoopsPhase() == 2); frames += 10)
+            run(10);
+        for (frames = 0; frames < 4000 && !(in_game(0) && G64LuaGlobal("testOver") >= 2); frames += 10) {
+            run(10);
+            in_game(0);
+            sawFifth |= G64HoopsTestEntity(FIFTH0, &t, &x, &z) != 0 || G64HoopsTestEntity(FIFTH0 + 1, &t, &x, &z) != 0;
+            if (red3 < 0) {
+                red3 = bots(0);
+                blue3 = bots(1);
+                sizeAt = team_count(1);
+            }
+        }
+        snprintf(text, sizeof text, "%s: the host sets TEAM SIZE 3: RED has %d bots and BLUE %d (%d a team), a fifth "
+                 "bot seen %d; the game ends after %d frames", name, red3, blue3, sizeAt, sawFifth, frames);
+        check(red3 == 1 && blue3 == 3 && sizeAt == 3 && !sawFifth && G64LuaGlobal("testOver") >= 2, text);
+        /* Then 5 on 5 again. */
+        for (frames = 0; frames < 3000 && !(in_game(0) && G64HoopsPhase() == 2); frames += 10)
+            run(10);
+        run(40);
+        in_game(0);
+        fifths = G64HoopsTestEntity(FIFTH0 + 1, &t, &x, &z) == 2 && t == 1;
+        snprintf(text, sizeof text, "%s: TEAM SIZE 5 again: RED has %d bots and BLUE %d, BLUE's fifth %d", name,
+                 bots(0), bots(1), fifths);
+        check(bots(0) == 3 && bots(1) == 5 && fifths == 1, text);
+    }
+    hashed(name, CANVAS, 1);
+    clean(name);
+    playing = 0;
+    stop(e, rom, romSize);
+}
+
+/* hoops ROM stats SEED [BOTS [MINUTES [SIZE [arcade]]]]: one game of the Basketball Sim pack (or with arcade, of the
+   Basketball pack) with bots alone (the match leaves the player out), on one machine with no views, from session seed
+   SEED. SIZE is the team size (3 unless given). It prints each team's counts for tuning and checks nothing. make hoops
+   doesn't run it. */
+static void stats_game(Engine *e, const void *boot, unsigned s, int diff, int minutes, int size, int arcade) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
     char lines[1200];
@@ -1046,6 +1242,7 @@ static void stats_game(Engine *e, const void *boot, unsigned s, int diff, int mi
              "local testOption = game.option\n"
              "game.option = function(i, ...)\n"
              "  if i == 0 then return %d end\n"
+             "  if i == 1 then return %d end\n"
              "  if i == 2 then return %d end\n"
              "  return testOption(i, ...)\n"
              "end\n"
@@ -1056,15 +1253,15 @@ static void stats_game(Engine *e, const void *boot, unsigned s, int diff, int mi
              "  if k == 9 and at ~= testLastAt then testOver = testOver + 1 end\n"
              "  if k ~= 0 then testLastAt = at end\n"
              "end\n",
-             minutes, diff);
+             minutes, size, diff);
     benched = 1;
-    if (!start(e, boot, 1, 1u, simScript, lines))
+    if (!start(e, boot, 1, 1u, arcade ? script : simScript, lines))
         return;
     for (frames = 0; frames < 60000 && !(in_game(0) && G64LuaGlobal("testOver") >= 1); frames += 20)
         run(20);
     in_game(0);
-    printf("seed %08x bots %d minutes %d frames %d periods %d score %d %d\n", s, diff, minutes, frames,
-           G64HoopsPeriod(), G64HoopsScore(0), G64HoopsScore(1));
+    printf("seed %08x %s size %d bots %d minutes %d frames %d periods %d score %d %d\n", s, arcade ? "arcade" : "sim",
+           size, diff, minutes, frames, G64HoopsPeriod(), G64HoopsScore(0), G64HoopsScore(1));
     for (t = 0; t < 2; t++) {
         printf("team %d pts %d", t, G64HoopsScore(t));
         for (k = 0; k < BANDS; k++)
@@ -1115,7 +1312,8 @@ int main(int argc, char **argv) {
     viewState = malloc(engine_state_size(e));
     if (argc > 3 && strcmp(argv[2], "stats") == 0) {
         stats_game(e, boot, (unsigned)strtoul(argv[3], NULL, 0), argc > 4 ? atoi(argv[4]) : 2,
-                   argc > 5 ? atoi(argv[5]) : 2);
+                   argc > 5 ? atoi(argv[5]) : 2, argc > 6 ? atoi(argv[6]) : 3,
+                   argc > 7 && strcmp(argv[7], "arcade") == 0);
         free(boot);
         free(viewState);
         engine_free(e);
@@ -1134,6 +1332,10 @@ int main(int argc, char **argv) {
         sim_game(e, boot);
     if (argc <= 2 || atoi(argv[2]) == 6)
         sim_then_arcade(e, boot);
+    if (argc <= 2 || atoi(argv[2]) == 7)
+        five_game(e, boot, 0);
+    if (argc <= 2 || atoi(argv[2]) == 8)
+        five_game(e, boot, 1);
     printf("%s the basketball pack plays its match and keeps the game the same on every machine\n",
            failed ? "FAIL" : "ok  ");
     free(boot);

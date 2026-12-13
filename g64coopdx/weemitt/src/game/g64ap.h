@@ -10,6 +10,7 @@
 #define G64AP_H
 
 struct Garib;
+struct Puzzle;
 
 #define G64AP_WORLDS 6
 #define G64AP_BITS 30           /* 5 level bits for each world: 3 levels, the boss and the bonus */
@@ -40,10 +41,37 @@ typedef struct G64ApEvent {
     s32 value;
 } G64ApEvent;
 
+/* Moves that may be items (Move options). */
+#define G64AP_MOVE_JUMP 0
+#define G64AP_MOVE_DOUBLE_JUMP 1
+#define G64AP_MOVE_CARTWHEEL 2
+#define G64AP_MOVE_CRAWL 3
+#define G64AP_MOVE_FIST_SLAM 4
+#define G64AP_MOVE_CLIMB 5
+#define G64AP_MOVE_PUSH 6
+#define G64AP_MOVE_THROW 7
+#define G64AP_MOVE_BOUNCE 8
+#define G64AP_MOVE_SLAP 9
+#define G64AP_MOVE_ROLL 10
+#define G64AP_MOVE_CATCH 11
+#define G64AP_MOVES 12
+
+/* In-level items (Level Gates): a puzzle near a level's end that waits for its item. */
+#define G64AP_GATES 17
+
 typedef struct G64ApMode {
     s32 doorKeys;       /* the wayroom's doors open with keys */
     s32 garibsanity;    /* single garibs are locations */
     s32 crystalsNeeded; /* 1 to 7 */
+    s32 levelGates;     /* in-level items hold their puzzles back */
+    u32 moves;          /* bit m (G64AP_MOVE_): the move is an item, and missing until it arrives */
+    s32 ballForms;      /* the ball's forms are items: R's cycle skips a form not held */
+    s32 powerBall;      /* with ballForms: the Power Ball follows the Crystal Ball once it is held */
+    /* Entrances. 0 keeps the game's own. portalTo[p]: 1 + the world (0 Atlantis to 5 Space) behind hub portal p.
+       slotTo[b]: 1 + the level bit whose level the entrance at level bit b leads to. The entrance at a bit is the
+       wayroom's door for it, and the end of the level before it in its world. */
+    s8 portalTo[G64AP_WORLDS];
+    s8 slotTo[G64AP_BITS];
 } G64ApMode;
 
 typedef struct G64ApItems {
@@ -51,6 +79,9 @@ typedef struct G64ApItems {
     u32 doorKeys;  /* bit w * 3 + n: n is 0 for level 2's door, 1 for level 3's, 2 for the boss's */
     s32 crystals;
     s32 locateSpell;
+    u32 gates;     /* bit g for in-level item g (g64ap.c's gate table) */
+    u32 moves;     /* bit m for move m (G64AP_MOVE_) */
+    u32 balls;     /* bit f for ball form f (the game's BallMode): Bowling 1, Power 2, Bearing 3, Crystal 6 */
 } G64ApItems;
 
 /* The mode, and the items held. G64ApSetMode with NULL turns the mode off and empties the queues. */
@@ -70,6 +101,34 @@ void G64ApLevelLoaded(void);
 s32 G64ApPortalShut(s32 exitType);
 s32 G64ApDoorOpen(s32 tag, s32 gameOpens);
 s32 G64ApSpell(void);
+/* Moves: 1 when the mode holds back the hand's action (enum HandAction) or the double jump. */
+s32 G64ApMoveBlocks(s32 action);
+s32 G64ApDoubleJumpBlocked(void);
+/* R's next ball form for the ball's form, as a pick-up number, or -1 for the Rubber Ball. With the mode or its ball
+   forms off, the game's own table. */
+s32 G64ApNextBall(s32 form);
+void G64ApBallCycle(s32 *out);
+/* Entrances: after the game picks the level an exit leads to, the mode may change it (CheckForExits). */
+void G64ApAfterExit(s32 type, s32 fromLevel, s32 fromWorld);
+s32 G64ApBonusOpen(s32 world, s32 *open);
+s32 G64ApSlotLevel(s32 bit);
+s32 G64ApEntranceSlot(void);
+s32 G64ApWorld(void);
+/* The level file's puzzle number of a puzzle, counted from the first in the game's list, or -1. */
+s32 G64ApPuzzleNumber(struct Puzzle *puzzle);
+/* RunPuzzle, when a puzzle's conditions hold: 1 when an in-level item holds it back. The game then runs it when the
+   item arrives in this level. */
+s32 G64ApGateHolds(struct Puzzle *puzzle);
+/* For tests: the gate of a level (its item number, or -1), its puzzle, and whether it waits to run now. */
+s32 G64ApGateOf(s32 level, s32 *puzzle);
+s32 G64ApGatePending(void);
+s32 G64ApGaribsPastGate(u32 *past, s32 words);
+s32 G64ApTestMeetGate(void);
+f32 G64ApGateSum(void);
+/* The run's start: 1 keeps the castle intro, 1 keeps Mr Tip's first tip. */
+void G64ApSetStart(s32 keepIntro, s32 keepTip);
+s32 G64ApSkipCameo(s32 tag);
+s32 G64ApSkipFirstTip(void);
 void G64ApGaribTaken(struct Garib *garib);
 void G64ApEnemyGarib(struct Garib *garib, s32 enemy);
 void G64ApLifeLost(void);
@@ -83,9 +142,13 @@ u32 G64ApExitTypes(void);
 s32 G64ApGaribNumber(struct Garib *garib);
 s32 G64ApExitPlace(s32 exitType, f32 *x, f32 *y, f32 *z);
 s32 G64ApDoorSunk(s32 tag);
+s32 G64ApCameoActive(void);
+s32 G64ApReadingTip(void);
+s32 G64ApEasyBall(void);
 s32 G64ApLives(void);
 s32 G64ApHubTarget(void);
 s32 G64ApLevel(void);
 s32 G64ApNumberAll(u32 *seen, s32 words);
+s32 G64ApDescribe(char *out, s32 size);
 
 #endif

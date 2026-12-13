@@ -18,6 +18,18 @@ The owner chose these on 2026-12-12:
 - **Game name:** `Glover PC`. Archipelago cannot install two worlds with the same name, and the other world may use
   the plain name.
 
+Later, the owner chose these:
+
+- **Door keys** are named after the level they open, such as "Carnival 3" or "Fear Boss".
+- **In-level items** ("Level Gates", on by default): all 17 below, named such as "Fear 1 Drawbridge" and "Carnival 1
+  Rocket". A single garib needs its level's gate item only where a test shows it lies past the gate.
+- **Difficulty:** always Normal, with the easy difficulty's stick direction on the ball.
+- **The start:** a new run skips the castle intro and Mr Tip's first tip. Two settings keep them.
+- **Item notices:** the game shows an arriving item's name and its sender's name, for a few seconds. This is an
+  exception to the rule that UI text is labels only.
+- **The password** is not kept.
+- **Each pre-release** carries `glover_pc.apworld` and a template yaml.
+
 ## Terms
 
 - **Location** (or **check**): a place or event in the game that holds an item, such as a level's exit.
@@ -113,7 +125,8 @@ The APWorld holds each level's count (`GARIB_COUNTS` in `data.py`): 1,496 garibs
 
 Options add more:
 
-- **Door keys**: 18 progression items, one for each world's level 2, level 3 and boss door. Each opens its door in the
+- **Door keys**: 18 progression items, one for each world's level 2, level 3 and boss door. Each is named after its
+  level, such as "Carnival 3" or "Fear Boss" (the owner's choice). Each opens its door in the
   wayroom. Without the option, the doors open in the game's order.
 - **Traps**: potions that act on arrival, such as the frog or the stun. A trap item is applied at a safe frame.
 
@@ -127,6 +140,15 @@ crystals (test).
 - A world's levels need its key. Without door keys, the game's order needs nothing more: level 1 opens the way to
   level 2, and so on.
 - With door keys, a door needs its key.
+- With Level Gates, a level's end and its every-garib location need the level's in-level item. The game sets the
+  every-garib record on the level's end screen, so it needs the end. A single garib needs the item only when the
+  distance test puts it past the gate (`GATE_GARIBS` in `data.py`). Without door keys, the game opens a level's door
+  once the level before it is done: a door then needs the in-level items of the levels before it, and the boss and
+  bonus doors need all three.
+- The starting world's level 1 in-level item comes at the start with its key. Without it, no check would be open at
+  the start.
+- Door keys and Level Gates together need Garibsanity: 47 of the 54 items would open the way, and no fill fits
+  them. The world refuses that yaml.
 - A level's garib location needs the level. The potions a level needs lie in the level, so the logic adds nothing.
 - A bonus level needs its world's 3 garib locations. It needs Normal difficulty. The mode plays on Normal.
 - The goal needs as many crystals as "Crystals needed" says.
@@ -144,6 +166,7 @@ plays. Below 7, the cave places the crystals and the run is over; the player may
 | Crystals needed | 1 to 7 | 7 |
 | Starting world | Atlantis to Space, Random | Atlantis |
 | Door keys | On, Off | Off |
+| Level Gates | On, Off | On |
 | Garibsanity | On, Off | Off |
 | Traps | 0 to 100 percent of the filler | 0 |
 | DeathLink | On, Off | Off |
@@ -294,13 +317,131 @@ PASSWORD and CONNECT.
 - `ap_client_frame` runs once per window frame in solo (weemitt/src/port/platform.c). Leaving solo writes the save
   and closes the connection.
 
-The new strings are labels: ARCHIPELAGO, SERVER, SLOT, PASSWORD, CONNECT and CONNECTING, and the reasons BAD
-ADDRESS, NO SERVER, SECURE CONNECTION FAILED, NO SUCH SLOT, WRONG PASSWORD, SLOT IS NOT GLOVER PC, SERVER TOO OLD,
-SAVE DAMAGED and SERVER ERROR. The game makes the file name AP.
+The new strings are labels: ARCHIPELAGO, SERVER, SLOT, PASSWORD, CONNECT and CONNECTING; the reasons BAD ADDRESS, NO
+SERVER, SECURE CONNECTION FAILED, NO SUCH SLOT, WRONG PASSWORD, SLOT IS NOT GLOVER PC, SERVER TOO OLD, SAVE DAMAGED
+and SERVER ERROR; and the PLAYER page's AP INTRO and AP FIRST TIP. The game makes the file name AP. The item notice
+joins an item's name and a sender's name with "from", such as "Fear 1 Drawbridge from Alex": the owner's exception
+to the labels-only rule.
 
-A playtest in the window, under Xvfb, with a local Archipelago server: the page and its fields, CONNECT into the
-hub, an Extra Life sent from the server's console (3 lives to 4), a Frog Trap, a DeathLink from another client (a
-life lost), NO SUCH SLOT and NO SERVER.
+The page:
+
+- It opens on SERVER or SLOT when one is empty, on PASSWORD when the last good connection used one, and on CONNECT
+  otherwise.
+- CONNECT reads CONNECTING while it waits, and the cursor stays on it. After a failure the cursor goes to the field
+  the reason points at.
+- The program keeps the server and the slot only after a good connection.
+- B stops a connection at once. A thread stuck in a TCP connect frees itself when it ends.
+
+Item notices show at the top of the picture for 4 seconds each, in the order the items came (`draw_ap_notice` in
+weemitt/src/port/menu.cpp). The items held when the game starts show none.
+
+Playtests in the window, under Xvfb, with local Archipelago servers: the page and its fields, CONNECT into the hub,
+an Extra Life from the server's console (3 lives to 4), a Frog Trap, a DeathLink from another client (a life lost),
+NO SUCH SLOT and NO SERVER. After the fixes: the page opening on SLOT, the cursor back on SLOT after NO SUCH SLOT,
+the hub with no castle intro and no tip, and "Crystal from Beta" and "Garib Locate Spell from Beta" as a second slot
+checked its locations.
+
+## In-level items
+
+Each in-level item holds back one puzzle near a level's end. While the item is missing, the puzzle's conditions may
+hold, but the game doesn't run its actions (`G64ApGateHolds` in `RunPuzzle`, weemitt/src/game/puzzle.c). The puzzle
+keeps its times left. The game remembers that the conditions held. When the item arrives in that level, the puzzle
+runs at once (`G64PuzzleRunNow`). A button that stays down after one press is covered that way.
+
+The puzzles were found in the level files of the player's ROM: one reviewer per world read each level's puzzles,
+tagged platforms and end exit, and a second tried to refute each finding. The numbers count the puzzles from the
+first in the game's list, once the level has loaded.
+
+| Item | Level | Puzzle | What it holds back |
+| --- | --- | --- | --- |
+| Atlantis 1 Door | 10 | 4 | The two halves of the end door |
+| Atlantis 2 Door | 11 | 9 | The end door |
+| Atlantis 3 Whale | 12 | 18 | The whale's ride to the end |
+| Carnival 1 Rocket | 15 | 3 | The rocket up to the end |
+| Carnival 2 Fan | 16 | 2 | The fan that stops |
+| Carnival 3 Door | 17 | 2 | The door beside the end |
+| Pirates 1 Plank | 20 | 15 | The plank to the end boat |
+| Pirates 2 Door | 21 | 4 | The exit door |
+| Pirates 3 Platform | 22 | 12 | The platform to the end |
+| Prehistoric 2 Platforms | 26 | 9 | The platforms across the gap |
+| Prehistoric 3 Lift | 27 | 21 | The lift to the end |
+| Fear 1 Drawbridge | 30 | 4 | The drawbridge before the end |
+| Fear 2 Door | 31 | 1 | The back door before the end |
+| Fear 3 Spikes | 32 | 7 | The spikes at the teleport door |
+| Space 1 Door | 35 | 15 | The exit door |
+| Space 2 Door | 36 | 10 | The two door halves before the end |
+| Space 3 Gate | 37 | 13 | The gate on the way to the end |
+
+Prehistoric 1, the bosses and the bonus levels have none. Carnival 2 Fan, Fear 3 Spikes and Prehistoric 2
+Platforms are the least certain: a playtest may show that the way around them is open.
+
+The garibs past a gate come from a test of distance (`G64ApGaribsPastGate`): a garib counts as past the gate when it
+is no farther from the level's end exit than the gate's object, plus 100 units. An enemy's garib counts at the
+enemy's start. The test finds garibs past the gate in 9 levels and none in the other 8. It doesn't follow the level's
+paths, so a playtest may move garibs in or out.
+
+## Moves and ball forms
+
+Each of 12 moves may be an item. Each has its own option, off by default. A move that is an item does nothing until
+its item arrives. The game asks `G64ApMoveBlocks` in `ConditionsMet` (weemitt/src/game/hand.c), next to the extra
+game modes' check. The double jump and the jump onto the ball with L have their own checks. The game's own jumps
+still happen: a trampoline, a catapult, a dismount and a quake call `ApplyAction` directly.
+
+| Item | Number | The hand's actions it allows |
+| --- | --- | --- |
+| Jump | 80 | `HAND_JUMP` |
+| Double Jump | 81 | The second A press in the air |
+| Cartwheel | 82 | `HAND_CARTWHEEL` |
+| Crawl | 83 | `HAND_CRAWL` |
+| Fist Slam | 84 | `HAND_SLAM` |
+| Climb | 85 | `HAND_CLING`, the ledge grab |
+| Push | 86 | `HAND_PUSH` |
+| Throw | 87 | `HAND_THROW`, `HAND_THROWAIM`, `HAND_LOB` |
+| Bounce | 88 | `HAND_BOUNCE` |
+| Slap | 89 | `HAND_PREWHACK`, `HAND_WHACK`, `HAND_AIRBOURNEWHACK` |
+| Roll | 90 | `HAND_BALLWALK` |
+| Catch | 91 | `HAND_CATCH` |
+
+The ball's forms may be items too: Bowling Ball (100), Ball Bearing (101), Crystal Ball (102) and Power Ball (103). R
+changes the ball in a fixed order: Rubber, Bowling, Bearing, Crystal, then back to Rubber. The Power Ball comes after
+the Crystal Ball only with the game's cheat. In a run, `G64ApNextBall` takes the next form in that order that the
+player holds. With the Power Ball option on, the Power Ball follows the Crystal Ball once its item arrives. The beach
+ball and the snowball go back to Rubber, as in the game. With the forms not items, the cycle is the game's own.
+
+The slot data gives `moves` (a mask of 12 bits, one for each move that is an item), `ball_forms` and `power_ball`.
+A seed without them has none of these items.
+
+The logic waits for a study of each level: which moves and forms its end, its garibs and its gate need. The options
+come with that logic.
+
+## Entrances
+
+The Entrance Randomizer option moves where entrances lead. It is off by default. Its values:
+
+| Value | What moves |
+| --- | --- |
+| `world_portals` | Each hub portal leads to another world's wayroom |
+| `levels_within_worlds` | Each wayroom door leads to another level of the same world |
+| `levels_across_worlds` | Each wayroom door leads to a level of any world |
+
+Shuffle Bosses and Bonus Levels (off by default) lets the bosses and bonus levels move with the levels. Without it,
+they stay behind their own doors.
+
+A level's place is its level bit: world * 5 + slot. The entrance at a bit is its wayroom door. In the game, a level's
+end leads straight to the next level of its world, and level 3's end to the boss. With entrances moved, the end of
+the level behind an entrance leads to the level behind the next entrance. After the boss's entrance, the glove goes
+to the hub, or to the wayroom when its bonus door is open. After the bonus's entrance, it goes to the wayroom. Keys
+open portals: the Atlantis Key opens the Atlantis portal, whichever world is behind it. The hub puts a returning
+glove at the portal it went through.
+
+A wayroom door opens as in the game, with the levels behind the doors: door n opens when the level behind door n - 1,
+or behind door n, is done. The bonus door opens when the bonus is done, or when every garib of the levels behind
+doors 1 to 3 is taken. A boss behind one of those doors counts once beaten.
+
+The game's side is `G64ApAfterExit` in weemitt/src/game/g64ap.c. It runs after the game picks the next level in
+`CheckForExits` (game.c) and changes the level and world. `G64ApDoorOpen` and `G64ApBonusOpen` open the doors. The
+slot data gives `portals` (6 worlds, 0 to 5) and `entrances` (30 level bits, 0 to 29). A seed without the option
+sends neither, and the game's own entrances stay.
 
 ## What waits for a test in the game
 

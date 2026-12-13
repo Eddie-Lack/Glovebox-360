@@ -2,7 +2,7 @@
 
 A game mode for g64coopdx, in the extra packs: a pack of a script alone. It is the match of
 [Basketball](../basketball/README.md) in its sim style. Gloves with longer arms and legs play four quarters with a shot
-clock, inbound passes, out of bounds, fouls and free throws. There are no power-ups.
+clock, inbound passes, out of bounds, fouls and free throws. There are no power-ups. Teams have 1 to 5 places.
 [playing-online.md](../../docs/playing-online.md#basketball-sim) says how it plays.
 
 | File | What |
@@ -12,4 +12,4 @@ clock, inbound passes, out of bounds, fouls and free throws. There are no power-
 | `about.txt` | The text the menu shows for the pack |
 
 Make it again with `g64pack make packs-extra/basketball-sim --name "Basketball Sim" --script packs-extra/basketball-sim/script.lua`.
-`make hoops` tests it with three players, a late joiner and the ROM (`tests/rom/hoops.c`, run 5).
+`make hoops` tests it with three players, a late joiner and the ROM (`tests/rom/hoops.c`, run 5), and in 5 on 5 (run 8).

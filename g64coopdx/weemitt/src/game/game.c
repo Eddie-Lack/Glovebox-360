@@ -2221,6 +2221,7 @@ static void PullOntoExit(Vec3 *pos) {
 
 void CheckForExits(void) {
     f64 shrink;
+    s32 apFromLevel, apFromWorld;
 
     if (gameInfo.mode != 4 && gameInfo.mode != 5) {
         return;
@@ -2310,6 +2311,9 @@ void CheckForExits(void) {
             levelTime = (f32)player.levelFrames / 20.0f;
         }
         FreeLevel();
+        /* g64coopdx: the Archipelago mode's entrances change where the exit leads, after the game's choice. */
+        apFromLevel = gameInfo.level;
+        apFromWorld = gameInfo.world;
         switch (gameInfo.exitType) {
             case GAME_WON_EXIT:
                 gameInfo.prevLevel = gameInfo.level;
@@ -2518,6 +2522,7 @@ void CheckForExits(void) {
                 }
                 break;
         }
+        G64ApAfterExit(gameInfo.exitType, apFromLevel, apFromWorld);
         if (gameInfo.level == FLYTHRU || gameInfo.level == FLYTHRU2) {
             gameInfo.mode = 1;
             currentScreen = 1;
@@ -3819,6 +3824,8 @@ s32 BonusOpen(void) {
 
     if (cheatActivated & 0x2000000) {
         open = TRUE;
+    } else if (G64ApBonusOpen(gameInfo.world, &open)) {
+        /* g64coopdx: with the Archipelago mode's entrances, the levels behind the wayroom's doors count. */
     } else if (saveSlot[currentSaveSlot].difficultyLevel) {
         if ((saveSlot[currentSaveSlot].levels >> ((gameInfo.world - 1) * 5 + 4)) & 1) {
             open = TRUE;

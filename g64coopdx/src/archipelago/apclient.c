@@ -23,11 +23,15 @@ typedef struct {
     int kind, value;
 } G64ApEvent;
 typedef struct {
-    int doorKeys, garibsanity, crystalsNeeded;
+    int doorKeys, garibsanity, crystalsNeeded, levelGates;
+    unsigned moves;
+    int ballForms, powerBall;
+    signed char portalTo[6], slotTo[30];
 } G64ApMode;
 typedef struct {
     unsigned worldKeys, doorKeys;
     int crystals, locateSpell;
+    unsigned gates, moves, balls;
 } G64ApItems;
 void G64ApSetMode(const G64ApMode *mode);
 void G64ApSetItems(const G64ApItems *items);
@@ -47,6 +51,9 @@ int G64ApTakeEvent(G64ApEvent *out);
 #define SAVE_EVERY 20
 #define RETRY_FIRST 100
 #define RETRY_MOST 600
+#define NOTICES 32
+#define NOTICE_SECONDS 4.0
+#define NOTICE_FADE 0.3
 
 static struct {
     int status, reason;
@@ -61,6 +68,11 @@ static struct {
     int loaded, dirty, sinceSave;
     int gameOn; /* the game has started (ap_client_game_start) */
     ApSlotData slotData; /* the first connection's, kept while a later one is away */
+    /* Notices: the items shown so far, and the queue of texts. noticeAt is when the first one began, or 0. */
+    int32_t itemsShown;
+    char notices[NOTICES][80];
+    int noticeHead, noticeCount;
+    double noticeAt;
     int retryIn, retryWait;
     char seed[AP_NAME_MAX];
 } c;
@@ -214,6 +226,15 @@ static int reason_of_refusal(int r) {
     return AP_REASON_PROTOCOL;
 }
 
+/* The entrances for the game: 0 keeps the game's own, else 1 + the world or the level bit. */
+static void set_entrances(G64ApMode *m) {
+    int i;
+    for (i = 0; i < 6; i++)
+        m->portalTo[i] = (signed char)(c.slotData.portals[i] + 1);
+    for (i = 0; i < 30; i++)
+        m->slotTo[i] = (signed char)(c.slotData.entrances[i] + 1);
+}
+
 /* The items held, from the list received, for the game. */
 static void give_items(void) {
     G64ApItems it;
@@ -228,6 +249,19 @@ static void give_items(void) {
     }
     it.crystals = (int)ap_proto_count(&c.proto, AP_ITEM_CRYSTAL);
     it.locateSpell = ap_proto_count(&c.proto, AP_ITEM_SPELL) > 0;
+    for (w = 0; w < AP_GATES; w++)
+        if (ap_proto_count(&c.proto, AP_ITEM_GATE_FIRST + w))
+            it.gates |= 1u << w;
+    for (w = 0; w < AP_MOVES; w++)
+        if (ap_proto_count(&c.proto, AP_ITEM_MOVE_FIRST + w))
+            it.moves |= 1u << w;
+    {
+        /* The ball items' forms in the game's BallMode: Bowling 1, Bearing 3, Crystal 6, Power 2. */
+        static const int forms[AP_BALLS] = {1, 3, 6, 2};
+        for (w = 0; w < AP_BALLS; w++)
+            if (ap_proto_count(&c.proto, AP_ITEM_BALL_FIRST + w))
+                it.balls |= 1u << forms[w];
+    }
     G64ApSetItems(&it);
     /* Items that act once, in the order received, from where the save says the game stopped. */
     while (c.save.itemsApplied < (uint32_t)c.proto.itemCount) {
@@ -247,6 +281,56 @@ static void give_items(void) {
     }
     while (c.proto.deathsIn > 0 && G64ApGive(GIVE_DEATH))
         c.proto.deathsIn--;
+}
+
+/* Queues a notice for each item that came since the last. */
+static void queue_notices(void) {
+    if (c.proto.itemCount < c.itemsShown)
+        c.itemsShown = c.proto.itemCount;
+    while (c.itemsShown < c.proto.itemCount) {
+        int32_t i = c.itemsShown++;
+        const char *item = ap_item_name(c.proto.items[i] - AP_BASE_ID);
+        const char *from = c.proto.senders[i] != c.proto.slotNumber ? ap_proto_player(&c.proto, c.proto.senders[i])
+                                                                     : NULL;
+        char *text;
+        if (!item)
+            continue;
+        if (c.noticeCount >= NOTICES) {
+            /* A burst of items: the oldest notice gives way. */
+            c.noticeHead = (c.noticeHead + 1) % NOTICES;
+            c.noticeCount--;
+            c.noticeAt = 0;
+        }
+        text = c.notices[(c.noticeHead + c.noticeCount) % NOTICES];
+        if (from)
+            snprintf(text, 80, "%s from %s", item, from);
+        else
+            snprintf(text, 80, "%s", item);
+        c.noticeCount++;
+    }
+}
+
+int ap_client_notice_waiting(void) {
+    return c.noticeCount > 0;
+}
+
+int ap_client_notice(char *out, int size, float *alpha) {
+    double now = now_seconds(), t;
+    while (c.noticeCount > 0) {
+        if (c.noticeAt == 0)
+            c.noticeAt = now;
+        t = now - c.noticeAt;
+        if (t < NOTICE_SECONDS) {
+            snprintf(out, (size_t)size, "%s", c.notices[c.noticeHead]);
+            *alpha = (float)(t < NOTICE_FADE ? t / NOTICE_FADE
+                             : t > NOTICE_SECONDS - NOTICE_FADE ? (NOTICE_SECONDS - t) / NOTICE_FADE : 1.0);
+            return 1;
+        }
+        c.noticeHead = (c.noticeHead + 1) % NOTICES;
+        c.noticeCount--;
+        c.noticeAt = 0;
+    }
+    return 0;
 }
 
 static void take_events(void) {
@@ -298,6 +382,11 @@ void ap_client_frame(void) {
         m.doorKeys = c.slotData.doorKeys;
         m.garibsanity = c.slotData.garibsanity;
         m.crystalsNeeded = c.slotData.crystalsNeeded;
+        m.levelGates = c.slotData.levelGates;
+        m.moves = (unsigned)c.slotData.moves;
+        m.ballForms = c.slotData.ballForms;
+        m.powerBall = c.slotData.powerBall;
+        set_entrances(&m);
         G64ApSetMode(&m);
         c.status = AP_CLIENT_READY;
     } else if (c.protoUp && c.proto.state == AP_PROTO_READY && c.status == AP_CLIENT_AWAY) {
@@ -307,8 +396,10 @@ void ap_client_frame(void) {
     if (c.gameOn && (c.status == AP_CLIENT_READY || c.status == AP_CLIENT_AWAY)) {
         take_events();
         /* A new connection's list of items is empty until it is ready: the game keeps the items it has. */
-        if (c.protoUp && c.proto.state == AP_PROTO_READY)
+        if (c.protoUp && c.proto.state == AP_PROTO_READY) {
             give_items();
+            queue_notices();
+        }
     }
     /* What the protocol has to send. */
     if (c.protoUp && c.net) {
@@ -353,8 +444,15 @@ void ap_client_game_start(void) {
     m.doorKeys = c.slotData.doorKeys;
     m.garibsanity = c.slotData.garibsanity;
     m.crystalsNeeded = c.slotData.crystalsNeeded;
+    m.levelGates = c.slotData.levelGates;
+    m.moves = (unsigned)c.slotData.moves;
+    m.ballForms = c.slotData.ballForms;
+    m.powerBall = c.slotData.powerBall;
+    set_entrances(&m);
     G64ApSetMode(&m);
     c.gameOn = 1;
+    /* The items held at the start show no notice: only the ones that come during play. */
+    c.itemsShown = c.protoUp ? c.proto.itemCount : 0;
     if (c.protoUp && c.proto.state == AP_PROTO_READY)
         give_items();
 }

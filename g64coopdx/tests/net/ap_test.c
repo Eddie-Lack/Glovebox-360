@@ -355,6 +355,85 @@ static void proto_tests(void) {
     ap_proto_free(&p);
 }
 
+static void names_tests(void) {
+    ApProto p;
+    ap_proto_init(&p, "Glove", "", "u", "");
+    free(feed(&p, "[{\"cmd\":\"RoomInfo\",\"seed_name\":\"S1\"}]"));
+    free(feed(&p, "[{\"cmd\":\"Connected\",\"team\":0,\"slot\":1,\"checked_locations\":[],\"players\":["
+                  "{\"team\":0,\"slot\":1,\"alias\":\"Glove\",\"name\":\"Glove\"},"
+                  "{\"team\":0,\"slot\":2,\"alias\":\"\",\"name\":\"Al\\u00e9x\\nX\"},"
+                  "{\"team\":0,\"slot\":3,\"alias\":\"An alias that is much longer than thirty-two letters\",\"name\":\"B\"}],"
+                  "\"slot_data\":{\"crystals_needed\":7,\"door_keys\":0,\"garibsanity\":0,\"death_link\":0,"
+                  "\"starting_world\":0,\"level_gates\":1,\"moves\":4095,\"ball_forms\":1,\"power_ball\":0}}]"));
+    check(p.state == AP_PROTO_READY && p.slotData.levelGates == 1, "names: level_gates in the slot data");
+    check(p.slotData.moves == 4095 && p.slotData.ballForms == 1 && p.slotData.powerBall == 0,
+          "names: moves, ball_forms and power_ball in the slot data");
+    check(ap_item_name(80) && strcmp(ap_item_name(80), "Jump") == 0 && ap_item_name(103)
+              && strcmp(ap_item_name(103), "Power Ball") == 0 && ap_item_name(92) == NULL && ap_item_name(104) == NULL,
+          "names: the move and ball items' names");
+    check(ap_proto_player(&p, 2) && strcmp(ap_proto_player(&p, 2), "Al?x?X") == 0,
+          "names: a name falls back from an empty alias, and keeps printable characters only");
+    check(ap_proto_player(&p, 3) && strlen(ap_proto_player(&p, 3)) == 32, "names: a name is cut at 32 characters");
+    check(ap_proto_player(&p, 9) == NULL, "names: an unknown slot has no name");
+    free(feed(&p, "[{\"cmd\":\"ReceivedItems\",\"index\":0,\"items\":[{\"item\":7270071,\"location\":5,"
+                  "\"player\":2,\"flags\":1},{\"item\":7270030,\"location\":6,\"player\":1,\"flags\":1}]}]"));
+    check(p.itemCount == 2 && p.senders[0] == 2 && p.senders[1] == 1, "names: each item keeps its sender");
+    free(feed(&p, "[{\"cmd\":\"RoomUpdate\",\"players\":[{\"team\":0,\"slot\":2,\"alias\":\"Bo\",\"name\":\"Al\"}]}]"));
+    check(strcmp(ap_proto_player(&p, 2), "Bo") == 0, "names: RoomUpdate changes an alias");
+    ap_proto_free(&p);
+    check(strcmp(ap_item_name(71), "Fear 1 Drawbridge") == 0 && strcmp(ap_item_name(13), "Carnival 2") == 0
+              && strcmp(ap_item_name(1), "Atlantis Key") == 0 && strcmp(ap_item_name(27), "Space Boss") == 0
+              && strcmp(ap_item_name(63), "Carnival 1 Rocket") == 0 && ap_item_name(99) == NULL,
+          "names: the items' names match the APWorld's");
+}
+
+/* A moves mask past the 12 moves breaks the connection. */
+static void moves_range_test(void) {
+    ApProto p;
+    ap_proto_init(&p, "Glove", "", "u", "");
+    free(feed(&p, "[{\"cmd\":\"RoomInfo\",\"seed_name\":\"S1\"}]"));
+    free(feed(&p, "[{\"cmd\":\"Connected\",\"team\":0,\"slot\":1,\"checked_locations\":[],\"players\":[],"
+                  "\"slot_data\":{\"crystals_needed\":7,\"door_keys\":0,\"garibsanity\":0,\"death_link\":0,"
+                  "\"starting_world\":0,\"moves\":4096}}]"));
+    check(p.state == AP_PROTO_BROKEN, "slot data: a moves mask past the 12 moves is refused");
+    ap_proto_free(&p);
+}
+
+static void entrances_test(const char *lists, int ok, const char *what) {
+    ApProto p;
+    char msg[1024];
+    ap_proto_init(&p, "Glove", "", "u", "");
+    free(feed(&p, "[{\"cmd\":\"RoomInfo\",\"seed_name\":\"S1\"}]"));
+    snprintf(msg, sizeof msg,
+             "[{\"cmd\":\"Connected\",\"team\":0,\"slot\":1,\"checked_locations\":[],\"players\":[],"
+             "\"slot_data\":{\"crystals_needed\":7,\"door_keys\":0,\"garibsanity\":0,\"death_link\":0,"
+             "\"starting_world\":0%s}}]",
+             lists);
+    free(feed(&p, msg));
+    check(ok ? p.state == AP_PROTO_READY : p.state == AP_PROTO_BROKEN, what);
+    ap_proto_free(&p);
+}
+
+static void entrances_tests(void) {
+    ApProto p;
+    entrances_test(",\"portals\":[2,1,0,3,4,5],\"entrances\":[7,15,2,3,9,5,6,0,8,4,10,11,12,13,14,1,16,17,18,19,"
+                   "20,21,22,23,24,25,26,27,28,29]",
+                   1, "slot data: portals and entrances are read");
+    entrances_test(",\"portals\":[2,1,0,3,4]", 0, "slot data: portals with 5 worlds are refused");
+    entrances_test(",\"portals\":[2,1,0,3,4,6]", 0, "slot data: a portal to a 7th world is refused");
+    entrances_test(",\"entrances\":[0,1]", 0, "slot data: entrances with 2 bits are refused");
+    entrances_test(",\"portals\":{\"a\":1}", 0, "slot data: portals that are not a list are refused");
+    ap_proto_init(&p, "Glove", "", "u", "");
+    free(feed(&p, "[{\"cmd\":\"RoomInfo\",\"seed_name\":\"S1\"}]"));
+    free(feed(&p, "[{\"cmd\":\"Connected\",\"team\":0,\"slot\":1,\"checked_locations\":[],\"players\":[],"
+                  "\"slot_data\":{\"crystals_needed\":7,\"door_keys\":0,\"garibsanity\":0,\"death_link\":0,"
+                  "\"starting_world\":0,\"portals\":[2,1,0,3,4,5]}}]"));
+    check(p.slotData.portals[0] == 2 && p.slotData.portals[2] == 0 && p.slotData.entrances[0] == -1
+              && p.slotData.entrances[29] == -1,
+          "slot data: the portals' worlds, and no entrances when the list is missing");
+    ap_proto_free(&p);
+}
+
 static void save_tests(void) {
     ApSave s, r;
     uint8_t buf[AP_SAVE_MAX];
@@ -403,6 +482,9 @@ int main(void) {
     json_tests();
     ws_tests();
     proto_tests();
+    names_tests();
+    moves_range_test();
+    entrances_tests();
     save_tests();
     address_tests();
     printf("%s the Archipelago client's parts\n", failed ? "FAIL" : "ok  ");

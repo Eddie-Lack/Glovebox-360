@@ -2,11 +2,12 @@
  * Glover PC slots, Alpha and Beta, each with DeathLink). It uses the client's connection (apnet.c) and protocol
  * (approto.c), without the game:
  *   both slots connect and get their slot data;
- *   each checks all 54 of its locations and receives its 54 items and its starting key;
+ *   each checks all 54 of its locations and receives its 54 items, its starting key and its starting gate;
  *   Alpha connects again and gets the whole list and its checked locations back;
  *   Alpha's death reaches Beta, and Alpha doesn't take its own;
  *   a slot name that the room doesn't have is refused;
- *   with a second address, the same over TLS.
+ *   with a second address, the same over TLS;
+ *   a stop while a server takes the connection and never answers returns at once.
  *
  * Usage: ap_live ws://localhost:PORT [wss://localhost:PORT2]. It prints one line per check. */
 #include <stdio.h>
@@ -16,6 +17,10 @@
 #include <windows.h>
 static void nap(void) { Sleep(20); }
 #else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 static void nap(void) { usleep(20000); }
 #endif
@@ -70,7 +75,7 @@ static int all_settled(Client **cs, int n) {
 static int all_items(Client **cs, int n) {
     int k;
     for (k = 0; k < n; k++)
-        if (cs[k]->proto.itemCount < 55)
+        if (cs[k]->proto.itemCount < 56)
             return 0;
     return 1;
 }
@@ -113,13 +118,13 @@ static void run(const char *address, const char *label) {
     Client a, b, x;
     Client *both[2] = {&a, &b}, *one[1];
     char what[200];
-    int keys;
+    int keys, gates;
     open_client(&a, address, "Alpha");
     open_client(&b, address, "Beta");
     pump(both, 2, 15000, all_settled);
     snprintf(what, sizeof what, "%s: Alpha and Beta connect and get their slot data", label);
     check(a.proto.state == AP_PROTO_READY && b.proto.state == AP_PROTO_READY && a.proto.slotData.deathLink == 1
-              && a.proto.slotData.crystalsNeeded == 5,
+              && a.proto.slotData.crystalsNeeded == 5 && a.proto.slotData.levelGates == 1,
           what);
     if (a.proto.state != AP_PROTO_READY || b.proto.state != AP_PROTO_READY) {
         close_client(&a);
@@ -132,9 +137,12 @@ static void run(const char *address, const char *label) {
     keys = 0;
     for (int w = 0; w < 6; w++)
         keys += ap_proto_count(&a.proto, AP_ITEM_KEY_FIRST + w) > 0;
-    snprintf(what, sizeof what, "%s: each slot receives 55 items (Alpha %d, Beta %d), Alpha's 6 keys and 7 crystals",
+    gates = 0;
+    for (int g = 0; g < AP_GATES; g++)
+        gates += ap_proto_count(&a.proto, AP_ITEM_GATE_FIRST + g) > 0;
+    snprintf(what, sizeof what, "%s: each slot receives 56 items (Alpha %d, Beta %d), Alpha's 6 keys, 7 crystals and 17 gates",
              label, (int)a.proto.itemCount, (int)b.proto.itemCount);
-    check(a.proto.itemCount == 55 && b.proto.itemCount == 55 && keys == 6
+    check(a.proto.itemCount == 56 && b.proto.itemCount == 56 && keys == 6 && gates == 17
               && ap_proto_count(&a.proto, AP_ITEM_CRYSTAL) == 7,
           what);
     /* DeathLink. */
@@ -148,9 +156,9 @@ static void run(const char *address, const char *label) {
     one[0] = &a;
     pump(one, 1, 15000, all_settled);
     pump(one, 1, 1500, NULL);
-    snprintf(what, sizeof what, "%s: Alpha connects again and gets its 55 items and 54 checked locations back",
+    snprintf(what, sizeof what, "%s: Alpha connects again and gets its 56 items and 54 checked locations back",
              label);
-    check(a.proto.state == AP_PROTO_READY && a.proto.itemCount == 55 && count_checked(&a) == 54, what);
+    check(a.proto.state == AP_PROTO_READY && a.proto.itemCount == 56 && count_checked(&a) == 54, what);
     /* A slot the room doesn't have. */
     open_client(&x, address, "Nobody");
     one[0] = &x;
@@ -177,6 +185,33 @@ int main(int argc, char **argv) {
         check(ap_net_error(n) == AP_NET_ERR_CONNECT, "a port where no server listens fails to connect");
         ap_net_stop(n);
     }
+#ifndef _WIN32
+    {
+        /* A port that takes the TCP connection and never answers: the upgrade waits, and a stop must not. */
+        int fd = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+        struct sockaddr_in a;
+        struct timespec t0, t1;
+        ApNet *n;
+        double ms;
+        memset(&a, 0, sizeof a);
+        a.sin_family = AF_INET;
+        a.sin_port = htons(38293);
+        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+        if (bind(fd, (struct sockaddr *)&a, sizeof a) == 0 && listen(fd, 4) == 0) {
+            n = ap_net_start("ws://localhost:38293");
+            usleep(300000);
+            clock_gettime(CLOCK_MONOTONIC, &t0);
+            ap_net_stop(n);
+            clock_gettime(CLOCK_MONOTONIC, &t1);
+            ms = (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
+            check(ms < 500, "a stop while the server never answers returns at once");
+        } else {
+            check(0, "the silent test port opens");
+        }
+        close(fd);
+    }
+#endif
     printf("%s the client against a local Archipelago server\n", failed ? "FAIL" : "ok  ");
     return failed;
 }

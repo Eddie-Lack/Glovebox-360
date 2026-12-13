@@ -81,7 +81,57 @@ def key_name(world: int) -> str:
 
 
 def door_name(world: int, slot: int) -> str:
-    return f"{level_name(world, slot)} Door"
+    """A door key's name: the level it opens, such as "Carnival 3" or "Fear Boss"."""
+    return level_name(world, slot)
+
+
+# In-level items (the option Level Gates): each holds back a puzzle near a level's end until it arrives. The order is
+# the game's gate table (weemitt/src/game/g64ap.c) and the item numbers 60 to 76. The names are the owner's.
+GATES = (
+    (0, 0, "Atlantis 1 Door"),
+    (0, 1, "Atlantis 2 Door"),
+    (0, 2, "Atlantis 3 Whale"),
+    (1, 0, "Carnival 1 Rocket"),
+    (1, 1, "Carnival 2 Fan"),
+    (1, 2, "Carnival 3 Door"),
+    (2, 0, "Pirates 1 Plank"),
+    (2, 1, "Pirates 2 Door"),
+    (2, 2, "Pirates 3 Platform"),
+    (3, 1, "Prehistoric 2 Platforms"),
+    (3, 2, "Prehistoric 3 Lift"),
+    (4, 0, "Fear 1 Drawbridge"),
+    (4, 1, "Fear 2 Door"),
+    (4, 2, "Fear 3 Spikes"),
+    (5, 0, "Space 1 Door"),
+    (5, 1, "Space 2 Door"),
+    (5, 2, "Space 3 Gate"),
+)
+
+# The garibs past each gate, by level bit: the numbers that tests/rom/ap.c finds within the gate's distance of the
+# level's end exit. This is a test of distance, not of the level's paths. A level that isn't listed has none.
+GATE_GARIBS: dict[int, tuple[int, ...]] = {
+    5: (0, 1, 2, 3, 14, 15, 16, 17, 56, 57, 58, 59, 60, 61, 62, 63),
+    6: (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 33, 42, 45, 48, 62, 63, 64, 65, 66, 67, 76, 77),
+    12: (12, 13, 14, 15, 16, 17, 18, 19, 28, 29, 75, 76, 77, 79),
+    16: (0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+         36, 37, 38, 39, 40, 45, 77, 79),
+    17: (23, 24, 25, 26, 27, 29, 42),
+    21: (29, 30),
+    22: (4, 5, 6, 7, 8, 9, 10, 11, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43,
+         44, 45, 46, 47, 48, 49, 50, 51, 52, 57, 58, 59, 60, 67, 68, 69),
+    25: (1, 2, 3, 4, 5, 6, 10, 11, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
+         42, 43, 44, 45, 46, 47, 48, 49),
+    27: (0, 1, 2, 3, 4, 5, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+         48),
+}
+
+
+def gate_of(world: int, slot: int) -> str | None:
+    """The name of the in-level item of a level, or None."""
+    for w, s, name in GATES:
+        if w == world and s == slot:
+            return name
+    return None
 
 
 CRYSTAL = "Crystal"
@@ -107,5 +157,19 @@ ITEM_NAME_TO_ID[EXTRA_LIFE] = BASE_ID + 40
 ITEM_NAME_TO_ID[FULL_HEALTH] = BASE_ID + 41
 ITEM_NAME_TO_ID[FROG_TRAP] = BASE_ID + 50
 ITEM_NAME_TO_ID[STUN_TRAP] = BASE_ID + 51
+for _g, (_w, _slot, _name) in enumerate(GATES):
+    ITEM_NAME_TO_ID[_name] = BASE_ID + 60 + _g  # 60 to 76
+
+# The moves and ball forms that may be items, in the game's order (weemitt/src/game/g64ap.h, G64AP_MOVE_).
+MOVES = ("Jump", "Double Jump", "Cartwheel", "Crawl", "Fist Slam", "Climb", "Push", "Throw", "Bounce", "Slap", "Roll",
+         "Catch")
+BALLS = ("Bowling Ball", "Ball Bearing", "Crystal Ball", "Power Ball")
+MOVE_OPTIONS = tuple("shuffle_" + m.lower().replace(" ", "_") for m in MOVES)
+# Items no level needs (the per-level study, docs/archipelago.md): useful, never progression.
+UNNEEDED = ("Cartwheel", "Crawl", "Catch", "Roll", "Crystal Ball", "Power Ball")
+for _m, _name in enumerate(MOVES):
+    ITEM_NAME_TO_ID[_name] = BASE_ID + 80 + _m  # 80 to 91
+for _b, _name in enumerate(BALLS):
+    ITEM_NAME_TO_ID[_name] = BASE_ID + 100 + _b  # 100 to 103
 
 CRYSTAL_COUNT = 7

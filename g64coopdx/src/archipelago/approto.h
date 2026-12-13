@@ -17,6 +17,8 @@
 #define AP_LOCATIONS 30000 /* bit * 1000 + kind, for 30 bits */
 #define AP_MAX_ITEMS 65536 /* the most items one slot may receive */
 #define AP_NAME_MAX 64
+#define AP_PLAYERS_MAX 1024 /* the most player names kept */
+#define AP_SHOWN_NAME 33    /* a name as the game shows it: at most 32 printable characters */
 #define AP_OUTBOX 64
 #define AP_OUT_MAX 262144
 
@@ -29,6 +31,12 @@
 #define AP_ITEM_HEALTH 41
 #define AP_ITEM_FROG 50
 #define AP_ITEM_STUN 51
+#define AP_ITEM_GATE_FIRST 60 /* 60 to 76: the in-level items, in the game's gate table's order */
+#define AP_GATES 17
+#define AP_ITEM_MOVE_FIRST 80 /* 80 to 91: the moves, in the game's G64AP_MOVE_ order */
+#define AP_MOVES 12
+#define AP_ITEM_BALL_FIRST 100 /* 100 to 103: Bowling Ball, Ball Bearing, Crystal Ball, Power Ball */
+#define AP_BALLS 4
 
 #define AP_PROTO_WAIT_ROOM 0      /* waiting for RoomInfo */
 #define AP_PROTO_WAIT_CONNECTED 1 /* Connect sent */
@@ -46,7 +54,11 @@
 #define AP_REFUSED_OTHER 32
 
 typedef struct ApSlotData {
-    int crystalsNeeded, doorKeys, garibsanity, deathLink, startingWorld;
+    int crystalsNeeded, doorKeys, garibsanity, deathLink, startingWorld, levelGates;
+    int moves, ballForms, powerBall; /* moves: bit m for each move that is an item */
+    /* Entrances, or -1 for the game's own: the world (0 to 5) behind each hub portal, and the level bit (0 to 29)
+       whose level each level bit's entrance leads to. */
+    signed char portals[6], entrances[30];
 } ApSlotData;
 
 typedef struct ApProto {
@@ -59,9 +71,16 @@ typedef struct ApProto {
     char expectSeed[AP_NAME_MAX]; /* the save's seed, or empty for a new save */
     int team, slotNumber;
     ApSlotData slotData;
-    /* Items: the ids received in order. */
+    /* Items: the ids received in order, and the slot of the player whose world held each. */
     int32_t *items;
+    int32_t *senders;
     int32_t itemCount;
+    /* The players' names, by slot: from Connected's and RoomUpdate's players. */
+    struct {
+        int32_t slot;
+        char name[AP_SHOWN_NAME];
+    } *players;
+    int32_t playerCount;
     /* Locations checked, here or on the server: a bit for each location number. */
     uint8_t checked[AP_LOCATIONS / 8];
     int goal;
@@ -91,6 +110,10 @@ void ap_proto_death(ApProto *p, double now);
 char *ap_proto_take(ApProto *p);
 /* The number of items of one kind received (an item number). */
 int32_t ap_proto_count(const ApProto *p, int32_t item);
+/* A player's name for a slot, or NULL. */
+const char *ap_proto_player(const ApProto *p, int32_t slot);
+/* An item number's name in the APWorld (data.py), or NULL. */
+const char *ap_item_name(int32_t item);
 /* 1 when a location number is checked. */
 int ap_proto_checked(const ApProto *p, int32_t location);
 

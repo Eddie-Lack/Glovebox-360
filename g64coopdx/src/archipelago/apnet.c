@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -55,6 +56,9 @@ struct ApNet {
     int port, scheme;
     Lock lock;
     int state, error, stop;
+    int finished; /* the thread has ended */
+    int orphan;   /* ap_net_stop has left: the thread frees the connection when it ends */
+    int threaded; /* a thread runs the connection (not for an address that didn't parse) */
     Message in[QUEUE], out[QUEUE];
     int inCount, outCount;
 #ifdef _WIN32
@@ -351,6 +355,17 @@ static int pump(ApNet *n) {
     }
 }
 
+static void free_net(ApNet *n) {
+    int k;
+    for (k = 0; k < n->inCount; k++)
+        free(n->in[k].text);
+    for (k = 0; k < n->outCount; k++)
+        free(n->out[k].text);
+    lock_free(&n->lock);
+    free(n->rbuf);
+    free(n);
+}
+
 #ifdef _WIN32
 static DWORD WINAPI run(LPVOID arg)
 #else
@@ -399,6 +414,15 @@ done:
     mbedtls_x509_crt_free(&n->roots);
     mbedtls_ctr_drbg_free(&n->drbg);
     mbedtls_entropy_free(&n->entropy);
+    {
+        int orphan;
+        lock(&n->lock);
+        n->finished = 1;
+        orphan = n->orphan;
+        unlock(&n->lock);
+        if (orphan)
+            free_net(n);
+    }
 #ifdef _WIN32
     return 0;
 #else
@@ -432,6 +456,7 @@ ApNet *ap_net_start(const char *address) {
         free(n);
         return NULL;
     }
+    n->threaded = 1;
     return n;
 }
 
@@ -487,27 +512,54 @@ char *ap_net_receive(ApNet *n, size_t *len) {
     return t;
 }
 
+/* Stops the connection. A thread that ends within a moment is waited for. One that is stuck, such as in a TCP connect
+   to a host that never answers, is left to end on its own and free the connection then: the caller never waits for
+   the network. */
 void ap_net_stop(ApNet *n) {
-    int k, started;
+    int started, tries, finished = 0;
     if (!n)
         return;
     lock(&n->lock);
     n->stop = 1;
-    started = n->error != AP_NET_ERR_ADDRESS;
+    started = n->threaded;
     unlock(&n->lock);
-    if (started) {
+    if (!started) {
+        free_net(n);
+        return;
+    }
+    for (tries = 0; tries < 25 && !finished; tries++) {
+        lock(&n->lock);
+        finished = n->finished;
+        unlock(&n->lock);
+        if (!finished) {
+#ifdef _WIN32
+            Sleep(10);
+#else
+            struct timespec t = {0, 10000000};
+            nanosleep(&t, NULL);
+#endif
+        }
+    }
+    if (finished) {
 #ifdef _WIN32
         WaitForSingleObject(n->thread, INFINITE);
         CloseHandle(n->thread);
 #else
         pthread_join(n->thread, NULL);
 #endif
+        free_net(n);
+        return;
     }
-    for (k = 0; k < n->inCount; k++)
-        free(n->in[k].text);
-    for (k = 0; k < n->outCount; k++)
-        free(n->out[k].text);
-    lock_free(&n->lock);
-    free(n->rbuf);
-    free(n);
+    lock(&n->lock);
+    finished = n->finished;
+    if (!finished)
+        n->orphan = 1;
+    unlock(&n->lock);
+#ifdef _WIN32
+    CloseHandle(n->thread);
+#else
+    pthread_detach(n->thread);
+#endif
+    if (finished)
+        free_net(n);
 }

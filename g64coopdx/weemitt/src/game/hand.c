@@ -193,6 +193,10 @@ s32 ConditionsMet(s32 requestedAction) {
     if (G64RulesBlocks(requestedAction)) {
         return FALSE;
     }
+    /* g64coopdx: the Archipelago mode holds back a move until its item arrives (g64ap.c). */
+    if (G64ApMoveBlocks(requestedAction)) {
+        return FALSE;
+    }
     /* hand.pos - hand.prevPos is the travel over this update. The tests below compare it with speeds per original
        frame. */
     SUB_VECTORS(&vel, &hand.pos, &hand.prevPos);
@@ -1538,7 +1542,8 @@ void MaintainAction(void) {
         waterLeave = ball.state->waterState && (ball.flags & 0x200000)
             && ball.shadow->altitude > ball.obj->spheres[0].radius + 11.0;
         if (deltaNewFrame && !waterLeave) {
-            if (pad[ActiveController].pressed[BUTTON_SHOULDER_LEFT] && controlMethod == CONTROL_HAND) {
+            if (pad[ActiveController].pressed[BUTTON_SHOULDER_LEFT] && controlMethod == CONTROL_HAND
+                && !G64ApMoveBlocks(HAND_BALLWALK)) {
                 ApplyAction(HAND_BALLWALK);
                 break;
             }
@@ -1987,7 +1992,8 @@ void MaintainAction(void) {
             }
         }
         if (pad[ActiveController].pressed[BUTTON_A] && !hand.obj->onGround && handControl.actionTime >= 2) {
-            if (controlMethod == CONTROL_HAND && !handControl.doubleJumped && hand.vel.y >= -13.0f) {
+            if (controlMethod == CONTROL_HAND && !handControl.doubleJumped && hand.vel.y >= -13.0f
+                && !G64ApDoubleJumpBlocked()) {
                 PlaySample((Random(4) + 251), &hand.pos, 100, 128);
                 AnimateActor(&hand, HANDANIM_LONGJUMP, 0, 0, 1.4f);
                 tempFloat = LENGTH_2D(&hand.vel) / 4.0f;
@@ -2826,8 +2832,8 @@ void MaintainAction(void) {
                 SUB_VECTORS(&tempVect, &ball.pos, &hand.pos);
                 if (!(cheatActivated & 0x80) && pad[ActiveController].pressed[BUTTON_SHOULDER_RIGHT] && ballControl.snow <= 0.9
                     && (ballControl.enemy == NULL || ballControl.enemy->type == BUGLE || ballControl.enemy->type == CHUCK)) {
-                    player.castSpell = nextBallState[ballControl.type];
-                    player.castSpellType = nextBallState[ballControl.type];
+                    player.castSpell = G64ApNextBall(ballControl.type);
+                    player.castSpellType = player.castSpell;
                     handControl.castSpellTime = -1;
                     ApplyAction(HAND_CASTSPELL);
                     break;

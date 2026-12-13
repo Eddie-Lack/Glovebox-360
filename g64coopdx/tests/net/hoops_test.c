@@ -674,6 +674,40 @@ static void risen(void) {
     testRise = 0.0f;
 }
 
+/* 5 on 5: places, their slots, the plays' partners, and the bots a team wants. */
+static void five(void) {
+    int p, q, ok = 1;
+    check(g64hp_five_pos(-1) == G64HP_PG && g64hp_five_pos(0) == G64HP_PG && g64hp_five_pos(2) == G64HP_SF &&
+              g64hp_five_pos(4) == G64HP_C && g64hp_five_pos(9) == G64HP_C,
+          "five: the places by order, from the point guard to the center; a sixth is a center");
+    for (p = G64HP_PG; p <= G64HP_C; p++) {
+        int slot = g64hp_five_slot(p);
+        if ((slot >> 1) == G64HP_SPOT_TOP)
+            ok = 0;
+        for (q = G64HP_PG; q < p; q++)
+            if (g64hp_five_slot(q) == slot)
+                ok = 0;
+    }
+    check(ok && (g64hp_five_slot(G64HP_PG) >> 1) == G64HP_SPOT_WING &&
+              (g64hp_five_slot(G64HP_SG) >> 1) == G64HP_SPOT_WING &&
+              (g64hp_five_slot(G64HP_SF) >> 1) == G64HP_SPOT_CORNER &&
+              (g64hp_five_slot(G64HP_PF) >> 1) == G64HP_SPOT_CORNER &&
+              (g64hp_five_slot(G64HP_C) >> 1) == G64HP_SPOT_POST,
+          "five: the guards on the wings, the forwards in the corners, the center in the post; 5 slots, none the "
+          "top, no two the same");
+    check(!g64hp_five_partner(0, G64HP_PG) && !g64hp_five_partner(0, G64HP_SF) && g64hp_five_partner(0, G64HP_PF) &&
+              g64hp_five_partner(0, G64HP_C) && g64hp_five_partner(1, G64HP_PG) && g64hp_five_partner(1, G64HP_SF) &&
+              !g64hp_five_partner(1, G64HP_PF) && !g64hp_five_partner(1, G64HP_C),
+          "five: a pick and roll or a post up takes a big, a give and go a guard or the small forward");
+    check(g64hp_bots_wanted(5, 0, 0, 5) == 5 && g64hp_bots_wanted(5, 1, 0, 5) == 4 &&
+              g64hp_bots_wanted(5, 0, 1, 5) == 5 &&
+              g64hp_bots_wanted(5, 2, 6, 5) == 4 && g64hp_bots_wanted(5, 0, 7, 5) == 5 &&
+              g64hp_bots_wanted(5, 8, 8, 5) == 0 && g64hp_bots_wanted(5, 5, 5, 5) == 0 &&
+              g64hp_bots_wanted(3, 0, 6, 4) == 4,
+          "five: bots fill a team to 5, or to the other team's players when they are more, at most 5; 16 players "
+          "need none; 3 on 3 still takes at most 4");
+}
+
 int main(void) {
     solver();
     baskets();
@@ -690,6 +724,7 @@ int main(void) {
     geometry();
     sim();
     risen();
+    five();
     printf("%s: %d failures\n", failures ? "FAIL" : "ok", failures);
     return failures != 0;
 }

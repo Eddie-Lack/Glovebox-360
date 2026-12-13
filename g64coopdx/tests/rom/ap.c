@@ -10,6 +10,11 @@
  *   events:  level bits in the save become locations; a boss level's garib bit does not.
  *   items:   an extra life and a frog trap act in the level.
  *   deathlink: a death from DeathLink takes a life and is not sent back; a death in the level is sent.
+ *   start:   a run holds the easy ball controls on; the first hub map skips the castle intro and Mr Tip's first tip,
+ *            and keeps both when the player's settings ask for them.
+ *   gates:   each of the 17 in-level items finds its puzzle, the object it moves and the level's end; the garibs past
+ *            each gate match the APWorld's count; in Fear 1 a held drawbridge stays up until its item arrives, then
+ *            comes down; with the item held, or with Level Gates off, nothing holds it.
  *   off:     with the mode off, no portal is shut and no event comes.
  * It prints one line per check: make ap runs it on Linux and under Wine and compares the outputs.
  *
@@ -28,11 +33,15 @@ typedef struct {
     int kind, value;
 } G64ApEvent;
 typedef struct {
-    int doorKeys, garibsanity, crystalsNeeded;
+    int doorKeys, garibsanity, crystalsNeeded, levelGates;
+    unsigned moves;
+    int ballForms, powerBall;
+    signed char portalTo[6], slotTo[30];
 } G64ApMode;
 typedef struct {
     unsigned worldKeys, doorKeys;
     int crystals, locateSpell;
+    unsigned gates, moves, balls;
 } G64ApItems;
 
 void G64SetStartRecord(int world, const G64Save *s);
@@ -55,6 +64,21 @@ int G64ApLives(void);
 int G64ApHubTarget(void);
 int G64ApLevel(void);
 int G64ApNumberAll(unsigned *seen, int words);
+void G64ApSetStart(int keepIntro, int keepTip);
+int G64ApCameoActive(void);
+int G64ApReadingTip(void);
+int G64ApEasyBall(void);
+int G64ApGaribsPastGate(unsigned *past, int words);
+int G64ApTestMeetGate(void);
+float G64ApGateSum(void);
+int G64ApGatePending(void);
+int G64ApNextBall(int form);
+void G64ApBallCycle(int *out);
+void G64TestChangeBall(int player);
+int G64PlayerBallType(int player);
+int G64PlayerPosition(int p, float *x, float *y, float *z);
+int G64ApWorld(void);
+void ExitLevel(int type, int pause, int complete);
 
 #define EVENT_LOCATION 1
 #define EVENT_DEATH 2
@@ -118,7 +142,7 @@ static int events(int kind, int value, int *other) {
 }
 
 static void counts_case(void) {
-    G64ApMode mode = {0, 1, 7};
+    G64ApMode mode = {0, 1, 7, 0, 0, 0, 0, {0}, {0}};
     int level, bad = 0, levels = 0;
     char what[200];
     for (level = 10; level <= 41; level++) {
@@ -145,7 +169,7 @@ static void counts_case(void) {
 }
 
 static void garib_case(void) {
-    G64ApMode mode = {0, 1, 7};
+    G64ApMode mode = {0, 1, 7, 0, 0, 0, 0, {0}, {0}};
     G64ApEvent e;
     float x, y, z;
     int found = 0, other = 0, f;
@@ -167,8 +191,8 @@ static void garib_case(void) {
 
 /* The glove stands on the Atlantis portal for up to 600 frames. Returns the level it is in then. */
 static int try_portal(unsigned worldKeys) {
-    G64ApMode mode = {0, 0, 7};
-    G64ApItems items = {worldKeys, 0, 0, 0};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApItems items = {worldKeys, 0, 0, 0, 0, 0, 0};
     G64Save save = {0, 0, 1, 1, 0, 0};
     float x, y, z;
     int f;
@@ -194,8 +218,8 @@ static void portals_case(void) {
 }
 
 static void doors_case(void) {
-    G64ApMode mode = {1, 0, 7};
-    G64ApItems none = {1, 0, 0, 0}, key = {1, 1, 0, 0};
+    G64ApMode mode = {1, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApItems none = {1, 0, 0, 0, 0, 0, 0}, key = {1, 1, 0, 0, 0, 0, 0};
     G64Save save = {1, 0, 0, 0, 0, 0}; /* Atlantis 1 done */
     int locked, opened, vanilla;
     start(WAYROOM, &mode, &none, 1, &save);
@@ -210,15 +234,15 @@ static void doors_case(void) {
 }
 
 static void crystals_case(void) {
-    G64ApMode mode = {0, 0, 7};
-    G64ApItems items = {1, 0, 3, 0};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApItems items = {1, 0, 3, 0, 0, 0, 0};
     start(0, &mode, &items, 0, NULL);
     step(10);
     check(G64ApHubTarget() == 3, "3 crystals received give the save 3 crystals to place");
 }
 
 static void events_case(void) {
-    G64ApMode mode = {0, 0, 7};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
     G64Save save = {(1u << 0) | (1u << 3), (1u << 0) | (1u << 3), 1, 0, 0, 0};
     int end0, all0, end3, all3, other;
     start(0, &mode, NULL, 0, &save);
@@ -249,7 +273,7 @@ static void events_case(void) {
 }
 
 static void items_case(void) {
-    G64ApMode mode = {0, 0, 7};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
     int lives;
     start(10, &mode, NULL, 0, NULL);
     step(100);
@@ -262,7 +286,7 @@ static void items_case(void) {
 }
 
 static void deathlink_case(void) {
-    G64ApMode mode = {0, 0, 7};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
     int lives, sent, other;
     start(10, &mode, NULL, 0, NULL);
     step(100);
@@ -277,6 +301,243 @@ static void deathlink_case(void) {
     step(300);
     sent = events(EVENT_DEATH, 10, &other);
     check(G64ApLives() == lives - 1 && sent == 1, "a death in the level takes a life and is sent once");
+}
+
+/* The first hub map for up to 400 frames, with no presses: 1 when a cameo played, 2 when a tip opened. */
+static int hub_start(int keepIntro, int keepTip) {
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    EngineInput in;
+    int f, seen = 0;
+    engine_load(engine, boot);
+    G64ApSetMode(&mode);
+    G64ApSetStart(keepIntro, keepTip);
+    port_game_start_level(0);
+    for (f = 0; f < 400; f++) {
+        memset(&in, 0, sizeof in);
+        engine_step(engine, &in);
+        seen |= G64ApCameoActive() | G64ApReadingTip() << 1;
+    }
+    return seen;
+}
+
+static void start_case(void) {
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    int skip = hub_start(0, 0), both = hub_start(1, 1), introOnly = hub_start(1, 0);
+    char what[160];
+    start(10, &mode, NULL, 0, NULL);
+    step(5);
+    check(G64ApEasyBall(), "a run holds the easy ball controls on");
+    snprintf(what, sizeof what, "by default the first hub map plays no castle intro and opens no tip (seen %d)", skip);
+    check(skip == 0, what);
+    snprintf(what, sizeof what, "with both kept, the castle intro plays and Mr Tip's first tip opens (seen %d)", both);
+    check(both == 3, what);
+    snprintf(what, sizeof what, "with the intro kept and the tip not, the intro plays and no tip opens (seen %d)",
+             introOnly);
+    check(introOnly == 1, what);
+    G64ApSetStart(0, 0);
+}
+
+/* The levels with a gate, and the number of garibs the APWorld counts past each (archipelago/glover_pc/data.py's
+   GATE_GARIBS). */
+static const int gateLevels[17] = {10, 11, 12, 15, 16, 17, 20, 21, 22, 26, 27, 30, 31, 32, 35, 36, 37};
+static const int gatePast[17] = {0, 0, 0, 16, 29, 0, 0, 0, 14, 39, 7, 0, 2, 46, 38, 0, 31};
+
+static void gates_case(void) {
+    G64ApMode gated = {0, 0, 7, 1, 0, 0, 0, {0}, {0}}, open = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, held = {0x3F, 0, 0, 0, 1u << 11, 0, 0};
+    int i, ok = 1, before, after, kept;
+    float s0, s1, s2;
+    char what[200];
+    for (i = 0; i < 17; i++) {
+        unsigned past[4];
+        int n;
+        start(gateLevels[i], &gated, &none, 0, NULL);
+        n = G64ApGaribsPastGate(past, 4);
+        if (n != gatePast[i]) {
+            snprintf(what, sizeof what, "level %d: %d garibs past the gate, the world counts %d", gateLevels[i], n,
+                     gatePast[i]);
+            check(0, what);
+            ok = 0;
+        }
+    }
+    check(ok, "the 17 gates find their puzzles, objects and ends, and the garibs past them match the world");
+
+    /* Fear 1: the drawbridge's puzzle meets its conditions without the item. */
+    start(30, &gated, &none, 0, NULL);
+    step(30);
+    s0 = G64ApGateSum();
+    before = G64ApTestMeetGate();
+    step(200);
+    s1 = G64ApGateSum();
+    check(before == 1 && G64ApGatePending() && s1 == s0, "Fear 1: without its item, the drawbridge stays up and waits");
+    G64ApSetItems(&held);
+    step(300);
+    s2 = G64ApGateSum();
+    check(!G64ApGatePending() && s2 != s1, "Fear 1: when the item arrives, the drawbridge comes down");
+    after = G64ApTestMeetGate();
+    check(after == 0, "Fear 1: with the item held, nothing holds the drawbridge");
+    start(30, &open, &none, 0, NULL);
+    kept = G64ApTestMeetGate();
+    check(kept == 0, "with Level Gates off, nothing holds the drawbridge");
+}
+
+/* Presses A for a few frames on the ground and returns the glove's highest rise. */
+static float jump_rise(void) {
+    EngineInput in;
+    float x, y, z, y0, top;
+    int f;
+    G64PlayerPosition(0, &x, &y0, &z);
+    top = y0;
+    for (f = 0; f < 40; f++) {
+        memset(&in, 0, sizeof in);
+        in.buttons = f < 10 ? 0x8000 : 0;
+        engine_step(engine, &in);
+        G64PlayerPosition(0, &x, &y, &z);
+        if (y > top)
+            top = y;
+    }
+    return top - y0;
+}
+
+static void moves_case(void) {
+    G64ApMode noJump = {0, 0, 7, 0, 1u << 0, 0, 0, {0}, {0}}, vanilla = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, jump = {0x3F, 0, 0, 0, 0, 1u << 0, 0};
+    float held, missing, off;
+    start(10, &vanilla, &none, 0, NULL);
+    step(200);
+    off = jump_rise();
+    start(10, &noJump, &none, 0, NULL);
+    step(200);
+    missing = jump_rise();
+    start(10, &noJump, &jump, 0, NULL);
+    step(200);
+    held = jump_rise();
+    check(off > 20.0f, "with Jump not an item, A jumps");
+    check(missing < 1.0f, "with Jump an item and missing, A does not jump");
+    check(held > 20.0f && held == off, "with the Jump item held, A jumps as in the game");
+}
+
+/* R's next form, as a pick-up number: the form's number + 6, or -1 for the Rubber Ball. */
+static void balls_case(void) {
+    G64ApMode forms = {0, 0, 7, 0, 0, 1, 1, {0}, {0}}, noPower = {0, 0, 7, 0, 0, 1, 0, {0}, {0}}, vanilla = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, bearing = {0x3F, 0, 0, 0, 0, 0, 1u << 3},
+               all = {0x3F, 0, 0, 0, 0, 0, (1u << 1) | (1u << 2) | (1u << 3) | (1u << 6)};
+    int cycle[7], i, same = 1;
+    start(10, &vanilla, &none, 0, NULL);
+    G64ApBallCycle(cycle);
+    for (i = 0; i < 7; i++)
+        same &= G64ApNextBall(i) == cycle[i];
+    check(same, "with ball forms not items, R's cycle is the game's");
+    start(10, &forms, &none, 0, NULL);
+    check(G64ApNextBall(0) == -1, "with no ball items, R keeps the Rubber Ball");
+    start(10, &forms, &bearing, 0, NULL);
+    check(G64ApNextBall(0) == 9 && G64ApNextBall(3) == -1, "with the Ball Bearing alone, R goes Rubber, Bearing, Rubber");
+    start(10, &forms, &all, 0, NULL);
+    check(G64ApNextBall(0) == 7 && G64ApNextBall(1) == 9 && G64ApNextBall(3) == 12 && G64ApNextBall(6) == 8
+              && G64ApNextBall(2) == -1,
+          "with every ball item, R goes Rubber, Bowling, Bearing, Crystal, Power, Rubber");
+    start(10, &noPower, &all, 0, NULL);
+    check(G64ApNextBall(6) == -1, "with Power Ball off, the Crystal Ball goes back to Rubber");
+    check(G64ApNextBall(4) == -1 && G64ApNextBall(5) == -1, "the beach ball and the snowball go back to Rubber");
+
+    /* In the game: R's change with the Ball Bearing alone. */
+    start(10, &forms, &bearing, 0, NULL);
+    step(200);
+    G64TestChangeBall(0);
+    step(60);
+    i = G64PlayerBallType(0);
+    G64TestChangeBall(0);
+    step(60);
+    check(i == 3 && G64PlayerBallType(0) == 0, "in the game, R turns the ball to the Ball Bearing and back to Rubber");
+}
+
+/* Plays until the level changes, for up to 600 frames. Returns the new level. */
+static int next_level(void) {
+    int from = G64ApLevel(), f;
+    for (f = 0; f < 600 && G64ApLevel() == from; f++)
+        step(1);
+    return G64ApLevel();
+}
+
+static void entrances_case(void) {
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApItems items = {0x3F, 0, 0, 0, 0, 0, 0};
+    G64Save save = {0, 0, 1, 1, 0, 0};
+    float x, y, z;
+    int f, level, world, chained, back, backWorld, hub, door;
+
+    /* The Atlantis portal leads to the Pirates wayroom. */
+    mode.portalTo[0] = 1 + 2;
+    start(0, &mode, &items, 0, &save);
+    step(100);
+    G64ApExitPlace(6, &x, &y, &z);
+    for (f = 0; f < 600 && G64ApLevel() <= 7; f++) {
+        if (f < 60)
+            G64PlacePlayer(0, x, y + 10.0f, z);
+        step(1);
+    }
+    check(G64ApLevel() == WAYROOM && G64ApWorld() == 3, "the Atlantis portal leads to the Pirates wayroom");
+    step(100);
+    ExitLevel(13, 1, 1);
+    hub = next_level();
+    step(100);
+    {
+        float px, py, pz, ax, ay, az, bx, by, bz, da, db;
+        G64PlayerPosition(0, &px, &py, &pz);
+        G64ApExitPlace(6, &ax, &ay, &az);
+        G64ApExitPlace(8, &bx, &by, &bz);
+        da = (px - ax) * (px - ax) + (pz - az) * (pz - az);
+        db = (px - bx) * (px - bx) + (pz - bz) * (pz - bz);
+        check(hub >= 0 && hub <= 7 && da < db, "back from the Pirates wayroom, the glove stands at the Atlantis portal");
+    }
+
+    /* Atlantis's level 1 door leads to Carnival 3, whose end leads to Prehistoric 1. The bonus's door leads to
+       Carnival's bonus, which ends in the Atlantis wayroom. */
+    memset(mode.portalTo, 0, sizeof mode.portalTo);
+    mode.slotTo[0] = 1 + 7;
+    mode.slotTo[1] = 1 + 15;
+    mode.slotTo[4] = 1 + 9;
+    mode.slotTo[3] = 1 + 23;
+    start(WAYROOM, &mode, &items, 1, &save);
+    step(50);
+    ExitLevel(16, 1, 1);
+    level = next_level();
+    step(100);
+    ExitLevel(1, 1, 1);
+    chained = next_level();
+    check(level == 17, "Atlantis's level 1 door leads to Carnival 3");
+    check(chained == 25, "Carnival 3's end, behind Atlantis's level 1 door, leads to the level behind level 2's door");
+
+    start(WAYROOM, &mode, &items, 1, &save);
+    step(50);
+    ExitLevel(20, 1, 1);
+    level = next_level();
+    step(100);
+    ExitLevel(5, 1, 1);
+    back = next_level();
+    backWorld = G64ApWorld();
+    check(level == 19 && back == WAYROOM && backWorld == 1,
+          "the bonus door leads to Carnival's bonus, and its end back to the Atlantis wayroom");
+
+    /* The boss door leads to the Fear boss; its end goes back to the hub. */
+    start(WAYROOM, &mode, &items, 1, &save);
+    step(50);
+    ExitLevel(19, 1, 1);
+    level = next_level();
+    step(100);
+    ExitLevel(3, 1, 1);
+    hub = next_level();
+    check(level == 33 && hub >= 0 && hub <= 7 && G64ApWorld() == 0, "the boss door leads to the Fear boss, and its end to the hub");
+
+    /* Level 2's door opens when the level behind level 1's door is done. */
+    save.levels = 1u << 7;
+    start(WAYROOM, &mode, &items, 1, &save);
+    door = G64ApDoorSunk(1);
+    save.levels = 1u << 0;
+    start(WAYROOM, &mode, &items, 1, &save);
+    check(door && !G64ApDoorSunk(1), "level 2's door opens when the level behind level 1's door is done");
+    save.levels = 0;
+    (void)world;
 }
 
 static void off_case(void) {
@@ -321,6 +582,11 @@ int main(int argc, char **argv) {
     events_case();
     items_case();
     deathlink_case();
+    start_case();
+    gates_case();
+    moves_case();
+    balls_case();
+    entrances_case();
     off_case();
     G64ApSetMode(NULL);
     printf("%s the Archipelago mode's game side\n", failed ? "FAIL" : "ok  ");

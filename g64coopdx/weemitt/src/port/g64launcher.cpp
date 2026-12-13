@@ -15,6 +15,8 @@
 #include "../../../src/client/packdir.h"
 #include "../../../src/client/packopts.h"
 #include "../../../src/archipelago/apclient.h"
+/* The Archipelago mode's start options, in the game (weemitt/src/game/g64ap.h). */
+extern "C" void G64ApSetStart(int keepIntro, int keepTip);
 #include "u8file.h"
 #include "log.h"
 #include "../gfx/gfx.h"
@@ -750,7 +752,7 @@ enum {
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
     R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
     R_CONTINUE, R_NEW_GAME, R_LEVEL_SELECT, R_CHEATS, R_LOAD_PAGE, R_FILE, R_PLAY_LEVEL, R_LOAD_PACK,
-    R_AP_PAGE, R_AP_SERVER, R_AP_SLOT, R_AP_PASSWORD, R_AP_CONNECT,
+    R_AP_PAGE, R_AP_SERVER, R_AP_SLOT, R_AP_PASSWORD, R_AP_CONNECT, R_AP_INTRO, R_AP_TIP,
     R_MOD_PICK, R_MOD_OPTION, R_MOD_CHOOSE, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO, R_PACK_LEVEL,
     /* The settings that only the pause menu shows (g64settings.h). */
     R_SCOREBUG, R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN, R_VOLUME,
@@ -810,6 +812,10 @@ static int msaa_usable(int i) {
     return msaaLevels[i] == 0 || msaaLevels[i] <= gfx_max_samples();
 }
 
+/* An Archipelago run's start: 1 keeps the castle intro, 1 keeps Mr Tip's first tip (archipelago.txt). */
+static int apKeepIntro, apKeepTip;
+static void save_ap_fields(void);
+
 /* One row of a list, by its R_ number. Returns 0 when the row isn't shown now. */
 static int setting_row(int list, int id, G64SettingRow *r) {
     char *v = r->value;
@@ -868,6 +874,14 @@ static int setting_row(int list, int id, G64SettingRow *r) {
     case R_INVERT_Y:
         r->label = "INVERT Y";
         snprintf(v, n, "%s", port_invert_y() ? "YES" : "NO");
+        return 1;
+    case R_AP_INTRO:
+        r->label = "AP INTRO";
+        snprintf(v, n, "%s", apKeepIntro ? "YES" : "NO");
+        return 1;
+    case R_AP_TIP:
+        r->label = "AP FIRST TIP";
+        snprintf(v, n, "%s", apKeepTip ? "YES" : "NO");
         return 1;
     case R_VR:
         /* VR in a headset (docs/vr.md): on, each game starts it, as --vr does. */
@@ -980,7 +994,7 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     static const int controls[] = {R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD, R_STICK_RANGE};
     static const int player[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL,
                                  R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS, R_SCOREBUG};
-    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
+    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_AP_INTRO, R_AP_TIP};
     static const int titleCamera[] = {R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE};
     static const int titleOnline[] = {R_DELAY, R_TAGS};
     static const int titleSolo[] = {R_SOLO_EASY_BALL,      R_SOLO_BALLWORLD,       R_SOLO_CAMERA_FOLLOW,
@@ -991,7 +1005,7 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
         const int *ids;
         int count;
     } lists[] = {
-        {graphics, 7}, {audio, 5}, {controls, 4}, {player, 11}, {titlePlayer, 6}, {titleCamera, 6}, {titleOnline, 2},
+        {graphics, 7}, {audio, 5}, {controls, 4}, {player, 11}, {titlePlayer, 8}, {titleCamera, 6}, {titleOnline, 2},
         {titleSolo, 12},
     };
     int i, n = 0;
@@ -1048,6 +1062,14 @@ void g64_setting_change(int id, int change) {
         break;
     case R_FREE_CAMERA:
         port_set_free_camera(!port_free_camera());
+        break;
+    case R_AP_INTRO:
+        apKeepIntro = !apKeepIntro;
+        save_ap_fields();
+        break;
+    case R_AP_TIP:
+        apKeepTip = !apKeepTip;
+        save_ap_fields();
         break;
     case R_INVERT_Y:
         port_set_invert_y(!port_invert_y());
@@ -1168,6 +1190,8 @@ static char apServer[128] = "archipelago.gg:";
 static char apSlot[64];
 static char apPassword[64];
 static int apWaiting;
+/* 1 when the last good connection used a password (archipelago.txt's third line). The password itself is not kept. */
+static int apUsedPassword;
 static int soloAp;
 
 static int singleTool = NETPLAY_SINGLE_LEVELS;
@@ -1677,8 +1701,9 @@ static int build_once(launcher *L, int adjust) {
             add_row(R_AP_SERVER, "SERVER", apServer, G64_TITLE_TEXT);
             add_row(R_AP_SLOT, "SLOT", apSlot, G64_TITLE_TEXT);
             add_row(R_AP_PASSWORD, "PASSWORD", stars, G64_TITLE_TEXT);
+            /* While it connects the row stays lit: the cursor stays on it, and B stops the connection. */
             add_row(R_AP_CONNECT, apWaiting ? "CONNECTING" : "CONNECT", "",
-                    apServer[0] && apSlot[0] && !apWaiting ? 0 : G64_TITLE_OFF);
+                    apServer[0] && apSlot[0] ? 0 : G64_TITLE_OFF);
             break;
         }
         case PAGE_FILES:
@@ -2174,6 +2199,19 @@ static void delete_pack(launcher *L, int i, const unsigned char *rom, unsigned l
         L->deleteAsk = 0;
 }
 
+/* The row to fix after a failed connection: the field the reason points at. */
+static int ap_reason_row(int reason) {
+    switch (reason) {
+        case AP_REASON_ADDRESS:
+        case AP_REASON_CONNECT:
+        case AP_REASON_TLS: return R_AP_SERVER;
+        case AP_REASON_SLOT:
+        case AP_REASON_GAME: return R_AP_SLOT;
+        case AP_REASON_PASSWORD: return R_AP_PASSWORD;
+        default: return R_AP_CONNECT;
+    }
+}
+
 /* The start screen's label for a failed connection (apclient.h's reasons). */
 static const char *ap_reason_label(int reason) {
     switch (reason) {
@@ -2213,6 +2251,12 @@ static void load_ap_fields(void) {
         line[strcspn(line, "\r\n")] = 0;
         snprintf(apSlot, sizeof apSlot, "%s", line);
     }
+    if (fgets(line, sizeof line, f))
+        apUsedPassword = strncmp(line, "password", 8) == 0;
+    if (fgets(line, sizeof line, f))
+        apKeepIntro = strncmp(line, "intro", 5) == 0;
+    if (fgets(line, sizeof line, f))
+        apKeepTip = strncmp(line, "tip", 3) == 0;
     fclose(f);
 }
 
@@ -2223,7 +2267,8 @@ static void save_ap_fields(void) {
     f = u8_fopen(path, "w");
     if (!f)
         return;
-    fprintf(f, "%s\n%s\n", apServer, apSlot);
+    fprintf(f, "%s\n%s\n%s\n%s\n%s\n", apServer, apSlot, apUsedPassword ? "password" : "", apKeepIntro ? "intro" : "",
+            apKeepTip ? "tip" : "");
     fclose(f);
 }
 
@@ -2257,6 +2302,7 @@ void g64_launcher_solo(void) {
        mode and items go in now: the start screen's end gave the game its memory back. */
     if (soloAp) {
         soloContinueSlot = 0;
+        G64ApSetStart(apKeepIntro, apKeepTip);
         ap_client_game_start();
     }
     G64SoloContinue(soloContinueSlot);
@@ -2742,6 +2788,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         if (apWaiting) {
             ap_client_frame();
             if (ap_client_status() == AP_CLIENT_READY) {
+                /* The fields are kept only once they have worked. */
+                apUsedPassword = apPassword[0] != 0;
+                save_ap_fields();
                 apWaiting = 0;
                 soloAp = 1;
                 soloNewGame = 0;
@@ -2752,6 +2801,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             }
             if (ap_client_status() == AP_CLIENT_FAILED) {
                 snprintf(L.error, sizeof L.error, "%s", ap_reason_label(ap_client_reason()));
+                L.selectWhat = ap_reason_row(ap_client_reason());
                 ap_client_end();
                 apWaiting = 0;
                 build_page(&L);
@@ -3203,7 +3253,13 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_AP_PAGE:
                     L.page = PAGE_AP;
-                    L.selected = apServer[0] && apSlot[0] ? 3 : 0;
+                    /* The page opens where the player has something to do: the server or the slot when one is empty,
+                       the password when the last good connection used one, and CONNECT otherwise. */
+                    L.selectWhat = !apServer[0] ? R_AP_SERVER
+                                   : !apSlot[0] ? R_AP_SLOT
+                                   : apUsedPassword && !apPassword[0] ? R_AP_PASSWORD
+                                                                      : R_AP_CONNECT;
+                    L.selected = 0;
                     L.optTop = 0;
                     L.error[0] = 0;
                     break;
@@ -3217,7 +3273,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                         L.error[0] = 0;
                         if (ap_client_begin(apServer, apSlot, apPassword, folder) == 0)
                             apWaiting = 1;
-                        save_ap_fields();
+                        L.selectWhat = R_AP_CONNECT;
+                        build_page(&L);
                     }
                     break;
                 case R_CONTINUE:
@@ -3343,6 +3400,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             ap_client_end();
             apWaiting = 0;
             pressB = 0;
+            L.selectWhat = R_AP_CONNECT;
             build_page(&L);
         }
         /* B goes back to the first page. On a waiting page it cancels. */

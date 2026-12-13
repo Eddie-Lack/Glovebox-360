@@ -12,6 +12,7 @@ PORT_C_BEGIN
 #include "sound.h"
 #include "delta.h"
 #include "g64players.h"
+#include "g64ap.h"
 
 typedef struct TipLine {
     /* 0x00 */ PTR32(char) str;
@@ -209,7 +210,8 @@ void UpdateTips(void) {
                 }
             } else if (deltaTick
                 && ((DistanceBetweenPoints(&hand.pos, &tip->pos) < 20.0f && DeltaTickPressed(ActiveController, BUTTON_B))
-                    || (gameInfo.level == HUB1 && tip->tag == 0 && frameCount == 330 && gameInfo.cameoActive)
+                    || (gameInfo.level == HUB1 && tip->tag == 0 && frameCount == 330 && gameInfo.cameoActive
+                        && !G64ApSkipFirstTip())
                     || (gameInfo.level == ACOURSE && tip->tag == 0 && frameCount == 67))) {
                 PlaySample(59, &tip->pos, 100, 190);
                 tip->state = 1;

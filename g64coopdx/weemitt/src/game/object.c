@@ -51,6 +51,16 @@ static Object *limbThigh;
 #define LIMB_SWING 0.55f
 static Object *limbThighObj[2];
 static f32 limbThighRot[2][3][3];
+/* A glove whose body lies flat (the game's skid, in a dive, a lunge or a jump from a run) has its long legs drawn
+   another way: they trail behind the body and hang down from it, with the knees bent, as limb_flat sets them. The
+   shins' turns go in limbShinObj and limbShinRot. limbAir is the feet's height above the floor (G64HoopsLimbs). */
+static Object *limbShinObj[2];
+static f32 limbShinRot[2][3][3];
+static f32 limbAir;
+/* The standing glove's feet lie this far under its origin (the hand's stand), in model units: the floor's place. A
+   long foot stays LIMB_CLEAR above it. */
+#define LIMB_FEET 118.0f
+#define LIMB_CLEAR 12.0f
 static void limb_turn(const f32 a[3], const f32 b[3], f32 m[3][3]);
 static void limb_dir(Object *obj, s32 kind, f32 d[3]);
 void QuaternionToMatrix(Quat *q, f32 mf[4][4]);
@@ -215,17 +225,144 @@ static void limb_drop(Object *o, f32 time, f32 up[3][3], f32 *drop) {
     }
 }
 
-/* The body's lift for legs limbLeg long at time: their extra length below the body at this pose. */
+/* v made 1 long; 0 when it has no length. */
+static f32 limb_unit(f32 v[3]) {
+    f32 l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    s32 r;
+    if (l > 0.0f)
+        for (r = 0; r < 3; r++)
+            v[r] /= l;
+    return l;
+}
+
+/* rot turned in the glove's frame by turn: rot * up * turn * up^T. up maps rot's parent's frame to the glove's. */
+static void limb_turn_in(f32 rot[3][3], f32 up[3][3], f32 turn[3][3]) {
+    f32 t1[3][3], t2[3][3];
+    s32 r, q;
+    limb_mat(t1, rot, up);
+    limb_mat(t2, t1, turn);
+    for (r = 0; r < 3; r++)
+        for (q = 0; q < 3; q++)
+            rot[r][q] = t2[r][0] * up[q][0] + t2[r][1] * up[q][1] + t2[r][2] * up[q][2];
+}
+
+/* The long legs of a body that lies flat. body is the body's object at time, at pos with the turn rot (in the glove's
+   frame), and w is how flat it lies: 0 upright, 1 flat. The legs hang behind the body, on the side away from its
+   head. A body between upright and flat takes its upright legs (as limb_swing left them) that part of the way. The
+   feet stay LIMB_CLEAR above the floor: legs that would reach lower have their downward parts cut, down to the level
+   line or a little above it. It sets the thighs' and the shins' turns. It returns the body's lift: the upright lift,
+   less by w. A flat body stays where the game's pose puts it. */
+static f32 limb_flat(Object *body, f32 time, f32 pos[3], f32 rot[3][3], f32 lift, f32 w) {
+    static const f32 down[3] = {0.0f, -1.0f, 0.0f};
+    f32 back[3] = {-rot[1][0], 0.0f, -rot[1][2]}, floor = -LIMB_FEET - limbAir + LIMB_CLEAR;
+    Object *o;
+    s32 r, n;
+    lift *= 1.0f - w;
+    if (limb_unit(back) < 0.001f) {
+        back[0] = 0.0f;
+        back[2] = -1.0f;
+    }
+    for (o = body->child; o != NULL; o = o->sibling) {
+        Object *shin = o->child;
+        f32 tpos[3], trot[3][3], kpos[3], srot[3][3], hip[3], chain[3][3], sch[3][3], turn[3][3];
+        f32 curT[3], curS[3], dT[3], dS[3], bT[3], bS[3], lt, ls, lo = -0.6f, hi = 1.0f;
+        s32 i;
+        if (limb_kind(o) != 2 || shin == NULL || limb_kind(shin) != 3)
+            continue;
+        for (n = 0; n < 2 && limbThighObj[n] != o; n++)
+            ;
+        if (n == 2)
+            continue;
+        /* The hip in the glove's frame, and the thigh and the shin as limb_swing left them. */
+        limb_pose(o, time, tpos, trot);
+        limb_mul(tpos, rot);
+        for (r = 0; r < 3; r++)
+            hip[r] = pos[r] + tpos[r];
+        hip[1] += lift;
+        limb_pose(shin, time, kpos, srot);
+        limb_mat(chain, limbThighRot[n], rot);
+        for (r = 0; r < 3; r++)
+            curT[r] = kpos[r];
+        lt = limbLeg * limb_unit(curT);
+        limb_mul(curT, chain);
+        limb_mat(sch, srot, chain);
+        for (r = 0; r < 3; r++)
+            curS[r] = down[r];
+        limb_mul(curS, sch);
+        ls = limbLeg * 85.0f;
+        /* The flat legs, and the upright ones that part of the way. The thigh hangs 45 degrees below the level line.
+           The knee bends 40 degrees toward the body's back: down for a body that faces up, up for one that faces
+           down. */
+        {
+            f32 bend[3] = {-rot[2][0], -rot[2][1], -rot[2][2]}, a;
+            for (r = 0; r < 3; r++)
+                dT[r] = back[r] * 0.707f + down[r] * 0.707f;
+            a = bend[0] * dT[0] + bend[1] * dT[1] + bend[2] * dT[2];
+            for (r = 0; r < 3; r++)
+                bend[r] -= a * dT[r];
+            if (limb_unit(bend) < 0.001f)
+                for (r = 0; r < 3; r++)
+                    bend[r] = down[r];
+            for (r = 0; r < 3; r++)
+                dS[r] = dT[r] * 0.766f + bend[r] * 0.643f;
+        }
+        for (r = 0; r < 3; r++) {
+            bT[r] = curT[r] * (1.0f - w) + dT[r] * w;
+            bS[r] = curS[r] * (1.0f - w) + dS[r] * w;
+        }
+        limb_unit(bT);
+        limb_unit(bS);
+        /* A foot under the floor: the legs' downward parts are cut by a factor, found by halves between 1 and -0.6. */
+        if (hip[1] + lt * bT[1] + ls * bS[1] < floor) {
+            for (i = 0; i < 10; i++) {
+                f32 s = (lo + hi) * 0.5f, a[3] = {bT[0], bT[1] * s, bT[2]}, b[3] = {bS[0], bS[1] * s, bS[2]};
+                limb_unit(a);
+                limb_unit(b);
+                if (hip[1] + lt * a[1] + ls * b[1] < floor)
+                    hi = s;
+                else
+                    lo = s;
+            }
+            bT[1] *= lo;
+            bS[1] *= lo;
+            limb_unit(bT);
+            limb_unit(bS);
+        }
+        /* The thigh turned onto bT, then the shin onto bS under the turned thigh. */
+        limb_turn(curT, bT, turn);
+        limb_turn_in(limbThighRot[n], rot, turn);
+        limb_mat(chain, limbThighRot[n], rot);
+        limb_mat(sch, srot, chain);
+        for (r = 0; r < 3; r++)
+            curS[r] = down[r];
+        limb_mul(curS, sch);
+        limb_turn(curS, bS, turn);
+        limb_turn_in(srot, chain, turn);
+        limbShinObj[n] = shin;
+        for (r = 0; r < 3; r++)
+            for (i = 0; i < 3; i++)
+                limbShinRot[n][r][i] = srot[r][i];
+    }
+    return lift;
+}
+
+/* The body's lift for legs limbLeg long at time: their extra length below the body at this pose. A body that lies
+   flat has its legs from limb_flat. */
 static f32 limb_lift(Object *root, f32 time) {
     Object *o;
     f32 drop = 0.0f;
     limbThighObj[0] = limbThighObj[1] = NULL;
+    limbShinObj[0] = limbShinObj[1] = NULL;
     for (o = root; o != NULL; o = o->sibling)
         if (limb_kind(o) == 1) {
-            f32 pos[3], rot[3][3];
+            f32 pos[3], rot[3][3], w;
             limb_pose(o, time, pos, rot);
             if (o->child != NULL)
                 limb_drop(o->child, time, rot, &drop);
+            /* How flat the body lies: its head's direction from straight up. Upright to 37 degrees, flat from 66. */
+            w = (0.8f - rot[1][1]) * 2.5f;
+            if (w > 0.0f && limbLeg > 1.0f && o->child != NULL)
+                return limb_flat(o, time, pos, rot, (limbLeg - 1.0f) * drop, w > 1.0f ? 1.0f : w);
             break;
         }
     return (limbLeg - 1.0f) * drop;
@@ -795,7 +932,7 @@ void DrawActor(Actor *ptr) {
             actorScale.z *= hoopsSize;
         }
         /* g64coopdx: the basketball sim's gloves with longer arms and legs, in a view draw only (g64hoops.c). */
-        if (model == NULL && ptr->inst->obj != NULL && G64HoopsLimbs(ptr, &limbLeg, &limbArm, &limbHand)) {
+        if (model == NULL && ptr->inst->obj != NULL && G64HoopsLimbs(ptr, &limbLeg, &limbArm, &limbHand, &limbAir)) {
             limbLift = limb_lift(ptr->inst->obj, animTime);
             limbThigh = NULL;
         }
@@ -824,6 +961,7 @@ void DrawActor(Actor *ptr) {
         limbLift = 0.0f;
         limbThigh = NULL;
         limbThighObj[0] = limbThighObj[1] = NULL;
+        limbShinObj[0] = limbShinObj[1] = NULL;
         if (outline) {
             glistp->words.w0 = 0xC0000004;
             glistp->words.w1 = 0;
@@ -1080,6 +1218,13 @@ void TransformAndDrawObject(Object *obj, f32 time, s16 doKeys, s16 arg3) {
                         for (c = 0; c < 3; c++)
                             rotmat[r][c] = limbThighRot[n][r][c];
         } else if (limb == 3) {
+            /* The shin's turn as limb_flat set it, for a body that lies flat. */
+            s32 n, r, c;
+            for (n = 0; n < 2; n++)
+                if (limbShinObj[n] == obj)
+                    for (r = 0; r < 3; r++)
+                        for (c = 0; c < 3; c++)
+                            rotmat[r][c] = limbShinRot[n][r][c];
             XTranslateAmount *= limbLeg;
             YTranslateAmount *= limbLeg;
             ZTranslateAmount *= limbLeg;

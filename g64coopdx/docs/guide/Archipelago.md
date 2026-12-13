@@ -21,7 +21,11 @@ In Archipelago, this game is `Glover PC`
 - Each world's portal in the hub opens with that world's key. You start with one key
 - Crystals come as items. Place them in the cave
 - The run is done when the cave holds the crystals your options ask for
-- With door keys, each world's level 2, level 3 and boss doors open with keys of their own
+- With door keys, each world's level 2, level 3 and boss doors open with items of their own, such as `Carnival 3` or `Fear Boss`
+- With Level Gates, on by default, 17 levels hold back a door, bridge or lift near their end until its item arrives, such as `Fear 1 Drawbridge`. You start with your starting world's level 1 item
+- With the entrance randomizer, portals lead to other worlds, or doors to other levels. A level's end leads to the level behind the next door. Keys open the portals they are named for
+- A run plays at Normal, with the stick working on the ball as on Easy
+- A new run skips the castle intro and Mr Tip's first tip. `AP INTRO` and `AP FIRST TIP` on the `PLAYER` page keep them
 - Extra lives and full health come as items. With traps, so do the frog and the stun
 
 ## Checks
@@ -46,8 +50,10 @@ _[Getting started](Getting-started.md)_)
 
 ## Make a game
 
+Each release has two files for Archipelago, next to the game's downloads: `glover_pc.apworld` and `Glover PC.yaml`
+
 1. Put `glover_pc.apworld` in Archipelago's `custom_worlds` folder
-2. Make a yaml for `Glover PC` with the Archipelago launcher's options page
-3. Generate the game and host it, or have someone host it
+2. Copy `Glover PC.yaml`, put your name in it, and change the options you want
+3. Give the yaml to the room's host, or generate and host the game yourself
 
 If the connection drops, the game plays on and connects again by itself
