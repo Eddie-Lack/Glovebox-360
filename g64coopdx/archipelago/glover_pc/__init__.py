@@ -46,12 +46,24 @@ class GloverPCWorld(World):
     starting_world: int
     portals: list[int]    # the world behind each hub portal
     entrances: list[int]  # the level bit behind each level bit's entrance
+    moves: list[str]      # the moves that are items
+    balls: list[str]      # the ball forms that are items
 
     def generate_early(self) -> None:
         if self.options.door_keys and self.options.level_gates and not self.options.garibsanity:
             # 47 of the 54 items would open the way, with 2 checks behind each: no fill fits them.
             raise OptionError(f"{self.player_name}: Door Keys and Level Gates together need Garibsanity.")
         self.starting_world = self.options.starting_world.value
+        # The moves' and forms' logic waits for the per-level study's checks in the game.
+        if any(getattr(self.options, key) for key in data.MOVE_OPTIONS) or self.options.ball_forms:
+            raise OptionError(f"{self.player_name}: the move and ball form options have no logic yet.")
+        self.moves = [m for m, key in zip(data.MOVES, data.MOVE_OPTIONS) if getattr(self.options, key)]
+        self.balls = list(data.BALLS[:3]) if self.options.ball_forms else []
+        if self.options.ball_forms and self.options.power_ball:
+            self.balls.append(data.BALLS[3])
+        if data.MOVES[0] in self.moves:
+            # Almost every level needs Jump: it goes within the first checks.
+            self.multiworld.early_items[self.player][data.MOVES[0]] = 1
         self.portals = list(range(len(data.WORLDS)))
         self.entrances = list(range(len(data.WORLDS) * 5))
         er = self.options.entrance_randomizer
@@ -170,7 +182,7 @@ class GloverPCWorld(World):
             return ItemClassification.filler
         if name in data.TRAPS:
             return ItemClassification.trap
-        if name == data.LOCATE_SPELL:
+        if name == data.LOCATE_SPELL or name in data.UNNEEDED:
             return ItemClassification.useful
         return ItemClassification.progression
 
@@ -188,6 +200,7 @@ class GloverPCWorld(World):
             if start_gate:
                 self.multiworld.push_precollected(self.create_item(start_gate))
             pool += [self.create_item(name) for _w, _s, name in data.GATES if name != start_gate]
+        pool += [self.create_item(name) for name in (*self.moves, *self.balls)]
         unfilled = len(self.multiworld.get_unfilled_locations(self.player))
         pool += [self.create_item(self.get_filler_item_name()) for _ in range(unfilled - len(pool))]
         self.multiworld.itempool += pool
@@ -207,6 +220,9 @@ class GloverPCWorld(World):
     def fill_slot_data(self) -> dict[str, Any]:
         slot_data = self.options.as_dict("crystals_needed", "door_keys", "garibsanity", "death_link", "level_gates")
         slot_data["starting_world"] = self.starting_world
+        slot_data["moves"] = sum(1 << data.MOVES.index(m) for m in self.moves)
+        slot_data["ball_forms"] = int(bool(self.options.ball_forms))
+        slot_data["power_ball"] = int(bool(self.options.ball_forms and self.options.power_ball))
         if self.options.entrance_randomizer:
             slot_data["portals"] = self.portals
             slot_data["entrances"] = self.entrances

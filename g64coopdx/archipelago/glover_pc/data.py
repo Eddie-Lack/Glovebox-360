@@ -164,6 +164,9 @@ for _g, (_w, _slot, _name) in enumerate(GATES):
 MOVES = ("Jump", "Double Jump", "Cartwheel", "Crawl", "Fist Slam", "Climb", "Push", "Throw", "Bounce", "Slap", "Roll",
          "Catch")
 BALLS = ("Bowling Ball", "Ball Bearing", "Crystal Ball", "Power Ball")
+MOVE_OPTIONS = tuple("shuffle_" + m.lower().replace(" ", "_") for m in MOVES)
+# Items no level needs (the per-level study, docs/archipelago.md): useful, never progression.
+UNNEEDED = ("Cartwheel", "Crawl", "Catch", "Roll", "Crystal Ball", "Power Ball")
 for _m, _name in enumerate(MOVES):
     ITEM_NAME_TO_ID[_name] = BASE_ID + 80 + _m  # 80 to 91
 for _b, _name in enumerate(BALLS):
