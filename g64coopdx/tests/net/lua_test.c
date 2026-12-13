@@ -456,6 +456,16 @@ int G64FramesRun(void) {
     return frames;
 }
 
+/* Non-stop's clock: the session's frame at this game's start, 1000 here, plus its frames. The timer never stops. */
+unsigned int G64NonStopClock(void) {
+    return 1000u + (unsigned)frames;
+}
+
+int G64NonStopStopClock(unsigned int *out) {
+    (void)out;
+    return 0;
+}
+
 int G64Level(void) {
     return 7;
 }
@@ -629,6 +639,12 @@ int main(void) {
         "function on_leave(p) s = s .. 'leave ' .. p .. ' at ' .. game.frame() .. ', ' end\n"
         "function on_frame() if game.frame() == 11 then game.log(s) end end\n",
         12, 1);
+
+    run("the session's clock and the timer's stop",
+        "function on_frame() if game.frame() == 4 then\n"
+        "  game.log((game.clock() == 1004 and game.clock_stop() == nil) and 'the clock counts on' or 'WRONG')\n"
+        "end end\n",
+        5, 1);
 
     run("an error in on_join ends the script", "function on_join(p) error('no ' .. p) end\n", 3, 0);
 
