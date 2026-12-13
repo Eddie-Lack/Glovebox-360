@@ -46,6 +46,7 @@ class GloverPCWorld(World):
     starting_world: int
     portals: list[int]    # the world behind each hub portal
     entrances: list[int]  # the level bit behind each level bit's entrance
+    warps: list[int]      # the warp whose arrival point each warp leads to
     moves: list[str]      # the moves that are items
     balls: list[str]      # the ball forms that are items
     shuffled: set[str]    # both
@@ -61,6 +62,24 @@ class GloverPCWorld(World):
             # Door keys and three of the moves the levels need leave too few checks for the items.
             raise OptionError(f"{self.player_name}: Door Keys and three or more of Fist Slam, Push, Throw, Bounce "
                               "and Slap need Garibsanity.")
+        self.warps = list(range(len(data.WARPS)))
+        wr = self.options.warp_randomizer
+        if wr:
+            # Draw until every area has a way in: a warp that leads back into its own closed room would shut it.
+            for _ in range(1000):
+                order = list(range(len(data.WARPS)))
+                self.random.shuffle(order)
+                if wr == wr.option_coupled:
+                    links = list(range(len(order)))
+                    for a, b in zip(order[0::2], order[1::2]):
+                        links[a], links[b] = b, a
+                else:
+                    links = order
+                if data.warps_reach_every_area(links):
+                    self.warps = links
+                    break
+            else:
+                raise OptionError(f"{self.player_name}: no warp links found.")
         self.moves = [m for m, key in zip(data.MOVES, data.MOVE_OPTIONS) if getattr(self.options, key)]
         self.balls = list(data.BALLS[:3]) if self.options.ball_forms else []
         if self.options.ball_forms and self.options.power_ball:
@@ -102,23 +121,55 @@ class GloverPCWorld(World):
         garibs = bool(self.options.garibsanity)
 
         levels: dict[int, Region] = {}
+        areas: dict[tuple[int, int], Region] = {}
+        warps_on = bool(self.options.warp_randomizer)
         for w in range(len(data.WORLDS)):
             for slot in (*data.LEVEL_SLOTS, data.BOSS_SLOT, data.BONUS_SLOT):
                 region = Region(data.level_name(w, slot), self.player, self.multiworld)
                 self.multiworld.regions.append(region)
                 bit = data.level_bit(w, slot)
-                levels[bit] = region
+                levels[bit] = areas[bit, 0] = region
+                if warps_on:
+                    # A level's closed-off areas are regions of their own. Reaching one is an event, which the
+                    # level's every-garib check and the doors after it ask for.
+                    for n in range(1, len(data.WARP_AREAS.get(bit, ())) + 1):
+                        name = data.area_name(bit, n)
+                        area = Region(name, self.player, self.multiworld)
+                        self.multiworld.regions.append(area)
+                        areas[bit, n] = area
+                        event = GloverPCLocation(self.player, f"{name} Reached", None, area)
+                        event.place_locked_item(GloverPCItem(f"{name} Reached", ItemClassification.progression, None,
+                                                             self.player))
+                        area.locations.append(event)
                 gate = self._gate_of_bit(bit)
                 past = set(data.GATE_GARIBS.get(bit, ())) if gate else set()
                 # A level's end, and its every-garib record (which the game sets on the end screen), need the gate.
-                self._add_location(region, data.end_name(w, slot), bit, data.KIND_END, self._needs(bit, True))
+                end_region = areas[bit, data.end_area(bit) if warps_on else 0]
+                self._add_location(end_region, data.end_name(w, slot), bit, data.KIND_END, self._needs(bit, True))
                 if slot != data.BOSS_SLOT:
-                    self._add_location(region, data.all_garibs_name(w, slot), bit, data.KIND_ALL_GARIBS,
+                    self._add_location(end_region, data.all_garibs_name(w, slot), bit, data.KIND_ALL_GARIBS,
                                        self._needs(bit, True, True))
                     if garibs:
                         for i in range(data.GARIB_COUNTS.get(bit, 0)):
-                            self._add_location(region, data.garib_name(w, slot, i), bit, data.KIND_GARIB + i,
-                                               self._needs(bit, i in past, True, False))
+                            n = data.area_of_garib(bit, i) if warps_on else 0
+                            self._add_location(areas[bit, n], data.garib_name(w, slot, i), bit, data.KIND_GARIB + i,
+                                               self._needs(bit, i in past and not self._area_past_gate(bit, n), True,
+                                                           False))
+        if warps_on:
+            for bit, a, b in data.WARP_WALKS:
+                areas[bit, a].connect(areas[bit, b], f"{data.level_name(bit // 5, bit % 5)} Drop",
+                                      self._rule(list(data.NEEDS[bit][0])))
+            for warp, to in enumerate(self.warps):
+                bit, pad, _arrival = data.WARPS[warp]
+                target = areas[data.WARPS[to][0], data.WARPS[to][2]]
+                # A pad in the level's main part needs what the level's way needs, and its in-level item when it
+                # stands behind it. A pad in a closed-off area is right there.
+                groups: list = []
+                if pad == 0:
+                    groups += data.NEEDS[bit][0]
+                    if warp in data.WARP_PAD_GATED and self._gate_of_bit(bit):
+                        groups.append(self._gate_of_bit(bit))
+                areas[bit, pad].connect(target, f"Warp {warp + 1}", self._rule(groups))
 
         # Each wayroom is named for the world it belongs to. Hub portal p, opened by key p, leads to the wayroom of
         # world portals[p]. Door n of world w's wayroom leads to the level at entrances[w * 5 + n].
@@ -158,15 +209,28 @@ class GloverPCWorld(World):
         every-garib record comes on the end screen, so it needs the end as well.
         """
         groups: list = []
+        warps_on = bool(self.options.warp_randomizer)
         gate = self._gate_of_bit(bit) if gated else None
-        if gate:
+        # With warps linked, an end in a closed-off area needs that area, not the item that guards its own warp.
+        if gate and not (warps_on and end and self._area_past_gate(bit, data.end_area(bit))):
             groups.append(gate)
         end_needs, garib_needs = data.NEEDS[bit]
         if end:
             groups += end_needs
+            if warps_on and data.end_area(bit):
+                groups.append(f"{data.area_name(bit, data.end_area(bit))} Reached")
         if garibs:
             groups += garib_needs
+            if warps_on and end:
+                # The every-garib check: each area that holds garibs, over any number of visits.
+                groups += [f"{data.area_name(bit, n)} Reached"
+                           for n, (_name, held, _end) in enumerate(data.WARP_AREAS.get(bit, ()), 1) if held]
         return groups
+
+    def _area_past_gate(self, bit: int, area: int) -> bool:
+        """Is this area reached by a warp whose pad stands behind the level's in-level item?"""
+        return area > 0 and any(w in data.WARP_PAD_GATED and data.WARPS[w][0] == bit and data.WARPS[w][2] == area
+                                for w in range(len(data.WARPS)))
 
     def _met(self, state, groups: list) -> bool:
         player = self.player
@@ -289,6 +353,8 @@ class GloverPCWorld(World):
         slot_data["moves"] = sum(1 << data.MOVES.index(m) for m in self.moves)
         slot_data["ball_forms"] = int(bool(self.options.ball_forms))
         slot_data["power_ball"] = int(bool(self.options.ball_forms and self.options.power_ball))
+        if self.options.warp_randomizer:
+            slot_data["warps"] = self.warps
         if self.options.entrance_randomizer:
             slot_data["portals"] = self.portals
             slot_data["entrances"] = self.entrances

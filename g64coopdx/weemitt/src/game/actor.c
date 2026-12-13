@@ -1,5 +1,6 @@
 PORT_C_BEGIN
 #include "common.h"
+#include "g64ap.h"
 #include "ident.h"
 #include "actor.h"
 #include "maths.h"
@@ -1548,6 +1549,10 @@ s32 CheckActorForTeleport(Actor *actor, Platform *platform) {
                 && (((teleport->flags & 1) && hand.state->mode != HAND_PREWHACK && hand.state->mode != HAND_JOINED)
                     || (hand.state->mode == HAND_JOINED && (teleport->flags & 8))))
             || ((teleport->flags & 4) && actor->type != DEBRIS && actor->type != BULLET)) {
+            /* g64coopdx: the Archipelago mode may link a warp to another level (g64ap.c). */
+            if (G64ApWarpLeaves(actor, platform)) {
+                return FALSE;
+            }
             if (actor == &ball) {
                 switch (hand.state->mode) {
                     case HAND_BOUNCE:

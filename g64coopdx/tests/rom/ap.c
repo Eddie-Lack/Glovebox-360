@@ -36,7 +36,8 @@ typedef struct {
     int doorKeys, garibsanity, crystalsNeeded, levelGates;
     unsigned moves;
     int ballForms, powerBall;
-    signed char portalTo[6], slotTo[30];
+    signed char portalTo[6], slotTo[30], warpTo[12];
+    int keepGaribs;
 } G64ApMode;
 typedef struct {
     unsigned worldKeys, doorKeys;
@@ -79,6 +80,11 @@ int G64PlayerBallType(int player);
 int G64PlayerPosition(int p, float *x, float *y, float *z);
 int G64ApWorld(void);
 int G64ApPlatformPlace(int tag, float *x, float *y, float *z);
+int G64ApWarpCount(void);
+int G64ApWarpInfo(int k, int *warp, float *pad, float *arrival, int *flags);
+void G64ApArrive(float x, float y, float z);
+void G64ApSetGaribTaken(int bit, int number);
+int G64ApGaribsHeld(void);
 void ExitLevel(int type, int pause, int complete);
 
 #define EVENT_LOCATION 1
@@ -143,7 +149,7 @@ static int events(int kind, int value, int *other) {
 }
 
 static void counts_case(void) {
-    G64ApMode mode = {0, 1, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {0, 1, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     int level, bad = 0, levels = 0;
     char what[200];
     for (level = 10; level <= 41; level++) {
@@ -170,7 +176,7 @@ static void counts_case(void) {
 }
 
 static void garib_case(void) {
-    G64ApMode mode = {0, 1, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {0, 1, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64ApEvent e;
     float x, y, z;
     int found = 0, other = 0, f;
@@ -192,7 +198,7 @@ static void garib_case(void) {
 
 /* The glove stands on the Atlantis portal for up to 600 frames. Returns the level it is in then. */
 static int try_portal(unsigned worldKeys) {
-    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64ApItems items = {worldKeys, 0, 0, 0, 0, 0, 0};
     G64Save save = {0, 0, 1, 1, 0, 0};
     float x, y, z;
@@ -219,7 +225,7 @@ static void portals_case(void) {
 }
 
 static void doors_case(void) {
-    G64ApMode mode = {1, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {1, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64ApItems none = {1, 0, 0, 0, 0, 0, 0}, key = {1, 1, 0, 0, 0, 0, 0};
     G64Save save = {1, 0, 0, 0, 0, 0}; /* Atlantis 1 done */
     int locked, opened, vanilla;
@@ -244,7 +250,7 @@ static int next_level(void) {
 
 /* With door keys, a level's end leads to the next level only with its door's key. */
 static void door_chain_case(void) {
-    G64ApMode mode = {1, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {1, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64ApItems none = {1, 0, 0, 0, 0, 0, 0}, key = {1, 1, 0, 0, 0, 0, 0};
     int locked, open, world;
     start(10, &mode, &none, 1, NULL);
@@ -261,7 +267,7 @@ static void door_chain_case(void) {
 }
 
 static void crystals_case(void) {
-    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64ApItems items = {1, 0, 3, 0, 0, 0, 0};
     start(0, &mode, &items, 0, NULL);
     step(10);
@@ -269,7 +275,7 @@ static void crystals_case(void) {
 }
 
 static void events_case(void) {
-    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64Save save = {(1u << 0) | (1u << 3), (1u << 0) | (1u << 3), 1, 0, 0, 0};
     int end0, all0, end3, all3, other;
     start(0, &mode, NULL, 0, &save);
@@ -300,7 +306,7 @@ static void events_case(void) {
 }
 
 static void items_case(void) {
-    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     int lives;
     start(10, &mode, NULL, 0, NULL);
     step(100);
@@ -313,7 +319,7 @@ static void items_case(void) {
 }
 
 static void deathlink_case(void) {
-    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     int lives, sent, other;
     start(10, &mode, NULL, 0, NULL);
     step(100);
@@ -332,7 +338,7 @@ static void deathlink_case(void) {
 
 /* The first hub map for up to 400 frames, with no presses: 1 when a cameo played, 2 when a tip opened. */
 static int hub_start(int keepIntro, int keepTip) {
-    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     EngineInput in;
     int f, seen = 0;
     engine_load(engine, boot);
@@ -348,7 +354,7 @@ static int hub_start(int keepIntro, int keepTip) {
 }
 
 static void start_case(void) {
-    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     int skip = hub_start(0, 0), both = hub_start(1, 1), introOnly = hub_start(1, 0);
     char what[160];
     start(10, &mode, NULL, 0, NULL);
@@ -370,7 +376,7 @@ static const int gateLevels[17] = {10, 11, 12, 15, 16, 17, 20, 21, 22, 26, 27, 3
 static const int gatePast[17] = {0, 0, 0, 16, 29, 0, 0, 0, 14, 39, 7, 0, 2, 46, 38, 0, 31};
 
 static void gates_case(void) {
-    G64ApMode gated = {0, 0, 7, 1, 0, 0, 0, {0}, {0}}, open = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode gated = {0, 0, 7, 1, 0, 0, 0, {0}, {0}, {0}, 0}, open = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, held = {0x3F, 0, 0, 0, 1u << 11, 0, 0};
     int i, ok = 1, before, after, kept;
     float s0, s1, s2;
@@ -427,7 +433,7 @@ static float jump_rise(void) {
 }
 
 static void moves_case(void) {
-    G64ApMode noJump = {0, 0, 7, 0, 1u << 0, 0, 0, {0}, {0}}, vanilla = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode noJump = {0, 0, 7, 0, 1u << 0, 0, 0, {0}, {0}, {0}, 0}, vanilla = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, jump = {0x3F, 0, 0, 0, 0, 1u << 0, 0};
     float held, missing, off;
     start(10, &vanilla, &none, 0, NULL);
@@ -469,7 +475,7 @@ static float push_block(const G64ApMode *mode, const G64ApItems *items) {
 }
 
 static void push_case(void) {
-    G64ApMode noPush = {0, 0, 7, 0, 1u << 6, 0, 0, {0}, {0}}, vanilla = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode noPush = {0, 0, 7, 0, 1u << 6, 0, 0, {0}, {0}, {0}, 0}, vanilla = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, push = {0x3F, 0, 0, 0, 0, 1u << 6, 0};
     float off = push_block(&vanilla, &none), missing = push_block(&noPush, &none), held = push_block(&noPush, &push);
     char what[160];
@@ -480,7 +486,7 @@ static void push_case(void) {
 
 /* R's next form, as a pick-up number: the form's number + 6, or -1 for the Rubber Ball. */
 static void balls_case(void) {
-    G64ApMode forms = {0, 0, 7, 0, 0, 1, 1, {0}, {0}}, noPower = {0, 0, 7, 0, 0, 1, 0, {0}, {0}}, vanilla = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode forms = {0, 0, 7, 0, 0, 1, 1, {0}, {0}, {0}, 0}, noPower = {0, 0, 7, 0, 0, 1, 0, {0}, {0}, {0}, 0}, vanilla = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, bearing = {0x3F, 0, 0, 0, 0, 0, 1u << 3},
                all = {0x3F, 0, 0, 0, 0, 0, (1u << 1) | (1u << 2) | (1u << 3) | (1u << 6)};
     int cycle[7], i, same = 1;
@@ -513,7 +519,7 @@ static void balls_case(void) {
 }
 
 static void entrances_case(void) {
-    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
     G64ApItems items = {0x3F, 0, 0, 0, 0, 0, 0};
     G64Save save = {0, 0, 1, 1, 0, 0};
     float x, y, z;
@@ -605,6 +611,130 @@ static void entrances_case(void) {
     (void)world;
 }
 
+/* The glove stands on Atlantis 3's first warp pad (into the secret room) until it has moved far or the level has
+   changed. Returns the level; where the glove is then goes to at. */
+static int take_warp(const G64ApMode *mode, const G64ApItems *items, float *at) {
+    float pad[3], arrival[3], x, y, z;
+    int warp, flags, f;
+    start(12, mode, items, 1, NULL);
+    step(100);
+    if (!G64ApWarpInfo(0, &warp, pad, arrival, &flags))
+        return -1;
+    for (f = 0; f < 900; f++) {
+        if (f < 40 && G64ApLevel() == 12)
+            G64PlacePlayer(0, pad[0], pad[1] + 10.0f, pad[2]);
+        step(1);
+    }
+    G64PlayerPosition(0, &x, &y, &z);
+    at[0] = x;
+    at[1] = y;
+    at[2] = z;
+    return G64ApLevel();
+}
+
+static float far(const float *a, const float *b) {
+    float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+    return dx * dx + dy * dy + dz * dz;
+}
+
+static void warps_case(void) {
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
+    G64ApItems items = {0x3F, 0, 0, 0, 0, 0, 0};
+    float pad[3], own[3], second[3], fear[3], at[3];
+    int warp, flags, level, lives;
+
+    start(12, &mode, &items, 1, NULL);
+    check(G64ApWarpCount() == 2 && G64ApWarpInfo(0, &warp, pad, own, &flags) && warp == 0
+              && G64ApWarpInfo(1, &warp, pad, second, &flags) && warp == 1,
+          "Atlantis 3 has warps 0 and 1");
+    start(32, &mode, &items, 1, NULL);
+    check(G64ApWarpCount() == 1 && G64ApWarpInfo(0, &warp, pad, fear, &flags) && warp == 8, "Fear 3 has warp 8");
+    start(34, &mode, &items, 1, NULL);
+    check(G64ApWarpCount() == 0, "Fear Bonus's edges are no warps");
+
+    level = take_warp(&mode, &items, at);
+    check(level == 12 && far(at, own) < 300.0f * 300.0f, "unlinked, Atlantis 3's first warp arrives in the secret room");
+    mode.warpTo[0] = 1 + 1;
+    level = take_warp(&mode, &items, at);
+    check(level == 12 && far(at, second) < 300.0f * 300.0f,
+          "linked in its level, the first warp arrives where the second arrives");
+    mode.warpTo[0] = 1 + 8;
+    lives = G64ApLives();
+    level = take_warp(&mode, &items, at);
+    check(level == 32 && far(at, fear) < 300.0f * 300.0f && G64ApLives() >= lives,
+          "linked to Fear 3, the first warp leads to Fear 3's arrival point, with no life lost");
+    /* Fear 3's teleport door takes only a glove that holds the ball. Linked, it leads to Atlantis 3's secret room. */
+    mode.warpTo[0] = 0;
+    mode.warpTo[8] = 1 + 0;
+    start(32, &mode, &items, 1, NULL);
+    step(100);
+    G64ApWarpInfo(0, &warp, pad, fear, &flags);
+    lives = G64ApLives();
+    for (level = 0; level < 600 && G64ApLevel() == 32; level++) {
+        if (level < 40)
+            G64ApArrive(pad[0], pad[1], pad[2]);
+        step(1);
+    }
+    step(300);
+    G64PlayerPosition(0, &at[0], &at[1], &at[2]);
+    check(G64ApLevel() == 12 && far(at, own) < 300.0f * 300.0f && G64ApLives() >= lives,
+          "Fear 3's door, taken with the ball and linked to Atlantis 3, leads to the secret room");
+    start(12, NULL, NULL, 1, NULL);
+    check(G64ApWarpCount() == 0, "with the mode off, no warp is found");
+}
+
+/* Kept garibs: garibs an earlier visit took are gone on the next visit and count toward the level's total. */
+static void kept_garibs_case(void) {
+    G64ApMode keep = {0, 1, 7, 0, 0, 0, 0, {0}, {0}, {0}, 1}, plain = {0, 1, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
+    G64ApItems items = {0x3F, 0, 0, 0, 0, 0, 0};
+    float x, y, z;
+    int n, other, some, all, none, taken;
+
+    /* The glove takes a garib of Atlantis 1: a location and a garib held, also without Garibsanity. */
+    keep.garibsanity = 0;
+    start(10, &keep, &items, 1, NULL);
+    step(100);
+    G64GaribPlace(0, &x, &y, &z);
+    for (n = 0; n < 30; n++) {
+        G64PlacePlayer(0, x, y, z);
+        step(1);
+    }
+    {
+        G64ApEvent e;
+        n = other = 0;
+        while (G64ApTakeEvent(&e))
+            if (e.kind == EVENT_LOCATION && e.value >= 100 && e.value < 150)
+                n++;
+    }
+    taken = G64ApGaribsHeld();
+    check(n >= 1 && taken == n, "kept garibs: a garib taken is kept as a location, also without Garibsanity");
+    keep.garibsanity = 1;
+
+    start(10, &keep, &items, 1, NULL);
+    for (n = 0; n < 5; n++)
+        G64ApSetGaribTaken(0, n);
+    step(60);
+    some = G64ApGaribsHeld();
+    start(10, &keep, &items, 1, NULL);
+    for (n = 0; n < 128; n++)
+        G64ApSetGaribTaken(0, n);
+    step(60);
+    all = G64ApGaribsHeld();
+    start(10, &plain, &items, 1, NULL);
+    for (n = 0; n < 128; n++)
+        G64ApSetGaribTaken(0, n);
+    step(60);
+    none = G64ApGaribsHeld();
+    {
+        char what[160];
+        snprintf(what, sizeof what, "kept garibs: 5 taken before give %d held at the level's start, all taken give %d, and %d without the option",
+                 some, all, none);
+        check(some >= 1 && some <= 5 && all > 30 && all <= counts[0] && none == 0, what);
+    }
+    n = events(EVENT_LOCATION, 100, &other);
+    check(n == 0, "kept garibs: a garib that was already taken is not sent again");
+}
+
 static void off_case(void) {
     G64ApEvent e;
     int n = 0;
@@ -654,6 +784,8 @@ int main(int argc, char **argv) {
     push_case();
     balls_case();
     entrances_case();
+    warps_case();
+    kept_garibs_case();
     off_case();
     G64ApSetMode(NULL);
     printf("%s the Archipelago mode's game side\n", failed ? "FAIL" : "ok  ");

@@ -56,6 +56,9 @@ typedef struct G64ApEvent {
 #define G64AP_MOVE_CATCH 11
 #define G64AP_MOVES 12
 
+/* The game's warps (platforms with a teleport), without Fear Bonus's four edges. */
+#define G64AP_WARPS 12
+
 /* In-level items (Level Gates): a puzzle near a level's end that waits for its item. */
 #define G64AP_GATES 17
 
@@ -72,6 +75,10 @@ typedef struct G64ApMode {
        wayroom's door for it, and the end of the level before it in its world. */
     s8 portalTo[G64AP_WORLDS];
     s8 slotTo[G64AP_BITS];
+    /* Warps. warpTo[i]: 0 keeps warp i's own arrival point; else 1 + the warp whose arrival point it leads to, in
+       the same level or another (g64ap.c's warp table). */
+    s8 warpTo[G64AP_WARPS];
+    s32 keepGaribs;     /* a garib taken stays taken: on a later visit it is gone and counts toward the level's total */
 } G64ApMode;
 
 typedef struct G64ApItems {
@@ -114,6 +121,19 @@ void G64ApAfterExit(s32 type, s32 fromLevel, s32 fromWorld);
 s32 G64ApBonusOpen(s32 world, s32 *open);
 s32 G64ApSlotLevel(s32 bit);
 s32 G64ApEntranceSlot(void);
+/* Warps: 1 when the warp on a platform leads to another level. The glove then leaves the level; a ball alone stays. */
+struct Actor;
+struct Platform;
+s32 G64ApWarpLeaves(struct Actor *actor, struct Platform *platform);
+/* For tests: the level's warps, their places and arrival points; the glove and ball put at a point. */
+s32 G64ApWarpCount(void);
+s32 G64ApWarpInfo(s32 k, s32 *warp, f32 *pad, f32 *arrival, s32 *flags);
+void G64ApArrive(f32 x, f32 y, f32 z);
+/* Kept garibs: the client tells the game which garibs an earlier play took (after G64ApSetMode). */
+void G64ApSetGaribTaken(s32 bit, s32 number);
+s32 G64ApGaribIsTaken(s32 bit, s32 number);
+s32 G64ApGaribsHeld(void);
+s32 G64ApGaribPlaceByNumber(s32 number, f32 *x, f32 *y, f32 *z);
 s32 G64ApWorld(void);
 s32 G64ApPlatformPlace(s32 tag, f32 *x, f32 *y, f32 *z);
 /* The level file's puzzle number of a puzzle, counted from the first in the game's list, or -1. */

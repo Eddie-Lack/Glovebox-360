@@ -59,6 +59,8 @@ typedef struct ApSlotData {
     /* Entrances, or -1 for the game's own: the world (0 to 5) behind each hub portal, and the level bit (0 to 29)
        whose level each level bit's entrance leads to. */
     signed char portals[6], entrances[30];
+    /* Warps, or -1 for the game's own: the warp (0 to 11) whose arrival point each warp leads to. */
+    signed char warps[12];
 } ApSlotData;
 
 typedef struct ApProto {
