@@ -145,8 +145,7 @@ crystals (test).
   distance test puts it past the gate (`GATE_GARIBS` in `data.py`). Without door keys, the game opens a level's door
   once the level before it is done: a door then needs the in-level items of the levels before it, and the boss and
   bonus doors need all three.
-- The starting world's level 1 in-level item comes at the start with its key. Without it, no check would be open at
-  the start.
+- The starting wayroom's three in-level items come at the start with its key ("The start", below).
 - Door keys and Level Gates together need Garibsanity: 47 of the 54 items would open the way, and no fill fits
   them. The world refuses that yaml.
 - A level's garib location needs the level. The potions a level needs lie in the level, so the logic adds nothing.
@@ -372,7 +371,8 @@ first in the game's list, once the level has loaded.
 | Space 2 Door | 36 | 10 | The two door halves before the end |
 | Space 3 Gate | 37 | 13 | The gate on the way to the end |
 
-Prehistoric 1, the bosses and the bonus levels have none. Carnival 2 Fan, Fear 3 Spikes and Prehistoric 2
+Prehistoric 1, the bosses and the bonus levels have none. The starting wayroom's three in-level items come with
+the starting key. Carnival 2 Fan, Fear 3 Spikes and Prehistoric 2
 Platforms are the least certain: a playtest may show that the way around them is open.
 
 The garibs past a gate come from a test of distance (`G64ApGaribsPastGate`): a garib counts as past the gate when it
@@ -411,8 +411,74 @@ ball and the snowball go back to Rubber, as in the game. With the forms not item
 The slot data gives `moves` (a mask of 12 bits, one for each move that is an item), `ball_forms` and `power_ball`.
 A seed without them has none of these items.
 
-The logic waits for a study of each level: which moves and forms its end, its garibs and its gate need. The options
-come with that logic.
+Without the Push item, the glove and the ball move no push block. The game moves a block in the collision code for
+any actor with mass (`CollideActorWithPlane`, collision.c), not through the hand's action, so `G64ApPushBlocked`
+sits there. Enemies still move blocks. In the ball-steering bonus levels (Prehistoric and Fear), the hop over lava is
+the Bounce action, so it needs Bounce too. The Carnival Bonus cannon and the Space Boss 3 turret fire on the A button
+itself, so no move item holds them back. The roll that deep water forces on a floating ball stays free.
+
+### Options
+
+Each move has its own option, `shuffle_jump` to `shuffle_catch`, off by default. `ball_forms` (on by default) makes
+the Bowling Ball, Ball Bearing and Crystal Ball items. `power_ball` (on by default) adds the Power Ball. Shuffle Jump
+needs another game in the multiworld: every level's first check needs Jump, so a game alone has nowhere to put it.
+Jump goes within the run's first checks (`early_items`). Door Keys with three or more of Fist Slam, Push, Throw,
+Bounce and Slap need Garibsanity: the items then outnumber the checks that can hold them.
+
+### The logic
+
+A study of each level read its puzzles, platforms and buttons, and the code behind each move and ball form. Scripted
+runs of the game then settled the open questions:
+
+- The glove can't jump while it holds the ball. An A tap then lobs the ball, and the lob is the Throw move.
+- No move but Throw or Bounce raises the ball 100 units.
+- A slapped Bowling ball always breaks a Bowling block. A Bowling ball let go while rolling breaks one only at the
+  right moment.
+- In Atlantis 2, a Bowling ball sinks onto the button under the water and opens the end door. It also breaks block
+  107. So that level's end needs Fist Slam or the Bowling Ball.
+- Space's glove buttons 137, 90, 92, 71, 126 and 145 need Fist Slam.
+
+The logic holds only the needs the study rated certain or likely (`NEEDS` in data.py). The owner chose that over the
+guesses. A playtest may still find a level that needs more. Fist Slam always needs Jump as well: the game allows a
+slam only from a jump. A wayroom door needs the needs of the levels behind the doors before it.
+
+| Level | End | Every garib |
+| --- | --- | --- |
+| Atlantis 1 | Jump, Fist Slam | Jump, Fist Slam |
+| Atlantis 2 | Jump, Fist Slam or Bowling Ball | Jump, Fist Slam, Bowling Ball |
+| Atlantis 3 | Jump | Jump, Fist Slam or Throw |
+| Atlantis Boss | Jump, Fist Slam, Throw or Slap or Bounce | |
+| Atlantis Bonus | Jump | Jump |
+| Carnival 1 | Jump, Fist Slam, Ball Bearing | Jump, Fist Slam, Ball Bearing |
+| Carnival 2 | Jump, Fist Slam | Jump, Fist Slam, Bowling Ball |
+| Carnival 3 | Jump, Fist Slam | Jump, Fist Slam |
+| Carnival Boss | Throw, or Bounce and Slap | |
+| Pirates 1 | Jump, Fist Slam, Throw, Bowling Ball or Ball Bearing | the same |
+| Pirates 2 | Jump | Jump |
+| Pirates 3 | Jump | Jump, Fist Slam, Bowling Ball |
+| Pirates Boss | Throw | |
+| Pirates Bonus | Fist Slam | Fist Slam |
+| Prehistoric 1 | Jump, Fist Slam, Bowling Ball | the same |
+| Prehistoric 2 | Jump | Jump, Fist Slam |
+| Prehistoric 3 | Jump, Fist Slam | Jump, Fist Slam |
+| Prehistoric Bonus | Bounce | Bounce |
+| Fear 1 | Jump, Fist Slam, Push | the same |
+| Fear 2 | Jump, Throw or Slap | Jump, Push, Throw or Slap |
+| Fear 3 | Jump | Jump |
+| Fear Boss | Jump, Fist Slam | |
+| Space 1 | Jump, Fist Slam | Jump, Fist Slam |
+| Space 2 | Jump | Jump |
+| Space 3 | Jump | Jump, Fist Slam, Ball Bearing or Throw |
+
+The other levels need none. No level needs Double Jump, Cartwheel, Crawl, Climb, Catch, Roll, the Crystal Ball or
+the Power Ball: those items are useful, never needed to finish.
+
+### The start
+
+The starting key comes with what the starting wayroom's three levels need: their in-level items, and the moves and
+forms their ends need, except Jump. With Door Keys, the starting wayroom's level 2 key comes too. With fewer items
+given, the fill failed on about 1 seed in 10: the first checks were too few for the items that open the rest. With
+them, 2,160 seeds across 15 option mixes filled.
 
 ## Entrances
 

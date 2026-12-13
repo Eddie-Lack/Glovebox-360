@@ -515,6 +515,11 @@ s32 G64ApMoveBlocks(s32 action) {
     return move_missing(move_of(action));
 }
 
+/* A block's push comes from the collision code for any actor with mass, not from the hand's action. */
+s32 G64ApPushBlocked(void) {
+    return move_missing(G64AP_MOVE_PUSH);
+}
+
 s32 G64ApDoubleJumpBlocked(void) {
     return move_missing(G64AP_MOVE_DOUBLE_JUMP);
 }
@@ -604,6 +609,17 @@ s32 G64ApBonusOpen(s32 w, s32 *open) {
     b = (w - 1) * 5;
     *open = bit_done(slot_target(b + G64AP_SLOT_BONUS))
             || (bit_all(slot_target(b)) && bit_all(slot_target(b + 1)) && bit_all(slot_target(b + 2)));
+    return 1;
+}
+
+/* For tests: the place of the first platform with a tag. */
+s32 G64ApPlatformPlace(s32 tag, f32 *x, f32 *y, f32 *z) {
+    Platform *p = TagToFirstPlatform(tag);
+    if (p == NULL)
+        return 0;
+    *x = p->actor.pos.x;
+    *y = p->actor.pos.y;
+    *z = p->actor.pos.z;
     return 1;
 }
 

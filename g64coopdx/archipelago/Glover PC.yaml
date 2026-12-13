@@ -13,6 +13,23 @@ Glover PC:
   door_keys: false
   # Every garib is a check: 1,496 more.
   garibsanity: false
+  # Each move may be an item. The glove can't use it until the item arrives.
+  shuffle_jump: false
+  shuffle_double_jump: false
+  shuffle_cartwheel: false
+  shuffle_crawl: false
+  shuffle_fist_slam: false
+  shuffle_climb: false
+  shuffle_push: false
+  shuffle_throw: false
+  shuffle_bounce: false
+  shuffle_slap: false
+  shuffle_roll: false
+  shuffle_catch: false
+  # The Bowling Ball, Ball Bearing and Crystal Ball are items. R skips a form until it arrives.
+  ball_forms: true
+  # With Ball Forms, the Power Ball is an item too, after the Crystal Ball.
+  power_ball: true
   # Where entrances lead: off, world_portals, levels_within_worlds or levels_across_worlds.
   entrance_randomizer: off
   # With the levels' entrances moved, the bosses and bonus levels move too.

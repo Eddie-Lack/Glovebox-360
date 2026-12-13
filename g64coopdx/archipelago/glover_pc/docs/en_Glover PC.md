@@ -11,7 +11,12 @@ Glover PC is Glover (N64, USA) played in g64coopdx, the PC program. The program 
   its level, such as "Carnival 3" or "Fear Boss".
 
 - With Level Gates (on by default), 17 levels hold back a door, bridge or lift near their end until its item arrives,
-  such as "Fear 1 Drawbridge". The starting world's level 1 item comes with its key.
+  such as "Fear 1 Drawbridge". The items for the first wayroom's three levels come with its key.
+- The Bowling Ball, Ball Bearing and Crystal Ball are items (on by default). R skips a form until it arrives. With
+  Power Ball, the Power Ball comes after the Crystal Ball.
+- Each of 12 moves can be an item, each with its own option, such as "Jump" or "Fist Slam". Without its item, the
+  glove can't use the move. Without Push, neither the glove nor the ball moves a push block.
+- The entrance randomizer can move where the hub's portals and the wayrooms' doors lead.
 - The game plays at Normal, with the stick working on the ball as on Easy.
 
 ## The locations
@@ -25,6 +30,7 @@ Glover PC is Glover (N64, USA) played in g64coopdx, the PC program. The program 
 - 6 world keys, 7 crystals and the garib locate spell.
 - With door keys, 18 door keys.
 - With Level Gates, 17 in-level items.
+- With their options, the ball forms and the moves.
 - Extra lives, full health and, with traps, the frog and the stun.
 
 ## DeathLink

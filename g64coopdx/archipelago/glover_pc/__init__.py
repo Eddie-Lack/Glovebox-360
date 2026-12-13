@@ -48,19 +48,27 @@ class GloverPCWorld(World):
     entrances: list[int]  # the level bit behind each level bit's entrance
     moves: list[str]      # the moves that are items
     balls: list[str]      # the ball forms that are items
+    shuffled: set[str]    # both
 
     def generate_early(self) -> None:
         if self.options.door_keys and self.options.level_gates and not self.options.garibsanity:
             # 47 of the 54 items would open the way, with 2 checks behind each: no fill fits them.
             raise OptionError(f"{self.player_name}: Door Keys and Level Gates together need Garibsanity.")
         self.starting_world = self.options.starting_world.value
-        # The moves' and forms' logic waits for the per-level study's checks in the game.
-        if any(getattr(self.options, key) for key in data.MOVE_OPTIONS) or self.options.ball_forms:
-            raise OptionError(f"{self.player_name}: the move and ball form options have no logic yet.")
+        needed = [m for m in data.MOVES if m not in data.UNNEEDED and m != data.JUMP
+                  and getattr(self.options, data.MOVE_OPTIONS[data.MOVES.index(m)])]
+        if self.options.door_keys and len(needed) >= 3 and not self.options.garibsanity:
+            # Door keys and three of the moves the levels need leave too few checks for the items.
+            raise OptionError(f"{self.player_name}: Door Keys and three or more of Fist Slam, Push, Throw, Bounce "
+                              "and Slap need Garibsanity.")
         self.moves = [m for m, key in zip(data.MOVES, data.MOVE_OPTIONS) if getattr(self.options, key)]
         self.balls = list(data.BALLS[:3]) if self.options.ball_forms else []
         if self.options.ball_forms and self.options.power_ball:
             self.balls.append(data.BALLS[3])
+        self.shuffled = set(self.moves) | set(self.balls)
+        if data.JUMP in self.moves and self.multiworld.players == 1:
+            # Every level's first check needs Jump, so a game alone has no place to put it.
+            raise OptionError(f"{self.player_name}: Shuffle Jump needs another game in the multiworld.")
         if data.MOVES[0] in self.moves:
             # Almost every level needs Jump: it goes within the first checks.
             self.multiworld.early_items[self.player][data.MOVES[0]] = 1
@@ -101,13 +109,14 @@ class GloverPCWorld(World):
                 gate = self._gate_of_bit(bit)
                 past = set(data.GATE_GARIBS.get(bit, ())) if gate else set()
                 # A level's end, and its every-garib record (which the game sets on the end screen), need the gate.
-                self._add_location(region, data.end_name(w, slot), bit, data.KIND_END, gate)
+                self._add_location(region, data.end_name(w, slot), bit, data.KIND_END, self._needs(bit, True))
                 if slot != data.BOSS_SLOT:
-                    self._add_location(region, data.all_garibs_name(w, slot), bit, data.KIND_ALL_GARIBS, gate)
+                    self._add_location(region, data.all_garibs_name(w, slot), bit, data.KIND_ALL_GARIBS,
+                                       self._needs(bit, True, True))
                     if garibs:
                         for i in range(data.GARIB_COUNTS.get(bit, 0)):
                             self._add_location(region, data.garib_name(w, slot, i), bit, data.KIND_GARIB + i,
-                                               gate if i in past else None)
+                                               self._needs(bit, i in past, True, False))
 
         # Each wayroom is named for the world it belongs to. Hub portal p, opened by key p, leads to the wayroom of
         # world portals[p]. Door n of world w's wayroom leads to the level at entrances[w * 5 + n].
@@ -140,39 +149,87 @@ class GloverPCWorld(World):
         """The in-level item the end of the level at a bit needs, or None."""
         return data.gate_of(bit // 5, bit % 5) if self.options.level_gates else None
 
-    def _add_location(self, region: Region, name: str, bit: int, kind: int, gate: str | None = None) -> None:
-        location = GloverPCLocation(self.player, name, data.location_id(bit, kind), region)
+    def _needs(self, bit: int, gated: bool, garibs: bool = False, end: bool = True) -> list:
+        """The groups a location at a level bit needs: its gate, and the moves and forms of its end and its garibs.
+
+        A group is an item, or a tuple of choices; a choice is an item, or a tuple of items needed together. The
+        every-garib record comes on the end screen, so it needs the end as well.
+        """
+        groups: list = []
+        gate = self._gate_of_bit(bit) if gated else None
         if gate:
-            player = self.player
-            location.access_rule = lambda state, g=gate: state.has(g, player)
+            groups.append(gate)
+        end_needs, garib_needs = data.NEEDS[bit]
+        if end:
+            groups += end_needs
+        if garibs:
+            groups += garib_needs
+        return groups
+
+    def _met(self, state, groups: list) -> bool:
+        player = self.player
+        shuffled = self.shuffled
+
+        def has(item: str) -> bool:
+            if item == data.FIST_SLAM and not has(data.JUMP):
+                return False
+            if item in data.MOVES or item in data.BALLS:
+                return item not in shuffled or state.has(item, player)
+            return state.has(item, player)
+
+        def choice(c) -> bool:
+            return all(has(i) for i in c) if isinstance(c, tuple) else has(c)
+
+        return all(any(choice(c) for c in g) if isinstance(g, tuple) else has(g) for g in groups)
+
+    def _start_moves(self) -> list[str]:
+        """The shuffled moves and forms the ends of the starting wayroom's three levels need, other than Jump. They
+        come with the starting key, as those levels' in-level items do. Of two choices, the first is given."""
+        given: list[str] = []
+        groups = [g for n in data.LEVEL_SLOTS
+                  for g in data.NEEDS[self.entrances[data.level_bit(self.portals[self.starting_world], n)]][0]]
+        for group in groups:
+            choice = group[0] if isinstance(group, tuple) else group
+            for name in (choice if isinstance(choice, tuple) else (choice,)):
+                if name in self.shuffled and name != data.JUMP and name not in given:
+                    given.append(name)
+        return given
+
+    def _rule(self, groups: list):
+        if not groups:
+            return None
+        return lambda state: self._met(state, groups)
+
+    def _add_location(self, region: Region, name: str, bit: int, kind: int, groups: list) -> None:
+        location = GloverPCLocation(self.player, name, data.location_id(bit, kind), region)
+        rule = self._rule(groups)
+        if rule:
+            location.access_rule = rule
         region.locations.append(location)
 
     def _door_rule(self, w: int, slot: int, door_keys: bool):
         """The rule for a door in a world's wayroom.
 
-        Level 1's door is always open. Without door keys, the game opens each later door once the level before it is
-        done, so a door needs the in-level items of the levels before it. The bonus door opens with every garib of
-        the world's three levels, so it needs all three levels and their in-level items. With door keys, a door
-        needs its key, and the bonus door needs the keys of levels 2 and 3 as well.
+        Level 1's door is always open. Without door keys, the game opens each later door once the level behind the
+        door before it is done, so a door needs the ends of the levels behind the doors before it. The bonus door
+        opens with every garib of the levels behind the first three doors, so it needs all of those. With door keys,
+        a door needs its key, and the bonus door needs the keys of levels 2 and 3 and those garibs as well.
         """
-        player = self.player
         if slot == 0:
             return None
-        needs: list[str] = []
+        groups: list = []
+        bonus = slot == data.BONUS_SLOT
         before = (0, 1, 2) if slot in (data.BOSS_SLOT, data.BONUS_SLOT) else tuple(range(slot))
-        if slot == data.BONUS_SLOT:
-            before = (0, 1, 2)
         if door_keys:
-            if slot == data.BONUS_SLOT:
-                needs += [data.door_name(w, s) for s in (1, 2)]
-                needs += [g for g in (self._gate(w, s) for s in before) if g]
+            if bonus:
+                groups += [data.door_name(w, s) for s in (1, 2)]
             else:
-                needs.append(data.door_name(w, slot))
-        else:
-            needs += [g for g in (self._gate(w, s) for s in before) if g]
-        if not needs:
-            return None
-        return lambda state: state.has_all(needs, player)
+                groups.append(data.door_name(w, slot))
+        if bonus or not door_keys:
+            for s in before:
+                target = self.entrances[data.level_bit(w, s)]
+                groups += self._needs(target, True, bonus and target % 5 != data.BOSS_SLOT)
+        return self._rule(groups)
 
     def create_item(self, name: str) -> GloverPCItem:
         return GloverPCItem(name, self._classification(name), data.ITEM_NAME_TO_ID[name], self.player)
@@ -192,15 +249,22 @@ class GloverPCWorld(World):
         pool += [self.create_item(data.CRYSTAL) for _ in range(data.CRYSTAL_COUNT)]
         pool.append(self.create_item(data.LOCATE_SPELL))
         if self.options.door_keys:
+            # The starting wayroom's level 2 key comes with its world's key.
+            start_door = data.door_name(self.portals[self.starting_world], 1)
+            self.multiworld.push_precollected(self.create_item(start_door))
             pool += [self.create_item(data.door_name(w, s))
-                     for w in range(len(data.WORLDS)) for s in data.DOOR_SLOTS]
+                     for w in range(len(data.WORLDS)) for s in data.DOOR_SLOTS if data.door_name(w, s) != start_door]
         if self.options.level_gates:
             # The starting world's level 1 gate comes with its key: the run then has checks open at its start.
-            start_gate = self._gate(self.portals[self.starting_world], 0)
-            if start_gate:
-                self.multiworld.push_precollected(self.create_item(start_gate))
-            pool += [self.create_item(name) for _w, _s, name in data.GATES if name != start_gate]
-        pool += [self.create_item(name) for name in (*self.moves, *self.balls)]
+            # The starting wayroom's three level items come with its key: the run then has checks open at its start.
+            start_gates = [g for g in (self._gate(self.portals[self.starting_world], n) for n in data.LEVEL_SLOTS) if g]
+            for name in start_gates:
+                self.multiworld.push_precollected(self.create_item(name))
+            pool += [self.create_item(name) for _w, _s, name in data.GATES if name not in start_gates]
+        start_moves = self._start_moves()
+        for name in start_moves:
+            self.multiworld.push_precollected(self.create_item(name))
+        pool += [self.create_item(name) for name in (*self.moves, *self.balls) if name not in start_moves]
         unfilled = len(self.multiworld.get_unfilled_locations(self.player))
         pool += [self.create_item(self.get_filler_item_name()) for _ in range(unfilled - len(pool))]
         self.multiworld.itempool += pool

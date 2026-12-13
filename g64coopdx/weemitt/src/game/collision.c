@@ -9,6 +9,7 @@ PORT_C_BEGIN
 #include "ball.h"
 #include "game.h"
 #include "debug.h"
+#include "g64ap.h"
 #include "camera.h"
 #include "texture.h"
 #include "bullet.h"
@@ -1415,7 +1416,9 @@ s32 CollideActorWithPlane(Actor *actor, CollFace *plane, Platform *platform) {
             }
         }
         if (actor->phys->mass != 0.0f) {
+            /* g64coopdx: without the Archipelago mode's Push item, the glove and the ball move no block (g64ap.c). */
             if (platform->push != NULL && platform->push->mass != 0.0f && !(actor->flags & 0x40000000)
+                && !((actor == &hand || actor == &ball) && G64ApPushBlocked())
                 && (actor != &hand
                     || ((hand.state->mode == HAND_JOINED || hand.state->mode == HAND_PREWHACK) == 0 && hand.state->mode != HAND_THROWAIM))) {
                 SUB_VECTORS(&rel, &actor->vel, &platform->actor.vel);

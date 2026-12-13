@@ -104,6 +104,7 @@ s32 G64ApSpell(void);
 /* Moves: 1 when the mode holds back the hand's action (enum HandAction) or the double jump. */
 s32 G64ApMoveBlocks(s32 action);
 s32 G64ApDoubleJumpBlocked(void);
+s32 G64ApPushBlocked(void);
 /* R's next ball form for the ball's form, as a pick-up number, or -1 for the Rubber Ball. With the mode or its ball
    forms off, the game's own table. */
 s32 G64ApNextBall(s32 form);
@@ -114,6 +115,7 @@ s32 G64ApBonusOpen(s32 world, s32 *open);
 s32 G64ApSlotLevel(s32 bit);
 s32 G64ApEntranceSlot(void);
 s32 G64ApWorld(void);
+s32 G64ApPlatformPlace(s32 tag, f32 *x, f32 *y, f32 *z);
 /* The level file's puzzle number of a puzzle, counted from the first in the game's list, or -1. */
 s32 G64ApPuzzleNumber(struct Puzzle *puzzle);
 /* RunPuzzle, when a puzzle's conditions hold: 1 when an in-level item holds it back. The game then runs it when the

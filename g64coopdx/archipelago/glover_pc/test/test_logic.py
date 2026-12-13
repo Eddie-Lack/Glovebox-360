@@ -3,7 +3,7 @@ from .bases import GloverPCTestBase
 
 
 class TestDefault(GloverPCTestBase):
-    options = {"starting_world": "atlantis", "level_gates": False}
+    options = {"starting_world": "atlantis", "level_gates": False, "ball_forms": False}
 
     def test_location_count(self) -> None:
         # 18 level ends, 18 all-garibs, 6 bosses, 6 bonus ends, 6 bonus all-garibs, and the goal.
@@ -38,20 +38,27 @@ class TestFewerCrystals(GloverPCTestBase):
 
 
 class TestDoorKeys(GloverPCTestBase):
-    options = {"door_keys": True, "starting_world": "pirates", "level_gates": False}
+    options = {"door_keys": True, "starting_world": "pirates", "level_gates": False, "ball_forms": False}
+
+    def test_starting_wayroom_has_its_level_2_key(self) -> None:
+        start = [item.name for item in self.multiworld.precollected_items[self.player]]
+        self.assertIn("Pirates 2", start)
+        self.assertTrue(self.can_reach_location("Pirates 2: End"))
+        self.assertFalse(self.can_reach_location("Pirates 3: End"))
 
     def test_doors_need_keys(self) -> None:
-        self.assertTrue(self.can_reach_location("Pirates 1: End"))
-        self.assertFalse(self.can_reach_location("Pirates 2: End"))
-        self.assertFalse(self.can_reach_location("Pirates Boss Beaten"))
-        self.assertFalse(self.can_reach_location("Pirates Bonus: End"))
-        self.collect_by_name("Pirates 2")
-        self.assertTrue(self.can_reach_location("Pirates 2: End"))
-        self.assertFalse(self.can_reach_location("Pirates Bonus: End"))
-        self.collect_by_name("Pirates 3")
-        self.assertTrue(self.can_reach_location("Pirates Bonus: End"))
-        self.collect_by_name("Pirates Boss")
-        self.assertTrue(self.can_reach_location("Pirates Boss Beaten"))
+        self.collect_by_name("Fear Key")
+        self.assertTrue(self.can_reach_location("Fear 1: End"))
+        self.assertFalse(self.can_reach_location("Fear 2: End"))
+        self.assertFalse(self.can_reach_location("Fear Boss Beaten"))
+        self.assertFalse(self.can_reach_location("Fear Bonus: End"))
+        self.collect_by_name("Fear 2")
+        self.assertTrue(self.can_reach_location("Fear 2: End"))
+        self.assertFalse(self.can_reach_location("Fear Bonus: End"))
+        self.collect_by_name("Fear 3")
+        self.assertTrue(self.can_reach_location("Fear Bonus: End"))
+        self.collect_by_name("Fear Boss")
+        self.assertTrue(self.can_reach_location("Fear Boss Beaten"))
 
 
 class TestRandomStart(GloverPCTestBase):
@@ -102,19 +109,18 @@ class TestGaribsanity(GloverPCTestBase):
 
 
 class TestLevelGates(GloverPCTestBase):
-    options = {"starting_world": "fear", "garibsanity": True}
+    options = {"starting_world": "atlantis", "garibsanity": True, "ball_forms": False}
 
     def test_gate_items_are_in_the_pool(self) -> None:
         names = [item.name for item in self.multiworld.itempool if item.player == self.player]
         start = [item.name for item in self.multiworld.precollected_items[self.player]]
-        self.assertIn("Fear 1 Drawbridge", start)
+        starting = ("Atlantis 1 Door", "Atlantis 2 Door", "Atlantis 3 Whale")
         for _w, _s, name in data.GATES:
-            if name != "Fear 1 Drawbridge":
-                self.assertIn(name, names)
+            self.assertIn(name, start if name in starting else names)
         self.assertEqual(len(data.GATES), 17)
 
     def test_end_and_every_garib_need_the_gate(self) -> None:
-        self.collect_by_name("Fear 1 Drawbridge")
+        self.collect_by_name(["Fear Key", "Fear 1 Drawbridge"])
         self.assertFalse(self.can_reach_location("Fear 2: End"))
         self.assertFalse(self.can_reach_location("Fear 2: All Garibs"))
         self.collect_by_name("Fear 2 Door")
@@ -123,13 +129,17 @@ class TestLevelGates(GloverPCTestBase):
 
     def test_single_garibs_follow_the_distance_test(self) -> None:
         # Fear 3: garib 1 lies before the spikes, garib 5 past them (data.GATE_GARIBS).
-        self.collect_by_name("Fear 2 Door")
+        self.collect_by_name(["Fear Key", "Fear 1 Drawbridge", "Fear 2 Door"])
         self.assertTrue(self.can_reach_location("Fear 3: Garib 1"))
         self.assertFalse(self.can_reach_location("Fear 3: Garib 5"))
         self.collect_by_name("Fear 3 Spikes")
         self.assertTrue(self.can_reach_location("Fear 3: Garib 5"))
 
     def test_without_door_keys_a_door_needs_the_gates_before_it(self) -> None:
+        self.collect_by_name("Fear Key")
+        self.assertTrue(self.can_reach_location("Fear 1: Garib 1"))
+        self.assertFalse(self.can_reach_location("Fear 2: Garib 1"))
+        self.collect_by_name("Fear 1 Drawbridge")
         self.assertTrue(self.can_reach_location("Fear 2: Garib 1"))
         self.assertFalse(self.can_reach_location("Fear 3: Garib 1"))
         self.collect_by_name("Fear 2 Door")
@@ -144,12 +154,12 @@ class TestLevelGates(GloverPCTestBase):
 
 
 class TestLevelGatesWithDoorKeys(GloverPCTestBase):
-    options = {"starting_world": "carnival", "door_keys": True, "garibsanity": True}
+    options = {"starting_world": "atlantis", "door_keys": True, "garibsanity": True, "ball_forms": False}
 
     def test_bonus_needs_keys_and_gates(self) -> None:
-        self.collect_by_name(["Carnival 2", "Carnival 3"])
+        self.collect_by_name(["Carnival Key", "Carnival 2", "Carnival 3"])
         self.assertFalse(self.can_reach_location("Carnival Bonus: End"))
-        self.collect_by_name(["Carnival 2 Fan", "Carnival 3 Door"])
+        self.collect_by_name(["Carnival 1 Rocket", "Carnival 2 Fan", "Carnival 3 Door"])
         self.assertTrue(self.can_reach_location("Carnival Bonus: End"))
         self.assertFalse(self.can_reach_location("Carnival Boss Beaten"))
         self.collect_by_name("Carnival Boss")
@@ -237,3 +247,87 @@ class TestBossesAndBonusWithinWorlds(GloverPCTestBase):
         world = self.multiworld.worlds[self.player]
         for bit, target in enumerate(world.entrances):
             self.assertEqual(bit // 5, target // 5)
+
+
+ALL_BUT_JUMP = {"shuffle_" + m.lower().replace(" ", "_"): True for m in data.MOVES if m != "Jump"}
+
+
+class TestMovesAndForms(GloverPCTestBase):
+    options = {**ALL_BUT_JUMP, "level_gates": False, "starting_world": "atlantis"}
+
+    def test_items_in_pool(self) -> None:
+        names = {item.name for item in self.multiworld.itempool if item.player == self.player}
+        start = {item.name for item in self.multiworld.precollected_items[self.player]}
+        for name in (*data.MOVES[1:], *data.BALLS):
+            self.assertIn(name, names | start)
+
+    def test_slot_data(self) -> None:
+        slot_data = self.multiworld.worlds[self.player].fill_slot_data()
+        self.assertEqual(slot_data["moves"], 0xFFF & ~1)
+        self.assertEqual((slot_data["ball_forms"], slot_data["power_ball"]), (1, 1))
+
+    def test_first_level_moves_come_with_the_key(self) -> None:
+        # Atlantis 1's end needs Fist Slam: it comes with the Atlantis Key.
+        start = [item.name for item in self.multiworld.precollected_items[self.player]]
+        self.assertIn("Fist Slam", start)
+        self.assertNotIn("Fist Slam", [item.name for item in self.multiworld.itempool])
+        self.assertTrue(self.can_reach_location("Atlantis 1: End"))
+
+    def test_atlantis_2_needs_fist_slam_or_bowling(self) -> None:
+        self.assertTrue(self.can_reach_location("Atlantis 2: End"))
+        self.assertFalse(self.can_reach_location("Atlantis 2: All Garibs"))
+        self.collect_by_name("Bowling Ball")
+        self.assertTrue(self.can_reach_location("Atlantis 2: All Garibs"))
+
+    def test_fear_1_needs_push(self) -> None:
+        self.collect_by_name(["Fear Key", "Fist Slam"])
+        self.assertFalse(self.can_reach_location("Fear 1: End"))
+        self.collect_by_name("Push")
+        self.assertTrue(self.can_reach_location("Fear 1: End"))
+
+    def test_unneeded_items_are_useful(self) -> None:
+        world = self.multiworld.worlds[self.player]
+        self.assertFalse(world.create_item("Cartwheel").advancement)
+        self.assertFalse(world.create_item("Power Ball").advancement)
+        self.assertTrue(world.create_item("Push").advancement)
+
+
+class TestMovesWithGatesAndEntrances(GloverPCTestBase):
+    options = {**ALL_BUT_JUMP, "level_gates": True, "entrance_randomizer": "levels_across_worlds",
+               "shuffle_bosses_and_bonus": True}
+
+
+class TestMovesWithDoorKeys(GloverPCTestBase):
+    options = {**ALL_BUT_JUMP, "door_keys": True, "level_gates": False, "garibsanity": True, "starting_world": "fear"}
+
+
+class TestDoorKeysAndMovesNeedGaribsanity(GloverPCTestBase):
+    options = {**ALL_BUT_JUMP, "door_keys": True, "level_gates": False}
+    run_default_tests = False
+
+    def setUp(self) -> None:
+        from Options import OptionError
+        self.refused = False
+        try:
+            super().setUp()
+        except OptionError:
+            self.refused = True
+
+    def test_refused(self) -> None:
+        self.assertTrue(self.refused)
+
+
+class TestJumpAloneIsRefused(GloverPCTestBase):
+    options = {"shuffle_jump": True}
+    run_default_tests = False
+
+    def setUp(self) -> None:
+        from Options import OptionError
+        self.refused = False
+        try:
+            super().setUp()
+        except OptionError:
+            self.refused = True
+
+    def test_refused(self) -> None:
+        self.assertTrue(self.refused)

@@ -116,7 +116,7 @@ class ShuffleCatch(Toggle):
     display_name = "Shuffle Catch"
 
 
-class BallForms(Toggle):
+class BallForms(DefaultOnToggle):
     """The Bowling Ball, Ball Bearing and Crystal Ball are items. R skips a form until its item arrives."""
     display_name = "Ball Forms"
 

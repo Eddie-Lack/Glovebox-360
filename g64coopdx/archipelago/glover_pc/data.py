@@ -166,10 +166,52 @@ MOVES = ("Jump", "Double Jump", "Cartwheel", "Crawl", "Fist Slam", "Climb", "Pus
 BALLS = ("Bowling Ball", "Ball Bearing", "Crystal Ball", "Power Ball")
 MOVE_OPTIONS = tuple("shuffle_" + m.lower().replace(" ", "_") for m in MOVES)
 # Items no level needs (the per-level study, docs/archipelago.md): useful, never progression.
-UNNEEDED = ("Cartwheel", "Crawl", "Catch", "Roll", "Crystal Ball", "Power Ball")
+UNNEEDED = ("Double Jump", "Cartwheel", "Crawl", "Climb", "Catch", "Roll", "Crystal Ball", "Power Ball")
 for _m, _name in enumerate(MOVES):
     ITEM_NAME_TO_ID[_name] = BASE_ID + 80 + _m  # 80 to 91
 for _b, _name in enumerate(BALLS):
     ITEM_NAME_TO_ID[_name] = BASE_ID + 100 + _b  # 100 to 103
 
 CRYSTAL_COUNT = 7
+
+
+# What each level's end and its garibs need from the moves and ball forms, by level bit. Each entry is a list of
+# groups; every group must be met. A group lists choices; a choice is an item, or a tuple of items needed together.
+# Fist Slam always needs Jump as well: the game allows a slam only from a jump. Only the study's certain and likely
+# needs are here (docs/archipelago.md, "Moves and ball forms"). A need on an item that isn't shuffled always holds.
+JUMP, FIST_SLAM = "Jump", "Fist Slam"
+J, S, T, B, SL, P = JUMP, FIST_SLAM, "Throw", "Bounce", "Slap", "Push"
+BOWL, BEAR = "Bowling Ball", "Ball Bearing"
+NEEDS: dict[int, tuple[list, list]] = {
+    # bit: (the end's needs, the every-garib needs)
+    0: ([J, S], [J, S]),                                   # Atlantis 1: glove button 153 opens the doors
+    1: ([J, (S, BOWL)], [J, S, BOWL]),                     # Atlantis 2: slam the drain button, or sink a Bowling ball
+    2: ([J], [J, (S, T)]),                                 # Atlantis 3
+    3: ([J, S, (T, SL, B)], []),                           # Atlantis Boss: crab, fish, the whale hit
+    4: ([J], [J]),                                         # Atlantis Bonus
+    5: ([J, S, BEAR], [J, S, BEAR]),                       # Carnival 1: three stages, the crane's magnet
+    6: ([J, S], [J, S, BOWL]),                             # Carnival 2: button 181; the teeth break for Bowling
+    7: ([J, S], [J, S]),                                   # Carnival 3: button 13
+    8: ([(T, (B, SL))], []),                               # Carnival Boss: the nose about 125 up
+    9: ([], []),                                           # Carnival Bonus: the cannon fires on A itself
+    10: ([J, S, T, (BOWL, BEAR)], [J, S, T, (BOWL, BEAR)]),  # Pirates 1: sea buttons, target 31, button 101
+    11: ([J], [J]),                                        # Pirates 2
+    12: ([J], [J, S, BOWL]),                               # Pirates 3: Bowling doors, button 142
+    13: ([T], []),                                         # Pirates Boss: a fast loose ball
+    14: ([S], [S]),                                        # Pirates Bonus: 8 barrels
+    15: ([J, S, BOWL], [J, S, BOWL]),                      # Prehistoric 1: ice, teeth and walls
+    16: ([J], [J, S]),                                     # Prehistoric 2
+    17: ([J, S], [J, S]),                                  # Prehistoric 3: button 168
+    18: ([], []),                                          # Prehistoric Boss: a big ball, Rubber works
+    19: ([B], [B]),                                        # Prehistoric Bonus: the hop over the lava
+    20: ([J, S, P], [J, S, P]),                            # Fear 1: button 23, push blocks
+    21: ([J, (T, SL)], [J, P, (T, SL)]),                   # Fear 2: Fumble needs a ball attack; the bookcase
+    22: ([J], [J]),                                        # Fear 3
+    23: ([J, S], []),                                      # Fear Boss: raised platforms
+    24: ([], []),                                          # Fear Bonus
+    25: ([J, S], [J, S]),                                  # Space 1: glove button 137
+    26: ([J], [J]),                                        # Space 2
+    27: ([J], [J, S, (BEAR, T)]),                          # Space 3: glove button 71, slide blocks
+    28: ([], []),                                          # Space Boss
+    29: ([], []),                                          # Space Bonus
+}

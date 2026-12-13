@@ -78,6 +78,7 @@ void G64TestChangeBall(int player);
 int G64PlayerBallType(int player);
 int G64PlayerPosition(int p, float *x, float *y, float *z);
 int G64ApWorld(void);
+int G64ApPlatformPlace(int tag, float *x, float *y, float *z);
 void ExitLevel(int type, int pause, int complete);
 
 #define EVENT_LOCATION 1
@@ -417,6 +418,40 @@ static void moves_case(void) {
     check(held > 20.0f && held == off, "with the Jump item held, A jumps as in the game");
 }
 
+/* Fear 1's push block (tag 186): the glove walks into it from the west for 150 frames. Returns how far it moved. */
+static float push_block(const G64ApMode *mode, const G64ApItems *items) {
+    EngineInput in;
+    float x0, y0, z0, x, y, z;
+    int f;
+    start(30, mode, items, 0, NULL);
+    step(60);
+    if (!G64ApPlatformPlace(186, &x0, &y0, &z0))
+        return -1.0f;
+    G64PlacePlayer(0, x0 - 53.0f, y0 + 25.0f, z0);
+    for (f = 0; f < 60; f++) {
+        memset(&in, 0, sizeof in);
+        engine_step(engine, &in);
+    }
+    for (f = 0; f < 150; f++) {
+        memset(&in, 0, sizeof in);
+        in.x = 74;
+        in.y = 31;
+        engine_step(engine, &in);
+    }
+    G64ApPlatformPlace(186, &x, &y, &z);
+    return x - x0;
+}
+
+static void push_case(void) {
+    G64ApMode noPush = {0, 0, 7, 0, 1u << 6, 0, 0, {0}, {0}}, vanilla = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApItems none = {0x3F, 0, 0, 0, 0, 0, 0}, push = {0x3F, 0, 0, 0, 0, 1u << 6, 0};
+    float off = push_block(&vanilla, &none), missing = push_block(&noPush, &none), held = push_block(&noPush, &push);
+    char what[160];
+    snprintf(what, sizeof what, "Fear 1's push block: %.1f with Push not an item, %.1f missing, %.1f held", off, missing,
+             held);
+    check(off > 50.0f && missing == 0.0f && held == off, what);
+}
+
 /* R's next form, as a pick-up number: the form's number + 6, or -1 for the Rubber Ball. */
 static void balls_case(void) {
     G64ApMode forms = {0, 0, 7, 0, 0, 1, 1, {0}, {0}}, noPower = {0, 0, 7, 0, 0, 1, 0, {0}, {0}}, vanilla = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
@@ -585,6 +620,7 @@ int main(int argc, char **argv) {
     start_case();
     gates_case();
     moves_case();
+    push_case();
     balls_case();
     entrances_case();
     off_case();
