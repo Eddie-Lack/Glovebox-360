@@ -81,6 +81,7 @@ int G64ApWorld(void);
 int G64ApPlatformPlace(int tag, float *x, float *y, float *z);
 int G64ApWarpCount(void);
 int G64ApWarpInfo(int k, int *warp, float *pad, float *arrival, int *flags);
+void G64ApArrive(float x, float y, float z);
 void ExitLevel(int type, int pause, int complete);
 
 #define EVENT_LOCATION 1
@@ -659,6 +660,22 @@ static void warps_case(void) {
     level = take_warp(&mode, &items, at);
     check(level == 32 && far(at, fear) < 300.0f * 300.0f && G64ApLives() >= lives,
           "linked to Fear 3, the first warp leads to Fear 3's arrival point, with no life lost");
+    /* Fear 3's teleport door takes only a glove that holds the ball. Linked, it leads to Atlantis 3's secret room. */
+    mode.warpTo[0] = 0;
+    mode.warpTo[8] = 1 + 0;
+    start(32, &mode, &items, 1, NULL);
+    step(100);
+    G64ApWarpInfo(0, &warp, pad, fear, &flags);
+    lives = G64ApLives();
+    for (level = 0; level < 600 && G64ApLevel() == 32; level++) {
+        if (level < 40)
+            G64ApArrive(pad[0], pad[1], pad[2]);
+        step(1);
+    }
+    step(300);
+    G64PlayerPosition(0, &at[0], &at[1], &at[2]);
+    check(G64ApLevel() == 12 && far(at, own) < 300.0f * 300.0f && G64ApLives() >= lives,
+          "Fear 3's door, taken with the ball and linked to Atlantis 3, leads to the secret room");
     start(12, NULL, NULL, 1, NULL);
     check(G64ApWarpCount() == 0, "with the mode off, no warp is found");
 }

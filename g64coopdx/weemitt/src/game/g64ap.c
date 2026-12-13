@@ -304,7 +304,7 @@ void G64ApFrame(void) {
    nobody anywhere (Carnival 3's mirror) and is no warp. */
 static void find_warps(void) {
     Platform *p;
-    s32 first = -1, i, k;
+    s32 first = -1, i;
     warpsHere = 0;
     for (i = 0; i < G64AP_WARPS; i++)
         if (warpLevel[i] == gameInfo.level && first < 0)
@@ -319,20 +319,18 @@ static void find_warps(void) {
         warpPlat[warpsHere] = p;
         warpNumber[warpsHere] = (s8)(first + warpsHere);
         warpPoint[warpsHere] = p->teleport->pos;
+        /* Space 1's far side: the platform at its warp's own arrival point is not there when the level starts. A
+           linked warp arrives 270 units along it, on the platform where a test found the glove safe. */
+        if (first + warpsHere == 10)
+            warpPoint[warpsHere].x += 270.0f;
         warpsHere++;
-    }
-    for (k = 0; k < warpsHere; k++) {
-        s32 to = mode.warpTo[(s32)warpNumber[k]] - 1;
-        if (to < 0 || warpLevel[to] != gameInfo.level)
-            continue;
-        for (i = 0; i < warpsHere; i++)
-            if (warpNumber[i] == to)
-                warpPlat[k]->teleport->pos = warpPoint[i];
     }
 }
 
+/* A linked warp takes the glove and the ball together, also when the game's own warp would take one of them: an
+   arrival point may be in water, where the glove needs the ball. A ball that rolls in alone stays where it is. */
 s32 G64ApWarpLeaves(Actor *actor, Platform *platform) {
-    s32 k, to;
+    s32 k, i, to;
     if (!on || warpsHere == 0)
         return 0;
     for (k = 0; k < warpsHere; k++)
@@ -341,10 +339,17 @@ s32 G64ApWarpLeaves(Actor *actor, Platform *platform) {
     if (k == warpsHere)
         return 0;
     to = mode.warpTo[(s32)warpNumber[k]] - 1;
-    if (to < 0 || warpLevel[to] == gameInfo.level)
+    if (to < 0 || to == warpNumber[k])
         return 0;
-    /* The glove takes the ball along. A ball that rolls in alone stays in the level. */
-    if (actor == &hand && warpLeaving < 0 && !(gameInfo.exitFlags & 1)) {
+    if (actor != &hand && !(actor == &ball && hand.state->mode == HAND_JOINED))
+        return 1;
+    if (warpLevel[to] == gameInfo.level) {
+        for (i = 0; i < warpsHere; i++)
+            if (warpNumber[i] == to) {
+                PlaySample(318, &hand.pos, 100, 128);
+                G64ApArrive(warpPoint[i].x, warpPoint[i].y, warpPoint[i].z);
+            }
+    } else if (warpLeaving < 0 && !(gameInfo.exitFlags & 1)) {
         warpLeaving = to;
         ExitLevel(SUB_LEVEL_EXIT, 1, 0);
     }
@@ -369,7 +374,7 @@ s32 G64ApWarpInfo(s32 k, s32 *warp, f32 *pad, f32 *arrival, s32 *flags) {
     return 1;
 }
 
-/* The glove and the ball stand at a point, as after a warp. */
+/* The glove stands at a point and holds the ball, as after a warp taken with the ball. */
 void G64ApArrive(f32 x, f32 y, f32 z) {
     hand.pos.x = ball.pos.x = x;
     hand.pos.z = ball.pos.z = z;
@@ -379,6 +384,9 @@ void G64ApArrive(f32 x, f32 y, f32 z) {
     ball.prevPos = ball.pos;
     ZERO_VECTOR(&hand.vel);
     ZERO_VECTOR(&ball.vel);
+    ball.prevVel = ball.vel;
+    if (hand.state->mode != HAND_JOINED)
+        ApplyAction(HAND_JOINED);
 }
 
 /* For tests: where garib number n is. An enemy's garib is at the enemy. */
