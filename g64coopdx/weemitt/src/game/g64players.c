@@ -1792,6 +1792,10 @@ void G64ScriptEvent(s32 kind) {
 
 /* 1 when the player has a glove in this level. A player who has just come has none for a frame (G64HasPlayer is
    already 1 then), and a script that asked for their place would get nothing. */
+s32 G64PlayerThroughExit(s32 player) {
+    return player >= 0 && player < G64_MAX_PLAYERS && ((gone >> player) & 1);
+}
+
 s32 G64PlayerInLevel(s32 player) {
     s32 i = slot_of(player);
     return i >= 0 && slot_used(i);

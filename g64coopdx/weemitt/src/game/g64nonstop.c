@@ -17,6 +17,10 @@ PORT_C_BEGIN
 extern s16 currentSaveSlot;
 extern s32 numBalls;
 extern s32 frameCount;
+extern s16 musVol;
+extern s16 sfxVol;
+extern s32 curSoundMUSVol;
+extern s32 curSoundFXVol;
 extern s32 cheatActivated;
 Platform *TagToFirstPlatform(s32 tag);
 void DisableControl(s16 time);
@@ -195,6 +199,10 @@ void G64NonStopNoFade(void) {
     gameInfo.fade2 = 0;
     gameInfo.starZ = 0;
     gameInfo.starZTarget = 0;
+    /* StartNewLevel set the music and the effects to 0, and the frame's code raises them by a tenth of what is left
+       each frame. Here they start where that ends: the songs' crossfade then plays at the player's volume. */
+    musVol = (s16)((curSoundMUSVol * 0x7FFF) / 160);
+    sfxVol = (s16)((curSoundFXVol * 0x7FFF) / 160);
 }
 
 s32 G64NonStopSkipCountdown(void) {

@@ -1,6 +1,7 @@
 /* g64coopdx: the library's sound player driven from outside the game (glover.h, glover_sound). The online program's
    own game runs with the stand-in sound player, which plays nothing; this library's real player plays what that game
    asks for. Its game doesn't run: only its sound player does, on the clock that glover_sound_advance gives it. */
+#include <math.h>
 #include <string.h>
 
 #include "lib.h"
@@ -82,8 +83,9 @@ static void fade_step(float retraces) {
         return;
     fadeAt += retraces;
     t = fadeAt >= fadeLength ? 1.0f : fadeAt / fadeLength;
-    MusHandleSetVolume((int)audioCtrl[5], (int)(80 * t));
-    MusHandleSetVolume(fadeOld, (int)(80 * (1.0f - t)));
+    /* Equal power: the two songs together sound as loud as one all through the fade. */
+    MusHandleSetVolume((int)audioCtrl[5], (int)(80 * sqrtf(t)));
+    MusHandleSetVolume(fadeOld, (int)(80 * sqrtf(1.0f - t)));
     if (t >= 1.0f)
         fade_end();
 }

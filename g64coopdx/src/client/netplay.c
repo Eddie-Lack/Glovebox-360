@@ -89,6 +89,7 @@ int G64VRSky(float *perRad, float *period);
 int port_game_retraces(void);
 int G64PortalShut(int player);
 int G64PlayerHoldsBall(int player);
+int G64PlayerThroughExit(int player);
 int G64PlayerCameraZoom(int player, int *step, int order[3]);
 void G64NudgePlayer(int p, float dx, float dy, float dz);
 int port_game_draw_view(void *tasks, int max);
@@ -208,8 +209,9 @@ static int hostFlags;
    asked, 1 waiting for the relay, 2 open, -1 failed. */
 static int editorFlags, localOnly, inviteState;
 /* Non-stop online: a move to another instance waits for the host's answer. A white flash covers it on this machine:
-   full while the move waits, then gone over about ten frames. flashLevel is the level of the last frame (-2: none). */
-static int nonstopFlash, flashAlpha, flashLevel = -2;
+   full from the frame this machine's game shows its player gone through the exit (flashGone), while the move waits,
+   then gone over about ten frames. flashLevel is the level of the last frame (-2: none). */
+static int nonstopFlash, flashAlpha, flashLevel = -2, flashGone;
 
 static void flash_frame(void) {
     int level, moving;
@@ -219,9 +221,9 @@ static void flash_frame(void) {
     }
     level = g64_iclient_level(iclient);
     moving = g64_iclient_moving(iclient);
-    if (moving || (flashLevel != -2 && level != flashLevel)) {
+    if (moving || flashGone || (flashLevel != -2 && level != flashLevel)) {
         if (flashAlpha == 0)
-            plog_printf("g64coopdx: Non-stop's flash at frame %u, level %d", (unsigned)g64_iclient_frame(iclient), level);
+            plog_printf("g64coopdx: Non-stop's flash at frame %u, level %d%s", (unsigned)g64_iclient_frame(iclient), level, flashGone ? ", the player gone through the exit" : "");
         flashAlpha = 255;
     }
     else
@@ -2108,7 +2110,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_boss_free(-1, 0, 0);
     g64_instances_nonstop(0);
     soundout_crossfade(0);
-    nonstopFlash = flashAlpha = 0;
+    nonstopFlash = flashAlpha = flashGone = 0;
     flashLevel = -2;
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
@@ -4535,6 +4537,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
        drawn with this player swapped into the globals. */
     rb_engine_game_enter(game);
     holdsBall = G64PlayerHoldsBall(me) != 0;
+    flashGone = nonstopFlash && G64PlayerThroughExit(me);
     zoomUsable = G64PlayerCameraZoom(me, &zoomStep, zoomOrder) != 0;
     read_cheats();
     read_scale();
@@ -4837,7 +4840,7 @@ static void game_end(int lobby) {
     g64_instances_boss_free(-1, 0, 0);
     g64_instances_nonstop(0);
     soundout_crossfade(0);
-    nonstopFlash = flashAlpha = 0;
+    nonstopFlash = flashAlpha = flashGone = 0;
     flashLevel = -2;
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);

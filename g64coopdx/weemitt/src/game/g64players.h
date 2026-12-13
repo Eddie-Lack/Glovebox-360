@@ -99,6 +99,8 @@ void G64GaribRuns(void);
 s32 G64ActorTextures(struct Actor *a, u32 *from, u32 *to, s32 max);
 /* A player's glove position, by number; 0 when the player isn't in this game. */
 s32 G64PlayerPosition(s32 player, f32 *x, f32 *y, f32 *z);
+/* Whether player went through an exit in this game, and waits for the host's move (Non-stop's flash). */
+s32 G64PlayerThroughExit(s32 player);
 /* The same for a player's ball. */
 s32 G64BallPosition(s32 player, f32 *x, f32 *y, f32 *z);
 /* The cave's scene for each player online (game.c, DoCaveStuff), for the player in the globals: the frames since they

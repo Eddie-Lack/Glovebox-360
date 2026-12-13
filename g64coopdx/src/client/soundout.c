@@ -144,6 +144,10 @@ static int crossfade;
 static void b_song(void *user, int song) {
     GloverSoundCmd c;
     (void)user;
+    /* A move builds the local game again, and its first frames have no song yet. With the crossfade on, the song
+       that plays goes on until the new game's song comes. */
+    if (crossfade && song <= 0)
+        return;
     memset(&c, 0, sizeof c);
     c.op = crossfade && song > 0 ? GLOVER_SOUND_SONG_FADE : GLOVER_SOUND_SONG;
     c.a = song;
