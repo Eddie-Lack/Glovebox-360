@@ -33,7 +33,7 @@
 #define G64_NONSTOP_EXIT(world, slot) (40 + 5 * ((world) - 1) + (slot))
 #define G64_NONSTOP_TAG(world, tag) (100 + 30 * (world) + (tag))
 #define G64_NONSTOP_ID(world, id) ((uint32_t)(id) ^ (0x9E3779B9u * (uint32_t)(world)))
-/* The gates: gate 1 to 6 in each world's copy, gate 7 at the bridge. */
+/* The gates: gate 1 to 6 in each world's copy, gate 7 on the bridge. */
 #define G64_NONSTOP_GATES 7
 /* The wayroom's own object bank, and the most props in one copy. */
 #define G64_NONSTOP_WAY_BANK 67
@@ -44,6 +44,9 @@
 #define G64_NONSTOP_COPY_STEP 1400.0f
 #define G64_NONSTOP_COPY_X(world) (-G64_NONSTOP_COPY_STEP * (float)(G64_NONSTOP_WORLDS + 1 - (world)))
 #define G64_NONSTOP_COPY_Z 391.0f
+/* Gate 7, on the walk in front of the cave's way in. */
+#define G64_NONSTOP_BRIDGE_X 5.0f
+#define G64_NONSTOP_BRIDGE_Z 1040.0f
 
 /* A prop: an object of the world's first level that the copy shows, by id, with its radius. */
 typedef struct {

@@ -322,6 +322,20 @@ static const float propPlace[G64_NONSTOP_PROPS][2] = {{-330.0f, 300.0f}, {330.0f
                                                        {330.0f, -120.0f}};
 #define PROP_RADIUS 70.0f
 
+/* The walk and the bridge: the gate's pad (object bank 1, which every level loads), a flat regular octagon 160 units
+   across with its corners on the axes, stretched along x. The pieces stand WALK_STEP apart, one at each copy's
+   doorway, one between two copies and one at the cave's way in. Where two pieces meet, each is WALK_HALF wide.
+   They lie at the floor of the copies' doorways, y 0, along z = WALK_Z. The doorways end at z 875; the cave's way
+   in runs from z 504 to 988. */
+#define WALK_ID 0x70210547u
+#define WALK_STEP 700.0f
+#define WALK_Z 980.0f
+#define WALK_HALF 100.0f
+#define WALK_PIECES 13
+/* The pad's own size: its corner on x at 80, and its half width 62.9 at x 40, where the pieces meet. */
+#define PAD_MEET 40.0f
+#define PAD_WIDTH 62.9f
+
 const char *g64_nonstop_build(const g64_nonstop_parts *parts, uint8_t **out, size_t *outSize) {
     level c, w;
     out_buf b;
@@ -377,7 +391,7 @@ const char *g64_nonstop_build(const g64_nonstop_parts *parts, uint8_t **out, siz
     for (world = 1; world <= G64_NONSTOP_WORLDS; world++)
         put_gate(&b, &c, gi, gj, start.x + G64_NONSTOP_COPY_X(world), start.y, start.z + G64_NONSTOP_COPY_Z,
                  start.yaw);
-    put_gate(&b, &c, gi, gj, 5.0f, 67.0f, 960.0f, 3.1415927f);
+    put_gate(&b, &c, gi, gj, G64_NONSTOP_BRIDGE_X, 60.0f, G64_NONSTOP_BRIDGE_Z, 3.1415927f);
     /* The cave, without its gate and its way out. */
     for (i = 0; i + 1 < c.w.count; i = j) {
         j = group_end(&c, i);
@@ -412,6 +426,10 @@ const char *g64_nonstop_build(const g64_nonstop_parts *parts, uint8_t **out, siz
             put_land(&b, p->id, m.dx + propPlace[k][0], start.y - 40.0f, m.dz + propPlace[k][1], s, s, s);
         }
     }
+    /* The walk along the copies' doorways, and the bridge to the cave. */
+    for (k = 0; k < WALK_PIECES; k++)
+        put_land(&b, WALK_ID, G64_NONSTOP_COPY_X(1) + WALK_STEP * (float)k, 0.0f, WALK_Z,
+                 WALK_STEP * 0.5f / PAD_MEET, 1.0f, WALK_HALF / PAD_WIDTH);
     /* The end, and the file's size. */
     put(&b, c.d + c.end, c.n - c.end);
     while (b.n % 8)

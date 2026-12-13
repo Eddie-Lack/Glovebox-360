@@ -391,6 +391,55 @@ static void last_world(Engine *e, void *boot, int mode, const char *name) {
     stop(e, boot, rom, romSize);
 }
 
+/* The walk and the bridge: player 0's glove is put on points of the walk, from the cave's way in to Atlantis's part,
+   the seams between its pieces and the doorways of Space's and Atlantis's parts among them. 35 frames later it must
+   stand there on the floor. The points are at most 700 apart: a glove put much farther in one frame lands too fast,
+   and the game restarts it. walkGood counts the points where it stood, walkLast is the last point's number,
+   and walkMiss lists the missed ones, two digits each. */
+static const char walkExtra[] =
+    "\nlocal walkPoints = {{5, 900}, {-300, 1060}, {-700, 980}, {-1400, 870}, {-1400, 980}, {-2100, 980},\n"
+    "  {-2800, 980}, {-3500, 980}, {-4200, 980}, {-4900, 980}, {-5600, 980}, {-6300, 980}, {-7000, 980},\n"
+    "  {-7700, 980}, {-8400, 980}, {-8400, 870}}\n"
+    "walkGood, walkLast, walkMiss = 0, 0, 0\n"
+    "local testFrame = on_frame\n"
+    "function on_frame()\n"
+    "  testFrame()\n"
+    "  local f = game.frame() - 120\n"
+    "  local k = f // 40 + 1\n"
+    "  if f < 0 or not walkPoints[k] then return end\n"
+    "  if f % 40 == 0 then game.place(0, walkPoints[k][1], 25, walkPoints[k][2]) end\n"
+    "  if f % 40 == 35 then\n"
+    "    local x, y, z = game.pos(0)\n"
+    "    if x and math.abs(x - walkPoints[k][1]) < 60 and math.abs(z - walkPoints[k][2]) < 60 and y > 5 and y < 30 then\n"
+    "      walkGood = walkGood + 1\n"
+    "    else\n"
+    "      walkMiss = walkMiss * 100 + k\n"
+    "    end\n"
+    "    walkLast = k\n"
+    "  end\n"
+    "end\n";
+
+static void bridge(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    g64_progress p;
+    char text[200];
+    int f;
+    memset(&p, 0, sizeof p);
+    p.levels = 0x3FFFFFFFu;
+    p.hub_target = 7;
+    p.worlds_done = 0x7E;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &p, walkExtra, NULL, 0))
+        return;
+    for (f = 0; f < 1200 && G64LuaGlobal("walkLast") < 16; f++)
+        run(1);
+    snprintf(text, sizeof text, "the walk and the bridge hold a glove at %d of 16 points, from the cave to Atlantis's part (missed: %.0f)",
+             (int)G64LuaGlobal("walkGood"), G64LuaGlobal("walkMiss"));
+    check(G64LuaGlobal("walkGood") == 16, text);
+    clean("Non-stop's walk");
+    stop(e, boot, rom, romSize);
+}
+
 /* The fountain, with 7 crystals due: player 0's glove walks from the bridge's gate toward it from frame 60. */
 static const char fountainExtra[] = "\nlocal testFrame = on_frame\n"
                                     "function on_frame()\n"
@@ -477,6 +526,7 @@ int main(int argc, char **argv) {
         straight(e, boot);
         last_world(e, boot, G64_PACK_NONSTOP_WAYROOM, "after Space's last boss, the super-wayroom at the bridge");
         last_world(e, boot, G64_PACK_NONSTOP_STRAIGHT, "with Next World, after Space's last boss, the bridge too");
+        bridge(e, boot);
         fountain(e, boot);
     }
     printf("%s Non-stop plays the game in one run, the same on every machine\n", failed ? "FAIL" : "ok  ");
