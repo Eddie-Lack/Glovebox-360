@@ -282,6 +282,11 @@ static int int_list(const ApJson *d, int32_t object, const char *key, int32_t n,
             return -1;
         out[i] = (signed char)v;
     }
+    /* Each value once: the list moves entrances, and two that lead to one place would leave another unreachable. */
+    for (i = 0; i < n; i++)
+        for (k = i + 1; k < n; k++)
+            if (out[i] == out[k])
+                return -1;
     return 0;
 }
 

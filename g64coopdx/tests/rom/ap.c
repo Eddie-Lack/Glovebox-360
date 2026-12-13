@@ -234,6 +234,32 @@ static void doors_case(void) {
     check(vanilla, "with the mode off, a done level 1 opens level 2's door");
 }
 
+/* Plays until the level changes, for up to 600 frames. Returns the new level. */
+static int next_level(void) {
+    int from = G64ApLevel(), f;
+    for (f = 0; f < 600 && G64ApLevel() == from; f++)
+        step(1);
+    return G64ApLevel();
+}
+
+/* With door keys, a level's end leads to the next level only with its door's key. */
+static void door_chain_case(void) {
+    G64ApMode mode = {1, 0, 7, 0, 0, 0, 0, {0}, {0}};
+    G64ApItems none = {1, 0, 0, 0, 0, 0, 0}, key = {1, 1, 0, 0, 0, 0, 0};
+    int locked, open, world;
+    start(10, &mode, &none, 1, NULL);
+    step(100);
+    ExitLevel(1, 1, 1);
+    locked = next_level();
+    world = G64ApWorld();
+    start(10, &mode, &key, 1, NULL);
+    step(100);
+    ExitLevel(1, 1, 1);
+    open = next_level();
+    check(locked == WAYROOM && world == 1, "with door keys, Atlantis 1's end without level 2's key goes to the wayroom");
+    check(open == 11, "with level 2's key, Atlantis 1's end leads to Atlantis 2");
+}
+
 static void crystals_case(void) {
     G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
     G64ApItems items = {1, 0, 3, 0, 0, 0, 0};
@@ -486,14 +512,6 @@ static void balls_case(void) {
     check(i == 3 && G64PlayerBallType(0) == 0, "in the game, R turns the ball to the Ball Bearing and back to Rubber");
 }
 
-/* Plays until the level changes, for up to 600 frames. Returns the new level. */
-static int next_level(void) {
-    int from = G64ApLevel(), f;
-    for (f = 0; f < 600 && G64ApLevel() == from; f++)
-        step(1);
-    return G64ApLevel();
-}
-
 static void entrances_case(void) {
     G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}};
     G64ApItems items = {0x3F, 0, 0, 0, 0, 0, 0};
@@ -564,6 +582,18 @@ static void entrances_case(void) {
     hub = next_level();
     check(level == 33 && hub >= 0 && hub <= 7 && G64ApWorld() == 0, "the boss door leads to the Fear boss, and its end to the hub");
 
+    /* A bonus behind level 1's door that is lost goes back to the wayroom, not on to level 2's. */
+    mode.slotTo[0] = 1 + 9;
+    start(WAYROOM, &mode, &items, 1, &save);
+    step(50);
+    ExitLevel(16, 1, 1);
+    level = next_level();
+    step(100);
+    ExitLevel(5, 1, 0);
+    back = next_level();
+    check(level == 19 && back == WAYROOM && G64ApWorld() == 1, "a lost bonus behind level 1's door goes back to the wayroom");
+    mode.slotTo[0] = 1 + 7;
+
     /* Level 2's door opens when the level behind level 1's door is done. */
     save.levels = 1u << 7;
     start(WAYROOM, &mode, &items, 1, &save);
@@ -613,6 +643,7 @@ int main(int argc, char **argv) {
     garib_case();
     portals_case();
     doors_case();
+    door_chain_case();
     crystals_case();
     events_case();
     items_case();

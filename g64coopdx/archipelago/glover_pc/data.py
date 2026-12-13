@@ -179,27 +179,28 @@ CRYSTAL_COUNT = 7
 # groups; every group must be met. A group lists choices; a choice is an item, or a tuple of items needed together.
 # Fist Slam always needs Jump as well: the game allows a slam only from a jump. Only the study's certain and likely
 # needs are here (docs/archipelago.md, "Moves and ball forms"). A need on an item that isn't shuffled always holds.
+# A Bowling-only wall breaks reliably only for a slapped or thrown Bowling ball, so those need Throw or Slap too.
 JUMP, FIST_SLAM = "Jump", "Fist Slam"
 J, S, T, B, SL, P = JUMP, FIST_SLAM, "Throw", "Bounce", "Slap", "Push"
 BOWL, BEAR = "Bowling Ball", "Ball Bearing"
 NEEDS: dict[int, tuple[list, list]] = {
     # bit: (the end's needs, the every-garib needs)
     0: ([J, S], [J, S]),                                   # Atlantis 1: glove button 153 opens the doors
-    1: ([J, (S, BOWL)], [J, S, BOWL]),                     # Atlantis 2: slam the drain button, or sink a Bowling ball
+    1: ([J, (S, BOWL)], [J, S, BOWL, (T, SL)]),                     # Atlantis 2: slam the drain button, or sink a Bowling ball
     2: ([J], [J, (S, T)]),                                 # Atlantis 3
     3: ([J, S, (T, SL, B)], []),                           # Atlantis Boss: crab, fish, the whale hit
     4: ([J], [J]),                                         # Atlantis Bonus
     5: ([J, S, BEAR], [J, S, BEAR]),                       # Carnival 1: three stages, the crane's magnet
-    6: ([J, S], [J, S, BOWL]),                             # Carnival 2: button 181; the teeth break for Bowling
+    6: ([J, S], [J, S, BOWL, (T, SL)]),                             # Carnival 2: button 181; the teeth break for Bowling
     7: ([J, S], [J, S]),                                   # Carnival 3: button 13
     8: ([(T, (B, SL))], []),                               # Carnival Boss: the nose about 125 up
     9: ([], []),                                           # Carnival Bonus: the cannon fires on A itself
     10: ([J, S, T, (BOWL, BEAR)], [J, S, T, (BOWL, BEAR)]),  # Pirates 1: sea buttons, target 31, button 101
     11: ([J], [J]),                                        # Pirates 2
-    12: ([J], [J, S, BOWL]),                               # Pirates 3: Bowling doors, button 142
+    12: ([J], [J, S, BOWL, (T, SL)]),                               # Pirates 3: Bowling doors, button 142
     13: ([T], []),                                         # Pirates Boss: a fast loose ball
     14: ([S], [S]),                                        # Pirates Bonus: 8 barrels
-    15: ([J, S, BOWL], [J, S, BOWL]),                      # Prehistoric 1: ice, teeth and walls
+    15: ([J, S, BOWL, (T, SL)], [J, S, BOWL, (T, SL)]),                      # Prehistoric 1: ice, teeth and walls
     16: ([J], [J, S]),                                     # Prehistoric 2
     17: ([J, S], [J, S]),                                  # Prehistoric 3: button 168
     18: ([], []),                                          # Prehistoric Boss: a big ball, Rubber works

@@ -1,3 +1,5 @@
+import unittest
+
 from .. import data
 from .bases import GloverPCTestBase
 
@@ -277,6 +279,9 @@ class TestMovesAndForms(GloverPCTestBase):
         self.assertTrue(self.can_reach_location("Atlantis 2: End"))
         self.assertFalse(self.can_reach_location("Atlantis 2: All Garibs"))
         self.collect_by_name("Bowling Ball")
+        # The pit wall breaks only for a slapped or thrown Bowling ball.
+        self.assertFalse(self.can_reach_location("Atlantis 2: All Garibs"))
+        self.collect_by_name("Slap")
         self.assertTrue(self.can_reach_location("Atlantis 2: All Garibs"))
 
     def test_fear_1_needs_push(self) -> None:
@@ -331,3 +336,23 @@ class TestJumpAloneIsRefused(GloverPCTestBase):
 
     def test_refused(self) -> None:
         self.assertTrue(self.refused)
+
+
+class TestJumpInTwoGames(unittest.TestCase):
+    def test_two_glover_games_that_both_shuffle_jump_are_refused(self) -> None:
+        from Options import OptionError
+        from test.general import setup_multiworld
+        from worlds.AutoWorld import AutoWorldRegister
+        world = AutoWorldRegister.world_types["Glover PC"]
+        with self.assertRaises(OptionError):
+            setup_multiworld([world, world], options={"shuffle_jump": True})
+
+    def test_jump_with_a_glover_game_that_keeps_it_fills(self) -> None:
+        from Fill import distribute_items_restrictive
+        from test.general import setup_multiworld
+        from worlds.AutoWorld import AutoWorldRegister
+        world = AutoWorldRegister.world_types["Glover PC"]
+        for seed in range(5):
+            multiworld = setup_multiworld([world, world], seed=seed, options=[{"shuffle_jump": True}, {}])
+            distribute_items_restrictive(multiworld)
+            self.assertTrue(multiworld.can_beat_game())

@@ -422,6 +422,7 @@ static void entrances_tests(void) {
     entrances_test(",\"portals\":[2,1,0,3,4]", 0, "slot data: portals with 5 worlds are refused");
     entrances_test(",\"portals\":[2,1,0,3,4,6]", 0, "slot data: a portal to a 7th world is refused");
     entrances_test(",\"entrances\":[0,1]", 0, "slot data: entrances with 2 bits are refused");
+    entrances_test(",\"portals\":[0,0,1,2,3,4]", 0, "slot data: two portals to one world are refused");
     entrances_test(",\"portals\":{\"a\":1}", 0, "slot data: portals that are not a list are refused");
     ap_proto_init(&p, "Glove", "", "u", "");
     free(feed(&p, "[{\"cmd\":\"RoomInfo\",\"seed_name\":\"S1\"}]"));

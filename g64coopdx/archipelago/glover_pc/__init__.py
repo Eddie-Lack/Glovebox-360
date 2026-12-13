@@ -66,9 +66,11 @@ class GloverPCWorld(World):
         if self.options.ball_forms and self.options.power_ball:
             self.balls.append(data.BALLS[3])
         self.shuffled = set(self.moves) | set(self.balls)
-        if data.JUMP in self.moves and self.multiworld.players == 1:
-            # Every level's first check needs Jump, so a game alone has no place to put it.
-            raise OptionError(f"{self.player_name}: Shuffle Jump needs another game in the multiworld.")
+        if data.JUMP in self.moves and not any(
+                self.multiworld.game[p] != self.game or not self.multiworld.worlds[p].options.shuffle_jump
+                for p in self.multiworld.player_ids):
+            # Every level's first check needs Jump, so Glover PC games that all shuffle it have no place to put it.
+            raise OptionError(f"{self.player_name}: Shuffle Jump needs a game in the multiworld that doesn't shuffle Jump.")
         if data.MOVES[0] in self.moves:
             # Almost every level needs Jump: it goes within the first checks.
             self.multiworld.early_items[self.player][data.MOVES[0]] = 1

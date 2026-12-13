@@ -139,7 +139,8 @@ crystals (test).
   picks which, or picks at random.
 - A world's levels need its key. Without door keys, the game's order needs nothing more: level 1 opens the way to
   level 2, and so on.
-- With door keys, a door needs its key.
+- With door keys, a door needs its key. A level's end leads straight to the next level only with that level's key;
+  without it, the glove goes back to the wayroom (`G64ApAfterExit`).
 - With Level Gates, a level's end and its every-garib location need the level's in-level item. The game sets the
   every-garib record on the level's end screen, so it needs the end. A single garib needs the item only when the
   distance test puts it past the gate (`GATE_GARIBS` in `data.py`). Without door keys, the game opens a level's door
@@ -421,7 +422,8 @@ itself, so no move item holds them back. The roll that deep water forces on a fl
 
 Each move has its own option, `shuffle_jump` to `shuffle_catch`, off by default. `ball_forms` (on by default) makes
 the Bowling Ball, Ball Bearing and Crystal Ball items. `power_ball` (on by default) adds the Power Ball. Shuffle Jump
-needs another game in the multiworld: every level's first check needs Jump, so a game alone has nowhere to put it.
+needs a game in the multiworld that doesn't shuffle Jump: every level's first check needs Jump, so Glover PC games
+that all shuffle it have nowhere to put it.
 Jump goes within the run's first checks (`early_items`). Door Keys with three or more of Fist Slam, Push, Throw,
 Bounce and Slap need Garibsanity: the items then outnumber the checks that can hold them.
 
@@ -440,25 +442,27 @@ runs of the game then settled the open questions:
 
 The logic holds only the needs the study rated certain or likely (`NEEDS` in data.py). The owner chose that over the
 guesses. A playtest may still find a level that needs more. Fist Slam always needs Jump as well: the game allows a
-slam only from a jump. A wayroom door needs the needs of the levels behind the doors before it.
+slam only from a jump. A wall that only a Bowling ball breaks needs Throw or Slap as well: a Bowling ball let go
+while rolling breaks one only on a single frame. A wayroom door needs the needs of the levels behind the doors
+before it.
 
 | Level | End | Every garib |
 | --- | --- | --- |
 | Atlantis 1 | Jump, Fist Slam | Jump, Fist Slam |
-| Atlantis 2 | Jump, Fist Slam or Bowling Ball | Jump, Fist Slam, Bowling Ball |
+| Atlantis 2 | Jump, Fist Slam or Bowling Ball | Jump, Fist Slam, Bowling Ball, Throw or Slap |
 | Atlantis 3 | Jump | Jump, Fist Slam or Throw |
 | Atlantis Boss | Jump, Fist Slam, Throw or Slap or Bounce | |
 | Atlantis Bonus | Jump | Jump |
 | Carnival 1 | Jump, Fist Slam, Ball Bearing | Jump, Fist Slam, Ball Bearing |
-| Carnival 2 | Jump, Fist Slam | Jump, Fist Slam, Bowling Ball |
+| Carnival 2 | Jump, Fist Slam | Jump, Fist Slam, Bowling Ball, Throw or Slap |
 | Carnival 3 | Jump, Fist Slam | Jump, Fist Slam |
 | Carnival Boss | Throw, or Bounce and Slap | |
 | Pirates 1 | Jump, Fist Slam, Throw, Bowling Ball or Ball Bearing | the same |
 | Pirates 2 | Jump | Jump |
-| Pirates 3 | Jump | Jump, Fist Slam, Bowling Ball |
+| Pirates 3 | Jump | Jump, Fist Slam, Bowling Ball, Throw or Slap |
 | Pirates Boss | Throw | |
 | Pirates Bonus | Fist Slam | Fist Slam |
-| Prehistoric 1 | Jump, Fist Slam, Bowling Ball | the same |
+| Prehistoric 1 | Jump, Fist Slam, Bowling Ball, Throw or Slap | the same |
 | Prehistoric 2 | Jump | Jump, Fist Slam |
 | Prehistoric 3 | Jump, Fist Slam | Jump, Fist Slam |
 | Prehistoric Bonus | Bounce | Bounce |
@@ -495,7 +499,8 @@ they stay behind their own doors.
 
 A level's place is its level bit: world * 5 + slot. The entrance at a bit is its wayroom door. In the game, a level's
 end leads straight to the next level of its world, and level 3's end to the boss. With entrances moved, the end of
-the level behind an entrance leads to the level behind the next entrance. After the boss's entrance, the glove goes
+the level behind an entrance leads to the level behind the next entrance. A lost level, such as a bonus level that
+times out, goes back to the wayroom. After the boss's entrance, the glove goes
 to the hub, or to the wayroom when its bonus door is open. After the bonus's entrance, it goes to the wayroom. Keys
 open portals: the Atlantis Key opens the Atlantis portal, whichever world is behind it. The hub puts a returning
 glove at the portal it went through.

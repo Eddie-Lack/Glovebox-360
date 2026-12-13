@@ -638,15 +638,21 @@ static void to_hub_from(s32 w) {
     gameInfo.prevWorld = world_portal(w) + 1;
 }
 
+/* With door keys, the key of door n + 1 of world w (1 to 6): the doors with tags 1 to 3 after level n. */
+static s32 next_door_open(s32 w, s32 n) {
+    return !mode.doorKeys || (items.doorKeys >> ((w - 1) * 3 + n) & 1);
+}
+
 /* The levels behind an entrance are done: the next entrance in the world, or back to the hub or the wayroom, as
-   after the same place in the game's own order. */
-static void finish_slot(void) {
+   after the same place in the game's own order. A level lost (a bonus level failed) goes back to the wayroom, and so
+   does a level whose next door's key is missing. */
+static void finish_slot(s32 complete) {
     s32 b = entranceSlot, w = b / 5 + 1, n = b % 5, open;
     entranceSlot = -1;
-    if (n < G64AP_SLOT_BOSS) {
+    if (complete && n < G64AP_SLOT_BOSS && next_door_open(w, n)) {
         entranceSlot = b + 1;
         gameInfo.level = G64ApSlotLevel(slot_target(b + 1));
-    } else if (n == G64AP_SLOT_BONUS || (G64ApBonusOpen(w, &open) && open)) {
+    } else if (!complete || n != G64AP_SLOT_BOSS || (G64ApBonusOpen(w, &open) && open)) {
         gameInfo.level = WAYROOM;
         gameInfo.world = w;
     } else {
@@ -655,8 +661,19 @@ static void finish_slot(void) {
 }
 
 void G64ApAfterExit(s32 type, s32 fromLevel, s32 fromWorld) {
-    if (!on || !entrances_moved() || !slot_ok())
+    s32 bit;
+    if (!on || !slot_ok())
         return;
+    if (!entrances_moved()) {
+        /* With door keys, a level's end leads to the next level only with that level's door key. */
+        bit = G64ApLevelBit(fromLevel);
+        if (type == LEVEL_EXIT && bit >= 0 && bit % 5 < G64AP_SLOT_BOSS && fromLevel < SPACEBOSS1
+            && !next_door_open(bit / 5 + 1, bit % 5)) {
+            gameInfo.level = WAYROOM;
+            gameInfo.world = bit / 5 + 1;
+        }
+        return;
+    }
     switch (type) {
         case ATLANTIS_EXIT:
         case CARNIVAL_EXIT:
@@ -681,7 +698,7 @@ void G64ApAfterExit(s32 type, s32 fromLevel, s32 fromWorld) {
         case WORLD_EXIT:
         case BONUS_DONE_EXIT:
             if (entranceSlot >= 0)
-                finish_slot();
+                finish_slot((gameInfo.exitFlags & 2) != 0);
             break;
         case HUB_EXIT:
             if (entranceSlot >= 0)
