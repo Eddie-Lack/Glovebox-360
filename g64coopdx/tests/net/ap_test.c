@@ -423,6 +423,9 @@ static void entrances_tests(void) {
     entrances_test(",\"portals\":[2,1,0,3,4,6]", 0, "slot data: a portal to a 7th world is refused");
     entrances_test(",\"entrances\":[0,1]", 0, "slot data: entrances with 2 bits are refused");
     entrances_test(",\"portals\":[0,0,1,2,3,4]", 0, "slot data: two portals to one world are refused");
+    entrances_test(",\"warps\":[8,0,2,3,4,5,6,7,1,9,10,11]", 1, "slot data: warps are read");
+    entrances_test(",\"warps\":[8,0,2,3,4,5,6,7,1,9,10,12]", 0, "slot data: a 13th warp is refused");
+    entrances_test(",\"warps\":[8,8,2,3,4,5,6,7,1,9,10,11]", 0, "slot data: two warps to one arrival point are refused");
     entrances_test(",\"portals\":{\"a\":1}", 0, "slot data: portals that are not a list are refused");
     ap_proto_init(&p, "Glove", "", "u", "");
     free(feed(&p, "[{\"cmd\":\"RoomInfo\",\"seed_name\":\"S1\"}]"));
@@ -430,7 +433,7 @@ static void entrances_tests(void) {
                   "\"slot_data\":{\"crystals_needed\":7,\"door_keys\":0,\"garibsanity\":0,\"death_link\":0,"
                   "\"starting_world\":0,\"portals\":[2,1,0,3,4,5]}}]"));
     check(p.slotData.portals[0] == 2 && p.slotData.portals[2] == 0 && p.slotData.entrances[0] == -1
-              && p.slotData.entrances[29] == -1,
+              && p.slotData.entrances[29] == -1 && p.slotData.warps[0] == -1 && p.slotData.warps[11] == -1,
           "slot data: the portals' worlds, and no entrances when the list is missing");
     ap_proto_free(&p);
 }

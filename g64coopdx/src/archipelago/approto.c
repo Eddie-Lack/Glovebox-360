@@ -397,7 +397,8 @@ static void on_connected(ApProto *p, const ApJson *d, int32_t cmd) {
         || (ap_json_get(d, sd, "moves") >= 0 && get_int(d, sd, "moves", 0, (1 << AP_MOVES) - 1, &moves) < 0)
         || (ap_json_get(d, sd, "ball_forms") >= 0 && get_int(d, sd, "ball_forms", 0, 1, &ballForms) < 0)
         || (ap_json_get(d, sd, "power_ball") >= 0 && get_int(d, sd, "power_ball", 0, 1, &power) < 0)
-        || int_list(d, sd, "portals", 6, 5, s.portals) < 0 || int_list(d, sd, "entrances", 30, 29, s.entrances) < 0) {
+        || int_list(d, sd, "portals", 6, 5, s.portals) < 0 || int_list(d, sd, "entrances", 30, 29, s.entrances) < 0
+        || int_list(d, sd, "warps", 12, 11, s.warps) < 0) {
         p->state = AP_PROTO_BROKEN;
         return;
     }

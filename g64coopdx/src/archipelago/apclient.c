@@ -27,6 +27,7 @@ typedef struct {
     unsigned moves;
     int ballForms, powerBall;
     signed char portalTo[6], slotTo[30], warpTo[12];
+    int keepGaribs;
 } G64ApMode;
 typedef struct {
     unsigned worldKeys, doorKeys;
@@ -35,6 +36,7 @@ typedef struct {
 } G64ApItems;
 void G64ApSetMode(const G64ApMode *mode);
 void G64ApSetItems(const G64ApItems *items);
+void G64ApSetGaribTaken(int bit, int number);
 int G64ApGive(int kind);
 int G64ApTakeEvent(G64ApEvent *out);
 #define GIVE_LIFE 1
@@ -233,6 +235,25 @@ static void set_entrances(G64ApMode *m) {
         m->portalTo[i] = (signed char)(c.slotData.portals[i] + 1);
     for (i = 0; i < 30; i++)
         m->slotTo[i] = (signed char)(c.slotData.entrances[i] + 1);
+    for (i = 0; i < 12; i++)
+        m->warpTo[i] = (signed char)(c.slotData.warps[i] + 1);
+    /* With warps linked, a garib taken stays taken. */
+    m->keepGaribs = c.slotData.warps[0] >= 0;
+}
+
+/* The garibs the run's save holds as taken, for the game. Call after G64ApSetMode, which forgets them. A garib's
+   location is its level bit * 1000 + 100 + its number. */
+static void give_taken_garibs(void) {
+    int bit, n;
+    if (c.slotData.warps[0] < 0)
+        return;
+    for (bit = 0; bit < 30; bit++)
+        for (n = 0; n < 128; n++) {
+            int location = bit * 1000 + 100 + n;
+            if (location < AP_LOCATIONS && ((c.save.checked[location / 8] >> (location % 8) & 1)
+                                            || (c.protoUp && ap_proto_checked(&c.proto, location))))
+                G64ApSetGaribTaken(bit, n);
+        }
 }
 
 /* The items held, from the list received, for the game. */
@@ -388,6 +409,7 @@ void ap_client_frame(void) {
         m.powerBall = c.slotData.powerBall;
         set_entrances(&m);
         G64ApSetMode(&m);
+        give_taken_garibs();
         c.status = AP_CLIENT_READY;
     } else if (c.protoUp && c.proto.state == AP_PROTO_READY && c.status == AP_CLIENT_AWAY) {
         c.status = AP_CLIENT_READY;
@@ -450,6 +472,7 @@ void ap_client_game_start(void) {
     m.powerBall = c.slotData.powerBall;
     set_entrances(&m);
     G64ApSetMode(&m);
+    give_taken_garibs();
     c.gameOn = 1;
     /* The items held at the start show no notice: only the ones that come during play. */
     c.itemsShown = c.protoUp ? c.proto.itemCount : 0;

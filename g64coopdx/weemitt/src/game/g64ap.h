@@ -78,6 +78,7 @@ typedef struct G64ApMode {
     /* Warps. warpTo[i]: 0 keeps warp i's own arrival point; else 1 + the warp whose arrival point it leads to, in
        the same level or another (g64ap.c's warp table). */
     s8 warpTo[G64AP_WARPS];
+    s32 keepGaribs;     /* a garib taken stays taken: on a later visit it is gone and counts toward the level's total */
 } G64ApMode;
 
 typedef struct G64ApItems {
@@ -128,6 +129,10 @@ s32 G64ApWarpLeaves(struct Actor *actor, struct Platform *platform);
 s32 G64ApWarpCount(void);
 s32 G64ApWarpInfo(s32 k, s32 *warp, f32 *pad, f32 *arrival, s32 *flags);
 void G64ApArrive(f32 x, f32 y, f32 z);
+/* Kept garibs: the client tells the game which garibs an earlier play took (after G64ApSetMode). */
+void G64ApSetGaribTaken(s32 bit, s32 number);
+s32 G64ApGaribIsTaken(s32 bit, s32 number);
+s32 G64ApGaribsHeld(void);
 s32 G64ApGaribPlaceByNumber(s32 number, f32 *x, f32 *y, f32 *z);
 s32 G64ApWorld(void);
 s32 G64ApPlatformPlace(s32 tag, f32 *x, f32 *y, f32 *z);

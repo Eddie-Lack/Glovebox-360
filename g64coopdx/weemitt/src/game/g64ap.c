@@ -101,6 +101,8 @@ static s16 droppedRef[30], droppedEnemy[30];
 static s32 dropped;
 /* The level bit of the entrance the glove came in by, while it plays the levels behind it. -1 outside them. */
 static s32 entranceSlot = -1;
+/* Kept garibs (mode.keepGaribs): the garibs taken in each level, by level bit and garib number. */
+static u32 taken[G64AP_BITS][G64AP_MAX_GARIBS / 32];
 /* The warps: each one's level. In a level they count in the order of its platforms. */
 static const s8 warpLevel[G64AP_WARPS] = {12, 12, 16, 17, 22, 22, 22, 22, 32, 35, 35, 37};
 /* The loaded level's warps: the platform, its warp's number and the arrival point the level file gave it. */
@@ -112,6 +114,7 @@ static s32 warpsHere;
    set until the level changes, arriving until the glove stands at the point. */
 static s32 warpLeaving = -1, warpArriving = -1;
 static s32 entrances_moved(void);
+static void take_kept_garibs(void);
 static s32 slot_target(s32 b);
 static s32 bit_done(s32 b);
 
@@ -138,6 +141,7 @@ void G64ApSetMode(const G64ApMode *m) {
     }
     warpLeaving = warpArriving = -1;
     warpsHere = 0;
+    memclear(taken, sizeof taken);
     entranceSlot = -1;
     giveHead = giveCount = eventHead = eventCount = 0;
     reportedEnd = reportedAll = 0;
@@ -253,6 +257,8 @@ void G64ApFrame(void) {
     }
     reportedEnd = end;
     reportedAll = all;
+    if (mode.keepGaribs && gameInfo.level == loadedLevel && gameInfo.mode == 4)
+        take_kept_garibs();
     /* After a warp from another level: once the level's start has put the glove down, it goes to the arrival point. */
     if (warpArriving >= 0 && gameInfo.level == loadedLevel && gameInfo.mode == 4 && GameBeingPlayed()) {
         s32 k;
@@ -473,13 +479,51 @@ s32 G64ApGaribNumber(struct Garib *garib) {
 
 void G64ApGaribTaken(struct Garib *garib) {
     s32 bit, number;
-    if (!on || !mode.garibsanity)
+    if (!on || (!mode.garibsanity && !mode.keepGaribs))
         return;
     bit = G64ApLevelBit(gameInfo.level);
     number = G64ApGaribNumber(garib);
     if (bit < 0 || number < 0 || number >= G64AP_MAX_GARIBS)
         return;
+    taken[bit][number / 32] |= 1u << (number % 32);
+    /* Without Garibsanity the garib is no location, but the client keeps it in the run's save all the same. */
     raise(G64AP_EVENT_LOCATION, G64AP_LOCATION(bit, G64AP_KIND_GARIB + number));
+}
+
+void G64ApSetGaribTaken(s32 bit, s32 number) {
+    if (on && bit >= 0 && bit < G64AP_BITS && number >= 0 && number < G64AP_MAX_GARIBS)
+        taken[bit][number / 32] |= 1u << (number % 32);
+}
+
+s32 G64ApGaribIsTaken(s32 bit, s32 number) {
+    return bit >= 0 && bit < G64AP_BITS && number >= 0 && number < G64AP_MAX_GARIBS
+           && (taken[bit][number / 32] >> (number % 32) & 1);
+}
+
+s32 G64ApGaribsHeld(void) {
+    return player.garibs;
+}
+
+/* Kept garibs: a garib of this level that an earlier visit took goes away as soon as it shows, without its sound or
+   its score, and counts as collected. That covers garibs a puzzle drops later and the ones enemies drop. */
+static void take_kept_garibs(void) {
+    GaribGroup *gg;
+    Garib *b;
+    s32 bit = G64ApLevelBit(gameInfo.level);
+    if (bit < 0)
+        return;
+    for (gg = garibGroupList.head.next; gg != &garibGroupList.head && gg != NULL; gg = gg->next)
+        for (b = gg->garibs.head.next; b != &gg->garibs.head && b != NULL; b = b->next) {
+            s32 number;
+            if ((b->active != 1 && b->active != -1) || b->type == EXTRA_LIFE)
+                continue;
+            number = G64ApGaribNumber(b);
+            if (G64ApGaribIsTaken(bit, number)) {
+                b->active = 0;
+                SubSprite(&b->sprite);
+                player.garibs++;
+            }
+        }
 }
 
 /* Exit types 6 to 11 are the portals of worlds 1 to 6. With the mode on, a portal is shut without its key. */
