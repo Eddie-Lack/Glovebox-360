@@ -607,6 +607,27 @@ hide: hide-build
 	    > build/tests/hide-windows.out
 	cmp build/tests/hide.out build/tests/hide-windows.out
 
+# The Non-stop packs (packs-extra/non-stop, packs-extra/non-stop-straight) with the real game and two players
+# (tests/rom/nonstop.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
+.PHONY: nonstop-build nonstop
+NONSTOP_ROM_SRC := tests/rom/nonstop.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+                   src/client/forge.c src/client/nonstop.c src/client/levcheck.c src/client/pack.c src/client/packrom.c \
+                   $(MODELS_SRC) $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
+                   src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
+nonstop-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/nonstop $(NONSTOP_ROM_SRC) \
+	    $(ENGINE_LINUX) -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/nonstop.exe $(NONSTOP_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+nonstop: nonstop-build
+	build/tests/nonstop "$$GLOVER_ROM" > build/tests/nonstop.out || { cat build/tests/nonstop.out; exit 1; }
+	tail -1 build/tests/nonstop.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/nonstop.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/nonstop-windows.out
+	cmp build/tests/nonstop.out build/tests/nonstop-windows.out
+
 # The extra game-mode packs Lava Waves, Hot Floor, Shrinking World and Chaos (packs-extra/) with the real game and two
 # players (tests/rom/chaos.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 .PHONY: chaos-build chaos

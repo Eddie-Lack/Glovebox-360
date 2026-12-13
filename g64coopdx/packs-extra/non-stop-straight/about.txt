@@ -1,0 +1,4 @@
+group=NON-STOP
+pick=AFTER A BOSS
+variant=NEXT WORLD
+Every level in one run, with a timer. After a boss, straight to the next world.

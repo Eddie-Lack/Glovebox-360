@@ -1,0 +1,4 @@
+group=NON-STOP
+pick=AFTER A BOSS
+variant=WAYROOM
+Every level in one run, with a timer. After a boss, back to the super-wayroom.
