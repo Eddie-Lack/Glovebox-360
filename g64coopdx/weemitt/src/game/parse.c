@@ -36,6 +36,7 @@ PORT_C_BEGIN
 #include "personal.h"
 #include "delta.h"
 #include "g64scale.h"
+#include "g64nonstop.h"
 
 extern char tempName[];
 extern Quat zeroQuat;
@@ -2051,7 +2052,8 @@ s32 ParseTokenPlatformFeatures(s16 token, u8 **data, Platform *platform) {
             platform->restartGate->untouched = 1;
             platform->restartGate->targetScale = 1.0f;
         }
-        if (++numRestartGates == 1) {
+        /* g64coopdx: in Non-stop's super-wayroom the first checkpoint is the arrival's gate (g64nonstop.c). */
+        if (G64NonStopFirstGate(++numRestartGates)) {
             if (gameInfo.level >= 0 && gameInfo.level < 8) {
                 switch ((s8)(gameInfo.prevWorld - 1)) {
                     case 0:

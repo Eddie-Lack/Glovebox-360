@@ -1,0 +1,70 @@
+/* g64coopdx: the Non-stop mode's game side (g64nonstop.c; the repository's docs/non-stop.md). The client makes the
+   super-wayroom from the player's own ROM (src/client/nonstop.c) and puts it in the crystal cave's place (level 8) as a
+   pack's level. This file makes the game play it: where the players arrive, where each exit leads, the doors in order,
+   the opening without its loading screen, each part's song, and the crystals that fly to the fountain one after another.
+
+   Every static here is game state: it is in the savestate, and G64NonStopHash goes into the hash that machines compare.
+   With the mode off nothing here changes the game. */
+#ifndef G64NONSTOP_H
+#define G64NONSTOP_H
+
+/* The modes: off, back to the super-wayroom after a boss, or straight to the next world. */
+#define G64_NONSTOP_OFF 0
+#define G64_NONSTOP_WAYROOM 1
+#define G64_NONSTOP_STRAIGHT 2
+
+/* The exit types of the super-wayroom's doors: 40 + 5 * (world - 1) + slot (src/client/nonstop.h). */
+#define G64_NONSTOP_EXIT_FIRST 40
+#define G64_NONSTOP_EXIT_LAST 69
+
+/* The client sets the mode before every level start, and the session's frame at the level's start (the host's clock
+   in the start record). */
+void G64SetNonStop(s32 mode);
+void G64SetNonStopClock(u32 clock);
+/* The session's frame now: the level's start plus the frames it has run. */
+u32 G64NonStopClock(void);
+s32 G64NonStop(void);
+/* 1 in the super-wayroom: Non-stop on and level 8. */
+s32 G64NonStopHall(void);
+
+/* The start record's world (G64ApplyStartRecord): the world of the exit that led here. In the super-wayroom it picks
+   the gate where the players arrive. */
+void G64NonStopArrive(s32 world);
+/* 1 when restart gate number n (1 for the first in the file) is the level's first checkpoint (parse.c). */
+s32 G64NonStopFirstGate(s32 n);
+
+/* The level and world an exit leads to in Non-stop. Returns 1 when Non-stop decides it. */
+s32 G64NonStopExit(s32 type, s32 *level, s32 *world);
+/* 1 for a door of the super-wayroom. */
+s32 G64NonStopDoor(s32 type);
+/* The progress an exit reports: a door of the super-wayroom completes nothing, and the first crystal is due from
+   the start. */
+void G64NonStopExitSave(s32 type, s32 *complete);
+
+/* The level has loaded (StartNewLevel): the doors of the super-wayroom that the progress opens move away. */
+void G64NonStopLevelLoaded(void);
+/* The progress or the cheats changed: open the doors they open now. */
+void G64NonStopDoorsAgain(void);
+/* The end of StartNewLevel: the fade in and the stars are skipped. */
+void G64NonStopNoFade(void);
+/* The opening respawn's countdown (RestartPlayer): 1 when it skips the wait with nothing to see. */
+s32 G64NonStopSkipCountdown(void);
+
+/* Once a frame in the super-wayroom (DoCaveStuff): each part's song and the fountain. */
+void G64NonStopTick(void);
+/* 1 while the players are held: from the last crystal's start. */
+s32 G64NonStopHold(void);
+/* The level's frame at which the timer stopped (the last crystal's start), or -1. */
+s32 G64NonStopStopFrame(void);
+/* 1 with the session's frame at which the timer stopped in *out, or 0 while it runs. */
+s32 G64NonStopStopClock(u32 *out);
+
+/* The super-wayroom's banks (g64packbanks.c): while one of them loads, the world it belongs to, or 0. */
+s32 G64NonStopLoadWorld(void);
+void G64NonStopSetLoadWorld(s32 world);
+/* For tests: the textures of bank 67's copies that took a texture of their world, and those that kept their own. */
+extern s32 g64NonStopRemapped, g64NonStopKept;
+
+u32 G64NonStopHash(void);
+
+#endif

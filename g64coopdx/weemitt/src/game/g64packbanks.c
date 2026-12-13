@@ -30,6 +30,7 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "bullet.h"
 #include "texture.h"
+#include "g64nonstop.h"
 
 extern char message[];
 extern u32 portHeapInits;
@@ -77,9 +78,13 @@ static u32 retailTex[RETAIL_MAX], retailObj[RETAIL_MAX];
 static s32 numRetailTex, numRetailObj, retailFirst;
 
 /* The table on the game's heap. The records are copies of the slots the game's loaders filled. */
+/* The table holds more for Non-stop's super-wayroom: each world's texture bank, each world's first level's object
+   bank and 6 copies of the way room's (G64LoadPackBanks). */
+#define TABLE_TEX 6
+#define TABLE_OBJ 12
 typedef struct G64BankTable {
-    TextureBank tex[RETAIL_MAX];
-    ObjectBank obj[RETAIL_MAX];
+    TextureBank tex[TABLE_TEX];
+    ObjectBank obj[TABLE_OBJ];
     s32 numTex, numObj, first;
 } G64BankTable;
 
@@ -172,7 +177,17 @@ Texture *G64PackTexture(u32 id, s32 early) {
     Texture *tex;
     s32 i;
 
-    if (t == NULL || (early != 0) != (t->first != 0)) {
+    if (t == NULL) {
+        return NULL;
+    }
+    /* Non-stop: while a world's object bank loads, its world's texture bank comes first (Atlantis and Space share
+       ids with other pictures). */
+    if (early && G64NonStopLoadWorld() > 0 && G64NonStopLoadWorld() <= t->numTex &&
+        (tex = SearchTextures(&t->tex[G64NonStopLoadWorld() - 1], id)) != NULL) {
+        g64PackTextureHits++;
+        return tex;
+    }
+    if ((early != 0) != (t->first != 0)) {
         return NULL;
     }
     for (i = 0; i < t->numTex; i++) {
@@ -313,6 +328,122 @@ static void LoadRetail(G64BankTable *t, s32 objects, u32 num) {
     numCyclingTextures = numCycling;
 }
 
+/* ---- Non-stop's super-wayroom (g64nonstop.h)
+
+   Its table holds each world's texture bank, each world's first level's own object bank (the props), and the way
+   room's object bank 67 once for each world. Each copy of bank 67 takes its world's textures: while it loads,
+   FindTexture asks G64NonStopTexture first. A texture of the hub's banks turns into one of the world's bank with
+   the same width, height, format and pixel size, and not animated. The same size keeps the display lists right.
+   Each copy's ids then become the world's own (G64_NONSTOP_ID in src/client/nonstop.h), the ids the level file
+   names. */
+#define WAY_BANK 67
+#define NONSTOP_ID(world, id) ((u32)(id) ^ (0x9E3779B9u * (u32)(world)))
+#define REMAP_MAX 64
+static u32 remapFrom[REMAP_MAX];
+/* The game's words for the textures they turned into, or 0. */
+static u32 remapTo[REMAP_MAX];
+static s32 numRemap;
+
+/* A texture of the five slots, by id. */
+static Texture *SlotTexture(u32 id) {
+    Texture *tex;
+    s32 i;
+
+    for (i = 4; i >= 0; i--) {
+        if (textureBanks[i].data && (tex = SearchTextures(&textureBanks[i], id)) != NULL) {
+            return tex;
+        }
+    }
+    return NULL;
+}
+
+static s32 SameShape(const Texture *a, const Texture *b) {
+    return a->width == b->width && a->height == b->height && a->fmt == b->fmt && a->siz == b->siz;
+}
+
+Texture *G64NonStopTexture(u32 id) {
+    G64BankTable *t;
+    Texture *from, *tex, *first = NULL, *unused = NULL;
+    u8 *p;
+    s32 w = -G64NonStopLoadWorld(), i, j, used;
+
+    /* A copy of bank 67 loads with its world as a negative number. */
+    if (!packBankLoading || w <= 0 || (t = LiveTable()) == NULL || w > t->numTex) {
+        return NULL;
+    }
+    for (i = 0; i < numRemap; i++) {
+        if (remapFrom[i] == id) {
+            return remapTo[i] ? PORT_W2P(Texture, remapTo[i]) : NULL;
+        }
+    }
+    if ((from = SlotTexture(id)) == NULL || (from->flags & 4) || numRemap >= REMAP_MAX) {
+        return NULL;
+    }
+    /* The first texture of the same shape that this copy hasn't used yet, else the first of that shape. */
+    p = PORT_W2P(u8, t->tex[w - 1].textures);
+    for (j = 0; j < t->tex[w - 1].count; j++, p += ((Texture *)p)->size) {
+        tex = (Texture *)p;
+        if ((tex->flags & 4) || !SameShape(tex, from)) {
+            continue;
+        }
+        if (first == NULL) {
+            first = tex;
+        }
+        for (used = 0, i = 0; i < numRemap; i++) {
+            used |= remapTo[i] == PORT_P2W(tex);
+        }
+        if (!used) {
+            unused = tex;
+            break;
+        }
+    }
+    tex = unused ? unused : first;
+    remapFrom[numRemap] = id;
+    remapTo[numRemap++] = tex ? PORT_P2W(tex) : 0;
+    if (tex == NULL) {
+        g64NonStopKept++;
+    } else {
+        g64NonStopRemapped++;
+    }
+    return tex;
+}
+
+static void NonStopBanks(void) {
+    G64BankTable *t;
+    s32 w, j;
+
+    g64NonStopRemapped = g64NonStopKept = 0;
+    packBankLoading = 1;
+    t = (G64BankTable *)JallocAlloc(sizeof(G64BankTable), 1, "G64Banks");
+    t->first = 0;
+    tableWord = PORT_P2W(t);
+    tableHeapInits = portHeapInits;
+    for (w = 1; w <= 6; w++) {
+        LoadRetail(t, 0, (u32)worldInfo[w].texBank);
+    }
+    for (w = 1; w <= 6 && t->numTex == 6; w++) {
+        G64NonStopSetLoadWorld(w);
+        LoadRetail(t, 1, (u32)levelInfo[(s32)worldInfo[w].firstLevel].objBank);
+    }
+    for (w = 1; w <= 6 && t->numTex == 6; w++) {
+        s32 before = t->numObj;
+        G64NonStopSetLoadWorld(-w);
+        numRemap = 0;
+        memset(remapTo, 0, sizeof remapTo);
+        LoadRetail(t, 1, WAY_BANK);
+        if (t->numObj > before) {
+            for (j = 0; j < t->obj[before].count; j++) {
+                t->obj[before].entries[j].crc = NONSTOP_ID(w, t->obj[before].entries[j].crc);
+            }
+        }
+    }
+    G64NonStopSetLoadWorld(0);
+    numRemap = 0;
+    memset(remapFrom, 0, sizeof remapFrom);
+    memset(remapTo, 0, sizeof remapTo);
+    packBankLoading = 0;
+}
+
 /* The order: each retail texture bank, the pack's texture bank, each retail object bank, the pack's object bank. The
    texture banks come first: an object bank's load looks up its textures. */
 void G64LoadPackBanks(s32 num) {
@@ -329,7 +460,14 @@ void G64LoadPackBanks(s32 num) {
     tableWord = 0;
     g64PackTextureMisses = 0;
     g64PackSpriteStops = 0;
-    if (num != g64PackLevel || (!own && numRetailTex == 0 && numRetailObj == 0) || gameInfo.mode == 13) {
+    if (num != g64PackLevel || gameInfo.mode == 13) {
+        return;
+    }
+    if (G64NonStop() && num == CAVE) {
+        NonStopBanks();
+        return;
+    }
+    if (!own && numRetailTex == 0 && numRetailObj == 0) {
         return;
     }
     /* The loaders take a slot only after they have loaded the bank, and their search for one has no bound. */

@@ -21,6 +21,7 @@ unsigned int G64HideInput(const unsigned short *buttons, const signed char *stic
 unsigned short G64HideGameButtons(int player, unsigned short buttons);
 unsigned int G64HideStickTaken(void);
 unsigned int G64ChaosHash(void);
+unsigned int G64NonStopHash(void);
 unsigned int G64HunterOutBits(void);
 unsigned int G64HoopsInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
                            int players);
@@ -54,6 +55,8 @@ static uint64_t game_hash(void) {
     h ^= (uint64_t)G64HideHash() * 0x27D4EB2Fu << 32;
     /* What an extra game mode's script set (weemitt's g64chaos.c). It is 0 while no script has used it. */
     h ^= (uint64_t)G64ChaosHash() * 0x27D4EB2Fu << 32;
+    /* The Non-stop mode's state (weemitt's g64nonstop.c). It is 0 with the mode off. */
+    h ^= (uint64_t)G64NonStopHash() * 0x165667B1u << 32;
     return h;
 }
 

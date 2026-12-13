@@ -27,6 +27,7 @@ PORT_C_BEGIN
 #include "delta.h"
 #include "g64players.h"
 #include "g64rules.h"
+#include "g64nonstop.h"
 
 extern f32 gravity;
 extern Debris debris[120];
@@ -1776,6 +1777,12 @@ void RestartPlayer(void) {
             ballControl.fallTime = 0;
             handControl.fallTime = 0;
             ResetHand(0);
+            /* g64coopdx: Non-stop skips the opening's wait at the gate, where the glove is not yet shown. The camera
+               is in place; the glove's jump out stays. */
+            if (G64NonStopSkipCountdown()) {
+                *timer = 36;
+                handControl.noControlTimer -= 29;
+            }
         } else if (gameInfo.level == SPACEBOSS3) {
             return;
         }

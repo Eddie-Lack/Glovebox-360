@@ -12,6 +12,7 @@ PORT_C_BEGIN
 void G64FindObjectTrace(u32 id);
 /* g64coopdx: the retail banks a level pack names, in a table on the heap (g64packbanks.c). */
 Texture *G64PackTexture(u32 id, s32 early);
+Texture *G64NonStopTexture(u32 id);
 ObjectInstance *G64PackObject(u32 id);
 void G64PackTextureMissed(void);
 extern s32 numCyclingTextures;
@@ -290,6 +291,11 @@ void FindTexture(PTR32(Texture) *texPtr, u32 texID, s32 verbose) {
     Texture *tex;
     u8 *p;
 
+    /* g64coopdx: a copy of the way room's bank in Non-stop's super-wayroom takes its world's textures. */
+    if ((tex = G64NonStopTexture(texID)) != NULL) {
+        *texPtr = tex;
+        return;
+    }
     /* g64coopdx: with the pack's first flag, its retail texture banks come before the slots. */
     if ((tex = G64PackTexture(texID, 1)) != NULL) {
         *texPtr = tex;

@@ -382,6 +382,22 @@ static int api_frame(lua_State *L) {
     return 1;
 }
 
+/* Non-stop's clock (weemitt's g64nonstop.c): the session's frame, the same in every level of the session. */
+unsigned int G64NonStopClock(void);
+int G64NonStopStopClock(unsigned int *out);
+static int api_clock(lua_State *L) {
+    lua_pushinteger(L, (lua_Integer)G64NonStopClock());
+    return 1;
+}
+
+static int api_clock_stop(lua_State *L) {
+    unsigned int at;
+    if (!G64NonStopStopClock(&at))
+        return 0;
+    lua_pushinteger(L, (lua_Integer)at);
+    return 1;
+}
+
 static int api_level(lua_State *L) {
     lua_pushinteger(L, G64Level());
     return 1;
@@ -1325,7 +1341,7 @@ static const luaL_Reg hoopsApi[] = {{"hoops", api_hoops},
 
 static int api_log(lua_State *L);
 
-static const luaL_Reg api[] = {{"frame", api_frame},         {"level", api_level},   {"has_player", api_has_player},
+static const luaL_Reg api[] = {{"frame", api_frame}, {"clock", api_clock}, {"clock_stop", api_clock_stop},         {"level", api_level},   {"has_player", api_has_player},
                                {"pos", api_pos},             {"place", api_place},   {"log", api_log},
                                {"ball_pos", api_ball_pos},   {"ball_type", api_ball_type},
                                {"garibs", api_garibs},       {"health", api_health}, {"lives", api_lives},

@@ -50,6 +50,7 @@ PORT_C_BEGIN
 #include "g64hide.h"
 #include "g64chaos.h"
 #include "g64cheats.h"
+#include "g64nonstop.h"
 #include "tip.h"
 #include "soundtable.h"
 
@@ -1650,6 +1651,7 @@ void G64ApplyStartRecord(void) {
         return;
     recordSet = 0;
     G64WriteSave(recordWorld, &recordSave);
+    G64NonStopArrive(recordWorld);
 }
 
 G64TestExit g64TestExits[G64_TEST_EXITS] = {{-1, 0, 0, 0}, {-1, 0, 0, 0}, {-1, 0, 0, 0}, {-1, 0, 0, 0},

@@ -15,6 +15,7 @@ PORT_C_BEGIN
 #include "game.h"
 #include "g64players.h"
 #include "g64ap.h"
+#include "g64nonstop.h"
 #include "overlay.h"
 #include "jalloc.h"
 #include "save.h"
@@ -1526,6 +1527,8 @@ void StartNewLevel(s32 num) {
             TagToFirstPlatform(4)->actor.pos.y = -5000.0f;
         }
     }
+    /* g64coopdx: the Non-stop mode's doors in the super-wayroom (g64nonstop.c). */
+    G64NonStopLevelLoaded();
     gameInfo.fade = 300;
     gameInfo.exitFlags &= ~3;
     InitScreenDebris();
@@ -1621,6 +1624,8 @@ void StartNewLevel(s32 num) {
     }
     saveSlot[currentSaveSlot].visited |= 1 << levelInfo[num].bit;
     FadeScreenIn();
+    /* g64coopdx: Non-stop has no fade in: the level shows at once. */
+    G64NonStopNoFade();
 }
 
 void InitFadeOverlay(void) {
@@ -2864,6 +2869,9 @@ void GameOverScreen(void) {
 /* Whether the cave's scene runs for the player in the globals: a crystal is due. Online it runs only for a player who
    came with a crystal due, and a flight that has started always ends. */
 static s32 CaveCrystalDue(void) {
+    /* g64coopdx: Non-stop's fountain has its own release (g64nonstop.c). */
+    if (G64NonStopHall())
+        return 0;
     if (g64Online)
         return gameInfo.caveStage != 0
                || (G64CaveDue() && saveSlot[currentSaveSlot].hubLevel < saveSlot[currentSaveSlot].hubTarget);
@@ -3015,12 +3023,19 @@ void DoCaveStuff(void) {
     /* frameCount holds through an original frame: the set-up of frame 1 runs once, in its tick. */
     if (deltaTick && frameCount == 1) {
         gameWonCount = 0;
-        hand.rot.y = hand.rotAim.y = 3.1415927f;
+        /* g64coopdx: in Non-stop's super-wayroom the arrival gate turns the glove. */
+        if (!G64NonStopHall()) {
+            hand.rot.y = hand.rotAim.y = 3.1415927f;
+        }
     }
-    CalcBallTexture(6);
-    BlendBallTexture(6, 0, 1.0f);
-    *ballTextureData2 = (u32)ballTextureList[6]->data;
-    *ballTexturePalette2 = (u32)ballTextureList[6]->palette;
+    /* g64coopdx: Non-stop's super-wayroom keeps the ball's own look, and runs its parts and its fountain. */
+    G64NonStopTick();
+    if (!G64NonStopHall()) {
+        CalcBallTexture(6);
+        BlendBallTexture(6, 0, 1.0f);
+        *ballTextureData2 = (u32)ballTextureList[6]->data;
+        *ballTexturePalette2 = (u32)ballTextureList[6]->palette;
+    }
     if (hand.anim->current == HANDANIM_THUMBSUP) {
         ActorHandleRotaim(&hand, 1);
         GetQuaternionFromXYZRot(&hand.rotQuat, &hand.rot);
@@ -3107,7 +3122,7 @@ void DoCaveStuff(void) {
    crystal's flight. */
 void G64CavePlayer(void) {
     /* The ending holds every player, as DoCaveStuff holds the player in the globals. */
-    if (saveSlot[currentSaveSlot].hubLevel == 7) {
+    if (saveSlot[currentSaveSlot].hubLevel == 7 || G64NonStopHold()) {
         DisableControl(2);
     }
     if (hand.anim->current == HANDANIM_THUMBSUP) {
@@ -3129,7 +3144,7 @@ void G64Arrive(void) {
     s32 due = saveSlot[currentSaveSlot].hubLevel < saveSlot[currentSaveSlot].hubTarget;
     gameInfo.caveStage = 0;
     G64SetCaveArrival(frameCount, due);
-    if (gameInfo.level == CAVE && due && ballStatic != 0) {
+    if (gameInfo.level == CAVE && due && ballStatic != 0 && !G64NonStopHall()) {
         ballStatic = 0;
         ballWithHand = FALSE;
         ball.link = NULL;
@@ -3842,7 +3857,13 @@ s32 BonusOpen(void) {
    reach the platform, and returns 1 when the player must hold the ball. The same choices as CheckForExit's. */
 s32 G64ExitNeedsBall(Platform *platform, s32 *useHand) {
     s32 type = platform->exitType;
-    s32 handExit = type == 12 || type == 21 || (type >= 6 && type <= 11) || (type == 13 && gameInfo.level != ACOURSE)
+    s32 handExit;
+    /* g64coopdx: a door of Non-stop's super-wayroom takes the glove. */
+    if (G64NonStopDoor(type)) {
+        *useHand = 1;
+        return 0;
+    }
+    handExit = type == 12 || type == 21 || (type >= 6 && type <= 11) || (type == 13 && gameInfo.level != ACOURSE)
                    || gameInfo.level == WAYROOM || gameInfo.level == ATLANTISBONUS || gameInfo.level == ATLANTIS3A
                    || gameInfo.level == CARNIVAL1;
     *useHand = handExit;
@@ -3911,6 +3932,7 @@ void G64ApplyProgress(const G64Save *save) {
     for (i = 0; i < 7; i++)
         if ((save->worldComplete >> i) & 1)
             gameInfo.worldComplete[i] = 1;
+    G64NonStopDoorsAgain();
     if (gameInfo.level != WAYROOM)
         return;
     for (tag = 1; tag <= 4; tag++) {
@@ -3932,6 +3954,7 @@ void G64CheatBits(u32 clear, u32 set) {
         for (tag = 1; tag <= 4; tag++)
             wasOpen[tag] = G64WayRoomDoorOpen(tag);
     cheatActivated = (s32)(((u32)cheatActivated & ~clear) | set);
+    G64NonStopDoorsAgain();
     if (gameInfo.level != WAYROOM)
         return;
     for (tag = 1; tag <= 4; tag++) {
@@ -3947,6 +3970,8 @@ void G64CheatBits(u32 clear, u32 set) {
    and CheckForLevelCompleted would add (a level done, all its garibs, a world done). It changes nothing. */
 void G64ExitSave(s32 type, s32 complete, G64Save *save) {
     s32 bit = levelInfo[gameInfo.level].bit;
+    /* g64coopdx: a door of Non-stop's super-wayroom completes nothing. */
+    G64NonStopExitSave(type, &complete);
     G64ReadSave(save);
     if (complete) {
         save->levels |= 1u << bit;
@@ -3970,6 +3995,9 @@ void G64ExitSave(s32 type, s32 complete, G64Save *save) {
 void G64ExitTarget(s32 type, s32 *level, s32 *world) {
     *level = gameInfo.level;
     *world = gameInfo.world;
+    /* g64coopdx: Non-stop's doors and the ends of bosses and bonus levels (g64nonstop.c). */
+    if (G64NonStopExit(type, level, world))
+        return;
     switch (type) {
         case GAME_WON_EXIT:
             *level = OUTRO;
