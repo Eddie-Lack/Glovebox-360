@@ -137,14 +137,21 @@ static void b_stop(void *user, int handle) {
     run(&c, NULL);
 }
 
+/* With the crossfade on, a new song rises over FADE_RETRACES while the old one falls (GLOVER_SOUND_SONG_FADE). */
+#define FADE_RETRACES 90
+static int crossfade;
+
 static void b_song(void *user, int song) {
     GloverSoundCmd c;
     (void)user;
     memset(&c, 0, sizeof c);
-    c.op = GLOVER_SOUND_SONG;
+    c.op = crossfade && song > 0 ? GLOVER_SOUND_SONG_FADE : GLOVER_SOUND_SONG;
     c.a = song;
+    c.b = FADE_RETRACES;
     run(&c, NULL);
 }
+
+void soundout_crossfade(int on) { crossfade = on != 0; }
 
 static void b_master(void *user, int music, int effects) {
     GloverSoundCmd c;

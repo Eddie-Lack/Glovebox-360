@@ -28,6 +28,9 @@ void soundout_stop_all(void);
 /* The basketball mode's arena sound (crowdsound.h), on this machine only. running and level (0 to 1000) set the
  * crowd's murmur; with running 0 it all fades out. soundout_crowd_event starts a cheer, a horn or a cancel (kind is
  * G64_CROWD_*), from the fans of side -1 (RED), 1 (BLUE) or 0 (both). Its volume follows the effects volume. */
+/* The crossfade between songs, for Non-stop: with on, a new song rises over a second and a half while the old one
+ * falls. */
+void soundout_crossfade(int on);
 void soundout_crowd(int running, int level);
 void soundout_crowd_event(int kind, int side);
 

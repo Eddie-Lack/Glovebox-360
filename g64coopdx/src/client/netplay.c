@@ -2084,6 +2084,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_pack(-1, 0, 0);
     g64_instances_boss_free(-1, 0, 0);
     g64_instances_nonstop(0);
+    soundout_crossfade(0);
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_canvas(netplay_canvas() || canvas_song(), g64_session_seed(session));
@@ -2179,6 +2180,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             memcpy(packRom + hallAt, hall, hallSize);
             g64_instances_pack(G64_NONSTOP_LEVEL, (unsigned)hallAt, (unsigned)hallSize);
             g64_instances_nonstop(pack.nonstop);
+            soundout_crossfade(1);
             plog_printf("g64coopdx: the level pack plays Non-stop (%s): the super-wayroom of %u bytes takes the place "
                         "of level %d",
                         pack.nonstop == G64_PACK_NONSTOP_STRAIGHT ? "straight" : "wayroom", (unsigned)hallSize,
@@ -4807,6 +4809,7 @@ static void game_end(int lobby) {
     g64_instances_pack(-1, 0, 0);
     g64_instances_boss_free(-1, 0, 0);
     g64_instances_nonstop(0);
+    soundout_crossfade(0);
     g64_instances_pack_script(0, 0);
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_any_ball(0);
