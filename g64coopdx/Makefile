@@ -1003,6 +1003,10 @@ build/tests/seal_test.exe: tests/net/seal_test.c $(SEAL_SRC) $(SEAL_DEPS)
 # The level pack reader (src/client/pack.h), with the hash it takes from the cryptography library.
 PACK_SRC := src/client/pack.c src/client/packrom.c src/client/levcheck.c $(MODELS_SRC) $(BANKRANGES_SRC) third_party/monocypher/monocypher.c
 PACK_DEPS := src/client/pack.h src/client/packrom.h src/client/levcheck.h $(MODELS_DEPS) third_party/monocypher/monocypher.h
+build/tests/nonstop_fuzz: tests/fuzz/nonstop_fuzz.c src/client/nonstop.c $(PACK_SRC) src/client/nonstop.h $(PACK_DEPS)
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/nonstop_fuzz.c src/client/nonstop.c $(PACK_SRC) -lm
+
 build/tests/pack_test: tests/net/pack_test.c $(PACK_SRC) $(PACK_DEPS)
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -std=gnu99 $(SANITIZE) -o $@ tests/net/pack_test.c $(PACK_SRC) -lm
@@ -1305,7 +1309,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
-    fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts
+    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.
@@ -1334,6 +1338,13 @@ fuzz-forgelev: build/tests/forgelev_fuzz build/tests/forgelev_test
 	@mkdir -p build/fuzz-corpus-forgelev
 	build/tests/forgelev_test build/fuzz-corpus-forgelev/seed
 	build/tests/forgelev_fuzz -max_total_time=$(FUZZ_TIME) -max_len=3000 build/fuzz-corpus-forgelev
+# The corpus starts with the Forge test's made-up level as both the cave and the wayroom. It holds no game data.
+fuzz-nonstop: build/tests/nonstop_fuzz build/tests/forgelev_test
+	@mkdir -p build/fuzz-corpus-nonstop
+	build/tests/forgelev_test build/fuzz-corpus-nonstop/level
+	{ head -c 40 /dev/zero; tail -c +2 build/fuzz-corpus-nonstop/level-0; } > build/fuzz-corpus-nonstop/seed
+	rm -f build/fuzz-corpus-nonstop/level-*
+	build/tests/nonstop_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4000 build/fuzz-corpus-nonstop
 fuzz-levcheck: build/tests/levcheck_fuzz
 	@mkdir -p build/fuzz-corpus-levcheck
 	build/tests/levcheck_fuzz -max_total_time=$(FUZZ_TIME) -max_len=2000 build/fuzz-corpus-levcheck

@@ -73,6 +73,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                 __builtin_trap();
         if (p.bossesOff != 0 && p.bossesOff != 1)
             __builtin_trap();
+        if (p.nonstop < 0 || p.nonstop > G64_PACK_NONSTOP_STRAIGHT || (p.nonstop && p.level >= 0))
+            __builtin_trap();
     }
     /* The input as the value of bosses=, after a manifest's needed lines: only "off" and a line feed are taken. */
     if (size <= 64) {
@@ -83,6 +85,18 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         memset(&p, 0, sizeof p);
         if (g64_pack_parse_manifest(m, sizeof head - 1 + size, &p) == 0 &&
             (p.bossesOff != 1 || size < 4 || memcmp(data, "off\n", 4) != 0))
+            __builtin_trap();
+    }
+    /* The input as the value of nonstop=: only "wayroom" and "straight" with a line feed are taken. */
+    if (size <= 64) {
+        static const char head[] = "format=1\nname=A\nnonstop=";
+        uint8_t m[sizeof head - 1 + 64];
+        memcpy(m, head, sizeof head - 1);
+        memcpy(m + sizeof head - 1, data, size);
+        memset(&p, 0, sizeof p);
+        if (g64_pack_parse_manifest(m, sizeof head - 1 + size, &p) == 0 &&
+            !(p.nonstop == G64_PACK_NONSTOP_WAYROOM && size >= 8 && memcmp(data, "wayroom\n", 8) == 0) &&
+            !(p.nonstop == G64_PACK_NONSTOP_STRAIGHT && size >= 9 && memcmp(data, "straight\n", 9) == 0))
             __builtin_trap();
     }
     if (g64_pack_check_level(data, size) == 0 && (size < 8 || size > G64_PACK_LEVEL_MAX))
