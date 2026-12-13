@@ -90,6 +90,7 @@ int port_game_retraces(void);
 int G64PortalShut(int player);
 int G64PlayerHoldsBall(int player);
 int G64PlayerThroughExit(int player);
+int G64PlayerInLevel(int player);
 int G64PlayerCameraZoom(int player, int *step, int order[3]);
 void G64NudgePlayer(int p, float dx, float dy, float dz);
 int port_game_draw_view(void *tasks, int max);
@@ -4537,7 +4538,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
        drawn with this player swapped into the globals. */
     rb_engine_game_enter(game);
     holdsBall = G64PlayerHoldsBall(me) != 0;
-    flashGone = nonstopFlash && G64PlayerThroughExit(me);
+    /* The game removes a player one frame after their exit. */
+    flashGone = nonstopFlash && (G64PlayerThroughExit(me) || !G64PlayerInLevel(me));
     zoomUsable = G64PlayerCameraZoom(me, &zoomStep, zoomOrder) != 0;
     read_cheats();
     read_scale();

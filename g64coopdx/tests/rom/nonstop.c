@@ -36,6 +36,7 @@ int G64PlatformPosition(int tag, float *x, float *y, float *z);
 int G64LevelUnplayable(void);
 int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
+const char *G64HideBoardLine(int line);
 int JallocFreeBlocks(void);
 void G64PackTableCounts(int *numTex, int *numObj);
 void G64NonStopTestState(int out[5]);
@@ -440,9 +441,14 @@ static void bridge(Engine *e, void *boot) {
     stop(e, boot, rom, romSize);
 }
 
-/* The fountain, with 7 crystals due: player 0's glove walks from the bridge's gate toward it from frame 60. */
+/* The fountain, with 7 crystals due: player 0's glove walks from the bridge's gate toward it from frame 60. The
+   timer starts with the super-wayroom here, as no Atlantis 1 comes first. */
 static const char fountainExtra[] = "\nlocal testFrame = on_frame\n"
+                                    "local testAsked = false\n"
                                     "function on_frame()\n"
+                                    "  if game.session(0) == 0 and not testAsked then\n"
+                                    "    testAsked = game.add_session(0, game.clock() - game.frame() + 1)\n"
+                                    "  end\n"
                                     "  testFrame()\n"
                                     "  testStop = game.clock_stop() or -1\n"
                                     "end\n";
@@ -483,6 +489,13 @@ static void fountain(Engine *e, void *boot) {
     outro = run_to(OUTRO, 3000);
     snprintf(text, sizeof text, "the game's ending leads to the outro in %d frames", outro);
     check(outro >= 0, text);
+    /* The final time stays on the board through the ending and the credits. */
+    run(200);
+    {
+        const char *board = in_game(0) ? G64HideBoardLine(0) : NULL;
+        snprintf(text, sizeof text, "the final time shows during the outro: %s", board ? board : "(none)");
+        check(board && strlen(board) == 8 && board[2] == ':' && board[5] == '.', text);
+    }
     walk = 0;
     clean("Non-stop's fountain");
     stop(e, boot, rom, romSize);
