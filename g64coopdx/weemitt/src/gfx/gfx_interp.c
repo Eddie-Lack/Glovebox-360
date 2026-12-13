@@ -99,6 +99,7 @@ typedef struct RRec {
     u8 used;
     u8 is3d; /* a 3D sprite: placed by the game with the camera of its frame; world and dist are set */
     u8 group; /* g64coopdx: drawn inside a group that blends as one (gfx_interp_rect_group) */
+    u8 still; /* g64coopdx: inside a group's area: blends only with a partner that barely moved (mark_still) */
     float r[4]; /* x0, y0, x1, y1 */
     float world[3]; /* the world position behind the centre of the rectangle */
     float dist;     /* the distance from the camera to it */
@@ -1220,7 +1221,7 @@ static void match_flat_rects(void) {
                whole moves less than RECT_RUN_MOVE and the pair keeps close to the run's move (a text that waves or
                grows moves its letters a little apart). */
             keep = mx[a] * mx[a] + my[a] * my[a] < RECT_STILL * RECT_STILL;
-            if (!keep && end - k >= 3 && medX * medX + medY * medY < RECT_RUN_MOVE * RECT_RUN_MOVE
+            if (!keep && end - k >= 3 && !R->rec[c][pairQ[a]].still && !R->rec[c ^ 1][pairP[a]].still && medX * medX + medY * medY < RECT_RUN_MOVE * RECT_RUN_MOVE
                 && fabsf(mx[a] - medX) < RECT_RUN_SPREAD && fabsf(my[a] - medY) < RECT_RUN_SPREAD) {
                 keep = 1;
             }
@@ -1294,12 +1295,48 @@ static void match_groups(void) {
     }
 }
 
+/* g64coopdx: the letters on a group (the online pause menu's text on its pane) blend only where they stay in place.
+   The pane's rows stand 20 points apart, closer than a run of letters may move: when the chosen row changes, a run
+   of letters would pair with the same letters of the next row and seem to jump there. A rectangle whose middle lies
+   inside the area of frame f's group is marked. */
+static void mark_still(int f) {
+    float box[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    int have = 0;
+    int i;
+
+    for (i = 0; i < R->count[f]; i++) {
+        const RRec *g = &R->rec[f][i];
+
+        if (!g->group) {
+            continue;
+        }
+        if (!have) {
+            memcpy(box, g->r, sizeof(box));
+            have = 1;
+        } else {
+            box[0] = fminf(box[0], g->r[0]);
+            box[1] = fminf(box[1], g->r[1]);
+            box[2] = fmaxf(box[2], g->r[2]);
+            box[3] = fmaxf(box[3], g->r[3]);
+        }
+    }
+    for (i = 0; i < R->count[f]; i++) {
+        RRec *q = &R->rec[f][i];
+        float x = (q->r[0] + q->r[2]) * 0.5f;
+        float y = (q->r[1] + q->r[3]) * 0.5f;
+
+        q->still = (u8)(have && !q->group && !q->is3d && x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3]);
+    }
+}
+
 static void match_rects(void) {
     int c = I.cur;
     int i;
 
     match_sprites();
     match_groups();
+    mark_still(c);
+    mark_still(c ^ 1);
     match_flat_rects();
     /* An image whose part changes in every frame (a spinning star on the HUD) has a new key in every frame. It may
        take the previous frame's rectangle of the same image when the image is drawn once in each frame. */
@@ -1313,7 +1350,7 @@ static void match_rects(void) {
             continue;
         }
         I.stats.rects++;
-        if (q->match >= 0 || q->group || flat_image_count(c, q->lkey) != 1 || flat_image_count(c ^ 1, q->lkey) != 1) {
+        if (q->match >= 0 || q->group || q->still || flat_image_count(c, q->lkey) != 1 || flat_image_count(c ^ 1, q->lkey) != 1) {
             continue;
         }
         for (j = R->bucketC[c ^ 1][q->lkey & (NB - 1)]; j >= 0; j = R->rec[c ^ 1][j].nextC) {
