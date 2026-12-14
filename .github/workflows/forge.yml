@@ -153,7 +153,7 @@ jobs:
       - name: Pack it with its template yaml
         run: |
           mkdir -p ../glover-pc-apworld
-          cp build/glover_pc.apworld "archipelago/Glover PC.yaml" ../glover-pc-apworld/
+          cp build/glover_pc.apworld archipelago/Glover-PC.yaml ../glover-pc-apworld/
       - uses: actions/upload-artifact@v4
         with:
           name: glover-pc-apworld
@@ -190,4 +190,4 @@ jobs:
             --prerelease --notes-file "$NOTES" \
             glover-forge-windows.zip glover-forge-linux/glover-forge-linux.tar.gz \
             glover-forge-windows-mods.zip glover-forge-linux-mods/glover-forge-linux-mods.tar.gz \
-            glover-pc-apworld/glover_pc.apworld "glover-pc-apworld/Glover PC.yaml"
+            glover-pc-apworld/glover_pc.apworld glover-pc-apworld/Glover-PC.yaml

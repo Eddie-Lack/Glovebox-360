@@ -52,10 +52,10 @@ _[Getting started](Getting-started.md)_)
 
 ## Make a game
 
-Each release has two files for Archipelago, next to the game's downloads: `glover_pc.apworld` and `Glover PC.yaml`
+Each release has two files for Archipelago, next to the game's downloads: `glover_pc.apworld` and `Glover-PC.yaml`
 
 1. Put `glover_pc.apworld` in Archipelago's `custom_worlds` folder
-2. Copy `Glover PC.yaml`, put your name in it, and change the options you want
+2. Copy `Glover-PC.yaml`, put your name in it, and change the options you want
 3. Give the yaml to the room's host, or generate and host the game yourself
 
 If the connection drops, the game plays on and connects again by itself
