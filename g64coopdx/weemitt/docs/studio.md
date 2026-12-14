@@ -17,7 +17,8 @@ make studio-windows -j4     # build/studio-windows/weemitt-studio.exe (copy SDL2
 The game plays as in the normal program, with these differences:
 
 - The physics are always Original: whole game frames, as on the N64.
-- The sound is off. The real sound player keeps state outside the game's memory, which the timeline cannot restore.
+- The sound plays only while the timeline plays forward, and only with the sound library next to the program
+  ([Sound](#sound)).
 - The Enhancements and Cheats menus are gone. They change the game's logic in a way the timeline's recorded input
   cannot replay. The menu has a Studio menu instead.
 - The save file is not written. The game's save stays in memory.
@@ -46,6 +47,30 @@ An input that a take changed is drawn in orange while the take can be undone. St
 to learn what to press.
 
 Quitting the studio stops a search that runs.
+
+## Sound
+
+The studio plays the game's sound while the timeline plays forward: while you play, and while a recording plays.
+
+- A pause stops every sound effect. The song plays on.
+- A step, a scrub or a jump while paused plays nothing.
+- When the timeline plays on, the sound goes on from the frame on show. Loops, such as a level's ambience, start
+  again with it.
+- The sound changes nothing in the game. A route recorded with sound plays the same in the brute forcer, which has
+  no sound.
+
+The sound comes from a second copy of the game with the real sound player, in a library next to the program. Without
+the library the studio is silent. Build the library and copy it next to the program:
+
+| Studio | Library | Copy it to |
+| --- | --- | --- |
+| `make studio` | `make lib32-sound`: `build/lib32-sound/libglover.so` | `build/studio/g64coopdx-sound.so` |
+| `make studio-windows` | `make lib-windows32-sound`: `build/lib-windows32-sound/glover.dll` | `build/studio-windows/g64coopdx-sound.dll` |
+| `make studio64` | `make lib64-sound`: `build/lib64-sound/libglover.so` | `build/studio64/g64coopdx-sound.so` |
+| `make studio-windows64` | `make lib-windows64-sound`: `build/lib-windows64-sound/glover.dll` | `build/studio-windows64/g64coopdx-sound.dll` |
+
+g64coopdx's `make client` builds the 64-bit Linux studio with its library in place. `--no-sound` turns the sound
+off. The environment variable `G64_SOUND_LIB` names another library file.
 
 ## State files
 
@@ -190,6 +215,12 @@ the recorded inputs from there. With more than 256 saved states, the spacing dou
   the timeline as a level start does: the first saved state of the new timeline is the loaded one.
 - The engine's states in the timeline and in a search folder (`start.state`) have no such header. A state file is
   not one of them, and the search does not read state files.
+- The sound (g64coopdx): the game runs with the stand-in sound player. It records what the game asks to play in the
+  sound table (`src/port/soundtable.h`). The table is part of the game's data, so the timeline's states and state
+  files hold it, but the game never reads it. Once per window frame, g64coopdx's reader (`src/client/sound.c`)
+  compares the table with what plays, and drives the library's real sound player (`src/client/soundout.c`), as solo
+  play does. While the timeline is paused, it stops every effect and reads nothing (`netplay_studio_sound_pause`).
+  When the timeline plays on, it takes the paused frame as played (`netplay_studio_sound_resume`).
 - Starting a level puts the jump in the first state of a new timeline. The jump is due at the next update, so a
   replay from that state repeats it.
 - `weemitt-studio COMMAND` runs the brute forcer's commands (`search`, `bench`, `play`, `saveload`) in the same
@@ -213,6 +244,12 @@ the self-test on. The test compares the state trace and the hash of the game's m
 data in the two states at frame N + M. Then it changes copies of the state (the magic, the format, the build, the
 layout, the ROM, one byte, the length) and checks that each is refused with its message. Without `--input` it
 makes walking input; `--level -1` starts at power-on. `--wine` runs the Windows build.
+
+g64coopdx's `make studio-sound` (`tests/rom/studio_sound.c`, needs the ROM in `GLOVER_ROM`) tests the sound. For each
+of 4 levels, the engine plays 900 frames of generated input twice, with the sound table off and on. Every frame's
+state trace and memory hash must be the same. Then a pause must stop every effect and leave the song alone, and a
+seek back to the middle must play each one-shot of the frames after it once more. Last, the brute forcer
+(`glover play --trace`) plays the same input, and its trace must equal the one with the sound table on.
 
 ```sh
 WEEMITT_STUDIO_SELFTEST=1 build/studio/weemitt-studio --rom ROM --level 13 --headless 1500 --input INPUT

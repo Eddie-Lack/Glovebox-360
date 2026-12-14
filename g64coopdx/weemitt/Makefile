@@ -277,6 +277,14 @@ lib64-sound:
 lib-windows64-sound:
 	$(MAKE) LIB=1 BITS=64 TARGET=windows BUILD=build/lib-windows64-sound RENDERER=null AUDIO=mus
 
+# g64coopdx: the same library for the 32-bit studio (make studio, make studio-windows), which plays its timeline's sound
+# with it (docs/studio.md, "Sound").
+lib32-sound:
+	$(MAKE) LIB=1 BITS=32 BUILD=build/lib32-sound RENDERER=null AUDIO=mus
+
+lib-windows32-sound:
+	$(MAKE) LIB=1 BITS=32 TARGET=windows BUILD=build/lib-windows32-sound RENDERER=null AUDIO=mus
+
 lib-windows64-stub:
 	$(MAKE) LIB=1 BITS=64 TARGET=windows BUILD=build/lib-windows64-stub RENDERER=null AUDIO=stub
 
@@ -386,7 +394,7 @@ space-demo-windows:
 	$(MAKE) TARGET=windows BUILD=build/space-demo-windows SPACE_DEMO=1
 
 # The studio uses the stand-in sound player: the real one keeps state outside the game's memory, which a savestate
-# would not restore.
+# would not restore. The sound you hear comes from the sound library next to the program (docs/studio.md, "Sound").
 studio:
 	$(MAKE) BUILD=build/studio STUDIO=1 AUDIO=stub
 
@@ -603,4 +611,4 @@ clean:
 .PHONY: all windows headless headless-displaced headless-mus headless-displaced-mus linux64 windows64 headless64 headless64-mus space-demo space-demo-windows studio studio-windows gen check check64 clean lib64 lib64-hostgfx lib64-stub libhost64 libcheck \
         lib-windows64 lib-windows64-stub libhost-windows64 libglshot64 lib32 lib32-stub libhost32 lib-windows32 \
         lib-windows32-stub libhost-windows32 libglshot32 lib-macos lib-macos-stub lib-ios lib-iossim lib-xcframework \
-        libhost-macos libhost-iossim
+        libhost-macos libhost-iossim lib32-sound lib-windows32-sound

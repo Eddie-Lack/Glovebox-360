@@ -2073,12 +2073,37 @@ void netplay_solo_sound_begin(void) {
         sound = g64_sound_new(soundout_backend());
 }
 
+/* 1 while the studio's timeline is paused and its effects are stopped (netplay_studio_sound_pause). */
+static int soundPaused;
+
 void netplay_solo_sound_frame(int master, int music, int effects) {
     if (!sound || active)
         return;
+    soundPaused = 0;
     netplay_set_volumes(master, music, effects);
     g64_sound_update(sound, 0);
     soundout_tick();
+}
+
+void netplay_studio_sound_pause(void) {
+    if (!sound || active)
+        return;
+    if (!soundPaused) {
+        /* The reader forgets what played: a seek can take the table back, and the frames played again then sound
+           again. The song isn't an effect, so it goes on. */
+        g64_sound_reset(sound);
+        soundPaused = 1;
+    }
+    soundout_tick();
+}
+
+void netplay_studio_sound_resume(void) {
+    if (!sound || active || !soundPaused)
+        return;
+    /* The reader takes the paused frame's table as played, with no one-shot. The loops and the voices of that frame
+       start again: the game goes on with them. The next frame's one-shots then play. */
+    g64_sound_update(sound, 0);
+    soundPaused = 0;
 }
 
 int netplay_begin(Engine *e, char *err, size_t errSize) {

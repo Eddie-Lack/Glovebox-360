@@ -6,7 +6,8 @@
  *   C. sounds without a place: a stop stops them, and a stop that a correction brings to a step already handled too;
  *   D. a reader that starts afresh plays a loop the game still changes, and not an old sound;
  *   E. the same structure used by two players' updates: two continuous sounds, and one player's stop stops only theirs;
- *   F. a continuous sound whose structure plays another sample: the old one stops and the new one starts.
+ *   F. a continuous sound whose structure plays another sample: the old one stops and the new one starts;
+ *   G. a reset (the studio's pause, a seek): a one-shot from just before it never plays late, and the next one plays.
  *
  * Usage: sound_test. Exits with 1 if a check fails. */
 #include <stdio.h>
@@ -206,6 +207,20 @@ int main(void) {
                  "starts (%d)", count('T', 40), count('S', 42));
         check(count('T', 40) == 1 && count('S', 42) == 1, what);
     }
+
+    /* G: a one-shot the reader hasn't handled yet, then a reset and a fresh start at the same table. */
+    soundtable_step();
+    shot(50);
+    soundtable_step();
+    g64_sound_reset(s);
+    nlog = 0;
+    g64_sound_update(s, 0);
+    soundtable_step();
+    shot(51);
+    g64_sound_update(s, 0);
+    snprintf(what, sizeof what, "G: after a reset, the older one-shot plays %d times, the next one %d", count('S', 50),
+             count('S', 51));
+    check(count('S', 50) == 0 && count('S', 51) == 1, what);
     g64_sound_free(s);
     printf("%s: %d failures\n", failures ? "FAIL" : "ok", failures);
     return failures ? 1 : 0;
