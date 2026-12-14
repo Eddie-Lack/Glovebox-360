@@ -2316,7 +2316,8 @@ static bool ap_status_shows(const G64ApHud *hud, bool have) {
             return true;
         }
     }
-    return false;
+    /* A crystal that waits to be placed in the cave. */
+    return hud->inHub && hud->crystals > hud->placed;
 }
 
 static void draw_ap_status() {
@@ -2374,6 +2375,18 @@ static void draw_ap_status() {
             }
         }
     }
+    if (hud.inHub && !hud.paused && hud.crystals > hud.placed) {
+        /* In the hub, a crystal in the top left corner while one waits to be placed in the cave, with their number. */
+        ImFont *font = ballFont != NULL ? ballFont : ImGui::GetFont();
+        ImVec2 at = ImVec2(u * 0.9f, u * 0.9f);
+        char count[8];
+        list->AddQuadFilled(ImVec2(at.x, at.y - u * 0.42f), ImVec2(at.x + u * 0.28f, at.y), ImVec2(at.x, at.y + u * 0.42f),
+                            ImVec2(at.x - u * 0.28f, at.y), IM_COL32(120, 220, 255, 255));
+        list->AddQuad(ImVec2(at.x, at.y - u * 0.42f), ImVec2(at.x + u * 0.28f, at.y), ImVec2(at.x, at.y + u * 0.42f),
+                      ImVec2(at.x - u * 0.28f, at.y), IM_COL32(20, 40, 70, 255), u * 0.06f);
+        snprintf(count, sizeof count, "%d", hud.crystals - hud.placed);
+        list->AddText(font, u * 0.75f, ImVec2(at.x + u * 0.42f, at.y - u * 0.4f), IM_COL32(255, 255, 255, 255), count);
+    }
     if (hud.paused) {
         ImFont *font = ballFont != NULL ? ballFont : ImGui::GetFont();
         ImU32 lit = IM_COL32(255, 225, 40, 255), dark = IM_COL32(70, 70, 80, 255);
@@ -2400,7 +2413,9 @@ static void draw_ap_status() {
             list->AddQuad(ImVec2(at.x, at.y - u * 0.42f), ImVec2(at.x + u * 0.28f, at.y), ImVec2(at.x, at.y + u * 0.42f),
                           ImVec2(at.x - u * 0.28f, at.y), IM_COL32(20, 40, 70, 255), u * 0.06f);
             snprintf(count, sizeof count, "%d/%d", hud.crystals > hud.placed ? hud.crystals : hud.placed, hud.needed);
-            list->AddText(font, u * 0.75f, ImVec2(at.x + u * 0.45f, at.y - u * 0.4f), IM_COL32(255, 255, 255, 255), count);
+            /* The count is yellow once the cave holds the crystals the goal needs. */
+            list->AddText(font, u * 0.75f, ImVec2(at.x + u * 0.45f, at.y - u * 0.4f),
+                          hud.placed >= hud.needed ? lit : IM_COL32(255, 255, 255, 255), count);
         }
         {
             /* The star: the garib locate spell. */

@@ -12,7 +12,7 @@ class CrystalsNeeded(Range):
 
 
 class StartingWorld(Choice):
-    """The world whose key the player starts with. "random" picks one."""
+    """The world whose key the player starts with. Archipelago's "random" picks one of the six."""
     display_name = "Starting World"
     option_atlantis = 0
     option_carnival = 1
@@ -35,7 +35,7 @@ class LevelGates(DefaultOnToggle):
 
 
 class Garibsanity(Toggle):
-    """Every garib is a location."""
+    """Every garib is a location: 1,496 more."""
     display_name = "Garibsanity"
 
 

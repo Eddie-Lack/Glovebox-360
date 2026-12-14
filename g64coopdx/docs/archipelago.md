@@ -185,18 +185,16 @@ plays. Below 7, the cave places the crystals and the run is over; the player may
 
 ## The save data
 
-The Archipelago save is a file of its own. It never touches `eeprom.bin`, `eeprom-solo.bin` or the online save. It
-lives in `archipelago/` beside the other saves, one file for each seed and slot:
-`archipelago/<seed name>-<slot>.sav`. It holds:
+The Archipelago save never touches `eeprom.bin`, `eeprom-solo.bin` or the online save. It lives in `archipelago/`
+beside the other saves, as two files for each seed and slot. Their name is the seed's name, a dash and a hash of the
+seed and the slot (`ap_save_name`):
 
-- a version number;
-- the seed's name, the slot's name and the server's address (no password);
-- one `SaveSlot` image (0x1C bytes), as the game keeps it;
-- the index of the next item to receive;
-- the items applied so far, by kind (keys, crystals, door keys, spells);
-- the locations already checked;
-- the checks not yet confirmed by the server;
-- the received deaths not yet applied.
+- `<name>.ap`, the client's save (apsave.h): a version number, the seed's name, the slot's name and the server's
+  address (no password), the number of received items whose one-time effects the game has had, whether the goal was
+  sent, and the locations already checked. A CRC-32 guards it.
+- `<name>.eep`, the game's own save file for the run.
+
+A received death that has not been applied is not saved: it lives in the connection only.
 
 The game writes it as it writes the solo save: a new file, then a replace, with a `.bak` on the first write. A
 damaged file starts no run and shows the error. The server's own state (its checked locations and the full item
@@ -218,6 +216,23 @@ list on `Sync`) rebuilds the file.
 
 The game's hooks never touch the network. The client never touches the game's memory. The two meet at a queue of
 events. Each event has a kind, a value and the frame it applies at. The game reads the queue between frames.
+
+## In the game
+
+The window shows a run's status as icons and numbers, with no words (`draw_ap_status` in weemitt/src/port/menu.cpp,
+from `G64ApHudInfo` and the client's status):
+
+- **The connection.** A crossed ring in the top right corner. It is gray and blinks while the connection is lost
+  and the client connects again (`AP_CLIENT_AWAY`). It is red when the room refused the run or holds another seed
+  (`AP_CLIENT_GONE`): the client then stays away, since another try would get the same answer. The game plays on in
+  both cases, and its checks are kept for the next connection.
+- **The hub.** A padlock over each portal whose key is missing. A crystal in the top left corner, with a number,
+  while crystals wait to be placed in the cave.
+- **The pause menu.** A strip at the top: the six worlds' keys in the hub's order, lit or dark; under each, with
+  door keys, the keys of its level 2, level 3 and boss doors; a crystal with the crystals held and needed, yellow
+  once the cave holds what the goal needs; and a star for the garib locate spell.
+
+A shut portal plays no sound: no sample of the game's was chosen for it.
 
 ## The network library
 
@@ -307,8 +322,17 @@ the DeathLink tag when the slot data asks for it.
 SINGLEPLAYER has an ARCHIPELAGO row (weemitt/src/port/g64launcher.cpp, `PAGE_AP`). Its page has SERVER, SLOT,
 PASSWORD and CONNECT.
 
-- The fields keep any printable character as typed. A slot's name is case-sensitive. The page draws what the
-  menu's font has. The password shows as stars.
+- The fields keep any printable character as typed. A slot's name is case-sensitive. The game's fonts have capitals
+  only, so the page draws a small letter as a smaller capital and "_" as a dash on the line's foot
+  (`G64_TITLE_CASE`). The password shows as stars, but for the letter the controller is stepping.
+- The controller steps through its own set of letters, where each capital has its small letter one step on. A new
+  letter starts at the one before it, left and right wrap, Z takes a letter away, and a held left or right speeds
+  up after a second.
+- CONNECT is gray until SERVER holds an address the client can connect to (`ap_client_address_ok`): the first
+  visit's "archipelago.gg:" has no port. A scheme counts in any case.
+- A pasted room link, archipelago://slot:password@host:port, goes to its three fields (`split_ap_link`).
+- While a bar of typed text is chosen, a move of the mouse chooses no other bar. A click or a key does.
+- A change to a field takes the last failure's reason away.
 - The program keeps the server and the slot in `archipelago.txt` in its folder. It doesn't keep the password.
 - CONNECT starts the client and waits on the page. B while it waits stops the connection. A failed connection
   shows its reason under CONNECT.
@@ -321,7 +345,7 @@ PASSWORD and CONNECT.
   and closes the connection.
 
 The new strings are labels: ARCHIPELAGO, SERVER, SLOT, PASSWORD, CONNECT and CONNECTING; the reasons BAD ADDRESS, NO
-SERVER, SECURE CONNECTION FAILED, NO SUCH SLOT, WRONG PASSWORD, SLOT IS NOT GLOVER PC, SERVER TOO OLD, SAVE DAMAGED
+SERVER, SECURE CONNECTION FAILED, NO SUCH SLOT, WRONG PASSWORD, SLOT IS NOT GLOVER PC, WRONG VERSION, SAVE DAMAGED
 and SERVER ERROR; and the PLAYER page's AP INTRO and AP FIRST TIP. The game makes the file name AP. The item notice
 joins an item's name and a sender's name with "from", such as "Fear 1 Drawbridge from Alex": the owner's exception
 to the labels-only rule.

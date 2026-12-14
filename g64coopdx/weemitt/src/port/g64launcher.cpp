@@ -1192,8 +1192,48 @@ static char apServer[128] = "archipelago.gg:";
 static const char apChars[] = "AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz0123456789_!'*,-./:? ";
 /* 1 while the controller steps PASSWORD's last letter: that letter then shows, and the others stay stars. */
 static int apPadStepping;
+
 static char apSlot[64];
 static char apPassword[64];
+
+/* A room's link, as room pages and chats share it: archipelago://slot:password@host:port. Pasted into SERVER, its
+   parts go to their own fields. A %XX in the slot or the password is that byte, when it is printable. */
+static void split_ap_link() {
+    static const char scheme[] = "archipelago://";
+    char *at = strrchr(apServer, '@'), *user = apServer, *colon, rest[sizeof apServer];
+    size_t k;
+    for (k = 0; scheme[k]; k++)
+        if (toupper((unsigned char)apServer[k]) != toupper((unsigned char)scheme[k]))
+            break;
+    if (scheme[k] == 0)
+        user += k;
+    if (at == NULL || at < user)
+        return;
+    *at = 0;
+    snprintf(rest, sizeof rest, "%s", at + 1);
+    colon = strchr(user, ':');
+    if (colon)
+        *colon = 0;
+    for (int part = 0; part < 2; part++) {
+        const char *in = part == 0 ? user : colon ? colon + 1 : "";
+        char *out = part == 0 ? apSlot : apPassword;
+        size_t cap = part == 0 ? sizeof apSlot : sizeof apPassword, n = 0;
+        if (part == 1 && !colon)
+            break;
+        for (; *in && n + 1 < cap; in++) {
+            unsigned v;
+            if (in[0] == '%' && isxdigit((unsigned char)in[1]) && isxdigit((unsigned char)in[2]) &&
+                sscanf(in + 1, "%2x", &v) == 1 && v >= 32 && v < 127) {
+                out[n++] = (char)v;
+                in += 2;
+            } else if (*in >= 32 && *in < 127) {
+                out[n++] = *in;
+            }
+        }
+        out[n] = 0;
+    }
+    snprintf(apServer, sizeof apServer, "%s", rest);
+}
 static int apWaiting;
 /* 1 when the last good connection used a password (archipelago.txt's third line). The password itself is not kept. */
 static int apUsedPassword;
@@ -2230,7 +2270,7 @@ static const char *ap_reason_label(int reason) {
         case AP_REASON_SLOT: return "NO SUCH SLOT";
         case AP_REASON_PASSWORD: return "WRONG PASSWORD";
         case AP_REASON_GAME: return "SLOT IS NOT GLOVER PC";
-        case AP_REASON_VERSION: return "SERVER TOO OLD";
+        case AP_REASON_VERSION: return "WRONG VERSION";
         case AP_REASON_SAVE: return "SAVE DAMAGED";
         default: return "SERVER ERROR";
     }
@@ -2871,6 +2911,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
            that rests leaves the keys' choice alone. */
         if (mouseOn && mouseMoved && !menu_is_open()) {
             int part, r = G64TitleHit(mouseX, mouseY, &part);
+            /* On Archipelago's page a bar of typed text keeps the typing until a click or a key chooses another: a
+               nudge of the mouse must not send the next letters to another field. */
+            if (L.page == PAGE_AP && rowCount > 0 && (rows[L.selected].flags & G64_TITLE_TEXT))
+                r = -1;
             if (r >= 0 && r < rowCount && !(rows[r].flags & G64_TITLE_OFF))
                 L.selected = r;
         }
@@ -2976,6 +3020,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     }
                 if (typed[0] || erase || padErase)
                     apPadStepping = 0;
+                if (changed && what == R_AP_SERVER)
+                    split_ap_link();
                 if (padChange || padA) {
                     int count = (int)strlen(apChars);
                     if ((padA || n == 0) && n + 1 < size) {

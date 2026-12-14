@@ -36,7 +36,15 @@ In Archipelago, this game is `Glover PC`
 - With the warp randomizer, the warps inside levels lead to other warps' arrival points, also in other levels. A warp always takes the glove and the ball together. A garib you take then stays taken when you come back to its level
 - A run plays at Normal, with the stick working on the ball as on Easy
 - A new run skips the castle intro and Mr Tip's first tip. `AP INTRO` and `AP FIRST TIP` on the `PLAYER` page keep them
-- Extra lives and full health come as items. With traps, so do the frog and the stun
+- Extra lives and full health come as items. With `trap_percentage` above 0 in your yaml, so do the frog and the stun
+
+## In the game
+
+- A crossed ring in the top right corner: the connection is lost. Gray and blinking, the program is connecting again by itself. Red, the room no longer takes your run: go back to the start screen and connect again
+- A padlock over a portal in the hub: you don't have that world's key
+- A crystal in the hub's top left corner: you hold crystals to place in the cave
+- The pause menu shows what you hold at the top: the six worlds' keys in the hub's order, your crystals and how many you need, and a star for the garib locate spell. With door keys, each world's three door keys are under its key
+- A pasted room link, such as `archipelago://name:password@archipelago.gg:54321`, fills the three bars
 
 ## Checks
 
@@ -57,6 +65,7 @@ _[Getting started](Getting-started.md)_)
 - It doesn't touch `eeprom-solo.bin`
 - The game's file is `AP`. `CONNECT` goes on with it
 - The program keeps the server and the slot for next time. It doesn't keep the password
+- The run's two files are named after the room's seed, and end in `.ap` and `.eep`. After `SAVE DAMAGED`, move both away and connect again: the run starts fresh
 
 ## Make a game
 
