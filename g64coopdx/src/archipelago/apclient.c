@@ -228,6 +228,12 @@ static int reason_of_refusal(int r) {
     return AP_REASON_PROTOCOL;
 }
 
+/* A garib taken stays taken with linked warps, where a level's garibs may not all be in reach in one visit, and with
+   Garibsanity, where a garib that comes back would look like one not yet sent. */
+static int keep_garibs(void) {
+    return c.slotData.warps[0] >= 0 || c.slotData.garibsanity;
+}
+
 /* The entrances for the game: 0 keeps the game's own, else 1 + the world or the level bit. */
 static void set_entrances(G64ApMode *m) {
     int i;
@@ -237,15 +243,14 @@ static void set_entrances(G64ApMode *m) {
         m->slotTo[i] = (signed char)(c.slotData.entrances[i] + 1);
     for (i = 0; i < 12; i++)
         m->warpTo[i] = (signed char)(c.slotData.warps[i] + 1);
-    /* With warps linked, a garib taken stays taken. */
-    m->keepGaribs = c.slotData.warps[0] >= 0;
+    m->keepGaribs = keep_garibs();
 }
 
 /* The garibs the run's save holds as taken, for the game. Call after G64ApSetMode, which forgets them. A garib's
    location is its level bit * 1000 + 100 + its number. */
 static void give_taken_garibs(void) {
     int bit, n;
-    if (c.slotData.warps[0] < 0)
+    if (!keep_garibs())
         return;
     for (bit = 0; bit < 30; bit++)
         for (n = 0; n < 128; n++) {

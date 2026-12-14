@@ -35,7 +35,7 @@ class LevelGates(DefaultOnToggle):
 
 
 class Garibsanity(Toggle):
-    """Every garib is a location: 1,496 more."""
+    """Every garib is a location: 1,496 more. A garib you take then stays taken when you come back to its level."""
     display_name = "Garibsanity"
 
 

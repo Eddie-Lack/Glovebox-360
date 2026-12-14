@@ -587,7 +587,8 @@ holds garibs. The logic may leave a player in an area with no way on: the pause 
 works, and the owner allowed that.
 
 **Garibs that stay collected.** The game builds a level fresh each time the glove enters. With warps linked, a
-level's garibs may not all be in reach in one visit. So with the option on, a garib taken stays taken
+level's garibs may not all be in reach in one visit. With Garibsanity, a garib that comes back looks the same as one
+not yet sent. So with either option on, a garib taken stays taken
 (`keepGaribs`): on a later visit it is gone and counts toward the level's total (`take_kept_garibs`). The game sends
 every garib taken as a location number, also without Garibsanity. The client keeps them in the run's save and gives
 them back to the game at the start. The server ignores the numbers that are no locations of the seed.

@@ -50,7 +50,7 @@ In Archipelago, this game is `Glover PC`
 
 - The end of each level, each boss, and each bonus level
 - Every garib of a level
-- With Garibsanity, each single garib
+- With Garibsanity, each single garib. A garib you took is gone when you come back to its level, and still counts toward the level's total
 
 ## DeathLink
 

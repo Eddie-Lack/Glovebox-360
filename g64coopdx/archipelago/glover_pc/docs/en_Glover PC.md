@@ -25,7 +25,7 @@ Glover PC is Glover (N64, USA) played in g64coopdx, the PC program. The program 
 
 - The end of each level, each bonus level, and each boss.
 - Every garib of each level and bonus level.
-- With Garibsanity, each single garib.
+- With Garibsanity, each single garib. A garib taken then stays taken on later visits to its level.
 
 ## The items
 
