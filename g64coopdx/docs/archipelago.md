@@ -179,6 +179,9 @@ plays. Below 7, the cave places the crystals and the run is over; the player may
   (`gameInfo.mode` 4), not paused, the hand is not already dying, and the level is not the cave, the intro or the
   outro. The game then calls `KillHand`. A death that arrives in a bonus level is dropped.
 - The Bounce body is `{"time", "source", "cause"}`. The client ignores the copy of its own death by its `time`.
+- One death waits at most. Deaths that come while the game is paused, in a tip, the cave or the intro would
+  otherwise kill the glove one after another when play goes on. The client keeps one, and the game's queue takes a
+  second one as given.
 
 ## The save data
 

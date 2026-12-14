@@ -2265,6 +2265,156 @@ static void draw_ap_notice() {
     list->AddText(font, px, at, IM_COL32(255, 225, 40, a), text);
 }
 
+/* An Archipelago run's status, as icons and numbers only (docs/archipelago.md, "In the game"):
+   - a crossed ring in the top right corner while the connection is lost (gray, it blinks) or the room no longer takes
+     the run (red);
+   - in the hub, a padlock over each portal whose key is missing;
+   - while the game's pause menu is open, a strip at the top: the six worlds' keys in the hub's order, under each the
+     keys of its three doors when the run has door keys, then a crystal with the crystals held and needed, and a star
+     for the garib locate spell. A dark icon is one the player doesn't hold. */
+extern "C" {
+typedef struct {
+    unsigned worldKeys, doorKeys;
+    int doorKeysOn, crystals, placed, needed, locateSpell, paused, inHub;
+    int portalThere[6], portalShut[6];
+    float portal[6][3];
+} G64ApHud;
+int G64ApHudInfo(G64ApHud *out);
+}
+
+static void ap_key_icon(ImDrawList *list, ImVec2 at, float s, ImU32 col) {
+    /* A key: a ring, a stem to the right and two teeth. */
+    list->AddCircle(ImVec2(at.x - s * 0.25f, at.y), s * 0.2f, col, 16, s * 0.1f);
+    list->AddLine(ImVec2(at.x - s * 0.05f, at.y), ImVec2(at.x + s * 0.45f, at.y), col, s * 0.1f);
+    list->AddLine(ImVec2(at.x + s * 0.25f, at.y), ImVec2(at.x + s * 0.25f, at.y + s * 0.18f), col, s * 0.1f);
+    list->AddLine(ImVec2(at.x + s * 0.42f, at.y), ImVec2(at.x + s * 0.42f, at.y + s * 0.18f), col, s * 0.1f);
+}
+
+static void ap_lock_icon(ImDrawList *list, ImVec2 at, float s, ImU32 col, ImU32 edge) {
+    /* A padlock: a body and a shackle. */
+    list->PathArcTo(ImVec2(at.x, at.y - s * 0.1f), s * 0.22f, 3.14159f, 6.28318f, 12);
+    list->PathStroke(edge, 0, s * 0.2f);
+    list->PathArcTo(ImVec2(at.x, at.y - s * 0.1f), s * 0.22f, 3.14159f, 6.28318f, 12);
+    list->PathStroke(col, 0, s * 0.1f);
+    list->AddRectFilled(ImVec2(at.x - s * 0.36f, at.y - s * 0.14f), ImVec2(at.x + s * 0.36f, at.y + s * 0.44f), edge, s * 0.08f);
+    list->AddRectFilled(ImVec2(at.x - s * 0.3f, at.y - s * 0.08f), ImVec2(at.x + s * 0.3f, at.y + s * 0.38f), col, s * 0.06f);
+}
+
+static bool ap_status_shows(const G64ApHud *hud, bool have) {
+    int status = ap_client_status();
+    if (status == AP_CLIENT_AWAY || status == AP_CLIENT_GONE) {
+        return true;
+    }
+    if (!have) {
+        return false;
+    }
+    if (hud->paused) {
+        return true;
+    }
+    for (int p = 0; p < 6 && hud->inHub; p++) {
+        if (hud->portalThere[p] && hud->portalShut[p]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void draw_ap_status() {
+    G64ApHud hud;
+    if (!g64_launcher_ap()) {
+        return;
+    }
+    bool have = G64ApHudInfo(&hud) != 0;
+    if (!ap_status_shows(&hud, have)) {
+        return;
+    }
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    ImDrawList *list = ImGui::GetForegroundDrawList();
+    float u = size.y / 1080.0f * 64.0f;
+    u = u < 28.0f ? 28.0f : u;
+    int status = ap_client_status();
+    static int logged = -1;
+    int state = (status == AP_CLIENT_GONE ? 2 : status == AP_CLIENT_AWAY ? 1 : 0) | (have && hud.paused ? 4 : 0);
+    if (state != logged) {
+        /* The log names each change once (tests). */
+        logged = state;
+        printf("archipelago status: link %s%s\n", (state & 3) == 2 ? "gone" : (state & 3) == 1 ? "away" : "up",
+               (state & 4) ? ", items shown" : "");
+        fflush(stdout);
+    }
+    if (status == AP_CLIENT_AWAY || status == AP_CLIENT_GONE) {
+        /* The crossed ring. Away blinks about once a second. */
+        bool gone = status == AP_CLIENT_GONE;
+        int a = gone ? 255 : (SDL_GetTicks() / 500) % 2 ? 235 : 110;
+        ImVec2 at = ImVec2(size.x - u * 0.9f, u * 0.9f);
+        ImU32 col = gone ? IM_COL32(235, 50, 40, a) : IM_COL32(200, 200, 200, a);
+        list->AddCircle(at, u * 0.42f, IM_COL32(20, 20, 20, a), 24, u * 0.2f);
+        list->AddCircle(at, u * 0.42f, col, 24, u * 0.11f);
+        list->AddLine(ImVec2(at.x - u * 0.3f, at.y + u * 0.3f), ImVec2(at.x + u * 0.3f, at.y - u * 0.3f), col, u * 0.11f);
+    }
+    if (!have) {
+        return;
+    }
+    if (hud.inHub && !hud.paused) {
+        GfxSceneView view;
+        if (gfx_scene_view(&view)) {
+            for (int p = 0; p < 6; p++) {
+                float sx, sy, depth;
+                if (!hud.portalThere[p] || !hud.portalShut[p] ||
+                    !gfx_scene_project(&view, hud.portal[p][0], hud.portal[p][1] + 60.0f, hud.portal[p][2], &sx, &sy,
+                                       &depth)) {
+                    continue;
+                }
+                if (sx < view.frameX || sx > view.frameX + view.frameW || sy < view.frameY ||
+                    sy > view.frameY + view.frameH) {
+                    continue;
+                }
+                ap_lock_icon(list, ImVec2(sx * size.x, sy * size.y), u * 0.8f, IM_COL32(235, 200, 60, 255),
+                             IM_COL32(40, 25, 0, 255));
+            }
+        }
+    }
+    if (hud.paused) {
+        ImFont *font = ballFont != NULL ? ballFont : ImGui::GetFont();
+        ImU32 lit = IM_COL32(255, 225, 40, 255), dark = IM_COL32(70, 70, 80, 255);
+        float step = u * 1.25f, width = step * 6 + u * 4.2f, left = (size.x - width) * 0.5f, top = u * 0.45f;
+        float height = hud.doorKeysOn ? u * 1.75f : u * 1.15f;
+        list->AddRectFilled(ImVec2(left - u * 0.3f, top - u * 0.1f), ImVec2(left + width + u * 0.3f, top + height),
+                            IM_COL32(10, 10, 20, 170), u * 0.25f);
+        for (int w = 0; w < 6; w++) {
+            ImVec2 at = ImVec2(left + step * (w + 0.5f), top + u * 0.5f);
+            ap_key_icon(list, at, u, (hud.worldKeys >> w & 1) ? lit : dark);
+            for (int k = 0; k < 3 && hud.doorKeysOn; k++) {
+                /* The world's level 2, level 3 and boss doors, as three small keys. */
+                ap_key_icon(list, ImVec2(at.x + (k - 1) * u * 0.38f, top + u * 1.3f), u * 0.36f,
+                            (hud.doorKeys >> (w * 3 + k) & 1) ? lit : dark);
+            }
+        }
+        {
+            /* The crystal, then the crystals held and the crystals the goal needs. */
+            ImVec2 at = ImVec2(left + step * 6 + u * 0.55f, top + u * 0.5f);
+            char count[16];
+            ImU32 blue = IM_COL32(120, 220, 255, 255);
+            list->AddQuadFilled(ImVec2(at.x, at.y - u * 0.42f), ImVec2(at.x + u * 0.28f, at.y), ImVec2(at.x, at.y + u * 0.42f),
+                                ImVec2(at.x - u * 0.28f, at.y), blue);
+            list->AddQuad(ImVec2(at.x, at.y - u * 0.42f), ImVec2(at.x + u * 0.28f, at.y), ImVec2(at.x, at.y + u * 0.42f),
+                          ImVec2(at.x - u * 0.28f, at.y), IM_COL32(20, 40, 70, 255), u * 0.06f);
+            snprintf(count, sizeof count, "%d/%d", hud.crystals > hud.placed ? hud.crystals : hud.placed, hud.needed);
+            list->AddText(font, u * 0.75f, ImVec2(at.x + u * 0.45f, at.y - u * 0.4f), IM_COL32(255, 255, 255, 255), count);
+        }
+        {
+            /* The star: the garib locate spell. */
+            ImVec2 at = ImVec2(left + step * 6 + u * 3.55f, top + u * 0.5f);
+            ImU32 col = hud.locateSpell ? lit : dark;
+            for (int i = 0; i < 5; i++) {
+                float a0 = -1.5708f + i * 1.25664f, a1 = a0 + 2.51327f;
+                list->AddLine(ImVec2(at.x + cosf(a0) * u * 0.42f, at.y + sinf(a0) * u * 0.42f),
+                              ImVec2(at.x + cosf(a1) * u * 0.42f, at.y + sinf(a1) * u * 0.42f), col, u * 0.09f);
+            }
+        }
+    }
+}
+
 static void draw_ball_texts() {
     GfxSceneView view;
     ImVec2 size = ImGui::GetIO().DisplaySize;
@@ -3698,6 +3848,13 @@ void menu_draw(SDL_Window *window) {
     }
     /* An Archipelago run's notice draws over solo's picture too (draw_ap_notice). */
     bool apNotice = g64_launcher_ap() && ap_client_notice_waiting();
+    {
+        /* Its status draws over solo's picture too (draw_ap_status). */
+        G64ApHud apHud;
+        if (g64_launcher_ap() && ap_status_shows(&apHud, G64ApHudInfo(&apHud) != 0)) {
+            apNotice = true;
+        }
+    }
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
         && !studio_paused() && !tags && !ballTexts && !forge && !notice && !apNotice && flash == 0) {
         return;
@@ -3728,6 +3885,7 @@ void menu_draw(SDL_Window *window) {
                                                       IM_COL32(255, 255, 255, flash));
     }
     draw_ap_notice();
+    draw_ap_status();
     if (forge) {
         forge_panel();
     }

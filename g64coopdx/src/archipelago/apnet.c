@@ -79,6 +79,14 @@ struct ApNet {
     size_t rlen;
 };
 
+/* 1 when text starts with a prefix, without regard to the case of its letters. */
+static int same_start(const char *text, const char *prefix) {
+    for (; *prefix; text++, prefix++)
+        if (tolower((unsigned char)*text) != *prefix)
+            return 0;
+    return 1;
+}
+
 int ap_net_parse(const char *address, char *host, size_t hostCap, int *port, int *scheme) {
     const char *p = address, *colon;
     size_t n;
@@ -86,13 +94,14 @@ int ap_net_parse(const char *address, char *host, size_t hostCap, int *port, int
     *port = DEFAULT_PORT;
     while (*p == ' ')
         p++;
-    if (strncmp(p, "ws://", 5) == 0) {
+    /* A scheme counts in any case: a controller types capitals. */
+    if (same_start(p, "ws://")) {
         *scheme = 1;
         p += 5;
-    } else if (strncmp(p, "wss://", 6) == 0) {
+    } else if (same_start(p, "wss://")) {
         *scheme = 2;
         p += 6;
-    } else if (strncmp(p, "archipelago://", 14) == 0) {
+    } else if (same_start(p, "archipelago://")) {
         p += 14;
     }
     colon = strchr(p, ':');

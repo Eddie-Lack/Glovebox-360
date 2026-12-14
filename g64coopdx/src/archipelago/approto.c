@@ -164,7 +164,7 @@ void ap_proto_goal(ApProto *p) {
 }
 
 void ap_proto_death(ApProto *p, double now) {
-    char buf[256];
+    char buf[640], cause[200];
     ApOut o;
     if (p->state != AP_PROTO_READY || !p->slotData.deathLink)
         return;
@@ -174,6 +174,10 @@ void ap_proto_death(ApProto *p, double now) {
     ap_out_raw(&o, p->lastDeathTime);
     ap_out_raw(&o, ",\"source\":");
     ap_out_string(&o, p->slot);
+    /* The cause, as other games' clients show it. */
+    snprintf(cause, sizeof cause, "%s lost a life", p->slot);
+    ap_out_raw(&o, ",\"cause\":");
+    ap_out_string(&o, cause);
     ap_out_raw(&o, "}}]");
     send_text(p, &o);
 }
@@ -497,8 +501,9 @@ static void on_bounced(ApProto *p, const ApJson *d, int32_t cmd) {
                 return;
         }
     }
-    if (p->deathsIn < 1000)
-        p->deathsIn++;
+    /* One death waits at most: deaths that come while the game is paused must not kill the glove one after
+       another when it goes on. */
+    p->deathsIn = 1;
 }
 
 static void on_room_update(ApProto *p, const ApJson *d, int32_t cmd) {

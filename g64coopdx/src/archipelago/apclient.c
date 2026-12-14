@@ -415,7 +415,7 @@ void ap_client_frame(void) {
         c.status = AP_CLIENT_READY;
         c.retryWait = 0;
     }
-    if (c.gameOn && (c.status == AP_CLIENT_READY || c.status == AP_CLIENT_AWAY)) {
+    if (c.gameOn && (c.status == AP_CLIENT_READY || c.status == AP_CLIENT_AWAY || c.status == AP_CLIENT_GONE)) {
         take_events();
         /* A new connection's list of items is empty until it is ready: the game keeps the items it has. */
         if (c.protoUp && c.proto.state == AP_PROTO_READY) {
@@ -443,7 +443,12 @@ void ap_client_frame(void) {
                 fail(reason_of_net(ap_net_error(c.net)));
             if (c.status == AP_CLIENT_FAILED)
                 return;
-        } else if (netClosed || st == AP_PROTO_BROKEN || st == AP_PROTO_REFUSED || st == AP_PROTO_WRONG_SEED) {
+        } else if (st == AP_PROTO_REFUSED || st == AP_PROTO_WRONG_SEED) {
+            /* The room no longer takes this run: another seed at the address, or a slot or password that changed.
+               Connecting again would get the same answer. */
+            disconnect();
+            c.status = AP_CLIENT_GONE;
+        } else if (netClosed || st == AP_PROTO_BROKEN) {
             disconnect();
             c.status = AP_CLIENT_AWAY;
             c.retryWait = c.retryWait ? (c.retryWait * 2 > RETRY_MOST ? RETRY_MOST : c.retryWait * 2) : RETRY_FIRST;
@@ -461,7 +466,7 @@ void ap_client_frame(void) {
 
 void ap_client_game_start(void) {
     G64ApMode m;
-    if (c.status != AP_CLIENT_READY && c.status != AP_CLIENT_AWAY)
+    if (c.status != AP_CLIENT_READY && c.status != AP_CLIENT_AWAY && c.status != AP_CLIENT_GONE)
         return;
     m.doorKeys = c.slotData.doorKeys;
     m.garibsanity = c.slotData.garibsanity;
@@ -501,4 +506,10 @@ void ap_client_end(void) {
     disconnect();
     G64ApSetMode(NULL);
     memset(&c, 0, sizeof c);
+}
+
+int ap_client_address_ok(const char *address) {
+    char host[256];
+    int port, scheme;
+    return address != NULL && ap_net_parse(address, host, sizeof host, &port, &scheme) == 0;
 }

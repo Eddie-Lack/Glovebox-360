@@ -20,6 +20,8 @@ extern "C" {
 #define G64_TITLE_HERE 16
 /* A long value shows alone, without the row's label, when both together would get small letters. */
 #define G64_TITLE_VALUE 32
+/* The value keeps its letters' case: the font has capitals only, so a small letter is drawn as a smaller capital. */
+#define G64_TITLE_CASE 64
 /* A color that the player chose: this bit plus 0xRRGGBB (the session's G64_COLOR_SET). */
 #define G64_TITLE_COLOR_SET 0x1000000u
 

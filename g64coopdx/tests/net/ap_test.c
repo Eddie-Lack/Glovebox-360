@@ -327,6 +327,9 @@ static void proto_tests(void) {
                   "\"Other\"}}]"));
     free(feed(&p, "[{\"cmd\":\"Bounced\",\"tags\":[\"Other\"],\"data\":{\"time\":1700000006.5}}]"));
     check(p.deathsIn == 1, "proto: another player's death is taken, and other bounces are not");
+    free(feed(&p, "[{\"cmd\":\"Bounced\",\"tags\":[\"DeathLink\"],\"data\":{\"time\":1700000009.5,\"source\":"
+                  "\"Another\"}}]"));
+    check(p.deathsIn == 1, "proto: a second death while one waits is not kept");
     free(feed(&p, "[{\"cmd\":\"RoomUpdate\",\"checked_locations\":[7270200]}]"));
     check(ap_proto_checked(&p, 200), "proto: RoomUpdate's checked locations");
     ap_proto_free(&p);
@@ -474,6 +477,10 @@ static void address_tests(void) {
           "address: host and port");
     check(ap_net_parse("wss://localhost", host, sizeof host, &port, &scheme) == 0 && port == 38281 && scheme == 2,
           "address: wss and the default port");
+    check(ap_net_parse("WSS://HOST:1234", host, sizeof host, &port, &scheme) == 0 && port == 1234 && scheme == 2
+              && ap_net_parse("Ws://h", host, sizeof host, &port, &scheme) == 0 && scheme == 1,
+          "address: a scheme in capitals");
+    check(ap_net_parse("archipelago.gg:", host, sizeof host, &port, &scheme) < 0, "address: a colon without a port");
     check(ap_net_parse("ws://h:0", host, sizeof host, &port, &scheme) < 0
               && ap_net_parse("h:70000", host, sizeof host, &port, &scheme) < 0
               && ap_net_parse("h:12x", host, sizeof host, &port, &scheme) < 0

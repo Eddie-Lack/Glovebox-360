@@ -120,6 +120,22 @@ void G64ApBallCycle(s32 *out);
 void G64ApAfterExit(s32 type, s32 fromLevel, s32 fromWorld);
 s32 G64ApBonusOpen(s32 world, s32 *open);
 s32 G64ApSlotLevel(s32 bit);
+/* What the window shows of a run, as icons and numbers (weemitt/src/port/menu.cpp): the keys held, the crystals
+   held, placed and needed, the spell, and in the hub each portal's place and whether it is shut. */
+typedef struct G64ApHud {
+    u32 worldKeys;
+    u32 doorKeys;
+    s32 doorKeysOn;
+    s32 crystals, placed, needed;
+    s32 locateSpell;
+    s32 paused;        /* the game's pause menu is open */
+    s32 inHub;
+    s32 portalThere[G64AP_WORLDS];
+    s32 portalShut[G64AP_WORLDS];
+    f32 portal[G64AP_WORLDS][3];
+} G64ApHud;
+/* Fills out and returns 1 with the mode on, in a level or the hub. */
+s32 G64ApHudInfo(G64ApHud *out);
 s32 G64ApEntranceSlot(void);
 /* Warps: 1 when the warp on a platform leads to another level. The glove then leaves the level; a ball alone stays. */
 struct Actor;

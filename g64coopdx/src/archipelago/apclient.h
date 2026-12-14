@@ -12,6 +12,8 @@
 #define AP_CLIENT_READY 2      /* connected, and the game has its mode */
 #define AP_CLIENT_AWAY 3       /* the connection was lost: the game plays on, and the client connects again */
 #define AP_CLIENT_FAILED 4     /* the first connection failed or was refused: see ap_client_reason */
+#define AP_CLIENT_GONE 5       /* the room refused the run or holds another seed: the game plays on, and the client
+                                  stays away until the player connects again from the start screen */
 
 /* Reasons for AP_CLIENT_FAILED. */
 #define AP_REASON_ADDRESS 1
@@ -48,6 +50,8 @@ int ap_client_notice(char *out, int size, float *alpha);
 int ap_client_notice_waiting(void);
 /* Writes the save and closes the connection. The game's mode goes off. */
 void ap_client_end(void);
+/* 1 when the page's SERVER text is an address the client can connect to. It connects to nothing. */
+int ap_client_address_ok(const char *address);
 
 #ifdef __cplusplus
 }

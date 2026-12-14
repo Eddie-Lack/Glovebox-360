@@ -1187,6 +1187,11 @@ static int packLevelsFrom = PAGE_MOD;
 /* Singleplayer's tool on SAVE FILE and the levels' page: NETPLAY_SINGLE_LEVELS or NETPLAY_SINGLE_CHEATS. */
 /* Archipelago (PAGE_AP): the fields, the wait for the first connection, and the run that solo starts next. */
 static char apServer[128] = "archipelago.gg:";
+/* The controller's letters for Archipelago's fields: a slot's name is case-sensitive, so each capital has its small
+   letter one step on, and "_" is among the marks. */
+static const char apChars[] = "AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz0123456789_!'*,-./:? ";
+/* 1 while the controller steps PASSWORD's last letter: that letter then shows, and the others stay stars. */
+static int apPadStepping;
 static char apSlot[64];
 static char apPassword[64];
 static int apWaiting;
@@ -1697,13 +1702,17 @@ static int build_once(launcher *L, int adjust) {
             for (k = 0; k < n; k++)
                 stars[k] = '*';
             stars[n] = 0;
+            /* The letter the controller is stepping shows, as on a phone's keyboard. */
+            if (apPadStepping && n > 0)
+                stars[n - 1] = apPassword[n - 1];
             G64TitlePage("ARCHIPELAGO");
-            add_row(R_AP_SERVER, "SERVER", apServer, G64_TITLE_TEXT);
-            add_row(R_AP_SLOT, "SLOT", apSlot, G64_TITLE_TEXT);
-            add_row(R_AP_PASSWORD, "PASSWORD", stars, G64_TITLE_TEXT);
-            /* While it connects the row stays lit: the cursor stays on it, and B stops the connection. */
+            add_row(R_AP_SERVER, "SERVER", apServer, G64_TITLE_TEXT | G64_TITLE_CASE);
+            add_row(R_AP_SLOT, "SLOT", apSlot, G64_TITLE_TEXT | G64_TITLE_CASE);
+            add_row(R_AP_PASSWORD, "PASSWORD", stars, G64_TITLE_TEXT | G64_TITLE_CASE);
+            /* While it connects the row stays lit: the cursor stays on it, and B stops the connection. CONNECT is
+               gray until SERVER holds an address that can be connected to: "archipelago.gg:" alone has no port. */
             add_row(R_AP_CONNECT, apWaiting ? "CONNECTING" : "CONNECT", "",
-                    apServer[0] && apSlot[0] ? 0 : G64_TITLE_OFF);
+                    apWaiting || (ap_client_address_ok(apServer) && apSlot[0]) ? 0 : G64_TITLE_OFF);
             break;
         }
         case PAGE_FILES:
@@ -2743,7 +2752,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             rebinding = menu_rebinding();
             int dir = held & (G64_PAD_UP | G64_PAD_DOWN | G64_PAD_LEFT | G64_PAD_RIGHT);
             int now = held & ~padHeld;
-            if (dir != 0 && ((now & dir) || SDL_GetTicks() - padAt > 250)) {
+            /* A held left or right on a row of typed text speeds up after a second: a port's digits are far from
+               the letters. */
+            static Uint32 padSince;
+            if (now & dir)
+                padSince = SDL_GetTicks();
+            Uint32 padEvery = (dir & (G64_PAD_LEFT | G64_PAD_RIGHT)) && rowCount > 0 &&
+                              (rows[L.selected].flags & G64_TITLE_TEXT) && SDL_GetTicks() - padSince > 1000 ? 60 : 250;
+            if (dir != 0 && ((now & dir) || SDL_GetTicks() - padAt > padEvery)) {
                 if (dir & G64_PAD_UP)
                     move = -1;
                 else if (dir & G64_PAD_DOWN)
@@ -2935,6 +2951,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
 
         /* Typing goes into the chosen row when it holds text: the name, the title or the room code. Backspace
            takes a character away there; elsewhere it goes back, as B does. */
+        if (apPadStepping && what != R_AP_PASSWORD) {
+            apPadStepping = 0;
+            build_page(&L);
+        }
         if (what == R_AP_SERVER || what == R_AP_SLOT || what == R_AP_PASSWORD) {
             /* Archipelago's fields keep any printable character as typed: a slot's name is case-sensitive, and
                the page draws what the font has. The controller steps through the menu's letters. */
@@ -2949,35 +2969,37 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     changed = 1;
                 }
                 for (t = typed; *t; t++)
-                    if (*t >= 32 && *t < 127 && *t != '%' && n + 1 < size) {
+                    if (*t >= 32 && *t < 127 && n + 1 < size) {
                         buf[n++] = *t;
                         buf[n] = 0;
                         changed = 1;
                     }
+                if (typed[0] || erase || padErase)
+                    apPadStepping = 0;
                 if (padChange || padA) {
-                    int count = (int)strlen(textChars);
-                    if (padA && n + 1 < size) {
-                        buf[n++] = textChars[0];
-                        buf[n] = 0;
+                    int count = (int)strlen(apChars);
+                    if ((padA || n == 0) && n + 1 < size) {
+                        /* A new letter starts at the one before it: a port's digits are then a few steps apart. */
+                        buf[n] = n > 0 && strchr(apChars, buf[n - 1]) ? buf[n - 1] : apChars[0];
+                        buf[++n] = 0;
+                        apPadStepping = what == R_AP_PASSWORD;
                     } else if (padChange && n > 0) {
-                        const char *at = strchr(textChars, buf[n - 1] >= 'a' && buf[n - 1] <= 'z' ? buf[n - 1] - 32
-                                                                                                 : buf[n - 1]);
-                        int i = at ? (int)(at - textChars) + padChange : 0;
-                        if (i < 0)
-                            buf[--n] = 0;
-                        else
-                            buf[n - 1] = textChars[i % count];
-                    } else if (padChange > 0 && n + 1 < size) {
-                        buf[n++] = textChars[0];
-                        buf[n] = 0;
+                        /* Left and right step the last letter and wrap at the set's ends. Z takes a letter away. */
+                        const char *at = strchr(apChars, buf[n - 1]);
+                        int i = at ? (int)(at - apChars) + padChange : 0;
+                        buf[n - 1] = apChars[((i % count) + count) % count];
+                        apPadStepping = what == R_AP_PASSWORD;
                     }
                     changed = 1;
                     if (padA)
                         pressA = 0;
                 }
             }
-            if (changed)
+            if (changed) {
+                /* The reason of the last failure goes once the player changes a field. */
+                L.error[0] = 0;
                 build_page(&L);
+            }
         } else if (what == R_NAME || what == R_TITLE || what == R_CODE) {
             char *buf = what == R_NAME ? nameText : what == R_TITLE ? L.title : L.code;
             size_t size = what == R_NAME ? sizeof nameText : what == R_TITLE ? sizeof L.title : sizeof L.code;
@@ -3264,7 +3286,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     L.error[0] = 0;
                     break;
                 case R_AP_CONNECT:
-                    if (!apWaiting && apServer[0] && apSlot[0]) {
+                    if (!apWaiting && ap_client_address_ok(apServer) && apSlot[0]) {
                         char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
                         char folder[700];
                         snprintf(folder, sizeof folder, "%sarchipelago", pref ? pref : "");

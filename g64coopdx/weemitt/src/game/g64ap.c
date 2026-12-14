@@ -163,8 +163,15 @@ void G64ApSetItems(const G64ApItems *it) {
 }
 
 s32 G64ApGive(s32 kind) {
+    s32 i;
     if (!on || giveCount >= QUEUE || kind < G64AP_GIVE_LIFE || kind > G64AP_GIVE_DEATH)
         return 0;
+    /* One death waits at most (docs/archipelago.md, "DeathLink"): a second one while the first waits is taken as
+       given. */
+    if (kind == G64AP_GIVE_DEATH)
+        for (i = 0; i < giveCount; i++)
+            if (gives[(giveHead + i) % QUEUE] == G64AP_GIVE_DEATH)
+                return 1;
     gives[(giveHead + giveCount++) % QUEUE] = kind;
     return 1;
 }
@@ -804,6 +811,28 @@ s32 G64ApPlatformPlace(s32 tag, f32 *x, f32 *y, f32 *z) {
     *x = p->actor.pos.x;
     *y = p->actor.pos.y;
     *z = p->actor.pos.z;
+    return 1;
+}
+
+s32 G64ApHudInfo(G64ApHud *out) {
+    s32 p;
+    if (!on || !slot_ok() || gameInfo.mode != 4)
+        return 0;
+    memclear(out, sizeof *out);
+    out->worldKeys = items.worldKeys;
+    out->doorKeys = items.doorKeys;
+    out->doorKeysOn = mode.doorKeys;
+    out->crystals = items.crystals;
+    out->placed = saveSlot[currentSaveSlot].hubLevel;
+    out->needed = mode.crystalsNeeded;
+    out->locateSpell = items.locateSpell;
+    out->paused = gamePaused != 0;
+    out->inHub = gameInfo.world == HUB && gameInfo.level <= HUB8;
+    for (p = 0; p < G64AP_WORLDS && out->inHub; p++) {
+        out->portalThere[p] = G64ApExitPlace(ATLANTIS_EXIT + p, &out->portal[p][0], &out->portal[p][1],
+                                             &out->portal[p][2]);
+        out->portalShut[p] = G64ApPortalShut(ATLANTIS_EXIT + p);
+    }
     return 1;
 }
 

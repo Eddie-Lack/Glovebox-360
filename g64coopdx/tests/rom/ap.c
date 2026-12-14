@@ -334,6 +334,12 @@ static void deathlink_case(void) {
     step(300);
     sent = events(EVENT_DEATH, 10, &other);
     check(G64ApLives() == lives - 1 && sent == 1, "a death in the level takes a life and is sent once");
+    lives = G64ApLives();
+    G64ApGive(GIVE_DEATH);
+    G64ApGive(GIVE_DEATH);
+    G64ApGive(GIVE_DEATH);
+    step(900);
+    check(G64ApLives() == lives - 1, "three deaths from DeathLink that wait together take one life");
 }
 
 /* The first hub map for up to 400 frames, with no presses: 1 when a cameo played, 2 when a tip opened. */

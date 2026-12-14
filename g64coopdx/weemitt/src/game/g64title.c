@@ -44,6 +44,7 @@ extern s32 aimBallY;
 typedef struct {
     char label[40];
     char value[40];
+    char small[40]; /* with G64_TITLE_CASE: 1 for each of value's letters that the program gave as a small letter */
     s32 flags;
 } TitleRow;
 
@@ -320,6 +321,18 @@ void G64TitleRow(const char *label, const char *value, int flags) {
     r = &page.rows[page.count++];
     copy_text(r->label, sizeof r->label, label);
     copy_text(r->value, sizeof r->value, value);
+    memset(r->small, 0, sizeof r->small);
+    if (flags & G64_TITLE_CASE) {
+        s32 n;
+        for (n = 0; value != NULL && value[n] != 0 && n < (s32)sizeof r->small - 1; n++) {
+            r->small[n] = value[n] >= 'a' && value[n] <= 'z';
+            /* The font has no "_": it is drawn as a "-" on the line's foot. */
+            if (value[n] == '_' && drawable('-', 0)) {
+                r->value[n] = '-';
+                r->small[n] = 2;
+            }
+        }
+    }
     r->flags = flags;
 }
 
@@ -843,6 +856,25 @@ s32 G64TitleMenu(void) {
                         char head[80];
                         memcpy(head, line, k);
                         head[k] = 0;
+                        if (page.rows[i].flags & G64_TITLE_CASE) {
+                            /* The value in runs of one case: a run of small letters is drawn at 3/4 of the size,
+                               on the same line as the capitals. */
+                            const char *v = line + k;
+                            f32 x = x0 + drawn_width(head, scale);
+                            s32 at = 0, len = (s32)strlen(v);
+                            while (at < len) {
+                                char run[64];
+                                s32 sm = at < (s32)sizeof page.rows[i].small && page.rows[i].small[at], m = 0;
+                                f32 rs = sm == 1 ? scale * 0.75f : scale;
+                                f32 drop = sm == 2 ? scale * 9.0f : (scale - rs) * 17.0f;
+                                while (at < len && m < 63
+                                       && (at < (s32)sizeof page.rows[i].small && page.rows[i].small[at]) == sm)
+                                    run[m++] = v[at++];
+                                run[m] = 0;
+                                text((s32)x, (s32)(y - scale * 12.0f + drop), 0xFFFFFF, alpha, rs, 0, run, 0);
+                                x += drawn_width(run, rs);
+                            }
+                        } else
                         text(x0 + (s32)drawn_width(head, scale), (s32)(y - scale * 12.0f),
                              (page.rows[i].flags & G64_TITLE_HERE) ? HERE_TINT : 0xFFFFFF, alpha, scale, 0, line + k, 0);
                         outlined(x0, (s32)(y - scale * 12.0f), 0xFFFFFF, alpha, scale, head, 0);

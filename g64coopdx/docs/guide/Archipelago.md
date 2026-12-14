@@ -11,10 +11,18 @@ In Archipelago, this game is `Glover PC`
 
 | Bar | What it does |
 | --- | --- |
-| `SERVER` | The room's address, such as `archipelago.gg:38281` |
+| `SERVER` | The room's address and port, such as `archipelago.gg:54321` |
 | `SLOT` | Your slot's name, as in your yaml. Capitals count |
 | `PASSWORD` | The room's password, if it has one. It shows as stars |
 | `CONNECT` | Connects, and the game starts in the hub |
+
+- The room's page shows its address and port. A room on archipelago.gg gets a new port when it sleeps and starts again
+- A server you host yourself uses port `38281` unless you change it
+- `CONNECT` is gray until `SERVER` holds an address with a port
+- Ctrl+V pastes into a bar
+- On a controller, left and right step the last letter, A adds a letter and Z takes one away. A held left or right gets faster. Each capital has its small letter one step on
+- Small letters show as smaller capitals, and `_` as a low dash
+- In `PASSWORD`, the letter you are stepping shows until you add the next
 
 ## What changes
 
@@ -39,7 +47,7 @@ In Archipelago, this game is `Glover PC`
 ## DeathLink
 
 With DeathLink in your yaml, a life you lose is sent to the other players with DeathLink. Their deaths take one of your
-lives
+lives. Deaths that come while the game is paused count as one
 
 ## Your save
 
