@@ -391,6 +391,8 @@ int g64_forge_client_enter(g64_forge_client *c) {
 int g64_forge_client_leave(g64_forge_client *c, const float at[3]) {
     g64_forge_out *o;
     g64_forge_client_close(c);
+    /* Undo presses that wait would go after the leave, which the host refuses. */
+    c->asked = 0;
     {
         g64_forge_edit e;
         memset(&e, 0, sizeof e);

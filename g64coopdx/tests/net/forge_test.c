@@ -349,6 +349,14 @@ static void player_side(void) {
     g64_forge_client_close(&a);
     ok &= a.undoCount == 1 && a.undo[0].ref == 7 && !g64_forge_client_busy(&a);
     check(ok, "a new edit ends the undo presses that wait");
+    /* Leaving edit mode ends them too: the host would refuse them, and the steps would leave the history. */
+    g64_forge_client_undo(&a);
+    g64_forge_client_undo(&a);
+    ok = a.asked == 1 && g64_forge_client_leave(&a, p0) && a.asked == 0;
+    pump(&a, 1);
+    pump(&a, 1);
+    ok &= a.undoCount == 0 && a.redoCount == 2 && a.leaveResult == G64_FORGE_DONE && !g64_forge_client_busy(&a);
+    check(ok, "leaving edit mode ends the undo presses that wait");
     g64_forge_client_reset(&a);
     g64_forge_host_free(hostFor);
     hostFor = editing_host();
