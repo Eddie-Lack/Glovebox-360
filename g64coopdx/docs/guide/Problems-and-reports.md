@@ -36,6 +36,7 @@ When you go into a level that's already running, your game builds it and plays i
 ## No sound?
 
 - `g64coopdx-sound.dll` has to be next to `g64coopdx.exe`
+- `Esc`, `Settings`, `Audio` says at the top when there's no sound: the library is missing or damaged, or there's no sound device
 - The master volume starts at 20%. Raise it in `Esc`, `Settings`, `Audio`. In a game, it's your pause menu's `Settings`, `Audio`
 
 ## A pack doesn't load?

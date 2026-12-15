@@ -12,6 +12,8 @@
 /* Loads the library and opens the device. rom is the player's ROM. Returns 0, or -1 when there's no sound. */
 int soundout_open(const unsigned char *rom, unsigned long romSize);
 void soundout_close(void);
+/* Why there's no sound, for the Audio window: empty while the sound plays, or before the first open. */
+const char *soundout_problem(void);
 /* The backend for the reader, or NULL when there's no sound. */
 const g64_sound_backend *soundout_backend(void);
 /* Once per window frame: runs the player ahead of the device. */

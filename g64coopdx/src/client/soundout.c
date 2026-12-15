@@ -21,6 +21,8 @@ void plog_printf(const char *fmt, ...);
 
 static void *lib;
 static Glover *game;
+/* Why the last open found no sound, for the Audio window (soundout_problem). Empty once it worked. */
+static char problem[160];
 static SDL_AudioDeviceID device;
 static int rate;
 static double advanced;         /* retraces given to the player */
@@ -194,6 +196,7 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     lib = load(path);
     if (!lib) {
         plog_printf("g64coopdx: no sound: can't load %s", path);
+        snprintf(problem, sizeof problem, "No sound: %s is missing.", SOUND_LIB);
         return -1;
     }
     f_default = (int32_t (*)(GloverConfig *))sym("glover_default_config");
@@ -205,6 +208,7 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     f_rate = (int32_t (*)(Glover *))sym("glover_audio_rate");
     if (!f_default || !f_create || !f_destroy || !f_sound || !f_advance || !f_read || !f_rate) {
         plog_printf("g64coopdx: no sound: %s has no sound functions", path);
+        snprintf(problem, sizeof problem, "No sound: %s is damaged.", SOUND_LIB);
         return -1;
     }
     f_default(&c);
@@ -213,6 +217,7 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     c.startLevel = -1;
     if (f_create(&c, &game, err, sizeof err) != 0) {
         plog_printf("g64coopdx: no sound: %s", err);
+        snprintf(problem, sizeof problem, "No sound: %s", err);
         game = NULL;
         return -1;
     }
@@ -225,6 +230,7 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     rate = f_rate(game);
     if (rate <= 0 || SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
         plog_printf("g64coopdx: no sound device: %s", SDL_GetError());
+        snprintf(problem, sizeof problem, "No sound device.");
         soundout_close();
         return -1;
     }
@@ -245,6 +251,7 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     device = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
     if (device == 0) {
         plog_printf("g64coopdx: no sound device: %s", SDL_GetError());
+        snprintf(problem, sizeof problem, "No sound device.");
         soundout_close();
         return -1;
     }
@@ -256,7 +263,12 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     soundout_tick();
     SDL_PauseAudioDevice(device, 0);
     plog_printf("g64coopdx: sound from %s at %d Hz", path, rate);
+    problem[0] = 0;
     return 0;
+}
+
+const char *soundout_problem(void) {
+    return problem;
 }
 
 void soundout_close(void) {

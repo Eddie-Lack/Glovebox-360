@@ -4,7 +4,7 @@
 1. Every page, SINGLEPLAYER's OPTIONS too: the program walks the menu with the start screen's keys
    (G64_LAUNCHER_KEYS). Each page must show, and each page has its level behind it (the log names each background
    once, with its time and size). SETTINGS opens the Esc menu's CONTROLS, GRAPHICS and AUDIO windows, and Esc gives
-   the keys back to the bars.
+   the keys back to the bars. The Audio window has no line about the sound while the sound plays.
    With --shots DIR the test takes a picture of each page and window and keeps them in DIR. The first page's picture
    shows the two friends that the test writes in friends.txt. A host then waits with a listed game of 3 players, and
    the pictures show its page with the room code and the players, and another program's JOIN GAME with the game. A
@@ -169,7 +169,7 @@ def windows(args, work, display, shots):
     again."""
     ok = True
     one = Program(args, work, "windows", display, {"G64_LAUNCHER_KEYS": "down,down,down,a,down,down,down,a",
-                                                   "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+                                                   "WEEMITT_WINDOW_SIZE": "960x720", "G64_TEST_MENU_LOG": "1"}, [])
     try:
         for i, name in enumerate(("CONTROLS", "GRAPHICS", "AUDIO")):
             if i > 0:
@@ -182,6 +182,10 @@ def windows(args, work, display, shots):
             if m is None:
                 break
             snap(shots, one.proc.pid, display, "menu-window-" + name.lower(), 1.5)
+        # The program plays sound from its sound library: the Audio window has no line about the sound.
+        m = one.wait_for(r"menu test: the Audio window says: (.*)\n", 20)
+        ok &= check(m is not None and m.group(1) == "-" and "g64coopdx: sound from" in one.text(),
+                    "the Audio window says nothing of the sound while the sound plays (%s)" % (m and m.group(1)))
     finally:
         one.stop()
     # The controller's B (the test key pb) closes a window that a bar opened, and stays on SETTINGS: the next bar

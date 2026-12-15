@@ -495,6 +495,10 @@ void audio_window() {
         return;
     }
     place_window("Audio", ImVec2(20, 262));
+    /* A test: G64_TEST_MENU_LOG=1 says what the window says about the sound, when it opens. */
+    if (ImGui::IsWindowAppearing() && getenv("G64_TEST_MENU_LOG")) {
+        plog_printf("menu test: the Audio window says: %s", port_sound_problem()[0] ? port_sound_problem() : "-");
+    }
     if (port_sound_problem()[0]) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 380.0f);
         ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "%s", port_sound_problem());

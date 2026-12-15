@@ -1003,8 +1003,16 @@ static void read_debug_input(const Settings *st) {
 /* Why there is no sound, for the Audio window (port_sound_problem). */
 static char soundProblem[300];
 
+#ifdef PORT_STUDIO
+const char *soundout_problem(void);
+#endif
+
 const char *port_sound_problem(void) {
-#ifndef PORT_AUDIO_MUS
+#if defined(PORT_STUDIO) && !defined(PORT_AUDIO_MUS)
+    /* g64coopdx: the online program's sound comes from its sound library (src/client/soundout.h). */
+    (void)soundProblem;
+    return soundout_problem();
+#elif !defined(PORT_AUDIO_MUS)
     (void)soundProblem;
     return "This build plays no sound.";
 #else
