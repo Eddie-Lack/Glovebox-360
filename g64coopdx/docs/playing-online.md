@@ -761,7 +761,7 @@ places that no player takes.
   **FREE CAMERA** doesn't count while the match runs.
 - Your glove has your team's color. A triangle over each player's glove shows the team. Yours is bigger, edged in
   white, and drawn over everything. It rises higher while you hold the ball. A ring on the floor marks who holds the
-  ball.
+  ball. A player whose glove is off the screen sees its mark at the screen's edge, on that machine only.
 - The game's hearts and counters are hidden while the match runs.
 - At a tip-off everyone stands on their spot until the ball goes up, after 1.5 seconds. In the level's first game it goes
   up after almost 4 seconds, once the level's start is over.

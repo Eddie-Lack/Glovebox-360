@@ -273,6 +273,7 @@ Three on three, `RED` against `BLUE`, on a court in Space boss 1's arena. Bots f
 - `RED` shoots at the hoop on the right, `BLUE` at the one on the left. The key and the board's edge show whose hoop it is
 - Everyone sees the court from the same camera, from the side. It follows the ball, and goes to the middle after a game
 - Your glove has your team's color. A triangle over each player shows the team. Yours is bigger, with a white edge, and goes up while you have the ball
+- When your glove is off the screen, its mark waits at the screen's edge
 - A ring on the floor marks who has the ball
 - The hearts and counters are hidden during the match
 - In 5 on 5 each team has a point guard, a shooting guard, a small forward, a power forward and a center. Players take the first places, bots the rest
