@@ -109,6 +109,10 @@ int engine_logic_stops(Engine *e, const EngineStop *stops, int count, EngineStop
    are wrong. Off by default. */
 void engine_trim_draw(Engine *e, int on);
 
+/* The cheat list that R or Z opens in the pause menu (on: 1), a function of weemitt's PC additions (engine/hooks.def,
+   OFF0). Off by default: the N64 game has no such list. The studio's window turns it on; its searches keep it off. */
+void engine_cheat_menu(Engine *e, int on);
+
 /* Game logic frames since the start (engine_step and engine_logic count them). Part of the state. */
 uint32_t engine_frame(const Engine *e);
 

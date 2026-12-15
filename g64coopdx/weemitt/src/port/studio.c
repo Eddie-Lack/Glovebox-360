@@ -145,6 +145,8 @@ void studio_init(const unsigned char *rom, unsigned long romSize) {
         fail(err);
     }
     selftest = getenv("WEEMITT_STUDIO_SELFTEST") != NULL;
+    /* The player's own game: the pause menu's cheat list follows the setting (port_set_pause_cheats). */
+    engine_cheat_menu(engine, !selftest);
 }
 
 int studio_selftest_on(void) {

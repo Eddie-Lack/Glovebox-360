@@ -16,7 +16,8 @@ built and how its savestates work.
   the list holds only functions that the game calls from another source file. The hooks let a logic frame stop at
   such a call (`engine_logic_stops`, see [sync.md](sync.md)). Without stops a hook costs a few instructions. The
   same file turns off weemitt's PC additions that the controller can reach and the N64 game does not have: the
-  cheat list that R or Z opens in the pause menu (`OFF0(CheatMenuAvailable)`).
+  cheat list that R or Z opens in the pause menu (`OFF0(CheatMenuAvailable)`). `engine_cheat_menu` turns the list
+  back on. The studio's window does this for the player's own game. Its searches keep the list off.
 - `gen/ram.S` (the game's memory, `port_ram`, and the N64's hardware registers after it) is assembled apart, and its
   `.bss` becomes `gram_bss`.
 - `game.o`, `ram.o`, the engine and the symbol table go into `libglover.a`. The one program, `glover`, links it

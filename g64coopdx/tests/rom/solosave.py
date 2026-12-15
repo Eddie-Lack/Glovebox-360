@@ -15,7 +15,7 @@ File 2 belongs to the player. CHOSIS is SINGLEPLAYER's option (settings.ini's [s
 above: it fills an empty file 2. A file 2 with the player's own game is kept with the option on and off, and with
 the option off an empty file 2 stays empty. Solo's other settings are its own too: a standalone weemitt's
 settings.ini full of cheats gives the game of a program with no settings, and the same cheats in solo's [solo]
-section change it.
+section change it. R in the game's pause menu opens the cheat list when solo's pause_cheats is on.
 
 Then the way in and out of solo: NEW GAME starts a new game in the first empty file, with the name the player types.
 B on the file select's bars goes back to the start screen, and so does QUIT GAME in the game's pause menu. Solo
@@ -52,6 +52,7 @@ ALL_LEVELS = 0x3FFFFFFF
 A = "8000:0:0"
 B = "4000:0:0"
 START = "1000:0:0"
+R = "10:0:0"
 DOWN = "0:0:-80"
 RIGHT = "0:80:0"
 NONE = "0:0:0"
@@ -491,6 +492,19 @@ def main():
         r.settings(None, "weemitt")
         check(hashes[1] == hashes[0], "weemitt's cheats don't reach solo (%s, %s)" % (hashes[0], hashes[1]))
         check(hashes[2] != hashes[0], "solo's own cheats change its game (%s, %s)" % (hashes[0], hashes[2]))
+
+        # 17. The pause menu's cheat list: R in CONTINUE's pause menu opens it with solo's pause_cheats on, and not
+        #     with it off.
+        for on in (1, 0):
+            r.settings("[solo]\nsolo_pause_cheats=%d\n" % on)
+            r.write(d10)
+            with open(last, "w") as f:
+                f.write("3\n")
+            log = r.single(["a", "w", "w", "w", "a"], {"G64_TEST_LEAVE": "1250"}, [NONE] * 8 + [START, NONE, R])
+            check("solo: file 3 is played" in log, "pause_cheats=%d: CONTINUE plays file 3" % on)
+            check(("the pause menu's cheat list opens" in log) == bool(on),
+                  "pause_cheats=%d: R in the pause menu %s the cheat list" % (on, "opens" if on else "doesn't open"))
+        r.settings(None)
         print("solosave: all checks passed")
     finally:
         for path, data in kept.items():

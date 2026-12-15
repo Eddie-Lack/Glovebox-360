@@ -174,6 +174,13 @@ void engine_trim_draw(Engine *e, int on) {
     trimDraw = on;
 }
 
+static int cheatMenu;
+
+void engine_cheat_menu(Engine *e, int on) {
+    (void)e;
+    cheatMenu = on;
+}
+
 #define DRAW0(name)            \
     void name(void);           \
     void __wrap_##name(void);  \
@@ -196,11 +203,13 @@ void engine_trim_draw(Engine *e, int on) {
     void *__wrap_##name params {   \
         return trimDraw && inDraw ? NULL : name args; \
     }
-/* weemitt's cheat list in the pause menu (R or Z) is not in the N64 game: the engine keeps it closed. */
-#define OFF0(name)                \
-    int __wrap_##name(void);      \
-    int __wrap_##name(void) {     \
-        return 0;                 \
+/* weemitt's cheat list in the pause menu (R or Z) is not in the N64 game: the engine keeps it closed, unless
+   engine_cheat_menu turned it on. */
+#define OFF0(name)                    \
+    int name(void);                   \
+    int __wrap_##name(void);          \
+    int __wrap_##name(void) {         \
+        return cheatMenu ? name() : 0; \
     }
 #include "hooks.def"
 #undef HOOK0

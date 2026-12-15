@@ -5058,6 +5058,16 @@ menu_again:
                 leaveToMenu = 1;
             }
         }
+        if (soloStart && !netplay_active()) {
+            /* The log tells when the pause menu's cheat list opens (tests/rom/solosave.py). */
+            extern int CheatMenuIsOpen(void);
+            static int cheatListShown = 0;
+            int shown = CheatMenuIsOpen() != 0;
+            if (shown && !cheatListShown) {
+                plog_printf("g64coopdx: solo: the pause menu's cheat list opens");
+            }
+            cheatListShown = shown;
+        }
         {
             /* A test: G64_TEST_HASH=N prints the hash of the game's memory at solo's game frame N (tests/rom/menu.py),
                as netplay.c does for an online game. */
