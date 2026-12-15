@@ -239,12 +239,16 @@ WARPS = (
 WARP_AREAS: dict[int, tuple[tuple[str, frozenset[int], bool], ...]] = {
     2: (("Secret Room", frozenset(range(0, 8)), False),),
     7: (("Pit", frozenset((*range(8, 12), *range(17, 30))), False),),
-    12: (("Lower Room", frozenset(range(4, 12)), False),),
+    12: (("Secret Room", frozenset(range(4, 12)), False),),
     22: (("End Side", frozenset((*range(4, 10), *range(30, 41), *range(45, 53))), True),),
     25: (("Far Side", frozenset(range(0, 10)), False),),
 }
 # Areas a player can get into from another without a warp: the level bit, from, to. Carnival 3's pit is a drop.
 WARP_WALKS = ((7, 0, 1),)
+# With L-cancelling (the speedrun community's name for mashing L while rolling on the ball, which goes very fast),
+# the main part reaches the secret rooms of Atlantis 3 and Pirates 3 without their warps. It needs the Roll move.
+TRICK_WALKS = ((2, 0, 1), (12, 0, 1))
+ROLL = "Roll"
 # Warps whose pad stands behind its level's in-level item. The areas they lead to need no item of their own.
 WARP_PAD_GATED = frozenset((8,))
 
@@ -267,13 +271,13 @@ def area_name(bit: int, area: int) -> str:
     return f"{level_name(bit // 5, bit % 5)}: {WARP_AREAS[bit][area - 1][0]}"
 
 
-def warps_reach_every_area(links) -> bool:
+def warps_reach_every_area(links, walks=WARP_WALKS) -> bool:
     """With warp w leading to the arrival point of warp links[w], can every area be reached from the main parts?"""
     reached = {(bit, 0) for bit, _pad, _arrival in WARPS}
     grew = True
     while grew:
         grew = False
-        edges = [((bit, a), (bit, b)) for bit, a, b in WARP_WALKS]
+        edges = [((bit, a), (bit, b)) for bit, a, b in walks]
         edges += [((WARPS[w][0], WARPS[w][1]), (WARPS[to][0], WARPS[to][2])) for w, to in enumerate(links)]
         for source, target in edges:
             if source in reached and target not in reached:

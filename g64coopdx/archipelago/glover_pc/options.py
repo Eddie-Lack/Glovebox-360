@@ -137,6 +137,12 @@ class WarpRandomizer(Choice):
     default = 0
 
 
+class LCancelling(Toggle):
+    """The logic may expect L-cancelling: mashing L while rolling on the ball, which goes very fast. With the Warp
+    Randomizer, it then counts on reaching the secret rooms of Atlantis 3 and Pirates 3 without their warps."""
+    display_name = "L-Cancelling"
+
+
 class TrapPercentage(Range):
     """The share of the filler items that are traps, in percent."""
     display_name = "Trap Percentage"
@@ -155,6 +161,7 @@ class GloverPCOptions(PerGameCommonOptions):
     entrance_randomizer: EntranceRandomizer
     shuffle_bosses_and_bonus: ShuffleBossesAndBonus
     warp_randomizer: WarpRandomizer
+    l_cancelling: LCancelling
     shuffle_jump: ShuffleJump
     shuffle_double_jump: ShuffleDoubleJump
     shuffle_cartwheel: ShuffleCartwheel

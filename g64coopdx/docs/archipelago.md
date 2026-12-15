@@ -555,9 +555,9 @@ default.
 | 3 | Carnival 2 | The pad under the water | Main part | Main part |
 | 4 | Carnival 3 | Up from the pit | Pit | Main part |
 | 5 | Pirates 3 | The short hop behind the Bowling door | Main part | Main part |
-| 6 | Pirates 3 | Up from the lower room, with the ball | Lower Room | Main part |
-| 7 | Pirates 3 | Down to the lower room | Main part | Lower Room |
-| 8 | Pirates 3 | Up from the lower room | Lower Room | Main part |
+| 6 | Pirates 3 | Up from the secret room, with the ball | Secret Room | Main part |
+| 7 | Pirates 3 | Down to the secret room | Main part | Secret Room |
+| 8 | Pirates 3 | Up from the secret room (the room's doorway) | Secret Room | Main part |
 | 9 | Fear 3 | The teleport door past the spikes | Main part | End Side |
 | 10 | Space 1 | Back from the far side | Far Side | Main part |
 | 11 | Space 1 | Out to the far side | Main part | Far Side |
@@ -579,6 +579,11 @@ pads, arrival points, garibs and ends, and from the earlier study of each level.
 The areas are in `WARP_AREAS` (data.py): each closed-off area, its garibs and whether it holds the level's end.
 Carnival 3's pit is entered by a drop. Fear 3's End Side holds the level's end, so Fear 3 Spikes guards the door's
 pad and not the end. The least sure entries are Carnival 2 and Space 3.
+
+**L-cancelling.** The speedrun community calls mashing L while rolling on the ball L-cancelling. It goes very fast,
+and from the main part it reaches the secret rooms of Atlantis 3 and Pirates 3 without their warps. Few players know
+it, so the logic counts on it only with the L-Cancelling option, off by default (`TRICK_WALKS` in data.py). It needs
+the Roll move, which is then progression.
 
 **The logic.** With the option on, each closed-off area is a region, and reaching it is an event. A warp is an
 entrance from its pad's area to the area of the arrival point it leads to. A pad in a level's main part needs what

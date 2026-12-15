@@ -47,6 +47,7 @@ class GloverPCWorld(World):
     portals: list[int]    # the world behind each hub portal
     entrances: list[int]  # the level bit behind each level bit's entrance
     warps: list[int]      # the warp whose arrival point each warp leads to
+    walks: tuple          # the ways between a level's areas without a warp
     moves: list[str]      # the moves that are items
     balls: list[str]      # the ball forms that are items
     shuffled: set[str]    # both
@@ -62,6 +63,7 @@ class GloverPCWorld(World):
             # Door keys and three of the moves the levels need leave too few checks for the items.
             raise OptionError(f"{self.player_name}: Door Keys and three or more of Fist Slam, Push, Throw, Bounce "
                               "and Slap need Garibsanity.")
+        self.walks = data.WARP_WALKS + (data.TRICK_WALKS if self.options.l_cancelling else ())
         self.warps = list(range(len(data.WARPS)))
         wr = self.options.warp_randomizer
         if wr:
@@ -75,7 +77,7 @@ class GloverPCWorld(World):
                         links[a], links[b] = b, a
                 else:
                     links = order
-                if data.warps_reach_every_area(links):
+                if data.warps_reach_every_area(links, self.walks):
                     self.warps = links
                     break
             else:
@@ -159,6 +161,9 @@ class GloverPCWorld(World):
             for bit, a, b in data.WARP_WALKS:
                 areas[bit, a].connect(areas[bit, b], f"{data.level_name(bit // 5, bit % 5)} Drop",
                                       self._rule(list(data.NEEDS[bit][0])))
+            for bit, a, b in (data.TRICK_WALKS if self.options.l_cancelling else ()):
+                areas[bit, a].connect(areas[bit, b], f"{data.level_name(bit // 5, bit % 5)} L-Cancel",
+                                      self._rule([data.ROLL]))
             for warp, to in enumerate(self.warps):
                 bit, pad, _arrival = data.WARPS[warp]
                 target = areas[data.WARPS[to][0], data.WARPS[to][2]]
@@ -305,6 +310,9 @@ class GloverPCWorld(World):
             return ItemClassification.filler
         if name in data.TRAPS:
             return ItemClassification.trap
+        # With L-cancelling and linked warps, Roll opens two secret rooms.
+        if name == data.ROLL and self.options.l_cancelling and self.options.warp_randomizer:
+            return ItemClassification.progression
         if name == data.LOCATE_SPELL or name in data.UNNEEDED:
             return ItemClassification.useful
         return ItemClassification.progression

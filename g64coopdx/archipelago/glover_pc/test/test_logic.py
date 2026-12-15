@@ -367,6 +367,11 @@ class TestWarpLinks(unittest.TestCase):
         links[0], links[1] = 1, 0  # the walkway's pad arrives on the walkway; the room's pad arrives in the room
         self.assertFalse(data.warps_reach_every_area(links))
 
+    def test_l_cancelling_opens_the_secret_rooms(self) -> None:
+        links = list(range(12))
+        links[0], links[1] = 1, 0
+        self.assertTrue(data.warps_reach_every_area(links, data.WARP_WALKS + data.TRICK_WALKS))
+
     def test_another_levels_warp_opens_the_secret_room(self) -> None:
         links = list(range(12))
         links[0], links[11] = 11, 0  # Space 3's warp arrives in Atlantis 3's secret room
@@ -409,3 +414,26 @@ class TestWarpsOff(GloverPCTestBase):
 class TestWarpsWithEverything(GloverPCTestBase):
     options = {**ALL_BUT_JUMP, "warp_randomizer": "decoupled", "entrance_randomizer": "levels_across_worlds",
                "shuffle_bosses_and_bonus": True}
+
+
+class TestLCancelling(GloverPCTestBase):
+    options = {"warp_randomizer": "decoupled", "l_cancelling": True, "shuffle_roll": True}
+
+    def test_roll_is_progression(self) -> None:
+        self.assertTrue(self.multiworld.worlds[self.player].create_item("Roll").advancement)
+
+    def test_the_secret_room_has_a_way_in_with_roll(self) -> None:
+        entrance = self.multiworld.get_entrance("Atlantis 3 L-Cancel", self.player)
+        self.assertEqual(entrance.connected_region.name, "Atlantis 3: Secret Room")
+        self.assertFalse(entrance.access_rule(self.multiworld.state))
+        self.collect_by_name("Roll")
+        self.assertTrue(entrance.access_rule(self.multiworld.state))
+
+
+class TestLCancellingOff(GloverPCTestBase):
+    options = {"warp_randomizer": "decoupled", "shuffle_roll": True}
+
+    def test_no_trick_entrance(self) -> None:
+        names = {e.name for e in self.multiworld.get_entrances(self.player)}
+        self.assertNotIn("Atlantis 3 L-Cancel", names)
+        self.assertFalse(self.multiworld.worlds[self.player].create_item("Roll").advancement)
