@@ -3436,9 +3436,10 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
        the last, at the pane's right side, as the start screen's lists have. */
     if (more & 3) {
         f32 first = (f32)(110 - height / 2 + 54);
-        paneArrows.x = (f32)(160 + width / 2 - 12);
-        paneArrows.upY = first - 19.0f;
-        paneArrows.downY = first + 20.0f * (f32)(count - 1) + 5.0f;
+        /* At the pane's right edge, between the rows' lines: clear of a value and of its marks. */
+        paneArrows.x = (f32)(160 + width / 2 - 8);
+        paneArrows.upY = first - 22.0f;
+        paneArrows.downY = first + 20.0f * (f32)(count - 1) + 8.0f;
         paneArrows.more = more & 3;
         paneArrows.alpha = alpha;
     }

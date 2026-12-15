@@ -652,6 +652,7 @@ def settings(args, work, display):
         ok &= check(wait_more("the pause menu shows Player", 1), "a click on Player opens it")
         # Down to NAME TAGS, then a click on its value's right half.
         ok &= check(press_until("Down", "NAME TAGS YES"), "Down reaches NAME TAGS")
+        screen_shot(display, "player", win)
         # The list is Back, NAME, SENSITIVITY, FREE CAMERA, INVERT Y, NAME TAGS and SCOREBUG. At NAME TAGS (row 5 of 7)
         # the pane shows rows 2 to 6: NAME TAGS is its fourth row.
         shown = 3
