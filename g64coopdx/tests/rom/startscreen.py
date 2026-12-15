@@ -173,6 +173,10 @@ def round_one(args, work, display):
                     "the joiner's wait page says that it waits for the host")
         ok &= check(host.wait_for(r"start screen note: 2 OF 3 PLAYERS ARE IN", 30) is not None,
                     "the host's wait page counts the joiner")
+        ok &= check(host.wait_for(r"start screen players: [^,\n]+, PLAYER 2\n", 30) is not None,
+                    "the host's PLAYERS panel lists the joiner with no name as PLAYER 2")
+        ok &= check(joiner.wait_for(r"start screen players: PLAYER 2\n", 30) is not None,
+                    "the joiner with no name sees itself as PLAYER 2")
         ok &= check(joiner.wait_for(r"the game starts|player 2 of", 60, "log") is not None, "the game starts")
         focused = joiner.wait_for(r"menu test: the chat's line has the keyboard", 60, "log")
         ok &= check(focused is not None, "the joiner's chat line gets the keyboard")

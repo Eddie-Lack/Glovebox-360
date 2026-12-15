@@ -579,17 +579,26 @@ int netplay_wait_roster(const char **names, int max) {
     int p, n = 0;
     if (!session || cstate != C_SESSION || !chost) {
         if (max > 0 && session) {
-            names[n++] = myName;
+            /* A joiner with no name yet is "Player N" once the host has given it a place. */
+            if (myName[0] || g64_session_me(session) < 1)
+                snprintf(kept[0], sizeof kept[0], "%s", myName);
+            else
+                snprintf(kept[0], sizeof kept[0], "PLAYER %d", g64_session_me(session) + 1);
+            names[n++] = kept[0];
         }
         return n;
     }
     for (p = 0; p < cwanted && p < G64_SESSION_MAX_PLAYERS && n < max; p++) {
         const char *name = p == 0 ? myName : g64_session_name(session, p);
-        if (name && name[0]) {
+        if (!g64_session_member(session, p))
+            continue;
+        /* A player with no name yet is "Player N", as in the game. */
+        if (name && name[0])
             snprintf(kept[n], sizeof kept[0], "%s", name);
-            names[n] = kept[n];
-            n++;
-        }
+        else
+            snprintf(kept[n], sizeof kept[0], "PLAYER %d", p + 1);
+        names[n] = kept[n];
+        n++;
     }
     return n;
 }
