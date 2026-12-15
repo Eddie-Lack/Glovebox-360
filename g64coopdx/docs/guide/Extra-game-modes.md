@@ -193,6 +193,7 @@ Ground you stand on for 2 seconds hurts your glove. Keep moving.
 - `Hot!` shows 1 second before it hurts
 - After a hurt, 2 more seconds on the same ground hurt again
 - In the air nothing hurts
+- Back from a death, you have 3 seconds before the ground counts
 
 The worlds' three levels have a hot floor. Hubs, bosses and bonus levels play as usual.
 

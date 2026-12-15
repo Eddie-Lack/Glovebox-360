@@ -667,6 +667,7 @@ The floor is lava. Ground you stand on for 2 seconds hurts your glove. Keep movi
 - **Hot!** shows 1 second before the ground hurts.
 - After a hurt, 2 more seconds on the same ground hurt again.
 - In the air nothing hurts.
+- When your glove is back from a death, the ground doesn't count for 3 seconds.
 - The worlds' three levels have a hot floor. Hubs, bosses and bonus levels play as usual.
 
 ### Shrinking World

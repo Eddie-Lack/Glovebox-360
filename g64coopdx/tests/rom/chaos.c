@@ -6,7 +6,8 @@
  * variables that the test reads, and move or kill a glove where a rule must act. Every machine runs the same lines.
  *   - Lava Waves, Atlantis 1: the lava rises and falls in waves; a glove put under it dies within a frame or two. The
  *     screen shows how far below the glove the lava is.
- *   - Hot Floor, Atlantis 1: player 1 stands still and is hurt again and again, with "Hot!" before each hurt.
+ *   - Hot Floor, Atlantis 1: player 1 stands still and is hurt again and again, with "Hot!" before each hurt. Back
+ *     from a death, the glove has its grace time before the next hurt.
  *     Player 0 is moved now and then and is never hurt.
  *   - Shrinking World, Atlantis 1: after a minute every machine starts the level again at 90/90/90, and the glove's
  *     start is nine tenths as far from the middle. Then player 1 dies three times and is out: player 0 wins. The new
@@ -321,15 +322,25 @@ static void lava_waves(Engine *e, const void *boot) {
 /* ---- Hot Floor */
 
 static const char hotExtra[] =
-    "\ntestHurt0, testHurt1, testHot1, testGround1 = 0, 0, 0, 0\n"
+    "\ntestHurt0, testHurt1, testHot1, testGround1, testBacks1, testEarly1 = 0, 0, 0, 0, 0, 0\n"
+    "local testDied1, testBack1\n"
+    "local testDeath = on_death\n"
+    "function on_death(p) if p == 1 then testDied1 = true end; testDeath(p) end\n"
     "local testHurt = game.hurt\n"
-    "game.hurt = function(p) if p == 0 then testHurt0 = testHurt0 + 1 else testHurt1 = testHurt1 + 1 end; testHurt(p) end\n"
+    "game.hurt = function(p)\n"
+    "  if p == 0 then testHurt0 = testHurt0 + 1 else testHurt1 = testHurt1 + 1 end\n"
+    "  if p == 1 and testBack1 and game.frame() - testBack1 < GRACE + hold() - 1 then testEarly1 = testEarly1 + 1 end\n"
+    "  testHurt(p)\n"
+    "end\n"
     "local testShow = game.show\n"
     "game.show = function(p, t, f) if p == 1 and t == 'Hot!' then testHot1 = testHot1 + 1 end; testShow(p, t, f) end\n"
     "local testFrame = on_frame\n"
     "function on_frame()\n"
     "  testFrame()\n"
     "  if game.on_ground(1) then testGround1 = testGround1 + 1 end\n"
+    "  if testDied1 and game.has_player(1) and not game.dying(1) then\n"
+    "    testDied1, testBack1, testBacks1 = nil, game.frame(), testBacks1 + 1\n"
+    "  end\n"
     "  local f = game.frame()\n"
     "  if f >= 60 and f % 25 == 0 and game.has_player(0) and not game.dying(0) then\n"
     "    local x, y, z = game.pos(0)\n"
@@ -344,15 +355,15 @@ static void hot_floor(Engine *e, const void *boot) {
     still = 1;
     if (!start(e, boot, ATLANTIS1, "packs-extra/hot-floor/script.lua", NULL, hotExtra))
         return;
-    run_to(700);
+    run_to(1100);
     in_game(0);
     snprintf(text, sizeof text,
-             "Hot Floor: player 1 stands still: %.0f hurts, %.0f warnings, %.0f frames on the ground; player 0 is "
-             "moved and has %.0f hurts",
+             "Hot Floor: player 1 stands still: %.0f hurts, %.0f warnings, %.0f frames on the ground, %.0f times back "
+             "from a death, %.0f hurts in the grace after it; player 0 is moved and has %.0f hurts",
              G64LuaGlobal("testHurt1"), G64LuaGlobal("testHot1"), G64LuaGlobal("testGround1"),
-             G64LuaGlobal("testHurt0"));
+             G64LuaGlobal("testBacks1"), G64LuaGlobal("testEarly1"), G64LuaGlobal("testHurt0"));
     check(G64LuaGlobal("testHurt1") >= 3 && G64LuaGlobal("testHot1") >= G64LuaGlobal("testHurt1") &&
-              G64LuaGlobal("testHurt0") == 0,
+              G64LuaGlobal("testBacks1") >= 1 && G64LuaGlobal("testEarly1") == 0 && G64LuaGlobal("testHurt0") == 0,
           text);
     clean("Hot Floor in Atlantis 1");
     stop(e, rom, romSize);
