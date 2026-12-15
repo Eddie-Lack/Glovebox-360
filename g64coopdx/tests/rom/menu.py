@@ -23,9 +23,10 @@
    edited.
 5. SINGLEPLAYER's tools: LEVEL SELECT and CHEATS with CHOSIS (the CHOSIS option on), and LOAD PACK with the sample pack. Each plays alone
    with no input delay and leaves at a frame. LOAD PACK on Clones, a pack of a script alone, opens its levels; B goes
-   back, and the level picked is where it plays. LEVEL SELECT offers no cheats; CHEATS opens the Cheats window and lets
-   the player use it. After LEVEL SELECT, a game hosted alone gives the same hash at frame 300 as in a program that
-   played none.
+   back, and the level picked is where it plays. LEVEL SELECT and LOAD PACK offer the cheats, all off; CHEATS opens
+   the Cheats window and lets the player use it. In NEW GAME's solo, the Esc menu's Game, Cheats (clicked with
+   xdotool) opens solo's Cheats window with every cheat off. After LEVEL SELECT, a game hosted alone gives the same
+   hash at frame 300 as in a program that played none.
 6. A start that fails (G64_TEST_NO_START) goes back to the menu with the reason, and the next start plays.
 7. MODS: a pack's page with its facts. CHECK passes on the sample pack and fails on a pack whose level file is
    broken, and the result shows on the pack's row. DELETE is gray on the sample pack. DELETE asks, then removes a
@@ -127,6 +128,13 @@ def walk(args, work, display, shots):
                 name = page.lower().replace(" ", "-")
                 ok &= check(snap(shots, one.proc.pid, display, "menu-" + name, 6.0 if page == "MAIN" else 1.0),
                             "a picture of %s" % page)
+        # SINGLEPLAYER's seven rows: an arrow below at first, and an arrow above once OPTIONS, the last row, shows.
+        # The arrows' line comes just before the page's.
+        text = one.text()
+        a = text.find("start screen scroll: up 0 down 1\nstart screen page: SINGLEPLAYER\n")
+        b = text.find("start screen page: OPTIONS\n", a) if a >= 0 else -1
+        ok &= check(a >= 0 and 0 <= text.find("start screen scroll: up 1 down 0\n", a, b) < b,
+                    "SINGLEPLAYER shows the arrow below, then the arrow above at its last row")
         # The last page's level is built after its heading shows.
         end = time.time() + 30
         while True:
@@ -411,8 +419,9 @@ SINGLE = ["a"] + WAIT
 
 def single(args, work, display, shots):
     """SINGLEPLAYER's LEVEL SELECT, CHEATS and LOAD PACK: each plays alone with no input delay and leaves at a frame.
-    LEVEL SELECT offers no cheats; CHEATS opens the Cheats window, and the host may use it. Then a game hosted alone
-    after LEVEL SELECT gives the hash of a program that never played one."""
+    LEVEL SELECT and LOAD PACK offer the cheats, all off; CHEATS opens the Cheats window, and the host may use it.
+    Solo's Game, Cheats opens solo's Cheats window. Then a game hosted alone after LEVEL SELECT gives the hash of a
+    program that never played one."""
     ok = True
     # LEVEL SELECT, CHOSIS, the eleventh row: Atlantis 1 (level 10).
     keys = SINGLE + ["down", "a"] + WAIT + ["a"] + WAIT + ["down"] * 10 + WAIT + ["a"]
@@ -434,8 +443,9 @@ def single(args, work, display, shots):
                     "LEVEL SELECT starts CHOSIS alone at Atlantis 1 with no input delay (%s)" % (m and m.group(0)))
         ok &= check(m is not None and "level editor" not in m.group(0), "it is no level editor")
         snap(shots, one.proc.pid, display, "single-level-select-game", 6)
-        c = one.wait_for(r"cheats: on [0-9a-f]+ held [0-9a-f]+ everyone \d allowed (\d)", 30, "log")
-        ok &= check(c is not None and c.group(1) == "0", "LEVEL SELECT offers no cheats")
+        c = one.wait_for(r"cheats: on ([0-9a-f]+) held [0-9a-f]+ everyone \d allowed (\d)", 30, "log")
+        ok &= check(c is not None and c.group(2) == "1", "LEVEL SELECT offers the cheats")
+        ok &= check(c is not None and int(c.group(1), 16) == 0, "LEVEL SELECT starts with every cheat off")
         ok &= check(one.wait_for(r"back to the start screen", 120) is not None, "LEVEL SELECT goes back to the menu")
     finally:
         one.stop()
@@ -459,11 +469,40 @@ def single(args, work, display, shots):
         ok &= check(two.wait_for(r"back to the start screen", 120) is not None, "CHEATS goes back to the menu")
     finally:
         two.stop()
+    # NEW GAME (solo): the Esc menu's Game, Cheats opens solo's Cheats window, with every cheat off.
+    keys = SINGLE + ["a"]
+    five = Program(args, work, "solocheats", display,
+                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "6000",
+                    "G64_TEST_MENU_LOG": "1", "G64_TEST_HASH": "300", "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    try:
+        ok &= check(five.wait_for(r"test hash: solo frame", 120) is not None, "NEW GAME starts solo")
+        time.sleep(1)
+        xkey(display, five.proc.pid, "Escape")
+        for what in ("solo's Game menu", "solo's Cheats item"):
+            at = five.wait_for(r"menu test: %s at (\d+) (\d+)" % re.escape(what), 30, "log") or \
+                five.wait_for(r"menu test: %s at (\d+) (\d+)" % re.escape(what), 5)
+            ok &= check(at is not None, "solo's Esc menu shows %s" % what[7:])
+            if at is None:
+                break
+            move_to(display, five.proc.pid, int(at.group(1)), int(at.group(2)))
+            time.sleep(0.3)
+            xmouse(display, five.proc.pid, "click", "1")
+        w = five.wait_for(r"menu test: the Cheats window, cheat bits ([0-9a-f]+), level cheats gray: (\d)", 30, "log") or \
+            five.wait_for(r"menu test: the Cheats window, cheat bits ([0-9a-f]+), level cheats gray: (\d)", 5)
+        ok &= check(w is not None and int(w.group(1), 16) == 0 and w.group(2) == "0",
+                    "solo's Game, Cheats opens the Cheats window, with every cheat off (%s)" % (w and w.group(0)))
+        snap(shots, five.proc.pid, display, "solo-cheats", 1)
+        ok &= check("back to the start screen" not in five.text(), "solo still plays")
+        if w is None:
+            print(five.text()[-2500:])
+            print(five.log()[-2500:])
+    finally:
+        five.stop()
     # LOAD PACK: the sample pack, at its level.
     keys = SINGLE + ["down", "down", "down", "a"] + WAIT + ["a"]
     three = Program(args, work, "loadpack", display,
                     {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
-                     "WEEMITT_WINDOW_SIZE": "960x720"}, ["--pack", "packs/garib-island"])
+                     "G64_TEST_CHEATS": "1000000", "WEEMITT_WINDOW_SIZE": "960x720"}, ["--pack", "packs/garib-island"])
     try:
         m = three.wait_for(r"start screen page: LOAD PACK\n", 90)
         ok &= check(m is not None, "the menu shows LOAD PACK")
@@ -472,6 +511,9 @@ def single(args, work, display, shots):
         ok &= check(m is not None and m.group(1) == "10" and m.group(2) == "0" and
                     m.group(3).strip() == ", singleplayer: level pack",
                     "LOAD PACK plays the pack alone at its level (%s)" % (m and m.group(0)))
+        c = three.wait_for(r"cheats: on ([0-9a-f]+) held [0-9a-f]+ everyone \d allowed (\d)", 30, "log")
+        ok &= check(c is not None and c.group(2) == "1" and int(c.group(1), 16) == 0,
+                    "LOAD PACK offers the cheats, all off")
         snap(shots, three.proc.pid, display, "single-load-pack-game", 5)
         ok &= check(three.wait_for(r"back to the start screen", 120) is not None, "LOAD PACK goes back to the menu")
     finally:

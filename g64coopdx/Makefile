@@ -920,6 +920,16 @@ build/tests/vrview_test.exe: tests/net/vrview_test.c src/client/vrview.c src/cli
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/vrview_test.c src/client/vrview.c src/client/firstperson.c \
 	    src/client/vrinput.c -lm
 
+# The renderer's blend of 3D sprites between two game frames, without the game (tests/net/interp_test.c).
+INTERP_SRC := weemitt/src/gfx/gfx_interp.c weemitt/src/gfx/gfx_internal.h
+build/tests/interp_test: tests/net/interp_test.c $(INTERP_SRC)
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -I weemitt/src/gfx -o $@ tests/net/interp_test.c weemitt/src/gfx/gfx_interp.c -lm
+
+build/tests/interp_test.exe: tests/net/interp_test.c $(INTERP_SRC)
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -I weemitt/src/gfx -o $@ tests/net/interp_test.c weemitt/src/gfx/gfx_interp.c -lm
+
 # The Forge's messages, host side and history, and its edit camera, without the game (tests/net/forge_test.c,
 # tests/net/editcam_test.c).
 build/tests/forge_test: tests/net/forge_test.c src/client/forge.c src/client/forge.h
@@ -1182,7 +1192,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
         build/tests/packsend_test build/tests/mouselook_test build/tests/freecam_test build/tests/forge_test \
         build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/packdir_test \
-        build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test
+        build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test \
+        build/tests/interp_test
 	@mkdir -p build/tests/pack-linux
 	build/tests/packopts_test packs/*/script.lua packs-extra/*/script.lua > build/tests/packopts_test.out \
 	    || { cat build/tests/packopts_test.out; exit 1; }
@@ -1227,6 +1238,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/firstperson_test.out
 	build/tests/vrview_test > build/tests/vrview_test.out || { cat build/tests/vrview_test.out; exit 1; }
 	tail -1 build/tests/vrview_test.out
+	build/tests/interp_test > build/tests/interp_test.out || { cat build/tests/interp_test.out; exit 1; }
+	tail -1 build/tests/interp_test.out
 	build/tests/forge_test > build/tests/forge_test.out || { cat build/tests/forge_test.out; exit 1; }
 	tail -1 build/tests/forge_test.out
 	build/tests/editcam_test > build/tests/editcam_test.out || { cat build/tests/editcam_test.out; exit 1; }
@@ -1242,6 +1255,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/mouselook_test.exe build/tests/freecam_test.exe build/tests/forge_test.exe \
               build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/packdir_test.exe \
               build/tests/firstperson_test.exe build/tests/vrview_test.exe build/tests/packopts_test.exe \
+              build/tests/interp_test.exe \
               build/tests/crowdsound_test.exe test-c
 	@mkdir -p build/tests/pack-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mouselook_test.exe | tr -d '\r' \
@@ -1264,6 +1278,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/vrview_test-windows.out
 	tail -1 build/tests/vrview_test-windows.out
 	cmp build/tests/vrview_test.out build/tests/vrview_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/interp_test.exe | tr -d '\r' \
+	    > build/tests/interp_test-windows.out
+	tail -1 build/tests/interp_test-windows.out
+	cmp build/tests/interp_test.out build/tests/interp_test-windows.out
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/forge_test.exe | tr -d '\r' \
 	    > build/tests/forge_test-windows.out
 	tail -1 build/tests/forge_test-windows.out

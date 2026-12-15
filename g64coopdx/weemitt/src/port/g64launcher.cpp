@@ -2033,6 +2033,22 @@ static int build_once(launcher *L, int adjust) {
             break;
     }
     builtPage = L->page;
+    /* Rows above or below the window show as arrows at the bars' left. JOIN GAME scrolls its open games alone. */
+    {
+        int up = rowFirst > 0, down = rowAll > rowFirst + rowCount;
+        static int said = -1;
+        if (L->page == PAGE_JOIN) {
+            up = L->roomTop > 0;
+            down = L->roomTop + (rowCount > 2 ? rowCount - 2 : 0) < netplay_rooms_count();
+        }
+        G64TitleScroll(up, down);
+        /* A test: G64_LAUNCHER_LOG=1 prints the arrows when they or the page change. */
+        if (getenv("G64_LAUNCHER_LOG") && said != (up | down << 1 | L->page << 2)) {
+            said = up | down << 1 | L->page << 2;
+            printf("start screen scroll: up %d down %d\n", up, down);
+            fflush(stdout);
+        }
+    }
 
     /* The window stays inside the page. The row that selectWhat asks for comes into it when it's outside. */
     if (adjust) {
@@ -2779,7 +2795,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             /* While the Esc menu is open, the start screen takes no buttons. B closes the menu: a window that a
                setting's bar opened has no other way to close from the controller. */
             if (menu_is_open()) {
-                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding()) {
+                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding_pad()) {
                     menu_close_windows();
                     menu_set_open(0);
                     if (getenv("G64_LAUNCHER_LOG")) {
@@ -2789,7 +2805,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 }
                 held = 0;
             }
-            rebinding = menu_rebinding();
+            rebinding = menu_rebinding_pad();
             int dir = held & (G64_PAD_UP | G64_PAD_DOWN | G64_PAD_LEFT | G64_PAD_RIGHT);
             int now = held & ~padHeld;
             /* A held left or right on a row of typed text speeds up after a second: a port's digits are far from

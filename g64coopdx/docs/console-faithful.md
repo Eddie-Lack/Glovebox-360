@@ -67,6 +67,9 @@ sound buffering, the measured video rate, and the console's load times and save 
 Every other behavior is an option, off by default. Options that change the logic (Easy ball, the cheats, Ballworld,
 the camera's follow speed, the latch) will later show a "MODIFIED" mark on the HUD and the pause screen.
 
+Solo's Cheats window (Esc, **Game**, **Cheats**) changes the same `[solo]` cheats as **OPTIONS**, at once. Each one
+stays off until the player turns it on. Opening the window changes nothing.
+
 ## Milestones
 
 | # | Milestone | Content | Checks | Status |

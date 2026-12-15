@@ -11,6 +11,10 @@ The start screen is a menu in the game's own bars and letters
 
 The screen shows up to five bars. A page with more scrolls as you move.
 
+A yellow arrow at the left of the bars shows that there are more bars above or below. `JOIN GAME`'s list of games has them too
+
+The `Esc` menu's windows fit in the program's window. A window that holds more scrolls, with a yellow arrow at its right edge where there's more
+
 Past the first or the last bar, the choice goes round to the other end
 
 ## The pages

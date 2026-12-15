@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "backends/imgui_impl_opengl3.h"
 #include "backends/imgui_impl_sdl2.h"
 extern "C" {
@@ -25,6 +26,9 @@ extern "C" {
 #include "../../../src/archipelago/apclient.h"
 #include "../game/g64models.h"
 #include "../game/g64title.h"
+#ifdef PORT_STUDIO
+extern "C" int G64ApOn(void); /* weemitt/src/game/g64ap.h: 1 during an Archipelago run */
+#endif
 #endif
 #endif
 
@@ -124,7 +128,51 @@ static bool keys_held_back() {
     return kept > 0;
 }
 
+/* g64coopdx: a window or a list that scrolls shows a small arrow at its top right while more lies above, and one at
+   its bottom right while more lies below. Call it in the window, the child, the combo's list or the list box, before
+   its End. */
+static void scroll_arrow(ImDrawList *dl, float x, float tip, float dir) {
+    float w = ImGui::GetFontSize() * 0.45f, h = ImGui::GetFontSize() * 0.4f;
+    ImVec2 a(x, tip), b(x - w, tip - dir * h), c(x + w, tip - dir * h);
+    dl->AddTriangleFilled(ImVec2(a.x, a.y + dir * 1.5f), ImVec2(b.x - 1.5f, b.y - dir * 1.0f),
+                          ImVec2(c.x + 1.5f, c.y - dir * 1.0f), IM_COL32(0, 0, 0, 200));
+    dl->AddTriangleFilled(a, b, c, IM_COL32(255, 255, 96, 255));
+}
+
+static void scroll_marks() {
+    float at = ImGui::GetScrollY(), max = ImGui::GetScrollMaxY();
+    if (max < 1.0f) {
+        return;
+    }
+    ImGuiWindow *w = ImGui::GetCurrentWindow();
+    ImRect r = w->InnerRect;
+    float x = r.Max.x - ImGui::GetFontSize() * 0.7f;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(w->Rect().Min, w->Rect().Max, false);
+    if (at > 0.5f) {
+        scroll_arrow(dl, x, r.Min.y + 3.0f, -1.0f);
+    }
+    if (at < max - 0.5f) {
+        scroll_arrow(dl, x, r.Max.y - 3.0f, 1.0f);
+    }
+    dl->PopClipRect();
+}
+
+/* g64coopdx: a window that sizes itself to its contents stays no taller than the picture below the menu's bar. Its
+   contents then scroll, and scroll_marks shows the arrows. */
+static void fit_next_window() {
+    float room = ImGui::GetIO().DisplaySize.y - ImGui::GetFrameHeight() - 4.0f;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, room > 120.0f ? room : 120.0f));
+}
+
+/* g64coopdx: the menu's windows came from a controller's menu: the pause menu's Settings or the start screen's bars
+   (menu_open_window). A menu that closes forgets it. */
+static bool padOpened;
+
 void set_open(bool open) {
+    if (!open) {
+        padOpened = false;
+    }
     /* A test: G64_TEST_MENU_LOG=1 says in the log when the menu opens and closes (tests/rom/startscreen.py). */
     if (open != menuOpen && getenv("G64_TEST_MENU_LOG")) {
         plog_printf("menu test: the menu is %s", open ? "open" : "closed");
@@ -372,6 +420,7 @@ void image_options() {
                 ImGui::EndDisabled();
             }
         }
+        scroll_marks();
         ImGui::EndCombo();
     }
     if (ImGui::IsItemHovered()) {
@@ -403,6 +452,7 @@ void image_options() {
 }
 
 void graphics_window() {
+    fit_next_window();
     if (!ImGui::Begin("Graphics", &win.graphics, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -464,10 +514,12 @@ void graphics_window() {
     }
     ImGui::SeparatorText("Image");
     image_options();
+    scroll_marks();
     ImGui::End();
 }
 
 void audio_window() {
+    fit_next_window();
     if (!ImGui::Begin("Audio", &win.audio, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -514,6 +566,7 @@ void audio_window() {
                     port_set_menu_music(i + 1);
                 }
             }
+            scroll_marks();
             ImGui::EndCombo();
         }
     }
@@ -526,6 +579,7 @@ void audio_window() {
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("The game keeps running. Only the sound is silent while another window is active.");
     }
+    scroll_marks();
     ImGui::End();
 }
 
@@ -540,6 +594,19 @@ void key_button(int input, int slot) {
         rebindInput = input;
         rebindSlot = slot;
         rebindPad = false;
+        if (getenv("G64_TEST_MENU_LOG")) {
+            plog_printf("menu test: waiting for a key");
+        }
+    }
+    /* A test: G64_TEST_MENU_LOG=1 says where the first key's button is, once, and when a wait for a key starts
+       (tests/rom/pause_window.py). */
+    if (input == 0 && slot == 0 && getenv("G64_TEST_MENU_LOG")) {
+        static bool told;
+        ImVec2 at = ImGui::GetItemRectMin(), size = ImGui::GetItemRectSize();
+        if (!told) {
+            told = true;
+            plog_printf("menu test: key button at %d %d", (int)(at.x + size.x / 2), (int)(at.y + size.y / 2));
+        }
     }
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Click, then press a key. Escape cancels. Right-click clears the key.");
@@ -663,6 +730,7 @@ static bool controls_in_pause_menu() {
 }
 
 void controls_window() {
+    fit_next_window();
     if (!ImGui::Begin("Controls", &win.controls, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -737,10 +805,12 @@ void controls_window() {
         }
         ImGui::EndTabBar();
     }
+    scroll_marks();
     ImGui::End();
 }
 
 void enhancements_window() {
+    fit_next_window();
     if (!ImGui::Begin("Enhancements", &win.enhancements, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -798,16 +868,20 @@ void enhancements_window() {
         ImGui::SetTooltip("At start-up, skips the logo scene and the fly-through and goes to the title menu,\n"
                           "as a press of Start would. It acts on the next start. The Space demo has neither scene.");
     }
+    scroll_marks();
     ImGui::End();
 }
 
 /* One cheat option: the box shows the game's cheat bits as they are now, so a change in the pause menu shows here.
    A click turns the cheats on or off at once and keeps them on in later levels. locked holds the box on. */
-void cheat_box(const char *label, int firstBit, int bits, int *setting, const char *tip, bool locked = false) {
+void cheat_box(const char *label, int firstBit, int bits, int *setting, const char *tip, bool locked = false,
+               bool gray = false) {
     unsigned long now = (unsigned long)port_get_cheat_bits();
     unsigned long mask = (unsigned long)bits << firstBit;
     bool on = locked || (now & mask) == mask;
 
+    /* gray: the box shows the cheat as it is, and can't change it. */
+    locked = locked || gray;
     if (locked) {
         ImGui::BeginDisabled();
     }
@@ -823,7 +897,8 @@ void cheat_box(const char *label, int firstBit, int bits, int *setting, const ch
     if (locked) {
         ImGui::EndDisabled();
     }
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+    /* g64coopdx: labels only, no tooltips (menu_tools_hidden is 1 in its program). */
+    if (!menu_tools_hidden() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::SetTooltip("%s", tip);
     }
 }
@@ -1267,6 +1342,7 @@ void studio_states_window() {
                 selected = i;
             }
         }
+        scroll_marks();
         ImGui::EndListBox();
     }
     if (selected < 0) {
@@ -1297,6 +1373,7 @@ void studio_states_window() {
                 routeSelected = i;
             }
         }
+        scroll_marks();
         ImGui::EndListBox();
     }
     ImGui::BeginDisabled(routeSelected < 0);
@@ -1317,22 +1394,61 @@ void studio_states_window() {
 #endif
 
 
+/* A test: G64_TEST_MENU_LOG=1 says where the last item is, in the window's pixels, once (tests/rom/menu.py). */
+static void test_item_place(const char *what) {
+    static char said[8][48];
+    if (!getenv("G64_TEST_MENU_LOG") || !ImGui::IsItemVisible()) {
+        return;
+    }
+    for (int i = 0; i < 8; i++) {
+        if (strcmp(said[i], what) == 0) {
+            return;
+        }
+        if (!said[i][0]) {
+            snprintf(said[i], sizeof said[i], "%s", what);
+            ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            plog_printf("menu test: %s at %d %d", what, (int)((a.x + b.x) / 2), (int)((a.y + b.y) / 2));
+            return;
+        }
+    }
+}
+
 void cheats_window() {
+    fit_next_window();
     if (!ImGui::Begin("Cheats", &win.cheats, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
     }
     place_window("Cheats", ImVec2(20, 410));
     bool demo = port_space_demo() != 0;
+    /* g64coopdx: no hint line and no tooltips in its program. In an Archipelago run only the lives and the health
+       change: the other cheats would open what the run's items open (docs/archipelago.md, "Cheats"). */
+    bool hints = !menu_tools_hidden();
+    bool ap = false;
+#ifdef PORT_STUDIO
+    ap = G64ApOn() != 0;
+#endif
 
-    ImGui::TextUnformatted("These use the game's own cheats.");
+    if (hints) {
+        ImGui::TextUnformatted("These use the game's own cheats.");
+    }
+    if (ImGui::IsWindowAppearing() && getenv("G64_TEST_MENU_LOG")) {
+        plog_printf("menu test: the Cheats window, cheat bits %08lx, level cheats gray: %d",
+                    (unsigned long)port_get_cheat_bits(), ap ? 1 : 0);
+    }
     bool pauseList = cfg->pauseCheats != 0;
+    if (ap) {
+        ImGui::BeginDisabled();
+    }
     if (ImGui::Checkbox("Cheat list in the pause menu (R or Z)", &pauseList)) {
         cfg->pauseCheats = pauseList;
         port_set_pause_cheats(pauseList);
         settingsDirty = true;
     }
-    if (ImGui::IsItemHovered()) {
+    if (ap) {
+        ImGui::EndDisabled();
+    }
+    if (hints && ImGui::IsItemHovered()) {
         ImGui::SetTooltip("In the game's pause menu, R or Z opens a list of all the cheats to switch with A.\n"
                           "Off: R and Z do nothing there, as in the original game.");
     }
@@ -1343,15 +1459,15 @@ void cheats_window() {
               "The game's INFINITE ENERGY cheat: hits do not take hearts. Falls, drowning and crushing still kill.");
     cheat_box("Unlock all levels", 24, 3, &cfg->unlockAll,
               "The game's OPEN PORTALS and OPEN LEVELS cheats: every portal and bonus level in the hub is open.\n"
-              "The save is not changed.");
+              "The save is not changed.", false, ap);
     cheat_box("Level select", 23, 1, &cfg->levelSelect,
-              "The game's LEVEL SELECT cheat: the title menu shows the level select.");
+              "The game's LEVEL SELECT cheat: the title menu shows the level select.", false, ap);
     ImGui::SeparatorText("Go to level");
     static int levelPick = 0;
     ImGui::SetNextItemWidth(200.0f);
     ImGui::Combo("Level", &levelPick, levelNames, (int)(sizeof(levelNames) / sizeof(levelNames[0])), 12);
     ImGui::SameLine();
-    bool canGo = port_goto_possible() != 0;
+    bool canGo = port_goto_possible() != 0 && !ap;
     if (!canGo) {
         ImGui::BeginDisabled();
     }
@@ -1364,7 +1480,7 @@ void cheats_window() {
     bool goHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
     if (ImGui::BeginPopupModal("Go to level?", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text("Start %s now?", levelNames[levelPick]);
-        if (ImGui::Button("Go") && port_goto_possible()) {
+        if (ImGui::Button("Go") && port_goto_possible() && !ap) {
             port_goto_level(levelPick);
             ImGui::CloseCurrentPopup();
         }
@@ -1374,11 +1490,12 @@ void cheats_window() {
         }
         ImGui::EndPopup();
     }
-    if (goHovered) {
+    if (hints && goHovered) {
         ImGui::SetTooltip("Starts the level at once, as the level select does (medium difficulty, save slot 6).\n"
                           "The current level is left without saving. Your save slots are not used.\n"
                           "It works in a level and in the title menu, not in the Space demo.");
     }
+    scroll_marks();
     ImGui::End();
 }
 
@@ -1614,6 +1731,7 @@ void game_debug_section() {
 void developer_window() {
     /* The window grows with its content, up to the height of the display. Then it scrolls. */
     ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetIO().DisplaySize.y - 50.0f));
+    fit_next_window();
     if (!ImGui::Begin("Developer", &win.developer, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -1783,6 +1901,7 @@ void developer_window() {
         ImGui::SetTooltip("How far from the glove the collision lines and the names reach, in game units.");
     }
     game_debug_section();
+    scroll_marks();
     ImGui::End();
 }
 
@@ -1815,6 +1934,7 @@ void log_window() {
     if (logAutoScroll) {
         ImGui::SetScrollHereY(1.0f);
     }
+    scroll_marks();
     ImGui::EndChild();
     ImGui::End();
 }
@@ -1824,6 +1944,7 @@ void log_window() {
 static int kickAsked = -1;
 
 static void players_window() {
+    fit_next_window();
     if (!ImGui::Begin("Players", &win.players, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -1877,6 +1998,7 @@ static void players_window() {
         }
         ImGui::PopID();
     }
+    scroll_marks();
     ImGui::End();
 }
 
@@ -1922,6 +2044,7 @@ static void cheat_mark(const char *what) {
    option's label and its unit come from the pack's script. A change reaches every level a few frames later. */
 static void mod_options_window() {
     const g64_pack_option *o = netplay_options();
+    fit_next_window();
     if (!ImGui::Begin("Mod options", &win.modOptions, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -1942,12 +2065,14 @@ static void mod_options_window() {
         }
         ImGui::PopID();
     }
+    scroll_marks();
     ImGui::End();
 }
 
 static void online_cheats_window() {
     const netplay_cheat_view *v = netplay_cheats();
     char text[48];
+    fit_next_window();
     if (!ImGui::Begin("Cheats##online", &win.onlineCheats, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -1996,6 +2121,7 @@ static void online_cheats_window() {
             cheat_mark(text);
             ImGui::PopID();
         }
+        scroll_marks();
         ImGui::EndCombo();
     }
     cheat_mark("player");
@@ -2019,6 +2145,7 @@ static void online_cheats_window() {
             snprintf(text, sizeof text, "level %d", i);
             cheat_mark(text);
         }
+        scroll_marks();
         ImGui::EndCombo();
     }
     cheat_mark("level");
@@ -2103,6 +2230,7 @@ static void online_cheats_window() {
         ImGui::EndTable();
     }
     ImGui::EndDisabled();
+    scroll_marks();
     ImGui::End();
 }
 
@@ -2126,6 +2254,7 @@ static void chat_window() {
     if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 20.0f) {
         ImGui::SetScrollHereY(1.0f);
     }
+    scroll_marks();
     ImGui::EndChild();
     ImGui::SetNextItemWidth(-60.0f);
     if (chatFocus) {
@@ -3076,6 +3205,7 @@ static void forge_panel() {
             }
             shownRow = v->paletteChoice;
             shownKind = v->paletteKind;
+            scroll_marks();
             ImGui::EndChild();
             if (pad) {
                 forge_dpad_pair(1);
@@ -3201,6 +3331,7 @@ static int name_filter(ImGuiInputTextCallbackData *data) {
 static void player_window() {
     static char name[17]; /* G64_NAME_MAX (session.h) and its end */
     static bool nameShown;
+    fit_next_window();
     if (!ImGui::Begin("Player", &win.player, ImGuiWindowFlags_AlwaysAutoResize)) {
         nameShown = false;
         ImGui::End();
@@ -3225,6 +3356,7 @@ static void player_window() {
             port_set_mouse_sensitivity(sens);
         }
     }
+    scroll_marks();
     ImGui::End();
 }
 #endif
@@ -3279,7 +3411,7 @@ void menu_bar() {
     }
 #ifdef PORT_STUDIO
     if (menu_online()) {
-        /* Singleplayer's tools play alone: no players to list and no chat. LEVEL SELECT has no cheats. */
+        /* Singleplayer's tools play alone: no players to list and no chat. Each has the Cheats window. */
         bool single = netplay_single() != 0;
         if (ImGui::BeginMenu(single ? "Game" : "Online game")) {
             /* The same choices as the controller's pause menu (netplay.c), for the mouse. Item 0 is Resume. After
@@ -3373,9 +3505,17 @@ void menu_bar() {
     }
 #endif
     if (menu_tools_hidden()) {
-        /* Playing alone: the settings, leaving the game and the log only. Leave asks once more, as in the online
-           game. */
-        if (soloOffer && ImGui::BeginMenu("Game")) {
+        /* Playing alone: the cheats, the settings, leaving the game and the log only. Leave asks once more, as in the
+           online game. */
+        bool gameMenu = soloOffer && ImGui::BeginMenu("Game");
+        if (soloOffer) {
+            test_item_place("solo's Game menu");
+        }
+        if (gameMenu) {
+            /* g64coopdx: the game's own cheats, the same settings as SINGLEPLAYER's OPTIONS. Each is off at first. */
+            ImGui::MenuItem("Cheats", NULL, &win.cheats);
+            test_item_place("solo's Cheats item");
+            ImGui::Separator();
             if (!leaveAsked) {
                 if (ImGui::Selectable("Leave", false, ImGuiSelectableFlags_DontClosePopups)) {
                     leaveAsked = true;
@@ -3742,12 +3882,29 @@ int menu_rebinding(void) {
     return rebindInput >= 0;
 }
 
+int menu_rebinding_pad(void) {
+    return rebindInput >= 0 && rebindPad;
+}
+
+int menu_pad_window(void) {
+    return padOpened && menuOpen && (win.graphics || win.audio || win.controls || win.player);
+}
+
 void menu_close_windows(void) {
     memset(&win, 0, sizeof win);
+    padOpened = false;
+    /* A key that the Controls window waited for: a controller can't give one. */
+    if (rebindInput >= 0 && !rebindPad) {
+        rebindInput = -1;
+        if (getenv("G64_TEST_MENU_LOG")) {
+            plog_printf("menu test: the wait for a key ended");
+        }
+    }
 }
 
 void menu_open_window(int which) {
     set_open(true);
+    padOpened = true;
     win.graphics = which == MENU_WINDOW_GRAPHICS;
     win.audio = which == MENU_WINDOW_AUDIO;
     win.controls = which == MENU_WINDOW_CONTROLS;
@@ -3929,6 +4086,11 @@ void menu_draw(SDL_Window *window) {
             if (win.cheats) cheats_window();
             ImGui::SetNextWindowPos(ImVec2(250, 40), ImGuiCond_FirstUseEver);
             if (win.developer) developer_window();
+        }
+        /* g64coopdx: solo (CONTINUE, NEW GAME and an Archipelago run) has the Cheats window in its Game menu. */
+        if (!menu_online() && menu_tools_hidden() && soloOffer) {
+            ImGui::SetNextWindowPos(ImVec2(20, 40), ImGuiCond_FirstUseEver);
+            if (win.cheats) cheats_window();
         }
         if (win.log) log_window();
 #ifdef PORT_STUDIO

@@ -61,6 +61,14 @@ int G64TitleHit(float x, float y, int *part);
 void G64TitlePointer(int on, float x, float y);
 /* A test: on, the glove and the ball stand still, turned by angle (radians); 0 at the start. */
 void G64TitleTurn(int on, float angle);
+/* The page has rows above the window (up 1) or below it (down 1), which the player reaches by scrolling. The menu's
+   layout then shows a small arrow at the left of the first or the last bar. G64TitlePage takes them away. */
+void G64TitleScroll(int up, int down);
+/* Draws the arrows of a list that scrolls, in the 320x240 picture: an arrow that points up with its tip at (x, upY)
+   when up is 1, and one that points down with its tip at (x, downY) when down is 1. Each is w points wide and h
+   high, in the color 0xRRGGBB at alpha. It sets its own render mode and puts the Gfx at the game's glistp: call it
+   where the game builds its display list, after the 3D parts (as G64TitlePanelsDraw is). */
+void G64ScrollArrows(float x, float upY, float downY, int up, int down, float w, float h, unsigned rgb, int alpha);
 /* The player's glove and ball colors (0, or G64_TITLE_COLOR_SET plus 0xRRGGBB), each with the number of the model
    the player chose for it (g64models.h). */
 void G64TitleColors(unsigned glove, unsigned ball);

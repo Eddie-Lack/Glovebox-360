@@ -6,6 +6,8 @@ _Back to the [guide](README.md)_
 
 `Esc`, `Online game`, `Cheats`. It opens at the right edge of the window.
 
+Singleplayer's `LEVEL SELECT`, `CHEATS` and `LOAD PACK` have it too, under `Esc`, `Game`. Every cheat is off until you turn it on. Solo (`CONTINUE`, `NEW GAME`) and Archipelago have their own: see _[Solo's Cheats window](#solos-cheats-window)_
+
 The window is the host's. The other players see the host's choices, and can't change them.
 
 The host's `Cheats for everyone` box lets every player use it. Only the host can change that box.
@@ -26,6 +28,15 @@ A cheat happens in the same frame for everyone. A box changes a moment after the
 | `Game` | The game's own cheats, by their names |
 
 Your pause menu's `Level select` sends you alone to a level, with the same rule: the host, or everyone while `Cheats for everyone` is on. See _[Controls](Controls.md)_
+
+## Solo's Cheats window
+
+In solo (`CONTINUE`, `NEW GAME`) and in Archipelago: `Esc`, `Game`, `Cheats`
+
+- It holds the game's own cheats, infinite lives, infinite energy, open levels and the level select, and `Go` to a level
+- They're the same cheats as on `SINGLEPLAYER`, `OPTIONS`, and they're kept there
+- They're all off at first, as on the console
+- In Archipelago, only the lives and the energy work. The level cheats, the pause cheat list and `Go` are gray: they'd open what your items open
 
 ### Cheats for the whole game
 
@@ -81,7 +92,7 @@ Type `/scale X/Y/Z` in the chat to change the size of the level. Y is the height
 - Every player's level starts again at the new scale, also in other levels
 - The scale stays for the rest of the game, also for players who join later
 - The chat shows `* Scale 2/1/2` when the scale changes
-- The level editor and `LEVEL SELECT` refuse it
+- The level editor refuses it
 
 ### What changes size
 
