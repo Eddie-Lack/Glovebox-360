@@ -620,7 +620,9 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - R picks the next object.
 - L sets you in place: you can't move until you press L again. You can still call out.
 - C-up calls out with Glover's voice. Seekers near your object hear it. You can call once every 2 seconds.
-- The controls show in the lower right corner of your picture.
+- The controls show in the lower right corner of your picture. They name the keys or the buttons of what you last
+  pressed: the keyboard's keys, a controller's buttons (such as **LT** or **RB**), or the N64 controller's buttons.
+- While your object is up, your camera rises with it. Only your picture changes.
 - As an object you can't jump, slap, crawl or cartwheel. C-down, C-left and C-right still move the camera.
 - The seeker finds you by touching your object. The touch reaches a little higher than a glove's: a seeker's double
   jump reaches an object at its top height.
@@ -871,7 +873,7 @@ volume** under your pause menu's **Settings**, **Audio**, and the game's own sou
 
 The board at the top in the middle, on a dark plate, shows the score, the game clock and the shot clock. Its second line shows the
 latest event for 2 seconds, such as **RED SCORES 2**, **THREE**, **DUNK**, **STEAL**, **BLOCK** or the power-up taken,
-and the winner at the game's end. The legend in the lower right corner shows the buttons for 10 seconds after you join.
+and the winner at the game's end. The legend in the lower right corner shows the buttons for 10 seconds after you join, at each tip-off, and while you hold a C button. In Basketball Sim it shows in the breaks between periods too. It names the keys or the buttons of what you last pressed, as in **Prop Hunt**.
 
 The host sets the options on the pack's page in MODS, or during a game in the Esc menu's **Mod options**:
 

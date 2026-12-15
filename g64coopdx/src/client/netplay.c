@@ -101,6 +101,7 @@ int port_game_draw_view(void *tasks, int max);
    game's state holds them; this machine reads them from the game it draws (hideNames below). */
 int G64HideNamesHidden(void);
 int G64HideWatching(int player);
+void G64HideRaiseView(int player);
 const char *G64HideBoardLine(int line);
 void G64HideView(int player);
 void G64HideBoardView(const char *const *lines, int count);
@@ -5222,6 +5223,9 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
                 G64SetViewCamera(at);
         }
     }
+    /* A hider who looks like a prop that has risen sees it: the view rises with it (weemitt's g64hide.c). */
+    if (!forgeWant)
+        G64HideRaiseView(G64HideWatching(me) >= 0 ? G64HideWatching(me) : me);
     /* The Forge's edit mode: its camera, its pick and its drag, on the view's copy of the state. */
     forge_view();
     /* VR: the view covers both eyes. Where the game's camera stayed (a scene, the look-around mode), vrBuilt is the

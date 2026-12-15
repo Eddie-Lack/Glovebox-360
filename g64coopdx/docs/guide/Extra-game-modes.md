@@ -153,7 +153,8 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - R picks the next object
 - L sets you in place. Press L again to move
 - C-up calls out. Seekers near you hear it. Once every 2 seconds
-- The controls show in the lower right corner
+- The controls show in the lower right corner. They name the keys or the buttons of what you last pressed: the keyboard, a controller or an N64 controller
+- While your object is up, your camera rises with it
 - As an object you can't jump, slap, crawl or cartwheel
 - The seeker finds you by touching your object
 - A found hider looks like a glove again
@@ -364,7 +365,7 @@ The scorebug shows the score, the clock, the shot clock, the period and who has 
 - A cheer is louder on the scoring team's side
 - It follows `Effects volume` and `Master volume`
 
-The buttons show in the lower right corner for 10 seconds after you join
+The buttons show in the lower right corner for 10 seconds after you join, at each tip-off, and while you hold a C button. They name the keys or the buttons of what you last pressed: the keyboard, a controller or an N64 controller. The same goes for Basketball Sim, also in the breaks between periods
 
 ## Basketball Sim
 

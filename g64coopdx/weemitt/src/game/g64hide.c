@@ -17,6 +17,9 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "g64mods.h"
 #include "g64hide.h"
+#include "camera.h"
+
+extern Actor camera;
 #include "g64hunter.h"
 
 extern Overlay tipOverlay2;
@@ -440,10 +443,58 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 
 s32 G64HoopsRunning(void);
 
+/* The legend's button tokens and the N64 buttons' names, in the order of G64_HIDE_INPUTS. */
+static const char *const inputToken[G64_HIDE_INPUTS] = {"A", "B", "Z", "S", "L", "R", "CU", "CD", "CL", "CR",
+                                                         "DU", "DD", "DL", "DR"};
+static const char *const inputN64[G64_HIDE_INPUTS] = {"A", "B", "Z", "START", "L", "R", "C-UP", "C-DOWN", "C-LEFT",
+                                                       "C-RIGHT", "D-UP", "D-DOWN", "D-LEFT", "D-RIGHT"};
+static const char *(*inputLabel)(s32 input);
+
+void G64SetInputLabels(const char *(*fn)(s32 input)) {
+    inputLabel = fn;
+}
+
+/* The longest line the legend draws: its text with each token replaced by a name. */
+#define LEGEND_ROW 64
+
+/* A legend line as this machine draws it: each button token becomes the name of what the player presses, then the
+   characters that the game's small font draws, in capitals; any other becomes a space. */
+static void legend_row(char *row, const char *text) {
+    s32 n = 0, k, j;
+    while (*text != 0 && n < LEGEND_ROW - 1) {
+        const char *put = NULL;
+        if (*text == '[') {
+            for (j = 0; j < G64_HIDE_INPUTS; j++) {
+                s32 len = 0;
+                while (inputToken[j][len] != 0 && text[1 + len] == inputToken[j][len])
+                    len++;
+                if (inputToken[j][len] == 0 && text[1 + len] == ']') {
+                    put = inputLabel != NULL ? inputLabel(j) : NULL;
+                    if (put == NULL || put[0] == 0)
+                        put = inputN64[j];
+                    text += len + 2;
+                    break;
+                }
+            }
+        }
+        if (put == NULL) {
+            row[n++] = *text++;
+            continue;
+        }
+        for (k = 0; put[k] != 0 && n < LEGEND_ROW - 1; k++)
+            row[n++] = put[k];
+    }
+    row[n] = 0;
+    for (k = 0; k < n; k++) {
+        char c = row[k] >= 'a' && row[k] <= 'z' ? row[k] - 'a' + 'A' : row[k];
+        row[k] = G64FontDraws(c, 1) ? c : ' ';
+    }
+}
+
 /* The controls' legend: its lines in the lower right corner, right-aligned, above the game's counts there. The
    basketball mode hides the counts: the legend goes down to the picture's foot. */
 static void legend_view(void) {
-    char row[G64_HIDE_LEGEND_TEXT + 1];
+    char row[LEGEND_ROW];
     s32 i, k, n = 0, y, y0;
     f32 widest = 0.0f;
     for (i = 0; i < G64_HIDE_LEGEND_LINES; i++)
@@ -452,12 +503,8 @@ static void legend_view(void) {
     SetFont(1);
     y0 = (G64HoopsRunning() ? G64HudLegendBottom() : 192) - 11 * (n - 1);
     for (i = 0, y = y0; i < n; i++, y += 11) {
-        /* The characters that the game's small font draws, in capitals; any other becomes a space. */
-        for (k = 0; legend[i][k] != 0; k++) {
-            char c = legend[i][k] >= 'a' && legend[i][k] <= 'z' ? legend[i][k] - 'a' + 'A' : legend[i][k];
-            row[k] = G64FontDraws(c, 1) ? c : ' ';
-        }
-        row[k] = 0;
+        legend_row(row, legend[i]);
+        k = (s32)strlen(row);
         /* In the basketball mode the legend keeps to the right edge of a widened picture (g64hoopshud.c). */
         if (k > 0) {
             f32 w = GetStringPixelLength(row, 0.55f, 0.55f);
@@ -472,6 +519,19 @@ static void legend_view(void) {
     /* A dark plate under it over the arena (g64hoopshud.c). */
     if (n > 0 && widest > 0.0f)
         G64HudPlate(306 - widest - 5, y0 - 3, 312, y0 + 11 * (n - 1) + 11, 1);
+}
+
+void G64HideRaiseView(s32 player) {
+    s32 lift;
+    if (!used || !player_ok(player) || disguise[player] == 0)
+        return;
+    lift = propLift[player];
+    if (lift <= 0)
+        return;
+    camera.pos.y += (f32)lift;
+    camera.prevPos.y += (f32)lift;
+    cameraInfo.actor.pos.y += (f32)lift;
+    cameraInfo.actor.prevPos.y += (f32)lift;
 }
 
 void G64HideView(s32 player) {
