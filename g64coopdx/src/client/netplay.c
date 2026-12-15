@@ -510,6 +510,8 @@ static net_addr listRelays[NET_RELAY_ADDRS];
 static int listRelayCount, listCount = -1;
 static net_room listRooms[12];
 static uint32_t listAsked, listRtt;
+/* The list's first try since it opened, and its relay's last answer (0: none yet). */
+static uint32_t listFirst, listHeard;
 
 /* This player's name (netplay_set_name), and the chat's latest lines with the time each came. Names and chat are
  * the players' own words: they stay out of the game's state and out of its inputs. */
@@ -688,6 +690,8 @@ void netplay_rooms_refresh(const char *relay) {
     int n;
     if (!relay || !relay[0])
         return;
+    if (!listFirst)
+        listFirst = t ? t : 1;
     if (!listSock) {
         /* A failed try (no network, an unknown name) is made again after three seconds. */
         if (listTried && t - listTried < 3000)
@@ -716,6 +720,7 @@ void netplay_rooms_refresh(const char *relay) {
             if (got >= 0) {
                 memcpy(listRooms, fresh, sizeof listRooms);
                 listCount = got;
+                listHeard = t ? t : 1;
                 /* This machine's own round trip to the relay: the list answers the last question. */
                 if (listAsked && t - listAsked < 1000)
                     listRtt = t - listAsked;
@@ -744,6 +749,15 @@ void netplay_rooms_close(void) {
     listCount = -1;
     listAsked = 0;
     listTried = 0;
+    listFirst = listHeard = 0;
+}
+
+/* The relay hasn't answered for 4 seconds (or never, 4 seconds after the first try). */
+int netplay_rooms_offline(void) {
+    uint32_t t = now_ms();
+    if (!listFirst)
+        return 0;
+    return t - (listHeard ? listHeard : listFirst) >= 4000;
 }
 
 /* The players of the session, for the list in the menu. Before the start only the host knows them. */

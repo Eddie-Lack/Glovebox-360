@@ -71,7 +71,7 @@ On the start screen:
 | Left, Right | D-pad or stick | Changes the value on the bar (the chosen bar shows - and + at its ends). In a long list, such as EDIT LEVEL or LEVEL SELECT, moves five bars |
 | Page Up, Page Down | | Moves five bars in a long list |
 | Enter | A or Start | Presses the bar. On a bar with - and +, it steps the value as Right does |
-| Esc | B | Goes back to the page before, or cancels while the program connects. A host on the **HOSTING** page is asked first: "Leave?" with **YES** and **NO**. On the first page, Esc opens the menu with **Settings** ([Controls](#controls)) |
+| Esc | B | Goes back to the page before, or cancels while the program connects. A host on the **HOSTING** page is asked first: the page turns to **LEAVE?**, with **YES** and **NO**. On the first page, Esc opens the menu with **Settings** ([Controls](#controls)) |
 | Letters | Left, Right, A and Z | Type on a bar with a blinking mark: a name, a title or a room code. With the controller, Left and Right change the last letter (Left past A takes it away), A adds a letter, and Z takes the last letter away |
 | Backspace | | Takes back a letter; on other bars it goes back. It doesn't cancel while the program connects |
 | F11 or Alt+Enter | | Switches between a window and full screen, as in the game. The program keeps the choice |
@@ -117,12 +117,13 @@ leaves frees their place for the next one. The host finds the room code again un
 **Players**.
 
 A host can set **LISTED** to **YES** and type a **TITLE** (the **TITLE** bar shows while **LISTED** is **YES**). Every player with the same version
-([below](#everyone-needs-the-same-version)) then sees the game on **JOIN GAME**, below the code, with the number of
-players in it. Pressing it joins. No code is needed. The game
-stays on the list while it has a free place, also after it has started. A star after the number of players marks a
-game that has started. The list also shows each game's ping, in milliseconds: the time a message takes to the host
-and back, through the relay. The relay measures the host's part. A **TITLE** takes up to 32 letters; the list cuts a
-long one at a word, with `...`. Without the list, only players with the code
+([below](#everyone-needs-the-same-version)) then sees the game on **JOIN GAME**, below the code, by its title.
+Pressing it joins. No code is needed. The game
+stays on the list while it has a free place, also after it has started. The panel shows the chosen game's
+**PLAYERS** (in, and wanted), **STARTED** (**YES** once its game has started) and its **PING**, in milliseconds: the
+time a message takes to the host and back, through the relay. The relay measures the host's part. A **TITLE** takes
+up to 32 letters; the bar cuts a long one with `...`. A gray **NO GAMES** shows when nobody has listed a game, and a
+gray **OFFLINE** when the relay's list doesn't answer. Without the list, only players with the code
 can join. `--public TITLE` does the same from a command prompt.
 
 The start screen keeps the choices on **HOST GAME** for next time, in `options.txt` in g64coopdx's folder
@@ -334,7 +335,7 @@ level of your ROM, as a Forge save of a game level is), and the result of its ch
 | **PLAY** | Plays the pack alone at its level, as **LOAD PACK** does. A pack of a script alone opens its levels first, as on **LOAD PACK** |
 | An option, such as **EFFECT TIME** | One bar for each option the pack's script declares ([scripts.md](scripts.md#options)), with its value. Left and right change it, round from one end to the other. The program keeps the values in `mod-options.txt` in its folder. The host's values go to every player at the game's start. During a game, the host changes them in the Esc menu's **Mod options** |
 | **EDIT** | Opens the pack in the level editor, as **EDIT PACK** does. Gray for a level the editor doesn't open |
-| **CHECK** | Runs the checks a host runs before it offers a pack: the files and models.bin's bank check, the level file's structure, its objects against the level's banks, the retail banks' sprites, and models.bin's rules that need your ROM. The bar then says **OK**, or the name of the check that failed: **FILES**, **SCRIPT**, **LEVEL FILE**, **OBJECTS**, **SPRITES**, **MODELS** or **ROM**. A red note says why. The pack's row on MODS shows the result too |
+| **CHECK** | Runs the checks a host runs before it offers a pack: the files and models.bin's bank check, the level file's structure, its objects against the level's banks, the retail banks' sprites, and models.bin's rules that need your ROM. The bar then says **OK**, or the name of the check that failed: **FILES**, **SCRIPT**, **LEVEL FILE**, **OBJECTS**, **SPRITES**, **MODELS** or **ROM**. The log says why. After a failed check, **CHOOSE** and **PLAY** are gray (a chosen pack's **CHOOSE** still takes the choice back). The pack's row on MODS shows the result too |
 | **DELETE** | Asks **DELETE?**, with **YES** and **NO**. **YES** removes the pack's folder. Deleting the chosen pack sets the choice to **NONE** |
 
 You can delete only your own packs: the downloads and the Forge's saves, in `packs` in g64coopdx's folder. The packs
@@ -1404,7 +1405,8 @@ Where a list has more rows than the pane shows, a yellow arrow over its rows and
 ### Checkpoint
 
 The list holds **Back**, then each checkpoint that you have reached in this level, by its number in the level
-(**Checkpoint 1**, **Checkpoint 3**). Before you reach one, it holds **Level start**. It starts at your checkpoint.
+(**Checkpoint 1**, **Checkpoint 3**). In most levels Checkpoint 1 is the level's start. A level with no checkpoints
+holds **Level start**. It starts at your checkpoint.
 A picks one: your glove and ball go there, and it becomes your checkpoint. A checkpoint you haven't reached isn't in
 the list, unless the game's own cheat that shows every checkpoint is on.
 

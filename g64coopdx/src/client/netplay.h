@@ -297,6 +297,8 @@ void netplay_rooms_refresh(const char *relay);
 int netplay_rooms_count(void);
 const net_room *netplay_room(int i);
 void netplay_rooms_close(void);
+/* 1 when the relay's list hasn't answered for a few seconds: no network, or no relay. */
+int netplay_rooms_offline(void);
 /* This player's name, up to 16 printable characters. Call netplay_set_name before netplay_start. */
 void netplay_set_name(const char *name);
 const char *netplay_name(void);

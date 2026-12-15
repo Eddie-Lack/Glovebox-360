@@ -32,7 +32,7 @@ You're player 1
 | --- | --- |
 | `PLAYERS` | The most players the game takes |
 | `LEVEL` | The level everyone starts in. It starts at `HUB 1` |
-| `PACK` | A pack: a custom level or a game mode. `-` is none |
+| `PACK` | A pack: a custom level or a game mode, or `NONE` |
 | `START` | Hosts the game |
 | `SOLO` | Below `START`: plays the chosen pack alone, at once, in its level |
 | `BALL CONTROLS` | Easy (the default) or `NORMAL`, the game's own. Every player gets the host's choice |
@@ -87,11 +87,12 @@ A room code has no I, O, 0 or 1. The `CODE` bar skips them.
 
 ### The list of open games
 
-Listed games show on `JOIN GAME`, below the code. Press one to join. No code needed.
+Listed games show on `JOIN GAME`, below the code, by their host's title. Press one to join. No code needed.
 
-- The number is how many players are in
-- A star after it means the game has started
+- The panel shows the chosen game's `PLAYERS` (in, and wanted), whether it has `STARTED`, and its `PING`
 - The ping is the time in milliseconds a message takes to the host and back
+- `NO GAMES`: nobody has listed a game
+- `OFFLINE`: the list can't be reached
 - You only see games of the same version as yours
 
 ### Join a game that has started

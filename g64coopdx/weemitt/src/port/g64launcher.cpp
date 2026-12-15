@@ -748,7 +748,7 @@ enum {
     R_SINGLE_PAGE, R_MULTI_PAGE, R_EDITOR_PAGE, R_SETTINGS_PAGE, R_MODS_PAGE, R_PLAYER_PAGE, R_CAMERA_PAGE,
     R_ONLINE_PAGE, R_CONTROLS, R_PICTURE, R_SOUND, R_MOD, R_GRAY,
     R_PLAYERS, R_BALL_CONTROLS, R_ANY_BALL, R_ANY_WORLD, R_LEVEL, R_LISTED, R_TITLE, R_PACK, R_HOST, R_TRY,
-    R_CODE, R_JOIN, R_ROOM,
+    R_CODE, R_JOIN, R_ROOM, R_ROOM_NONE,
     R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_DELAY, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE, R_TAGS,
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
     R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
@@ -1801,15 +1801,18 @@ static int build_once(launcher *L, int adjust) {
             break;
         }
         case PAGE_LOAD: {
-            /* Every pack, with its level. The row's room is the pack's number in packList. */
+            /* Every pack by its name. The row's room is the pack's number in packList. The chosen pack's level and
+               facts are in its panel, as on MODS. */
             G64TitlePage("LOAD PACK");
             if (packCount == 0)
                 add_row(R_GRAY, "NONE", "", G64_TITLE_OFF);
             for (i = 0; i < packCount; i++) {
-                int lv = packList[i].level;
-                add_row(R_LOAD_PACK, packList[i].name,
-                        lv == PACK_ALL_LEVELS ? "ALL LEVELS" : lv >= 0 ? upper(netplay_level_name(lv)) : "",
-                        G64_TITLE_CUT | (lv >= 0 || lv == PACK_ALL_LEVELS ? 0 : G64_TITLE_OFF), i);
+                /* A group's packs are one bar, as on MODS: the pack that MODS's page has picked in the group. */
+                int m = group_member(i), lv = packList[m].level;
+                if (group_first(i) != i)
+                    continue;
+                add_row(R_LOAD_PACK, packList[i].group[0] ? packList[i].group : packList[i].name, "",
+                        lv >= 0 || lv == PACK_ALL_LEVELS ? 0 : G64_TITLE_OFF, m);
             }
             break;
         }
@@ -2007,17 +2010,15 @@ static int build_once(launcher *L, int adjust) {
             G64TitlePage("JOIN GAME");
             add_row(R_CODE, "CODE", L->code, G64_TITLE_TEXT);
             add_row(R_JOIN, "JOIN", "", strlen(L->code) == NETPLAY_ROOM_CODE ? 0 : G64_TITLE_OFF);
+            /* The list's state when it has no game: gray, as a label. */
+            if (netplay_rooms_offline())
+                add_row(R_ROOM_NONE, "OFFLINE", "", G64_TITLE_OFF);
+            else if (n == 0)
+                add_row(R_ROOM_NONE, "NO GAMES", "", G64_TITLE_OFF);
+            /* Each game by its host's title. The chosen game's players and ping are in the panel. */
             for (i = L->roomTop; i < n && rowCount < G64_TITLE_ROWS; i++) {
-                /* The players in it and wanted, a star when its game has started, and its ping. A long title is
-                   cut at a word. */
                 const net_room *r = netplay_room(i);
-                char who[24];
-                int n = snprintf(who, sizeof who, "%d/%d%s", r->joined, r->wanted,
-                                 (r->flags & NET_ROOM_STARTED) ? "*" : "");
-                if (netplay_room_ping(i) > 0 && n > 0 && (size_t)n < sizeof who)
-                    snprintf(who + n, sizeof who - (size_t)n, " %dMS", netplay_room_ping(i) > 999 ? 999
-                                                                                            : netplay_room_ping(i));
-                add_row(R_ROOM, who, r->title, G64_TITLE_CUT, i);
+                add_row(R_ROOM, r->title[0] ? r->title : "GAME", "", 0, i);
             }
             break;
         }
@@ -2128,13 +2129,27 @@ static int build_once(launcher *L, int adjust) {
     /* The panels at the right: the highlighted pack, the room and who is in it. */
     if (L->page == PAGE_MODS)
         pack_panels(rowCount > 0 && rows[L->selected].what == R_MOD ? rows[L->selected].room : -2);
+    /* The chosen open game: its players, whether its game has started, and its ping. */
+    if (L->page == PAGE_JOIN && rowCount > 0 && rows[L->selected].what == R_ROOM &&
+        netplay_room(rows[L->selected].room) != NULL) {
+        const net_room *r = netplay_room(rows[L->selected].room);
+        int ping = netplay_room_ping(rows[L->selected].room);
+        char text[24];
+        G64TitlePanel(r->title[0] ? r->title : "GAME");
+        snprintf(text, sizeof text, "%d/%d", r->joined, r->wanted);
+        G64TitlePanelRow("PLAYERS", text, 0);
+        G64TitlePanelRow("STARTED", (r->flags & NET_ROOM_STARTED) ? "YES" : "NO", 0);
+        if (ping > 0) {
+            snprintf(text, sizeof text, "%d MS", ping > 999 ? 999 : ping);
+            G64TitlePanelRow("PING", text, 0);
+        }
+    }
+    if (L->page == PAGE_LOAD && rowCount > 0 && rows[L->selected].what == R_LOAD_PACK)
+        mod_panel(rows[L->selected].room);
     if (L->page == PAGE_PACK_LEVELS && pack_by_dir(L->playDir) >= 0)
         mod_panel(pack_by_dir(L->playDir));
     if (L->page == PAGE_MOD && mod_index(L) >= 0) {
         mod_panel(mod_index(L));
-        /* Why the check failed, in red as a start's error is shown. */
-        if (packList[mod_index(L)].checked < 0 && !L->deleteAsk)
-            note(packList[mod_index(L)].checkWhy, RED);
     }
     if (L->page == PAGE_WAIT) {
         const char *names[PANEL_NAMES];
@@ -3590,7 +3605,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             int m = pack_by_dir(L.playDir);
             L.page = packLevelsFrom;
             if (packLevelsFrom == PAGE_LOAD && m >= 0) {
-                show_row(&L, m);
+                /* LOAD PACK's bar of the pack: one bar for each pack without a group and for each group. */
+                int at = -1, j;
+                for (j = 0; j <= group_first(m); j++)
+                    if (group_first(j) == j)
+                        at++;
+                show_row(&L, at < 0 ? 0 : at);
             } else {
                 L.selectWhat = R_MOD_PLAY;
                 L.optTop = 0;
