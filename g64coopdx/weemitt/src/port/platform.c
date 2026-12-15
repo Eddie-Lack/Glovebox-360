@@ -1895,6 +1895,7 @@ static int *setting_field(int which, int *min, int *max) {
     case PORT_SET_SOLO_CHOSIS: *max = 1; return &st->soloChosis;
     case PORT_SET_SOLO_MODELS: *max = 1; return &st->soloModels;
     case PORT_SET_SOLO_FREE_CAMERA: *max = 1; return &st->soloFreeCamera;
+    case PORT_SET_PAUSE_STYLE: *max = 6; return &st->pauseStyle;
     default: return NULL;
     }
 }
@@ -4761,7 +4762,9 @@ menu_again:
             vr_controls_window_frame();
             g64_vr_set_units_per_meter(g64_vr_scale_units(settings.vrScale));
 
-            while (acc >= port_game_retraces() / 60.0) {
+            /* A test's picture (G64_TEST_SHOTS) shows the game frame it asked for: no other game frame runs before
+               it is drawn. A slow window frame then catches up after it. */
+            while (acc >= port_game_retraces() / 60.0 && !netplay_test_shot_waiting()) {
                 long n;
 
                 acc -= port_game_retraces() / 60.0;
@@ -4773,6 +4776,7 @@ menu_again:
                 port_set_pause_cheats(0);
                 netplay_set_free_camera(netplay_single() ? settings.soloFreeCamera : settings.freeCamera,
                                         settings.invertY);
+                netplay_set_pause_style(settings.pauseStyle);
                 {
                     /* A test: G64_TEST_MODEL=FRAME:MODEL chooses the glove's model at that frame of the online game,
                        as the Player window does (tests/rom/startscreen.py). */

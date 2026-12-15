@@ -7,19 +7,26 @@
 extern "C" {
 #endif
 
-/* The lists of rows: the pause menu's four sections, and the start screen's four pages that hold settings (PLAYER,
-   CAMERA, ONLINE, and SINGLEPLAYER's OPTIONS). */
+/* The lists of rows: the pause menu's five sections, the start screen's four pages that hold settings (PLAYER,
+   CAMERA, ONLINE, and SINGLEPLAYER's OPTIONS), and Appearance's two lists. */
 enum {
     G64_SETTINGS_GRAPHICS,
     G64_SETTINGS_AUDIO,
     G64_SETTINGS_CONTROLS,
     G64_SETTINGS_PLAYER,
+    G64_SETTINGS_APPEARANCE,
     G64_SETTINGS_SECTIONS,
     G64_SETTINGS_TITLE_PLAYER = G64_SETTINGS_SECTIONS,
     G64_SETTINGS_TITLE_CAMERA,
     G64_SETTINGS_TITLE_ONLINE,
     G64_SETTINGS_TITLE_SOLO,
+    /* Appearance's own lists in the pause menu: the pause menu's style, and the glove's and the ball's models and
+       colors. */
+    G64_SETTINGS_APPEARANCE_PAUSE,
+    G64_SETTINGS_APPEARANCE_LOOK,
 };
+#define G64_SETTINGS_APPEARANCE_FIRST G64_SETTINGS_APPEARANCE_PAUSE
+#define G64_SETTINGS_APPEARANCE_LISTS 2
 /* A row's flags. The first three are the start screen's (G64_TITLE_OFF, _ARROWS and _TEXT in g64title.h): the row is
    gray, left and right change it, or it takes typed text. A on a G64_SETTING_WINDOW row opens a window of the Esc
    menu. */

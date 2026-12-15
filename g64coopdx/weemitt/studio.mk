@@ -56,7 +56,7 @@ G64_ROOT := ..
 G64_SRCS := $(addprefix $(G64_ROOT)/src/,client/netplay.c client/instances.c client/imsg.c client/pack.c client/packopts.c client/levcheck.c session/session.c session/seal.c \
             net/udp.c rollback/rollback.c rollback/engine_game.c client/sound.c client/soundout.c client/crowdsound.c \
             client/fla2.c client/rombanks.c client/rombanks_game.c client/bankcheck.c client/bankranges.c \
-            client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrinput.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/bossfree.c client/nonstop.c client/soloslots.c client/packdir.c)
+            client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrinput.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/bossfree.c client/nonstop.c client/soloslots.c client/packdir.c client/pausestyle.c client/pausedeluxe.c)
 # g64coopdx: the Archipelago client (src/archipelago) and its libraries, mbedTLS and zlib, which
 # tools/build_ap_deps.sh builds into deps/ap-linux64 and deps/ap-mingw64.
 G64_AP_SRCS := $(addprefix $(G64_ROOT)/src/archipelago/,apclient.c apnet.c approto.c apjson.c apws.c apsave.c)
@@ -65,7 +65,7 @@ G64_AP_LIBS := -L$(G64_AP_DIR)/lib -lmbedtls -lmbedx509 -lmbedcrypto -lz $(if $(
 G64_SRCS += $(G64_AP_SRCS)
 G64_OBJS := $(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_SRCS))
 $(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_AP_SRCS)): BF_CFLAGS += -I$(G64_AP_DIR)/include
-STUDIO_OBJS += $(G64_OBJS) $(BUILD)/src/port/g64launcher.o $(BUILD)/g64/monocypher.o
+STUDIO_OBJS += $(G64_OBJS) $(BUILD)/src/port/g64launcher.o $(BUILD)/src/port/g64pausestyles.o $(BUILD)/g64/monocypher.o
 
 # The cryptography library that seals the session's messages (third_party/monocypher of the repository around).
 $(BUILD)/g64/monocypher.o: $(G64_ROOT)/third_party/monocypher/monocypher.c
@@ -73,6 +73,12 @@ $(BUILD)/g64/monocypher.o: $(G64_ROOT)/third_party/monocypher/monocypher.c
 	$(CC) $(BF_CFLAGS) -c $< -o $@
 
 $(BUILD)/src/port/g64launcher.o: src/port/g64launcher.cpp src/port/g64launcher.h src/game/g64title.h src/game/g64models.h $(G64_ROOT)/src/client/netplay.h src/port/u8file.h $(G64_ROOT)/src/archipelago/apclient.h
+	@mkdir -p $(dir $@)
+	$(CXX) $(HOST_CXXFLAGS) -c $< -o $@
+
+# The pause menu's styles drawn with ImGui (src/client/pausestyle.h).
+$(BUILD)/src/port/g64pausestyles.o: src/port/g64pausestyles.cpp $(G64_ROOT)/src/client/netplay.h \
+        $(G64_ROOT)/src/client/pausestyle.h $(G64_ROOT)/src/client/pausedeluxe.h src/gfx/gfx.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(HOST_CXXFLAGS) -c $< -o $@
 

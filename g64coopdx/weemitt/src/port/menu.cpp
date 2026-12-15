@@ -25,6 +25,9 @@ extern "C" {
 #include "../../../src/archipelago/apclient.h"
 #include "../game/g64models.h"
 #include "../game/g64title.h"
+/* The pause menu's styles other than the game's own (g64pausestyles.cpp). */
+bool g64_pause_styles_draw();
+bool g64_pause_styles_wanted();
 #endif
 #endif
 
@@ -3340,6 +3343,20 @@ void menu_bar() {
                     }
                     continue;
                 }
+                /* Checkpoint: the gates this player reached, by their numbers, the checkpoint ticked. */
+                if (i == netplay_pause_checkpoint_item()) {
+                    if (ImGui::BeginMenu(netplay_pause_item(i))) {
+                        int current, count = netplay_checkpoints(&current);
+                        for (int k = 0; k < (count > 0 ? count : 1); k++) {
+                            if (ImGui::MenuItem(netplay_checkpoint_name(count > 0 ? k : -1), NULL, k == current)) {
+                                netplay_checkpoint_go(count > 0 ? k : -1);
+                                set_open(false);
+                            }
+                        }
+                        ImGui::EndMenu();
+                    }
+                    continue;
+                }
                 /* Level select: the levels by their names, gray while this player may not use it. */
                 if (i == netplay_pause_levels_item()) {
                     if (ImGui::BeginMenu(netplay_pause_item(i), netplay_level_select_allowed() != 0)) {
@@ -3863,6 +3880,8 @@ void menu_draw(SDL_Window *window) {
     }
     /* An Archipelago run's notice draws over solo's picture too (draw_ap_notice). */
     bool apNotice = g64_launcher_ap() && ap_client_notice_waiting();
+    /* The pause menu in a style other than the game's own draws here (g64pausestyles.cpp). */
+    bool pauseStyled = menu_online() && !netplay_failed() && g64_pause_styles_wanted();
     {
         /* Its status draws over solo's picture too (draw_ap_status). */
         G64ApHud apHud;
@@ -3871,7 +3890,8 @@ void menu_draw(SDL_Window *window) {
         }
     }
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
-        && !studio_paused() && !tags && !ballTexts && !forge && !notice && !apNotice && flash == 0) {
+        && !studio_paused() && !tags && !ballTexts && !forge && !notice && !apNotice && flash == 0
+        && !pauseStyled) {
         return;
     }
 #else
@@ -3898,6 +3918,9 @@ void menu_draw(SDL_Window *window) {
         /* Non-stop's flash over a move between instances, over the whole picture. */
         ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize,
                                                       IM_COL32(255, 255, 255, flash));
+    }
+    if (pauseStyled) {
+        g64_pause_styles_draw();
     }
     draw_ap_notice();
     draw_ap_status();

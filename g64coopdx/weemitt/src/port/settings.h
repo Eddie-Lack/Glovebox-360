@@ -75,6 +75,7 @@ typedef struct Settings {
     int vrTurn;                        /* g64coopdx: VR's right stick turns by a snap (0) or smoothly (1) */
     int vrScale;                       /* g64coopdx: VR's world scale: 0 small, 1 human, 2 tall (vrview.h) */
     int menuMusic;                     /* g64coopdx: the start screen's music: 1 the original, 2 off */
+    int pauseStyle;                    /* g64coopdx: the online pause menu's style (src/client/pausestyle.h), 0 to 6 */
     int volume;                        /* master volume, percent of the game's own level */
     float cameraFollow;                /* how much faster than the original the camera follows the glove, 1.0 to 3.0 */
     int ballworld;                     /* Ballworld mode, taken up at the next level start (the saves at the next start) */

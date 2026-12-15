@@ -476,6 +476,10 @@ void settings_load(Settings *st, const char *path) {
             int v = atoi(val);
 
             st->vrScale = v < 0 ? 0 : v > 2 ? 2 : v;
+        } else if (!strcmp(key, "pause_style")) {
+            int v = atoi(val);
+
+            st->pauseStyle = v < 0 || v > 6 ? 0 : v;
         } else if (!strcmp(key, "menu_music")) {
             int v = atoi(val);
 
@@ -625,6 +629,7 @@ static void for_file(const Settings *st, Settings *out) {
     KEEP(windowH); KEEP(pauseMenu); KEEP(pauseUnfocused); KEEP(studioSearch); KEEP(studioInput); KEEP(studioLevel);
     KEEP(studioStates);
     KEEP(mouseSensitivity); KEEP(freeCamera); KEEP(invertY); KEEP(vr); KEEP(vrTurn); KEEP(vrScale); KEEP(menuMusic);
+    KEEP(pauseStyle);
     KEEP(soloChosis); KEEP(soloModels); KEEP(soloFreeCamera);
 #undef KEEP
 }
@@ -673,6 +678,8 @@ int settings_save(const Settings *live, const char *path) {
                 st->infiniteLives, st->infiniteHealth, st->unlockAll, st->levelSelect, st->pauseCheats);
     }
     fprintf(f, "[vr]\nvr=%d\nvr_turn=%d\nvr_scale=%d\n", st->vr, st->vrTurn, st->vrScale);
+    fprintf(f, "[appearance]\n# pause_style: the online pause menu's look, 0 Glover to 6 Deluxe.\npause_style=%d\n",
+            st->pauseStyle);
     fprintf(f, "[studio]\n# The studio's windows that show: 1 or 0.\nstudio_search=%d\nstudio_input=%d\nstudio_level=%d\nstudio_states=%d\n",
             st->studioSearch, st->studioInput, st->studioLevel, st->studioStates);
     fprintf(f, "[keys]\n");

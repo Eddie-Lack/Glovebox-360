@@ -175,7 +175,8 @@ int netplay_begin(Engine *e, char *err, size_t errSize);
  * The tasks point into the game's memory, and the game keeps that view's state until the next call, which puts the
  * game back first. The window can draw the tasks again until then. */
 int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, int max);
-/* Each player's own pause menu (it doesn't stop the game). Start opens it in netplay_frame; netplay_pause_toggle
+/* Each player's own pause menu. It stops the game only in Singleplayer's one-player sessions (netplay_start_single):
+ * there the game runs no frame while the menu is open. Start opens it in netplay_frame; netplay_pause_toggle
  * opens or closes it. The window draws it from these. netplay_pause_pick does what item i does without the menu (the
  * window's Esc menu offers the same choices to the mouse). netplay_quit_requested is 1 after the player chose to
  * leave the online game. */
@@ -194,6 +195,38 @@ int netplay_holds_ball(void);
 /* This player's camera zoom step in the frame drawn last, and the three steps from the nearest to the farthest.
    Returns 1 when C-down steps the zoom now (the mouse's wheel, weemitt's mouselook.h). */
 int netplay_camera_zoom(int *step, int order[3]);
+/* The pane of the pause menu as a style other than the game's own draws it (src/client/pausestyle.h): its title,
+ * its rows (at most NETPLAY_PANE_ROWS of a list of total, from row first), a value for each row in a list with
+ * values, the chosen row, the gray rows, and more (1: rows hidden above, 2: below). list says which list it is.
+ * blink is 1 while the chosen row is dim, and ticks counts game frames. The Deluxe style has a line at the bottom
+ * (ticker). netplay_pause_pane returns 1 and the step of the fade (pausestyle.h's ramp: 1 to 13 in, 101 to 112 out)
+ * while such a pane shows; 0 while none does, and always for the Glover style, which the game draws. */
+#define NETPLAY_PANE_ROWS 7
+#define NETPLAY_PANE_TEXT 41
+enum { NETPLAY_PANE_MAIN, NETPLAY_PANE_EXIT, NETPLAY_PANE_CHECKPOINT, NETPLAY_PANE_LEVELS, NETPLAY_PANE_SETTINGS,
+       NETPLAY_PANE_ASK, NETPLAY_PANE_DELUXE_HUB, NETPLAY_PANE_DELUXE };
+typedef struct {
+    char title[NETPLAY_PANE_TEXT];
+    int hasTitle;
+    char labels[NETPLAY_PANE_ROWS][NETPLAY_PANE_TEXT];
+    char values[NETPLAY_PANE_ROWS][NETPLAY_PANE_TEXT];
+    int count, selected, hasValues;
+    unsigned gray;
+    int more, first, total, list, style, blink;
+    unsigned ticks;
+    char ticker[NETPLAY_PANE_TEXT];
+} netplay_pane;
+int netplay_pause_pane(netplay_pane *out, int *ramp);
+/* The pause menu's style (G64_PAUSE_ in pausestyle.h), from settings.ini's pause_style. It changes only the draw. */
+void netplay_set_pause_style(int style);
+int netplay_pause_style(void);
+/* The pause menu's Checkpoint: how many gates this player may go back to, and which of them is their checkpoint
+ * now (-1: none); a gate's name ("Checkpoint 2"; an index out of the list names the level's start); and the choice,
+ * which goes in this player's input (it is no cheat). The Esc menu's Online game menu lists them too. */
+int netplay_checkpoints(int *current);
+const char *netplay_checkpoint_name(int i);
+void netplay_checkpoint_go(int i);
+int netplay_pause_checkpoint_item(void);
 int netplay_pause_selection(void);
 int netplay_pause_items(void);
 const char *netplay_pause_item(int i);

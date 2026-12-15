@@ -12,6 +12,7 @@
 #include "prefpath.h"
 #include "menu.h"
 #include "../../../src/client/netplay.h"
+#include "../../../src/client/pausestyle.h"
 #include "../../../src/client/packdir.h"
 #include "../../../src/client/packopts.h"
 #include "../../../src/archipelago/apclient.h"
@@ -755,7 +756,7 @@ enum {
     R_AP_PAGE, R_AP_SERVER, R_AP_SLOT, R_AP_PASSWORD, R_AP_CONNECT, R_AP_INTRO, R_AP_TIP,
     R_MOD_PICK, R_MOD_OPTION, R_MOD_CHOOSE, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO, R_PACK_LEVEL,
     /* The settings that only the pause menu shows (g64settings.h). */
-    R_SCOREBUG, R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN, R_VOLUME,
+    R_SCOREBUG, R_PAUSE_STYLE, R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN, R_VOLUME,
     R_MUSIC_VOLUME, R_EFFECTS_VOLUME, R_MENU_MUSIC, R_MUTE_UNFOCUSED, R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD,
     R_STICK_RANGE,
     /* SINGLEPLAYER's OPTIONS: solo's own settings (settings.ini's [solo]). Every one is off in the console's game. */
@@ -789,7 +790,11 @@ static_assert(G64_SETTING_OFF == G64_TITLE_OFF && G64_SETTING_ARROWS == G64_TITL
 static void save_own_options(int withDelay);
 
 const char *g64_settings_label(int section) {
-    static const char *const names[G64_SETTINGS_SECTIONS] = {"Graphics", "Audio", "Controls", "Player"};
+    static const char *const names[G64_SETTINGS_SECTIONS] = {"Graphics", "Audio", "Controls", "Player", "Appearance"};
+    if (section == G64_SETTINGS_APPEARANCE_PAUSE)
+        return "Pause menu";
+    if (section == G64_SETTINGS_APPEARANCE_LOOK)
+        return "Glove and ball";
     return section >= 0 && section < G64_SETTINGS_SECTIONS ? names[section] : "";
 }
 
@@ -904,6 +909,10 @@ static int setting_row(int list, int id, G64SettingRow *r) {
         r->label = "SCOREBUG";
         snprintf(v, n, "%s", bugNames[bug_index()]);
         return 1;
+    case R_PAUSE_STYLE:
+        r->label = "PAUSE MENU";
+        snprintf(v, n, "%s", g64_pause_style_name(port_setting(PORT_SET_PAUSE_STYLE)));
+        return 1;
     case R_FULLSCREEN:
         r->label = "FULL SCREEN";
         snprintf(v, n, "%s", port_fullscreen() ? "YES" : "NO");
@@ -992,9 +1001,12 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     static const int graphics[] = {R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN};
     static const int audio[] = {R_VOLUME, R_MUSIC_VOLUME, R_EFFECTS_VOLUME, R_MENU_MUSIC, R_MUTE_UNFOCUSED};
     static const int controls[] = {R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD, R_STICK_RANGE};
-    static const int player[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL,
-                                 R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS, R_SCOREBUG};
-    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_AP_INTRO, R_AP_TIP};
+    /* The pause menu's Player has the player's own settings; how the glove and the ball look is in Appearance. */
+    static const int player[] = {R_NAME, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS, R_SCOREBUG};
+    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_PAUSE_STYLE,
+                                      R_AP_INTRO, R_AP_TIP};
+    static const int appearancePause[] = {R_PAUSE_STYLE};
+    static const int appearanceLook[] = {R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
     static const int titleCamera[] = {R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE};
     static const int titleOnline[] = {R_DELAY, R_TAGS};
     static const int titleSolo[] = {R_SOLO_EASY_BALL,      R_SOLO_BALLWORLD,       R_SOLO_CAMERA_FOLLOW,
@@ -1005,9 +1017,11 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
         const int *ids;
         int count;
     } lists[] = {
-        {graphics, 7}, {audio, 5}, {controls, 4}, {player, 11}, {titlePlayer, 8}, {titleCamera, 6}, {titleOnline, 2},
-        {titleSolo, 12},
+        /* Appearance (G64_SETTINGS_APPEARANCE) holds lists, not rows: the pause menu shows its two lists. */
+        {graphics, 7}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 9}, {titleCamera, 6},
+        {titleOnline, 2}, {titleSolo, 12}, {appearancePause, 1}, {appearanceLook, 5},
     };
+    static_assert(G64_SETTINGS_TITLE_SOLO == 8 && G64_SETTINGS_APPEARANCE_LOOK == 10, "a list for each number");
     int i, n = 0;
     if (list < 0 || list >= (int)(sizeof lists / sizeof lists[0]))
         return 0;
@@ -1088,6 +1102,10 @@ void g64_setting_change(int id, int change) {
         break;
     case R_SCOREBUG:
         g64_set_scorebug(bugStyles[(bug_index() + change + 5) % 5]);
+        break;
+    case R_PAUSE_STYLE:
+        port_set_setting(PORT_SET_PAUSE_STYLE, (port_setting(PORT_SET_PAUSE_STYLE) + change + G64_PAUSE_STYLES) %
+                                                   G64_PAUSE_STYLES);
         break;
     case R_FULLSCREEN:
         port_set_fullscreen(!port_fullscreen());
