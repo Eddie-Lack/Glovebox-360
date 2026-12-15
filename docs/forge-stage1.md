@@ -354,7 +354,8 @@ A new `src/client/editcam.c` (`editcam.h`), pure C, beside the free camera:
   stick or the mouse orbits. The D-pad left and right or the wheel zoom.
 - Entering edit mode starts in fly mode at the game camera's place and angles. A game camera nearer than 300 units
   to the glove, or less than 150 above it, moves out to those, on its own side, and looks at the glove. A wall
-  between the glove and that place brings the camera in front of the wall (`forge_home_view` in netplay.c). Picking moves to orbit at the current distance from the object. Dropping goes
+  between the glove and that place brings the camera in front of the wall. Then the other sides are tried, an eighth
+  of a turn at a time, and the side with the most room is taken (`forge_home_view` in netplay.c). Picking moves to orbit at the current distance from the object. Dropping goes
   back to fly from the current eye.
 - Home (H, or B with nothing picked) drops the picked object and puts the camera back at that start.
 - Its math runs on this machine only. Nothing it computes enters the game, except the place in a leave event.

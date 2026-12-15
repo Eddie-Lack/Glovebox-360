@@ -3952,13 +3952,14 @@ static void forge_wall_floor(float lift, float at[3]) {
 }
 
 /* Where the edit camera starts, and where Home takes it: the game's camera, moved out to at least FORGE_HOME_BACK
-   from the glove's place and FORGE_HOME_UP above it, looking at the glove. A wall between them brings it nearer.
-   A game camera that is far enough already stays as it was. Without the glove's place: the game's camera. */
+   from the glove's place and FORGE_HOME_UP above it, looking at the glove. A game camera that is far enough already
+   stays as it was. A wall on that side brings the camera nearer: then the other sides are tried, an eighth of a turn
+   at a time, and the side with the most room is taken. Without the glove's place: the game's camera. */
 #define FORGE_HOME_BACK 300.0f
 #define FORGE_HOME_UP 150.0f
 static void forge_home_view(float eye[3], float look[3]) {
-    float d[2], len, from[3];
-    int k;
+    float d[2], len, from[3], best = -1.0f;
+    int k, turn;
     memcpy(eye, forgeGameEye, sizeof forgeGameEye);
     memcpy(look, forgeGameLook, sizeof forgeGameLook);
     if (!forgeGloveSet)
@@ -3971,16 +3972,24 @@ static void forge_home_view(float eye[3], float look[3]) {
     if (len < 1.0f) {
         d[0] = 0.0f, d[1] = 1.0f, len = 1.0f;
     }
+    d[0] /= len, d[1] /= len;
     for (k = 0; k < 3; k++)
         from[k] = look[k] = forgeGlove[k];
     from[1] += 30.0f;
-    if (len < FORGE_HOME_BACK) {
-        eye[0] = forge_clamp(forgeGlove[0] + d[0] / len * FORGE_HOME_BACK);
-        eye[2] = forge_clamp(forgeGlove[2] + d[1] / len * FORGE_HOME_BACK);
+    for (turn = 0; turn < 8 && best < FORGE_HOME_BACK; turn++) {
+        /* The sides in turn: the game camera's, then an eighth of a turn each way, and so on. */
+        float a = (float)((turn + 1) / 2) * (turn % 2 ? 0.78539816f : -0.78539816f);
+        float x = d[0] * cosf(a) - d[1] * sinf(a), z = d[0] * sinf(a) + d[1] * cosf(a), at[3], room;
+        at[0] = forge_clamp(forgeGlove[0] + x * FORGE_HOME_BACK);
+        at[1] = forge_clamp(forgeGlove[1] + FORGE_HOME_UP);
+        at[2] = forge_clamp(forgeGlove[2] + z * FORGE_HOME_BACK);
+        forge_before_wall(from, at);
+        room = sqrtf((at[0] - from[0]) * (at[0] - from[0]) + (at[2] - from[2]) * (at[2] - from[2]));
+        if (room > best + 1.0f) {
+            best = room;
+            memcpy(eye, at, sizeof at);
+        }
     }
-    if (eye[1] < forgeGlove[1] + FORGE_HOME_UP)
-        eye[1] = forge_clamp(forgeGlove[1] + FORGE_HOME_UP);
-    forge_before_wall(from, eye);
 }
 
 /* The place on a way: where it goes down through a floor, or its end (G64ForgeGround). A wall before that place
