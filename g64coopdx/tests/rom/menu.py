@@ -492,6 +492,27 @@ def single(args, work, display, shots):
         ok &= check(four.wait_for(r"back to the start screen", 120) is not None, "it goes back to the menu")
     finally:
         four.stop()
+    # LOAD PACK with Non-stop, at its start= level, the super-wayroom: once with the stick held up from frame 100 and
+    # once without. The player's input reaches the game: the two hashes at frame 300 differ.
+    keys = SINGLE + ["down", "down", "down", "a"] + WAIT + ["a"] + WAIT + ["a"]
+    hashes = {}
+    for name, extra in (("nonstop-still", {}), ("nonstop-walk", {"G64_TEST_INPUT": "100-300:0:0:80"})):
+        five = Program(args, work, name, display,
+                       dict({"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_HASH": "300",
+                             "G64_TEST_LEAVE": "360", "WEEMITT_WINDOW_SIZE": "960x720"}, **extra),
+                       ["--pack", "packs-extra/non-stop"])
+        try:
+            m = five.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 120)
+            ok &= check(m is not None and m.group(1) == "8" and m.group(3).strip() == ", singleplayer: level pack",
+                        "LOAD PACK plays Non-stop alone in the super-wayroom (%s)" % (m and m.group(0)))
+            h = five.wait_for(r"test hash: host frame 300: ([0-9a-f]+)", 60)
+            hashes[name] = h and h.group(1)
+            ok &= check(five.wait_for(r"back to the start screen", 120) is not None, "Non-stop goes back to the menu")
+        finally:
+            five.stop()
+    ok &= check(hashes.get("nonstop-still") and hashes.get("nonstop-walk") and
+                hashes["nonstop-still"] != hashes["nonstop-walk"],
+                "Non-stop in Single Player takes the player's input (%s)" % hashes)
     # LEVEL SELECT, then a game hosted alone, against a game hosted alone in a program that played none.
     env = {"G64_TEST_HASH": "300", "G64_TEST_LEAVE": "420"}
     chosis_on(work, "after-single")

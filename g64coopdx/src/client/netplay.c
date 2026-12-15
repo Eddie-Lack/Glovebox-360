@@ -2271,9 +2271,11 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
         else
             plog_printf("g64coopdx: level pack \"%s\" is a script for the game's own levels", pack.name);
     }
-    /* Non-stop in Single Player: the session runs on this machine alone, and a level change waits 1 frame. */
+    /* Non-stop in Single Player: the session runs on this machine alone, and a level change waits 2 frames. With
+       no input delay, the host confirms a frame in the same pass in which this machine sends its input for that
+       frame, and the host ticks first. A deadline of 1 frame confirms every frame without the player's input. */
     if (localOnly && pack.manifest && pack.nonstop)
-        deadline = 1;
+        deadline = 2;
     {
         /* The first game has the players who were in at the start, with their colors. A player who comes later
            has no game at first: the host's move brings it. */
