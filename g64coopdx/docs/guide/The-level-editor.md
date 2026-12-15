@@ -178,7 +178,7 @@ The pause menu has `Invite`. It opens a room and shows its code, such as "Room A
 - Alone in edit mode, enemies have nobody to chase
 - An enemy that follows a set route may walk back toward it after a move
 - A glove on a platform that's moved away falls
-- `Back to checkpoint` does nothing while you edit
+- The pause menu's `Checkpoint` doesn't move you while you edit
 - The changes last until the level ends, unless you save
 - The canvas's doors stay shut. It has no exit
 

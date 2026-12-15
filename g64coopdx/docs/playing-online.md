@@ -55,7 +55,7 @@ its name is at the top right. The game's menu theme plays.
 | MODS | **NONE** and each level pack the program finds. The chosen row says **CHOSEN**, **NONE** included. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). Packs of one group share one bar, named by the group, such as **HUNTER**: it opens the chosen pack of the group, or the one shown last. The panel shows the highlighted pack: its name, what it is (its `about.txt`), where it comes from (**FOLDER**, **DOWNLOADED** or **SAVED** by the Forge), its level, and **CHOSEN** when it is the choice |
 
 **EXIT** closes the program. When you leave a game that the menu started, you come back to the menu: the pause
-menu's **Leave the online game**, or **Game**, **Leave** in the Esc menu during solo. In solo, B on the file select
+menu's **Exit**, **Leave the online game**, or **Game**, **Leave** in the Esc menu during solo. In solo, B on the file select
 and **QUIT GAME** in the game's pause menu come back too.
 
 The program keeps the players of your last online game in `friends.txt` in g64coopdx's folder.
@@ -93,7 +93,7 @@ a title takes only the letters, digits and marks that the game's letters have: `
 
 ### Back to the lobby
 
-The host's pause menu has **Back to the lobby**, also under Esc, **Online game**. It asks **Back to the lobby?** first.
+The host's pause menu has **Back to the lobby** in its **Exit** list, also under Esc, **Online game**. It asks **Back to the lobby?** first.
 **Yes** ends the game for everyone, and the whole party goes back to the start screen's waiting room. The session
 stays: the same players, the room code, the chat and the level pack.
 
@@ -184,7 +184,8 @@ first `settings.ini` is a copy of weemitt's.
 **LEVEL SELECT**, **CHEATS** and **LOAD PACK** play alone, with the online game's rules: a death takes no life, and an
 exit has no end screen. There's no network port, no input delay and no **Invite**. Edit mode is off. The free camera
 is off, unless **OPTIONS**, **FREE CAMERA** is on; the pause menu's **FREE CAMERA** changes that option during these
-games. The pause menu's **Leave** and the Esc menu's **Game**, **Leave** go back to the menu.
+games. The pause menu's **Exit**, **Leave** and the Esc menu's **Game**, **Leave** go back to the menu. The pause menu stops
+these games while it is open ([Your pause menu](#your-pause-menu)).
 
 - **LEVEL SELECT**: pick a file on **SAVE FILE**, then a level. **SAVE FILE** shows each file's levels done, such as
   `12/30`. An empty file is gray. With the CHOSIS option on, an empty file 2 is CHOSIS. The game starts in that level with the file's progress. There are no cheats.
@@ -1232,7 +1233,7 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
   many walls vanish when you look from behind. **Back sides** in the panel shows their backs too, see-through. It is
   on at first and stays as you set it until the program ends. Only your own picture changes, and only in edit mode.
   The wheel's zoom in play mode and the others' pictures don't change.
-- "Back to checkpoint" does nothing while you edit.
+- The pause menu's **Checkpoint** doesn't move you while you edit.
 
 Things to know for now:
 
@@ -1349,8 +1350,13 @@ game has that scale already).
 
 ## Your pause menu
 
-Start (Enter on the keyboard) opens your own pause menu. It doesn't stop the game: the others play on, and your
-glove waits. An enemy can still hurt your glove while it waits, and so can anything else in the level. The menu, the chat's lines over the picture and a script's text are drawn by the game, in its own
+Start (Enter on the keyboard) opens your own pause menu. Online it doesn't stop the game: the others play on, and
+your glove waits. An enemy can still hurt your glove while it waits, and so can anything else in the level.
+
+In Singleplayer's sessions (**LEVEL SELECT**, **CHEATS** and **LOAD PACK**) the menu stops the game, as the game's own
+pause does. No game frame runs while it is open; its fade still runs. Such a session has no socket and no other
+player, so nothing else waits on its frames. The music plays at a quarter of its volume and the effects are silent
+until it closes. The level editor never stops: a friend can come in with **Invite**. The menu, the chat's lines over the picture and a script's text are drawn by the game, in its own
 letters and panes.
 
 The menu fades in and out as the game's own pause menu does. Its pane grows out of the top left corner, and then its
@@ -1360,29 +1366,68 @@ and shrinks smoothly: the renderer blends its sizes as one group (`G_NOOP` 5 in 
 game's own menu:
 
 - Your glove gets your buttons back as soon as the menu closes. The game's own menu holds Glover while it fades out.
-- The sound stays as loud while the menu is open. The game goes on behind it.
+- Online, the sound stays as loud while the menu is open. The game goes on behind it.
 
 A script's line, Mr Tip's box and the name tags wait until the pane has gone. The question before **Leave** (and
 before **Back to the lobby**) is a list in the pane, with the question as its title.
 
+The main list holds few rows, as the game's own pause menu does. The ways out are in a list of their own.
+
 | Choice | What it does |
 | --- | --- |
 | Resume | Closes the menu |
-| Back to checkpoint | Puts your glove and ball at your last checkpoint, or at the level's start |
-| Back to the hub | Takes you out of the level, the same way the hub exit does |
+| Checkpoint | Opens the list of your checkpoints, headed CHECKPOINT ([below](#checkpoint)) |
 | Level select | Opens the list of levels, headed LEVEL SELECT. It starts at your level. Up and down choose, left and right go six rows at a time, A sends you to the level, and **Back** or B goes back to the menu. Gray when you may not use it |
 | Settings | Opens your settings in the pane ([below](#settings-in-the-pause-menu)) |
-| Leave the online game | Asks "Leave?" with Yes and No, and then goes back to the start screen; the others play on. A game started from a command prompt closes the program |
 | Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123") |
-| Leave | The level editor's name for Leave the online game |
+| Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave the online game**. It starts at **Back to the hub** |
 
-Up and down choose, A picks, and B or Start closes it. A gray choice is skipped. The choices act for you alone. The
-Esc menu has the same choices under **Online game** (**Game** when you play alone). There, **Level select** is a list
-of the levels for the mouse.
+| Exit's rows | What they do |
+| --- | --- |
+| Back to the hub | Takes you out of the level, the same way the hub exit does |
+| Back to the lobby | The host's. See [Back to the lobby](#back-to-the-lobby) |
+| Leave the online game | Asks "Leave?" with Yes and No, and then goes back to the start screen; the others play on. A game started from a command prompt closes the program. In the level editor and in Singleplayer's sessions it is **Leave** |
+
+Up and down choose, A picks, and B or Start closes it. A gray choice is skipped. B in a list goes back one list. The
+choices act for you alone. The Esc menu has the same choices under **Online game** (**Game** when you play alone).
+There, **Level select** and **Checkpoint** are lists for the mouse.
+
+Where a list has more rows than the pane shows, marks above and below its rows show that more rows are there.
+
+### Checkpoint
+
+The list holds **Back**, then each checkpoint that you have reached in this level, by its number in the level
+(**Checkpoint 1**, **Checkpoint 3**). Before you reach one, it holds **Level start**. It starts at your checkpoint.
+A picks one: your glove and ball go there, and it becomes your checkpoint. A checkpoint you haven't reached isn't in
+the list, unless the game's own cheat that shows every checkpoint is on.
+
+The choice goes into your input for the next 8 frames, as the other choices do: the menu's button with the choice in
+the stick's x and the checkpoint in its y. The game checks it again on every machine: a gate the player hasn't
+reached does nothing. Your checkpoint then stays the one you picked until you touch a gate further on in the list.
+
+### Pause menu styles
+
+**Settings**, **Appearance**, **Pause menu** has one row, **PAUSE MENU**. It picks how your pause menu looks on your
+machine. The start screen's **SETTINGS**, **PLAYER** has it too. settings.ini keeps it (`pause_style` in
+`[appearance]`).
+
+| Style | Its look |
+| --- | --- |
+| GLOVER | The game's own green pane, drawn by the game. The default |
+| 8-BIT | A black box with a white double frame, our own blocky 5 by 7 letters in four colors, a box that opens in bands and a blinking arrow |
+| 16-BIT | A blue window that fades to dark, with a bevel, round corners, drop shadows under the text and a white glove that points at the choice. It unrolls from its middle |
+| POLYGON | A purple slab with flat-shaded sides and chrome edges that swings in, a band of light under the choice and a spinning gem |
+| MODERN | The picture dims. A dark card at the left with a thin accent line, a light pill behind the choice and a slim scroll bar. It slides in |
+| FUTURE | A cyan hologram: a glow, a drifting grid, scan lines, corner brackets, a pulsing bracket round the choice, and a flicker as it opens |
+| DELUXE | Everything at once: a turning rainbow frame, sparkles, badges, side panels, a fake assistant box, meters that mean nothing, a ticker of slogans, and a hub called **Synergy Center** with twelve menus of options that change nothing |
+
+The styles other than GLOVER are drawn by the window over the picture (weemitt/src/port/g64pausestyles.cpp), from the
+same rows. They never touch the game: the game's state and hash stay the same in every style. The rows stand where
+the mouse looks for them (src/client/pausestyle.c). In VR the headset shows the GLOVER pane.
 
 ### Settings in the pause menu
 
-**Settings** shows **Back**, **Graphics**, **Audio**, **Controls** and **Player**. A opens a section. Each row shows
+**Settings** shows **Back**, **Graphics**, **Audio**, **Controls**, **Player** and **Appearance**. A opens a section. Each row shows
 its value. Up and down choose a row, left and right change its value, and A changes it too. **Back** or B goes back.
 A click on a row's label chooses the row. A click on its value's left half is left, on its right half right.
 A list shows 5 rows at a time, and scrolls with your choice. The program keeps each change at once. Most changes show
@@ -1394,7 +1439,8 @@ Chat window.
 | Graphics | **FULL SCREEN**, **VSYNC**, **FRAME RATE LIMIT** (30, 60, 120, 144, 240 or **UNLIMITED**), **RESOLUTION SCALE** (50 to 400, in steps of 25), **ANTI-ALIASING** (**OFF**, **2X**, **4X**, **8X**, as far as your graphics card goes), **TEXTURE FILTERING** (**N64**, **BILINEAR**, **NEAREST**), **WIDESCREEN** (**OFF**, **STRETCH**, **EXTEND VIEW**) |
 | Audio | **MASTER VOLUME**, **MUSIC VOLUME** and **EFFECTS VOLUME** (0 to 100, in steps of 10), **MENU MUSIC** (**ORIGINAL** or **OFF**), **MUTE UNFOCUSED** |
 | Controls | **KEYBOARD** and **CONTROLLER** open the Esc menu's Controls window on that tab, **DEAD ZONE** (0 to 50), **FULL TILT AT** (50 to 100) |
-| Player | **NAME** (A opens the Esc menu's Player window, with the name's box; with no name chosen, the row shows the name the others see), **GLOVE MODEL**, **BALL MODEL**, **COLORS** (with **GLOVE COLOR** and **BALL COLOR** for **CUSTOM**), **SENSITIVITY**, **FREE CAMERA**, **INVERT Y**, **NAME TAGS**, **SCOREBUG** |
+| Player | **NAME** (A opens the Esc menu's Player window, with the name's box; with no name chosen, the row shows the name the others see), **SENSITIVITY**, **FREE CAMERA**, **INVERT Y**, **NAME TAGS**, **SCOREBUG** |
+| Appearance | Two lists. **Pause menu**: **PAUSE MENU** ([Pause menu styles](#pause-menu-styles)). **Glove and ball**: **GLOVE MODEL**, **BALL MODEL**, **COLORS** (with **GLOVE COLOR** and **BALL COLOR** for **CUSTOM**) |
 
 While any window of the Esc menu is open (one that a row opened, or the Chat, Players or Cheats window), your keys,
 your mouse and your controller go to it. The pause menu waits behind it. B on your controller closes every Esc

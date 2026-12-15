@@ -4,7 +4,7 @@ _Back to the [guide](README.md)_
 
 `SETTINGS` on the first page has your choices. The game keeps them for next time.
 
-Most of them are also in a game: your pause menu's `Settings`. See _[Controls](Controls.md#settings-in-the-pause-menu)_.
+Most of them are also in a game: your pause menu's `Settings`. The glove, the ball and the pause menu's style are in its `Appearance`. See _[Controls](Controls.md#settings-in-the-pause-menu)_.
 
 ## PLAYER
 
@@ -15,6 +15,7 @@ Most of them are also in a game: your pause menu's `Settings`. See _[Controls](C
 | `BALL MODEL` | `BALL`, `WEEVIL`, `FISH`, `BUTTERFLY` |
 | `COLORS` | `AUTOMATIC`, `CLASSIC`, `CROSS-STITCH`, a few plain colors, or `CUSTOM` |
 | `GLOVE COLOR`, `BALL COLOR` | With `CUSTOM`: a color each |
+| `PAUSE MENU` | How your pause menu looks: `GLOVER`, `8-BIT`, `16-BIT`, `POLYGON`, `MODERN`, `FUTURE`, `DELUXE`. See _[Controls](Controls.md#pause-menu-styles)_ |
 
 A glove and a ball at the right of the screen show your choice
 

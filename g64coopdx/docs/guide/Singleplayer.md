@@ -59,7 +59,7 @@ The game starts in that level with the file's progress
 - `CHEATS` opens the `Cheats` window at the start. See _[Cheats and chat commands](Cheats-and-chat-commands.md)_
 - Space boss 2 isn't on the list. It's a scene
 - On `CHOSIS`, Crystal cave goes on to the ending
-- You start at the level's start. You can't pick a checkpoint
+- You start at the level's start. The pause menu's `Checkpoint` takes you to a checkpoint once you've reached it
 - `/scale` doesn't work in `LEVEL SELECT`
 
 ### What they write back to your file
@@ -111,7 +111,9 @@ No save file takes part
 
 ## Leaving
 
-The pause menu's `Leave` and the `Esc` menu's `Game`, `Leave` go back to the menu
+The pause menu's `Exit`, `Leave` and the `Esc` menu's `Game`, `Leave` go back to the menu
+
+The pause menu stops the game while it's open, as the game's own pause does
 
 The pause menu's `Level select` takes you to another level. It works in `LEVEL SELECT` too, without cheats. See _[Controls](Controls.md)_
 

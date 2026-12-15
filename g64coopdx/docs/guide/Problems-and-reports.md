@@ -86,7 +86,7 @@ A screenshot helps
 - The lava of Lava Waves is dull red
 - Prop Hunt's objects are only the garib and the level's small platforms
 - `EDIT LEVEL` can't open the Wayroom
-- `LEVEL SELECT` starts at the level's start. You can't pick a checkpoint
+- `LEVEL SELECT` starts at the level's start. You can only pick a checkpoint you've reached
 - The canvas's doors stay shut. It has no exit
 
 ---

@@ -95,23 +95,24 @@ While you type in a box, your keys go to the box
 
 ## Your pause menu
 
-Start (`Enter` on the keyboard) opens your own pause menu online
+Start (`Enter` on the keyboard) opens your own pause menu
 
-### It doesn't stop the game!
+### Online it doesn't stop the game!
 
 The others play on, and your glove waits. An enemy can still hurt it.
+
+In Singleplayer's `LEVEL SELECT`, `CHEATS` and `LOAD PACK` it stops the game, as the game's own pause does. The music gets quieter and the effects stop
+
+The level editor never stops
 
 | Choice | What it does |
 | --- | --- |
 | `Resume` | Closes the menu |
-| `Back to checkpoint` | Your glove and ball go to your last checkpoint, or the level's start |
-| `Back to the hub` | Takes you out of the level, as the hub exit does |
+| `Checkpoint` | Your checkpoints. Pick one, and your glove and ball go there. See _[below](#checkpoint)_ |
 | `Level select` | The list of levels. Pick one, and you go there |
 | `Settings` | Your settings. See _[below](#settings-in-the-pause-menu)_ |
-| `Back to the lobby` | Host only. Asks `Back to the lobby?`, then ends the game for everyone. You all go back to the waiting room, still together, and you can start a new game there |
-| `Leave the online game` | Asks `Leave?`, then goes back to the start screen. The others play on |
 | `Invite` | In the level editor: opens a room for friends |
-| `Leave` | The level editor's name for `Leave the online game` |
+| `Exit` | The ways out. See _[below](#exit)_ |
 
 Up and down choose, A picks, B or Start closes it
 
@@ -122,6 +123,32 @@ It fades in and out, as the game's own pause menu does. It takes no button until
 Press Start while it fades out and it opens again
 
 Your glove gets your buttons back as soon as it closes. The sound stays as loud while it's open
+
+### Checkpoint
+
+| Row | What it does |
+| --- | --- |
+| `Back` | Back to the pause menu |
+| `Level start` | The level's start. It's there while you have no checkpoint yet |
+| `Checkpoint 1`, `Checkpoint 2`... | Each checkpoint you've reached in this level, by its number in the level |
+
+The list starts at your checkpoint. Picking one makes it your checkpoint
+
+Checkpoints you haven't reached aren't in the list. With the game's cheat that opens every checkpoint, they all are
+
+`Esc`, `Online game`, `Checkpoint` has the same list
+
+### Exit
+
+| Row | What it does |
+| --- | --- |
+| `Back` | Back to the pause menu |
+| `Back to the hub` | Takes you out of the level, as the hub exit does |
+| `Back to the lobby` | Host only. Asks `Back to the lobby?`, then ends the game for everyone. You all go back to the waiting room, still together, and you can start a new game there |
+| `Leave the online game` | Asks `Leave?`, then goes back to the start screen. The others play on |
+| `Leave` | The name of `Leave the online game` in the level editor and in Singleplayer |
+
+The list starts at `Back to the hub`
 
 ### Level select
 
@@ -147,7 +174,7 @@ The `Esc` menu has it too: `Online game` (`Game` when you play alone), `Level se
 
 ### Settings in the pause menu
 
-`Settings` has `Graphics`, `Audio`, `Controls` and `Player`. Each row shows its value
+`Settings` has `Graphics`, `Audio`, `Controls`, `Player` and `Appearance`. Each row shows its value
 
 | Button | What it does |
 | --- | --- |
@@ -163,7 +190,8 @@ The `Esc` menu has it too: `Online game` (`Game` when you play alone), `Level se
 | `Graphics` | `FULL SCREEN`, `VSYNC`, `FRAME RATE LIMIT`, `RESOLUTION SCALE`, `ANTI-ALIASING`, `TEXTURE FILTERING`, `WIDESCREEN` |
 | `Audio` | `MASTER VOLUME`, `MUSIC VOLUME`, `EFFECTS VOLUME`, `MENU MUSIC`, `MUTE UNFOCUSED` |
 | `Controls` | `KEYBOARD`, `CONTROLLER`, `DEAD ZONE`, `FULL TILT AT` |
-| `Player` | `NAME`, `GLOVE MODEL`, `BALL MODEL`, `COLORS`, `GLOVE COLOR`, `BALL COLOR`, `SENSITIVITY`, `FREE CAMERA`, `INVERT Y`, `NAME TAGS`, `SCOREBUG` |
+| `Player` | `NAME`, `SENSITIVITY`, `FREE CAMERA`, `INVERT Y`, `NAME TAGS`, `SCOREBUG` |
+| `Appearance` | Two lists: `Pause menu` (`PAUSE MENU`) and `Glove and ball` (`GLOVE MODEL`, `BALL MODEL`, `COLORS`, `GLOVE COLOR`, `BALL COLOR`) |
 
 Each change is kept at once
 
@@ -172,6 +200,26 @@ Each change is kept at once
 While any `Esc` window is open, your pause menu waits behind it. B on your controller closes that window too, the Chat window included
 
 Your name tags and Mr Tip's box hide while your pause menu shows
+
+### Pause menu styles
+
+`Appearance`, `Pause menu`, `PAUSE MENU` picks how your pause menu looks. Only you see it. The rows and the buttons stay the same
+
+| Style | What it looks like |
+| --- | --- |
+| `GLOVER` | The game's own green pane. The default |
+| `8-BIT` | A black box with a white frame and blocky letters. It opens in bands, and the arrow blinks |
+| `16-BIT` | A blue window with a bevel and a white glove that points at your choice |
+| `POLYGON` | A purple slab with chrome edges that swings in, and a spinning gem |
+| `MODERN` | A dark card at the left, a pill behind your choice and a thin scroll bar |
+| `FUTURE` | A cyan hologram with corner brackets, scan lines and a drifting grid |
+| `DELUXE` | Everything at once. It adds `Synergy Center`, with twelve menus of options that do nothing |
+
+`DELUXE`'s options change nothing in the game. Its real rows still work
+
+In VR the headset always shows `GLOVER`
+
+The start screen's `SETTINGS`, `PLAYER` has `PAUSE MENU` too
 
 The chat's lines hide while a section is open. They're still in the Chat window
 
