@@ -38,6 +38,7 @@ int engine_load(struct Engine *e, const void *buffer);
 #include "../../../src/client/netplay.h"
 #include "../../../src/client/vrxr.h"
 #include "g64launcher.h"
+#include "soundtable.h"
 #include "../../../src/archipelago/apclient.h"
 #include "../game/g64title.h"
 #endif
@@ -4509,10 +4510,12 @@ menu_again:
     port_game_init(opt.level);
 #endif
 #ifdef PORT_STUDIO
-    if (soloStart && !opt.headlessFrames && !opt.noSound) {
-        /* g64coopdx: solo's sound, as an online game's (netplay_solo_sound_begin). The game records its sound from its
-           first frame. The title menu's song starts in the frames below. The recording changes nothing in the game:
-           the table is outside the game's memory, and the game never reads it. */
+    if ((soloStart || !netplay_active()) && !opt.headlessFrames && !opt.noSound) {
+        /* g64coopdx: solo's sound, as an online game's (netplay_solo_sound_begin). The studio's timeline uses it
+           too. The game records its sound from its first frame. The title menu's song starts in the frames below.
+           The recording changes nothing in the game: the table is outside the game's memory, and the game never
+           reads it. The timeline's inputs and routes are the same with sound and without
+           (tests/rom/studio_sound.c). */
         netplay_solo_sound_begin();
     }
     if (soloStart && opt.level < 0 && !opt.spaceDemo) {
@@ -4861,6 +4864,10 @@ menu_again:
             }
             goto netplay_done;
         }
+        if (!soloStart && !studio_paused() && !opt.headlessFrames && !opt.noSound) {
+            /* The studio's timeline plays on after a pause (netplay_studio_sound_resume). */
+            netplay_studio_sound_resume();
+        }
         if (studio_paused()) {
             long n = studio_apply_seek(tasks, 16);
 
@@ -4991,6 +4998,22 @@ menu_again:
             netplay_solo_sound_frame(settings.muteUnfocused && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)
                                          ? 0 : settings.volume,
                                      settings.musicVolume, settings.effectsVolume);
+        }
+        if (!soloStart && !netplay_active() && !opt.headlessFrames && !opt.noSound) {
+            /* The studio's timeline: its sound plays while the timeline plays forward. A pause stops every effect,
+               and a step or a seek while paused plays nothing (netplay_studio_sound_pause). A loaded state holds the
+               sound table's switch, so it is set again. */
+            if (!soundtable_enabled()) {
+                soundtable_enable(1);
+            }
+            if (studio_paused()) {
+                netplay_studio_sound_pause();
+            } else {
+                netplay_solo_sound_frame(settings.muteUnfocused
+                                                 && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)
+                                             ? 0 : settings.volume,
+                                         settings.musicVolume, settings.effectsVolume);
+            }
         }
         if (soloStart && fromLauncher && getenv("G64_TEST_LEAVE") && windowTicks >= atol(getenv("G64_TEST_LEAVE"))) {
             /* A test: G64_TEST_LEAVE=FRAME leaves solo at that game frame, as Leave does (tests/rom/menu.py). */
