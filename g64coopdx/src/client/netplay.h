@@ -536,6 +536,7 @@ typedef struct {
     int saved;           /* for two seconds after a save: 1 the pack was written, -1 it wasn't */
     char saveName[33];   /* the pack's name for the next save */
     int saveExists;      /* a saved pack has this name: a save writes over it */
+    int unsaved;         /* the level has edits since it began or since the last save */
     float saveHold;      /* how far the pad's hold for Save has come, 0 to 1 */
     int marks;
     netplay_forge_mark mark[NETPLAY_FORGE_MARKS];

@@ -139,6 +139,9 @@ Only your own picture changes, and only in edit mode
 `Save` writes the level you're in as a level pack
 
 - The pack's name is in the `Name` field: "Forge" and the level's name, until you type another
+- A level you saved and opened again keeps its pack's name: `Save` writes over it. Another pack's level gets "Forge" and the pack's name
+- The orange sheet hides while you type a name
+- An orange dot on `Save` means the level has edits that no save has. `Leave` then asks `Leave without saving?`
 - A green check mark means it's saved. A red cross means it isn't, and the log says why
 - An orange sheet with an arrow beside `Save` means a pack with that name exists. The save writes over it
 - The pack goes in `packs` in your own folder, such as `%APPDATA%\g64coopdx\Glover\packs`

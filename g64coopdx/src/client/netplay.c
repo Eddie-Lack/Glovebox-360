@@ -2640,8 +2640,10 @@ static unsigned paneBlink;
 #define SET_ROWS 5
 static int setOpen, setSection, setSelection, setSub;
 
+static int forge_unsaved(void);
 const char *netplay_leave_question(void) {
-    return "Leave?";
+    /* The level editor's level has edits that no save has: they end with the game. */
+    return netplay_editor() && forge_unsaved() ? "Leave without saving?" : "Leave?";
 }
 const char *netplay_lobby_question(void) {
     return "Back to the lobby?";
@@ -3706,6 +3708,11 @@ static uint32_t forgeEditRefusedAt; /* when an add, a delete or a lock was last 
 static int forgeEditRefusedButton;  /* the button it belongs to (NETPLAY_FORGE_AT_ADD and the others) */
 static int forgeAddIsCopy;          /* the add on its way is a copy */
 static int forgeSaveExists;         /* a saved pack has the save's name */
+/* The level's edits at its start or at the last save, and whether it has had more since (the Leave question). */
+static uint32_t forgeSavedEdits;
+static int forgeUnsaved;
+uint32_t G64ForgeEditCount(void);
+static int forge_unsaved(void) { return forgeUnsaved; }
 static uint32_t forgeSaveLooked;    /* when that was last looked up */
 static char forgeSaveName[33];
 static uint32_t forgeSavedAt;
@@ -3739,6 +3746,8 @@ static void forge_reset(void) {
     forgePickNew = -1;
     forgeSaveName[0] = 0;
     forgeSaveLooked = 0;
+    forgeSavedEdits = 0;
+    forgeUnsaved = 0;
 }
 
 /* The level editor's start: edit mode is asked for as soon as the player is in the level's instance, and begins
@@ -4016,6 +4025,21 @@ static int forge_save_dir(const char *name, char *dir, size_t dirSize) {
                                     strncmp(folder, "forge-", 6) == 0 ? "" : "forge-", folder) < (int)dirSize;
 }
 
+/* The save's name until the player types one. A pack's own level keeps the pack's name: a Forge save opened again
+   saves over itself, and another pack's level gets "Forge" before its name. One of the ROM's levels, and the
+   canvas, get "Forge" and the level's name. */
+static void forge_default_name(char *out, size_t size) {
+    int level = G64Level();
+    if (pack.name[0] && pack.lev && pack.level == level) {
+        if (strncmp(pack.name, "Forge ", 6) == 0)
+            snprintf(out, size, "%.32s", pack.name);
+        else
+            snprintf(out, size, "Forge %.26s", pack.name);
+    } else {
+        snprintf(out, size, "Forge %.20s", netplay_canvas() ? G64_CANVAS_NAME : g64_level_name(level));
+    }
+}
+
 /* Saves the level as a pack, from the view's copy of the state: the level's own file with what the edits changed
    (forgelev.h). The pack's folder is one of those the start screen's PACK bar lists. A pack made from one of the
    ROM's levels plays on this machine and is never sent to another (g64_pack_may_send). */
@@ -4056,8 +4080,7 @@ static void forge_save(void) {
     if (!why && !own && changes == 0)
         why = "nothing was changed";
     if (!why && !forgeSaveName[0])
-        snprintf(forgeSaveName, sizeof forgeSaveName, "Forge %.20s",
-                 netplay_canvas() ? G64_CANVAS_NAME : g64_level_name(level));
+        forge_default_name(forgeSaveName, sizeof forgeSaveName);
     /* The session's script and models go with the level: the level may use the pack's models. */
     if (!why && g64_pack_make(forgeSaveName, level, out, outSize, pack.script, pack.scriptSize, pack.models,
                               pack.modelsSize, &gameBanks, &made, err, sizeof err) != 0)
@@ -4087,6 +4110,7 @@ static void forge_save(void) {
     } else {
         forgeSaveOk = 1;
         forgeSaveLooked = 0;
+        forgeSavedEdits = G64ForgeEditCount();
         plog_printf("g64coopdx: forge: saved \"%s\" to %s (%d changes, %u bytes)", forgeSaveName, dir, changes,
                     (unsigned)outSize);
     }
@@ -4249,6 +4273,11 @@ static void forge_view(void) {
     forgeIn.dragX = forgeIn.dragY = 0;
     forgeIn.zoom = forgeIn.zoom > 1.0f || forgeIn.zoom < -1.0f ? 0.0f : forgeIn.zoom;
     forgeParked = G64ForgeParked(me);
+    /* Edits that no save has: the game's own count, before the picture shows the picked object where it is
+       dragged. */
+    if (forgeUnsaved != (G64ForgeEditCount() != forgeSavedEdits))
+        plog_printf("g64coopdx: forge: unsaved edits: %s", forgeUnsaved ? "no" : "yes");
+    forgeUnsaved = G64ForgeEditCount() != forgeSavedEdits;
     /* A waiting enter goes out as soon as the game would park the player. */
     if (forgeWant && forgeWaitEnter && !busy && !forgeParked && G64ForgeCanPark(me) &&
         g64_forge_client_enter(&forgeOut)) {
@@ -4583,12 +4612,12 @@ static void forge_view(void) {
     forgeView.paletteChoice = forgePalRow[forgePalKind];
     forgeView.paletteCount = forgePalette ? forgeChoiceCount : 0;
     forgeView.choices = forgeChoiceRows;
+    forgeView.unsaved = forgeUnsaved;
     forgeView.saved = forgeSavedAt != 0 && now_ms() - forgeSavedAt < 2000u ? (forgeSaveOk ? 1 : -1) : 0;
     if (forgeSaveName[0])
         snprintf(forgeView.saveName, sizeof forgeView.saveName, "%s", forgeSaveName);
     else
-        snprintf(forgeView.saveName, sizeof forgeView.saveName, "Forge %.20s",
-                 netplay_canvas() ? G64_CANVAS_NAME : g64_level_name(G64Level()));
+        forge_default_name(forgeView.saveName, sizeof forgeView.saveName);
     /* A saved pack with this name: a save writes over it. Looked up twice a second. */
     if (forgeSaveLooked == 0 || now_ms() - forgeSaveLooked > 500u) {
         char path[1200];

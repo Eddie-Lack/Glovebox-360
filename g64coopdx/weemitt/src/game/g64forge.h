@@ -122,6 +122,8 @@ s32 G64ForgeTokens(u16 what, const f32 pos[3], f32 yaw, u8 *out, s32 max);
 /* A number of the Forge's own state (parked players, objects' states), for the hash that machines compare. 0 while
    no edit has been made in the level. */
 u32 G64ForgeHash(void);
+/* The edits carried out in this level so far. It only reads. */
+u32 G64ForgeEditCount(void);
 
 /* The game tells the Forge what it makes and frees (platform.c, collect.c, parse.c). */
 void G64ForgeLevelStart(void);

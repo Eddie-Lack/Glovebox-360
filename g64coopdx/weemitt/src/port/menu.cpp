@@ -3309,13 +3309,21 @@ static void forge_panel() {
             netplay_forge_set_save_name(name);
             netplay_forge_press(NETPLAY_FORGE_SAVE);
         }
+        if (v->unsaved) {
+            /* Edits that no save has: a dot on the button's corner. */
+            ImVec2 a = ImGui::GetItemRectMax(), b = ImGui::GetItemRectMin();
+            float r = ImGui::GetTextLineHeight() * 0.2f;
+            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(a.x - r * 0.2f, b.y + r * 0.2f), r,
+                                                        IM_COL32(255, 160, 30, 255), 12);
+        }
         if (pad && v->palette) {
             /* The pad saves with both bumpers held for a second. */
             forge_glyph("LB");
             forge_glyph("RB");
             forge_hold(v->saveHold);
         }
-        if (v->saveExists) {
+        /* The mark is for the name that a save would use: not while another one is typed. */
+        if (v->saveExists && !naming) {
             forge_over();
         }
         if (v->saved > 0) {

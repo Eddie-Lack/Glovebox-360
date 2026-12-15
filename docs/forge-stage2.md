@@ -364,7 +364,9 @@ New strings of the Forge's panel:
 - The garibs' types, in the palette and as a picked garib's name: "Garib", "Bang", "Extra life", "Mad garib".
 - The pick-ups' types: "Stun", "Death", "Frog", "Suction", "Hercules", "Speed up", "Rotor blades", "Bowling ball",
   "Power ball", "Ball bearing", "Beach ball", "Snowball", "Crystal ball", "Boomerang ball", "Vanish ball".
-- The save's first name: "Forge" and the level's name, such as "Forge Atlantis 1".
+- The save's first name: "Forge" and the level's name, such as "Forge Atlantis 1". A pack's own level keeps the
+  pack's name when it starts with "Forge ": a Forge save opened again saves over itself. Another pack's level gets
+  "Forge" and the pack's name, such as "Forge Garib Island" (`forge_default_name` in netplay.c).
 
 The palette's platforms show their models' names from the player's ROM, and its enemies the names of stage 1.
 

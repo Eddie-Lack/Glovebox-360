@@ -1252,7 +1252,9 @@ Things to know for now:
 ### Saving the level
 
 **Save** in the panel writes the level you are in as a level pack ("A custom level" above). The pack's name stands in
-the **Name** field: "Forge" and the level's name ("Forge Canvas" on the canvas), until you type another. A green check mark shows for two seconds
+the **Name** field: "Forge" and the level's name ("Forge Canvas" on the canvas), until you type another. A Forge save
+opened again keeps its pack's name, and a save writes over it. Another pack's level gets "Forge" and the pack's name.
+An orange dot on **Save** marks edits that no save has; **Leave** then asks "Leave without saving?". A green check mark shows for two seconds
 when the pack is written, and a red cross when it isn't. The log says why. An orange sheet with an arrow beside
 **Save** means that a saved pack has this name already: the save writes over it.
 
