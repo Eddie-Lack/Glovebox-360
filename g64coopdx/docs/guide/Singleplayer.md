@@ -21,8 +21,8 @@ _Back to the [guide](README.md)_
 - Pick a file and type your name, and the game starts
 - Solo plays as the console does: no cheats, and the game's own glove and ball. `OPTIONS` changes that
 - The `Esc` menu's `Game`, `Cheats` opens the `Cheats` window. Every cheat is off until you turn it on
-- B on the file select goes back to the bars. B on the bars goes back to the start screen
-- `QUIT GAME` in the game's pause menu goes back to the start screen
+- B on the file select goes back to the bars. B on the bars goes back to `SINGLEPLAYER`
+- `QUIT GAME` in the game's pause menu goes back to `SINGLEPLAYER`
 - In the `Esc` menu, `Game`, `Leave` goes back too
 - Your settings are in the `Esc` menu's `Settings`
 
@@ -50,6 +50,8 @@ Online games don't read or write this file
 ## LEVEL SELECT and CHEATS
 
 These play alone, with the online game's rules: a death takes no life, and an exit has no end screen
+
+- The lives in the corner stay as they are: a death doesn't take one
 
 1. Pick a file on `SAVE FILE`. It shows each file's levels done, such as `12/30`. An empty file is `EMPTY`, and plays as a new game
 2. Pick a level
@@ -101,6 +103,9 @@ They're kept in `settings.ini`, in its `[solo]` part. A standalone weemitt's set
 
 Pick a pack. It plays alone, in its level.
 
+- The panel shows the chosen pack: what it is, its level, and its check
+- A pack with versions, such as `FIRST PERSON`, is one bar. `MODS` picks the version
+
 A game mode has no level of its own: the levels open first, under the mode's name
 
 - The level the mode starts in is chosen, or else `HOST GAME`'s `LEVEL`
@@ -111,9 +116,15 @@ No save file takes part
 
 The `Cheats` window is there too: `Esc`, `Game`, `Cheats`. Every cheat is off at the start
 
+## The Esc menu
+
+Every solo game has the same bar: `Settings`, `Game` and `Log`
+
+- `LEVEL SELECT`, `CHEATS` and `LOAD PACK` have no `Cheats for everyone`, no player list and no `To my level`: you play alone
+
 ## Leaving
 
-The pause menu's `Exit`, `Leave` and the `Esc` menu's `Game`, `Leave` go back to the menu
+The pause menu's `Exit`, `Leave` and the `Esc` menu's `Game`, `Leave` go back to the page the game started from, on the same bar
 
 The pause menu stops the game while it's open, as the game's own pause does
 

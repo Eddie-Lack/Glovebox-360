@@ -2457,6 +2457,15 @@ static int start_editor(launcher *L, const unsigned char *rom, unsigned long rom
 /* Starts one of Singleplayer's tools alone, at once (netplay_start_single): LEVEL SELECT or CHEATS with save file
    L->file at level, or LOAD PACK with a pack. B on the wait goes back to the row that started it. Returns 1 when it
    started. */
+/* The page and the bar that started the last game of Singleplayer, or -1: the start screen opens there after it. */
+static int resumePage = -1, resumeSelected, resumeTop;
+
+static void resume_here(const launcher *L) {
+    resumePage = L->page;
+    resumeSelected = L->selected;
+    resumeTop = L->optTop;
+}
+
 static int start_single(launcher *L, const unsigned char *rom, unsigned long romSize, int mode, int level,
                         const char *packDir) {
     char err[200];
@@ -2475,6 +2484,7 @@ static int start_single(launcher *L, const unsigned char *rom, unsigned long rom
     L->copied = 0;
     L->back = L->page;
     L->backWhat = L->selected < rowCount ? rows[L->selected].what : -1;
+    resume_here(L);
     L->selected = 0;
     return 1;
 }
@@ -2660,6 +2670,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     L.connecting = 0;
     snprintf(L.error, sizeof L.error, "%s", startError);
     startError[0] = 0;
+    /* Back from a game of Singleplayer: the page it started from, at the same bar. The tests' rounds start from
+       the first page. */
+    if (!lobby && resumePage >= 0 && !getenv("G64_LAUNCHER_ROUNDS")) {
+        L.page = resumePage;
+        L.selected = resumeSelected;
+        L.optTop = resumeTop;
+    }
+    resumePage = -1;
     if (lobby) {
         /* The host's HOSTING page or a joiner's JOINING page. B leaves the session as before the first game. */
         L.connecting = 1;
@@ -2896,6 +2914,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 apWaiting = 0;
                 soloAp = 1;
                 soloNewGame = 0;
+                resume_here(&L);
                 netplay_rooms_close();
                 G64TitleOn(0);
                 SDL_StopTextInput();
@@ -2914,6 +2933,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             if (r > 0) {
                 *level = netplay_level();
                 *players = netplay_players();
+                if (!netplay_single())
+                    resumePage = -1;
                 G64TitleOn(0);
                 SDL_StopTextInput();
                 return 1;
@@ -3420,6 +3441,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     soloAp = 0;
                     soloContinueSlot = solo_last();
                     soloNewGame = 0;
+                    resume_here(&L);
                     netplay_rooms_close();
                     G64TitleOn(0);
                     SDL_StopTextInput();
@@ -3428,6 +3450,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     soloAp = 0;
                     soloContinueSlot = -1;
                     soloNewGame = 1;
+                    resume_here(&L);
                     netplay_rooms_close();
                     G64TitleOn(0);
                     SDL_StopTextInput();
