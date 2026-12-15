@@ -981,8 +981,8 @@ BOSS` set to `WAYROOM` (the pack Non-stop) or `NEXT WORLD` (the pack Non-stop (N
   crystal cave.
 - The doors open as in the game. The bonus levels' doors are there, and their levels play.
 - The timer starts with Atlantis 1, and shows on the screen as minutes, seconds and hundredths.
-- A cheat after the start marks the run: `CHEATS` shows after the time. Level select, Checkpoint, Health and the
-  cheats of the list count. The host counts them in the session's value 15 (docs/scripts.md).
+- A cheat in the session marks the run: `CHEATS` shows after the time. Level select, Checkpoint, Health and the
+  cheats of the list count, also before the start. The host counts them in the session's value 15 (docs/scripts.md).
 - A level's end leads straight to the next level's start. There's no loading screen, no fade and no wait. The music
   crossfades.
 - A boss's end leads back to the super-wayroom, in front of the next world's door, or with `NEXT WORLD` straight to

@@ -292,7 +292,7 @@ starts. Every level's script reads the same values, and a level that starts late
   `on_checkpoint` and `on_pickup`: in a frame with more, the value still changes and the call is left out.
 - The requests of the frame in which the script stops ([Limits](#limits)) don't count.
 - A value that passes 2147483647 wraps to the negative numbers.
-- The host adds 1 to value 15 for each cheat it takes: Level select, Checkpoint, Health, or a cheat of the list
+- In a session with a pack's script, the host adds 1 to value 15 for each cheat it takes: Level select, Checkpoint, Health, or a cheat of the list
   turned on. A mode with a timer can mark a run with it. A script's own requests for value 15 add to it too.
 
 ## Options
