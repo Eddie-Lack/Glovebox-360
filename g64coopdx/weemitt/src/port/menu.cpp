@@ -4053,7 +4053,9 @@ void menu_draw(SDL_Window *window) {
     bool tags = menu_online() && netplay_name_tags() && !netplay_failed() && !netplay_pause_shown();
     bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed();
     int flash = menu_online() ? netplay_flash() : 0;
-    bool forge = menu_online() && (netplay_forge_active() || netplay_forge_waiting()) && !netplay_failed();
+    /* The Forge's panel and marks wait while the pause menu's pane shows, as the name tags do. */
+    bool forge = menu_online() && (netplay_forge_active() || netplay_forge_waiting()) && !netplay_failed() &&
+                 !netplay_pause_shown();
     if (!forge) {
         forgeShown = forgeTyping = false;
     }

@@ -2153,6 +2153,7 @@ static int forge_key_event(const SDL_Event *e) {
                 return 0;
             case SDL_SCANCODE_R: forgePressed |= NETPLAY_FORGE_RESET; return 1;
             case SDL_SCANCODE_G: forgePressed |= NETPLAY_FORGE_SNAP; return 1;
+            case SDL_SCANCODE_H: forgePressed |= NETPLAY_FORGE_HOME; return 1;
             case SDL_SCANCODE_Q: forgePressed |= NETPLAY_FORGE_LEFT; return 1;
             case SDL_SCANCODE_E: forgePressed |= NETPLAY_FORGE_RIGHT; return 1;
             default: return 0;
@@ -2182,7 +2183,10 @@ static int forge_key_event(const SDL_Event *e) {
         }
         switch (e->cbutton.button) {
             case SDL_CONTROLLER_BUTTON_A: forgePressed |= NETPLAY_FORGE_PICK; break;
-            case SDL_CONTROLLER_BUTTON_B: forgePressed |= NETPLAY_FORGE_DROP; break;
+            case SDL_CONTROLLER_BUTTON_B:
+                /* B drops the picked object. With nothing picked it takes the camera home. */
+                forgePressed |= netplay_forge_panel()->picked ? NETPLAY_FORGE_DROP : NETPLAY_FORGE_HOME;
+                break;
             case SDL_CONTROLLER_BUTTON_X: forgePressed |= NETPLAY_FORGE_SNAP; break;
             case SDL_CONTROLLER_BUTTON_Y: forgePressed |= NETPLAY_FORGE_RESET; break;
             case SDL_CONTROLLER_BUTTON_DPAD_DOWN: forgePressed |= NETPLAY_FORGE_UNDO; break;

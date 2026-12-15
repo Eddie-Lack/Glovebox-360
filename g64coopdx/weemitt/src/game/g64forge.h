@@ -112,6 +112,10 @@ s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z);
    short steps. Where it goes down through a floor, the place is on that floor, lift above it. Otherwise it is the
    way's end, and above the water when the end is under water. It only reads. Returns 1 when the way met a floor. */
 s32 G64ForgeGround(const f32 from[3], const f32 to[3], f32 lift, f32 out[3]);
+/* Where the way from one place to another first meets a wall or a ceiling of the level, from either side: a face
+   whose normal points less than mostly up. It only reads. Returns 1 and the place when it meets one, else 0 and the
+   way's end. */
+s32 G64ForgeSight(const f32 from[3], const f32 to[3], f32 out[3]);
 /* 1 when G64ForgeAdd would add it now. It only reads. */
 s32 G64ForgeCanAdd(u16 what);
 /* What the palette offers of a kind. It only reads. */

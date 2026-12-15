@@ -71,6 +71,7 @@ int G64ForgePalette(int kind, G64ForgeChoice *out, int max);
 int G64ForgeTokens(uint16_t what, const float pos[3], float yaw, uint8_t *out, int max);
 unsigned int G64ForgeHash(void);
 int G64ForgeGround(const float from[3], const float to[3], float lift, float out[3]);
+int G64ForgeSight(const float from[3], const float to[3], float out[3]);
 int G64ForgeSaveFits(void);
 int G64Level(void);
 

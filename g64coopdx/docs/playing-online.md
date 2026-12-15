@@ -1174,9 +1174,10 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
 | Fly speed: 0.25, 0.5, 1, 2 or 4 times | Click the left stick: the next step | Wheel, with nothing picked |
 | Pick an object | A: the object at the cross in the picture's middle | Left click on it |
 | Drop the picked object | B, or A with nothing at the cross | Right click without moving the mouse, or left click on nothing |
+| Camera back behind your glove's place | B, with nothing picked | H |
 | Move the picked object level with the ground | Left stick | W, A, S, D, or hold the left button and drag |
 | Move it down, up | LT, RT | Left Shift, Space |
-| Turn it left, right | LB, RB | Q, E |
+| Turn it left, right | LB, RB, with the palette closed | Q, E |
 | Its snap: Off, 15, 45, 90 degrees | X: the next one | G: the next one, or **Snap** in the panel |
 | Reset its turn to 0 | Y | R, or **Reset** in the panel |
 | Orbit nearer, farther | D-pad left, right | Wheel, with an object picked |
@@ -1216,7 +1217,11 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
 - The palette stays open after an add. F, B or Esc closes it.
 - An added object appears beside the picked object. With nothing picked it appears where the middle of your view
   meets the ground, up to 1,500 units away, or else 300 units ahead of your camera and at most 60 units below it.
-  It stands on the floor that your view meets, never under it, and over the level's water. It is picked at once.
+  It stands on the floor that your view meets, never under it, and over the level's water. A wall or a rock in the
+  way stops it 40 units in front of the wall, on a floor below if one is near. It is picked at once.
+- Two platform models with one name show as "NAME" and "NAME 2".
+- The edit camera starts where the game's camera was, at least 300 units from your glove and 150 above it. H, or B
+  with nothing picked, takes it back there.
 - A new platform stands still and is solid. A new enemy rests at its place. A copy takes the kind and the turn of
   its model, and nothing else: the copy of a platform on a path stands still.
 - An add that doesn't fit is refused: the game's memory is too full, the level has its 30 enemies or 128 pick-ups,

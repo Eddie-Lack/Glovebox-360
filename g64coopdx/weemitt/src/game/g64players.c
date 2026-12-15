@@ -4424,6 +4424,88 @@ s32 G64ForgeGround(const f32 from[3], const f32 to[3], f32 lift, f32 out[3]) {
     return hit;
 }
 
+/* 1 when a point on a face's plane is inside the face: the projection that AltitudeCheckPlane uses. */
+static s32 forge_face_holds(CollFace *f, const Vec3 *p) {
+    f32 u0 = (&p->x)[f->axis[0]] - (&f->edgeStart[0].x)[f->axis[0]];
+    f32 v0 = (&p->x)[f->axis[1]] - (&f->edgeStart[0].x)[f->axis[1]];
+    f32 alpha, beta = -1.0f, den;
+    if (f->proj[0] == 0.0f) {
+        if (f->proj[1] == 0.0f || f->proj[2] == 0.0f)
+            return 0;
+        alpha = u0 / f->proj[1];
+        if (alpha >= -0.001f && alpha <= 1.001f)
+            beta = (v0 - alpha * f->proj[3]) / f->proj[2];
+    } else {
+        den = f->proj[3] * f->proj[0] - f->proj[1] * f->proj[2];
+        if (den == 0.0f)
+            return 0;
+        alpha = (v0 * f->proj[0] - u0 * f->proj[2]) / den;
+        if (alpha >= -0.001f && alpha <= 1.001f)
+            beta = (u0 - alpha * f->proj[1]) / f->proj[0];
+    }
+    return alpha >= -0.001f && alpha <= 1.001f && !(beta < -0.001f) && !(beta + alpha > 1.001f);
+}
+
+/* The nearest face of the level's collision that the way crosses, from either side, other than a floor. *t is the
+   part of the way before it, from 0 to 1. A floor is a face whose normal points mostly up: G64ForgeGround finds
+   those. */
+static void forge_sight_faces(CollFace *faces, u32 count, const Vec3 *a, const Vec3 *d, f32 *t) {
+    u32 k;
+    for (k = 0; k < count; k++) {
+        CollFace *f = &faces[k];
+        f32 along = f->plane.x * d->x + f->plane.y * d->y + f->plane.z * d->z;
+        f32 at, u;
+        Vec3 p;
+        if (f->plane.y >= 0.7f || (along > -0.0001f && along < 0.0001f))
+            continue;
+        at = f->plane.x * a->x + f->plane.y * a->y + f->plane.z * a->z + f->plane.d;
+        u = -at / along;
+        if (!(u >= 0.0f && u < *t))
+            continue;
+        p.x = a->x + d->x * u;
+        p.y = a->y + d->y * u;
+        p.z = a->z + d->z * u;
+        if (forge_face_holds(f, &p))
+            *t = u;
+    }
+}
+
+/* 1 when a sphere around a center may meet the way. */
+static s32 forge_sight_near(const Vec3 *c, f32 r, const Vec3 *a, const Vec3 *d, f32 len2) {
+    f32 u = 0.0f, x, y, z;
+    if (len2 > 0.0f) {
+        u = ((c->x - a->x) * d->x + (c->y - a->y) * d->y + (c->z - a->z) * d->z) / len2;
+        u = u < 0.0f ? 0.0f : u > 1.0f ? 1.0f : u;
+    }
+    x = a->x + d->x * u - c->x;
+    y = a->y + d->y * u - c->y;
+    z = a->z + d->z * u - c->z;
+    return x * x + y * y + z * z <= r * r;
+}
+
+s32 G64ForgeSight(const f32 from[3], const f32 to[3], f32 out[3]) {
+    Vec3 a, d;
+    Actor *act;
+    Platform *plat;
+    f32 t = 1.0f, len2;
+    a.x = from[0], a.y = from[1], a.z = from[2];
+    d.x = to[0] - from[0], d.y = to[1] - from[1], d.z = to[2] - from[2];
+    len2 = d.x * d.x + d.y * d.y + d.z * d.z;
+    out[0] = to[0], out[1] = to[1], out[2] = to[2];
+    if (!(len2 > 0.0f && len2 < 4.0e8f))
+        return 0;
+    for (act = collisionList.head.collNext; act != &collisionList.head; act = act->collNext)
+        if (forge_sight_near(&act->pos, act->radius, &a, &d, len2))
+            forge_sight_faces(act->faces, act->inst->obj->mesh->numFaces, &a, &d, &t);
+    for (plat = platformList.head.next; plat != &platformList.head; plat = plat->next)
+        if (!(plat->flags & 0x84) && forge_sight_near(&plat->actor.pos, plat->actor.radius, &a, &d, len2))
+            forge_sight_faces(plat->actor.faces, plat->actor.inst->obj->mesh->numFaces, &a, &d, &t);
+    if (t >= 1.0f)
+        return 0;
+    out[0] = a.x + d.x * t, out[1] = a.y + d.y * t, out[2] = a.z + d.z * t;
+    return 1;
+}
+
 s32 G64ForgeUnpark(s32 player, f32 x, f32 y, f32 z) {
     s32 i = slot_of(player);
     Vec3 d, at, parkedAt;

@@ -54,6 +54,7 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. Your `Controls` setti
 | Fly speed: 0.25, 0.5, 1, 2 or 4 times | Click the left stick | Wheel, with nothing picked |
 | Pick an object | A: the object at the cross in the middle | Left click on it |
 | Drop the picked object | B, or A with nothing at the cross | Right click without moving, or left click on nothing |
+| Camera back behind your glove's place | B, with nothing picked | `H` |
 | Move it along the ground | Left stick | `W` `A` `S` `D`, or drag with the left button |
 | Move it down, up | LT, RT | `Left Shift`, `Space` |
 | Turn it left, right | LB, RB, with the palette closed | `Q`, `E` |
@@ -108,6 +109,8 @@ The palette offers what the level's banks hold: platforms, enemies, the four kin
 - A dim row with a red dot can't be added now
 - Bosses, their helpers, the hub's chicken and the evil glove can't be added, copied or deleted
 - The palette stays open after an add
+- An add goes where the cross meets the ground. A wall or a rock in the way stops it in front of the wall
+- Two models with one name show as "NAME" and "NAME 2"
 - A new object appears beside the picked one, or where the middle of your view meets the ground. It's picked at once
 - A new platform stands still and is solid. A new enemy rests at its place
 - A copy of a platform on a path stands still

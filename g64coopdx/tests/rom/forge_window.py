@@ -129,8 +129,8 @@ def alone_keys(args, work, display):
         if drawn is not None:
             ok &= check(drawn, "the panel is in the picture")
         shot(display, "keys-1-edit")
-        # The raft lies in front of the glove's start, under the picture's middle.
-        xdo(display, "mousemove", "--window", wid, "480", "520")
+        # The raft lies in front of the glove's start, at the picture's middle: the edit camera looks at the glove.
+        xdo(display, "mousemove", "--window", wid, "480", "365")
         time.sleep(0.5)
         shot(display, "keys-2-aim")
         xdo(display, "click", "1")
@@ -456,7 +456,7 @@ def alone_pad(args, work, display):
         good, missing = in_order(one.log(), [r"forge: edit on", r"forge: edit off", r"forge: edit on",
                                              r"forge: picked", r"forge: moved", r"forge: moved",
                                              r"forge: turned", r"forge: turned \w+ to 0\.0", r"forge: undone",
-                                             r"forge: undone", r"forge: edit off"])
+                                             r"forge: done again", r"forge: edit off"])
         ok &= check(good, "the log has the pad's steps in order" + ("" if good else " (missing: %s)" % missing))
         one.wait_for(r"NEVER", 4, "log")
         ok &= check(clean_end(one), "alone with the pad: no desyncs and no hash mismatches")

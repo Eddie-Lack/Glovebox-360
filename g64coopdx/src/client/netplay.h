@@ -462,7 +462,8 @@ enum {
     NETPLAY_FORGE_PREV = 1 << 17,
     NETPLAY_FORGE_KIND_NEXT = 1 << 18, /* the palette's next kind, and the one before */
     NETPLAY_FORGE_KIND_PREV = 1 << 19,
-    NETPLAY_FORGE_CLOSE = 1 << 20      /* close the palette */
+    NETPLAY_FORGE_CLOSE = 1 << 20,     /* close the palette */
+    NETPLAY_FORGE_HOME = 1 << 21       /* the camera back behind the glove's place, with nothing picked */
 };
 typedef struct {
     float moveX, moveY;   /* the left stick or the keys: right and ahead, -1 to 1 */

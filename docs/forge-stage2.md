@@ -137,6 +137,12 @@ reads, on the view's copy of the game. The place travels in the add's message.
   from its middle put the copy on top of it.
 - Some seas are only drawn: Pirates 3 has no water in the game's list, and nothing to stand on under its sea. The
   rule of 60 units keeps an add over such a sea in sight.
+- A wall stops the way. `G64ForgeSight` finds the first face on the way that is not a floor (its normal's height
+  under 0.7), from either side, in the level's collision and its platforms. The place moves back 40 units in front
+  of it (`forge_way` in netplay.c). Without a floor on the shorter way, the place drops onto a floor up to 300 units
+  below, if there is one. Before this, an add with the view on a wall went into the wall.
+- Two palette rows with one model name show as "NAME" and "NAME 2". The names are the models' own, cut to 8
+  letters.
 
 ### Levels without edit mode
 

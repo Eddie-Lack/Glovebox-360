@@ -3681,6 +3681,8 @@ static int forgeCamSet;        /* the edit camera has a place */
 static int forgeBackSides = 1;
 static int forgeEditDrawn;
 static float forgeGameEye[3], forgeGameLook[3]; /* the game's camera while the player played */
+static float forgeGlove[3];   /* the glove's place while the player played */
+static int forgeGloveSet;
 static int forgePicked;        /* an object is picked: forgeRef */
 static uint16_t forgeRef;
 static float forgePlace[3], forgeTurn[3]; /* where the player has put the picked object: its anchor, and qy, qw, yaw */
@@ -3915,9 +3917,82 @@ static void forge_take(const G64ForgeObject *o) {
     plog_printf("g64coopdx: forge: picked %04x %s", forgeRef, o->name);
 }
 
+/* The way's end moved back to FORGE_WALL_GAP before the first face of the level on it (G64ForgeSight): a new
+   object doesn't go into a wall or a rock. */
+#define FORGE_WALL_GAP 40.0f
+static int forge_before_wall(const float from[3], float to[3]) {
+    float hit[3], d[3], len;
+    int k;
+    if (!G64ForgeSight(from, to, hit))
+        return 0;
+    for (k = 0; k < 3; k++)
+        d[k] = hit[k] - from[k];
+    len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    for (k = 0; k < 3; k++)
+        to[k] = len > FORGE_WALL_GAP ? hit[k] - d[k] / len * FORGE_WALL_GAP : from[k];
+    return 1;
+}
+
+/* A place moved back from a wall that met no floor on the way: onto a floor up to 300 units below it, if there is
+   one. */
+static void forge_wall_floor(float lift, float at[3]) {
+    float top[3] = {at[0], at[1], at[2]}, low[3] = {at[0], at[1] - 300.0f, at[2]}, out[3];
+    if (G64ForgeGround(top, low, lift, out))
+        memcpy(at, out, sizeof out);
+}
+
+/* Where the edit camera starts, and where Home takes it: the game's camera, moved out to at least FORGE_HOME_BACK
+   from the glove's place and FORGE_HOME_UP above it, looking at the glove. A wall between them brings it nearer.
+   A game camera that is far enough already stays as it was. Without the glove's place: the game's camera. */
+#define FORGE_HOME_BACK 300.0f
+#define FORGE_HOME_UP 150.0f
+static void forge_home_view(float eye[3], float look[3]) {
+    float d[2], len, from[3];
+    int k;
+    memcpy(eye, forgeGameEye, sizeof forgeGameEye);
+    memcpy(look, forgeGameLook, sizeof forgeGameLook);
+    if (!forgeGloveSet)
+        return;
+    d[0] = forgeGameEye[0] - forgeGlove[0];
+    d[1] = forgeGameEye[2] - forgeGlove[2];
+    len = sqrtf(d[0] * d[0] + d[1] * d[1]);
+    if (len >= FORGE_HOME_BACK && forgeGameEye[1] >= forgeGlove[1] + FORGE_HOME_UP)
+        return;
+    if (len < 1.0f) {
+        d[0] = 0.0f, d[1] = 1.0f, len = 1.0f;
+    }
+    for (k = 0; k < 3; k++)
+        from[k] = look[k] = forgeGlove[k];
+    from[1] += 30.0f;
+    if (len < FORGE_HOME_BACK) {
+        eye[0] = forge_clamp(forgeGlove[0] + d[0] / len * FORGE_HOME_BACK);
+        eye[2] = forge_clamp(forgeGlove[2] + d[1] / len * FORGE_HOME_BACK);
+    }
+    if (eye[1] < forgeGlove[1] + FORGE_HOME_UP)
+        eye[1] = forge_clamp(forgeGlove[1] + FORGE_HOME_UP);
+    forge_before_wall(from, eye);
+}
+
+/* The place on a way: where it goes down through a floor, or its end (G64ForgeGround). A wall before that place
+   moves it back in front of the wall, onto a floor below if one is near. Returns 1 when the way met a floor or a
+   wall. */
+static int forge_way(const float from[3], const float to[3], float lift, float at[3]) {
+    float end[3];
+    int hit = G64ForgeGround(from, to, lift, at);
+    memcpy(end, at, sizeof end);
+    if (!forge_before_wall(from, end))
+        return hit;
+    if (!G64ForgeGround(from, end, lift, at)) {
+        memcpy(at, end, sizeof end);
+        forge_wall_floor(lift, at);
+    }
+    return 1;
+}
+
 /* Where an added object goes. With an object picked: beside it, to the camera's right. With nothing picked: where
-   the middle of the view meets the ground, within 1,500 units, else 300 units ahead of the camera. The game's own
-   look for a floor keeps it out of the ground and over the water (G64ForgeGround). */
+   the middle of the view meets the ground, within 1,500 units, else 300 units ahead of the camera. Either way stops
+   in front of a wall (forge_way). The game's own look for a floor keeps it out of the ground and over the water
+   (G64ForgeGround). */
 static void forge_new_place(const G64ForgeObject *o, int kind, float at[3]) {
     float eye[3], look[3], d[3], from[3], to[3], len, lift = kind == G64_FORGE_PLATFORM ? 0.0f : 20.0f;
     int k;
@@ -3932,7 +4007,7 @@ static void forge_new_place(const G64ForgeObject *o, int kind, float at[3]) {
             to[k] = forge_clamp(forgePlace[k] + d[k] * len);
         }
         from[1] += 10.0f;
-        G64ForgeGround(from, to, lift, at);
+        forge_way(from, to, lift, at);
     } else {
         g64_editcam_view(&forgeCam, eye, look);
         for (k = 0; k < 3; k++)
@@ -3942,14 +4017,14 @@ static void forge_new_place(const G64ForgeObject *o, int kind, float at[3]) {
             len = 1.0f;
         for (k = 0; k < 3; k++)
             to[k] = forge_clamp(eye[k] + d[k] / len * 1500.0f);
-        if (!G64ForgeGround(eye, to, lift, at)) {
+        if (!forge_way(eye, to, lift, at)) {
             for (k = 0; k < 3; k++)
                 to[k] = forge_clamp(eye[k] + d[k] / len * 300.0f);
             /* A view down at nothing, such as a sea that is only drawn: the object stays near the camera's
                height, where the player sees it. */
             if (to[1] < eye[1] - 60.0f)
                 to[1] = eye[1] - 60.0f;
-            G64ForgeGround(eye, to, lift, at);
+            forge_way(eye, to, lift, at);
         }
     }
     for (k = 0; k < 3; k++)
@@ -4302,6 +4377,7 @@ static void forge_view(void) {
         /* The edit camera starts where the game's camera was while the player played. */
         if (!forgeParked) {
             G64ViewCamera(forgeGameEye, forgeGameLook);
+            forgeGloveSet = G64PlayerPosition(me, &forgeGlove[0], &forgeGlove[1], &forgeGlove[2]);
             forgeCamSet = 0;
         }
         forgePicked = 0;
@@ -4310,7 +4386,9 @@ static void forge_view(void) {
             return;
     }
     if (!forgeCamSet) {
-        g64_editcam_start(&forgeCam, forgeGameEye, forgeGameLook);
+        float homeEye[3], homeLook[3];
+        forge_home_view(homeEye, homeLook);
+        g64_editcam_start(&forgeCam, homeEye, homeLook);
         forgeCamSet = 1;
         {
             /* For tests: G64_TEST_EDITCAM=X,Y,Z,YAW,PITCH starts the edit camera there (tests/rom/forge_window.py). */
@@ -4500,7 +4578,14 @@ static void forge_view(void) {
         for (k = 0; k < forgeChoiceCount; k++) {
             const G64ForgeChoice *c = &forgeChoices[k];
             const char *name = c->name[0] ? c->name : forge_type_name(forgePalKind, c->what & 0xFFF);
-            snprintf(forgeChoiceRows[k].name, sizeof forgeChoiceRows[k].name, "%s", name);
+            int same = 1, j;
+            /* Two models of one name: the second is "NAME 2". */
+            for (j = 0; j < k; j++)
+                same += forgeChoices[j].name[0] && strcmp(forgeChoices[j].name, c->name) == 0;
+            if (c->name[0] && same > 1)
+                snprintf(forgeChoiceRows[k].name, sizeof forgeChoiceRows[k].name, "%.8s %d", name, same);
+            else
+                snprintf(forgeChoiceRows[k].name, sizeof forgeChoiceRows[k].name, "%s", name);
             forgeChoiceRows[k].fits = c->fits;
             forgeChoiceRows[k].size = c->size & 3;
             forgeChoiceRows[k].level = (c->size & G64_FORGE_CHOICE_LEVEL) != 0;
@@ -4576,7 +4661,14 @@ static void forge_view(void) {
                     forgeAimed = i;
         }
     }
-    if (in.pressed & NETPLAY_FORGE_DROP) {
+    if (in.pressed & NETPLAY_FORGE_HOME) {
+        float homeEye[3], homeLook[3];
+        forge_drop();
+        o = NULL;
+        forge_home_view(homeEye, homeLook);
+        g64_editcam_start(&forgeCam, homeEye, homeLook);
+        plog_printf("g64coopdx: forge: camera home at %.0f %.0f %.0f", homeEye[0], homeEye[1], homeEye[2]);
+    } else if (in.pressed & NETPLAY_FORGE_DROP) {
         forge_drop();
         o = NULL;
     } else if (in.pressed & NETPLAY_FORGE_PICK) {
