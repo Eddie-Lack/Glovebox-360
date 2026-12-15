@@ -1398,7 +1398,7 @@ Up and down choose, A picks, and B or Start closes it. A gray choice is skipped.
 choices act for you alone. The Esc menu has the same choices under **Online game** (**Game** when you play alone).
 There, **Level select** and **Checkpoint** are lists for the mouse.
 
-Where a list has more rows than the pane shows, marks above and below its rows show that more rows are there.
+Where a list has more rows than the pane shows, a yellow arrow over its rows and one under them show that more rows are there.
 
 ### Checkpoint
 

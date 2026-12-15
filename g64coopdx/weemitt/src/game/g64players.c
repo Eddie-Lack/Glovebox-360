@@ -44,6 +44,7 @@ PORT_C_END
 
 PORT_C_BEGIN
 #include "g64players.h"
+#include "g64title.h"
 #include "g64mods.h"
 #include "g64hoops.h"
 #include "g64rules.h"
@@ -3318,6 +3319,21 @@ s32 G64PaneGroupTake(void) {
     return was;
 }
 
+/* The pane's scroll arrows, kept from the pane's draw until G64PaneArrowsDraw draws them over the pane and its
+   text, in the same view draw. They are outside the hash, as paneGroup is. */
+static struct {
+    f32 x, upY, downY;
+    s32 more, alpha;
+} paneArrows;
+
+void G64PaneArrowsDraw(void) {
+    if (paneArrows.more == 0)
+        return;
+    G64ScrollArrows(paneArrows.x, paneArrows.upY, paneArrows.downY, paneArrows.more & 1, (paneArrows.more >> 1) & 1,
+                    9.0f, 6.0f, 0xFFFF60, paneArrows.alpha);
+    paneArrows.more = 0;
+}
+
 /* The pause pane. values is NULL for a plain list (the rows centered), or one value for each row (the label at the
    left, the value at the right, the wide pane). An empty value leaves its row's right side empty. ramp is 13 for the
    open pane, 1 to 12 while it opens and 101 to 112 while it closes, as the game's own pause menu (UpdatePause) draws
@@ -3416,16 +3432,15 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
             }
         }
     }
-    /* More rows above (more bit 0) or below (bit 1) than the pane shows: a small mark over the first row and under
-       the last, in the title's color. The game's fonts have no arrows: the mark is a pair of dots, as a list that
-       goes on. */
+    /* More rows above (more bit 0) or below (bit 1) than the pane shows: an arrow over the first row and one under
+       the last, at the pane's right side, as the start screen's lists have. */
     if (more & 3) {
-        s32 first = 110 - height / 2 + 54, x = 160 + width / 2 - 14;
-        SetFont(1);
-        if (more & 1)
-            NEW_TEXT(x, first - 13, 255, 255, 96, alpha, 1.0f, 1.0f, 1, (char *)":", 1);
-        if (more & 2)
-            NEW_TEXT(x, first + 20 * (count - 1) + 6, 255, 255, 96, alpha, 1.0f, 1.0f, 1, (char *)":", 1);
+        f32 first = (f32)(110 - height / 2 + 54);
+        paneArrows.x = (f32)(160 + width / 2 - 12);
+        paneArrows.upY = first - 19.0f;
+        paneArrows.downY = first + 20.0f * (f32)(count - 1) + 5.0f;
+        paneArrows.more = more & 3;
+        paneArrows.alpha = alpha;
     }
     SetFont(0);
 }

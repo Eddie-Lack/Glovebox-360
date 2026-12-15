@@ -12,6 +12,7 @@ PORT_C_BEGIN
 #include "g64hoops.h"
 #include "g64rules.h"
 #include "g64chaos.h"
+void G64PaneArrowsDraw(void);
 #include "soundtable.h"
 #include "camera.h"
 #include "maths.h"
@@ -947,6 +948,8 @@ void GraphicsStep(void) {
             }
             PrintOverlays();
             ShowText();
+            /* g64coopdx: the pause pane's scroll arrows, over its text (g64players.c). */
+            G64PaneArrowsDraw();
             PrintOverlaysBehind();
             PrintFadeOverlay();
             CleanupAndSendDisplayList(0, 0);
