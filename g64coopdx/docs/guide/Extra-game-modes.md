@@ -165,7 +165,8 @@ One player is "it". Touch another player to pass it on.
 
 - Each round starts with the next player by number as "it"
 - The player who passed it is safe for 2 seconds
-- A round lasts 3 minutes. The board shows each player's time as "it", longest first. A star marks who's "it" now
+- A round lasts 3 minutes. The board shows each player's time as "it", longest first. `IT` marks who's "it" now
+- The ball of the player who's "it" pulses red, with `IT` over it
 - The player who was "it" longest loses. The board marks them with an X. 8 seconds later the next round starts
 - If the player who is "it" leaves, the next player by number is "it"
 

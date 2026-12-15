@@ -635,7 +635,8 @@ One player is "it". Touch another player to pass it on.
 
 - The first player to be it comes from the session. Each new round starts with the next player by number.
 - The player who passed it is safe for 2 seconds: it can't come straight back.
-- A round lasts 3 minutes. The board shows each player's time as it, longest first. A star marks who is it now.
+- A round lasts 3 minutes. The board shows each player's time as it, longest first. **IT** marks who is it now.
+- The ball of the player who is it pulses red, with **IT** over it. Everyone sees it.
 - The player who was it longest loses. The board marks them with an X. 8 seconds later the next round starts.
 - If the player who is it leaves, the next player by number is it.
 
