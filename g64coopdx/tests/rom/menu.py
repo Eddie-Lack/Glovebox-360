@@ -3,7 +3,7 @@
 
 1. Every page, SINGLEPLAYER's OPTIONS too: the program walks the menu with the start screen's keys
    (G64_LAUNCHER_KEYS). Each page must show, and each page has its level behind it (the log names each background
-   once, with its time and size). SETTINGS opens the Esc menu's CONTROLS, PICTURE and SOUND windows, and Esc gives
+   once, with its time and size). SETTINGS opens the Esc menu's CONTROLS, GRAPHICS and AUDIO windows, and Esc gives
    the keys back to the bars.
    With --shots DIR the test takes a picture of each page and window and keeps them in DIR. The first page's picture
    shows the two friends that the test writes in friends.txt. A host then waits with a listed game of 3 players, and
@@ -165,13 +165,13 @@ def xkey(display, pid, *keys):
 
 
 def windows(args, work, display, shots):
-    """SETTINGS' CONTROLS, PICTURE and SOUND open the Esc menu's windows. Esc closes each, and the bars take the keys
+    """SETTINGS' CONTROLS, GRAPHICS and AUDIO open the Esc menu's windows. Esc closes each, and the bars take the keys
     again."""
     ok = True
     one = Program(args, work, "windows", display, {"G64_LAUNCHER_KEYS": "down,down,down,a,down,down,down,a",
                                                    "WEEMITT_WINDOW_SIZE": "960x720"}, [])
     try:
-        for i, name in enumerate(("CONTROLS", "PICTURE", "SOUND")):
+        for i, name in enumerate(("CONTROLS", "GRAPHICS", "AUDIO")):
             if i > 0:
                 xkey(display, one.proc.pid, "Escape")
                 time.sleep(1)
@@ -193,7 +193,7 @@ def windows(args, work, display, shots):
     try:
         ok &= check(pad.wait_for(r"start screen window: CONTROLS\n", 40) is not None, "CONTROLS opens its window")
         ok &= check(pad.wait_for(r"start screen window: closed by the controller\n", 20) is not None, "the controller's B closes it")
-        ok &= check(pad.wait_for(r"start screen window: PICTURE\n", 20) is not None,
+        ok &= check(pad.wait_for(r"start screen window: GRAPHICS\n", 20) is not None,
                     "the bars take the controller again, on the same page")
     finally:
         pad.stop()

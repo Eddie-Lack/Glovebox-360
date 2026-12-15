@@ -25,7 +25,7 @@ Past the first or the last bar, the choice goes round to the other end
 | `SINGLEPLAYER` | `CONTINUE`, `NEW GAME`, `LEVEL SELECT`, `CHEATS`, `LOAD PACK`, `ARCHIPELAGO`, `OPTIONS`. See _[Singleplayer](Singleplayer.md)_ |
 | `MULTIPLAYER` | `HOST GAME` and `JOIN GAME`. See _[Hosting and joining](Hosting-and-joining.md)_ |
 | `LEVEL EDITOR` | `CANVAS`, `EDIT LEVEL`, `EDIT PACK`, `MY LEVELS`. See _[The level editor](The-level-editor.md)_ |
-| `SETTINGS` | `PLAYER`, `CAMERA`, `ONLINE`, `CONTROLS`, `PICTURE`, `SOUND`. See _[Settings](Settings.md)_ |
+| `SETTINGS` | `PLAYER`, `CAMERA`, `ONLINE`, `CONTROLS`, `GRAPHICS`, `AUDIO`. See _[Settings](Settings.md)_ |
 | `MODS` | `NONE` and every pack the game finds. See _[MODS](#mods)_ below |
 
 `EXIT` closes the program

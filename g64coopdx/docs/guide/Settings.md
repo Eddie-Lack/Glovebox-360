@@ -80,7 +80,7 @@ Your input plays 1 frame after you press it, and goes out at once. The others th
 
 Each player chooses their own. It only changes on the start screen.
 
-## CONTROLS, PICTURE and SOUND
+## CONTROLS, GRAPHICS and AUDIO
 
 These open the windows of the `Esc` menu: your keys and buttons, the picture, and the volumes
 

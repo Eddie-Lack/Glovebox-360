@@ -54,7 +54,7 @@ its name is at the top right. The game's menu theme plays.
 | SINGLEPLAYER | **CONTINUE** goes on with the file you played last, and **NEW GAME** starts a new game at the game's file select ([Solo](#solo)). **LEVEL SELECT**, **CHEATS** and **LOAD PACK** play alone with the online game's rules ([Singleplayer's tools](#singleplayers-tools)). **ARCHIPELAGO** plays in an Archipelago room. **OPTIONS** holds solo's own settings ([Solo's options](#solos-options)) |
 | MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in |
 | LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS** ([The level editor](#the-level-editor)) |
-| SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **PICTURE** and **SOUND**, which open the Esc menu's windows |
+| SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **GRAPHICS** and **AUDIO**, which open the Esc menu's windows |
 | MODS | **NONE** and each level pack the program finds. The chosen row says **CHOSEN**, **NONE** included. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). Packs of one group share one bar, named by the group, such as **HUNTER**: it opens the chosen pack of the group, or the one shown last. The panel shows the highlighted pack: its name, what it is (its `about.txt`), where it comes from (**FOLDER**, **DOWNLOADED** or **SAVED** by the Forge), its level, and **CHOSEN** when it is the choice |
 
 **EXIT** closes the program. When you leave a game that the menu started, you come back to the menu: the pause
@@ -1044,7 +1044,7 @@ The master volume (Esc, **Settings**, **Audio**, or in a game your pause menu's 
 the game is too quiet.
 
 The start screen plays the game's menu theme, from your own ROM. **Menu music** (Esc, **Settings**, **Audio**, or
-**SETTINGS**, **SOUND** on the start screen) is **Original** (the default) or **Off**. The music follows the master and the music
+**SETTINGS**, **AUDIO** on the start screen) is **Original** (the default) or **Off**. The music follows the master and the music
 volume. It stops when a game or solo starts, and the game's own music plays there. There's none with `--no-sound`.
 
 The window holds the mouse while you play: the pointer's hidden and only its motion counts. It lets go while the
@@ -1094,8 +1094,8 @@ If you played before this version, your settings file keeps your old keys: Space
 **Settings**, **Controls**, **Keyboard**, **Reset to defaults** gives you the new keys.
 
 Esc opens the menu at the top of the window, as in weemitt, the PC port of Glover that g64coopdx builds on. On the
-start screen and in solo, **Settings** has **Graphics**, **Audio**, **Controls** and **Player**: in Controls you set
-your keys and your controller's buttons. There, **Player** has **Mouse sensitivity** only. The start screen's
+start screen and in solo, **Settings** has **Graphics**, **Audio**, **Controls** and **Camera**: in Controls you set
+your keys and your controller's buttons. **Camera** has **Mouse sensitivity** only. The start screen's
 **SETTINGS** has the rest.
 
 In an online game, and in every game that the start screen's Singleplayer tools and the level editor start, the Esc

@@ -1862,8 +1862,8 @@ static int build_once(launcher *L, int adjust) {
             add_row(R_CAMERA_PAGE, "CAMERA", "", 0);
             add_row(R_ONLINE_PAGE, "ONLINE", "", 0);
             add_row(R_CONTROLS, "CONTROLS", "", 0);
-            add_row(R_PICTURE, "PICTURE", "", 0);
-            add_row(R_SOUND, "SOUND", "", 0);
+            add_row(R_PICTURE, "GRAPHICS", "", 0);
+            add_row(R_SOUND, "AUDIO", "", 0);
             break;
         case PAGE_MODS: {
             G64TitlePage("MODS");
@@ -3307,8 +3307,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     /* A test: G64_LAUNCHER_LOG=1 prints the window that opens. */
                     if (getenv("G64_LAUNCHER_LOG")) {
                         printf("start screen window: %s\n", what == R_CONTROLS ? "CONTROLS"
-                                                         : what == R_PICTURE ? "PICTURE"
-                                                                             : "SOUND");
+                                                         : what == R_PICTURE ? "GRAPHICS"
+                                                                             : "AUDIO");
                         fflush(stdout);
                     }
                     break;

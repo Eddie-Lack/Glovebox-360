@@ -392,11 +392,6 @@ void image_options() {
         cfg->renderScale = scale;
         settingsDirty = true;
     }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("The 3D picture is drawn at this share of the window's size, then scaled to the window.\n"
-                          "Above 100%% it is smoother when scaled down. Below 100%% it is faster. Very large values\n"
-                          "need much video memory: the renderer lowers the anti-aliasing when the GPU refuses.");
-    }
     ImGui::SameLine();
     if (ImGui::SmallButton("Reset##scale")) {
         cfg->renderScale = RENDER_SCALE_DEFAULT;
@@ -426,31 +421,15 @@ void image_options() {
         scroll_marks();
         ImGui::EndCombo();
     }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Smooths the edges of polygons. Up to %dx on this GPU.\n"
-                          "Cut-out textures (leaves, fences) keep their N64 edges: only polygon edges are smoothed.",
-                          maxSamples);
-    }
 
     ImGui::SetNextItemWidth(200.0f);
     if (ImGui::Combo("Texture filtering", &cfg->texFilter, filters, 3)) {
         settingsDirty = true;
     }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("N64: the console's three-point filter, which is the original look.\n"
-                          "Bilinear: the usual four-point filter. Nearest: no filtering, sharp texels.");
-    }
 
     ImGui::SetNextItemWidth(200.0f);
     if (ImGui::Combo("Widescreen", &cfg->widescreen, wides, 3)) {
         settingsDirty = true;
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Off: the picture keeps its 4:3 shape with bars at the sides.\n"
-                          "Stretch: the 4:3 picture is stretched over the window.\n"
-                          "Extend view: the 3D view widens to the window's shape. The HUD, menus and\n"
-                          "texture rectangles stay 4:3 in the middle. The game still skips objects that lie\n"
-                          "outside its own 4:3 view, so some pop in and out at the sides.");
     }
 }
 
@@ -473,12 +452,6 @@ void graphics_window() {
             cfg->physicsMode = mode;
             settingsDirty = true;
         }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Smooth: the game logic runs in short steps, once per drawn frame.\n"
-                              "Original: the logic runs as on the N64, 20 steps a second in a level and 30 in a menu\n"
-                              "(glitches that need whole steps, such as wall clips, work). The picture is drawn at the\n"
-                              "frame rate below and blends the two latest steps. This adds up to one step of delay.");
-        }
     }
     bool vsync = cfg->vsync != 0;
     if (ImGui::Checkbox("VSync", &vsync)) {
@@ -493,12 +466,6 @@ void graphics_window() {
                          fps > FPS_LIMIT_MAX ? "Unlimited" : "%d FPS", ImGuiSliderFlags_AlwaysClamp)) {
         cfg->maxFps = fps > FPS_LIMIT_MAX ? 0 : fps;
         settingsDirty = true;
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("The picture is drawn at this rate with either Physics choice.\n"
-                          "Smooth: the logic follows any rate from 20 to 240 FPS. Levels originally ran at 20 frames a\n"
-                          "second, menus at 30. Unlimited stops at 10 times that rate (200 in a level, 300 in a menu).\n"
-                          "Original: Unlimited stops at 1000 FPS.");
     }
     ImGui::SeparatorText("Window");
     bool full = port_fullscreen() != 0;
@@ -538,24 +505,15 @@ void audio_window() {
         cfg->volume = volume;
         settingsDirty = true;
     }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("100%% is the game's own level.");
-    }
     int music = cfg->musicVolume;
     if (ImGui::SliderInt("Music volume", &music, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
         cfg->musicVolume = music;
         settingsDirty = true;
     }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("The songs, as a share of Master volume. 100%% is the game's own balance.");
-    }
     int effects = cfg->effectsVolume;
     if (ImGui::SliderInt("Effects volume", &effects, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
         cfg->effectsVolume = effects;
         settingsDirty = true;
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("The sound effects, as a share of Master volume. 100%% is the game's own balance.");
     }
 #ifdef PORT_STUDIO
     /* g64coopdx: the start screen's music (soundout.h): the original (1) or none (2). */
@@ -578,9 +536,6 @@ void audio_window() {
     if (ImGui::Checkbox("Mute when the window loses focus", &mute)) {
         cfg->muteUnfocused = mute;
         settingsDirty = true;
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("The game keeps running. Only the sound is silent while another window is active.");
     }
     scroll_marks();
     ImGui::End();
@@ -610,9 +565,6 @@ void key_button(int input, int slot) {
             told = true;
             plog_printf("menu test: key button at %d %d", (int)(at.x + size.x / 2), (int)(at.y + size.y / 2));
         }
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Click, then press a key. Escape cancels. Right-click clears the key.");
     }
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
         cfg->keys[input][slot] = 0;
@@ -660,12 +612,6 @@ void pad_button(int input, int slot, bool joy) {
         rebindInput = input;
         rebindSlot = slot;
         rebindPad = true;
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip(joy ? "Click, then press a button, move a stick or axis, or press the hat.\n"
-                                "Escape cancels. Right-click clears the binding."
-                              : "Click, then press a controller button or move a trigger or stick.\n"
-                                "Escape cancels. Right-click clears the binding.");
     }
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
         binds[input][slot] = 0;
@@ -748,7 +694,6 @@ void controls_window() {
         bool pickKeys = controlsTab == 0, pickPad = controlsTab == 1;
         controlsTab = -1;
         if (ImGui::BeginTabItem("Keyboard", NULL, pickKeys ? ImGuiTabItemFlags_SetSelected : 0)) {
-            ImGui::TextUnformatted("Each input has two keys.");
             if (confirm_button("Reset to defaults", "Put every key back as it was at the start?", "Reset the keys")) {
                 settings_default_keys(cfg);
                 rebindInput = -1;
@@ -772,8 +717,6 @@ void controls_window() {
                 ImGui::Text("Device: %s", devName);
                 ImGui::Text("Type: %s", joy ? "Joystick (no SDL mapping)" : "Game controller");
             }
-            ImGui::TextUnformatted(joy ? "Each input has two bindings. Axes 0 and 1 move the glove."
-                                       : "Each input has two bindings. The left stick moves the glove.");
             if (confirm_button("Reset to defaults##pad",
                                "Put every controller binding, the dead zone and the full tilt back as they were?",
                                "Reset the controller")) {
@@ -791,16 +734,9 @@ void controls_window() {
                 if (ImGui::SliderInt("Dead zone", &cfg->stickDead, 0, 50, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
                     settingsDirty = true;
                 }
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("How far the stick must move before the glove moves.");
-                }
                 ImGui::SetNextItemWidth(200.0f);
                 if (ImGui::SliderInt("Full tilt at", &cfg->stickRange, 50, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
                     settingsDirty = true;
-                }
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("How far the stick must move to reach the N64 stick's full range.\n"
-                                      "Lower it if your stick does not reach the rim.");
                 }
             }
             input_groups(true, joy);
@@ -1443,7 +1379,7 @@ void cheats_window() {
     if (ap) {
         ImGui::BeginDisabled();
     }
-    if (ImGui::Checkbox("Cheat list in the pause menu (R or Z)", &pauseList)) {
+    if (ImGui::Checkbox("Cheat list in the pause menu", &pauseList)) {
         cfg->pauseCheats = pauseList;
         port_set_pause_cheats(pauseList);
         settingsDirty = true;
@@ -3335,7 +3271,8 @@ static void player_window() {
     static char name[17]; /* G64_NAME_MAX (session.h) and its end */
     static bool nameShown;
     fit_next_window();
-    if (!ImGui::Begin("Player", &win.player, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (!ImGui::Begin(menu_online() ? "Player###Player" : "Camera###Player", &win.player,
+                      ImGuiWindowFlags_AlwaysAutoResize)) {
         nameShown = false;
         ImGui::End();
         return;
@@ -3408,7 +3345,8 @@ void menu_bar() {
         ImGui::MenuItem("Audio", NULL, &win.audio);
         ImGui::MenuItem("Controls", NULL, &win.controls);
 #ifdef PORT_STUDIO
-        ImGui::MenuItem("Player", NULL, &win.player);
+        /* Outside a game the window holds the mouse's sensitivity, as the start screen's CAMERA does. */
+        ImGui::MenuItem(menu_online() ? "Player" : "Camera", NULL, &win.player);
 #endif
         ImGui::EndMenu();
     }
@@ -3553,7 +3491,6 @@ void menu_bar() {
             ImGui::MenuItem("Log window", NULL, &win.log);
             ImGui::EndMenu();
         }
-        ImGui::TextDisabled("   Esc: close the menu");
         ImGui::EndMainMenuBar();
         return;
     }
@@ -3581,7 +3518,6 @@ void menu_bar() {
         ImGui::MenuItem("Log window", NULL, &win.log);
         ImGui::EndMenu();
     }
-    ImGui::TextDisabled("   Esc: close the menu");
     ImGui::EndMainMenuBar();
 }
 

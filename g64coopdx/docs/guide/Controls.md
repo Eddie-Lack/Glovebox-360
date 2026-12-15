@@ -83,11 +83,11 @@ Start on a controller closes it. That press doesn't pause the game
 
 | Menu | What it has |
 | --- | --- |
-| `Settings` | `Graphics`, `Audio`, `Controls` and `Player`. On the start screen and in solo only |
+| `Settings` | `Graphics`, `Audio`, `Controls` and `Camera`. On the start screen and in solo only |
 | `Online game` | `Players`, `Chat`, `Cheats`, and the pause menu's choices. Online only |
 | `Log` | The log |
 
-Here, `Player` has `Mouse sensitivity` only. The start screen's `SETTINGS` has the rest
+Here, `Camera` has `Mouse sensitivity` only. The start screen's `SETTINGS` has the rest
 
 In a game, your settings are in your pause menu: see _[Settings in the pause menu](#settings-in-the-pause-menu)_
 
