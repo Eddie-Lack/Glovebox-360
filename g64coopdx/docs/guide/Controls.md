@@ -143,12 +143,12 @@ Checkpoints you haven't reached aren't in the list. With the game's cheat that o
 | Row | What it does |
 | --- | --- |
 | `Back` | Back to the pause menu |
-| `Back to the hub` | Takes you out of the level, as the hub exit does |
+| `Back to the hub` | Takes you out of the level, as the hub exit does. Not in the level editor |
 | `Back to the lobby` | Host only. Asks `Back to the lobby?`, then ends the game for everyone. You all go back to the waiting room, still together, and you can start a new game there |
 | `Leave the online game` | Asks `Leave?`, then goes back to the start screen. The others play on |
 | `Leave` | The name of `Leave the online game` in the level editor and in Singleplayer |
 
-The list starts at `Back to the hub`
+The list starts at `Back to the hub`, or at `Leave` in the level editor
 
 ### Level select
 

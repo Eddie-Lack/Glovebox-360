@@ -2477,11 +2477,15 @@ static int lobby_allowed(void) {
     return lobbyWindow && active && chost && session && sock && !netplay_editor() && !singleMode && !localOnly &&
            !startAlone;
 }
-static int invite_shown(void) { return netplay_editor() && chost && (inviteState > 0 || netplay_can_invite()); }
+/* The level editor's host always has Invite. It is gray when the room can't open: the pack stays on this machine,
+   or no relay is known. */
+static int invite_shown(void) { return netplay_editor() && chost; }
+static int invite_ready(void) { return inviteState > 0 || netplay_can_invite(); }
 /* Every choice of the menu, as kinds, in one list: the Esc menu's Online game menu offers them all
    (netplay_pause_items). Settings comes after Level select. The level editor has Invite before Leave; once the room
    is open, the row shows its code. The host of an online game has Back to the lobby before Leave. The canvas has no
-   Level select: its level is the canvas. */
+   Level select: its level is the canvas. The level editor has no Back to the hub: it would leave the level that is
+   edited, and its unsaved changes. */
 static int pause_kinds(int kinds[PAUSE_KINDS]) {
     int k, n = 0;
     for (k = 0; k < PAUSE_KINDS; k++) {
@@ -2490,6 +2494,8 @@ static int pause_kinds(int kinds[PAUSE_KINDS]) {
         if (k == PAUSE_LOBBY && !lobby_allowed())
             continue;
         if (k == PAUSE_LEVELS && netplay_canvas())
+            continue;
+        if (k == PAUSE_HUB && netplay_editor())
             continue;
         kinds[n++] = k;
     }
@@ -2560,7 +2566,8 @@ static int main_kind(int i) {
 static int exit_kinds(int kinds[EXIT_KINDS]) {
     int n = 0;
     kinds[n++] = -1;
-    kinds[n++] = PAUSE_HUB;
+    if (!netplay_editor())
+        kinds[n++] = PAUSE_HUB;
     if (lobby_allowed())
         kinds[n++] = PAUSE_LOBBY;
     kinds[n++] = PAUSE_LEAVE;
@@ -2570,9 +2577,13 @@ static int exit_kind(int i) {
     int kinds[EXIT_KINDS], n = exit_kinds(kinds);
     return i >= 0 && i < n ? kinds[i] : -2;
 }
-/* A row that can't be picked now: Level select for a player who may not use it. */
-static int main_gray(int i) { return main_kind(i) == PAUSE_LEVELS && !level_select_allowed(); }
-static int pause_gray(int i) { return pause_kind(i) == PAUSE_LEVELS && !level_select_allowed(); }
+/* A row that can't be picked now: Level select for a player who may not use it, and Invite while the room can't
+   open. */
+static int kind_gray(int kind) {
+    return (kind == PAUSE_LEVELS && !level_select_allowed()) || (kind == PAUSE_INVITE && !invite_ready());
+}
+static int main_gray(int i) { return kind_gray(main_kind(i)); }
+int netplay_pause_item_gray(int i) { return kind_gray(pause_kind(i)); }
 static int pauseOpen, pauseSelection, pauseQuit, actionFrames, action, actionArg;
 /* Leave asks once more: the menu then holds Yes and No (leaveAsk), with No chosen at first. Back to the lobby asks
    the same way, with its own question (askLobby). */

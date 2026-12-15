@@ -1140,7 +1140,7 @@ They start in edit mode too. Your input delay stays 0, and each friend plays wit
 list of open games.
 
 - A friend's computer makes the canvas, or a level of the game, from its own ROM. Nothing of the game is sent.
-- A pack that holds a level of the game is never sent. With such a pack, the pause menu has no **Invite**.
+- A pack that holds a level of the game is never sent. With such a pack, **Invite** is gray.
 - The canvas is made from the game's level 38. **A level you save from the canvas holds game data:** it stays on
   your computer, like a save of any of the game's own levels.
 
@@ -1385,8 +1385,8 @@ The main list holds few rows, as the game's own pause menu does. The ways out ar
 | Checkpoint | Opens the list of your checkpoints, headed CHECKPOINT ([below](#checkpoint)) |
 | Level select | Opens the list of levels, headed LEVEL SELECT. It starts at your level. Up and down choose, left and right go six rows at a time, A sends you to the level, and **Back** or B goes back to the menu. Gray when you may not use it |
 | Settings | Opens your settings in the pane ([below](#settings-in-the-pause-menu)) |
-| Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123") |
-| Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave the online game**. It starts at **Back to the hub** |
+| Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123"). Gray when the room can't open: the pack holds a level of the game, or no relay is known |
+| Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave the online game**. It starts at **Back to the hub**. The level editor has no **Back to the hub**: it would leave the level you edit, and its unsaved changes |
 
 | Exit's rows | What they do |
 | --- | --- |

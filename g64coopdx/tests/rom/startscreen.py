@@ -589,8 +589,8 @@ def pause_leave(args, work, display):
         subprocess.run(["xdotool", "windowfocus", "--sync", window_of(one.proc.pid, display)], env=env)
         time.sleep(0.5)
         # Start opens the menu, which takes input once its pane has faded in; Up goes round to Exit, the last row,
-        # below Invite; A opens Exit's list at Back to the hub; Up twice goes round to Leave, its last row; A asks; A
-        # again answers No (chosen at first).
+        # below Invite; A opens Exit's list at Leave (the level editor has no Back to the hub); Up twice goes round
+        # to Leave again; A asks; A again answers No (chosen at first).
         hold(env, "Return")
         ok &= check(one.wait_for(r"menu test: the pause menu takes input", 10, "log") is not None, "the pause menu opens")
         for key in ["Up", "c", "Up", "Up", "c", "c"]:

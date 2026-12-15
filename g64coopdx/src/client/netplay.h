@@ -237,6 +237,8 @@ int netplay_pause_checkpoint_item(void);
 int netplay_pause_selection(void);
 int netplay_pause_items(void);
 const char *netplay_pause_item(int i);
+/* 1 when row i can't be picked now: it shows gray. */
+int netplay_pause_item_gray(int i);
 /* The pause menu's Level select: the row's number in the menu (-1 on the canvas, which has none), whether this player
  * may use it now (the host, or everyone while the host lets everyone use cheats), and the request that sends this
  * player to a level (0 to NETPLAY_HOST_LEVELS - 1). The host makes the move a session event, as the Cheats window's

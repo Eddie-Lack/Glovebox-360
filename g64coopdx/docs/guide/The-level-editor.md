@@ -172,7 +172,7 @@ The pause menu has `Invite`. It opens a room and shows its code, such as "Room A
 - Everyone sees each change at the same moment
 - Each friend's computer makes the canvas or the game's level from its own ROM. Nothing of the game is sent
 - The room isn't on the list of open games
-- With a pack that holds a level of the game, there's no `Invite`
+- With a pack that holds a level of the game, `Invite` is gray
 
 ## Good to know
 

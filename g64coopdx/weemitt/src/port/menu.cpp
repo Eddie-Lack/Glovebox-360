@@ -3504,7 +3504,7 @@ void menu_bar() {
                     }
                     continue;
                 }
-                if (ImGui::MenuItem(netplay_pause_item(i))) {
+                if (ImGui::MenuItem(netplay_pause_item(i), NULL, false, !netplay_pause_item_gray(i))) {
                     netplay_pause_pick(i);
                     set_open(false);
                 }

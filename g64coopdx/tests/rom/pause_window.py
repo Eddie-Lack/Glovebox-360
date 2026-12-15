@@ -37,7 +37,7 @@ Round settings. The level editor alone (six rows in its pause menu), driven by x
    controller can't give. The controller's B still closes it, and the wait ends.
 9. Appearance: Pause menu's PAUSE MENU goes from GLOVER to 8-BIT and back, kept in settings.ini at once; Glove and
    ball opens.
-10. Checkpoint's list opens, and Exit's list opens at Back to the hub.
+10. Checkpoint's list opens, and Exit's list opens at Leave: the level editor has no Back to the hub.
 
 PAUSE_SHOTS=DIR keeps a picture of each style and of the lists in DIR.
 
@@ -742,7 +742,8 @@ def settings(args, work, display):
         time.sleep(0.5)
         ok &= check("menu test: the pause menu shows Exit" in program.text(), "A opens Exit's list")
         lines = [l.strip() for l in re.findall(r"menu test: the pause menu is at (.*)", program.text())]
-        ok &= check(lines[-1:] == ["Back to the hub"], "Exit's list opens at Back to the hub (%s)" % lines[-1:])
+        # The level editor has no Back to the hub: it would leave the level that is edited.
+        ok &= check(lines[-1:] == ["Leave"], "Exit's list opens at Leave, with no Back to the hub (%s)" % lines[-1:])
         screen_shot(display, "exit", win)
         key("x")
         time.sleep(0.3)
