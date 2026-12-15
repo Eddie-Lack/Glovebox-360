@@ -587,21 +587,6 @@ const char *netplay_last_name(int i) { return i >= 0 && i < lastCount ? lastName
 int netplay_wait_roster(const char **names, int max) {
     static char kept[G64_SESSION_MAX_PLAYERS][G64_NAME_MAX + 1];
     int p, n = 0;
-    if (session && !chost && g64_session_present(session, 0)) {
-        /* A joiner back in the lobby after a game knows who played it: those still in the game. */
-        for (p = 0; p < g64_session_players(session) && p < G64_SESSION_MAX_PLAYERS && n < max; p++) {
-            const char *name = p == g64_session_me(session) ? myName : g64_session_name(session, p);
-            if (p != g64_session_me(session) && !g64_session_present(session, p))
-                continue;
-            if (name && name[0])
-                snprintf(kept[n], sizeof kept[0], "%s", name);
-            else
-                snprintf(kept[n], sizeof kept[0], "PLAYER %u", (unsigned)(p + 1) % 100u);
-            names[n] = kept[n];
-            n++;
-        }
-        return n;
-    }
     if (!session || cstate != C_SESSION || !chost) {
         if (max > 0 && session) {
             /* A joiner with no name yet is "Player N" once the host has given it a place. */

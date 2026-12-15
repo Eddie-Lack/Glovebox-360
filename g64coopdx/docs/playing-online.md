@@ -103,8 +103,7 @@ stays: the same players, the room code, the chat and the level pack.
 
 - The host lands on **HOSTING**. It has **COPY CODE**, **START NOW**, **CANCEL** and the next game's level (HOST
   GAME's **LEVEL** bar). **START NOW** starts a new game from power-on, as the first one did.
-- A joiner lands on **JOINING** and waits for the start. Its panel lists the players of the game that ended who are
-  still in it. Leaving there leaves the party, as before the first game.
+- A joiner lands on **JOINING** and waits for the start. Leaving there leaves the party, as before the first game.
 - New players can join the waiting room while it has a free place.
 - The pack can't change in the waiting room. To play another pack, leave and host again.
 - A player who doesn't answer within 10 seconds loses their place.
