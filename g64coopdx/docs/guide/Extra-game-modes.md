@@ -452,6 +452,7 @@ The whole game in one run, against the clock
 - A walk runs past the parts' doorways, then over a bridge into the crystal cave
 - The doors open as in the game. Bonus doors are there too, but you don't need them
 - The timer starts when you enter Atlantis 1. It's on the screen all the time
+- Use a cheat after that, and `CHEATS` shows after your time. Level select and Checkpoint count too
 - A level's end takes you straight to the next level's start. No loading screen, no wait. The music crossfades
 - Online, a short white flash covers the jump
 

@@ -126,6 +126,7 @@ players are in one level at a time, and one timer is right for all of them.
 - Each manifest has `start=8` and the key `nonstop=wayroom` or `nonstop=straight` (src/client/pack.c). A pack with
   `nonstop=` has no level of its own: the key and `level=` together are refused. The pack fuzzer checks the key.
 - The script (`script.lua`, the same in both) keeps the time and shows it with `game.board`, as `mm:ss.cc`.
+  A cheat after the start adds `CHEATS` after the time. The host counts the cheats it takes in the session's value 15.
 
 ### The super-wayroom is made on each machine
 

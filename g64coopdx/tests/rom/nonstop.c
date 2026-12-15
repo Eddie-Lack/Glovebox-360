@@ -7,7 +7,7 @@
  *   - The super-wayroom: its size, its banks and the textures of the way room's copies that took their world's look.
  *     The players arrive in Atlantis's part, at gate 1. The doors past level 1 are shut.
  *   - A door leads to Atlantis 1, and both players go. The level starts with no fade and no stars, and the glove is
- *     free sooner than the game's 65 frames. The timer starts.
+ *     free sooner than the game's 65 frames. The timer starts. A cheat after the start puts CHEATS after the time.
  *   - Atlantis 1, 2, 3 and the boss lead on. The boss's end leads back to the super-wayroom, in Carnival's part. A
  *     crystal more is due. Atlantis's doors are open; Carnival's are shut.
  *   - The bonus door leads to Atlantis's bonus level, and its end back to Atlantis's part.
@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/client/cheats.h"
 #include "../../src/client/instances.h"
 #include "../../src/client/nonstop.h"
 #include "../../src/client/pack.h"
@@ -322,6 +323,18 @@ static void run_of_atlantis(Engine *e, void *boot) {
     snprintf(text, sizeof text, "the timer starts with Atlantis 1: at the session's frame %.0f, now %.0f",
              G64LuaGlobal("testStart") - 1, G64LuaGlobal("testClock"));
     check(in_game(0) && G64LuaGlobal("testStart") > 1 && G64LuaGlobal("testClock") > G64LuaGlobal("testStart"), text);
+    {
+        /* A cheat after the start marks the time. The host's own player asks for full health. */
+        const char *before = in_game(0) ? G64HideBoardLine(0) : NULL, *after;
+        g64_cheat_msg m = {1, G64_CHEAT_HEALTH, 0, 0, 0};
+        snprintf(text, sizeof text, "no cheat yet, no mark: %s", before ? before : "(none)");
+        check(before && strlen(before) == 8, text);
+        check(g64_ihost_cheat(host, 0, &m) == 0, "the host takes the health cheat");
+        run(40);
+        after = in_game(0) ? G64HideBoardLine(0) : NULL;
+        snprintf(text, sizeof text, "a cheat after the start marks the time: %s", after ? after : "(none)");
+        check(after && strstr(after, "   CHEATS") == after + 8, text);
+    }
     arrive(ATLANTIS2, "Atlantis 1's end leads to Atlantis 2");
     arrive(ATLANTIS3, "Atlantis 2's end leads to Atlantis 3");
     arrive(ATLANTISBOSS, "Atlantis 3's end leads to the boss");
