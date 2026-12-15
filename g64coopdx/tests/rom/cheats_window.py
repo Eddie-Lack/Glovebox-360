@@ -342,20 +342,20 @@ def pause_levels(args, work, display):
         time.sleep(3)
         hwid = window_of(host.proc.pid, display)
         jwid = window_of(joiner.proc.pid, display)
-        # The joiner: Start, then down four times. Level select is gray: the third down goes past it to Settings, and
-        # the fourth to Leave.
-        open_pause(display, joiner, "Down", "Down")
+        # The joiner: Start, then down three times. Level select is gray: the second down goes past it to Settings,
+        # and the third to Exit.
+        open_pause(display, joiner, "Down")
         settle(1)
         shot(display, jwid, "pause-joiner-gray")
         press(display, joiner, "Down", "Down")
-        ok &= check(joiner.wait_for(r"menu test: the pause menu is at Back to the hub\n(.|\n)*"
+        ok &= check(joiner.wait_for(r"menu test: the pause menu is at Checkpoint\n(.|\n)*"
                                     r"menu test: the pause menu is at Settings\n(.|\n)*"
-                                    r"menu test: the pause menu is at Leave the online game\n", 10, "log") is not None,
+                                    r"menu test: the pause menu is at Exit\n", 10, "log") is not None,
                     "the joiner's Level select is gray, and down goes past it")
         ok &= check("the level list is open" not in joiner.log(), "the joiner can't open the level list")
         press(display, joiner, "x")
-        # The host: Start, down three times to Level select, A. The list opens on the hub's first stage (row 1).
-        open_pause(display, host, "Down", "Down", "Down")
+        # The host: Start, down twice to Level select, A. The list opens on the hub's first stage (row 1).
+        open_pause(display, host, "Down", "Down")
         ok &= check(host.wait_for(r"menu test: the pause menu is at Level select\n", 10, "log") is not None,
                     "the host's Level select can be chosen")
         press(display, host, "c")
@@ -372,15 +372,23 @@ def pause_levels(args, work, display):
         ok &= check(wait_level(host, 10, 60), "the host goes to level 10")
         time.sleep(3)
         ok &= check(level_now(joiner)[0] == 0, "the joiner stays in the hub")
-        # The mouse: Start, then the pointer over Back to the hub (the third of the host's seven rows, 108 of the
-        # picture's 240 high) chooses it, and a left click picks it. A right click closes the menu.
+        # The mouse: Start, then a left click on Exit (the last of the host's five rows, 166 of the picture's 240
+        # high) opens its list, and a left click on Back to the hub (its second of four rows, 114 high) picks it. A
+        # right click closes the menu.
         open_pause(display, host)
         settle(1)
-        xdo(display, "mousemove", "--window", hwid, "320", "216")
+        xdo(display, "mousemove", "--window", hwid, "320", "332")
+        settle(1)
+        xdo(display, "click", "1")
+        ok &= check(host.wait_for(r"menu test: the mouse in the pause menu: 1 at 160 166\n(.|\n)*"
+                                  r"menu test: the pause menu shows Exit\n", 10, "log") is not None,
+                    "a left click on Exit opens its list")
+        settle(1)
+        xdo(display, "mousemove", "--window", hwid, "320", "228")
         settle(1)
         shot(display, hwid, "pause-host-mouse")
         xdo(display, "click", "1")
-        ok &= check(host.wait_for(r"menu test: the mouse in the pause menu: 1 at 160 108\n", 10, "log") is not None,
+        ok &= check(host.wait_for(r"menu test: the mouse in the pause menu: 1 at 160 114\n", 10, "log") is not None,
                     "a left click in the pause menu, at Back to the hub")
         ok &= check(wait_level(host, 0, 60), "the click sends the host back to the hub")
         time.sleep(2)
@@ -396,7 +404,7 @@ def pause_levels(args, work, display):
         ok &= check(host.wait_for(r"menu test: the host lets everyone use cheats", 20, "log") is not None,
                     "the host lets everyone use cheats")
         time.sleep(3)
-        open_pause(display, joiner, "Down", "Down", "Down")
+        open_pause(display, joiner, "Down", "Down")
         ok &= check(joiner.wait_for(r"menu test: the pause menu is at Level select\n", 10, "log") is not None,
                     "the joiner's Level select can be chosen now")
         press(display, joiner, "c", *(["Down"] * 10))

@@ -12,7 +12,15 @@ Round fade. Games alone in level 13. One has no input. One presses Start at game
 4. A third game also presses A at frame 405, while the pane opens: the menu takes no press then, and closes only at
    frame 500. All three games give the same hash at frame 600: the menu changes nothing in the game.
 
-Round settings. The level editor alone (seven rows in its pause menu), driven by xdotool's keys and mouse.
+Round styles. The same fade in each style that the window draws (settings.ini's pause_style): the same steps, the
+same view hash, the same hash at frame 600; the pane covers its box once open and is gone after the last step.
+
+Round lists. Level select in GLOVER, 8-BIT and MODERN opens; DELUXE's Synergy Center opens, then its first menu.
+
+Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1): the game frame stays while its pause menu is open,
+and the hash at frame 600 is the same as without the menu.
+
+Round settings. The level editor alone (six rows in its pause menu), driven by xdotool's keys and mouse.
 
 1. The Esc bar has no Settings menu in the game ("menu test: the Esc bar has Settings: no").
 2. Return (the keyboard's Start) opens the pause menu. Down reaches Settings, C (the keyboard's A) opens it, Down
@@ -25,6 +33,11 @@ Round settings. The level editor alone (seven rows in its pause menu), driven by
 6. Controls: C on KEYBOARD opens the Controls window. Escape closes it, and the pane is still at KEYBOARD.
 7. A virtual controller opens the Controls window the same way. Its B closes it, and the pane is still at KEYBOARD.
    Its next B goes back to the sections.
+8. Appearance: Pause menu's PAUSE MENU goes from GLOVER to 8-BIT and back, kept in settings.ini at once; Glove and
+   ball opens.
+9. Checkpoint's list opens, and Exit's list opens at Back to the hub.
+
+PAUSE_SHOTS=DIR keeps a picture of each style and of the lists in DIR.
 
     tests/rom/pause_window.py --exe weemitt/build/studio64/weemitt-studio [--keep]
 
@@ -128,6 +141,45 @@ def bright(picture, box):
 
 
 FRAMES = list(range(400, 414)) + list(range(500, 514))
+# PAUSE_SHOTS=DIR keeps pictures of the panes there.
+SHOTS = os.environ.get("PAUSE_SHOTS")
+
+
+def screen_shot(display, name, win):
+    """A picture of the window in PAUSE_SHOTS, if it is set."""
+    if not SHOTS or shutil.which("import") is None:
+        return
+    os.makedirs(SHOTS, exist_ok=True)
+    time.sleep(0.5)
+    subprocess.run(["import", "-display", display, "-window", win, os.path.join(SHOTS, name + ".png")],
+                   stderr=subprocess.DEVNULL)
+
+
+def keep_shot(path, name):
+    if SHOTS and os.path.exists(path):
+        os.makedirs(SHOTS, exist_ok=True)
+        shutil.copy(path, os.path.join(SHOTS, name + ".png"))
+
+
+def style_box(style, count, values=False):
+    """The pane's box (x0, y0, x1, y1) in a style, as g64_pause_layout (src/client/pausestyle.c) puts it."""
+    count = max(1, min(7, count))
+    table = {1: ((272, 192), 24 + 16 * count + 20, 116), 2: ((276, 200), 30 + 18 * count + 14, 112),
+             3: ((270, 196), 36 + 19 * count + 16, 114), 4: ((250, 150), 40 + 20 * count + 14, 120),
+             5: ((280, 210), 34 + 19 * count + 16, 116), 6: ((284, 200), 44 + 18 * count + 30, 118)}
+    if style == 0:
+        w, h, mid = 260 if values else 175, count * 16 + 64 if count <= 6 else count * 20 + 44, 110
+    else:
+        widths, h, mid = table[style]
+        w = widths[0] if values else widths[1]
+    top = mid - h / 2
+    if style == 4:
+        x0 = 35 if values else 24
+        return (x0, top, x0 + w, top + h)
+    return (160 - w / 2, top, 160 + w / 2, top + h)
+
+
+STYLE_NAMES = ["GLOVER", "8-BIT", "16-BIT", "POLYGON", "MODERN", "FUTURE", "DELUXE"]
 
 
 def game(args, work, display, name, inputs, env=None, where=None):
@@ -163,7 +215,7 @@ def fade(args, work, display):
     ok &= check(plain is not None and fadeHash is not None, "both games give their hash at frame 600")
     if not ok:
         print(out[-3000:])
-        return False, None
+        return False, None, None
     ok &= check(plain == fadeHash, "the menu and its fade change nothing in the game (%s, %s)" % (plain, fadeHash))
 
     # 1. The steps, one a game frame.
@@ -238,7 +290,7 @@ def fade(args, work, display):
         between = None not in (ea, eb, eh) and min(ea, eb) < eh < max(ea, eb)
         ok &= check(between, "half way between two steps the pane %s smoothly: its edge at %s lies between %s and %s"
                     % (what, eh, ea, eb))
-    return ok, fadeHash
+    return ok, fadeHash, bases
 
 
 def gate(args, work, display, fadeHash):
@@ -262,17 +314,131 @@ def gate(args, work, display, fadeHash):
     return ok
 
 
-def budget(args, work, display):
-    """Settings' lists with values hold many strings: the game's text buffer must take them all. The test's input
-    opens the pause menu, goes to Settings, Graphics (7 rows), then Player (10 rows), each with a picture."""
+def styles(args, work, display, fadeHash, bases):
+    """Round styles. The fade of round fade in each style that the window draws (settings.ini's pause_style): the same
+    steps, the game's memory the same after each view's draw, the same hash at frame 600. The window's pane covers
+    its box once open, and is gone after the last step."""
+    ok = True
+    keep_shot(bases[411].replace("plain-", "fade-"), "style-GLOVER")
+    for style in range(1, len(STYLE_NAMES)):
+        name = "style%d" % style
+        folder = os.path.join(work, name, "g64coopdx", "Glover")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "settings.ini"), "w") as f:
+            f.write("[appearance]\npause_style=%d\n" % style)
+        h, out, shots = game(args, work, display, name, "400-400:1000:0:0;500-500:1000:0:0",
+                             {"G64_TEST_VIEW_HASH": "398-520"})
+        what = STYLE_NAMES[style]
+        ok &= check("the pause menu's style is %s" % what in out, "%s: the menu takes the style" % what)
+        steps = [int(a) for a, b in re.findall(r"menu test: pause ramp (\d+) at frame (\d+)", out)]
+        ok &= check(steps == list(range(1, 14)) + list(range(101, 113)) + [0], "%s: the same steps" % what)
+        before = dict(re.findall(r"view hash before frame (\d+): ([0-9a-f]+)", out))
+        after = dict((f, d) for f, d, _ in re.findall(r"view hash after frame (\d+): ([0-9a-f]+), dropped (\d+)", out))
+        same = [f for f in before if after.get(f) == before[f]]
+        ok &= check(len(before) >= 100 and len(same) == len(before),
+                    "%s: the game's memory is the same after each view's draw (%d of %d)" % (what, len(same), len(before)))
+        ok &= check(h == fadeHash, "%s: the same hash at frame 600 (%s, %s)" % (what, h, fadeHash))
+        box = style_box(style, 5)
+        box = (int(box[0]) + 8, int(box[1]) + 8, int(box[2]) - 8, int(box[3]) - 8)
+        try:
+            open_cells, _ = pane_cells(shots[411], bases[411])
+            gone, _ = pane_cells(shots[511], bases[511])
+        except (OSError, KeyError, zlib.error):
+            open_cells, gone = set(), {(x, y) for x in range(0, 320, 4) for y in range(0, 240, 4)}
+        ok &= check(share(open_cells, box) > 0.5, "%s: the pane covers its box once open (%.2f)"
+                    % (what, share(open_cells, box)))
+        ok &= check(share(gone, (0, 0, 320, 240)) < 0.02, "%s: and is gone after the last step (%.2f)"
+                    % (what, share(gone, (0, 0, 320, 240))))
+        keep_shot(shots[411], "style-" + what)
+    return ok
+
+
+def lists(args, work, display):
+    """Round lists. The lists that scroll show their marks, and DELUXE's Synergy Center opens: Level select in GLOVER,
+    8-BIT and MODERN, and the Synergy Center and its first menu in DELUXE. With PAUSE_SHOTS, a picture of each."""
     ok = True
     down = lambda f: "%d-%d:0:0:-80" % (f, f)
     press = lambda f, b: "%d-%d:%x:0:0" % (f, f, b)
-    # Start; Down four times to Settings (the fifth of six rows); A opens the sections at Graphics; A opens it; B
-    # back; Down three times to Player; A opens it; Down eight times to SCOREBUG.
-    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430, 435)] + [press(440, 0x8000), press(445, 0x8000),
+    for style, steps, wants in (
+            (0, [down(420), down(425), press(440, 0x8000)], ["Level select"]),
+            (1, [down(420), down(425), press(440, 0x8000)], ["Level select"]),
+            (4, [down(420), down(425), press(440, 0x8000)], ["Level select"]),
+            (6, [down(f) for f in (420, 425, 430, 435)] + [press(440, 0x8000), press(470, 0x8000)],
+             ["Synergy Center", "Pause Intelligence"])):
+        what = STYLE_NAMES[style]
+        name = "lists%d" % style
+        folder = os.path.join(work, name, "g64coopdx", "Glover")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "settings.ini"), "w") as f:
+            f.write("[appearance]\npause_style=%d\n" % style)
+        _, out, _ = game(args, work, display, name, ";".join([press(400, 0x1000)] + steps),
+                         {"G64_TEST_SHOTS": os.path.join(work, name + "-") + ":460,490"})
+        if "Level select" in wants:
+            ok &= check("menu test: the level list is open" in out, "%s: Level select opens" % what)
+        else:
+            shows = re.findall(r"menu test: the pause menu shows (.*)", out)
+            ok &= check(shows[:2] == wants, "%s: %s opens, then %s (%s)" % (what, wants[0], wants[1], shows))
+        keep_shot(os.path.join(work, name + "-00460.png"), "list-%s" % what)
+        if style == 6:
+            keep_shot(os.path.join(work, name + "-00490.png"), "list-DELUXE-menu")
+    return ok
+
+
+def stopped(args, work, display):
+    """Round lists. Level select in GLOVER, 8-BIT and MODERN opens; DELUXE's Synergy Center opens, then its first menu.
+
+Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while its pause menu is open: Start at
+    frame 400 opens the menu, the game frame stays the same while the menu waits 60 window frames, and the hash at
+    frame 600 is the hash of the same session without the menu."""
+    ok = True
+    hashes = {}
+    texts = {}
+    for name, extra in (("single-plain", {}),
+                        ("single-pause", {"G64_TEST_INPUT": "400-400:1000:0:0", "G64_TEST_PAUSE_HOLD": "60"})):
+        env = dict({"G64_TEST_MENU_LOG": "1", "G64_TEST_HASH": "600", "SDL_VIDEO_WINDOW_POS": "0,0",
+                    "G64_LAUNCHER_ROUNDS": "levels"}, **extra)
+        # SINGLEPLAYER's CHOSIS option: LEVEL SELECT's empty file 1 starts as the complete file.
+        folder = os.path.join(work, name, "g64coopdx", "Glover")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "settings.ini"), "w") as f:
+            f.write("[solo]\nsolo_chosis=1\n")
+        program = Program(args, work, name, display, env, [])
+        try:
+            m = program.wait_for(r"test hash: host frame 600: ([0-9a-f]+)", 180)
+        finally:
+            program.stop()
+        hashes[name] = m.group(1) if m else None
+        texts[name] = program.text()
+    out = texts["single-pause"]
+    ok &= check(None not in hashes.values(), "both sessions give their hash at frame 600 (%s)" % hashes)
+    m = re.search(r"menu test: the stopped game waited (\d+) frames at frame (\d+)", out)
+    ok &= check(m is not None and int(m.group(1)) >= 60 and int(m.group(2)) <= 401,
+                "the game frame stays at the menu's frame while it waits (%s)" % (m.group(0) if m else None))
+    steps = [(int(a), int(b)) for a, b in re.findall(r"menu test: pause ramp (\d+) at frame (\d+)", out)]
+    opening = [s for s in steps if s[0] <= 13]
+    ok &= check([s[0] for s in opening[:13]] == list(range(1, 14)) and len({s[1] for s in opening[:13]}) == 1,
+                "the pane opens in its 12 steps while the game stands (%s)" % opening[:3])
+    ok &= check(hashes["single-plain"] == hashes["single-pause"],
+                "the hash at frame 600 is the same as without the menu (%s)" % hashes)
+    plain = texts["single-plain"]
+    ok &= check("the stopped game waited" not in plain, "the session without the menu never stops")
+    if not ok:
+        print(out[-3000:])
+    return ok
+
+
+def budget(args, work, display):
+    """Settings' lists with values hold many strings: the game's text buffer must take them all. The test's input
+    opens the pause menu, goes to Settings, Graphics (7 rows), then Player (7 rows), each with a picture."""
+    ok = True
+    down = lambda f: "%d-%d:0:0:-80" % (f, f)
+    press = lambda f, b: "%d-%d:%x:0:0" % (f, f, b)
+    # Start; Down three times to Settings (the fourth of five rows: Resume, Checkpoint, Level select, Settings, Exit);
+    # A opens the sections at Graphics; A opens it; B back; Down three times to Player; A opens it; Down five times to
+    # SCOREBUG.
+    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430)] + [press(440, 0x8000), press(445, 0x8000),
              press(470, 0x4000)] + [down(f) for f in (475, 480, 485)] + [press(490, 0x8000)] + \
-        [down(f) for f in range(500, 540, 5)]
+        [down(f) for f in range(500, 525, 5)]
     _, out, shots = game(args, work, display, "budget", ";".join(steps),
                          {"G64_TEST_VIEW_HASH": "440-560", "G64_TEST_SHOTS": os.path.join(work, "budget-") + ":460,560"})
     after = re.findall(r"view hash after frame (\d+): [0-9a-f]+, dropped (\d+)", out)
@@ -295,8 +461,8 @@ def budget_hoops(args, work, display):
     down = lambda f: "%d-%d:0:0:-80" % (f, f)
     up = lambda f: "%d-%d:0:0:80" % (f, f)
     press = lambda f, b: "%d-%d:%x:0:0" % (f, f, b)
-    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430, 435)] + [press(440, 0x8000)] + \
-        [down(f) for f in (445, 450, 455)] + [press(460, 0x8000)] + [down(f) for f in range(470, 510, 5)] + \
+    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430)] + [press(440, 0x8000)] + \
+        [down(f) for f in (445, 450, 455)] + [press(460, 0x8000)] + [down(f) for f in range(470, 495, 5)] + \
         [press(515, 0x0100)] + [up(f) for f in (525, 530, 535)]
     _, out, _ = game(args, work, display, "hoops", ";".join(steps),
                      {"G64_TEST_VIEW_HASH": "440-560", "G64_TEST_SHOTS": os.path.join(work, "hoops-") + ":520,560"},
@@ -445,17 +611,17 @@ def settings(args, work, display):
 
         # 3. The mouse.
         ok &= check(open_menu(), "the menu opens again")
-        # The level editor's host has seven rows: Settings is the fifth. The pane is 184 high round 110, its first
-        # row's text 54 below its top and each row 20 below the one before.
-        click(160, 110 - 92 + 54 + 4 * 20 - 6)
+        # The level editor's host has six rows: Resume, Checkpoint, Level select, Settings, Invite and Exit. The pane
+        # is 160 high round 110, its first row's text 54 below its top and each row 20 below the one before.
+        click(160, 110 - 80 + 54 + 3 * 20 - 6)
         ok &= check(wait_more("the pause menu shows Settings", 1), "a click on Settings opens it")
-        # The sections' list: Back, Graphics, Audio, Controls, Player: 5 rows, 144 high.
-        click(160, 110 - 72 + 54 + 4 * 20 - 6)
+        # The sections' list: Back, Graphics, Audio, Controls, Player, Appearance: 6 rows, 160 high.
+        click(160, 110 - 80 + 54 + 4 * 20 - 6)
         ok &= check(wait_more("the pause menu shows Player", 1), "a click on Player opens it")
         # Down to NAME TAGS, then a click on its value's right half.
         ok &= check(press_until("Down", "NAME TAGS YES"), "Down reaches NAME TAGS")
-        # The list is Back, NAME, GLOVE MODEL, BALL MODEL, COLORS, SENSITIVITY, FREE CAMERA, INVERT Y, NAME TAGS and
-        # SCOREBUG. At NAME TAGS (row 8 of 10) the pane shows rows 5 to 9: NAME TAGS is its fourth row.
+        # The list is Back, NAME, SENSITIVITY, FREE CAMERA, INVERT Y, NAME TAGS and SCOREBUG. At NAME TAGS (row 5 of 7)
+        # the pane shows rows 2 to 6: NAME TAGS is its fourth row.
         shown = 3
         click(160 + 260 / 4 + 20, 110 - 72 + 54 + shown * 20 - 6)
         time.sleep(0.5)
@@ -497,6 +663,56 @@ def settings(args, work, display):
         time.sleep(0.5)
         ok &= check(re.findall(r"menu test: the pause menu is at (.*)", program.text())[-1].strip() == "KEYBOARD",
                     "the pane is still at KEYBOARD")
+
+        # 8. Appearance: its two lists, and the pause menu's style changed and kept in settings.ini.
+        key("x")
+        time.sleep(0.3)
+        ok &= check(press_until("Down", "Appearance"), "Down reaches Appearance")
+        key("c")
+        time.sleep(0.3)
+        ok &= check(press_until("Down", "Pause menu"), "A opens Appearance, at Pause menu")
+        screen_shot(display, "appearance", win)
+        key("c")
+        ok &= check(press_until("Down", "PAUSE MENU GLOVER"), "A opens Pause menu, at PAUSE MENU GLOVER")
+        key("Right")
+        time.sleep(0.5)
+        ok &= check(setting(home, "pause_style") == "1" and "the pause menu's style is 8-BIT" in program.text(),
+                    "Right changes it to 8-BIT, and settings.ini has pause_style=1 (%s)" % setting(home, "pause_style"))
+        screen_shot(display, "appearance-8bit", win)
+        key("Left")
+        time.sleep(0.5)
+        ok &= check(setting(home, "pause_style") == "0", "Left changes it back to GLOVER (%s)"
+                    % setting(home, "pause_style"))
+        key("x")
+        time.sleep(0.3)
+        ok &= check(press_until("Down", "Glove and ball"), "Down reaches Glove and ball")
+        key("c")
+        time.sleep(0.5)
+        ok &= check("menu test: the pause menu shows Glove and ball" in program.text(), "A opens Glove and ball")
+        screen_shot(display, "glove-and-ball", win)
+
+        # 9. Checkpoint and Exit in the main list.
+        n = log_count("the pause menu shows the menu")
+        for _ in range(3):
+            key("x")
+            time.sleep(0.3)
+        ok &= check(log_count("the pause menu shows the menu") > n, "B three times goes back to the main list")
+        ok &= check(press_until("Up", "Checkpoint"), "Up reaches Checkpoint")
+        key("c")
+        time.sleep(0.5)
+        ok &= check("menu test: the pause menu shows Checkpoint" in program.text(), "A opens Checkpoint's list")
+        screen_shot(display, "checkpoint", win)
+        key("x")
+        time.sleep(0.3)
+        ok &= check(press_until("Down", "Exit"), "B goes back; Down reaches Exit")
+        key("c")
+        time.sleep(0.5)
+        ok &= check("menu test: the pause menu shows Exit" in program.text(), "A opens Exit's list")
+        lines = [l.strip() for l in re.findall(r"menu test: the pause menu is at (.*)", program.text())]
+        ok &= check(lines[-1:] == ["Back to the hub"], "Exit's list opens at Back to the hub (%s)" % lines[-1:])
+        screen_shot(display, "exit", win)
+        key("x")
+        time.sleep(0.3)
     finally:
         program.stop()
     if not ok:
@@ -509,7 +725,8 @@ def pad_b(args, work, display):
     KEYBOARD. A virtual controller (WEEMITT_VIRTUAL_PLAN, in game frames) does every press: Start, Down to Settings,
     A, Down to Controls, A, A on KEYBOARD, then B. A second B later goes back to the sections."""
     ok = True
-    steps = [(6, 600)] + [(12, f) for f in (620, 630, 640)] + [(0, 660)] + [(12, f) for f in (670, 680)] + \
+    # In edit mode Level select is gray: two downs go from Resume past it to Settings.
+    steps = [(6, 600)] + [(12, f) for f in (620, 630)] + [(0, 660)] + [(12, f) for f in (670, 680)] + \
         [(0, 690), (0, 700), (1, 720), (1, 760)]
     plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
     program = Program(args, work, "pad-b", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
@@ -541,7 +758,7 @@ def main():
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
     p.add_argument("--exe", required=True)
     p.add_argument("--keep", action="store_true", help="keep the pictures and the logs")
-    p.add_argument("--round", choices=["fade", "settings", "hoops"], help="run one round only")
+    p.add_argument("--round", choices=["fade", "styles", "lists", "stopped", "settings", "hoops"], help="run one round only")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("pause_window: skipped, no ROM (set GLOVER_ROM)")
@@ -558,11 +775,17 @@ def main():
     display = ":" + os.read(rd, 16).decode().strip()
     ok = True
     try:
-        if args.round in (None, "fade"):
-            good, fadeHash = fade(args, work, display)
+        if args.round in (None, "fade", "styles"):
+            good, fadeHash, bases = fade(args, work, display)
             ok &= good
-            if good:
+            if good and args.round != "styles":
                 ok &= gate(args, work, display, fadeHash)
+            if good:
+                ok &= styles(args, work, display, fadeHash, bases)
+        if args.round in (None, "lists"):
+            ok &= lists(args, work, display)
+        if args.round in (None, "stopped"):
+            ok &= stopped(args, work, display)
         if args.round == "hoops":
             ok &= budget_hoops(args, work, display)
         if args.round in (None, "settings"):
