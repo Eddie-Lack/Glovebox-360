@@ -2032,6 +2032,13 @@ static void online_cheats_window() {
     if (cheatTarget >= netplay_players() || (cheatTarget >= 0 && !netplay_player_present(cheatTarget))) {
         cheatTarget = -1;
     }
+    /* The level list starts at this player's level. */
+    if (ImGui::IsWindowAppearing()) {
+        int mine = netplay_player_level(netplay_me());
+        if (mine >= 0 && mine < NETPLAY_HOST_LEVELS) {
+            cheatLevel = mine;
+        }
+    }
     /* Singleplayer's tools play alone: no switch for everyone, no other player and no other player's level. */
     bool alone = netplay_single() != 0;
     if (alone) {
