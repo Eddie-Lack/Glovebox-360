@@ -7,7 +7,7 @@ them, goes down to Back to the lobby, and answers its question: No first, then Y
 back to the start screen's waiting page with the same session: the host to HOSTING, the joiner to JOINING. The
 joiner from the command line has no start screen to go back to: it leaves, as Leave does. A third player who
 didn't play the first game joins the waiting room from the start screen. The host chooses Atlantis 1 on the page's
-LEVEL bar and presses START NOW. All three play the new game from power-on in level 10.
+LEVEL bar and presses START NOW, with Enter held for a quarter of a second: the pause menu must stay shut. All three play the new game from power-on in level 10.
 
 Every program must end each game with 0 desyncs, and the host with 0 hash mismatches.
 
@@ -111,12 +111,18 @@ def back_to_lobby(args, work, display):
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-hosting")
         cheats_window.shot(display, window_of(joiner.proc.pid, display), "lobby-joining")
         first = host.log()
+        firstOut = host.text()
         # HOSTING's rows in the lobby: COPY CODE, START NOW (chosen at first), CANCEL and LEVEL. Down twice is LEVEL,
         # ten levels on is Atlantis 1, and up twice is START NOW.
         tap(display, host, "Down", "Down", *(["Right"] * 10))
         cheats_window.settle(1)
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-level")
-        tap(display, host, "Up", "Up", "Return")
+        tap(display, host, "Up", "Up")
+        # START NOW with Enter held as a person holds it: the game must not take that Enter as Start.
+        env = dict(os.environ, DISPLAY=display)
+        subprocess.run(["xdotool", "keydown", "Return"], env=env, stderr=subprocess.DEVNULL)
+        time.sleep(0.25)
+        subprocess.run(["xdotool", "keyup", "Return"], env=env, stderr=subprocess.DEVNULL)
         ok &= check(joiner.wait_for(r"player \d of 4, level 10,", 90, "log") is not None,
                     "the joiner plays the new game in level 10")
         ok &= check(host.wait_for(r"player 1 of 4, level 10,", 90, "log") is not None,
@@ -126,6 +132,9 @@ def back_to_lobby(args, work, display):
         ok &= check(wait_level(host, 10, 60) and wait_level(joiner, 10, 60) and wait_level(third, 10, 60),
                     "all three play in level 10")
         ok &= check(host.log()[len(first):].count("build ") == 1, "the host built the new game once")
+        time.sleep(2)
+        ok &= check("the pause menu is open" not in host.text()[len(firstOut):],
+                    "the Enter held on START NOW doesn't open the pause menu")
         cheats_window.settle(1)
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-again-host")
         time.sleep(8)

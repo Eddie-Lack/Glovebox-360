@@ -3562,9 +3562,14 @@ int netplay_camera_zoom(int *step, int order[3]) {
 const char *netplay_tip_line(int i) { return i >= 0 && i < tipLines ? tipText[i] : ""; }
 int netplay_tip_more(void) { return tipMore; }
 
+/* After the game has ended, Start leaves it: a controller has no Esc menu. A Start that was down when the game ended
+   counts only once it has been let go. */
+static int failStartUp;
+
 /* The game has ended for this player: the reason goes to the log and into the picture. */
 static void fail_game(const char *why) {
     failed = 1;
+    failStartUp = 0;
     tipLines = 0;
     pauseOpen = 0;
     pauseRamp = 0;
@@ -4738,8 +4743,15 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         if (leave && (failed || g64_iclient_frame(iclient) >= (uint32_t)atoi(leave)))
             pauseQuit = 1;
     }
-    if (failed)
+    if (failed) {
+        if (!(buttons & 0x1000))
+            failStartUp = 1;
+        else if (failStartUp && !pauseQuit) {
+            plog_printf("g64coopdx: Start leaves the game that ended");
+            pauseQuit = 1;
+        }
         return draw_failed(tasks, max);
+    }
     flash_frame();
     if (g64_iclient_game(iclient) && g64_iclient_game(iclient) == smoothGame)
         read_positions(smoothGame, before, haveBefore);

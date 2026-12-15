@@ -235,6 +235,21 @@ def round_one(args, work, display):
                     "a removed joiner's log says why")
         time.sleep(2)
         ok &= check(joiner.proc.poll() is None, "the removed joiner's program stays open, with the reason in its picture")
+        # A controller has no Esc menu: Start goes back to the start screen.
+        before = len(joiner.text())
+        env = dict(os.environ, DISPLAY=display)
+        subprocess.run(["xdotool", "windowfocus", "--sync", window_of(joiner.proc.pid, display)], env=env,
+                       stderr=subprocess.DEVNULL)
+        subprocess.run(["xdotool", "keydown", "Return"], env=env)
+        time.sleep(0.2)
+        subprocess.run(["xdotool", "keyup", "Return"], env=env)
+        ok &= check(joiner.wait_for(r"Start leaves the game that ended", 10, "log") is not None,
+                    "Start leaves the game that ended")
+        end = time.time() + 20
+        while time.time() < end and "start screen page:" not in joiner.text()[before:]:
+            time.sleep(0.3)
+        ok &= check(joiner.proc.poll() is None and "start screen page:" in joiner.text()[before:],
+                    "the removed joiner is back on the start screen")
     finally:
         host.stop()
         joiner.stop()

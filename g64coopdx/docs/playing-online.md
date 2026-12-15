@@ -30,7 +30,8 @@ camera. It's a test build: see "Limits" below.
    and **START**, then the game's rules: **BALL CONTROLS**, **BALLS**, **WORLDS** and **LISTED**. The screen then shows a room code such as
    `F3J7WZ`; press **COPY CODE** and send it to the other players. The game starts when everyone is in, or when you
    press **START NOW**. Below the code, the screen shows how many players are in. A joiner's screen says what it
-   waits for.
+   waits for. A key or button that is still down when the start screen ends gives the game nothing until it is let
+   go: the Enter that pressed **START NOW** doesn't open the pause menu.
    - **LEVEL** is the level the game starts in: Left and Right step through the hub's stages and the game's
      levels, by name. A long name shows without the word LEVEL. It starts at **HUB 1**. Every player starts in that level, and a player who joins later comes
      into it. The start screen keeps the choice for next time.
@@ -988,8 +989,8 @@ In a game, press Esc and open **Online game**:
   `g64pack levels` prints. It shows the room code to every player, with **Copy**: anyone can invite a friend. The
   host has a **Remove** button beside each other player.
   It asks once more before it removes them. A removed player's program says so, and the game goes on for the rest.
-  The reason shows in the removed player's picture, which stops there, and in their log. Leave the online game
-  (Esc, **Online game**) to close the program.
+  The reason shows in the removed player's picture, which stops there, and in their log. Start, or Esc, **Online
+  game**, **Leave the online game**, leaves it.
 - **Chat** has the lines everyone wrote and a line to type in, which has the keyboard when the window opens. Press
   Enter or **Send**.
 
@@ -1536,5 +1537,7 @@ game data, only addresses and counts.
   life.
 - A joiner who leaves vanishes; the game goes on for the others, and someone else can take the place. If the host
   leaves, the game ends: each player's picture stops, with the reason in it, until they leave the online game.
+  Start leaves too: a controller has no Esc menu. A Start that was down when the game ended counts once it is let
+  go.
 - A player who joins a running game waits while their program runs the level's inputs so far. That takes longer
   the longer the level has run.

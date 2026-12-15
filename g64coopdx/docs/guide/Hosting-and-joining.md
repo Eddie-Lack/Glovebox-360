@@ -145,11 +145,11 @@ If the page opens but the game still can't reach the relay, your firewall or net
 
 The host has `Remove` beside each player in `Esc`, `Online game`, `Players`. It asks once more first.
 
-The removed player's picture stops with the reason. Their address can't come back to that game, and neither can anyone else at that address.
+The removed player's picture stops with the reason. `Start` takes them back to the start screen. Their address can't come back to that game, and neither can anyone else at that address.
 
 ## When the host leaves
 
-The game ends. Each player's picture stops with the reason in it, until they leave the online game.
+The game ends. Each player's picture stops with the reason in it, until they leave the online game. `Start` leaves it too
 
 ---
 

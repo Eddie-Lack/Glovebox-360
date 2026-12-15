@@ -828,6 +828,10 @@ static void b_closes_menu(const Settings *st) {
 }
 #endif
 
+/* g64coopdx: the buttons held as the start screen ends, which the game doesn't get until they are let go. */
+static int launcherHeldArm;
+static unsigned short launcherHeld;
+
 static void read_input(const Settings *st) {
     static Uint8 keys[SDL_NUM_SCANCODES];
     const Uint8 *k = SDL_GetKeyboardState(NULL);
@@ -4452,6 +4456,8 @@ menu_again:
             g64_title_begin(&settings);
             r = g64_launcher(window, port_rom, port_rom_size, relay, &level, &players);
             g64_title_end();
+            /* The key that ended the start screen may still be down: Enter is Start, the pause menu. */
+            launcherHeldArm = 1;
             if (r == 0) {
                 /* Playing alone goes straight to the file select: no logos and no title menu before it. */
                 /* Solo's own settings (settings.ini's [solo]): an online game since the last start set its own.
@@ -4692,6 +4698,14 @@ menu_again:
         }
         read_input(&settings);
         virtual_press(windowTicks);
+        /* g64coopdx: the buttons that are down when the start screen gives way to the game give the game nothing
+           until each is let go. */
+        if (launcherHeldArm) {
+            launcherHeld = port_buttons;
+            launcherHeldArm = 0;
+        }
+        launcherHeld &= port_buttons;
+        port_buttons &= (unsigned short)~launcherHeld;
 #ifdef PORT_STUDIO
         forge_poll(window, &settings);
 #endif
