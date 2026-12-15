@@ -200,14 +200,15 @@ static int cwanted, cdeadline, chostPort, cjoined;
 static char croom[NET_ROOM_CODE + 1], crelay[256], cjoin[256];
 static int clevel;
 
-int netplay_host_silent(void) {
-    static int was;
-    int now = active && !failed && !chost && session && iclient && !pauseLobby &&
-              g64_session_host_silent(session, now_ms()) >= 1500u;
-    if (now != was)
+/* Measured right after the frame reads the network (netplay_frame): a frame of this machine's own that took long
+   doesn't count as the host's silence. */
+static int hostSilent;
+int netplay_host_silent(void) { return active && !failed && hostSilent; }
+static void watch_host(void) {
+    int now = !chost && session && iclient && !pauseLobby && g64_session_host_silent(session, now_ms()) >= 1500u;
+    if (now != hostSilent)
         plog_printf("g64coopdx: the host is %s", now ? "silent" : "heard again");
-    was = now;
-    return now;
+    hostSilent = now;
 }
 
 static int fail_connect(const char *why) {
@@ -3760,6 +3761,7 @@ static void forge_reset(void) {
     forgeSaveLooked = 0;
     forgeSavedEdits = 0;
     forgeUnsaved = 0;
+    forgeGloveSet = 0;
 }
 
 /* The level editor's start: edit mode is asked for as soon as the player is in the level's instance, and begins
@@ -4931,6 +4933,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         net_relay_tick(sock, now_ms());
     send_ban();
     sessionState = g64_session_poll(session, now_ms(), on_game, NULL);
+    watch_host();
     if (sessionState == G64_SESSION_FAILED) {
         fail_game(g64_session_error(session));
         return draw_failed(tasks, max);

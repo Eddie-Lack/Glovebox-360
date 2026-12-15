@@ -176,12 +176,15 @@ def start_level(args, work, display):
                     "the Cheats window's Level list starts at the player's level")
         # A host that sends nothing for a while: the joiner shows an hourglass, and takes it away when the host is
         # heard again.
+        silent = joiner.log().count("the host is silent")
+        ok &= check(silent == 0, "no hourglass while the host answers")
         os.kill(host.proc.pid, signal.SIGSTOP)
         time.sleep(2.5)
         shot(display, window_of(joiner.proc.pid, display), "silent-host-joiner")
         time.sleep(0.5)
         os.kill(host.proc.pid, signal.SIGCONT)
-        ok &= check(joiner.wait_for(r"the host is silent", 10, "log") is not None, "a silent host shows the hourglass")
+        ok &= check(joiner.wait_for(r"the host is silent", 10, "log") is not None and
+                    joiner.log().count("the host is silent") == silent + 1, "a silent host shows the hourglass")
         ok &= check(joiner.wait_for(r"the host is heard again", 15, "log") is not None,
                     "the hourglass goes once the host is heard again")
         shot(display, window_of(host.proc.pid, display), "start-level-host")
@@ -317,6 +320,10 @@ def cheats(args, work, display):
         time.sleep(4)
         shot(display, hwid, "cheats-host-5-everyone")
         shot(display, jwid, "cheats-joiner-4-everyone")
+        # The moves between levels bring no notice of their own.
+        ok &= check(host.log().count("Cheats for everyone on") == 1 and joiner.log().count("Cheats for everyone on") == 1
+                    and "Cheats for everyone off" not in host.log() + joiner.log(),
+                    "one notice of Cheats for everyone on each machine")
         ok &= check(clean_end(host) and clean_end(joiner, False), "no desync and no hash mismatch")
     finally:
         host.stop()
