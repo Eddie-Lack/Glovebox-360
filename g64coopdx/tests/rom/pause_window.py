@@ -422,6 +422,36 @@ Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while i
                 "the hash at frame 600 is the same as without the menu (%s)" % hashes)
     plain = texts["single-plain"]
     ok &= check("the stopped game waited" not in plain, "the session without the menu never stops")
+
+    # A pick from the stopped menu: Return opens it, Down reaches Checkpoint, A opens its list and A picks the row it
+    # starts at. The menu closes at the pick, and the game goes on to frame 600.
+    folder = os.path.join(work, "single-pick", "g64coopdx", "Glover")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "settings.ini"), "w") as f:
+        f.write("[solo]\nsolo_chosis=1\n")
+    program = Program(args, work, "single-pick", display, {"G64_TEST_MENU_LOG": "1", "G64_TEST_HASH": "1200",
+                                                            "SDL_VIDEO_WINDOW_POS": "0,0",
+                                                            "G64_LAUNCHER_ROUNDS": "levels"}, [])
+    env = dict(os.environ, DISPLAY=display)
+    try:
+        ok &= check(program.wait_for(r"level 10, frame", 120) is not None, "the session starts")
+        time.sleep(3)
+        out = subprocess.run(["xdotool", "search", "--pid", str(program.proc.pid)], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().split()
+        win = out[-1] if out else None
+        if win:
+            subprocess.run(["xdotool", "windowfocus", "--sync", win], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.5)
+            for name, wait in (("Return", 1.5), ("Down", 0.6), ("c", 0.6), ("c", 0.6)):
+                subprocess.run(["xdotool", "keydown", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
+                time.sleep(0.15)
+                subprocess.run(["xdotool", "keyup", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
+                time.sleep(wait)
+        m = program.wait_for(r"menu test: checkpoint sends this player to (.*)\n(.|\n)*menu test: pause ramp 101", 20)
+        ok &= check(m is not None, "a pick in Checkpoint's list closes the stopped menu (%s)" % (m and m.group(1)))
+        ok &= check(program.wait_for(r"test hash: host frame 1200", 120) is not None, "and the game goes on")
+    finally:
+        program.stop()
     if not ok:
         print(out[-3000:])
     return ok

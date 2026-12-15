@@ -4883,7 +4883,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     /* A choice ends with the game it was made in: "Back to the hub" must not act again in the hub it led to. */
     if (actionFrames > 0 && (g64_iclient_moving(iclient) || g64_iclient_instance(iclient) != actionInstance))
         actionFrames = 0;
-    if (actionFrames > 0) {
+    /* A choice made from the Esc menu while a stopped game's pause menu is open waits for the game to go on. */
+    if (actionFrames > 0 && !game_stopped()) {
         actionFrames--;
         in.buttons = ACTION_BUTTON;
         in.x = (int8_t)action;
