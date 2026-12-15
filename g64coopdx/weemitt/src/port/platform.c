@@ -2110,6 +2110,13 @@ static int forge_key_event(const SDL_Event *e) {
             default: break;
         }
     }
+    if (e->type == SDL_KEYDOWN && e->key.repeat && (e->key.keysym.mod & KMOD_CTRL)
+        && (e->key.keysym.scancode == SDL_SCANCODE_Z || e->key.keysym.scancode == SDL_SCANCODE_Y)) {
+        /* A held Ctrl+Z or Ctrl+Y repeats: each press waits for the one before (forge.c). */
+        forgePressed |= e->key.keysym.scancode == SDL_SCANCODE_Y || (e->key.keysym.mod & KMOD_SHIFT)
+                            ? NETPLAY_FORGE_REDO : NETPLAY_FORGE_UNDO;
+        return 1;
+    }
     if (e->type == SDL_KEYDOWN && !e->key.repeat) {
         int ctrl = (e->key.keysym.mod & KMOD_CTRL) != 0;
 

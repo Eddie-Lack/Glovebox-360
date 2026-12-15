@@ -4201,7 +4201,8 @@ static int forge_before_step(void) {
                 forgeUndoKept = forgeOut.undoKind;
             plog_printf("g64coopdx: forge: undo refused (%d)", forgeOut.undoResult);
         } else {
-            plog_printf("g64coopdx: forge: undone or done again");
+            /* The object names each line: the log folds lines that repeat. */
+            plog_printf("g64coopdx: forge: %s %04x", forgeOut.undoKind == 2 ? "done again" : "undone", forgeOut.undoRef);
         }
         forgeRefusedRef = forgeOut.undoRef;
         forgeOut.undoResult = -1;
@@ -4268,8 +4269,12 @@ static void forge_view(void) {
             }
         }
     }
-    if (pauseOpen)
+    if (pauseOpen) {
+        /* The pause menu takes the controls. The panel keeps the glyphs of what was used last. */
+        int aim = in.aimMouse;
         memset(&in, 0, sizeof in);
+        in.aimMouse = aim;
+    }
     /* The camera: the right stick and the mouse turn it. */
     {
         float sens = (float)(in.sensitivity < 1 ? 10 : in.sensitivity > 40 ? 40 : in.sensitivity) * (3.14159265f / 18000.0f);
@@ -4383,9 +4388,12 @@ static void forge_view(void) {
         const g64_forge_step *step = k == 1 ? (forgeOut.undoCount ? &forgeOut.undo[forgeOut.undoCount - 1] : NULL)
                                             : (forgeOut.redoCount ? &forgeOut.redo[forgeOut.redoCount - 1] : NULL);
         G64ForgeObject of;
-        if (!(in.pressed & (k == 1 ? NETPLAY_FORGE_UNDO : NETPLAY_FORGE_REDO)) || !step)
+        if (!(in.pressed & (k == 1 ? NETPLAY_FORGE_UNDO : NETPLAY_FORGE_REDO)))
             continue;
-        if ((step->ref >> 12) < G64_FORGE_KINDS && G64ForgeFind(step->ref, &of) && (of.state & G64_FORGE_LOCKED)) {
+        /* A press while another undo or redo is on its way waits for it (forge.c): the step it will meet isn't
+           known yet. */
+        if (step && !g64_forge_client_busy(&forgeOut) && (step->ref >> 12) < G64_FORGE_KINDS &&
+            G64ForgeFind(step->ref, &of) && (of.state & G64_FORGE_LOCKED)) {
             forgeRefusedAt = now_ms() ? now_ms() : 1;
             forgeRefusedRef = step->ref;
             plog_printf("g64coopdx: forge: %s refused here: %04x is locked", k == 1 ? "undo" : "redo", step->ref);

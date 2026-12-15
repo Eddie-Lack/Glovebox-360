@@ -369,7 +369,7 @@ void g64_forge_client_reset(g64_forge_client *c) {
     c->enterResult = c->leaveResult = c->undoResult = c->editResult = -1;
 }
 
-int g64_forge_client_busy(const g64_forge_client *c) { return c->flying || c->waitingCount > 0; }
+int g64_forge_client_busy(const g64_forge_client *c) { return c->flying || c->waitingCount > 0 || c->asked != 0; }
 
 static g64_forge_out *append(g64_forge_client *c) {
     g64_forge_out *o;
@@ -438,6 +438,7 @@ static g64_forge_out *one_step(g64_forge_client *c, int op, uint16_t ref, const 
             memcpy(s->after, at, sizeof s->after);
         o->step = s->id;
         c->redoCount = 0;
+        c->asked = 0;
     }
     return o;
 }
@@ -521,8 +522,9 @@ int g64_forge_client_edit(g64_forge_client *c, int op, uint16_t ref, const float
         memcpy(s->before, before, sizeof s->before);
         s->open = 1;
         s->pending = 1;
-        /* A new edit ends what could be done again. */
+        /* A new edit ends what could be done again, and the undo and redo presses that wait. */
         c->redoCount = 0;
+        c->asked = 0;
     }
     memcpy(s->after, after, sizeof s->after);
     o->kind = 0;
@@ -582,17 +584,49 @@ static int queue_undo(g64_forge_client *c, g64_forge_step *s, int kind) {
     return 1;
 }
 
-int g64_forge_client_undo(g64_forge_client *c) {
-    if (c->undoCount == 0)
-        return 0;
-    g64_forge_client_close(c);
-    return queue_undo(c, &c->undo[c->undoCount - 1], 1);
+static g64_forge_step *newest(g64_forge_client *c, int kind) {
+    if (kind == 1)
+        return c->undoCount > 0 ? &c->undo[c->undoCount - 1] : NULL;
+    return c->redoCount > 0 ? &c->redo[c->redoCount - 1] : NULL;
 }
 
-int g64_forge_client_redo(g64_forge_client *c) {
-    if (c->redoCount == 0)
+/* An undo (kind 1) or a redo (kind 2) press. */
+static int ask(g64_forge_client *c, int kind) {
+    g64_forge_step *s = newest(c, kind);
+    int step = kind == 1 ? 1 : -1;
+    if (kind == 1)
+        g64_forge_client_close(c);
+    if (c->asked == 0 && s && !s->pending && !undoing(c))
+        return queue_undo(c, s, kind);
+    /* Something is on its way: the press waits for it. With nothing on its way and no step, there is nothing to do. */
+    if (!s && !undoing(c) && (c->asked == 0 || (c->asked > 0) == (kind == 1)))
         return 0;
-    return queue_undo(c, &c->redo[c->redoCount - 1], 2);
+    if (c->asked * step < G64_FORGE_HISTORY)
+        c->asked += step;
+    return 1;
+}
+
+int g64_forge_client_undo(g64_forge_client *c) { return ask(c, 1); }
+
+int g64_forge_client_redo(g64_forge_client *c) { return ask(c, 2); }
+
+/* An undo or redo press that waits goes out once nothing else is on its way. */
+static void ask_next(g64_forge_client *c) {
+    int kind = c->asked > 0 ? 1 : 2;
+    g64_forge_step *s;
+    if (c->asked == 0 || undoing(c))
+        return;
+    s = newest(c, kind);
+    if (!s)
+        c->asked = 0;
+    else if (!s->pending) {
+        /* A step that can't be undone any more ends the presses that wait, as a refusal does. */
+        int stale = s->stale;
+        if (queue_undo(c, s, kind) && !stale)
+            c->asked += kind == 1 ? -1 : 1;
+        else
+            c->asked = 0;
+    }
 }
 
 void g64_forge_client_forget(g64_forge_client *c, int kind) {
@@ -603,6 +637,7 @@ void g64_forge_client_forget(g64_forge_client *c, int kind) {
 }
 
 size_t g64_forge_client_tick(g64_forge_client *c, uint8_t instance, uint8_t *out) {
+    ask_next(c);
     if (!c->flying) {
         if (c->waitingCount == 0)
             return 0;
@@ -703,7 +738,11 @@ int g64_forge_client_ack(g64_forge_client *c, const g64_forge_ack *a) {
             else
                 s->version = a->version;
         }
-    } else if (f->kind == 1) {
+    }
+    /* An undo or a redo that wasn't done ends the presses that wait: they would meet the same step. */
+    if (f->kind != 0 && a->result != G64_FORGE_DONE)
+        c->asked = 0;
+    if (f->kind == 1) {
         c->undoResult = a->result;
         c->undoRef = f->msg.edit.ref;
         c->undoKind = 1;

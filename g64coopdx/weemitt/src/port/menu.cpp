@@ -3224,7 +3224,8 @@ static void forge_panel() {
         netplay_forge_press(NETPLAY_FORGE_UNDO);
     }
     ImGui::EndDisabled();
-    if (pad) {
+    /* The palette takes the D-pad while it is open. */
+    if (pad && !v->palette) {
         forge_dpad(1);
     }
     ImGui::SameLine();
@@ -3233,7 +3234,7 @@ static void forge_panel() {
         netplay_forge_press(NETPLAY_FORGE_REDO);
     }
     ImGui::EndDisabled();
-    if (pad) {
+    if (pad && !v->palette) {
         forge_dpad(0);
     }
     if (v->refused) {

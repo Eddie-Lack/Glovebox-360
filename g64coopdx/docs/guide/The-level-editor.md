@@ -122,6 +122,7 @@ A red cross shows for two seconds beside the button that was refused
 - A platform that a puzzle needs, an exit, or an object that can't be moved can't be deleted
 - A locked object has a padlock. Nobody moves, turns or deletes it until someone unlocks it. Anyone can lock and unlock
 - Undo and redo are your own: your moves, turns, adds and deletes, up to 64. A lock isn't a step
+- Press undo as often as you like, or hold `Ctrl`+`Z`: each press waits for the one before
 - If another player changed the object since, your undo is refused and the step is gone. A red ring beats round the object
 - An undo on a locked object is refused, and the step stays. Undo it once it's unlocked
 

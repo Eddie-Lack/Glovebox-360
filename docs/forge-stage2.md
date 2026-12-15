@@ -221,6 +221,12 @@ What is checked, on the player's machine before it sends, by the host's parser, 
   game. When the lock comes between the press and the game's frame, the game does nothing and the host answers
   "nothing done": the step stays then too (`g64_forge_client_forget` ends a step whose object is gone). A step
   leaves the history only when another player changed its object, or when the host refused the message.
+- One undo or redo is on its way at a time. A press made while one is on its way, or while the step's own edit has no
+  answer yet, waits and goes out after it (`asked` in `g64_forge_client`). An undo press and a redo press that wait
+  take each other back. A new step ends the presses that wait, and so does an undo or a redo that isn't done. A held
+  `Ctrl`+`Z` or `Ctrl`+`Y` repeats.
+- The log says `forge: undone REF` and `forge: done again REF`. The object is in the line: the log folds lines that
+  repeat into one line that says how many times it came.
 
 ## The hash
 
