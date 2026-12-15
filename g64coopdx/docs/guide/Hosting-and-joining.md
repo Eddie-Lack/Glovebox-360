@@ -98,7 +98,7 @@ Listed games show on `JOIN GAME`, below the code. Press one to join. No code nee
 
 You can join while the game has a free place
 
-- You come into the level the game started in, or the hub's newest stage if it started in the hub
+- You come into the level the game started in. If it started in the hub, you come into the hub stage where the others are
 - The picture waits a moment while your game catches up. It takes longer the longer the level has run
 
 A player who leaves frees their place

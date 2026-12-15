@@ -93,6 +93,8 @@ def back_to_lobby(args, work, display):
                     "the host goes back to its HOSTING page")
         ok &= check(joiner.wait_for(r"start screen: back in the lobby, joining\n", 30) is not None,
                     "the joiner goes back to its JOINING page")
+        ok &= check(joiner.wait_for(r"start screen players: HOSTY, (.*, )?BUDDY", 10) is not None,
+                    "the joiner's JOINING page lists the host and itself")
         try:
             code = direct.proc.wait(30)
         except subprocess.TimeoutExpired:

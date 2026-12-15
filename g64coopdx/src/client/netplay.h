@@ -382,6 +382,8 @@ const char *netplay_status(void);
 /* 1 when the session has failed (the player was removed, or the host is gone); netplay_status says why. The
  * picture then stays on the last frame, with the reason in it. */
 int netplay_failed(void);
+/* 1 on a joiner in a game when the host has sent nothing for 1.5 seconds: the picture may stand still. */
+int netplay_host_silent(void);
 /* The level player p is in (0 to 47), for the list of players, or -1 when it isn't known. */
 int netplay_player_level(int p);
 /* A level's name, as g64pack levels lists it ("" for another number). */

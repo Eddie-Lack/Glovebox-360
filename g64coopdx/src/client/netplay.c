@@ -200,6 +200,16 @@ static int cwanted, cdeadline, chostPort, cjoined;
 static char croom[NET_ROOM_CODE + 1], crelay[256], cjoin[256];
 static int clevel;
 
+int netplay_host_silent(void) {
+    static int was;
+    int now = active && !failed && !chost && session && iclient && !pauseLobby &&
+              g64_session_host_silent(session, now_ms()) >= 1500u;
+    if (now != was)
+        plog_printf("g64coopdx: the host is %s", now ? "silent" : "heard again");
+    was = now;
+    return now;
+}
+
 static int fail_connect(const char *why) {
     snprintf(cerror, sizeof cerror, "%s", why);
     cstate = C_FAILED;
@@ -577,6 +587,21 @@ const char *netplay_last_name(int i) { return i >= 0 && i < lastCount ? lastName
 int netplay_wait_roster(const char **names, int max) {
     static char kept[G64_SESSION_MAX_PLAYERS][G64_NAME_MAX + 1];
     int p, n = 0;
+    if (session && !chost && g64_session_present(session, 0)) {
+        /* A joiner back in the lobby after a game knows who played it: those still in the game. */
+        for (p = 0; p < g64_session_players(session) && p < G64_SESSION_MAX_PLAYERS && n < max; p++) {
+            const char *name = p == g64_session_me(session) ? myName : g64_session_name(session, p);
+            if (p != g64_session_me(session) && !g64_session_present(session, p))
+                continue;
+            if (name && name[0])
+                snprintf(kept[n], sizeof kept[0], "%s", name);
+            else
+                snprintf(kept[n], sizeof kept[0], "PLAYER %u", (unsigned)(p + 1) % 100u);
+            names[n] = kept[n];
+            n++;
+        }
+        return n;
+    }
     if (!session || cstate != C_SESSION || !chost) {
         if (max > 0 && session) {
             /* A joiner with no name yet is "Player N" once the host has given it a place. */
@@ -5034,6 +5059,22 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             if (level >= 0 || p == me || !g64_session_present(session, p))
                 levelSeen[p] = level;
         }
+    }
+    {
+        /* The host's switch Cheats for everyone: the chat says when it changes. Only the host can change it. A new
+           level's game starts the watch again. */
+        static int openSeen = -1, openFor = -1;
+        int open = G64CheatOpen() != 0;
+        if (openFor != levelGeneration) {
+            openFor = levelGeneration;
+            openSeen = open;
+        }
+        if (open != openSeen && netplay_cheats_offered()) {
+            char note[80];
+            snprintf(note, sizeof note, "%s: Cheats for everyone %s", netplay_display_name(0), open ? "on" : "off");
+            chat_add(-1, note);
+        }
+        openSeen = open;
     }
     {
         /* For tests: G64_TEST_KICK=FRAME makes the host remove player 2 at that frame. */

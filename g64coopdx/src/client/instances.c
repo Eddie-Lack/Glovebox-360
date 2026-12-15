@@ -875,9 +875,16 @@ int g64_ihost_add(g64_ihost *h, int p) {
             int s = h->where[q];
             return enter(h, p, h->inst[s].start.level, h->inst[s].start.world, -1, -1);
         }
-    /* A first level in the hub means its newest stage, as an exit to the hub does. */
-    if (level <= HUB8)
+    /* A first level in the hub: the hub's stage where the others are, the host's first. Else its newest stage, as
+       an exit to the hub does. */
+    if (level <= HUB8) {
+        for (q = 0; q < h->players; q++)
+            if (q != p && h->where[q] >= 0 && h->inst[h->where[q]].used && h->inst[h->where[q]].start.level <= HUB8) {
+                int s = h->where[q];
+                return enter(h, p, h->inst[s].start.level, h->inst[s].start.world, -1, -1);
+            }
         level = newest_hub(h);
+    }
     return enter(h, p, level, g64_level_world(level), -1, -1);
 }
 

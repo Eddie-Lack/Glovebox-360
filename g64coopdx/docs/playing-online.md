@@ -103,7 +103,8 @@ stays: the same players, the room code, the chat and the level pack.
 
 - The host lands on **HOSTING**. It has **COPY CODE**, **START NOW**, **CANCEL** and the next game's level (HOST
   GAME's **LEVEL** bar). **START NOW** starts a new game from power-on, as the first one did.
-- A joiner lands on **JOINING** and waits for the start. Leaving there leaves the party, as before the first game.
+- A joiner lands on **JOINING** and waits for the start. Its panel lists the players of the game that ended who are
+  still in it. Leaving there leaves the party, as before the first game.
 - New players can join the waiting room while it has a free place.
 - The pack can't change in the waiting room. To play another pack, leave and host again.
 - A player who doesn't answer within 10 seconds loses their place.
@@ -112,7 +113,8 @@ stays: the same players, the room code, the chat and the level pack.
   a joiner started that way leaves the game when the host goes back to the lobby.
 
 The number of players is the most the game takes. Players can join a game that has started, while it has a free
-place: they come into the level the game started in, or the hub's newest stage if it started in the hub. A player who
+place: they come into the level the game started in. If it started in the hub, they come into the hub stage where
+the others are, or the hub's newest stage when nobody is in the hub. A player who
 leaves frees their place for the next one. The host finds the room code again under Esc, **Online game**,
 **Players**.
 
@@ -999,7 +1001,11 @@ closes it. If you give Y to an input under **Controls**, the key is that input's
 
 A new chat line also shows at the bottom left of the picture for a few seconds. Notices, such as a player who left,
 show there too. When another player goes to another level, a notice says where, such as "ALICE went to Atlantis 1",
-by the names that `g64pack levels` prints.
+by the names that `g64pack levels` prints. When the host changes **Cheats for everyone**, a notice says so, such as
+"HOSTY: Cheats for everyone on".
+
+On a joiner, an hourglass shows in the picture's top left corner when the host has sent nothing for a second and a
+half. It goes when the host is heard again. After 10 seconds without the host the game ends.
 
 A player who typed no name is "Player" and their number, such as "Player 2", in the list, the chat and the name tags.
 

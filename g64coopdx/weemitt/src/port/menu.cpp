@@ -1968,38 +1968,45 @@ static void players_window() {
         }
         ImGui::Separator();
     }
-    for (int p = 0; p < n; p++) {
-        const char *name = netplay_display_name(p);
-        /* A place that nobody has taken, or whose player left, is not listed. */
-        if (!netplay_player_present(p)) {
-            continue;
-        }
-        ImGui::PushID(p);
-        ImGui::Text("%2d  %s%s%s", p + 1, name, p == 0 ? "  (host)" : "", p == me ? "  (you)" : "");
-        /* The level the player is in, by the names that g64pack levels prints. */
-        if (netplay_player_level(p) >= 0) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("  %s", netplay_level_name(netplay_player_level(p)));
-        }
-        if (netplay_player_gone(p)) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("gone");
-        } else if (me == 0 && p != 0) {
-            ImGui::SameLine();
-            if (kickAsked == p) {
-                if (ImGui::SmallButton("Really remove?")) {
-                    netplay_kick(p);
-                    kickAsked = -1;
-                }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("No")) {
-                    kickAsked = -1;
-                }
-            } else if (ImGui::SmallButton("Remove")) {
-                kickAsked = p;
+    /* One row a player, in columns: the place, the name, the level, and the host's Remove. */
+    if (ImGui::BeginTable("players", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+        for (int p = 0; p < n; p++) {
+            const char *name = netplay_display_name(p);
+            /* A place that nobody has taken, or whose player left, is not listed. */
+            if (!netplay_player_present(p)) {
+                continue;
             }
+            ImGui::PushID(p);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("%2d", p + 1);
+            ImGui::TableNextColumn();
+            ImGui::Text("%s%s%s", name, p == 0 ? "  (host)" : "", p == me ? "  (you)" : "");
+            /* The level the player is in, by the names that g64pack levels prints. */
+            ImGui::TableNextColumn();
+            if (netplay_player_level(p) >= 0) {
+                ImGui::TextDisabled("%s", netplay_level_name(netplay_player_level(p)));
+            }
+            ImGui::TableNextColumn();
+            if (netplay_player_gone(p)) {
+                ImGui::TextDisabled("gone");
+            } else if (me == 0 && p != 0) {
+                if (kickAsked == p) {
+                    if (ImGui::SmallButton("Really remove?")) {
+                        netplay_kick(p);
+                        kickAsked = -1;
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("No")) {
+                        kickAsked = -1;
+                    }
+                } else if (ImGui::SmallButton("Remove")) {
+                    kickAsked = p;
+                }
+            }
+            ImGui::PopID();
         }
-        ImGui::PopID();
+        ImGui::EndTable();
     }
     scroll_marks();
     ImGui::End();
@@ -4122,7 +4129,12 @@ void menu_draw(SDL_Window *window) {
         ImGui::SetNextWindowPos(ImVec2(480, 40), ImGuiCond_FirstUseEver);
         if (win.controls) controls_window();
 #ifdef PORT_STUDIO
-        ImGui::SetNextWindowPos(ImVec2(480, 300), ImGuiCond_FirstUseEver);
+        {
+            /* g64coopdx: in a small window the Player window starts inside it. */
+            float right = ImGui::GetIO().DisplaySize.x - 330.0f;
+            ImGui::SetNextWindowPos(ImVec2(right < 480.0f ? (right > 10.0f ? right : 10.0f) : 480.0f, 300),
+                                    ImGuiCond_FirstUseEver);
+        }
         if (win.player) player_window();
 #endif
         /* g64coopdx: not in an online game (menu_online), and not where the tools are hidden. */
@@ -4146,7 +4158,9 @@ void menu_draw(SDL_Window *window) {
             if (cfg->studioStates) studio_states_window();
         }
         if (menu_online()) {
-            ImGui::SetNextWindowPos(ImVec2(250, 300), ImGuiCond_FirstUseEver);
+            /* In a small window the Players window starts at the top left: the Cheats window takes the right. */
+            bool small = ImGui::GetIO().DisplaySize.x < 900.0f;
+            ImGui::SetNextWindowPos(small ? ImVec2(10, 40) : ImVec2(250, 300), ImGuiCond_FirstUseEver);
             if (win.players) players_window();
             /* The chat's line stays inside a small window: the window starts 280 points above its bottom. */
             float chatY = ImGui::GetIO().DisplaySize.y - 280.0f;
@@ -4203,6 +4217,15 @@ void menu_draw(SDL_Window *window) {
         ImGui::GetBackgroundDrawList()->AddCircleFilled(ImVec2(x, menuOpen ? 36.0f : 14.0f), 5.0f, IM_COL32(230, 30, 30, 255));
         ImGui::GetBackgroundDrawList()->AddText(ImVec2(x + 10.0f, menuOpen ? 28.0f : 6.0f), IM_COL32(255, 255, 255, 255), "REC");
     }
+#ifdef PORT_STUDIO
+    if (menu_online() && netplay_host_silent()) {
+        /* g64coopdx: the host has sent nothing for a while. An hourglass in the top left corner until it does. */
+        float s = ImGui::GetTextLineHeight();
+        ImVec2 c(s * 1.6f, (menuOpen ? 34.0f : 6.0f) + s * 1.6f);
+        ImGui::GetForegroundDrawList()->AddCircleFilled(c, s * 1.2f, IM_COL32(0, 0, 0, 170), 20);
+        forge_hourglass(ImGui::GetForegroundDrawList(), c, s * 0.7f, IM_COL32(255, 200, 60, 255));
+    }
+#endif
     if (notice) {
         /* menu_notice: a line in a box at the top middle, over everything. */
         ImVec2 size = ImGui::GetIO().DisplaySize;
