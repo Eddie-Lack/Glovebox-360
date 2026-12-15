@@ -583,7 +583,7 @@ int netplay_wait_roster(const char **names, int max) {
             if (myName[0] || g64_session_me(session) < 1)
                 snprintf(kept[0], sizeof kept[0], "%s", myName);
             else
-                snprintf(kept[0], sizeof kept[0], "PLAYER %d", g64_session_me(session) + 1);
+                snprintf(kept[0], sizeof kept[0], "PLAYER %u", (unsigned)(g64_session_me(session) + 1) % 100u);
             names[n++] = kept[0];
         }
         return n;
@@ -596,7 +596,7 @@ int netplay_wait_roster(const char **names, int max) {
         if (name && name[0])
             snprintf(kept[n], sizeof kept[0], "%s", name);
         else
-            snprintf(kept[n], sizeof kept[0], "PLAYER %d", p + 1);
+            snprintf(kept[n], sizeof kept[0], "PLAYER %u", (unsigned)(p + 1) % 100u);
         names[n] = kept[n];
         n++;
     }
