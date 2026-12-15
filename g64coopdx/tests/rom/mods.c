@@ -5,8 +5,9 @@
  * cheats.c. Each pack is a script alone: it plays over the game's own levels. The test adds a few lines to the end of
  * the pack's script: they count what happened in global variables that the test reads, and move a glove where a rule
  * must act. Every machine runs the same lines.
- *   - Flood, Atlantis 1: the water rises after its wait; a glove put under it dies within a frame or two, which is
- *     no fall; the water then lies below that player's checkpoint; a level without a flood has no surface.
+ *   - Flood, Atlantis 1: the water rises after its wait, and the screen counts the wait down; a glove put under it
+ *     dies within a frame or two, which is no fall; the water stays while the glove dies, and once the glove is back
+ *     it lies below that player's checkpoint; a level without a flood has no surface.
  *   - Clones, Atlantis 1, players who stand still, but whose gloves are moved away from where they came into play:
  *     clones show, a clone's touch kills, every death takes a life, and after the third the player starts the level
  *     again with three lives. The exit stays locked.
@@ -244,14 +245,21 @@ static void flood(Engine *e, const void *boot) {
         kind = G64TestSurface(&y0);
         G64PlayerPosition(0, &x, &y, &z);
     }
-    snprintf(text, sizeof text, "Flood: the water is there, %.1f below the start (the glove at %.1f)", y - y0, y);
-    check(kind == 1 && y - y0 > 100 && y - y0 < 200, text);
+    snprintf(text, sizeof text, "Flood: the water is there, %.1f below the start (the glove at %.1f); text [%s]", y - y0,
+             y, G64LuaShown(0));
+    check(kind == 1 && y - y0 > 100 && y - y0 < 200 && strstr(G64LuaShown(0), "Flood   Rises in ") != NULL, text);
     run(160);
     if (in_game(0))
         G64TestSurface(&y1);
     snprintf(text, sizeof text, "Flood: the water rises after its wait: from %.2f to %.2f", y0, y1);
     check(y1 > y0 + 5, text);
     run(100);
+    if (in_game(0))
+        G64TestSurface(&sy);
+    snprintf(text, sizeof text, "Flood: while player 1's glove dies, the water stays: %.2f, %.2f before the death",
+             sy, y1);
+    check(in_game(1) && G64PlayerDying(1) && sy > y1, text);
+    run(200);
     if (in_game(0)) {
         G64TestSurface(&sy);
         G64RespawnPlace(1, &x, &y, &z);
@@ -266,14 +274,14 @@ static void flood(Engine *e, const void *boot) {
     snprintf(text, sizeof text, "Flood: after the death the water lies below player 1's checkpoint: %.1f under it",
              y - sy);
     check(y - sy > 130, text);
-    run(300);
+    run(200);
     ok = in_game(1) && !G64PlayerDying(1);
     if (in_game(1))
         G64PlayerPosition(1, &x, &y, &z);
     G64TestSurface(&sy);
-    snprintf(text, sizeof text, "Flood: player 1 is back and plays, %.1f above the water, after %.0f death", y - sy,
-             G64LuaGlobal("testDeaths1"));
-    check(ok && y > sy && G64LuaGlobal("testDeaths1") == 1, text);
+    snprintf(text, sizeof text, "Flood: player 1 is back and plays, %.1f above the water, after %.0f death; text [%s]",
+             y - sy, G64LuaGlobal("testDeaths1"), G64LuaShown(1));
+    check(ok && y > sy && G64LuaGlobal("testDeaths1") == 1 && strstr(G64LuaShown(1), " m below") != NULL, text);
     clean("Flood in Atlantis 1");
     stop(e, rom, romSize);
 

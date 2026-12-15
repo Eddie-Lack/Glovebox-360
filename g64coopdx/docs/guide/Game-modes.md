@@ -37,7 +37,9 @@ Water or lava rises through the level from below. A glove under it dies. Race to
 
 - The flood starts 150 below the level's start. It waits 10 seconds, then rises to just below the exit
 - It takes from about 2 minutes (Carnival 1) to almost 3 minutes (Fear 3, Space 3)
-- A glove under it dies and goes back to its checkpoint. The flood drops to 150 below that checkpoint
+- The screen shows `Rises in` and the seconds of the head start, then how far below your glove the flood is, such as `4 m below`. A meter is 20 of the game's units
+- A glove dies when the flood is a little above its feet, and goes back to its checkpoint. The flood keeps rising while the glove dies
+- Once you're back at the checkpoint, the flood drops to 150 below it
 - Each death at the same checkpoint drops it another 150. You can always get going again
 - A player who comes into the level later drops it to 150 below where they start
 - Everyone in a level shares one flood. One player's death drops it for everyone

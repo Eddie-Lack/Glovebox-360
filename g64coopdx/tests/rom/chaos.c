@@ -4,7 +4,8 @@
  * A host and two players run in one process over a simulated network that delays and loses messages, as in mods.c.
  * Each pack is a script alone. The test adds lines to the end of a pack's script: they count what happened in global
  * variables that the test reads, and move or kill a glove where a rule must act. Every machine runs the same lines.
- *   - Lava Waves, Atlantis 1: the lava rises and falls in waves; a glove put under it dies within a frame or two.
+ *   - Lava Waves, Atlantis 1: the lava rises and falls in waves; a glove put under it dies within a frame or two. The
+ *     screen shows how far below the glove the lava is.
  *   - Hot Floor, Atlantis 1: player 1 stands still and is hurt again and again, with "Hot!" before each hurt.
  *     Player 0 is moved now and then and is never hurt.
  *   - Shrinking World, Atlantis 1: after a minute every machine starts the level again at 90/90/90, and the glove's
@@ -307,10 +308,11 @@ static void lava_waves(Engine *e, const void *boot) {
     in_game(0);
     snprintf(text, sizeof text,
              "Lava Waves: player 1's glove, put under the lava at frame %.0f, dies at frame %.0f; player 0 doesn't "
-             "(%.0f deaths)",
-             G64LuaGlobal("testPlaced"), G64LuaGlobal("testKill1"), G64LuaGlobal("testDeaths0"));
+             "(%.0f deaths); player 0's text [%s]",
+             G64LuaGlobal("testPlaced"), G64LuaGlobal("testKill1"), G64LuaGlobal("testDeaths0"), G64LuaShown(0));
     check(G64LuaGlobal("testPlaced") > 0 && G64LuaGlobal("testKill1") >= G64LuaGlobal("testPlaced") &&
-              G64LuaGlobal("testKill1") <= G64LuaGlobal("testPlaced") + 2 && G64LuaGlobal("testDeaths0") == 0,
+              G64LuaGlobal("testKill1") <= G64LuaGlobal("testPlaced") + 2 && G64LuaGlobal("testDeaths0") == 0 &&
+              strstr(G64LuaShown(0), "Lava Waves   ") != NULL && strstr(G64LuaShown(0), " m below") != NULL,
           text);
     clean("Lava Waves in Atlantis 1");
     stop(e, rom, romSize);

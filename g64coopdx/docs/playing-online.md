@@ -461,8 +461,11 @@ Water or lava rises through the level from below. A glove under it dies. Race to
 
 - The flood starts 150 below the level's start. It waits 10 seconds, then rises to just below the exit.
 - How fast it rises depends on the level: from about 2 minutes (Carnival 1) to almost 3 minutes (Fear 3, Space 3).
-- A glove under the flood dies and goes back to its checkpoint. The flood then drops to 150 below that checkpoint.
-  Each death at the same checkpoint drops it another 150. So you can always get going again.
+- The screen shows **Rises in** and the seconds of the head start, then how far below your glove the flood is, such
+  as **4 m below**. A meter on the screen is 20 of the game's units.
+- A glove dies when the flood is 8 units above its feet: you see the water or lava at the glove first. The glove goes
+  back to its checkpoint, and the flood keeps rising while it dies. Once the glove is back, the flood drops to 150
+  below that checkpoint. Each death at the same checkpoint drops it another 150. So you can always get going again.
 - A player who comes into the level later drops the flood to 150 below where they start.
 - All the players in a level share one flood. One player's death drops it for everyone.
 - The levels with a flood climb from the start up to the exit: Atlantis 1 and 2, Carnival 1 and Pirates 2 have
@@ -642,8 +645,11 @@ high before each crest, and race to the exit.
 - A wave takes 15 seconds from crest to crest. The lava goes 90 up and 90 down.
 - The lava starts well below the level's start. After 10 seconds it starts to climb. Its crests stop just below the
   exit.
-- A glove under the lava dies and goes back to its checkpoint. The lava then drops: its crests stay 60 below that
-  checkpoint. Each death at the same checkpoint drops it another 60.
+- The screen shows **Rises in** and the seconds of the head start, then how far below your glove the lava is, such
+  as **4 m below**. A meter on the screen is 20 of the game's units.
+- A glove dies when the lava is 8 units above its feet: you see the lava at the glove first. The glove goes back to
+  its checkpoint, and the waves go on while it dies. Once the glove is back, the lava drops: its crests stay 60 below
+  that checkpoint. Each death at the same checkpoint drops it another 60.
 - All the players in a level share the lava.
 - The levels with lava are those of **Flood**: Atlantis 1 and 2, Carnival 1, Pirates 2, Prehistoric 3, Fear 2,
   Fear 3 and Space 3. The other levels play as usual.
@@ -697,11 +703,14 @@ A dark glove with red eyes hunts you. Its touch catches you. Stay alive, or take
   that is farthest from the nearest glove.
 - It stands still for 5 seconds. The screen counts them down: **Runs in 5**, **4** and so on.
 - Then it chases the nearest player who is still in play.
-- Alone, a catch starts the level again.
-- With others, a caught player is out. Your glove turns gray and stands still until the round ends.
-- The round ends when everyone is caught. Everyone starts the level again, and the hunter comes out again.
+- A caught player is out. Your glove turns gray and stands still until the round ends. Alone, a catch ends the
+  round.
+- The round ends when everyone is caught. Everyone stays caught for 2 seconds, with the hunter where it caught them.
+  Then everyone starts the level again, and the hunter comes out again.
 - Take every garib of the level: the hunter goes away, and the exit opens. The exit stays shut until then.
-- The text on the screen shows how long you have lived since the hunter started to run, and the time you were caught.
+- The text on the screen shows how long you have lived since the hunter started to run, how far the hunter is from
+  your glove, such as **12 m**, and the time you were caught. A meter on the screen is 20 of the game's units. The
+  distance shows once a second, and four times a second when the hunter is nearer than 25 m.
 - The worlds' three levels have a hunter: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space.
 
 The six packs are six difficulties:
@@ -723,7 +732,7 @@ The six packs are six difficulties:
 You see the game from your glove's eyes, as in **First Person (Steady)**. Black fog hides all but what is near. The
 hunter of **Hunter 5** comes for you. Its eyes glow in the dark.
 
-- The rules are those of **Hunter**.
+- The rules are those of **Hunter**. The screen doesn't show how far the hunter is.
 
 ### Basketball
 

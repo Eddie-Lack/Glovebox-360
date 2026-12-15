@@ -175,7 +175,9 @@ A sea of lava rises and falls in waves, and climbs through the level. A glove un
 
 - A wave takes 15 seconds from crest to crest. The lava goes 90 up and 90 down
 - It starts well below the level's start, and climbs after 10 seconds. Its crests stop just below the exit
-- A glove under it dies and goes back to its checkpoint. The crests then stay 60 below that checkpoint
+- The screen shows `Rises in` and the seconds of the head start, then how far below your glove the lava is, such as `4 m below`
+- A glove dies when the lava is a little above its feet, and goes back to its checkpoint. The waves go on while it dies
+- Once you're back, the crests stay 60 below that checkpoint
 - Each death at the same checkpoint drops it another 60
 - Everyone in a level shares the lava
 
@@ -229,11 +231,11 @@ A dark glove with red eyes hunts you. Its touch catches you. Stay alive, or take
 - The hunter comes out when every player is in the level, at the garib or exit farthest from the nearest glove
 - It stands still for 5 seconds. The screen counts down: `Runs in 5`, `4` and so on
 - Then it chases the nearest player who's still in play
-- Alone, a catch starts the level again
-- With others, a caught player is out. Your glove turns gray and stands still until the round ends
-- The round ends when everyone is caught. The level starts again, and so does the hunter
+- A caught player is out. Your glove turns gray and stands still until the round ends
+- The round ends when everyone is caught. Everyone stays caught for 2 seconds, with the hunter beside them. Then the level starts again, and so does the hunter
 - Take every garib: the hunter goes away and the exit opens. The exit stays shut until then
-- The screen shows how long you've lived since the hunter started to run, and when you were caught
+- The screen shows how long you've lived since the hunter started to run, how far it is, such as `12 m`, and when you were caught. A meter is 20 of the game's units
+- The distance shows once a second, and four times a second when the hunter is nearer than 25 m
 
 The worlds' three levels have a hunter: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space
 
@@ -256,7 +258,7 @@ You see from your glove's eyes, as in First Person (Steady). Black fog hides all
 
 The hunter of Hunter 5 comes for you. Its eyes glow in the dark.
 
-The rules are Hunter's
+The rules are Hunter's. The screen doesn't show how far the hunter is
 
 ## Basketball
 
