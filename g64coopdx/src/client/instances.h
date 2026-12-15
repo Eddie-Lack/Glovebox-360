@@ -106,8 +106,8 @@ g64_ihost *g64_ihost_new_with(Engine *e, const void *boot, int players, unsigned
  * turn edit mode on. */
 void g64_ihost_set_edit(g64_ihost *h, int on);
 int g64_ihost_edit(const g64_ihost *h);
-/* Whether the host takes cheat requests (1, the default), or refuses them, its own player's too (0: Singleplayer's
- * LEVEL SELECT). With 0, a player who may use cheats can still send themselves to a level (G64_CHEAT_SEND with the
+/* Whether the host takes cheat requests (1, the default), or refuses them, its own player's too (0). The client
+ * offers cheats in every game today; tests/rom/cheats.c still runs a host with 0. With 0, a player who may use cheats can still send themselves to a level (G64_CHEAT_SEND with the
  * sender as the target): the pause menu's Level select. */
 void g64_ihost_set_cheats(g64_ihost *h, int on);
 /* Sets the pack's option n (0 to 15) to value, from -G64_OPTION_VALUE_MAX to G64_OPTION_VALUE_MAX: the session's

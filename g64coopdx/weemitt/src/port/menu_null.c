@@ -14,5 +14,7 @@ void menu_offer_leave(int on) {}
 int menu_take_leave(void) { return 0; }
 void menu_draw(SDL_Window *window) {}
 int menu_rebinding(void) { return 0; }
+int menu_rebinding_pad(void) { return 0; }
+int menu_pad_window(void) { return 0; }
 void menu_notice(const char *text) {}
 void menu_settings_changed(void) {}

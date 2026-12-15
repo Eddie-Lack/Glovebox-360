@@ -33,9 +33,11 @@ Round settings. The level editor alone (six rows in its pause menu), driven by x
 6. Controls: C on KEYBOARD opens the Controls window. Escape closes it, and the pane is still at KEYBOARD.
 7. A virtual controller opens the Controls window the same way. Its B closes it, and the pane is still at KEYBOARD.
    Its next B goes back to the sections.
-8. Appearance: Pause menu's PAUSE MENU goes from GLOVER to 8-BIT and back, kept in settings.ini at once; Glove and
+8. The same, with a click on the window's first key button before the B: the window waits for a key, which a
+   controller can't give. The controller's B still closes it, and the wait ends.
+9. Appearance: Pause menu's PAUSE MENU goes from GLOVER to 8-BIT and back, kept in settings.ini at once; Glove and
    ball opens.
-9. Checkpoint's list opens, and Exit's list opens at Back to the hub.
+10. Checkpoint's list opens, and Exit's list opens at Back to the hub.
 
 PAUSE_SHOTS=DIR keeps a picture of each style and of the lists in DIR.
 
@@ -694,7 +696,7 @@ def settings(args, work, display):
         ok &= check(re.findall(r"menu test: the pause menu is at (.*)", program.text())[-1].strip() == "KEYBOARD",
                     "the pane is still at KEYBOARD")
 
-        # 8. Appearance: its two lists, and the pause menu's style changed and kept in settings.ini.
+        # 9. Appearance: its two lists, and the pause menu's style changed and kept in settings.ini.
         key("x")
         time.sleep(0.3)
         ok &= check(press_until("Down", "Appearance"), "Down reaches Appearance")
@@ -721,7 +723,7 @@ def settings(args, work, display):
         ok &= check("menu test: the pause menu shows Glove and ball" in program.text(), "A opens Glove and ball")
         screen_shot(display, "glove-and-ball", win)
 
-        # 9. Checkpoint and Exit in the main list.
+        # 10. Checkpoint and Exit in the main list.
         n = log_count("the pause menu shows the menu")
         for _ in range(3):
             key("x")
@@ -783,6 +785,43 @@ def pad_b(args, work, display):
     return ok
 
 
+def pad_b_key_wait(args, work, display):
+    """The controller's B closes the Controls window while it waits for a key (round settings, step 8)."""
+    ok = True
+    # In edit mode Level select is gray: two downs go from Resume past it to Settings.
+    steps = [(6, 600)] + [(12, f) for f in (620, 630)] + [(0, 660)] + [(12, f) for f in (670, 680)] + \
+        [(0, 690), (0, 700), (1, 800)]
+    plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
+    program = Program(args, work, "pad-b-key", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
+                                                         "WEEMITT_VIRTUAL_PADS": "1", "WEEMITT_VIRTUAL_PLAN": plan},
+                      ["--edit-level", "13"])
+    env = dict(os.environ, DISPLAY=display)
+    try:
+        at = program.wait_for(r"menu test: key button at (\d+) (\d+)", 120)
+        if at is not None:
+            out = subprocess.run(["xdotool", "search", "--pid", str(program.proc.pid)], env=env,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().split()
+            win = out[-1] if out else None
+            if win:
+                subprocess.run(["xdotool", "mousemove", "--window", win, at.group(1), at.group(2)], env=env,
+                               stderr=subprocess.DEVNULL)
+                time.sleep(0.3)
+                subprocess.run(["xdotool", "click", "--window", win, "1"], env=env, stderr=subprocess.DEVNULL)
+        if program.wait_for(r"menu test: closed by the controller's B", 60) is not None:
+            time.sleep(1)
+    finally:
+        program.stop()
+    text = program.text()
+    waiting = text.find("menu test: waiting for a key")
+    closed = text.find("menu test: closed by the controller's B")
+    ok &= check(waiting >= 0, "a click on the first key's button makes the window wait for a key")
+    ok &= check(closed > waiting >= 0, "the controller's B closes the window while it waits")
+    ok &= check(closed >= 0 and "menu test: the wait for a key ended" in text[waiting:], "the wait for a key ends")
+    if not ok:
+        print(text[-3000:])
+    return ok
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
@@ -823,6 +862,7 @@ def main():
             ok &= budget_hoops(args, work, display)
             ok &= settings(args, work, display)
             ok &= pad_b(args, work, display)
+            ok &= pad_b_key_wait(args, work, display)
     finally:
         xvfb.terminate()
         xvfb.wait()

@@ -20,6 +20,7 @@ _Back to the [guide](README.md)_
 
 - Pick a file and type your name, and the game starts
 - Solo plays as the console does: no cheats, and the game's own glove and ball. `OPTIONS` changes that
+- The `Esc` menu's `Game`, `Cheats` opens the `Cheats` window. Every cheat is off until you turn it on
 - B on the file select goes back to the bars. B on the bars goes back to the start screen
 - `QUIT GAME` in the game's pause menu goes back to the start screen
 - In the `Esc` menu, `Game`, `Leave` goes back too
@@ -55,12 +56,11 @@ These play alone, with the online game's rules: a death takes no life, and an ex
 
 The game starts in that level with the file's progress
 
-- `LEVEL SELECT` has no cheats
+- Both have the `Cheats` window: `Esc`, `Game`, `Cheats`. Every cheat is off at the start
 - `CHEATS` opens the `Cheats` window at the start. See _[Cheats and chat commands](Cheats-and-chat-commands.md)_
 - Space boss 2 isn't on the list. It's a scene
 - On `CHOSIS`, Crystal cave goes on to the ending
 - You start at the level's start. The pause menu's `Checkpoint` takes you to a checkpoint once you've reached it
-- `/scale` doesn't work in `LEVEL SELECT`
 
 ### What they write back to your file
 
@@ -109,13 +109,15 @@ A game mode has no level of its own: the levels open first, under the mode's nam
 
 No save file takes part
 
+The `Cheats` window is there too: `Esc`, `Game`, `Cheats`. Every cheat is off at the start
+
 ## Leaving
 
 The pause menu's `Exit`, `Leave` and the `Esc` menu's `Game`, `Leave` go back to the menu
 
 The pause menu stops the game while it's open, as the game's own pause does
 
-The pause menu's `Level select` takes you to another level. It works in `LEVEL SELECT` too, without cheats. See _[Controls](Controls.md)_
+The pause menu's `Level select` takes you to another level. It works in `LEVEL SELECT` too. See _[Controls](Controls.md)_
 
 ---
 

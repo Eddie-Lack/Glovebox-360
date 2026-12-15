@@ -171,6 +171,18 @@ plays. Below 7, the cave places the crystals and the run is over; the player may
 | Traps | 0 to 100 percent of the filler | 0 |
 | DeathLink | On, Off | Off |
 
+## Cheats
+
+A run has solo's Cheats window: the Esc menu's **Game**, **Cheats**. Every cheat is off until the player turns it on.
+
+- **Infinite lives** and **Infinite health** work. They don't open anything.
+- **Unlock all levels**, **Level select**, the pause menu's cheat list and **Go to level** are gray. The run's items
+  open the portals, the levels and the hub's stages. The game side reads the OPEN LEVELS bit (`0x2000000`) and the
+  HUB8 bit (`0x1000000`) as items.
+- The window changes solo's own settings (settings.ini's `[solo]`). **SINGLEPLAYER**, **OPTIONS** still sets them
+  before a run, and a run starts with them. A player who turns on **OPEN LEVELS** there has every level open in the
+  run.
+
 ## DeathLink
 
 - **Sending.** A hook at the start of `LoseLife` sends a death. A death that came from the server is not sent back. A

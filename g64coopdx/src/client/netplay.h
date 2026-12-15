@@ -322,8 +322,8 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
                          size_t romSize, char *err, size_t errSize);
 /* Singleplayer's tools: a game on this machine alone, as the level editor's (no network port, no input delay, nobody
  * else), without edit mode. A death takes no life and an exit has no end screen, as online.
- *   NETPLAY_SINGLE_LEVELS  LEVEL SELECT: save file slot's progress, at level. No cheats: the host refuses them.
- *   NETPLAY_SINGLE_CHEATS  CHEATS: the same, and the Cheats window may be used.
+ *   NETPLAY_SINGLE_LEVELS  LEVEL SELECT: save file slot's progress, at level. The Cheats window may be used.
+ *   NETPLAY_SINGLE_CHEATS  CHEATS: the same, and the Cheats window opens at the start.
  *   NETPLAY_SINGLE_PACK    LOAD PACK: the pack in packDir, at its level. A pack of a script alone starts at level
  *                          when it is 0 or more, or else at its start= level, or else at the LEVEL bar's. slot is not
  *                          used, and no save file is read or written.
@@ -335,7 +335,7 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
                          char *err, size_t errSize);
 /* The mode of the game that runs or starts now, or 0. */
 int netplay_single(void);
-/* 0 when nobody may use cheats in this game (LEVEL SELECT). */
+/* 0 when nobody may use cheats in this game. Every game offers them: Single Player's modes too. */
 int netplay_cheats_offered(void);
 /* Solo's six save files, as Singleplayer's LEVEL SELECT lists them: whether each has a game, its name, and its
  * number of levels done (0 to 30). File 2 is CHOSIS, always. */

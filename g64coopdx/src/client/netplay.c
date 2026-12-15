@@ -1510,7 +1510,8 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
 
 int netplay_single(void) { return active || cstate != C_IDLE ? singleMode : 0; }
 
-int netplay_cheats_offered(void) { return singleMode != NETPLAY_SINGLE_LEVELS; }
+/* Every game may use cheats: Singleplayer's LEVEL SELECT too, with its cheats off at the start. */
+int netplay_cheats_offered(void) { return 1; }
 
 /* The session's progress goes back into the save file it started from: the level bits and the all-garib bits are
    joined, and the hub's target and level take the larger value (g64_slots_merge). The file is read again first: it
@@ -2272,7 +2273,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             }
             /* Only the level editor's game has edit mode. The host enforces it for every player. */
             g64_ihost_set_edit(ihost, netplay_editor());
-            /* Singleplayer's LEVEL SELECT has no cheats: the host refuses them, its own too. */
+            /* A host that offers no cheats refuses them, its own too. Every game offers them now. */
             g64_ihost_set_cheats(ihost, netplay_cheats_offered());
             /* The pack's options. Every game starts without them, as a joiner's does, and has them a few frames
                later; the scripts read them each frame. */
@@ -2644,7 +2645,7 @@ void netplay_pause_toggle(void) {
 
 /* Level select: this player may send themselves to a level when they may use the cheats' level select (the host,
    or everyone while the host lets them). The request is the Cheats window's (cheats.h, G64_CHEAT_SEND), with this
-   player as the target. Singleplayer's LEVEL SELECT has no cheats, but its host still takes this one request. A
+   player as the target. A host without cheats still takes this one request. A
    player in the Forge's edit mode stays where they are when sent: there the row is gray. */
 static int level_select_allowed(void) {
     return active && iclient && !netplay_canvas() && !netplay_forge_active() && !netplay_forge_waiting() &&

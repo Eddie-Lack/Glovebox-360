@@ -1142,7 +1142,7 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     unsigned players;
     if (from < 0 || from >= h->players || !g64_cheat_allowed(from, h->cheats_open, m))
         return -1;
-    /* Without cheats (Singleplayer's LEVEL SELECT), a player may still send themselves to a level: the pause menu's
+    /* Without cheats (g64_ihost_set_cheats), a player may still send themselves to a level: the pause menu's
        Level select. Nothing else is taken. */
     if (h->no_cheats && !(m->op == G64_CHEAT_SEND && m->target == from))
         return -1;

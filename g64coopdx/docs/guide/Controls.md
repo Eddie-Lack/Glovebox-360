@@ -195,7 +195,7 @@ The `Esc` menu has it too: `Online game` (`Game` when you play alone), `Level se
 
 Each change is kept at once
 
-`KEYBOARD` and `CONTROLLER` open the Controls window with your keys or your buttons, and `NAME` opens a window with your name. B on your controller or `Esc` closes it
+`KEYBOARD` and `CONTROLLER` open the Controls window with your keys or your buttons, and `NAME` opens a window with your name. B on your controller or `Esc` closes it, also while the window waits for a key
 
 While any `Esc` window is open, your pause menu waits behind it. B on your controller closes that window too, the Chat window included
 
