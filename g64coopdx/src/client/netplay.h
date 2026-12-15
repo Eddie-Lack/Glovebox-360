@@ -163,6 +163,13 @@ void netplay_set_volumes(int master, int music, int effects);
  * goes once per window frame, with the player's volumes. netplay_end stops it. */
 void netplay_solo_sound_begin(void);
 void netplay_solo_sound_frame(int master, int music, int effects);
+/* The studio's timeline uses solo's sound. netplay_studio_sound_pause goes once per window frame instead of
+ * netplay_solo_sound_frame while the timeline is paused: every effect stops, and the song plays on. A step or a seek
+ * while paused plays nothing. netplay_studio_sound_resume goes before the game's update of each window frame while
+ * the timeline isn't paused: after a pause, the frame on show then counts as played, and the frames after it sound
+ * from the first one on. */
+void netplay_studio_sound_pause(void);
+void netplay_studio_sound_resume(void);
 int netplay_input_delay(void);
 /* The host's own choice of ball controls before it hosts (netplay_set_normal_ball). */
 int netplay_host_normal_ball(void);

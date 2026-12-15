@@ -5,7 +5,7 @@ VERSION ?= dev
 JOBS ?= $(shell nproc 2>/dev/null || echo 4)
 WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
-PHONY_SOUND := sound sound-build
+PHONY_SOUND := sound sound-build studio-sound-build studio-sound
 .PHONY: $(PHONY_SOUND)
 .PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
 
@@ -80,6 +80,27 @@ sound: sound-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/sound.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/sound-windows.out
 	cmp build/tests/sound.out build/tests/sound-windows.out
+
+# The studio's sound changes nothing in the game (tests/rom/studio_sound.c, weemitt/docs/studio.md, "Sound"): levels
+# with the sound table off and on, the pause and a seek back, then the brute forcer plays the same input and its trace
+# must be the same (needs the ROM in GLOVER_ROM).
+STUDIO_SOUND_LEVELS := 10 13 16 36
+studio-sound-build:
+	$(MAKE) -C weemitt/bruteforce -j$(JOBS) BITS=64
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/studio_sound tests/rom/studio_sound.c \
+	    src/client/sound.c $(ENGINE_LINUX) -lm -lrt -lpthread
+
+studio-sound: studio-sound-build
+	@mkdir -p build/tests/studio-sound
+	set -e; for l in $(STUDIO_SOUND_LEVELS); do \
+	    build/tests/studio_sound "$$GLOVER_ROM" $$l 900 build/tests/studio-sound/input-$$l.txt \
+	        build/tests/studio-sound/sound-$$l.trace; \
+	    weemitt/bruteforce/build/linux64/glover play --rom "$$GLOVER_ROM" --level $$l \
+	        --input build/tests/studio-sound/input-$$l.txt --trace > build/tests/studio-sound/bruteforce-$$l.trace; \
+	    cmp build/tests/studio-sound/sound-$$l.trace build/tests/studio-sound/bruteforce-$$l.trace; \
+	    echo "level $$l: the brute forcer's trace is the same"; \
+	done
 
 # One host and three clients play level 13 over a lossy simulated network, on Linux and under Wine (needs the ROM in
 # GLOVER_ROM).

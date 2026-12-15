@@ -30,7 +30,7 @@ way to settle it.
 | The doors | Each opens when the level before is done, as in the game |
 | After the last crystal | The game's own ending and credits, with the final time on the screen |
 | Openings with a scene, such as a boss's | Kept. What only acts as a loading screen goes: the star fade, and any wait with nothing to see |
-| The gap of a move online | A short white flash covers it. Single Player uses a deadline of 1 frame |
+| The gap of a move online | A short white flash covers it. Single Player uses a deadline of 2 frames |
 | The music | A true crossfade in the sound library, outside the game's state |
 | After a boss | Back to the super-wayroom (`AFTER A BOSS` `WAYROOM`), or straight to the next world (`NEXT WORLD`) |
 
@@ -195,7 +195,9 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
 
 ### The gap of a move online
 
-- In Single Player, LOAD PACK runs the session with a deadline of 1 frame.
+- In Single Player, LOAD PACK and MODS's PLAY run the session with a deadline of 2 frames. The input delay there is
+  0, and the host ticks before this machine sends its input for the frame: with a deadline of 1 frame, the game
+  never gets the player's input.
 - Online, the frames between the exit and the move stay. A white flash covers them on each machine, drawn over the
   picture: full from the frame its game shows its player gone through the exit (`G64PlayerThroughExit`), while the
   move waits, then gone over about 10 frames (`flash_frame` in netplay.c, the overlay in menu.cpp). It isn't part of

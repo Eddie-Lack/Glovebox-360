@@ -50,6 +50,7 @@ struct g64_sound {
     g64_sound_backend b;
     int fresh;         /* the next update starts from the table as it is, with no older one-shot */
     unsigned stepDone; /* the one-shots of the steps up to this one were handled */
+    unsigned floor;    /* the step the reader started from (fresh): its one-shots and older ones never play */
     played log[PLAYED];
     unsigned logNext;
     voice_map voices[SOUNDTABLE_VOICES];
@@ -263,7 +264,7 @@ static void update_shots(g64_sound *s, const listener *l, const SoundTable *t) {
     for (seq = first; seq < t->seq; seq++) {
         const SoundEvent *e = &t->events[seq % SOUNDTABLE_EVENTS];
         shot_key k;
-        if (e->seq != seq || e->step + LATE <= s->stepDone)
+        if (e->seq != seq || e->step + LATE <= s->stepDone || e->step <= s->floor)
             continue;
         k = key_of(t, seq);
         /* The steps already handled were played; a one-shot that a correction added to one of the last few plays
@@ -386,9 +387,11 @@ void g64_sound_update(g64_sound *s, int me) {
     /* A table older than what was handled is another game's: start afresh. */
     if (!s->fresh && t->step + BACK < s->stepDone)
         g64_sound_reset(s);
-    if (s->fresh)
+    if (s->fresh) {
+        /* A one-shot from before the start would come late: the reader didn't play it, so it would play now. */
         s->fresh = 0;
-    else
+        s->floor = t->step;
+    } else
         update_shots(s, &l, t);
     s->stepDone = t->step;
     update_voices(s, &l, t);

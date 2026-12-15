@@ -2080,12 +2080,37 @@ void netplay_solo_sound_begin(void) {
         sound = g64_sound_new(soundout_backend());
 }
 
+/* 1 while the studio's timeline is paused and its effects are stopped (netplay_studio_sound_pause). */
+static int soundPaused;
+
 void netplay_solo_sound_frame(int master, int music, int effects) {
     if (!sound || active)
         return;
+    soundPaused = 0;
     netplay_set_volumes(master, music, effects);
     g64_sound_update(sound, 0);
     soundout_tick();
+}
+
+void netplay_studio_sound_pause(void) {
+    if (!sound || active)
+        return;
+    if (!soundPaused) {
+        /* The reader forgets what played: a seek can take the table back, and the frames played again then sound
+           again. The song isn't an effect, so it goes on. */
+        g64_sound_reset(sound);
+        soundPaused = 1;
+    }
+    soundout_tick();
+}
+
+void netplay_studio_sound_resume(void) {
+    if (!sound || active || !soundPaused)
+        return;
+    /* The reader takes the paused frame's table as played, with no one-shot. The loops and the voices of that frame
+       start again: the game goes on with them. The next frame's one-shots then play. */
+    g64_sound_update(sound, 0);
+    soundPaused = 0;
 }
 
 int netplay_begin(Engine *e, char *err, size_t errSize) {
@@ -2253,9 +2278,11 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
         else
             plog_printf("g64coopdx: level pack \"%s\" is a script for the game's own levels", pack.name);
     }
-    /* Non-stop in Single Player: the session runs on this machine alone, and a level change waits 1 frame. */
+    /* Non-stop in Single Player: the session runs on this machine alone, and a level change waits 2 frames. With
+       no input delay, the host confirms a frame in the same pass in which this machine sends its input for that
+       frame, and the host ticks first. A deadline of 1 frame confirms every frame without the player's input. */
     if (localOnly && pack.manifest && pack.nonstop)
-        deadline = 1;
+        deadline = 2;
     {
         /* The first game has the players who were in at the start, with their colors. A player who comes later
            has no game at first: the host's move brings it. */
