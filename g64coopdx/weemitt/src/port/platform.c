@@ -1532,6 +1532,7 @@ static void make_virtual_pads(void) {
 static void virtual_plan(long frame) {
     static const char *plan;
     static int read;
+    static long last = -1;
     const char *p;
     int axisSet[SDL_CONTROLLER_AXIS_MAX], axisValue[SDL_CONTROLLER_AXIS_MAX], buttonDown[SDL_CONTROLLER_BUTTON_MAX], i;
 
@@ -1549,7 +1550,10 @@ static void virtual_plan(long frame) {
         long from = 0, to = 0;
 
         if (sscanf(p, "b:%d:%ld:%ld", &index, &from, &to) == 3) {
-            if (index >= 0 && index < SDL_CONTROLLER_BUTTON_MAX && frame >= from && frame < to) {
+            /* A press whose frames all went by since the last call (a busy machine runs several frames at once)
+               is held now, for this call. */
+            if (index >= 0 && index < SDL_CONTROLLER_BUTTON_MAX
+                && ((frame >= from && frame < to) || (last >= 0 && from > last && to <= frame))) {
                 buttonDown[index] = 1;
             }
         } else if (sscanf(p, "a:%d:%ld:%ld:%d", &index, &from, &to, &value) == 4) {
@@ -1567,6 +1571,7 @@ static void virtual_plan(long frame) {
         int rest = i == SDL_CONTROLLER_AXIS_TRIGGERLEFT || i == SDL_CONTROLLER_AXIS_TRIGGERRIGHT ? -32768 : 0;
         SDL_JoystickSetVirtualAxis(virtualPads[0], i, (Sint16)(axisSet[i] ? axisValue[i] : rest));
     }
+    last = frame;
 }
 
 static void virtual_press(long frame) {

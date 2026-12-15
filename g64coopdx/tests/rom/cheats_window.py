@@ -177,7 +177,9 @@ def start_level(args, work, display):
         # A host that sends nothing for a while: the joiner shows an hourglass, and takes it away when the host is
         # heard again.
         os.kill(host.proc.pid, signal.SIGSTOP)
-        time.sleep(3)
+        time.sleep(2.5)
+        shot(display, window_of(joiner.proc.pid, display), "silent-host-joiner")
+        time.sleep(0.5)
         os.kill(host.proc.pid, signal.SIGCONT)
         ok &= check(joiner.wait_for(r"the host is silent", 10, "log") is not None, "a silent host shows the hourglass")
         ok &= check(joiner.wait_for(r"the host is heard again", 15, "log") is not None,

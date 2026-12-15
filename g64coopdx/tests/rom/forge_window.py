@@ -334,7 +334,8 @@ def refusals(two, display, wid):
         xdo(display, "keyup", "ctrl")
         time.sleep(0.3)
         xdo(display, "type", "--delay", "40", "My yard by Yoyo")
-        time.sleep(0.4)
+        # The field takes one key a frame: on a busy machine the letters come in over a second or two.
+        time.sleep(3.0)
         shot(display, "refused-3-name")
         hold(display, "Return", 0.3)
         time.sleep(0.5)
