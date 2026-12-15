@@ -2083,6 +2083,16 @@ static void online_cheats_window() {
     if (cheatTarget >= netplay_players() || (cheatTarget >= 0 && !netplay_player_present(cheatTarget))) {
         cheatTarget = -1;
     }
+    /* The Level list starts at this player's level each time the window opens, as Level select does. */
+    if (ImGui::IsWindowAppearing()) {
+        int mine = netplay_player_level(netplay_me());
+        if (mine >= 0 && mine < NETPLAY_HOST_LEVELS) {
+            cheatLevel = mine;
+        }
+        if (cheatMarks > 0) {
+            plog_printf("cheats: the level list starts at %d", cheatLevel);
+        }
+    }
     /* The host's switch. The others see it as it is. */
     ImGui::BeginDisabled(!v->host);
     bool open = v->open != 0;
@@ -2091,7 +2101,10 @@ static void online_cheats_window() {
     }
     cheat_mark("everyone");
     ImGui::EndDisabled();
+    /* A player who may not use cheats sees the rest of the window clearly dimmed: the style's own dim is faint. */
+    ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 0.3f);
     ImGui::BeginDisabled(!v->allowed);
+    ImGui::PopStyleVar();
     /* The session's cheats, by the names of weemitt's own Cheats window. */
     bool health = (v->held & (1u << 6)) != 0;
     if (ImGui::Checkbox("Infinite health", &health)) {

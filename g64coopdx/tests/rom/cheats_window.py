@@ -4,7 +4,8 @@
 Three rounds, each with a host and a joiner through a lobby on this machine:
 
 1. The host sets HOST GAME's LEVEL bar to Atlantis 1 with the start screen's keys (G64_LAUNCHER_KEYS) and starts.
-   The choice must be in options.txt. Both players must start in level 10.
+   The choice must be in options.txt. Both players must start in level 10. The joiner's Cheats window, opened
+   there, has its Level list at level 10.
 2. Both have the Cheats window open (G64_TEST_CHEATS), and the mouse clicks its controls, as xdotool gives them. The
    log says where each control is. The joiner's click does nothing while the host doesn't let everyone. The host turns
    on a cheat of the game's list and a cheat of the session, and lets everyone. The joiner then turns on a cheat. The
@@ -159,13 +160,17 @@ def start_level(args, work, display):
         if not m:
             print(host.text()[-2000:])
             return check(False, "the host gets a room code")
+        # The joiner's Cheats window opens in level 10: its Level list starts there.
         joiner = Program(args, work, "level-join", display, {"G64_LAUNCHER_AUTO": "join:" + m.group(1),
-                                                             "SDL_VIDEO_WINDOW_POS": "640,0"}, ["--name", "BUDDY"])
+                                                             "SDL_VIDEO_WINDOW_POS": "640,0",
+                                                             "G64_TEST_CHEATS": "400"}, ["--name", "BUDDY"])
         ok &= check(joiner.wait_for(r"player 2 of", 90, "log") is not None, "the game starts with two players")
         ok &= check(host.wait_for(r"level 10, frame [3-9]\d\d", 90, "log") is not None, "the host starts in level 10")
         ok &= check(joiner.wait_for(r"level 10, frame [3-9]\d\d", 90, "log") is not None,
                     "the joiner starts in level 10")
         ok &= check(not re.search(r"level 0, frame", host.log() + joiner.log()), "nobody was in the hub")
+        ok &= check(joiner.wait_for(r"cheats: the level list starts at 10\n", 30, "log") is not None,
+                    "the Cheats window's Level list starts at the player's level")
         shot(display, window_of(host.proc.pid, display), "start-level-host")
         shot(display, window_of(joiner.proc.pid, display), "start-level-joiner")
         time.sleep(3)
