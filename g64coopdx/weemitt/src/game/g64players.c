@@ -2707,8 +2707,25 @@ void G64CheckRestartGate(Platform *platform) {
             continue;
         for (k = 0; k < r->touchedCount; k++)
             seen |= r->touched[k] == platform;
-        if (seen)
+        if (seen) {
+            /* After the pause menu sent the player back to an earlier gate, a later gate that they reached before
+               is their checkpoint again when they cross it, quietly. Without such a pick the checkpoint is always
+               the last gate touched, and this changes nothing. */
+            s32 cur = -1, at = -1;
+            for (k = 0; k < r->touchedCount; k++) {
+                if (r->touched[k] == slot_hand_control(i)->checkpoint)
+                    cur = k;
+                if (r->touched[k] == platform)
+                    at = k;
+            }
+            if (cur >= 0 && at > cur) {
+                slot_hand_control(i)->checkpoint = platform;
+                r->gate = platform;
+                r->timer = 0;
+                r->cameraPos = r->touchedCamera[at];
+            }
             continue;
+        }
         if (r->touchedCount < G64_GATES) {
             r->touchedCamera[r->touchedCount] = i == 0 ? camera.pos : ((G64Slot *)slots[i])->camera.pos;
             r->touched[r->touchedCount++] = platform;
@@ -2808,6 +2825,77 @@ s32 G64PlayerCheckpoint(s32 player) {
         if (gate_at(k) == cp)
             return k;
     return -1;
+}
+
+extern s32 cheatActivated;
+
+/* 1 when the player in slot i reached the gate: it is in their record, or it is their checkpoint. Offline with one
+   player, a gate anyone touched, as in the game's own pause menu. The game's cheat that shows every checkpoint (bit 2,
+   as UpdatePause has it) counts every gate. It changes nothing: a record not made yet is read from the checkpoint. */
+static s32 gate_reached(s32 i, Platform *gate) {
+    G64Restart *r;
+    s32 k;
+    if (cheatActivated & 4)
+        return 1;
+    if (slot_hand_control(i)->checkpoint == gate)
+        return 1;
+    if (!G64PerPlayerRestart())
+        return gate->restartGate != NULL && !gate->restartGate->untouched;
+    r = restart_of(i);
+    if (!r->valid)
+        return 0;
+    for (k = 0; k < r->touchedCount; k++)
+        if (r->touched[k] == gate)
+            return 1;
+    return 0;
+}
+
+s32 G64PlayerGates(s32 player, s32 *gates, s32 max, s32 *current) {
+    s32 i = slot_of(player), k, n = 0;
+    Platform *gate;
+    *current = -1;
+    if (i < 0 || !slot_used(i))
+        return 0;
+    for (k = 0; (gate = gate_at(k)) != NULL && n < max; k++) {
+        if (!gate_reached(i, gate))
+            continue;
+        if (slot_hand_control(i)->checkpoint == gate)
+            *current = n;
+        gates[n++] = k;
+    }
+    return n;
+}
+
+void G64PlayerActionAt(s32 player, s32 action, s32 arg) {
+    s32 i = slot_of(player), k;
+    Platform *gate;
+    if (action != G64_ACTION_CHECKPOINT || arg == 0) {
+        G64PlayerAction(player, action);
+        return;
+    }
+    if (i < 0 || !slot_used(i) || arg < 1 || G64ForgeParked(player))
+        return;
+    gate = gate_at(arg - 1);
+    if (gate == NULL || gate->restartGate == NULL || !gate_reached(i, gate))
+        return;
+    /* The gate becomes the player's checkpoint, as the game's own pause menu makes its chosen hoop the checkpoint. A
+       respawn after a death then comes there. The camera's place for that respawn is the one from the player's own
+       touch, or, for a gate that only the cheat shows, a place behind the gate, as in the game. */
+    if (G64PerPlayerRestart()) {
+        G64Restart *r = restart_init(i);
+        r->gate = gate;
+        r->timer = 0;
+        r->opening = 0;
+        r->cameraPos = gate->actor.pos;
+        r->cameraPos.z += 100.0f;
+        if (!gate->restartGate->untouched)
+            r->cameraPos = gate->restartGate->cameraPos;
+        for (k = 0; k < r->touchedCount; k++)
+            if (r->touched[k] == gate)
+                r->cameraPos = r->touchedCamera[k];
+    }
+    slot_hand_control(i)->checkpoint = gate;
+    G64PlayerAction(player, G64_ACTION_CHECKPOINT);
 }
 
 s32 G64PlayerLives(s32 who) {
@@ -3237,7 +3325,7 @@ s32 G64PaneGroupTake(void) {
    text goes in 6 frames and the pane shrinks into the bottom right corner. The title is in capitals in the title's
    font, or "PAUSED" when title is NULL. A row whose bit is set in gray can't be picked: it is drawn gray. */
 void G64PaneView(const char *title, const char *const *labels, const char *const *values, s32 count, s32 selected,
-                 u32 gray, s32 ramp) {
+                 u32 gray, s32 ramp, s32 more, s32 blink) {
     char line[VIEW_WIDTH + 1];
     s32 i, y, height, width, full, part, wide, step, alpha;
     if (count < 1 || count > 7)
@@ -3297,8 +3385,10 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
     SetFont(1);
     y += 30;
     for (i = 0; i < count; i++, y += 20) {
-        /* The chosen row is full size and blinks at half the text's alpha; the others are smaller. */
-        u8 a = i == selected && !(frameCount2 & 4) ? alpha / 2 : alpha;
+        /* The chosen row is full size and blinks at half the text's alpha; the others are smaller. blink -1 follows
+           the game's frame count, as the game's own menu does; 0 or 1 is the caller's own count, which runs on
+           while the game stops. */
+        u8 a = i == selected && (blink < 0 ? !(frameCount2 & 4) : blink != 0) ? alpha / 2 : alpha;
         u8 tone = (gray >> i) & 1 ? 110 : 255;
         if (values == NULL) {
             f32 size = i == selected ? 1.0f : 0.8f;
@@ -3326,11 +3416,22 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
             }
         }
     }
+    /* More rows above (more bit 0) or below (bit 1) than the pane shows: a small mark over the first row and under
+       the last, in the title's color. The game's fonts have no arrows: the mark is a pair of dots, as a list that
+       goes on. */
+    if (more & 3) {
+        s32 first = 110 - height / 2 + 54, x = 160 + width / 2 - 14;
+        SetFont(1);
+        if (more & 1)
+            NEW_TEXT(x, first - 13, 255, 255, 96, alpha, 1.0f, 1.0f, 1, (char *)":", 1);
+        if (more & 2)
+            NEW_TEXT(x, first + 20 * (count - 1) + 6, 255, 255, 96, alpha, 1.0f, 1.0f, 1, (char *)":", 1);
+    }
     SetFont(0);
 }
 
 void G64MenuListView(const char *title, const char *const *items, s32 count, s32 selected, u32 gray) {
-    G64PaneView(title, items, NULL, count, selected, gray, 13);
+    G64PaneView(title, items, NULL, count, selected, gray, 13, 0, -1);
 }
 
 /* A line of text in the upper middle of the picture, on a pane of the game's as wide as the text: what a level

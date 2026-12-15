@@ -71,8 +71,9 @@ extern signed char port_stick_x, port_stick_y;
 extern unsigned short g64Buttons[16];
 extern int g64Member[16];
 void G64SetPresent(unsigned present);
-void G64PlayerAction(int player, int action);
-/* weemitt's G64_ACTION_BUTTON (g64players.h): a choice from a player's pause menu. */
+void G64PlayerActionAt(int player, int action, int arg);
+/* weemitt's G64_ACTION_BUTTON (g64players.h): a choice from a player's pause menu, the action in the stick's x and
+   its argument (the pause menu's Checkpoint's gate) in the stick's y. */
 #define ACTION_BUTTON 0x0080
 extern signed char g64StickX[16], g64StickY[16];
 int port_game_frame(PortFrameTask *tasks, int max);
@@ -126,7 +127,7 @@ static void step(void *game, const rb_input *in, int players) {
     /* A choice from a player's own pause menu, carried in their input: it acts for them, with no controller input. */
     for (p = 0; p < players && p < 16; p++)
         if (in[p].present && (in[p].buttons & ACTION_BUTTON)) {
-            G64PlayerAction(p, in[p].x);
+            G64PlayerActionAt(p, in[p].x, in[p].y);
             acted |= 1u << p;
         }
     /* A hide-and-seek script may hold players still (weemitt's g64hide.c): their stick and buttons do nothing in the

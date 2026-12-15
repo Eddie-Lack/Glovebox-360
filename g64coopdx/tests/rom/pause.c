@@ -1,8 +1,12 @@
 /* The choices of a player's own pause menu (G64PlayerAction, weemitt/src/game/g64players.c), with the ROM.
  *
- * Players 0 and 1 start in the first hub level. They press A until the opening tip closes, then walk with their own
- * input. At frame 800 player 1 goes back to their checkpoint; at frame 1000 player 0, who is in the game's globals,
- * does. Each time the other glove must stay where it was. At frame 1200 player 1 goes back to the hub: they leave the level the way an exit takes them, and player 0 stays.
+ * Players 0 and 1 start in Atlantis 1 (level 10), which has two gates. They press A for a while, then walk with
+ * their own input. At frame 700 player 1 uses the pause menu's Checkpoint list (G64PlayerGates, G64PlayerActionAt): a
+ * gate they didn't reach can't be picked; with the game's cheat that shows every checkpoint, the level's last gate
+ * can, and becomes their checkpoint; then they pick their first gate again. Player 0 stays. At frame 800 player 1
+ * goes back to their checkpoint; at frame 1000 player 0, who is in the game's globals, does. Each time the other glove
+ * must stay where it was. At frame 1200 player 1 goes back to the hub: they leave the level the way an exit takes
+ * them, and player 0 stays.
  * It prints the memory hash every 100 frames: make twoplayers runs it on Linux and under Wine and compares the outputs.
  *
  * Usage: pause ROM. Without a ROM file it prints that it was skipped and exits with 0. */
@@ -23,6 +27,11 @@ int G64PlayerPosition(int p, float *x, float *y, float *z);
 int G64BallPosition(int p, float *x, float *y, float *z);
 int G64HasPlayer(int p);
 void G64PlayerAction(int p, int action);
+void G64PlayerActionAt(int p, int action, int arg);
+int G64PlayerGates(int p, int *gates, int max, int *current);
+int G64GatePosition(int k, float *x, float *y, float *z);
+int G64PlayerCheckpoint(int p);
+extern int cheatActivated;
 void G64StartPlayers(unsigned present);
 void G64SetPresent(unsigned present);
 unsigned int port_hash_ram(void);
@@ -82,6 +91,59 @@ static void back_to_checkpoint(int p) {
     check(near(ballAfter, mineAfter, 50.0f), what);
 }
 
+/* The pause menu's Checkpoint list for player 1. */
+static void checkpoint_list(void) {
+    int gates[16], cur, n, all, k, i, unreached = -1, saved = cheatActivated;
+    float g[3], at[3], other[3], otherAfter[3], before[3];
+    char what[160];
+    for (all = 0; G64GatePosition(all, &g[0], &g[1], &g[2]); all++)
+        ;
+    n = G64PlayerGates(1, gates, 16, &cur);
+    printf("the level has %d gates; player 1 reached %d, their checkpoint is entry %d\n", all, n, cur);
+    check(n >= 1 && n <= all && cur >= 0 && gates[cur] == G64PlayerCheckpoint(1),
+          "player 1's list holds the gates they reached, their checkpoint among them");
+    for (k = 0; k < all && unreached < 0; k++) {
+        int listed = 0;
+        for (i = 0; i < n; i++)
+            listed |= gates[i] == k;
+        if (!listed)
+            unreached = k;
+    }
+    where(1, before);
+    where(0, other);
+    if (unreached >= 0) {
+        G64PlayerActionAt(1, ACTION_CHECKPOINT, unreached + 1);
+        where(1, at);
+        check(same(before, at) && G64PlayerCheckpoint(1) == gates[cur], "a gate player 1 didn't reach can't be picked");
+    }
+    G64PlayerActionAt(1, ACTION_CHECKPOINT, 100);
+    where(1, at);
+    check(same(before, at), "a gate the level doesn't have does nothing");
+    /* The game's cheat that shows every checkpoint. */
+    cheatActivated |= 4;
+    n = G64PlayerGates(1, gates, 16, &cur);
+    check(n == (all < 16 ? all : 16), "with the cheat the list holds every gate");
+    G64PlayerActionAt(1, ACTION_CHECKPOINT, all);
+    cheatActivated = saved;
+    G64GatePosition(all - 1, &g[0], &g[1], &g[2]);
+    where(1, at);
+    where(0, otherAfter);
+    printf("player 1: %.1f %.1f %.1f to %.1f %.1f %.1f, the gate at %.1f %.1f %.1f\n", before[0], before[1], before[2],
+           at[0], at[1], at[2], g[0], g[1], g[2]);
+    snprintf(what, sizeof what, "the last gate is player 1's checkpoint (%d), and they're there; player 0 stays",
+             G64PlayerCheckpoint(1));
+    check(G64PlayerCheckpoint(1) == all - 1 && near(at, g, 1.0f) && same(other, otherAfter), what);
+    n = G64PlayerGates(1, gates, 16, &cur);
+    check(cur >= 0 && gates[cur] == all - 1, "without the cheat the list still holds it, as the checkpoint");
+    /* Back to the first gate, which player 1 reached: it is their checkpoint again. */
+    if (all >= 2) {
+        G64PlayerActionAt(1, ACTION_CHECKPOINT, gates[0] + 1);
+        G64GatePosition(gates[0], &g[0], &g[1], &g[2]);
+        where(1, at);
+        check(G64PlayerCheckpoint(1) == gates[0] && near(at, g, 1.0f), "player 1 picks their first gate again");
+    }
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -96,7 +158,7 @@ int main(int argc, char **argv) {
     fclose(rom);
     G64StartPlayers(0x3);
     engine_default_options(&opt);
-    opt.startLevel = 0;
+    opt.startLevel = 10;
     e = engine_create(argv[1], &opt, err, sizeof err);
     if (!e) {
         printf("FAIL the engine didn't start: %s\n", err);
@@ -105,6 +167,8 @@ int main(int argc, char **argv) {
     for (f = 0; f < 1400; f++) {
         EngineInput in;
         G64SetPresent(0x3);
+        if (f == 700)
+            checkpoint_list();
         if (f == 800)
             back_to_checkpoint(1);
         if (f == 1000)

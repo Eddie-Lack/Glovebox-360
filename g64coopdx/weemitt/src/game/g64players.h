@@ -133,6 +133,15 @@ void G64NudgePlayer(s32 player, f32 dx, f32 dy, f32 dz);
 #define G64_ACTION_CHECKPOINT 1 /* the glove, ball and camera go back to the player's last checkpoint */
 #define G64_ACTION_HUB 2        /* the player leaves for the hub, as by an exit */
 void G64PlayerAction(s32 player, s32 action);
+/* The same with the stick's y as arg. For G64_ACTION_CHECKPOINT, arg 0 is the player's checkpoint, and arg k + 1
+   is the level's k-th gate (G64GatePosition's order), when the player reached it (G64PlayerGates). The gate then
+   becomes their checkpoint. Any other arg does nothing. */
+void G64PlayerActionAt(s32 player, s32 action, s32 arg);
+/* The gates a player may go back to (the pause menu's Checkpoint): those they reached, as indices in the level's
+   order, at most max. With the game's cheat that shows every checkpoint (the cheats' list's third), every gate.
+   current is the place in the list of the player's checkpoint, or -1. Returns how many; 0 when the player isn't in
+   this game. It changes nothing. */
+s32 G64PlayerGates(s32 player, s32 *gates, s32 max, s32 *current);
 /* 1 when the player with this number is in this game. */
 s32 G64HasPlayer(s32 player);
 s32 G64PlayersReady(void);
