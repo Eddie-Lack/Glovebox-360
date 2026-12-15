@@ -68,8 +68,9 @@ On the start screen:
 | Key | Controller | What it does |
 | --- | --- | --- |
 | Up, Down | D-pad or stick | Chooses a bar |
-| Left, Right | D-pad or stick | Changes the value on the bar (the bar shows - and +) |
-| Enter | A or Start | Presses the bar |
+| Left, Right | D-pad or stick | Changes the value on the bar (the chosen bar shows - and + at its ends). In a long list, such as EDIT LEVEL or LEVEL SELECT, moves five bars |
+| Page Up, Page Down | | Moves five bars in a long list |
+| Enter | A or Start | Presses the bar. On a bar with - and +, it steps the value as Right does |
 | Esc | B | Goes back to the page before, or cancels while the program connects. A host on the **HOSTING** page is asked first: "Leave?" with **YES** and **NO**. On the first page, Esc opens the menu with **Settings** ([Controls](#controls)) |
 | Letters | Left, Right, A and Z | Type on a bar with a blinking mark: a name, a title or a room code. With the controller, Left and Right change the last letter (Left past A takes it away), A adds a letter, and Z takes the last letter away |
 | Backspace | | Takes back a letter; on other bars it goes back. It doesn't cancel while the program connects |
@@ -80,7 +81,7 @@ The mouse works too:
 | Mouse | What it does |
 | --- | --- |
 | Move over a bar | Chooses the bar |
-| Left click | Presses the bar. On a bar with - and +, a click left of its text is -, and right of it is +. A click on **BACK**, above the page's name, goes back as B does |
+| Left click | Presses the bar. On a bar with - and +, a click on its left end is -, on its right end +, and on its middle + as well. A click on **BACK**, above the page's name, goes back as B does |
 | Right click | Goes back, as B does |
 | Wheel | Scrolls a page with more than five bars, such as the first page, EDIT LEVEL, MODS, HOST GAME and the open games on JOIN GAME |
 

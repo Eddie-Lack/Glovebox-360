@@ -14,12 +14,11 @@ extern "C" {
 #define G64_TITLE_OFF 1
 #define G64_TITLE_ARROWS 2
 #define G64_TITLE_TEXT 4
-/* A value that doesn't fit is cut at a word, with "..." after it, and the row keeps its letters' size. */
+/* A value that doesn't fit is cut at a word, with "..." after it, and the row keeps its letters' size. A row without a
+   value loses its last words. */
 #define G64_TITLE_CUT 8
 /* A value in the Forge's orange: a level pack that stays on this machine. */
 #define G64_TITLE_HERE 16
-/* A long value shows alone, without the row's label, when both together would get small letters. */
-#define G64_TITLE_VALUE 32
 /* The value keeps its letters' case: the font has capitals only, so a small letter is drawn as a smaller capital. */
 #define G64_TITLE_CASE 64
 /* A color that the player chose: this bit plus 0xRRGGBB (the session's G64_COLOR_SET). */
@@ -53,8 +52,8 @@ void G64TitleGlove(int on);
 /* The small tag at the top right: the name of the level behind the page. */
 void G64TitleTag(const char *text);
 /* The mouse. G64TitleHit gives the row whose bar is at (x, y) in the 320x240 picture, as the frame drawn last showed
-   it, or -1. On a row whose value left and right change, *part is -1 left of the text (the minus), 1 right of it (the
-   plus), and 0 on the text. It gives G64_TITLE_HIT_BACK on BACK, above the page's name. G64TitlePointer makes the pointer (the glove beside the chosen bar) stand at (x, y), or
+   it, or -1. On a row whose value left and right change, *part is -1 near the tile's left end (the minus), 1 near
+   its right end (the plus), and 0 between them. It gives G64_TITLE_HIT_BACK on BACK, above the page's name. G64TitlePointer makes the pointer (the glove beside the chosen bar) stand at (x, y), or
    (on 0) glide back to the chosen bar. */
 #define G64_TITLE_HIT_BACK (-2)
 int G64TitleHit(float x, float y, int *part);

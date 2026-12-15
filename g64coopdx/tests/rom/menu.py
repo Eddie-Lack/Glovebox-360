@@ -35,7 +35,8 @@
    script alone opens its levels on its start= level, or else on the LEVEL bar's, and plays at the level picked.
 8. The mouse, as xdotool moves and clicks it: a move over a bar chooses it and the game's pointer stands at the
    mouse; a key takes the pointer back to the chosen bar. A left click presses a bar, a right click goes back. Clicks
-   on the minus and the plus of INPUT DELAY change it (options.txt keeps it). The first page has six rows and shows
+   on the minus and the plus of INPUT DELAY change it, and a click on its middle steps it as the plus does (options.txt
+   keeps it). The first page has six rows and shows
    five: the keys and the wheel scroll it, and a click on a bar of the scrolled page presses that bar. The wheel scrolls
    EDIT LEVEL, and a click on a bar of the scrolled list starts that level. A click on the panel at the right does
    nothing.
@@ -875,26 +876,21 @@ def mouse(args, work, display, shots):
         xmouse(display, pid, "click", "1")
         ok &= check(one.wait_for(r"start screen page: ONLINE\n", 10) is not None, "a click on ONLINE opens it")
         move_to(display, pid, BAR_X, bar_y(0))
-        before = None
-        for x, n in ((388, 2), (82, 1)):
+        seen = []
+        for x, n in ((388, 2), (82, 1), (BAR_X, 1)):
             move_to(display, pid, x, bar_y(0))
             for _ in range(n):
                 xmouse(display, pid, "click", "1")
                 time.sleep(0.5)
             time.sleep(0.5)
-            if before is None:
-                try:
-                    with open(opts) as f:
-                        before = int(f.read().split()[0])
-                except (OSError, ValueError, IndexError):
-                    before = -1
-        try:
-            with open(opts) as f:
-                after = int(f.read().split()[0])
-        except (OSError, ValueError, IndexError):
-            after = -1
-        ok &= check(before == 3 and after == 2,
-                    "two clicks on INPUT DELAY's plus make it 3 (%d), a click on its minus 2 (%d)" % (before, after))
+            try:
+                with open(opts) as f:
+                    seen.append(int(f.read().split()[0]))
+            except (OSError, ValueError, IndexError):
+                seen.append(-1)
+        ok &= check(seen == [3, 2, 3],
+                    "two clicks on INPUT DELAY's plus make it 3, a click on its minus 2, a click on its middle 3 (%s)"
+                    % seen)
         # BACK above the page's name, at (14, 8) to about (30, 16) in the 320x240 picture: 3 times that here.
         move_to(display, pid, 60, 33)
         xmouse(display, pid, "click", "1")

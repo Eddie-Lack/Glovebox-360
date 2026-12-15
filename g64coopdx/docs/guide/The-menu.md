@@ -37,8 +37,9 @@ When you leave a game that the menu started, you come back to the menu
 | Key | Controller | What it does |
 | --- | --- | --- |
 | Up, Down | D-pad or stick | Chooses a bar |
-| Left, Right | D-pad or stick | Changes the value on a bar with - and + |
-| `Enter` | A or Start | Presses the bar |
+| Left, Right | D-pad or stick | Changes the value on a bar with - and +. In a long list, moves five bars |
+| `Page Up`, `Page Down` | | Moves five bars in a long list |
+| `Enter` | A or Start | Presses the bar. On a bar with - and +, steps the value as Right does |
 | `Esc` | B | Goes back a page, or cancels while the program connects |
 | `Backspace` | | Takes back a letter. On other bars it goes back |
 | Letters | Left, Right, A, Z | Type on a bar with a blinking mark |
@@ -64,7 +65,7 @@ A name or a title takes letters, digits and these marks: `!` `'` `*` `,` `-` `.`
 | Mouse | What it does |
 | --- | --- |
 | Move over a bar | Chooses it |
-| Left click | Presses the bar. On a bar with - and +, left of the text is -, right of it is + |
+| Left click | Presses the bar. On a bar with - and +, its left end is -, its right end is +, and its middle is + too |
 | Left click on `BACK` | Goes back a page. `BACK` is above the page's name |
 | Right click | Goes back a page |
 | Wheel | Scrolls a page with more than five bars |

@@ -119,11 +119,10 @@ static s32 turnFixed;
 static f32 turnAt;
 
 /* Where each bar of the frame drawn last lies in the 320x240 picture, for the mouse (G64TitleHit): its top and
-   bottom, its ends, and the ends of its text. */
+   bottom, and its ends. */
 static struct {
     s32 count;
     f32 x0[G64_TITLE_ROWS], x1[G64_TITLE_ROWS], y0[G64_TITLE_ROWS], y1[G64_TITLE_ROWS];
-    f32 textL[G64_TITLE_ROWS], textR[G64_TITLE_ROWS];
 } hits;
 /* The mouse is the pointer: the glove beside the chosen bar stands at the mouse instead (G64TitlePointer). */
 static s32 pointerOn;
@@ -166,7 +165,7 @@ static const char logoName[] = "G64COOPDX";
    narrower. One point of the picture is BAR_STEP of the title's world at the bars' depth. */
 #define MENU_MID 80
 /* The pointer's place in the menu's layout: right of the bars. */
-#define MENU_POINTER_X 148
+#define MENU_POINTER_X 151
 /* The bars turn around a point left of their middle: in the menu's layout they move right by this much, and their
    middle meets the text's. */
 #define MENU_BAR_SHIFT 9.0f
@@ -192,11 +191,17 @@ static const char logoName[] = "G64COOPDX";
 #define PANEL_X1 312
 #define PANEL_BOTTOM 228
 /* The bars' width: the red tile is TILE_WIDTH points wide at a scale of 1. A row's text keeps TILE_MARGIN from the
-   tile's ends, and a row with a minus and a plus keeps ARROW_ROOM more on each side for them. */
+   tile's ends. A row with a minus and a plus has them on the tile's ends, ARROW_AT from them, and its text keeps
+   ARROW_ROOM more from the ends. */
 #define BAR_SCALE 1.1f
 #define TILE_WIDTH 126.0f
 #define TILE_MARGIN 8.0f
-#define ARROW_ROOM 14.0f
+#define ARROW_AT 3.0f
+#define ARROW_ROOM 5.0f
+/* A click this near a tile's end is on its minus or its plus. */
+#define ARROW_HIT 22.0f
+/* A bar's letters are never smaller than this part of their size: a longer text is cut, with "...". */
+#define LEAST_SIZE 0.6f
 /* The tint of a row's value. The large font's own letters are yellow with a red edge: the tint makes them green. */
 #define HERE_TINT 0xFFA01E
 static Actor *bar(s32 i) {
@@ -234,16 +239,26 @@ int G64TitleDrawable(char c) {
 /* Copies the program's text into the page, for the font that draws it. The game's fonts have capitals, digits and a
    few marks only. A character the font lacks becomes a space; the percent sign would be read as a format. The small
    font draws the controller's buttons for the bytes from 0xA3 up, which a name or a title that another player typed
-   must not have. */
-static void copy_text_in(char *out, s32 size, const char *text, s32 font) {
+   must not have. With squeeze, a space that such a character would make next to another space or at an end is left
+   out: "FIRST PERSON (STEADY)" shows as "FIRST PERSON STEADY". */
+static void copy_text_keep(char *out, s32 size, const char *text, s32 font, s32 squeeze) {
     s32 n = 0;
     for (; text != NULL && *text != 0 && n < size - 1; text++) {
         char c = *text;
         if (c >= 'a' && c <= 'z')
             c = c - 'a' + 'A';
-        out[n++] = drawable(c, font) ? c : ' ';
+        if (!drawable(c, font)) {
+            if (squeeze && (n == 0 || out[n - 1] == ' ' || text[1] == ' ' || text[1] == 0))
+                continue;
+            c = ' ';
+        }
+        out[n++] = c;
     }
     out[n] = 0;
+}
+
+static void copy_text_in(char *out, s32 size, const char *text, s32 font) {
+    copy_text_keep(out, size, text, font, 1);
 }
 
 static void copy_text(char *out, s32 size, const char *text) {
@@ -327,7 +342,8 @@ void G64TitleRow(const char *label, const char *value, int flags) {
         return;
     r = &page.rows[page.count++];
     copy_text(r->label, sizeof r->label, label);
-    copy_text(r->value, sizeof r->value, value);
+    /* A value in two cases keeps a place for each letter: its small letters are marked by their places. */
+    copy_text_keep(r->value, sizeof r->value, value, 0, !(flags & G64_TITLE_CASE));
     memset(r->small, 0, sizeof r->small);
     if (flags & G64_TITLE_CASE) {
         s32 n;
@@ -477,7 +493,7 @@ static struct Text *text(s32 x, s32 y, u32 rgb, s32 alpha, f32 scale, s32 font, 
     return NEW_TEXT(x, y, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, alpha, scale, scale, 1, line, centre);
 }
 
-#define FLAT_MAX G64_TITLE_ROWS
+#define FLAT_MAX 64
 static struct Text *flat[FLAT_MAX];
 static s32 flatCount;
 
@@ -503,6 +519,38 @@ static void outlined(s32 x, s32 y, u32 rgb, s32 alpha, f32 scale, const char *s,
     text(x, y + 1, 0x000000, alpha, scale, 0, s, 0);
 }
 
+/* A text drawn in one flat color (on 1): a gray bar's, and the chosen bar's. */
+static void flat_mark(struct Text *t, s32 on) {
+    if (on && t != NULL && flatCount < FLAT_MAX)
+        flat[flatCount++] = t;
+}
+
+/* The chosen bar's letters: flat white that pulses to a light yellow. They are brighter than a bar that isn't
+   chosen, whose letters are the font's own yellow and red, and than a gray bar's. */
+static u32 chosen_tint(f32 pulse) {
+    f32 t = (pulse - 76.0f) / 180.0f;
+    s32 b;
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    b = 0x60 + (s32)(t * (0xFF - 0x60));
+    return 0xFFFF00 | (u32)b;
+}
+
+/* A bar's text: the label, a space and the value. With skip, the value shows from its letter skip on, after "...". */
+static void bar_line(char *out, s32 size, const char *label, const char *value, s32 skip) {
+    snprintf(out, size, "%s%s%s%s", label, label[0] && value[0] ? " " : "", skip > 0 ? "..." : "",
+             value + (skip > 0 ? skip : 0));
+}
+
+/* With G64_TITLE_CASE: 1 or 2 when the value's letter at drawn as bar_line shows it was a small letter. */
+static s32 small_at(const TitleRow *r, s32 at, s32 skip) {
+    if (skip > 0) {
+        if (at < 3)
+            return 0;
+        at += skip - 3;
+    }
+    return at >= 0 && at < (s32)sizeof r->small ? r->small[at] : 0;
+}
+
 /* The width of a text of either font at a scale (drawn_width). */
 static f32 width_of(char *s, s32 font, f32 scale) {
     SetFont(font);
@@ -513,8 +561,9 @@ static f32 width_of(char *s, s32 font, f32 scale) {
 static s32 backOn;
 static f32 backX1;
 
+/* BACK takes a click a little around its letters. */
 static s32 back_under(f32 x, f32 y) {
-    return backOn && x >= 10.0f && x < backX1 && y >= 4.0f && y < 16.0f;
+    return backOn && x >= 4.0f && x < backX1 + 6.0f && y >= 1.0f && y < 18.0f;
 }
 
 /* Where the panels stand: each one's top and bottom, stacked up from PANEL_BOTTOM. A panel has a heading, its large
@@ -823,11 +872,19 @@ s32 G64TitleMenu(void) {
         {
             f32 y = top + i * step;
             s32 sel = i == page.selected;
-            s32 off = page.rows[i].flags & G64_TITLE_OFF;
-            char line[80];
-            f32 scale = (sel ? 0.9f : 0.75f) * (textSize < 0.85f ? textSize / 0.85f : 1.0f);
-            /* The chosen row's text pulses, and stays bright enough to read. */
-            s32 alpha = off ? 110 : sel ? (pulse < 150.0f ? 150 : (s32)pulse) : 255;
+            s32 flags = page.rows[i].flags;
+            s32 off = flags & G64_TITLE_OFF;
+            /* The bar's letters: the label and the value apart. A value cut at its start shows from skip on, after
+               "...". */
+            char label[44], value[44], line[96];
+            s32 skip = 0;
+            /* Every bar's text is fitted once, at the size of a bar that isn't chosen and in the whole room between
+               the tile's ends: the chosen bar's text is never smaller and never shorter. */
+            f32 base = 0.75f * (textSize < 0.85f ? textSize / 0.85f : 1.0f);
+            f32 room = TILE_WIDTH * barScale - 2.0f * TILE_MARGIN;
+            f32 scale, width;
+            s32 alpha = off ? 110 : 255;
+            u32 rgb = off ? 0x9A9A9A : sel ? chosen_tint(pulse) : 0xFFFFFF;
             b->pos.x = BAR_X + (MID - mid - (page.menu ? MENU_BAR_SHIFT : 0.0f)) * BAR_STEP;
             /* A larger y is higher in the picture. The bar's middle stands 11 points above the text's place. */
             b->pos.y = (121.0f - y) / 0.77f;
@@ -841,124 +898,128 @@ s32 G64TitleMenu(void) {
             b->rot.x = 0.0f;
             b->rot.y = sinf(animFloat * (0.1f + i * 0.03f)) * 0.1 + 3.14;
             b->rot.z = sinf(animFloat * 0.15) * 0.1;
-            if (page.rows[i].value[0]) {
-                s32 n = 0;
-                const char *s;
-                for (s = page.rows[i].label; *s && n < 70; s++)
-                    line[n++] = *s;
-                if (page.rows[i].label[0] && n < 70)
-                    line[n++] = ' ';
-                for (s = page.rows[i].value; *s && n < 78; s++)
-                    line[n++] = *s;
-                line[n] = 0;
-            } else {
-                copy_text(line, sizeof line, page.rows[i].label);
-            }
-            /* The chosen row of typed text shows a blinking mark at its end. A space holds its place while it's
-               off: the row keeps its size. */
-            if (sel && (page.rows[i].flags & G64_TITLE_TEXT)) {
-                s32 n = strlen(line);
-                if (n < 62) {
-                    line[n] = (frameCount2 & 8) ? '-' : ' ';
-                    line[n + 1] = 0;
+            /* A row with a minus and a plus keeps a little room for them, chosen or not. */
+            if (flags & G64_TITLE_ARROWS)
+                room -= 2.0f * ARROW_ROOM;
+            snprintf(label, sizeof label, "%s", page.rows[i].label);
+            snprintf(value, sizeof value, "%s", page.rows[i].value);
+            /* A row of typed text: the chosen one shows a blinking mark at its end. A space holds its place while
+               it's off, and on the bars that aren't chosen: the row keeps its size. */
+            if (flags & G64_TITLE_TEXT) {
+                s32 n = strlen(value);
+                if (n < (s32)sizeof value - 1) {
+                    value[n] = sel && (frameCount2 & 8) ? '-' : ' ';
+                    value[n + 1] = 0;
                 }
             }
-            /* The text fits inside the tile: a long row gets smaller letters. */
+            bar_line(line, sizeof line, label, value, skip);
+            /* A row that cuts its value: whole words go from the end until the rest and "..." fit. A bar of a
+               name alone loses its last words. */
+            if ((flags & G64_TITLE_CUT) && drawn_width(line, base) > room) {
+                char *cut = value[0] ? value : label;
+                char full[44];
+                s32 n;
+                snprintf(full, sizeof full, "%s", cut);
+                n = (s32)strlen(full);
+                while (n > 0 && drawn_width(line, base) > room) {
+                    s32 k = n - 1;
+                    while (k > 0 && full[k] != ' ')
+                        k--;
+                    n = k > 0 ? k : 0;
+                    snprintf(cut, sizeof value, "%.*s...", n, full);
+                    bar_line(line, sizeof line, label, value, skip);
+                }
+            }
+            scale = base;
+            if (drawn_width(line, scale) > room)
+                scale = scale * room / drawn_width(line, scale);
+            /* Letters smaller than this are hard to read: the text is cut instead, with "...". Typed text loses its
+               start (the end is where the player types). Another row loses the end of its label, and its value
+               stays whole. */
+            if (scale < base * LEAST_SIZE) {
+                scale = base * LEAST_SIZE;
+                if ((flags & G64_TITLE_TEXT) && value[0]) {
+                    while (drawn_width(line, scale) > room && value[skip + 1] != 0) {
+                        skip++;
+                        bar_line(line, sizeof line, label, value, skip);
+                    }
+                } else {
+                    char full[44];
+                    s32 n;
+                    snprintf(full, sizeof full, "%s", value[0] && label[0] ? label : line);
+                    n = (s32)strlen(full);
+                    if (!(value[0] && label[0]))
+                        value[0] = 0;
+                    while (drawn_width(line, scale) > room && n > 1) {
+                        n--;
+                        snprintf(label, sizeof label, "%.*s...", n, full);
+                        bar_line(line, sizeof line, label, value, skip);
+                    }
+                }
+            }
+            /* The chosen bar has larger letters, as far as the room allows. */
+            if (sel) {
+                f32 big = scale * 0.9f / 0.75f;
+                if (drawn_width(line, big) > room)
+                    big = room / drawn_width(line, 1.0f);
+                scale = big > scale ? big : scale;
+            }
+            width = drawn_width(line, scale);
+            /* The game centers a text by a width that is wrong for a scale below 1 (drawn_width), so the row is
+               placed by its left end. The game moves a centered text up by 12 points at its scale. A row's label has
+               a black outline and its value has none: the two are drawn apart. */
             {
-                f32 room = TILE_WIDTH * barScale - 2.0f * TILE_MARGIN;
-                f32 width;
-                s32 valueOnly = 0;
-                if (sel && (page.rows[i].flags & G64_TITLE_ARROWS))
-                    room -= 2.0f * ARROW_ROOM;
-                /* A row whose long value shows alone: the label goes when the letters would get smaller than 85 in
-                   100 of their size. */
-                if ((page.rows[i].flags & G64_TITLE_VALUE) && page.rows[i].value[0] && page.rows[i].label[0] &&
-                    drawn_width(line, scale) * 0.85f > room) {
-                    copy_text(line, sizeof line, page.rows[i].value);
-                    valueOnly = 1;
-                }
-                /* A row that cuts its value: whole words go from the end until the rest and "..." fit. */
-                if ((page.rows[i].flags & G64_TITLE_CUT) && drawn_width(line, scale) > room) {
-                    s32 n = (s32)strlen(line), head = (s32)strlen(page.rows[i].label) + 1;
-                    while (n > head) {
-                        s32 k = n - 1;
-                        while (k > head && line[k] != ' ')
-                            k--;
-                        n = k > head ? k : n - 1;
-                        line[n] = 0;
-                        if (n + 3 < 78) {
-                            line[n] = line[n + 1] = line[n + 2] = '.';
-                            line[n + 3] = 0;
+                s32 x0 = mid - (s32)(width / 2.0f), k = label[0] ? (s32)strlen(label) + 1 : 0;
+                s32 ty = (s32)(y - scale * 12.0f);
+                if (value[0] && label[0] && !off) {
+                    if (flags & G64_TITLE_CASE) {
+                        /* The value in runs of one case: a run of small letters is drawn at 3/4 of the size, on the
+                           same line as the capitals. */
+                        const char *v = line + k;
+                        f32 x = x0 + drawn_width(label, scale) + drawn_width(" ", scale);
+                        s32 at = 0, len = (s32)strlen(v);
+                        while (at < len) {
+                            char run[64];
+                            s32 sm = small_at(&page.rows[i], at, skip), m = 0;
+                            f32 rs = sm == 1 ? scale * 0.75f : scale;
+                            f32 drop = sm == 2 ? scale * 9.0f : (scale - rs) * 17.0f;
+                            while (at < len && m < 63 && small_at(&page.rows[i], at, skip) == sm)
+                                run[m++] = v[at++];
+                            run[m] = 0;
+                            flat_mark(text((s32)x, (s32)(ty + drop), rgb, alpha, rs, 0, run, 0), sel);
+                            x += drawn_width(run, rs);
                         }
-                        if (drawn_width(line, scale) <= room)
-                            break;
-                        line[n] = 0;
-                    }
-                }
-                if (drawn_width(line, scale) > room)
-                    scale = scale * room / drawn_width(line, scale);
-                width = drawn_width(line, scale);
-                /* The game centers a text by a width that is wrong for a scale below 1 (drawn_width), so the row is
-                   placed by its left end. The game moves a centered text up by 12 points at its scale. A row's label
-                   has a black outline and its value has none: the two are drawn apart. */
-                {
-                    s32 x0 = mid - (s32)(width / 2.0f), k = (s32)strlen(page.rows[i].label) + 1;
-                    if (valueOnly && !off) {
-                        text(x0, (s32)(y - scale * 12.0f), 0xFFFFFF, alpha, scale, 0, line, 0);
-                    } else if (page.rows[i].value[0] && page.rows[i].label[0] && !off && k < (s32)strlen(line)) {
-                        char head[80];
-                        memcpy(head, line, k);
-                        head[k] = 0;
-                        if (page.rows[i].flags & G64_TITLE_CASE) {
-                            /* The value in runs of one case: a run of small letters is drawn at 3/4 of the size,
-                               on the same line as the capitals. */
-                            const char *v = line + k;
-                            f32 x = x0 + drawn_width(head, scale);
-                            s32 at = 0, len = (s32)strlen(v);
-                            while (at < len) {
-                                char run[64];
-                                s32 sm = at < (s32)sizeof page.rows[i].small && page.rows[i].small[at], m = 0;
-                                f32 rs = sm == 1 ? scale * 0.75f : scale;
-                                f32 drop = sm == 2 ? scale * 9.0f : (scale - rs) * 17.0f;
-                                while (at < len && m < 63
-                                       && (at < (s32)sizeof page.rows[i].small && page.rows[i].small[at]) == sm)
-                                    run[m++] = v[at++];
-                                run[m] = 0;
-                                text((s32)x, (s32)(y - scale * 12.0f + drop), 0xFFFFFF, alpha, rs, 0, run, 0);
-                                x += drawn_width(run, rs);
-                            }
-                        } else
-                        text(x0 + (s32)drawn_width(head, scale), (s32)(y - scale * 12.0f),
-                             (page.rows[i].flags & G64_TITLE_HERE) ? HERE_TINT : 0xFFFFFF, alpha, scale, 0, line + k, 0);
-                        outlined(x0, (s32)(y - scale * 12.0f), 0xFFFFFF, alpha, scale, head, 0);
+                    } else if (flags & G64_TITLE_HERE) {
+                        text(x0 + (s32)drawn_width(label, scale) + (s32)drawn_width(" ", scale), ty, HERE_TINT, alpha,
+                             scale, 0, line + k, 0);
                     } else {
-                        outlined(x0, (s32)(y - scale * 12.0f), off ? 0x9A9A9A : 0xFFFFFF, off ? 230 : alpha, scale, line, off);
+                        flat_mark(text(x0 + (s32)drawn_width(label, scale) + (s32)drawn_width(" ", scale), ty, rgb,
+                                       alpha, scale, 0, line + k, 0),
+                                  sel);
                     }
+                    outlined(x0, ty, rgb, alpha, scale, label, sel);
+                } else {
+                    outlined(x0, ty, rgb, off ? 230 : alpha, scale, line, off || sel);
                 }
-                /* The bar's place, for the mouse. In the picture its middle is 2 points above the text's place. */
-                hits.x0[i] = mid - TILE_WIDTH * barScale / 2.0f;
-                hits.x1[i] = mid + TILE_WIDTH * barScale / 2.0f;
-                hits.y0[i] = y - 2.0f - step / 2.0f;
-                hits.y1[i] = y - 2.0f + step / 2.0f;
-                hits.textL[i] = mid - (s32)(width / 2.0f);
-                hits.textR[i] = hits.textL[i] + width;
-                /* A value that left and right change has a minus and a plus at its ends (the large font has no
-                   plus). */
-                if (sel && (page.rows[i].flags & G64_TITLE_ARROWS)) {
-                    s32 half = (s32)(width / 2.0f);
-                    text(mid - half - (s32)ARROW_ROOM / 2 - 2, (s32)y + 2, 0xFFFF60, 255, 0.8f, 1, "-", 1);
-                    text(mid + half + (s32)ARROW_ROOM / 2 + 2, (s32)y + 2, 0xFFFF60, 255, 0.8f, 1, "+", 1);
-                }
-                if (sel) {
-                    aimBallX = mid - (s32)(width / 2.0f) - (page.rows[i].flags & G64_TITLE_ARROWS ? 34 : 22);
-                    /* In the menu's layout the bars start at the picture's left edge: the pointer stands at the
-                       chosen bar's right end. */
-                    if (page.menu) {
-                        aimBallX = MENU_POINTER_X;
-                        aimBallY = (s32)y - 4;
-                    }
-                    aimBallY = (s32)y - 10;
-                }
+            }
+            /* The bar's place, for the mouse. In the picture its middle is 2 points above the text's place. */
+            hits.x0[i] = mid - TILE_WIDTH * barScale / 2.0f;
+            hits.x1[i] = mid + TILE_WIDTH * barScale / 2.0f;
+            hits.y0[i] = y - 2.0f - step / 2.0f;
+            hits.y1[i] = y - 2.0f + step / 2.0f;
+            /* A value that left and right change has a minus and a plus at the tile's ends (the large font has no
+               plus). */
+            if (sel && (flags & G64_TITLE_ARROWS)) {
+                text((s32)(hits.x0[i] + ARROW_AT), (s32)y + 2, 0xFFFF60, 255, 0.8f, 1, "-", 1);
+                text((s32)(hits.x1[i] - ARROW_AT), (s32)y + 2, 0xFFFF60, 255, 0.8f, 1, "+", 1);
+            }
+            if (sel) {
+                aimBallX = mid - (s32)(width / 2.0f) - (flags & G64_TITLE_ARROWS ? 34 : 22);
+                /* In the menu's layout the bars start at the picture's left edge: the pointer stands at the chosen
+                   bar's right end. */
+                if (page.menu)
+                    aimBallX = MENU_POINTER_X;
+                aimBallY = (s32)y - 10;
             }
         }
     }
@@ -1070,9 +1131,9 @@ int G64TitleHit(float x, float y, int *part) {
         if (x < hits.x0[i] || x >= hits.x1[i] || y < hits.y0[i] || y >= hits.y1[i])
             continue;
         if (page.rows[i].flags & G64_TITLE_ARROWS) {
-            if (x < hits.textL[i])
+            if (x < hits.x0[i] + ARROW_HIT)
                 *part = -1;
-            else if (x >= hits.textR[i])
+            else if (x >= hits.x1[i] - ARROW_HIT)
                 *part = 1;
         }
         return i;

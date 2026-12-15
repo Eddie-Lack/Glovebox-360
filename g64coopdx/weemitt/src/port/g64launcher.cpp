@@ -1918,7 +1918,7 @@ static int build_once(launcher *L, int adjust) {
                 if (packList[m].group[0])
                     add_row(R_MOD_PICK, packList[m].pick[0] ? packList[m].pick : "MODE",
                             packList[m].variant[0] ? packList[m].variant : packList[m].name,
-                            G64_TITLE_ARROWS | G64_TITLE_VALUE, m);
+                            G64_TITLE_ARROWS, m);
                 add_row(R_MOD_CHOOSE, "CHOOSE", m == packChoice ? "CHOSEN" : "", 0, m);
                 add_row(R_MOD_PLAY, "PLAY", "", lv >= 0 || lv == PACK_ALL_LEVELS ? 0 : G64_TITLE_OFF, m);
                 for (k = 0; k < G64_PACK_OPTIONS; k++)
@@ -1955,7 +1955,7 @@ static int build_once(launcher *L, int adjust) {
             /* The bars in the order of their use: what most hosts set, START, then the game's rules. */
             ROW(R_PLAYERS, "PLAYERS", n, G64_TITLE_ARROWS);
             /* The level the game starts in, by the names of the list of players. */
-            ROW(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()), G64_TITLE_ARROWS | G64_TITLE_VALUE);
+            ROW(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()), G64_TITLE_ARROWS);
             /* A pack made from a level of the game stays on this machine: its name is orange, and START is gray.
                SOLO plays it. */
             ROW(R_PACK, "PACK", packChoice >= 0 ? packList[packChoice].name : "-",
@@ -2046,7 +2046,7 @@ static int build_once(launcher *L, int adjust) {
                 /* Back in the lobby after a game, the host may choose the next game's level (HOST GAME's LEVEL). */
                 if (L->hosting && netplay_in_lobby())
                     add_row(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()),
-                            G64_TITLE_ARROWS | G64_TITLE_VALUE);
+                            G64_TITLE_ARROWS);
             }
             break;
     }
@@ -2680,7 +2680,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     for (;;) {
         SDL_Event e;
         /* The player's input in this frame: a move up or down, left or right, a press of A or B, typed text. */
-        int move = 0, change = 0, pressA = 0, pressB = 0, erase = 0, what;
+        int move = 0, change = 0, pressA = 0, pressB = 0, erase = 0, what, pageMove = 0;
         /* The controller's own left, right and A: on a text row they step through letters and add one. */
         int padChange = 0, padA = 0, padErase = 0;
         /* A key or the controller was used: the pointer goes back to the chosen bar. The mouse wheel's notches. */
@@ -2754,6 +2754,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     move = -1;
                 else if (k == SDLK_DOWN || k == SDLK_TAB)
                     move = 1;
+                else if (k == SDLK_PAGEUP)
+                    pageMove = -1;
+                else if (k == SDLK_PAGEDOWN)
+                    pageMove = 1;
                 else if (k == SDLK_LEFT)
                     change = -1;
                 else if (k == SDLK_RIGHT)
@@ -3009,6 +3013,25 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 move = 0;
             }
         }
+        /* In a long list, left and right (and Page Up and Page Down) move a window's worth of rows. They stop at
+           the list's ends. */
+        if ((change != 0 || pageMove != 0) && rowCount > 0 && !(rows[L.selected].flags & G64_TITLE_ARROWS) &&
+            !(rows[L.selected].flags & G64_TITLE_TEXT) && scrolls(L.page) && !L.connecting) {
+            int s = rowFirst + L.selected + (pageMove != 0 ? pageMove : change) * G64_TITLE_ROWS;
+            int d = s < rowFirst + L.selected ? 1 : -1;
+            s = s < 0 ? 0 : s >= rowAll ? rowAll - 1 : s;
+            while (s >= 0 && s < rowAll && s < ROWS_ALL && (rowFlagsAll[s] & G64_TITLE_OFF))
+                s += d;
+            if (s >= 0 && s < rowAll) {
+                if (s < L.optTop)
+                    L.optTop = s;
+                else if (s >= L.optTop + G64_TITLE_ROWS)
+                    L.optTop = s - (G64_TITLE_ROWS - 1);
+                L.selected = s - L.optTop;
+                build_page(&L);
+            }
+            change = 0;
+        }
         /* Up and down go to the next row that isn't grayed out. Past the first or last row, the choice goes round to
            the other end. The window of rows follows the choice. */
         if (move != 0 && rowCount > 0 && rowAll > 0) {
@@ -3144,6 +3167,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         if ((move != 0 || change != 0) && !L.connecting)
             L.error[0] = 0;
 
+        /* A on a value (a click on its middle too) steps it as right does. */
+        if (pressA && rowCount > 0 && (rows[L.selected].flags & G64_TITLE_ARROWS) &&
+            !(rows[L.selected].flags & G64_TITLE_TEXT) && !(rows[L.selected].flags & G64_TITLE_OFF)) {
+            pressA = 0;
+            change = 1;
+        }
         /* Left and right change a value. */
         if (change != 0) {
             switch (what) {
