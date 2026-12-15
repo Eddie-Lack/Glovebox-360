@@ -2032,14 +2032,21 @@ static void online_cheats_window() {
     if (cheatTarget >= netplay_players() || (cheatTarget >= 0 && !netplay_player_present(cheatTarget))) {
         cheatTarget = -1;
     }
-    /* The host's switch. The others see it as it is. */
-    ImGui::BeginDisabled(!v->host);
-    bool open = v->open != 0;
-    if (ImGui::Checkbox("Cheats for everyone", &open)) {
-        netplay_cheat_open(open);
+    /* Singleplayer's tools play alone: no switch for everyone, no other player and no other player's level. */
+    bool alone = netplay_single() != 0;
+    if (alone) {
+        cheatTarget = -1;
     }
-    cheat_mark("everyone");
-    ImGui::EndDisabled();
+    /* The host's switch. The others see it as it is. */
+    if (!alone) {
+        ImGui::BeginDisabled(!v->host);
+        bool open = v->open != 0;
+        if (ImGui::Checkbox("Cheats for everyone", &open)) {
+            netplay_cheat_open(open);
+        }
+        cheat_mark("everyone");
+        ImGui::EndDisabled();
+    }
     ImGui::BeginDisabled(!v->allowed);
     /* The session's cheats, by the names of weemitt's own Cheats window. */
     bool health = (v->held & (1u << 6)) != 0;
@@ -2056,7 +2063,7 @@ static void online_cheats_window() {
 
     ImGui::SeparatorText("Player");
     ImGui::SetNextItemWidth(220.0f);
-    if (ImGui::BeginCombo("##player", cheatTarget < 0 ? "Everyone" : netplay_display_name(cheatTarget))) {
+    if (!alone && ImGui::BeginCombo("##player", cheatTarget < 0 ? "Everyone" : netplay_display_name(cheatTarget))) {
         if (ImGui::Selectable("Everyone", cheatTarget < 0)) {
             cheatTarget = -1;
         }
@@ -2076,7 +2083,9 @@ static void online_cheats_window() {
         scroll_marks();
         ImGui::EndCombo();
     }
-    cheat_mark("player");
+    if (!alone) {
+        cheat_mark("player");
+    }
     if (ImGui::Button("Refill health")) {
         netplay_cheat_health(cheatTarget);
     }
@@ -2106,14 +2115,16 @@ static void online_cheats_window() {
         netplay_cheat_send(cheatTarget, cheatLevel);
     }
     cheat_mark("go");
-    if (ImGui::Button("To my level")) {
-        int mine = netplay_player_level(netplay_me());
-        if (mine >= 0 && mine < NETPLAY_HOST_LEVELS) {
-            netplay_cheat_send(cheatTarget, mine);
+    if (!alone) {
+        if (ImGui::Button("To my level")) {
+            int mine = netplay_player_level(netplay_me());
+            if (mine >= 0 && mine < NETPLAY_HOST_LEVELS) {
+                netplay_cheat_send(cheatTarget, mine);
+            }
         }
+        cheat_mark("mine");
+        ImGui::SameLine();
     }
-    cheat_mark("mine");
-    ImGui::SameLine();
     if (ImGui::Button("To the hub")) {
         netplay_cheat_send(cheatTarget, -1);
     }
@@ -3344,7 +3355,8 @@ void menu_bar() {
        player: its pause menu is gone until the player leaves. */
     bool settingsMenu = !menu_online();
 #ifdef PORT_STUDIO
-    settingsMenu = settingsMenu || netplay_failed();
+    /* Singleplayer's tools have the same bar as solo: Settings, Game and Log. */
+    settingsMenu = settingsMenu || netplay_failed() || netplay_single();
 #endif
     {
         static int told = -1;
@@ -3424,6 +3436,10 @@ void menu_bar() {
                             lobbyAsked = false;
                         }
                     }
+                    continue;
+                }
+                /* Singleplayer's tools have Settings on the bar. */
+                if (single && i == netplay_pause_settings_item()) {
                     continue;
                 }
                 /* Checkpoint: the gates this player reached, by their numbers, the checkpoint ticked. */

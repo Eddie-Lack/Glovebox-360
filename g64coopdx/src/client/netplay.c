@@ -2864,6 +2864,13 @@ int netplay_pause_lobby_item(void) {
             return i;
     return -1;
 }
+int netplay_pause_settings_item(void) {
+    int i;
+    for (i = 0; i < PAUSE_ITEMS; i++)
+        if (pause_kind(i) == PAUSE_SETTINGS)
+            return i;
+    return -1;
+}
 
 /* Does what a kind of row does without the pane's lists. */
 static void kind_pick(int kind) {

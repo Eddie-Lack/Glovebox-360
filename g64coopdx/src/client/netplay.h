@@ -248,6 +248,8 @@ int netplay_quit_requested(void);
 /* The pause menu's Back to the lobby: its row's number in the menu (-1 when the menu has none: on a joiner, in the
  * level editor, in singleplayer and in a game alone), and its question. */
 int netplay_pause_lobby_item(void);
+/* The pause menu's Settings: its row's number in the menu. */
+int netplay_pause_settings_item(void);
 const char *netplay_lobby_question(void);
 /* The question before leaving, the same for the host and the joiners. */
 const char *netplay_leave_question(void);
