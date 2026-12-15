@@ -15,6 +15,8 @@ In Archipelago, this game is `Glover PC`
 | `SLOT` | Your slot's name, as in your yaml. Capitals count |
 | `PASSWORD` | The room's password, if it has one. It shows as stars |
 | `CONNECT` | Connects, and the game starts in the hub |
+| `CASTLE INTRO` | `YES` keeps the castle intro at a new run's start |
+| `FIRST TIP` | `YES` keeps Mr Tip's first tip at a new run's start |
 
 - The room's page shows its address and port. A room on archipelago.gg gets a new port when it sleeps and starts again
 - A server you host yourself uses port `38281` unless you change it
@@ -35,7 +37,8 @@ In Archipelago, this game is `Glover PC`
 - The Bowling Ball, Ball Bearing and Crystal Ball are items, and R skips a form you don't have. The Power Ball comes after the Crystal Ball once it arrives. Each move can be an item too, such as `Jump` or `Fist Slam`
 - With the warp randomizer, the warps inside levels lead to other warps' arrival points, also in other levels. A warp always takes the glove and the ball together. With `l_cancelling` in your yaml, the logic may expect you to L-cancel into the secret rooms of Atlantis 3 and Pirates 3 A garib you take then stays taken when you come back to its level
 - A run plays at Normal, with the stick working on the ball as on Easy
-- A new run skips the castle intro and Mr Tip's first tip. `AP INTRO` and `AP FIRST TIP` on the `PLAYER` page keep them
+- A new run skips the castle intro and Mr Tip's first tip, unless `CASTLE INTRO` or `FIRST TIP` says `YES`
+- `SINGLEPLAYER`, `OPTIONS`: a run takes `INFINITE LIVES` and `INFINITE HEALTH` only. `UNLOCK ALL LEVELS`, `LEVEL SELECT CHEAT` and `PAUSE CHEAT LIST` stay off
 - Extra lives and full health come as items. With `trap_percentage` above 0 in your yaml, so do the frog and the stun
 
 ## In the game

@@ -87,10 +87,10 @@ The first write keeps the old file as `eeprom-solo.bin.bak`
 | `MY GLOVE AND BALL` | Your own glove and ball models from `SETTINGS`, `PLAYER` |
 | `PAUSE CHEAT LIST` | R or Z in the game's pause menu opens the game's cheat list |
 | `INFINITE LIVES` | The game's cheat, held on |
-| `INFINITE ENERGY` | The game's cheat, held on |
-| `OPEN LEVELS` | The game's open portals and open levels cheats, held on |
+| `INFINITE HEALTH` | The game's INFINITE ENERGY cheat, held on |
+| `UNLOCK ALL LEVELS` | The game's open portals and open levels cheats, held on |
 | `LEVEL SELECT CHEAT` | The game's level select cheat, held on |
-| `FREE CAMERA` | The free camera in `LEVEL SELECT`, `CHEATS` and `LOAD PACK`. Off: the D-pad moves the glove as on the console |
+| `SOLO FREE CAMERA` | The free camera in `LEVEL SELECT`, `CHEATS` and `LOAD PACK`. Off: the D-pad moves the glove as on the console |
 | `RECORD INPUT` | Records solo's input to a file in your folder |
 
 Each one counts from the next solo start

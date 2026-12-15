@@ -1714,12 +1714,21 @@ static void start_recording(const char *path, const Settings *st) {
    cheat list in the pause menu and the cheats held on. g64coopdx's solo takes them again at each start: an online
    game in between sets its own. */
 static void apply_logic_settings(const Settings *st) {
+    /* g64coopdx: an Archipelago run's items open the levels and the hub's stages. Its start takes only the lives and
+       the health from OPTIONS: UNLOCK ALL LEVELS, the level select and the pause menu's cheat list stay off, as the Cheats
+       window has them gray (docs/archipelago.md, "Cheats"). */
+    int ap = 0;
+#ifdef PORT_STUDIO
+    ap = g64_launcher_ap();
+#endif
     port_set_easy_ball(st->easyBall);
     port_set_ballworld(st->ballworld);
     port_set_camera_follow(st->cameraFollow);
-    port_set_pause_cheats(st->pauseCheats);
+    port_set_pause_cheats(ap ? 0 : st->pauseCheats);
     port_set_cheat_hold((st->infiniteLives ? 1 << 3 : 0) | (st->infiniteHealth ? 1 << 6 : 0)
-                        | (st->levelSelect ? 1 << 23 : 0) | (st->unlockAll ? 3 << 24 : 0));
+                        | (st->levelSelect && !ap ? 1 << 23 : 0) | (st->unlockAll && !ap ? 3 << 24 : 0));
+    if (ap && (st->levelSelect || st->unlockAll || st->pauseCheats))
+        plog_printf("g64coopdx: an Archipelago run keeps UNLOCK ALL LEVELS, the level select and the cheat list off");
 }
 
 /* Buttons whose press event came after the latest update and that the keyboard and controller state may not show

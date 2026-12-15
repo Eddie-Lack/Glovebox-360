@@ -179,9 +179,10 @@ A run has solo's Cheats window: the Esc menu's **Game**, **Cheats**. Every cheat
 - **Unlock all levels**, **Level select**, the pause menu's cheat list and **Go to level** are gray. The run's items
   open the portals, the levels and the hub's stages. The game side reads the OPEN LEVELS bit (`0x2000000`) and the
   HUB8 bit (`0x1000000`) as items.
-- The window changes solo's own settings (settings.ini's `[solo]`). **SINGLEPLAYER**, **OPTIONS** still sets them
-  before a run, and a run starts with them. A player who turns on **OPEN LEVELS** there has every level open in the
-  run.
+- The window changes solo's own settings (settings.ini's `[solo]`). A run starts with **SINGLEPLAYER**, **OPTIONS**'
+  **INFINITE LIVES** and **INFINITE HEALTH** only. Its start leaves **UNLOCK ALL LEVELS**, **LEVEL SELECT CHEAT** and
+  **PAUSE CHEAT LIST** off, whatever **OPTIONS** says (`apply_logic_settings` in `weemitt/src/port/platform.c`). The
+  log says so when one of them was on.
 
 ## DeathLink
 
@@ -358,7 +359,7 @@ PASSWORD and CONNECT.
 
 The new strings are labels: ARCHIPELAGO, SERVER, SLOT, PASSWORD, CONNECT and CONNECTING; the reasons BAD ADDRESS, NO
 SERVER, SECURE CONNECTION FAILED, NO SUCH SLOT, WRONG PASSWORD, SLOT IS NOT GLOVER PC, WRONG VERSION, SAVE DAMAGED
-and SERVER ERROR; and the PLAYER page's AP INTRO and AP FIRST TIP. The game makes the file name AP. The item notice
+and SERVER ERROR; and the ARCHIPELAGO page's CASTLE INTRO and FIRST TIP. The game makes the file name AP. The item notice
 joins an item's name and a sender's name with "from", such as "Fear 1 Drawbridge from Alex": the owner's exception
 to the labels-only rule.
 

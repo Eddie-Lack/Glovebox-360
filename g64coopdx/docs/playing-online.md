@@ -179,17 +179,17 @@ first `settings.ini` is a copy of weemitt's.
 | **CHOSIS** | An empty file 2 becomes CHOSIS |
 | **MY GLOVE AND BALL** | The glove and ball models from **SETTINGS**, **PLAYER** |
 | **PAUSE CHEAT LIST** | R or Z in the game's pause menu opens the game's cheat list |
-| **INFINITE LIVES**, **INFINITE ENERGY** | The game's cheats, held on |
-| **OPEN LEVELS** | The game's OPEN PORTALS and OPEN LEVELS cheats, held on |
+| **INFINITE LIVES**, **INFINITE HEALTH** | The game's INFINITE LIVES and INFINITE ENERGY cheats, held on |
+| **UNLOCK ALL LEVELS** | The game's OPEN PORTALS and OPEN LEVELS cheats, held on |
 | **LEVEL SELECT CHEAT** | The game's LEVEL SELECT cheat, held on |
-| **FREE CAMERA** | The free camera in **LEVEL SELECT**, **CHEATS** and **LOAD PACK**. Off, the d-pad and C-left and C-right reach the game as on the console |
+| **SOLO FREE CAMERA** | The free camera in **LEVEL SELECT**, **CHEATS** and **LOAD PACK**. Off, the d-pad and C-left and C-right reach the game as on the console |
 | **RECORD INPUT** | Records solo's input from its start to a `.rec` file |
 
 ### Singleplayer's tools
 
 **LEVEL SELECT**, **CHEATS** and **LOAD PACK** play alone, with the online game's rules: a death takes no life, and an
 exit has no end screen. There's no network port, no input delay and no **Invite**. Edit mode is off. The free camera
-is off, unless **OPTIONS**, **FREE CAMERA** is on; the pause menu's **FREE CAMERA** changes that option during these
+is off, unless **OPTIONS**, **SOLO FREE CAMERA** is on; the pause menu's **SOLO FREE CAMERA** changes that option during these
 games. The pause menu's **Exit**, **Leave** and the Esc menu's **Game**, **Leave** go back to the menu. The pause menu stops
 these games while it is open ([Your pause menu](#your-pause-menu)).
 

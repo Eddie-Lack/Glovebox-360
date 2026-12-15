@@ -776,7 +776,7 @@ static const int soloSettings[] = {
 };
 static const char *const soloLabels[] = {
     "EASY BALL",      "BALLWORLD",       "CAMERA FOLLOW", "CHOSIS",      "MY GLOVE AND BALL",  "PAUSE CHEAT LIST",
-    "INFINITE LIVES", "INFINITE ENERGY", "OPEN LEVELS",   "LEVEL SELECT CHEAT", "FREE CAMERA", "RECORD INPUT",
+    "INFINITE LIVES", "INFINITE HEALTH", "UNLOCK ALL LEVELS", "LEVEL SELECT CHEAT", "SOLO FREE CAMERA", "RECORD INPUT",
 };
 static_assert(sizeof soloSettings / sizeof soloSettings[0] == R_SOLO_RECORD_INPUT - R_SOLO_EASY_BALL + 1 &&
                   sizeof soloLabels / sizeof soloLabels[0] == R_SOLO_RECORD_INPUT - R_SOLO_EASY_BALL + 1,
@@ -873,7 +873,8 @@ static int setting_row(int list, int id, G64SettingRow *r) {
         snprintf(v, n, "%d", port_mouse_sensitivity());
         return 1;
     case R_FREE_CAMERA:
-        r->label = "FREE CAMERA";
+        /* In Singleplayer's one-player sessions the row is solo's own (port_set_free_camera). */
+        r->label = netplay_single() ? "SOLO FREE CAMERA" : "FREE CAMERA";
         snprintf(v, n, "%s", port_free_camera() ? "YES" : "NO");
         return 1;
     case R_INVERT_Y:
@@ -881,11 +882,11 @@ static int setting_row(int list, int id, G64SettingRow *r) {
         snprintf(v, n, "%s", port_invert_y() ? "YES" : "NO");
         return 1;
     case R_AP_INTRO:
-        r->label = "AP INTRO";
+        r->label = "CASTLE INTRO";
         snprintf(v, n, "%s", apKeepIntro ? "YES" : "NO");
         return 1;
     case R_AP_TIP:
-        r->label = "AP FIRST TIP";
+        r->label = "FIRST TIP";
         snprintf(v, n, "%s", apKeepTip ? "YES" : "NO");
         return 1;
     case R_VR:
@@ -1003,8 +1004,7 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     static const int controls[] = {R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD, R_STICK_RANGE};
     /* The pause menu's Player has the player's own settings; how the glove and the ball look is in Appearance. */
     static const int player[] = {R_NAME, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS, R_SCOREBUG};
-    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_PAUSE_STYLE,
-                                      R_AP_INTRO, R_AP_TIP};
+    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_PAUSE_STYLE};
     static const int appearancePause[] = {R_PAUSE_STYLE};
     static const int appearanceLook[] = {R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
     static const int titleCamera[] = {R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE};
@@ -1018,7 +1018,7 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
         int count;
     } lists[] = {
         /* Appearance (G64_SETTINGS_APPEARANCE) holds lists, not rows: the pause menu shows its two lists. */
-        {graphics, 7}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 9}, {titleCamera, 6},
+        {graphics, 7}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 7}, {titleCamera, 6},
         {titleOnline, 2}, {titleSolo, 12}, {appearancePause, 1}, {appearanceLook, 5},
     };
     static_assert(G64_SETTINGS_TITLE_SOLO == 8 && G64_SETTINGS_APPEARANCE_LOOK == 10, "a list for each number");
@@ -1196,7 +1196,8 @@ void g64_setting_open(int id) {
 
 /* Whether the row is one that g64_setting_change changes. */
 static int setting_owned(int id) {
-    return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_SOLO_RECORD_INPUT);
+    return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_SOLO_RECORD_INPUT) || id == R_AP_INTRO ||
+           id == R_AP_TIP;
 }
 
 /* The pack's levels (PAGE_PACK_LEVELS): the page they were opened from, PAGE_MOD or PAGE_LOAD. */
@@ -1771,6 +1772,13 @@ static int build_once(launcher *L, int adjust) {
                gray until SERVER holds an address that can be connected to: "archipelago.gg:" alone has no port. */
             add_row(R_AP_CONNECT, apWaiting ? "CONNECTING" : "CONNECT", "",
                     apWaiting || (ap_client_address_ok(apServer) && apSlot[0]) ? 0 : G64_TITLE_OFF);
+            /* A new run's start: YES keeps the castle intro or Mr Tip's first tip. */
+            {
+                G64SettingRow r;
+                for (i = R_AP_INTRO; i <= R_AP_TIP; i++)
+                    if (setting_row(G64_SETTINGS_TITLE_PLAYER, i, &r))
+                        add_row(r.id, r.label, r.value, r.flags);
+            }
             break;
         }
         case PAGE_FILES:

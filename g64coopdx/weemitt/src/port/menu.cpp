@@ -848,13 +848,13 @@ void cheat_box(const char *label, int firstBit, int bits, int *setting, const ch
 
 /* The names of the levels that "Go to level" starts: the game's level numbers 0 to 41. */
 const char *const levelNames[] = {
-    "Hub 1", "Hub 2", "Hub 3", "Hub 4", "Hub 5", "Hub 6", "Hub 7", "Hub 8", "Cave", "Assault course",
+    "Hub 1", "Hub 2", "Hub 3", "Hub 4", "Hub 5", "Hub 6", "Hub 7", "Hub 8", "Crystal cave", "Training course",
     "Atlantis 1", "Atlantis 2", "Atlantis 3", "Atlantis boss", "Atlantis bonus",
     "Carnival 1", "Carnival 2", "Carnival 3", "Carnival boss", "Carnival bonus",
     "Pirates 1", "Pirates 2", "Pirates 3", "Pirates boss", "Pirates bonus",
     "Prehistoric 1", "Prehistoric 2", "Prehistoric 3", "Prehistoric boss", "Prehistoric bonus",
     "Fear 1", "Fear 2", "Fear 3", "Fear boss", "Fear bonus",
-    "Space 1", "Space 2", "Space 3", "Space boss 1", "Space boss 2 (cut scene)", "Space boss 3", "Space bonus",
+    "Space 1", "Space 2", "Space 3", "Space boss 1", "Space boss, between", "Space boss 3", "Space bonus",
 };
 
 #ifdef PORT_STUDIO
@@ -1407,6 +1407,11 @@ void cheats_window() {
               "The game's LEVEL SELECT cheat: the title menu shows the level select.", false, ap);
     ImGui::SeparatorText("Go to level");
     static int levelPick = 0;
+    /* g64coopdx: the list opens on the level the glove is in. */
+    if (ImGui::IsWindowAppearing() && port_game_level() >= 0 &&
+        port_game_level() < (int)(sizeof(levelNames) / sizeof(levelNames[0]))) {
+        levelPick = port_game_level();
+    }
     ImGui::SetNextItemWidth(200.0f);
     ImGui::Combo("Level", &levelPick, levelNames, (int)(sizeof(levelNames) / sizeof(levelNames[0])), 12);
     ImGui::SameLine();
@@ -1426,6 +1431,10 @@ void cheats_window() {
         if (ImGui::Button("Go") && port_goto_possible() && !ap) {
             port_goto_level(levelPick);
             ImGui::CloseCurrentPopup();
+            /* g64coopdx: the Esc menu closes, and the new level's title shows. */
+            if (menu_tools_hidden()) {
+                set_open(false);
+            }
         }
         ImGui::SameLine();
         if (ImGui::Button("Cancel")) {
