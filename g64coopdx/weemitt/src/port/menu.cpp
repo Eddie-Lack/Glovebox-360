@@ -124,7 +124,14 @@ static bool keys_held_back() {
     return kept > 0;
 }
 
+/* g64coopdx: the menu's windows came from a controller's menu: the pause menu's Settings or the start screen's bars
+   (menu_open_window). A menu that closes forgets it. */
+static bool padOpened;
+
 void set_open(bool open) {
+    if (!open) {
+        padOpened = false;
+    }
     /* A test: G64_TEST_MENU_LOG=1 says in the log when the menu opens and closes (tests/rom/startscreen.py). */
     if (open != menuOpen && getenv("G64_TEST_MENU_LOG")) {
         plog_printf("menu test: the menu is %s", open ? "open" : "closed");
@@ -540,6 +547,19 @@ void key_button(int input, int slot) {
         rebindInput = input;
         rebindSlot = slot;
         rebindPad = false;
+        if (getenv("G64_TEST_MENU_LOG")) {
+            plog_printf("menu test: waiting for a key");
+        }
+    }
+    /* A test: G64_TEST_MENU_LOG=1 says where the first key's button is, once, and when a wait for a key starts
+       (tests/rom/pause_window.py). */
+    if (input == 0 && slot == 0 && getenv("G64_TEST_MENU_LOG")) {
+        static bool told;
+        ImVec2 at = ImGui::GetItemRectMin(), size = ImGui::GetItemRectSize();
+        if (!told) {
+            told = true;
+            plog_printf("menu test: key button at %d %d", (int)(at.x + size.x / 2), (int)(at.y + size.y / 2));
+        }
     }
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Click, then press a key. Escape cancels. Right-click clears the key.");
@@ -3742,12 +3762,29 @@ int menu_rebinding(void) {
     return rebindInput >= 0;
 }
 
+int menu_rebinding_pad(void) {
+    return rebindInput >= 0 && rebindPad;
+}
+
+int menu_pad_window(void) {
+    return padOpened && menuOpen && (win.graphics || win.audio || win.controls || win.player);
+}
+
 void menu_close_windows(void) {
     memset(&win, 0, sizeof win);
+    padOpened = false;
+    /* A key that the Controls window waited for: a controller can't give one. */
+    if (rebindInput >= 0 && !rebindPad) {
+        rebindInput = -1;
+        if (getenv("G64_TEST_MENU_LOG")) {
+            plog_printf("menu test: the wait for a key ended");
+        }
+    }
 }
 
 void menu_open_window(int which) {
     set_open(true);
+    padOpened = true;
     win.graphics = which == MENU_WINDOW_GRAPHICS;
     win.audio = which == MENU_WINDOW_AUDIO;
     win.controls = which == MENU_WINDOW_CONTROLS;

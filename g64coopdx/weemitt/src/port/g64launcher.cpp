@@ -2779,7 +2779,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             /* While the Esc menu is open, the start screen takes no buttons. B closes the menu: a window that a
                setting's bar opened has no other way to close from the controller. */
             if (menu_is_open()) {
-                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding()) {
+                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding_pad()) {
                     menu_close_windows();
                     menu_set_open(0);
                     if (getenv("G64_LAUNCHER_LOG")) {
@@ -2789,7 +2789,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 }
                 held = 0;
             }
-            rebinding = menu_rebinding();
+            rebinding = menu_rebinding_pad();
             int dir = held & (G64_PAD_UP | G64_PAD_DOWN | G64_PAD_LEFT | G64_PAD_RIGHT);
             int now = held & ~padHeld;
             /* A held left or right on a row of typed text speeds up after a second: a port's digits are far from

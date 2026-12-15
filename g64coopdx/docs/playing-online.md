@@ -1398,7 +1398,8 @@ Chat window.
 
 While any window of the Esc menu is open (one that a row opened, or the Chat, Players or Cheats window), your keys,
 your mouse and your controller go to it. The pause menu waits behind it. B on your controller closes every Esc
-window and the bar, unless the Controls window waits for a button. Esc closes them too. The Controls and Player
+window and the bar, unless the Controls window waits for a controller's button. A wait for a key ends with them.
+B also closes a window that a row opened after the pause menu has closed. Esc closes them too. The Controls and Player
 windows move inside the picture when it is too small for them.
 
 **Physics** has no row: the online game always runs the original way. The VR rows and **INPUT DELAY** are on the

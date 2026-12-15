@@ -795,8 +795,9 @@ static void start_closes_menu(const Settings *st) {
 
 #ifdef PORT_STUDIO
 /* g64coopdx: in a game, while this player's pause menu is open, the controller's B closes the Esc menu and its windows
-   (the windows that the pause menu's Settings open), as on the start screen. The Controls window that waits for a
-   button keeps it. The press gives the pause menu nothing: it takes no press while the Esc menu is open, and the
+   (the windows that the pause menu's Settings open), as on the start screen. It also closes a window that the pause
+   menu opened after the pause menu has closed. The Controls window that waits for a controller's button keeps it; a
+   wait for a key ends. The press gives the pause menu nothing: it takes no press while the Esc menu is open, and the
    button is already held when it closes. */
 static void b_closes_menu(const Settings *st) {
     static int was, held;
@@ -807,7 +808,8 @@ static void b_closes_menu(const Settings *st) {
     } else if (joy != NULL) {
         now = settings_joy_down(st, joy, IN_B);
     }
-    if (now && !was && menu_is_open() && !menu_rebinding() && netplay_active() && netplay_pause_open()) {
+    if (now && !was && menu_is_open() && !menu_rebinding_pad() && netplay_active() &&
+        (netplay_pause_open() || menu_pad_window())) {
         menu_close_windows();
         menu_set_open(0);
         held = 1;
