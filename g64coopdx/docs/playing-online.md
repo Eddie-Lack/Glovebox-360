@@ -133,7 +133,9 @@ The start screen keeps the choices on **HOST GAME** for next time, in `options.t
 The glove is on the first empty file. Pick a file and type your name, and the game starts. **CONTINUE** goes on at
 once with the file you played last; its name is on the bar. It's gray until you have played a file. Solo plays as
 the console does: no cheats, the game's own glove and ball, and the game's own ball controls. **SINGLEPLAYER**,
-**OPTIONS** turns on solo's options ([below](#solos-options)).
+**OPTIONS** turns on solo's options ([below](#solos-options)). The Esc menu's **Game**, **Cheats** opens solo's Cheats window
+with the same cheats. Each one is off until you turn it on. In an Archipelago run only its lives and health work
+([archipelago.md](archipelago.md), "Cheats").
 
 **CHOSIS** is a complete game: every level done, every garib, every crystal in the cave. It's the only file with a
 name of more than 3 letters. It's an option, off at first. With **OPTIONS**, **CHOSIS** on, an empty second file
@@ -190,10 +192,11 @@ is off, unless **OPTIONS**, **FREE CAMERA** is on; the pause menu's **FREE CAMER
 games. The pause menu's **Leave** and the Esc menu's **Game**, **Leave** go back to the menu.
 
 - **LEVEL SELECT**: pick a file on **SAVE FILE**, then a level. **SAVE FILE** shows each file's levels done, such as
-  `12/30`. An empty file is gray. With the CHOSIS option on, an empty file 2 is CHOSIS. The game starts in that level with the file's progress. There are no cheats.
+  `12/30`. An empty file is gray. With the CHOSIS option on, an empty file 2 is CHOSIS. The game starts in that level with the file's progress. The Esc menu's
+  **Game**, **Cheats** opens the Cheats window, with every cheat off.
   Space boss 2 isn't on the list: it's a scene. On CHOSIS, Crystal cave goes on to the ending, as in the game.
 - **CHEATS**: the same, with the Esc menu's **Cheats** window open at the start.
-- **LOAD PACK**: pick a level pack. It plays alone, in its level. A pack of a script alone has no level of its own:
+- **LOAD PACK**: pick a level pack. It plays alone, in its level, with the Cheats window as in **LEVEL SELECT**. A pack of a script alone has no level of its own:
   its levels open first, with its `start=` level chosen, or else the level of HOST GAME's **LEVEL** bar. The level you
   pick is where it starts. B goes back to **LOAD PACK**. No save file takes part.
 
@@ -1335,7 +1338,7 @@ the height. For example, `/scale 2/1/2` makes the level twice as wide and twice 
   start their level again too.
 - The scale stays for the rest of the game. Every level that starts has it, also for players who join later.
 - The chat shows `* Scale 2/1/2` when the scale of your game changes.
-- The level editor, and SINGLEPLAYER's LEVEL SELECT (where the host has no cheats), refuse it.
+- The level editor refuses it.
 
 What changes size: the level's ground and walls, objects, platforms, garibs and pick-ups, enemies and their paths,
 checkpoints, the start, water, wind, sounds and the far view. Glover and the ball keep their size and speed. Platforms
@@ -1410,8 +1413,7 @@ start screen only.
 
 **Level select** asks the host to send you to the level, as the Cheats window's **Go** does ([Cheats](#cheats)). The
 host may always use it. The others may while the host lets everyone use cheats. It is gray in the Forge's edit mode,
-where a player sent to a level stays. On the level editor's canvas there is no **Level select**. Singleplayer's **LEVEL SELECT** has no cheats, but you are its host, and **Level select** works
-there too. Picking the level you are in does nothing.
+where a player sent to a level stays. On the level editor's canvas there is no **Level select**. In Singleplayer's tools you are the host, and **Level select** works there too. Picking the level you are in does nothing.
 
 ## Tips
 
