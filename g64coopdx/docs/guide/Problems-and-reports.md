@@ -41,7 +41,7 @@ When you go into a level that's already running, your game builds it and plays i
 
 ## A pack doesn't load?
 
-`MODS`, the pack, `CHECK` says which check failed. See _[The menu](The-menu.md)_.
+`MODS`, the pack, `CHECK` says which check failed. The log says why. See _[The menu](The-menu.md)_.
 
 If a level names something the game doesn't have, the game says so and sends everyone in it back to the hub
 

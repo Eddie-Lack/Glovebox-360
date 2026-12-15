@@ -731,8 +731,10 @@ def mods(args, work, display, shots):
         m = seen(r"start screen check: BROKEN: (.*)\n")
         ok &= check(m is not None and m.group(1).startswith("LEVEL FILE: "),
                     "CHECK fails on a broken level file (%s)" % (m and m.group(1)))
-        ok &= check(seen(r"start screen note: the pack's level file doesn't pass the check") is not None,
-                    "the page shows why in a note")
+        ok &= check(seen(r"g64coopdx: the check of the pack BROKEN failed: the pack's level file doesn't pass") is not None,
+                    "the log says why")
+        ok &= check(seen(r"start screen pack: BROKEN, SAVED, game data [\w-]+, gray: CHOOSE PLAY") is not None,
+                    "after the failed check, CHOOSE and PLAY are gray")
         snap(shots, pid, display, "mods-check-failed", 1)
         keys("Escape")
         ok &= check(seen(r"BROKEN \(LEVEL FILE\);") is not None, "the failed check shows on the pack's row")

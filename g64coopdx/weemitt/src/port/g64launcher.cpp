@@ -1363,8 +1363,9 @@ static void log_note(const char *text) {
     int i;
     if (!getenv("G64_LAUNCHER_LOG"))
         return;
+    /* A long note is kept cut: it is the same note when its kept part is the same. */
     for (i = 0; i < logNoteCount; i++)
-        if (!strcmp(logNotes[i], text))
+        if (!strncmp(logNotes[i], text, sizeof logNotes[0] - 1))
             return;
     printf("start screen note: %s\n", text);
     fflush(stdout);
@@ -1551,7 +1552,7 @@ static void player_panels(void) {
     /* The glove and the ball stand above the panels when there's room: with one panel. */
     G64TitleGlove(friendCount == 0);
     G64TitlePanel("PLAYER");
-    G64TitlePanelRow(nameText[0] ? nameText : netplay_name()[0] ? netplay_name() : "-", choice == CUSTOM ? "CUSTOM" : palettes[choice].name, mark_of(g));
+    G64TitlePanelRow(nameText[0] ? nameText : netplay_name()[0] ? netplay_name() : "PLAYER", choice == CUSTOM ? "CUSTOM" : palettes[choice].name, mark_of(g));
     G64TitlePanelRow("GLOVE", upper(G64ModelLabel(G64_MODEL_GLOVE, model_of(G64_MODEL_GLOVE))), mark_of(g));
     G64TitlePanelRow("BALL", upper(G64ModelLabel(G64_MODEL_BALL, model_of(G64_MODEL_BALL))), mark_of(b));
     if (friendCount > 0) {
@@ -1927,8 +1928,11 @@ static int build_once(launcher *L, int adjust) {
                     add_row(R_MOD_PICK, packList[m].pick[0] ? packList[m].pick : "MODE",
                             packList[m].variant[0] ? packList[m].variant : packList[m].name,
                             G64_TITLE_ARROWS, m);
-                add_row(R_MOD_CHOOSE, "CHOOSE", m == packChoice ? "CHOSEN" : "", 0, m);
-                add_row(R_MOD_PLAY, "PLAY", "", lv >= 0 || lv == PACK_ALL_LEVELS ? 0 : G64_TITLE_OFF, m);
+                /* After a failed CHECK the pack can't be chosen or played. A chosen pack can still be taken back. */
+                int broken = packList[m].checked < 0;
+                add_row(R_MOD_CHOOSE, "CHOOSE", m == packChoice ? "CHOSEN" : "",
+                        broken && m != packChoice ? G64_TITLE_OFF : 0, m);
+                add_row(R_MOD_PLAY, "PLAY", "", (lv >= 0 || lv == PACK_ALL_LEVELS) && !broken ? 0 : G64_TITLE_OFF, m);
                 for (k = 0; k < G64_PACK_OPTIONS; k++)
                     if (packList[m].opts[k].set)
                         add_row(R_MOD_OPTION, packList[m].opts[k].label, option_text(&packList[m], k),
@@ -1941,10 +1945,12 @@ static int build_once(launcher *L, int adjust) {
                 /* A test: G64_LAUNCHER_LOG=1 prints the pack's page when it changes: its facts and its gray bars. */
                 static char said[1200];
                 char line[1200];
-                snprintf(line, sizeof line, "start screen pack: %s, %s, game data %s, gray:%s%s%s", packList[m].name,
+                snprintf(line, sizeof line, "start screen pack: %s, %s, game data %s, gray:%s%s%s%s", packList[m].name,
                          origin_of(packList[m].from),
                          packList[m].gameData > 0 ? "YES" : packList[m].gameData == 0 ? "NO" : "-",
-                         packList[m].level >= 0 || packList[m].level == PACK_ALL_LEVELS ? "" : " PLAY",
+                         packList[m].checked < 0 && m != packChoice ? " CHOOSE" : "",
+                         (packList[m].level >= 0 || packList[m].level == PACK_ALL_LEVELS) && packList[m].checked >= 0
+                             ? "" : " PLAY",
                          packList[m].level >= 0 && editable(packList[m].level) ? "" : " EDIT",
                          packList[m].owned ? "" : " DELETE");
                 if (getenv("G64_LAUNCHER_LOG") && strcmp(said, line) != 0) {
@@ -1966,7 +1972,7 @@ static int build_once(launcher *L, int adjust) {
             ROW(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()), G64_TITLE_ARROWS);
             /* A pack made from a level of the game stays on this machine: its name is orange, and START is gray.
                SOLO plays it. */
-            ROW(R_PACK, "PACK", packChoice >= 0 ? packList[packChoice].name : "-",
+            ROW(R_PACK, "PACK", packChoice >= 0 ? packList[packChoice].name : "NONE",
                 (packCount > 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF) | (packLocal ? G64_TITLE_HERE : 0));
             {
                 /* A test: G64_LAUNCHER_LOG=1 prints whether the chosen pack stays on this machine, when it changes. */
@@ -2037,9 +2043,10 @@ static int build_once(launcher *L, int adjust) {
             break;
         }
         case PAGE_WAIT:
-            G64TitlePage(L->hosting ? "HOSTING" : "JOINING");
+            G64TitlePage(L->leaveAsk ? upper(netplay_leave_question()) : L->hosting ? "HOSTING" : "JOINING");
             if (L->leaveAsk) {
-                /* Before the room goes: the same question as the pause menu's Leave. */
+                /* Before the room goes: the same question as the pause menu's Leave, as the page's heading. */
+                log_note(netplay_leave_question());
                 add_row(R_LEAVE_YES, "YES", "", 0);
                 add_row(R_LEAVE_NO, "NO", "", 0);
             } else if (netplay_pack_asking()) {
@@ -2172,10 +2179,8 @@ static int build_once(launcher *L, int adjust) {
     g64_backdrop(backdrop_of(L->page));
     G64TitleTag(upper(g64_level_name(backdrop_of(L->page))));
     if (L->page == PAGE_WAIT) {
-        if (L->leaveAsk)
-            note(netplay_leave_question(), YELLOW);
         /* How the wait goes: the relay, the players who are in, the download of a pack. */
-        else if (!netplay_pack_asking() && netplay_wait_status()[0])
+        if (!L->leaveAsk && !netplay_pack_asking() && netplay_wait_status()[0])
             note(netplay_wait_status(), 0xFFFFFF);
         if (netplay_pack_asking()) {
             char line[200], models[48] = "";
@@ -2256,6 +2261,9 @@ static void check_pack(int i, const unsigned char *rom, unsigned long romSize) {
     pack_entry *e = &packList[i];
     e->checked = netplay_check_pack(e->dir, rom, romSize, e->check, sizeof e->check, e->checkWhy,
                                     sizeof e->checkWhy) == 0 ? 1 : -1;
+    /* Why it failed goes to the log. The pack's panel shows the part that failed. */
+    if (e->checked < 0)
+        plog_printf("g64coopdx: the check of the pack %s failed: %s", e->name, e->checkWhy);
     if (getenv("G64_LAUNCHER_LOG")) {
         printf("start screen check: %s: %s%s%s\n", e->name, e->check, e->checked < 0 ? ": " : "",
                e->checked < 0 ? e->checkWhy : "");

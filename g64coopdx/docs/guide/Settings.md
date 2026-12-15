@@ -10,7 +10,7 @@ Most of them are also in a game: your pause menu's `Settings`. The glove, the ba
 
 | Bar | What it does |
 | --- | --- |
-| `NAME` | Your name, up to 16 letters. Left empty, you're `PLAYER` |
+| `NAME` | Your name, up to 16 letters. Left empty, you're `PLAYER` and your number in the game, such as `PLAYER 2` |
 | `GLOVE MODEL` | `GLOVER`, `CROSS-STITCH`, `WEEVIL`, `FISH`, `BUTTERFLY` |
 | `BALL MODEL` | `BALL`, `WEEVIL`, `FISH`, `BUTTERFLY` |
 | `COLORS` | `AUTOMATIC`, `CLASSIC`, `CROSS-STITCH`, a few plain colors, or `CUSTOM` |

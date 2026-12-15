@@ -705,6 +705,31 @@ static void scroll_arrows(void) {
                     SCROLL_H, 0xFFFF60, pulse > 255.0f ? 255 : (s32)pulse);
 }
 
+/* The notes' first line and the distance from one line to the next. The notes stand below the rows (top and step,
+   as row_layout gives them). */
+static void note_places(f32 top, f32 step, f32 *at, f32 *lineGap) {
+    f32 y = page.count > 0 ? top + page.count * step - step / 2.0f + 8.0f : 60.0f;
+    f32 gap = 9.0f;
+    /* In the menu's layout the notes start just below the last bar. */
+    if (page.menu && page.count > 0)
+        y = top + (page.count - 1) * step + MENU_NOTE_GAP;
+    if (page.big[0] && !page.menu)
+        y += 30.0f;
+    /* The lines close up when they don't fit below the rows (the small font at this size is 7 points high). Only
+       when they still don't fit do they move up. */
+    if (page.noteCount > 0 && page.noteCount * gap > 226.0f - y) {
+        gap = (226.0f - y) / page.noteCount;
+        if (gap < 7.0f) {
+            gap = 7.0f;
+        }
+    }
+    if (y > 226.0f - page.noteCount * gap) {
+        y = 226.0f - page.noteCount * gap;
+    }
+    *at = y;
+    *lineGap = gap;
+}
+
 /* The panels' and the tag's dark glass, drawn after the bars and before the text (object.c). */
 void G64TitlePanelsDraw(void) {
     s32 top[TITLE_PANELS], bottom[TITLE_PANELS], i, k;
@@ -742,6 +767,19 @@ void G64TitlePanelsDraw(void) {
         s32 w = tag_width();
         prim(0x080C20, 170);
         round_rect(TAG_RIGHT - w, TAG_TOP, TAG_RIGHT, TAG_TOP + TAG_H, 5.5f);
+    }
+    /* The notes on the same dark glass as the tag: the backdrop moves behind them. */
+    if (page.noteCount > 0) {
+        f32 y, gap, w = 0.0f;
+        note_places(MENU_TOP, MENU_STEP, &y, &gap);
+        for (i = 0; i < page.noteCount; i++) {
+            f32 n = width_of(page.notes[i], 1, 0.45f);
+            if (n > w)
+                w = n;
+        }
+        prim(0x080C20, 170);
+        round_rect(MENU_MID - w / 2.0f - 6.0f, y - 2.0f, MENU_MID + w / 2.0f + 6.0f,
+                   y + (page.noteCount - 1) * gap + 9.0f, 4.0f);
     }
     gDPPipeSync(glistp++);
     scroll_arrows();
@@ -1040,26 +1078,12 @@ s32 G64TitleMenu(void) {
     }
     /* The notes stand below the rows, across the picture: the game draws no text right of x 288. */
     {
-        f32 y = page.count > 0 ? top + page.count * step - step / 2.0f + 8.0f : 60.0f;
-        /* In the menu's layout the notes start just below the last bar. */
-        if (page.menu && page.count > 0)
-            y = top + (page.count - 1) * step + MENU_NOTE_GAP;
-        f32 gap = 9.0f;
+        f32 y, gap;
         if (page.big[0] && !page.menu) {
-            text(MID, (s32)y + 12, 0xFFFF60, 255, 1.3f, 0, page.big, 1);
-            y += 30.0f;
+            f32 at = page.count > 0 ? top + page.count * step - step / 2.0f + 8.0f : 60.0f;
+            text(MID, (s32)at + 12, 0xFFFF60, 255, 1.3f, 0, page.big, 1);
         }
-        /* The lines close up when they don't fit below the rows (the small font at this size is 7 points high).
-           Only when they still don't fit do they move up. */
-        if (page.noteCount > 0 && page.noteCount * gap > 226.0f - y) {
-            gap = (226.0f - y) / page.noteCount;
-            if (gap < 7.0f) {
-                gap = 7.0f;
-            }
-        }
-        if (y > 226.0f - page.noteCount * gap) {
-            y = 226.0f - page.noteCount * gap;
-        }
+        note_places(top, step, &y, &gap);
         for (i = 0; i < page.noteCount; i++) {
             text(page.menu ? mid : 160, (s32)(y + i * gap), page.noteColor[i], 255, 0.45f, 1, page.notes[i], 1);
         }

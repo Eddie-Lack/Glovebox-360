@@ -47,7 +47,7 @@ When you leave a game that the menu started, you come back to the menu
 
 On the first page, `Esc` opens the menu at the top of the window, with `Settings`
 
-A host on the `HOSTING` page is asked first: `Leave?`, with `YES` and `NO`
+A host on the `HOSTING` page is asked first: the page turns to `LEAVE?`, with `YES` and `NO`
 
 ### Typing with a controller
 
@@ -115,7 +115,7 @@ During a game you host, the Esc menu's `Mod options` changes them. Everyone gets
 | `CHECK` | Runs the checks a host runs before it offers the pack |
 | `DELETE` | Asks `DELETE?`. `YES` removes the pack's folder |
 
-`CHECK` then says `OK`, or the check that failed: `FILES`, `SCRIPT`, `LEVEL FILE`, `OBJECTS`, `SPRITES`, `MODELS` or `ROM`. A red note says why.
+`CHECK` then says `OK`, or the check that failed: `FILES`, `SCRIPT`, `LEVEL FILE`, `OBJECTS`, `SPRITES`, `MODELS` or `ROM`. The log says why. After a failed check, `CHOOSE` and `PLAY` are gray.
 
 You can only delete your own packs: downloads and Forge saves. `DELETE` is gray for the packs that came with the game.
 
