@@ -480,6 +480,8 @@ purple garib: the clones go away, and the level's exit opens.
 - Your clones start once you have moved a few steps from where you came into play: the level's start or your
   checkpoint.
 - Your clones touch only you. Other players' clones pass through you.
+- The text on the screen shows how far your nearest clone is, such as **Clone 3 m**. A meter on the screen is 20 of
+  the game's units. It shows four times a second when the clone is nearer than 10 m.
 - After a death your clones go away. They start again once you are back and move on.
 - Some of the level's own garibs turn purple: up to 6, never more than a quarter of the level's garibs. The game picks
   them at random when the level starts, the same for everyone.

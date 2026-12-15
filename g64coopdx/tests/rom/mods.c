@@ -9,8 +9,8 @@
  *     dies within a frame or two, which is no fall; the water stays while the glove dies, and once the glove is back
  *     it lies below that player's checkpoint; a level without a flood has no surface.
  *   - Clones, Atlantis 1, players who stand still, but whose gloves are moved away from where they came into play:
- *     clones show, a clone's touch kills, every death takes a life, and after the third the player starts the level
- *     again with three lives. The exit stays locked.
+ *     clones show, the screen shows the nearest clone's distance, a clone's touch kills, every death takes a life,
+ *     and after the third the player starts the level again with three lives. The exit stays locked.
  *   - Clones, Atlantis 1: player 0's glove is put on every garib of the level in turn. Every purple garib is taken:
  *     the clones go and the exit opens. Again with the host's option PURPLE GARIBS at 3: the level has 3 purple
  *     garibs in place of the 6 it chose at its start, before the option came.
@@ -297,7 +297,12 @@ static void flood(Engine *e, const void *boot) {
 /* The test's lines for Clones: deaths, kills, new starts and clones seen are counted. With collect set, player 0's
    glove goes to each of the level's garibs in turn, one every 3 frames from frame 60. */
 static const char clonesCount[] =
-    "\ntestDeaths0, testKills, testStarts, testCloneSeen, testLocked = 0, 0, 0, 0, 0\n"
+    "\ntestDeaths0, testKills, testStarts, testCloneSeen, testLocked, testCloneText = 0, 0, 0, 0, 0, 0\n"
+    "local testShow = game.show\n"
+    "game.show = function(p, t, ...)\n"
+    "  if string.find(t, '   Clone ', 1, true) then testCloneText = testCloneText + 1 end\n"
+    "  return testShow(p, t, ...)\n"
+    "end\n"
     "local testDeath = on_death\n"
     "function on_death(p) if p == 0 then testDeaths0 = testDeaths0 + 1 end; testDeath(p) end\n"
     "local testKill = game.kill\n"
@@ -344,6 +349,9 @@ static void clones(Engine *e, const void *boot) {
     check(locked && G64LuaGlobal("testCloneSeen") > 0 && strstr(G64LuaShown(0), "Purple garibs 0/") != NULL, text);
     run(1400);
     in_game(0);
+    snprintf(text, sizeof text, "Clones: the screen showed the nearest clone's distance %.0f times",
+             G64LuaGlobal("testCloneText"));
+    check(G64LuaGlobal("testCloneText") > 0, text);
     snprintf(text, sizeof text,
              "Clones: players who stand still are killed by their clones: %.0f kills, player 0 died %.0f times, "
              "%.0f new starts of the level; text [%s]",
