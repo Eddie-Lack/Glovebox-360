@@ -63,25 +63,6 @@ class GloverPCWorld(World):
             # Door keys and three of the moves the levels need leave too few checks for the items.
             raise OptionError(f"{self.player_name}: Door Keys and three or more of Fist Slam, Push, Throw, Bounce "
                               "and Slap need Garibsanity.")
-        self.walks = data.WARP_WALKS + (data.TRICK_WALKS if self.options.l_cancelling else ())
-        self.warps = list(range(len(data.WARPS)))
-        wr = self.options.warp_randomizer
-        if wr:
-            # Draw until every area has a way in: a warp that leads back into its own closed room would shut it.
-            for _ in range(1000):
-                order = list(range(len(data.WARPS)))
-                self.random.shuffle(order)
-                if wr == wr.option_coupled:
-                    links = list(range(len(order)))
-                    for a, b in zip(order[0::2], order[1::2]):
-                        links[a], links[b] = b, a
-                else:
-                    links = order
-                if data.warps_reach_every_area(links, self.walks):
-                    self.warps = links
-                    break
-            else:
-                raise OptionError(f"{self.player_name}: no warp links found.")
         self.moves = [m for m, key in zip(data.MOVES, data.MOVE_OPTIONS) if getattr(self.options, key)]
         self.balls = list(data.BALLS[:3]) if self.options.ball_forms else []
         if self.options.ball_forms and self.options.power_ball:
@@ -96,11 +77,24 @@ class GloverPCWorld(World):
             # Almost every level needs Jump: it goes within the first checks.
             self.multiworld.early_items[self.player][data.MOVES[0]] = 1
         self.portals = list(range(len(data.WORLDS)))
+        self.walks = data.WARP_WALKS + (data.TRICK_WALKS if self.options.l_cancelling else ())
+        self.warps = list(range(len(data.WARPS)))
+        # The entrances, then the warps. Some entrances leave no warp links that fit (a level whose end only a warp
+        # reaches, behind the starting wayroom's first door): the entrances are then drawn again.
+        for _ in range(100):
+            self._draw_entrances()
+            if self._draw_warps():
+                break
+        else:
+            raise OptionError(f"{self.player_name}: no warp links found.")
+
+    def _draw_entrances(self) -> None:
         self.entrances = list(range(len(data.WORLDS) * 5))
         er = self.options.entrance_randomizer
         slots = (*data.LEVEL_SLOTS, data.BOSS_SLOT, data.BONUS_SLOT) if self.options.shuffle_bosses_and_bonus \
             else data.LEVEL_SLOTS
         if er == er.option_world_portals:
+            self.portals = list(range(len(data.WORLDS)))
             self.random.shuffle(self.portals)
         elif er == er.option_levels_within_worlds:
             for w in range(len(data.WORLDS)):
@@ -115,6 +109,30 @@ class GloverPCWorld(World):
             self.random.shuffle(moved)
             for b, t in zip(bits, moved):
                 self.entrances[b] = t
+
+    def _draw_warps(self) -> bool:
+        wr = self.options.warp_randomizer
+        if not wr:
+            return True
+        # Draw until every area has a way in, the doors' order leaves every level in reach, and the level behind the
+        # starting wayroom's first door can be finished from there.
+        for attempt in range(200):
+            # The first half asks that all three of the starting wayroom's levels can be finished from there; the
+            # second half, only the first door's.
+            doors = 3 if attempt < 100 else 1
+            order = list(range(len(data.WARPS)))
+            self.random.shuffle(order)
+            if wr == wr.option_coupled:
+                links = list(range(len(order)))
+                for a, b in zip(order[0::2], order[1::2]):
+                    links[a], links[b] = b, a
+            else:
+                links = order
+            if data.warps_fit_doors(links, self.entrances, self.walks) and \
+                    data.warps_fit_start(links, self.entrances, self.walks, self.portals[self.starting_world], doors):
+                self.warps = links
+                return True
+        return False
 
     def create_regions(self) -> None:
         hub = Region("Hub", self.player, self.multiworld)

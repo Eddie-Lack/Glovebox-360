@@ -367,6 +367,19 @@ class TestWarpLinks(unittest.TestCase):
         links[0], links[1] = 1, 0  # the walkway's pad arrives on the walkway; the room's pad arrives in the room
         self.assertFalse(data.warps_reach_every_area(links))
 
+    def test_a_warp_behind_a_later_door_doesnt_fit(self) -> None:
+        # Space 3 behind Atlantis's level 1 door and Fear 3 behind its level 3 door. Fear 3's door warp leads to Space
+        # 3's upper part, which holds its end, and Space 3's warp to Fear 3's end side. Space 3's end then waits on
+        # Fear 3's main part, which waits on Space 3's end.
+        entrances = list(range(30))
+        entrances[0], entrances[27] = 27, 0
+        entrances[2], entrances[22] = 22, 2
+        links = list(range(12))
+        links[8], links[11] = 11, 8
+        self.assertFalse(data.warps_fit_doors(links, entrances))
+        self.assertTrue(data.warps_fit_doors(links, list(range(30))))
+        self.assertTrue(data.warps_fit_doors(list(range(12)), list(range(30))))
+
     def test_l_cancelling_opens_the_secret_rooms(self) -> None:
         links = list(range(12))
         links[0], links[1] = 1, 0
@@ -386,6 +399,13 @@ class TestWarpsDecoupled(GloverPCTestBase):
         self.assertEqual(sorted(world.warps), list(range(12)))
         self.assertTrue(data.warps_reach_every_area(world.warps))
         self.assertEqual(world.fill_slot_data()["warps"], world.warps)
+
+    def test_the_upper_part_holds_space_3s_end(self) -> None:
+        self.assertEqual(self.multiworld.get_location("Space 3: End", self.player).parent_region.name,
+                         "Space 3: Upper Part")
+        self.assertEqual(self.multiworld.get_location("Space 3: Garib 1", self.player).parent_region.name,
+                         "Space 3: Upper Part")
+        self.assertEqual(self.multiworld.get_location("Space 3: Garib 27", self.player).parent_region.name, "Space 3")
 
     def test_the_end_side_holds_fear_3s_end(self) -> None:
         self.assertEqual(self.multiworld.get_location("Fear 3: End", self.player).parent_region.name, "Fear 3: End Side")

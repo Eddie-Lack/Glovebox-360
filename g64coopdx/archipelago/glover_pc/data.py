@@ -233,7 +233,7 @@ WARPS = (
     (22, 0, 1),   # 8 Fear 3: the teleport door past the spikes
     (25, 1, 0),   # 9 Space 1: back from the far side
     (25, 0, 1),   # 10 Space 1: out to the far side
-    (27, 0, 0),   # 11 Space 3
+    (27, 0, 1),   # 11 Space 3: up to the upper part, which holds the end
 )
 # A level's areas beyond its main part, from 1: the name, its garibs (from 0) and whether it holds the level's end.
 WARP_AREAS: dict[int, tuple[tuple[str, frozenset[int], bool], ...]] = {
@@ -242,6 +242,9 @@ WARP_AREAS: dict[int, tuple[tuple[str, frozenset[int], bool], ...]] = {
     12: (("Secret Room", frozenset(range(4, 12)), False),),
     22: (("End Side", frozenset((*range(4, 10), *range(30, 41), *range(45, 53))), True),),
     25: (("Far Side", frozenset(range(0, 10)), False),),
+    # Space 3: the large fan that also leads up starts from a button up there (puzzle 4, glove button 145), so on a
+    # fresh visit only the warp reaches it. Its garibs are the ones at a height of 300 and up.
+    27: (("Upper Part", frozenset((*range(0, 26), *range(36, 58))), True),),
 }
 # Areas a player can get into from another without a warp: the level bit, from, to. Carnival 3's pit is a drop.
 WARP_WALKS = ((7, 0, 1),)
@@ -269,6 +272,60 @@ def end_area(bit: int) -> int:
 
 def area_name(bit: int, area: int) -> str:
     return f"{level_name(bit // 5, bit % 5)}: {WARP_AREAS[bit][area - 1][0]}"
+
+
+def door_reach(links, entrances, walks=WARP_WALKS, worlds=None, pads=None):
+    """With every item held, the areas and the level ends in reach. Only the wayrooms of these worlds (all when None)
+    count. A wayroom's door opens once the levels behind the doors before it are done, and the bonus door once their
+    garibs are all taken. A level's end may wait on a warp whose pad is in another level, so the doors' order
+    matters."""
+    areas_reached: set = set()
+    done: set = set()
+    grew = True
+    while grew:
+        grew = False
+        for w in range(len(WORLDS)) if worlds is None else worlds:
+            for slot in (*LEVEL_SLOTS, BOSS_SLOT, BONUS_SLOT):
+                before = (0, 1, 2) if slot in (BOSS_SLOT, BONUS_SLOT) else tuple(range(slot))
+                targets = [entrances[level_bit(w, n)] for n in before]
+                if not all(t in done for t in targets):
+                    continue
+                if slot == BONUS_SLOT and not all((t, n) in areas_reached for t in targets
+                                                  for n in range(1, len(WARP_AREAS.get(t, ())) + 1)
+                                                  if WARP_AREAS[t][n - 1][1]):
+                    continue
+                main = (entrances[level_bit(w, slot)], 0)
+                if main not in areas_reached:
+                    areas_reached.add(main)
+                    grew = True
+        edges = [((bit, a), (bit, b)) for bit, a, b in walks]
+        edges += [((WARPS[x][0], WARPS[x][1]), (WARPS[to][0], WARPS[to][2])) for x, to in enumerate(links)
+                  if pads is None or WARPS[x][0] in pads]
+        for source, target in edges:
+            if source in areas_reached and target not in areas_reached:
+                areas_reached.add(target)
+                grew = True
+        for bit in range(len(WORLDS) * 5):
+            if bit not in done and (bit, end_area(bit)) in areas_reached:
+                done.add(bit)
+                grew = True
+    return areas_reached, done
+
+
+def warps_fit_doors(links, entrances, walks=WARP_WALKS) -> bool:
+    """With every item held, can every level end and area be reached?"""
+    areas_reached, done = door_reach(links, entrances, walks)
+    return len(done) == len(WORLDS) * 5 and all(
+        (bit, n) in areas_reached for bit, areas in WARP_AREAS.items() for n in range(1, len(areas) + 1))
+
+
+def warps_fit_start(links, entrances, walks, world, doors=1) -> bool:
+    """From the starting wayroom alone, are the ends of the levels behind its first doors (1 to 3) in reach? Only
+    warps whose pads are in the levels behind its first three doors count: the start gives the moves those levels
+    need, and no others. With the first door's end, the run's first checks are open and the next door opens."""
+    bits = {entrances[level_bit(world, n)] for n in LEVEL_SLOTS}
+    _areas, done = door_reach(links, entrances, walks, (world,), bits)
+    return all(entrances[level_bit(world, n)] in done for n in range(doors))
 
 
 def warps_reach_every_area(links, walks=WARP_WALKS) -> bool:

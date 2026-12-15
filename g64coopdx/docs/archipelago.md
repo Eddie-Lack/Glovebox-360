@@ -561,7 +561,7 @@ default.
 | 9 | Fear 3 | The teleport door past the spikes | Main part | End Side |
 | 10 | Space 1 | Back from the far side | Far Side | Main part |
 | 11 | Space 1 | Out to the far side | Main part | Far Side |
-| 12 | Space 3 | Up to a ledge | Main part | Main part |
+| 12 | Space 3 | Up to the upper part, which holds the end | Main part | Upper Part |
 
 **The values.** `decoupled`: each warp's target is drawn on its own. `coupled`: the warps are linked in twos, and
 each of a pair leads to where the other arrived in the game. Both draw again until every closed-off area has a way
@@ -575,10 +575,12 @@ has set it down. Space 1's far-side arrival moves 270 units: the platform at the
 the level starts. A death after a warp goes back to the level's own checkpoint, which may be in another area.
 
 **The areas.** The level files hold no walls or floors, so which places connect is read from the positions of the
-pads, arrival points, garibs and ends, and from the earlier study of each level. The owner has the draft to correct.
+pads, arrival points, garibs and ends, and from the earlier study of each level. The owner checked the draft
+against pictures of each warp. Space 3 changed: its warp is the way up to the end on a fresh visit. The large fan
+that also leads up starts from a button up there, and checkpoints 3 and 4 are up there too.
 The areas are in `WARP_AREAS` (data.py): each closed-off area, its garibs and whether it holds the level's end.
-Carnival 3's pit is entered by a drop. Fear 3's End Side holds the level's end, so Fear 3 Spikes guards the door's
-pad and not the end. The least sure entries are Carnival 2 and Space 3.
+Carnival 3's pit is entered by a drop. Fear 3's End Side and Space 3's Upper Part hold their levels' ends, so Fear 3
+Spikes guards the door's pad and not the end. 
 
 **L-cancelling.** The speedrun community calls mashing L while rolling on the ball L-cancelling. It goes very fast,
 and from the main part it reaches the secret rooms of Atlantis 3 and Pirates 3 without their warps. Few players know
