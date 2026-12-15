@@ -129,8 +129,8 @@ Your glove gets your buttons back as soon as it closes. The sound stays as loud 
 | Row | What it does |
 | --- | --- |
 | `Back` | Back to the pause menu |
-| `Level start` | The level's start. It's there while you have no checkpoint yet |
-| `Checkpoint 1`, `Checkpoint 2`... | Each checkpoint you've reached in this level, by its number in the level |
+| `Checkpoint 1`, `Checkpoint 2`... | Each checkpoint you've reached in this level, by its number in the level. In most levels `Checkpoint 1` is the level's start |
+| `Level start` | The level's start, in a level with no checkpoints |
 
 The list starts at your checkpoint. Picking one makes it your checkpoint
 

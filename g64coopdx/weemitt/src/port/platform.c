@@ -1197,9 +1197,9 @@ static const BackdropView backdropViews[] = {
     {10, 220.0f, 0.50f, 2.05f, 60.0f, 0.0f, 0.30f}, /* Atlantis 1: the beach */
     {15, 220.0f, 0.50f, 0.0f, 60.0f},  /* Carnival 1 */
     {22, 250.0f, 0.0f, 0.0f, 0.0f, 420.0f}, /* Pirates 3: the walkways */
-    {25, 350.0f, 0.70f, 3.1f, 60.0f},  /* Prehistoric 1 */
+    {25, 300.0f, 0.0f, 0.0f, 0.0f, 450.0f}, /* Prehistoric 1: the canyon, from above its start */
     {30, 150.0f, 0.0f, 0.0f, 0.0f, 420.0f}, /* Fear 1 */
-    {35, 350.0f, 0.60f, 0.0f, 40.0f},  /* Space 1 */
+    {35, 300.0f, 0.0f, 0.0f, 0.0f, 450.0f}, /* Space 1: around its start */
 };
 static const BackdropView *backdrop_view(int level) {
     size_t i;

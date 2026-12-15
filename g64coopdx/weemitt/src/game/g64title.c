@@ -419,7 +419,16 @@ u32 G64TitleTint(Actor *a) {
     if (!(c & G64_TITLE_COLOR_SET))
         return 0;
     c &= 0xFFFFFF;
-    return c ? c : 0x010101;
+    /* A very dark color is lifted to a dark gray in the preview: its shading stays visible on a dark backdrop. The
+       game keeps the color as it is. */
+    {
+        u32 r = c >> 16, g = (c >> 8) & 0xFF, b = c & 0xFF, top = MAX(r, MAX(g, b));
+        if (top < 0x40) {
+            u32 add = 0x40 - top;
+            c = ((r + add) << 16) | ((g + add) << 8) | (b + add);
+        }
+    }
+    return c;
 }
 
 /* 1 for the first of the start screen's glove and ball: from it on, the foreground objects are drawn with the depth
