@@ -56,7 +56,7 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. Your `Controls` setti
 | Drop the picked object | B, or A with nothing at the cross | Right click without moving, or left click on nothing |
 | Move it along the ground | Left stick | `W` `A` `S` `D`, or drag with the left button |
 | Move it down, up | LT, RT | `Left Shift`, `Space` |
-| Turn it left, right | LB, RB | `Q`, `E` |
+| Turn it left, right | LB, RB, with the palette closed | `Q`, `E` |
 | Its snap: Off, 15, 45, 90 degrees | X | `G`, or `Snap` |
 | Reset its turn to 0 | Y | `R`, or `Reset` |
 | Orbit nearer, farther | D-pad left, right | Wheel, with an object picked |

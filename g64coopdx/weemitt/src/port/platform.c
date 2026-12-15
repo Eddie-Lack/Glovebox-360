@@ -2366,7 +2366,8 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
             }
         } else {
             forgeSaveHeld = 0;
-            if (picked) {
+            /* With the palette open the bumpers are the save's: they don't turn. Q and E do. */
+            if (picked && !netplay_forge_panel()->palette) {
                 if (lb) c.held |= NETPLAY_FORGE_LEFT;
                 if (rb) c.held |= NETPLAY_FORGE_RIGHT;
             } else if (lb || rb) {

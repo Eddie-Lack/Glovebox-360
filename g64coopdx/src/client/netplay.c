@@ -4357,7 +4357,8 @@ static void forge_view(void) {
         }
         if ((in.pressed & NETPLAY_FORGE_SNAP) && (o->flags & G64_FORGE_TURNABLE))
             *snap = (uint8_t)((*snap + 1) % 4);
-        if ((o->flags & G64_FORGE_TURNABLE) && free && !forgePalette) {
+        /* The palette may be open: an object just added is picked, and turning it is the next step. */
+        if ((o->flags & G64_FORGE_TURNABLE) && free) {
             int dir = 0, degrees = forgeSnaps[*snap % 4];
             float now = forge_degrees(forgeTurn, o->kind), to = now;
             if (degrees) {
