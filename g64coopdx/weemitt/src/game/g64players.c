@@ -2585,6 +2585,10 @@ static s32 globals_slot(void) {
    machine counts the same. Online, the counter where the game shows the lives shows them instead (G64HudLives). */
 static s32 deaths[G64_MAX_PLAYERS];
 
+/* 1 in a session of Singleplayer's tools (LEVEL SELECT, CHEATS, LOAD PACK): the counter shows the lives, which no
+   death takes. Set before each game is built (src/client/instances.c). */
+s32 g64SingleSession;
+
 void G64NoteDeath(void) {
     s32 p = g64Member[globals_slot()];
     if (p >= 0 && p < G64_MAX_PLAYERS)
@@ -2593,7 +2597,7 @@ void G64NoteDeath(void) {
 
 s32 G64HudLives(void) {
     s32 p = g64Member[globals_slot()];
-    if (g64Online && p >= 0 && p < G64_MAX_PLAYERS)
+    if (g64Online && !g64SingleSession && p >= 0 && p < G64_MAX_PLAYERS)
         return deaths[p];
     return player.lives;
 }

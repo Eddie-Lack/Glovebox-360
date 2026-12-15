@@ -233,6 +233,10 @@ void g64_instances_canvas(int on, uint32_t seed) {
     canvasSeed = seed;
 }
 void g64_instances_one_world(int on) { oneWorldRule = on != 0; }
+/* A session of Singleplayer's tools: the game's counter shows the lives (weemitt's g64players.c). */
+extern int g64SingleSession;
+static int singleRule;
+void g64_instances_single(int on) { singleRule = on != 0; }
 
 /* The session's level pack (weemitt's g64players.c, G64SetPack). */
 void G64SetPack(int level, unsigned rom, unsigned size);
@@ -323,6 +327,7 @@ static void build_setup(void *ctx) {
     g64Online = 1;
     g64AnyBall = anyBallRule;
     g64OneWorld = oneWorldRule;
+    g64SingleSession = singleRule;
     G64SetCanvas(canvasRule, canvasSeed);
     /* The extra game modes: the session's seed for scripts (game.seed, weemitt's g64chaos.c). */
     G64ChaosSetSeed(canvasSeed);

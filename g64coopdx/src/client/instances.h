@@ -63,6 +63,9 @@ void g64_instances_any_ball(int on);
  * Every machine of a session must set the same before its first game is built. The host tells every instance which
  * world the session is in, as an event on a confirmed frame. */
 void g64_instances_one_world(int on);
+/* A session of Singleplayer's tools (1) for every game that is built from now on: the game's counter of lives shows
+ * the lives, which no death takes, in place of the player's deaths. Off by default. */
+void g64_instances_single(int on);
 /* The level editor's canvas for every game that is built from now on (canvas.h): level 38 plays another level's
  * song, chosen by seed, the session's (session.h). Its level file comes as a pack's (g64_instances_pack). Every
  * machine of a session must set the same before its first game is built. */

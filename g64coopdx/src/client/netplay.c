@@ -2136,6 +2136,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     /* The host's rule for the ball, before any game is built. */
     g64_instances_any_ball(netplay_any_ball());
     g64_instances_one_world(!netplay_any_world());
+    g64_instances_single(singleMode != 0);
     /* The pack's level file, script and models go after the ROM's bytes in a buffer of this program's own, and the
        game reads its ROM from there: the level's loader then finds the file as it finds the ROM's. The host has
        checked that every player has the same pack. */
@@ -5293,6 +5294,7 @@ static void game_end(int lobby) {
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_any_ball(0);
     g64_instances_one_world(0);
+    g64_instances_single(0);
     g64_instances_canvas(0, 0);
     g64_instances_start_progress(NULL);
     if (!lobby) {
