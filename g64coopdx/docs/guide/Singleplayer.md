@@ -51,7 +51,7 @@ Online games don't read or write this file
 
 These play alone, with the online game's rules: a death takes no life, and an exit has no end screen
 
-1. Pick a file on `SAVE FILE`. It shows each file's levels done, such as `12/30`. An empty file is gray
+1. Pick a file on `SAVE FILE`. It shows each file's levels done, such as `12/30`. An empty file is `EMPTY`, and plays as a new game
 2. Pick a level
 
 The game starts in that level with the file's progress

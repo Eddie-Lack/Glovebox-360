@@ -1774,13 +1774,13 @@ static int build_once(launcher *L, int adjust) {
             break;
         }
         case PAGE_FILES:
-            /* The six files with their levels done. An empty file is gray. The row's room is the file's number. */
+            /* The six files with their levels done. An empty file plays as a new game: its bar isn't gray. The
+               row's room is the file's number. */
             G64TitlePage("SAVE FILE");
             for (i = 0; i < NETPLAY_SAVE_FILES; i++) {
                 char done[8];
                 snprintf(done, sizeof done, "%d/30", L->files[i].levels);
-                add_row(R_FILE, L->files[i].used ? L->files[i].name : "EMPTY", L->files[i].used ? done : "",
-                        L->files[i].used ? 0 : G64_TITLE_OFF, i);
+                add_row(R_FILE, L->files[i].used ? L->files[i].name : "EMPTY", L->files[i].used ? done : "", 0, i);
             }
             break;
         case PAGE_PLAY: {
@@ -3426,12 +3426,16 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     return 0;
                 case R_LEVEL_SELECT:
                 case R_CHEATS: {
-                    /* SAVE FILE opens on the file played last. */
-                    int last = solo_last();
+                    /* SAVE FILE opens on the file played last, or else on the first file that isn't empty. */
+                    int last = solo_last(), f;
                     singleTool = what == R_CHEATS ? NETPLAY_SINGLE_CHEATS : NETPLAY_SINGLE_LEVELS;
                     netplay_save_files(L.files);
                     L.page = PAGE_FILES;
-                    show_row(&L, last >= 0 && L.files[last].used ? last : 0);
+                    if (last < 0 || !L.files[last].used)
+                        for (last = 0, f = NETPLAY_SAVE_FILES - 1; f >= 0; f--)
+                            if (L.files[f].used)
+                                last = f;
+                    show_row(&L, last);
                     L.error[0] = 0;
                     break;
                 }

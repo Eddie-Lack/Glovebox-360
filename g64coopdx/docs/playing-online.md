@@ -194,7 +194,7 @@ games. The pause menu's **Exit**, **Leave** and the Esc menu's **Game**, **Leave
 these games while it is open ([Your pause menu](#your-pause-menu)).
 
 - **LEVEL SELECT**: pick a file on **SAVE FILE**, then a level. **SAVE FILE** shows each file's levels done, such as
-  `12/30`. An empty file is gray. With the CHOSIS option on, an empty file 2 is CHOSIS. The game starts in that level with the file's progress. The Esc menu's
+  `12/30`. An empty file is EMPTY, and plays as a new game. With the CHOSIS option on, an empty file 2 is CHOSIS. The game starts in that level with the file's progress. The Esc menu's
   **Game**, **Cheats** opens the Cheats window, with every cheat off.
   Space boss 2 isn't on the list: it's a scene. On CHOSIS, Crystal cave goes on to the ending, as in the game.
 - **CHEATS**: the same, with the Esc menu's **Cheats** window open at the start.
