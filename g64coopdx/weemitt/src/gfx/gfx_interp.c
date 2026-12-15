@@ -1015,7 +1015,68 @@ void gfx_interp_record_rect(u32 key, u32 lkey, const float *r, const GfxRectView
 }
 
 /* A 3D sprite takes the nearest unused 3D sprite of the previous frame in the world. A sprite with the same image
-   is preferred, since the game changes the image of a spinning or animated sprite in every frame. */
+   is preferred, since the game changes the image of a spinning or animated sprite in every frame.
+
+   g64coopdx: first, sprites that barely moved pair with each other, the nearest pairs first, whatever their image.
+   Garibs that stand close together and spin out of step (garibs that the Forge added at different times) show, in
+   each frame, the image that a neighbor showed in the last one. With the image preferred, a garib took that neighbor
+   as its partner, and the blended frames drew the garibs swapping places. */
+#define SPRITE_STILL 6.0f /* world units: a sprite that moves less in a frame pairs first */
+#define MAX_STILL_PAIRS 16384
+
+typedef struct {
+    float d;
+    int q, p;
+} StillPair;
+
+static int still_cmp(const void *a, const void *b) {
+    const StillPair *x = a, *y = b;
+
+    if (x->d != y->d) {
+        return x->d < y->d ? -1 : 1;
+    }
+    /* Equal distances keep the order of drawing, so the result never depends on the sort. */
+    if (x->q != y->q) {
+        return x->q < y->q ? -1 : 1;
+    }
+    return x->p < y->p ? -1 : x->p > y->p;
+}
+
+static void match_still_sprites(const int *cand, int nc) {
+    static StillPair pairs[MAX_STILL_PAIRS];
+    int c = I.cur;
+    int n = 0;
+    int i;
+    int k;
+
+    for (i = 0; i < R->count[c] && n < MAX_STILL_PAIRS; i++) {
+        const RRec *q = &R->rec[c][i];
+
+        if (!q->is3d) {
+            continue;
+        }
+        for (k = 0; k < nc && n < MAX_STILL_PAIRS; k++) {
+            float d = dist3(R->rec[c ^ 1][cand[k]].world, q->world);
+
+            if (d < SPRITE_STILL) {
+                pairs[n].d = d, pairs[n].q = i, pairs[n].p = cand[k];
+                n++;
+            }
+        }
+    }
+    qsort(pairs, (size_t)n, sizeof(pairs[0]), still_cmp);
+    for (k = 0; k < n; k++) {
+        RRec *q = &R->rec[c][pairs[k].q];
+        RRec *p = &R->rec[c ^ 1][pairs[k].p];
+
+        if (q->match >= 0 || p->used) {
+            continue;
+        }
+        q->match = pairs[k].p;
+        p->used = 1;
+    }
+}
+
 static void match_sprites(void) {
     int c = I.cur;
     int i;
@@ -1028,6 +1089,7 @@ static void match_sprites(void) {
             cand[nc++] = j;
         }
     }
+    match_still_sprites(cand, nc);
     for (i = 0; i < R->count[c] && nc > 0; i++) {
         RRec *q = &R->rec[c][i];
         int best = -1;
@@ -1035,6 +1097,11 @@ static void match_sprites(void) {
         int k;
 
         if (!q->is3d) {
+            continue;
+        }
+        if (q->match >= 0) {
+            I.stats.rectsBlended++;
+            I.stats.rects++;
             continue;
         }
         for (k = 0; k < nc; k++) {
@@ -1059,6 +1126,17 @@ static void match_sprites(void) {
             I.stats.rectsBlended++;
         }
         I.stats.rects++;
+    }
+    /* GLOVER_INTERP_DEBUG: each 3D sprite whose partner lies more than 1 unit away, with the two images. */
+    for (i = 0; I.debug && i < R->count[c]; i++) {
+        const RRec *q = &R->rec[c][i];
+
+        if (q->is3d && q->match >= 0 && dist3(q->world, R->rec[c ^ 1][q->match].world) > 1.0f) {
+            const RRec *p = &R->rec[c ^ 1][q->match];
+
+            gfx_log("interp: sprite %d at %.0f %.0f %.0f takes %d at %.1f away, image %08x then %08x", i, q->world[0],
+                    q->world[1], q->world[2], q->match, dist3(q->world, p->world), p->lkey, q->lkey);
+        }
     }
 }
 

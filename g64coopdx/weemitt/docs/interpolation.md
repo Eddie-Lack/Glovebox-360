@@ -200,9 +200,14 @@ the viewport and the depth.
 - **Recording**: the centre of the rectangle and its depth are turned back into a world position (the inverse of
   the view-projection matrix). The distance to the camera is kept too. The view-projection matrix at that moment is
   the latest frame's, so the world position is exact.
-- **Matching**: a 3D sprite takes the nearest unused 3D sprite of the previous frame by world position, within 80
-  units. A sprite with another image counts 40 units farther, since the images of a spinning or animated sprite change
-  every frame. The screen position plays no part, so a fast camera turn does not stop a match.
+- **Matching**: first, sprites that moved less than 6 units pair with each other, whatever their image. The nearest
+  pairs go first. Then each sprite left takes the nearest unused 3D sprite of the previous frame by world position,
+  within 80 units. In this second step a sprite with another image counts 40 units farther. The screen position
+  plays no part, so a fast camera turn does not stop a match.
+- The first step is for garibs that stand close together and spin out of step, as the Forge's added garibs do.
+  Each frame, a garib shows the image that a neighbor showed in the frame before. With the image preferred, it took
+  that neighbor as its partner, and the garibs seemed to swap places in every frame. `tests/net/interp_test.c`
+  (`make test`) checks this without the game.
 - **Drawing**: the world position is the blend of the partner's and the latest one (the latest one when there is no
   partner). It is projected with the view-projection matrix of the drawn frame, which holds the blended camera. The
   rectangle keeps its size scaled by the ratio of the distances to the camera, and its clip depth is the new depth.
@@ -220,8 +225,8 @@ The recording pass runs the render mode commands `G_SETOTHERMODE_H`, `G_SETOTHER
   image is drawn once in each frame, and it moves only if the change is below 40 pixels.
 - A letter or icon that moves 3 pixels or more and is not part of a run of three aligned rectangles, or that moves
   more than 8 pixels away from its run's move. It follows the latest game frame.
-- A 3D sprite whose partner is wrong (two sprites that swap places within 40 units). The sprite then slides to
-  its neighbour's place over one game frame.
+- A 3D sprite whose partner is wrong: two sprites that move 6 units or more in a frame and pass within 40 units of
+  each other. The sprite then slides to its neighbour's place over one game frame.
 - A sprite is placed in the world at its centre. A sprite whose anchor is not at its centre grows about its centre
   instead of its anchor, by a fraction of a pixel.
 - Colours, fades, fog, lights and texture animation. A fade shows the latest value.
@@ -267,7 +272,7 @@ left are particles, morphing meshes and fades (see "Not interpolated").
 | `--headless N --interp-check` | print, for every game frame, the difference between the picture at `t` = 0 and the previous frame's picture, and between the two plain frames |
 | `GLOVER_INTERP_STATS=1` | log, for every game frame, the number of matrices, the ones with a partner, the ones that moved, the cuts and the rectangles |
 | `GLOVER_GFX_STATS=1` | also log the time of the recording pass |
-| `GLOVER_INTERP_DEBUG=1` | log each cut, each move-only pair and each record without a partner, with its numbers: the distance, the shortest turn and the turn the blend follows, the scale before and after, the position. With `=2` also the pairs that blend in full and turn more than 40 degrees |
+| `GLOVER_INTERP_DEBUG=1` | log each cut, each move-only pair and each record without a partner, with its numbers: the distance, the shortest turn and the turn the blend follows, the scale before and after, the position. With `=2` also the pairs that blend in full and turn more than 40 degrees. Also each 3D sprite whose partner lies more than 1 unit away, with the two images |
 | `GLOVER_INTERP_TRACK=KEY` | log, for each drawn frame, the world position and the screen position (in 320 by 240 pixels) of the matrix with this key (hexadecimal, from a log line), and of a point 10 units along the model's x axis (`tip`), which shows the turn. A drawn frame at `t` = 1 is not logged. A pair that blends has the previous frame's value at `t` = 0, so the line for `t` = 0 of the next game frame is the line for `t` = 1 |
 
 Example: `xvfb-run -a ./build/linux/weemitt --rom ROM --headless 120 --level 35 --input in.txt --interp-shot 100
