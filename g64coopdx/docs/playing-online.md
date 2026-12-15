@@ -42,6 +42,9 @@ camera. It's a test build: see "Limits" below.
 The start screen is a menu drawn with the game's own bars and letters. The bars (its rows) are down the left. The
 screen shows up to five bars. A page with more scrolls: the bars follow your choice as Up and Down move past the
 first or the last bar shown, and past the page's very first or last bar the choice goes round to the other end. A
+yellow arrow at the left of the bars, above the first or below the last, shows that the page has more bars that way.
+JOIN GAME's list of open games has the same arrows. The Esc menu's windows are no taller than the program's window.
+A window or list that holds more scrolls, and a yellow arrow at its right edge points where there is more. A
 panel at the right shows your player and other facts about the page. A level of the game plays behind each page, and
 its name is at the top right. The game's menu theme plays.
 

@@ -88,6 +88,7 @@ static struct {
     s32 panelCount;
     char tag[24]; /* the small tag at the top right: the name of the level behind the page */
     s32 showGlove; /* the menu's layout shows the glove and the ball */
+    s32 scrollUp, scrollDown; /* rows above and below the window (G64TitleScroll) */
 } page;
 
 /* The game draws text and pictures through one buffer of about 180 letters a frame (overlay_dl, font.c). The start
@@ -262,6 +263,12 @@ void G64TitlePage(const char *heading) {
     page.panelCount = 0;
     page.tag[0] = 0;
     page.showGlove = 0;
+    page.scrollUp = page.scrollDown = 0;
+}
+
+void G64TitleScroll(int up, int down) {
+    page.scrollUp = up != 0;
+    page.scrollDown = down != 0;
 }
 
 void G64TitleGlove(int on) {
@@ -604,6 +611,51 @@ static void prim(u32 rgb, s32 alpha) {
     gDPSetPrimColor(glistp++, 0, 0, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, alpha);
 }
 
+/* A triangle with its tip at (x, tip), w wide and h high, pointing up (dir -1) or down (dir 1): strips of a quarter
+   point. */
+static void triangle(f32 x, f32 tip, f32 w, f32 h, s32 dir) {
+    s32 q, rows = (s32)(h * 4.0f);
+    for (q = 0; q < rows; q++) {
+        f32 half = w * 0.5f * (q + 0.5f) / rows;
+        s32 y = (s32)(tip * 4.0f) + (dir < 0 ? q : -q - 1);
+        fill_quarters((s32)((x - half) * 4.0f), y, (s32)((x + half) * 4.0f), y + 1);
+    }
+}
+
+void G64ScrollArrows(float x, float upY, float downY, int up, int down, float w, float h, unsigned rgb, int alpha) {
+    if (!up && !down)
+        return;
+    gDPPipeSync(glistp++);
+    gDPSetCycleType(glistp++, G_CYC_1CYCLE);
+    gDPSetRenderMode(glistp++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
+    gDPSetCombineMode(glistp++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    /* A dark edge under each arrow, then the arrow: it shows on a light and on a dark background. */
+    prim(0x000000, alpha * 3 / 4);
+    if (up)
+        triangle(x, upY - 1.5f, w + 4.0f, h + 2.5f, -1);
+    if (down)
+        triangle(x, downY + 1.5f, w + 4.0f, h + 2.5f, 1);
+    prim(rgb, alpha);
+    if (up)
+        triangle(x, upY, w, h, -1);
+    if (down)
+        triangle(x, downY, w, h, 1);
+    gDPPipeSync(glistp++);
+}
+
+/* The arrows of a page that scrolls, at the left of the bars: the up arrow beside the first bar's top, the down arrow
+   beside the last bar's bottom. They pulse as the chosen row's text does. */
+#define SCROLL_X 8.0f
+#define SCROLL_W 9.0f
+#define SCROLL_H 6.0f
+static void scroll_arrows(void) {
+    f32 pulse = sinf(animFloat * 0.65) * 60.0f + 195.0f;
+    s32 last = page.count > 0 ? page.count - 1 : 0;
+    G64ScrollArrows(SCROLL_X, MENU_TOP - MENU_STEP / 2.0f + 4.0f,
+                    MENU_TOP + last * MENU_STEP + MENU_STEP / 2.0f - 6.0f, page.scrollUp, page.scrollDown, SCROLL_W,
+                    SCROLL_H, 0xFFFF60, pulse > 255.0f ? 255 : (s32)pulse);
+}
+
 /* The panels' and the tag's dark glass, drawn after the bars and before the text (object.c). */
 void G64TitlePanelsDraw(void) {
     s32 top[TITLE_PANELS], bottom[TITLE_PANELS], i, k;
@@ -643,6 +695,7 @@ void G64TitlePanelsDraw(void) {
         round_rect(TAG_RIGHT - w, TAG_TOP, TAG_RIGHT, TAG_TOP + TAG_H, 5.5f);
     }
     gDPPipeSync(glistp++);
+    scroll_arrows();
 }
 
 /* The panels' and the tag's text, for the game to draw over the glass. */

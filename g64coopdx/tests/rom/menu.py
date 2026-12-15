@@ -127,6 +127,13 @@ def walk(args, work, display, shots):
                 name = page.lower().replace(" ", "-")
                 ok &= check(snap(shots, one.proc.pid, display, "menu-" + name, 6.0 if page == "MAIN" else 1.0),
                             "a picture of %s" % page)
+        # SINGLEPLAYER's seven rows: an arrow below at first, and an arrow above once OPTIONS, the last row, shows.
+        # The arrows' line comes just before the page's.
+        text = one.text()
+        a = text.find("start screen scroll: up 0 down 1\nstart screen page: SINGLEPLAYER\n")
+        b = text.find("start screen page: OPTIONS\n", a) if a >= 0 else -1
+        ok &= check(a >= 0 and 0 <= text.find("start screen scroll: up 1 down 0\n", a, b) < b,
+                    "SINGLEPLAYER shows the arrow below, then the arrow above at its last row")
         # The last page's level is built after its heading shows.
         end = time.time() + 30
         while True:

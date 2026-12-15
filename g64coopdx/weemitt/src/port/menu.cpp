@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "backends/imgui_impl_opengl3.h"
 #include "backends/imgui_impl_sdl2.h"
 extern "C" {
@@ -122,6 +123,43 @@ static bool keys_held_back() {
     }
     heldCount = kept;
     return kept > 0;
+}
+
+/* g64coopdx: a window or a list that scrolls shows a small arrow at its top right while more lies above, and one at
+   its bottom right while more lies below. Call it in the window, the child, the combo's list or the list box, before
+   its End. */
+static void scroll_arrow(ImDrawList *dl, float x, float tip, float dir) {
+    float w = ImGui::GetFontSize() * 0.45f, h = ImGui::GetFontSize() * 0.4f;
+    ImVec2 a(x, tip), b(x - w, tip - dir * h), c(x + w, tip - dir * h);
+    dl->AddTriangleFilled(ImVec2(a.x, a.y + dir * 1.5f), ImVec2(b.x - 1.5f, b.y - dir * 1.0f),
+                          ImVec2(c.x + 1.5f, c.y - dir * 1.0f), IM_COL32(0, 0, 0, 200));
+    dl->AddTriangleFilled(a, b, c, IM_COL32(255, 255, 96, 255));
+}
+
+static void scroll_marks() {
+    float at = ImGui::GetScrollY(), max = ImGui::GetScrollMaxY();
+    if (max < 1.0f) {
+        return;
+    }
+    ImGuiWindow *w = ImGui::GetCurrentWindow();
+    ImRect r = w->InnerRect;
+    float x = r.Max.x - ImGui::GetFontSize() * 0.7f;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(w->Rect().Min, w->Rect().Max, false);
+    if (at > 0.5f) {
+        scroll_arrow(dl, x, r.Min.y + 3.0f, -1.0f);
+    }
+    if (at < max - 0.5f) {
+        scroll_arrow(dl, x, r.Max.y - 3.0f, 1.0f);
+    }
+    dl->PopClipRect();
+}
+
+/* g64coopdx: a window that sizes itself to its contents stays no taller than the picture below the menu's bar. Its
+   contents then scroll, and scroll_marks shows the arrows. */
+static void fit_next_window() {
+    float room = ImGui::GetIO().DisplaySize.y - ImGui::GetFrameHeight() - 4.0f;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, room > 120.0f ? room : 120.0f));
 }
 
 /* g64coopdx: the menu's windows came from a controller's menu: the pause menu's Settings or the start screen's bars
@@ -379,6 +417,7 @@ void image_options() {
                 ImGui::EndDisabled();
             }
         }
+        scroll_marks();
         ImGui::EndCombo();
     }
     if (ImGui::IsItemHovered()) {
@@ -410,6 +449,7 @@ void image_options() {
 }
 
 void graphics_window() {
+    fit_next_window();
     if (!ImGui::Begin("Graphics", &win.graphics, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -471,10 +511,12 @@ void graphics_window() {
     }
     ImGui::SeparatorText("Image");
     image_options();
+    scroll_marks();
     ImGui::End();
 }
 
 void audio_window() {
+    fit_next_window();
     if (!ImGui::Begin("Audio", &win.audio, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -521,6 +563,7 @@ void audio_window() {
                     port_set_menu_music(i + 1);
                 }
             }
+            scroll_marks();
             ImGui::EndCombo();
         }
     }
@@ -533,6 +576,7 @@ void audio_window() {
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("The game keeps running. Only the sound is silent while another window is active.");
     }
+    scroll_marks();
     ImGui::End();
 }
 
@@ -683,6 +727,7 @@ static bool controls_in_pause_menu() {
 }
 
 void controls_window() {
+    fit_next_window();
     if (!ImGui::Begin("Controls", &win.controls, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -757,10 +802,12 @@ void controls_window() {
         }
         ImGui::EndTabBar();
     }
+    scroll_marks();
     ImGui::End();
 }
 
 void enhancements_window() {
+    fit_next_window();
     if (!ImGui::Begin("Enhancements", &win.enhancements, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -818,6 +865,7 @@ void enhancements_window() {
         ImGui::SetTooltip("At start-up, skips the logo scene and the fly-through and goes to the title menu,\n"
                           "as a press of Start would. It acts on the next start. The Space demo has neither scene.");
     }
+    scroll_marks();
     ImGui::End();
 }
 
@@ -1287,6 +1335,7 @@ void studio_states_window() {
                 selected = i;
             }
         }
+        scroll_marks();
         ImGui::EndListBox();
     }
     if (selected < 0) {
@@ -1317,6 +1366,7 @@ void studio_states_window() {
                 routeSelected = i;
             }
         }
+        scroll_marks();
         ImGui::EndListBox();
     }
     ImGui::BeginDisabled(routeSelected < 0);
@@ -1338,6 +1388,7 @@ void studio_states_window() {
 
 
 void cheats_window() {
+    fit_next_window();
     if (!ImGui::Begin("Cheats", &win.cheats, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -1399,6 +1450,7 @@ void cheats_window() {
                           "The current level is left without saving. Your save slots are not used.\n"
                           "It works in a level and in the title menu, not in the Space demo.");
     }
+    scroll_marks();
     ImGui::End();
 }
 
@@ -1634,6 +1686,7 @@ void game_debug_section() {
 void developer_window() {
     /* The window grows with its content, up to the height of the display. Then it scrolls. */
     ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, ImGui::GetIO().DisplaySize.y - 50.0f));
+    fit_next_window();
     if (!ImGui::Begin("Developer", &win.developer, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -1803,6 +1856,7 @@ void developer_window() {
         ImGui::SetTooltip("How far from the glove the collision lines and the names reach, in game units.");
     }
     game_debug_section();
+    scroll_marks();
     ImGui::End();
 }
 
@@ -1835,6 +1889,7 @@ void log_window() {
     if (logAutoScroll) {
         ImGui::SetScrollHereY(1.0f);
     }
+    scroll_marks();
     ImGui::EndChild();
     ImGui::End();
 }
@@ -1844,6 +1899,7 @@ void log_window() {
 static int kickAsked = -1;
 
 static void players_window() {
+    fit_next_window();
     if (!ImGui::Begin("Players", &win.players, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -1897,6 +1953,7 @@ static void players_window() {
         }
         ImGui::PopID();
     }
+    scroll_marks();
     ImGui::End();
 }
 
@@ -1942,6 +1999,7 @@ static void cheat_mark(const char *what) {
    option's label and its unit come from the pack's script. A change reaches every level a few frames later. */
 static void mod_options_window() {
     const g64_pack_option *o = netplay_options();
+    fit_next_window();
     if (!ImGui::Begin("Mod options", &win.modOptions, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -1962,12 +2020,14 @@ static void mod_options_window() {
         }
         ImGui::PopID();
     }
+    scroll_marks();
     ImGui::End();
 }
 
 static void online_cheats_window() {
     const netplay_cheat_view *v = netplay_cheats();
     char text[48];
+    fit_next_window();
     if (!ImGui::Begin("Cheats##online", &win.onlineCheats, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
@@ -2016,6 +2076,7 @@ static void online_cheats_window() {
             cheat_mark(text);
             ImGui::PopID();
         }
+        scroll_marks();
         ImGui::EndCombo();
     }
     cheat_mark("player");
@@ -2039,6 +2100,7 @@ static void online_cheats_window() {
             snprintf(text, sizeof text, "level %d", i);
             cheat_mark(text);
         }
+        scroll_marks();
         ImGui::EndCombo();
     }
     cheat_mark("level");
@@ -2123,6 +2185,7 @@ static void online_cheats_window() {
         ImGui::EndTable();
     }
     ImGui::EndDisabled();
+    scroll_marks();
     ImGui::End();
 }
 
@@ -2146,6 +2209,7 @@ static void chat_window() {
     if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 20.0f) {
         ImGui::SetScrollHereY(1.0f);
     }
+    scroll_marks();
     ImGui::EndChild();
     ImGui::SetNextItemWidth(-60.0f);
     if (chatFocus) {
@@ -3096,6 +3160,7 @@ static void forge_panel() {
             }
             shownRow = v->paletteChoice;
             shownKind = v->paletteKind;
+            scroll_marks();
             ImGui::EndChild();
             if (pad) {
                 forge_dpad_pair(1);
@@ -3221,6 +3286,7 @@ static int name_filter(ImGuiInputTextCallbackData *data) {
 static void player_window() {
     static char name[17]; /* G64_NAME_MAX (session.h) and its end */
     static bool nameShown;
+    fit_next_window();
     if (!ImGui::Begin("Player", &win.player, ImGuiWindowFlags_AlwaysAutoResize)) {
         nameShown = false;
         ImGui::End();
@@ -3245,6 +3311,7 @@ static void player_window() {
             port_set_mouse_sensitivity(sens);
         }
     }
+    scroll_marks();
     ImGui::End();
 }
 #endif

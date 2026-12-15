@@ -2033,6 +2033,22 @@ static int build_once(launcher *L, int adjust) {
             break;
     }
     builtPage = L->page;
+    /* Rows above or below the window show as arrows at the bars' left. JOIN GAME scrolls its open games alone. */
+    {
+        int up = rowFirst > 0, down = rowAll > rowFirst + rowCount;
+        static int said = -1;
+        if (L->page == PAGE_JOIN) {
+            up = L->roomTop > 0;
+            down = L->roomTop + (rowCount > 2 ? rowCount - 2 : 0) < netplay_rooms_count();
+        }
+        G64TitleScroll(up, down);
+        /* A test: G64_LAUNCHER_LOG=1 prints the arrows when they or the page change. */
+        if (getenv("G64_LAUNCHER_LOG") && said != (up | down << 1 | L->page << 2)) {
+            said = up | down << 1 | L->page << 2;
+            printf("start screen scroll: up %d down %d\n", up, down);
+            fflush(stdout);
+        }
+    }
 
     /* The window stays inside the page. The row that selectWhat asks for comes into it when it's outside. */
     if (adjust) {
