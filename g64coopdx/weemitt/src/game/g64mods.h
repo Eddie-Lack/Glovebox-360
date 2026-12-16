@@ -46,6 +46,22 @@ s32 G64TintGarib(s32 k, u32 rgb);
 struct GameSprite;
 s32 G64ModsSpriteTint(struct GameSprite *sprite, u8 *envBlue);
 
+/* The ball's forms (game.ball_forms): a mask of the forms R's change may give, a bit for each of BALL_MODE_NORMAL
+   (rubber), BALL_MODE_BOWLING, BALL_MODE_BEARING and BALL_MODE_CRYSTAL (1 << form). G64_BALL_FORMS_ALL is the game's
+   own rule. A ball in a form that the mask leaves out is changed into the first form it allows (G64ModsFrame). The
+   Power Ball is in R's change while the game's cheat POWERBALL is on, as in the game. */
+#define G64_BALL_FORMS_ALL ((1 << 0) | (1 << 1) | (1 << 3) | (1 << 6))
+void G64SetBallForms(s32 mask);
+s32 G64BallForms(void);
+/* The pick-up that R's change gives the ball in the globals (ActivateCollectable's type: -1 for the rubber ball, 6 +
+   form for the others), from the game's own choice. */
+s32 G64ModsNextBall(s32 game);
+/* 0 when R's change can't give the ball in the globals another form: the glove then doesn't start its spin. */
+s32 G64ModsBallCanChange(void);
+/* game.power_ball: on turns the game's cheat POWERBALL on, without its flash and message, and keeps it on. Off turns it
+   off again when this turned it on. */
+void G64SetPowerBall(s32 on);
+
 /* The game's side: once a frame before the script runs (the clones' paths), after the players' proxies are updated
    (the clones' actors), in the world's drawing (the surface), and when the level's memory is freed. */
 void G64ModsFrame(void);
@@ -54,7 +70,8 @@ void G64ModsDrawSurface(void);
 void G64ModsFree(void);
 /* A clone's color, which DrawActor multiplies into the glove's (G64ActorTint), or 0 for an actor that isn't one. */
 u32 G64ModsTint(struct Actor *a);
-/* A number for the comparison between machines: the surface, the lock, the clones and the first-person view. 0 while
+/* A number for the comparison between machines: the surface, the lock, the clones, the first-person view and the
+   ball's forms. 0 while
    no script has used them. The paths and the clones' actors are in the game's memory, which the state hash covers already. */
 u32 G64ModsHash(void);
 

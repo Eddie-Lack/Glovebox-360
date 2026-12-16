@@ -362,6 +362,8 @@ int G64GaribTotal(void);
 int G64GaribState(int k, float *x, float *y, float *z);
 int G64TintGarib(int k, unsigned int rgb);
 void G64SetFirstPerson(int mode);
+void G64SetBallForms(int mask);
+void G64SetPowerBall(int on);
 
 /* A player's number from a script: 0 to 15. */
 static int player_arg(lua_State *L, int i) {
@@ -866,6 +868,22 @@ static int api_first_person(lua_State *L) {
     return 0;
 }
 
+/* game.ball_forms(mask): the forms R's change may give, a bit for each kind as game.ball_type numbers them: 1 rubber,
+   2 bowling, 8 bearing, 64 crystal. game.ball_forms() gives the game's own rule back. The other bits are left out. */
+static int api_ball_forms(lua_State *L) {
+    lua_Integer m = luaL_optinteger(L, 1, 0x4B);
+    luaL_argcheck(L, m >= 0 && m <= 0xFF, 1, "a mask of the ball's forms is 0 to 255");
+    G64SetBallForms((int)m);
+    return 0;
+}
+
+/* game.power_ball(on): with true, the game's cheat POWERBALL is on, without its flash and message. */
+static int api_power_ball(lua_State *L) {
+    luaL_checkany(L, 1);
+    G64SetPowerBall(lua_toboolean(L, 1));
+    return 0;
+}
+
 /* ---- Calls for extra game modes (docs/scripts.md, "Calls for extra game modes"; weemitt's g64rules.c) */
 
 void G64RulesSetLine(int k, int a, int b, unsigned int rgb);
@@ -1360,6 +1378,7 @@ static const luaL_Reg api[] = {{"frame", api_frame}, {"clock", api_clock}, {"clo
                                {"garib_count", api_garib_count}, {"garib", api_garib},
                                {"tint_garib", api_tint_garib},
                                {"first_person", api_first_person},
+                               {"ball_forms", api_ball_forms}, {"power_ball", api_power_ball},
                                {NULL, NULL}};
 
 /* ---- Calls for the extra game modes (docs/scripts.md, "Calls for the extra game modes"): Lava Waves, Hot Floor,
@@ -1796,6 +1815,11 @@ void G64LuaEvent(int kind, int player) {
     luaEvents[luaEventCount][0] = (unsigned char)kind;
     luaEvents[luaEventCount][1] = (unsigned char)player;
     luaEventCount++;
+}
+
+/* The session's value number key as this game has it now, or 0 (weemitt's g64nonstop.c reads the run's wins). */
+unsigned int G64LuaSessionValue(int key) {
+    return key >= 0 && key < SESSION_KEYS ? luaSession[key] : 0;
 }
 
 /* A session event, before a frame's step: the session's value number key is now value. The script hears of it in

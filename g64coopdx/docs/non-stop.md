@@ -126,7 +126,10 @@ players are in one level at a time, and one timer is right for all of them.
 - Each manifest has `start=8` and the key `nonstop=wayroom` or `nonstop=straight` (src/client/pack.c). A pack with
   `nonstop=` has no level of its own: the key and `level=` together are refused. The pack fuzzer checks the key.
 - The script (`script.lua`, the same in both) keeps the time and shows it with `game.board`, as `mm:ss.cc`.
-  A cheat in the session, also before the start, adds `CHEATS` after the time. The host counts the cheats it takes in the session's value 15.
+  A cheat in the session, also before the start, adds `CHEATS` after the time. The host counts the cheats it takes in
+  the session's value 15. Level select (a send to a level) doesn't count: the owner's choice. The other cheats do.
+- The script also shows the level wins after a world's end, and passes the pack's options for the ball to the game
+  (below).
 
 ### The super-wayroom is made on each machine
 
@@ -200,9 +203,12 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
   0, and the host ticks before this machine sends its input for the frame: with a deadline of 1 frame, the game
   never gets the player's input.
 - Online, the frames between the exit and the move stay. A white flash covers them on each machine, drawn over the
-  picture: full from the frame its game shows its player gone through the exit (`G64PlayerThroughExit`), while the
-  move waits, then gone over about 10 frames (`flash_frame` in netplay.c, the overlay in menu.cpp). It isn't part of
-  the game's state.
+  picture. It starts on the frame its game shows a player gone through the exit (`G64PlayerThroughExit`): every
+  player moves with the first one through. It stays while the move waits (`flash_frame` in netplay.c, the overlay in
+  menu.cpp). It isn't part of the game's state.
+- The flash fades in and out, and is a little less than full white: it rises by 70 a frame to 200 of 255 while a
+  player is gone through the exit or the move waits, then falls by 20 a frame (`g64_nonstop_flash_step` in
+  nonstop.c). The owner asked for both. With a gap of 2 frames it reaches 140 (INFERRED from the steps, which `make nonstop` checks).
 
 ### The music
 
@@ -238,6 +244,77 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
 - `game.clock()` gives it to a script, and `game.clock_stop()` the frame the timer stopped (docs/scripts.md). The
   script keeps the start and the stop in the session's values 0 and 1, and shows the time at 20 frames a second.
 
+### Level wins
+
+- The host counts them (`count_win` in instances.c), from the exits it takes. A level's win goes to the player of
+  the first exit at its end that the host takes: a level's end (`LEVEL_EXIT`), a boss's end (`WORLD_EXIT`) or a bonus
+  level's end (`BONUS_DONE_EXIT`), from a level of the worlds (10 to 41). The first exit moves every other player
+  along (`bring_along`), so their exits in the same level are no longer valid.
+- Not counted: the doors of the super-wayroom, a way back to the hub, quit, Level select (`CHEAT_EXIT`), and the parts
+  of Space's boss before the last (`SUB_LEVEL_EXIT`, levels 38 and 39). The last boss (40) ends with the game's own
+  world exit after its scene. Its win goes to the player whose exit the host takes first then: the game reports
+  each glove's exit in the order of its players (INFERRED from `g64Exits`; not measured with two players).
+- Each level counts once in a session: a level played again (its door stays open) gives no second win.
+- The counts are session values (docs/scripts.md, "Values that last from level to level"): values 2 to 5 hold a
+  byte for each player, value 6 the levels won, values 7 and 8 the last world's end and the host's clock then. They
+  travel in the move message, so they last through moves between instances and reach a player who joins late. Every
+  game's hash has them (`G64LuaHash`). No message changed, and nothing new is parsed.
+- After a boss's end the script shows them on the board's lines 2 to 8 for 200 frames (10 seconds): `LEVEL WINS`,
+  then a line for each player, most wins first: the rank, the name and the wins. A level that starts after that
+  shows nothing. With one player the board shows nothing.
+
+### The medal ceremony
+
+- From 10 frames after the timer's stop, for 200 frames, the game draws a pane in the middle of the picture
+  (`G64NonStopView` in g64nonstop.c, called from the view in netplay.c): the title `MEDALS`, then a line for each
+  medal: `GOLD`, `SILVER` or `BRONZE` in its color, the player's name and the wins. The bronze shows first, then the
+  silver 15 frames later, then the gold. The pane fades in and out over 6 frames. It waits behind the pause menu's
+  pane, which is the same one of the game's.
+- The ranks (`G64NonStopMedalsOf`): the most wins first, the lower number on a tie. Equal wins share a rank (1, 1,
+  3). A player with no win gets no medal. Players take part with a win or when in the level. With fewer than 2, no
+  ceremony.
+- The ceremony is drawn from the game's state (the session's values and the stop) and changes nothing in it.
+- Measured: the stop at frame 188 of the fountain's level, the ceremony from frame 198; the outro comes after it
+  ends (VERIFIED, `make nonstop`).
+
+### The ball's options
+
+The packs have five options (docs/scripts.md, "Options"). The options system shows a whole number for each, so each
+choice is its own 0 or 1, as other packs' on and off options are:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `POWER BALL` | 0 | 1 turns the game's cheat POWERBALL on for the run (`game.power_ball`) |
+| `RUBBER BALL` | 1 | 0 leaves the rubber ball out |
+| `BOWLING BALL` | 1 | 0 leaves the bowling ball out |
+| `BALL BEARING` | 1 | 0 leaves the ball bearing out |
+| `CRYSTAL BALL` | 1 | 0 leaves the crystal ball out |
+
+- The script passes the forms to the game every frame (`game.ball_forms`). The game's side is in g64mods.c
+  (`G64SetBallForms`, `G64ModsNextBall`, `G64ModsBallCanChange`, `force_form`).
+- R's change gives the next allowed form in R's order: rubber, bowling, bearing, crystal, power. The hook is in
+  `HandTransformBall` (ball.c), which Glover's spin and the ball-steering mode both use. The glove doesn't start its
+  spin when no other form is allowed (hand.c, ballworld.c). The Archipelago mode's own rule comes first.
+- Forcing: a ball in a form that is left out becomes the first allowed form, the Power Ball first, then rubber,
+  bowling, bearing, crystal. So `RUBBER BALL` at 0 forces another form from the level's start. With no form allowed
+  and no Power Ball, the ball is the rubber ball and R does nothing. A ball that is changing, lost, bursting, with a
+  dead glove, or with a spell that stops R's change waits. The beach ball and the snowball stay as the game makes
+  them.
+- The forms wait for the level's opening and every player's glove (`G64PlayersReady`), as a player's own cheat does.
+  The other players' balls are made then, as copies of the first player's. In Space's first boss level that is about
+  350 frames after the arrival. The forms are left alone where the ball isn't played: the hub's scenes, the Carnival
+  bonus and the Space boss's turret (as `InPlay` in ballworld.c).
+- The Power Ball is the game's own cheat (bit 4 of `cheatActivated`), turned on without its flash and message
+  (`G64CheatQuiet` in g64cheats.c). The game's `ActivateCheat` flashes the screen white: the quiet switch puts the
+  fade and its color back as they were. It changes every ball into the Power Ball, and R's change has it after the
+  crystal ball, as in the game. A player who comes later gets it (`G64CheatArrive`). The host never takes it, so the
+  run isn't marked. The game may refuse it at some moments (`CheatAllowed`): the game asks again each frame.
+- With `RUBBER BALL` at 1, a ball that becomes a rubber ball again stays one, as with the game's cheat.
+- The options reach a level a few frames after its start (docs/scripts.md). The forms and the cheat follow then,
+  during the level's opening.
+- The state (the mask and the cheat's switch) is in `G64ModsHash` only when it isn't the game's own: other packs'
+  hashes stay as they were.
+
 ### Online and the hash
 
 - Players move together in a session with a script, so the players are in one level at a time, and one timer is
@@ -248,9 +325,15 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
 ## Tests
 
 - `make nonstop` (tests/rom/nonstop.c), on Linux and under Wine, with the same output and 0 hash mismatches: the
-  super-wayroom from the ROM and its banks; a run through Atlantis with the timer; the doors; a bonus level; `NEXT
-  WORLD`; Space's last boss to the bridge in both packs; the walk and the bridge; the fountain's crystals, the timer's
-  stop, the ending and the final time.
+  super-wayroom from the ROM and its banks; a run through Atlantis with the timer; Level select that leaves the time
+  unmarked and the health cheat that marks it; the level wins on both machines, the board after the boss, a level
+  played again that doesn't count again, and a third player who joins late with the counts; the doors; a bonus
+  level; `NEXT WORLD`; Space's last boss to the bridge in both packs; the walk and the bridge; the fountain's
+  crystals, the timer's stop, the medal ceremony, the ending and the final time; the ball's options (a form forced,
+  R's change limited, the Power Ball for both players without a mark, the game's rule back; the crystal ball alone
+  with three players, a level change and a player who joins late; the Power Ball through Space's boss, with no
+  flash); the medal ceremony drawn as the window draws it, on a copy of the state, with no change to the memory's
+  hash and no string dropped; the medals' ranks, ties and one player alone; the flash's steps.
 - `make fuzz-nonstop` and the `nonstop=` key in `make fuzz-pack`.
 - Pictures of each part, the walk, the bridge and the fountain come from a window run under Xvfb with two players
   (not committed: they hold the game's pictures).
@@ -260,3 +343,7 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
 - The final time during the credits is checked in the game's state, not in a picture of the credits (UNKNOWN whether
   the board draws over the credits screen; a window run to the end settles it).
 - Online the flash covers the gap; the gap itself stays (the deadline and the delay, 5 frames or more).
+- The ceremony's draw is run in the test, and the board's lines are checked, but neither is checked in a picture
+  (UNKNOWN how they look; a window run to the fountain with two players settles it).
+- The last boss's win goes to whoever's exit the host takes first after its scene, not to who beat it (UNKNOWN who
+  that is with two players; a run of level 40 with two players settles it).

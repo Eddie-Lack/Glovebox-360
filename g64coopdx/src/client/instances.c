@@ -28,8 +28,12 @@ void G64SetStartRecord(int world, const G64Save *save);
 void G64ApplyProgress(const G64Save *save);
 void port_game_start_level(int level);
 
-/* enum ExitType and enum Level (weemitt/include/enums.h): the exits that lead to the hub, and its last level. */
-enum { WORLD_EXIT = 3, ATLANTIS_EXIT = 6, SPACE_EXIT = 11, HUB_EXIT = 13, HUB8 = 7, CAVE = 8 };
+/* enum ExitType and enum Level (weemitt/include/enums.h): the exits that end a level or lead to the hub, and the
+   hub's last level. */
+enum {
+    LEVEL_EXIT = 1, WORLD_EXIT = 3, BONUS_DONE_EXIT = 5, ATLANTIS_EXIT = 6, SPACE_EXIT = 11, HUB_EXIT = 13,
+    HUB8 = 7, CAVE = 8
+};
 /* weemitt's G64_CHEAT_EXIT (g64cheats.h): the exit of a player whom a cheat sends to a level. */
 #define CHEAT_EXIT 100
 /* The game's cheat OPEN PORTALS: with it the hub is at its last stage. */
@@ -841,6 +845,28 @@ static void take_exit(g64_ihost *h, const pending_exit *e) {
     }
 }
 
+/* Non-stop: the player of an exit at a level's end wins the level, once a session (G64_NONSTOP_WINS_KEY). The host
+   takes the exits of a frame in their order, and the first one moves every other player along (bring_along): their
+   own exits are no longer valid. */
+static void count_win(g64_ihost *h, const pending_exit *e) {
+    int p = e->r.player, from = h->inst[e->slot].start.level, shift = 8 * (p % 4);
+    uint32_t *wins;
+    if (!nonstopRule || !packScriptSize || p < 0 || p >= 16 ||
+        (e->r.type != LEVEL_EXIT && e->r.type != WORLD_EXIT && e->r.type != BONUS_DONE_EXIT) ||
+        from < G64_NONSTOP_FIRST_LEVEL || from > G64_NONSTOP_LAST_LEVEL)
+        return;
+    if ((h->values[G64_NONSTOP_WON_KEY] >> (from - G64_NONSTOP_FIRST_LEVEL)) & 1)
+        return;
+    h->values[G64_NONSTOP_WON_KEY] |= 1u << (from - G64_NONSTOP_FIRST_LEVEL);
+    wins = &h->values[G64_NONSTOP_WINS_KEY + p / 4];
+    if (((*wins >> shift) & 0xFF) < 0xFF)
+        *wins += 1u << shift;
+    if (e->r.type == WORLD_EXIT) {
+        h->values[G64_NONSTOP_WORLD_KEY] = (uint32_t)g64_level_world(from);
+        h->values[G64_NONSTOP_WORLD_CLOCK_KEY] = h->clock + 1;
+    }
+}
+
 /* In a game with a pack's script (a mod), the players stay together: an exit that one player takes moves every other
    player too, from wherever they are. A player who is in the level the exit leads to already stays. */
 static void bring_along(g64_ihost *h, const pending_exit *e) {
@@ -963,6 +989,8 @@ void g64_ihost_tick(g64_ihost *h) {
             merge_progress(h, &h->exits[i].r.save);
     for (i = 0; i < h->exit_count; i++) {
         int moved = valid_exit(h, &h->exits[i]);
+        if (moved)
+            count_win(h, &h->exits[i]);
         take_exit(h, &h->exits[i]);
         if (moved && packScriptSize > 0)
             bring_along(h, &h->exits[i]);
@@ -1149,7 +1177,8 @@ static unsigned send_players(const g64_ihost *h, int i, const g64_cheat_msg *m, 
     return players;
 }
 
-/* A cheat the host took: the count that a pack's script reads (G64_SCRIPT_CHEATS_KEY). Only with a script. */
+/* A cheat the host took: the count that a pack's script reads (G64_SCRIPT_CHEATS_KEY). Only with a script. Level
+   select (G64_CHEAT_SEND) doesn't count. */
 static void count_cheat(g64_ihost *h) {
     if (packScriptSize)
         h->values[G64_SCRIPT_CHEATS_KEY]++;
@@ -1193,7 +1222,6 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
         /* One event for each game: its players who are to go. A player who is in the level already stays. */
         for (i = 0; i < G64_MAX_INSTANCES; i++)
             queue_cheat(&h->inst[i], from, G64_CHEAT_SEND, send_players(h, i, m, level, world), level, world);
-        count_cheat(h);
         return 0;
     }
     case G64_CHEAT_SET:

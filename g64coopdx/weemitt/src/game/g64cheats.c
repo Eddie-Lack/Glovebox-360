@@ -241,6 +241,24 @@ void G64CheatSet(s32 num, s32 on, u32 players) {
     }
 }
 
+extern Actor fadeOverlay;
+void SetFadeColour(u8 r, u8 g, u8 b);
+
+void G64CheatQuiet(s32 num, s32 on) {
+    s16 fade = gameInfo.fade;
+    s8 step = gameInfo.fadeStep;
+    u8 *c = fadeOverlay.inst->obj->mesh->colours;
+    u8 r = c[0], g = c[1], b = c[2];
+    if (num < 0 || num >= G64_CHEATS || num == ALL_OFF)
+        return;
+    /* The game's ActivateCheat flashes the screen white. The fade as it was comes back: a level's own fade goes on. */
+    if (set(num, on, 0xFFFFu)) {
+        SetFadeColour(r, g, b);
+        gameInfo.fade = fade;
+        gameInfo.fadeStep = step;
+    }
+}
+
 void G64CheatHealth(u32 players) {
     s32 p;
     for (p = 0; p < G64_MAX_PLAYERS; p++)

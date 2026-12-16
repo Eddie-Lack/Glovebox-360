@@ -55,6 +55,7 @@ During a game you host: the Esc menu, `Mod options`
 | Hunter, Horror | `HUNTER WAITS` 5 s |
 | Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `POWER-UPS` 1 (0 is off) |
 | Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `FOULS` 1 (0 is off) |
+| Non-stop | `POWER BALL` 0 (1 is on), `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` 1 each (0 is off) |
 
 Best Friends and Hot Potato show the seconds left as a number over the ball
 
@@ -470,9 +471,9 @@ The whole game in one run, against the clock
 - A walk runs past the parts' doorways, then over a bridge into the crystal cave
 - The doors open as in the game. Bonus doors are there too, but you don't need them
 - The timer starts when you enter Atlantis 1. It's on the screen all the time
-- Use a cheat, even before the start, and `CHEATS` shows after your time. Level select and Checkpoint count too
+- Use a cheat, even before the start, and `CHEATS` shows after your time. Checkpoint counts too. Level select doesn't
 - A level's end takes you straight to the next level's start. No loading screen, no wait. The music crossfades
-- Online, a short white flash covers the jump
+- Online, a short white flash fades in and out over the jump
 
 | `AFTER A BOSS` | Where a boss's end takes you |
 | --- | --- |
@@ -483,6 +484,25 @@ After Space's last boss you land on the bridge
 
 - Walk up to the fountain. Glover gives back every crystal, one after another
 - The timer stops the moment the last one starts. The game's ending and credits follow, with your time
+
+### Level wins and medals
+
+- The first one through a level's exit wins that level. Bosses and bonus levels count too, each level once
+- After each world's boss the board shows everyone's level wins for a few seconds
+- At the end: gold, silver and bronze for the most level wins. A tie shares the medal
+- Alone, you get neither
+
+### The ball
+
+| Option | What it does |
+| --- | --- |
+| `POWER BALL` | `1` gives everyone the Power Ball, the game's cheat ball, for the whole run. R gets to it after the Crystal Ball. Your time isn't marked |
+| `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` | `0` takes that form out of R's change. If your ball is in it, it changes to the first form that's left |
+
+- Rubber only: set the other three to `0`
+- Always the Bowling Ball: set `RUBBER BALL`, `BALL BEARING` and `CRYSTAL BALL` to `0`
+- All four at `0`: the Rubber Ball, and R does nothing
+- Your ball changes once a level's opening is over
 
 ---
 

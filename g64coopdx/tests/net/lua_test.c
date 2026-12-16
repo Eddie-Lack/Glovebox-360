@@ -116,6 +116,7 @@ static int dying, killed, toStart, exitLock, surfaceKind = -1, cloneAt[64][2];
 static float surfaceY;
 static unsigned garibTint[4] = {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF};
 static int firstPerson = -1;
+static int ballForms = -1, powerBall = -1;
 int G64KillPlayer(int p) {
     if (p != 0 || dying) {
         return 0;
@@ -221,6 +222,12 @@ int G64ChaosOnGround(int p) {
 }
 void G64SetFirstPerson(int mode) {
     firstPerson = mode;
+}
+void G64SetBallForms(int mask) {
+    ballForms = mask;
+}
+void G64SetPowerBall(int on) {
+    powerBall = on;
 }
 int G64TintGarib(int k, unsigned rgb) {
     if (k < 0 || k >= 4) {
@@ -938,21 +945,23 @@ int main(void) {
             "for k = 0, 4 do local gx, gy, gz, here = game.garib(k); add(gx); add(here) end\n"
             "add(game.tint_garib(1, 0xC040FF)); add(game.tint_garib(9, 0))\n"
             "game.first_person('steady')\n"
+            "game.ball_forms(66); game.power_ball(true)\n"
             "game.log(s)\n"
             "game.log((pcall(game.first_person, 'x') or pcall(game.first_person) or pcall(game.kill, 16) or pcall(game.set_surface, 'mud', 0) or pcall(game.set_surface, 'water') or\n"
             "          pcall(game.set_surface, 'water', 1e6) or pcall(game.clone, 64, 0, 10) or\n"
             "          pcall(game.clone, 0, 0, 0) or pcall(game.clone, 0, 0, 600) or pcall(game.clone, 0, 16, 10) or\n"
             "          pcall(game.clone_pos, -1) or pcall(game.garib, -1) or pcall(game.garib, 10000) or\n"
             "          pcall(game.tint_garib, 0, 0x1000000) or pcall(game.tint_garib, 0, -1) or\n"
-            "          pcall(game.lock_exit)) and 'ALLOWED' or 'refused')\n";
+            "          pcall(game.lock_exit) or pcall(game.ball_forms, 256) or pcall(game.ball_forms, -1) or\n"
+            "          pcall(game.power_ball)) and 'ALLOWED' or 'refused')\n";
         printf("calls for game modes\n");
         frames = 0;
         G64LuaLoad(script, (unsigned int)strlen(script));
         printf("    killed %d, to start %d, exit lock %d, surface %d at %.1f, clone 4: player %d after %d, "
-               "clone 63: %d, garib 1's color %06X, first person %d\n",
+               "clone 63: %d, garib 1's color %06X, first person %d, ball forms %d, power ball %d\n",
                killed, toStart, exitLock, surfaceKind, surfaceY, cloneAt[4][0] - 1, cloneAt[4][1], cloneAt[63][0],
-               garibTint[1], firstPerson);
-        if (!G64LuaActive() || firstPerson != 2 || killed != 1 || toStart != 0 || exitLock != 1 || surfaceKind != 2 ||
+               garibTint[1], firstPerson, ballForms, powerBall);
+        if (!G64LuaActive() || firstPerson != 2 || ballForms != 66 || powerBall != 1 || killed != 1 || toStart != 0 || exitLock != 1 || surfaceKind != 2 ||
             surfaceY != -250.5f || cloneAt[4][0] != 1 || cloneAt[4][1] != 30 || cloneAt[63][0] != 0 ||
             garibTint[1] != 0xC040FF) {
             printf("FAIL calls for game modes\n");

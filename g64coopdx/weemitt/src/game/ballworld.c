@@ -27,6 +27,7 @@ PORT_C_BEGIN
 #include "puzzle.h"
 #include "maths.h"
 #include "ballworld.h"
+#include "g64mods.h"
 
 /* The PC port can run the logic more often than the N64's 20 times a second (weemitt's docs/delta-time.md). Its
  * decisions and counters run only in the update that ends an original frame (a tick), and its motion is scaled by
@@ -142,7 +143,7 @@ static void Transform(void) {
             HandTransformBall();
         }
     } else if (p->button[BUTTON_SHOULDER_RIGHT] && !(cheatActivated & 0x80) && !ballControl.cancerTimer
-               && ballControl.snow <= 0.9) {
+               && ballControl.snow <= 0.9 && G64ModsBallCanChange()) {
         ballControl.transformState = 30;
         bw.transformDelay = TRANSFORM_DELAY;
         PlaySpellSample();

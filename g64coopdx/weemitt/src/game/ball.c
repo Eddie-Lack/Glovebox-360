@@ -22,6 +22,7 @@ PORT_C_BEGIN
 #include "delta.h"
 #include "ballworld.h"
 #include "g64players.h"
+#include "g64mods.h"
 
 extern f32 levelHandScale;
 extern u8 ActiveController;
@@ -1301,8 +1302,9 @@ void ChangeBallInto(s32 type) {
 void HandTransformBall(void) {
     PlaySample(176, &ball.pos, 100, 128);
     ballControl.snow = 0.0f;
-    /* g64coopdx: the Archipelago mode may skip forms not held (g64ap.c). */
-    ActivateCollectable(G64ApNextBall(ballControl.type), -1);
+    /* g64coopdx: the Archipelago mode may skip forms not held (g64ap.c), and a game mode may leave forms out
+       (g64mods.c, game.ball_forms). */
+    ActivateCollectable(G64ModsNextBall(G64ApNextBall(ballControl.type)), -1);
     ball.spinAxis = *(Vec3 *)&vertQ;
     ballControl.transformState = -20;
     ball.spinSpeed = 2.0f;

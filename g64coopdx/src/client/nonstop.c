@@ -625,3 +625,10 @@ const char *g64_nonstop_level(const uint8_t *rom, size_t romSize, g64_bank_has_f
         world_props(rom, romSize, has, user, world, &parts);
     return g64_nonstop_build(&parts, out, outSize);
 }
+
+int g64_nonstop_flash_step(int alpha, int cover) {
+    if (cover)
+        return alpha + G64_NONSTOP_FLASH_IN < G64_NONSTOP_FLASH_PEAK ? alpha + G64_NONSTOP_FLASH_IN
+                                                                     : G64_NONSTOP_FLASH_PEAK;
+    return alpha > G64_NONSTOP_FLASH_OUT ? alpha - G64_NONSTOP_FLASH_OUT : 0;
+}

@@ -22,6 +22,9 @@ PORT_C_BEGIN
 #include "g64mods.h"
 #include "g64hunter.h"
 #include "g64hoops.h"
+#include "ball.h"
+#include "g64ap.h"
+#include "g64cheats.h"
 
 extern s32 frameCount;
 extern u8 gamePaused;
@@ -244,12 +247,127 @@ static void forget_path(s32 p) {
             cloneFrom[k] = 0;
 }
 
+/* ---- The ball's forms */
+
+extern s32 cheatActivated;
+#define POWERBALL_CHEAT 4
+
+static s32 ballForms = G64_BALL_FORMS_ALL;
+/* 1 while game.power_ball keeps the cheat POWERBALL on. */
+static s32 powerBall;
+
+void G64SetBallForms(s32 mask) {
+    ballForms = mask & G64_BALL_FORMS_ALL;
+}
+
+s32 G64BallForms(void) {
+    return ballForms;
+}
+
+void G64SetPowerBall(s32 on) {
+    on = on != 0;
+    if (on == powerBall)
+        return;
+    /* The game may refuse the cheat now (CheatAllowed): G64ModsFrame asks again on the next frames. */
+    powerBall = on;
+    if (!on && (cheatActivated & (1 << POWERBALL_CHEAT)))
+        G64CheatQuiet(POWERBALL_CHEAT, 0);
+}
+
+/* R's order of the forms: Rubber, Bowling, Bearing, Crystal, then Power. */
+static const s8 formOrder[5] = {BALL_MODE_NORMAL, BALL_MODE_BOWLING, BALL_MODE_BEARING, BALL_MODE_CRYSTAL,
+                                BALL_MODE_POWER};
+
+/* 1 when the rule lets the ball be in form f now. The Power Ball follows the cheat; with no form allowed at all,
+   the rubber ball is. */
+static s32 allowed(s32 f) {
+    s32 power = (cheatActivated & (1 << POWERBALL_CHEAT)) != 0;
+    if (f == BALL_MODE_POWER)
+        return power;
+    if ((ballForms & G64_BALL_FORMS_ALL) == 0 && !power)
+        return f == BALL_MODE_NORMAL;
+    return f >= 0 && f < 7 && ((ballForms >> f) & 1);
+}
+
+static s32 pickup_of(s32 f) {
+    return f == BALL_MODE_NORMAL ? -1 : f + 6;
+}
+
+/* The form R's change gives after form f: the next one in R's order that is allowed, or f itself. */
+static s32 next_form(s32 f) {
+    s32 i, at = -1;
+    for (i = 0; i < 5; i++)
+        if (formOrder[i] == f)
+            at = i;
+    for (i = 1; i <= 5; i++) {
+        s32 g = formOrder[(at + i + 5) % 5];
+        if (g != f && allowed(g))
+            return g;
+    }
+    return f;
+}
+
+s32 G64ModsNextBall(s32 game) {
+    /* The Archipelago mode's own rule comes first. */
+    if (ballForms == G64_BALL_FORMS_ALL || G64ApOn())
+        return game;
+    return pickup_of(next_form(ballControl.type));
+}
+
+s32 G64ModsBallCanChange(void) {
+    if (ballForms == G64_BALL_FORMS_ALL || G64ApOn())
+        return 1;
+    return next_form(ballControl.type) != ballControl.type;
+}
+
+/* The ball in the globals: a form the rule leaves out becomes the first one it allows, the Power Ball first. The
+   beach ball and the snowball are the game's own: they stay. A ball that is changing, lost, or held by a spell or
+   a cheat that stops R's change waits. */
+static void force_form(void) {
+    s32 f = ballControl.type, i, want = -1;
+    if (f == BALL_MODE_BEACH || f == BALL_MODE_SNOW || allowed(f) || ballControl.transformState ||
+        ballControl.cancerTimer || ballControl.snow > 0.0f || ballControl.loseTimer || ballControl.state == BALL_BURST ||
+        handControl.deathTimer || (cheatActivated & 0x80))
+        return;
+    if (allowed(BALL_MODE_POWER))
+        want = BALL_MODE_POWER;
+    for (i = 0; i < 4 && want < 0; i++)
+        if (allowed(formOrder[i]))
+            want = formOrder[i];
+    if (want >= 0 && want != f)
+        ActivateCollectable(pickup_of(want), -1);
+}
+
+/* Once a frame: the cheat that game.power_ball keeps on, and the forms of every player's ball. */
+static void ball_rule(void) {
+    s32 i;
+    if (powerBall && !(cheatActivated & (1 << POWERBALL_CHEAT)))
+        G64CheatQuiet(POWERBALL_CHEAT, 1);
+    /* The forms wait for the level's opening and the other players' gloves (G64PlayersReady): those balls are made
+       then, as copies of the first player's. They are left alone in the levels where the ball is not played: the
+       hub's scenes, the Carnival bonus (a cannon) and the Space boss's last part (a turret), as in ballworld.c's
+       InPlay. */
+    if (ballForms == G64_BALL_FORMS_ALL || !G64PlayersReady() || gameInfo.level >= PRESENT ||
+        gameInfo.level == CARNIVALBONUS || gameInfo.level == SPACEBOSS3)
+        return;
+    for (i = 0; i < g64Players && i < G64_MAX_PLAYERS; i++) {
+        if (i == 0) {
+            force_form();
+        } else if (G64HazardBegin(i)) {
+            force_form();
+            G64HazardEnd(i);
+        }
+    }
+}
+
 /* Once a frame, before the script runs: the gloves of the players whose path is kept go into their paths. A player
    who has no glove here starts a new path when they come back. Nothing is kept while the game is paused. */
 void G64ModsFrame(void) {
     s32 p;
     /* The hunters step first (g64hunter.c). */
     G64HunterFrame();
+    if ((powerBall || ballForms != G64_BALL_FORMS_ALL) && !gamePaused && GameBeingPlayed())
+        ball_rule();
     if (recording == 0 || gamePaused || !GameBeingPlayed())
         return;
     for (p = 0; p < G64_MAX_PLAYERS; p++) {
@@ -513,7 +631,8 @@ u32 G64ModsHash(void) {
     u32 hunter = G64HunterHash();
     /* The basketball mode's part (g64hoops.c): 0 while no script used it. */
     u32 hoops = G64HoopsHash();
-    s32 used = surfaceKind != 0 || exitLocked || recording != 0 || firstPerson != 0 || hunter != 0 || hoops != 0;
+    s32 used = surfaceKind != 0 || exitLocked || recording != 0 || firstPerson != 0 || hunter != 0 || hoops != 0 ||
+               ballForms != G64_BALL_FORMS_ALL || powerBall;
     if (!used)
         return 0;
     memcpy(&y, &surfaceY, sizeof y);
@@ -536,6 +655,9 @@ u32 G64ModsHash(void) {
         MIX(hunter);
     if (hoops)
         MIX(hoops);
+    /* The ball's forms, only when set, as the first-person view. */
+    if (ballForms != G64_BALL_FORMS_ALL || powerBall)
+        MIX(0x42460000u | (u32)ballForms | ((u32)powerBall << 8));
 #undef MIX
     return h ? h : 1;
 }

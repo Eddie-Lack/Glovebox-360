@@ -12,6 +12,7 @@ PORT_C_BEGIN
 #include "maths.h"
 #include "g64players.h"
 #include "delta.h"
+#include "overlay.h"
 #include "g64nonstop.h"
 
 extern s16 currentSaveSlot;
@@ -357,6 +358,132 @@ void G64NonStopTestState(s32 out[5]) {
     out[2] = handControl.noControlTimer;
     out[3] = saveSlot[currentSaveSlot].hubLevel;
     out[4] = saveSlot[currentSaveSlot].hubTarget;
+}
+
+/* ---- The medal ceremony */
+
+extern Overlay tipOverlay2;
+struct Text *NEW_TEXT(s16 x, s16 y, u8 r, u8 g, u8 b, u8 a, f32 sx, f32 sy, u8 oneShot, char *str, u8 centre);
+void SetFont(u8 type);
+void AddOverlay(Overlay *overlay);
+int G64FontDraws(char c, s32 font);
+s32 G64PlayerInLevel(s32 player);
+unsigned int G64LuaSessionValue(int key);
+
+/* The session's values of the run (src/client/imsg.h and the packs' script.lua): the timer's stop, plus 1, and the
+   first of the four values of the wins. */
+#define STOP_KEY 1
+#define WINS_KEY 2
+/* Frames between two medals' arrival. */
+#define MEDAL_STEP 15
+
+s32 G64NonStopMedalsOf(const u32 wins[4], u32 present, s32 player[16], s32 count[16], s32 medal[16]) {
+    s32 p, q, n = 0, taking = 0, w[16], order[16], rank;
+    for (p = 0; p < 16; p++) {
+        w[p] = (s32)((wins[p / 4] >> (8 * (p % 4))) & 0xFF);
+        if (w[p] > 0 || ((present >> p) & 1))
+            order[taking++] = p;
+    }
+    if (taking < 2)
+        return 0;
+    /* The most wins first; on a tie the lower number. An insertion sort: 16 at most. */
+    for (p = 1; p < taking; p++)
+        for (q = p; q > 0 && w[order[q]] > w[order[q - 1]]; q--) {
+            s32 t = order[q];
+            order[q] = order[q - 1];
+            order[q - 1] = t;
+        }
+    for (p = 0; p < taking; p++) {
+        for (rank = 1, q = 0; q < taking; q++)
+            rank += w[order[q]] > w[order[p]];
+        if (rank > 3 || w[order[p]] == 0)
+            break;
+        player[n] = order[p];
+        count[n] = w[order[p]];
+        medal[n] = rank;
+        n++;
+    }
+    return n;
+}
+
+s32 G64NonStopCeremonyTime(void) {
+    u32 stop, v;
+    s32 t;
+    if (mode == G64_NONSTOP_OFF)
+        return -1;
+    if (!G64NonStopStopClock(&stop)) {
+        /* In a level after the super-wayroom: the stop that the script keeps in the session's value 1. */
+        v = G64LuaSessionValue(STOP_KEY);
+        if (v == 0)
+            return -1;
+        stop = v - 1;
+    }
+    t = (s32)(G64NonStopClock() - stop) - G64_NONSTOP_CEREMONY_FROM;
+    return t >= 0 && t < G64_NONSTOP_CEREMONY_FRAMES ? t : -1;
+}
+
+s32 G64NonStopMedals(s32 player[16], s32 count[16], s32 medal[16]) {
+    u32 wins[4], present = 0;
+    s32 k;
+    if (G64NonStopCeremonyTime() < 0)
+        return 0;
+    for (k = 0; k < 4; k++)
+        wins[k] = G64LuaSessionValue(WINS_KEY + k);
+    for (k = 0; k < 16; k++)
+        if (G64PlayerInLevel(k))
+            present |= 1u << k;
+    return G64NonStopMedalsOf(wins, present, player, count, medal);
+}
+
+/* A text with the characters the font draws, in capitals; any other becomes a space. */
+static char *font_text(char *out, s32 size, const char *text, s32 font) {
+    s32 n = 0;
+    for (; text != NULL && *text != 0 && n < size - 1; text++) {
+        char c = *text >= 'a' && *text <= 'z' ? *text - 'a' + 'A' : *text;
+        out[n++] = G64FontDraws(c, font) ? c : ' ';
+    }
+    out[n] = 0;
+    return out;
+}
+
+void G64NonStopView(const char *const *names) {
+    static const char *const medalName[4] = {"", "GOLD", "SILVER", "BRONZE"};
+    static const u8 medalColor[4][3] = {{0, 0, 0}, {255, 208, 40}, {200, 212, 230}, {214, 128, 64}};
+    s32 player[16], count[16], medal[16], n = G64NonStopMedals(player, count, medal), t = G64NonStopCeremonyTime();
+    s32 i, top, alpha;
+    char text[16];
+    if (n == 0 || t < 0)
+        return;
+    if (n > 5)
+        n = 5;
+    /* In 6 frames, and out in the last 6. */
+    alpha = t < 6 ? 42 * (t + 1) : G64_NONSTOP_CEREMONY_FRAMES - t <= 6 ? 42 * (G64_NONSTOP_CEREMONY_FRAMES - t) : 252;
+    top = 110 - (34 + 18 * n) / 2;
+    tipOverlay2.x = 160.0f;
+    tipOverlay2.y = 110.0f;
+    tipOverlay2.scaleX = 220 * 32;
+    tipOverlay2.scaleY = (34 + 18 * n) * 32;
+    tipOverlay2.alpha = (u8)(alpha * 200 / 252);
+    tipOverlay2.r = 255;
+    tipOverlay2.g = 200;
+    tipOverlay2.b = 255;
+    AddOverlay(&tipOverlay2);
+    SetFont(0);
+    NEW_TEXT(160, (s16)(top + 16), 255, 255, 255, (u8)alpha, 0.7f, 0.7f, 1, (char *)"MEDALS", 1);
+    SetFont(1);
+    for (i = 0; i < n; i++) {
+        s32 y = top + 38 + 18 * i, k = medal[i];
+        const u8 *c = medalColor[k];
+        /* The bronze comes first, then the silver, then the gold. */
+        if (t < MEDAL_STEP * (3 - k))
+            continue;
+        NEW_TEXT(70, (s16)y, c[0], c[1], c[2], (u8)alpha, 0.8f, 0.8f, 1, (char *)medalName[k], 1);
+        NEW_TEXT(165, (s16)y, 255, 255, 255, (u8)alpha, 0.7f, 0.7f, 1,
+                 font_text(text, 13, names != NULL ? names[player[i]] : "", 1), 1);
+        sprintf(text, "%d", (int)count[i]);
+        NEW_TEXT(250, (s16)y, c[0], c[1], c[2], (u8)alpha, 0.8f, 0.8f, 1, text, 1);
+    }
+    SetFont(0);
 }
 
 u32 G64NonStopHash(void) {

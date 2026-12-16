@@ -1006,15 +1006,33 @@ BOSS` set to `WAYROOM` (the pack Non-stop) or `NEXT WORLD` (the pack Non-stop (N
   crystal cave.
 - The doors open as in the game. The bonus levels' doors are there, and their levels play.
 - The timer starts with Atlantis 1, and shows on the screen as minutes, seconds and hundredths.
-- A cheat in the session marks the run: `CHEATS` shows after the time. Level select, Checkpoint, Health and the
-  cheats of the list count, also before the start. The host counts them in the session's value 15 (docs/scripts.md).
+- A cheat in the session marks the run: `CHEATS` shows after the time. Checkpoint, Health and the cheats of the list
+  count, also before the start. Level select doesn't. The host counts them in the session's value 15
+  (docs/scripts.md).
 - A level's end leads straight to the next level's start. There's no loading screen, no fade and no wait. The music
   crossfades.
 - A boss's end leads back to the super-wayroom, in front of the next world's door, or with `NEXT WORLD` straight to
   the next world's level 1. After Space's last boss, both lead to the bridge.
 - Near the fountain, every crystal flies back, one every 10 frames. The timer stops when the last one starts. The
   game's ending and credits follow, with the final time.
-- Online, a short white flash covers the wait for the next level. In Single Player's LOAD PACK the wait is one frame.
+- Online, a short white flash covers the wait for the next level. It fades in over 3 frames and out over 10. In
+  Single Player's LOAD PACK the wait is one frame.
+- The first player through a level's exit wins the level: a level's end, a boss's end or a bonus level's end. Each
+  level counts once in a run. With two or more players, the board shows the level wins for 10 seconds after each
+  world's end, most first. At the run's end a medal ceremony shows the gold, silver and bronze medals for the most
+  level wins, in the game's pane, for 10 seconds. Equal wins share a medal. With one player, neither shows.
+
+The pack's options for the ball:
+
+| Option | What it does |
+| --- | --- |
+| **POWER BALL** | 1: the game's cheat ball for the run. Every ball becomes the Power Ball, and R's change has it after the Crystal Ball. It doesn't mark the run (0) |
+| **RUBBER BALL**, **BOWLING BALL**, **BALL BEARING**, **CRYSTAL BALL** | 0 leaves that form out of R's change. A ball in a form that is left out becomes the first form allowed: the Power Ball, then the Rubber Ball, Bowling Ball, Ball Bearing and Crystal Ball. With every form and POWER BALL at 0, the ball stays the Rubber Ball and R does nothing (1 each) |
+
+Examples: the Rubber Ball alone is `BOWLING BALL`, `BALL BEARING` and `CRYSTAL BALL` at 0. The Bowling Ball always
+is `RUBBER BALL`, `BALL BEARING` and `CRYSTAL BALL` at 0. With `RUBBER BALL` at 1 and the Power Ball on, a ball that
+becomes a Rubber Ball again stays one until R changes it, as with the game's cheat. The beach ball and the snowball
+stay as the game makes them.
 
 ## Names, the player list and chat
 
