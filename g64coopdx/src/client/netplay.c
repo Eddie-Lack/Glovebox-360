@@ -3591,6 +3591,11 @@ static void read_tip(void) {
 
 int netplay_tip_lines(void) { return tipLines; }
 
+/* Whether the mouse plays plain in the frame drawn last: while a tip is read, and while the basketball mode runs. Its
+   clicks are then A and B, and it turns no camera and zooms nothing: the match reads the C buttons itself. */
+static int hoopsOn;
+int netplay_mouse_plain(void) { return tipLines > 0 || hoopsOn; }
+
 /* Whether this player's glove holds the ball in the frame drawn last: the mouse's clicks take A or B by it (weemitt's
    src/port/mouselook.c). It's read from the game the player is in, and only chooses which button the player's own
    input holds. */
@@ -5195,6 +5200,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             crowd_frame(0);
         tipLines = 0;
         holdsBall = 0;
+        hoopsOn = 0;
         zoomUsable = 0;
         forgeEditDrawn = 0;
         return 0;
@@ -5203,6 +5209,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
        drawn with this player swapped into the globals. */
     rb_engine_game_enter(game);
     holdsBall = G64PlayerHoldsBall(me) != 0;
+    hoopsOn = G64HoopsRunning() != 0;
     /* The game removes a player one frame after their exit. */
     flashGone = nonstopFlash && (G64PlayerThroughExit(me) || !G64PlayerInLevel(me));
     zoomUsable = G64PlayerCameraZoom(me, &zoomStep, zoomOrder) != 0;

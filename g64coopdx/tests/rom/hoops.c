@@ -8,7 +8,7 @@
  *      tip-off waits for the level's start. Both teams score, the ball changes hands at least 6 times, shots and
  *      passes happen, a loose ball never lies longer than 120 frames, and the game ends with a winner. After the end
  *      the ball lies still on the floor.
- *   2. Player 0 plays: a held and released B shoots, Z passes. A third player joins during the game and takes a bot's
+ *   2. Player 0 plays: a held and released B shoots, A passes. A third player joins during the game and takes a bot's
  *      place on the team with fewer players. Player 1 leaves, and a bot takes their place where their glove was.
  *      Player 0's shoves knock the ball loose, and another than its holder takes it.
  *   3. The mode off: the script in a level other than 38, and another pack's script in level 38. The mode's part of
@@ -17,7 +17,8 @@
  *      ball is back in the level. The match starts again with its bots.
  *   5. The pack Basketball Sim (packs-extra/basketball-sim): a whole game of four quarters with a late joiner and a
  *      player who leaves during free throws (or after 2000 frames without one). Player 0 plays as in run 2, from a spot
- *      near a sideline, and is off the floor at each release of a held shot. The bots run plays. Each basket's ball is
+ *      near a sideline, and is off the floor at each release of a held shot. Its C-right beside the other team's ball
+ *      handler is a foul. The bots run plays. Each basket's ball is
  *      above the arcade's rim (56) and at most the sim's (70).
  *   6. A Basketball Sim game, then the arcade game in the same session: the script stops the match and starts it with
  *      the arcade's call. The arcade game has the arcade's rules: the sim's state is all 0, no sim event or phase,
@@ -26,7 +27,13 @@
  *      places, a player who leaves, and a whole game of 3 minutes. While a team holds the ball its entities stand
  *      apart.
  *   8. Basketball Sim in 5 on 5, the same way, with quarters of 1 minute: the plays, fouls, free throws and inbounds.
- *   In runs 1, 2 and 4 to 8 no machine is told of a desync, every hash check of the host matches, frames were run
+ *   9. Switching in the arcade: players 0 and 2 on RED with a bot, player 1 on BLUE with two. Player 0 presses C-down
+ *      (and once C-up) while RED's bot holds the ball, and takes its place and the ball; the bot takes player 0's
+ *      place. The sim's state stays all 0. On defense a
+ *      switch brings player 0 nearer the ball. While player 2 holds the ball, player 0's C-down leaves player 2 with the
+ *      ball in their place.
+ *  10. The same in the sim, and player 0's C-right beside BLUE's ball handler is a foul.
+ *   In runs 1, 2 and 4 to 10 no machine is told of a desync, every hash check of the host matches, frames were run
  *   again, and the mode's part of the hash is set on every machine.
  *   In every run the machines draw views as the window program does, each its own way: machine 0 after every frame,
  *   machine 1 after every third frame, machine 2 never. Each view takes an arena in turn (none, the whole arena, the
@@ -61,6 +68,7 @@ int G64HoopsScore(int team);
 int G64HoopsPhase(void);
 int G64HoopsTestBall(int *holder, float *x, float *y, float *z);
 int G64HoopsTestCount(int which);
+int G64HoopsTestSwitches(void);
 int G64HoopsTestEntity(int i, int *team, float *x, float *z);
 int G64HoopsRunning(void);
 int G64HoopsStyle(void);
@@ -131,6 +139,10 @@ static int failed;
 static int startLevel = CANVAS, bossesOff = 1;
 /* With playing set, player 0 plays (run 2). Otherwise every player stands. */
 static int playing;
+/* Run 9: buttons a player presses in their next frame (press), and player 2 who presses A every 20 frames (calling):
+   a call for a pass from a teammate. */
+static unsigned press[PLAYERS];
+static int calling;
 /* What machine 0's game showed, frame by frame: the longest time a loose ball lay, in frames. */
 static int looseNow, looseMax;
 /* The sim's baskets in machine 0's game: how many, and the ball's lowest and highest place in the frame of each (it
@@ -211,7 +223,7 @@ static void check(int ok, const char *what) {
    115 in front of the rim it attacks (outside the dunk's reach), then holds B for 8 frames and lets go: a shot from
    the meter. In the sim the spot is 60 in front of the rim and 135 toward a sideline. Without the ball it runs to the ball and taps B while another holds it: a steal, or a call for the pass.
    A held shot is one that the players' count of shots shows within 4 frames after B is let go. */
-static int simReleases, simAirReleases;
+static int simReleases, simAirReleases, releasedAir;
 static int hadBall, possessions, bHeld, shotsAtHold, releasedAt = -1, heldShots;
 
 static rb_input play(uint32_t f) {
@@ -231,6 +243,12 @@ static rb_input play(uint32_t f) {
     hadBall = have;
     if (releasedAt >= 0 && (int)f - releasedAt <= 4 && G64HoopsTestCount(PLAYER_SHOTS) > shotsAtHold) {
         heldShots++;
+        /* The sim: a release that shot (an inbounder's B shoots nothing). releasedAir is 1 or 0 for the glove off the
+           floor at the release, -1 for no count. */
+        if (releasedAir >= 0) {
+            simReleases++;
+            simAirReleases += releasedAir;
+        }
         releasedAt = -1;
     } else if (releasedAt >= 0 && (int)f - releasedAt > 4) {
         releasedAt = -1;
@@ -245,7 +263,7 @@ static rb_input play(uint32_t f) {
         /* The sim: the spot is near the sideline, and long misses there go out of bounds. */
         if (G64HoopsStyle() == 1) {
             tx = rimX - (team == 0 ? 60.0f : -60.0f);
-            tz = 1300.0f + 135.0f;
+            tz = 1300.0f + 150.0f;
         }
     } else {
         tx = bx;
@@ -262,7 +280,7 @@ static rb_input play(uint32_t f) {
     if (have) {
         if (possessions % 2 == 1) {
             if (f % 10 == 5)
-                in.buttons |= 0x2000; /* Z: a pass */
+                in.buttons |= 0x8000; /* A: a pass */
         } else {
             float rx = rimX - x, rz = 1300.0f - z;
             if (bHeld || (d < 400.0f && rx * rx + rz * rz > 100.0f * 100.0f)) {
@@ -273,21 +291,19 @@ static rb_input play(uint32_t f) {
                 else if (bHeld == 8)
                     releasedAt = (int)f;
                 /* The sim: the glove is off the floor when B is let go (the glove stands at 13). */
-                if (bHeld == 8 && G64HoopsStyle() == 1 && G64HoopsPhase() != 6) {
-                    simReleases++;
-                    simAirReleases += y > 15.0f;
-                }
+                if (bHeld == 8)
+                    releasedAir = G64HoopsStyle() == 1 && G64HoopsPhase() != 6 ? y > 15.0f : -1;
                 bHeld++;
             }
         }
     } else if (holder >= 0 && f % 12 == 0) {
-        in.buttons |= 0x4000; /* B: a steal from an opponent, or a call for a teammate's pass */
+        in.buttons |= 0x8000; /* A: a steal from an opponent, or a call for a teammate's pass */
     } else if (holder >= 0 && f % 12 == 6) {
         int ht;
         float hx, hz;
-        /* Z beside an opponent who holds the ball: a shove. */
+        /* C-right beside an opponent who holds the ball: a shove, or in the sim a foul. */
         if (G64HoopsTestEntity(holder, &ht, &hx, &hz) && ht != team && (hx - x) * (hx - x) + (hz - z) * (hz - z) < 24.0f * 24.0f)
-            in.buttons |= 0x2000;
+            in.buttons |= 0x0001;
     }
     return in;
 }
@@ -302,6 +318,10 @@ static rb_input controller(int p, uint32_t f) {
     in.present = 1;
     if (p == 1)
         in.x = (int8_t)((f / 13) % 2 ? 3 : -3);
+    if (calling && p == 2 && f % 20 == 0)
+        in.buttons |= 0x8000;
+    in.buttons |= (uint16_t)press[p];
+    press[p] = 0;
     return in;
 }
 
@@ -694,7 +714,7 @@ static void players_game(Engine *e, const void *boot) {
         run(10);
     in_game(0);
     snprintf(text, sizeof text,
-             "player 0 plays: after %d frames, %d possessions, %d shots from a held and released B, %d passes with Z",
+             "player 0 plays: after %d frames, %d possessions, %d shots from a held and released B, %d passes with A",
              frames, possessions, heldShots, G64HoopsTestCount(PLAYER_PASSES));
     check(heldShots >= 1 && G64HoopsTestCount(PLAYER_PASSES) >= 1, text);
     /* Player 2 joins: the teams have one player each, so player 2 goes to RED in a bot's place. */
@@ -1222,6 +1242,161 @@ static void five_game(Engine *e, const void *boot, int sim) {
     stop(e, rom, romSize);
 }
 
+/* Run 9 and 10: the lines that count player 0's fouls (the sim's event 12 with player 0). */
+static const char placeLines[] =
+    "testFouls0, testFoulAt = 0, -1\n"
+    "local testSwitchFrame = on_frame\n"
+    "function on_frame()\n"
+    "  testSwitchFrame()\n"
+    "  local k, p, t, v, at = game.hoops_event()\n"
+    "  if k == 12 and p == 0 and at ~= testFoulAt then\n"
+    "    testFoulAt = at\n"
+    "    testFouls0 = testFouls0 + 1\n"
+    "  end\n"
+    "end\n";
+
+static int near_to(float ax, float az, float bx, float bz, float r) {
+    return (ax - bx) * (ax - bx) + (az - bz) * (az - bz) <= r * r;
+}
+
+/* Run 9 (the arcade) and 10 (the sim): players switch to bots. Player 0 stands, players 1 and 2 join: RED has players 0
+   and 2 and a bot, BLUE player 1 and two bots. Player 2 calls for passes. Player 0 presses C-down while RED's bot holds
+   the ball: player 0 takes the bot's place and the ball, and the bot takes player 0's place. Player 0 presses C-down
+   while BLUE holds the ball: player 0 takes the place of the bot nearer the ball. Player 0 presses C-down while player
+   2 holds the ball: player 2 keeps the ball and their place. In the sim, player 0 presses C-right beside BLUE's ball
+   handler: a foul. */
+static void switch_game(Engine *e, const void *boot, int sim) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const char *name = sim ? "switching in the sim" : "switching in the arcade";
+    char text[600], lines[2400];
+    int frames, t, k, holder, pending = 0, waitFor = 0, swAt = 0, at = -1;
+    int tries = 0, took = 0, upTook = 0, defTries = 0, defended = 0, keptTries = 0, kept = 0, foulTries = 0, up = 0;
+    float x, z, bx, by, bz, px = 0, pz = 0, hx = 0, hz = 0, dBefore = 0;
+    playing = 0;
+    calling = 1;
+    bossesOff = 1;
+    startLevel = CANVAS;
+    snprintf(lines, sizeof lines, "%s%s", sim ? simLines : testLines, placeLines);
+    if (!start(e, boot, PLAYERS, 1u, sim ? simScript : script, lines))
+        return;
+    run(100);
+    join(e, boot, 1, 1u);
+    for (frames = 0; frames < 600 && !(in_game(0) && G64HoopsTeam(1) >= 0); frames += 10)
+        run(10);
+    join(e, boot, 2, 1u);
+    for (frames = 0; frames < 600 && !(in_game(0) && G64HoopsTeam(2) >= 0); frames += 10)
+        run(10);
+    run(40);
+    in_game(0);
+    snprintf(text, sizeof text, "%s: players 0 and 2 on team %d and %d with %d bots, player 1 on team %d with %d bots",
+             name, G64HoopsTeam(0), G64HoopsTeam(2), bots(0), G64HoopsTeam(1), bots(1));
+    check(G64HoopsTeam(0) == 0 && G64HoopsTeam(2) == 0 && G64HoopsTeam(1) == 1 && bots(0) == 1 && bots(1) == 2, text);
+    for (frames = 0; frames < 6000; frames++) {
+        int sw, phase;
+        if (tries >= 3 && defTries >= 2 && keptTries >= 1 && (!sim || G64LuaGlobal("testFouls0") >= 1))
+            break;
+        in_game(0);
+        sw = G64HoopsTestSwitches();
+        phase = G64HoopsPhase();
+        G64HoopsTestBall(&holder, &bx, &by, &bz);
+        G64HoopsTestEntity(0, &t, &x, &z);
+        if (pending == 1) {
+            /* The bot that held the ball and player 0 changed places: each stands where the other stood a frame
+               before, give or take a frame's run. */
+            if (sw > swAt) {
+                float kx, kz;
+                G64HoopsTestEntity(at, &t, &kx, &kz);
+                tries++;
+                if (G64HoopsHasBall(0) && near_to(x, z, hx, hz, 12.0f) && near_to(kx, kz, px, pz, 12.0f)) {
+                    took++;
+                    upTook += up;
+                }
+                pending = 0;
+            } else if (++waitFor > 10) {
+                pending = 0;
+            } else {
+                G64HoopsTestEntity(at, &t, &hx, &hz);
+                px = x;
+                pz = z;
+            }
+        } else if (pending == 3) {
+            /* A switch on defense: player 0 stands nearer the ball than before. */
+            if (sw > swAt) {
+                defTries++;
+                defended += (x - bx) * (x - bx) + (z - bz) * (z - bz) < dBefore;
+                pending = 0;
+            } else if (++waitFor > 10) {
+                pending = 0;
+            }
+        } else if (pending == 2) {
+            /* Player 2 held the ball: they keep it where they stood, and player 0 never takes it. */
+            if (++waitFor >= 6) {
+                float qx, qz;
+                G64HoopsTestEntity(2, &t, &qx, &qz);
+                keptTries++;
+                kept += !G64HoopsHasBall(0) && (!G64HoopsHasBall(2) || near_to(qx, qz, hx, hz, 4.0f));
+                pending = 0;
+            }
+        } else if (pending == 4) {
+            if (++waitFor > 4)
+                pending = 0;
+        } else if ((phase == 2 || phase == 5) && holder >= 0 && frames % 7 == 0) {
+            int kind = G64HoopsTestEntity(holder, &t, &hx, &hz);
+            swAt = sw;
+            waitFor = 0;
+            if (holder == 2) {
+                pending = 2;
+                press[0] = 0x0004;
+            } else if (kind == 2 && t == 0 && tries < 3) {
+                /* The third take is C-up's: RED's only bot is the one nearest the hoop when it's nearer than player 0.
+                   The press only switches: player 0 keeps the ball, with no pass to the hoop. */
+                pending = 1;
+                at = holder;
+                px = x;
+                pz = z;
+                up = tries == 2;
+                press[0] = up ? 0x0008 : 0x0004;
+            } else if (kind != 0 && t == 1 && sim && near_to(x, z, hx, hz, 30.0f) && foulTries < 6) {
+                pending = 4;
+                foulTries++;
+                press[0] = 0x0001;
+            } else if (kind != 0 && t == 1 && (defTries < 2 || sim)) {
+                pending = 3;
+                dBefore = (x - bx) * (x - bx) + (z - bz) * (z - bz);
+                press[0] = 0x0004;
+            }
+        }
+        run(1);
+    }
+    in_game(0);
+    snprintf(text, sizeof text,
+             "%s: player 0 took the ball from RED's bot in %d of %d switches (%d with C-up); on defense came nearer the "
+             "ball in %d of %d; player 2 kept the ball in %d of %d tries; %d switches in all",
+             name, took, tries, upTook, defended, defTries, kept, keptTries, G64HoopsTestSwitches());
+    check(tries >= 3 && took == tries && upTook == 1 && defTries >= 2 && defended == defTries && keptTries >= 1 &&
+              kept == keptTries,
+          text);
+    if (!sim) {
+        snprintf(text, sizeof text, "%s: the sim's state is all 0 after the switches: %d", name, G64HoopsTestSimClear());
+        check(G64HoopsTestSimClear(), text);
+    }
+    for (k = 0; k < 3; k++)
+        if (k != 1) {
+            snprintf(text, sizeof text, "%s: player %d is still on team 0", name, k);
+            check(G64HoopsTeam(k) == 0, text);
+        }
+    if (sim) {
+        snprintf(text, sizeof text, "%s: player 0's fouls on purpose: %.0f in %d tries", name,
+                 G64LuaGlobal("testFouls0"), foulTries);
+        check(G64LuaGlobal("testFouls0") >= 1, text);
+    }
+    hashed(name, CANVAS, 1);
+    clean(name);
+    calling = 0;
+    stop(e, rom, romSize);
+}
+
 /* hoops ROM stats SEED [BOTS [MINUTES [SIZE [arcade]]]]: one game of the Basketball Sim pack (or with arcade, of the
    Basketball pack) with bots alone (the match leaves the player out), on one machine with no views, from session seed
    SEED. SIZE is the team size (3 unless given). It prints each team's counts for tuning and checks nothing. make hoops
@@ -1336,6 +1511,10 @@ int main(int argc, char **argv) {
         five_game(e, boot, 0);
     if (argc <= 2 || atoi(argv[2]) == 8)
         five_game(e, boot, 1);
+    if (argc <= 2 || atoi(argv[2]) == 9)
+        switch_game(e, boot, 0);
+    if (argc <= 2 || atoi(argv[2]) == 10)
+        switch_game(e, boot, 1);
     printf("%s the basketball pack plays its match and keeps the game the same on every machine\n",
            failed ? "FAIL" : "ok  ");
     free(boot);

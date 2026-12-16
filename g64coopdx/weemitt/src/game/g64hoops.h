@@ -105,6 +105,7 @@ s32 G64HoopsHud(void);
    entity's kind (0 none, 1 a player, 2 a bot), its team and its place. */
 s32 G64HoopsTestBall(s32 *holder, f32 *x, f32 *y, f32 *z);
 s32 G64HoopsTestCount(s32 which);
+s32 G64HoopsTestSwitches(void); /* the players' switches to a bot so far */
 s32 G64HoopsTestEntity(s32 i, s32 *team, f32 *x, f32 *z);
 /* For tests: each team's counts of the sim (shots and makes by distance, free throws, rebounds, turnovers,
    possessions, fouls); 1 when the sim's state is all 0, as in the arcade game; and the bench, which leaves every

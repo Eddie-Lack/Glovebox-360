@@ -254,8 +254,10 @@ The events' kinds:
 
 Players join a team when they come into the level: the team with fewer players, RED on a tie. Bots fill each team up
 to its size, or to the other team's players when they are more. A player who joins takes a bot's place, and a player
-who leaves gives it back. The match gives each player's game only the stick and A; it reads B, Z, R, L and the D-pad
-itself. The camera is the same for everyone. `game.buttons` still reads every button. While the match runs, the game's
+who leaves gives it back. The match gives each player's game only the stick and A, and that A is the match's own: B
+held without the ball, or the jump of a shot. It reads A, B, Z, R, the C buttons and the D-pad itself. A player
+switches places with a bot of their own team (C-down, C-up): each entity keeps its number, and the event's player is
+the number of whoever made the play. L does nothing in the match: the packs show their legend while it is held. The camera is the same for everyone. `game.buttons` still reads every button. While the match runs, the game's
 own counts are hidden and `game.legend` sits lower in its corner. `game.board` is drawn centered at the top only on a
 machine whose **Scorebug** is **Off**. On the others the scorebug shows the match in its place.
 

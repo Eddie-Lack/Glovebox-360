@@ -792,12 +792,29 @@ The controls:
 | Button | With the ball | Without the ball |
 | --- | --- | --- |
 | Stick or D-pad | Run | Run |
-| A | Jump. Press again in the air for a double jump | The same |
-| B | Hold to shoot, and let go. Near the rim, while you run at it or jump: a dunk | Steal, when an opponent holds the ball. Call for a pass, when a teammate holds it |
-| Z | Pass. Point the stick at a teammate, or leave it in the middle for the most open one | Shove the nearest opponent. A shoved player may drop the ball |
-| R or L | Turbo: run faster while the bar lasts. It fills again when you let go | The same |
+| A | Pass. Point the stick at a teammate, or leave it in the middle for the most open one | Steal, when an opponent holds the ball. Call for a pass, when a teammate holds it |
+| B | Hold to shoot, and let go. Near the rim, while you run at it: a dunk | Jump, to block a shot or take a rebound. Press again in the air for a double jump |
+| Z | Turbo: run faster while the bar lasts. It fills again when you let go | The same |
+| R | Hold to protect the ball: you run at 0.8 times your speed, and steals and shoves take the ball half as often | Nothing |
+| C-Down | Nothing | Switch to the bot of your team nearest the ball |
+| C-Up | Pass to the teammate nearest the hoop you attack | Switch to the bot of your team nearest the hoop at the ball's end of the court |
+| C-Right | Nothing | Shove the nearest opponent. A shoved player may drop the ball |
+| L | Hold to see the legend | The same |
 
-- The C buttons do nothing. Start opens the pause menu as usual.
+- C-Left does nothing. Start opens the pause menu as usual.
+- The game gets only the stick and a jump from the mode: B without the ball, and the jump of a shot. A doesn't jump.
+- On the court a player's glove runs 1.3 times as fast as in the levels, and the bots keep up with it. Turbo
+  multiplies that by 1.4, or by 1.25 with the ball.
+- A switch to a bot: your glove takes the bot's place, and the bot takes yours. The ball, the man each one guards, the
+  turbo bar and any place in a play stay with the place. Your power-ups stay with you. The two places change at once,
+  in the frame of the press, on every machine.
+- You switch only to a bot of your own team, never to another player. A switch happens only when the bot is nearer
+  than you, when neither glove is in the air, in a dunk, in a shot or shoved, and while the ball is in play or dead
+  after a basket. A team with several players: each one switches among the team's bots.
+- On offense, C-Down takes you to the bot with the ball: you take the ball. A shot or a dunk on its way when you
+  switch still counts as yours.
+- With a mouse during the match, the left button is A and the right button is B. Moving the mouse turns no camera,
+  and the wheel does nothing: the C buttons belong to the match.
 - Holding B jumps and fills a meter beside your glove. A white band on the meter marks the best release: from about
   0.3 to 0.45 seconds. The meter is green there. Let go in the band and it flashes white; anywhere else it flashes
   gray. Too early or too late is worse. After 0.8 seconds the shot goes by itself.
@@ -878,7 +895,7 @@ volume** under your pause menu's **Settings**, **Audio**, and the game's own sou
 
 The board at the top in the middle, on a dark plate, shows the score, the game clock and the shot clock. Its second line shows the
 latest event for 2 seconds, such as **RED SCORES 2**, **THREE**, **DUNK**, **STEAL**, **BLOCK** or the power-up taken,
-and the winner at the game's end. The legend in the lower right corner shows the buttons for 10 seconds after you join, at each tip-off, and while you hold a C button. In Basketball Sim it shows in the breaks between periods too. It names the keys or the buttons of what you last pressed, as in **Prop Hunt**.
+and the winner at the game's end. The legend in the lower right corner shows the buttons for 10 seconds after you join, at each tip-off, and while you hold L. In Basketball Sim it shows in the breaks between periods too. It names the keys or the buttons of what you last pressed, as in **Prop Hunt**.
 
 The host sets the options on the pack's page in MODS, or during a game in the Esc menu's **Mod options**:
 
@@ -914,11 +931,15 @@ below.
 - A steal succeeds less often than in **Basketball**, and never from behind the ball handler. A try from behind can
   still be a reach-in.
 - A pass to a player goes to where the player stands. A pass to a bot leads it.
-- **Z** without the ball puts your hands up. You move slower, and you block passes and bother shots more.
+- **R** without the ball puts your hands up. You move slower, and you block passes and bother shots more. **R**
+  with the ball protects it, as in **Basketball**.
+- **C-Right** without the ball, within a steal's reach of the other team's ball handler, is a foul on purpose (with
+  **FOULS** on). It counts as a reach-in: an inbound, or 2 free throws in the bonus.
+- A glove runs 1.12 times as fast as in the levels, and sprint multiplies that by 1.2, or by 1.12 with the ball.
 - A long pass or a pass across the key can be caught or tipped by a defender in its way.
 - After a basket the other team inbounds from under the hoop. A ball that goes out of bounds goes to the other team,
   from the spot where it left the court. A quarter starts with an inbound at midcourt.
-- The inbounder can't move or jump. **Z** passes. A bot passes after 1 to 2 seconds, a player after 5 seconds, an away
+- The inbounder can't move or jump. **A** passes. A bot passes after 1 to 2 seconds, a player after 5 seconds, an away
   player after 2 seconds. Defenders keep away from the inbounder.
 
 Fouls (off with **FOULS** 0):

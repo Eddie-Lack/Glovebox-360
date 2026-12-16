@@ -3786,7 +3786,8 @@ s32 G64PlayerCameraZoom(s32 who, s32 *step, s32 order[3]) {
         held = s->cameraInfo.overrideTimer;
         noZoom = s->disableZoom;
     }
-    if (*step < 0 || *step > 2)
+    /* The basketball mode's camera has no zoom, and its C buttons play: the wheel presses nothing. */
+    if (*step < 0 || *step > 2 || G64HoopsRunning())
         return 0;
     return !gamePaused && (method == CONTROL_HAND || method == CONTROL_BALL) && mode == 1 && held == 0 && !noZoom;
 }

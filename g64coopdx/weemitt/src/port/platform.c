@@ -4929,11 +4929,12 @@ menu_again:
                                         ? 0 : settings.volume,
                                     settings.musicVolume, settings.effectsVolume);
                 /* g64coopdx: the mouse steps once for each game frame. Its clicks take A or B by whether this
-                   player's glove held the ball in the frame drawn last; while a tip is read they're A and B. */
+                   player's glove held the ball in the frame drawn last. While a tip is read or a basketball match
+                   runs they're A and B, and the mouse turns no camera. */
                 {
                     unsigned short frameButtons =
                         padButtons | tapPending
-                        | (mouseHeld ? ml_step(&mouse, netplay_holds_ball(), netplay_tip_lines() > 0) : 0);
+                        | (mouseHeld ? ml_step(&mouse, netplay_holds_ball(), netplay_mouse_plain()) : 0);
                     signed char frameX = padX, frameY = padY;
 
                     if (opt.vrTest || vrTest.xr) {

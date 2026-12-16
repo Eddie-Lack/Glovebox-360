@@ -70,6 +70,10 @@ f32 port_cosf(f32 x);
 #define B_RIGHT 0x0100
 #define B_L 0x0020
 #define B_R 0x0010
+#define B_CU 0x0008
+#define B_CD 0x0004
+#define B_CL 0x0002
+#define B_CR 0x0001
 
 /* A glove's middle is FOOT above its feet (hand.c). Its top is TOP above them. The ball is held the tuning's holdY above
    the feet, over the glove. */
@@ -152,6 +156,8 @@ typedef struct {
     s32 dunkOk; /* a bot: it dunks in this possession (rolled at the catch) */
     s32 pullUp; /* a bot: it shoots a three from where it caught the ball (rolled at the catch) */
     f32 jumpOpen; /* a bot: the nearest opponent's distance when its jump shot started */
+    s32 protect;  /* a player: R held with the ball, in the last frame */
+    s32 jumpB;    /* a player: B went down without the ball. The game gets A while B stays down */
 } Ent;
 
 /* An entity's sim state, beside its Ent. */
@@ -232,8 +238,9 @@ static HoopsState S;
 /* G64HoopsHash takes sim as S's last words. */
 typedef char g64hoops_sim_last[offsetof(HoopsState, sim) + ENTS * sizeof(SimEnt) == sizeof(HoopsState) ? 1 : -1];
 
-/* The variants' tunings: row 0 the arcade's, row 1 the sim's (the sim design's section 3). Row 0 holds the values the
-   arcade used before the variant, literally. Each use keeps the expression's shape and order. */
+/* The variants' tunings: row 0 the arcade's, row 1 the sim's (the sim design's section 3). Each use keeps the
+   expression's shape and order. runK scales a player's glove: 1.3 times the game's speed in the arcade, 1.12 times in
+   the sim. botSpeed keeps the bots level with the players. */
 typedef struct {
     s32 shotClock, shotShowUnder, overtime, periods, breakTime, halfTime, deadTime;
     f32 runK, holdSpeed, turboK, holdTurbo, turboDrain, turboFill, turboAgain;
@@ -264,8 +271,8 @@ typedef struct {
 
 static const HoopsTune hoopsTune[2] = {
     {320, 0, 600, 1, 0, 0, 30,
-     1.0f, 0.88f, 1.35f, 1.2f, 2.0f, 1.0f, 25.0f,
-     {5.1f, 4.5f, 5.1f, 5.3f}, {9.0f, 8.0f, 9.0f, 10.0f}, {0.2f, 0.12f, 0.2f, 0.28f},
+     1.3f, 0.88f, 1.4f, 1.25f, 2.0f, 1.0f, 25.0f,
+     {6.6f, 5.85f, 6.6f, 6.9f}, {9.0f, 8.0f, 9.0f, 10.0f}, {0.2f, 0.12f, 0.2f, 0.28f},
      0.45f,
      30,
      {0.7f, 0.5f, 0.7f, 0.85f}, {0.25f, 0.15f, 0.25f, 0.35f},
@@ -285,8 +292,8 @@ static const HoopsTune hoopsTune[2] = {
      0.0f,
      0.0f},
     {400, 401, 1200, 4, 60, 120, 30,
-     0.86f, 0.85f, 1.15f, 1.08f, 1.5f, 0.5f, 30.0f,
-     {4.4f, 3.9f, 4.4f, 4.7f}, {9.0f, 8.0f, 9.0f, 10.0f}, {0.015f, 0.01f, 0.015f, 0.025f},
+     1.12f, 0.85f, 1.2f, 1.12f, 1.5f, 0.5f, 30.0f,
+     {5.7f, 5.05f, 5.7f, 6.1f}, {9.0f, 8.0f, 9.0f, 10.0f}, {0.015f, 0.01f, 0.015f, 0.025f},
      0.10f,
      40,
      {0.15f, 0.10f, 0.15f, 0.20f}, {0.15f, 0.10f, 0.15f, 0.20f},
@@ -326,6 +333,9 @@ enum {
     COUNT_SHOTS, COUNT_PASSES, COUNT_MAKES, COUNT_STEALS, COUNT_BLOCKS, COUNT_CHANGES, COUNT_DUNKS, COUNT_POWERS,
     COUNT_PLAYER_SHOTS, COUNT_PLAYER_PASSES, COUNT_FUMBLES, COUNTS
 };
+/* The players' switches to a bot: in counts' last word, after COUNTS. G64HoopsTestSwitches reads it. */
+#define COUNT_SWITCHES COUNTS
+typedef char g64hoops_switches_fit[COUNT_SWITCHES < 12 ? 1 : -1];
 /* The sim's counts, in simCounts; G64HoopsTestCount gives them from SIM_COUNT0 on. */
 enum {
     SC_OUT, SC_FOULS, SC_FTS, SC_FT_MADE, SC_PERIODS, SC_BREAKS, SC_INBOUNDS, SC_PICKS, SC_SHOT_MAX, SC_TIPS,
@@ -469,6 +479,10 @@ s32 G64HoopsTestBall(s32 *holder, f32 *x, f32 *y, f32 *z) {
     return S.state;
 }
 
+s32 G64HoopsTestSwitches(void) {
+    return S.counts[COUNT_SWITCHES];
+}
+
 s32 G64HoopsTestCount(s32 which) {
     if (which >= SIM_COUNT0 && which < SIM_COUNT0 + SIM_COUNTS)
         return S.simCounts[which - SIM_COUNT0];
@@ -543,6 +557,7 @@ static s32 sim_taker(s32 except);
 static f32 sim_chance(s32 i, G64HPVec p0, f32 d, s32 air, f32 factor);
 static void sim_shooting_foul(s32 i, s32 made);
 static void reach_in(s32 i, s32 h);
+static void foul_try(s32 i);
 static void sim_taken(s32 i);
 static void sim_offense_spot(s32 i, s32 carrier);
 static void sim_defense_spot(s32 i);
@@ -1225,6 +1240,9 @@ static void steal_try(s32 i, f32 chance, f32 r, s32 after) {
     if (S.style && (e->x - S.ent[h].x) * S.ent[h].fx + (e->z - S.ent[h].z) * S.ent[h].fz
                        < -0.4f * g64hp_dist_xz(ent_pos(e), ent_pos(&S.ent[h])))
         chance = 0.0f;
+    /* A player who protects the ball (R) loses it half as often. */
+    if (h < HUMANS && S.ent[h].protect)
+        chance *= 0.5f;
     if (has_power(e, G64_HOOPS_MAGNET) || g64hp_rng_chance(&S.rng, chance)) {
         if (S.style)
             S.stats[S.ent[h].team & 1][SS_TOV]++;
@@ -1253,7 +1271,7 @@ static void shove_try(s32 i) {
     S.ent[o].shove = 6;
     S.ent[o].shoveX = dir.x * (40.0f / 6.0f);
     S.ent[o].shoveZ = dir.z * (40.0f / 6.0f);
-    if (S.state == BS_HELD && S.holder == o && g64hp_rng_chance(&S.rng, 0.5f)) {
+    if (S.state == BS_HELD && S.holder == o && g64hp_rng_chance(&S.rng, S.ent[o].protect ? 0.25f : 0.5f)) {
         S.ball.pos = V(S.ent[o].x, 20.0f + T->rise, S.ent[o].z);
         make_loose(dir.x * 3.0f, 4.0f, dir.z * 3.0f);
         S.lastTouch = o;
@@ -1420,12 +1438,158 @@ static void dunk_step(s32 i, f32 prevY) {
     }
 }
 
+/* ---- A player switches to a bot teammate */
+
+/* Entity i may change places now: on the floor, and not in a dunk, a shot, a jump shot or a shove. A switch also
+   waits for play or a dead ball after a basket, with no inbound held (human_frame): no inbounder and no free throw
+   shooter changes places. */
+static s32 can_switch(s32 i) {
+    const Ent *e = &S.ent[i];
+    return !(e->inAir || e->dunk || e->hang || e->meterOn || e->jumpShot || e->shove > 0);
+}
+
+/* The bot of player p's team nearest to the ball (toHoop 0), or to the hoop nearer the ball (toHoop 1). NOBODY when
+   p is nearer than every bot, or when the nearest bot may not change places now. Another player is never a target. */
+static s32 switch_target(s32 p, s32 toHoop) {
+    G64HPVec at = S.ball.pos;
+    s32 k, best = NOBODY;
+    f32 bd = 0.0f;
+    if (toHoop) {
+        G64HPVec r0 = g64hp_rim(0), r1 = g64hp_rim(1);
+        at = g64hp_dist2_xz(S.ball.pos, r0) <= g64hp_dist2_xz(S.ball.pos, r1) ? r0 : r1;
+    }
+    for (k = BOT0; k < ENTS; k++) {
+        f32 d;
+        if (S.ent[k].kind != 2 || S.ent[k].team != S.ent[p].team)
+            continue;
+        d = g64hp_dist2_xz(ent_pos(&S.ent[k]), at);
+        if (best < 0 || d < bd) {
+            best = k;
+            bd = d;
+        }
+    }
+    if (best < 0 || g64hp_dist2_xz(ent_pos(&S.ent[p]), at) <= bd || !can_switch(best))
+        return NOBODY;
+    return best;
+}
+
+static void relabel(s32 *v, s32 a, s32 b) {
+    if (*v == a)
+        *v = b;
+    else if (*v == b)
+        *v = a;
+}
+
+static u32 relabel_bits(u32 m, s32 a, s32 b) {
+    u32 ba = (m >> a) & 1u, bb = (m >> b) & 1u;
+    m &= ~((1u << a) | (1u << b));
+    return m | (ba << b) | (bb << a);
+}
+
+#define KEEP(f)          \
+    do {                 \
+        t = *e;          \
+        e->f = o->f;     \
+        o->f = t.f;      \
+    } while (0)
+
+/* Player p and bot k change places. The entities keep their numbers: p's entity takes the bot's place on the court with
+   everything that goes with the place (the ball, the man it guards, a sim slot or play, turbo), and the bot takes p's.
+   Every number that named one as a place now names the other. What belongs to the player stays: the input's counters,
+   the power-ups and the streak, and a shot or dunk on its way (shooter, dunker) still counts as theirs. The player's
+   glove goes to its new place. The arcade leaves the sim's block alone: it stays all 0. */
+static void switch_places(s32 p, s32 k) {
+    Ent *e = &S.ent[p], *o = &S.ent[k], t = *e;
+    s32 i;
+    *e = *o;
+    *o = t;
+    if (S.style) {
+        SimEnt st = S.sim[p];
+        S.sim[p] = S.sim[k];
+        S.sim[k] = st;
+        S.sim[k].handsUp = 0;
+    }
+    KEEP(kind);
+    KEEP(idle);
+    KEEP(quiet);
+    KEEP(called);
+    KEEP(forceA);
+    KEEP(protect);
+    KEEP(jumpB);
+    KEEP(power);
+    KEEP(powerTime);
+    KEEP(fireTime);
+    KEEP(streak);
+    relabel(&S.holder, p, k);
+    relabel(&S.lastTouch, p, k);
+    relabel(&S.passTo, p, k);
+    relabel(&S.banEnt, p, k);
+    relabel(&S.fumbleFrom, p, k);
+    S.blockTried = relabel_bits(S.blockTried, p, k);
+    if (S.style) {
+        relabel(&S.playA, p, k);
+        relabel(&S.playB, p, k);
+        relabel(&S.inbEnt, p, k);
+        relabel(&S.ftShooter, p, k);
+        S.passTried = relabel_bits(S.passTried, p, k);
+    }
+    for (i = 0; i < ENTS; i++)
+        relabel(&S.ent[i].man, p, k);
+    /* The bot starts from its own place: its goal comes with its next decision. */
+    o->gx = o->x;
+    o->gz = o->z;
+    e->lastX = e->x;
+    e->lastZ = e->z;
+    e->lastY = e->y;
+    G64PlacePlayer(p, e->x, e->y + FOOT, e->z);
+    {
+        Actor *g = G64PlayerGlove(p);
+        if (g != NULL)
+            g->vel.x = g->vel.y = g->vel.z = 0.0f;
+    }
+    S.counts[COUNT_SWITCHES]++;
+}
+#undef KEEP
+
+/* A pass to the teammate nearest the hoop that i's team attacks, or -1. Away players get none. */
+static s32 inside_mate(s32 i) {
+    G64HPVec rim = g64hp_rim(g64hp_target_hoop(S.ent[i].team));
+    s32 k, best = NOBODY;
+    f32 bd = 0.0f;
+    for (k = 0; k < ENTS; k++) {
+        f32 d;
+        if (k == i || !S.ent[k].kind || S.ent[k].team != S.ent[i].team || away(k))
+            continue;
+        d = g64hp_dist2_xz(ent_pos(&S.ent[k]), rim);
+        if (best < 0 || d < bd) {
+            best = k;
+            bd = d;
+        }
+    }
+    return best;
+}
+
+/* A player's frame. The buttons: A passes with the ball, and steals or calls for a pass without it. B shoots or dunks
+   with the ball, and jumps without it. Z is turbo. R protects the ball, and in the sim puts the hands up without it.
+   C-down switches to the bot teammate nearest the ball, C-up to the one nearest the hoop by the ball; C-up with the
+   ball passes to the teammate nearest the hoop. C-right shoves (the arcade) or fouls the ball handler (the sim). */
 static void human_frame(s32 p, u32 b, s32 sx, s32 sy) {
     Ent *e = &S.ent[p];
     u32 pressed = b & ~S.prevButtons[p];
-    s32 holds = S.state == BS_HELD && S.holder == p, ox, oy;
+    s32 holds, ox, oy;
     f32 k = T->runK, dx, dz;
     Actor *g = G64PlayerGlove(p);
+    /* A switch first: the rest of the frame plays from the new place. */
+    if ((pressed & (B_CU | B_CD)) && g != NULL && !(S.state == BS_HELD && S.holder == p)
+        && (S.phase == G64_HOOPS_PLAY || S.phase == G64_HOOPS_SCORED) && S.inbHold == 0 && can_switch(p)) {
+        s32 to = switch_target(p, (pressed & B_CD) ? 0 : 1);
+        if (to >= 0) {
+            switch_places(p, to);
+            /* The press is spent: C-up doesn't also pass the ball the switch gave. */
+            pressed &= ~(u32)(B_CU | B_CD);
+        }
+    }
+    holds = S.state == BS_HELD && S.holder == p;
     player_stick(b, sx, sy, &ox, &oy);
     S.outX[p] = ox;
     S.outY[p] = oy;
@@ -1437,21 +1601,29 @@ static void human_frame(s32 p, u32 b, s32 sx, s32 sy) {
         e->idle = 0;
     }
     /* Quiet: no button that plays, whatever the stick does. */
-    if (!(b & (B_A | B_B | B_Z | B_R | B_L))) {
+    if (!(b & (B_A | B_B | B_Z | B_R | B_CU | B_CD | B_CL | B_CR))) {
         if (e->quiet < 100000)
             e->quiet++;
     } else {
         e->quiet = 0;
     }
+    /* B down without the ball is a jump: the game gets A until B goes up. */
+    if (!(b & B_B))
+        e->jumpB = 0;
+    else if ((pressed & B_B) && !holds)
+        e->jumpB = 1;
+    e->protect = holds && (b & B_R) ? 1 : 0;
     if (g == NULL)
         return;
-    /* The sim: Z held without the ball is hands up. */
+    /* The sim: R held without the ball is hands up. */
     if (S.style)
-        S.sim[p].handsUp = (b & B_Z) && !holds ? S.sim[p].handsUp + 1 : 0;
+        S.sim[p].handsUp = (b & B_R) && !holds ? S.sim[p].handsUp + 1 : 0;
     /* Speed: turbo, SPEED and FREEZE scale the glove's last move. */
-    e->turboOn = (b & (B_R | B_L)) && e->turbo > 0.0f && !e->turboOut;
+    e->turboOn = (b & B_Z) && e->turbo > 0.0f && !e->turboOut;
     if (holds)
         k *= T->holdSpeed;
+    if (e->protect)
+        k *= 0.8f;
     if (S.style && S.sim[p].handsUp > 0)
         k *= 0.75f;
     if (e->turboOn) {
@@ -1545,8 +1717,14 @@ static void human_frame(s32 p, u32 b, s32 sx, s32 sy) {
                 shoot(p, G64HP_METER_LATE, e->inAir, 0);
             }
         }
-        /* Z: a pass toward the stick, or to the most open teammate. */
-        if (S.state == BS_HELD && S.holder == p && !e->meterOn && (pressed & B_Z)) {
+        /* C-up: a pass to the teammate nearest the hoop. */
+        if (S.state == BS_HELD && S.holder == p && !e->meterOn && (pressed & B_CU)) {
+            s32 r = inside_mate(p);
+            if (r >= 0)
+                pass_to(p, r, 1);
+        }
+        /* A: a pass toward the stick, or to the most open teammate. */
+        if (S.state == BS_HELD && S.holder == p && !e->meterOn && (pressed & B_A)) {
             s32 r;
             if (ox * ox + oy * oy > 400) {
                 G64HPVec pts[ENTS];
@@ -1572,14 +1750,16 @@ static void human_frame(s32 p, u32 b, s32 sx, s32 sy) {
         }
     } else if (!holds) {
         e->meterOn = 0;
-        if (pressed & B_B) {
+        if (pressed & B_A) {
             if (S.state == BS_HELD && S.holder >= 0 && S.ent[S.holder].team != e->team)
                 steal_try(p, T->playerSteal, PLAYER_STEAL_R, PLAYER_STEAL_AFTER);
             else if (S.state == BS_HELD && S.holder >= 0)
                 e->called = 6;
         }
-        if ((pressed & B_Z) && T->shove)
+        if ((pressed & B_CR) && T->shove)
             shove_try(p);
+        else if ((pressed & B_CR) && S.style)
+            foul_try(p);
     }
 }
 
@@ -3662,11 +3842,28 @@ static void sim_shooting_foul(s32 i, s32 made) {
     }
 }
 
-/* A failed steal by i on holder h may be a reach-in. In the bonus it gives h two free throws, else an inbound. */
+/* A failed steal by i on holder h may be a reach-in (foul_on). */
+static void foul_on(s32 i, s32 h);
 static void reach_in(s32 i, s32 h) {
-    s32 t = S.ent[i].team;
     if (!g64hp_rng_chance(&S.rng, is_bot(i) ? T->foulReachBot : T->foulReachPlayer))
         return;
+    foul_on(i, h);
+}
+
+/* A player's foul on purpose (C-right): on the other team's ball handler within a steal's reach, in play, with fouls
+   on. It counts as a reach-in that always happens. */
+static void foul_try(s32 i) {
+    Ent *e = &S.ent[i];
+    s32 h = S.holder;
+    if (!S.fouls || S.state != BS_HELD || h < 0 || S.ent[h].team == e->team || S.inbHold != 0 || S.andOne
+        || S.phase != G64_HOOPS_PLAY || g64hp_dist_xz(ent_pos(e), ent_pos(&S.ent[h])) > PLAYER_STEAL_R * reach(e))
+        return;
+    foul_on(i, h);
+}
+
+/* Entity i's foul on holder h: a team foul. In the bonus it gives h two free throws, else an inbound. */
+static void foul_on(s32 i, s32 h) {
+    s32 t = S.ent[i].team;
     S.teamFouls[t]++;
     S.stats[t & 1][SS_FOULS]++;
     S.simCounts[SC_FOULS]++;
@@ -3969,7 +4166,11 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
     /* What the game gets of each player: the stick, and A (the player's, or the mode's for a jump). */
     for (i = 0; i < HUMANS; i++) {
         u32 b = i < players ? buttons[i] : 0;
-        S.outButtons[i] = (b & B_A) | (S.ent[i].forceA > 0 ? B_A : 0);
+        /* A player in the match jumps with B (jumpB); the player's A is the mode's. */
+        if (S.ent[i].kind == 1)
+            S.outButtons[i] = (S.ent[i].jumpB && (b & B_B) ? B_A : 0) | (S.ent[i].forceA > 0 ? B_A : 0);
+        else
+            S.outButtons[i] = b & B_A;
         if (S.ent[i].kind != 1)
             player_stick(b, i < players ? stickX[i] : 0, i < players ? stickY[i] : 0, &S.outX[i], &S.outY[i]);
         /* The sim's free throws, and its inbounder: the mode places them, and the game gets no stick and no A. */

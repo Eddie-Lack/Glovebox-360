@@ -3,7 +3,7 @@
 -- game runs the match. This script reads the host's options, writes the board and the legend, and shows each event
 -- for a short time. The winner stays on the board until the next game, and a break's label until the next period.
 -- The legend shows for 10 seconds after a player joins, at a tip-off, in a break between periods, and while the
--- player holds a C button.
+-- player holds L.
 
 local LEVEL = 38
 local EVENT_FRAMES = 2 * 20       -- how long an event stays on the board, in frames
@@ -65,11 +65,12 @@ local function event_text(kind, p, team, value)
 end
 
 local function legend()
-  game.legend(1, "[A]  JUMP")
-  game.legend(2, "HOLD [B]  SHOOT")
-  game.legend(3, "[B]  STEAL")
-  game.legend(4, "[Z]  PASS / HANDS UP")
-  game.legend(5, "[R] / [L]  SPRINT")
+  game.legend(1, "[A]  PASS / STEAL")
+  game.legend(2, "[B]  SHOOT / JUMP")
+  game.legend(3, "[Z]  SPRINT")
+  game.legend(4, "[R]  PROTECT / HANDS UP")
+  game.legend(5, "[CD] [CU]  SWITCH")
+  game.legend(6, "[CR]  FOUL")
 end
 
 function on_join(p)
@@ -129,9 +130,9 @@ function on_frame()
 
   legend()
   for q = 0, 15 do
-    -- The legend shows after a join, at a tip-off, in a break, and while the player holds a C button.
+    -- The legend shows after a join, at a tip-off, in a break, and while the player holds L.
     local ph = game.hoops_phase()
-    local again = ph == 1 or ph == 7 or ((game.buttons(q) or 0) & 0x000F) ~= 0
+    local again = ph == 1 or ph == 7 or ((game.buttons(q) or 0) & 0x0020) ~= 0
     local want = here[q] and (f < (legendUntil[q] or 0) or again) or false
     if want ~= (legendOn[q] or false) then
       legendOn[q] = want

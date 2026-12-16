@@ -284,6 +284,8 @@ float netplay_test_shot_t(void);
 /* The tip that the local player reads, as of the last netplay_frame: the number of lines on its page (0 when the
  * player reads none), each line, and 1 when another page follows. The game holds the reader and takes their A. */
 int netplay_tip_lines(void);
+/* 1 when the mouse plays plain (weemitt's src/port/mouselook.c): while a tip is read, and during a basketball match. */
+int netplay_mouse_plain(void);
 const char *netplay_tip_line(int i);
 int netplay_tip_more(void);
 /* The host's choice, before netplay_start: put the room on the relay's list (1), with a title of up to 32

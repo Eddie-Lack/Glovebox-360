@@ -282,16 +282,31 @@ Three on three, `RED` against `BLUE`, on a court in Space boss 1's arena. Bots f
 - Touch nothing for 2 seconds and you're away: nobody passes to you, and you pass the ball on by yourself
 - Hold the ball 7 seconds without a button and you pass it on by yourself too
 - In the level's first game the ball goes up after almost 4 seconds
+- On the court your glove runs faster than in the levels. So do the bots
 
 | Button | With the ball | Without it |
 | --- | --- | --- |
 | Stick or D-pad | Run | Run |
-| `A` | Jump. Again in the air for a double jump | The same |
-| `B` | Hold to shoot, let go. Near the rim, running at it or in the air: dunk | Steal from an opponent. Call for a pass from a teammate |
-| `Z` | Pass. Point the stick at a teammate, or leave it centered for the most open one | Shove the nearest opponent. They may drop the ball |
-| `R` or `L` | Turbo, while the bar lasts | The same |
+| `A` | Pass. Point the stick at a teammate, or leave it centered for the most open one | Steal from an opponent. Call for a pass from a teammate |
+| `B` | Hold to shoot, let go. Near the rim, running at it: dunk | Jump, to block or rebound. Again in the air for a double jump |
+| `Z` | Turbo, while the bar lasts | The same |
+| `R` | Hold to protect the ball. You run slower, and steals and shoves work half as often on you | Nothing |
+| `C-Down` | Nothing | Switch to the bot teammate nearest the ball |
+| `C-Up` | Pass to the teammate nearest the hoop | Switch to the bot teammate nearest the hoop by the ball |
+| `C-Right` | Nothing | Shove the nearest opponent. They may drop the ball |
+| `L` | Hold to see the buttons | The same |
 
-The C buttons do nothing. Start pauses as usual
+Start pauses as usual
+
+### Switching
+
+- You take the bot's place, and the bot takes yours. Your glove jumps there
+- On offense, `C-Down` takes you to the bot with the ball, and you get the ball
+- You only switch to bots. Never to another player's glove
+- Nothing happens when you're nearer than every bot, or when you or the bot is in the air, dunking or shooting
+- You can't switch at a tip-off, in a free throw or while the ball is passed in
+- You keep your power-ups, and a shot on its way still counts as yours. The ball, your man and your turbo bar stay with the place
+- With a mouse, the left button is `A` and the right button is `B`. The mouse doesn't turn the camera here, and the wheel does nothing
 
 ### The shot meter
 
@@ -367,7 +382,7 @@ The scorebug shows the score, the clock, the shot clock, the period and who has 
 - A cheer is louder on the scoring team's side
 - It follows `Effects volume` and `Master volume`
 
-The buttons show in the lower right corner for 10 seconds after you join, at each tip-off, and while you hold a C button. They name the keys or the buttons of what you last pressed: the keyboard, a controller or an N64 controller. The same goes for Basketball Sim, also in the breaks between periods
+The buttons show in the lower right corner for 10 seconds after you join, at each tip-off, and while you hold `L`. They name the keys or the buttons of what you last pressed: the keyboard, a controller or an N64 controller. The same goes for Basketball Sim, also in the breaks between periods
 
 ## Basketball Sim
 
@@ -391,9 +406,11 @@ Everything in Basketball's lists holds, except what's below
 
 | Button | With the ball | Without it |
 | --- | --- | --- |
-| `B` | Hold to shoot: you jump. Let go at the jump's top, about a third of a second. Near the rim, running at it: dunk | Steal. Not from behind |
-| `Z` | Pass | Hands up. You move slower, but you block passes and bother shots more |
-| `R` or `L` | Sprint | The same |
+| `A` | Pass | Steal. Not from behind |
+| `B` | Hold to shoot: you jump. Let go at the jump's top, about a third of a second. Near the rim, running at it: dunk | Jump |
+| `Z` | Sprint | The same |
+| `R` | Protect the ball | Hands up. You move slower, but you block passes and bother shots more |
+| `C-Right` | Nothing | Foul the ball handler on purpose. Only with `FOULS` on |
 
 ### Inbounds
 
@@ -401,7 +418,7 @@ Everything in Basketball's lists holds, except what's below
 - A ball that goes out of bounds goes to the other team, from the spot it left
 - A shot clock violation gives the ball to the other team too
 - A new quarter starts with a pass in from midcourt
-- The passer can't move. Press `Z` to pass. After 5 seconds the ball goes in by itself
+- The passer can't move. Press `A` to pass. After 5 seconds the ball goes in by itself
 - Defenders keep their distance from the passer
 
 ### Fouls
