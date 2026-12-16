@@ -1144,6 +1144,12 @@ static unsigned send_players(const g64_ihost *h, int i, const g64_cheat_msg *m, 
     return players;
 }
 
+/* A cheat the host took: the count that a pack's script reads (G64_SCRIPT_CHEATS_KEY). Only with a script. */
+static void count_cheat(g64_ihost *h) {
+    if (packScriptSize)
+        h->values[G64_SCRIPT_CHEATS_KEY]++;
+}
+
 int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     int slot, p, i;
     unsigned players;
@@ -1182,12 +1188,15 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
         /* One event for each game: its players who are to go. A player who is in the level already stays. */
         for (i = 0; i < G64_MAX_INSTANCES; i++)
             queue_cheat(&h->inst[i], from, G64_CHEAT_SEND, send_players(h, i, m, level, world), level, world);
+        count_cheat(h);
         return 0;
     }
     case G64_CHEAT_SET:
         if (m->a != G64_CHEAT_ALL_OFF && ((G64_CHEAT_HELD >> m->a) & 1)) {
             /* A cheat of the session: every game gets the new state at its next frame (g64_ihost_tick). */
             h->cheats = m->b ? h->cheats | 1u << m->a : h->cheats & ~(1u << m->a);
+            if (m->b)
+                count_cheat(h);
             return 0;
         }
         /* fall through */
@@ -1200,6 +1209,8 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
         /* ALL CHEATS OFF! also ends the cheats of the session. */
         if (m->op == G64_CHEAT_SET && m->a == G64_CHEAT_ALL_OFF)
             h->cheats = 0;
+        else if (m->op != G64_CHEAT_SET || m->b)
+            count_cheat(h);
         if (slot < 0)
             return 0;
         players = m->target == G64_CHEAT_EVERYONE ? 0xFFFFu : 1u << m->target;

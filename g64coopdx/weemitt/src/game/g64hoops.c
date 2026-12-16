@@ -4492,10 +4492,12 @@ void G64HoopsDraw(void) {
     if (viewer >= 0 && viewer < HUMANS && S.ent[viewer].kind == 1) {
         Ent *e = &S.ent[viewer];
         f32 top = mark_top(viewer);
-        /* The sim's closer camera can lose this player's glove at a side: its mark waits at that side's edge, at the
-           glove's height and depth. The edge is the view's: 4:3, or wider in a widened window (G64ArenaWide). */
-        if (S.style && g64ViewDraw) {
-            f32 depth = -(top - cam_y()) * 0.381f - (e->z - G64HP_CENTER_Z - cam_z()) * 0.925f;
+        /* The camera follows the ball and can lose this player's glove at a side: its mark waits at that side's edge,
+           at the glove's height and depth. The edge is the view's: 4:3, or wider in a widened window (G64ArenaWide).
+           The depth is along the camera's look, from its place to the point it looks at. */
+        if (g64ViewDraw) {
+            f32 ly = T->lookY - cam_y(), lz = T->lookZ - cam_z(), ll = g64hp_sqrt(ly * ly + lz * lz);
+            f32 depth = ((top - cam_y()) * ly + (e->z - G64HP_CENTER_Z - cam_z()) * lz) / ll;
             f32 half = depth * 0.5523f * G64ArenaWide() - 10.0f, dx = e->x - S.camX;
             if (half > 20.0f && (dx > half || dx < -half)) {
                 f32 x = S.camX + (dx > 0.0f ? half : -half);

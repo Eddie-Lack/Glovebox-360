@@ -1,1 +1,1 @@
-Looter shooter battle royale team based extraction coop PVP
+Looter shooter battle royale team based extraction coop PVP. The level shrinks every round. Last glove standing wins.

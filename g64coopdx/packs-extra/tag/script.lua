@@ -1,7 +1,7 @@
 -- Tag: one player is "it". Touching another player passes it on. The player who is it longest in a round loses.
 --
--- A round lasts the round time (round_frames()). The board shows each player's time as it, and a star marks who is it
--- now. The player who passed it can't get it back for IMMUNE_FRAMES. The first player to be it comes from the
+-- A round lasts the round time (round_frames()). The board shows each player's time as it, and IT marks who is it
+-- now. The ball of the player who is it pulses red, with IT over it. The player who passed it can't get it back for IMMUNE_FRAMES. The first player to be it comes from the
 -- session's seed. Each new round starts with the next player by number. A player who comes in during a round starts
 -- with no time. If the player who is it leaves, the next player by number is it. The game needs at least 2 players.
 
@@ -27,6 +27,8 @@ local firstIt                     -- the player who was it first in the round
 local loser
 local round = 0
 local waitShown = -1000
+local marked                      -- the player whose ball shows that they are it
+local IT_COLOR = 0xFF2020
 
 local function count_here()
   local n = 0
@@ -34,6 +36,14 @@ local function count_here()
     if here[p] then n = n + 1 end
   end
   return n
+end
+
+-- The ball of the player who is it pulses red; nobody's when p is nil.
+local function mark(p)
+  if marked == p then return end
+  if marked and here[marked] then game.tint_ball(marked) end
+  marked = p
+  if p then game.tint_ball(p, IT_COLOR) end
 end
 
 local function clock(frames)
@@ -79,7 +89,7 @@ local function board()
   for i = 1, 7 do
     local p = list[i]
     if p then
-      local mark = p == it and phase == "play" and "* " or p == loser and phase == "end" and "X " or "  "
+      local mark = p == it and phase == "play" and "IT " or p == loser and phase == "end" and "X  " or "   "
       game.board(i + 1, mark .. "{" .. p .. "} " .. clock(itTime[p] or 0))
     else
       game.board(i + 1, "")
@@ -94,6 +104,7 @@ end
 local function start_round()
   if count_here() < 2 then
     phase = "wait"
+    mark(nil)
     it = nil
     clear_board()
     return
@@ -128,6 +139,7 @@ function on_leave(p)
   here[p] = nil
   itTime[p] = nil
   if p == passedBy then passedBy = nil end
+  if p == marked then marked = nil end
   if p == it and phase == "play" then
     it = next_player(p)
   end
@@ -157,6 +169,8 @@ function on_frame()
     end_round()
   elseif phase == "play" then
     itTime[it] = (itTime[it] or 0) + 1
+    mark(it)
+    game.ball_text(it, "IT", 2)
     for q = 0, 15 do
       if here[q] and q ~= it and not (q == passedBy and f < safeUntil) and near(it, q) then
         passedBy = it
@@ -178,6 +192,7 @@ function on_frame()
     end
     if f % 10 == 0 then board() end
   elseif phase == "end" then
+    mark(nil)
     for p = 0, 15 do
       if here[p] then game.show(p, p == loser and "YOU LOSE" or "ROUND OVER", 10) end
     end

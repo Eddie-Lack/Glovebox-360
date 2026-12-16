@@ -4,9 +4,12 @@
 -- The time starts with Atlantis 1 and stops when the last crystal starts its flight to the fountain.
 -- The session's value 0 holds the session's frame at Atlantis 1's start, plus 1; value 1 the frame at the stop,
 -- plus 1. Both are 0 until they happen.
+-- The host counts the cheats it takes in value 15: Level select, Checkpoint, Health and the cheats of the list. A
+-- session with a cheat shows CHEATS after the time, also for a cheat before the start: a held cheat lasts.
 --
 -- The packs Non-stop and Non-stop (Next World) have this same script.
 local ATLANTIS1 = 10
+local CHEATS = 15
 local asked, stopAsked = false, false
 
 -- A number of frames, 20 a second, as minutes, seconds and hundredths.
@@ -34,5 +37,9 @@ function on_frame()
   elseif stop then
     now = stop + 1
   end
-  game.board(1, time_text(now - start))
+  local text = time_text(now - start)
+  if game.session(CHEATS) ~= 0 then
+    text = text .. "   CHEATS"
+  end
+  game.board(1, text)
 end

@@ -15,6 +15,19 @@ struct Object;
 #define G64_HIDE_LIFT 95
 #define G64_HIDE_LEGEND_TEXT 24
 
+/* The legend's buttons: a script writes [A], [B], [Z], [L], [R], [S] (Start), [CU], [CD], [CL], [CR], [DU], [DD],
+   [DL] or [DR]. Each machine draws the name of what its player presses for it (G64SetInputLabels). The numbers
+   follow the inputs of the port's settings.h: A, B, Z, Start, L, R, C-up, C-down, C-left, C-right, D-up, D-down,
+   D-left, D-right. */
+#define G64_HIDE_INPUTS 14
+/* This machine's names of the inputs for the legend, such as "SPACE" for A on a keyboard. fn gives NULL or "" for an
+   input it has no name for: the legend draws the N64 button's name. With fn NULL every input has its N64 name. Only
+   the drawing uses it: the game's state never holds it. */
+void G64SetInputLabels(const char *(*fn)(s32 input));
+/* In a view: while player looks like a prop that has risen, the view's camera and the point it looks at rise with it.
+   For the view only: the client loads the game's state again after the view. */
+void G64HideRaiseView(s32 player);
+
 /* The script's calls. A player is 0 to 15. */
 void G64HideFreeze(s32 player, s32 on);
 void G64HideBlind(s32 player, s32 on);

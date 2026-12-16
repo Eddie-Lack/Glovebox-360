@@ -1,6 +1,7 @@
 -- Basketball: two teams on a court in the canvas. The game runs the match (game.hoops). This script reads the host's
 -- options, writes the board and the legend, and shows each event for a short time. The winner stays on the board
--- until the next game. The legend shows for 10 seconds after a player joins.
+-- until the next game. The legend shows for 10 seconds after a player joins, at a tip-off, and while the player
+-- holds a C button.
 
 local LEVEL = 38
 local EVENT_FRAMES = 2 * 20       -- how long an event stays on the board, in frames
@@ -44,10 +45,10 @@ local function event_text(kind, p, team, value)
 end
 
 local function legend()
-  game.legend(1, "A  JUMP")
-  game.legend(2, "B  SHOOT / DUNK / STEAL")
-  game.legend(3, "Z  PASS / SHOVE")
-  game.legend(4, "R  TURBO")
+  game.legend(1, "[A]  JUMP")
+  game.legend(2, "[B] SHOOT / DUNK / STEAL")
+  game.legend(3, "[Z]  PASS / SHOVE")
+  game.legend(4, "[R]  TURBO")
 end
 
 function on_join(p)
@@ -99,7 +100,10 @@ function on_frame()
 
   legend()
   for q = 0, 15 do
-    local want = here[q] and f < (legendUntil[q] or 0) or false
+    -- The legend shows after a join, at a tip-off, in a break, and while the player holds a C button.
+    local ph = game.hoops_phase()
+    local again = ph == 1 or ph == 7 or ((game.buttons(q) or 0) & 0x000F) ~= 0
+    local want = here[q] and (f < (legendUntil[q] or 0) or again) or false
     if want ~= (legendOn[q] or false) then
       legendOn[q] = want
       game.legend_show(q, want)

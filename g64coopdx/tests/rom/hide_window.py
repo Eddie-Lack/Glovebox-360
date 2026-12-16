@@ -5,7 +5,8 @@ Three rounds, each with a host and a joiner through a lobby on this machine. The
 shorter times from --start-level 10, and the joiner takes the pack.
 
 1. Hide and Seek: in the hiding time one of the two pictures is black (the seeker's) and the other isn't.
-2. Prop Hunt: pictures in the hiding time and after it: the hider looks like an object of the level.
+2. Prop Hunt: pictures in the hiding time and after it: the hider looks like an object of the level. Both players
+   hold A for a while first: the hider's object rises, and the hider's view rises with it.
 3. Tag: a picture with the board of times.
 
 Both programs must end each round with 0 desyncs, and the host with 0 hash mismatches.
@@ -83,17 +84,19 @@ def short_pack(work, name, changes):
     return folder
 
 
-def play(args, work, display, name, pack):
-    host = Program(args, work, name + "-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"},
+def play(args, work, display, name, pack, extra=None):
+    host = Program(args, work, name + "-host", display, dict({"G64_LAUNCHER_AUTO": "host",
+                                                              "SDL_VIDEO_WINDOW_POS": "0,0"}, **(extra or {})),
                    ["--name", "HOSTY", "--pack", pack, "--start-level", "10"])
     m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
     if not m:
         print(host.text()[-2000:])
         host.stop()
         return host, None
-    joiner = Program(args, work, name + "-join", display, {"G64_LAUNCHER_AUTO": "join:" + m.group(1),
-                                                           "G64_LAUNCHER_PACK": "yes",
-                                                           "SDL_VIDEO_WINDOW_POS": "640,0"}, ["--name", "BUDDY"])
+    joiner = Program(args, work, name + "-join", display, dict({"G64_LAUNCHER_AUTO": "join:" + m.group(1),
+                                                                "G64_LAUNCHER_PACK": "yes",
+                                                                "SDL_VIDEO_WINDOW_POS": "640,0"}, **(extra or {})),
+                     ["--name", "BUDDY"])
     return host, joiner
 
 
@@ -135,7 +138,8 @@ def prop_hunt(args, work, display):
     # Every hider starts as prop 1, an object of the level's platforms (prop 0 is the garib).
     pack = short_pack(work, "prop-hunt", [('game.option(0, "HIDE TIME", 45, 15, 120, 15, "S") * 20', "25 * 20"),
                                           ("(prop[p] or game.random(n) - 1)", "(prop[p] or 1)")])
-    host, joiner = play(args, work, display, "prop", pack)
+    # Both hold A from frame 240 to 290 (the controller hook, G64_TEST_INPUT): the hider's object rises to the top.
+    host, joiner = play(args, work, display, "prop", pack, {"G64_TEST_INPUT": "240-290:8000:0:0"})
     if not joiner:
         return check(False, "Prop Hunt: the host gets a room code")
     try:

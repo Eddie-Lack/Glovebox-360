@@ -7,7 +7,7 @@
  *   - The super-wayroom: its size, its banks and the textures of the way room's copies that took their world's look.
  *     The players arrive in Atlantis's part, at gate 1. The doors past level 1 are shut.
  *   - A door leads to Atlantis 1, and both players go. The level starts with no fade and no stars, and the glove is
- *     free sooner than the game's 65 frames. The timer starts.
+ *     free sooner than the game's 65 frames. The timer starts. Level select and the health cheat put CHEATS after it.
  *   - Atlantis 1, 2, 3 and the boss lead on. The boss's end leads back to the super-wayroom, in Carnival's part. A
  *     crystal more is due. Atlantis's doors are open; Carnival's are shut.
  *   - The bonus door leads to Atlantis's bonus level, and its end back to Atlantis's part.
@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/client/cheats.h"
 #include "../../src/client/instances.h"
 #include "../../src/client/nonstop.h"
 #include "../../src/client/pack.h"
@@ -285,6 +286,7 @@ static const char timerExtra[] = "\nlocal testFrame = on_frame\n"
                                  "function on_frame()\n"
                                  "  testFrame()\n"
                                  "  testStart, testStop, testClock = game.session(0), game.session(1), game.clock()\n"
+                                 "  testCheats = game.session(15)\n"
                                  "end\n";
 
 static void run_of_atlantis(Engine *e, void *boot) {
@@ -334,6 +336,30 @@ static void run_of_atlantis(Engine *e, void *boot) {
     check(x > G64_NONSTOP_COPY_X(2) - 600 && x < G64_NONSTOP_COPY_X(2) + 600 && s[4] == 2, text);
     check(door_open(1, 1) && door_open(1, 2) && door_open(1, 3) && !door_open(2, 1),
           "Atlantis's doors are open; Carnival's are shut");
+    {
+        /* A cheat marks the time. The host's own player uses Level select to the super-wayroom, where both players
+           are already: they stay. Then full health. Each counts. */
+        const char *before = in_game(0) ? G64HideBoardLine(0) : NULL, *after;
+        g64_cheat_msg m = {1, G64_CHEAT_SEND, 0, CAVE, 0};
+        snprintf(text, sizeof text, "no cheat yet, no mark: %s", before ? before : "(none)");
+        check(before && strlen(before) == 8 && G64LuaGlobal("testCheats") == 0, text);
+        check(g64_ihost_cheat(host, 0, &m) == 0, "the host takes Level select");
+        run(40);
+        after = in_game(0) ? G64HideBoardLine(0) : NULL;
+        snprintf(text, sizeof text, "Level select marks the time: %s", after ? after : "(none)");
+        check(after && strstr(after, "   CHEATS") == after + 8 && G64LuaGlobal("testCheats") == 1 &&
+                  g64_iclient_level(player[0]) == CAVE, text);
+        m.number = 2;
+        m.op = G64_CHEAT_HEALTH;
+        m.a = 0;
+        check(g64_ihost_cheat(host, 0, &m) == 0, "the host takes the health cheat");
+        run(40);
+        {
+            int inGame = in_game(0);
+            snprintf(text, sizeof text, "the health cheat counts too: %.0f cheats", G64LuaGlobal("testCheats"));
+            check(inGame && G64LuaGlobal("testCheats") == 2, text);
+        }
+    }
     clean("Non-stop through Atlantis");
     stop(e, boot, rom, romSize);
 }

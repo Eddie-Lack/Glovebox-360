@@ -1,1 +1,1 @@
-You're it!
+You're it! Touch another player to pass it on. Whoever is it longest in a round loses.

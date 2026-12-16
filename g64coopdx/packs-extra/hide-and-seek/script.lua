@@ -138,11 +138,12 @@ local function become_hider(p)
   role[p] = "hider"
   if PROPS then
     disguise(p)
-    game.legend(1, "A  RISE    B  LOWER")
-    game.legend(2, "HOLD Z  TURN")
-    game.legend(3, "R  NEXT PROP")
-    game.legend(4, "L  SET OR LET GO")
-    game.legend(5, "C-UP  CALL OUT")
+    game.legend(1, "[A]  RISE")
+    game.legend(2, "[B]  LOWER")
+    game.legend(3, "HOLD [Z]  TURN")
+    game.legend(4, "[R]  NEXT PROP")
+    game.legend(5, "[L]  SET OR LET GO")
+    game.legend(6, "[CU]  CALL OUT")
     game.legend_show(p, true)
   end
 end

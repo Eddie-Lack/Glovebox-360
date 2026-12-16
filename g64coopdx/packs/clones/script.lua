@@ -5,6 +5,7 @@
 -- Your clones start once you have moved AWAY from where you came into play (the level's start or a checkpoint), and
 -- follow CLONE_DELAYS frames behind you. A death removes your clones. They start again, one after another, once you
 -- are back and have moved away again.
+-- The screen shows the purple garibs taken, your lives, and how far your nearest clone is, in meters of 20 units.
 -- Each player has the lives (max_lives()) in a level. Every death takes one. With none left, you start the level
 -- again with all your lives: back to its first checkpoint. The purple garibs that anyone took stay taken.
 -- The purple garibs are the same for every player: some of the level's own garibs (purple_garibs()), chosen with the
@@ -25,6 +26,8 @@ local TOUCH = 22                      -- how near a clone kills
 local AWAY = 60                       -- how far a glove moves from where it came into play before its clones start
 local PURPLE_COLOR = 0xB040FF
 local OWN_COLOR = 0xFFFFFF            -- a garib's own colors
+local METER = 20                      -- game units in a meter on the screen
+local NEAR = 10                       -- meters: nearer than this, the nearest clone's distance shows four times a second
 
 -- Each player's lives in a level: the option LIVES, 3 unless the host sets it.
 local function max_lives()
@@ -116,12 +119,34 @@ local function choose_purple()
   end
 end
 
+-- How far player p's nearest clone is, in whole meters, or nothing while none shows.
+local function nearest_clone(p)
+  local x, y, z = game.pos(p)
+  local best
+  if not x or not back[p] then
+    return nil
+  end
+  for j = 0, #CLONE_DELAYS - 1 do
+    local cx, cy, cz = game.clone_pos(first_clone(p) + j)
+    if cx then
+      local dx, dy, dz = cx - x, cy - y, cz - z
+      local d = dx * dx + dy * dy + dz * dz
+      if not best or d < best then
+        best = d
+      end
+    end
+  end
+  return best and math.floor(math.sqrt(best) / METER)
+end
+
 local function status(p)
   if done then
     game.show(p, "Purple garibs " .. takenCount .. "/" .. #purple, 60)
   else
     local left = math.max(max_lives() - deaths[p], 0)
-    game.show(p, "Purple garibs " .. takenCount .. "/" .. #purple .. "   Lives " .. left, 40)
+    local d = nearest_clone(p)
+    game.show(p, "Purple garibs " .. takenCount .. "/" .. #purple .. "   Lives " .. left ..
+              (d and ("   Clone " .. d .. " m") or ""), 40)
   end
 end
 
@@ -229,7 +254,8 @@ function on_frame()
           end
         end
       end
-      if game.frame() % 20 == 0 then
+      local f = game.frame()
+      if f % 20 == 0 or (f % 5 == 0 and not done and (nearest_clone(p) or NEAR) < NEAR) then
         status(p)
       end
     end

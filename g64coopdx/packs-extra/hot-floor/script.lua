@@ -6,6 +6,7 @@
 -- than NEAR from its spot, gets a new spot.
 -- WARN frames before the hurt, the player's screen shows "Hot!". With a stand time of 1 second, it shows for half of
 -- it.
+-- A glove that is back from a death has GRACE frames before the floor counts again.
 
 -- The levels with a hot floor: the worlds' three levels, by number. Hubs, bosses and bonus levels play as usual.
 local LEVELS = {
@@ -18,6 +19,7 @@ local LEVELS = {
 }
 local WARN = 20   -- frames before the hurt that "Hot!" shows, 20 a second
 local NEAR = 40   -- how far a glove may move and stay on its spot
+local GRACE = 60  -- frames after a glove is back from a death before the floor counts
 
 -- Frames on one spot before a hurt: the option STAND TIME, 2 seconds unless the host sets it.
 local function hold()
@@ -26,6 +28,8 @@ end
 
 local on = LEVELS[game.level()] ~= nil
 local spot = {}   -- by player: {x, y, z, frames}
+local died = {}   -- by player: true from a death until the glove is back
+local graceUntil = {}
 
 local function forget(p)
   spot[p] = nil
@@ -39,10 +43,13 @@ end
 
 function on_leave(p)
   forget(p)
+  died[p] = nil
+  graceUntil[p] = nil
 end
 
 function on_death(p)
   forget(p)
+  died[p] = true
 end
 
 function on_frame()
@@ -52,7 +59,11 @@ function on_frame()
   for p = 0, 15 do
     if game.has_player(p) then
       local x, y, z = game.pos(p)
-      if not x or game.dying(p) or not game.on_ground(p) then
+      if died[p] and not game.dying(p) then
+        died[p] = nil
+        graceUntil[p] = game.frame() + GRACE
+      end
+      if not x or game.dying(p) or not game.on_ground(p) or game.frame() < (graceUntil[p] or 0) then
         forget(p)
       else
         local s = spot[p]
