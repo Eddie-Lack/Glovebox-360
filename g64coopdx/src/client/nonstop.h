@@ -77,4 +77,12 @@ const char *g64_nonstop_build(const g64_nonstop_parts *parts, uint8_t **out, siz
 const char *g64_nonstop_level(const uint8_t *rom, size_t romSize, g64_bank_has_fn has, void *user, uint8_t **out,
                               size_t *outSize);
 
+/* The white flash over a move online (netplay.c): its alpha on the next drawn frame, from its alpha now. While cover
+   is 1 (the player has gone through the exit, or the move waits) it rises by G64_NONSTOP_FLASH_IN a frame up to
+   G64_NONSTOP_FLASH_PEAK; then it falls by G64_NONSTOP_FLASH_OUT a frame to 0. */
+#define G64_NONSTOP_FLASH_PEAK 200
+#define G64_NONSTOP_FLASH_IN 70
+#define G64_NONSTOP_FLASH_OUT 20
+int g64_nonstop_flash_step(int alpha, int cover);
+
 #endif

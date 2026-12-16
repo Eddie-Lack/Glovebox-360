@@ -241,6 +241,11 @@ void G64CheatSet(s32 num, s32 on, u32 players) {
     }
 }
 
+void G64CheatQuiet(s32 num, s32 on) {
+    if (num >= 0 && num < G64_CHEATS && num != ALL_OFF)
+        set(num, on, 0xFFFFu);
+}
+
 void G64CheatHealth(u32 players) {
     s32 p;
     for (p = 0; p < G64_MAX_PLAYERS; p++)

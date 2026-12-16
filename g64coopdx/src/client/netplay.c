@@ -105,6 +105,7 @@ void G64HideRaiseView(int player);
 const char *G64HideBoardLine(int line);
 void G64HideView(int player);
 void G64HideBoardView(const char *const *lines, int count);
+void G64NonStopView(const char *const *names);
 void G64ArenaSetHud(int style);
 void G64HudName(const char *name);
 int G64HoopsEvent(int *player, int *team, int *value, int *frame);
@@ -225,25 +226,24 @@ static int hostFlags;
    asked, 1 waiting for the relay, 2 open, -1 failed. */
 static int editorFlags, localOnly, inviteState;
 /* Non-stop online: a move to another instance waits for the host's answer. A white flash covers it on this machine:
-   full from the frame this machine's game shows its player gone through the exit (flashGone), while the move waits,
-   then gone over about ten frames. flashLevel is the level of the last frame (-2: none). */
+   it fades in from the frame this machine's game shows its player gone through the exit (flashGone), stays while
+   the move waits, then fades out over about ten frames (g64_nonstop_flash_step). flashLevel is the level of the last
+   frame (-2: none). */
 static int nonstopFlash, flashAlpha, flashLevel = -2, flashGone;
 
 static void flash_frame(void) {
-    int level, moving;
+    int level, moving, cover;
     if (!nonstopFlash || !iclient) {
         flashAlpha = 0;
         return;
     }
     level = g64_iclient_level(iclient);
     moving = g64_iclient_moving(iclient);
-    if (moving || flashGone || (flashLevel != -2 && level != flashLevel)) {
-        if (flashAlpha == 0)
-            plog_printf("g64coopdx: Non-stop's flash at frame %u, level %d%s", (unsigned)g64_iclient_frame(iclient), level, flashGone ? ", the player gone through the exit" : "");
-        flashAlpha = 255;
-    }
-    else
-        flashAlpha = flashAlpha > 24 ? flashAlpha - 24 : 0;
+    cover = moving || flashGone || (flashLevel != -2 && level != flashLevel);
+    if (cover && flashAlpha == 0)
+        plog_printf("g64coopdx: Non-stop's flash at frame %u, level %d%s", (unsigned)g64_iclient_frame(iclient), level,
+                    flashGone ? ", the player gone through the exit" : "");
+    flashAlpha = g64_nonstop_flash_step(flashAlpha, cover);
     flashLevel = level;
 }
 
@@ -5359,6 +5359,15 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         }
         if (n > 0)
             G64HideBoardView(boardLines, n);
+    }
+    /* Non-stop's medal ceremony at the run's end, in the game's pane: it waits behind the pause menu's, which is the
+       same pane. */
+    if (pack.nonstop && !pauseOpen && pauseRamp == 0) {
+        const char *names[16];
+        int p;
+        for (p = 0; p < 16; p++)
+            names[p] = p < G64_SESSION_MAX_PLAYERS ? netplay_display_name(p) : "";
+        G64NonStopView(names);
     }
     /* This program's own text goes into the picture in the game's style: the chat's newest lines, each for a few
        seconds, the script's line, and the pause menu over them. */

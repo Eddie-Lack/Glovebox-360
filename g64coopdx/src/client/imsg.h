@@ -23,10 +23,22 @@
    key G64_SCRIPT_OWN_KEYS + n, as its value plus 1, and 0 while the host hasn't set it. */
 #define G64_SCRIPT_OWN_KEYS 16
 #define G64_SCRIPT_KEYS 32
-/* With a pack's script, the host adds 1 to this value for each cheat it takes (g64_ihost_cheat): Level select,
-   Checkpoint, Health, or a cheat of the list turned on. A script may read it, and a mode with a timer can mark a run
-   with cheats. */
+/* With a pack's script, the host adds 1 to this value for each cheat it takes (g64_ihost_cheat): Checkpoint, Health,
+   or a cheat of the list turned on. Level select (a send to a level) doesn't count. A script may read it, and a mode
+   with a timer can mark a run with cheats. */
 #define G64_SCRIPT_CHEATS_KEY 15
+/* In Non-stop the host keeps the run's level wins in the session's values (g64_ihost_tick). A level's win goes to
+   the player whose exit at its end the host takes first: a level's end (LEVEL_EXIT), a boss's end (WORLD_EXIT) or a
+   bonus level's end (BONUS_DONE_EXIT), from a level of the worlds, 10 to 41. Each level counts once in a session.
+   Values 2 to 5 hold a byte for each player: player p's wins are bits 8 * (p % 4) of value 2 + p / 4, at most 255.
+   Value 6 holds the levels won, bit level - 10. A boss's end also sets value 7 to its world (1 to 6) and value 8 to
+   the host's clock then, plus 1. */
+#define G64_NONSTOP_WINS_KEY 2
+#define G64_NONSTOP_WON_KEY 6
+#define G64_NONSTOP_WORLD_KEY 7
+#define G64_NONSTOP_WORLD_CLOCK_KEY 8
+#define G64_NONSTOP_FIRST_LEVEL 10
+#define G64_NONSTOP_LAST_LEVEL 41
 /* A move's bytes before the colors, and with them: two colors (u32) for each of 16 players, then the scripts'
    values (u32 each), then the session's cheats: the held ones (u32) and whether everyone may use them (u8). */
 #define G64_MOVE_HEAD 23

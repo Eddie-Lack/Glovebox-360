@@ -101,6 +101,8 @@ of the game's state: every machine has the same, and a rollback takes it back.
 | `game.garib_count()` | the number of the level's ordinary garibs, those taken too. Extra lives aren't counted |
 | `game.garib(k)` | garib `k`, from 0: its place, three numbers, then `true` when a glove can take it now. Gives `false` for one that is taken, or not out yet, and nothing when there is no garib `k` |
 | `game.first_person(kind)` | the first-person view for every player: `"always"` (the glove's own view, which turns head over heels with it), `"steady"` (a level view at the glove's eyes that looks the way the glove travels) or `"off"`. The mode is game state. Each machine draws its own player's view from it, and turns its own stick (docs/playing-online.md, "First Person") |
+| `game.ball_forms(mask)` | the forms R's change may give every player's ball: a bit for each kind, as `game.ball_type` numbers them: 1 rubber, 2 bowling, 8 bearing, 64 crystal. Other bits are left out. A ball in a form that the mask leaves out becomes the first form allowed: the Power Ball, then rubber, bowling, bearing, crystal. With no form allowed, the ball is the rubber ball and R does nothing. `game.ball_forms()` gives the game's own rule back. The beach ball and the snowball stay as the game makes them |
+| `game.power_ball(on)` | with `true`, the game's cheat POWERBALL is on for every player, without its flash and message, and stays on: a player who comes later gets it too. The host doesn't count it as a cheat. `false` turns it off again |
 | `game.tint_garib(k, color)` | colors garib `k`. The color is `0xRRGGBB`. The game multiplies it into the garib's picture, which is red and yellow, and adds three quarters of the color's blue. `0xB040FF` makes a purple garib, and `0xFFFFFF` gives it its own colors back. Gives `true` when there is such a garib |
 
 The garibs are numbered in the order of the level's own lists. The numbers stay the same while the level runs: a
@@ -292,8 +294,13 @@ starts. Every level's script reads the same values, and a level that starts late
   `on_checkpoint` and `on_pickup`: in a frame with more, the value still changes and the call is left out.
 - The requests of the frame in which the script stops ([Limits](#limits)) don't count.
 - A value that passes 2147483647 wraps to the negative numbers.
-- In a session with a pack's script, the host adds 1 to value 15 for each cheat it takes: Level select, Checkpoint, Health, or a cheat of the list
-  turned on. A mode with a timer can mark a run with it. A script's own requests for value 15 add to it too.
+- In a session with a pack's script, the host adds 1 to value 15 for each cheat it takes: Checkpoint, Health, or a
+  cheat of the list turned on. Level select doesn't count. A mode with a timer can mark a run with it. A script's own
+  requests for value 15 add to it too.
+- In Non-stop the host keeps the run's level wins in values 2 to 8 (`G64_NONSTOP_WINS_KEY` in src/client/imsg.h).
+  Values 2 to 5 hold a byte for each player: player `p`'s wins are `(game.session(2 + p // 4) >> (8 * (p % 4))) &
+  0xFF`. Value 6 has a bit for each level won, `level - 10`. A boss's end sets value 7 to its world, 1 to 6, and
+  value 8 to the session's clock then, plus 1.
 
 ## Options
 

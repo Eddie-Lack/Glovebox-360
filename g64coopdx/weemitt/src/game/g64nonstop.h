@@ -65,6 +65,23 @@ void G64NonStopSetLoadWorld(s32 world);
 /* For tests: the textures of bank 67's copies that took a texture of their world, and those that kept their own. */
 extern s32 g64NonStopRemapped, g64NonStopKept;
 
+/* The medals at the run's end: the players ranked by their level wins (the session's values 2 to 5,
+   src/client/imsg.h), most first, and by number on a tie. present has a bit for each player in the game. A player
+   takes part with a win or when present. Each player with a win and a rank of 1 to 3 gets a medal: 1 gold, 2 silver,
+   3 bronze. Equal wins share a rank: 1, 1, 3. Gives how many players have a medal, in player, wins and medal, in
+   rank order. 0 when fewer than 2 players take part: with one player there is no ceremony. */
+s32 G64NonStopMedalsOf(const u32 wins[4], u32 present, s32 player[16], s32 count[16], s32 medal[16]);
+/* The frames since the medal ceremony began, or -1 while it doesn't show. It shows from G64_NONSTOP_CEREMONY_FROM
+   frames after the timer's stop, for G64_NONSTOP_CEREMONY_FRAMES, in the super-wayroom and in the levels after it. */
+#define G64_NONSTOP_CEREMONY_FROM 10
+#define G64_NONSTOP_CEREMONY_FRAMES 200
+s32 G64NonStopCeremonyTime(void);
+/* The medals of this game now, as G64NonStopMedalsOf gives them. 0 while the ceremony doesn't show. */
+s32 G64NonStopMedals(s32 player[16], s32 count[16], s32 medal[16]);
+/* The client draws the ceremony over the picture, in the game's pane and fonts: the bronze first, then the silver,
+   then the gold. names holds each player's name. It only draws: the game's state doesn't change. */
+void G64NonStopView(const char *const *names);
+
 u32 G64NonStopHash(void);
 
 #endif

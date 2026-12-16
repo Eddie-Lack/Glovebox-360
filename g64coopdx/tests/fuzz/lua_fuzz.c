@@ -236,6 +236,20 @@ int G64ChaosOnGround(int p) {
 void G64SetFirstPerson(int mode) {
     (void)mode;
 }
+/* Non-stop's clock (g64nonstop.c): 0, and no stop. */
+unsigned int G64NonStopClock(void) {
+    return 0;
+}
+int G64NonStopStopClock(unsigned int *out) {
+    (void)out;
+    return 0;
+}
+void G64SetBallForms(int mask) {
+    (void)mask;
+}
+void G64SetPowerBall(int on) {
+    (void)on;
+}
 int G64TintGarib(int k, unsigned rgb) {
     if (k < 0 || k >= 4) {
         return 0;

@@ -24,6 +24,9 @@ void G64CheatFrame(void);
    holds for everyone in this game. A spell or a camera turn is for the players of the mask, a bit for each player
    number. ALL CHEATS OFF! turns off every cheat of this game. */
 void G64CheatSet(s32 num, s32 on, u32 players);
+/* G64CheatSet for every player, without the game's flash and message: a game mode's own use of a cheat
+   (g64mods.c, game.power_ball). The host doesn't count it as a cheat. */
+void G64CheatQuiet(s32 num, s32 on);
 /* Full health for the players of the mask. */
 void G64CheatHealth(u32 players);
 /* The players of the mask go back to their last checkpoint. */

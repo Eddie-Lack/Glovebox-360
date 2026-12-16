@@ -32,6 +32,7 @@ PORT_C_BEGIN
 #include "g64rules.h"
 #include "g64players.h"
 #include "g64ap.h"
+#include "g64mods.h"
 void FlashScreen(u8 r, u8 g, u8 b, s16 fadeVal, s16 fadeStep);
 
 void StartEarthquakeAtPoint(Vec3 *pos, s16 duration, f32 maxStrength, f32 minStrength, s16 numCycles, s32 flags);
@@ -1549,7 +1550,8 @@ void MaintainAction(void) {
             }
             if (controlMethod == CONTROL_HAND && handControl.idleTime != 400 && !(cheatActivated & 0x80)
                 && !ballControl.cancerTimer && ballControl.snow <= 0.9
-                && pad[ActiveController].button[BUTTON_SHOULDER_RIGHT] && !ballControl.transformState) {
+                && pad[ActiveController].button[BUTTON_SHOULDER_RIGHT] && !ballControl.transformState
+                && G64ModsBallCanChange()) {
                 ballControl.transformState = 30;
                 PlaySpellSample();
                 ApplyAction(HAND_SPIN);
