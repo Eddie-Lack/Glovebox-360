@@ -928,12 +928,15 @@ static void player_frame(s32 p) {
     tempVect = ball.vel;
     oldHandPos = hand.pos;
     ball.flags &= ~0x40000000;
-    UpdateActor(&hand);
-    UpdateActor(&ball);
-    ball.prevVel = tempVect;
+    /* A hide-and-seek prop's glove and ball have no update of their own, and its glove moves by g64hide.c's rules. */
+    if (!G64HideGlobalsGhost()) {
+        UpdateActor(&hand);
+        UpdateActor(&ball);
+        ball.prevVel = tempVect;
+    }
     UpdateActor(&camera);
     handControl.flags &= ~1;
-    if (gameInfo.mode != 5) {
+    if (gameInfo.mode != 5 && !G64HideGhostStep()) {
         ProcessInput();
         UpdateActorPositionDependencies();
         MoveBall();
@@ -1596,7 +1599,8 @@ void G64CheckExit(Platform *platform) {
         } else {
             continue;
         }
-        if (needBall && !holding)
+        /* A hide-and-seek prop's glove takes no exit (g64hide.c). */
+        if ((needBall && !holding) || G64HideGhost(g64Member[i]))
             continue;
         if (DistanceBetweenPoints((Vec3 *)(useHand ? &h->pos : &b->pos), &platform->actor.pos) < platform->actor.radius)
             player_exits(g64Member[i], platform->exitType, 1);
@@ -2086,7 +2090,8 @@ static s32 choose_target(Actor *a, s32 preferred) {
     for (alive = 1; alive >= 0 && best < 0; alive--) {
         for (i = 0; i < slotCount; i++) {
             f32 d;
-            if (!slot_used(i) || (alive && slot_hand_control(i)->deathTimer))
+            /* A hide-and-seek prop's glove is out of play (g64hide.c): nothing aims at it. */
+            if (!slot_used(i) || (alive && slot_hand_control(i)->deathTimer) || G64HideGhost(g64Member[i]))
                 continue;
             d = slot_distance(i, &a->pos);
             if (best < 0 || d < bestDist) {
@@ -2430,11 +2435,13 @@ static Actor *nearest(const Vec3 *p, s32 isBall) {
     for (i = 0; i < slotCount; i++) {
         Actor *a;
         f32 d;
-        if (!slot_used(i))
+        /* A hide-and-seek prop's glove and ball are out of play (g64hide.c): a platform doesn't turn to them. The
+           first player's stays the answer when every player is a prop. */
+        if (!slot_used(i) || (i > 0 && G64HideGhost(g64Member[i])))
             continue;
         a = isBall ? slot_ball(i) : slot_glove(i);
         d = DistanceBetweenPointsSquared(&a->pos, (Vec3 *)p);
-        if (i == 0 || d < bestDist) {
+        if (i == 0 || d < bestDist || (best == 0 && G64HideGhost(g64Member[0]))) {
             best = i;
             bestDist = d;
         }
@@ -2579,6 +2586,11 @@ s32 G64PerPlayerRestart(void) {
 /* The slot of the player in the globals: one swapped in for the logic or for a view, or 0. */
 static s32 globals_slot(void) {
     return logicSlot ? logicSlot : swapped;
+}
+
+/* The number of the player in the globals. */
+s32 G64GlobalsPlayer(void) {
+    return g64Member[globals_slot()];
 }
 
 /* Each player's deaths in this game (the owner's rules: online a death takes no life). Part of the game's state: every
@@ -3877,10 +3889,11 @@ static f32 garib_reach(Actor *h, Actor *b, BallControl *bc, const Vec3 *pos) {
 }
 
 s32 G64GaribTaker(const Vec3 *pos) {
-    f32 best = garib_reach(&hand, &ball, &ballControl, pos), d;
+    /* A hide-and-seek prop's glove takes nothing (g64hide.c). collect.c leaves the garib alone when it's the taker. */
+    f32 best = G64HideGhost(g64Member[0]) ? -1.0f : garib_reach(&hand, &ball, &ballControl, pos), d;
     s32 i, taker = 0;
     for (i = 1; i < G64SlotCount(); i++) {
-        if (!slot_used(i))
+        if (!slot_used(i) || G64HideGhost(g64Member[i]))
             continue;
         d = garib_reach(slot_glove(i), slot_ball(i), slot_ball_control(i), pos);
         if (d >= 0.0f && (best < 0.0f || d < best)) {
@@ -3904,7 +3917,8 @@ void G64GaribGained(void) {
 s32 G64PickupTaker(const Vec3 *pos, f32 radiusSq) {
     s32 i;
     for (i = 1; i < G64SlotCount(); i++) {
-        if (slot_used(i) && DistanceBetweenPointsSquared(&slot_glove(i)->pos, (Vec3 *)pos) < radiusSq)
+        if (slot_used(i) && !G64HideGhost(g64Member[i])
+            && DistanceBetweenPointsSquared(&slot_glove(i)->pos, (Vec3 *)pos) < radiusSq)
             return i;
     }
     return -1;
@@ -4074,7 +4088,8 @@ static s32 ball_ref(s32 i, BallRef *r) {
             r->tex[k] = tex_word(k);
         r->glove = &hand;
         r->dying = handControl.deathTimer || restarts[g64Member[0]].timer;
-        r->held = handControl.noControlTimer != 0;
+        /* A hide-and-seek prop's ball is parked and its glove takes no ball (g64hide.c). */
+        r->held = handControl.noControlTimer != 0 || G64HideGhost(g64Member[0]);
         return 1;
     }
     if (i < 1 || i >= slotCount || !slots[i])
@@ -4092,7 +4107,7 @@ static s32 ball_ref(s32 i, BallRef *r) {
             r->tex[k] = tex_word(k) ? &s->texWords[k] : NULL;
         r->glove = &s->hand;
         r->dying = slot_control(s)->deathTimer || restarts[g64Member[i]].timer;
-        r->held = slot_control(s)->noControlTimer != 0;
+        r->held = slot_control(s)->noControlTimer != 0 || G64HideGhost(g64Member[i]);
     }
     return 1;
 }
@@ -4552,10 +4567,10 @@ s32 G64ForgeUnpark(s32 player, f32 x, f32 y, f32 z) {
 
 void KillHand(s16 type);
 
-/* 1 when the player's glove is out of play for a script's kill: parked in the Forge's edit mode, held for a cameo, or
-   reading a tip. Run with the player in the globals. */
+/* 1 when the player's glove is out of play for a script's kill: parked in the Forge's edit mode, held for a cameo,
+   reading a tip, or a hide-and-seek prop's (g64hide.c). Run with the player in the globals. */
 static s32 kill_held(s32 who) {
-    return G64ForgeParked(who) || G64CameoHeld() || G64TipHeld();
+    return G64ForgeParked(who) || G64CameoHeld() || G64TipHeld() || G64HideGhost(who);
 }
 
 /* 1 while the player's glove dies or comes back: its death's countdown runs, its health is 0, or its checkpoint's

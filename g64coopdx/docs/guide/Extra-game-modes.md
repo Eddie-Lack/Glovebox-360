@@ -148,7 +148,10 @@ One player seeks, the others hide. Touch a hider to find them.
 Hide and Seek, but each hider looks like an object of the level: a garib, a platform, a piece of scenery or a basic prop
 
 - Each hider starts as a random object
-- Walk with the stick or the D-pad
+- As an object you're a ghost: nothing hurts you or kills you, not enemies, hazards, water, falls or pits
+- Enemies, garibs, pick-ups, exits and other players' balls pass through you. You have no shadow and make no sound
+- Walk with the stick or the D-pad. Walls stop you, and you go up and down steps and slopes
+- You never fall. A pit's edge stops you. Over a deeper drop you sink slowly to the ground
 - A raises your object, B lowers it. It goes up to about one and a half double jumps, and stops under a ceiling
 - Hold Z to turn your object with the stick and the C buttons
 - R picks the next object
@@ -158,7 +161,9 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - While your object is up, your camera rises with it
 - As an object you can't jump, slap, crawl or cartwheel
 - The seeker finds you by touching your object
-- A found hider looks like a glove again
+- A found hider looks like a glove again, and plays again from the ground under them. Over a pit or water, from the last dry ground they stood on
+- The ball comes back beside the glove
+- At a level's start you can be hurt until your glove is out of the start gate
 - Every level has 5 basic props: a sign post, a star pad, a target pad, a round pad and a small striped box. A level adds its garib and its platforms of about a glove's size, up to 24 in all
 
 ## Tag

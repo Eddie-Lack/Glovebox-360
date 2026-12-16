@@ -22,6 +22,7 @@ PORT_C_BEGIN
 #include "ballworld.h"
 #include "g64players.h"
 #include "g64ap.h"
+#include "g64hide.h"
 
 /* g64coopdx: the Forge's refs (g64forge.c). */
 void G64ForgePickupsReset(void);
@@ -303,7 +304,8 @@ void UpdateGaribs(void) {
                         mul = 1;
                     }
                 }
-                if (distance < (radius + 15.0) * (radius + 15.0)) {
+                /* g64coopdx: a hide-and-seek prop's glove takes no garib (g64hide.c). */
+                if (distance < (radius + 15.0) * (radius + 15.0) && !G64HideGlobalsGhost()) {
                     garib->active = 0;
                     /* g64coopdx: a garib taken is a location in the Archipelago mode (g64ap.c). */
                     if (garib->type != EXTRA_LIFE) {
@@ -489,7 +491,7 @@ void UpdatePickups(void) {
             /* g64coopdx: the first player whose glove touches the pick-up takes it. A taker from a slot is in the
                globals while the pick-up acts. */
             SUB_VECTORS(&tempVect, &hand.pos, &collectable->actor.pos);
-            taker = DOT_PRODUCT(&tempVect, &tempVect) < collectable->radiusSq ? 0
+            taker = DOT_PRODUCT(&tempVect, &tempVect) < collectable->radiusSq && !G64HideGlobalsGhost() ? 0
                     : G64PickupTaker(&collectable->actor.pos, collectable->radiusSq);
             if (taker < 0 || (taker && !G64HazardBegin(taker))) {
                 continue;

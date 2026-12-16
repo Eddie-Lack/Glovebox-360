@@ -66,6 +66,18 @@ u32 G64HideInput(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
 u16 G64HideGameButtons(s32 player, u16 buttons);
 /* The players whose stick the game doesn't get: props that hold Z. */
 u32 G64HideStickTaken(void);
+/* A prop's glove is a ghost: out of play while its player looks like a prop. G64HideInput makes it one once the glove
+   may leave play (not dying, not held), and brings it back, on the ground, when the player stops looking like a prop.
+   Nothing hurts or kills a ghost, nothing touches it, it doesn't fall and it has no shadow. Its ball is parked out of
+   the game. G64HideGhost: 1 while player's glove is one. G64HideGlobalsGhost: the same for the player in the game's
+   variables. G64HideGhostStep: in place of the glove's and the ball's own update (main.c, g64players.c), moves the
+   ghost in the globals with its stick over the ground, and gives 1; 0 for a glove that isn't a ghost. */
+s32 G64HideGhost(s32 player);
+s32 G64HideGlobalsGhost(void);
+s32 G64HideGhostStep(void);
+/* For tests: player's glove as bits: 1 a ghost, 2 its shadow is on, 4 its collisions are on, 8 its ball is parked, 16
+   in the look-around mode, 32 the player is in the game's variables (slot 0). */
+s32 G64HideTestGhost(s32 player);
 /* What the client reads from the game it draws: whether names are hidden, whether a player's screen is black, whom a
    player watches (-1 nobody), and a line of the score board. */
 s32 G64HideNamesHidden(void);
