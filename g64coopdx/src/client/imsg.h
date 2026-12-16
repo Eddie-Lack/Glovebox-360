@@ -23,6 +23,10 @@
    key G64_SCRIPT_OWN_KEYS + n, as its value plus 1, and 0 while the host hasn't set it. */
 #define G64_SCRIPT_OWN_KEYS 16
 #define G64_SCRIPT_KEYS 32
+/* With a pack's script, the host adds 1 to this value for each cheat it takes (g64_ihost_cheat): Level select,
+   Checkpoint, Health, or a cheat of the list turned on. A script may read it, and a mode with a timer can mark a run
+   with cheats. */
+#define G64_SCRIPT_CHEATS_KEY 15
 /* A move's bytes before the colors, and with them: two colors (u32) for each of 16 players, then the scripts'
    values (u32 each), then the session's cheats: the held ones (u32) and whether everyone may use them (u8). */
 #define G64_MOVE_HEAD 23

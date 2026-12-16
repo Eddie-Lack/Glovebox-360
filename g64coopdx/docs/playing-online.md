@@ -463,8 +463,11 @@ Water or lava rises through the level from below. A glove under it dies. Race to
 
 - The flood starts 150 below the level's start. It waits 10 seconds, then rises to just below the exit.
 - How fast it rises depends on the level: from about 2 minutes (Carnival 1) to almost 3 minutes (Fear 3, Space 3).
-- A glove under the flood dies and goes back to its checkpoint. The flood then drops to 150 below that checkpoint.
-  Each death at the same checkpoint drops it another 150. So you can always get going again.
+- The screen shows **Rises in** and the seconds of the head start, then how far below your glove the flood is, such
+  as **4 m below**. A meter on the screen is 20 of the game's units.
+- A glove dies when the flood is 8 units above its feet: you see the water or lava at the glove first. The glove goes
+  back to its checkpoint, and the flood keeps rising while it dies. Once the glove is back, the flood drops to 150
+  below that checkpoint. Each death at the same checkpoint drops it another 150. So you can always get going again.
 - A player who comes into the level later drops the flood to 150 below where they start.
 - All the players in a level share one flood. One player's death drops it for everyone.
 - The levels with a flood climb from the start up to the exit: Atlantis 1 and 2, Carnival 1 and Pirates 2 have
@@ -479,6 +482,8 @@ purple garib: the clones go away, and the level's exit opens.
 - Your clones start once you have moved a few steps from where you came into play: the level's start or your
   checkpoint.
 - Your clones touch only you. Other players' clones pass through you.
+- The text on the screen shows how far your nearest clone is, such as **Clone 3 m**. A meter on the screen is 20 of
+  the game's units. It shows four times a second when the clone is nearer than 10 m.
 - After a death your clones go away. They start again once you are back and move on.
 - Some of the level's own garibs turn purple: up to 6, never more than a quarter of the level's garibs. The game picks
   them at random when the level starts, the same for everyone.
@@ -617,7 +622,9 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - R picks the next object.
 - L sets you in place: you can't move until you press L again. You can still call out.
 - C-up calls out with Glover's voice. Seekers near your object hear it. You can call once every 2 seconds.
-- The controls show in the lower right corner of your picture.
+- The controls show in the lower right corner of your picture. They name the keys or the buttons of what you last
+  pressed: the keyboard's keys, a controller's buttons (such as **LT** or **RB**), or the N64 controller's buttons.
+- While your object is up, your camera rises with it. Only your picture changes.
 - As an object you can't jump, slap, crawl or cartwheel. C-down, C-left and C-right still move the camera.
 - The seeker finds you by touching your object. The touch reaches a little higher than a glove's: a seeker's double
   jump reaches an object at its top height.
@@ -632,7 +639,8 @@ One player is "it". Touch another player to pass it on.
 
 - The first player to be it comes from the session. Each new round starts with the next player by number.
 - The player who passed it is safe for 2 seconds: it can't come straight back.
-- A round lasts 3 minutes. The board shows each player's time as it, longest first. A star marks who is it now.
+- A round lasts 3 minutes. The board shows each player's time as it, longest first. **IT** marks who is it now.
+- The ball of the player who is it pulses red, with **IT** over it. Everyone sees it.
 - The player who was it longest loses. The board marks them with an X. 8 seconds later the next round starts.
 - If the player who is it leaves, the next player by number is it.
 
@@ -644,8 +652,11 @@ high before each crest, and race to the exit.
 - A wave takes 15 seconds from crest to crest. The lava goes 90 up and 90 down.
 - The lava starts well below the level's start. After 10 seconds it starts to climb. Its crests stop just below the
   exit.
-- A glove under the lava dies and goes back to its checkpoint. The lava then drops: its crests stay 60 below that
-  checkpoint. Each death at the same checkpoint drops it another 60.
+- The screen shows **Rises in** and the seconds of the head start, then how far below your glove the lava is, such
+  as **4 m below**. A meter on the screen is 20 of the game's units.
+- A glove dies when the lava is 8 units above its feet: you see the lava at the glove first. The glove goes back to
+  its checkpoint, and the waves go on while it dies. Once the glove is back, the lava drops: its crests stay 60 below
+  that checkpoint. Each death at the same checkpoint drops it another 60.
 - All the players in a level share the lava.
 - The levels with lava are those of **Flood**: Atlantis 1 and 2, Carnival 1, Pirates 2, Prehistoric 3, Fear 2,
   Fear 3 and Space 3. The other levels play as usual.
@@ -658,6 +669,7 @@ The floor is lava. Ground you stand on for 2 seconds hurts your glove. Keep movi
 - **Hot!** shows 1 second before the ground hurts.
 - After a hurt, 2 more seconds on the same ground hurt again.
 - In the air nothing hurts.
+- When your glove is back from a death, the ground doesn't count for 3 seconds.
 - The worlds' three levels have a hot floor. Hubs, bosses and bonus levels play as usual.
 
 ### Shrinking World
@@ -699,11 +711,14 @@ A dark glove with red eyes hunts you. Its touch catches you. Stay alive, or take
   that is farthest from the nearest glove.
 - It stands still for 5 seconds. The screen counts them down: **Runs in 5**, **4** and so on.
 - Then it chases the nearest player who is still in play.
-- Alone, a catch starts the level again.
-- With others, a caught player is out. Your glove turns gray and stands still until the round ends.
-- The round ends when everyone is caught. Everyone starts the level again, and the hunter comes out again.
+- A caught player is out. Your glove turns gray and stands still until the round ends. Alone, a catch ends the
+  round.
+- The round ends when everyone is caught. Everyone stays caught for 2 seconds, with the hunter where it caught them.
+  Then everyone starts the level again, and the hunter comes out again.
 - Take every garib of the level: the hunter goes away, and the exit opens. The exit stays shut until then.
-- The text on the screen shows how long you have lived since the hunter started to run, and the time you were caught.
+- The text on the screen shows how long you have lived since the hunter started to run, how far the hunter is from
+  your glove, such as **12 m**, and the time you were caught. A meter on the screen is 20 of the game's units. The
+  distance shows once a second, and four times a second when the hunter is nearer than 25 m.
 - The worlds' three levels have a hunter: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space.
 
 The six packs are six difficulties:
@@ -725,7 +740,7 @@ The six packs are six difficulties:
 You see the game from your glove's eyes, as in **First Person (Steady)**. Black fog hides all but what is near. The
 hunter of **Hunter 5** comes for you. Its eyes glow in the dark.
 
-- The rules are those of **Hunter**.
+- The rules are those of **Hunter**. The screen doesn't show how far the hunter is.
 
 ### Basketball
 
@@ -748,7 +763,7 @@ places that no player takes.
   **FREE CAMERA** doesn't count while the match runs.
 - Your glove has your team's color. A triangle over each player's glove shows the team. Yours is bigger, edged in
   white, and drawn over everything. It rises higher while you hold the ball. A ring on the floor marks who holds the
-  ball.
+  ball. A player whose glove is off the screen sees its mark at the screen's edge, on that machine only.
 - The game's hearts and counters are hidden while the match runs.
 - At a tip-off everyone stands on their spot until the ball goes up, after 1.5 seconds. In the level's first game it goes
   up after almost 4 seconds, once the level's start is over.
@@ -861,7 +876,7 @@ volume** under your pause menu's **Settings**, **Audio**, and the game's own sou
 
 The board at the top in the middle, on a dark plate, shows the score, the game clock and the shot clock. Its second line shows the
 latest event for 2 seconds, such as **RED SCORES 2**, **THREE**, **DUNK**, **STEAL**, **BLOCK** or the power-up taken,
-and the winner at the game's end. The legend in the lower right corner shows the buttons for 10 seconds after you join.
+and the winner at the game's end. The legend in the lower right corner shows the buttons for 10 seconds after you join, at each tip-off, and while you hold a C button. In Basketball Sim it shows in the breaks between periods too. It names the keys or the buttons of what you last pressed, as in **Prop Hunt**.
 
 The host sets the options on the pack's page in MODS, or during a game in the Esc menu's **Mod options**:
 
@@ -968,6 +983,8 @@ BOSS` set to `WAYROOM` (the pack Non-stop) or `NEXT WORLD` (the pack Non-stop (N
   crystal cave.
 - The doors open as in the game. The bonus levels' doors are there, and their levels play.
 - The timer starts with Atlantis 1, and shows on the screen as minutes, seconds and hundredths.
+- A cheat in the session marks the run: `CHEATS` shows after the time. Level select, Checkpoint, Health and the
+  cheats of the list count, also before the start. The host counts them in the session's value 15 (docs/scripts.md).
 - A level's end leads straight to the next level's start. There's no loading screen, no fade and no wait. The music
   crossfades.
 - A boss's end leads back to the super-wayroom, in front of the next world's door, or with `NEXT WORLD` straight to

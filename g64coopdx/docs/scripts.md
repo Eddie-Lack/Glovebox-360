@@ -75,6 +75,11 @@ The table `game`, and two functions of `math`:
 A call that asks about a player gives nothing (`nil`) when that player isn't in this level. A call that acts on
 such a player does nothing.
 
+The texts of `game.show`, `game.board` and `game.legend` are drawn in the game's small font. It has the capitals
+(small letters are drawn as capitals), the digits, the space and `! ' * + , - . / : ; ?`. It draws `*` as a times
+sign, as in the game's own count of lives. Any other character, such as `(`, `)`, `<`, `>` or `%`, is drawn as a
+space.
+
 ### Calls for game modes
 
 These calls make game modes such as the packs Flood, Clones, First Person and First Person (Steady) (`packs/flood`,
@@ -158,7 +163,7 @@ the calls for game modes. The drawing follows from it on each machine.
 | `game.prop_pos(p)` | where player `p`'s object is (the glove's place raised by the object's height), or nothing when `p` doesn't look like an object |
 | `game.call_out(p)` | player `p`'s object calls out with Glover's voice, heard near the object |
 | `game.buttons(p)` | the buttons player `p` held in the frame before this one, a bit for each: A `0x8000`, B `0x4000`, Z `0x2000`, Start `0x1000`, D-Up `0x0800`, D-Down `0x0400`, D-Left `0x0200`, D-Right `0x0100`, L `0x0020`, R `0x0010`, C-Up `0x0008`, C-Down `0x0004`, C-Left `0x0002`, C-Right `0x0001`. A frozen player's buttons count here |
-| `game.legend(line, text)` | sets line 1 to 6 of a legend of controls, drawn in the lower right corner of the players who see it. The text is cut to 24 characters. An empty text takes the line away |
+| `game.legend(line, text)` | sets line 1 to 6 of a legend of controls, drawn in the lower right corner of the players who see it. The text is cut to 24 characters. An empty text takes the line away. A button written in brackets, such as `[A]`, is drawn as the name of what the player presses for it on the device they last used: a key, a controller's button, or the N64 button. The buttons are `[A]`, `[B]`, `[Z]`, `[L]`, `[R]`, `[S]` (Start), `[CU]`, `[CD]`, `[CL]`, `[CR]` (the C buttons) and `[DU]`, `[DD]`, `[DL]`, `[DR]` (the D-pad). Only the drawing changes: every machine's game holds the same text |
 | `game.legend_show(p, on)` | with `true`, player `p` sees the legend. A black screen hides it |
 | `game.board(line, text)` | sets line 1 to 8 of the board, which every player of the level sees at the top left. The text is cut to 40 characters. An empty text takes the line away. `{N}` in the text, where N is a player's number, shows that player's name, up to 12 letters |
 
@@ -287,6 +292,8 @@ starts. Every level's script reads the same values, and a level that starts late
   `on_checkpoint` and `on_pickup`: in a frame with more, the value still changes and the call is left out.
 - The requests of the frame in which the script stops ([Limits](#limits)) don't count.
 - A value that passes 2147483647 wraps to the negative numbers.
+- In a session with a pack's script, the host adds 1 to value 15 for each cheat it takes: Level select, Checkpoint, Health, or a cheat of the list
+  turned on. A mode with a timer can mark a run with it. A script's own requests for value 15 add to it too.
 
 ## Options
 

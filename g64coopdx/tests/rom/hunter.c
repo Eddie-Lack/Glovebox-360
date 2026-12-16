@@ -7,7 +7,8 @@
  *   - The seven scripts are the same but for the lines that name the difficulty and Horror.
  *   - Each difficulty, in Atlantis 1: player 0 runs away from the start and stands; player 1 steps from side to side
  *     near the start. The hunter comes out, catches a player, who is out: that glove takes no input and the hunter
- *     never chases it. The hunter then catches the other player, and the round ends: both start the level again.
+ *     never chases it. The hunter then catches the other player. Both stay caught for 2 seconds, and the round ends:
+ *     both start the level again. The screen shows the hunter's distance in meters (Horror: none).
  *   - Horror: the same, and both games are in First Person (Steady).
  *   - Hunter 1, Atlantis 1: player 0's glove is put on every garib of the level in turn. Three of its 50 garibs come
  *     out only through the level's puzzles, so the test's lines give the level 40. Once 40 are taken, the
@@ -268,10 +269,10 @@ static void same_scripts(void) {
 /* The test's lines: what the script does is counted. */
 static const char countLines[] =
     "\ntestSeen, testOuts, testStarts, testRemoved, testOutMoved, testBad = 0, 0, 0, 0, 0, 0\n"
-    "testFirstOut, testRoundEnd, testFirstSeen = -1, -1, -1\n"
+    "testFirstOut, testRoundEnd, testFirstSeen, testLastOut, testSawMeters = -1, -1, -1, -1, 0\n"
     "local testSetOut = game.set_out\n"
     "game.set_out = function(p, o)\n"
-    "  if o then testOuts = testOuts + 1; if testFirstOut < 0 then testFirstOut = game.frame() end end\n"
+    "  if o then testOuts = testOuts + 1; if testFirstOut < 0 then testFirstOut = game.frame() end; testLastOut = game.frame() end\n"
     "  testSetOut(p, o)\n"
     "end\n"
     "local testStart = game.to_start\n"
@@ -281,6 +282,7 @@ static const char countLines[] =
     "game.show = function(p, text, ...)\n"
     "  if string.find(text, 'Caught ', 1, true) then testSawCaught = 1 end\n"
     "  if string.find(text, 'Runs in ', 1, true) then testSawCount = 1 end\n"
+    "  if string.find(text, ' m', 1, true) then testSawMeters = 1 end\n"
     "  return testShow(p, text, ...)\n"
     "end\n"
     "local testHunter = game.hunter\n"
@@ -402,6 +404,12 @@ static void hunt(Engine *e, const void *boot, int which) {
     fair_start(name, which);
     run(60);
     in_game(0);
+    snprintf(text, sizeof text,
+             "%s: the last catch at frame %.0f, the round's end at %.0f; the distance in meters shown: %.0f", name,
+             G64LuaGlobal("testLastOut"), G64LuaGlobal("testRoundEnd"), G64LuaGlobal("testSawMeters"));
+    check(G64LuaGlobal("testRoundEnd") >= G64LuaGlobal("testLastOut") + 40 &&
+              G64LuaGlobal("testSawMeters") == (horror ? 0 : 1),
+          text);
     snprintf(text, sizeof text,
              "%s: the hunter comes out at frame %.0f; the first catch at %.0f puts a player out, whose glove moves "
              "%.1f while out; the hunter never chases a player who is out (%.0f); the round ends at %.0f, and %.0f "

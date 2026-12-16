@@ -3,10 +3,12 @@
 -- When every glove is in the level, the hunter comes out at the place farthest from all of them: one of the level's
 -- garibs, or its exit, with ground under it. It waits there for the hunter's wait (hold()), and the screen counts it
 -- down. Then it chases the nearest player who is still in play.
--- Alone, a catch starts the level again. With others, a caught player is out: their glove is gray and stands still
--- until the round ends. The round ends when everyone is caught: everyone starts the level again, and the hunter comes
--- out again. Take every garib of the level: the hunter goes away, and the level's exit opens.
--- The screen shows how long you have lived since the hunter started.
+-- A caught player is out: their glove is gray and stands still until the round ends. The round ends when everyone is
+-- caught. Everyone stays where they were caught for CAUGHT_HOLD, with the hunter beside them. Then everyone starts the
+-- level again, and the hunter comes out again. Take every garib of the level: the hunter goes away, and the level's
+-- exit opens.
+-- The screen shows how long you have lived since the hunter started, and how far the hunter is, in meters of 20 units.
+-- Horror shows no distance.
 --
 -- The packs Hunter 1 to Hunter 6 and Horror have this same script. Only the two lines below differ.
 local DIFFICULTY = 2
@@ -23,6 +25,9 @@ local LEVELS = {
 }
 local SETTLE = 20   -- frames after a glove comes into play before the hunter may come out
 local HIGH = 400    -- a place this far above its ground is too high to come out at
+local CAUGHT_HOLD = 40  -- frames everyone stays caught before the level starts again
+local METER = 20    -- game units in a meter on the screen
+local NEAR = 25     -- meters: nearer than this, the distance shows four times a second
 
 -- Frames the hunter waits where it came out: the option HUNTER WAITS, 5 seconds unless the host sets it.
 local function hold()
@@ -32,7 +37,8 @@ end
 local NAME = HORROR and "Horror" or ("Hunter " .. DIFFICULTY)
 local on = LEVELS[game.level()] ~= nil
 
-local phase = "wait"  -- "wait": the hunter isn't out; "hunt"; "done": every garib taken
+local phase = "wait"  -- "wait": the hunter isn't out; "hunt"; "caught": everyone is caught; "done": every garib taken
+local caughtUntil = 0 -- in "caught", the frame the level starts again
 local settle = {}     -- the frame from which a player counts as in the level
 local restart = {}    -- true for a player who must start the level again
 local caughtAt = {}   -- how long a caught player lived, in frames
@@ -118,8 +124,15 @@ local function end_round()
   phase = "wait"
 end
 
+-- The last player in play is caught: everyone stays as they are for CAUGHT_HOLD, then the round ends.
+local function all_caught()
+  phase = "caught"
+  caughtUntil = game.frame() + CAUGHT_HOLD
+end
+
 local function catch(p)
   caughtAt[p] = game.frame() - roundStart
+  game.set_out(p, true)
   local others = 0
   for q = 0, 15 do
     if q ~= p and in_play(q) then
@@ -127,10 +140,19 @@ local function catch(p)
     end
   end
   if others == 0 then
-    end_round()
-  else
-    game.set_out(p, true)
+    all_caught()
   end
+end
+
+-- How far the hunter is from player p's glove, in whole meters, or nothing.
+local function distance(p)
+  local hx, hy, hz = game.hunter_pos(0)
+  local x, y, z = game.pos(p)
+  if not hx or not x then
+    return nil
+  end
+  local dx, dy, dz = hx - x, hy - y, hz - z
+  return math.floor(math.sqrt(dx * dx + dy * dy + dz * dz) / METER)
 end
 
 local function finish()
@@ -150,10 +172,11 @@ local function status(p)
     game.show(p, NAME .. "   Exit open", 40)
   elseif phase == "hunt" and f < roundStart then
     game.show(p, NAME .. "   Runs in " .. ((roundStart - f + 19) // 20), 40)
-  elseif phase == "hunt" and caughtAt[p] then
+  elseif (phase == "hunt" or phase == "caught") and caughtAt[p] then
     game.show(p, NAME .. "   Caught " .. clock(caughtAt[p]), 40)
   elseif phase == "hunt" then
-    game.show(p, NAME .. "   " .. clock(f - roundStart), 40)
+    local d = not HORROR and distance(p)
+    game.show(p, NAME .. "   " .. clock(f - roundStart) .. (d and ("   " .. d .. " m") or ""), 40)
   elseif lived[p] then
     game.show(p, NAME .. "   Caught " .. clock(lived[p]), 40)
   else
@@ -233,14 +256,20 @@ function on_frame()
         end
       end
       if here > 0 and left == 0 then
-        end_round()
+        all_caught()
       end
     end
+  elseif phase == "caught" and f >= caughtUntil then
+    end_round()
   end
-  -- The text every second, and the countdown on its seconds.
-  if f % 20 == 0 or (phase == "hunt" and f < roundStart and (roundStart - f) % 20 == 0) then
-    for p = 0, 15 do
-      if game.has_player(p) then
+  -- The text every second, the countdown on its seconds, a near hunter's distance four times a second, and a catch at
+  -- once.
+  local every = f % 20 == 0 or (phase == "hunt" and f < roundStart and (roundStart - f) % 20 == 0)
+  for p = 0, 15 do
+    if game.has_player(p) then
+      local near = not HORROR and phase == "hunt" and f >= roundStart and f % 5 == 0 and not caughtAt[p] and
+                   (distance(p) or NEAR) < NEAR
+      if every or near or (caughtAt[p] and caughtAt[p] == f - roundStart) then
         status(p)
       end
     end

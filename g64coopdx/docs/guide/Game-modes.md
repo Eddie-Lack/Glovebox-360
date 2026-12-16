@@ -37,7 +37,9 @@ Water or lava rises through the level from below. A glove under it dies. Race to
 
 - The flood starts 150 below the level's start. It waits 10 seconds, then rises to just below the exit
 - It takes from about 2 minutes (Carnival 1) to almost 3 minutes (Fear 3, Space 3)
-- A glove under it dies and goes back to its checkpoint. The flood drops to 150 below that checkpoint
+- The screen shows `Rises in` and the seconds of the head start, then how far below your glove the flood is, such as `4 m below`. A meter is 20 of the game's units
+- A glove dies when the flood is a little above its feet, and goes back to its checkpoint. The flood keeps rising while the glove dies
+- Once you're back at the checkpoint, the flood drops to 150 below it
 - Each death at the same checkpoint drops it another 150. You can always get going again
 - A player who comes into the level later drops it to 150 below where they start
 - Everyone in a level shares one flood. One player's death drops it for everyone
@@ -58,6 +60,7 @@ Take every purple garib: the clones go away, and the exit opens
 - You have three clones. They follow your path 4, 7 and 10 seconds behind. Keep moving
 - They start once you've moved a few steps from the start or your checkpoint
 - Your clones only touch you. Other players' clones pass through you
+- The screen shows how far your nearest clone is, such as `Clone 3 m`, four times a second when it's nearer than 10 m
 - After a death your clones go away, and start again once you move on
 - Up to 6 of the level's garibs turn purple, never more than a quarter of them. The same for everyone
 - Anyone can take a purple garib. When all are taken, every clone goes away and the exit opens

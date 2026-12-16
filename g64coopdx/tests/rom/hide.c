@@ -638,7 +638,7 @@ static void tag(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
     char text[400], board[3][48];
-    int ok, k;
+    int ok, k, marks = 0;
     settlePresses = 0;
     if (!start(e, boot, PLAYERS, 7u, "packs-extra/tag/script.lua", tagExtra))
         return;
@@ -651,13 +651,15 @@ static void tag(Engine *e, const void *boot) {
     in_game(0);
     for (k = 0; k < 3; k++)
         snprintf(board[k], sizeof board[k], "%s", G64HideBoardLine(k));
+    for (k = 1; k < 8; k++)
+        marks += strncmp(G64HideBoardLine(k), "IT {", 4) == 0;
     snprintf(text, sizeof text,
              "Tag: round 1 (first it: player %.0f): passes %.0f; passed back within 2 seconds %.0f, after them %.0f; "
-             "board [%s] [%s] [%s]",
+             "board [%s] [%s] [%s], %d line marked IT",
              global(0, "testFirst1"), global(0, "testPasses"), global(0, "testBackEarly"), global(0, "testBackLate"),
-             board[0], board[1], board[2]);
+             board[0], board[1], board[2], marks);
     check(ok && global(0, "testPasses") >= 2 && global(0, "testBackEarly") == 0 && global(0, "testBackLate") == 1 &&
-              strncmp(board[0], "TAG", 3) == 0 && strchr(board[1], '{') != NULL,
+              strncmp(board[0], "TAG", 3) == 0 && strchr(board[1], '{') != NULL && marks == 1,
           text);
     join(e, boot, 3, 7u);
     ok = run_until("testRound", 2, 1500);

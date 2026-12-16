@@ -153,7 +153,8 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - R picks the next object
 - L sets you in place. Press L again to move
 - C-up calls out. Seekers near you hear it. Once every 2 seconds
-- The controls show in the lower right corner
+- The controls show in the lower right corner. They name the keys or the buttons of what you last pressed: the keyboard, a controller or an N64 controller
+- While your object is up, your camera rises with it
 - As an object you can't jump, slap, crawl or cartwheel
 - The seeker finds you by touching your object
 - A found hider looks like a glove again
@@ -165,7 +166,8 @@ One player is "it". Touch another player to pass it on.
 
 - Each round starts with the next player by number as "it"
 - The player who passed it is safe for 2 seconds
-- A round lasts 3 minutes. The board shows each player's time as "it", longest first. A star marks who's "it" now
+- A round lasts 3 minutes. The board shows each player's time as "it", longest first. `IT` marks who's "it" now
+- The ball of the player who's "it" pulses red, with `IT` over it
 - The player who was "it" longest loses. The board marks them with an X. 8 seconds later the next round starts
 - If the player who is "it" leaves, the next player by number is "it"
 
@@ -175,7 +177,9 @@ A sea of lava rises and falls in waves, and climbs through the level. A glove un
 
 - A wave takes 15 seconds from crest to crest. The lava goes 90 up and 90 down
 - It starts well below the level's start, and climbs after 10 seconds. Its crests stop just below the exit
-- A glove under it dies and goes back to its checkpoint. The crests then stay 60 below that checkpoint
+- The screen shows `Rises in` and the seconds of the head start, then how far below your glove the lava is, such as `4 m below`
+- A glove dies when the lava is a little above its feet, and goes back to its checkpoint. The waves go on while it dies
+- Once you're back, the crests stay 60 below that checkpoint
 - Each death at the same checkpoint drops it another 60
 - Everyone in a level shares the lava
 
@@ -189,6 +193,7 @@ Ground you stand on for 2 seconds hurts your glove. Keep moving.
 - `Hot!` shows 1 second before it hurts
 - After a hurt, 2 more seconds on the same ground hurt again
 - In the air nothing hurts
+- Back from a death, you have 3 seconds before the ground counts
 
 The worlds' three levels have a hot floor. Hubs, bosses and bonus levels play as usual.
 
@@ -229,11 +234,11 @@ A dark glove with red eyes hunts you. Its touch catches you. Stay alive, or take
 - The hunter comes out when every player is in the level, at the garib or exit farthest from the nearest glove
 - It stands still for 5 seconds. The screen counts down: `Runs in 5`, `4` and so on
 - Then it chases the nearest player who's still in play
-- Alone, a catch starts the level again
-- With others, a caught player is out. Your glove turns gray and stands still until the round ends
-- The round ends when everyone is caught. The level starts again, and so does the hunter
+- A caught player is out. Your glove turns gray and stands still until the round ends
+- The round ends when everyone is caught. Everyone stays caught for 2 seconds, with the hunter beside them. Then the level starts again, and so does the hunter
 - Take every garib: the hunter goes away and the exit opens. The exit stays shut until then
-- The screen shows how long you've lived since the hunter started to run, and when you were caught
+- The screen shows how long you've lived since the hunter started to run, how far it is, such as `12 m`, and when you were caught. A meter is 20 of the game's units
+- The distance shows once a second, and four times a second when the hunter is nearer than 25 m
 
 The worlds' three levels have a hunter: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space
 
@@ -256,7 +261,7 @@ You see from your glove's eyes, as in First Person (Steady). Black fog hides all
 
 The hunter of Hunter 5 comes for you. Its eyes glow in the dark.
 
-The rules are Hunter's
+The rules are Hunter's. The screen doesn't show how far the hunter is
 
 ## Basketball
 
@@ -268,6 +273,7 @@ Three on three, `RED` against `BLUE`, on a court in Space boss 1's arena. Bots f
 - `RED` shoots at the hoop on the right, `BLUE` at the one on the left. The key and the board's edge show whose hoop it is
 - Everyone sees the court from the same camera, from the side. It follows the ball, and goes to the middle after a game
 - Your glove has your team's color. A triangle over each player shows the team. Yours is bigger, with a white edge, and goes up while you have the ball
+- When your glove is off the screen, its mark waits at the screen's edge
 - A ring on the floor marks who has the ball
 - The hearts and counters are hidden during the match
 - In 5 on 5 each team has a point guard, a shooting guard, a small forward, a power forward and a center. Players take the first places, bots the rest
@@ -361,7 +367,7 @@ The scorebug shows the score, the clock, the shot clock, the period and who has 
 - A cheer is louder on the scoring team's side
 - It follows `Effects volume` and `Master volume`
 
-The buttons show in the lower right corner for 10 seconds after you join
+The buttons show in the lower right corner for 10 seconds after you join, at each tip-off, and while you hold a C button. They name the keys or the buttons of what you last pressed: the keyboard, a controller or an N64 controller. The same goes for Basketball Sim, also in the breaks between periods
 
 ## Basketball Sim
 
@@ -447,6 +453,7 @@ The whole game in one run, against the clock
 - A walk runs past the parts' doorways, then over a bridge into the crystal cave
 - The doors open as in the game. Bonus doors are there too, but you don't need them
 - The timer starts when you enter Atlantis 1. It's on the screen all the time
+- Use a cheat, even before the start, and `CHEATS` shows after your time. Level select and Checkpoint count too
 - A level's end takes you straight to the next level's start. No loading screen, no wait. The music crossfades
 - Online, a short white flash covers the jump
 

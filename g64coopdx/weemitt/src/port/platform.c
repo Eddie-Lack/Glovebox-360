@@ -3819,6 +3819,64 @@ static long tapSpacing = 1;
 static long tapCount;
 static long tapNext;
 
+/* g64coopdx: the device the player last pressed something on, for the names in a game mode's legend of controls
+   (g64hide.c, G64SetInputLabels): the N64 buttons' own names until then. G64_TEST_DEVICE=keyboard or =controller sets
+   it for a test's pictures. */
+enum { DEVICE_N64, DEVICE_KEYBOARD, DEVICE_CONTROLLER };
+static int lastDevice = DEVICE_N64;
+static const Settings *labelSettings;
+void G64SetInputLabels(const char *(*fn)(int input));
+
+static void note_device(const SDL_Event *e) {
+    if (e->type == SDL_KEYDOWN && !e->key.repeat)
+        lastDevice = DEVICE_KEYBOARD;
+    else if (e->type == SDL_CONTROLLERBUTTONDOWN
+             || (e->type == SDL_CONTROLLERAXISMOTION && (e->caxis.value > 16000 || e->caxis.value < -16000)))
+        lastDevice = DEVICE_CONTROLLER;
+    else if (e->type == SDL_JOYBUTTONDOWN && !SDL_IsGameController(e->jbutton.which))
+        lastDevice = DEVICE_N64;
+}
+
+/* A short name for a controller binding (settings.h, PAD_AXIS_BASE). */
+static const char *pad_label(int code) {
+    static const char *const buttons[] = {"A", "B", "X", "Y", "BACK", "GUIDE", "START", "LS", "RS", "LB", "RB",
+                                          "D-UP", "D-DOWN", "D-LEFT", "D-RIGHT"};
+    static const char *const axes[][2] = {{"LS LEFT", "LS RIGHT"}, {"LS UP", "LS DOWN"}, {"RS LEFT", "RS RIGHT"},
+                                          {"RS UP", "RS DOWN"}, {"LT", "LT"}, {"RT", "RT"}};
+    if (code >= PAD_AXIS_BASE && code < PAD_AXIS_BASE + 12)
+        return axes[(code - PAD_AXIS_BASE) / 2][(code - PAD_AXIS_BASE) & 1];
+    if (code >= 1 && code <= (int)(sizeof buttons / sizeof buttons[0]))
+        return buttons[code - 1];
+    return NULL;
+}
+
+/* The legend's name for an input (settings.h's order), on the device last used. NULL for the N64 button's name. */
+static const char *input_label(int input) {
+    static char text[32];
+    const Settings *st = labelSettings;
+    int k, code = 0;
+    if (st == NULL || input < 0 || input >= IN_COUNT || lastDevice == DEVICE_N64)
+        return NULL;
+    for (k = 0; k < KEY_SLOTS && code == 0; k++)
+        code = lastDevice == DEVICE_KEYBOARD ? st->keys[input][k] : st->pads[input][k];
+    if (code == 0)
+        return NULL;
+    if (lastDevice == DEVICE_CONTROLLER)
+        return pad_label(code);
+    snprintf(text, sizeof text, "%s", settings_scancode_name(code));
+    return text;
+}
+
+static void use_input_labels(const Settings *st) {
+    const char *t = getenv("G64_TEST_DEVICE");
+    labelSettings = st;
+    if (t != NULL && strcmp(t, "keyboard") == 0)
+        lastDevice = DEVICE_KEYBOARD;
+    else if (t != NULL && strcmp(t, "controller") == 0)
+        lastDevice = DEVICE_CONTROLLER;
+    G64SetInputLabels(input_label);
+}
+
 static void parse_taps(void) {
     const char *t = getenv("WEEMITT_TAPS");
 
@@ -4259,6 +4317,7 @@ int main(int argc, char **argv) {
     }
     /* The command line's options last for this run: settings.ini keeps its own values for them. */
     settings_keep_file(&fileSettings, &settings);
+    use_input_labels(&settings);
 #if defined(__linux__)
     if (getenv("DISPLAY") == NULL && getenv("WAYLAND_DISPLAY") == NULL) {
         die("%s", "There is no display: DISPLAY and WAYLAND_DISPLAY are not set.");
@@ -4606,6 +4665,7 @@ menu_again:
             if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
                 mouseMoved = SDL_GetTicks();
             }
+            note_device(&e);
             if (e.type == SDL_WINDOWEVENT
                 && (e.window.event == SDL_WINDOWEVENT_MOVED || e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)) {
                 note_window_place();
