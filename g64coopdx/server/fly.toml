@@ -3,9 +3,9 @@
 #   fly apps create g64coopdx-lobby
 
 app = "g64coopdx-lobby"
-# Chicago, as the account's other app. The relay carries the game's packets for players who join by room code; a
-# relay far from both players adds delay to every input.
-primary_region = "ord"
+# San Jose, on the west coast between the players in Vancouver and Los Angeles. The relay carries the game's packets
+# for players who join by room code; a relay far from both players adds delay to every input.
+primary_region = "sjc"
 
 [build]
   dockerfile = "Dockerfile"
