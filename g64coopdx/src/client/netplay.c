@@ -201,6 +201,17 @@ static int cwanted, cdeadline, chostPort, cjoined;
 static char croom[NET_ROOM_CODE + 1], crelay[256], cjoin[256];
 static int clevel;
 
+/* Measured right after the frame reads the network (netplay_frame): a frame of this machine's own that took long
+   doesn't count as the host's silence. */
+static int hostSilent;
+int netplay_host_silent(void) { return active && !failed && hostSilent; }
+static void watch_host(void) {
+    int now = !chost && session && iclient && !pauseLobby && g64_session_host_silent(session, now_ms()) >= 1500u;
+    if (now != hostSilent)
+        plog_printf("g64coopdx: the host is %s", now ? "silent" : "heard again");
+    hostSilent = now;
+}
+
 static int fail_connect(const char *why) {
     snprintf(cerror, sizeof cerror, "%s", why);
     cstate = C_FAILED;
@@ -582,17 +593,26 @@ int netplay_wait_roster(const char **names, int max) {
     int p, n = 0;
     if (!session || cstate != C_SESSION || !chost) {
         if (max > 0 && session) {
-            names[n++] = myName;
+            /* A joiner with no name yet is "Player N" once the host has given it a place. */
+            if (myName[0] || g64_session_me(session) < 1)
+                snprintf(kept[0], sizeof kept[0], "%s", myName);
+            else
+                snprintf(kept[0], sizeof kept[0], "PLAYER %u", (unsigned)(g64_session_me(session) + 1) % 100u);
+            names[n++] = kept[0];
         }
         return n;
     }
     for (p = 0; p < cwanted && p < G64_SESSION_MAX_PLAYERS && n < max; p++) {
         const char *name = p == 0 ? myName : g64_session_name(session, p);
-        if (name && name[0]) {
+        if (!g64_session_member(session, p))
+            continue;
+        /* A player with no name yet is "Player N", as in the game. */
+        if (name && name[0])
             snprintf(kept[n], sizeof kept[0], "%s", name);
-            names[n] = kept[n];
-            n++;
-        }
+        else
+            snprintf(kept[n], sizeof kept[0], "PLAYER %u", (unsigned)(p + 1) % 100u);
+        names[n] = kept[n];
+        n++;
     }
     return n;
 }
@@ -2493,11 +2513,15 @@ static int lobby_allowed(void) {
     return lobbyWindow && active && chost && session && sock && !netplay_editor() && !singleMode && !localOnly &&
            !startAlone;
 }
-static int invite_shown(void) { return netplay_editor() && chost && (inviteState > 0 || netplay_can_invite()); }
+/* The level editor's host always has Invite. It is gray when the room can't open: the pack stays on this machine,
+   or no relay is known. */
+static int invite_shown(void) { return netplay_editor() && chost; }
+static int invite_ready(void) { return inviteState > 0 || netplay_can_invite(); }
 /* Every choice of the menu, as kinds, in one list: the Esc menu's Online game menu offers them all
    (netplay_pause_items). Settings comes after Level select. The level editor has Invite before Leave; once the room
    is open, the row shows its code. The host of an online game has Back to the lobby before Leave. The canvas has no
-   Level select: its level is the canvas. */
+   Level select: its level is the canvas. The level editor has no Back to the hub: it would leave the level that is
+   edited, and its unsaved changes. */
 static int pause_kinds(int kinds[PAUSE_KINDS]) {
     int k, n = 0;
     for (k = 0; k < PAUSE_KINDS; k++) {
@@ -2506,6 +2530,8 @@ static int pause_kinds(int kinds[PAUSE_KINDS]) {
         if (k == PAUSE_LOBBY && !lobby_allowed())
             continue;
         if (k == PAUSE_LEVELS && netplay_canvas())
+            continue;
+        if (k == PAUSE_HUB && netplay_editor())
             continue;
         kinds[n++] = k;
     }
@@ -2576,7 +2602,8 @@ static int main_kind(int i) {
 static int exit_kinds(int kinds[EXIT_KINDS]) {
     int n = 0;
     kinds[n++] = -1;
-    kinds[n++] = PAUSE_HUB;
+    if (!netplay_editor())
+        kinds[n++] = PAUSE_HUB;
     if (lobby_allowed())
         kinds[n++] = PAUSE_LOBBY;
     kinds[n++] = PAUSE_LEAVE;
@@ -2586,9 +2613,13 @@ static int exit_kind(int i) {
     int kinds[EXIT_KINDS], n = exit_kinds(kinds);
     return i >= 0 && i < n ? kinds[i] : -2;
 }
-/* A row that can't be picked now: Level select for a player who may not use it. */
-static int main_gray(int i) { return main_kind(i) == PAUSE_LEVELS && !level_select_allowed(); }
-static int pause_gray(int i) { return pause_kind(i) == PAUSE_LEVELS && !level_select_allowed(); }
+/* A row that can't be picked now: Level select for a player who may not use it, and Invite while the room can't
+   open. */
+static int kind_gray(int kind) {
+    return (kind == PAUSE_LEVELS && !level_select_allowed()) || (kind == PAUSE_INVITE && !invite_ready());
+}
+static int main_gray(int i) { return kind_gray(main_kind(i)); }
+int netplay_pause_item_gray(int i) { return kind_gray(pause_kind(i)); }
 static int pauseOpen, pauseSelection, pauseQuit, actionFrames, action, actionArg;
 /* Leave asks once more: the menu then holds Yes and No (leaveAsk), with No chosen at first. Back to the lobby asks
    the same way, with its own question (askLobby). */
@@ -2636,8 +2667,10 @@ static unsigned paneBlink;
 #define SET_ROWS 5
 static int setOpen, setSection, setSelection, setSub;
 
+static int forge_unsaved(void);
 const char *netplay_leave_question(void) {
-    return "Leave?";
+    /* The level editor's level has edits that no save has: they end with the game. */
+    return netplay_editor() && forge_unsaved() ? "Leave without saving?" : "Leave?";
 }
 const char *netplay_lobby_question(void) {
     return "Back to the lobby?";
@@ -3574,9 +3607,14 @@ int netplay_camera_zoom(int *step, int order[3]) {
 const char *netplay_tip_line(int i) { return i >= 0 && i < tipLines ? tipText[i] : ""; }
 int netplay_tip_more(void) { return tipMore; }
 
+/* After the game has ended, Start leaves it: a controller has no Esc menu. A Start that was down when the game ended
+   counts only once it has been let go. */
+static int failStartUp;
+
 /* The game has ended for this player: the reason goes to the log and into the picture. */
 static void fail_game(const char *why) {
     failed = 1;
+    failStartUp = 0;
     tipLines = 0;
     pauseOpen = 0;
     pauseRamp = 0;
@@ -3677,6 +3715,8 @@ static int forgeCamSet;        /* the edit camera has a place */
 static int forgeBackSides = 1;
 static int forgeEditDrawn;
 static float forgeGameEye[3], forgeGameLook[3]; /* the game's camera while the player played */
+static float forgeGlove[3];   /* the glove's place while the player played */
+static int forgeGloveSet;
 static int forgePicked;        /* an object is picked: forgeRef */
 static uint16_t forgeRef;
 static float forgePlace[3], forgeTurn[3]; /* where the player has put the picked object: its anchor, and qy, qw, yaw */
@@ -3704,6 +3744,11 @@ static uint32_t forgeEditRefusedAt; /* when an add, a delete or a lock was last 
 static int forgeEditRefusedButton;  /* the button it belongs to (NETPLAY_FORGE_AT_ADD and the others) */
 static int forgeAddIsCopy;          /* the add on its way is a copy */
 static int forgeSaveExists;         /* a saved pack has the save's name */
+/* The level's edits at its start or at the last save, and whether it has had more since (the Leave question). */
+static uint32_t forgeSavedEdits;
+static int forgeUnsaved;
+uint32_t G64ForgeEditCount(void);
+static int forge_unsaved(void) { return forgeUnsaved; }
 static uint32_t forgeSaveLooked;    /* when that was last looked up */
 static char forgeSaveName[33];
 static uint32_t forgeSavedAt;
@@ -3737,6 +3782,9 @@ static void forge_reset(void) {
     forgePickNew = -1;
     forgeSaveName[0] = 0;
     forgeSaveLooked = 0;
+    forgeSavedEdits = 0;
+    forgeUnsaved = 0;
+    forgeGloveSet = 0;
 }
 
 /* The level editor's start: edit mode is asked for as soon as the player is in the level's instance, and begins
@@ -3904,9 +3952,91 @@ static void forge_take(const G64ForgeObject *o) {
     plog_printf("g64coopdx: forge: picked %04x %s", forgeRef, o->name);
 }
 
+/* The way's end moved back to FORGE_WALL_GAP before the first face of the level on it (G64ForgeSight): a new
+   object doesn't go into a wall or a rock. */
+#define FORGE_WALL_GAP 40.0f
+static int forge_before_wall(const float from[3], float to[3]) {
+    float hit[3], d[3], len;
+    int k;
+    if (!G64ForgeSight(from, to, hit))
+        return 0;
+    for (k = 0; k < 3; k++)
+        d[k] = hit[k] - from[k];
+    len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    for (k = 0; k < 3; k++)
+        to[k] = len > FORGE_WALL_GAP ? hit[k] - d[k] / len * FORGE_WALL_GAP : from[k];
+    return 1;
+}
+
+/* A place moved back from a wall that met no floor on the way: onto a floor up to 300 units below it, if there is
+   one. */
+static void forge_wall_floor(float lift, float at[3]) {
+    float top[3] = {at[0], at[1], at[2]}, low[3] = {at[0], at[1] - 300.0f, at[2]}, out[3];
+    if (G64ForgeGround(top, low, lift, out))
+        memcpy(at, out, sizeof out);
+}
+
+/* Where the edit camera starts, and where Home takes it: the game's camera, moved out to at least FORGE_HOME_BACK
+   from the glove's place and FORGE_HOME_UP above it, looking at the glove. A game camera that is far enough already
+   stays as it was. A wall on that side brings the camera nearer: then the other sides are tried, an eighth of a turn
+   at a time, and the side with the most room is taken. Without the glove's place: the game's camera. */
+#define FORGE_HOME_BACK 300.0f
+#define FORGE_HOME_UP 150.0f
+static void forge_home_view(float eye[3], float look[3]) {
+    float d[2], len, from[3], best = -1.0f;
+    int k, turn;
+    memcpy(eye, forgeGameEye, sizeof forgeGameEye);
+    memcpy(look, forgeGameLook, sizeof forgeGameLook);
+    if (!forgeGloveSet)
+        return;
+    d[0] = forgeGameEye[0] - forgeGlove[0];
+    d[1] = forgeGameEye[2] - forgeGlove[2];
+    len = sqrtf(d[0] * d[0] + d[1] * d[1]);
+    if (len >= FORGE_HOME_BACK && forgeGameEye[1] >= forgeGlove[1] + FORGE_HOME_UP)
+        return;
+    if (len < 1.0f) {
+        d[0] = 0.0f, d[1] = 1.0f, len = 1.0f;
+    }
+    d[0] /= len, d[1] /= len;
+    for (k = 0; k < 3; k++)
+        from[k] = look[k] = forgeGlove[k];
+    from[1] += 30.0f;
+    for (turn = 0; turn < 8 && best < FORGE_HOME_BACK; turn++) {
+        /* The sides in turn: the game camera's, then an eighth of a turn each way, and so on. */
+        float a = (float)((turn + 1) / 2) * (turn % 2 ? 0.78539816f : -0.78539816f);
+        float x = d[0] * cosf(a) - d[1] * sinf(a), z = d[0] * sinf(a) + d[1] * cosf(a), at[3], room;
+        at[0] = forge_clamp(forgeGlove[0] + x * FORGE_HOME_BACK);
+        at[1] = forge_clamp(forgeGlove[1] + FORGE_HOME_UP);
+        at[2] = forge_clamp(forgeGlove[2] + z * FORGE_HOME_BACK);
+        forge_before_wall(from, at);
+        room = sqrtf((at[0] - from[0]) * (at[0] - from[0]) + (at[2] - from[2]) * (at[2] - from[2]));
+        if (room > best + 1.0f) {
+            best = room;
+            memcpy(eye, at, sizeof at);
+        }
+    }
+}
+
+/* The place on a way: where it goes down through a floor, or its end (G64ForgeGround). A wall before that place
+   moves it back in front of the wall, onto a floor below if one is near. Returns 1 when the way met a floor or a
+   wall. */
+static int forge_way(const float from[3], const float to[3], float lift, float at[3]) {
+    float end[3];
+    int hit = G64ForgeGround(from, to, lift, at);
+    memcpy(end, at, sizeof end);
+    if (!forge_before_wall(from, end))
+        return hit;
+    if (!G64ForgeGround(from, end, lift, at)) {
+        memcpy(at, end, sizeof end);
+        forge_wall_floor(lift, at);
+    }
+    return 1;
+}
+
 /* Where an added object goes. With an object picked: beside it, to the camera's right. With nothing picked: where
-   the middle of the view meets the ground, within 1,500 units, else 300 units ahead of the camera. The game's own
-   look for a floor keeps it out of the ground and over the water (G64ForgeGround). */
+   the middle of the view meets the ground, within 1,500 units, else 300 units ahead of the camera. Either way stops
+   in front of a wall (forge_way). The game's own look for a floor keeps it out of the ground and over the water
+   (G64ForgeGround). */
 static void forge_new_place(const G64ForgeObject *o, int kind, float at[3]) {
     float eye[3], look[3], d[3], from[3], to[3], len, lift = kind == G64_FORGE_PLATFORM ? 0.0f : 20.0f;
     int k;
@@ -3921,7 +4051,7 @@ static void forge_new_place(const G64ForgeObject *o, int kind, float at[3]) {
             to[k] = forge_clamp(forgePlace[k] + d[k] * len);
         }
         from[1] += 10.0f;
-        G64ForgeGround(from, to, lift, at);
+        forge_way(from, to, lift, at);
     } else {
         g64_editcam_view(&forgeCam, eye, look);
         for (k = 0; k < 3; k++)
@@ -3931,14 +4061,14 @@ static void forge_new_place(const G64ForgeObject *o, int kind, float at[3]) {
             len = 1.0f;
         for (k = 0; k < 3; k++)
             to[k] = forge_clamp(eye[k] + d[k] / len * 1500.0f);
-        if (!G64ForgeGround(eye, to, lift, at)) {
+        if (!forge_way(eye, to, lift, at)) {
             for (k = 0; k < 3; k++)
                 to[k] = forge_clamp(eye[k] + d[k] / len * 300.0f);
             /* A view down at nothing, such as a sea that is only drawn: the object stays near the camera's
                height, where the player sees it. */
             if (to[1] < eye[1] - 60.0f)
                 to[1] = eye[1] - 60.0f;
-            G64ForgeGround(eye, to, lift, at);
+            forge_way(eye, to, lift, at);
         }
     }
     for (k = 0; k < 3; k++)
@@ -4014,6 +4144,21 @@ static int forge_save_dir(const char *name, char *dir, size_t dirSize) {
                                     strncmp(folder, "forge-", 6) == 0 ? "" : "forge-", folder) < (int)dirSize;
 }
 
+/* The save's name until the player types one. A pack's own level keeps the pack's name: a Forge save opened again
+   saves over itself, and another pack's level gets "Forge" before its name. One of the ROM's levels, and the
+   canvas, get "Forge" and the level's name. */
+static void forge_default_name(char *out, size_t size) {
+    int level = G64Level();
+    if (pack.name[0] && pack.lev && pack.level == level) {
+        if (strncmp(pack.name, "Forge ", 6) == 0)
+            snprintf(out, size, "%.32s", pack.name);
+        else
+            snprintf(out, size, "Forge %.26s", pack.name);
+    } else {
+        snprintf(out, size, "Forge %.20s", netplay_canvas() ? G64_CANVAS_NAME : g64_level_name(level));
+    }
+}
+
 /* Saves the level as a pack, from the view's copy of the state: the level's own file with what the edits changed
    (forgelev.h). The pack's folder is one of those the start screen's PACK bar lists. A pack made from one of the
    ROM's levels plays on this machine and is never sent to another (g64_pack_may_send). */
@@ -4054,8 +4199,7 @@ static void forge_save(void) {
     if (!why && !own && changes == 0)
         why = "nothing was changed";
     if (!why && !forgeSaveName[0])
-        snprintf(forgeSaveName, sizeof forgeSaveName, "Forge %.20s",
-                 netplay_canvas() ? G64_CANVAS_NAME : g64_level_name(level));
+        forge_default_name(forgeSaveName, sizeof forgeSaveName);
     /* The session's script and models go with the level: the level may use the pack's models. */
     if (!why && g64_pack_make(forgeSaveName, level, out, outSize, pack.script, pack.scriptSize, pack.models,
                               pack.modelsSize, &gameBanks, &made, err, sizeof err) != 0)
@@ -4085,6 +4229,7 @@ static void forge_save(void) {
     } else {
         forgeSaveOk = 1;
         forgeSaveLooked = 0;
+        forgeSavedEdits = G64ForgeEditCount();
         plog_printf("g64coopdx: forge: saved \"%s\" to %s (%d changes, %u bytes)", forgeSaveName, dir, changes,
                     (unsigned)outSize);
     }
@@ -4224,7 +4369,8 @@ static int forge_before_step(void) {
                 forgeUndoKept = forgeOut.undoKind;
             plog_printf("g64coopdx: forge: undo refused (%d)", forgeOut.undoResult);
         } else {
-            plog_printf("g64coopdx: forge: undone or done again");
+            /* The object names each line: the log folds lines that repeat. */
+            plog_printf("g64coopdx: forge: %s %04x", forgeOut.undoKind == 2 ? "done again" : "undone", forgeOut.undoRef);
         }
         forgeRefusedRef = forgeOut.undoRef;
         forgeOut.undoResult = -1;
@@ -4246,6 +4392,11 @@ static void forge_view(void) {
     forgeIn.dragX = forgeIn.dragY = 0;
     forgeIn.zoom = forgeIn.zoom > 1.0f || forgeIn.zoom < -1.0f ? 0.0f : forgeIn.zoom;
     forgeParked = G64ForgeParked(me);
+    /* Edits that no save has: the game's own count, before the picture shows the picked object where it is
+       dragged. */
+    if (forgeUnsaved != (G64ForgeEditCount() != forgeSavedEdits))
+        plog_printf("g64coopdx: forge: unsaved edits: %s", forgeUnsaved ? "no" : "yes");
+    forgeUnsaved = G64ForgeEditCount() != forgeSavedEdits;
     /* A waiting enter goes out as soon as the game would park the player. */
     if (forgeWant && forgeWaitEnter && !busy && !forgeParked && G64ForgeCanPark(me) &&
         g64_forge_client_enter(&forgeOut)) {
@@ -4270,6 +4421,7 @@ static void forge_view(void) {
         /* The edit camera starts where the game's camera was while the player played. */
         if (!forgeParked) {
             G64ViewCamera(forgeGameEye, forgeGameLook);
+            forgeGloveSet = G64PlayerPosition(me, &forgeGlove[0], &forgeGlove[1], &forgeGlove[2]);
             forgeCamSet = 0;
         }
         forgePicked = 0;
@@ -4278,7 +4430,9 @@ static void forge_view(void) {
             return;
     }
     if (!forgeCamSet) {
-        g64_editcam_start(&forgeCam, forgeGameEye, forgeGameLook);
+        float homeEye[3], homeLook[3];
+        forge_home_view(homeEye, homeLook);
+        g64_editcam_start(&forgeCam, homeEye, homeLook);
         forgeCamSet = 1;
         {
             /* For tests: G64_TEST_EDITCAM=X,Y,Z,YAW,PITCH starts the edit camera there (tests/rom/forge_window.py). */
@@ -4291,8 +4445,12 @@ static void forge_view(void) {
             }
         }
     }
-    if (pauseOpen)
+    if (pauseOpen) {
+        /* The pause menu takes the controls. The panel keeps the glyphs of what was used last. */
+        int aim = in.aimMouse;
         memset(&in, 0, sizeof in);
+        in.aimMouse = aim;
+    }
     /* The camera: the right stick and the mouse turn it. */
     {
         float sens = (float)(in.sensitivity < 1 ? 10 : in.sensitivity > 40 ? 40 : in.sensitivity) * (3.14159265f / 18000.0f);
@@ -4350,7 +4508,8 @@ static void forge_view(void) {
         }
         if ((in.pressed & NETPLAY_FORGE_SNAP) && (o->flags & G64_FORGE_TURNABLE))
             *snap = (uint8_t)((*snap + 1) % 4);
-        if ((o->flags & G64_FORGE_TURNABLE) && free && !forgePalette) {
+        /* The palette may be open: an object just added is picked, and turning it is the next step. */
+        if ((o->flags & G64_FORGE_TURNABLE) && free) {
             int dir = 0, degrees = forgeSnaps[*snap % 4];
             float now = forge_degrees(forgeTurn, o->kind), to = now;
             if (degrees) {
@@ -4406,9 +4565,12 @@ static void forge_view(void) {
         const g64_forge_step *step = k == 1 ? (forgeOut.undoCount ? &forgeOut.undo[forgeOut.undoCount - 1] : NULL)
                                             : (forgeOut.redoCount ? &forgeOut.redo[forgeOut.redoCount - 1] : NULL);
         G64ForgeObject of;
-        if (!(in.pressed & (k == 1 ? NETPLAY_FORGE_UNDO : NETPLAY_FORGE_REDO)) || !step)
+        if (!(in.pressed & (k == 1 ? NETPLAY_FORGE_UNDO : NETPLAY_FORGE_REDO)))
             continue;
-        if ((step->ref >> 12) < G64_FORGE_KINDS && G64ForgeFind(step->ref, &of) && (of.state & G64_FORGE_LOCKED)) {
+        /* A press while another undo or redo is on its way waits for it (forge.c): the step it will meet isn't
+           known yet. */
+        if (step && !g64_forge_client_busy(&forgeOut) && (step->ref >> 12) < G64_FORGE_KINDS &&
+            G64ForgeFind(step->ref, &of) && (of.state & G64_FORGE_LOCKED)) {
             forgeRefusedAt = now_ms() ? now_ms() : 1;
             forgeRefusedRef = step->ref;
             plog_printf("g64coopdx: forge: %s refused here: %04x is locked", k == 1 ? "undo" : "redo", step->ref);
@@ -4460,7 +4622,14 @@ static void forge_view(void) {
         for (k = 0; k < forgeChoiceCount; k++) {
             const G64ForgeChoice *c = &forgeChoices[k];
             const char *name = c->name[0] ? c->name : forge_type_name(forgePalKind, c->what & 0xFFF);
-            snprintf(forgeChoiceRows[k].name, sizeof forgeChoiceRows[k].name, "%s", name);
+            int same = 1, j;
+            /* Two models of one name: the second is "NAME 2". */
+            for (j = 0; j < k; j++)
+                same += forgeChoices[j].name[0] && strcmp(forgeChoices[j].name, c->name) == 0;
+            if (c->name[0] && same > 1)
+                snprintf(forgeChoiceRows[k].name, sizeof forgeChoiceRows[k].name, "%.8s %d", name, same);
+            else
+                snprintf(forgeChoiceRows[k].name, sizeof forgeChoiceRows[k].name, "%s", name);
             forgeChoiceRows[k].fits = c->fits;
             forgeChoiceRows[k].size = c->size & 3;
             forgeChoiceRows[k].level = (c->size & G64_FORGE_CHOICE_LEVEL) != 0;
@@ -4536,7 +4705,14 @@ static void forge_view(void) {
                     forgeAimed = i;
         }
     }
-    if (in.pressed & NETPLAY_FORGE_DROP) {
+    if (in.pressed & NETPLAY_FORGE_HOME) {
+        float homeEye[3], homeLook[3];
+        forge_drop();
+        o = NULL;
+        forge_home_view(homeEye, homeLook);
+        g64_editcam_start(&forgeCam, homeEye, homeLook);
+        plog_printf("g64coopdx: forge: camera home at %.0f %.0f %.0f", homeEye[0], homeEye[1], homeEye[2]);
+    } else if (in.pressed & NETPLAY_FORGE_DROP) {
         forge_drop();
         o = NULL;
     } else if (in.pressed & NETPLAY_FORGE_PICK) {
@@ -4572,12 +4748,12 @@ static void forge_view(void) {
     forgeView.paletteChoice = forgePalRow[forgePalKind];
     forgeView.paletteCount = forgePalette ? forgeChoiceCount : 0;
     forgeView.choices = forgeChoiceRows;
+    forgeView.unsaved = forgeUnsaved;
     forgeView.saved = forgeSavedAt != 0 && now_ms() - forgeSavedAt < 2000u ? (forgeSaveOk ? 1 : -1) : 0;
     if (forgeSaveName[0])
         snprintf(forgeView.saveName, sizeof forgeView.saveName, "%s", forgeSaveName);
     else
-        snprintf(forgeView.saveName, sizeof forgeView.saveName, "Forge %.20s",
-                 netplay_canvas() ? G64_CANVAS_NAME : g64_level_name(G64Level()));
+        forge_default_name(forgeView.saveName, sizeof forgeView.saveName);
     /* A saved pack with this name: a save writes over it. Looked up twice a second. */
     if (forgeSaveLooked == 0 || now_ms() - forgeSaveLooked > 500u) {
         char path[1200];
@@ -4742,8 +4918,15 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         if (leave && (failed || g64_iclient_frame(iclient) >= (uint32_t)atoi(leave)))
             pauseQuit = 1;
     }
-    if (failed)
+    if (failed) {
+        if (!(buttons & 0x1000))
+            failStartUp = 1;
+        else if (failStartUp && !pauseQuit) {
+            plog_printf("g64coopdx: Start leaves the game that ended");
+            pauseQuit = 1;
+        }
         return draw_failed(tasks, max);
+    }
     flash_frame();
     if (g64_iclient_game(iclient) && g64_iclient_game(iclient) == smoothGame)
         read_positions(smoothGame, before, haveBefore);
@@ -4773,6 +4956,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         net_relay_tick(sock, now_ms());
     send_ban();
     sessionState = g64_session_poll(session, now_ms(), on_game, NULL);
+    watch_host();
     if (sessionState == G64_SESSION_FAILED) {
         fail_game(g64_session_error(session));
         return draw_failed(tasks, max);
@@ -4895,6 +5079,22 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             if (level >= 0 || p == me || !g64_session_present(session, p))
                 levelSeen[p] = level;
         }
+    }
+    {
+        /* The host's switch Cheats for everyone: the chat says when it changes. Only the host can change it. A new
+           level's game starts the watch again. */
+        static int openSeen = -1, openFor = -1;
+        int open = G64CheatOpen() != 0;
+        if (openFor != levelGeneration) {
+            openFor = levelGeneration;
+            openSeen = open;
+        }
+        if (open != openSeen && netplay_cheats_offered()) {
+            char note[80];
+            snprintf(note, sizeof note, "%s: Cheats for everyone %s", netplay_display_name(0), open ? "on" : "off");
+            chat_add(-1, note);
+        }
+        openSeen = open;
     }
     {
         /* For tests: G64_TEST_KICK=FRAME makes the host remove player 2 at that frame. */

@@ -2195,10 +2195,23 @@ static int build_once(launcher *L, int adjust) {
     if (L->page == PAGE_WAIT) {
         const char *names[PANEL_NAMES];
         int got = netplay_wait_roster(names, PANEL_NAMES), n = 0;
-        /* A player with no name yet gets one at the start: such a name isn't shown. */
         for (i = 0; i < got; i++)
             if (names[i][0])
                 names[n++] = names[i];
+        if (getenv("G64_LAUNCHER_LOG")) {
+            /* For tests: the panel's names, when they change. */
+            static char shown[256];
+            char now[sizeof shown];
+            size_t at = 0;
+            now[0] = 0;
+            for (i = 0; i < n && at < sizeof now; i++)
+                at += (size_t)snprintf(now + at, sizeof now - at, "%s%s", i ? ", " : "", names[i]);
+            if (strcmp(now, shown) != 0) {
+                snprintf(shown, sizeof shown, "%s", now);
+                printf("start screen players: %s\n", now);
+                fflush(stdout);
+            }
+        }
         if (L->hosting && room[0]) {
             G64TitlePanel("ROOM");
             G64TitlePanelBig(room);

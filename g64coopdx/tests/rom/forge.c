@@ -1581,6 +1581,38 @@ static void safety(Engine *e, const void *boot) {
                  "%.0f), %d meet nothing; a shorter way ends lower %d times",
                  k, dry, wet, (double)low, none, under);
         check(ok && dry > 0 && wet > 0 && under == 0, text);
+        {
+            /* Level ways round the start, as the window adds ahead of the camera: some meet a wall or a rock, and
+               each place met lies on its way, before the end. Ways straight down meet floors only, which the
+               sight leaves to G64ForgeGround. */
+            int walls = 0, off = 0, downs = 0, j;
+            for (j = 0; j < 16; j++) {
+                float a = (float)j * 0.39269908f, hit[3], t, d2;
+                from[0] = at[0], from[1] = at[1] + 60.0f, from[2] = at[2];
+                to[0] = at[0] + 5000.0f * sinf(a), to[1] = from[1], to[2] = at[2] + 5000.0f * cosf(a);
+                if (G64ForgeSight(from, to, hit)) {
+                    walls++;
+                    t = ((hit[0] - from[0]) * (to[0] - from[0]) + (hit[2] - from[2]) * (to[2] - from[2])) /
+                        (5000.0f * 5000.0f);
+                    d2 = (from[0] + (to[0] - from[0]) * t - hit[0]) * (from[0] + (to[0] - from[0]) * t - hit[0]) +
+                         (from[2] + (to[2] - from[2]) * t - hit[2]) * (from[2] + (to[2] - from[2]) * t - hit[2]);
+                    off += !(t >= 0.0f && t < 1.0f && d2 < 1.0f && hit[1] == from[1]);
+                }
+            }
+            for (j = -4; j <= 4; j++) {
+                float hit[3];
+                from[0] = to[0] = at[0] + (float)j * 100.0f;
+                from[2] = to[2] = at[2];
+                from[1] = at[1] + 400.0f;
+                to[1] = at[1] - 100.0f;
+                downs += G64ForgeSight(from, to, hit);
+            }
+            snprintf(text, sizeof text,
+                     "level %d: %d of 16 level ways meet a wall, %d places off their way; %d of 9 short ways down "
+                     "meet a wall",
+                     k, walls, off, downs);
+            check(walls > 0 && off == 0, text);
+        }
         stop();
     }
 

@@ -248,6 +248,8 @@ int g64_session_present(const g64_session *g, int p);
 uint32_t g64_session_epoch(const g64_session *g, int p);
 /* Players who have joined so far, the host included (the host's count; a joiner knows only itself). */
 int g64_session_joined(const g64_session *g);
+/* 1 when place p holds one of the players g64_session_joined counts. A joiner knows only the host and itself. */
+int g64_session_member(const g64_session *g, int p);
 /* On the host after the start: 1 when player p stopped answering. The game goes on without them. */
 int g64_session_gone(const g64_session *g, int p);
 /* On a joiner: the milliseconds since a message that only the host could have made last came. 0 on the host. */

@@ -828,6 +828,10 @@ static void b_closes_menu(const Settings *st) {
 }
 #endif
 
+/* g64coopdx: the buttons held as the start screen ends, which the game doesn't get until they are let go. */
+static int launcherHeldArm;
+static unsigned short launcherHeld;
+
 static void read_input(const Settings *st) {
     static Uint8 keys[SDL_NUM_SCANCODES];
     const Uint8 *k = SDL_GetKeyboardState(NULL);
@@ -1536,6 +1540,7 @@ static void make_virtual_pads(void) {
 static void virtual_plan(long frame) {
     static const char *plan;
     static int read;
+    static long last = -1;
     const char *p;
     int axisSet[SDL_CONTROLLER_AXIS_MAX], axisValue[SDL_CONTROLLER_AXIS_MAX], buttonDown[SDL_CONTROLLER_BUTTON_MAX], i;
 
@@ -1553,7 +1558,10 @@ static void virtual_plan(long frame) {
         long from = 0, to = 0;
 
         if (sscanf(p, "b:%d:%ld:%ld", &index, &from, &to) == 3) {
-            if (index >= 0 && index < SDL_CONTROLLER_BUTTON_MAX && frame >= from && frame < to) {
+            /* A press whose frames all went by since the last call (a busy machine runs several frames at once)
+               is held now, for this call. */
+            if (index >= 0 && index < SDL_CONTROLLER_BUTTON_MAX
+                && ((frame >= from && frame < to) || (last >= 0 && from > last && to <= frame))) {
                 buttonDown[index] = 1;
             }
         } else if (sscanf(p, "a:%d:%ld:%ld:%d", &index, &from, &to, &value) == 4) {
@@ -1571,6 +1579,7 @@ static void virtual_plan(long frame) {
         int rest = i == SDL_CONTROLLER_AXIS_TRIGGERLEFT || i == SDL_CONTROLLER_AXIS_TRIGGERRIGHT ? -32768 : 0;
         SDL_JoystickSetVirtualAxis(virtualPads[0], i, (Sint16)(axisSet[i] ? axisValue[i] : rest));
     }
+    last = frame;
 }
 
 static void virtual_press(long frame) {
@@ -2127,6 +2136,16 @@ static int forge_key_event(const SDL_Event *e) {
             default: break;
         }
     }
+    if (e->type == SDL_KEYDOWN && e->key.repeat && (e->key.keysym.mod & KMOD_CTRL)
+        && (e->key.keysym.scancode == SDL_SCANCODE_Z || e->key.keysym.scancode == SDL_SCANCODE_Y)) {
+        /* A held Ctrl+Z or Ctrl+Y repeats once the step before is answered: the keys repeat faster than the host
+           answers. */
+        if (!netplay_forge_panel()->busy) {
+            forgePressed |= e->key.keysym.scancode == SDL_SCANCODE_Y || (e->key.keysym.mod & KMOD_SHIFT)
+                                ? NETPLAY_FORGE_REDO : NETPLAY_FORGE_UNDO;
+        }
+        return 1;
+    }
     if (e->type == SDL_KEYDOWN && !e->key.repeat) {
         int ctrl = (e->key.keysym.mod & KMOD_CTRL) != 0;
 
@@ -2156,6 +2175,7 @@ static int forge_key_event(const SDL_Event *e) {
                 return 0;
             case SDL_SCANCODE_R: forgePressed |= NETPLAY_FORGE_RESET; return 1;
             case SDL_SCANCODE_G: forgePressed |= NETPLAY_FORGE_SNAP; return 1;
+            case SDL_SCANCODE_H: forgePressed |= NETPLAY_FORGE_HOME; return 1;
             case SDL_SCANCODE_Q: forgePressed |= NETPLAY_FORGE_LEFT; return 1;
             case SDL_SCANCODE_E: forgePressed |= NETPLAY_FORGE_RIGHT; return 1;
             default: return 0;
@@ -2185,7 +2205,10 @@ static int forge_key_event(const SDL_Event *e) {
         }
         switch (e->cbutton.button) {
             case SDL_CONTROLLER_BUTTON_A: forgePressed |= NETPLAY_FORGE_PICK; break;
-            case SDL_CONTROLLER_BUTTON_B: forgePressed |= NETPLAY_FORGE_DROP; break;
+            case SDL_CONTROLLER_BUTTON_B:
+                /* B drops the picked object. With nothing picked it takes the camera home. */
+                forgePressed |= netplay_forge_panel()->picked ? NETPLAY_FORGE_DROP : NETPLAY_FORGE_HOME;
+                break;
             case SDL_CONTROLLER_BUTTON_X: forgePressed |= NETPLAY_FORGE_SNAP; break;
             case SDL_CONTROLLER_BUTTON_Y: forgePressed |= NETPLAY_FORGE_RESET; break;
             case SDL_CONTROLLER_BUTTON_DPAD_DOWN: forgePressed |= NETPLAY_FORGE_UNDO; break;
@@ -2369,7 +2392,8 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
             }
         } else {
             forgeSaveHeld = 0;
-            if (picked) {
+            /* With the palette open the bumpers are the save's: they don't turn. Q and E do. */
+            if (picked && !netplay_forge_panel()->palette) {
                 if (lb) c.held |= NETPLAY_FORGE_LEFT;
                 if (rb) c.held |= NETPLAY_FORGE_RIGHT;
             } else if (lb || rb) {
@@ -4518,6 +4542,8 @@ menu_again:
             g64_title_begin(&settings);
             r = g64_launcher(window, port_rom, port_rom_size, relay, &level, &players);
             g64_title_end();
+            /* The key that ended the start screen may still be down: Enter is Start, the pause menu. */
+            launcherHeldArm = 1;
             if (r == 0) {
                 /* Playing alone goes straight to the file select: no logos and no title menu before it. */
                 /* Solo's own settings (settings.ini's [solo]): an online game since the last start set its own.
@@ -4759,6 +4785,14 @@ menu_again:
         }
         read_input(&settings);
         virtual_press(windowTicks);
+        /* g64coopdx: the buttons that are down when the start screen gives way to the game give the game nothing
+           until each is let go. */
+        if (launcherHeldArm) {
+            launcherHeld = port_buttons;
+            launcherHeldArm = 0;
+        }
+        launcherHeld &= port_buttons;
+        port_buttons &= (unsigned short)~launcherHeld;
 #ifdef PORT_STUDIO
         forge_poll(window, &settings);
 #endif

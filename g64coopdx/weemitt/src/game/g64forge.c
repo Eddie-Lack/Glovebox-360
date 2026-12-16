@@ -1256,6 +1256,10 @@ s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z) {
 
 u32 G64ForgeParkedBits(void);
 
+u32 G64ForgeEditCount(void) {
+    return edits;
+}
+
 u32 G64ForgeHash(void) {
     u32 h = 2166136261u, parked = G64ForgeParkedBits();
     s32 k, i, n;

@@ -4,10 +4,13 @@
 Three rounds, each with a host and a joiner through a lobby on this machine:
 
 1. The host sets HOST GAME's LEVEL bar to Atlantis 1 with the start screen's keys (G64_LAUNCHER_KEYS) and starts.
-   The choice must be in options.txt. Both players must start in level 10.
+   The choice must be in options.txt. Both players must start in level 10. The joiner's Cheats window, opened
+   there, has its Level list at level 10. The host stops for three seconds: the joiner shows an hourglass, then
+   takes it away.
 2. Both have the Cheats window open (G64_TEST_CHEATS), and the mouse clicks its controls, as xdotool gives them. The
    log says where each control is. The joiner's click does nothing while the host doesn't let everyone. The host turns
-   on a cheat of the game's list and a cheat of the session, and lets everyone. The joiner then turns on a cheat. The
+   on a cheat of the game's list and a cheat of the session, and lets everyone: the joiner's chat says so. The
+   joiner then turns on a cheat. The
    host turns a spell on and off for the joiner alone. The host sends the joiner to Atlantis 1 and back to the hub, and then everyone to Atlantis 1.
 3. The host starts with the sample pack and --start-level 10. The joiner takes the pack. Both must start in the
    pack's level.
@@ -26,6 +29,7 @@ It needs the ROM, Xvfb and xdotool, and skips without them. --shots keeps pictur
 import argparse
 import os
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -159,13 +163,30 @@ def start_level(args, work, display):
         if not m:
             print(host.text()[-2000:])
             return check(False, "the host gets a room code")
+        # The joiner's Cheats window opens in level 10: its Level list starts there.
         joiner = Program(args, work, "level-join", display, {"G64_LAUNCHER_AUTO": "join:" + m.group(1),
-                                                             "SDL_VIDEO_WINDOW_POS": "640,0"}, ["--name", "BUDDY"])
+                                                             "SDL_VIDEO_WINDOW_POS": "640,0",
+                                                             "G64_TEST_CHEATS": "400"}, ["--name", "BUDDY"])
         ok &= check(joiner.wait_for(r"player 2 of", 90, "log") is not None, "the game starts with two players")
         ok &= check(host.wait_for(r"level 10, frame [3-9]\d\d", 90, "log") is not None, "the host starts in level 10")
         ok &= check(joiner.wait_for(r"level 10, frame [3-9]\d\d", 90, "log") is not None,
                     "the joiner starts in level 10")
         ok &= check(not re.search(r"level 0, frame", host.log() + joiner.log()), "nobody was in the hub")
+        ok &= check(joiner.wait_for(r"cheats: the level list starts at 10\n", 30, "log") is not None,
+                    "the Cheats window's Level list starts at the player's level")
+        # A host that sends nothing for a while: the joiner shows an hourglass, and takes it away when the host is
+        # heard again.
+        silent = joiner.log().count("the host is silent")
+        ok &= check(silent == 0, "no hourglass while the host answers")
+        os.kill(host.proc.pid, signal.SIGSTOP)
+        time.sleep(2.5)
+        shot(display, window_of(joiner.proc.pid, display), "silent-host-joiner")
+        time.sleep(0.5)
+        os.kill(host.proc.pid, signal.SIGCONT)
+        ok &= check(joiner.wait_for(r"the host is silent", 10, "log") is not None and
+                    joiner.log().count("the host is silent") == silent + 1, "a silent host shows the hourglass")
+        ok &= check(joiner.wait_for(r"the host is heard again", 15, "log") is not None,
+                    "the hourglass goes once the host is heard again")
         shot(display, window_of(host.proc.pid, display), "start-level-host")
         shot(display, window_of(joiner.proc.pid, display), "start-level-joiner")
         time.sleep(3)
@@ -248,6 +269,8 @@ def cheats(args, work, display):
         # The host lets everyone. The joiner turns on BIG BALL.
         click(display, host, hwid, "everyone")
         ok &= check(wait_state(joiner, lambda s: s[2] == 1 and s[3] == 1), "the host lets everyone use cheats")
+        ok &= check(joiner.wait_for(r"chat: \* HOSTY: Cheats for everyone on", 10, "log") is not None,
+                    "the joiner's chat says that the host let everyone use cheats")
         time.sleep(0.5)
         click(display, joiner, jwid, "cheat 9")
         ok &= check(wait_state(host, lambda s: s[0] & 0x200) and wait_state(joiner, lambda s: s[0] & 0x200),
@@ -297,6 +320,10 @@ def cheats(args, work, display):
         time.sleep(4)
         shot(display, hwid, "cheats-host-5-everyone")
         shot(display, jwid, "cheats-joiner-4-everyone")
+        # The moves between levels bring no notice of their own.
+        ok &= check(host.log().count("Cheats for everyone on") == 1 and joiner.log().count("Cheats for everyone on") == 1
+                    and "Cheats for everyone off" not in host.log() + joiner.log(),
+                    "one notice of Cheats for everyone on each machine")
         ok &= check(clean_end(host) and clean_end(joiner, False), "no desync and no hash mismatch")
     finally:
         host.stop()

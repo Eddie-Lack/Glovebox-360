@@ -237,6 +237,8 @@ int netplay_pause_checkpoint_item(void);
 int netplay_pause_selection(void);
 int netplay_pause_items(void);
 const char *netplay_pause_item(int i);
+/* 1 when row i can't be picked now: it shows gray. */
+int netplay_pause_item_gray(int i);
 /* The pause menu's Level select: the row's number in the menu (-1 on the canvas, which has none), whether this player
  * may use it now (the host, or everyone while the host lets everyone use cheats), and the request that sends this
  * player to a level (0 to NETPLAY_HOST_LEVELS - 1). The host makes the move a session event, as the Cheats window's
@@ -384,6 +386,8 @@ const char *netplay_status(void);
 /* 1 when the session has failed (the player was removed, or the host is gone); netplay_status says why. The
  * picture then stays on the last frame, with the reason in it. */
 int netplay_failed(void);
+/* 1 on a joiner in a game when the host has sent nothing for 1.5 seconds: the picture may stand still. */
+int netplay_host_silent(void);
 /* The level player p is in (0 to 47), for the list of players, or -1 when it isn't known. */
 int netplay_player_level(int p);
 /* A level's name, as g64pack levels lists it ("" for another number). */
@@ -464,7 +468,8 @@ enum {
     NETPLAY_FORGE_PREV = 1 << 17,
     NETPLAY_FORGE_KIND_NEXT = 1 << 18, /* the palette's next kind, and the one before */
     NETPLAY_FORGE_KIND_PREV = 1 << 19,
-    NETPLAY_FORGE_CLOSE = 1 << 20      /* close the palette */
+    NETPLAY_FORGE_CLOSE = 1 << 20,     /* close the palette */
+    NETPLAY_FORGE_HOME = 1 << 21       /* the camera back behind the glove's place, with nothing picked */
 };
 typedef struct {
     float moveX, moveY;   /* the left stick or the keys: right and ahead, -1 to 1 */
@@ -538,6 +543,7 @@ typedef struct {
     int saved;           /* for two seconds after a save: 1 the pack was written, -1 it wasn't */
     char saveName[33];   /* the pack's name for the next save */
     int saveExists;      /* a saved pack has this name: a save writes over it */
+    int unsaved;         /* the level has edits since it began or since the last save */
     float saveHold;      /* how far the pad's hold for Save has come, 0 to 1 */
     int marks;
     netplay_forge_mark mark[NETPLAY_FORGE_MARKS];

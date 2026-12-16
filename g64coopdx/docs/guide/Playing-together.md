@@ -20,6 +20,8 @@ It also shows the room code, with `Copy`. Anyone can invite a friend.
 - `Esc`, `Online game`, `Chat` has every line, and a line to type in
 - A new line shows at the bottom left of the picture for a few seconds
 - Notices show there too, such as a player who left, or "ALICE went to Atlantis 1"
+- The host turning `Cheats for everyone` on or off shows as a notice too
+- An hourglass in the top left corner means the host has gone quiet. It goes away when the host is back
 
 If you give `Y` to an input in `Controls`, the key is that input's
 

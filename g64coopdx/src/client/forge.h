@@ -153,6 +153,8 @@ typedef struct {
     int waitingCount;
     g64_forge_step undo[G64_FORGE_HISTORY], redo[G64_FORGE_HISTORY];
     int undoCount, redoCount;
+    /* Presses of undo (more than 0) or redo (less than 0) that wait: one undo or redo is on its way at a time. */
+    int asked;
     uint32_t nextId;
     /* What the last acknowledgments said, for the caller to read and set back to -1: the result of the last enter,
        leave, undo or redo. */
@@ -185,8 +187,10 @@ int g64_forge_client_delete(g64_forge_client *c, uint16_t ref);
 int g64_forge_client_lock(g64_forge_client *c, uint16_t ref, int on);
 /* Ends the open step (the stick is let go, or another object is picked). */
 void g64_forge_client_close(g64_forge_client *c);
-/* Queues the undo of the newest step, or the redo of the step undone last. Return 1, or 0 when there is none, or
-   while an edit of that step or another undo is still on its way. */
+/* Queues the undo of the newest step, or the redo of the step undone last. While an edit of that step or another
+   undo or redo is on its way, the press waits, and goes out after it. An undo press and a redo press that wait take
+   each other back. A new step ends the presses that wait, and so does an undo or a redo that isn't done. Return 1,
+   or 0 when there is nothing to undo or to do again. */
 int g64_forge_client_undo(g64_forge_client *c);
 int g64_forge_client_redo(g64_forge_client *c);
 /* Takes the newest step out of the undo history (kind 1) or the redo history (kind 2). An undo or a redo that the
@@ -194,7 +198,7 @@ int g64_forge_client_redo(g64_forge_client *c);
  * can be tried again once the object is unlocked. The caller, who can read the game, ends a step that no later try
  * would carry out. */
 void g64_forge_client_forget(g64_forge_client *c, int kind);
-/* 1 while an edit is on its way or waits. */
+/* 1 while an edit is on its way or waits, or an undo or redo press waits. */
 int g64_forge_client_busy(const g64_forge_client *c);
 /* Once per game frame: writes the message to send now into out (G64_FORGE_MSG_MAX bytes) and returns its size, or
    0 for none. instance is the player's instance now. */

@@ -30,7 +30,8 @@ camera. It's a test build: see "Limits" below.
    and **START**, then the game's rules: **BALL CONTROLS**, **BALLS**, **WORLDS** and **LISTED**. The screen then shows a room code such as
    `F3J7WZ`; press **COPY CODE** and send it to the other players. The game starts when everyone is in, or when you
    press **START NOW**. Below the code, the screen shows how many players are in. A joiner's screen says what it
-   waits for.
+   waits for. A key or button that is still down when the start screen ends gives the game nothing until it is let
+   go: the Enter that pressed **START NOW** doesn't open the pause menu.
    - **LEVEL** is the level the game starts in: Left and Right step through the hub's stages and the game's
      levels, by name. A long name shows without the word LEVEL. It starts at **HUB 1**. Every player starts in that level, and a player who joins later comes
      into it. The start screen keeps the choice for next time.
@@ -52,7 +53,7 @@ its name is at the top right. The game's menu theme plays.
 | --- | --- |
 | First page | **SINGLEPLAYER**, **MULTIPLAYER**, **LEVEL EDITOR**, **SETTINGS**, **MODS**, **EXIT**. The panel shows your name, colors, glove and ball, and **FRIENDS**: the players of your last online game |
 | SINGLEPLAYER | **CONTINUE** goes on with the file you played last, and **NEW GAME** starts a new game at the game's file select ([Solo](#solo)). **LEVEL SELECT**, **CHEATS** and **LOAD PACK** play alone with the online game's rules ([Singleplayer's tools](#singleplayers-tools)). **ARCHIPELAGO** plays in an Archipelago room. **OPTIONS** holds solo's own settings ([Solo's options](#solos-options)) |
-| MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in |
+| MULTIPLAYER | **HOST GAME** and **JOIN GAME**. While a game waits, the panels show the room code and the players who are in. A player with no name shows as PLAYER and their number, as in the game |
 | LEVEL EDITOR | **CANVAS**, **EDIT LEVEL**, **EDIT PACK** and **MY LEVELS** ([The level editor](#the-level-editor)) |
 | SETTINGS | **PLAYER** (name, models, colors), **CAMERA** (sensitivity, free camera, invert Y), **ONLINE** (input delay, name tags), and **CONTROLS**, **GRAPHICS** and **AUDIO**, which open the Esc menu's windows |
 | MODS | **NONE** and each level pack the program finds. The chosen row says **CHOSEN**, **NONE** included. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). Packs of one group share one bar, named by the group, such as **HUNTER**: it opens the chosen pack of the group, or the one shown last. The panel shows the highlighted pack: its name, what it is (its `about.txt`), where it comes from (**FOLDER**, **DOWNLOADED** or **SAVED** by the Forge), its level, and **CHOSEN** when it is the choice |
@@ -112,7 +113,8 @@ stays: the same players, the room code, the chat and the level pack.
   a joiner started that way leaves the game when the host goes back to the lobby.
 
 The number of players is the most the game takes. Players can join a game that has started, while it has a free
-place: they come into the level the game started in, or the hub's newest stage if it started in the hub. A player who
+place: they come into the level the game started in. If it started in the hub, they come into the hub stage where
+the others are, or the hub's newest stage when nobody is in the hub. A player who
 leaves frees their place for the next one. The host finds the room code again under Esc, **Online game**,
 **Players**.
 
@@ -1007,8 +1009,8 @@ In a game, press Esc and open **Online game**:
   `g64pack levels` prints. It shows the room code to every player, with **Copy**: anyone can invite a friend. The
   host has a **Remove** button beside each other player.
   It asks once more before it removes them. A removed player's program says so, and the game goes on for the rest.
-  The reason shows in the removed player's picture, which stops there, and in their log. Leave the online game
-  (Esc, **Online game**) to close the program.
+  The reason shows in the removed player's picture, which stops there, and in their log. Start, or Esc, **Online
+  game**, **Leave the online game**, leaves it.
 - **Chat** has the lines everyone wrote and a line to type in, which has the keyboard when the window opens. Press
   Enter or **Send**.
 
@@ -1017,7 +1019,11 @@ closes it. If you give Y to an input under **Controls**, the key is that input's
 
 A new chat line also shows at the bottom left of the picture for a few seconds. Notices, such as a player who left,
 show there too. When another player goes to another level, a notice says where, such as "ALICE went to Atlantis 1",
-by the names that `g64pack levels` prints.
+by the names that `g64pack levels` prints. When the host changes **Cheats for everyone**, a notice says so, such as
+"HOSTY: Cheats for everyone on".
+
+On a joiner, an hourglass shows in the picture's top left corner when the host has sent nothing for a second and a
+half. It goes when the host is heard again. After 10 seconds without the host the game ends.
 
 A player who typed no name is "Player" and their number, such as "Player 2", in the list, the chat and the name tags.
 
@@ -1159,7 +1165,7 @@ They start in edit mode too. Your input delay stays 0, and each friend plays wit
 list of open games.
 
 - A friend's computer makes the canvas, or a level of the game, from its own ROM. Nothing of the game is sent.
-- A pack that holds a level of the game is never sent. With such a pack, the pause menu has no **Invite**.
+- A pack that holds a level of the game is never sent. With such a pack, **Invite** is gray.
 - The canvas is made from the game's level 38. **A level you save from the canvas holds game data:** it stays on
   your computer, like a save of any of the game's own levels.
 
@@ -1192,9 +1198,10 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
 | Fly speed: 0.25, 0.5, 1, 2 or 4 times | Click the left stick: the next step | Wheel, with nothing picked |
 | Pick an object | A: the object at the cross in the picture's middle | Left click on it |
 | Drop the picked object | B, or A with nothing at the cross | Right click without moving the mouse, or left click on nothing |
+| Camera back behind your glove's place | B, with nothing picked | H |
 | Move the picked object level with the ground | Left stick | W, A, S, D, or hold the left button and drag |
 | Move it down, up | LT, RT | Left Shift, Space |
-| Turn it left, right | LB, RB | Q, E |
+| Turn it left, right | LB, RB, with the palette closed | Q, E |
 | Its snap: Off, 15, 45, 90 degrees | X: the next one | G: the next one, or **Snap** in the panel |
 | Reset its turn to 0 | Y | R, or **Reset** in the panel |
 | Orbit nearer, farther | D-pad left, right | Wheel, with an object picked |
@@ -1234,7 +1241,11 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. The Controls settings
 - The palette stays open after an add. F, B or Esc closes it.
 - An added object appears beside the picked object. With nothing picked it appears where the middle of your view
   meets the ground, up to 1,500 units away, or else 300 units ahead of your camera and at most 60 units below it.
-  It stands on the floor that your view meets, never under it, and over the level's water. It is picked at once.
+  It stands on the floor that your view meets, never under it, and over the level's water. A wall or a rock in the
+  way stops it 40 units in front of the wall, on a floor below if one is near. It is picked at once.
+- Two platform models with one name show as "NAME" and "NAME 2".
+- The edit camera starts where the game's camera was, at least 300 units from your glove and 150 above it. H, or B
+  with nothing picked, takes it back there.
 - A new platform stands still and is solid. A new enemy rests at its place. A copy takes the kind and the turn of
   its model, and nothing else: the copy of a platform on a path stands still.
 - An add that doesn't fit is refused: the game's memory is too full, the level has its 30 enemies or 128 pick-ups,
@@ -1270,7 +1281,9 @@ Things to know for now:
 ### Saving the level
 
 **Save** in the panel writes the level you are in as a level pack ("A custom level" above). The pack's name stands in
-the **Name** field: "Forge" and the level's name ("Forge Canvas" on the canvas), until you type another. A green check mark shows for two seconds
+the **Name** field: "Forge" and the level's name ("Forge Canvas" on the canvas), until you type another. A Forge save
+opened again keeps its pack's name, and a save writes over it. Another pack's level gets "Forge" and the pack's name.
+An orange dot on **Save** marks edits that no save has; **Leave** then asks "Leave without saving?". A green check mark shows for two seconds
 when the pack is written, and a red cross when it isn't. The log says why. An orange sheet with an arrow beside
 **Save** means that a saved pack has this name already: the save writes over it.
 
@@ -1404,8 +1417,8 @@ The main list holds few rows, as the game's own pause menu does. The ways out ar
 | Checkpoint | Opens the list of your checkpoints, headed CHECKPOINT ([below](#checkpoint)) |
 | Level select | Opens the list of levels, headed LEVEL SELECT. It starts at your level. Up and down choose, left and right go six rows at a time, A sends you to the level, and **Back** or B goes back to the menu. Gray when you may not use it |
 | Settings | Opens your settings in the pane ([below](#settings-in-the-pause-menu)) |
-| Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123") |
-| Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave the online game**. It starts at **Back to the hub** |
+| Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123"). Gray when the room can't open: the pack holds a level of the game, or no relay is known |
+| Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave the online game**. It starts at **Back to the hub**. The level editor has no **Back to the hub**: it would leave the level you edit, and its unsaved changes |
 
 | Exit's rows | What they do |
 | --- | --- |
@@ -1556,5 +1569,7 @@ game data, only addresses and counts.
   life.
 - A joiner who leaves vanishes; the game goes on for the others, and someone else can take the place. If the host
   leaves, the game ends: each player's picture stops, with the reason in it, until they leave the online game.
+  Start leaves too: a controller has no Esc menu. A Start that was down when the game ended counts once it is let
+  go.
 - A player who joins a running game waits while their program runs the level's inputs so far. That takes longer
   the longer the level has run.

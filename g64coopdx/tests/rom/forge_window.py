@@ -129,8 +129,8 @@ def alone_keys(args, work, display):
         if drawn is not None:
             ok &= check(drawn, "the panel is in the picture")
         shot(display, "keys-1-edit")
-        # The raft lies in front of the glove's start, under the picture's middle.
-        xdo(display, "mousemove", "--window", wid, "480", "520")
+        # The raft lies in front of the glove's start, at the picture's middle: the edit camera looks at the glove.
+        xdo(display, "mousemove", "--window", wid, "480", "365")
         time.sleep(0.5)
         shot(display, "keys-2-aim")
         xdo(display, "click", "1")
@@ -197,7 +197,7 @@ def alone_keys(args, work, display):
         ok &= check("refused" not in one.log(), "nothing was refused")
         one.wait_for(r"NEVER", 4, "log")
         ok &= check(clean_end(one), "alone with the keys: no desyncs and no hash mismatches")
-        saved = re.search(r'forge: saved "Forge Atlantis 1" to (\S+) ', one.log())
+        saved = re.search(r'forge: saved "Forge Garib Island" to (\S+) ', one.log())
         raft = re.search(r"forge: picked (\w+) raft", one.log())
     finally:
         one.stop()
@@ -271,9 +271,12 @@ def stage2_keys(one, display, wid):
     ok &= check(one.wait_for(r"forge: added 1\w\w\w", 15, "log") is not None, "an enemy is added from the palette")
     time.sleep(1.0)
     shot(display, "keys-s2-8-enemy")
+    ok &= check(re.search(r"forge: unsaved edits: yes", one.log()) is not None, "the edits are marked as unsaved")
     xdo(display, "key", "ctrl+s")
-    ok &= check(one.wait_for(r'forge: saved "Forge Atlantis 1" to \S+ \(\d+ changes', 10, "log") is not None,
+    ok &= check(one.wait_for(r'forge: saved "Forge Garib Island" to \S+ \(\d+ changes', 10, "log") is not None,
                 "Ctrl+S saves the level as a pack")
+    ok &= check(one.wait_for(r'forge: saved "Forge Garib Island"(.|\n)*forge: unsaved edits: no', 5, "log") is not None,
+                "after the save, no edit is unsaved")
     time.sleep(0.5)
     shot(display, "keys-s2-9-saved")
     # Esc closes the palette, and opens no menu: the edit keys still work after it.
@@ -331,7 +334,8 @@ def refusals(two, display, wid):
         xdo(display, "keyup", "ctrl")
         time.sleep(0.3)
         xdo(display, "type", "--delay", "40", "My yard by Yoyo")
-        time.sleep(0.4)
+        # The field takes one key a frame: on a busy machine the letters come in over a second or two.
+        time.sleep(3.0)
         shot(display, "refused-3-name")
         hold(display, "Return", 0.3)
         time.sleep(0.5)
@@ -397,6 +401,9 @@ def saved_pack(args, work, display, folder, raft):
         xdo(display, "key", "ctrl+s")
         ok &= check(two.wait_for(r"forge: saved .* \(0 changes", 10, "log") is not None and picked,
                     "a save with an untouched object picked writes no change")
+        # The saved pack opened again keeps its name: a save goes over it, not into a new pack.
+        ok &= check(re.search(r'forge: saved "Forge Garib Island" to', two.log()) is not None,
+                    "the pack opened again saves under its own name")
         ok &= refusals(two, display, wid)
         two.wait_for(r"NEVER", 3, "log")
         ok &= check(clean_end(two), "the saved level: no desyncs and no hash mismatches")
@@ -450,7 +457,7 @@ def alone_pad(args, work, display):
         good, missing = in_order(one.log(), [r"forge: edit on", r"forge: edit off", r"forge: edit on",
                                              r"forge: picked", r"forge: moved", r"forge: moved",
                                              r"forge: turned", r"forge: turned \w+ to 0\.0", r"forge: undone",
-                                             r"forge: undone", r"forge: edit off"])
+                                             r"forge: done again", r"forge: edit off"])
         ok &= check(good, "the log has the pad's steps in order" + ("" if good else " (missing: %s)" % missing))
         one.wait_for(r"NEVER", 4, "log")
         ok &= check(clean_end(one), "alone with the pad: no desyncs and no hash mismatches")

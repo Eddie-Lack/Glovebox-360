@@ -54,9 +54,10 @@ Edit mode uses a two-stick pad, or the keyboard and mouse. Your `Controls` setti
 | Fly speed: 0.25, 0.5, 1, 2 or 4 times | Click the left stick | Wheel, with nothing picked |
 | Pick an object | A: the object at the cross in the middle | Left click on it |
 | Drop the picked object | B, or A with nothing at the cross | Right click without moving, or left click on nothing |
+| Camera back behind your glove's place | B, with nothing picked | `H` |
 | Move it along the ground | Left stick | `W` `A` `S` `D`, or drag with the left button |
 | Move it down, up | LT, RT | `Left Shift`, `Space` |
-| Turn it left, right | LB, RB | `Q`, `E` |
+| Turn it left, right | LB, RB, with the palette closed | `Q`, `E` |
 | Its snap: Off, 15, 45, 90 degrees | X | `G`, or `Snap` |
 | Reset its turn to 0 | Y | `R`, or `Reset` |
 | Orbit nearer, farther | D-pad left, right | Wheel, with an object picked |
@@ -108,6 +109,8 @@ The palette offers what the level's banks hold: platforms, enemies, the four kin
 - A dim row with a red dot can't be added now
 - Bosses, their helpers, the hub's chicken and the evil glove can't be added, copied or deleted
 - The palette stays open after an add
+- An add goes where the cross meets the ground. A wall or a rock in the way stops it in front of the wall
+- Two models with one name show as "NAME" and "NAME 2"
 - A new object appears beside the picked one, or where the middle of your view meets the ground. It's picked at once
 - A new platform stands still and is solid. A new enemy rests at its place
 - A copy of a platform on a path stands still
@@ -122,6 +125,7 @@ A red cross shows for two seconds beside the button that was refused
 - A platform that a puzzle needs, an exit, or an object that can't be moved can't be deleted
 - A locked object has a padlock. Nobody moves, turns or deletes it until someone unlocks it. Anyone can lock and unlock
 - Undo and redo are your own: your moves, turns, adds and deletes, up to 64. A lock isn't a step
+- Press undo as often as you like, or hold `Ctrl`+`Z`: each press waits for the one before
 - If another player changed the object since, your undo is refused and the step is gone. A red ring beats round the object
 - An undo on a locked object is refused, and the step stays. Undo it once it's unlocked
 
@@ -138,6 +142,9 @@ Only your own picture changes, and only in edit mode
 `Save` writes the level you're in as a level pack
 
 - The pack's name is in the `Name` field: "Forge" and the level's name, until you type another
+- A level you saved and opened again keeps its pack's name: `Save` writes over it. Another pack's level gets "Forge" and the pack's name
+- The orange sheet hides while you type a name
+- An orange dot on `Save` means the level has edits that no save has. `Leave` then asks `Leave without saving?`
 - A green check mark means it's saved. A red cross means it isn't, and the log says why
 - An orange sheet with an arrow beside `Save` means a pack with that name exists. The save writes over it
 - The pack goes in `packs` in your own folder, such as `%APPDATA%\g64coopdx\Glover\packs`
@@ -171,7 +178,7 @@ The pause menu has `Invite`. It opens a room and shows its code, such as "Room A
 - Everyone sees each change at the same moment
 - Each friend's computer makes the canvas or the game's level from its own ROM. Nothing of the game is sent
 - The room isn't on the list of open games
-- With a pack that holds a level of the game, there's no `Invite`
+- With a pack that holds a level of the game, `Invite` is gray
 
 ## Good to know
 

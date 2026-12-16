@@ -1351,13 +1351,25 @@ void g64_session_set_socket(g64_session *g, net_socket *s) {
 }
 const char *g64_session_error(const g64_session *g) { return g->error; }
 
+int g64_session_member(const g64_session *g, int p) {
+    const peer *q;
+    if (p < 0 || p >= g->players || p >= G64_SESSION_MAX_PLAYERS)
+        return 0;
+    if (p == 0)
+        return 1;
+    if (!g->host)
+        return p == g->me;
+    q = &g->peers[p];
+    /* After the start a player counts once a sealed message from them has opened: a hello alone may be anyone's. */
+    return q->used && !q->kicked && !q->gone && !q->needPack && !q->lobbyWait &&
+           (g->state != G64_SESSION_STARTED || q->proven);
+}
+
 int g64_session_joined(const g64_session *g) {
     int n = 1, p;
     if (!g->host)
         return g->me >= 1 ? 2 : 1;
-    /* After the start a player counts once a sealed message from them has opened: a hello alone may be anyone's. */
     for (p = 1; p < g->players; p++)
-        n += g->peers[p].used && !g->peers[p].kicked && !g->peers[p].gone && !g->peers[p].needPack &&
-             !g->peers[p].lobbyWait && (g->state != G64_SESSION_STARTED || g->peers[p].proven);
+        n += g64_session_member(g, p);
     return n;
 }

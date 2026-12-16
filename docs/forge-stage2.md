@@ -137,6 +137,12 @@ reads, on the view's copy of the game. The place travels in the add's message.
   from its middle put the copy on top of it.
 - Some seas are only drawn: Pirates 3 has no water in the game's list, and nothing to stand on under its sea. The
   rule of 60 units keeps an add over such a sea in sight.
+- A wall stops the way. `G64ForgeSight` finds the first face on the way that is not a floor (its normal's height
+  under 0.7), from either side, in the level's collision and its platforms. The place moves back 40 units in front
+  of it (`forge_way` in netplay.c). Without a floor on the shorter way, the place drops onto a floor up to 300 units
+  below, if there is one. Before this, an add with the view on a wall went into the wall.
+- Two palette rows with one model name show as "NAME" and "NAME 2". The names are the models' own, cut to 8
+  letters.
 
 ### Levels without edit mode
 
@@ -221,6 +227,12 @@ What is checked, on the player's machine before it sends, by the host's parser, 
   game. When the lock comes between the press and the game's frame, the game does nothing and the host answers
   "nothing done": the step stays then too (`g64_forge_client_forget` ends a step whose object is gone). A step
   leaves the history only when another player changed its object, or when the host refused the message.
+- One undo or redo is on its way at a time. A press made while one is on its way, or while the step's own edit has no
+  answer yet, waits and goes out after it (`asked` in `g64_forge_client`). An undo press and a redo press that wait
+  take each other back. A new step ends the presses that wait, and so does an undo or a redo that isn't done. A held
+  `Ctrl`+`Z` or `Ctrl`+`Y` repeats.
+- The log says `forge: undone REF` and `forge: done again REF`. The object is in the line: the log folds lines that
+  repeat into one line that says how many times it came.
 
 ## The hash
 
@@ -358,7 +370,9 @@ New strings of the Forge's panel:
 - The garibs' types, in the palette and as a picked garib's name: "Garib", "Bang", "Extra life", "Mad garib".
 - The pick-ups' types: "Stun", "Death", "Frog", "Suction", "Hercules", "Speed up", "Rotor blades", "Bowling ball",
   "Power ball", "Ball bearing", "Beach ball", "Snowball", "Crystal ball", "Boomerang ball", "Vanish ball".
-- The save's first name: "Forge" and the level's name, such as "Forge Atlantis 1".
+- The save's first name: "Forge" and the level's name, such as "Forge Atlantis 1". A pack's own level keeps the
+  pack's name when it starts with "Forge ": a Forge save opened again saves over itself. Another pack's level gets
+  "Forge" and the pack's name, such as "Forge Garib Island" (`forge_default_name` in netplay.c).
 
 The palette's platforms show their models' names from the player's ROM, and its enemies the names of stage 1.
 

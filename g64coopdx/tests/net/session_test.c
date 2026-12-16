@@ -222,7 +222,9 @@ static void test_bye(uint32_t *clock) {
             g64_session_poll(j[1], *clock, NULL, NULL);
         }
         if (round == 0)
-            check(g64_session_joined(h) == 2, "a joiner's bye before the start frees its place at once");
+            check(g64_session_joined(h) == 2 && !g64_session_member(h, p) && g64_session_member(h, 0) &&
+                      g64_session_member(h, g64_session_me(j[1])),
+                  "a joiner's bye before the start frees its place at once, and the place holds no member");
         else
             check(g64_session_gone(h, p) && g64_session_poll(h, *clock, NULL, NULL) == G64_SESSION_STARTED,
                   "a joiner's bye after the start: the player is gone at once, and the game goes on");

@@ -173,6 +173,10 @@ def round_one(args, work, display):
                     "the joiner's wait page says that it waits for the host")
         ok &= check(host.wait_for(r"start screen note: 2 OF 3 PLAYERS ARE IN", 30) is not None,
                     "the host's wait page counts the joiner")
+        ok &= check(host.wait_for(r"start screen players: [^,\n]+, PLAYER 2\n", 30) is not None,
+                    "the host's PLAYERS panel lists the joiner with no name as PLAYER 2")
+        ok &= check(joiner.wait_for(r"start screen players: PLAYER 2\n", 30) is not None,
+                    "the joiner with no name sees itself as PLAYER 2")
         ok &= check(joiner.wait_for(r"the game starts|player 2 of", 60, "log") is not None, "the game starts")
         focused = joiner.wait_for(r"menu test: the chat's line has the keyboard", 60, "log")
         ok &= check(focused is not None, "the joiner's chat line gets the keyboard")
@@ -235,6 +239,21 @@ def round_one(args, work, display):
                     "a removed joiner's log says why")
         time.sleep(2)
         ok &= check(joiner.proc.poll() is None, "the removed joiner's program stays open, with the reason in its picture")
+        # A controller has no Esc menu: Start goes back to the start screen.
+        before = len(joiner.text())
+        env = dict(os.environ, DISPLAY=display)
+        subprocess.run(["xdotool", "windowfocus", "--sync", window_of(joiner.proc.pid, display)], env=env,
+                       stderr=subprocess.DEVNULL)
+        subprocess.run(["xdotool", "keydown", "Return"], env=env)
+        time.sleep(0.2)
+        subprocess.run(["xdotool", "keyup", "Return"], env=env)
+        ok &= check(joiner.wait_for(r"Start leaves the game that ended", 10, "log") is not None,
+                    "Start leaves the game that ended")
+        end = time.time() + 20
+        while time.time() < end and "start screen page:" not in joiner.text()[before:]:
+            time.sleep(0.3)
+        ok &= check(joiner.proc.poll() is None and "start screen page:" in joiner.text()[before:],
+                    "the removed joiner is back on the start screen")
     finally:
         host.stop()
         joiner.stop()
@@ -589,8 +608,8 @@ def pause_leave(args, work, display):
         subprocess.run(["xdotool", "windowfocus", "--sync", window_of(one.proc.pid, display)], env=env)
         time.sleep(0.5)
         # Start opens the menu, which takes input once its pane has faded in; Up goes round to Exit, the last row,
-        # below Invite; A opens Exit's list at Back to the hub; Up twice goes round to Leave, its last row; A asks; A
-        # again answers No (chosen at first).
+        # below Invite; A opens Exit's list at Leave (the level editor has no Back to the hub); Up twice goes round
+        # to Leave again; A asks; A again answers No (chosen at first).
         hold(env, "Return")
         ok &= check(one.wait_for(r"menu test: the pause menu takes input", 10, "log") is not None, "the pause menu opens")
         for key in ["Up", "c", "Up", "Up", "c", "c"]:

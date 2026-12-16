@@ -316,10 +316,47 @@ static void player_side(void) {
     /* Another object, then undo and redo. */
     g64_forge_client_edit(&a, G64_FORGE_TURN, 6, q0, q);
     g64_forge_client_close(&a);
-    ok = !g64_forge_client_undo(&a); /* its edit has no answer yet */
+    ok = g64_forge_client_undo(&a) && a.asked == 1; /* its edit has no answer yet: the press waits */
     pump(&a, 1);
-    ok &= a.undoCount == 2 && g64_forge_client_undo(&a) && !g64_forge_client_undo(&a);
-    check(ok, "an undo waits for its step's answer, and one undo goes at a time");
+    ok &= a.undoCount == 2 && a.asked == 1 && g64_forge_client_busy(&a) && sent.edit.op == G64_FORGE_TURN &&
+          !(sent.flags & G64_FORGE_UNDO);
+    pump(&a, 1);
+    ok &= a.undoCount == 1 && a.redoCount == 1 && sent.flags == G64_FORGE_UNDO && sent.edit.ref == 6;
+    check(ok, "an undo press waits for its step's answer, and then goes");
+    /* Presses while an undo is on its way: each waits for the one before. */
+    ok = g64_forge_client_redo(&a);
+    ok &= g64_forge_client_undo(&a) && g64_forge_client_undo(&a) && a.asked == 2;
+    pump(&a, 1); /* the redo */
+    ok &= a.undoCount == 2 && a.redoCount == 0;
+    pump(&a, 1); /* the first undo */
+    pump(&a, 1); /* the second */
+    ok &= a.undoCount == 0 && a.redoCount == 2 && a.asked == 0 && !g64_forge_client_busy(&a);
+    ok &= !g64_forge_client_undo(&a);
+    check(ok, "undo and redo presses made while one is on its way are all carried out, in order");
+    /* A redo press that waits and an undo press take each other back. */
+    g64_forge_client_redo(&a);
+    ok = g64_forge_client_redo(&a) && a.asked == -1 && g64_forge_client_undo(&a) && a.asked == 0;
+    pump(&a, 1);
+    ok &= a.undoCount == 1 && a.redoCount == 1 && !g64_forge_client_busy(&a);
+    check(ok, "a redo press and an undo press that wait take each other back");
+    /* A new edit ends the presses that wait. */
+    g64_forge_client_undo(&a);
+    g64_forge_client_undo(&a);
+    g64_forge_client_edit(&a, G64_FORGE_MOVE, 7, p0, p1);
+    ok = a.asked == 0 && a.redoCount == 0;
+    pump(&a, 1);
+    pump(&a, 1);
+    g64_forge_client_close(&a);
+    ok &= a.undoCount == 1 && a.undo[0].ref == 7 && !g64_forge_client_busy(&a);
+    check(ok, "a new edit ends the undo presses that wait");
+    /* Leaving edit mode ends them too: the host would refuse them, and the steps would leave the history. */
+    g64_forge_client_undo(&a);
+    g64_forge_client_undo(&a);
+    ok = a.asked == 1 && g64_forge_client_leave(&a, p0) && a.asked == 0;
+    pump(&a, 1);
+    pump(&a, 1);
+    ok &= a.undoCount == 0 && a.redoCount == 2 && a.leaveResult == G64_FORGE_DONE && !g64_forge_client_busy(&a);
+    check(ok, "leaving edit mode ends the undo presses that wait");
     g64_forge_client_reset(&a);
     g64_forge_host_free(hostFor);
     hostFor = editing_host();
@@ -568,7 +605,8 @@ static void adds_and_deletes(void) {
     g64_forge_client_enter(&b);
     pump(&b, 2);
     hostMade = 0x0200;
-    ok = g64_forge_client_add(&a, 0x0007, at) && a.undoCount == 1 && a.undo[0].pending == 1 && !g64_forge_client_undo(&a);
+    ok = g64_forge_client_add(&a, 0x0007, at) && a.undoCount == 1 && a.undo[0].pending == 1 &&
+         g64_forge_client_undo(&a) && a.asked == 1 && g64_forge_client_redo(&a) && a.asked == 0;
     pump(&a, 1);
     ok &= a.editResult == G64_FORGE_DONE && a.editOp == G64_FORGE_ADD && a.editRef == 0x0200 && a.undo[0].ref == 0x0200 &&
           a.undo[0].pending == 0 && a.undo[0].version == 1;

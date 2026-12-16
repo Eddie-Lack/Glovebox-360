@@ -576,6 +576,29 @@ static void single_file(Engine *e, const void *boot) {
     g64_instances_start_progress(NULL);
 }
 
+/* A player who joins a game in the hub late, with OPEN PORTALS held: they come into the hub stage where the others
+   are, not into the hub's newest stage. */
+static void late_hub(Engine *e, const void *boot) {
+    char text[200];
+    start(e, boot, PLAYERS, 3u, 0);
+    run(300);
+    ask(0, G64_CHEAT_SET, -1, 24, 1);
+    run(100);
+    join(e, boot, 2, 3u, 0);
+    settle();
+    run(200);
+    snprintf(text, sizeof text,
+             "a late joiner of a game in the hub, with OPEN PORTALS held, comes into Hub 1 where the others are "
+             "(levels %d, %d and %d, %d instances)",
+             g64_ihost_level_of(host, 0), g64_ihost_level_of(host, 1), g64_ihost_level_of(host, 2),
+             g64_ihost_instances(host));
+    check(g64_ihost_level_of(host, 0) == 0 && g64_ihost_level_of(host, 1) == 0 && g64_ihost_level_of(host, 2) == 0 &&
+              g64_ihost_instances(host) == 1 && same(7u),
+          text);
+    clean(3, "with the late joiner in the hub");
+    stop();
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -602,6 +625,7 @@ int main(int argc, char **argv) {
     start_level(e, boot, ATLANTIS1, 1, "Atlantis 1");
     start_level(e, boot, HUB3, 0, "Hub 3");
     cheats(e, boot);
+    late_hub(e, boot);
     single_file(e, boot);
     {
         /* The boss levels. */

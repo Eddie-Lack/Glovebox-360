@@ -99,7 +99,7 @@ Listed games show on `JOIN GAME`, below the code, by their host's title. Press o
 
 You can join while the game has a free place
 
-- You come into the level the game started in, or the hub's newest stage if it started in the hub
+- You come into the level the game started in. If it started in the hub, you come into the hub stage where the others are
 - The picture waits a moment while your game catches up. It takes longer the longer the level has run
 
 A player who leaves frees their place
@@ -146,11 +146,11 @@ If the page opens but the game still can't reach the relay, your firewall or net
 
 The host has `Remove` beside each player in `Esc`, `Online game`, `Players`. It asks once more first.
 
-The removed player's picture stops with the reason. Their address can't come back to that game, and neither can anyone else at that address.
+The removed player's picture stops with the reason. `Start` takes them back to the start screen. Their address can't come back to that game, and neither can anyone else at that address.
 
 ## When the host leaves
 
-The game ends. Each player's picture stops with the reason in it, until they leave the online game.
+The game ends. Each player's picture stops with the reason in it, until they leave the online game. `Start` leaves it too
 
 ---
 
