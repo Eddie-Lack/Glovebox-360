@@ -428,6 +428,8 @@ typedef struct {
     /* MODS shows the packs of one group as one bar (about.txt's group=). The pack's page has a bar named pick= that
        steps through the group's packs, each shown by its variant=. */
     char group[24], pick[24], variant[24];
+    int startOnly; /* about.txt's levels=start: a pack of a script alone that plays only at its start= level */
+    int players;   /* about.txt's players=: the fewest players it needs, or 0 */
     g64_pack_option opts[G64_PACK_OPTIONS]; /* the options its script declares (packopts.h) */
     int optValue[G64_PACK_OPTIONS];         /* the values the host has set for them */
 } pack_entry;
@@ -476,6 +478,7 @@ static void read_about(const char *dir, pack_entry *e) {
     size_t n = 0, size = sizeof e->about;
     FILE *f;
     e->about[0] = e->group[0] = e->pick[0] = e->variant[0] = 0;
+    e->startOnly = e->players = 0;
     snprintf(path, sizeof path, "%s/about.txt", dir);
     f = u8_fopen(path, "r");
     if (!f)
@@ -490,6 +493,13 @@ static void read_about(const char *dir, pack_entry *e) {
             snprintf(e->pick, sizeof e->pick, "%.23s", line + 5);
         else if (!strncmp(line, "variant=", 8))
             snprintf(e->variant, sizeof e->variant, "%.23s", line + 8);
+        else if (!strcmp(line, "levels=start"))
+            e->startOnly = 1;
+        else if (!strncmp(line, "players=", 8)) {
+            e->players = atoi(line + 8);
+            if (e->players < 0 || e->players > 16)
+                e->players = 0;
+        }
         else if (n + 1 < size) {
             n += (size_t)snprintf(e->about + n, size - n, "%s%s", n ? " " : "", line);
             if (n >= size)
@@ -1646,6 +1656,18 @@ static int pack_shown_level(const pack_entry *e) {
     return e->level == PACK_ALL_LEVELS && e->start >= 0 ? e->start : e->level;
 }
 
+/* A pack's panel rows TYPE, FROM and PLAYERS: a level pack or a game mode, where it comes from, and the fewest
+   players it needs. */
+static void pack_kind_rows(const pack_entry *e) {
+    G64TitlePanelRow("TYPE", e->level == PACK_ALL_LEVELS ? "GAME MODE" : "LEVEL PACK", 0);
+    G64TitlePanelRow("FROM", origin_of(e->from), 0);
+    if (e->players > 1) {
+        char n[16];
+        snprintf(n, sizeof n, "%d+", e->players);
+        G64TitlePanelRow("PLAYERS", n, 0);
+    }
+}
+
 /* MODS's panel for the highlighted bar: the pack's name, what it is, and its facts. NONE (-1) has its own words.
    -2 shows nothing. */
 static void pack_panels(int shown) {
@@ -1663,7 +1685,7 @@ static void pack_panels(int shown) {
     G64TitlePanel(e->name);
     if (e->about[0])
         G64TitlePanelText(e->about);
-    G64TitlePanelRow("FROM", origin_of(e->from), 0);
+    pack_kind_rows(e);
     if (pack_shown_level(e) >= 0 || e->level == PACK_ALL_LEVELS)
         G64TitlePanelRow("LEVEL", pack_level_label(pack_shown_level(e)), 0);
     if (e->checked)
@@ -1696,7 +1718,7 @@ static void mod_panel(int i) {
     G64TitlePanel(e->name);
     if (e->about[0])
         G64TitlePanelText(e->about);
-    G64TitlePanelRow("FROM", origin_of(e->from), 0);
+    pack_kind_rows(e);
     if (pack_shown_level(e) >= 0 || e->level == PACK_ALL_LEVELS)
         G64TitlePanelRow("LEVEL", pack_level_label(pack_shown_level(e)), 0);
     if (e->gameData >= 0)
@@ -1855,14 +1877,14 @@ static int build_once(launcher *L, int adjust) {
         }
         case PAGE_PACK_LEVELS: {
             /* A pack of a script alone plays in the game's own levels: the levels as on LEVEL SELECT, under the
-               pack's name. The row's room is the level's number. */
+               title LEVEL. The panel names the pack. The row's room is the level's number. */
             int m = pack_by_dir(L->playDir);
             if (m < 0) {
                 L->page = packLevelsFrom;
                 G64TitlePage("");
                 break;
             }
-            G64TitlePage(packList[m].name);
+            G64TitlePage("LEVEL");
             for (i = 0; i < EDITOR_LEVELS; i++)
                 if (editable(i))
                     add_row(R_PACK_LEVEL, upper(netplay_level_name(i)), "", G64_TITLE_CUT, i);
@@ -3393,9 +3415,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 }
                 case R_MOD_PLAY:
                 case R_LOAD_PACK: {
-                    /* A pack with its own level plays there at once. A pack of a script alone asks for the level. */
+                    /* A pack with its own level plays there at once, and so does a pack that plays only at its
+                       start= level. Another pack of a script alone asks for the level. */
                     int m = rows[L.selected].room;
-                    if (packList[m].level == PACK_ALL_LEVELS)
+                    if (packList[m].level == PACK_ALL_LEVELS && packList[m].startOnly && packList[m].start >= 0)
+                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, packList[m].start, packList[m].dir);
+                    else if (packList[m].level == PACK_ALL_LEVELS)
                         pack_levels_show(&L, m, what == R_MOD_PLAY ? PAGE_MOD : PAGE_LOAD);
                     else
                         start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, -1, packList[m].dir);

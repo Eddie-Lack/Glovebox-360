@@ -86,7 +86,8 @@ The mouse only chooses a bar when it moves
 - The chosen row says `CHOSEN`, also `NONE` when no mod is on
 - A on a pack opens its page
 - Similar modes share one bar, such as `HUNTER` and `FIRST PERSON`. Its page has a bar to pick which one, such as `DIFFICULTY`
-- The panel shows the highlighted pack: what it is, where it comes from (`FOLDER`, `DOWNLOADED` or `SAVED` by the Forge) and its level
+- The panel shows the highlighted pack: what it is, its `TYPE` (`LEVEL PACK` or `GAME MODE`), where it comes from (`FOLDER`, `DOWNLOADED` or `SAVED` by the Forge) and its level
+- `PLAYERS 2+` shows on a mode that needs at least 2 players, such as `TAG`
 - `CHOSEN` with a green mark shows on the chosen one
 
 A pack of a mode alone shows the level it starts in, or `ALL LEVELS`
@@ -110,7 +111,7 @@ During a game you host, the Esc menu's `Mod options` changes them. Everyone gets
 | Bar | What it does |
 | --- | --- |
 | `CHOOSE` | Chooses the pack for `HOST GAME` and goes back. It says `CHOSEN` for the chosen pack. On the chosen pack it turns the pack off |
-| `PLAY` | Plays the pack alone, in its level. A mode alone asks for the level first |
+| `PLAY` | Plays the pack alone, in its level. A mode alone asks for the level first, unless it's made for one level |
 | `EDIT` | Opens the pack in the level editor. Gray for a level the editor can't open, and for a mode alone |
 | `CHECK` | Runs the checks a host runs before it offers the pack |
 | `DELETE` | Asks `DELETE?`. `YES` removes the pack's folder |

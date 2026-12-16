@@ -1,1 +1,2 @@
+players=2
 I swear, that floating tree isn't me!

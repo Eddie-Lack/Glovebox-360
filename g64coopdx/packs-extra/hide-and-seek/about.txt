@@ -1,1 +1,2 @@
+players=2
 Ready or not, here they come.

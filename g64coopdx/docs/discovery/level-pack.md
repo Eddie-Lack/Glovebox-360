@@ -28,7 +28,7 @@ A level pack is a folder with a custom level for a session. This file is the for
 | `level.lev` | the level, in the game's own format, as Glovebox writes it |
 | `script.lua` | a script, as Lua source text. A pack may have none ([scripts.md](../scripts.md)) |
 | `models.bin` | the pack's own models and the numbers of retail banks, the ROM's own banks. A pack may have none ([model-banks.md](model-banks.md)) |
-| `about.txt` | what the menu shows of the pack. A pack may have none. Its lines of `group=`, `pick=` and `variant=` are below. Its other lines are a few sentences that say what the pack is, joined with spaces; 239 bytes are read |
+| `about.txt` | what the menu shows of the pack. A pack may have none. Its lines of `group=`, `pick=`, `variant=`, `levels=` and `players=` are below. Its other lines are a few sentences that say what the pack is, joined with spaces; 239 bytes are read |
 
 `about.txt` stays on the machine. The reader doesn't read it, it isn't part of the pack's id, and a host doesn't send it.
 A downloaded pack has none.
@@ -41,6 +41,13 @@ one). The Hunter packs are one group:
     pick=DIFFICULTY
     variant=3
     It hunts the nearest player. Its touch is deadly. Difficulty 3 of 6: a fair fight.
+
+Two more lines change the menu only:
+
+- `levels=start`: a pack of a script alone that plays only at its `start=` level. PLAY and LOAD PACK start it there at
+  once, without the level list. The Basketball packs have it.
+- `players=N`: the fewest players the mode needs. The panel shows `PLAYERS N+` when N is 2 or more. Tag, Hot Potato,
+  Hide and Seek and Prop Hunt say 2.
 
 A pack's options are in its script ([scripts.md](../scripts.md#options)).
 

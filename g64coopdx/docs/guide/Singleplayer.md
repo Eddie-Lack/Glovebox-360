@@ -106,11 +106,12 @@ Pick a pack. It plays alone, in its level.
 - The panel shows the chosen pack: what it is, its level, and its check
 - A pack with versions, such as `FIRST PERSON`, is one bar. `MODS` picks the version
 
-A game mode has no level of its own: the levels open first, under the mode's name
+A game mode has no level of its own: the levels open first, under `LEVEL`
 
 - The level the mode starts in is chosen, or else `HOST GAME`'s `LEVEL`
 - Pick a level, and the mode starts there
 - B goes back to `LOAD PACK`
+- A mode made for one level, such as `BASKETBALL`, starts there at once
 
 No save file takes part
 

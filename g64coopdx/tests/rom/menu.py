@@ -23,7 +23,7 @@
    edited.
 5. SINGLEPLAYER's tools: LEVEL SELECT and CHEATS with CHOSIS (the CHOSIS option on), and LOAD PACK with the sample pack. Each plays alone
    with no input delay and leaves at a frame. LOAD PACK on Clones, a pack of a script alone, opens its levels; B goes
-   back, and the level picked is where it plays. LEVEL SELECT and LOAD PACK offer the cheats, all off; CHEATS opens
+   back, and the level picked is where it plays. Basketball, made for one level, plays there at once. LEVEL SELECT and LOAD PACK offer the cheats, all off; CHEATS opens
    the Cheats window and lets the player use it. In NEW GAME's solo, the Esc menu's Game, Cheats (clicked with
    xdotool) opens solo's Cheats window with every cheat off. After LEVEL SELECT, a game hosted alone gives the same
    hash at frame 300 as in a program that played none.
@@ -560,6 +560,19 @@ def single(args, work, display, shots):
     ok &= check(hashes.get("nonstop-still") and hashes.get("nonstop-walk") and
                 hashes["nonstop-still"] != hashes["nonstop-walk"],
                 "Non-stop in Single Player takes the player's input (%s)" % hashes)
+    # LOAD PACK with Basketball, a mode made for its start= level (about.txt's levels=start): A plays it there at
+    # once, with no level list.
+    keys = SINGLE + ["down", "down", "down", "a"] + WAIT + ["a"]
+    six = Program(args, work, "basketball", display,
+                  {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "200",
+                   "WEEMITT_WINDOW_SIZE": "960x720"}, ["--pack", "packs-extra/basketball"])
+    try:
+        m = six.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 120)
+        ok &= check(m is not None and m.group(1) == "38" and "PACK LEVELS" not in six.text(),
+                    "LOAD PACK plays Basketball at its level without the level list (%s)" % (m and m.group(0)))
+        ok &= check(six.wait_for(r"back to the start screen", 120) is not None, "Basketball goes back to the menu")
+    finally:
+        six.stop()
     # LEVEL SELECT, then a game hosted alone, against a game hosted alone in a program that played none.
     env = {"G64_TEST_HASH": "300", "G64_TEST_LEAVE": "420"}
     chosis_on(work, "after-single")
