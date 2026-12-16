@@ -353,13 +353,13 @@ def editor(args, work, display, shots):
         ok &= check(one.wait_for(r"back to the start screen", 120) is not None, "the canvas goes back to the menu")
     finally:
         one.stop()
-    # A level from EDIT LEVEL: the fifteenth row. The list scrolls, and has every level up to 38: the row is Atlantis
-    # bonus (level 14). Edit mode starts there once its opening has run.
+    # A level from EDIT LEVEL: the fifteenth row. The list scrolls, starts at the Crystal cave (level 8) and has the
+    # hubs last: the row is Pirates 3 (level 22). Edit mode starts there once its opening has run.
     two = editor_program(args, work, "editlevel", display, EDITOR + ["down", "a"] + WAIT + ["down"] * 14 + ["a"], 600)
     try:
         m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+), level editor", 150)
-        ok &= check(m is not None and m.group(1) == "14" and m.group(2) == "0",
-                    "EDIT LEVEL's fifteenth row starts Atlantis bonus (14) (%s)" %
+        ok &= check(m is not None and m.group(1) == "22" and m.group(2) == "0",
+                    "EDIT LEVEL's fifteenth row starts Pirates 3 (22) (%s)" %
                     (m and m.group(1)))
         ok &= check(two.wait_for(r"forge: parked", 30) is not None, "edit mode is on in the level")
         ok &= check(two.wait_for(r"back to the start screen", 120) is not None, "the level goes back to the menu")
@@ -939,7 +939,7 @@ def mouse(args, work, display, shots):
         xmouse(display, pid, "click", "3")
         ok &= check(one.wait_for(r"page: MULTIPLAYER\n(.|\n)*page: MAIN\n", 10) is not None,
                     "a right click goes back")
-        # LEVEL EDITOR, EDIT LEVEL, five notches of the wheel, and the third bar shown: Hub 8 (level 7).
+        # LEVEL EDITOR, EDIT LEVEL, five notches of the wheel, and the third bar shown: Carnival 1 (level 15).
         move_to(display, pid, BAR_X, bar_y(2))
         xmouse(display, pid, "click", "1")
         ok &= check(one.wait_for(r"start screen page: LEVEL EDITOR\n", 10) is not None, "a click opens LEVEL EDITOR")
@@ -959,9 +959,9 @@ def mouse(args, work, display, shots):
         move_to(display, pid, BAR_X, bar_y(2))
         xmouse(display, pid, "click", "1")
         m = one.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+), level editor", 90)
-        ok &= check(m is not None and m.group(1) == "7",
+        ok &= check(m is not None and m.group(1) == "15",
                     "five notches down, two up and two down scroll EDIT LEVEL by five, and a click on the third bar "
-                    "starts Hub 8 (level %s)" % (m and m.group(1)))
+                    "starts Carnival 1 (level %s)" % (m and m.group(1)))
     finally:
         one.stop()
     return ok

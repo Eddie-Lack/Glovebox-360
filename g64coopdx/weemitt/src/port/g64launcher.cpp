@@ -1418,6 +1418,8 @@ static void note(const char *text, unsigned rgb) {
    mode never starts there. Edit mode starts in Crystal cave (8) at once, and in Atlantis bonus (14) after its
    opening. Crystal cave plays as in the game: on CHOSIS, it goes on to the closing scene. */
 #define EDITOR_LEVELS 42
+/* The hubs, levels 0 to 7. */
+#define EDITOR_HUBS 8
 static int editable(int level) {
     return level >= 0 && level < EDITOR_LEVELS && level != 39;
 }
@@ -1428,16 +1430,24 @@ static int editable_count(void) {
     return n;
 }
 
-/* The packs of EDIT PACK (all of them) or MY LEVELS (the Forge's saves). Returns how many; with list, their numbers
-   in packList. */
+/* A pack that the editor opens: its level is one the editor opens, or it names none. A pack of a script alone
+   isn't one. */
+static int pack_editable(int m) {
+    int lv = packList[m].level;
+    return (lv < 0 && lv != PACK_ALL_LEVELS) || editable(lv);
+}
+
+/* The packs of EDIT PACK (all of them) or MY LEVELS (the Forge's saves), the ones the editor opens first. Returns how
+   many; with list, their numbers in packList. */
 static int editor_packs(int page, int *list) {
-    int i, n = 0;
-    for (i = 0; i < packCount; i++)
-        if (page == PAGE_PACKS || packList[i].from == FROM_SAVE) {
-            if (list)
-                list[n] = i;
-            n++;
-        }
+    int i, pass, n = 0;
+    for (pass = 0; pass < 2; pass++)
+        for (i = 0; i < packCount; i++)
+            if ((page == PAGE_PACKS || packList[i].from == FROM_SAVE) && pack_editable(i) == !pass) {
+                if (list)
+                    list[n] = i;
+                n++;
+            }
     return n;
 }
 
@@ -1853,27 +1863,28 @@ static int build_once(launcher *L, int adjust) {
             add_row(R_SAVES_PAGE, "MY LEVELS", "", editor_packs(PAGE_SAVES, NULL) > 0 ? 0 : G64_TITLE_OFF);
             break;
         case PAGE_LEVELS: {
-            /* The levels by their names. The row's room is the level's number. */
+            /* The levels by their names, the hubs last: they hold little to edit. The row's room is the level's
+               number. */
             G64TitlePage("EDIT LEVEL");
-            for (i = 0; i < EDITOR_LEVELS; i++)
-                if (editable(i))
-                    add_row(R_EDIT_LEVEL, upper(netplay_level_name(i)), "", G64_TITLE_CUT, i);
+            for (i = 0; i < EDITOR_LEVELS; i++) {
+                int lv = (i + EDITOR_HUBS) % EDITOR_LEVELS;
+                if (editable(lv))
+                    add_row(R_EDIT_LEVEL, upper(netplay_level_name(lv)), "", G64_TITLE_CUT, lv);
+            }
             break;
         }
         case PAGE_PACKS:
         case PAGE_SAVES: {
-            /* The packs, with their levels. The row's room is the pack's number in packList. A pack of a level the
-               editor doesn't open is gray. */
+            /* The packs, the ones the editor opens first. The row's room is the pack's number in packList. A pack
+               the editor doesn't open is gray, last. */
             int list[PACKS_MAX], n = editor_packs(L->page, list);
             G64TitlePage(L->page == PAGE_PACKS ? "EDIT PACK" : "MY LEVELS");
             if (n == 0)
                 add_row(R_GRAY, "NONE", "", G64_TITLE_OFF);
-            for (i = 0; i < n; i++) {
-                int lv = packList[list[i]].level;
-                add_row(R_EDIT_PACK, packList[list[i]].name, lv >= 0 ? upper(netplay_level_name(lv)) : "",
-                        G64_TITLE_CUT | ((lv < 0 && lv != PACK_ALL_LEVELS) || editable(lv) ? 0 : G64_TITLE_OFF),
-                        list[i]);
-            }
+            /* The bar holds the name alone. The panel shows the level. */
+            for (i = 0; i < n; i++)
+                add_row(R_EDIT_PACK, packList[list[i]].name, "",
+                        G64_TITLE_CUT | (pack_editable(list[i]) ? 0 : G64_TITLE_OFF), list[i]);
             break;
         }
         case PAGE_PACK_LEVELS: {
@@ -2173,6 +2184,8 @@ static int build_once(launcher *L, int adjust) {
         }
     }
     if (L->page == PAGE_LOAD && rowCount > 0 && rows[L->selected].what == R_LOAD_PACK)
+        mod_panel(rows[L->selected].room);
+    if ((L->page == PAGE_PACKS || L->page == PAGE_SAVES) && rowCount > 0 && rows[L->selected].what == R_EDIT_PACK)
         mod_panel(rows[L->selected].room);
     if (L->page == PAGE_PACK_LEVELS && pack_by_dir(L->playDir) >= 0)
         mod_panel(pack_by_dir(L->playDir));

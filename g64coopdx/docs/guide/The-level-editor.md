@@ -13,8 +13,8 @@ The game goes on while you edit, for everyone
 | Bar | What it opens |
 | --- | --- |
 | `CANVAS` | Space boss 1's arena without the boss, with a random song from the game's levels |
-| `EDIT LEVEL` | A level of the game, from a list |
-| `EDIT PACK` | A level pack. A pack the editor can't open is gray |
+| `EDIT LEVEL` | A level of the game, from a list. The hubs are last |
+| `EDIT PACK` | A level pack. A pack the editor can't open is gray, at the end. The panel shows the pack's level |
 | `MY LEVELS` | A pack you saved with the Forge |
 
 Only the level editor has edit mode. A game from `MULTIPLAYER` has none.
