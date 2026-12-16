@@ -203,10 +203,10 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
   0, and the host ticks before this machine sends its input for the frame: with a deadline of 1 frame, the game
   never gets the player's input.
 - Online, the frames between the exit and the move stay. A white flash covers them on each machine, drawn over the
-  picture: full from the frame its game shows its player gone through the exit (`G64PlayerThroughExit`), while the
-  move waits, then gone over about 10 frames (`flash_frame` in netplay.c, the overlay in menu.cpp). It isn't part of
-  the game's state.
-- The flash fades in and out, and is a little less than full white: it rises by 70 a frame to 200 of 255 while the
+  picture. It starts on the frame its game shows a player gone through the exit (`G64PlayerThroughExit`): every
+  player moves with the first one through. It stays while the move waits (`flash_frame` in netplay.c, the overlay in
+  menu.cpp). It isn't part of the game's state.
+- The flash fades in and out, and is a little less than full white: it rises by 70 a frame to 200 of 255 while a
   player is gone through the exit or the move waits, then falls by 20 a frame (`g64_nonstop_flash_step` in
   nonstop.c). The owner asked for both. With a gap of 2 frames it reaches 140 (INFERRED from the steps, which `make nonstop` checks).
 
@@ -300,8 +300,13 @@ choice is its own 0 or 1, as other packs' on and off options are:
   and no Power Ball, the ball is the rubber ball and R does nothing. A ball that is changing, lost, bursting, with a
   dead glove, or with a spell that stops R's change waits. The beach ball and the snowball stay as the game makes
   them.
+- The forms wait for the level's opening and every player's glove (`G64PlayersReady`), as a player's own cheat does.
+  The other players' balls are made then, as copies of the first player's. In Space's first boss level that is about
+  350 frames after the arrival. The forms are left alone where the ball isn't played: the hub's scenes, the Carnival
+  bonus and the Space boss's turret (as `InPlay` in ballworld.c).
 - The Power Ball is the game's own cheat (bit 4 of `cheatActivated`), turned on without its flash and message
-  (`G64CheatQuiet` in g64cheats.c). It changes every ball into the Power Ball, and R's change has it after the
+  (`G64CheatQuiet` in g64cheats.c). The game's `ActivateCheat` flashes the screen white: the quiet switch puts the
+  fade and its color back as they were. It changes every ball into the Power Ball, and R's change has it after the
   crystal ball, as in the game. A player who comes later gets it (`G64CheatArrive`). The host never takes it, so the
   run isn't marked. The game may refuse it at some moments (`CheatAllowed`): the game asks again each frame.
 - With `RUBBER BALL` at 1, a ball that becomes a rubber ball again stays one, as with the game's cheat.
@@ -325,8 +330,10 @@ choice is its own 0 or 1, as other packs' on and off options are:
   played again that doesn't count again, and a third player who joins late with the counts; the doors; a bonus
   level; `NEXT WORLD`; Space's last boss to the bridge in both packs; the walk and the bridge; the fountain's
   crystals, the timer's stop, the medal ceremony, the ending and the final time; the ball's options (a form forced,
-  R's change limited, the Power Ball for both players without a mark, the game's rule back); the medals' ranks, ties
-  and one player alone; the flash's steps.
+  R's change limited, the Power Ball for both players without a mark, the game's rule back; the crystal ball alone
+  with three players, a level change and a player who joins late; the Power Ball through Space's boss, with no
+  flash); the medal ceremony drawn as the window draws it, on a copy of the state, with no change to the memory's
+  hash and no string dropped; the medals' ranks, ties and one player alone; the flash's steps.
 - `make fuzz-nonstop` and the `nonstop=` key in `make fuzz-pack`.
 - Pictures of each part, the walk, the bridge and the fountain come from a window run under Xvfb with two players
   (not committed: they hold the game's pictures).
@@ -336,7 +343,7 @@ choice is its own 0 or 1, as other packs' on and off options are:
 - The final time during the credits is checked in the game's state, not in a picture of the credits (UNKNOWN whether
   the board draws over the credits screen; a window run to the end settles it).
 - Online the flash covers the gap; the gap itself stays (the deadline and the delay, 5 frames or more).
-- The ceremony and the board are checked in the game's state, not in a picture (UNKNOWN how they look; a window run
-  to the fountain with two players settles it).
+- The ceremony's draw is run in the test, and the board's lines are checked, but neither is checked in a picture
+  (UNKNOWN how they look; a window run to the fountain with two players settles it).
 - The last boss's win goes to whoever's exit the host takes first after its scene, not to who beat it (UNKNOWN who
   that is with two players; a run of level 40 with two players settles it).

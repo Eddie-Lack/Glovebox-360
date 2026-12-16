@@ -56,6 +56,12 @@ int G64PlayerBallType(int player);
 int G64ModsBallCanChange(void);
 int G64ModsNextBall(int game);
 extern int g64NonStopRemapped, g64NonStopKept;
+int G64PlayersReady(void);
+void G64NonStopView(const char *const *names);
+int port_game_draw_view(void *tasks, int max);
+unsigned int port_hash_ram(void);
+void G64SwapPlayer(int player);
+int G64FontDropped(int reset);
 
 /* enum Level and enum ExitType (weemitt/include/enums.h). */
 enum {
@@ -573,6 +579,90 @@ static void ball_options(Engine *e, void *boot) {
     stop(e, boot, rom, romSize);
 }
 
+/* Player p's ball on machine m's game, or -1. */
+static int ball_of(int m, int p) {
+    return in_game(m) ? G64PlayerBallType(p) : -1;
+}
+
+/* The crystal ball alone, set before the first level: three players, a level change, and a player who joins late.
+   The crystal ball has a model of its own, and the other players' balls are made as copies of the first player's
+   once the opening ends. */
+static void crystal_only(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const G64TestExit exits[] = {{CAVE, 60, 0, G64_NONSTOP_EXIT(1, 0)}, {ATLANTIS1, 100, 0, LEVEL_EXIT}};
+    uint32_t none[16][2];
+    char text[300];
+    int a, b, c = -1, f;
+    sessionPlayers = 3;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, NULL, timerExtra, exits, 2))
+        return;
+    g64_ihost_set_option(host, 1, 0);
+    g64_ihost_set_option(host, 2, 0);
+    g64_ihost_set_option(host, 3, 0);
+    arrive(ATLANTIS1, "the door to Atlantis 1, with the crystal ball alone");
+    run(60);
+    a = balls_on(0), b = balls_on(1);
+    snprintf(text, sizeof text, "with the crystal ball alone both balls are crystal balls in Atlantis 1 (%d, %d)", a,
+             b);
+    check(a == 66 && b == 66, text);
+    f = run_to(ATLANTIS2, 400);
+    run(60);
+    a = balls_on(0), b = balls_on(1);
+    snprintf(text, sizeof text, "and in Atlantis 2 after %d frames (%d, %d)", f, a, b);
+    check(f >= 0 && a == 66 && b == 66, text);
+    memset(none, 0, sizeof none);
+    ids[2] = 2;
+    player[2] = g64_iclient_new_with(e, boot, 3, 3u, none, 2, ATLANTIS2, WINDOW, DEADLINE, player_send, &ids[2]);
+    for (f = 0; f < 600 && ball_of(0, 2) != 6; f++)
+        run(1);
+    run(60);
+    a = ball_of(0, 2), b = ball_of(1, 2), c = ball_of(2, 2);
+    snprintf(text, sizeof text,
+             "a player who joins late has a crystal ball after %d frames: %d on machine 0, %d on 1, %d on its own; "
+             "the others' stay %d",
+             f, a, b, c, ball_of(2, 0) * 10 + ball_of(2, 1));
+    check(a == 6 && b == 6 && c == 6 && ball_of(2, 0) * 10 + ball_of(2, 1) == 66, text);
+    clean("the crystal ball alone");
+    sessionPlayers = 2;
+    stop(e, boot, rom, romSize);
+}
+
+/* The Power Ball and the crystal ball alone through Space's boss: its three levels, among them the turret's, where the
+   ball isn't played and the forms are left alone. */
+static void power_boss(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const G64TestExit exits[] = {{CAVE, 60, 0, G64_NONSTOP_EXIT(6, 3)},
+                                 {SPACEBOSS1, 450, 0, SUB_LEVEL_EXIT},
+                                 {SPACEBOSS_TWEEN, 30, 0, SUB_LEVEL_EXIT},
+                                 {SPACEBOSS3, 60, 0, WORLD_EXIT}};
+    char text[300];
+    int a = -1, b = -1, f, w;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, NULL, timerExtra, exits, 4))
+        return;
+    g64_ihost_set_option(host, 0, 1);
+    g64_ihost_set_option(host, 1, 0);
+    g64_ihost_set_option(host, 2, 0);
+    g64_ihost_set_option(host, 3, 0);
+    arrive(SPACEBOSS1, "the Space boss's door, with the Power Ball and the crystal ball alone");
+    /* The boss's opening holds the players for about 350 frames: the forms wait for it (G64PlayersReady). */
+    for (f = 0; f < 420 && !(in_game(0) && G64PlayersReady()); f++)
+        run(1);
+    run(20);
+    a = balls_on(0), b = balls_on(1);
+    w = run_to(SPACEBOSS3, 600);
+    run(30);
+    snprintf(text, sizeof text,
+             "with the Power Ball both balls are Power Balls once the boss's opening ends after %d frames (%d, %d), "
+             "and the boss's levels lead on to the turret in %d frames",
+             f, a, b, w);
+    check(f < 420 && a == 22 && b == 22 && w >= 0, text);
+    arrive(CAVE, "after the boss with the Power Ball, the super-wayroom");
+    clean("the Power Ball through Space's boss");
+    stop(e, boot, rom, romSize);
+}
+
 /* The medals' ranks, without a game. */
 static void medals(void) {
     uint32_t w[4] = {0};
@@ -690,6 +780,11 @@ static void fountain(Engine *e, void *boot) {
     char text[300];
     int s[5] = {0}, f, in[8], k, stopped = -1, ok = 1, gaps = 1, outro;
     int pl[16], n[16], m[16], shown = 0, medalists = 0, gold = -1, silver = -1, ceremonyAt = -1;
+    /* The ceremony drawn as the window program draws it (netplay.c): on a copy of the state, loaded back after. */
+    static uint64_t tasks[16 * 4];
+    static const char *const names[16] = {"HOSTY", "JOINER", "LATE"};
+    void *view = malloc(engine_state_size(e));
+    int views = 0, drawn = 0, kept = 0, dropped = 0;
     memset(&p, 0, sizeof p);
     p.levels = 0x3FFFFFFFu;
     p.hub_target = 7;
@@ -714,8 +809,21 @@ static void fountain(Engine *e, void *boot) {
             medalists = G64NonStopMedals(pl, n, m);
             gold = medalists > 0 && m[0] == 1 ? pl[0] : -1;
             silver = medalists > 1 && m[1] == 2 ? pl[1] : -1;
+            if (view && shown % 4 == 1) {
+                unsigned before = port_hash_ram();
+                engine_save(e, view);
+                G64FontDropped(1);
+                G64SwapPlayer(0);
+                G64NonStopView(names);
+                drawn += port_game_draw_view(tasks, 16) > 0;
+                dropped += G64FontDropped(1);
+                engine_load(e, view);
+                kept += port_hash_ram() == before;
+                views++;
+            }
         }
     }
+    free(view);
     for (k = 1; k <= 7; k++)
         ok &= in[k] >= 0;
     for (k = 2; k <= 7; k++)
@@ -731,6 +839,11 @@ static void fountain(Engine *e, void *boot) {
              ceremonyAt - stopped, shown, medalists, gold, silver);
     check(stopped >= 0 && ceremonyAt - stopped >= 5 && shown > 50 && medalists == 2 && gold == 1 && silver == 0,
           text);
+    snprintf(text, sizeof text,
+             "the ceremony drawn in %d views: %d gave display lists, %d left the memory's hash as it was, %d strings "
+             "dropped",
+             views, drawn, kept, dropped);
+    check(views > 10 && drawn == views && kept == views && dropped == 0, text);
     outro = run_to(OUTRO, 3000);
     snprintf(text, sizeof text, "the game's ending leads to the outro in %d frames", outro);
     check(outro >= 0, text);
@@ -789,6 +902,8 @@ int main(int argc, char **argv) {
         bridge(e, boot);
         fountain(e, boot);
         ball_options(e, boot);
+        crystal_only(e, boot);
+        power_boss(e, boot);
     }
     printf("%s Non-stop plays the game in one run, the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(hall);

@@ -226,7 +226,7 @@ static int hostFlags;
    asked, 1 waiting for the relay, 2 open, -1 failed. */
 static int editorFlags, localOnly, inviteState;
 /* Non-stop online: a move to another instance waits for the host's answer. A white flash covers it on this machine:
-   it fades in from the frame this machine's game shows its player gone through the exit (flashGone), stays while
+   it fades in from the frame this machine's game shows a player gone through the exit (flashGone), stays while
    the move waits, then fades out over about ten frames (g64_nonstop_flash_step). flashLevel is the level of the last
    frame (-2: none). */
 static int nonstopFlash, flashAlpha, flashLevel = -2, flashGone;
@@ -5203,8 +5203,11 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
        drawn with this player swapped into the globals. */
     rb_engine_game_enter(game);
     holdsBall = G64PlayerHoldsBall(me) != 0;
-    /* The game removes a player one frame after their exit. */
-    flashGone = nonstopFlash && (G64PlayerThroughExit(me) || !G64PlayerInLevel(me));
+    /* The game removes a player one frame after their exit. In Non-stop every player moves with the first one through
+       an exit (bring_along in instances.c): any player's exit starts the flash. */
+    flashGone = nonstopFlash && !G64PlayerInLevel(me);
+    for (int p = 0; nonstopFlash && !flashGone && p < G64_SESSION_MAX_PLAYERS; p++)
+        flashGone = G64PlayerInLevel(p) && G64PlayerThroughExit(p);
     zoomUsable = G64PlayerCameraZoom(me, &zoomStep, zoomOrder) != 0;
     read_cheats();
     read_scale();

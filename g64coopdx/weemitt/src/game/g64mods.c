@@ -343,7 +343,12 @@ static void ball_rule(void) {
     s32 i;
     if (powerBall && !(cheatActivated & (1 << POWERBALL_CHEAT)))
         G64CheatQuiet(POWERBALL_CHEAT, 1);
-    if (ballForms == G64_BALL_FORMS_ALL)
+    /* The forms wait for the level's opening and the other players' gloves (G64PlayersReady): those balls are made
+       then, as copies of the first player's. They are left alone in the levels where the ball is not played: the
+       hub's scenes, the Carnival bonus (a cannon) and the Space boss's last part (a turret), as in ballworld.c's
+       InPlay. */
+    if (ballForms == G64_BALL_FORMS_ALL || !G64PlayersReady() || gameInfo.level >= PRESENT ||
+        gameInfo.level == CARNIVALBONUS || gameInfo.level == SPACEBOSS3)
         return;
     for (i = 0; i < g64Players && i < G64_MAX_PLAYERS; i++) {
         if (i == 0) {

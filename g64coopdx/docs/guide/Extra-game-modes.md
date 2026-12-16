@@ -485,6 +485,7 @@ After Space's last boss you land on the bridge
 - Rubber only: set the other three to `0`
 - Always the Bowling Ball: set `RUBBER BALL`, `BALL BEARING` and `CRYSTAL BALL` to `0`
 - All four at `0`: the Rubber Ball, and R does nothing
+- Your ball changes once a level's opening is over
 
 ---
 
