@@ -1479,6 +1479,7 @@ typedef struct {
     int roomTop; /* the first open game that the join page shows */
     int optTop;  /* the first row that the options page shows */
     int selectWhat; /* when not -1: the row that is chosen when the page is next built (a row's what) */
+    int startNowWait; /* a new hosted game: START NOW is chosen when it first shows */
     int roomsSeen;  /* the number of open games when the join page was last built */
     int trying;     /* the wait is for a game alone: a pack's test (R_TRY) or the level editor */
     int backWhat;   /* the row chosen on the page that B goes back to from the wait */
@@ -2078,8 +2079,13 @@ static int build_once(launcher *L, int adjust) {
             } else {
                 if (L->hosting && room[0])
                     add_row(R_COPY, L->copied ? "COPIED" : "COPY CODE", "", 0);
-                if (L->hosting && (room[0] || !L->relay[0]))
+                if (L->hosting && (room[0] || !L->relay[0])) {
                     add_row(R_START_NOW, "START NOW", "", 0);
+                    /* The host's cursor starts on START NOW, below COPY CODE. */
+                    if (L->startNowWait && L->selectWhat < 0)
+                        L->selectWhat = R_START_NOW;
+                    L->startNowWait = 0;
+                }
                 add_row(R_CANCEL, "CANCEL", "", 0);
                 /* Back in the lobby after a game, the host may choose the next game's level (HOST GAME's LEVEL). */
                 if (L->hosting && netplay_in_lobby())
@@ -2466,6 +2472,7 @@ static int start(launcher *L, const unsigned char *rom, unsigned long romSize, c
     }
     L->connecting = 1;
     L->hosting = joinCode == NULL;
+    L->startNowWait = L->hosting;
     /* A join from the list keeps its code: the JOIN page shows it after a failure. */
     if (joinCode && joinCode != L->code)
         snprintf(L->code, sizeof L->code, "%s", joinCode);

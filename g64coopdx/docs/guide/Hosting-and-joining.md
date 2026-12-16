@@ -20,7 +20,7 @@ Everyone also needs the same ROM
 2. Set the bars (below)
 3. Press `START`
 4. The screen shows a room code, such as `F3J7WZ`. Press `COPY CODE` and send it to your friends
-5. The game starts when everyone is in, or when you press `START NOW`
+5. The game starts when everyone is in, or when you press `START NOW`. The cursor starts on it
 
 Below the code, the screen shows how many players are in
 
