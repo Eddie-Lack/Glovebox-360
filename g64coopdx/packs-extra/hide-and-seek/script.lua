@@ -12,7 +12,9 @@
 -- level has. A hider walks with the stick or the D-pad. A rises and B lowers the prop (the game moves it), and with Z
 -- held the stick and the C buttons turn it. R picks another object. L sets the prop in its place, and L again lets it
 -- go. C-up calls out: the seekers near the prop hear it. The game gets no other button of a prop. A hider sees the
--- controls in the lower right corner. The seeker finds a hider by touching the prop.
+-- controls in the lower right corner. The seeker finds a hider by touching the prop. While a hider looks like an
+-- object, the game keeps their glove out of play (game.disguise): nothing hurts it, nothing touches it, and it never
+-- falls.
 
 -- Options. Times in frames, 20 a second.
 local MODE = "infection"          -- "infection" or "classic"

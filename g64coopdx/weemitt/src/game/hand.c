@@ -32,6 +32,7 @@ PORT_C_BEGIN
 #include "g64rules.h"
 #include "g64players.h"
 #include "g64ap.h"
+#include "g64hide.h"
 void FlashScreen(u8 r, u8 g, u8 b, s16 fadeVal, s16 fadeStep);
 
 void StartEarthquakeAtPoint(Vec3 *pos, s16 duration, f32 maxStrength, f32 minStrength, s16 numCycles, s32 flags);
@@ -3674,6 +3675,10 @@ void DropHand(s16 timer) {
 void KillHand(s16 type) {
     s32 i;
 
+    /* g64coopdx: a hide-and-seek prop's glove is out of play: nothing kills it (g64hide.c). */
+    if (G64HideGlobalsGhost()) {
+        return;
+    }
     /* g64coopdx: a script hears of the death (g64players.c). */
     G64ScriptEvent(2);
     player.health = 0;
@@ -3746,8 +3751,8 @@ void HurtHand(s32 type, s16 damage) {
     f32 speed = 13.0f;
 
     /* g64coopdx: a player who is held for another player's cameo, or who reads a tip online, isn't hurt
-       (g64players.c). */
-    if (G64CameoHeld() || G64TipHeld()) {
+       (g64players.c). Nor is a hide-and-seek prop's glove, which is out of play (g64hide.c). */
+    if (G64CameoHeld() || G64TipHeld() || G64HideGlobalsGhost()) {
         return;
     }
 
@@ -3830,6 +3835,10 @@ void HurtHand(s32 type, s16 damage) {
 }
 
 void LoseLife(void) {
+    /* g64coopdx: a hide-and-seek prop's glove loses no life (g64hide.c). */
+    if (G64HideGlobalsGhost()) {
+        return;
+    }
     if (IsBonusLevel()) {
         player.health = 3;
         /* g64coopdx: online a death sends this player out of the bonus level, and the others play on. */

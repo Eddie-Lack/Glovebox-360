@@ -12,6 +12,7 @@ PORT_C_BEGIN
 #include "g64hoops.h"
 #include "g64rules.h"
 #include "g64chaos.h"
+#include "g64hide.h"
 void G64PaneArrowsDraw(void);
 #include "soundtable.h"
 #include "camera.h"
@@ -1095,8 +1096,9 @@ void MainGameLoop(void) {
         UpdateFootprints();
     }
     /* g64coopdx: a player in the Forge's edit mode has no part of the frame (g64forge.h). The test is always true
-       when nobody has used the Forge. */
-    if (GameBeingPlayed() && !gamePaused && !G64ForgeGlobalsParked()) {
+       when nobody has used the Forge. A hide-and-seek prop's glove and ball have no update of their own either
+       (g64hide.c): the test is always true when nobody looks like a prop. */
+    if (GameBeingPlayed() && !gamePaused && !G64ForgeGlobalsParked() && !G64HideGlobalsGhost()) {
         StartTimer(0, "Main");
         /* The logic that reads these two hit flags runs in ticks. A hit in any update of an original frame stays
            set until the first update of the next frame. */
@@ -1132,7 +1134,8 @@ void MainGameLoop(void) {
     soundtable_set_owner(g64Member[0]);
     if (!gamePaused) {
         if (GameBeingPlayed()) {
-            if (gameInfo.mode != 5 && !G64ForgeGlobalsParked()) {
+            /* g64coopdx: a prop's glove moves by g64hide.c's rules in place of the game's. */
+            if (gameInfo.mode != 5 && !G64ForgeGlobalsParked() && !G64HideGhostStep()) {
                 ProcessInput();
                 BallworldInputFrame();
                 UpdateActorPositionDependencies();

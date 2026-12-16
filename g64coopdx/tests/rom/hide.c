@@ -78,7 +78,7 @@ static uint32_t now, rng = 97531;
 static g64_ihost *host;
 static g64_iclient *player[PLAYERS];
 static int ids[PLAYERS];
-static int failed, settlePresses, aPresses, bHeld;
+static int failed, settlePresses, aPresses, bHeld, lookPlayer = -1;
 /* The level every game starts in, and whether the boss arenas are without their bosses (a pack with bosses=off). */
 static int startLevel = ATLANTIS1, bossesOff;
 
@@ -134,7 +134,7 @@ static void check(int ok, const char *what) {
 
 /* Every player walks in a square that changes every 40 frames. With settlePresses set, everyone presses L for 4
    frames of every 100. With aPresses set, everyone holds A for 40 frames of every 100 (with D-Up for 4 of them), then
-   presses Z for 4 frames and C-up for 2. */
+   presses Z for 4 frames and C-up for 2. The player lookPlayer presses C-up for 2 frames of every 30. */
 static rb_input controller(int p, uint32_t f) {
     static const signed char dirs[4][2] = {{0, 60}, {60, 0}, {0, -60}, {-60, 0}};
     rb_input in;
@@ -152,6 +152,8 @@ static rb_input controller(int p, uint32_t f) {
         in.buttons = 0x0008;
     if (bHeld)
         in.buttons = 0x4000;
+    if ((int)p == lookPlayer && f % 30 < 2)
+        in.buttons = 0x0008;
     return in;
 }
 
@@ -864,6 +866,170 @@ static void props_everywhere(Engine *e, const void *boot) {
     check(missing == 0 && fewest >= 5, text);
 }
 
+
+/* ---- A prop's glove out of play */
+
+/* The test's lines for Prop Hunt with two players: a long hiding time, then in the first round, once the gloves are out
+   of the level's start gate, the first hider is held still over a pit of Atlantis 1 (where a free glove falls out of
+   the level), hurt and killed by the script, put under the water's surface, and held where an enemy walks. Its health,
+   its deaths and its height are copied out. Then it looks like a glove for 90 frames, in which the test puts it in the
+   look-around mode, and becomes a prop again. In the seek it's put onto the seeker, who finds it; the frames after the
+   find are measured. */
+static const char ghostExtra[] =
+    "\nhide_frames = function() return 900 end\n"
+    "seek_frames = function() return 600 end\n"
+    "END_FRAMES = 200\n"
+    "testStage, testH, testHurt, testDied, testKilled, testPitFall, testPitGround, testWaterLow = 0, -1, 0, 0, 0, 0, -1, 1e9\n"
+    "testFound, testAfterMoved, testAfterDied, testAfterGround = -1, 0, 0, 0\n"
+    "local h0, pitY, afterAt\n"
+    "local testFrame = on_frame\n"
+    "function on_frame()\n"
+    "  testFrame()\n"
+    "  local t = game.frame() - phaseFrom\n"
+    "  if round ~= 1 then return end\n"
+    "  if phase == 'hide' then\n"
+    "    if testH < 0 then for p = 0, 15 do if here[p] and role[p] == 'hider' then testH = p break end end end\n"
+    "    local h = testH\n"
+    "    if h < 0 then return end\n"
+    "    if t == 70 then h0 = game.health(h) end\n"
+    "    if h0 and t > 70 and t < 700 then\n"
+    "      if game.health(h) ~= h0 then testHurt = testHurt + 1 end\n"
+    "      if game.dying(h) then testDied = testDied + 1 end\n"
+    "    end\n"
+    "    if t == 80 then game.place(h, -950, -5, 420) game.freeze(h, true) testStage = 1 end\n"
+    "    if t == 82 then local x, y, z = game.pos(h) pitY = y testPitGround = game.ground(x, y + 300, z) and 1 or 0 end\n"
+    "    if t > 82 and t < 180 then local x, y, z = game.pos(h) testPitFall = math.max(testPitFall, pitY - y) end\n"
+    "    if t == 100 then game.hurt(h) end\n"
+    "    if t == 110 and game.kill(h) then testKilled = testKilled + 1 end\n"
+    "    if t == 180 then game.freeze(h, false) game.place(h, 65, -40, 350) testStage = 2 end\n"
+    "    if t > 182 and t < 330 then local x, y, z = game.pos(h) testWaterLow = math.min(testWaterLow, y) end\n"
+    "    if t >= 330 and t < 700 and t % 10 == 0 then game.place(h, 40, 60, -130) testStage = 3 end\n"
+    "    if t == 700 then testStage = 4 end\n"
+    "    if t == 710 then game.disguise(h) testStage = 5 end\n"
+    "    if t == 800 then disguise(h) testStage = 6 end\n"
+    "  elseif phase == 'seek' and testH >= 0 then\n"
+    "    local s = any_seeker()\n"
+    "    if t == 10 and s then local x, y, z = game.pos(s) game.place(testH, x, y, z) end\n"
+    "  end\n"
+    "  if testH >= 0 and testFound < 0 and #found > 0 then testFound = game.frame() afterAt = {game.pos(testH)} end\n"
+    "  if testFound >= 0 and game.frame() - testFound <= 120 then\n"
+    "    local d = game.frame() - testFound\n"
+    "    if game.dying(testH) then testAfterDied = testAfterDied + 1 end\n"
+    "    if game.on_ground(testH) then testAfterGround = testAfterGround + 1 end\n"
+    "    if d == 120 then local x, y, z = game.pos(testH) local dx, dz = x - afterAt[1], z - afterAt[3] testAfterMoved = math.sqrt(dx * dx + dz * dz) end\n"
+    "  end\n"
+    "end\n";
+
+int G64HideTestGhost(int player);
+
+/* With flip, the seed is one more: the other player seeks, and the hider is the player in the game's variables. */
+static const char ghostFlip[] = "local testSeed = game.seed\ngame.seed = function() return testSeed() + 1 end\n";
+
+static void ghosts(Engine *e, const void *boot, int flip) {
+    char extra[sizeof ghostExtra + sizeof ghostFlip];
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400];
+    int h, stage, n, frames = 0, wrong = 0, unseen = 0, bits = 0, after = -1, inGlobals = 0, looked = 0, back = -1, again = -1;
+    float enemyNear = 1e9f;
+    settlePresses = aPresses = bHeld = 0;
+    snprintf(extra, sizeof extra, "%s%s", ghostExtra, flip ? ghostFlip : "");
+    if (!start(e, boot, PLAYERS, 3u, "packs-extra/prop-hunt/script.lua", extra))
+        return;
+    if (!run_until("testStage", 1, 1500)) {
+        check(0, "a prop's glove: the hiding time starts");
+        stop(e, rom, romSize);
+        return;
+    }
+    h = (int)global(0, "testH");
+    /* While it's a prop: a ghost, without its shadow and its collisions, its ball parked, and drawn as its prop. In the
+       enemy's part, the nearest the enemy that walks there came to it. */
+    for (n = 0; n < 1200; n++) {
+        float x, y, z, ex, ey, ez;
+        int i;
+        run(1);
+        if (!in_game(0))
+            continue;
+        stage = (int)G64LuaGlobal("testStage");
+        if (stage >= 4)
+            break;
+        frames++;
+        bits = G64HideTestGhost(h);
+        inGlobals = (bits & 32) != 0;
+        bits &= ~32;
+        wrong += bits != (1 | 8);
+        unseen += !G64HidePropPosition(h, &x, &y, &z);
+        if (stage == 3 && G64PlayerPosition(h, &x, &y, &z))
+            for (i = 0; i < 64; i++)
+                if (G64EnemyInfo(i, &ex, &ey, &ez)) {
+                    float d = sqrtf((ex - x) * (ex - x) + (ey - y) * (ey - y) + (ez - z) * (ez - z));
+                    if (d < enemyNear)
+                        enemyNear = d;
+                }
+    }
+    snprintf(text, sizeof text,
+             "a prop's glove is out of play for %d frames: %d frames otherwise (bits %d); %d frames not drawn as its prop",
+             frames, wrong, bits, unseen);
+    check(frames > 550 && wrong == 0 && unseen == 0, text);
+    snprintf(text, sizeof text,
+             "a prop's glove over a pit (ground under it %.0f) falls %.2f; under water it stays at %.1f or above (the "
+             "surface at -20)",
+             global(0, "testPitGround"), global(0, "testPitFall"), global(0, "testWaterLow"));
+    check(global(0, "testPitGround") == 0 && global(0, "testPitFall") < 0.01 && global(0, "testWaterLow") >= -20.0,
+          text);
+    snprintf(text, sizeof text,
+             "a prop's glove with an enemy %.1f away, hurt and killed by the script: %.0f frames with other health, %.0f "
+             "dying, %.0f deaths",
+             enemyNear, global(0, "testHurt"), global(0, "testDied"), global(0, "testKilled"));
+    check(enemyNear < 40.0f && global(0, "testHurt") == 0 && global(0, "testDied") == 0 &&
+              global(0, "testKilled") == 0,
+          text);
+    /* A glove in the look-around mode when it becomes a prop: the mode ends, and the glove is a ghost at once. */
+    for (n = 0; n < 400; n++) {
+        run(1);
+        if (!in_game(0))
+            continue;
+        stage = (int)G64LuaGlobal("testStage");
+        bits = G64HideTestGhost(h) & ~32;
+        if (stage == 5) {
+            looked |= (bits & 16) != 0;
+            lookPlayer = looked ? -1 : h;
+        } else if (stage >= 6) {
+            lookPlayer = -1;
+            if (again < 0)
+                again = n;
+            if (bits == (1 | 8)) {
+                back = n - again;
+                break;
+            }
+        }
+    }
+    lookPlayer = -1;
+    snprintf(text, sizeof text,
+             "a glove in the look-around mode (%d) that becomes a prop is a ghost after %d frames (bits %d); the player "
+             "is %s",
+             looked, back, bits, inGlobals ? "in the game's variables" : "in another slot");
+    check(looked && back >= 0 && back <= 2 && bits == (1 | 8) && inGlobals == flip, text);
+    /* The seeker finds it, and the glove plays again. */
+    for (n = 0; n < 1500 && after < 0; n++) {
+        run(1);
+        if (global(0, "testFound") >= 0 && global(0, "testAfterMoved") > 0)
+            after = n;
+    }
+    in_game(0);
+    bits = G64HideTestGhost(h) & ~32;
+    snprintf(text, sizeof text,
+             "the seeker finds the prop (frame %.0f); the glove then plays: it walks %.1f, stands on the ground %.0f "
+             "frames, dies %.0f frames, has its shadow and collisions back and its ball (bits %d)",
+             global(0, "testFound"), global(0, "testAfterMoved"), global(0, "testAfterGround"),
+             global(0, "testAfterDied"), bits);
+    check(after >= 0 && global(0, "testAfterMoved") > 20.0 && global(0, "testAfterGround") > 20 &&
+              global(0, "testAfterDied") == 0 && bits == (2 | 4) && same_global("testFound"),
+          text);
+    clean("a prop's glove out of play");
+    stop(e, rom, romSize);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -893,6 +1059,8 @@ int main(int argc, char **argv) {
     classic(e, boot);
     alone(e, boot);
     hide_and_seek(e, boot, "packs-extra/prop-hunt/script.lua", "Prop Hunt", 1);
+    ghosts(e, boot, 0);
+    ghosts(e, boot, 1);
     tag(e, boot);
     together(e, boot);
     bosses(e, boot);

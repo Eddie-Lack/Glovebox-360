@@ -617,7 +617,12 @@ One player seeks, the others hide. Touch a hider to find them.
 Hide and Seek, but each hider looks like an object of the level: a garib, a platform, a piece of scenery or a basic prop.
 
 - Each hider starts as an object picked at random.
-- You walk with the stick or the D-pad.
+- As an object you are a ghost. Nothing hurts or kills you: no enemy, hazard, water, fall or pit. Enemies and bullets
+  don't aim at you. Enemies, garibs, pick-ups, exits and other players' balls pass through you. You have no shadow,
+  your glove makes no sound, and your power-ups end. Your ball is out of the game. An enemy that holds your glove or
+  your ball lets go, and the look-around mode ends.
+- You walk with the stick or the D-pad. Walls stop you. You go up and down steps and slopes. You never fall: the edge
+  of a pit stops you, and over a deeper drop you sink slowly to the ground. On water you stay on its surface.
 - A raises your object and B lowers it. It rises up to 95 units above your glove, about one and a half of the glove's
   double jumps, and stops under a ceiling.
 - While you hold Z, the stick and the C buttons turn your object.
@@ -630,7 +635,10 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - As an object you can't jump, slap, crawl or cartwheel. C-down, C-left and C-right still move the camera.
 - The seeker finds you by touching your object. The touch reaches a little higher than a glove's: a seeker's double
   jump reaches an object at its top height.
-- A found hider looks like a glove again.
+- A found hider looks like a glove again, and plays again on the ground under them. Over a pit or water they come
+  back on the last dry ground they stood on. Their ball comes back beside the glove. The same happens when a round
+  ends.
+- At a level's start a glove can still be hurt until it is out of the start gate. It becomes a ghost then.
 - The objects are the level's garib, its platforms that are about a glove's size or a little bigger, and 5 basic props
   that every level has: a sign post, a star pad, a target pad, a round pad and a small striped box. There are up to 24
   in all.

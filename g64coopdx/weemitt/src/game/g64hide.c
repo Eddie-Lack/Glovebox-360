@@ -18,6 +18,14 @@ PORT_C_BEGIN
 #include "g64mods.h"
 #include "g64hide.h"
 #include "camera.h"
+#include "hand.h"
+#include "ball.h"
+#include "controller.h"
+#include "enemy.h"
+#include "delta.h"
+#include "maths.h"
+#include "water.h"
+#include "g64forge.h"
 
 extern Actor camera;
 #include "g64hunter.h"
@@ -48,6 +56,16 @@ static s16 propLift[G64_MAX_PLAYERS];
 static u16 propTurn[G64_MAX_PLAYERS][3];
 /* The props whose stick the game doesn't get this frame: they hold Z. */
 static u32 stickTaken;
+/* The players whose glove is out of play while they look like a prop (a ghost): nothing hurts it, nothing touches
+   it, it doesn't fall and it isn't drawn (G64HideGhost). ghostFlags keeps the flags it had for its shadow, its
+   collisions and the wind, and ghostBallFlags those of the ball, which is parked. ghostStand is the glove's height
+   above the ground where it stands, and ghostGround its last place on dry ground: it comes back there when there is no
+   ground under it at the end. */
+static u32 ghost;
+static u32 ghostFlags[G64_MAX_PLAYERS];
+static u32 ghostBallFlags[G64_MAX_PLAYERS];
+static f32 ghostStand[G64_MAX_PLAYERS];
+static Vec3 ghostGround[G64_MAX_PLAYERS];
 
 /* The props: built once a level, when a script first asks. propId is the model's id in the object banks (0 for the
    garib), propScale the size its platform has. */
@@ -369,6 +387,332 @@ static void move_prop(s32 p, u16 b, s32 sx, s32 sy) {
     }
 }
 
+/* ---- A prop's glove out of play
+
+   While a player looks like a prop, their glove is a ghost. The game runs none of the glove's or the ball's own update
+   for it (main.c, g64players.c), and moves it here instead: over the ground with the stick, never falling. Nothing
+   hurts it or kills it (hand.c), no enemy or bullet aims at it, it takes no garib, pick-up, exit or ball, it has no
+   shadow and makes no sound (g64players.c, collect.c). The ball is parked far under the level, as the basketball
+   mode parks it. The prop is drawn at the glove's place as before (G64HideModel). */
+
+s32 G64GlobalsPlayer(void);
+s32 G64RulesPlayerIn(s32 who);
+void G64RulesPlayerOut(s32 slot);
+s32 G64PlayerDying(s32 who);
+struct Actor *G64PlayerGlove(s32 who);
+void ApplyActionIdle(void);
+extern s32 controlMethod;
+extern s32 ballWithHand;
+extern Vec3 ballStart;
+extern u8 ActiveController;
+
+/* The flags a ghost's glove and ball don't have: collisions (8), the shadow (0x100) and the wind (0x400, 0x800). */
+#define GHOST_FLAGS (8 | 0x100 | 0x400 | 0x800)
+/* A ghost walks as fast as a glove runs, about 7 units a frame, at the stick's full tilt. */
+#define GHOST_SPEED 7.0f
+/* It steps up and down this much, and keeps this far from a wall. A wall is a face across its way this high above it. */
+#define GHOST_STEP_UP 30.0f
+#define GHOST_STEP_DOWN 40.0f
+#define GHOST_REACH 12.0f
+#define GHOST_WALL 20.0f
+/* Ground deeper than this under it is no ground: a pit. Above ground it sinks at this speed. */
+#define GHOST_GLIDE_MAX 400.0f
+#define GHOST_GLIDE 8.0f
+/* The ball's place while it's parked, as the basketball mode's (g64players.c). */
+#define GHOST_BALL_Y (-5000.0f)
+/* The ball comes back this far beside the glove and this high above it; with no room beside it, this high over it,
+   as after "Back to checkpoint". */
+#define GHOST_BALL_SIDE 40.0f
+#define GHOST_BALL_LIFT 10.0f
+#define GHOST_BALL_DROP 30.0f
+
+s32 G64HideGhost(s32 player) {
+    return ghost != 0 && player_ok(player) && ((ghost >> player) & 1);
+}
+
+s32 G64HideGlobalsGhost(void) {
+    return ghost != 0 && G64HideGhost(G64GlobalsPlayer());
+}
+
+/* The water whose surface lies over a place, or NULL. */
+static Water *water_over(f32 x, f32 z) {
+    Water *w;
+    for (w = waterList.head.next; w != &waterList.head && w != NULL; w = w->next)
+        if (x >= w->box.pos.x && x <= w->box.pos.x + w->box.size.x && z >= w->box.pos.z
+            && z <= w->box.pos.z + w->box.size.z)
+            return w;
+    return NULL;
+}
+
+/* The height a ghost stands on under a place, from a step above it: the ground, or a water's surface over it. 1 and
+   the height, or 0 when there's neither within GHOST_GLIDE_MAX. *dry is 1 for ground that no water covers. */
+static s32 ghost_floor(f32 x, f32 y, f32 z, f32 *out, s32 *dry) {
+    f32 gy = 0.0f;
+    s32 have = G64HunterGround(x, y, z, &gy) && gy >= y - GHOST_GLIDE_MAX;
+    Water *w = water_over(x, z);
+    *dry = have;
+    if (w != NULL && w->height <= y + GHOST_STEP_UP && (!have || w->height > gy)) {
+        gy = w->height;
+        have = 1;
+        *dry = 0;
+    }
+    *out = gy;
+    return have;
+}
+
+/* One step of the glove in the globals across the ground. 0 when a wall, a step too high or a pit stops it. */
+static s32 ghost_step(s32 p, f32 dx, f32 dz) {
+    Vec3 from = hand.pos, to;
+    f32 d = sqrtf(dx * dx + dz * dz), gy, stand;
+    s32 dry;
+    if (d < 0.001f)
+        return 0;
+    to = from;
+    to.x += dx + dx / d * GHOST_REACH;
+    to.z += dz + dz / d * GHOST_REACH;
+    from.y += GHOST_WALL;
+    to.y += GHOST_WALL;
+    if (!G64HunterClear(&from, &to))
+        return 0;
+    if (!ghost_floor(hand.pos.x + dx, hand.pos.y, hand.pos.z + dz, &gy, &dry))
+        return 0;
+    stand = gy + ghostStand[p];
+    if (stand > hand.pos.y + GHOST_STEP_UP)
+        return 0;
+    hand.pos.x += dx;
+    hand.pos.z += dz;
+    /* Down a slope or a step it keeps to the ground. A deeper drop it sinks down slowly (ghost_settle). */
+    if (stand >= hand.pos.y - GHOST_STEP_DOWN)
+        hand.pos.y = stand;
+    return 1;
+}
+
+/* Over ground it sinks to it; on dry ground it notes the place. Over a pit it stays where it is. */
+static void ghost_settle(s32 p) {
+    f32 gy, stand;
+    s32 dry;
+    if (!ghost_floor(hand.pos.x, hand.pos.y, hand.pos.z, &gy, &dry))
+        return;
+    stand = gy + ghostStand[p];
+    if (hand.pos.y > stand) {
+        hand.pos.y = hand.pos.y - GHOST_GLIDE * deltaTime > stand ? hand.pos.y - GHOST_GLIDE * deltaTime : stand;
+    } else if (hand.pos.y < stand) {
+        hand.pos.y = stand;
+    }
+    if (dry && hand.pos.y == stand)
+        ghostGround[p] = hand.pos;
+}
+
+/* The ball of the player in the globals out of the game: not with the glove, still, far under the level, without its
+   shadow. Again whenever something else has moved it (a choice of the pause menu). */
+static void ghost_park_ball(void) {
+    ballStatic = 2;
+    ballWithHand = FALSE;
+    ball.link = NULL;
+    ball.pos.x = 0.0f;
+    ball.pos.y = GHOST_BALL_Y;
+    ball.pos.z = 0.0f;
+    ball.vel.x = ball.vel.y = ball.vel.z = 0.0f;
+    ball.flags &= ~GHOST_FLAGS;
+    ballStart = ball.pos;
+}
+
+/* Before a glove becomes a ghost, the game lets go of it: the look-around mode ends, and an enemy that holds the
+   glove or the ball drops it, as when the glove loses its ball. A prop's buttons can't end these. */
+static void ghost_release(void) {
+    s32 x;
+    if (!GameBeingPlayed() || gameInfo.cameoActive || handControl.deathTimer)
+        return;
+    if (controlMethod == CONTROL_CAMERA) {
+        DeactivateCameraControlMode();
+        cameraInfo.exitingControlMode = 0;
+    }
+    if (ballControl.enemy)
+        EnemyDropBall();
+    for (x = 0; x < numberOfEnemies; x++)
+        if (handControl.attachedTo == &enemies[x].actor) {
+            EnemyDropHand();
+            break;
+        }
+}
+
+/* 1 when the glove in the globals may become a ghost now: as for the Forge's edit mode, a glove that dies, comes
+   back, rides something or is losing its ball stays in play until it's free. */
+static s32 ghost_may(s32 p) {
+    return GameBeingPlayed() && !gameInfo.cameoActive && !G64ForgeParked(p) && !G64PlayerDying(p)
+           && !handControl.deathTimer && !handControl.attachedTo && !ballControl.enemy && !ballControl.loseTimer
+           && (hand.link == NULL || hand.link == &ball) && controlMethod == CONTROL_HAND;
+}
+
+static void ghost_enter(s32 p) {
+    f32 gy;
+    s32 k, dry;
+    ghostFlags[p] = hand.flags & GHOST_FLAGS;
+    ghostBallFlags[p] = ball.flags & GHOST_FLAGS;
+    hand.flags &= ~GHOST_FLAGS;
+    hand.link = NULL;
+    hand.obj->platform = NULL;
+    hand.obj->onGround = 0;
+    hand.vel.x = hand.vel.y = hand.vel.z = 0.0f;
+    ball.obj->platform = NULL;
+    ball.obj->onGround = 0;
+    ghost_park_ball();
+    /* Its sounds stop, and its power-ups, whose sparkles would show where it is, end. */
+    for (k = 0; k < 2; k++) {
+        if (handControl.samples[k].handle)
+            StopContinuousSample(&handControl.samples[k]);
+        if (ballControl.samples[k].handle)
+            StopContinuousSample(&ballControl.samples[k]);
+    }
+    for (k = 0; k < 15; k++)
+        DeactivateCollectable(k);
+    if (!cameraInfo.overrideTimer) {
+        cameraInfo.focus = &hand.pos;
+        cameraInfo.focusVel = &hand.vel;
+    }
+    /* It stands as high over the ground as it does now, or at its radius when it's in the air. */
+    ghostStand[p] = hand.radius > 0.0f ? hand.radius : 13.0f;
+    ghostGround[p] = hand.pos;
+    if (ghost_floor(hand.pos.x, hand.pos.y, hand.pos.z, &gy, &dry)) {
+        if (dry && hand.pos.y >= gy && hand.pos.y - gy < GHOST_STEP_UP)
+            ghostStand[p] = hand.pos.y - gy;
+        if (dry) {
+            ghostGround[p].y = gy + ghostStand[p];
+        }
+    }
+    ghost |= 1u << p;
+}
+
+/* Where the ball comes back: beside the glove in the globals, on dry ground at the glove's height with nothing
+   between them, in the first of four ways that has it. A ball dropped onto the glove would push it. Over the glove
+   when no way has ground. */
+static void ghost_ball_spot(s32 p, Vec3 *at) {
+    static const f32 way[4][2] = {{1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f}};
+    Vec3 from = hand.pos, to;
+    f32 gy;
+    s32 k, dry;
+    for (k = 0; k < 4; k++) {
+        to = hand.pos;
+        to.x += way[k][0] * GHOST_BALL_SIDE;
+        to.z += way[k][1] * GHOST_BALL_SIDE;
+        if (G64HunterClear(&from, &to) && ghost_floor(to.x, hand.pos.y, to.z, &gy, &dry) && dry
+            && gy >= hand.pos.y - ghostStand[p] - GHOST_STEP_DOWN && gy <= hand.pos.y) {
+            *at = to;
+            at->y = hand.pos.y + GHOST_BALL_LIFT;
+            return;
+        }
+    }
+    *at = hand.pos;
+    at->y += GHOST_BALL_DROP;
+}
+
+/* Where the glove comes back: on the ground under it when there's dry ground there, else at its last place on dry
+   ground. */
+static void ghost_leave(s32 p) {
+    f32 gy;
+    s32 dry;
+    if (ghost_floor(hand.pos.x, hand.pos.y, hand.pos.z, &gy, &dry) && dry) {
+        hand.pos.y = gy + ghostStand[p];
+    } else {
+        hand.pos = ghostGround[p];
+    }
+    hand.prevPos = hand.pos;
+    hand.vel.x = hand.vel.y = hand.vel.z = 0.0f;
+    hand.flags |= ghostFlags[p];
+    ApplyActionIdle();
+    ballStatic = 0;
+    ballWithHand = FALSE;
+    ball.link = NULL;
+    ghost_ball_spot(p, &ball.pos);
+    ball.prevPos = ball.pos;
+    ball.vel.x = ball.vel.y = ball.vel.z = 0.0f;
+    ball.flags |= ghostBallFlags[p];
+    ballStart = ball.pos;
+    ghost &= ~(1u << p);
+    ghostFlags[p] = ghostBallFlags[p] = 0;
+    ghostStand[p] = 0.0f;
+    memset(&ghostGround[p], 0, sizeof ghostGround[p]);
+}
+
+/* Before the frame: a player who looks like a prop becomes a ghost once their glove may, and one who no longer does
+   comes back. A player who has gone is forgotten. */
+static void ghost_sync(s32 p, s32 players) {
+    s32 want = p < players && disguise[p] != 0, slot;
+    if (want == G64HideGhost(p))
+        return;
+    if (G64PlayerGlove(p) == NULL) {
+        ghost &= ~(1u << p);
+        return;
+    }
+    slot = G64RulesPlayerIn(p);
+    if (slot < 0)
+        return;
+    if (!want)
+        ghost_leave(p);
+    else {
+        if (!G64ForgeParked(p) && !G64PlayerDying(p))
+            ghost_release();
+        if (ghost_may(p))
+            ghost_enter(p);
+    }
+    G64RulesPlayerOut(slot);
+}
+
+s32 G64HideGhostStep(void) {
+    s32 p;
+    f32 mag;
+    Vec3 v;
+    if (ghost == 0)
+        return 0;
+    p = G64GlobalsPlayer();
+    if (!G64HideGhost(p))
+        return 0;
+    hand.prevPos = hand.pos;
+    hand.vel.x = hand.vel.y = hand.vel.z = 0.0f;
+    handControl.idleTime = 0;
+    if (ballStatic != 2 || ball.pos.y != GHOST_BALL_Y || ball.link != NULL)
+        ghost_park_ball();
+    mag = pad[ActiveController].mag;
+    if (mag >= 5.0f) {
+        /* The stick's way as the game reads it for a walking glove (ProcessInput): from the camera's turn. */
+        v.x = 0.0f;
+        v.y = 0.0f;
+        v.z = GHOST_SPEED * (mag < 80.0f ? mag : 80.0f) / 80.0f * deltaTime;
+        RotateVector2D(&v, &v, Aabs(camera.rot.y - pad[ActiveController].angle[0]));
+        hand.rot.y = hand.rotAim.y = Aabs(-pad[ActiveController].angle[0] + camera.rot.y);
+        /* Along a wall it slides. */
+        if (!ghost_step(p, v.x, v.z) && !ghost_step(p, v.x, 0.0f))
+            ghost_step(p, 0.0f, v.z);
+    }
+    ghost_settle(p);
+    /* The camera leads with the glove's movement. */
+    hand.vel.x = hand.pos.x - hand.prevPos.x;
+    hand.vel.y = hand.pos.y - hand.prevPos.y;
+    hand.vel.z = hand.pos.z - hand.prevPos.z;
+    return 1;
+}
+
+s32 G64BallPosition(s32 player, f32 *x, f32 *y, f32 *z);
+
+s32 G64HideTestGhost(s32 player) {
+    Actor *g = G64PlayerGlove(player);
+    f32 x, y, z;
+    s32 bits = G64HideGhost(player), slot;
+    if (g == NULL)
+        return 0;
+    bits |= (g->flags & 0x100) ? 2 : 0;
+    bits |= (g->flags & 8) ? 4 : 0;
+    if (G64BallPosition(player, &x, &y, &z) && y == GHOST_BALL_Y)
+        bits |= 8;
+    slot = G64RulesPlayerIn(player);
+    if (slot >= 0) {
+        bits |= controlMethod == CONTROL_CAMERA ? 16 : 0;
+        bits |= slot == 0 ? 32 : 0;
+        G64RulesPlayerOut(slot);
+    }
+    return bits;
+}
+
 u32 G64HideInput(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 players) {
     u32 held = 0;
     s32 p;
@@ -387,6 +731,8 @@ u32 G64HideInput(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
         if (!((held >> p) & 1))
             move_prop(p, rawButtons[p], stickX[p], stickY[p]);
     }
+    for (p = 0; p < G64_MAX_PLAYERS; p++)
+        ghost_sync(p, players);
     return held;
 }
 
@@ -687,6 +1033,18 @@ void G64HideFree(void) {
     memset(propTurn, 0, sizeof propTurn);
     memset(&garibLook, 0, sizeof garibLook);
     stickTaken = 0;
+    ghost = 0;
+    memset(ghostFlags, 0, sizeof ghostFlags);
+    memset(ghostBallFlags, 0, sizeof ghostBallFlags);
+    memset(ghostStand, 0, sizeof ghostStand);
+    memset(ghostGround, 0, sizeof ghostGround);
+}
+
+/* A float's bits, for the hash. */
+static u32 float_bits(f32 f) {
+    u32 u;
+    memcpy(&u, &f, sizeof u);
+    return u;
 }
 
 u32 G64HideHash(void) {
@@ -718,6 +1076,20 @@ u32 G64HideHash(void) {
         for (i = 0; i < G64_HIDE_LEGEND_LINES; i++)
             for (k = 0; k < G64_HIDE_LEGEND_TEXT && legend[i][k]; k++)
                 MIX((u8)legend[i][k]);
+    }
+    /* The ghosts count only while there are some: a game without one keeps its hash. */
+    if (ghost) {
+        MIX(ghost);
+        for (i = 0; i < G64_MAX_PLAYERS; i++) {
+            if (!((ghost >> i) & 1))
+                continue;
+            MIX(ghostFlags[i]);
+            MIX(ghostBallFlags[i]);
+            MIX(float_bits(ghostStand[i]));
+            MIX(float_bits(ghostGround[i].x));
+            MIX(float_bits(ghostGround[i].y));
+            MIX(float_bits(ghostGround[i].z));
+        }
     }
 #undef MIX
     return h ? h : 1;
