@@ -359,6 +359,8 @@ zero" means a result that would be a denormal becomes 0.
   input. The one input that was seen is a variable the game never set (below). The sound player already sets FZ
   alone (`musLock` in src/audio/mus/mus-glue.c).
 - Every machine in an online game must have the same setting. It is part of the game's logic.
+- With the switch on, `make crossbuild` and `make twoplayers` in g64coopdx still show Linux and Windows (under
+  Wine) equal. The switch works in both: level 40's trace changes the same way on each.
 
 ### What it changes
 
