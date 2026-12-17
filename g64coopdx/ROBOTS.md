@@ -29,9 +29,10 @@ copy. The work follows docs/discovery/roadmap.md. Each phase's section there say
 - **Pointers in the game's memory must point into `port_ram`.** On the 64-bit builds a stored pointer is an offset
   into it. Put new players' state on the game's heap. Growing a global means regenerating `gen/`.
 - **g64coopdx keeps its own baseline.** It is the commit named by `BASELINE_REF` in `weemitt/tools/regress.py`.
-  Today that is the commit that added the copy, so the logic is still weemitt's at one player. Move it only when a
-  change is meant to alter the game, and say so in the commit. Recording the baseline needs that commit: in a shallow
-  clone, fetch it first (`git fetch origin c592b7efa902907779c1f477ef7b5e236d37ff0b`).
+  Today that is the commit that turned on the flush of tiny floats (98f18b3e), so the logic is weemitt's at one
+  player with the console's flush. Move it only when a change is meant to alter the game, and say so in the commit.
+  `make regress` records the baseline again when it was made from another commit. Recording the baseline needs
+  that commit: in a shallow clone, fetch it first (`git fetch origin 98f18b3ea53c89d3a2bdd10888de1c5a0b8a3bfc`).
 - **The online game is exact.** It runs whole frames only (`deltaTime` 1). Two machines with the same inputs must
   give the same state hash every frame, on Linux and Windows. A change that breaks this is a bug, even if it fixes
   something else.

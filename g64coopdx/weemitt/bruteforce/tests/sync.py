@@ -218,7 +218,9 @@ def run_scenario(name, reads, rom, build, syms, cached=False, trim=False):
         f.write('\n'.join(lines) + '\n')
     out = subprocess.run([os.path.join(build, 'glover'), 'play', '--rom', rom, '--events', script, '--raw',
                           '--watch', ','.join('%s:%s' % c for c in COMPARE)] + (['--trim-draw'] if trim else []),
-                         capture_output=True, text=True)
+                         capture_output=True, text=True,
+                         # The emulators here keep tiny floats (docs/sync.md); the engine flushes them by default.
+                         env=dict(os.environ, G64_FLUSH_DENORMALS='0'))
     if out.returncode != 0:
         return False, 'play failed: ' + out.stderr.strip()
     if 'did not reach' in out.stderr:

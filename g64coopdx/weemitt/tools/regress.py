@@ -14,7 +14,8 @@ ball.phys that level 40 needs when it starts directly (fix_direct_start), and to
 
 Usage:
   python3 tools/regress.py baseline [--rom ROM]     build BASELINE_REF in a git worktree and record its runs
-                                                    (build/regress/baseline); --exe PATH uses that binary instead
+                                                    (build/regress/baseline); --exe PATH uses that binary instead;
+                                                    --if-stale records only when the baseline is from another commit
   python3 tools/regress.py check [--rom ROM]        run the current build and compare with the baseline
   options: --runs NAME... (only these runs), --frames N (frames per level run), --exe PATH, --jobs N
 
@@ -27,15 +28,18 @@ import concurrent.futures
 import os
 import pathlib
 import random
+import shutil
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "regress"
 LEVELS = list(range(0, 48))
-# The commit whose logic is the reference. In g64coopdx it is the commit that added this copy of weemitt (weemitt's
-# de065e327c00, unchanged). An empty value means the repository's first commit.
-BASELINE_REF = "2c60bb9e9ddacc78502a350e0b00404ff83b3b66"
+# The commit whose logic is the reference. In g64coopdx it is the commit that turned on the flush of tiny floats
+# (docs/n64-comparison.md, "Tiny floats"). Before it, the reference was 2c60bb9e9dda, the commit that added this copy
+# of weemitt. An empty value means the repository's first commit. build/regress/baseline/REF names the commit that a
+# recorded baseline was made from.
+BASELINE_REF = "98f18b3ea53c89d3a2bdd10888de1c5a0b8a3bfc"
 ATTRACT_FRAMES = 30000
 
 
@@ -183,13 +187,32 @@ def fix_float_swap(src):
         tab.write_text(text.replace(SWAP_OLD, SWAP_NEW))
 
 
+def baseline_ref():
+    """The full name of the baseline's commit."""
+    ref = BASELINE_REF or subprocess.run(["git", "rev-list", "--max-parents=0", "HEAD"], cwd=ROOT, check=True,
+                                         capture_output=True, text=True).stdout.split()[0]
+    return subprocess.run(["git", "rev-parse", ref + "^{commit}"], cwd=ROOT, check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+def recorded_ref():
+    """The commit that the recorded baseline was made from, or None (no baseline, or one older than REF files)."""
+    path = OUT / "baseline" / "REF"
+    return path.read_text().strip() if path.exists() else None
+
+
 def build_baseline():
     """Builds BASELINE_REF in build/regress/baseline-src (a git worktree) and returns its binary."""
     src = OUT / "baseline-src"
+    ref = baseline_ref()
+    if src.exists():
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=src, capture_output=True, text=True).stdout.strip()
+        if head != ref:
+            # A worktree of another commit (BASELINE_REF moved): make it again.
+            subprocess.run(["git", "worktree", "remove", "--force", str(src)], cwd=ROOT, check=True)
+            subprocess.run(["git", "worktree", "prune"], cwd=ROOT, check=True)
     if not src.exists():
         OUT.mkdir(parents=True, exist_ok=True)
-        ref = BASELINE_REF or subprocess.run(["git", "rev-list", "--max-parents=0", "HEAD"], cwd=ROOT, check=True,
-                                             capture_output=True, text=True).stdout.split()[0]
         subprocess.run(["git", "worktree", "add", "--detach", str(src), ref], cwd=ROOT, check=True)
     # In a repository that holds weemitt in a folder (g64coopdx's weemitt/), the worktree holds the whole
     # repository, and the game is in the same folder of it.
@@ -213,6 +236,8 @@ def main():
     ap.add_argument("--runs", nargs="*")
     ap.add_argument("--frames", type=int, default=900)
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--if-stale", action="store_true",
+                    help="baseline: record only when no baseline was recorded from BASELINE_REF")
     args = ap.parse_args()
     require_rom(args.rom, "regress.py")
     known = [r[0] for r in runs(args.frames)]
@@ -221,7 +246,16 @@ def main():
         sys.exit(f"regress.py: no run named {', '.join(unknown)}")
     if args.mode == "check" and not (OUT / "baseline").is_dir():
         sys.exit("regress.py: no baseline in build/regress/baseline")
-    if args.mode == "baseline" and args.exe == str(ROOT / "build" / "headless" / "weemitt"):
+    if args.mode == "check" and recorded_ref() not in (None, baseline_ref()):
+        sys.exit(f"regress.py: the baseline was recorded from {recorded_ref()[:12]}, but BASELINE_REF is "
+                 f"{baseline_ref()[:12]}: record it again with 'regress.py baseline'")
+    own = args.mode == "baseline" and args.exe == str(ROOT / "build" / "headless" / "weemitt")
+    if own and args.if_stale and recorded_ref() == baseline_ref():
+        print(f"regress.py: the baseline is from {baseline_ref()[:12]}")
+        sys.exit(0)
+    if own and not args.runs and (OUT / "baseline").is_dir():
+        shutil.rmtree(OUT / "baseline")
+    if own:
         args.exe = build_baseline()
     elif args.exe == str(ROOT / "build" / "headless" / "weemitt"):
         subprocess.run(["make", "headless", f"-j{os.cpu_count()}"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
@@ -252,6 +286,8 @@ def main():
         print(f"{failed} of {len(results)} runs failed or differ from the baseline")
     elif failed:
         print(f"{failed} of {len(results)} runs failed: the baseline is not complete")
+    elif own and not args.runs:
+        (dest / "REF").write_text(baseline_ref() + "\n")
     sys.exit(1 if failed else 0)
 
 
