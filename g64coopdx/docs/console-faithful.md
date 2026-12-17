@@ -6,7 +6,7 @@ turns on. Later come a PRACTICE mode, with the practice ROM's tools, and a STUDI
 
 "Solo" is SINGLEPLAYER's CONTINUE and NEW GAME: the game itself, from its file select. "The one-player sessions" are
 PRACTICE's LEVEL SELECT, CHEATS and LOAD PACK (on SINGLEPLAYER), and MODS's PLAY. They play alone with the
-online game's rules.
+online game's rules. "STUDIO" is SINGLEPLAYER's STUDIO: the game with the studio's timeline and windows.
 
 Marks:
 
@@ -83,7 +83,7 @@ stays off until the player turns it on. Opening the window changes nothing.
 | 6 | Console timing | G13, G14, G15, G18, from the measurements. Instant loads become an option | A level against a console capture, within one frame for each load **[measure]** | |
 | 7 | Draws and lag | G17, then G16, behind a "console frame pacing" setting with its own baseline. Moving a baseline needs the owner | The first 60 frames of each level match the strip log | |
 | 8 | PRACTICE, first pass | The menu entry. Warp, reset, savestates, HUD, frame advance, slow motion. The one-player tools move here | A new `tests/rom/practice.c` (`make practice`) | Done |
-| 9 | STUDIO entry | The studio's windows for STUDIO only: state files, routes, the Input window | weemitt's studio self-test from the entry | |
+| 9 | STUDIO entry | The studio's windows for STUDIO only: state files, routes, the Input window | weemitt's studio self-test from the entry | Done |
 | 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | |
 
 Milestones 1 to 4 need no console. Milestones 5 to 7 wait for the owner's captures. Milestones 8 and 9 can run
@@ -261,3 +261,51 @@ Open, for the owner's console measurements:
   step doesn't repeat. Each slot holds the state twice, once for the host and once for the client.
 - **For the owner.** On the keyboard, `W` `A` `S` `D` are the stick and `T` `G` `F` `H` the D-pad. A player who walks
   with `W` and taps `T` resets the level. Quick keys could be limited to a controller.
+
+## What milestone 9 changed
+
+- **The menu.** `SINGLEPLAYER` has `CONTINUE`, `NEW GAME`, `PRACTICE`, `STUDIO`, `ARCHIPELAGO` and `OPTIONS`. The first
+  page keeps its six bars. `STUDIO` starts a game at once (`R_STUDIO` in `weemitt/src/port/g64launcher.cpp`,
+  `g64_launcher_studio`). The guide has a page for it (`docs/guide/Studio.md`).
+- **What STUDIO starts into.** The game at power-on: the logos, the fly-through and the title menu, as weemitt's
+  studio started without `--level`. The timeline's first frame is power-on, and a route saved there names `power-on`.
+  The studio's **Start a level** window is the level choice: it starts a new timeline in the level, and its routes
+  name `level N`. A level page on the start screen was not needed.
+- **STUDIO's game.** The settings that change the logic are the console's: no held cheats, no pause cheat list, the
+  game's own ball controls, no Ballworld, the camera's own follow speed, and the boot shown. The EEPROM starts empty
+  and is never written, as weemitt's studio kept its save in memory. Solo's save file, CHOSIS and solo's options
+  don't take part. A route then plays the same on every machine. The input is weemitt's studio's: the console
+  options of milestone 2 (the taps, the octagon stick, no blending, the short sound) are solo's only. The sound is the
+  studio's: it plays while the timeline plays forward.
+- **Where the tools work.** One switch, `menu_studio` (`weemitt/src/port/menu.cpp`), is on in STUDIO only. It shows
+  the studio's bar, its windows (Points and search, Input, Start a level, States), the `Esc` bar's `Studio` menu, and
+  turns on the pause chord and the timeline's keys (`studio_poll` in `platform.c`). Solo, the one-player sessions,
+  Archipelago and online games have none of them. A window run with `--load-state` turns it on too.
+  `menu_tools_hidden` stays 1: the developer tools stay hidden in STUDIO.
+- **STUDIO's Esc bar.** `Settings`, `Game` (only `Leave`), `Studio` and `Log`. STUDIO has no Cheats window: a cheat
+  changes the logic, which the timeline's recorded input would not replay.
+- **Labels only.** The studio's hint lines (the bar's control line, the States and Start a level paragraphs, the
+  search's input limits tooltip) don't show in g64coopdx. The guide has the controls.
+- **The way back.** `Leave` ends STUDIO: the pause, the points and a running search end with it (`studio_end` in
+  `weemitt/src/port/studio.c`). A new timeline (`studio_started`) keeps nothing of the one before: its states, its
+  points, its pause and its origin. Before, a second start kept the old timeline's states after frame 0.
+- **The self-test from the entry.** `WEEMITT_STUDIO_SELFTEST=1` in a window run checks the timeline at the
+  program's end, as the self-test without a window does: STUDIO from the start screen, or a game from the options
+  that isn't online. With `WEEMITT_QUIT_FRAMES` and `WEEMITT_INPUT_SCRIPT` it plays a set number of frames. The
+  program exits with 1 when a jump fails.
+- **Two fixes the self-test found.** The window wrote to the game's data outside the updates, and a seek didn't:
+  - `port_game_cut` keeps the frame before in the game's data. The window now uses its own copy (`online_cut`,
+    `WINDOW_CUT` in `platform.c`), as the online game already did. Only the blend of the picture depends on it.
+  - The timing bars' scale (`port_debug_timer_scale`) was set every window frame. The timing bars are a developer
+    tool, hidden in g64coopdx, so the window no longer sets it.
+
+  Both change the hash of the game's memory in a window (solo's `G64_TEST_HASH`), not the logic. `make regress` runs
+  without a window and is not changed.
+- **The test.** The `studio` round of `tests/rom/menu.py` (`--only studio`): STUDIO from the bar with the self-test
+  through 1500 frames of an input script, with 0 failures and the exit code 0. Then STUDIO opens the `Esc` menu with
+  every studio window asked for (`G64_TEST_STUDIO_WINDOWS`): the bar and the four windows draw, and the bar has
+  `Studio`. The C buttons pause the timeline, and `Game`, `Leave` goes back while paused. NEW GAME after it: the same
+  windows asked for draw none, the bar has no `Studio`, the C buttons pause nothing, and solo runs on to its leave.
+- **For the owner.** STUDIO takes weemitt's studio's input: the round stick and the taps shorter than a frame. Solo's
+  console input (the octagon stick) could be STUDIO's too. The developer tools (collision, object names, the logic's
+  pause) stay hidden in STUDIO; weemitt's studio had them.

@@ -45,6 +45,9 @@ void g64_launcher_solo(void);
 /* 1 when the solo game that starts now is an Archipelago run (src/archipelago/apclient.h). */
 int g64_launcher_ap(void);
 void g64_launcher_ap_done(void);
+/* 1 when the game alone that starts now is SINGLEPLAYER's STUDIO: the game at power-on with the studio's tools
+   (menu_studio). Solo's save file and options don't take part. */
+int g64_launcher_studio(void);
 /* The reason a game from the start screen didn't start. The next start screen shows it on its first page. */
 void g64_launcher_error(const char *text);
 /* The save file that solo or a Singleplayer tool plays now (0 to 5): it is kept in solo-last.txt in the program's

@@ -28,6 +28,8 @@ struct Engine *studio_engine(void);
 
 /* After port_game_init: the timeline's first state. level is --level (-1: the game starts at power-on). */
 void studio_started(long level);
+/* g64coopdx: STUDIO goes back to the start screen. The pause, the points and the search end. */
+void studio_end(void);
 
 /* Once for each drawn frame, after the controller is read: the polled buttons and stick. All four C buttons at
    once pause the game, or resume it from the frame on show. While paused, the controller moves on the timeline

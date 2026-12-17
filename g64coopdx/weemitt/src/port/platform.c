@@ -53,6 +53,13 @@ int engine_load(struct Engine *e, const void *buffer);
 #else
 #define TOOLS_HIDDEN() 0
 #endif
+#ifdef PORT_STUDIO
+/* g64coopdx: the window's own cut (online_cut). port_game_cut keeps its values in the game's data. */
+static int online_cut(void);
+#define WINDOW_CUT() online_cut()
+#else
+#define WINDOW_CUT() (int)port_game_cut()
+#endif
 
 /* The N64 stick reads about +-80 at full tilt. */
 #define STICK_MAX 80
@@ -1086,7 +1093,11 @@ static void read_debug_input(const Settings *st) {
     port_debug_stick_x = (signed char)x;
     port_debug_stick_y = (signed char)y;
     port_debug_pad_mode(st->debugPad != DEBUGPAD_OFF || debugScriptOn);
-    port_debug_timer_scale(st->timerScale);
+    /* g64coopdx: the timing bars are a developer tool, hidden in its program. Their scale lives in the game's data,
+       and a write here, outside the updates, would differ from the studio's replays (STUDIO's self-test). */
+    if (!TOOLS_HIDDEN()) {
+        port_debug_timer_scale(st->timerScale);
+    }
 }
 
 /* Why there is no sound, for the Audio window (port_sound_problem). */
@@ -3112,9 +3123,11 @@ static int vrPadReady;
 /* A snap turn in this game frame: the drawn frames don't blend it from the frame before. The view jumps at once. */
 static int vrSnapCut;
 
-/* g64coopdx: port_game_cut for the online game. port_game_cut keeps the frame before in the game's data, which the
+/* g64coopdx: port_game_cut for the window. port_game_cut keeps the frame before in the game's data, which the
    online program loads back after each view (src/client/netplay.c): it saw a cut in every frame, and the drawn frames
-   never blended. These values are the window program's own. */
+   never blended. The studio's timeline holds the game's data too, and a seek doesn't call it: the data after a seek
+   differed from the data of the frame as it was played (STUDIO's self-test). These values are the window program's
+   own. */
 static int online_cut(void) {
     static int mode = -1, level = -1, count = -1;
     int cut = port_game_mode() != mode || port_game_level() != level || port_game_frame_count() < count;
@@ -4274,6 +4287,10 @@ int main(int argc, char **argv) {
     int running = 1;
 #ifdef PORT_STUDIO
     int soloStart = 0; /* g64coopdx: the player chose to play alone on the start screen */
+    int studioStart = 0; /* g64coopdx: the player chose SINGLEPLAYER's STUDIO on the start screen */
+    long studioWindowsAt = getenv("G64_TEST_STUDIO_WINDOWS") ? atol(getenv("G64_TEST_STUDIO_WINDOWS")) : -1;
+    int studioWindowsDone = 0; /* the test above has opened the windows in this game */
+    int localFrames = 0;        /* the window ran the game's frames itself, not an online game's */
     int soloHashDone = 0; /* g64coopdx: G64_TEST_HASH has printed solo's hash */
     int fromLauncher = 0; /* g64coopdx: the game was started from the start screen, and goes back to it */
     int leaveToMenu = 0;  /* g64coopdx: the player left the game */
@@ -4286,6 +4303,7 @@ int main(int argc, char **argv) {
     long drawn = 0;
     long quitFrames = -1;
     long windowTicks = 0;
+    int exitCode = 0; /* g64coopdx: 1 when STUDIO's self-test found a failure */
     long updatesRun = 0; /* updates the window has run, to tell the start-up from a frame boundary */
     int original;
     int wasOriginal = 0;
@@ -4654,7 +4672,26 @@ menu_again:
             g64_title_end();
             /* The key that ended the start screen may still be down: Enter is Start, the pause menu. */
             launcherHeldArm = 1;
-            if (r == 0) {
+            if (r == 0 && g64_launcher_studio()) {
+                /* SINGLEPLAYER's STUDIO (docs/console-faithful.md, milestone 9): the game at power-on with the
+                   studio's timeline and windows. The settings that change the logic are the console's, as solo's
+                   are with every option off: a route then plays the same on every machine. The save starts empty
+                   and stays in memory, as the studio keeps it. */
+                port_set_cheat_hold(0);
+                port_set_pause_cheats(0);
+                port_set_easy_ball(0);
+                port_set_ballworld(0);
+                port_set_camera_follow(1.0f);
+                port_set_camera_dist_scale(1.0f);
+                port_set_skip_intro(0);
+                memset(port_eeprom, 0, sizeof(port_eeprom));
+                port_eeprom_dirty = 0;
+                studioStart = 1;
+                timelineOff = 0;
+                menu_set_studio(1);
+                menu_offer_leave(1);
+                plog_printf("g64coopdx: STUDIO starts at power-on");
+            } else if (r == 0) {
                 /* Solo's own settings (settings.ini's [solo]): an online game since the last start set its own.
                    Ballworld comes first: it picks the save file. */
                 apply_logic_settings(&settings);
@@ -4749,6 +4786,10 @@ menu_again:
         }
     }
     studio_started(opt.level);
+    if (opt.loadState != NULL && !soloStart && !netplay_active()) {
+        /* g64coopdx: a window run from a state file is the studio's: its bar and windows show (menu_studio). */
+        menu_set_studio(1);
+    }
     load_state_option();
     if (netplay_active()) {
         char err[320];
@@ -4921,7 +4962,7 @@ menu_again:
             int play = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) && !menu_is_open() && !scriptCount
                        && !opt.replayPath;
 #ifdef PORT_STUDIO
-            play = play && !(studio_paused() && !menu_tools_hidden())
+            play = play && !(studio_paused() && menu_studio())
                    && (netplay_active() ? !netplay_pause_open() : G64MouseInPlay());
             /* In the Forge's edit mode the cursor is free, for picking and for the panel. The window holds the
                mouse only while the right button turns the camera. */
@@ -4956,14 +4997,23 @@ menu_again:
         }
         scripted_debug(windowTicks);
 #ifdef PORT_STUDIO
-        /* g64coopdx: the studio's pause chord and timeline keys are off (menu_tools_hidden). */
-        if (!netplay_active() && !menu_tools_hidden()) {
+        /* g64coopdx: the studio's pause chord and timeline keys work in STUDIO only (menu_studio). */
+        if (!netplay_active() && menu_studio()) {
             /* The studio's controls see the short taps too (a press shorter than a drawn frame). The game gets them
                through tapPending, as before. */
             unsigned short seen = port_buttons | tapPending;
 
             studio_poll(&seen, &port_stick_x, &port_stick_y);
             port_buttons &= seen;
+        }
+        {
+            /* The log tells when STUDIO's timeline pauses and plays on (tests/rom/menu.py). */
+            static int wasPaused;
+            int now = menu_studio() && studio_paused();
+            if (now != wasPaused && menu_studio()) {
+                plog_printf("g64coopdx: studio: %s at frame %ld", now ? "paused" : "plays on", windowTicks);
+            }
+            wasPaused = now;
         }
         tapPending &= ~studio_input_mask();
 #endif
@@ -5137,6 +5187,7 @@ menu_again:
             }
             goto netplay_done;
         }
+        localFrames = 1;
         if (!soloStart && !studio_paused() && !opt.headlessFrames && !opt.noSound) {
             /* The studio's timeline plays on after a pause (netplay_studio_sound_resume). */
             netplay_studio_sound_resume();
@@ -5170,7 +5221,7 @@ menu_again:
                 if (n >= 0) {
                     taskCount = n;
                     if (original) {
-                        gfx_interp_record((const GfxTask *)tasks, (int)n, (int)port_game_cut());
+                        gfx_interp_record((const GfxTask *)tasks, (int)n, WINDOW_CUT());
                     }
                 }
             }
@@ -5189,7 +5240,7 @@ menu_again:
                 if (n >= 0) {
                     taskCount = n;
                     if (original) {
-                        gfx_interp_record((const GfxTask *)tasks, (int)n, (int)port_game_cut());
+                        gfx_interp_record((const GfxTask *)tasks, (int)n, WINDOW_CUT());
                     }
                 }
 #ifdef PORT_STUDIO
@@ -5288,13 +5339,19 @@ menu_again:
                                          settings.musicVolume, settings.effectsVolume);
             }
         }
+        if (studioWindowsAt >= 0 && !studioWindowsDone && (soloStart || studioStart) && windowTicks >= studioWindowsAt) {
+            /* A test: G64_TEST_STUDIO_WINDOWS=FRAME opens the Esc menu with every studio window asked for, at that
+               game frame of solo or STUDIO. Only STUDIO draws them (tests/rom/menu.py). */
+            studioWindowsDone = 1;
+            menu_test_studio_windows();
+        }
         if (soloStart && fromLauncher && getenv("G64_TEST_LEAVE") && windowTicks >= atol(getenv("G64_TEST_LEAVE"))) {
             /* A test: G64_TEST_LEAVE=FRAME leaves solo at that game frame, as Leave does (tests/rom/menu.py). */
             menu_offer_leave(1);
             running = 0;
             leaveToMenu = 1;
         }
-        if (soloStart && fromLauncher && menu_take_leave()) {
+        if ((soloStart || studioStart) && fromLauncher && menu_take_leave()) {
             running = 0;
             leaveToMenu = 1;
         }
@@ -5518,6 +5575,13 @@ menu_again:
             ap_client_end();
             g64_launcher_ap_done();
         }
+        /* STUDIO's pause, points and search end with it: the next game would find them (studio_end). */
+        if (studioStart) {
+            studio_end();
+            menu_set_studio(0);
+            plog_printf("g64coopdx: STUDIO ends");
+        }
+        studioStart = 0;
         vr_xr_end();
         if (pacingKey == -2) {
             /* The headset paced the game. The start screen has the window's own swap interval again. */
@@ -5539,6 +5603,7 @@ menu_again:
         soloStart = 0;
         menu_offer_leave(0);
         soloHashDone = 0;
+        studioWindowsDone = 0;
         leaveToMenu = 0;
         running = 1;
         taskCount = 0;
@@ -5554,6 +5619,14 @@ menu_again:
 #endif
 #ifdef PORT_STUDIO
     vr_xr_end();
+    if (studio_selftest_on() && (studioStart || (!fromLauncher && localFrames))) {
+        /* g64coopdx: WEEMITT_STUDIO_SELFTEST in the window, with STUDIO from the start screen or a game from the
+           options (not online): the program's end (WEEMITT_QUIT_FRAMES or the window's close) checks the timeline
+           that the window recorded, as the self-test without a window does (docs/studio.md, "Tests"). It exits with 1
+           when a jump fails. */
+        exitCode = studio_selftest() != 0;
+        fflush(stdout);
+    }
 #endif
     finish_recording();
 #ifdef PORT_STUDIO
@@ -5566,5 +5639,5 @@ menu_again:
     SDL_GL_DeleteContext(gl);
     SDL_DestroyWindow(window);
     SDL_Quit();
-    return 0;
+    return exitCode;
 }

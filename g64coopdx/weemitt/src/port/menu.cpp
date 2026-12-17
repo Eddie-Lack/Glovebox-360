@@ -98,6 +98,9 @@ bool quickChat, quickFocused, skipText;
 bool leaveAsked, lobbyAsked;
 /* g64coopdx: the menu offers Leave while solo runs, and the player chose it (menu_take_leave). */
 bool soloOffer, soloLeave;
+/* g64coopdx: the studio's parts drawn in this frame, for a test's log: the bar, (unused), Start a level, States,
+   Points and search, Input. */
+bool studioShown[6];
 /* g64coopdx: the Chat window was on show in the last frame of the open menu. */
 bool chatWasOpen;
 
@@ -1010,9 +1013,12 @@ void studio_bar() {
     snprintf(text, sizeof(text), "Frame %ld of %ld (%.2f s). %ld saved states, %.0f MB.", in.frame, in.length,
              in.frame * port_game_retraces() / 60.0, in.states, in.megabytes);
     ImGui::TextUnformatted(text);
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("%s", in.paused ? studio_controls_help() : "All C buttons together: pause.");
-    ImGui::PopTextWrapPos();
+    /* g64coopdx: labels only, no hint lines (menu_tools_hidden is 1 in its program). The guide has the controls. */
+    if (!menu_tools_hidden()) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", in.paused ? studio_controls_help() : "All C buttons together: pause.");
+        ImGui::PopTextWrapPos();
+    }
     ImGui::End();
 }
 
@@ -1140,7 +1146,7 @@ void studio_search_window() {
     ImGui::SliderInt("workers (0: all)", &workers, 0, 32);
     ImGui::SetNextItemWidth(120.0f);
     ImGui::Combo("input limits", &limits, limitNames, 3);
-    if (ImGui::IsItemHovered()) {
+    if (!menu_tools_hidden() && ImGui::IsItemHovered()) {
         ImGui::SetTooltip("What a runner can play.\nnone: any input on any frame.\nloose: presses and gaps of at least 2 "
                           "frames, the stick changes by at most 96 a frame.\nstrict: at least 3 frames, at most 48 a "
                           "frame.");
@@ -1239,10 +1245,12 @@ void studio_level_window() {
         return;
     }
     place_window("Start a level", ImVec2(20, 40));
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 380.0f);
-    ImGui::TextWrapped("The level starts at once, as the level select does (medium difficulty, save slot 6). "
-                       "The timeline starts again from there.");
-    ImGui::PopTextWrapPos();
+    if (!menu_tools_hidden()) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 380.0f);
+        ImGui::TextWrapped("The level starts at once, as the level select does (medium difficulty, save slot 6). "
+                           "The timeline starts again from there.");
+        ImGui::PopTextWrapPos();
+    }
     ImGui::SetNextItemWidth(200.0f);
     ImGui::Combo("Level", &levelPick, levelNames, (int)(sizeof(levelNames) / sizeof(levelNames[0])), 12);
     ImGui::SameLine();
@@ -1256,7 +1264,7 @@ void studio_level_window() {
     if (new_timeline_ok("Start a new timeline?##level", clicked) && port_goto_possible()) {
         studio_goto_level(levelPick);
     }
-    if (!canGo) {
+    if (!canGo && !menu_tools_hidden()) {
         ImGui::TextDisabled("This works in a level and in the title menu.");
     }
     ImGui::End();
@@ -1296,8 +1304,10 @@ void studio_states_window() {
     }
     studio_info(&in);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 420.0f);
-    ImGui::TextUnformatted("A state holds the game's memory at one frame: do not share it. Only this build of the "
-                           "studio loads it.");
+    if (!menu_tools_hidden()) {
+        ImGui::TextUnformatted("A state holds the game's memory at one frame: do not share it. Only this build of "
+                               "the studio loads it.");
+    }
     ImGui::SetNextItemWidth(220.0f);
     ImGui::InputTextWithHint("##name", "name", name, sizeof(name));
     ImGui::SameLine();
@@ -3655,6 +3665,24 @@ static bool bar_menu(const char *label, bool enabled = true) {
     return open;
 }
 
+#ifdef PORT_STUDIO
+/* The Esc bar's Studio menu: the pause, and the studio's windows. */
+static void studio_menu() {
+    if (ImGui::BeginMenu("Studio")) {
+        if (ImGui::MenuItem("Pause", "all C buttons", studio_paused() != 0)) {
+            studio_set_paused(!studio_paused());
+        }
+        ImGui::Separator();
+        /* The windows' choices are kept in settings.ini. */
+        menu_toggle("Points and search", &cfg->studioSearch);
+        menu_toggle("Input display", &cfg->studioInput);
+        menu_toggle("Start a level", &cfg->studioLevel);
+        menu_toggle("Save and load states", &cfg->studioStates);
+        ImGui::EndMenu();
+    }
+}
+#endif
+
 void menu_bar() {
     if (!ImGui::BeginMainMenuBar()) {
         return;
@@ -3816,26 +3844,44 @@ void menu_bar() {
             test_item_place("solo's Game menu");
         }
         if (gameMenu) {
-            /* g64coopdx: the game's own cheats, the same settings as SINGLEPLAYER's OPTIONS. Each is off at first. */
-            ImGui::MenuItem("Cheats", NULL, &win.cheats);
-            test_item_place("solo's Cheats item");
-            ImGui::Separator();
+            /* g64coopdx: the game's own cheats, the same settings as SINGLEPLAYER's OPTIONS. Each is off at first.
+               STUDIO has no cheats: they change the logic, which the timeline's recorded input would not replay. */
+            if (!menu_studio()) {
+                ImGui::MenuItem("Cheats", NULL, &win.cheats);
+                test_item_place("solo's Cheats item");
+                ImGui::Separator();
+            }
             if (!leaveAsked) {
                 if (ImGui::Selectable("Leave", false, ImGuiSelectableFlags_DontClosePopups)) {
                     leaveAsked = true;
                 }
+                test_item_place("solo's Leave item");
             } else {
                 ImGui::TextDisabled("%s", "Leave?");
                 if (ImGui::MenuItem("Yes")) {
                     soloLeave = true;
                     set_open(false);
                 }
+                test_item_place("solo's Yes item");
                 if (ImGui::Selectable("No", false, ImGuiSelectableFlags_DontClosePopups)) {
                     leaveAsked = false;
                 }
             }
             ImGui::EndMenu();
         }
+#ifdef PORT_STUDIO
+        {
+            static int told = -1;
+            if (getenv("G64_TEST_MENU_LOG") && told != menu_studio()) {
+                told = menu_studio();
+                plog_printf("menu test: the Esc bar has Studio: %s", told ? "yes" : "no");
+            }
+        }
+        /* g64coopdx: STUDIO's own menu (menu_studio): the studio's windows, as weemitt's studio had them. */
+        if (menu_studio()) {
+            studio_menu();
+        }
+#endif
         if (ImGui::BeginMenu("Log")) {
             ImGui::MenuItem("Log window", NULL, &win.log);
             ImGui::EndMenu();
@@ -3845,18 +3891,7 @@ void menu_bar() {
     }
 #ifdef PORT_STUDIO
     /* The Enhancements and Cheats change the game's logic, which the timeline's recorded input would not replay. */
-    if (ImGui::BeginMenu("Studio")) {
-        if (ImGui::MenuItem("Pause", "all C buttons", studio_paused() != 0)) {
-            studio_set_paused(!studio_paused());
-        }
-        ImGui::Separator();
-        /* The windows' choices are kept in settings.ini. */
-        menu_toggle("Points and search", &cfg->studioSearch);
-        menu_toggle("Input display", &cfg->studioInput);
-        menu_toggle("Start a level", &cfg->studioLevel);
-        menu_toggle("Save and load states", &cfg->studioStates);
-        ImGui::EndMenu();
-    }
+    studio_menu();
 #else
     /* One click opens each of these windows: they are items of the bar itself. */
     ImGui::MenuItem("Enhancements", NULL, &win.enhancements);
@@ -3969,6 +4004,30 @@ extern "C" int menu_tools_hidden(void) {
     return 1;
 #else
     return 0;
+#endif
+}
+
+/* g64coopdx: the studio's tools are on only in STUDIO (menu.h). */
+static bool studioOn;
+
+extern "C" int menu_studio(void) {
+#ifdef PORT_STUDIO
+    return studioOn;
+#else
+    return 0;
+#endif
+}
+
+extern "C" void menu_set_studio(int on) {
+    studioOn = on != 0;
+}
+
+/* A test: the Esc menu opens with each of the studio's windows asked for (G64_TEST_STUDIO_WINDOWS in platform.c). Only
+   STUDIO draws them. */
+extern "C" void menu_test_studio_windows(void) {
+#ifdef PORT_STUDIO
+    cfg->studioSearch = cfg->studioInput = cfg->studioLevel = cfg->studioStates = 1;
+    set_open(true);
 #endif
 }
 
@@ -4129,7 +4188,7 @@ int menu_handle_event(const SDL_Event *e) {
         }
         return (mouse && e->type != SDL_MOUSEMOTION && ImGui::GetIO().WantCaptureMouse) || (keys && forgeTyping);
     }
-    if (!menuOpen && studio_paused() && !menu_tools_hidden()) {
+    if (!menuOpen && studio_paused() && menu_studio()) {
         /* The studio bar shows while paused: the mouse works on it. */
         ImGui_ImplSDL2_ProcessEvent(e);
         return (e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP || e->type == SDL_MOUSEMOTION
@@ -4474,6 +4533,9 @@ void menu_draw(SDL_Window *window) {
         SDL_StartTextInput();
     }
 #ifdef PORT_STUDIO
+    for (bool &b : studioShown) {
+        b = false;
+    }
     if (tags) {
         draw_name_tags();
     }
@@ -4530,16 +4592,20 @@ void menu_draw(SDL_Window *window) {
             ImGui::SetNextWindowPos(ImVec2(250, 40), ImGuiCond_FirstUseEver);
             if (win.developer) developer_window();
         }
-        /* g64coopdx: solo (CONTINUE, NEW GAME and an Archipelago run) has the Cheats window in its Game menu. */
-        if (!menu_online() && menu_tools_hidden() && soloOffer) {
+        /* g64coopdx: solo (CONTINUE, NEW GAME and an Archipelago run) has the Cheats window in its Game menu. STUDIO
+           has none: the timeline's input would not replay a cheat. */
+        if (!menu_online() && menu_tools_hidden() && soloOffer && !menu_studio()) {
             ImGui::SetNextWindowPos(ImVec2(20, 40), ImGuiCond_FirstUseEver);
             if (win.cheats) cheats_window();
         }
         if (win.log) log_window();
 #ifdef PORT_STUDIO
-        if (!menu_online() && !menu_tools_hidden()) {
+        /* g64coopdx: the studio's windows show in STUDIO only (menu_studio). */
+        if (!menu_online() && menu_studio()) {
             if (cfg->studioLevel) studio_level_window();
             if (cfg->studioStates) studio_states_window();
+            studioShown[2] = cfg->studioLevel != 0;
+            studioShown[3] = cfg->studioStates != 0;
         }
         if (menu_online()) {
             /* In a small window the Players window starts at the top left: the Cheats window takes the right. */
@@ -4565,10 +4631,24 @@ void menu_draw(SDL_Window *window) {
 #endif
     }
 #ifdef PORT_STUDIO
-    if ((menuOpen || studio_paused()) && !menu_online() && !menu_tools_hidden()) {
+    if ((menuOpen || studio_paused()) && !menu_online() && menu_studio()) {
         studio_bar();
         if (cfg->studioSearch) studio_search_window();
         if (cfg->studioInput) studio_input_window();
+        studioShown[0] = true;
+        studioShown[4] = cfg->studioSearch != 0;
+        studioShown[5] = cfg->studioInput != 0;
+    }
+    if (menuOpen && !menu_online() && getenv("G64_TEST_MENU_LOG")) {
+        /* A test: which of the studio's parts draw while the Esc menu is open (tests/rom/menu.py). */
+        static char told[200];
+        char now[200];
+        snprintf(now, sizeof now, "bar %d, Start a level %d, States %d, Points and search %d, Input %d",
+                 studioShown[0], studioShown[2], studioShown[3], studioShown[4], studioShown[5]);
+        if (strcmp(now, told) != 0) {
+            snprintf(told, sizeof told, "%s", now);
+            plog_printf("menu test: the studio's parts: %s", now);
+        }
     }
 #endif
     if (showFps) {

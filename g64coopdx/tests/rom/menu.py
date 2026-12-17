@@ -72,8 +72,8 @@ WALK = [
     (["a", "up"], "OPTIONS GAME"),
     (["b", "down", "a"], "OPTIONS CHEATS"),
     (["b", "b", "up", "a"], "ARCHIPELAGO"),
-    # PRACTICE is the row above ARCHIPELAGO.
-    (["b", "up", "a"], "PRACTICE"),
+    # PRACTICE is two rows above ARCHIPELAGO: STUDIO, which starts a game, is between them.
+    (["b", "up", "up", "a"], "PRACTICE"),
     (["b", "b", "down", "a"], "MULTIPLAYER"),
     (["a"], "HOST GAME"),
     (["b", "down", "a"], "JOIN GAME"),
@@ -139,7 +139,8 @@ def walk(args, work, display, shots):
                 name = page.lower().replace(" ", "-")
                 ok &= check(snap(shots, one.proc.pid, display, "menu-" + name, 6.0 if page == "MAIN" else 1.0),
                             "a picture of %s" % page)
-        # SINGLEPLAYER keeps the plain game, PRACTICE, ARCHIPELAGO and OPTIONS. PRACTICE holds the one-player tools.
+        # SINGLEPLAYER keeps the plain game, PRACTICE, STUDIO, ARCHIPELAGO and OPTIONS. PRACTICE holds the one-player
+        # tools.
         text = one.text()
         # OPTIONS GAME's rows: an arrow below at first, and an arrow above once its last row shows. The arrows' line
         # comes just before the page's.
@@ -148,8 +149,8 @@ def walk(args, work, display, shots):
         ok &= check(a >= 0 and 0 <= text.find("start screen scroll: up 1 down 0\n", a, b) < b,
                     "OPTIONS GAME shows the arrow below, then the arrow above at its last row")
         ok &= check(re.search(r"start screen page: SINGLEPLAYER\nstart screen rows: CONTINUE, NEW GAME, PRACTICE, "
-                              r"ARCHIPELAGO, OPTIONS\n", text) is not None,
-                    "SINGLEPLAYER has CONTINUE, NEW GAME, PRACTICE, ARCHIPELAGO and OPTIONS")
+                              r"STUDIO, ARCHIPELAGO, OPTIONS\n", text) is not None,
+                    "SINGLEPLAYER has CONTINUE, NEW GAME, PRACTICE, STUDIO, ARCHIPELAGO and OPTIONS")
         ok &= check(re.search(r"start screen page: PRACTICE\nstart screen rows: LEVEL SELECT, CHEATS, LOAD PACK\n",
                               text) is not None,
                     "PRACTICE has LEVEL SELECT, CHEATS and LOAD PACK")
@@ -450,6 +451,8 @@ def editor(args, work, display, shots):
 SINGLE = ["a"] + WAIT
 # PRACTICE, the row below NEW GAME, from SINGLEPLAYER; its first row is LEVEL SELECT.
 PRACTICE = SINGLE + ["down", "a"] + WAIT
+# STUDIO, the row below PRACTICE: it starts the game at once.
+STUDIO = SINGLE + ["down", "down", "a"]
 
 
 def single(args, work, display, shots):
@@ -640,7 +643,7 @@ def solo_boot(args, work, display, shots):
     finally:
         one.stop()
     keys = (SINGLE + ["up", "a"] + WAIT + ["a"] + WAIT + ["a"] + WAIT + ["b"] + WAIT + ["b"] + WAIT +
-            ["up"] * 3 + ["a"])
+            ["up"] * 4 + ["a"])
     two = Program(args, work, "soloskip", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
                    "WEEMITT_WINDOW_SIZE": "960x720"}, [])
@@ -654,6 +657,128 @@ def solo_boot(args, work, display, shots):
         path = os.path.join(pref_dir(two.home), "settings.ini")
         kept = open(path).read() if os.path.exists(path) else ""
         ok &= check("solo_skip_boot=1" in kept, "settings.ini keeps SKIP TITLE")
+    finally:
+        two.stop()
+    return ok
+
+
+def walk_script(path, frames):
+    """Input for the self-test: the stick and A, B and Start in turns, so the game changes from frame to frame."""
+    with open(path, "w") as f:
+        for at in range(0, frames, 40):
+            k = at // 40
+            buttons = (0x1000, 0x8000, 0, 0x4000)[k % 4] if k % 8 < 4 else 0
+            x, y = ((60, 0), (0, 60), (-60, 0), (0, -60))[k % 4]
+            f.write("%d:%04x:%d:%d\n" % (at, buttons, x, y))
+            f.write("%d:0000:%d:%d\n" % (at + 4, x, y))
+
+
+def studio(args, work, display, shots):
+    """SINGLEPLAYER's STUDIO: weemitt's studio self-test from the bar, its windows and its pause, and solo without
+    them.
+
+    1. STUDIO from the bar with WEEMITT_STUDIO_SELFTEST: the game runs 1500 frames from power-on with an input script,
+       then the program's end checks the recorded timeline. It must exit with 0 failures.
+    2. STUDIO (G64_LAUNCHER_ROUNDS) opens the Esc menu with every studio window asked for (G64_TEST_STUDIO_WINDOWS):
+       the bar, Start a level, States, Points and search and Input draw, and the Esc bar has Studio. All four C
+       buttons (I, J, K, L) pause the timeline. The Esc menu's Game, Leave goes back to the start screen while paused.
+    3. NEW GAME after it: the same windows asked for draw none, the Esc bar has no Studio, the C buttons pause
+       nothing, and the game runs on to a hash and a leave."""
+    ok = True
+    frames = 1500
+    script = os.path.join(work, "studio-input.txt")
+    walk_script(script, frames)
+    one = Program(args, work, "studio-selftest", display,
+                  {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + STUDIO), "WEEMITT_STUDIO_SELFTEST": "1",
+                   "WEEMITT_QUIT_FRAMES": str(frames), "WEEMITT_INPUT_SCRIPT": script}, [])
+    try:
+        try:
+            code = one.proc.wait(400)
+        except subprocess.TimeoutExpired:
+            code = None
+        text = one.text()
+        m = re.search(r"studio selftest: (\d+) frames recorded, (\d+) saved states \(every \d+ frames\), (\d+) jumps "
+                      r"checked, (\d+) failures", text)
+        ok &= check("STUDIO starts at power-on" in text, "the STUDIO bar starts the game at power-on")
+        ok &= check(m is not None and int(m.group(1)) >= frames - 10 and int(m.group(3)) > 300 and m.group(4) == "0"
+                    and code == 0,
+                    "weemitt's studio self-test passes from STUDIO (%s, exit %s)" % (m and m.group(0), code))
+        if m is None:
+            print(text[-2500:])
+    finally:
+        one.stop()
+
+    two = Program(args, work, "studio", display,
+                  {"G64_LAUNCHER_ROUNDS": "studio,solo", "G64_TEST_MENU_LOG": "1", "G64_TEST_STUDIO_WINDOWS": "400",
+                   "G64_TEST_HASH": "300", "G64_TEST_LEAVE": "700", "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    env = dict(os.environ, DISPLAY=display)
+
+    def c_buttons():
+        """All four C buttons together: I, J, K and L held, then let go."""
+        wid = window_of(two.proc.pid, display)
+        if wid:
+            subprocess.run(["xdotool", "windowfocus", "--sync", wid], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.3)
+        for k in ("i", "j", "k", "l"):
+            subprocess.run(["xdotool", "keydown", k], env=env, stderr=subprocess.DEVNULL)
+        time.sleep(0.4)
+        for k in ("i", "j", "k", "l"):
+            subprocess.run(["xdotool", "keyup", k], env=env, stderr=subprocess.DEVNULL)
+        time.sleep(1.0)
+
+    def said(pattern, seconds):
+        return two.wait_for(pattern, seconds) or two.wait_for(pattern, 3, "log")
+
+    try:
+        parts = r"menu test: the studio's parts: bar (\d), Start a level (\d), States (\d), Points and search (\d), " \
+                r"Input (\d)"
+        ok &= check(said(r"STUDIO starts at power-on", 120) is not None, "STUDIO starts")
+        m = said(parts, 60)
+        ok &= check(m is not None and m.groups() == ("1",) * 5,
+                    "STUDIO's Esc menu draws the studio bar, Start a level, States, Points and search and Input (%s)"
+                    % (m and m.group(0)))
+        ok &= check(said(r"menu test: the Esc bar has Studio: yes", 10) is not None, "STUDIO's Esc bar has Studio")
+        snap(shots, two.proc.pid, display, "studio-windows", 1.0)
+        xkey(display, two.proc.pid, "Escape")
+        time.sleep(1)
+        c_buttons()
+        ok &= check(said(r"studio: paused at frame", 20) is not None, "all four C buttons pause STUDIO's timeline")
+        snap(shots, two.proc.pid, display, "studio-paused", 1.0)
+        # Leave while paused: the next game must not find the pause.
+        xkey(display, two.proc.pid, "Escape")
+        for what in ("solo's Game menu", "solo's Leave item", "solo's Yes item"):
+            at = said(r"menu test: %s at (\d+) (\d+)" % re.escape(what), 20)
+            ok &= check(at is not None, "STUDIO's Esc menu shows %s" % what[7:])
+            if at is None:
+                break
+            move_to(display, two.proc.pid, int(at.group(1)), int(at.group(2)))
+            time.sleep(0.3)
+            xmouse(display, two.proc.pid, "click", "1")
+            time.sleep(0.5)
+        ok &= check(said(r"STUDIO ends", 30) is not None and said(r"back to the start screen", 30) is not None,
+                    "Game, Leave ends STUDIO and goes back to the start screen")
+        # NEW GAME: solo.
+        ok &= check(said(r"test hash: solo frame", 120) is not None, "NEW GAME's solo runs after STUDIO")
+        text = two.text()
+        start = text.rfind("STUDIO ends")
+        end = time.time() + 60
+        m = None
+        while time.time() < end and m is None:
+            m = re.search(parts, two.text()[start:])
+            time.sleep(0.5)
+        ok &= check(m is not None and m.groups() == ("0",) * 5,
+                    "solo's Esc menu draws none of the studio's parts (%s)" % (m and m.group(0)))
+        ok &= check(re.search(r"menu test: the Esc bar has Studio: no", two.text()[start:]) is not None,
+                    "solo's Esc bar has no Studio")
+        snap(shots, two.proc.pid, display, "solo-no-studio", 1.0)
+        xkey(display, two.proc.pid, "Escape")
+        time.sleep(1)
+        c_buttons()
+        ok &= check(two.wait_for(r"back to the start screen(.|\n)*back to the start screen", 120) is not None,
+                    "solo runs on to its leave")
+        ok &= check("studio: paused" not in two.text()[start:], "the C buttons pause nothing in solo")
+        if not ok:
+            print(two.text()[-3000:])
     finally:
         two.stop()
     return ok
@@ -1138,7 +1263,7 @@ def main():
     p.add_argument("--lobby", default="build/lobby")
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--shots", default=None)
-    p.add_argument("--only", default=None, help="walk, exit, rounds, editor, mods, single, practice, boot or mouse")
+    p.add_argument("--only", default=None, help="walk, exit, rounds, editor, mods, single, practice, boot, studio or mouse")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("menu: skipped, no ROM (set GLOVER_ROM)")
@@ -1183,6 +1308,8 @@ def main():
             ok &= practice(args, work, display, shots)
         if args.only in (None, "single", "boot"):
             ok &= solo_boot(args, work, display, shots)
+        if args.only in (None, "studio"):
+            ok &= studio(args, work, display, shots)
         if args.only in (None, "mouse"):
             ok &= mouse(args, work, display, shots)
         if args.only in (None, "rounds"):

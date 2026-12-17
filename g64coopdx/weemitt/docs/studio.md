@@ -12,6 +12,15 @@ make studio -j4             # build/studio/weemitt-studio
 make studio-windows -j4     # build/studio-windows/weemitt-studio.exe (copy SDL2.dll next to it)
 ```
 
+## In g64coopdx
+
+The online program is the studio build. Its studio's tools are on only in SINGLEPLAYER's STUDIO on the start screen
+(`menu_studio` in `src/port/menu.cpp`), and in a window run with `--load-state`. STUDIO starts the game at power-on
+with an empty save that stays in memory, and the logic's settings at the console's. Solo, the one-player sessions,
+Archipelago and online games have no studio bar, windows, Studio menu, pause chord or timeline keys. The hint lines
+and the tooltip of the studio's windows don't show there. g64coopdx's `docs/console-faithful.md` ("What milestone 9
+changed") and its guide's `Studio.md` have the rest.
+
 ## Using it
 
 The game plays as in the normal program, with these differences:
@@ -237,6 +246,12 @@ the recorded inputs from there. With more than 256 saved states, the spacing dou
 jumps, steps on and back, frames with a saved hash) and compares each with the state the game had there: the state
 trace, and every 50 frames the hash of the whole state. It prints the number of failures and exits with 1 when
 there are any.
+
+In a window, the self-test runs when the program ends (`WEEMITT_QUIT_FRAMES`, or the window's close): in g64coopdx
+from STUDIO on the start screen, or a game from the options that isn't online. `WEEMITT_INPUT_SCRIPT` gives the
+input. g64coopdx's `tests/rom/menu.py --only studio` runs it from STUDIO. The window must not write to the game's
+data outside the updates: a seek doesn't repeat such a write, and the hash differs. The window's cut
+(`WINDOW_CUT` in `platform.c`) and the timing bars' scale are kept out of it for this reason.
 
 `tools/studio_states.py` tests the state files. A run saves a state after frame N (default 600) and after frame
 N + M (M default 300). A second process loads the first state and plays M frames with the rest of the input, with

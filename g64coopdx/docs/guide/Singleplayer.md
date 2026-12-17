@@ -9,6 +9,7 @@ _Back to the [guide](README.md)_
 | `CONTINUE` | Goes on with the file you played last, once you're at the file select. Its name is on the bar. Gray until you've played a file |
 | `NEW GAME` | The game from its start. At the file select, the glove is on the first empty file |
 | `PRACTICE` | `LEVEL SELECT`, `CHEATS` and `LOAD PACK`, with the practice tools. See _[Practice](Practice.md)_ |
+| `STUDIO` | The game with the studio: a timeline you pause and scrub, state files, routes and the search. See _[Studio](Studio.md)_ |
 | `ARCHIPELAGO` | Play in an Archipelago room. See _[Archipelago](Archipelago.md)_ |
 | `OPTIONS` | Solo's own settings, in `GAME` and `CHEATS`. See _[Options](#options)_ |
 

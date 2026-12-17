@@ -16,6 +16,8 @@ These three have the practice tools below. So does `PLAY` on a pack's page in `M
 
 `NEW GAME` and `CONTINUE` don't: they play as the console does
 
+`STUDIO` has other tools: a timeline, state files and routes. See _[Studio](Studio.md)_
+
 ### Not the game's own PRACTICE!
 
 The game's title menu has a `PRACTICE` too. That one is the game's own mode, in `NEW GAME`

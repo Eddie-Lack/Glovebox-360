@@ -90,8 +90,10 @@ Start on a controller closes it. That press doesn't pause the game
 
 | Menu | What it has |
 | --- | --- |
-| `Settings` | `Graphics`, `Audio`, `Controls` and `Camera`. On the start screen and in solo only |
+| `Settings` | `Graphics`, `Audio`, `Controls` and `Camera`. On the start screen, in solo and in `STUDIO` only |
 | `Online game` | `Players`, `Chat`, `Cheats`, and the pause menu's choices. Online only |
+| `Game` | In solo: `Cheats` and `Leave`. In `STUDIO`: `Leave` |
+| `Studio` | The studio's windows. In `STUDIO` only. See _[Studio](Studio.md)_ |
 | `Log` | The log |
 
 Here, `Camera` has `Mouse sensitivity` only. The start screen's `SETTINGS` has the rest

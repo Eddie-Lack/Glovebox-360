@@ -46,7 +46,7 @@ enum { MENU_WINDOW_GRAPHICS, MENU_WINDOW_AUDIO, MENU_WINDOW_CONTROLS, MENU_WINDO
 void menu_open_window(int which);
 /* g64coopdx: opens the menu with the Controls window on its Keyboard (0) or Controller (1) tab. */
 void menu_open_controls(int tab);
-/* g64coopdx: on (1) while solo runs, the menu offers Leave; menu_take_leave is 1 once after the player chose it. */
+/* g64coopdx: on (1) while solo or STUDIO runs, the menu offers Leave; menu_take_leave is 1 once after the player chose it. */
 void menu_offer_leave(int on);
 int menu_take_leave(void);
 /* Puts the window in full screen (1) or back (0), and keeps the choice in the settings (platform.c). */
@@ -56,6 +56,14 @@ int port_fullscreen(void);
    them, and their keys and environment variables do nothing. The rollback engine under the online game doesn't
    depend on them. Weemitt's own builds return 0. */
 int menu_tools_hidden(void);
+/* g64coopdx: 1 while SINGLEPLAYER's STUDIO runs (menu_set_studio), or a window run started from --load-state. Only
+   then are the studio's tools on: its bar, its windows (Points and search, Input, Start a level, States), the Esc
+   bar's Studio menu, the pause chord and the timeline's keys. Solo, the one-player sessions, Archipelago and online
+   games have none of them. */
+int menu_studio(void);
+void menu_set_studio(int on);
+/* A test: opens the Esc menu with every studio window asked for. */
+void menu_test_studio_windows(void);
 /* Draws the menu over the finished game frame. Call it before the buffer swap. */
 void menu_draw(SDL_Window *window);
 /* Shows a line of text at the top of the window for a few seconds, also while the menu is closed. */

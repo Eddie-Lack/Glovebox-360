@@ -40,6 +40,7 @@ Glover (USA). The game has no game data of its own. Everything comes from your R
 | _[Playing together](Playing-together.md)_ | Chat, the player list, and how the game works with more players |
 | _[Singleplayer](Singleplayer.md)_ | Solo, your save, the level select |
 | _[Practice](Practice.md)_ | Savestates, reset, frame advance, slow motion and the HUD |
+| _[Studio](Studio.md)_ | The timeline, state files, routes and the search |
 | _[Archipelago](Archipelago.md)_ | Glover PC in an Archipelago multiworld |
 | _[Cheats and chat commands](Cheats-and-chat-commands.md)_ | The Cheats window and `/scale` |
 | _[Game modes](Game-modes.md)_ | Flood, Clones, First Person and Garib Island |

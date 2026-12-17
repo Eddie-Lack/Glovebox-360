@@ -290,9 +290,29 @@ static void keep_shown(const PortFrameTask *tasks, long count) {
     }
 }
 
+static void forget_marks(void);
+static void drop_undo(void);
+
 void studio_started(long level) {
+    /* g64coopdx: the program can start a game again after the start screen. A new timeline keeps nothing of the old
+       one: its states, its points and its pause. */
+    while (nkeys > 0) {
+        drop_key(nkeys - 1);
+    }
+    spacing = FIRST_SPACING;
+    seekPending = 0;
+    stepRequests = 0;
+    playing = 0;
+    paused = 0;
+    showPending = 0;
+    prevPoll = chordMask = resumeMask = 0;
+    holdFrames = 0;
+    forget_marks();
+    drop_undo();
     if (level >= 0) {
         snprintf(origin, sizeof(origin), "level %ld", level);
+    } else {
+        snprintf(origin, sizeof(origin), "power-on");
     }
     cur = 0;
     length = 0;
@@ -436,8 +456,6 @@ int studio_take_step(void) {
     return 0;
 }
 
-static void drop_undo(void);
-
 void studio_set_paused(int on) {
     if (on) {
         paused = 1;
@@ -470,8 +488,6 @@ void studio_step_forward(void) {
         stepRequests = 1;
     }
 }
-
-static void forget_marks(void);
 
 int studio_goto_level(long level) {
     if (!port_goto_possible()) {
@@ -1961,4 +1977,18 @@ long studio_selftest(void) {
     printf("studio selftest: %ld frames recorded, %ld saved states (every %ld frames), %ld jumps checked, %ld failures\n",
            recorded, nkeys, spacing, checks, failures);
     return failures;
+}
+
+/* g64coopdx: the way back to the start screen from STUDIO. The timeline is let go: no pause and no search outlive
+   it, as the next game would find them (platform.c holds the game while studio_paused). */
+void studio_end(void) {
+    studio_stop_search();
+    forget_marks();
+    drop_undo();
+    seekPending = 0;
+    stepRequests = 0;
+    playing = 0;
+    paused = 0;
+    prevPoll = chordMask = resumeMask = 0;
+    holdFrames = 0;
 }

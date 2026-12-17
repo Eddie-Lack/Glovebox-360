@@ -745,7 +745,7 @@ static void step_shade(unsigned *c, int d) {
 
 /* The page that the start screen shows. The first page leads to SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS and
    MODS. MULTIPLAYER leads to HOST GAME and JOIN GAME, SETTINGS to PLAYER, CAMERA and ONLINE, LEVEL EDITOR to EDIT
-   LEVEL, EDIT PACK and MY LEVELS. SINGLEPLAYER leads to PRACTICE, ARCHIPELAGO and OPTIONS. PRACTICE's LEVEL SELECT
+   LEVEL, EDIT PACK and MY LEVELS. SINGLEPLAYER leads to PRACTICE, ARCHIPELAGO and OPTIONS, and starts STUDIO. PRACTICE's LEVEL SELECT
    and CHEATS lead to SAVE FILE and then to the levels, LOAD PACK to the packs. OPTIONS leads to solo's own settings in
    two pages, GAME and CHEATS. MODS leads to each pack's own page. PLAY on a pack's page and a pack on LOAD PACK lead to
    the pack's levels when the pack is a script alone. */
@@ -780,6 +780,8 @@ enum {
     R_SOLO_GAME_PAGE, R_SOLO_CHEATS_PAGE,
     /* SINGLEPLAYER's PRACTICE: the one-player sessions with practice's tools (docs/console-faithful.md, milestone 8). */
     R_PRACTICE_PAGE,
+    /* SINGLEPLAYER's STUDIO: the game with the studio's tools (docs/console-faithful.md, milestone 9). */
+    R_STUDIO,
     /* Solo's console options (docs/console-faithful.md, milestone 2). Each one's console value comes first. */
     R_CONSOLE_SHORT_TAPS, R_CONSOLE_STICK, R_CONSOLE_BLEND, R_CONSOLE_SOUND, R_CONSOLE_PICTURE,
 };
@@ -1316,6 +1318,8 @@ static int apWaiting;
 /* 1 when the last good connection used a password (archipelago.txt's third line). The password itself is not kept. */
 static int apUsedPassword;
 static int soloAp;
+/* 1 when the game alone that starts now is SINGLEPLAYER's STUDIO (g64_launcher_studio). */
+static int soloStudio;
 
 static int singleTool = NETPLAY_SINGLE_LEVELS;
 
@@ -1831,14 +1835,16 @@ static int build_once(launcher *L, int adjust) {
         case PAGE_SINGLE: {
             /* CONTINUE: solo goes on at once with the file it played last. NEW GAME: solo's file select with its
                NEW GAME pressed, where the player picks the file and types the name. Both are the game as it is,
-               without practice's tools. PRACTICE holds the one-player sessions, which have them. The first page
-               keeps its six bars: PRACTICE is here. */
+               without practice's tools. PRACTICE holds the one-player sessions, which have them. STUDIO is the game
+               with the studio's timeline and windows. The first page keeps its six bars: PRACTICE and STUDIO are
+               here. */
             int last = solo_last();
             G64TitlePage("SINGLEPLAYER");
             add_row(R_CONTINUE, "CONTINUE", last >= 0 && L->files[last].used ? L->files[last].name : "",
                     last >= 0 && L->files[last].used ? G64_TITLE_CUT : G64_TITLE_OFF);
             add_row(R_NEW_GAME, "NEW GAME", "", 0);
             add_row(R_PRACTICE_PAGE, "PRACTICE", "", 0);
+            add_row(R_STUDIO, "STUDIO", "", 0);
             add_row(R_AP_PAGE, "ARCHIPELAGO", "", 0);
             add_row(R_OPTIONS_PAGE, "OPTIONS", "", 0);
             player_panels();
@@ -2599,6 +2605,10 @@ int g64_launcher_ap(void) {
     return soloAp;
 }
 
+int g64_launcher_studio(void) {
+    return soloStudio;
+}
+
 void g64_launcher_ap_done(void) {
     soloAp = 0;
 }
@@ -2815,11 +2825,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     Uint32 startSeen = 0;
     int startSeenSet = 0;
     /* A test: G64_LAUNCHER_ROUNDS lists what each visit of the start screen does, one after another and round again,
-       split by commas: alone (host, and start at once), solo (Singleplayer's NEW GAME), host2 (host, and start with
+       split by commas: alone (host, and start at once), solo (Singleplayer's NEW GAME), studio (STUDIO), host2 (host, and start with
        2 players), list (join the first open game), canvas (the level editor's CANVAS), levels (LEVEL SELECT with
        CHOSIS at Atlantis 1) or editlevel (EDIT LEVEL's Atlantis 1) (tests/rom/menu.py). */
     static int round;
     int soloNow = 0;
+    int studioNow = 0;
+    /* A game alone from here is solo unless STUDIO is pressed. */
+    soloStudio = 0;
     /* Back from a game to the lobby (netplay_lobby): the start screen opens on the waiting page of the same
        session. The tests' presses don't count here. */
     int lobby = netplay_in_lobby();
@@ -2858,6 +2871,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             autoPress = "list";
         } else if (!strcmp(what, "solo")) {
             soloNow = 30;
+        } else if (!strcmp(what, "studio")) {
+            studioNow = 30;
         } else if (!strcmp(what, "canvas")) {
             autoPress = "canvas";
         } else if (!strcmp(what, "levels") || !strcmp(what, "editlevel")) {
@@ -3252,6 +3267,15 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         }
 
         /* The tests' presses. solo is Singleplayer's NEW GAME. */
+        if (studioNow > 0 && --studioNow == 0) {
+            soloStudio = 1;
+            soloContinueSlot = -1;
+            soloNewGame = 0;
+            netplay_rooms_close();
+            G64TitleOn(0);
+            SDL_StopTextInput();
+            return 0;
+        }
         if (soloNow > 0 && --soloNow == 0) {
             soloContinueSlot = -1;
             soloNewGame = 1;
@@ -3713,6 +3737,18 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_CONTINUE:
                     soloAp = 0;
                     soloContinueSlot = solo_last();
+                    soloNewGame = 0;
+                    resume_here(&L);
+                    netplay_rooms_close();
+                    G64TitleOn(0);
+                    SDL_StopTextInput();
+                    return 0;
+                case R_STUDIO:
+                    /* The game at power-on, with the studio's timeline and windows (platform.c). Its save stays in
+                       memory, and solo's file and options don't take part. */
+                    soloAp = 0;
+                    soloStudio = 1;
+                    soloContinueSlot = -1;
                     soloNewGame = 0;
                     resume_here(&L);
                     netplay_rooms_close();
