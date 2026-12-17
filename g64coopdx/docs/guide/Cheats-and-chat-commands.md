@@ -46,7 +46,7 @@ Your own `Level select` shows only as the notice of where you went
 In solo (`CONTINUE`, `NEW GAME`) and in Archipelago: `Esc`, `Game`, `Cheats`
 
 - It holds the game's own cheats, infinite lives, infinite energy, open levels and the level select, and `Go` to a level
-- They're the same cheats as on `SINGLEPLAYER`, `OPTIONS`, and they're kept there
+- They're the same cheats as on `SINGLEPLAYER`, `OPTIONS`, `CHEATS`, and they're kept there
 - They're all off at first, as on the console
 - In Archipelago, only the lives and the energy work. The level cheats, the pause cheat list and `Go` are gray: they'd open what your items open
 

@@ -745,12 +745,12 @@ static void step_shade(unsigned *c, int d) {
 /* The page that the start screen shows. The first page leads to SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS and
    MODS. MULTIPLAYER leads to HOST GAME and JOIN GAME, SETTINGS to PLAYER, CAMERA and ONLINE, LEVEL EDITOR to EDIT
    LEVEL, EDIT PACK and MY LEVELS. SINGLEPLAYER's LEVEL SELECT and CHEATS lead to SAVE FILE and then to the levels,
-   LOAD PACK to the packs, OPTIONS to solo's own settings. MODS leads to each pack's own page. PLAY on a pack's page and a pack on LOAD PACK lead to
+   LOAD PACK to the packs, OPTIONS to solo's own settings in two pages, GAME and CHEATS. MODS leads to each pack's own page. PLAY on a pack's page and a pack on LOAD PACK lead to
    the pack's levels when the pack is a script alone. */
 enum {
     PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_WAIT, PAGE_SINGLE, PAGE_MULTI, PAGE_EDITOR, PAGE_SETTINGS, PAGE_MODS,
     PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE, PAGE_LEVELS, PAGE_PACKS, PAGE_SAVES, PAGE_FILES, PAGE_PLAY, PAGE_LOAD,
-    PAGE_MOD, PAGE_PACK_LEVELS, PAGE_AP, PAGE_SOLO_OPTIONS,
+    PAGE_MOD, PAGE_PACK_LEVELS, PAGE_AP, PAGE_SOLO_OPTIONS, PAGE_SOLO_GAME, PAGE_SOLO_CHEATS,
 };
 /* What a row does. */
 enum {
@@ -774,6 +774,8 @@ enum {
     R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH, R_SOLO_UNLOCK_ALL, R_SOLO_LEVEL_SELECT, R_SOLO_FREE_CAMERA,
     R_SOLO_RECORD_INPUT,
     R_OPTIONS_PAGE,
+    /* OPTIONS leads to its two pages: GAME (how solo plays) and CHEATS (the cheats held on). */
+    R_SOLO_GAME_PAGE, R_SOLO_CHEATS_PAGE,
 };
 
 /* The PORT_SET_ number of each yes-or-no row of SINGLEPLAYER's OPTIONS, from R_SOLO_EASY_BALL on (0 for CAMERA
@@ -1023,15 +1025,23 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
                                     R_SOLO_CHOSIS,         R_SOLO_MODELS,          R_SOLO_PAUSE_CHEATS,
                                     R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH, R_SOLO_UNLOCK_ALL,
                                     R_SOLO_LEVEL_SELECT,   R_SOLO_FREE_CAMERA,     R_SOLO_RECORD_INPUT};
+    /* OPTIONS's two pages: GAME, how solo plays, and CHEATS, the cheats it holds on. */
+    static const int titleSoloGame[] = {R_SOLO_EASY_BALL, R_SOLO_BALLWORLD,   R_SOLO_CAMERA_FOLLOW, R_SOLO_CHOSIS,
+                                        R_SOLO_MODELS,    R_SOLO_FREE_CAMERA, R_SOLO_RECORD_INPUT};
+    static const int titleSoloCheats[] = {R_SOLO_PAUSE_CHEATS, R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH,
+                                          R_SOLO_UNLOCK_ALL, R_SOLO_LEVEL_SELECT};
     static const struct {
         const int *ids;
         int count;
     } lists[] = {
         /* Appearance (G64_SETTINGS_APPEARANCE) holds lists, not rows: the pause menu shows its two lists. */
         {graphics, 7}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 7}, {titleCamera, 6},
-        {titleOnline, 2}, {titleSolo, 12}, {appearancePause, 1}, {appearanceLook, 5},
+        {titleOnline, 2}, {titleSolo, 12}, {appearancePause, 1}, {appearanceLook, 5}, {titleSoloGame, 7},
+        {titleSoloCheats, 5},
     };
-    static_assert(G64_SETTINGS_TITLE_SOLO == 8 && G64_SETTINGS_APPEARANCE_LOOK == 10, "a list for each number");
+    static_assert(G64_SETTINGS_TITLE_SOLO == 8 && G64_SETTINGS_APPEARANCE_LOOK == 10 &&
+                      G64_SETTINGS_TITLE_SOLO_CHEATS == 12,
+                  "a list for each number");
     int i, n = 0;
     if (list < 0 || list >= (int)(sizeof lists / sizeof lists[0]))
         return 0;
@@ -1292,6 +1302,8 @@ static int parent_of(int page, int *what) {
         case PAGE_LOAD: *what = R_LOAD_PAGE; return PAGE_SINGLE;
         case PAGE_AP: *what = R_AP_PAGE; return PAGE_SINGLE;
         case PAGE_SOLO_OPTIONS: *what = R_OPTIONS_PAGE; return PAGE_SINGLE;
+        case PAGE_SOLO_GAME: *what = R_SOLO_GAME_PAGE; return PAGE_SOLO_OPTIONS;
+        case PAGE_SOLO_CHEATS: *what = R_SOLO_CHEATS_PAGE; return PAGE_SOLO_OPTIONS;
         case PAGE_PACK_LEVELS: *what = packLevelsFrom == PAGE_LOAD ? R_LOAD_PACK : R_MOD_PLAY; return packLevelsFrom;
         default: *what = -1; return PAGE_MAIN;
     }
@@ -1303,6 +1315,8 @@ static int backdrop_of(int page) {
         case PAGE_SINGLE:
         case PAGE_AP:
         case PAGE_SOLO_OPTIONS:
+        case PAGE_SOLO_GAME:
+        case PAGE_SOLO_CHEATS:
         case PAGE_FILES:
         case PAGE_PLAY:
         case PAGE_LOAD: return 25;     /* Prehistoric 1 */
@@ -1345,6 +1359,8 @@ static int rowWhat = -1, rowWhatAt = -1;
 /* The page that was built last. */
 static int builtPage = -1;
 
+/* The labels of the window's rows, for the tests' log. */
+static char rowLabels[G64_TITLE_ROWS][24];
 static void add_row(int what, const char *label, const char *value, int flags, int room = 0) {
     int at = rowAll++;
     if (at < ROWS_ALL)
@@ -1356,6 +1372,7 @@ static void add_row(int what, const char *label, const char *value, int flags, i
     rows[rowCount].what = what;
     rows[rowCount].room = room;
     rows[rowCount].flags = flags;
+    snprintf(rowLabels[rowCount], sizeof rowLabels[0], "%s", label);
     rowCount++;
     G64TitleRow(label, value, flags);
 }
@@ -2058,19 +2075,28 @@ static int build_once(launcher *L, int adjust) {
         }
         case PAGE_PLAYER:
         case PAGE_CAMERA:
+        case PAGE_SOLO_OPTIONS:
+            /* Solo's settings in two pages: how the game plays, and the cheats it holds on. */
+            G64TitlePage("OPTIONS");
+            add_row(R_SOLO_GAME_PAGE, "GAME", "", 0);
+            add_row(R_SOLO_CHEATS_PAGE, "CHEATS", "", 0);
+            break;
         case PAGE_ONLINE:
-        case PAGE_SOLO_OPTIONS: {
+        case PAGE_SOLO_GAME:
+        case PAGE_SOLO_CHEATS: {
             /* The rows that the pause menu's Settings share (g64_settings_rows). */
             G64SettingRow set[G64_SETTING_ROWS];
             int list = L->page == PAGE_PLAYER   ? G64_SETTINGS_TITLE_PLAYER
                        : L->page == PAGE_CAMERA ? G64_SETTINGS_TITLE_CAMERA
                        : L->page == PAGE_ONLINE ? G64_SETTINGS_TITLE_ONLINE
-                                                : G64_SETTINGS_TITLE_SOLO;
+                       : L->page == PAGE_SOLO_GAME ? G64_SETTINGS_TITLE_SOLO_GAME
+                                                   : G64_SETTINGS_TITLE_SOLO_CHEATS;
             int n = g64_settings_rows(list, set, G64_SETTING_ROWS);
             G64TitlePage(L->page == PAGE_PLAYER   ? "PLAYER"
                          : L->page == PAGE_CAMERA ? "CAMERA"
                          : L->page == PAGE_ONLINE ? "ONLINE"
-                                                  : "OPTIONS");
+                         : L->page == PAGE_SOLO_GAME ? "GAME"
+                                                     : "CHEATS");
             for (i = 0; i < n; i++)
                 add_row(set[i].id, set[i].label, set[i].value, set[i].flags);
             if (L->page == PAGE_PLAYER)
@@ -2236,13 +2262,19 @@ static int build_once(launcher *L, int adjust) {
                                                 "MULTIPLAYER",  "LEVEL EDITOR", "SETTINGS", "MODS", "PLAYER",
                                                 "CAMERA",       "ONLINE",       "EDIT LEVEL", "EDIT PACK",
                                                 "MY LEVELS",    "SAVE FILE",    "LEVEL SELECT", "LOAD PACK",
-                                                "PACK",         "PACK LEVELS",  "ARCHIPELAGO",  "OPTIONS"};
-        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_SOLO_OPTIONS + 1, "a name for every page");
+                                                "PACK",         "PACK LEVELS",  "ARCHIPELAGO",  "OPTIONS",
+                                                "OPTIONS GAME", "OPTIONS CHEATS"};
+        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_SOLO_CHEATS + 1, "a name for every page");
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
                                                        ? "CHEATS"
                                                        : pageNames[L->page]);
+            /* The labels of the rows that show. */
+            printf("start screen rows:");
+            for (i = 0; i < rowCount; i++)
+                printf("%s %s", i ? "," : "", rowLabels[i]);
+            printf("\n");
             fflush(stdout);
         }
     }
@@ -3380,6 +3412,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_PACKS_PAGE:
                 case R_SAVES_PAGE:
                 case R_OPTIONS_PAGE:
+                case R_SOLO_GAME_PAGE:
+                case R_SOLO_CHEATS_PAGE:
                     L.page = what == R_HOST_PAGE       ? PAGE_HOST
                              : what == R_JOIN_PAGE     ? PAGE_JOIN
                              : what == R_SINGLE_PAGE   ? PAGE_SINGLE
@@ -3393,6 +3427,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                              : what == R_PACKS_PAGE    ? PAGE_PACKS
                              : what == R_SAVES_PAGE    ? PAGE_SAVES
                              : what == R_OPTIONS_PAGE  ? PAGE_SOLO_OPTIONS
+                             : what == R_SOLO_GAME_PAGE ? PAGE_SOLO_GAME
+                             : what == R_SOLO_CHEATS_PAGE ? PAGE_SOLO_CHEATS
                                                        : PAGE_ONLINE;
                     L.selected = 0;
                     L.optTop = 0;

@@ -97,8 +97,8 @@ alongside them.
   (`settings_load` in `weemitt/src/port/settings.c`).
 - **Each solo start takes them again** (`apply_logic_settings` in `weemitt/src/port/platform.c`). An online game in
   between sets its own.
-- **SINGLEPLAYER, OPTIONS** on the start screen shows every one of them, off by default (`PAGE_SOLO_OPTIONS` in
-  `weemitt/src/port/g64launcher.cpp`).
+- **SINGLEPLAYER, OPTIONS** on the start screen shows every one of them, off by default, in its pages **GAME** and
+  **CHEATS** (`PAGE_SOLO_GAME` and `PAGE_SOLO_CHEATS` in `weemitt/src/port/g64launcher.cpp`).
 - **The pause cheat list** is off by default in g64coopdx. weemitt's own default stays on.
 - **CHOSIS** is the option `solo_chosis`. With it on, an empty file 2 becomes CHOSIS. A file 2 with the player's own
   game is never changed (`G64SoloFillSave` in `weemitt/src/game/g64solo.c`). The save file's reader for LEVEL SELECT

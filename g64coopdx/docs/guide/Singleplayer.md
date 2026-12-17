@@ -12,7 +12,7 @@ _Back to the [guide](README.md)_
 | `CHEATS` | The same as `LEVEL SELECT`, with the `Cheats` window open |
 | `LOAD PACK` | Pick a pack and play it alone, in its level |
 | `ARCHIPELAGO` | Play in an Archipelago room. See _[Archipelago](Archipelago.md)_ |
-| `OPTIONS` | Solo's own settings. See _[Options](#options)_ |
+| `OPTIONS` | Solo's own settings, in `GAME` and `CHEATS`. See _[Options](#options)_ |
 
 ## Solo
 
@@ -30,7 +30,7 @@ _Back to the [guide](README.md)_
 
 `CHOSIS` is a complete game: every level done, every garib, every crystal in the cave
 
-- It's off at first. Turn on `OPTIONS`, `CHOSIS`
+- It's off at first. Turn on `OPTIONS`, `GAME`, `CHOSIS`
 - With it on, an empty file 2 becomes `CHOSIS` at every solo start
 - A `CHOSIS` file is the same again at every solo start. What you do with it isn't kept
 - A file 2 with your own game is never touched
@@ -78,7 +78,9 @@ The first write keeps the old file as `eeprom-solo.bin.bak`
 
 ## Options
 
-`OPTIONS` on `SINGLEPLAYER`. Every option is off at first, as on the console
+`OPTIONS` on `SINGLEPLAYER` has two pages: `GAME` and `CHEATS`. Every option is off at first, as on the console
+
+### GAME
 
 | Bar | What it does |
 | --- | --- |
@@ -87,13 +89,18 @@ The first write keeps the old file as `eeprom-solo.bin.bak`
 | `CAMERA FOLLOW` | How fast the camera follows the glove, from `100` (the game's own) to `300` |
 | `CHOSIS` | An empty file 2 becomes `CHOSIS`. See _[CHOSIS](#chosis)_ |
 | `MY GLOVE AND BALL` | Your own glove and ball models from `SETTINGS`, `PLAYER` |
+| `SOLO FREE CAMERA` | The free camera in `LEVEL SELECT`, `CHEATS` and `LOAD PACK`. Off: the D-pad moves the glove as on the console |
+| `RECORD INPUT` | Records solo's input to a file in your folder |
+
+### CHEATS
+
+| Bar | What it does |
+| --- | --- |
 | `PAUSE CHEAT LIST` | R or Z in the game's pause menu opens the game's cheat list |
 | `INFINITE LIVES` | The game's cheat, held on |
 | `INFINITE HEALTH` | The game's INFINITE ENERGY cheat, held on |
 | `UNLOCK ALL LEVELS` | The game's open portals and open levels cheats, held on |
 | `LEVEL SELECT CHEAT` | The game's level select cheat, held on |
-| `SOLO FREE CAMERA` | The free camera in `LEVEL SELECT`, `CHEATS` and `LOAD PACK`. Off: the D-pad moves the glove as on the console |
-| `RECORD INPUT` | Records solo's input to a file in your folder |
 
 Each one counts from the next solo start
 

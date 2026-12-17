@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The start screen's menu, and the way back to it from each mode.
 
-1. Every page, SINGLEPLAYER's OPTIONS too: the program walks the menu with the start screen's keys
+1. Every page, SINGLEPLAYER's OPTIONS and its GAME and CHEATS too: the program walks the menu with the start screen's keys
    (G64_LAUNCHER_KEYS). Each page must show, and each page has its level behind it (the log names each background
    once, with its time and size). SETTINGS opens the Esc menu's CONTROLS, GRAPHICS and AUDIO windows, and Esc gives
    the keys back to the bars. The Audio window has no line about the sound while the sound plays.
@@ -65,7 +65,9 @@ WALK = [
     ([], "MAIN"),
     (["a"], "SINGLEPLAYER"),
     (["down"] * 5 + ["a"], "OPTIONS"),
-    (["b", "b", "down", "a"], "MULTIPLAYER"),
+    (["a"], "OPTIONS GAME"),
+    (["b", "down", "a"], "OPTIONS CHEATS"),
+    (["b", "b", "b", "down", "a"], "MULTIPLAYER"),
     (["a"], "HOST GAME"),
     (["b", "down", "a"], "JOIN GAME"),
     (["b", "b", "down", "a"], "LEVEL EDITOR"),
@@ -136,6 +138,13 @@ def walk(args, work, display, shots):
         b = text.find("start screen page: OPTIONS\n", a) if a >= 0 else -1
         ok &= check(a >= 0 and 0 <= text.find("start screen scroll: up 1 down 0\n", a, b) < b,
                     "SINGLEPLAYER shows the arrow below, then the arrow above at its last row")
+        # OPTIONS leads to GAME and CHEATS: how solo plays, then the cheats it holds on.
+        ok &= check(re.search(r"start screen page: OPTIONS\nstart screen rows: GAME, CHEATS\n", text) is not None and
+                    re.search(r"start screen page: OPTIONS GAME\nstart screen rows: EASY BALL, BALLWORLD, "
+                              r"CAMERA FOLLOW, CHOSIS, MY GLOVE AND BALL\n", text) is not None and
+                    re.search(r"start screen page: OPTIONS CHEATS\nstart screen rows: PAUSE CHEAT LIST, INFINITE "
+                              r"LIVES, INFINITE HEALTH, UNLOCK ALL LEVELS, LEVEL SELECT CHEAT\n", text) is not None,
+                    "SINGLEPLAYER's OPTIONS has GAME and CHEATS, each with its own settings")
         # The last page's level is built after its heading shows.
         end = time.time() + 30
         while True:
