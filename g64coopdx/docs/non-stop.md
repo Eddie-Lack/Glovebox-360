@@ -322,7 +322,8 @@ choice is its own 0 or 1, as other packs' on and off options are:
 
 The owner asked for an option: each player must finish each level themselves. A player who touches a level's exit
 moves on alone, and the others keep playing their level. It is the packs' option 5, `EACH PLAYER FINISHES`, 0 or 1,
-0 by default. The host can change it during a game: from then on, the rule is the new one.
+0 by default. The host can change it during a game: from then on, the rule is the new one. A change back to 0 after
+a player's finish wasn't tested: the one stop (value 1) and the hub's count of crystals then come back.
 
 What was built (VERIFIED with `make nonstop` unless it says otherwise):
 
@@ -340,7 +341,9 @@ What was built (VERIFIED with `make nonstop` unless it says otherwise):
   whose end (`LEVEL_EXIT`, `WORLD_EXIT`, `SUB_LEVEL_EXIT`) the player took (`note_done`). With levels 1 to 3 and the
   boss of every world, and Space's levels 38, 39 and 40 (`G64_NONSTOP_NEEDED`), the player's bit goes on in value 9
   (`G64_NONSTOP_MAY_FINISH_KEY`). Levels that a player was brought along through while the option was off count. The
-  bonus levels don't count.
+  bonus levels don't count. The host keeps this count in every Non-stop run, so value 9 can go on with the option
+  off too. Space's levels end with the game's own exits: 38 and 39 with `SUB_LEVEL_EXIT` (nmeprocess2.c and
+  controller.c), 40 with `WORLD_EXIT` after its scene (VERIFIED in the code; the test takes them with test exits).
 - **The finish.** At the fountain, the crystals fly for a glove near it whose player may finish and hasn't: all 7,
   from 1, whatever the hub's count of crystals says. The hub's count (`hubLevel`) doesn't change, so the cave's own
   ending never starts and no progress event spreads it to other instances. The last crystal's start is the player's
@@ -349,7 +352,9 @@ What was built (VERIFIED with `make nonstop` unless it says otherwise):
   (`host_on_final`) and sets value 32 + p to the session's clock then, plus 1 (`G64_NONSTOP_FINISH_KEY`). A player
   finishes once.
 - **After the finish.** 160 frames later (about the length of the game's ending), the player takes the game's
-  `GAME_WON_EXIT` alone (`G64PlayerTakesExit` in g64players.c) to the outro and the credits. The game's ending scene in
+  `GAME_WON_EXIT` alone (`G64PlayerTakesExit` in g64players.c) to the outro and the credits. Every finish leads to
+  the outro of world 0, also one from another world's part, so the finished players meet there
+  (`G64NonStopExit`). After the credits the game goes on as it does without the option (not measured). The game's ending scene in
   the cave doesn't play with the option: it is the whole level's, and holds and moves every player in it.
 - **The timer.** One start for everyone: value 0, the first glove into Atlantis 1. A player's time is their finish
   minus the start. Value 1 (the one stop) isn't used.
@@ -362,7 +367,8 @@ What was built (VERIFIED with `make nonstop` unless it says otherwise):
   after each finish, to the players at the fountain and in the outro.
 - **A player who joins late** starts in the super-wayroom, in the part of the world of the first needed level they
   haven't finished: Atlantis's part for a new player (`g64_ihost_add`). Their time counts from the run's start. A
-  player who leaves and comes back keeps their count of exits, their finish and their wins.
+  player who leaves and comes back keeps their count of exits, their finish and their wins. The host knows a player
+  only by their number: a new player who takes a number that someone left gets that player's count, finish and wins.
 - **A player who leaves** is gone from every list of their level. Nothing waits for them.
 - **The values.** The session has 48 values now (`G64_SCRIPT_KEYS`): 16 of the scripts, 16 options, and 16 that the
   host sets for each player (`G64_SCRIPT_PLAYER_KEYS`). A script reads those with `game.session(32 + p)`. The move
@@ -404,7 +410,8 @@ What the option doesn't change:
   player who joins late in Atlantis's part; player 1 who leaves and comes back in Carnival's part. At the fountain:
   player 0 finishes, nobody is held, player 1 (one boss short) can't finish; the board's `FINISHED` list; player 0
   alone to the outro with their time; then player 1 finishes with crystals of their own, joins player 0 in the
-  outro, the ceremony shows, and the board has both finishes. 0 hash mismatches.
+  outro, the ceremony shows, and the board has both finishes. With Next World: player 0 alone through Space's three
+  boss levels to the bridge, with the count of exits that lets only player 0 finish. 0 hash mismatches.
 - `make fuzz-nonstop` and the `nonstop=` key in `make fuzz-pack`.
 - Pictures of each part, the walk, the bridge and the fountain come from a window run under Xvfb with two players
   (not committed: they hold the game's pictures).

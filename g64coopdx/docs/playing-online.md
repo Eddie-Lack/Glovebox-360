@@ -1049,7 +1049,7 @@ The option **EACH PLAYER FINISHES** (0, the default; 1 is on) has each player fi
 - The medal ceremony shows after each finish, in the super-wayroom and in the credits, for the players there.
 - A player who joins late starts in Atlantis's part of the super-wayroom. Their time counts from the run's start too.
   A player who leaves and comes back keeps the levels they finished, and starts in the part of the first world they
-  haven't finished.
+  haven't finished. A new player who takes the number of a player who left gets what that player finished.
 - Players in one level share it, as in any game online. Where the game ends a level for everyone in it, such as
   Space's first boss and its last boss's scene, all of them move.
 

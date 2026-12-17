@@ -181,6 +181,14 @@ s32 G64NonStopExit(s32 type, s32 *level, s32 *world) {
             *level = HALL;
             *world = gameInfo.level == HALL ? arrival : w;
             return 1;
+        case GAME_WON_EXIT:
+            /* With EACH PLAYER FINISHES a finish may come from any world's part: every finished player goes to the
+               same outro. */
+            if (!Alone())
+                return 0;
+            *level = OUTRO;
+            *world = HUB;
+            return 1;
         default:
             return 0;
     }

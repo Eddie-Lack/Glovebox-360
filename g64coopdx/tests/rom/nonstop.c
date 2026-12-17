@@ -1106,6 +1106,43 @@ static void alone_fountain(Engine *e, void *boot) {
     stop(e, boot, rom, romSize);
 }
 
+/* The Next World pack with EACH PLAYER FINISHES: both players have every level but Space's boss. Player 1 goes to
+   Atlantis 1; player 0 plays Space's three boss levels through the game's own exits, and lands on the bridge. Only
+   player 0 may finish then: the host counted their exits. */
+static void alone_space(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const G64TestExit exits[] = {{CAVE, 40, 1, G64_NONSTOP_EXIT(1, 0)}, {CAVE, 60, 0, G64_NONSTOP_EXIT(6, 3)},
+                                 {SPACEBOSS1, 30, 0, SUB_LEVEL_EXIT},
+                                 {SPACEBOSS_TWEEN, 30, 0, SUB_LEVEL_EXIT},
+                                 {SPACEBOSS3, 30, 0, WORLD_EXIT}};
+    const uint32_t boss = (1u << (SPACEBOSS1 - 10)) | (1u << (SPACEBOSS_TWEEN - 10)) | (1u << (SPACEBOSS3 - 10));
+    char text[300];
+    int f, before;
+    float x = 0, y = 0, z = 0;
+    if (!start(e, boot, G64_PACK_NONSTOP_STRAIGHT, NULL, "", exits, 5))
+        return;
+    g64_ihost_set_option(host, G64_NONSTOP_ALONE_OPTION, 1);
+    g64_ihost_nonstop_levels(host, 0, G64_NONSTOP_NEEDED & ~boss);
+    g64_ihost_nonstop_levels(host, 1, G64_NONSTOP_NEEDED & ~boss);
+    run_one_to(0, SPACEBOSS1, 400);
+    before = (int)value_on(0, G64_NONSTOP_MAY_FINISH_KEY);
+    f = run_one_to(0, SPACEBOSS3, 600);
+    f = f < 0 ? -1 : run_one_to(0, CAVE, 600);
+    run(30);
+    if (in_game(0))
+        G64PlayerPosition(0, &x, &y, &z);
+    snprintf(text, sizeof text,
+             "with Next World, player 0 alone through Space's boss levels to the bridge (at %.0f %.0f %.0f, in %d "
+             "frames), player 1 in level %d; who may finish: %d before, %u after (player 0 alone)",
+             x, y, z, f, g64_iclient_level(player[1]), before, value_on(0, G64_NONSTOP_MAY_FINISH_KEY));
+    check(f >= 0 && x > -200 && x < 200 && z > 800 && g64_iclient_level(player[1]) == ATLANTIS1 && before == 0 &&
+              value_on(0, G64_NONSTOP_MAY_FINISH_KEY) == 1 && value_on(1, G64_NONSTOP_MAY_FINISH_KEY) == 1,
+          text);
+    clean("Non-stop (Next World) with EACH PLAYER FINISHES, Space's boss");
+    stop(e, boot, rom, romSize);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -1153,6 +1190,7 @@ int main(int argc, char **argv) {
         power_boss(e, boot);
         alone_apart(e, boot);
         alone_fountain(e, boot);
+        alone_space(e, boot);
     }
     printf("%s Non-stop plays the game in one run, the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(hall);
