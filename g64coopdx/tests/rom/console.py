@@ -7,13 +7,18 @@ right at frame PRESS.
 
 - The press: the trace of each update (--trace-updates) shows the frame at which the glove's speed first changes.
   The game reads the stick at the start of the update of frame PRESS, and its own logic gives the glove its speed in
-  the next update: the glove moves at PRESS + 1. The run is made with solo's console defaults and again with the
-  old behaviors (SHORT TAPS, the round STICK, BLEND FRAMES and the LONG SOUND DELAY). Both must give PRESS + 1, with
-  one update of dt 1 for each frame.
+  the next update. The headless game, which has no window loop, is the reference: the same stick in level 1 gives
+  the same offset there. The run is made with solo's console defaults and again with the old behaviors (SHORT TAPS,
+  the round STICK, BLEND FRAMES and the LONG SOUND DELAY). Both must give the headless game's offset, with one
+  update of dt 1 for each frame.
+- The picture: G64_TEST_DRAW_LOG counts the drawn frames that blend two game frames. With the console defaults
+  there are none. With BLEND FRAMES there are some.
 - The sound: one run plays MINUTES minutes of solo with SDL's dummy sound driver and G64_TEST_SOUND_LOG. The program
-  logs its underruns (the sound device asked for samples that were not there) and its delay. There must be none.
+  logs its underruns (the sound device found no sample ready), its refills (the device ran the sound player itself)
+  and its measured delay once a minute. There must be no underrun, and each delay must be under 150 ms.
 
-    tests/rom/console.py --rom ROM --exe weemitt/build/studio64/weemitt-studio [--minutes 10]
+    tests/rom/console.py --rom ROM --exe weemitt/build/studio64/weemitt-studio \
+        --headless weemitt/build/headless64/weemitt [--minutes 10]
 
 The runs keep their settings.ini and save file in a scratch folder, which the test deletes at the end.
 """
@@ -74,9 +79,8 @@ def run(args, work, name, settings, frames, env_extra=(), options=()):
     return log
 
 
-def press(args, work, name, settings):
-    """The first frame at which the glove's speed changes after the stick at PRESS."""
-    log = run(args, work, name, settings, PRESS + 60, options=("--trace", "--trace-updates"))
+def first_speed(name, log, press):
+    """The first frame from press - 1 on at which the glove has a speed across the ground."""
     lines = log.splitlines()
     first = None
     updates = {}
@@ -88,7 +92,7 @@ def press(args, work, name, settings):
         if m:
             updates[int(m.group(1))] = pending
             pending = []
-    for frame in range(PRESS - 5, PRESS + 10):
+    for frame in range(press - 5, press + 10):
         ups = updates.get(frame)
         if not ups:
             sys.exit("%s: no update in frame %d (did the glove reach the level?)" % (name, frame))
@@ -97,17 +101,38 @@ def press(args, work, name, settings):
         m = re.search(r"hand vel ([-\d.]+) [-\d.]+ ([-\d.]+) ", ups[0])
         if not m:
             sys.exit("%s: frame %d has no glove: %s" % (name, frame, ups[0]))
-        if frame >= PRESS - 1 and first is None and (float(m.group(1)) != 0.0 or float(m.group(2)) != 0.0):
+        if frame >= press - 1 and first is None and (float(m.group(1)) != 0.0 or float(m.group(2)) != 0.0):
             first = frame
     if first is None:
         sys.exit("%s: the glove never moved" % name)
-    return first
+    return first - press
+
+
+def press(args, work, name, settings):
+    """The glove's offset from the stick at PRESS, and the last count of whole and blended drawn frames."""
+    log = run(args, work, name, settings, PRESS + 60, env_extra={"G64_TEST_DRAW_LOG": "1"},
+              options=("--trace", "--trace-updates"))
+    draws = re.findall(r"draw test: (\d+) whole, (\d+) blended", log)
+    if not draws:
+        sys.exit("%s: no count of drawn frames" % name)
+    return first_speed(name, log, PRESS), int(draws[-1][0]), int(draws[-1][1])
+
+
+def headless(args, work):
+    """The offset in the headless game: level 1, the stick at frame 300."""
+    path = os.path.join(work, "headless.txt")
+    with open(path, "w") as f:
+        f.write("0:0:0:0\n300:%s\n330:%s\n" % (RIGHT, NONE))
+    out = subprocess.run([args.headless, "--rom", args.rom, "--headless", "320", "--level", "1", "--input", path,
+                          "--trace", "--trace-updates"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+    return first_speed("headless", out.stdout.decode("utf-8", "replace"), 300)
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
     p.add_argument("--exe", required=True)
+    p.add_argument("--headless", required=True, help="the headless game, the reference for the press")
     p.add_argument("--minutes", type=float, default=10.0)
     p.add_argument("--keep", action="store_true", help="keep the scratch folder")
     args = p.parse_args()
@@ -116,24 +141,36 @@ def main():
         return
     work = tempfile.mkdtemp(prefix="g64console-")
     try:
-        console = press(args, work, "console", "[solo]\n")
-        print("console defaults: the stick at frame %d, the glove's speed at frame %d" % (PRESS, console))
-        old = press(args, work, "old", "[solo]\nsolo_short_taps=1\nsolo_round_stick=1\nsolo_blend=1\n"
-                                        "solo_long_sound=1\n")
-        print("old behaviors: the stick at frame %d, the glove's speed at frame %d" % (PRESS, old))
-        if console != PRESS + 1 or old != PRESS + 1:
-            sys.exit("console: the glove must move at frame %d" % (PRESS + 1))
+        ref = headless(args, work)
+        print("headless game: the glove's speed %d frame(s) after the stick" % ref)
+        console, whole, blended = press(args, work, "console", "[solo]\n")
+        print("console defaults: the glove's speed %d frame(s) after the stick; drawn frames: %d whole, %d blended"
+              % (console, whole, blended))
+        old, owhole, oblended = press(args, work, "old", "[solo]\nsolo_short_taps=1\nsolo_round_stick=1\n"
+                                      "solo_blend=1\nsolo_long_sound=1\n")
+        print("old behaviors: the glove's speed %d frame(s) after the stick; drawn frames: %d whole, %d blended"
+              % (old, owhole, oblended))
+        if console != ref or old != ref:
+            sys.exit("console: the window must give the headless game's offset, %d" % ref)
+        if blended != 0 or whole == 0:
+            sys.exit("console: the console defaults blended drawn frames")
+        if oblended == 0:
+            sys.exit("console: BLEND FRAMES blended no drawn frame")
         if args.minutes > 0:
             frames = PRESS + int(args.minutes * 60 * FPS)
             log = run(args, work, "sound", "[solo]\n", frames, env_extra={"G64_TEST_SOUND_LOG": "1"})
+            delays = []
             for line in log.splitlines():
                 if line.startswith("sound test:"):
                     print(line)
-            m = re.search(r"sound: (\d+) underruns in (\d+) seconds", log)
+                    delays.append(int(re.search(r"delay (-?\d+) ms", line).group(1)))
+            m = re.search(r"sound: (\d+) underruns and (\d+) refills in (\d+) seconds", log)
             if not m:
                 sys.exit("console: the sound run logged no count of underruns\n" + log[-2000:])
-            under, seconds = int(m.group(1)), int(m.group(2))
-            print("sound: %d underruns in %d seconds" % (under, seconds))
+            under, refills, seconds = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            print("sound: %d underruns and %d refills in %d seconds" % (under, refills, seconds))
+            if not delays or max(delays) >= 150 or min(delays) < 0:
+                sys.exit("console: the sound's delay left 0 to 150 ms: %s" % delays)
             if seconds < args.minutes * 60 - 30:
                 sys.exit("console: the sound played %d seconds, not %d minutes" % (seconds, args.minutes))
             if under:

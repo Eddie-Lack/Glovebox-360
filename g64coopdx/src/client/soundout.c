@@ -18,12 +18,17 @@ void plog_printf(const char *fmt, ...);
 
 /* The device's buffer, in samples. */
 #define DEVICE_SAMPLES 256
-/* The samples the player keeps ready ahead of the device. The long delay is the online game's: with the device's
-   buffer, about 200 ms. It has been the same since the device's buffer was 1024 samples and the lead 3300. The short
-   delay is solo's (docs/console-faithful.md, G10): about 33 ms, two of the game's frames, and with the device's
-   buffer about 45 ms. The console's own delay is not known yet **[measure]**. */
+/* The samples the player keeps ready ahead of the device. The player makes them in whole frames of the sound
+   library: 1104 samples (50 ms), as the console's. Just after a frame the player is the lead ahead; just before the
+   next, a frame less. The long delay is the online game's: with the device's buffer, about 200 ms. It has been the
+   same since the device's buffer was 1024 samples and the lead 3300. The short delay is solo's
+   (docs/console-faithful.md, G10): one frame and the device's buffer, 62 ms. The sound then comes 12 to 62 ms after
+   the game asked for it, and the device's buffer adds 12 ms. The console's own delay is not known yet **[measure]**. */
 #define LEAD_LONG (3300 + 1024 - DEVICE_SAMPLES)
-#define LEAD_SHORT_MS 33
+#define LEAD_SHORT_MS 62
+/* The retraces of one of the library's frames, and a little more: a refill by the device's thread runs the player
+   this much past what it misses, and so makes at least one frame. */
+#define REFILL_RETRACES 3.05
 
 static void *lib;
 static Glover *game;
@@ -42,6 +47,8 @@ static int deviceSamples;       /* the device's own buffer, as it opened */
 /* The device's calls that found no sample ready after the player was run for them (an underrun), and the samples
    it took, both counted from the first sample the player gave. Under the device's lock. */
 static unsigned underruns;
+/* The device's calls that ran the player themselves: the game's thread had not kept the lead (a refill). */
+static unsigned refills;
 static Uint64 playedSince;
 static int playing;
 
@@ -104,7 +111,9 @@ static void SDLCALL callback(void *user, Uint8 *stream, int len) {
             got += n;
         }
         if (got < frames && playing) {
-            double r = (double)(frames - got) * 60.0 / rate + 0.05;
+            double r = (double)(frames - got) * 60.0 / rate + REFILL_RETRACES;
+            if (tries == 0)
+                refills++;
             if (f_advance(game, (float)r) == 0)
                 advanced += r;
         }
@@ -293,6 +302,7 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     taken = 0;
     advanced = 0;
     underruns = 0;
+    refills = 0;
     playedSince = 0;
     playing = 0;
     device = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
@@ -322,7 +332,7 @@ const char *soundout_problem(void) {
 
 void soundout_close(void) {
     if (device) {
-        plog_printf("g64coopdx: sound: %u underruns in %.0f seconds", underruns,
+        plog_printf("g64coopdx: sound: %u underruns and %u refills in %.0f seconds", underruns, refills,
                     rate > 0 ? (double)playedSince / rate : 0.0);
         SDL_CloseAudioDevice(device);
         device = 0;
@@ -355,8 +365,10 @@ void soundout_tick(void) {
     /* A test: G64_TEST_SOUND_LOG=1 logs the underruns once a minute of sound (tests/rom/console.py). */
     if (playedSince >= reported + (Uint64)rate * 60 && SDL_getenv("G64_TEST_SOUND_LOG")) {
         reported = playedSince;
-        plog_printf("sound test: %.0f seconds played, %u underruns, delay %d ms", (double)playedSince / rate,
-                    underruns, soundout_delay_ms());
+        /* The delay is measured: the samples made and not yet taken, and the device's buffer. */
+        plog_printf("sound test: %.0f seconds played, %u underruns, %u refills, delay %d ms",
+                    (double)playedSince / rate, underruns, refills,
+                    (int)((advanced * rate / 60.0 - (double)taken + deviceSamples) * 1000.0 / rate));
     }
     locked(0);
 }

@@ -116,14 +116,14 @@ which milestone 2 needs.
 
 Solo's input, picture and sound start as the console's. Each old behavior is a row of **SINGLEPLAYER, OPTIONS**
 (`R_CONSOLE_` in `weemitt/src/port/g64launcher.cpp`), kept in `settings.ini`. The one-player sessions and the online
-game keep the online game's behavior: they need it to stay exact, and they share the input path with it.
+game keep the online game's behavior.
 
 | Gap | Solo's default | The option, and its key | Where |
 | --- | --- | --- | --- |
 | G5 | A tap shorter than a frame is lost, as on the console | `SHORT TAPS` `YES`, `solo_short_taps` | `keepTaps` and `tapPending` in `weemitt/src/port/platform.c` |
 | G9 | The N64's octagon gate | `STICK` `ROUND`, `solo_round_stick` | `weemitt/src/port/stickgate.c`, `settings_stick` |
 | G8 | No blending: each drawn frame is the game's last frame, held by VSync | `BLEND FRAMES` `YES`, `solo_blend`; also `Blend frames` in the `Esc` menu's `Graphics` | `fixedRate` in `main` in `platform.c` |
-| G10 | About 50 ms of sound delay | `SOUND DELAY` `LONG`, `solo_long_sound` | `soundout_short` in `src/client/soundout.c` |
+| G10 | 25 to 75 ms of sound delay | `SOUND DELAY` `LONG`, `solo_long_sound` | `soundout_short` in `src/client/soundout.c` |
 | G11 | The game's own volume and pan | None: solo always has it | `soundtable_oneshot_mix`, `g64_sound_game_mix` |
 | G12 | Off | `CONSOLE PICTURE` `YES`, `console_picture` in `[image]`; also `Console picture` in `Graphics` | `gfx_render_console` in `weemitt/src/gfx/gfx_render.c` |
 
@@ -134,13 +134,19 @@ game keep the online game's behavior: they need it to stay exact, and they share
 - **The taps (G5).** Only the window's tap latch (`tapPending`) changes. The game reads its controller once per frame
   in both cases.
 - **The press (G8).** `tests/rom/console.py` (`make console`) moves the stick at frame N. The game reads it at the
-  start of frame N's update, and the glove has its speed in frame N+1's update. The old behaviors give the same frame:
-  blending changes only the picture. The picture of an update shows at the next drawn frame, as on the console, whose
-  graphics thread draws before the game thread runs. With blending on it was up to one frame later.
-- **The sound (G10).** The device's buffer is 256 samples (about 12 ms) in every game. In solo the reader keeps about
-  33 ms of sound ahead of the device. The device's callback asks the sound library for more when it runs short.
-  Online games keep about 200 ms in all. `G64_TEST_SOUND_LOG=1` logs the underruns and the delay once a minute.
-  `make console` plays 10 minutes of solo and needs 0 underruns.
+  start of frame N's update. The glove has its speed in frame N+1's update, and its place changes in frame N+2's.
+  The headless game, which has no window loop, gives the same frames: the window adds no frame. The old behaviors
+  give the same frames too. Blending changes only the picture: with the console defaults no drawn frame blends two
+  game frames (`G64_TEST_DRAW_LOG`), and with `BLEND FRAMES` they do. Each drawn frame then shows the latest game
+  frame, which the graphics step drew before the game step ran, as the console's threads do **[unverified]**. With
+  blending on, the picture was up to one frame later.
+- **The sound (G10).** The device's buffer is 256 samples (about 12 ms) in every game. The sound library makes sound
+  in frames of 1104 samples (50 ms), as the console's does. In solo the player keeps one frame and the device's
+  buffer ahead of the device (62 ms): a sound comes 12 to 62 ms after the game asked for it, and the device's buffer
+  adds 12 ms. When the game's thread falls behind, the device's thread runs the player for one more frame (a refill).
+  Online games keep about 200 ms in all. `G64_TEST_SOUND_LOG=1` logs the underruns, the refills and the measured
+  delay once a minute. `make console` plays 10 minutes of solo with SDL's dummy driver on Linux. It needs 0
+  underruns and every delay under 150 ms. A real device, and Windows, are **[measure]**.
 - **The game's own mix (G11).** `PlaySample`, `PlaySampleRadius` and `UpdateContinuousSample` in
   `weemitt/src/game/sound.c` give the sound table the volume and pan they worked out with the game's camera at the
   call. Solo plays those. The online game still mixes for each player's camera at each window frame. The game's logic
@@ -156,13 +162,16 @@ game keep the online game's behavior: they need it to stay exact, and they share
   `WASD` or `ARROWS`. An N64-style pad and the console picture keep the N64's pictures. Online, only view draws change.
 - **The file name.** On solo's name screen the keyboard types: letters, digits, `Backspace` and `Enter`
   (`G64SoloType` in `weemitt/src/game/g64solo.c`, `WaitNameScr` in `weemitt/src/game/frontend2.c`). The stick still
-  works. Typing is off while the studio records input.
+  works. `Backspace` on an empty name is B. Typing is off while the studio records input: the recording would not
+  hold the typed keys.
 
 Open, for the owner's console measurements:
 
 - The stick gate's values (80 and 70) **[measure]**.
-- The sound delay on the console, against about 50 ms here **[measure]**.
-- The press to picture time on the console, in frames, against one game frame here **[measure]**. VSync's hold was
+- The sound delay on the console, against 25 to 75 ms here **[measure]**.
+- The press to picture time on the console, in frames, against the frames here **[measure]**. VSync's hold was
   not checked under Xvfb, which has no VSync.
+- The device's buffer of 256 samples also applies online. It was tested with SDL's dummy driver only.
+- G11 has no test of its own. Solo's sound was heard only through the dummy driver.
 - The dither filter and the horizontal blend, against a capture **[measure]**.
 - The tips' glyphs for L, C-up and C-down are worked out from the font's order **[unverified]**.

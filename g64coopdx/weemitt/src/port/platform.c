@@ -1788,7 +1788,9 @@ static unsigned short tapPending;
    online game or one of Singleplayer's one-player sessions. keepTaps: tapPending reaches the game. The console
    reads the pad once per frame, and a tap between two reads is lost: in solo that is the default (solo_short_taps
    off). */
+#ifdef PORT_STUDIO
 static int soloConsole;
+#endif
 static int keepTaps = 1;
 
 /* ---- g64coopdx: the mouse (mouselook.h). The window holds the mouse while the game is played: the pointer is
@@ -5301,6 +5303,16 @@ menu_again:
 #endif
         gfx_draw_frame((const GfxTask *)tasks, (int)taskCount, w, h);
 #ifdef PORT_STUDIO
+        if (soloConsole && getenv("G64_TEST_DRAW_LOG")) {
+            /* A test (tests/rom/console.py): solo's drawn frames that blend two game frames, and the ones that show
+               one game frame whole. */
+            static long whole, blended;
+            *(gfx_interp_blending() ? &blended : &whole) += 1;
+            if ((whole + blended) % 300 == 0) {
+                printf("draw test: %ld whole, %ld blended\n", whole, blended);
+                fflush(stdout);
+            }
+        }
         gfx_set_back_faces(0);
         /* A headset's frame that began must end, also when nothing was sent to it. */
         g64_xr_frame_end(NULL);

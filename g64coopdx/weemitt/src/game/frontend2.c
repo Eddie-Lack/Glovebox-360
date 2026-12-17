@@ -507,12 +507,15 @@ s32 WaitNameScr(s32 *act, Screen *me) {
         debouncePadX = 7;
     }
     /* g64coopdx: a key typed in solo (G64NameTyped) takes the screen's own ways: a letter is A on that letter,
-       Backspace is Z, and Enter is A on OK, the last entry. Without one, nothing changes. */
+       Backspace is Z, and Enter is A on OK, the last entry. Backspace on an empty name is B: back to the file
+       select. Without one, nothing changes. */
     typedA = typedZ = 0;
     if (deltaTick) {
         s32 c = G64NameTyped();
         s32 j;
-        if (c == '\b') {
+        if (c == '\b' && strlen((char *)enteredName) == 0 && controllerActive) {
+            *act = 5;
+        } else if (c == '\b') {
             typedZ = 1;
         } else if (c == '\r') {
             currentLetter = strlen(letters) - 1;

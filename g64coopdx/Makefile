@@ -795,8 +795,9 @@ solosave: client
 # later, with the console defaults and with the old behaviors; then CONSOLE_MINUTES (10) minutes of solo without a
 # sound underrun. It runs in a window under Xvfb (needs the ROM and xvfb-run). Linux only.
 CONSOLE_MINUTES ?= 10
-console: client
-	python3 tests/rom/console.py --exe weemitt/build/studio64/weemitt-studio --minutes $(CONSOLE_MINUTES)
+console: client headless
+	python3 tests/rom/console.py --exe weemitt/build/studio64/weemitt-studio --headless weemitt/build/headless64/weemitt \
+	    --minutes $(CONSOLE_MINUTES)
 
 # The online program from its start screen, under Xvfb, through a lobby on this machine: the wait pages' lines, chat
 # typed in a game that the start screen started, a removed player, a host who leaves, a pack alone, the questions
