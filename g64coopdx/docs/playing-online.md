@@ -105,6 +105,7 @@ stays: the same players, the room code, the chat and the level pack.
 - The host lands on **HOSTING**. It has **COPY CODE**, **START NOW**, **CANCEL** and the next game's level (HOST
   GAME's **LEVEL** bar). **START NOW** starts a new game from power-on, as the first one did.
 - A joiner lands on **JOINING** and waits for the start. Leaving there leaves the party, as before the first game.
+  Its **PLAYERS** panel lists who is in the waiting room, the host first, as the host's **HOSTING** page does.
 - New players can join the waiting room while it has a free place.
 - The pack can't change in the waiting room. To play another pack, leave and host again.
 - A player who doesn't answer within 10 seconds loses their place.
@@ -1090,7 +1091,8 @@ closes it. If you give Y to an input under **Controls**, the key is that input's
 A new chat line also shows at the bottom left of the picture for a few seconds. Notices, such as a player who left,
 show there too. When another player goes to another level, a notice says where, such as "ALICE went to Atlantis 1",
 by the names that `g64pack levels` prints. When the host changes **Cheats for everyone**, a notice says so, such as
-"HOSTY: Cheats for everyone on".
+"HOSTY: Cheats for everyone on". When a player uses a cheat, every player's chat names the player and the cheat
+([Cheats](#cheats)).
 
 On a joiner, an hourglass shows in the picture's top left corner when the host has sent nothing for a second and a
 half. It goes when the host is heard again. After 10 seconds without the host the game ends.
@@ -1422,6 +1424,14 @@ rule (**WORLDS**) doesn't apply to it. A player in the Forge's edit mode stays w
 
 The pause menu's **Level select** makes the same request, for you alone ([Your pause menu](#your-pause-menu)). It
 follows the same rule: the host, or everyone while **Cheats for everyone** is on.
+
+Every cheat that the host takes shows in every player's chat as a notice, with the player who used it and the
+Cheats window's name in capitals, such as "* ALICE: INFINITE HEALTH". A box turned off adds OFF. A cheat for one
+player adds that player's name, and a cheat for everyone adds (EVERYONE), such as "* ALICE: REFILL HEALTH (BOB)".
+**Unlock all levels** is one notice. **Level**, **Go**, **To my level** and **To the hub** show as "GO TO" and the
+level's name. A change of the map scaler shows as "SCALE" and the three factors in hundredths, such as
+"* ALICE: SCALE 200/100/200". The pause menu's **Level select**, which sends only you, has no notice of its own: the
+notice that you went to another level says it. Nor has **Cheats for everyone**, which has its own notice.
 
 ## Map scaler
 

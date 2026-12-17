@@ -589,9 +589,30 @@ static int lastCount;
 int netplay_last_count(void) { return lastCount; }
 const char *netplay_last_name(int i) { return i >= 0 && i < lastCount ? lastNames[i] : ""; }
 
+static int rosterHost;
+int netplay_wait_roster_host(void) { return rosterHost; }
 int netplay_wait_roster(const char **names, int max) {
     static char kept[G64_SESSION_MAX_PLAYERS][G64_NAME_MAX + 1];
     int p, n = 0;
+    unsigned room = session && cstate == C_SESSION && !chost ? g64_session_room(session) : 0;
+    rosterHost = 0;
+    if (room) {
+        /* A joiner: the host's list of the room, by place. This player's own name is as this machine has it. */
+        int me = g64_session_me(session);
+        for (p = 0; p < g64_session_players(session) && p < G64_SESSION_MAX_PLAYERS && n < max; p++) {
+            const char *name = p == me && myName[0] ? myName : g64_session_name(session, p);
+            if (!((room >> p) & 1))
+                continue;
+            if (name && name[0])
+                snprintf(kept[n], sizeof kept[0], "%s", name);
+            else
+                snprintf(kept[n], sizeof kept[0], "PLAYER %u", (unsigned)(p + 1) % 100u);
+            names[n] = kept[n];
+            n++;
+        }
+        rosterHost = g64_session_players(session);
+        return n;
+    }
     if (!session || cstate != C_SESSION || !chost) {
         if (max > 0 && session) {
             /* A joiner with no name yet is "Player N" once the host has given it a place. */
@@ -615,8 +636,13 @@ int netplay_wait_roster(const char **names, int max) {
         names[n] = kept[n];
         n++;
     }
+    rosterHost = n > 0 ? cwanted : 0;
     return n;
 }
+
+/* The names of a cheat note's line (g64_cheat_note_text). */
+static const char *note_player(int p) { return netplay_display_name(p); }
+static const char *note_level(int level) { return g64_level_name(level); }
 
 /* Adds a line to the chat's list: a player's words with their name, or a notice (from < 0). */
 static void chat_add(int from, const char *text) {
@@ -5101,6 +5127,18 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             chat_add(-1, note);
         }
         openSeen = open;
+    }
+    {
+        /* The host's cheat notes: every player's chat says which player used which cheat, by the Cheats window's
+           names (cheats.h, g64_cheat_note_text). */
+        g64_cheat_note n;
+        while (iclient && g64_iclient_take_note(iclient, &n) == 0) {
+            char line[CHAT_TEXT];
+            if (g64_cheat_note_text(line, sizeof line, &n, note_player, netplay_cheat_name, note_level) == 0) {
+                chat_add(-1, line);
+                plog_printf("g64coopdx: cheat note: %s", line);
+            }
+        }
     }
     {
         /* For tests: G64_TEST_KICK=FRAME makes the host remove player 2 at that frame. */

@@ -21,6 +21,7 @@ It also shows the room code, with `Copy`. Anyone can invite a friend.
 - A new line shows at the bottom left of the picture for a few seconds
 - Notices show there too, such as a player who left, or "ALICE went to Atlantis 1"
 - The host turning `Cheats for everyone` on or off shows as a notice too
+- A cheat shows as a notice with who used it, such as "ALICE: INFINITE HEALTH". See _[Cheats and chat commands](Cheats-and-chat-commands.md)_
 - An hourglass in the top left corner means the host has gone quiet. It goes away when the host is back
 
 If you give `Y` to an input in `Controls`, the key is that input's

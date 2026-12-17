@@ -319,9 +319,12 @@ const char *netplay_display_name(int p);
    name. Empty before the first game. */
 int netplay_last_count(void);
 const char *netplay_last_name(int i);
-/* While a game waits for its players: the names of those who are in. A host knows every name, a joiner only its own.
-   Returns how many it put in names. */
+/* While a game waits for its players: the names of those who are in, the host first. A host knows every name; a
+   joiner has them from the host's room message (session.h), and only its own until the first one comes. Returns how
+   many it put in names. */
 int netplay_wait_roster(const char **names, int max);
+/* When the first name of netplay_wait_roster is the host's: the game's places. Otherwise 0. */
+int netplay_wait_roster_host(void);
 /* 1 when player p is in the game now. Places of the game that nobody has taken, and players who left, are not. */
 int netplay_player_present(int p);
 /* The host starts the game now, with the players who are in; others join the running game while it has places.

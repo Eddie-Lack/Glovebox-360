@@ -29,6 +29,18 @@ A cheat happens in the same frame for everyone. A box changes a moment after the
 
 Your pause menu's `Level select` sends you alone to a level, with the same rule: the host, or everyone while `Cheats for everyone` is on. See _[Controls](Controls.md)_
 
+### Everyone sees who used a cheat
+
+Each cheat shows in every player's chat, by the window's names:
+
+- `ALICE: INFINITE HEALTH`
+- `ALICE: INFINITE HEALTH OFF` when a box goes off
+- `ALICE: REFILL HEALTH (BOB)` for one player, `(EVERYONE)` for everyone
+- `ALICE: GO TO ATLANTIS 1` for `Go`, `To my level` and `To the hub`
+- `ALICE: SCALE 200/100/200` for the map scaler
+
+Your own `Level select` shows only as the notice of where you went
+
 ## Solo's Cheats window
 
 In solo (`CONTINUE`, `NEW GAME`) and in Archipelago: `Esc`, `Game`, `Cheats`

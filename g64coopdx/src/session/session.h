@@ -46,6 +46,11 @@
  *            TIMEOUT ms loses the place. The joiners keep their places, their keys and their names. A start or a
  *            game message with an older number is dropped. A start with a newer number during a game means the
  *            lobby message was lost: the joiner goes back to the waiting room, and the lobby message follows.
+ *   room     0x50, players (u8: the game's places), in (u16: a bit for each player in the waiting room; bit 0, the
+ *            host, is always set), and for each place a name (16 bytes, padded with zeros; zeros for a place that
+ *            is empty). Host to each player while it waits for the start, every second and at once when the list
+ *            changes. A player who is downloading the pack gets it too. The JOINING page lists these names. A joiner
+ *            takes it only while it waits; a start ends its use.
  * The level pack (src/client/pack.h). A joiner whose hello names another pack than the host's, or none, is
  * welcomed all the same when the host may send its pack, and isn't in the game until it has the pack:
  *   offer    0x49, the pack's id (16 bytes), the sizes of its manifest (u16), level file (u32), script (u32, 0
@@ -71,7 +76,8 @@
 
 #include "../net/udp.h"
 
-#define G64_PROTOCOL 25
+/* 26: the room message, and the cheat notices of the online game (src/client/cheats.h). */
+#define G64_PROTOCOL 26
 /* The game's levels (0 to 47), for the list of players. */
 #define G64_SESSION_LEVELS 48
 #define G64_DEFAULT_PORT 27064
@@ -246,6 +252,10 @@ void g64_session_start_colors(const g64_session *g, int p, uint32_t *glove, uint
 int g64_session_present(const g64_session *g, int p);
 /* On the host: a number that changes each time place p gets a new player. */
 uint32_t g64_session_epoch(const g64_session *g, int p);
+/* Before the start: a bit for each player in the waiting room, the host included. The host knows it; a joiner has
+ * it from the host's room message, and 0 until the first one comes. After the start, 0. g64_session_name gives the
+ * names of the room's players. */
+unsigned g64_session_room(const g64_session *g);
 /* Players who have joined so far, the host included (the host's count; a joiner knows only itself). */
 int g64_session_joined(const g64_session *g);
 /* 1 when place p holds one of the players g64_session_joined counts. A joiner knows only the host and itself. */

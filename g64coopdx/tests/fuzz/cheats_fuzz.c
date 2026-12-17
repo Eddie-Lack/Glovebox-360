@@ -3,6 +3,8 @@
  * game rely on, and must give the same bytes when written again. The input's first byte also plays a sender: only
  * the host may make a request while the host doesn't let everyone, and only the host may change that. The input also
  * drives the queue of a game's waiting cheat events against a model: at most two events of a player, oldest first.
+ * A cheat note that parses gives the same bytes when written again, and its chat line is printable text that ends
+ * within the buffer, whatever the names.
  *
  * Build and run: make fuzz-cheats (clang with -fsanitize=fuzzer). */
 #include <stddef.h>
@@ -12,7 +14,16 @@
 
 #include "../../src/client/cheats.h"
 
+/* Names of every length, from none to longer than a line. */
+static const char *long_name(int n) {
+    static char s[200];
+    memset(s, 'N', sizeof s - 1);
+    s[(n * 37) % (int)(sizeof s)] = 0;
+    return n % 5 == 0 ? NULL : s;
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
+    g64_cheat_note note;
     g64_cheat_msg m;
     g64_cheat_event e;
     uint8_t number;
@@ -78,6 +89,22 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         default:
             abort();
         }
+    }
+    if (g64_parse_cheat_note(data, size, &note) == 0) {
+        uint8_t again[G64_CHEAT_NOTE_SIZE];
+        char line[90], tiny[4];
+        size_t i;
+        if (note.player >= 16 || g64_write_cheat_note(again, &note) != size || memcmp(again, data, size) != 0)
+            abort();
+        if (g64_cheat_note_text(line, sizeof line, &note, long_name, long_name, long_name) != 0 &&
+            line[0] != 0)
+            abort();
+        for (i = 0; line[i]; i++)
+            if ((unsigned char)line[i] < 32 || (unsigned char)line[i] > 126 || i >= sizeof line - 1)
+                abort();
+        g64_cheat_note_text(tiny, sizeof tiny, &note, long_name, long_name, long_name);
+        if (strlen(tiny) >= sizeof tiny)
+            abort();
     }
     /* The queue of a game's waiting cheat events. Each input byte is a step: a player adds an event, or the oldest
        is taken out. A model holds what the queue must hold. */

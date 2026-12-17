@@ -5,7 +5,8 @@ Four rounds. In the first two a host and a joiner meet on the start screen:
 
 1. The host wants 3 players and starts when 2 are in (G64_LAUNCHER_START). The wait pages must show how the wait
    goes: the host's page the players who are in, the joiner's page that it waits for the host (G64_LAUNCHER_LOG
-   prints the notes). In the game, the joiner's Chat window gets the keyboard (G64_TEST_CHAT_FOCUS), the test types
+   prints the notes). The joiner's page lists the players who are in too, the host first, by the host's room
+   message. In the game, the joiner's Chat window gets the keyboard (G64_TEST_CHAT_FOCUS), the test types
    a line with xdotool, as a player would, and the host's log must have it: the start screen turned SDL's text input
    off, and the chat must turn it on again. The chat key (Y) must open a line that sends too. Then the host removes
    the joiner (G64_TEST_KICK): the joiner's log must say why, and its program must stay open with the reason in its
@@ -173,10 +174,13 @@ def round_one(args, work, display):
                     "the joiner's wait page says that it waits for the host")
         ok &= check(host.wait_for(r"start screen note: 2 OF 3 PLAYERS ARE IN", 30) is not None,
                     "the host's wait page counts the joiner")
-        ok &= check(host.wait_for(r"start screen players: [^,\n]+, PLAYER 2\n", 30) is not None,
-                    "the host's PLAYERS panel lists the joiner with no name as PLAYER 2")
-        ok &= check(joiner.wait_for(r"start screen players: PLAYER 2\n", 30) is not None,
-                    "the joiner with no name sees itself as PLAYER 2")
+        listed = host.wait_for(r"start screen players: ([^,\n]+), PLAYER 2\n", 30)
+        ok &= check(listed is not None, "the host's PLAYERS panel lists the joiner with no name as PLAYER 2")
+        # The JOINING page lists the room's players from the host's room message: the host first, then the joiner.
+        ok &= check(listed is not None and
+                    joiner.wait_for(r"start screen players: %s, PLAYER 2\n" % re.escape(listed.group(1)), 30)
+                    is not None,
+                    "the joiner's PLAYERS panel lists the host by name and itself as PLAYER 2")
         ok &= check(joiner.wait_for(r"the game starts|player 2 of", 60, "log") is not None, "the game starts")
         focused = joiner.wait_for(r"menu test: the chat's line has the keyboard", 60, "log")
         ok &= check(focused is not None, "the joiner's chat line gets the keyboard")

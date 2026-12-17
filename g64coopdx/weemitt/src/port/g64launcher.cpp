@@ -2217,14 +2217,16 @@ static int build_once(launcher *L, int adjust) {
             G64TitlePanelBig(room);
         }
         if (n > 0) {
-            char count[16];
+            char count[24];
             if (L->hosting)
                 snprintf(count, sizeof count, "PLAYERS %d/%d", n, L->wanted);
+            else if (netplay_wait_roster_host() > 0)
+                snprintf(count, sizeof count, "PLAYERS %d/%d", n, netplay_wait_roster_host());
             else
                 snprintf(count, sizeof count, "PLAYERS");
             G64TitlePanel(count);
             for (i = 0; i < n; i++)
-                G64TitlePanelRow(names[i], i == 0 && L->hosting ? "HOST" : "", 0);
+                G64TitlePanelRow(names[i], i == 0 && netplay_wait_roster_host() ? "HOST" : "", 0);
         }
     }
     {

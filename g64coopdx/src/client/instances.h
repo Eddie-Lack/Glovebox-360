@@ -199,6 +199,8 @@ int g64_iclient_forge_send(g64_iclient *c, const uint8_t *data, size_t len);
 int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b);
 /* 1 while a request waits for the host's acknowledgment. */
 int g64_iclient_cheat_busy(const g64_iclient *c);
+/* The host's cheat notes (cheats.h, cheatnote), oldest first: each one once. Returns 0, or -1 when none waits. */
+int g64_iclient_take_note(g64_iclient *c, g64_cheat_note *out);
 /* The map scaler (scale.h): asks the host for scale s (each axis clamped). A newer request replaces one that waits.
  * The request is sent until the host answers. g64_iclient_scale_result gives the host's answer once (G64_SCALE_DONE,
  * _SAME or _REFUSED), or -1 while there's none. */

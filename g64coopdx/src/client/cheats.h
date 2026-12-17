@@ -10,8 +10,19 @@
  *   cheat     0x08, number (u8, 1 to 255), op (u8), target (u8: a player, or 0xFF for everyone), a (u8), b (u8)
  *                                                                                      player to host
  *   cheatack  0x09, number (u8): the host has the request with that number             host to player
+ *   cheatnote 0x0C, number (u8), player (u8), op (u8), target (u8), a (u8), b (u8), x (u16), y (u16), z (u16)
+ *                                                                                      host to every player
  * A player sends a request again until its acknowledgment comes, and then the next one. The host takes a request
  * once: one whose number is the player's last is only acknowledged again.
+ *
+ * A cheat note tells every player which player used which cheat. Each machine writes the chat's line itself, with
+ * the names of the Cheats window (g64_cheat_note_text): no text crosses the network. The host sends each note
+ * G64_CHEAT_NOTE_SENDS times, a few frames apart, with a number that goes up by one for each note. A receiver drops
+ * a number it has had. The op is a request's op, with its target, a and b as the host took them, or
+ * G64_CHEAT_NOTE_SCALE for the map scaler (scale.h), with the scale of each axis in x, y and z. A level select's a
+ * is the level the host chose (the hub's newest stage for G64_CHEAT_HUB). There is no note for a player who sends
+ * only themselves to a level (the pause menu's Level select: the chat says where they went) or for Cheats for
+ * everyone (the chat says it already).
  *
  * A request's op, and its a and b:
  *   G64_CHEAT_SET         a cheat of the game's list (a, 0 to 25) on or off (b, 0 or 1). INFINITE LIVES, INFINITE
@@ -40,6 +51,7 @@
 
 #define G64_IMSG_CHEAT 0x08
 #define G64_IMSG_CHEATACK 0x09
+#define G64_IMSG_CHEATNOTE 0x0C
 #define G64_EVENT_CHEAT 0x06
 
 #define G64_CHEAT_STATE 1
@@ -48,6 +60,8 @@
 #define G64_CHEAT_HEALTH 4
 #define G64_CHEAT_CHECKPOINT 5
 #define G64_CHEAT_OPEN 6
+/* A cheat note's op for the map scaler. */
+#define G64_CHEAT_NOTE_SCALE 7
 
 /* The cheats of the game's list, and the ones that hold for the session (weemitt's g64cheats.h). */
 #define G64_CHEAT_COUNT 26
@@ -61,6 +75,11 @@
 #define G64_CHEAT_MSG_SIZE 6
 #define G64_CHEAT_ACK_SIZE 2
 #define G64_CHEAT_EVENT_SIZE 10
+#define G64_CHEAT_NOTE_SIZE 13
+#define G64_CHEAT_NOTE_SENDS 3
+/* The cheats of Unlock all levels: the Cheats window sends both, and the chat shows one note. */
+#define G64_CHEAT_PORTALS 24
+#define G64_CHEAT_LEVELS_OPEN 25
 
 typedef struct {
     uint8_t number, op, target, a, b;
@@ -72,6 +91,11 @@ typedef struct {
     uint32_t mask;
 } g64_cheat_event;
 
+typedef struct {
+    uint8_t number, player, op, target, a, b;
+    uint16_t x, y, z;
+} g64_cheat_note;
+
 /* Each parser returns 0, or -1 for a malformed message. A writer returns the bytes written. */
 int g64_parse_cheat(const uint8_t *d, size_t len, g64_cheat_msg *out);
 size_t g64_write_cheat(uint8_t *d, const g64_cheat_msg *m);
@@ -79,6 +103,15 @@ int g64_parse_cheat_ack(const uint8_t *d, size_t len, uint8_t *number);
 size_t g64_write_cheat_ack(uint8_t *d, uint8_t number);
 int g64_parse_cheat_event(const uint8_t *d, size_t len, g64_cheat_event *out);
 size_t g64_write_cheat_event(uint8_t *d, const g64_cheat_event *e);
+int g64_parse_cheat_note(const uint8_t *d, size_t len, g64_cheat_note *out);
+size_t g64_write_cheat_note(uint8_t *d, const g64_cheat_note *n);
+/* The chat's line for a note, such as "NAME: INFINITE HEALTH", in out (always ended with a 0 when size > 0). The
+   names come from the callbacks: a player's name, a cheat of the game's list by its number, and a level's name. A
+   callback may give NULL. Returns 0, or -1 when the note has no line (out is then ""). */
+typedef const char *(*g64_cheat_name_fn)(int n);
+int g64_cheat_note_text(char *out, size_t size, const g64_cheat_note *n, g64_cheat_name_fn player,
+                        g64_cheat_name_fn cheat, g64_cheat_name_fn level);
+
 /* 1 when player from may make the request: the host (player 0) always; another player while open is 1, except for
    G64_CHEAT_OPEN. */
 int g64_cheat_allowed(int from, int open, const g64_cheat_msg *m);

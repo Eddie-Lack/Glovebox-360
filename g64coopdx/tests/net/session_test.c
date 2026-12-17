@@ -186,6 +186,83 @@ static void test_welcomes(uint32_t *clock) {
     }
 }
 
+/* The waiting room's list: before the start each joiner learns who is in, with their names, from the host's room
+   message. A malformed room message changes nothing. */
+static void test_room(uint32_t start) {
+    uint32_t now = start, *clock = &now;
+    char err[128];
+    net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err), *s2 = net_open(0, err, sizeof err);
+    net_addr to;
+    g64_session *h, *a, *b;
+    int i, ma, mb;
+    memset(&to, 0, sizeof to);
+    to.family = 4, to.ip[0] = 127, to.ip[3] = 1, to.port = net_port(hs);
+    h = g64_session_host(hs, 4, ROM, 0, 3);
+    g64_session_set_build(h, BUILD);
+    g64_session_set_name(h, "Hosty");
+    a = g64_session_join(s1, &to, ROM, "Alpha");
+    g64_session_set_build(a, BUILD);
+    for (i = 0; i < 60; i++) {
+        *clock += 10;
+        g64_session_poll(a, *clock, NULL, NULL);
+        g64_session_poll(h, *clock, NULL, NULL);
+    }
+    ma = g64_session_me(a);
+    check(ma >= 1 && g64_session_room(a) == (1u | 1u << ma) && !strcmp(g64_session_name(a, 0), "Hosty") &&
+              !strcmp(g64_session_name(a, ma), "Alpha") && g64_session_room(h) == g64_session_room(a),
+          "a joiner who waits has the room's list from the host: the host and itself, by name");
+    b = g64_session_join(s2, &to, ROM, "Bravo\x7f");
+    g64_session_set_build(b, BUILD);
+    for (i = 0; i < 60; i++) {
+        *clock += 10;
+        g64_session_poll(a, *clock, NULL, NULL);
+        g64_session_poll(b, *clock, NULL, NULL);
+        g64_session_poll(h, *clock, NULL, NULL);
+    }
+    mb = g64_session_me(b);
+    check(mb >= 1 && mb != ma && g64_session_room(a) == (1u | 1u << ma | 1u << mb) &&
+              g64_session_room(b) == g64_session_room(a) && !strcmp(g64_session_name(a, mb), "Bravo?") &&
+              !strcmp(g64_session_name(b, ma), "Alpha"),
+          "a player who comes later shows in the others' lists, with a name of printable letters");
+    {
+        /* Malformed room messages: another number of places, a player outside them, no host, a short one. */
+        uint8_t bad[4 + 16 * 4] = {0x50, 4, 0x03, 0x00};
+        unsigned before = g64_session_room(a);
+        bad[1] = 5;
+        g64_session_test_inner(a, 0, bad, sizeof bad, *clock, NULL, NULL);
+        bad[1] = 4, bad[2] = 0x13;
+        g64_session_test_inner(a, 0, bad, sizeof bad, *clock, NULL, NULL);
+        bad[2] = 0x02;
+        g64_session_test_inner(a, 0, bad, sizeof bad, *clock, NULL, NULL);
+        bad[2] = 0x03;
+        g64_session_test_inner(a, 0, bad, sizeof bad - 1, *clock, NULL, NULL);
+        check(g64_session_room(a) == before, "a malformed room message changes nothing");
+    }
+    /* A player who leaves goes from the list. */
+    g64_session_bye(b);
+    for (i = 0; i < 30; i++) {
+        *clock += 10;
+        g64_session_poll(a, *clock, NULL, NULL);
+        g64_session_poll(h, *clock, NULL, NULL);
+    }
+    check(g64_session_room(a) == (1u | 1u << ma), "a player who leaves goes from the others' lists");
+    g64_session_begin(h);
+    for (i = 0; i < 60; i++) {
+        *clock += 10;
+        g64_session_poll(a, *clock, NULL, NULL);
+        g64_session_poll(h, *clock, NULL, NULL);
+    }
+    check(g64_session_poll(a, *clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_room(a) == 0 &&
+              g64_session_room(h) == 0,
+          "after the start there is no waiting room");
+    g64_session_free(h);
+    g64_session_free(a);
+    g64_session_free(b);
+    net_close(hs);
+    net_close(s1);
+    net_close(s2);
+}
+
 /* A bye: a player who leaves is gone at once on the host, and a host that leaves ends the game at once for its
    joiners, before the start and after it. The clock moves far less than the timeout. */
 static void test_bye(uint32_t *clock) {
@@ -625,8 +702,8 @@ static void test_pack(uint32_t *clock) {
     info.levSize = 20000;
     info.scriptSize = 660;
     info.modelsSize = 3000;
-    check(G64_PROTOCOL == 25 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(24, clock),
-          "the protocol is 25, and a hello of protocol 24 is refused");
+    check(G64_PROTOCOL == 26 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(25, clock),
+          "the protocol is 26, and a hello of protocol 25 is refused");
     {
         /* A joiner without the pack, and one with another pack, before the start. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err), *s2 = net_open(0, err, sizeof err);
@@ -1123,6 +1200,7 @@ int main(void) {
     test_refusals(hostAddr, &clock);
     test_welcomes(&clock);
     test_bye(&clock);
+    test_room(clock);
     test_join_later(clock);
     test_lobby(clock);
     test_no_socket(clock);

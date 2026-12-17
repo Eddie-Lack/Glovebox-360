@@ -85,6 +85,8 @@ The portal to the world the others are in stays open
 
 A room code has no I, O, 0 or 1. The `CODE` bar skips them.
 
+While you wait on `JOINING`, the `PLAYERS` panel lists who's in, the host first
+
 ### The list of open games
 
 Listed games show on `JOIN GAME`, below the code, by their host's title. Press one to join. No code needed.

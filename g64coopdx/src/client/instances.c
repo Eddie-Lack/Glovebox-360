@@ -428,6 +428,10 @@ typedef struct {
 #define CHUNKS_PER_TICK 8
 #define MOVE_RESEND 8
 
+/* The cheat notes that wait to be sent, and the host's frames between two sends of one note. */
+#define NOTE_QUEUE 16
+#define NOTE_GAP 6
+
 struct g64_ihost {
     Engine *e;
     uint32_t values[G64_SCRIPT_KEYS]; /* the session's values for scripts: 0 at the session's start */
@@ -443,6 +447,15 @@ struct g64_ihost {
     uint16_t scale[3];                  /* the session's scale (scale.h) */
     uint8_t scale_last[RB_MAX_PLAYERS]; /* the number of each player's last scale request, or 0 */
     uint8_t scale_answer[RB_MAX_PLAYERS]; /* the host's answer to it */
+    /* The cheat notes that go to every player (cheats.h, cheatnote): each with the sends it has left and the clock
+       of its next send. The number of the last note, and the last note made. */
+    g64_cheat_note notes[NOTE_QUEUE];
+    uint8_t note_sends[NOTE_QUEUE];
+    uint32_t note_at[NOTE_QUEUE];
+    int note_count;
+    uint8_t note_number;
+    g64_cheat_note note_last;
+    int note_have;
     uint32_t colors[16][2]; /* every player's colors now */
     uint32_t deadline;
     g64_isend_fn send;
@@ -1028,10 +1041,12 @@ void g64_ihost_free(g64_ihost *h) {
     free(h);
 }
 
+static void send_notes(g64_ihost *h);
 void g64_ihost_tick(g64_ihost *h) {
     int i, p;
     h->clock++;
     h->exit_count = 0;
+    send_notes(h);
     for (i = 0; i < G64_MAX_INSTANCES; i++)
         if (h->inst[i].used) {
             forgeDone = -1;
@@ -1242,6 +1257,67 @@ static void count_cheat(g64_ihost *h) {
         h->values[G64_SCRIPT_CHEATS_KEY]++;
 }
 
+/* A cheat note for every player (cheats.h). A note just like the last one is dropped: Unlock all levels sends two
+   cheats, and the chat shows one line. A full queue drops the oldest note. */
+static void add_note(g64_ihost *h, g64_cheat_note n) {
+    n.number = h->note_number;
+    if (h->note_have && n.player == h->note_last.player && n.op == G64_CHEAT_SET && h->note_last.op == G64_CHEAT_SET &&
+        n.a == G64_CHEAT_LEVELS_OPEN && h->note_last.a == G64_CHEAT_PORTALS && n.b == h->note_last.b &&
+        n.target == h->note_last.target)
+        return;
+    h->note_last = n;
+    h->note_have = 1;
+    h->note_number++;
+    if (h->note_count == NOTE_QUEUE) {
+        memmove(h->notes, h->notes + 1, sizeof h->notes[0] * (NOTE_QUEUE - 1));
+        memmove(h->note_sends, h->note_sends + 1, NOTE_QUEUE - 1);
+        memmove(h->note_at, h->note_at + 1, sizeof h->note_at[0] * (NOTE_QUEUE - 1));
+        h->note_count--;
+    }
+    h->notes[h->note_count] = n;
+    h->note_sends[h->note_count] = G64_CHEAT_NOTE_SENDS;
+    h->note_at[h->note_count] = h->clock;
+    h->note_count++;
+}
+
+/* The note of a cheat request the host took. A player who sends only themselves to a level (the pause menu's Level
+   select) and Cheats for everyone have none: the chat says those already. */
+static void note_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
+    g64_cheat_note n;
+    memset(&n, 0, sizeof n);
+    n.player = (uint8_t)from;
+    n.op = m->op;
+    n.target = m->target;
+    n.a = m->a;
+    n.b = m->b;
+    if (m->op == G64_CHEAT_OPEN || (m->op == G64_CHEAT_SEND && m->target == from))
+        return;
+    if (m->op == G64_CHEAT_SEND && m->a == G64_CHEAT_HUB)
+        n.a = (uint8_t)newest_hub(h);
+    add_note(h, n);
+}
+
+/* Sends the notes that are due to every player, the host's own too. */
+static void send_notes(g64_ihost *h) {
+    int i, p;
+    for (i = 0; i < h->note_count; i++) {
+        uint8_t d[G64_CHEAT_NOTE_SIZE];
+        if ((int32_t)(h->clock - h->note_at[i]) < 0)
+            continue;
+        g64_write_cheat_note(d, &h->notes[i]);
+        for (p = 0; p < h->players; p++)
+            h->send(h->user, p, d, sizeof d);
+        h->note_at[i] = h->clock + NOTE_GAP;
+        if (--h->note_sends[i] == 0) {
+            memmove(h->notes + i, h->notes + i + 1, sizeof h->notes[0] * (size_t)(h->note_count - i - 1));
+            memmove(h->note_sends + i, h->note_sends + i + 1, (size_t)(h->note_count - i - 1));
+            memmove(h->note_at + i, h->note_at + i + 1, sizeof h->note_at[0] * (size_t)(h->note_count - i - 1));
+            h->note_count--;
+            i--;
+        }
+    }
+}
+
 int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     int slot, p, i;
     unsigned players;
@@ -1400,8 +1476,11 @@ int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
            is acknowledged too, and does nothing. One that finds no room in a game's queue is not acknowledged: the
            player's program sends it again. */
         if (m.number != h->cheat_last[from]) {
-            if (g64_ihost_cheat(h, from, &m) == 1)
+            int r = g64_ihost_cheat(h, from, &m);
+            if (r == 1)
                 return 0;
+            if (r == 0)
+                note_cheat(h, from, &m);
             h->cheat_last[from] = m.number;
         }
         h->send(h->user, from, d, g64_write_cheat_ack(d, m.number));
@@ -1417,6 +1496,16 @@ int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
         if (m.number != h->scale_last[from]) {
             h->scale_answer[from] = (uint8_t)g64_ihost_scale(h, from, m.s);
             h->scale_last[from] = m.number;
+            /* A new scale: every player's chat says who chose it. */
+            if (h->scale_answer[from] == G64_SCALE_DONE) {
+                g64_cheat_note n;
+                memset(&n, 0, sizeof n);
+                n.player = (uint8_t)from;
+                n.op = G64_CHEAT_NOTE_SCALE;
+                n.target = G64_CHEAT_EVERYONE;
+                n.x = h->scale[0], n.y = h->scale[1], n.z = h->scale[2];
+                add_note(h, n);
+            }
         }
         h->send(h->user, from, d, g64_write_scale_ack(d, m.number, h->scale_answer[from]));
         return 0;
@@ -1535,7 +1624,21 @@ struct g64_iclient {
     int scale_waiting;
     uint32_t scale_wait;
     int scale_result;
+    /* The cheat notes that came and weren't taken yet (g64_iclient_take_note), and the numbers had: a bit for each.
+       A number's bit is cleared when the number 128 ahead of it comes. */
+    g64_cheat_note notes[8];
+    int note_count;
+    uint8_t note_seen[32];
 };
+
+int g64_iclient_take_note(g64_iclient *c, g64_cheat_note *out) {
+    if (!c || c->note_count == 0)
+        return -1;
+    *out = c->notes[0];
+    c->note_count--;
+    memmove(c->notes, c->notes + 1, sizeof c->notes[0] * (size_t)c->note_count);
+    return 0;
+}
 
 int g64_iclient_scale(g64_iclient *c, const uint16_t s[3]) {
     int k;
@@ -1761,6 +1864,23 @@ int g64_iclient_receive(g64_iclient *c, const uint8_t *data, size_t len) {
             memmove(c->cheat_queue, c->cheat_queue + 1, sizeof c->cheat_queue[0] * (size_t)c->cheat_count);
             c->cheat_wait = 0;
         }
+        return 0;
+    }
+    case G64_IMSG_CHEATNOTE: {
+        g64_cheat_note n;
+        uint8_t later;
+        if (g64_parse_cheat_note(data, len, &n) != 0)
+            return -1;
+        if (c->note_seen[n.number >> 3] & (1u << (n.number & 7)))
+            return 0;
+        c->note_seen[n.number >> 3] |= (uint8_t)(1u << (n.number & 7));
+        later = (uint8_t)(n.number + 128);
+        c->note_seen[later >> 3] &= (uint8_t)~(1u << (later & 7));
+        if (c->note_count == 8) {
+            memmove(c->notes, c->notes + 1, sizeof c->notes[0] * 7);
+            c->note_count--;
+        }
+        c->notes[c->note_count++] = n;
         return 0;
     }
     case G64_IMSG_SCALEACK: {

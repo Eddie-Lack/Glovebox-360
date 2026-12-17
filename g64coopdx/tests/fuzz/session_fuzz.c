@@ -6,7 +6,8 @@
  * started: the messages that count only in a running game (a joiner's profile) meet it. It is a level editor's host:
  * its start message holds the edit and canvas flags and a seed. A joiner never takes a flag that no build knows.
  * A fourth joiner is in a running game: the messages of a game and of the lobby (game numbers) meet it. The running
- * host goes back to the lobby and starts again now and then.
+ * host goes back to the lobby and starts again now and then. The waiting joiners meet the room message: their
+ * list of the room's players stays within the game's places, with printable names.
  *
  * Build and run: make fuzz (clang with -fsanitize=fuzzer). */
 #include <stddef.h>
@@ -158,6 +159,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         for (c = g64_session_name(run, 1); *c; c++)
             if (*c < 32 || *c > 126)
                 __builtin_trap();
+    }
+    /* A waiting joiner's room (the room message) holds only places of the game, with the host in it, and printable
+       names. */
+    for (i = 0; i < 2; i++) {
+        const g64_session *j = i ? load : join;
+        unsigned room = g64_session_room(j);
+        int p, places = g64_session_players(j);
+        const char *c;
+        if (room != 0 && (!(room & 1) || (places < 16 && (room >> places) != 0)))
+            __builtin_trap();
+        for (p = 0; p < places; p++)
+            for (c = g64_session_name(j, p); *c; c++)
+                if (*c < 32 || *c > 126)
+                    __builtin_trap();
     }
     /* Now and then the host removes a player, or someone says something. */
     if (size > 2 && data[1] == 0xEE)

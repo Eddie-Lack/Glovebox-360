@@ -1,6 +1,7 @@
 /* Cheats in the online game: the messages and the session events (cheats.h). */
 #include "cheats.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static void put16(uint8_t *p, uint32_t v) {
@@ -144,5 +145,135 @@ int g64_cheat_queue_pop(g64_cheat_queue *q, g64_cheat_event *out) {
     q->count--;
     memmove(q->e, q->e + 1, sizeof q->e[0] * (size_t)q->count);
     memmove(q->from, q->from + 1, sizeof q->from[0] * (size_t)q->count);
+    return 0;
+}
+
+/* The map scaler's limits (scale.h): every axis from 25 to 300 hundredths. */
+#define NOTE_SCALE_LO 25
+#define NOTE_SCALE_HI 300
+
+static int valid_note(const g64_cheat_note *n) {
+    if (n->player >= 16 || (n->target >= 16 && n->target != G64_CHEAT_EVERYONE))
+        return 0;
+    if (n->op != G64_CHEAT_NOTE_SCALE && (n->x || n->y || n->z))
+        return 0;
+    switch (n->op) {
+    case G64_CHEAT_SET:
+        return n->a < G64_CHEAT_COUNT && n->b <= 1;
+    case G64_CHEAT_SEND:
+        return n->a < G64_CHEAT_LEVELS && n->b == 0;
+    case G64_CHEAT_HEALTH:
+    case G64_CHEAT_CHECKPOINT:
+        return n->a == 0 && n->b == 0;
+    case G64_CHEAT_NOTE_SCALE:
+        return n->target == G64_CHEAT_EVERYONE && n->a == 0 && n->b == 0 && n->x >= NOTE_SCALE_LO &&
+               n->x <= NOTE_SCALE_HI && n->y >= NOTE_SCALE_LO && n->y <= NOTE_SCALE_HI && n->z >= NOTE_SCALE_LO &&
+               n->z <= NOTE_SCALE_HI;
+    default:
+        return 0;
+    }
+}
+
+int g64_parse_cheat_note(const uint8_t *d, size_t len, g64_cheat_note *out) {
+    g64_cheat_note n;
+    if (!d || len != G64_CHEAT_NOTE_SIZE || d[0] != G64_IMSG_CHEATNOTE)
+        return -1;
+    n.number = d[1];
+    n.player = d[2];
+    n.op = d[3];
+    n.target = d[4];
+    n.a = d[5];
+    n.b = d[6];
+    n.x = (uint16_t)get16(d + 7);
+    n.y = (uint16_t)get16(d + 9);
+    n.z = (uint16_t)get16(d + 11);
+    if (!valid_note(&n))
+        return -1;
+    *out = n;
+    return 0;
+}
+
+size_t g64_write_cheat_note(uint8_t *d, const g64_cheat_note *n) {
+    d[0] = G64_IMSG_CHEATNOTE;
+    d[1] = n->number;
+    d[2] = n->player;
+    d[3] = n->op;
+    d[4] = n->target;
+    d[5] = n->a;
+    d[6] = n->b;
+    put16(d + 7, n->x);
+    put16(d + 9, n->y);
+    put16(d + 11, n->z);
+    return G64_CHEAT_NOTE_SIZE;
+}
+
+/* A name from a callback, or "" for none. */
+static const char *name_of(g64_cheat_name_fn fn, int n) {
+    const char *s = fn ? fn(n) : NULL;
+    return s ? s : "";
+}
+
+/* Copies s into out in capitals. */
+static void upper_copy(char *out, size_t size, const char *s) {
+    size_t i;
+    for (i = 0; i + 1 < size && s[i]; i++)
+        out[i] = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 'a' + 'A') : s[i];
+    if (size > 0)
+        out[i] = 0;
+}
+
+int g64_cheat_note_text(char *out, size_t size, const g64_cheat_note *n, g64_cheat_name_fn player,
+                        g64_cheat_name_fn cheat, g64_cheat_name_fn level) {
+    char what[64], whom[40] = "";
+    const char *off = "";
+    int perPlayer = 0;
+    if (!out || size == 0)
+        return -1;
+    out[0] = 0;
+    if (!n || !valid_note(n))
+        return -1;
+    switch (n->op) {
+    case G64_CHEAT_SET:
+        /* The names of the Cheats window: its boxes at the top, then the game's list. */
+        if (n->a == 6)
+            snprintf(what, sizeof what, "INFINITE HEALTH");
+        else if (n->a == G64_CHEAT_PORTALS || n->a == G64_CHEAT_LEVELS_OPEN)
+            snprintf(what, sizeof what, "UNLOCK ALL LEVELS");
+        else
+            upper_copy(what, sizeof what, name_of(cheat, n->a));
+        /* ALL CHEATS OFF! and the camera turns act once. The others are boxes, on or off. */
+        if (n->a != G64_CHEAT_ALL_OFF && n->a != 11 && n->a != 12 && !n->b)
+            off = " OFF";
+        /* The spells and the camera turns are for the chosen player. */
+        perPlayer = (n->a >= 14 && n->a <= 20) || n->a == 11 || n->a == 12;
+        break;
+    case G64_CHEAT_HEALTH:
+        snprintf(what, sizeof what, "REFILL HEALTH");
+        perPlayer = 1;
+        break;
+    case G64_CHEAT_CHECKPOINT:
+        snprintf(what, sizeof what, "BACK TO CHECKPOINT");
+        perPlayer = 1;
+        break;
+    case G64_CHEAT_SEND: {
+        char lv[40];
+        upper_copy(lv, sizeof lv, name_of(level, n->a));
+        snprintf(what, sizeof what, "GO TO %s", lv[0] ? lv : "?");
+        perPlayer = 1;
+        break;
+    }
+    case G64_CHEAT_NOTE_SCALE:
+        snprintf(what, sizeof what, "SCALE %u/%u/%u", (unsigned)n->x, (unsigned)n->y, (unsigned)n->z);
+        break;
+    default:
+        return -1;
+    }
+    if (!what[0])
+        return -1;
+    if (perPlayer && n->target == G64_CHEAT_EVERYONE)
+        snprintf(whom, sizeof whom, " (EVERYONE)");
+    else if (perPlayer && n->target != n->player)
+        snprintf(whom, sizeof whom, " (%.32s)", name_of(player, n->target));
+    snprintf(out, size, "%.32s: %s%s%s", name_of(player, n->player), what, off, whom);
     return 0;
 }

@@ -11,6 +11,8 @@
  *   - a player who joins late runs the level's log with the cheats in it, and has the same;
  *   - the host lets everyone use the cheats: the other player's request now works, but not the switch itself;
  *   - the host sends one player, then everyone, to a level, and everyone to the hub: the right players move;
+ *   - every player's chat gets a note of each cheat the host took, with the player who used it, once each (Unlock
+ *     all levels is one note); a player who sends only themselves to a level gets none;
  *   - a host with cheats off (as Singleplayer's LEVEL SELECT once was): the host refuses every cheat, but still sends itself to a
  *     level (the pause menu's Level select), and refuses to send anyone else;
  *   - no machine is told of a desync, and every hash check of the host matches;
@@ -139,6 +141,41 @@ static void on_forge_ack(void *user, const g64_forge_ack *a) {
     g64_forge_client_ack(&forge1, a);
 }
 
+/* The cheat notes each player's chat got (cheats.h, cheatnote), one line after another. */
+static char noteText[PLAYERS][4096];
+static const char *note_player(int p) {
+    static char name[PLAYERS + 1][8];
+    snprintf(name[p & 3], sizeof name[0], "P%d", p);
+    return name[p & 3];
+}
+static const char *note_cheat(int n) { return n == 8 ? "Big ball" : n == 16 ? "Hercules" : "Cheat"; }
+static const char *note_level(int n) { return n == PIRATES1 ? "Pirates 1" : "Level"; }
+static void take_notes(void) {
+    int p;
+    for (p = 0; p < PLAYERS; p++) {
+        g64_cheat_note n;
+        while (player[p] && g64_iclient_take_note(player[p], &n) == 0) {
+            char line[120];
+            size_t have = strlen(noteText[p]);
+            if (g64_cheat_note_text(line, sizeof line, &n, note_player, note_cheat, note_level) == 0)
+                snprintf(noteText[p] + have, sizeof noteText[p] - have, "%s\n", line);
+        }
+    }
+}
+/* How many times a line is in player p's notes. */
+static int notes_of(int p, const char *line) {
+    char want[140];
+    const char *at = noteText[p];
+    int n = 0;
+    snprintf(want, sizeof want, "%s\n", line);
+    while ((at = strstr(at, want)) != NULL) {
+        if (at == noteText[p] || at[-1] == '\n')
+            n++;
+        at += strlen(want);
+    }
+    return n;
+}
+
 static void frame(void) {
     int p;
     deliver();
@@ -153,6 +190,7 @@ static void frame(void) {
             }
             g64_iclient_step(player[p], controller(p, g64_iclient_frame(player[p])));
         }
+    take_notes();
     now++;
 }
 
@@ -346,6 +384,11 @@ static void cheats(Engine *e, const void *boot) {
           "HERCULES for player 2 alone is on for player 2 alone, on both machines");
     ask(0, G64_CHEAT_SET, 1, 16, 0);
     check(same(3u) && !((on(0, 1) >> 16) & 1) && !((on(1, 1) >> 16) & 1), "and off again");
+    run(60);
+    check(notes_of(0, "P0: HERCULES (P1)") == 1 && notes_of(1, "P0: HERCULES (P1)") == 1 &&
+              notes_of(1, "P0: HERCULES OFF (P1)") == 1,
+          "every player's chat names the player, the cheat and the player it is for");
+    memset(noteText, 0, sizeof noteText);
 
     /* The cheats of the session. */
     ask(0, G64_CHEAT_SET, -1, 3, 1);
@@ -365,6 +408,16 @@ static void cheats(Engine *e, const void *boot) {
     ask(0, G64_CHEAT_CHECKPOINT, -1, 0, 0);
     ask(0, G64_CHEAT_CHECKPOINT, 1, 0, 0);
     clean(2, "after the session's cheats, full health and the way back to the checkpoint");
+    run(60);
+    /* Every player's chat says who used which cheat, once each: Unlock all levels is one line. */
+    {
+        int p, ok = 1;
+        for (p = 0; p < 2; p++)
+            ok &= notes_of(p, "P0: INFINITE HEALTH") == 1 && notes_of(p, "P0: UNLOCK ALL LEVELS") == 1 &&
+                  notes_of(p, "P0: BIG BALL") == 1 && notes_of(p, "P0: REFILL HEALTH (EVERYONE)") == 1 &&
+                  notes_of(p, "P0: REFILL HEALTH (P1)") == 1 && notes_of(p, "P0: BACK TO CHECKPOINT (P1)") == 1;
+        check(ok, "every player's chat names the player and the cheat, once each");
+    }
 
     /* A player who joins late runs the level's log, with every cheat in it. */
     join(e, boot, 2, 3u, ATLANTIS1);
@@ -383,6 +436,10 @@ static void cheats(Engine *e, const void *boot) {
     check(same(7u) && !((on(0, 0) >> 8) & 1) && !((on(2, 0) >> 8) & 1), "now another player's request works");
     ask(1, G64_CHEAT_OPEN, -1, 0, 0);
     check(g64_ihost_cheats_open(host) == 1, "but the switch stays the host's");
+    run(60);
+    check(notes_of(2, "P1: BIG BALL OFF") == 1 && notes_of(0, "P1: BIG BALL OFF") == 1 &&
+              strstr(noteText[0], "Cheats for everyone") == NULL,
+          "another player's cheat is named in every chat, the late joiner's too");
 
     /* Level select. */
     ask(0, G64_CHEAT_SEND, 1, PIRATES1, 0);
@@ -398,6 +455,10 @@ static void cheats(Engine *e, const void *boot) {
     check(g64_ihost_level_of(host, 0) == PIRATES1 && g64_ihost_level_of(host, 1) == PIRATES1 &&
               g64_ihost_level_of(host, 2) == PIRATES1 && g64_ihost_instances(host) == 1,
           "level select for everyone brings everyone to the level");
+    run(60);
+    check(notes_of(1, "P0: GO TO PIRATES 1 (P1)") == 1 && notes_of(1, "P0: GO TO PIRATES 1 (EVERYONE)") == 1 &&
+              strstr(noteText[1], "P2: GO TO") == NULL,
+          "a level select for others is named in the chat; a player who sends only themselves is not");
     run(200);
     ask(0, G64_CHEAT_SEND, -1, G64_CHEAT_HUB, 0);
     check(g64_ihost_level_of(host, 0) == HUB8 && g64_ihost_level_of(host, 1) == HUB8 &&

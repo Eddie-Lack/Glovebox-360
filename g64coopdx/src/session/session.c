@@ -12,6 +12,10 @@
 enum { MSG_HELLO = 0x40, MSG_WELCOME, MSG_REFUSE, MSG_START, MSG_PING, MSG_GAME, MSG_CHAT, MSG_KICK };
 /* The level pack's messages (session.h). 0x48 is the sealed datagram's own type. */
 enum { MSG_PACK_OFFER = 0x49, MSG_PACK_WANT, MSG_PACK_PIECE, MSG_PACK_READY, MSG_BYE, MSG_PROFILE, MSG_LOBBY };
+/* The waiting room's list of players (session.h, room). */
+enum { MSG_ROOM = 0x50 };
+/* The room message's bytes before the names: the type, the number of places and a bit for each player who is in. */
+#define ROOM_HEAD 4
 /* A bye goes out this many times at once: it's the last message, and nothing repeats it later. */
 #define BYE_SENDS 3
 /* The offer: the type, the id, the four sizes (u16, u32, u32, u32), then the name. */
@@ -93,6 +97,9 @@ typedef struct {
     int packOver;    /* the peer asked for more than PACK_TIMES the pack: the place is freed */
     int packAsked; /* the peer has asked for a piece or said it's ready, so it has the offer */
     uint32_t lastStart; /* when the host last sent this peer the start or the list of players */
+    /* On the host while it waits: when it last sent this peer the waiting room's list, and the list's signature
+       then. A changed list goes at once. */
+    uint32_t roomSent, roomSig;
     /* On the host: when a removed player's program was last told, at most every RESEND ms. */
     uint32_t kickTold;
     int started;    /* the peer has sent a game message, so it has the start */
@@ -153,6 +160,9 @@ struct g64_session {
     size_t helloLen;
     /* The players who were in at the start, a bit each, and on a joiner the players who are in now. */
     unsigned startMembers, present;
+    /* On a joiner while it waits: a bit for each player in the waiting room, from the host's room message. 0 until
+       one has come. The names are in names. */
+    unsigned room;
     /* On the host: every player's colors at the start. A player who was in at the start builds the first game with
        these, also when their start message comes after another player has taken a place. */
     uint32_t startColors[G64_SESSION_MAX_PLAYERS][2];
@@ -354,6 +364,43 @@ static void send_start(g64_session *g, int p) {
         e[8 + NAME_MAX] = g->levels[q];
     }
     send_sealed(g, &g->peers[p], m, START_HEAD + START_EACH * (size_t)g->players);
+}
+
+/* On the host while it waits: a bit for each player in the waiting room, the host included. */
+static unsigned host_room(const g64_session *g) {
+    unsigned bits = 0;
+    int p;
+    for (p = 0; p < g->players; p++)
+        bits |= (unsigned)g64_session_member(g, p) << p;
+    return bits;
+}
+
+/* The waiting room's list as one number: it changes when a player comes, goes or changes their name. */
+static uint32_t room_sig(const g64_session *g) {
+    uint32_t h = 2166136261u ^ host_room(g);
+    int p;
+    const char *c;
+    for (p = 0; p < g->players; p++)
+        for (c = p == 0 ? g->name : g->peers[p].name; *c; c++)
+            h = (h ^ (uint8_t)*c) * 16777619u + (uint32_t)p;
+    return h;
+}
+
+/* The waiting room's list to player p: who is in, with their names. */
+static void send_room(g64_session *g, int p) {
+    uint8_t m[ROOM_HEAD + NAME_MAX * G64_SESSION_MAX_PLAYERS];
+    unsigned bits = host_room(g);
+    int q;
+    memset(m, 0, sizeof m);
+    m[0] = MSG_ROOM;
+    m[1] = (uint8_t)g->players;
+    m[2] = (uint8_t)bits, m[3] = (uint8_t)(bits >> 8);
+    for (q = 0; q < g->players; q++) {
+        const char *name = q == 0 ? g->name : g->peers[q].name;
+        if ((bits >> q) & 1)
+            memcpy(m + ROOM_HEAD + NAME_MAX * q, name, strlen(name) < NAME_MAX ? strlen(name) : NAME_MAX);
+    }
+    send_sealed(g, &g->peers[p], m, ROOM_HEAD + NAME_MAX * (size_t)g->players);
 }
 
 /* A chat line reaches this machine: once per line. */
@@ -672,6 +719,7 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
                 g->state = G64_SESSION_WAITING;
                 g->startMembers = 0;
                 g->present = 0;
+                g->room = 0;
             }
             if (g->state == G64_SESSION_WAITING && d[1] == g->game)
                 send_sealed(g, &g->peers[0], d, 2);
@@ -726,6 +774,24 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
                 g->seed = get32(d + 9);
                 g->state = G64_SESSION_STARTED;
             }
+        }
+        break;
+    case MSG_ROOM:
+        /* The waiting room's list of players, while this machine waits for the start. The host is always in it. A
+           player's name is printable ASCII. */
+        if (g->state == G64_SESSION_WAITING && g->me >= 1 && n == ROOM_HEAD + NAME_MAX * g->players &&
+            d[1] == g->players) {
+            unsigned all = g->players >= 16 ? 0xFFFFu : (1u << g->players) - 1u;
+            unsigned bits = (unsigned)d[2] | (unsigned)d[3] << 8;
+            int q;
+            if ((bits & ~all) != 0 || !(bits & 1))
+                break;
+            for (q = 0; q < g->players; q++)
+                if ((bits >> q) & 1)
+                    clean_text(g->names[q], sizeof g->names[q], d + ROOM_HEAD + NAME_MAX * q, NAME_MAX);
+                else
+                    g->names[q][0] = 0;
+            g->room = bits;
         }
         break;
     case MSG_GAME:
@@ -958,6 +1024,21 @@ g64_session_state g64_session_poll(g64_session *g, uint32_t now, g64_game_fn on_
         }
         if (g->state == G64_SESSION_WAITING && joined == g->players && !g->hold)
             g64_session_begin(g);
+        /* While the host waits, each player whose sealed message has opened gets the list of who is in the room:
+           every ROSTER_EVERY ms, and at once when it changes. A player who is downloading the pack gets it too. */
+        if (g->state == G64_SESSION_WAITING) {
+            uint32_t sig = room_sig(g);
+            for (p = 1; p < g->players; p++) {
+                peer *q = &g->peers[p];
+                if (!q->used || q->gone || q->kicked || !q->proven || q->lobbyWait)
+                    continue;
+                if (q->roomSent == 0 || q->roomSig != sig || now - q->roomSent >= ROSTER_EVERY) {
+                    q->roomSent = now ? now : 1;
+                    q->roomSig = sig;
+                    send_room(g, p);
+                }
+            }
+        }
         /* The start goes to each player whose sealed message has opened, every RESEND ms until they answer with a
            game message. After that the same message is the list of players, sent every ROSTER_EVERY ms. */
         for (p = 1; p < g->players && g->state == G64_SESSION_STARTED; p++) {
@@ -1115,6 +1196,7 @@ int g64_session_lobby(g64_session *g) {
         q->started = 0;
         q->late = 0;
         q->lastStart = 0;
+        q->roomSent = 0;
         /* A player who is still downloading the pack wasn't in the game: nothing changes for them. */
         if (q->proven && !q->needPack && !q->kicked) {
             q->lobbyWait = 1;
@@ -1363,6 +1445,12 @@ int g64_session_member(const g64_session *g, int p) {
     /* After the start a player counts once a sealed message from them has opened: a hello alone may be anyone's. */
     return q->used && !q->kicked && !q->gone && !q->needPack && !q->lobbyWait &&
            (g->state != G64_SESSION_STARTED || q->proven);
+}
+
+unsigned g64_session_room(const g64_session *g) {
+    if (g->state != G64_SESSION_WAITING)
+        return 0;
+    return g->host ? host_room(g) : g->room;
 }
 
 int g64_session_joined(const g64_session *g) {
