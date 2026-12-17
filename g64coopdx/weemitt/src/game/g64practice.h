@@ -4,6 +4,10 @@
 #ifndef G64PRACTICE_H
 #define G64PRACTICE_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* The random number rule. The game's numbers come from one seed (maths.c, Random), which each level start sets to
    0x6151F (SeedRandom).
      G64_RNG_NORMAL  the game's own numbers.
@@ -68,14 +72,51 @@ typedef struct G64Inspect {
 } G64Inspect;
 void G64PracticeInspect(G64Inspect *out);
 
-/* What the trainers read each frame (G64PracticeTrainer): the controller the game read, the glove's action and its
-   ground, whether the glove holds the ball or stands on it, and the ball's speed across the ground. */
+/* The trainers: two drills that read the game after each frame's update (G64PracticeTrainerStep) and change
+   nothing in it. A frame is one update of the game, as on the console.
+   L mash: L pressed again and again while the glove holds the ball or stands on it. A press is on time when it comes
+     2 frames after the one before. A run of 3 or more presses ends 12 frames after its last press.
+   MBZ-L: B pressed while the glove holds the ball or bounces it, or A while it holds it, starts an attempt (its
+     frame 0). The aim (the throw's aim or the slap's windup) comes, Z cancels it, and L belongs on the frame after
+     the first frame with Z down from the aim. The attempt ends 6 frames after L, or 40 frames after its start. */
+#define G64_MASH_GAP 2
+#define G64_MASH_END 12
+#define G64_MASH_MIN 3
+#define G64_MBZ_AFTER 6
+#define G64_MBZ_LONGEST 40
 typedef struct {
-    unsigned buttons;
-    int action, onGround, holds, onBall;
-    float ballSpeed, gloveSpeed, gloveY, gloveVelY;
-    int framesRun;
-} G64Trainer;
-void G64PracticeTrainer(G64Trainer *out);
+    int presses, onTime; /* in this run; the first press has no gap */
+    int gap;             /* frames between the last two presses */
+    float speed, peak;   /* the ball's speed across the ground now, and the run's highest */
+} G64MashRun;
+typedef struct {
+    int start;      /* 'A' or 'B' */
+    int aim, z, l;  /* frames of the attempt, -1 when they didn't come */
+    float before;   /* the ball's speed at the aim */
+    float peak;     /* the ball's highest speed from L to G64_MBZ_AFTER frames after it; 0 without L */
+} G64MbzTry;
+typedef struct G64TrainerView {
+    int mashing;      /* 1 while an L mash run is under way */
+    G64MashRun mash;  /* the run under way */
+    int mashRuns;     /* finished runs of 3 or more presses */
+    G64MashRun mashLast;
+    int mbzOn;        /* 1 while an MBZ-L attempt is under way */
+    int mbzFrame;
+    G64MbzTry mbz;
+    int mbzTries;     /* finished attempts */
+    G64MbzTry mbzLast;
+} G64TrainerView;
+/* After each update's game logic (weemitt/src/port/frame.c). */
+void G64PracticeTrainerStep(void);
+void G64PracticeTrainers(G64TrainerView *out);
+/* The L press's place against its target: 0 on time, less than 0 early, more than 0 late. 100 when the attempt had
+   no aim, 101 no Z, 102 no L. */
+int G64MbzVerdict(const G64MbzTry *t);
+/* An L mash run's grade: 2 for 90 percent of its gaps on time or more, 1 for 70, else 0. */
+int G64MashGrade(const G64MashRun *r);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

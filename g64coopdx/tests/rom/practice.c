@@ -126,6 +126,20 @@ static void frame(void) {
     now++;
 }
 
+/* One frame with the controller's buttons and stick. */
+static void frame_in(unsigned buttons, int x, int y) {
+    rb_input in;
+    memset(&in, 0, sizeof in);
+    in.present = 1;
+    in.buttons = (uint16_t)buttons;
+    in.x = (int8_t)x;
+    in.y = (int8_t)y;
+    deliver();
+    g64_ihost_tick(host);
+    g64_iclient_step(player, in);
+    now++;
+}
+
 static void run(int frames) {
     while (frames-- > 0)
         frame();
@@ -538,6 +552,97 @@ static void finishes(Engine *e, const void *boot) {
     stop();
 }
 
+enum { PAD_B = 0x4000, PAD_Z = 0x2000, PAD_L = 0x0020 };
+
+static G64TrainerView read_trainers(void) {
+    G64TrainerView v;
+    rb_engine_game_enter(g64_iclient_game(player));
+    G64PracticeTrainers(&v);
+    return v;
+}
+
+/* An L mash of presses every gap frames, with the stick held forward, from Atlantis 2's start (the glove holds the
+   ball). Returns the run that the trainer saw. */
+static G64MashRun mash(Engine *e, const void *boot, int gap, int presses, int *runs) {
+    G64TrainerView v;
+    int k;
+    start(e, boot, ATLANTIS2, 1);
+    settle();
+    run(60);
+    for (k = 0; k < gap * presses; k++)
+        frame_in(k % gap == 0 ? PAD_L : 0, 0, 80);
+    run(G64_MASH_END + 4);
+    v = read_trainers();
+    *runs = v.mashRuns;
+    run(200);
+    clean("the L mash");
+    stop();
+    return v.mashLast;
+}
+
+/* An MBZ-L from Atlantis 2's start: a walk with the ball, B held until the aim, Z on the frame after the aim's first
+   frame, and L late frames after its target (a late below 0: no L). Returns the attempt that the trainer saw. */
+static G64MbzTry mbz(Engine *e, const void *boot, int late, int *tries) {
+    G64TrainerView v;
+    int k, zAt = -1, lAt = -1;
+    start(e, boot, ATLANTIS2, 1);
+    settle();
+    run(60);
+    for (k = 0; k < 60; k++)
+        frame_in(0, 0, 80);
+    frame_in(PAD_B, 0, 80);
+    /* Each choice reads the trainer after the frame before: the next frame is mbzFrame + 1. */
+    for (k = 0; k < G64_MBZ_LONGEST + 10; k++) {
+        unsigned b = 0;
+        v = read_trainers();
+        if (v.mbzOn && v.mbz.aim < 0)
+            b |= PAD_B;
+        if (v.mbzOn && v.mbz.aim >= 0 && zAt < 0)
+            zAt = v.mbzFrame + 1;
+        if (zAt >= 0 && v.mbzFrame + 1 == zAt)
+            b |= PAD_Z;
+        if (v.mbzOn && v.mbz.z >= 0 && lAt < 0 && late >= 0)
+            lAt = v.mbz.z + 1 + late;
+        if (lAt >= 0 && v.mbzOn && v.mbzFrame + 1 == lAt)
+            b |= PAD_L;
+        frame_in(b, 0, 80);
+    }
+    v = read_trainers();
+    *tries = v.mbzTries;
+    clean("the MBZ-L");
+    stop();
+    return v.mbzLast;
+}
+
+static void trainers(Engine *e, const void *boot) {
+    G64MashRun good, slow;
+    G64MbzTry t[4];
+    int runs, tries[4], k, verdicts = 1;
+    char text[200];
+    good = mash(e, boot, 2, 15, &runs);
+    snprintf(text, sizeof text, "L mash every 2 frames: one run of %d presses, %d on time, grade %d, peak %.2f",
+             good.presses, good.onTime, G64MashGrade(&good), good.peak);
+    check(runs == 1 && good.presses == 15 && good.onTime == 14 && G64MashGrade(&good) == 2 && good.peak > 10.0f, text);
+    slow = mash(e, boot, 4, 8, &runs);
+    snprintf(text, sizeof text, "L mash every 4 frames: %d presses, %d on time, grade %d, a lower peak (%.2f)",
+             slow.presses, slow.onTime, G64MashGrade(&slow), slow.peak);
+    check(runs == 1 && slow.presses == 8 && slow.onTime == 0 && G64MashGrade(&slow) == 0 && slow.peak < good.peak,
+          text);
+    for (k = 0; k < 4; k++)
+        t[k] = mbz(e, boot, k - 1, &tries[k]);
+    for (k = 0; k < 4; k++) {
+        printf("     MBZ-L with L %s: start %c, aim %d, Z %d, L %d, verdict %d, speed %.2f to %.2f\n",
+               k == 0 ? "never" : k == 1 ? "on time" : k == 2 ? "1 late" : "2 late", t[k].start, t[k].aim, t[k].z,
+               t[k].l, G64MbzVerdict(&t[k]), t[k].before, t[k].peak);
+        verdicts &= tries[k] == 1 && t[k].start == 'B' && t[k].aim >= 0 && t[k].z == t[k].aim + 1;
+    }
+    check(verdicts && G64MbzVerdict(&t[0]) == 102 && G64MbzVerdict(&t[1]) == 0 && G64MbzVerdict(&t[2]) == 1 &&
+              G64MbzVerdict(&t[3]) == 2,
+          "MBZ-L: each attempt is seen once, with its aim, its Z and L against its target");
+    check(t[1].peak > t[1].before + 3.0f && t[1].peak > t[2].peak && t[1].peak > t[3].peak,
+          "MBZ-L: L on time gives the fastest ball");
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -574,6 +679,7 @@ int main(int argc, char **argv) {
     advance(e, boot);
     rng(e, boot);
     finishes(e, boot);
+    trainers(e, boot);
     rb_engine_slots_clear();
     printf("%s practice's tools keep the game the same on the player's machine and the host's\n", failed ? "FAIL" : "ok  ");
     free(boot);

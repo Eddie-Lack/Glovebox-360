@@ -2670,6 +2670,11 @@ static void ghost_save(const g64_ghost *g) {
     free(d);
 }
 
+/* The trainers (G64PracticeTrainers): whether they show, what the view's game had, and the counts of finished runs
+   and attempts that were logged. */
+static int trainersOn, trainerHave, trainerRuns, trainerTries;
+static G64TrainerView trainerNow;
+
 static void practice_second_start(void) {
     int i;
     for (i = 0; i < TRIES; i++) {
@@ -2689,6 +2694,9 @@ static void practice_second_start(void) {
     lastLevel = -1;
     lastFrames = lastBest = lastModified = 0;
     inspectHave = 0;
+    trainerHave = 0;
+    trainerRuns = trainerTries = 0;
+    trainersOn = getenv("G64_TEST_TRAINERS") != NULL;
     bests_load();
 }
 
@@ -2805,6 +2813,25 @@ static void practice_view(void) {
         G64PracticeInspect(&inspectNow);
         inspectHave = 1;
     }
+    G64PracticeTrainers(&trainerNow);
+    trainerHave = 1;
+    /* A new instance starts its counts again. */
+    if (trainerNow.mashRuns < trainerRuns)
+        trainerRuns = 0;
+    if (trainerNow.mbzTries < trainerTries)
+        trainerTries = 0;
+    if (trainerNow.mashRuns != trainerRuns) {
+        trainerRuns = trainerNow.mashRuns;
+        if (getenv("G64_TEST_PRACTICE_LOG"))
+            plog_printf("practice: L mash of %d presses, %d on time, peak %.2f", trainerNow.mashLast.presses,
+                        trainerNow.mashLast.onTime, trainerNow.mashLast.peak);
+    }
+    if (trainerNow.mbzTries != trainerTries) {
+        trainerTries = trainerNow.mbzTries;
+        if (getenv("G64_TEST_PRACTICE_LOG"))
+            plog_printf("practice: MBZ-L %c, verdict %d, %.2f to %.2f", trainerNow.mbzLast.start,
+                        G64MbzVerdict(&trainerNow.mbzLast), trainerNow.mbzLast.before, trainerNow.mbzLast.peak);
+    }
 }
 
 /* The host's level ends, after its tick. */
@@ -2844,6 +2871,17 @@ void netplay_practice_rng(int action) {
     practice_log(what);
 }
 int netplay_practice_rng_mode(void) { return netplay_practice() ? practiceInfo.rngMode : 0; }
+int netplay_practice_trainers_on(void) { return trainersOn; }
+void netplay_practice_set_trainers(int on) {
+    trainersOn = on != 0;
+    practice_log(trainersOn ? "trainers on" : "trainers off");
+}
+int netplay_practice_trainers(G64TrainerView *out) {
+    if (!netplay_practice() || !trainersOn || !trainerHave)
+        return 0;
+    *out = trainerNow;
+    return 1;
+}
 int netplay_practice_ghost_on(void) { return ghostOn; }
 void netplay_practice_set_ghost(int on) {
     ghostOn = on != 0;

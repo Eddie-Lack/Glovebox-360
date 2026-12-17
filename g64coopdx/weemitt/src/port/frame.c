@@ -141,6 +141,7 @@ extern u8 gamePaused;
 extern u8 pauseMode;
 extern s32 autoPlayback;
 void G64PracticeFrame(void);
+void G64PracticeTrainerStep(void);
 extern PTR32(u16) recordKeys;
 extern PTR32(u16) rkp;
 extern s16 nextKeyFrame;
@@ -465,6 +466,8 @@ static s32 game_update(f32 dt, PortFrameTask *tasks, s32 max) {
        game logic runs. With a device this does nothing. */
     musAudioAdvance(dt * (f32)port_game_retraces());
     GameStep();
+    /* g64coopdx: practice's trainers read the frame the logic left (g64practice.c). They change nothing. */
+    G64PracticeTrainerStep();
     if (port_post_update_hook != NULL) {
         port_post_update_hook();
     }

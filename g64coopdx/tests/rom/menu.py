@@ -32,7 +32,8 @@
    PRACTICE's quick keys and pause menu list (practice). Practice's second pass (practice), in three runs in one
    settings folder: a stall shows on the lag counter, the level's end is a new best with its times and ghost files,
    the next run shows the ghost on the screen with the same game hash, an equal time is no best, Inspect shows the
-   actors, and a run with a save and a load ends modified, with practice-times.txt as it was.
+   actors, and a run with a save and a load ends modified, with practice-times.txt as it was. The trainers' panel
+   shows in that run (G64_TEST_TRAINERS).
 6. A start that fails (G64_TEST_NO_START) goes back to the menu with the reason, and the next start plays.
 7. MODS: a pack's page with its facts. CHECK passes on the sample pack and fails on a pack whose level file is
    broken, and the result shows on the pack's row. DELETE is gray on the sample pack. DELETE asks, then removes a
@@ -967,10 +968,13 @@ def practice_tools(args, work, display, shots):
         if n.endswith(".log"):
             os.remove(os.path.join(folder, n))
     before = open(times).read() if os.path.exists(times) else ""
-    three = Program(args, work, "tools", display, dict(env, G64_TEST_EXITS="10:600:0:1"), [])
+    three = Program(args, work, "tools", display, dict(env, G64_TEST_EXITS="10:600:0:1", G64_TEST_TRAINERS="1"), [])
     xenv = dict(os.environ, DISPLAY=display)
     try:
         ok &= check(three.wait_for(r"practice: a new try of level 10", 150, "log") is not None, "a third try")
+        ok &= check(three.wait_for(r"practice: the trainers show L MASH - \| MBZ-L -", 30, "log") is not None,
+                    "the trainers' panel shows")
+        snap(shots, three.proc.pid, display, "practice-trainers", 0)
         time.sleep(1)
         wid = window_of(three.proc.pid, display)
         if wid:

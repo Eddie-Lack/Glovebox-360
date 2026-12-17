@@ -84,7 +84,7 @@ stays off until the player turns it on. Opening the window changes nothing.
 | 7 | Draws and lag | G17, then G16, behind a "console frame pacing" setting with its own baseline. Moving a baseline needs the owner | The first 60 frames of each level match the strip log | |
 | 8 | PRACTICE, first pass | The menu entry. Warp, reset, savestates, HUD, frame advance, slow motion. The one-player tools move here | A new `tests/rom/practice.c` (`make practice`) | Done |
 | 9 | STUDIO entry | The studio's windows for STUDIO only: state files, routes, the Input window | weemitt's studio self-test from the entry | Done |
-| 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | Under way: the lag counter, best times, the ghost, the random number tools and Inspect are done |
+| 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | Under way: all but the save editor are done |
 
 Milestones 1 to 4 need no console. Milestones 5 to 7 wait for the owner's captures. Milestones 8 and 9 can run
 alongside them.
@@ -341,6 +341,13 @@ Open, for the owner's console measurements:
 - **Inspect.** The Esc menu's window reads the view's game once per window frame (`G64PracticeInspect`): the glove,
   the ball, the camera, the random numbers, and the 8 nearest actors from a bounded walk of the actor list.
 - **The HUD.** New lines: `LAG`, `RNG`, `BEST`, `LAST` and `MODIFIED`.
+- **Trainers.** Two drills for ball tricks, L mash and MBZ-L. Their design follows the practice ROM's trainers of the
+  same names. They read the game after each update's logic (`G64PracticeTrainerStep`, called after `GameStep` in
+  `weemitt/src/port/frame.c`) and write only their own state, which is in the game's data: a load and a rollback take
+  it back with the frame. The game never reads it, and it is not in the hash. `make regress` stays at 0 differences.
+  The window draws the result top right when the Esc menu's `Trainers` is on (`draw_practice_trainers`). The test
+  plays both drills from Atlantis 2's start, where the glove holds the ball: an L mash every 2 frames is `GOOD` and
+  reaches 15.25, one every 4 frames is `SLOPPY`. An MBZ-L with L on time reaches 10.33, and one frame late 8.91.
 - **The end of a session.** `game_end` puts the random number rule back to Normal. Solo and STUDIO use the same
   game data next.
 - **Tests.** `make practice` (`tests/rom/practice.c`) adds the random number tools with a load, a reset and a warp,

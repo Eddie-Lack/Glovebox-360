@@ -5,6 +5,7 @@ PORT_C_BEGIN
 #include "actor.h"
 #include "ball.h"
 #include "hand.h"
+#include "controller.h"
 #include "camera.h"
 #include "game.h"
 #include "maths.h"
@@ -14,6 +15,10 @@ PORT_C_BEGIN
 #include "g64practice.h"
 
 extern u32 rseed;
+extern u8 ActiveController;
+extern u8 gamePaused;
+extern s32 controlMethod;
+s32 GameBeingPlayed(void);
 extern u32 g64RandomCalls;
 s32 G64FramesRun(void);
 
@@ -166,17 +171,127 @@ void G64PracticeInspect(G64Inspect *out) {
     out->actors = n;
 }
 
-void G64PracticeTrainer(G64Trainer *out) {
-    memclear(out, sizeof(*out));
-    out->action = hand.state != NULL ? hand.state->mode : -1;
-    out->onGround = hand.obj != NULL ? hand.obj->onGround : 0;
-    out->holds = hand.state != NULL && ball.link == &hand && hand_holds(hand.state->mode);
-    out->onBall = out->action == HAND_BALLWALK;
-    out->ballSpeed = sqrtf(ball.vel.x * ball.vel.x + ball.vel.z * ball.vel.z);
-    out->gloveSpeed = sqrtf(hand.vel.x * hand.vel.x + hand.vel.z * hand.vel.z);
-    out->gloveY = hand.pos.y;
-    out->gloveVelY = hand.vel.y;
-    out->framesRun = G64FramesRun();
+/* The trainers' state: in the game's data with the rule, so a load and a rollback take it back with the frame. The
+   game never reads it. */
+static G64TrainerView trainer;
+
+static float ball_speed(void) {
+    return sqrtf(ball.vel.x * ball.vel.x + ball.vel.z * ball.vel.z);
+}
+
+int G64MbzVerdict(const G64MbzTry *t) {
+    if (t->aim < 0) {
+        return 100;
+    }
+    if (t->z < 0) {
+        return 101;
+    }
+    if (t->l < 0) {
+        return 102;
+    }
+    return t->l - (t->z + 1);
+}
+
+int G64MashGrade(const G64MashRun *r) {
+    int gaps = r->presses - 1;
+    if (gaps <= 0) {
+        return 0;
+    }
+    return r->onTime * 10 >= gaps * 9 ? 2 : r->onTime * 10 >= gaps * 7 ? 1 : 0;
+}
+
+static void mash_step(int mode, int pressL, float speed) {
+    G64MashRun *r = &trainer.mash;
+    int onIt = mode == HAND_JOINED || mode == HAND_BALLWALK;
+    if (trainer.mashing) {
+        r->gap++;
+    }
+    if (pressL && onIt) {
+        if (trainer.mashing) {
+            r->onTime += r->gap == G64_MASH_GAP;
+        } else {
+            memclear(r, sizeof(*r));
+            trainer.mashing = 1;
+        }
+        r->presses++;
+        r->gap = 0;
+    }
+    if (!trainer.mashing) {
+        return;
+    }
+    r->speed = speed;
+    if (speed > r->peak) {
+        r->peak = speed;
+    }
+    /* The run ends after a pause, or when the glove no longer holds the ball or stands on it. */
+    if (r->gap >= G64_MASH_END || !onIt) {
+        if (r->presses >= G64_MASH_MIN) {
+            trainer.mashLast = *r;
+            trainer.mashRuns++;
+        }
+        trainer.mashing = 0;
+    }
+}
+
+static void mbz_step(int mode, const Pad *p, float speed) {
+    G64MbzTry *t = &trainer.mbz;
+    if (!trainer.mbzOn) {
+        int b = p->pressed[BUTTON_B] && (mode == HAND_JOINED || mode == HAND_BOUNCE);
+        int a = p->pressed[BUTTON_A] && mode == HAND_JOINED;
+        if (!a && !b) {
+            return;
+        }
+        /* The press acts in this frame: the glove's action may already be the aim. */
+        trainer.mbzOn = 1;
+        trainer.mbzFrame = 0;
+        t->start = b ? 'B' : 'A';
+        t->aim = t->z = t->l = -1;
+        t->before = t->peak = 0.0f;
+    } else {
+        trainer.mbzFrame++;
+    }
+    {
+        int f = trainer.mbzFrame;
+        if (t->aim < 0 && (mode == HAND_THROWAIM || mode == HAND_PREWHACK)) {
+            t->aim = f;
+            t->before = speed;
+        }
+        if (t->aim >= 0 && t->z < 0 && p->button[BUTTON_Z]) {
+            t->z = f;
+        }
+        if (t->l < 0 && p->pressed[BUTTON_SHOULDER_LEFT]) {
+            t->l = f;
+        }
+        if (t->l >= 0 && speed > t->peak) {
+            t->peak = speed;
+        }
+        if ((t->l >= 0 && f >= t->l + G64_MBZ_AFTER) || f >= G64_MBZ_LONGEST) {
+            trainer.mbzLast = *t;
+            trainer.mbzTries++;
+            trainer.mbzOn = 0;
+        }
+    }
+}
+
+void G64PracticeTrainerStep(void) {
+    const Pad *p = &pad[ActiveController];
+    int mode;
+    float speed;
+    /* Only while the player plays a level: anything else ends what is under way. */
+    if (gameInfo.mode != 4 || !GameBeingPlayed() || gamePaused || hand.state == NULL ||
+        controlMethod != CONTROL_HAND) {
+        trainer.mashing = 0;
+        trainer.mbzOn = 0;
+        return;
+    }
+    mode = hand.state->mode;
+    speed = ball_speed();
+    mash_step(mode, p->pressed[BUTTON_SHOULDER_LEFT], speed);
+    mbz_step(mode, p, speed);
+}
+
+void G64PracticeTrainers(G64TrainerView *out) {
+    *out = trainer;
 }
 
 PORT_C_END

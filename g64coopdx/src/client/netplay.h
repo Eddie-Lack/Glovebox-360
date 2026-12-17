@@ -414,6 +414,12 @@ int netplay_practice_ghost(float pos[3]);
 int netplay_practice_ghost_on(void);
 void netplay_practice_set_ghost(int on);
 struct G64Inspect;
+/* Practice's trainers (weemitt/src/game/g64practice.h): on or off for this machine, and what the view's game has.
+   netplay_practice_trainers returns 0 while they are off. */
+int netplay_practice_trainers_on(void);
+void netplay_practice_set_trainers(int on);
+struct G64TrainerView;
+int netplay_practice_trainers(struct G64TrainerView *out);
 int netplay_practice_inspect(struct G64Inspect *out);
 void netplay_practice_inspect_off(void);
 /* The pause menu's Practice: its row's number in the menu, or -1 outside the one-player sessions. */

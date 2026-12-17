@@ -2668,6 +2668,9 @@ static void practice_menu() {
         ImGui::EndMenu();
     }
     ImGui::MenuItem("Inspect", NULL, &win.inspect);
+    if (ImGui::MenuItem("Trainers", NULL, netplay_practice_trainers_on() != 0)) {
+        netplay_practice_set_trainers(!netplay_practice_trainers_on());
+    }
 }
 
 /* Practice's Inspect (milestone 10): the glove, the ball, the camera, the random numbers and the actors nearest the
@@ -2866,6 +2869,73 @@ static void draw_practice_hud() {
     for (int i = 0; i < n; i++) {
         ImVec2 at = ImVec2(px * 0.6f, top + (float)i * px * 1.1f);
         list->AddText(font, px, at, IM_COL32(255, 255, 255, 255), lines[i]);
+    }
+}
+
+/* Practice's trainers (milestone 10): the L mash and the MBZ-L, top right, below the game's counters. Labels and
+   numbers only. A line under way shows its count; a finished one, its result. */
+static void draw_practice_trainers() {
+    G64TrainerView v;
+    ImDrawList *list = ImGui::GetBackgroundDrawList();
+    ImFont *font = ImGui::GetFont();
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    float px = size.y / 1080.0f * 30.0f;
+    char lines[2][96];
+    if (!netplay_practice_trainers(&v)) {
+        return;
+    }
+    px = px < 14.0f ? 14.0f : px;
+    {
+        static const char *const grades[] = {"SLOPPY", "OK", "GOOD"};
+        const G64MashRun *r = v.mashing ? &v.mash : &v.mashLast;
+        if (!v.mashing && v.mashRuns == 0) {
+            snprintf(lines[0], sizeof lines[0], "L MASH -");
+        } else {
+            snprintf(lines[0], sizeof lines[0], "L MASH %d  %d  %.1f%s%s", r->presses, r->onTime,
+                     v.mashing ? r->speed : r->peak, v.mashing ? "" : "  ", v.mashing ? "" : grades[G64MashGrade(r)]);
+        }
+    }
+    {
+        const G64MbzTry *t = &v.mbzLast;
+        char verdict[24];
+        int d = G64MbzVerdict(t);
+        if (d == 100) {
+            snprintf(verdict, sizeof verdict, "NO AIM");
+        } else if (d == 101) {
+            snprintf(verdict, sizeof verdict, "NO Z");
+        } else if (d == 102) {
+            snprintf(verdict, sizeof verdict, "NO L");
+        } else if (d == 0) {
+            snprintf(verdict, sizeof verdict, "ON TIME");
+        } else {
+            snprintf(verdict, sizeof verdict, "%s %d", d < 0 ? "EARLY" : "LATE", d < 0 ? -d : d);
+        }
+        if (v.mbzOn) {
+            snprintf(lines[1], sizeof lines[1], "MBZ-L %c  %d", v.mbz.start, v.mbzFrame);
+        } else if (v.mbzTries == 0) {
+            snprintf(lines[1], sizeof lines[1], "MBZ-L -");
+        } else {
+            snprintf(lines[1], sizeof lines[1], "MBZ-L %c  %.1f  %.1f  %s", t->start, t->before, t->peak, verdict);
+        }
+    }
+    {
+        static bool told;
+        if (!told && getenv("G64_TEST_PRACTICE_LOG")) {
+            told = true;
+            plog_printf("practice: the trainers show %s | %s", lines[0], lines[1]);
+        }
+    }
+    float top = size.y * 0.2f, wide = 0.0f;
+    for (int i = 0; i < 2; i++) {
+        float w = font->CalcTextSizeA(px, FLT_MAX, 0.0f, lines[i]).x;
+        wide = w > wide ? w : wide;
+    }
+    float left = size.x - px * 0.9f - wide;
+    list->AddRectFilled(ImVec2(left - px * 0.3f, top - px * 0.3f),
+                        ImVec2(size.x - px * 0.3f, top + 2.0f * px * 1.1f + px * 0.2f), IM_COL32(0, 0, 0, 150),
+                        px * 0.2f);
+    for (int i = 0; i < 2; i++) {
+        list->AddText(font, px, ImVec2(left, top + (float)i * px * 1.1f), IM_COL32(255, 255, 255, 255), lines[i]);
     }
 }
 
@@ -4656,6 +4726,8 @@ void menu_draw(SDL_Window *window) {
     bool tags = menu_online() && netplay_name_tags() && !netplay_failed() && !netplay_pause_shown();
     bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed();
     bool practiceHud = menu_online() && netplay_practice() && netplay_practice_hud();
+    bool practiceTrainers = menu_online() && netplay_practice() && netplay_practice_trainers_on() &&
+                            !netplay_pause_shown();
     float ghostAt[3];
     bool practiceGhost = menu_online() && netplay_practice() && !netplay_pause_shown() && netplay_practice_ghost(ghostAt);
     int flash = menu_online() ? netplay_flash() : 0;
@@ -4678,7 +4750,7 @@ void menu_draw(SDL_Window *window) {
     }
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
         && !studio_paused() && !tags && !ballTexts && !forge && !notice && !apNotice && flash == 0
-        && !pauseStyled && !practiceHud && !practiceGhost) {
+        && !pauseStyled && !practiceHud && !practiceGhost && !practiceTrainers) {
         return;
     }
 #else
@@ -4712,6 +4784,9 @@ void menu_draw(SDL_Window *window) {
     }
     if (practiceHud) {
         draw_practice_hud();
+    }
+    if (practiceTrainers) {
+        draw_practice_trainers();
     }
     if (flash > 0) {
         /* Non-stop's flash over a move between instances, over the whole picture. */

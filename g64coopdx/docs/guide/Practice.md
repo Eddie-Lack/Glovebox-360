@@ -86,6 +86,7 @@ Below them:
 | `Ghost` | Shows or hides your best run's glove |
 | `Random numbers` | `Normal`, `Hold`, `Level start` or `One call` |
 | `Inspect` | Opens the Inspect window |
+| `Trainers` | Shows or hides the trainers, top right |
 
 ## The HUD
 
@@ -168,6 +169,36 @@ The `Inspect` window shows the game as the last frame left it
 | `Camera` | Its place, what it looks at, its angle |
 | `Random numbers` | The value, the calls since the level started, the choice and its kept value |
 | `Actors` | How many, and the 8 nearest the glove: their type, mode, hits, place and distance |
+
+## Trainers
+
+Two drills for tricks with the ball. They only watch: they change nothing in the game
+
+| Trick | What it is |
+| --- | --- |
+| L mash | L again and again while Glover holds the ball or stands on it. He switches between the two, and the ball rolls faster than when he walks on it |
+| MBZ-L | While Glover holds or bounces the ball: B (the slap's windup), cancelled with Z, then L on the next frame. The ball's speed goes from 7 to about 10.3 |
+
+A frame here is one frame of the game, 60 a second
+
+### L MASH
+
+`L MASH` then the presses, how many were on time, the ball's speed and a grade
+
+- A press is on time 2 frames after the one before
+- A run starts with an L while Glover holds the ball or stands on it
+- It ends 12 frames after its last press, or when he lets go. It counts from 3 presses
+- During a run: the ball's speed now. After it: the run's top speed, then `GOOD` (90% of the gaps on time), `OK` (70%) or `SLOPPY`
+
+### MBZ-L
+
+`MBZ-L` then `B` or `A`, the ball's speed at the aim, its top speed after L, and where L fell
+
+- B while Glover holds or bounces the ball starts it. So does A while he holds it
+- L belongs on the frame after the first frame with Z down, once the aim shows
+- `ON TIME`, `EARLY` or `LATE` and the frames, or `NO AIM`, `NO Z`, `NO L`
+- During an attempt: its frames so far
+- It ends 6 frames after L, or 40 frames after its start
 
 ---
 
