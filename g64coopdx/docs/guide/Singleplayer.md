@@ -6,8 +6,8 @@ _Back to the [guide](README.md)_
 
 | Bar | What it does |
 | --- | --- |
-| `CONTINUE` | Goes on at once with the file you played last. Its name is on the bar. Gray until you've played a file |
-| `NEW GAME` | The game at its file select. The glove is on the first empty file |
+| `CONTINUE` | Goes on with the file you played last, once you're at the file select. Its name is on the bar. Gray until you've played a file |
+| `NEW GAME` | The game from its start. At the file select, the glove is on the first empty file |
 | `LEVEL SELECT` | Pick a file, then a level |
 | `CHEATS` | The same as `LEVEL SELECT`, with the `Cheats` window open |
 | `LOAD PACK` | Pick a pack and play it alone, in its level |
@@ -18,12 +18,25 @@ _Back to the [guide](README.md)_
 
 `NEW GAME` and `CONTINUE` play the game as it is, with its music and sounds
 
+- The game starts as the console does: the logos, the fly-through, then the title menu
+- Start skips the logos and the fly-through
+- Wait on the title menu and a demo plays
+- The title menu has `OPTIONS` (the volumes, `CREDITS` and `HI SCORES`), `PRACTICE` and `TIME TRIAL`
+- `START` on the title menu opens the file select. `CONTINUE` then picks your file for you
 - Pick a file and type your name, and the game starts
 - Solo plays as the console does: no cheats, and the game's own glove and ball. `OPTIONS` changes that
 - The `Esc` menu's `Game`, `Cheats` opens the `Cheats` window. Every cheat is off until you turn it on
-- B on the file select goes back to the bars. B on the bars goes back to `SINGLEPLAYER`
+- B on the file select goes back to the bars. B on the bars goes back to the title menu
+- `QUIT GAME` in the game's pause menu goes back to the title menu
+- In the `Esc` menu, `Game`, `Leave` goes back to `SINGLEPLAYER`
+
+### SKIP TITLE
+
+Turn on `OPTIONS`, `SKIP TITLE` to start at the file select
+
+- No logos, no fly-through and no title menu
+- B on the file select's bars goes back to `SINGLEPLAYER`
 - `QUIT GAME` in the game's pause menu goes back to `SINGLEPLAYER`
-- In the `Esc` menu, `Game`, `Leave` goes back too
 - Your settings are in the `Esc` menu's `Settings`
 
 ### CHOSIS
@@ -82,6 +95,7 @@ The first write keeps the old file as `eeprom-solo.bin.bak`
 
 | Bar | What it does |
 | --- | --- |
+| `SKIP TITLE` | Solo starts at the file select. See _[SKIP TITLE](#skip-title)_ |
 | `EASY BALL` | The stick isn't reversed on the ball, at every difficulty |
 | `BALLWORLD` | Every level as the ball alone. Ballworld has its own save |
 | `CAMERA FOLLOW` | How fast the camera follows the glove, from `100` (the game's own) to `300` |

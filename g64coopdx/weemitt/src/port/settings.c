@@ -460,6 +460,8 @@ void settings_load(Settings *st, const char *path) {
             st->soloModels = atoi(val) != 0;
         } else if (!strcmp(key, "solo_free_camera")) {
             st->soloFreeCamera = atoi(val) != 0;
+        } else if (!strcmp(key, "solo_skip_boot")) {
+            st->soloSkipBoot = atoi(val) != 0;
         } else if (!strcmp(key, "camera_follow")) {
             double v = atof(val);
 
@@ -630,7 +632,7 @@ static void for_file(const Settings *st, Settings *out) {
     KEEP(studioStates);
     KEEP(mouseSensitivity); KEEP(freeCamera); KEEP(invertY); KEEP(vr); KEEP(vrTurn); KEEP(vrScale); KEEP(menuMusic);
     KEEP(pauseStyle);
-    KEEP(soloChosis); KEEP(soloModels); KEEP(soloFreeCamera);
+    KEEP(soloChosis); KEEP(soloModels); KEEP(soloFreeCamera); KEEP(soloSkipBoot);
 #undef KEEP
 }
 
@@ -669,10 +671,10 @@ int settings_save(const Settings *live, const char *path) {
         /* Solo's own settings (the start screen's SINGLEPLAYER, OPTIONS). Every one is off in the console's game. */
         fprintf(f, "[solo]\nsolo_easy_ball=%d\nsolo_ballworld=%d\nsolo_camera_follow=%.2f\nsolo_infinite_lives=%d\n"
                    "solo_infinite_health=%d\nsolo_unlock_all=%d\nsolo_level_select=%d\nsolo_pause_cheats=%d\n"
-                   "solo_record_input=%d\nsolo_chosis=%d\nsolo_models=%d\nsolo_free_camera=%d\n",
+                   "solo_record_input=%d\nsolo_chosis=%d\nsolo_models=%d\nsolo_free_camera=%d\nsolo_skip_boot=%d\n",
                 st->easyBall, st->ballworld, (double)st->cameraFollow, st->infiniteLives, st->infiniteHealth,
                 st->unlockAll, st->levelSelect, st->pauseCheats, st->recordInput, st->soloChosis, st->soloModels,
-                st->soloFreeCamera);
+                st->soloFreeCamera, st->soloSkipBoot);
     } else {
         fprintf(f, "infinite_lives=%d\ninfinite_health=%d\nunlock_all=%d\nlevel_select=%d\npause_cheats=%d\n",
                 st->infiniteLives, st->infiniteHealth, st->unlockAll, st->levelSelect, st->pauseCheats);

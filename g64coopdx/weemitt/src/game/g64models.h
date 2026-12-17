@@ -23,9 +23,19 @@ const char *G64ModelLabel(int kind, int i);
 /* Playing alone (g64solo.c): the glove and ball models, from color words (0 for the game's own). Their colors stay
    off, as before. */
 void G64SoloModels(unsigned glove, unsigned ball);
-/* Playing alone (g64solo.c): the game goes from its start straight to the file select. Solo's save file is its own
+/* Playing alone (g64solo.c): the game starts as the console does, with its boot. Solo's save file is its own
    (platform.c, load_solo_save). */
 void G64SoloStart(void);
+/* After G64SoloStart: 1 shows the console's boot (the logos, the fly-through, the title menu and its demos), 0 goes
+   from the start straight to the file select. */
+void G64SoloBoot(int on);
+/* 1 while solo is to go straight to the file select. */
+int G64SoloSkips(void);
+/* What the game shows now (G64SoloShows), for the log. */
+enum { G64_SOLO_SHOWS_OTHER, G64_SOLO_SHOWS_LOGOS, G64_SOLO_SHOWS_FLYTHRU, G64_SOLO_SHOWS_TITLE,
+       G64_SOLO_SHOWS_OPTIONS, G64_SOLO_SHOWS_HISCORES, G64_SOLO_SHOWS_FILES, G64_SOLO_SHOWS_MENU, G64_SOLO_SHOWS_DEMO,
+       G64_SOLO_SHOWS_GAME };
+int G64SoloShows(void);
 /* After G64SoloStart: 1 makes an empty second file, or a CHOSIS file, a complete game, CHOSIS (SINGLEPLAYER's
    OPTIONS). 0 leaves the second file as it is. */
 void G64SoloChosis(int on);

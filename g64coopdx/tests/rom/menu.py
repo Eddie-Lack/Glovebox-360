@@ -27,6 +27,8 @@
    the Cheats window and lets the player use it. In NEW GAME's solo, the Esc menu's Game, Cheats (clicked with
    xdotool) opens solo's Cheats window with every cheat off. After LEVEL SELECT, a game hosted alone gives the same
    hash at frame 300 as in a program that played none.
+   Solo's NEW GAME shows the console's boot: the logos, the fly-through and the title menu. SINGLEPLAYER's OPTIONS
+   turns on SKIP TITLE, settings.ini keeps it, and NEW GAME then starts at the file select.
 6. A start that fails (G64_TEST_NO_START) goes back to the menu with the reason, and the next start plays.
 7. MODS: a pack's page with its facts. CHECK passes on the sample pack and fails on a pack whose level file is
    broken, and the result shows on the pack's row. DELETE is gray on the sample pack. DELETE asks, then removes a
@@ -596,6 +598,38 @@ def single(args, work, display, shots):
     return ok
 
 
+def solo_boot(args, work, display, shots):
+    """Solo's NEW GAME shows the console's boot. OPTIONS' SKIP TITLE, its first row, skips it."""
+    ok = True
+    one = Program(args, work, "soloboot", display,
+                  {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + SINGLE + ["a"]), "G64_TEST_LEAVE": "800"}, [])
+    try:
+        ok &= check(one.wait_for(r"back to the start screen", 120) is not None, "NEW GAME's solo goes back to the menu")
+        text = one.text()
+        a = text.find("solo: the game shows the logos")
+        b = text.find("solo: the game shows the fly-through", a)
+        ok &= check(a >= 0 and b > a, "NEW GAME shows the logos, then the fly-through")
+    finally:
+        one.stop()
+    keys = SINGLE + ["down"] * 5 + ["a"] + WAIT + ["a"] + WAIT + ["b"] + WAIT + ["up"] * 5 + ["a"]
+    two = Program(args, work, "soloskip", display,
+                  {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
+                   "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    try:
+        ok &= check(two.wait_for(r"start screen page: OPTIONS\n", 90) is not None, "SINGLEPLAYER shows OPTIONS")
+        snap(shots, two.proc.pid, display, "single-options", 1.0)
+        ok &= check(two.wait_for(r"back to the start screen", 120) is not None, "the skipped solo goes back to the menu")
+        text = two.text()
+        ok &= check("solo: the game shows the file select" in text and "solo: the game shows the logos" not in text,
+                    "with SKIP TITLE, NEW GAME starts at the file select")
+        path = os.path.join(pref_dir(two.home), "settings.ini")
+        kept = open(path).read() if os.path.exists(path) else ""
+        ok &= check("solo_skip_boot=1" in kept, "settings.ini keeps SKIP TITLE")
+    finally:
+        two.stop()
+    return ok
+
+
 def no_start(args, work, display, shots):
     """A game that doesn't start goes back to the menu with the reason. G64_TEST_NO_START makes the program's first
     start fail after the host's instances are made. Each visit of the menu starts LEVEL SELECT with CHOSIS at
@@ -974,7 +1008,7 @@ def main():
     p.add_argument("--lobby", default="build/lobby")
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--shots", default=None)
-    p.add_argument("--only", default=None, help="walk, exit, rounds, editor, mods, single or mouse")
+    p.add_argument("--only", default=None, help="walk, exit, rounds, editor, mods, single, boot or mouse")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("menu: skipped, no ROM (set GLOVER_ROM)")
@@ -1015,6 +1049,8 @@ def main():
         if args.only in (None, "single"):
             ok &= single(args, work, display, shots)
             ok &= no_start(args, work, display, shots)
+        if args.only in (None, "single", "boot"):
+            ok &= solo_boot(args, work, display, shots)
         if args.only in (None, "mouse"):
             ok &= mouse(args, work, display, shots)
         if args.only in (None, "rounds"):
