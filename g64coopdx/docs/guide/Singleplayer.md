@@ -131,6 +131,41 @@ The pause menu stops the game while it's open, as the game's own pause does
 
 The pause menu's `Level select` takes you to another level. It works in `LEVEL SELECT` too. See _[Controls](Controls.md)_
 
+## Where a console would crash
+
+The game has spots where a console crashes, hangs or drops a picture
+
+The PC game has guards there, and goes on
+
+These are the ones you can reach in the game itself
+
+| On a console | On the PC |
+| --- | --- |
+| A spinning platform that touches something with 4 of its faces at once crashes the game | It looks at 4 faces at most, and goes on |
+| The frog's tongue when the game's list of shots is full crashes the game | The tongue ends |
+| The game runs out of memory and hangs | The memory is 24 MB, so it doesn't run out |
+| A frame's picture too big for the graphics task is dropped | The limit is much higher |
+| A math error, such as a camera with nothing to look at, hangs the game | The math gives a value and the game goes on |
+| A tiny number (below about 1e-38) used in math hangs the game | The PC computes with it |
+
+The console turns a result that tiny into 0
+
+The PC keeps it, so the camera and the glove can move a tiny bit differently
+
+See _[the comparison with the N64](../../weemitt/docs/n64-comparison.md#tiny-floats)_
+
+Packs and online games have more guards: too many objects, vertices, wind or lightning, a missing texture, a broken level file
+
+A level that breaks one stops with a message, or draws less
+
+See _[level file safety](../discovery/level-file-safety.md)_
+
+### A route that crashes a console works here!
+
+A glitch that crashes or hangs the console doesn't on the PC
+
+Check a crash route on a console
+
 ---
 
 _[← Playing together](Playing-together.md)_ · _[Contents](README.md)_ · _[Cheats and chat commands →](Cheats-and-chat-commands.md)_

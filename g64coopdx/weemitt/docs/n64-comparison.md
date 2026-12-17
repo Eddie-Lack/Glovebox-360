@@ -23,6 +23,10 @@ the glove, the ball and the camera, bit for bit.
 The results below were measured before and after the fixes for divergences 1 and 2. The comparison has not been
 run again since then.
 
+Two later checks are at the end of this file. "Tiny floats" says what the N64 does with numbers below the smallest
+normal float, and what the port's switch for it changes. "The camera and screen math" compares the camera and
+projection functions with the ROM's code.
+
 ## How to run the comparison
 
 The N64 side uses gloveworld's scripted emulator (`gloveworld/tools/emu`; run its `setup.sh` once). It needs a
@@ -310,8 +314,129 @@ The comparison cannot settle it further.
   0.0. They differ only when every product is -0.0: the N64 gives +0.0. Collision spheres and platform positions
   come from this function. Fixed: each sum now starts from `0.0f`.
 - `guMtxXFMF`, `guTranslateF`, `guScaleF` and `guMtxIdentF` compute what the ROM's do. `guLookAtF`,
-  `guPerspectiveF`, `guMtxF2L`, `guMtxL2F` and the sprite functions (src/port/sprite.c) only feed the display
-  lists and the overlays' screen positions, and were not compared.
+  `guPerspectiveF`, `guMtxF2L`, `guMtxL2F` and the sprite functions (src/port/sprite.c) were compared with the
+  ROM's code later ("The camera and screen math", below).
 - `port_sinf` and `port_cosf` (src/port/libultra.c) gave the same results as the N64 in every frame compared.
 - The music stubs (src/port/audio_stub.c) change nothing the trace shows in the attract mode: every menu and demo
   has the N64's length.
+
+## Tiny floats
+
+A denormal is a float below the smallest normal float (about 1.2e-38). It has fewer bits of precision. "Flush to
+zero" means a result that would be a denormal becomes 0.
+
+### What the N64 does
+
+- libultra's `osInitialize` (0x801C7138 in the ROM) sets the FPU's control register to 0x01000800. Every thread
+  that `osCreateThread` (0x801C6550) makes starts with the same value.
+- Bit 24 of that value is FS (flush). Bit 11 enables the trap for invalid operations. The rounding mode is "to
+  nearest".
+- The VR4300's user's manual (NEC), in its chapter on floating-point exceptions, says what FS does. With FS set, a
+  result that would be a denormal becomes 0, as long as the underflow and inexact traps are off. They are off here.
+- An operation that gets a denormal as an input raises the "unimplemented operation" exception. That exception
+  can't be turned off.
+- The game's exception handler (`__osExceptionPreamble`, 0x801C6620) handles only interrupts, breaks and the
+  coprocessor-unusable case. Every other cause, the floating-point exception too, stops the thread. On a console,
+  the game would hang.
+- So on a console the game never computes with a denormal. A result that would be one is 0, and an input that is
+  one stops the game.
+- Two details were not measured. The x86 CPU decides that a result is tiny after it rounds. Whether the VR4300
+  decides before or after is not settled **[measure]**. Only results right at the edge of the smallest normal
+  float can differ.
+- The game's float to unsigned conversion (0x801BFDC8) sets the control register to 1 (round toward zero, no
+  flush) for one instruction. That instruction gives no denormal.
+
+### What the port does
+
+- The PC's CPU keeps denormals and computes with them. The port does the same by default.
+- `G64_FLUSH_DENORMALS=1` in the environment turns on flushing. Then `port_fpu_enter` (src/port/frame.c) sets
+  the SSE control register's FZ bit (0x8000) around the game's code: `port_game_boot`, `port_game_start_level`,
+  `port_game_update` and `port_game_draw_view`. g64coopdx's rollback core (`step` and `event` in
+  src/rollback/engine_game.c) and the brute forcer's engine (bruteforce/engine/split.c) do the same. The old
+  value comes back after each call.
+- On 64-bit Arm the same switch sets FPCR's FZ bit.
+- DAZ (0x0040, which treats denormal inputs as 0) is not set. With FZ on, no denormal result can reach an
+  input. The one input that was seen is a variable the game never set (below). The sound player already sets FZ
+  alone (`musLock` in src/audio/mus/mus-glue.c).
+- Every machine in an online game must have the same setting. It is part of the game's logic.
+
+### What it changes
+
+A build with counters read the SSE flags after each step, on the regress runs (`tools/regress.py`: the attract
+mode and 48 levels).
+
+- Without flushing, almost every frame of the game step and of the draw makes a denormal result and uses it.
+- With flushing, the only denormal input was at `collect.c` line 359, `distance == handDist`. `handDist` was never
+  set there: the glove was on the ball. It happened in the demos of levels 10, 16 and 30.
+- An invalid operation (a NaN in a compare) happened with and without flushing, at `collect.c` line 300,
+  `handDist < ballDistance`. `ballDistance` was never set: the ball was lost (`ballControl.loseTimer` not 0). It
+  happened in levels 27, 29 and 41. On a console this compare would trap if the value were a NaN. What the
+  register holds there on a console was not checked.
+
+`make regress` with `G64_FLUSH_DENORMALS=1`: 48 of 49 runs differ from the baseline. Only level 45 is the same.
+Without the variable: 0 of 49.
+
+- In 43 runs only the memory hash differs. In 5 runs the trace differs too: levels 5, 18, 27, 40 and 41.
+- The first difference in 28 runs is `origSpeed` (0x8028F8C4, a static in collision.c). It is the square root of
+  a square that underflowed: 7.6e-20 without flushing, 0 with it.
+- Others are the camera actor's speeds (0x8028F938 to 0x8028F954) and the glove's turn speed and turn
+  (`hand.rotVel.z`, `hand.rotQuat`, `handQAim`): tiny values that become 0.
+- The five trace differences all come from the camera's tiny speed. In level 41 at frame 74,
+  `DoCameraCollision` (camera.c) takes `atan2(camera.vel.z, camera.vel.x)`. With a denormal speed that is a real
+  angle. With 0 it is `atan2(0, 0)`, and the code takes the other branch. The camera's y speed then differs by
+  about 1.4. In level 40 the camera's x itself is a denormal (0x00053961), which becomes 0.
+
+So the baseline holds the PC's denormals. Flushing changes the game's logic in small ways, and the console agrees
+with the flushed game.
+
+### The emulator check
+
+The brute forcer's sync test (`bruteforce/tests/sync.py`) was run in mupen64plus 2.5.9, with the pure
+interpreter. BizHawk's core was not built here. mupen64plus computes the N64's floats with the PC's SSE unit, so
+its own MXCSR decides. The test's plugins normally clear the flush bits (bruteforce/docs/sync.md).
+
+| Emulator | Port | Carnival boss | Space 3 boss |
+| --- | --- | --- | --- |
+| No flush (the test's plugins) | No flush | All 2649 reads equal | Not run |
+| No flush | Flush | Differs at read 1363, the camera | Not run |
+| Flush (FZ on, DAZ off) | Flush | All 2649 reads equal | All 2614 reads equal |
+| Flush (FZ on, DAZ off) | No flush | Differs at read 1363, the camera | Differs at read 1660, the camera's x: 0 against 0x00053961 |
+
+The flushed port matches an emulator that flushes, read for read. These are the two bosses that bruteforce/docs/
+sync.md already named.
+
+### What's open
+
+- Flushing stays off by default. Turning it on moves the game's logic away from the baseline (`BASELINE_REF` in
+  tools/regress.py). The owner decides. One way is to move the baseline to a commit that flushes. Another is for
+  `tools/regress.py` to build the baseline with the switch on.
+- The two variables the garib code reads before it sets them (above) are a bug of their own. With one player they
+  depend on what the stack or the register held. The ROM's `UpdateGaribs` was not compared for them.
+
+## The camera and screen math
+
+These functions were compared with the ROM's code in gloveworld's `asm/C0800.s`. The game calls them only for the
+picture: the display lists, the sprites' screen places and the overlays. They don't change the trace. Their output
+is in `port_ram`, so a change to them changes the memory hash of every regress run.
+
+| Function | The ROM | The port | Same? |
+| --- | --- | --- | --- |
+| `guMtxL2F` (0x801C5398) | Each word to a float, times 2^-16 | Divides by 65536.0 | Yes, bit for bit |
+| `guMtxF2L` (0x801C5300) | `trunc.w.s` of each value times 65536.0 | The same packing | Yes. A value out of the int's range traps on the N64 (a hang) and gives 0x80000000 on the PC |
+| `guMtxCatL` | `guMtxL2F` twice, `guMtxCatF`, `guMtxF2L` | The same | Yes |
+| `guLookAtF` (0x801C4190), `guLookAt` (0x801C4510) | Multiplies by `(float)(-1.0 / (double)len)`. Normalizes the right and the up vectors. No test for a zero length | Divides by `len` in float. Doesn't normalize the up vector again. Skips the division when the length is 0 | No |
+| `guLookAtHilite` | `guLookAtHiliteF`, then the highlight data | `guLookAt`, then zeros for the highlight data | No. The port's renderer draws no highlights |
+| `guPerspectiveF` | The angle times π/180 in double. `__cosf / __sinf` of half of it, in float. `perspNorm` from `131072.0 / (n + f)` in double | The C library's double `tan`. `perspNorm` in float | No |
+| `spScale` | Sets or clears the sprite's scale flag (0x10) | Doesn't | No. The port's sprite drawing is its own |
+| `guOrtho` | Not called by the game | | |
+
+- 100,000 random cameras (up vector (0, 1, 0)) went through the port's `guLookAt` and a C copy of the ROM's. 87,739
+  of them gave a different matrix. 125,497 of 1,600,000 fixed-point words differed, by at most 32 units of 2^-16.
+- The C library's `tan` can differ between Linux and Windows. It feeds only the picture.
+- Fixing these follows the ROM and changes every regress run's memory hash. It waits for the same baseline decision.
+
+### Calls with two side effects in their arguments
+
+C doesn't say in which order a call's arguments are worked out. A scan of src/game/ found no call left whose
+arguments hold two calls with side effects. The last ones were the `Random` calls of divergence 3. One macro,
+`NEW_TEXT` in boss.c, only draws text.
