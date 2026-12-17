@@ -5210,6 +5210,24 @@ menu_again:
                     menu_test_inspect();
                 }
             }
+            {
+                /* A test: G64_TEST_SAVE_EDIT=FRAME:FILE:LEVELS:GARIBS (the bits in hex) has practice's save editor set a
+                   file's bits and save them at that frame (tests/rom/solosave.py). */
+                static long editAt = -2;
+                static int editFile;
+                static unsigned editLevels, editGaribs;
+                if (editAt == -2) {
+                    const char *v = getenv("G64_TEST_SAVE_EDIT");
+                    editAt = -1;
+                    if (v != NULL && sscanf(v, "%ld:%d:%x:%x", &editAt, &editFile, &editLevels, &editGaribs) != 4) {
+                        editAt = -1;
+                    }
+                }
+                if (editAt >= 0 && netplay_practice() && (long)netplay_game_frame() >= editAt) {
+                    editAt = -1;
+                    menu_test_save_edit(editFile - 1, editLevels, editGaribs);
+                }
+            }
             gfx_interp_set((float)(acc / (port_game_retraces() / 60.0)));
             /* A test's picture is drawn at a fixed blend (netplay_test_shot_t). */
             if (netplay_test_shot_waiting()) {

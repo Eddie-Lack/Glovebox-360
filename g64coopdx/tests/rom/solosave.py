@@ -8,7 +8,8 @@ the save file after each run.
 
 Then Singleplayer's LEVEL SELECT plays a file at Atlantis 1 with a test exit, and the test checks that only that
 file's progress and checksum changed, that the vanilla game takes the file, and that a session with no level done
-leaves the file as it was. CHEATS writes back the same way. CONTINUE goes on with the file played last, and is gray
+leaves the file as it was. CHEATS writes back the same way. Practice's save editor takes a level away from the file
+during a session, and the session's end adds back only what it gained. CONTINUE goes on with the file played last, and is gray
 before any file was played.
 
 File 2 belongs to the player. CHOSIS is SINGLEPLAYER's option (settings.ini's [solo] solo_chosis), on for the runs
@@ -484,6 +485,27 @@ def main():
                   "CHEATS changed only file 3's progress and checksum (%s)" % ", ".join("%03x" % i for i in changed))
             check(levels & (1 << 5) and levels & (1 << 0), "file 3 has Carnival 1 done, and keeps Atlantis 1 (levels %08x)"
                   % levels)
+
+            # 9b. Practice's save editor (G64_TEST_SAVE_EDIT): in a LEVEL SELECT session of file 3 at Atlantis 1, the
+            #     editor takes Atlantis 1 away at frame 100 and leaves Carnival 1. The session then finishes Atlantis 1.
+            #     The file had Atlantis 1 when the session started, so its end adds nothing back: the editor's change
+            #     stays.
+            with open(last, "w") as f:
+                f.write("3\n")
+            pick = ["a", "w", "w", "w", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w", "a", "w", "w", "w"] + \
+                ["down"] * 10 + ["a"]
+            log = r.single(pick, {"G64_TEST_EXITS": "10:200:0:3", "G64_TEST_LEAVE": "500",
+                                  "G64_TEST_SAVE_EDIT": "100:3:20:0"})
+            check("practice: save file 3: levels 00000020, all garibs 00000000" in log,
+                  "the save editor writes file 3 during the session")
+            d9b = r.read()
+            changed = [i for i in range(512) if d9b[i] != d9[i]]
+            levels = int.from_bytes(slot(d9b, 2)[4:8], "little")
+            garibs = int.from_bytes(slot(d9b, 2)[8:12], "little")
+            check(changed and set(changed) <= allowed and crc_ok(d9b, 2),
+                  "the editor changed only file 3's bits and checksum (%s)" % ", ".join("%03x" % i for i in changed))
+            check(levels == 0x20 and garibs == 0,
+                  "file 3 keeps the editor's bits after the session's end (levels %08x, garibs %08x)" % (levels, garibs))
 
             # 10. NEW GAME starts a new game: the glove is on file 1, the first empty file. The player picks it and types
             #     the name AAA, and the game starts in file 1. A press of CONTINUE in its place would play another file.

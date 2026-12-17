@@ -79,5 +79,28 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         if (!again[i].used || (again[i].progress.levels & info[i].progress.levels) != info[i].progress.levels)
             abort();
     }
+    /* The save editor: a set either changes nothing, or only the file's two words and its checksum, and the file
+       then reads back with exactly the bits that were set. */
+    for (i = 0; i < G64_SLOTS; i++) {
+        size_t at = 0xF8 + 0x1C * (size_t)i, b;
+        g64_slots_read(file, sizeof file, cart, on, info);
+        memcpy(before, file, sizeof file);
+        if (g64_slots_set(file, cart, i, p.levels, p.all_garibs) == 0) {
+            if (memcmp(before, file, sizeof file) != 0)
+                abort();
+            continue;
+        }
+        if (!info[i].used || !strcmp(info[i].name, "CHOSIS"))
+            abort();
+        for (b = 0; b < sizeof file; b++) {
+            int mine = (b >= at + 4 && b < at + 12) || (b >= 0x1A0 + 4 * (size_t)i && b < 0x1A4 + 4 * (size_t)i);
+            if (!mine && file[b] != before[b])
+                abort();
+        }
+        g64_slots_read(file, sizeof file, cart, on, again);
+        if (!again[i].used || again[i].progress.levels != (p.levels & G64_SLOT_ALL_LEVELS) ||
+            again[i].progress.all_garibs != (p.all_garibs & G64_SLOT_ALL_LEVELS))
+            abort();
+    }
     return 0;
 }

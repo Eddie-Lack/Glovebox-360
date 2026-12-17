@@ -136,3 +136,20 @@ int g64_slots_merge(uint8_t data[G64_SLOTS_SIZE], const char cart[4], int slot, 
     put32(data + CRCS_AT + 4 * slot, g64_slots_crc(s, SLOT_SIZE));
     return 1;
 }
+
+int g64_slots_set(uint8_t data[G64_SLOTS_SIZE], const char cart[4], int slot, uint32_t levels, uint32_t garibs) {
+    uint8_t *s;
+    uint32_t l, g;
+    if (slot < 0 || slot >= G64_SLOTS || !file_ok(data, G64_SLOTS_SIZE, cart) || !slot_ok(data, slot) ||
+        is_chosis(data, slot))
+        return 0;
+    s = data + SLOTS_AT + SLOT_SIZE * slot;
+    l = (get32(s + 4) & ~G64_SLOT_ALL_LEVELS) | (levels & G64_SLOT_ALL_LEVELS);
+    g = (get32(s + 8) & ~G64_SLOT_ALL_LEVELS) | (garibs & G64_SLOT_ALL_LEVELS);
+    if (l == get32(s + 4) && g == get32(s + 8))
+        return 0;
+    put32(s + 4, l);
+    put32(s + 8, g);
+    put32(data + CRCS_AT + 4 * slot, g64_slots_crc(s, SLOT_SIZE));
+    return 1;
+}

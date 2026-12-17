@@ -968,13 +968,18 @@ def practice_tools(args, work, display, shots):
         if n.endswith(".log"):
             os.remove(os.path.join(folder, n))
     before = open(times).read() if os.path.exists(times) else ""
-    three = Program(args, work, "tools", display, dict(env, G64_TEST_EXITS="10:600:0:1", G64_TEST_TRAINERS="1"), [])
+    three = Program(args, work, "tools", display, dict(env, G64_TEST_EXITS="10:600:0:1", G64_TEST_TRAINERS="1",
+                                                        G64_TEST_SAVE_EDIT="100:2:0:0"), [])
     xenv = dict(os.environ, DISPLAY=display)
     try:
         ok &= check(three.wait_for(r"practice: a new try of level 10", 150, "log") is not None, "a third try")
         ok &= check(three.wait_for(r"practice: the trainers show L MASH - \| MBZ-L -", 30, "log") is not None,
                     "the trainers' panel shows")
         snap(shots, three.proc.pid, display, "practice-trainers", 0)
+        ok &= check(three.wait_for(r"practice: the save editor opens on file 2", 30, "log") is not None,
+                    "the Save file window opens")
+        time.sleep(1)
+        snap(shots, three.proc.pid, display, "practice-save-file", 0)
         time.sleep(1)
         wid = window_of(three.proc.pid, display)
         if wid:

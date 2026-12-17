@@ -45,6 +45,12 @@ int g64_slots_read(const uint8_t *data, size_t size, const char cart[4], int cho
  * can't take it (CHOSIS, an empty file, a file whose checksum is wrong, a file with another cartridge id). */
 int g64_slots_merge(uint8_t data[G64_SLOTS_SIZE], const char cart[4], int slot, const g64_progress *p);
 
+/* Sets file slot's level bits and all-garib bits to levels and garibs (the bits above G64_SLOT_ALL_LEVELS are
+ * dropped): practice's save editor. The bits above 29 that the file holds stay. Nothing else in the file changes;
+ * the file's checksum is made again. Returns 1 when the file changed, 0 when nothing changed or the file can't take it
+ * (as g64_slots_merge). */
+int g64_slots_set(uint8_t data[G64_SLOTS_SIZE], const char cart[4], int slot, uint32_t levels, uint32_t garibs);
+
 /* The game's checksum (crc.c, UpdateCRCData): CRC-32 with polynomial 0x04C11DB7, not reflected, starting at 0. */
 uint32_t g64_slots_crc(const uint8_t *d, size_t n);
 

@@ -84,7 +84,7 @@ stays off until the player turns it on. Opening the window changes nothing.
 | 7 | Draws and lag | G17, then G16, behind a "console frame pacing" setting with its own baseline. Moving a baseline needs the owner | The first 60 frames of each level match the strip log | |
 | 8 | PRACTICE, first pass | The menu entry. Warp, reset, savestates, HUD, frame advance, slow motion. The one-player tools move here | A new `tests/rom/practice.c` (`make practice`) | Done |
 | 9 | STUDIO entry | The studio's windows for STUDIO only: state files, routes, the Input window | weemitt's studio self-test from the entry | Done |
-| 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | Under way: all but the save editor are done |
+| 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | Done |
 
 Milestones 1 to 4 need no console. Milestones 5 to 7 wait for the owner's captures. Milestones 8 and 9 can run
 alongside them.
@@ -348,6 +348,14 @@ Open, for the owner's console measurements:
   The window draws the result top right when the Esc menu's `Trainers` is on (`draw_practice_trainers`). The test
   plays both drills from Atlantis 2's start, where the glove holds the ball: an L mash every 2 frames is `GOOD` and
   reaches 15.25, one every 4 frames is `SLOPPY`. An MBZ-L with L on time reaches 10.33, and one frame late 8.91.
+- **The save editor.** The Esc menu's `Save file` window, in a practice session, sets a file's level and all-garib
+  bits in solo's save file (`eeprom-solo.bin`). It reads with `g64_slots_read` and writes with the new
+  `g64_slots_set` (`src/client/soloslots.c`), which changes only the file's two words and its checksum, and refuses
+  CHOSIS, an empty file, a damaged file and another cartridge's file (tests/net/soloslots_test.c, `make
+  fuzz-soloslots`). The first write keeps the file as it was as `eeprom-solo.bin.bak`. A LEVEL SELECT or CHEATS
+  session now writes back only the bits it gained since its start (`single_write_back` in `src/client/netplay.c`):
+  before, it wrote back everything it started with, and an edit of its own file would have been undone. Step 9b of
+  tests/rom/solosave.py (`make solosave`) takes a level away during a session and checks the file after its end.
 - **The end of a session.** `game_end` puts the random number rule back to Normal. Solo and STUDIO use the same
   game data next.
 - **Tests.** `make practice` (`tests/rom/practice.c`) adds the random number tools with a load, a reset and a warp,

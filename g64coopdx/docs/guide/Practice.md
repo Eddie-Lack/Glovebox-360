@@ -86,6 +86,7 @@ Below them:
 | `Ghost` | Shows or hides your best run's glove |
 | `Random numbers` | `Normal`, `Hold`, `Level start` or `One call` |
 | `Inspect` | Opens the Inspect window |
+| `Save file` | Opens the Save file window |
 | `Trainers` | Shows or hides the trainers, top right |
 
 ## The HUD
@@ -169,6 +170,25 @@ The `Inspect` window shows the game as the last frame left it
 | `Camera` | Its place, what it looks at, its angle |
 | `Random numbers` | The value, the calls since the level started, the choice and its kept value |
 | `Actors` | How many, and the 8 nearest the glove: their type, mode, hits, place and distance |
+
+## Save file
+
+Changes solo's save file: which levels are done, and where you have all the garibs
+
+- `1` to `6` pick the file. A file with no game shows `-`
+- A row for each world. `1`, `2`, `3`, `Boss` and `Bonus` are its levels
+- `Levels` marks a level done, `Garibs` marks all its garibs taken
+- `Save` writes the file. Solo reads it at its next start
+
+CHOSIS and an empty file can't be changed: their boxes are gray
+
+The file as it was before is kept as `eeprom-solo.bin.bak`, next to the save file
+
+### The game you're playing keeps what it gains!
+
+A `LEVEL SELECT` or `CHEATS` game writes its progress back into its file when you leave
+
+It adds only what it gained in that game. What you took away in `Save file` stays away
 
 ## Trainers
 

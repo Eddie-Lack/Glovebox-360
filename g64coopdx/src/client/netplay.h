@@ -435,6 +435,11 @@ typedef struct {
     int levels;
 } netplay_save_file;
 int netplay_save_files(netplay_save_file out[NETPLAY_SAVE_FILES]);
+/* Practice's save editor, in a practice session only. netplay_save_bits gives file slot's level and all-garib bits
+ * (G64_SLOT_ALL_LEVELS: five a world, three levels, the boss and the bonus level), and 1 when the editor may write
+ * the file (it has a game and isn't CHOSIS). netplay_save_put writes them into solo's save file: 1 when it did. */
+int netplay_save_bits(int slot, unsigned *levels, unsigned *garibs);
+int netplay_save_put(int slot, unsigned levels, unsigned garibs);
 /* After the start: 1 in the level editor's game (edit mode may be used), and 1 on its canvas. */
 int netplay_editor(void);
 int netplay_canvas(void);

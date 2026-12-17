@@ -1508,6 +1508,43 @@ int netplay_save_files(netplay_save_file out[NETPLAY_SAVE_FILES]) {
     return 0;
 }
 
+int netplay_save_bits(int slot, unsigned *levels, unsigned *garibs) {
+    unsigned char data[G64_SLOTS_SIZE];
+    g64_slot_info info[G64_SLOTS];
+    char cart[4];
+    int n;
+    *levels = *garibs = 0;
+    if (!netplay_practice() || slot < 0 || slot >= G64_SLOTS)
+        return 0;
+    memset(data, 0, sizeof data);
+    n = port_solo_save_read(data);
+    G64SoloCartId(cart);
+    g64_slots_read(data, n > 0 ? (size_t)n : 0, cart, port_solo_chosis(), info);
+    if (!info[slot].used)
+        return 0;
+    *levels = info[slot].progress.levels;
+    *garibs = info[slot].progress.all_garibs;
+    /* A set of the same bits tells whether the file may be written: CHOSIS and a damaged file may not. */
+    return n == G64_SLOTS_SIZE && strcmp(info[slot].name, "CHOSIS") != 0;
+}
+
+int netplay_save_put(int slot, unsigned levels, unsigned garibs) {
+    unsigned char data[G64_SLOTS_SIZE];
+    char cart[4];
+    if (!netplay_practice())
+        return 0;
+    memset(data, 0, sizeof data);
+    if (port_solo_save_read(data) != G64_SLOTS_SIZE)
+        return 0;
+    G64SoloCartId(cart);
+    if (!g64_slots_set(data, cart, slot, levels, garibs))
+        return 0;
+    port_solo_save_backup();
+    port_solo_save_write(data);
+    plog_printf("practice: save file %d: levels %08x, all garibs %08x", slot + 1, levels, garibs);
+    return 1;
+}
+
 int netplay_start_single(int mode, int slot, int level, const char *packDir, const uint8_t *rom, size_t romSize,
                          char *err, size_t errSize) {
     g64_slot_info info[G64_SLOTS];
@@ -1588,15 +1625,20 @@ int netplay_cheats_offered(void) { return 1; }
    joined, and the hub's target and level take the larger value (g64_slots_merge). The file is read again first: it
    is the player's, and nothing else of it changes. */
 static void single_write_back(const g64_progress *p) {
+    g64_progress gained;
     unsigned char data[G64_SLOTS_SIZE];
     char cart[4];
     int n;
     if ((singleMode != NETPLAY_SINGLE_LEVELS && singleMode != NETPLAY_SINGLE_CHEATS) || singleSlot < 0 || !p)
         return;
+    /* Only what the session gained: bits that the save editor took from the file in the meantime stay out. */
+    gained = *p;
+    gained.levels &= ~singleProgress.levels;
+    gained.all_garibs &= ~singleProgress.all_garibs;
     memset(data, 0, sizeof data);
     n = port_solo_save_reread(data);
     G64SoloCartId(cart);
-    if (n != G64_SLOTS_SIZE || !g64_slots_merge(data, cart, singleSlot, p))
+    if (n != G64_SLOTS_SIZE || !g64_slots_merge(data, cart, singleSlot, &gained))
         return;
     port_solo_save_write(data);
     plog_printf("g64coopdx: save file %d: progress written: levels %08x, all garibs %08x, hub target %u, hub level %u",

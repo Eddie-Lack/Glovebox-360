@@ -167,6 +167,28 @@ int main(void) {
     p.hub_target = 200;
     p.hub_level = 200;
     CHECK(g64_slots_merge(d, cart, 0, &p) == 0);
+    /* The save editor sets a file's level and garib bits: it can take bits away. Only those words and the checksum
+       change. */
+    memcpy(d, before, sizeof d);
+    game(d, 0, "ABC", 0xF, 0x3, 2, 2);
+    memcpy(before, d, sizeof d);
+    CHECK(g64_slots_set(d, cart, 0, 0x21, 0xC0000001u) == 1);
+    CHECK(g64_slots_read(d, sizeof d, cart, 0, info) >= 1 && info[0].progress.levels == 0x21 &&
+          info[0].progress.all_garibs == 0x1 && info[0].levels_done == 2 && info[0].progress.worlds_done == 0);
+    for (i = 0; i < G64_SLOTS_SIZE; i++) {
+        int words = i >= 0xF8 + 4 && i < 0xF8 + 12;
+        int crc0 = i >= 0x1A0 && i < 0x1A4;
+        if (!words && !crc0 && d[i] != before[i]) {
+            printf("FAILED: byte %03x changed by the editor\n", i);
+            failures++;
+            break;
+        }
+    }
+    memcpy(before, d, sizeof d);
+    CHECK(g64_slots_set(d, cart, 0, 0x21, 0x1) == 0 && !memcmp(before, d, sizeof d));
+    CHECK(g64_slots_set(d, cart, 2, 0x1, 0) == 0 && g64_slots_set(d, cart, 6, 0x1, 0) == 0);
+    game(d, G64_SLOT_CHOSIS, "CHO", G64_SLOT_ALL_LEVELS, G64_SLOT_ALL_LEVELS, 7, 7);
+    CHECK(g64_slots_set(d, cart, G64_SLOT_CHOSIS, 0, 0) == 0);
     if (failures) {
         printf("soloslots_test: %d failures\n", failures);
         return 1;

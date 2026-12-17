@@ -51,6 +51,7 @@ struct Windows {
     bool players, chat, player, onlineCheats, modOptions;
     /* g64coopdx: practice's Inspect window (milestone 10). */
     bool inspect;
+    bool saveFile;
 } win;
 
 /* A line at the top of the window for a few seconds (menu_notice), and when it goes. */
@@ -2668,9 +2669,88 @@ static void practice_menu() {
         ImGui::EndMenu();
     }
     ImGui::MenuItem("Inspect", NULL, &win.inspect);
+    ImGui::MenuItem("Save file", NULL, &win.saveFile);
     if (ImGui::MenuItem("Trainers", NULL, netplay_practice_trainers_on() != 0)) {
         netplay_practice_set_trainers(!netplay_practice_trainers_on());
     }
+}
+
+/* Practice's save editor (milestone 10): solo's save file, its levels and its all-garib marks, five a world (three
+   levels, the boss and the bonus level). The window's copy changes until Save writes it. */
+static struct {
+    int file;           /* 0 to 5; -1 before the first look */
+    unsigned levels, garibs;
+    int writable;
+} saveEdit = {-1, 0, 0, 0};
+
+static void save_edit_load(int file) {
+    unsigned levels, garibs;
+    saveEdit.file = file;
+    saveEdit.writable = netplay_save_bits(file, &levels, &garibs);
+    saveEdit.levels = levels;
+    saveEdit.garibs = garibs;
+}
+
+static void save_file_window() {
+    static const char *const worlds[] = {"Atlantis", "Carnival", "Pirates", "Prehistoric", "Fortress", "Space"};
+    static const char *const parts[] = {"1", "2", "3", "Boss", "Bonus"};
+    netplay_save_file files[NETPLAY_SAVE_FILES];
+    netplay_save_files(files);
+    if (saveEdit.file < 0) {
+        save_edit_load(0);
+    }
+    fit_next_window();
+    if (!ImGui::Begin("Save file", &win.saveFile, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
+    for (int i = 0; i < NETPLAY_SAVE_FILES; i++) {
+        char label[24];
+        snprintf(label, sizeof label, "%d %s", i + 1, files[i].used ? files[i].name : "-");
+        if (i > 0) {
+            ImGui::SameLine();
+        }
+        if (ImGui::RadioButton(label, saveEdit.file == i)) {
+            save_edit_load(i);
+        }
+    }
+    ImGui::BeginDisabled(!saveEdit.writable);
+    for (int g = 0; g < 2; g++) {
+        unsigned *bits = g == 0 ? &saveEdit.levels : &saveEdit.garibs;
+        ImGui::SeparatorText(g == 0 ? "Levels" : "Garibs");
+        ImGui::PushID(g);
+        if (ImGui::BeginTable("bits", 6, ImGuiTableFlags_SizingFixedFit)) {
+            ImGui::TableSetupColumn("");
+            for (int k = 0; k < 5; k++) {
+                ImGui::TableSetupColumn(parts[k]);
+            }
+            ImGui::TableHeadersRow();
+            for (int w = 0; w < 6; w++) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(worlds[w]);
+                for (int k = 0; k < 5; k++) {
+                    unsigned bit = 1u << (w * 5 + k);
+                    bool on = (*bits & bit) != 0;
+                    ImGui::TableNextColumn();
+                    ImGui::PushID(w * 5 + k);
+                    if (ImGui::Checkbox("##bit", &on)) {
+                        *bits = on ? *bits | bit : *bits & ~bit;
+                    }
+                    ImGui::PopID();
+                }
+            }
+            ImGui::EndTable();
+        }
+        ImGui::PopID();
+    }
+    if (ImGui::Button("Save")) {
+        netplay_save_put(saveEdit.file, saveEdit.levels, saveEdit.garibs);
+        save_edit_load(saveEdit.file);
+    }
+    ImGui::EndDisabled();
+    scroll_marks();
+    ImGui::End();
 }
 
 /* Practice's Inspect (milestone 10): the glove, the ball, the camera, the random numbers and the actors nearest the
@@ -4250,6 +4330,24 @@ extern "C" void menu_set_studio(int on) {
 /* A test: the Esc menu opens with each of the studio's windows asked for (G64_TEST_STUDIO_WINDOWS in platform.c). Only
    STUDIO draws them. */
 /* A test: the Esc menu opens with practice's Inspect window (G64_TEST_INSPECT in platform.c). */
+/* A test: the Save file window opens on a file, takes the bits and saves (G64_TEST_SAVE_EDIT in platform.c). */
+extern "C" void menu_test_save_edit(int file, unsigned levels, unsigned garibs) {
+#ifdef PORT_STUDIO
+    win.saveFile = true;
+    set_open(true);
+    plog_printf("practice: the save editor opens on file %d", file + 1);
+    save_edit_load(file);
+    saveEdit.levels = levels;
+    saveEdit.garibs = garibs;
+    netplay_save_put(file, levels, garibs);
+    save_edit_load(file);
+#else
+    (void)file;
+    (void)levels;
+    (void)garibs;
+#endif
+}
+
 extern "C" void menu_test_inspect(void) {
 #ifdef PORT_STUDIO
     win.inspect = true;
@@ -4870,6 +4968,9 @@ void menu_draw(SDL_Window *window) {
                                     ImVec2(1.0f, 0.0f));
             if (win.onlineCheats && netplay_cheats_offered()) online_cheats_window();
             if (win.modOptions && netplay_options()) mod_options_window();
+            if (win.saveFile && netplay_practice()) {
+                save_file_window();
+            }
             if (win.inspect && netplay_practice()) {
                 inspect_window();
             } else {
