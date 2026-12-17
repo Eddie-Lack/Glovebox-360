@@ -1017,6 +1017,20 @@ build/tests/soloslots_test.exe: tests/net/soloslots_test.c src/client/soloslots.
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/soloslots_test.c src/client/soloslots.c
 
+# Practice's files, the best times and the ghosts (src/client/practicefile.c), without the game, and their fuzz target.
+build/tests/practicefile_test: tests/net/practicefile_test.c src/client/practicefile.c src/client/practicefile.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/practicefile_test.c src/client/practicefile.c -lm
+
+build/tests/practicefile_test.exe: tests/net/practicefile_test.c src/client/practicefile.c src/client/practicefile.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/practicefile_test.c src/client/practicefile.c -lm
+
+build/tests/practicefile_fuzz: tests/fuzz/practicefile_fuzz.c src/client/practicefile.c src/client/practicefile.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/practicefile_fuzz.c \
+	    src/client/practicefile.c -lm
+
 # The removal of a pack the player owns (src/client/packdir.c), without the game.
 build/tests/packopts_test: tests/net/packopts_test.c src/client/packopts.c src/client/packopts.h
 	@mkdir -p build/tests
@@ -1237,7 +1251,7 @@ build/tests/rollback_fuzz: tests/fuzz/rollback_fuzz.c $(ROLLBACK_DEPS)
 test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build/tests/sound_test build/tests/seal_test \
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
         build/tests/packsend_test build/tests/mouselook_test build/tests/stickgate_test build/tests/freecam_test \
-        build/tests/forge_test build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/packdir_test \
+        build/tests/forge_test build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/practicefile_test build/tests/packdir_test \
         build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test \
         build/tests/interp_test build/tests/osk_test
 	@mkdir -p build/tests/pack-linux
@@ -1262,6 +1276,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/sound_test.out
 	build/tests/soloslots_test > build/tests/soloslots_test.out || { cat build/tests/soloslots_test.out; exit 1; }
 	tail -1 build/tests/soloslots_test.out
+	build/tests/practicefile_test > build/tests/practicefile_test.out || { cat build/tests/practicefile_test.out; exit 1; }
+	tail -1 build/tests/practicefile_test.out
 	rm -rf build/tests/packdir-linux
 	build/tests/packdir_test build/tests/packdir-linux > build/tests/packdir_test.out || { cat build/tests/packdir_test.out; exit 1; }
 	tail -1 build/tests/packdir_test.out
@@ -1304,7 +1320,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/levcheck_test.exe build/tests/bankcheck_test.exe build/tests/packsend_test.exe \
               build/tests/mouselook_test.exe build/tests/stickgate_test.exe build/tests/freecam_test.exe \
               build/tests/forge_test.exe \
-              build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/packdir_test.exe \
+              build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/practicefile_test.exe build/tests/packdir_test.exe \
               build/tests/firstperson_test.exe build/tests/vrview_test.exe build/tests/packopts_test.exe \
               build/tests/interp_test.exe build/tests/osk_test.exe \
               build/tests/crowdsound_test.exe test-c
@@ -1353,6 +1369,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/soloslots_test-windows.out
 	tail -1 build/tests/soloslots_test-windows.out
 	cmp build/tests/soloslots_test.out build/tests/soloslots_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/practicefile_test.exe | tr -d '\r' \
+	    > build/tests/practicefile_test-windows.out
+	tail -1 build/tests/practicefile_test-windows.out
+	cmp build/tests/practicefile_test.out build/tests/practicefile_test-windows.out
 	rm -rf build/tests/packdir-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/packdir_test.exe build/tests/packdir-windows | tr -d '\r' \
 	    > build/tests/packdir_test-windows.out
@@ -1407,7 +1427,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
-    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts
+    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.
@@ -1472,6 +1492,9 @@ fuzz-rollback: build/tests/rollback_fuzz
 fuzz-soloslots: build/tests/soloslots_fuzz
 	@mkdir -p build/fuzz-corpus-soloslots
 	build/tests/soloslots_fuzz -max_total_time=$(FUZZ_TIME) -max_len=600 build/fuzz-corpus-soloslots
+fuzz-practicefile: build/tests/practicefile_fuzz
+	@mkdir -p build/fuzz-corpus-practicefile
+	build/tests/practicefile_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-practicefile
 fuzz-session: build/tests/session_fuzz
 	@mkdir -p build/fuzz-corpus-session
 	build/tests/session_fuzz -max_total_time=$(FUZZ_TIME) -max_len=1201 build/fuzz-corpus-session

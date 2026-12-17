@@ -4285,6 +4285,9 @@ int main(int argc, char **argv) {
     unsigned int cfbB;
     Uint64 last;
     double acc = 0.0;
+#ifdef PORT_STUDIO
+    int droppedFrames = 0;
+#endif
     int running = 1;
 #ifdef PORT_STUDIO
     int soloStart = 0; /* g64coopdx: the player chose to play alone on the start screen */
@@ -5049,6 +5052,10 @@ menu_again:
         now = SDL_GetPerformanceCounter();
         acc += (double)(now - last) / SDL_GetPerformanceFrequency();
         last = now;
+#ifdef PORT_STUDIO
+        /* g64coopdx: the game frames the window lets go after a stall, for practice's lag counter. */
+        droppedFrames = acc > 0.25 ? (int)((acc - 0.25) / (port_game_retraces() / 60.0)) : 0;
+#endif
         if (acc > 0.25) {
             acc = 0.25;
         }
@@ -5175,6 +5182,32 @@ menu_again:
                     if (opt.vrTest || vrTest.xr) {
                         vr_test_after_frame();
                     }
+                }
+            }
+            netplay_practice_window(droppedFrames);
+            {
+                /* A test: G64_TEST_STALL=FRAME holds the window for 400 ms once the online game reaches that frame
+                   (the practice round of tests/rom/menu.py, for the lag counter). */
+                static long stallAt = -2;
+                if (stallAt == -2) {
+                    const char *v = getenv("G64_TEST_STALL");
+                    stallAt = v != NULL ? atol(v) : -1;
+                }
+                if (stallAt >= 0 && (long)netplay_game_frame() >= stallAt) {
+                    stallAt = -1;
+                    SDL_Delay(400);
+                }
+            }
+            {
+                /* A test: G64_TEST_INSPECT=FRAME opens the Esc menu with practice's Inspect window at that frame. */
+                static long inspectAt = -2;
+                if (inspectAt == -2) {
+                    const char *v = getenv("G64_TEST_INSPECT");
+                    inspectAt = v != NULL ? atol(v) : -1;
+                }
+                if (inspectAt >= 0 && netplay_practice() && (long)netplay_game_frame() >= inspectAt) {
+                    inspectAt = -1;
+                    menu_test_inspect();
                 }
             }
             gfx_interp_set((float)(acc / (port_game_retraces() / 60.0)));

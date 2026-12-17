@@ -48,6 +48,8 @@ static uint32_t now_ms(void) {
 #include "pausestyle.h"
 #include "pausedeluxe.h"
 #include "practice.h"
+#include "practicefile.h"
+#include "../../weemitt/src/game/g64practice.h"
 #include "../../weemitt/src/port/u8file.h"
 #include "../../weemitt/src/port/soundtable.h"
 #include "../../weemitt/src/port/g64settings.h"
@@ -869,9 +871,14 @@ static void read_cheats(void) {
 }
 const netplay_cheat_view *netplay_cheats(void) { return &cheatView; }
 const char *netplay_cheat_name(int num) { return num >= 0 && num < NETPLAY_CHEATS ? cheatNames[num] : ""; }
+static void practice_mark(const char *why);
 static void cheat_ask(int op, int target, int a, int b) {
-    if (iclient && active && cheatView.allowed)
+    if (iclient && active && cheatView.allowed) {
         g64_iclient_cheat(iclient, op, target, a, b);
+        /* A cheat makes the try a modified one; a level select starts a new try anyway. */
+        if (op != G64_CHEAT_SEND)
+            practice_mark("cheat");
+    }
 }
 void netplay_cheat_set(int num, int on, int target) { cheat_ask(G64_CHEAT_SET, target, num, on != 0); }
 void netplay_cheat_send(int target, int level) {
@@ -2538,6 +2545,325 @@ static int practiceHeld, practiceMenuStop, practiceSlot, practiceHud;
 static netplay_practice_info practiceInfo;
 static int practiceTold = -1;
 
+/* ---- Practice's second pass (docs/console-faithful.md, milestone 10): the lag counter, the tries and their best
+   times, the ghost, the random numbers, Inspect and the trainers. They only read the local game's view, or ask the
+   host for a session event. */
+
+/* A try: the play of a level from its start in one instance. It is modified when a load, a cheat, a checkpoint,
+   frame advance, slow motion, the random number tools or a scale other than the normal one touch it: then its time
+   doesn't count. The host learns of a level's end later than this machine plays it, so the last few tries are kept.
+   Each keeps the glove's place on each frame for the ghost. */
+#define TRIES 3
+typedef struct {
+    int used, instance, level, modified;
+    char why[16];
+    g64_ghost *path;
+} practice_try;
+static practice_try tries[TRIES];
+static int tryNow = -1;
+static int practiceLag, practiceStepped, finishSeen;
+static g64_bests bests;
+static g64_ghost *ghost; /* the best run's ghost of the level played now, or count 0 */
+static int ghostOn = 1, ghostShows;
+static float ghostPos[3];
+static int lastLevel = -1, lastFrames, lastBest, lastModified;
+static G64Inspect inspectNow;
+static int inspectOn, inspectHave;
+
+int settings_folder(char *out, int size);
+static int game_stopped(void);
+static void practice_log(const char *what);
+int G64Level(void);
+
+/* The pack's name for the best times and ghosts: "" for the game's own levels. */
+static const char *practice_pack(void) {
+    const char *name = netplay_pack_name();
+    return g64_practice_pack_ok(name) ? name : "";
+}
+
+static void practice_file(char *out, size_t size, const char *name) {
+    char folder[1024];
+    if (settings_folder(folder, sizeof folder) != 0)
+        folder[0] = 0;
+    snprintf(out, size, "%s%s", folder, name);
+}
+
+/* The whole file into a new buffer, with a 0 after it, or NULL. */
+static unsigned char *read_whole(const char *path, size_t max, size_t *len) {
+    FILE *f = u8_fopen(path, "rb");
+    unsigned char *d;
+    long n;
+    if (!f)
+        return NULL;
+    if (fseek(f, 0, SEEK_END) != 0 || (n = ftell(f)) < 0 || (size_t)n > max || fseek(f, 0, SEEK_SET) != 0 ||
+        !(d = malloc((size_t)n + 1))) {
+        fclose(f);
+        return NULL;
+    }
+    *len = fread(d, 1, (size_t)n, f);
+    d[*len] = 0;
+    fclose(f);
+    return d;
+}
+
+/* Writes a file through a new file and a rename: a crash leaves the old one. */
+static void write_whole(const char *path, const void *d, size_t len) {
+    char tmp[1100];
+    FILE *f;
+    snprintf(tmp, sizeof tmp, "%s.new", path);
+    f = u8_fopen(tmp, "wb");
+    if (!f)
+        return;
+    if (fwrite(d, 1, len, f) != len) {
+        fclose(f);
+        return;
+    }
+    if (fclose(f) == 0)
+        u8_replace(tmp, path);
+}
+
+static void bests_load(void) {
+    char path[1100];
+    size_t len = 0;
+    unsigned char *d;
+    practice_file(path, sizeof path, "practice-times.txt");
+    d = read_whole(path, 1 << 20, &len);
+    g64_bests_parse((const char *)d, d ? len : 0, &bests);
+    free(d);
+}
+
+static void bests_save(void) {
+    static char text[G64_BESTS_MAX * 96 + 128];
+    char path[1100];
+    size_t n = g64_bests_write(&bests, text, sizeof text);
+    practice_file(path, sizeof path, "practice-times.txt");
+    if (n < sizeof text)
+        write_whole(path, text, n);
+}
+
+/* The ghost of a level, from its file. */
+static void ghost_load(int level) {
+    char name[64], path[1100];
+    size_t len = 0;
+    unsigned char *d;
+    if (!ghost)
+        return;
+    ghost->count = 0;
+    g64_ghost_name(name, sizeof name, level, practice_pack());
+    practice_file(path, sizeof path, name);
+    d = read_whole(path, G64_GHOST_HEAD + G64_PRACTICE_PACK + (size_t)G64_PRACTICE_MAX_FRAMES * 12, &len);
+    if (d && (g64_ghost_parse(d, len, ghost) != 0 || ghost->level != level || strcmp(ghost->pack, practice_pack())))
+        ghost->count = 0;
+    free(d);
+}
+
+static void ghost_save(const g64_ghost *g) {
+    char name[64], path[1100];
+    size_t n = g64_ghost_size(g);
+    unsigned char *d = n ? malloc(n) : NULL;
+    if (!d)
+        return;
+    g64_ghost_name(name, sizeof name, g->level, g->pack);
+    practice_file(path, sizeof path, name);
+    if (g64_ghost_write(g, d, n) == n)
+        write_whole(path, d, n);
+    free(d);
+}
+
+static void practice_second_start(void) {
+    int i;
+    for (i = 0; i < TRIES; i++) {
+        if (!tries[i].path)
+            tries[i].path = malloc(sizeof *tries[i].path);
+        tries[i].used = 0;
+        if (tries[i].path)
+            tries[i].path->count = 0;
+    }
+    if (!ghost)
+        ghost = malloc(sizeof *ghost);
+    if (ghost)
+        ghost->count = 0;
+    tryNow = -1;
+    practiceLag = practiceStepped = finishSeen = 0;
+    ghostShows = 0;
+    lastLevel = -1;
+    lastFrames = lastBest = lastModified = 0;
+    inspectHave = 0;
+    bests_load();
+}
+
+/* This try no longer counts for a best time. */
+static void practice_mark(const char *why) {
+    if (!netplay_practice() || tryNow < 0 || tries[tryNow].modified)
+        return;
+    tries[tryNow].modified = 1;
+    snprintf(tries[tryNow].why, sizeof tries[tryNow].why, "%s", why);
+    if (getenv("G64_TEST_PRACTICE_LOG"))
+        plog_printf("practice: this try is modified (%s)", why);
+}
+
+/* A new instance is a new try. */
+static void practice_new_try(int instance, int level) {
+    practice_try *t;
+    tryNow = (tryNow + 1) % TRIES;
+    t = &tries[tryNow];
+    t->used = 1;
+    t->instance = instance;
+    t->level = level;
+    t->modified = 0;
+    t->why[0] = 0;
+    if (t->path) {
+        t->path->count = 0;
+        t->path->level = level;
+        snprintf(t->path->pack, sizeof t->path->pack, "%s", practice_pack());
+    }
+    practiceLag = 0;
+    if (!ghost || ghost->count == 0 || ghost->level != level)
+        ghost_load(level);
+    if (getenv("G64_TEST_PRACTICE_LOG"))
+        plog_printf("practice: a new try of level %d, %s ghost", level, ghost && ghost->count ? "with a" : "without a");
+}
+
+/* A level's end that the host saw: a best time when its try wasn't modified. */
+static void practice_finish(int instance, int level, int frames) {
+    int i, best;
+    practice_try *t = NULL;
+    for (i = 0; i < TRIES; i++)
+        if (tries[i].used && tries[i].instance == instance)
+            t = &tries[i];
+    lastLevel = level;
+    lastFrames = frames;
+    lastBest = 0;
+    lastModified = !t || t->modified;
+    if (!lastModified) {
+        best = g64_bests_offer(&bests, level, practice_pack(), frames);
+        if (best == 1) {
+            lastBest = 1;
+            bests_save();
+            if (t->path && t->path->count > 0) {
+                t->path->level = level;
+                t->path->frames = frames;
+                ghost_save(t->path);
+                if (ghost)
+                    memcpy(ghost, t->path, sizeof *ghost);
+            }
+        }
+    }
+    if (getenv("G64_TEST_PRACTICE_LOG"))
+        plog_printf("practice: level %d ends at %d frames%s%s", level, frames, lastModified ? ", modified" : "",
+                    lastBest ? ", a new best" : "");
+}
+
+/* What practice reads from the view, once per window frame after the game ran: the try, the ghost's place, the
+   random numbers and Inspect. */
+static void practice_view(void) {
+    int instance = g64_iclient_instance(iclient), framesRun = practiceInfo.framesRun, i;
+    unsigned seed, calls;
+    if (tryNow < 0 || tries[tryNow].instance != instance)
+        practice_new_try(instance, G64Level());
+    {
+        practice_try *t = &tries[tryNow];
+        /* Held cheats, the random number rule and the scale make a try modified as soon as they show. */
+        int mode;
+        unsigned rs, changes;
+        G64PracticeRngRule(&mode, &rs, &changes);
+        practiceInfo.rngMode = mode;
+        if (cheatView.held || cheatView.on)
+            practice_mark("cheat");
+        if (mode != G64_RNG_NORMAL)
+            practice_mark("random");
+        for (i = 0; i < 3; i++)
+            if (G64ScaleGet(i) != G64_SCALE_ONE)
+                practice_mark("scale");
+        /* The glove's place on each frame of the try. A frame that the window didn't show takes the place shown. */
+        if (t->path && !t->modified && framesRun >= 0 && framesRun < G64_PRACTICE_MAX_FRAMES)
+            for (i = t->path->count; i <= framesRun; i++) {
+                memcpy(t->path->pos[i], practiceInfo.pos, sizeof practiceInfo.pos);
+                t->path->count = i + 1;
+            }
+    }
+    ghostShows = 0;
+    if (ghostOn && ghost && ghost->count > 0 && ghost->level == G64Level() && framesRun >= 0) {
+        int k = framesRun < ghost->count ? framesRun : ghost->count - 1;
+        memcpy(ghostPos, ghost->pos[k], sizeof ghostPos);
+        /* The ghost waits at its end for two seconds. */
+        ghostShows = framesRun < ghost->count + 40;
+        if (getenv("G64_TEST_PRACTICE_LOG") && ghostShows && framesRun % 100 == 0)
+            plog_printf("practice: the ghost shows at frame %d", framesRun);
+    }
+    G64PracticeRng(&seed, &calls);
+    practiceInfo.rngSeed = seed;
+    practiceInfo.rngCalls = calls;
+    practiceInfo.lag = practiceLag;
+    practiceInfo.best = g64_bests_get(&bests, G64Level(), practice_pack());
+    practiceInfo.last = lastFrames;
+    practiceInfo.lastLevel = lastLevel;
+    practiceInfo.lastBest = lastBest;
+    practiceInfo.lastModified = lastModified;
+    practiceInfo.modified = tries[tryNow].modified;
+    if (inspectOn) {
+        G64PracticeInspect(&inspectNow);
+        inspectHave = 1;
+    }
+}
+
+/* The host's level ends, after its tick. */
+static void practice_after_tick(void) {
+    int instance, level, frames, n;
+    if (!ihost || !netplay_practice())
+        return;
+    n = g64_ihost_practice_finish(ihost, &instance, &level, &frames);
+    if (n != finishSeen) {
+        finishSeen = n;
+        practice_finish(instance, level, frames);
+    }
+}
+
+void netplay_practice_window(int dropped) {
+    int add;
+    if (!netplay_practice()) {
+        practiceStepped = 0;
+        return;
+    }
+    add = g64_practice_lag_window(&practiceLag, practiceStepped, game_stopped() || practiceGate.paused ||
+                                                                         practiceGate.slow > 1 ? 0 : dropped);
+    if (add > 0 && getenv("G64_TEST_PRACTICE_LOG"))
+        plog_printf("practice: lag %d", practiceLag);
+    practiceStepped = 0;
+}
+
+void netplay_practice_rng(int action) {
+    static const char *const names[] = {"normal", "hold", "level start", "one call"};
+    char what[40];
+    if (!netplay_practice() || action < 0 || action >= G64_RNG_ASK_ACTIONS || g64_iclient_moving(iclient))
+        return;
+    g64_iclient_cheat(iclient, G64_CHEAT_RNG, me, action, 0);
+    if (action != G64_RNG_DO_NORMAL)
+        practice_mark("random");
+    snprintf(what, sizeof what, "random numbers %s", names[action]);
+    practice_log(what);
+}
+int netplay_practice_rng_mode(void) { return netplay_practice() ? practiceInfo.rngMode : 0; }
+int netplay_practice_ghost_on(void) { return ghostOn; }
+void netplay_practice_set_ghost(int on) {
+    ghostOn = on != 0;
+    practice_log(ghostOn ? "ghost on" : "ghost off");
+}
+int netplay_practice_ghost(float pos[3]) {
+    if (!netplay_practice() || !ghostShows || !g64_iclient_game(iclient))
+        return 0;
+    memcpy(pos, ghostPos, sizeof ghostPos);
+    return 1;
+}
+int netplay_practice_inspect(G64Inspect *out) {
+    inspectOn = 1;
+    if (!netplay_practice() || !inspectHave)
+        return 0;
+    *out = inspectNow;
+    return 1;
+}
+void netplay_practice_inspect_off(void) { inspectOn = 0; }
+
 static void practice_log(const char *what) {
     if (getenv("G64_TEST_MENU_LOG") || getenv("G64_TEST_PRACTICE_LOG"))
         plog_printf("practice: %s at frame %u", what, iclient ? (unsigned)g64_iclient_frame(iclient) : 0u);
@@ -2550,6 +2876,7 @@ static void practice_start(void) {
     practiceHeld = practiceMenuStop = practiceHud = 0;
     practiceSlot = 0;
     rb_engine_slots_clear();
+    practice_second_start();
 }
 
 int netplay_practice(void) { return active && iclient && singleMode != 0 && !failed; }
@@ -2571,6 +2898,7 @@ void netplay_practice_load(void) {
     if (!netplay_practice_can_load())
         return;
     g64_iclient_cheat(iclient, G64_CHEAT_LOAD_STATE, me, practiceSlot, 0);
+    practice_mark("load");
     snprintf(what, sizeof what, "load slot %d", practiceSlot + 1);
     practice_log(what);
 }
@@ -2591,10 +2919,13 @@ void netplay_practice_reset(void) {
 int netplay_practice_paused(void) { return practiceGate.paused; }
 void netplay_practice_set_paused(int on) {
     g64_practice_gate_pause(&practiceGate, on);
+    if (on)
+        practice_mark("frame advance");
     practice_log(on ? "frame advance on" : "frame advance off");
 }
 void netplay_practice_step(void) {
     g64_practice_gate_step(&practiceGate);
+    practice_mark("frame advance");
     practice_log("step");
 }
 int netplay_practice_slow(void) { return practiceGate.slow; }
@@ -2602,6 +2933,8 @@ void netplay_practice_set_slow(int slow) {
     char what[32];
     practiceGate.slow = slow >= 1 && slow <= G64_PRACTICE_SLOW_MAX ? slow : 1;
     practiceGate.count = 0;
+    if (practiceGate.slow > 1)
+        practice_mark("slow motion");
     snprintf(what, sizeof what, "slow motion 1/%d", practiceGate.slow);
     practice_log(what);
 }
@@ -2921,6 +3254,7 @@ void netplay_checkpoint_go(int i) {
     actionArg = i >= 0 && i < cpCount ? cpGates[i] + 1 : 0;
     actionFrames = ACTION_FRAMES;
     actionInstance = iclient ? g64_iclient_instance(iclient) : -1;
+    practice_mark("checkpoint");
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: checkpoint sends this player to %s", netplay_checkpoint_name(i));
 }
@@ -5386,6 +5720,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             flush_local();
             g64_ihost_tick(ihost);
             flush_local();
+            practice_after_tick();
         }
         /* Each player's level goes to the joiners with the list of players. It's for the list only. */
         for (p = 0; p < players; p++)
@@ -5525,8 +5860,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     in.present = 1;
     /* Singleplayer's sessions stop while the pause menu is open, as the game's own pause does: no frame runs, and
        the host's game waits with the local one. Nothing else can reach such a session. */
-    if (!game_stopped() && !practiceHeld && !practiceMenuStop)
+    if (!game_stopped() && !practiceHeld && !practiceMenuStop) {
         g64_iclient_step(iclient, in);
+        practiceStepped++;
+    }
     if (g64_iclient_moving(iclient)) {
         snprintf(status, sizeof status, "g64coopdx - player %d of %d - going to level %d...", me + 1, players,
                  g64_iclient_level(iclient));
@@ -5590,6 +5927,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         practice_read(&in);
     read_cheats();
     read_scale();
+    if (netplay_practice())
+        practice_view();
     /* The gates this player may go back to, for the pause menu's Checkpoint. Reading them changes nothing. */
     cpCount = G64PlayerGates(me, cpGates, CP_GATES, &cpCurrent);
     engine_save(engine, viewState);

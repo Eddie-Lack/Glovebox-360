@@ -59,4 +59,11 @@ typedef struct {
  * G64_QUICK_NONE, and takes out of buttons and the stick what the game must not see. */
 int g64_practice_quick_input(g64_practice_quick *q, uint16_t *buttons, int8_t *x, int8_t *y);
 
+/* The lag counter (docs/console-faithful.md, milestone 10). The console's own lag frames aren't measured yet (G16), so
+ * the counter counts this machine's late game frames: a game frame that ran in the same window frame as the game frame
+ * before it (no picture showed the one before), and a game frame that the window let go after a long stall. ran is
+ * the game frames that ran in one window frame, dropped the frames let go. Frames that frame advance, slow motion or
+ * the pause menu hold run in no window frame, and aren't lag. Returns the lag frames added. */
+int g64_practice_lag_window(int *lag, int ran, int dropped);
+
 #endif

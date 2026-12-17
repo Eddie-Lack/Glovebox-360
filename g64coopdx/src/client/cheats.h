@@ -38,7 +38,9 @@
  *   G64_CHEAT_RESTART     practice: the sender's level starts again (a and b 0). The target is the sender.
  *   G64_CHEAT_SAVE_STATE  practice: the sender's game is saved in slot a (0 to G64_PRACTICE_SLOTS - 1).
  *   G64_CHEAT_LOAD_STATE  practice: the sender's game is loaded from slot a.
- *                         A host takes the three practice ops only while it has practice on (g64_ihost_set_practice).
+ *   G64_CHEAT_RNG         practice: the random number rule (a, an action: 0 normal, 1 hold the seed, 2 the seed for
+ *                         each level start, 3 one call; weemitt's g64practice.h). The target is the sender.
+ *                         A host takes the practice ops only while it has practice on (g64_ihost_set_practice).
  *
  * The session event (rb_event): 0x06, op (u8), players (u16: a bit for each player it is for), a (u8), b (u8),
  * mask (u32).
@@ -47,6 +49,8 @@
  *   G64_CHEAT_SEND        the players leave for level a of world b
  *   G64_CHEAT_HEALTH, G64_CHEAT_CHECKPOINT   for the players
  *   G64_CHEAT_SAVE_STATE, G64_CHEAT_LOAD_STATE   slot a, for one player. A reset is a G64_CHEAT_SEND to the level.
+ *   G64_CHEAT_RNG         action a (0 to 3, mask 0, b 0) for one player's request; or action 4, the host's own,
+ *                         which sets the rule to mode b (0 to 2) and seed mask.
  * Every field is checked before use. */
 #ifndef G64_CHEATS_H
 #define G64_CHEATS_H
@@ -72,6 +76,11 @@
 #define G64_CHEAT_SAVE_STATE 9
 #define G64_CHEAT_LOAD_STATE 10
 #define G64_PRACTICE_SLOTS 4
+/* Practice (milestone 10): the random number rule. Its actions a player may ask for, and the host's own. */
+#define G64_CHEAT_RNG 11
+#define G64_RNG_ASK_ACTIONS 4
+#define G64_RNG_RULE_ACTION 4
+#define G64_RNG_RULE_MODES 3
 
 /* The cheats of the game's list, and the ones that hold for the session (weemitt's g64cheats.h). */
 #define G64_CHEAT_COUNT 26

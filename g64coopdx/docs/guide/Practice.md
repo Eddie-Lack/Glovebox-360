@@ -79,6 +79,14 @@ Walk forward with `W` and tap `T`, and the level starts again
 - `Slot` marks a slot with a save with `*`
 - `Step` keeps the menu open: click it again for the next frame
 
+Below them:
+
+| Item | What it does |
+| --- | --- |
+| `Ghost` | Shows or hides your best run's glove |
+| `Random numbers` | `Normal`, `Hold`, `Level start` or `One call` |
+| `Inspect` | Opens the Inspect window |
+
 ## The HUD
 
 On the left, below the counters:
@@ -92,7 +100,74 @@ On the left, below the counters:
 | `IN` | The buttons you hold, and the stick's x and y |
 | `SLOT` | The chosen slot, `*` when it has a save, `FRAME ADVANCE` and the slow motion speed when they're on |
 
+| `LAG` | Frames this try that your PC ran late |
+| `RNG` | The game's random number now, the calls to it since the level started, and `HOLD` or `LEVEL START` |
+| `BEST` | Your best time in this level, or `-` |
+| `LAST` | The time of the last level you finished, then `NEW BEST` or `MODIFIED` |
+| `MODIFIED` | This try won't count for a best time |
+
 The HUD is off at each game's start
+
+## Best times
+
+The end of a level gives its time: the game's own timer, at 20 a second
+
+The fastest is your best. Each pack keeps its own
+
+A try that you changed doesn't count. These make it `MODIFIED`:
+
+- `Load state`, `Frame advance`, `Step` and `Slow motion`
+- `Checkpoint`
+- A cheat, held or for one game
+- `Random numbers` other than `Normal`
+- The map's scale
+
+`Reset level` and `Level select` start a new try, which counts again
+
+The best times are in `practice-times.txt`, next to `settings.ini`. One line for each level
+
+### LAG is your PC, not the console!
+
+`LAG` counts the frames that your PC couldn't show in time, as a slow PC or a stall would
+
+The console's own slow frames aren't counted
+
+## The ghost
+
+Your best run of a level is saved with its time. In your next tries, its glove shows as a see-through glove
+
+- It goes where your glove went, frame for frame
+- It stays at its end for two seconds
+- It shows only on your screen. The game doesn't see it
+- `Ghost` in the Esc menu shows or hides it
+
+Each level's ghost is a file next to `settings.ini`: `practice-ghost-` then the level
+
+## Random numbers
+
+The game draws its random numbers from one value. Each draw changes it
+
+| Choice | What it does |
+| --- | --- |
+| `Normal` | As the game does |
+| `Hold` | The value now, held at the start of every frame |
+| `Level start` | The value now, given to each level at its start in place of the game's |
+| `One call` | One draw now. With `Hold` or `Level start`, the kept value moves on too |
+
+- The choice lasts until you change it. A `Load state` keeps it
+- The game starts every level with the same value. `Level start` makes that value the one you chose
+
+## Inspect
+
+The `Inspect` window shows the game as the last frame left it
+
+| Part | What it shows |
+| --- | --- |
+| `Glove` | Its place, its speed, its action and the action's time, the lock, whether it's on the ground, health, lives, garibs |
+| `Ball` | Its place, its speed, its form, whether it's on the ground, whether the glove holds it |
+| `Camera` | Its place, what it looks at, its angle |
+| `Random numbers` | The value, the calls since the level started, the choice and its kept value |
+| `Actors` | How many, and the 8 nearest the glove: their type, mode, hits, place and distance |
 
 ---
 

@@ -84,7 +84,7 @@ stays off until the player turns it on. Opening the window changes nothing.
 | 7 | Draws and lag | G17, then G16, behind a "console frame pacing" setting with its own baseline. Moving a baseline needs the owner | The first 60 frames of each level match the strip log | |
 | 8 | PRACTICE, first pass | The menu entry. Warp, reset, savestates, HUD, frame advance, slow motion. The one-player tools move here | A new `tests/rom/practice.c` (`make practice`) | Done |
 | 9 | STUDIO entry | The studio's windows for STUDIO only: state files, routes, the Input window | weemitt's studio self-test from the entry | Done |
-| 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | |
+| 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | Under way: the lag counter, best times, the ghost, the random number tools and Inspect are done |
 
 Milestones 1 to 4 need no console. Milestones 5 to 7 wait for the owner's captures. Milestones 8 and 9 can run
 alongside them.
@@ -309,3 +309,39 @@ Open, for the owner's console measurements:
 - **For the owner.** STUDIO takes weemitt's studio's input: the round stick and the taps shorter than a frame. Solo's
   console input (the octagon stick) could be STUDIO's too. The developer tools (collision, object names, the logic's
   pause) stay hidden in STUDIO; weemitt's studio had them.
+
+## What milestone 10 changed
+
+- **Where the tools work.** Only in the one-player practice sessions (`netplay_practice()`): PRACTICE's LEVEL SELECT,
+  CHEATS and LOAD PACK, and MODS's PLAY. Solo, STUDIO, online games and Archipelago have none of them.
+- **The lag counter.** It counts this machine's late frames in a try: the window's extra game frames after a stall,
+  and the frames that the window's limit of a quarter second dropped (`g64_practice_lag_window` in
+  `src/client/practice.c`). It counts nothing while the game is stopped, held by frame advance or slowed. The
+  console's own lag frames (G16) are not measured.
+- **Tries.** A new instance is a new try: a reset, a warp, a level's end. The client keeps its last three tries
+  (`practice_new_try` in `src/client/netplay.c`). A load, frame advance, a step, slow motion, a checkpoint, a cheat,
+  a random number rule other than Normal or a scale other than 1 marks the try modified (`practice_mark`).
+- **Best times.** The host's reference game reads each level's end in `host_on_final` (`src/client/instances.c`). A
+  cheat's exit does not count. The time is `player.levelFrames` (`G64PracticeLevelTime`), the game's own timer at 20
+  a second. The client finds the try by its instance and keeps the time when the try wasn't modified and is faster.
+  The file is `practice-times.txt` next to `settings.ini`, one line per level and pack (`src/client/practicefile.c`;
+  the test `tests/net/practicefile_test.c`, the fuzz target `make fuzz-practicefile`).
+- **The ghost.** The client records the glove's place at each frame of the try from the view. A new best saves it
+  as `practice-ghost-LL-HASH.bin` (the level, and a hash of the pack's name). A later try of the level draws it as
+  a see-through glove with ImGui (`draw_practice_ghost` in `weemitt/src/port/menu.cpp`). It never touches the game's
+  memory: the game's hash is the same with and without it.
+- **The random number tools.** The new cheat op 11 (`G64_CHEAT_RNG`) carries an action: Normal, Hold, Level start or
+  One call. The game takes the seed at the event's frame (`weemitt/src/game/g64practice.c`). Hold puts the seed back
+  at the start of each frame (`G64PracticeFrame` in `game_update`). Level start replaces the seed that `SeedRandom`
+  sets at each level's start (`G64PracticeSeed`). The rule is in the game's data: a load keeps it, and its hash is
+  in `game_hash` (0 while Normal). The host reads the rule from its reference game, keeps it for the session and sends
+  it to new instances in the start record and the move message (`G64_MOVE_RNG`). After a load the host sends it
+  again as action 4, which only the host may queue. `g64RandomCalls` in `maths.c` counts the calls since the level
+  started. It is outside `port_ram`: the logic is unchanged and `make regress` stays at 0 differences.
+- **Inspect.** The Esc menu's window reads the view's game once per window frame (`G64PracticeInspect`): the glove,
+  the ball, the camera, the random numbers, and the 8 nearest actors from a bounded walk of the actor list.
+- **The HUD.** New lines: `LAG`, `RNG`, `BEST`, `LAST` and `MODIFIED`.
+- **Tests.** `make practice` (`tests/rom/practice.c`) adds the random number tools with a load, a reset and a warp,
+  the level's end as the host sees it, and the lag counter's arithmetic. The `practice` round of `tests/rom/menu.py`
+  adds a window run twice in the same folder: the lag from a stall (`G64_TEST_STALL`), a new best written to its
+  files, the ghost in the next run, a slower or equal time that is no best, and Inspect (`G64_TEST_INSPECT`).

@@ -65,6 +65,7 @@ int menu_studio(void);
 void menu_set_studio(int on);
 /* A test: opens the Esc menu with every studio window asked for. */
 void menu_test_studio_windows(void);
+void menu_test_inspect(void);
 /* Draws the menu over the finished game frame. Call it before the buffer swap. */
 void menu_draw(SDL_Window *window);
 /* Shows a line of text at the top of the window for a few seconds, also while the menu is closed. */

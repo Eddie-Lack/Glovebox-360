@@ -35,6 +35,8 @@ static int valid_msg(const g64_cheat_msg *m) {
     case G64_CHEAT_SAVE_STATE:
     case G64_CHEAT_LOAD_STATE:
         return m->a < G64_PRACTICE_SLOTS && m->b == 0 && m->target != G64_CHEAT_EVERYONE;
+    case G64_CHEAT_RNG:
+        return m->a < G64_RNG_ASK_ACTIONS && m->b == 0 && m->target != G64_CHEAT_EVERYONE;
     default:
         return 0;
     }
@@ -95,6 +97,13 @@ static int valid_event(const g64_cheat_event *e) {
         /* One player. */
         return e->players != 0 && (e->players & (e->players - 1)) == 0 && e->a < G64_PRACTICE_SLOTS && e->b == 0 &&
                e->mask == 0;
+    case G64_CHEAT_RNG:
+        /* One player. A request's action has no seed; the host's rule has a mode and any seed. */
+        if (e->players == 0 || (e->players & (e->players - 1)) != 0)
+            return 0;
+        if (e->a == G64_RNG_RULE_ACTION)
+            return e->b < G64_RNG_RULE_MODES;
+        return e->a < G64_RNG_ASK_ACTIONS && e->b == 0 && e->mask == 0;
     default:
         return 0;
     }

@@ -117,6 +117,13 @@ void g64_ihost_set_cheats(g64_ihost *h, int on);
  * G64_CHEAT_RESTART, G64_CHEAT_SAVE_STATE and G64_CHEAT_LOAD_STATE), each for the sender alone (1); or refuses them
  * (0, the default). Singleplayer's one-player sessions have it on. */
 void g64_ihost_set_practice(g64_ihost *h, int on);
+/* Practice's best times (milestone 10): the number of level ends the host has seen in a practice session, and the
+ * newest one's instance, level and in-game time (game frames, 20 a second). A level end is an exit that completes
+ * the level, final on the host's reference game. A cheat's send isn't one. */
+int g64_ihost_practice_finish(const g64_ihost *h, int *instance, int *level, int *frames);
+/* Practice's random number rule for the session (weemitt's g64practice.h): its mode, and its seed in seed. A new
+ * instance starts with it, and a load gets it again. */
+int g64_ihost_practice_rng(const g64_ihost *h, unsigned *seed);
 /* Sets the pack's option n (0 to 15) to value, from -G64_OPTION_VALUE_MAX to G64_OPTION_VALUE_MAX: the session's
  * value G64_SCRIPT_OWN_KEYS + n (imsg.h). It reaches every level as a session event at a frame, as a script's value
  * does, and a level that starts later starts with it. The script reads it with game.option (docs/scripts.md). */

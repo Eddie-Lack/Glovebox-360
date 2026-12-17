@@ -22,6 +22,7 @@ unsigned short G64HideGameButtons(int player, unsigned short buttons);
 unsigned int G64HideStickTaken(void);
 unsigned int G64ChaosHash(void);
 unsigned int G64NonStopHash(void);
+unsigned G64PracticeHash(void);
 unsigned int G64HunterOutBits(void);
 unsigned int G64HoopsInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
                            int players);
@@ -57,6 +58,8 @@ static uint64_t game_hash(void) {
     h ^= (uint64_t)G64ChaosHash() * 0x27D4EB2Fu << 32;
     /* The Non-stop mode's state (weemitt's g64nonstop.c). It is 0 with the mode off. */
     h ^= (uint64_t)G64NonStopHash() * 0x165667B1u << 32;
+    /* Practice's random number rule (weemitt's g64practice.c). It is 0 while the rule is the game's own. */
+    h ^= (uint64_t)G64PracticeHash() * 0x2545F491u << 32;
     return h;
 }
 

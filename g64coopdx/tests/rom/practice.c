@@ -13,6 +13,9 @@
  *   - frame advance: no frame runs while paused, and each step runs one; slow motion runs one frame of every 2 and
  *     of every 4;
  *   - the in-game timer counts in a one-player session;
+ *   - milestone 10: the lag counter's sums; the random number rule: a held seed, a seed for each level start that a
+ *     reset and a warp take, one call, a host without practice that refuses, and a load that gets the session's rule
+ *     back; the host's level ends for the best times, and a cheat's send that isn't one;
  *   - no desync, and every hash check of the host matches.
  *
  * Usage: practice ROM. Without a ROM file it prints that it was skipped and exits with 0. make practice runs it. */
@@ -23,11 +26,19 @@
 #include "../../src/client/cheats.h"
 #include "../../src/client/instances.h"
 #include "../../src/client/practice.h"
+#include "../../weemitt/src/game/g64practice.h"
 
 int G64Level(void);
+/* weemitt's g64players.h: a test's exits at set frames. */
+typedef struct {
+    int level, frame, player, type;
+} G64TestExit;
+extern G64TestExit g64TestExits[8];
 void G64PracticeHud(float glove[6], float ballPos[3], int counts[2]);
 
-enum { ATLANTIS1 = 10, PIRATES1 = 20 };
+enum { ATLANTIS1 = 10, ATLANTIS2 = 11, PIRATES1 = 20 };
+/* The frame of Atlantis 2 at which the test's exit takes the player out: a level's end. */
+#define FINISH_FRAME 300
 
 #define LATENCY 1
 #define MAX_PACKETS 4096
@@ -375,6 +386,158 @@ static void advance(Engine *e, const void *boot) {
     stop();
 }
 
+static void lag(void) {
+    int n = 0, ok = 1;
+    ok &= g64_practice_lag_window(&n, 1, 0) == 0 && n == 0;
+    ok &= g64_practice_lag_window(&n, 0, 0) == 0 && n == 0;
+    ok &= g64_practice_lag_window(&n, 3, 0) == 2 && n == 2;
+    ok &= g64_practice_lag_window(&n, 5, 4) == 8 && n == 10;
+    ok &= g64_practice_lag_window(&n, 1, 100000) == 1200 && n == 1210;
+    n = 0x7FFFFFF0;
+    g64_practice_lag_window(&n, 1, 100);
+    ok &= n == 0x7FFFFFFF;
+    check(ok, "the lag counter counts a frame run late and the frames let go, and stops at its top");
+}
+
+/* The game's random step (maths.c, Random), n times. */
+static unsigned rng_steps(unsigned s, unsigned n) {
+    while (n-- > 0) {
+        s = s ^ (s << 1);
+        if (!(s & 0x80000000u))
+            s++;
+        else if (s == 0x80000000u)
+            s = 0;
+    }
+    return s;
+}
+
+static void read_rng(unsigned *seed, unsigned *calls, int *mode, unsigned *rule) {
+    unsigned changes;
+    rb_engine_game_enter(g64_iclient_game(player));
+    G64PracticeRng(seed, calls);
+    G64PracticeRngRule(mode, rule, &changes);
+}
+
+/* Over frames frames: each frame's seed is the seed it started with, stepped by the frame's calls. With a held
+   seed, each frame starts with the held seed; without, with the last frame's. Returns 1 when every frame agrees. */
+static int frames_follow(int frames, int held, unsigned hold) {
+    unsigned seed, calls, rule, lastSeed, lastCalls;
+    int mode, ok = 1, moved = 0;
+    read_rng(&lastSeed, &lastCalls, &mode, &rule);
+    while (frames-- > 0) {
+        frame();
+        read_rng(&seed, &calls, &mode, &rule);
+        ok &= seed == rng_steps(held ? hold : lastSeed, calls - lastCalls);
+        moved |= calls != lastCalls;
+        lastSeed = seed;
+        lastCalls = calls;
+    }
+    return ok && moved;
+}
+
+static void rng(Engine *e, const void *boot) {
+    unsigned seed, calls, rule, held;
+    int mode, before;
+    char text[200];
+    start(e, boot, ATLANTIS1, 0);
+    run(200);
+    g64_iclient_cheat(player, G64_CHEAT_RNG, 0, G64_RNG_DO_LOCK, 0);
+    settle();
+    read_rng(&seed, &calls, &mode, &rule);
+    check(mode == G64_RNG_NORMAL, "a host without practice refuses the random number tools");
+    stop();
+
+    start(e, boot, ATLANTIS1, 1);
+    run(200);
+    check(frames_follow(30, 0, 0), "the game's own numbers: each frame goes on from the last one's seed");
+    g64_iclient_cheat(player, G64_CHEAT_RNG, 0, G64_RNG_DO_LOCK, 0);
+    settle();
+    read_rng(&seed, &calls, &mode, &held);
+    check(mode == G64_RNG_LOCK && g64_ihost_practice_rng(host, &rule) == G64_RNG_LOCK && rule == held,
+          "Hold: the game and the host's session have the held seed");
+    check(frames_follow(40, 1, held), "with the seed held, each frame starts with it");
+    /* One call moves the held seed by one step. */
+    g64_iclient_cheat(player, G64_CHEAT_RNG, 0, G64_RNG_DO_STEP, 0);
+    settle();
+    read_rng(&seed, &calls, &mode, &rule);
+    check(mode == G64_RNG_LOCK && rule == rng_steps(held, 1), "One call steps the held seed once");
+    held = rule;
+    /* A save with the seed held, the rule back to normal, then a load: the session's rule (normal) comes back. */
+    g64_iclient_cheat(player, G64_CHEAT_SAVE_STATE, 0, 2, 0);
+    settle();
+    g64_iclient_cheat(player, G64_CHEAT_RNG, 0, G64_RNG_DO_NORMAL, 0);
+    settle();
+    g64_iclient_cheat(player, G64_CHEAT_LOAD_STATE, 0, 2, 0);
+    settle();
+    read_rng(&seed, &calls, &mode, &rule);
+    check(mode == G64_RNG_NORMAL && g64_ihost_practice_rng(host, &rule) == G64_RNG_NORMAL,
+          "a load keeps the session's random number rule");
+    clean("hold, one call and the load");
+    /* Level start: the seed now becomes the seed of each level start. A reset takes it. */
+    g64_iclient_cheat(player, G64_CHEAT_RNG, 0, G64_RNG_DO_START, 0);
+    settle();
+    read_rng(&seed, &calls, &mode, &held);
+    check(mode == G64_RNG_START && held != 0x6151Fu, "Level start keeps the seed of that frame");
+    before = g64_iclient_instance(player);
+    g64_iclient_cheat(player, G64_CHEAT_RESTART, 0, 0, 0);
+    {
+        int k;
+        for (k = 0; k < 2000 && (g64_iclient_instance(player) == before || g64_iclient_moving(player) ||
+                                 !g64_iclient_game(player));
+             k++)
+            frame();
+    }
+    read_rng(&seed, &calls, &mode, &rule);
+    snprintf(text, sizeof text, "the reset's level starts from that seed (%s calls since)", calls > 0 ? "some" : "no");
+    check(mode == G64_RNG_START && rule == held && seed == rng_steps(held, calls), text);
+    g64_iclient_cheat(player, G64_CHEAT_SEND, 0, PIRATES1, 0);
+    settle();
+    read_rng(&seed, &calls, &mode, &rule);
+    check(g64_iclient_level(player) == PIRATES1 && mode == G64_RNG_START && seed == rng_steps(held, calls),
+          "a warp's level starts from that seed too");
+    g64_iclient_cheat(player, G64_CHEAT_RNG, 0, G64_RNG_DO_NORMAL, 0);
+    settle();
+    g64_iclient_cheat(player, G64_CHEAT_RESTART, 0, 0, 0);
+    before = g64_iclient_instance(player);
+    {
+        int k;
+        for (k = 0; k < 2000 && (g64_iclient_instance(player) == before || g64_iclient_moving(player) ||
+                                 !g64_iclient_game(player));
+             k++)
+            frame();
+    }
+    read_rng(&seed, &calls, &mode, &rule);
+    check(mode == G64_RNG_NORMAL && seed == rng_steps(0x6151Fu, calls), "Normal: a level starts from the game's seed");
+    run(60);
+    clean("level start, reset and warp");
+    stop();
+}
+
+static void finishes(Engine *e, const void *boot) {
+    int instance, level, frames, first, k;
+    char text[200];
+    /* A cheat's send isn't a level's end. */
+    start(e, boot, ATLANTIS2, 1);
+    run(100);
+    g64_iclient_cheat(player, G64_CHEAT_SEND, 0, PIRATES1, 0);
+    settle();
+    check(g64_ihost_practice_finish(host, &instance, &level, &frames) == 0, "a warp is no level's end");
+    stop();
+    start(e, boot, ATLANTIS2, 1);
+    first = g64_iclient_instance(player);
+    for (k = 0; k < FINISH_FRAME + 400 && g64_ihost_practice_finish(host, &instance, &level, &frames) == 0; k++)
+        frame();
+    snprintf(text, sizeof text, "the host sees Atlantis 2's end once, in its instance, with %s in-game time",
+             frames > 0 && frames <= FINISH_FRAME ? "its" : "a wrong");
+    check(g64_ihost_practice_finish(host, &instance, &level, &frames) == 1 && instance == first &&
+              level == ATLANTIS2 && frames > 0 && frames <= FINISH_FRAME,
+          text);
+    settle();
+    run(50);
+    check(g64_ihost_practice_finish(host, &instance, &level, &frames) == 1, "the end counts once");
+    stop();
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -382,6 +545,7 @@ int main(int argc, char **argv) {
     void *boot;
     FILE *rom = argc > 1 ? fopen(argv[1], "rb") : NULL;
     quick_actions();
+    lag();
     if (!rom) {
         printf("skipped: no ROM (practice ROM)\n");
         return failed;
@@ -398,11 +562,18 @@ int main(int argc, char **argv) {
         printf("FAIL out of memory\n");
         return 1;
     }
+    /* The test's level end: every game built from the boot state has it. */
+    g64TestExits[0].level = ATLANTIS2;
+    g64TestExits[0].frame = FINISH_FRAME;
+    g64TestExits[0].player = 0;
+    g64TestExits[0].type = 1;
     engine_save(e, boot);
     ops = rb_engine_ops(e);
     refused(e, boot);
     save_load(e, boot);
     advance(e, boot);
+    rng(e, boot);
+    finishes(e, boot);
     rb_engine_slots_clear();
     printf("%s practice's tools keep the game the same on the player's machine and the host's\n", failed ? "FAIL" : "ok  ");
     free(boot);

@@ -27,6 +27,7 @@ extern "C" {
 #include "../../../src/archipelago/apclient.h"
 #include "../game/g64models.h"
 #include "../game/g64title.h"
+#include "../game/g64practice.h"
 /* The pause menu's styles other than the game's own (g64pausestyles.cpp). */
 bool g64_pause_styles_draw();
 bool g64_pause_styles_wanted();
@@ -48,6 +49,8 @@ struct Windows {
     bool graphics, audio, controls, enhancements, cheats, developer, log;
     /* g64coopdx: the online game's player list and chat, and the player's own choices. */
     bool players, chat, player, onlineCheats, modOptions;
+    /* g64coopdx: practice's Inspect window (milestone 10). */
+    bool inspect;
 } win;
 
 /* A line at the top of the window for a few seconds (menu_notice), and when it goes. */
@@ -2647,6 +2650,124 @@ static void practice_menu() {
     if (ImGui::MenuItem("HUD", NULL, netplay_practice_hud() != 0)) {
         netplay_practice_set_hud(!netplay_practice_hud());
     }
+    /* Milestone 10. */
+    ImGui::Separator();
+    if (ImGui::MenuItem("Ghost", NULL, netplay_practice_ghost_on() != 0)) {
+        netplay_practice_set_ghost(!netplay_practice_ghost_on());
+    }
+    if (ImGui::BeginMenu("Random numbers")) {
+        static const char *const rules[] = {"Normal", "Hold", "Level start"};
+        for (int k = 0; k < 3; k++) {
+            if (ImGui::MenuItem(rules[k], NULL, netplay_practice_rng_mode() == k)) {
+                netplay_practice_rng(k);
+            }
+        }
+        if (ImGui::Selectable("One call", false, ImGuiSelectableFlags_DontClosePopups)) {
+            netplay_practice_rng(G64_RNG_DO_STEP);
+        }
+        ImGui::EndMenu();
+    }
+    ImGui::MenuItem("Inspect", NULL, &win.inspect);
+}
+
+/* Practice's Inspect (milestone 10): the glove, the ball, the camera, the random numbers and the actors nearest the
+   glove, as the frame drawn last had them. Labels and numbers only. */
+static void inspect_window() {
+    G64Inspect in;
+    /* The first time, at the picture's left edge, below the menu's bar. The window's width is known only after its
+       first frame: a place measured from the right edge would leave it partly outside. */
+    ImGui::SetNextWindowPos(ImVec2(10.0f, ImGui::GetFrameHeight() + 6.0f), ImGuiCond_FirstUseEver);
+    fit_next_window();
+    if (!ImGui::Begin("Inspect", &win.inspect, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
+    if (netplay_practice_inspect(&in)) {
+        static const char *const rules[] = {"Normal", "Hold", "Level start"};
+        ImGui::Text("Level %d  Time %d  Frame %d", in.level, in.levelFrames, in.framesRun);
+        ImGui::SeparatorText("Glove");
+        ImGui::Text("Pos %.2f %.2f %.2f", in.glove.pos[0], in.glove.pos[1], in.glove.pos[2]);
+        ImGui::Text("Vel %.3f %.3f %.3f", in.glove.vel[0], in.glove.vel[1], in.glove.vel[2]);
+        ImGui::Text("Action %d  Time %d  Lock %d  Ground %d", in.glove.action, in.glove.actionTime, in.glove.lock,
+                    in.glove.onGround);
+        ImGui::Text("Health %d  Lives %d  Garibs %d", in.glove.health, in.glove.lives, in.glove.garibs);
+        ImGui::SeparatorText("Ball");
+        ImGui::Text("Pos %.2f %.2f %.2f", in.ball.pos[0], in.ball.pos[1], in.ball.pos[2]);
+        ImGui::Text("Vel %.3f %.3f %.3f", in.ball.vel[0], in.ball.vel[1], in.ball.vel[2]);
+        ImGui::Text("Form %d  Ground %d  Held %d", in.ball.form, in.ball.onGround, in.ball.held);
+        ImGui::SeparatorText("Camera");
+        ImGui::Text("Pos %.2f %.2f %.2f", in.camera[0], in.camera[1], in.camera[2]);
+        ImGui::Text("Focus %.2f %.2f %.2f", in.focus[0], in.focus[1], in.focus[2]);
+        ImGui::Text("Angle %.3f", in.cameraAngle);
+        ImGui::SeparatorText("Random numbers");
+        ImGui::Text("Seed %08X  Calls %u", in.seed, in.calls);
+        ImGui::Text("Rule %s  %08X", in.rngMode >= 0 && in.rngMode < 3 ? rules[in.rngMode] : "?", in.rngSeed);
+        ImGui::SeparatorText("Actors");
+        ImGui::Text("Count %d", in.actors);
+        if (ImGui::BeginTable("actors", 5, ImGuiTableFlags_SizingFixedFit)) {
+            ImGui::TableSetupColumn("Type");
+            ImGui::TableSetupColumn("Mode");
+            ImGui::TableSetupColumn("Hits");
+            ImGui::TableSetupColumn("Pos");
+            ImGui::TableSetupColumn("Dist");
+            ImGui::TableHeadersRow();
+            for (int k = 0; k < in.actorCount; k++) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Text("%d", in.actor[k].type);
+                ImGui::TableNextColumn();
+                ImGui::Text("%d", in.actor[k].mode);
+                ImGui::TableNextColumn();
+                ImGui::Text("%d", in.actor[k].hits);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.1f %.1f %.1f", in.actor[k].pos[0], in.actor[k].pos[1], in.actor[k].pos[2]);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.1f", in.actor[k].distance);
+            }
+            ImGui::EndTable();
+        }
+        {
+            /* A test: G64_TEST_PRACTICE_LOG says once that the window shows the game's state. */
+            static bool told;
+            if (!told && getenv("G64_TEST_PRACTICE_LOG")) {
+                told = true;
+                plog_printf("practice: inspect shows level %d, %d actors, seed %08x", in.level, in.actors, in.seed);
+            }
+        }
+    }
+    scroll_marks();
+    ImGui::End();
+}
+
+/* Practice's ghost (milestone 10): the best run's glove at this frame, a see-through glove drawn over the picture.
+   Only this machine's picture changes: the game's memory doesn't. */
+static void draw_practice_ghost() {
+    GfxSceneView view;
+    float pos[3], sx, sy, depth, tx, ty, tdepth;
+    ImDrawList *list = ImGui::GetBackgroundDrawList();
+    if (!netplay_practice_ghost(pos) || !gfx_scene_view(&view) ||
+        !gfx_scene_project(&view, pos[0], pos[1], pos[2], &sx, &sy, &depth) ||
+        !gfx_scene_project(&view, pos[0], pos[1] + 12.0f, pos[2], &tx, &ty, &tdepth)) {
+        return;
+    }
+    /* The glove's size on the screen: 12 units up from its middle. */
+    float u = fabsf(sy - ty);
+    if (u < 4.0f || u > 400.0f) {
+        return;
+    }
+    ImU32 fill = IM_COL32(200, 230, 255, 90), edge = IM_COL32(255, 255, 255, 150);
+    ImVec2 palm(sx, sy + u * 0.2f);
+    list->AddEllipseFilled(palm, u * 0.75f, u * 0.8f, fill);
+    list->AddEllipse(palm, u * 0.75f, u * 0.8f, edge, 0.0f, 0, 1.5f);
+    /* Three fingers up and a thumb to the side. */
+    for (int k = 0; k < 3; k++) {
+        ImVec2 at(sx + (k - 1) * u * 0.48f, sy - u * 0.75f);
+        list->AddEllipseFilled(at, u * 0.22f, u * 0.5f, fill);
+        list->AddEllipse(at, u * 0.22f, u * 0.5f, edge, 0.0f, 0, 1.5f);
+    }
+    ImVec2 thumb(sx - u * 0.9f, sy + u * 0.05f);
+    list->AddEllipseFilled(thumb, u * 0.4f, u * 0.2f, fill, -0.6f);
+    list->AddEllipse(thumb, u * 0.4f, u * 0.2f, edge, -0.6f, 0, 1.5f);
 }
 
 /* Practice's HUD (docs/console-faithful.md, milestone 8): the in-game timer, the level's frames, the glove's place
@@ -2657,7 +2778,7 @@ static void draw_practice_hud() {
     ImDrawList *list = ImGui::GetBackgroundDrawList();
     ImFont *font = ImGui::GetFont();
     float px = ImGui::GetIO().DisplaySize.y / 1080.0f * 30.0f;
-    char lines[6][96];
+    char lines[12][96];
     int n = 0;
     if (!netplay_practice_read(&info)) {
         return;
@@ -2699,6 +2820,24 @@ static void draw_practice_hud() {
         snprintf(lines[n++], sizeof lines[0], "SLOT %d%s%s%s", netplay_practice_slot() + 1,
                  netplay_practice_slot_level(netplay_practice_slot()) >= 0 ? " *" : "",
                  netplay_practice_paused() ? "  FRAME ADVANCE" : "", slow);
+    }
+    /* Milestone 10: the lag counter, the random numbers, the level's best time and the last level's end. */
+    snprintf(lines[n++], sizeof lines[0], "LAG %d", info.lag);
+    snprintf(lines[n++], sizeof lines[0], "RNG %08X  %u%s", info.rngSeed, info.rngCalls,
+             info.rngMode == G64_RNG_LOCK ? "  HOLD" : info.rngMode == G64_RNG_START ? "  LEVEL START" : "");
+    if (info.best > 0) {
+        int t = info.best;
+        snprintf(lines[n++], sizeof lines[0], "BEST %d:%02d.%02d", t / 1200, t / 20 % 60, t % 20 * 5);
+    } else {
+        snprintf(lines[n++], sizeof lines[0], "BEST -");
+    }
+    if (info.lastLevel >= 0) {
+        int t = info.last;
+        snprintf(lines[n++], sizeof lines[0], "LAST %d:%02d.%02d%s", t / 1200, t / 20 % 60, t % 20 * 5,
+                 info.lastBest ? "  NEW BEST" : info.lastModified ? "  MODIFIED" : "");
+    }
+    if (info.modified) {
+        snprintf(lines[n++], sizeof lines[0], "MODIFIED");
     }
     /* Below the game's counters at the top, on a dark panel. */
     float top = ImGui::GetIO().DisplaySize.y * 0.2f, wide = 0.0f;
@@ -4025,6 +4164,14 @@ extern "C" void menu_set_studio(int on) {
 
 /* A test: the Esc menu opens with each of the studio's windows asked for (G64_TEST_STUDIO_WINDOWS in platform.c). Only
    STUDIO draws them. */
+/* A test: the Esc menu opens with practice's Inspect window (G64_TEST_INSPECT in platform.c). */
+extern "C" void menu_test_inspect(void) {
+#ifdef PORT_STUDIO
+    win.inspect = true;
+    set_open(true);
+#endif
+}
+
 extern "C" void menu_test_studio_windows(void) {
 #ifdef PORT_STUDIO
     cfg->studioSearch = cfg->studioInput = cfg->studioLevel = cfg->studioStates = 1;
@@ -4494,6 +4641,8 @@ void menu_draw(SDL_Window *window) {
     bool tags = menu_online() && netplay_name_tags() && !netplay_failed() && !netplay_pause_shown();
     bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed();
     bool practiceHud = menu_online() && netplay_practice() && netplay_practice_hud();
+    float ghostAt[3];
+    bool practiceGhost = menu_online() && netplay_practice() && !netplay_pause_shown() && netplay_practice_ghost(ghostAt);
     int flash = menu_online() ? netplay_flash() : 0;
     /* The Forge's panel and marks wait while the pause menu's pane shows, as the name tags do. */
     bool forge = menu_online() && (netplay_forge_active() || netplay_forge_waiting()) && !netplay_failed() &&
@@ -4514,7 +4663,7 @@ void menu_draw(SDL_Window *window) {
     }
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
         && !studio_paused() && !tags && !ballTexts && !forge && !notice && !apNotice && flash == 0
-        && !pauseStyled && !practiceHud) {
+        && !pauseStyled && !practiceHud && !practiceGhost) {
         return;
     }
 #else
@@ -4542,6 +4691,9 @@ void menu_draw(SDL_Window *window) {
     }
     if (ballTexts) {
         draw_ball_texts();
+    }
+    if (practiceGhost) {
+        draw_practice_ghost();
     }
     if (practiceHud) {
         draw_practice_hud();
@@ -4628,6 +4780,11 @@ void menu_draw(SDL_Window *window) {
                                     ImVec2(1.0f, 0.0f));
             if (win.onlineCheats && netplay_cheats_offered()) online_cheats_window();
             if (win.modOptions && netplay_options()) mod_options_window();
+            if (win.inspect && netplay_practice()) {
+                inspect_window();
+            } else {
+                netplay_practice_inspect_off();
+            }
         }
 #endif
     }

@@ -66,7 +66,9 @@
 #define G64_MOVE_SCALE (G64_MOVE_CHEATS + 5)
 /* Then the host's clock at the instance's start (u32): the session's frame, for the Non-stop mode's timer. */
 #define G64_MOVE_CLOCK (G64_MOVE_SCALE + 6)
-#define G64_MOVE_SIZE (G64_MOVE_CLOCK + 4)
+/* Then practice's random number rule at the instance's start: its mode (u8, 0 to 2) and its seed (u32). */
+#define G64_MOVE_RNG (G64_MOVE_CLOCK + 4)
+#define G64_MOVE_SIZE (G64_MOVE_RNG + 5)
 #define G64_READY_SIZE 2
 #define G64_LOG_HEAD 9
 #define G64_LOGACK_SIZE 10
@@ -104,6 +106,9 @@ typedef struct {
     uint16_t scale[3];
     /* The host's clock at the instance's start. Any 32 bits. */
     uint32_t clock;
+    /* Practice's random number rule at the instance's start (weemitt's g64practice.h): a mode, 0 to 2, and a seed. */
+    uint8_t rng_mode;
+    uint32_t rng_seed;
 } g64_move;
 
 /* The world a level belongs to (weemitt's enum World): 0, the hub's, for the levels 0 to 9 and for the scenes from

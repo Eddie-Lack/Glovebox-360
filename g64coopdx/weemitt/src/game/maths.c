@@ -15,10 +15,16 @@ extern u16 atantab[];
 extern u16 atanStep;
 extern u16 maxAtanVal;
 
+/* g64coopdx: the calls of Random since the level started, for practice's Inspect (g64practice.c). It lies outside
+   the game's memory, and the game never reads it. */
+u32 g64RandomCalls;
+void G64PracticeSeed(void);
+
 s32 Random(s32 lim) {
     if (lim == 0) {
         return 0;
     }
+    g64RandomCalls++;
     rseed = rseed ^ (rseed << 1);
     if (!(rseed & 0x80000000)) {
         rseed++;
@@ -30,6 +36,9 @@ s32 Random(s32 lim) {
 
 void SeedRandom(void) {
     rseed = 0x6151F;
+    g64RandomCalls = 0;
+    /* g64coopdx: practice's random number rule may set another seed for the level's start. */
+    G64PracticeSeed();
 }
 
 void CrossProduct(Vec3 *result, Vec3 *operand1, Vec3 *operand2) {

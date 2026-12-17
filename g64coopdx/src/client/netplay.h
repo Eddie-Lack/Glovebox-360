@@ -387,8 +387,35 @@ typedef struct {
     unsigned buttons;
     int stickX, stickY;
     int have;
+    /* Milestone 10: the late frames since the try started (the lag counter), the random seed and the calls since the
+       level started, the random number rule (weemitt's g64practice.h), the level's best time or -1, the last level
+       end (its level or -1, its time, whether it was a new best and whether its try was modified), and whether this
+       try is modified. */
+    int lag;
+    unsigned rngSeed, rngCalls;
+    int rngMode;
+    int best;
+    int lastLevel, last, lastBest, lastModified;
+    int modified;
 } netplay_practice_info;
 int netplay_practice_read(netplay_practice_info *out);
+/* Practice's second pass (docs/console-faithful.md, milestone 10).
+ *   window        the window's end of a window frame: dropped is the game frames it let go after a stall. The lag
+ *                 counter counts the late ones (practice.h).
+ *   rng           a random number action (weemitt's g64practice.h, G64_RNG_DO_NORMAL to G64_RNG_DO_STEP), as a
+ *                 session event at a frame. rng_mode is the rule the game has now.
+ *   ghost         the best run's glove, for the frame drawn last: its place, and 1 while it shows. ghost_on is the
+ *                 switch, on at first.
+ *   inspect       the game's state for the Inspect window, read while the window asks for it (inspect_off stops). */
+void netplay_practice_window(int dropped);
+void netplay_practice_rng(int action);
+int netplay_practice_rng_mode(void);
+int netplay_practice_ghost(float pos[3]);
+int netplay_practice_ghost_on(void);
+void netplay_practice_set_ghost(int on);
+struct G64Inspect;
+int netplay_practice_inspect(struct G64Inspect *out);
+void netplay_practice_inspect_off(void);
 /* The pause menu's Practice: its row's number in the menu, or -1 outside the one-player sessions. */
 int netplay_pause_practice_item(void);
 /* 0 when nobody may use cheats in this game. Every game offers them: Single Player's modes too. */

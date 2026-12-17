@@ -84,3 +84,15 @@ int g64_practice_quick_input(g64_practice_quick *q, uint16_t *buttons, int8_t *x
     }
     return action;
 }
+
+int g64_practice_lag_window(int *lag, int ran, int dropped) {
+    int add = (ran > 1 ? ran - 1 : 0) + (dropped > 0 ? dropped : 0);
+    /* At most a minute of frames for one window frame: the window drops anything longer than a quarter second. */
+    if (add > 1200)
+        add = 1200;
+    if (*lag > 0x7FFFFFFF - add)
+        *lag = 0x7FFFFFFF;
+    else
+        *lag += add;
+    return add;
+}

@@ -27,6 +27,7 @@ void G64StartPlayers(unsigned present);
 void G64SetStartRecord(int world, const G64Save *save);
 void G64ApplyProgress(const G64Save *save);
 void port_game_start_level(int level);
+#include "../../weemitt/src/game/g64practice.h"
 
 /* enum ExitType and enum Level (weemitt/include/enums.h): the exits that end a level or lead to the hub, and the
    hub's last level. */
@@ -165,6 +166,9 @@ static void apply_cheat(const g64_cheat_event *e) {
     case G64_CHEAT_LOAD_STATE:
         apply_slot(e);
         break;
+    case G64_CHEAT_RNG:
+        G64PracticeRngEvent(e->a, e->b, e->mask);
+        break;
     case G64_CHEAT_STATE:
         G64CheatState(e->mask, e->a);
         break;
@@ -239,6 +243,8 @@ typedef struct {
     int cheats_open;        /* every player may use the cheats, at the start */
     uint16_t scale[3];      /* the session's scale at the start (scale.h) */
     uint32_t clock;         /* the host's clock at the start: the Non-stop mode's timer counts from it */
+    int rng_mode;           /* practice's random number rule at the start (g64practice.h) */
+    uint32_t rng_seed;
 } start_record;
 
 /* The host's "any ball" rule (weemitt's g64players.c). Every game that is built starts with it. */
@@ -386,6 +392,8 @@ static void build_setup(void *ctx) {
     /* The Non-stop mode, and the session's frame at the start for its timer. */
     G64SetNonStop(nonstopRule);
     G64SetNonStopClock(r->clock);
+    /* Practice's random number rule: a level start may take its seed. */
+    G64PracticeRngStart(r->rng_mode, r->rng_seed);
     port_game_start_level(r->level);
     /* The pack's script starts with the game: its first run is before the first frame. */
     G64LuaStart();
@@ -429,6 +437,11 @@ typedef struct inst {
     uint32_t scale_next; /* the map scaler: the first confirmed frame for the instance's next restart event */
     /* Non-stop: each player's deaths in the instance's reference game that the host has counted. */
     int deaths_seen[16];
+    /* Practice's random number rule as the instance has it (-1: to be sent again), and the count of the rule's
+       changes in the reference game that the host has read. */
+    int rng_mode;
+    uint32_t rng_seed;
+    unsigned rng_seen;
 } inst;
 
 typedef struct {
@@ -468,6 +481,10 @@ struct g64_ihost {
     int edit;         /* players may use the Forge's edit mode (g64_ihost_set_edit) */
     int no_cheats;    /* nobody may use cheats, the host neither (g64_ihost_set_cheats) */
     int practice;     /* the host takes practice's reset and savestates (g64_ihost_set_practice) */
+    int rng_mode;     /* practice's random number rule for the session (g64practice.h) */
+    uint32_t rng_seed;
+    /* Practice's level ends: their number, and the newest one's instance, level and in-game time. */
+    int finishes, finish_instance, finish_level, finish_frames;
     uint8_t cheat_last[RB_MAX_PLAYERS]; /* the number of each player's last cheat request, or 0 */
     uint16_t scale[3];                  /* the session's scale (scale.h) */
     uint8_t scale_last[RB_MAX_PLAYERS]; /* the number of each player's last scale request, or 0 */
@@ -571,6 +588,29 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
         h->exits[h->exit_count].r = g64Exits[k];
         h->exit_count++;
     }
+    if (h->practice) {
+        /* Practice's best times: a level that the player completed in this frame, with the in-game timer then. The
+           reference game is final here, so a frame that runs again never counts twice. */
+        for (k = 0; k < g64ExitCount && k < 16; k++)
+            if (g64Exits[k].complete && g64Exits[k].type != CHEAT_EXIT) {
+                h->finishes++;
+                h->finish_instance = i->id;
+                h->finish_level = i->start.level;
+                h->finish_frames = G64PracticeLevelTime();
+            }
+        {
+            /* An event changed the random number rule in this frame: the session takes the rule as the game made
+               it (a held seed is the game's seed at that frame). A load takes the count back, and changes nothing. */
+            int mode;
+            unsigned seed, changes;
+            G64PracticeRngRule(&mode, &seed, &changes);
+            if (changes > i->rng_seen) {
+                h->rng_mode = i->rng_mode = mode;
+                h->rng_seed = i->rng_seed = seed;
+            }
+            i->rng_seen = changes;
+        }
+    }
     {
         /* What the instance's script asked to add to the session's values in this frame. The sum is taken here, once
            for each confirmed frame, in whole numbers of 32 bits that wrap. */
@@ -673,6 +713,8 @@ static int new_instance(g64_ihost *h, int level, int world, unsigned members) {
     in->start.cheats_open = in->cheats_open = h->cheats_open;
     memcpy(in->start.scale, h->scale, sizeof in->start.scale);
     in->start.clock = h->clock;
+    in->start.rng_mode = in->rng_mode = h->rng_mode;
+    in->start.rng_seed = in->rng_seed = h->rng_seed;
     in->next_key = 0;
     in->sent = h->progress;
     in->game = build(h->boot, &in->start);
@@ -726,6 +768,8 @@ static void send_move(g64_ihost *h, int p) {
     mv.cheats_open = (uint8_t)in->start.cheats_open;
     memcpy(mv.scale, in->start.scale, sizeof mv.scale);
     mv.clock = in->start.clock;
+    mv.rng_mode = (uint8_t)in->start.rng_mode;
+    mv.rng_seed = in->start.rng_seed;
     g64_write_move(d, &mv);
     h->send(h->user, p, d, sizeof d);
 }
@@ -1200,6 +1244,17 @@ void g64_ihost_tick(g64_ihost *h) {
                 continue;
             }
         }
+        /* Practice's random number rule after a load: the session's rule goes back in. */
+        if (in->rng_mode != h->rng_mode || in->rng_seed != h->rng_seed) {
+            g64_cheat_event e = {G64_CHEAT_RNG, G64_RNG_RULE_ACTION, (uint8_t)h->rng_mode, 1, h->rng_seed};
+            if (rb_host_set_event(in->host, ev, g64_write_cheat_event(ev, &e)) == 0) {
+                in->rng_mode = h->rng_mode;
+                in->rng_seed = h->rng_seed;
+                in->event_frame = next + 1;
+                in->event_colors = 1;
+            }
+            continue;
+        }
         /* The session's cheat state, then a cheat that waits: the oldest one goes on this frame. */
         if (in->cheats != h->cheats || in->cheats_open != h->cheats_open) {
             g64_cheat_event e = {G64_CHEAT_STATE, (uint8_t)h->cheats_open, 0, 0, h->cheats};
@@ -1284,6 +1339,7 @@ static void resend_after_load(const g64_ihost *h, inst *in) {
         in->colors[p][0] = ~h->colors[p][0];
     for (k = 0; k < G64_SCRIPT_KEYS; k++)
         in->values[k] = ~h->values[k];
+    in->rng_mode = -1;
 }
 
 static void queue_cheat(inst *in, int from, uint8_t op, unsigned players, int a, int b) {
@@ -1353,7 +1409,7 @@ static void note_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     n.a = m->a;
     n.b = m->b;
     if (m->op == G64_CHEAT_OPEN || (m->op == G64_CHEAT_SEND && m->target == from) || m->op == G64_CHEAT_RESTART ||
-        m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE)
+        m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE || m->op == G64_CHEAT_RNG)
         return;
     if (m->op == G64_CHEAT_SEND && m->a == G64_CHEAT_HUB)
         n.a = (uint8_t)newest_hub(h);
@@ -1388,7 +1444,8 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
         return -1;
     /* Without cheats (g64_ihost_set_cheats), a player may still send themselves to a level: the pause menu's
        Level select. Nothing else is taken. */
-    if (m->op == G64_CHEAT_RESTART || m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE) {
+    if (m->op == G64_CHEAT_RESTART || m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE ||
+        m->op == G64_CHEAT_RNG) {
         /* Practice: for the sender alone, in the game they are in. A player who is between levels has none. */
         if (!h->practice || m->target != from)
             return -1;
@@ -1496,6 +1553,16 @@ void g64_ihost_set_edit(g64_ihost *h, int on) { h->edit = on != 0; }
 int g64_ihost_edit(const g64_ihost *h) { return h->edit; }
 void g64_ihost_set_cheats(g64_ihost *h, int on) { h->no_cheats = !on; }
 void g64_ihost_set_practice(g64_ihost *h, int on) { h->practice = on != 0; }
+int g64_ihost_practice_finish(const g64_ihost *h, int *instance, int *level, int *frames) {
+    *instance = h->finish_instance;
+    *level = h->finish_level;
+    *frames = h->finish_frames;
+    return h->finishes;
+}
+int g64_ihost_practice_rng(const g64_ihost *h, unsigned *seed) {
+    *seed = h->rng_seed;
+    return h->rng_mode;
+}
 
 void g64_ihost_set_option(g64_ihost *h, int n, int value) {
     if (n < 0 || n >= G64_SCRIPT_OPTIONS || value < -G64_OPTION_VALUE_MAX ||
@@ -1833,6 +1900,8 @@ static int finish_move(g64_iclient *c) {
     r.cheats_open = c->mv.cheats_open;
     memcpy(r.scale, c->mv.scale, sizeof r.scale);
     r.clock = c->mv.clock;
+    r.rng_mode = c->mv.rng_mode;
+    r.rng_seed = c->mv.rng_seed;
     c->game = build(c->boot, &r);
     if (!c->game)
         return -1;

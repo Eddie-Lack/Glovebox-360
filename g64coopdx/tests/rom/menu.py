@@ -899,6 +899,59 @@ def practice(args, work, display, shots):
     return ok
 
 
+def practice_tools(args, work, display, shots):
+    """Practice's second pass (milestone 10) in the window: LEVEL SELECT at Atlantis 1 (G64_LAUNCHER_ROUNDS) twice, in
+    the same settings folder. G64_TEST_EXITS ends the level at its frame 300. G64_TEST_STALL holds the window once, for
+    the lag counter. The first run has no ghost and sets the best time, which writes the times file and the ghost file.
+    The second run loads the ghost and shows it. G64_TEST_INSPECT opens the Inspect window after the level's end."""
+    ok = True
+    first = None
+    chosis_on(work, "tools")
+    env = {"G64_LAUNCHER_ROUNDS": "levels", "G64_TEST_PRACTICE_LOG": "1", "G64_TEST_EXITS": "10:300:0:1",
+           "WEEMITT_WINDOW_SIZE": "960x720"}
+    folder = pref_dir(os.path.join(work, "tools"))
+    one = Program(args, work, "tools", display, dict(env, G64_TEST_STALL="150"), [])
+    try:
+        ok &= check(one.wait_for(r"player 1 of 2, level 10,", 120) is not None, "LEVEL SELECT starts Atlantis 1")
+        ok &= check(one.wait_for(r"practice: a new try of level 10, without a ghost", 30, "log") is not None,
+                    "the first try of Atlantis 1 has no ghost")
+        ok &= check(one.wait_for(r"practice: lag [1-9]", 60, "log") is not None,
+                    "the window's stall shows on the lag counter")
+        m = one.wait_for(r"practice: level 10 ends at (\d+) frames(.*)\n", 60, "log")
+        first = m and m.group(1)
+        ok &= check(m is not None and m.group(2) == ", a new best",
+                    "the level's end is a new best (%s)" % (m and m.group(0).strip()))
+        time.sleep(2)
+        times = os.path.join(folder, "practice-times.txt")
+        ghosts = [n for n in os.listdir(folder) if n.startswith("practice-ghost-10-")] if os.path.isdir(folder) else []
+        text = open(times).read() if os.path.exists(times) else ""
+        ok &= check(m is not None and re.search(r"^10 %s *$" % m.group(1), text, re.M) is not None,
+                    "the best time is in practice-times.txt (%r)" % text[-40:])
+        ok &= check(len(ghosts) == 1, "the ghost is in its own file (%s)" % ghosts)
+    finally:
+        one.stop()
+    # The second run's log starts empty: the program adds to a log it finds.
+    for n in os.listdir(folder) if os.path.isdir(folder) else []:
+        if n.endswith(".log"):
+            os.remove(os.path.join(folder, n))
+    two = Program(args, work, "tools", display, dict(env, G64_TEST_INSPECT="420"), [])
+    try:
+        ok &= check(two.wait_for(r"practice: a new try of level 10, with a ghost", 150, "log") is not None,
+                    "the next run's try of Atlantis 1 has the ghost")
+        ok &= check(two.wait_for(r"practice: the ghost shows at frame 200", 60, "log") is not None,
+                    "the ghost shows during the try")
+        snap(shots, two.proc.pid, display, "practice-ghost", 0)
+        n = two.wait_for(r"practice: level 10 ends at (\d+) frames(.*)\n", 60, "log")
+        ok &= check(n is not None and first is not None and n.group(1) == first and n.group(2) == "",
+                    "the same time again is no new best (%s)" % (n and n.group(0).strip()))
+        m = two.wait_for(r"practice: inspect shows level (\d+), (\d+) actors, seed ([0-9a-f]{8})", 60, "log")
+        ok &= check(m is not None and int(m.group(2)) > 0, "Inspect shows the level's actors (%s)" % (m and m.group(0)))
+        snap(shots, two.proc.pid, display, "practice-inspect", 0)
+    finally:
+        two.stop()
+    return ok
+
+
 def no_start(args, work, display, shots):
     """A game that doesn't start goes back to the menu with the reason. G64_TEST_NO_START makes the program's first
     start fail after the host's instances are made. Each visit of the menu starts LEVEL SELECT with CHOSIS at
@@ -1320,6 +1373,7 @@ def main():
             ok &= no_start(args, work, display, shots)
         if args.only in (None, "single", "practice"):
             ok &= practice(args, work, display, shots)
+            ok &= practice_tools(args, work, display, shots)
         if args.only in (None, "single", "boot"):
             ok &= solo_boot(args, work, display, shots)
         if args.only in (None, "studio"):

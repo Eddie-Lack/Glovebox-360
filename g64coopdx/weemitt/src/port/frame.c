@@ -140,6 +140,7 @@ float port_get_camera_follow(void) {
 extern u8 gamePaused;
 extern u8 pauseMode;
 extern s32 autoPlayback;
+void G64PracticeFrame(void);
 extern PTR32(u16) recordKeys;
 extern PTR32(u16) rkp;
 extern s16 nextKeyFrame;
@@ -423,6 +424,8 @@ static s32 game_update(f32 dt, PortFrameTask *tasks, s32 max) {
         port_pre_update_hook();
     }
     DeltaBeginUpdate(dt);
+    /* g64coopdx: practice's held random seed goes back in before the frame's work (g64practice.c). */
+    G64PracticeFrame();
     port_input_update(port_buttons);
     port_debug_pad_update();
     if (deltaTick) {
