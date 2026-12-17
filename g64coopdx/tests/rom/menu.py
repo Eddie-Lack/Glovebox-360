@@ -42,6 +42,8 @@
    five: the keys and the wheel scroll it, and a click on a bar of the scrolled page presses that bar. The wheel scrolls
    EDIT LEVEL, and a click on a bar of the scrolled list starts that level. A click on the panel at the right does
    nothing.
+9. SINGLEPLAYER's STUDIO: weemitt's studio self-test from the bar, the studio's windows and pause in STUDIO, its
+   Leave while paused, and NEW GAME after it without any of them (studio).
 
     tests/rom/menu.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -148,9 +150,11 @@ def walk(args, work, display, shots):
         b = text.find("start screen page: OPTIONS\n", a) if a >= 0 else -1
         ok &= check(a >= 0 and 0 <= text.find("start screen scroll: up 1 down 0\n", a, b) < b,
                     "OPTIONS GAME shows the arrow below, then the arrow above at its last row")
-        ok &= check(re.search(r"start screen page: SINGLEPLAYER\nstart screen rows: CONTINUE, NEW GAME, PRACTICE, "
-                              r"STUDIO, ARCHIPELAGO, OPTIONS\n", text) is not None,
-                    "SINGLEPLAYER has CONTINUE, NEW GAME, PRACTICE, STUDIO, ARCHIPELAGO and OPTIONS")
+        # Its sixth row, OPTIONS, is below the window at first, as the first page's EXIT is: the arrow below shows.
+        # The walk's way up to OPTIONS shows it.
+        ok &= check(re.search(r"start screen scroll: up 0 down 1\nstart screen page: SINGLEPLAYER\nstart screen rows: "
+                              r"CONTINUE, NEW GAME, PRACTICE, STUDIO, ARCHIPELAGO\n", text) is not None,
+                    "SINGLEPLAYER has CONTINUE, NEW GAME, PRACTICE, STUDIO and ARCHIPELAGO, and OPTIONS below them")
         ok &= check(re.search(r"start screen page: PRACTICE\nstart screen rows: LEVEL SELECT, CHEATS, LOAD PACK\n",
                               text) is not None,
                     "PRACTICE has LEVEL SELECT, CHEATS and LOAD PACK")

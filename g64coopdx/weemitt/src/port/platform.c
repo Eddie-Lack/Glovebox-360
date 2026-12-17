@@ -48,7 +48,8 @@ int engine_load(struct Engine *e, const void *buffer);
 #include "u8file.h"
 
 #ifdef PORT_STUDIO
-/* g64coopdx: the developer tools and the studio's tools are off in the online program (menu.h). */
+/* g64coopdx: the developer tools are off in the online program (menu.h). The studio's tools are on in STUDIO only
+   (menu_studio). */
 #define TOOLS_HIDDEN() menu_tools_hidden()
 #else
 #define TOOLS_HIDDEN() 0

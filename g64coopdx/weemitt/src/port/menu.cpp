@@ -3997,8 +3997,9 @@ void save_test_shot(int w, int h) {
 
 }  // namespace
 
-/* g64coopdx: the one switch for the developer tools and the studio tools (menu.h). The studio build, which is the
-   online program, has them off: the menu doesn't show them, and their keys and variables do nothing. */
+/* g64coopdx: the switch for the developer tools, the tooltips and the hint lines (menu.h). The studio build, which is
+   the online program, has them off: the menu doesn't show them, and their keys and variables do nothing. The studio's
+   own tools follow menu_studio. */
 extern "C" int menu_tools_hidden(void) {
 #ifdef PORT_STUDIO
     return 1;

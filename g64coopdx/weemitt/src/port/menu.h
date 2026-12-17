@@ -52,8 +52,9 @@ int menu_take_leave(void);
 /* Puts the window in full screen (1) or back (0), and keeps the choice in the settings (platform.c). */
 void port_set_fullscreen(int on);
 int port_fullscreen(void);
-/* g64coopdx: 1 when the developer tools (except the log) and the studio's tools are off. The menu doesn't show
-   them, and their keys and environment variables do nothing. The rollback engine under the online game doesn't
+/* g64coopdx: 1 when the developer tools (except the log) are off, and the tooltips and hint lines with them. The
+   menu doesn't show them, and their keys and environment variables do nothing. The studio's tools follow
+   menu_studio. The rollback engine under the online game doesn't
    depend on them. Weemitt's own builds return 0. */
 int menu_tools_hidden(void);
 /* g64coopdx: 1 while SINGLEPLAYER's STUDIO runs (menu_set_studio), or a window run started from --load-state. Only
