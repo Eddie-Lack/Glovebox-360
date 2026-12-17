@@ -842,7 +842,9 @@ static unsigned short launcherHeld;
 
 /* g64coopdx: the settings of the last read of the game's input, for port_pad_nav. */
 static const Settings *navSettings;
+#ifdef PORT_STUDIO
 static const Settings *titleSettings;
+#endif
 
 /* g64coopdx: the controller alone, through the player's Controls settings, as G64_PAD_ bits (g64launcher.h): the
    D-pad or the stick, A, B and Start. The Esc menu moves with them when a controller's menu opened it (menu.cpp). */
