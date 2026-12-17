@@ -667,6 +667,7 @@ def practice(args, work, display, shots):
     # The round's file 1 is empty: with CHOSIS on, it is the complete file.
     chosis_on(work, "practice")
     one = Program(args, work, "practice", display, {"G64_LAUNCHER_ROUNDS": "levels", "G64_TEST_PRACTICE_LOG": "1",
+                                                     "G64_TEST_MENU_LOG": "1",
                                                      "WEEMITT_WINDOW_SIZE": "960x720"}, [])
     env = dict(os.environ, DISPLAY=display)
 
@@ -711,6 +712,49 @@ def practice(args, work, display, shots):
                     "the HUD reads the game's timer")
         ok &= check("practice: load slot 1" in text and "singleplayer: level select" in one.text(),
                     "the load comes from a one-player session")
+
+        # The pause menu's Practice list: Start (Return), Down three times to Practice, A (C) opens it at Save state.
+        def key(name, wait=0.6):
+            subprocess.run(["xdotool", "keydown", name], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.15)
+            subprocess.run(["xdotool", "keyup", name], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(wait)
+
+        def practice_list():
+            key("Return", 1.5)
+            for _ in range(3):
+                key("Down")
+            key("c")
+
+        practice_list()
+        key("c", 1.5)  # Save state: saves and closes the menu
+        practice_list()
+        for _ in range(4):
+            key("Down")  # past Load state, Slot and Reset level to Frame advance
+        key("c")  # Frame advance on; the list stays open
+        key("Down")  # Step, no longer gray
+        key("c", 2.0)  # one frame, and the menu closes
+        practice_list()
+        for _ in range(5):
+            key("Down")
+        key("c", 2.0)  # Step again, from a game that frame advance holds
+        practice_list()
+        for _ in range(4):
+            key("Down")
+        key("c")  # Frame advance off
+        key("Return", 3.0)
+        log = one.log()
+        ok &= check(log.count("menu test: the pause menu shows Practice") == 4,
+                    "the pause menu's Practice opens, also while frame advance holds the game")
+        tail = log[log.rfind("practice: reset at frame"):]
+        said = re.findall(r"practice: (save slot 1|frame advance on|step|frame advance off) at frame (\d+)", tail)
+        names = [w for w, _ in said]
+        ok &= check(names == ["save slot 1", "frame advance on", "step", "step", "frame advance off"],
+                    "the list saves, turns frame advance on, steps twice and turns it off (%s)" % names)
+        if len(said) == 5:
+            at = [int(f) for _, f in said]
+            ok &= check(at[3] == at[2] + 1 and at[4] == at[3] + 1,
+                        "each step from the list runs one frame (%s)" % at[1:])
     finally:
         one.stop()
     return ok

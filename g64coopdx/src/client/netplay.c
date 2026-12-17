@@ -2534,7 +2534,7 @@ static void restore_view(void) {
    solo (CONTINUE, NEW GAME) doesn't run through here: no tool reaches it. */
 static g64_practice_gate practiceGate;
 static g64_practice_quick practiceQuick;
-static int practiceHeld, practiceSlot, practiceHud;
+static int practiceHeld, practiceMenuStop, practiceSlot, practiceHud;
 static netplay_practice_info practiceInfo;
 static int practiceTold = -1;
 
@@ -2547,7 +2547,7 @@ static void practice_log(const char *what) {
 static void practice_start(void) {
     g64_practice_gate_init(&practiceGate);
     memset(&practiceQuick, 0, sizeof practiceQuick);
-    practiceHeld = practiceHud = 0;
+    practiceHeld = practiceMenuStop = practiceHud = 0;
     practiceSlot = 0;
     rb_engine_slots_clear();
 }
@@ -5318,6 +5318,9 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     /* Practice's frame advance and slow motion: this window frame runs no game frame. The pause menu stops the game
        on its own, and takes no step from the gate. */
     practiceHeld = netplay_practice() && !game_stopped() && !g64_practice_gate_run(&practiceGate);
+    /* With frame advance on, a pause menu that closes in this window frame runs no frame: a step picked there waits
+       for the gate in the next one, where the host's tick and the local step run together. */
+    practiceMenuStop = netplay_practice() && game_stopped() && practiceGate.paused;
     /* The relay's word of a ban, for a joiner whose kick message was lost. The relay's word isn't sealed, so it
        counts only once the host has also been silent for three seconds. */
     if (!chost && crelay[0] && net_relay_state(sock) < 0 && g64_session_host_silent(session, now_ms()) > 3000) {
@@ -5522,7 +5525,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     in.present = 1;
     /* Singleplayer's sessions stop while the pause menu is open, as the game's own pause does: no frame runs, and
        the host's game waits with the local one. Nothing else can reach such a session. */
-    if (!game_stopped() && !practiceHeld)
+    if (!game_stopped() && !practiceHeld && !practiceMenuStop)
         g64_iclient_step(iclient, in);
     if (g64_iclient_moving(iclient)) {
         snprintf(status, sizeof status, "g64coopdx - player %d of %d - going to level %d...", me + 1, players,
