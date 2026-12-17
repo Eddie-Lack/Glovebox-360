@@ -38,6 +38,9 @@ int menu_rebinding_pad(void);
 /* g64coopdx: 1 while a window that a controller's menu opened (menu_open_window, menu_open_controls) is open. The
    controller's B closes it, also after the pause menu has closed. */
 int menu_pad_window(void);
+/* g64coopdx: 1 while the on-screen keyboard is open on a text field of the menu's windows. It has the controller:
+   Start and B don't close the menu. */
+int menu_osk_open(void);
 /* g64coopdx: opens the menu with one of its windows: MENU_WINDOW_ below. */
 enum { MENU_WINDOW_GRAPHICS, MENU_WINDOW_AUDIO, MENU_WINDOW_CONTROLS, MENU_WINDOW_PLAYER };
 void menu_open_window(int which);

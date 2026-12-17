@@ -67,7 +67,8 @@ WALK = [
     (["down"] * 5 + ["a"], "OPTIONS"),
     (["a"], "OPTIONS GAME"),
     (["b", "down", "a"], "OPTIONS CHEATS"),
-    (["b", "b", "b", "down", "a"], "MULTIPLAYER"),
+    (["b", "b", "up", "a"], "ARCHIPELAGO"),
+    (["b", "b", "down", "a"], "MULTIPLAYER"),
     (["a"], "HOST GAME"),
     (["b", "down", "a"], "JOIN GAME"),
     (["b", "b", "down", "a"], "LEVEL EDITOR"),
@@ -145,6 +146,10 @@ def walk(args, work, display, shots):
                     re.search(r"start screen page: OPTIONS CHEATS\nstart screen rows: PAUSE CHEAT LIST, INFINITE "
                               r"LIVES, INFINITE HEALTH, UNLOCK ALL LEVELS, LEVEL SELECT CHEAT\n", text) is not None,
                     "SINGLEPLAYER's OPTIONS has GAME and CHEATS, each with its own settings")
+        # ARCHIPELAGO: SERVER, SLOT and PASSWORD each have a bar of their own, then CONNECT.
+        ok &= check(re.search(r"start screen page: ARCHIPELAGO\nstart screen rows: SERVER, SLOT, PASSWORD, "
+                              r"CONNECT(ING)?, ", text) is not None,
+                    "ARCHIPELAGO has a bar each for SERVER, SLOT and PASSWORD, then CONNECT")
         # The last page's level is built after its heading shows.
         end = time.time() + 30
         while True:

@@ -38,6 +38,8 @@ Round settings. The level editor alone (six rows in its pause menu), driven by x
 9. Appearance: Pause menu's PAUSE MENU goes from GLOVER to 8-BIT and back, kept in settings.ini at once; Glove and
    ball opens.
 10. Checkpoint's list opens, and Exit's list opens at Leave: the level editor has no Back to the hub.
+11. The pause menu's Menu opens the Esc menu, and a virtual controller's D-pad and A move in it: the bar's first menu,
+    its Chat item, and the on-screen keyboard on the chat's line, whose Start sends the line (round padmenu).
 
 PAUSE_SHOTS=DIR keeps a picture of each style and of the lists in DIR.
 
@@ -365,7 +367,7 @@ def lists(args, work, display):
             (0, [down(420), down(425), press(440, 0x8000)], ["Level select"]),
             (1, [down(420), down(425), press(440, 0x8000)], ["Level select"]),
             (4, [down(420), down(425), press(440, 0x8000)], ["Level select"]),
-            (6, [down(f) for f in (420, 425, 430, 435)] + [press(440, 0x8000), press(470, 0x8000)],
+            (6, [down(f) for f in (416, 420, 425, 430, 435)] + [press(440, 0x8000), press(470, 0x8000)],
              ["Synergy Center", "Pause Intelligence"])):
         what = STYLE_NAMES[style]
         name = "lists%d" % style
@@ -643,9 +645,10 @@ def settings(args, work, display):
 
         # 3. The mouse.
         ok &= check(open_menu(), "the menu opens again")
-        # The level editor's host has six rows: Resume, Checkpoint, Level select, Settings, Invite and Exit. The pane
-        # is 160 high round 110, its first row's text 54 below its top and each row 20 below the one before.
-        click(160, 110 - 80 + 54 + 3 * 20 - 6)
+        # The level editor's host has seven rows: Resume, Checkpoint, Level select, Settings, Menu, Invite and Exit.
+        # The pane is 184 high round 110 (G64PaneHeight), its first row's text 54 below its top and each row 20 below
+        # the one before.
+        click(160, 110 - 92 + 54 + 3 * 20 - 6)
         ok &= check(wait_more("the pause menu shows Settings", 1), "a click on Settings opens it")
         # The sections' list: Back, Graphics, Audio, Controls, Player, Appearance: 6 rows, 160 high.
         click(160, 110 - 80 + 54 + 4 * 20 - 6)
@@ -787,6 +790,51 @@ def pad_b(args, work, display):
     return ok
 
 
+def pad_menu(args, work, display):
+    """The pause menu's Menu opens the Esc menu, and the controller's D-pad and A move in it. A virtual controller does
+    every press: Start, Down past Settings to Menu, A. The bar's first menu has the focus; A opens it, Down moves to its
+    second item and A picks it, which opens the Chat window. A on the chat's line opens the on-screen keyboard: A types
+    its first key, B takes it away, A types it again, and Start sends the line. Start and B don't close the menu while
+    the keyboard is open. B then closes the Esc menu."""
+    ok = True
+    # In edit mode Level select is gray: three downs go from Resume past it and Settings to Menu.
+    steps = [(6, 600)] + [(12, f) for f in (620, 630, 640)] + [(0, 660), (0, 690), (12, 710), (0, 730)] + \
+        [(0, 770), (0, 790), (1, 810), (0, 830), (6, 850), (1, 900)]
+    plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
+    program = Program(args, work, "pad-menu", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
+                                                        "WEEMITT_VIRTUAL_PADS": "1", "WEEMITT_VIRTUAL_PLAN": plan},
+                      ["--edit-level", "13"])
+    try:
+        if program.wait_for(r"menu test: closed by the controller's B", 150) is not None:
+            time.sleep(1)
+    finally:
+        program.stop()
+    text = program.text()
+    at = text.find("menu test: the pause menu is at Menu")
+    opened = text.find("menu test: the pause menu opens the Esc menu")
+    bar = re.search(r"menu test: the controller is on the bar's (.+)", text)
+    shown = re.search(r"menu test: windows open: (?!none)(.+)", text)
+    closed = text.find("menu test: closed by the controller's B")
+    ok &= check(0 <= at < opened, "Down after Settings reaches Menu, and A opens the Esc menu")
+    ok &= check(bar is not None and bar.start() > opened, "the bar's first menu has the controller's focus")
+    ok &= check(shown is not None and shown.group(1) == "Chat" and (bar is None or shown.start() > bar.start()),
+                "A opens that menu, and Down and A pick its second item, Chat, which opens its window")
+    opened = text.find("menu test: the keyboard is open")
+    typed = [t.strip() for t in re.findall(r"menu test: the keyboard's text: (.*)", text)]
+    done = text.find("menu test: the keyboard finished: A\n")
+    ok &= check(shown is not None and 0 <= shown.start() < opened, "A on the chat's line opens the on-screen keyboard")
+    ok &= check(typed == ["A", "", "A"], "A types its first key, B takes it away, A types it again (%s)" % typed)
+    ok &= check(done > opened >= 0, "Start finishes, and the line is sent")
+    ok &= check(done >= 0 and "closed by the controller's" not in text[opened:done],
+                "Start and B don't close the menu while the keyboard is open")
+    ok &= check(shown is not None and closed > done >= 0, "the controller's B closes the Esc menu")
+    if bar is not None and shown is not None:
+        print("pause_window: the controller opened %s, then %s" % (bar.group(1), shown.group(1)))
+    if not ok:
+        print(text[-3000:])
+    return ok
+
+
 def pad_b_key_wait(args, work, display):
     """The controller's B closes the Controls window while it waits for a key (round settings, step 8)."""
     ok = True
@@ -829,7 +877,7 @@ def main():
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
     p.add_argument("--exe", required=True)
     p.add_argument("--keep", action="store_true", help="keep the pictures and the logs")
-    p.add_argument("--round", choices=["fade", "styles", "lists", "stopped", "settings", "hoops"], help="run one round only")
+    p.add_argument("--round", choices=["fade", "styles", "lists", "stopped", "settings", "hoops", "padmenu"], help="run one round only")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("pause_window: skipped, no ROM (set GLOVER_ROM)")
@@ -865,6 +913,8 @@ def main():
             ok &= settings(args, work, display)
             ok &= pad_b(args, work, display)
             ok &= pad_b_key_wait(args, work, display)
+        if args.round in (None, "settings", "padmenu"):
+            ok &= pad_menu(args, work, display)
     finally:
         xvfb.terminate()
         xvfb.wait()

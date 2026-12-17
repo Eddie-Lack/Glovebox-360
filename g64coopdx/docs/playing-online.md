@@ -73,7 +73,7 @@ On the start screen:
 | Page Up, Page Down | | Moves five bars in a long list |
 | Enter | A or Start | Presses the bar. On a bar with - and +, it steps the value as Right does |
 | Esc | B | Goes back to the page before, or cancels while the program connects. A host on the **HOSTING** page is asked first: the page turns to **LEAVE?**, with **YES** and **NO**. On the first page, Esc opens the menu with **Settings** ([Controls](#controls)) |
-| Letters | Left, Right, A and Z | Type on a bar with a blinking mark: a name, a title or a room code. With the controller, Left and Right change the last letter (Left past A takes it away), A adds a letter, and Z takes the last letter away |
+| Letters | A and Z | Type on a bar with a blinking mark: a name, a title or a room code. With the controller, A opens the on-screen keyboard ([The on-screen keyboard](#the-on-screen-keyboard)), and Z takes the last letter away |
 | Backspace | | Takes back a letter; on other bars it goes back. It doesn't cancel while the program connects |
 | F11 or Alt+Enter | | Switches between a window and full screen, as in the game. The program keeps the choice |
 
@@ -1499,6 +1499,7 @@ The main list holds few rows, as the game's own pause menu does. The ways out ar
 | Checkpoint | Opens the list of your checkpoints, headed CHECKPOINT ([below](#checkpoint)) |
 | Level select | Opens the list of levels, headed LEVEL SELECT. It starts at your level. Up and down choose, left and right go six rows at a time, A sends you to the level, and **Back** or B goes back to the menu. Gray when you may not use it |
 | Settings | Opens your settings in the pane ([below](#settings-in-the-pause-menu)) |
+| Menu | Opens the Esc menu over the pause menu, for the controller ([below](#the-esc-menu-with-a-controller)) |
 | Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123"). Gray when the room can't open: the pack holds a level of the game, or no relay is known |
 | Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave the online game**. It starts at **Back to the hub**. The level editor has no **Back to the hub**: it would leave the level you edit, and its unsaved changes |
 
@@ -1513,6 +1514,40 @@ choices act for you alone. The Esc menu has the same choices under **Online game
 There, **Level select** and **Checkpoint** are lists for the mouse.
 
 Where a list has more rows than the pane shows, a yellow arrow over its rows and one under them show that more rows are there.
+
+### The Esc menu with a controller
+
+**Menu** opens the Esc menu (the bar at the top of the window) over the pause menu. Its first menu is lit: **Online
+game**, or **Settings** in Singleplayer's sessions. The D-pad or the stick moves on the bar and in its menus, and A
+opens a menu or picks an item. In a window, the D-pad moves between its parts, and A presses a button, ticks a box or
+opens a list. On a slider, A starts the change, left and right change the value, and A ends it. B closes the Esc menu
+and its windows, and the pause menu stays. To reach another window, open **Menu** again.
+
+The menu reads the controller as the game does, with your own buttons (`port_pad_nav` in
+weemitt/src/port/platform.c). The buttons go to ImGui as a gamepad only while a controller opened the menu
+(`pad_nav_feed` in weemitt/src/port/menu.cpp). A on a text field (**Chat**'s line, **Player**'s **Name**) opens the
+on-screen keyboard ([below](#the-on-screen-keyboard)).
+
+### The on-screen keyboard
+
+A controller types with the on-screen keyboard: a grid of letters with **SPACE** (where the text takes one), **DEL**
+and **OK** on its last row. A text with small letters has a case key (**abc** or **ABC**) that switches the grid. The
+D-pad or the stick moves on the grid, A presses a key, B takes the last letter away, and Start or **OK** finishes.
+While it is open, it has the controller: Start and B don't close the menu or go back a page. The computer's keys still
+type. Each text keeps its own letters: a name or a title takes the letters the game's fonts draw, a room code the
+code's letters, and Archipelago's fields and the chat both cases.
+
+- On the start screen, A on a bar of typed text (**NAME**, **TITLE**, **CODE**, **SERVER**, **SLOT**, **PASSWORD**)
+  opens it in the panels' place at the right, in the menu's colors. The bar shows each letter as it comes.
+  **PASSWORD** shows stars. A on a complete room code joins, as before. Z still takes the last letter away. Another
+  bar, Esc or a right click closes it.
+- In a game, A on **Chat**'s line or on **Player**'s **Name** opens it at the bottom of the window. Start or **OK**
+  sends the chat's line, or takes the name.
+- The chat key's line (Y) opens from the computer's keyboard only, so it has no on-screen keyboard. The Forge panel's
+  **Name** takes no controller focus: the controller can't reach it.
+
+The keyboard itself is src/client/osk.c (`osk.h`), with its test tests/net/osk_test.c. The start screen draws it with
+`G64TitleKeyboard` (weemitt/src/game/g64title.c), and the game with `osk_window` (menu.cpp).
 
 ### Checkpoint
 

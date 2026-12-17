@@ -21,6 +21,7 @@ extern "C" {
 #ifdef PORT_STUDIO
 extern "C" {
 #include "../../../src/client/netplay.h"
+#include "../../../src/client/osk.h"
 }
 #include "g64launcher.h"
 #include "../../../src/archipelago/apclient.h"
@@ -172,6 +173,29 @@ static void fit_next_window() {
    (menu_open_window). A menu that closes forgets it. */
 static bool padOpened;
 
+#ifdef PORT_STUDIO
+/* g64coopdx: the pause menu's Menu opened the Esc menu (menu_open_pad). The bar's first menu takes the controller's
+   focus on the next frame. padHeld holds the controller's buttons that were down when it opened: each counts only
+   after it is let go. padFed holds the buttons that ImGui was last told are down. */
+static int padBar;
+static bool padBarFirst;
+static int padHeld, padFed;
+/* The on-screen keyboard on a text field of the menu's windows (pad_text): the field's id (0 while it is closed), its
+   buffer, whether the field was drawn in the last frame, and the controller's A that a field takes to open it. */
+static g64_osk gameOsk;
+static ImGuiID oskField;
+static char *oskBuf;
+static size_t oskSize;
+static bool oskSeen;
+/* Frames since the controller's A was pressed in the menu: a field that A activates becomes active a frame or two
+   later. */
+static int padAAge = 100;
+/* The item that had the focus, and the one that was active, when the controller's A was pressed. */
+static ImGuiID padANav, padAActive;
+static int oskHeld;
+static bool pad_text(char *buf, size_t size, const char *chars);
+#endif
+
 void set_open(bool open) {
     if (!open) {
         padOpened = false;
@@ -193,6 +217,14 @@ void set_open(bool open) {
         }
     }
     menuOpen = open;
+#ifdef PORT_STUDIO
+    if (!open) {
+        /* ImGui forgot the keys above: the controller's buttons that are down count as new when it opens again. */
+        padFed = 0;
+        padBar = 0;
+        oskField = 0;
+    }
+#endif
     if (!open) {
         quickChat = false;
         chatWasOpen = false;
@@ -2248,6 +2280,9 @@ static void chat_window() {
         }
     }
     bool entered = ImGui::InputText("##say", chatInput, sizeof(chatInput), ImGuiInputTextFlags_EnterReturnsTrue);
+    /* The controller's keyboard: Start or OK sends the line. */
+    entered |= pad_text(chatInput, sizeof chatInput,
+                        "AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz0123456789.,!?'-:/*_()&@#+= ");
     ImGui::SameLine();
     bool send = ImGui::Button("Send") || entered;
     if (send && chatInput[0]) {
@@ -3342,6 +3377,10 @@ static void player_window() {
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             g64_set_player_name(name);
         }
+        /* The controller's keyboard: the letters that the game's fonts draw, as name_filter takes them. */
+        if (pad_text(name, sizeof name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!'*,-./:? ")) {
+            g64_set_player_name(name);
+        }
     } else {
         int sens = port_mouse_sensitivity();
         ImGui::SetNextItemWidth(160.0f);
@@ -3375,10 +3414,126 @@ void menu_toggle(const char *label, int *setting) {
     }
 }
 
+#ifdef PORT_STUDIO
+/* g64coopdx: call right after a text field. The controller's A on it opens the on-screen keyboard (src/client/osk.h)
+   in place of the computer's keys: the field lets go, and the keyboard types into its buffer. Returns true in the
+   frame after Start or OK finished the text: the caller then takes it as the field's Enter. */
+static bool pad_text(char *buf, size_t size, const char *chars) {
+    ImGuiID id = ImGui::GetItemID();
+    if (oskField == 0 && padOpened && padAAge <= 3 && ImGui::IsItemActive() && (padANav == id || padAActive == id)) {
+        ImGui::ClearActiveID();
+        g64_osk_open(&gameOsk, buf, (int)size - 1, chars, 0);
+        oskField = id;
+        oskBuf = buf;
+        oskSize = size;
+        padAAge = 100;
+        /* The A that opened the keyboard types nothing: it counts only after it is let go. */
+        oskHeld = port_pad_nav() | G64_PAD_A;
+        if (getenv("G64_TEST_MENU_LOG")) {
+            plog_printf("menu test: the keyboard is open");
+        }
+    }
+    if (oskField != id) {
+        return false;
+    }
+    oskSeen = true;
+    if (gameOsk.done) {
+        oskField = 0;
+        if (getenv("G64_TEST_MENU_LOG")) {
+            plog_printf("menu test: the keyboard finished: %s", buf);
+        }
+        return true;
+    }
+    return false;
+}
+
+/* The keyboard's window: the text, then the keys, the chosen one lit. A click presses a key too. */
+static void osk_window() {
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    char shown[G64_OSK_TEXT], label[8];
+    ImGui::SetNextWindowPos(ImVec2(size.x * 0.5f, size.y - 12.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    if (!ImGui::Begin("Keyboard", NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse |
+                                            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                            ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing)) {
+        ImGui::End();
+        return;
+    }
+    g64_osk_shown(&gameOsk, shown, sizeof shown);
+    ImGui::Text("%s_", shown);
+    ImGui::Separator();
+    float key = ImGui::GetFrameHeight() * 1.3f, gap = ImGui::GetStyle().ItemSpacing.x;
+    float whole = key * G64_OSK_COLS + gap * (G64_OSK_COLS - 1);
+    for (int r = 0; r < g64_osk_rows(&gameOsk); r++) {
+        int cols = g64_osk_cols(&gameOsk, r);
+        for (int c = 0; c < cols; c++) {
+            int kind = g64_osk_key(&gameOsk, r, c, label, sizeof label);
+            bool chosen = r == gameOsk.row && c == gameOsk.col;
+            float w = kind == G64_OSK_KEY_CHAR ? key : (whole - gap * (cols - 1)) / cols;
+            if (c > 0) {
+                ImGui::SameLine();
+            }
+            if (chosen) {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+            }
+            ImGui::PushID(r * 16 + c);
+            if (ImGui::Button(label, ImVec2(w, key))) {
+                gameOsk.row = r;
+                gameOsk.col = c;
+                if (g64_osk_press(&gameOsk, G64_OSK_A)) {
+                    snprintf(oskBuf, oskSize, "%s", gameOsk.text);
+                }
+            }
+            ImGui::PopID();
+            if (chosen) {
+                ImGui::PopStyleColor();
+            }
+        }
+    }
+    ImGui::End();
+}
+
+/* g64coopdx: the bar's first menu takes the controller's focus after the pause menu's Menu, for a few frames. Down or
+   A then opens it. The focus that FocusWindow asks for would go to the next item of the bar: the request is
+   dropped. */
+static void pad_bar_focus(const char *label) {
+    bool first = padBarFirst;
+    padBarFirst = false;
+    if (padBar <= 0 || !first) {
+        return;
+    }
+    padBar--;
+    ImGuiWindow *window = ImGui::GetCurrentWindow();
+    if (GImGui->NavId != ImGui::GetItemID() && getenv("G64_TEST_MENU_LOG")) {
+        plog_printf("menu test: the controller is on the bar's %s", label);
+    }
+    ImGui::FocusWindow(window);
+    ImGui::SetFocusID(ImGui::GetItemID(), window);
+    GImGui->NavInitRequest = false;
+    GImGui->NavInitResult.ID = 0;
+    GImGui->NavDisableHighlight = false;
+    GImGui->NavDisableMouseHover = true;
+}
+#endif
+
+/* A menu of the bar. A closed menu can take the controller's focus. */
+static bool bar_menu(const char *label, bool enabled = true) {
+    bool open = ImGui::BeginMenu(label, enabled);
+#ifdef PORT_STUDIO
+    if (!open) {
+        pad_bar_focus(label);
+    }
+    padBarFirst = false;
+#endif
+    return open;
+}
+
 void menu_bar() {
     if (!ImGui::BeginMainMenuBar()) {
         return;
     }
+#ifdef PORT_STUDIO
+    padBarFirst = true;
+#endif
     /* g64coopdx: in a game the settings are in the pause menu's Settings (netplay.c), and the windows it opens. The
        start screen and solo keep this menu: they have no such pause menu. Nor has a game that failed for this
        player: its pause menu is gone until the player leaves. */
@@ -3394,7 +3549,7 @@ void menu_bar() {
             plog_printf("menu test: the Esc bar has Settings: %s", settingsMenu ? "yes" : "no");
         }
     }
-    if (settingsMenu && ImGui::BeginMenu("Settings")) {
+    if (settingsMenu && bar_menu("Settings")) {
         ImGui::MenuItem("Graphics", NULL, &win.graphics);
         ImGui::MenuItem("Audio", NULL, &win.audio);
         ImGui::MenuItem("Controls", NULL, &win.controls);
@@ -3408,7 +3563,7 @@ void menu_bar() {
     if (menu_online()) {
         /* Singleplayer's tools play alone: no players to list and no chat. Each has the Cheats window. */
         bool single = netplay_single() != 0;
-        if (ImGui::BeginMenu(single ? "Game" : "Online game")) {
+        if (bar_menu(single ? "Game" : "Online game")) {
             /* The same choices as the controller's pause menu (netplay.c), for the mouse. Item 0 is Resume. After
                the game has ended for this player, only leaving is left. */
             bool over = netplay_failed() != 0;
@@ -3520,7 +3675,7 @@ void menu_bar() {
     if (menu_tools_hidden()) {
         /* Playing alone: the cheats, the settings, leaving the game and the log only. Leave asks once more, as in the
            online game. */
-        bool gameMenu = soloOffer && ImGui::BeginMenu("Game");
+        bool gameMenu = soloOffer && bar_menu("Game");
         if (soloOffer) {
             test_item_place("solo's Game menu");
         }
@@ -3897,6 +4052,14 @@ int menu_rebinding_pad(void) {
     return rebindInput >= 0 && rebindPad;
 }
 
+int menu_osk_open(void) {
+#ifdef PORT_STUDIO
+    return menuOpen && oskField != 0;
+#else
+    return 0;
+#endif
+}
+
 int menu_pad_window(void) {
     return padOpened && menuOpen && (win.graphics || win.audio || win.controls || win.player);
 }
@@ -3913,9 +4076,22 @@ void menu_close_windows(void) {
     }
 }
 
+#ifdef PORT_STUDIO
+void menu_open_pad(void) {
+    set_open(true);
+    padOpened = true;
+    padBar = 3;
+    padHeld = port_pad_nav();
+}
+#endif
+
 void menu_open_window(int which) {
     set_open(true);
     padOpened = true;
+#ifdef PORT_STUDIO
+    /* The A that opened the window counts only after it is let go. */
+    padHeld = port_pad_nav();
+#endif
     win.graphics = which == MENU_WINDOW_GRAPHICS;
     win.audio = which == MENU_WINDOW_AUDIO;
     win.controls = which == MENU_WINDOW_CONTROLS;
@@ -3945,6 +4121,103 @@ void menu_notice(const char *text) {
 void menu_settings_changed(void) {
     settingsDirty = true;
 }
+
+#ifdef PORT_STUDIO
+/* g64coopdx: the controller moves in a menu that a controller opened: the pause menu's Menu and Settings, and the
+   start screen's bars. Its D-pad (or stick) and A reach ImGui as a gamepad's, from the controller's own mapping. B is
+   not given: it closes the menu (platform.c). Nothing reaches ImGui while a Controls window waits for a button or the
+   chat's line is open. */
+static void pad_nav_feed() {
+    static const struct {
+        int bit;
+        ImGuiKey key;
+    } keys[] = {{G64_PAD_UP, ImGuiKey_GamepadDpadUp},       {G64_PAD_DOWN, ImGuiKey_GamepadDpadDown},
+                {G64_PAD_LEFT, ImGuiKey_GamepadDpadLeft},   {G64_PAD_RIGHT, ImGuiKey_GamepadDpadRight},
+                {G64_PAD_A, ImGuiKey_GamepadFaceDown}};
+    ImGuiIO &io = ImGui::GetIO();
+    int now = 0;
+
+    /* The keyboard closes when its field is no longer drawn. */
+    if (oskField != 0 && !oskSeen) {
+        oskField = 0;
+    }
+    oskSeen = false;
+    if (padAAge < 100) {
+        padAAge++;
+    }
+    if (oskField != 0 && menuOpen) {
+        /* The keyboard has the controller: ImGui gets nothing from it. A move repeats every quarter second while it
+           is held. */
+        static Uint32 at;
+        int held = port_pad_nav(), edge = held & ~oskHeld, dirs = held & (G64_PAD_UP | G64_PAD_DOWN | G64_PAD_LEFT |
+                                                                            G64_PAD_RIGHT), press = 0;
+        if (dirs != 0 && ((edge & dirs) || SDL_GetTicks() - at > 250)) {
+            press |= (dirs & G64_PAD_UP)     ? G64_OSK_UP
+                     : (dirs & G64_PAD_DOWN) ? G64_OSK_DOWN
+                     : (dirs & G64_PAD_LEFT) ? G64_OSK_LEFT
+                                             : G64_OSK_RIGHT;
+            at = SDL_GetTicks();
+        }
+        press |= (edge & G64_PAD_A ? G64_OSK_A : 0) | (edge & G64_PAD_B ? G64_OSK_B : 0) |
+                 (edge & G64_PAD_START ? G64_OSK_START : 0);
+        if (press != 0 && g64_osk_press(&gameOsk, press)) {
+            snprintf(oskBuf, oskSize, "%s", gameOsk.text);
+            if (getenv("G64_TEST_MENU_LOG")) {
+                plog_printf("menu test: the keyboard's text: %s", gameOsk.text);
+            }
+        }
+        oskHeld = held;
+        /* The buttons that are down count as held for ImGui once the keyboard closes. */
+        padHeld = held;
+    } else if (menuOpen && padOpened && !quickChat && !menu_rebinding()) {
+        now = port_pad_nav();
+        oskHeld = now;
+        padHeld &= now;
+        now &= ~padHeld;
+        if (now != 0) {
+            padBar = 0;
+        }
+        if ((now & G64_PAD_A) && !(padFed & G64_PAD_A)) {
+            padAAge = 0;
+            padANav = GImGui->NavId;
+            padAActive = GImGui->ActiveId;
+        }
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+        io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    } else {
+        padHeld = 0;
+        padBar = 0;
+    }
+    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) {
+        bool down = (now & keys[i].bit) != 0;
+        if (down != ((padFed & keys[i].bit) != 0)) {
+            io.AddKeyEvent(keys[i].key, down);
+        }
+    }
+    padFed = now;
+    /* A test: G64_TEST_MENU_LOG=1 says which of the menu's windows are open when that changes
+       (tests/rom/pause_window.py). */
+    if (getenv("G64_TEST_MENU_LOG")) {
+        static const struct {
+            const char *name;
+            const bool *on;
+        } shown[] = {{"Graphics", &win.graphics}, {"Audio", &win.audio},     {"Controls", &win.controls},
+                     {"Player", &win.player},     {"Players", &win.players}, {"Chat", &win.chat},
+                     {"Cheats", &win.onlineCheats}, {"Mod options", &win.modOptions}, {"Log", &win.log}};
+        static char was[128];
+        char line[128] = "";
+        for (size_t i = 0; i < sizeof shown / sizeof shown[0]; i++) {
+            if (*shown[i].on) {
+                snprintf(line + strlen(line), sizeof line - strlen(line), "%s%s", line[0] ? ", " : "", shown[i].name);
+            }
+        }
+        if (strcmp(line, was) != 0) {
+            snprintf(was, sizeof was, "%s", line);
+            plog_printf("menu test: windows open: %s", line[0] ? line : "none");
+        }
+    }
+}
+#endif
 
 void menu_draw(SDL_Window *window) {
     frameCount++;
@@ -4054,6 +4327,9 @@ void menu_draw(SDL_Window *window) {
 #endif
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL2_NewFrame();
+#ifdef PORT_STUDIO
+    pad_nav_feed();
+#endif
     ImGui::NewFrame();
     /* A text field (the chat's line, a number typed in a window) needs SDL's text input, which the backend no longer
        turns on. The start screen turns it off when it ends (g64launcher.cpp). It stays on after this. */
@@ -4079,6 +4355,9 @@ void menu_draw(SDL_Window *window) {
     draw_ap_status();
     if (forge) {
         forge_panel();
+    }
+    if (menu_osk_open()) {
+        osk_window();
     }
     if (menuOpen && quickChat) {
         quick_chat_window();
@@ -4204,6 +4483,11 @@ void menu_draw(SDL_Window *window) {
                                                 IM_COL32(255, 230, 200, 255), noticeText);
     }
     ImGui::Render();
+#ifdef PORT_STUDIO
+    /* The backend polls SDL's controller itself while the flag is on: it is on only between the feed and here. */
+    ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+    ImGui::GetIO().BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
+#endif
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     if (testFrames >= 0 && frameCount == testFrames + 3) {
         int w, h;

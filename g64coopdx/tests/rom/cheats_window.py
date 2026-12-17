@@ -370,14 +370,14 @@ def pause_levels(args, work, display):
         hwid = window_of(host.proc.pid, display)
         jwid = window_of(joiner.proc.pid, display)
         # The joiner: Start, then down three times. Level select is gray: the second down goes past it to Settings,
-        # and the third to Exit.
+        # and the third to Menu.
         open_pause(display, joiner, "Down")
         settle(1)
         shot(display, jwid, "pause-joiner-gray")
         press(display, joiner, "Down", "Down")
         ok &= check(joiner.wait_for(r"menu test: the pause menu is at Checkpoint\n(.|\n)*"
                                     r"menu test: the pause menu is at Settings\n(.|\n)*"
-                                    r"menu test: the pause menu is at Exit\n", 10, "log") is not None,
+                                    r"menu test: the pause menu is at Menu\n", 10, "log") is not None,
                     "the joiner's Level select is gray, and down goes past it")
         ok &= check("the level list is open" not in joiner.log(), "the joiner can't open the level list")
         press(display, joiner, "x")

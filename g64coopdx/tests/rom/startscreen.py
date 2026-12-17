@@ -11,7 +11,7 @@ Four rounds. In the first two a host and a joiner meet on the start screen:
    off, and the chat must turn it on again. The chat key (Y) must open a line that sends too. Then the host removes
    the joiner (G64_TEST_KICK): the joiner's log must say why, and its program must stay open with the reason in its
    picture.
-2. The joiner types its name with the controller's steps and the room code with stray letters (G64_LAUNCHER_KEYS),
+2. The joiner types its name with the controller's on-screen keyboard and the room code with stray letters (G64_LAUNCHER_KEYS),
    and joins. The host leaves (WEEMITT_QUIT_FRAMES). The joiner must learn it at once, from the host's goodbye, not
    after the 10 seconds in which a silent host counts as gone.
 3. A pack alone, from HOST GAME: the game starts in the pack's level. In the level editor (--try-pack), the pause
@@ -143,11 +143,11 @@ def meet(args, work, display, host_env, join_env, round_name, by_keys=False, joi
         host.stop()
         return None, None
     if by_keys:
-        # A player with a controller: on SETTINGS, PLAYER, NAME, the old name goes, and the controller makes "BB" (A
-        # adds an A, right makes it a B). B twice goes back to the first page. Then MULTIPLAYER, JOIN GAME, and the code
-        # typed with stray letters.
-        keys = ["down", "down", "down", "a", "a"] + ["back"] * 6 + ["pa", "pr", "pa", "pr", "b", "b", "up", "up", "a",
-                                                                    "down", "a", "t:" + junk_code(m.group(1)), "a"]
+        # A player with a controller: on SETTINGS, PLAYER, NAME, the old name goes, and the controller types "BB" on
+        # the on-screen keyboard (A opens it on A, right goes to B, A twice types it, Start finishes). B twice goes
+        # back to the first page. Then MULTIPLAYER, JOIN GAME, and the code typed with stray letters.
+        keys = ["down", "down", "down", "a", "a"] + ["back"] * 6 + ["pa", "pr", "pa", "pa", "ps", "b", "b", "up", "up",
+                                                                    "a", "down", "a", "t:" + junk_code(m.group(1)), "a"]
         joiner = Program(args, work, round_name + "-join", display, dict({"G64_LAUNCHER_KEYS": ",".join(keys)},
                                                                          **join_env), [])
     else:
@@ -275,6 +275,9 @@ def round_two(args, work, display):
         name = os.path.join(joiner.home, "g64coopdx", "Glover", "name.txt")
         ok &= check(os.path.exists(name) and open(name).read().strip() == "BB",
                     "the controller types a name on the NAME bar")
+        ok &= check(re.search(r"start screen keyboard: NAME\n(.|\n)*start screen keyboard text: BB\n(.|\n)*"
+                              r"start screen keyboard: closed", joiner.text()) is not None,
+                    "the on-screen keyboard opens on NAME, types BB and closes on Start")
         try:
             host.proc.wait(120)
         except subprocess.TimeoutExpired:

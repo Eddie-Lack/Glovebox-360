@@ -68,6 +68,14 @@ void G64TitleScroll(int up, int down);
    high, in the color 0xRRGGBB at alpha. It sets its own render mode and puts the Gfx at the game's glistp: call it
    where the game builds its display list, after the 3D parts (as G64TitlePanelsDraw is). */
 void G64ScrollArrows(float x, float upY, float downY, int up, int down, float w, float h, unsigned rgb, int alpha);
+/* The on-screen keyboard (src/client/osk.h) at the right, in place of the panels, until the next G64TitlePage: a
+   heading, the text and the keys. Each key has its row, its label and flags: the chosen key, a small letter, and a
+   key of the last row, whose keys share its width. */
+#define G64_TITLE_KEY_CHOSEN 1
+#define G64_TITLE_KEY_SMALL 2
+#define G64_TITLE_KEY_WIDE 4
+void G64TitleKeyboard(const char *heading, const char *text);
+void G64TitleKeyboardKey(int row, const char *label, int flags);
 /* The player's glove and ball colors (0, or G64_TITLE_COLOR_SET plus 0xRRGGBB), each with the number of the model
    the player chose for it (g64models.h). */
 void G64TitleColors(unsigned glove, unsigned ball);

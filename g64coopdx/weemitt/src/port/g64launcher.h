@@ -32,6 +32,12 @@ int g64_title_pad(void);
 #define G64_PAD_A 16
 #define G64_PAD_B 32
 #define G64_PAD_Z 64
+/* Start: the start screen takes it as A too, and the on-screen keyboard as its finish. */
+#define G64_PAD_START 128
+/* The controller alone (no keys) as G64_PAD bits: the D-pad or the stick, A and B (platform.c). */
+int port_pad_nav(void);
+/* Opens the Esc menu from the pause menu's Menu: the controller's D-pad and A move in it (menu.cpp). */
+void menu_open_pad(void);
 /* After the start screen, when the player chose to play alone: the file select at once (G64SoloStart), and
    SINGLEPLAYER's OPTIONS for the glove and ball models and for CHOSIS. Call it after the state from before the start
    screen is back (g64_title_end). */

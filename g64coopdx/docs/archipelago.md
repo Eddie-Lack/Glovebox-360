@@ -337,10 +337,9 @@ PASSWORD and CONNECT.
 
 - The fields keep any printable character as typed. A slot's name is case-sensitive. The game's fonts have capitals
   only, so the page draws a small letter as a smaller capital and "_" as a dash on the line's foot
-  (`G64_TITLE_CASE`). The password shows as stars, but for the letter the controller is stepping.
-- The controller steps through its own set of letters, where each capital has its small letter one step on. A new
-  letter starts at the one before it, left and right wrap, Z takes a letter away, and a held left or right speeds
-  up after a second.
+  (`G64_TITLE_CASE`). The password shows as stars.
+- The controller types with the on-screen keyboard (docs/playing-online.md, "The on-screen keyboard"). Its set of
+  letters (`apChars`) has both cases, with a case key, and the marks `_!'*,-./:?`. Z takes a letter away.
 - CONNECT is gray until SERVER holds an address the client can connect to (`ap_client_address_ok`): the first
   visit's "archipelago.gg:" has no port. A scheme counts in any case.
 - A pasted room link, archipelago://slot:password@host:port, goes to its three fields (`split_ap_link`).

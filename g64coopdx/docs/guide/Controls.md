@@ -111,6 +111,7 @@ The level editor never stops
 | `Checkpoint` | Your checkpoints. Pick one, and your glove and ball go there. See _[below](#checkpoint)_ |
 | `Level select` | The list of levels. Pick one, and you go there |
 | `Settings` | Your settings. See _[below](#settings-in-the-pause-menu)_ |
+| `Menu` | The `Esc` menu, for your controller. See _[below](#the-esc-menu-with-a-controller)_ |
 | `Invite` | In the level editor: opens a room for friends |
 | `Exit` | The ways out. See _[below](#exit)_ |
 
@@ -222,6 +223,21 @@ In VR the headset always shows `GLOVER`
 The start screen's `SETTINGS`, `PLAYER` has `PAUSE MENU` too
 
 The chat's lines hide while a section is open. They're still in the Chat window
+
+## The Esc menu with a controller
+
+Your pause menu's `Menu` opens the `Esc` menu over it. Its first menu is lit
+
+| Button | What it does |
+| --- | --- |
+| D-pad or stick | Moves on the bar, in a menu and in a window |
+| A | Opens a menu, picks an item, presses a button or ticks a box |
+| B | Closes the `Esc` menu and its windows. Your pause menu stays |
+
+- On a slider, A starts the change, left and right change it, and A ends it
+- To get to another window, pick `Menu` again
+- A on `Chat`'s line or on `Player`'s `Name` opens a keyboard at the bottom. It works as the start screen's: see _[Typing with a controller](The-menu#typing-with-a-controller)_. Start or `OK` sends the line or takes the name
+- The chat key's line (`Y`) is for the keyboard only
 
 ## Tips
 

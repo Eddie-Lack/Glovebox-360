@@ -91,6 +91,18 @@ static struct {
     s32 scrollUp, scrollDown; /* rows above and below the window (G64TitleScroll) */
 } page;
 
+/* The on-screen keyboard (G64TitleKeyboard): it takes the panels' place at the right. */
+#define KEYS_MAX 64
+static struct {
+    s32 on;
+    char heading[24];
+    char text[40];
+    s32 count;
+    s32 row[KEYS_MAX];
+    s32 flags[KEYS_MAX];
+    char label[KEYS_MAX][8];
+} keyboard;
+
 /* The game draws text and pictures through one buffer of about 180 letters a frame (overlay_dl, font.c). The start
    screen has more text than that: while it's on, the game draws them through two larger buffers on the game's
    heap, one for each picture buffer. */
@@ -279,6 +291,25 @@ void G64TitlePage(const char *heading) {
     page.tag[0] = 0;
     page.showGlove = 0;
     page.scrollUp = page.scrollDown = 0;
+    keyboard.on = 0;
+}
+
+void G64TitleKeyboard(const char *heading, const char *text) {
+    copy_text(keyboard.heading, sizeof keyboard.heading, heading);
+    /* The text keeps its case, and the font draws what it has: an unknown character shows as a space. */
+    copy_text_keep(keyboard.text, sizeof keyboard.text, text, 0, 0);
+    keyboard.count = 0;
+    keyboard.on = 1;
+}
+
+void G64TitleKeyboardKey(int row, const char *label, int flags) {
+    s32 i = keyboard.count;
+    if (!keyboard.on || i >= KEYS_MAX)
+        return;
+    keyboard.row[i] = row;
+    keyboard.flags[i] = flags;
+    copy_text_keep(keyboard.label[i], sizeof keyboard.label[i], label, 1, 0);
+    keyboard.count++;
 }
 
 void G64TitleScroll(int up, int down) {
@@ -740,6 +771,84 @@ static void note_places(f32 top, f32 step, f32 *at, f32 *lineGap) {
 }
 
 /* The panels' and the tag's dark glass, drawn after the bars and before the text (object.c). */
+/* The keyboard's places: its panel's top, each key's box. A row of letters has ten places; the last row's keys share
+   its width. */
+#define KEY_H 13
+#define KEY_COLS 10
+#define KEY_TEXT 18
+static s32 keyboard_rows(void) {
+    s32 i, rows = 0;
+    for (i = 0; i < keyboard.count; i++)
+        if (keyboard.row[i] + 1 > rows)
+            rows = keyboard.row[i] + 1;
+    return rows;
+}
+
+static s32 keyboard_top(void) {
+    return PANEL_BOTTOM - (PANEL_HEAD + KEY_TEXT + keyboard_rows() * KEY_H + 6);
+}
+
+static void key_box(s32 i, f32 *x0, f32 *y0, f32 *x1, f32 *y1) {
+    f32 left = PANEL_X0 + 5.0f, width = (f32)(PANEL_X1 - PANEL_X0 - 10);
+    s32 k, at = 0, inRow = 0;
+    for (k = 0; k < keyboard.count; k++) {
+        if (keyboard.row[k] != keyboard.row[i])
+            continue;
+        if (k < i)
+            at++;
+        inRow++;
+    }
+    if (keyboard.flags[i] & G64_TITLE_KEY_WIDE) {
+        *x0 = left + width * at / inRow;
+        *x1 = left + width * (at + 1) / inRow;
+    } else {
+        *x0 = left + width * at / KEY_COLS;
+        *x1 = left + width * (at + 1) / KEY_COLS;
+    }
+    *y0 = (f32)(keyboard_top() + PANEL_HEAD + KEY_TEXT + keyboard.row[i] * KEY_H);
+    *y1 = *y0 + KEY_H - 2.0f;
+    *x1 -= 1.5f;
+}
+
+static void keyboard_draw(void) {
+    s32 i, top = keyboard_top();
+    prim(0xFFFFFF, 40);
+    round_rect(PANEL_X0, top, PANEL_X1, PANEL_BOTTOM, 5.0f);
+    prim(0x080C20, 190);
+    round_rect(PANEL_X0 + 0.5f, top + 0.5f, PANEL_X1 - 0.5f, PANEL_BOTTOM - 0.5f, 4.6f);
+    /* The text's line, then the keys: the chosen key in the bars' red, the others on the panel's light glass. */
+    prim(0xFFFFFF, 22);
+    round_rect(PANEL_X0 + 5, top + PANEL_HEAD, PANEL_X1 - 5, top + PANEL_HEAD + KEY_TEXT - 3, 2.5f);
+    for (i = 0; i < keyboard.count; i++) {
+        f32 x0, y0, x1, y1;
+        key_box(i, &x0, &y0, &x1, &y1);
+        if (keyboard.flags[i] & G64_TITLE_KEY_CHOSEN)
+            prim(0xC02818, 235);
+        else
+            prim(0xFFFFFF, 30);
+        round_rect(x0, y0, x1, y1, 2.0f);
+    }
+}
+
+static void keyboard_text(void) {
+    s32 i, top = keyboard_top();
+    char shown[40];
+    const char *t = keyboard.text;
+    text(PANEL_X0 + 7, top + 4, 0xFFFFFF, 255, 0.4f, 0, keyboard.heading, 0);
+    /* The text's end shows when it is longer than the line. */
+    snprintf(shown, sizeof shown, "%s", t);
+    while (shown[0] && width_of(shown, 1, 0.5f) > PANEL_X1 - PANEL_X0 - 18)
+        memmove(shown, shown + 1, strlen(shown));
+    text(PANEL_X0 + 9, top + PANEL_HEAD + 3, 0xFFFFFF, 255, 0.5f, 1, shown, 0);
+    for (i = 0; i < keyboard.count; i++) {
+        f32 x0, y0, x1, y1, scale = (keyboard.flags[i] & G64_TITLE_KEY_SMALL) ? 0.3f : 0.4f, w;
+        key_box(i, &x0, &y0, &x1, &y1);
+        w = width_of(keyboard.label[i], 1, scale);
+        text((s32)((x0 + x1 - w) / 2.0f), (s32)(y0 + ((keyboard.flags[i] & G64_TITLE_KEY_SMALL) ? 4.0f : 2.5f)),
+             (keyboard.flags[i] & G64_TITLE_KEY_CHOSEN) ? 0xFFFF60 : 0xFFFFFF, 255, scale, 1, keyboard.label[i], 0);
+    }
+}
+
 void G64TitlePanelsDraw(void) {
     s32 top[TITLE_PANELS], bottom[TITLE_PANELS], i, k;
     if (!page.on || !page.menu || !barsMade)
@@ -749,7 +858,9 @@ void G64TitlePanelsDraw(void) {
     gDPSetRenderMode(glistp++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
     gDPSetCombineMode(glistp++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
     panel_places(top, bottom);
-    for (i = 0; i < page.panelCount; i++) {
+    if (keyboard.on)
+        keyboard_draw();
+    for (i = 0; i < page.panelCount && !keyboard.on; i++) {
         TitlePanel *p = &page.panels[i];
         s32 y = top[i] + PANEL_HEAD + (p->big[0] ? PANEL_BIG : 0) + p->lineCount * PANEL_LINE + (p->lineCount ? 4 : 0);
         /* A thin light edge, then the dark glass inside it. */
@@ -798,7 +909,9 @@ void G64TitlePanelsDraw(void) {
 static void panels_text(void) {
     s32 top[TITLE_PANELS], bottom[TITLE_PANELS], i, k;
     panel_places(top, bottom);
-    for (i = 0; i < page.panelCount; i++) {
+    if (keyboard.on)
+        keyboard_text();
+    for (i = 0; i < page.panelCount && !keyboard.on; i++) {
         TitlePanel *p = &page.panels[i];
         s32 y = top[i] + PANEL_HEAD;
         text(PANEL_X0 + 7, top[i] + 4, 0xFFFFFF, 255, 0.4f, 0, p->heading, 0);

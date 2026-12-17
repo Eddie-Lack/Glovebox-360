@@ -2530,7 +2530,7 @@ static void restore_view(void) {
    first inputs after a pause may come too late for the host: the choice is held for 8 frames. */
 #define ACTION_FRAMES 8
 enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_LEVELS, PAUSE_SETTINGS, PAUSE_INVITE, PAUSE_LOBBY, PAUSE_LEAVE,
-       PAUSE_KINDS, PAUSE_EXIT = PAUSE_KINDS, PAUSE_DELUXE };
+       PAUSE_KINDS, PAUSE_EXIT = PAUSE_KINDS, PAUSE_DELUXE, PAUSE_MENU };
 /* Back to the lobby: the host of an online game with other players (not the level editor, not singleplayer, not a
    game alone such as a pack's SOLO) ends the game for everyone and takes them back to the waiting room. Only a game
    that the start screen started has it (netplay_set_lobby_allowed). */
@@ -2591,6 +2591,7 @@ static const char *kind_label(int kind) {
     case PAUSE_LEAVE: return netplay_editor() || singleMode ? "Leave" : "Leave the online game";
     case PAUSE_EXIT: return "Exit";
     case PAUSE_DELUXE: return "Synergy Center";
+    case PAUSE_MENU: return "Menu";
     default: return "";
     }
 }
@@ -2598,8 +2599,9 @@ static const char *pause_label(int i) { return kind_label(pause_kind(i)); }
 #define PAUSE_ITEMS pause_count()
 
 /* The pane's lists. The main list holds fewer rows than the whole menu, as the game's own pause menu does: Resume,
-   Checkpoint, Level select, Settings, the level editor's Invite, and Exit. Exit's list holds the ways out: Back to the
-   hub, Back to the lobby and Leave. The Deluxe style adds its hub before Exit. */
+   Checkpoint, Level select, Settings, Menu (the Esc menu, for the controller), the level editor's Invite, and Exit.
+   Exit's list holds the ways out: Back to the hub, Back to the lobby and Leave. The Deluxe style adds its hub before
+   Exit. */
 #define MAIN_KINDS 8
 static int pauseStyle;
 static int main_kinds(int kinds[MAIN_KINDS]) {
@@ -2609,6 +2611,7 @@ static int main_kinds(int kinds[MAIN_KINDS]) {
     if (!netplay_canvas())
         kinds[n++] = PAUSE_LEVELS;
     kinds[n++] = PAUSE_SETTINGS;
+    kinds[n++] = PAUSE_MENU;
     if (invite_shown())
         kinds[n++] = PAUSE_INVITE;
     if (pauseStyle == G64_PAUSE_DELUXE)
@@ -3345,6 +3348,12 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
         return;
     case PAUSE_SETTINGS:
         settings_open();
+        return;
+    case PAUSE_MENU:
+        /* The Esc menu over the pause menu, with the controller's D-pad and A on its bar. */
+        if (getenv("G64_TEST_MENU_LOG"))
+            plog_printf("menu test: the pause menu opens the Esc menu");
+        g64_menu_open_pad();
         return;
     case PAUSE_EXIT:
         exit_open(1);

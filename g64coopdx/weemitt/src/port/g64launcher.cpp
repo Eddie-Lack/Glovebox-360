@@ -15,6 +15,7 @@
 #include "../../../src/client/pausestyle.h"
 #include "../../../src/client/packdir.h"
 #include "../../../src/client/packopts.h"
+#include "../../../src/client/osk.h"
 #include "../../../src/archipelago/apclient.h"
 /* The Archipelago mode's start options, in the game (weemitt/src/game/g64ap.h). */
 extern "C" void G64ApSetStart(int keepIntro, int keepTip);
@@ -1205,6 +1206,8 @@ void g64_setting_change(int id, int change) {
     }
 }
 
+void g64_menu_open_pad(void) { menu_open_pad(); }
+
 void g64_setting_open(int id) {
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: window %s", id == R_NAME ? "Player" : "Controls");
@@ -1226,11 +1229,9 @@ static int packLevelsFrom = PAGE_MOD;
 /* Singleplayer's tool on SAVE FILE and the levels' page: NETPLAY_SINGLE_LEVELS or NETPLAY_SINGLE_CHEATS. */
 /* Archipelago (PAGE_AP): the fields, the wait for the first connection, and the run that solo starts next. */
 static char apServer[128] = "archipelago.gg:";
-/* The controller's letters for Archipelago's fields: a slot's name is case-sensitive, so each capital has its small
-   letter one step on, and "_" is among the marks. */
+/* The on-screen keyboard's letters for Archipelago's fields: a slot's name is case-sensitive, and "_" is among the
+   marks. */
 static const char apChars[] = "AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz0123456789_!'*,-./:? ";
-/* 1 while the controller steps PASSWORD's last letter: that letter then shows, and the others stay stars. */
-static int apPadStepping;
 
 static char apSlot[64];
 static char apPassword[64];
@@ -1812,9 +1813,6 @@ static int build_once(launcher *L, int adjust) {
             for (k = 0; k < n; k++)
                 stars[k] = '*';
             stars[n] = 0;
-            /* The letter the controller is stepping shows, as on a phone's keyboard. */
-            if (apPadStepping && n > 0)
-                stars[n - 1] = apPassword[n - 1];
             G64TitlePage("ARCHIPELAGO");
             add_row(R_AP_SERVER, "SERVER", apServer, G64_TITLE_TEXT | G64_TITLE_CASE);
             add_row(R_AP_SLOT, "SLOT", apSlot, G64_TITLE_TEXT | G64_TITLE_CASE);
@@ -2073,14 +2071,14 @@ static int build_once(launcher *L, int adjust) {
             }
             break;
         }
-        case PAGE_PLAYER:
-        case PAGE_CAMERA:
         case PAGE_SOLO_OPTIONS:
             /* Solo's settings in two pages: how the game plays, and the cheats it holds on. */
             G64TitlePage("OPTIONS");
             add_row(R_SOLO_GAME_PAGE, "GAME", "", 0);
             add_row(R_SOLO_CHEATS_PAGE, "CHEATS", "", 0);
             break;
+        case PAGE_PLAYER:
+        case PAGE_CAMERA:
         case PAGE_ONLINE:
         case PAGE_SOLO_GAME:
         case PAGE_SOLO_CHEATS: {
@@ -2306,10 +2304,85 @@ static int build_once(launcher *L, int adjust) {
     return 1;
 }
 
+/* The on-screen keyboard (src/client/osk.h) on a bar of typed text: the controller's A opens it, and it takes the
+   controller until Start or its OK. oskWhat is the bar's R_ number, or -1 while it is closed. */
+static g64_osk osk;
+static int oskWhat = -1;
+
+static const char *osk_heading(int what) {
+    switch (what) {
+    case R_NAME: return "NAME";
+    case R_TITLE: return "TITLE";
+    case R_CODE: return "CODE";
+    case R_AP_SERVER: return "SERVER";
+    case R_AP_SLOT: return "SLOT";
+    default: return "PASSWORD";
+    }
+}
+
 /* Builds the page. When its window of rows moves, the page is built again. */
 static void build_page(launcher *L) {
     if (!build_once(L, 1))
         build_once(L, 0);
+    if (oskWhat >= 0) {
+        char shown[G64_OSK_TEXT], label[8];
+        int r, c;
+        g64_osk_shown(&osk, shown, sizeof shown);
+        G64TitleKeyboard(osk_heading(oskWhat), shown);
+        for (r = 0; r < g64_osk_rows(&osk); r++)
+            for (c = 0; c < g64_osk_cols(&osk, r); c++) {
+                int kind = g64_osk_key(&osk, r, c, label, sizeof label);
+                G64TitleKeyboardKey(r, label, (r == osk.row && c == osk.col ? G64_TITLE_KEY_CHOSEN : 0) |
+                                                  (kind != G64_OSK_KEY_CHAR ? G64_TITLE_KEY_WIDE : 0) |
+                                                  (kind == G64_OSK_KEY_CHAR && label[0] >= 'a' && label[0] <= 'z'
+                                                       ? G64_TITLE_KEY_SMALL
+                                                       : 0));
+            }
+    }
+}
+
+/* Opens the keyboard on a bar's text, or closes it (what -1). */
+static void osk_set(int what, const char *text, int limit) {
+    if (what >= 0) {
+        const char *set = what == R_CODE ? codeChars : (what == R_NAME || what == R_TITLE) ? textChars : apChars;
+        g64_osk_open(&osk, text, limit, set, what == R_AP_PASSWORD);
+    }
+    if (getenv("G64_LAUNCHER_LOG") && what != oskWhat) {
+        if (what >= 0)
+            printf("start screen keyboard: %s\n", osk_heading(what));
+        else
+            printf("start screen keyboard: closed\n");
+        fflush(stdout);
+    }
+    oskWhat = what;
+}
+
+/* The keyboard's text after typed keys changed the bar's text: the chosen key stays. */
+static void osk_sync(const char *text) {
+    g64_osk k = osk;
+    g64_osk_open(&osk, text, osk.limit, osk.chars, osk.mask);
+    osk.row = k.row;
+    osk.col = k.col;
+    osk.small = k.small;
+}
+
+/* The keyboard's text into the bar's buffer, cut to its size. */
+static void osk_copy(char *buf, size_t size) {
+    size_t m = strlen(osk.text);
+    if (m >= size)
+        m = size - 1;
+    memcpy(buf, osk.text, m);
+    buf[m] = 0;
+}
+
+/* A test: G64_LAUNCHER_LOG says the keyboard's text after each change. */
+static void osk_log(void) {
+    if (getenv("G64_LAUNCHER_LOG")) {
+        char shown[G64_OSK_TEXT];
+        g64_osk_shown(&osk, shown, sizeof shown);
+        printf("start screen keyboard text: %s\n", shown);
+        fflush(stdout);
+    }
 }
 
 /* Chooses the page's row at (counted among all its rows), with the window around it. */
@@ -2737,7 +2810,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     }
     /* A test: G64_LAUNCHER_KEYS lists keys that the start screen gets one after another, four a second: up,
        down, left, right, a, b, back (backspace), a word to type (t:WORD), or the controller's A and right (pa, pr). */
-    int testPadB = 0; /* the test key pb: the controller's B, for one frame */
+    int testPad = 0; /* the test keys pa, pb, pu, pd, pl, pr and ps: the controller's buttons, for one frame */
     const char *keys = getenv("G64_LAUNCHER_KEYS");
     int keyFrame = 0;
     /* The tests' keys and START NOW are for the first visit: in the lobby the test presses the keys itself. */
@@ -2819,8 +2892,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         SDL_Event e;
         /* The player's input in this frame: a move up or down, left or right, a press of A or B, typed text. */
         int move = 0, change = 0, pressA = 0, pressB = 0, erase = 0, what, pageMove = 0;
-        /* The controller's own left, right and A: on a text row they step through letters and add one. */
-        int padChange = 0, padA = 0, padErase = 0;
+        /* The controller's own A: on a text row it opens the on-screen keyboard. Its Z takes a letter away. */
+        int padA = 0, padErase = 0;
+        /* The controller's presses for the on-screen keyboard while it is open (G64_OSK_ bits). */
+        int oskPress = 0;
         /* A key or the controller was used: the pointer goes back to the chosen bar. The mouse wheel's notches. */
         int keysUsed = 0, wheel = 0, mouseMoved = 0;
         char typed[64] = "";
@@ -2936,11 +3011,19 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             else if (n == 4 && !strncmp(keys, "back", 4))
                 erase = 1;
             else if (n == 2 && !strncmp(keys, "pa", 2))
-                pressA = padA = 1;
+                testPad |= G64_PAD_A;
             else if (n == 2 && !strncmp(keys, "pr", 2))
-                change = padChange = 1;
+                testPad |= G64_PAD_RIGHT;
+            else if (n == 2 && !strncmp(keys, "pl", 2))
+                testPad |= G64_PAD_LEFT;
+            else if (n == 2 && !strncmp(keys, "pu", 2))
+                testPad |= G64_PAD_UP;
+            else if (n == 2 && !strncmp(keys, "pd", 2))
+                testPad |= G64_PAD_DOWN;
+            else if (n == 2 && !strncmp(keys, "ps", 2))
+                testPad |= G64_PAD_START | G64_PAD_A;
             else if (n == 2 && !strncmp(keys, "pb", 2))
-                testPadB = 1;
+                testPad |= G64_PAD_B;
             else if (n > 2 && !strncmp(keys, "t:", 2))
                 snprintf(typed, sizeof typed, "%.*s", (int)(n - 2), keys + 2);
             keys = end ? end + 1 : keys + n;
@@ -2950,12 +3033,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         {
             /* A B given to an input in the Controls window doesn't close it, also on the frame it's taken. */
             static int rebinding;
-            int raw = g64_title_pad() | (testPadB ? G64_PAD_B : 0), held = raw;
-            testPadB = 0;
+            int raw = g64_title_pad() | testPad, held = raw;
+            testPad = 0;
             /* While the Esc menu is open, the start screen takes no buttons. B closes the menu: a window that a
                setting's bar opened has no other way to close from the controller. */
             if (menu_is_open()) {
-                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding_pad()) {
+                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding_pad() && !menu_osk_open()) {
                     menu_close_windows();
                     menu_set_open(0);
                     if (getenv("G64_LAUNCHER_LOG")) {
@@ -2966,22 +3049,36 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 held = 0;
             }
             rebinding = menu_rebinding_pad();
+            /* The keyboard takes the controller while it is open: the page gets nothing from it. A move repeats
+               every quarter second while it's held. Start finishes; it is also A for the page. */
+            if (oskWhat >= 0 && !menu_is_open()) {
+                int dirs = held & (G64_PAD_UP | G64_PAD_DOWN | G64_PAD_LEFT | G64_PAD_RIGHT), edge = held & ~padHeld;
+                if (dirs != 0 && ((edge & dirs) || SDL_GetTicks() - padAt > 250)) {
+                    oskPress |= (dirs & G64_PAD_UP)     ? G64_OSK_UP
+                                : (dirs & G64_PAD_DOWN) ? G64_OSK_DOWN
+                                : (dirs & G64_PAD_LEFT) ? G64_OSK_LEFT
+                                                        : G64_OSK_RIGHT;
+                    padAt = SDL_GetTicks();
+                }
+                if (edge & G64_PAD_START)
+                    oskPress |= G64_OSK_START;
+                else if (edge & G64_PAD_A)
+                    oskPress |= G64_OSK_A;
+                if (edge & G64_PAD_B)
+                    oskPress |= G64_OSK_B;
+                if (edge)
+                    keysUsed = 1;
+                held = 0;
+            }
             int dir = held & (G64_PAD_UP | G64_PAD_DOWN | G64_PAD_LEFT | G64_PAD_RIGHT);
             int now = held & ~padHeld;
-            /* A held left or right on a row of typed text speeds up after a second: a port's digits are far from
-               the letters. */
-            static Uint32 padSince;
-            if (now & dir)
-                padSince = SDL_GetTicks();
-            Uint32 padEvery = (dir & (G64_PAD_LEFT | G64_PAD_RIGHT)) && rowCount > 0 &&
-                              (rows[L.selected].flags & G64_TITLE_TEXT) && SDL_GetTicks() - padSince > 1000 ? 60 : 250;
-            if (dir != 0 && ((now & dir) || SDL_GetTicks() - padAt > padEvery)) {
+            if (dir != 0 && ((now & dir) || SDL_GetTicks() - padAt > 250)) {
                 if (dir & G64_PAD_UP)
                     move = -1;
                 else if (dir & G64_PAD_DOWN)
                     move = 1;
                 else
-                    change = padChange = (dir & G64_PAD_LEFT) ? -1 : 1;
+                    change = (dir & G64_PAD_LEFT) ? -1 : 1;
                 padAt = SDL_GetTicks();
             }
             if (now & G64_PAD_A)
@@ -3193,8 +3290,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
 
         /* Typing goes into the chosen row when it holds text: the name, the title or the room code. Backspace
            takes a character away there; elsewhere it goes back, as B does. */
-        if (apPadStepping && what != R_AP_PASSWORD) {
-            apPadStepping = 0;
+        /* The keyboard closes when another bar is chosen, and Escape or a right click closes it. */
+        if (oskWhat >= 0 && (oskWhat != what || pressB)) {
+            osk_set(-1, "", 0);
+            pressB = 0;
             build_page(&L);
         }
         if (what == R_AP_SERVER || what == R_AP_SLOT || what == R_AP_PASSWORD) {
@@ -3216,27 +3315,27 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                         buf[n] = 0;
                         changed = 1;
                     }
-                if (typed[0] || erase || padErase)
-                    apPadStepping = 0;
-                if (changed && what == R_AP_SERVER)
-                    split_ap_link();
-                if (padChange || padA) {
-                    int count = (int)strlen(apChars);
-                    if ((padA || n == 0) && n + 1 < size) {
-                        /* A new letter starts at the one before it: a port's digits are then a few steps apart. */
-                        buf[n] = n > 0 && strchr(apChars, buf[n - 1]) ? buf[n - 1] : apChars[0];
-                        buf[++n] = 0;
-                        apPadStepping = what == R_AP_PASSWORD;
-                    } else if (padChange && n > 0) {
-                        /* Left and right step the last letter and wrap at the set's ends. Z takes a letter away. */
-                        const char *at = strchr(apChars, buf[n - 1]);
-                        int i = at ? (int)(at - apChars) + padChange : 0;
-                        buf[n - 1] = apChars[((i % count) + count) % count];
-                        apPadStepping = what == R_AP_PASSWORD;
+                /* The controller's A opens the keyboard; while it is open, its keys type. */
+                if (padA && oskWhat < 0) {
+                    osk_set(what, buf, (int)size - 1);
+                    pressA = 0;
+                    build_page(&L);
+                } else if (oskWhat == what && oskPress) {
+                    if (g64_osk_press(&osk, oskPress)) {
+                        osk_copy(buf, size);
+                        changed = 1;
+                        osk_log();
                     }
-                    changed = 1;
-                    if (padA)
-                        pressA = 0;
+                    if (osk.done)
+                        osk_set(-1, "", 0);
+                    build_page(&L);
+                } else if (oskWhat == what && changed) {
+                    osk_sync(buf);
+                }
+                if (changed && what == R_AP_SERVER) {
+                    split_ap_link();
+                    if (oskWhat == what)
+                        osk_sync(buf);
                 }
             }
             if (changed) {
@@ -3264,32 +3363,23 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     changed = 1;
                 }
             }
-            /* The controller: left and right step the last letter through the letters a row takes, and past the
-               first one take it away; A adds a letter. A complete room code joins on A instead. */
-            if (padChange || (padA && !(what == R_CODE && n == NETPLAY_ROOM_CODE))) {
-                const char *set = what == R_CODE ? codeChars : textChars;
-                int count = (int)strlen(set);
-                if (padA && n + 1 < size) {
-                    buf[n++] = set[0];
-                    buf[n] = 0;
+            /* The controller's A opens the keyboard; while it is open, its keys type. A complete room code joins on
+               A instead. */
+            if (padA && oskWhat < 0 && !(what == R_CODE && n == NETPLAY_ROOM_CODE)) {
+                osk_set(what, buf, what == R_CODE ? NETPLAY_ROOM_CODE : (int)size - 1);
+                pressA = 0;
+                build_page(&L);
+            } else if (oskWhat == what && oskPress) {
+                if (g64_osk_press(&osk, oskPress)) {
+                    osk_copy(buf, size);
                     changed = 1;
-                } else if (padChange && n > 0) {
-                    const char *at = strchr(set, buf[n - 1] >= 'a' && buf[n - 1] <= 'z' ? buf[n - 1] - 'a' + 'A'
-                                                                                        : buf[n - 1]);
-                    int i = at ? (int)(at - set) + padChange : 0;
-                    if (i < 0) {
-                        buf[--n] = 0;
-                    } else {
-                        buf[n - 1] = set[i % count];
-                    }
-                    changed = 1;
-                } else if (padChange > 0 && n + 1 < size) {
-                    buf[n++] = set[0];
-                    buf[n] = 0;
-                    changed = 1;
+                    osk_log();
                 }
-                if (padA)
-                    pressA = 0;
+                if (osk.done)
+                    osk_set(-1, "", 0);
+                build_page(&L);
+            } else if (oskWhat == what && changed) {
+                osk_sync(buf);
             }
             if (changed && what == R_NAME)
                 save_name();

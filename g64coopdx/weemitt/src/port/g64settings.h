@@ -54,6 +54,8 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max);
 void g64_setting_change(int id, int change);
 /* A on a G64_SETTING_WINDOW row: opens its window of the Esc menu. */
 void g64_setting_open(int id);
+/* The pause menu's Menu: opens the Esc menu, which the controller's D-pad and A then move in. */
+void g64_menu_open_pad(void);
 
 #ifdef __cplusplus
 }

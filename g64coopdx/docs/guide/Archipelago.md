@@ -22,9 +22,9 @@ In Archipelago, this game is `Glover PC`
 - A server you host yourself uses port `38281` unless you change it
 - `CONNECT` is gray until `SERVER` holds an address with a port
 - Ctrl+V pastes into a bar
-- On a controller, left and right step the last letter, A adds a letter and Z takes one away. A held left or right gets faster. Each capital has its small letter one step on
+- On a controller, A opens the keyboard on the screen. See _[Typing with a controller](The-menu#typing-with-a-controller)_
+- The keyboard's `abc` key gives you the small letters, and `ABC` the capitals again
 - Small letters show as smaller capitals, and `_` as a low dash
-- In `PASSWORD`, the letter you are stepping shows until you add the next
 
 ## What changes
 

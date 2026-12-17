@@ -42,7 +42,7 @@ When you leave a game that the menu started, you come back to the menu
 | `Enter` | A or Start | Presses the bar. On a bar with - and +, steps the value as Right does |
 | `Esc` | B | Goes back a page, or cancels while the program connects |
 | `Backspace` | | Takes back a letter. On other bars it goes back |
-| Letters | Left, Right, A, Z | Type on a bar with a blinking mark |
+| Letters | A, Z | Type on a bar with a blinking mark |
 | `F11` or `Alt`+`Enter` | | Window or full screen. The game keeps the choice |
 
 On the first page, `Esc` opens the menu at the top of the window, with `Settings`
@@ -51,10 +51,21 @@ A host on the `HOSTING` page is asked first: the page turns to `LEAVE?`, with `Y
 
 ### Typing with a controller
 
-- Left and Right change the last letter
-- Left past A takes the letter away
-- A adds a letter
-- Z takes the last letter away
+A on a bar with a blinking mark opens a keyboard at the right
+
+| Button | What it does |
+| --- | --- |
+| D-pad or stick | Moves on the keys |
+| A | Presses the key |
+| B | Takes the last letter away |
+| Start | Done |
+
+- `OK` is done too, and `DEL` takes a letter away
+- `SPACE` types a space
+- `abc` shows the small letters, `ABC` the capitals. Archipelago's bars only
+- Z on the bar still takes the last letter away
+- Another bar, `Esc` or a right click closes the keyboard
+- A on a whole room code joins, as before
 
 The game's letters are capitals only. Names and titles show in capitals, but keep the letters you typed.
 

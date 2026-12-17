@@ -887,6 +887,15 @@ build/tests/freecam_test.exe: tests/net/freecam_test.c src/client/freecam.c src/
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/freecam_test.c src/client/freecam.c -lm
 
+# The on-screen keyboard, without the game (tests/net/osk_test.c).
+build/tests/osk_test: tests/net/osk_test.c src/client/osk.c src/client/osk.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/osk_test.c src/client/osk.c
+
+build/tests/osk_test.exe: tests/net/osk_test.c src/client/osk.c src/client/osk.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/osk_test.c src/client/osk.c
+
 # The basketball mode's arena sound, without the game or a sound device (tests/net/crowdsound_test.c). Its output
 # has the measured levels; the samples are integers, so Linux and Windows print the same.
 build/tests/crowdsound_test: tests/net/crowdsound_test.c src/client/crowdsound.c src/client/crowdsound.h
@@ -1193,7 +1202,7 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
         build/tests/packsend_test build/tests/mouselook_test build/tests/freecam_test build/tests/forge_test \
         build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/packdir_test \
         build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test \
-        build/tests/interp_test
+        build/tests/interp_test build/tests/osk_test
 	@mkdir -p build/tests/pack-linux
 	build/tests/packopts_test packs/*/script.lua packs-extra/*/script.lua > build/tests/packopts_test.out \
 	    || { cat build/tests/packopts_test.out; exit 1; }
@@ -1232,6 +1241,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/mouselook_test.out
 	build/tests/freecam_test > build/tests/freecam_test.out || { cat build/tests/freecam_test.out; exit 1; }
 	tail -1 build/tests/freecam_test.out
+	build/tests/osk_test > build/tests/osk_test.out || { cat build/tests/osk_test.out; exit 1; }
+	tail -1 build/tests/osk_test.out
 	build/tests/crowdsound_test > build/tests/crowdsound_test.out || { cat build/tests/crowdsound_test.out; exit 1; }
 	tail -1 build/tests/crowdsound_test.out
 	build/tests/firstperson_test > build/tests/firstperson_test.out || { cat build/tests/firstperson_test.out; exit 1; }
@@ -1255,7 +1266,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/mouselook_test.exe build/tests/freecam_test.exe build/tests/forge_test.exe \
               build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/packdir_test.exe \
               build/tests/firstperson_test.exe build/tests/vrview_test.exe build/tests/packopts_test.exe \
-              build/tests/interp_test.exe \
+              build/tests/interp_test.exe build/tests/osk_test.exe \
               build/tests/crowdsound_test.exe test-c
 	@mkdir -p build/tests/pack-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mouselook_test.exe | tr -d '\r' \
@@ -1266,6 +1277,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/freecam_test-windows.out
 	tail -1 build/tests/freecam_test-windows.out
 	cmp build/tests/freecam_test.out build/tests/freecam_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/osk_test.exe | tr -d '\r' \
+	    > build/tests/osk_test-windows.out
+	tail -1 build/tests/osk_test-windows.out
+	cmp build/tests/osk_test.out build/tests/osk_test-windows.out
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/crowdsound_test.exe | tr -d '\r' \
 	    > build/tests/crowdsound_test-windows.out
 	tail -1 build/tests/crowdsound_test-windows.out

@@ -778,12 +778,16 @@ static void start_closes_menu(const Settings *st) {
     } else if (joy != NULL) {
         now = settings_joy_down(st, joy, IN_START);
     }
-    if (now && !was && menu_is_open() && !menu_rebinding()) {
+    if (now && !was && menu_is_open() && !menu_rebinding() && !menu_osk_open()) {
         menu_set_open(0);
         held = 1;
         if (getenv("G64_TEST_MENU_LOG")) {
             plog_printf("menu test: closed by the controller's Start");
         }
+    }
+    /* The on-screen keyboard takes Start as its finish: the game gets none. */
+    if (now && !was && menu_osk_open()) {
+        held = 1;
     }
     if (!now) {
         held = 0;
@@ -809,7 +813,7 @@ static void b_closes_menu(const Settings *st) {
     } else if (joy != NULL) {
         now = settings_joy_down(st, joy, IN_B);
     }
-    if (now && !was && menu_is_open() && !menu_rebinding_pad() && netplay_active() &&
+    if (now && !was && menu_is_open() && !menu_rebinding_pad() && !menu_osk_open() && netplay_active() &&
         (netplay_pause_open() || menu_pad_window())) {
         menu_close_windows();
         menu_set_open(0);
@@ -817,6 +821,10 @@ static void b_closes_menu(const Settings *st) {
         if (getenv("G64_TEST_MENU_LOG")) {
             plog_printf("menu test: closed by the controller's B");
         }
+    }
+    /* The on-screen keyboard takes B as its delete: the game gets none. */
+    if (now && !was && menu_osk_open()) {
+        held = 1;
     }
     if (!now) {
         held = 0;
@@ -832,6 +840,40 @@ static void b_closes_menu(const Settings *st) {
 static int launcherHeldArm;
 static unsigned short launcherHeld;
 
+/* g64coopdx: the settings of the last read of the game's input, for port_pad_nav. */
+static const Settings *navSettings;
+static const Settings *titleSettings;
+
+/* g64coopdx: the controller alone, through the player's Controls settings, as G64_PAD_ bits (g64launcher.h): the
+   D-pad or the stick, A, B and Start. The Esc menu moves with them when a controller's menu opened it (menu.cpp). */
+#ifdef PORT_STUDIO
+int port_pad_nav(void) {
+    const Settings *st = navSettings != NULL ? navSettings : titleSettings;
+    unsigned short b = 0;
+    int x = 0, y = 0, held = 0;
+
+    if (st == NULL) {
+        return 0;
+    }
+    read_pad(st, &b, &x, &y);
+    if ((b & BTN_DUP) || y > STICK_MAX / 2)
+        held |= G64_PAD_UP;
+    if ((b & BTN_DDOWN) || y < -STICK_MAX / 2)
+        held |= G64_PAD_DOWN;
+    if ((b & BTN_DLEFT) || x < -STICK_MAX / 2)
+        held |= G64_PAD_LEFT;
+    if ((b & BTN_DRIGHT) || x > STICK_MAX / 2)
+        held |= G64_PAD_RIGHT;
+    if (b & BTN_A)
+        held |= G64_PAD_A;
+    if (b & BTN_B)
+        held |= G64_PAD_B;
+    if (b & BTN_START)
+        held |= G64_PAD_START;
+    return held;
+}
+#endif
+
 static void read_input(const Settings *st) {
     static Uint8 keys[SDL_NUM_SCANCODES];
     const Uint8 *k = SDL_GetKeyboardState(NULL);
@@ -839,6 +881,7 @@ static void read_input(const Settings *st) {
     int x = 0;
     int y = 0;
 
+    navSettings = st;
     if (SDL_GetModState() & KMOD_ALT) {
         /* Alt+Enter switches full screen: the game does not see Return while Alt is held. */
         memcpy(keys, k, sizeof(keys));
@@ -1120,7 +1163,6 @@ static PortFrameTask titleTasks[16];
 static long titleTaskCount;
 static double titleAcc;
 static Uint64 titleLast;
-static const Settings *titleSettings;
 static int titleFast; /* the frames run fast before the title menu */
 static void set_interp_volatile(void);
 static void virtual_press(long frame);
@@ -1405,6 +1447,8 @@ int g64_title_pad(void) {
         held |= G64_PAD_RIGHT;
     if (b & (BTN_A | BTN_START))
         held |= G64_PAD_A;
+    if (b & BTN_START)
+        held |= G64_PAD_START;
     if (b & BTN_B)
         held |= G64_PAD_B;
     if (b & BTN_Z)
