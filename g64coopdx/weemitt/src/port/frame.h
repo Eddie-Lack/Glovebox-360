@@ -24,7 +24,7 @@ extern int port_eeprom_dirty;
 
 void port_game_init(int level);
 /* Flush-to-zero for the game's code, as the N64's FPU does (frame.c). portFlushDenormals: 1 on, 0 off, -1 (the start)
-   takes G64_FLUSH_DENORMALS from the environment at the first call. port_fpu_enter sets the mode and returns the one
+   takes G64_FLUSH_DENORMALS from the environment at the first call: on unless it is 0. port_fpu_enter sets the mode and returns the one
    to give back to port_fpu_leave. The port_game_ calls use them; code that runs the game's functions directly does
    too. */
 extern int portFlushDenormals;

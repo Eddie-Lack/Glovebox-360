@@ -277,9 +277,8 @@ int port_goto_level_count(void) {
 /* The N64's FPU flushes a float result too small for a normal number (a denormal) to zero: libultra starts every
    thread with FPCSR 0x01000800, flush (FS) on and the invalid operation trap on (osCreateThread at 0x801C6550,
    osInitialize at 0x801C7138). x86 keeps such results unless MXCSR's flush-to-zero bit (FZ) is set. The game's
-   logic flushes them while portFlushDenormals is 1. It is off by default: it changes the logic that tools/regress.py
-   compares (docs/n64-comparison.md, "Tiny floats"). G64_FLUSH_DENORMALS=1 in the environment turns it on. Every
-   machine of an online game must use the same value. Only FZ is set, not denormals-are-zero (DAZ): the N64 has no
+   logic flushes them while portFlushDenormals is 1, which is the default (docs/n64-comparison.md, "Tiny floats").
+   G64_FLUSH_DENORMALS=0 in the environment turns it off. Every machine of an online game must use the same value. Only FZ is set, not denormals-are-zero (DAZ): the N64 has no
    such mode. It stops the thread at a denormal operand of an arithmetic instruction, and a compare uses the
    denormal as it is. */
 int portFlushDenormals = -1;
@@ -312,7 +311,7 @@ u32 port_fpu_enter(void) {
     if (portFlushDenormals < 0) {
         const char *v = getenv("G64_FLUSH_DENORMALS");
 
-        portFlushDenormals = v != NULL && v[0] == '1';
+        portFlushDenormals = !(v != NULL && v[0] == '0');
     }
     csr = port_fpu_get();
     if (portFlushDenormals) {

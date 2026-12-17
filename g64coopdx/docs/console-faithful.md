@@ -53,10 +53,10 @@ Each gap has a number, G1 to G22. A gap is a way in which the PC game differs fr
 
 | # | Gap | Fix |
 | --- | --- | --- |
-| G19 | Tiny floats are not flushed to zero | A switch flushes them (built, milestone 4). It is off: with it on, `make regress` shows 48 of 49 runs changed. Turning it on waits for the owner |
+| G19 | Tiny floats are not flushed to zero | Flushed by default (done, milestone 4). `G64_FLUSH_DENORMALS=0` turns it off. The regress baseline moved with it |
 | G20 | Guards change cases where the console would crash or hang | Kept, and listed in the guide's Singleplayer page (done, milestone 4) |
 | G21 | The heap is 24 MB. The console's out-of-memory hang can't happen | An option for the console's heap |
-| G22 | Some math was never compared with the N64 | Compared with the ROM's code (done, milestone 4). The camera and projection math differ, for the picture only. Their fixes wait for the same baseline decision as G19 |
+| G22 | Some math was never compared with the N64 | Compared with the ROM's code (done, milestone 4). The camera and projection math differ, for the picture only. Their fixes would move the baseline again, and wait for the owner |
 
 ## The defaults and the options
 
@@ -77,7 +77,7 @@ stays off until the player turns it on. Opening the window changes nothing.
 | 1 | Honest defaults | G1, G2, G3, G6, G7. Solo's own settings. In the one-player sessions, the free camera is off and the D-pad reaches the game | `make regress` at 0 differences. A standalone weemitt's `settings.ini` full of cheats leaves solo's game as it is. File 2 is kept at a solo start. `make menu`, `make solosave` and `make cheats` pass | Done |
 | 2 | Console input and picture | G5, G9, G8, G10, G12, and G11. Each old behavior stays as an option | A mapping unit test. A press at frame N moves the glove at N+1. No sound underruns in 10 minutes | Done |
 | 3 | Console boot | G4: the logos, the fly-through, the title menu and the attract demos in solo. The skips become options | `make solosave` and `make menu` reach Options and Hi Scores. A demo plays after 600 idle frames | Done |
-| 4 | Accuracy clean-up | G19, G22. Update `weemitt/docs/n64-comparison.md`. List G20's guards in the wiki | `make regress` at 0 differences with flushing on | Built. Flushing is off: it changes 48 of 49 regress runs, and an emulator that flushes agrees with the flushed game. The owner decides |
+| 4 | Accuracy clean-up | G19, G22. Update `weemitt/docs/n64-comparison.md`. List G20's guards in the wiki | `make regress` at 0 differences with flushing on | Done. The baseline moved to the commit that turned flushing on |
 | 5 | Console measurements | A timing strip in the practice ROM, measured on an EverDrive and a cartridge | The strip agrees with the practice ROM's frame log | |
 | 6 | Console timing | G13, G14, G15, G18, from the measurements. Instant loads become an option | A level against a console capture, within one frame for each load **[measure]** | |
 | 7 | Draws and lag | G17, then G16, behind a "console frame pacing" setting with its own baseline. Moving a baseline needs the owner | The first 60 frames of each level match the strip log | |
@@ -204,15 +204,19 @@ Open, for the owner's console measurements:
 
 ## What milestone 4 changed
 
-- **A switch for tiny floats (G19).** `G64_FLUSH_DENORMALS=1` in the environment makes the game's code flush
+- **Tiny floats are flushed (G19).** The game's code flushes
   results below the smallest normal float to 0, as libultra sets the console's FPU to do. It covers the game's
   steps in `weemitt/src/port/frame.c` (`port_fpu_enter`, `port_fpu_leave`), the rollback core's `step` and `event`
   (`src/rollback/engine_game.c`) and the brute forcer's engine (`weemitt/bruteforce/engine/split.c`). Without the
-  variable nothing changes. Every machine in an online game must have the same setting.
-- **Why it is off.** With it on, 48 of the 49 regress runs differ from the baseline. The cause is tiny values in
+  It is on by default. `G64_FLUSH_DENORMALS=0` in the environment turns it off. Every machine in an online game must
+  have the same setting.
+- **The baseline moved.** Flushing changed 48 of the 49 regress runs against the old baseline. The cause is tiny values in
   the PC's game that the console makes 0: a collision speed, the camera's speed, the glove's turn. In 5 runs the
   camera's path changes. The brute forcer's sync test in mupen64plus agrees with the flushed game when the emulator
-  flushes too. No console was measured. Turning it on means a new baseline, or a baseline built with the switch on. The owner decides.
+  flushes too. No console was measured. The owner chose to flush by default. `BASELINE_REF` in
+  `weemitt/tools/regress.py` now names the commit that turned it on, and `make regress` records the new baseline
+  when the old one was made from another commit. The brute forcer's sync test runs the engine without flushing,
+  as the emulators it compares with don't flush.
 - **The comparison (G22).** `guMtxL2F`, `guMtxF2L` and `guMtxCatL` match the ROM. `guLookAt`, `guLookAtHilite`,
   `guPerspectiveF` and `spScale` differ. They feed only the picture, but their output is in the game's memory, so a
   fix also moves the baseline.

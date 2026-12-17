@@ -352,8 +352,8 @@ zero" means a result that would be a denormal becomes 0.
 
 ### What the port does
 
-- The PC's CPU keeps denormals and computes with them. The port does the same by default.
-- `G64_FLUSH_DENORMALS=1` in the environment turns on flushing. Then `port_fpu_enter` (src/port/frame.c) sets
+- The PC's CPU keeps denormals and computes with them. The port flushes them by default, as the console does.
+  `G64_FLUSH_DENORMALS=0` in the environment turns flushing off. With it on, `port_fpu_enter` (src/port/frame.c) sets
   the SSE control register's FZ bit (0x8000) around the game's code: `port_game_boot`, `port_game_start_level`,
   `port_game_update`, `port_game_draw_view` and the space demo's start in `port_game_init`. g64coopdx's rollback
   core (`step`, `event` and the setup in `rb_engine_game_build`, src/rollback/engine_game.c) and the brute
@@ -385,8 +385,8 @@ mode and 48 levels).
   happened in levels 27, 29 and 41. On a console a `<` with a NaN traps, and the game would hang. What the
   register holds there on a console was not checked.
 
-`make regress` with `G64_FLUSH_DENORMALS=1`: 48 of 49 runs differ from the baseline. Only level 45 is the same.
-Without the variable: 0 of 49.
+Against the old baseline (a build that kept denormals), flushing changed 48 of 49 regress runs. Only level 45
+was the same. The baseline then moved to the commit that turned flushing on.
 
 - In 43 runs only the memory hash differs. In 5 runs the trace differs too: levels 5, 18, 27, 40 and 41.
 - The first difference in 28 runs is `origSpeed` (0x8028F8C4, a static in collision.c). It is the square root of
