@@ -554,9 +554,13 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
             h->values[G64_NONSTOP_FINISH_KEY + p] == 0)
             h->values[G64_NONSTOP_FINISH_KEY + p] = at + 1;
         /* Each player's deaths since the run's start (value 0 is set), a byte each, at most 255. The game counts the
-           deaths of each of its players; the reference game's count only grows. */
+           deaths of each of its players. A count below the one seen means the instance's game was built again: its
+           count starts from 0. */
         for (p = 0; p < 16; p++) {
-            int n = G64PlayerDeaths(p), more = n - i->deaths_seen[p];
+            int n = G64PlayerDeaths(p), more;
+            if (n < i->deaths_seen[p])
+                i->deaths_seen[p] = 0;
+            more = n - i->deaths_seen[p];
             if (more <= 0)
                 continue;
             i->deaths_seen[p] = n;

@@ -19,8 +19,8 @@ tested. The VR mode is built in steps:
   Its heading is the first-person heading plus the head's yaw. In VR the stick never turns the heading, and down
   doesn't turn the glove round. The right stick turns the heading (a snap or a smooth turn), and so does the mouse.
 - C-left and C-right reach the game in VR. They don't turn the heading.
-- In Basketball and Basketball Sim, switching to a bot doesn't work in VR. This is not an issue (the owner's
-  decision).
+- Basketball's and Basketball Sim's switch to a bot (C-up and C-down) is not tested in VR. If it fails there, that
+  is not an issue (the owner's decision).
 - Online play stays possible: the view is local, and the inputs are normal inputs.
 
 ## The controllers

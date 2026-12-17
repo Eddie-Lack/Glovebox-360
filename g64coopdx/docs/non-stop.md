@@ -296,6 +296,7 @@ Non-stop has no lives, in both packs, with or without `EACH PLAYER FINISHES`.
 - The projection is the game's own: the camera's place and target, `fieldOfView` and a 4:3 picture (`SetupViewing`
   in main.c). The names are drawn on each machine from the game's state and change nothing in it. They are not in
   the hash.
+- They don't show in VR, and not while the pause menu's pane is open or fades.
 
 ### The medal ceremony
 
@@ -469,6 +470,4 @@ What the option doesn't change:
 - Online the flash covers the gap; the gap itself stays (the deadline and the delay, 5 frames or more).
 - The ceremony's draw is run in the test, and the board's lines are checked, but neither is checked in a picture
   (UNKNOWN how they look; a window run to the fountain with two players settles it).
-- The last boss's win goes to whoever's exit the host takes first after its scene, not to who beat it. This is not an
-  issue (the owner's decision).
 - The doors' names aren't checked in a picture (a window run in the super-wayroom settles how they look).
