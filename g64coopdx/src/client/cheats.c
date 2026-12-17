@@ -30,6 +30,11 @@ static int valid_msg(const g64_cheat_msg *m) {
         return m->a == 0 && m->b == 0;
     case G64_CHEAT_OPEN:
         return m->a <= 1 && m->b == 0 && m->target == G64_CHEAT_EVERYONE;
+    case G64_CHEAT_RESTART:
+        return m->a == 0 && m->b == 0 && m->target != G64_CHEAT_EVERYONE;
+    case G64_CHEAT_SAVE_STATE:
+    case G64_CHEAT_LOAD_STATE:
+        return m->a < G64_PRACTICE_SLOTS && m->b == 0 && m->target != G64_CHEAT_EVERYONE;
     default:
         return 0;
     }
@@ -85,6 +90,11 @@ static int valid_event(const g64_cheat_event *e) {
     case G64_CHEAT_HEALTH:
     case G64_CHEAT_CHECKPOINT:
         return e->players != 0 && e->a == 0 && e->b == 0 && e->mask == 0;
+    case G64_CHEAT_SAVE_STATE:
+    case G64_CHEAT_LOAD_STATE:
+        /* One player. */
+        return e->players != 0 && (e->players & (e->players - 1)) == 0 && e->a < G64_PRACTICE_SLOTS && e->b == 0 &&
+               e->mask == 0;
     default:
         return 0;
     }

@@ -1,0 +1,411 @@
+/* Practice's tools with the real game (docs/console-faithful.md, milestone 8; src/client/practice.h, cheats.h's
+ * practice ops, engine_game.h's slots), with the ROM.
+ *
+ * A one-player session as Singleplayer's tools run it: a host and its one player in one process, as netplay.c has
+ * them. The test:
+ *   - the quick actions: the stick held straight and a D-pad press make each action, and the game sees neither;
+ *     a diagonal, a D-pad press alone and a stick alone make none;
+ *   - a host without practice refuses a save;
+ *   - save and load: after the load the game runs the same frames again as after the save, with the same hashes,
+ *     also after the host's events that follow a load;
+ *   - a slot doesn't load in another level, and the warp (a send to a level) works;
+ *   - the reset: the level starts again in a new instance, with its counts at 0;
+ *   - frame advance: no frame runs while paused, and each step runs one; slow motion runs one frame of every 2 and
+ *     of every 4;
+ *   - the in-game timer counts in a one-player session;
+ *   - no desync, and every hash check of the host matches.
+ *
+ * Usage: practice ROM. Without a ROM file it prints that it was skipped and exits with 0. make practice runs it. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../src/client/cheats.h"
+#include "../../src/client/instances.h"
+#include "../../src/client/practice.h"
+
+int G64Level(void);
+void G64PracticeHud(float glove[6], float ballPos[3], int counts[2]);
+
+enum { ATLANTIS1 = 10, PIRATES1 = 20 };
+
+#define LATENCY 1
+#define MAX_PACKETS 4096
+#define DEADLINE 4
+#define WINDOW 32
+#define FRAMES 4000
+
+typedef struct {
+    uint32_t at;
+    int to; /* 0: the player, -1: the host */
+    size_t len;
+    uint8_t data[1400];
+} packet;
+
+static packet packets[MAX_PACKETS];
+static int count, failed, id0;
+static uint32_t now;
+static g64_ihost *host;
+static g64_iclient *player;
+static const rb_game_ops *ops;
+/* The hash of each final frame of the player's game, by frame, and of the frames' instance. */
+static uint64_t hashes[FRAMES];
+static int hashInstance[FRAMES];
+
+static void queue(int to, const uint8_t *data, size_t len) {
+    packet *p;
+    if (count >= MAX_PACKETS || len > sizeof p->data)
+        return;
+    p = &packets[count++];
+    p->at = now + LATENCY;
+    p->to = to;
+    p->len = len;
+    memcpy(p->data, data, len);
+}
+
+static void host_send(void *user, int to, const uint8_t *data, size_t len) {
+    (void)user;
+    (void)to;
+    queue(0, data, len);
+}
+
+static void player_send(void *user, int to, const uint8_t *data, size_t len) {
+    (void)user;
+    (void)to;
+    queue(-1, data, len);
+}
+
+static void deliver(void) {
+    int i, kept = 0;
+    for (i = 0; i < count; i++) {
+        packet *p = &packets[i];
+        if (p->at > now) {
+            packets[kept++] = *p;
+            continue;
+        }
+        if (p->to < 0)
+            g64_ihost_receive(host, 0, p->data, p->len);
+        else if (player)
+            g64_iclient_receive(player, p->data, p->len);
+    }
+    count = kept;
+}
+
+static void check(int ok, const char *what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    failed |= !ok;
+}
+
+static void on_final(void *user, int instance, uint32_t frame, const void *state) {
+    (void)user;
+    if (frame < FRAMES) {
+        hashes[frame] = ops->hash_state(state);
+        hashInstance[frame] = instance;
+    }
+}
+
+/* One frame of the window: the game runs one frame, with no input. */
+static void frame(void) {
+    rb_input in;
+    memset(&in, 0, sizeof in);
+    in.present = 1;
+    deliver();
+    g64_ihost_tick(host);
+    g64_iclient_step(player, in);
+    now++;
+}
+
+static void run(int frames) {
+    while (frames-- > 0)
+        frame();
+}
+
+/* Runs until the request is acknowledged and the player has a game, then 40 frames more. */
+static void settle(void) {
+    int n;
+    for (n = 0; n < 2000 && (g64_iclient_cheat_busy(player) || g64_iclient_moving(player) || !g64_iclient_game(player));
+         n++)
+        frame();
+    run(40);
+}
+
+static void start(Engine *e, const void *boot, int level, int practice) {
+    uint32_t none[16][2];
+    memset(none, 0, sizeof none);
+    memset(hashes, 0, sizeof hashes);
+    count = 0;
+    now = 0;
+    rb_engine_slots_clear();
+    g64_instances_single(1);
+    host = g64_ihost_new_with(e, boot, 1, 1u, none, level, DEADLINE, host_send, NULL);
+    g64_ihost_set_practice(host, practice);
+    player = g64_iclient_new_with(e, boot, 1, 1u, none, 0, level, WINDOW, DEADLINE, player_send, &id0);
+    g64_iclient_on_final(player, on_final, NULL);
+}
+
+static void stop(void) {
+    g64_iclient_free(player);
+    player = NULL;
+    g64_ihost_free(host);
+    host = NULL;
+    g64_instances_single(0);
+}
+
+static void clean(const char *what) {
+    char text[200];
+    snprintf(text, sizeof text, "%s: %u desyncs, %s hash checks, %u mismatches", what, g64_iclient_desyncs(player),
+             g64_ihost_hash_matches(host) > 20 ? "many" : "few", g64_ihost_hash_mismatches(host));
+    check(g64_iclient_desyncs(player) == 0 && g64_ihost_hash_matches(host) > 20 &&
+              g64_ihost_hash_mismatches(host) == 0,
+          text);
+}
+
+static void quick_actions(void) {
+    static const struct {
+        int8_t x, y;
+        uint16_t dpad;
+        int action;
+    } cases[] = {
+        {0, 80, 0x0800, G64_QUICK_RESET},      {0, 80, 0x0100, G64_QUICK_CHECKPOINT},
+        {0, 80, 0x0400, G64_QUICK_WARP},       {0, 80, 0x0200, G64_QUICK_HUD},
+        {0, -80, 0x0800, G64_QUICK_ADVANCE},   {0, -80, 0x0100, G64_QUICK_STEP},
+        {0, -80, 0x0200, G64_QUICK_SLOW},      {0, -80, 0x0400, G64_QUICK_NONE},
+        {-80, 0, 0x0800, G64_QUICK_SAVE},      {-80, 0, 0x0400, G64_QUICK_LOAD},
+        {-80, 0, 0x0100, G64_QUICK_NEXT_SLOT}, {-80, 0, 0x0200, G64_QUICK_PREV_SLOT},
+        {80, 0, 0x0800, G64_QUICK_NONE},       {60, 60, 0x0800, G64_QUICK_NONE},
+        {0, 40, 0x0800, G64_QUICK_NONE},
+    };
+    unsigned i;
+    int ok = 1, hidden = 1;
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        g64_practice_quick q;
+        uint16_t b = 0x2000;
+        int8_t x = cases[i].x, y = cases[i].y;
+        int a;
+        memset(&q, 0, sizeof q);
+        /* The stick first, then the press. */
+        g64_practice_quick_input(&q, &b, &x, &y);
+        b = (uint16_t)(0x2000 | cases[i].dpad);
+        x = cases[i].x;
+        y = cases[i].y;
+        a = g64_practice_quick_input(&q, &b, &x, &y);
+        ok &= a == cases[i].action;
+        if (a != G64_QUICK_NONE) {
+            /* Z still reaches the game; the D-pad and the stick don't, until let go. */
+            hidden &= b == 0x2000 && x == 0 && y == 0;
+            b = (uint16_t)(0x2000 | cases[i].dpad);
+            x = cases[i].x;
+            y = cases[i].y;
+            hidden &= g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && b == 0x2000 && x == 0 && y == 0;
+            b = 0;
+            x = y = 0;
+            g64_practice_quick_input(&q, &b, &x, &y);
+            b = 0x0800;
+            x = 30;
+            hidden &= g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && b == 0x0800 && x == 30;
+        } else {
+            /* Nothing made: the game gets everything. */
+            hidden &= b == (uint16_t)(0x2000 | cases[i].dpad) && x == cases[i].x && y == cases[i].y;
+        }
+    }
+    check(ok, "the stick held straight and a D-pad press make each quick action; others make none");
+    check(hidden, "the game sees neither the press nor the stick of a quick action, until they are let go");
+    {
+        /* A D-pad press with the stick at rest, and a stick alone, are play. */
+        g64_practice_quick q;
+        uint16_t b = 0x0800;
+        int8_t x = 0, y = 0;
+        memset(&q, 0, sizeof q);
+        ok = g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && b == 0x0800;
+        b = 0;
+        y = 80;
+        ok &= g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && y == 80;
+        check(ok, "the D-pad alone and the stick alone reach the game");
+    }
+}
+
+static void refused(Engine *e, const void *boot) {
+    start(e, boot, ATLANTIS1, 0);
+    run(200);
+    g64_iclient_cheat(player, G64_CHEAT_SAVE_STATE, 0, 0, 0);
+    settle();
+    check(rb_engine_slot_level(0) == -1, "a host without practice refuses a save");
+    stop();
+}
+
+/* The first frame after from whose hash is h, or -1. */
+static int find_hash(uint64_t h, int from, int to) {
+    int f;
+    for (f = from; f < to && f < FRAMES; f++)
+        if (hashes[f] == h)
+            return f;
+    return -1;
+}
+
+static void save_load(Engine *e, const void *boot) {
+    int saveAt, loadAt, loadFrame, s, k, same = 1, ok;
+    unsigned loads;
+    char text[200];
+    start(e, boot, ATLANTIS1, 1);
+    run(300);
+    {
+        /* The in-game timer counts. */
+        float glove[6], ball[3];
+        int counts[2];
+        rb_engine_game_enter(g64_iclient_game(player));
+        G64PracticeHud(glove, ball, counts);
+        check(counts[0] > 0 && counts[1] > 200, "the in-game timer and the level's frames count in a one-player session");
+    }
+    saveAt = (int)g64_iclient_frame(player);
+    g64_iclient_cheat(player, G64_CHEAT_SAVE_STATE, 0, 1, 0);
+    settle();
+    check(rb_engine_slot_level(1) == ATLANTIS1 && rb_engine_slot_level(0) == -1, "a save fills its slot, tagged with the level");
+    run(200);
+    loads = rb_engine_slot_loads();
+    loadAt = (int)g64_iclient_frame(player);
+    g64_iclient_cheat(player, G64_CHEAT_LOAD_STATE, 0, 1, 0);
+    settle();
+    run(100);
+    check(rb_engine_slot_loads() == loads + 1, "a load in the slot's level loads it");
+    /* The frame the load ran: its hash is one of a frame just after the save. */
+    loadFrame = -1;
+    s = -1;
+    for (k = loadAt; k < loadAt + 60 && s < 0; k++) {
+        s = find_hash(hashes[k], saveAt, saveAt + 60);
+        loadFrame = k;
+    }
+    ok = s >= 0;
+    for (k = 0; ok && k < 80; k++)
+        same &= hashes[loadFrame + k] == hashes[s + k] && hashes[s + k] != 0;
+    snprintf(text, sizeof text, "after the load the game runs the frames after the save again, with the same hashes (%s)",
+             ok ? "found" : "not found");
+    check(ok && same, text);
+    check(ok && s - saveAt == loadFrame - loadAt, "the save and the load each act the same number of frames after the request");
+    clean("save and load");
+    /* The warp, then a load in another level. */
+    g64_iclient_cheat(player, G64_CHEAT_SEND, 0, PIRATES1, 0);
+    settle();
+    check(g64_iclient_level(player) == PIRATES1 && g64_ihost_level_of(host, 0) == PIRATES1, "the warp sends the player to Pirates 1");
+    loads = rb_engine_slot_loads();
+    g64_iclient_cheat(player, G64_CHEAT_LOAD_STATE, 0, 1, 0);
+    settle();
+    rb_engine_game_enter(g64_iclient_game(player));
+    check(rb_engine_slot_loads() == loads && G64Level() == PIRATES1, "a slot doesn't load in another level");
+    /* A save in Pirates 1 in slot 1 takes its place. */
+    run(300);
+    g64_iclient_cheat(player, G64_CHEAT_SAVE_STATE, 0, 1, 0);
+    settle();
+    check(rb_engine_slot_level(1) == PIRATES1, "a save replaces the slot's state");
+    /* The reset. */
+    {
+        int before = g64_iclient_instance(player);
+        float glove[6], ball[3];
+        int counts[2], framesBefore;
+        run(200);
+        rb_engine_game_enter(g64_iclient_game(player));
+        G64PracticeHud(glove, ball, counts);
+        framesBefore = counts[1];
+        g64_iclient_cheat(player, G64_CHEAT_RESTART, 0, 0, 0);
+        for (k = 0; k < 2000 && (g64_iclient_instance(player) == before || g64_iclient_moving(player) ||
+                                 !g64_iclient_game(player));
+             k++)
+            frame();
+        run(5);
+        rb_engine_game_enter(g64_iclient_game(player));
+        G64PracticeHud(glove, ball, counts);
+        snprintf(text, sizeof text, "the reset starts Pirates 1 again in a new instance (level frames %s)",
+                 counts[1] < 20 ? "few" : "many");
+        check(g64_iclient_instance(player) != before && g64_iclient_level(player) == PIRATES1 &&
+                  G64Level() == PIRATES1 && framesBefore > 200 && counts[1] < 20 && g64_ihost_instances(host) == 1,
+              text);
+        settle();
+        loads = rb_engine_slot_loads();
+        g64_iclient_cheat(player, G64_CHEAT_LOAD_STATE, 0, 1, 0);
+        settle();
+        rb_engine_game_enter(g64_iclient_game(player));
+        G64PracticeHud(glove, ball, counts);
+        check(rb_engine_slot_loads() == loads + 1 && counts[1] > 300, "a slot of the level loads after its reset");
+    }
+    run(100);
+    clean("warp, reset and load");
+    stop();
+}
+
+/* The window frames of the gate: the game runs a frame when the gate lets it. Returns the frames run. */
+static int gated(g64_practice_gate *g, int windowFrames) {
+    uint32_t before = g64_iclient_frame(player);
+    int n;
+    for (n = 0; n < windowFrames; n++) {
+        if (g64_practice_gate_run(g))
+            frame();
+        else
+            deliver();
+    }
+    return (int)(g64_iclient_frame(player) - before);
+}
+
+static void advance(Engine *e, const void *boot) {
+    g64_practice_gate g;
+    char text[200];
+    int a, b, c, d, f;
+    start(e, boot, ATLANTIS1, 1);
+    run(200);
+    g64_practice_gate_init(&g);
+    a = gated(&g, 60);
+    g64_practice_gate_step(&g); /* the first press pauses */
+    b = gated(&g, 60);
+    g64_practice_gate_step(&g);
+    g64_practice_gate_step(&g);
+    g64_practice_gate_step(&g);
+    c = gated(&g, 60);
+    g64_practice_gate_pause(&g, 0);
+    g64_practice_gate_slower(&g);
+    d = gated(&g, 100);
+    g64_practice_gate_slower(&g);
+    g64_practice_gate_slower(&g);
+    f = gated(&g, 100);
+    snprintf(text, sizeof text, "the gate runs %d frames free, %d paused, %d for 3 steps", a, b, c);
+    check(a == 60 && b == 0 && c == 3, text);
+    snprintf(text, sizeof text, "slow motion runs %d frames of 100 at 1/2 and %d at 1/4", d, f);
+    check(d == 50 && f == 25 && g.slow == 4, text);
+    g64_practice_gate_slower(&g);
+    check(g.slow == 1 && gated(&g, 30) == 30, "slow motion goes round to off");
+    run(60);
+    clean("frame advance and slow motion");
+    stop();
+}
+
+int main(int argc, char **argv) {
+    EngineOptions opt;
+    Engine *e;
+    char err[256];
+    void *boot;
+    FILE *rom = argc > 1 ? fopen(argv[1], "rb") : NULL;
+    quick_actions();
+    if (!rom) {
+        printf("skipped: no ROM (practice ROM)\n");
+        return failed;
+    }
+    fclose(rom);
+    engine_default_options(&opt);
+    e = engine_create(argv[1], &opt, err, sizeof err);
+    if (!e) {
+        printf("FAIL the engine did not start: %s\n", err);
+        return 1;
+    }
+    boot = malloc(engine_state_size(e));
+    if (!boot) {
+        printf("FAIL out of memory\n");
+        return 1;
+    }
+    engine_save(e, boot);
+    ops = rb_engine_ops(e);
+    refused(e, boot);
+    save_load(e, boot);
+    advance(e, boot);
+    rb_engine_slots_clear();
+    printf("%s practice's tools keep the game the same on the player's machine and the host's\n", failed ? "FAIL" : "ok  ");
+    free(boot);
+    engine_free(e);
+    return failed;
+}

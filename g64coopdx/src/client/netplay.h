@@ -353,6 +353,44 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
                          char *err, size_t errSize);
 /* The mode of the game that runs or starts now, or 0. */
 int netplay_single(void);
+/* Practice (docs/console-faithful.md, milestone 8): the tools of Singleplayer's one-player sessions. netplay_practice
+ * is 1 while they work. Plain solo never has them.
+ *   save, load    practice's savestates in the chosen slot (0 to NETPLAY_PRACTICE_SLOTS - 1): each a session event
+ *                 at a frame, as a cheat is (cheats.h). A slot loads only in the level it was saved in; can_load says
+ *                 so. slot_level is a slot's level, or -1 while it is empty.
+ *   reset         the level starts again, in a new instance.
+ *   paused, step  frame advance: no game frame runs but the steps asked for.
+ *   slow          slow motion: one game frame of every slow (1 to 4).
+ *   hud           the HUD's values (netplay_practice_read) for the window to draw. */
+#define NETPLAY_PRACTICE_SLOTS 4
+int netplay_practice(void);
+void netplay_practice_save(void);
+void netplay_practice_load(void);
+int netplay_practice_can_load(void);
+int netplay_practice_slot(void);
+void netplay_practice_set_slot(int slot);
+int netplay_practice_slot_level(int slot);
+void netplay_practice_reset(void);
+int netplay_practice_paused(void);
+void netplay_practice_set_paused(int on);
+void netplay_practice_step(void);
+int netplay_practice_slow(void);
+void netplay_practice_set_slow(int slow);
+int netplay_practice_hud(void);
+void netplay_practice_set_hud(int on);
+/* The HUD's values as of the frame drawn last: the glove's place and speed, the ball's place, the in-game timer
+ * (game frames, 20 a second), the frames the level has run, and the controller that frame gave the game. Returns 0
+ * when there are none. */
+typedef struct {
+    float pos[3], vel[3], ball[3];
+    int levelFrames, framesRun;
+    unsigned buttons;
+    int stickX, stickY;
+    int have;
+} netplay_practice_info;
+int netplay_practice_read(netplay_practice_info *out);
+/* The pause menu's Practice: its row's number in the menu, or -1 outside the one-player sessions. */
+int netplay_pause_practice_item(void);
 /* 0 when nobody may use cheats in this game. Every game offers them: Single Player's modes too. */
 int netplay_cheats_offered(void);
 /* Solo's six save files, as Singleplayer's LEVEL SELECT lists them: whether each has a game, its name, and its

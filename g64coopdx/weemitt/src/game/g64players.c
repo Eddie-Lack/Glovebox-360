@@ -1820,6 +1820,23 @@ s32 G64Level(void) {
     return gameInfo.level;
 }
 
+/* Practice's HUD (g64coopdx's src/client/netplay.c): for the player in the globals, the glove's place and speed
+   (glove[0..2] and glove[3..5]), the ball's place, the in-game timer in game frames (counts[0]) and the frames the
+   level has run (counts[1]). Reading them changes nothing. */
+void G64PracticeHud(f32 glove[6], f32 ballPos[3], s32 counts[2]) {
+    glove[0] = hand.pos.x;
+    glove[1] = hand.pos.y;
+    glove[2] = hand.pos.z;
+    glove[3] = hand.vel.x;
+    glove[4] = hand.vel.y;
+    glove[5] = hand.vel.z;
+    ballPos[0] = ball.pos.x;
+    ballPos[1] = ball.pos.y;
+    ballPos[2] = ball.pos.z;
+    counts[0] = player.levelFrames;
+    counts[1] = (s32)framesRun;
+}
+
 void G64LuaFrame(void);
 
 /* A cheat's send (g64cheats.h): for each player the level they leave for, plus 1, and its world. A session event

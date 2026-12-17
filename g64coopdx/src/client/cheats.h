@@ -35,6 +35,10 @@
  *   G64_CHEAT_HEALTH      full health for the target. Everyone means everyone in the sender's game.
  *   G64_CHEAT_CHECKPOINT  the target goes back to their last checkpoint. Everyone as for the health.
  *   G64_CHEAT_OPEN        every player may use the cheats (a, 0 or 1). Only the host may send it.
+ *   G64_CHEAT_RESTART     practice: the sender's level starts again (a and b 0). The target is the sender.
+ *   G64_CHEAT_SAVE_STATE  practice: the sender's game is saved in slot a (0 to G64_PRACTICE_SLOTS - 1).
+ *   G64_CHEAT_LOAD_STATE  practice: the sender's game is loaded from slot a.
+ *                         A host takes the three practice ops only while it has practice on (g64_ihost_set_practice).
  *
  * The session event (rb_event): 0x06, op (u8), players (u16: a bit for each player it is for), a (u8), b (u8),
  * mask (u32).
@@ -42,6 +46,7 @@
  *   G64_CHEAT_SET         cheat a to b, for the players
  *   G64_CHEAT_SEND        the players leave for level a of world b
  *   G64_CHEAT_HEALTH, G64_CHEAT_CHECKPOINT   for the players
+ *   G64_CHEAT_SAVE_STATE, G64_CHEAT_LOAD_STATE   slot a, for one player. A reset is a G64_CHEAT_SEND to the level.
  * Every field is checked before use. */
 #ifndef G64_CHEATS_H
 #define G64_CHEATS_H
@@ -62,6 +67,11 @@
 #define G64_CHEAT_OPEN 6
 /* A cheat note's op for the map scaler. */
 #define G64_CHEAT_NOTE_SCALE 7
+/* Practice (docs/console-faithful.md, milestone 8): a reset and the savestates' slots. */
+#define G64_CHEAT_RESTART 8
+#define G64_CHEAT_SAVE_STATE 9
+#define G64_CHEAT_LOAD_STATE 10
+#define G64_PRACTICE_SLOTS 4
 
 /* The cheats of the game's list, and the ones that hold for the session (weemitt's g64cheats.h). */
 #define G64_CHEAT_COUNT 26

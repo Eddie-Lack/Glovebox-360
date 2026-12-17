@@ -113,6 +113,10 @@ int g64_ihost_edit(const g64_ihost *h);
  * offers cheats in every game today; tests/rom/cheats.c still runs a host with 0. With 0, a player who may use cheats can still send themselves to a level (G64_CHEAT_SEND with the
  * sender as the target): the pause menu's Level select. */
 void g64_ihost_set_cheats(g64_ihost *h, int on);
+/* Practice (docs/console-faithful.md, milestone 8): the host takes its reset and savestates (cheats.h's
+ * G64_CHEAT_RESTART, G64_CHEAT_SAVE_STATE and G64_CHEAT_LOAD_STATE), each for the sender alone (1); or refuses them
+ * (0, the default). Singleplayer's one-player sessions have it on. */
+void g64_ihost_set_practice(g64_ihost *h, int on);
 /* Sets the pack's option n (0 to 15) to value, from -G64_OPTION_VALUE_MAX to G64_OPTION_VALUE_MAX: the session's
  * value G64_SCRIPT_OWN_KEYS + n (imsg.h). It reaches every level as a session event at a frame, as a script's value
  * does, and a level that starts later starts with it. The script reads it with game.option (docs/scripts.md). */

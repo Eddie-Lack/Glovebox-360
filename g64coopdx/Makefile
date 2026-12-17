@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build studio-sound-build studio-sound
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -553,6 +553,25 @@ cheats: cheats-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/cheats.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/cheats-windows.out
 	cmp build/tests/cheats.out build/tests/cheats-windows.out
+
+# Practice's tools with the real game (tests/rom/practice.c): the quick actions, save and load, the warp, the reset,
+# frame advance and slow motion; on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
+PRACTICE_ROM_SRC := tests/rom/practice.c src/client/practice.c src/client/instances.c src/client/imsg.c \
+                    src/client/cheats.c src/client/scale.c src/client/forge.c src/rollback/engine_game.c \
+                    src/rollback/rollback.c weemitt/src/port/statehash.c
+practice-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/practice $(PRACTICE_ROM_SRC) \
+	    $(ENGINE_LINUX) -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/practice.exe $(PRACTICE_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+practice: practice-build
+	build/tests/practice "$$GLOVER_ROM" > build/tests/practice.out || { cat build/tests/practice.out; exit 1; }
+	tail -1 build/tests/practice.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/practice.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/practice-windows.out
+	cmp build/tests/practice.out build/tests/practice-windows.out
 
 # The map scaler with the real game (tests/rom/scale.c), on Linux and under Wine; the outputs must be equal (needs
 # the ROM in GLOVER_ROM).

@@ -141,9 +141,30 @@ void G64CheatSet(int num, int on, unsigned players);
 void G64CheatHealth(unsigned players);
 void G64CheatCheckpoint(unsigned players);
 void G64CheatSend(unsigned players, int level, int world);
+int G64Level(void);
+int G64PlayerInLevel(int player);
+int G64PlayerThroughExit(int player);
+
+/* Practice's save or load for the one player of e (engine_game.h's slots). Only while the player plays in the
+   level: not on the frame they leave it. */
+static void apply_slot(const g64_cheat_event *e) {
+    int p;
+    for (p = 0; p < 16 && !((e->players >> p) & 1); p++)
+        ;
+    if (p == 16 || !G64PlayerInLevel(p) || G64PlayerThroughExit(p))
+        return;
+    if (e->op == G64_CHEAT_SAVE_STATE)
+        rb_engine_slot_save(e->a, G64Level());
+    else
+        rb_engine_slot_load(e->a, G64Level());
+}
 
 static void apply_cheat(const g64_cheat_event *e) {
     switch (e->op) {
+    case G64_CHEAT_SAVE_STATE:
+    case G64_CHEAT_LOAD_STATE:
+        apply_slot(e);
+        break;
     case G64_CHEAT_STATE:
         G64CheatState(e->mask, e->a);
         break;
@@ -446,6 +467,7 @@ struct g64_ihost {
     int cheats_open;  /* every player may use the cheats */
     int edit;         /* players may use the Forge's edit mode (g64_ihost_set_edit) */
     int no_cheats;    /* nobody may use cheats, the host neither (g64_ihost_set_cheats) */
+    int practice;     /* the host takes practice's reset and savestates (g64_ihost_set_practice) */
     uint8_t cheat_last[RB_MAX_PLAYERS]; /* the number of each player's last cheat request, or 0 */
     uint16_t scale[3];                  /* the session's scale (scale.h) */
     uint8_t scale_last[RB_MAX_PLAYERS]; /* the number of each player's last scale request, or 0 */
@@ -656,6 +678,8 @@ static int new_instance(g64_ihost *h, int level, int world, unsigned members) {
     in->game = build(h->boot, &in->start);
     if (!in->game)
         return -1;
+    /* The reference copy saves and loads practice's states in the host's own slots. */
+    rb_engine_game_set_side(in->game, 1);
     in->host = rb_host_new(h->ops, in->game, h->players, h->deadline, host_rb_send, host_on_confirm, host_on_final,
                            in);
     if (!in->host) {
@@ -1063,6 +1087,7 @@ void g64_ihost_free(g64_ihost *h) {
 }
 
 static void send_notes(g64_ihost *h);
+static void resend_after_load(const g64_ihost *h, inst *in);
 void g64_ihost_tick(g64_ihost *h) {
     int i, p;
     h->clock++;
@@ -1192,6 +1217,8 @@ void g64_ihost_tick(g64_ihost *h) {
             if (rb_host_set_event(in->host, ev, g64_write_cheat_event(ev, &in->cheat_queue.e[0])) == 0) {
                 g64_cheat_event done;
                 g64_cheat_queue_pop(&in->cheat_queue, &done);
+                if (done.op == G64_CHEAT_LOAD_STATE)
+                    resend_after_load(h, in);
                 in->cheat_rest = 1;
                 in->event_frame = next + 1;
                 in->event_colors = 1;
@@ -1244,6 +1271,19 @@ void g64_ihost_tick(g64_ihost *h) {
             m->active = 0;
         }
     }
+}
+
+/* After practice's load the game holds what it had at the save: the session's progress, cheat state, world, colors
+   and values as they were then. The host sends each of them again, as events on the next frames. */
+static void resend_after_load(const g64_ihost *h, inst *in) {
+    int p, k;
+    in->sent.levels = ~h->progress.levels;
+    in->cheats = ~h->cheats;
+    in->world = -1;
+    for (p = 0; p < h->players && p < 16; p++)
+        in->colors[p][0] = ~h->colors[p][0];
+    for (k = 0; k < G64_SCRIPT_KEYS; k++)
+        in->values[k] = ~h->values[k];
 }
 
 static void queue_cheat(inst *in, int from, uint8_t op, unsigned players, int a, int b) {
@@ -1302,7 +1342,8 @@ static void add_note(g64_ihost *h, g64_cheat_note n) {
 }
 
 /* The note of a cheat request the host took. A player who sends only themselves to a level (the pause menu's Level
-   select) and Cheats for everyone have none: the chat says those already. */
+   select) and Cheats for everyone have none: the chat says those already. Practice's reset and savestates have
+   none either. */
 static void note_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     g64_cheat_note n;
     memset(&n, 0, sizeof n);
@@ -1311,7 +1352,8 @@ static void note_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     n.target = m->target;
     n.a = m->a;
     n.b = m->b;
-    if (m->op == G64_CHEAT_OPEN || (m->op == G64_CHEAT_SEND && m->target == from))
+    if (m->op == G64_CHEAT_OPEN || (m->op == G64_CHEAT_SEND && m->target == from) || m->op == G64_CHEAT_RESTART ||
+        m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE)
         return;
     if (m->op == G64_CHEAT_SEND && m->a == G64_CHEAT_HUB)
         n.a = (uint8_t)newest_hub(h);
@@ -1346,6 +1388,24 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
         return -1;
     /* Without cheats (g64_ihost_set_cheats), a player may still send themselves to a level: the pause menu's
        Level select. Nothing else is taken. */
+    if (m->op == G64_CHEAT_RESTART || m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE) {
+        /* Practice: for the sender alone, in the game they are in. A player who is between levels has none. */
+        if (!h->practice || m->target != from)
+            return -1;
+        slot = h->where[from];
+        if (slot < 0)
+            return 0;
+        if (!g64_cheat_queue_room(&h->inst[slot].cheat_queue, from))
+            return 1;
+        /* A reset is a send to the level: the player leaves the instance, which ends with nobody in it, and comes
+           into a new one built from the start. */
+        if (m->op == G64_CHEAT_RESTART)
+            queue_cheat(&h->inst[slot], from, G64_CHEAT_SEND, 1u << from, h->inst[slot].start.level,
+                        h->inst[slot].start.world);
+        else
+            queue_cheat(&h->inst[slot], from, m->op, 1u << from, m->a, 0);
+        return 0;
+    }
     if (h->no_cheats && !(m->op == G64_CHEAT_SEND && m->target == from))
         return -1;
     if (m->target != G64_CHEAT_EVERYONE && m->target >= h->players)
@@ -1432,6 +1492,7 @@ unsigned g64_ihost_cheats(const g64_ihost *h) { return h->cheats; }
 void g64_ihost_set_edit(g64_ihost *h, int on) { h->edit = on != 0; }
 int g64_ihost_edit(const g64_ihost *h) { return h->edit; }
 void g64_ihost_set_cheats(g64_ihost *h, int on) { h->no_cheats = !on; }
+void g64_ihost_set_practice(g64_ihost *h, int on) { h->practice = on != 0; }
 
 void g64_ihost_set_option(g64_ihost *h, int n, int value) {
     if (n < 0 || n >= G64_SCRIPT_OPTIONS || value < -G64_OPTION_VALUE_MAX ||

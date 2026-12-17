@@ -87,6 +87,7 @@ static int lastCount;
 struct rb_engine_game {
     uint8_t *state; /* the game's state, unless the engine holds a newer one (live) */
     int live;
+    int side; /* the slots' side (rb_engine_game_set_side) */
 };
 
 static Engine *engine;
@@ -315,4 +316,72 @@ void rb_engine_game_enter(rb_engine_game *g) {
 uint64_t rb_engine_game_hash(rb_engine_game *g) {
     enter(g);
     return game_hash();
+}
+
+/* Practice's slots: a state of engine_state_used bytes, and its level. */
+static struct {
+    uint8_t *state;
+    int level;
+} slots[2][RB_ENGINE_SLOTS];
+static unsigned slotLoads;
+
+void rb_engine_game_set_side(rb_engine_game *g, int side) {
+    if (g)
+        g->side = side != 0;
+}
+
+int rb_engine_slot_save(int slot, int level) {
+    uint8_t *buf;
+    size_t used;
+    int side;
+    if (!owner || slot < 0 || slot >= RB_ENGINE_SLOTS)
+        return -1;
+    side = owner->side;
+    buf = malloc(ops.state_size);
+    if (!buf)
+        return -1;
+    used = engine_save(engine, buf);
+    /* The bytes the state uses: the heap's unused part isn't kept. */
+    {
+        uint8_t *small = realloc(buf, used);
+        if (small)
+            buf = small;
+    }
+    free(slots[side][slot].state);
+    slots[side][slot].state = buf;
+    slots[side][slot].level = level;
+    return 0;
+}
+
+int rb_engine_slot_load(int slot, int level) {
+    int side;
+    if (!owner || slot < 0 || slot >= RB_ENGINE_SLOTS)
+        return -1;
+    side = owner->side;
+    if (!slots[side][slot].state || slots[side][slot].level != level)
+        return -1;
+    if (engine_load(engine, slots[side][slot].state) != 0)
+        return -1;
+    owner->live = 1;
+    if (side == 0)
+        slotLoads++;
+    return 0;
+}
+
+int rb_engine_slot_level(int slot) {
+    if (slot < 0 || slot >= RB_ENGINE_SLOTS || !slots[0][slot].state)
+        return -1;
+    return slots[0][slot].level;
+}
+
+unsigned rb_engine_slot_loads(void) { return slotLoads; }
+
+void rb_engine_slots_clear(void) {
+    int side, slot;
+    for (side = 0; side < 2; side++)
+        for (slot = 0; slot < RB_ENGINE_SLOTS; slot++) {
+            free(slots[side][slot].state);
+            slots[side][slot].state = NULL;
+            slots[side][slot].level = -1;
+        }
 }

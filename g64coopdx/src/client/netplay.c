@@ -47,6 +47,7 @@ static uint32_t now_ms(void) {
 #include "crowdsound.h"
 #include "pausestyle.h"
 #include "pausedeluxe.h"
+#include "practice.h"
 #include "../../weemitt/src/port/u8file.h"
 #include "../../weemitt/src/port/soundtable.h"
 #include "../../weemitt/src/port/g64settings.h"
@@ -2177,6 +2178,7 @@ void netplay_studio_sound_resume(void) {
     soundPaused = 0;
 }
 
+static void practice_start(void);
 int netplay_begin(Engine *e, char *err, size_t errSize) {
     uint32_t deadline = (uint32_t)g64_session_deadline(session);
     engine = e;
@@ -2202,6 +2204,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_any_ball(netplay_any_ball());
     g64_instances_one_world(!netplay_any_world());
     g64_instances_single(singleMode != 0);
+    practice_start();
     /* The pack's level file, script and models go after the ROM's bytes in a buffer of this program's own, and the
        game reads its ROM from there: the level's loader then finds the file as it finds the ROM's. The host has
        checked that every player has the same pack. */
@@ -2368,6 +2371,8 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             g64_ihost_set_edit(ihost, netplay_editor());
             /* A host that offers no cheats refuses them, its own too. Every game offers them now. */
             g64_ihost_set_cheats(ihost, netplay_cheats_offered());
+            /* Practice's reset and savestates: Singleplayer's one-player sessions only. */
+            g64_ihost_set_practice(ihost, singleMode != 0);
             /* The pack's options. Every game starts without them, as a joiner's does, and has them a few frames
                later; the scripts read them each frame. */
             g64_pack_options((const char *)pack.script, pack.script ? pack.scriptSize : 0, sessionOptions);
@@ -2525,6 +2530,118 @@ static void restore_view(void) {
     }
 }
 
+/* ---- Practice (docs/console-faithful.md, milestone 8): the tools of Singleplayer's one-player sessions. Plain
+   solo (CONTINUE, NEW GAME) doesn't run through here: no tool reaches it. */
+static g64_practice_gate practiceGate;
+static g64_practice_quick practiceQuick;
+static int practiceHeld, practiceSlot, practiceHud;
+static netplay_practice_info practiceInfo;
+static int practiceTold = -1;
+
+static void practice_log(const char *what) {
+    if (getenv("G64_TEST_MENU_LOG") || getenv("G64_TEST_PRACTICE_LOG"))
+        plog_printf("practice: %s at frame %u", what, iclient ? (unsigned)g64_iclient_frame(iclient) : 0u);
+}
+
+/* A new session: the gate runs every frame, the slots are empty and slot 1 is chosen. The HUD stays as the player
+   left it. */
+static void practice_start(void) {
+    g64_practice_gate_init(&practiceGate);
+    memset(&practiceQuick, 0, sizeof practiceQuick);
+    practiceHeld = 0;
+    practiceSlot = 0;
+    rb_engine_slots_clear();
+}
+
+int netplay_practice(void) { return active && iclient && singleMode != 0 && !failed; }
+
+void netplay_practice_save(void) {
+    char what[32];
+    if (!netplay_practice())
+        return;
+    g64_iclient_cheat(iclient, G64_CHEAT_SAVE_STATE, me, practiceSlot, 0);
+    snprintf(what, sizeof what, "save slot %d", practiceSlot + 1);
+    practice_log(what);
+}
+int netplay_practice_can_load(void) {
+    return netplay_practice() && rb_engine_slot_level(practiceSlot) >= 0 &&
+           rb_engine_slot_level(practiceSlot) == g64_iclient_level(iclient) && !g64_iclient_moving(iclient);
+}
+void netplay_practice_load(void) {
+    char what[32];
+    if (!netplay_practice_can_load())
+        return;
+    g64_iclient_cheat(iclient, G64_CHEAT_LOAD_STATE, me, practiceSlot, 0);
+    snprintf(what, sizeof what, "load slot %d", practiceSlot + 1);
+    practice_log(what);
+}
+int netplay_practice_slot(void) { return practiceSlot; }
+void netplay_practice_set_slot(int slot) {
+    char what[32];
+    practiceSlot = (slot % NETPLAY_PRACTICE_SLOTS + NETPLAY_PRACTICE_SLOTS) % NETPLAY_PRACTICE_SLOTS;
+    snprintf(what, sizeof what, "slot %d", practiceSlot + 1);
+    practice_log(what);
+}
+int netplay_practice_slot_level(int slot) { return rb_engine_slot_level(slot); }
+void netplay_practice_reset(void) {
+    if (!netplay_practice() || g64_iclient_moving(iclient))
+        return;
+    g64_iclient_cheat(iclient, G64_CHEAT_RESTART, me, 0, 0);
+    practice_log("reset");
+}
+int netplay_practice_paused(void) { return practiceGate.paused; }
+void netplay_practice_set_paused(int on) {
+    g64_practice_gate_pause(&practiceGate, on);
+    practice_log(on ? "frame advance on" : "frame advance off");
+}
+void netplay_practice_step(void) {
+    g64_practice_gate_step(&practiceGate);
+    practice_log("step");
+}
+int netplay_practice_slow(void) { return practiceGate.slow; }
+void netplay_practice_set_slow(int slow) {
+    char what[32];
+    practiceGate.slow = slow >= 1 && slow <= G64_PRACTICE_SLOW_MAX ? slow : 1;
+    practiceGate.count = 0;
+    snprintf(what, sizeof what, "slow motion 1/%d", practiceGate.slow);
+    practice_log(what);
+}
+int netplay_practice_hud(void) { return practiceHud; }
+void netplay_practice_set_hud(int on) {
+    practiceHud = on != 0;
+    practice_log(practiceHud ? "HUD on" : "HUD off");
+}
+int netplay_practice_read(netplay_practice_info *out) {
+    if (!netplay_practice() || !practiceInfo.have)
+        return 0;
+    *out = practiceInfo;
+    return 1;
+}
+
+/* The game's side of the HUD (weemitt's g64players.c). */
+void G64PracticeHud(float glove[6], float ballPos[3], int counts[2]);
+
+/* The HUD's values from the local game's newest frame, which the engine holds now, and the input given to it. */
+static void practice_read(const rb_input *in) {
+    float glove[6], ballPos[3];
+    int counts[2];
+    G64PracticeHud(glove, ballPos, counts);
+    memcpy(practiceInfo.pos, glove, sizeof practiceInfo.pos);
+    memcpy(practiceInfo.vel, glove + 3, sizeof practiceInfo.vel);
+    memcpy(practiceInfo.ball, ballPos, sizeof practiceInfo.ball);
+    practiceInfo.levelFrames = counts[0];
+    practiceInfo.framesRun = counts[1];
+    practiceInfo.buttons = in->buttons;
+    practiceInfo.stickX = in->x;
+    practiceInfo.stickY = in->y;
+    practiceInfo.have = 1;
+    /* A test: G64_TEST_PRACTICE_LOG=1 writes the HUD's counts when the in-game timer passes each second. */
+    if (getenv("G64_TEST_PRACTICE_LOG") && counts[0] / 20 != practiceTold) {
+        practiceTold = counts[0] / 20;
+        plog_printf("practice: HUD timer %d frames, level frames %d", counts[0], counts[1]);
+    }
+}
+
 /* Each player's own pause menu. It doesn't stop the game: while it's open the player's glove gets no input. A
  * choice that acts in the game goes in the player's input (weemitt's G64_ACTION_BUTTON, g64players.h) for a few frames.
  * The host confirms it even if one input is lost. Doing it twice does nothing more. */
@@ -2532,7 +2649,7 @@ static void restore_view(void) {
 /* A player who came into a running level runs a little behind the host's clock, and on a slow connection their
    first inputs after a pause may come too late for the host: the choice is held for 8 frames. */
 #define ACTION_FRAMES 8
-enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_LEVELS, PAUSE_SETTINGS, PAUSE_INVITE, PAUSE_LOBBY, PAUSE_LEAVE,
+enum { PAUSE_RESUME, PAUSE_CHECKPOINT, PAUSE_HUB, PAUSE_LEVELS, PAUSE_PRACTICE, PAUSE_SETTINGS, PAUSE_INVITE, PAUSE_LOBBY, PAUSE_LEAVE,
        PAUSE_KINDS, PAUSE_EXIT = PAUSE_KINDS, PAUSE_DELUXE, PAUSE_MENU };
 /* Back to the lobby: the host of an online game with other players (not the level editor, not singleplayer, not a
    game alone such as a pack's SOLO) ends the game for everyone and takes them back to the waiting room. Only a game
@@ -2563,6 +2680,8 @@ static int pause_kinds(int kinds[PAUSE_KINDS]) {
             continue;
         if (k == PAUSE_HUB && netplay_editor())
             continue;
+        if (k == PAUSE_PRACTICE && !netplay_practice())
+            continue;
         kinds[n++] = k;
     }
     return n;
@@ -2583,6 +2702,7 @@ static const char *kind_label(int kind) {
     case PAUSE_CHECKPOINT: return "Checkpoint";
     case PAUSE_HUB: return "Back to the hub";
     case PAUSE_LEVELS: return "Level select";
+    case PAUSE_PRACTICE: return "Practice";
     case PAUSE_SETTINGS: return "Settings";
     case PAUSE_INVITE:
         if (inviteState == 2) {
@@ -2605,7 +2725,7 @@ static const char *pause_label(int i) { return kind_label(pause_kind(i)); }
    Checkpoint, Level select, Settings, Menu (the Esc menu, for the controller), the level editor's Invite, and Exit.
    Exit's list holds the ways out: Back to the hub, Back to the lobby and Leave. The Deluxe style adds its hub before
    Exit. */
-#define MAIN_KINDS 8
+#define MAIN_KINDS 9
 static int pauseStyle;
 static int main_kinds(int kinds[MAIN_KINDS]) {
     int n = 0;
@@ -2613,6 +2733,8 @@ static int main_kinds(int kinds[MAIN_KINDS]) {
     kinds[n++] = PAUSE_CHECKPOINT;
     if (!netplay_canvas())
         kinds[n++] = PAUSE_LEVELS;
+    if (netplay_practice())
+        kinds[n++] = PAUSE_PRACTICE;
     kinds[n++] = PAUSE_SETTINGS;
     kinds[n++] = PAUSE_MENU;
     if (invite_shown())
@@ -2674,6 +2796,10 @@ static int cp_list(void) { return 1 + (cpCount > 0 ? cpCount : 1); }
 /* The Deluxe style's own lists (pausedeluxe.h): 0 closed, 1 its hub, 2 a sub-menu. */
 static int deluxeOpen, deluxeMenu, deluxeSelection;
 static unsigned deluxeTicks;
+/* Practice's list: open or not, and its chosen row. Row 0 is Back. */
+enum { PR_BACK, PR_SAVE, PR_LOAD, PR_SLOT, PR_RESET, PR_ADVANCE, PR_STEP, PR_SLOW, PR_HUD, PR_ROWS };
+static int practiceOpen, practiceSelection;
+static void practice_open(void);
 
 /* The pane's animation, as the game's own pause menu draws it (UpdatePause): 12 game frames in, 12 out. 1 to 12
    while it opens, RAMP_OPEN while it is open, 101 to 112 while it closes, 0 with no pane. It is this machine's own:
@@ -2731,6 +2857,7 @@ static void lists_close(void) {
     exitOpen = 0;
     cpOpen = 0;
     deluxeOpen = 0;
+    practiceOpen = 0;
 }
 
 void netplay_pause_toggle(void) {
@@ -2945,6 +3072,13 @@ int netplay_pause_lobby_item(void) {
             return i;
     return -1;
 }
+int netplay_pause_practice_item(void) {
+    int i;
+    for (i = 0; i < PAUSE_ITEMS; i++)
+        if (pause_kind(i) == PAUSE_PRACTICE)
+            return i;
+    return -1;
+}
 int netplay_pause_settings_item(void) {
     int i;
     for (i = 0; i < PAUSE_ITEMS; i++)
@@ -3002,6 +3136,15 @@ void netplay_pause_pick(int item) {
             lists_close();
             pauseSelection = main_index(PAUSE_LEVELS);
             levels_open();
+        }
+        break;
+    case PAUSE_PRACTICE:
+        if (netplay_practice()) {
+            if (!pauseOpen)
+                netplay_pause_toggle();
+            lists_close();
+            pauseSelection = main_index(PAUSE_PRACTICE);
+            practice_open();
         }
         break;
     case PAUSE_SETTINGS:
@@ -3255,6 +3398,146 @@ static void pause_ramp_step(void) {
         plog_printf("menu test: the pause menu takes input");
 }
 
+/* Practice's list in the pause menu: Back, Save state, Load state, Slot, Reset level, Frame advance, Step, Slow
+   motion, HUD. Save, load, reset and step close the menu: they act once the game runs again. */
+static const char *practice_label(int row) {
+    static const char *const labels[PR_ROWS] = {"Back",          "Save state", "Load state",  "Slot", "Reset level",
+                                                "Frame advance", "Step",       "Slow motion", "HUD"};
+    return row >= 0 && row < PR_ROWS ? labels[row] : "";
+}
+static const char *practice_value(int row) {
+    static char text[16];
+    switch (row) {
+    case PR_SAVE:
+    case PR_LOAD:
+    case PR_SLOT:
+        snprintf(text, sizeof text, "%d", practiceSlot + 1);
+        return text;
+    case PR_ADVANCE: return practiceGate.paused ? "On" : "Off";
+    case PR_SLOW:
+        if (practiceGate.slow <= 1)
+            return "Off";
+        snprintf(text, sizeof text, "1/%d", practiceGate.slow);
+        return text;
+    case PR_HUD: return practiceHud ? "On" : "Off";
+    default: return "";
+    }
+}
+static int practice_gray(int row) {
+    return (row == PR_LOAD && !netplay_practice_can_load()) || (row == PR_STEP && !practiceGate.paused) ||
+           (row == PR_RESET && g64_iclient_moving(iclient));
+}
+static void practice_list_log(void) {
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the pause menu is at %s%s%s%s", practice_label(practiceSelection),
+                    practice_value(practiceSelection)[0] ? " " : "", practice_value(practiceSelection),
+                    practice_gray(practiceSelection) ? " (gray)" : "");
+}
+static void practice_open(void) {
+    practiceOpen = 1;
+    practiceSelection = PR_SAVE;
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the pause menu shows Practice");
+    practice_list_log();
+}
+/* Up and down choose (past the gray rows), left and right change a value, A picks, B goes back, Start closes. */
+static void practice_menu(uint16_t pressed, int up, int down, int left, int right) {
+    int k;
+    if (pressed & 0x1000) {
+        netplay_pause_toggle();
+        return;
+    }
+    if ((pressed & 0x4000) || ((pressed & 0x8000) && practiceSelection == PR_BACK)) {
+        practiceOpen = 0;
+        settings_shows();
+        return;
+    }
+    if (up || down) {
+        for (k = 0; k < PR_ROWS; k++) {
+            practiceSelection = (practiceSelection + (up ? PR_ROWS - 1 : 1)) % PR_ROWS;
+            if (!practice_gray(practiceSelection))
+                break;
+        }
+        practice_list_log();
+        return;
+    }
+    if (left || right) {
+        int step = left ? -1 : 1;
+        if (practiceSelection == PR_SLOT || practiceSelection == PR_SAVE || practiceSelection == PR_LOAD)
+            netplay_practice_set_slot(practiceSlot + step);
+        else if (practiceSelection == PR_ADVANCE)
+            netplay_practice_set_paused(!practiceGate.paused);
+        else if (practiceSelection == PR_SLOW)
+            netplay_practice_set_slow((practiceGate.slow - 1 + step + G64_PRACTICE_SLOW_MAX) % G64_PRACTICE_SLOW_MAX + 1);
+        else if (practiceSelection == PR_HUD)
+            netplay_practice_set_hud(!practiceHud);
+        practice_list_log();
+        return;
+    }
+    if (!(pressed & 0x8000) || practice_gray(practiceSelection))
+        return;
+    switch (practiceSelection) {
+    case PR_SAVE:
+        netplay_practice_save();
+        netplay_pause_toggle();
+        break;
+    case PR_LOAD:
+        netplay_practice_load();
+        netplay_pause_toggle();
+        break;
+    case PR_RESET:
+        netplay_practice_reset();
+        netplay_pause_toggle();
+        break;
+    case PR_STEP:
+        netplay_practice_step();
+        netplay_pause_toggle();
+        break;
+    case PR_SLOT:
+        netplay_practice_set_slot(practiceSlot + 1);
+        practice_list_log();
+        break;
+    case PR_ADVANCE:
+        netplay_practice_set_paused(!practiceGate.paused);
+        practice_list_log();
+        break;
+    case PR_SLOW:
+        netplay_practice_set_slow(practiceGate.slow >= G64_PRACTICE_SLOW_MAX ? 1 : practiceGate.slow + 1);
+        practice_list_log();
+        break;
+    case PR_HUD:
+        netplay_practice_set_hud(!practiceHud);
+        practice_list_log();
+        break;
+    default:
+        break;
+    }
+}
+
+/* Practice's quick actions (practice.h), from the controller while the pause menu is closed. */
+static void practice_quick(uint16_t *buttons, int8_t *stickX, int8_t *stickY) {
+    switch (g64_practice_quick_input(&practiceQuick, buttons, stickX, stickY)) {
+    case G64_QUICK_RESET: netplay_practice_reset(); break;
+    case G64_QUICK_CHECKPOINT: netplay_checkpoint_go(cpCurrent); break;
+    case G64_QUICK_WARP:
+        if (level_select_allowed()) {
+            netplay_pause_toggle();
+            pauseSelection = main_index(PAUSE_LEVELS);
+            levels_open();
+        }
+        break;
+    case G64_QUICK_HUD: netplay_practice_set_hud(!practiceHud); break;
+    case G64_QUICK_ADVANCE: netplay_practice_set_paused(!practiceGate.paused); break;
+    case G64_QUICK_STEP: netplay_practice_step(); break;
+    case G64_QUICK_SLOW: netplay_practice_set_slow(practiceGate.slow >= G64_PRACTICE_SLOW_MAX ? 1 : practiceGate.slow + 1); break;
+    case G64_QUICK_SAVE: netplay_practice_save(); break;
+    case G64_QUICK_LOAD: netplay_practice_load(); break;
+    case G64_QUICK_NEXT_SLOT: netplay_practice_set_slot(practiceSlot + 1); break;
+    case G64_QUICK_PREV_SLOT: netplay_practice_set_slot(practiceSlot - 1); break;
+    default: break;
+    }
+}
+
 static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     uint16_t pressed;
     pause_ramp_step();
@@ -3264,7 +3547,7 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     int down = (pressed & 0x0400) || (stickY < -40 && lastStickY >= -40);
     /* Left and right count only in the lists that scroll or hold values, and not in a frame where up or down
        moved. */
-    int sideways = pauseOpen && (levelsOpen || cpOpen || setOpen == 2 || setOpen == 4 || deluxeOpen == 2);
+    int sideways = pauseOpen && (levelsOpen || cpOpen || setOpen == 2 || setOpen == 4 || deluxeOpen == 2 || practiceOpen);
     int left = sideways && !up && !down && ((pressed & 0x0200) || (stickX < -40 && lastStickX >= -40));
     int right = sideways && !up && !down && ((pressed & 0x0100) || (stickX > 40 && lastStickX <= 40));
     int rest = !(buttons & (sideways ? 0x0F00 : 0x0C00)) && stickY >= -40 && stickY <= 40 &&
@@ -3320,6 +3603,10 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
         deluxe_menu(pressed, up, down, left, right);
         return;
     }
+    if (practiceOpen) {
+        practice_menu(pressed, up, down, left, right);
+        return;
+    }
     if (setOpen) {
         settings_menu(pressed, up, down, left, right);
         return;
@@ -3351,6 +3638,9 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
         return;
     case PAUSE_SETTINGS:
         settings_open();
+        return;
+    case PAUSE_PRACTICE:
+        practice_open();
         return;
     case PAUSE_MENU:
         /* The Esc menu over the pause menu, with the controller's D-pad and A on its bar. */
@@ -3442,6 +3732,17 @@ static void pane_fill(pane_t *p) {
                      r < 0 ? "Back" : deluxeOpen == 1 ? g64_deluxe_menu(r) : g64_deluxe_label(deluxeMenu, r));
             snprintf(p->values[i], sizeof p->values[i], "%s",
                      r < 0 ? "" : deluxeOpen == 1 ? g64_deluxe_badge(r) : g64_deluxe_value(deluxeMenu, r));
+        }
+    } else if (practiceOpen) {
+        int first = pane_window(p, practiceSelection, PR_ROWS, SET_ROWS);
+        snprintf(p->title, sizeof p->title, "Practice");
+        p->hasTitle = 1;
+        p->hasValues = 1;
+        p->list = NETPLAY_PANE_SETTINGS;
+        for (i = 0; i < p->count; i++) {
+            snprintf(p->labels[i], sizeof p->labels[i], "%s", practice_label(first + i));
+            snprintf(p->values[i], sizeof p->values[i], "%s", practice_value(first + i));
+            p->gray |= practice_gray(first + i) ? 1u << i : 0;
         }
     } else if (setOpen) {
         G64SettingRow rows[G64_SETTING_ROWS + 1];
@@ -5015,6 +5316,9 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     }
     if (pauseLobby)
         return 0;
+    /* Practice's frame advance and slow motion: this window frame runs no game frame. The pause menu stops the game
+       on its own, and takes no step from the gate. */
+    practiceHeld = netplay_practice() && !game_stopped() && !g64_practice_gate_run(&practiceGate);
     /* The relay's word of a ban, for a joiner whose kick message was lost. The relay's word isn't sealed, so it
        counts only once the host has also been silent for three seconds. */
     if (!chost && crelay[0] && net_relay_state(sock) < 0 && g64_session_host_silent(session, now_ms()) > 3000) {
@@ -5076,7 +5380,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
                     plog_printf("g64coopdx: player %d's colors and models are %08x %08x", p + 1, glove, ball);
                 }
             }
-        if (!game_stopped()) {
+        if (!game_stopped() && !practiceHeld) {
             flush_local();
             g64_ihost_tick(ihost);
             flush_local();
@@ -5171,6 +5475,9 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         buttons &= 0x1000;
         stickX = stickY = 0;
     }
+    /* Practice's quick actions: the stick held straight and a D-pad press, while the pause menu is closed. */
+    if (netplay_practice() && !pauseOpen)
+        practice_quick(&buttons, &stickX, &stickY);
     pause_menu(buttons, stickX, stickY);
     duck_sound();
     {
@@ -5216,7 +5523,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     in.present = 1;
     /* Singleplayer's sessions stop while the pause menu is open, as the game's own pause does: no frame runs, and
        the host's game waits with the local one. Nothing else can reach such a session. */
-    if (!game_stopped())
+    if (!game_stopped() && !practiceHeld)
         g64_iclient_step(iclient, in);
     if (g64_iclient_moving(iclient)) {
         snprintf(status, sizeof status, "g64coopdx - player %d of %d - going to level %d...", me + 1, players,
@@ -5277,6 +5584,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         flashGone = 0;
     }
     zoomUsable = G64PlayerCameraZoom(me, &zoomStep, zoomOrder) != 0;
+    if (netplay_practice())
+        practice_read(&in);
     read_cheats();
     read_scale();
     /* The gates this player may go back to, for the pause menu's Checkpoint. Reading them changes nothing. */
@@ -5609,6 +5918,7 @@ static void game_end(int lobby) {
     g64_instances_any_ball(0);
     g64_instances_one_world(0);
     g64_instances_single(0);
+    practice_start();
     g64_instances_canvas(0, 0);
     g64_instances_start_progress(NULL);
     if (!lobby) {
