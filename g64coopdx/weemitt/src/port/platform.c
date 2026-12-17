@@ -152,6 +152,7 @@ static void apply_gfx_options(const Settings *st) {
     g.msaa = opt.msaa >= 0 ? opt.msaa : st->msaa;
     g.filter = opt.texFilter >= 0 ? opt.texFilter : st->texFilter;
     g.widescreen = opt.widescreen >= 0 ? opt.widescreen : st->widescreen;
+    g.console = st->consolePicture;
     gfx_set_options(&g);
 }
 
