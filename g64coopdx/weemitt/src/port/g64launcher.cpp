@@ -2756,8 +2756,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
        G64_LAUNCHER_PACK=yes or no answers the host's level pack. */
     const char *autoPress = getenv("G64_LAUNCHER_AUTO");
     const char *accept = getenv("G64_LAUNCHER_PACK");
-    /* A test: G64_LAUNCHER_START=N presses START NOW once N players are in a hosted game (not in the lobby). */
+    /* A test: G64_LAUNCHER_START=N presses START NOW once N players are in a hosted game (not in the lobby).
+       N:MS presses it MS milliseconds after that. */
     int startAt = getenv("G64_LAUNCHER_START") ? atoi(getenv("G64_LAUNCHER_START")) : 0;
+    int startWait = getenv("G64_LAUNCHER_START") && strchr(getenv("G64_LAUNCHER_START"), ':')
+                        ? atoi(strchr(getenv("G64_LAUNCHER_START"), ':') + 1)
+                        : 0;
+    Uint32 startSeen = 0;
+    int startSeenSet = 0;
     /* A test: G64_LAUNCHER_ROUNDS lists what each visit of the start screen does, one after another and round again,
        split by commas: alone (host, and start at once), solo (Singleplayer's NEW GAME), host2 (host, and start with
        2 players), list (join the first open game), canvas (the level editor's CANVAS), levels (LEVEL SELECT with
@@ -3232,8 +3238,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             }
         }
         if (startAt > 0 && L.connecting && L.hosting && netplay_joined() >= startAt) {
-            netplay_start_now();
-            startAt = 0;
+            if (!startSeenSet) {
+                startSeen = SDL_GetTicks();
+                startSeenSet = 1;
+            }
+            if (SDL_GetTicks() - startSeen >= (Uint32)(startWait > 0 ? startWait : 0)) {
+                netplay_start_now();
+                startAt = 0;
+            }
         }
         if (accept && netplay_pack_asking()) {
             netplay_pack_answer(!strcmp(accept, "yes"));

@@ -399,15 +399,15 @@ def pause_levels(args, work, display):
         ok &= check(wait_level(host, 10, 60), "the host goes to level 10")
         time.sleep(3)
         ok &= check(level_now(joiner)[0] == 0, "the joiner stays in the hub")
-        # The mouse: Start, then a left click on Exit (the last of the host's five rows, 166 of the picture's 240
+        # The mouse: Start, then a left click on Exit (the last of the host's six rows, 178 of the picture's 240
         # high) opens its list, and a left click on Back to the hub (its second of four rows, 114 high) picks it. A
         # right click closes the menu.
         open_pause(display, host)
         settle(1)
-        xdo(display, "mousemove", "--window", hwid, "320", "332")
+        xdo(display, "mousemove", "--window", hwid, "320", "356")
         settle(1)
         xdo(display, "click", "1")
-        ok &= check(host.wait_for(r"menu test: the mouse in the pause menu: 1 at 160 166\n(.|\n)*"
+        ok &= check(host.wait_for(r"menu test: the mouse in the pause menu: 1 at 160 178\n(.|\n)*"
                                   r"menu test: the pause menu shows Exit\n", 10, "log") is not None,
                     "a left click on Exit opens its list")
         settle(1)

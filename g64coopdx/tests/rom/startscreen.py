@@ -3,7 +3,7 @@
 
 Four rounds. In the first two a host and a joiner meet on the start screen:
 
-1. The host wants 3 players and starts when 2 are in (G64_LAUNCHER_START). The wait pages must show how the wait
+1. The host wants 3 players and starts 5 seconds after 2 are in (G64_LAUNCHER_START). The wait pages must show how the wait
    goes: the host's page the players who are in, the joiner's page that it waits for the host (G64_LAUNCHER_LOG
    prints the notes). The joiner's page lists the players who are in too, the host first, by the host's room
    message. In the game, the joiner's Chat window gets the keyboard (G64_TEST_CHAT_FOCUS), the test types
@@ -162,7 +162,7 @@ def round_one(args, work, display):
     # The joiner has no name: it's "Player 2". At frame 300 of the hub it takes the Atlantis door (G64_TEST_EXITS, the
     # same on both machines): the host's chat notes where it went.
     exits = {"G64_TEST_EXITS": "0:300:1:6"}
-    host, joiner = meet(args, work, display, dict({"G64_LAUNCHER_START": "2", "G64_TEST_KICK": "700"}, **exits),
+    host, joiner = meet(args, work, display, dict({"G64_LAUNCHER_START": "2:5000", "G64_TEST_KICK": "700"}, **exits),
                         dict({"G64_TEST_CHAT_FOCUS": "30", "G64_TEST_MENU_LOG": "1"}, **exits), "one",
                         join_name=None)
     if not host:
