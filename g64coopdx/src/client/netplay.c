@@ -2114,6 +2114,7 @@ void netplay_solo_sound_begin(void) {
     soundVolumes[0] = soundVolumes[1] = soundVolumes[2] = -1;
     if (!sound && soundout_open(port_rom, port_rom_size) == 0)
         sound = g64_sound_new(soundout_backend());
+    g64_sound_game_mix(sound, 1);
 }
 
 /* 1 while the studio's timeline is paused and its effects are stopped (netplay_studio_sound_pause). */
@@ -2169,6 +2170,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     engine_save(e, boot);
     if (soundout_open(port_rom, port_rom_size) == 0)
         sound = g64_sound_new(soundout_backend());
+    g64_sound_game_mix(sound, 0);
     /* The host's rule for the ball, before any game is built. */
     g64_instances_any_ball(netplay_any_ball());
     g64_instances_one_world(!netplay_any_world());

@@ -59,6 +59,7 @@ struct g64_sound {
     unsigned starts, wrong;
     int allAudible;
     int listenOwn;      /* the listener stands at listenPos, not at the game's camera (g64_sound_set_listener) */
+    int gameMix;        /* g64_sound_game_mix */
     float listenPos[3], listenYaw;
 };
 
@@ -86,6 +87,7 @@ typedef struct {
     int maxDist;
     int me;
     int allAudible;
+    int gameMix;        /* the game's own volume and pan, where the table has them */
 } listener;
 
 /* The volume (0 to 255) and pan of a sound at x y z for the listener, as the game's PlaySample works them out with
@@ -246,7 +248,12 @@ static void play_shot(g64_sound *s, const listener *l, const SoundEvent *e, shot
     played *p;
     if (v > 255)
         v = 255;
-    if (!mix(l, e->x, e->y, e->z, e->radius, v, &vol, &pan))
+    if (l->gameMix && e->mixed && !l->allAudible) {
+        if (e->mixVol <= 0)
+            return;
+        vol = e->mixVol;
+        pan = e->mixPan;
+    } else if (!mix(l, e->x, e->y, e->z, e->radius, v, &vol, &pan))
         return;
     voice = s->b.start(s->b.user, e->id, vol, pan, e->pitch, e->reverb ? 30 : 0);
     p = &s->log[s->logNext++ % PLAYED];
@@ -353,7 +360,12 @@ static void update_sources(g64_sound *s, const listener *l, const SoundTable *t)
             else if (free < 0 && !s->src[i].key)
                 free = i;
         }
-        audible = mix(l, src->x, src->y, src->z, src->range, src->vol, &vol, &pan);
+        if (l->gameMix && src->mixed && !l->allAudible) {
+            vol = src->mixVol;
+            pan = src->mixPan;
+            audible = src->handle != 0 && vol > 0;
+        } else
+            audible = mix(l, src->x, src->y, src->z, src->range, src->vol, &vol, &pan);
         if (v && !audible) {
             stop_voice(s, v->voice);
             v->key = 0;
@@ -384,6 +396,7 @@ void g64_sound_update(g64_sound *s, int me) {
         memcpy(l.pos, s->listenPos, sizeof l.pos);
         l.yaw = s->listenYaw;
     }
+    l.gameMix = s->gameMix && !s->listenOwn;
     /* A table older than what was handled is another game's: start afresh. */
     if (!s->fresh && t->step + BACK < s->stepDone)
         g64_sound_reset(s);
@@ -405,6 +418,11 @@ void g64_sound_update(g64_sound *s, int me) {
         s->effects = t->masterEffects;
         s->b.master(s->b.user, s->music, s->effects);
     }
+}
+
+void g64_sound_game_mix(g64_sound *s, int on) {
+    if (s)
+        s->gameMix = on;
 }
 
 void g64_sound_test_all_audible(g64_sound *s, int on) {
