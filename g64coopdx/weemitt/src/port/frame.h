@@ -23,6 +23,13 @@ extern unsigned char port_eeprom[512];
 extern int port_eeprom_dirty;
 
 void port_game_init(int level);
+/* Flush-to-zero for the game's code, as the N64's FPU does (frame.c). portFlushDenormals: 1 on, 0 off, -1 (the start)
+   takes G64_FLUSH_DENORMALS from the environment at the first call. port_fpu_enter sets the mode and returns the one
+   to give back to port_fpu_leave. The port_game_ calls use them; code that runs the game's functions directly does
+   too. */
+extern int portFlushDenormals;
+unsigned int port_fpu_enter(void);
+void port_fpu_leave(unsigned int saved);
 /* port_game_init in two parts, for g64coopdx: power-on without a level, and a level started directly. */
 void port_game_boot(void);
 void port_game_start_level(int level);

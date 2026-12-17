@@ -274,8 +274,65 @@ int port_goto_level_count(void) {
     return PRESENT;
 }
 
+/* The N64's FPU flushes a float result too small for a normal number (a denormal) to zero: libultra starts every
+   thread with FPCSR 0x01000800, flush (FS) on and the invalid operation trap on (osCreateThread at 0x801C6550,
+   osInitialize at 0x801C7138). x86 keeps such results unless MXCSR's flush-to-zero bit (FZ) is set. The game's
+   logic flushes them while portFlushDenormals is 1. It is off by default: it changes the logic that tools/regress.py
+   compares (docs/n64-comparison.md, "Tiny floats"). G64_FLUSH_DENORMALS=1 in the environment turns it on. Every
+   machine of an online game must use the same value. Only FZ is set, not denormals-are-zero (DAZ): the N64 has no
+   such mode, it stops the thread at a denormal operand. */
+int portFlushDenormals = -1;
+
+#if defined(__SSE_MATH__)
+#define PORT_FPU_FLUSH 0x8000u /* MXCSR bit FZ */
+#define port_fpu_get() __builtin_ia32_stmxcsr()
+#define port_fpu_set(v) __builtin_ia32_ldmxcsr(v)
+#elif defined(__aarch64__)
+/* FPCR bit FZ. It also makes denormal operands zero. */
+#define PORT_FPU_FLUSH (1u << 24)
+static u32 port_fpu_get(void) {
+    unsigned long v;
+
+    __asm__ volatile("mrs %0, fpcr" : "=r"(v));
+    return (u32)v;
+}
+static void port_fpu_set(u32 v) {
+    unsigned long w = v;
+
+    __asm__ volatile("msr fpcr, %0" : : "r"(w));
+}
+#endif
+
+/* Sets the flush mode for the game's code and returns the mode to give back to port_fpu_leave. */
+u32 port_fpu_enter(void) {
+#ifdef PORT_FPU_FLUSH
+    u32 csr;
+
+    if (portFlushDenormals < 0) {
+        const char *v = getenv("G64_FLUSH_DENORMALS");
+
+        portFlushDenormals = v != NULL && v[0] == '1';
+    }
+    csr = port_fpu_get();
+    if (portFlushDenormals) {
+        port_fpu_set(csr | PORT_FPU_FLUSH);
+    }
+    return csr;
+#else
+    return 0;
+#endif
+}
+
+void port_fpu_leave(u32 csr) {
+#ifdef PORT_FPU_FLUSH
+    if (portFlushDenormals) {
+        port_fpu_set(csr);
+    }
+#endif
+}
+
 /* Power-on: the game's memory, then the game's own start (MainProc), without a level. */
-void port_game_boot(void) {
+static void game_boot(void) {
     port_load_ram();
     port_set_rom_symbols();
     port_ballworld_latch();
@@ -283,9 +340,16 @@ void port_game_boot(void) {
     MainProc(NULL);
 }
 
+void port_game_boot(void) {
+    u32 csr = port_fpu_enter();
+
+    game_boot();
+    port_fpu_leave(csr);
+}
+
 /* Starts a level directly, as --level does: save slot 6, medium difficulty. g64coopdx calls it on the state saved
    right after port_game_boot, and every machine builds a level the same way. */
-void port_game_start_level(s32 level) {
+static void game_start_level(s32 level) {
     introStage = 0;
     levelSelectCount = 0;
     /* g64coopdx: the online session's held cheats are on while the level loads (g64cheats.c). */
@@ -307,6 +371,13 @@ void port_game_start_level(s32 level) {
     ball.phys = &defaultBehaviour[0];
     StartNewLevel(level);
     levelStartedDirectly = TRUE;
+}
+
+void port_game_start_level(s32 level) {
+    u32 csr = port_fpu_enter();
+
+    game_start_level(level);
+    port_fpu_leave(csr);
 }
 
 /* Starts the game. With a level number, it then starts that level the way the level select does, in save slot 6
@@ -331,7 +402,7 @@ extern u32 rseed;
    see delta.h). deltaTick is 1 when an original frame ends during this update. The scheduler used to change the
    frame rate when it sent a frame's message: desiredFrameRate takes the value the game asked for. Returns the
    number of display lists the update built, or -1 when it built none. */
-s32 port_game_update(f32 dt, PortFrameTask *tasks, s32 max) {
+static s32 game_update(f32 dt, PortFrameTask *tasks, s32 max) {
     s32 count = 0;
     s32 i;
     u32 seed;
@@ -407,9 +478,17 @@ s32 port_game_update(f32 dt, PortFrameTask *tasks, s32 max) {
     return count;
 }
 
+s32 port_game_update(f32 dt, PortFrameTask *tasks, s32 max) {
+    u32 csr = port_fpu_enter();
+    s32 count = game_update(dt, tasks, max);
+
+    port_fpu_leave(csr);
+    return count;
+}
+
 /* g64coopdx: the display lists of the game as it is now, without running its logic: for drawing another player's
    view (src/client/netplay.c), which then loads the state from before. */
-s32 port_game_draw_view(PortFrameTask *tasks, s32 max) {
+static s32 game_draw_view(PortFrameTask *tasks, s32 max) {
     s32 count = 0;
     s32 i;
 
@@ -429,6 +508,14 @@ s32 port_game_draw_view(PortFrameTask *tasks, s32 max) {
         tasks[count].sprite2d = t->list.t.ucode == (u64 *)gspSprite2DTextStart;
         count++;
     }
+    return count;
+}
+
+s32 port_game_draw_view(PortFrameTask *tasks, s32 max) {
+    u32 csr = port_fpu_enter();
+    s32 count = game_draw_view(tasks, max);
+
+    port_fpu_leave(csr);
     return count;
 }
 
