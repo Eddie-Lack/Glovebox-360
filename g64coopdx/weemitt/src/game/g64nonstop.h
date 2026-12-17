@@ -13,6 +13,13 @@
 #define G64_NONSTOP_WAYROOM 1
 #define G64_NONSTOP_STRAIGHT 2
 
+/* The session's values of the option EACH PLAYER FINISHES (src/client/imsg.h): the option's value plus 1, a bit for
+   each player who may finish (the host's count of their exits), and each player's finish: the session's frame then,
+   plus 1. */
+#define G64_NONSTOP_ALONE_KEY 21
+#define G64_NONSTOP_MAY_FINISH_KEY 9
+#define G64_NONSTOP_FINISH_KEY 32
+
 /* The exit types of the super-wayroom's doors: 40 + 5 * (world - 1) + slot (src/client/nonstop.h). */
 #define G64_NONSTOP_EXIT_FIRST 40
 #define G64_NONSTOP_EXIT_LAST 69
@@ -50,10 +57,17 @@ void G64NonStopNoFade(void);
 /* The opening respawn's countdown (RestartPlayer): 1 when it skips the wait with nothing to see. */
 s32 G64NonStopSkipCountdown(void);
 
-/* Once a frame in the super-wayroom (DoCaveStuff): each part's song and the fountain. */
+/* Once a frame in the super-wayroom (DoCaveStuff): each part's song and the fountain. With EACH PLAYER FINISHES all 7
+   crystals fly for a player who may finish and hasn't, the last one's start is their finish, and they leave for the
+   outro alone some frames later. The hub's count of crystals stays, and the game's own ending doesn't play. */
 void G64NonStopTick(void);
-/* 1 while the players are held: from the last crystal's start. */
+/* 1 while the players are held: from the last crystal's start. Not after a finish of EACH PLAYER FINISHES. */
 s32 G64NonStopHold(void);
+/* With EACH PLAYER FINISHES, in the frame of a player's finish: the player, with the session's frame then in *clock.
+   -1 in every other frame. The host reads it after each confirmed frame. */
+s32 G64NonStopFinished(u32 *clock);
+/* The player whose finish stopped the timer here with EACH PLAYER FINISHES, or -1. */
+s32 G64NonStopStopPlayer(void);
 /* The level's frame at which the timer stopped (the last crystal's start), or -1. */
 s32 G64NonStopStopFrame(void);
 /* 1 with the session's frame at which the timer stopped in *out, or 0 while it runs. */
@@ -72,7 +86,8 @@ extern s32 g64NonStopRemapped, g64NonStopKept;
    rank order. 0 when fewer than 2 players take part: with one player there is no ceremony. */
 s32 G64NonStopMedalsOf(const u32 wins[4], u32 present, s32 player[16], s32 count[16], s32 medal[16]);
 /* The frames since the medal ceremony began, or -1 while it doesn't show. It shows from G64_NONSTOP_CEREMONY_FROM
-   frames after the timer's stop, for G64_NONSTOP_CEREMONY_FRAMES, in the super-wayroom and in the levels after it. */
+   frames after the timer's stop, for G64_NONSTOP_CEREMONY_FRAMES, in the super-wayroom and in the levels after it.
+   With EACH PLAYER FINISHES the stop is this level's own, or else the latest finish of a player in the level. */
 #define G64_NONSTOP_CEREMONY_FROM 10
 #define G64_NONSTOP_CEREMONY_FRAMES 200
 s32 G64NonStopCeremonyTime(void);

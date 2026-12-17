@@ -244,6 +244,9 @@ int G64NonStopStopClock(unsigned int *out) {
     (void)out;
     return 0;
 }
+int G64NonStopStopPlayer(void) {
+    return -1;
+}
 void G64SetBallForms(int mask) {
     (void)mask;
 }

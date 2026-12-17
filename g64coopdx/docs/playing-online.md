@@ -1030,6 +1030,29 @@ BOSS` set to `WAYROOM` (the pack Non-stop) or `NEXT WORLD` (the pack Non-stop (N
   world's end, most first. At the run's end a medal ceremony shows the gold, silver and bronze medals for the most
   level wins, in the game's pane, for 10 seconds. Equal wins share a medal. With one player, neither shows.
 
+The option **EACH PLAYER FINISHES** (0, the default; 1 is on) has each player finish every level themselves:
+
+- A level's exit moves only the player who touched it. The others play on in their levels. Each level with players
+  in it is its own game, so players may be in many levels at once.
+- The flash is only for the player who moves.
+- The level wins are as above: the first player through each level's exit. The board of level wins after a world's
+  end shows to every player, also those still in other levels.
+- The doors are the session's: a door that one player opened is open for everyone. Only a player who has taken the
+  end of levels 1 to 3 and the boss of every world, and of Space's three boss levels, can finish. The host counts
+  each player's exits.
+- At the fountain, all 7 crystals fly for such a player. Their finish is the frame the last one starts. Their time
+  counts from the run's start, the first glove into Atlantis 1. Nobody is held. 160 frames (8 seconds) later they go
+  to the credits alone. The game's ending scene in the cave doesn't play.
+- Where a player who has finished is, the board shows `FINISHED` and a line for each finish, fastest first: the
+  rank, the name and the time, 6 at most. The time on the first line runs on until every player in the level has
+  finished, then shows the latest of their finishes.
+- The medal ceremony shows after each finish, in the super-wayroom and in the credits, for the players there.
+- A player who joins late starts in Atlantis's part of the super-wayroom. Their time counts from the run's start too.
+  A player who leaves and comes back keeps the levels they finished, and starts in the part of the first world they
+  haven't finished.
+- Players in one level share it, as in any game online. Where the game ends a level for everyone in it, such as
+  Space's first boss and its last boss's scene, all of them move.
+
 The pack's options for the ball:
 
 | Option | What it does |

@@ -55,7 +55,7 @@ During a game you host: the Esc menu, `Mod options`
 | Hunter, Horror | `HUNTER WAITS` 5 s |
 | Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `POWER-UPS` 1 (0 is off) |
 | Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `FOULS` 1 (0 is off) |
-| Non-stop | `POWER BALL` 0 (1 is on), `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` 1 each (0 is off) |
+| Non-stop | `POWER BALL` 0 (1 is on), `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` 1 each (0 is off), `EACH PLAYER FINISHES` 0 (1 is on) |
 
 Best Friends and Hot Potato show the seconds left as a number over the ball
 
@@ -496,6 +496,26 @@ After Space's last boss you land on the bridge
 - After each world's boss the board shows everyone's level wins for a few seconds
 - At the end: gold, silver and bronze for the most level wins. A tie shares the medal
 - Alone, you get neither
+
+### Each player finishes
+
+With `EACH PLAYER FINISHES` at `1` it's a race: everyone has to finish every level themselves
+
+- Touch a level's end and you move on alone. The others keep playing where they are
+- The white flash is only yours
+- Doors that someone else opened stay open for you. But the fountain only takes you once you've finished levels 1 to
+  3 and the boss of every world yourself, and Space's three boss levels
+- Everyone's time counts from the same start: the first glove into Atlantis 1
+- Your time stops when your last crystal starts. Then you leave for the ending's credits, on your own, after about 8
+  seconds
+- Where a finished player is, the board lists the finishes under `FINISHED`, fastest first, with their times
+- The medals still go to the most level wins. They show after each finish, to the players at the fountain and in the
+  credits
+- Join late and you start in Atlantis's part of the super-wayroom. Your time counts from the run's start too
+- Leave and come back, and you start in the part of the first world you haven't finished
+- If you're in the same level as someone else, you still share it: a boss beaten is beaten for both of you. When the
+  game ends a level for everyone in it, such as after Space's last boss, you all move
+- `0` is the default: everyone moves with the first one through an exit
 
 ### The ball
 

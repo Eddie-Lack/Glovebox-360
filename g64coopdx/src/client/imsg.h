@@ -19,10 +19,14 @@
 #define G64_IMSG_READY 0x05
 
 /* The session's values for scripts: G64_SCRIPT_KEYS whole numbers of 32 bits (docs/scripts.md). The scripts' own
-   are the first G64_SCRIPT_OWN_KEYS. The others are the pack's options that the host sets (packopts.h): option n is
-   key G64_SCRIPT_OWN_KEYS + n, as its value plus 1, and 0 while the host hasn't set it. */
+   are the first G64_SCRIPT_OWN_KEYS. The next G64_SCRIPT_OPTIONS are the pack's options that the host sets
+   (packopts.h): option n is key G64_SCRIPT_OWN_KEYS + n, as its value plus 1, and 0 while the host hasn't set it. The
+   last 16, from G64_SCRIPT_PLAYER_KEYS, hold one value for each player that only the host sets: a script reads them
+   and can't ask to add to them. */
 #define G64_SCRIPT_OWN_KEYS 16
-#define G64_SCRIPT_KEYS 32
+#define G64_SCRIPT_OPTIONS 16
+#define G64_SCRIPT_PLAYER_KEYS (G64_SCRIPT_OWN_KEYS + G64_SCRIPT_OPTIONS)
+#define G64_SCRIPT_KEYS (G64_SCRIPT_PLAYER_KEYS + 16)
 /* With a pack's script, the host adds 1 to this value for each cheat it takes (g64_ihost_cheat): Checkpoint, Health,
    or a cheat of the list turned on. Level select (a send to a level) doesn't count. A script may read it, and a mode
    with a timer can mark a run with cheats. */
@@ -39,6 +43,16 @@
 #define G64_NONSTOP_WORLD_CLOCK_KEY 8
 #define G64_NONSTOP_FIRST_LEVEL 10
 #define G64_NONSTOP_LAST_LEVEL 41
+/* Non-stop's option EACH PLAYER FINISHES: option 5 of the packs' script. At 1 an exit moves only its own player
+   (bring_along), and each player has a finish of their own. The host keeps a bit for each player who has taken the
+   end of every level the run needs in value 9 (G64_NONSTOP_MAY_FINISH_KEY): levels 1 to 3 and the boss of each world,
+   and Space's three boss levels (G64_NONSTOP_NEEDED, bit level - 10). Only such a player's crystals fly at the
+   fountain. Value G64_SCRIPT_PLAYER_KEYS + p holds the host's clock at player p's finish, plus 1. */
+#define G64_NONSTOP_ALONE_OPTION 5
+#define G64_NONSTOP_ALONE_KEY (G64_SCRIPT_OWN_KEYS + G64_NONSTOP_ALONE_OPTION)
+#define G64_NONSTOP_MAY_FINISH_KEY 9
+#define G64_NONSTOP_FINISH_KEY G64_SCRIPT_PLAYER_KEYS
+#define G64_NONSTOP_NEEDED 0x7EF7BDEFu
 /* A move's bytes before the colors, and with them: two colors (u32) for each of 16 players, then the scripts'
    values (u32 each), then the session's cheats: the held ones (u32) and whether everyone may use them (u8). */
 #define G64_MOVE_HEAD 23

@@ -62,6 +62,10 @@ int port_game_draw_view(void *tasks, int max);
 unsigned int port_hash_ram(void);
 void G64SwapPlayer(int player);
 int G64FontDropped(int reset);
+unsigned int G64LuaSessionValue(int key);
+int G64NonStopHold(void);
+int G64PlayerThroughExit(int player);
+int G64PlayerInLevel(int player);
 
 /* enum Level and enum ExitType (weemitt/include/enums.h). */
 enum {
@@ -92,6 +96,8 @@ static g64_ihost *host;
 static g64_iclient *player[PLAYERS];
 static int ids[PLAYERS];
 static int failed, walk;
+/* With EACH PLAYER FINISHES at the fountain: player 1 walks forward from this frame of their game, or never (0). */
+static uint32_t walk1;
 /* The session's players: 2, or 3 with a player who joins late (player 2). */
 static int sessionPlayers = 2;
 
@@ -152,6 +158,10 @@ static rb_input controller(int p, uint32_t f) {
     in.present = 1;
     if (p == 1)
         in.x = (int8_t)((f / 13) % 2 ? 3 : -3);
+    if (p == 1 && walk1 && f >= walk1) {
+        in.x = 0;
+        in.y = -80;
+    }
     /* At the fountain, player 0 walks forward from frame 60. */
     if (p == 0 && walk && f >= 60)
         in.y = -80;
@@ -707,6 +717,12 @@ static void flash(void) {
     snprintf(text, sizeof text, "the flash fades in over %d frames (first %d) to %d of 255, and out over %d", in + 1,
              first, peak, out);
     check(first < peak && in >= 2 && peak < 255 && peak >= 150 && out >= 6, text);
+    /* Players 0 and 1 in the level; player 0 has gone through an exit. Player 1's flash starts only when every
+       player moves with the first one. Player 0's starts either way, and so does a player with no glove here. */
+    check(g64_nonstop_flash_gone(0, 1, 3u, 1u) && !g64_nonstop_flash_gone(1, 1, 3u, 1u) &&
+              g64_nonstop_flash_gone(1, 0, 3u, 1u) && g64_nonstop_flash_gone(0, 0, 3u, 1u) &&
+              g64_nonstop_flash_gone(1, 2, 3u, 0u) && !g64_nonstop_flash_gone(1, 1, 3u, 0u),
+          "the flash: any player's exit starts it, and with EACH PLAYER FINISHES only the player's own");
 }
 
 /* The walk and the bridge: player 0's glove is put on points of the walk, from the cave's way in to Atlantis's part,
@@ -859,6 +875,237 @@ static void fountain(Engine *e, void *boot) {
     stop(e, boot, rom, romSize);
 }
 
+/* ---- The option EACH PLAYER FINISHES */
+
+/* Runs until machine p is in level and not moving, at most frames frames. Returns the frames it took, or -1. */
+static int run_one_to(int p, int level, int frames) {
+    int f;
+    for (f = 0; f < frames; f++) {
+        if (player[p] && g64_iclient_level(player[p]) == level && !g64_iclient_moving(player[p]))
+            return f;
+        run(1);
+    }
+    return -1;
+}
+
+/* The session's value key on machine p's game, or 0xFFFFFFFF without a game. */
+static unsigned value_on(int p, int key) {
+    return in_game(p) ? G64LuaSessionValue(key) : 0xFFFFFFFFu;
+}
+
+/* The board's line k (1 to 8) on machine p, or "". */
+static const char *board_on(int p, int k) {
+    const char *t = in_game(p) ? G64HideBoardLine(k - 1) : NULL;
+    return t ? t : "";
+}
+
+/* Two players who play apart: each exit moves only its own player, and the flash is only for them. Player 1 runs on
+   to Carnival's part of the super-wayroom while player 0 stays in Atlantis 2. A third player joins late, and player 1
+   leaves and comes back. */
+static void alone_apart(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const G64TestExit exits[] = {{CAVE, 120, 0, G64_NONSTOP_EXIT(1, 0)}, {CAVE, 160, 1, G64_NONSTOP_EXIT(1, 0)},
+                                 {ATLANTIS1, 200, 0, LEVEL_EXIT},        {ATLANTIS1, 350, 1, LEVEL_EXIT},
+                                 {ATLANTIS2, 400, 1, LEVEL_EXIT},        {ATLANTIS3, 60, 1, LEVEL_EXIT},
+                                 {ATLANTISBOSS, 60, 1, WORLD_EXIT}};
+    char text[300];
+    int f, seen = 0, flashes = 0, a1, a2;
+    float x = 0, y = 0, z = 0;
+    sessionPlayers = 3;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, NULL, timerExtra, exits, 7))
+        return;
+    g64_ihost_set_option(host, G64_NONSTOP_ALONE_OPTION, 1);
+    a1 = run_one_to(0, ATLANTIS1, 400);
+    a2 = run_one_to(1, ATLANTIS1, 400);
+    snprintf(text, sizeof text, "each player takes Atlantis 1's door alone: player 0 in %d frames, player 1 %d later",
+             a1, a2);
+    check(a1 >= 0 && a2 > 0, text);
+    /* Player 0 goes through Atlantis 1's exit while player 1 plays it. On machine 1 no frame starts player 1's flash
+       (g64_nonstop_flash_gone, as netplay.c asks it). */
+    for (f = 0; f < 400 && g64_iclient_level(player[0]) == ATLANTIS1; f++) {
+        run(1);
+        if (g64_iclient_level(player[1]) == ATLANTIS1 && !g64_iclient_moving(player[1]) && in_game(1)) {
+            unsigned inLevel = 0, through = 0;
+            int p;
+            for (p = 0; p < 16; p++) {
+                inLevel |= (unsigned)(G64PlayerInLevel(p) != 0) << p;
+                through |= (unsigned)(G64PlayerThroughExit(p) != 0) << p;
+            }
+            seen++;
+            flashes += g64_nonstop_flash_gone(1, 1, inLevel, through);
+        }
+    }
+    run_one_to(0, ATLANTIS2, 200);
+    run(20);
+    snprintf(text, sizeof text,
+             "player 0 moves on to Atlantis 2 alone (level %d), player 1 plays Atlantis 1 on (level %d); player 1's "
+             "flash starts on %d of %d frames",
+             g64_iclient_level(player[0]), g64_iclient_level(player[1]), flashes, seen);
+    check(g64_iclient_level(player[0]) == ATLANTIS2 && g64_iclient_level(player[1]) == ATLANTIS1 && seen > 20 &&
+              flashes == 0,
+          text);
+    /* Player 1 goes on alone: Atlantis 2, where player 0 is, then Atlantis 3, the boss and Carnival's part of the
+       super-wayroom. Player 0 stays in Atlantis 2. */
+    a1 = run_one_to(1, ATLANTIS2, 400);
+    a2 = run_one_to(1, CAVE, 1500);
+    run(30);
+    if (in_game(1))
+        G64PlayerPosition(1, &x, &y, &z);
+    snprintf(text, sizeof text,
+             "player 1 runs on alone through the boss to Carnival's part (at %.0f %.0f %.0f, in %d and %d frames); player "
+             "0 stays in level %d",
+             x, y, z, a1, a2, g64_iclient_level(player[0]));
+    check(a1 >= 0 && a2 >= 0 && x > G64_NONSTOP_COPY_X(2) - 600 && x < G64_NONSTOP_COPY_X(2) + 600 &&
+              g64_iclient_level(player[0]) == ATLANTIS2,
+          text);
+    /* The level wins: Atlantis 1 to player 0, the rest of Atlantis to player 1. The board after the world's end shows
+       to player 0 too, who still plays Atlantis 2. */
+    snprintf(text, sizeof text,
+             "the level wins are still the first player's through each exit: %#x on machine 0, %#x on machine 1 "
+             "(0x301); the board in Atlantis 2: [%s] [%s] [%s] [%s]",
+             value_on(0, 2), value_on(1, 2), board_on(0, 2), board_on(0, 3), board_on(0, 4), board_on(0, 5));
+    check(value_on(0, 2) == 0x301 && value_on(1, 2) == 0x301 && !strcmp(board_on(0, 2), "LEVEL WINS") &&
+              !strcmp(board_on(0, 3), "1  {1}  3") && !strcmp(board_on(0, 4), "2  {0}  1") &&
+              !strcmp(board_on(0, 5), ""),
+          text);
+    snprintf(text, sizeof text, "one clock for both: the timer started at %u and %u; player 0's board shows %s",
+             value_on(0, 0), value_on(1, 0), board_on(0, 1));
+    check(value_on(0, 0) > 1 && value_on(0, 0) == value_on(1, 0) && strlen(board_on(0, 1)) == 8, text);
+    {
+        /* A player who joins late starts the run in Atlantis's part of the super-wayroom. */
+        uint32_t none[16][2];
+        memset(none, 0, sizeof none);
+        ids[2] = 2;
+        player[2] = g64_iclient_new_with(e, boot, 3, 3u, none, 2, ATLANTIS2, WINDOW, DEADLINE, player_send, &ids[2]);
+        f = run_one_to(2, CAVE, 600);
+        run(30);
+        x = y = z = 0;
+        if (in_game(2))
+            G64PlayerPosition(2, &x, &y, &z);
+        snprintf(text, sizeof text,
+                 "a player who joins late starts in Atlantis's part (level %d, at %.0f %.0f %.0f, in %d frames), with "
+                 "the session's clock: %u; the others stay in levels %d and %d",
+                 g64_iclient_level(player[2]), x, y, z, f, value_on(2, 0), g64_iclient_level(player[0]),
+                 g64_iclient_level(player[1]));
+        check(f >= 0 && x > G64_NONSTOP_COPY_X(1) - 600 && x < G64_NONSTOP_COPY_X(1) + 600 &&
+                  value_on(2, 0) == value_on(0, 0) && g64_iclient_level(player[0]) == ATLANTIS2 &&
+                  g64_iclient_level(player[1]) == CAVE,
+              text);
+    }
+    {
+        /* Player 1 leaves, and comes back: they start in Carnival's part, at the first level they haven't
+           finished. */
+        uint32_t none[16][2];
+        g64_ihost_drop(host, 1);
+        g64_iclient_free(player[1]);
+        player[1] = NULL;
+        run(60);
+        memset(none, 0, sizeof none);
+        /* Its program has no game yet: the members of the start leave it out. */
+        player[1] = g64_iclient_new_with(e, boot, 3, 1u, none, 1, ATLANTIS2, WINDOW, DEADLINE, player_send, &ids[1]);
+        f = run_one_to(1, CAVE, 600);
+        run(30);
+        x = y = z = 0;
+        if (in_game(1))
+            G64PlayerPosition(1, &x, &y, &z);
+        snprintf(text, sizeof text,
+                 "player 1 leaves and comes back to Carnival's part (at %.0f %.0f %.0f, in %d frames), with the wins "
+                 "%#x",
+                 x, y, z, f, value_on(1, 2));
+        check(f >= 0 && x > G64_NONSTOP_COPY_X(2) - 600 && x < G64_NONSTOP_COPY_X(2) + 600 &&
+                  value_on(1, 2) == 0x301,
+              text);
+    }
+    run(60);
+    clean("Non-stop with EACH PLAYER FINISHES, players apart");
+    sessionPlayers = 2;
+    stop(e, boot, rom, romSize);
+}
+
+/* The fountain with EACH PLAYER FINISHES: both players arrive on the bridge. Player 0 has finished every level and
+   walks to the fountain: their crystals fly, they finish, and they leave for the outro alone. Player 1, still short
+   of Atlantis's boss, stays and isn't held. Then player 1 has every level, walks there and finishes too. */
+static void alone_fountain(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    g64_progress pr;
+    char text[300];
+    int f, stopAt = -1, held = 0, ceremony = 0, out0, out1;
+    unsigned fin0, fin1, started;
+    memset(&pr, 0, sizeof pr);
+    pr.levels = 0x3FFFFFFFu;
+    pr.hub_target = 7;
+    pr.worlds_done = 0x7E;
+    walk = 1;
+    walk1 = 0;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &pr, fountainExtra, NULL, 0))
+        return;
+    g64_ihost_set_option(host, G64_NONSTOP_ALONE_OPTION, 1);
+    g64_ihost_nonstop_levels(host, 0, G64_NONSTOP_NEEDED);
+    g64_ihost_nonstop_levels(host, 1, G64_NONSTOP_NEEDED & ~(1u << (ATLANTISBOSS - 10)));
+    for (f = 0; f < 400 && value_on(1, G64_NONSTOP_FINISH_KEY) == 0; f++) {
+        run(1);
+        if (stopAt < 0 && in_game(1) && G64NonStopStopFrame() >= 0)
+            stopAt = f;
+        if (stopAt >= 0 && in_game(1))
+            held |= G64NonStopHold();
+    }
+    run(30);
+    fin0 = value_on(1, G64_NONSTOP_FINISH_KEY);
+    started = value_on(1, 0);
+    snprintf(text, sizeof text,
+             "player 0 finishes at the fountain: the stop at frame %d, the finish %u on machine 1 and %u on machine 0, "
+             "nobody held (%d); player 1 hasn't finished (%u) and may not (%#x)",
+             stopAt, fin0, value_on(0, G64_NONSTOP_FINISH_KEY), held, value_on(1, G64_NONSTOP_FINISH_KEY + 1),
+             value_on(1, G64_NONSTOP_MAY_FINISH_KEY));
+    check(stopAt >= 0 && fin0 > started && started > 0 && value_on(0, G64_NONSTOP_FINISH_KEY) == fin0 && !held &&
+              value_on(1, G64_NONSTOP_FINISH_KEY + 1) == 0 && value_on(1, G64_NONSTOP_MAY_FINISH_KEY) == 1,
+          text);
+    snprintf(text, sizeof text, "the board in the super-wayroom: [%s] [%s] [%s] [%s]", board_on(1, 1), board_on(1, 2),
+             board_on(1, 3), board_on(1, 4));
+    check(strlen(board_on(1, 1)) == 8 && !strcmp(board_on(1, 2), "FINISHED") && !strncmp(board_on(1, 3), "1  {0}  ", 8) &&
+              !strcmp(board_on(1, 4), ""),
+          text);
+    out0 = run_one_to(0, OUTRO, 400);
+    run(30);
+    snprintf(text, sizeof text,
+             "player 0 leaves for the outro alone (in %d frames); player 1 stays in level %d; the outro's board: [%s] "
+             "[%s] [%s]",
+             out0, g64_iclient_level(player[1]), board_on(0, 1), board_on(0, 2), board_on(0, 3));
+    check(out0 >= 0 && g64_iclient_level(player[1]) == CAVE && !strcmp(board_on(0, 2), "FINISHED") &&
+              !strncmp(board_on(0, 3), "1  {0}  ", 8) && !strncmp(board_on(0, 1), board_on(0, 3) + 8, 8),
+          text);
+    /* Player 1 now has every level, and walks to the fountain. */
+    g64_ihost_nonstop_levels(host, 1, G64_NONSTOP_NEEDED);
+    walk1 = g64_iclient_frame(player[1]) + 20;
+    for (f = 0; f < 1500 && value_on(1, G64_NONSTOP_FINISH_KEY + 1) == 0; f++)
+        run(1);
+    fin1 = value_on(1, G64_NONSTOP_FINISH_KEY + 1);
+    snprintf(text, sizeof text,
+             "player 1 finishes later with crystals of their own: %u after player 0's %u (in %d frames); player 0's "
+             "finish stays",
+             fin1, fin0, f);
+    check(fin1 > fin0 && value_on(1, G64_NONSTOP_FINISH_KEY) == fin0, text);
+    out1 = run_one_to(1, OUTRO, 400);
+    for (f = 0; f < 60; f++) {
+        run(1);
+        if (in_game(1))
+            ceremony |= G64NonStopCeremonyTime() >= 0;
+    }
+    snprintf(text, sizeof text,
+             "player 1 joins player 0 in the outro (in %d frames), the ceremony shows (%d); the board: [%s] [%s] [%s] "
+             "[%s]",
+             out1, ceremony, board_on(1, 1), board_on(1, 2), board_on(1, 3), board_on(1, 4));
+    check(out1 >= 0 && ceremony && !strcmp(board_on(1, 2), "FINISHED") && !strncmp(board_on(1, 3), "1  {0}  ", 8) &&
+              !strncmp(board_on(1, 4), "2  {1}  ", 8) && !strncmp(board_on(1, 1), board_on(1, 4) + 8, 8),
+          text);
+    walk = 0;
+    walk1 = 0;
+    clean("Non-stop with EACH PLAYER FINISHES, the fountain");
+    stop(e, boot, rom, romSize);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -904,6 +1151,8 @@ int main(int argc, char **argv) {
         ball_options(e, boot);
         crystal_only(e, boot);
         power_boss(e, boot);
+        alone_apart(e, boot);
+        alone_fountain(e, boot);
     }
     printf("%s Non-stop plays the game in one run, the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(hall);

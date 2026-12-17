@@ -33,6 +33,7 @@ way to settle it.
 | The gap of a move online | A short white flash covers it. Single Player uses a deadline of 2 frames |
 | The music | A true crossfade in the sound library, outside the game's state |
 | After a boss | Back to the super-wayroom (`AFTER A BOSS` `WAYROOM`), or straight to the next world (`NEXT WORLD`) |
+| Each player finishes every level | An option, `EACH PLAYER FINISHES`, off by default. On, an exit moves only its own player ("Each player finishes", below) |
 
 ## What the game does today
 
@@ -116,7 +117,8 @@ The 67 frames at a level's start are the level's opening respawn: the first gate
 
 In a session with a pack's script, an exit that one player takes moves every other player too, and a player who
 comes later joins the others (`bring_along` and `g64_ihost_add` in instances.c) (VERIFIED). So in Non-stop all the
-players are in one level at a time, and one timer is right for all of them.
+players are in one level at a time, and one timer is right for all of them. The option `EACH PLAYER FINISHES` turns
+this off for Non-stop ("Each player finishes", below).
 
 ## What was built
 
@@ -239,7 +241,7 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
 
 ### The timer
 
-- The move message has the host's clock at the instance's start (`G64_MOVE_CLOCK`, 4 bytes; the protocol is 24). A
+- The move message has the host's clock at the instance's start (`G64_MOVE_CLOCK`, 4 bytes; the protocol was 24). A
   game's clock is that plus its own frames run (`G64NonStopClock`). It is the same on every machine.
 - `game.clock()` gives it to a script, and `game.clock_stop()` the frame the timer stopped (docs/scripts.md). The
   script keeps the start and the stop in the session's values 0 and 1, and shows the time at 20 frames a second.
@@ -279,7 +281,8 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
 
 ### The ball's options
 
-The packs have five options (docs/scripts.md, "Options"). The options system shows a whole number for each, so each
+The packs have six options (docs/scripts.md, "Options"): these five for the ball, and `EACH PLAYER FINISHES` ("Each
+player finishes", below). The options system shows a whole number for each, so each
 choice is its own 0 or 1, as other packs' on and off options are:
 
 | Option | Default | What it does |
@@ -315,10 +318,71 @@ choice is its own 0 or 1, as other packs' on and off options are:
 - The state (the mask and the cheat's switch) is in `G64ModsHash` only when it isn't the game's own: other packs'
   hashes stay as they were.
 
+### Each player finishes
+
+The owner asked for an option: each player must finish each level themselves. A player who touches a level's exit
+moves on alone, and the others keep playing their level. It is the packs' option 5, `EACH PLAYER FINISHES`, 0 or 1,
+0 by default. The host can change it during a game: from then on, the rule is the new one.
+
+What was built (VERIFIED with `make nonstop` unless it says otherwise):
+
+- **Moves.** With the option on, the host takes an exit for its own player only: `bring_along` doesn't run
+  (`nonstop_alone` in instances.c). Players are then in many levels at once, one instance for each occupied level, as
+  in a game without a mod. The super-wayroom is one instance for each world part a player arrives in (its level and
+  the exit's world), as before.
+- **The flash.** It starts only for this machine's own player's exit (`g64_nonstop_flash_gone` in nonstop.c, from
+  netplay.c). The game shows the option to netplay.c in the session's value 21.
+- **The level wins.** Unchanged: the first exit at each level's end that the host takes (`count_win`). The board of
+  level wins after a world's end comes from values 7 and 8, so it shows in every level, also to players still in
+  another world.
+- **Who may finish.** The doors stay the session's: a door one player opened is open for all, and every world's
+  level 1 door is open from the start. So the host keeps each player's own exits: a bit for each level of 10 to 41
+  whose end (`LEVEL_EXIT`, `WORLD_EXIT`, `SUB_LEVEL_EXIT`) the player took (`note_done`). With levels 1 to 3 and the
+  boss of every world, and Space's levels 38, 39 and 40 (`G64_NONSTOP_NEEDED`), the player's bit goes on in value 9
+  (`G64_NONSTOP_MAY_FINISH_KEY`). Levels that a player was brought along through while the option was off count. The
+  bonus levels don't count.
+- **The finish.** At the fountain, the crystals fly for a glove near it whose player may finish and hasn't: all 7,
+  from 1, whatever the hub's count of crystals says. The hub's count (`hubLevel`) doesn't change, so the cave's own
+  ending never starts and no progress event spreads it to other instances. The last crystal's start is the player's
+  finish. Nobody is held. The places of the pedestals are taken once, so a second player's crystals fly to the same
+  places. The game tells the host in that frame (`G64NonStopFinished`); the host reads it after the confirmed frame
+  (`host_on_final`) and sets value 32 + p to the session's clock then, plus 1 (`G64_NONSTOP_FINISH_KEY`). A player
+  finishes once.
+- **After the finish.** 160 frames later (about the length of the game's ending), the player takes the game's
+  `GAME_WON_EXIT` alone (`G64PlayerTakesExit` in g64players.c) to the outro and the credits. The game's ending scene in
+  the cave doesn't play with the option: it is the whole level's, and holds and moves every player in it.
+- **The timer.** One start for everyone: value 0, the first glove into Atlantis 1. A player's time is their finish
+  minus the start. Value 1 (the one stop) isn't used.
+- **The board.** Line 1 runs until every player in the level has finished, then shows the latest of their finishes.
+  In the outro of a player alone that is their own final time. While a player in the level has finished, and no
+  board of level wins shows, lines 2 to 8 show `FINISHED` and up to 6 finishes, fastest first: the rank, the name and
+  the time. The level's own stop and its player (`game.clock_stop`) fill the frames before the host's value comes.
+- **The ceremony.** It shows from the level's own stop, as before. In another level it shows from the latest finish
+  of a player in the level (`G64NonStopCeremonyTime`). A level with nobody who has finished shows none. So it shows
+  after each finish, to the players at the fountain and in the outro.
+- **A player who joins late** starts in the super-wayroom, in the part of the world of the first needed level they
+  haven't finished: Atlantis's part for a new player (`g64_ihost_add`). Their time counts from the run's start. A
+  player who leaves and comes back keeps their count of exits, their finish and their wins.
+- **A player who leaves** is gone from every list of their level. Nothing waits for them.
+- **The values.** The session has 48 values now (`G64_SCRIPT_KEYS`): 16 of the scripts, 16 options, and 16 that the
+  host sets for each player (`G64_SCRIPT_PLAYER_KEYS`). A script reads those with `game.session(32 + p)`. The move
+  message carries all 48: it is 64 bytes longer, and the protocol is 25. A value from 16 on counts in the hash only
+  when it isn't 0, so other packs' hashes stay as they were.
+- `G64NonStopHash` has the new state: the release's player, the players who finished here, the last finish, the
+  frame of a report, the leave frames.
+
+What the option doesn't change:
+
+- Players in one level share it, as in every game online. Where the game ends a level for everyone in it
+  (`ExitLevel` online calls `G64EveryoneExits`), they all move: Space's first boss and the control room
+  (`SUB_LEVEL_EXIT`), the last boss's scene, some bonus levels' ends.
+- The session's progress (the levels done, the crystals due, the worlds done) is one for everyone. It opens the
+  doors and picks the bridge's gate.
+
 ### Online and the hash
 
 - Players move together in a session with a script, so the players are in one level at a time, and one timer is
-  right for all of them.
+  right for all of them. Not with `EACH PLAYER FINISHES` (above).
 - Every game change is behind the Non-stop flag (`G64SetNonStop`). With it off, the game plays as before.
 - `G64NonStopHash` (FNV over the mode's state, 0 with the mode off) is in the state hash.
 
@@ -334,11 +398,27 @@ choice is its own 0 or 1, as other packs' on and off options are:
   with three players, a level change and a player who joins late; the Power Ball through Space's boss, with no
   flash); the medal ceremony drawn as the window draws it, on a copy of the state, with no change to the memory's
   hash and no string dropped; the medals' ranks, ties and one player alone; the flash's steps.
+- With `EACH PLAYER FINISHES`: the flash's rule; two players who take Atlantis 1's door apart, player 0 who moves on
+  alone while player 1 plays on, with no flash on player 1's machine; player 1 alone through the boss to Carnival's
+  part while player 0 stays in Atlantis 2; the level wins and the board of wins in Atlantis 2; one clock; a third
+  player who joins late in Atlantis's part; player 1 who leaves and comes back in Carnival's part. At the fountain:
+  player 0 finishes, nobody is held, player 1 (one boss short) can't finish; the board's `FINISHED` list; player 0
+  alone to the outro with their time; then player 1 finishes with crystals of their own, joins player 0 in the
+  outro, the ceremony shows, and the board has both finishes. 0 hash mismatches.
 - `make fuzz-nonstop` and the `nonstop=` key in `make fuzz-pack`.
 - Pictures of each part, the walk, the bridge and the fountain come from a window run under Xvfb with two players
   (not committed: they hold the game's pictures).
 
 ## What is left
+
+- With `EACH PLAYER FINISHES`, a player who comes into a super-wayroom instance that runs since the session's start
+  (a player stayed there) arrives at that instance's first gate, in Atlantis's part, also after Space's last boss
+  (INFERRED from `G64NonStopFirstGate`: the gate is picked when the level is parsed). The start and the bridge are
+  both the instance of level 8 and world 0.
+- With `EACH PLAYER FINISHES`, the board lists 6 finishes. A 7th player's time shows on line 1 only, once every player
+  in their level has finished.
+- The flash's test with the option sees no frame of the other player's exit on its own: a test exit removes the glove
+  in the same frame. The rule itself is checked.
 
 - The final time during the credits is checked in the game's state, not in a picture of the credits (UNKNOWN whether
   the board draws over the credits screen; a window run to the end settles it).

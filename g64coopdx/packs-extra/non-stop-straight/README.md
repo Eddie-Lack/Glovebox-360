@@ -9,6 +9,6 @@ super-wayroom, which every machine makes from its own ROM in place of the crysta
 | --- | --- |
 | `pack.txt` | The pack's name, `start=8` and `nonstop=straight`. It has no level file: the super-wayroom holds data from the ROM, so no pack carries it |
 | `about.txt` | The group on MODS (`NON-STOP`) and this pack's choice of `AFTER A BOSS` |
-| `script.lua` | The script, written from scratch: the timer, the board of level wins and the ball's options. Both Non-stop packs have the same one |
+| `script.lua` | The script, written from scratch: the timer, the board of level wins, the ball's options and the option `EACH PLAYER FINISHES` (each player finishes every level themselves, with a finish and a time of their own). Both Non-stop packs have the same one |
 
 `make nonstop` tests it with two players and the ROM (`tests/rom/nonstop.c`).

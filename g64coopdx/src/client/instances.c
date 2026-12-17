@@ -31,7 +31,7 @@ void port_game_start_level(int level);
 /* enum ExitType and enum Level (weemitt/include/enums.h): the exits that end a level or lead to the hub, and the
    hub's last level. */
 enum {
-    LEVEL_EXIT = 1, WORLD_EXIT = 3, BONUS_DONE_EXIT = 5, ATLANTIS_EXIT = 6, SPACE_EXIT = 11, HUB_EXIT = 13,
+    LEVEL_EXIT = 1, SUB_LEVEL_EXIT = 2, WORLD_EXIT = 3, BONUS_DONE_EXIT = 5, ATLANTIS_EXIT = 6, SPACE_EXIT = 11, HUB_EXIT = 13,
     HUB8 = 7, CAVE = 8
 };
 /* weemitt's G64_CHEAT_EXIT (g64cheats.h): the exit of a player whom a cheat sends to a level. */
@@ -260,6 +260,7 @@ void G64SetBossFree(int level, unsigned rom, unsigned size);
 /* weemitt's g64nonstop.c. */
 void G64SetNonStop(int mode);
 void G64SetNonStopClock(unsigned clock);
+int G64NonStopFinished(unsigned *clock);
 static unsigned bossFreeRom[G64_NUM_LEVELS], bossFreeSize[G64_NUM_LEVELS];
 
 void g64_instances_boss_free(int level, unsigned rom, unsigned size) {
@@ -465,6 +466,8 @@ struct g64_ihost {
     } back[RB_MAX_PLAYERS];
     /* The hub stage each player went into the crystal cave from, or -1: the cave's exit leads back there. */
     int caveFrom[RB_MAX_PLAYERS];
+    /* Non-stop: the levels whose end each player took, bit level - G64_NONSTOP_FIRST_LEVEL (note_done). */
+    uint32_t nonstop_done[RB_MAX_PLAYERS];
     pending_exit exits[MAX_PENDING];
     int exit_count;
     uint32_t clock;
@@ -537,6 +540,16 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
         for (k = 0; k < n; k++)
             if (req[k][0] >= 0 && req[k][0] < G64_SCRIPT_OWN_KEYS)
                 h->values[req[k][0]] += (uint32_t)req[k][1];
+    }
+    if (nonstopRule && packScriptSize > 0) {
+        /* Non-stop with EACH PLAYER FINISHES: a player's last crystal started its flight in this frame. The game
+           lets only a player of the value G64_NONSTOP_MAY_FINISH_KEY finish; the host checks it again. A player
+           finishes once. */
+        unsigned at;
+        int p = G64NonStopFinished(&at);
+        if (p >= 0 && p < 16 && ((h->values[G64_NONSTOP_MAY_FINISH_KEY] >> p) & 1) &&
+            h->values[G64_NONSTOP_FINISH_KEY + p] == 0)
+            h->values[G64_NONSTOP_FINISH_KEY + p] = at + 1;
     }
     {
         /* The extra game modes: a script asked for the session's scale in this frame. The host takes it as a player's
@@ -867,6 +880,35 @@ static void count_win(g64_ihost *h, const pending_exit *e) {
     }
 }
 
+/* Non-stop's option EACH PLAYER FINISHES is on (imsg.h). */
+static int nonstop_alone(const g64_ihost *h) {
+    return nonstopRule && packScriptSize > 0 && h->values[G64_NONSTOP_ALONE_KEY] == 2;
+}
+
+/* Non-stop: the player of an exit took the end of the level it leaves. A player with the end of every level the run
+   needs may finish at the fountain (G64_NONSTOP_MAY_FINISH_KEY). Levels a player was brought along through count
+   too: they count for a player while the option is off. */
+static void note_done(g64_ihost *h, const pending_exit *e) {
+    int p = e->r.player, from = h->inst[e->slot].start.level;
+    if (!nonstopRule || !packScriptSize || p < 0 || p >= 16 ||
+        (e->r.type != LEVEL_EXIT && e->r.type != WORLD_EXIT && e->r.type != SUB_LEVEL_EXIT) ||
+        from < G64_NONSTOP_FIRST_LEVEL || from > G64_NONSTOP_LAST_LEVEL)
+        return;
+    h->nonstop_done[p] |= 1u << (from - G64_NONSTOP_FIRST_LEVEL);
+    if ((h->nonstop_done[p] & G64_NONSTOP_NEEDED) == G64_NONSTOP_NEEDED)
+        h->values[G64_NONSTOP_MAY_FINISH_KEY] |= 1u << p;
+}
+
+void g64_ihost_nonstop_levels(g64_ihost *h, int p, uint32_t levels) {
+    if (p < 0 || p >= 16)
+        return;
+    h->nonstop_done[p] = levels;
+    if ((levels & G64_NONSTOP_NEEDED) == G64_NONSTOP_NEEDED)
+        h->values[G64_NONSTOP_MAY_FINISH_KEY] |= 1u << p;
+    else
+        h->values[G64_NONSTOP_MAY_FINISH_KEY] &= ~(1u << p);
+}
+
 /* In a game with a pack's script (a mod), the players stay together: an exit that one player takes moves every other
    player too, from wherever they are. A player who is in the level the exit leads to already stays. */
 static void bring_along(g64_ihost *h, const pending_exit *e) {
@@ -883,6 +925,7 @@ static void bring_along(g64_ihost *h, const pending_exit *e) {
         c = *e;
         c.r.player = q;
         c.slot = s;
+        note_done(h, &c);
         take_exit(h, &c);
     }
 }
@@ -900,6 +943,18 @@ int g64_ihost_add(g64_ihost *h, int p) {
         return -1;
     if (h->where[p] >= 0)
         return 0;
+    /* Non-stop with EACH PLAYER FINISHES: a player who comes later plays every level. They start in the
+       super-wayroom, in the part of the world of the first level they haven't finished, or on the bridge when they
+       have finished them all. A player who comes back keeps what they finished. */
+    if (nonstop_alone(h)) {
+        int k, world = 0;
+        for (k = 0; k < 32; k++)
+            if (((G64_NONSTOP_NEEDED >> k) & 1) && !((h->nonstop_done[p] >> k) & 1)) {
+                world = g64_level_world(G64_NONSTOP_FIRST_LEVEL + k);
+                break;
+            }
+        return enter(h, p, CAVE, world, -1, -1);
+    }
     /* In a mod, a player who comes later joins the others where they are. */
     for (q = 0; q < h->players && packScriptSize > 0; q++)
         if (q != p && h->where[q] >= 0 && h->inst[h->where[q]].used) {
@@ -989,10 +1044,13 @@ void g64_ihost_tick(g64_ihost *h) {
             merge_progress(h, &h->exits[i].r.save);
     for (i = 0; i < h->exit_count; i++) {
         int moved = valid_exit(h, &h->exits[i]);
-        if (moved)
+        if (moved) {
             count_win(h, &h->exits[i]);
+            note_done(h, &h->exits[i]);
+        }
         take_exit(h, &h->exits[i]);
-        if (moved && packScriptSize > 0)
+        /* Non-stop with EACH PLAYER FINISHES: only the exit's own player moves. */
+        if (moved && packScriptSize > 0 && !nonstop_alone(h))
             bring_along(h, &h->exits[i]);
     }
     for (p = 0; p < h->players; p++) {
@@ -1279,7 +1337,7 @@ int g64_ihost_edit(const g64_ihost *h) { return h->edit; }
 void g64_ihost_set_cheats(g64_ihost *h, int on) { h->no_cheats = !on; }
 
 void g64_ihost_set_option(g64_ihost *h, int n, int value) {
-    if (n < 0 || n >= G64_SCRIPT_KEYS - G64_SCRIPT_OWN_KEYS || value < -G64_OPTION_VALUE_MAX ||
+    if (n < 0 || n >= G64_SCRIPT_OPTIONS || value < -G64_OPTION_VALUE_MAX ||
         value > G64_OPTION_VALUE_MAX)
         return;
     h->values[G64_SCRIPT_OWN_KEYS + n] = (uint32_t)(value + 1);

@@ -472,6 +472,9 @@ int G64NonStopStopClock(unsigned int *out) {
     (void)out;
     return 0;
 }
+int G64NonStopStopPlayer(void) {
+    return -1;
+}
 
 int G64Level(void) {
     return 7;
@@ -830,7 +833,7 @@ int main(void) {
        frame), and hears of a value that comes in. The host's part, which adds, isn't here. */
     {
         static const char script[] =
-            "local s = game.session(2) .. ' ' .. game.session(15)\n"
+            "local s = game.session(2) .. ' ' .. game.session(15) .. ' ' .. game.session(35)\n"
             "s = s .. (game.add_session(0, 1) and ', ASKED AT THE START' or ', no request at the start')\n"
             "function on_session(k) s = s .. ', heard ' .. k .. ' = ' .. game.session(k) end\n"
             "function on_frame()\n"
@@ -841,16 +844,19 @@ int main(void) {
             "  end\n"
             "  if game.frame() == 1 then game.add_session(0, -7) end\n"
             "  if game.frame() == 3 then\n"
-            "    game.log(s .. ', ' .. ((pcall(game.session, 16) or pcall(game.session, -1) or\n"
-            "             pcall(game.add_session, 16, 1) or pcall(game.add_session, 0, 2 ^ 40) or\n"
+            "    game.log(s .. ', ' .. ((pcall(game.session, 16) or pcall(game.session, 31) or pcall(game.session, 48) or\n"
+            "             pcall(game.session, -1) or pcall(game.add_session, 16, 1) or\n"
+            "             pcall(game.add_session, 32, 1) or pcall(game.add_session, 0, 2 ^ 40) or\n"
             "             pcall(game.add_session, 0, 1.5)) and 'ALLOWED' or 'refused'))\n"
             "  end\n"
             "end\n";
-        unsigned values[32] = {0};
+        unsigned values[48] = {0};
         int req[8][2], n, i;
         printf("the session's values\n");
         values[2] = 42;
         values[15] = 0xFFFFFFFFu;
+        /* A player's value that only the host sets: player 3's. */
+        values[35] = 7;
         G64SetScriptSession(values);
         frames = 0;
         G64LuaLoad(script, (unsigned int)strlen(script));
@@ -905,7 +911,7 @@ int main(void) {
             {16, 0, "30 9"},       /* option 0 not set again: its default */
             {3, 7, "30 9 heard 3"} /* a script's own value is still heard */
         };
-        unsigned values[32] = {0};
+        unsigned values[48] = {0};
         size_t i;
         printf("the pack's options\n");
         G64SetScriptSession(values);

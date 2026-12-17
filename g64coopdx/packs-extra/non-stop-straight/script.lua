@@ -11,15 +11,24 @@
 -- The host counts the level wins in values 2 to 5: a byte for each player, player p in value 2 + p // 4. A boss's
 -- end sets value 7 to its world and value 8 to the session's frame then, plus 1. The game draws the medals at the
 -- run's end from the same values.
+-- With the option EACH PLAYER FINISHES, an exit moves only its own player, and each player has a finish of their
+-- own: the frame their last crystal starts at the fountain. The host keeps player p's in value 32 + p, plus 1. The
+-- time of a finish counts from the same start, Atlantis 1's. Value 1 isn't used then.
 --
 -- The packs Non-stop and Non-stop (Next World) have this same script.
 local ATLANTIS1 = 10
 local CHEATS = 15
 local WINS, WORLD_END = 2, 8
+local FINISH = 32
 -- Frames the level wins show after a world's end.
 local BOARD_TIME = 200
 local asked, stopAsked = false, false
 local boardShown = false
+
+-- The option that has each player finish every level themselves.
+local function alone()
+  return game.option(5, "EACH PLAYER FINISHES", 0, 0, 1) == 1
+end
 
 -- A number of frames, 20 a second, as minutes, seconds and hundredths.
 local function time_text(frames)
@@ -43,7 +52,60 @@ local function wins_of(p)
   return (game.session(WINS + p // 4) >> (8 * (p % 4))) & 0xFF
 end
 
+-- With EACH PLAYER FINISHES: player p's finish on the session's clock, plus 1, or nil. The host's value comes a few
+-- frames after the finish; this level's own stop and its player fill the gap.
+local function finish_of(p, stop, who)
+  local v = game.session(FINISH + p)
+  if v > 0 then
+    return v
+  end
+  if stop and who == p then
+    return stop + 1
+  end
+  return nil
+end
+
+local function clear_board()
+  if boardShown then
+    for line = 2, 8 do
+      game.board(line, "")
+    end
+    boardShown = false
+  end
+end
+
+-- With EACH PLAYER FINISHES, while a player in this level has finished: the finishes on lines 2 to 8, first first.
+-- Gives false when it shows nothing.
+local function finishes(start, stop, who)
+  local list, here = {}, false
+  for p = 0, 15 do
+    local f = finish_of(p, stop, who)
+    if f then
+      list[#list + 1] = p
+      here = here or game.has_player(p)
+    end
+  end
+  if not here or start == 0 then
+    return false
+  end
+  table.sort(list, function(a, b)
+    local fa, fb = finish_of(a, stop, who), finish_of(b, stop, who)
+    if fa ~= fb then
+      return fa < fb
+    end
+    return a < b
+  end)
+  game.board(2, "FINISHED")
+  for k = 1, 6 do
+    local p = list[k]
+    game.board(k + 2, p and string.format("%d  {%d}  %s", k, p, time_text(finish_of(p, stop, who) - start)) or "")
+  end
+  boardShown = true
+  return true
+end
+
 -- The level wins on lines 2 to 8 of the board for a while after a world's end, most first. Not with one player.
+-- Gives false when it shows nothing.
 local function board()
   local at = game.session(WORLD_END)
   local list = {}
@@ -55,13 +117,7 @@ local function board()
     end
   end
   if #list < 2 then
-    if boardShown then
-      for line = 2, 8 do
-        game.board(line, "")
-      end
-      boardShown = false
-    end
-    return
+    return false
   end
   table.sort(list, function(a, b)
     if wins_of(a) ~= wins_of(b) then
@@ -75,25 +131,51 @@ local function board()
     game.board(k + 2, p and string.format("%d  {%d}  %d", k, p, wins_of(p)) or "")
   end
   boardShown = true
+  return true
+end
+
+-- With EACH PLAYER FINISHES, the time on line 1: the clock, or once every player in this level has finished, the
+-- latest of their finishes.
+local function alone_now(stop, who)
+  local latest, waiting = nil, false
+  for p = 0, 15 do
+    if game.has_player(p) then
+      local f = finish_of(p, stop, who)
+      if not f then
+        waiting = true
+      elseif not latest or f > latest then
+        latest = f
+      end
+    end
+  end
+  if latest and not waiting then
+    return latest
+  end
+  return game.clock() + 1
 end
 
 function on_frame()
   ball()
-  board()
   local start, stopped = game.session(0), game.session(1)
+  local stop, who = game.clock_stop()
+  local solo = alone()
+  if not board() and not (solo and finishes(start, stop, who)) then
+    clear_board()
+  end
   if start == 0 and not asked and game.level() == ATLANTIS1 then
     -- The level's first frame on the session's clock.
     asked = game.add_session(0, game.clock() - game.frame() + 1)
   end
-  local stop = game.clock_stop()
-  if stop and stopped == 0 and not stopAsked then
+  if stop and stopped == 0 and not stopAsked and not solo then
     stopAsked = game.add_session(1, stop + 1)
   end
   if start == 0 then
     return
   end
   local now = game.clock() + 1
-  if stopped > 0 then
+  if solo then
+    now = alone_now(stop, who)
+  elseif stopped > 0 then
     now = stopped
   elseif stop then
     now = stop + 1

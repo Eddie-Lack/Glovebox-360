@@ -84,5 +84,10 @@ const char *g64_nonstop_level(const uint8_t *rom, size_t romSize, g64_bank_has_f
 #define G64_NONSTOP_FLASH_IN 70
 #define G64_NONSTOP_FLASH_OUT 20
 int g64_nonstop_flash_step(int alpha, int cover);
+/* Whether the flash starts for player me (netplay.c): 1 when me has no glove in the level, or a player has gone
+   through an exit. inLevel and through have a bit for each player with a glove in the level and for each who has gone
+   through an exit in its last frame. Every player moves with the first one through an exit, so any player's exit
+   starts it. With the option EACH PLAYER FINISHES (alone) only me's own exit does. */
+int g64_nonstop_flash_gone(int alone, int me, unsigned inLevel, unsigned through);
 
 #endif

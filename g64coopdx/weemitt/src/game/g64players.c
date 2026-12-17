@@ -1569,6 +1569,12 @@ static void player_exits(s32 player, s32 type, s32 complete) {
     G64ExitSave(type, complete, &r->save);
 }
 
+/* Non-stop (g64nonstop.c): one player takes an exit alone, as at a level's end. */
+void G64PlayerTakesExit(s32 player, s32 type) {
+    if (player >= 0 && player < G64_MAX_PLAYERS && slot_of(player) >= 0)
+        player_exits(player, type, 1);
+}
+
 /* A bonus level ends for one player: they won it or lost it. Online the player in the globals takes the exit alone
    and the function returns 1. Otherwise it returns 0, and the caller ends the level for everyone as the game does. */
 s32 G64PlayerExits(s32 type, s32 complete) {

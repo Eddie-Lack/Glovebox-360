@@ -47,10 +47,14 @@ static unsigned int luaEventCount;
    added (luaRequests, the key and the amount), the host adds it to the session's value, and the new value comes
    back to every game of the session as a session event at a frame (G64LuaSetSession). startSession is what a game
    starts with: the client sets it the same on every machine before the game is built, and nothing resets it.
-   The script's own values are the first OWN_KEYS. The others are the pack's options, which the host sets
-   (game.option): option n is OWN_KEYS + n, as its value plus 1, and 0 while it isn't set. */
+   The script's own values are the first OWN_KEYS. The next OPTION_KEYS are the pack's options, which the host sets
+   (game.option): option n is OWN_KEYS + n, as its value plus 1, and 0 while it isn't set. The last 16, from
+   PLAYER_KEYS, hold a value for each player that only the host sets (Non-stop's finishes): a script reads them with
+   game.session and can't ask to add to them. The numbers are src/client/imsg.h's. */
 #define OWN_KEYS 16
-#define SESSION_KEYS 32
+#define OPTION_KEYS 16
+#define PLAYER_KEYS (OWN_KEYS + OPTION_KEYS)
+#define SESSION_KEYS (PLAYER_KEYS + 16)
 #define REQUEST_MAX 8
 static unsigned int luaSession[SESSION_KEYS];
 static unsigned int startSession[SESSION_KEYS];
@@ -245,7 +249,8 @@ unsigned int G64LuaHash(void) {
             k = (k ^ ((luaSession[i] >> b) & 0xFF)) * 16777619u;
         }
     }
-    /* An option counts once it is set. A game whose host set none has the hash it had before options were made. */
+    /* An option or a player's value counts once it is set. A game whose host set none has the hash it had before
+       they were made. */
     for (; i < SESSION_KEYS; i++) {
         if (luaSession[i] != 0) {
             k = (k ^ (unsigned int)i) * 16777619u;
@@ -387,17 +392,25 @@ static int api_frame(lua_State *L) {
 /* Non-stop's clock (weemitt's g64nonstop.c): the session's frame, the same in every level of the session. */
 unsigned int G64NonStopClock(void);
 int G64NonStopStopClock(unsigned int *out);
+int G64NonStopStopPlayer(void);
 static int api_clock(lua_State *L) {
     lua_pushinteger(L, (lua_Integer)G64NonStopClock());
     return 1;
 }
 
+/* game.clock_stop(): the session's frame at which the timer stopped in this level, and with Non-stop's EACH PLAYER
+   FINISHES the player whose finish it was. Nothing while it runs. */
 static int api_clock_stop(lua_State *L) {
     unsigned int at;
+    int who;
     if (!G64NonStopStopClock(&at))
         return 0;
     lua_pushinteger(L, (lua_Integer)at);
-    return 1;
+    who = G64NonStopStopPlayer();
+    if (who < 0)
+        return 1;
+    lua_pushinteger(L, who);
+    return 2;
 }
 
 static int api_level(lua_State *L) {
@@ -571,9 +584,13 @@ static int key_arg(lua_State *L, int i) {
     return (int)k;
 }
 
-/* game.session(k): the session's value number k, as this game has it. */
+/* game.session(k): the session's value number k, as this game has it: 0 to 15, or one of the players' values, 32 to
+   47. */
 static int api_session(lua_State *L) {
-    lua_pushinteger(L, (lua_Integer)(int)luaSession[key_arg(L, 1)]);
+    lua_Integer k = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, (k >= 0 && k < OWN_KEYS) || (k >= PLAYER_KEYS && k < SESSION_KEYS), 1,
+                  "a key of the session's values is 0 to 15, or 32 to 47");
+    lua_pushinteger(L, (lua_Integer)(int)luaSession[k]);
     return 1;
 }
 
@@ -616,7 +633,7 @@ int G64LuaRequests(int out[][2], int max) {
 static int api_option(lua_State *L) {
     lua_Integer n = luaL_checkinteger(L, 1), def, lo, hi, step = 1, v;
     unsigned int raw;
-    luaL_argcheck(L, n >= 0 && n < SESSION_KEYS - OWN_KEYS, 1, "an option's number is 0 to 15");
+    luaL_argcheck(L, n >= 0 && n < OPTION_KEYS, 1, "an option's number is 0 to 15");
     luaL_checkstring(L, 2);
     def = luaL_checkinteger(L, 3);
     lo = luaL_checkinteger(L, 4);

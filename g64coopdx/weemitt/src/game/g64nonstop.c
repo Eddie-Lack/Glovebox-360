@@ -27,6 +27,9 @@ Platform *TagToFirstPlatform(s32 tag);
 void DisableControl(s16 time);
 void PrepareSong(u8 song);
 s32 G64FramesRun(void);
+s32 G64PlayerInLevel(s32 player);
+void G64PlayerTakesExit(s32 player, s32 type);
+unsigned int G64LuaSessionValue(int key);
 
 /* game.c's type of the game's table of worlds. */
 typedef struct WorldInfo {
@@ -50,6 +53,9 @@ extern WorldInfo worldInfo[];
 /* A crystal's flight, and the frames between two crystals' starts. */
 #define FLIGHT 40
 #define STAGGER 10
+/* With EACH PLAYER FINISHES: the frames from a player's finish to their exit to the outro. The game's own ending
+   takes about as long. */
+#define FINISH_LEAVE 160
 
 /* The mode, set by the client. */
 static s32 mode;
@@ -59,13 +65,20 @@ static u32 startClock;
 static s32 arrival;
 /* The part whose song plays: 1 to 6 for a world, 7 for the cave. */
 static s32 part;
-/* The release: the frame of the level it started at (-1 for none), its first and last crystal, and where it began. */
-static s32 releaseAt = -1, releaseFirst, releaseLast;
+/* The release: the frame of the level it started at (-1 for none), its first and last crystal, its player with EACH
+   PLAYER FINISHES (or -1), and where it began. */
+static s32 releaseAt = -1, releaseFirst, releaseLast, releasePlayer = -1;
 static f32 releaseX, releaseY, releaseZ;
 /* Each pedestal's place, taken when the release starts: its flight moves it. */
 static f32 homeX[8], homeZ[8];
 /* The level's frame at which the last crystal started, or -1. */
 static s32 stopAt = -1;
+/* With EACH PLAYER FINISHES: the players who finished in this level, the player of the last finish (or -1), 1 in
+   the frame of a finish (the host reads it), 1 when the stop is such a finish, 1 once the pedestals' places are taken,
+   and the level's frame at which each finished player leaves for the outro (or -1). */
+static u32 finishedHere;
+static s32 finishPlayer = -1, finishReport, soloStop, homeSet;
+static s32 leaveAt[G64_MAX_PLAYERS];
 /* While a bank of the super-wayroom loads, its world. Set and cleared within one call of G64LoadPackBanks. */
 static s32 loadWorld;
 s32 g64NonStopRemapped, g64NonStopKept;
@@ -91,12 +104,33 @@ s32 G64NonStopHall(void) {
 }
 
 void G64NonStopArrive(s32 world) {
+    s32 p;
     if (mode == G64_NONSTOP_OFF)
         return;
     arrival = world;
     part = 0;
     releaseAt = -1;
     stopAt = -1;
+    finishedHere = 0;
+    finishPlayer = -1;
+    finishReport = soloStop = homeSet = 0;
+    for (p = 0; p < G64_MAX_PLAYERS; p++)
+        leaveAt[p] = -1;
+}
+
+/* The option EACH PLAYER FINISHES is on: the session's value of the packs' option 5 is its value plus 1. */
+static s32 Alone(void) {
+    return mode != G64_NONSTOP_OFF && G64LuaSessionValue(G64_NONSTOP_ALONE_KEY) == 2;
+}
+
+/* With EACH PLAYER FINISHES: player p has finished, here or in another level. */
+static s32 Finished(s32 p) {
+    return ((finishedHere >> p) & 1) || G64LuaSessionValue(G64_NONSTOP_FINISH_KEY + p) != 0;
+}
+
+/* With EACH PLAYER FINISHES: player p has taken the end of every level the run needs (the host's count). */
+static s32 MayFinish(s32 p) {
+    return (G64LuaSessionValue(G64_NONSTOP_MAY_FINISH_KEY) >> p) & 1;
 }
 
 /* The gate where the players arrive: gate w in world w's part, gate 7 at the bridge. The hall reached from a level of
@@ -252,13 +286,16 @@ static void Fountain(void) {
     s32 now = G64FramesRun(), j, t, p;
     f32 x, y, z, dx, dz, k;
     Vec3 from;
+    s32 alone = Alone();
     if (fountain == NULL)
         return;
     if (releaseAt < 0) {
-        if (saveSlot[currentSaveSlot].hubLevel >= saveSlot[currentSaveSlot].hubTarget)
+        /* With EACH PLAYER FINISHES the crystals are each player's own: all 7 fly for a player who may finish and
+           hasn't. The hub's count of crystals stays as it is. */
+        if (!alone && saveSlot[currentSaveSlot].hubLevel >= saveSlot[currentSaveSlot].hubTarget)
             return;
         for (p = 0; p < G64_MAX_PLAYERS; p++) {
-            if (!G64PlayerPosition(p, &x, &y, &z))
+            if ((alone && (!MayFinish(p) || Finished(p))) || !G64PlayerPosition(p, &x, &y, &z))
                 continue;
             dx = x - fountain->actor.pos.x;
             dz = z - fountain->actor.pos.z;
@@ -268,24 +305,35 @@ static void Fountain(void) {
         if (p == G64_MAX_PLAYERS)
             return;
         releaseAt = now;
-        releaseFirst = saveSlot[currentSaveSlot].hubLevel + 1;
-        releaseLast = MIN(saveSlot[currentSaveSlot].hubTarget, 7);
+        releaseFirst = alone ? 1 : saveSlot[currentSaveSlot].hubLevel + 1;
+        releaseLast = alone ? 7 : MIN(saveSlot[currentSaveSlot].hubTarget, 7);
+        releasePlayer = alone ? p : -1;
         releaseX = x;
         releaseY = y + 20.0f;
         releaseZ = z;
-        for (j = releaseFirst; j <= releaseLast; j++)
+        /* A crystal that flew before sits on its pedestal, at its place: alone, the places are taken once. */
+        for (j = releaseFirst; j <= releaseLast && !(alone && homeSet); j++)
             if ((platform = TagToFirstPlatform(j)) != NULL) {
                 homeX[j] = platform->actor.pos.x;
                 homeZ[j] = platform->actor.pos.z;
             }
+        homeSet = alone;
     }
     for (j = releaseFirst; j <= releaseLast; j++) {
         t = now - releaseAt - STAGGER * (j - releaseFirst);
         if (t < 0 || t > FLIGHT || (platform = TagToFirstPlatform(j)) == NULL)
             continue;
         if (t == 0 && j == 7) {
-            /* The last crystal: the timer stops, and the players are held. */
+            /* The last crystal: the timer stops, and the players are held. With EACH PLAYER FINISHES it is the finish
+               of the release's player alone: nobody is held, and they leave for the outro later. */
             stopAt = now;
+            soloStop = releasePlayer >= 0;
+            if (soloStop) {
+                finishedHere |= 1u << releasePlayer;
+                finishPlayer = releasePlayer;
+                finishReport = 1;
+                leaveAt[releasePlayer] = now + FINISH_LEAVE;
+            }
         }
         if (t == 0) {
             from.x = releaseX;
@@ -306,9 +354,14 @@ static void Fountain(void) {
         platform->actor.pos.x = homeX[j];
         platform->actor.pos.z = homeZ[j];
         platform->actor.pos.y = -30.0f;
-        if (saveSlot[currentSaveSlot].hubLevel < saveSlot[currentSaveSlot].hubTarget)
-            saveSlot[currentSaveSlot].hubLevel++;
-        numBalls++;
+        if (releasePlayer < 0) {
+            if (saveSlot[currentSaveSlot].hubLevel < saveSlot[currentSaveSlot].hubTarget)
+                saveSlot[currentSaveSlot].hubLevel++;
+            numBalls++;
+        } else if (numBalls < 7) {
+            /* The pedestals' glow (DoCaveStuff) counts the crystals in, 7 at most. */
+            numBalls++;
+        }
         InitPlanes(platform->actor.inst->obj->mesh, &platform->actor.pos, platform->actor.faces,
                    &platform->actor.scale, &platform->actor.rotQuat, 1);
         PlaySample(97, &platform->actor.pos, 100, 128);
@@ -318,17 +371,41 @@ static void Fountain(void) {
         releaseAt = -1;
 }
 
+/* With EACH PLAYER FINISHES: a player who finished here leaves for the outro, alone, FINISH_LEAVE frames later. */
+static void Leave(void) {
+    s32 p, now = G64FramesRun();
+    for (p = 0; p < G64_MAX_PLAYERS; p++)
+        if (leaveAt[p] >= 0 && now >= leaveAt[p]) {
+            leaveAt[p] = -1;
+            if (G64PlayerInLevel(p))
+                G64PlayerTakesExit(p, GAME_WON_EXIT);
+        }
+}
+
 void G64NonStopTick(void) {
     if (!G64NonStopHall() || !deltaTick)
         return;
+    finishReport = 0;
     Songs();
     Fountain();
+    Leave();
     if (G64NonStopHold())
         DisableControl(2);
 }
 
 s32 G64NonStopHold(void) {
-    return G64NonStopHall() && stopAt >= 0;
+    return G64NonStopHall() && stopAt >= 0 && !soloStop;
+}
+
+s32 G64NonStopFinished(u32 *clock) {
+    if (mode == G64_NONSTOP_OFF || !finishReport || finishPlayer < 0)
+        return -1;
+    *clock = startClock + (u32)stopAt;
+    return finishPlayer;
+}
+
+s32 G64NonStopStopPlayer(void) {
+    return mode != G64_NONSTOP_OFF && soloStop ? finishPlayer : -1;
 }
 
 s32 G64NonStopStopFrame(void) {
@@ -367,9 +444,6 @@ struct Text *NEW_TEXT(s16 x, s16 y, u8 r, u8 g, u8 b, u8 a, f32 sx, f32 sy, u8 o
 void SetFont(u8 type);
 void AddOverlay(Overlay *overlay);
 int G64FontDraws(char c, s32 font);
-s32 G64PlayerInLevel(s32 player);
-unsigned int G64LuaSessionValue(int key);
-
 /* The session's values of the run (src/client/imsg.h and the packs' script.lua): the timer's stop, plus 1, and the
    first of the four values of the wins. */
 #define STOP_KEY 1
@@ -407,11 +481,24 @@ s32 G64NonStopMedalsOf(const u32 wins[4], u32 present, s32 player[16], s32 count
 }
 
 s32 G64NonStopCeremonyTime(void) {
-    u32 stop, v;
+    u32 stop = 0, v;
     s32 t;
+    s32 p, any = 0;
     if (mode == G64_NONSTOP_OFF)
         return -1;
-    if (!G64NonStopStopClock(&stop)) {
+    if (!G64NonStopStopClock(&stop) && Alone()) {
+        /* With EACH PLAYER FINISHES, in a level after the super-wayroom: the latest finish of a player here. A level
+           with nobody who has finished shows no ceremony. */
+        for (p = 0; p < G64_MAX_PLAYERS; p++) {
+            v = G64LuaSessionValue(G64_NONSTOP_FINISH_KEY + p);
+            if (v != 0 && G64PlayerInLevel(p) && (!any || v - 1 > stop)) {
+                stop = v - 1;
+                any = 1;
+            }
+        }
+        if (!any)
+            return -1;
+    } else if (!G64NonStopStopClock(&stop)) {
         /* In a level after the super-wayroom: the stop that the script keeps in the session's value 1. */
         v = G64LuaSessionValue(STOP_KEY);
         if (v == 0)
@@ -506,6 +593,14 @@ u32 G64NonStopHash(void) {
     memcpy(&bits, &releaseZ, 4);
     MIX(bits);
     MIX(stopAt);
+    MIX(releasePlayer);
+    MIX(finishedHere);
+    MIX(finishPlayer);
+    MIX(finishReport);
+    MIX(soloStop);
+    MIX(homeSet);
+    for (j = 0; j < G64_MAX_PLAYERS; j++)
+        MIX(leaveAt[j]);
     for (j = 0; j < 8; j++) {
         memcpy(&bits, &homeX[j], 4);
         MIX(bits);

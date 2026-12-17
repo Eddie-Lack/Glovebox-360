@@ -93,6 +93,7 @@ int port_game_retraces(void);
 int G64PortalShut(int player);
 int G64PlayerHoldsBall(int player);
 int G64PlayerThroughExit(int player);
+unsigned int G64LuaSessionValue(int key);
 int G64PlayerInLevel(int player);
 int G64PlayerCameraZoom(int player, int *step, int order[3]);
 void G64NudgePlayer(int p, float dx, float dy, float dz);
@@ -5211,10 +5212,20 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     holdsBall = G64PlayerHoldsBall(me) != 0;
     hoopsOn = G64HoopsRunning() != 0;
     /* The game removes a player one frame after their exit. In Non-stop every player moves with the first one through
-       an exit (bring_along in instances.c): any player's exit starts the flash. */
-    flashGone = nonstopFlash && !G64PlayerInLevel(me);
-    for (int p = 0; nonstopFlash && !flashGone && p < G64_SESSION_MAX_PLAYERS; p++)
-        flashGone = G64PlayerInLevel(p) && G64PlayerThroughExit(p);
+       an exit (bring_along in instances.c): any player's exit starts the flash. With EACH PLAYER FINISHES only this
+       player's own exit does. */
+    if (nonstopFlash) {
+        unsigned inLevel = 0, through = 0;
+        for (int p = 0; p < G64_SESSION_MAX_PLAYERS && p < 32; p++) {
+            if (G64PlayerInLevel(p))
+                inLevel |= 1u << p;
+            if (G64PlayerThroughExit(p))
+                through |= 1u << p;
+        }
+        flashGone = g64_nonstop_flash_gone(G64LuaSessionValue(G64_NONSTOP_ALONE_KEY) == 2, me, inLevel, through);
+    } else {
+        flashGone = 0;
+    }
     zoomUsable = G64PlayerCameraZoom(me, &zoomStep, zoomOrder) != 0;
     read_cheats();
     read_scale();

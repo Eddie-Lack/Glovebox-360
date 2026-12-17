@@ -626,6 +626,12 @@ const char *g64_nonstop_level(const uint8_t *rom, size_t romSize, g64_bank_has_f
     return g64_nonstop_build(&parts, out, outSize);
 }
 
+int g64_nonstop_flash_gone(int alone, int me, unsigned inLevel, unsigned through) {
+    if (me < 0 || me >= 32 || !((inLevel >> me) & 1))
+        return 1;
+    return alone ? (int)((through >> me) & 1) : (inLevel & through) != 0;
+}
+
 int g64_nonstop_flash_step(int alpha, int cover) {
     if (cover)
         return alpha + G64_NONSTOP_FLASH_IN < G64_NONSTOP_FLASH_PEAK ? alpha + G64_NONSTOP_FLASH_IN

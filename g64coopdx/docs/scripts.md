@@ -51,7 +51,7 @@ The table `game`, and two functions of `math`:
 | --- | --- |
 | `game.frame()` | the number of frames this game has run |
 | `game.clock()` | the session's clock: the host's frame when this game started, plus the frames it has run. It counts on through moves between levels, and is the same on every machine |
-| `game.clock_stop()` | in Non-stop, the clock at the frame the timer stopped (the last crystal's flight starts), or nothing before that and in other packs |
+| `game.clock_stop()` | in Non-stop, the clock at the frame the timer stopped in this level (the last crystal's flight starts), or nothing before that and in other packs. With Non-stop's option EACH PLAYER FINISHES it also gives the number of the player whose finish it was |
 | `game.level()` | the level's number, 0 to 47, as `g64pack levels` lists them |
 | `game.has_player(p)` | `true` when player `p` is in this level. Players are numbered 0 to 15, the same on every machine; the host is 0. The window's title and the player list count from 1: player 0 here is player 1 there |
 | `game.pos(p)` | the place of player `p`'s glove: three numbers `x, y, z` |
@@ -279,12 +279,14 @@ Glovebox these are the conditions `RegEq`, `RegNe`, `RegGt` and `RegLt`, and the
 
 ## Values that last from level to level
 
-The session has 16 values, numbered 0 to 15. Each is a whole number of 32 bits, and all are 0 when the session
-starts. Every level's script reads the same values, and a level that starts later starts with them.
+The session has 16 values of its own, numbered 0 to 15. Each is a whole number of 32 bits, and all are 0 when the
+session starts. Every level's script reads the same values, and a level that starts later starts with them. Values
+16 to 31 are the pack's options ([Options](#options)). Values 32 to 47 hold one value for each player, 32 + `p` for
+player `p`: only the host sets them, and a script reads them with `game.session`.
 
 | Call | What it gives or does |
 | --- | --- |
-| `game.session(k)` | the session's value number `k`, as this level has it now |
+| `game.session(k)` | the session's value number `k`, 0 to 15 or 32 to 47, as this level has it now |
 | `game.add_session(k, n)` | asks for `n` to be added to value `k`. `n` may be negative. A game's script may make 8 such requests a frame; the call gives `false` for one more. It also gives `false` in the script's first run, before the level's first frame: ask from `on_frame` or from an event |
 
 - A script can't set a value. It can only ask for an amount to be added. Two levels may ask in the same moment,
@@ -303,6 +305,10 @@ starts. Every level's script reads the same values, and a level that starts late
   Values 2 to 5 hold a byte for each player: player `p`'s wins are `(game.session(2 + p // 4) >> (8 * (p % 4))) &
   0xFF`. Value 6 has a bit for each level won, `level - 10`. A boss's end sets value 7 to its world, 1 to 6, and
   value 8 to the session's clock then, plus 1.
+- With Non-stop's option EACH PLAYER FINISHES (option 5), value 9 has a bit for each player who has taken the end of
+  every level the run needs: levels 1 to 3 and the boss of each world, and Space's three boss levels. Value 32 + `p`
+  is the session's clock at player `p`'s finish, plus 1, or 0. The host sets both (`G64_NONSTOP_MAY_FINISH_KEY` and
+  `G64_NONSTOP_FINISH_KEY` in src/client/imsg.h).
 
 ## Options
 

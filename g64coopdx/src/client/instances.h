@@ -118,6 +118,10 @@ void g64_ihost_set_cheats(g64_ihost *h, int on);
  * does, and a level that starts later starts with it. The script reads it with game.option (docs/scripts.md). */
 #define G64_OPTION_VALUE_MAX 1000000
 void g64_ihost_set_option(g64_ihost *h, int n, int value);
+/* Non-stop: sets the levels player p has taken the end of (bit level - G64_NONSTOP_FIRST_LEVEL, imsg.h), as the
+ * host's own count of their exits does. With every level the run needs, the player may finish (value
+ * G64_NONSTOP_MAY_FINISH_KEY); without, they may not. For tests. */
+void g64_ihost_nonstop_levels(g64_ihost *h, int p, uint32_t levels);
 /* The session's progress as the host has it now: the start's, with every exit's progress joined in. */
 const g64_progress *g64_ihost_progress(const g64_ihost *h);
 /* Player p's colors from now on. Every running instance gets them as an event on a confirmed frame, and every new
