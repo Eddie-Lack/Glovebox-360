@@ -23,7 +23,7 @@ The repository holds two programs:
   `g64coopdx/src/`. Glovebox changes (reading and writing what the Forge makes) go in `glovebox/`.
 - **With the Forge off, the game plays as before.** `make regress` in `g64coopdx/` must show 0 differences. Its
   baseline is the commit named by `BASELINE_REF` in `g64coopdx/weemitt/tools/regress.py`: today the commit that
-  turned on the flush of tiny floats, as the console does.
+  made the camera and projection math follow the ROM's.
 - **Every edit is a session event at a frame,** also with one player. The online game stays exact: two machines with
   the same inputs and edits give the same state hash every frame, on Linux and Windows.
 - **Keep each change to a folder in its own commits,** with a message that names the folder (`g64coopdx: `,
