@@ -49,6 +49,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             if (m.a > 1)
                 abort();
             break;
+        case G64_CHEAT_RESTART:
+            if (m.a != 0 || m.b != 0 || m.target == G64_CHEAT_EVERYONE)
+                abort();
+            break;
+        case G64_CHEAT_SAVE_STATE:
+        case G64_CHEAT_LOAD_STATE:
+            if (m.a >= G64_PRACTICE_SLOTS || m.b != 0 || m.target == G64_CHEAT_EVERYONE)
+                abort();
+            break;
         default:
             abort();
         }
@@ -84,6 +93,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         case G64_CHEAT_HEALTH:
         case G64_CHEAT_CHECKPOINT:
             if (e.players == 0)
+                abort();
+            break;
+        case G64_CHEAT_SAVE_STATE:
+        case G64_CHEAT_LOAD_STATE:
+            /* One player, one slot. */
+            if (e.players == 0 || (e.players & (e.players - 1)) != 0 || e.a >= G64_PRACTICE_SLOTS || e.b != 0 ||
+                e.mask != 0)
                 abort();
             break;
         default:
