@@ -335,7 +335,8 @@ Open, for the owner's console measurements:
   at the start of each frame (`G64PracticeFrame` in `game_update`). Level start replaces the seed that `SeedRandom`
   sets at each level's start (`G64PracticeSeed`). The rule is in the game's data: a load keeps it, and its hash is
   in `game_hash` (0 while Normal). The host reads the rule from its reference game, keeps it for the session and sends
-  it to new instances in the start record and the move message (`G64_MOVE_RNG`). After a load the host sends it
+  it to new instances in the start record and the move message (`G64_MOVE_RNG`). The move's new length and op 11 raise the session's
+  protocol to 27. After a load the host sends it
   again as action 4, which only the host may queue. `g64RandomCalls` in `maths.c` counts the calls since the level
   started. It is outside `port_ram`: the logic is unchanged and `make regress` stays at 0 differences.
 - **Inspect.** The Esc menu's window reads the view's game once per window frame (`G64PracticeInspect`): the glove,
@@ -352,10 +353,12 @@ Open, for the owner's console measurements:
   bits in solo's save file (`eeprom-solo.bin`). It reads with `g64_slots_read` and writes with the new
   `g64_slots_set` (`src/client/soloslots.c`), which changes only the file's two words and its checksum, and refuses
   CHOSIS, an empty file, a damaged file and another cartridge's file (tests/net/soloslots_test.c, `make
-  fuzz-soloslots`). The first write keeps the file as it was as `eeprom-solo.bin.bak`. A LEVEL SELECT or CHEATS
-  session now writes back only the bits it gained since its start (`single_write_back` in `src/client/netplay.c`):
-  before, it wrote back everything it started with, and an edit of its own file would have been undone. Step 9b of
-  tests/rom/solosave.py (`make solosave`) takes a level away during a session and checks the file after its end.
+  fuzz-soloslots`). The first write since the session's start keeps the file as it was as `eeprom-solo.bin.bak`.
+  A LEVEL SELECT or CHEATS session now writes back only the bits it gained since its start (`single_write_back` in
+  `src/client/netplay.c`). Before, it wrote back everything it started with, and an edit of its own file would have
+  been undone. Step 9b of tests/rom/solosave.py (`make solosave`) takes a level away during a session and checks the
+  file after its end. The save editor writes the file directly, with no cheat op: the file is solo's, not the
+  session's game.
 - **The end of a session.** `game_end` puts the random number rule back to Normal. Solo and STUDIO use the same
   game data next.
 - **Tests.** `make practice` (`tests/rom/practice.c`) adds the random number tools with a load, a reset and a warp,

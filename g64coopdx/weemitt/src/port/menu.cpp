@@ -2681,10 +2681,13 @@ static struct {
     int file;           /* 0 to 5; -1 before the first look */
     unsigned levels, garibs;
     int writable;
-} saveEdit = {-1, 0, 0, 0};
+    netplay_save_file files[NETPLAY_SAVE_FILES];
+} saveEdit = {-1, 0, 0, 0, {}};
 
+/* Reads the file from the disk: on the window's first look, a file's pick and after Save. */
 static void save_edit_load(int file) {
     unsigned levels, garibs;
+    netplay_save_files(saveEdit.files);
     saveEdit.file = file;
     saveEdit.writable = netplay_save_bits(file, &levels, &garibs);
     saveEdit.levels = levels;
@@ -2692,10 +2695,10 @@ static void save_edit_load(int file) {
 }
 
 static void save_file_window() {
-    static const char *const worlds[] = {"Atlantis", "Carnival", "Pirates", "Prehistoric", "Fortress", "Space"};
+    static const char *const worlds[] = {"Atlantis", "Carnival", "Pirates", "Prehistoric", "Fortress of Fear",
+                                                "Out of This World"};
     static const char *const parts[] = {"1", "2", "3", "Boss", "Bonus"};
-    netplay_save_file files[NETPLAY_SAVE_FILES];
-    netplay_save_files(files);
+    const netplay_save_file *files = saveEdit.files;
     if (saveEdit.file < 0) {
         save_edit_load(0);
     }

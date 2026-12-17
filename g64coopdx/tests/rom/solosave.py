@@ -33,9 +33,9 @@ after the boot, and B on the file select goes back to the game's title menu. --b
 
 On Linux the save is the program's own file, eeprom-solo.bin in its folder (XDG_DATA_HOME points at a scratch
 folder). Under Wine the test names the file with --save. The program's folder is then the Wine prefix's own
-(AppData/Roaming/g64coopdx/Glover, and weemitt's beside it): the test keeps its settings.ini and solo-last.txt there
-during the run, and puts back what was there before. The runs make their save files in a scratch folder, which
-the test deletes at the end. Save files are never committed.
+(AppData/Roaming/g64coopdx/Glover, and weemitt's beside it): the test keeps its settings.ini, solo-last.txt and
+practice-times.txt there during the run, puts back what was there before, and removes the practice ghosts it made.
+The runs make their save files in a scratch folder, which the test deletes at the end. Save files are never committed.
 """
 import argparse
 import os
@@ -349,8 +349,10 @@ def main():
     # The files that the runs write in the program's folders. Under Wine they are the prefix's: what was there before
     # comes back at the end.
     kept = {}
+    # The practice sessions of LEVEL SELECT and CHEATS write best times and ghosts there too.
+    ghosts = set(n for n in os.listdir(r.pref) if n.startswith("practice-ghost-")) if os.path.isdir(r.pref) else set()
     for path in (os.path.join(r.pref, "settings.ini"), os.path.join(r.pref, "solo-last.txt"),
-                 os.path.join(r.weemitt, "settings.ini")):
+                 os.path.join(r.pref, "practice-times.txt"), os.path.join(r.weemitt, "settings.ini")):
         if os.path.exists(path):
             with open(path, "rb") as f:
                 kept[path] = f.read()
@@ -629,6 +631,10 @@ def main():
         r.settings(None)
         print("solosave: all checks passed")
     finally:
+        if os.path.isdir(r.pref):
+            for n in os.listdir(r.pref):
+                if n.startswith("practice-ghost-") and n not in ghosts:
+                    os.remove(os.path.join(r.pref, n))
         for path, data in kept.items():
             if data is None:
                 if os.path.exists(path):

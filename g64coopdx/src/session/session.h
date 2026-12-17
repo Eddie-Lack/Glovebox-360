@@ -76,8 +76,9 @@
 
 #include "../net/udp.h"
 
-/* 26: the room message, and the cheat notices of the online game (src/client/cheats.h). */
-#define G64_PROTOCOL 26
+/* 27: practice's random number rule in the move, and cheat op 11 (src/client/imsg.h, cheats.h). 26 added the room
+   message and the cheat notices of the online game. */
+#define G64_PROTOCOL 27
 /* The game's levels (0 to 47), for the list of players. */
 #define G64_SESSION_LEVELS 48
 #define G64_DEFAULT_PORT 27064

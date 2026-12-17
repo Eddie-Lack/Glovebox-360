@@ -139,7 +139,7 @@ The console's own slow frames aren't counted
 Your best run of a level is saved with its time. In your next tries, its glove shows as a see-through glove
 
 - It goes where your glove went, frame for frame
-- It stays at its end for two seconds
+- It stays at its end for 40 frames
 - It shows only on your screen. The game doesn't see it
 - `Ghost` in the Esc menu shows or hides it
 
@@ -182,7 +182,7 @@ Changes solo's save file: which levels are done, and where you have all the gari
 
 CHOSIS and an empty file can't be changed: their boxes are gray
 
-The file as it was before is kept as `eeprom-solo.bin.bak`, next to the save file
+The file as it was before the game's first save is kept as `eeprom-solo.bin.bak`, next to the save file
 
 ### The game you're playing keeps what it gains!
 
@@ -199,7 +199,7 @@ Two drills for tricks with the ball. They only watch: they change nothing in the
 | L mash | L again and again while Glover holds the ball or stands on it. He switches between the two, and the ball rolls faster than when he walks on it |
 | MBZ-L | While Glover holds or bounces the ball: B (the slap's windup), cancelled with Z, then L on the next frame. The ball's speed goes from 7 to about 10.3 |
 
-A frame here is one frame of the game, 60 a second
+A frame here is one frame of the game, as the console runs it: 20 to 30 a second
 
 ### L MASH
 

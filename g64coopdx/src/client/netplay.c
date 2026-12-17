@@ -1539,7 +1539,7 @@ int netplay_save_put(int slot, unsigned levels, unsigned garibs) {
     G64SoloCartId(cart);
     if (!g64_slots_set(data, cart, slot, levels, garibs))
         return 0;
-    port_solo_save_backup();
+    /* The first write since the session's start keeps the file as it was (port_solo_save_backup). */
     port_solo_save_write(data);
     plog_printf("practice: save file %d: levels %08x, all garibs %08x", slot + 1, levels, garibs);
     return 1;
@@ -2836,7 +2836,7 @@ static void practice_view(void) {
     if (ghostOn && ghost && ghost->count > 0 && ghost->level == G64Level() && framesRun >= 0) {
         int k = framesRun < ghost->count ? framesRun : ghost->count - 1;
         memcpy(ghostPos, ghost->pos[k], sizeof ghostPos);
-        /* The ghost waits at its end for two seconds. */
+        /* The ghost waits at its end for 40 frames. */
         ghostShows = framesRun < ghost->count + 40;
         if (getenv("G64_TEST_PRACTICE_LOG") && ghostShows && framesRun % 100 == 0)
             plog_printf("practice: the ghost shows at frame %d", framesRun);
