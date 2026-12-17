@@ -107,6 +107,7 @@ const char *G64HideBoardLine(int line);
 void G64HideView(int player);
 void G64HideBoardView(const char *const *lines, int count);
 void G64NonStopView(const char *const *names);
+int G64NonStopDoorView(const char *const *levelNames, int count);
 void G64ArenaSetHud(int style);
 void G64HudName(const char *name);
 int G64HoopsEvent(int *player, int *team, int *value, int *frame);
@@ -5389,6 +5390,14 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         for (p = 0; p < 16; p++)
             names[p] = p < G64_SESSION_MAX_PLAYERS ? netplay_display_name(p) : "";
         G64NonStopView(names);
+    }
+    /* Non-stop's doors in the super-wayroom: each near door's level name over it, on this machine only. */
+    if (pack.nonstop && !pauseOpen) {
+        const char *levels[G64_PACK_LEVELS];
+        int l;
+        for (l = 0; l < G64_PACK_LEVELS; l++)
+            levels[l] = g64_level_name(l);
+        G64NonStopDoorView(levels, G64_PACK_LEVELS);
     }
     /* This program's own text goes into the picture in the game's style: the chat's newest lines, each for a few
        seconds, the script's line, and the pause menu over them. */

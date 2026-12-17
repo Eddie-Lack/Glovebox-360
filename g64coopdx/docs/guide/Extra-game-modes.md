@@ -152,6 +152,8 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - Enemies, garibs, pick-ups, exits and other players' balls pass through you. You have no shadow and make no sound
 - Walk with the stick or the D-pad. Walls stop you, and you go up and down steps and slopes
 - You never fall. A pit's edge stops you. Over a deeper drop you sink slowly to the ground
+- In water you sink and walk on the bottom, as a glove does. A seeker can still reach you there
+- As an object you work no switch, pad, zone or camera zone of the level
 - A raises your object, B lowers it. It goes up to about one and a half double jumps, and stops under a ceiling
 - Hold Z to turn your object with the stick and the C buttons
 - R picks the next object
@@ -163,7 +165,7 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - The seeker finds you by touching your object
 - A found hider looks like a glove again, and plays again from the ground under them. Over a pit or water, from the last dry ground they stood on
 - The ball comes back beside the glove
-- At a level's start you can be hurt until your glove is out of the start gate
+- You're safe from the level's start. Until your glove is out of the start gate it still looks like a glove, but nothing hurts it
 - Every level has 5 basic props: a sign post, a star pad, a target pad, a round pad and a small striped box. A level adds its garib and its platforms of about a glove's size, up to 24 in all
 
 ## Tag
@@ -479,6 +481,10 @@ The whole game in one run, against the clock
 - Use a cheat, even before the start, and `CHEATS` shows after your time. Checkpoint counts too. Level select doesn't
 - A level's end takes you straight to the next level's start. No loading screen, no wait. The music crossfades
 - Online, a short white flash fades in and out over the jump
+- Each door shows its level's name over it when you're near
+- No lives: you never run out. Where your lives would be, the screen shows your deaths in the run
+- Deaths count from the run's start. They don't mark your time
+- At the end the board lists everyone's deaths, fewest first
 
 | `AFTER A BOSS` | Where a boss's end takes you |
 | --- | --- |
@@ -508,7 +514,7 @@ With `EACH PLAYER FINISHES` at `1` it's a race: everyone has to finish every lev
 - Everyone's time counts from the same start: the first glove into Atlantis 1
 - Your time stops when your last crystal starts. Then you leave for the ending's credits, on your own, after about 8
   seconds
-- Where a finished player is, the board lists the finishes under `FINISHED`, fastest first, with their times
+- Where a finished player is, the board lists the finishes under `FINISHED`, fastest first, with their times and deaths
 - The medals still go to the most level wins. They show after each finish, to the players at the fountain and in the
   credits
 - Join late and you start in Atlantis's part of the super-wayroom. Your time counts from the run's start too

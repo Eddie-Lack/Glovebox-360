@@ -315,7 +315,8 @@ static int run_until(const char *name, double value, int limit) {
 
 /* The test's lines: the defaults kept, the times shortened, the state copied out every frame. In the hiding time
    the seeker's and the first hider's gloves are measured at its frames 40 and 3 before its end. In each round but the
-   second, the seek moves a hider onto a seeker every 20 frames. */
+   second, the seek moves a hider onto a seeker every 20 frames. In the second nobody is found: a seeker who walks into
+   a hider by chance doesn't find them. */
 static const char hideExtra[] =
     "\ntestHideDefault, testSeekDefault, testEndDefault = hide_frames(), seek_frames(), END_FRAMES\n"
     "hide_frames = function() return 100 end\n"
@@ -327,6 +328,8 @@ static const char hideExtra[] =
     "local function testDist(a, b) local dx, dy, dz = a[1] - b[1], a[2] - b[2], a[3] - b[3]; return math.sqrt(dx * dx + dy * dy + dz * dz) end\n"
     "local testFrame = on_frame\n"
     "local testPhaseWas = 'wait'\n"
+    "local testFind = find\n"
+    "find = function(h, s) if round ~= 2 then testFind(h, s) end end\n"
     "function on_frame()\n"
     "  testFrame()\n"
     "  local f, t = game.frame(), game.frame() - phaseFrom\n"
@@ -869,19 +872,24 @@ static void props_everywhere(Engine *e, const void *boot) {
 
 /* ---- A prop's glove out of play */
 
-/* The test's lines for Prop Hunt with two players: a long hiding time, then in the first round, once the gloves are out
-   of the level's start gate, the first hider is held still over a pit of Atlantis 1 (where a free glove falls out of
-   the level), hurt and killed by the script, put under the water's surface, and held where an enemy walks. Its health,
-   its deaths and its height are copied out. Then it looks like a glove for 90 frames, in which the test puts it in the
-   look-around mode, and becomes a prop again. In the seek it's put onto the seeker, who finds it; the frames after the
-   find are measured. */
+/* The test's lines for Prop Hunt with two players: a long hiding time, then in the first round the first hider is hurt
+   and killed by the script in the level's opening, before its glove is out of the start gate. Once the gloves are out,
+   it is held still over a pit of Atlantis 1 (where a free glove falls out of the level), hurt and killed by the
+   script, put under the water's surface, put in a zone that a puzzle of the level tests (ZONE), and held where an
+   enemy walks. Its health, its deaths and its height are copied out. Then it looks like a glove for 90 frames, in
+   which the test puts it in the look-around mode, and becomes a prop again. In the seek it's put onto the seeker, who
+   finds it; the frames after the find are measured, and the glove is put in the zone again. */
+/* The middle of the box that Atlantis 1's only puzzle zone on the glove's place tests (G64PuzzleTestZone). */
+#define ZONE "-3, 99, -205"
+
 static const char ghostExtra[] =
     "\nhide_frames = function() return 900 end\n"
     "seek_frames = function() return 600 end\n"
     "END_FRAMES = 200\n"
     "testStage, testH, testHurt, testDied, testKilled, testPitFall, testPitGround, testWaterLow = 0, -1, 0, 0, 0, 0, -1, 1e9\n"
     "testFound, testAfterMoved, testAfterDied, testAfterGround = -1, 0, 0, 0\n"
-    "local h0, pitY, afterAt\n"
+    "testEarly, testEarlyHurt, testEarlyKilled, testZone, testWaterGround = 0, 0, 0, 0, 1e9\n"
+    "local h0, pitY, afterAt, e0\n"
     "local testFrame = on_frame\n"
     "function on_frame()\n"
     "  testFrame()\n"
@@ -891,6 +899,10 @@ static const char ghostExtra[] =
     "    if testH < 0 then for p = 0, 15 do if here[p] and role[p] == 'hider' then testH = p break end end end\n"
     "    local h = testH\n"
     "    if h < 0 then return end\n"
+    "    if t == 2 then e0 = game.health(h) end\n"
+    "    if t == 20 then testEarly = 1 game.hurt(h) end\n"
+    "    if t == 22 and game.kill(h) then testEarlyKilled = testEarlyKilled + 1 end\n"
+    "    if e0 and t > 2 and t < 70 and game.health(h) ~= e0 then testEarlyHurt = testEarlyHurt + 1 end\n"
     "    if t == 70 then h0 = game.health(h) end\n"
     "    if h0 and t > 70 and t < 700 then\n"
     "      if game.health(h) ~= h0 then testHurt = testHurt + 1 end\n"
@@ -902,7 +914,9 @@ static const char ghostExtra[] =
     "    if t == 100 then game.hurt(h) end\n"
     "    if t == 110 and game.kill(h) then testKilled = testKilled + 1 end\n"
     "    if t == 180 then game.freeze(h, false) game.place(h, 65, -40, 350) testStage = 2 end\n"
-    "    if t > 182 and t < 330 then local x, y, z = game.pos(h) testWaterLow = math.min(testWaterLow, y) end\n"
+    "    if t > 182 and t < 260 then local x, y, z = game.pos(h) if y < testWaterLow then testWaterLow, testWaterGround = y, game.ground(x, y + 5, z) or 1e9 end end\n"
+    "    if t == 260 then game.place(h, " ZONE ") testZone = 1 end\n"
+    "    if t == 300 then testZone = 0 end\n"
     "    if t >= 330 and t < 700 and t % 10 == 0 then game.place(h, 40, 60, -130) testStage = 3 end\n"
     "    if t == 700 then testStage = 4 end\n"
     "    if t == 710 then game.disguise(h) testStage = 5 end\n"
@@ -918,9 +932,17 @@ static const char ghostExtra[] =
     "    if game.on_ground(testH) then testAfterGround = testAfterGround + 1 end\n"
     "    if d == 120 then local x, y, z = game.pos(testH) local dx, dz = x - afterAt[1], z - afterAt[3] testAfterMoved = math.sqrt(dx * dx + dz * dz) end\n"
     "  end\n"
+    "  if testFound >= 0 then\n"
+    "    local d = game.frame() - testFound\n"
+    "    if d == 125 then game.place(testH, " ZONE ") testZone = 2 end\n"
+    "    if d == 160 then testZone = 0 end\n"
+    "  end\n"
     "end\n";
 
 int G64HideTestGhost(int player);
+int G64PuzzleTestZone(int k, float *x, float *y, float *z);
+int G64PuzzleTestHeld(int player);
+int G64HideSafe(int player);
 
 /* With flip, the seed is one more: the other player seeks, and the hider is the player in the game's variables. */
 static const char ghostFlip[] = "local testSeed = game.seed\ngame.seed = function() return testSeed() + 1 end\n";
@@ -931,16 +953,41 @@ static void ghosts(Engine *e, const void *boot, int flip) {
     const uint8_t *rom = engine_rom(e, &romSize);
     char text[400];
     int h, stage, n, frames = 0, wrong = 0, unseen = 0, bits = 0, after = -1, inGlobals = 0, looked = 0, back = -1, again = -1;
+    int earlyBits = -1, earlySafe = -1, zoneGhost = -1, zoneGlove = -1, zoneFrames = 0;
     float enemyNear = 1e9f;
     settlePresses = aPresses = bHeld = 0;
     snprintf(extra, sizeof extra, "%s%s", ghostExtra, flip ? ghostFlip : "");
     if (!start(e, boot, PLAYERS, 3u, "packs-extra/prop-hunt/script.lua", extra))
         return;
-    if (!run_until("testStage", 1, 1500)) {
+    /* In the level's opening the hider's glove is not a ghost yet, and is safe already. */
+    for (n = 0; n < 1500 && global(0, "testStage") != 1; n++) {
+        run(1);
+        if (earlyBits < 0 && global(0, "testEarly") == 1) {
+            earlyBits = G64HideTestGhost((int)global(0, "testH")) & 1;
+            earlySafe = G64HideSafe((int)global(0, "testH"));
+        }
+    }
+    if (global(0, "testStage") != 1) {
         check(0, "a prop's glove: the hiding time starts");
         stop(e, rom, romSize);
         return;
     }
+    {
+        float zx = 0, zy = 0, zz = 0;
+        int k = 0;
+        in_game(0);
+        while (G64PuzzleTestZone(k, &zx, &zy, &zz))
+            k++;
+        G64PuzzleTestZone(0, &zx, &zy, &zz);
+        snprintf(text, sizeof text, "Atlantis 1 has %d zone on the glove's place, at %.0f %.0f %.0f", k, zx, zy, zz);
+        check(k == 1 && (int)lroundf(zx) == -3 && (int)lroundf(zy) == 99 && (int)lroundf(zz) == -205, text);
+    }
+    snprintf(text, sizeof text,
+             "a prop's glove in the level's opening (a ghost: %d) is safe (%d); hurt and killed by the script: %.0f "
+             "frames with other health, %.0f deaths",
+             earlyBits, earlySafe, global(0, "testEarlyHurt"), global(0, "testEarlyKilled"));
+    check(earlyBits == 0 && earlySafe == 1 && global(0, "testEarlyHurt") == 0 && global(0, "testEarlyKilled") == 0,
+          text);
     h = (int)global(0, "testH");
     /* While it's a prop: a ghost, without its shadow and its collisions, its ball parked, and drawn as its prop. In the
        enemy's part, the nearest the enemy that walks there came to it. */
@@ -953,6 +1000,11 @@ static void ghosts(Engine *e, const void *boot, int flip) {
         stage = (int)G64LuaGlobal("testStage");
         if (stage >= 4)
             break;
+        if (G64LuaGlobal("testZone") == 1 && ++zoneFrames > 2) {
+            int held = G64PuzzleTestHeld(h);
+            if (held > zoneGhost)
+                zoneGhost = held;
+        }
         frames++;
         bits = G64HideTestGhost(h);
         inGlobals = (bits & 32) != 0;
@@ -972,10 +1024,11 @@ static void ghosts(Engine *e, const void *boot, int flip) {
              frames, wrong, bits, unseen);
     check(frames > 550 && wrong == 0 && unseen == 0, text);
     snprintf(text, sizeof text,
-             "a prop's glove over a pit (ground under it %.0f) falls %.2f; under water it stays at %.1f or above (the "
-             "surface at -20)",
-             global(0, "testPitGround"), global(0, "testPitFall"), global(0, "testWaterLow"));
-    check(global(0, "testPitGround") == 0 && global(0, "testPitFall") < 0.01 && global(0, "testWaterLow") >= -20.0,
+             "a prop's glove over a pit (ground under it %.0f) falls %.2f; in water it stands at %.1f on the ground "
+             "at %.1f, below the surface at -20, as a glove does",
+             global(0, "testPitGround"), global(0, "testPitFall"), global(0, "testWaterLow"), global(0, "testWaterGround"));
+    check(global(0, "testPitGround") == 0 && global(0, "testPitFall") < 0.01 && global(0, "testWaterGround") < -20.0 &&
+              global(0, "testWaterLow") < global(0, "testWaterGround") + 20.0,
           text);
     snprintf(text, sizeof text,
              "a prop's glove with an enemy %.1f away, hurt and killed by the script: %.0f frames with other health, %.0f "
@@ -1016,6 +1069,24 @@ static void ghosts(Engine *e, const void *boot, int flip) {
         if (global(0, "testFound") >= 0 && global(0, "testAfterMoved") > 0)
             after = n;
     }
+    /* The glove, a glove again, in the zone where it was a ghost. */
+    zoneFrames = 0;
+    for (n = 0; n < 80; n++) {
+        run(1);
+        if (in_game(0) && G64LuaGlobal("testZone") == 2) {
+            int held = G64PuzzleTestHeld(h);
+            zoneFrames++;
+            if (held > zoneGlove)
+                zoneGlove = held;
+        } else if (zoneFrames > 0) {
+            break;
+        }
+    }
+    snprintf(text, sizeof text,
+             "a puzzle's zone: the prop's glove in it meets %d of the level's conditions on the glove's place, a glove "
+             "at the same place %d",
+             zoneGhost, zoneGlove);
+    check(zoneGhost == 0 && zoneGlove > 0, text);
     in_game(0);
     bits = G64HideTestGhost(h) & ~32;
     snprintf(text, sizeof text,

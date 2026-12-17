@@ -60,7 +60,7 @@ Take every purple garib: the clones go away, and the exit opens
 - You have three clones. They follow your path 4, 7 and 10 seconds behind. Keep moving
 - They start once you've moved a few steps from the start or your checkpoint
 - Your clones only touch you. Other players' clones pass through you
-- The screen shows how far your nearest clone is, such as `Clone 3 m`, four times a second when it's nearer than 10 m
+- The screen shows how far your nearest clone is, such as `Clone 3 m`, on the row under your `Lives`. Four times a second when it's nearer than 10 m
 - After a death your clones go away, and start again once you move on
 - Up to 6 of the level's garibs turn purple, never more than a quarter of them. The same for everyone
 - Anyone can take a purple garib. When all are taken, every clone goes away and the exit opens

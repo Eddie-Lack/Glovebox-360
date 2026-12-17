@@ -434,6 +434,14 @@ s32 G64HideGlobalsGhost(void) {
     return ghost != 0 && G64HideGhost(G64GlobalsPlayer());
 }
 
+s32 G64HideSafe(s32 player) {
+    return used && player_ok(player) && (disguise[player] != 0 || ((ghost >> player) & 1));
+}
+
+s32 G64HideGlobalsSafe(void) {
+    return used && G64HideSafe(G64GlobalsPlayer());
+}
+
 /* The water whose surface lies over a place, or NULL. */
 static Water *water_over(f32 x, f32 z) {
     Water *w;
@@ -444,18 +452,15 @@ static Water *water_over(f32 x, f32 z) {
     return NULL;
 }
 
-/* The height a ghost stands on under a place, from a step above it: the ground, or a water's surface over it. 1 and
-   the height, or 0 when there's neither within GHOST_GLIDE_MAX. *dry is 1 for ground that no water covers. */
+/* The height of the ground a ghost stands on under a place, from a step above it. 1 and the height, or 0 when there's
+   no ground within GHOST_GLIDE_MAX. Water doesn't hold a ghost up: a glove sinks in water and walks on the bottom,
+   where a seeker's glove reaches it too (water.c, hand.c), and so does a ghost. *dry is 1 for ground that no water
+   covers. */
 static s32 ghost_floor(f32 x, f32 y, f32 z, f32 *out, s32 *dry) {
     f32 gy = 0.0f;
     s32 have = G64HunterGround(x, y, z, &gy) && gy >= y - GHOST_GLIDE_MAX;
     Water *w = water_over(x, z);
-    *dry = have;
-    if (w != NULL && w->height <= y + GHOST_STEP_UP && (!have || w->height > gy)) {
-        gy = w->height;
-        have = 1;
-        *dry = 0;
-    }
+    *dry = have && (w == NULL || w->height <= gy);
     *out = gy;
     return have;
 }

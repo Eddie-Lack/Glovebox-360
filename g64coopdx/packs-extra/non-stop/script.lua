@@ -14,12 +14,16 @@
 -- With the option EACH PLAYER FINISHES, an exit moves only its own player, and each player has a finish of their
 -- own: the frame their last crystal starts at the fountain. The host keeps player p's in value 32 + p, plus 1. The
 -- time of a finish counts from the same start, Atlantis 1's. Value 1 isn't used then.
+-- Non-stop has no lives. The host counts each player's deaths from the run's start in values 10 to 13: a byte for
+-- each player, player p in value 10 + p // 4. The game shows them where it shows the lives, and the boards at the
+-- run's end show them.
 --
 -- The packs Non-stop and Non-stop (Next World) have this same script.
 local ATLANTIS1 = 10
 local CHEATS = 15
 local WINS, WORLD_END = 2, 8
 local FINISH = 32
+local DEATHS = 10
 -- Frames the level wins show after a world's end.
 local BOARD_TIME = 200
 local asked, stopAsked = false, false
@@ -52,6 +56,10 @@ local function wins_of(p)
   return (game.session(WINS + p // 4) >> (8 * (p % 4))) & 0xFF
 end
 
+local function deaths_of(p)
+  return (game.session(DEATHS + p // 4) >> (8 * (p % 4))) & 0xFF
+end
+
 -- With EACH PLAYER FINISHES: player p's finish on the session's clock, plus 1, or nil. The host's value comes a few
 -- frames after the finish; this level's own stop and its player fill the gap.
 local function finish_of(p, stop, who)
@@ -74,8 +82,8 @@ local function clear_board()
   end
 end
 
--- With EACH PLAYER FINISHES, while a player in this level has finished: the finishes on lines 2 to 8, first first.
--- Gives false when it shows nothing.
+-- With EACH PLAYER FINISHES, while a player in this level has finished: the finishes on lines 2 to 8, first first,
+-- each with the player's deaths. Gives false when it shows nothing.
 local function finishes(start, stop, who)
   local list, here = {}, false
   for p = 0, 15 do
@@ -98,7 +106,8 @@ local function finishes(start, stop, who)
   game.board(2, "FINISHED")
   for k = 1, 6 do
     local p = list[k]
-    game.board(k + 2, p and string.format("%d  {%d}  %s", k, p, time_text(finish_of(p, stop, who) - start)) or "")
+    game.board(k + 2, p and string.format("%d  {%d}  %s  %d DEATHS", k, p, time_text(finish_of(p, stop, who) - start),
+      deaths_of(p)) or "")
   end
   boardShown = true
   return true
@@ -134,6 +143,33 @@ local function board()
   return true
 end
 
+-- After the run's stop, without EACH PLAYER FINISHES: each player's deaths on lines 2 to 8, fewest first. Gives
+-- false when it shows nothing.
+local function deaths_board()
+  local list = {}
+  for p = 0, 15 do
+    if game.has_player(p) then
+      list[#list + 1] = p
+    end
+  end
+  if #list == 0 then
+    return false
+  end
+  table.sort(list, function(a, b)
+    if deaths_of(a) ~= deaths_of(b) then
+      return deaths_of(a) < deaths_of(b)
+    end
+    return a < b
+  end)
+  game.board(2, "DEATHS")
+  for k = 1, 6 do
+    local p = list[k]
+    game.board(k + 2, p and string.format("{%d}  %d", p, deaths_of(p)) or "")
+  end
+  boardShown = true
+  return true
+end
+
 -- With EACH PLAYER FINISHES, the time on line 1: the clock, or once every player in this level has finished, the
 -- latest of their finishes.
 local function alone_now(stop, who)
@@ -159,7 +195,8 @@ function on_frame()
   local start, stopped = game.session(0), game.session(1)
   local stop, who = game.clock_stop()
   local solo = alone()
-  if not board() and not (solo and finishes(start, stop, who)) then
+  local ended = not solo and start > 0 and (stopped > 0 or stop ~= nil)
+  if not board() and not (solo and finishes(start, stop, who)) and not (ended and deaths_board()) then
     clear_board()
   end
   if start == 0 and not asked and game.level() == ATLANTIS1 then

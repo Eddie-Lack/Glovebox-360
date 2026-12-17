@@ -36,6 +36,8 @@ int G64ClonePosition(int k, float *x, float *y, float *z);
 int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
 const char *G64LuaShown(int player);
+const char *G64LuaGlobalText(const char *name);
+int G64LineRow(const char *text, int k, char *out, int size);
 int G64FirstPerson(void);
 unsigned int G64ModsHash(void);
 
@@ -300,7 +302,7 @@ static const char clonesCount[] =
     "\ntestDeaths0, testKills, testStarts, testCloneSeen, testLocked, testCloneText = 0, 0, 0, 0, 0, 0\n"
     "local testShow = game.show\n"
     "game.show = function(p, t, ...)\n"
-    "  if string.find(t, '   Clone ', 1, true) then testCloneText = testCloneText + 1 end\n"
+    "  if string.find(t, '\\nClone ', 1, true) then testCloneText = testCloneText + 1 testCloneLine = t end\n"
     "  return testShow(p, t, ...)\n"
     "end\n"
     "local testDeath = on_death\n"
@@ -349,9 +351,19 @@ static void clones(Engine *e, const void *boot) {
     check(locked && G64LuaGlobal("testCloneSeen") > 0 && strstr(G64LuaShown(0), "Purple garibs 0/") != NULL, text);
     run(1400);
     in_game(0);
-    snprintf(text, sizeof text, "Clones: the screen showed the nearest clone's distance %.0f times",
-             G64LuaGlobal("testCloneText"));
-    check(G64LuaGlobal("testCloneText") > 0, text);
+    {
+        char row[2][48] = {"", ""};
+        int rows = 0;
+        while (rows < 2 && G64LineRow(G64LuaGlobalText("testCloneLine"), rows, row[rows], (int)sizeof row[rows]))
+            rows++;
+        snprintf(text, sizeof text,
+                 "Clones: the screen showed the nearest clone's distance %.0f times, on the row below the lives: [%s] "
+                 "[%s]",
+                 G64LuaGlobal("testCloneText"), row[0], row[1]);
+        check(G64LuaGlobal("testCloneText") > 0 && rows == 2 && strstr(row[0], "   LIVES ") != NULL &&
+                  strncmp(row[1], "CLONE ", 6) == 0,
+              text);
+    }
     snprintf(text, sizeof text,
              "Clones: players who stand still are killed by their clones: %.0f kills, player 0 died %.0f times, "
              "%.0f new starts of the level; text [%s]",

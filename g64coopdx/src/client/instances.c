@@ -261,6 +261,7 @@ void G64SetBossFree(int level, unsigned rom, unsigned size);
 void G64SetNonStop(int mode);
 void G64SetNonStopClock(unsigned clock);
 int G64NonStopFinished(unsigned *clock);
+int G64PlayerDeaths(int player);
 static unsigned bossFreeRom[G64_NUM_LEVELS], bossFreeSize[G64_NUM_LEVELS];
 
 void g64_instances_boss_free(int level, unsigned rom, unsigned size) {
@@ -405,6 +406,8 @@ typedef struct inst {
     g64_cheat_queue cheat_queue;
     int cheat_rest; /* 1 after a cheat event: the next frame is first for the events of other kinds */
     uint32_t scale_next; /* the map scaler: the first confirmed frame for the instance's next restart event */
+    /* Non-stop: each player's deaths in the instance's reference game that the host has counted. */
+    int deaths_seen[16];
 } inst;
 
 typedef struct {
@@ -550,6 +553,20 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
         if (p >= 0 && p < 16 && ((h->values[G64_NONSTOP_MAY_FINISH_KEY] >> p) & 1) &&
             h->values[G64_NONSTOP_FINISH_KEY + p] == 0)
             h->values[G64_NONSTOP_FINISH_KEY + p] = at + 1;
+        /* Each player's deaths since the run's start (value 0 is set), a byte each, at most 255. The game counts the
+           deaths of each of its players; the reference game's count only grows. */
+        for (p = 0; p < 16; p++) {
+            int n = G64PlayerDeaths(p), more = n - i->deaths_seen[p];
+            if (more <= 0)
+                continue;
+            i->deaths_seen[p] = n;
+            if (h->values[0] != 0) {
+                uint32_t *v = &h->values[G64_NONSTOP_DEATHS_KEY + p / 4];
+                int shift = 8 * (p % 4), now = (int)((*v >> shift) & 0xFF);
+                int sum = now + more > 0xFF ? 0xFF : now + more;
+                *v = (*v & ~(0xFFu << shift)) | ((uint32_t)sum << shift);
+            }
+        }
     }
     {
         /* The extra game modes: a script asked for the session's scale in this frame. The host takes it as a player's

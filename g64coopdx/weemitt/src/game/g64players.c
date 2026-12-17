@@ -2615,9 +2615,16 @@ void G64NoteDeath(void) {
 
 s32 G64HudLives(void) {
     s32 p = g64Member[globals_slot()];
+    /* Non-stop has no lives: the counter shows the player's deaths in the run, also in Single Player. */
+    if (G64NonStop() && p >= 0 && p < G64_MAX_PLAYERS)
+        return G64NonStopDeaths(p);
     if (g64Online && !g64SingleSession && p >= 0 && p < G64_MAX_PLAYERS)
         return deaths[p];
     return player.lives;
+}
+
+s32 G64PlayerDeaths(s32 who) {
+    return who >= 0 && who < G64_MAX_PLAYERS ? deaths[who] : 0;
 }
 
 static G64Restart *restart_of(s32 slot) {
@@ -3174,8 +3181,9 @@ u32 G64TipReaders(const Vec3 *pos) {
 s32 G64TipOpen(u32 players, s32 tag, const Vec3 *pos) {
     s32 p, opened = 0;
     for (p = 0; p < G64_MAX_PLAYERS; p++) {
-        /* A player in the Forge's edit mode reads no tip: they have no button to close it with. */
-        if (!(players & lastPresent & (1u << p)) || tipLine[p] || G64ForgeParked(p))
+        /* A player in the Forge's edit mode reads no tip: they have no button to close it with. Nor does a
+           hide-and-seek prop's glove (g64hide.c). */
+        if (!(players & lastPresent & (1u << p)) || tipLine[p] || G64ForgeParked(p) || G64HideGhost(p))
             continue;
         tipLine[p] = (s16)(TipFirstLine(tag) + 1);
         tipTime[p] = 0;
@@ -3273,9 +3281,39 @@ static char *view_string(char *out, const char *text) {
 }
 
 /* The game draws at most VIEW_WIDTH characters of a text (font.c, font_win_w): a longer one is cut. wrap_text breaks
-   a text into pieces of at most that many, at a space where it can, and returns how many it made (at most max). */
+   a text into pieces of at most that many, at a space where it can, and returns how many it made (at most max). A
+   line break in the text (a script's game.show) starts a new piece. */
 #define VIEW_WIDTH 40
+static s32 wrap_piece(const char *text, char out[][VIEW_WIDTH + 1], s32 max);
 static s32 wrap_text(const char *text, char out[][VIEW_WIDTH + 1], s32 max) {
+    char part[256];
+    s32 rows = 0;
+    while (rows < max) {
+        const char *end = strchr(text, '\n');
+        size_t n = end ? (size_t)(end - text) : strlen(text);
+        if (n >= sizeof part)
+            n = sizeof part - 1;
+        memcpy(part, text, n);
+        part[n] = 0;
+        rows += wrap_piece(part, out + rows, max - rows);
+        if (!end)
+            break;
+        text = end + 1;
+    }
+    return rows;
+}
+
+/* For tests: row k (from 0) of a text as G64LineView draws it, or 0 when it has no row k. */
+s32 G64LineRow(const char *text, s32 k, char *out, s32 size) {
+    char rows[2][VIEW_WIDTH + 1];
+    s32 n = wrap_text(text, rows, 2);
+    if (k < 0 || k >= n || size <= 0)
+        return 0;
+    snprintf(out, (size_t)size, "%s", rows[k]);
+    return 1;
+}
+
+static s32 wrap_piece(const char *text, char out[][VIEW_WIDTH + 1], s32 max) {
     /* The whole text: each piece is short enough for the game's text list, but the text may be longer than 63. */
     char line[256];
     const char *t = view_text(line, (s32)sizeof line, text);
@@ -4576,7 +4614,7 @@ void KillHand(s16 type);
 /* 1 when the player's glove is out of play for a script's kill: parked in the Forge's edit mode, held for a cameo,
    reading a tip, or a hide-and-seek prop's (g64hide.c). Run with the player in the globals. */
 static s32 kill_held(s32 who) {
-    return G64ForgeParked(who) || G64CameoHeld() || G64TipHeld() || G64HideGhost(who);
+    return G64ForgeParked(who) || G64CameoHeld() || G64TipHeld() || G64HideSafe(who);
 }
 
 /* 1 while the player's glove dies or comes back: its death's countdown runs, its health is 0, or its checkpoint's

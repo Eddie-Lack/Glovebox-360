@@ -531,7 +531,7 @@ static int api_show(lua_State *L) {
     lua_Integer frames = luaL_optinteger(L, 3, 60);
     luaL_argcheck(L, frames >= 1 && frames <= SHOW_FRAMES_MAX, 3, "a text shows for 1 to 1200 frames");
     for (i = 0; i < n && i < SHOW_TEXT; i++) {
-        luaShown[p][i] = s[i] >= 32 && s[i] < 127 ? s[i] : '?';
+        luaShown[p][i] = (s[i] >= 32 && s[i] < 127) || s[i] == '\n' ? s[i] : '?';
     }
     luaShown[p][i] = 0;
     luaShownUntil[p] = G64FramesRun() + (int)frames;
@@ -1921,6 +1921,28 @@ double G64LuaGlobal(const char *name) {
     }
     lua_pop(L, 1);
     return v;
+}
+
+/* For tests: the text in the script's global variable of that name, or "" when there's none. As G64LuaGlobal, it asks
+   Lua for no memory. The text is copied: it lasts until the next call. */
+const char *G64LuaGlobalText(const char *name) {
+    static char text[128];
+    lua_State *L = luaState;
+    text[0] = 0;
+    if (L == NULL || !lua_checkstack(L, 4)) {
+        return text;
+    }
+    lua_pushglobaltable(L);
+    lua_pushnil(L);
+    while (lua_next(L, -2) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING && lua_type(L, -1) == LUA_TSTRING &&
+            strcmp(lua_tostring(L, -2), name) == 0) {
+            snprintf(text, sizeof text, "%s", lua_tostring(L, -1));
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    return text;
 }
 
 /* ---- A level pack's script */
