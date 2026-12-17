@@ -95,6 +95,11 @@ In both emulators:
   that should be a denormal (a number below the smallest normal float) becomes 0. The real N64 flushes such
   results to 0 (libultra sets FCSR.FS), so in such places BizHawk, the emulators here and the engine all differ
   from the console.
+- The engine flushes such results too when `G64_FLUSH_DENORMALS=1` is set (`port_fpu_enter` in src/port/frame.c,
+  docs/n64-comparison.md, "Tiny floats"). This was tried in mupen64plus 2.5.9 with `pollinput.c` and `vicount.c`
+  changed to set bit 0x8000 and clear 0x0040. The carnival and space 3 bosses were then equal with the switch on,
+  and differed with it off, at the same reads as above (1363 and 1660). With the stock plugins it is the other way
+  round.
 - The EEPROM starts blank. BizHawk's core fills it with zeros and mupen64plus 2.5.9 with 0xFF. The events script
   names the value (`#eeprom-fill`), and the engine starts with the same.
 

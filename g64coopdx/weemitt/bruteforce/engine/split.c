@@ -16,10 +16,15 @@ void port_input_update(unsigned short buttons);
 extern unsigned short port_buttons;
 extern signed char port_stick_x, port_stick_y;
 extern unsigned char desiredFrameRate, newDesiredFrameRate, currentTask;
+/* The flush mode of the game's code, as port_game_update sets it (frame.c). */
+unsigned int port_fpu_enter(void);
+void port_fpu_leave(unsigned int saved);
 
 void engine_count_logic(Engine *e);
 
 void engine_read(Engine *e, const EngineInput *in) {
+    unsigned int csr = port_fpu_enter();
+
     (void)e;
     port_buttons = in->buttons;
     port_stick_x = in->x;
@@ -30,19 +35,26 @@ void engine_read(Engine *e, const EngineInput *in) {
     desiredFrameRate = newDesiredFrameRate ? newDesiredFrameRate : desiredFrameRate;
     ControllerStep();
     DeltaEndUpdate();
+    port_fpu_leave(csr);
 }
 
 void engine_draw(Engine *e) {
+    unsigned int csr = port_fpu_enter();
+
     (void)e;
     DeltaBeginUpdate(1.0f);
     currentTask = 1;
     GraphicsStep();
     DeltaEndUpdate();
+    port_fpu_leave(csr);
 }
 
 void engine_logic(Engine *e) {
+    unsigned int csr = port_fpu_enter();
+
     DeltaBeginUpdate(1.0f);
     GameStep();
     DeltaEndUpdate();
+    port_fpu_leave(csr);
     engine_count_logic(e);
 }
