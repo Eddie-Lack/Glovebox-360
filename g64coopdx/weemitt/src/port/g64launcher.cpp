@@ -745,13 +745,14 @@ static void step_shade(unsigned *c, int d) {
 
 /* The page that the start screen shows. The first page leads to SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS and
    MODS. MULTIPLAYER leads to HOST GAME and JOIN GAME, SETTINGS to PLAYER, CAMERA and ONLINE, LEVEL EDITOR to EDIT
-   LEVEL, EDIT PACK and MY LEVELS. SINGLEPLAYER's LEVEL SELECT and CHEATS lead to SAVE FILE and then to the levels,
-   LOAD PACK to the packs, OPTIONS to solo's own settings in two pages, GAME and CHEATS. MODS leads to each pack's own page. PLAY on a pack's page and a pack on LOAD PACK lead to
+   LEVEL, EDIT PACK and MY LEVELS. SINGLEPLAYER leads to PRACTICE, ARCHIPELAGO and OPTIONS. PRACTICE's LEVEL SELECT
+   and CHEATS lead to SAVE FILE and then to the levels, LOAD PACK to the packs. OPTIONS leads to solo's own settings in
+   two pages, GAME and CHEATS. MODS leads to each pack's own page. PLAY on a pack's page and a pack on LOAD PACK lead to
    the pack's levels when the pack is a script alone. */
 enum {
     PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_WAIT, PAGE_SINGLE, PAGE_MULTI, PAGE_EDITOR, PAGE_SETTINGS, PAGE_MODS,
     PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE, PAGE_LEVELS, PAGE_PACKS, PAGE_SAVES, PAGE_FILES, PAGE_PLAY, PAGE_LOAD,
-    PAGE_MOD, PAGE_PACK_LEVELS, PAGE_AP, PAGE_SOLO_OPTIONS, PAGE_SOLO_GAME, PAGE_SOLO_CHEATS,
+    PAGE_MOD, PAGE_PACK_LEVELS, PAGE_AP, PAGE_SOLO_OPTIONS, PAGE_SOLO_GAME, PAGE_SOLO_CHEATS, PAGE_PRACTICE,
 };
 /* What a row does. */
 enum {
@@ -777,6 +778,8 @@ enum {
     R_OPTIONS_PAGE,
     /* OPTIONS leads to its two pages: GAME (how solo plays) and CHEATS (the cheats held on). */
     R_SOLO_GAME_PAGE, R_SOLO_CHEATS_PAGE,
+    /* SINGLEPLAYER's PRACTICE: the one-player sessions with practice's tools (docs/console-faithful.md, milestone 8). */
+    R_PRACTICE_PAGE,
     /* Solo's console options (docs/console-faithful.md, milestone 2). Each one's console value comes first. */
     R_CONSOLE_SHORT_TAPS, R_CONSOLE_STICK, R_CONSOLE_BLEND, R_CONSOLE_SOUND, R_CONSOLE_PICTURE,
 };
@@ -1325,6 +1328,7 @@ static int parent_of(int page, int *what) {
         case PAGE_CAMERA: *what = R_CAMERA_PAGE; return PAGE_SETTINGS;
         case PAGE_ONLINE: *what = R_ONLINE_PAGE; return PAGE_SETTINGS;
         case PAGE_SINGLE: *what = R_SINGLE_PAGE; return PAGE_MAIN;
+        case PAGE_PRACTICE: *what = R_PRACTICE_PAGE; return PAGE_SINGLE;
         case PAGE_MULTI: *what = R_MULTI_PAGE; return PAGE_MAIN;
         case PAGE_EDITOR: *what = R_EDITOR_PAGE; return PAGE_MAIN;
         case PAGE_SETTINGS: *what = R_SETTINGS_PAGE; return PAGE_MAIN;
@@ -1333,9 +1337,9 @@ static int parent_of(int page, int *what) {
         case PAGE_LEVELS: *what = R_LEVELS_PAGE; return PAGE_EDITOR;
         case PAGE_PACKS: *what = R_PACKS_PAGE; return PAGE_EDITOR;
         case PAGE_SAVES: *what = R_SAVES_PAGE; return PAGE_EDITOR;
-        case PAGE_FILES: *what = singleTool == NETPLAY_SINGLE_CHEATS ? R_CHEATS : R_LEVEL_SELECT; return PAGE_SINGLE;
+        case PAGE_FILES: *what = singleTool == NETPLAY_SINGLE_CHEATS ? R_CHEATS : R_LEVEL_SELECT; return PAGE_PRACTICE;
         case PAGE_PLAY: *what = R_FILE; return PAGE_FILES;
-        case PAGE_LOAD: *what = R_LOAD_PAGE; return PAGE_SINGLE;
+        case PAGE_LOAD: *what = R_LOAD_PAGE; return PAGE_PRACTICE;
         case PAGE_AP: *what = R_AP_PAGE; return PAGE_SINGLE;
         case PAGE_SOLO_OPTIONS: *what = R_OPTIONS_PAGE; return PAGE_SINGLE;
         case PAGE_SOLO_GAME: *what = R_SOLO_GAME_PAGE; return PAGE_SOLO_OPTIONS;
@@ -1349,6 +1353,7 @@ static int parent_of(int page, int *what) {
 static int backdrop_of(int page) {
     switch (page) {
         case PAGE_SINGLE:
+        case PAGE_PRACTICE:
         case PAGE_AP:
         case PAGE_SOLO_OPTIONS:
         case PAGE_SOLO_GAME:
@@ -1825,21 +1830,29 @@ static int build_once(launcher *L, int adjust) {
             break;
         case PAGE_SINGLE: {
             /* CONTINUE: solo goes on at once with the file it played last. NEW GAME: solo's file select with its
-               NEW GAME pressed, where the player picks the file and types the name. Both are the game as it is.
-               LEVEL SELECT and CHEATS play a save file alone with the online game's rules, LOAD PACK a pack. */
+               NEW GAME pressed, where the player picks the file and types the name. Both are the game as it is,
+               without practice's tools. PRACTICE holds the one-player sessions, which have them. The first page
+               keeps its six bars: PRACTICE is here. */
             int last = solo_last();
             G64TitlePage("SINGLEPLAYER");
             add_row(R_CONTINUE, "CONTINUE", last >= 0 && L->files[last].used ? L->files[last].name : "",
                     last >= 0 && L->files[last].used ? G64_TITLE_CUT : G64_TITLE_OFF);
             add_row(R_NEW_GAME, "NEW GAME", "", 0);
-            add_row(R_LEVEL_SELECT, "LEVEL SELECT", "", 0);
-            add_row(R_CHEATS, "CHEATS", "", 0);
-            add_row(R_LOAD_PAGE, "LOAD PACK", "", packCount > 0 ? 0 : G64_TITLE_OFF);
+            add_row(R_PRACTICE_PAGE, "PRACTICE", "", 0);
             add_row(R_AP_PAGE, "ARCHIPELAGO", "", 0);
             add_row(R_OPTIONS_PAGE, "OPTIONS", "", 0);
             player_panels();
             break;
         }
+        case PAGE_PRACTICE:
+            /* LEVEL SELECT and CHEATS play a save file alone with the online game's rules, LOAD PACK a pack. Each
+               has practice's tools: the pause menu's Practice. */
+            G64TitlePage("PRACTICE");
+            add_row(R_LEVEL_SELECT, "LEVEL SELECT", "", 0);
+            add_row(R_CHEATS, "CHEATS", "", 0);
+            add_row(R_LOAD_PAGE, "LOAD PACK", "", packCount > 0 ? 0 : G64_TITLE_OFF);
+            player_panels();
+            break;
         case PAGE_AP: {
             /* Archipelago (docs/archipelago.md): the server, the slot's name and the room's password, then CONNECT.
                The password shows as stars. */
@@ -2296,8 +2309,8 @@ static int build_once(launcher *L, int adjust) {
                                                 "CAMERA",       "ONLINE",       "EDIT LEVEL", "EDIT PACK",
                                                 "MY LEVELS",    "SAVE FILE",    "LEVEL SELECT", "LOAD PACK",
                                                 "PACK",         "PACK LEVELS",  "ARCHIPELAGO",  "OPTIONS",
-                                                "OPTIONS GAME", "OPTIONS CHEATS"};
-        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_SOLO_CHEATS + 1, "a name for every page");
+                                                "OPTIONS GAME", "OPTIONS CHEATS", "PRACTICE"};
+        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_PRACTICE + 1, "a name for every page");
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
@@ -3553,6 +3566,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_OPTIONS_PAGE:
                 case R_SOLO_GAME_PAGE:
                 case R_SOLO_CHEATS_PAGE:
+                case R_PRACTICE_PAGE:
                     L.page = what == R_HOST_PAGE       ? PAGE_HOST
                              : what == R_JOIN_PAGE     ? PAGE_JOIN
                              : what == R_SINGLE_PAGE   ? PAGE_SINGLE
@@ -3568,15 +3582,16 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                              : what == R_OPTIONS_PAGE  ? PAGE_SOLO_OPTIONS
                              : what == R_SOLO_GAME_PAGE ? PAGE_SOLO_GAME
                              : what == R_SOLO_CHEATS_PAGE ? PAGE_SOLO_CHEATS
+                             : what == R_PRACTICE_PAGE ? PAGE_PRACTICE
                                                        : PAGE_ONLINE;
                     L.selected = 0;
                     L.optTop = 0;
                     L.error[0] = 0;
-                    if (L.page == PAGE_SINGLE)
+                    if (L.page == PAGE_SINGLE || L.page == PAGE_PRACTICE)
                         netplay_save_files(L.files);
                     /* The pages with packs read the list again: a pack may have come or gone. */
                     if (L.page == PAGE_MODS || L.page == PAGE_PACKS || L.page == PAGE_SAVES || L.page == PAGE_EDITOR ||
-                        L.page == PAGE_SINGLE)
+                        L.page == PAGE_SINGLE || L.page == PAGE_PRACTICE)
                         refresh_packs();
                     /* MODS opens on the chosen pack. */
                     if (L.page == PAGE_MODS && packChoice >= 0)

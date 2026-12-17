@@ -71,6 +71,8 @@ WALK = [
     (["a"], "OPTIONS GAME"),
     (["b", "down", "a"], "OPTIONS CHEATS"),
     (["b", "b", "up", "a"], "ARCHIPELAGO"),
+    # PRACTICE is the row above ARCHIPELAGO.
+    (["b", "up", "a"], "PRACTICE"),
     (["b", "b", "down", "a"], "MULTIPLAYER"),
     (["a"], "HOST GAME"),
     (["b", "down", "a"], "JOIN GAME"),
@@ -136,13 +138,14 @@ def walk(args, work, display, shots):
                 name = page.lower().replace(" ", "-")
                 ok &= check(snap(shots, one.proc.pid, display, "menu-" + name, 6.0 if page == "MAIN" else 1.0),
                             "a picture of %s" % page)
-        # SINGLEPLAYER's seven rows: an arrow below at first, and an arrow above once OPTIONS, the last row, shows.
-        # The arrows' line comes just before the page's.
+        # SINGLEPLAYER keeps the plain game, PRACTICE, ARCHIPELAGO and OPTIONS. PRACTICE holds the one-player tools.
         text = one.text()
-        a = text.find("start screen scroll: up 0 down 1\nstart screen page: SINGLEPLAYER\n")
-        b = text.find("start screen page: OPTIONS\n", a) if a >= 0 else -1
-        ok &= check(a >= 0 and 0 <= text.find("start screen scroll: up 1 down 0\n", a, b) < b,
-                    "SINGLEPLAYER shows the arrow below, then the arrow above at its last row")
+        ok &= check(re.search(r"start screen page: SINGLEPLAYER\nstart screen rows: CONTINUE, NEW GAME, PRACTICE, "
+                              r"ARCHIPELAGO, OPTIONS\n", text) is not None,
+                    "SINGLEPLAYER has CONTINUE, NEW GAME, PRACTICE, ARCHIPELAGO and OPTIONS")
+        ok &= check(re.search(r"start screen page: PRACTICE\nstart screen rows: LEVEL SELECT, CHEATS, LOAD PACK\n",
+                              text) is not None,
+                    "PRACTICE has LEVEL SELECT, CHEATS and LOAD PACK")
         # OPTIONS leads to GAME and CHEATS: how solo plays, then the cheats it holds on.
         ok &= check(re.search(r"start screen page: OPTIONS\nstart screen rows: GAME, CHEATS\n", text) is not None and
                     re.search(r"start screen page: OPTIONS GAME\nstart screen rows: SKIP TITLE, EASY BALL, "
@@ -438,22 +441,24 @@ def editor(args, work, display, shots):
 # SINGLEPLAYER's pages from the first page, as keys. With no file played yet, CONTINUE is gray and NEW GAME is
 # picked; on SAVE FILE the first file is empty, and CHOSIS (file 2, with the CHOSIS option on) is picked.
 SINGLE = ["a"] + WAIT
+# PRACTICE, the row below NEW GAME, from SINGLEPLAYER; its first row is LEVEL SELECT.
+PRACTICE = SINGLE + ["down", "a"] + WAIT
 
 
 def single(args, work, display, shots):
-    """SINGLEPLAYER's LEVEL SELECT, CHEATS and LOAD PACK: each plays alone with no input delay and leaves at a frame.
+    """PRACTICE's LEVEL SELECT, CHEATS and LOAD PACK: each plays alone with no input delay and leaves at a frame.
     LEVEL SELECT and LOAD PACK offer the cheats, all off; CHEATS opens the Cheats window, and the host may use it.
     Solo's Game, Cheats opens solo's Cheats window. Then a game hosted alone after LEVEL SELECT gives the hash of a
     program that never played one."""
     ok = True
     # LEVEL SELECT, CHOSIS, the eleventh row: Atlantis 1 (level 10).
-    keys = SINGLE + ["down", "a"] + WAIT + ["a"] + WAIT + ["down"] * 10 + WAIT + ["a"]
+    keys = PRACTICE + ["a"] + WAIT + ["a"] + WAIT + ["down"] * 10 + WAIT + ["a"]
     chosis_on(work, "levelselect")
     one = Program(args, work, "levelselect", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
                    "G64_TEST_CHEATS": "1000000", "WEEMITT_WINDOW_SIZE": "960x720"}, [])
     try:
-        for page in ("SINGLEPLAYER", "SAVE FILE", "LEVEL SELECT"):
+        for page in ("SINGLEPLAYER", "PRACTICE", "SAVE FILE", "LEVEL SELECT"):
             m = one.wait_for(r"start screen page: %s\n" % re.escape(page), 90)
             ok &= check(m is not None, "the menu shows %s" % page)
             if m is None:
@@ -473,7 +478,7 @@ def single(args, work, display, shots):
     finally:
         one.stop()
     # CHEATS, CHOSIS, the first row: the hub.
-    keys = SINGLE + ["down", "down", "a"] + WAIT + ["a"] + WAIT + ["a"]
+    keys = PRACTICE + ["down", "a"] + WAIT + ["a"] + WAIT + ["a"]
     chosis_on(work, "cheats")
     two = Program(args, work, "cheats", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
@@ -522,7 +527,7 @@ def single(args, work, display, shots):
     finally:
         five.stop()
     # LOAD PACK: the sample pack, at its level.
-    keys = SINGLE + ["down", "down", "down", "a"] + WAIT + ["a"]
+    keys = PRACTICE + ["down", "down", "a"] + WAIT + ["a"]
     three = Program(args, work, "loadpack", display,
                     {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
                      "G64_TEST_CHEATS": "1000000", "WEEMITT_WINDOW_SIZE": "960x720"}, ["--pack", "packs/garib-island"])
@@ -543,7 +548,7 @@ def single(args, work, display, shots):
         three.stop()
     # LOAD PACK with Clones, a pack of a script alone: its levels open on its start= level. B goes back to LOAD PACK
     # at Clones, A opens the levels again, and up then A plays Training course (level 9), the row above.
-    keys = SINGLE + ["down", "down", "down", "a"] + WAIT + ["a"] + WAIT + ["b"] + WAIT + ["a"] + WAIT + ["up", "a"]
+    keys = PRACTICE + ["down", "down", "a"] + WAIT + ["a"] + WAIT + ["b"] + WAIT + ["a"] + WAIT + ["up", "a"]
     four = Program(args, work, "loadscript", display,
                    {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
                     "WEEMITT_WINDOW_SIZE": "960x720"}, [])
@@ -559,7 +564,7 @@ def single(args, work, display, shots):
         four.stop()
     # LOAD PACK with Non-stop, at its start= level, the super-wayroom: once with the stick held up from frame 100 and
     # once without. The player's input reaches the game: the two hashes at frame 300 differ.
-    keys = SINGLE + ["down", "down", "down", "a"] + WAIT + ["a"] + WAIT + ["a"]
+    keys = PRACTICE + ["down", "down", "a"] + WAIT + ["a"] + WAIT + ["a"]
     hashes = {}
     for name, extra in (("nonstop-still", {}), ("nonstop-walk", {"G64_TEST_INPUT": "100-300:0:0:80"})):
         five = Program(args, work, name, display,
@@ -580,7 +585,7 @@ def single(args, work, display, shots):
                 "Non-stop in Single Player takes the player's input (%s)" % hashes)
     # LOAD PACK with Basketball, a mode made for its start= level (about.txt's levels=start): A plays it there at
     # once, with no level list.
-    keys = SINGLE + ["down", "down", "down", "a"] + WAIT + ["a"]
+    keys = PRACTICE + ["down", "down", "a"] + WAIT + ["a"]
     six = Program(args, work, "basketball", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "200",
                    "WEEMITT_WINDOW_SIZE": "960x720"}, ["--pack", "packs-extra/basketball"])

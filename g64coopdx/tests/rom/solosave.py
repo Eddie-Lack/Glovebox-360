@@ -420,8 +420,8 @@ def main():
 
             # 6. Singleplayer's LEVEL SELECT writes a file's progress back. File 3 has a game of its own: no levels,
             #    the hub's first part. File 4 is empty. File 3 was played last, so CONTINUE is picked first; two rows down
-            #    is LEVEL SELECT, SAVE FILE opens on file 3, and the eleventh level is Atlantis 1 (level 10). The test exit
-            #    at frame 200 finishes the level.
+            #    is PRACTICE, whose first row is LEVEL SELECT. SAVE FILE opens on file 3, and the eleventh level is
+            #    Atlantis 1 (level 10). The test exit at frame 200 finishes the level.
             d6 = bytearray(d2)
             put_slot(d6, 2, b"ABC", 0, 0, 1, 1)
             d6[SLOT_BASE + 3 * SLOT_SIZE:SLOT_BASE + 4 * SLOT_SIZE] = slot(d6, 0)
@@ -431,7 +431,8 @@ def main():
                 os.remove(r.save + ".bak")
             with open(last, "w") as f:
                 f.write("3\n")
-            pick = ["a", "w", "w", "w", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w"] + ["down"] * 10 + ["a"]
+            pick = ["a", "w", "w", "w", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w", "a", "w", "w", "w"] + \
+                ["down"] * 10 + ["a"]
             log = r.single(pick, {"G64_TEST_EXITS": "10:200:0:3", "G64_TEST_LEAVE": "500"})
             check("level 10, deadline" in log and "singleplayer: level select, save file 3" in log,
                   "LEVEL SELECT plays file 3 at Atlantis 1")
@@ -467,12 +468,12 @@ def main():
             check("singleplayer: level select, save file 3" in log, "LEVEL SELECT plays file 3 again")
             check(r.read() == d8 and "progress written" not in log, "with nothing done, the file is unchanged")
 
-            # 9. CHEATS writes back as LEVEL SELECT does: three rows below CONTINUE, then file 3 and the sixteenth level,
+            # 9. CHEATS writes back as LEVEL SELECT does: PRACTICE's second row, then file 3 and the sixteenth level,
             #    Carnival 1 (level 15).
             with open(last, "w") as f:
                 f.write("3\n")
-            pick = ["a", "w", "w", "w", "down", "down", "down", "a", "w", "w", "w", "a", "w", "w", "w"] + \
-                ["down"] * 15 + ["a"]
+            pick = ["a", "w", "w", "w", "down", "down", "a", "w", "w", "w", "down", "a", "w", "w", "w", "a", "w", "w",
+                    "w"] + ["down"] * 15 + ["a"]
             log = r.single(pick, {"G64_TEST_EXITS": "15:200:0:3", "G64_TEST_LEAVE": "500"})
             check("level 15, deadline" in log and "singleplayer: cheats, save file 3" in log,
                   "CHEATS plays file 3 at Carnival 1")

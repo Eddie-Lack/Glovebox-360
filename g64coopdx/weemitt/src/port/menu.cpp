@@ -2595,6 +2595,108 @@ static void draw_ap_status() {
     }
 }
 
+/* The Esc menu's Practice (the Game menu of Singleplayer's one-player sessions): the pause menu's tools for the
+   mouse. Step keeps the menu open: each click runs one frame. */
+static void practice_menu() {
+    static const char *const slots[] = {"1", "2", "3", "4"};
+    static const char *const slows[] = {"Off", "1/2", "1/3", "1/4"};
+    if (ImGui::MenuItem("Save state")) {
+        netplay_practice_save();
+    }
+    if (ImGui::MenuItem("Load state", NULL, false, netplay_practice_can_load() != 0)) {
+        netplay_practice_load();
+    }
+    if (ImGui::BeginMenu("Slot")) {
+        for (int k = 0; k < NETPLAY_PRACTICE_SLOTS; k++) {
+            if (ImGui::MenuItem(slots[k], netplay_practice_slot_level(k) >= 0 ? "*" : NULL,
+                                k == netplay_practice_slot())) {
+                netplay_practice_set_slot(k);
+            }
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::MenuItem("Reset level")) {
+        netplay_practice_reset();
+    }
+    if (ImGui::MenuItem("Frame advance", NULL, netplay_practice_paused() != 0)) {
+        netplay_practice_set_paused(!netplay_practice_paused());
+    }
+    if (ImGui::Selectable("Step", false,
+                          ImGuiSelectableFlags_DontClosePopups |
+                              (netplay_practice_paused() ? 0 : ImGuiSelectableFlags_Disabled))) {
+        netplay_practice_step();
+    }
+    if (ImGui::BeginMenu("Slow motion")) {
+        for (int k = 1; k <= 4; k++) {
+            if (ImGui::MenuItem(slows[k - 1], NULL, netplay_practice_slow() == k)) {
+                netplay_practice_set_slow(k);
+            }
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::MenuItem("HUD", NULL, netplay_practice_hud() != 0)) {
+        netplay_practice_set_hud(!netplay_practice_hud());
+    }
+}
+
+/* Practice's HUD (docs/console-faithful.md, milestone 8): the in-game timer, the level's frames, the glove's place
+   and speed, the controller the game got, and frame advance, slow motion and the slot. Top left, over the picture.
+   Labels only. */
+static void draw_practice_hud() {
+    netplay_practice_info info;
+    ImDrawList *list = ImGui::GetBackgroundDrawList();
+    ImFont *font = ImGui::GetFont();
+    float px = ImGui::GetIO().DisplaySize.y / 1080.0f * 30.0f;
+    char lines[6][96];
+    int n = 0;
+    if (!netplay_practice_read(&info)) {
+        return;
+    }
+    px = px < 14.0f ? 14.0f : px;
+    {
+        int t = info.levelFrames, minutes = t / 1200, seconds = t / 20 % 60, hundredths = t % 20 * 5;
+        snprintf(lines[n++], sizeof lines[0], "TIME %d:%02d.%02d  %d", minutes, seconds, hundredths, t);
+    }
+    snprintf(lines[n++], sizeof lines[0], "FRAME %d", info.framesRun);
+    snprintf(lines[n++], sizeof lines[0], "POS %.1f %.1f %.1f", info.pos[0], info.pos[1], info.pos[2]);
+    snprintf(lines[n++], sizeof lines[0], "SPEED %.2f  Y %.2f",
+             sqrtf(info.vel[0] * info.vel[0] + info.vel[2] * info.vel[2]), info.vel[1]);
+    {
+        /* The buttons the game got this frame, in the N64's order, then the stick. */
+        static const struct {
+            unsigned bit;
+            const char *name;
+        } names[] = {{0x8000, "A"},    {0x4000, "B"},     {0x2000, "Z"},     {0x0020, "L"},     {0x0010, "R"},
+                     {0x0008, "CU"},   {0x0004, "CD"},    {0x0002, "CL"},    {0x0001, "CR"},    {0x0800, "DU"},
+                     {0x0400, "DD"},   {0x0200, "DL"},    {0x0100, "DR"}};
+        size_t len = 0;
+        len += (size_t)snprintf(lines[n], sizeof lines[0], "IN");
+        for (size_t k = 0; k < sizeof names / sizeof names[0] && len < sizeof lines[0]; k++) {
+            if (info.buttons & names[k].bit) {
+                len += (size_t)snprintf(lines[n] + len, sizeof lines[0] - len, " %s", names[k].name);
+            }
+        }
+        if (len < sizeof lines[0]) {
+            snprintf(lines[n] + len, sizeof lines[0] - len, "  %d %d", info.stickX, info.stickY);
+        }
+        n++;
+    }
+    {
+        char slow[16] = "";
+        if (netplay_practice_slow() > 1) {
+            snprintf(slow, sizeof slow, "  1/%d", netplay_practice_slow());
+        }
+        snprintf(lines[n++], sizeof lines[0], "SLOT %d%s%s%s", netplay_practice_slot() + 1,
+                 netplay_practice_slot_level(netplay_practice_slot()) >= 0 ? " *" : "",
+                 netplay_practice_paused() ? "  FRAME ADVANCE" : "", slow);
+    }
+    for (int i = 0; i < n; i++) {
+        ImVec2 at = ImVec2(px * 0.6f, px * 0.6f + (float)i * px * 1.1f);
+        list->AddText(font, px, ImVec2(at.x + 1.0f, at.y + 1.0f), IM_COL32(0, 0, 0, 200), lines[i]);
+        list->AddText(font, px, at, IM_COL32(255, 255, 255, 255), lines[i]);
+    }
+}
+
 static void draw_ball_texts() {
     GfxSceneView view;
     ImVec2 size = ImGui::GetIO().DisplaySize;
@@ -3644,6 +3746,14 @@ void menu_bar() {
                 if (single && i == netplay_pause_settings_item()) {
                     continue;
                 }
+                /* Practice: the same tools as the pause menu's list. */
+                if (i == netplay_pause_practice_item()) {
+                    if (ImGui::BeginMenu(netplay_pause_item(i))) {
+                        practice_menu();
+                        ImGui::EndMenu();
+                    }
+                    continue;
+                }
                 /* Checkpoint: the gates this player reached, by their numbers, the checkpoint ticked. */
                 if (i == netplay_pause_checkpoint_item()) {
                     if (ImGui::BeginMenu(netplay_pause_item(i))) {
@@ -4315,6 +4425,7 @@ void menu_draw(SDL_Window *window) {
     /* The name tags wait while the pause menu's pane shows: the pane is over the picture. */
     bool tags = menu_online() && netplay_name_tags() && !netplay_failed() && !netplay_pause_shown();
     bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed();
+    bool practiceHud = menu_online() && netplay_practice() && netplay_practice_hud();
     int flash = menu_online() ? netplay_flash() : 0;
     /* The Forge's panel and marks wait while the pause menu's pane shows, as the name tags do. */
     bool forge = menu_online() && (netplay_forge_active() || netplay_forge_waiting()) && !netplay_failed() &&
@@ -4335,7 +4446,7 @@ void menu_draw(SDL_Window *window) {
     }
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
         && !studio_paused() && !tags && !ballTexts && !forge && !notice && !apNotice && flash == 0
-        && !pauseStyled) {
+        && !pauseStyled && !practiceHud) {
         return;
     }
 #else
@@ -4360,6 +4471,9 @@ void menu_draw(SDL_Window *window) {
     }
     if (ballTexts) {
         draw_ball_texts();
+    }
+    if (practiceHud) {
+        draw_practice_hud();
     }
     if (flash > 0) {
         /* Non-stop's flash over a move between instances, over the whole picture. */
