@@ -57,7 +57,7 @@ Each gap has a number, G1 to G22. A gap is a way in which the PC game differs fr
 | G19 | Tiny floats are not flushed to zero | Flushed by default (done, milestone 4). `G64_FLUSH_DENORMALS=0` turns it off. The regress baseline moved with it |
 | G20 | Guards change cases where the console would crash or hang | Kept, and listed in the guide's Singleplayer page (done, milestone 4) |
 | G21 | The heap is 24 MB. The console's out-of-memory hang can't happen | An option for the console's heap |
-| G22 | Some math was never compared with the N64 | Compared with the ROM's code (done, milestone 4). The camera and projection math differ, for the picture only. Their fixes would move the baseline again, and wait for the owner |
+| G22 | Some math was never compared with the N64 | Compared with the ROM's code (done, milestone 4). The camera and projection math now follow the ROM's. The owner chose to move the baseline for it |
 
 ## The defaults and the options
 
@@ -219,8 +219,11 @@ Open, for the owner's console measurements:
   when the old one was made from another commit. The brute forcer's sync test runs the engine without flushing,
   as the emulators it compares with don't flush.
 - **The comparison (G22).** `guMtxL2F`, `guMtxF2L` and `guMtxCatL` match the ROM. `guLookAt`, `guLookAtHilite`,
-  `guPerspectiveF` and `spScale` differ. They feed only the picture, but their output is in the game's memory, so a
-  fix also moves the baseline.
+  `guPerspectiveF` and `spScale` differed. They feed only the picture, but their output is in the game's memory.
+- **The camera math follows the ROM (G22).** `guLookAtF`, `guPerspectiveF` and `spScale` in `weemitt/src/port/`
+  now compute as the ROM's code does. The C library's `tan` is no longer used. The picture changes by single pixels
+  on edges, seams and sprites. The game's traces don't change. The owner chose to move the baseline again:
+  `BASELINE_REF` now names the commit with this change. `guLookAtHilite` still writes no highlight data.
 - **Both are written up** in `weemitt/docs/n64-comparison.md` ("Tiny floats", "The camera and screen math").
 - **The guards (G20)** are listed in `docs/guide/Singleplayer.md` ("Where a console would crash").
 - **Found on the way.** In `UpdateGaribs` (`weemitt/src/game/collect.c`), `ballDistance` and `handDist` can be

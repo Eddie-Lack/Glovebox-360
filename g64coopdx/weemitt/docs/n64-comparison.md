@@ -436,16 +436,19 @@ is in `port_ram`, so a change to them changes the memory hash of every regress r
 | `guMtxL2F` (0x801C5398) | Each word to a float, times 2^-16 | Divides by 65536.0 | Yes, bit for bit |
 | `guMtxF2L` (0x801C5300) | `trunc.w.s` of each value times 65536.0 | The same packing | Yes. A value out of the int's range traps on the N64 (a hang) and gives 0x80000000 on the PC |
 | `guMtxCatL` | `guMtxL2F` twice, `guMtxCatF`, `guMtxF2L` | The same | Yes |
-| `guLookAtF` (0x801C4190), `guLookAt` (0x801C4510) | Multiplies by `(float)(-1.0 / (double)len)`. Normalizes the right and the up vectors. No test for a zero length | Divides by `len` in float. Doesn't normalize the up vector again. Skips the division when the length is 0 | No |
+| `guLookAtF` (0x801C4190), `guLookAt` (0x801C4510) | Multiplies by `(float)(-1.0 / (double)len)`. Normalizes the right and the up vectors. No test for a zero length | The same. A zero length leaves the vector as it is | Yes, except for a zero length |
 | `guLookAtHilite` | `guLookAtHiliteF`, then the highlight data | `guLookAt`, then zeros for the highlight data | No. The port's renderer draws no highlights |
-| `guPerspectiveF` | The angle times π/180 in double. `__cosf / __sinf` of half of it, in float. `perspNorm` from `131072.0 / (n + f)` in double | The C library's double `tan`. `perspNorm` in float | No |
-| `spScale` | Sets or clears the sprite's scale flag (0x10) | Doesn't | No. The port's sprite drawing is its own |
+| `guPerspectiveF` | The angle times π/180 in double. `__cosf / __sinf` of half of it, in float. `perspNorm` from `131072.0 / (n + f)` in double | The same, with the port's `port_cosf` and `port_sinf` | Yes |
+| `spScale` | Sets or clears the sprite's scale flag (0x10) | The same | Yes. The port's sprite drawing is its own |
 | `guOrtho` | Not called by the game | | |
 
-- 100,000 random cameras (up vector (0, 1, 0)) went through the port's `guLookAt` and a C copy of the ROM's. 87,739
-  of them gave a different matrix. 125,497 of 1,600,000 fixed-point words differed, by at most 32 units of 2^-16.
-- The C library's `tan` can differ between Linux and Windows. It feeds only the picture.
-- Fixing these follows the ROM and changes every regress run's memory hash. It waits for the same baseline decision.
+- Before the change, 100,000 random cameras (up vector (0, 1, 0)) went through the port's `guLookAt` and a C copy of
+  the ROM's. 87,739 of them gave a different matrix. 125,497 of 1,600,000 fixed-point words differed, by at most 32
+  units of 2^-16.
+- The port used the C library's `tan`, which can differ between Linux and Windows. It no longer does.
+- The change follows the ROM. It changed every regress run's memory hash from frame 10, and no trace. The baseline
+  moved to the commit with the change. In a video of Prehistoric 2, 461 of 600 frames changed, by single pixels on
+  edges, seams and sprites.
 
 ### Calls with two side effects in their arguments
 

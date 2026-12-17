@@ -35,11 +35,12 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "regress"
 LEVELS = list(range(0, 48))
-# The commit whose logic is the reference. In g64coopdx it is the commit that turned on the flush of tiny floats
-# (docs/n64-comparison.md, "Tiny floats"). Before it, the reference was 2c60bb9e9dda, the commit that added this copy
+# The commit whose logic is the reference. In g64coopdx it is the commit that made the camera and projection math
+# follow the ROM's (docs/n64-comparison.md, "The camera and screen math"). Before it, the reference was 98f18b3ea53c,
+# the commit that turned on the flush of tiny floats, and before that 2c60bb9e9dda, the commit that added this copy
 # of weemitt. An empty value means the repository's first commit. build/regress/baseline/REF names the commit that a
 # recorded baseline was made from.
-BASELINE_REF = "98f18b3ea53c89d3a2bdd10888de1c5a0b8a3bfc"
+BASELINE_REF = "f5b6117ddc036b510853ced4f0599c068819fd0a"
 ATTRACT_FRAMES = 30000
 
 
