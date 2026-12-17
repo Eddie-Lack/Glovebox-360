@@ -331,18 +331,22 @@ zero" means a result that would be a denormal becomes 0.
   that `osCreateThread` (0x801C6550) makes starts with the same value.
 - Bit 24 of that value is FS (flush). Bit 11 enables the trap for invalid operations. The rounding mode is "to
   nearest".
-- The VR4300's user's manual (NEC), in its chapter on floating-point exceptions, says what FS does. With FS set, a
-  result that would be a denormal becomes 0, as long as the underflow and inexact traps are off. They are off here.
-- An operation that gets a denormal as an input raises the "unimplemented operation" exception. That exception
-  can't be turned off.
+- NEC's VR4300 user's manual (U10504EJ7V0UM00, 2000) says what FS does, in 7.2 ("FS bit", Table 7-2) and in
+  chapter 8 (8.2.6 and 8.2.7). With FS set, a result that would be a denormal is flushed, as long as the underflow
+  and inexact traps are off. In "to nearest" it becomes +0 or -0. The manual's English calls the inexact trap
+  "illegal" in two places. Table 8-2 and 8.2.6 say inexact. libultra turns on only the invalid trap.
+- An arithmetic or conversion instruction that gets a denormal or a quiet NaN as an input raises the
+  "unimplemented operation" exception (8.2.7). That exception can't be turned off. Compares and moves are exempt.
+- A compare whose condition has its top bit set (`c.lt.s`, `c.le.s` and the others for `<` and `<=`) raises the
+  invalid operation exception when an input is a NaN (C.cond.fmt in chapter 17). That trap is on. `c.eq.s` (for
+  `==`) does not raise it.
 - The game's exception handler (`__osExceptionPreamble`, 0x801C6620) handles only interrupts, breaks and the
   coprocessor-unusable case. Every other cause, the floating-point exception too, stops the thread. On a console,
   the game would hang.
-- So on a console the game never computes with a denormal. A result that would be one is 0, and an input that is
-  one stops the game.
-- Two details were not measured. The x86 CPU decides that a result is tiny after it rounds. Whether the VR4300
-  decides before or after is not settled **[measure]**. Only results right at the edge of the smallest normal
-  float can differ.
+- So on a console the game never computes with a denormal. A result that would be one is 0. An arithmetic input
+  that is one stops the game.
+- The manual says the MIPS architecture decides that a result is tiny after it rounds (8.2.6). The x86 CPU's FZ
+  does the same. Results right at the edge of the smallest normal float flush the same way.
 - The game's float to unsigned conversion (0x801BFDC8) sets the control register to 1 (round toward zero, no
   flush) for one instruction. That instruction gives no denormal.
 
@@ -351,14 +355,19 @@ zero" means a result that would be a denormal becomes 0.
 - The PC's CPU keeps denormals and computes with them. The port does the same by default.
 - `G64_FLUSH_DENORMALS=1` in the environment turns on flushing. Then `port_fpu_enter` (src/port/frame.c) sets
   the SSE control register's FZ bit (0x8000) around the game's code: `port_game_boot`, `port_game_start_level`,
-  `port_game_update` and `port_game_draw_view`. g64coopdx's rollback core (`step` and `event` in
-  src/rollback/engine_game.c) and the brute forcer's engine (bruteforce/engine/split.c) do the same. The old
-  value comes back after each call.
+  `port_game_update`, `port_game_draw_view` and the space demo's start in `port_game_init`. g64coopdx's rollback
+  core (`step`, `event` and the setup in `rb_engine_game_build`, src/rollback/engine_game.c) and the brute
+  forcer's engine (bruteforce/engine/split.c) do the same. The old value comes back after each call.
+- g64coopdx's client calls some of the game's functions for this machine's view alone, such as the Forge's pick.
+  They run without the switch. They don't change the game's state. A place the pick finds goes to every machine
+  as a number in an edit.
 - On 64-bit Arm the same switch sets FPCR's FZ bit.
 - DAZ (0x0040, which treats denormal inputs as 0) is not set. With FZ on, no denormal result can reach an
-  input. The one input that was seen is a variable the game never set (below). The sound player already sets FZ
+  input. The one input that was seen is a variable the game never set (below), in a compare. The console compares
+  a denormal as it is, and DAZ would make it 0. The sound player already sets FZ
   alone (`musLock` in src/audio/mus/mus-glue.c).
-- Every machine in an online game must have the same setting. It is part of the game's logic.
+- Every machine in an online game must have the same setting. It is part of the game's logic. The session's
+  handshake doesn't check it: two machines with different settings would show hash mismatches.
 - With the switch on, `make crossbuild` and `make twoplayers` in g64coopdx still show Linux and Windows (under
   Wine) equal. The switch works in both: level 40's trace changes the same way on each.
 
@@ -369,10 +378,11 @@ mode and 48 levels).
 
 - Without flushing, almost every frame of the game step and of the draw makes a denormal result and uses it.
 - With flushing, the only denormal input was at `collect.c` line 359, `distance == handDist`. `handDist` was never
-  set there: the glove was on the ball. It happened in the demos of levels 10, 16 and 30.
+  set there: the glove was on the ball. It happened in the demos of levels 10, 16 and 30. A compare with a
+  denormal doesn't trap on the console.
 - An invalid operation (a NaN in a compare) happened with and without flushing, at `collect.c` line 300,
   `handDist < ballDistance`. `ballDistance` was never set: the ball was lost (`ballControl.loseTimer` not 0). It
-  happened in levels 27, 29 and 41. On a console this compare would trap if the value were a NaN. What the
+  happened in levels 27, 29 and 41. On a console a `<` with a NaN traps, and the game would hang. What the
   register holds there on a console was not checked.
 
 `make regress` with `G64_FLUSH_DENORMALS=1`: 48 of 49 runs differ from the baseline. Only level 45 is the same.
@@ -388,8 +398,8 @@ Without the variable: 0 of 49.
   angle. With 0 it is `atan2(0, 0)`, and the code takes the other branch. The camera's y speed then differs by
   about 1.4. In level 40 the camera's x itself is a denormal (0x00053961), which becomes 0.
 
-So the baseline holds the PC's denormals. Flushing changes the game's logic in small ways, and the console agrees
-with the flushed game.
+So the baseline holds the PC's denormals. Flushing changes the game's logic in small ways. libultra sets the
+console's FPU to flush, and an emulator that flushes agrees with the flushed port (below). No console was measured.
 
 ### The emulator check
 

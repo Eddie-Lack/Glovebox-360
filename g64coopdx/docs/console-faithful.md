@@ -77,7 +77,7 @@ stays off until the player turns it on. Opening the window changes nothing.
 | 1 | Honest defaults | G1, G2, G3, G6, G7. Solo's own settings. In the one-player sessions, the free camera is off and the D-pad reaches the game | `make regress` at 0 differences. A standalone weemitt's `settings.ini` full of cheats leaves solo's game as it is. File 2 is kept at a solo start. `make menu`, `make solosave` and `make cheats` pass | Done |
 | 2 | Console input and picture | G5, G9, G8, G10, G12. Each old behavior stays as an option | A mapping unit test. A press at frame N moves the glove at N+1. No sound underruns in 10 minutes | |
 | 3 | Console boot | G4: the logos, the fly-through, the title menu and the attract demos in solo. The skips become options | `make solosave` and `make menu` reach Options and Hi Scores. A demo plays after 600 idle frames | |
-| 4 | Accuracy clean-up | G19, G22. Update `weemitt/docs/n64-comparison.md`. List G20's guards in the wiki | `make regress` at 0 differences with flushing on | Built. Flushing is off: it changes 48 of 49 regress runs, and the console agrees with the flushed game. The owner decides |
+| 4 | Accuracy clean-up | G19, G22. Update `weemitt/docs/n64-comparison.md`. List G20's guards in the wiki | `make regress` at 0 differences with flushing on | Built. Flushing is off: it changes 48 of 49 regress runs, and an emulator that flushes agrees with the flushed game. The owner decides |
 | 5 | Console measurements | A timing strip in the practice ROM, measured on an EverDrive and a cartridge | The strip agrees with the practice ROM's frame log | |
 | 6 | Console timing | G13, G14, G15, G18, from the measurements. Instant loads become an option | A level against a console capture, within one frame for each load **[measure]** | |
 | 7 | Draws and lag | G17, then G16, behind a "console frame pacing" setting with its own baseline. Moving a baseline needs the owner | The first 60 frames of each level match the strip log | |
@@ -122,7 +122,7 @@ which milestone 2 needs.
 - **Why it is off.** With it on, 48 of the 49 regress runs differ from the baseline. The cause is tiny values in
   the PC's game that the console makes 0: a collision speed, the camera's speed, the glove's turn. In 5 runs the
   camera's path changes. The brute forcer's sync test in mupen64plus agrees with the flushed game when the emulator
-  flushes too. Turning it on means a new baseline, or a baseline built with the switch on. The owner decides.
+  flushes too. No console was measured. Turning it on means a new baseline, or a baseline built with the switch on. The owner decides.
 - **The comparison (G22).** `guMtxL2F`, `guMtxF2L` and `guMtxCatL` match the ROM. `guLookAt`, `guLookAtHilite`,
   `guPerspectiveF` and `spScale` differ. They feed only the picture, but their output is in the game's memory, so a
   fix also moves the baseline.

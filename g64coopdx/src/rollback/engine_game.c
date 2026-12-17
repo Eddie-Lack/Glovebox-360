@@ -284,8 +284,12 @@ rb_engine_game *rb_engine_game_build(const void *state, rb_engine_setup_fn setup
     }
     leave();
     engine_load(engine, state);
-    if (setup)
+    if (setup) {
+        /* The setup starts the level and the pack's script: the game's code, with the game's flush mode. */
+        unsigned int csr = port_fpu_enter();
         setup(ctx);
+        port_fpu_leave(csr);
+    }
     engine_save(engine, g->state);
     owner = g;
     return g;

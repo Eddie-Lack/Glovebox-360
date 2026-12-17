@@ -280,7 +280,8 @@ int port_goto_level_count(void) {
    logic flushes them while portFlushDenormals is 1. It is off by default: it changes the logic that tools/regress.py
    compares (docs/n64-comparison.md, "Tiny floats"). G64_FLUSH_DENORMALS=1 in the environment turns it on. Every
    machine of an online game must use the same value. Only FZ is set, not denormals-are-zero (DAZ): the N64 has no
-   such mode, it stops the thread at a denormal operand. */
+   such mode. It stops the thread at a denormal operand of an arithmetic instruction, and a compare uses the
+   denormal as it is. */
 int portFlushDenormals = -1;
 
 #if defined(__SSE_MATH__)
@@ -385,7 +386,10 @@ void port_game_start_level(s32 level) {
 void port_game_init(s32 level) {
     port_game_boot();
     if (spaceDemo) {
+        u32 csr = port_fpu_enter();
+
         SpaceDemoStart();
+        port_fpu_leave(csr);
         return;
     }
     if (level < 0) {
