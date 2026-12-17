@@ -2690,9 +2690,17 @@ static void draw_practice_hud() {
                  netplay_practice_slot_level(netplay_practice_slot()) >= 0 ? " *" : "",
                  netplay_practice_paused() ? "  FRAME ADVANCE" : "", slow);
     }
+    /* Below the game's counters at the top, on a dark panel. */
+    float top = ImGui::GetIO().DisplaySize.y * 0.2f, wide = 0.0f;
     for (int i = 0; i < n; i++) {
-        ImVec2 at = ImVec2(px * 0.6f, px * 0.6f + (float)i * px * 1.1f);
-        list->AddText(font, px, ImVec2(at.x + 1.0f, at.y + 1.0f), IM_COL32(0, 0, 0, 200), lines[i]);
+        float w = font->CalcTextSizeA(px, FLT_MAX, 0.0f, lines[i]).x;
+        wide = w > wide ? w : wide;
+    }
+    list->AddRectFilled(ImVec2(px * 0.3f, top - px * 0.3f),
+                        ImVec2(px * 0.9f + wide, top + (float)n * px * 1.1f + px * 0.2f), IM_COL32(0, 0, 0, 150),
+                        px * 0.2f);
+    for (int i = 0; i < n; i++) {
+        ImVec2 at = ImVec2(px * 0.6f, top + (float)i * px * 1.1f);
         list->AddText(font, px, at, IM_COL32(255, 255, 255, 255), lines[i]);
     }
 }

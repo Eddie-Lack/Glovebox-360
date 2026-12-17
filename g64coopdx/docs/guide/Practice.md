@@ -79,7 +79,7 @@ Walk forward with `W` and tap `T`, and the level starts again
 
 ## The HUD
 
-At the top left:
+On the left, below the counters:
 
 | Line | What it shows |
 | --- | --- |

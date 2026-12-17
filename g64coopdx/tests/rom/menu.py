@@ -664,6 +664,8 @@ def practice(args, work, display, shots):
     Atlantis 1 (G64_LAUNCHER_ROUNDS) saves, turns the HUD on, holds the game with frame advance, steps twice, lets it
     go, turns slow motion on and off, loads and resets. G64_TEST_PRACTICE_LOG logs each action and the HUD's timer."""
     ok = True
+    # The round's file 1 is empty: with CHOSIS on, it is the complete file.
+    chosis_on(work, "practice")
     one = Program(args, work, "practice", display, {"G64_LAUNCHER_ROUNDS": "levels", "G64_TEST_PRACTICE_LOG": "1",
                                                      "WEEMITT_WINDOW_SIZE": "960x720"}, [])
     env = dict(os.environ, DISPLAY=display)
@@ -676,7 +678,7 @@ def practice(args, work, display, shots):
         time.sleep(1.0)
 
     try:
-        ok &= check(one.wait_for(r"level 10, frame", 120) is not None, "LEVEL SELECT starts Atlantis 1")
+        ok &= check(one.wait_for(r"player 1 of 2, level 10,", 120) is not None, "LEVEL SELECT starts Atlantis 1")
         time.sleep(3)
         wid = window_of(one.proc.pid, display)
         if wid:
@@ -688,9 +690,10 @@ def practice(args, work, display, shots):
         snap(shots, one.proc.pid, display, "practice-hud", 0)
         for hold, tap in (("s", "t"), ("s", "f"), ("s", "f"), ("s", "f"), ("s", "f"), ("a", "g"), ("w", "t")):
             chord(hold, tap)
-        ok &= check(one.wait_for(r"practice: reset at frame", 20) is not None, "the last quick key resets the level")
+        ok &= check(one.wait_for(r"practice: reset at frame", 20, "log") is not None,
+                    "the last quick key resets the level")
         time.sleep(3)
-        text = one.text()
+        text = one.log()
         said = re.findall(r"practice: (save slot 1|HUD on|frame advance on|step|frame advance off|slow motion 1/\d|"
                           r"load slot 1|reset) at frame (\d+)", text)
         names = [w for w, _ in said]
@@ -699,13 +702,14 @@ def practice(args, work, display, shots):
         ok &= check(names == want, "each quick key makes its action, in order (%s)" % names)
         if names == want:
             at = [int(f) for _, f in said]
-            # Frame advance holds the game: the steps come one frame apart, and nothing runs between them.
-            ok &= check(at[3] == at[2] and at[4] == at[3] + 1 and at[5] == at[4] + 1,
+            # Frame advance holds the game: the steps come one frame apart, and nothing runs between them, though a
+            # second goes by. The frame that runs as frame advance turns on may come before the first step.
+            ok &= check(at[3] - at[2] <= 1 and at[4] == at[3] + 1 and at[5] == at[4] + 1,
                         "frame advance holds the game, and each step runs one frame (%s)" % at[2:6])
             ok &= check(at[6] > at[5], "the game runs again once frame advance is off (%s)" % at[5:7])
         ok &= check(re.search(r"practice: HUD timer \d+ frames, level frames \d+", text) is not None,
                     "the HUD reads the game's timer")
-        ok &= check("practice: load slot 1" in text and "singleplayer" in text,
+        ok &= check("practice: load slot 1" in text and "singleplayer: level select" in one.text(),
                     "the load comes from a one-player session")
     finally:
         one.stop()
