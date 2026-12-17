@@ -847,10 +847,10 @@ vrtest: client
 vrxr: client
 	python3 tests/rom/vr_xr.py --exe weemitt/build/studio64/weemitt-studio
 
-# The game's logic against g64coopdx's baseline (needs the ROM). The first run records the baseline from the commit
-# that BASELINE_REF in weemitt/tools/regress.py names.
+# The game's logic against g64coopdx's baseline (needs the ROM). It records the baseline from the commit that
+# BASELINE_REF in weemitt/tools/regress.py names, when none was recorded from that commit.
 regress:
-	cd weemitt && { test -d build/regress/baseline || python3 tools/regress.py baseline; } && python3 tools/regress.py check
+	cd weemitt && python3 tools/regress.py baseline --if-stale && python3 tools/regress.py check
 
 # The lobby server: build/lobby
 server:
