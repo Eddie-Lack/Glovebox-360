@@ -96,6 +96,13 @@ typedef struct Settings {
     int soloChosis;                    /* g64coopdx: solo makes an empty second file CHOSIS, 0 or 1 (g64solo.c) */
     int soloModels;                    /* g64coopdx: solo draws the player's own glove and ball models, 0 or 1 */
     int soloFreeCamera;                /* g64coopdx: the free camera in Singleplayer's one-player sessions, 0 or 1 */
+    /* g64coopdx: solo's console options (docs/console-faithful.md, milestone 2). Off is the console's way. */
+    int soloShortTaps;                 /* a press shorter than a drawn frame still reaches the game, 0 or 1 (G5) */
+    int soloRoundStick;                /* the stick reads round, as online, not in the N64's octagon, 0 or 1 (G9) */
+    int soloBlend;                     /* the drawn frames blend two game frames, 0 or 1 (G8) */
+    int soloLongSound;                 /* the sound plays about 200 ms late, as online, 0 or 1 (G10) */
+    int consolePicture;                /* the console picture: no anti-aliasing, the N64's dither and VI filter (G12) */
+    int stickOctagon;                  /* not saved: the stick reads in the N64's octagon now (stickgate.h) */
     /* The Developer window's debug tools (docs/menu.md). Only the two keys and the range are saved. */
     int pauseLogic;                    /* not saved: the game logic is paused */
     int stepRequests;                  /* not saved: single steps asked for, which the window loop answers while paused */
@@ -157,8 +164,10 @@ const char *settings_pad_name(int code);
 int settings_pad_code_from_axis(int axis, int v);
 /* True when any controller binding of the input is held; pad is an open SDL game controller. */
 int settings_pad_down(const Settings *st, void *pad, int input);
-/* Turns the raw left stick (SDL values, y down) into the N64 stick (about -80 to 80, y up). */
-void settings_stick(const Settings *st, int rawX, int rawY, int *outX, int *outY);
+/* Turns the raw left stick (SDL values, y down) into the N64 stick (about -80 to 80, y up). raw is 1 for a raw
+   joystick (one without an SDL mapping). With stickOctagon on, a mapped pad reads in the N64's octagon and a raw
+   joystick's axes are scaled each on its own (stickgate.h). */
+void settings_stick(const Settings *st, int raw, int rawX, int rawY, int *outX, int *outY);
 /* Reads path into st. A missing file leaves the defaults. A program with a folder of its own (prefpath.h) keeps the
    settings that change solo's game in a [solo] section, under names that start with solo_: weemitt's own names for
    them (easy_ball, the held cheats and the others) are not read. */

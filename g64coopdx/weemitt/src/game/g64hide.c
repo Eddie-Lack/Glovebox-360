@@ -800,6 +800,61 @@ void G64SetInputLabels(const char *(*fn)(s32 input)) {
     inputLabel = fn;
 }
 
+/* g64coopdx: the game's tips draw the N64's buttons as pictures, the help font's characters 0xA3 to 0xAD. With a
+   keyboard or a PC pad, they become the names of what the player presses (G64SetInputLabels). The order is the
+   font's, read from the ROM's font index. A, B, Z, the stick, R, C-left and C-right appear in the English tips, and
+   the actions there read those buttons. L, C-up and C-down (0xA8, 0xAC, 0xAD) are not in the English tips: they are
+   worked out from the font's order **[unverified]**. -1 is the stick, -2 a character that is no button. */
+static s32 tip_button(u8 c) {
+    static const s8 inputs[11] = {0, 1, 2, -1, -2, 4, 5, 8, 9, 6, 7};
+    return c >= 0xA3 && c <= 0xAD ? inputs[c - 0xA3] : -2;
+}
+
+/* The stick's name on a keyboard: the four keys' names when each is one letter (such as WASD), ARROWS for the arrow
+   keys. NULL keeps the picture: a pad's stick is a stick. Inputs 14 to 17 are the stick's up, down, left and right. */
+static const char *tip_stick(void) {
+    static char keys[8];
+    const char *n[4];
+    s32 i, order[4] = {14, 16, 15, 17};
+    if (inputLabel == NULL)
+        return NULL;
+    for (i = 0; i < 4; i++) {
+        n[i] = inputLabel(order[i]);
+        if (n[i] == NULL || n[i][0] == 0)
+            return NULL;
+    }
+    if (!strcmp(n[0], "Up") && !strcmp(n[1], "Left") && !strcmp(n[2], "Down") && !strcmp(n[3], "Right"))
+        return "ARROWS";
+    for (i = 0; i < 4; i++) {
+        if (n[i][1] != 0)
+            return NULL;
+        keys[i] = n[i][0];
+    }
+    keys[4] = 0;
+    return keys;
+}
+
+s32 G64TipLabels(const char *text, char *out, s32 size) {
+    s32 n = 0, k, changed = 0;
+    if (inputLabel == NULL || size <= 0)
+        return 0;
+    for (; *text != 0 && n < size - 1; text++) {
+        s32 b = tip_button((u8)*text);
+        const char *put = b >= 0 ? inputLabel(b) : b == -1 ? tip_stick() : NULL;
+        if (put == NULL || put[0] == 0) {
+            out[n++] = *text;
+            continue;
+        }
+        changed = 1;
+        for (k = 0; put[k] != 0 && n < size - 1; k++) {
+            char c = put[k] >= 'a' && put[k] <= 'z' ? put[k] - 'a' + 'A' : put[k];
+            out[n++] = G64FontDraws(c, 1) ? c : ' ';
+        }
+    }
+    out[n] = 0;
+    return changed;
+}
+
 /* The longest line the legend draws: its text with each token replaced by a name. */
 #define LEGEND_ROW 64
 

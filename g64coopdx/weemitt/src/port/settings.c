@@ -6,6 +6,7 @@
 #include "settings.h"
 #include "mouselook.h"
 #include "prefpath.h"
+#include "stickgate.h"
 
 /* The file names an input by these words. */
 static const char *const inputNames[IN_COUNT] = {
@@ -309,31 +310,13 @@ int settings_pad_down(const Settings *st, void *pad, int input) {
 
 /* The stick is read as one round control. The dead zone is a circle (stickDead percent of the travel), so a
    stick that rests off centre or slips sideways gives no sideways drift. From the dead zone to stickRange percent
-   the length grows in a straight line from 6 to 80. The game ignores up to 5 on each axis and clamps the rest at
-   79, so the first value that moves the glove is 6 and full tilt is the N64's 80. The direction is kept. */
-void settings_stick(const Settings *st, int rawX, int rawY, int *outX, int *outY) {
-    double fx = rawX / 32768.0;
-    double fy = rawY / 32768.0;
-    double len = sqrt(fx * fx + fy * fy);
-    double dead = st->stickDead / 100.0;
-    double range = st->stickRange / 100.0;
-    double t, mag;
+   the length grows in a straight line from 6 to the gate's edge: 80 in the round mapping, 80 to 99 in the
+   octagon's (stickgate.h). The game ignores up to 5 on each axis and clamps the rest at 79, so the first value
+   that moves the glove is 6. The direction is kept. */
+void settings_stick(const Settings *st, int raw, int rawX, int rawY, int *outX, int *outY) {
+    int mode = !st->stickOctagon ? STICK_MAP_ROUND : raw ? STICK_MAP_AXES : STICK_MAP_OCTAGON;
 
-    *outX = 0;
-    *outY = 0;
-    if (range < dead + 0.05) {
-        range = dead + 0.05;
-    }
-    if (len <= dead || len == 0.0) {
-        return;
-    }
-    t = (len - dead) / (range - dead);
-    if (t > 1.0) {
-        t = 1.0;
-    }
-    mag = 6.0 + t * (80.0 - 6.0);
-    *outX = (int)lround(fx / len * mag);
-    *outY = (int)lround(fy / len * mag);
+    stick_map(mode, rawX / 32768.0, rawY / 32768.0, st->stickDead / 100.0, st->stickRange / 100.0, outX, outY);
 }
 
 void settings_default_keys(Settings *st) {
@@ -460,6 +443,16 @@ void settings_load(Settings *st, const char *path) {
             st->soloModels = atoi(val) != 0;
         } else if (!strcmp(key, "solo_free_camera")) {
             st->soloFreeCamera = atoi(val) != 0;
+        } else if (!strcmp(key, "solo_short_taps")) {
+            st->soloShortTaps = atoi(val) != 0;
+        } else if (!strcmp(key, "solo_round_stick")) {
+            st->soloRoundStick = atoi(val) != 0;
+        } else if (!strcmp(key, "solo_blend")) {
+            st->soloBlend = atoi(val) != 0;
+        } else if (!strcmp(key, "solo_long_sound")) {
+            st->soloLongSound = atoi(val) != 0;
+        } else if (!strcmp(key, "console_picture")) {
+            st->consolePicture = atoi(val) != 0;
         } else if (!strcmp(key, "camera_follow")) {
             double v = atof(val);
 
@@ -631,6 +624,7 @@ static void for_file(const Settings *st, Settings *out) {
     KEEP(mouseSensitivity); KEEP(freeCamera); KEEP(invertY); KEEP(vr); KEEP(vrTurn); KEEP(vrScale); KEEP(menuMusic);
     KEEP(pauseStyle);
     KEEP(soloChosis); KEEP(soloModels); KEEP(soloFreeCamera);
+    KEEP(soloShortTaps); KEEP(soloRoundStick); KEEP(soloBlend); KEEP(soloLongSound); KEEP(consolePicture);
 #undef KEEP
 }
 
@@ -673,6 +667,9 @@ int settings_save(const Settings *live, const char *path) {
                 st->easyBall, st->ballworld, (double)st->cameraFollow, st->infiniteLives, st->infiniteHealth,
                 st->unlockAll, st->levelSelect, st->pauseCheats, st->recordInput, st->soloChosis, st->soloModels,
                 st->soloFreeCamera);
+        /* The console's way is 0 in each (docs/console-faithful.md, milestone 2). */
+        fprintf(f, "solo_short_taps=%d\nsolo_round_stick=%d\nsolo_blend=%d\nsolo_long_sound=%d\n", st->soloShortTaps,
+                st->soloRoundStick, st->soloBlend, st->soloLongSound);
     } else {
         fprintf(f, "infinite_lives=%d\ninfinite_health=%d\nunlock_all=%d\nlevel_select=%d\npause_cheats=%d\n",
                 st->infiniteLives, st->infiniteHealth, st->unlockAll, st->levelSelect, st->pauseCheats);
@@ -694,8 +691,9 @@ int settings_save(const Settings *live, const char *path) {
     }
     fprintf(f, "[image]\n# render_scale: 50 to 400 (percent). msaa: 0, 2, 4 or 8. texture_filter: 0 N64, 1 bilinear, 2 nearest.\n"
                "# widescreen: 0 off (bars), 1 stretch, 2 extend the view (Hor+).\n"
-               "render_scale=%d\nmsaa=%d\ntexture_filter=%d\nwidescreen=%d\n",
-            st->renderScale, st->msaa, st->texFilter, st->widescreen);
+               "# console_picture: 1 draws without anti-aliasing, with the N64's dither and VI filter.\n"
+               "render_scale=%d\nmsaa=%d\ntexture_filter=%d\nwidescreen=%d\nconsole_picture=%d\n",
+            st->renderScale, st->msaa, st->texFilter, st->widescreen, st->consolePicture);
     fprintf(f, "[pads]\n# 0 none, 1 + SDL button, 100 + 2 * SDL axis (+1 for the positive direction).\n");
     for (i = 0; i < IN_COUNT; i++) {
         fprintf(f, "pad.%s=", inputNames[i]);

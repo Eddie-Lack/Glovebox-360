@@ -774,7 +774,23 @@ enum {
     R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH, R_SOLO_UNLOCK_ALL, R_SOLO_LEVEL_SELECT, R_SOLO_FREE_CAMERA,
     R_SOLO_RECORD_INPUT,
     R_OPTIONS_PAGE,
+    /* Solo's console options (docs/console-faithful.md, milestone 2). Each one's console value comes first. */
+    R_CONSOLE_SHORT_TAPS, R_CONSOLE_STICK, R_CONSOLE_BLEND, R_CONSOLE_SOUND, R_CONSOLE_PICTURE,
 };
+
+/* Each console option's setting, label and two values (the value for 0, then for 1), from R_CONSOLE_SHORT_TAPS on. */
+static const struct {
+    int setting;
+    const char *label, *off, *on;
+} consoleRows[] = {
+    {PORT_SET_SOLO_SHORT_TAPS, "SHORT TAPS", "NO", "YES"},
+    {PORT_SET_SOLO_ROUND_STICK, "STICK", "OCTAGON", "ROUND"},
+    {PORT_SET_SOLO_BLEND, "BLEND FRAMES", "NO", "YES"},
+    {PORT_SET_SOLO_LONG_SOUND, "SOUND DELAY", "SHORT", "LONG"},
+    {PORT_SET_CONSOLE_PICTURE, "CONSOLE PICTURE", "NO", "YES"},
+};
+static_assert(sizeof consoleRows / sizeof consoleRows[0] == R_CONSOLE_PICTURE - R_CONSOLE_SHORT_TAPS + 1,
+              "a setting and a label for each console row");
 
 /* The PORT_SET_ number of each yes-or-no row of SINGLEPLAYER's OPTIONS, from R_SOLO_EASY_BALL on (0 for CAMERA
    FOLLOW, which has its own steps). */
@@ -1004,12 +1020,21 @@ static int setting_row(int list, int id, G64SettingRow *r) {
             snprintf(v, n, "%s", port_setting(soloSettings[id - R_SOLO_EASY_BALL]) ? "YES" : "NO");
             return 1;
         }
+        if (id >= R_CONSOLE_SHORT_TAPS && id <= R_CONSOLE_PICTURE) {
+            int k = id - R_CONSOLE_SHORT_TAPS;
+            r->label = consoleRows[k].label;
+            snprintf(v, n, "%s", port_setting(consoleRows[k].setting) ? consoleRows[k].on : consoleRows[k].off);
+            return 1;
+        }
         return 0;
     }
 }
 
 int g64_settings_rows(int list, G64SettingRow *rows, int max) {
-    static const int graphics[] = {R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN};
+    static const int graphics[] = {R_FULLSCREEN, R_VSYNC,      R_MAX_FPS,    R_RENDER_SCALE,
+                                   R_MSAA,       R_TEX_FILTER, R_WIDESCREEN, R_CONSOLE_PICTURE};
+    static const int titleConsole[] = {R_CONSOLE_SHORT_TAPS, R_CONSOLE_STICK, R_CONSOLE_BLEND, R_CONSOLE_SOUND,
+                                       R_CONSOLE_PICTURE};
     static const int audio[] = {R_VOLUME, R_MUSIC_VOLUME, R_EFFECTS_VOLUME, R_MENU_MUSIC, R_MUTE_UNFOCUSED};
     static const int controls[] = {R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD, R_STICK_RANGE};
     /* The pause menu's Player has the player's own settings; how the glove and the ball look is in Appearance. */
@@ -1028,10 +1053,12 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
         int count;
     } lists[] = {
         /* Appearance (G64_SETTINGS_APPEARANCE) holds lists, not rows: the pause menu shows its two lists. */
-        {graphics, 7}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 7}, {titleCamera, 6},
+        {graphics, 8}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 7}, {titleCamera, 6},
         {titleOnline, 2}, {titleSolo, 12}, {appearancePause, 1}, {appearanceLook, 5},
+        {titleConsole, 5},
     };
-    static_assert(G64_SETTINGS_TITLE_SOLO == 8 && G64_SETTINGS_APPEARANCE_LOOK == 10, "a list for each number");
+    static_assert(G64_SETTINGS_TITLE_SOLO == 8 && G64_SETTINGS_APPEARANCE_LOOK == 10 && G64_SETTINGS_TITLE_CONSOLE == 11,
+                  "a list for each number");
     int i, n = 0;
     if (list < 0 || list >= (int)(sizeof lists / sizeof lists[0]))
         return 0;
@@ -1191,6 +1218,10 @@ void g64_setting_change(int id, int change) {
             int which = soloSettings[id - R_SOLO_EASY_BALL];
             port_set_setting(which, !port_setting(which));
         }
+        if (id >= R_CONSOLE_SHORT_TAPS && id <= R_CONSOLE_PICTURE) {
+            int which = consoleRows[id - R_CONSOLE_SHORT_TAPS].setting;
+            port_set_setting(which, !port_setting(which));
+        }
         break;
     }
 }
@@ -1207,7 +1238,7 @@ void g64_setting_open(int id) {
 /* Whether the row is one that g64_setting_change changes. */
 static int setting_owned(int id) {
     return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_SOLO_RECORD_INPUT) || id == R_AP_INTRO ||
-           id == R_AP_TIP;
+           id == R_AP_TIP || (id >= R_CONSOLE_SHORT_TAPS && id <= R_CONSOLE_PICTURE);
 }
 
 /* The pack's levels (PAGE_PACK_LEVELS): the page they were opened from, PAGE_MOD or PAGE_LOAD. */
@@ -2073,6 +2104,12 @@ static int build_once(launcher *L, int adjust) {
                                                   : "OPTIONS");
             for (i = 0; i < n; i++)
                 add_row(set[i].id, set[i].label, set[i].value, set[i].flags);
+            if (L->page == PAGE_SOLO_OPTIONS) {
+                /* Solo's console options after solo's own. */
+                n = g64_settings_rows(G64_SETTINGS_TITLE_CONSOLE, set, G64_SETTING_ROWS);
+                for (i = 0; i < n; i++)
+                    add_row(set[i].id, set[i].label, set[i].value, set[i].flags);
+            }
             if (L->page == PAGE_PLAYER)
                 player_panels();
             break;

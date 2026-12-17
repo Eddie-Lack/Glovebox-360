@@ -18,6 +18,12 @@ const char *soundout_problem(void);
 const g64_sound_backend *soundout_backend(void);
 /* Once per window frame: runs the player ahead of the device. */
 void soundout_tick(void);
+/* The delay from a sound's request to the device: on 1, short (about 45 ms, solo's), else long (about 200 ms, the
+ * online game's and the start screen's). soundout_delay_ms gives it, the device's buffer included. */
+void soundout_short(int on);
+int soundout_delay_ms(void);
+/* The device's calls that found no sound ready since the device opened. */
+unsigned soundout_underruns(void);
 /* The player's own volumes, in percent: the master volume of the device, and the songs and the effects. */
 void soundout_volumes(int master, int music, int effects);
 /* The start screen's music: the game's menu theme (its song G64_MENU_SONG) as the game plays it, or none. Any other

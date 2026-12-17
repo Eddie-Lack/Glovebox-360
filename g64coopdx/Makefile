@@ -878,6 +878,16 @@ build/tests/mouselook_test.exe: tests/net/mouselook_test.c $(MOUSELOOK_SRC) weem
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/mouselook_test.c $(MOUSELOOK_SRC)
 
+# The stick's mapping to the N64's gate, without the game (tests/net/stickgate_test.c).
+STICKGATE_SRC := weemitt/src/port/stickgate.c
+build/tests/stickgate_test: tests/net/stickgate_test.c $(STICKGATE_SRC) weemitt/src/port/stickgate.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/stickgate_test.c $(STICKGATE_SRC) -lm
+
+build/tests/stickgate_test.exe: tests/net/stickgate_test.c $(STICKGATE_SRC) weemitt/src/port/stickgate.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/stickgate_test.c $(STICKGATE_SRC) -lm
+
 # The free camera, without the game (tests/net/freecam_test.c).
 build/tests/freecam_test: tests/net/freecam_test.c src/client/freecam.c src/client/freecam.h
 	@mkdir -p build/tests
@@ -1190,8 +1200,8 @@ build/tests/rollback_fuzz: tests/fuzz/rollback_fuzz.c $(ROLLBACK_DEPS)
 # host to a joiner, the level file check, the bank check and the scripts' sandbox.
 test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build/tests/sound_test build/tests/seal_test \
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
-        build/tests/packsend_test build/tests/mouselook_test build/tests/freecam_test build/tests/forge_test \
-        build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/packdir_test \
+        build/tests/packsend_test build/tests/mouselook_test build/tests/stickgate_test build/tests/freecam_test \
+        build/tests/forge_test build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/packdir_test \
         build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test \
         build/tests/interp_test
 	@mkdir -p build/tests/pack-linux
@@ -1230,6 +1240,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/packsend_test.out
 	build/tests/mouselook_test > build/tests/mouselook_test.out || { cat build/tests/mouselook_test.out; exit 1; }
 	tail -1 build/tests/mouselook_test.out
+	build/tests/stickgate_test > build/tests/stickgate_test.out || { cat build/tests/stickgate_test.out; exit 1; }
+	tail -1 build/tests/stickgate_test.out
 	build/tests/freecam_test > build/tests/freecam_test.out || { cat build/tests/freecam_test.out; exit 1; }
 	tail -1 build/tests/freecam_test.out
 	build/tests/crowdsound_test > build/tests/crowdsound_test.out || { cat build/tests/crowdsound_test.out; exit 1; }
@@ -1252,7 +1264,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/session_test.exe \
               build/tests/seal_test.exe build/tests/pack_test.exe build/tests/lua_test.exe build/g64pack.exe \
               build/tests/levcheck_test.exe build/tests/bankcheck_test.exe build/tests/packsend_test.exe \
-              build/tests/mouselook_test.exe build/tests/freecam_test.exe build/tests/forge_test.exe \
+              build/tests/mouselook_test.exe build/tests/stickgate_test.exe build/tests/freecam_test.exe \
+              build/tests/forge_test.exe \
               build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/packdir_test.exe \
               build/tests/firstperson_test.exe build/tests/vrview_test.exe build/tests/packopts_test.exe \
               build/tests/interp_test.exe \
@@ -1262,6 +1275,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/mouselook_test-windows.out
 	tail -1 build/tests/mouselook_test-windows.out
 	cmp build/tests/mouselook_test.out build/tests/mouselook_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/stickgate_test.exe | tr -d '\r' \
+	    > build/tests/stickgate_test-windows.out
+	tail -1 build/tests/stickgate_test-windows.out
+	cmp build/tests/stickgate_test.out build/tests/stickgate_test-windows.out
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/freecam_test.exe | tr -d '\r' \
 	    > build/tests/freecam_test-windows.out
 	tail -1 build/tests/freecam_test-windows.out
