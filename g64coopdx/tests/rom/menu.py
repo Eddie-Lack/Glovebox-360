@@ -682,7 +682,8 @@ def studio(args, work, display, shots):
     them.
 
     1. STUDIO from the bar with WEEMITT_STUDIO_SELFTEST: the game runs 1500 frames from power-on with an input script,
-       then the program's end checks the recorded timeline. It must exit with 0 failures.
+       then the program's end checks the recorded timeline. It must exit with 0 failures. Solo's save file stays as
+       it was.
     2. STUDIO (G64_LAUNCHER_ROUNDS) opens the Esc menu with every studio window asked for (G64_TEST_STUDIO_WINDOWS):
        the bar, Start a level, States, Points and search and Input draw, and the Esc bar has Studio. All four C
        buttons (I, J, K, L) pause the timeline. The Esc menu's Game, Leave goes back to the start screen while paused.
@@ -692,6 +693,13 @@ def studio(args, work, display, shots):
     frames = 1500
     script = os.path.join(work, "studio-input.txt")
     walk_script(script, frames)
+    # A solo save of the player's own: STUDIO keeps its save in memory and never writes this file.
+    folder = os.path.join(work, "studio-selftest", "g64coopdx", "Glover")
+    os.makedirs(folder, exist_ok=True)
+    save = os.path.join(folder, "eeprom-solo.bin")
+    mine = bytes((i * 7 + 3) & 0xff for i in range(512))
+    with open(save, "wb") as f:
+        f.write(mine)
     one = Program(args, work, "studio-selftest", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + STUDIO), "WEEMITT_STUDIO_SELFTEST": "1",
                    "WEEMITT_QUIT_FRAMES": str(frames), "WEEMITT_INPUT_SCRIPT": script}, [])
@@ -711,6 +719,8 @@ def studio(args, work, display, shots):
             print(text[-2500:])
     finally:
         one.stop()
+    with open(save, "rb") as f:
+        ok &= check(f.read() == mine and not os.path.exists(save + ".bak"), "STUDIO leaves solo's save file as it was")
 
     two = Program(args, work, "studio", display,
                   {"G64_LAUNCHER_ROUNDS": "studio,solo", "G64_TEST_MENU_LOG": "1", "G64_TEST_STUDIO_WINDOWS": "400",

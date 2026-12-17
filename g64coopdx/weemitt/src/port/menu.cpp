@@ -1333,7 +1333,7 @@ void studio_states_window() {
         nameExists = studio_state_exists(name);
     }
     /* The line keeps its place when it is empty: the list below does not move. */
-    if (nameExists) {
+    if (nameExists && !menu_tools_hidden()) {
         ImGui::TextDisabled("Save state replaces the state of that name.");
     } else {
         ImGui::TextUnformatted(" ");
