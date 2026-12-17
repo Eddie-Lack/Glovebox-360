@@ -57,6 +57,7 @@ typedef struct sprite {
 #define SP_TRANSPARENT 0x001
 #define SP_CUTOUT      0x002
 #define SP_HIDDEN      0x004
+#define SP_SCALE       0x010
 
 void spInit(Gfx **glistp);
 void spFinish(Gfx **glistp);

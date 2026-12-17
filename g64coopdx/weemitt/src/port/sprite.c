@@ -54,6 +54,12 @@ void spMove(Sprite *sp, s32 x, s32 y) {
 void spScale(Sprite *sp, f32 sx, f32 sy) {
     sp->scalex = sx;
     sp->scaley = sy;
+    /* As the ROM's spScale (0x801CC050): the scale flag is on unless both scales are 1. */
+    if (sx == 1.0f && sy == 1.0f) {
+        sp->attr &= ~SP_SCALE;
+    } else {
+        sp->attr |= SP_SCALE;
+    }
 }
 
 void spColor(Sprite *sp, u8 red, u8 green, u8 blue, u8 alpha) {

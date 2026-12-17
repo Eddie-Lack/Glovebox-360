@@ -4,7 +4,9 @@
 PORT_C_BEGIN
 #include "port.h"
 
-#define DEG2RAD (3.14159265358979323846 / 180.0)
+/* The ROM's guPerspective takes degrees to radians with this double (0x3F91DF469D353918): pi to 8 places, over
+   180. */
+#define PERSP_DEG2RAD (3.1415926 / 180.0)
 
 static void identity(float mf[4][4]) {
     s32 i;
@@ -170,17 +172,22 @@ void guRotate(Mtx *m, float a, float x, float y, float z) {
     guMtxF2L(mf, m);
 }
 
+/* The projection, as the ROM's guPerspectiveF (0x801C5810) computes it: the angle in radians is a double product
+   rounded to float, the cotangent comes from libultra's float cosine and sine, and perspNorm is a double quotient. */
 void guPerspectiveF(float mf[4][4], u16 *perspNorm, float fovy, float aspect, float near, float far, float scale) {
-    float f = (float)(1.0 / tan(fovy * DEG2RAD / 2.0));
+    float half;
+    float cot;
     s32 i;
     s32 j;
 
     identity(mf);
-    mf[0][0] = f / aspect;
-    mf[1][1] = f;
+    half = (float)((double)fovy * PERSP_DEG2RAD) / 2.0f;
+    cot = port_cosf(half) / port_sinf(half);
+    mf[0][0] = cot / aspect;
+    mf[1][1] = cot;
     mf[2][2] = (near + far) / (near - far);
     mf[2][3] = -1.0f;
-    mf[3][2] = 2.0f * near * far / (near - far);
+    mf[3][2] = (near + near) * far / (near - far);
     mf[3][3] = 0.0f;
     for (i = 0; i < 4; i++) {
         for (j = 0; j < 4; j++) {
@@ -188,11 +195,16 @@ void guPerspectiveF(float mf[4][4], u16 *perspNorm, float fovy, float aspect, fl
         }
     }
     if (perspNorm != NULL) {
-        if (near + far <= 2.0f) {
+        double sum = (double)(near + far);
+
+        if (sum <= 2.0) {
             *perspNorm = 65535;
         } else {
-            float n = 131072.0f / (near + far);
-            *perspNorm = n < 1.0f ? 1 : n > 65535.0f ? 65535 : (u16)n;
+            /* The ROM truncates to an unsigned word and keeps its low 16 bits. A quotient of 0 becomes 1. */
+            *perspNorm = (u16)(u32)(131072.0 / sum);
+            if (*perspNorm == 0) {
+                *perspNorm = 1;
+            }
         }
     }
 }
@@ -229,39 +241,49 @@ void guOrtho(Mtx *m, float l, float r, float b, float t, float n, float f, float
     guMtxF2L(mf, m);
 }
 
-/* The camera matrix: x is the camera's right, y its up and z points from the target back to the eye. */
+/* The camera matrix: x is the camera's right, y its up and z points from the target back to the eye. This follows
+   the ROM's guLookAtF (0x801C4190) operation by operation. Each vector is scaled by a reciprocal worked out in double
+   and rounded to float, and the up vector is scaled to length 1 again. A zero length would make NaNs, which trap on
+   the N64; here the vector is left as it is. */
+static float look_scale(float x, float y, float z, double one) {
+    float len = sqrtf(x * x + y * y + z * z);
+
+    return len > 0.0f ? (float)(one / (double)len) : (float)(one < 0.0 ? -1.0 : 1.0);
+}
+
 void guLookAtF(float mf[4][4], float xEye, float yEye, float zEye, float xAt, float yAt, float zAt, float xUp,
                float yUp, float zUp) {
-    float bx = xEye - xAt;
-    float by = yEye - yAt;
-    float bz = zEye - zAt;
+    float lx = xAt - xEye;
+    float ly = yAt - yEye;
+    float lz = zAt - zEye;
     float rx;
     float ry;
     float rz;
     float ux;
     float uy;
     float uz;
-    float len;
+    float m;
 
-    len = sqrtf(bx * bx + by * by + bz * bz);
-    if (len > 0.0f) {
-        bx /= len;
-        by /= len;
-        bz /= len;
-    }
-    rx = yUp * bz - zUp * by;
-    ry = zUp * bx - xUp * bz;
-    rz = xUp * by - yUp * bx;
-    len = sqrtf(rx * rx + ry * ry + rz * rz);
-    if (len > 0.0f) {
-        rx /= len;
-        ry /= len;
-        rz /= len;
-    }
-    ux = by * rz - bz * ry;
-    uy = bz * rx - bx * rz;
-    uz = bx * ry - by * rx;
     identity(mf);
+    /* -1 / len turns the look direction around: (lx, ly, lz) then points from the target to the eye. */
+    m = look_scale(lx, ly, lz, -1.0);
+    lx = lx * m;
+    ly = ly * m;
+    lz = lz * m;
+    rx = yUp * lz - zUp * ly;
+    ry = zUp * lx - xUp * lz;
+    rz = xUp * ly - yUp * lx;
+    m = look_scale(rx, ry, rz, 1.0);
+    rx = rx * m;
+    ry = ry * m;
+    rz = rz * m;
+    ux = ly * rz - lz * ry;
+    uy = lz * rx - lx * rz;
+    uz = lx * ry - ly * rx;
+    m = look_scale(ux, uy, uz, 1.0);
+    ux = ux * m;
+    uy = uy * m;
+    uz = uz * m;
     mf[0][0] = rx;
     mf[1][0] = ry;
     mf[2][0] = rz;
@@ -270,10 +292,10 @@ void guLookAtF(float mf[4][4], float xEye, float yEye, float zEye, float xAt, fl
     mf[1][1] = uy;
     mf[2][1] = uz;
     mf[3][1] = -(xEye * ux + yEye * uy + zEye * uz);
-    mf[0][2] = bx;
-    mf[1][2] = by;
-    mf[2][2] = bz;
-    mf[3][2] = -(xEye * bx + yEye * by + zEye * bz);
+    mf[0][2] = lx;
+    mf[1][2] = ly;
+    mf[2][2] = lz;
+    mf[3][2] = -(xEye * lx + yEye * ly + zEye * lz);
 }
 
 void guLookAt(Mtx *m, float xEye, float yEye, float zEye, float xAt, float yAt, float zAt, float xUp, float yUp,
