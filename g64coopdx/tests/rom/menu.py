@@ -68,7 +68,8 @@ WALK = [
     (["a"], "SINGLEPLAYER"),
     # OPTIONS is SINGLEPLAYER's last row: up from the first row that can be chosen goes round to it.
     (["up", "a"], "OPTIONS"),
-    (["a"], "OPTIONS GAME"),
+    # Up from GAME's first row goes round to its last row, below the window at first.
+    (["a", "up"], "OPTIONS GAME"),
     (["b", "down", "a"], "OPTIONS CHEATS"),
     (["b", "b", "up", "a"], "ARCHIPELAGO"),
     # PRACTICE is the row above ARCHIPELAGO.
@@ -140,6 +141,12 @@ def walk(args, work, display, shots):
                             "a picture of %s" % page)
         # SINGLEPLAYER keeps the plain game, PRACTICE, ARCHIPELAGO and OPTIONS. PRACTICE holds the one-player tools.
         text = one.text()
+        # OPTIONS GAME's rows: an arrow below at first, and an arrow above once its last row shows. The arrows' line
+        # comes just before the page's.
+        a = text.find("start screen scroll: up 0 down 1\nstart screen page: OPTIONS GAME\n")
+        b = text.find("start screen page: OPTIONS\n", a) if a >= 0 else -1
+        ok &= check(a >= 0 and 0 <= text.find("start screen scroll: up 1 down 0\n", a, b) < b,
+                    "OPTIONS GAME shows the arrow below, then the arrow above at its last row")
         ok &= check(re.search(r"start screen page: SINGLEPLAYER\nstart screen rows: CONTINUE, NEW GAME, PRACTICE, "
                               r"ARCHIPELAGO, OPTIONS\n", text) is not None,
                     "SINGLEPLAYER has CONTINUE, NEW GAME, PRACTICE, ARCHIPELAGO and OPTIONS")
@@ -652,6 +659,59 @@ def solo_boot(args, work, display, shots):
     return ok
 
 
+def practice(args, work, display, shots):
+    """PRACTICE's quick keys in the window, from the keyboard's stick (W A S D) and D-pad (T G F H): LEVEL SELECT at
+    Atlantis 1 (G64_LAUNCHER_ROUNDS) saves, turns the HUD on, holds the game with frame advance, steps twice, lets it
+    go, turns slow motion on and off, loads and resets. G64_TEST_PRACTICE_LOG logs each action and the HUD's timer."""
+    ok = True
+    one = Program(args, work, "practice", display, {"G64_LAUNCHER_ROUNDS": "levels", "G64_TEST_PRACTICE_LOG": "1",
+                                                     "WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    env = dict(os.environ, DISPLAY=display)
+
+    def chord(hold, tap):
+        """The stick key held, the D-pad key pressed and let go, then the stick let go."""
+        for args_ in (["keydown", hold], ["keydown", tap], ["keyup", tap], ["keyup", hold]):
+            subprocess.run(["xdotool"] + args_, env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.25)
+        time.sleep(1.0)
+
+    try:
+        ok &= check(one.wait_for(r"level 10, frame", 120) is not None, "LEVEL SELECT starts Atlantis 1")
+        time.sleep(3)
+        wid = window_of(one.proc.pid, display)
+        if wid:
+            subprocess.run(["xdotool", "windowfocus", "--sync", wid], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.5)
+        for hold, tap in (("a", "t"), ("w", "f"), ("s", "t"), ("s", "h"), ("s", "h")):
+            chord(hold, tap)
+        time.sleep(2)
+        snap(shots, one.proc.pid, display, "practice-hud", 0)
+        for hold, tap in (("s", "t"), ("s", "f"), ("s", "f"), ("s", "f"), ("s", "f"), ("a", "g"), ("w", "t")):
+            chord(hold, tap)
+        ok &= check(one.wait_for(r"practice: reset at frame", 20) is not None, "the last quick key resets the level")
+        time.sleep(3)
+        text = one.text()
+        said = re.findall(r"practice: (save slot 1|HUD on|frame advance on|step|frame advance off|slow motion 1/\d|"
+                          r"load slot 1|reset) at frame (\d+)", text)
+        names = [w for w, _ in said]
+        want = ["save slot 1", "HUD on", "frame advance on", "step", "step", "frame advance off", "slow motion 1/2",
+                "slow motion 1/3", "slow motion 1/4", "slow motion 1/1", "load slot 1", "reset"]
+        ok &= check(names == want, "each quick key makes its action, in order (%s)" % names)
+        if names == want:
+            at = [int(f) for _, f in said]
+            # Frame advance holds the game: the steps come one frame apart, and nothing runs between them.
+            ok &= check(at[3] == at[2] and at[4] == at[3] + 1 and at[5] == at[4] + 1,
+                        "frame advance holds the game, and each step runs one frame (%s)" % at[2:6])
+            ok &= check(at[6] > at[5], "the game runs again once frame advance is off (%s)" % at[5:7])
+        ok &= check(re.search(r"practice: HUD timer \d+ frames, level frames \d+", text) is not None,
+                    "the HUD reads the game's timer")
+        ok &= check("practice: load slot 1" in text and "singleplayer" in text,
+                    "the load comes from a one-player session")
+    finally:
+        one.stop()
+    return ok
+
+
 def no_start(args, work, display, shots):
     """A game that doesn't start goes back to the menu with the reason. G64_TEST_NO_START makes the program's first
     start fail after the host's instances are made. Each visit of the menu starts LEVEL SELECT with CHOSIS at
@@ -1030,7 +1090,7 @@ def main():
     p.add_argument("--lobby", default="build/lobby")
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--shots", default=None)
-    p.add_argument("--only", default=None, help="walk, exit, rounds, editor, mods, single, boot or mouse")
+    p.add_argument("--only", default=None, help="walk, exit, rounds, editor, mods, single, practice, boot or mouse")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("menu: skipped, no ROM (set GLOVER_ROM)")
@@ -1071,6 +1131,8 @@ def main():
         if args.only in (None, "single"):
             ok &= single(args, work, display, shots)
             ok &= no_start(args, work, display, shots)
+        if args.only in (None, "single", "practice"):
+            ok &= practice(args, work, display, shots)
         if args.only in (None, "single", "boot"):
             ok &= solo_boot(args, work, display, shots)
         if args.only in (None, "mouse"):

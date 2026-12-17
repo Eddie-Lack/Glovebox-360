@@ -12,7 +12,7 @@ _Back to the [guide](README.md)_
 
 See _[Singleplayer](Singleplayer.md#level-select-and-cheats)_ for how each one starts
 
-These three have the practice tools below
+These three have the practice tools below. So does `PLAY` on a pack's page in `MODS`
 
 `NEW GAME` and `CONTINUE` don't: they play as the console does
 
@@ -63,6 +63,12 @@ Hold the stick all the way in one straight direction, then press the D-pad
 - A diagonal does nothing. Stick right does nothing
 - The game doesn't get that D-pad press, nor the stick, until you let go of them
 - The pause menu works the same and needs no stick
+
+### On the keyboard, walking makes them too!
+
+`W` `A` `S` `D` are the stick, and `T` `G` `F` `H` the D-pad
+
+Walk forward with `W` and tap `T`, and the level starts again
 
 ## The Esc menu
 

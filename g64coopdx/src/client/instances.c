@@ -1404,6 +1404,9 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
                         h->inst[slot].start.world);
         else
             queue_cheat(&h->inst[slot], from, m->op, 1u << from, m->a, 0);
+        /* A load goes back in time: a script that marks a run with cheats (Non-stop) counts it. */
+        if (m->op == G64_CHEAT_LOAD_STATE)
+            count_cheat(h);
         return 0;
     }
     if (h->no_cheats && !(m->op == G64_CHEAT_SEND && m->target == from))

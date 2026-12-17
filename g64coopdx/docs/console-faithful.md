@@ -5,7 +5,8 @@ logic, timing, load times, picture and input. Every difference from the console 
 turns on. Later come a PRACTICE mode, with the practice ROM's tools, and a STUDIO entry.
 
 "Solo" is SINGLEPLAYER's CONTINUE and NEW GAME: the game itself, from its file select. "The one-player sessions" are
-SINGLEPLAYER's LEVEL SELECT, CHEATS and LOAD PACK. They play alone with the online game's rules.
+PRACTICE's LEVEL SELECT, CHEATS and LOAD PACK (on SINGLEPLAYER), and MODS's PLAY. They play alone with the
+online game's rules.
 
 Marks:
 
@@ -227,8 +228,8 @@ Open, for the owner's console measurements:
   page with `LEVEL SELECT`, `CHEATS` and `LOAD PACK`. The first page keeps its six bars, so `PRACTICE` is a row of
   `SINGLEPLAYER` and not a bar of the first page. The game's title menu has its own `PRACTICE`. The guide tells them
   apart (`docs/guide/Practice.md`).
-- **Where the tools work.** Only in the one-player sessions of `PRACTICE` (`netplay_practice` in
-  `src/client/netplay.c`). Solo (`CONTINUE`, `NEW GAME`) has none of them, and stays as milestones 1 to 3 made it.
+- **Where the tools work.** Only in the one-player sessions: `PRACTICE`'s three, and MODS's `PLAY`, which is the
+  same session as `LOAD PACK` (`netplay_practice` in `src/client/netplay.c`). Solo (`CONTINUE`, `NEW GAME`) has none of them, and stays as milestones 1 to 3 made it.
   Online games have none either.
 - **Every tool is a session event.** Save, load and reset are cheat requests with three new ops:
   `G64_CHEAT_RESTART`, `G64_CHEAT_SAVE_STATE` and `G64_CHEAT_LOAD_STATE` (`src/client/cheats.h`). The host takes
@@ -247,8 +248,12 @@ Open, for the owner's console measurements:
   stick held straight plus a D-pad press (`g64_practice_quick_input`). The speedrun almost never uses the stick.
   Normal play doesn't make them. The press and the stick don't reach the game until they are let go. The guide's
   Practice page has the table.
+- **Non-stop.** A load counts as a cheat for a pack's script (`count_cheat`), so a Non-stop run with a load is
+  marked. Saves, resets, frame advance and slow motion don't count.
 - **The test.** `tests/rom/practice.c` (`make practice`): the quick keys, a host without practice that refuses, a
   save and a load with the same hash on each frame after, a warp, a load refused in another level, a reset, frame
   advance, steps and slow motion. Linux and Wine print the same.
 - **Still open.** The slots aren't kept after the session. The HUD's setting isn't kept in `settings.ini`. A held
   step doesn't repeat. Each slot holds the state twice, once for the host and once for the client.
+- **For the owner.** On the keyboard, `W` `A` `S` `D` are the stick and `T` `G` `F` `H` the D-pad. A player who walks
+  with `W` and taps `T` resets the level. Quick keys could be limited to a controller.

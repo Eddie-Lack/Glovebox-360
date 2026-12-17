@@ -2543,8 +2543,7 @@ static void practice_log(const char *what) {
         plog_printf("practice: %s at frame %u", what, iclient ? (unsigned)g64_iclient_frame(iclient) : 0u);
 }
 
-/* A new session: the gate runs every frame, the slots are empty and slot 1 is chosen. The HUD stays as the player
-   left it. */
+/* A new session: the gate runs every frame, the slots are empty, slot 1 is chosen and the HUD is off. */
 static void practice_start(void) {
     g64_practice_gate_init(&practiceGate);
     memset(&practiceQuick, 0, sizeof practiceQuick);

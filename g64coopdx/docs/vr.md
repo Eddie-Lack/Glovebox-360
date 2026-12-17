@@ -395,7 +395,7 @@ With Meta's Quest Link (a cable) or Air Link (Wi-Fi):
 2. Start Link or Air Link from the headset. The headset shows the Link home.
 3. Start the program with `--vr --log vr.log` (a shortcut, or a command prompt in its folder:
    `g64coopdx.exe --vr --log vr.log`).
-4. Start a game from the start screen: SINGLEPLAYER's LEVEL SELECT, for example. The headset shows the level.
+4. Start a game from the start screen: SINGLEPLAYER, PRACTICE, LEVEL SELECT, for example. The headset shows the level.
 
 With SteamVR: connect the Quest to SteamVR (Steam Link, or Link with SteamVR started from it). In SteamVR's settings,
 make SteamVR the active OpenXR runtime. Then steps 3 and 4.
