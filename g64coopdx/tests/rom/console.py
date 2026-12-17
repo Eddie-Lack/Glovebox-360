@@ -160,14 +160,16 @@ def main():
             frames = PRESS + int(args.minutes * 60 * FPS)
             log = run(args, work, "sound", "[solo]\n", frames, env_extra={"G64_TEST_SOUND_LOG": "1"})
             delays = []
+            last = None
             for line in log.splitlines():
-                if line.startswith("sound test:"):
+                m = re.match(r"sound test: (\d+) seconds played, (\d+) underruns, (\d+) refills, delay (-?\d+) ms", line)
+                if m:
                     print(line)
-                    delays.append(int(re.search(r"delay (-?\d+) ms", line).group(1)))
-            m = re.search(r"sound: (\d+) underruns and (\d+) refills in (\d+) seconds", log)
-            if not m:
+                    last = m
+                    delays.append(int(m.group(4)))
+            if not last:
                 sys.exit("console: the sound run logged no count of underruns\n" + log[-2000:])
-            under, refills, seconds = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            seconds, under, refills = int(last.group(1)), int(last.group(2)), int(last.group(3))
             print("sound: %d underruns and %d refills in %d seconds" % (under, refills, seconds))
             if not delays or max(delays) >= 150 or min(delays) < 0:
                 sys.exit("console: the sound's delay left 0 to 150 ms: %s" % delays)
