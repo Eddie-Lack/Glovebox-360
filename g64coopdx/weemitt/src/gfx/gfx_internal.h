@@ -264,6 +264,10 @@ void gfx_render_depth_pass(void);
 /* The composite of a layer's textures (gfx_composite_layer). */
 int gfx_render_composite(unsigned int color, unsigned int depth, int texW, int texH, int w, int h,
                          const float planes[2], const float projZ[2], float bias, int writeDepth);
+/* g64coopdx: draws a frame's colour texture (texW x texH) into the rectangle at (x, y) of size w x h of the bound
+   framebuffer, as the console's picture: the RDP's dither to 5 bits a channel, the video filter that smooths it out
+   again, and the horizontal blend of the video output. Returns 0 when the shader cannot be built. */
+int gfx_render_console(unsigned int color, int texW, int texH, int x, int y, int w, int h);
 /* Marks the RDP or RSP state as changed: the next primitive builds its draw state again. */
 void gfx_state_changed(void);
 /* Starts or continues a batch for a primitive. tile is the texture rectangle's tile; direct, when not NULL, is a

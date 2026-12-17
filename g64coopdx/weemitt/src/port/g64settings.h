@@ -24,6 +24,8 @@ enum {
        colors. */
     G64_SETTINGS_APPEARANCE_PAUSE,
     G64_SETTINGS_APPEARANCE_LOOK,
+    /* Solo's console options (docs/console-faithful.md, milestone 2), on SINGLEPLAYER's OPTIONS after solo's own. */
+    G64_SETTINGS_TITLE_CONSOLE,
 };
 #define G64_SETTINGS_APPEARANCE_FIRST G64_SETTINGS_APPEARANCE_PAUSE
 #define G64_SETTINGS_APPEARANCE_LISTS 2

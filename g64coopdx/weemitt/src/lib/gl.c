@@ -111,6 +111,7 @@ static void call_options(void *arg) {
     o.msaa = c->opt->msaa;
     o.filter = c->opt->filter;
     o.widescreen = c->opt->widescreen;
+    o.console = 0;
     gfx_set_options(&o);
     lib_widescreen = o.widescreen;
     restore_gl_state();

@@ -49,6 +49,13 @@ void G64SoloContinue(int slot);
 void G64SoloNewGame(void);
 /* The file that solo plays now (0 to 5), or -1 outside a game. */
 int G64SoloSlot(void);
+/* Solo's name screen (the file's name, and a best time's): the keyboard types there (docs/console-faithful.md,
+   milestone 2). The platform layer gives each key: a letter or a digit, '\b' for Backspace, '\r' for Enter.
+   G64NameTyped gives the screen the oldest one, or 0. G64NameScreenOpen counts the screen's updates: it changes
+   while the screen is open. */
+void G64SoloType(int c);
+int G64NameTyped(void);
+unsigned G64NameScreenOpen(void);
 
 #ifdef __cplusplus
 }

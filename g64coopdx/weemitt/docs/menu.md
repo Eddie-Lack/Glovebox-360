@@ -125,6 +125,9 @@ window loop reads it: the frame-rate limit each frame, the key mapping in `read_
   sees at most 74 at full tilt. The D-pad buttons make the game set the stick to 79 when the stick is centred, so
   full tilt is about 94% of D-pad speed. The old mapping used a 24% dead zone on each axis and reached 80 only at the
   very rim (29500 of 32767 gave 64 in the game, now 74; 16000 gave 21, now 36).
+  g64coopdx's solo uses the N64's octagon gate in place of the round control: the length still grows from 6 at the
+  dead zone, up to the gate's edge, 80 straight and 70 on each axis at a diagonal (`stickgate.c`). Solo's `STICK`
+  option, `ROUND`, gives the round control again. The online game is always round.
 - Enhancements, Easy ball controls: the N64 game reverses the stick while the glove stands on the ball, except on
   Easy. With the option on, every difficulty steers the ball the way Easy does. It is off by default, which is the
   original behaviour. `ProcessInput` in `controller.c` tests `easyBallControls` (a global next to `spaceDemo`, set by

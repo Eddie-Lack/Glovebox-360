@@ -480,7 +480,8 @@ reads once per frame and sees a button held or not). The port handles them as fo
 - `input_event_buttons` (`inputevent.c`) turns each press event (key down without repeat, controller or joystick
   button down, an axis past the 16000 threshold, a hat direction coming on) into N64 buttons through the current
   bindings. The window loop collects them in `tapPending`. `run_update` adds them to `port_buttons` for the next
-  update only, so the recording holds them like any other held button and a replay is exact.
+  update only, so the recording holds them like any other held button and a replay is exact. g64coopdx's solo
+  drops them, as the console would, unless solo's `SHORT TAPS` option is on (`keepTaps`).
 - `port_input_update` and `port_input_read` (`inputlatch.c`) keep the latch: a button that goes down after a read
   counts as held at the next read, even if it is up again. New: a button that the last read saw held, that was seen up
   and is held again at this read, shows up at this read and held at the next one. The read cannot show both. At one

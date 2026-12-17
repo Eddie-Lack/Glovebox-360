@@ -33,6 +33,10 @@ typedef struct {
     int id;
     int vol, pitch, reverb; /* vol 0 to 255, before the distance; pitch 128 is normal */
     float x, y, z, radius;
+    /* The volume (0 to 255, 0 when the distance cut it) and the pan that the game itself worked out with its camera
+       at the call (soundtable_oneshot_mix). Solo plays these (docs/console-faithful.md, G11). mixed is 0 until the
+       game gave them. */
+    int mixed, mixVol, mixPan;
 } SoundEvent;
 
 typedef struct {
@@ -45,6 +49,7 @@ typedef struct {
     int alive;           /* playing in the game's eyes, whatever the distance */
     unsigned int step;   /* the last update that touched it */
     float x, y, z, range;
+    int mixed, mixVol, mixPan; /* as in SoundEvent, from the game's last update of the sound */
 } SoundSource;
 
 typedef struct {
@@ -83,6 +88,9 @@ void soundtable_oneshot(int id, const float *pos, int vol, int pitch, float radi
 void soundtable_source(const void *key, int id, int handle, const float *pos, int vol, int pitch, float range,
                        int reverb, int alive);
 void soundtable_source_stop(const void *key);
+/* The game's own volume and pan: for the one-shot that the last soundtable_oneshot recorded, and for a source. */
+void soundtable_oneshot_mix(int vol, int pan);
+void soundtable_source_mix(const void *key, int vol, int pan);
 /* The stand-in's calls. */
 void soundtable_start(int handle, int id, int vol, int pan, int reverb);
 void soundtable_stop(int handle);

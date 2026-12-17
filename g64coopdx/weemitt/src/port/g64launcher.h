@@ -78,7 +78,11 @@ enum { PORT_SET_VSYNC, PORT_SET_MAX_FPS, PORT_SET_RENDER_SCALE, PORT_SET_MSAA, P
        /* The online pause menu's style (src/client/pausestyle.h). */
        PORT_SET_PAUSE_STYLE,
        /* Solo starts at the file select, with no boot (settings.ini's solo_skip_boot): 0 or 1. */
-       PORT_SET_SOLO_SKIP_BOOT };
+       PORT_SET_SOLO_SKIP_BOOT,
+       /* Solo's console options (docs/console-faithful.md, milestone 2), 0 or 1: short taps, the round stick, the
+          blended frames, the long sound delay; and the console picture, in any game. */
+       PORT_SET_SOLO_SHORT_TAPS, PORT_SET_SOLO_ROUND_STICK, PORT_SET_SOLO_BLEND, PORT_SET_SOLO_LONG_SOUND,
+       PORT_SET_CONSOLE_PICTURE };
 int port_setting(int which);
 void port_set_setting(int which, int value);
 /* Reads the player's saved name (name.txt in the program's folder) unless a name was already given. */

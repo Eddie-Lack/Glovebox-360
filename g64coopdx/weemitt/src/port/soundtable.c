@@ -37,11 +37,17 @@ void soundtable_wrap(int on) {
         wrapping = 0;
 }
 
+/* The one-shot that the last soundtable_oneshot recorded, for soundtable_oneshot_mix; NULL when that call recorded
+   nothing. */
+static SoundEvent *lastEvent;
+
 void soundtable_oneshot(int id, const float *pos, int vol, int pitch, float radius, int reverb) {
     SoundEvent *e;
+    lastEvent = 0;
     if (!enabled || wrapping || id == 0 || pos == 0)
         return;
     e = &table.events[table.seq % SOUNDTABLE_EVENTS];
+    lastEvent = e;
     memset(e, 0, sizeof *e);
     e->step = table.step;
     e->seq = table.seq++;
@@ -97,6 +103,27 @@ void soundtable_source(const void *key, int id, int handle, const float *pos, in
     s->range = range;
     if (pos)
         s->x = pos[0], s->y = pos[1], s->z = pos[2];
+}
+
+void soundtable_oneshot_mix(int vol, int pan) {
+    if (!lastEvent)
+        return;
+    lastEvent->mixed = 1;
+    lastEvent->mixVol = vol;
+    lastEvent->mixPan = pan;
+    lastEvent = 0;
+}
+
+void soundtable_source_mix(const void *key, int vol, int pan) {
+    SoundSource *s;
+    if (!enabled || key == 0)
+        return;
+    s = find_source((unsigned int)(size_t)key, 0);
+    if (s) {
+        s->mixed = 1;
+        s->mixVol = vol;
+        s->mixPan = pan;
+    }
 }
 
 void soundtable_source_stop(const void *key) {

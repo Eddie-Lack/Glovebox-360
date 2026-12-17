@@ -69,7 +69,7 @@ else
 AUDIO_SRCS := $(sort $(wildcard src/audio/*.c src/audio/mus/*.c src/audio/synth/*.c))
 AUDIO_DEFINES := -DPORT_AUDIO_MUS
 endif
-PLATFORM_SRCS := src/port/platform.c src/port/inputevent.c src/port/settings.c src/port/mouselook.c src/port/log.c src/port/record.c src/port/hostscene.c \
+PLATFORM_SRCS := src/port/platform.c src/port/inputevent.c src/port/settings.c src/port/stickgate.c src/port/mouselook.c src/port/log.c src/port/record.c src/port/hostscene.c \
                  src/port/rom.c src/port/statehash.c
 # The menu is C++ (Dear ImGui, third_party/imgui). Builds without a renderer get a stand-in that does nothing.
 ifeq ($(RENDERER),null)
@@ -466,7 +466,11 @@ $(BUILD)/src/port/hostscene.o: src/port/hostscene.c src/port/hostscene.h
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -c $< -o $@
 
-$(BUILD)/src/port/settings.o: src/port/settings.c src/port/settings.h src/port/mouselook.h
+$(BUILD)/src/port/settings.o: src/port/settings.c src/port/settings.h src/port/mouselook.h src/port/stickgate.h
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -c $< -o $@
+
+$(BUILD)/src/port/stickgate.o: src/port/stickgate.c src/port/stickgate.h
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -c $< -o $@
 

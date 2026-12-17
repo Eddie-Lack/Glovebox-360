@@ -52,6 +52,9 @@ typedef struct GfxOptions {
     int msaa;       /* samples per pixel: 0 (none), 2, 4 or 8; a larger value is cut to what the GPU allows */
     int filter;     /* GFX_FILTER_ */
     int widescreen; /* GFX_WIDE_ */
+    int console;    /* g64coopdx: 1 for the console picture: 240 lines, no multisampling, the N64 filter, and the
+                       N64's dither and video filter on the way to the window (gfx_render_console). scale and msaa
+                       are then not used */
 } GfxOptions;
 
 /* The options in force before gfx_set_options is called: 100, 4 samples, the N64 filter, no widescreen. A change

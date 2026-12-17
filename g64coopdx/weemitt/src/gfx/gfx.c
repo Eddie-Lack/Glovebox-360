@@ -153,6 +153,11 @@ static void apply_options(void) {
     }
     /* Samples are 2, 4 or 8. */
     F.wantSamples = samples >= 8 ? 8 : samples >= 4 ? 4 : samples >= 2 ? 2 : 0;
+    if (F.opt.console) {
+        /* The console has no multisampling, and it filters textures its own way. */
+        F.wantSamples = 0;
+        filter = GFX_FILTER_N64;
+    }
     if (F.envFilter) {
         filter = GFX_FILTER_BILINEAR;
     }
@@ -249,6 +254,53 @@ static void target_size(const Layout *l, int *w, int *h) {
     }
     *w = fw < 1.0f ? 1 : (int)(fw + 0.5f);
     *h = fh < 1.0f ? 1 : (int)(fh + 0.5f);
+    if (F.opt.console) {
+        /* The console draws 240 lines, and as many pixels across as the layout's shape gives (320 at 4:3). */
+        *h = 240;
+        *w = (int)(240.0f * l->bw / l->bh + 0.5f);
+    }
+}
+
+/* ---- g64coopdx: the console picture's texture. The finished frame is copied into it, and gfx_render_console
+   draws it into the window. */
+
+static struct {
+    int width, height;
+    GLuint fbo, tex;
+} C;
+
+static void free_console_target(void) {
+    glDeleteFramebuffers(1, &C.fbo);
+    glDeleteTextures(1, &C.tex);
+    memset(&C, 0, sizeof(C));
+}
+
+static int ensure_console_target(int w, int h) {
+    if (C.fbo && C.width == w && C.height == h) {
+        return 1;
+    }
+    free_console_target();
+    C.width = w;
+    C.height = h;
+    glGenTextures(1, &C.tex);
+    glBindTexture(GL_TEXTURE_2D, C.tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glGenFramebuffers(1, &C.fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, C.fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, C.tex, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        glBindFramebuffer(GL_FRAMEBUFFER, target);
+        free_console_target();
+        return 0;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    return 1;
 }
 
 /* ---- The layer's targets: multisampled colour and depth to draw into, a colour texture that the colour resolves
@@ -533,11 +585,23 @@ void gfx_draw_frame_end(void) {
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     if (F.haveFrame) {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, frame_fbo());
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
-        glBlitFramebuffer(0, 0, F.width, F.height, lay.dx, lay.dy, lay.dx + lay.dw, lay.dy + lay.dh,
-                          GL_COLOR_BUFFER_BIT,
-                          (F.width == lay.dw && F.height == lay.dh) ? GL_NEAREST : GL_LINEAR);
+        int drawn = 0;
+
+        if (F.opt.console && ensure_console_target(F.width, F.height)) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, frame_fbo());
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, C.fbo);
+            glBlitFramebuffer(0, 0, F.width, F.height, 0, 0, F.width, F.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer(GL_FRAMEBUFFER, target);
+            drawn = gfx_render_console(C.tex, F.width, F.height, lay.dx, lay.dy, lay.dw, lay.dh);
+            glViewport(0, 0, drawableW, drawableH);
+        }
+        if (!drawn) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, frame_fbo());
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
+            glBlitFramebuffer(0, 0, F.width, F.height, lay.dx, lay.dy, lay.dx + lay.dw, lay.dy + lay.dh,
+                              GL_COLOR_BUFFER_BIT,
+                              (F.width == lay.dw && F.height == lay.dh) ? GL_NEAREST : GL_LINEAR);
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, target);
         /* The frame's alpha is the game's; the window's must be opaque. */
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
@@ -728,6 +792,7 @@ void gfx_shutdown(void) {
     }
     free_targets();
     free_layer_targets();
+    free_console_target();
     gfx_debug_shutdown();
     gfx_interp_shutdown();
     gfx_tex_shutdown();
