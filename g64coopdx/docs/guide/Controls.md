@@ -14,7 +14,7 @@ The level editor has its own controls, see _[The level editor](The-level-editor.
 | Left click | A, or B with the ball | Jumps. With the ball, bounces it |
 | Right click | B, or A with the ball | Points. With the ball, lobs it or slaps it |
 | Wheel | C-down | Camera nearer or farther |
-| `W` `A` `S` `D` or arrow keys | Stick | Moves. A diagonal is as fast as a straight move |
+| `W` `A` `S` `D` or arrow keys | Stick | Moves. Online, a diagonal is as fast as a straight move. In solo, it's the N64 stick's corner |
 | `Left Shift` or `Z` | Z | |
 | `Space` or `Q` | L | |
 | `R` or `E` | R | |
@@ -30,6 +30,13 @@ The level editor has its own controls, see _[The level editor](The-level-editor.
 Chat and the player list are on _[Playing together](Playing-together.md)_
 
 Change any key or button in `Esc`, `Settings`, `Controls`. In a game, it's your pause menu's `Settings`, `Controls`, `KEYBOARD` or `CONTROLLER`. A key belongs to one input at a time.
+
+### Tips
+
+The game's tips show your own keys and buttons in place of the N64's pictures
+
+- The stick shows as your movement keys, such as `WASD` or `ARROWS`
+- With an N64-style controller, or with `Console picture` on, the tips keep the N64's pictures
 
 ### Played an older version?
 

@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build studio-sound-build studio-sound
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -790,6 +790,13 @@ solosave: client
 	python3 tests/rom/solosave.py --exe weemitt/build/studio64/weemitt-studio
 	WINEPREFIX=$(WINEPREFIX64) python3 tests/rom/solosave.py --exe weemitt/build/studio-windows64/weemitt-studio.exe \
 	    --wine $(WINE64)
+
+# Solo's console input and sound (docs/console-faithful.md, milestone 2): a stick press moves the glove one frame
+# later, with the console defaults and with the old behaviors; then CONSOLE_MINUTES (10) minutes of solo without a
+# sound underrun. It runs in a window under Xvfb (needs the ROM and xvfb-run). Linux only.
+CONSOLE_MINUTES ?= 10
+console: client
+	python3 tests/rom/console.py --exe weemitt/build/studio64/weemitt-studio --minutes $(CONSOLE_MINUTES)
 
 # The online program from its start screen, under Xvfb, through a lobby on this machine: the wait pages' lines, chat
 # typed in a game that the start screen started, a removed player, a host who leaves, a pack alone, the questions

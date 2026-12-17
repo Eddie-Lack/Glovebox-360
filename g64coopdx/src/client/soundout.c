@@ -352,7 +352,7 @@ void soundout_tick(void) {
         if (f_advance(game, (float)r) == 0)
             advanced += r;
     }
-    /* A test: G64_TEST_SOUND_LOG=1 logs the underruns once a minute of sound (tests/rom/soundlatency.py). */
+    /* A test: G64_TEST_SOUND_LOG=1 logs the underruns once a minute of sound (tests/rom/console.py). */
     if (playedSince >= reported + (Uint64)rate * 60 && SDL_getenv("G64_TEST_SOUND_LOG")) {
         reported = playedSince;
         plog_printf("sound test: %.0f seconds played, %u underruns, delay %d ms", (double)playedSince / rate,
