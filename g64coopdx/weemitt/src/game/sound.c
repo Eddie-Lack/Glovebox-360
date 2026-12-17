@@ -403,6 +403,7 @@ s32 PlaySample(s16 num, Vec3 *pos, s16 vol, s16 pitch) {
     soundtable_oneshot(num, &pos->x, vol, pitch, 0.0f, reverbOn || camera.state->waterState);
     angle = DistanceBetweenPointsSquared(&camera.pos, pos) * (port_camera_dist_scale * port_camera_dist_scale);
     if (angle > MAX_SFX_DIST * MAX_SFX_DIST) {
+        soundtable_oneshot_mix(0, 0);
         return 0;
     }
     dist = sqrtf(angle);
@@ -418,6 +419,8 @@ s32 PlaySample(s16 num, Vec3 *pos, s16 vol, s16 pitch) {
         if (scale > 255.0f) {
             scale = 255.0f;
         }
+        /* g64coopdx: the table keeps the game's own volume and pan. */
+        soundtable_oneshot_mix((u8)scale, (s32)pan);
         handle = MusStartEffect2(num, (u8)scale, pan, 0, -1);
         MusHandleSetFreqOffset(handle, (f32)(pitch - 128) / 10.0);
         MusHandleSetTempo(handle, pitch);
@@ -430,6 +433,9 @@ s32 PlaySample(s16 num, Vec3 *pos, s16 vol, s16 pitch) {
     soundtable_wrap(0);
     return handle;
 }
+
+/* g64coopdx: the volume and pan of PlaySampleRadius's last call, for a continuous sound's start in the table. */
+static s32 radiusMixVol, radiusMixPan;
 
 s32 PlaySampleRadius(s16 num, Vec3 *pos, s16 vol, s16 pitch, f32 radius) {
     f32 scale = vol;
@@ -446,6 +452,8 @@ s32 PlaySampleRadius(s16 num, Vec3 *pos, s16 vol, s16 pitch, f32 radius) {
         dist = (camDist - radius) * port_camera_dist_scale;
     }
     if (dist > MAX_SFX_DIST) {
+        soundtable_oneshot_mix(0, 0);
+        radiusMixVol = 0;
         return 0;
     }
     pan = MAX_SFX_DIST - dist;
@@ -460,6 +468,10 @@ s32 PlaySampleRadius(s16 num, Vec3 *pos, s16 vol, s16 pitch, f32 radius) {
         if (scale > 255.0f) {
             scale = 255.0f;
         }
+        /* g64coopdx: the table keeps the game's own volume and pan. */
+        soundtable_oneshot_mix((u8)scale, (s32)pan);
+        radiusMixVol = (u8)scale;
+        radiusMixPan = (s32)pan;
         handle = MusStartEffect2(num, scale, pan, 0, -1);
         MusHandleSetFreqOffset(handle, (f32)(pitch - 128) / 10.0);
         MusHandleSetTempo(handle, pitch);
@@ -480,6 +492,7 @@ void PlayContinuousSample(ContinuousSample *sfx, s16 num, s16 volume, Vec3 *pos,
         }
         /* g64coopdx: a continuous sound is a source in the sound table, not a one-shot. */
         soundtable_wrap(1);
+        radiusMixVol = 0;
         sfx->handle = PlaySampleRadius(num, pos, volume, radius, sfx->range);
         soundtable_wrap(0);
         volume = (f32)volume * 1.8;
@@ -495,6 +508,7 @@ void PlayContinuousSample(ContinuousSample *sfx, s16 num, s16 volume, Vec3 *pos,
         }
         soundtable_source(sfx, num, sfx->handle, &pos->x, sfx->volume, sfx->pitch, sfx->range,
                           reverbOn || camera.state->waterState, 1);
+        soundtable_source_mix(sfx, sfx->handle ? radiusMixVol : 0, radiusMixPan);
     }
 }
 
@@ -542,6 +556,7 @@ void UpdateContinuousSample(ContinuousSample *sfx) {
                 numContinuousSamples--;
             }
             RecordContinuousSample(sfx);
+            soundtable_source_mix(sfx, 0, 0);
             return;
         }
     } else {
@@ -553,6 +568,7 @@ void UpdateContinuousSample(ContinuousSample *sfx) {
                 numContinuousSamples--;
             }
             RecordContinuousSample(sfx);
+            soundtable_source_mix(sfx, 0, 0);
             return;
         }
         dist = sqrtf(dist);
@@ -576,6 +592,7 @@ void UpdateContinuousSample(ContinuousSample *sfx) {
     MusHandleSetFreqOffset(sfx->handle, (f32)(sfx->pitch - 128) / 10.0);
     MusHandleSetTempo(sfx->handle, sfx->pitch);
     RecordContinuousSample(sfx);
+    soundtable_source_mix(sfx, (s32)sfx->outVolume, (s32)pan);
 }
 
 void SetMaxSfxDist(s32 dist) {

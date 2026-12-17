@@ -287,4 +287,32 @@ s32 G64SoloBack(void) {
     return soloBack;
 }
 
+/* Solo's name screen: the keys typed and not yet taken, and the count of the screen's updates (G64SoloType). */
+static s32 typed[8], typedCount;
+static u32 nameUpdates;
+
+void G64SoloType(int c) {
+    if (typedCount < 8) {
+        typed[typedCount++] = c;
+    }
+}
+
+int G64NameTyped(void) {
+    s32 c, i;
+    nameUpdates++;
+    if (typedCount == 0) {
+        return 0;
+    }
+    c = typed[0];
+    for (i = 1; i < typedCount; i++) {
+        typed[i - 1] = typed[i];
+    }
+    typedCount--;
+    return c;
+}
+
+unsigned G64NameScreenOpen(void) {
+    return nameUpdates;
+}
+
 PORT_C_END

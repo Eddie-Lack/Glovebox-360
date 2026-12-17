@@ -16,8 +16,19 @@ void plog_printf(const char *fmt, ...);
 #define SOUND_LIB "g64coopdx-sound.so"
 #endif
 
-/* The samples the player keeps ready ahead of the device: about 150 ms. */
-#define LEAD_SAMPLES 3300
+/* The device's buffer, in samples. */
+#define DEVICE_SAMPLES 256
+/* The samples the player keeps ready ahead of the device. The player makes them in whole frames of the sound
+   library: 1104 samples (50 ms), as the console's. Just after a frame the player is the lead ahead; just before the
+   next, a frame less. The long delay is the online game's: with the device's buffer, about 200 ms. It has been the
+   same since the device's buffer was 1024 samples and the lead 3300. The short delay is solo's
+   (docs/console-faithful.md, G10): one frame and the device's buffer, 62 ms. The sound then comes 12 to 62 ms after
+   the game asked for it, and the device's buffer adds 12 ms. The console's own delay is not known yet **[measure]**. */
+#define LEAD_LONG (3300 + 1024 - DEVICE_SAMPLES)
+#define LEAD_SHORT_MS 62
+/* The retraces of one of the library's frames, and a little more: a refill by the device's thread runs the player
+   this much past what it misses, and so makes at least one frame. */
+#define REFILL_RETRACES 3.05
 
 static void *lib;
 static Glover *game;
@@ -30,6 +41,16 @@ static Uint64 taken;            /* samples the device has taken from the player 
                                    player was behind), under the device's lock */
 static SDL_atomic_t volume;     /* the master volume, percent */
 static g64_sound_backend backend;
+static int leadShort;           /* the short delay (soundout_short) */
+static int lead;                /* the samples the player keeps ready: LEAD_LONG or the short delay's */
+static int deviceSamples;       /* the device's own buffer, as it opened */
+/* The device's calls that found no sample ready after the player was run for them (an underrun), and the samples
+   it took, both counted from the first sample the player gave. Under the device's lock. */
+static unsigned underruns;
+/* The device's calls that ran the player themselves: the game's thread had not kept the lead (a refill). */
+static unsigned refills;
+static Uint64 playedSince;
+static int playing;
 
 /* The basketball mode's arena sound (crowdsound.h), mixed after the game's. The game's thread sets what it should
    play through these atomics; the generator itself belongs to the device's thread. crowdCount[kind] counts the
@@ -77,12 +98,32 @@ static void crowd_mix(int16_t *out, int frames) {
 static void SDLCALL callback(void *user, Uint8 *stream, int len) {
     int16_t *out = (int16_t *)stream;
     int frames = len / 4, got = 0, v = SDL_AtomicGet(&volume), i;
+    int tries;
     (void)user;
-    while (got < frames) {
-        int n = f_read(game, out + got * 2, frames - got);
-        if (n <= 0)
-            break;
-        got += n;
+    /* The device holds its lock here: the game's thread runs the player only under it (locked). When the game's
+       thread has fallen behind (a long frame, a load), the player runs on here for the samples missing: the sound
+       then goes on, and the game's next sounds come as late as the frame was long. */
+    for (tries = 0; got < frames && tries < 3; tries++) {
+        while (got < frames) {
+            int n = f_read(game, out + got * 2, frames - got);
+            if (n <= 0)
+                break;
+            got += n;
+        }
+        if (got < frames && playing) {
+            double r = (double)(frames - got) * 60.0 / rate + REFILL_RETRACES;
+            if (tries == 0)
+                refills++;
+            if (f_advance(game, (float)r) == 0)
+                advanced += r;
+        }
+    }
+    if (got > 0)
+        playing = 1;
+    if (playing) {
+        playedSince += (Uint64)frames;
+        if (got < frames)
+            underruns++;
     }
     /* The player has fallen behind: silence, not old samples. Only what it gave counts, so the lead stays the same
        after a stall. */
@@ -94,9 +135,21 @@ static void SDLCALL callback(void *user, Uint8 *stream, int len) {
     taken += (Uint64)got;
 }
 
+/* The device's thread runs the player too (callback): the game's thread calls it under the device's lock. */
+static void locked(int on) {
+    if (device)
+        on ? SDL_LockAudioDevice(device) : SDL_UnlockAudioDevice(device);
+}
+
 static void run(GloverSoundCmd *c, int32_t *handle) {
     int32_t h = 0;
-    if (game && f_sound(game, c, 1, &h) == 0 && handle)
+    int r;
+    if (!game)
+        return;
+    locked(1);
+    r = f_sound(game, c, 1, &h);
+    locked(0);
+    if (r == 0 && handle)
         *handle = h;
 }
 
@@ -238,7 +291,7 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     want.freq = rate;
     want.format = AUDIO_S16SYS;
     want.channels = 2;
-    want.samples = 1024;
+    want.samples = DEVICE_SAMPLES;
     want.callback = callback;
     SDL_AtomicSet(&volume, 100);
     SDL_AtomicSet(&effectsMaster, 0x7FFF);
@@ -248,6 +301,10 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
         crowdSeen[k] = SDL_AtomicGet(&crowdCount[k]);
     taken = 0;
     advanced = 0;
+    underruns = 0;
+    refills = 0;
+    playedSince = 0;
+    playing = 0;
     device = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
     if (device == 0) {
         plog_printf("g64coopdx: no sound device: %s", SDL_GetError());
@@ -255,6 +312,8 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
         soundout_close();
         return -1;
     }
+    deviceSamples = have.samples > 0 ? have.samples : DEVICE_SAMPLES;
+    soundout_short(leadShort);
     backend.start = b_start;
     backend.set = b_set;
     backend.stop = b_stop;
@@ -262,7 +321,7 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     backend.master = b_master;
     soundout_tick();
     SDL_PauseAudioDevice(device, 0);
-    plog_printf("g64coopdx: sound from %s at %d Hz", path, rate);
+    plog_printf("g64coopdx: sound from %s at %d Hz, a buffer of %d samples", path, rate, deviceSamples);
     problem[0] = 0;
     return 0;
 }
@@ -273,6 +332,8 @@ const char *soundout_problem(void) {
 
 void soundout_close(void) {
     if (device) {
+        plog_printf("g64coopdx: sound: %u underruns and %u refills in %.0f seconds", underruns, refills,
+                    rate > 0 ? (double)playedSince / rate : 0.0);
         SDL_CloseAudioDevice(device);
         device = 0;
     }
@@ -287,15 +348,13 @@ const g64_sound_backend *soundout_backend(void) { return game && device ? &backe
 
 void soundout_tick(void) {
     double made, want;
-    Uint64 t;
+    static Uint64 reported;
     if (!game || !device)
         return;
-    SDL_LockAudioDevice(device);
-    t = taken;
-    SDL_UnlockAudioDevice(device);
-    /* The player makes rate / 60 samples per retrace. It stays LEAD_SAMPLES ahead of what the device took. */
+    locked(1);
+    /* The player makes rate / 60 samples per retrace. It stays the lead ahead of what the device took. */
     made = advanced * rate / 60.0;
-    want = (double)t + LEAD_SAMPLES;
+    want = (double)taken + lead;
     if (made < want) {
         double r = (want - made) * 60.0 / rate;
         if (r > 60.0)
@@ -303,6 +362,36 @@ void soundout_tick(void) {
         if (f_advance(game, (float)r) == 0)
             advanced += r;
     }
+    /* A test: G64_TEST_SOUND_LOG=1 logs the underruns once a minute of sound (tests/rom/console.py). */
+    if (playedSince >= reported + (Uint64)rate * 60 && SDL_getenv("G64_TEST_SOUND_LOG")) {
+        reported = playedSince;
+        /* The delay is measured: the samples made and not yet taken, and the device's buffer. */
+        plog_printf("sound test: %.0f seconds played, %u underruns, %u refills, delay %d ms",
+                    (double)playedSince / rate, underruns, refills,
+                    (int)((advanced * rate / 60.0 - (double)taken + deviceSamples) * 1000.0 / rate));
+    }
+    locked(0);
+}
+
+void soundout_short(int on) {
+    leadShort = on != 0;
+    if (rate <= 0)
+        return;
+    locked(1);
+    lead = leadShort ? rate * LEAD_SHORT_MS / 1000 : LEAD_LONG;
+    locked(0);
+}
+
+int soundout_delay_ms(void) {
+    return rate > 0 ? (lead + deviceSamples) * 1000 / rate : 0;
+}
+
+unsigned soundout_underruns(void) {
+    unsigned n;
+    locked(1);
+    n = underruns;
+    locked(0);
+    return n;
 }
 
 void soundout_menu_music(int mode) {
@@ -312,8 +401,11 @@ void soundout_menu_music(int mode) {
     c[0].a = 0;
     c[1].op = GLOVER_SOUND_SONG;
     c[1].a = mode == G64_MENU_OFF ? 0 : G64_MENU_SONG;
-    if (game)
+    if (game) {
+        locked(1);
         f_sound(game, c, 2, NULL);
+        locked(0);
+    }
 }
 
 void soundout_stop_all(void) {

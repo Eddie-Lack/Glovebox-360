@@ -66,7 +66,8 @@ WAIT = ["w"] * 12
 WALK = [
     ([], "MAIN"),
     (["a"], "SINGLEPLAYER"),
-    (["down"] * 5 + ["a"], "OPTIONS"),
+    # OPTIONS is SINGLEPLAYER's last row: up from the first row that can be chosen goes round to it.
+    (["up", "a"], "OPTIONS"),
     (["a"], "OPTIONS GAME"),
     (["b", "down", "a"], "OPTIONS CHEATS"),
     (["b", "b", "up", "a"], "ARCHIPELAGO"),
@@ -115,7 +116,8 @@ def walk(args, work, display, shots):
     """Every page, and with --shots a picture of each."""
     ok = True
     # The first page waits longer: the title's opening comes first. Each page then shows for 3 seconds with --shots,
-    # or else for 1: its level is built in well under a second, the first time the page draws.
+    # or else for 1: its level is built in well under a second, the first time the page draws. The keys count the
+    # start screen's frames, which come slower than 60 a second on a busy machine under Xvfb: each page's wait is long.
     keys = ["w"] * 40
     for k, _ in WALK:
         keys += k + (WAIT if shots else ["w"] * 4)
@@ -126,7 +128,7 @@ def walk(args, work, display, shots):
                   ["--pack", "packs/garib-island", "--name", "WALKER"])
     try:
         for _, page in WALK:
-            m = one.wait_for(r"start screen page: %s\n" % re.escape(page), 60)
+            m = one.wait_for(r"start screen page: %s\n" % re.escape(page), 180)
             ok &= check(m is not None, "the menu shows %s" % page)
             if m is None:
                 break
@@ -625,7 +627,7 @@ def solo_boot(args, work, display, shots):
         ok &= check(a >= 0 and b > a, "NEW GAME shows the logos, then the fly-through")
     finally:
         one.stop()
-    keys = (SINGLE + ["down"] * 5 + ["a"] + WAIT + ["a"] + WAIT + ["a"] + WAIT + ["b"] + WAIT + ["b"] + WAIT +
+    keys = (SINGLE + ["up", "a"] + WAIT + ["a"] + WAIT + ["a"] + WAIT + ["b"] + WAIT + ["b"] + WAIT +
             ["up"] * 5 + ["a"])
     two = Program(args, work, "soloskip", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",

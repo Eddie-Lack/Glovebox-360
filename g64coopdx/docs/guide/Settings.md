@@ -88,6 +88,8 @@ In a game, they're in your pause menu's `Settings`: `Graphics`, `Audio` and `Con
 
 - The master volume starts at 20%. Raise it if the game is too quiet
 - `Menu music` is `Original` (the default) or `Off`
+- `Console picture` in `Graphics` draws the picture as an N64 does: 240 lines, no smoothing of edges, and the N64's dithered colors. Only your own picture changes
+- In solo, `Graphics` has `Blend frames`, the same as `OPTIONS`, `BLEND FRAMES`. Online games always blend. See _[Singleplayer](Singleplayer.md#like-the-console)_
 
 ---
 

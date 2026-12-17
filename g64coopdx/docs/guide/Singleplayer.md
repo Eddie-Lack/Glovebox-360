@@ -24,7 +24,9 @@ _Back to the [guide](README.md)_
 - The title menu has `OPTIONS` (the volumes, `CREDITS` and `HI SCORES`), `PRACTICE` and `TIME TRIAL`
 - `START` on the title menu opens the file select. `CONTINUE` then picks your file for you
 - Pick a file and type your name, and the game starts
+- On the name screen, type with your keyboard: letters, digits, `Backspace` and `Enter`. `Backspace` on an empty name goes back. The stick works too
 - Solo plays as the console does: no cheats, and the game's own glove and ball. `OPTIONS` changes that
+- Solo's input, picture and sound are the console's too. See _[Like the console](#like-the-console)_
 - The `Esc` menu's `Game`, `Cheats` opens the `Cheats` window. Every cheat is off until you turn it on
 - B on the file select goes back to the bars. B on the bars goes back to the title menu
 - `QUIT GAME` in the game's pause menu goes back to the title menu
@@ -91,7 +93,7 @@ The first write keeps the old file as `eeprom-solo.bin.bak`
 
 ## Options
 
-`OPTIONS` on `SINGLEPLAYER` has two pages: `GAME` and `CHEATS`. Every option is off at first, as on the console
+`OPTIONS` on `SINGLEPLAYER` has two pages: `GAME` and `CHEATS`. Every option starts as on the console
 
 ### GAME
 
@@ -105,6 +107,11 @@ The first write keeps the old file as `eeprom-solo.bin.bak`
 | `MY GLOVE AND BALL` | Your own glove and ball models from `SETTINGS`, `PLAYER` |
 | `SOLO FREE CAMERA` | The free camera in `LEVEL SELECT`, `CHEATS` and `LOAD PACK`. Off: the D-pad moves the glove as on the console |
 | `RECORD INPUT` | Records solo's input to a file in your folder |
+| `SHORT TAPS` | `YES` keeps a tap shorter than a frame. The console misses it |
+| `STICK` | `OCTAGON` is the N64 stick's gate. `ROUND` is the online game's |
+| `BLEND FRAMES` | `YES` blends two frames for a smooth picture. The picture is then up to a frame late |
+| `SOUND DELAY` | `SHORT` plays sound 25 to 75 ms after the game asks for it. `LONG` is about 200 ms |
+| `CONSOLE PICTURE` | `YES` draws the picture as an N64 does |
 
 ### CHEATS
 
@@ -119,6 +126,21 @@ The first write keeps the old file as `eeprom-solo.bin.bak`
 Each one counts from the next solo start
 
 They're kept in `settings.ini`, in its `[solo]` part. A standalone weemitt's settings don't reach solo
+
+`CONSOLE PICTURE` is the same setting as `Console picture` in the `Esc` menu's `Graphics`. It's kept in `[image]`, and it counts at once, also online
+
+### Like the console
+
+Solo's input, picture and sound start as the console's:
+
+- The game reads your controller once a frame. A press shorter than a frame doesn't count
+- The stick has the N64's octagon gate: a full diagonal reaches the gate's corner
+- The keys move the stick as far as a real stick goes: a diagonal is the gate's corner
+- Each frame shows the game's last frame, held until the next one. Nothing is blended
+- Sound plays 25 to 75 ms after the game asks for it
+- Each sound's volume and side are the ones the game itself works out
+
+`LEVEL SELECT`, `CHEATS` and `LOAD PACK` play with the online game's input and sound
 
 ## LOAD PACK
 

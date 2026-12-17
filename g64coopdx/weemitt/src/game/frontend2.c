@@ -1,5 +1,6 @@
 PORT_C_BEGIN
 #include "common.h"
+#include "g64models.h"
 #include "maths.h"
 #include "macros.h"
 #include "ident.h"
@@ -380,6 +381,7 @@ s32 WaitOKScr(s32 *act, Screen *me) {
 }
 
 s32 WaitNameScr(s32 *act, Screen *me) {
+    s32 typedA, typedZ;
     s32 i = 0;
     s32 k;
     u32 row;
@@ -504,11 +506,36 @@ s32 WaitNameScr(s32 *act, Screen *me) {
         }
         debouncePadX = 7;
     }
-    if ((fadeDone || fadeDir != 1) && controllerActive && pad[ActiveController].pressed[BUTTON_Z] && strlen((char *)enteredName)) {
+    /* g64coopdx: a key typed in solo (G64NameTyped) takes the screen's own ways: a letter is A on that letter,
+       Backspace is Z, and Enter is A on OK, the last entry. Backspace on an empty name is B: back to the file
+       select. Without one, nothing changes. */
+    typedA = typedZ = 0;
+    if (deltaTick) {
+        s32 c = G64NameTyped();
+        s32 j;
+        if (c == '\b' && strlen((char *)enteredName) == 0 && controllerActive) {
+            *act = 5;
+        } else if (c == '\b') {
+            typedZ = 1;
+        } else if (c == '\r') {
+            currentLetter = strlen(letters) - 1;
+            typedA = 1;
+        } else if (c != 0 && c != '$' && c != '@') {
+            for (j = 0; letters[j] != 0; j++) {
+                if (letters[j] == c) {
+                    currentLetter = j;
+                    typedA = 1;
+                    break;
+                }
+            }
+        }
+    }
+    if ((fadeDone || fadeDir != 1) && controllerActive && (pad[ActiveController].pressed[BUTTON_Z] || typedZ)
+        && strlen((char *)enteredName)) {
         enteredName[strlen((char *)enteredName) - 1] = '\0';
         PlaySampleNot3D(217, 100, 128, 128);
     }
-    if (controllerActive && pad[ActiveController].pressed[BUTTON_A] && !nameWait) {
+    if (controllerActive && (pad[ActiveController].pressed[BUTTON_A] || typedA) && !nameWait) {
         PlaySampleNot3D(216, 100, 128, 128);
         if (letters[currentLetter] == '$') {
             if (strlen((char *)enteredName)) {

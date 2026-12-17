@@ -40,6 +40,10 @@ void g64_sound_update(g64_sound *s, int me);
 /* The listener's place and the way it looks (the angle of its look about the vertical axis, as the game's camera has
    it), for a camera that is this machine's own: the Forge's edit camera. NULL gives the game's camera again. */
 void g64_sound_set_listener(g64_sound *s, const float *pos, float yaw);
+/* Solo (docs/console-faithful.md, G11): 1 plays the sounds with a place at the volume and pan that the game itself
+   worked out with its camera when it asked for them (SoundEvent's and SoundSource's mix). 0, the default, mixes
+   them for the local player's camera at each window frame, as the online game needs. */
+void g64_sound_game_mix(g64_sound *s, int on);
 /* For tests: every sound with a place is audible, wherever the camera is. */
 void g64_sound_test_all_audible(g64_sound *s, int on);
 /* For tests: the one-shots started so far, and the one-shots stopped so far because a rollback took them back. */

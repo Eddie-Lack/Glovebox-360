@@ -24,9 +24,12 @@ enum {
        colors. */
     G64_SETTINGS_APPEARANCE_PAUSE,
     G64_SETTINGS_APPEARANCE_LOOK,
-    /* SINGLEPLAYER's OPTIONS in its two pages: GAME and CHEATS. Together they hold G64_SETTINGS_TITLE_SOLO's rows. */
+    /* SINGLEPLAYER's OPTIONS in its two pages: GAME and CHEATS. Together they hold G64_SETTINGS_TITLE_SOLO's
+       and G64_SETTINGS_TITLE_CONSOLE's rows. */
     G64_SETTINGS_TITLE_SOLO_GAME,
     G64_SETTINGS_TITLE_SOLO_CHEATS,
+    /* Solo's console options (docs/console-faithful.md, milestone 2), the last rows of OPTIONS' GAME page. */
+    G64_SETTINGS_TITLE_CONSOLE,
 };
 #define G64_SETTINGS_APPEARANCE_FIRST G64_SETTINGS_APPEARANCE_PAUSE
 #define G64_SETTINGS_APPEARANCE_LISTS 2

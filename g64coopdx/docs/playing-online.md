@@ -171,7 +171,7 @@ Only Singleplayer's **LEVEL SELECT** and **CHEATS** read it and write to it ([be
 ### Solo's options
 
 **SINGLEPLAYER**, **OPTIONS** holds solo's own settings in two pages: **GAME** (from **SKIP TITLE** to **MY GLOVE AND
-BALL**, **SOLO FREE CAMERA** and **RECORD INPUT**) and **CHEATS** (from **PAUSE CHEAT LIST** to **LEVEL SELECT
+BALL**, **SOLO FREE CAMERA**, **RECORD INPUT**, then the console's rows from **SHORT TAPS** to **CONSOLE PICTURE**) and **CHEATS** (from **PAUSE CHEAT LIST** to **LEVEL SELECT
 CHEAT**). The table below has them in the order of `settings.ini`. Each one is off at first, as on the console, and counts from
 the next solo start. They're kept in `settings.ini`'s `[solo]` section, under names that start with `solo_`. A
 standalone weemitt's settings (its `easy_ball`, its held cheats and the others) don't reach solo, also when g64coopdx's

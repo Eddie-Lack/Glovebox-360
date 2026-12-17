@@ -24,7 +24,7 @@ Each gap has a number, G1 to G22. A gap is a way in which the PC game differs fr
 | G2 | The pause menu's cheat list was on | Off by default (done, milestone 1) |
 | G3 | CHOSIS took the place of file 2 at every start | An option, off by default, that fills only an empty file 2 (done, milestone 1) |
 | G4 | The logos, the fly-through, the title menu and the attract demos were skipped | The console's boot; the skip is an option (done, milestone 3) |
-| G5 | The input latch keeps taps shorter than a frame | An option, off by default |
+| G5 | The input latch keeps taps shorter than a frame | An option, off by default (done, milestone 2) |
 | G6 | The studio's timeline recorded solo, with no window to show it | Off in solo (done, milestone 1) |
 | G7 | Solo drew the player's own glove and ball models | The game's own models by default (done, milestone 1) |
 
@@ -32,11 +32,11 @@ Each gap has a number, G1 to G22. A gap is a way in which the PC game differs fr
 
 | # | Gap | Fix |
 | --- | --- | --- |
-| G8 | Frames are blended: the picture is up to one game frame behind | "Original (no blending)" as the default, with frames held by VSync |
-| G9 | The stick mapping is round, with a dead zone. A full diagonal is about 20% weaker **[measure]** | The N64's octagon gate as the default |
-| G10 | Sound plays about 200 ms after the game asks for it | About 50 ms **[measure]** |
-| G11 | The sound reader works out volume and pan again from the camera | The game's own pan and volume |
-| G12 | 4x anti-aliasing at window size; no dither and no VI filter | A "console picture" preset |
+| G8 | Frames are blended: the picture is up to one game frame behind | "Original (no blending)" as the default, with frames held by VSync (done, milestone 2) |
+| G9 | The stick mapping is round, with a dead zone. A full diagonal is about 20% weaker **[measure]** | The N64's octagon gate as the default (done, milestone 2) |
+| G10 | Sound plays about 200 ms after the game asks for it | About 50 ms **[measure]** (done, milestone 2) |
+| G11 | The sound reader works out volume and pan again from the camera | The game's own pan and volume (done, milestone 2) |
+| G12 | 4x anti-aliasing at window size; no dither and no VI filter | A "console picture" preset (done, milestone 2; off by default) |
 
 ### Timing
 
@@ -75,7 +75,7 @@ stays off until the player turns it on. Opening the window changes nothing.
 | # | Milestone | Content | Checks | Status |
 | --- | --- | --- | --- | --- |
 | 1 | Honest defaults | G1, G2, G3, G6, G7. Solo's own settings. In the one-player sessions, the free camera is off and the D-pad reaches the game | `make regress` at 0 differences. A standalone weemitt's `settings.ini` full of cheats leaves solo's game as it is. File 2 is kept at a solo start. `make menu`, `make solosave` and `make cheats` pass | Done |
-| 2 | Console input and picture | G5, G9, G8, G10, G12. Each old behavior stays as an option | A mapping unit test. A press at frame N moves the glove at N+1. No sound underruns in 10 minutes | |
+| 2 | Console input and picture | G5, G9, G8, G10, G12, and G11. Each old behavior stays as an option | A mapping unit test. A press at frame N moves the glove at N+1. No sound underruns in 10 minutes | Done |
 | 3 | Console boot | G4: the logos, the fly-through, the title menu and the attract demos in solo. The skips become options | `make solosave` and `make menu` reach Options and Hi Scores. A demo plays after 600 idle frames | Done |
 | 4 | Accuracy clean-up | G19, G22. Update `weemitt/docs/n64-comparison.md`. List G20's guards in the wiki | `make regress` at 0 differences with flushing on | Built. Flushing is off: it changes 48 of 49 regress runs, and an emulator that flushes agrees with the flushed game. The owner decides |
 | 5 | Console measurements | A timing strip in the practice ROM, measured on an EverDrive and a cartridge | The strip agrees with the practice ROM's frame log | |
@@ -111,6 +111,70 @@ alongside them.
 
 The pull from the standalone weemitt (`weemitt/SOURCE`) also brought "Original (no blending)" (`PHYSICS_FIXED`),
 which milestone 2 needs.
+
+## What milestone 2 changed
+
+Solo's input, picture and sound start as the console's. Each old behavior is a row of **SINGLEPLAYER, OPTIONS,
+GAME** (`R_CONSOLE_` in `weemitt/src/port/g64launcher.cpp`), kept in `settings.ini`. The one-player sessions and the online
+game keep the online game's behavior.
+
+| Gap | Solo's default | The option, and its key | Where |
+| --- | --- | --- | --- |
+| G5 | A tap shorter than a frame is lost, as on the console | `SHORT TAPS` `YES`, `solo_short_taps` | `keepTaps` and `tapPending` in `weemitt/src/port/platform.c` |
+| G9 | The N64's octagon gate | `STICK` `ROUND`, `solo_round_stick` | `weemitt/src/port/stickgate.c`, `settings_stick` |
+| G8 | No blending: each drawn frame is the game's last frame, held by VSync | `BLEND FRAMES` `YES`, `solo_blend`; also `Blend frames` in the `Esc` menu's `Graphics` | `fixedRate` in `main` in `platform.c` |
+| G10 | 25 to 75 ms of sound delay | `SOUND DELAY` `LONG`, `solo_long_sound` | `soundout_short` in `src/client/soundout.c` |
+| G11 | The game's own volume and pan | None: solo always has it | `soundtable_oneshot_mix`, `g64_sound_game_mix` |
+| G12 | Off | `CONSOLE PICTURE` `YES`, `console_picture` in `[image]`; also `Console picture` in `Graphics` | `gfx_render_console` in `weemitt/src/gfx/gfx_render.c` |
+
+- **The stick (G9).** A pad's stick goes through the gate: 80 straight, 70 on each axis at a diagonal
+  (`STICK_GATE_STRAIGHT`, `STICK_GATE_DIAGONAL` in `stickgate.h`) **[measure]**. A raw adapter's axes are scaled,
+  then cut to the gate. The keys give the gate's corner at a diagonal. `tests/net/stickgate_test.c` measures a full
+  diagonal: 57, 57 (length 81) round, 70, 70 (length 99) with the gate. The round mapping is exactly the old one.
+- **The taps (G5).** Only the window's tap latch (`tapPending`) changes. The game reads its controller once per frame
+  in both cases.
+- **The press (G8).** `tests/rom/console.py` (`make console`) moves the stick at frame N. The game reads it at the
+  start of frame N's update. The glove has its speed in frame N+1's update, and its place changes in frame N+2's.
+  The headless game, which has no window loop, gives the same frames: the window adds no frame. The old behaviors
+  give the same frames too. Blending changes only the picture: with the console defaults no drawn frame blends two
+  game frames (`G64_TEST_DRAW_LOG`), and with `BLEND FRAMES` they do. Each drawn frame then shows the latest game
+  frame, which the graphics step drew before the game step ran, as the console's threads do **[unverified]**. With
+  blending on, the picture was up to one frame later.
+- **The sound (G10).** The device's buffer is 256 samples (about 12 ms) in every game. The sound library makes sound
+  in frames of 1104 samples (50 ms), as the console's does. In solo the player keeps one frame and the device's
+  buffer ahead of the device (62 ms): a sound comes 12 to 62 ms after the game asked for it, and the device's buffer
+  adds 12 ms. When the game's thread falls behind, the device's thread runs the player for one more frame (a refill).
+  Online games keep about 200 ms in all. `G64_TEST_SOUND_LOG=1` logs the underruns, the refills and the measured
+  delay once a minute. `make console` plays 10 minutes of solo with SDL's dummy driver on Linux. It needs 0
+  underruns and every delay under 150 ms. A real device, and Windows, are **[measure]**.
+- **The game's own mix (G11).** `PlaySample`, `PlaySampleRadius` and `UpdateContinuousSample` in
+  `weemitt/src/game/sound.c` give the sound table the volume and pan they worked out with the game's camera at the
+  call. Solo plays those. The online game still mixes for each player's camera at each window frame. The game's logic
+  doesn't change: the table lives outside the game's memory.
+- **The console picture (G12).** 240 lines, as many pixels across as the window's shape gives (320 at 4:3), no
+  multisampling, and the N64 texture filter. On the way to the window a shader applies, from public descriptions of
+  the hardware: the RDP's 4 x 4 "magic square" dither to 5 bits a channel, the VI's dither filter (each pixel takes the
+  average of the pixels around it that are within one step), and the VI's horizontal blend. It is off by default: the
+  doc's list of defaults doesn't hold the picture, and the setting is shared with online games. It changes only this
+  machine's picture.
+- **Tips.** The game's tips show the player's own keys and buttons in place of the N64's pictures
+  (`G64TipLabels` in `weemitt/src/game/g64hide.c`, from `input_label`). The stick shows as the movement keys, such as
+  `WASD` or `ARROWS`. An N64-style pad and the console picture keep the N64's pictures. Online, only view draws change.
+- **The file name.** On solo's name screen the keyboard types: letters, digits, `Backspace` and `Enter`
+  (`G64SoloType` in `weemitt/src/game/g64solo.c`, `WaitNameScr` in `weemitt/src/game/frontend2.c`). The stick still
+  works. `Backspace` on an empty name is B. Typing is off while the studio records input: the recording would not
+  hold the typed keys.
+
+Open, for the owner's console measurements:
+
+- The stick gate's values (80 and 70) **[measure]**.
+- The sound delay on the console, against 25 to 75 ms here **[measure]**.
+- The press to picture time on the console, in frames, against the frames here **[measure]**. VSync's hold was
+  not checked under Xvfb, which has no VSync.
+- The device's buffer of 256 samples also applies online. It was tested with SDL's dummy driver only.
+- G11 has no test of its own. Solo's sound was heard only through the dummy driver.
+- The dither filter and the horizontal blend, against a capture **[measure]**.
+- The tips' glyphs for L, C-up and C-down are worked out from the font's order **[unverified]**.
 
 ## What milestone 3 changed
 

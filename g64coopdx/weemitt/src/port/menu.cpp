@@ -463,7 +463,17 @@ void image_options() {
     if (ImGui::Combo("Widescreen", &cfg->widescreen, wides, 3)) {
         settingsDirty = true;
     }
+    /* g64coopdx: the console picture (docs/console-faithful.md, G12). */
+    if (menu_tools_hidden()) {
+        bool console = cfg->consolePicture != 0;
+        if (ImGui::Checkbox("Console picture", &console)) {
+            cfg->consolePicture = console;
+            settingsDirty = true;
+        }
+    }
 }
+
+static bool menu_online();
 
 void graphics_window() {
     fit_next_window();
@@ -473,7 +483,15 @@ void graphics_window() {
     }
     place_window("Graphics", ImVec2(20, 40));
     ImGui::SeparatorText("Frame rate");
-    {
+    if (menu_tools_hidden()) {
+        /* g64coopdx: solo blends its frames only with solo_blend (docs/console-faithful.md, G8). An online game always
+           blends them. */
+        bool blend = cfg->soloBlend != 0;
+        if (!menu_online() && ImGui::Checkbox("Blend frames", &blend)) {
+            cfg->soloBlend = blend;
+            settingsDirty = true;
+        }
+    } else {
         /* The order of PHYSICS_SMOOTH, PHYSICS_ORIGINAL and PHYSICS_FIXED. */
         static const char *const modes[] = {"Smooth (frame-rate independent)", "Original (interpolated)",
                                             "Original (no blending)"};

@@ -7,6 +7,9 @@ PORT_C_BEGIN
 #include "overlay.h"
 #include "porthooks.h"
 #include "g64hoopshud.h"
+#include "g64hide.h"
+#include "g64players.h"
+#include "g64arena.h"
 
 extern s32 frameCount;
 extern s32 frameCount2;
@@ -185,7 +188,27 @@ void ShowText(void) {
             if (port_hud_side_hook != NULL) {
                 G64HudSide(HudTextSide(text));
             }
-            font_show_string(PORT_OUT(Gfx, &glistp), text->str, text->font);
+            {
+                /* g64coopdx: a tip's button pictures as the player's own keys (G64TipLabels). Online, only a view
+                   draw shows them: its writes to the game's memory are thrown away after it (g64arena.h). A centred
+                   line stays centred. */
+                char shown[sizeof text->str];
+                if (text->font == &help_letters_font && (!g64Online || g64ViewDraw)
+                    && G64TipLabels(text->str, shown, sizeof shown)) {
+                    Font *was = currentFont;
+                    f32 before, after;
+                    currentFont = text->font;
+                    before = GetStringPixelLength(text->str, text->scaleX, text->scaleY);
+                    after = GetStringPixelLength(shown, text->scaleX, text->scaleY);
+                    currentFont = was;
+                    if (text->x + before / 2.0f > 158.0f && text->x + before / 2.0f < 162.0f) {
+                        font_set_pos(text->x - 1 - (s32)((after - before) / 2.0f), text->y - 1);
+                    }
+                    font_show_string(PORT_OUT(Gfx, &glistp), shown, text->font);
+                } else {
+                    font_show_string(PORT_OUT(Gfx, &glistp), text->str, text->font);
+                }
+            }
             g64SpriteFlat = 0;
             if (text->oneShot == 1) {
                 text->oneShot = 2;

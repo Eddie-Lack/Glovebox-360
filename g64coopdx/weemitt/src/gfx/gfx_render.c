@@ -126,6 +126,7 @@ static struct {
     GLuint vao, vbo;
     GLuint white;
     GLuint composite, compositeVao; /* gfx_render_composite */
+    GLuint console;                 /* gfx_render_console; it uses compositeVao too */
     int msaa;        /* the frame buffer is multisampled */
     int filter;      /* 0 point, 1 3-point, 2 bilinear: what a primitive that asks for filtering gets */
     float seed;
@@ -1355,6 +1356,113 @@ int gfx_render_composite(unsigned int color, unsigned int depth, int texW, int t
     return 1;
 }
 
+/* g64coopdx: the console picture (gfx_render_console). The design follows public descriptions of the N64's hardware:
+   - The RDP writes 16-bit colour, 5 bits a channel. Before it drops the low 3 bits it adds a value from 0 to 7 that
+     depends on the pixel's place in a 4 x 4 square (the "magic square" dither).
+   - The VI (the video interface) has a dither filter. For each pixel it looks at the pixels around it. Where they
+     are within one step of the pixel, it takes their average, which brings back most of the dropped bits. An edge,
+     where the step is larger, stays sharp.
+   - The VI sends 640 pixels a line from a 320-pixel image, and it blends each pair of pixels that it spreads out.
+   The shader does each step on the frame's pixels, then spreads them over the window's rectangle. */
+static const char CONSOLE_FS[] =
+    "#version 330 core\n"
+    "uniform sampler2D uColor;\n"
+    "uniform vec4 uRect;\n" /* the rectangle's x, y, width and height in the target */
+    "uniform vec4 uTex;\n"  /* the texture's width and height in x and y */
+    "layout(location = 0) out vec4 fragColor;\n"
+    "const float magic[16] = float[16](0.0, 6.0, 1.0, 7.0, 4.0, 2.0, 5.0, 3.0,\n"
+    "                                  3.0, 5.0, 2.0, 4.0, 7.0, 1.0, 6.0, 0.0);\n"
+    /* A pixel of the frame as the RDP stores it: 0 to 31 a channel. */
+    "vec3 stored(ivec2 t) {\n"
+    "    t = clamp(t, ivec2(0), ivec2(uTex.xy) - 1);\n"
+    "    vec3 c = texelFetch(uColor, t, 0).rgb * 255.0;\n"
+    "    float d = magic[(t.y & 3) * 4 + (t.x & 3)];\n"
+    "    return min(floor((floor(c + 0.5) + d) / 8.0), vec3(31.0));\n"
+    "}\n"
+    /* The VI's dither filter on one pixel. */
+    "vec3 filtered(ivec2 t) {\n"
+    "    vec3 c = stored(t);\n"
+    "    vec3 sum = c;\n"
+    "    vec3 n = vec3(1.0);\n"
+    "    for (int dy = -1; dy <= 1; dy++) {\n"
+    "        for (int dx = -1; dx <= 1; dx++) {\n"
+    "            if (dx == 0 && dy == 0) continue;\n"
+    "            vec3 o = stored(t + ivec2(dx, dy));\n"
+    "            vec3 near = step(abs(o - c), vec3(1.0));\n"
+    "            sum += o * near;\n"
+    "            n += near;\n"
+    "        }\n"
+    "    }\n"
+    "    return sum / n / 31.0;\n"
+    "}\n"
+    "void main() {\n"
+    "    vec2 p = (gl_FragCoord.xy - uRect.xy) * uTex.xy / uRect.zw;\n"
+    "    float x = p.x - 0.5;\n"
+    "    int ix = int(floor(x));\n"
+    "    int iy = int(floor(p.y));\n"
+    "    vec3 a = filtered(ivec2(ix, iy));\n"
+    "    vec3 b = filtered(ivec2(ix + 1, iy));\n"
+    "    fragColor = vec4(mix(a, b, x - float(ix)), 1.0);\n"
+    "}\n";
+
+int gfx_render_console(unsigned int color, int texW, int texH, int x, int y, int w, int h) {
+    float rect[4];
+    float tex[4];
+
+    if (R.console == 0) {
+        GLuint vs = compile(GL_VERTEX_SHADER, COMPOSITE_VS);
+        GLuint fs = compile(GL_FRAGMENT_SHADER, CONSOLE_FS);
+        GLint ok = 0;
+
+        if (vs == 0 || fs == 0) {
+            return 0;
+        }
+        R.console = glCreateProgram();
+        glAttachShader(R.console, vs);
+        glAttachShader(R.console, fs);
+        glLinkProgram(R.console);
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+        glGetProgramiv(R.console, GL_LINK_STATUS, &ok);
+        if (!ok) {
+            glDeleteProgram(R.console);
+            R.console = 0;
+            return 0;
+        }
+        glUseProgram(R.console);
+        glUniform1i(glGetUniformLocation(R.console, "uColor"), 0);
+        if (R.compositeVao == 0) {
+            glGenVertexArrays(1, &R.compositeVao);
+        }
+    }
+    rect[0] = (float)x;
+    rect[1] = (float)y;
+    rect[2] = (float)w;
+    rect[3] = (float)h;
+    tex[0] = (float)texW;
+    tex[1] = (float)texH;
+    tex[2] = 0.0f;
+    tex[3] = 0.0f;
+    glUseProgram(R.console);
+    glUniform4fv(glGetUniformLocation(R.console, "uRect"), 1, rect);
+    glUniform4fv(glGetUniformLocation(R.console, "uTex"), 1, tex);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, color);
+    glViewport(x, y, w, h);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glBindVertexArray(R.compositeVao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
+    glUseProgram(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return 1;
+}
+
 /* ---- Set-up. */
 
 int gfx_render_init(void) {
@@ -1415,6 +1523,9 @@ void gfx_render_shutdown(void) {
     }
     if (R.composite) {
         glDeleteProgram(R.composite);
+    }
+    if (R.console) {
+        glDeleteProgram(R.console);
     }
     if (R.compositeVao) {
         glDeleteVertexArrays(1, &R.compositeVao);

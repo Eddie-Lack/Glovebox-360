@@ -44,6 +44,7 @@ int engine_load(struct Engine *e, const void *buffer);
 #endif
 #include "settings.h"
 #include "mouselook.h"
+#include "stickgate.h"
 #include "u8file.h"
 
 #ifdef PORT_STUDIO
@@ -151,6 +152,7 @@ static void apply_gfx_options(const Settings *st) {
     g.msaa = opt.msaa >= 0 ? opt.msaa : st->msaa;
     g.filter = opt.texFilter >= 0 ? opt.texFilter : st->texFilter;
     g.widescreen = opt.widescreen >= 0 ? opt.widescreen : st->widescreen;
+    g.console = st->consolePicture;
     gfx_set_options(&g);
 }
 
@@ -724,10 +726,10 @@ static void read_pad(const Settings *st, unsigned short *buttons, int *stickX, i
         int px, py;
 
         if (pad != NULL) {
-            settings_stick(st, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX),
+            settings_stick(st, 0, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX),
                            SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY), &px, &py);
         } else {
-            settings_stick(st, SDL_JoystickGetAxis(joy, 0), SDL_JoystickGetAxis(joy, 1), &px, &py);
+            settings_stick(st, 1, SDL_JoystickGetAxis(joy, 0), SDL_JoystickGetAxis(joy, 1), &px, &py);
         }
         py = -py;
         if (px || py) {
@@ -876,6 +878,26 @@ int port_pad_nav(void) {
 }
 #endif
 
+/* g64coopdx: solo's name screen is open, and the keyboard types there (G64SoloType in g64solo.c). */
+static int nameTyping;
+void G64SoloType(int c);
+unsigned G64NameScreenOpen(void);
+
+/* The character that a key types on solo's name screen (G64SoloType), or 0. */
+static int name_char(int scancode) {
+    if (scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_Z)
+        return 'A' + scancode - SDL_SCANCODE_A;
+    if (scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_9)
+        return '1' + scancode - SDL_SCANCODE_1;
+    if (scancode == SDL_SCANCODE_0)
+        return '0';
+    if (scancode == SDL_SCANCODE_BACKSPACE)
+        return '\b';
+    if (scancode == SDL_SCANCODE_RETURN || scancode == SDL_SCANCODE_KP_ENTER)
+        return '\r';
+    return 0;
+}
+
 static void read_input(const Settings *st) {
     static Uint8 keys[SDL_NUM_SCANCODES];
     const Uint8 *k = SDL_GetKeyboardState(NULL);
@@ -891,12 +913,26 @@ static void read_input(const Settings *st) {
         keys[SDL_SCANCODE_KP_ENTER] = 0;
         k = keys;
     }
+    if (nameTyping) {
+        /* The keys that type on solo's name screen give the game no button there. */
+        int i;
+        if (k != keys) {
+            memcpy(keys, k, sizeof(keys));
+            k = keys;
+        }
+        for (i = 0; i < SDL_NUM_SCANCODES; i++) {
+            if (name_char(i)) {
+                keys[i] = 0;
+            }
+        }
+    }
 
     /* The game's keys work while the menu is open, unless a text field of the menu has the keyboard. */
     if (!menu_takes_keys()) {
-        /* g64coopdx: a diagonal on the keys is as long as a straight move (mouselook.c). */
-        ml_keys_stick(settings_input_down(st, k, IN_STICK_UP), settings_input_down(st, k, IN_STICK_DOWN),
-                      settings_input_down(st, k, IN_STICK_LEFT), settings_input_down(st, k, IN_STICK_RIGHT), &x, &y);
+        /* g64coopdx: a diagonal on the keys is as long as a straight move (mouselook.c), or in solo the N64's
+           diagonal notch (stickgate.h). */
+        stick_keys(st->stickOctagon, settings_input_down(st, k, IN_STICK_UP), settings_input_down(st, k, IN_STICK_DOWN),
+                   settings_input_down(st, k, IN_STICK_LEFT), settings_input_down(st, k, IN_STICK_RIGHT), &x, &y);
         if (settings_input_down(st, k, IN_A)) b |= BTN_A;
         if (settings_input_down(st, k, IN_B)) b |= BTN_B;
         if (settings_input_down(st, k, IN_Z)) b |= BTN_Z;
@@ -913,6 +949,10 @@ static void read_input(const Settings *st) {
         if (settings_input_down(st, k, IN_DRIGHT)) b |= BTN_DRIGHT;
     }
     read_pad(st, &b, &x, &y);
+    if (st->stickOctagon) {
+        /* g64coopdx: the stick's full tilts that buttons give stay inside the N64's gate. */
+        stick_gate_clamp(&x, &y);
+    }
     port_buttons = b;
     port_stick_x = (signed char)x;
     port_stick_y = (signed char)y;
@@ -1022,10 +1062,10 @@ static void read_debug_input(const Settings *st) {
         int px, py;
 
         if (pad2 != NULL) {
-            settings_stick(st, SDL_GameControllerGetAxis(pad2, SDL_CONTROLLER_AXIS_LEFTX),
+            settings_stick(st, 0, SDL_GameControllerGetAxis(pad2, SDL_CONTROLLER_AXIS_LEFTX),
                            SDL_GameControllerGetAxis(pad2, SDL_CONTROLLER_AXIS_LEFTY), &px, &py);
         } else {
-            settings_stick(st, SDL_JoystickGetAxis(joy2, 0), SDL_JoystickGetAxis(joy2, 1), &px, &py);
+            settings_stick(st, 1, SDL_JoystickGetAxis(joy2, 0), SDL_JoystickGetAxis(joy2, 1), &px, &py);
         }
         py = -py;
         if (px || py) {
@@ -1054,6 +1094,7 @@ static char soundProblem[300];
 
 #ifdef PORT_STUDIO
 const char *soundout_problem(void);
+void soundout_short(int on);
 #endif
 
 const char *port_sound_problem(void) {
@@ -1789,6 +1830,14 @@ static void apply_logic_settings(const Settings *st) {
 /* Buttons whose press event came after the latest update and that the keyboard and controller state may not show
    any more (a tap shorter than a drawn frame). The next update has them held. */
 static unsigned short tapPending;
+/* g64coopdx: solo's console options are in force (docs/console-faithful.md, milestone 2): the game is solo, not an
+   online game or one of Singleplayer's one-player sessions. keepTaps: tapPending reaches the game. The console
+   reads the pad once per frame, and a tap between two reads is lost: in solo that is the default (solo_short_taps
+   off). */
+#ifdef PORT_STUDIO
+static int soloConsole;
+#endif
+static int keepTaps = 1;
 
 /* ---- g64coopdx: the mouse (mouselook.h). The window holds the mouse while the game is played: the pointer is
    hidden and only its motion counts. It lets go while the menu or a pause menu is open, in the game's own title and
@@ -1972,6 +2021,11 @@ static int *setting_field(int which, int *min, int *max) {
     case PORT_SET_SOLO_FREE_CAMERA: *max = 1; return &st->soloFreeCamera;
     case PORT_SET_PAUSE_STYLE: *max = 6; return &st->pauseStyle;
     case PORT_SET_SOLO_SKIP_BOOT: *max = 1; return &st->soloSkipBoot;
+    case PORT_SET_SOLO_SHORT_TAPS: *max = 1; return &st->soloShortTaps;
+    case PORT_SET_SOLO_ROUND_STICK: *max = 1; return &st->soloRoundStick;
+    case PORT_SET_SOLO_BLEND: *max = 1; return &st->soloBlend;
+    case PORT_SET_SOLO_LONG_SOUND: *max = 1; return &st->soloLongSound;
+    case PORT_SET_CONSOLE_PICTURE: *max = 1; return &st->consolePicture;
     default: return NULL;
     }
 }
@@ -2495,7 +2549,9 @@ static long run_update(float dt, PortFrameTask *tasks, int max) {
     unsigned short polled = port_buttons;
     long n;
 
-    port_buttons |= tapPending;
+    if (keepTaps) {
+        port_buttons |= tapPending;
+    }
     tapPending = 0;
     port_buttons |= port_intro_skip_buttons();
     /* g64coopdx: alone, the mouse steps once for each original frame, and its buttons hold until the next step. The
@@ -3926,12 +3982,14 @@ static const char *pad_label(int code) {
     return NULL;
 }
 
-/* The legend's name for an input (settings.h's order), on the device last used. NULL for the N64 button's name. */
+/* The legend's and the tips' name for an input (settings.h's order), on the device last used. NULL for the N64
+   button's name or picture. */
 static const char *input_label(int input) {
     static char text[32];
     const Settings *st = labelSettings;
     int k, code = 0;
-    if (st == NULL || input < 0 || input >= IN_COUNT || lastDevice == DEVICE_N64)
+    /* An N64 controller, and the console picture, keep the N64's buttons (the tips' pictures, the legend's names). */
+    if (st == NULL || input < 0 || input >= IN_COUNT || lastDevice == DEVICE_N64 || st->consolePicture)
         return NULL;
     for (k = 0; k < KEY_SLOTS && code == 0; k++)
         code = lastDevice == DEVICE_KEYBOARD ? st->keys[input][k] : st->pads[input][k];
@@ -4727,6 +4785,36 @@ menu_again:
         /* g64coopdx: with --vr the headset's frame begins before the input is read (vr_xr_frame_start). */
         vrPaced = vr_xr_frame_start(window);
 #endif
+#ifdef PORT_STUDIO
+        /* g64coopdx: solo's console options (docs/console-faithful.md, milestone 2). */
+        soloConsole = soloStart && !netplay_active();
+        keepTaps = !soloConsole || settings.soloShortTaps;
+        settings.stickOctagon = soloConsole && !settings.soloRoundStick;
+        {
+            /* Solo's name screen takes typed keys while it runs (G64NameScreenOpen counts its updates), unless the
+               input is recorded: a replay has only the pad. The keys held as it closes give the game nothing until
+               they are let go. */
+            static unsigned seen;
+            static int quiet = 99;
+            unsigned u = G64NameScreenOpen();
+            int was = nameTyping;
+            quiet = u != seen ? 0 : quiet < 99 ? quiet + 1 : quiet;
+            seen = u;
+            nameTyping = soloConsole && quiet < 4 && !rec_active() && !menu_takes_keys();
+            if (was && !nameTyping) {
+                launcherHeldArm = 1;
+            }
+        }
+        {
+            /* The sound's delay: short in solo, as on the console (docs/console-faithful.md, G10). */
+            static int shortSound = -1;
+            int want = soloConsole && !settings.soloLongSound;
+            if (want != shortSound) {
+                soundout_short(want);
+                shortSound = want;
+            }
+        }
+#endif
         inject_taps(windowTicks, &settings);
         inject_mouse(drawn);
         inject_step_test(windowTicks, &settings);
@@ -4772,6 +4860,15 @@ menu_again:
             }
 #endif
             if (mouse_event(&e, &settings)) {
+                continue;
+            }
+            if (nameTyping && e.type == SDL_KEYDOWN && name_char(e.key.keysym.scancode)
+                && !(e.key.keysym.mod & KMOD_ALT)) {
+                /* g64coopdx: a key typed on solo's name screen (G64SoloType). A held Backspace repeats. */
+                int c = name_char(e.key.keysym.scancode);
+                if (!e.key.repeat || c == '\b') {
+                    G64SoloType(c);
+                }
                 continue;
             }
             tapPending |= pressed;
@@ -4909,6 +5006,11 @@ menu_again:
 #ifdef PORT_STUDIO
         /* The timeline holds whole game frames: the studio always runs the Original physics, whatever the setting
            (which the normal program shares), with or without the blending. */
+        /* g64coopdx: solo shows each game frame as it is, as the console does (docs/console-faithful.md, G8). The
+           option solo_blend blends them as before. */
+        if (soloConsole) {
+            fixedRate = opt.fixedRate || !settings.soloBlend;
+        }
         original = !fixedRate;
 #endif
         if (original && !wasOriginal && taskCount > 0) {
@@ -5268,6 +5370,16 @@ menu_again:
 #endif
         gfx_draw_frame((const GfxTask *)tasks, (int)taskCount, w, h);
 #ifdef PORT_STUDIO
+        if (soloConsole && getenv("G64_TEST_DRAW_LOG")) {
+            /* A test (tests/rom/console.py): solo's drawn frames that blend two game frames, and the ones that show
+               one game frame whole. */
+            static long whole, blended;
+            *(gfx_interp_blending() ? &blended : &whole) += 1;
+            if ((whole + blended) % 300 == 0) {
+                printf("draw test: %ld whole, %ld blended\n", whole, blended);
+                fflush(stdout);
+            }
+        }
         gfx_set_back_faces(0);
         /* A headset's frame that began must end, also when nothing was sent to it. */
         g64_xr_frame_end(NULL);
