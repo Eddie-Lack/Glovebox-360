@@ -6232,6 +6232,8 @@ static void game_end(int lobby) {
     free(viewState);
     viewState = NULL;
     viewPending = 0;
+    /* Practice's random number rule lives in the game's data, which solo and STUDIO use next: it ends here. */
+    G64PracticeRngStart(G64_RNG_NORMAL, 0);
     free(ramCopy);
     ramCopy = NULL;
     for (i = 0; i < CHECK_KEEP; i++) {

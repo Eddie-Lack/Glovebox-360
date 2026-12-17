@@ -2750,8 +2750,23 @@ static void draw_practice_ghost() {
         !gfx_scene_project(&view, pos[0], pos[1] + 12.0f, pos[2], &tx, &ty, &tdepth)) {
         return;
     }
+    /* The places are parts of the window's size: off the picture, no ghost. */
+    if (sx < view.frameX || sx > view.frameX + view.frameW || sy < view.frameY || sy > view.frameY + view.frameH) {
+        return;
+    }
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    sx *= size.x;
+    sy *= size.y;
+    ty *= size.y;
     /* The glove's size on the screen: 12 units up from its middle. */
     float u = fabsf(sy - ty);
+    if (getenv("G64_TEST_PRACTICE_LOG")) {
+        static int told;
+        if (!told) {
+            told = 1;
+            plog_printf("practice: the ghost draws at %.0f %.0f, size %.0f, in %.0fx%.0f", sx, sy, u, size.x, size.y);
+        }
+    }
     if (u < 4.0f || u > 400.0f) {
         return;
     }

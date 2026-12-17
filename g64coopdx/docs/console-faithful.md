@@ -341,7 +341,11 @@ Open, for the owner's console measurements:
 - **Inspect.** The Esc menu's window reads the view's game once per window frame (`G64PracticeInspect`): the glove,
   the ball, the camera, the random numbers, and the 8 nearest actors from a bounded walk of the actor list.
 - **The HUD.** New lines: `LAG`, `RNG`, `BEST`, `LAST` and `MODIFIED`.
+- **The end of a session.** `game_end` puts the random number rule back to Normal. Solo and STUDIO use the same
+  game data next.
 - **Tests.** `make practice` (`tests/rom/practice.c`) adds the random number tools with a load, a reset and a warp,
   the level's end as the host sees it, and the lag counter's arithmetic. The `practice` round of `tests/rom/menu.py`
   adds a window run twice in the same folder: the lag from a stall (`G64_TEST_STALL`), a new best written to its
-  files, the ghost in the next run, a slower or equal time that is no best, and Inspect (`G64_TEST_INSPECT`).
+  files, the ghost on the screen in the next run with the same game hash at a frame, an equal time that is no best,
+  Inspect (`G64_TEST_INSPECT`), and a run with a save and a load that ends modified and leaves the times file as it
+  was.

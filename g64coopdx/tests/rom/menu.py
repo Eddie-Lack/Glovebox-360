@@ -29,6 +29,10 @@
    hash at frame 300 as in a program that played none.
    Solo's NEW GAME shows the console's boot: the logos, the fly-through and the title menu. SINGLEPLAYER's OPTIONS,
    GAME turns on SKIP TITLE, settings.ini keeps it, and NEW GAME then starts at the file select.
+   PRACTICE's quick keys and pause menu list (practice). Practice's second pass (practice), in three runs in one
+   settings folder: a stall shows on the lag counter, the level's end is a new best with its times and ghost files,
+   the next run shows the ghost on the screen with the same game hash, an equal time is no best, Inspect shows the
+   actors, and a run with a save and a load ends modified, with practice-times.txt as it was.
 6. A start that fails (G64_TEST_NO_START) goes back to the menu with the reason, and the next start plays.
 7. MODS: a pack's page with its facts. CHECK passes on the sample pack and fails on a pack whose level file is
    broken, and the result shows on the pack's row. DELETE is gray on the sample pack. DELETE asks, then removes a
@@ -908,8 +912,10 @@ def practice_tools(args, work, display, shots):
     first = None
     chosis_on(work, "tools")
     env = {"G64_LAUNCHER_ROUNDS": "levels", "G64_TEST_PRACTICE_LOG": "1", "G64_TEST_EXITS": "10:300:0:1",
-           "WEEMITT_WINDOW_SIZE": "960x720"}
+           "G64_TEST_HASH": "250", "WEEMITT_WINDOW_SIZE": "960x720"}
+    hashes = []
     folder = pref_dir(os.path.join(work, "tools"))
+    times = os.path.join(folder, "practice-times.txt")
     one = Program(args, work, "tools", display, dict(env, G64_TEST_STALL="150"), [])
     try:
         ok &= check(one.wait_for(r"player 1 of 2, level 10,", 120) is not None, "LEVEL SELECT starts Atlantis 1")
@@ -922,12 +928,12 @@ def practice_tools(args, work, display, shots):
         ok &= check(m is not None and m.group(2) == ", a new best",
                     "the level's end is a new best (%s)" % (m and m.group(0).strip()))
         time.sleep(2)
-        times = os.path.join(folder, "practice-times.txt")
         ghosts = [n for n in os.listdir(folder) if n.startswith("practice-ghost-10-")] if os.path.isdir(folder) else []
         text = open(times).read() if os.path.exists(times) else ""
         ok &= check(m is not None and re.search(r"^10 %s *$" % m.group(1), text, re.M) is not None,
                     "the best time is in practice-times.txt (%r)" % text[-40:])
         ok &= check(len(ghosts) == 1, "the ghost is in its own file (%s)" % ghosts)
+        hashes.append(re.findall(r"test hash: host frame 250: (\w+)", one.text()))
     finally:
         one.stop()
     # The second run's log starts empty: the program adds to a log it finds.
@@ -941,14 +947,50 @@ def practice_tools(args, work, display, shots):
         ok &= check(two.wait_for(r"practice: the ghost shows at frame 200", 60, "log") is not None,
                     "the ghost shows during the try")
         snap(shots, two.proc.pid, display, "practice-ghost", 0)
+        g = two.wait_for(r"practice: the ghost draws at (-?\d+) (-?\d+), size (\d+), in (\d+)x(\d+)", 10, "log")
+        ok &= check(g is not None and 0 <= int(g.group(1)) < int(g.group(4)) and 0 <= int(g.group(2)) < int(g.group(5))
+                    and 4 <= int(g.group(3)) <= 400, "the ghost draws on the screen (%s)" % (g and g.group(0)))
         n = two.wait_for(r"practice: level 10 ends at (\d+) frames(.*)\n", 60, "log")
         ok &= check(n is not None and first is not None and n.group(1) == first and n.group(2) == "",
                     "the same time again is no new best (%s)" % (n and n.group(0).strip()))
         m = two.wait_for(r"practice: inspect shows level (\d+), (\d+) actors, seed ([0-9a-f]{8})", 60, "log")
         ok &= check(m is not None and int(m.group(2)) > 0, "Inspect shows the level's actors (%s)" % (m and m.group(0)))
         snap(shots, two.proc.pid, display, "practice-inspect", 0)
+        hashes.append(re.findall(r"test hash: host frame 250: (\w+)", two.text()))
+        ok &= check(len(hashes[0]) == 1 and hashes[0] == hashes[1],
+                    "the game's hash is the same with the ghost as without it (%s)" % hashes)
     finally:
         two.stop()
+    # A third run saves and loads with the quick keys before the level's end: the try is modified, and its time is
+    # no best.
+    for n in os.listdir(folder) if os.path.isdir(folder) else []:
+        if n.endswith(".log"):
+            os.remove(os.path.join(folder, n))
+    before = open(times).read() if os.path.exists(times) else ""
+    three = Program(args, work, "tools", display, dict(env, G64_TEST_EXITS="10:600:0:1"), [])
+    xenv = dict(os.environ, DISPLAY=display)
+    try:
+        ok &= check(three.wait_for(r"practice: a new try of level 10", 150, "log") is not None, "a third try")
+        time.sleep(1)
+        wid = window_of(three.proc.pid, display)
+        if wid:
+            subprocess.run(["xdotool", "windowfocus", "--sync", wid], env=xenv, stderr=subprocess.DEVNULL)
+            time.sleep(0.5)
+        for hold, tap in (("a", "t"), ("a", "g")):
+            for a in (["keydown", hold], ["keydown", tap], ["keyup", tap], ["keyup", hold]):
+                subprocess.run(["xdotool"] + a, env=xenv, stderr=subprocess.DEVNULL)
+                time.sleep(0.25)
+            time.sleep(1.0)
+        ok &= check(three.wait_for(r"practice: this try is modified \(load\)", 30, "log") is not None,
+                    "a load makes the try modified")
+        n = three.wait_for(r"practice: level 10 ends at (\d+) frames(.*)\n", 60, "log")
+        ok &= check(n is not None and n.group(2) == ", modified",
+                    "the modified try's end is no best (%s)" % (n and n.group(0).strip()))
+        time.sleep(1)
+        after = open(times).read() if os.path.exists(times) else ""
+        ok &= check(before != "" and after == before, "practice-times.txt stays as it was")
+    finally:
+        three.stop()
     return ok
 
 
