@@ -108,7 +108,7 @@ Start (`Enter` on the keyboard) opens your own pause menu
 
 The others play on, and your glove waits. An enemy can still hurt it.
 
-In Singleplayer's `LEVEL SELECT`, `CHEATS` and `LOAD PACK` it stops the game, as the game's own pause does. The music gets quieter and the effects stop
+In `PRACTICE`'s `LEVEL SELECT`, `CHEATS` and `LOAD PACK` it stops the game, as the game's own pause does. The music gets quieter and the effects stop
 
 The level editor never stops
 
@@ -117,6 +117,7 @@ The level editor never stops
 | `Resume` | Closes the menu |
 | `Checkpoint` | Your checkpoints. Pick one, and your glove and ball go there. See _[below](#checkpoint)_ |
 | `Level select` | The list of levels. Pick one, and you go there |
+| `Practice` | The practice tools, in `PRACTICE`'s games only. See _[Practice](Practice.md)_ |
 | `Settings` | Your settings. See _[below](#settings-in-the-pause-menu)_ |
 | `Menu` | The `Esc` menu, for your controller. See _[below](#the-esc-menu-with-a-controller)_ |
 | `Invite` | In the level editor: opens a room for friends |

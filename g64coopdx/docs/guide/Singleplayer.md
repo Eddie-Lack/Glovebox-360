@@ -8,9 +8,7 @@ _Back to the [guide](README.md)_
 | --- | --- |
 | `CONTINUE` | Goes on with the file you played last, once you're at the file select. Its name is on the bar. Gray until you've played a file |
 | `NEW GAME` | The game from its start. At the file select, the glove is on the first empty file |
-| `LEVEL SELECT` | Pick a file, then a level |
-| `CHEATS` | The same as `LEVEL SELECT`, with the `Cheats` window open |
-| `LOAD PACK` | Pick a pack and play it alone, in its level |
+| `PRACTICE` | `LEVEL SELECT`, `CHEATS` and `LOAD PACK`, with the practice tools. See _[Practice](Practice.md)_ |
 | `ARCHIPELAGO` | Play in an Archipelago room. See _[Archipelago](Archipelago.md)_ |
 | `OPTIONS` | Solo's own settings, in `GAME` and `CHEATS`. See _[Options](#options)_ |
 
@@ -64,7 +62,9 @@ Online games don't read or write this file
 
 ## LEVEL SELECT and CHEATS
 
-These play alone, with the online game's rules: a death takes no life, and an exit has no end screen
+They're on `PRACTICE`. They play alone, with the online game's rules: a death takes no life, and an exit has no end screen
+
+They have the practice tools: savestates, reset, frame advance, slow motion and a HUD. See _[Practice](Practice.md)_
 
 - The lives in the corner stay as they are: a death doesn't take one
 
@@ -144,7 +144,7 @@ Solo's input, picture and sound start as the console's:
 
 ## LOAD PACK
 
-Pick a pack. It plays alone, in its level.
+`LOAD PACK` is on `PRACTICE`. Pick a pack. It plays alone, in its level.
 
 - The panel shows the chosen pack: what it is, its level, and its check
 - A pack with versions, such as `FIRST PERSON`, is one bar. `MODS` picks the version
@@ -211,4 +211,4 @@ Check a crash route on a console
 
 ---
 
-_[← Playing together](Playing-together.md)_ · _[Contents](README.md)_ · _[Cheats and chat commands →](Cheats-and-chat-commands.md)_
+_[← Playing together](Playing-together.md)_ · _[Contents](README.md)_ · _[Practice →](Practice.md)_

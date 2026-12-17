@@ -81,7 +81,7 @@ stays off until the player turns it on. Opening the window changes nothing.
 | 5 | Console measurements | A timing strip in the practice ROM, measured on an EverDrive and a cartridge | The strip agrees with the practice ROM's frame log | |
 | 6 | Console timing | G13, G14, G15, G18, from the measurements. Instant loads become an option | A level against a console capture, within one frame for each load **[measure]** | |
 | 7 | Draws and lag | G17, then G16, behind a "console frame pacing" setting with its own baseline. Moving a baseline needs the owner | The first 60 frames of each level match the strip log | |
-| 8 | PRACTICE, first pass | The menu entry. Warp, reset, savestates, HUD, frame advance, slow motion. The one-player tools move here | A new `tests/rom/practice.c` | |
+| 8 | PRACTICE, first pass | The menu entry. Warp, reset, savestates, HUD, frame advance, slow motion. The one-player tools move here | A new `tests/rom/practice.c` (`make practice`) | Done |
 | 9 | STUDIO entry | The studio's windows for STUDIO only: state files, routes, the Input window | weemitt's studio self-test from the entry | |
 | 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | |
 
@@ -220,3 +220,35 @@ Open, for the owner's console measurements:
 - **The guards (G20)** are listed in `docs/guide/Singleplayer.md` ("Where a console would crash").
 - **Found on the way.** In `UpdateGaribs` (`weemitt/src/game/collect.c`), `ballDistance` and `handDist` can be
   read before they are set, with one player. In levels 27, 29 and 41 of the regress runs one of them is a NaN.
+
+## What milestone 8 changed
+
+- **The menu.** `SINGLEPLAYER` has `CONTINUE`, `NEW GAME`, `PRACTICE`, `ARCHIPELAGO` and `OPTIONS`. `PRACTICE` is a
+  page with `LEVEL SELECT`, `CHEATS` and `LOAD PACK`. The first page keeps its six bars, so `PRACTICE` is a row of
+  `SINGLEPLAYER` and not a bar of the first page. The game's title menu has its own `PRACTICE`. The guide tells them
+  apart (`docs/guide/Practice.md`).
+- **Where the tools work.** Only in the one-player sessions of `PRACTICE` (`netplay_practice` in
+  `src/client/netplay.c`). Solo (`CONTINUE`, `NEW GAME`) has none of them, and stays as milestones 1 to 3 made it.
+  Online games have none either.
+- **Every tool is a session event.** Save, load and reset are cheat requests with three new ops:
+  `G64_CHEAT_RESTART`, `G64_CHEAT_SAVE_STATE` and `G64_CHEAT_LOAD_STATE` (`src/client/cheats.h`). The host takes
+  them only with `g64_ihost_set_practice` on, and only for the asking player. A reset is a cheat send to the level's
+  own start. Save and load run at the event's frame, on the host's and the client's game alike.
+- **Savestates.** Four slots for each side, in `src/rollback/engine_game.c` (`rb_engine_slot_save`,
+  `rb_engine_slot_load`). A slot is the engine's whole state, tagged with its level. It loads only in that level.
+  After a load the host sends its per-level values again (`resend_after_load` in `src/client/instances.c`). The
+  slots end with the session.
+- **Frame advance and slow motion.** A gate in front of the host's tick and the client's step
+  (`g64_practice_gate` in `src/client/practice.c`). It holds whole frames, as the pause menu's stop does. The game's
+  logic for a frame is the same.
+- **The HUD.** `G64PracticeHud` in `weemitt/src/game/g64players.c` reads the glove, the ball, `levelFrames` and
+  the frames run. `draw_practice_hud` in `weemitt/src/port/menu.cpp` draws it.
+- **The controls.** The pause menu's `Practice` list, and the `Esc` menu's `Game`, `Practice`. Quick keys are the
+  stick held straight plus a D-pad press (`g64_practice_quick_input`). The speedrun almost never uses the stick.
+  Normal play doesn't make them. The press and the stick don't reach the game until they are let go. The guide's
+  Practice page has the table.
+- **The test.** `tests/rom/practice.c` (`make practice`): the quick keys, a host without practice that refuses, a
+  save and a load with the same hash on each frame after, a warp, a load refused in another level, a reset, frame
+  advance, steps and slow motion. Linux and Wine print the same.
+- **Still open.** The slots aren't kept after the session. The HUD's setting isn't kept in `settings.ini`. A held
+  step doesn't repeat. Each slot holds the state twice, once for the host and once for the client.

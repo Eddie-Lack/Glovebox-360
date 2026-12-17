@@ -633,7 +633,7 @@ def solo_boot(args, work, display, shots):
     finally:
         one.stop()
     keys = (SINGLE + ["up", "a"] + WAIT + ["a"] + WAIT + ["a"] + WAIT + ["b"] + WAIT + ["b"] + WAIT +
-            ["up"] * 5 + ["a"])
+            ["up"] * 3 + ["a"])
     two = Program(args, work, "soloskip", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
                    "WEEMITT_WINDOW_SIZE": "960x720"}, [])

@@ -25,7 +25,7 @@ If you try it, send the log. See _[Send the log](#send-the-log)_ below.
 3. Put the headset on and start Link or Air Link. You see the Link home
 4. Start g64coopdx
 5. `SETTINGS`, `CAMERA`, `VR`: `YES`
-6. Start a game: `SINGLEPLAYER`, `LEVEL SELECT`, for example
+6. Start a game: `SINGLEPLAYER`, `PRACTICE`, `LEVEL SELECT`, for example
 
 The headset shows the level. The window shows both eyes side by side.
 

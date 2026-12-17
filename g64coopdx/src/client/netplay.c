@@ -2548,7 +2548,7 @@ static void practice_log(const char *what) {
 static void practice_start(void) {
     g64_practice_gate_init(&practiceGate);
     memset(&practiceQuick, 0, sizeof practiceQuick);
-    practiceHeld = 0;
+    practiceHeld = practiceHud = 0;
     practiceSlot = 0;
     rb_engine_slots_clear();
 }

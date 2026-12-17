@@ -6,7 +6,7 @@ _Back to the [guide](README.md)_
 
 `Esc`, `Online game`, `Cheats`. It opens at the right edge of the window.
 
-Singleplayer's `LEVEL SELECT`, `CHEATS` and `LOAD PACK` have it too, under `Esc`, `Game`. Every cheat is off until you turn it on. Solo (`CONTINUE`, `NEW GAME`) and Archipelago have their own: see _[Solo's Cheats window](#solos-cheats-window)_
+`PRACTICE`'s `LEVEL SELECT`, `CHEATS` and `LOAD PACK` have it too, under `Esc`, `Game`. Every cheat is off until you turn it on. Solo (`CONTINUE`, `NEW GAME`) and Archipelago have their own: see _[Solo's Cheats window](#solos-cheats-window)_
 
 The window is the host's. The other players see the host's choices, and can't change them.
 
@@ -130,4 +130,4 @@ Platforms and enemies keep their speeds. A longer path takes longer.
 
 ---
 
-_[← Singleplayer](Singleplayer.md)_ · _[Contents](README.md)_ · _[Game modes →](Game-modes.md)_
+_[← Practice](Practice.md)_ · _[Contents](README.md)_ · _[Game modes →](Game-modes.md)_
