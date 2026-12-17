@@ -697,9 +697,9 @@ s32 G64SoloSkipTitle(void);
 const char *G64SlotName(s32 slot);
 
 void DrawScreen(s32 *cond) {
-    /* g64coopdx: playing alone from the start screen, the title menu's set-up gives way to the file select, the
-       screen its START leads to. Later in solo, the title menu's start takes the player back to the start screen
-       (g64solo.c). */
+    /* g64coopdx: playing alone from the start screen with SKIP TITLE, the title menu's set-up gives way to the file
+       select, the screen its START leads to. Later in that solo, the title menu's start takes the player back to the
+       start screen (g64solo.c). */
     if (currentScreen == 1 && currentAnim == 1 && G64SoloSkipTitle()) {
         currentScreen = screenList[1].spots[1].next;
         nextScreen = 13;

@@ -23,7 +23,7 @@ Each gap has a number, G1 to G22. A gap is a way in which the PC game differs fr
 | G1 | Solo took the standalone weemitt's `settings.ini`: Easy ball, the camera's follow speed, Ballworld, the held cheats and Record input. No window showed them | Solo's own settings (done, milestone 1) |
 | G2 | The pause menu's cheat list was on | Off by default (done, milestone 1) |
 | G3 | CHOSIS took the place of file 2 at every start | An option, off by default, that fills only an empty file 2 (done, milestone 1) |
-| G4 | The logos, the fly-through, the title menu and the attract demos are skipped | Show the console's boot; the skip becomes an option |
+| G4 | The logos, the fly-through, the title menu and the attract demos were skipped | The console's boot; the skip is an option (done, milestone 3) |
 | G5 | The input latch keeps taps shorter than a frame | An option, off by default |
 | G6 | The studio's timeline recorded solo, with no window to show it | Off in solo (done, milestone 1) |
 | G7 | Solo drew the player's own glove and ball models | The game's own models by default (done, milestone 1) |
@@ -53,10 +53,10 @@ Each gap has a number, G1 to G22. A gap is a way in which the PC game differs fr
 
 | # | Gap | Fix |
 | --- | --- | --- |
-| G19 | Tiny floats are not flushed to zero | Flush them, then run `make regress` |
-| G20 | Guards change cases where the console would crash or hang | Keep them, and list them in the wiki |
+| G19 | Tiny floats are not flushed to zero | A switch flushes them (built, milestone 4). It is off: with it on, `make regress` shows 48 of 49 runs changed. Turning it on waits for the owner |
+| G20 | Guards change cases where the console would crash or hang | Kept, and listed in the guide's Singleplayer page (done, milestone 4) |
 | G21 | The heap is 24 MB. The console's out-of-memory hang can't happen | An option for the console's heap |
-| G22 | Some math was never compared with the N64 | Compare it again |
+| G22 | Some math was never compared with the N64 | Compared with the ROM's code (done, milestone 4). The camera and projection math differ, for the picture only. Their fixes wait for the same baseline decision as G19 |
 
 ## The defaults and the options
 
@@ -76,8 +76,8 @@ stays off until the player turns it on. Opening the window changes nothing.
 | --- | --- | --- | --- | --- |
 | 1 | Honest defaults | G1, G2, G3, G6, G7. Solo's own settings. In the one-player sessions, the free camera is off and the D-pad reaches the game | `make regress` at 0 differences. A standalone weemitt's `settings.ini` full of cheats leaves solo's game as it is. File 2 is kept at a solo start. `make menu`, `make solosave` and `make cheats` pass | Done |
 | 2 | Console input and picture | G5, G9, G8, G10, G12. Each old behavior stays as an option | A mapping unit test. A press at frame N moves the glove at N+1. No sound underruns in 10 minutes | |
-| 3 | Console boot | G4: the logos, the fly-through, the title menu and the attract demos in solo. The skips become options | `make solosave` and `make menu` reach Options and Hi Scores. A demo plays after 600 idle frames | |
-| 4 | Accuracy clean-up | G19, G22. Update `weemitt/docs/n64-comparison.md`. List G20's guards in the wiki | `make regress` at 0 differences with flushing on | |
+| 3 | Console boot | G4: the logos, the fly-through, the title menu and the attract demos in solo. The skips become options | `make solosave` and `make menu` reach Options and Hi Scores. A demo plays after 600 idle frames | Done |
+| 4 | Accuracy clean-up | G19, G22. Update `weemitt/docs/n64-comparison.md`. List G20's guards in the wiki | `make regress` at 0 differences with flushing on | Built. Flushing is off: it changes 48 of 49 regress runs, and an emulator that flushes agrees with the flushed game. The owner decides |
 | 5 | Console measurements | A timing strip in the practice ROM, measured on an EverDrive and a cartridge | The strip agrees with the practice ROM's frame log | |
 | 6 | Console timing | G13, G14, G15, G18, from the measurements. Instant loads become an option | A level against a console capture, within one frame for each load **[measure]** | |
 | 7 | Draws and lag | G17, then G16, behind a "console frame pacing" setting with its own baseline. Moving a baseline needs the owner | The first 60 frames of each level match the strip log | |
@@ -111,3 +111,48 @@ alongside them.
 
 The pull from the standalone weemitt (`weemitt/SOURCE`) also brought "Original (no blending)" (`PHYSICS_FIXED`),
 which milestone 2 needs.
+
+## What milestone 3 changed
+
+- **Solo shows the console's boot (G4).** `CONTINUE` and `NEW GAME` start as the console does at power-on: the
+  logos, the fly-through, then the title menu. Its START, PRACTICE, OPTIONS (with CREDITS and HI SCORES) and TIME
+  TRIAL are the game's own. After 600 idle frames on the title menu, the game plays its attract demos. The program
+  no longer runs the boot unseen with Start pressed (`platform.c`, after `port_game_init`).
+- **The skip is an option.** `SKIP TITLE` is the first row of **SINGLEPLAYER, OPTIONS, GAME**, off by default. It is
+  `solo_skip_boot` in `settings.ini`'s `[solo]` section (`PORT_SET_SOLO_SKIP_BOOT`). With it on, solo starts at the
+  file select as before (`G64SoloBoot` in `weemitt/src/game/g64solo.c`).
+- **CONTINUE and NEW GAME** press their file and NEW GAME once the file select takes input, with or without the
+  boot. With the boot, the player gets there with the title menu's START. CHOSIS fills file 2 in `RunGameInit`, as
+  before.
+- **The way back.** With the boot, B on the file select and QUIT GAME in the pause menu go to the game's title menu,
+  as on the console. `Esc`, `Game`, `Leave` goes back to the start screen. With `SKIP TITLE`, both go back to the
+  start screen, as before.
+- **Not changed.** The one-player sessions (LEVEL SELECT, CHEATS, LOAD PACK) and online games start from the
+  power-on state as before. An Archipelago run still starts at the file select.
+- **The log** names what the game shows in solo (`G64SoloShows`): the logos, the fly-through, the title menu, the
+  options, the high scores, the file select, a demo, a game. `tests/rom/solosave.py` follows the boot with it. It
+  goes from the title menu to a demo 630 frames later (600 frames and the fade), then to OPTIONS, HI SCORES and
+  CONTINUE's file. NEW GAME and CHOSIS work after the boot, and B on the file select goes back to the title menu.
+  `tests/rom/menu.py` checks that NEW GAME shows the boot, and that `SKIP TITLE` is kept and skips it. The older
+  runs of `solosave.py` turn on `SKIP TITLE`.
+- **The game's screen numbers** in its title menu: 1 the title menu, 2 the file select, 3 the options, 4 the high
+  scores, 6 the credits, 11 PRACTICE's start and 12 TIME TRIAL's.
+
+## What milestone 4 changed
+
+- **A switch for tiny floats (G19).** `G64_FLUSH_DENORMALS=1` in the environment makes the game's code flush
+  results below the smallest normal float to 0, as libultra sets the console's FPU to do. It covers the game's
+  steps in `weemitt/src/port/frame.c` (`port_fpu_enter`, `port_fpu_leave`), the rollback core's `step` and `event`
+  (`src/rollback/engine_game.c`) and the brute forcer's engine (`weemitt/bruteforce/engine/split.c`). Without the
+  variable nothing changes. Every machine in an online game must have the same setting.
+- **Why it is off.** With it on, 48 of the 49 regress runs differ from the baseline. The cause is tiny values in
+  the PC's game that the console makes 0: a collision speed, the camera's speed, the glove's turn. In 5 runs the
+  camera's path changes. The brute forcer's sync test in mupen64plus agrees with the flushed game when the emulator
+  flushes too. No console was measured. Turning it on means a new baseline, or a baseline built with the switch on. The owner decides.
+- **The comparison (G22).** `guMtxL2F`, `guMtxF2L` and `guMtxCatL` match the ROM. `guLookAt`, `guLookAtHilite`,
+  `guPerspectiveF` and `spScale` differ. They feed only the picture, but their output is in the game's memory, so a
+  fix also moves the baseline.
+- **Both are written up** in `weemitt/docs/n64-comparison.md` ("Tiny floats", "The camera and screen math").
+- **The guards (G20)** are listed in `docs/guide/Singleplayer.md` ("Where a console would crash").
+- **Found on the way.** In `UpdateGaribs` (`weemitt/src/game/collect.c`), `ballDistance` and `handDist` can be
+  read before they are set, with one player. In levels 27, 29 and 41 of the regress runs one of them is a NaN.

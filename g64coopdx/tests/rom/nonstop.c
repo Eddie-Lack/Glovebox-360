@@ -16,6 +16,8 @@
  *   - The pack's options for the ball: a form forced, R's change limited, the Power Ball for every player, and no
  *     cheat counted for them.
  *   - The medals at the run's end: the ranks, the ties, none with one player, and the ceremony after the timer's stop.
+ *   - No lives: a player's deaths are counted from the run's start, last through moves, reach a player who joins late
+ *     and show where the game shows the lives. They don't mark the run with CHEATS. The board at the end lists them.
  *   - The flash over a move fades in and out, and stays below full white.
  *   - The bonus door leads to Atlantis's bonus level, and its end back to Atlantis's part.
  *   - With "straight", the boss's end leads to Carnival 1. After Space's last boss both lead to the bridge.
@@ -66,6 +68,11 @@ unsigned int G64LuaSessionValue(int key);
 int G64NonStopHold(void);
 int G64PlayerThroughExit(int player);
 int G64PlayerInLevel(int player);
+int G64NonStopDeaths(int player);
+int G64HudLives(void);
+int G64NonStopDoorPlaces(float (*pos)[3], int *level, int max);
+int G64NonStopDoorView(const char *const *levelNames, int count);
+void G64NonStopTestCamera(const float eye[3], const float at[3]);
 
 /* enum Level and enum ExitType (weemitt/include/enums.h). */
 enum {
@@ -343,6 +350,46 @@ static double wins_on(int p) {
     return G64LuaGlobal("testWins");
 }
 
+/* The doors' names: 30 doors, each to its own level of a world, and the view draws the near ones' names without a
+   dropped letter and without a change to the game's state. */
+static void door_names(Engine *e) {
+    float pos[40][3];
+    int level[40], n = 0, k, j, distinct = 1, named = 1, seen = 0, shown = 0, dropped = 0, kept = 0;
+    const char *levels[G64_PACK_LEVELS];
+    void *view = malloc(engine_state_size(e));
+    char text[240];
+    for (k = 0; k < G64_PACK_LEVELS; k++)
+        levels[k] = g64_level_name(k);
+    if (in_game(0))
+        n = G64NonStopDoorPlaces(pos, level, 40);
+    for (k = 0; k < n; k++) {
+        named &= level[k] >= ATLANTIS1 && level[k] < SPACEBOSS3 + 2 && g64_level_name(level[k])[0] != 0;
+        for (j = 0; j < k; j++)
+            distinct &= level[j] != level[k];
+    }
+    if (view && n > 0) {
+        unsigned before = port_hash_ram();
+        float eye[3] = {pos[0][0], pos[0][1], pos[0][2]};
+        engine_save(e, view);
+        G64SwapPlayer(0);
+        G64FontDropped(1);
+        seen = G64NonStopDoorView(levels, G64_PACK_LEVELS);
+        /* From 400 units straight in front of door 0, with the door's place a little higher than the eye. */
+        eye[0] += 400.0f;
+        G64NonStopTestCamera(eye, pos[0]);
+        shown = G64NonStopDoorView(levels, G64_PACK_LEVELS);
+        dropped = G64FontDropped(1);
+        engine_load(e, view);
+        kept = port_hash_ram() == before;
+    }
+    free(view);
+    snprintf(text, sizeof text,
+             "the super-wayroom has %d doors with names (distinct %d, named %d); the view drew %d from the "
+             "player's camera and %d in front of door 0, dropped %d letters, kept the state %d",
+             n, distinct, named, seen, shown, dropped, kept);
+    check(n == 30 && distinct && named && shown >= 1 && shown <= 4 && dropped == 0 && kept, text);
+}
+
 static void run_of_atlantis(Engine *e, void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -374,6 +421,7 @@ static void run_of_atlantis(Engine *e, void *boot) {
              x, y, z, s[3], s[4]);
     check(x > G64_NONSTOP_COPY_X(1) - 600 && x < G64_NONSTOP_COPY_X(1) + 600 && s[4] == 1, text);
     check(!door_open(1, 1) && !door_open(1, 2) && !door_open(1, 3), "Atlantis's doors past level 1 are shut");
+    door_names(e);
     arrive(ATLANTIS1, "the door to Atlantis 1");
     run(60);
     snprintf(text, sizeof text, "the timer starts with Atlantis 1: at the session's frame %.0f, now %.0f",
@@ -456,6 +504,86 @@ static void run_of_atlantis(Engine *e, void *boot) {
         check(g64_iclient_level(player[2]) == g64_iclient_level(player[0]) && wins_on(2) == 0x0103, text);
     }
     clean("Non-stop through Atlantis");
+    sessionPlayers = 2;
+    stop(e, boot, rom, romSize);
+}
+
+/* No lives: the script kills player 0 once in the super-wayroom, before the run's start, and player 1 up to eight
+   times in Atlantis 1, more than the game's lives. Atlantis 1's end leads to Atlantis 2. */
+static const char deathsExtra[] = "\ntestKills, testEarlyKill = 0, 0\n"
+                                  "local testFrame = on_frame\n"
+                                  "function on_frame()\n"
+                                  "  testFrame()\n"
+                                  "  local f = game.frame()\n"
+                                  "  if game.level() == 8 and f == 60 and game.kill(0) then testEarlyKill = 1 end\n"
+                                  "  if game.level() == 10 and f >= 150 and f <= 990 and (f - 150) % 120 == 0 and game.kill(1) "
+                                  "then testKills = testKills + 1 end\n"
+                                  "end\n";
+
+/* Machine m's count of player p's deaths, and the number its counter shows for p, drawn as the window program draws
+   the view: on a copy of the state, loaded back after. */
+static int deaths_on(Engine *e, int m, int p, int *hud) {
+    void *view = malloc(engine_state_size(e));
+    int n = -1;
+    *hud = -1;
+    if (view && in_game(m)) {
+        n = G64NonStopDeaths(p);
+        engine_save(e, view);
+        G64SwapPlayer(p);
+        *hud = G64HudLives();
+        engine_load(e, view);
+    }
+    free(view);
+    return n;
+}
+
+static void deaths(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const G64TestExit exits[] = {{CAVE, 120, 0, G64_NONSTOP_EXIT(1, 0)}, {ATLANTIS1, 1050, 0, LEVEL_EXIT}};
+    char text[300];
+    uint32_t none[16][2];
+    int kills, early, m, hud, d0, d1, f;
+    sessionPlayers = 3;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, NULL, deathsExtra, exits, 2))
+        return;
+    run(100);
+    early = in_game(0) ? (int)G64LuaGlobal("testEarlyKill") : -1;
+    run_to(ATLANTIS1, 300);
+    run(1030);
+    kills = in_game(0) ? (int)G64LuaGlobal("testKills") : -1;
+    run_to(ATLANTIS2, 300);
+    run(40);
+    for (m = 0; m < 2; m++) {
+        d1 = deaths_on(e, m, 1, &hud);
+        d0 = deaths_on(e, m, 0, &f);
+        snprintf(text, sizeof text,
+                 "no lives: player 1 died %d times in Atlantis 1, more than the game's lives; machine %d in level %d "
+                 "counts %d (its counter shows %d), and %d for player 0, whose death before the run's start (%d) "
+                 "doesn't count (counter %d)",
+                 kills, m, g64_iclient_level(player[m]), d1, hud, d0, early, f);
+        check(kills >= 4 && early == 1 && g64_iclient_level(player[m]) == ATLANTIS2 && d1 == kills && hud == kills &&
+                  d0 == 0 && f == 0,
+              text);
+    }
+    {
+        int inGame = in_game(0);
+        const char *line = inGame ? G64HideBoardLine(0) : NULL;
+        snprintf(text, sizeof text, "the deaths don't mark the run: %u cheats, %s",
+                 inGame ? G64LuaSessionValue(15) : 99u, line ? line : "(none)");
+        check(inGame && G64LuaSessionValue(15) == 0 && line && strlen(line) == 8, text);
+    }
+    memset(none, 0, sizeof none);
+    ids[2] = 2;
+    player[2] = g64_iclient_new_with(e, boot, 3, 3u, none, 2, ATLANTIS2, WINDOW, DEADLINE, player_send, &ids[2]);
+    for (f = 0; f < 600 && !(in_game(2) && G64NonStopDeaths(1) == kills && g64_iclient_level(player[2]) == ATLANTIS2);
+         f++)
+        run(1);
+    run(20);
+    d1 = deaths_on(e, 2, 1, &hud);
+    snprintf(text, sizeof text, "a player who joins late has the deaths: %d for player 1 after %d frames", d1, f);
+    check(d1 == kills, text);
+    clean("Non-stop's deaths");
     sessionPlayers = 2;
     stop(e, boot, rom, romSize);
 }
@@ -869,6 +997,11 @@ static void fountain(Engine *e, void *boot) {
         const char *board = in_game(0) ? G64HideBoardLine(0) : NULL;
         snprintf(text, sizeof text, "the final time shows during the outro: %s", board ? board : "(none)");
         check(board && strlen(board) == 8 && board[2] == ':' && board[5] == '.', text);
+        snprintf(text, sizeof text, "the board at the run's end lists the deaths: [%s] [%s] [%s] [%s]", board_line(2),
+                 board_line(3), board_line(4), board_line(5));
+        check(!strcmp(board_line(2), "DEATHS") && !strcmp(board_line(3), "{0}  0") &&
+                  !strcmp(board_line(4), "{1}  0") && !strcmp(board_line(5), ""),
+              text);
     }
     walk = 0;
     clean("Non-stop's fountain");
@@ -1179,6 +1312,7 @@ int main(int argc, char **argv) {
     flash();
     if (why == NULL) {
         run_of_atlantis(e, boot);
+        deaths(e, boot);
         bonus(e, boot);
         straight(e, boot);
         last_world(e, boot, G64_PACK_NONSTOP_WAYROOM, "after Space's last boss, the super-wayroom at the bridge");

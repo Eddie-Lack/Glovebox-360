@@ -257,9 +257,11 @@ s32 IsCameraZoneAction(s16 type);
    for every player's ball. */
 s32 G64PerPlayerRestart(void);
 /* g64coopdx: a death of the player in the globals, counted per player; and the number the HUD shows where the game
-   shows the lives: online the player's deaths, else the lives. */
+   shows the lives: in Non-stop the player's deaths in the run (g64nonstop.h), else online the player's deaths in this
+   game, else the lives. G64PlayerDeaths: player's deaths in this game. */
 void G64NoteDeath(void);
 s32 G64HudLives(void);
+s32 G64PlayerDeaths(s32 who);
 s16 *G64RestartTimer(struct Platform *gate);
 Vec3 *G64RestartCamera(struct Platform *gate);
 u32 *G64RestartStamp(s32 k, u32 *own);

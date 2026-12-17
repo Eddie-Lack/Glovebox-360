@@ -77,6 +77,8 @@ void G64PlayerActionAt(int player, int action, int arg);
 #define ACTION_BUTTON 0x0080
 extern signed char g64StickX[16], g64StickY[16];
 int port_game_frame(PortFrameTask *tasks, int max);
+unsigned int port_fpu_enter(void);
+void port_fpu_leave(unsigned int saved);
 
 /* The display lists of the latest frame that a step ran. */
 static PortFrameTask lastTasks[RB_ENGINE_MAX_TASKS];
@@ -113,7 +115,7 @@ static void leave(void) {
     owner = NULL;
 }
 
-static void step(void *game, const rb_input *in, int players) {
+static void step_game(void *game, const rb_input *in, int players) {
     rb_engine_game *g = game;
     int p, q;
     unsigned present = 0, acted = 0, noStick;
@@ -187,6 +189,14 @@ static void step(void *game, const rb_input *in, int players) {
     g->live = 1;
 }
 
+/* The input's game-mode calls run the game's code too: they get the game's flush mode (weemitt's frame.c). */
+static void step(void *game, const rb_input *in, int players) {
+    unsigned int csr = port_fpu_enter();
+
+    step_game(game, in, players);
+    port_fpu_leave(csr);
+}
+
 int rb_engine_last_tasks(void *tasks, int max) {
     int n = lastCount < max ? lastCount : max;
     if (n > 0)
@@ -196,9 +206,12 @@ int rb_engine_last_tasks(void *tasks, int max) {
 
 static void event(void *game, const uint8_t *data, size_t len) {
     rb_engine_game *g = game;
+    unsigned int csr;
     enter(g);
+    csr = port_fpu_enter();
     if (event_fn)
         event_fn(data, len);
+    port_fpu_leave(csr);
     g->live = 1;
 }
 
@@ -271,8 +284,12 @@ rb_engine_game *rb_engine_game_build(const void *state, rb_engine_setup_fn setup
     }
     leave();
     engine_load(engine, state);
-    if (setup)
+    if (setup) {
+        /* The setup starts the level and the pack's script: the game's code, with the game's flush mode. */
+        unsigned int csr = port_fpu_enter();
         setup(ctx);
+        port_fpu_leave(csr);
+    }
     engine_save(engine, g->state);
     owner = g;
     return g;

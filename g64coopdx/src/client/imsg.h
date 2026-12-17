@@ -53,6 +53,10 @@
 #define G64_NONSTOP_MAY_FINISH_KEY 9
 #define G64_NONSTOP_FINISH_KEY G64_SCRIPT_PLAYER_KEYS
 #define G64_NONSTOP_NEEDED 0x7EF7BDEFu
+/* Non-stop has no lives: the host counts each player's deaths from the run's start (value 0 set) in values 10 to 13,
+   a byte for each player: player p's deaths are bits 8 * (p % 4) of value 10 + p / 4, at most 255. The game shows a
+   player's count where it shows the lives. */
+#define G64_NONSTOP_DEATHS_KEY 10
 /* A move's bytes before the colors, and with them: two colors (u32) for each of 16 players, then the scripts'
    values (u32 each), then the session's cheats: the held ones (u32) and whether everyone may use them (u8). */
 #define G64_MOVE_HEAD 23

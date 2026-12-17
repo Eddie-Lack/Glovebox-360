@@ -1507,11 +1507,12 @@ static void pack_unplayable(Engine *e, void *boot) {
 
 /* The session's values for scripts. Three players start in the hub with a script that every level runs. Each level's
    script asks for 5 more of value 3 at its frame 50, for 1 more of value 7 twelve times at its frame 60 (a frame
-   takes 8 requests), and for 1 more of value 5 at its frame 100. Player 1 leaves the hub for the way room at the
-   hub's frame 100, the frame of a request, and player 2 follows at frame 300 into the level that's already running.
-   At the end every player's game must have 10, 16 and 2: both levels counted once each, also through the frames
-   that ran again. The way room's script must have read 5 as value 3 in its first run, and each script must have
-   heard of the changes. */
+   takes 8 requests), and for 1 more of value 5 at its frame 100. Players 0 and 1 start; player 1 leaves the hub for
+   the way room at the hub's frame 100, the frame of a request. In a game with a script the players stay together
+   (bring_along in instances.c), so player 0 goes along, and the hub's instance ends. Player 2 comes at frame 300 and
+   joins the others in the way room's running instance. At the end every player's game must have 10, 16 and 2: both
+   levels counted once each, also through the frames that ran again. The way room's script must have read 5 as value
+   3 in its first run, and each script must have heard of the changes. */
 static void script_session(Engine *e, void *boot) {
     enum { RUN = 700, THREE = 3 };
     static const char script[] =
@@ -1538,7 +1539,6 @@ static void script_session(Engine *e, void *boot) {
     for (p = 0; p < 8; p++)
         g64TestExits[p] = (G64TestExit){-1, 0, 0, 0};
     g64TestExits[0] = (G64TestExit){HUB1, 100, 1, ATLANTIS_EXIT};
-    g64TestExits[1] = (G64TestExit){HUB1, 300, 2, ATLANTIS_EXIT};
     engine_save(e, boot);
     g64_instances_one_world(0);
     memcpy(with, rom, romSize);
@@ -1548,15 +1548,20 @@ static void script_session(Engine *e, void *boot) {
     count = 0;
     for (p = 0; p < PLAYERS; p++)
         player[p] = NULL;
-    host = g64_ihost_new_with(e, boot, THREE, 7u, none, HUB1, DEADLINE, host_send, NULL);
-    for (p = 0; p < THREE; p++)
-        player[p] = g64_iclient_new_with(e, boot, THREE, 7u, none, p, HUB1, WINDOW, DEADLINE, player_send, &ids[p]);
-    if (host && player[0] && player[1] && player[2]) {
+    host = g64_ihost_new_with(e, boot, THREE, 3u, none, HUB1, DEADLINE, host_send, NULL);
+    for (p = 0; p < 2; p++)
+        player[p] = g64_iclient_new_with(e, boot, THREE, 3u, none, p, HUB1, WINDOW, DEADLINE, player_send, &ids[p]);
+    if (host && player[0] && player[1]) {
         for (now = 0; now < RUN; now++) {
+            if (now == 300)
+                player[2] = g64_iclient_new_with(e, boot, THREE, 3u, none, 2, HUB1, WINDOW, DEADLINE, player_send,
+                                                 &ids[2]);
             deliver();
             g64_ihost_tick(host);
             for (p = 0; p < THREE; p++) {
                 rb_input in;
+                if (!player[p])
+                    continue;
                 memset(&in, 0, sizeof in);
                 in.present = 1;
                 /* Player 0 walks, so the others' guesses about them are sometimes wrong and frames run again. */
@@ -1568,7 +1573,7 @@ static void script_session(Engine *e, void *boot) {
         for (p = 0; p < THREE; p++) {
             double v[6] = {-1, -1, -1, -1, -1, -1};
             char what[240];
-            rb_engine_game *g = g64_iclient_game(player[p]);
+            rb_engine_game *g = player[p] ? g64_iclient_game(player[p]) : NULL;
             int level = g ? g64_iclient_level(player[p]) : -1;
             if (g) {
                 rb_engine_game_enter(g);
@@ -1578,9 +1583,9 @@ static void script_session(Engine *e, void *boot) {
             snprintf(what, sizeof what,
                      "player %d in level %d: values 3, 5 and 7 are %.0f, %.0f and %.0f; value 3 was %.0f at the "
                      "script's start; %.0f changes heard, %.0f requests refused; %u desyncs",
-                     p, level, v[0], v[1], v[2], v[3], v[4], v[5], g64_iclient_desyncs(player[p]));
-            check(g && level == (p == 0 ? HUB1 : WAYROOM) && v[0] == 10 && v[1] == 2 && v[2] == 16 &&
-                      v[3] == (p == 0 ? 0 : 5) && v[4] >= 3 && v[5] == 4 && g64_iclient_desyncs(player[p]) == 0,
+                     p, level, v[0], v[1], v[2], v[3], v[4], v[5], g ? g64_iclient_desyncs(player[p]) : 0);
+            check(g && level == WAYROOM && v[0] == 10 && v[1] == 2 && v[2] == 16 && v[3] == 5 && v[4] >= 3 &&
+                      v[5] == 4 && g64_iclient_desyncs(player[p]) == 0,
                   what);
         }
         {
@@ -1588,13 +1593,13 @@ static void script_session(Engine *e, void *boot) {
             snprintf(what, sizeof what, "%d instances, %u hash checks, %u mismatches, %llu frames run again",
                      g64_ihost_instances(host), g64_ihost_hash_matches(host), g64_ihost_hash_mismatches(host),
                      (unsigned long long)(g64_iclient_rollback_frames(player[0]) + g64_iclient_rollback_frames(player[1]) +
-                                          g64_iclient_rollback_frames(player[2])));
-            check(g64_ihost_instances(host) == 2 && g64_ihost_hash_matches(host) > 100 &&
+                                          (player[2] ? g64_iclient_rollback_frames(player[2]) : 0)));
+            check(g64_ihost_instances(host) == 1 && g64_ihost_hash_matches(host) > 100 &&
                       g64_ihost_hash_mismatches(host) == 0,
                   what);
         }
     } else {
-        check(0, "a host and two more players start in the hub with a script");
+        check(0, "a host and two players start in the hub with a script");
     }
     for (p = 0; p < PLAYERS; p++) {
         g64_iclient_free(player[p]);

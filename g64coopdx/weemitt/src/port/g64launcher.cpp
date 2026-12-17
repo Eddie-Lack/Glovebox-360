@@ -773,7 +773,7 @@ enum {
     /* SINGLEPLAYER's OPTIONS: solo's own settings (settings.ini's [solo]). Every one is off in the console's game. */
     R_SOLO_EASY_BALL, R_SOLO_BALLWORLD, R_SOLO_CAMERA_FOLLOW, R_SOLO_CHOSIS, R_SOLO_MODELS, R_SOLO_PAUSE_CHEATS,
     R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH, R_SOLO_UNLOCK_ALL, R_SOLO_LEVEL_SELECT, R_SOLO_FREE_CAMERA,
-    R_SOLO_RECORD_INPUT,
+    R_SOLO_RECORD_INPUT, R_SOLO_SKIP_BOOT,
     R_OPTIONS_PAGE,
     /* OPTIONS leads to its two pages: GAME (how solo plays) and CHEATS (the cheats held on). */
     R_SOLO_GAME_PAGE, R_SOLO_CHEATS_PAGE,
@@ -786,13 +786,15 @@ static const int soloSettings[] = {
     PORT_SET_SOLO_CHOSIS,         PORT_SET_SOLO_MODELS,        PORT_SET_SOLO_PAUSE_CHEATS,
     PORT_SET_SOLO_INFINITE_LIVES, PORT_SET_SOLO_INFINITE_HEALTH, PORT_SET_SOLO_UNLOCK_ALL,
     PORT_SET_SOLO_LEVEL_SELECT,   PORT_SET_SOLO_FREE_CAMERA,   PORT_SET_SOLO_RECORD_INPUT,
+    PORT_SET_SOLO_SKIP_BOOT,
 };
 static const char *const soloLabels[] = {
     "EASY BALL",      "BALLWORLD",       "CAMERA FOLLOW", "CHOSIS",      "MY GLOVE AND BALL",  "PAUSE CHEAT LIST",
     "INFINITE LIVES", "INFINITE HEALTH", "UNLOCK ALL LEVELS", "LEVEL SELECT CHEAT", "SOLO FREE CAMERA", "RECORD INPUT",
+    "SKIP TITLE",
 };
-static_assert(sizeof soloSettings / sizeof soloSettings[0] == R_SOLO_RECORD_INPUT - R_SOLO_EASY_BALL + 1 &&
-                  sizeof soloLabels / sizeof soloLabels[0] == R_SOLO_RECORD_INPUT - R_SOLO_EASY_BALL + 1,
+static_assert(sizeof soloSettings / sizeof soloSettings[0] == R_SOLO_SKIP_BOOT - R_SOLO_EASY_BALL + 1 &&
+                  sizeof soloLabels / sizeof soloLabels[0] == R_SOLO_SKIP_BOOT - R_SOLO_EASY_BALL + 1,
               "a setting and a label for each OPTIONS row");
 
 /* The settings' rows that the start screen and the pause menu share (g64settings.h). Each row is built in one place,
@@ -1002,7 +1004,7 @@ static int setting_row(int list, int id, G64SettingRow *r) {
         snprintf(v, n, "%d", port_setting(PORT_SET_SOLO_CAMERA_FOLLOW));
         return 1;
     default:
-        if (id >= R_SOLO_EASY_BALL && id <= R_SOLO_RECORD_INPUT) {
+        if (id >= R_SOLO_EASY_BALL && id <= R_SOLO_SKIP_BOOT) {
             r->label = soloLabels[id - R_SOLO_EASY_BALL];
             snprintf(v, n, "%s", port_setting(soloSettings[id - R_SOLO_EASY_BALL]) ? "YES" : "NO");
             return 1;
@@ -1022,13 +1024,14 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     static const int appearanceLook[] = {R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
     static const int titleCamera[] = {R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE};
     static const int titleOnline[] = {R_DELAY, R_TAGS};
-    static const int titleSolo[] = {R_SOLO_EASY_BALL,      R_SOLO_BALLWORLD,       R_SOLO_CAMERA_FOLLOW,
-                                    R_SOLO_CHOSIS,         R_SOLO_MODELS,          R_SOLO_PAUSE_CHEATS,
-                                    R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH, R_SOLO_UNLOCK_ALL,
-                                    R_SOLO_LEVEL_SELECT,   R_SOLO_FREE_CAMERA,     R_SOLO_RECORD_INPUT};
+    static const int titleSolo[] = {R_SOLO_SKIP_BOOT,       R_SOLO_EASY_BALL,      R_SOLO_BALLWORLD,
+                                    R_SOLO_CAMERA_FOLLOW,   R_SOLO_CHOSIS,         R_SOLO_MODELS,
+                                    R_SOLO_PAUSE_CHEATS,    R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH,
+                                    R_SOLO_UNLOCK_ALL,      R_SOLO_LEVEL_SELECT,   R_SOLO_FREE_CAMERA,
+                                    R_SOLO_RECORD_INPUT};
     /* OPTIONS's two pages: GAME, how solo plays, and CHEATS, the cheats it holds on. */
-    static const int titleSoloGame[] = {R_SOLO_EASY_BALL, R_SOLO_BALLWORLD,   R_SOLO_CAMERA_FOLLOW, R_SOLO_CHOSIS,
-                                        R_SOLO_MODELS,    R_SOLO_FREE_CAMERA, R_SOLO_RECORD_INPUT};
+    static const int titleSoloGame[] = {R_SOLO_SKIP_BOOT, R_SOLO_EASY_BALL,   R_SOLO_BALLWORLD,   R_SOLO_CAMERA_FOLLOW,
+                                        R_SOLO_CHOSIS,    R_SOLO_MODELS,      R_SOLO_FREE_CAMERA, R_SOLO_RECORD_INPUT};
     static const int titleSoloCheats[] = {R_SOLO_PAUSE_CHEATS, R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH,
                                           R_SOLO_UNLOCK_ALL, R_SOLO_LEVEL_SELECT};
     static const struct {
@@ -1037,7 +1040,7 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     } lists[] = {
         /* Appearance (G64_SETTINGS_APPEARANCE) holds lists, not rows: the pause menu shows its two lists. */
         {graphics, 7}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 7}, {titleCamera, 6},
-        {titleOnline, 2}, {titleSolo, 12}, {appearancePause, 1}, {appearanceLook, 5}, {titleSoloGame, 7},
+        {titleOnline, 2}, {titleSolo, 13}, {appearancePause, 1}, {appearanceLook, 5}, {titleSoloGame, 8},
         {titleSoloCheats, 5},
     };
     static_assert(G64_SETTINGS_TITLE_SOLO == 8 && G64_SETTINGS_APPEARANCE_LOOK == 10 &&
@@ -1198,7 +1201,7 @@ void g64_setting_change(int id, int change) {
                          step_number(port_setting(PORT_SET_SOLO_CAMERA_FOLLOW), change, 25, 100, 300));
         break;
     default:
-        if (id >= R_SOLO_EASY_BALL && id <= R_SOLO_RECORD_INPUT) {
+        if (id >= R_SOLO_EASY_BALL && id <= R_SOLO_SKIP_BOOT) {
             int which = soloSettings[id - R_SOLO_EASY_BALL];
             port_set_setting(which, !port_setting(which));
         }
@@ -1219,7 +1222,7 @@ void g64_setting_open(int id) {
 
 /* Whether the row is one that g64_setting_change changes. */
 static int setting_owned(int id) {
-    return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_SOLO_RECORD_INPUT) || id == R_AP_INTRO ||
+    return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_SOLO_SKIP_BOOT) || id == R_AP_INTRO ||
            id == R_AP_TIP;
 }
 
@@ -2572,6 +2575,8 @@ void g64_launcher_solo(void) {
     int own = port_setting(PORT_SET_SOLO_MODELS);
     G64SoloModels(own ? color_word(G64_MODEL_GLOVE) : 0, own ? color_word(G64_MODEL_BALL) : 0);
     G64SoloStart();
+    /* The console's boot, unless OPTIONS skips it. An Archipelago run starts at the file select. */
+    G64SoloBoot(!soloAp && !port_setting(PORT_SET_SOLO_SKIP_BOOT));
     G64SoloChosis(port_setting(PORT_SET_SOLO_CHOSIS));
     /* An Archipelago run plays its own file 0, which the game makes when it is empty (G64SoloFillSave). The game's
        mode and items go in now: the start screen's end gave the game its memory back. */

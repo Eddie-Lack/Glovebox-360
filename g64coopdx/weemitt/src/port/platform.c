@@ -1971,6 +1971,7 @@ static int *setting_field(int which, int *min, int *max) {
     case PORT_SET_SOLO_MODELS: *max = 1; return &st->soloModels;
     case PORT_SET_SOLO_FREE_CAMERA: *max = 1; return &st->soloFreeCamera;
     case PORT_SET_PAUSE_STYLE: *max = 6; return &st->pauseStyle;
+    case PORT_SET_SOLO_SKIP_BOOT: *max = 1; return &st->soloSkipBoot;
     default: return NULL;
     }
 }
@@ -2481,6 +2482,11 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
 /* g64coopdx: the studio's timeline (studio.c) records every update and keeps a saved state every few frames. Solo
    from the start screen has no studio window: it keeps no timeline. The self-test and --load-state keep theirs. */
 static int timelineOff;
+#endif
+
+#ifdef PORT_STUDIO
+/* g64coopdx: 1 while solo goes straight to the file select, with no boot before it (g64solo.c). */
+extern int G64SoloSkips(void);
 #endif
 
 /* One update of the game, written to the recording first. dt is what the game gets. */
@@ -4591,12 +4597,13 @@ menu_again:
             /* The key that ended the start screen may still be down: Enter is Start, the pause menu. */
             launcherHeldArm = 1;
             if (r == 0) {
-                /* Playing alone goes straight to the file select: no logos and no title menu before it. */
                 /* Solo's own settings (settings.ini's [solo]): an online game since the last start set its own.
                    Ballworld comes first: it picks the save file. */
                 apply_logic_settings(&settings);
                 g64_launcher_solo();
-                port_set_skip_intro(1);
+                /* Playing alone shows the console's boot: the logos, the fly-through and the title menu. With
+                   SINGLEPLAYER's SKIP TITLE, it goes straight to the file select (below). */
+                port_set_skip_intro(G64SoloSkips());
                 soloStart = 1;
                 timelineOff = !studio_selftest_on() && opt.loadState == NULL;
                 menu_offer_leave(1);
@@ -4669,10 +4676,10 @@ menu_again:
            (tests/rom/studio_sound.c). */
         netplay_solo_sound_begin();
     }
-    if (soloStart && opt.level < 0 && !opt.spaceDemo) {
-        /* g64coopdx: playing alone from the start screen. The game runs as fast as it can, without drawing, up to
-           the file select (g64solo.c): the logos and the title screen aren't seen. The intro's skip presses Start
-           through them, as in a normal start with the intro skipped. */
+    if (soloStart && opt.level < 0 && !opt.spaceDemo && G64SoloSkips()) {
+        /* g64coopdx: playing alone from the start screen with SINGLEPLAYER's SKIP TITLE. The game runs as
+           fast as it can, without drawing, up to the file select (g64solo.c): the logos and the title screen aren't
+           seen. The intro's skip presses Start through them, as in a normal start with the intro skipped. */
         extern int G64SoloArrived(void);
         PortFrameTask fast[16];
         int k;
@@ -5198,6 +5205,20 @@ menu_again:
                 running = 0;
                 leaveToMenu = 1;
             }
+        }
+        if (soloStart && !netplay_active()) {
+            /* The log follows the console's boot: the logos, the fly-through, the title menu and its screens, the
+               demos (tests/rom/solosave.py). */
+            static const char *const shows[] = {"something else", "the logos", "the fly-through", "the title menu",
+                                                "options", "hi scores", "the file select", "another menu",
+                                                "a demo", "a game"};
+            extern int G64SoloShows(void);
+            static int shown = -1;
+            int now = G64SoloShows();
+            if (now != shown && now >= 0 && now < (int)(sizeof shows / sizeof shows[0])) {
+                plog_printf("g64coopdx: solo: the game shows %s at frame %ld", shows[now], windowTicks);
+            }
+            shown = now;
         }
         if (soloStart && !netplay_active()) {
             /* The log tells when the pause menu's cheat list opens (tests/rom/solosave.py). */

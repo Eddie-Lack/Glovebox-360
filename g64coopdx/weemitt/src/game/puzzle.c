@@ -27,6 +27,7 @@ PORT_C_BEGIN
 #include "porthooks.h"
 #include "g64players.h"
 #include "g64ap.h"
+#include "g64hide.h"
 
 extern s8 disableZoom;
 
@@ -1160,6 +1161,35 @@ static s32 ActionPartThere(PuzzleAction *action, Platform *platform) {
     return TRUE;
 }
 
+/* g64coopdx: a hide-and-seek prop's glove is out of play (g64hide.c). To a condition on the player or on their camera
+   it isn't there: it is on no platform, touches none, is in no box or range, has no pick-up, and its camera is in no
+   zone. 1 with that answer in *out for such a condition; 0 for any other condition. */
+static s32 GhostAnswer(PuzzleCond *condition, s32 *out) {
+    switch (condition->type) {
+        case CONDITION_PICKUP_ON:
+        case CONDITION_HAND_ON:
+        case CONDITION_BALL_ON:
+        case CONDITION_HAND_TOUCHING:
+        case CONDITION_BALL_TOUCHING:
+            *out = !condition->value;
+            return TRUE;
+        case CONDITION_HAND_JUST_ON:
+        case CONDITION_BALL_JUST_ON:
+        case CONDITION_HAND_JUST_TOUCHED:
+        case CONDITION_BALL_JUST_TOUCHED:
+        case CONDITION_HAND_IN_BOX:
+        case CONDITION_HAND_IN_RANGE:
+        case CONDITION_HAND_IN_CYLINDER:
+        case CONDITION_BALL_IN_BOX:
+        case CONDITION_BALL_IN_RANGE:
+        case CONDITION_CAM_IN_BOX:
+        case CONDITION_CAM_IN_RANGE:
+            *out = FALSE;
+            return TRUE;
+    }
+    return FALSE;
+}
+
 static s32 EvaluateConditionHere(PuzzleCond *condition) {
     Collectable *collectable;
     GaribGroup *gGroup;
@@ -1170,6 +1200,9 @@ static s32 EvaluateConditionHere(PuzzleCond *condition) {
     s32 j;
     s32 idx;
 
+    if (G64HideGlobalsGhost() && GhostAnswer(condition, &j)) {
+        return j;
+    }
     switch (condition->type) {
         case CONDITION_PICKUP_ON:
             if (condition->value) {
@@ -1491,6 +1524,65 @@ s32 IsCameraCondition(s16 type) {
 }
 
 INCLUDE_ASM("asm/nonmatchings/puzzle", pad_80191114);
+
+/* g64coopdx: for tests (tests/rom/hide.c). A condition that tests where the glove is: in a box, a range or a
+   cylinder. */
+static s32 IsPlaceCondition(s32 type) {
+    return type == CONDITION_HAND_IN_BOX || type == CONDITION_HAND_IN_RANGE || type == CONDITION_HAND_IN_CYLINDER;
+}
+
+/* The place that the level's k-th such condition (from 0) tests: a box's middle, a range's or a cylinder's center at
+   its floor. 0 when there's no k-th. */
+s32 G64PuzzleTestZone(s32 k, f32 *x, f32 *y, f32 *z) {
+    Puzzle *puzzle;
+    PuzzleCond *c;
+
+    for (puzzle = puzzleList.head.prev; puzzle != &puzzleList.head; puzzle = puzzle->prev) {
+        for (c = puzzle->conds.head.prev; c != &puzzle->conds.head; c = c->prev) {
+            if (!IsPlaceCondition(c->type) || c->cam == NULL || k-- > 0) {
+                continue;
+            }
+            if (c->type == CONDITION_HAND_IN_BOX) {
+                *x = c->cam->pos.x + c->cam->size.x / 2.0f;
+                *y = c->cam->pos.y + c->cam->size.y / 2.0f;
+                *z = c->cam->pos.z + c->cam->size.z / 2.0f;
+            } else if (c->type == CONDITION_HAND_IN_CYLINDER) {
+                *x = c->cam->pos.x;
+                *y = c->cam->size.y;
+                *z = c->cam->pos.y;
+            } else {
+                *x = c->cam->pos.x;
+                *y = c->cam->pos.y;
+                *z = c->cam->pos.z;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+s32 G64RulesPlayerIn(s32 who);
+void G64RulesPlayerOut(s32 slot);
+
+/* How many of the level's conditions on the glove's place hold for player now, as the puzzles test them. */
+s32 G64PuzzleTestHeld(s32 player) {
+    Puzzle *puzzle;
+    PuzzleCond *c;
+    s32 n = 0, slot = G64RulesPlayerIn(player);
+
+    if (slot < 0) {
+        return -1;
+    }
+    for (puzzle = puzzleList.head.prev; puzzle != &puzzleList.head; puzzle = puzzle->prev) {
+        for (c = puzzle->conds.head.prev; c != &puzzle->conds.head; c = c->prev) {
+            if (IsPlaceCondition(c->type) && c->cam != NULL && EvaluateConditionHere(c)) {
+                n++;
+            }
+        }
+    }
+    G64RulesPlayerOut(slot);
+    return n;
+}
 
 // linker junk that follows the last jump table emitted by PuzzleEvaluateCondition
 extern const u32 D_80109A48[] = { 0x00000000, 0x00000000 };

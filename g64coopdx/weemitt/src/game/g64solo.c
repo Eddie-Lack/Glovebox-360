@@ -1,15 +1,19 @@
-/* g64coopdx: playing alone from the start screen (g64models.h). The game starts at the file select, with no title
-   menu before it. The save's second file is CHOSIS, a complete game: every level done, every garib, every crystal in
-   the cave. It's the only file whose name has more than 3 letters. The save keeps 3 letters of a name: the file holds
-   CHO, and the file select draws the whole name (G64SlotName).
+/* g64coopdx: playing alone from the start screen (g64models.h). The game starts as the console does: the logos, the
+   fly-through, the title menu, and the attract demos when the player waits there. SINGLEPLAYER's SKIP TITLE option
+   (G64SoloBoot) starts it at the file select instead, with no title menu before it.
+
+   The save's second file may be CHOSIS, a complete game: every level done, every garib, every crystal in the cave.
+   It's the only file whose name has more than 3 letters. The save keeps 3 letters of a name: the file holds CHO, and
+   the file select draws the whole name (G64SlotName).
 
    Solo keeps its save in a file of its own, eeprom-solo.bin in the program's folder (platform.c, load_solo_save).
    The game writes it as it writes its EEPROM. CHOSIS is an option (SINGLEPLAYER's OPTIONS, G64SoloChosis), off by
    default. With it on, an empty second file becomes CHOSIS at each start, and a CHOSIS file is made complete again. A
    second file with the player's own game is never changed. Online, the save stays in memory.
 
-   Solo has no title menu after the start either. When the game would show it again (B on the file select, or a quit
-   from the game's pause menu), solo goes back to the start screen (G64SoloBack). */
+   With the skip, solo has no title menu after the start either. When the game would show it again (B on the file
+   select, or a quit from the game's pause menu), solo goes back to the start screen (G64SoloBack). With the boot, the
+   title menu is the game's own, and the player leaves with the Esc menu's Leave. */
 PORT_C_BEGIN
 #include "common.h"
 #include "libc.h"
@@ -48,12 +52,22 @@ static s32 soloNew;
 
 void G64SoloStart(void) {
     soloSave = 1;
-    soloSkip = 1;
+    soloSkip = 0;
     soloArrived = 0;
     soloBack = 0;
     soloContinue = -1;
     continueStep = 0;
     soloNew = 0;
+}
+
+/* After G64SoloStart: 1 shows the console's boot (the default), 0 goes straight to the file select. */
+void G64SoloBoot(s32 on) {
+    soloSkip = on == 0;
+}
+
+/* 1 when solo goes straight to the file select (G64SoloBoot), until it has arrived there. */
+s32 G64SoloSkips(void) {
+    return soloSkip;
 }
 
 /* Singleplayer's NEW GAME: as soon as the file select takes input, it presses the file select's NEW GAME for the
@@ -234,6 +248,37 @@ s32 G64SoloSkipTitle(void) {
 /* 1 once the game has gone to the file select in place of the title menu. */
 s32 G64SoloArrived(void) {
     return soloArrived;
+}
+
+/* What the game shows now, for the log (platform.c): G64_SOLO_SHOWS_. The tests follow the boot with it. */
+s32 G64SoloShows(void) {
+    extern s32 currentScreen;
+    extern s32 autoPlayback;
+    if (gameInfo.mode == 1) {
+        /* The title menu's screens, as the game numbers them: its START leads to the file select (2), OPTIONS to
+           the options (3), and the options' HI SCORES to the high scores (4). */
+        switch (currentScreen) {
+            case 1: return G64_SOLO_SHOWS_TITLE;
+            case 2: return G64_SOLO_SHOWS_FILES;
+            case 3: return G64_SOLO_SHOWS_OPTIONS;
+            case 4: return G64_SOLO_SHOWS_HISCORES;
+            default: return G64_SOLO_SHOWS_MENU;
+        }
+    }
+    if (gameInfo.mode != 4) {
+        return G64_SOLO_SHOWS_OTHER;
+    }
+    if (gameInfo.level == PRESENT) {
+        return G64_SOLO_SHOWS_LOGOS;
+    }
+    if (gameInfo.level == FLYTHRU) {
+        return G64_SOLO_SHOWS_FLYTHRU;
+    }
+    /* A demo plays the level from its recorded keys, in the level select's file (title.c, DemoKeyRun). */
+    if (autoPlayback == 2 && currentSaveSlot == 6) {
+        return G64_SOLO_SHOWS_DEMO;
+    }
+    return G64_SOLO_SHOWS_GAME;
 }
 
 /* 1 once the game has started its title menu again after solo's start: the player pressed B on the file select, or

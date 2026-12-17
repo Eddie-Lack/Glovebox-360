@@ -13,6 +13,7 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "delta.h"
 #include "overlay.h"
+#include "camera.h"
 #include "g64nonstop.h"
 
 extern s16 currentSaveSlot;
@@ -97,6 +98,12 @@ u32 G64NonStopClock(void) {
 
 s32 G64NonStop(void) {
     return mode;
+}
+
+s32 G64NonStopDeaths(s32 player) {
+    if (mode == G64_NONSTOP_OFF || player < 0 || player >= G64_MAX_PLAYERS)
+        return 0;
+    return (s32)((G64LuaSessionValue(G64_NONSTOP_DEATHS_KEY + player / 4) >> (8 * (player % 4))) & 0xFF);
 }
 
 s32 G64NonStopHall(void) {
@@ -539,6 +546,128 @@ static char *font_text(char *out, s32 size, const char *text, s32 font) {
     }
     out[n] = 0;
     return out;
+}
+
+/* ---- The doors' names (G64NonStopDoorView) */
+
+extern Actor camera;
+extern s16 fieldOfView;
+/* A name is this high over its door's exit, which lies on the floor of the doorway. */
+#define DOOR_NAME_HEIGHT 95.0f
+/* Names show for the doors this near the camera, at most DOOR_NAMES of them, the nearest. They fade out over the last
+   DOOR_NAME_FADE units. */
+#define DOOR_NAME_FAR 1100.0f
+#define DOOR_NAME_FADE 300.0f
+#define DOOR_NAMES 4
+
+s32 G64NonStopDoorPlaces(f32 (*pos)[3], s32 *level, s32 max) {
+    Platform *platform;
+    s32 n = 0, l, w;
+    if (!G64NonStopHall())
+        return 0;
+    for (platform = platformList.head.next; platform != &platformList.head && platform != NULL && n < max;
+         platform = platform->next) {
+        if (!G64NonStopDoor(platform->exitType) || !G64NonStopExit(platform->exitType, &l, &w))
+            continue;
+        pos[n][0] = platform->actor.pos.x;
+        pos[n][1] = platform->actor.pos.y + DOOR_NAME_HEIGHT;
+        pos[n][2] = platform->actor.pos.z;
+        level[n] = l;
+        n++;
+    }
+    return n;
+}
+
+/* Where a place of the level is in the 320 by 240 picture, from the camera in the globals as the game sets up its
+   view (SetupViewing in main.c), and how far in front of the camera. 0 when it's behind the camera or off the
+   picture. */
+static s32 door_screen(const f32 at[3], f32 *sx, f32 *sy, f32 *depth) {
+    f32 f[3], s[3], u[3], d[3], len, x, y, z, focal;
+    s32 k;
+    for (k = 0; k < 3; k++)
+        f[k] = (&cameraInfo.actor.pos.x)[k] - (&camera.pos.x)[k];
+    len = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    if (len < 0.001f || fieldOfView <= 0 || fieldOfView >= 180)
+        return 0;
+    for (k = 0; k < 3; k++)
+        f[k] /= len;
+    /* Right is forward across up (0, 1, 0); the view's up is right across forward. */
+    s[0] = -f[2];
+    s[1] = 0.0f;
+    s[2] = f[0];
+    len = sqrtf(s[0] * s[0] + s[2] * s[2]);
+    if (len < 0.001f)
+        return 0;
+    s[0] /= len;
+    s[2] /= len;
+    u[0] = s[1] * f[2] - s[2] * f[1];
+    u[1] = s[2] * f[0] - s[0] * f[2];
+    u[2] = s[0] * f[1] - s[1] * f[0];
+    for (k = 0; k < 3; k++)
+        d[k] = at[k] - (&camera.pos.x)[k];
+    x = d[0] * s[0] + d[1] * s[1] + d[2] * s[2];
+    y = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+    z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+    if (z < 20.0f)
+        return 0;
+    /* The picture is 4 by 3, and fieldOfView is its height in degrees. */
+    focal = 120.0f / tanf((f32)fieldOfView * 3.14159265f / 360.0f);
+    *sx = 160.0f + x / z * focal;
+    *sy = 120.0f - y / z * focal;
+    *depth = z;
+    return *sx > 0.0f && *sx < 320.0f && *sy > 16.0f && *sy < 224.0f;
+}
+
+void G64NonStopTestCamera(const f32 eye[3], const f32 at[3]) {
+    camera.pos.x = eye[0];
+    camera.pos.y = eye[1];
+    camera.pos.z = eye[2];
+    cameraInfo.actor.pos.x = at[0];
+    cameraInfo.actor.pos.y = at[1];
+    cameraInfo.actor.pos.z = at[2];
+}
+
+s32 G64NonStopDoorView(const char *const *levelNames, s32 count) {
+    f32 pos[30][3], sx[DOOR_NAMES], sy[DOOR_NAMES], far[DOOR_NAMES], x, y, depth;
+    s32 level[30], pick[DOOR_NAMES], n = G64NonStopDoorPlaces(pos, level, 30), shown = 0, i, k;
+    char text[32];
+    if (levelNames == NULL)
+        return 0;
+    /* The nearest few that are in the picture. */
+    for (i = 0; i < n; i++) {
+        if (level[i] < 0 || level[i] >= count || !door_screen(pos[i], &x, &y, &depth) || depth > DOOR_NAME_FAR)
+            continue;
+        for (k = shown; k > 0 && far[k - 1] > depth; k--) {
+            if (k < DOOR_NAMES) {
+                pick[k] = pick[k - 1];
+                sx[k] = sx[k - 1];
+                sy[k] = sy[k - 1];
+                far[k] = far[k - 1];
+            }
+        }
+        if (k < DOOR_NAMES) {
+            pick[k] = i;
+            sx[k] = x;
+            sy[k] = y;
+            far[k] = depth;
+            if (shown < DOOR_NAMES)
+                shown++;
+        }
+    }
+    SetFont(1);
+    for (i = k = 0; k < shown; k++) {
+        f32 fade = (DOOR_NAME_FAR - far[k]) / DOOR_NAME_FADE;
+        u8 alpha = (u8)(fade >= 1.0f ? 252 : 252 * fade);
+        /* The font at 0.7 is about 6.2 units of the picture's 320 a letter (measured). A name that would run off the
+           picture's side doesn't show. */
+        f32 half = 3.1f * (f32)strlen(font_text(text, (s32)sizeof text, levelNames[level[pick[k]]], 1)) + 2.0f;
+        if (sx[k] - half < 4.0f || sx[k] + half > 316.0f)
+            continue;
+        NEW_TEXT((s16)sx[k], (s16)sy[k], 255, 255, 255, alpha, 0.7f, 0.7f, 1, text, 1);
+        i++;
+    }
+    SetFont(0);
+    return i;
 }
 
 void G64NonStopView(const char *const *names) {

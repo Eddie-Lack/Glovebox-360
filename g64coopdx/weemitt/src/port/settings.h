@@ -96,6 +96,7 @@ typedef struct Settings {
     int soloChosis;                    /* g64coopdx: solo makes an empty second file CHOSIS, 0 or 1 (g64solo.c) */
     int soloModels;                    /* g64coopdx: solo draws the player's own glove and ball models, 0 or 1 */
     int soloFreeCamera;                /* g64coopdx: the free camera in Singleplayer's one-player sessions, 0 or 1 */
+    int soloSkipBoot;                  /* g64coopdx: solo starts at the file select, with no boot, 0 or 1 (g64solo.c) */
     /* The Developer window's debug tools (docs/menu.md). Only the two keys and the range are saved. */
     int pauseLogic;                    /* not saved: the game logic is paused */
     int stepRequests;                  /* not saved: single steps asked for, which the window loop answers while paused */

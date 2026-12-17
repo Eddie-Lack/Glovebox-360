@@ -170,7 +170,7 @@ Only Singleplayer's **LEVEL SELECT** and **CHEATS** read it and write to it ([be
 
 ### Solo's options
 
-**SINGLEPLAYER**, **OPTIONS** holds solo's own settings in two pages: **GAME** (from **EASY BALL** to **MY GLOVE AND
+**SINGLEPLAYER**, **OPTIONS** holds solo's own settings in two pages: **GAME** (from **SKIP TITLE** to **MY GLOVE AND
 BALL**, **SOLO FREE CAMERA** and **RECORD INPUT**) and **CHEATS** (from **PAUSE CHEAT LIST** to **LEVEL SELECT
 CHEAT**). The table below has them in the order of `settings.ini`. Each one is off at first, as on the console, and counts from
 the next solo start. They're kept in `settings.ini`'s `[solo]` section, under names that start with `solo_`. A
@@ -190,6 +190,7 @@ first `settings.ini` is a copy of weemitt's.
 | **LEVEL SELECT CHEAT** | The game's LEVEL SELECT cheat, held on |
 | **SOLO FREE CAMERA** | The free camera in **LEVEL SELECT**, **CHEATS** and **LOAD PACK**. Off, the d-pad and C-left and C-right reach the game as on the console |
 | **RECORD INPUT** | Records solo's input from its start to a `.rec` file |
+| **SKIP TITLE** | Solo starts at the file select, without the logos, the fly-through and the title menu |
 
 ### Singleplayer's tools
 
@@ -487,8 +488,8 @@ purple garib: the clones go away, and the level's exit opens.
 - Your clones start once you have moved a few steps from where you came into play: the level's start or your
   checkpoint.
 - Your clones touch only you. Other players' clones pass through you.
-- The text on the screen shows how far your nearest clone is, such as **Clone 3 m**. A meter on the screen is 20 of
-  the game's units. It shows four times a second when the clone is nearer than 10 m.
+- The text on the screen shows how far your nearest clone is, such as **Clone 3 m**, on its own row under your
+  **Lives**. A meter on the screen is 20 of the game's units. It shows four times a second when the clone is nearer than 10 m.
 - After a death your clones go away. They start again once you are back and move on.
 - Some of the level's own garibs turn purple: up to 6, never more than a quarter of the level's garibs. The game picks
   them at random when the level starts, the same for everyone.
@@ -625,7 +626,8 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
   your glove makes no sound, and your power-ups end. Your ball is out of the game. An enemy that holds your glove or
   your ball lets go, and the look-around mode ends.
 - You walk with the stick or the D-pad. Walls stop you. You go up and down steps and slopes. You never fall: the edge
-  of a pit stops you, and over a deeper drop you sink slowly to the ground. On water you stay on its surface.
+  of a pit stops you, and over a deeper drop you sink slowly to the ground. In water you sink and walk on the bottom,
+  as a glove does. A seeker can reach you there.
 - A raises your object and B lowers it. It rises up to 95 units above your glove, about one and a half of the glove's
   double jumps, and stops under a ceiling.
 - While you hold Z, the stick and the C buttons turn your object.
@@ -641,7 +643,10 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - A found hider looks like a glove again, and plays again on the ground under them. Over a pit or water they come
   back on the last dry ground they stood on. Their ball comes back beside the glove. The same happens when a round
   ends.
-- At a level's start a glove can still be hurt until it is out of the start gate. It becomes a ghost then.
+- A hider is safe from the level's start. Until the glove is out of the start gate it still looks like a glove, but
+  nothing hurts or kills it. It becomes a ghost then.
+- As an object you work no puzzle and no camera zone: no switch, pad, zone or trigger of the level notices you. Only
+  your camera's own view changes.
 - The objects are the level's garib, its platforms that are about a glove's size or a little bigger, and 5 basic props
   that every level has: a sign post, a star pad, a target pad, a round pad and a small striped box. There are up to 24
   in all.
@@ -1055,6 +1060,20 @@ The option **EACH PLAYER FINISHES** (0, the default; 1 is on) has each player fi
   haven't finished. A new player who takes the number of a player who left gets what that player finished.
 - Players in one level share it, as in any game online. Where the game ends a level for everyone in it, such as
   Space's first boss and its last boss's scene, all of them move.
+
+Lives and deaths, with or without the option:
+
+- Lives never run out. A death sends you back to your checkpoint, as online play always does.
+- The counter where the game shows your lives shows your deaths in the run instead. They count from the run's start
+  (the first glove into Atlantis 1) and last through every level. A player who joins late sees everyone's count.
+- Deaths don't mark the run: no `CHEATS`.
+- At the run's end, the board lists each player's deaths, fewest first. With **EACH PLAYER FINISHES**, each finish's
+  line ends with that player's deaths.
+
+The doors' names:
+
+- Each door of the super-wayroom shows the name of its level over it, such as **ATLANTIS 1** or **CARNIVAL BONUS**,
+  when you are near. Up to 4 names show at once, the nearest ones. They fade out with distance.
 
 The pack's options for the ball:
 

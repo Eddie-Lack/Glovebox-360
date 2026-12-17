@@ -19,6 +19,8 @@
 #define G64_NONSTOP_ALONE_KEY 21
 #define G64_NONSTOP_MAY_FINISH_KEY 9
 #define G64_NONSTOP_FINISH_KEY 32
+/* Each player's deaths in the run, a byte each from value 10 (src/client/imsg.h). */
+#define G64_NONSTOP_DEATHS_KEY 10
 
 /* The exit types of the super-wayroom's doors: 40 + 5 * (world - 1) + slot (src/client/nonstop.h). */
 #define G64_NONSTOP_EXIT_FIRST 40
@@ -31,6 +33,8 @@ void G64SetNonStopClock(u32 clock);
 /* The session's frame now: the level's start plus the frames it has run. */
 u32 G64NonStopClock(void);
 s32 G64NonStop(void);
+/* Player's deaths since the run's start, as the host counted them: the counter shows them in place of the lives. */
+s32 G64NonStopDeaths(s32 player);
 /* 1 in the super-wayroom: Non-stop on and level 8. */
 s32 G64NonStopHall(void);
 
@@ -96,6 +100,14 @@ s32 G64NonStopMedals(s32 player[16], s32 count[16], s32 medal[16]);
 /* The client draws the ceremony over the picture, in the game's pane and fonts: the bronze first, then the silver,
    then the gold. names holds each player's name. It only draws: the game's state doesn't change. */
 void G64NonStopView(const char *const *names);
+/* The super-wayroom's doors: where each door's name goes (over its exit) and the level it leads to. Returns how many,
+   at most max. The game's state only. */
+s32 G64NonStopDoorPlaces(f32 (*pos)[3], s32 *level, s32 max);
+/* Each near door's name over it, in the game's font, in the view of the player in the globals: levelNames[level] for
+   count levels. It changes nothing in the game's state. Returns how many names it drew. */
+s32 G64NonStopDoorView(const char *const *levelNames, s32 count);
+/* Tests: puts the camera at eye, looking at at. */
+void G64NonStopTestCamera(const f32 eye[3], const f32 at[3]);
 
 u32 G64NonStopHash(void);
 

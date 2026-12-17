@@ -5,7 +5,8 @@
 -- Your clones start once you have moved AWAY from where you came into play (the level's start or a checkpoint), and
 -- follow CLONE_DELAYS frames behind you. A death removes your clones. They start again, one after another, once you
 -- are back and have moved away again.
--- The screen shows the purple garibs taken, your lives, and how far your nearest clone is, in meters of 20 units.
+-- The screen shows the purple garibs taken and your lives, and below them how far your nearest clone is, in meters of
+-- 20 units.
 -- Each player has the lives (max_lives()) in a level. Every death takes one. With none left, you start the level
 -- again with all your lives: back to its first checkpoint. The purple garibs that anyone took stay taken.
 -- The purple garibs are the same for every player: some of the level's own garibs (purple_garibs()), chosen with the
@@ -145,8 +146,9 @@ local function status(p)
   else
     local left = math.max(max_lives() - deaths[p], 0)
     local d = nearest_clone(p)
+    -- The nearest clone's distance goes on the row below the lives.
     game.show(p, "Purple garibs " .. takenCount .. "/" .. #purple .. "   Lives " .. left ..
-              (d and ("   Clone " .. d .. " m") or ""), 40)
+              (d and ("\nClone " .. d .. " m") or ""), 40)
   end
 end
 

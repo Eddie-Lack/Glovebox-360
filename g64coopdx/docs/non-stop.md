@@ -255,7 +255,8 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
 - Not counted: the doors of the super-wayroom, a way back to the hub, quit, Level select (`CHEAT_EXIT`), and the parts
   of Space's boss before the last (`SUB_LEVEL_EXIT`, levels 38 and 39). The last boss (40) ends with the game's own
   world exit after its scene. Its win goes to the player whose exit the host takes first then: the game reports
-  each glove's exit in the order of its players (INFERRED from `g64Exits`; not measured with two players).
+  each glove's exit in the order of its players (INFERRED from `g64Exits`; not measured with two players). The win
+  may so go to a player who didn't beat the boss. This is not an issue (the owner's decision).
 - Each level counts once in a session: a level played again (its door stays open) gives no second win.
 - The counts are session values (docs/scripts.md, "Values that last from level to level"): values 2 to 5 hold a
   byte for each player, value 6 the levels won, values 7 and 8 the last world's end and the host's clock then. They
@@ -264,6 +265,38 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
 - After a boss's end the script shows them on the board's lines 2 to 8 for 200 frames (10 seconds): `LEVEL WINS`,
   then a line for each player, most wins first: the rank, the name and the wins. A level that starts after that
   shows nothing. With one player the board shows nothing.
+
+### Deaths
+
+Non-stop has no lives, in both packs, with or without `EACH PLAYER FINISHES`.
+
+- Online a death never takes a life: every session restarts a glove at its checkpoint (`G64PerPlayerRestart`). This
+  holds in Single Player's sessions too. So lives can't run out, and nothing marks the run: value 15 doesn't change.
+- The host counts each player's deaths in the run: values 10 to 13, a byte for each player
+  (`G64_NONSTOP_DEATHS_KEY` in imsg.h and g64nonstop.h). After each confirmed frame (`host_on_final`) it adds the
+  deaths that each instance's reference game counted since the last frame (`G64PlayerDeaths`, from `G64NoteDeath` in
+  `LoseLife`, hand.c). A death in a bonus level counts too. Deaths before the run's start (value 0 is 0) don't count.
+  A count stops at 255.
+- The values travel in the move message, so they last through moves between instances, reach a player who joins
+  late, and are in every game's hash (`G64LuaHash`). No message changed, and nothing new is parsed.
+- The counter where the game shows the lives shows the player's deaths in the run (`G64HudLives`, from
+  `G64NonStopDeaths`), also in Single Player.
+- At the run's end, without `EACH PLAYER FINISHES`, the board shows `DEATHS` on line 2 and a line for each player in
+  the level, fewest first: the name and the deaths. With the option, each line of `FINISHED` ends with the player's
+  deaths, such as `1  {0}  00:09.45  2 DEATHS`.
+
+### The doors' names
+
+- Over each door of the super-wayroom the game draws the name of the level it leads to, in capitals, in the game's
+  font (`G64NonStopDoorView` in g64nonstop.c, called from the view in netplay.c). The names are the ones that
+  `g64pack levels` prints (`g64_level_name`), such as `ATLANTIS 1` or `PREHISTORIC BOSS`.
+- The places come from the level's own exits (`G64NonStopDoorPlaces`): each door's exit platform (types 40 to 69),
+  95 units up. A name shows for the 4 nearest doors in the picture within 1,100 units of the camera, and fades out
+  over the last 300. The doors behind a wall show too: the draw doesn't test what hides them.
+- The projection is the game's own: the camera's place and target, `fieldOfView` and a 4:3 picture (`SetupViewing`
+  in main.c). The names are drawn on each machine from the game's state and change nothing in it. They are not in
+  the hash.
+- They don't show in VR, and not while the pause menu's pane is open or fades.
 
 ### The medal ceremony
 
@@ -404,6 +437,11 @@ What the option doesn't change:
   with three players, a level change and a player who joins late; the Power Ball through Space's boss, with no
   flash); the medal ceremony drawn as the window draws it, on a copy of the state, with no change to the memory's
   hash and no string dropped; the medals' ranks, ties and one player alone; the flash's steps.
+- No lives: player 1 dies 4 times in Atlantis 1, more than the game's lives, and player 0 once before the run's start.
+  Both machines count 4 and 0, the counter shows them, the run isn't marked, and a player who joins late has the
+  count. The board at the fountain's end lists the deaths, and the `FINISHED` lines have them.
+- The doors' names: 30 doors, each to its own level; drawn from the player's camera and in front of door 0, with no
+  letter dropped and no change to the memory's hash.
 - With `EACH PLAYER FINISHES`: the flash's rule; two players who take Atlantis 1's door apart, player 0 who moves on
   alone while player 1 plays on, with no flash on player 1's machine; player 1 alone through the boss to Carnival's
   part while player 0 stays in Atlantis 2; the level wins and the board of wins in Atlantis 2; one clock; a third
@@ -432,5 +470,4 @@ What the option doesn't change:
 - Online the flash covers the gap; the gap itself stays (the deadline and the delay, 5 frames or more).
 - The ceremony's draw is run in the test, and the board's lines are checked, but neither is checked in a picture
   (UNKNOWN how they look; a window run to the fountain with two players settles it).
-- The last boss's win goes to whoever's exit the host takes first after its scene, not to who beat it (UNKNOWN who
-  that is with two players; a run of level 40 with two players settles it).
+- The doors' names aren't checked in a picture (a window run in the super-wayroom settles how they look).

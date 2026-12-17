@@ -74,6 +74,11 @@ u32 G64HideStickTaken(void);
    ghost in the globals with its stick over the ground, and gives 1; 0 for a glove that isn't a ghost. */
 s32 G64HideGhost(s32 player);
 s32 G64HideGlobalsGhost(void);
+/* A player who looks like a prop is safe from the moment the script makes them one, also while their glove still
+   plays its level's opening and isn't a ghost yet: nothing hurts or kills it, and it loses no life. G64HideSafe: 1 for
+   such a player. G64HideGlobalsSafe: the same for the player in the game's variables. */
+s32 G64HideSafe(s32 player);
+s32 G64HideGlobalsSafe(void);
 s32 G64HideGhostStep(void);
 /* For tests: player's glove as bits: 1 a ghost, 2 its shadow is on, 4 its collisions are on, 8 its ball is parked, 16
    in the look-around mode, 32 the player is in the game's variables (slot 0). */

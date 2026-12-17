@@ -6,8 +6,8 @@ _Back to the [guide](README.md)_
 
 | Bar | What it does |
 | --- | --- |
-| `CONTINUE` | Goes on at once with the file you played last. Its name is on the bar. Gray until you've played a file |
-| `NEW GAME` | The game at its file select. The glove is on the first empty file |
+| `CONTINUE` | Goes on with the file you played last, once you're at the file select. Its name is on the bar. Gray until you've played a file |
+| `NEW GAME` | The game from its start. At the file select, the glove is on the first empty file |
 | `LEVEL SELECT` | Pick a file, then a level |
 | `CHEATS` | The same as `LEVEL SELECT`, with the `Cheats` window open |
 | `LOAD PACK` | Pick a pack and play it alone, in its level |
@@ -18,12 +18,25 @@ _Back to the [guide](README.md)_
 
 `NEW GAME` and `CONTINUE` play the game as it is, with its music and sounds
 
+- The game starts as the console does: the logos, the fly-through, then the title menu
+- Start skips the logos and the fly-through
+- Wait on the title menu and a demo plays
+- The title menu has `OPTIONS` (the volumes, `CREDITS` and `HI SCORES`), `PRACTICE` and `TIME TRIAL`
+- `START` on the title menu opens the file select. `CONTINUE` then picks your file for you
 - Pick a file and type your name, and the game starts
 - Solo plays as the console does: no cheats, and the game's own glove and ball. `OPTIONS` changes that
 - The `Esc` menu's `Game`, `Cheats` opens the `Cheats` window. Every cheat is off until you turn it on
-- B on the file select goes back to the bars. B on the bars goes back to `SINGLEPLAYER`
+- B on the file select goes back to the bars. B on the bars goes back to the title menu
+- `QUIT GAME` in the game's pause menu goes back to the title menu
+- In the `Esc` menu, `Game`, `Leave` goes back to `SINGLEPLAYER`
+
+### SKIP TITLE
+
+Turn on `OPTIONS`, `GAME`, `SKIP TITLE` to start at the file select
+
+- No logos, no fly-through and no title menu
+- B on the file select's bars goes back to `SINGLEPLAYER`
 - `QUIT GAME` in the game's pause menu goes back to `SINGLEPLAYER`
-- In the `Esc` menu, `Game`, `Leave` goes back too
 - Your settings are in the `Esc` menu's `Settings`
 
 ### CHOSIS
@@ -84,6 +97,7 @@ The first write keeps the old file as `eeprom-solo.bin.bak`
 
 | Bar | What it does |
 | --- | --- |
+| `SKIP TITLE` | Solo starts at the file select. See _[SKIP TITLE](#skip-title)_ |
 | `EASY BALL` | The stick isn't reversed on the ball, at every difficulty |
 | `BALLWORLD` | Every level as the ball alone. Ballworld has its own save |
 | `CAMERA FOLLOW` | How fast the camera follows the glove, from `100` (the game's own) to `300` |
@@ -137,6 +151,41 @@ The pause menu's `Exit`, `Leave` and the `Esc` menu's `Game`, `Leave` go back to
 The pause menu stops the game while it's open, as the game's own pause does
 
 The pause menu's `Level select` takes you to another level. It works in `LEVEL SELECT` too. See _[Controls](Controls.md)_
+
+## Where a console would crash
+
+The game has spots where a console crashes, hangs or drops a picture
+
+The PC game has guards there, and goes on
+
+These are the ones you can reach in the game itself
+
+| On a console | On the PC |
+| --- | --- |
+| A spinning platform that touches something with 4 of its faces at once crashes the game | It looks at 4 faces at most, and goes on |
+| The frog's tongue when the game's list of shots is full crashes the game | The tongue ends |
+| The game runs out of memory and hangs | The memory is 24 MB, so it doesn't run out |
+| A frame's picture too big for the graphics task is dropped | The limit is much higher |
+| A math error, such as a camera with nothing to look at, hangs the game | The math gives a value and the game goes on |
+| A tiny number (below about 1e-38) used in math hangs the game | The PC computes with it |
+
+The console turns a result that tiny into 0
+
+The PC keeps it, so the camera and the glove can move a tiny bit differently
+
+See _[the comparison with the N64](../../weemitt/docs/n64-comparison.md#tiny-floats)_
+
+Packs and online games have more guards: too many objects, vertices, wind or lightning, a missing texture, a broken level file
+
+A level that breaks one stops with a message, or draws less
+
+See _[level file safety](../discovery/level-file-safety.md)_
+
+### A route that crashes a console works here!
+
+A glitch that crashes or hangs the console doesn't on the PC
+
+Check a crash route on a console
 
 ---
 

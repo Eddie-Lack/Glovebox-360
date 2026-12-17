@@ -38,8 +38,8 @@ int g64_title_pad(void);
 int port_pad_nav(void);
 /* Opens the Esc menu from the pause menu's Menu: the controller's D-pad and A move in it (menu.cpp). */
 void menu_open_pad(void);
-/* After the start screen, when the player chose to play alone: the file select at once (G64SoloStart), and
-   SINGLEPLAYER's OPTIONS for the glove and ball models and for CHOSIS. Call it after the state from before the start
+/* After the start screen, when the player chose to play alone: the console's boot or the file select at once
+   (G64SoloStart, G64SoloBoot), and SINGLEPLAYER's OPTIONS for the boot, the glove and ball models and CHOSIS. Call it after the state from before the start
    screen is back (g64_title_end). */
 void g64_launcher_solo(void);
 /* 1 when the solo game that starts now is an Archipelago run (src/archipelago/apclient.h). */
@@ -82,7 +82,9 @@ enum { PORT_SET_VSYNC, PORT_SET_MAX_FPS, PORT_SET_RENDER_SCALE, PORT_SET_MSAA, P
        PORT_SET_SOLO_INFINITE_HEALTH, PORT_SET_SOLO_UNLOCK_ALL, PORT_SET_SOLO_LEVEL_SELECT, PORT_SET_SOLO_PAUSE_CHEATS,
        PORT_SET_SOLO_RECORD_INPUT, PORT_SET_SOLO_CHOSIS, PORT_SET_SOLO_MODELS, PORT_SET_SOLO_FREE_CAMERA,
        /* The online pause menu's style (src/client/pausestyle.h). */
-       PORT_SET_PAUSE_STYLE };
+       PORT_SET_PAUSE_STYLE,
+       /* Solo starts at the file select, with no boot (settings.ini's solo_skip_boot): 0 or 1. */
+       PORT_SET_SOLO_SKIP_BOOT };
 int port_setting(int which);
 void port_set_setting(int which, int value);
 /* Reads the player's saved name (name.txt in the program's folder) unless a name was already given. */
