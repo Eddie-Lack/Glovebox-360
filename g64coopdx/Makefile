@@ -735,11 +735,35 @@ build/tests/podsteer_test: tests/net/podsteer_test.c weemitt/src/game/g64podstee
 	$(CC) $(CFLAGS_TEST) -ffp-contract=off $(SANITIZE) -o $@ tests/net/podsteer_test.c -lm
 	$(CXX) -x c++ -std=gnu++14 -Wall -Wextra -Werror -fsyntax-only -include weemitt/src/game/g64podsteer.h /dev/null
 
-pod-unit: build/tests/podphys_test build/tests/podsteer_test
+build/tests/podroster_test: tests/net/podroster_test.c weemitt/src/game/g64podroster.h weemitt/src/game/g64podmodels.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/podroster_test.c
+	$(CXX) -x c++ -std=gnu++14 -Wall -Wextra -Werror -fsyntax-only -include weemitt/src/game/g64podroster.h /dev/null
+
+build/tests/podecon_test: tests/net/podecon_test.c src/client/podecon.h weemitt/src/game/g64podroster.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/podecon_test.c
+
+build/tests/podsave_test: tests/net/podsave_test.c src/client/podsave.c src/client/podsave.h src/client/podecon.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/podsave_test.c src/client/podsave.c
+
+build/tests/podsave_fuzz: tests/fuzz/podsave_fuzz.c src/client/podsave.c src/client/podsave.h src/client/podecon.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/podsave_fuzz.c src/client/podsave.c
+
+pod-unit: build/tests/podphys_test build/tests/podsteer_test build/tests/podroster_test build/tests/podecon_test \
+    build/tests/podsave_test
 	build/tests/podphys_test > build/tests/podphys_test.out || { cat build/tests/podphys_test.out; exit 1; }
 	tail -1 build/tests/podphys_test.out
 	build/tests/podsteer_test > build/tests/podsteer_test.out || { cat build/tests/podsteer_test.out; exit 1; }
 	tail -1 build/tests/podsteer_test.out
+	build/tests/podroster_test > build/tests/podroster_test.out || { cat build/tests/podroster_test.out; exit 1; }
+	tail -1 build/tests/podroster_test.out
+	build/tests/podecon_test > build/tests/podecon_test.out || { cat build/tests/podecon_test.out; exit 1; }
+	tail -1 build/tests/podecon_test.out
+	build/tests/podsave_test > build/tests/podsave_test.out || { cat build/tests/podsave_test.out; exit 1; }
+	tail -1 build/tests/podsave_test.out
 
 test: pod-unit
 
@@ -1506,7 +1530,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
-    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile
+    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-podsave
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.
@@ -1571,6 +1595,9 @@ fuzz-rollback: build/tests/rollback_fuzz
 fuzz-soloslots: build/tests/soloslots_fuzz
 	@mkdir -p build/fuzz-corpus-soloslots
 	build/tests/soloslots_fuzz -max_total_time=$(FUZZ_TIME) -max_len=600 build/fuzz-corpus-soloslots
+fuzz-podsave: build/tests/podsave_fuzz
+	@mkdir -p build/fuzz-corpus-podsave
+	build/tests/podsave_fuzz -max_total_time=$(FUZZ_TIME) -max_len=2048 build/fuzz-corpus-podsave
 fuzz-practicefile: build/tests/practicefile_fuzz
 	@mkdir -p build/fuzz-corpus-practicefile
 	build/tests/practicefile_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-practicefile

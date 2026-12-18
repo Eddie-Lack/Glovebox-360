@@ -91,6 +91,7 @@ int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 int G64PodView(int player, float eye[3], float look[3]);
 void G64PodHudView(int player);
+int G64PodRunning(void);
 int G64PodSound(int player, int out[13]);
 /* VR (vrview.h, weemitt's g64camera.c). */
 int G64SetVRView(int fov);
@@ -5181,7 +5182,8 @@ static void forge_view(void) {
     forgeIn.mouseX = forgeIn.mouseY = 0;
     forgeIn.dragX = forgeIn.dragY = 0;
     forgeIn.zoom = forgeIn.zoom > 1.0f || forgeIn.zoom < -1.0f ? 0.0f : forgeIn.zoom;
-    forgeParked = G64ForgeParked(me);
+    /* A pod race parks the players too: that is no edit mode. */
+    forgeParked = G64ForgeParked(me) && !G64PodRunning();
     /* Edits that no save has: the game's own count, before the picture shows the picked object where it is
        dragged. */
     if (forgeUnsaved != (G64ForgeEditCount() != forgeSavedEdits))

@@ -42,7 +42,8 @@ Glod follows Basketball's pattern. The race runs as game code. The pack holds a 
 | The physics, as pure functions on plain numbers | `weemitt/src/game/g64podphys.h` |
 | The bots' steering along a racing line, as pure functions | `weemitt/src/game/g64podsteer.h` |
 | The HUD and the race's screens, drawn in a view draw only | `weemitt/src/game/g64podhud.c` (`g64podhud.h`) |
-| The pods' drawing: cockpit, engines, cables, flames | `weemitt/src/game/g64podmodel.c` |
+| The pods' drawing: cockpit, engines, cables, flames | `weemitt/src/game/g64pod.c`, with the models in `weemitt/src/game/g64podmodels.h` |
+| The racers: names, stats, open racers, the bots' picks | `weemitt/src/game/g64podroster.h` |
 | The script calls (`game.pod...`) | the block "Calls for Glod" in `weemitt/src/port/g64lua.c` |
 | The tracks, built on each machine from its own ROM | `src/client/podtrack.c` (`podtrack.h`) |
 | The racing line and checkpoint file of a pack, and its reader | `src/client/podline.h` |
@@ -280,6 +281,21 @@ world best. The names are Glod's own.
 | 23 | The Ball | Glover's ball (ROM) | Bounce: the ball itself, rolled between two engines | secret | acceleration, turning | air brake |
 | 24 | The Wizard | new: a wizard | Spellbook: a book cockpit, star engines | secret | everything high | |
 
+The screen shows the names in capitals. The pod Crow's Nest shows as `CROWS NEST`: the game's font has no
+apostrophe.
+
+The stats, the names and the open racers are in `weemitt/src/game/g64podroster.h`. Each pod is drawn from simple
+shapes (boxes, cylinders, cones, spheres) by `packs-extra/glod/models/make_pods.py`, which writes
+`weemitt/src/game/g64podmodels.h`: a cockpit and an engine for each pod, with the light baked into the vertices'
+colors. A racer's model goes onto the game's heap the first time a pod needs it, in the race's logic. The game draws
+the engine twice and tints it darker with wear.
+
+The racer select (`game.pod_pick`) comes before the countdown. Each player steps through the open racers with the
+stick and picks with A. B takes a pick back. The camera circles the player's pod, and the screen shows the names, the
+seven stats as bars and the seconds left. The countdown starts once every player has picked, or when the time is up.
+The bots then take open racers that no player has, in an order from the session's seed. A player keeps the last
+pick for the next race.
+
 Locked racers open by beating them on their home track in the tournament (section 9). Secret racers open by codes
 or by a secret (section 16).
 
@@ -304,8 +320,8 @@ part line. A pod has one part from each line.
 - Each line has 6 grades. Grade 1 is the stock part. Each grade above adds 12 to its stat at full condition.
 - A part has a condition from 0% to 100%. A worn part gives its grade's bonus times its condition. Grade 1 does not
   wear.
-- After a race, the race's damage spreads over the parts at random from the race's seed. Each explosion takes 15%
-  more from one part.
+- After a race, the race's damage spreads over the parts above grade 1 at random from the race's seed: 1% of
+  condition for each 4 units of engine wear taken. Each explosion takes 15% more from one part.
 - The racer select screen and the shops show each stat as a bar: the racer's base, the parts' bonus and the wear in
   three shades.
 
@@ -315,12 +331,12 @@ The money is garibs (shown as a garib icon and a number).
 
 | Thing | Rule |
 | --- | --- |
-| A new part | grade 2 costs 150. Each grade above costs 1.9 times the one before. Grade 6 costs about 1,950 |
+| A new part | grade 2 costs 150. Each grade above costs about 1.9 times the one before: 150, 285, 540, 1,030 and 1,955 |
 | Trade-in | 40% of the part's price, times its condition |
 | Junkyard parts | grades 2 to 5, condition 25% to 80%, priced at 30% of new times the condition. 6 parts are on sale. They change after each race, from the race's seed |
 | Repair helpers | up to 4. The first costs 200, each one more costs 100 more. After each race, each helper mends 10% of one worn part |
 | Repair at the shop | 1 garib for each 1% of one part |
-| A race's purse | 400 in the first circuit, more in each circuit after. Harder difficulties pay 1.5 and 2.25 times more |
+| A race's purse | 600 in the first circuit, 150 more in each circuit after. `PRO`, `ACE` and `WIZARD` pay 1.5, 2.25 and 3 times more |
 | A race's entry | free. A race may be run again, for 10% of its purse |
 
 The prize split is chosen before each race:
@@ -332,6 +348,8 @@ The prize split is chosen before each race:
 | `WINNER` | 100% | | | |
 
 The numbers are tuned so a player who wins about half the races can afford grade 4 in most lines by the fifth
+circuit. The rules are in `src/client/podecon.h`. In the unit test, a player who wins every other race and is third
+in the rest, with `SHARE`, repairs every part after each race and still has 6 lines at grade 4 after the fifth
 circuit. A pure unit test (`podecon_test.c`) plays a whole tournament with fixed placings and checks that.
 
 ## 8. The tracks
@@ -404,7 +422,25 @@ from about 400:
 - A pod that falls comes back at the line's next point, facing along the segment after it: past the turn it missed.
 - Bots brake earlier for turns, and drive slower on narrow stretches: a half width under 180 units allows less speed.
 
-The sky tracks all have the same shape: each needs its own.
+The sky tracks first had the same shape. Each now has its own (see "Sky shapes").
+
+### Sky shapes
+
+A sky track is a closed shape of decks: 24 corners joined by straight decks, 160 units in half width. Each shape
+turns no tighter than about 600 units. The shapes:
+
+| Level | Shape |
+| --- | --- |
+| Carnival bonus | a round triangle |
+| Pirates 3 | a figure eight: the second pass of the middle runs 320 units under the first |
+| Pirates bonus | two round ends with a waist |
+| Prehistoric 1 | a square with round corners |
+| Fear boss | an oval that climbs 400 units on one side and falls on the other |
+| Fear bonus | an egg: one end wide, the other narrow |
+| Space 3 | four round corners with the sides bent in |
+| Space boss 2 | the oval of 14 decks |
+
+A level that gets a sky track later takes a shape by its number.
 
 ### Lap and point-to-point
 
@@ -473,7 +509,53 @@ was changed and why.
   some. Others need a jump.
 - Hazards come from the level where they fit: water, lava, tar, fans, wind, moving platforms, spikes. New hazards
   are added where a track has none: fire jets and swinging barriers, drawn from scratch.
-- A boost strip (new) speeds a pod without heat. Each track has two or three.
+- A boost strip (new) speeds a pod without heat. Each track has up to three.
+
+### Shortcuts
+
+The line tool finds each track's shortcuts after its line (`pl_cuts` in `tests/rom/podline.h`). A shortcut is a
+narrow deck, 50 units in half width, straight from one point of the line to a later one. It skips at least 10
+points, and less than a quarter of the line's segments, so it passes at most one checkpoint. It is 250 to 2500 units
+long, at most 55% of the way it skips, and rises at most 0.3 for each unit. It saves at most a fifth of the
+whole line. Its way must be clear of walls at a
+pod's side, and no floor may stand over its deck. The tool takes the two that save the most way and don't overlap.
+
+The pack lists each track's shortcuts (`game.pod_cuts`) and their decks. In the race, a pod between a shortcut's
+start and its end may be on it: its place on the line is searched near the shortcut's end too. A WIZARD takes every
+shortcut. An ACE takes every other one, by its number and lap. A bot on a shortcut drives a line of its own: the
+shortcut's two ends, then the line's next six points. ROOKIE and PRO bots keep to the line.
+
+### Hazards
+
+The game places a track's hazards at the grid, from the racing line (`g64ps_hazards` in `g64podsteer.h`). Every
+machine places the same ones. A track gets one for each 1500 units of line, and at most four. They are spread evenly
+over the line's middle 70%, and stay 300 units from a boost strip. They take turns: a fire jet, then a sliding
+barrier. A barrier needs a half width of 120 units; where the line is narrower, a jet takes its place. A bot moves
+across the line for a hazard 400 units ahead or nearer: away from a jet's side, and to the side a barrier won't be on
+when it gets there.
+
+- A fire jet stands to one side of the line, at half its width. The sides take turns. It burns 20 frames of each 60,
+  and sputters for the 10 before. Its flame is 34 units across and 90 high. Each frame in the flame adds 6 heat to
+  both engines. An engine at full heat catches fire.
+- A sliding barrier hangs from a rail across the line. It is a quarter of the line's half width long and 50 high. It
+  slides from one side to the other and back in 80 frames. A pod that hits it bounces off as from a wall, and takes
+  wear as from a wall.
+
+Each machine draws them: the jet as a gray nozzle with an orange and yellow flame, the barrier in red and white on a
+gray rail with two posts.
+
+### Boost strips
+
+The game finds a track's boost strips at the grid, from the racing line (`g64ps_strips` in `g64podsteer.h`). Every
+machine finds the same ones. A straight is a run of segments that stay within about 10 degrees of its first segment's
+way and rise at most 0.2 for each unit along. A straight of 700 units or more gets a strip. The longest three
+straights get one each. A strip starts a quarter of the way along its straight. It is 40% of the straight long, and
+at most 260 units. Its half width is half the line's, and at most 40 units. A strip whose ends have no ground under
+them is left out.
+
+A grounded pod over a strip gets up to 4 units a frame more speed along its facing, up to 1.35 times its top speed.
+It gets no heat. A pod slower than a quarter of its top speed is not pushed. The speed past top falls off after the
+strip, as after a boost. Each machine draws a strip as eight flat tiles in two colors: light blue and white.
 
 ## 9. The tournament
 
@@ -493,7 +575,8 @@ Eight circuits. Each circuit is a set of races. A circuit's result is the sum of
 - A race has 12 racers: the player and 11 bots.
 - Points: 10, 8, 6, 5, 4, 3, 2, 1 for places 1 to 8.
 - Each race of a circuit must be finished in the top 4 to go on. Else the player runs it again (section 7).
-- Winning a race beats the race's home racer, if it is locked. That racer opens. Each locked racer has a home track.
+- Winning a race beats the race's home racer, if it is locked. That racer opens. Each locked racer has a home track:
+  Mitzi Tar Pits, Knotty Fun House, Sockeye Harbor, Garibaldi Crystal Cave, Bolt Haunted Hall, Cross-Stitch Core Ring.
 - Difficulties: `ROOKIE`, `PRO`, `ACE`. `ACE` opens when every circuit is won at `PRO`. A secret fourth, `WIZARD`,
   opens when every circuit is won at `ACE`. Each difficulty keeps its own circuits.
 
@@ -627,9 +710,10 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | Garage | `RACE`, `PARTS`, `JUNKYARD`, `HELPERS`, `RACER`, `BUY`, `SELL`, `REPAIR`, `EQUIP` |
 | Split | `SHARE`, `TOP 3`, `WINNER` |
 | Stats | `TOP SPEED`, `ACCEL`, `TURNING`, `TRACTION`, `AIR BRAKE`, `COOLING`, `REPAIR` |
+| Racer select | each racer's and pod's name in capitals (section 5), the seconds left, `READY` |
 | Part lines | `THRUSTERS`, `INTAKES`, `FINS`, `SKIDS`, `FLAPS`, `RADIATORS`, `PATCH KITS` |
-| Free play and time trial | `TRACK`, `LAPS`, `BOTS`, `MIRROR`, `GHOST`, `BEST`, `STOCK`, `MY PARTS` |
-| Online options | `TRACK`, `LAPS`, `MODE`, `BOTS`, `DIFFICULTY`, `PARTS`, `STOCK`, `SAVES`, `MATCHED`, `MAX GRADE` |
+| Free play and time trial | `TRACK`, `LAPS`, `BOTS`, `REVERSE`, `MIRROR`, `GHOST`, `BEST`, `STOCK`, `MY PARTS` |
+| Online options | `TRACK`, `LAPS`, `MODE`, `BOTS`, `DIFFICULTY`, `REVERSE`, `PARTS`, `STOCK`, `SAVES`, `MATCHED`, `MAX GRADE` |
 | HUD | `1ST` to `16TH`, `LAP`, `FINISH`, `WRONG WAY`, `3`, `2`, `1`, `GO`, `OUT`, `DNF` |
 | Results | `PLACE`, `TIME`, `PRIZE`, `NEXT`, `RETRY`, `QUIT` |
 | Pause | `RESUME`, `RETRY`, `QUIT`, `CHEATS` |
@@ -641,7 +725,7 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 
 | Test | What it checks | Where |
 | --- | --- | --- |
-| `make test` (`pod-unit`) | the physics: thrust, drag, steering, grip, slide and snap, pitch, roll, hover, gravity, landings, wall sweeps and bounces, pod pushes, boost, heat, fire, repair, explosions; the bots' steering; the economy; the line file; the save's slots | `tests/net/podphys_test.c`, `podsteer_test.c`, `podecon_test.c`, `podline_test.c`, `podsave_test.c` |
+| `make test` (`pod-unit`) | the physics: thrust, drag, steering, grip, slide and snap, pitch, roll, hover, gravity, landings, wall sweeps and bounces, pod pushes, boost, heat, fire, repair, explosions; the bots' steering; the roster's stats, steps and the bots' picks, and the models' batches; the economy; the line file; the save's slots | `tests/net/podphys_test.c`, `podsteer_test.c`, `podroster_test.c`, `podecon_test.c`, `podline_test.c`, `podsave_test.c` |
 | `make fuzz` | the save file, the ghost file, the line file, the `podpick` message and its event | `tests/fuzz/podsave_fuzz.c`, `podghost_fuzz.c`, `podline_fuzz.c`, `podpick_fuzz.c` |
 | `make podrace` (needs the ROM) | rounds added by each milestone, with 2 and 16 players over a lossy network, Linux and Wine compared with `cmp`; 0 hash mismatches | `tests/rom/podrace.c` |
 | `make podwindow` (needs the ROM) | the menus and the HUD in the window, under Xvfb, with pictures kept outside the repository | `tests/rom/pod_window.py` |
@@ -658,8 +742,8 @@ Windows +mods build named to the owner.
 | 1 | Physics on one track (Practice Run): the pod, parked gloves and balls, the chase camera, hover, walls, steering, slide, snap, pitch, roll, jumps, one pod model; the pure physics and its tests; `make podrace` round 1 with 2 and 16 players | done. The Training course plays at x 2.5, y 1.5, z 2.5. The grid is four across and moves toward its front where it has no ground |
 | 2 | The HUD, boost, heat, damage, fire, explosions, repair, respawn; the first engine sounds | done. The HUD shows the time, the speed, the boost meter and its light, the engines and their heat, and the countdown. The position, the lap, the minimap and `WRONG WAY` need the racing line: they come with milestones 3 and 4. The sounds are made in code (`src/client/podsound.c`). Hits hurt less than the first numbers: medium damage lost an engine at each wall |
 | 3 | Computer racers on Practice Run: the steering, the difficulties; the line tool | done. The pack's options are LAPS, BOTS (7) and DIFFICULTY (1 to 4: rookie, pro, ace, wizard). A bot that crawls for 2 seconds comes back on the line. A pod climbs steps up to 36 units, and a step no longer throws it into the air: only a slope does. Practice Run is at y 0.4, with a lap from the start to the pit and back. The HUD shows the place, the lap, the map (L changes it to the places) and `WRONG WAY` |
-| 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | in progress. Done: decks (bridges and ramps), the tool's bridge finder, sky tracks, 43 tracks in the pack, a bot finishes each (`make podrace` round 4). Left: fewer respawns on the hard tracks, a shape for each sky track, shortcuts, hazards, mirror |
-| 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | |
+| 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | done. Decks (bridges and ramps), the tool's bridge finder, sky tracks with a shape each, 43 tracks in the pack, REVERSE, boost strips, fire jets, sliding barriers, shortcuts; a bot finishes each track both ways (`make podrace` rounds 4 and 5). A bot that falls twice near the same point comes back 3 points farther on. 5 tracks have no straight long enough for a boost strip, and 19 have no shortcut the tool could clear |
+| 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | in progress. Done: the 24 pods drawn from scratch, the stats, the racer select (`make podrace` round 6), the bots' racers. Left: the pilots |
 | 6 | The tournament, the shops, the junkyard, the helpers, the wear, the save and its slots, the menus | |
 | 7 | Free play, the time trial with ghosts and best times, Garib Dash, Ball Run, Last Glove | |
 | 8 | Online: `podpick`, the host's checks and options, 16 players, late joiners | |

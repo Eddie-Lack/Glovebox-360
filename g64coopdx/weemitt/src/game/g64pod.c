@@ -27,6 +27,9 @@ PORT_C_BEGIN
 #include "g64pod.h"
 #include "g64podphys.h"
 #include "g64podsteer.h"
+#include "g64podroster.h"
+#include "g64podmodels.h"
+#include "banks.h"
 #include "g64arena.h"
 
 struct Text *NEW_TEXT(s16 x, s16 y, u8 r, u8 g, u8 b, u8 a, f32 sx, f32 sy, u8 oneShot, char *str, u8 centre);
@@ -49,6 +52,7 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define WAIT_MAX 200       /* frames to wait for the gloves to park */
 #define SAFE_EVERY 10      /* frames between the places a pod may come back to */
 #define RESPAWN_FRAMES 40  /* a fall: 2 seconds */
+#define RESPAWN_SKIP 3     /* points farther on for a pod that is out again near where it came back */
 #define WRECK_FRAMES 60    /* an explosion: 3 seconds */
 #define FALL_DEPTH 600.0f  /* below the last ground: out */
 #define AIR_OUT 100        /* frames in the air with no ground under the pod: out */
@@ -68,6 +72,18 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define BOT_FIRST 100      /* a bot's player number: 100 and up, never a player's */
 #define BOOM_FRAMES 14     /* the explosion's fireball */
 #define NEAR_HEAR 900.0f   /* another pod is heard from this near */
+#define STRIP_TILES 8      /* a boost strip is drawn as this many tiles, in two colors */
+#define STRIP_COLOR 0x30D8FFu
+#define STRIP_COLOR2 0xF0FCFFu
+#define JET_COLOR 0x404448u       /* a fire jet's nozzle */
+#define FLAME_COLOR 0xF07818u     /* its flame */
+#define FLAME_CORE_COLOR 0xFFE060u
+#define BAR_COLOR 0xD82828u       /* a barrier, in two colors */
+#define BAR_COLOR2 0xF4F4F0u
+#define RAIL_COLOR 0x505058u      /* the rail it slides on */
+#define PICK_STICK 40      /* the stick's x past this steps to the next racer */
+#define PICK_MAX 60        /* the longest racer select the script may ask for, in seconds */
+#define PICK_SPIN 0.05f    /* the select's camera turns round the pod by this much a frame, in radians */
 
 u32 G64SessionSeed(void);
 
@@ -97,6 +113,14 @@ typedef struct {
     s32 mapMode;  /* the HUD's map: 0 the map, 1 the places, 2 none. L switches it */
     s32 lWas;
     s32 stuck;     /* a bot's frames at a crawl */
+    s32 onStrip;   /* 1 while a boost strip pushes it */
+    s32 cut;       /* a bot's shortcut, from 1; 0 when it takes none */
+    s32 backAt;    /* the line's point it last came back at, from 1; 0 for none */
+    s32 racer;     /* the racer, from 0 (g64podroster.h) */
+    s32 ready;     /* 1 once its player has chosen in the racer select */
+    u16 pickWas;   /* the buttons in the select's last frame */
+    s8 stickWas;   /* the stick's x then */
+    s8 pad;
 } Pod;
 
 typedef struct {
@@ -117,21 +141,28 @@ typedef struct {
     s32 decks;      /* the track's decks (bridges and ramps), from the script */
     f32 deck[G64_POD_DECKS][7]; /* each: x, y, z of one end, x, y, z of the other, half width */
     f32 hardest, hottest;
+    s32 strips;     /* the boost strips, found on the line at the grid */
+    G64PSStrip strip[G64PS_STRIPS];
+    s32 stripPushes; /* pods that came onto a strip */
+    s32 hazards;     /* the fire jets and barriers, found on the line at the grid */
+    G64PSHazard hazard[G64PS_HAZARDS];
+    s32 scorches, knocks; /* frames of pods in a jet's flame; hits on barriers */
+    s32 cuts;        /* the shortcuts, from the script: the points where each leaves and rejoins the line */
+    int32_t cut[G64_POD_CUTS][2];
+    f32 cutW[G64_POD_CUTS];
+    s32 cutsTaken;   /* pods that came back on the line from a shortcut */
+    s32 wantPick;    /* the racer select's length in seconds, from the script; 0 for none */
+    u32 open;        /* the racers open to pick, as bits */
+    s32 lastPick[PODS]; /* each player's racer in the last select, from 1; 0 for none */
     Pod pod[PODS];
 } PodState;
 
 static PodState S;
 typedef char g64pod_words[sizeof(PodState) % 4 == 0 ? 1 : -1];
 
-/* On the heap: the pods' shapes. */
+/* On the heap: the pods' shapes, and each racer's model once a pod has needed it (cockpit, then engine). */
 static PTR32(Vtx) shapeVtx;
-
-/* Each pod's colors: the cockpit's and the engines'. M1 has one look for every pod, in the players' colors. */
-static const u32 podColors[PODS][2] = {
-    {0xF4F4F0, 0xD83030}, {0xF4F4F0, 0x3060D8}, {0xF4F4F0, 0x30B040}, {0xF4F4F0, 0xE8C020},
-    {0xF4F4F0, 0xB040C0}, {0xF4F4F0, 0x30C0C0}, {0xF4F4F0, 0xF08020}, {0xF4F4F0, 0x808080},
-    {0x303030, 0xD83030}, {0x303030, 0x3060D8}, {0x303030, 0x30B040}, {0x303030, 0xE8C020},
-    {0x303030, 0xB040C0}, {0x303030, 0x30C0C0}, {0x303030, 0xF08020}, {0x303030, 0xF4F4F0}};
+static PTR32(Vtx) modelVtx[G64PR_RACERS];
 
 /* ---- The world: the level's ground and walls */
 
@@ -325,6 +356,15 @@ void G64SetPod(s32 on, s32 laps) {
     S.wantLaps = laps;
 }
 
+/* The racer select before the grid: seconds 0 for none, up to PICK_MAX. open names the racers that may be picked,
+   as bits; 0 keeps the roster's open racers. */
+void G64SetPodPick(s32 seconds, u32 open) {
+    if (seconds < 0 || seconds > PICK_MAX || open >= (1u << G64PR_RACERS))
+        return;
+    S.wantPick = seconds;
+    S.open = open;
+}
+
 void G64SetPodBots(s32 bots, s32 skill) {
     if (bots < 0 || bots > PODS - 1 || skill < 0 || skill >= G64PS_SKILLS)
         return;
@@ -349,6 +389,30 @@ void G64SetPodLine(const f32 *pts, s32 count, s32 loop) {
         S.line.pt[k].x = S.line.pt[k].y = S.line.pt[k].z = S.line.pt[k].w = 0.0f;
     S.line.count = count;
     S.line.loop = loop != 0;
+    S.cuts = 0;
+    memset(S.cut, 0, sizeof S.cut);
+    memset(S.cutW, 0, sizeof S.cutW);
+}
+
+/* The shortcuts: each leaves the line at point from and comes back at point to, at least 4 points on and less than
+   a quarter of the line's segments (one checkpoint's stretch) on. Taken after the line, before the grid. */
+void G64SetPodCuts(const f32 *v, s32 count) {
+    s32 k, n = 0, segs = S.line.loop ? S.line.count : S.line.count - 1;
+    if (count < 0 || count > G64_POD_CUTS || (count > 0 && v == NULL))
+        return;
+    if (S.phase != G64_POD_OFF && S.phase != G64_POD_WAIT)
+        return;
+    memset(S.cut, 0, sizeof S.cut);
+    memset(S.cutW, 0, sizeof S.cutW);
+    for (k = 0; k < count; k++) {
+        f32 a = v[k * 3], b = v[k * 3 + 1], w = v[k * 3 + 2];
+        if (!(a >= 1.0f && b < (f32)(S.line.count - 1) && b - a >= 4.0f && b - a < (f32)(segs / CHECKS) &&
+              w >= 10.0f && w <= 500.0f))
+            continue;
+        S.cut[n][0] = (int32_t)a, S.cut[n][1] = (int32_t)b, S.cutW[n] = w;
+        n++;
+    }
+    S.cuts = n;
 }
 
 /* The track's decks: 7 numbers each (both ends' x, y, z, then the half width), 0 to G64_POD_DECKS of them. Taken
@@ -476,6 +540,123 @@ static void place_pod(Pod *p, s32 slot) {
     p->eng[0][2] = p->eng[1][2] = z + S.gridFz * ENGINE_AHEAD;
 }
 
+/* The boost strips on the line's longest straights, each end set on the ground under it. A strip with no ground
+   under an end is left out. */
+static void find_strips(void) {
+    G64PSStrip found[G64PS_STRIPS];
+    s32 n = S.line.count >= 2 ? g64ps_strips(&S.line, found, G64PS_STRIPS) : 0, k;
+    int32_t water;
+    S.strips = 0;
+    memset(S.strip, 0, sizeof S.strip);
+    for (k = 0; k < n; k++) {
+        f32 ya = world_ground(NULL, found[k].a[0], found[k].a[2], found[k].a[1] + 20.0f, &water);
+        f32 yb = world_ground(NULL, found[k].b[0], found[k].b[2], found[k].b[1] + 20.0f, &water);
+        if (ya <= G64PP_NO_GROUND || yb <= G64PP_NO_GROUND)
+            continue;
+        found[k].a[1] = ya, found[k].b[1] = yb;
+        S.strip[S.strips++] = found[k];
+    }
+}
+
+/* The hazards on the line, each set on the ground under it. A hazard with no ground under it is left out. */
+static void find_hazards(void) {
+    G64PSHazard found[G64PS_HAZARDS];
+    s32 n = S.line.count >= 2 ? g64ps_hazards(&S.line, S.strip, S.strips, found, G64PS_HAZARDS) : 0, k;
+    int32_t water;
+    S.hazards = 0;
+    memset(S.hazard, 0, sizeof S.hazard);
+    for (k = 0; k < n; k++) {
+        f32 y = world_ground(NULL, found[k].x, found[k].z, found[k].y + 20.0f, &water);
+        if (y <= G64PP_NO_GROUND)
+            continue;
+        found[k].y = y;
+        S.hazard[S.hazards++] = found[k];
+    }
+}
+
+/* The hazards against one pod. */
+static void hazards_on(Pod *p) {
+    s32 k;
+    f32 nx, nz, depth;
+    for (k = 0; k < S.hazards; k++) {
+        const G64PSHazard *h = &S.hazard[k];
+        if (g64ps_in_jet(h, S.clock, p->body.x, p->body.y - G64PP_HOVER, p->body.z)) {
+            g64pp_scorch(&p->body);
+            S.scorches++;
+        }
+        if (g64ps_bar_hit(h, S.clock, p->body.x, p->body.y - G64PP_HOVER, p->body.z, g64pp_radius(&p->body), &nx,
+                          &nz, &depth)) {
+            g64pp_block(&p->body, nx, nz, depth);
+            S.knocks++;
+        }
+    }
+}
+
+/* The racers that may be picked. */
+static u32 open_racers(void) {
+    return S.open ? S.open : g64pr_open_mask();
+}
+
+/* A racer's model on the heap: its cockpit's and its engine's vertices, made the first time a pod needs it. It is
+   made in the race's logic, the same on every machine. The heap is freed with the level (G64PodFree). */
+static void need_model(s32 r) {
+    const G64PodMesh *m = &g64PodMeshes[r * 2];
+    const G64PodBatch *first, *last;
+    Vtx *v;
+    s32 k, n;
+    if (r < 0 || r >= G64PR_RACERS || modelVtx[r] != NULL)
+        return;
+    first = &g64PodBatches[m[0].first];
+    last = &g64PodBatches[m[1].first + m[1].count - 1];
+    n = last->vert + last->verts - first->vert;
+    v = (Vtx *)JallocAlloc(sizeof(Vtx) * n, 1, (char *)"G64PodModel");
+    if (v == NULL)
+        return;
+    for (k = 0; k < n; k++) {
+        const s16 *q = g64PodVerts[first->vert + k];
+        v[k].v.ob[0] = q[0], v[k].v.ob[1] = q[1], v[k].v.ob[2] = q[2];
+        v[k].v.flag = 0;
+        v[k].v.tc[0] = v[k].v.tc[1] = 0;
+        v[k].v.cn[0] = (u8)q[3], v[k].v.cn[1] = (u8)q[4], v[k].v.cn[2] = (u8)q[5];
+        v[k].v.cn[3] = 255;
+    }
+    modelVtx[r] = v;
+}
+
+/* A pod takes a racer: its stats, and its model. */
+static void set_racer(Pod *p, s32 r) {
+    s32 k;
+    p->racer = r;
+    for (k = 0; k < G64PP_STATS; k++)
+        p->stats[k] = g64prRacers[r].stats[k];
+    need_model(r);
+}
+
+/* A player's racer at the grid: the one picked in the last select, else the first open one after the player's
+   number. */
+static s32 player_racer(s32 player) {
+    u32 open = open_racers();
+    if (player >= 0 && player < PODS && S.lastPick[player] > 0)
+        return g64pr_valid(S.lastPick[player] - 1, open);
+    return g64pr_valid(player, open);
+}
+
+/* The bots' racers: the open racers no player has, in an order from the session's seed. */
+static void bot_racers(void) {
+    s32 out[PODS], k, n = 0;
+    u32 taken = 0;
+    for (k = 0; k < S.count; k++)
+        if (S.pod[k].kind == 1)
+            taken |= 1u << S.pod[k].racer;
+        else if (S.pod[k].kind == 2)
+            n++;
+    g64pr_bot_racers(open_racers(), taken, G64SessionSeed() ^ 0x51ED270Bu, n, out);
+    n = 0;
+    for (k = 0; k < S.count; k++)
+        if (S.pod[k].kind == 2)
+            set_racer(&S.pod[k], out[n++]);
+}
+
 static void start_grid(s32 players) {
     s32 p, k, b;
     S.count = 0;
@@ -489,8 +670,7 @@ static void start_grid(s32 players) {
         pod->kind = 1;
         pod->player = p;
         pod->color = p % PODS;
-        for (k = 0; k < G64PP_STATS; k++)
-            pod->stats[k] = 100;
+        set_racer(pod, player_racer(p));
         place_pod(pod, S.count);
         S.count++;
     }
@@ -500,17 +680,57 @@ static void start_grid(s32 players) {
         pod->kind = 2;
         pod->player = BOT_FIRST + b;
         pod->color = S.count % PODS;
-        for (k = 0; k < G64PP_STATS; k++)
-            pod->stats[k] = 100;
         g64ps_bot_init(&pod->bot, S.wantSkill, G64SessionSeed() ^ (u32)(b * 0x9E3779B1u));
         place_pod(pod, S.count);
         S.count++;
     }
+    bot_racers();
     S.finishers = 0;
     S.firstFinish = 0;
-    S.phase = G64_POD_GRID;
+    find_strips();
+    find_hazards();
+    S.phase = S.wantPick > 0 ? G64_POD_PICK : G64_POD_GRID;
     S.clock = 0;
     S.laps = S.wantLaps;
+}
+
+/* The racer select: each player steps through the open racers with the stick and picks with A; B takes the pick
+   back. The grid's countdown starts once every player has picked, or when the time is up. The bots then take the
+   racers no player has. */
+static void pick_frame(const u16 *buttons, const s8 *stickX, s32 players) {
+    s32 k, waiting = 0;
+    u32 open = open_racers();
+    for (k = 0; k < S.count; k++) {
+        Pod *p = &S.pod[k];
+        u16 b, pressed;
+        s8 x;
+        if (p->kind != 1 || p->player >= players)
+            continue;
+        b = buttons[p->player];
+        x = stickX[p->player];
+        pressed = (u16)(b & ~p->pickWas);
+        if (!p->ready) {
+            if (x > PICK_STICK && p->stickWas <= PICK_STICK)
+                set_racer(p, g64pr_step(p->racer, 1, open));
+            else if (x < -PICK_STICK && p->stickWas >= -PICK_STICK)
+                set_racer(p, g64pr_step(p->racer, -1, open));
+            if (pressed & B_A)
+                p->ready = 1;
+        } else if (pressed & B_B) {
+            p->ready = 0;
+        }
+        p->pickWas = b;
+        p->stickWas = x;
+        waiting += !p->ready;
+    }
+    if (waiting == 0 || ++S.clock >= S.wantPick * 20) {
+        for (k = 0; k < S.count; k++)
+            if (S.pod[k].kind == 1 && S.pod[k].player < PODS)
+                S.lastPick[S.pod[k].player] = S.pod[k].racer + 1;
+        bot_racers();
+        S.phase = G64_POD_GRID;
+        S.clock = 0;
+    }
 }
 
 static G64PPInput pod_input(u16 b, s8 x, s8 y) {
@@ -532,9 +752,18 @@ static void respawn(Pod *p) {
     /* With a racing line, the pod comes back at the line's next point, facing along the segment after it: a pod that
        fell at a turn comes back past it. */
     if (S.line.count >= 2) {
-        s32 at = S.line.loop || p->seg + 2 < S.line.count ? p->seg + 1 : p->seg;
-        const G64PSPoint *a = &S.line.pt[g64ps_wrap(&S.line, at)], *b = &S.line.pt[g64ps_wrap(&S.line, at + 1)];
-        f32 dx = b->x - a->x, dz = b->z - a->z, len = g64pp_sqrt(dx * dx + dz * dz);
+        s32 at = S.line.loop || p->seg + 2 < S.line.count ? p->seg + 1 : p->seg, last = p->backAt - 1;
+        const G64PSPoint *a, *b;
+        f32 dx, dz, len;
+        /* Out again near the point it last came back at: it comes back RESPAWN_SKIP points past that point. */
+        if (p->backAt > 0 && at >= last - 2 && at <= last + 1)
+            at = last + RESPAWN_SKIP;
+        if (!S.line.loop && at > S.line.count - 2)
+            at = S.line.count - 2;
+        at = g64ps_wrap(&S.line, at);
+        p->backAt = at + 1;
+        a = &S.line.pt[at], b = &S.line.pt[g64ps_wrap(&S.line, at + 1)];
+        dx = b->x - a->x, dz = b->z - a->z, len = g64pp_sqrt(dx * dx + dz * dz);
         p->safe[0] = a->x, p->safe[1] = a->y + G64PP_HOVER, p->safe[2] = a->z;
         p->safe[3] = len > 0.01f ? dx / len : 0.0f, p->safe[4] = len > 0.01f ? dz / len : 1.0f;
         p->along = 0.0f;
@@ -545,6 +774,7 @@ static void respawn(Pod *p) {
     p->body.wear[1] = wear1;
     p->wrecked = 0;
     p->respawn = 0;
+    p->cut = 0;
     S.respawns++;
     S.botRespawns += p->kind == 2;
 }
@@ -585,7 +815,8 @@ static void finish(Pod *p) {
 /* A pod's place on the line, searched from its last. Before its first pass over the start, a pod on the grid is
    behind the line's first point, which is also near the end of a lap line: it counts as at the start. */
 static G64PSProgress line_at(const Pod *p) {
-    G64PSProgress at = g64ps_progress(&S.line, p->seg, p->body.x, p->body.y, p->body.z);
+    G64PSProgress at = g64ps_progress_cuts(&S.line, p->seg, p->body.x, p->body.y, p->body.z,
+                                           (const int32_t(*)[2])S.cut, S.cuts);
     if (S.line.loop && p->lap == 0 && p->gate == 0 && at.seg >= segments() * 3 / 4)
         at.seg = 0, at.along = 0.0f;
     return at;
@@ -597,6 +828,7 @@ static void follow_line(Pod *p) {
     if (n <= 0 || p->finished)
         return;
     at = line_at(p);
+    S.cutsTaken += at.seg - was > 8 && at.seg - was < n / 2;
     p->seg = at.seg;
     p->along = at.along;
     /* The next checkpoint: passed when the pod reaches its segment, coming from before it. */
@@ -674,7 +906,40 @@ static G64PPInput bot_input(Pod *p, const G64PPParams *par) {
         n++;
     }
     at = line_at(p);
-    return g64ps_drive(&p->bot, par, &p->body, &S.line, &at, others, n);
+    /* A shortcut: an ACE takes every other one, a WIZARD each. It drives a line of its own: the shortcut's ends,
+       then the line's next points. */
+    if (p->cut == 0 && p->bot.skill >= G64PS_ACE)
+        for (k = 0; k < S.cuts; k++)
+            if (at.seg >= S.cut[k][0] - 3 && at.seg <= S.cut[k][0] &&
+                (p->bot.skill == G64PS_WIZARD || ((p->player + k + p->lap) & 1) == 0))
+                p->cut = k + 1;
+    if (p->cut > 0 && (at.seg >= S.cut[p->cut - 1][1] - 4 || at.seg < S.cut[p->cut - 1][0] - 4))
+        p->cut = 0;
+    if (p->cut > 0) {
+        static G64PSLine own;
+        G64PSProgress on;
+        s32 c = p->cut - 1, j;
+        own.pt[0] = S.line.pt[S.cut[c][0]];
+        own.pt[0].w = S.cutW[c];
+        own.pt[1] = S.line.pt[S.cut[c][1]];
+        own.pt[1].w = S.cutW[c];
+        own.count = 2;
+        for (j = 1; j <= 6 && (S.line.loop || S.cut[c][1] + j < S.line.count); j++)
+            own.pt[own.count++] = S.line.pt[g64ps_wrap(&S.line, S.cut[c][1] + j)];
+        own.loop = 0;
+        on = g64ps_progress(&own, -1, p->body.x, p->body.y, p->body.z);
+        return g64ps_drive(&p->bot, par, &p->body, &own, &on, others, n);
+    }
+    /* The hazards ahead move the bot across the line for a while; its own place comes back after. */
+    {
+        G64PPInput in;
+        f32 keep = p->bot.offset;
+        p->bot.offset = g64ps_hazard_lane(S.hazard, S.hazards, S.clock, p->body.x, p->body.z, g64pp_forward(&p->body),
+                                          keep);
+        in = g64ps_drive(&p->bot, par, &p->body, &S.line, &at, others, n);
+        p->bot.offset = keep;
+        return in;
+    }
 }
 
 static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 players) {
@@ -692,7 +957,7 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
             continue;
         }
         par = g64pp_params(p->stats);
-        if (p->kind == 2 && S.phase >= G64_POD_RACE && S.line.count >= 2 && !p->finished)
+        if (p->kind == 2 && (S.phase == G64_POD_RACE || S.phase == G64_POD_DONE) && S.line.count >= 2 && !p->finished)
             in = bot_input(p, &par);
         else if (p->kind == 2)
             in = pod_input(p->finished ? 0 : 0, 0, 0);
@@ -719,6 +984,15 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
                     S.hottest = p->body.heat[e];
             }
         }
+        {
+            s32 on = 0, j2;
+            for (j2 = 0; j2 < S.strips && !on; j2++)
+                on = g64ps_on_strip(&S.strip[j2], p->body.x, p->body.y - G64PP_HOVER, p->body.z);
+            on = on && g64pp_strip(&par, &p->body);
+            S.stripPushes += on && !p->onStrip;
+            p->onStrip = on;
+        }
+        hazards_on(p);
         p->dist += g64pp_flat_speed(&p->body);
         follow_line(p);
         /* A bot held by a wall: it comes back on the line, as after a fall. */
@@ -785,7 +1059,9 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
             start_grid(players);
         return;
     }
-    if (S.phase == G64_POD_GRID && ++S.clock >= COUNTDOWN) {
+    if (S.phase == G64_POD_PICK)
+        pick_frame(buttons, stickX, players);
+    else if (S.phase == G64_POD_GRID && ++S.clock >= COUNTDOWN) {
         S.phase = G64_POD_RACE;
         S.clock = 0;
     }
@@ -811,8 +1087,7 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
             pod->kind = 1;
             pod->player = p;
             pod->color = p % PODS;
-            for (k = 0; k < G64PP_STATS; k++)
-                pod->stats[k] = 100;
+            set_racer(pod, player_racer(p));
             place_pod(pod, S.count);
             S.count++;
         }
@@ -825,6 +1100,10 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
             memset(&S.pod[S.count], 0, sizeof(Pod));
             p--;
         }
+    /* Each pod's model, also after the level's heap was set up again. */
+    for (p = 0; p < S.count; p++)
+        if (S.pod[p].kind)
+            need_model(S.pod[p].racer);
     race_frame(buttons, stickX, stickY, players);
 }
 
@@ -860,6 +1139,22 @@ s32 G64PodView(s32 player, f32 eye[3], f32 look[3]) {
     f32 fx, fz, sp, vx, vz;
     if (p == NULL || S.phase == G64_POD_WAIT)
         return 0;
+    if (S.phase == G64_POD_PICK) {
+        /* The select: the camera circles the pod. The angle's sine and cosine come from a short series, as the
+           roll's do. */
+        f32 a = (f32)(S.frame % 126) * PICK_SPIN - 3.1415927f, a2 = a * a, sa, ca, ox, oz;
+        sa = a * (1.0f - a2 / 6.0f * (1.0f - a2 / 20.0f * (1.0f - a2 / 42.0f * (1.0f - a2 / 72.0f))));
+        ca = 1.0f - a2 / 2.0f * (1.0f - a2 / 12.0f * (1.0f - a2 / 30.0f * (1.0f - a2 / 56.0f)));
+        ox = p->body.fx * ca - p->body.fz * sa;
+        oz = p->body.fz * ca + p->body.fx * sa;
+        look[0] = p->body.x + p->body.fx * 30.0f;
+        look[1] = p->body.y + 2.0f;
+        look[2] = p->body.z + p->body.fz * 30.0f;
+        eye[0] = look[0] + ox * 120.0f;
+        eye[1] = p->body.y + 40.0f;
+        eye[2] = look[2] + oz * 120.0f;
+        return 1;
+    }
     fx = p->body.fx, fz = p->body.fz;
     if (p->lookBack)
         fx = -fx, fz = -fz;
@@ -957,6 +1252,42 @@ static void box(const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], 
     gSPPopMatrix(glistp++, G_MTX_MODELVIEW);
 }
 
+/* A racer's cockpit (part 0) or engine (part 1) at c, with its axes along r, u and f, times the primitive color. */
+static void model(s32 racer, s32 part, const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], u32 rgb) {
+    const G64PodMesh *m = &g64PodMeshes[racer * 2 + part];
+    const Vtx *v = modelVtx[racer];
+    s32 base = g64PodBatches[g64PodMeshes[racer * 2].first].vert, k, t;
+    f32 sc = 1.0f / (f32)G64_POD_MODEL_SCALE;
+    Matrix mm;
+    Mtx *mtx;
+    if (v == NULL)
+        return;
+    for (k = 0; k < 3; k++) {
+        mm.m[0][k] = r[k] * sc;
+        mm.m[1][k] = u[k] * sc;
+        mm.m[2][k] = f[k] * sc;
+        mm.m[3][k] = c[k];
+    }
+    mm.m[0][3] = mm.m[1][3] = mm.m[2][3] = 0.0f;
+    mm.m[3][3] = 1.0f;
+    mtx = NextObjectMtx();
+    if (mtx == NULL)
+        return;
+    guMtxF2L(mm.m, mtx);
+    prim(rgb);
+    gSPMatrix(glistp++, OS_K0_TO_PHYSICAL(mtx), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
+    for (k = m->first; k < m->first + m->count; k++) {
+        const G64PodBatch *b = &g64PodBatches[k];
+        gSPVertex(glistp++, &v[b->vert - base], b->verts, 0);
+        for (t = b->tri; t + 1 < b->tri + b->tris; t += 2)
+            gSP2Triangles(glistp++, g64PodTris[t][0], g64PodTris[t][1], g64PodTris[t][2], 0, g64PodTris[t + 1][0],
+                          g64PodTris[t + 1][1], g64PodTris[t + 1][2], 0);
+        if (t < b->tri + b->tris)
+            gSP1Triangle(glistp++, g64PodTris[t][0], g64PodTris[t][1], g64PodTris[t][2], 0);
+    }
+    gSPPopMatrix(glistp++, G_MTX_MODELVIEW);
+}
+
 /* A beam from a to b: a thin box along the line. */
 static void beam(const f32 a[3], const f32 b[3], f32 w, u32 rgb) {
     f32 c[3], f[3], r[3], u[3], len, fl;
@@ -1047,7 +1378,7 @@ static void draw_pod(const Pod *p) {
     const G64PPBody *b = &p->body;
     f32 f[3], r[3], u[3], c[3], roll = b->roll, pitch = b->pitch * 0.15f, cr, sr;
     s32 e, k;
-    u32 shell = podColors[p->color][0], engine = podColors[p->color][1];
+    u32 cable = g64prRacers[p->racer].color;
     if (p->respawn > 0 && !p->wrecked && (p->respawn & 2))
         return;
     if (p->wrecked) {
@@ -1065,16 +1396,13 @@ static void draw_pod(const Pod *p) {
     r[0] = b->fz * cr, r[1] = sr, r[2] = -b->fx * cr;
     u[0] = -b->fz * sr, u[1] = cr, u[2] = b->fx * sr;
     c[0] = b->x, c[1] = b->y, c[2] = b->z;
-    /* The cockpit: a body, a seat's rim and a nose. */
-    box(c, r, u, f, 16.0f, 9.0f, 26.0f, shell);
-    c[0] = b->x + f[0] * 13.0f, c[1] = b->y + 2.0f, c[2] = b->z + f[2] * 13.0f;
-    box(c, r, u, f, 10.0f, 6.0f, 12.0f, engine);
-    /* The engines and their cables. */
+    /* The cockpit, then the engines in the color of their wear and their cables. */
+    model(p->racer, 0, c, r, u, f, 0xFFFFFF);
     for (e = 0; e < 2; e++) {
         f32 from[3];
         from[0] = b->x + f[0] * 12.0f, from[1] = b->y, from[2] = b->z + f[2] * 12.0f;
-        box(p->eng[e], r, u, f, 9.0f, 9.0f, 34.0f, wear_color(engine, b->wear[e], b->fire[e]));
-        beam(from, p->eng[e], 1.5f, 0x40C0FF);
+        model(p->racer, 1, p->eng[e], r, u, f, wear_color(0xFFFFFF, b->wear[e], b->fire[e]));
+        beam(from, p->eng[e], 1.5f, cable);
         engine_flame(p, e, r, u, f);
     }
     /* A short beam between the engines' noses. */
@@ -1084,7 +1412,7 @@ static void draw_pod(const Pod *p) {
             a[k] = p->eng[0][k] + f[k] * 14.0f;
             z[k] = p->eng[1][k] + f[k] * 14.0f;
         }
-        beam(a, z, 1.0f, 0x40C0FF);
+        beam(a, z, 1.0f, cable);
     }
 }
 
@@ -1122,6 +1450,76 @@ static void draw_deck(const f32 *d) {
     }
 }
 
+/* A boost strip: tiles flat on the ground, in two colors. */
+static void draw_strip(const G64PSStrip *st) {
+    f32 f[3], r[3], u[3], len, fl;
+    s32 k, i;
+    for (k = 0; k < 3; k++)
+        f[k] = st->b[k] - st->a[k];
+    len = g64pp_sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    fl = g64pp_sqrt(f[0] * f[0] + f[2] * f[2]);
+    if (len < 1.0f || fl < 0.5f)
+        return;
+    for (k = 0; k < 3; k++)
+        f[k] /= len;
+    fl = g64pp_sqrt(f[0] * f[0] + f[2] * f[2]);
+    r[0] = f[2] / fl, r[1] = 0.0f, r[2] = -f[0] / fl;
+    u[0] = f[1] * r[2] - f[2] * r[1];
+    u[1] = f[2] * r[0] - f[0] * r[2];
+    u[2] = f[0] * r[1] - f[1] * r[0];
+    if (u[1] < 0.0f)
+        u[0] = -u[0], u[1] = -u[1], u[2] = -u[2];
+    for (i = 0; i < STRIP_TILES; i++) {
+        f32 t = ((f32)i + 0.5f) / (f32)STRIP_TILES, c[3];
+        for (k = 0; k < 3; k++)
+            c[k] = st->a[k] + (st->b[k] - st->a[k]) * t + u[k] * 1.5f;
+        box(c, r, u, f, st->w * 2.0f, 2.0f, len / (f32)STRIP_TILES - 4.0f, (i & 1) ? STRIP_COLOR2 : STRIP_COLOR);
+    }
+}
+
+/* A hazard: a jet's nozzle and its flame, or a barrier on its rail. */
+static void draw_hazard(const G64PSHazard *h) {
+    f32 f[3], r[3], u[3], c[3];
+    s32 k;
+    f[0] = h->dx, f[1] = 0.0f, f[2] = h->dz;
+    r[0] = -h->dz, r[1] = 0.0f, r[2] = h->dx;
+    u[0] = 0.0f, u[1] = 1.0f, u[2] = 0.0f;
+    if (h->kind == G64PS_JET) {
+        s32 st = g64ps_jet_state(h, S.clock);
+        c[0] = h->x, c[1] = h->y + 4.0f, c[2] = h->z;
+        box(c, r, u, f, 24.0f, 8.0f, 24.0f, JET_COLOR);
+        if (st == 1) {
+            /* The flame: wide at the foot, thinner toward the top, its height flickering with the clock. */
+            f32 tall = G64PS_JET_HIGH * (0.85f + 0.15f * (f32)(S.clock % 3) / 2.0f);
+            c[1] = h->y + tall * 0.5f;
+            box(c, r, u, f, G64PS_JET_RADIUS * 1.6f, tall, G64PS_JET_RADIUS * 1.6f, FLAME_COLOR);
+            c[1] = h->y + tall * 0.35f;
+            box(c, r, u, f, G64PS_JET_RADIUS * 0.9f, tall * 0.7f, G64PS_JET_RADIUS * 0.9f, FLAME_CORE_COLOR);
+        } else if (st == 2 && S.clock % 4 < 2) {
+            c[1] = h->y + 14.0f;
+            box(c, r, u, f, 14.0f, 12.0f, 14.0f, FLAME_COLOR);
+        }
+    } else {
+        f32 v = g64ps_bar_at(h, S.clock), half = h->w * G64PS_BAR_SHARE, end;
+        /* The rail across the line, on two posts at its edges. */
+        for (end = -1.0f; end <= 1.0f; end += 2.0f) {
+            for (k = 0; k < 3; k++)
+                c[k] = (k == 0 ? h->x : k == 1 ? h->y : h->z) + r[k] * end * h->w;
+            c[1] += (G64PS_BAR_HIGH + 16.0f) * 0.5f;
+            box(c, r, u, f, 8.0f, G64PS_BAR_HIGH + 16.0f, 8.0f, RAIL_COLOR);
+        }
+        c[0] = h->x, c[1] = h->y + G64PS_BAR_HIGH + 12.0f, c[2] = h->z;
+        box(c, r, u, f, h->w * 2.0f, 6.0f, 6.0f, RAIL_COLOR);
+        /* The barrier: two halves in two colors. */
+        for (end = -1.0f; end <= 1.0f; end += 2.0f) {
+            c[0] = h->x + r[0] * (v + end * half * 0.5f);
+            c[1] = h->y + G64PS_BAR_HIGH * 0.5f;
+            c[2] = h->z + r[2] * (v + end * half * 0.5f);
+            box(c, r, u, f, half, G64PS_BAR_HIGH, G64PS_BAR_THICK * 2.0f, end < 0.0f ? BAR_COLOR : BAR_COLOR2);
+        }
+    }
+}
+
 void G64PodDraw(void) {
     s32 k;
     if (S.decks > 0 && S.level == gameInfo.level) {
@@ -1139,6 +1537,12 @@ void G64PodDraw(void) {
     if (shapeVtx == NULL)
         return;
     draw_mode();
+    if (S.level == gameInfo.level)
+        for (k = 0; k < S.strips; k++)
+            draw_strip(&S.strip[k]);
+    if (S.level == gameInfo.level)
+        for (k = 0; k < S.hazards; k++)
+            draw_hazard(&S.hazard[k]);
     for (k = 0; k < S.count; k++)
         if (S.pod[k].kind)
             draw_pod(&S.pod[k]);
@@ -1146,8 +1550,11 @@ void G64PodDraw(void) {
 }
 
 void G64PodFree(void) {
+    s32 k;
     /* The heap is freed with the level. */
     shapeVtx = NULL;
+    for (k = 0; k < G64PR_RACERS; k++)
+        modelVtx[k] = NULL;
 }
 
 /* ---- The sound's reading (src/client/podsound.h) */
@@ -1338,7 +1745,7 @@ static void hud_map(const Pod *me) {
             hud_color(0xFFFFFF, 255);
             hud_rect(x - r - 0.75f, y - r - 0.75f, x + r + 0.75f, y + r + 0.75f);
         }
-        hud_color(podColors[o->color][1], 255);
+        hud_color(g64prRacers[o->racer].color, 255);
         hud_rect(x - r, y - r, x + r, y + r);
     }
 }
@@ -1355,7 +1762,7 @@ static void hud_places(const Pod *me) {
                 continue;
             hud_color(0x101828, 170);
             hud_rect(262.0f, y, 310.0f, y + 8.0f);
-            hud_color(podColors[o->color][1], 255);
+            hud_color(g64prRacers[o->racer].color, 255);
             hud_rect(264.0f, y + 1.5f, 269.0f, y + 6.5f);
             place_text(s, place);
             hud_text(306.0f, y - 1.0f, o == me ? 0xFFE060 : 0xFFFFFF, 0, 0.45f, s, 2);
@@ -1395,6 +1802,39 @@ static void hud_race(const Pod *p) {
     }
 }
 
+/* The racer select: the racer's and the pod's names between two arrows, the seven stats as bars, the seconds left,
+   and READY once the player has picked. */
+static void hud_pick(const Pod *p) {
+    static const char *const labels[G64PP_STATS] = {"TOP SPEED", "ACCEL", "TURNING", "TRACTION",
+                                                    "AIR BRAKE", "COOLING", "REPAIR"};
+    const G64PRRacer *r = &g64prRacers[p->racer];
+    char s[8];
+    s32 k, q, at = 0, left = S.wantPick - S.clock / 20;
+    put_num(s, &at, left > 0 ? left : 0, 1);
+    hud_text(306.0f, 14.0f, 0xFFFFFF, 0, 0.7f, s, 2);
+    hud_text(160.0f, 16.0f, 0xFFE060, 0, 1.0f, r->name, 1);
+    hud_text(160.0f, 42.0f, 0xFFFFFF, 1, 0.5f, r->pod, 1);
+    if (!p->ready) {
+        /* The arrows: a triangle of rows at each side. */
+        hud_color(0xFFE060, 240);
+        for (q = 0; q < 8; q++) {
+            hud_rect(40.0f + (f32)q, 24.0f - (f32)q, 41.0f + (f32)q, 25.0f + (f32)q);
+            hud_rect(279.0f - (f32)q, 24.0f - (f32)q, 280.0f - (f32)q, 25.0f + (f32)q);
+        }
+    } else {
+        hud_text(160.0f, 96.0f, 0x60FF80, 1, 1.0f, "READY", 1);
+    }
+    hud_color(0x101828, 150);
+    hud_rect(10.0f, 144.0f, 186.0f, 228.0f);
+    for (k = 0; k < G64PP_STATS; k++) {
+        s32 v = r->stats[k];
+        f32 y = 148.0f + (f32)k * 11.0f;
+        hud_text(16.0f, y - 1.0f, 0xFFFFFF, 1, 0.42f, labels[k], 0);
+        hud_bar(100.0f, y + 1.0f, 80.0f, 5.0f, (f32)v / (f32)G64PP_STAT_MAX,
+                v >= 130 ? 0x60E070 : v <= 70 ? 0xF09030 : 0xE8E8E8);
+    }
+}
+
 s32 G64PodHud(void) {
     Pod *p;
     G64PPParams par;
@@ -1408,6 +1848,12 @@ s32 G64PodHud(void) {
     gDPSetCycleType(glistp++, G_CYC_1CYCLE);
     gDPSetRenderMode(glistp++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
     gDPSetCombineMode(glistp++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    if (S.phase == G64_POD_PICK) {
+        if (p != NULL)
+            hud_pick(p);
+        G64ArenaHudDrawn();
+        return 1;
+    }
     /* Top right: the race's time. */
     {
         s32 t = S.phase == G64_POD_RACE || S.phase == G64_POD_DONE ? S.clock : 0;
@@ -1478,6 +1924,37 @@ s32 G64PodRace(s32 pod, s32 *player, s32 *lap, s32 *place, s32 *finished) {
     return p->kind;
 }
 
+/* For tests: the name of the level's loaded object number k, counted over the five object banks, and its bank. 0
+   past the last. */
+s32 G64PodTestModel(s32 k, char name[9], s32 *bank) {
+    s32 x, y, i;
+    for (x = 0; x < 5; x++) {
+        if (!objectBanks[x].data)
+            continue;
+        for (y = 0; y < objectBanks[x].count; y++, k--) {
+            ObjectInstance *inst = (ObjectInstance *)objectBanks[x].entries[y].inst;
+            if (k > 0)
+                continue;
+            name[0] = 0;
+            if (inst != NULL && inst->obj != NULL)
+                for (i = 0; i < 8; i++)
+                    name[i] = inst->obj->name[i], name[i + 1] = 0;
+            *bank = x;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* For tests: the racer of a player's pod (100 and up for a bot), and its first stat; -1 for none. */
+s32 G64PodTestRacer(s32 player, s32 *top) {
+    Pod *p = G64PodRunning() ? pod_of(player) : NULL;
+    if (p == NULL)
+        return -1;
+    *top = p->stats[G64PP_TOP];
+    return p->racer;
+}
+
 f32 G64PodTestDistance(s32 player) {
     Pod *p = pod_of(player);
     return p ? p->dist : 0.0f;
@@ -1502,6 +1979,20 @@ s32 G64PodTestCount(s32 which) {
         return (s32)S.hottest;
     if (which == 8)
         return S.botRespawns;
+    if (which == 9)
+        return S.strips;
+    if (which == 10)
+        return S.stripPushes;
+    if (which == 11)
+        return S.hazards;
+    if (which == 12)
+        return S.scorches;
+    if (which == 13)
+        return S.knocks;
+    if (which == 14)
+        return S.cuts;
+    if (which == 15)
+        return S.cutsTaken;
     return 0;
 }
 

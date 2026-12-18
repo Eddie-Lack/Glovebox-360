@@ -60,6 +60,11 @@ enum { G64PP_TOP, G64PP_ACCEL, G64PP_TURN, G64PP_TRACTION, G64PP_BRAKE, G64PP_CO
 #define G64PP_BOOST_GROW 0.15f
 #define G64PP_BOOST_GROW_FRAMES 60
 #define G64PP_BOOST_HEAT 1.4f
+/* Boost strips on the track. */
+#define G64PP_STRIP_TOP 1.35f /* a strip pushes the pod up to this share of top speed */
+#define G64PP_STRIP_PUSH 4.0f /* units a frame each frame, at most */
+#define G64PP_STRIP_MIN 0.25f /* a pod slower than this share of top speed is not pushed */
+#define G64PP_JET_HEAT 6.0f   /* heat for each frame in a fire jet's flame, on each engine */
 /* Heat, fire and wear. */
 #define G64PP_HEAT_WARN 85.0f
 #define G64PP_HEAT_MAX 100.0f
@@ -537,6 +542,36 @@ static int32_t g64pp_pair(G64PPBody *a, G64PPBody *b) {
 /* 1 when an engine is worn out: the pod explodes. */
 static int32_t g64pp_wrecked(const G64PPBody *b) {
     return b->wear[0] >= G64PP_WEAR_MAX || b->wear[1] >= G64PP_WEAR_MAX;
+}
+
+/* A boost strip under a grounded pod: forward speed up to G64PP_STRIP_TOP of the stat's top speed, with no heat.
+   Returns 1 when it pushed. Speed past top falls off after (G64PP_OVER). A pod that stands or creeps is not pushed. */
+static int32_t g64pp_strip(const G64PPParams *p, G64PPBody *b) {
+    float f = g64pp_forward(b), add = p->top * G64PP_STRIP_TOP - f;
+    if (b->air > 0 || f < p->top * G64PP_STRIP_MIN || add <= 0.0f)
+        return 0;
+    if (add > G64PP_STRIP_PUSH)
+        add = G64PP_STRIP_PUSH;
+    b->vx += b->fx * add;
+    b->vz += b->fz * add;
+    return 1;
+}
+
+/* A frame in a fire jet's flame: both engines heat up. At the most heat an engine catches fire. */
+static void g64pp_scorch(G64PPBody *b) {
+    int32_t e;
+    for (e = 0; e < 2; e++) {
+        b->heat[e] = g64pp_clamp(b->heat[e] + G64PP_JET_HEAT, 0.0f, G64PP_HEAT_MAX);
+        if (b->heat[e] >= G64PP_HEAT_MAX && !b->fire[e])
+            b->fire[e] = 1;
+    }
+}
+
+/* A moving block that the pod is depth into, with the way out (nx, nz): the pod moves out and hits it as a wall. */
+static void g64pp_block(G64PPBody *b, float nx, float nz, float depth) {
+    b->x += nx * depth;
+    b->z += nz * depth;
+    g64pp_wall(b, nx, nz);
 }
 
 #endif

@@ -10,6 +10,7 @@
  *   2. Sixteen players race the same way, each with its own pattern: the frame's limits with 16 pods, no room for bots.
  *   3. The mode off: another pack's script (Flood) in Atlantis 1. The mode's part of the hash stays 0.
  *   4. Every track of the pack: one player and three bots at WIZARD race one lap, and a bot finishes.
+ *   5. The same, each track the other way (the option REVERSE).
  * In runs 1 and 2 no machine is told of a desync, every hash check of the host matches, and frames were run again.
  * Machine 0 draws views as the window program does, with the chase camera of each player's pod. Each view leaves
  * port_hash_ram as it found it.
@@ -18,7 +19,7 @@
  *
  * podrace ROM line LEVEL SX SY SZ lap|end|sky prints a racing line for LEVEL at the scale SX/SY/SZ (hundredths) as a
  * line of Lua (podline.h). A lap line goes from the glove's start through the restart gates and back; an end line
- * goes from the start through the gates to the exit. A sky line is an oval of decks over the level. make podlines runs it for each track. */
+ * goes from the start through the gates to the exit. A sky line is a closed shape of decks over the level. make podlines runs it for each track. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +42,8 @@ void G64SetPodDecks(const float *d, int count);
 int G64PodTestCount(int which);
 int G64ArenaHudViews(void);
 float G64PodTestDistance(int player);
+int G64PodTestRacer(int player, int *top);
+int G64PodTestModel(int k, char name[9], int *bank);
 int G64ForgeParked(int player);
 int G64ScaleGet(int axis);
 float G64PodProbe(float x, float z, float top, int *water);
@@ -49,7 +52,7 @@ int G64PodMarks(float *start, float *gates, int max, float *exitAt, int *exit);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 
 enum { TRAINING = 9, ATLANTIS1 = 10 };
-enum { PHASE_OFF, PHASE_WAIT, PHASE_GRID, PHASE_RACE };
+enum { PHASE_OFF, PHASE_WAIT, PHASE_GRID, PHASE_RACE, PHASE_DONE, PHASE_PICK };
 
 #define MAXP 16
 #define LATENCY 2
@@ -129,12 +132,57 @@ static void check(int ok, const char *what) {
     failed |= !ok;
 }
 
+/* 1 while the players stand still: the track rounds test the bots. */
+static int stillPlayers;
+/* The racer select: 1 while machine 0's race is in it, and the frame it began. In the select every player presses A,
+   but in the select's round, where each player steps to a racer of its own first. */
+static int pickNow, pickRound;
+static uint32_t pickStart;
+
+static rb_input pick_controller(int p, uint32_t f) {
+    rb_input in;
+    uint32_t t = f - pickStart;
+    memset(&in, 0, sizeof in);
+    in.present = 1;
+    if (!pickRound) {
+        in.buttons = 0x8000;
+        return in;
+    }
+    /* Player 0 steps right twice, player 1 left once; both then pick. Player 2 picks, takes it back, steps right
+       and waits for the time to run out. */
+    if (p == 0) {
+        if ((t >= 4 && t < 6) || (t >= 10 && t < 12))
+            in.x = 70;
+        if (t >= 20)
+            in.buttons = 0x8000;
+    } else if (p == 1) {
+        if (t >= 4 && t < 6)
+            in.x = -70;
+        if (t >= 20)
+            in.buttons = 0x8000;
+    } else {
+        if (t >= 4 && t < 6)
+            in.buttons = 0x8000;
+        if (t >= 10 && t < 12)
+            in.buttons = 0x4000;
+        if (t >= 16 && t < 18)
+            in.x = 70;
+    }
+    return in;
+}
+
 /* Each player's driving. Every player holds the throttle. Player 0 weaves, rolls, slides and tries to boost: nose
    down, with a let-go of A and a press again every half second. The others turn in long arcs, each with its own period and side. */
 static rb_input controller(int p, uint32_t f) {
     rb_input in;
     memset(&in, 0, sizeof in);
     in.present = 1;
+    if (pickNow)
+        return pick_controller(p, f);
+    if (pickRound)
+        return in;
+    if (stillPlayers)
+        return in;
     in.buttons = 0x8000; /* A: throttle */
     if (p == 0) {
         uint32_t k = f % 240;
@@ -199,6 +247,9 @@ static void run(int frames) {
             viewsKept += checked && port_hash_ram() == before;
         }
         in_game(0);
+        if (!pickNow && G64PodPhase() == PHASE_PICK)
+            pickStart = g64_iclient_frame(player[0]);
+        pickNow = G64PodPhase() == PHASE_PICK;
         /* POD_TRACE=1 prints machine 0's pods every 10 frames. */
         if (getenv("POD_TRACE") && now % 10 == 0 && G64PodPhase() == PHASE_RACE) {
             float x, y, z, fx, fz, sp;
@@ -290,7 +341,9 @@ static void clean(const char *what) {
         }
     snprintf(text, sizeof text, "%s: %u desyncs, %u hash checks, %u mismatches, frames run again", what, desyncs,
              g64_ihost_hash_matches(host), g64_ihost_hash_mismatches(host));
-    check(desyncs == 0 && g64_ihost_hash_matches(host) > 20 && g64_ihost_hash_mismatches(host) == 0 && again > 0,
+    /* A player who stands still is always predicted right: the track rounds need no frames run again. */
+    check(desyncs == 0 && g64_ihost_hash_matches(host) > 20 && g64_ihost_hash_mismatches(host) == 0 &&
+              (again > 0 || stillPlayers),
           text);
     snprintf(text, sizeof text, "%s: port_hash_ram is as before the view after %d of the %d views checked", what,
              viewsKept, viewsChecked);
@@ -397,6 +450,56 @@ static void race(Engine *e, const void *boot, int n, int frames, const char *nam
     stop(e, rom, romSize);
 }
 
+/* The racer select with three players and 7 bots: each player's steps and pick, a pick taken back, the time that
+   runs out, and the bots' racers. */
+static void pick(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[240];
+    int wait, picked = 0, racer[3], top[3], bots = 0, distinct = 1, k, j, seen[24];
+    if (!start(e, boot, 3, "packs-extra/glod/script.lua")) {
+        check(0, "the session starts");
+        return;
+    }
+    pickRound = 1;
+    for (wait = 0; wait < 1200 && !(in_game(0) && G64PodPhase() == PHASE_PICK); wait++)
+        run(1);
+    check(in_game(0) && G64PodPhase() == PHASE_PICK, "the select: it begins once the gloves are parked");
+    for (; wait < 2400 && in_game(0) && G64PodPhase() == PHASE_PICK; wait++, picked++)
+        run(1);
+    snprintf(text, sizeof text, "the select: player 2 took its pick back, and the select ran out after %d frames",
+             picked);
+    check(picked >= 590 && picked <= 620, text);
+    in_game(0);
+    for (k = 0; k < 3; k++)
+        racer[k] = G64PodTestRacer(k, &top[k]);
+    snprintf(text, sizeof text, "the select: the players drive racers %d, %d and %d, with top speed %d, %d and %d",
+             racer[0], racer[1], racer[2], top[0], top[1], top[2]);
+    check(racer[0] == 2 && racer[1] == 0 && racer[2] == 3 && top[0] == 100 && top[1] == 105 && top[2] == 105, text);
+    memset(seen, 0, sizeof seen);
+    for (k = 0; k < 3; k++)
+        if (racer[k] >= 0 && racer[k] < 24)
+            seen[racer[k]]++;
+    for (k = 100; k < 116; k++) {
+        int r = G64PodTestRacer(k, &j);
+        if (r < 0)
+            continue;
+        bots++;
+        if (r >= 16 || seen[r]++)
+            distinct = 0;
+    }
+    snprintf(text, sizeof text, "the select: %d bots, each with an open racer no other pod has", bots);
+    check(bots == 7 && distinct, text);
+    pickRound = 0;
+    for (wait = 0; wait < 200 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
+        run(1);
+    check(in_game(0) && G64PodPhase() == PHASE_RACE, "the select: the countdown, then the race");
+    run(200);
+    hashed("the select", TRAINING, 1);
+    clean("the select");
+    stop(e, rom, romSize);
+}
+
 static void mode_off(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -414,11 +517,11 @@ static void mode_off(Engine *e, const void *boot) {
 }
 
 /* Every track of the pack: one player and three bots at WIZARD, one lap. A bot finishes the track. */
-static void tracks(Engine *e, const void *boot, int only) {
+static void tracks(Engine *e, const void *boot, int only, int reverse) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
     char text[240], row[256];
-    int levels[64], n = 0, i;
+    int levels[64], n = 0, i, strips = 0, pushes = 0, bare = 0, hazards = 0, scorches = 0, knocks = 0, cuts = 0, taken = 0;
     FILE *f = fopen("packs-extra/glod/script.lua", "r");
     if (!f) {
         check(0, "the pack's script is read");
@@ -432,6 +535,7 @@ static void tracks(Engine *e, const void *boot, int only) {
     fclose(f);
     snprintf(text, sizeof text, "the pack has %d tracks", n);
     check(n >= 30, text);
+    stillPlayers = 1;
     for (i = 0; i < n; i++) {
         int wait, frames, k, done = 0, who, lap, place, fin, finished = 0;
         if (only >= 0 && levels[i] != only)
@@ -444,6 +548,7 @@ static void tracks(Engine *e, const void *boot, int only) {
         g64_ihost_set_option(host, 0, 1);
         g64_ihost_set_option(host, 1, 3);
         g64_ihost_set_option(host, 2, 4);
+        g64_ihost_set_option(host, 3, reverse);
         for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
             run(1);
         for (frames = 0; frames < TRACK_FRAMES && !done && in_game(0) && G64PodPhase() == PHASE_RACE; frames++) {
@@ -468,12 +573,35 @@ static void tracks(Engine *e, const void *boot, int only) {
         for (k = 0; k < 16; k++)
             if (G64PodRace(k, &who, &lap, &place, &fin) == 2 && fin)
                 finished++;
-        snprintf(text, sizeof text, "track %d: %d of 3 bots finished after %d frames, %d respawns, %d of bots",
-                 levels[i], finished, frames, G64PodTestCount(1), G64PodTestCount(8));
+        snprintf(text, sizeof text,
+                 "track %d%s: %d of 3 bots finished after %d frames, %d respawns, %d of bots, %d boost strips, %d "
+                 "pushes, %d hazards, %d frames in a flame, %d barrier hits, %d shortcuts, %d taken",
+                 levels[i], reverse ? " reversed" : "", finished, frames, G64PodTestCount(1), G64PodTestCount(8),
+                 G64PodTestCount(9), G64PodTestCount(10), G64PodTestCount(11), G64PodTestCount(12),
+                 G64PodTestCount(13), G64PodTestCount(14), G64PodTestCount(15));
         check(finished > 0, text);
+        strips += G64PodTestCount(9);
+        pushes += G64PodTestCount(10);
+        bare += G64PodTestCount(9) == 0;
+        hazards += G64PodTestCount(11);
+        scorches += G64PodTestCount(12);
+        knocks += G64PodTestCount(13);
+        cuts += G64PodTestCount(14);
+        taken += G64PodTestCount(15);
         clean(text);
         stop(e, rom, romSize);
     }
+    if (only < 0) {
+        snprintf(text, sizeof text, "%d boost strips on the tracks, %d tracks without one, %d pushes", strips, bare,
+                 pushes);
+        check(strips > n && bare < n / 4 && pushes > n, text);
+        snprintf(text, sizeof text, "%d hazards on the tracks, %d frames in a flame, %d barrier hits", hazards,
+                 scorches, knocks);
+        check(hazards > n && scorches > 0 && knocks > 0, text);
+        snprintf(text, sizeof text, "%d shortcuts on the tracks, %d taken", cuts, taken);
+        check(cuts > n / 2 && taken > cuts / 2, text);
+    }
+    stillPlayers = 0;
     startLevel = TRAINING;
 }
 
@@ -494,9 +622,21 @@ static void tool_decks(void *ctx, const float *d, int count) {
     G64SetPodDecks(d, count);
 }
 
+/* Each level's sky shape, for a level whose track is in the sky: the eight that have one each get their own. */
+static int sky_shape(int level) {
+    static const int levels[] = {19, 22, 24, 25, 33, 34, 37, 39};
+    static const int shapes[] = {PL_SKY_TREFOIL, PL_SKY_EIGHT, PL_SKY_PEANUT, PL_SKY_SQUARE,
+                                 PL_SKY_HILL,    PL_SKY_EGG,   PL_SKY_CUSHION, PL_SKY_OVAL};
+    int k;
+    for (k = 0; k < 8; k++)
+        if (levels[k] == level)
+            return shapes[k];
+    return level % PL_SKY_SHAPES;
+}
+
 static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int sz, int loop, int sky) {
-    static float out[256][4], decks[PL_DECKS][7];
-    int nDecks = 0;
+    static float out[256][4], decks[PL_DECKS][7], cuts[PL_CUTS * 3];
+    int nDecks = 0, nCuts = 0;
     char file[64];
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -564,12 +704,12 @@ static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int
     w.wall = tool_wall;
     w.decks = tool_decks;
     w.ctx = NULL;
-    /* A sky track: an oval of decks over the level, from the glove's start. */
+    /* A sky track: a shape of decks over the level, from the glove's start. */
     points = 0;
     if (sky) {
         float center[3];
         center[0] = start0[0], center[1] = start0[1] + 200.0f, center[2] = start0[2];
-        points = pl_sky(&w, center, 3000.0f, 800.0f, 120.0f, out, 256, decks, &nDecks);
+        points = pl_sky(&w, center, sky_shape(level), 3000.0f, 800.0f, 120.0f, out, 256, decks, &nDecks);
         if (!points)
             snprintf(err, sizeof err, "no height without walls for a sky track");
         loop = 1;
@@ -585,6 +725,9 @@ static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int
         points = pl_make(&w, start0, ways, nWays, loop, 0, 40.0f, 6000.0f, 120.0f, out, 256, decks, &nDecks, err,
                          sizeof err);
     }
+    /* The shortcuts, while the level is in the game. */
+    if (points)
+        nCuts = pl_cuts(&w, out, points, loop, decks, &nDecks, cuts);
     stop(e, rom, romSize);
     startLevel = TRAINING;
     if (!points) {
@@ -599,8 +742,12 @@ static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int
     for (i = 0; i < nDecks; i++)
         printf("%s%.0f, %.0f, %.0f, %.0f, %.0f, %.0f, %.0f", i ? ", " : "", decks[i][0], decks[i][1], decks[i][2],
                decks[i][3], decks[i][4], decks[i][5], decks[i][6]);
+    printf("}, cuts = {");
+    for (i = 0; i < nCuts; i++)
+        printf("%s%.0f, %.0f, %.0f", i ? ", " : "", cuts[i * 3], cuts[i * 3 + 1], cuts[i * 3 + 2]);
     printf("}}\n");
-    fprintf(stderr, "level %d: %d points, %d decks, %d gates, exit %d\n", level, points, nDecks, nGates, exit);
+    fprintf(stderr, "level %d: %d points, %d decks, %d shortcuts, %d gates, exit %d\n", level, points, nDecks, nCuts,
+            nGates, exit);
     return 0;
 }
 
@@ -630,6 +777,19 @@ int main(int argc, char **argv) {
     }
     engine_save(e, boot);
     viewEngine = e;
+    /* podrace ROM models LEVEL: the names of the objects the level loads, for the pilots' choice. */
+    if (argc > 3 && strcmp(argv[2], "models") == 0) {
+        char name[9];
+        int k, bank;
+        startLevel = atoi(argv[3]);
+        if (start(e, boot, 1, "packs/flood/script.lua")) {
+            run(60);
+            in_game(0);
+            for (k = 0; G64PodTestModel(k, name, &bank); k++)
+                printf("%d %d %s\n", startLevel, bank, name);
+        }
+        return 0;
+    }
     if (argc > 7 && strcmp(argv[2], "line") == 0) {
         int r = make_line(e, boot, atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), atoi(argv[6]),
                           strcmp(argv[7], "lap") == 0, strcmp(argv[7], "sky") == 0);
@@ -644,8 +804,12 @@ int main(int argc, char **argv) {
         race(e, boot, 16, 400, "sixteen players");
     if (!which || which == 3)
         mode_off(e, boot);
+    if (!which || which == 6)
+        pick(e, boot);
     if (!which || which == 4)
-        tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1);
+        tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);
+    if (!which || which == 5)
+        tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 1);
     free(boot);
     free(viewState);
     engine_free(e);

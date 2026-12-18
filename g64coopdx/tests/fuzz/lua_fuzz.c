@@ -465,6 +465,39 @@ void port_dma(void *dst, unsigned int devAddr, unsigned int size) {
     memset(dst, 0, size);
 }
 
+/* Glod's calls (weemitt's g64pod.c): the stand-ins read what the sandbox passes, and the phase follows game.pod. */
+static int podOn;
+static float podSum;
+void G64SetPod(int on, int laps) {
+    podOn = on;
+    (void)laps;
+}
+void G64SetPodBots(int bots, int skill) {
+    (void)bots;
+    (void)skill;
+}
+static void pod_read(const float *v, int count) {
+    int k;
+    for (k = 0; k < count; k++)
+        podSum += v[k];
+}
+void G64SetPodLine(const float *pts, int count, int loop) {
+    pod_read(pts, count * 4);
+    (void)loop;
+}
+void G64SetPodDecks(const float *d, int count) {
+    pod_read(d, count * 7);
+}
+void G64SetPodCuts(const float *v, int count) {
+    pod_read(v, count * 3);
+}
+void G64SetPodPick(int seconds, unsigned int open) {
+    podSum += (float)seconds + (float)open;
+}
+int G64PodPhase(void) {
+    return podOn ? 3 : 0;
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     place[0] = place[1] = place[2] = 0;
     frames = 0;

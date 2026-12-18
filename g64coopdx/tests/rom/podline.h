@@ -28,6 +28,14 @@
 #define PL_SKY_WIDTH 160.0f /* a sky track's half width */
 #define PL_WALL_CHECKS 4000 /* pairs checked for walls, best first */
 #define PL_DECK_APART 160.0f /* a pair with both ends this near a placed deck's is not placed again */
+#define PL_CUTS 2            /* shortcuts on a line */
+#define PL_CUT_WIDTH 50.0f   /* a shortcut's half width: narrow */
+#define PL_CUT_MIN 10        /* a shortcut skips at least this many points */
+#define PL_CUT_SHORT 250.0f  /* and is at least this long */
+#define PL_CUT_LONG 2500.0f  /* and at most this long */
+#define PL_CUT_SAVE 0.55f    /* and at most this share of the way it skips */
+#define PL_CUT_CHECKS 400    /* pairs checked, the most saving first */
+#define PL_CUT_MOST 0.2f     /* a shortcut saves at most this share of the whole line */
 
 typedef struct {
     float (*ground)(void *ctx, float x, float z, float top, int *water);
@@ -238,24 +246,78 @@ static int pl_snap(const PLGrid *g, float x, float z) {
     return best;
 }
 
-/* A sky track: an oval of decks over the level, round center, with straights of length long along x and ends of
-   radius r. It rises from the center's height in steps of 100 units until no wall stands on its way, up to 3000
-   units. out gets the line (about spacing apart), decks the decks. Returns the points, or 0. */
-static int pl_sky(const PLWorld *w, const float center[3], float longSide, float r, float spacing, float out[][4],
-                  int max, float decks[][7], int *nDecks) {
-    enum { ENDS = 6 };
-    float ring[2 * ENDS + 2][2], y = center[1];
-    int corners = 0, i, k, tries, points = 0;
-    /* The oval's corners, round in order: the far straight, the right end, the near straight, the left end. */
-    for (i = 0; i <= ENDS; i++) {
-        float a = -1.5707963f + 3.1415927f * (float)i / ENDS;
-        ring[corners][0] = center[0] + longSide * 0.5f + r * cosf(a), ring[corners][1] = center[2] + r * sinf(a);
-        corners++;
+/* The sky tracks' shapes. */
+enum { PL_SKY_OVAL, PL_SKY_TREFOIL, PL_SKY_EIGHT, PL_SKY_PEANUT, PL_SKY_SQUARE, PL_SKY_HILL, PL_SKY_EGG,
+       PL_SKY_CUSHION, PL_SKY_SHAPES };
+#define PL_SKY_CORNERS 24 /* the corners of a shape other than the oval */
+
+/* Corner i of n of a shape round (0, 0): x, z and a rise over the track's lowest point. Each shape runs the same way
+   round: x from cos, z from sin. Its turns are no tighter than about 600 units. */
+static void pl_sky_corner(int shape, int i, int n, float out[3]) {
+    float t = 6.2831853f * (float)i / (float)n, c = cosf(t), s = sinf(t), r;
+    out[2] = 0.0f;
+    switch (shape) {
+    case PL_SKY_TREFOIL: /* a round triangle */
+        r = 1500.0f * (1.0f + 0.12f * cosf(3.0f * t));
+        out[0] = r * c, out[1] = r * s;
+        break;
+    case PL_SKY_EIGHT: /* a figure eight: the second pass of the middle runs under the first */
+        out[0] = 2300.0f * s, out[1] = 1500.0f * s * c;
+        out[2] = 160.0f * (1.0f + c);
+        break;
+    case PL_SKY_PEANUT: /* two round ends with a waist */
+        r = 1300.0f * (1.0f + 0.25f * cosf(2.0f * t));
+        out[0] = r * c * 1.3f, out[1] = r * s;
+        break;
+    case PL_SKY_SQUARE: { /* a square with round corners */
+        float ac = c < 0.0f ? -c : c, as = s < 0.0f ? -s : s;
+        out[0] = 1400.0f * (c < 0.0f ? -1.0f : 1.0f) * sqrtf(ac);
+        out[1] = 1400.0f * (s < 0.0f ? -1.0f : 1.0f) * sqrtf(as);
+        break;
     }
-    for (i = 0; i <= ENDS; i++) {
-        float a = 1.5707963f + 3.1415927f * (float)i / ENDS;
-        ring[corners][0] = center[0] - longSide * 0.5f + r * cosf(a), ring[corners][1] = center[2] + r * sinf(a);
-        corners++;
+    case PL_SKY_HILL: /* an oval that climbs on one side and falls on the other */
+        out[0] = 2000.0f * c, out[1] = 1000.0f * s;
+        out[2] = 200.0f * (1.0f + s);
+        break;
+    case PL_SKY_EGG: /* one end wide, the other narrow */
+        r = 1400.0f * (1.0f + 0.2f * c);
+        out[0] = r * c * 1.2f, out[1] = r * s;
+        break;
+    case PL_SKY_CUSHION: /* four round corners with the sides bent in */
+        r = 1500.0f * (1.0f + 0.1f * cosf(4.0f * t));
+        out[0] = r * c * 1.3f, out[1] = r * s;
+        break;
+    default:
+        out[0] = 1700.0f * c, out[1] = 900.0f * s;
+        break;
+    }
+}
+
+/* A sky track: a closed shape of decks over the level round center, raised in steps of 100 until no wall touches
+   it. The oval has straights of longSide and ends of radius r; the other shapes are pl_sky_corner's. */
+static int pl_sky(const PLWorld *w, const float center[3], int shape, float longSide, float r, float spacing,
+                  float out[][4], int max, float decks[][7], int *nDecks) {
+    enum { ENDS = 6 };
+    float ring[PL_DECKS][3], y = center[1];
+    int corners = 0, i, tries, points = 0;
+    if (shape <= PL_SKY_OVAL || shape >= PL_SKY_SHAPES) {
+        /* The oval's corners, round in order: the far straight, the right end, the near straight, the left end. */
+        for (i = 0; i <= ENDS; i++) {
+            float a = -1.5707963f + 3.1415927f * (float)i / ENDS;
+            ring[corners][0] = center[0] + longSide * 0.5f + r * cosf(a), ring[corners][1] = center[2] + r * sinf(a);
+            ring[corners++][2] = 0.0f;
+        }
+        for (i = 0; i <= ENDS; i++) {
+            float a = 1.5707963f + 3.1415927f * (float)i / ENDS;
+            ring[corners][0] = center[0] - longSide * 0.5f + r * cosf(a), ring[corners][1] = center[2] + r * sinf(a);
+            ring[corners++][2] = 0.0f;
+        }
+    } else {
+        for (i = 0; i < PL_SKY_CORNERS; i++) {
+            pl_sky_corner(shape, i, PL_SKY_CORNERS, ring[corners]);
+            ring[corners][0] += center[0], ring[corners][1] += center[2];
+            corners++;
+        }
     }
     for (tries = 0; tries <= 30; tries++, y += 100.0f) {
         int clear = 1;
@@ -265,10 +327,10 @@ static int pl_sky(const PLWorld *w, const float center[3], float longSide, float
             for (side = -1.0f; side <= 1.0f && clear; side += 1.0f) {
                 float dx = b[0] - a[0], dz = b[1] - a[1], len = sqrtf(dx * dx + dz * dz);
                 float ox = -dz / len * PL_SKY_WIDTH * side, oz = dx / len * PL_SKY_WIDTH * side;
-                p[0] = a[0] + ox, p[1] = y + PL_HOVER, p[2] = a[1] + oz;
-                q[0] = b[0] + ox, q[1] = y + PL_HOVER, q[2] = b[1] + oz;
+                p[0] = a[0] + ox, p[1] = y + a[2] + PL_HOVER, p[2] = a[1] + oz;
+                q[0] = b[0] + ox, q[1] = y + b[2] + PL_HOVER, q[2] = b[1] + oz;
                 clear &= !w->wall(w->ctx, p, q);
-                p[1] = q[1] = y + 4.0f;
+                p[1] = y + a[2] + 4.0f, q[1] = y + b[2] + 4.0f;
                 clear &= !w->wall(w->ctx, p, q);
             }
         }
@@ -280,18 +342,19 @@ static int pl_sky(const PLWorld *w, const float center[3], float longSide, float
     *nDecks = 0;
     for (i = 0; i < corners; i++) {
         const float *a = ring[i], *b = ring[(i + 1) % corners];
-        float dx = b[0] - a[0], dz = b[1] - a[1], len = sqrtf(dx * dx + dz * dz), ex = dx / len * 60.0f,
-              ez = dz / len * 60.0f, t;
+        float dx = b[0] - a[0], dz = b[1] - a[1], dy = b[2] - a[2], len = sqrtf(dx * dx + dz * dz),
+              ex = dx / len * 60.0f, ez = dz / len * 60.0f, ey = dy / len * 60.0f, t;
         float *d = decks[(*nDecks)++];
         /* Each deck reaches past its corners: the joins have no gap. */
-        d[0] = a[0] - ex, d[1] = y, d[2] = a[1] - ez, d[3] = b[0] + ex, d[4] = y, d[5] = b[1] + ez, d[6] = PL_SKY_WIDTH;
+        d[0] = a[0] - ex, d[1] = y + a[2] - ey, d[2] = a[1] - ez;
+        d[3] = b[0] + ex, d[4] = y + b[2] + ey, d[5] = b[1] + ez, d[6] = PL_SKY_WIDTH;
         for (t = 0.0f; t < len && points < max; t += spacing) {
-            out[points][0] = a[0] + dx * t / len, out[points][1] = y, out[points][2] = a[1] + dz * t / len;
+            out[points][0] = a[0] + dx * t / len, out[points][1] = y + a[2] + dy * t / len;
+            out[points][2] = a[1] + dz * t / len;
             out[points][3] = PL_SKY_WIDTH - 40.0f;
             points++;
         }
     }
-    (void)k;
     return points;
 }
 
@@ -735,6 +798,101 @@ done:
     free(path);
     free(keep);
     return ok ? points : 0;
+}
+
+/* A shortcut's way: clear of walls at a pod's side and at a step's height, and with no floor over its deck. */
+static int pl_cut_clear(const PLWorld *w, const float a[3], const float b[3]) {
+    float dx = b[0] - a[0], dz = b[2] - a[2], len = sqrtf(dx * dx + dz * dz), side, t;
+    int water;
+    if (len < 1.0f)
+        return 0;
+    for (side = -1.0f; side <= 1.0f; side += 1.0f) {
+        float ox = -dz / len * PL_CUT_WIDTH * side, oz = dx / len * PL_CUT_WIDTH * side, p[3], q[3];
+        p[0] = a[0] + ox, p[2] = a[2] + oz, q[0] = b[0] + ox, q[2] = b[2] + oz;
+        p[1] = a[1] + PL_HOVER, q[1] = b[1] + PL_HOVER;
+        if (w->wall(w->ctx, p, q))
+            return 0;
+        p[1] = a[1] + 4.0f, q[1] = b[1] + 4.0f;
+        if (w->wall(w->ctx, p, q))
+            return 0;
+    }
+    for (t = 20.0f; t < len; t += 40.0f) {
+        float x = a[0] + dx * t / len, z = a[2] + dz * t / len, y = a[1] + (b[1] - a[1]) * t / len;
+        if (w->ground(w->ctx, x, z, y + 200.0f, &water) > y + 30.0f)
+            return 0;
+    }
+    return 1;
+}
+
+typedef struct {
+    int a, b;
+    float save;
+} PLCut;
+
+static int pl_cut_order(const void *x, const void *y) {
+    const PLCut *p = (const PLCut *)x, *q = (const PLCut *)y;
+    if (p->save != q->save)
+        return p->save < q->save ? 1 : -1;
+    return p->a - q->a;
+}
+
+/* The line's shortcuts: up to PL_CUTS pairs of points (a, b) where a narrow deck straight from a to b saves the most
+   of the way between them. A shortcut skips at least PL_CUT_MIN points and less than a quarter of the line's
+   segments, starts at point 2 or later and ends 3 points before the line's end or sooner. Two shortcuts don't
+   overlap. Each gets a deck, added to decks. cuts gets 3 numbers each: a, b and the half width. Returns the count. */
+static int pl_cuts(const PLWorld *w, float pts[][4], int count, int loop, float decks[][7], int *nDecks, float *cuts) {
+    int segs = loop ? count : count - 1, span = segs / 4 - 1, i, j, n = 0, made = 0, c, tried = 0;
+    float *along = malloc(sizeof(float) * (size_t)(count + 1));
+    PLCut *cand;
+    if (!along || span <= PL_CUT_MIN) {
+        free(along);
+        return 0;
+    }
+    along[0] = 0.0f;
+    for (i = 1; i < count; i++) {
+        float dx = pts[i][0] - pts[i - 1][0], dz = pts[i][2] - pts[i - 1][2];
+        along[i] = along[i - 1] + sqrtf(dx * dx + dz * dz);
+    }
+    cand = malloc(sizeof(PLCut) * (size_t)count * (size_t)span);
+    if (!cand) {
+        free(along);
+        return 0;
+    }
+    for (i = 2; i < count - 3; i++)
+        for (j = i + PL_CUT_MIN; j < i + span && j <= count - 4; j++) {
+            float dx = pts[j][0] - pts[i][0], dz = pts[j][2] - pts[i][2], d = sqrtf(dx * dx + dz * dz),
+                  way = along[j] - along[i], rise = pts[j][1] - pts[i][1];
+            if (d < PL_CUT_SHORT || d > PL_CUT_LONG || d > way * PL_CUT_SAVE || fabsf(rise) > d * 0.3f ||
+                way - d > along[count - 1] * PL_CUT_MOST)
+                continue;
+            cand[n].a = i, cand[n].b = j, cand[n].save = way - d;
+            n++;
+        }
+    qsort(cand, (size_t)n, sizeof *cand, pl_cut_order);
+    for (c = 0; c < n && made < PL_CUTS && tried < PL_CUT_CHECKS && *nDecks < PL_DECKS; c++) {
+        int k, apart = 1;
+        float *d;
+        for (k = 0; k < made; k++)
+            apart &= cand[c].b + 6 < (int)cuts[k * 3] || cand[c].a > (int)cuts[k * 3 + 1] + 6;
+        if (!apart)
+            continue;
+        tried++;
+        if (!pl_cut_clear(w, pts[cand[c].a], pts[cand[c].b]))
+            continue;
+        cuts[made * 3] = (float)cand[c].a, cuts[made * 3 + 1] = (float)cand[c].b, cuts[made * 3 + 2] = PL_CUT_WIDTH;
+        d = decks[(*nDecks)++];
+        {
+            const float *a = pts[cand[c].a], *b = pts[cand[c].b];
+            float dx = b[0] - a[0], dz = b[2] - a[2], len = sqrtf(dx * dx + dz * dz);
+            float ex = dx / len * 30.0f, ez = dz / len * 30.0f, ey = (b[1] - a[1]) / len * 30.0f;
+            d[0] = a[0] - ex, d[1] = a[1] - ey, d[2] = a[2] - ez;
+            d[3] = b[0] + ex, d[4] = b[1] + ey, d[5] = b[2] + ez, d[6] = PL_CUT_WIDTH;
+        }
+        made++;
+    }
+    free(cand);
+    free(along);
+    return made;
 }
 
 #endif

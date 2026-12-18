@@ -116,6 +116,9 @@ int main(void) {
 
     (void)g64pp_pair;
     (void)g64pp_wrecked;
+    (void)g64pp_strip;
+    (void)g64pp_scorch;
+    (void)g64pp_block;
     memset(&rookie, 0, sizeof rookie);
     memset(&wizard, 0, sizeof wizard);
     memset(&ace, 0, sizeof ace);
@@ -136,6 +139,102 @@ int main(void) {
     check(g64ps_bend(&l, &p, 0.0f, 600.0f) < 0.01f, "the straight does not bend");
     p = g64ps_progress(&l, -1, 600.0f, 0.0f, 2900.0f);
     check(g64ps_bend(&l, &p, 100.0f, 900.0f) > 0.2f, "the far end bends");
+
+    /* A shortcut across the far end, from point 26 to point 54: a pod near its end is placed past it, and only while
+       it comes from the shortcut's start. */
+    {
+        static const int32_t cut[1][2] = {{26, 54}};
+        const G64PSPoint *e = &l.pt[50];
+        p = g64ps_progress_cuts(&l, 28, e->x, 0.0f, e->z, cut, 1);
+        check(p.seg >= 49 && p.seg <= 50, "a pod at the shortcut's end comes back on the line there");
+        p = g64ps_progress(&l, 28, e->x, 0.0f, e->z);
+        check(p.seg <= 36, "without the shortcut, its place stays near its last segment");
+        p = g64ps_progress_cuts(&l, 10, e->x, 0.0f, e->z, cut, 1);
+        check(p.seg <= 18, "a pod short of the shortcut's start is not moved to its end");
+        p = g64ps_progress_cuts(&l, 28, 600.0f, 0.0f, 2650.0f, cut, 1);
+        check(p.seg >= 26 && p.seg <= 28, "a pod still on the line keeps its place");
+    }
+    /* A shortcut that ends near a lap's last point: the search near its end does not reach the next lap. */
+    {
+        static const int32_t cut[1][2] = {{100, 125}};
+        const G64PSPoint *e = &l.pt[2];
+        p = g64ps_progress_cuts(&l, 110, e->x, 0.0f, e->z, cut, 1);
+        check(p.seg >= 106, "a pod near the start, coming from a shortcut's start, stays in this lap");
+    }
+
+    /* The boost strips: one on each straight of the oval, a quarter of the way along it. */
+    {
+        G64PSStrip st[G64PS_STRIPS];
+        int n = g64ps_strips(&l, st, G64PS_STRIPS);
+        check(n == 2, "the oval has two strips, one on each straight");
+        check(n == 2 && st[0].a[0] > 599.0f && st[0].a[0] < 601.0f && st[0].a[2] > 650.0f && st[0].a[2] < 800.0f &&
+                  st[0].b[2] - st[0].a[2] > G64PS_STRIP_LONG - 1.0f && st[0].w == G64PS_STRIP_HALF,
+              "the first strip is on the right straight, a quarter of the way up, its whole length long");
+        check(n == 2 && st[1].a[0] < -599.0f && st[1].b[2] < st[1].a[2], "the second runs down the left straight");
+        check(n == 2 && g64ps_on_strip(&st[0], 620.0f, 30.0f, 850.0f) && !g64ps_on_strip(&st[0], 650.0f, 0.0f, 850.0f) &&
+                  !g64ps_on_strip(&st[0], 600.0f, 0.0f, 600.0f) && !g64ps_on_strip(&st[0], 600.0f, 200.0f, 850.0f),
+              "a point is on a strip only within its width, its length and its height");
+        check(g64ps_strips(&l, st, 1) == 1, "the count asked for is the most");
+    }
+
+    /* The hazards: four on the oval's 9770 units, jets and barriers in turn, none near a strip. */
+    {
+        G64PSStrip st[G64PS_STRIPS];
+        G64PSHazard hz[G64PS_HAZARDS];
+        int ns = g64ps_strips(&l, st, G64PS_STRIPS), n = g64ps_hazards(&l, st, ns, hz, G64PS_HAZARDS), k, near = 0;
+        int on = 0, warn = 0, f, moved = 0;
+        float nx = 0.0f, nz = 0.0f, depth = 0.0f, lo = 1e9f, hi = -1e9f;
+        check(n == 4 && hz[0].kind == G64PS_JET && hz[1].kind == G64PS_BARRIER && hz[2].kind == G64PS_JET &&
+                  hz[3].kind == G64PS_BARRIER,
+              "the oval has four hazards: a jet, a barrier, a jet, a barrier");
+        for (k = 0; k < n; k++)
+            for (f = 0; f < ns; f++)
+                near += g64ps_strip_dist2(&st[f], hz[k].x, hz[k].z) < G64PS_HAZARD_CLEAR * G64PS_HAZARD_CLEAR;
+        check(near == 0, "no hazard is near a strip");
+        for (f = 0; f < G64PS_JET_CYCLE; f++) {
+            on += g64ps_jet_state(&hz[0], f) == 1;
+            warn += g64ps_jet_state(&hz[0], f) == 2;
+        }
+        check(on == G64PS_JET_ON && warn == G64PS_JET_WARN, "a jet burns and sputters for its frames of each cycle");
+        for (f = 0; f < 200 && !g64ps_jet_state(&hz[0], f); f++)
+            ;
+        while (g64ps_jet_state(&hz[0], f) != 1)
+            f++;
+        check(g64ps_in_jet(&hz[0], f, hz[0].x + 10.0f, hz[0].y + 30.0f, hz[0].z) &&
+                  !g64ps_in_jet(&hz[0], f, hz[0].x + 60.0f, hz[0].y + 30.0f, hz[0].z) &&
+                  !g64ps_in_jet(&hz[0], f + G64PS_JET_ON, hz[0].x, hz[0].y + 30.0f, hz[0].z),
+              "a pod is in a jet only within its flame, while it burns");
+        for (f = 0; f < G64PS_BAR_CYCLE; f++) {
+            float v = g64ps_bar_at(&hz[1], f);
+            lo = v < lo ? v : lo, hi = v > hi ? v : hi;
+            moved += f > 0 && v != g64ps_bar_at(&hz[1], f - 1);
+        }
+        check(lo < -hz[1].w * 0.7f && hi > hz[1].w * 0.7f && moved == G64PS_BAR_CYCLE - 1,
+              "a barrier slides from one side of the line to the other and back");
+        {
+            float v = g64ps_bar_at(&hz[1], 0), x = hz[1].x - hz[1].dz * v - hz[1].dx * 20.0f;
+            float z = hz[1].z + hz[1].dx * v - hz[1].dz * 20.0f;
+            int hit = g64ps_bar_hit(&hz[1], 0, x, hz[1].y + 5.0f, z, 14.0f, &nx, &nz, &depth);
+            check(hit && nx * hz[1].dx + nz * hz[1].dz < -0.99f && depth > 5.0f && depth < 7.0f,
+                  "a pod that drives into a barrier is pushed back the way it came");
+            check(!g64ps_bar_hit(&hz[1], 0, x - hz[1].dx * 30.0f, hz[1].y + 5.0f, z - hz[1].dz * 30.0f, 14.0f, &nx,
+                                 &nz, &depth),
+                  "a pod short of the barrier does not touch it");
+            /* The bot's lane: away from where the barrier will be when it gets there; its own lane far from any. */
+            {
+                float bx = hz[1].x - hz[1].dx * 200.0f, bz = hz[1].z - hz[1].dz * 200.0f, lane;
+                int when = (int)(200.0f / 40.0f);
+                lane = g64ps_hazard_lane(hz, n, 0, bx, bz, 40.0f, 0.1f);
+                check((g64ps_bar_at(&hz[1], when) > 0.0f) == (lane < 0.0f) && (lane > 0.5f || lane < -0.5f),
+                      "a bot moves to the side the barrier will not be on");
+                lane = g64ps_hazard_lane(hz, n, 0, hz[0].x - hz[0].dx * 100.0f, hz[0].z - hz[0].dz * 100.0f, 40.0f,
+                                         0.1f);
+                check((hz[0].across > 0.0f) == (lane < 0.0f), "a bot moves away from a jet's side");
+                check(g64ps_hazard_lane(hz, n, 0, 0.0f, -5000.0f, 40.0f, 0.1f) == 0.1f,
+                      "far from every hazard, a bot keeps its lane");
+            }
+        }
+    }
 
     /* Bots of each skill drive 3 laps. */
     for (skill = 0; skill < G64PS_SKILLS; skill++) {

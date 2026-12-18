@@ -1380,6 +1380,8 @@ void G64SetPod(int on, int laps);
 void G64SetPodBots(int bots, int skill);
 void G64SetPodLine(const float *pts, int count, int loop);
 void G64SetPodDecks(const float *d, int count);
+void G64SetPodCuts(const float *v, int count);
+void G64SetPodPick(int seconds, unsigned int open);
 int G64PodPhase(void);
 
 /* game.pod(on, laps, bots, difficulty): with true, the race runs in this level, with 1 to 9 laps (3), 0 to 15
@@ -1442,13 +1444,46 @@ static int api_pod_decks(lua_State *L) {
     return 0;
 }
 
-/* game.pod_phase(): 0 off, 1 the gloves are parked, 2 the countdown, 3 the race, 4 its end. */
+/* game.pod_cuts(cuts): the track's shortcuts, 3 numbers each: the line's point where one leaves the line and the
+   point where it comes back (counted from 0, whole numbers), then its half width. 0 to 8 shortcuts. A race takes them
+   after the line and before its grid; later calls change nothing. */
+static int api_pod_cuts(lua_State *L) {
+    static float v[8 * 3];
+    lua_Integer n, k;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    n = (lua_Integer)lua_rawlen(L, 1);
+    luaL_argcheck(L, n % 3 == 0 && n <= 8 * 3, 1, "3 numbers a shortcut, 0 to 8 shortcuts");
+    for (k = 0; k < n; k++) {
+        lua_Number x;
+        lua_rawgeti(L, 1, k + 1);
+        x = luaL_checknumber(L, -1);
+        lua_pop(L, 1);
+        luaL_argcheck(L, x >= 0 && x <= 1000, 1, "a number from 0 to 1000");
+        luaL_argcheck(L, k % 3 == 2 || x == (lua_Number)(lua_Integer)x, 1, "a point's number is whole");
+        v[k] = (float)x;
+    }
+    G64SetPodCuts(v, (int)(n / 3));
+    return 0;
+}
+
+/* game.pod_pick(seconds, open): the racer select before the next grid, 0 to 60 seconds (0 for none). open is the
+   racers that may be picked, as bits of the roster's 24 (0 or left out for the roster's open racers). */
+static int api_pod_pick(lua_State *L) {
+    lua_Integer seconds = luaL_checkinteger(L, 1), open = luaL_optinteger(L, 2, 0);
+    luaL_argcheck(L, seconds >= 0 && seconds <= 60, 1, "0 to 60 seconds");
+    luaL_argcheck(L, open >= 0 && open < (1 << 24), 2, "bits of 24 racers");
+    G64SetPodPick((int)seconds, (unsigned int)open);
+    return 0;
+}
+
+/* game.pod_phase(): 0 off, 1 the gloves are parked, 2 the countdown, 3 the race, 4 its end, 5 the racer select. */
 static int api_pod_phase(lua_State *L) {
     lua_pushinteger(L, G64PodPhase());
     return 1;
 }
 
-static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks}, {NULL, NULL}};
+static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks},
+                                     {"pod_cuts", api_pod_cuts}, {"pod_pick", api_pod_pick}, {NULL, NULL}};
 
 static int api_log(lua_State *L);
 

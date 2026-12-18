@@ -396,8 +396,63 @@ static void test_same(void) {
     printf("pod at %.6f %.6f %.6f\n", (double)a.x, (double)a.y, (double)a.z);
 }
 
+/* A boost strip pushes a grounded pod past its top speed, with no heat, and the extra speed falls off after. */
+static void test_strip(void) {
+    G64PPParams mid = stats(100);
+    G64PPBody b;
+    World w = {0, 0.0f};
+    G64PPInput in = gas();
+    G64PPWorld wd = world(&w);
+    float v;
+    int k, pushed = 0;
+    start(&b);
+    run(&mid, &b, &w, &in, 200);
+    for (k = 0; k < 20; k++) {
+        g64pp_frame(&mid, &b, &in, &wd);
+        pushed += g64pp_strip(&mid, &b);
+    }
+    v = g64pp_forward(&b);
+    check(pushed > 0 && v > mid.top * 1.2f && v <= mid.top * G64PP_STRIP_TOP * 1.001f,
+          "a strip pushes the pod up to its share of top speed");
+    check(b.heat[0] == 0.0f && b.heat[1] == 0.0f && !b.boosting, "a strip gives no heat");
+    run(&mid, &b, &w, &in, 60);
+    check(g64pp_forward(&b) < mid.top * 1.02f, "the extra speed falls off after the strip");
+    b.air = 3;
+    check(!g64pp_strip(&mid, &b), "a pod in the air is not pushed");
+    start(&b);
+    b.vz = mid.top * 0.1f;
+    check(!g64pp_strip(&mid, &b), "a pod that creeps is not pushed");
+}
+
+/* A fire jet heats both engines; a pod that stays in it catches fire. A barrier pushes the pod out and hurts it. */
+static void test_hazards(void) {
+    G64PPParams mid = stats(100);
+    G64PPBody b;
+    World w = {0, 0.0f};
+    G64PPInput in = gas();
+    G64PPWorld wd = world(&w);
+    int k;
+    start(&b);
+    for (k = 0; k < 6; k++) {
+        g64pp_scorch(&b);
+        g64pp_frame(&mid, &b, &in, &wd);
+    }
+    check(b.heat[0] > 20.0f && b.heat[1] > 20.0f && !b.fire[0], "a short pass through a jet heats the engines");
+    for (k = 0; k < 30; k++) {
+        g64pp_scorch(&b);
+        g64pp_frame(&mid, &b, &in, &wd);
+    }
+    check(b.fire[0] && b.fire[1], "a pod that stays in a jet catches fire");
+    start(&b);
+    b.vz = 30.0f;
+    g64pp_block(&b, 0.0f, -1.0f, 8.0f);
+    check(b.z < -7.9f && b.vz < 0.0f && b.wear[0] + b.wear[1] > 0.0f, "a barrier pushes the pod back out and hurts it");
+}
+
 int main(void) {
     test_speed();
+    test_strip();
+    test_hazards();
     test_steer();
     test_pitch_roll();
     test_ramp();

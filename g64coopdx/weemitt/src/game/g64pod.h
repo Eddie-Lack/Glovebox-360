@@ -12,11 +12,15 @@ enum {
     G64_POD_WAIT,  /* the gloves are being parked */
     G64_POD_GRID,  /* the countdown */
     G64_POD_RACE,
-    G64_POD_DONE
+    G64_POD_DONE,
+    G64_POD_PICK   /* the racer select, before the countdown */
 };
 
 /* The script's call. on 0 stops the race: the gloves come back where their pods are. laps is 1 to 9. */
 void G64SetPod(s32 on, s32 laps);
+/* The racer select before the next grid: seconds 0 for none (up to 60), and the racers open to pick as bits (0 for
+   the roster's open racers; g64podroster.h). */
+void G64SetPodPick(s32 seconds, u32 open);
 /* The computer racers of the next grid: 0 to 15, and their skill, 0 (ROOKIE) to 3 (WIZARD). */
 void G64SetPodBots(s32 bots, s32 skill);
 /* The racing line: count points of x, y, z and half width; loop 1 for a lap track. Taken only before the grid. */
@@ -25,6 +29,10 @@ void G64SetPodLine(const f32 *pts, s32 count, s32 loop);
 #define G64_POD_DECKS 48
 #define G64_POD_DECK_LONG 5000.0f
 void G64SetPodDecks(const f32 *d, s32 count);
+/* The track's shortcuts: count of them, 3 numbers each (the line's points where one leaves and comes back, from 0,
+   then its half width). Taken after the line, before the grid. */
+#define G64_POD_CUTS 8
+void G64SetPodCuts(const f32 *v, s32 count);
 s32 G64PodPhase(void);
 /* 1 while the race runs in this level. */
 s32 G64PodRunning(void);
@@ -81,5 +89,7 @@ s32 G64PodRace(s32 pod, s32 *player, s32 *lap, s32 *place, s32 *finished);
    that caught fire (4), the fires put out (5), the explosions (6) and the hottest engine (7); a player's way driven. */
 s32 G64PodTestCount(s32 which);
 f32 G64PodTestDistance(s32 player);
+s32 G64PodTestRacer(s32 player, s32 *top);
+s32 G64PodTestModel(s32 k, char name[9], s32 *bank);
 
 #endif

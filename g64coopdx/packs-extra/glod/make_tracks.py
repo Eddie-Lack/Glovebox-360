@@ -7,6 +7,7 @@ holds only the pack's own data: the racing line's points and widths, and the dec
 
 Each track is stored as text. A point is 10 characters: x, y and z in 3 characters each, at 2 units a step, then the
 half width in 1 character, at 8 units a step. A deck is 19 characters: both ends' x, y and z, then its half width.
+A shortcut is 5 characters: the points where it leaves and rejoins the line in 2 characters each, then its half width.
 
 Usage: make_tracks.py OUTPUT... (the files with the tool's lines)
 """
@@ -26,6 +27,13 @@ def three(v):
     return ALPHABET[q >> 12] + ALPHABET[(q >> 6) & 63] + ALPHABET[q & 63]
 
 
+def two(v):
+    q = int(v)
+    if not 0 <= q < 4096:
+        raise ValueError("a point out of range: %r" % v)
+    return ALPHABET[q >> 6] + ALPHABET[q & 63]
+
+
 def one(w):
     return ALPHABET[max(1, min(63, int(round(w / 8.0))))]
 
@@ -37,7 +45,7 @@ def numbers(text):
 def read(paths):
     tracks = {}
     pattern = re.compile(r"LINES\[(\d+)\] = \{loop = (true|false), scale = \{(\d+), (\d+), (\d+)\}, "
-                         r"points = \{([^}]*)\}, decks = \{([^}]*)\}\}")
+                         r"points = \{([^}]*)\}, decks = \{([^}]*)\}(?:, cuts = \{([^}]*)\})?\}")
     for path in paths:
         with open(path) as f:
             for line in f:
@@ -46,6 +54,7 @@ def read(paths):
                     continue
                 pts = numbers(m.group(6))
                 decks = numbers(m.group(7))
+                cuts = numbers(m.group(8) or "")
                 if len(pts) // 4 < MIN_POINTS:
                     continue
                 level = int(m.group(1))
@@ -56,6 +65,7 @@ def read(paths):
                                     for i in range(0, len(pts), 4)),
                     "decks": "".join("".join(three(v) for v in decks[i:i + 6]) + one(decks[i + 6])
                                      for i in range(0, len(decks), 7)),
+                    "cuts": "".join(two(cuts[i]) + two(cuts[i + 1]) + one(cuts[i + 2]) for i in range(0, len(cuts), 3)),
                 }
     return tracks
 
@@ -68,7 +78,8 @@ def block(tracks):
         line = t["line"]
         for i in range(0, len(line), 100):
             out.append("    \"%s\"%s" % (line[i:i + 100], " .." if i + 100 < len(line) else ","))
-        out.append("    \"%s\" }," % t["decks"])
+        out.append("    \"%s\"," % t["decks"])
+        out.append("    \"%s\" }," % t["cuts"])
     out.append("}")
     out.append("-- TRACKS END")
     return "\n".join(out)

@@ -23,6 +23,28 @@
 #define G64PS_NARROW_ADD 80.0f   /* a stretch of half width w allows (w + ADD) / FULL of the speed, */
 #define G64PS_NARROW_FULL 260.0f /* all of it from a half width of 180 */
 #define G64PS_NARROW_MIN 0.6f    /* and at least this share */
+/* Boost strips: on the longest straights of the line. */
+#define G64PS_STRIPS 3
+#define G64PS_STRIP_RUN 700.0f  /* the shortest straight that gets one */
+#define G64PS_STRIP_LONG 260.0f /* a strip's longest length */
+#define G64PS_STRIP_BEND 0.015f /* the most turn from a straight's first segment (1 - cosine): about 10 degrees */
+#define G64PS_STRIP_RISE 0.2f   /* the most rise for each unit along */
+#define G64PS_STRIP_HALF 40.0f  /* a strip's widest half width */
+#define G64PS_STRIP_HIGH 70.0f  /* a pod this far from the strip's height is not on it */
+/* Hazards: fire jets and sliding barriers, spread along the line. */
+#define G64PS_HAZARDS 4
+#define G64PS_HAZARD_EVERY 1500.0f /* one hazard for each this many units of line */
+#define G64PS_HAZARD_CLEAR 300.0f  /* the least way from a hazard to a boost strip */
+#define G64PS_JET_RADIUS 34.0f     /* a jet's flame, across */
+#define G64PS_JET_HIGH 90.0f       /* and up */
+#define G64PS_JET_CYCLE 60         /* frames of a jet's cycle */
+#define G64PS_JET_ON 20            /* of which it burns this many */
+#define G64PS_JET_WARN 10          /* and sputters this many before */
+#define G64PS_BAR_CYCLE 80         /* frames of a barrier's way across and back */
+#define G64PS_BAR_SHARE 0.25f      /* a barrier's half length, as a share of the line's half width */
+#define G64PS_BAR_THICK 12.0f      /* its half thickness */
+#define G64PS_BAR_HIGH 50.0f       /* its height */
+#define G64PS_BAR_ROOM 120.0f      /* a barrier only where the line's half width is this or more; else a jet */
 
 /* A line's point: a place and its half width. */
 typedef struct {
@@ -119,18 +141,14 @@ static float g64ps_on_segment(const G64PSLine *l, int32_t s, float x, float z, G
     return px * px + pz * pz;
 }
 
-/* The pod's place on the line, searched near its last segment (from - 4 to from + 8), or along the whole line when
-   from is -1. A small rise in height between the pod and the line counts too: a bridge over a lower part of the
-   line keeps its own segments. */
-static G64PSProgress g64ps_progress(const G64PSLine *l, int32_t from, float x, float y, float z) {
-    G64PSProgress best, p;
-    float bestD = 1.0e30f, d, dy;
-    int32_t s, n = g64ps_segments(l), lo, hi;
-    best.seg = 0, best.along = 0.0f, best.side = 0.0f, best.dx = 1.0f, best.dz = 0.0f;
-    if (n <= 0)
-        return best;
-    lo = from < 0 ? 0 : from - 4;
-    hi = from < 0 ? n - 1 : from + 8;
+/* The pod's place on the line among segments lo to hi, from its last segment from. bestD gets the cost of the best
+   place found, and keeps its value when none beats it. A small rise in height between the pod and the line counts
+   too: a bridge over a lower part of the line keeps its own segments. */
+static void g64ps_progress_in(const G64PSLine *l, int32_t from, int32_t lo, int32_t hi, float x, float y, float z,
+                              G64PSProgress *best, float *bestD) {
+    G64PSProgress p;
+    float d, dy;
+    int32_t s, n = g64ps_segments(l);
     for (s = lo; s <= hi; s++) {
         int32_t k = l->loop ? g64ps_wrap(l, s) : s;
         if (k < 0 || k >= n)
@@ -141,9 +159,42 @@ static G64PSProgress g64ps_progress(const G64PSLine *l, int32_t from, float x, f
         /* A segment behind the last costs more: where two parts of the line come near, a pod keeps to its own. */
         if (from >= 0 && s < from)
             d += (float)((from - s) * (from - s)) * G64PS_BACK_COST;
-        if (d < bestD)
-            bestD = d, best = p;
+        if (d < *bestD)
+            *bestD = d, *best = p;
     }
+}
+
+/* The pod's place on the line, searched near its last segment (from - 4 to from + 8), or along the whole line when
+   from is -1. */
+static G64PSProgress g64ps_progress(const G64PSLine *l, int32_t from, float x, float y, float z) {
+    G64PSProgress best;
+    float bestD = 1.0e30f;
+    int32_t n = g64ps_segments(l);
+    best.seg = 0, best.along = 0.0f, best.side = 0.0f, best.dx = 1.0f, best.dz = 0.0f;
+    if (n <= 0)
+        return best;
+    g64ps_progress_in(l, from, from < 0 ? 0 : from - 4, from < 0 ? n - 1 : from + 8, x, y, z, &best, &bestD);
+    return best;
+}
+
+/* The same, with the line's shortcuts: pairs of points (from, to), count of them. A pod past a shortcut's start
+   and short of its end may be on it: the place near its end counts too. */
+static G64PSProgress g64ps_progress_cuts(const G64PSLine *l, int32_t from, float x, float y, float z,
+                                         const int32_t (*cuts)[2], int32_t count) {
+    G64PSProgress best;
+    float bestD = 1.0e30f;
+    int32_t n = g64ps_segments(l), c;
+    best.seg = 0, best.along = 0.0f, best.side = 0.0f, best.dx = 1.0f, best.dz = 0.0f;
+    if (n <= 0)
+        return best;
+    if (from < 0)
+        return g64ps_progress(l, from, x, y, z);
+    g64ps_progress_in(l, from, from - 4, from + 8, x, y, z, &best, &bestD);
+    /* The search near a shortcut's end stops at the line's last segment: on a lap, past it is the next lap. */
+    for (c = 0; c < count; c++)
+        if (from >= cuts[c][0] - 4 && from < cuts[c][1] - 4)
+            g64ps_progress_in(l, from, cuts[c][1] - 4, cuts[c][1] + 8 < n ? cuts[c][1] + 8 : n - 1, x, y, z, &best,
+                              &bestD);
     return best;
 }
 
@@ -297,6 +348,249 @@ static G64PPInput g64ps_drive(G64PSBot *bot, const G64PPParams *par, const G64PP
         }
     }
     return in;
+}
+
+/* A boost strip: both ends' x, y, z on the line (the line's height) and its half width. */
+typedef struct {
+    float a[3], b[3], w;
+} G64PSStrip;
+
+/* 1 when segment s rises gently enough for a straight. */
+static int32_t g64ps_flat(const G64PSLine *l, int32_t s) {
+    const G64PSPoint *a = &l->pt[g64ps_wrap(l, s)], *b = &l->pt[g64ps_wrap(l, s + 1)];
+    float dx = b->x - a->x, dz = b->z - a->z, dy = b->y - a->y, len = g64pp_sqrt(dx * dx + dz * dz);
+    return len > 1.0f && g64pp_abs(dy) <= len * G64PS_STRIP_RISE;
+}
+
+/* The line's boost strips: one on each of its longest straights, up to max (G64PS_STRIPS at most). A straight is a
+   run of gentle segments that keep within a small turn of its first segment's way, G64PS_STRIP_RUN long or more.
+   Its strip starts a quarter of the way along it. The longest straight comes first; between equal ones, the one
+   that starts first. Two straights share no segment. */
+static int32_t g64ps_strips(const G64PSLine *l, G64PSStrip *out, int32_t max) {
+    int32_t n = g64ps_segments(l), s, k, count = 0;
+    uint8_t used[G64PS_LINE_MAX];
+    if (max > G64PS_STRIPS)
+        max = G64PS_STRIPS;
+    if (n < 2 || max <= 0)
+        return 0;
+    for (s = 0; s < n; s++)
+        used[s] = 0;
+    while (count < max) {
+        int32_t best = -1, bestN = 0;
+        float bestLen = 0.0f, lead, along;
+        G64PSProgress at;
+        G64PSStrip *st = &out[count];
+        for (s = 0; s < n; s++) {
+            const G64PSPoint *a = &l->pt[s], *b = &l->pt[g64ps_wrap(l, s + 1)];
+            float ux = b->x - a->x, uz = b->z - a->z, ul = g64pp_sqrt(ux * ux + uz * uz), len = 0.0f;
+            if (used[s] || !g64ps_flat(l, s))
+                continue;
+            ux /= ul, uz /= ul;
+            for (k = 0; k < n && (l->loop || s + k < n); k++) {
+                int32_t g = g64ps_wrap(l, s + k);
+                const G64PSPoint *c = &l->pt[g], *d = &l->pt[g64ps_wrap(l, g + 1)];
+                float vx = d->x - c->x, vz = d->z - c->z, vl = g64pp_sqrt(vx * vx + vz * vz);
+                if (used[g] || !g64ps_flat(l, g) || 1.0f - (ux * vx + uz * vz) / vl > G64PS_STRIP_BEND)
+                    break;
+                len += vl;
+            }
+            if (len > bestLen)
+                best = s, bestLen = len, bestN = k;
+        }
+        if (best < 0 || bestLen < G64PS_STRIP_RUN)
+            break;
+        for (k = 0; k < bestN; k++)
+            used[g64ps_wrap(l, best + k)] = 1;
+        lead = bestLen * 0.25f;
+        along = bestLen * 0.4f;
+        if (along > G64PS_STRIP_LONG)
+            along = G64PS_STRIP_LONG;
+        at.seg = best, at.along = 0.0f, at.side = 0.0f, at.dx = 1.0f, at.dz = 0.0f;
+        g64ps_ahead_w(l, &at, lead, 0.0f, st->a, &st->w);
+        g64ps_ahead(l, &at, lead + along, 0.0f, st->b);
+        st->w *= 0.5f;
+        if (st->w > G64PS_STRIP_HALF)
+            st->w = G64PS_STRIP_HALF;
+        count++;
+    }
+    return count;
+}
+
+/* 1 when the point (x, y, z) is over the strip. */
+static int32_t g64ps_on_strip(const G64PSStrip *st, float x, float y, float z) {
+    float dx = st->b[0] - st->a[0], dz = st->b[2] - st->a[2], len2 = dx * dx + dz * dz, t, side, len;
+    if (len2 < 1.0f)
+        return 0;
+    t = ((x - st->a[0]) * dx + (z - st->a[2]) * dz) / len2;
+    if (t < 0.0f || t > 1.0f)
+        return 0;
+    len = g64pp_sqrt(len2);
+    side = ((x - st->a[0]) * -dz + (z - st->a[2]) * dx) / len;
+    if (g64pp_abs(side) > st->w)
+        return 0;
+    return g64pp_abs(y - (st->a[1] + (st->b[1] - st->a[1]) * t)) <= G64PS_STRIP_HIGH;
+}
+
+/* A hazard on the line: its kind, its place (x, y, z), the line's way there (dx, dz, a unit vector), the line's half
+   width, its own start in its cycle, and its place across the line (-1 to 1, to the right; 0 for a barrier). */
+enum { G64PS_JET = 1, G64PS_BARRIER = 2 };
+
+typedef struct {
+    int32_t kind;
+    float x, y, z, dx, dz, w;
+    int32_t phase;
+    float across;
+} G64PSHazard;
+
+/* The line's length in x and z. */
+static float g64ps_length(const G64PSLine *l) {
+    int32_t n = g64ps_segments(l), s;
+    float len = 0.0f;
+    for (s = 0; s < n; s++) {
+        const G64PSPoint *a = &l->pt[s], *b = &l->pt[g64ps_wrap(l, s + 1)];
+        float dx = b->x - a->x, dz = b->z - a->z;
+        len += g64pp_sqrt(dx * dx + dz * dz);
+    }
+    return len;
+}
+
+/* The squared distance in x and z from a point to a strip's middle line. */
+static float g64ps_strip_dist2(const G64PSStrip *st, float x, float z) {
+    float dx = st->b[0] - st->a[0], dz = st->b[2] - st->a[2], len2 = dx * dx + dz * dz, t = 0.0f, px, pz;
+    if (len2 > 0.0001f)
+        t = g64pp_clamp(((x - st->a[0]) * dx + (z - st->a[2]) * dz) / len2, 0.0f, 1.0f);
+    px = st->a[0] + dx * t - x, pz = st->a[2] + dz * t - z;
+    return px * px + pz * pz;
+}
+
+/* The line's hazards: one for each G64PS_HAZARD_EVERY units of line, up to max (G64PS_HAZARDS at most), spread
+   evenly over its middle 70%. A hazard near a boost strip moves on along the line. They take turns: a jet, then a
+   barrier. A barrier needs room: where the line is narrow, a jet takes its place. Jets sit to one side of the line,
+   the sides taking turns too. */
+static int32_t g64ps_hazards(const G64PSLine *l, const G64PSStrip *strips, int32_t nStrips, G64PSHazard *out,
+                             int32_t max) {
+    float len = g64ps_length(l);
+    int32_t want = (int32_t)(len / G64PS_HAZARD_EVERY), k, t, s, count = 0;
+    G64PSProgress at;
+    if (max > G64PS_HAZARDS)
+        max = G64PS_HAZARDS;
+    if (want > max)
+        want = max;
+    if (l->count < 2 || want <= 0)
+        return 0;
+    at.seg = 0, at.along = 0.0f, at.side = 0.0f, at.dx = 1.0f, at.dz = 0.0f;
+    for (k = 0; k < want; k++) {
+        float d = len * (0.15f + 0.7f * ((float)k + 0.5f) / (float)want), p[3], q[3], w, dx, dz, dl;
+        G64PSHazard *h = &out[count];
+        int32_t clear = 0;
+        for (t = 0; t < 3; t++) {
+            g64ps_ahead_w(l, &at, d, 0.0f, p, &w);
+            clear = 1;
+            for (s = 0; s < nStrips; s++)
+                if (g64ps_strip_dist2(&strips[s], p[0], p[2]) < G64PS_HAZARD_CLEAR * G64PS_HAZARD_CLEAR)
+                    clear = 0;
+            if (clear)
+                break;
+            d += G64PS_HAZARD_CLEAR;
+        }
+        if (!clear || d >= len)
+            continue;
+        /* The line's way at the hazard: from a little before it to a little after. */
+        g64ps_ahead(l, &at, d - 20.0f, 0.0f, q);
+        g64ps_ahead(l, &at, d + 20.0f, 0.0f, p);
+        dx = p[0] - q[0], dz = p[2] - q[2];
+        dl = g64pp_sqrt(dx * dx + dz * dz);
+        g64ps_ahead_w(l, &at, d, 0.0f, p, &w);
+        if (dl < 1.0f)
+            continue;
+        h->kind = count % 2 && w >= G64PS_BAR_ROOM ? G64PS_BARRIER : G64PS_JET;
+        h->dx = dx / dl, h->dz = dz / dl, h->w = w;
+        h->x = p[0], h->y = p[1], h->z = p[2];
+        if (h->kind == G64PS_JET) {
+            /* The right of the way (dx, dz) is (-dz, dx). */
+            float side = (count / 2) % 2 ? 0.5f : -0.5f;
+            h->x += -h->dz * w * side, h->z += h->dx * w * side;
+            h->across = side;
+        } else {
+            h->across = 0.0f;
+        }
+        h->phase = count * 23;
+        count++;
+    }
+    return count;
+}
+
+/* 1 while a jet burns at frame f; 2 while it sputters before. */
+static int32_t g64ps_jet_state(const G64PSHazard *h, int32_t f) {
+    int32_t c = (f + h->phase) % G64PS_JET_CYCLE;
+    if (c < 0)
+        c += G64PS_JET_CYCLE;
+    if (c < G64PS_JET_ON)
+        return 1;
+    return c >= G64PS_JET_CYCLE - G64PS_JET_WARN ? 2 : 0;
+}
+
+/* 1 when a point is in a burning jet's flame at frame f. The jet's y is the ground. */
+static int32_t g64ps_in_jet(const G64PSHazard *h, int32_t f, float x, float y, float z) {
+    float dx = x - h->x, dz = z - h->z;
+    if (h->kind != G64PS_JET || g64ps_jet_state(h, f) != 1)
+        return 0;
+    return dx * dx + dz * dz <= G64PS_JET_RADIUS * G64PS_JET_RADIUS && y >= h->y - 20.0f &&
+           y <= h->y + G64PS_JET_HIGH;
+}
+
+/* A barrier's middle across the line at frame f, from -1 (its left edge) to 1 (its right), times the room it has:
+   it slides from one side to the other and back, at an even speed. */
+static float g64ps_bar_at(const G64PSHazard *h, int32_t f) {
+    int32_t c = (f + h->phase) % G64PS_BAR_CYCLE, half = G64PS_BAR_CYCLE / 2;
+    float u;
+    if (c < 0)
+        c += G64PS_BAR_CYCLE;
+    u = c < half ? (float)c / (float)half : (float)(G64PS_BAR_CYCLE - c) / (float)half;
+    return (u * 2.0f - 1.0f) * h->w * (1.0f - G64PS_BAR_SHARE);
+}
+
+/* A pod of radius r at (x, y, z) against a barrier at frame f. 0 when it doesn't touch. Else 1, with the way out
+   (nx, nz, a unit vector) and how far the pod is in. */
+static int32_t g64ps_bar_hit(const G64PSHazard *h, int32_t f, float x, float y, float z, float r, float *nx, float *nz,
+                             float *depth) {
+    float rx = -h->dz, rz = h->dx, cx, cz, u, v, du, dv, half = h->w * G64PS_BAR_SHARE;
+    if (h->kind != G64PS_BARRIER || y < h->y - 20.0f || y > h->y + G64PS_BAR_HIGH + 20.0f)
+        return 0;
+    v = g64ps_bar_at(h, f);
+    cx = h->x + rx * v, cz = h->z + rz * v;
+    u = (x - cx) * h->dx + (z - cz) * h->dz;
+    v = (x - cx) * rx + (z - cz) * rz;
+    du = G64PS_BAR_THICK + r - g64pp_abs(u);
+    dv = half + r - g64pp_abs(v);
+    if (du <= 0.0f || dv <= 0.0f)
+        return 0;
+    if (du < dv) {
+        float sg = u < 0.0f ? -1.0f : 1.0f;
+        *nx = h->dx * sg, *nz = h->dz * sg, *depth = du;
+    } else {
+        float sg = v < 0.0f ? -1.0f : 1.0f;
+        *nx = rx * sg, *nz = rz * sg, *depth = dv;
+    }
+    return 1;
+}
+
+/* A bot's place across the line (-1 to 1, to the right) for the hazards ahead: away from a jet, and to the side a
+   barrier won't be on when the bot gets there. A pod at (x, z) with forward speed v, at frame f. Returns keep when no
+   hazard is near ahead. */
+static float g64ps_hazard_lane(const G64PSHazard *hz, int32_t count, int32_t f, float x, float z, float v, float keep) {
+    int32_t k;
+    for (k = 0; k < count; k++) {
+        const G64PSHazard *h = &hz[k];
+        float d = (h->x - x) * h->dx + (h->z - z) * h->dz, share;
+        if (d <= -20.0f || d > 400.0f)
+            continue;
+        if (h->kind == G64PS_JET)
+            return h->across > 0.0f ? -0.6f : 0.6f;
+        share = g64ps_bar_at(h, f + (int32_t)(d / (v > 5.0f ? v : 5.0f))) / (h->w > 1.0f ? h->w : 1.0f);
+        return share > 0.0f ? -0.75f : 0.75f;
+    }
+    return keep;
 }
 
 #endif
