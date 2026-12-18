@@ -109,7 +109,7 @@ typedef struct {
     s32 count;    /* pods */
     u32 parked;   /* the players parked by the mode */
     f32 gridX, gridY, gridZ, gridFx, gridFz;
-    s32 raced, respawns, wrecks;
+    s32 raced, respawns, wrecks, botRespawns;
     s32 boosts, fires, outs; /* boosts started, engines that caught fire, fires put out */
     s32 wantBots, wantSkill; /* what the script asked for */
     s32 finishers, firstFinish;
@@ -529,9 +529,11 @@ static G64PPInput pod_input(u16 b, s8 x, s8 y) {
 /* A pod comes back at its safe place, at rest. */
 static void respawn(Pod *p) {
     f32 heat0 = 0.0f, wear0 = p->wrecked ? WRECK_WEAR : p->body.wear[0], wear1 = p->wrecked ? WRECK_WEAR : p->body.wear[1];
-    /* With a racing line, the pod comes back on the line where it was, facing along it. */
+    /* With a racing line, the pod comes back at the line's next point, facing along the segment after it: a pod that
+       fell at a turn comes back past it. */
     if (S.line.count >= 2) {
-        const G64PSPoint *a = &S.line.pt[g64ps_wrap(&S.line, p->seg)], *b = &S.line.pt[g64ps_wrap(&S.line, p->seg + 1)];
+        s32 at = S.line.loop || p->seg + 2 < S.line.count ? p->seg + 1 : p->seg;
+        const G64PSPoint *a = &S.line.pt[g64ps_wrap(&S.line, at)], *b = &S.line.pt[g64ps_wrap(&S.line, at + 1)];
         f32 dx = b->x - a->x, dz = b->z - a->z, len = g64pp_sqrt(dx * dx + dz * dz);
         p->safe[0] = a->x, p->safe[1] = a->y + G64PP_HOVER, p->safe[2] = a->z;
         p->safe[3] = len > 0.01f ? dx / len : 0.0f, p->safe[4] = len > 0.01f ? dz / len : 1.0f;
@@ -544,6 +546,7 @@ static void respawn(Pod *p) {
     p->wrecked = 0;
     p->respawn = 0;
     S.respawns++;
+    S.botRespawns += p->kind == 2;
 }
 
 static void engines_trail(Pod *p) {
@@ -1497,6 +1500,8 @@ s32 G64PodTestCount(s32 which) {
         return S.wrecks;
     if (which == 7)
         return (s32)S.hottest;
+    if (which == 8)
+        return S.botRespawns;
     return 0;
 }
 

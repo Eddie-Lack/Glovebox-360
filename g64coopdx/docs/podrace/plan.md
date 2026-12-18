@@ -396,9 +396,15 @@ level, 3000 units long with ends of radius 800, raised until no wall touches it.
 - Sky: Carnival bonus, Pirates 3 and bonus, Prehistoric 1, Fear boss and bonus, Space 3 and Space boss 2.
 - Laps: the others. Where a level's exit is out of the grid's reach, its track became a lap.
 
-`make podrace` round 4 races every track with one player and three bots at WIZARD: a bot finishes each. Fear 3, Space
-bonus, Carnival 3, Carnival 1 and Fear 1 have many respawns: their decks need work. The sky tracks all have the same
-shape: each needs its own.
+`make podrace` round 4 races every track with one player and three bots at WIZARD: a bot finishes each. The bots
+fell 124 times over all 43 tracks, most on Fear 3, Fear 1, Carnival 1 and Carnival 3. Three changes brought that down
+from about 400:
+
+- A gentle slope (up to 0.55) carries a pod and no longer throws it off its top. A steeper one, a kicker, still does.
+- A pod that falls comes back at the line's next point, facing along the segment after it: past the turn it missed.
+- Bots brake earlier for turns, and drive slower on narrow stretches: a half width under 180 units allows less speed.
+
+The sky tracks all have the same shape: each needs its own.
 
 ### Lap and point-to-point
 

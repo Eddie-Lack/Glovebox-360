@@ -14,8 +14,8 @@ static void check(int ok, const char *what) {
 }
 
 /* The test worlds. kind 0: a flat floor at y 0. kind 1: the floor and a wall across x = wallX, facing -x. kind 2:
-   a ramp from z 0 to z 200 that rises to 100, then a drop back to 0. kind 3: water at y 0 everywhere. kind 4: no
-   floor at all. */
+   a kicker from z 0 to z 150 that rises to 100, then a drop back to 0. kind 3: water at y 0 everywhere. kind 4: no
+   floor at all. kind 5: a gentle ramp from z 0 to z 400 that rises to 100, then a floor at 100. */
 typedef struct {
     int kind;
     float wallX;
@@ -28,8 +28,10 @@ static float ground(void *ctx, float x, float z, float top, int32_t *water) {
     *water = 0;
     if (w->kind == 4)
         return G64PP_NO_GROUND;
-    if (w->kind == 2 && z > 0.0f && z < 200.0f)
-        y = z * 0.5f;
+    if (w->kind == 2 && z > 0.0f && z < 150.0f)
+        y = z * (100.0f / 150.0f);
+    if (w->kind == 5 && z > 0.0f)
+        y = z < 400.0f ? z * 0.25f : 100.0f;
     if (w->kind == 3)
         *water = 1;
     return y <= top ? y : G64PP_NO_GROUND;
@@ -205,6 +207,21 @@ static void test_ramp(void) {
     check(flew && maxAir > 4, "a ramp at speed throws the pod into the air");
     check(top > 100.0f + G64PP_HOVER, "the jump rises over the ramp's top");
     check(b.air == 0 && b.y > G64PP_HOVER - 0.01f && b.y < G64PP_HOVER + 0.01f, "the pod lands and hovers again");
+    {
+        /* A gentle ramp carries the pod up and onto the floor at its top: no jump. */
+        World gentle = {5, 0.0f};
+        G64PPBody r;
+        int air = 0;
+        g64pp_place(&r, 0.0f, G64PP_HOVER, -2000.0f, 0.0f, 1.0f);
+        for (k = 0; k < 200; k++) {
+            G64PPWorld wd = world(&gentle);
+            g64pp_frame(&mid, &r, &in, &wd);
+            if (r.air > air)
+                air = r.air;
+        }
+        check(air <= 1 && r.y > 100.0f + G64PP_HOVER - 0.01f && r.y < 100.0f + G64PP_HOVER + 0.01f,
+              "a gentle ramp carries the pod onto its top without a jump");
+    }
     {
         /* A fall from a height hurts: the faster the landing, the more. */
         G64PPBody f;

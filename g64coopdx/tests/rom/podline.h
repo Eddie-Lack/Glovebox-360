@@ -713,6 +713,7 @@ static int pl_make(const PLWorld *w, const float start[3], const float *ways, in
                     px[c] = 255;
             }
             fprintf(f, "P5 %d %d 255\n", g.nx, g.nz);
+            fprintf(stderr, "map: x0 %.1f z0 %.1f cell %.1f\n", g.x0, g.z0, g.cell);
             if (px)
                 fwrite(px, 1, (size_t)n, f);
             free(px);

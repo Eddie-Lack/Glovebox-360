@@ -449,6 +449,17 @@ static void tracks(Engine *e, const void *boot, int only) {
         for (frames = 0; frames < TRACK_FRAMES && !done && in_game(0) && G64PodPhase() == PHASE_RACE; frames++) {
             run(1);
             in_game(0);
+            /* POD_FALLS=1 prints where each bot starts to wait for a respawn. */
+            if (getenv("POD_FALLS")) {
+                static int was[3];
+                float x, y, z, fx, fz, sp;
+                for (k = 0; k < 3; k++) {
+                    int st = G64PodState(100 + k, &x, &y, &z, &fx, &fz, &sp);
+                    if (st == 2 && was[k] != 2)
+                        printf("fall %d %.0f %.0f %.0f\n", k, x, y, z);
+                    was[k] = st;
+                }
+            }
             for (k = 0; k < 16; k++)
                 if (G64PodRace(k, &who, &lap, &place, &fin) == 2 && fin)
                     done = 1;
@@ -457,8 +468,8 @@ static void tracks(Engine *e, const void *boot, int only) {
         for (k = 0; k < 16; k++)
             if (G64PodRace(k, &who, &lap, &place, &fin) == 2 && fin)
                 finished++;
-        snprintf(text, sizeof text, "track %d: %d of 3 bots finished after %d frames, %d respawns", levels[i],
-                 finished, frames, G64PodTestCount(1));
+        snprintf(text, sizeof text, "track %d: %d of 3 bots finished after %d frames, %d respawns, %d of bots",
+                 levels[i], finished, frames, G64PodTestCount(1), G64PodTestCount(8));
         check(finished > 0, text);
         clean(text);
         stop(e, rom, romSize);

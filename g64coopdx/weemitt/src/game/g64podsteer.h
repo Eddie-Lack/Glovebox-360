@@ -19,7 +19,10 @@
 #define G64PS_BACK_COST 900.0f /* the cost of each segment back, squared, in squared units */
 #define G64PS_SAMPLES 7
 #define G64PS_SAMPLE_GAP 150.0f
-#define G64PS_SLOW_PER_UNIT 0.025f
+#define G64PS_SLOW_PER_UNIT 0.018f
+#define G64PS_NARROW_ADD 80.0f   /* a stretch of half width w allows (w + ADD) / FULL of the speed, */
+#define G64PS_NARROW_FULL 260.0f /* all of it from a half width of 180 */
+#define G64PS_NARROW_MIN 0.6f    /* and at least this share */
 
 /* A line's point: a place and its half width. */
 typedef struct {
@@ -145,7 +148,8 @@ static G64PSProgress g64ps_progress(const G64PSLine *l, int32_t from, float x, f
 }
 
 /* A point a distance ahead of a place on the line, at a share of the width across it (-1 to 1, to the right). */
-static void g64ps_ahead(const G64PSLine *l, const G64PSProgress *from, float dist, float across, float out[3]) {
+static void g64ps_ahead_w(const G64PSLine *l, const G64PSProgress *from, float dist, float across, float out[3],
+                          float *width) {
     int32_t s = from->seg, guard;
     float t = from->along;
     for (guard = 0; guard < G64PS_LINE_MAX * 2; guard++) {
@@ -159,6 +163,8 @@ static void g64ps_ahead(const G64PSLine *l, const G64PSProgress *from, float dis
             out[0] = a->x + dx * u + rx * across * w;
             out[1] = a->y + (b->y - a->y) * u;
             out[2] = a->z + dz * u + rz * across * w;
+            if (width)
+                *width = w;
             return;
         }
         dist -= left;
@@ -166,6 +172,12 @@ static void g64ps_ahead(const G64PSLine *l, const G64PSProgress *from, float dis
         s++;
     }
     out[0] = l->pt[0].x, out[1] = l->pt[0].y, out[2] = l->pt[0].z;
+    if (width)
+        *width = l->pt[0].w;
+}
+
+static void g64ps_ahead(const G64PSLine *l, const G64PSProgress *from, float dist, float across, float out[3]) {
+    g64ps_ahead_w(l, from, dist, across, out, 0);
 }
 
 /* The line's turn between two distances ahead: 0 straight, 1 a right angle, 2 a full turn back. */
@@ -241,8 +253,12 @@ static G64PPInput g64ps_drive(G64PSBot *bot, const G64PPParams *par, const G64PP
     for (k = 0; k < G64PS_SAMPLES; k++) {
         float d = (float)k * G64PS_SAMPLE_GAP;
         float bk = g64ps_bend(l, at, d, d + G64PS_SAMPLE_GAP * 2.0f);
-        float allow = par->top * sk->speedShare * (1.0f - g64pp_clamp(bk * 1.6f * sk->cornerCare, 0.0f, 0.8f)) +
-                      d * G64PS_SLOW_PER_UNIT;
+        float spot[3], w, allow;
+        g64ps_ahead_w(l, at, d, 0.0f, spot, &w);
+        /* A narrow stretch allows less: a pod off its side falls or hits a wall. */
+        allow = par->top * sk->speedShare * (1.0f - g64pp_clamp(bk * 1.6f * sk->cornerCare, 0.0f, 0.8f)) *
+                    g64pp_clamp((w + G64PS_NARROW_ADD) / G64PS_NARROW_FULL, G64PS_NARROW_MIN, 1.0f) +
+                d * G64PS_SLOW_PER_UNIT;
         if (allow < want)
             want = allow;
     }
