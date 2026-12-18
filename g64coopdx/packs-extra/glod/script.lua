@@ -791,6 +791,8 @@ function on_frame()
     game.option(10, "RADIATORS", 0, 0, 60, 1),
     game.option(11, "PATCH KITS", 0, 0, 60, 1),
   }
+  -- The mode: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove.
+  local mode = game.option(12, "MODE", 0, 0, 3, 1)
   if game.pod_phase() == 0 then
     local line = line_of(track[5])
     if reverse == 1 then
@@ -799,6 +801,7 @@ function on_frame()
     game.pod_line(line, track[1] == "lap")
     game.pod_decks(decks_of(track[6]))
     game.pod_cuts(cuts_of(track[7], #line // 4, track[1] == "lap", reverse == 1))
+    game.pod_mode(mode)
     if racer > 0 then
       game.pod_racer(0, racer - 1, parts)
       game.pod_pick(0)

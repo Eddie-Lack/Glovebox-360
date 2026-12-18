@@ -132,6 +132,10 @@ typedef struct {
     s8 pad;
     f32 hurt;      /* the engines' wear taken in the race */
     s32 blasts;    /* the pod's explosions in the race */
+    s32 garibs;    /* Garib Dash: the garibs taken */
+    s32 out;       /* Last Glove: 1 once the pod is out */
+    s32 ballOff;   /* Ball Run: 1 while its ball lies where it fell */
+    f32 ball[3];   /* Ball Run: the ball's place */
 } Pod;
 
 typedef struct {
@@ -169,6 +173,12 @@ typedef struct {
     s32 botsDone;       /* the clock when the last bot finished, 0 before */
     s32 fixed[PODS];    /* a player's racer set by the script (game.pod_racer), from 1; 0 for none */
     s32 bonus[PODS][G64PP_STATS]; /* that player's parts: each stat's bonus */
+    s32 mode, wantMode; /* the race's mode (G64_POD_RACE_MODE and the others), and the script's for the next grid */
+    s32 outLap;         /* Last Glove: the lap whose last pod went out */
+    s32 garibs;         /* Garib Dash: the garibs on the line */
+    s32 garibBack[G64_POD_GARIBS]; /* the clock when each comes back after it was taken; 0 while it lies there */
+    f32 garib[G64_POD_GARIBS][3];
+    s32 garibsTaken, ballDrops, ballPicks, lastOuts; /* for tests */
     Pod pod[PODS];
 } PodState;
 
@@ -390,6 +400,12 @@ void G64SetPodRacer(s32 player, s32 racer, const s32 *bonus) {
     S.fixed[player] = racer + 1;
     for (k = 0; k < G64PP_STATS; k++)
         S.bonus[player][k] = bonus != NULL && bonus[k] > 0 && bonus[k] <= G64_POD_BONUS_MAX ? bonus[k] : 0;
+}
+
+void G64SetPodMode(s32 mode) {
+    if (mode < 0 || mode >= G64_POD_MODES)
+        return;
+    S.wantMode = mode;
 }
 
 void G64SetPodBots(s32 bots, s32 skill) {
@@ -693,6 +709,126 @@ static void bot_racers(void) {
             set_racer(&S.pod[k], out[n++]);
 }
 
+
+/* ---- The modes */
+
+#define GARIB_REACH 40.0f  /* a pod this near a garib takes it */
+#define GARIB_BACK 300     /* frames until a taken garib lies there again */
+#define GARIB_HIGH 14.0f   /* a garib floats this high over the line */
+#define BALL_CABLE 34.0f   /* the ball trails this far behind its pod */
+#define BALL_REACH 36.0f   /* a pod this near its ball takes it back */
+#define BALL_LAND (G64PP_LAND_SAFE + 6.0f) /* a landing this fast drops the ball */
+
+/* The mode at the grid: Garib Dash's garibs at even steps along the line, and each pod's ball behind it. Last Glove
+   runs until one pod is left. */
+static void start_mode(void) {
+    s32 k, n = S.line.count;
+    S.mode = S.wantMode;
+    S.outLap = 0;
+    S.garibs = 0;
+    memset(S.garibBack, 0, sizeof S.garibBack);
+    if (S.mode == G64_POD_GARIB_DASH && n >= 4) {
+        S.garibs = n - 2 < G64_POD_GARIBS ? n - 2 : G64_POD_GARIBS;
+        for (k = 0; k < S.garibs; k++) {
+            const G64PSPoint *q = &S.line.pt[1 + k * (n - 2) / S.garibs];
+            S.garib[k][0] = q->x, S.garib[k][1] = q->y + GARIB_HIGH, S.garib[k][2] = q->z;
+        }
+    }
+    if (S.mode == G64_POD_LAST_GLOVE)
+        S.laps = 99;
+    for (k = 0; k < S.count; k++) {
+        Pod *p = &S.pod[k];
+        p->ball[0] = p->body.x - p->body.fx * BALL_CABLE;
+        p->ball[1] = p->body.y;
+        p->ball[2] = p->body.z - p->body.fz * BALL_CABLE;
+    }
+}
+
+static f32 flat_dist2(const f32 *a, f32 x, f32 z) {
+    f32 dx = a[0] - x, dz = a[2] - z;
+    return dx * dx + dz * dz;
+}
+
+/* A pod's frame in its mode: garibs taken, the ball towed, dropped or taken back. */
+static void mode_pod(Pod *p) {
+    G64PPBody *b = &p->body;
+    s32 k;
+    if (S.mode == G64_POD_GARIB_DASH && S.phase == G64_POD_RACE && !p->finished)
+        for (k = 0; k < S.garibs; k++)
+            if (S.garibBack[k] == 0 && flat_dist2(S.garib[k], b->x, b->z) < GARIB_REACH * GARIB_REACH &&
+                b->y > S.garib[k][1] - 60.0f && b->y < S.garib[k][1] + 60.0f) {
+                /* A garib cools both engines and fills the boost meter. */
+                S.garibBack[k] = S.clock + GARIB_BACK;
+                p->garibs++;
+                S.garibsTaken++;
+                b->heat[0] = b->heat[1] = 0.0f;
+                b->boostCharge = 1.0f;
+            }
+    if (S.mode != G64_POD_BALL_RUN)
+        return;
+    if (!p->ballOff) {
+        f32 tx = b->x - b->fx * BALL_CABLE, tz = b->z - b->fz * BALL_CABLE;
+        p->ball[0] += (tx - p->ball[0]) * 0.5f;
+        p->ball[1] += (b->y - p->ball[1]) * 0.5f;
+        p->ball[2] += (tz - p->ball[2]) * 0.5f;
+        if (S.phase == G64_POD_RACE && !p->finished && (b->hit > G64PP_HARD_HIT || b->landed > BALL_LAND)) {
+            /* The ball falls where it is: on the ground under it, or at the pod's height. */
+            p->ballOff = 1;
+            p->ball[1] = b->floorY > G64PP_NO_GROUND ? b->floorY + 6.0f : b->y;
+            S.ballDrops++;
+            /* A bot can't go back along the line: it comes back on the line with its ball, as after a fall. */
+            if (p->kind == 2)
+                p->respawn = RESPAWN_FRAMES;
+        }
+    } else if (flat_dist2(p->ball, b->x, b->z) < BALL_REACH * BALL_REACH && b->y > p->ball[1] - 60.0f &&
+               b->y < p->ball[1] + 60.0f) {
+        p->ballOff = 0;
+        S.ballPicks++;
+    }
+}
+
+/* The garibs that come back, and Last Glove's outs: when the leader starts a new lap, the last pod still in is out.
+   The last pod left wins, and the race ends. */
+static void mode_frame(void) {
+    s32 k, in = 0, lead = 0;
+    Pod *last = NULL, *left = NULL;
+    for (k = 0; k < S.garibs; k++)
+        if (S.garibBack[k] != 0 && S.clock >= S.garibBack[k])
+            S.garibBack[k] = 0;
+    if (S.mode != G64_POD_LAST_GLOVE || S.phase != G64_POD_RACE)
+        return;
+    for (k = 0; k < S.count; k++) {
+        Pod *p = &S.pod[k];
+        if (!p->kind || p->out)
+            continue;
+        in++;
+        left = p;
+        if (p->lap > lead)
+            lead = p->lap;
+        if (last == NULL || p->place > last->place)
+            last = p;
+    }
+    if (in > 1 && lead > S.outLap && last != NULL) {
+        S.outLap = lead;
+        last->out = 1;
+        last->finished = in;
+        last->finishClock = S.clock;
+        S.lastOuts++;
+        in--;
+        if (in == 1)
+            for (k = 0; k < S.count; k++)
+                if (S.pod[k].kind && !S.pod[k].out)
+                    left = &S.pod[k];
+    }
+    if (in == 1 && left != NULL && !left->finished) {
+        left->finished = 1;
+        left->finishClock = S.clock;
+        if (left->kind == 1 && S.firstFinish == 0)
+            S.firstFinish = S.clock;
+        S.phase = G64_POD_DONE;
+        S.doneAt = S.clock;
+    }
+}
 static void start_grid(s32 players) {
     s32 p, k, b;
     S.count = 0;
@@ -730,6 +866,7 @@ static void start_grid(s32 players) {
     S.phase = S.wantPick > 0 ? G64_POD_PICK : G64_POD_GRID;
     S.clock = 0;
     S.laps = S.wantLaps;
+    start_mode();
 }
 
 /* The racer select: each player steps through the open racers with the stick and picks with A; B takes the pick
@@ -816,6 +953,13 @@ static void respawn(Pod *p) {
     p->body.wear[0] = wear0;
     p->body.wear[1] = wear1;
     p->wrecked = 0;
+    /* Ball Run: a bot comes back with its ball. A ball in tow comes along. */
+    if (p->kind == 2 && p->ballOff) {
+        p->ballOff = 0;
+        S.ballPicks++;
+    }
+    if (!p->ballOff)
+        p->ball[0] = p->body.x, p->ball[1] = p->body.y, p->ball[2] = p->body.z;
     p->respawn = 0;
     p->cut = 0;
     S.respawns++;
@@ -883,7 +1027,8 @@ static void follow_line(Pod *p) {
     if (S.line.loop) {
         /* A lap: from the line's last quarter into its first, with every checkpoint passed. */
         if (was >= n * 3 / 4 && p->seg < n / 4) {
-            if (p->gate >= CHECKS - 1) {
+            /* Ball Run: a lap counts only with the ball. */
+            if (p->gate >= CHECKS - 1 && !(S.mode == G64_POD_BALL_RUN && p->ballOff)) {
                 p->lap++;
                 p->gate = 0;
                 if (p->lap >= S.laps && S.phase == G64_POD_RACE)
@@ -897,7 +1042,8 @@ static void follow_line(Pod *p) {
             p->lap--;
             p->gate = CHECKS - 1;
         }
-    } else if (p->seg >= n - 1 && p->along > 0.9f && p->gate >= CHECKS - 1 && S.phase == G64_POD_RACE) {
+    } else if (p->seg >= n - 1 && p->along > 0.9f && p->gate >= CHECKS - 1 && S.phase == G64_POD_RACE &&
+               !(S.mode == G64_POD_BALL_RUN && p->ballOff)) {
         finish(p);
     }
     /* The wrong way: moving back along the line. */
@@ -915,9 +1061,14 @@ static void rank(void) {
         s32 place = 1;
         if (!p->kind)
             continue;
+        /* Last Glove: a pod that is out keeps the place it went out at, behind every pod still in. */
+        if (p->out) {
+            p->place = p->finished;
+            continue;
+        }
         for (j = 0; j < S.count; j++) {
             Pod *o = &S.pod[j];
-            if (j == k || !o->kind)
+            if (j == k || !o->kind || o->out)
                 continue;
             if (p->finished) {
                 place += o->finished && o->finished < p->finished;
@@ -992,7 +1143,7 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
         Pod *p = &S.pod[k];
         G64PPParams par;
         G64PPInput in;
-        if (p->kind == 0)
+        if (p->kind == 0 || p->out)
             continue;
         if (p->respawn > 0) {
             if (--p->respawn == 0)
@@ -1039,6 +1190,7 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
             p->onStrip = on;
         }
         hazards_on(p);
+        mode_pod(p);
         p->dist += g64pp_flat_speed(&p->body);
         follow_line(p);
         /* A bot held by a wall: it comes back on the line, as after a fall. */
@@ -1074,12 +1226,14 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
     }
     for (k = 0; k < S.count; k++)
         for (j = k + 1; j < S.count; j++)
-            if (S.pod[k].kind && S.pod[j].kind && !S.pod[k].respawn && !S.pod[j].respawn)
+            if (S.pod[k].kind && S.pod[j].kind && !S.pod[k].respawn && !S.pod[j].respawn && !S.pod[k].out &&
+                !S.pod[j].out)
                 g64pp_pair(&S.pod[k].body, &S.pod[j].body);
     for (k = 0; k < S.count; k++)
         if (S.pod[k].kind)
             engines_trail(&S.pod[k]);
     rank();
+    mode_frame();
 }
 
 static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 players) {
@@ -1583,6 +1737,55 @@ static void draw_hazard(const G64PSHazard *h) {
     }
 }
 
+#define GARIB_COLOR 0xFFD040u
+#define GARIB_EDGE 0xFFF0A0u
+#define BALL_COLOR 0xE04030u
+#define BALL_BAND 0xF4F0E8u
+#define BALL_CABLE_COLOR 0x605850u
+
+/* Eight turns of a half circle, for a garib's spin: cosine and sine. */
+static const f32 spinCos[8] = {1.0f, 0.92387953f, 0.70710678f, 0.38268343f, 0.0f, -0.38268343f, -0.70710678f, -0.92387953f};
+static const f32 spinSin[8] = {0.0f, 0.38268343f, 0.70710678f, 0.92387953f, 1.0f, 0.92387953f, 0.70710678f, 0.38268343f};
+
+/* A garib: a gold star of two thin squares turned against each other, spinning about its upright. */
+static void draw_garib(const f32 *at) {
+    s32 t = (S.clock / 2) & 7, k;
+    f32 f[3], r[3], u[3], r2[3], u2[3], c[3];
+    f[0] = spinSin[t], f[1] = 0.0f, f[2] = spinCos[t];
+    r[0] = spinCos[t], r[1] = 0.0f, r[2] = -spinSin[t];
+    u[0] = 0.0f, u[1] = 1.0f, u[2] = 0.0f;
+    for (k = 0; k < 3; k++) {
+        c[k] = at[k];
+        r2[k] = (r[k] + u[k]) * 0.70710678f;
+        u2[k] = (u[k] - r[k]) * 0.70710678f;
+    }
+    box(c, r, u, f, 14.0f, 14.0f, 3.0f, GARIB_COLOR);
+    box(c, r2, u2, f, 14.0f, 14.0f, 2.5f, GARIB_EDGE);
+}
+
+/* A pod's ball: a box, and a light band round it turned an eighth of a circle. A towed ball has its cable. */
+static void draw_ball(const Pod *p) {
+    f32 c[3], x[3] = {1.0f, 0.0f, 0.0f}, y[3] = {0.0f, 1.0f, 0.0f}, z[3] = {0.0f, 0.0f, 1.0f}, a[3], b[3];
+    s32 k;
+    for (k = 0; k < 3; k++) {
+        c[k] = p->ball[k];
+        a[k] = (x[k] + z[k]) * 0.70710678f;
+        b[k] = (z[k] - x[k]) * 0.70710678f;
+    }
+    c[1] += 8.0f;
+    box(c, x, y, z, 16.0f, 16.0f, 16.0f, BALL_COLOR);
+    box(c, a, y, b, 18.0f, 4.0f, 18.0f, BALL_BAND);
+    if (!p->ballOff) {
+        f32 from[3];
+        from[0] = p->body.x - p->body.fx * 10.0f, from[1] = p->body.y, from[2] = p->body.z - p->body.fz * 10.0f;
+        beam(from, c, 1.0f, BALL_CABLE_COLOR);
+    } else if (S.frame & 4) {
+        /* A dropped ball blinks a light over it. */
+        c[1] += 22.0f;
+        box(c, x, y, z, 6.0f, 6.0f, 6.0f, GARIB_EDGE);
+    }
+}
+
 void G64PodDraw(void) {
     s32 k;
     if (S.decks > 0 && S.level == gameInfo.level) {
@@ -1606,9 +1809,16 @@ void G64PodDraw(void) {
     if (S.level == gameInfo.level)
         for (k = 0; k < S.hazards; k++)
             draw_hazard(&S.hazard[k]);
+    if (S.level == gameInfo.level)
+        for (k = 0; k < S.garibs; k++)
+            if (S.garibBack[k] == 0)
+                draw_garib(S.garib[k]);
     for (k = 0; k < S.count; k++)
-        if (S.pod[k].kind)
+        if (S.pod[k].kind && !S.pod[k].out) {
             draw_pod(&S.pod[k]);
+            if (S.mode == G64_POD_BALL_RUN && !S.pod[k].wrecked && !S.pod[k].respawn)
+                draw_ball(&S.pod[k]);
+        }
     gDPPipeSync(glistp++);
 }
 
@@ -1844,15 +2054,40 @@ static void hud_race(const Pod *p) {
         s32 lap = p->lap + 1 > S.laps ? S.laps : p->lap + 1;
         hud_text(270.0f, 30.0f, 0xFFFFFF, 1, 0.5f, "LAP", 2);
         put_num(s, &at, lap, 1);
-        s[at++] = '/';
-        put_num(s, &at, S.laps, 1);
+        /* Last Glove has no last lap. */
+        if (S.mode != G64_POD_LAST_GLOVE) {
+            s[at++] = '/';
+            put_num(s, &at, S.laps, 1);
+        }
         hud_text(306.0f, 29.0f, 0xFFFFFF, 0, 0.6f, s, 2);
+    }
+    /* Under the place: the garibs taken, or the ball, which blinks while it lies where it fell. */
+    if (S.mode == G64_POD_GARIB_DASH) {
+        s32 q;
+        hud_color(GARIB_COLOR, 250);
+        for (q = 0; q < 6; q++)
+            hud_rect(22.0f - (f32)q, 42.0f + (f32)q, 23.0f + (f32)q, 43.0f + (f32)q),
+            hud_rect(22.0f - (f32)q, 54.0f - (f32)q, 23.0f + (f32)q, 55.0f - (f32)q);
+        at = 0;
+        put_num(s, &at, p->garibs, 1);
+        hud_text(34.0f, 40.0f, 0xFFE060, 0, 0.8f, s, 0);
+    } else if (S.mode == G64_POD_BALL_RUN && (!p->ballOff || (S.frame & 4))) {
+        hud_color(0x101828, 170);
+        hud_rect(14.0f, 40.0f, 30.0f, 56.0f);
+        hud_color(BALL_COLOR, 250);
+        hud_rect(16.0f, 42.0f, 28.0f, 54.0f);
+        hud_color(BALL_BAND, 250);
+        hud_rect(16.0f, 46.5f, 28.0f, 49.5f);
     }
     if (p->mapMode == 0)
         hud_map(p);
     else if (p->mapMode == 1)
         hud_places(p);
-    if (p->finished) {
+    if (p->out) {
+        hud_text(160.0f, 70.0f, 0xFF4030, 1, 1.2f, "OUT", 1);
+        place_text(s, p->finished);
+        hud_text(160.0f, 96.0f, 0xFFE060, 0, 1.2f, s, 1);
+    } else if (p->finished) {
         hud_text(160.0f, 70.0f, 0x60FF80, 1, 1.2f, "FINISH", 1);
         place_text(s, p->finished);
         hud_text(160.0f, 96.0f, 0xFFE060, 0, 1.2f, s, 1);
@@ -2174,10 +2409,22 @@ s32 G64PodResult(s32 k, G64PodRecord *out) {
     out->player = p->player;
     out->racer = p->racer;
     out->place = p->finished ? p->finished : p->place;
-    out->finished = p->finished != 0;
-    out->clock = p->finished ? p->finishClock : 0;
+    out->finished = p->finished != 0 && !p->out;
+    out->clock = out->finished ? p->finishClock : 0;
     out->hurt = (s32)p->hurt;
     out->blasts = p->blasts;
+    out->garibs = p->garibs;
+    /* Garib Dash: the most garibs first; the race's place breaks a tie. */
+    if (S.mode == G64_POD_GARIB_DASH) {
+        s32 j, place = 1, mine = out->place;
+        for (j = 0; j < S.count; j++) {
+            const Pod *o = &S.pod[j];
+            s32 theirs = o->finished ? o->finished : o->place;
+            if (j != k && o->kind && (o->garibs > p->garibs || (o->garibs == p->garibs && theirs < mine)))
+                place++;
+        }
+        out->place = place;
+    }
     return 1;
 }
 
@@ -2265,6 +2512,16 @@ s32 G64PodTestCount(s32 which) {
         return S.cuts;
     if (which == 15)
         return S.cutsTaken;
+    if (which == 16)
+        return S.garibsTaken;
+    if (which == 17)
+        return S.ballDrops;
+    if (which == 18)
+        return S.ballPicks;
+    if (which == 19)
+        return S.lastOuts;
+    if (which == 20)
+        return S.mode;
     return 0;
 }
 

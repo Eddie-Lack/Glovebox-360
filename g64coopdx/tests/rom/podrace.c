@@ -15,6 +15,9 @@
  *   7. A tournament race, with 2 players and 3 bots, then 16 players: player 0's racer and parts come from the
  *      options RACER and THRUSTERS to PATCH KITS, as the start screen's Glod pages send them. The race runs to its
  *      end, and each pod's result holds a place of its own.
+ *   8. The modes on Practice Run: Garib Dash with 2 players and 5 bots, then 16 players; Ball Run and Last Glove with
+ *      2 players and 5 bots. Garibs are taken and the most garibs wins; balls are dropped and taken back; in Last
+ *      Glove a pod goes out at each lap until one is left, which wins.
  * In runs 1 and 2 no machine is told of a desync, every hash check of the host matches, and frames were run again.
  * Machine 0 draws views as the window program does, with the chase camera of each player's pod. Each view leaves
  * port_hash_ram as it found it.
@@ -48,7 +51,7 @@ int G64ArenaHudViews(void);
 float G64PodTestDistance(int player);
 int G64PodTestRacer(int player, int *top);
 typedef struct {
-    int kind, player, racer, place, finished, clock, hurt, blasts;
+    int kind, player, racer, place, finished, clock, hurt, blasts, garibs;
 } PodRecord;
 int G64PodOver(void);
 int G64PodResult(int k, PodRecord *out);
@@ -566,6 +569,61 @@ static void tournament(Engine *e, const void *boot, int n, int bots, const char 
     stop(e, rom, romSize);
 }
 
+/* A race in a mode (the option MODE): it runs to its end, and each pod's result holds a place of its own. */
+static void mode_race(Engine *e, const void *boot, int n, int bots, int mode, int laps, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int wait, k, count = 0, seen[17], distinct = 1, overAt, most = -1, mostPlace = 0, first = -1, firstGaribs = -1;
+    PodRecord r;
+    if (!start(e, boot, n, "packs-extra/glod/script.lua")) {
+        check(0, "the session starts");
+        return;
+    }
+    g64_ihost_set_option(host, 0, laps);
+    g64_ihost_set_option(host, 1, bots);
+    g64_ihost_set_option(host, 2, 4);
+    g64_ihost_set_option(host, 4, 1);
+    g64_ihost_set_option(host, 12, mode);
+    for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
+        run(1);
+    for (wait = 0; wait < 16000 && in_game(0) && !G64PodOver(); wait++)
+        run(1);
+    in_game(0);
+    overAt = G64PodOver() ? wait : -1;
+    memset(seen, 0, sizeof seen);
+    for (k = 0; k < 16 && G64PodResult(k, &r); k++) {
+        count++;
+        if (r.place < 1 || r.place > 16 || seen[r.place]++)
+            distinct = 0;
+        if (r.garibs > most)
+            most = r.garibs, mostPlace = r.place;
+        else if (r.garibs == most && r.place < mostPlace)
+            mostPlace = r.place;
+        if (r.place == 1)
+            first = k, firstGaribs = r.garibs;
+    }
+    snprintf(text, sizeof text, "%s: the mode is %d, the race is over after %d frames with %d results, each place "
+             "its own", name, G64PodTestCount(20), overAt, count);
+    check(G64PodTestCount(20) == mode && overAt > 0 && count == n + bots && distinct, text);
+    if (mode == 1) {
+        snprintf(text, sizeof text, "%s: %d garibs taken, the most %d, and the winner has %d", name,
+                 G64PodTestCount(16), most, firstGaribs);
+        check(G64PodTestCount(16) > 0 && most > 0 && firstGaribs == most && mostPlace == 1, text);
+    } else if (mode == 2) {
+        snprintf(text, sizeof text, "%s: %d balls dropped, %d taken back", name, G64PodTestCount(17),
+                 G64PodTestCount(18));
+        check(G64PodTestCount(17) > 0 && G64PodTestCount(18) > 0, text);
+    } else if (mode == 3) {
+        snprintf(text, sizeof text, "%s: %d pods out, and the last one left won (pod %d)", name, G64PodTestCount(19),
+                 first);
+        check(G64PodTestCount(19) == n + bots - 1 && first >= 0, text);
+    }
+    hashed(name, TRAINING, 1);
+    clean(name);
+    stop(e, rom, romSize);
+}
+
 static void mode_off(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -893,6 +951,12 @@ int main(int argc, char **argv) {
     if (!which || which == 7) {
         tournament(e, boot, 2, 3, "a tournament race with two players");
         tournament(e, boot, 16, 0, "a tournament race with sixteen players");
+    }
+    if (!which || which == 8) {
+        mode_race(e, boot, 2, 5, 1, 2, "Garib Dash with two players");
+        mode_race(e, boot, 16, 0, 1, 1, "Garib Dash with sixteen players");
+        mode_race(e, boot, 2, 5, 2, 2, "Ball Run with two players");
+        mode_race(e, boot, 2, 5, 3, 1, "Last Glove with two players");
     }
     if (!which || which == 4)
         tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);

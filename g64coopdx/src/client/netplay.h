@@ -351,9 +351,9 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
 enum { NETPLAY_SINGLE_LEVELS = 1, NETPLAY_SINGLE_CHEATS, NETPLAY_SINGLE_PACK };
 
 /* Glod's tournament (packs-extra/glod). A pod's result: kind 1 a player's, 2 a bot's; its racer, its place, whether it
-   finished and its time in frames, the engines' wear it took and its explosions (weemitt's G64PodRecord). */
+   finished and its time in frames, the engines' wear it took, its explosions and its garibs (weemitt's G64PodRecord). */
 typedef struct {
-    int kind, player, racer, place, finished, clock, hurt, blasts;
+    int kind, player, racer, place, finished, clock, hurt, blasts, garibs;
 } netplay_pod_record;
 /* With on, the next session ends a while after its race does. It clears the results. */
 void netplay_set_pod_end(int on);

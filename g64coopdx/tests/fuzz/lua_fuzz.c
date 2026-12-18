@@ -497,6 +497,9 @@ void G64SetPodPick(int seconds, unsigned int open) {
 void G64SetPodRacer(int player, int racer, const int *bonus) {
     podSum += (float)player + (float)racer + (float)bonus[0] + (float)bonus[6];
 }
+void G64SetPodMode(int mode) {
+    podSum += (float)mode;
+}
 int G64PodPhase(void) {
     return podOn ? 3 : 0;
 }

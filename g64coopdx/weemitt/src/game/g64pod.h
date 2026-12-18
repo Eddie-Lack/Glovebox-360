@@ -28,10 +28,22 @@ void G64SetPod(s32 on, s32 laps);
 void G64SetPodRacer(s32 player, s32 racer, const s32 *bonus);
 
 /* A pod's result (G64PodResult): a player's (kind 1) or a bot's (2), its racer and place, its finish time in frames (0
-   if it didn't finish), the engines' wear it took and its explosions. */
+   if it didn't finish), the engines' wear it took, its explosions and its garibs (Garib Dash). */
 typedef struct {
-    s32 kind, player, racer, place, finished, clock, hurt, blasts;
+    s32 kind, player, racer, place, finished, clock, hurt, blasts, garibs;
 } G64PodRecord;
+
+/* The race's mode (game.pod_mode), taken at the next grid. */
+enum {
+    G64_POD_RACE_MODE,  /* the race */
+    G64_POD_GARIB_DASH, /* garibs along the line: the most garibs wins, the place breaks a tie */
+    G64_POD_BALL_RUN,   /* each pod tows a ball, and can't finish a lap without it */
+    G64_POD_LAST_GLOVE, /* the last pod at each lap's end is out; the last pod left wins */
+    G64_POD_MODES
+};
+void G64SetPodMode(s32 mode);
+/* Garib Dash's garibs on the line, at most. */
+#define G64_POD_GARIBS 24
 
 /* 1 a while after the race has ended. */
 s32 G64PodOver(void);

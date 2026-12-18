@@ -1383,6 +1383,7 @@ void G64SetPodDecks(const float *d, int count);
 void G64SetPodCuts(const float *v, int count);
 void G64SetPodPick(int seconds, unsigned int open);
 void G64SetPodRacer(int player, int racer, const int *bonus);
+void G64SetPodMode(int mode);
 int G64PodPhase(void);
 
 /* game.pod(on, laps, bots, difficulty): with true, the race runs in this level, with 1 to 9 laps (3), 0 to 15
@@ -1501,6 +1502,14 @@ static int api_pod_racer(lua_State *L) {
     return 0;
 }
 
+/* game.pod_mode(mode): the next race's mode: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove. */
+static int api_pod_mode(lua_State *L) {
+    lua_Integer mode = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, mode >= 0 && mode <= 3, 1, "a mode from 0 to 3");
+    G64SetPodMode((int)mode);
+    return 0;
+}
+
 /* game.pod_phase(): 0 off, 1 the gloves are parked, 2 the countdown, 3 the race, 4 its end, 5 the racer select. */
 static int api_pod_phase(lua_State *L) {
     lua_pushinteger(L, G64PodPhase());
@@ -1509,7 +1518,7 @@ static int api_pod_phase(lua_State *L) {
 
 static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks},
                                      {"pod_cuts", api_pod_cuts}, {"pod_pick", api_pod_pick},
-                                     {"pod_racer", api_pod_racer}, {NULL, NULL}};
+                                     {"pod_racer", api_pod_racer}, {"pod_mode", api_pod_mode}, {NULL, NULL}};
 
 static int api_log(lua_State *L);
 
