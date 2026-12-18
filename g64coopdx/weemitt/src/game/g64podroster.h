@@ -112,4 +112,15 @@ static inline void g64pr_bot_racers(uint32_t open, uint32_t taken, uint32_t seed
         out[n++] = order[k];
 }
 
+/* A part's bonus to its stat: each grade above 1 adds G64PR_GRADE_ADD at full condition, times the condition in
+   percent. The grade is cut to 1 .. cap (1 .. G64PR_GRADES) and the condition to 0 .. 100. 0 to 60. */
+#define G64PR_GRADES 6
+#define G64PR_GRADE_ADD 12
+static inline int32_t g64pr_part_bonus(int32_t grade, int32_t cond, int32_t cap) {
+    int32_t top = cap < 1 ? 1 : cap > G64PR_GRADES ? G64PR_GRADES : cap;
+    int32_t g = grade < 1 ? 1 : grade > top ? top : grade;
+    int32_t c = cond < 0 ? 0 : cond > 100 ? 100 : cond;
+    return (g - 1) * G64PR_GRADE_ADD * c / 100;
+}
+
 #endif

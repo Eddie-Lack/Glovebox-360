@@ -365,6 +365,9 @@ int netplay_pod_results(netplay_pod_record *out, int max);
 void netplay_pod_ghost(const g64_podghost *show, int record);
 /* The recorded run once its player has finished, its track left for the caller to fill; else NULL. */
 const g64_podghost *netplay_pod_ghost_run(void);
+/* Glod online (podpick.h): this machine's pick, from its Glod save: racer 0 to 23 (-1 for none) and each part's
+   grade (1 to 6) and condition (0 to 100). It goes to the host once in each online game of the pack Glod. */
+void netplay_set_pod_pick(int racer, const int grade[7], const int cond[7]);
 int netplay_start_single(int mode, int slot, int level, const char *packDir, const unsigned char *rom, size_t romSize,
                          char *err, size_t errSize);
 /* The mode of the game that runs or starts now, or 0. */

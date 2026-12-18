@@ -500,6 +500,9 @@ void G64SetPodRacer(int player, int racer, const int *bonus) {
 void G64SetPodMode(int mode) {
     podSum += (float)mode;
 }
+void G64SetPodParts(int cap) {
+    podSum += (float)cap;
+}
 int G64PodPhase(void) {
     return podOn ? 3 : 0;
 }

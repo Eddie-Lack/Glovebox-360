@@ -5739,6 +5739,40 @@ void netplay_pod_ghost(const g64_podghost *show, int record) {
     }
 }
 
+/* Glod online (podpick.h): this machine's pick from its Glod save. It goes to the host once in each online game
+   of the Glod pack, never in a Singleplayer session. */
+static g64_podpick podPick;
+static int podPickOn, podPickSent, podPickTold;
+
+void netplay_set_pod_pick(int racer, const int grade[7], const int cond[7]) {
+    int k;
+    podPickOn = racer >= 0 && racer < G64_PODPICK_RACERS && grade && cond;
+    if (!podPickOn)
+        return;
+    podPick.racer = (uint8_t)racer;
+    for (k = 0; k < G64_PODPICK_PARTS; k++) {
+        podPick.grade[k] = (uint8_t)(grade[k] < 1 ? 1 : grade[k] > G64_PODPICK_GRADES ? G64_PODPICK_GRADES : grade[k]);
+        podPick.cond[k] = (uint8_t)(cond[k] < 0 ? 0 : cond[k] > 100 ? 100 : cond[k]);
+    }
+}
+
+/* After each frame: the pick goes out once, and the host's answer is logged once. */
+static void pod_pick_frame(void) {
+    int r;
+    if (!iclient || !active || singleMode || strcmp(netplay_pack_name(), "Glod") != 0)
+        return;
+    if (podPickOn && !podPickSent) {
+        g64_iclient_podpick(iclient, &podPick);
+        podPickSent = 1;
+        plog_printf("g64coopdx: Glod: sent the pick of racer %d", podPick.racer);
+    }
+    r = g64_iclient_podpick_result(iclient);
+    if (podPickSent && !podPickTold && r >= 0) {
+        podPickTold = 1;
+        plog_printf("g64coopdx: Glod: the host %s", r == G64_PODPICK_TAKEN ? "took the pick" : "gave the stock pick");
+    }
+}
+
 const g64_podghost *netplay_pod_ghost_run(void) {
     return ghostRun != NULL && ghostRun->time > 0 ? ghostRun : NULL;
 }
@@ -6146,6 +6180,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         practice_read(&in);
     read_cheats();
     read_scale();
+    pod_pick_frame();
     if (netplay_practice())
         practice_view();
     /* The gates this player may go back to, for the pause menu's Checkpoint. Reading them changes nothing. */
@@ -6451,6 +6486,7 @@ const char *netplay_status(void) { return status; }
    its players, its pack, its chat and the level editor's or singleplayer's mode, which a lobby never has. */
 static void game_end(int lobby) {
     int i;
+    podPickSent = podPickTold = 0;
     rb_engine_release();
     if (iclient) {
         g64_iclient_free(iclient);

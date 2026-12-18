@@ -5,9 +5,12 @@ The Glod pack goes in the program's own packs folder. The start screen goes SING
 TOURNAMENT, buys THRUSTERS grade 2 and hires a helper. RACE starts the first race of the first circuit with the
 throttle held. The program comes back to the start screen on the race's results, and NEXT goes to the garage. Then a
 time trial of one lap: its results have a best time, its ghost is kept, and the next run races the ghost. The slot is
-in glod.sav.
+in glod.sav, and glod-slot.txt keeps the slot for online games.
 
-    tests/rom/glod_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio [--shots DIR]
+Then the program hosts a game alone with the pack Glod through a lobby on this machine: its pick from that slot goes
+to the host, and the host takes it (milestone 8).
+
+    tests/rom/glod_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby [--shots DIR]
 
 It needs the ROM, Xvfb and xdotool, and skips without them.
 """
@@ -20,7 +23,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from startscreen import Program, check
+from startscreen import LOBBY_PORT, RELAY_PORT, Program, check
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -99,6 +102,9 @@ def run(args, work, display):
     save = os.path.join(folder, "glod.sav")
     data = open(save, "rb").read() if os.path.exists(save) else b""
     ok &= check(data[:4] == b"GLOD" and b"ACE" in data, "glod.sav starts with GLOD and holds the slot ACE")
+    kept = os.path.join(folder, "glod-slot.txt")
+    slot = open(kept).read().strip() if os.path.exists(kept) else ""
+    ok &= check(slot == "0", "glod-slot.txt keeps slot 0 for online games (%r)" % slot)
     ghosts = [n for n in os.listdir(folder) if n.startswith("glod-ghost-9-") and n.endswith(".bin")]
     ghost = open(os.path.join(folder, ghosts[0]), "rb").read() if ghosts else b""
     ok &= check(len(ghosts) == 1 and ghost[:4] == b"GLGH", "the time trial's ghost is kept (%s)" % ghosts)
@@ -107,11 +113,31 @@ def run(args, work, display):
     return ok
 
 
+def online(args, work, display):
+    """HOST GAME alone with the pack Glod, chosen in options.txt: the pick goes to the host, which takes it."""
+    folder = os.path.join(work, "glod", "g64coopdx", "Glover")
+    with open(os.path.join(folder, "options.txt"), "w") as f:
+        f.write("0 0 0 0 0 0 1 1\n\n%s\n9\n" % os.path.join(folder, "packs", "glod"))
+    one = Program(args, work, "glod", display, {"G64_LAUNCHER_ROUNDS": "alone", "G64_TEST_LEAVE": "600"}, [])
+    try:
+        sent = one.wait_for(r"Glod: sent the pick of racer (\d+)", 120, "log")
+        took = one.wait_for(r"Glod: the host took the pick", 60, "log")
+    finally:
+        one.stop()
+    ok = check(sent is not None, "an online game of the pack Glod sends the slot's pick (racer %s)" %
+               (sent.group(1) if sent else "none"))
+    ok &= check(took is not None, "the host takes the pick")
+    if not ok:
+        print(one.text()[-3000:])
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rom", required=True)
     ap.add_argument("--exe", required=True)
     ap.add_argument("--shots")
+    ap.add_argument("--lobby", required=True)
     args = ap.parse_args()
     for tool in ("Xvfb", "xdotool"):
         if not shutil.which(tool):
@@ -128,9 +154,14 @@ def main():
     os.close(wr)
     display = ":" + os.read(rd, 16).decode().strip()
     work = tempfile.mkdtemp(prefix="glod-window-")
+    lobby = subprocess.Popen([args.lobby], env=dict(os.environ, PORT=str(LOBBY_PORT), LOBBY_RELAY_PORT=str(RELAY_PORT)),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         ok = run(args, work, display)
+        ok &= online(args, work, display)
     finally:
+        lobby.terminate()
+        lobby.wait()
         xvfb.terminate()
         xvfb.wait()
         if os.environ.get("GLOD_KEEP"):

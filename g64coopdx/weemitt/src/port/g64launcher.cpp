@@ -1750,6 +1750,58 @@ static void glod_save(void) {
         u8_replace(tmp, path);
 }
 
+/* Online, a player races with the slot they opened last: its number is kept in glod-slot.txt. The pick (its racer
+   and parts) goes to netplay, which sends it to the host in an online game of the pack Glod. */
+static void glod_slot_path(char *out, size_t size) {
+    char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+    snprintf(out, size, "%sglod-slot.txt", pref ? pref : "");
+    if (pref)
+        SDL_free(pref);
+}
+
+static void glod_online_pick(void) {
+    static G64PodSlot slots[G64_PODSAVE_SLOTS];
+    static uint8_t data[G64_PODSAVE_SIZE + 64];
+    char path[1024];
+    int slot = -1, grade[G64PE_LINES], cond[G64PE_LINES], k;
+    size_t n = 0;
+    FILE *f;
+    glod_slot_path(path, sizeof path);
+    f = u8_fopen(path, "r");
+    if (f) {
+        if (fscanf(f, "%d", &slot) != 1)
+            slot = -1;
+        fclose(f);
+    }
+    glod_path(path, sizeof path);
+    f = u8_fopen(path, "rb");
+    if (f) {
+        n = fread(data, 1, sizeof data, f);
+        fclose(f);
+    }
+    g64_podsave_read(data, n, slots);
+    if (slot < 0 || slot >= G64_PODSAVE_SLOTS || !slots[slot].used) {
+        netplay_set_pod_pick(-1, NULL, NULL);
+        return;
+    }
+    for (k = 0; k < G64PE_LINES; k++) {
+        grade[k] = slots[slot].parts[k].grade;
+        cond[k] = slots[slot].parts[k].cond;
+    }
+    netplay_set_pod_pick(slots[slot].racer, grade, cond);
+}
+
+static void glod_keep_slot(int slot) {
+    char path[1024];
+    FILE *f;
+    glod_slot_path(path, sizeof path);
+    f = u8_fopen(path, "w");
+    if (f) {
+        fprintf(f, "%d\n", slot);
+        fclose(f);
+    }
+}
+
 static G64PodSlot *glod_slot(void) {
     return glodSlot >= 0 && glodSlot < G64_PODSAVE_SLOTS ? &glodSlots[glodSlot] : &glodSlots[0];
 }
@@ -3316,6 +3368,8 @@ int g64_launcher(SDL_Window *window, const unsigned char *rom, unsigned long rom
     menuVolumes[0] = menuVolumes[1] = -1;
     menu_music_tick();
     r = launcher_run(window, rom, romSize, relay, level, players);
+    /* Glod: the pick for an online game, from the slot opened last. */
+    glod_online_pick();
     /* The start screen hid the system's cursor: the game's pointer stood in for it. */
     SDL_ShowCursor(SDL_ENABLE);
     /* A game or SOLO comes next: the song stops, and songs from now on play as the game's. */
@@ -4324,6 +4378,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_GLOD_SLOT:
                     glodSlot = rows[L.selected].room;
                     glodName[0] = 0;
+                    glod_keep_slot(glodSlot);
                     L.page = glod_slot()->used ? PAGE_GLOD_MODES : PAGE_GLOD_NEW;
                     L.selected = 0;
                     L.optTop = 0;

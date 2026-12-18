@@ -518,7 +518,7 @@ bots: bots-build
 
 # The Forge's edits with the real game (tests/rom/forge.c), on Linux and under Wine; the outputs must be equal (needs
 # the ROM in GLOVER_ROM).
-FORGE_ROM_SRC := tests/rom/forge.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/forge.c \
+FORGE_ROM_SRC := tests/rom/forge.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c \
                  src/client/forgelev.c src/client/canvas.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
                  $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
@@ -538,7 +538,7 @@ forge: forge-build
 
 # The host's start level and the cheats of the online game with the real game (tests/rom/cheats.c), on Linux and under
 # Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
-CHEATS_ROM_SRC := tests/rom/cheats.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/forge.c \
+CHEATS_ROM_SRC := tests/rom/cheats.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c \
                   src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 cheats-build: savestates
 	@mkdir -p build/tests
@@ -557,7 +557,7 @@ cheats: cheats-build
 # Practice's tools with the real game (tests/rom/practice.c): the quick actions, save and load, the warp, the reset,
 # frame advance and slow motion; on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 PRACTICE_ROM_SRC := tests/rom/practice.c src/client/practice.c src/client/instances.c src/client/imsg.c \
-                    src/client/cheats.c src/client/scale.c src/client/forge.c src/rollback/engine_game.c \
+                    src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c src/rollback/engine_game.c \
                     src/rollback/rollback.c weemitt/src/port/statehash.c
 practice-build: savestates
 	@mkdir -p build/tests
@@ -575,7 +575,7 @@ practice: practice-build
 
 # The map scaler with the real game (tests/rom/scale.c), on Linux and under Wine; the outputs must be equal (needs
 # the ROM in GLOVER_ROM).
-SCALE_ROM_SRC := tests/rom/scale.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+SCALE_ROM_SRC := tests/rom/scale.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
                  src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 scale-build: savestates
 	@mkdir -p build/tests
@@ -593,7 +593,7 @@ scale: scale-build
 
 # The game-mode packs Flood, Clones, First Person and First Person (Steady) (packs/) with the real game and two players
 # (tests/rom/mods.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
-MODS_ROM_SRC := tests/rom/mods.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/forge.c \
+MODS_ROM_SRC := tests/rom/mods.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c \
                 src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 mods-build: savestates
 	@mkdir -p build/tests
@@ -612,7 +612,7 @@ mods: mods-build
 # The extra game-mode packs Tethered, Hot Potato, Garib Race, One Hit and Ball Only (packs-extra/) with the real game
 # and two or three players (tests/rom/rules.c), on Linux and under Wine; the outputs must be equal (needs the ROM in
 # GLOVER_ROM).
-RULES_ROM_SRC := tests/rom/rules.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+RULES_ROM_SRC := tests/rom/rules.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
                  src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 rules-build: savestates
 	@mkdir -p build/tests
@@ -629,7 +629,7 @@ rules: rules-build
 	cmp build/tests/rules.out build/tests/rules-windows.out
 # The extra game-mode packs Hide and Seek, Prop Hunt and Tag (packs-extra/) with the real game, three players and a late
 # joiner (tests/rom/hide.c). On Linux; under Wine its output must be the same (needs the ROM in GLOVER_ROM).
-HIDE_ROM_SRC := tests/rom/hide.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/forge.c \
+HIDE_ROM_SRC := tests/rom/hide.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c \
                 src/client/bossfree.c src/client/canvas.c src/client/levcheck.c src/client/pack.c src/client/packrom.c \
                 $(MODELS_SRC) $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                 src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
@@ -650,7 +650,7 @@ hide: hide-build
 # The Non-stop packs (packs-extra/non-stop, packs-extra/non-stop-straight) with the real game and two players
 # (tests/rom/nonstop.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 .PHONY: nonstop-build nonstop
-NONSTOP_ROM_SRC := tests/rom/nonstop.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+NONSTOP_ROM_SRC := tests/rom/nonstop.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
                    src/client/forge.c src/client/nonstop.c src/client/levcheck.c src/client/pack.c src/client/packrom.c \
                    $(MODELS_SRC) $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                    src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
@@ -671,7 +671,7 @@ nonstop: nonstop-build
 # The extra game-mode packs Lava Waves, Hot Floor, Shrinking World and Chaos (packs-extra/) with the real game and two
 # players (tests/rom/chaos.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 .PHONY: chaos-build chaos
-CHAOS_ROM_SRC := tests/rom/chaos.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+CHAOS_ROM_SRC := tests/rom/chaos.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
                  src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 chaos-build: savestates
 	@mkdir -p build/tests
@@ -697,7 +697,7 @@ chaoswindow: client server
 # (tests/rom/hunter.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM). First the
 # hunter's steering without the game (tests/net/hunter_test.c).
 .PHONY: hunter-build hunter hunter-unit
-HUNTER_ROM_SRC := tests/rom/hunter.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+HUNTER_ROM_SRC := tests/rom/hunter.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
                   src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 build/tests/hunter_test: tests/net/hunter_test.c weemitt/src/game/g64huntersteer.h
 	@mkdir -p build/tests
@@ -760,13 +760,22 @@ build/tests/podghost_fuzz: tests/fuzz/podghost_fuzz.c src/client/podghost.c src/
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/podghost_fuzz.c src/client/podghost.c -lm
 
+build/tests/podpick_test: tests/net/podpick_test.c src/client/podpick.c src/client/podpick.h \
+    weemitt/src/game/g64podroster.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/podpick_test.c src/client/podpick.c
+
+build/tests/podpick_fuzz: tests/fuzz/podpick_fuzz.c src/client/podpick.c src/client/podpick.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/podpick_fuzz.c src/client/podpick.c
+
 build/tests/podtour_test: tests/net/podtour_test.c src/client/podtour.c src/client/podtour.h src/client/podsave.c \
     src/client/podsave.h src/client/podecon.h
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/podtour_test.c src/client/podtour.c src/client/podsave.c
 
 pod-unit: build/tests/podphys_test build/tests/podsteer_test build/tests/podroster_test build/tests/podecon_test \
-    build/tests/podsave_test build/tests/podtour_test build/tests/podghost_test
+    build/tests/podsave_test build/tests/podtour_test build/tests/podghost_test build/tests/podpick_test
 	build/tests/podphys_test > build/tests/podphys_test.out || { cat build/tests/podphys_test.out; exit 1; }
 	tail -1 build/tests/podphys_test.out
 	build/tests/podsteer_test > build/tests/podsteer_test.out || { cat build/tests/podsteer_test.out; exit 1; }
@@ -781,6 +790,8 @@ pod-unit: build/tests/podphys_test build/tests/podsteer_test build/tests/podrost
 	tail -1 build/tests/podtour_test.out
 	build/tests/podghost_test > build/tests/podghost_test.out || { cat build/tests/podghost_test.out; exit 1; }
 	tail -1 build/tests/podghost_test.out
+	build/tests/podpick_test > build/tests/podpick_test.out || { cat build/tests/podpick_test.out; exit 1; }
+	tail -1 build/tests/podpick_test.out
 
 test: pod-unit
 
@@ -839,8 +850,8 @@ podrace: pod-unit podrace-build
 # Glod's tournament pages in the window (tests/rom/glod_window.py): a new slot, a part, a helper, a race to its end and
 # its results, and glod.sav; Linux, under Xvfb (needs the ROM and xdotool).
 .PHONY: glodwindow
-glodwindow: client
-	python3 tests/rom/glod_window.py --rom "$$GLOVER_ROM" --exe weemitt/build/studio64/weemitt-studio
+glodwindow: client server
+	python3 tests/rom/glod_window.py --rom "$$GLOVER_ROM" --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
 # Glod's tracks, made from each level on this machine (needs the ROM in GLOVER_ROM): the line tool runs for each
 # level (LEVEL KIND SCALE), 4 at a time, and packs-extra/glod/make_tracks.py writes the lines and decks into the
@@ -880,7 +891,7 @@ forgesweep: forge-build
 
 # Players moving between instances of the real game (tests/rom/instances.c), on Linux and under Wine; the outputs must
 # be equal (needs the ROM in GLOVER_ROM).
-INSTANCES_SRC := tests/rom/instances.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/forge.c src/client/freecam.c src/rollback/engine_game.c \
+INSTANCES_SRC := tests/rom/instances.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c src/client/freecam.c src/rollback/engine_game.c \
                  src/rollback/rollback.c src/client/levcheck.c src/client/canvas.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
                  $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  weemitt/src/port/statehash.c
@@ -1553,7 +1564,8 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
-    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-podsave fuzz-podghost
+    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-podsave fuzz-podghost \
+    fuzz-podpick
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.
@@ -1624,6 +1636,9 @@ fuzz-podsave: build/tests/podsave_fuzz
 fuzz-podghost: build/tests/podghost_fuzz
 	@mkdir -p build/fuzz-corpus-podghost
 	build/tests/podghost_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-podghost
+fuzz-podpick: build/tests/podpick_fuzz
+	@mkdir -p build/fuzz-corpus-podpick
+	build/tests/podpick_fuzz -max_total_time=$(FUZZ_TIME) -max_len=64 build/fuzz-corpus-podpick
 fuzz-practicefile: build/tests/practicefile_fuzz
 	@mkdir -p build/fuzz-corpus-practicefile
 	build/tests/practicefile_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-practicefile

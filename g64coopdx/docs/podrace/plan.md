@@ -636,17 +636,24 @@ The steering is pure code (`g64podsteer.h`) with unit tests.
 
 ## 12. Online races
 
-- The host runs the Glod pack. Its options set the track, the laps, the mode, the bots and their difficulty, and the
-  parts rule.
-- Each player sends a `podpick` message: their racer, their color, and their seven parts as a grade and a condition
-  each. It comes from the player's save slot.
-- The parts rule is the host's: `STOCK` (every part grade 1, every racer allowed), `SAVES` (each player's own parts)
-  or `MATCHED` (each player's parts, with every grade capped at the host's choice).
-- The host checks a pick: the racer's number, each grade from 1 to 6, each condition from 0 to 100, the color, and
-  the parts rule. A pick it cannot use becomes the stock pick of Glover. The host answers with `podpickack`.
-- The host puts each accepted pick into the confirmed inputs as an event at a frame. A late joiner's pick arrives
-  the same way. A late joiner watches until the next race.
-- A pick is data from the network. It is fuzzed.
+- The host runs the Glod pack from HOST GAME. Its options set the laps, the bots and their difficulty, the reverse
+  way, the mode and the top grade. The track is the level the game is in: the pack starts in Practice Run, and the
+  host's LEVEL bar or a level select picks another.
+- Each player's program sends the host a `podpick` message (`src/client/podpick.h`): a racer and the seven parts, a
+  grade and a condition each. It comes from the Glod slot the player opened last (`glod-slot.txt` beside
+  `glod.sav`). A player with no slot sends none, and picks in the racer select. Pods have no color of their own: a
+  racer's color is its own.
+- The pack's option `TOP GRADE` (1 to 6, `game.pod_parts`) is the parts rule. At 1 every pick drives on stock
+  parts. At 6 each player's parts count as they are. Between, each part counts at most at that grade.
+- The host checks a pick: a racer from 0 to 23, each grade from 1 to 6, each condition from 0 to 100. A pick with
+  any other value becomes the stock pick: Glover on stock parts. The host answers with `podpickack`. Every racer
+  may be picked: the host cannot see a player's save.
+- The host keeps each player's pick and puts it into every game as a session event at a frame (`0x08`, 12 bytes).
+  A game that starts later and a player who joins later get it the same way. The pick holds from the next racer
+  select or grid. A pick of a player who leaves is taken away.
+- A player who joins during a race gets a pod at the back of the grid. On a full grid they take the pod of the bot
+  in the last place, where it is.
+- A pick is data from the network. Its message, answer and event are fuzzed (`make fuzz-podpick`).
 - Up to 16 players. Bots fill the grid up to the host's number, at most 16 pods in all.
 - The race's result shows to every player. An online race pays nothing and wears nothing.
 
@@ -694,7 +701,7 @@ the Glod pack is in a packs folder.
    then `NEXT`. The slot is saved in `glod.sav` in the program's own folder.
 10. A race left before its end changes nothing in the slot.
 
-The options `RACER`, the part lines and `MODE` also show as bars on MODS's page for the pack.
+The options `RACER`, the part lines, `MODE` and `TOP GRADE` also show as bars on MODS's page for the pack.
 
 ### The HUD
 
@@ -739,7 +746,7 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | Where | Strings |
 | --- | --- |
 | Title and slots | `GLOD`, `SLOT 1` to `SLOT 4`, `EMPTY`, `NAME`, `TOURNAMENT`, `DELETE` |
-| Main page | `TOURNAMENT`, `FREE PLAY`, `TIME TRIAL`, `GARIB DASH`, `BALL RUN`, `LAST GLOVE`, `ONLINE`, `OPTIONS` |
+| Main page | `TOURNAMENT`, `FREE PLAY`, `TIME TRIAL`, `GARIB DASH`, `BALL RUN`, `LAST GLOVE`, `OPTIONS` |
 | Difficulty | `ROOKIE`, `PRO`, `ACE`, `WIZARD` |
 | Circuits | `CASTLE CUP`, `ATLANTIS CUP`, `CARNIVAL CUP`, `PIRATES CUP`, `PREHISTORIC CUP`, `FEAR CUP`, `SPACE CUP`, `CRYSTAL CUP` |
 | Garage | `RACE`, `DIFFICULTY`, `PARTS`, `JUNKYARD`, `HELPERS`, `RACER`, `BUY`, `SELL`, `REPAIR`, the race's number (`1/4`), money, a part's grade and condition |
@@ -748,7 +755,7 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | Racer select | each racer's and pod's name in capitals (section 5), the seconds left, `READY` |
 | Part lines | `THRUSTERS`, `INTAKES`, `FINS`, `SKIDS`, `FLAPS`, `RADIATORS`, `PATCH KITS` |
 | Free play and time trial | `TRACK`, `LAPS`, `BOTS`, `REVERSE`, `ON`, `OFF`, `PARTS`, `BEST`, `STOCK`, `MY PARTS`, the option bar `MODE` |
-| Online options | `TRACK`, `LAPS`, `MODE`, `BOTS`, `DIFFICULTY`, `REVERSE`, `PARTS`, `STOCK`, `SAVES`, `MATCHED`, `MAX GRADE` |
+| Online options | the option bars `LAPS`, `BOTS`, `DIFFICULTY`, `REVERSE`, `MODE` and `TOP GRADE` (new in milestone 8) |
 | HUD | `1ST` to `16TH`, `LAP`, `FINISH`, `WRONG WAY`, `3`, `2`, `1`, `GO`, `OUT`, Garib Dash's garib count, Ball Run's ball |
 | Results | `PLACE` with `1ST` to `16TH`, `TIME`, `GARIBS`, `BEST`, `PRIZE`, `NEXT`, `RETRY` |
 | Pause | `RESUME`, `RETRY`, `QUIT`, `CHEATS` |
@@ -763,7 +770,8 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | `make test` (`pod-unit`) | the physics: thrust, drag, steering, grip, slide and snap, pitch, roll, hover, gravity, landings, wall sweeps and bounces, pod pushes, boost, heat, fire, repair, explosions; the bots' steering; the roster's stats, steps and the bots' picks, and the models' batches; the economy; the line file; the save's slots | `tests/net/podphys_test.c`, `podsteer_test.c`, `podroster_test.c`, `podecon_test.c`, `podline_test.c`, `podsave_test.c` |
 | `make fuzz` | the save file, the ghost file, the line file, the `podpick` message and its event | `tests/fuzz/podsave_fuzz.c`, `podghost_fuzz.c`, `podline_fuzz.c`, `podpick_fuzz.c` |
 | `make podrace` (needs the ROM) | rounds added by each milestone, with 2 and 16 players over a lossy network, Linux and Wine compared with `cmp`; 0 hash mismatches | `tests/rom/podrace.c` |
-| `make glodwindow` (needs the ROM) | the tournament's pages in the window, under Xvfb: a new slot, its modes, a part bought, a helper hired, a race to its end, the results and `glod.sav`; a time trial, its best time, its ghost file and the next run with the ghost | `tests/rom/glod_window.py` |
+| `make glodwindow` (needs the ROM) | the tournament's pages in the window, under Xvfb: a new slot, its modes, a part bought, a helper hired, a race to its end, the results and `glod.sav`; a time trial, its best time, its ghost file and the next run with the ghost; the slot kept for online games, and a game hosted alone that sends its pick to the host | `tests/rom/glod_window.py` |
+| `make test` (`pod-unit`) | the online pick: its message, answer and event written and read back, the host's check and its stock pick, a part's bonus at the top grade | `tests/net/podpick_test.c` |
 | `make test` (`pod-unit`) | the tournament: the next track, the shops, the junkyard, the helpers, a race's result, a circuit's end, bad input; the open tracks and a free race's best time; the ghost file written, read back and refused when damaged | `tests/net/podtour_test.c`, `podghost_test.c` |
 | `make regress` | 0 differences with the mod off | |
 
@@ -782,7 +790,7 @@ Windows +mods build named to the owner.
 | 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | done. The 24 pods and 10 pilots drawn from scratch, 13 pilots from the ROM (the glove where a model isn't in the level), the stats, the racer select and the bots' racers (`make podrace` rounds 4 to 6) |
 | 6 | The tournament, the shops, the junkyard, the helpers, the wear, the save and its slots, the menus | done. The tournament's rules are pure code (`src/client/podtour.c`). Its pages are on the start screen. A race's results come back from the session (`G64PodResult`). The race ends 30 seconds after the last bot finishes, also when the player hasn't. `make podrace` round 7, `make glodwindow` |
 | 7 | Free play, the time trial with ghosts and best times, Garib Dash, Ball Run, Last Glove | done. The modes in the game (`game.pod_mode`), the setup page, best times in the slot, the ghost file (`src/client/podghost.c`, fuzzed) and the ghost drawn in a view draw. `make podrace` round 8, `make glodwindow` with a time trial and its ghost. Last Glove plays as a race on a point-to-point track |
-| 8 | Online: `podpick`, the host's checks and options, 16 players, late joiners | |
+| 8 | Online: `podpick`, the host's checks and options, 16 players, late joiners | done. Each player's pick from their last Glod slot (`src/client/podpick.c`, fuzzed), the host's check, the session event, the option `TOP GRADE`; a late joiner on a full grid takes the last bot's pod. `make podrace` round 9 with 2, 16 and a late joiner |
 | 9 | Secrets, codes, the cheats page, mirror tracks, polish, `playing.md` | |
 
 ## 20. The owner's answers

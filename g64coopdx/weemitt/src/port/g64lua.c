@@ -1384,6 +1384,7 @@ void G64SetPodCuts(const float *v, int count);
 void G64SetPodPick(int seconds, unsigned int open);
 void G64SetPodRacer(int player, int racer, const int *bonus);
 void G64SetPodMode(int mode);
+void G64SetPodParts(int cap);
 int G64PodPhase(void);
 
 /* game.pod(on, laps, bots, difficulty): with true, the race runs in this level, with 1 to 9 laps (3), 0 to 15
@@ -1510,6 +1511,15 @@ static int api_pod_mode(lua_State *L) {
     return 0;
 }
 
+/* game.pod_parts(cap): the highest grade, 1 to 6, at which a part of a player's pick from the session counts. 1
+   makes every pick's parts stock; 6 counts them as they are. */
+static int api_pod_parts(lua_State *L) {
+    lua_Integer cap = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, cap >= 1 && cap <= 6, 1, "a grade from 1 to 6");
+    G64SetPodParts((int)cap);
+    return 0;
+}
+
 /* game.pod_phase(): 0 off, 1 the gloves are parked, 2 the countdown, 3 the race, 4 its end, 5 the racer select. */
 static int api_pod_phase(lua_State *L) {
     lua_pushinteger(L, G64PodPhase());
@@ -1518,7 +1528,8 @@ static int api_pod_phase(lua_State *L) {
 
 static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks},
                                      {"pod_cuts", api_pod_cuts}, {"pod_pick", api_pod_pick},
-                                     {"pod_racer", api_pod_racer}, {"pod_mode", api_pod_mode}, {NULL, NULL}};
+                                     {"pod_racer", api_pod_racer}, {"pod_mode", api_pod_mode},
+                                     {"pod_parts", api_pod_parts}, {NULL, NULL}};
 
 static int api_log(lua_State *L);
 

@@ -179,6 +179,11 @@ typedef struct {
     s32 garibBack[G64_POD_GARIBS]; /* the clock when each comes back after it was taken; 0 while it lies there */
     f32 garib[G64_POD_GARIBS][3];
     s32 garibsTaken, ballDrops, ballPicks, lastOuts; /* for tests */
+    s32 net[PODS];      /* a player's pick from the session (src/client/podpick.h): the racer from 1; 0 for none */
+    s32 netPart[PODS][G64PP_STATS]; /* that pick's parts: each grade times 128, plus its condition */
+    s32 cap;            /* the highest grade a pick's part counts at (game.pod_parts), 1 to 6; 0 for 6 */
+    s32 netPicks;       /* picks from the session taken at a grid or a select, for tests */
+    s32 botTaken;       /* bots' pods that a player who joined took, for tests */
     Pod pod[PODS];
 } PodState;
 
@@ -400,6 +405,23 @@ void G64SetPodRacer(s32 player, s32 racer, const s32 *bonus) {
     S.fixed[player] = racer + 1;
     for (k = 0; k < G64PP_STATS; k++)
         S.bonus[player][k] = bonus != NULL && bonus[k] > 0 && bonus[k] <= G64_POD_BONUS_MAX ? bonus[k] : 0;
+}
+
+void G64SetPodNetPick(s32 player, s32 racer, const s32 *grade, const s32 *cond) {
+    s32 k;
+    if (player < 0 || player >= PODS || racer < -1 || racer >= G64PR_RACERS)
+        return;
+    S.net[player] = racer + 1;
+    for (k = 0; k < G64PP_STATS; k++)
+        S.netPart[player][k] = racer < 0 || grade == NULL || cond == NULL ? 128
+            : (grade[k] < 1 ? 1 : grade[k] > G64PR_GRADES ? G64PR_GRADES : grade[k]) * 128
+              + (cond[k] < 0 ? 0 : cond[k] > 100 ? 100 : cond[k]);
+}
+
+void G64SetPodParts(s32 cap) {
+    if (cap < 1 || cap > G64PR_GRADES)
+        return;
+    S.cap = cap;
 }
 
 void G64SetPodMode(s32 mode) {
@@ -672,12 +694,16 @@ static void set_racer(Pod *p, s32 r) {
     p->racer = r;
     for (k = 0; k < G64PP_STATS; k++) {
         p->stats[k] = g64prRacers[r].stats[k];
-        /* A player's parts, when the script set the racer. */
-        if (p->kind == 1 && p->player >= 0 && p->player < PODS && S.fixed[p->player] == r + 1) {
+        /* A player's parts, when the script set the racer; else when the racer is the player's pick from the
+           session, its parts with each grade cut to the script's top grade. */
+        if (p->kind == 1 && p->player >= 0 && p->player < PODS && S.fixed[p->player] == r + 1)
             p->stats[k] += S.bonus[p->player][k];
-            if (p->stats[k] > G64_POD_STAT_MAX)
-                p->stats[k] = G64_POD_STAT_MAX;
-        }
+        else if (p->kind == 1 && p->player >= 0 && p->player < PODS && S.fixed[p->player] == 0
+                 && S.net[p->player] == r + 1)
+            p->stats[k] += g64pr_part_bonus(S.netPart[p->player][k] / 128, S.netPart[p->player][k] % 128,
+                                            S.cap > 0 ? S.cap : G64PR_GRADES);
+        if (p->stats[k] > G64_POD_STAT_MAX)
+            p->stats[k] = G64_POD_STAT_MAX;
     }
     need_model(r);
 }
@@ -688,6 +714,10 @@ static s32 player_racer(s32 player) {
     u32 open = open_racers();
     if (player >= 0 && player < PODS && S.fixed[player] > 0)
         return S.fixed[player] - 1;
+    if (player >= 0 && player < PODS && S.net[player] > 0) {
+        S.netPicks++;
+        return S.net[player] - 1;
+    }
     if (player >= 0 && player < PODS && S.lastPick[player] > 0)
         return g64pr_valid(S.lastPick[player] - 1, open);
     return g64pr_valid(player, open);
@@ -829,6 +859,18 @@ static void mode_frame(void) {
         S.doneAt = S.clock;
     }
 }
+/* The bot in the last place, or NULL. A finished bot or one that is out stays. */
+static Pod *last_bot(void) {
+    Pod *last = NULL;
+    s32 k;
+    for (k = 0; k < S.count; k++) {
+        Pod *p = &S.pod[k];
+        if (p->kind == 2 && !p->finished && !p->out && (last == NULL || p->place > last->place))
+            last = p;
+    }
+    return last;
+}
+
 static void start_grid(s32 players) {
     s32 p, k, b;
     S.count = 0;
@@ -884,10 +926,13 @@ static void pick_frame(const u16 *buttons, const s8 *stickX, s32 players) {
         b = buttons[p->player];
         x = stickX[p->player];
         pressed = (u16)(b & ~p->pickWas);
-        /* A racer that the script set is ready at once. */
-        if (S.fixed[p->player] > 0) {
-            if (p->racer != S.fixed[p->player] - 1)
-                set_racer(p, S.fixed[p->player] - 1);
+        /* A racer that the script set is ready at once, and so is a pick from the session. */
+        if (S.fixed[p->player] > 0 || (S.net[p->player] > 0 && !p->ready)) {
+            s32 r = S.fixed[p->player] > 0 ? S.fixed[p->player] - 1 : S.net[p->player] - 1;
+            if (p->racer != r || S.fixed[p->player] == 0)
+                set_racer(p, r);
+            if (S.fixed[p->player] == 0)
+                S.netPicks++;
             p->ready = 1;
         } else if (!p->ready) {
             if (x > PICK_STICK && p->stickWas <= PICK_STICK)
@@ -1287,19 +1332,31 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
     } else if (S.phase == G64_POD_DONE) {
         S.clock++;
     }
-    /* A player who joins during the race: parked, and a pod at the back of the grid. */
+    /* A player who joins during the race: parked, and a pod at the back of the grid. On a full grid they take the
+       pod of the bot in the last place, where it is. */
     for (p = 0; p < players; p++)
-        if (G64HasPlayer(p) && pod_of(p) == NULL && S.count < PODS && G64ForgePark(p)) {
-            Pod *pod = &S.pod[S.count];
-            s32 k;
+        if (G64HasPlayer(p) && pod_of(p) == NULL && (S.count < PODS || last_bot() != NULL) && G64ForgePark(p)) {
+            Pod *pod;
             S.parked |= 1u << p;
-            memset(pod, 0, sizeof *pod);
-            pod->kind = 1;
-            pod->player = p;
-            pod->color = p % PODS;
-            set_racer(pod, player_racer(p));
-            place_pod(pod, S.count);
-            S.count++;
+            if (S.count < PODS) {
+                pod = &S.pod[S.count];
+                memset(pod, 0, sizeof *pod);
+                pod->color = p % PODS;
+                pod->kind = 1;
+                pod->player = p;
+                set_racer(pod, player_racer(p));
+                place_pod(pod, S.count);
+                S.count++;
+            } else {
+                pod = last_bot();
+                memset(&pod->bot, 0, sizeof pod->bot);
+                pod->stuck = 0;
+                pod->cut = 0;
+                pod->kind = 1;
+                pod->player = p;
+                set_racer(pod, player_racer(p));
+                S.botTaken++;
+            }
         }
     /* A player who left: the pod goes. */
     for (p = 0; p < S.count; p++)
@@ -2575,6 +2632,12 @@ s32 G64PodTestCount(s32 which) {
         return S.lastOuts;
     if (which == 20)
         return S.mode;
+    if (which == 21)
+        return S.netPicks;
+    if (which == 22)
+        return S.cap;
+    if (which == 23)
+        return S.botTaken;
     return 0;
 }
 

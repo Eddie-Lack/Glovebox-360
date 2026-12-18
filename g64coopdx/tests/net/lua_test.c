@@ -330,6 +330,10 @@ static int podMode = -1;
 void G64SetPodMode(int mode) {
     podMode = mode;
 }
+static int podParts = -1;
+void G64SetPodParts(int cap) {
+    podParts = cap;
+}
 static int podCuts = -1;
 static float podCutEnd;
 void G64SetPodCuts(const float *v, int count) {
@@ -1108,6 +1112,7 @@ int main(void) {
             "game.pod_pick(30, 0x900003)\n"
             "game.pod_racer(1, 5, {0, 12, 24, 36, 48, 60, 0})\n"
             "game.pod_mode(2)\n"
+            "game.pod_parts(4)\n"
             "if pcall(game.pod, true, 0) or pcall(game.pod, true, 10) or pcall(game.pod, true, 3, 16) or\n"
             "   pcall(game.pod, true, 3, 2, 5) or pcall(game.pod_line, {1, 2, 3}) or pcall(game.pod_line, {1, 2, 3, 4}) or\n"
             "   pcall(game.pod_line, {0, 0, 0, 1, 2e6, 0, 0, 1}) or pcall(game.pod_decks, {1, 2, 3, 4, 5, 6}) or\n"
@@ -1119,14 +1124,16 @@ int main(void) {
             "   pcall(game.pod_racer, 16, 0) or pcall(game.pod_racer, 0, 24) or pcall(game.pod_racer, 0, -2) or\n"
             "   pcall(game.pod_racer, 0, 1, {1, 2}) or pcall(game.pod_racer, 0, 1, {0, 0, 0, 0, 0, 0, 61}) or\n"
             "   pcall(game.pod_racer, 0, 1, {0, 0, 0, 0, 0, 0, -1}) or pcall(game.pod_racer, 0, 1, 7) or\n"
-            "   pcall(game.pod_mode, 4) or pcall(game.pod_mode, -1) or pcall(game.pod_mode, 1.5)\n"
+            "   pcall(game.pod_mode, 4) or pcall(game.pod_mode, -1) or pcall(game.pod_mode, 1.5) or\n"
+            "   pcall(game.pod_parts, 0) or pcall(game.pod_parts, 7) or pcall(game.pod_parts, 2.5)\n"
             "   then error('allowed') end\n";
         printf("calls for Glod\n");
         frames = 0;
         G64LuaLoad(script, (unsigned int)strlen(script));
         if (!G64LuaActive() || podOn != 1 || podLaps != 5 || podBots != 7 || podSkill != 3 || podPoints != 3 ||
             podLoop != 0 || podDecks != 2 || podDeckWidth != 70.0f || podCuts != 2 || podCutEnd != 20.0f || podPick != 30 ||
-            podOpen != 0x900003u || podRacer != 105 || podBonusSum != 180 || podMode != 2) {
+            podOpen != 0x900003u || podRacer != 105 || podBonusSum != 180 || podMode != 2 ||
+            podParts != 4) {
             printf("FAIL calls for Glod\n");
             failed++;
         }

@@ -10,8 +10,8 @@
 #include "../../weemitt/src/game/g64podroster.h"
 
 #define G64PE_LINES 7       /* part lines, one for each stat, in the stats' order */
-#define G64PE_GRADES 6      /* grade 1 is the stock part */
-#define G64PE_GRADE_ADD 12  /* each grade above 1 adds this to its stat at full condition */
+#define G64PE_GRADES G64PR_GRADES       /* grade 1 is the stock part */
+#define G64PE_GRADE_ADD G64PR_GRADE_ADD /* each grade above 1 adds this to its stat at full condition */
 #define G64PE_CIRCUITS 8
 #define G64PE_RACES_MAX 8   /* the most races in a circuit */
 #define G64PE_RACERS 12     /* a tournament race: the player and 11 bots */
@@ -79,9 +79,7 @@ typedef struct {
 
 /* A stat from the racer's base and its part: the grade's bonus times the condition. 0 to 200. */
 static inline int32_t g64pe_stat(int32_t base, G64PEPart part) {
-    int32_t g = part.grade < 1 ? 1 : part.grade > G64PE_GRADES ? G64PE_GRADES : part.grade;
-    int32_t c = part.cond < 0 ? 0 : part.cond > 100 ? 100 : part.cond;
-    int32_t v = base + (g - 1) * G64PE_GRADE_ADD * c / 100;
+    int32_t v = base + g64pr_part_bonus(part.grade, part.cond, G64PE_GRADES);
     return v < 0 ? 0 : v > 200 ? 200 : v;
 }
 

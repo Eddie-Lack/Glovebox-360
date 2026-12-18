@@ -15,6 +15,10 @@
  *   7. A tournament race, with 2 players and 3 bots, then 16 players: player 0's racer and parts come from the
  *      options RACER and THRUSTERS to PATCH KITS, as the start screen's Glod pages send them. The race runs to its
  *      end, and each pod's result holds a place of its own.
+ *   9. Online picks (src/client/podpick.h): each player's program sends the host a racer and parts from a save, the
+ *      host checks them and every game drives them, with the option TOP GRADE at 3. A pick with a grade of 9 becomes
+ *      the stock pick. Two players and 5 bots, then 16 players, then 3 players and 13 bots on a full grid with a
+ *      fourth player who joins during the race and takes the last bot's pod.
  *   8. The modes on Practice Run: Garib Dash with 2 players and 5 bots, then 16 players; Ball Run and Last Glove with
  *      2 players and 5 bots. Garibs are taken and the most garibs wins; balls are dropped and taken back; in Last
  *      Glove a pod goes out at each lap until one is left, which wins.
@@ -33,6 +37,7 @@
 #include <string.h>
 
 #include "../../src/client/instances.h"
+#include "../../weemitt/src/game/g64podroster.h"
 #include "podline.h"
 
 int G64Level(void);
@@ -283,6 +288,8 @@ static void run(int frames) {
 #define TRACK_FRAMES 4000 /* 200 seconds for a bot to finish a track */
 
 static uint8_t *withScript;
+/* The players in the session at its start, as bits; 0 for all of them. */
+static unsigned startMembers;
 
 static int start(Engine *e, const void *boot, int n, const char *file) {
     uint32_t none[16][2];
@@ -290,7 +297,7 @@ static int start(Engine *e, const void *boot, int n, const char *file) {
     const uint8_t *rom = engine_rom(e, &romSize);
     FILE *f = fopen(file, "rb");
     long size;
-    unsigned members = n >= 32 ? 0xFFFFFFFFu : (1u << n) - 1;
+    unsigned members = startMembers ? startMembers : n >= 32 ? 0xFFFFFFFFu : (1u << n) - 1;
     int p, ok = 1;
     if (!f) {
         check(0, file);
@@ -564,6 +571,91 @@ static void tournament(Engine *e, const void *boot, int n, int bots, const char 
     check(overAt > 0 && count == n + bots && kinds[1] == n && kinds[2] == bots && finished > 0, text);
     snprintf(text, sizeof text, "%s: each pod's place is its own", name);
     check(distinct, text);
+    hashed(name, TRAINING, 1);
+    clean(name);
+    stop(e, rom, romSize);
+}
+
+/* Round 9: online picks. n players, of whom the first members are in the session at its start; the others join during
+   the race. Each player's pick is racer (p * 5 + 3) % 24 with every part at grade 6 and full condition, but player
+   1's, which has a grade of 9. */
+static void online(Engine *e, const void *boot, int n, int members, int bots, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int wait, p, k, ok = 1, answers = 1, top, racer, pods = 0, kinds[3] = {0, 0, 0};
+    float f[6];
+    startMembers = (1u << members) - 1;
+    if (!start(e, boot, n, "packs-extra/glod/script.lua")) {
+        startMembers = 0;
+        check(0, "the session starts");
+        return;
+    }
+    startMembers = 0;
+    for (p = members; p < n; p++) {
+        g64_iclient_free(player[p]);
+        player[p] = NULL;
+    }
+    g64_ihost_set_option(host, 0, 1);
+    g64_ihost_set_option(host, 1, bots);
+    g64_ihost_set_option(host, 13, 3);
+    for (p = 0; p < members; p++) {
+        g64_podpick pk;
+        pk.racer = (uint8_t)((p * 5 + 3) % 24);
+        for (k = 0; k < G64_PODPICK_PARTS; k++) {
+            pk.grade[k] = p == 1 ? 9 : 6;
+            pk.cond[k] = 100;
+        }
+        g64_iclient_podpick(player[p], &pk);
+    }
+    for (wait = 0; wait < 1200 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
+        run(1);
+    snprintf(text, sizeof text, "%s: the race starts after %d frames, before the racer select's 30 seconds", name, wait);
+    check(in_game(0) && G64PodPhase() == PHASE_RACE && wait < 600, text);
+    for (p = 0; p < members; p++) {
+        int want = p == 1 ? 0 : (p * 5 + 3) % 24;
+        int wantTop = g64prRacers[want].stats[0] + (p == 1 ? 0 : g64pr_part_bonus(6, 100, 3));
+        racer = G64PodTestRacer(p, &top);
+        if (racer != want || top != (wantTop > 200 ? 200 : wantTop)) {
+            printf("player %d drives racer %d at top speed %d, not racer %d at %d\n", p, racer, top, want, wantTop);
+            ok = 0;
+        }
+        answers &= g64_iclient_podpick_result(player[p]) == (p == 1 ? G64_PODPICK_STOCK : G64_PODPICK_TAKEN);
+    }
+    snprintf(text, sizeof text, "%s: each player drives their pick, with grade 6 cut to 3; the pick with grade 9 is "
+             "Glover with stock parts (%d picks taken, top grade %d)", name, G64PodTestCount(21), G64PodTestCount(22));
+    check(ok && G64PodTestCount(22) == 3 && G64PodTestCount(21) >= members, text);
+    snprintf(text, sizeof text, "%s: the host answered each pick, the one with grade 9 with the stock pick", name);
+    check(answers, text);
+    if (members < n) {
+        run(100);
+        for (p = members; p < n; p++) {
+            uint32_t none[16][2];
+            memset(none, 0, sizeof none);
+            player[p] = g64_iclient_new_with(e, boot, n, (1u << members) - 1, none, p, startLevel, WINDOW, DEADLINE,
+                                             player_send, &ids[p]);
+        }
+        for (wait = 0; wait < 1200 && !(in_game(n - 1) && G64PodState(n - 1, &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]));
+             wait++)
+            run(1);
+        run(200);
+        in_game(0);
+        for (k = 0; k < 16; k++) {
+            int who, lap, place, fin, kind = G64PodRace(k, &who, &lap, &place, &fin);
+            if (!kind)
+                break;
+            pods++;
+            kinds[kind]++;
+        }
+        snprintf(text, sizeof text, "%s: %d players join after %d frames: %d pods, %d players' and %d bots'; %d bots' "
+                 "pods taken; the joiner's glove is parked", name, n - members, wait, pods, kinds[1], kinds[2],
+                 G64PodTestCount(23));
+        check(pods == 16 && kinds[1] == n && kinds[2] == 16 - n && G64PodTestCount(23) == n - members &&
+                  G64ForgeParked(n - 1),
+              text);
+    } else {
+        run(300);
+    }
     hashed(name, TRAINING, 1);
     clean(name);
     stop(e, rom, romSize);
@@ -957,6 +1049,11 @@ int main(int argc, char **argv) {
         mode_race(e, boot, 16, 0, 1, 1, "Garib Dash with sixteen players");
         mode_race(e, boot, 2, 5, 2, 2, "Ball Run with two players");
         mode_race(e, boot, 2, 5, 3, 1, "Last Glove with two players");
+    }
+    if (!which || which == 9) {
+        online(e, boot, 2, 2, 5, "online picks with two players");
+        online(e, boot, 16, 16, 0, "online picks with sixteen players");
+        online(e, boot, 4, 3, 13, "online picks and a late joiner on a full grid");
     }
     if (!which || which == 4)
         tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);

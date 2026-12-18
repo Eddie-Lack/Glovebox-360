@@ -42,6 +42,12 @@ enum {
     G64_POD_MODES
 };
 void G64SetPodMode(s32 mode);
+/* A player's pick from the session (src/client/podpick.h): racer 0 to 23, or -1 for none, and each part's grade (1 to
+   6) and condition (0 to 100). It holds from the next grid or select until another comes. A racer the script set
+   (G64SetPodRacer) comes first. */
+void G64SetPodNetPick(s32 player, s32 racer, const s32 *grade, const s32 *cond);
+/* The highest grade a pick's part counts at, 1 to 6 (game.pod_parts): 1 makes every pick's parts stock. */
+void G64SetPodParts(s32 cap);
 /* A pod's pose for a ghost (src/client/podghost.h): x, y, z, fx, fz, pitch, roll, each engine's x, y, z. */
 #define G64_POD_POSE 13
 /* Player's pod's pose: 1, or 0 without a pod or while it waits to come back. */

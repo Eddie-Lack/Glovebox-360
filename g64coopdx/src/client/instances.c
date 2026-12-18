@@ -3,6 +3,7 @@
 #include "forge.h"
 #include "cheats.h"
 #include "scale.h"
+#include "podpick.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -76,6 +77,7 @@ void G64SetSessionWorld(int world);
 /* The session's values for scripts (weemitt's g64lua.c): one value into a running game, all of them for a game
    that starts, and what a game's script asked for in its last frame. */
 void G64LuaSetSession(int key, unsigned value);
+void G64SetPodNetPick(int player, int racer, const int *grade, const int *cond);
 void G64SetScriptSession(const unsigned *values);
 int G64LuaRequests(int out[][2], int max);
 
@@ -197,6 +199,7 @@ static void apply_event(const uint8_t *data, size_t len) {
     g64_forge_edit edit;
     g64_cheat_event cheat;
     g64_scale_event scale;
+    g64_podpick pick;
     if (g64_parse_cheat_event(data, len, &cheat) == 0) {
         apply_cheat(&cheat);
         return;
@@ -208,6 +211,16 @@ static void apply_event(const uint8_t *data, size_t len) {
     }
     if (g64_parse_forge_event(data, len, &edit) == 0) {
         apply_forge(&edit);
+        return;
+    }
+    if (g64_parse_podpick_event(data, len, &player, &pick) == 0) {
+        /* Glod: a player's pick from their save, as the host checked it. */
+        int grade[G64_PODPICK_PARTS], cond[G64_PODPICK_PARTS], k;
+        for (k = 0; k < G64_PODPICK_PARTS; k++) {
+            grade[k] = pick.grade[k];
+            cond[k] = pick.cond[k];
+        }
+        G64SetPodNetPick(player, pick.racer == G64_PODPICK_NONE ? -1 : pick.racer, grade, cond);
         return;
     }
     if (g64_parse_script_event(data, len, &player, &glove) == 0) {
@@ -442,6 +455,8 @@ typedef struct inst {
     int rng_mode;
     uint32_t rng_seed;
     unsigned rng_seen;
+    /* Glod: each player's pick as the instance has it (podpick.h). A racer of 0xFE is to be sent again. */
+    g64_podpick pick[16];
 } inst;
 
 typedef struct {
@@ -489,6 +504,11 @@ struct g64_ihost {
     uint16_t scale[3];                  /* the session's scale (scale.h) */
     uint8_t scale_last[RB_MAX_PLAYERS]; /* the number of each player's last scale request, or 0 */
     uint8_t scale_answer[RB_MAX_PLAYERS]; /* the host's answer to it */
+    /* Glod: each player's pick as the host checked it (none until one comes), the number of their last pick
+       message, and the host's answer to it. */
+    g64_podpick pick[16];
+    uint8_t pick_last[RB_MAX_PLAYERS];
+    uint8_t pick_answer[RB_MAX_PLAYERS];
     /* The cheat notes that go to every player (cheats.h, cheatnote): each with the sends it has left and the clock
        of its next send. The number of the last note, and the last note made. */
     g64_cheat_note notes[NOTE_QUEUE];
@@ -716,6 +736,8 @@ static int new_instance(g64_ihost *h, int level, int world, unsigned members) {
     in->start.rng_mode = in->rng_mode = h->rng_mode;
     in->start.rng_seed = in->rng_seed = h->rng_seed;
     in->next_key = 0;
+    for (p = 0; p < 16; p++)
+        g64_podpick_none(&in->pick[p]);
     in->sent = h->progress;
     in->game = build(h->boot, &in->start);
     if (!in->game)
@@ -1109,6 +1131,8 @@ g64_ihost *g64_ihost_new_with(Engine *e, const void *boot, int players, unsigned
     for (p = 0; p < RB_MAX_PLAYERS; p++)
         h->where[p] = h->caveFrom[p] = -1;
     h->scale[0] = h->scale[1] = h->scale[2] = G64_SCALE_ONE;
+    for (p = 0; p < 16; p++)
+        g64_podpick_none(&h->pick[p]);
     first_progress(level, &h->progress);
     s = new_instance(h, level, g64_level_world(level), members);
     if (s < 0) {
@@ -1221,6 +1245,18 @@ void g64_ihost_tick(g64_ihost *h) {
                 break;
             }
         if (p < h->players)
+            continue;
+        /* Glod: a player's new pick, one on a frame. */
+        for (p = 0; p < h->players && p < 16; p++)
+            if (!g64_podpick_same(&in->pick[p], &h->pick[p])) {
+                if (rb_host_set_event(in->host, ev, g64_write_podpick_event(ev, p, &h->pick[p])) == 0) {
+                    in->pick[p] = h->pick[p];
+                    in->event_frame = next + 1;
+                    in->event_colors = 1;
+                }
+                break;
+            }
+        if (p < h->players && p < 16)
             continue;
         /* The map scaler: an instance at another scale than the session's sends its players to the same level. Their
            new instance has the session's scale. A player whom the event missed (they had only just come) gets the next
@@ -1335,8 +1371,10 @@ static void resend_after_load(const g64_ihost *h, inst *in) {
     in->sent.levels = ~h->progress.levels;
     in->cheats = ~h->cheats;
     in->world = -1;
-    for (p = 0; p < h->players && p < 16; p++)
+    for (p = 0; p < h->players && p < 16; p++) {
         in->colors[p][0] = ~h->colors[p][0];
+        in->pick[p].racer = 0xFE;
+    }
     for (k = 0; k < G64_SCRIPT_KEYS; k++)
         in->values[k] = ~h->values[k];
     in->rng_mode = -1;
@@ -1662,6 +1700,21 @@ int g64_ihost_receive(g64_ihost *h, int from, const uint8_t *data, size_t len) {
         h->send(h->user, from, d, g64_write_scale_ack(d, m.number, h->scale_answer[from]));
         return 0;
     }
+    case G64_IMSG_PODPICK: {
+        g64_podpick_msg m;
+        uint8_t d[G64_PODPICK_ACK_SIZE];
+        if (g64_parse_podpick(data, len, &m) != 0 || from >= 16)
+            return -1;
+        /* The sender is the player the session says it is: from. A pick is taken once, and a resent one gets the
+           same answer. A pick with a value the host can't use becomes the stock pick. */
+        if (m.number != h->pick_last[from]) {
+            h->pick_answer[from] = (uint8_t)g64_podpick_check(&m.pick);
+            h->pick[from] = m.pick;
+            h->pick_last[from] = m.number;
+        }
+        h->send(h->user, from, d, g64_write_podpick_ack(d, m.number, h->pick_answer[from]));
+        return 0;
+    }
     case G64_IMSG_LOGACK: {
         uint8_t id;
         uint32_t join, have;
@@ -1687,6 +1740,9 @@ void g64_ihost_drop(g64_ihost *h, int p) {
         h->caveFrom[p] = -1;
         h->cheat_last[p] = 0;
         h->scale_last[p] = 0;
+        h->pick_last[p] = 0;
+        if (p < 16)
+            g64_podpick_none(&h->pick[p]);
         leave_instance(h, p);
     }
 }
@@ -1776,6 +1832,12 @@ struct g64_iclient {
     int scale_waiting;
     uint32_t scale_wait;
     int scale_result;
+    /* Glod: the pick that waits for the host's answer (pick_waiting), the steps since it was sent, and the last
+       answer, or -1 before one. */
+    g64_podpick_msg pick_req;
+    int pick_waiting;
+    uint32_t pick_wait;
+    int pick_result;
     /* The cheat notes that came and weren't taken yet (g64_iclient_take_note), and the numbers had: a bit for each.
        A number's bit is cleared when the number 128 ahead of it comes. */
     g64_cheat_note notes[8];
@@ -1806,6 +1868,23 @@ int g64_iclient_scale_result(g64_iclient *c) {
     int r = c->scale_result;
     c->scale_result = -1;
     return r;
+}
+
+int g64_iclient_podpick(g64_iclient *c, const g64_podpick *pick) {
+    c->pick_req.number = (uint8_t)(c->pick_req.number >= 255 ? 1 : c->pick_req.number + 1);
+    c->pick_req.pick = *pick;
+    c->pick_waiting = 1;
+    c->pick_wait = 0;
+    return 0;
+}
+
+int g64_iclient_podpick_result(const g64_iclient *c) { return c->pick_result; }
+
+/* Sends the pick, now and every CHEAT_RESEND steps until the host's answer comes. */
+static void send_podpick(g64_iclient *c) {
+    uint8_t d[G64_PODPICK_MSG_SIZE];
+    if (c->pick_waiting && c->pick_wait++ % CHEAT_RESEND == 0)
+        c->send(c->user, 0, d, g64_write_podpick(d, &c->pick_req));
 }
 
 /* Sends the scale request, now and every CHEAT_RESEND steps until the host's answer comes. */
@@ -1962,6 +2041,7 @@ g64_iclient *g64_iclient_new_with(Engine *e, const void *boot, int players, unsi
     c->user = user;
     c->level = level;
     c->scale_result = -1;
+    c->pick_result = -1;
     /* A player who isn't there at the start has no game yet: they ask the host for one (g64_iclient_step). */
     if (!(members & (1u << me)))
         return c;
@@ -2035,6 +2115,16 @@ int g64_iclient_receive(g64_iclient *c, const uint8_t *data, size_t len) {
             c->note_count--;
         }
         c->notes[c->note_count++] = n;
+        return 0;
+    }
+    case G64_IMSG_PODPICKACK: {
+        uint8_t number, result;
+        if (g64_parse_podpick_ack(data, len, &number, &result) != 0)
+            return -1;
+        if (c->pick_waiting && c->pick_req.number == number) {
+            c->pick_waiting = 0;
+            c->pick_result = result;
+        }
         return 0;
     }
     case G64_IMSG_SCALEACK: {
@@ -2123,6 +2213,7 @@ int g64_iclient_step(g64_iclient *c, rb_input local) {
     int n;
     send_cheats(c);
     send_scale(c);
+    send_podpick(c);
     if (!c->moving && !c->rb) {
         /* In the session and in no instance: ask the host for one, a few times a second, until its move comes. */
         if (c->asked++ % 8 == 0) {
