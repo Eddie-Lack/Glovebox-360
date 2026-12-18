@@ -1379,6 +1379,7 @@ static const luaL_Reg hoopsApi[] = {{"hoops", api_hoops},
 void G64SetPod(int on, int laps);
 void G64SetPodBots(int bots, int skill);
 void G64SetPodLine(const float *pts, int count, int loop);
+void G64SetPodDecks(const float *d, int count);
 int G64PodPhase(void);
 
 /* game.pod(on, laps, bots, difficulty): with true, the race runs in this level, with 1 to 9 laps (3), 0 to 15
@@ -1421,13 +1422,33 @@ static int api_pod_line(lua_State *L) {
     return 0;
 }
 
+/* game.pod_decks(decks): the track's bridges and ramps, 7 numbers each: both ends' x, y, z, then the half width. 0 to
+   48 decks. A race takes them before its grid; later calls change nothing. */
+static int api_pod_decks(lua_State *L) {
+    static float d[48 * 7];
+    lua_Integer n, k;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    n = (lua_Integer)lua_rawlen(L, 1);
+    luaL_argcheck(L, n % 7 == 0 && n <= 48 * 7, 1, "7 numbers a deck, 0 to 48 decks");
+    for (k = 0; k < n; k++) {
+        lua_Number v;
+        lua_rawgeti(L, 1, k + 1);
+        v = luaL_checknumber(L, -1);
+        lua_pop(L, 1);
+        luaL_argcheck(L, v > -1.0e6 && v < 1.0e6, 1, "a number from -1000000 to 1000000");
+        d[k] = (float)v;
+    }
+    G64SetPodDecks(d, (int)(n / 7));
+    return 0;
+}
+
 /* game.pod_phase(): 0 off, 1 the gloves are parked, 2 the countdown, 3 the race, 4 its end. */
 static int api_pod_phase(lua_State *L) {
     lua_pushinteger(L, G64PodPhase());
     return 1;
 }
 
-static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {NULL, NULL}};
+static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks}, {NULL, NULL}};
 
 static int api_log(lua_State *L);
 

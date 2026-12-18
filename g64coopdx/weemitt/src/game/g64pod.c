@@ -60,6 +60,9 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define WRECK_WEAR 60.0f   /* each engine's wear after an explosion */
 #define CHECKS 4           /* a lap's checkpoints: the start and three more, even along the line */
 #define FINISH_WAIT 600    /* frames the race goes on after the first player finishes: 30 seconds */
+#define DECK_COLOR 0x8A5A30u      /* a deck's planks */
+#define DECK_POST_COLOR 0x5A3818u /* its posts */
+#define DECK_POST_GAP 120.0f      /* between two posts */
 #define STUCK_FRAMES 40    /* a bot this long at a crawl comes back on the line */
 #define WRONG_FRAMES 20    /* frames of driving back along the line before WRONG WAY shows */
 #define BOT_FIRST 100      /* a bot's player number: 100 and up, never a player's */
@@ -111,6 +114,8 @@ typedef struct {
     s32 wantBots, wantSkill; /* what the script asked for */
     s32 finishers, firstFinish;
     G64PSLine line; /* the racing line, from the script; count 0 for none */
+    s32 decks;      /* the track's decks (bridges and ramps), from the script */
+    f32 deck[G64_POD_DECKS][7]; /* each: x, y, z of one end, x, y, z of the other, half width */
     f32 hardest, hottest;
     Pod pod[PODS];
 } PodState;
@@ -130,6 +135,29 @@ static const u32 podColors[PODS][2] = {
 
 /* ---- The world: the level's ground and walls */
 
+/* The highest deck at (x, z) that is not over top and is over y; else y. A deck is level across its width. */
+static f32 deck_ground(f32 x, f32 z, f32 top, f32 y) {
+    s32 k;
+    if (S.level != gameInfo.level)
+        return y;
+    for (k = 0; k < S.decks; k++) {
+        const f32 *d = S.deck[k];
+        f32 dx = d[3] - d[0], dz = d[5] - d[2], len2 = dx * dx + dz * dz, t, side, h;
+        if (len2 < 1.0f)
+            continue;
+        t = ((x - d[0]) * dx + (z - d[2]) * dz) / len2;
+        if (t < 0.0f || t > 1.0f)
+            continue;
+        side = ((x - d[0]) * -dz + (z - d[2]) * dx) / g64pp_sqrt(len2);
+        if (side < -d[6] || side > d[6])
+            continue;
+        h = d[1] + (d[4] - d[1]) * t;
+        if (h <= top && h > y)
+            y = h;
+    }
+    return y;
+}
+
 /* The highest floor at (x, z) that is not over top, or the water over it. */
 static float world_ground(void *ctx, float x, float z, float top, int32_t *water) {
     Vec3 p, *floor;
@@ -142,6 +170,7 @@ static float world_ground(void *ctx, float x, float z, float top, int32_t *water
     a = Altitude(&p, &floor, &plat, NULL);
     if (a >= 0.0f)
         y = top - a;
+    y = deck_ground(x, z, top, y);
     for (w = waterList.head.next; w != &waterList.head && w != NULL; w = w->next)
         if (x >= w->box.pos.x && x <= w->box.pos.x + w->box.size.x && z >= w->box.pos.z
             && z <= w->box.pos.z + w->box.size.z && w->height <= top && w->height > y) {
@@ -320,6 +349,31 @@ void G64SetPodLine(const f32 *pts, s32 count, s32 loop) {
         S.line.pt[k].x = S.line.pt[k].y = S.line.pt[k].z = S.line.pt[k].w = 0.0f;
     S.line.count = count;
     S.line.loop = loop != 0;
+}
+
+/* The track's decks: 7 numbers each (both ends' x, y, z, then the half width), 0 to G64_POD_DECKS of them. Taken
+   while no race runs, for the level the game is in. A deck that is too long, too steep or too wide is left out. */
+void G64SetPodDecks(const f32 *d, s32 count) {
+    s32 k, j, n = 0;
+    if (count < 0 || count > G64_POD_DECKS || (count > 0 && d == NULL))
+        return;
+    if (S.phase != G64_POD_OFF && S.phase != G64_POD_WAIT)
+        return;
+    memset(S.deck, 0, sizeof S.deck);
+    for (k = 0; k < count; k++) {
+        const f32 *e = &d[k * 7];
+        f32 dx = e[3] - e[0], dz = e[5] - e[2], len = g64pp_sqrt(dx * dx + dz * dz), rise = e[4] - e[1];
+        s32 ok = len >= 1.0f && len <= G64_POD_DECK_LONG && e[6] >= 10.0f && e[6] <= 500.0f;
+        for (j = 0; j < 7; j++)
+            ok &= e[j] > -1.0e6f && e[j] < 1.0e6f;
+        if (!ok || rise > len || -rise > len)
+            continue;
+        for (j = 0; j < 7; j++)
+            S.deck[n][j] = e[j];
+        n++;
+    }
+    S.decks = n;
+    S.level = gameInfo.level;
 }
 
 s32 G64PodRunning(void) {
@@ -1031,8 +1085,51 @@ static void draw_pod(const Pod *p) {
     }
 }
 
+/* A deck: a plank 8 units thick under its surface, with a rail of posts on each side. */
+static void draw_deck(const f32 *d) {
+    f32 a[3], b[3], c[3], f[3], r[3], u[3], len, fl;
+    s32 k, posts, i;
+    for (k = 0; k < 3; k++)
+        a[k] = d[k], b[k] = d[3 + k], f[k] = b[k] - a[k];
+    len = g64pp_sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    fl = g64pp_sqrt(f[0] * f[0] + f[2] * f[2]);
+    if (len < 1.0f || fl < 0.5f)
+        return;
+    for (k = 0; k < 3; k++)
+        f[k] /= len;
+    fl = g64pp_sqrt(f[0] * f[0] + f[2] * f[2]);
+    r[0] = f[2] / fl, r[1] = 0.0f, r[2] = -f[0] / fl;
+    u[0] = f[1] * r[2] - f[2] * r[1];
+    u[1] = f[2] * r[0] - f[0] * r[2];
+    u[2] = f[0] * r[1] - f[1] * r[0];
+    if (u[1] < 0.0f)
+        u[0] = -u[0], u[1] = -u[1], u[2] = -u[2];
+    for (k = 0; k < 3; k++)
+        c[k] = (a[k] + b[k]) * 0.5f - u[k] * 4.0f;
+    box(c, r, u, f, d[6] * 2.0f, 8.0f, len, DECK_COLOR);
+    posts = (s32)(len / DECK_POST_GAP) + 1;
+    for (i = 0; i <= posts; i++) {
+        f32 t = (f32)i / (f32)posts, side;
+        for (side = -1.0f; side <= 1.0f; side += 2.0f) {
+            f32 p[3];
+            for (k = 0; k < 3; k++)
+                p[k] = a[k] + (b[k] - a[k]) * t + r[k] * side * d[6] + u[k] * 6.0f;
+            box(p, r, u, f, 4.0f, 12.0f, 4.0f, DECK_POST_COLOR);
+        }
+    }
+}
+
 void G64PodDraw(void) {
     s32 k;
+    if (S.decks > 0 && S.level == gameInfo.level) {
+        make_shapes();
+        if (shapeVtx != NULL) {
+            draw_mode();
+            for (k = 0; k < S.decks; k++)
+                draw_deck(S.deck[k]);
+            gDPPipeSync(glistp++);
+        }
+    }
     if (!G64PodRunning() || S.phase == G64_POD_WAIT)
         return;
     make_shapes();

@@ -21,6 +21,10 @@ void G64SetPod(s32 on, s32 laps);
 void G64SetPodBots(s32 bots, s32 skill);
 /* The racing line: count points of x, y, z and half width; loop 1 for a lap track. Taken only before the grid. */
 void G64SetPodLine(const f32 *pts, s32 count, s32 loop);
+/* The track's decks, bridges and ramps: count of them, 7 numbers each (both ends' x, y, z, then the half width). */
+#define G64_POD_DECKS 48
+#define G64_POD_DECK_LONG 5000.0f
+void G64SetPodDecks(const f32 *d, s32 count);
 s32 G64PodPhase(void);
 /* 1 while the race runs in this level. */
 s32 G64PodRunning(void);

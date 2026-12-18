@@ -36,6 +36,7 @@ int G64PodPhase(void);
 int G64PodState(int player, float *x, float *y, float *z, float *fx, float *fz, float *speed);
 int G64PodView(int player, float eye[3], float look[3]);
 int G64PodRace(int pod, int *player, int *lap, int *place, int *finished);
+void G64SetPodDecks(const float *d, int count);
 int G64PodTestCount(int which);
 int G64ArenaHudViews(void);
 float G64PodTestDistance(int player);
@@ -421,16 +422,25 @@ static int tool_wall(void *ctx, const float a[3], const float b[3]) {
     return G64PodWallBetween(a, b);
 }
 
+static void tool_decks(void *ctx, const float *d, int count) {
+    (void)ctx;
+    G64SetPodDecks(d, count);
+}
+
 static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int sz, int loop) {
-    static float out[256][4];
-    static const char *file = "build/tests/podline.lua";
+    static float out[256][4], decks[PL_DECKS][7];
+    int nDecks = 0;
+    char file[64];
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
     float start0[3], gates[64 * 3], ways[65 * 3], exitAt[3];
     int nGates, exit = 0, nWays = 0, used[64], i, k, points, wait;
     char err[200];
     PLWorld w;
-    FILE *f = fopen(file, "wb");
+    FILE *f;
+    /* A file for each level: the tool may run for several levels at once. */
+    snprintf(file, sizeof file, "build/tests/podline-%d.lua", level);
+    f = fopen(file, "wb");
     if (!f) {
         printf("FAIL %s\n", file);
         return 1;
@@ -445,7 +455,7 @@ static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int
         printf("FAIL the session starts\n");
         return 1;
     }
-    for (wait = 0; wait < 2000; wait++) {
+    for (wait = 0; wait < 6000; wait++) {
         run(1);
         if (in_game(0) && G64Level() == level && G64ScaleGet(0) == sx && G64ScaleGet(1) == sy && G64ScaleGet(2) == sz)
             break;
@@ -454,7 +464,7 @@ static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int
     run(40);
     in_game(0);
     if (G64Level() != level || G64ScaleGet(0) != sx) {
-        printf("FAIL the level did not start at the scale\n");
+        printf("FAIL the level did not start at the scale (level %d, scale %d %d %d)\n", G64Level(), G64ScaleGet(0), G64ScaleGet(1), G64ScaleGet(2));
         stop(e, rom, romSize);
         return 1;
     }
@@ -485,8 +495,10 @@ static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int
         nWays = 0;
     w.ground = tool_ground;
     w.wall = tool_wall;
+    w.decks = tool_decks;
     w.ctx = NULL;
-    points = pl_make(&w, start0, ways, nWays, loop, 40.0f, 6000.0f, 120.0f, out, 256, err, sizeof err);
+    G64SetPodDecks(NULL, 0);
+    points = pl_make(&w, start0, ways, nWays, loop, 40.0f, 6000.0f, 120.0f, out, 256, decks, &nDecks, err, sizeof err);
     stop(e, rom, romSize);
     startLevel = TRAINING;
     if (!points) {
@@ -497,8 +509,12 @@ static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int
     printf("LINES[%d] = {loop = %s, scale = {%d, %d, %d}, points = {", level, loop ? "true" : "false", sx, sy, sz);
     for (i = 0; i < points; i++)
         printf("%s%.0f, %.0f, %.0f, %.0f", i ? ", " : "", out[i][0], out[i][1], out[i][2], out[i][3]);
+    printf("}, decks = {");
+    for (i = 0; i < nDecks; i++)
+        printf("%s%.0f, %.0f, %.0f, %.0f, %.0f, %.0f, %.0f", i ? ", " : "", decks[i][0], decks[i][1], decks[i][2],
+               decks[i][3], decks[i][4], decks[i][5], decks[i][6]);
     printf("}}\n");
-    fprintf(stderr, "level %d: %d points, %d gates, exit %d\n", level, points, nGates, exit);
+    fprintf(stderr, "level %d: %d points, %d decks, %d gates, exit %d\n", level, points, nDecks, nGates, exit);
     return 0;
 }
 

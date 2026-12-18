@@ -18,11 +18,19 @@
 #define PL_CLIFF 60.0f     /* a step this high counts as an edge for the line's width */
 #define PL_HOVER 37.0f     /* walls are probed this high over the floor: a step's height, as the pod's sweep */
 #define PL_APART 4         /* cells around a leg that cost more for the next legs */
-#define PL_MAX_CELLS (400 * 400)
+#define PL_MAX_CELLS (500 * 500) /* a bigger level gets bigger cells */
+#define PL_DECKS 48        /* decks a line may place, as the game takes */
+#define PL_DECK_LONG 5000.0f
+#define PL_DECK_WIDTH 70.0f /* a deck's half width */
+#define PL_DECK_TRIES 12   /* decks for one leg before it fails */
+#define PL_WALL_CHECKS 4000 /* pairs checked for walls, best first */
+#define PL_DECK_APART 160.0f /* a pair with both ends this near a placed deck's is not placed again */
 
 typedef struct {
     float (*ground)(void *ctx, float x, float z, float top, int *water);
     int (*wall)(void *ctx, const float a[3], const float b[3]);
+    /* Gives the level the decks so far: 7 numbers each. NULL for a tool that places none. */
+    void (*decks)(void *ctx, const float *d, int count);
     void *ctx;
 } PLWorld;
 
@@ -227,6 +235,154 @@ static int pl_snap(const PLGrid *g, float x, float z) {
     return best;
 }
 
+/* The cells reachable from cell a, as 1s in mark. */
+static void pl_reach(PLGrid *g, int a, unsigned char *mark) {
+    int i, n = g->nx * g->nz;
+    pl_path(g, a, -1, NULL, 0);
+    for (i = 0; i < n; i++)
+        mark[i] = g->cost[i] < 1.0e29f;
+}
+
+/* The cells from which cell b can be reached, as 1s in mark: the search runs back along the edges. */
+static int pl_reach_to(PLGrid *g, int b, unsigned char *mark) {
+    static const int back[8] = {1, 0, 3, 2, 7, 6, 5, 4};
+    int n = g->nx * g->nz, *queue = malloc(sizeof(int) * (size_t)n), qh = 0, qt = 0, k;
+    if (!queue)
+        return 0;
+    memset(mark, 0, (size_t)n);
+    mark[b] = 1;
+    queue[qt++] = b;
+    while (qh < qt) {
+        int c = queue[qh++];
+        for (k = 0; k < 8; k++) {
+            int jx = c % g->nx + pl_dx[k], jz = c / g->nx + pl_dz[k], j;
+            if (jx < 0 || jz < 0 || jx >= g->nx || jz >= g->nz)
+                continue;
+            j = jz * g->nx + jx;
+            if (!mark[j] && pl_edge(g, j, back[k])) {
+                mark[j] = 1;
+                queue[qt++] = j;
+            }
+        }
+    }
+    free(queue);
+    return 1;
+}
+
+/* 1 for a cell of the set with a neighbor out of it. */
+static int pl_rim(const PLGrid *g, const unsigned char *mark, int i) {
+    int k;
+    if (!mark[i] || !pl_walk(g, i))
+        return 0;
+    for (k = 0; k < 4; k++) {
+        int jx = i % g->nx + pl_dx[k], jz = i / g->nx + pl_dz[k];
+        if (jx < 0 || jz < 0 || jx >= g->nx || jz >= g->nz || !mark[jz * g->nx + jx])
+            return 1;
+    }
+    return 0;
+}
+
+/* A deck from the floor reachable from cell a toward the floor reachable from cell b: the shortest that is no longer
+   than PL_DECK_LONG, rises at most half its length and has no wall on its way. deck gets both ends and the half
+   width. 1 when there is one. */
+typedef struct {
+    float score;
+    int a, b;
+} PLCand;
+
+static int pl_cand_order(const void *x, const void *y) {
+    const PLCand *p = x, *q = y;
+    return p->score < q->score ? -1 : p->score > q->score ? 1 : p->a - q->a;
+}
+
+static int pl_bridge(PLGrid *g, int a, int b, float before[][7], int placed, float deck[7]) {
+    int n = g->nx * g->nz, i, j, *ra = NULL, *rb = NULL, na = 0, nb = 0, cands = 0, c, found = 0;
+    unsigned char *ma = malloc((size_t)n), *mb = malloc((size_t)n);
+    PLCand *cand = NULL;
+    float longest = PL_DECK_LONG - 2.0f * g->cell;
+    ra = malloc(sizeof(int) * (size_t)n);
+    rb = malloc(sizeof(int) * (size_t)n);
+    if (!ma || !mb || !ra || !rb)
+        goto out;
+    pl_reach(g, a, ma);
+    if (!pl_reach_to(g, b, mb))
+        goto out;
+    for (i = 0; i < n; i++) {
+        if (ma[i] && mb[i])
+            goto out; /* the two meet: the leg's failure is not a gap */
+    }
+    /* A deck starts at the rim of the floor reached, or for a ramp anywhere on it (every third cell); it ends at the
+       rim of the floor that leads to the target. */
+    for (i = 0; i < n; i++) {
+        int ix = i % g->nx, iz = i / g->nx;
+        if (pl_rim(g, ma, i) || (ma[i] && pl_walk(g, i) && g->clear[i] >= 2 && ix % 3 == 0 && iz % 3 == 0))
+            ra[na++] = i;
+        if (pl_rim(g, mb, i))
+            rb[nb++] = i;
+    }
+    /* Too many pairs: every few of each. */
+    while ((double)na * (double)nb > 6.0e7) {
+        for (i = 0; 2 * i < na; i++)
+            ra[i] = ra[2 * i];
+        na = (na + 1) / 2;
+        if ((double)na * (double)nb <= 6.0e7)
+            break;
+        for (i = 0; 2 * i < nb; i++)
+            rb[i] = rb[2 * i];
+        nb = (nb + 1) / 2;
+    }
+    /* Each source cell's best pair, by length and rise; then the pairs from the best, the first with no wall on its
+       way and not near a deck placed before. */
+    cand = malloc(sizeof(*cand) * (size_t)(na > 0 ? na : 1));
+    if (!cand)
+        goto out;
+    for (i = 0; i < na; i++) {
+        float ax = pl_cx(g, ra[i]), az = pl_cz(g, ra[i]), ay = g->floorY[ra[i]], best = 1.0e30f;
+        int bestJ = -1;
+        for (j = 0; j < nb; j++) {
+            float dx = pl_cx(g, rb[j]) - ax, dz = pl_cz(g, rb[j]) - az, rise = g->floorY[rb[j]] - ay, d2 = dx * dx + dz * dz,
+                  score;
+            if (d2 > longest * longest || d2 < g->cell * g->cell * 2.0f || rise * rise * 4.0f > d2)
+                continue;
+            score = sqrtf(d2) + fabsf(rise) * 2.0f;
+            if (score < best)
+                best = score, bestJ = rb[j];
+        }
+        if (bestJ >= 0) {
+            cand[cands].score = best, cand[cands].a = ra[i], cand[cands].b = bestJ;
+            cands++;
+        }
+    }
+    qsort(cand, (size_t)cands, sizeof(*cand), pl_cand_order);
+    if (getenv("PODLINE_DEBUG"))
+        fprintf(stderr, "bridge: %d sources, %d targets, %d pairs\n", na, nb, cands);
+    for (c = 0; c < cands && c < PL_WALL_CHECKS && !found; c++) {
+        float p[3], q[3], dx, dz, d;
+        int k, near = 0;
+        p[0] = pl_cx(g, cand[c].a), p[1] = g->floorY[cand[c].a] + PL_HOVER, p[2] = pl_cz(g, cand[c].a);
+        q[0] = pl_cx(g, cand[c].b), q[1] = g->floorY[cand[c].b] + PL_HOVER, q[2] = pl_cz(g, cand[c].b);
+        for (k = 0; k < placed; k++) {
+            float ex = before[k][3] - q[0], ez = before[k][5] - q[2], sx = before[k][0] - p[0], sz = before[k][2] - p[2];
+            near |= ex * ex + ez * ez < PL_DECK_APART * PL_DECK_APART && sx * sx + sz * sz < PL_DECK_APART * PL_DECK_APART;
+        }
+        if (near || g->w->wall(g->w->ctx, p, q))
+            continue;
+        dx = q[0] - p[0], dz = q[2] - p[2], d = sqrtf(dx * dx + dz * dz);
+        /* Each end reaches a cell onto its floor. */
+        deck[0] = p[0] - dx / d * g->cell, deck[1] = g->floorY[cand[c].a], deck[2] = p[2] - dz / d * g->cell;
+        deck[3] = q[0] + dx / d * g->cell, deck[4] = g->floorY[cand[c].b], deck[5] = q[2] + dz / d * g->cell;
+        deck[6] = PL_DECK_WIDTH;
+        found = 1;
+    }
+out:
+    free(cand);
+    free(ma);
+    free(mb);
+    free(ra);
+    free(rb);
+    return found;
+}
+
 /* 1 when the straight way from cell a to cell b stays on cells a pod can drive, each 2 cells from an edge. */
 static int pl_clear_run(PLGrid *g, int a, int b) {
     float ax = pl_cx(g, a), az = pl_cz(g, a), bx = pl_cx(g, b), bz = pl_cz(g, b);
@@ -252,7 +408,8 @@ static int pl_clear_run(PLGrid *g, int a, int b) {
    to the start. cell is the grid's cell size and margin the room around the places. out gets x, y, z and half width
    for each point, at most max points, spacing apart or more. Returns the points, or 0 with a reason in err. */
 static int pl_make(const PLWorld *w, const float start[3], const float *ways, int nways, int loop, float cell,
-                   float margin, float spacing, float out[][4], int max, char *err, size_t errSize) {
+                   float margin, float spacing, float out[][4], int max, float decks[][7], int *nDecks, char *err,
+                   size_t errSize) {
     PLGrid g;
     float lo[2], hi[2], hiY = start[1];
     int i, n, *path = NULL, len = 0, *keep = NULL, kept = 0, legs, points = 0, ok = 0;
@@ -265,6 +422,13 @@ static int pl_make(const PLWorld *w, const float start[3], const float *ways, in
         lo[1] = p[2] < lo[1] ? p[2] : lo[1], hi[1] = p[2] > hi[1] ? p[2] : hi[1];
         hiY = p[1] > hiY ? p[1] : hiY;
     }
+    /* A big level gets bigger cells. */
+    {
+        float area = (hi[0] - lo[0] + 2 * margin) * (hi[1] - lo[1] + 2 * margin);
+        if (area > cell * cell * (float)PL_MAX_CELLS * 0.95f)
+            cell = sqrtf(area / ((float)PL_MAX_CELLS * 0.95f));
+    }
+    *nDecks = 0;
     g.cell = cell;
     g.x0 = lo[0] - margin, g.z0 = lo[1] - margin;
     g.nx = (int)((hi[0] - lo[0] + 2 * margin) / cell) + 1;
@@ -344,6 +508,19 @@ static int pl_make(const PLWorld *w, const float start[3], const float *ways, in
                 goto done;
             }
             got = pl_path(&g, from, target, path + len - 1, n * 4 - len);
+            /* No way: a deck over the gap, and the search again. */
+            for (k = 0; got == 0 && w->decks && k < PL_DECK_TRIES && *nDecks < PL_DECKS; k++) {
+                if (!pl_bridge(&g, from, target, decks, *nDecks, decks[*nDecks]))
+                    break;
+                (*nDecks)++;
+                w->decks(w->ctx, &decks[0][0], *nDecks);
+                memset(g.edges, 0, sizeof(unsigned short) * (size_t)n);
+                if (!pl_map(&g)) {
+                    snprintf(err, errSize, "out of memory");
+                    goto done;
+                }
+                got = pl_path(&g, from, target, path + len - 1, n * 4 - len);
+            }
             if (got == 0) {
                 snprintf(err, errSize, "no way from waypoint %d to waypoint %d", i - 1, i);
                 goto done;

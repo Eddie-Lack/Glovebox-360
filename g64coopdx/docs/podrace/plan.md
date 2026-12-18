@@ -362,6 +362,35 @@ on each side (30 to 300 units). Its output is a line of Lua with points and widt
 from the ROM in it. `PODLINE_MAP=FILE` writes the map with the line as a gray picture, and `PODLINE_REACH=FILE` the
 cells reachable from the start in blue. Lines are then fixed by hand where a playtest shows a problem.
 
+### Decks: bridges and ramps
+
+A deck is a straight strip from one point to another, with a half width. The pack lists a track's decks
+(`game.pod_decks`). A pod drives on a deck as on the level's floor: the deck's height goes from one end to the other.
+A deck has no walls; a pod can fall off its sides. Each machine draws the decks as planks. A track has at most 48
+decks.
+
+The line tool places the decks. When no path joins two waypoints, it looks at the floor it can reach and the floor
+that leads to the next waypoint. For each cell at the rim of the first, or any third cell on it, it takes the best
+cell at the rim of the second: the shortest, with the least rise. A deck may be at most 5000 units long and rise at
+most half its length, and its way must be clear of walls. The tool takes the best pair that passes, adds the deck and
+looks for the path again, up to 12 decks a leg. It prints the decks with the line.
+
+### The milestone 4 scan
+
+The first scan ran the tool on every level at its start scale. It found these problems, and the second scan the
+results below:
+
+- Hubs 1, 2 and 5 did not start at their scale in the tool. Runs at the same time shared one script file; each level
+  now has its own.
+- Pirates 1 and Fear 1 were too big for the grid of 40-unit cells. The cell now grows with the level.
+- Most levels have gaps on the way to the exit. Decks bridge them.
+- A grid sees only the highest floor at each place. Where floors lie over each other, some exits stay out of reach.
+  Those tracks become laps on the floor a pod reaches from the start.
+
+The second scan: lines of 100 points or more for the hubs 1 to 8, Atlantis 1, 2, 3 and bonus, Carnival 1, Pirates 1
+and boss, Prehistoric 2, 3 and boss, Fear 3, Space 1, Space boss 1 and Space boss 3. Short lines for the others. No line
+yet for Carnival bonus, Pirates 2, Pirates bonus and Space boss 2.
+
 ### Lap and point-to-point
 
 - Lap track: the line closes on itself. A race is 3 laps (2 for long tracks, 5 for arenas).
@@ -614,7 +643,7 @@ Windows +mods build named to the owner.
 | 1 | Physics on one track (Practice Run): the pod, parked gloves and balls, the chase camera, hover, walls, steering, slide, snap, pitch, roll, jumps, one pod model; the pure physics and its tests; `make podrace` round 1 with 2 and 16 players | done. The Training course plays at x 2.5, y 1.5, z 2.5. The grid is four across and moves toward its front where it has no ground |
 | 2 | The HUD, boost, heat, damage, fire, explosions, repair, respawn; the first engine sounds | done. The HUD shows the time, the speed, the boost meter and its light, the engines and their heat, and the countdown. The position, the lap, the minimap and `WRONG WAY` need the racing line: they come with milestones 3 and 4. The sounds are made in code (`src/client/podsound.c`). Hits hurt less than the first numbers: medium damage lost an engine at each wall |
 | 3 | Computer racers on Practice Run: the steering, the difficulties; the line tool | done. The pack's options are LAPS, BOTS (7) and DIFFICULTY (1 to 4: rookie, pro, ace, wizard). A bot that crawls for 2 seconds comes back on the line. A pod climbs steps up to 36 units, and a step no longer throws it into the air: only a slope does. Practice Run is at y 0.4, with a lap from the start to the pit and back. The HUD shows the place, the lap, the map (L changes it to the places) and `WRONG WAY` |
-| 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | |
+| 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | in progress: decks (bridges and ramps) and the tool's bridge finder |
 | 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | |
 | 6 | The tournament, the shops, the junkyard, the helpers, the wear, the save and its slots, the menus | |
 | 7 | Free play, the time trial with ghosts and best times, Garib Dash, Ball Run, Last Glove | |
