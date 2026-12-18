@@ -209,7 +209,7 @@ exact in these ways.
 
 ## 4. The controls
 
-This layout is a proposal. It waits for the owner's answer (section 20) before it is built.
+The owner chose this layout on 18 December 2026 (section 20).
 
 | N64 | Race | Menus |
 | --- | --- | --- |
@@ -604,7 +604,7 @@ Windows +mods build named to the owner.
 
 | # | Milestone | Done |
 | --- | --- | --- |
-| 0 | Research and this plan. The owner's answers to the first questions | in progress |
+| 0 | Research and this plan. The owner's answers to the first questions | done |
 | 1 | Physics on one track (Practice Run): the pod, parked gloves and balls, the chase camera, hover, walls, steering, slide, snap, pitch, roll, jumps, one pod model; the pure physics and its tests; `make podrace` round 1 with 2 and 16 players | |
 | 2 | The HUD, boost, heat, damage, fire, explosions, repair, respawn; the first engine sounds | |
 | 3 | Computer racers on Practice Run: the steering, the difficulties; the line tool | |
@@ -617,4 +617,11 @@ Windows +mods build named to the owner.
 
 ## 20. The owner's answers
 
-The first questions are pending.
+The owner answered the first questions on 18 December 2026.
+
+| Question | Answer |
+| --- | --- |
+| The control layout | The face-button layout of section 4: A throttle and boost, B air brake, Z slide, R repair, C-left and C-right roll |
+| How much a track changes its level | Bridge most gaps: ramps and bridges make the main line flow. Pits stay beside the line, and some shortcuts need a jump |
+| A race's length | About 2 minutes: 3 laps of 35 to 45 seconds, or one point-to-point run. Scales are set to fit |
+| How harsh damage is | Medium: walls hurt at speed, a careless race loses an engine or two, and heat is the main risk |
