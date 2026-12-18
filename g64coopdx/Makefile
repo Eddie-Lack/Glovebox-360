@@ -795,10 +795,27 @@ podrace: pod-unit podrace-build
 	    > build/tests/podrace-windows.out
 	cmp build/tests/podrace.out build/tests/podrace-windows.out
 
-# Glod's racing lines, made from each track's level on this machine (needs the ROM in GLOVER_ROM). Each line is a
-# line of Lua for packs-extra/glod/script.lua. PODLINE_MAP=FILE writes a track's map with its line.
+# Glod's tracks, made from each level on this machine (needs the ROM in GLOVER_ROM): the line tool runs for each
+# level (LEVEL KIND SCALE), 4 at a time, and packs-extra/glod/make_tracks.py writes the lines and decks into the
+# pack's script. A point-to-point track whose exit is out of reach becomes a lap. PODLINE_MAP=FILE writes a map.
+PODLINE_TRACKS = 0:lap:200:150:200 1:lap:200:150:200 2:lap:200:150:200 3:lap:200:150:200 4:lap:200:150:200 \
+    5:lap:200:150:200 6:lap:250:150:250 7:lap:200:150:200 8:lap:300:200:300 9:lap:250:40:250 10:end:200:150:200 \
+    11:end:200:150:200 12:end:200:150:200 13:lap:300:150:300 14:end:200:150:200 15:end:200:150:200 \
+    16:end:200:150:200 17:end:200:150:200 18:lap:300:150:300 19:end:200:150:200 20:end:200:150:200 \
+    21:end:200:150:200 22:end:200:150:200 23:lap:300:150:300 24:end:200:150:200 25:end:200:150:200 \
+    26:end:200:150:200 27:end:200:150:200 28:lap:300:150:300 29:end:200:150:200 30:end:200:150:200 \
+    31:end:200:150:200 32:end:200:150:200 33:lap:300:150:300 34:end:200:150:200 35:end:200:150:200 \
+    36:end:200:150:200 37:end:200:150:200 38:lap:300:150:300 39:end:200:150:200 40:lap:300:150:300 \
+    41:end:200:150:200 42:lap:300:150:300
+
 podlines: podrace-build
-	build/tests/podrace "$$GLOVER_ROM" line 9 250 40 250 lap
+	@mkdir -p build/tests/podlines
+	@echo $(PODLINE_TRACKS) | tr ' ' '\n' | xargs -P 4 -I{} sh -c 'set -- $$(echo {} | tr : " "); \
+	    out=build/tests/podlines/$$1.lua; \
+	    build/tests/podrace "$$GLOVER_ROM" line $$1 $$3 $$4 $$5 $$2 > $$out 2>/dev/null; \
+	    if [ $$2 = end ] && grep -q FAIL $$out; then \
+	        build/tests/podrace "$$GLOVER_ROM" line $$1 $$3 $$4 $$5 lap > $$out 2>/dev/null; fi; true'
+	python3 packs-extra/glod/make_tracks.py build/tests/podlines/*.lua
 
 # Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep
 # of tests/rom/forge.c). Four runs at a time, on Linux (needs the ROM in GLOVER_ROM).

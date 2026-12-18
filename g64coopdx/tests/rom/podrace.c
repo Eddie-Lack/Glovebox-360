@@ -8,7 +8,8 @@
  *      Seven bots, the pack's default, race behind them on the racing line: each place is held once, and every bot
  *      gets past its first lap.
  *   2. Sixteen players race the same way, each with its own pattern: the frame's limits with 16 pods, no room for bots.
- *   3. The mode off: the pack's script in another level (Atlantis 1). The mode's part of the hash stays 0.
+ *   3. The mode off: the pack's script in a level with no track (Pirates 3). The mode's part of the hash stays 0.
+ *   4. Every track of the pack: one player and three bots at WIZARD race one lap, and a bot finishes.
  * In runs 1 and 2 no machine is told of a desync, every hash check of the host matches, and frames were run again.
  * Machine 0 draws views as the window program does, with the chase camera of each player's pod. Each view leaves
  * port_hash_ram as it found it.
@@ -47,7 +48,7 @@ int G64PodWallBetween(const float a[3], const float b[3]);
 int G64PodMarks(float *start, float *gates, int max, float *exitAt, int *exit);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 
-enum { TRAINING = 9, ATLANTIS1 = 10 };
+enum { TRAINING = 9, NO_TRACK = 22 }; /* Pirates 3 has no track yet */
 enum { PHASE_OFF, PHASE_WAIT, PHASE_GRID, PHASE_RACE };
 
 #define MAXP 16
@@ -213,6 +214,8 @@ static void run(int frames) {
         }
     }
 }
+
+#define TRACK_FRAMES 4000 /* 200 seconds for a bot to finish a track */
 
 static uint8_t *withScript;
 
@@ -397,16 +400,69 @@ static void race(Engine *e, const void *boot, int n, int frames, const char *nam
 static void mode_off(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
-    startLevel = ATLANTIS1;
+    startLevel = NO_TRACK;
     if (!start(e, boot, 2, "packs-extra/glod/script.lua")) {
         check(0, "the session starts");
         startLevel = TRAINING;
         return;
     }
     run(300);
-    hashed("the mode off in another level", ATLANTIS1, 0);
+    hashed("the mode off in another level", NO_TRACK, 0);
     check(in_game(0) && G64PodPhase() == PHASE_OFF && !G64ForgeParked(0), "the mode off: no race, no glove parked");
     stop(e, rom, romSize);
+    startLevel = TRAINING;
+}
+
+/* Every track of the pack: one player and three bots at WIZARD, one lap. A bot finishes the track. */
+static void tracks(Engine *e, const void *boot, int only) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[240], row[256];
+    int levels[64], n = 0, i;
+    FILE *f = fopen("packs-extra/glod/script.lua", "r");
+    if (!f) {
+        check(0, "the pack's script is read");
+        return;
+    }
+    while (fgets(row, sizeof row, f) && n < 64) {
+        int level;
+        if (sscanf(row, "  [%d] = {", &level) == 1)
+            levels[n++] = level;
+    }
+    fclose(f);
+    snprintf(text, sizeof text, "the pack has %d tracks", n);
+    check(n >= 30, text);
+    for (i = 0; i < n; i++) {
+        int wait, frames, k, done = 0, who, lap, place, fin, finished = 0;
+        if (only >= 0 && levels[i] != only)
+            continue;
+        startLevel = levels[i];
+        if (!start(e, boot, 1, "packs-extra/glod/script.lua")) {
+            check(0, "the session starts");
+            continue;
+        }
+        g64_ihost_set_option(host, 0, 1);
+        g64_ihost_set_option(host, 1, 3);
+        g64_ihost_set_option(host, 2, 4);
+        for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
+            run(1);
+        for (frames = 0; frames < TRACK_FRAMES && !done && in_game(0) && G64PodPhase() == PHASE_RACE; frames++) {
+            run(1);
+            in_game(0);
+            for (k = 0; k < 16; k++)
+                if (G64PodRace(k, &who, &lap, &place, &fin) == 2 && fin)
+                    done = 1;
+        }
+        in_game(0);
+        for (k = 0; k < 16; k++)
+            if (G64PodRace(k, &who, &lap, &place, &fin) == 2 && fin)
+                finished++;
+        snprintf(text, sizeof text, "track %d: %d of 3 bots finished after %d frames, %d respawns", levels[i],
+                 finished, frames, G64PodTestCount(1));
+        check(finished > 0, text);
+        clean(text);
+        stop(e, rom, romSize);
+    }
     startLevel = TRAINING;
 }
 
@@ -497,8 +553,18 @@ static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int
     w.wall = tool_wall;
     w.decks = tool_decks;
     w.ctx = NULL;
-    G64SetPodDecks(NULL, 0);
-    points = pl_make(&w, start0, ways, nWays, loop, 40.0f, 6000.0f, 120.0f, out, 256, decks, &nDecks, err, sizeof err);
+    /* A lap first tries far places with decks when the floor round the start is small; then the floor it reaches. */
+    points = 0;
+    if (loop) {
+        G64SetPodDecks(NULL, 0);
+        points = pl_make(&w, start0, ways, nWays, loop, 1, 40.0f, 6000.0f, 120.0f, out, 256, decks, &nDecks, err,
+                         sizeof err);
+    }
+    if (!points) {
+        G64SetPodDecks(NULL, 0);
+        points = pl_make(&w, start0, ways, nWays, loop, 0, 40.0f, 6000.0f, 120.0f, out, 256, decks, &nDecks, err,
+                         sizeof err);
+    }
     stop(e, rom, romSize);
     startLevel = TRAINING;
     if (!points) {
@@ -558,6 +624,8 @@ int main(int argc, char **argv) {
         race(e, boot, 16, 400, "sixteen players");
     if (!which || which == 3)
         mode_off(e, boot);
+    if (!which || which == 4)
+        tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1);
     free(boot);
     free(viewState);
     engine_free(e);

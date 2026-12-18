@@ -387,9 +387,14 @@ results below:
 - A grid sees only the highest floor at each place. Where floors lie over each other, some exits stay out of reach.
   Those tracks become laps on the floor a pod reaches from the start.
 
-The second scan: lines of 100 points or more for the hubs 1 to 8, Atlantis 1, 2, 3 and bonus, Carnival 1, Pirates 1
-and boss, Prehistoric 2, 3 and boss, Fear 3, Space 1, Space boss 1 and Space boss 3. Short lines for the others. No line
-yet for Carnival bonus, Pirates 2, Pirates bonus and Space boss 2.
+The third scan made the tracks in the pack (`packs-extra/glod/make_tracks.py` writes them into `script.lua`). A lap
+whose floor round the start reaches less than 2500 units takes far places from all the level's floor, with decks. A
+track keeps a line of 20 points or more. 34 tracks pass. No track yet for Carnival bonus (19), Pirates 3 (22), Pirates
+bonus (24), Prehistoric 1 (25), Prehistoric bonus (29), Fear boss (33), Fear bonus (34), Space 3 (37) and Space boss 2
+(39). Point-to-point tracks today: Atlantis 1, 2 and 3, Carnival 1, Pirates 1, Fear 3 and Space 1. The other levels
+whose exit is out of the grid's reach became laps. `make podrace` round 4 races every track with one player and three
+bots at WIZARD: a bot finishes each. Fear 3, Space bonus, Carnival 3, Carnival 1 and Fear 1 have many respawns: their
+decks need work.
 
 ### Lap and point-to-point
 
@@ -643,7 +648,7 @@ Windows +mods build named to the owner.
 | 1 | Physics on one track (Practice Run): the pod, parked gloves and balls, the chase camera, hover, walls, steering, slide, snap, pitch, roll, jumps, one pod model; the pure physics and its tests; `make podrace` round 1 with 2 and 16 players | done. The Training course plays at x 2.5, y 1.5, z 2.5. The grid is four across and moves toward its front where it has no ground |
 | 2 | The HUD, boost, heat, damage, fire, explosions, repair, respawn; the first engine sounds | done. The HUD shows the time, the speed, the boost meter and its light, the engines and their heat, and the countdown. The position, the lap, the minimap and `WRONG WAY` need the racing line: they come with milestones 3 and 4. The sounds are made in code (`src/client/podsound.c`). Hits hurt less than the first numbers: medium damage lost an engine at each wall |
 | 3 | Computer racers on Practice Run: the steering, the difficulties; the line tool | done. The pack's options are LAPS, BOTS (7) and DIFFICULTY (1 to 4: rookie, pro, ace, wizard). A bot that crawls for 2 seconds comes back on the line. A pod climbs steps up to 36 units, and a step no longer throws it into the air: only a slope does. Practice Run is at y 0.4, with a lap from the start to the pit and back. The HUD shows the place, the lap, the map (L changes it to the places) and `WRONG WAY` |
-| 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | in progress: decks (bridges and ramps) and the tool's bridge finder |
+| 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | in progress. Done: decks (bridges and ramps), the tool's bridge finder, 34 tracks in the pack, a bot finishes each (`make podrace` round 4). Left: the 9 levels without a track, fewer respawns on the hard tracks, shortcuts, hazards, mirror |
 | 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | |
 | 6 | The tournament, the shops, the junkyard, the helpers, the wear, the save and its slots, the menus | |
 | 7 | Free play, the time trial with ghosts and best times, Garib Dash, Ball Run, Last Glove | |

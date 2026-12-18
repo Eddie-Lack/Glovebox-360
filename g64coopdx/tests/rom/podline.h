@@ -21,8 +21,10 @@
 #define PL_MAX_CELLS (500 * 500) /* a bigger level gets bigger cells */
 #define PL_DECKS 48        /* decks a line may place, as the game takes */
 #define PL_DECK_LONG 5000.0f
-#define PL_DECK_WIDTH 70.0f /* a deck's half width */
+#define PL_DECK_WIDTH 100.0f /* a deck's half width */
 #define PL_DECK_TRIES 12   /* decks for one leg before it fails */
+#define PL_LAP_SHORT 2500.0f /* a lap\'s far place nearer than this looks farther with decks */
+#define PL_LAP_FAR 6000.0f  /* and no farther than this */
 #define PL_WALL_CHECKS 4000 /* pairs checked for walls, best first */
 #define PL_DECK_APART 160.0f /* a pair with both ends this near a placed deck's is not placed again */
 
@@ -407,7 +409,7 @@ static int pl_clear_run(PLGrid *g, int a, int b) {
 /* The line. start and the waypoints (x, y, z each) are places on the level. loop 1 makes a lap: the line comes back
    to the start. cell is the grid's cell size and margin the room around the places. out gets x, y, z and half width
    for each point, at most max points, spacing apart or more. Returns the points, or 0 with a reason in err. */
-static int pl_make(const PLWorld *w, const float start[3], const float *ways, int nways, int loop, float cell,
+static int pl_make(const PLWorld *w, const float start[3], const float *ways, int nways, int loop, int wide, float cell,
                    float margin, float spacing, float out[][4], int max, float decks[][7], int *nDecks, char *err,
                    size_t errSize) {
     PLGrid g;
@@ -469,6 +471,22 @@ static int pl_make(const PLWorld *w, const float start[3], const float *ways, in
             float dx = pl_cx(&g, i) - start[0], dz = pl_cz(&g, i) - start[2];
             if (g.cost[i] < 1.0e29f && g.clear[i] >= 3 && dx * dx + dz * dz > best)
                 best = dx * dx + dz * dz, far = i;
+        }
+        /* wide: a small floor round the start takes the far places from all the level's open floor. The legs then
+           need decks. */
+        if (wide && best < PL_LAP_SHORT * PL_LAP_SHORT) {
+            for (i = 0; i < n; i++)
+                g.cost[i] = pl_walk(&g, i) ? 0.0f : 1.0e30f;
+            best = 0.0f;
+            for (i = 0; i < n; i++) {
+                float dx = pl_cx(&g, i) - start[0], dz = pl_cz(&g, i) - start[2];
+                if (g.cost[i] < 1.0e29f && g.clear[i] >= 4 && dx * dx + dz * dz > best &&
+                    dx * dx + dz * dz < PL_LAP_FAR * PL_LAP_FAR)
+                    best = dx * dx + dz * dz, far = i;
+            }
+        } else if (wide) {
+            snprintf(err, errSize, "the floor round the start is large");
+            goto done;
         }
         if (far < 0) {
             snprintf(err, errSize, "no open floor to reach");
