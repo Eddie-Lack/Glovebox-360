@@ -780,6 +780,17 @@ function on_frame()
   local bots = game.option(1, "BOTS", 7, 0, 15, 1)
   local difficulty = game.option(2, "DIFFICULTY", 2, 1, 4, 1)
   local reverse = game.option(3, "REVERSE", 0, 0, 1, 1)
+  -- The tournament's racer (1 to 24, 0 for the racer select) and its parts: each stat's bonus.
+  local racer = game.option(4, "RACER", 0, 0, 24, 1)
+  local parts = {
+    game.option(5, "THRUSTERS", 0, 0, 60, 1),
+    game.option(6, "INTAKES", 0, 0, 60, 1),
+    game.option(7, "FINS", 0, 0, 60, 1),
+    game.option(8, "SKIDS", 0, 0, 60, 1),
+    game.option(9, "FLAPS", 0, 0, 60, 1),
+    game.option(10, "RADIATORS", 0, 0, 60, 1),
+    game.option(11, "PATCH KITS", 0, 0, 60, 1),
+  }
   if game.pod_phase() == 0 then
     local line = line_of(track[5])
     if reverse == 1 then
@@ -788,8 +799,13 @@ function on_frame()
     game.pod_line(line, track[1] == "lap")
     game.pod_decks(decks_of(track[6]))
     game.pod_cuts(cuts_of(track[7], #line // 4, track[1] == "lap", reverse == 1))
-    -- The racer select: 30 seconds at most.
-    game.pod_pick(30)
+    if racer > 0 then
+      game.pod_racer(0, racer - 1, parts)
+      game.pod_pick(0)
+    else
+      -- The racer select: 30 seconds at most.
+      game.pod_pick(30)
+    end
   end
   game.pod(true, track[1] == "lap" and laps or 1, bots, difficulty)
 end

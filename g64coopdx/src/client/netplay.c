@@ -93,6 +93,8 @@ int G64PodView(int player, float eye[3], float look[3]);
 void G64PodHudView(int player);
 int G64PodRunning(void);
 int G64PodSound(int player, int out[13]);
+int G64PodOver(void);
+int G64PodResult(int k, netplay_pod_record *out);
 /* VR (vrview.h, weemitt's g64camera.c). */
 int G64SetVRView(int fov);
 int G64VRSky(float *perRad, float *period);
@@ -5694,6 +5696,42 @@ static void duck_sound(void) {
     soundout_volumes(soundVolumes[0], want ? soundVolumes[1] / 4 : soundVolumes[1], want ? 0 : soundVolumes[2]);
 }
 
+/* Glod's tournament: the race's results, kept each frame while it runs. With podEnd set, the session ends a while
+   after the race does. A race left before its end has no results. */
+static int podEnd, podCount, podOver;
+static netplay_pod_record podRecords[16];
+
+void netplay_set_pod_end(int on) {
+    podEnd = on;
+    podCount = 0;
+    podOver = 0;
+}
+
+int netplay_pod_results(netplay_pod_record *out, int max) {
+    int k;
+    if (!podOver)
+        return 0;
+    for (k = 0; k < podCount && k < max; k++)
+        out[k] = podRecords[k];
+    return k < podCount ? k : podCount;
+}
+
+static void pod_results(void) {
+    int k, n = 0;
+    if (!G64PodRunning())
+        return;
+    for (k = 0; k < 16 && G64PodResult(k, &podRecords[n]); k++)
+        n++;
+    podCount = n;
+    if (G64PodOver())
+        podOver = 1;
+    if (podEnd && podOver && !pauseQuit) {
+        plog_printf("g64coopdx: the race is over");
+        podEnd = 0;
+        pauseQuit = 1;
+    }
+}
+
 int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, int max) {
     rb_input in;
     rb_engine_game *game;
@@ -5720,6 +5758,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         return draw_failed(tasks, max);
     }
     flash_frame();
+    pod_results();
     if (g64_iclient_game(iclient) && g64_iclient_game(iclient) == smoothGame)
         read_positions(smoothGame, before, haveBefore);
     else

@@ -16,6 +16,9 @@
 #include "../../../src/client/packdir.h"
 #include "../../../src/client/packopts.h"
 #include "../../../src/client/osk.h"
+extern "C" {
+#include "../../../src/client/podtour.h"
+}
 #include "../../../src/archipelago/apclient.h"
 /* The Archipelago mode's start options, in the game (weemitt/src/game/g64ap.h). */
 extern "C" void G64ApSetStart(int keepIntro, int keepTip);
@@ -753,6 +756,9 @@ enum {
     PAGE_MAIN, PAGE_HOST, PAGE_JOIN, PAGE_WAIT, PAGE_SINGLE, PAGE_MULTI, PAGE_EDITOR, PAGE_SETTINGS, PAGE_MODS,
     PAGE_PLAYER, PAGE_CAMERA, PAGE_ONLINE, PAGE_LEVELS, PAGE_PACKS, PAGE_SAVES, PAGE_FILES, PAGE_PLAY, PAGE_LOAD,
     PAGE_MOD, PAGE_PACK_LEVELS, PAGE_AP, PAGE_SOLO_OPTIONS, PAGE_SOLO_GAME, PAGE_SOLO_CHEATS, PAGE_PRACTICE,
+    /* Glod's tournament (packs-extra/glod): the slots, a new slot's name, the garage, the parts, one part line,
+       the junkyard and a race's results. */
+    PAGE_GLOD, PAGE_GLOD_NEW, PAGE_GLOD_GARAGE, PAGE_GLOD_PARTS, PAGE_GLOD_LINE, PAGE_GLOD_JUNK, PAGE_GLOD_RESULT,
 };
 /* What a row does. */
 enum {
@@ -784,6 +790,10 @@ enum {
     R_STUDIO,
     /* Solo's console options (docs/console-faithful.md, milestone 2). Each one's console value comes first. */
     R_CONSOLE_SHORT_TAPS, R_CONSOLE_STICK, R_CONSOLE_BLEND, R_CONSOLE_SOUND, R_CONSOLE_PICTURE,
+    /* Glod's tournament. */
+    R_GLOD_PAGE, R_GLOD_SLOT, R_GLOD_NAME, R_GLOD_CREATE, R_GLOD_DELETE, R_GLOD_RACE, R_GLOD_DIFF, R_GLOD_CIRCUIT,
+    R_GLOD_SPLIT, R_GLOD_RACER, R_GLOD_PARTS, R_GLOD_JUNK, R_GLOD_HELPERS, R_GLOD_LINE, R_GLOD_BUY, R_GLOD_SELL,
+    R_GLOD_REPAIR, R_GLOD_JUNK_PART, R_GLOD_NEXT,
 };
 
 /* Each console option's setting, label and two values (the value for 0, then for 1), from R_CONSOLE_SHORT_TAPS on. */
@@ -1349,6 +1359,13 @@ static int parent_of(int page, int *what) {
         case PAGE_SOLO_GAME: *what = R_SOLO_GAME_PAGE; return PAGE_SOLO_OPTIONS;
         case PAGE_SOLO_CHEATS: *what = R_SOLO_CHEATS_PAGE; return PAGE_SOLO_OPTIONS;
         case PAGE_PACK_LEVELS: *what = packLevelsFrom == PAGE_LOAD ? R_LOAD_PACK : R_MOD_PLAY; return packLevelsFrom;
+        case PAGE_GLOD: *what = R_GLOD_PAGE; return PAGE_SINGLE;
+        case PAGE_GLOD_NEW: *what = R_GLOD_SLOT; return PAGE_GLOD;
+        case PAGE_GLOD_GARAGE: *what = R_GLOD_SLOT; return PAGE_GLOD;
+        case PAGE_GLOD_PARTS: *what = R_GLOD_PARTS; return PAGE_GLOD_GARAGE;
+        case PAGE_GLOD_LINE: *what = R_GLOD_LINE; return PAGE_GLOD_PARTS;
+        case PAGE_GLOD_JUNK: *what = R_GLOD_JUNK; return PAGE_GLOD_GARAGE;
+        case PAGE_GLOD_RESULT: *what = R_GLOD_RACE; return PAGE_GLOD_GARAGE;
         default: *what = -1; return PAGE_MAIN;
     }
 }
@@ -1359,6 +1376,13 @@ static int backdrop_of(int page) {
         case PAGE_SINGLE:
         case PAGE_PRACTICE:
         case PAGE_AP:
+        case PAGE_GLOD:
+        case PAGE_GLOD_NEW:
+        case PAGE_GLOD_GARAGE:
+        case PAGE_GLOD_PARTS:
+        case PAGE_GLOD_LINE:
+        case PAGE_GLOD_JUNK:
+        case PAGE_GLOD_RESULT:
         case PAGE_SOLO_OPTIONS:
         case PAGE_SOLO_GAME:
         case PAGE_SOLO_CHEATS:
@@ -1628,6 +1652,235 @@ static unsigned mark_of(unsigned word) {
     return (word & G64_COLOR_SET) ? G64_TITLE_COLOR_SET | (word & 0xFFFFFF) : 0;
 }
 
+/* ---- Glod's tournament (packs-extra/glod; docs/podrace/plan.md, sections 6 to 9, 13 and 14)
+
+   SINGLEPLAYER shows GLOD when the Glod pack is installed. Its pages keep the 4 slots of glod.sav, in the program's
+   own folder. A race is the pack's session alone (start_single) with the race's options; the session ends a while
+   after its race (netplay_set_pod_end), and the start screen opens on the results. */
+static G64PodSlot glodSlots[G64_PODSAVE_SLOTS];
+static int glodSlot, glodLine, glodRacing;
+static char glodName[G64_PODSAVE_NAME + 1];
+static G64PTOutcome glodOutcome;
+static int glodLevel;
+/* The race's options, which take the place of the pack's own in the next start (send_options). */
+static int glodValues[G64_PACK_OPTIONS], glodUse;
+static unsigned glodSet;
+
+static const char *const glodDiffs[G64PE_DIFFS] = {"ROOKIE", "PRO", "ACE", "WIZARD"};
+static const char *const glodSplits[G64PE_SPLITS] = {"SHARE", "TOP 3", "WINNER"};
+static const char *const glodLines[G64PE_LINES] = {"THRUSTERS", "INTAKES", "FINS", "SKIDS", "FLAPS", "RADIATORS",
+                                                   "PATCH KITS"};
+
+/* The Glod pack in the pack list, or -1. */
+static int glod_pack(void) {
+    int i;
+    for (i = 0; i < packCount; i++) {
+        size_t n = strlen(packList[i].dir);
+        if (n >= 4 && !strcmp(packList[i].dir + n - 4, "glod") && (n == 4 || packList[i].dir[n - 5] == '/' ||
+                                                                    packList[i].dir[n - 5] == '\\'))
+            return i;
+    }
+    return -1;
+}
+
+static void glod_path(char *out, size_t size) {
+    char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+    snprintf(out, size, "%sglod.sav", pref ? pref : "");
+    if (pref)
+        SDL_free(pref);
+}
+
+/* Reads glod.sav. A missing or damaged file gives empty slots; a damaged slot reads as empty. */
+static void glod_load(void) {
+    static uint8_t data[G64_PODSAVE_SIZE + 64];
+    char path[1024];
+    size_t n = 0;
+    FILE *f;
+    glod_path(path, sizeof path);
+    f = u8_fopen(path, "rb");
+    if (f) {
+        n = fread(data, 1, sizeof data, f);
+        fclose(f);
+    }
+    g64_podsave_read(data, n, glodSlots);
+}
+
+/* Writes glod.sav to a new file, then puts it in the old one's place. */
+static void glod_save(void) {
+    static uint8_t data[G64_PODSAVE_SIZE];
+    char path[1024], tmp[1040];
+    size_t n = g64_podsave_write(glodSlots, data, sizeof data);
+    FILE *f;
+    if (n == 0)
+        return;
+    glod_path(path, sizeof path);
+    snprintf(tmp, sizeof tmp, "%s.new", path);
+    f = u8_fopen(tmp, "wb");
+    if (!f)
+        return;
+    if (fwrite(data, 1, n, f) != n) {
+        fclose(f);
+        return;
+    }
+    if (fclose(f) == 0)
+        u8_replace(tmp, path);
+}
+
+static G64PodSlot *glod_slot(void) {
+    return glodSlot >= 0 && glodSlot < G64_PODSAVE_SLOTS ? &glodSlots[glodSlot] : &glodSlots[0];
+}
+
+/* A place as the HUD writes it: 1ST, 2ND, 3RD, 4TH. */
+static const char *glod_place(int place) {
+    static char t[8];
+    const char *end = place % 100 >= 11 && place % 100 <= 13 ? "TH"
+                      : place % 10 == 1                      ? "ST"
+                      : place % 10 == 2                      ? "ND"
+                      : place % 10 == 3                      ? "RD"
+                                                             : "TH";
+    snprintf(t, sizeof t, "%d%s", place, end);
+    return t;
+}
+
+static const char *glod_number(int n) {
+    static char t[4][16];
+    static int at;
+    at = (at + 1) % 4;
+    snprintf(t[at], sizeof t[at], "%d", n);
+    return t[at];
+}
+
+/* A part as its bar shows it: the grade and the condition. */
+static const char *glod_part(int grade, int cond) {
+    static char t[2][24];
+    static int at;
+    at = (at + 1) % 2;
+    if (grade <= 1)
+        snprintf(t[at], sizeof t[at], "1");
+    else
+        snprintf(t[at], sizeof t[at], "%d  %d%%", grade, cond);
+    return t[at];
+}
+
+static void glod_rows(int page) {
+    G64PodSlot *s = glod_slot();
+    int k, count;
+    switch (page) {
+        case PAGE_GLOD:
+            G64TitlePage("GLOD");
+            for (k = 0; k < G64_PODSAVE_SLOTS; k++) {
+                char label[16];
+                snprintf(label, sizeof label, "SLOT %d", k + 1);
+                add_row(R_GLOD_SLOT, label, glodSlots[k].used ? glodSlots[k].name : "EMPTY", 0, k);
+            }
+            break;
+        case PAGE_GLOD_NEW:
+            G64TitlePage("NAME");
+            add_row(R_GLOD_NAME, "NAME", glodName, G64_TITLE_TEXT);
+            add_row(R_GLOD_CREATE, "TOURNAMENT", "", glodName[0] ? 0 : G64_TITLE_OFF);
+            break;
+        case PAGE_GLOD_GARAGE: {
+            int level = g64_podtour_level(s), race = g64_podtour_race_of(s, &count);
+            char of[16];
+            snprintf(of, sizeof of, "%d/%d", race, count);
+            G64TitlePage("TOURNAMENT");
+            add_row(R_GRAY, s->name, glod_number(s->money), G64_TITLE_OFF);
+            add_row(R_GLOD_RACE, "RACE", level >= 0 ? g64peTrackNames[level] : "", level >= 0 ? 0 : G64_TITLE_OFF);
+            add_row(R_GLOD_DIFF, "DIFFICULTY", glodDiffs[s->diff], G64_TITLE_ARROWS);
+            add_row(R_GLOD_CIRCUIT, g64peCircuitNames[s->circuit], of, G64_TITLE_ARROWS);
+            add_row(R_GLOD_SPLIT, glodSplits[s->split], "", G64_TITLE_ARROWS);
+            add_row(R_GLOD_RACER, "RACER", g64prRacers[s->racer].name, s->race == 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF);
+            add_row(R_GLOD_PARTS, "PARTS", "", 0);
+            add_row(R_GLOD_JUNK, "JUNKYARD", "", 0);
+            add_row(R_GLOD_HELPERS, "HELPERS",
+                    s->helpers < G64PE_HELPERS ? glod_number(g64pe_helper_price(s->helpers)) : "", 0);
+            add_row(R_GLOD_DELETE, "DELETE", "", 0);
+            break;
+        }
+        case PAGE_GLOD_PARTS:
+            G64TitlePage("PARTS");
+            for (k = 0; k < G64PE_LINES; k++)
+                add_row(R_GLOD_LINE, glodLines[k], glod_part(s->parts[k].grade, s->parts[k].cond), 0, k);
+            break;
+        case PAGE_GLOD_LINE: {
+            G64PEPart *part = &s->parts[glodLine];
+            int buy = g64_podtour_buy_price(s, glodLine);
+            G64TitlePage(glodLines[glodLine]);
+            add_row(R_GRAY, s->name, glod_number(s->money), G64_TITLE_OFF);
+            add_row(R_GRAY, glodLines[glodLine], glod_part(part->grade, part->cond), G64_TITLE_OFF);
+            add_row(R_GLOD_BUY, "BUY", buy >= 0 ? glod_number(buy) : "", buy >= 0 && buy <= s->money ? 0 : G64_TITLE_OFF);
+            add_row(R_GLOD_SELL, "SELL", part->grade >= 2 ? glod_number(g64pe_trade_in(*part)) : "",
+                    part->grade >= 2 ? 0 : G64_TITLE_OFF);
+            add_row(R_GLOD_REPAIR, "REPAIR",
+                    part->grade >= 2 && part->cond < 100 ? glod_number(g64pe_repair_price(*part)) : "",
+                    part->grade >= 2 && part->cond < 100 && g64pe_repair_price(*part) <= s->money ? 0
+                                                                                                   : G64_TITLE_OFF);
+            break;
+        }
+        case PAGE_GLOD_JUNK:
+            G64TitlePage("JUNKYARD");
+            add_row(R_GRAY, s->name, glod_number(s->money), G64_TITLE_OFF);
+            for (k = 0; k < G64PE_JUNK; k++) {
+                G64PEJunk j;
+                char v[32];
+                int on = g64_podtour_junk(s, k, &j);
+                snprintf(v, sizeof v, "%s  %d", glod_part(j.grade, j.cond), j.price);
+                add_row(R_GLOD_JUNK_PART, glodLines[j.line], on ? v : "",
+                        on && j.price <= s->money + g64pe_trade_in(s->parts[j.line]) ? 0 : G64_TITLE_OFF, k);
+            }
+            break;
+        case PAGE_GLOD_RESULT: {
+            G64PTOutcome *o = &glodOutcome;
+            G64TitlePage(glodLevel >= 0 && glodLevel < G64PE_LEVELS ? g64peTrackNames[glodLevel] : "GLOD");
+            add_row(R_GRAY, "PLACE", o->place > 0 ? glod_place(o->place) : "", G64_TITLE_OFF);
+            add_row(R_GRAY, "PRIZE", glod_number(o->prize - o->cost), G64_TITLE_OFF);
+            if (o->newRacer > 0)
+                add_row(R_GRAY, "NEW RACER", g64prRacers[o->newRacer - 1].name, G64_TITLE_OFF);
+            if (o->circuitPlace > 0)
+                add_row(R_GRAY, g64peCircuitNames[s->circuit], glod_place(o->circuitPlace), G64_TITLE_OFF);
+            if (o->newCircuit > 0)
+                add_row(R_GRAY, "NEW CIRCUIT", g64peCircuitNames[o->newCircuit - 1], G64_TITLE_OFF);
+            add_row(R_GLOD_NEXT, o->onward ? "NEXT" : "RETRY", "", 0);
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+/* Left and right on a garage bar: the next open difficulty, circuit, split or racer. */
+static void glod_step(int what, int change) {
+    G64PodSlot *s = glod_slot();
+    int k, v;
+    switch (what) {
+        case R_GLOD_DIFF:
+            for (k = 1, v = s->diff; k <= G64PE_DIFFS; k++) {
+                v = (s->diff + change * k + G64PE_DIFFS * 4) % G64PE_DIFFS;
+                if (g64pe_diff_open(&s->progress, v))
+                    break;
+            }
+            g64_podtour_choose(s, v, g64pe_circuit_open(&s->progress, v, s->circuit) ? s->circuit : 0);
+            break;
+        case R_GLOD_CIRCUIT:
+            for (k = 1; k <= G64PE_CIRCUITS; k++) {
+                v = (s->circuit + change * k + G64PE_CIRCUITS * 4) % G64PE_CIRCUITS;
+                if (g64_podtour_choose(s, s->diff, v))
+                    break;
+            }
+            break;
+        case R_GLOD_SPLIT:
+            s->split = (s->split + change + G64PE_SPLITS) % G64PE_SPLITS;
+            break;
+        case R_GLOD_RACER:
+            if (s->race == 0)
+                s->racer = g64pr_step(s->racer, change, s->open);
+            break;
+        default:
+            return;
+    }
+    glod_save();
+}
+
 /* The panel with the player: the name and the palette, the glove's and the ball's models. Then the friends. */
 static void player_panels(void) {
     unsigned g = color_word(G64_MODEL_GLOVE), b = color_word(G64_MODEL_BALL);
@@ -1708,6 +1961,11 @@ static const char *option_text(const pack_entry *e, int k) {
 static void send_options(const char *dir) {
     int values[G64_PACK_OPTIONS], k, i;
     unsigned set = 0;
+    if (glodUse) {
+        glodUse = 0;
+        netplay_set_pack_options(glodValues, glodSet);
+        return;
+    }
     for (k = 0; k < G64_PACK_OPTIONS; k++)
         values[k] = 0;
     for (i = 0; dir && i < packCount; i++) {
@@ -1846,10 +2104,22 @@ static int build_once(launcher *L, int adjust) {
             add_row(R_PRACTICE_PAGE, "PRACTICE", "", 0);
             add_row(R_STUDIO, "STUDIO", "", 0);
             add_row(R_AP_PAGE, "ARCHIPELAGO", "", 0);
+            if (glod_pack() >= 0)
+                add_row(R_GLOD_PAGE, "GLOD", "", 0);
             add_row(R_OPTIONS_PAGE, "OPTIONS", "", 0);
             player_panels();
             break;
         }
+        case PAGE_GLOD:
+        case PAGE_GLOD_NEW:
+        case PAGE_GLOD_GARAGE:
+        case PAGE_GLOD_PARTS:
+        case PAGE_GLOD_LINE:
+        case PAGE_GLOD_JUNK:
+        case PAGE_GLOD_RESULT:
+            glod_rows(L->page);
+            player_panels();
+            break;
         case PAGE_PRACTICE:
             /* LEVEL SELECT and CHEATS play a save file alone with the online game's rules, LOAD PACK a pack. Each
                has practice's tools: the pause menu's Practice. */
@@ -2315,8 +2585,10 @@ static int build_once(launcher *L, int adjust) {
                                                 "CAMERA",       "ONLINE",       "EDIT LEVEL", "EDIT PACK",
                                                 "MY LEVELS",    "SAVE FILE",    "LEVEL SELECT", "LOAD PACK",
                                                 "PACK",         "PACK LEVELS",  "ARCHIPELAGO",  "OPTIONS",
-                                                "OPTIONS GAME", "OPTIONS CHEATS", "PRACTICE"};
-        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_PRACTICE + 1, "a name for every page");
+                                                "OPTIONS GAME", "OPTIONS CHEATS", "PRACTICE",
+                                                "GLOD",         "GLOD NAME",    "GLOD GARAGE",  "GLOD PARTS",
+                                                "GLOD LINE",    "GLOD JUNKYARD", "GLOD RESULT"};
+        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_GLOD_RESULT + 1, "a name for every page");
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
@@ -2370,6 +2642,7 @@ static const char *osk_heading(int what) {
     case R_CODE: return "CODE";
     case R_AP_SERVER: return "SERVER";
     case R_AP_SLOT: return "SLOT";
+    case R_GLOD_NAME: return "NAME";
     default: return "PASSWORD";
     }
 }
@@ -2398,7 +2671,9 @@ static void build_page(launcher *L) {
 /* Opens the keyboard on a bar's text, or closes it (what -1). */
 static void osk_set(int what, const char *text, int limit) {
     if (what >= 0) {
-        const char *set = what == R_CODE ? codeChars : (what == R_NAME || what == R_TITLE) ? textChars : apChars;
+        const char *set = what == R_CODE                                        ? codeChars
+                          : (what == R_NAME || what == R_TITLE || what == R_GLOD_NAME) ? textChars
+                                                                                        : apChars;
         g64_osk_open(&osk, text, limit, set, what == R_AP_PASSWORD);
     }
     if (getenv("G64_LAUNCHER_LOG") && what != oskWhat) {
@@ -2734,6 +3009,73 @@ static int start_single(launcher *L, const unsigned char *rom, unsigned long rom
     return 1;
 }
 
+/* Starts the slot's next race: the Glod pack alone at the race's track, with the tournament's options (the pack's
+   script: LAPS, BOTS, DIFFICULTY, REVERSE, RACER and each part line's bonus). */
+static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSize) {
+    G64PodSlot *sl = glod_slot();
+    int values[G64_PACK_OPTIONS], bonus[G64PE_LINES], k, pack = glod_pack(), level = g64_podtour_level(sl);
+    unsigned set = 0;
+    if (pack < 0 || level < 0)
+        return 0;
+    memset(values, 0, sizeof values);
+    values[0] = G64PT_LAPS;
+    values[1] = G64PT_BOTS;
+    values[2] = sl->diff + 1;
+    values[3] = 0;
+    values[4] = sl->racer + 1;
+    g64_podtour_bonus(sl, bonus);
+    for (k = 0; k < G64PE_LINES; k++)
+        values[5 + k] = bonus[k];
+    for (k = 0; k < 5 + G64PE_LINES; k++)
+        set |= 1u << k;
+    memcpy(glodValues, values, sizeof glodValues);
+    glodSet = set;
+    glodUse = 1;
+    netplay_set_pod_end(1);
+    if (!start_single(L, rom, romSize, NETPLAY_SINGLE_PACK, level, packList[pack].dir)) {
+        glodUse = 0;
+        netplay_set_pod_end(0);
+        return 0;
+    }
+    glodRacing = 1;
+    glodLevel = level;
+    return 1;
+}
+
+/* Back from a race: its results go into the slot, and the start screen opens on them. */
+static void glod_back(launcher *L) {
+    netplay_pod_record r[16];
+    G64PTRecord t[16];
+    int n, k;
+    uint32_t seed = 0x5EED6100u;
+    if (!glodRacing)
+        return;
+    glodRacing = 0;
+    n = netplay_pod_results(r, 16);
+    netplay_set_pod_end(0);
+    for (k = 0; k < n; k++) {
+        t[k].kind = r[k].kind;
+        t[k].racer = r[k].racer;
+        t[k].place = r[k].place;
+        t[k].finished = r[k].finished;
+        t[k].clock = r[k].clock;
+        t[k].hurt = r[k].hurt;
+        t[k].blasts = r[k].blasts;
+        seed = seed * 31u + (uint32_t)r[k].clock + (uint32_t)r[k].racer * 7u;
+    }
+    /* A race left before its end has no results: the slot stays as it was. */
+    memset(&glodOutcome, 0, sizeof glodOutcome);
+    for (k = 0; k < n && !(t[k].kind == 1 && t[k].place > 0); k++)
+        ;
+    if (k == n)
+        return;
+    g64_podtour_result(glod_slot(), t, n, seed, &glodOutcome);
+    glod_save();
+    L->page = PAGE_GLOD_RESULT;
+    L->selected = 0;
+    L->optTop = 0;
+}
+
 /* The levels of pack m, a pack of a script alone, opened from page from (PAGE_MOD or PAGE_LOAD). The pack's start=
    level is chosen, or else HOST GAME's LEVEL bar's level. */
 static void pack_levels_show(launcher *L, int m, int from) {
@@ -2880,9 +3222,27 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         }
     }
     /* A test: G64_LAUNCHER_KEYS lists keys that the start screen gets one after another, four a second: up,
-       down, left, right, a, b, back (backspace), a word to type (t:WORD), or the controller's A and right (pa, pr). */
+       down, left, right, a, b, back (backspace), a word to type (t:WORD), or the controller's A and right (pa, pr).
+       A semicolon starts the keys of the next visit. */
     int testPad = 0; /* the test keys pa, pb, pu, pd, pl, pr and ps: the controller's buttons, for one frame */
     const char *keys = getenv("G64_LAUNCHER_KEYS");
+    if (keys && strchr(keys, ';') && !lobby) {
+        static char visitKeys[4096];
+        static int visit;
+        const char *at = keys, *end;
+        int v;
+        for (v = 0; v < visit && at; v++) {
+            at = strchr(at, ';');
+            at = at ? at + 1 : NULL;
+        }
+        visit++;
+        visitKeys[0] = 0;
+        if (at) {
+            end = strchr(at, ';');
+            snprintf(visitKeys, sizeof visitKeys, "%.*s", (int)(end ? end - at : (long)strlen(at)), at);
+        }
+        keys = visitKeys;
+    }
     int keyFrame = 0;
     /* The tests' keys and START NOW are for the first visit: in the lobby the test presses the keys itself. */
     if (lobby) {
@@ -2934,6 +3294,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         L.optTop = resumeTop;
     }
     resumePage = -1;
+    /* Back from a Glod race: its results. */
+    if (!lobby)
+        glod_back(&L);
     if (lobby) {
         /* The host's HOSTING page or a joiner's JOINING page. B leaves the session as before the first game. */
         L.connecting = 1;
@@ -3429,9 +3792,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 L.error[0] = 0;
                 build_page(&L);
             }
-        } else if (what == R_NAME || what == R_TITLE || what == R_CODE) {
-            char *buf = what == R_NAME ? nameText : what == R_TITLE ? L.title : L.code;
-            size_t size = what == R_NAME ? sizeof nameText : what == R_TITLE ? sizeof L.title : sizeof L.code;
+        } else if (what == R_NAME || what == R_TITLE || what == R_CODE || what == R_GLOD_NAME) {
+            char *buf = what == R_NAME ? nameText : what == R_TITLE ? L.title : what == R_GLOD_NAME ? glodName : L.code;
+            size_t size = what == R_NAME        ? sizeof nameText
+                          : what == R_TITLE     ? sizeof L.title
+                          : what == R_GLOD_NAME ? sizeof glodName
+                                                : sizeof L.code;
             size_t n = strlen(buf);
             int changed = 0;
             const char *t;
@@ -3528,6 +3894,13 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     }
                     break;
                 }
+                case R_GLOD_DIFF:
+                case R_GLOD_CIRCUIT:
+                case R_GLOD_SPLIT:
+                case R_GLOD_RACER:
+                    glod_step(what, change);
+                    build_page(&L);
+                    break;
                 case R_PLAYERS:
                     L.wanted += change;
                     L.wanted = L.wanted < 2 ? 16 : L.wanted > 16 ? 2 : L.wanted;
@@ -3743,6 +4116,73 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     G64TitleOn(0);
                     SDL_StopTextInput();
                     return 0;
+                case R_GLOD_PAGE:
+                    glod_load();
+                    L.page = PAGE_GLOD;
+                    L.selected = 0;
+                    L.optTop = 0;
+                    build_page(&L);
+                    break;
+                case R_GLOD_SLOT:
+                    glodSlot = rows[L.selected].room;
+                    glodName[0] = 0;
+                    L.page = glod_slot()->used ? PAGE_GLOD_GARAGE : PAGE_GLOD_NEW;
+                    L.selected = 0;
+                    L.optTop = 0;
+                    build_page(&L);
+                    break;
+                case R_GLOD_CREATE:
+                    if (!glodName[0])
+                        break;
+                    g64_podsave_new(glod_slot(), glodName);
+                    glod_save();
+                    L.page = PAGE_GLOD_GARAGE;
+                    L.selected = 0;
+                    L.optTop = 0;
+                    build_page(&L);
+                    break;
+                case R_GLOD_DELETE:
+                    memset(glod_slot(), 0, sizeof(G64PodSlot));
+                    glod_save();
+                    L.page = PAGE_GLOD;
+                    L.selected = glodSlot;
+                    L.optTop = 0;
+                    build_page(&L);
+                    break;
+                case R_GLOD_RACE:
+                    if (!glod_race(&L, rom, romSize))
+                        build_page(&L);
+                    break;
+                case R_GLOD_PARTS:
+                case R_GLOD_JUNK:
+                case R_GLOD_LINE:
+                case R_GLOD_NEXT:
+                    if (what == R_GLOD_LINE)
+                        glodLine = rows[L.selected].room;
+                    L.page = what == R_GLOD_PARTS ? PAGE_GLOD_PARTS
+                             : what == R_GLOD_JUNK ? PAGE_GLOD_JUNK
+                             : what == R_GLOD_LINE ? PAGE_GLOD_LINE
+                                                   : PAGE_GLOD_GARAGE;
+                    L.selected = 0;
+                    L.optTop = 0;
+                    build_page(&L);
+                    break;
+                case R_GLOD_BUY:
+                case R_GLOD_SELL:
+                case R_GLOD_REPAIR:
+                case R_GLOD_JUNK_PART:
+                case R_GLOD_HELPERS: {
+                    G64PodSlot *sl = glod_slot();
+                    int done = what == R_GLOD_BUY      ? g64_podtour_buy(sl, glodLine)
+                               : what == R_GLOD_SELL   ? g64_podtour_sell(sl, glodLine)
+                               : what == R_GLOD_REPAIR ? g64_podtour_repair(sl, glodLine)
+                               : what == R_GLOD_HELPERS ? g64_podtour_helper(sl)
+                                                        : g64_podtour_junk_buy(sl, rows[L.selected].room);
+                    if (done)
+                        glod_save();
+                    build_page(&L);
+                    break;
+                }
                 case R_STUDIO:
                     /* The game at power-on, with the studio's timeline and windows (platform.c). Its save stays in
                        memory, and solo's file and options don't take part. */

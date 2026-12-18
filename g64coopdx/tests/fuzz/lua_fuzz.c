@@ -494,6 +494,9 @@ void G64SetPodCuts(const float *v, int count) {
 void G64SetPodPick(int seconds, unsigned int open) {
     podSum += (float)seconds + (float)open;
 }
+void G64SetPodRacer(int player, int racer, const int *bonus) {
+    podSum += (float)player + (float)racer + (float)bonus[0] + (float)bonus[6];
+}
 int G64PodPhase(void) {
     return podOn ? 3 : 0;
 }

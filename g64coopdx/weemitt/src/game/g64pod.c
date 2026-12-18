@@ -82,6 +82,7 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define BAR_COLOR2 0xF4F4F0u
 #define RAIL_COLOR 0x505058u      /* the rail it slides on */
 #define PICK_STICK 40      /* the stick's x past this steps to the next racer */
+#define OVER_WAIT 100     /* the results come this many frames after the race's end */
 #define PICK_MAX 60        /* the longest racer select the script may ask for, in seconds */
 /* The pilots (G64PodProxies). */
 #define ACTOR_LINKS 0x18
@@ -129,6 +130,8 @@ typedef struct {
     u16 pickWas;   /* the buttons in the select's last frame */
     s8 stickWas;   /* the stick's x then */
     s8 pad;
+    f32 hurt;      /* the engines' wear taken in the race */
+    s32 blasts;    /* the pod's explosions in the race */
 } Pod;
 
 typedef struct {
@@ -162,6 +165,10 @@ typedef struct {
     s32 wantPick;    /* the racer select's length in seconds, from the script; 0 for none */
     u32 open;        /* the racers open to pick, as bits */
     s32 lastPick[PODS]; /* each player's racer in the last select, from 1; 0 for none */
+    s32 doneAt;         /* the clock when the race ended */
+    s32 botsDone;       /* the clock when the last bot finished, 0 before */
+    s32 fixed[PODS];    /* a player's racer set by the script (game.pod_racer), from 1; 0 for none */
+    s32 bonus[PODS][G64PP_STATS]; /* that player's parts: each stat's bonus */
     Pod pod[PODS];
 } PodState;
 
@@ -374,6 +381,15 @@ void G64SetPodPick(s32 seconds, u32 open) {
         return;
     S.wantPick = seconds;
     S.open = open;
+}
+
+void G64SetPodRacer(s32 player, s32 racer, const s32 *bonus) {
+    s32 k;
+    if (player < 0 || player >= PODS || racer < -1 || racer >= G64PR_RACERS)
+        return;
+    S.fixed[player] = racer + 1;
+    for (k = 0; k < G64PP_STATS; k++)
+        S.bonus[player][k] = bonus != NULL && bonus[k] > 0 && bonus[k] <= G64_POD_BONUS_MAX ? bonus[k] : 0;
 }
 
 void G64SetPodBots(s32 bots, s32 skill) {
@@ -638,8 +654,15 @@ static void need_model(s32 r) {
 static void set_racer(Pod *p, s32 r) {
     s32 k;
     p->racer = r;
-    for (k = 0; k < G64PP_STATS; k++)
+    for (k = 0; k < G64PP_STATS; k++) {
         p->stats[k] = g64prRacers[r].stats[k];
+        /* A player's parts, when the script set the racer. */
+        if (p->kind == 1 && p->player >= 0 && p->player < PODS && S.fixed[p->player] == r + 1) {
+            p->stats[k] += S.bonus[p->player][k];
+            if (p->stats[k] > G64_POD_STAT_MAX)
+                p->stats[k] = G64_POD_STAT_MAX;
+        }
+    }
     need_model(r);
 }
 
@@ -647,6 +670,8 @@ static void set_racer(Pod *p, s32 r) {
    number. */
 static s32 player_racer(s32 player) {
     u32 open = open_racers();
+    if (player >= 0 && player < PODS && S.fixed[player] > 0)
+        return S.fixed[player] - 1;
     if (player >= 0 && player < PODS && S.lastPick[player] > 0)
         return g64pr_valid(S.lastPick[player] - 1, open);
     return g64pr_valid(player, open);
@@ -698,6 +723,8 @@ static void start_grid(s32 players) {
     bot_racers();
     S.finishers = 0;
     S.firstFinish = 0;
+    S.botsDone = 0;
+    S.doneAt = 0;
     find_strips();
     find_hazards();
     S.phase = S.wantPick > 0 ? G64_POD_PICK : G64_POD_GRID;
@@ -720,7 +747,12 @@ static void pick_frame(const u16 *buttons, const s8 *stickX, s32 players) {
         b = buttons[p->player];
         x = stickX[p->player];
         pressed = (u16)(b & ~p->pickWas);
-        if (!p->ready) {
+        /* A racer that the script set is ready at once. */
+        if (S.fixed[p->player] > 0) {
+            if (p->racer != S.fixed[p->player] - 1)
+                set_racer(p, S.fixed[p->player] - 1);
+            p->ready = 1;
+        } else if (!p->ready) {
             if (x > PICK_STICK && p->stickWas <= PICK_STICK)
                 set_racer(p, g64pr_step(p->racer, 1, open));
             else if (x < -PICK_STICK && p->stickWas >= -PICK_STICK)
@@ -985,8 +1017,11 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
         }
         {
             s32 boosted = p->body.boosting, burned[2], e;
+            f32 worn = p->body.wear[0] + p->body.wear[1];
             burned[0] = p->body.fire[0] != 0, burned[1] = p->body.fire[1] != 0;
             g64pp_frame(&par, &p->body, &in, &w);
+            if (p->body.wear[0] + p->body.wear[1] > worn)
+                p->hurt += p->body.wear[0] + p->body.wear[1] - worn;
             S.boosts += !boosted && p->body.boosting;
             for (e = 0; e < 2; e++) {
                 S.fires += !burned[e] && p->body.fire[e];
@@ -1020,6 +1055,7 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
         /* A wrecked pod: it waits, then comes back with worn engines. */
         if (g64pp_wrecked(&p->body)) {
             p->wrecked = 1;
+            p->blasts++;
             p->respawn = WRECK_FRAMES;
             S.wrecks++;
             continue;
@@ -1077,14 +1113,23 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
         S.clock = 0;
     }
     if (S.phase == G64_POD_RACE) {
-        s32 racing = 0, k;
+        s32 racing = 0, bots = 0, botsOut = 0, k;
         S.clock++;
         S.raced++;
-        /* The race ends when every player has finished, or a while after the first. */
-        for (k = 0; k < S.count; k++)
+        /* The race ends when every player has finished, a while after the first, or a while after every bot has
+           finished. */
+        for (k = 0; k < S.count; k++) {
             racing += S.pod[k].kind == 1 && !S.pod[k].finished;
-        if (S.firstFinish > 0 && (racing == 0 || S.clock - S.firstFinish >= FINISH_WAIT))
+            bots += S.pod[k].kind == 2;
+            botsOut += S.pod[k].kind == 2 && !S.pod[k].finished;
+        }
+        if (bots > 0 && botsOut == 0 && S.botsDone == 0)
+            S.botsDone = S.clock;
+        if ((S.firstFinish > 0 && (racing == 0 || S.clock - S.firstFinish >= FINISH_WAIT)) ||
+            (S.botsDone > 0 && S.clock - S.botsDone >= FINISH_WAIT)) {
             S.phase = G64_POD_DONE;
+            S.doneAt = S.clock;
+        }
     } else if (S.phase == G64_POD_DONE) {
         S.clock++;
     }
@@ -2112,6 +2157,28 @@ s32 G64PodActor(Actor *a) {
         if (pilotActor[k] != NULL && a == pilotActor[k])
             return 1;
     return 0;
+}
+
+/* ---- Results, for the tournament (netplay.c) */
+
+s32 G64PodOver(void) {
+    return G64PodRunning() && S.phase == G64_POD_DONE && S.clock - S.doneAt >= OVER_WAIT;
+}
+
+s32 G64PodResult(s32 k, G64PodRecord *out) {
+    const Pod *p;
+    if (!G64PodRunning() || k < 0 || k >= S.count || S.pod[k].kind == 0)
+        return 0;
+    p = &S.pod[k];
+    out->kind = p->kind;
+    out->player = p->player;
+    out->racer = p->racer;
+    out->place = p->finished ? p->finished : p->place;
+    out->finished = p->finished != 0;
+    out->clock = p->finished ? p->finishClock : 0;
+    out->hurt = (s32)p->hurt;
+    out->blasts = p->blasts;
+    return 1;
 }
 
 /* For tests: pod k's pilot: 2 drawn from scratch, 1 with its racer's model from the ROM (named in name), 0 as a

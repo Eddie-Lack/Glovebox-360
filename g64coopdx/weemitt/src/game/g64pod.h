@@ -20,6 +20,24 @@ enum {
 void G64SetPod(s32 on, s32 laps);
 /* The racer select before the next grid: seconds 0 for none (up to 60), and the racers open to pick as bits (0 for
    the roster's open racers; g64podroster.h). */
+/* The tournament's parts: a stat may rise this much over the racer's own, to at most G64_POD_STAT_MAX. */
+#define G64_POD_BONUS_MAX 60
+#define G64_POD_STAT_MAX 200
+
+/* Fixes player's racer (0 to 23, -1 for none) with each stat's bonus from its parts. The select skips that player. */
+void G64SetPodRacer(s32 player, s32 racer, const s32 *bonus);
+
+/* A pod's result (G64PodResult): a player's (kind 1) or a bot's (2), its racer and place, its finish time in frames (0
+   if it didn't finish), the engines' wear it took and its explosions. */
+typedef struct {
+    s32 kind, player, racer, place, finished, clock, hurt, blasts;
+} G64PodRecord;
+
+/* 1 a while after the race has ended. */
+s32 G64PodOver(void);
+/* Pod k's result, 0 past the last pod. */
+s32 G64PodResult(s32 k, G64PodRecord *out);
+
 void G64SetPodPick(s32 seconds, u32 open);
 /* The computer racers of the next grid: 0 to 15, and their skill, 0 (ROOKIE) to 3 (WIZARD). */
 void G64SetPodBots(s32 bots, s32 skill);

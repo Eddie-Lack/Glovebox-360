@@ -752,8 +752,13 @@ build/tests/podsave_fuzz: tests/fuzz/podsave_fuzz.c src/client/podsave.c src/cli
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/podsave_fuzz.c src/client/podsave.c
 
+build/tests/podtour_test: tests/net/podtour_test.c src/client/podtour.c src/client/podtour.h src/client/podsave.c \
+    src/client/podsave.h src/client/podecon.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/podtour_test.c src/client/podtour.c src/client/podsave.c
+
 pod-unit: build/tests/podphys_test build/tests/podsteer_test build/tests/podroster_test build/tests/podecon_test \
-    build/tests/podsave_test
+    build/tests/podsave_test build/tests/podtour_test
 	build/tests/podphys_test > build/tests/podphys_test.out || { cat build/tests/podphys_test.out; exit 1; }
 	tail -1 build/tests/podphys_test.out
 	build/tests/podsteer_test > build/tests/podsteer_test.out || { cat build/tests/podsteer_test.out; exit 1; }
@@ -764,6 +769,8 @@ pod-unit: build/tests/podphys_test build/tests/podsteer_test build/tests/podrost
 	tail -1 build/tests/podecon_test.out
 	build/tests/podsave_test > build/tests/podsave_test.out || { cat build/tests/podsave_test.out; exit 1; }
 	tail -1 build/tests/podsave_test.out
+	build/tests/podtour_test > build/tests/podtour_test.out || { cat build/tests/podtour_test.out; exit 1; }
+	tail -1 build/tests/podtour_test.out
 
 test: pod-unit
 
@@ -818,6 +825,12 @@ podrace: pod-unit podrace-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/podrace.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/podrace-windows.out
 	cmp build/tests/podrace.out build/tests/podrace-windows.out
+
+# Glod's tournament pages in the window (tests/rom/glod_window.py): a new slot, a part, a helper, a race to its end and
+# its results, and glod.sav; Linux, under Xvfb (needs the ROM and xdotool).
+.PHONY: glodwindow
+glodwindow: client
+	python3 tests/rom/glod_window.py --rom "$$GLOVER_ROM" --exe weemitt/build/studio64/weemitt-studio
 
 # Glod's tracks, made from each level on this machine (needs the ROM in GLOVER_ROM): the line tool runs for each
 # level (LEVEL KIND SCALE), 4 at a time, and packs-extra/glod/make_tracks.py writes the lines and decks into the

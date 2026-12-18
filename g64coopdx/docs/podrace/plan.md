@@ -653,16 +653,28 @@ The menus and the HUD are drawn in the style of Glover's own menus: the game's f
 
 ### The menus
 
-1. The title: `GLOD`, then the slots (`SLOT 1` to `SLOT 4`, each with its name and money, or `EMPTY`).
-2. A new slot asks for a name on the on-screen keyboard. The codes are typed here too (section 16).
-3. The main page: `TOURNAMENT`, `FREE PLAY`, `TIME TRIAL`, `GARIB DASH`, `BALL RUN`, `LAST GLOVE`, `ONLINE`,
-   `OPTIONS`.
-4. Tournament: the difficulty, then the circuits, then the next race. The garage: `RACE`, `PARTS`, `JUNKYARD`,
-   `HELPERS`, `RACER`. The split before each race.
-5. The racer select: each racer's pod turning in the panel, its name and seven stat bars. Locked racers are a dark
-   shape.
-6. The parts shop and the junkyard: each line's grades, the price, and the bar that the part changes.
-7. Results: each place, the time, the money.
+The tournament's pages are on the start screen (`weemitt/src/port/g64launcher.cpp`). SINGLEPLAYER shows `GLOD` when
+the Glod pack is in a packs folder.
+
+1. `GLOD`: the slots (`SLOT 1` to `SLOT 4`, each with its name, or `EMPTY`).
+2. An empty slot asks for a name (`NAME`) on the on-screen keyboard or the keys. `TOURNAMENT` makes the slot.
+3. The garage: the slot's name and money, `RACE` with the next track, `DIFFICULTY`, the circuit with the race's
+   number, the split, `RACER` (before a circuit's first race), `PARTS`, `JUNKYARD`, `HELPERS` with the next helper's
+   price, and `DELETE`. Left and right change the difficulty, the circuit, the split and the racer. A difficulty or
+   circuit that isn't open yet is passed over.
+4. `PARTS`: the seven lines, each with its grade and condition. A line's page has `BUY` (the next grade, less the
+   trade-in), `SELL` and `REPAIR`.
+5. `JUNKYARD`: the day's used parts, each with its grade, condition and price.
+6. `RACE` starts a session alone in the track's level with the Glod pack. The start screen sends the pack's options:
+   3 laps, 11 bots, the difficulty, the racer and the parts' bonuses (the options `RACER` and `THRUSTERS` to
+   `PATCH KITS`). The race needs no select. The session ends 5 seconds after the race does
+   (`netplay_set_pod_end`).
+7. The results: `PLACE`, `PRIZE`, `NEW RACER`, the circuit's place, `NEW CIRCUIT`, then `NEXT`, or `RETRY` after a
+   place below 4th. The slot is saved in `glod.sav` in the program's own folder.
+8. A race left before its end changes nothing in the slot.
+
+The options `RACER` and the part lines also show as bars on MODS's page for the pack. `FREE PLAY` and the other
+modes come with milestone 7.
 
 ### The HUD
 
@@ -706,11 +718,11 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 
 | Where | Strings |
 | --- | --- |
-| Title and slots | `GLOD`, `SLOT 1` to `SLOT 4`, `EMPTY`, `NAME`, `DELETE`, `COPY` |
+| Title and slots | `GLOD`, `SLOT 1` to `SLOT 4`, `EMPTY`, `NAME`, `TOURNAMENT`, `DELETE` |
 | Main page | `TOURNAMENT`, `FREE PLAY`, `TIME TRIAL`, `GARIB DASH`, `BALL RUN`, `LAST GLOVE`, `ONLINE`, `OPTIONS` |
 | Difficulty | `ROOKIE`, `PRO`, `ACE`, `WIZARD` |
 | Circuits | `CASTLE CUP`, `ATLANTIS CUP`, `CARNIVAL CUP`, `PIRATES CUP`, `PREHISTORIC CUP`, `FEAR CUP`, `SPACE CUP`, `CRYSTAL CUP` |
-| Garage | `RACE`, `PARTS`, `JUNKYARD`, `HELPERS`, `RACER`, `BUY`, `SELL`, `REPAIR`, `EQUIP` |
+| Garage | `RACE`, `DIFFICULTY`, `PARTS`, `JUNKYARD`, `HELPERS`, `RACER`, `BUY`, `SELL`, `REPAIR`, the race's number (`1/4`), money, a part's grade and condition |
 | Split | `SHARE`, `TOP 3`, `WINNER` |
 | Stats | `TOP SPEED`, `ACCEL`, `TURNING`, `TRACTION`, `AIR BRAKE`, `COOLING`, `REPAIR` |
 | Racer select | each racer's and pod's name in capitals (section 5), the seconds left, `READY` |
@@ -718,7 +730,7 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | Free play and time trial | `TRACK`, `LAPS`, `BOTS`, `REVERSE`, `MIRROR`, `GHOST`, `BEST`, `STOCK`, `MY PARTS` |
 | Online options | `TRACK`, `LAPS`, `MODE`, `BOTS`, `DIFFICULTY`, `REVERSE`, `PARTS`, `STOCK`, `SAVES`, `MATCHED`, `MAX GRADE` |
 | HUD | `1ST` to `16TH`, `LAP`, `FINISH`, `WRONG WAY`, `3`, `2`, `1`, `GO`, `OUT`, `DNF` |
-| Results | `PLACE`, `TIME`, `PRIZE`, `NEXT`, `RETRY`, `QUIT` |
+| Results | `PLACE` with `1ST` to `16TH`, `PRIZE`, `NEXT`, `RETRY` |
 | Pause | `RESUME`, `RETRY`, `QUIT`, `CHEATS` |
 | Cheats page | `INVINCIBLE`, `ENDLESS BOOST`, `AUTOPILOT`, `TWO STICKS`, `BIG HEADS`, `LINE VIEW`, `ON`, `OFF` |
 | Options | `CAMERA`, `NEAR`, `FAR`, `COCKPIT`, `UNITS`, `MAP` |
@@ -731,7 +743,8 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | `make test` (`pod-unit`) | the physics: thrust, drag, steering, grip, slide and snap, pitch, roll, hover, gravity, landings, wall sweeps and bounces, pod pushes, boost, heat, fire, repair, explosions; the bots' steering; the roster's stats, steps and the bots' picks, and the models' batches; the economy; the line file; the save's slots | `tests/net/podphys_test.c`, `podsteer_test.c`, `podroster_test.c`, `podecon_test.c`, `podline_test.c`, `podsave_test.c` |
 | `make fuzz` | the save file, the ghost file, the line file, the `podpick` message and its event | `tests/fuzz/podsave_fuzz.c`, `podghost_fuzz.c`, `podline_fuzz.c`, `podpick_fuzz.c` |
 | `make podrace` (needs the ROM) | rounds added by each milestone, with 2 and 16 players over a lossy network, Linux and Wine compared with `cmp`; 0 hash mismatches | `tests/rom/podrace.c` |
-| `make podwindow` (needs the ROM) | the menus and the HUD in the window, under Xvfb, with pictures kept outside the repository | `tests/rom/pod_window.py` |
+| `make glodwindow` (needs the ROM) | the tournament's pages in the window, under Xvfb: a new slot, a part bought, a helper hired, a race to its end, the results and `glod.sav` | `tests/rom/glod_window.py` |
+| `make test` (`pod-unit`) | the tournament: the next track, the shops, the junkyard, the helpers, a race's result, a circuit's end, bad input | `tests/net/podtour_test.c` |
 | `make regress` | 0 differences with the mod off | |
 
 ## 19. Milestones
@@ -747,7 +760,7 @@ Windows +mods build named to the owner.
 | 3 | Computer racers on Practice Run: the steering, the difficulties; the line tool | done. The pack's options are LAPS, BOTS (7) and DIFFICULTY (1 to 4: rookie, pro, ace, wizard). A bot that crawls for 2 seconds comes back on the line. A pod climbs steps up to 36 units, and a step no longer throws it into the air: only a slope does. Practice Run is at y 0.4, with a lap from the start to the pit and back. The HUD shows the place, the lap, the map (L changes it to the places) and `WRONG WAY` |
 | 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | done. Decks (bridges and ramps), the tool's bridge finder, sky tracks with a shape each, 43 tracks in the pack, REVERSE, boost strips, fire jets, sliding barriers, shortcuts; a bot finishes each track both ways (`make podrace` rounds 4 and 5). A bot that falls twice near the same point comes back 3 points farther on. 5 tracks have no straight long enough for a boost strip, and 19 have no shortcut the tool could clear |
 | 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | done. The 24 pods and 10 pilots drawn from scratch, 13 pilots from the ROM (the glove where a model isn't in the level), the stats, the racer select and the bots' racers (`make podrace` rounds 4 to 6) |
-| 6 | The tournament, the shops, the junkyard, the helpers, the wear, the save and its slots, the menus | |
+| 6 | The tournament, the shops, the junkyard, the helpers, the wear, the save and its slots, the menus | done. The tournament's rules are pure code (`src/client/podtour.c`). Its pages are on the start screen. A race's results come back from the session (`G64PodResult`). The race ends 30 seconds after the last bot finishes, also when the player hasn't. `make podrace` round 7, `make glodwindow` |
 | 7 | Free play, the time trial with ghosts and best times, Garib Dash, Ball Run, Last Glove | |
 | 8 | Online: `podpick`, the host's checks and options, 16 players, late joiners | |
 | 9 | Secrets, codes, the cheats page, mirror tracks, polish, `playing.md` | |

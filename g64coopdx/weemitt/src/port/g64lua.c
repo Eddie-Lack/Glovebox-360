@@ -1382,6 +1382,7 @@ void G64SetPodLine(const float *pts, int count, int loop);
 void G64SetPodDecks(const float *d, int count);
 void G64SetPodCuts(const float *v, int count);
 void G64SetPodPick(int seconds, unsigned int open);
+void G64SetPodRacer(int player, int racer, const int *bonus);
 int G64PodPhase(void);
 
 /* game.pod(on, laps, bots, difficulty): with true, the race runs in this level, with 1 to 9 laps (3), 0 to 15
@@ -1476,6 +1477,30 @@ static int api_pod_pick(lua_State *L) {
     return 0;
 }
 
+/* game.pod_racer(player, racer, bonus): fixes a player's racer (0 to 23, or -1 for none) for the next grid. bonus is
+   left out or a table of 7 numbers, each stat's bonus from the parts, 0 to 60 (the roster's order: top speed,
+   acceleration, turning, traction, air brake, cooling, repair). The racer select skips that player. */
+static int api_pod_racer(lua_State *L) {
+    lua_Integer player = luaL_checkinteger(L, 1), racer = luaL_checkinteger(L, 2), k;
+    int bonus[7] = {0, 0, 0, 0, 0, 0, 0};
+    luaL_argcheck(L, player >= 0 && player < 16, 1, "a player from 0 to 15");
+    luaL_argcheck(L, racer >= -1 && racer < 24, 2, "a racer from 0 to 23, or -1");
+    if (!lua_isnoneornil(L, 3)) {
+        luaL_checktype(L, 3, LUA_TTABLE);
+        luaL_argcheck(L, lua_rawlen(L, 3) == 7, 3, "7 numbers");
+        for (k = 0; k < 7; k++) {
+            lua_Integer v;
+            lua_rawgeti(L, 3, k + 1);
+            v = luaL_checkinteger(L, -1);
+            lua_pop(L, 1);
+            luaL_argcheck(L, v >= 0 && v <= 60, 3, "each from 0 to 60");
+            bonus[k] = (int)v;
+        }
+    }
+    G64SetPodRacer((int)player, (int)racer, bonus);
+    return 0;
+}
+
 /* game.pod_phase(): 0 off, 1 the gloves are parked, 2 the countdown, 3 the race, 4 its end, 5 the racer select. */
 static int api_pod_phase(lua_State *L) {
     lua_pushinteger(L, G64PodPhase());
@@ -1483,7 +1508,8 @@ static int api_pod_phase(lua_State *L) {
 }
 
 static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks},
-                                     {"pod_cuts", api_pod_cuts}, {"pod_pick", api_pod_pick}, {NULL, NULL}};
+                                     {"pod_cuts", api_pod_cuts}, {"pod_pick", api_pod_pick},
+                                     {"pod_racer", api_pod_racer}, {NULL, NULL}};
 
 static int api_log(lua_State *L);
 

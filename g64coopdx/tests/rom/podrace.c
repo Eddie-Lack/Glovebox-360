@@ -11,6 +11,10 @@
  *   3. The mode off: another pack's script (Flood) in Atlantis 1. The mode's part of the hash stays 0.
  *   4. Every track of the pack: one player and three bots at WIZARD race one lap, and a bot finishes.
  *   5. The same, each track the other way (the option REVERSE).
+ *   6. The racer select with three players.
+ *   7. A tournament race, with 2 players and 3 bots, then 16 players: player 0's racer and parts come from the
+ *      options RACER and THRUSTERS to PATCH KITS, as the start screen's Glod pages send them. The race runs to its
+ *      end, and each pod's result holds a place of its own.
  * In runs 1 and 2 no machine is told of a desync, every hash check of the host matches, and frames were run again.
  * Machine 0 draws views as the window program does, with the chase camera of each player's pod. Each view leaves
  * port_hash_ram as it found it.
@@ -43,6 +47,11 @@ int G64PodTestCount(int which);
 int G64ArenaHudViews(void);
 float G64PodTestDistance(int player);
 int G64PodTestRacer(int player, int *top);
+typedef struct {
+    int kind, player, racer, place, finished, clock, hurt, blasts;
+} PodRecord;
+int G64PodOver(void);
+int G64PodResult(int k, PodRecord *out);
 int G64PodTestModel(int k, char name[9], int *bank);
 int G64PodTestActor(int k, char *name, float *scale, float *y);
 int G64PodTestPilot(int k, char *name);
@@ -514,6 +523,49 @@ static void pick(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
+/* A tournament race: player 0 drives racer 2 with 30 more top speed, as the Glod pages send it. One lap at WIZARD. */
+static void tournament(Engine *e, const void *boot, int n, int bots, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[240];
+    int wait, k, top, racer, count = 0, kinds[3] = {0, 0, 0}, seen[17], distinct = 1, finished = 0, overAt = -1;
+    PodRecord r;
+    if (!start(e, boot, n, "packs-extra/glod/script.lua")) {
+        check(0, "the session starts");
+        return;
+    }
+    g64_ihost_set_option(host, 0, 1);
+    g64_ihost_set_option(host, 1, bots);
+    g64_ihost_set_option(host, 2, 4);
+    g64_ihost_set_option(host, 4, 3);
+    g64_ihost_set_option(host, 5, 30);
+    for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
+        run(1);
+    racer = G64PodTestRacer(0, &top);
+    snprintf(text, sizeof text, "%s: player 0 drives racer %d with top speed %d", name, racer, top);
+    check(racer == 2 && top == 130, text);
+    for (wait = 0; wait < 9000 && in_game(0) && !G64PodOver(); wait++)
+        run(1);
+    in_game(0);
+    overAt = G64PodOver() ? wait : -1;
+    memset(seen, 0, sizeof seen);
+    for (k = 0; k < 16 && G64PodResult(k, &r); k++) {
+        count++;
+        kinds[r.kind >= 0 && r.kind <= 2 ? r.kind : 0]++;
+        finished += r.finished;
+        if (r.place < 1 || r.place > 16 || seen[r.place]++)
+            distinct = 0;
+    }
+    snprintf(text, sizeof text, "%s: the race is over after %d frames: %d results, %d players, %d bots, %d finished",
+             name, overAt, count, kinds[1], kinds[2], finished);
+    check(overAt > 0 && count == n + bots && kinds[1] == n && kinds[2] == bots && finished > 0, text);
+    snprintf(text, sizeof text, "%s: each pod's place is its own", name);
+    check(distinct, text);
+    hashed(name, TRAINING, 1);
+    clean(name);
+    stop(e, rom, romSize);
+}
+
 static void mode_off(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -838,6 +890,10 @@ int main(int argc, char **argv) {
         mode_off(e, boot);
     if (!which || which == 6)
         pick(e, boot);
+    if (!which || which == 7) {
+        tournament(e, boot, 2, 3, "a tournament race with two players");
+        tournament(e, boot, 16, 0, "a tournament race with sixteen players");
+    }
     if (!which || which == 4)
         tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);
     if (!which || which == 5)
