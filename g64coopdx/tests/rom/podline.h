@@ -1,0 +1,486 @@
+/* Glod's line tool: a racing line for a level, from the level's own ground and walls. podrace.c runs it with the game
+ * ("podrace ROM line LEVEL ..."; make podlines). It maps the floor on a grid with the game's probes, finds a path a
+ * pod can drive from the start through the waypoints (and back to the start for a lap track), keeps to the middle of
+ * the open ground, and smooths the path into points with a half width each. The points are the pack's own data: they
+ * hold no part of the level. The game is reached only through the callbacks. */
+#ifndef PODLINE_H
+#define PODLINE_H
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define PL_NO_GROUND (-1.0e9f)
+#define PL_RISE 34.0f      /* the highest rise between two cells: under the pod's step of 36 */
+#define PL_SLOPE 0.0f      /* the rise a cell's width may add: none, as the pod climbs a step at a time */
+#define PL_DROP 300.0f     /* the deepest drop between two cells */
+#define PL_CLIFF 60.0f     /* a step this high counts as an edge for the line's width */
+#define PL_HOVER 37.0f     /* walls are probed this high over the floor: a step's height, as the pod's sweep */
+#define PL_APART 4         /* cells around a leg that cost more for the next legs */
+#define PL_MAX_CELLS (400 * 400)
+
+typedef struct {
+    float (*ground)(void *ctx, float x, float z, float top, int *water);
+    int (*wall)(void *ctx, const float a[3], const float b[3]);
+    void *ctx;
+} PLWorld;
+
+typedef struct {
+    const PLWorld *w;
+    float x0, z0, cell, top;
+    int nx, nz;
+    float *floorY;
+    int *clear;      /* cells to the nearest edge */
+    unsigned short *edges; /* bits 0-7 the neighbors that can be reached, bits 8-15 known */
+    float *cost;
+    int *from, *heap, heapN, *where;
+    unsigned char *used;
+} PLGrid;
+
+static const int pl_dx[8] = {1, -1, 0, 0, 1, 1, -1, -1};
+static const int pl_dz[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+
+static float pl_cx(const PLGrid *g, int i) { return g->x0 + (float)(i % g->nx) * g->cell; }
+static float pl_cz(const PLGrid *g, int i) { return g->z0 + (float)(i / g->nx) * g->cell; }
+
+static int pl_cell(const PLGrid *g, float x, float z) {
+    int ix = (int)floorf((x - g->x0) / g->cell + 0.5f), iz = (int)floorf((z - g->z0) / g->cell + 0.5f);
+    if (ix < 0 || iz < 0 || ix >= g->nx || iz >= g->nz)
+        return -1;
+    return iz * g->nx + ix;
+}
+
+static int pl_walk(const PLGrid *g, int i) { return i >= 0 && g->floorY[i] > PL_NO_GROUND; }
+
+/* 1 when a pod can go from cell i to its neighbor k. */
+static int pl_edge(PLGrid *g, int i, int k) {
+    int ix = i % g->nx, iz = i / g->nx, jx = ix + pl_dx[k], jz = iz + pl_dz[k], j, ok;
+    float a[3], b[3], rise, d;
+    if (g->edges[i] & (256 << k))
+        return (g->edges[i] >> k) & 1;
+    ok = 0;
+    if (jx >= 0 && jz >= 0 && jx < g->nx && jz < g->nz) {
+        j = jz * g->nx + jx;
+        if (pl_walk(g, i) && pl_walk(g, j)) {
+            d = g->cell * (k < 4 ? 1.0f : 1.4142f);
+            rise = g->floorY[j] - g->floorY[i];
+            if (rise <= PL_RISE + PL_SLOPE * d && rise >= -PL_DROP) {
+                a[0] = pl_cx(g, i), a[1] = g->floorY[i] + PL_HOVER, a[2] = pl_cz(g, i);
+                b[0] = pl_cx(g, j), b[1] = (rise > 0 ? g->floorY[j] : g->floorY[i]) + PL_HOVER, b[2] = pl_cz(g, j);
+                ok = !g->w->wall(g->w->ctx, a, b);
+            }
+        }
+    }
+    g->edges[i] |= (unsigned short)((256 << k) | (ok << k));
+    return ok;
+}
+
+/* The map: each cell's floor, and its distance to the nearest edge (no floor, or a step of PL_CLIFF or more). */
+static int pl_map(PLGrid *g) {
+    int i, k, n = g->nx * g->nz, *queue, qh = 0, qt = 0;
+    for (i = 0; i < n; i++) {
+        int water;
+        g->floorY[i] = g->w->ground(g->w->ctx, pl_cx(g, i), pl_cz(g, i), g->top, &water);
+    }
+    queue = malloc(sizeof(int) * (size_t)n);
+    if (!queue)
+        return 0;
+    for (i = 0; i < n; i++) {
+        int edge = !pl_walk(g, i);
+        for (k = 0; k < 4 && !edge; k++) {
+            int jx = i % g->nx + pl_dx[k], jz = i / g->nx + pl_dz[k];
+            if (jx < 0 || jz < 0 || jx >= g->nx || jz >= g->nz || !pl_walk(g, jz * g->nx + jx) ||
+                fabsf(g->floorY[jz * g->nx + jx] - g->floorY[i]) >= PL_CLIFF)
+                edge = 1;
+        }
+        g->clear[i] = edge ? 0 : -1;
+        if (edge)
+            queue[qt++] = i;
+    }
+    while (qh < qt) {
+        int c = queue[qh++];
+        for (k = 0; k < 4; k++) {
+            int jx = c % g->nx + pl_dx[k], jz = c / g->nx + pl_dz[k], j;
+            if (jx < 0 || jz < 0 || jx >= g->nx || jz >= g->nz)
+                continue;
+            j = jz * g->nx + jx;
+            if (g->clear[j] < 0) {
+                g->clear[j] = g->clear[c] + 1;
+                queue[qt++] = j;
+            }
+        }
+    }
+    free(queue);
+    return 1;
+}
+
+/* The heap of cells to visit, by cost. */
+static void pl_swap(PLGrid *g, int a, int b) {
+    int t = g->heap[a];
+    g->heap[a] = g->heap[b];
+    g->heap[b] = t;
+    g->where[g->heap[a]] = a;
+    g->where[g->heap[b]] = b;
+}
+
+static void pl_up(PLGrid *g, int at, const float *key) {
+    while (at > 0 && key[g->heap[(at - 1) / 2]] > key[g->heap[at]]) {
+        pl_swap(g, at, (at - 1) / 2);
+        at = (at - 1) / 2;
+    }
+}
+
+static int pl_pop(PLGrid *g, const float *key) {
+    int top = g->heap[0], at = 0;
+    g->heap[0] = g->heap[--g->heapN];
+    g->where[g->heap[0]] = 0;
+    g->where[top] = -1;
+    for (;;) {
+        int l = at * 2 + 1, r = l + 1, m = at;
+        if (l < g->heapN && key[g->heap[l]] < key[g->heap[m]])
+            m = l;
+        if (r < g->heapN && key[g->heap[r]] < key[g->heap[m]])
+            m = r;
+        if (m == at)
+            break;
+        pl_swap(g, at, m);
+        at = m;
+    }
+    return top;
+}
+
+/* The cheapest path from cell a to cell b, written to path (cells, from a), at most max. Returns its length, or 0.
+   A cell near an edge costs more, and so does a cell that the line already used (for a lap's way back). */
+static int pl_path(PLGrid *g, int a, int b, int *path, int max) {
+    int n = g->nx * g->nz, i, k, len = 0;
+    float *key = malloc(sizeof(float) * (size_t)n);
+    if (!key)
+        return 0;
+    for (i = 0; i < n; i++)
+        g->cost[i] = 1.0e30f, g->from[i] = -1, g->where[i] = -2;
+    g->heapN = 0;
+    g->cost[a] = 0.0f;
+    key[a] = 0.0f;
+    g->heap[g->heapN++] = a;
+    g->where[a] = 0;
+    while (g->heapN > 0) {
+        int c = pl_pop(g, key);
+        if (c == b)
+            break;
+        if (b < 0)
+            key[c] = g->cost[c];
+        for (k = 0; k < 8; k++) {
+            int j = c + pl_dz[k] * g->nx + pl_dx[k];
+            float d, step, hx, hz;
+            if (!pl_edge(g, c, k))
+                continue;
+            d = g->cell * (k < 4 ? 1.0f : 1.4142f);
+            step = d * (1.0f + 8.0f / (1.0f + (float)g->clear[j])) * (g->used[j] ? 3.0f : 1.0f);
+            if (g->cost[c] + step < g->cost[j]) {
+                g->cost[j] = g->cost[c] + step;
+                g->from[j] = c;
+                if (b >= 0) {
+                    hx = pl_cx(g, j) - pl_cx(g, b), hz = pl_cz(g, j) - pl_cz(g, b);
+                    key[j] = g->cost[j] + sqrtf(hx * hx + hz * hz);
+                } else {
+                    key[j] = g->cost[j];
+                }
+                if (g->where[j] < 0) {
+                    g->heap[g->heapN] = j;
+                    g->where[j] = g->heapN++;
+                }
+                pl_up(g, g->where[j], key);
+            }
+        }
+    }
+    free(key);
+    if (b < 0)
+        return 0;
+    if (g->from[b] < 0 && a != b)
+        return 0;
+    for (i = b; i >= 0 && len < max; i = g->from[i])
+        path[len++] = i;
+    for (i = 0; i < len / 2; i++) {
+        int t = path[i];
+        path[i] = path[len - 1 - i];
+        path[len - 1 - i] = t;
+    }
+    return len;
+}
+
+/* The nearest cell with floor to a place, within 10 cells. */
+static int pl_snap(const PLGrid *g, float x, float z) {
+    int c = pl_cell(g, x, z), r, best = -1, bestD = 1 << 30;
+    if (c < 0)
+        return -1;
+    for (r = -10; r <= 10; r++) {
+        int q;
+        for (q = -10; q <= 10; q++) {
+            int jx = c % g->nx + q, jz = c / g->nx + r;
+            if (jx < 0 || jz < 0 || jx >= g->nx || jz >= g->nz || !pl_walk(g, jz * g->nx + jx))
+                continue;
+            if (q * q + r * r < bestD)
+                bestD = q * q + r * r, best = jz * g->nx + jx;
+        }
+    }
+    return best;
+}
+
+/* 1 when the straight way from cell a to cell b stays on cells a pod can drive, each 2 cells from an edge. */
+static int pl_clear_run(PLGrid *g, int a, int b) {
+    float ax = pl_cx(g, a), az = pl_cz(g, a), bx = pl_cx(g, b), bz = pl_cz(g, b);
+    float len = sqrtf((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+    int steps = (int)(len / (g->cell * 0.5f)) + 1, s, prev = a;
+    for (s = 1; s <= steps; s++) {
+        int c = pl_cell(g, ax + (bx - ax) * s / steps, az + (bz - az) * s / steps), k, linked = 0;
+        if (c < 0 || !pl_walk(g, c) || g->clear[c] < 2)
+            return 0;
+        if (c != prev) {
+            for (k = 0; k < 8; k++)
+                if (prev + pl_dz[k] * g->nx + pl_dx[k] == c && pl_edge(g, prev, k))
+                    linked = 1;
+            if (!linked)
+                return 0;
+        }
+        prev = c;
+    }
+    return 1;
+}
+
+/* The line. start and the waypoints (x, y, z each) are places on the level. loop 1 makes a lap: the line comes back
+   to the start. cell is the grid's cell size and margin the room around the places. out gets x, y, z and half width
+   for each point, at most max points, spacing apart or more. Returns the points, or 0 with a reason in err. */
+static int pl_make(const PLWorld *w, const float start[3], const float *ways, int nways, int loop, float cell,
+                   float margin, float spacing, float out[][4], int max, char *err, size_t errSize) {
+    PLGrid g;
+    float lo[2], hi[2], hiY = start[1];
+    int i, n, *path = NULL, len = 0, *keep = NULL, kept = 0, legs, points = 0, ok = 0;
+    memset(&g, 0, sizeof g);
+    g.w = w;
+    lo[0] = hi[0] = start[0], lo[1] = hi[1] = start[2];
+    for (i = 0; i < nways; i++) {
+        const float *p = &ways[i * 3];
+        lo[0] = p[0] < lo[0] ? p[0] : lo[0], hi[0] = p[0] > hi[0] ? p[0] : hi[0];
+        lo[1] = p[2] < lo[1] ? p[2] : lo[1], hi[1] = p[2] > hi[1] ? p[2] : hi[1];
+        hiY = p[1] > hiY ? p[1] : hiY;
+    }
+    g.cell = cell;
+    g.x0 = lo[0] - margin, g.z0 = lo[1] - margin;
+    g.nx = (int)((hi[0] - lo[0] + 2 * margin) / cell) + 1;
+    g.nz = (int)((hi[1] - lo[1] + 2 * margin) / cell) + 1;
+    g.top = hiY + 600.0f;
+    n = g.nx * g.nz;
+    if (n > PL_MAX_CELLS) {
+        snprintf(err, errSize, "the grid of %d by %d cells is too large", g.nx, g.nz);
+        return 0;
+    }
+    g.floorY = malloc(sizeof(float) * (size_t)n);
+    g.clear = malloc(sizeof(int) * (size_t)n);
+    g.edges = calloc((size_t)n, sizeof(unsigned short));
+    g.cost = malloc(sizeof(float) * (size_t)n);
+    g.from = malloc(sizeof(int) * (size_t)n);
+    g.heap = malloc(sizeof(int) * (size_t)n);
+    g.where = malloc(sizeof(int) * (size_t)n);
+    g.used = calloc((size_t)n, 1);
+    path = malloc(sizeof(int) * (size_t)n * 4);
+    keep = malloc(sizeof(int) * (size_t)n * 4);
+    if (!g.floorY || !g.clear || !g.edges || !g.cost || !g.from || !g.heap || !g.where || !g.used || !path || !keep ||
+        !pl_map(&g)) {
+        snprintf(err, errSize, "out of memory");
+        goto done;
+    }
+    /* A lap with fewer than two waypoints: the floor's far side, then a third place far from both, from what a pod can
+       reach from the start. */
+    if (loop && nways < 2) {
+        static float auto_ways[6];
+        int from = pl_snap(&g, start[0], start[2]), far = -1, third = -1;
+        float best = 0.0f, ax, az;
+        if (from < 0) {
+            snprintf(err, errSize, "no floor at the start");
+            goto done;
+        }
+        pl_path(&g, from, -1, path, 0);
+        for (i = 0; i < n; i++) {
+            float dx = pl_cx(&g, i) - start[0], dz = pl_cz(&g, i) - start[2];
+            if (g.cost[i] < 1.0e29f && g.clear[i] >= 3 && dx * dx + dz * dz > best)
+                best = dx * dx + dz * dz, far = i;
+        }
+        if (far < 0) {
+            snprintf(err, errSize, "no open floor to reach");
+            goto done;
+        }
+        ax = pl_cx(&g, far), az = pl_cz(&g, far);
+        best = 0.0f;
+        for (i = 0; i < n; i++) {
+            float dx = pl_cx(&g, i) - start[0], dz = pl_cz(&g, i) - start[2];
+            float ex = pl_cx(&g, i) - ax, ez = pl_cz(&g, i) - az;
+            float d = dx * dx + dz * dz < ex * ex + ez * ez ? dx * dx + dz * dz : ex * ex + ez * ez;
+            if (g.cost[i] < 1.0e29f && g.clear[i] >= 3 && d > best)
+                best = d, third = i;
+        }
+        auto_ways[0] = ax, auto_ways[1] = g.floorY[far], auto_ways[2] = az;
+        nways = 1;
+        if (third >= 0) {
+            auto_ways[3] = pl_cx(&g, third), auto_ways[4] = g.floorY[third], auto_ways[5] = pl_cz(&g, third);
+            nways = 2;
+        }
+        ways = auto_ways;
+    }
+    /* The legs: start, each waypoint, and for a lap the start again. */
+    legs = nways + (loop ? 1 : 0);
+    {
+        int from = pl_snap(&g, start[0], start[2]);
+        if (from < 0) {
+            snprintf(err, errSize, "no floor at the start");
+            goto done;
+        }
+        path[len++] = from;
+        for (i = 0; i < legs; i++) {
+            const float *to = i < nways ? &ways[i * 3] : start;
+            int target = pl_snap(&g, to[0], to[2]), got, k;
+            if (target < 0) {
+                snprintf(err, errSize, "no floor at waypoint %d", i);
+                goto done;
+            }
+            got = pl_path(&g, from, target, path + len - 1, n * 4 - len);
+            if (got == 0) {
+                snprintf(err, errSize, "no way from waypoint %d to waypoint %d", i - 1, i);
+                goto done;
+            }
+            /* A leg's cells and those near them cost more for the next legs: a way back keeps apart from the way out. */
+            for (k = 0; k < got; k++) {
+                int c = path[len - 1 + k], ox, oz;
+                for (oz = -PL_APART; oz <= PL_APART; oz++)
+                    for (ox = -PL_APART; ox <= PL_APART; ox++) {
+                        int cx = c % g.nx + ox, cz = c / g.nx + oz;
+                        if (cx >= 0 && cz >= 0 && cx < g.nx && cz < g.nz)
+                            g.used[cz * g.nx + cx] = 1;
+                    }
+            }
+            len += got - 1;
+            from = target;
+        }
+    }
+    /* Straight runs: from each kept cell, the farthest cell of the path that a straight way reaches. */
+    keep[kept++] = 0;
+    for (i = 0; i < len - 1;) {
+        int j = i + 1, best = i + 1;
+        float maxRun = spacing * 4.0f;
+        for (; j < len; j++) {
+            float dx = pl_cx(&g, path[j]) - pl_cx(&g, path[i]), dz = pl_cz(&g, path[j]) - pl_cz(&g, path[i]);
+            if (dx * dx + dz * dz > maxRun * maxRun)
+                break;
+            if (pl_clear_run(&g, path[i], path[j]))
+                best = j;
+        }
+        keep[kept++] = best;
+        i = best;
+    }
+    /* Points along the runs, about spacing apart: more spacing when there would be too many. */
+    for (;;) {
+        float total = 0.0f, each;
+        int k;
+        points = 0;
+        for (k = 0; k + 1 < kept; k++) {
+            int a = path[keep[k]], b = path[keep[k + 1]];
+            float ax = pl_cx(&g, a), az = pl_cz(&g, a), bx = pl_cx(&g, b), bz = pl_cz(&g, b);
+            float run = sqrtf((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+            int s, steps = (int)(run / spacing) + 1;
+            total += run;
+            for (s = 0; s < steps; s++) {
+                float x = ax + (bx - ax) * s / steps, z = az + (bz - az) * s / steps;
+                int c = pl_cell(&g, x, z);
+                float width = c >= 0 ? (float)g.clear[c] * cell * 0.9f : 30.0f;
+                if (points >= max)
+                    break;
+                out[points][0] = x;
+                out[points][1] = c >= 0 && pl_walk(&g, c) ? g.floorY[c] : g.floorY[a];
+                out[points][2] = z;
+                out[points][3] = width < 30.0f ? 30.0f : width > 300.0f ? 300.0f : width;
+                points++;
+            }
+        }
+        /* A line that doesn't loop ends on its last cell. */
+        if (!loop && points < max) {
+            int b = path[keep[kept - 1]];
+            out[points][0] = pl_cx(&g, b);
+            out[points][1] = g.floorY[b];
+            out[points][2] = pl_cz(&g, b);
+            out[points][3] = out[points > 0 ? points - 1 : 0][3];
+            points++;
+        }
+        if (points < max || spacing > 2000.0f)
+            break;
+        each = total / (float)(max - 8);
+        spacing = each > spacing * 1.1f ? each : spacing * 1.1f;
+    }
+    /* A lap's last point is the start again: drop it, the line closes on its first. */
+    if (loop && points > 2) {
+        float dx = out[points - 1][0] - out[0][0], dz = out[points - 1][2] - out[0][2];
+        if (dx * dx + dz * dz < spacing * spacing * 0.25f)
+            points--;
+    }
+    /* PODLINE_REACH=FILE writes the cells reachable from the start as a color picture: reachable blue. */
+    if (getenv("PODLINE_REACH")) {
+        FILE *f = fopen(getenv("PODLINE_REACH"), "wb");
+        int from = pl_snap(&g, start[0], start[2]);
+        if (f && from >= 0) {
+            float ylo = 1.0e30f, yhi = -1.0e30f;
+            pl_path(&g, from, -1, path, 0);
+            for (i = 0; i < n; i++)
+                if (pl_walk(&g, i))
+                    ylo = g.floorY[i] < ylo ? g.floorY[i] : ylo, yhi = g.floorY[i] > yhi ? g.floorY[i] : yhi;
+            fprintf(f, "P6 %d %d 255\n", g.nx, g.nz);
+            for (i = 0; i < n; i++) {
+                unsigned char v = pl_walk(&g, i) ? (unsigned char)(40 + 160 * (g.floorY[i] - ylo) / (yhi - ylo + 1.0f)) : 0;
+                unsigned char c[3] = {v, v, v};
+                if (g.cost[i] < 1.0e29f)
+                    c[0] = v / 3, c[1] = v / 2, c[2] = 255;
+                fwrite(c, 1, 3, f);
+            }
+        }
+        if (f)
+            fclose(f);
+    }
+    /* PODLINE_MAP=FILE writes the grid as a picture: the floor's height in gray, no floor black, the line white. */
+    if (getenv("PODLINE_MAP")) {
+        FILE *f = fopen(getenv("PODLINE_MAP"), "wb");
+        if (f) {
+            float ylo = 1.0e30f, yhi = -1.0e30f;
+            unsigned char *px = calloc((size_t)n, 1);
+            for (i = 0; i < n; i++)
+                if (pl_walk(&g, i))
+                    ylo = g.floorY[i] < ylo ? g.floorY[i] : ylo, yhi = g.floorY[i] > yhi ? g.floorY[i] : yhi;
+            for (i = 0; px && i < n; i++)
+                px[i] = pl_walk(&g, i) ? (unsigned char)(40 + 160 * (g.floorY[i] - ylo) / (yhi - ylo + 1.0f)) : 0;
+            for (i = 0; px && i < points; i++) {
+                int c = pl_cell(&g, out[i][0], out[i][2]);
+                if (c >= 0)
+                    px[c] = 255;
+            }
+            fprintf(f, "P5 %d %d 255\n", g.nx, g.nz);
+            if (px)
+                fwrite(px, 1, (size_t)n, f);
+            free(px);
+            fclose(f);
+        }
+    }
+    ok = points >= 2;
+    if (!ok)
+        snprintf(err, errSize, "the line is too short");
+done:
+    free(g.floorY);
+    free(g.clear);
+    free(g.edges);
+    free(g.cost);
+    free(g.from);
+    free(g.heap);
+    free(g.where);
+    free(g.used);
+    free(path);
+    free(keep);
+    return ok ? points : 0;
+}
+
+#endif

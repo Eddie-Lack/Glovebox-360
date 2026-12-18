@@ -5,19 +5,26 @@
  *   1. Two players race. Player 0 holds the throttle and weaves, rolls, slides, noses down and tries to boost. Player
  *      1 holds the throttle and turns in long arcs into the walls. The gloves are parked, the countdown ends, both
  *      pods move far, and at least one hits a wall.
- *   2. Sixteen players race the same way, each with its own pattern: the frame's limits with 16 pods.
+ *      Seven bots, the pack's default, race behind them on the racing line: each place is held once, and every bot
+ *      gets past its first lap.
+ *   2. Sixteen players race the same way, each with its own pattern: the frame's limits with 16 pods, no room for bots.
  *   3. The mode off: the pack's script in another level (Atlantis 1). The mode's part of the hash stays 0.
  * In runs 1 and 2 no machine is told of a desync, every hash check of the host matches, and frames were run again.
  * Machine 0 draws views as the window program does, with the chase camera of each player's pod. Each view leaves
  * port_hash_ram as it found it.
  *
- * Usage: podrace ROM [RUN]. Without a ROM file it prints that it was skipped and exits with 0. make podrace runs it. */
+ * Usage: podrace ROM [RUN]. Without a ROM file it prints that it was skipped and exits with 0. make podrace runs it.
+ *
+ * podrace ROM line LEVEL SX SY SZ lap|end prints a racing line for LEVEL at the scale SX/SY/SZ (hundredths) as a
+ * line of Lua (podline.h). A lap line goes from the glove's start through the restart gates and back; an end line
+ * goes from the start through the gates to the exit. make podlines runs it for each track. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../../src/client/instances.h"
+#include "podline.h"
 
 int G64Level(void);
 int G64LuaActive(void);
@@ -28,10 +35,15 @@ unsigned int G64PodHash(void);
 int G64PodPhase(void);
 int G64PodState(int player, float *x, float *y, float *z, float *fx, float *fz, float *speed);
 int G64PodView(int player, float eye[3], float look[3]);
+int G64PodRace(int pod, int *player, int *lap, int *place, int *finished);
 int G64PodTestCount(int which);
 int G64ArenaHudViews(void);
 float G64PodTestDistance(int player);
 int G64ForgeParked(int player);
+int G64ScaleGet(int axis);
+float G64PodProbe(float x, float z, float top, int *water);
+int G64PodWallBetween(const float a[3], const float b[3]);
+int G64PodMarks(float *start, float *gates, int max, float *exitAt, int *exit);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 
 enum { TRAINING = 9, ATLANTIS1 = 10 };
@@ -193,6 +205,9 @@ static void run(int frames) {
             for (k = 0; k < players && k < 2; k++)
                 if ((st = G64PodState(k, &x, &y, &z, &fx, &fz, &sp)) != 0)
                     printf("  %d:%d %.0f %.0f %.0f f%.2f,%.2f v%.1f", k, st, x, y, z, fx, fz, sp);
+            for (k = 100; k < 103; k++)
+                if ((st = G64PodState(k, &x, &y, &z, &fx, &fz, &sp)) != 0)
+                    printf("  %d:%d %.0f %.0f %.0f v%.1f", k, st, x, y, z, sp);
             printf("\n");
         }
     }
@@ -295,6 +310,36 @@ static void hashed(const char *name, int level, int set) {
     check(ok, text);
 }
 
+/* The race's order: each pod's place once, the players' pods first and then the bots (the pack's 7, up to 16 pods),
+   and every bot through at least one lap of the racing line (a lap counts when it ends). */
+static void race_order(int n, int frames, const char *name) {
+    char text[240];
+    int k, pods = 0, bots = 0, botsLapped = 0, finished = 0, places = 0, kinds = 1, minLap = 99, maxLap = 0;
+    for (k = 0; k < 16; k++) {
+        int who, lap, place, fin, kind = G64PodRace(k, &who, &lap, &place, &fin);
+        if (!kind)
+            break;
+        pods++;
+        if (place >= 1 && place <= 16)
+            places |= 1 << (place - 1);
+        kinds &= kind == (k < n ? 1 : 2);
+        finished += fin != 0;
+        if (kind == 2) {
+            bots++;
+            botsLapped += lap >= 1 || fin;
+            minLap = lap < minLap ? lap : minLap;
+            maxLap = lap > maxLap ? lap : maxLap;
+        }
+    }
+    snprintf(text, sizeof text, "%s: %d pods, %d of them bots, each place once", name, pods, bots);
+    check(kinds && pods == (n + 7 < 16 ? n + 7 : 16) && places == (1 << pods) - 1, text);
+    if (bots) {
+        snprintf(text, sizeof text, "%s: after %d frames %d of %d bots are past their first lap (laps %d to %d), %d "
+                 "pods finished", name, frames, botsLapped, bots, minLap, maxLap, finished);
+        check(botsLapped == bots, text);
+    }
+}
+
 /* A race of n players: the gloves parked, the countdown, then frames of racing. */
 static void race(Engine *e, const void *boot, int n, int frames, const char *name) {
     unsigned long romSize = 0;
@@ -342,6 +387,7 @@ static void race(Engine *e, const void *boot, int n, int frames, const char *nam
              "explosions", name, G64PodTestCount(3), G64PodTestCount(7), G64PodTestCount(4), G64PodTestCount(5),
              G64PodTestCount(6));
     check(n > 2 || (G64PodTestCount(3) > 0 && G64PodTestCount(7) > 0), text);
+    race_order(n, frames, name);
     hashed(name, TRAINING, 1);
     clean(name);
     stop(e, rom, romSize);
@@ -363,12 +409,105 @@ static void mode_off(Engine *e, const void *boot) {
     startLevel = TRAINING;
 }
 
+/* ---- The line tool */
+
+static float tool_ground(void *ctx, float x, float z, float top, int *water) {
+    (void)ctx;
+    return G64PodProbe(x, z, top, water);
+}
+
+static int tool_wall(void *ctx, const float a[3], const float b[3]) {
+    (void)ctx;
+    return G64PodWallBetween(a, b);
+}
+
+static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int sz, int loop) {
+    static float out[256][4];
+    static const char *file = "build/tests/podline.lua";
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    float start0[3], gates[64 * 3], ways[65 * 3], exitAt[3];
+    int nGates, exit = 0, nWays = 0, used[64], i, k, points, wait;
+    char err[200];
+    PLWorld w;
+    FILE *f = fopen(file, "wb");
+    if (!f) {
+        printf("FAIL %s\n", file);
+        return 1;
+    }
+    /* A script that asks for the scale and does nothing else. */
+    fprintf(f, "function on_frame()\n  local x, y, z = game.scale()\n"
+               "  if x ~= %d or y ~= %d or z ~= %d then game.set_scale(%d, %d, %d) end\nend\n",
+            sx, sy, sz, sx, sy, sz);
+    fclose(f);
+    startLevel = level;
+    if (!start(e, boot, 1, file)) {
+        printf("FAIL the session starts\n");
+        return 1;
+    }
+    for (wait = 0; wait < 2000; wait++) {
+        run(1);
+        if (in_game(0) && G64Level() == level && G64ScaleGet(0) == sx && G64ScaleGet(1) == sy && G64ScaleGet(2) == sz)
+            break;
+    }
+    /* The glove lands at its start. */
+    run(40);
+    in_game(0);
+    if (G64Level() != level || G64ScaleGet(0) != sx) {
+        printf("FAIL the level did not start at the scale\n");
+        stop(e, rom, romSize);
+        return 1;
+    }
+    nGates = G64PodMarks(start0, gates, 64, exitAt, &exit);
+    /* The waypoints: the gates, nearest first, then the exit for a line to the end. */
+    memset(used, 0, sizeof used);
+    {
+        float at[3];
+        memcpy(at, start0, sizeof at);
+        for (i = 0; i < nGates; i++) {
+            int best = -1;
+            float bestD = 1.0e30f;
+            for (k = 0; k < nGates; k++) {
+                float dx = gates[k * 3] - at[0], dz = gates[k * 3 + 2] - at[2];
+                if (!used[k] && dx * dx + dz * dz < bestD)
+                    bestD = dx * dx + dz * dz, best = k;
+            }
+            used[best] = 1;
+            memcpy(&ways[nWays * 3], &gates[best * 3], sizeof(float) * 3);
+            memcpy(at, &gates[best * 3], sizeof at);
+            nWays++;
+        }
+    }
+    if (!loop && exit)
+        memcpy(&ways[nWays++ * 3], exitAt, sizeof(float) * 3);
+    /* A lap finds its own way round the level's floor (podline.h). */
+    if (loop)
+        nWays = 0;
+    w.ground = tool_ground;
+    w.wall = tool_wall;
+    w.ctx = NULL;
+    points = pl_make(&w, start0, ways, nWays, loop, 40.0f, 6000.0f, 120.0f, out, 256, err, sizeof err);
+    stop(e, rom, romSize);
+    startLevel = TRAINING;
+    if (!points) {
+        printf("FAIL level %d: %s (start %.0f %.0f %.0f, %d gates, exit %d)\n", level, err, start0[0], start0[1],
+               start0[2], nGates, exit);
+        return 1;
+    }
+    printf("LINES[%d] = {loop = %s, scale = {%d, %d, %d}, points = {", level, loop ? "true" : "false", sx, sy, sz);
+    for (i = 0; i < points; i++)
+        printf("%s%.0f, %.0f, %.0f, %.0f", i ? ", " : "", out[i][0], out[i][1], out[i][2], out[i][3]);
+    printf("}}\n");
+    fprintf(stderr, "level %d: %d points, %d gates, exit %d\n", level, points, nGates, exit);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
     char err[256];
     void *boot;
-    int which = argc > 2 ? atoi(argv[2]) : 0;
+    int which = argc > 2 && strcmp(argv[2], "line") != 0 ? atoi(argv[2]) : 0;
     FILE *rom = argc > 1 ? fopen(argv[1], "rb") : NULL;
     if (!rom) {
         printf("skipped: no ROM (podrace ROM)\n");
@@ -389,6 +528,14 @@ int main(int argc, char **argv) {
     }
     engine_save(e, boot);
     viewEngine = e;
+    if (argc > 7 && strcmp(argv[2], "line") == 0) {
+        int r = make_line(e, boot, atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), atoi(argv[6]),
+                          strcmp(argv[7], "lap") == 0);
+        free(boot);
+        free(viewState);
+        engine_free(e);
+        return r;
+    }
     if (!which || which == 1)
         race(e, boot, 2, 1200, "two players");
     if (!which || which == 2)

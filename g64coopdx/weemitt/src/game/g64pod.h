@@ -17,6 +17,10 @@ enum {
 
 /* The script's call. on 0 stops the race: the gloves come back where their pods are. laps is 1 to 9. */
 void G64SetPod(s32 on, s32 laps);
+/* The computer racers of the next grid: 0 to 15, and their skill, 0 (ROOKIE) to 3 (WIZARD). */
+void G64SetPodBots(s32 bots, s32 skill);
+/* The racing line: count points of x, y, z and half width; loop 1 for a lap track. Taken only before the grid. */
+void G64SetPodLine(const f32 *pts, s32 count, s32 loop);
 s32 G64PodPhase(void);
 /* 1 while the race runs in this level. */
 s32 G64PodRunning(void);
@@ -64,6 +68,10 @@ s32 G64PodHud(void);
 void G64PodDraw(void);
 void G64PodFree(void);
 u32 G64PodHash(void);
+
+/* The race of pod number pod (0 up to the pods in the race): its player (100 and up for a bot), its laps done, its
+   place now and its place at the finish (0 while it races). 1 for a player's pod, 2 for a bot's, 0 for none. */
+s32 G64PodRace(s32 pod, s32 *player, s32 *lap, s32 *place, s32 *finished);
 
 /* For tests: the frames raced (0), the respawns so far (1), the hardest wall hit seen (2), the boosts (3), the engines
    that caught fire (4), the fires put out (5), the explosions (6) and the hottest engine (7); a player's way driven. */

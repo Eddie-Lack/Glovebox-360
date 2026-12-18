@@ -730,9 +730,16 @@ build/tests/podphys_test: tests/net/podphys_test.c weemitt/src/game/g64podphys.h
 	$(CC) $(CFLAGS_TEST) -ffp-contract=off $(SANITIZE) -o $@ tests/net/podphys_test.c -lm
 	$(CXX) -x c++ -std=gnu++14 -Wall -Wextra -Werror -fsyntax-only -include weemitt/src/game/g64podphys.h /dev/null
 
-pod-unit: build/tests/podphys_test
+build/tests/podsteer_test: tests/net/podsteer_test.c weemitt/src/game/g64podsteer.h weemitt/src/game/g64podphys.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) -ffp-contract=off $(SANITIZE) -o $@ tests/net/podsteer_test.c -lm
+	$(CXX) -x c++ -std=gnu++14 -Wall -Wextra -Werror -fsyntax-only -include weemitt/src/game/g64podsteer.h /dev/null
+
+pod-unit: build/tests/podphys_test build/tests/podsteer_test
 	build/tests/podphys_test > build/tests/podphys_test.out || { cat build/tests/podphys_test.out; exit 1; }
 	tail -1 build/tests/podphys_test.out
+	build/tests/podsteer_test > build/tests/podsteer_test.out || { cat build/tests/podsteer_test.out; exit 1; }
+	tail -1 build/tests/podsteer_test.out
 
 test: pod-unit
 
@@ -773,7 +780,7 @@ hoops: hoops-unit hoops-build
 # Glod (packs-extra/glod) with the real game: races with 2 and 16 players over a lossy network, and the mode off.
 # Linux and Wine must print the same (needs the ROM in GLOVER_ROM). First the physics without the game.
 PODRACE_ROM_SRC := tests/rom/podrace.c $(filter-out tests/rom/hide.c,$(HIDE_ROM_SRC))
-.PHONY: podrace-build podrace
+.PHONY: podrace-build podrace podlines
 podrace-build: savestates
 	@mkdir -p build/tests
 	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/podrace $(PODRACE_ROM_SRC) \
@@ -787,6 +794,11 @@ podrace: pod-unit podrace-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/podrace.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/podrace-windows.out
 	cmp build/tests/podrace.out build/tests/podrace-windows.out
+
+# Glod's racing lines, made from each track's level on this machine (needs the ROM in GLOVER_ROM). Each line is a
+# line of Lua for packs-extra/glod/script.lua. PODLINE_MAP=FILE writes a track's map with its line.
+podlines: podrace-build
+	build/tests/podrace "$$GLOVER_ROM" line 9 250 40 250 lap
 
 # Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep
 # of tests/rom/forge.c). Four runs at a time, on Linux (needs the ROM in GLOVER_ROM).

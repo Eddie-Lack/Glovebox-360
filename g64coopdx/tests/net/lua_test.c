@@ -296,6 +296,16 @@ void G64SetPod(int on, int laps) {
 int G64PodPhase(void) {
     return podOn == 1 ? 3 : 0;
 }
+static int podBots = -1, podSkill = -1, podPoints, podLoop = -1;
+void G64SetPodBots(int bots, int skill) {
+    podBots = bots;
+    podSkill = skill;
+}
+void G64SetPodLine(const float *pts, int count, int loop) {
+    (void)pts;
+    podPoints = count;
+    podLoop = loop;
+}
 
 /* The basketball calls (weemitt's g64hoops.c): the stand-in keeps what game.hoops set. RED has 12 points, BLUE 9.
    Player 0 is on RED and holds the ball. */
@@ -1061,12 +1071,16 @@ int main(void) {
         static const char script[] =
             "game.pod(true)\n"
             "if game.pod_phase() ~= 3 then error('wrong phase') end\n"
-            "game.pod(true, 5)\n"
-            "if pcall(game.pod, true, 0) or pcall(game.pod, true, 10) then error('allowed') end\n";
+            "game.pod(true, 5, 7, 4)\n"
+            "game.pod_line({0, 0, 0, 50, 100, 0, 0, 50, 100, 0, 100, 60}, false)\n"
+            "if pcall(game.pod, true, 0) or pcall(game.pod, true, 10) or pcall(game.pod, true, 3, 16) or\n"
+            "   pcall(game.pod, true, 3, 2, 5) or pcall(game.pod_line, {1, 2, 3}) or pcall(game.pod_line, {1, 2, 3, 4}) or\n"
+            "   pcall(game.pod_line, {0, 0, 0, 1, 2e6, 0, 0, 1}) then error('allowed') end\n";
         printf("calls for Glod\n");
         frames = 0;
         G64LuaLoad(script, (unsigned int)strlen(script));
-        if (!G64LuaActive() || podOn != 1 || podLaps != 5) {
+        if (!G64LuaActive() || podOn != 1 || podLaps != 5 || podBots != 7 || podSkill != 3 || podPoints != 3 ||
+            podLoop != 0) {
             printf("FAIL calls for Glod\n");
             failed++;
         }

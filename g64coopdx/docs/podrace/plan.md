@@ -351,11 +351,16 @@ keeps what the track needs, adds the pack's objects and gives the level to the g
 
 ### Making the lines
 
-A tool (`tools/podline.c`, `make podlines`) loads each level headless and maps its floor on a grid with the game's
-`Altitude`. It finds a path for a pod from the start through the level's checkpoints (its restart gates) to the
-exit. A pod's path may climb gentle slopes, ramps and steps no higher than a pod's jump. It smooths the path into a
-line. Its output is points and widths: the pack's own data, with no data from the ROM in it. Lines are then fixed by
-hand where a playtest shows a problem.
+The line tool (`tests/rom/podline.h`, run as `build/tests/podrace ROM line LEVEL SX SY SZ lap|end`; `make podlines`
+runs it for each track) loads a level headless at its scale and maps its floor on a grid of 40-unit cells. A pod may
+go from one cell to the next when the rise is at most 34 units (under the pod's step of 36), the drop at most 300
+units, and no wall stands 37 units over the floor between them. The tool finds the cheapest path from the start
+through the restart gates and back (a lap) or to the exit (an end). A lap with fewer than two gates goes to the
+farthest cell it can reach and back. The path keeps to the middle of the floor, and a way back keeps 4 cells away
+from the way out. The tool makes the path into points about 100 units apart, each with a half width from the room
+on each side (30 to 300 units). Its output is a line of Lua with points and widths: the pack's own data, with no data
+from the ROM in it. `PODLINE_MAP=FILE` writes the map with the line as a gray picture, and `PODLINE_REACH=FILE` the
+cells reachable from the start in blue. Lines are then fixed by hand where a playtest shows a problem.
 
 ### Lap and point-to-point
 
@@ -371,7 +376,7 @@ the start scale as x/y/z. y stays lower than x and z so jumps don't grow as much
 
 | Level | Track | Kind | Scale | Changes |
 | --- | --- | --- | --- | --- |
-| Training course | Practice Run | lap | 2.5/1.5/2.5 | the course's obstacles kept as gates; a loop back to the start |
+| Training course | Practice Run | lap | 2.5/0.4/2.5 | the course's obstacles kept as gates; a loop back to the start. At y 0.4 every step is under a pod's climb. Until the pit is bridged (milestone 4), the lap turns before it |
 | Hub 1 | Castle Lawn | lap | 2/1.5/2 | a loop round the castle's grounds |
 | Hub 2 | Moat Run | lap | 2/1.5/2 | the loop the other way, through the moat's edge |
 | Hub 3 | Tower Sprint | point-to-point | 2/1.5/2 | from the gate to the top of the paths |
@@ -608,7 +613,7 @@ Windows +mods build named to the owner.
 | 0 | Research and this plan. The owner's answers to the first questions | done |
 | 1 | Physics on one track (Practice Run): the pod, parked gloves and balls, the chase camera, hover, walls, steering, slide, snap, pitch, roll, jumps, one pod model; the pure physics and its tests; `make podrace` round 1 with 2 and 16 players | done. The Training course plays at x 2.5, y 1.5, z 2.5. The grid is four across and moves toward its front where it has no ground |
 | 2 | The HUD, boost, heat, damage, fire, explosions, repair, respawn; the first engine sounds | done. The HUD shows the time, the speed, the boost meter and its light, the engines and their heat, and the countdown. The position, the lap, the minimap and `WRONG WAY` need the racing line: they come with milestones 3 and 4. The sounds are made in code (`src/client/podsound.c`). Hits hurt less than the first numbers: medium damage lost an engine at each wall |
-| 3 | Computer racers on Practice Run: the steering, the difficulties; the line tool | |
+| 3 | Computer racers on Practice Run: the steering, the difficulties; the line tool | done. The pack's options are LAPS, BOTS (7) and DIFFICULTY (1 to 4: rookie, pro, ace, wizard). A bot that crawls for 2 seconds comes back on the line. A pod climbs steps up to 36 units, and a step no longer throws it into the air: only a slope does. Practice Run is at y 0.4, with a lap from the start to the pit and back. The HUD shows the place, the lap, the map (L changes it to the places) and `WRONG WAY` |
 | 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | |
 | 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | |
 | 6 | The tournament, the shops, the junkyard, the helpers, the wear, the save and its slots, the menus | |

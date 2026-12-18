@@ -397,5 +397,6 @@ state is game state, as with the calls above.
 
 | Call | What it gives or does |
 | --- | --- |
-| `game.pod(on, laps)` | with `true`, the race runs in this level: the gloves and balls are parked, each player gets a pod on the grid, a countdown of 3 seconds, then the race of `laps`, 1 to 9 (3 when left out). `game.pod(false)` stops it: each glove comes back where its pod was |
+| `game.pod(on, laps, bots, difficulty)` | with `true`, the race runs in this level: the gloves and balls are parked, each player gets a pod on the grid, then `bots` computer racers, 0 to 15 (0 when left out), up to 16 pods. A countdown of 3 seconds, then the race of `laps`, 1 to 9 (3 when left out). `difficulty` is 1 rookie, 2 pro, 3 ace or 4 wizard (2 when left out). `game.pod(false)` stops it: each glove comes back where its pod was |
+| `game.pod_line(points, loop)` | the racing line: a table of x, y, z and half width for each point, 2 to 256 points, each number within 1000000. `loop` is `true` for a lap track (the default) and `false` for a start-to-finish track. A race takes the line before its grid; a call later changes nothing. The bots drive along it, and it counts the laps, the checkpoints and the places |
 | `game.pod_phase()` | 0 off, 1 the gloves are being parked, 2 the countdown, 3 the race, 4 its end |

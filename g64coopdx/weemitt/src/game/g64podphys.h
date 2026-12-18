@@ -24,9 +24,10 @@ enum { G64PP_TOP, G64PP_ACCEL, G64PP_TURN, G64PP_TRACTION, G64PP_BRAKE, G64PP_CO
 
 /* The physics' constants. */
 #define G64PP_HOVER 10.0f        /* the pod's height over the ground */
-#define G64PP_STEP 30.0f         /* a rise up to this is a slope or a step; more is a wall */
+#define G64PP_STEP 36.0f         /* a rise up to this is a slope or a step; more is a wall */
 #define G64PP_GRAVITY 2.2f       /* units a frame, each frame */
 #define G64PP_NOSE_UP_FALL 0.7f  /* gravity's share with the nose up in the air */
+#define G64PP_STEP_SLOPE 1.0f   /* a rise steeper than this over the way moved is a step */
 #define G64PP_CLIMB_MAX 0.6f     /* the ground's rise throws a pod up at most this share of its speed */
 #define G64PP_LAND_SAFE 18.0f    /* a landing faster than this hurts */
 #define G64PP_LAND_HURT 1.0f     /* wear for each unit of landing speed past G64PP_LAND_SAFE */
@@ -411,13 +412,14 @@ static void g64pp_wall(G64PPBody *b, float nx, float nz) {
 /* One substep's move: turn, grip, the path in x and z with walls, then the height over the ground. */
 static void g64pp_substep(const G64PPParams *p, G64PPBody *b, const G64PPInput *in, const G64PPWorld *w) {
     const float part = 1.0f / (float)G64PP_SUBSTEPS;
-    float a[3], to[3], hit[3], nx, nz, r = g64pp_radius(b), floorY, lift, top;
+    float a[3], to[3], hit[3], nx, nz, r = g64pp_radius(b), floorY, lift, top, moved;
     int32_t water = 0, k;
     g64pp_turn(&b->fx, &b->fz, b->yawRate * part);
     g64pp_grip(p, b, in->slide);
-    /* The path, swept a radius farther. A wall stops the pod a radius before it. */
-    a[0] = b->x, a[1] = b->y, a[2] = b->z;
-    to[0] = b->x + b->vx * part, to[1] = b->y, to[2] = b->z + b->vz * part;
+    /* The path, swept a radius farther. A wall stops the pod a radius before it. The sweep runs a step's height over
+       the ground: a lower step is no wall, and the ground's probe below lifts the pod onto it. */
+    a[0] = b->x, a[1] = b->y - G64PP_HOVER + G64PP_STEP + 1.0f, a[2] = b->z;
+    to[0] = b->x + b->vx * part, to[1] = a[1], to[2] = b->z + b->vz * part;
     {
         float dx = to[0] - a[0], dz = to[2] - a[2], len = g64pp_sqrt(dx * dx + dz * dz);
         if (len > 0.001f) {
@@ -447,6 +449,10 @@ static void g64pp_substep(const G64PPParams *p, G64PPBody *b, const G64PPInput *
     }
     /* A rise of more than a step under the new place is a wall: the pod stays where it was. */
     floorY = w->ground(w->ctx, to[0], to[2], b->y - G64PP_HOVER + G64PP_STEP, &water);
+    {
+        float mx = to[0] - b->x, mz = to[2] - b->z;
+        moved = g64pp_sqrt(mx * mx + mz * mz);
+    }
     b->x = to[0], b->z = to[2];
     /* The height: gravity, then the ground. The ground's rise throws the pod up. */
     top = g64pp_top(p, b);
@@ -459,8 +465,9 @@ static void g64pp_substep(const G64PPParams *p, G64PPBody *b, const G64PPInput *
             b->landed = -b->vy;
             g64pp_hurt(b, (-b->vy - G64PP_LAND_SAFE) * G64PP_LAND_HURT, 0.0f);
         }
+        /* A slope throws the pod up; a step, steeper than G64PP_STEP_SLOPE, only lifts it onto the step. */
         lift = 0.0f;
-        if (b->floorY > G64PP_NO_GROUND && floorY > b->floorY)
+        if (b->floorY > G64PP_NO_GROUND && floorY > b->floorY && floorY - b->floorY <= moved * G64PP_STEP_SLOPE)
             lift = (floorY - b->floorY) / part;
         lift *= 1.0f + (G64PP_ROLL_LIFT - 1.0f) * g64pp_abs(b->roll);
         if (lift > speed * G64PP_CLIMB_MAX)

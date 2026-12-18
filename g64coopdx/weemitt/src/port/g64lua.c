@@ -1377,12 +1377,14 @@ static const luaL_Reg hoopsApi[] = {{"hoops", api_hoops},
 /* ---- Calls for Glod (docs/scripts.md, "Calls for Glod"; weemitt's g64pod.c) */
 
 void G64SetPod(int on, int laps);
+void G64SetPodBots(int bots, int skill);
+void G64SetPodLine(const float *pts, int count, int loop);
 int G64PodPhase(void);
 
-/* game.pod(on, laps): with true, the race runs in this level, with 1 to 9 laps (3). With false it stops, and the gloves
-   come back where their pods are. */
+/* game.pod(on, laps, bots, difficulty): with true, the race runs in this level, with 1 to 9 laps (3), 0 to 15
+   computer racers (0) of difficulty 1 to 4 (2). With false it stops, and the gloves come back where their pods are. */
 static int api_pod(lua_State *L) {
-    lua_Integer laps;
+    lua_Integer laps, bots, skill;
     luaL_checkany(L, 1);
     if (!lua_toboolean(L, 1)) {
         G64SetPod(0, 3);
@@ -1390,7 +1392,32 @@ static int api_pod(lua_State *L) {
     }
     laps = luaL_optinteger(L, 2, 3);
     luaL_argcheck(L, laps >= 1 && laps <= 9, 2, "a race has 1 to 9 laps");
+    bots = luaL_optinteger(L, 3, 0);
+    luaL_argcheck(L, bots >= 0 && bots <= 15, 3, "0 to 15 computer racers");
+    skill = luaL_optinteger(L, 4, 2);
+    luaL_argcheck(L, skill >= 1 && skill <= 4, 4, "a difficulty from 1 to 4");
+    G64SetPodBots((int)bots, (int)skill - 1);
     G64SetPod(1, (int)laps);
+    return 0;
+}
+
+/* game.pod_line(points, loop): the racing line, as x, y, z and half width for each point, 2 to 256 points. loop is
+   true for a lap track (the default). A race takes the line before its grid; later calls change nothing. */
+static int api_pod_line(lua_State *L) {
+    static float pts[256 * 4];
+    lua_Integer n, k;
+    luaL_checktype(L, 1, LUA_TTABLE);
+    n = (lua_Integer)lua_rawlen(L, 1);
+    luaL_argcheck(L, n % 4 == 0 && n >= 8 && n <= 256 * 4, 1, "4 numbers a point, 2 to 256 points");
+    for (k = 0; k < n; k++) {
+        lua_Number v;
+        lua_rawgeti(L, 1, k + 1);
+        v = luaL_checknumber(L, -1);
+        lua_pop(L, 1);
+        luaL_argcheck(L, v > -1.0e6 && v < 1.0e6, 1, "a number from -1000000 to 1000000");
+        pts[k] = (float)v;
+    }
+    G64SetPodLine(pts, (int)(n / 4), lua_isnoneornil(L, 2) ? 1 : lua_toboolean(L, 2));
     return 0;
 }
 
@@ -1400,7 +1427,7 @@ static int api_pod_phase(lua_State *L) {
     return 1;
 }
 
-static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {NULL, NULL}};
+static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {NULL, NULL}};
 
 static int api_log(lua_State *L);
 
