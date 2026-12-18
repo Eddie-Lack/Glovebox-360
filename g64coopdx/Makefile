@@ -723,6 +723,19 @@ hoops-unit: build/tests/hoops_test
 
 test: hoops-unit
 
+# Glod's pod physics without the game (weemitt/src/game/g64podphys.h).
+.PHONY: pod-unit
+build/tests/podphys_test: tests/net/podphys_test.c weemitt/src/game/g64podphys.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) -ffp-contract=off $(SANITIZE) -o $@ tests/net/podphys_test.c -lm
+	$(CXX) -x c++ -std=gnu++14 -Wall -Wextra -Werror -fsyntax-only -include weemitt/src/game/g64podphys.h /dev/null
+
+pod-unit: build/tests/podphys_test
+	build/tests/podphys_test > build/tests/podphys_test.out || { cat build/tests/podphys_test.out; exit 1; }
+	tail -1 build/tests/podphys_test.out
+
+test: pod-unit
+
 hunter-build: savestates
 	@mkdir -p build/tests
 	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/hunter $(HUNTER_ROM_SRC) $(ENGINE_LINUX) \
