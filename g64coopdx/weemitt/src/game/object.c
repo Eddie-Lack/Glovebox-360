@@ -15,6 +15,7 @@ PORT_C_BEGIN
 #include "g64rules.h"
 #include "g64hide.h"
 #include "g64hoops.h"
+#include "g64pod.h"
 #include "overlay.h"
 #include "platform.h"
 #include "banks.h"
@@ -837,7 +838,7 @@ void DrawActor(Actor *ptr) {
     }
     /* g64coopdx: another player's glove and ball (g64players.c) animate even out of this camera's sight. The game's
        state comes from one camera on every machine, and that player's own view must not freeze them. */
-    if (!noClip && !G64IsProxy(ptr) && !G64HoopsActor(ptr) && !posed && !IsActorVisible(ptr)) {
+    if (!noClip && !G64IsProxy(ptr) && !G64HoopsActor(ptr) && !G64PodActor(ptr) && !posed && !IsActorVisible(ptr)) {
         return;
     }
     animating = !gamePaused && animateActors
@@ -892,6 +893,10 @@ void DrawActor(Actor *ptr) {
         /* g64coopdx: the basketball mode's parked balls aren't drawn (g64hoops.c). */
         if (hideModel == NULL) {
             hideModel = G64HoopsModel(ptr, &hideTime, &hideSize);
+        }
+        /* g64coopdx: a pod racer's pilot drawn with its racer's model (g64pod.c). */
+        if (hideModel == NULL) {
+            hideModel = G64PodModel(ptr, &hideTime, &hideSize);
         }
         /* g64coopdx: each player's glove and ball in that player's color, through the renderer's tint (gfx_dl.c). */
         u32 tint = hideModel != NULL ? 0 : G64ActorTint(ptr);

@@ -251,42 +251,45 @@ shoulder map, Start pause.
 24 racers. 16 are open at the start. 8 start locked. Each has a pod of its own look, drawn from scratch. The pilot
 in the cockpit is a model read from the player's ROM, or a new model drawn from scratch where it says "new".
 
-The pilots from the ROM are chosen in milestone 5 from a scan of the ROM's object banks: the model that fits each
-world best. The names are Glod's own.
+A pilot from the ROM is a model of the game's own, found by name in the level's loaded banks. It shows only where an
+actor of the level uses that model, at that actor's size times 0.45. Elsewhere the pilot is the glove. A closed
+cockpit raises its pilot. `podrace ROM models LEVEL` lists a level's models and its actors' models, scales and types:
+the scan that chose them. The names are Glod's own.
 
 | # | Racer | Pilot | Pod | Open | Strong | Weak |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Glover | the glove (ROM) | Palm Rocket: a white cockpit like an open palm, two red engines | yes | all round | |
-| 2 | Finn | a fish of Atlantis (ROM) | Bubbler: a glass bowl cockpit, coral engines | yes | traction | top speed |
-| 3 | Pinch | a crab of Atlantis (ROM) | Clawbarge: two claw-shaped engines | yes | air brake | turning |
-| 4 | Giggles | a clown of Carnival (ROM) | Big Top: a striped tent cockpit | yes | acceleration | cooling |
-| 5 | Quackers | a duck of Carnival (ROM) | Shooting Gallery: two tin-duck engines | yes | turning | repair |
-| 6 | Barnacle | a pirate (ROM) | Plank Runner: a barrel cockpit, cannon engines | yes | top speed | traction |
-| 7 | Squawk | a parrot of Pirates (ROM) | Crow's Nest: a basket cockpit, sail fins | yes | turning | air brake |
-| 8 | Rumble | a dinosaur of Prehistoric (ROM) | Fossil Fury: bone engines | yes | top speed | turning |
-| 9 | Ugg | a caveman of Prehistoric (ROM) | Stone Roller: round stone engines | yes | repair | acceleration |
-| 10 | Wisp | a ghost of Fear (ROM) | Lantern: a lamp cockpit, candle engines | yes | cooling | traction |
-| 11 | Hexa | a witch of Fear (ROM) | Cauldron: a pot cockpit, broom engines | yes | acceleration | repair |
-| 12 | Zorp | an alien of Space (ROM) | Saucer Sled: dish engines | yes | traction | cooling |
-| 13 | Rivet | a robot of Space (ROM) | Tin Can: a riveted can, coil engines | yes | repair | top speed |
+| 2 | Finn | a fish of Atlantis (ROM: `LFsBody`) | Bubbler: a glass bowl cockpit, coral engines | yes | traction | top speed |
+| 3 | Pinch | a lobster of Pirates (ROM: `Lob_Bod`) | Clawbarge: two claw-shaped engines | yes | air brake | turning |
+| 4 | Giggles | a creature of Carnival (ROM: `chuckhe`) | Big Top: a striped tent cockpit | yes | acceleration | cooling |
+| 5 | Quackers | a creature of Carnival (ROM: `dennisb`) | Shooting Gallery: two tin-duck engines | yes | turning | repair |
+| 6 | Barnacle | a chest of Pirates (ROM: `chestba`) | Plank Runner: a barrel cockpit, cannon engines | yes | top speed | traction |
+| 7 | Squawk | a creature of Pirates (ROM: `swishhe`) | Crow's Nest: a basket cockpit, sail fins | yes | turning | air brake |
+| 8 | Rumble | a dinosaur of Prehistoric (ROM: `RapHear`) | Fossil Fury: bone engines | yes | top speed | turning |
+| 9 | Ugg | a creature of Prehistoric (ROM: `crumpet`) | Stone Roller: round stone engines | yes | repair | acceleration |
+| 10 | Wisp | a creature of Fear (ROM: `eth_che`) | Lantern: a lamp cockpit, candle engines | yes | cooling | traction |
+| 11 | Hexa | a creature of Fear (ROM: `KBody`) | Cauldron: a pot cockpit, broom engines | yes | acceleration | repair |
+| 12 | Zorp | a saucer of Space (ROM: `Yoofo`) | Saucer Sled: dish engines | yes | traction | cooling |
+| 13 | Rivet | a creature of Space (ROM: `SukBody`) | Tin Can: a riveted can, coil engines | yes | repair | top speed |
 | 14 | Thimble | new: a thimble | Sewing Kit: needle engines | yes | cooling | acceleration |
 | 15 | Spool | new: a spool of thread | Bobbin: two bobbins, thread for cables | yes | traction | air brake |
 | 16 | Button | new: a big coat button | Four Holes: a flat button cockpit | yes | all round, low | |
 | 17 | Mitzi | new: a mitten | Snowdrift: wool-wrapped engines | locked | turning | top speed |
 | 18 | Knotty | new: a ball of yarn | Tangle: yarn engines | locked | acceleration | traction |
 | 19 | Sockeye | new: a sock | Heel Toe: a sock cockpit, two shoe engines | locked | top speed | repair |
-| 20 | Garibaldi | new: a giant garib | Star Card: card-shaped fins | locked | cooling | turning |
-| 21 | Bolt | a monster of Fear (ROM) | Spark Coil: lightning-rod engines | locked | top speed | cooling |
-| 22 | Cross-Stitch | the dark glove (ROM, or new) | Fist: a black cockpit, spiked engines | locked | top speed, turning | repair |
-| 23 | The Ball | Glover's ball (ROM) | Bounce: the ball itself, rolled between two engines | secret | acceleration, turning | air brake |
-| 24 | The Wizard | new: a wizard | Spellbook: a book cockpit, star engines | secret | everything high | |
+| 20 | Garibaldi | new: a gold five-point star | Star Card: card-shaped fins | locked | cooling | turning |
+| 21 | Bolt | new: a gray figure with two sparking rods | Spark Coil: lightning-rod engines | locked | top speed | cooling |
+| 22 | Cross-Stitch | new: a black figure with a red cross stitch | Fist: a black cockpit, spiked engines | locked | top speed, turning | repair |
+| 23 | The Ball | Glover's ball (ROM: `gball`) | Bounce: the ball itself, rolled between two engines | secret | acceleration, turning | air brake |
+| 24 | The Wizard | new: a figure in a purple robe and a pointed hat | Spellbook: a book cockpit, star engines | secret | everything high | |
 
 The screen shows the names in capitals. The pod Crow's Nest shows as `CROWS NEST`: the game's font has no
 apostrophe.
 
 The stats, the names and the open racers are in `weemitt/src/game/g64podroster.h`. Each pod is drawn from simple
 shapes (boxes, cylinders, cones, spheres) by `packs-extra/glod/models/make_pods.py`, which writes
-`weemitt/src/game/g64podmodels.h`: a cockpit and an engine for each pod, with the light baked into the vertices'
+`weemitt/src/game/g64podmodels.h`: a cockpit, an engine and a pilot for each pod (the pilot empty for one from the
+ROM), with the light baked into the vertices'
 colors. A racer's model goes onto the game's heap the first time a pod needs it, in the race's logic. The game draws
 the engine twice and tints it darker with wear.
 
@@ -743,7 +746,7 @@ Windows +mods build named to the owner.
 | 2 | The HUD, boost, heat, damage, fire, explosions, repair, respawn; the first engine sounds | done. The HUD shows the time, the speed, the boost meter and its light, the engines and their heat, and the countdown. The position, the lap, the minimap and `WRONG WAY` need the racing line: they come with milestones 3 and 4. The sounds are made in code (`src/client/podsound.c`). Hits hurt less than the first numbers: medium damage lost an engine at each wall |
 | 3 | Computer racers on Practice Run: the steering, the difficulties; the line tool | done. The pack's options are LAPS, BOTS (7) and DIFFICULTY (1 to 4: rookie, pro, ace, wizard). A bot that crawls for 2 seconds comes back on the line. A pod climbs steps up to 36 units, and a step no longer throws it into the air: only a slope does. Practice Run is at y 0.4, with a lap from the start to the pit and back. The HUD shows the place, the lap, the map (L changes it to the places) and `WRONG WAY` |
 | 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | done. Decks (bridges and ramps), the tool's bridge finder, sky tracks with a shape each, 43 tracks in the pack, REVERSE, boost strips, fire jets, sliding barriers, shortcuts; a bot finishes each track both ways (`make podrace` rounds 4 and 5). A bot that falls twice near the same point comes back 3 points farther on. 5 tracks have no straight long enough for a boost strip, and 19 have no shortcut the tool could clear |
-| 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | in progress. Done: the 24 pods drawn from scratch, the stats, the racer select (`make podrace` round 6), the bots' racers. Left: the pilots |
+| 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | done. The 24 pods and 10 pilots drawn from scratch, 13 pilots from the ROM (the glove where a model isn't in the level), the stats, the racer select and the bots' racers (`make podrace` rounds 4 to 6) |
 | 6 | The tournament, the shops, the junkyard, the helpers, the wear, the save and its slots, the menus | |
 | 7 | Free play, the time trial with ghosts and best times, Garib Dash, Ball Run, Last Glove | |
 | 8 | Online: `podpick`, the host's checks and options, 16 players, late joiners | |

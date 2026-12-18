@@ -79,6 +79,11 @@ s32 G64PodHud(void);
 /* The game's side: the pods in the world's drawing, the level's end, the hash (0 while no script used the mode). */
 void G64PodDraw(void);
 void G64PodFree(void);
+/* The pilots: their actors posed after the players' proxies (g64mods.c), the model each is drawn with, and the test for
+   one (object.c). */
+void G64PodProxies(void);
+struct Object *G64PodModel(struct Actor *a, f32 *time, f32 *size);
+s32 G64PodActor(struct Actor *a);
 u32 G64PodHash(void);
 
 /* The race of pod number pod (0 up to the pods in the race): its player (100 and up for a bot), its laps done, its

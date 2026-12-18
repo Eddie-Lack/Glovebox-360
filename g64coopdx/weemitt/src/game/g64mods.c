@@ -448,6 +448,8 @@ void G64ModsProxies(void) {
     G64HunterProxies();
     /* The basketball bots and match ball (g64hoops.c). */
     G64HoopsProxies();
+    /* The pod racers' pilots (g64pod.c). */
+    G64PodProxies();
     for (k = 0; k < G64_CLONES; k++) {
         ClonePose *pose = clone_pose(k);
         Actor *g, *a;

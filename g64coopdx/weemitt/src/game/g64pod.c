@@ -83,9 +83,17 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define RAIL_COLOR 0x505058u      /* the rail it slides on */
 #define PICK_STICK 40      /* the stick's x past this steps to the next racer */
 #define PICK_MAX 60        /* the longest racer select the script may ask for, in seconds */
+/* The pilots (G64PodProxies). */
+#define ACTOR_LINKS 0x18
+#define ACTOR_CLEAR (8 | 0x400 | 0x800 | 0x100)
+#define PILOT_GLOVE 0.022f /* a glove pilot's scale */
+#define PILOT_SIZE 0.45f   /* a model's pilot against its size in the level */
+#define PILOT_SEAT 3.5f    /* the seat's top above the cockpit's middle */
+#define FOOT_GLOVE 5.0f    /* a glove pilot's feet below its middle at that scale */
 #define PICK_SPIN 0.05f    /* the select's camera turns round the pod by this much a frame, in radians */
 
 u32 G64SessionSeed(void);
+Actor *G64PlayerGlove(s32 who);
 
 /* One pod. */
 typedef struct {
@@ -163,6 +171,9 @@ typedef char g64pod_words[sizeof(PodState) % 4 == 0 ? 1 : -1];
 /* On the heap: the pods' shapes, and each racer's model once a pod has needed it (cockpit, then engine). */
 static PTR32(Vtx) shapeVtx;
 static PTR32(Vtx) modelVtx[G64PR_RACERS];
+/* Each pod's pilot: its actor, and the model it is drawn with (NULL for a glove). */
+static PTR32(Actor) pilotActor[PODS];
+static PTR32(Object) pilotModel[PODS];
 
 /* ---- The world: the level's ground and walls */
 
@@ -597,17 +608,17 @@ static u32 open_racers(void) {
     return S.open ? S.open : g64pr_open_mask();
 }
 
-/* A racer's model on the heap: its cockpit's and its engine's vertices, made the first time a pod needs it. It is
+/* A racer's model on the heap: its cockpit's, its engine's and its pilot's vertices, made the first time a pod needs it. It is
    made in the race's logic, the same on every machine. The heap is freed with the level (G64PodFree). */
 static void need_model(s32 r) {
-    const G64PodMesh *m = &g64PodMeshes[r * 2];
+    const G64PodMesh *m = &g64PodMeshes[r * 3];
     const G64PodBatch *first, *last;
     Vtx *v;
     s32 k, n;
     if (r < 0 || r >= G64PR_RACERS || modelVtx[r] != NULL)
         return;
     first = &g64PodBatches[m[0].first];
-    last = &g64PodBatches[m[1].first + m[1].count - 1];
+    last = m[2].count > 0 ? &g64PodBatches[m[2].first + m[2].count - 1] : &g64PodBatches[m[1].first + m[1].count - 1];
     n = last->vert + last->verts - first->vert;
     v = (Vtx *)JallocAlloc(sizeof(Vtx) * n, 1, (char *)"G64PodModel");
     if (v == NULL)
@@ -1252,11 +1263,11 @@ static void box(const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], 
     gSPPopMatrix(glistp++, G_MTX_MODELVIEW);
 }
 
-/* A racer's cockpit (part 0) or engine (part 1) at c, with its axes along r, u and f, times the primitive color. */
+/* A racer's cockpit (part 0), engine (part 1) or pilot (part 2) at c, with its axes along r, u and f, times the primitive color. */
 static void model(s32 racer, s32 part, const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], u32 rgb) {
-    const G64PodMesh *m = &g64PodMeshes[racer * 2 + part];
+    const G64PodMesh *m = &g64PodMeshes[racer * 3 + part];
     const Vtx *v = modelVtx[racer];
-    s32 base = g64PodBatches[g64PodMeshes[racer * 2].first].vert, k, t;
+    s32 base = g64PodBatches[g64PodMeshes[racer * 3].first].vert, k, t;
     f32 sc = 1.0f / (f32)G64_POD_MODEL_SCALE;
     Matrix mm;
     Mtx *mtx;
@@ -1398,6 +1409,13 @@ static void draw_pod(const Pod *p) {
     c[0] = b->x, c[1] = b->y, c[2] = b->z;
     /* The cockpit, then the engines in the color of their wear and their cables. */
     model(p->racer, 0, c, r, u, f, 0xFFFFFF);
+    /* A pilot drawn from scratch sits on the seat, with the cockpit's roll. */
+    if (g64PodMeshes[p->racer * 3 + 2].count > 0) {
+        f32 seat[3];
+        for (k = 0; k < 3; k++)
+            seat[k] = c[k] + u[k] * PILOT_SEAT;
+        model(p->racer, 2, seat, r, u, f, 0xFFFFFF);
+    }
     for (e = 0; e < 2; e++) {
         f32 from[3];
         from[0] = b->x + f[0] * 12.0f, from[1] = b->y, from[2] = b->z + f[2] * 12.0f;
@@ -1555,6 +1573,8 @@ void G64PodFree(void) {
     shapeVtx = NULL;
     for (k = 0; k < G64PR_RACERS; k++)
         modelVtx[k] = NULL;
+    for (k = 0; k < PODS; k++)
+        pilotActor[k] = NULL, pilotModel[k] = NULL;
 }
 
 /* ---- The sound's reading (src/client/podsound.h) */
@@ -1942,6 +1962,191 @@ s32 G64PodTestModel(s32 k, char name[9], s32 *bank) {
             *bank = x;
             return 1;
         }
+    }
+    return 0;
+}
+
+/* ---- The pilots
+
+   Each pod's pilot sits in its cockpit. A racer from the game is drawn with the game's own model, found by name in
+   the loaded banks of the player's ROM. A racer whose model isn't loaded in this level, and every racer of Glod's
+   own, is drawn as a glove. The pilots are actors cloned from a player's glove and posed in the race's logic, the same
+   on every machine (G64PodProxies). */
+
+/* Each racer's model by name, empty for a glove, and its height above the seat. A closed cockpit raises its pilot. */
+static const char pilots[G64PR_RACERS][8] = {
+    "",        "LFsBody", "Lob_Bod", "chuckhe", "dennisb", "chestba", "swishhe", "RapHear",
+    "crumpet", "eth_che", "KBody",   "Yoofo",   "SukBody", "",        "",        "",
+    "",        "",        "",        "",        "",        "",        "gball",   "",
+};
+static const s8 pilotLift[G64PR_RACERS] = {0, 8, 0, 0, 0, 6, 0, 0, 0, 14, 8, 6, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0};
+
+/* The loaded model named name (up to 8 letters) and its scale in the level, from an actor of the level drawn with it.
+   NULL when no actor of the level has it. */
+static Object *loaded_model(const char *name, f32 *scale) {
+    Actor *a;
+    s32 i;
+    if (name[0] == 0)
+        return NULL;
+    for (a = actorList.head.next; a != &actorList.head && a != NULL; a = a->next) {
+        ObjectInstance *inst = (ObjectInstance *)a->inst;
+        if (inst == NULL || inst->obj == NULL || a->scale.x <= 0.0f)
+            continue;
+        for (i = 0; i < 8 && name[i] && inst->obj->name[i] == name[i]; i++)
+            ;
+        if (i == 8 || (name[i] == 0 && inst->obj->name[i] == 0)) {
+            *scale = a->scale.x;
+            return inst->obj;
+        }
+    }
+    return NULL;
+}
+
+static Actor *pilot_glove(void) {
+    s32 p;
+    for (p = 0; p < G64_MAX_PLAYERS; p++) {
+        Actor *g = G64PlayerGlove(p);
+        if (g != NULL)
+            return g;
+    }
+    return NULL;
+}
+
+/* A new actor at the back of the actor list, as basketball's bots (g64hoops.c). */
+static Actor *pilot_actor(const Actor *from) {
+    Actor *a = (Actor *)JallocAlloc(sizeof(Actor), 1, (char *)"G64PodPilot");
+    if (a == NULL)
+        return NULL;
+    memcpy((u8 *)a + ACTOR_LINKS, (const u8 *)from + ACTOR_LINKS, sizeof(Actor) - ACTOR_LINKS);
+    a->flags = (a->flags | 4) & ~ACTOR_CLEAR;
+    a->link = NULL;
+    a->anim = NULL;
+    AddActor(a);
+    if (a->next && a->prev == &actorList.head) {
+        a->prev->next = a->next;
+        a->next->prev = a->prev;
+        a->next = &actorList.head;
+        a->prev = actorList.head.prev;
+        actorList.head.prev->next = a;
+        actorList.head.prev = a;
+    }
+    return a;
+}
+
+void G64PodProxies(void) {
+    s32 k;
+    Actor *g;
+    if (!S.on || S.phase < G64_POD_GRID)
+        return;
+    g = pilot_glove();
+    if (g == NULL)
+        return;
+    for (k = 0; k < PODS; k++) {
+        const Pod *p = &S.pod[k];
+        Actor *a;
+        Object *m;
+        Vec3 rot;
+        f32 lift, scale;
+        if (p->kind == 0 || p->wrecked || (p->respawn > 0 && (p->respawn & 2))
+            || g64PodMeshes[p->racer * 3 + 2].count > 0) {
+            if (pilotActor[k] != NULL)
+                ZERO_VECTOR(&((Actor *)pilotActor[k])->scale);
+            continue;
+        }
+        if (pilotActor[k] == NULL) {
+            pilotActor[k] = pilot_actor(g);
+            if (pilotActor[k] == NULL)
+                continue;
+        }
+        a = pilotActor[k];
+        m = loaded_model(pilots[p->racer], &scale);
+        pilotModel[k] = m;
+        if (m != NULL) {
+            scale *= PILOT_SIZE;
+            lift = pilotLift[p->racer];
+        } else {
+            scale = PILOT_GLOVE;
+            lift = FOOT_GLOVE;
+        }
+        a->flags = (a->flags | 4) & ~ACTOR_CLEAR;
+        a->link = NULL;
+        a->anim = NULL;
+        a->pos.x = p->body.x;
+        a->pos.y = p->body.y + PILOT_SEAT + lift;
+        a->pos.z = p->body.z;
+        a->prevPos = a->pos;
+        a->vel.x = a->vel.y = a->vel.z = 0.0f;
+        rot.x = 0.0f;
+        rot.y = atan2(p->body.fx, p->body.fz);
+        rot.z = 0.0f;
+        a->rot = rot;
+        a->rotAim = rot;
+        GetQuaternionFromXYZRot(&a->rotQuat, &rot);
+        a->scale.x = a->scale.y = a->scale.z = scale;
+        a->alpha = 255;
+    }
+}
+
+/* The model a pilot is drawn with: its racer's, or NULL for the glove it was cloned from (object.c, DrawActor). */
+Object *G64PodModel(Actor *a, f32 *time, f32 *size) {
+    s32 k;
+    if (a == NULL || !S.on)
+        return NULL;
+    for (k = 0; k < PODS; k++)
+        if (pilotActor[k] != NULL && a == pilotActor[k]) {
+            if (pilotModel[k] == NULL)
+                return NULL;
+            *time = 0.0f;
+            *size = 1.0f;
+            return pilotModel[k];
+        }
+    return NULL;
+}
+
+/* 1 for a pilot: drawn also out of this camera's sight (object.c). */
+s32 G64PodActor(Actor *a) {
+    s32 k;
+    if (a == NULL || !S.on)
+        return 0;
+    for (k = 0; k < PODS; k++)
+        if (pilotActor[k] != NULL && a == pilotActor[k])
+            return 1;
+    return 0;
+}
+
+/* For tests: pod k's pilot: 2 drawn from scratch, 1 with its racer's model from the ROM (named in name), 0 as a
+   glove, -1 without a pilot. */
+s32 G64PodTestPilot(s32 k, char *name) {
+    s32 i;
+    name[0] = 0;
+    if (k < 0 || k >= PODS || S.pod[k].kind == 0)
+        return -1;
+    if (g64PodMeshes[S.pod[k].racer * 3 + 2].count > 0)
+        return 2;
+    if (pilotActor[k] == NULL || ((Actor *)pilotActor[k])->scale.x <= 0.0f)
+        return -1;
+    if (pilotModel[k] == NULL)
+        return 0;
+    for (i = 0; i < 8; i++)
+        name[i] = ((Object *)pilotModel[k])->name[i], name[i + 1] = 0;
+    return 1;
+}
+
+/* For tests: actor k of the level's list: its model's name, its scale and its height. Returns 0 past the last. */
+s32 G64PodTestActor(s32 k, char *name, f32 *scale, f32 *y) {
+    Actor *a;
+    s32 i;
+    for (a = actorList.head.next; a != &actorList.head && a != NULL; a = a->next, k--) {
+        ObjectInstance *inst = (ObjectInstance *)a->inst;
+        if (k > 0)
+            continue;
+        name[0] = 0;
+        if (inst != NULL && inst->obj != NULL)
+            for (i = 0; i < 8; i++)
+                name[i] = inst->obj->name[i], name[i + 1] = 0;
+        *scale = a->scale.x;
+        *y = a->type;
+        return 1;
     }
     return 0;
 }

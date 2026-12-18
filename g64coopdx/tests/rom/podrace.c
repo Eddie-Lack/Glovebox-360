@@ -44,6 +44,8 @@ int G64ArenaHudViews(void);
 float G64PodTestDistance(int player);
 int G64PodTestRacer(int player, int *top);
 int G64PodTestModel(int k, char name[9], int *bank);
+int G64PodTestActor(int k, char *name, float *scale, float *y);
+int G64PodTestPilot(int k, char *name);
 int G64ForgeParked(int player);
 int G64ScaleGet(int axis);
 float G64PodProbe(float x, float z, float top, int *water);
@@ -494,6 +496,18 @@ static void pick(Engine *e, const void *boot) {
     for (wait = 0; wait < 200 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
         run(1);
     check(in_game(0) && G64PodPhase() == PHASE_RACE, "the select: the countdown, then the race");
+    {
+        char name[9];
+        int gloves = 0, models = 0, drawn = 0, none = 0;
+        for (k = 0; k < 16; k++) {
+            int m = G64PodTestPilot(k, name);
+            gloves += m == 0, models += m == 1, drawn += m == 2, none += m < 0;
+        }
+        snprintf(text, sizeof text,
+                 "the select: %d pilots as gloves, %d with their racer's model, %d drawn, %d places without a pod",
+                 gloves, models, drawn, none);
+        check(gloves + models + drawn == 10 && none == 6, text);
+    }
     run(200);
     hashed("the select", TRAINING, 1);
     clean("the select");
@@ -522,6 +536,7 @@ static void tracks(Engine *e, const void *boot, int only, int reverse) {
     const uint8_t *rom = engine_rom(e, &romSize);
     char text[240], row[256];
     int levels[64], n = 0, i, strips = 0, pushes = 0, bare = 0, hazards = 0, scorches = 0, knocks = 0, cuts = 0, taken = 0;
+    int pilots = 0, gloves = 0, drawn = 0;
     FILE *f = fopen("packs-extra/glod/script.lua", "r");
     if (!f) {
         check(0, "the pack's script is read");
@@ -588,6 +603,14 @@ static void tracks(Engine *e, const void *boot, int only, int reverse) {
         knocks += G64PodTestCount(13);
         cuts += G64PodTestCount(14);
         taken += G64PodTestCount(15);
+        {
+            char name[9];
+            int k;
+            for (k = 0; k < 16; k++) {
+                int m = G64PodTestPilot(k, name);
+                pilots += m == 1, gloves += m == 0, drawn += m == 2;
+            }
+        }
         clean(text);
         stop(e, rom, romSize);
     }
@@ -600,6 +623,9 @@ static void tracks(Engine *e, const void *boot, int only, int reverse) {
         check(hazards > n && scorches > 0 && knocks > 0, text);
         snprintf(text, sizeof text, "%d shortcuts on the tracks, %d taken", cuts, taken);
         check(cuts > n / 2 && taken > cuts / 2, text);
+        snprintf(text, sizeof text, "%d pilots with their racer's model at the finish, %d drawn, %d as gloves", pilots,
+                 drawn, gloves);
+        check(pilots > 0 && drawn > 0 && gloves > 0, text);
     }
     stillPlayers = 0;
     startLevel = TRAINING;
@@ -777,7 +803,8 @@ int main(int argc, char **argv) {
     }
     engine_save(e, boot);
     viewEngine = e;
-    /* podrace ROM models LEVEL: the names of the objects the level loads, for the pilots' choice. */
+    /* podrace ROM models LEVEL: the names of the objects the level loads, and its actors' models, scales and types,
+       for the pilots' choice. */
     if (argc > 3 && strcmp(argv[2], "models") == 0) {
         char name[9];
         int k, bank;
@@ -787,6 +814,11 @@ int main(int argc, char **argv) {
             in_game(0);
             for (k = 0; G64PodTestModel(k, name, &bank); k++)
                 printf("%d %d %s\n", startLevel, bank, name);
+            {
+                float sc, ty;
+                for (k = 0; G64PodTestActor(k, name, &sc, &ty); k++)
+                    printf("A %d %s %g %g\n", startLevel, name, sc, ty);
+            }
         }
         return 0;
     }

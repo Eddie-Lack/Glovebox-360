@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes weemitt/src/game/g64podmodels.h: Glod's 24 pods, drawn from scratch.
 
-Each pod has two meshes: its cockpit and its engine. The game draws the engine twice, once on each side. Each mesh is
+Each pod has three meshes: its cockpit, its engine and its pilot. The game draws the engine twice, once on each side.
+A pilot from the game, which the game reads from the player's ROM, has an empty mesh here. Each mesh is
 made here from simple shapes: boxes, cylinders, cones, spheres and wedges, in Glod's own colors. Nothing comes from
 any game. The light is baked into the vertices' colors: each face is lit from above, a little to the front and left.
 
@@ -155,6 +156,37 @@ class Mesh:
             for k in range(segs):
                 self.tri((x, y, z), base[(k + 1) % segs], base[k], color, (x, y + radius, z))
 
+    def spike(self, base, tip, radius, color, sides=4):
+        """A cone from a ring of radius round base to the point tip, in any direction."""
+        d = norm(sub(tip, base))
+        u = norm(cross(d, (0, 1, 0) if abs(d[1]) < 0.9 else (1, 0, 0)))
+        v = cross(d, u)
+        ring = []
+        for k in range(sides):
+            t = 2 * math.pi * (k + 0.5) / sides
+            ring.append(tuple(base[i] + radius * (math.cos(t) * u[i] + math.sin(t) * v[i]) for i in range(3)))
+        mid = tuple((base[i] + tip[i]) / 2 for i in range(3))
+        for k in range(sides):
+            self.tri(ring[k], ring[(k + 1) % sides], tip, color, mid)
+            self.tri(base, ring[(k + 1) % sides], ring[k], color, mid)
+
+    def bar(self, a, b, width, color):
+        """A square bar of the given width from a to b, in any direction."""
+        d = norm(sub(b, a))
+        u = norm(cross(d, (0, 0, 1) if abs(d[2]) < 0.9 else (1, 0, 0)))
+        v = cross(d, u)
+        h = width / 2
+        corners = []
+        for p in (a, b):
+            for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                corners.append(tuple(p[i] + h * (su * u[i] + sv * v[i]) for i in range(3)))
+        mid = tuple((a[i] + b[i]) / 2 for i in range(3))
+        for k in range(4):
+            j = (k + 1) % 4
+            self.quad(corners[k], corners[j], corners[4 + j], corners[4 + k], color, mid)
+        self.quad(corners[0], corners[1], corners[2], corners[3], color, mid)
+        self.quad(corners[4], corners[5], corners[6], corners[7], color, mid)
+
 
 def shade(color, n):
     s = 0.5 + 0.5 * max(0.0, dot(n, L))
@@ -199,6 +231,7 @@ BROWN = (138, 90, 48)
 TAN = (200, 160, 110)
 PINK = (240, 140, 170)
 GOLD = (230, 180, 40)
+SILVER = (196, 198, 206)
 GLASS = (150, 210, 240)
 CORAL = (240, 110, 90)
 BONE = (230, 220, 190)
@@ -505,47 +538,148 @@ def cockpit_book(m):
     m.cyl((0, 6, 0), "y", 3, 6, GOLD, sides=5, radius2=0)
 
 
-# ---- The pods, in the roster's order: cockpit, engine, the engine's body and trim colors.
+# ---- Pilots drawn from scratch: about 8 wide and 10 high, sitting on the seat (y 0 is the seat's top), facing +z.
+# The game's own characters are read from the player's ROM instead.
+
+def eyes(m, y, z, spread=1.6, size=1.4):
+    for x in (-spread, spread):
+        m.box((x, y, z), (size, size * 1.2, 0.6), WHITE)
+        m.box((x, y - 0.1, z + 0.4), (size * 0.55, size * 0.7, 0.4), BLACK)
+
+
+def pilot_thimble(m):
+    m.cyl((0, 4, 0), "y", 3.6, 8, SILVER, sides=8, radius2=3.0)
+    for y in (6.5, 4.5):
+        for k in range(6):
+            t = 2 * math.pi * k / 6
+            m.box((3.4 * math.sin(t), y, 3.4 * math.cos(t)), (0.7, 0.7, 0.7), GRAY)
+    eyes(m, 5.5, 3.5)
+
+
+def pilot_spool(m):
+    m.cyl((0, 0.8, 0), "y", 4.2, 1.6, TAN, sides=8)
+    m.cyl((0, 4.5, 0), "y", 3.0, 6, BLUE, sides=8)
+    m.cyl((0, 8.2, 0), "y", 4.2, 1.6, TAN, sides=8)
+    eyes(m, 5, 3.0)
+
+
+def pilot_button(m):
+    m.cyl((0, 5, 0), "z", 5, 2, NAVY, sides=10)
+    m.cyl((0, 5, 0.9), "z", 3.8, 0.6, GRAY, sides=10)
+    for x, y in ((-1.4, 6.4), (1.4, 6.4), (-1.4, 3.6), (1.4, 3.6)):
+        m.box((x, y, 1.3), (1.2, 1.2, 0.5), WHITE if y > 5 else BLACK)
+    for x in (-1.4, 1.4):
+        m.box((x, 6.3, 1.6), (0.6, 0.7, 0.3), BLACK)
+
+
+def pilot_mitten(m):
+    m.box((0, 1.2, 0), (7, 2.4, 4.6), WHITE)
+    m.box((0, 5.5, 0), (6.4, 6.5, 4), WOOL, top=0.85)
+    m.sphere((0, 8.8, 0), 3.2, WOOL, rings=2, segs=8, squash=(1, 0.6, 0.62), half=True)
+    m.box((4, 5, 0), (2.2, 3.6, 2.6), WOOL, top=0.7)
+    eyes(m, 6.5, 2.1)
+
+
+def pilot_yarn(m):
+    m.sphere((0, 4.6, 0), 4.6, PINK, rings=4, segs=8)
+    for a in (-0.5, 0.0, 0.5):
+        m.bar((-4.4, 4.6 + 4 * a - 1, -1), (4.4, 4.6 + 4 * a + 1, -1), 0.8, PURPLE)
+    m.bar((3.0, 2.0, 2.0), (6.0, 0.6, 5.0), 0.7, PURPLE)
+    eyes(m, 5.6, 4.2)
+
+
+def pilot_sock(m):
+    m.box((0, 5.5, -0.5), (5, 9, 4), WHITE)
+    m.box((0, 1.5, 2.2), (5, 3, 5.4), WHITE)
+    for y in (8.4, 6.6):
+        m.box((0, y, -0.5), (5.3, 1, 4.3), RED)
+    m.box((0, 1.5, 4.6), (5.3, 3.3, 0.8), RED)
+    eyes(m, 7.5, 1.6, spread=1.3)
+
+
+def pilot_star(m):
+    mid = (0, 5, 0)
+    m.sphere(mid, 2.6, GOLD, rings=3, segs=8)
+    for k in range(5):
+        t = 2 * math.pi * k / 5
+        tip = (5.2 * math.sin(t), 5 + 5.2 * math.cos(t), 0)
+        m.spike(mid, tip, 1.8, GOLD)
+    eyes(m, 5.6, 2.3, spread=1.1, size=1.1)
+
+
+def pilot_spark(m):
+    m.box((0, 3, 0), (5, 6, 4), GRAY)
+    m.sphere((0, 7.4, 0), 2.6, DARK, rings=3, segs=8)
+    for x in (-1.6, 1.6):
+        m.bar((x, 9, 0), (x * 1.8, 12, 0), 0.5, GRAY)
+        m.sphere((x * 1.8, 12.2, 0), 0.9, YELLOW, rings=2, segs=6)
+    eyes(m, 7.6, 2.3, spread=1.0, size=1.0)
+
+
+def pilot_stitch(m):
+    m.box((0, 3.5, 0), (6, 7, 4), BLACK, top=0.85)
+    m.sphere((0, 8.4, 0), 2.6, BLACK, rings=3, segs=8)
+    m.bar((-2, 1.5, 2.1), (2, 5.5, 2.1), 0.7, RED)
+    m.bar((2, 1.5, 2.1), (-2, 5.5, 2.1), 0.7, RED)
+    for x in (-1.0, 1.0):
+        m.box((x, 8.6, 2.4), (0.9, 0.9, 0.4), RED)
+
+
+def pilot_wizard(m):
+    m.cyl((0, 3.5, 0), "y", 4, 7, PURPLE, sides=8, radius2=2.4)
+    m.sphere((0, 8.2, 0), 2.2, TAN, rings=3, segs=8)
+    m.box((0, 7, 1.8), (2.6, 2.4, 1), WHITE, front=0.4)
+    m.cyl((0, 10, 0), "y", 3.6, 0.6, NAVY, sides=8)
+    m.cyl((0, 12.5, 0), "y", 2.4, 5, NAVY, sides=8, radius2=0)
+    m.box((0, 10.8, 1.6), (1, 1, 0.4), GOLD)
+    for x in (-0.8, 0.8):
+        m.box((x, 8.6, 2.1), (0.6, 0.7, 0.3), BLACK)
+
+
+# ---- The pods, in the roster's order: cockpit, engine, the engine's body and trim colors, and the pilot (None for one
+# from the game).
 
 PODS = [
-    ("Palm Rocket", cockpit_palm, engine_basic, RED, WHITE),
-    ("Bubbler", cockpit_bowl, engine_bowl, CORAL, GLASS),
-    ("Clawbarge", cockpit_crab, engine_claw, CORAL, RED),
-    ("Big Top", cockpit_tent, engine_basic, YELLOW, RED),
-    ("Shooting Gallery", cockpit_gallery, engine_tin_duck, GRAY, YELLOW),
-    ("Plank Runner", cockpit_barrel, engine_cannon, DARK, GOLD),
-    ("Crow's Nest", cockpit_basket, engine_sail, BROWN, WHITE),
-    ("Fossil Fury", cockpit_fossil, engine_bone, BONE, BROWN),
-    ("Stone Roller", cockpit_stone, engine_stone, STONE, DARK),
-    ("Lantern", cockpit_lantern, engine_candle, WHITE, DARK),
-    ("Cauldron", cockpit_cauldron, engine_broom, PURPLE, YELLOW),
-    ("Saucer Sled", cockpit_saucer, engine_dish, GRAY, CYAN),
-    ("Tin Can", cockpit_can, engine_coil, GRAY, ORANGE),
-    ("Sewing Kit", cockpit_thimble, engine_needle, GRAY, PINK),
-    ("Bobbin", cockpit_spool, engine_bobbin, TAN, BLUE),
-    ("Four Holes", cockpit_button, engine_button, NAVY, GRAY),
-    ("Snowdrift", cockpit_mitten, engine_wool, WOOL, WHITE),
-    ("Tangle", cockpit_yarn, engine_yarn, PINK, PURPLE),
-    ("Heel Toe", cockpit_sock, engine_shoe, BROWN, BLACK),
-    ("Star Card", cockpit_garib, engine_card, WHITE, GOLD),
-    ("Spark Coil", cockpit_monster, engine_rod, DARK, GRAY),
-    ("Fist", cockpit_fist, engine_spike, BLACK, RED),
-    ("Bounce", cockpit_ball, engine_plain, WHITE, RED),
-    ("Spellbook", cockpit_book, engine_star, NAVY, GOLD),
+    ("Palm Rocket", cockpit_palm, engine_basic, RED, WHITE, None),
+    ("Bubbler", cockpit_bowl, engine_bowl, CORAL, GLASS, None),
+    ("Clawbarge", cockpit_crab, engine_claw, CORAL, RED, None),
+    ("Big Top", cockpit_tent, engine_basic, YELLOW, RED, None),
+    ("Shooting Gallery", cockpit_gallery, engine_tin_duck, GRAY, YELLOW, None),
+    ("Plank Runner", cockpit_barrel, engine_cannon, DARK, GOLD, None),
+    ("Crow's Nest", cockpit_basket, engine_sail, BROWN, WHITE, None),
+    ("Fossil Fury", cockpit_fossil, engine_bone, BONE, BROWN, None),
+    ("Stone Roller", cockpit_stone, engine_stone, STONE, DARK, None),
+    ("Lantern", cockpit_lantern, engine_candle, WHITE, DARK, None),
+    ("Cauldron", cockpit_cauldron, engine_broom, PURPLE, YELLOW, None),
+    ("Saucer Sled", cockpit_saucer, engine_dish, GRAY, CYAN, None),
+    ("Tin Can", cockpit_can, engine_coil, GRAY, ORANGE, None),
+    ("Sewing Kit", cockpit_thimble, engine_needle, GRAY, PINK, pilot_thimble),
+    ("Bobbin", cockpit_spool, engine_bobbin, TAN, BLUE, pilot_spool),
+    ("Four Holes", cockpit_button, engine_button, NAVY, GRAY, pilot_button),
+    ("Snowdrift", cockpit_mitten, engine_wool, WOOL, WHITE, pilot_mitten),
+    ("Tangle", cockpit_yarn, engine_yarn, PINK, PURPLE, pilot_yarn),
+    ("Heel Toe", cockpit_sock, engine_shoe, BROWN, BLACK, pilot_sock),
+    ("Star Card", cockpit_garib, engine_card, WHITE, GOLD, pilot_star),
+    ("Spark Coil", cockpit_monster, engine_rod, DARK, GRAY, pilot_spark),
+    ("Fist", cockpit_fist, engine_spike, BLACK, RED, pilot_stitch),
+    ("Bounce", cockpit_ball, engine_plain, WHITE, RED, None),
+    ("Spellbook", cockpit_book, engine_star, NAVY, GOLD, pilot_wizard),
 ]
 
 
 def main():
     verts, tris, batch_rows, mesh_rows = [], [], [], []
     report = []
-    for name, cockpit, engine, body, trim in PODS:
+    for name, cockpit, engine, body, trim, pilot in PODS:
         counts = []
-        for part in (0, 1):
+        for part in (0, 1, 2):
             m = Mesh()
             if part == 0:
                 cockpit(m)
-            else:
+            elif part == 1:
                 engine(m, body, trim)
+            elif pilot is not None:
+                pilot(m)
             first = len(batch_rows)
             for bv, bt in batches(m):
                 batch_rows.append((len(verts), len(bv), len(tris), len(bt)))
@@ -553,10 +687,10 @@ def main():
                 tris.extend(bt)
             mesh_rows.append((first, len(batch_rows) - first))
             counts.append(len(m.tris))
-        report.append("%s: %d and %d triangles" % (name, counts[0], counts[1]))
+        report.append("%s: %d, %d and %d triangles" % (name, counts[0], counts[1], counts[2]))
     lines = [
         "/* g64coopdx: Glod's pods, written by packs-extra/glod/models/make_pods.py. Do not edit: change the script and run",
-        "   it again. Each pod has a cockpit mesh and an engine mesh (G64PodMesh), each in batches of at most",
+        "   it again. Each pod has a cockpit, an engine and a pilot mesh (G64PodMesh), each in batches of at most",
         "   %d vertices. A vertex is x, y, z in quarters of a unit, then its color. */" % BATCH,
         "#ifndef G64PODMODELS_H",
         "#define G64PODMODELS_H",
@@ -573,8 +707,8 @@ def main():
         "    s16 vert, verts, tri, tris;",
         "} G64PodBatch;",
         "",
-        "/* Each pod's cockpit, then its engine. */",
-        "static const G64PodMesh g64PodMeshes[G64_POD_MODELS * 2] = {",
+        "/* Each pod's cockpit, its engine, then its pilot (empty for a pilot from the game). */",
+        "static const G64PodMesh g64PodMeshes[G64_POD_MODELS * 3] = {",
     ]
     lines += ["    {%d, %d}," % r for r in mesh_rows]
     lines += ["};", "", "static const G64PodBatch g64PodBatches[%d] = {" % len(batch_rows)]

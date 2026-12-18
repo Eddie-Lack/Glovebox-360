@@ -90,12 +90,18 @@ static void test_bots(void) {
 }
 
 static void test_models(void) {
-    int m, k, t, batchesOk = 1, sizeOk = 1, used = 1;
-    for (m = 0; m < G64_POD_MODELS * 2; m++) {
+    int m, k, t, batchesOk = 1, sizeOk = 1, used = 1, drawn = 0;
+    for (m = 0; m < G64_POD_MODELS * 3; m++) {
         const G64PodMesh *mesh = &g64PodMeshes[m];
         int lo[3] = {99999, 99999, 99999}, hi[3] = {-99999, -99999, -99999};
-        if (mesh->count < 1)
+        /* A pilot from the game has no mesh. */
+        if (m % 3 == 2) {
+            if (mesh->count < 1)
+                continue;
+            drawn++;
+        } else if (mesh->count < 1) {
             used = 0;
+        }
         for (k = mesh->first; k < mesh->first + mesh->count; k++) {
             const G64PodBatch *b = &g64PodBatches[k];
             if (b->verts < 3 || b->verts > 32 || b->tris < 1 || b->vert + b->verts > G64_POD_MODEL_VERTS)
@@ -111,8 +117,13 @@ static void test_models(void) {
                 }
             }
         }
-        /* A cockpit fits in 30 by 26 by 40 units round the pod's place, an engine in 22 by 34 by 44. */
-        if (m % 2 == 0) {
+        /* A cockpit fits in 30 by 26 by 40 units round the pod's place, an engine in 22 by 34 by 44, a pilot in 14 by
+           16 by 12. */
+        if (m % 3 == 2) {
+            if (hi[0] - lo[0] > 14 * G64_POD_MODEL_SCALE || hi[1] - lo[1] > 16 * G64_POD_MODEL_SCALE ||
+                hi[2] - lo[2] > 12 * G64_POD_MODEL_SCALE || lo[1] < -G64_POD_MODEL_SCALE)
+                sizeOk = 0;
+        } else if (m % 3 == 0) {
             if (hi[0] - lo[0] > 30 * G64_POD_MODEL_SCALE || hi[1] - lo[1] > 26 * G64_POD_MODEL_SCALE ||
                 hi[2] - lo[2] > 40 * G64_POD_MODEL_SCALE)
                 sizeOk = 0;
@@ -128,7 +139,8 @@ static void test_models(void) {
     }
     check(G64_POD_MODELS == G64PR_RACERS, "a model for each racer");
     check(batchesOk, "each batch has 3 to 32 vertices and its triangles' corners are in it");
-    check(used, "every cockpit and engine has a batch and fits its size");
+    check(used, "every cockpit, engine and pilot fits its size, and every cockpit and engine has a batch");
+    check(drawn == 10, "the 10 racers of Glod's own have a pilot drawn from scratch");
 }
 
 int main(void) {
