@@ -770,6 +770,24 @@ hoops: hoops-unit hoops-build
 	    > build/tests/hoops-windows.out
 	cmp build/tests/hoops.out build/tests/hoops-windows.out
 
+# Glod (packs-extra/glod) with the real game: races with 2 and 16 players over a lossy network, and the mode off.
+# Linux and Wine must print the same (needs the ROM in GLOVER_ROM). First the physics without the game.
+PODRACE_ROM_SRC := tests/rom/podrace.c $(filter-out tests/rom/hide.c,$(HIDE_ROM_SRC))
+.PHONY: podrace-build podrace
+podrace-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/podrace $(PODRACE_ROM_SRC) \
+	    $(ENGINE_LINUX) -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/podrace.exe $(PODRACE_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+podrace: pod-unit podrace-build
+	build/tests/podrace "$$GLOVER_ROM" > build/tests/podrace.out || { cat build/tests/podrace.out; exit 1; }
+	tail -1 build/tests/podrace.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/podrace.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/podrace-windows.out
+	cmp build/tests/podrace.out build/tests/podrace-windows.out
+
 # Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep
 # of tests/rom/forge.c). Four runs at a time, on Linux (needs the ROM in GLOVER_ROM).
 forgesweep: forge-build

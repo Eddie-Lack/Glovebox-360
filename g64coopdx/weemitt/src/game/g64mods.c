@@ -22,6 +22,7 @@ PORT_C_BEGIN
 #include "g64mods.h"
 #include "g64hunter.h"
 #include "g64hoops.h"
+#include "g64pod.h"
 #include "ball.h"
 #include "g64ap.h"
 #include "g64cheats.h"
@@ -91,6 +92,8 @@ void G64ModsDrawSurface(void) {
     G64HunterDraw();
     /* The basketball court and what lies on it (g64hoops.c). */
     G64HoopsDraw();
+    /* Glod's pods (g64pod.c). */
+    G64PodDraw();
     if (surfaceKind == G64_SURFACE_NONE)
         return;
     v = surfaceVtx;
@@ -605,6 +608,8 @@ void G64ModsFree(void) {
     G64HunterFree();
     /* The basketball mode's actors and vertices (g64hoops.c). */
     G64HoopsFree();
+    /* Glod's shapes (g64pod.c). */
+    G64PodFree();
     tintedCount = 0;
     for (k = 0; k < G64_CLONES; k++) {
         if (cloneActor[k] != NULL) {
@@ -631,7 +636,10 @@ u32 G64ModsHash(void) {
     u32 hunter = G64HunterHash();
     /* The basketball mode's part (g64hoops.c): 0 while no script used it. */
     u32 hoops = G64HoopsHash();
+    /* Glod's part (g64pod.c): 0 while no script used it. */
+    u32 pod = G64PodHash();
     s32 used = surfaceKind != 0 || exitLocked || recording != 0 || firstPerson != 0 || hunter != 0 || hoops != 0 ||
+               pod != 0 ||
                ballForms != G64_BALL_FORMS_ALL || powerBall;
     if (!used)
         return 0;
@@ -655,6 +663,8 @@ u32 G64ModsHash(void) {
         MIX(hunter);
     if (hoops)
         MIX(hoops);
+    if (pod)
+        MIX(pod);
     /* The ball's forms, only when set, as the first-person view. */
     if (ballForms != G64_BALL_FORMS_ALL || powerBall)
         MIX(0x42460000u | (u32)ballForms | ((u32)powerBall << 8));

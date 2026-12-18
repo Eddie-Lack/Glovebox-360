@@ -89,6 +89,7 @@ int G64FirstPerson(void);
 int G64FirstPersonGlove(float pos[3], float *standY, float *facing, int *onBall, int *reversed);
 int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
+int G64PodView(int player, float eye[3], float look[3]);
 /* VR (vrview.h, weemitt's g64camera.c). */
 int G64SetVRView(int fov);
 int G64VRSky(float *perRad, float *period);
@@ -6219,7 +6220,15 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         float game[3], target[3], at[3];
         int allowed = G64ViewCamera(game, target);
         int fpMode = !forgeWant && !G64ForgeParked(me) ? G64FirstPerson() : 0;
+        float podEye[3], podLook[3];
         vrBuilt = g64_vr_quat_identity();
+        /* Glod's chase camera behind this player's pod (weemitt's g64pod.c). */
+        if (!forgeWant && G64PodView(me, podEye, podLook)) {
+            static const float up[3] = {0.0f, 1.0f, 0.0f};
+            G64SetFirstPersonView(podEye, podLook, up);
+            fpMode = 0;
+            goto viewDone;
+        }
         if (vrOn && !forgeWant && !G64ForgeParked(me)) {
             /* VR always shows this player's view in first person, Steady: it never rolls or tips with the glove. The
                view looks where the head looks now. */
@@ -6263,6 +6272,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
                 g64_freecam_view(&freecam, game, target, allowed, g64_iclient_instance(iclient), at))
                 G64SetViewCamera(at);
         }
+    viewDone:;
     }
     /* A hider who looks like a prop that has risen sees it: the view rises with it (weemitt's g64hide.c). */
     if (!forgeWant)

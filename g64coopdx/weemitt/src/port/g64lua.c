@@ -1374,6 +1374,34 @@ static const luaL_Reg hoopsApi[] = {{"hoops", api_hoops},
                                     {"hoops_fouls", api_hoops_fouls},
                                     {NULL, NULL}};
 
+/* ---- Calls for Glod (docs/scripts.md, "Calls for Glod"; weemitt's g64pod.c) */
+
+void G64SetPod(int on, int laps);
+int G64PodPhase(void);
+
+/* game.pod(on, laps): with true, the race runs in this level, with 1 to 9 laps (3). With false it stops, and the gloves
+   come back where their pods are. */
+static int api_pod(lua_State *L) {
+    lua_Integer laps;
+    luaL_checkany(L, 1);
+    if (!lua_toboolean(L, 1)) {
+        G64SetPod(0, 3);
+        return 0;
+    }
+    laps = luaL_optinteger(L, 2, 3);
+    luaL_argcheck(L, laps >= 1 && laps <= 9, 2, "a race has 1 to 9 laps");
+    G64SetPod(1, (int)laps);
+    return 0;
+}
+
+/* game.pod_phase(): 0 off, 1 the gloves are parked, 2 the countdown, 3 the race, 4 its end. */
+static int api_pod_phase(lua_State *L) {
+    lua_pushinteger(L, G64PodPhase());
+    return 1;
+}
+
+static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {NULL, NULL}};
+
 static int api_log(lua_State *L);
 
 static const luaL_Reg api[] = {{"frame", api_frame}, {"clock", api_clock}, {"clock_stop", api_clock_stop},         {"level", api_level},   {"has_player", api_has_player},
@@ -1758,6 +1786,7 @@ static int load_script(lua_State *L) {
     luaL_setfuncs(L, chaosApi, 0);
     luaL_setfuncs(L, hunterApi, 0);
     luaL_setfuncs(L, hoopsApi, 0);
+    luaL_setfuncs(L, podApi, 0);
     lua_setglobal(L, "game");
     lua_getglobal(L, "math");
     lua_pushcfunction(L, api_sin);

@@ -605,7 +605,7 @@ Windows +mods build named to the owner.
 | # | Milestone | Done |
 | --- | --- | --- |
 | 0 | Research and this plan. The owner's answers to the first questions | done |
-| 1 | Physics on one track (Practice Run): the pod, parked gloves and balls, the chase camera, hover, walls, steering, slide, snap, pitch, roll, jumps, one pod model; the pure physics and its tests; `make podrace` round 1 with 2 and 16 players | |
+| 1 | Physics on one track (Practice Run): the pod, parked gloves and balls, the chase camera, hover, walls, steering, slide, snap, pitch, roll, jumps, one pod model; the pure physics and its tests; `make podrace` round 1 with 2 and 16 players | done. The Training course plays at x 2.5, y 1.5, z 2.5. The grid is four across and moves toward its front where it has no ground |
 | 2 | The HUD, boost, heat, damage, fire, explosions, repair, respawn; the first engine sounds | |
 | 3 | Computer racers on Practice Run: the steering, the difficulties; the line tool | |
 | 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | |
