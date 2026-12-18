@@ -25,6 +25,7 @@
 #define PL_DECK_TRIES 12   /* decks for one leg before it fails */
 #define PL_LAP_SHORT 2500.0f /* a lap\'s far place nearer than this looks farther with decks */
 #define PL_LAP_FAR 6000.0f  /* and no farther than this */
+#define PL_SKY_WIDTH 160.0f /* a sky track's half width */
 #define PL_WALL_CHECKS 4000 /* pairs checked for walls, best first */
 #define PL_DECK_APART 160.0f /* a pair with both ends this near a placed deck's is not placed again */
 
@@ -235,6 +236,63 @@ static int pl_snap(const PLGrid *g, float x, float z) {
         }
     }
     return best;
+}
+
+/* A sky track: an oval of decks over the level, round center, with straights of length long along x and ends of
+   radius r. It rises from the center's height in steps of 100 units until no wall stands on its way, up to 3000
+   units. out gets the line (about spacing apart), decks the decks. Returns the points, or 0. */
+static int pl_sky(const PLWorld *w, const float center[3], float longSide, float r, float spacing, float out[][4],
+                  int max, float decks[][7], int *nDecks) {
+    enum { ENDS = 6 };
+    float ring[2 * ENDS + 2][2], y = center[1];
+    int corners = 0, i, k, tries, points = 0;
+    /* The oval's corners, round in order: the far straight, the right end, the near straight, the left end. */
+    for (i = 0; i <= ENDS; i++) {
+        float a = -1.5707963f + 3.1415927f * (float)i / ENDS;
+        ring[corners][0] = center[0] + longSide * 0.5f + r * cosf(a), ring[corners][1] = center[2] + r * sinf(a);
+        corners++;
+    }
+    for (i = 0; i <= ENDS; i++) {
+        float a = 1.5707963f + 3.1415927f * (float)i / ENDS;
+        ring[corners][0] = center[0] - longSide * 0.5f + r * cosf(a), ring[corners][1] = center[2] + r * sinf(a);
+        corners++;
+    }
+    for (tries = 0; tries <= 30; tries++, y += 100.0f) {
+        int clear = 1;
+        for (i = 0; i < corners && clear; i++) {
+            const float *a = ring[i], *b = ring[(i + 1) % corners];
+            float p[3], q[3], side;
+            for (side = -1.0f; side <= 1.0f && clear; side += 1.0f) {
+                float dx = b[0] - a[0], dz = b[1] - a[1], len = sqrtf(dx * dx + dz * dz);
+                float ox = -dz / len * PL_SKY_WIDTH * side, oz = dx / len * PL_SKY_WIDTH * side;
+                p[0] = a[0] + ox, p[1] = y + PL_HOVER, p[2] = a[1] + oz;
+                q[0] = b[0] + ox, q[1] = y + PL_HOVER, q[2] = b[1] + oz;
+                clear &= !w->wall(w->ctx, p, q);
+                p[1] = q[1] = y + 4.0f;
+                clear &= !w->wall(w->ctx, p, q);
+            }
+        }
+        if (clear)
+            break;
+    }
+    if (tries > 30 || corners > PL_DECKS)
+        return 0;
+    *nDecks = 0;
+    for (i = 0; i < corners; i++) {
+        const float *a = ring[i], *b = ring[(i + 1) % corners];
+        float dx = b[0] - a[0], dz = b[1] - a[1], len = sqrtf(dx * dx + dz * dz), ex = dx / len * 60.0f,
+              ez = dz / len * 60.0f, t;
+        float *d = decks[(*nDecks)++];
+        /* Each deck reaches past its corners: the joins have no gap. */
+        d[0] = a[0] - ex, d[1] = y, d[2] = a[1] - ez, d[3] = b[0] + ex, d[4] = y, d[5] = b[1] + ez, d[6] = PL_SKY_WIDTH;
+        for (t = 0.0f; t < len && points < max; t += spacing) {
+            out[points][0] = a[0] + dx * t / len, out[points][1] = y, out[points][2] = a[1] + dz * t / len;
+            out[points][3] = PL_SKY_WIDTH - 40.0f;
+            points++;
+        }
+    }
+    (void)k;
+    return points;
 }
 
 /* The cells reachable from cell a, as 1s in mark. */

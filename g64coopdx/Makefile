@@ -797,7 +797,8 @@ podrace: pod-unit podrace-build
 
 # Glod's tracks, made from each level on this machine (needs the ROM in GLOVER_ROM): the line tool runs for each
 # level (LEVEL KIND SCALE), 4 at a time, and packs-extra/glod/make_tracks.py writes the lines and decks into the
-# pack's script. A point-to-point track whose exit is out of reach becomes a lap. PODLINE_MAP=FILE writes a map.
+# pack's script. A point-to-point track whose exit is out of reach becomes a lap, and a lap of fewer than 20 points
+# a sky track: an oval of decks over the level. PODLINE_MAP=FILE writes a map.
 PODLINE_TRACKS = 0:lap:200:150:200 1:lap:200:150:200 2:lap:200:150:200 3:lap:200:150:200 4:lap:200:150:200 \
     5:lap:200:150:200 6:lap:250:150:250 7:lap:200:150:200 8:lap:300:200:300 9:lap:250:40:250 10:end:200:150:200 \
     11:end:200:150:200 12:end:200:150:200 13:lap:300:150:300 14:end:200:150:200 15:end:200:150:200 \
@@ -811,10 +812,12 @@ PODLINE_TRACKS = 0:lap:200:150:200 1:lap:200:150:200 2:lap:200:150:200 3:lap:200
 podlines: podrace-build
 	@mkdir -p build/tests/podlines
 	@echo $(PODLINE_TRACKS) | tr ' ' '\n' | xargs -P 4 -I{} sh -c 'set -- $$(echo {} | tr : " "); \
-	    out=build/tests/podlines/$$1.lua; \
+	    out=build/tests/podlines/$$1.lua; short() { ! grep -q "^LINES" $$out || \
+	        [ $$(grep -o "points = {[^}]*" $$out | tr -cd , | wc -c) -lt 79 ]; }; \
 	    build/tests/podrace "$$GLOVER_ROM" line $$1 $$3 $$4 $$5 $$2 > $$out 2>/dev/null; \
-	    if [ $$2 = end ] && grep -q FAIL $$out; then \
-	        build/tests/podrace "$$GLOVER_ROM" line $$1 $$3 $$4 $$5 lap > $$out 2>/dev/null; fi; true'
+	    if [ $$2 = end ] && short; then \
+	        build/tests/podrace "$$GLOVER_ROM" line $$1 $$3 $$4 $$5 lap > $$out 2>/dev/null; fi; \
+	    if short; then build/tests/podrace "$$GLOVER_ROM" line $$1 $$3 $$4 $$5 sky > $$out 2>/dev/null; fi; true'
 	python3 packs-extra/glod/make_tracks.py build/tests/podlines/*.lua
 
 # Every row of the Forge's palette in every level: added, played on, saved and played from the saved file (the sweep

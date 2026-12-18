@@ -8,7 +8,7 @@
  *      Seven bots, the pack's default, race behind them on the racing line: each place is held once, and every bot
  *      gets past its first lap.
  *   2. Sixteen players race the same way, each with its own pattern: the frame's limits with 16 pods, no room for bots.
- *   3. The mode off: the pack's script in a level with no track (Pirates 3). The mode's part of the hash stays 0.
+ *   3. The mode off: another pack's script (Flood) in Atlantis 1. The mode's part of the hash stays 0.
  *   4. Every track of the pack: one player and three bots at WIZARD race one lap, and a bot finishes.
  * In runs 1 and 2 no machine is told of a desync, every hash check of the host matches, and frames were run again.
  * Machine 0 draws views as the window program does, with the chase camera of each player's pod. Each view leaves
@@ -16,9 +16,9 @@
  *
  * Usage: podrace ROM [RUN]. Without a ROM file it prints that it was skipped and exits with 0. make podrace runs it.
  *
- * podrace ROM line LEVEL SX SY SZ lap|end prints a racing line for LEVEL at the scale SX/SY/SZ (hundredths) as a
+ * podrace ROM line LEVEL SX SY SZ lap|end|sky prints a racing line for LEVEL at the scale SX/SY/SZ (hundredths) as a
  * line of Lua (podline.h). A lap line goes from the glove's start through the restart gates and back; an end line
- * goes from the start through the gates to the exit. make podlines runs it for each track. */
+ * goes from the start through the gates to the exit. A sky line is an oval of decks over the level. make podlines runs it for each track. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,7 +48,7 @@ int G64PodWallBetween(const float a[3], const float b[3]);
 int G64PodMarks(float *start, float *gates, int max, float *exitAt, int *exit);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 
-enum { TRAINING = 9, NO_TRACK = 22 }; /* Pirates 3 has no track yet */
+enum { TRAINING = 9, ATLANTIS1 = 10 };
 enum { PHASE_OFF, PHASE_WAIT, PHASE_GRID, PHASE_RACE };
 
 #define MAXP 16
@@ -400,14 +400,14 @@ static void race(Engine *e, const void *boot, int n, int frames, const char *nam
 static void mode_off(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
-    startLevel = NO_TRACK;
-    if (!start(e, boot, 2, "packs-extra/glod/script.lua")) {
+    startLevel = ATLANTIS1;
+    if (!start(e, boot, 2, "packs/flood/script.lua")) {
         check(0, "the session starts");
         startLevel = TRAINING;
         return;
     }
     run(300);
-    hashed("the mode off in another level", NO_TRACK, 0);
+    hashed("the mode off with another pack's script", ATLANTIS1, 0);
     check(in_game(0) && G64PodPhase() == PHASE_OFF && !G64ForgeParked(0), "the mode off: no race, no glove parked");
     stop(e, rom, romSize);
     startLevel = TRAINING;
@@ -483,7 +483,7 @@ static void tool_decks(void *ctx, const float *d, int count) {
     G64SetPodDecks(d, count);
 }
 
-static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int sz, int loop) {
+static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int sz, int loop, int sky) {
     static float out[256][4], decks[PL_DECKS][7];
     int nDecks = 0;
     char file[64];
@@ -553,14 +553,23 @@ static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int
     w.wall = tool_wall;
     w.decks = tool_decks;
     w.ctx = NULL;
-    /* A lap first tries far places with decks when the floor round the start is small; then the floor it reaches. */
+    /* A sky track: an oval of decks over the level, from the glove's start. */
     points = 0;
-    if (loop) {
+    if (sky) {
+        float center[3];
+        center[0] = start0[0], center[1] = start0[1] + 200.0f, center[2] = start0[2];
+        points = pl_sky(&w, center, 3000.0f, 800.0f, 120.0f, out, 256, decks, &nDecks);
+        if (!points)
+            snprintf(err, sizeof err, "no height without walls for a sky track");
+        loop = 1;
+    }
+    /* A lap first tries far places with decks when the floor round the start is small; then the floor it reaches. */
+    if (loop && !sky) {
         G64SetPodDecks(NULL, 0);
         points = pl_make(&w, start0, ways, nWays, loop, 1, 40.0f, 6000.0f, 120.0f, out, 256, decks, &nDecks, err,
                          sizeof err);
     }
-    if (!points) {
+    if (!points && !sky) {
         G64SetPodDecks(NULL, 0);
         points = pl_make(&w, start0, ways, nWays, loop, 0, 40.0f, 6000.0f, 120.0f, out, 256, decks, &nDecks, err,
                          sizeof err);
@@ -612,7 +621,7 @@ int main(int argc, char **argv) {
     viewEngine = e;
     if (argc > 7 && strcmp(argv[2], "line") == 0) {
         int r = make_line(e, boot, atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), atoi(argv[6]),
-                          strcmp(argv[7], "lap") == 0);
+                          strcmp(argv[7], "lap") == 0, strcmp(argv[7], "sky") == 0);
         free(boot);
         free(viewState);
         engine_free(e);
