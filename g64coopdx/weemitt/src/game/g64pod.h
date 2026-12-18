@@ -33,12 +33,40 @@ void G64PodGameInput(s32 player, u16 *buttons, s8 *stickX, s8 *stickY);
    C-down. 1 when the player has a pod. It reads the race and changes nothing. */
 s32 G64PodView(s32 player, f32 eye[3], f32 look[3]);
 
+/* What this machine's race sound reads (src/client/podsound.h): the countdown's step (3, 2, 1, then 0 for a second
+   after the start, else -1), 1 while the pod boosts, the explosions so far, the race's frame; then in thousandths the
+   speed's share of top speed, the boost, the worse engine's wear, a fire, the heat warning, the repair, and the nearest
+   other pod's loudness, pitch and side. 1 when the player has a pod. It reads the race and changes nothing. */
+enum {
+    G64_POD_SND_STEP,
+    G64_POD_SND_BOOSTING,
+    G64_POD_SND_WRECKS,
+    G64_POD_SND_FRAME,
+    G64_POD_SND_SPEED,
+    G64_POD_SND_BOOST,
+    G64_POD_SND_DAMAGE,
+    G64_POD_SND_FIRE,
+    G64_POD_SND_HEAT,
+    G64_POD_SND_REPAIR,
+    G64_POD_SND_NEAR_GAIN,
+    G64_POD_SND_NEAR_PITCH,
+    G64_POD_SND_NEAR_PAN,
+    G64_POD_SND_WORDS
+};
+s32 G64PodSound(s32 player, s32 out[G64_POD_SND_WORDS]);
+
+/* The HUD of a player's pod. G64PodHudView names the player before a view draw; PrintOverlays (overlay.c) calls
+   G64PodHud in the view's draw, which returns 1 when it drew. */
+void G64PodHudView(s32 player);
+s32 G64PodHud(void);
+
 /* The game's side: the pods in the world's drawing, the level's end, the hash (0 while no script used the mode). */
 void G64PodDraw(void);
 void G64PodFree(void);
 u32 G64PodHash(void);
 
-/* For tests: the frames raced, the respawns so far, and the hardest wall hit seen; a player's way driven. */
+/* For tests: the frames raced (0), the respawns so far (1), the hardest wall hit seen (2), the boosts (3), the engines
+   that caught fire (4), the fires put out (5), the explosions (6) and the hottest engine (7); a player's way driven. */
 s32 G64PodTestCount(s32 which);
 f32 G64PodTestDistance(s32 player);
 

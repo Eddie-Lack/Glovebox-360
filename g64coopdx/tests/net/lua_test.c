@@ -287,6 +287,16 @@ void G64SetHunterFog(int on, int fogStart, int fogEnd, unsigned int rgb) {
     (void)rgb;
 }
 
+/* Glod's calls (weemitt's g64pod.c): the stand-in keeps what game.pod set. */
+static int podOn = -1, podLaps;
+void G64SetPod(int on, int laps) {
+    podOn = on;
+    podLaps = laps;
+}
+int G64PodPhase(void) {
+    return podOn == 1 ? 3 : 0;
+}
+
 /* The basketball calls (weemitt's g64hoops.c): the stand-in keeps what game.hoops set. RED has 12 points, BLUE 9.
    Player 0 is on RED and holds the ball. */
 static int hoopsOn, hoopsSize, hoopsMinutes;
@@ -1041,6 +1051,23 @@ int main(void) {
             strcmp(hideLegend[0], "D-UP  NEXT PROP") != 0 || strlen(hideLegend[3]) != 24 || hideLegendShown != 8 ||
             strcmp(hideLegend[5], "C-UP  CALL") != 0 || hideCalls != 0x40) {
             printf("FAIL calls for hide-and-seek modes\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* Glod's calls: game.pod with its laps (3 without them), the phase, and laps out of 1 to 9 that stop the script. */
+    {
+        static const char script[] =
+            "game.pod(true)\n"
+            "if game.pod_phase() ~= 3 then error('wrong phase') end\n"
+            "game.pod(true, 5)\n"
+            "if pcall(game.pod, true, 0) or pcall(game.pod, true, 10) then error('allowed') end\n";
+        printf("calls for Glod\n");
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        if (!G64LuaActive() || podOn != 1 || podLaps != 5) {
+            printf("FAIL calls for Glod\n");
             failed++;
         }
         G64LuaReset();

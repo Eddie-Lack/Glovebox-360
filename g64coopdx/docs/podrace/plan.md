@@ -136,7 +136,7 @@ The engines' places are drawn only. They trail behind the cockpit on a spring an
 - A spring holds the pod at its height. It has strong damping: the pod follows bumps but does not bounce on them.
 - Gravity is 2.2 units a frame each frame. That is stronger than the glove's, for short heavy jumps.
 - A pod leaves the ground when the ground drops away faster than the spring can follow. A ramp throws the pod.
-- A landing faster than 18 units a frame down damages both engines by the excess.
+- A landing faster than 18 units a frame down damages both engines by the excess, 1 wear for each unit.
 - Water: the pod hovers over water as over ground, 20% slower.
 - Out of the level: a pod that falls 600 units below the last ground, or under the game's death plane, comes back at
   its last checkpoint after 2 seconds.
@@ -145,16 +145,17 @@ The engines' places are drawn only. They trail behind the cockpit on a spring an
 
 - Each substep sweeps the pod's path with the game's collision (as `G64ForgeSight` does). A hit stops the pod at
   the wall. The part of the velocity into the wall bounces back at 30%. The rest slides along the wall.
-- Damage from a wall is the speed into the wall, past 6 units a frame. It goes to the engine on the side that hit.
-  A hard hit ends a boost.
+- Damage from a wall is 0.8 wear for each unit of speed into the wall past 6 units a frame. It goes to the engine on
+  the side that hit. A hit at top speed takes about a third of an engine. A hard hit ends a boost.
 - Pods are circles in x and z (radius 14, or 6 rolled) with a height. Two pods that touch push apart. Each takes
-  damage from their closing speed. A faster pod pushes a slower one sideways.
+  damage from their closing speed: 0.5 wear for each unit past 6. A faster pod pushes a slower one sideways.
 - Moving platforms carry a pod as they carry the glove.
 
 ### Boost
 
-- Ready: above 75% of top speed, while not repairing.
-- Charge: nose down fills the meter in 20 frames. The meter empties when the pod drops below the ready speed.
+- Ready: above 60% of top speed, while not repairing and no engine burns.
+- Charge: nose down on the ground fills the meter in 12 frames. A jump keeps the charge. The meter empties when
+  the pod drops below the ready speed.
 - Fire: with a full meter, let go of the throttle and press it again within 8 frames. Hold it to keep boosting.
 - Speed: top speed rises to 125%, and to 140% over the next 3 seconds of boost.
 - Heat: each engine heats by 1.4 a frame while boosting. It cools by the cooling stat's rate otherwise.
@@ -606,7 +607,7 @@ Windows +mods build named to the owner.
 | --- | --- | --- |
 | 0 | Research and this plan. The owner's answers to the first questions | done |
 | 1 | Physics on one track (Practice Run): the pod, parked gloves and balls, the chase camera, hover, walls, steering, slide, snap, pitch, roll, jumps, one pod model; the pure physics and its tests; `make podrace` round 1 with 2 and 16 players | done. The Training course plays at x 2.5, y 1.5, z 2.5. The grid is four across and moves toward its front where it has no ground |
-| 2 | The HUD, boost, heat, damage, fire, explosions, repair, respawn; the first engine sounds | |
+| 2 | The HUD, boost, heat, damage, fire, explosions, repair, respawn; the first engine sounds | done. The HUD shows the time, the speed, the boost meter and its light, the engines and their heat, and the countdown. The position, the lap, the minimap and `WRONG WAY` need the racing line: they come with milestones 3 and 4. The sounds are made in code (`src/client/podsound.c`). Hits hurt less than the first numbers: medium damage lost an engine at each wall |
 | 3 | Computer racers on Practice Run: the steering, the difficulties; the line tool | |
 | 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | |
 | 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | |

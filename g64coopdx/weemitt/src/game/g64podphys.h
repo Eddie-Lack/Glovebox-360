@@ -29,7 +29,7 @@ enum { G64PP_TOP, G64PP_ACCEL, G64PP_TURN, G64PP_TRACTION, G64PP_BRAKE, G64PP_CO
 #define G64PP_NOSE_UP_FALL 0.7f  /* gravity's share with the nose up in the air */
 #define G64PP_CLIMB_MAX 0.6f     /* the ground's rise throws a pod up at most this share of its speed */
 #define G64PP_LAND_SAFE 18.0f    /* a landing faster than this hurts */
-#define G64PP_LAND_HURT 2.5f     /* wear for each unit of landing speed past G64PP_LAND_SAFE */
+#define G64PP_LAND_HURT 1.0f     /* wear for each unit of landing speed past G64PP_LAND_SAFE */
 #define G64PP_RADIUS 14.0f       /* the pod's half width */
 #define G64PP_RADIUS_ROLLED 6.0f /* rolled onto a side */
 #define G64PP_HEIGHT 12.0f       /* the pod's half height, for the pushes between pods */
@@ -46,13 +46,13 @@ enum { G64PP_TOP, G64PP_ACCEL, G64PP_TURN, G64PP_TRACTION, G64PP_BRAKE, G64PP_CO
 #define G64PP_SNAP_FRAMES 6
 #define G64PP_WALL_BOUNCE 0.3f
 #define G64PP_WALL_SAFE 6.0f /* speed into a wall that does no harm */
-#define G64PP_WALL_HURT 3.0f /* wear for each unit past it */
+#define G64PP_WALL_HURT 0.8f /* wear for each unit past it */
 #define G64PP_HARD_HIT 14.0f /* a hit this hard ends a boost */
-#define G64PP_POD_HURT 1.5f  /* wear for each unit of closing speed between two pods, past G64PP_WALL_SAFE */
+#define G64PP_POD_HURT 0.5f  /* wear for each unit of closing speed between two pods, past G64PP_WALL_SAFE */
 #define G64PP_WATER 0.8f     /* top speed's share over water */
 /* Boost. */
-#define G64PP_BOOST_READY 0.75f /* the share of top speed from which the meter charges */
-#define G64PP_BOOST_CHARGE 20   /* frames of nose down that fill the meter */
+#define G64PP_BOOST_READY 0.6f /* the share of top speed from which the meter charges */
+#define G64PP_BOOST_CHARGE 12   /* frames of nose down that fill the meter */
 #define G64PP_BOOST_WINDOW 8    /* frames to press the throttle again */
 #define G64PP_BOOST_START 1.25f
 #define G64PP_BOOST_GROW 0.15f
@@ -224,9 +224,9 @@ static float g64pp_top(const G64PPParams *p, const G64PPBody *b) {
     return t;
 }
 
-/* 1 while the boost meter may charge. */
+/* 1 while the boost meter keeps its charge. It charges only on the ground; a jump keeps it. */
 static int32_t g64pp_boost_ready(const G64PPParams *p, const G64PPBody *b) {
-    return !b->boosting && b->repairTime == 0 && !b->fire[0] && !b->fire[1] && b->air == 0 &&
+    return !b->boosting && b->repairTime == 0 && !b->fire[0] && !b->fire[1] &&
            g64pp_forward(b) > G64PP_BOOST_READY * p->top;
 }
 
@@ -274,7 +274,7 @@ static void g64pp_controls(const G64PPParams *p, G64PPBody *b, const G64PPInput 
     b->slideWas = in->slide != 0;
     /* The boost meter charges with the nose down. */
     if (g64pp_boost_ready(p, b)) {
-        if (b->pitch > 0.5f)
+        if (b->pitch > 0.5f && b->air == 0)
             b->boostCharge += 1.0f / (float)G64PP_BOOST_CHARGE;
         if (b->boostCharge > 1.0f)
             b->boostCharge = 1.0f;

@@ -26,6 +26,11 @@ PORT_C_BEGIN
 #include "g64forge.h"
 #include "g64pod.h"
 #include "g64podphys.h"
+#include "g64arena.h"
+
+struct Text *NEW_TEXT(s16 x, s16 y, u8 r, u8 g, u8 b, u8 a, f32 sx, f32 sy, u8 oneShot, char *str, u8 centre);
+void SetFont(u8 type);
+s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 
 #define B_A 0x8000
 #define B_B 0x4000
@@ -52,6 +57,8 @@ PORT_C_BEGIN
 #define ENGINE_AHEAD 70.0f /* the engines pull ahead of the cockpit */
 #define ENGINE_SIDE 18.0f
 #define WRECK_WEAR 60.0f   /* each engine's wear after an explosion */
+#define BOOM_FRAMES 14     /* the explosion's fireball */
+#define NEAR_HEAR 900.0f   /* another pod is heard from this near */
 
 /* One pod. */
 typedef struct {
@@ -79,8 +86,9 @@ typedef struct {
     s32 count;    /* pods */
     u32 parked;   /* the players parked by the mode */
     f32 gridX, gridY, gridZ, gridFx, gridFz;
-    s32 raced, respawns;
-    f32 hardest;
+    s32 raced, respawns, wrecks;
+    s32 boosts, fires, outs; /* boosts started, engines that caught fire, fires put out */
+    f32 hardest, hottest;
     Pod pod[PODS];
 } PodState;
 
@@ -404,7 +412,18 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
         else
             in = pod_input(0, 0, 0);
         p->lookBack = p->player < players && (buttons[p->player] & B_CD) != 0;
-        g64pp_frame(&par, &p->body, &in, &w);
+        {
+            s32 boosted = p->body.boosting, burned[2], e;
+            burned[0] = p->body.fire[0] != 0, burned[1] = p->body.fire[1] != 0;
+            g64pp_frame(&par, &p->body, &in, &w);
+            S.boosts += !boosted && p->body.boosting;
+            for (e = 0; e < 2; e++) {
+                S.fires += !burned[e] && p->body.fire[e];
+                S.outs += burned[e] && !p->body.fire[e];
+                if (p->body.heat[e] > S.hottest)
+                    S.hottest = p->body.heat[e];
+            }
+        }
         p->dist += g64pp_flat_speed(&p->body);
         if (p->body.hit > S.hardest)
             S.hardest = p->body.hit;
@@ -412,6 +431,7 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
         if (g64pp_wrecked(&p->body)) {
             p->wrecked = 1;
             p->respawn = WRECK_FRAMES;
+            S.wrecks++;
             continue;
         }
         /* Out of the level: too far below the last ground, or too long with none under it. */
@@ -656,6 +676,59 @@ static u32 wear_color(u32 rgb, f32 wear, s32 fire) {
     return (u32)(r << 16 | g << 8 | b);
 }
 
+/* An engine's flame behind it: blue-white while it boosts, a short glow at full throttle, orange while it burns. Its
+   length flickers with the race's frame. */
+static void engine_flame(const Pod *p, s32 e, const f32 r[3], const f32 u[3], const f32 f[3]) {
+    const G64PPBody *b = &p->body;
+    f32 c[3], len, w;
+    u32 rgb;
+    s32 k, flick = (S.frame + e * 3 + p->color) % 4;
+    if (b->fire[e]) {
+        rgb = flick & 1 ? 0xFF7010 : 0xFFC030;
+        len = 14.0f + flick * 4.0f;
+        w = 10.0f + flick;
+    } else if (b->boosting) {
+        rgb = flick & 1 ? 0xFFFFFF : 0x80D0FF;
+        len = 22.0f + flick * 5.0f;
+        w = 7.0f;
+    } else if (b->throttleWas) {
+        rgb = 0x60A0FF;
+        len = 6.0f + flick * 2.0f;
+        w = 5.0f;
+    } else {
+        return;
+    }
+    for (k = 0; k < 3; k++)
+        c[k] = p->eng[e][k] - f[k] * (17.0f + len * 0.5f);
+    if (b->fire[e])
+        c[1] += 6.0f;
+    box(c, r, u, f, w, w, len, rgb);
+}
+
+/* A wrecked pod: a fireball that grows and fades for a short time, then the dark cockpit until it comes back. */
+static void draw_wreck(const Pod *p) {
+    static const s8 parts[6][3] = {{0, 2, 0}, {3, 1, 2}, {-3, 1, 2}, {2, 3, -3}, {-2, 2, -3}, {0, 4, 1}};
+    const G64PPBody *b = &p->body;
+    f32 c[3], r[3], u[3], f[3];
+    s32 t = WRECK_FRAMES - p->respawn, k;
+    r[0] = 1.0f, r[1] = 0.0f, r[2] = 0.0f;
+    u[0] = 0.0f, u[1] = 1.0f, u[2] = 0.0f;
+    f[0] = 0.0f, f[1] = 0.0f, f[2] = 1.0f;
+    if (t < BOOM_FRAMES) {
+        f32 grow = 10.0f + (f32)t * 5.0f;
+        for (k = 0; k < 6; k++) {
+            c[0] = b->x + parts[k][0] * (f32)t * 2.0f;
+            c[1] = b->y + parts[k][1] * (f32)t * 2.0f;
+            c[2] = b->z + parts[k][2] * (f32)t * 2.0f;
+            box(c, r, u, f, grow, grow, grow, (k + t) & 1 ? 0xFF8020 : t < BOOM_FRAMES / 2 ? 0xFFF060 : 0x803020);
+        }
+    }
+    r[0] = b->fz, r[2] = -b->fx;
+    f[0] = b->fx, f[2] = b->fz;
+    c[0] = b->x, c[1] = b->y - 4.0f, c[2] = b->z;
+    box(c, r, u, f, 16.0f, 7.0f, 26.0f, 0x282420);
+}
+
 static void draw_pod(const Pod *p) {
     const G64PPBody *b = &p->body;
     f32 f[3], r[3], u[3], c[3], roll = b->roll, pitch = b->pitch * 0.15f, cr, sr;
@@ -663,6 +736,10 @@ static void draw_pod(const Pod *p) {
     u32 shell = podColors[p->color][0], engine = podColors[p->color][1];
     if (p->respawn > 0 && !p->wrecked && (p->respawn & 2))
         return;
+    if (p->wrecked) {
+        draw_wreck(p);
+        return;
+    }
     /* The facing with the nose's tilt, the side, and up with the roll. The roll's turn is a quarter circle at 1;
        its sine and cosine come from a short series. */
     f[0] = b->fx, f[1] = -pitch, f[2] = b->fz;
@@ -684,6 +761,7 @@ static void draw_pod(const Pod *p) {
         from[0] = b->x + f[0] * 12.0f, from[1] = b->y, from[2] = b->z + f[2] * 12.0f;
         box(p->eng[e], r, u, f, 9.0f, 9.0f, 34.0f, wear_color(engine, b->wear[e], b->fire[e]));
         beam(from, p->eng[e], 1.5f, 0x40C0FF);
+        engine_flame(p, e, r, u, f);
     }
     /* A short beam between the engines' noses. */
     {
@@ -715,6 +793,210 @@ void G64PodFree(void) {
     shapeVtx = NULL;
 }
 
+/* ---- The sound's reading (src/client/podsound.h) */
+
+s32 G64PodSound(s32 player, s32 out[G64_POD_SND_WORDS]) {
+    Pod *p = G64PodRunning() ? pod_of(player) : NULL, *o, *nearest = NULL;
+    G64PPParams par;
+    f32 best = 1.0e12f, top, d2, dx, dz, d, wear;
+    s32 k;
+    for (k = 0; k < G64_POD_SND_WORDS; k++)
+        out[k] = 0;
+    out[G64_POD_SND_STEP] = -1;
+    if (p == NULL || S.phase == G64_POD_WAIT)
+        return 0;
+    if (S.phase == G64_POD_GRID)
+        out[G64_POD_SND_STEP] = 3 - S.clock / (COUNTDOWN / 3);
+    else if (S.phase == G64_POD_RACE && S.clock < COUNTDOWN / 3)
+        out[G64_POD_SND_STEP] = 0;
+    out[G64_POD_SND_BOOSTING] = p->body.boosting != 0;
+    out[G64_POD_SND_WRECKS] = S.wrecks;
+    out[G64_POD_SND_FRAME] = S.frame;
+    if (p->respawn > 0)
+        return 1;
+    par = g64pp_params(p->stats);
+    top = par.top > 1.0f ? par.top : 1.0f;
+    out[G64_POD_SND_SPEED] = (s32)(g64pp_flat_speed(&p->body) / top * 1000.0f);
+    if (out[G64_POD_SND_SPEED] > 1200)
+        out[G64_POD_SND_SPEED] = 1200;
+    out[G64_POD_SND_BOOST] = p->body.boosting ? 1000 : 0;
+    wear = p->body.wear[0] > p->body.wear[1] ? p->body.wear[0] : p->body.wear[1];
+    out[G64_POD_SND_DAMAGE] = (s32)(wear * 10.0f);
+    out[G64_POD_SND_FIRE] = p->body.fire[0] || p->body.fire[1] ? 1000 : 0;
+    out[G64_POD_SND_HEAT] = p->body.heat[0] >= G64PP_HEAT_WARN || p->body.heat[1] >= G64PP_HEAT_WARN ? 1000 : 0;
+    out[G64_POD_SND_REPAIR] = p->body.repairTime > 0 ? 1000 : 0;
+    for (k = 0; k < S.count; k++) {
+        o = &S.pod[k];
+        if (!o->kind || o == p || o->respawn > 0)
+            continue;
+        dx = o->body.x - p->body.x, dz = o->body.z - p->body.z;
+        d2 = dx * dx + dz * dz;
+        if (d2 < best)
+            best = d2, nearest = o;
+    }
+    if (nearest != NULL) {
+        f32 ux, uz, closing, share;
+        d = g64pp_sqrt(best);
+        if (d < NEAR_HEAR) {
+            dx = nearest->body.x - p->body.x, dz = nearest->body.z - p->body.z;
+            ux = d > 0.01f ? dx / d : 0.0f, uz = d > 0.01f ? dz / d : 0.0f;
+            /* The speed at which the two come closer: their pitch rises as they come and falls as they go. */
+            closing = (p->body.vx - nearest->body.vx) * ux + (p->body.vz - nearest->body.vz) * uz;
+            share = g64pp_flat_speed(&nearest->body) / top;
+            out[G64_POD_SND_NEAR_GAIN] = (s32)((1.0f - d / NEAR_HEAR) * 1000.0f);
+            out[G64_POD_SND_NEAR_PITCH] = (s32)((300.0f + share * 700.0f) * g64pp_clamp(1.0f + closing / 80.0f, 0.5f, 1.8f));
+            /* The pod's right is (-fz, fx). */
+            out[G64_POD_SND_NEAR_PAN] = (s32)((ux * -p->body.fz + uz * p->body.fx) * 1000.0f);
+        }
+    }
+    return 1;
+}
+
+/* ---- The HUD: this machine's own, drawn in a view draw only (g64ViewDraw). Its texts and rectangles go into the
+   view's display list, which is thrown away with the view's writes to the game's memory. Places are in the game's
+   320 by 240 points. */
+
+static s32 hudPlayer = -1;
+
+void G64PodHudView(s32 player) {
+    hudPlayer = player;
+}
+
+/* A rectangle in quarter points, filled with the primitive color (as g64hoopshud.c's). */
+static void hud_quad(s32 x0, s32 y0, s32 x1, s32 y1) {
+    if (x1 <= x0 || y1 <= y0)
+        return;
+    x1 -= 4;
+    y1 -= 4;
+    if (x1 < x0)
+        x1 = x0;
+    if (y1 < y0)
+        y1 = y0;
+    GBI_PUT(glistp++, GBI_OP(G_FILLRECT) | _SHIFTL(x1, 12, 12) | _SHIFTL(y1, 0, 12), _SHIFTL(x0, 12, 12) | _SHIFTL(y0, 0, 12));
+}
+
+static void hud_color(u32 rgb, s32 a) {
+    gDPPipeSync(glistp++);
+    gDPSetPrimColor(glistp++, 0, 0, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a);
+}
+
+static void hud_rect(f32 x0, f32 y0, f32 x1, f32 y1) {
+    hud_quad((s32)(x0 * 4.0f), (s32)(y0 * 4.0f), (s32)(x1 * 4.0f), (s32)(y1 * 4.0f));
+}
+
+/* A bar: a dark plate, and part of it filled from the left. */
+static void hud_bar(f32 x, f32 y, f32 w, f32 h, f32 share, u32 rgb) {
+    share = g64pp_clamp(share, 0.0f, 1.0f);
+    hud_color(0x101828, 170);
+    hud_rect(x - 1.0f, y - 1.0f, x + w + 1.0f, y + h + 1.0f);
+    hud_color(rgb, 240);
+    hud_rect(x, y, x + w * share, y + h);
+}
+
+/* A text: align 0 left, 1 center, 2 right at x; y is its top. */
+static void hud_text(f32 x, f32 y, u32 rgb, s32 font, f32 sc, const char *s, s32 align) {
+    char row[24];
+    s32 k;
+    f32 w;
+    for (k = 0; s[k] && k < (s32)sizeof row - 1; k++)
+        row[k] = s[k];
+    row[k] = 0;
+    SetFont(font);
+    w = GetStringPixelLength(row, sc, sc);
+    NEW_TEXT((s16)(align == 1 ? x - w / 2 : align == 2 ? x - w : x), (s16)y, (rgb >> 16) & 255, (rgb >> 8) & 255,
+             rgb & 255, 252, sc, sc, 1, row, 0);
+    SetFont(0);
+}
+
+static void put_num(char *out, s32 *at, s32 v, s32 width) {
+    char d[12];
+    s32 n = 0;
+    if (v < 0)
+        v = 0;
+    do {
+        d[n++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v > 0 && n < 11);
+    while (n < width)
+        d[n++] = '0';
+    while (n > 0)
+        out[(*at)++] = d[--n];
+    out[*at] = 0;
+}
+
+/* An engine's icon: a body and a nozzle, in its state's color, and its heat bar under it. */
+static void hud_engine(f32 x, f32 y, f32 heat, f32 wear, s32 fire) {
+    u32 rgb = wear < 35.0f ? 0x40D060 : wear < 70.0f ? 0xF0C020 : 0xE03020;
+    if (fire)
+        rgb = (S.frame & 2) ? 0xFF8020 : 0xFFE040;
+    hud_color(0x101828, 170);
+    hud_rect(x - 2.0f, y - 2.0f, x + 26.0f, y + 14.0f);
+    hud_color(rgb, 245);
+    hud_rect(x + 2.0f, y, x + 20.0f, y + 12.0f);
+    hud_rect(x + 20.0f, y + 2.0f, x + 24.0f, y + 10.0f);
+    hud_rect(x, y + 3.0f, x + 2.0f, y + 9.0f);
+    hud_bar(x, y + 17.0f, 24.0f, 3.0f, heat / G64PP_HEAT_MAX,
+            heat >= G64PP_HEAT_WARN ? ((S.frame & 2) ? 0xFF3020 : 0xFFD040) : 0xF09030);
+}
+
+s32 G64PodHud(void) {
+    Pod *p;
+    G64PPParams par;
+    char s[16];
+    s32 at = 0, step = -1;
+    f32 sp, top;
+    if (!g64ViewDraw || !G64PodRunning() || S.phase == G64_POD_WAIT)
+        return 0;
+    p = pod_of(hudPlayer);
+    gDPPipeSync(glistp++);
+    gDPSetCycleType(glistp++, G_CYC_1CYCLE);
+    gDPSetRenderMode(glistp++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
+    gDPSetCombineMode(glistp++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    /* Top right: the race's time. */
+    {
+        s32 t = S.phase == G64_POD_RACE || S.phase == G64_POD_DONE ? S.clock : 0;
+        put_num(s, &at, t / (20 * 60), 1);
+        s[at++] = ':';
+        put_num(s, &at, t / 20 % 60, 2);
+        s[at++] = '.';
+        put_num(s, &at, t % 20 / 2, 1);
+        hud_text(306.0f, 14.0f, 0xFFFFFF, 0, 0.7f, s, 2);
+    }
+    if (p != NULL) {
+        const G64PPBody *b = &p->body;
+        par = g64pp_params(p->stats);
+        top = par.top > 1.0f ? par.top : 1.0f;
+        sp = p->respawn > 0 ? 0.0f : g64pp_flat_speed(b);
+        /* Bottom right: the speed, its bar, and the boost meter with its light. */
+        at = 0;
+        put_num(s, &at, (s32)(sp * 15.0f), 1);
+        hud_text(306.0f, 186.0f, b->boosting ? 0x80E0FF : 0xFFFFFF, 0, 0.8f, s, 2);
+        hud_bar(246.0f, 208.0f, 60.0f, 4.0f, sp / top, b->boosting ? 0x80E0FF : 0xF0F0F0);
+        hud_bar(246.0f, 216.0f, 60.0f, 4.0f, b->boosting ? 1.0f : b->boostCharge,
+                b->boosting ? ((S.frame & 2) ? 0xFFFFFF : 0x80E0FF) : 0x3080F0);
+        hud_color(0x101828, 170);
+        hud_rect(234.0f, 214.0f, 242.0f, 222.0f);
+        hud_color(b->boostCharge >= 1.0f ? ((S.frame & 4) ? 0x60FF80 : 0xC0FFD0) : b->boosting ? 0x80E0FF : 0x304038, 245);
+        hud_rect(235.5f, 215.5f, 240.5f, 220.5f);
+        /* Bottom left: the two engines, the left one first. */
+        hud_engine(16.0f, 196.0f, b->heat[0], b->wear[0], b->fire[0]);
+        hud_engine(46.0f, 196.0f, b->heat[1], b->wear[1], b->fire[1]);
+    }
+    /* The middle: the countdown, then GO. */
+    if (S.phase == G64_POD_GRID)
+        step = 3 - S.clock / (COUNTDOWN / 3);
+    else if (S.phase == G64_POD_RACE && S.clock < COUNTDOWN / 3)
+        step = 0;
+    if (step >= 1 && step <= 3) {
+        s[0] = (char)('0' + step), s[1] = 0;
+        hud_text(160.0f, 80.0f, 0xFFE060, 0, 1.6f, s, 1);
+    } else if (step == 0) {
+        hud_text(160.0f, 84.0f, 0x60FF80, 1, 1.4f, "GO", 1);
+    }
+    G64ArenaHudDrawn();
+    return 1;
+}
+
 u32 G64PodHash(void) {
     const u32 *w = (const u32 *)&S;
     u32 h = 2166136261u;
@@ -738,6 +1020,16 @@ s32 G64PodTestCount(s32 which) {
         return S.respawns;
     if (which == 2)
         return (s32)S.hardest;
+    if (which == 3)
+        return S.boosts;
+    if (which == 4)
+        return S.fires;
+    if (which == 5)
+        return S.outs;
+    if (which == 6)
+        return S.wrecks;
+    if (which == 7)
+        return (s32)S.hottest;
     return 0;
 }
 

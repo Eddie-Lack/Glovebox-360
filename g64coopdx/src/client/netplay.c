@@ -90,6 +90,8 @@ int G64FirstPersonGlove(float pos[3], float *standY, float *facing, int *onBall,
 int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 int G64PodView(int player, float eye[3], float look[3]);
+void G64PodHudView(int player);
+int G64PodSound(int player, int out[13]);
 /* VR (vrview.h, weemitt's g64camera.c). */
 int G64SetVRView(int fov);
 int G64VRSky(float *perRad, float *period);
@@ -2173,6 +2175,35 @@ static void crowd_frame(int on) {
                          sides);
     for (i = 0; i < n; i++)
         soundout_crowd_event(kinds[i], sides[i]);
+}
+
+/* Glod's race sound (soundout_pod, podsound.h): what the last read of the race showed. */
+static g64_podsnd_read podRead;
+
+/* Once per window frame, with the local game's newest frame in the globals. on is 0 when there's no game to read. */
+static void pod_sound_frame(int on, int player) {
+    int w[13], kinds[4], n, i;
+    g64_podsnd_mix m;
+    memset(&m, 0, sizeof m);
+    if (!on || !G64PodSound(player, w)) {
+        soundout_pod(&m);
+        memset(&podRead, 0, sizeof podRead);
+        return;
+    }
+    m.running = 1;
+    m.speed = w[4];
+    m.boost = w[5];
+    m.damage = w[6];
+    m.fire = w[7];
+    m.heat = w[8];
+    m.repair = w[9];
+    m.nearGain = w[10];
+    m.nearPitch = w[11];
+    m.nearPan = w[12];
+    soundout_pod(&m);
+    n = g64_podsnd_decide(&podRead, w[0], w[1], w[2], w[3], kinds);
+    for (i = 0; i < n; i++)
+        soundout_pod_event(kinds[i]);
 }
 
 void netplay_set_volumes(int master, int music, int effects) {
@@ -5974,8 +6005,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         ballTextCount = 0;
         memset(ballText, 0, sizeof ballText);
         soundMoved = 1;
-        if (sound)
+        if (sound) {
             crowd_frame(0);
+            pod_sound_frame(0, 0);
+        }
         tipLines = 0;
         holdsBall = 0;
         hoopsOn = 0;
@@ -6040,6 +6073,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         }
         g64_sound_update(sound, me);
         crowd_frame(1);
+        pod_sound_frame(1, me);
         soundout_tick();
     }
     {
@@ -6212,6 +6246,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         G64TipView(me);
     /* In the Carnival bonus level the cannon points where this player aims. */
     G64CannonView(me);
+    /* Glod's HUD shows this player's pod (weemitt's g64pod.c). */
+    G64PodHudView(me);
     /* A watcher of a hide-and-seek mode sees another player's view (weemitt's g64hide.c). */
     G64SwapPlayer(G64HideWatching(me) >= 0 ? G64HideWatching(me) : me);
     {

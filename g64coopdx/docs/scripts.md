@@ -388,3 +388,14 @@ From Lua's own libraries a script has `table`, `string` and `math`, and the basi
         game.place(0, x + 5, y, z)
       end
     end
+
+### Calls for Glod
+
+These calls make the extra pack Glod (`packs-extra/glod`), a pod racing game. The race runs in the game: weemitt's
+`src/game/g64pod.c`, with the physics in `src/game/g64podphys.h`. The design is `docs/podrace/plan.md`. The race's
+state is game state, as with the calls above.
+
+| Call | What it gives or does |
+| --- | --- |
+| `game.pod(on, laps)` | with `true`, the race runs in this level: the gloves and balls are parked, each player gets a pod on the grid, a countdown of 3 seconds, then the race of `laps`, 1 to 9 (3 when left out). `game.pod(false)` stops it: each glove comes back where its pod was |
+| `game.pod_phase()` | 0 off, 1 the gloves are being parked, 2 the countdown, 3 the race, 4 its end |

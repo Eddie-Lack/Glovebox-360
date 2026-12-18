@@ -29,6 +29,7 @@ int G64PodPhase(void);
 int G64PodState(int player, float *x, float *y, float *z, float *fx, float *fz, float *speed);
 int G64PodView(int player, float eye[3], float look[3]);
 int G64PodTestCount(int which);
+int G64ArenaHudViews(void);
 float G64PodTestDistance(int player);
 int G64ForgeParked(int player);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
@@ -62,7 +63,7 @@ static int failed;
 static int startLevel = TRAINING;
 static Engine *viewEngine;
 static void *viewState;
-static int viewsDrawn, viewsChecked, viewsKept, viewsPod;
+static int viewsDrawn, viewsChecked, viewsKept, viewsPod, hudViews0;
 
 static uint32_t rnd(void) {
     rng ^= rng << 13;
@@ -115,7 +116,7 @@ static void check(int ok, const char *what) {
 }
 
 /* Each player's driving. Every player holds the throttle. Player 0 weaves, rolls, slides and tries to boost: nose
-   down, then a let-go of A and a press again. The others turn in long arcs, each with its own period and side. */
+   down, with a let-go of A and a press again every half second. The others turn in long arcs, each with its own period and side. */
 static rb_input controller(int p, uint32_t f) {
     rb_input in;
     memset(&in, 0, sizeof in);
@@ -123,11 +124,11 @@ static rb_input controller(int p, uint32_t f) {
     in.buttons = 0x8000; /* A: throttle */
     if (p == 0) {
         uint32_t k = f % 240;
-        in.x = (int8_t)(k < 60 ? 0 : k < 100 ? 70 : k < 140 ? -70 : k < 180 ? 30 : -30);
-        if (k < 40)
+        in.x = (int8_t)(k < 80 ? -50 : k < 100 ? 70 : k < 140 ? -70 : k < 180 ? 30 : -30);
+        if (k < 70)
             in.y = 80; /* nose down: the meter charges */
-        if (k == 40 || k == 41)
-            in.buttons = 0; /* let go of A, then press it again: a boost */
+        if (k < 80 && (k % 10 == 8 || k % 10 == 9))
+            in.buttons = 0; /* let go of A, then press it again: a boost once the meter is full */
         if (k >= 100 && k < 120)
             in.buttons |= 0x2000; /* Z: a slide */
         if (k >= 180 && k < 200)
@@ -229,6 +230,7 @@ static int start(Engine *e, const void *boot, int n, const char *file) {
     count = 0;
     now = 0;
     viewsDrawn = viewsChecked = viewsKept = viewsPod = 0;
+    hudViews0 = G64ArenaHudViews();
     players = n;
     host = g64_ihost_new_with(e, boot, n, members, none, startLevel, DEADLINE, host_send, NULL);
     for (p = 0; p < MAXP; p++) {
@@ -331,6 +333,15 @@ static void race(Engine *e, const void *boot, int n, int frames, const char *nam
     check(G64PodTestCount(0) >= frames - 20 && G64PodTestCount(2) > 0, text);
     snprintf(text, sizeof text, "%s: machine 0 drew %d views with its pod's camera", name, viewsPod);
     check(viewsPod > frames / 2, text);
+    snprintf(text, sizeof text, "%s: the HUD is drawn in %d of the %d views with a pod", name,
+             G64ArenaHudViews() - hudViews0, viewsPod);
+    check(G64ArenaHudViews() - hudViews0 >= viewsPod - 1 && viewsPod > 0, text);
+    /* Player 0 boosts, and the engines heat. A fire and its repair are in the physics' unit tests (make pod-unit): a
+       boost on this small track ends at a wall long before an engine burns. */
+    snprintf(text, sizeof text, "%s: %d boosts, the hottest engine at %d, %d engines caught fire, %d fires put out, %d "
+             "explosions", name, G64PodTestCount(3), G64PodTestCount(7), G64PodTestCount(4), G64PodTestCount(5),
+             G64PodTestCount(6));
+    check(n > 2 || (G64PodTestCount(3) > 0 && G64PodTestCount(7) > 0), text);
     hashed(name, TRAINING, 1);
     clean(name);
     stop(e, rom, romSize);
