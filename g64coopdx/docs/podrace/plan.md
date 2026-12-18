@@ -598,6 +598,22 @@ Eight circuits. Each circuit is a set of races. A circuit's result is the sum of
 The time trial's ghosts are a pod's place and pose each frame. Each is kept in a file on this machine, beside the
 save. A ghost is drawn in a view draw only and changes nothing in the game.
 
+How the modes are built (milestone 7):
+
+- The game takes the mode from `game.pod_mode`. The pack's option `MODE` passes it on.
+- Garib Dash: up to 24 garibs float at even steps along the line. A taken garib comes back after 15 seconds. The
+  results order the pods by their garibs, then by their places.
+- Ball Run: the ball trails 34 units behind its pod. A hit harder than the one that ends a boost, or a landing 6 units
+  a frame past a safe one, drops it. A pod takes it back within 36 units. A bot can't drive back along the line: it
+  comes back on the line with its ball, as after a fall.
+- Last Glove: when the leader starts a lap, the last pod still in is out. Its place is the number of pods still in.
+  On a point-to-point track nobody starts a lap, and the mode plays as a race.
+- Free play, the time trial and the three new modes use the setup page (section 14). They pay no money and wear no
+  parts. A finished race keeps its best time on the track.
+- The time trial has no bots. The run is recorded at each frame of the race's clock on this machine. When it is
+  faster than the ghost of its track and racer, it becomes the new ghost (`src/client/podghost.c`). A reversed track
+  has no ghost.
+
 ## 11. Computer racers
 
 Bots drive with the same physics as players. Each frame, a bot's steering makes a stick and buttons. The physics
@@ -658,23 +674,27 @@ the Glod pack is in a packs folder.
 
 1. `GLOD`: the slots (`SLOT 1` to `SLOT 4`, each with its name, or `EMPTY`).
 2. An empty slot asks for a name (`NAME`) on the on-screen keyboard or the keys. `TOURNAMENT` makes the slot.
-3. The garage: the slot's name and money, `RACE` with the next track, `DIFFICULTY`, the circuit with the race's
+3. The slot's page: `TOURNAMENT`, `FREE PLAY`, `TIME TRIAL`, `GARIB DASH`, `BALL RUN`, `LAST GLOVE` and `DELETE`.
+4. The setup, for every mode but the tournament: `TRACK` (an open circuit's tracks), `RACER` (an open racer), `LAPS`,
+   `BOTS` and `DIFFICULTY` (not in the time trial), `REVERSE` (`ON` or `OFF`), `PARTS` (`MY PARTS` or `STOCK`),
+   `BEST` (the track's best time), then `RACE`.
+5. The garage: the slot's name and money, `RACE` with the next track, `DIFFICULTY`, the circuit with the race's
    number, the split, `RACER` (before a circuit's first race), `PARTS`, `JUNKYARD`, `HELPERS` with the next helper's
-   price, and `DELETE`. Left and right change the difficulty, the circuit, the split and the racer. A difficulty or
+   price. Left and right change the difficulty, the circuit, the split and the racer. A difficulty or
    circuit that isn't open yet is passed over.
-4. `PARTS`: the seven lines, each with its grade and condition. A line's page has `BUY` (the next grade, less the
+6. `PARTS`: the seven lines, each with its grade and condition. A line's page has `BUY` (the next grade, less the
    trade-in), `SELL` and `REPAIR`.
-5. `JUNKYARD`: the day's used parts, each with its grade, condition and price.
-6. `RACE` starts a session alone in the track's level with the Glod pack. The start screen sends the pack's options:
+7. `JUNKYARD`: the day's used parts, each with its grade, condition and price.
+8. `RACE` starts a session alone in the track's level with the Glod pack. The start screen sends the pack's options:
    3 laps, 11 bots, the difficulty, the racer and the parts' bonuses (the options `RACER` and `THRUSTERS` to
    `PATCH KITS`). The race needs no select. The session ends 5 seconds after the race does
    (`netplay_set_pod_end`).
-7. The results: `PLACE`, `PRIZE`, `NEW RACER`, the circuit's place, `NEW CIRCUIT`, then `NEXT`, or `RETRY` after a
-   place below 4th. The slot is saved in `glod.sav` in the program's own folder.
-8. A race left before its end changes nothing in the slot.
+9. The results: `PLACE`, `PRIZE`, `NEW RACER`, the circuit's place, `NEW CIRCUIT`, then `NEXT`, or `RETRY` after a
+   place below 4th. Outside the tournament: `PLACE`, `TIME`, `GARIBS` (Garib Dash), `BEST` for a new best time,
+   then `NEXT`. The slot is saved in `glod.sav` in the program's own folder.
+10. A race left before its end changes nothing in the slot.
 
-The options `RACER` and the part lines also show as bars on MODS's page for the pack. `FREE PLAY` and the other
-modes come with milestone 7.
+The options `RACER`, the part lines and `MODE` also show as bars on MODS's page for the pack.
 
 ### The HUD
 
@@ -727,10 +747,10 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | Stats | `TOP SPEED`, `ACCEL`, `TURNING`, `TRACTION`, `AIR BRAKE`, `COOLING`, `REPAIR` |
 | Racer select | each racer's and pod's name in capitals (section 5), the seconds left, `READY` |
 | Part lines | `THRUSTERS`, `INTAKES`, `FINS`, `SKIDS`, `FLAPS`, `RADIATORS`, `PATCH KITS` |
-| Free play and time trial | `TRACK`, `LAPS`, `BOTS`, `REVERSE`, `MIRROR`, `GHOST`, `BEST`, `STOCK`, `MY PARTS` |
+| Free play and time trial | `TRACK`, `LAPS`, `BOTS`, `REVERSE`, `ON`, `OFF`, `PARTS`, `BEST`, `STOCK`, `MY PARTS`, the option bar `MODE` |
 | Online options | `TRACK`, `LAPS`, `MODE`, `BOTS`, `DIFFICULTY`, `REVERSE`, `PARTS`, `STOCK`, `SAVES`, `MATCHED`, `MAX GRADE` |
-| HUD | `1ST` to `16TH`, `LAP`, `FINISH`, `WRONG WAY`, `3`, `2`, `1`, `GO`, `OUT`, `DNF` |
-| Results | `PLACE` with `1ST` to `16TH`, `PRIZE`, `NEXT`, `RETRY` |
+| HUD | `1ST` to `16TH`, `LAP`, `FINISH`, `WRONG WAY`, `3`, `2`, `1`, `GO`, `OUT`, Garib Dash's garib count, Ball Run's ball |
+| Results | `PLACE` with `1ST` to `16TH`, `TIME`, `GARIBS`, `BEST`, `PRIZE`, `NEXT`, `RETRY` |
 | Pause | `RESUME`, `RETRY`, `QUIT`, `CHEATS` |
 | Cheats page | `INVINCIBLE`, `ENDLESS BOOST`, `AUTOPILOT`, `TWO STICKS`, `BIG HEADS`, `LINE VIEW`, `ON`, `OFF` |
 | Options | `CAMERA`, `NEAR`, `FAR`, `COCKPIT`, `UNITS`, `MAP` |
@@ -743,8 +763,8 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | `make test` (`pod-unit`) | the physics: thrust, drag, steering, grip, slide and snap, pitch, roll, hover, gravity, landings, wall sweeps and bounces, pod pushes, boost, heat, fire, repair, explosions; the bots' steering; the roster's stats, steps and the bots' picks, and the models' batches; the economy; the line file; the save's slots | `tests/net/podphys_test.c`, `podsteer_test.c`, `podroster_test.c`, `podecon_test.c`, `podline_test.c`, `podsave_test.c` |
 | `make fuzz` | the save file, the ghost file, the line file, the `podpick` message and its event | `tests/fuzz/podsave_fuzz.c`, `podghost_fuzz.c`, `podline_fuzz.c`, `podpick_fuzz.c` |
 | `make podrace` (needs the ROM) | rounds added by each milestone, with 2 and 16 players over a lossy network, Linux and Wine compared with `cmp`; 0 hash mismatches | `tests/rom/podrace.c` |
-| `make glodwindow` (needs the ROM) | the tournament's pages in the window, under Xvfb: a new slot, a part bought, a helper hired, a race to its end, the results and `glod.sav` | `tests/rom/glod_window.py` |
-| `make test` (`pod-unit`) | the tournament: the next track, the shops, the junkyard, the helpers, a race's result, a circuit's end, bad input | `tests/net/podtour_test.c` |
+| `make glodwindow` (needs the ROM) | the tournament's pages in the window, under Xvfb: a new slot, its modes, a part bought, a helper hired, a race to its end, the results and `glod.sav`; a time trial, its best time, its ghost file and the next run with the ghost | `tests/rom/glod_window.py` |
+| `make test` (`pod-unit`) | the tournament: the next track, the shops, the junkyard, the helpers, a race's result, a circuit's end, bad input; the open tracks and a free race's best time; the ghost file written, read back and refused when damaged | `tests/net/podtour_test.c`, `podghost_test.c` |
 | `make regress` | 0 differences with the mod off | |
 
 ## 19. Milestones
@@ -761,7 +781,7 @@ Windows +mods build named to the owner.
 | 4 | All 43 tracks: the builder, the lines, the checkpoints, the shortcuts, the hazards; a bot finishes every track in every direction | done. Decks (bridges and ramps), the tool's bridge finder, sky tracks with a shape each, 43 tracks in the pack, REVERSE, boost strips, fire jets, sliding barriers, shortcuts; a bot finishes each track both ways (`make podrace` rounds 4 and 5). A bot that falls twice near the same point comes back 3 points farther on. 5 tracks have no straight long enough for a boost strip, and 19 have no shortcut the tool could clear |
 | 5 | The roster: 24 pods drawn, the pilots, the stats, the racer select | done. The 24 pods and 10 pilots drawn from scratch, 13 pilots from the ROM (the glove where a model isn't in the level), the stats, the racer select and the bots' racers (`make podrace` rounds 4 to 6) |
 | 6 | The tournament, the shops, the junkyard, the helpers, the wear, the save and its slots, the menus | done. The tournament's rules are pure code (`src/client/podtour.c`). Its pages are on the start screen. A race's results come back from the session (`G64PodResult`). The race ends 30 seconds after the last bot finishes, also when the player hasn't. `make podrace` round 7, `make glodwindow` |
-| 7 | Free play, the time trial with ghosts and best times, Garib Dash, Ball Run, Last Glove | in progress. Steps: the modes in the game (`game.pod_mode`), the ghost file and its fuzzer, the ghost in a view draw, the Glod pages for each mode, `make podrace` round 8, the window test |
+| 7 | Free play, the time trial with ghosts and best times, Garib Dash, Ball Run, Last Glove | done. The modes in the game (`game.pod_mode`), the setup page, best times in the slot, the ghost file (`src/client/podghost.c`, fuzzed) and the ghost drawn in a view draw. `make podrace` round 8, `make glodwindow` with a time trial and its ghost. Last Glove plays as a race on a point-to-point track |
 | 8 | Online: `podpick`, the host's checks and options, 16 players, late joiners | |
 | 9 | Secrets, codes, the cheats page, mirror tracks, polish, `playing.md` | |
 

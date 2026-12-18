@@ -162,7 +162,37 @@ static void test_bad(void) {
     check(memcmp(&s, &was, sizeof s) == 0 && g64_podtour_level(&s) == -1, "a circuit out of range has no race");
 }
 
+/* Outside the tournament: the open tracks, and a race that only keeps a best time. */
+static void test_free(void) {
+    G64PodSlot s, was;
+    G64PTRecord r[G64PE_RACERS];
+    G64PTOutcome o;
+    int32_t tracks[G64PE_LEVELS], n;
+    g64_podsave_new(&s, "FREE");
+    n = g64_podtour_tracks(&s, tracks);
+    check(n == 4 && tracks[0] == 9 && tracks[3] == 8, "a new slot races the Castle Cup's 4 tracks outside it");
+    s.progress.best[0][0] = 2;
+    n = g64_podtour_tracks(&s, tracks);
+    check(n == 9 && tracks[4] == 10, "the Atlantis Cup's tracks open with it");
+    was = s;
+    field(r, 2, 30, 1);
+    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, &o);
+    check(o.place == 2 && o.best && s.best[9] == 2002 && s.bestRacer[9] == 0 && s.money == was.money &&
+              memcmp(s.parts, was.parts, sizeof s.parts) == 0,
+          "a free race keeps its best time, and no money or wear");
+    field(r, 3, 0, 0);
+    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, &o);
+    check(o.place == 3 && !o.best && s.best[9] == 2002, "a slower time is not kept");
+    r[0].racer = 24;
+    r[0].clock = 1000;
+    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, &o);
+    check(s.best[9] == 2002, "a wrong racer keeps no time");
+    g64_podtour_free_result(&s, 43, r, G64PE_RACERS, &o);
+    check(o.place == 0, "a wrong level changes nothing");
+}
+
 int main(void) {
+    test_free();
     test_shops();
     test_circuit();
     test_wear();

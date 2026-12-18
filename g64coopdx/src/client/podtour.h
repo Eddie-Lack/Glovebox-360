@@ -59,4 +59,10 @@ int32_t g64_podtour_helper(G64PodSlot *s);
    and circuits, and the next race. seed is the race's own (the session's), the same for the same race. */
 void g64_podtour_result(G64PodSlot *s, const G64PTRecord *records, int32_t count, uint32_t seed, G64PTOutcome *out);
 
+/* The tracks open outside the tournament: each track of a circuit open at some difficulty, in the circuits' order,
+   each once. Returns the count. */
+int32_t g64_podtour_tracks(const G64PodSlot *s, int32_t out[G64PE_LEVELS]);
+/* Applies a race outside the tournament to the slot: only a new best time on its level. No money, no wear. */
+void g64_podtour_free_result(G64PodSlot *s, int32_t level, const G64PTRecord *records, int32_t count,
+                             G64PTOutcome *out);
 #endif

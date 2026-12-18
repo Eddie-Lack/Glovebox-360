@@ -1584,6 +1584,9 @@ static void draw_wreck(const Pod *p) {
     box(c, r, u, f, 16.0f, 7.0f, 26.0f, 0x282420);
 }
 
+/* The color the pod's parts are drawn in: white, or a ghost's. */
+static u32 podTint = 0xFFFFFF;
+
 static void draw_pod(const Pod *p) {
     const G64PPBody *b = &p->body;
     f32 f[3], r[3], u[3], c[3], roll = b->roll, pitch = b->pitch * 0.15f, cr, sr;
@@ -1607,18 +1610,18 @@ static void draw_pod(const Pod *p) {
     u[0] = -b->fz * sr, u[1] = cr, u[2] = b->fx * sr;
     c[0] = b->x, c[1] = b->y, c[2] = b->z;
     /* The cockpit, then the engines in the color of their wear and their cables. */
-    model(p->racer, 0, c, r, u, f, 0xFFFFFF);
+    model(p->racer, 0, c, r, u, f, podTint);
     /* A pilot drawn from scratch sits on the seat, with the cockpit's roll. */
     if (g64PodMeshes[p->racer * 3 + 2].count > 0) {
         f32 seat[3];
         for (k = 0; k < 3; k++)
             seat[k] = c[k] + u[k] * PILOT_SEAT;
-        model(p->racer, 2, seat, r, u, f, 0xFFFFFF);
+        model(p->racer, 2, seat, r, u, f, podTint);
     }
     for (e = 0; e < 2; e++) {
         f32 from[3];
         from[0] = b->x + f[0] * 12.0f, from[1] = b->y, from[2] = b->z + f[2] * 12.0f;
-        model(p->racer, 1, p->eng[e], r, u, f, wear_color(0xFFFFFF, b->wear[e], b->fire[e]));
+        model(p->racer, 1, p->eng[e], r, u, f, wear_color(podTint, b->wear[e], b->fire[e]));
         beam(from, p->eng[e], 1.5f, cable);
         engine_flame(p, e, r, u, f);
     }
@@ -1738,6 +1741,40 @@ static void draw_hazard(const G64PSHazard *h) {
 }
 
 #define GARIB_COLOR 0xFFD040u
+#define GHOST_TINT 0x6080FFu
+
+/* The ghost's pose for the view being drawn, and its racer; ghostOn 0 for none. Set in a view draw only. */
+static s32 ghostOn, ghostRacer;
+static f32 ghostPose[G64_POD_POSE];
+
+void G64PodGhostView(const f32 *pose, s32 racer) {
+    s32 k;
+    ghostOn = 0;
+    if (pose == NULL || racer < 0 || racer >= G64PR_RACERS)
+        return;
+    for (k = 0; k < G64_POD_POSE; k++)
+        ghostPose[k] = pose[k];
+    ghostRacer = racer;
+    ghostOn = 1;
+}
+
+s32 G64PodPose(s32 player, f32 *pose) {
+    const Pod *p = pod_of(player);
+    s32 k;
+    if (!G64PodRunning() || p == NULL || p->respawn > 0)
+        return 0;
+    pose[0] = p->body.x, pose[1] = p->body.y, pose[2] = p->body.z;
+    pose[3] = p->body.fx, pose[4] = p->body.fz, pose[5] = p->body.pitch, pose[6] = p->body.roll;
+    for (k = 0; k < 3; k++)
+        pose[7 + k] = p->eng[0][k], pose[10 + k] = p->eng[1][k];
+    return 1;
+}
+
+s32 G64PodRaceClock(void) {
+    if (!G64PodRunning())
+        return -1;
+    return S.phase == G64_POD_RACE || S.phase == G64_POD_DONE ? S.clock : S.phase == G64_POD_GRID ? 0 : -1;
+}
 #define GARIB_EDGE 0xFFF0A0u
 #define BALL_COLOR 0xE04030u
 #define BALL_BAND 0xF4F0E8u
@@ -1809,6 +1846,22 @@ void G64PodDraw(void) {
     if (S.level == gameInfo.level)
         for (k = 0; k < S.hazards; k++)
             draw_hazard(&S.hazard[k]);
+    /* A time trial's ghost: drawn in a view draw only, from the pose this machine gave (G64PodGhostView). Its racer's
+       model must be on the heap already: a view draw's writes to the game's memory are thrown away. */
+    if (g64ViewDraw && ghostOn && S.level == gameInfo.level && modelVtx[ghostRacer] != NULL) {
+        static Pod ghost;
+        memset(&ghost, 0, sizeof ghost);
+        ghost.kind = 1;
+        ghost.racer = ghostRacer;
+        ghost.body.x = ghostPose[0], ghost.body.y = ghostPose[1], ghost.body.z = ghostPose[2];
+        ghost.body.fx = ghostPose[3], ghost.body.fz = ghostPose[4];
+        ghost.body.pitch = ghostPose[5], ghost.body.roll = ghostPose[6];
+        for (k = 0; k < 3; k++)
+            ghost.eng[0][k] = ghostPose[7 + k], ghost.eng[1][k] = ghostPose[10 + k];
+        podTint = GHOST_TINT;
+        draw_pod(&ghost);
+        podTint = 0xFFFFFF;
+    }
     if (S.level == gameInfo.level)
         for (k = 0; k < S.garibs; k++)
             if (S.garibBack[k] == 0)

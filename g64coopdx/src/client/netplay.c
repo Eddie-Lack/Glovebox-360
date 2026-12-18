@@ -91,6 +91,9 @@ int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 int G64PodView(int player, float eye[3], float look[3]);
 void G64PodHudView(int player);
+int G64PodRaceClock(void);
+int G64PodPose(int player, float *pose);
+void G64PodGhostView(const float *pose, int racer);
 int G64PodRunning(void);
 int G64PodSound(int player, int out[13]);
 int G64PodOver(void);
@@ -5716,10 +5719,71 @@ int netplay_pod_results(netplay_pod_record *out, int max) {
     return k < podCount ? k : podCount;
 }
 
+/* A time trial's ghost: the one to show, and the run this machine records. */
+static const g64_podghost *ghostShow;
+static g64_podghost *ghostRun;
+static int ghostTold;
+
+void netplay_pod_ghost(const g64_podghost *show, int record) {
+    ghostShow = show;
+    ghostTold = 0;
+    if (record && ghostRun == NULL)
+        ghostRun = (g64_podghost *)malloc(sizeof *ghostRun);
+    if (!record) {
+        free(ghostRun);
+        ghostRun = NULL;
+    }
+    if (ghostRun != NULL) {
+        ghostRun->frames = 0;
+        ghostRun->time = 0;
+    }
+}
+
+const g64_podghost *netplay_pod_ghost_run(void) {
+    return ghostRun != NULL && ghostRun->time > 0 ? ghostRun : NULL;
+}
+
+/* The run's pose at each frame of the race's clock. A frame without one (the pod waits to come back) keeps the pose
+   before it. A frame run again after a rollback writes its pose again. */
+static void ghost_record(void) {
+    int me = netplay_me(), clock = G64PodRaceClock(), k;
+    float pose[G64_PODGHOST_WORDS];
+    netplay_pod_record r;
+    if (ghostRun == NULL || me < 0 || clock < 1 || clock > G64_PODGHOST_FRAMES || ghostRun->time > 0)
+        return;
+    if (!G64PodPose(me, pose)) {
+        if (ghostRun->frames == 0)
+            return;
+        memcpy(pose, ghostRun->pose[ghostRun->frames - 1], sizeof pose);
+    }
+    if (!g64_podghost_pose_ok(pose))
+        return;
+    while ((int)ghostRun->frames < clock - 1 && ghostRun->frames > 0) {
+        memcpy(ghostRun->pose[ghostRun->frames], ghostRun->pose[ghostRun->frames - 1], sizeof pose);
+        ghostRun->frames++;
+    }
+    if ((int)ghostRun->frames < clock - 1)
+        return;
+    memcpy(ghostRun->pose[clock - 1], pose, sizeof pose);
+    if ((int)ghostRun->frames < clock)
+        ghostRun->frames = (uint32_t)clock;
+    for (k = 0; k < 16 && G64PodResult(k, &r); k++)
+        if (r.kind == 1 && r.player == me && r.finished && r.clock >= 1 && (uint32_t)r.clock <= ghostRun->frames) {
+            ghostRun->time = (uint32_t)r.clock;
+            ghostRun->racer = r.racer;
+        }
+}
+
 static void pod_results(void) {
     int k, n = 0;
     if (!G64PodRunning())
         return;
+    if (ghostShow != NULL && !ghostTold) {
+        plog_printf("g64coopdx: a ghost of %u frames, %u to the finish", (unsigned)ghostShow->frames,
+                    (unsigned)ghostShow->time);
+        ghostTold = 1;
+    }
+    ghost_record();
     for (k = 0; k < 16 && G64PodResult(k, &podRecords[n]); k++)
         n++;
     podCount = n;
@@ -6287,8 +6351,17 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         G64TipView(me);
     /* In the Carnival bonus level the cannon points where this player aims. */
     G64CannonView(me);
-    /* Glod's HUD shows this player's pod (weemitt's g64pod.c). */
+    /* Glod's HUD shows this player's pod (weemitt's g64pod.c), and a time trial's ghost is drawn at the race's clock. */
     G64PodHudView(me);
+    {
+        int clock = G64PodRaceClock();
+        if (ghostShow != NULL && ghostShow->frames > 0 && clock >= 0) {
+            uint32_t at = clock < 1 ? 0 : (uint32_t)clock - 1;
+            G64PodGhostView(ghostShow->pose[at < ghostShow->frames ? at : ghostShow->frames - 1], ghostShow->racer);
+        } else {
+            G64PodGhostView(NULL, 0);
+        }
+    }
     /* A watcher of a hide-and-seek mode sees another player's view (weemitt's g64hide.c). */
     G64SwapPlayer(G64HideWatching(me) >= 0 ? G64HideWatching(me) : me);
     {

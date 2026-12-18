@@ -42,6 +42,14 @@ enum {
     G64_POD_MODES
 };
 void G64SetPodMode(s32 mode);
+/* A pod's pose for a ghost (src/client/podghost.h): x, y, z, fx, fz, pitch, roll, each engine's x, y, z. */
+#define G64_POD_POSE 13
+/* Player's pod's pose: 1, or 0 without a pod or while it waits to come back. */
+s32 G64PodPose(s32 player, f32 *pose);
+/* The race's clock in frames: 0 in the countdown, -1 before it or without a race. */
+s32 G64PodRaceClock(void);
+/* The ghost to draw in the view being drawn: its pose and racer, or NULL for none. In a view draw only. */
+void G64PodGhostView(const f32 *pose, s32 racer);
 /* Garib Dash's garibs on the line, at most. */
 #define G64_POD_GARIBS 24
 

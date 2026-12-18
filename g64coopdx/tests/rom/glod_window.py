@@ -3,8 +3,9 @@
 
 The Glod pack goes in the program's own packs folder. The start screen goes SINGLEPLAYER, GLOD, SLOT 1, types a name,
 TOURNAMENT, buys THRUSTERS grade 2 and hires a helper. RACE starts the first race of the first circuit with the
-throttle held. The program comes back to the start screen on the race's results, and NEXT goes to the garage. The
-slot is in glod.sav.
+throttle held. The program comes back to the start screen on the race's results, and NEXT goes to the garage. Then a
+time trial of one lap: its results have a best time, its ghost is kept, and the next run races the ghost. The slot is
+in glod.sav.
 
     tests/rom/glod_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio [--shots DIR]
 
@@ -24,13 +25,18 @@ from startscreen import Program, check
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 W = ["w"] * 4
-# The first visit. SINGLEPLAYER's first bar is NEW GAME: up goes round to OPTIONS, and GLOD is above it. The garage's
-# bars that can be chosen: RACE, DIFFICULTY, the circuit, the split, RACER, PARTS, JUNKYARD, HELPERS, DELETE.
-FIRST = (["w"] * 40 + ["a"] + W + ["up", "up", "a"] + W + ["a"] + W + ["t:ACE"] + W + ["down", "a"] + W +
+# The first visit. SINGLEPLAYER's first bar is NEW GAME: up goes round to OPTIONS, and GLOD is above it. A new slot
+# opens on its modes: TOURNAMENT is the first. The garage's bars that can be chosen: RACE, DIFFICULTY, the circuit, the
+# split, RACER, PARTS, JUNKYARD, HELPERS.
+FIRST = (["w"] * 40 + ["a"] + W + ["up", "up", "a"] + W + ["a"] + W + ["t:ACE"] + W + ["down", "a"] + W + ["a"] + W +
          ["down"] * 5 + ["a"] + W + ["a"] + W + ["a"] + W + ["b"] + W + ["b"] + W + ["down", "down", "a"] + W +
          ["up"] * 7 + ["a"])
-# Back from the race: NEXT or RETRY, the results page's one bar.
-SECOND = ["w"] * 12 + ["a"] + W
+# Back from the race: NEXT goes to the garage, B to the modes, and TIME TRIAL's setup races one lap. Its bars: TRACK,
+# RACER, LAPS, REVERSE, PARTS, then RACE.
+SECOND = (["w"] * 12 + ["a"] + W + ["b"] + W + ["down", "down", "a"] + W + ["down", "down", "left", "left"] + W +
+          ["up", "up", "up", "a"])
+# Back from the time trial: NEXT goes to the setup, and up goes round to RACE: the run again, with its ghost.
+THIRD = ["w"] * 12 + ["a"] + W + ["up", "a"]
 
 
 def pages(text):
@@ -49,22 +55,32 @@ def run(args, work, display):
     home = os.path.join(work, "glod")
     folder = os.path.join(home, "g64coopdx", "Glover")
     shutil.copytree(os.path.join(ROOT, "packs-extra", "glod"), os.path.join(folder, "packs", "glod"))
-    env = {"G64_LAUNCHER_KEYS": ",".join(FIRST) + ";" + ",".join(SECOND), "G64_TEST_INPUT": "1-99999:8000:0:0"}
+    env = {"G64_LAUNCHER_KEYS": ";".join(",".join(v) for v in (FIRST, SECOND, THIRD)), "G64_TEST_INPUT": "1-99999:8000:0:0"}
     if args.shots:
         env["G64_TEST_SHOTS"] = os.path.join(args.shots, "glod-") + ":300,1500,2600"
     one = Program(args, work, "glod", display, env, [])
     try:
         ok &= check(one.wait_for(r"start screen page: GLOD RESULT\nstart screen rows: [^\n]*\n", 900) is not None,
                     "the race runs to its end and the start screen opens on its results")
-        ok &= check(one.wait_for(r"start screen page: GLOD RESULT\n[\s\S]*start screen page: GLOD GARAGE\n", 60)
-                    is not None, "NEXT goes to the garage")
+        ok &= check(one.wait_for(r"start screen page: GLOD RESULT\n[\s\S]*start screen page: GLOD SETUP\n"
+                                 r"[\s\S]*start screen page: GLOD RESULT\n", 600) is not None,
+                    "the time trial runs to its end")
+        ok &= check(one.wait_for(r"ghost of \d+ frames", 300, "log") is not None, "the next run races its ghost")
         text = one.text()
     finally:
         one.stop()
     found = pages(text)
-    ok &= check([p for p, _ in found[:9]] == ["MAIN", "SINGLEPLAYER", "GLOD", "GLOD NAME", "GLOD GARAGE", "GLOD PARTS",
-                                            "GLOD LINE", "GLOD PARTS", "GLOD GARAGE"],
-                "SINGLEPLAYER's GLOD, a slot, its name, the garage, PARTS and a line")
+    ok &= check([p for p, _ in found[:10]] == ["MAIN", "SINGLEPLAYER", "GLOD", "GLOD NAME", "GLOD MODES", "GLOD GARAGE",
+                                             "GLOD PARTS", "GLOD LINE", "GLOD PARTS", "GLOD GARAGE"],
+                "SINGLEPLAYER's GLOD, a slot, its name, its modes, the garage, PARTS and a line")
+    rows = rows_of(found, "GLOD MODES")
+    ok &= check(rows == ["TOURNAMENT", "FREE PLAY", "TIME TRIAL", "GARIB DASH", "BALL RUN"],
+                "a slot's modes (%s)" % rows)
+    rows = rows_of(found, "GLOD SETUP")
+    ok &= check(rows is not None and rows[:3] == ["TRACK", "RACER", "LAPS"], "TIME TRIAL's setup (%s)" % rows)
+    results = [r.split(", ") for p, r in found if p == "GLOD RESULT"]
+    ok &= check(len(results) >= 2 and results[1][:3] == ["PLACE", "TIME", "BEST"] and results[1][-1] == "NEXT",
+                "the time trial's results: PLACE, TIME, BEST and NEXT (%s)" % results[1:2])
     # The log lists the rows in the page's window: the first five.
     rows = rows_of(found, "GLOD")
     ok &= check(rows == ["SLOT 1", "SLOT 2", "SLOT 3", "SLOT 4"], "GLOD shows the 4 slots (%s)" % rows)
@@ -83,6 +99,9 @@ def run(args, work, display):
     save = os.path.join(folder, "glod.sav")
     data = open(save, "rb").read() if os.path.exists(save) else b""
     ok &= check(data[:4] == b"GLOD" and b"ACE" in data, "glod.sav starts with GLOD and holds the slot ACE")
+    ghosts = [n for n in os.listdir(folder) if n.startswith("glod-ghost-9-") and n.endswith(".bin")]
+    ghost = open(os.path.join(folder, ghosts[0]), "rb").read() if ghosts else b""
+    ok &= check(len(ghosts) == 1 and ghost[:4] == b"GLGH", "the time trial's ghost is kept (%s)" % ghosts)
     if not ok:
         print("\n".join("  %s: %s" % f for f in found))
     return ok
