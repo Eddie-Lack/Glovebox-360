@@ -52,11 +52,13 @@ int G64PodView(int player, float eye[3], float look[3]);
 int G64PodRace(int pod, int *player, int *lap, int *place, int *finished);
 void G64SetPodDecks(const float *d, int count);
 int G64PodTestCount(int which);
+int G64PodTestBag(float at[3]);
+int G64PodTestLine(int player, int k, float at[3], int *seg);
 int G64ArenaHudViews(void);
 float G64PodTestDistance(int player);
 int G64PodTestRacer(int player, int *top);
 typedef struct {
-    int kind, player, racer, place, finished, clock, hurt, blasts, garibs;
+    int kind, player, racer, place, finished, clock, hurt, blasts, garibs, bag;
 } PodRecord;
 int G64PodOver(void);
 int G64PodResult(int k, PodRecord *out);
@@ -192,10 +194,43 @@ static rb_input pick_controller(int p, uint32_t f) {
 
 /* Each player's driving. Every player holds the throttle. Player 0 weaves, rolls, slides and tries to boost: nose
    down, with a let-go of A and a press again every half second. The others turn in long arcs, each with its own period and side. */
+/* Round 11: player 0 drives to the hidden bag. seekIn is its input, made from machine 0's game after each frame. */
+static int seekBag;
+static rb_input seekIn;
+static void seek_step(void) {
+    float bag[3], at[3], x, y, z, fx, fz, sp, dx, dz, side, ahead, d;
+    int seg, near = G64PodTestBag(bag), count;
+    memset(&seekIn, 0, sizeof seekIn);
+    seekIn.present = 1;
+    if (!near || G64PodPhase() != PHASE_RACE || !G64PodState(0, &x, &y, &z, &fx, &fz, &sp))
+        return;
+    count = G64PodTestLine(0, 0, at, &seg);
+    /* Along the line to the bag's point, then to the bag. */
+    if (seg < near - 2 && count > 0)
+        G64PodTestLine(0, seg + 2, at, &seg);
+    else
+        at[0] = bag[0], at[2] = bag[2];
+    dx = at[0] - x, dz = at[2] - z;
+    d = sqrtf(dx * dx + dz * dz);
+    if (d < 1.0f)
+        return;
+    side = (dx * fz - dz * fx) / d;
+    ahead = (dx * fx + dz * fz) / d;
+    /* The stick's x turns toward -side; a target behind takes a full turn. */
+    side = ahead < 0.0f ? (side < 0.0f ? -1.0f : 1.0f) : side;
+    seekIn.x = (int8_t)(-side * 160.0f > 80.0f ? 80 : -side * 160.0f < -80.0f ? -80 : -side * 160.0f);
+    seekIn.buttons = ahead > 0.3f || d > 200.0f ? 0x8000 : 0;
+    if (getenv("SEEK_TRACE") && now % 20 == 0)
+        printf("S %u seg %d/%d near %d at %.0f %.0f pod %.0f %.0f f %.2f %.2f v %.1f d %.0f x %d\n", now, seg, count,
+               near, at[0], at[2], x, z, fx, fz, sp, d, seekIn.x);
+}
+
 static rb_input controller(int p, uint32_t f) {
     rb_input in;
     memset(&in, 0, sizeof in);
     in.present = 1;
+    if (seekBag && p == 0)
+        return seekIn;
     if (pickNow)
         return pick_controller(p, f);
     if (pickRound)
@@ -266,6 +301,8 @@ static void run(int frames) {
             viewsKept += checked && port_hash_ram() == before;
         }
         in_game(0);
+        if (seekBag)
+            seek_step();
         if (!pickNow && G64PodPhase() == PHASE_PICK)
             pickStart = g64_iclient_frame(player[0]);
         pickNow = G64PodPhase() == PHASE_PICK;
@@ -549,11 +586,14 @@ static void tournament(Engine *e, const void *boot, int n, int bots, const char 
     g64_ihost_set_option(host, 2, 4);
     g64_ihost_set_option(host, 4, 3);
     g64_ihost_set_option(host, 5, 30);
+    g64_ihost_set_option(host, 14, 32);
     for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
         run(1);
     racer = G64PodTestRacer(0, &top);
     snprintf(text, sizeof text, "%s: player 0 drives racer %d with top speed %d", name, racer, top);
     check(racer == 2 && top == 130, text);
+    snprintf(text, sizeof text, "%s: the race has a hidden bag", name);
+    check(G64PodTestCount(29) == 1, text);
     for (wait = 0; wait < 9000 && in_game(0) && !G64PodOver(); wait++)
         run(1);
     in_game(0);
@@ -774,6 +814,7 @@ static void cheats_race(Engine *e, const void *boot, int n, int bots, int bits, 
              "%d players finished", name, G64PodTestCount(24), G64PodTestCount(25), G64PodTestCount(26), overAt,
              playersDone, players);
     check(G64PodTestCount(24) == bits && G64PodTestCount(25) == mirror && overAt > 0 && players == n, text);
+    check(G64PodTestCount(29) == 0, "no hidden bag outside the tournament");
     if (bits & 1) {
         snprintf(text, sizeof text, "%s: the players' engines: %d frames hurt or burning", name, burned);
         check(burned == 0, text);
@@ -802,6 +843,57 @@ static void cheats_race(Engine *e, const void *boot, int n, int bots, int bits, 
     stop(e, rom, romSize);
 }
 
+/* Round 11: the hidden garib bag. n players, player 0 drives to it; the others stand still. */
+static void bag_race(Engine *e, const void *boot, int n, int level, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[240];
+    int wait, k, took = -1;
+    float bag[3];
+    PodRecord r;
+    startLevel = level;
+    if (!start(e, boot, n, "packs-extra/glod/script.lua")) {
+        check(0, "the session starts");
+        startLevel = TRAINING;
+        return;
+    }
+    g64_ihost_set_option(host, 0, 1);
+    g64_ihost_set_option(host, 1, 0);
+    g64_ihost_set_option(host, 4, 1);
+    g64_ihost_set_option(host, 14, 32);
+    stillPlayers = 1;
+    seekBag = 1;
+    for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
+        run(1);
+    snprintf(text, sizeof text, "%s: the race has a hidden bag beside the line's point %d", name,
+             G64PodTestBag(bag) - 1);
+    check(G64PodTestBag(bag) > 0, text);
+    for (wait = 0; wait < 3000 && in_game(0) && G64PodPhase() == PHASE_RACE; wait++) {
+        run(1);
+        in_game(0);
+        if (G64PodTestCount(28) > 1) {
+            took = wait;
+            break;
+        }
+    }
+    snprintf(text, sizeof text, "%s: player 0 took it after %d frames", name, took);
+    check(took >= 0, text);
+    for (k = 0; k < 16 && G64PodResult(k, &r); k++)
+        if (r.kind == 1 && r.player == 0)
+            break;
+    check(k < 16 && r.bag == 1, "its result has the bag");
+    for (k = 0; k < 16 && G64PodResult(k, &r); k++)
+        if (r.kind == 1 && r.player == 1)
+            break;
+    check(n < 2 || (k < 16 && r.bag == 0), "a player who stood still has no bag");
+    seekBag = 0;
+    stillPlayers = 0;
+    hashed(name, level, 1);
+    clean(name);
+    stop(e, rom, romSize);
+    startLevel = TRAINING;
+}
+
 static void mode_off(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -824,7 +916,7 @@ static void tracks(Engine *e, const void *boot, int only, int reverse) {
     const uint8_t *rom = engine_rom(e, &romSize);
     char text[240], row[256];
     int levels[64], n = 0, i, strips = 0, pushes = 0, bare = 0, hazards = 0, scorches = 0, knocks = 0, cuts = 0, taken = 0;
-    int pilots = 0, gloves = 0, drawn = 0;
+    int pilots = 0, gloves = 0, drawn = 0, bags = 0;
     FILE *f = fopen("packs-extra/glod/script.lua", "r");
     if (!f) {
         check(0, "the pack's script is read");
@@ -852,6 +944,7 @@ static void tracks(Engine *e, const void *boot, int only, int reverse) {
         g64_ihost_set_option(host, 1, 3);
         g64_ihost_set_option(host, 2, 4);
         g64_ihost_set_option(host, 3, reverse);
+        g64_ihost_set_option(host, 14, 32);
         for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
             run(1);
         for (frames = 0; frames < TRACK_FRAMES && !done && in_game(0) && G64PodPhase() == PHASE_RACE; frames++) {
@@ -890,6 +983,7 @@ static void tracks(Engine *e, const void *boot, int only, int reverse) {
         scorches += G64PodTestCount(12);
         knocks += G64PodTestCount(13);
         cuts += G64PodTestCount(14);
+        bags += G64PodTestCount(29);
         taken += G64PodTestCount(15);
         {
             char name[9];
@@ -909,6 +1003,8 @@ static void tracks(Engine *e, const void *boot, int only, int reverse) {
         snprintf(text, sizeof text, "%d hazards on the tracks, %d frames in a flame, %d barrier hits", hazards,
                  scorches, knocks);
         check(hazards > n && scorches > 0 && knocks > 0, text);
+        snprintf(text, sizeof text, "%d of %d tracks have a hidden bag", bags, n);
+        check(bags >= n * 3 / 4, text);
         snprintf(text, sizeof text, "%d shortcuts on the tracks, %d taken", cuts, taken);
         check(cuts > n / 2 && taken > cuts / 2, text);
         snprintf(text, sizeof text, "%d pilots with their racer's model at the finish, %d drawn, %d as gloves", pilots,
@@ -1147,6 +1243,10 @@ int main(int argc, char **argv) {
         cheats_race(e, boot, 2, 3, 0, 0, "no cheats and no mirror with two players");
         cheats_race(e, boot, 2, 3, 0, 1, "the mirror with two players");
         cheats_race(e, boot, 16, 0, 1, 1, "the mirror and engines that take no damage with sixteen players");
+    }
+    if (!which || which == 11) {
+        bag_race(e, boot, 2, TRAINING, "the hidden bag with two players");
+        bag_race(e, boot, 16, TRAINING, "the hidden bag with sixteen players");
     }
     if (!which || which == 4)
         tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);

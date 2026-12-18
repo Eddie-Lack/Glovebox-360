@@ -1902,6 +1902,14 @@ static void glod_rows(int page) {
             add_row(R_GLOD_DIFF, "DIFFICULTY", glodDiffs[s->diff], G64_TITLE_ARROWS);
             add_row(R_GLOD_CIRCUIT, g64peCircuitNames[s->circuit], of, G64_TITLE_ARROWS);
             add_row(R_GLOD_SPLIT, glodSplits[s->split], "", G64_TITLE_ARROWS);
+            {
+                char bags[16];
+                int b, got = 0;
+                for (b = 0; b < count; b++)
+                    got += (s->bags >> b) & 1;
+                snprintf(bags, sizeof bags, "%d/%d", got, count);
+                add_row(R_GRAY, "BAGS", bags, G64_TITLE_OFF);
+            }
             add_row(R_GLOD_RACER, "RACER", g64prRacers[s->racer].name, s->race == 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF);
             add_row(R_GLOD_PARTS, "PARTS", "", 0);
             add_row(R_GLOD_JUNK, "JUNKYARD", "", 0);
@@ -1956,6 +1964,10 @@ static void glod_rows(int page) {
                 break;
             }
             add_row(R_GRAY, "PRIZE", glod_number(o->prize - o->cost), G64_TITLE_OFF);
+            if (o->bag)
+                add_row(R_GRAY, "GARIB BAG", "", G64_TITLE_OFF);
+            if (o->bagBonus > 0)
+                add_row(R_GRAY, "BAG BONUS", glod_number(o->bagBonus), G64_TITLE_OFF);
             if (o->newRacer > 0)
                 add_row(R_GRAY, "NEW RACER", g64prRacers[o->newRacer - 1].name, G64_TITLE_OFF);
             if (o->circuitPlace > 0)
@@ -3283,7 +3295,7 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
     /* The game's modes: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove. */
     values[12] = glodMode == GLOD_DASH ? 1 : glodMode == GLOD_BALL ? 2 : glodMode == GLOD_LAST ? 3 : 0;
     /* The cheats (found and held on) and the mirror play only outside the tournament. */
-    values[14] = tour ? 0 : (int)(glodCheatsOn & g64_podtour_cheats(sl));
+    values[14] = tour ? 32 : (int)(glodCheatsOn & g64_podtour_cheats(sl));
     values[15] = !tour && glodMirror && g64_podtour_mirror_open(sl);
     for (k = 0; k <= 15; k++)
         set |= 1u << k;
@@ -3327,6 +3339,7 @@ static void glod_back(launcher *L) {
         t[k].clock = r[k].clock;
         t[k].hurt = r[k].hurt;
         t[k].blasts = r[k].blasts;
+        t[k].bag = r[k].bag;
         seed = seed * 31u + (uint32_t)r[k].clock + (uint32_t)r[k].racer * 7u;
     }
     /* A race left before its end has no results: the slot stays as it was. */

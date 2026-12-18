@@ -254,7 +254,39 @@ static void test_codes(void) {
           "the Crystal Cup won at ACE opens The Wizard");
 }
 
+/* The hidden garib bags: each counts once per race of the circuit; all of them pay the bag bonus at its end. */
+static void test_bags(void) {
+    G64PodSlot s;
+    G64PTRecord r[G64PE_RACERS];
+    G64PTOutcome o;
+    int k, money;
+    g64_podsave_new(&s, "BAGS");
+    for (k = 0; k < 4; k++) {
+        field(r, k == 1 ? 6 : 1, 0, 0);
+        r[0].bag = 1;
+        money = s.money;
+        g64_podtour_result(&s, r, G64PE_RACERS, 40 + k, &o);
+        check(o.bag && o.bagBonus == 0, "a bag taken");
+    }
+    check(s.race == 3 && s.bags == 7u, "a race run again keeps its bag, and three races have theirs");
+    field(r, 1, 0, 0);
+    r[0].bag = 1;
+    money = s.money;
+    g64_podtour_result(&s, r, G64PE_RACERS, 50, &o);
+    check(o.circuitPlace > 0 && o.bagBonus == 4 * g64pe_purse(0, 0) && s.money == money + o.prize + o.bagBonus &&
+              s.bags == 0,
+          "every bag of the Castle Cup: its purse once more for each race at its end");
+    g64_podsave_new(&s, "BAGS");
+    for (k = 0; k < 4; k++) {
+        field(r, 1, 0, 0);
+        r[0].bag = k != 2;
+        g64_podtour_result(&s, r, G64PE_RACERS, 60 + k, &o);
+    }
+    check(o.circuitPlace > 0 && o.bagBonus == 0 && s.bags == 0, "a bag missed: no bonus");
+}
+
 int main(void) {
+    test_bags();
     test_codes();
     test_free();
     test_shops();

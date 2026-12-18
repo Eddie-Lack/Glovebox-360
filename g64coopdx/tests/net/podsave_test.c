@@ -35,6 +35,7 @@ int main(void) {
     slots[2].best[40] = 2345, slots[2].bestRacer[40] = 22;
     slots[2].codes = 0x81u;
     slots[2].map = 2;
+    slots[2].bags = 0x15u;
     n = g64_podsave_write(slots, file, sizeof file);
     check(n == G64_PODSAVE_SIZE && g64_podsave_read(file, n, back) == 2, "two slots written and read");
     check(!memcmp(&back[0], &slots[0], sizeof back[0]) && !memcmp(&back[2], &slots[2], sizeof back[2]) &&
@@ -48,6 +49,31 @@ int main(void) {
     check(g64_podsave_read(file, 8 + 2 * (8 + G64_PODSAVE_SLOT) + 100, back) == 1 && back[0].used && !back[2].used,
           "a slot cut short reads as empty");
     check(g64_podsave_read(file, 7, back) == 0 && g64_podsave_read(NULL, 0, back) == 0, "a file too short is empty");
+    {
+        /* A version 1 file: each slot one byte shorter, without the bags. */
+        static uint8_t old[G64_PODSAVE_SIZE];
+        size_t at = 8, from = 8;
+        memcpy(old, file, 8);
+        old[4] = 1;
+        for (k = 0; k < G64_PODSAVE_SLOTS; k++) {
+            uint32_t h = 2166136261u;
+            size_t j;
+            memcpy(old + at + 8, file + from + 8, G64_PODSAVE_SLOT_V1);
+            for (j = 0; j < G64_PODSAVE_SLOT_V1; j++)
+                h = (h ^ old[at + 8 + j]) * 16777619u;
+            old[at] = G64_PODSAVE_SLOT_V1 & 255, old[at + 1] = G64_PODSAVE_SLOT_V1 >> 8, old[at + 2] = old[at + 3] = 0;
+            old[at + 4] = (uint8_t)h, old[at + 5] = (uint8_t)(h >> 8), old[at + 6] = (uint8_t)(h >> 16),
+            old[at + 7] = (uint8_t)(h >> 24);
+            at += 8 + G64_PODSAVE_SLOT_V1, from += 8 + G64_PODSAVE_SLOT;
+        }
+        check(g64_podsave_read(old, at, back) == 2 && back[2].used && back[2].bags == 0 && back[2].money == 123456,
+              "a version 1 file reads, with no bags");
+        old[4] = 3;
+        check(g64_podsave_read(old, at, back) == 0, "a version 3 file is empty");
+    }
+    slots[2].bags = 1u << 8;
+    check(!g64_podsave_valid(&slots[2]), "a bag past the circuit's races is refused");
+    slots[2].bags = 0;
     slots[0].racer = 20;
     check(!g64_podsave_valid(&slots[0]), "a locked racer is refused");
     slots[0].racer = 0;

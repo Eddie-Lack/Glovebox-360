@@ -12,9 +12,10 @@
 #define G64PT_BOTS (G64PE_RACERS - 1) /* a tournament race's bots */
 #define G64PT_LAPS 3
 
-/* A pod's result as the race gives it: kind 1 the player's, 2 a bot's. */
+/* A pod's result as the race gives it: kind 1 the player's, 2 a bot's. bag is 1 when it took the track's hidden garib
+   bag. */
 typedef struct {
-    int32_t kind, racer, place, finished, clock, hurt, blasts;
+    int32_t kind, racer, place, finished, clock, hurt, blasts, bag;
 } G64PTRecord;
 
 /* What a race's results did. */
@@ -27,6 +28,8 @@ typedef struct {
     int32_t newRacer;     /* a racer opened, from 1; 0 for none */
     int32_t circuitPlace; /* the circuit's final place when it ended, else 0 */
     int32_t newCircuit;   /* a circuit opened, from 1; 0 for none */
+    int32_t bag;          /* 1 when the player took the track's hidden garib bag */
+    int32_t bagBonus;     /* the money for every bag of the circuit, paid at its end */
 } G64PTOutcome;
 
 /* The codes (docs/podrace/codes.md), as bits of a slot's codes. */

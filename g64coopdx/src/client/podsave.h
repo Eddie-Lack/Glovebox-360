@@ -2,9 +2,10 @@
  *
  * The file, numbers little-endian:
  *   0   "GLOD"
- *   4   the version (u16, 1), the number of slots (u16, 4)
+ *   4   the version (u16, 2), the number of slots (u16, 4)
  *   8   each slot: its length (u32), its checksum (u32, FNV-1a of its bytes), then its bytes
- * A slot's bytes are G64_PODSAVE_SLOT long in this version (the layout is in podsave.c). A slot whose length,
+ * A slot's bytes are G64_PODSAVE_SLOT long in this version (the layout is in podsave.c). A version 1 file reads with
+ * no bags taken. A slot whose length,
  * checksum or any value is wrong reads as empty. The other slots stay.
  *
  * The file is the player's, and may be damaged: every byte is checked before use. tests/fuzz/podsave_fuzz.c fuzzes
@@ -20,7 +21,8 @@
 #define G64_PODSAVE_SLOTS 4
 #define G64_PODSAVE_NAME 12   /* letters, digits and spaces, without an end */
 #define G64_PODSAVE_MONEY_MAX 9999999
-#define G64_PODSAVE_SLOT 262  /* a slot's bytes in version 1 */
+#define G64_PODSAVE_SLOT 263  /* a slot's bytes in version 2 */
+#define G64_PODSAVE_SLOT_V1 262 /* in version 1, which had no bags */
 #define G64_PODSAVE_SIZE (8 + G64_PODSAVE_SLOTS * (8 + G64_PODSAVE_SLOT))
 #define G64_PODSAVE_TIME_MAX (20 * 60 * 30) /* a best time is at most 30 minutes of frames */
 
@@ -43,6 +45,7 @@ typedef struct {
     int32_t bestRacer[G64PE_LEVELS];  /* the racer of each best time */
     uint32_t codes;                   /* the codes found, as bits */
     int32_t camera, units, map;       /* the options: 0 or 1 each, map 0 to 2 */
+    uint32_t bags;                    /* the hidden garib bags taken in this circuit, as bits of its races */
 } G64PodSlot;
 
 /* A new slot with this name (it is cleaned to letters, digits and spaces): the money to start, the open racers,

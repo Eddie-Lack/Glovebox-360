@@ -1387,6 +1387,7 @@ void G64SetPodMode(int mode);
 void G64SetPodParts(int cap);
 void G64SetPodCheats(unsigned int bits);
 void G64SetPodMirror(int on);
+void G64SetPodBag(int on);
 int G64PodPhase(void);
 
 /* game.pod(on, laps, bots, difficulty): with true, the race runs in this level, with 1 to 9 laps (3), 0 to 15
@@ -1531,6 +1532,13 @@ static int api_pod_cheats(lua_State *L) {
     return 0;
 }
 
+/* game.pod_bag(on): true hides a garib bag off the line in the next race. */
+static int api_pod_bag(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TBOOLEAN);
+    G64SetPodBag(lua_toboolean(L, 1));
+    return 0;
+}
+
 /* game.pod_mirror(on): true mirrors the track. */
 static int api_pod_mirror(lua_State *L) {
     luaL_checktype(L, 1, LUA_TBOOLEAN);
@@ -1548,7 +1556,7 @@ static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}
                                      {"pod_cuts", api_pod_cuts}, {"pod_pick", api_pod_pick},
                                      {"pod_racer", api_pod_racer}, {"pod_mode", api_pod_mode},
                                      {"pod_parts", api_pod_parts}, {"pod_cheats", api_pod_cheats},
-                                     {"pod_mirror", api_pod_mirror}, {NULL, NULL}};
+                                     {"pod_mirror", api_pod_mirror}, {"pod_bag", api_pod_bag}, {NULL, NULL}};
 
 static int api_log(lua_State *L);
 

@@ -509,6 +509,9 @@ void G64SetPodCheats(unsigned int bits) {
 void G64SetPodMirror(int on) {
     podSum += (float)on;
 }
+void G64SetPodBag(int on) {
+    podSum += (float)on * 2.0f;
+}
 int G64PodPhase(void) {
     return podOn ? 3 : 0;
 }

@@ -3,13 +3,14 @@
 
 #include <string.h>
 
-/* A slot's bytes in version 1:
+/* A slot's bytes in version 2 (version 1 ends before the bags):
  *   0    used (1)            1    name (12)           13   money (u32)        17   open racers (u32)
  *   21   racer (1)           22   parts: grade and condition for each line (14)
  *   36   helpers (1)         37   best places: 4 difficulties of 8 circuits (32)
  *   69   difficulty, circuit, race, split (4)          73   points (24)        97   last places (24)
  *   121  junkyard seed (u32) 125  junkyard sold (1)   126  best times (43 x u16)
- *   212  best times' racers (43)                        255  codes (u32)        259  camera, units, map (3) */
+ *   212  best times' racers (43)                        255  codes (u32)        259  camera, units, map (3)
+ *   262  the circuit's bags (1) */
 #define START_MONEY 400
 
 static uint32_t fnv(const uint8_t *d, size_t n) {
@@ -89,6 +90,8 @@ int g64_podsave_valid(const G64PodSlot *s) {
             return 0;
     if (s->camera < 0 || s->camera > 1 || s->units < 0 || s->units > 1 || s->map < 0 || s->map > 2)
         return 0;
+    if (s->bags >= (1u << G64PE_RACES_MAX))
+        return 0;
     return 1;
 }
 
@@ -119,10 +122,11 @@ static void put_slot(const G64PodSlot *s, uint8_t *b) {
     }
     put32(b + 255, s->codes);
     b[259] = (uint8_t)s->camera, b[260] = (uint8_t)s->units, b[261] = (uint8_t)s->map;
+    b[262] = (uint8_t)s->bags;
 }
 
 /* A slot from its bytes. 0 when it is empty or any value is out of range. */
-static int get_slot(const uint8_t *b, G64PodSlot *s) {
+static int get_slot(const uint8_t *b, size_t len, G64PodSlot *s) {
     int k, d, ended = 0;
     memset(s, 0, sizeof *s);
     if (b[0] != 1)
@@ -159,6 +163,7 @@ static int get_slot(const uint8_t *b, G64PodSlot *s) {
     }
     s->codes = get32(b + 255);
     s->camera = b[259], s->units = b[260], s->map = b[261];
+    s->bags = len > G64_PODSAVE_SLOT_V1 ? b[262] : 0;
     return g64_podsave_valid(s);
 }
 
@@ -167,7 +172,7 @@ size_t g64_podsave_write(const G64PodSlot slots[G64_PODSAVE_SLOTS], uint8_t *out
     if (max < G64_PODSAVE_SIZE)
         return 0;
     memcpy(out, "GLOD", 4);
-    out[4] = 1, out[5] = 0, out[6] = G64_PODSAVE_SLOTS, out[7] = 0;
+    out[4] = 2, out[5] = 0, out[6] = G64_PODSAVE_SLOTS, out[7] = 0;
     for (k = 0; k < G64_PODSAVE_SLOTS; k++) {
         uint8_t *p = out + 8 + k * (8 + G64_PODSAVE_SLOT);
         put_slot(&slots[k], p + 8);
@@ -179,11 +184,12 @@ size_t g64_podsave_write(const G64PodSlot slots[G64_PODSAVE_SLOTS], uint8_t *out
 
 int g64_podsave_read(const uint8_t *data, size_t size, G64PodSlot slots[G64_PODSAVE_SLOTS]) {
     size_t at = 8;
-    int k, used = 0, count;
+    int k, used = 0, count, version;
     for (k = 0; k < G64_PODSAVE_SLOTS; k++)
         memset(&slots[k], 0, sizeof slots[k]);
-    if (data == NULL || size < 8 || memcmp(data, "GLOD", 4) != 0 || data[4] != 1 || data[5] != 0)
+    if (data == NULL || size < 8 || memcmp(data, "GLOD", 4) != 0 || data[4] < 1 || data[4] > 2 || data[5] != 0)
         return 0;
+    version = data[4];
     count = data[6] | data[7] << 8;
     for (k = 0; k < count && k < G64_PODSAVE_SLOTS; k++) {
         uint32_t len, sum;
@@ -193,7 +199,8 @@ int g64_podsave_read(const uint8_t *data, size_t size, G64PodSlot slots[G64_PODS
         sum = get32(data + at + 4);
         if (len > size - at - 8)
             break;
-        if (len == G64_PODSAVE_SLOT && fnv(data + at + 8, len) == sum && get_slot(data + at + 8, &slots[k]))
+        if (len == (version == 1 ? G64_PODSAVE_SLOT_V1 : G64_PODSAVE_SLOT) && fnv(data + at + 8, len) == sum &&
+            get_slot(data + at + 8, len, &slots[k]))
             used++;
         else
             memset(&slots[k], 0, sizeof slots[k]);

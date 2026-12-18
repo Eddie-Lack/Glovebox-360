@@ -40,6 +40,10 @@ SECOND = (["w"] * 12 + ["a"] + W + ["b"] + W + ["down", "down", "a"] + W + ["dow
           ["up", "up", "up", "a"])
 # Back from the time trial: NEXT goes to the setup, and up goes round to RACE: the run again, with its ghost.
 THIRD = ["w"] * 12 + ["a"] + W + ["up", "a"]
+# Back from it: NEXT, then B to the modes (TIME TRIAL chosen) and down to CODES. Two codes: GARIB RAIN (the money) and
+# IRON GLOVE (a cheat). CHEATS then shows below CODES, and its INVINCIBLE is turned on.
+FOURTH = (["w"] * 12 + ["a"] + W + ["b"] + W + ["down"] * 4 + ["a"] + W + ["t:GARIB RAIN"] + W + ["down", "a"] + W +
+          ["a"] + W + ["t:IRON GLOVE"] + W + ["down", "a"] + W + ["down", "a"] + W + ["a"] + W + ["w"] * 8)
 
 
 def pages(text):
@@ -58,7 +62,7 @@ def run(args, work, display):
     home = os.path.join(work, "glod")
     folder = os.path.join(home, "g64coopdx", "Glover")
     shutil.copytree(os.path.join(ROOT, "packs-extra", "glod"), os.path.join(folder, "packs", "glod"))
-    env = {"G64_LAUNCHER_KEYS": ";".join(",".join(v) for v in (FIRST, SECOND, THIRD)), "G64_TEST_INPUT": "1-99999:8000:0:0"}
+    env = {"G64_LAUNCHER_KEYS": ";".join(",".join(v) for v in (FIRST, SECOND, THIRD, FOURTH)), "G64_TEST_INPUT": "1-99999:8000:0:0"}
     if args.shots:
         env["G64_TEST_SHOTS"] = os.path.join(args.shots, "glod-") + ":300,1500,2600"
     one = Program(args, work, "glod", display, env, [])
@@ -69,6 +73,10 @@ def run(args, work, display):
                                  r"[\s\S]*start screen page: GLOD RESULT\n", 600) is not None,
                     "the time trial runs to its end")
         ok &= check(one.wait_for(r"ghost of \d+ frames", 300, "log") is not None, "the next run races its ghost")
+        ok &= check(one.wait_for(r"start screen: Glod code 9\n[\s\S]*start screen: Glod code 4\n", 600) is not None,
+                    "CODES takes GARIB RAIN and IRON GLOVE")
+        ok &= check(one.wait_for(r"start screen page: GLOD CHEATS\nstart screen rows: INVINCIBLE\n", 120) is not None,
+                    "CHEATS shows the cheat found")
         text = one.text()
     finally:
         one.stop()
@@ -99,6 +107,8 @@ def run(args, work, display):
     rows = rows_of(found, "GLOD RESULT")
     ok &= check(rows is not None and rows[:2] == ["PLACE", "PRIZE"] and rows[-1] in ("NEXT", "RETRY"),
                 "the results show PLACE, PRIZE and NEXT or RETRY (%s)" % rows)
+    rows = rows_of(found, "GLOD CODES")
+    ok &= check(rows == ["CODE", "OK"], "CODES has CODE and OK (%s)" % rows)
     save = os.path.join(folder, "glod.sav")
     data = open(save, "rb").read() if os.path.exists(save) else b""
     ok &= check(data[:4] == b"GLOD" and b"ACE" in data, "glod.sav starts with GLOD and holds the slot ACE")

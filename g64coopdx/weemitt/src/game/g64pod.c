@@ -138,6 +138,7 @@ typedef struct {
     s32 ballOff;   /* Ball Run: 1 while its ball lies where it fell */
     f32 ball[3];   /* Ball Run: the ball's place */
     s32 autoOn;    /* 1 once the autopilot cheat set up its bot state */
+    s32 bag;       /* 1 once a player's pod took the track's hidden garib bag */
 } Pod;
 
 typedef struct {
@@ -189,6 +190,11 @@ typedef struct {
     u32 cheats;         /* the players' cheats (game.pod_cheats): G64_POD_CHEAT_INVINCIBLE and the others */
     s32 mirror;         /* 1 for a mirrored track (game.pod_mirror): each player's left and right change places */
     s32 autoFrames;     /* frames a player's pod drove itself, for tests */
+    s32 wantBag;        /* the script's choice of a bag in the next race (game.pod_bag) */
+    s32 bagOn;          /* 1 when the race has a hidden garib bag */
+    f32 bag[3];         /* its place */
+    s32 bagSeg;         /* the line's point it lies beside */
+    s32 bagsTaken;      /* for tests */
     Pod pod[PODS];
 } PodState;
 
@@ -425,6 +431,10 @@ void G64SetPodNetPick(s32 player, s32 racer, const s32 *grade, const s32 *cond) 
 
 void G64SetPodCheats(u32 bits) {
     S.cheats = bits & G64_POD_CHEATS_ALL;
+}
+
+void G64SetPodBag(s32 on) {
+    S.wantBag = on != 0;
 }
 
 void G64SetPodMirror(s32 on) {
@@ -766,6 +776,42 @@ static void bot_racers(void) {
 #define BALL_REACH 36.0f   /* a pod this near its ball takes it back */
 #define BALL_LAND (G64PP_LAND_SAFE + 6.0f) /* a landing this fast drops the ball */
 
+#define BAG_REACH 36.0f   /* a pod this near the bag takes it */
+#define BAG_OFF 26.0f     /* the bag lies this far beyond the line's edge */
+
+/* A race's hidden garib bag: off the line, past its edge, on ground the line's point reaches without a wall, and
+   not in water. The search starts a little past the line's middle and takes the first good place. */
+static void find_bag(void) {
+    s32 n = S.line.count, t, side;
+    S.bagOn = 0;
+    if (!S.wantBag || S.mode != G64_POD_RACE_MODE || n < 4)
+        return;
+    for (t = 0; t < n - 2; t++) {
+        s32 i = 1 + (n / 2 + t) % (n - 2);
+        const G64PSPoint *q = &S.line.pt[i], *nx = &S.line.pt[i + 1];
+        f32 dx = nx->x - q->x, dz = nx->z - q->z, len = g64pp_sqrt(dx * dx + dz * dz);
+        if (len < 1.0f)
+            continue;
+        dx /= len, dz /= len;
+        for (side = 1; side >= -1; side -= 2) {
+            f32 x = q->x + dz * (q->w + BAG_OFF) * (f32)side, z = q->z - dx * (q->w + BAG_OFF) * (f32)side, y;
+            f32 a[3], b[3];
+            int32_t water = 0;
+            y = world_ground(NULL, x, z, q->y + 40.0f, &water);
+            if (y <= G64PP_NO_GROUND || water || y < q->y - 40.0f || y > q->y + 40.0f)
+                continue;
+            a[0] = q->x, a[1] = q->y + 20.0f, a[2] = q->z;
+            b[0] = x, b[1] = y + 20.0f, b[2] = z;
+            if (G64PodWallBetween(a, b))
+                continue;
+            S.bag[0] = x, S.bag[1] = y + GARIB_HIGH, S.bag[2] = z;
+            S.bagSeg = i;
+            S.bagOn = 1;
+            return;
+        }
+    }
+}
+
 /* The mode at the grid: Garib Dash's garibs at even steps along the line, and each pod's ball behind it. Last Glove
    runs until one pod is left. */
 static void start_mode(void) {
@@ -783,6 +829,7 @@ static void start_mode(void) {
     }
     if (S.mode == G64_POD_LAST_GLOVE)
         S.laps = 99;
+    find_bag();
     for (k = 0; k < S.count; k++) {
         Pod *p = &S.pod[k];
         p->ball[0] = p->body.x - p->body.fx * BALL_CABLE;
@@ -811,6 +858,12 @@ static void mode_pod(Pod *p) {
                 b->heat[0] = b->heat[1] = 0.0f;
                 b->boostCharge = 1.0f;
             }
+    /* The hidden garib bag: each player's pod may take it once. */
+    if (S.bagOn && p->kind == 1 && !p->bag && S.phase == G64_POD_RACE && !p->finished &&
+        flat_dist2(S.bag, b->x, b->z) < BAG_REACH * BAG_REACH && b->y > S.bag[1] - 60.0f && b->y < S.bag[1] + 60.0f) {
+        p->bag = 1;
+        S.bagsTaken++;
+    }
     if (S.mode != G64_POD_BALL_RUN)
         return;
     if (!p->ballOff) {
@@ -1912,6 +1965,21 @@ static void draw_garib(const f32 *at) {
     box(c, r2, u2, f, 14.0f, 14.0f, 2.5f, GARIB_EDGE);
 }
 
+/* The garib bag: a purple sack tied at its neck, with a garib on top, turning slowly. */
+static void draw_bag(const f32 *at) {
+    s32 t = (S.clock / 4) & 7;
+    f32 f[3], r[3], u[3], c[3], top[3];
+    f[0] = spinSin[t], f[1] = 0.0f, f[2] = spinCos[t];
+    r[0] = spinCos[t], r[1] = 0.0f, r[2] = -spinSin[t];
+    u[0] = 0.0f, u[1] = 1.0f, u[2] = 0.0f;
+    c[0] = at[0], c[1] = at[1], c[2] = at[2];
+    box(c, r, u, f, 22.0f, 20.0f, 22.0f, 0x8030C0);
+    c[1] += 13.0f;
+    box(c, r, u, f, 10.0f, 6.0f, 10.0f, 0x6020A0);
+    top[0] = at[0], top[1] = at[1] + 26.0f, top[2] = at[2];
+    draw_garib(top);
+}
+
 /* A pod's ball: a box, and a light band round it turned an eighth of a circle. A towed ball has its cable. */
 static void draw_ball(const Pod *p) {
     f32 c[3], x[3] = {1.0f, 0.0f, 0.0f}, y[3] = {0.0f, 1.0f, 0.0f}, z[3] = {0.0f, 0.0f, 1.0f}, a[3], b[3];
@@ -1993,6 +2061,11 @@ void G64PodDraw(void) {
         podTint = GHOST_TINT;
         draw_pod(&ghost);
         podTint = 0xFFFFFF;
+    }
+    if (g64ViewDraw && S.bagOn && S.level == gameInfo.level) {
+        const Pod *me = pod_of(hudPlayer);
+        if (me != NULL && !me->bag)
+            draw_bag(S.bag);
     }
     if (g64ViewDraw && (S.cheats & G64_POD_CHEAT_LINE) && S.level == gameInfo.level)
         draw_line_ahead(pod_of(hudPlayer));
@@ -2604,6 +2677,7 @@ s32 G64PodResult(s32 k, G64PodRecord *out) {
     out->hurt = (s32)p->hurt;
     out->blasts = p->blasts;
     out->garibs = p->garibs;
+    out->bag = p->bag;
     /* Garib Dash: the most garibs first; the race's place breaks a tie. */
     if (S.mode == G64_POD_GARIB_DASH) {
         s32 j, place = 1, mine = out->place;
@@ -2669,6 +2743,25 @@ f32 G64PodTestDistance(s32 player) {
     return p ? p->dist : 0.0f;
 }
 
+/* For tests: the hidden bag's place and the line's point beside it, from 1; 0 for none. */
+s32 G64PodTestBag(f32 at[3]) {
+    if (!S.bagOn)
+        return 0;
+    at[0] = S.bag[0], at[1] = S.bag[1], at[2] = S.bag[2];
+    return S.bagSeg + 1;
+}
+
+/* For tests: the line's point k (wrapped on a lap) and player's segment; returns the line's points. */
+s32 G64PodTestLine(s32 player, s32 k, f32 at[3], s32 *seg) {
+    const Pod *p = pod_of(player);
+    if (S.line.count < 2)
+        return 0;
+    k = g64ps_wrap(&S.line, k);
+    at[0] = S.line.pt[k].x, at[1] = S.line.pt[k].y, at[2] = S.line.pt[k].z;
+    *seg = p != NULL ? p->seg : 0;
+    return S.line.count;
+}
+
 s32 G64PodTestCount(s32 which) {
     if (which == 0)
         return S.raced;
@@ -2724,6 +2817,10 @@ s32 G64PodTestCount(s32 which) {
         return S.mirror;
     if (which == 26)
         return S.autoFrames;
+    if (which == 28)
+        return S.bagOn ? S.bagsTaken + 1 : 0;
+    if (which == 29)
+        return S.bagOn;
     if (which == 27)
         return pilotActor[0] != NULL ? (s32)(((Actor *)pilotActor[0])->scale.x * 10000.0f + 0.5f) : 0;
     return 0;

@@ -28,9 +28,10 @@ void G64SetPod(s32 on, s32 laps);
 void G64SetPodRacer(s32 player, s32 racer, const s32 *bonus);
 
 /* A pod's result (G64PodResult): a player's (kind 1) or a bot's (2), its racer and place, its finish time in frames (0
-   if it didn't finish), the engines' wear it took, its explosions and its garibs (Garib Dash). */
+   if it didn't finish), the engines' wear it took, its explosions, its garibs (Garib Dash) and 1 when it took the
+   track's hidden garib bag. */
 typedef struct {
-    s32 kind, player, racer, place, finished, clock, hurt, blasts, garibs;
+    s32 kind, player, racer, place, finished, clock, hurt, blasts, garibs, bag;
 } G64PodRecord;
 
 /* The race's mode (game.pod_mode), taken at the next grid. */
@@ -60,6 +61,8 @@ void G64SetPodCheats(u32 bits);
 void G64SetPodMirror(s32 on);
 /* 1 while a mirrored race runs in this level: the view draws flipped (gfx_set_mirror). */
 s32 G64PodMirror(void);
+/* 1 hides a garib bag off the line in the next race (game.pod_bag): the tournament's secret. */
+void G64SetPodBag(s32 on);
 /* A pod's pose for a ghost (src/client/podghost.h): x, y, z, fx, fz, pitch, roll, each engine's x, y, z. */
 #define G64_POD_POSE 13
 /* Player's pod's pose: 1, or 0 without a pod or while it waits to come back. */

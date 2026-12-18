@@ -108,6 +108,7 @@ int32_t g64_podtour_choose(G64PodSlot *s, int32_t diff, int32_t circuit) {
         s->diff = diff;
         s->circuit = circuit;
         s->race = 0;
+        s->bags = 0;
         memset(s->points, 0, sizeof s->points);
         memset(s->last, 0, sizeof s->last);
     }
@@ -229,6 +230,11 @@ void g64_podtour_result(G64PodSlot *s, const G64PTRecord *records, int32_t count
     out->prize = g64pe_prize(purse, s->split, me->place);
     s->money = money_add(s->money, out->prize);
     out->newRacer = ball_secret(s, level, me);
+    /* The track's hidden garib bag counts once in the circuit's run. */
+    if (me->bag && s->race >= 0 && s->race < G64PE_RACES_MAX) {
+        s->bags |= 1u << s->race;
+        out->bag = 1;
+    }
     /* Too low a place: the race is run again, for a tenth of its purse. */
     if (me->place > G64PE_GO_ON) {
         out->cost = purse / 10 < s->money ? purse / 10 : s->money;
@@ -263,6 +269,12 @@ void g64_podtour_result(G64PodSlot *s, const G64PTRecord *records, int32_t count
         if (place == 0)
             place = n + 1;
         out->circuitPlace = place;
+        /* Every bag of the circuit: its purse once more for each race. */
+        if (s->bags == (1u << g64pe_races(s->circuit)) - 1u) {
+            out->bagBonus = purse * g64pe_races(s->circuit);
+            s->money = money_add(s->money, out->bagBonus);
+        }
+        s->bags = 0;
         for (k = 0; k < G64PE_CIRCUITS; k++)
             was[k] = g64pe_circuit_open(&s->progress, s->diff, k);
         if (*best == 0 || place < *best)

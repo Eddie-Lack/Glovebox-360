@@ -727,17 +727,35 @@ race's state and change nothing in it.
 
 ## 16. Secrets and codes
 
-- Codes are typed as a slot's name on the name screen, with R held while choosing each letter. A code that works
-  plays a sound. The name then stays as it was. The list is `docs/podrace/codes.md`.
-- Codes give: the secret racers, `MIRROR` tracks, `WIZARD` difficulty, a cheats page in the pause menu (invincible
-  engines, endless boost, autopilot), two-stick control (each stick drives one engine), big heads, a debug view of
-  the line and the checkpoints, and money.
-- Hidden racers: The Ball opens by finishing Bubble Chute without a wall hit. The Wizard opens by winning the Crystal
-  Cup at `ACE`.
-- Hidden tracks: Warp Tunnel and Wayroom are in the Crystal Cup. They also open in free play by a code.
-- Mirror tracks: every track, mirrored in x. They open by winning the Crystal Cup at `PRO`.
-- A track's secret: on each track, a hidden garib bag lies off the line. Taking all of a circuit's bags in the
-  tournament doubles that circuit's prize.
+As built in milestone 9. The player's list is `docs/podrace/codes.md`.
+
+- A code is typed on a slot's `CODES` page and chosen with `OK`. A good code is kept in the slot (its `codes` bits).
+  The rules are pure code: `g64_podtour_code` in `src/client/podtour.c`.
+- Ten codes: the secret racers, every track outside the tournament, the `WIZARD` difficulty, mirrored tracks, five
+  cheats, and 5,000 garibs once.
+- The cheats page is a page of the slot, not of the pause menu: `INVINCIBLE`, `ENDLESS BOOST`, `AUTOPILOT`, `BIG
+  HEADS`, `LINE VIEW`. Each found cheat is `ON` or `OFF` there. The cheats play only outside the tournament, for
+  every player's pod. The game takes them as the pack's option 14 (`game.pod_cheats`).
+  - `INVINCIBLE`: after each frame, a player's engines keep the wear they had or less, and never burn. Pod contacts
+    are covered too.
+  - `ENDLESS BOOST`: a player's heat is 0 after each frame.
+  - `AUTOPILOT`: a player's pod drives with a bot's steering at the race's skill. It comes back on the line when it
+    is stuck, as a bot does.
+  - `BIG HEADS`: every pilot twice as big.
+  - `LINE VIEW`: the racing line's next 16 segments drawn as beams, in a view draw only.
+  - Two-stick control was dropped: the program's input has one stick for each player.
+- Hidden racers: The Ball opens by finishing Bubble Chute without damage. The Wizard opens by winning the Crystal
+  Cup at `ACE` or `WIZARD`.
+- Hidden tracks: Warp Tunnel and Wayroom are in the Crystal Cup. The code opens every track outside the tournament.
+- Mirror tracks open by winning the Crystal Cup at `PRO` or higher, or by the code. The setup page then has
+  `MIRROR`. The game takes it as the pack's option 15 (`game.pod_mirror`). The track's logic does not change: each
+  player's stick x and C-left and C-right turn over, and the picture is drawn flipped. The renderer negates clip
+  space's x for a perspective projection and turns the cull test over (`gfx_set_mirror`). The minimap is flipped too.
+- A track's secret: in the tournament, a garib bag lies off the racing line (option 14's bit 32, `game.pod_bag`).
+  The game looks for it past the line's middle: beyond the line's edge, on ground the line's point reaches without
+  a wall, not in water. Each player's pod takes it within 36 units. The race's result says so. Taking every bag of a
+  circuit in one run pays the circuit's purse once more for each race at its end. The slot keeps the bags of the
+  circuit's run (save version 2).
 
 ## 17. UI strings
 
@@ -746,7 +764,7 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | Where | Strings |
 | --- | --- |
 | Title and slots | `GLOD`, `SLOT 1` to `SLOT 4`, `EMPTY`, `NAME`, `TOURNAMENT`, `DELETE` |
-| Main page | `TOURNAMENT`, `FREE PLAY`, `TIME TRIAL`, `GARIB DASH`, `BALL RUN`, `LAST GLOVE`, `OPTIONS` |
+| Main page | `TOURNAMENT`, `FREE PLAY`, `TIME TRIAL`, `GARIB DASH`, `BALL RUN`, `LAST GLOVE` |
 | Difficulty | `ROOKIE`, `PRO`, `ACE`, `WIZARD` |
 | Circuits | `CASTLE CUP`, `ATLANTIS CUP`, `CARNIVAL CUP`, `PIRATES CUP`, `PREHISTORIC CUP`, `FEAR CUP`, `SPACE CUP`, `CRYSTAL CUP` |
 | Garage | `RACE`, `DIFFICULTY`, `PARTS`, `JUNKYARD`, `HELPERS`, `RACER`, `BUY`, `SELL`, `REPAIR`, the race's number (`1/4`), money, a part's grade and condition |
@@ -758,21 +776,26 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | Online options | the option bars `LAPS`, `BOTS`, `DIFFICULTY`, `REVERSE`, `MODE` and `TOP GRADE` (new in milestone 8) |
 | HUD | `1ST` to `16TH`, `LAP`, `FINISH`, `WRONG WAY`, `3`, `2`, `1`, `GO`, `OUT`, Garib Dash's garib count, Ball Run's ball |
 | Results | `PLACE` with `1ST` to `16TH`, `TIME`, `GARIBS`, `BEST`, `PRIZE`, `NEXT`, `RETRY` |
-| Pause | `RESUME`, `RETRY`, `QUIT`, `CHEATS` |
-| Cheats page | `INVINCIBLE`, `ENDLESS BOOST`, `AUTOPILOT`, `TWO STICKS`, `BIG HEADS`, `LINE VIEW`, `ON`, `OFF` |
-| Options | `CAMERA`, `NEAR`, `FAR`, `COCKPIT`, `UNITS`, `MAP` |
-| Unlocks | `NEW RACER`, `NEW CIRCUIT`, `NEW TRACK` |
+| Codes page (new in milestone 9) | `CODES`, `CODE`, `OK` |
+| Cheats page (new in milestone 9) | `CHEATS`, `INVINCIBLE`, `ENDLESS BOOST`, `AUTOPILOT`, `BIG HEADS`, `LINE VIEW`, `ON`, `OFF` |
+| Setup page (new in milestone 9) | `MIRROR` |
+| Bags (new in milestone 9) | `BAGS` and the bags taken (`2/4`) in the garage, `GARIB BAG` and `BAG BONUS` in the results |
+| Option bars (new in milestone 9) | `CHEATS`, `MIRROR` |
+| Unlocks | `NEW RACER`, `NEW CIRCUIT` |
 
 ## 18. Tests
 
 | Test | What it checks | Where |
 | --- | --- | --- |
 | `make test` (`pod-unit`) | the physics: thrust, drag, steering, grip, slide and snap, pitch, roll, hover, gravity, landings, wall sweeps and bounces, pod pushes, boost, heat, fire, repair, explosions; the bots' steering; the roster's stats, steps and the bots' picks, and the models' batches; the economy; the line file; the save's slots | `tests/net/podphys_test.c`, `podsteer_test.c`, `podroster_test.c`, `podecon_test.c`, `podline_test.c`, `podsave_test.c` |
-| `make fuzz` | the save file, the ghost file, the line file, the `podpick` message and its event | `tests/fuzz/podsave_fuzz.c`, `podghost_fuzz.c`, `podline_fuzz.c`, `podpick_fuzz.c` |
+| `make test` (`pod-unit`) | the codes, the cheats, the secrets, the bags and their bonus; the save's version 2 and a version 1 file | `tests/net/podtour_test.c`, `podsave_test.c` |
+| `make fuzz` | the save file (also with its checksums made right), the ghost file, the line file, the `podpick` message and its event | `tests/fuzz/podsave_fuzz.c`, `podghost_fuzz.c`, `podline_fuzz.c`, `podpick_fuzz.c` |
 | `make podrace` (needs the ROM) | rounds added by each milestone, with 2 and 16 players over a lossy network, Linux and Wine compared with `cmp`; 0 hash mismatches | `tests/rom/podrace.c` |
 | `make glodwindow` (needs the ROM) | the tournament's pages in the window, under Xvfb: a new slot, its modes, a part bought, a helper hired, a race to its end, the results and `glod.sav`; a time trial, its best time, its ghost file and the next run with the ghost; the slot kept for online games, and a game hosted alone that sends its pick to the host | `tests/rom/glod_window.py` |
 | `make test` (`pod-unit`) | the online pick: its message, answer and event written and read back, the host's check and its stock pick, a part's bonus at the top grade | `tests/net/podpick_test.c` |
 | `make test` (`pod-unit`) | the tournament: the next track, the shops, the junkyard, the helpers, a race's result, a circuit's end, bad input; the open tracks and a free race's best time; the ghost file written, read back and refused when damaged | `tests/net/podtour_test.c`, `podghost_test.c` |
+| `make podrace` rounds 10 and 11 (needs the ROM) | the cheats and the mirror with 2 and 16 players: cool, unhurt engines, the autopilot, big pilots, a mirrored race that differs from the same race; the hidden bag driven to and taken, in its result, and found on most tracks | `tests/rom/podrace.c` |
+| `make glodwindow` (milestone 9) | `CODES` with two codes, and `CHEATS` with the cheat found | `tests/rom/glod_window.py` |
 | `make regress` | 0 differences with the mod off | |
 
 ## 19. Milestones
