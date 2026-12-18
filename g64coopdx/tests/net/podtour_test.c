@@ -191,7 +191,71 @@ static void test_free(void) {
     check(o.place == 0, "a wrong level changes nothing");
 }
 
+/* The codes, the cheats they give, and the secrets. */
+static void test_codes(void) {
+    G64PodSlot s, empty;
+    G64PTRecord r[G64PE_RACERS];
+    G64PTOutcome o;
+    int32_t tracks[G64PE_LEVELS], money, k;
+    g64_podsave_new(&s, "CODES");
+    memset(&empty, 0, sizeof empty);
+    check(g64_podtour_code(&s, "NOT A CODE") == -1 && s.codes == 0, "a word that is no code does nothing");
+    check(g64_podtour_code(&empty, "WARP ZONE") == -1, "an empty slot takes no code");
+    check(g64_podtour_code(&s, "  warp zone ") == G64PT_CODE_TRACKS && g64_podtour_tracks(&s, tracks) == G64PE_LEVELS,
+          "WARP ZONE, in any case and with spaces round it, opens every track outside the tournament");
+    check(!g64_podtour_diff_open(&s, 3) && g64_podtour_code(&s, "TALL HAT") == G64PT_CODE_WIZARD &&
+              g64_podtour_diff_open(&s, 3) && g64_podtour_choose(&s, 3, 0),
+          "TALL HAT opens WIZARD");
+    check(!(s.open & (1u << G64PT_BALL)) && g64_podtour_code(&s, "HIDDEN PODS") == G64PT_CODE_SECRET &&
+              (s.open & (1u << G64PT_BALL)) && (s.open & (1u << G64PT_WIZARD)) && g64_podsave_valid(&s),
+          "HIDDEN PODS opens The Ball and The Wizard");
+    check(!g64_podtour_mirror_open(&s) && g64_podtour_code(&s, "LOOKING GLAS") == G64PT_CODE_MIRROR &&
+              g64_podtour_mirror_open(&s),
+          "LOOKING GLAS opens the mirrored tracks");
+    money = s.money;
+    g64_podtour_code(&s, "GARIB RAIN");
+    g64_podtour_code(&s, "GARIB RAIN");
+    check(s.money == money + G64PT_MONEY_CODE, "GARIB RAIN gives 5000 garibs once");
+    check(g64_podtour_cheats(&s) == 0, "no cheats yet");
+    g64_podtour_code(&s, "IRON GLOVE");
+    g64_podtour_code(&s, "BREADCRUMBS");
+    check(g64_podtour_cheats(&s) == (1u | 16u), "IRON GLOVE and BREADCRUMBS give the cheat bits 1 and 16");
+    g64_podtour_code(&s, "COLD ENGINES");
+    g64_podtour_code(&s, "SLEEPWALKER");
+    g64_podtour_code(&s, "BIG NOGGIN");
+    check(g64_podtour_cheats(&s) == 31 && g64_podsave_valid(&s), "the five cheats");
+    check(g64_podtour_code(&s, "GARIB RAIN TOO MUCH") == -1, "a word longer than a name is no code");
+
+    /* The Ball: Bubble Chute finished without damage, in free play. */
+    g64_podsave_new(&s, "BALL");
+    field(r, 3, 5, 0);
+    g64_podtour_free_result(&s, G64PT_BALL_LEVEL, r, G64PE_RACERS, &o);
+    check(o.newRacer == 0 && !(s.open & (1u << G64PT_BALL)), "Bubble Chute with damage opens nothing");
+    field(r, 5, 0, 0);
+    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, &o);
+    check(o.newRacer == 0, "another track without damage opens nothing");
+    g64_podtour_free_result(&s, G64PT_BALL_LEVEL, r, G64PE_RACERS, &o);
+    check(o.newRacer == G64PT_BALL + 1 && (s.open & (1u << G64PT_BALL)), "Bubble Chute without damage opens The Ball");
+
+    /* The Wizard: the Crystal Cup won at ACE. Mirrored tracks: the Crystal Cup won at PRO. */
+    g64_podsave_new(&s, "WIZ");
+    for (k = 0; k < G64PE_CIRCUITS - 1; k++)
+        s.progress.best[0][k] = s.progress.best[1][k] = s.progress.best[2][k] = 1;
+    s.progress.best[1][G64PT_CRYSTAL_CUP] = 2;
+    check(!g64_podtour_mirror_open(&s), "the Crystal Cup in 2nd at PRO opens no mirrored tracks");
+    s.progress.best[1][G64PT_CRYSTAL_CUP] = 1;
+    check(g64_podtour_mirror_open(&s), "the Crystal Cup won at PRO opens the mirrored tracks");
+    check(g64_podtour_choose(&s, 2, G64PT_CRYSTAL_CUP), "the Crystal Cup at ACE");
+    s.race = g64pe_races(G64PT_CRYSTAL_CUP) - 1;
+    s.points[0] = 150;
+    field(r, 1, 0, 0);
+    g64_podtour_result(&s, r, G64PE_RACERS, 7, &o);
+    check(o.circuitPlace == 1 && o.newRacer == G64PT_WIZARD + 1 && (s.open & (1u << G64PT_WIZARD)),
+          "the Crystal Cup won at ACE opens The Wizard");
+}
+
 int main(void) {
+    test_codes();
     test_free();
     test_shops();
     test_circuit();

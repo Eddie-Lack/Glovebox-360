@@ -95,6 +95,7 @@ int G64PodRaceClock(void);
 int G64PodPose(int player, float *pose);
 void G64PodGhostView(const float *pose, int racer);
 int G64PodRunning(void);
+int G64PodMirror(void);
 int G64PodSound(int player, int out[13]);
 int G64PodOver(void);
 int G64PodResult(int k, netplay_pod_record *out);
@@ -4509,6 +4510,7 @@ static int forgeCamSet;        /* the edit camera has a place */
 /* The Forge's back sides: this machine's choice (on at first), and whether the view drawn last was the edit view.
    They change only the picture (gfx_set_back_faces). */
 static int forgeBackSides = 1;
+static int podMirror; /* the view drawn last is of a mirrored Glod track */
 static int forgeEditDrawn;
 static float forgeGameEye[3], forgeGameLook[3]; /* the game's camera while the player played */
 static float forgeGlove[3];   /* the glove's place while the player played */
@@ -4594,6 +4596,9 @@ const netplay_forge_view *netplay_forge_panel(void) { return &forgeView; }
 
 void netplay_forge_set_back_sides(int on) { forgeBackSides = on != 0; }
 int netplay_forge_back_sides(void) { return forgeBackSides; }
+/* Glod's mirrored track in the view drawn last (gfx_set_mirror). */
+int netplay_pod_mirror(void) { return podMirror && !netplay_failed(); }
+
 int netplay_forge_back_faces(void) { return forgeBackSides && forgeEditDrawn && !netplay_failed(); }
 
 void netplay_forge_input(const netplay_forge_controls *in) {
@@ -6388,6 +6393,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     G64CannonView(me);
     /* Glod's HUD shows this player's pod (weemitt's g64pod.c), and a time trial's ghost is drawn at the race's clock. */
     G64PodHudView(me);
+    podMirror = G64PodMirror();
     {
         int clock = G64PodRaceClock();
         if (ghostShow != NULL && ghostShow->frames > 0 && clock >= 0) {
@@ -6486,7 +6492,7 @@ const char *netplay_status(void) { return status; }
    its players, its pack, its chat and the level editor's or singleplayer's mode, which a lobby never has. */
 static void game_end(int lobby) {
     int i;
-    podPickSent = podPickTold = 0;
+    podPickSent = podPickTold = podMirror = 0;
     rb_engine_release();
     if (iclient) {
         g64_iclient_free(iclient);

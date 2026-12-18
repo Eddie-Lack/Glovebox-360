@@ -761,6 +761,8 @@ enum {
     PAGE_GLOD, PAGE_GLOD_NEW, PAGE_GLOD_GARAGE, PAGE_GLOD_PARTS, PAGE_GLOD_LINE, PAGE_GLOD_JUNK, PAGE_GLOD_RESULT,
     /* A slot's modes, and a race's choices outside the tournament. */
     PAGE_GLOD_MODES, PAGE_GLOD_SETUP,
+    /* A slot's codes and its cheats. */
+    PAGE_GLOD_CODE, PAGE_GLOD_CHEATS,
 };
 /* What a row does. */
 enum {
@@ -797,6 +799,7 @@ enum {
     R_GLOD_SPLIT, R_GLOD_RACER, R_GLOD_PARTS, R_GLOD_JUNK, R_GLOD_HELPERS, R_GLOD_LINE, R_GLOD_BUY, R_GLOD_SELL,
     R_GLOD_REPAIR, R_GLOD_JUNK_PART, R_GLOD_NEXT, R_GLOD_MODE, R_GLOD_TRACK, R_GLOD_FREE_RACER, R_GLOD_LAPS,
     R_GLOD_BOTS, R_GLOD_FREE_DIFF, R_GLOD_REVERSE, R_GLOD_STOCK, R_GLOD_GO,
+    R_GLOD_CODES, R_GLOD_CODE, R_GLOD_CODE_OK, R_GLOD_CHEATS, R_GLOD_CHEAT, R_GLOD_MIRROR,
 };
 
 /* Each console option's setting, label and two values (the value for 0, then for 1), from R_CONSOLE_SHORT_TAPS on. */
@@ -1370,6 +1373,8 @@ static int parent_of(int page, int *what) {
         case PAGE_GLOD_MODES: *what = R_GLOD_SLOT; return PAGE_GLOD;
         case PAGE_GLOD_GARAGE: *what = R_GLOD_MODE; return PAGE_GLOD_MODES;
         case PAGE_GLOD_SETUP: *what = R_GLOD_MODE; return PAGE_GLOD_MODES;
+        case PAGE_GLOD_CODE: *what = R_GLOD_CODES; return PAGE_GLOD_MODES;
+        case PAGE_GLOD_CHEATS: *what = R_GLOD_CHEATS; return PAGE_GLOD_MODES;
         case PAGE_GLOD_PARTS: *what = R_GLOD_PARTS; return PAGE_GLOD_GARAGE;
         case PAGE_GLOD_LINE: *what = R_GLOD_LINE; return PAGE_GLOD_PARTS;
         case PAGE_GLOD_JUNK: *what = R_GLOD_JUNK; return PAGE_GLOD_GARAGE;
@@ -1395,6 +1400,8 @@ static int backdrop_of(int page) {
         case PAGE_GLOD_RESULT:
         case PAGE_GLOD_MODES:
         case PAGE_GLOD_SETUP:
+        case PAGE_GLOD_CODE:
+        case PAGE_GLOD_CHEATS:
         case PAGE_SOLO_OPTIONS:
         case PAGE_SOLO_GAME:
         case PAGE_SOLO_CHEATS:
@@ -1688,6 +1695,12 @@ static const char *const glodModes[GLOD_MODES] = {"TOURNAMENT", "FREE PLAY", "TI
 static int glodTrack = -1, glodFreeRacer = -1, glodLaps = 3, glodBots = 7, glodFreeDiff = 1, glodReverse, glodStock;
 /* The last race's time and garibs, for the results. */
 static int glodTime, glodGaribs;
+/* The code being typed, the cheats held on (bits of g64_podtour_cheats), and the mirrored track in free play. */
+static char glodCode[16];
+static unsigned glodCheatsOn;
+static int glodMirror;
+static const char *const glodCheats[G64PT_CHEATS] = {"INVINCIBLE", "ENDLESS BOOST", "AUTOPILOT", "BIG HEADS",
+                                                     "LINE VIEW"};
 /* The time trial's ghost of the track and racer, from its file; glodGhostOn 0 for none. */
 static g64_podghost glodGhost;
 static int glodGhostOn;
@@ -1846,7 +1859,7 @@ static void glod_free_check(void) {
         glodTrack = n > 0 ? tracks[0] : -1;
     if (glodFreeRacer < 0 || glodFreeRacer >= G64PR_RACERS || !(s->open & (1u << glodFreeRacer)))
         glodFreeRacer = s->racer;
-    if (!g64pe_diff_open(&s->progress, glodFreeDiff))
+    if (!g64_podtour_diff_open(s, glodFreeDiff))
         glodFreeDiff = 0;
 }
 
@@ -1956,6 +1969,9 @@ static void glod_rows(int page) {
             G64TitlePage(s->name);
             for (k = 0; k < GLOD_MODES; k++)
                 add_row(R_GLOD_MODE, glodModes[k], "", 0, k);
+            add_row(R_GLOD_CODES, "CODES", "", 0);
+            if (g64_podtour_cheats(s))
+                add_row(R_GLOD_CHEATS, "CHEATS", "", 0);
             add_row(R_GLOD_DELETE, "DELETE", "", 0);
             break;
         case PAGE_GLOD_SETUP: {
@@ -1970,9 +1986,24 @@ static void glod_rows(int page) {
             }
             add_row(R_GLOD_REVERSE, "REVERSE", glodReverse ? "ON" : "OFF", G64_TITLE_ARROWS);
             add_row(R_GLOD_STOCK, "PARTS", glodStock ? "STOCK" : "MY PARTS", G64_TITLE_ARROWS);
+            if (g64_podtour_mirror_open(s))
+                add_row(R_GLOD_MIRROR, "MIRROR", glodMirror ? "ON" : "OFF", G64_TITLE_ARROWS);
             if (level >= 0 && s->best[level] > 0)
                 add_row(R_GRAY, "BEST", glod_time(s->best[level]), G64_TITLE_OFF);
             add_row(R_GLOD_GO, "RACE", "", level >= 0 ? 0 : G64_TITLE_OFF);
+            break;
+        }
+        case PAGE_GLOD_CODE:
+            G64TitlePage("CODES");
+            add_row(R_GLOD_CODE, "CODE", glodCode, G64_TITLE_TEXT);
+            add_row(R_GLOD_CODE_OK, "OK", "", glodCode[0] ? 0 : G64_TITLE_OFF);
+            break;
+        case PAGE_GLOD_CHEATS: {
+            uint32_t found = g64_podtour_cheats(s);
+            G64TitlePage("CHEATS");
+            for (k = 0; k < G64PT_CHEATS; k++)
+                if (found & (1u << k))
+                    add_row(R_GLOD_CHEAT, glodCheats[k], glodCheatsOn & (1u << k) ? "ON" : "OFF", G64_TITLE_ARROWS, k);
             break;
         }
         default:
@@ -1988,7 +2019,7 @@ static void glod_step(int what, int change) {
         case R_GLOD_DIFF:
             for (k = 1, v = s->diff; k <= G64PE_DIFFS; k++) {
                 v = (s->diff + change * k + G64PE_DIFFS * 4) % G64PE_DIFFS;
-                if (g64pe_diff_open(&s->progress, v))
+                if (g64_podtour_diff_open(s, v))
                     break;
             }
             g64_podtour_choose(s, v, g64pe_circuit_open(&s->progress, v, s->circuit) ? s->circuit : 0);
@@ -2028,7 +2059,7 @@ static void glod_step(int what, int change) {
         case R_GLOD_FREE_DIFF:
             for (k = 1; k <= G64PE_DIFFS; k++) {
                 v = (glodFreeDiff + change * k + G64PE_DIFFS * 4) % G64PE_DIFFS;
-                if (g64pe_diff_open(&s->progress, v))
+                if (g64_podtour_diff_open(s, v))
                     break;
             }
             glodFreeDiff = v;
@@ -2038,6 +2069,9 @@ static void glod_step(int what, int change) {
             return;
         case R_GLOD_STOCK:
             glodStock = !glodStock;
+            return;
+        case R_GLOD_MIRROR:
+            glodMirror = !glodMirror;
             return;
         default:
             return;
@@ -2283,6 +2317,8 @@ static int build_once(launcher *L, int adjust) {
         case PAGE_GLOD_RESULT:
         case PAGE_GLOD_MODES:
         case PAGE_GLOD_SETUP:
+        case PAGE_GLOD_CODE:
+        case PAGE_GLOD_CHEATS:
             glod_rows(L->page);
             player_panels();
             break;
@@ -2754,8 +2790,8 @@ static int build_once(launcher *L, int adjust) {
                                                 "OPTIONS GAME", "OPTIONS CHEATS", "PRACTICE",
                                                 "GLOD",         "GLOD NAME",    "GLOD GARAGE",  "GLOD PARTS",
                                                 "GLOD LINE",    "GLOD JUNKYARD", "GLOD RESULT",  "GLOD MODES",
-                                                "GLOD SETUP"};
-        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_GLOD_SETUP + 1, "a name for every page");
+                                                "GLOD SETUP",   "GLOD CODES",   "GLOD CHEATS"};
+        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_GLOD_CHEATS + 1, "a name for every page");
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
@@ -2810,6 +2846,7 @@ static const char *osk_heading(int what) {
     case R_AP_SERVER: return "SERVER";
     case R_AP_SLOT: return "SLOT";
     case R_GLOD_NAME: return "NAME";
+    case R_GLOD_CODE: return "CODE";
     default: return "PASSWORD";
     }
 }
@@ -2839,7 +2876,7 @@ static void build_page(launcher *L) {
 static void osk_set(int what, const char *text, int limit) {
     if (what >= 0) {
         const char *set = what == R_CODE                                        ? codeChars
-                          : (what == R_NAME || what == R_TITLE || what == R_GLOD_NAME) ? textChars
+                          : (what == R_NAME || what == R_TITLE || what == R_GLOD_NAME || what == R_GLOD_CODE) ? textChars
                                                                                         : apChars;
         g64_osk_open(&osk, text, limit, set, what == R_AP_PASSWORD);
     }
@@ -3245,7 +3282,10 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
         values[5 + k] = tour || !glodStock ? bonus[k] : 0;
     /* The game's modes: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove. */
     values[12] = glodMode == GLOD_DASH ? 1 : glodMode == GLOD_BALL ? 2 : glodMode == GLOD_LAST ? 3 : 0;
-    for (k = 0; k <= 12; k++)
+    /* The cheats (found and held on) and the mirror play only outside the tournament. */
+    values[14] = tour ? 0 : (int)(glodCheatsOn & g64_podtour_cheats(sl));
+    values[15] = !tour && glodMirror && g64_podtour_mirror_open(sl);
+    for (k = 0; k <= 15; k++)
         set |= 1u << k;
     memcpy(glodValues, values, sizeof glodValues);
     glodSet = set;
@@ -4037,11 +4077,16 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 L.error[0] = 0;
                 build_page(&L);
             }
-        } else if (what == R_NAME || what == R_TITLE || what == R_CODE || what == R_GLOD_NAME) {
-            char *buf = what == R_NAME ? nameText : what == R_TITLE ? L.title : what == R_GLOD_NAME ? glodName : L.code;
+        } else if (what == R_NAME || what == R_TITLE || what == R_CODE || what == R_GLOD_NAME || what == R_GLOD_CODE) {
+            char *buf = what == R_NAME        ? nameText
+                        : what == R_TITLE     ? L.title
+                        : what == R_GLOD_NAME ? glodName
+                        : what == R_GLOD_CODE ? glodCode
+                                              : L.code;
             size_t size = what == R_NAME        ? sizeof nameText
                           : what == R_TITLE     ? sizeof L.title
                           : what == R_GLOD_NAME ? sizeof glodName
+                          : what == R_GLOD_CODE ? sizeof glodCode
                                                 : sizeof L.code;
             size_t n = strlen(buf);
             int changed = 0;
@@ -4150,7 +4195,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_GLOD_FREE_DIFF:
                 case R_GLOD_REVERSE:
                 case R_GLOD_STOCK:
+                case R_GLOD_MIRROR:
                     glod_step(what, change);
+                    build_page(&L);
+                    break;
+                case R_GLOD_CHEAT:
+                    glodCheatsOn ^= 1u << rows[L.selected].room;
                     build_page(&L);
                     break;
                 case R_PLAYERS:
@@ -4392,6 +4442,33 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     L.page = PAGE_GLOD_MODES;
                     L.selected = 0;
                     L.optTop = 0;
+                    build_page(&L);
+                    break;
+                case R_GLOD_CODES:
+                case R_GLOD_CHEATS:
+                    glodCode[0] = 0;
+                    L.page = what == R_GLOD_CODES ? PAGE_GLOD_CODE : PAGE_GLOD_CHEATS;
+                    L.selected = 0;
+                    L.optTop = 0;
+                    build_page(&L);
+                    break;
+                case R_GLOD_CODE_OK: {
+                    /* A good code is kept in the slot. The page goes back to the modes, which may show CHEATS now. */
+                    int c = g64_podtour_code(glod_slot(), glodCode);
+                    glodCode[0] = 0;
+                    if (getenv("G64_LAUNCHER_LOG"))
+                        printf("start screen: Glod code %d\n", c);
+                    if (c >= 0) {
+                        glod_save();
+                        L.page = PAGE_GLOD_MODES;
+                        L.selectWhat = R_GLOD_CODES;
+                    }
+                    L.optTop = 0;
+                    build_page(&L);
+                    break;
+                }
+                case R_GLOD_CHEAT:
+                    glodCheatsOn ^= 1u << rows[L.selected].room;
                     build_page(&L);
                     break;
                 case R_GLOD_DELETE:

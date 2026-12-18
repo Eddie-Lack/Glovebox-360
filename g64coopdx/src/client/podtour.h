@@ -29,6 +29,42 @@ typedef struct {
     int32_t newCircuit;   /* a circuit opened, from 1; 0 for none */
 } G64PTOutcome;
 
+/* The codes (docs/podrace/codes.md), as bits of a slot's codes. */
+enum {
+    G64PT_CODE_SECRET,   /* the secret racers open */
+    G64PT_CODE_TRACKS,   /* every track in free play */
+    G64PT_CODE_WIZARD,   /* the WIZARD difficulty */
+    G64PT_CODE_MIRROR,   /* mirrored tracks in free play */
+    G64PT_CODE_INVINCIBLE, /* the cheats: engines that take no damage */
+    G64PT_CODE_BOOST,    /* boost without heat */
+    G64PT_CODE_AUTOPILOT,
+    G64PT_CODE_HEADS,    /* big heads */
+    G64PT_CODE_LINE,     /* the racing line drawn */
+    G64PT_CODE_MONEY,    /* 5000 garibs, once */
+    G64PT_CODES
+};
+/* The first code that is a cheat, and the game's cheat bit for code c: 1 << (c - G64PT_CODE_INVINCIBLE). */
+#define G64PT_CODE_FIRST_CHEAT G64PT_CODE_INVINCIBLE
+#define G64PT_CHEATS 5
+#define G64PT_MONEY_CODE 5000
+/* The racers the secrets open: The Ball (on Bubble Chute without damage) and The Wizard (the Crystal Cup won at ACE
+   or WIZARD). */
+#define G64PT_BALL 22
+#define G64PT_WIZARD 23
+#define G64PT_BALL_LEVEL 14
+#define G64PT_CRYSTAL_CUP 7
+
+/* A code typed on the CODES page. Returns the code's number and makes it the slot's, or -1 for a word that is no
+   code. Case and spaces at the ends don't count. A code the slot has works again: it gives no more money. */
+int32_t g64_podtour_code(G64PodSlot *s, const char *word);
+/* The game's cheat bits (game.pod_cheats) of the cheat codes the slot has, each bit 1 << k for code
+   G64PT_CODE_FIRST_CHEAT + k. */
+uint32_t g64_podtour_cheats(const G64PodSlot *s);
+/* 1 when the difficulty is open: by the tournament, or WIZARD by its code. */
+int32_t g64_podtour_diff_open(const G64PodSlot *s, int32_t diff);
+/* 1 when mirrored tracks are open: the Crystal Cup won at PRO or above, or the code. */
+int32_t g64_podtour_mirror_open(const G64PodSlot *s);
+
 /* The level of the slot's next race, or -1. */
 int32_t g64_podtour_level(const G64PodSlot *s);
 /* The number of the slot's next race in its circuit, from 1, and the circuit's race count. */
@@ -60,9 +96,10 @@ int32_t g64_podtour_helper(G64PodSlot *s);
 void g64_podtour_result(G64PodSlot *s, const G64PTRecord *records, int32_t count, uint32_t seed, G64PTOutcome *out);
 
 /* The tracks open outside the tournament: each track of a circuit open at some difficulty, in the circuits' order,
-   each once. Returns the count. */
+   each once; with the code, every track. Returns the count. */
 int32_t g64_podtour_tracks(const G64PodSlot *s, int32_t out[G64PE_LEVELS]);
-/* Applies a race outside the tournament to the slot: only a new best time on its level. No money, no wear. */
+/* Applies a race outside the tournament to the slot: a new best time on its level, and The Ball's secret. No money,
+   no wear. */
 void g64_podtour_free_result(G64PodSlot *s, int32_t level, const G64PTRecord *records, int32_t count,
                              G64PTOutcome *out);
 #endif

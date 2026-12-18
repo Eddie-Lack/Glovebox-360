@@ -334,6 +334,13 @@ static int podParts = -1;
 void G64SetPodParts(int cap) {
     podParts = cap;
 }
+static int podCheats = -1, podMirror = -1;
+void G64SetPodCheats(unsigned int bits) {
+    podCheats = (int)bits;
+}
+void G64SetPodMirror(int on) {
+    podMirror = on;
+}
 static int podCuts = -1;
 static float podCutEnd;
 void G64SetPodCuts(const float *v, int count) {
@@ -1113,6 +1120,8 @@ int main(void) {
             "game.pod_racer(1, 5, {0, 12, 24, 36, 48, 60, 0})\n"
             "game.pod_mode(2)\n"
             "game.pod_parts(4)\n"
+            "game.pod_cheats(21)\n"
+            "game.pod_mirror(true)\n"
             "if pcall(game.pod, true, 0) or pcall(game.pod, true, 10) or pcall(game.pod, true, 3, 16) or\n"
             "   pcall(game.pod, true, 3, 2, 5) or pcall(game.pod_line, {1, 2, 3}) or pcall(game.pod_line, {1, 2, 3, 4}) or\n"
             "   pcall(game.pod_line, {0, 0, 0, 1, 2e6, 0, 0, 1}) or pcall(game.pod_decks, {1, 2, 3, 4, 5, 6}) or\n"
@@ -1125,7 +1134,8 @@ int main(void) {
             "   pcall(game.pod_racer, 0, 1, {1, 2}) or pcall(game.pod_racer, 0, 1, {0, 0, 0, 0, 0, 0, 61}) or\n"
             "   pcall(game.pod_racer, 0, 1, {0, 0, 0, 0, 0, 0, -1}) or pcall(game.pod_racer, 0, 1, 7) or\n"
             "   pcall(game.pod_mode, 4) or pcall(game.pod_mode, -1) or pcall(game.pod_mode, 1.5) or\n"
-            "   pcall(game.pod_parts, 0) or pcall(game.pod_parts, 7) or pcall(game.pod_parts, 2.5)\n"
+            "   pcall(game.pod_parts, 0) or pcall(game.pod_parts, 7) or pcall(game.pod_parts, 2.5) or\n"
+            "   pcall(game.pod_cheats, 32) or pcall(game.pod_cheats, -1) or pcall(game.pod_mirror, 1)\n"
             "   then error('allowed') end\n";
         printf("calls for Glod\n");
         frames = 0;
@@ -1133,7 +1143,7 @@ int main(void) {
         if (!G64LuaActive() || podOn != 1 || podLaps != 5 || podBots != 7 || podSkill != 3 || podPoints != 3 ||
             podLoop != 0 || podDecks != 2 || podDeckWidth != 70.0f || podCuts != 2 || podCutEnd != 20.0f || podPick != 30 ||
             podOpen != 0x900003u || podRacer != 105 || podBonusSum != 180 || podMode != 2 ||
-            podParts != 4) {
+            podParts != 4 || podCheats != 21 || podMirror != 1) {
             printf("FAIL calls for Glod\n");
             failed++;
         }

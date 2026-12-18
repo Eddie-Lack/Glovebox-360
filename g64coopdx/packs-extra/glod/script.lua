@@ -795,6 +795,9 @@ function on_frame()
   local mode = game.option(12, "MODE", 0, 0, 3, 1)
   -- Online: the highest grade at which each player's own parts count. 1 is stock parts for everyone.
   local grade = game.option(13, "TOP GRADE", 6, 1, 6, 1)
+  -- The players' cheats as bits (codes.md), and a mirrored track.
+  local cheats = game.option(14, "CHEATS", 0, 0, 31, 1)
+  local mirror = game.option(15, "MIRROR", 0, 0, 1, 1)
   if game.pod_phase() == 0 then
     local line = line_of(track[5])
     if reverse == 1 then
@@ -805,6 +808,8 @@ function on_frame()
     game.pod_cuts(cuts_of(track[7], #line // 4, track[1] == "lap", reverse == 1))
     game.pod_mode(mode)
     game.pod_parts(grade)
+    game.pod_cheats(cheats)
+    game.pod_mirror(mirror == 1)
     if racer > 0 then
       game.pod_racer(0, racer - 1, parts)
       game.pod_pick(0)

@@ -716,6 +716,92 @@ static void mode_race(Engine *e, const void *boot, int n, int bots, int mode, in
     stop(e, rom, romSize);
 }
 
+int G64PodEngines(int player, float heat[2], float wear[2], int *fire);
+
+/* Round 10: the cheats and the mirror. n players race racer 1 (a glove pilot) with the cheats in bits and the track
+   mirrored or not. Each player's engines stay cool and unhurt with the cheats on; the autopilot drives every player's
+   pod to the finish; big heads double the pilot. The mirror turns the players' sticks over: the race differs from the
+   same race without it. */
+static unsigned mirrorHash[2];
+static void cheats_race(Engine *e, const void *boot, int n, int bots, int bits, int mirror, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int wait, k, overAt, hot = 0, burned = 0, players = 0, playersDone = 0, size = 0;
+    float worst[MAXP][2];
+    PodRecord r;
+    if (!start(e, boot, n, "packs-extra/glod/script.lua")) {
+        check(0, "the session starts");
+        return;
+    }
+    g64_ihost_set_option(host, 0, 1);
+    g64_ihost_set_option(host, 1, bots);
+    g64_ihost_set_option(host, 2, 4);
+    g64_ihost_set_option(host, 4, 1);
+    g64_ihost_set_option(host, 14, bits);
+    g64_ihost_set_option(host, 15, mirror);
+    for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
+        run(1);
+    for (k = 0; k < MAXP; k++)
+        worst[k][0] = worst[k][1] = -1.0f;
+    for (wait = 0; wait < 16000 && in_game(0) && !G64PodOver(); wait++) {
+        run(1);
+        if (!in_game(0))
+            break;
+        for (k = 0; k < n; k++) {
+            float heat[2], wear[2];
+            int fire = 0;
+            if (G64PodEngines(k, heat, wear, &fire)) {
+                hot += heat[0] > 0.0f || heat[1] > 0.0f;
+                /* An engine's wear may go down (a repair), never up. */
+                burned += fire != 0 || (worst[k][0] >= 0.0f && (wear[0] > worst[k][0] || wear[1] > worst[k][1]));
+                worst[k][0] = wear[0], worst[k][1] = wear[1];
+            }
+        }
+        if (wait == 200)
+            size = G64PodTestCount(27);
+        if (wait == 400 && mirror == 0 && bits == 0)
+            mirrorHash[0] = G64PodHash();
+        if (wait == 400 && mirror == 1 && bits == 0)
+            mirrorHash[1] = G64PodHash();
+    }
+    in_game(0);
+    overAt = G64PodOver() ? wait : -1;
+    for (k = 0; k < 16 && G64PodResult(k, &r); k++)
+        if (r.kind == 1)
+            players++, playersDone += r.finished;
+    snprintf(text, sizeof text, "%s: cheats %d, mirror %d, %d frames of autopilot, the race over after %d frames, %d of "
+             "%d players finished", name, G64PodTestCount(24), G64PodTestCount(25), G64PodTestCount(26), overAt,
+             playersDone, players);
+    check(G64PodTestCount(24) == bits && G64PodTestCount(25) == mirror && overAt > 0 && players == n, text);
+    if (bits & 1) {
+        snprintf(text, sizeof text, "%s: the players' engines: %d frames hurt or burning", name, burned);
+        check(burned == 0, text);
+    }
+    if (bits & 2) {
+        snprintf(text, sizeof text, "%s: the players' engines: %d frames hot", name, hot);
+        check(hot == 0, text);
+    }
+    if (bits & 4) {
+        float least = 1.0e9f;
+        for (k = 0; k < n; k++)
+            least = G64PodTestDistance(k) < least ? G64PodTestDistance(k) : least;
+        snprintf(text, sizeof text, "%s: the autopilot drove each player at least %.0f", name, least);
+        check(G64PodTestCount(26) > 0 && least > 6000.0f, text);
+    } else {
+        check(G64PodTestCount(26) == 0, "no autopilot without its cheat");
+    }
+    snprintf(text, sizeof text, "%s: the pilot's scale %d", name, size);
+    check(size == ((bits & 8) ? 440 : 220), text);
+    if (mirror && bits == 0) {
+        snprintf(text, sizeof text, "%s: the race differs from the race without the mirror", name);
+        check(mirrorHash[0] != 0 && mirrorHash[1] != 0 && mirrorHash[0] != mirrorHash[1], text);
+    }
+    hashed(name, TRAINING, 1);
+    clean(name);
+    stop(e, rom, romSize);
+}
+
 static void mode_off(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -1054,6 +1140,13 @@ int main(int argc, char **argv) {
         online(e, boot, 2, 2, 5, "online picks with two players");
         online(e, boot, 16, 16, 0, "online picks with sixteen players");
         online(e, boot, 4, 3, 13, "online picks and a late joiner on a full grid");
+    }
+    if (!which || which == 10) {
+        cheats_race(e, boot, 2, 3, 31, 0, "every cheat with two players");
+        cheats_race(e, boot, 16, 0, 31, 0, "every cheat with sixteen players");
+        cheats_race(e, boot, 2, 3, 0, 0, "no cheats and no mirror with two players");
+        cheats_race(e, boot, 2, 3, 0, 1, "the mirror with two players");
+        cheats_race(e, boot, 16, 0, 1, 1, "the mirror and engines that take no damage with sixteen players");
     }
     if (!which || which == 4)
         tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);

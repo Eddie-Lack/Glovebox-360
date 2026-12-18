@@ -14,6 +14,76 @@ static int32_t line_ok(int32_t line) {
     return line >= 0 && line < G64PE_LINES;
 }
 
+/* The codes' words, in the order of G64PT_CODE_ (docs/podrace/codes.md). Glod's own. */
+static const char *const codeWords[G64PT_CODES] = {"HIDDEN PODS", "WARP ZONE", "TALL HAT", "LOOKING GLAS",
+                                                     "IRON GLOVE", "COLD ENGINES", "SLEEPWALKER", "BIG NOGGIN",
+                                                     "BREADCRUMBS", "GARIB RAIN"};
+
+static int32_t secret_mask(void) {
+    int32_t k, m = 0;
+    for (k = 0; k < G64PR_RACERS; k++)
+        if (g64prRacers[k].open == G64PR_SECRET)
+            m |= 1 << k;
+    return m;
+}
+
+int32_t g64_podtour_code(G64PodSlot *s, const char *word) {
+    char w[G64_PODSAVE_NAME + 1];
+    int32_t n = 0, k, code = -1;
+    if (!s->used || !word)
+        return -1;
+    while (*word == ' ')
+        word++;
+    while (word[n] && n < G64_PODSAVE_NAME) {
+        char c = word[n];
+        w[n++] = c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
+    }
+    if (word[n])
+        return -1;
+    while (n > 0 && w[n - 1] == ' ')
+        n--;
+    w[n] = 0;
+    for (k = 0; k < G64PT_CODES && code < 0; k++)
+        if (strcmp(w, codeWords[k]) == 0)
+            code = k;
+    if (code < 0)
+        return -1;
+    if (code == G64PT_CODE_SECRET)
+        s->open |= (uint32_t)secret_mask();
+    if (code == G64PT_CODE_MONEY && !(s->codes & (1u << code)))
+        s->money = money_add(s->money, G64PT_MONEY_CODE);
+    s->codes |= 1u << code;
+    return code;
+}
+
+uint32_t g64_podtour_cheats(const G64PodSlot *s) {
+    return (s->codes >> G64PT_CODE_FIRST_CHEAT) & ((1u << G64PT_CHEATS) - 1);
+}
+
+int32_t g64_podtour_diff_open(const G64PodSlot *s, int32_t diff) {
+    if (diff == G64PE_DIFFS - 1 && (s->codes & (1u << G64PT_CODE_WIZARD)))
+        return 1;
+    return g64pe_diff_open(&s->progress, diff);
+}
+
+int32_t g64_podtour_mirror_open(const G64PodSlot *s) {
+    int32_t d;
+    if (s->codes & (1u << G64PT_CODE_MIRROR))
+        return 1;
+    for (d = 1; d < G64PE_DIFFS; d++)
+        if (s->progress.best[d][G64PT_CRYSTAL_CUP] == 1)
+            return 1;
+    return 0;
+}
+
+/* The Ball's secret: Bubble Chute finished without damage. Returns the racer opened, from 1, or 0. */
+static int32_t ball_secret(G64PodSlot *s, int32_t level, const G64PTRecord *me) {
+    if (level != G64PT_BALL_LEVEL || !me->finished || me->hurt != 0 || (s->open & (1u << G64PT_BALL)))
+        return 0;
+    s->open |= 1u << G64PT_BALL;
+    return G64PT_BALL + 1;
+}
+
 int32_t g64_podtour_level(const G64PodSlot *s) {
     if (s->circuit < 0 || s->circuit >= G64PE_CIRCUITS || s->race < 0 || s->race >= g64pe_races(s->circuit))
         return -1;
@@ -32,7 +102,7 @@ void g64_podtour_bonus(const G64PodSlot *s, int32_t bonus[G64PE_LINES]) {
 }
 
 int32_t g64_podtour_choose(G64PodSlot *s, int32_t diff, int32_t circuit) {
-    if (!g64pe_diff_open(&s->progress, diff) || !g64pe_circuit_open(&s->progress, diff, circuit))
+    if (!g64_podtour_diff_open(s, diff) || !g64pe_circuit_open(&s->progress, diff, circuit))
         return 0;
     if (diff != s->diff || circuit != s->circuit) {
         s->diff = diff;
@@ -158,6 +228,7 @@ void g64_podtour_result(G64PodSlot *s, const G64PTRecord *records, int32_t count
     }
     out->prize = g64pe_prize(purse, s->split, me->place);
     s->money = money_add(s->money, out->prize);
+    out->newRacer = ball_secret(s, level, me);
     /* Too low a place: the race is run again, for a tenth of its purse. */
     if (me->place > G64PE_GO_ON) {
         out->cost = purse / 10 < s->money ? purse / 10 : s->money;
@@ -199,6 +270,11 @@ void g64_podtour_result(G64PodSlot *s, const G64PTRecord *records, int32_t count
         for (k = 0; k < G64PE_CIRCUITS; k++)
             if (!was[k] && g64pe_circuit_open(&s->progress, s->diff, k))
                 out->newCircuit = k + 1;
+        /* The Wizard's secret: the Crystal Cup won at ACE or WIZARD. */
+        if (s->circuit == G64PT_CRYSTAL_CUP && s->diff >= 2 && place == 1 && !(s->open & (1u << G64PT_WIZARD))) {
+            s->open |= 1u << G64PT_WIZARD;
+            out->newRacer = G64PT_WIZARD + 1;
+        }
         s->race = 0;
         memset(s->points, 0, sizeof s->points);
         memset(s->last, 0, sizeof s->last);
@@ -208,7 +284,7 @@ void g64_podtour_result(G64PodSlot *s, const G64PTRecord *records, int32_t count
 int32_t g64_podtour_tracks(const G64PodSlot *s, int32_t out[G64PE_LEVELS]) {
     int32_t c, d, k, j, n = 0, open;
     for (c = 0; c < G64PE_CIRCUITS; c++) {
-        for (d = 0, open = 0; d < G64PE_DIFFS; d++)
+        for (d = 0, open = (s->codes >> G64PT_CODE_TRACKS) & 1; d < G64PE_DIFFS; d++)
             open |= g64pe_circuit_open(&s->progress, d, c);
         if (!open)
             continue;
@@ -240,4 +316,5 @@ void g64_podtour_free_result(G64PodSlot *s, int32_t level, const G64PTRecord *re
         s->bestRacer[level] = me->racer;
         out->best = 1;
     }
+    out->newRacer = ball_secret(s, level, me);
 }

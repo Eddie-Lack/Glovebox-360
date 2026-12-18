@@ -1385,6 +1385,8 @@ void G64SetPodPick(int seconds, unsigned int open);
 void G64SetPodRacer(int player, int racer, const int *bonus);
 void G64SetPodMode(int mode);
 void G64SetPodParts(int cap);
+void G64SetPodCheats(unsigned int bits);
+void G64SetPodMirror(int on);
 int G64PodPhase(void);
 
 /* game.pod(on, laps, bots, difficulty): with true, the race runs in this level, with 1 to 9 laps (3), 0 to 15
@@ -1520,6 +1522,22 @@ static int api_pod_parts(lua_State *L) {
     return 0;
 }
 
+/* game.pod_cheats(bits): the players' cheats, 0 to 31. 1 engines that take no wear, 2 boost without heat, 4 the
+   autopilot, 8 big pilots, 16 the racing line drawn ahead. */
+static int api_pod_cheats(lua_State *L) {
+    lua_Integer bits = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, bits >= 0 && bits <= 31, 1, "bits from 0 to 31");
+    G64SetPodCheats((unsigned int)bits);
+    return 0;
+}
+
+/* game.pod_mirror(on): true mirrors the track. */
+static int api_pod_mirror(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TBOOLEAN);
+    G64SetPodMirror(lua_toboolean(L, 1));
+    return 0;
+}
+
 /* game.pod_phase(): 0 off, 1 the gloves are parked, 2 the countdown, 3 the race, 4 its end, 5 the racer select. */
 static int api_pod_phase(lua_State *L) {
     lua_pushinteger(L, G64PodPhase());
@@ -1529,7 +1547,8 @@ static int api_pod_phase(lua_State *L) {
 static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks},
                                      {"pod_cuts", api_pod_cuts}, {"pod_pick", api_pod_pick},
                                      {"pod_racer", api_pod_racer}, {"pod_mode", api_pod_mode},
-                                     {"pod_parts", api_pod_parts}, {NULL, NULL}};
+                                     {"pod_parts", api_pod_parts}, {"pod_cheats", api_pod_cheats},
+                                     {"pod_mirror", api_pod_mirror}, {NULL, NULL}};
 
 static int api_log(lua_State *L);
 

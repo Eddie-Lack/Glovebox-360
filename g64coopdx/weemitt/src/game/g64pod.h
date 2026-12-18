@@ -48,6 +48,18 @@ void G64SetPodMode(s32 mode);
 void G64SetPodNetPick(s32 player, s32 racer, const s32 *grade, const s32 *cond);
 /* The highest grade a pick's part counts at, 1 to 6 (game.pod_parts): 1 makes every pick's parts stock. */
 void G64SetPodParts(s32 cap);
+/* The players' cheats (game.pod_cheats), as bits. */
+#define G64_POD_CHEAT_INVINCIBLE 1 /* engines that take no wear and never burn */
+#define G64_POD_CHEAT_BOOST 2      /* boost without heat */
+#define G64_POD_CHEAT_AUTOPILOT 4  /* the pod drives itself */
+#define G64_POD_CHEAT_HEADS 8      /* big pilots */
+#define G64_POD_CHEAT_LINE 16      /* the racing line drawn ahead */
+#define G64_POD_CHEATS_ALL 31
+void G64SetPodCheats(u32 bits);
+/* 1 mirrors the track (game.pod_mirror): each player's stick x and rolls turn over, and the view is drawn flipped. */
+void G64SetPodMirror(s32 on);
+/* 1 while a mirrored race runs in this level: the view draws flipped (gfx_set_mirror). */
+s32 G64PodMirror(void);
 /* A pod's pose for a ghost (src/client/podghost.h): x, y, z, fx, fz, pitch, roll, each engine's x, y, z. */
 #define G64_POD_POSE 13
 /* Player's pod's pose: 1, or 0 without a pod or while it waits to come back. */

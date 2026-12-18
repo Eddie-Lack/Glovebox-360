@@ -669,6 +669,8 @@ void netplay_forge_palette_choose(int kind, int row);
 void netplay_forge_set_back_sides(int on);
 int netplay_forge_back_sides(void);
 int netplay_forge_back_faces(void);
+/* 1 while the view drawn last is of a mirrored Glod track: the picture is drawn flipped (gfx_set_mirror). */
+int netplay_pod_mirror(void);
 void netplay_forge_set_save_name(const char *name);
 
 #ifdef __cplusplus

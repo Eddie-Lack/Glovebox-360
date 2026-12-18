@@ -54,6 +54,7 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define RESPAWN_FRAMES 40  /* a fall: 2 seconds */
 #define RESPAWN_SKIP 3     /* points farther on for a pod that is out again near where it came back */
 #define WRECK_FRAMES 60    /* an explosion: 3 seconds */
+#define LINE_AHEAD 16      /* the line view's segments */
 #define FALL_DEPTH 600.0f  /* below the last ground: out */
 #define AIR_OUT 100        /* frames in the air with no ground under the pod: out */
 #define GRID_SIDE 40.0f    /* the grid's places: four across */
@@ -136,6 +137,7 @@ typedef struct {
     s32 out;       /* Last Glove: 1 once the pod is out */
     s32 ballOff;   /* Ball Run: 1 while its ball lies where it fell */
     f32 ball[3];   /* Ball Run: the ball's place */
+    s32 autoOn;    /* 1 once the autopilot cheat set up its bot state */
 } Pod;
 
 typedef struct {
@@ -184,6 +186,9 @@ typedef struct {
     s32 cap;            /* the highest grade a pick's part counts at (game.pod_parts), 1 to 6; 0 for 6 */
     s32 netPicks;       /* picks from the session taken at a grid or a select, for tests */
     s32 botTaken;       /* bots' pods that a player who joined took, for tests */
+    u32 cheats;         /* the players' cheats (game.pod_cheats): G64_POD_CHEAT_INVINCIBLE and the others */
+    s32 mirror;         /* 1 for a mirrored track (game.pod_mirror): each player's left and right change places */
+    s32 autoFrames;     /* frames a player's pod drove itself, for tests */
     Pod pod[PODS];
 } PodState;
 
@@ -416,6 +421,18 @@ void G64SetPodNetPick(s32 player, s32 racer, const s32 *grade, const s32 *cond) 
         S.netPart[player][k] = racer < 0 || grade == NULL || cond == NULL ? 128
             : (grade[k] < 1 ? 1 : grade[k] > G64PR_GRADES ? G64PR_GRADES : grade[k]) * 128
               + (cond[k] < 0 ? 0 : cond[k] > 100 ? 100 : cond[k]);
+}
+
+void G64SetPodCheats(u32 bits) {
+    S.cheats = bits & G64_POD_CHEATS_ALL;
+}
+
+void G64SetPodMirror(s32 on) {
+    S.mirror = on != 0;
+}
+
+s32 G64PodMirror(void) {
+    return G64PodRunning() && S.mirror && S.level == gameInfo.level;
 }
 
 void G64SetPodParts(s32 cap) {
@@ -1181,6 +1198,15 @@ static G64PPInput bot_input(Pod *p, const G64PPParams *par) {
     }
 }
 
+/* The invincible cheat: a player's engines keep the wear they had (w0, w1) or less, and never burn. */
+static void keep_engines(Pod *p, f32 w0, f32 w1) {
+    if (p->kind != 1 || !(S.cheats & G64_POD_CHEAT_INVINCIBLE))
+        return;
+    p->body.wear[0] = w0 < p->body.wear[0] ? w0 : p->body.wear[0];
+    p->body.wear[1] = w1 < p->body.wear[1] ? w1 : p->body.wear[1];
+    p->body.fire[0] = p->body.fire[1] = 0;
+}
+
 static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 players) {
     G64PPWorld w = the_world();
     s32 k, j;
@@ -1188,6 +1214,7 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
         Pod *p = &S.pod[k];
         G64PPParams par;
         G64PPInput in;
+        f32 wear0, wear1;
         if (p->kind == 0 || p->out)
             continue;
         if (p->respawn > 0) {
@@ -1200,8 +1227,24 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
             in = bot_input(p, &par);
         else if (p->kind == 2)
             in = pod_input(p->finished ? 0 : 0, 0, 0);
-        else if (S.phase == G64_POD_RACE && p->player < players && !p->finished)
-            in = pod_input(buttons[p->player], stickX[p->player], stickY[p->player]);
+        else if (S.phase == G64_POD_RACE && (S.cheats & G64_POD_CHEAT_AUTOPILOT) && S.line.count >= 2 && !p->finished) {
+            /* The autopilot: the pod drives itself as a bot of the race's skill does. */
+            if (!p->autoOn) {
+                g64ps_bot_init(&p->bot, S.wantSkill, G64SessionSeed() ^ (u32)(p->player * 0x85EBCA6Bu));
+                p->autoOn = 1;
+            }
+            in = bot_input(p, &par);
+            S.autoFrames++;
+        } else if (S.phase == G64_POD_RACE && p->player < players && !p->finished) {
+            u16 b = buttons[p->player];
+            s8 x = stickX[p->player];
+            /* A mirrored track is drawn flipped: the stick's x and the rolls turn over to match. */
+            if (S.mirror) {
+                x = x == -128 ? 127 : (s8)-x;
+                b = (u16)((b & ~(B_CL | B_CR)) | ((b & B_CL) ? B_CR : 0) | ((b & B_CR) ? B_CL : 0));
+            }
+            in = pod_input(b, x, stickY[p->player]);
+        }
         else
             in = pod_input(0, 0, 0);
         if (p->kind == 1 && p->player < players) {
@@ -1211,6 +1254,7 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
                 p->mapMode = (p->mapMode + 1) % 3;
             p->lWas = l;
         }
+        wear0 = p->body.wear[0], wear1 = p->body.wear[1];
         {
             s32 boosted = p->body.boosting, burned[2], e;
             f32 worn = p->body.wear[0] + p->body.wear[1];
@@ -1236,10 +1280,14 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
         }
         hazards_on(p);
         mode_pod(p);
+        /* The players' cheats: engines that take no wear and never burn, and boost without heat. */
+        keep_engines(p, wear0, wear1);
+        if (p->kind == 1 && (S.cheats & G64_POD_CHEAT_BOOST))
+            p->body.heat[0] = p->body.heat[1] = 0.0f;
         p->dist += g64pp_flat_speed(&p->body);
         follow_line(p);
-        /* A bot held by a wall: it comes back on the line, as after a fall. */
-        if (p->kind == 2 && S.phase == G64_POD_RACE && !p->finished) {
+        /* A bot held by a wall, or a pod on the autopilot: it comes back on the line, as after a fall. */
+        if ((p->kind == 2 || (p->autoOn && (S.cheats & G64_POD_CHEAT_AUTOPILOT))) && S.phase == G64_POD_RACE && !p->finished) {
             p->stuck = g64pp_flat_speed(&p->body) < 3.0f ? p->stuck + 1 : 0;
             if (p->stuck >= STUCK_FRAMES) {
                 p->stuck = 0;
@@ -1272,8 +1320,13 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
     for (k = 0; k < S.count; k++)
         for (j = k + 1; j < S.count; j++)
             if (S.pod[k].kind && S.pod[j].kind && !S.pod[k].respawn && !S.pod[j].respawn && !S.pod[k].out &&
-                !S.pod[j].out)
-                g64pp_pair(&S.pod[k].body, &S.pod[j].body);
+                !S.pod[j].out) {
+                Pod *a = &S.pod[k], *b = &S.pod[j];
+                f32 aw0 = a->body.wear[0], aw1 = a->body.wear[1], bw0 = b->body.wear[0], bw1 = b->body.wear[1];
+                g64pp_pair(&a->body, &b->body);
+                keep_engines(a, aw0, aw1);
+                keep_engines(b, bw0, bw1);
+            }
     for (k = 0; k < S.count; k++)
         if (S.pod[k].kind)
             engines_trail(&S.pod[k]);
@@ -1670,10 +1723,12 @@ static void draw_pod(const Pod *p) {
     model(p->racer, 0, c, r, u, f, podTint);
     /* A pilot drawn from scratch sits on the seat, with the cockpit's roll. */
     if (g64PodMeshes[p->racer * 3 + 2].count > 0) {
-        f32 seat[3];
-        for (k = 0; k < 3; k++)
+        f32 seat[3], big = (S.cheats & G64_POD_CHEAT_HEADS) && podTint == 0xFFFFFF ? 2.0f : 1.0f, r2[3], u2[3], f2[3];
+        for (k = 0; k < 3; k++) {
             seat[k] = c[k] + u[k] * PILOT_SEAT;
-        model(p->racer, 2, seat, r, u, f, podTint);
+            r2[k] = r[k] * big, u2[k] = u[k] * big, f2[k] = f[k] * big;
+        }
+        model(p->racer, 2, seat, r2, u2, f2, podTint);
     }
     for (e = 0; e < 2; e++) {
         f32 from[3];
@@ -1880,6 +1935,26 @@ static void draw_ball(const Pod *p) {
     }
 }
 
+static s32 hudPlayer = -1;
+
+/* The line view cheat: the racing line's next segments ahead of the view's pod, as beams a little above the ground. */
+static void draw_line_ahead(const Pod *p) {
+    s32 k;
+    if (p == NULL || S.line.count < 2)
+        return;
+    for (k = 1; k <= LINE_AHEAD; k++) {
+        s32 i = p->seg + k;
+        f32 a[3], b[3];
+        if (!S.line.loop && i + 1 >= S.line.count)
+            break;
+        a[0] = S.line.pt[g64ps_wrap(&S.line, i)].x, a[1] = S.line.pt[g64ps_wrap(&S.line, i)].y + 6.0f;
+        a[2] = S.line.pt[g64ps_wrap(&S.line, i)].z;
+        b[0] = S.line.pt[g64ps_wrap(&S.line, i + 1)].x, b[1] = S.line.pt[g64ps_wrap(&S.line, i + 1)].y + 6.0f;
+        b[2] = S.line.pt[g64ps_wrap(&S.line, i + 1)].z;
+        beam(a, b, 2.0f, k & 1 ? 0x40F0FF : 0x20A0FF);
+    }
+}
+
 void G64PodDraw(void) {
     s32 k;
     if (S.decks > 0 && S.level == gameInfo.level) {
@@ -1919,6 +1994,8 @@ void G64PodDraw(void) {
         draw_pod(&ghost);
         podTint = 0xFFFFFF;
     }
+    if (g64ViewDraw && (S.cheats & G64_POD_CHEAT_LINE) && S.level == gameInfo.level)
+        draw_line_ahead(pod_of(hudPlayer));
     if (S.level == gameInfo.level)
         for (k = 0; k < S.garibs; k++)
             if (S.garibBack[k] == 0)
@@ -2005,7 +2082,6 @@ s32 G64PodSound(s32 player, s32 out[G64_POD_SND_WORDS]) {
    view's display list, which is thrown away with the view's writes to the game's memory. Places are in the game's
    320 by 240 points. */
 
-static s32 hudPlayer = -1;
 
 void G64PodHudView(s32 player) {
     hudPlayer = player;
@@ -2117,7 +2193,8 @@ static void hud_map(const Pod *me) {
     by += (size - (z1 - z0) * sc) * 0.5f;
     hud_color(0xE0E8F0, 200);
     for (k = 0; k < S.line.count; k++) {
-        f32 x = bx + (S.line.pt[k].x - x0) * sc, y = by + (z1 - S.line.pt[k].z) * sc;
+        /* A mirrored track's map is flipped as its picture is. */
+        f32 x = bx + (S.mirror ? x1 - S.line.pt[k].x : S.line.pt[k].x - x0) * sc, y = by + (z1 - S.line.pt[k].z) * sc;
         hud_rect(x - 0.75f, y - 0.75f, x + 0.75f, y + 0.75f);
     }
     for (k = 0; k < S.count; k++) {
@@ -2125,7 +2202,7 @@ static void hud_map(const Pod *me) {
         f32 x, y, r = o == me ? 2.5f : 1.75f;
         if (!o->kind)
             continue;
-        x = bx + (o->body.x - x0) * sc, y = by + (z1 - o->body.z) * sc;
+        x = bx + (S.mirror ? x1 - o->body.x : o->body.x - x0) * sc, y = by + (z1 - o->body.z) * sc;
         if (o == me) {
             hud_color(0xFFFFFF, 255);
             hud_rect(x - r - 0.75f, y - r - 0.75f, x + r + 0.75f, y + r + 0.75f);
@@ -2458,6 +2535,9 @@ void G64PodProxies(void) {
             scale = PILOT_GLOVE;
             lift = FOOT_GLOVE;
         }
+        /* The big heads cheat: every pilot twice as big. */
+        if (S.cheats & G64_POD_CHEAT_HEADS)
+            scale *= 2.0f, lift *= 2.0f;
         a->flags = (a->flags | 4) & ~ACTOR_CLEAR;
         a->link = NULL;
         a->anim = NULL;
@@ -2638,6 +2718,14 @@ s32 G64PodTestCount(s32 which) {
         return S.cap;
     if (which == 23)
         return S.botTaken;
+    if (which == 24)
+        return (s32)S.cheats;
+    if (which == 25)
+        return S.mirror;
+    if (which == 26)
+        return S.autoFrames;
+    if (which == 27)
+        return pilotActor[0] != NULL ? (s32)(((Actor *)pilotActor[0])->scale.x * 10000.0f + 0.5f) : 0;
     return 0;
 }
 
