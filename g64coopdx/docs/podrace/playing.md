@@ -77,6 +77,22 @@ The garage is the tournament's page.
 - A win on a locked racer's home track opens that racer.
 - Each race hides a garib bag off the racing line. Take every bag of a circuit for a bonus at its end.
 
+### The tracks
+
+Every track is a road that Glod builds through a level: wide, walled, with long curves, and about 37,000 units a lap.
+A race of 3 laps takes about 2 minutes.
+
+| Circuit | Tracks |
+| --- | --- |
+| Castle Cup | Practice Run, Castle Lawn, Moat Run, Crystal Cave |
+| Atlantis Cup | Shallows, Pipeworks, Whale Run |
+| Carnival Cup | Midway, Fun House, Big Wheel |
+| Pirates Cup | Harbor, Cove, Shipwreck |
+| Prehistoric Cup | Tar Pits, Lava Falls, Fossil Canyon |
+| Fear Cup | Graveyard, Haunted Hall, Crypt Climb |
+| Space Cup | Launch Pad, Moon Base, Asteroid Belt |
+| Crystal Cup | Whale Run, Big Wheel, Shipwreck, Fossil Canyon, Crypt Climb, Asteroid Belt |
+
 ## Parts
 
 Each of the seven stats has a part line:
