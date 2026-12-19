@@ -2435,6 +2435,34 @@ void G64PuzzleSlotEnd(s32 i) {
     }
 }
 
+/* The ice of Prehistoric 1 holds the ball where the level put it (the level's BALL_START gives ballStatic 1). Every
+   player starts with the ball held: the slots are copies of the first player. A puzzle frees it when the ice breaks
+   (puzzle.c, ACTION_UNFREEZE_BALL), with the first player in the globals. This frees the other players' balls the same
+   way, and the start copy's, which a player who comes later starts from. A ball that the game keeps away (ballStatic 2:
+   left in another level, or parked by the Forge) stays as it is. */
+static void unfreeze_ball(G64Slot *s) {
+    if (s->ballStatic == 1) {
+        s->ballStatic = 0;
+        s->ball.flags |= 0x19;
+    }
+}
+
+void G64UnfreezeBalls(void) {
+    s32 i;
+    for (i = 1; i < slotCount; i++)
+        if (slot_used(i))
+            unfreeze_ball((G64Slot *)slots[i]);
+    if (startSlot)
+        unfreeze_ball((G64Slot *)startSlot);
+}
+
+s32 G64BallHeld(s32 player) {
+    s32 i = slot_of(player);
+    if (i < 0 || !slot_used(i))
+        return -1;
+    return i ? ((G64Slot *)slots[i])->ballStatic : ballStatic;
+}
+
 s32 G64AnyBallOn(struct Platform *p) {
     s32 i;
     for (i = 1; i < slotCount; i++)

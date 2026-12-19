@@ -8,6 +8,9 @@
  * A camera zone (a puzzle with one "glove in a box" condition and camera actions only) is each player's own. Player 1
  * stands in the zone for 100 frames, then outside it. Their camera ends where player 0's does alone, and player 0's
  * camera doesn't move.
+ * The ice of Prehistoric 1 holds every player's ball at the level's start. A player's glove slams the ice: its puzzle
+ * frees the ball of every player, also of a player who comes after the break, and each other player's glove takes its
+ * own ball. Player 0 breaks it, then player 1. With nobody's slam the balls stay held, and no glove takes one.
  * It prints what it checks and a memory hash per case: make twoplayers runs it on Linux and under Wine and compares
  * the outputs.
  *
@@ -36,6 +39,9 @@ int G64PuzzleInfo(int k, int *timesLeft, int *active, int *count);
 int G64PuzzleCondition(int k, int j, int *type, int *tag, int *value);
 int G64PuzzleZone(int k, float *box);
 int G64SoundListener(int player, float *pos, float *yaw, int *maxDist);
+int G64BallHeld(int player);
+int G64PlayerHoldsBall(int who);
+int G64BallPosition(int player, float *x, float *y, float *z);
 void port_game_start_level(int level);
 unsigned int port_hash_ram(void);
 
@@ -167,6 +173,71 @@ static void puzzle_case(int level, int k, int wantType) {
     printf("hash %08x\n", port_hash_ram());
 }
 
+/* The ice of Prehistoric 1 (level 25): its platform has tag 1, and puzzle 0 frees the ball when no platform with tag 1
+   is left (the condition "destroyed"). From the READY state, who's glove (-1: nobody) is held on the ice for 20 frames,
+   then jumps with A and slams it with Z. Player 2 comes at frame 100 when joiner is set. At frame 130 the glove of
+   every other player is put by their own ball. After 240 frames: the frame the puzzle fired at (-1: never), and for
+   players 0 to 2 whether the ball is held where the level put it (G64BallHeld) and whether the glove holds it. */
+enum { ICE_LEVEL = 25, ICE_TAG = 1, ICE_PUZZLE = 0, ICE_SLAM = 40, A_BUTTON = 0x8000, Z_BUTTON = 0x2000 };
+
+static int ice_run(int who, int joiner, int held[3], int holds[3]) {
+    int g, p, t0, t1, a, c, fired = -1;
+    float x, y, z, bx, by, bz;
+    unsigned present = 0x3;
+    EngineInput in;
+    engine_load(engine, ready);
+    G64PuzzleInfo(ICE_PUZZLE, &t0, &a, &c);
+    G64PlatformPosition(ICE_TAG, &x, &y, &z);
+    for (g = 0; g < 240; g++) {
+        if (joiner && g == 100)
+            present = 0x7;
+        G64SetPresent(present);
+        for (p = 0; p < 16; p++) {
+            g64Buttons[p] = p != who ? 0 : g >= 30 && g < 33 ? A_BUTTON : g >= ICE_SLAM && g < ICE_SLAM + 2 ? Z_BUTTON : 0;
+            g64StickX[p] = g64StickY[p] = 0;
+        }
+        memset(&in, 0, sizeof in);
+        in.buttons = g64Buttons[0];
+        engine_step(engine, &in);
+        if (who >= 0 && g < 20)
+            G64PlacePlayer(who, x, y + 40.0f, z);
+        for (p = 0; p < 3 && g == 130; p++)
+            if (p != who && ((present >> p) & 1) && G64BallPosition(p, &bx, &by, &bz))
+                G64PlacePlayer(p, bx - 14.0f, by + 30.0f, bz);
+        G64PuzzleInfo(ICE_PUZZLE, &t1, &a, &c);
+        if (fired < 0 && t1 != t0)
+            fired = g;
+    }
+    for (p = 0; p < 3; p++) {
+        held[p] = G64BallHeld(p);
+        holds[p] = G64PlayerHoldsBall(p);
+    }
+    return fired;
+}
+
+static void ice_case(void) {
+    int held[3], holds[3], fired;
+    char what[300];
+    start(ICE_LEVEL);
+    fired = ice_run(-1, 0, held, holds);
+    snprintf(what, sizeof what, "Prehistoric 1, nobody breaks the ice: the puzzle fires at %d (-1: never); the balls are "
+             "held (%d %d), and a glove put by its ball doesn't take it (%d %d)", fired, held[0], held[1], holds[0],
+             holds[1]);
+    check(fired < 0 && held[0] == 1 && held[1] == 1 && holds[0] == 0 && holds[1] == 0, what);
+    fired = ice_run(0, 0, held, holds);
+    snprintf(what, sizeof what, "Prehistoric 1, player 0 breaks the ice at frame %d: the balls are free (%d %d), and "
+             "player 1's glove takes its ball (%d)", fired, held[0], held[1], holds[1]);
+    check(fired >= 0 && held[0] == 0 && held[1] == 0 && holds[1] == 1, what);
+    printf("hash %08x\n", port_hash_ram());
+    fired = ice_run(1, 1, held, holds);
+    snprintf(what, sizeof what, "Prehistoric 1, player 1 breaks the ice at frame %d and player 2 comes later: the balls "
+             "are free (%d %d %d), and players 0 and 2 take theirs (%d %d)", fired, held[0], held[1], held[2],
+             holds[0], holds[2]);
+    check(fired >= 0 && fired < 100 && held[0] == 0 && held[1] == 0 && held[2] == 0 && holds[0] == 1 && holds[2] == 1,
+          what);
+    printf("hash %08x\n", port_hash_ram());
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     char err[256];
@@ -195,7 +266,9 @@ int main(int argc, char **argv) {
     zone_case(20, 3);
     zone_case(27, 5);
     zone_case(4, 0);
-    printf("%s any player's glove or ball works a puzzle, and each player has their own camera zones\n", failed ? "FAIL" : "ok  ");
+    ice_case();
+    printf("%s any player's glove or ball works a puzzle, each player has their own camera zones, and the ice frees every "
+           "ball\n", failed ? "FAIL" : "ok  ");
     free(ready);
     free(boot);
     engine_free(engine);
