@@ -224,6 +224,22 @@ int gfx_draw_layer(const GfxTask *tasks, int count, const GfxMark *marks, int ma
    writeDepth 1 also writes the depth of the pixels whose alpha is at least 0.5. Returns 0 without a layer. */
 int gfx_composite_layer(int w, int h, const float planes[2], const float projZ[2], float bias, int writeDepth);
 
+/* g64coopdx: insets. An inset is a picture drawn from other lists into a texture of the renderer's (Non-stop's
+   portraits, src/client/flyover.h). A display list names inset slot's picture with the texture image address
+   GFX_INSET_IMAGE(slot): a tile loaded from there samples the inset's texture, stretched over the tile's texels, in
+   place of the game's memory. A tile's width and height must divide the inset's by a power of two. */
+#define GFX_INSETS 32
+#define GFX_INSET_FIRST 0xF0000000u
+#define GFX_INSET_IMAGE(slot) (GFX_INSET_FIRST + ((unsigned int)(slot) << 16))
+/* Draws tasks into slot's picture, w x h pixels, with the 4:3 screen widened by wide (1 for none). Call it outside a
+   frame (not between gfx_draw_frame_begin and gfx_draw_frame_end). The picture stays until the next draw into the
+   slot or gfx_insets_free. Returns 0 when it could not draw. */
+int gfx_inset_draw(int slot, const GfxTask *tasks, int count, int w, int h, float wide);
+/* The texture of the inset that addr names, with its size; 0 when addr names none or the slot has no picture yet. */
+unsigned int gfx_inset_texture(unsigned int addr, int *w, int *h);
+/* Frees every inset. */
+void gfx_insets_free(void);
+
 void gfx_shutdown(void);
 
 #ifdef __cplusplus

@@ -719,7 +719,21 @@ static int build_state(DrawState *ds, int kind, int tile, const GfxTexDesc *dire
         } else {
             found = gfx_tex_describe_tile((firstTile + i) & 7, &desc, samp);
         }
-        if (found) {
+        if (found && desc.addr >= GFX_INSET_FIRST) {
+            /* g64coopdx: an inset's picture in place of the game's (gfx.h). Its size is a power of two times the
+               tile's. Without its picture, the tile samples white. */
+            int iw = 0, ih = 0, kx, ky;
+            unsigned int tex = gfx_inset_texture(desc.addr, &iw, &ih);
+
+            kx = desc.width ? iw / desc.width : 0;
+            ky = desc.height ? ih / desc.height : 0;
+            ds->tex[i] = 0;
+            if (tex != 0 && kx > 0 && ky > 0 && (kx & (kx - 1)) == 0 && (ky & (ky - 1)) == 0 &&
+                kx * desc.width == iw && ky * desc.height == ih) {
+                gfx_tex_scale_sampler(samp, kx, ky);
+                ds->tex[i] = tex;
+            }
+        } else if (found) {
             ds->tex[i] = gfx_tex_get(&desc);
         }
         if (!found || ds->tex[i] == 0) {
