@@ -398,6 +398,7 @@ const char *netplay_pack_name(void) { return pack.manifest ? pack.name : ""; }
 const char *netplay_pack_dir(void) { return pack.manifest ? ownPackDir : ""; }
 int netplay_pack_level(void) { return pack.lev ? pack.level : -1; }
 int netplay_pack_start(void) { return pack.manifest && !pack.lev ? pack.start : -1; }
+int netplay_pack_nonstop(void) { return pack.manifest && pack.nonstop; }
 
 /* A level that the Forge saved from the canvas: its folder holds canvas.txt (forge_save). It plays a song chosen by the
    session's seed, as the canvas does. Such a pack holds game data and never leaves this machine, so no other machine

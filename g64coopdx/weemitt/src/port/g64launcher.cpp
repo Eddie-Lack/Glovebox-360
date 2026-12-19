@@ -2459,12 +2459,16 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
     /* A newly chosen pack with a start= level puts it on the LEVEL bar. The host can change it after. */
     if (next >= 0 && next != packChoice && netplay_pack_start() >= 0)
         netplay_set_host_level(netplay_pack_start());
+    /* A newly chosen Non-stop pack turns BALLS to SHARED. The host can change it after. */
+    if (next >= 0 && next != packChoice && netplay_pack_nonstop())
+        netplay_set_any_ball(1);
     packChoice = next;
     packLocal = next >= 0 && netplay_pack_local(rom, romSize);
     snprintf(savedPack, sizeof savedPack, "%s", next >= 0 ? packList[next].dir : "");
     save_options(L->wanted);
     /* A test: G64_LAUNCHER_LOG=1 prints the choice. */
     if (getenv("G64_LAUNCHER_LOG")) {
+        printf("start screen balls: %s\n", netplay_host_any_ball() ? "SHARED" : "OWN");
         printf("start screen choice: %s\n", next >= 0 ? packList[next].name : "NONE");
         printf("start screen level: %d\n", netplay_host_level());
         fflush(stdout);

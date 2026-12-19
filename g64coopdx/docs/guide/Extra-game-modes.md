@@ -478,6 +478,7 @@ The whole game in one run, against the clock
 - A walk runs past the parts' doorways, then over a bridge into the crystal cave
 - You can walk out of any part onto the walk and into the cave, and back, at any time
 - The doors open as in the game. Bonus doors are there too, but you don't need them
+- Choosing it sets `BALLS` on HOST GAME to `SHARED`. You can change it after
 - The timer starts when you enter Atlantis 1. It's on the screen all the time
 - Use a cheat, even before the start, and `CHEATS` shows after your time. Checkpoint counts too. Level select doesn't
 - A level's end takes you straight to the next level's start. No loading screen, no wait. The music crossfades

@@ -129,6 +129,8 @@ this off for Non-stop ("Each player finishes", below).
 - Two packs in one group on MODS: `group=NON-STOP`, `pick=AFTER A BOSS`, with the variants `WAYROOM` and `NEXT WORLD`.
 - Each manifest has `start=8` and the key `nonstop=wayroom` or `nonstop=straight` (src/client/pack.c). A pack with
   `nonstop=` has no level of its own: the key and `level=` together are refused. The pack fuzzer checks the key.
+- A Non-stop pack newly chosen on the start screen turns HOST GAME's BALLS to SHARED, as `start=` sets LEVEL
+  (`choose_pack` in weemitt/src/port/g64launcher.cpp). The host can change it after.
 - The script (`script.lua`, the same in both) keeps the time and shows it with `game.board`, as `mm:ss.cc`.
   A cheat in the session, also before the start, adds `CHEATS` after the time. The host counts the cheats it takes in
   the session's value 15. Level select (a send to a level) doesn't count: the owner's choice. The other cheats do.
