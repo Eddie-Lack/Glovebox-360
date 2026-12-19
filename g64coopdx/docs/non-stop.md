@@ -401,6 +401,9 @@ them in its `game.option` call (docs/scripts.md, "Options").
 - **Behind** means fewer level wins than the leader. The leader is the player with the most wins in the session's
   values 2 to 5, wherever they are. A player's deficit is the leader's wins minus theirs, at most 5 (`CATCH_UP_CAP` in
   the script).
+- **A player who left** keeps their wins, as everywhere in Non-stop. The leader can be a player
+  who is gone. That is a choice: a player who comes back takes up the lead again, and the boosts don't jump when a
+  leader leaves for a moment.
 - **The curve.** Linear in the deficit, times the strength, with the cap: for each win behind, 2 percent more speed,
   1 percent more jump and 2 percent more ball power for each step of strength. At `HIGH`, 5 wins behind: 30, 15 and
   30 percent. At `LOW`: 10, 5 and 10. The jump's step is half the others: a jump's height grows with the square of
