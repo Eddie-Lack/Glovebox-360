@@ -52,8 +52,10 @@ s32 G64NonStopDoor(s32 type);
    the start. */
 void G64NonStopExitSave(s32 type, s32 *complete);
 
-/* The level has loaded (StartNewLevel): the doors of the super-wayroom that the progress opens move away. */
+/* The level has loaded (StartNewLevel): the doors of the super-wayroom that the progress opens move away, and the ends
+   of the doorways on the walk open. For tests: the faces that the walk's opening took out of the collisions. */
 void G64NonStopLevelLoaded(void);
+s32 G64NonStopWalkOpened(void);
 /* The progress or the cheats changed: open the doors they open now. */
 void G64NonStopDoorsAgain(void);
 /* The end of StartNewLevel: the fade in and the stars are skipped. */

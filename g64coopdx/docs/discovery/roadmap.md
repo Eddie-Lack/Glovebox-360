@@ -137,7 +137,10 @@ harness at N players and by the determinism tests:
    glove, or face one, look at every player. Vents need no change: they fire on timers, and their bullets look for
    players. A camera zone (a puzzle whose actions only move the camera) is each player's own: each player runs it
    with their own copy of its state. Winds, fans, water, spikes and buzzers act on every player's glove and ball
-   (g64players.c, "World hazards"; tests/rom/hazards.c). Left: buzzers and fans have no test of their own.
+   (g64players.c, "World hazards"; tests/rom/hazards.c). The puzzle action that frees the ball from ice
+   (`ACTION_UNFREEZE_BALL`, Prehistoric 1) frees every player's ball that the level holds (`G64UnfreezeBalls`). A
+   platform that goes (`KillPlatform`, `G64PlatformDetach`) is forgotten by every player's glove, ball, camera and
+   probes (`G64PlatformKilled`). Left: buzzers and fans have no test of their own.
 3. Garibs and pick-ups: the nearest player takes it; power-ups and spells per player.
    Done: the player whose glove or ball reaches a garib from the nearest takes it, and the players of a level share
    one count of garibs. The score, the health a garib gives and a power-up are the taker's own. The first player

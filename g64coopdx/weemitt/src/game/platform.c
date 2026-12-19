@@ -287,6 +287,8 @@ void G64PlatformDetach(Platform *platform) {
             }
         }
     }
+    /* g64coopdx: the other players' gloves and balls aren't in the actor list (g64players.c). */
+    G64PlatformKilled(platform);
     for (i = 0; i < 120; i++) {
         d = &debris[i];
         if (debris[i].active && debris[i].obj != NULL) {
@@ -386,6 +388,8 @@ void KillPlatform(Platform *platform, s32 killKids) {
             }
         }
     }
+    /* g64coopdx: the other players' gloves and balls aren't in the actor list (g64players.c). */
+    G64PlatformKilled(platform);
     for (i = 0; i < 120; i++) {
         d = &debris[i];
         if (debris[i].active && debris[i].obj != NULL) {

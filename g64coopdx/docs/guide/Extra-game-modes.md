@@ -476,6 +476,7 @@ The whole game in one run, against the clock
 
 - You start in the super-wayroom: a part for each world, each in its world's look, with a door to each of its levels
 - A walk runs past the parts' doorways, then over a bridge into the crystal cave
+- You can walk out of any part onto the walk and into the cave, and back, at any time
 - The doors open as in the game. Bonus doors are there too, but you don't need them
 - The timer starts when you enter Atlantis 1. It's on the screen all the time
 - Use a cheat, even before the start, and `CHEATS` shows after your time. Checkpoint counts too. Level select doesn't
@@ -495,6 +496,8 @@ The whole game in one run, against the clock
 After Space's last boss you land on the bridge
 
 - Walk up to the fountain. Glover gives back every crystal, one after another
+- You don't need the ball. Any way there works, also along the walk from another part
+- The fountain takes nothing until every world's boss is beaten
 - The timer stops the moment the last one starts. The game's ending and credits follow, with your time
 
 ### Level wins and medals
