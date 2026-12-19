@@ -974,6 +974,7 @@ static void start_grid(s32 players) {
     s32 p, k, b;
     S.count = 0;
     memset(S.pod, 0, sizeof S.pod);
+    G64TipsClose();
     make_road();
     take_grid();
     for (p = 0; p < players && S.count < PODS; p++) {

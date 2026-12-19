@@ -332,6 +332,7 @@ s32 G64TipsOwn(void);
 u32 G64TipReaders(const struct Vec3 *pos);
 u32 G64TipEveryone(void);
 s32 G64TipOpen(u32 players, s32 tag, const struct Vec3 *pos);
+void G64TipsClose(void);
 void G64TipsStep(void);
 s32 G64TipHeld(void);
 /* For the client's own tip box and for tests: the tip that a player reads. It returns the number of the page's
