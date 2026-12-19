@@ -1096,7 +1096,8 @@ static void tracks(Engine *e, const void *boot, int only, int reverse) {
         snprintf(text, sizeof text, "%d of %d tracks have a hidden bag", bags, n);
         check(bags >= n * 3 / 4, text);
         snprintf(text, sizeof text, "%d shortcuts on the tracks, %d taken", cuts, taken);
-        check(cuts > n / 2 && taken > cuts / 2, text);
+        /* A road has walls on both sides and no shortcut. The shortcuts are on the levels' own tracks. */
+        check(cuts > 10 && taken > cuts / 2, text);
         snprintf(text, sizeof text, "%d pilots with their racer's model at the finish, %d drawn, %d as gloves", pilots,
                  drawn, gloves);
         check(pilots > 0 && drawn > 0 && gloves > 0, text);
@@ -1401,7 +1402,8 @@ int main(int argc, char **argv) {
     }
     if (!which || which == 12) {
         static const struct { int level; const char *name; } roads[] = {
-            { TRAINING, "the practice road" }, { 10, "Atlantis 1's road" },
+            { TRAINING, "the practice road" }, { 0, "Hub 1's road" }, { 1, "Hub 2's road" },
+            { 8, "the crystal cave's road" }, { 10, "Atlantis 1's road" },
             { 11, "Atlantis 2's road" }, { 12, "Atlantis 3's road" },
             { 15, "Carnival 1's road" }, { 16, "Carnival 2's road" }, { 17, "Carnival 3's road" },
             { 20, "Pirates 1's road" }, { 21, "Pirates 2's road" }, { 22, "Pirates 3's road" },

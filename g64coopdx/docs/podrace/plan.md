@@ -798,7 +798,7 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | `make podrace` rounds 10 and 11 (needs the ROM) | the cheats and the mirror with 2 and 16 players: cool, unhurt engines, the autopilot, big pilots, a mirrored race that differs from the same race; the hidden bag driven to and taken, in its result, and found on most tracks | `tests/rom/podrace.c` |
 | `make glodwindow` (milestone 9) | `CODES` with two codes, and `CHEATS` with the cheat found | `tests/rom/glod_window.py` |
 | `make test` (`pod-unit`) | the road: its floor, its walls, a road over a pod's step, two layers, a pod at full throttle that never leaves it, a pod that follows a descent, what can be a road; the road maker's rules for every road | `tests/net/podroad_test.c`, `packs-extra/glod/make_roads.py --check` |
-| `make podrace` round 12 (needs the ROM) | the practice road and Atlantis's three roads, each with one player on the autopilot and 15 of the best bots: the pass rule of [redesign.md](redesign.md) | `tests/rom/podrace.c` (`road_race`; `podrace ROM 12 LEVEL` races one road, `podrace ROM heights ...` prints a level's floor for the road maker) |
+| `make podrace` round 12 (needs the ROM) | the practice road, the three hub roads and the 18 roads of the worlds, each with one player on the autopilot and 15 of the best bots: the pass rule of [redesign.md](redesign.md) | `tests/rom/podrace.c` (`road_race`; `podrace ROM 12 LEVEL` races one road, `podrace ROM heights ...` prints a level's floor for the road maker) |
 | `make regress` | 0 differences with the mod off | |
 
 ## 19. Milestones
