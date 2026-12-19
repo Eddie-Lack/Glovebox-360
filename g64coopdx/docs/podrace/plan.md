@@ -287,12 +287,51 @@ the scan that chose them. The names are Glod's own.
 The screen shows the names in capitals. The pod Crow's Nest shows as `CROWS NEST`: the game's font has no
 apostrophe.
 
-The stats, the names and the open racers are in `weemitt/src/game/g64podroster.h`. Each pod is drawn from simple
-shapes (boxes, cylinders, cones, spheres) by `packs-extra/glod/models/make_pods.py`, which writes
-`weemitt/src/game/g64podmodels.h`: a cockpit, an engine and a pilot for each pod (the pilot empty for one from the
-ROM), with the light baked into the vertices'
-colors. A racer's model goes onto the game's heap the first time a pod needs it, in the race's logic. The game draws
-the engine twice and tints it darker with wear.
+The stats, the names and the open racers are in `weemitt/src/game/g64podroster.h`.
+
+### The pods' models
+
+Each pod is drawn from simple shapes (boxes, cylinders, cones, spheres, bars and plates) by
+`packs-extra/glod/models/make_pods.py`, which writes `weemitt/src/game/g64podmodels.h`: a cockpit, an engine and a
+pilot for each pod (the pilot empty for one from the ROM). Each pod's design follows its racer: a crab's shell with
+legs and claw engines, a lantern with candle engines, a spell book with wand engines. A cockpit has hover pads with
+lamps and a hitch at its nose for the cables. An engine has a mouth with a fan and an exhaust bell with a lit throat,
+where its design allows one.
+
+The light is baked into the vertices' colors. Round shapes are lit along their own normals, which makes them look
+round. The light has a key from above, a fill from behind, a share from the sky and the ground, and a highlight on
+the glossy colors: metal, glass and paint shine, and wood, wool and stone don't. A mesh is darker at its bottom. Lamp
+colors are drawn as they are.
+
+Each pod has a second set of meshes with fewer triangles: the far models. A view draws its own pod and the 5 nearest
+pods within 700 units in full, and the others with the far models. A draw that no one sees uses the far models for
+every pod. The frame's graphics list holds 20,000 commands: a model that would pass 18,500 is left out. A racer's
+models go onto the game's heap the first time a pod needs them, in the race's logic. The game draws the engine twice.
+
+### The pods' effects
+
+The solid parts, in every draw:
+
+- The cockpit and each engine ride up and down a little, each in its own time.
+- Two cables run from the hitch to each engine. They hang at rest and pull straight at speed.
+- A flap stands out from each engine while the pilot holds the air brake.
+- An engine turns darker with wear and red with heat. A burning engine is orange.
+- A wrecked pod's parts fly out and fall.
+
+The lights and smoke come after every solid part, see-through, in a view only. Their shapes (a flame, a puff and a
+flat shadow) are the last set in `g64podmodels.h`:
+
+- a shadow on the ground under the cockpit and each engine, fainter the higher the pod flies;
+- each engine's flame: short and blue on the throttle, longer with speed, long and white-blue in a boost, a small
+  orange glow at rest;
+- the binder between the engines: a white line with a glow in the racer's color and a spark that jumps along it;
+- a red glow round an engine past the heat warning, and flames on a burning engine;
+- smoke from a worn engine: gray from 45 wear, black and thicker from 75;
+- sparks at the engines during a repair;
+- dust behind a fast pod on the ground, and spray over water;
+- a wreck's fireball and a column of smoke.
+
+The effects read the race's state and change nothing. Their flicker comes from the race's frame.
 
 The racer select (`game.pod_pick`) comes before the countdown. Each player steps through the open racers with the
 stick and picks with A. B takes a pick back. The camera circles the player's pod, and the screen shows the names, the
@@ -357,6 +396,11 @@ in the rest, with `SHARE`, repairs every part after each race and still has 6 li
 circuit. A pure unit test (`podecon_test.c`) plays a whole tournament with fixed placings and checks that.
 
 ## 8. The tracks
+
+The tracks of this section were the first design: each level as it is, with a racing line through it. They are gone
+from the pack. Glod's 22 tracks are roads now: [redesign.md](redesign.md) has their design, the track list and the
+circuits. This section stays as the record of the first design. The racing line, the hazards, the boost strips and
+the scale are still used by the roads. The shortcuts and the decks are in the game's code but no road uses them.
 
 Every playable level of Glover is a track: 43 tracks. A track is the ROM's level, built on each machine from its own
 ROM, plus the pack's changes. The pack holds only what is new:
@@ -543,7 +587,8 @@ when it gets there.
   both engines. An engine at full heat catches fire.
 - A sliding barrier hangs from a rail across the line. It is a quarter of the line's half width long and 50 high. It
   slides from one side to the other and back in 80 frames. A pod that hits it bounces off as from a wall, and takes
-  wear as from a wall.
+  wear as from a wall. On a road a pod breaks through it: the pod keeps 70% of its speed and each engine takes 3
+  wear, once in 20 frames.
 
 Each machine draws them: the jet as a gray nozzle with an orange and yellow flame, the barrier in red and white on a
 gray rail with two posts.
@@ -788,7 +833,7 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 
 | Test | What it checks | Where |
 | --- | --- | --- |
-| `make test` (`pod-unit`) | the physics: thrust, drag, steering, grip, slide and snap, pitch, roll, hover, gravity, landings, wall sweeps and bounces, pod pushes, boost, heat, fire, repair, explosions; the bots' steering; the roster's stats, steps and the bots' picks, and the models' batches; the economy; the line file; the save's slots | `tests/net/podphys_test.c`, `podsteer_test.c`, `podroster_test.c`, `podecon_test.c`, `podline_test.c`, `podsave_test.c` |
+| `make test` (`pod-unit`) | the physics: thrust, drag, steering, grip, slide and snap, pitch, roll, hover, gravity, landings, wall sweeps and bounces, pod pushes, boost, heat, fire, repair, explosions; the bots' steering; the roster's stats, steps and the bots' picks, and the batches and sizes of the models, the far models and the effects' shapes; the economy; the line file; the save's slots | `tests/net/podphys_test.c`, `podsteer_test.c`, `podroster_test.c`, `podecon_test.c`, `podline_test.c`, `podsave_test.c` |
 | `make test` (`pod-unit`) | the codes, the cheats, the secrets, the bags and their bonus; the save's version 2 and a version 1 file | `tests/net/podtour_test.c`, `podsave_test.c` |
 | `make fuzz` | the save file (also with its checksums made right), the ghost file, the line file, the `podpick` message and its event | `tests/fuzz/podsave_fuzz.c`, `podghost_fuzz.c`, `podline_fuzz.c`, `podpick_fuzz.c` |
 | `make podrace` (needs the ROM) | rounds added by each milestone, with 2 and 16 players over a lossy network, Linux and Wine compared with `cmp`; 0 hash mismatches | `tests/rom/podrace.c` |
@@ -798,6 +843,7 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | `make podrace` rounds 10 and 11 (needs the ROM) | the cheats and the mirror with 2 and 16 players: cool, unhurt engines, the autopilot, big pilots, a mirrored race that differs from the same race; the hidden bag driven to and taken, in its result, and found on most tracks | `tests/rom/podrace.c` |
 | `make glodwindow` (milestone 9) | `CODES` with two codes, and `CHEATS` with the cheat found | `tests/rom/glod_window.py` |
 | `make test` (`pod-unit`) | the road: its floor, its walls, a road over a pod's step, two layers, a pod at full throttle that never leaves it, a pod that follows a descent, what can be a road; the road maker's rules for every road | `tests/net/podroad_test.c`, `packs-extra/glod/make_roads.py --check` |
+| `make podrace` rounds 4 and 5 (needs the ROM) | the pack's 22 tracks, each raced by a bot in both directions | `tests/rom/podrace.c` |
 | `make podrace` round 12 (needs the ROM) | the practice road, the three hub roads and the 18 roads of the worlds, each with one player on the autopilot and 15 of the best bots: the pass rule of [redesign.md](redesign.md) | `tests/rom/podrace.c` (`road_race`; `podrace ROM 12 LEVEL` races one road, `podrace ROM heights ...` prints a level's floor for the road maker) |
 | `make regress` | 0 differences with the mod off | |
 

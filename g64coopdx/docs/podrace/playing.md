@@ -35,11 +35,13 @@ The keyboard and a pad use the program's own mapping to N64 buttons. See _[Contr
 - **Boost.** Nose down to fill the meter. When it is full, let go of A and press it again. A boost heats the
   engines.
 - **Heat.** Each engine has a heat bar under its icon. A hot engine beeps. Too hot, and it catches fire.
-- **Damage.** Walls, hard landings and other pods wear the engines. A worn engine is darker and pulls less. Too much
-  wear, and the pod explodes. It comes back after a few seconds.
+- **Damage.** Walls, hard landings and other pods wear the engines. A worn engine is darker, smokes and pulls less.
+  Too much wear, and the pod explodes. It comes back after a few seconds.
 - **Repair.** Hold R to repair while you drive. The pod is slower while you repair. Repair also puts out a fire.
 - **Slide and roll.** Hold Z to slide round a tight turn. Roll onto a side to pass through a narrow gap.
 - **Falls.** A pod that falls off the track comes back on the racing line.
+- **Barriers.** A sliding barrier breaks when you hit it. You lose some speed and the engines take a little wear.
+- **After the finish.** Your pod drives on by itself until the race ends.
 
 ## The modes
 

@@ -184,7 +184,24 @@ script. The roads are in `make_roads.py` as straights, arcs and heights.
 - Cross-Stitch's home track is Asteroid Belt.
 - A save file that holds a race past its circuit's last race reads with that circuit started again. The money, the
   parts and the best places stay.
-- The 21 levels without a road keep their old track in the pack. No circuit and no menu list leads to them.
+- The old tracks are gone from the pack: the 21 levels without a road, and every shortcut and deck of the first
+  design. The pack holds the 22 roads and nothing else. `make_tracks.py` and `make podlines` are gone with them.
+- Mr Tip's text box is closed at the grid, and no tip opens during a race.
 
-Open: the old tracks' removal from the pack, the "SCALE" line at a race's start, Mr Tip's text box during a race,
-and the player guide.
+Open: the "SCALE" line at a race's start, which other mods share.
+
+## The speed pass
+
+Each road was raced again with one question: where does a pod lose its speed? The race test prints the answer
+(`POD_ROAD_SPOTS=1 build/tests/podrace ROM 12 LEVEL`): each place where pods drop under 80% of their top speed, and
+each place where a pod wrecks.
+
+Two causes covered every finding. No road needed a change to its curves, its heights or its walls.
+
+| Finding | Where | Cause | Fix |
+| --- | --- | --- | --- |
+| 1 to 4 places a road where pods dropped to 15% to 38% of top speed | all 22 roads, at each sliding barrier | a barrier stopped a pod as a wall does, and the pod needed about 30 frames to come back to speed | on a road a pod breaks through a barrier: it keeps 70% of its speed and each engine takes 3 wear, once in 20 frames. In Ball Run it still drops the ball |
+| 2 to 5 wrecks a race near the end | 8 roads, on the first curve after the finish | a finished pod got no input and coasted into the next wall | a finished pod drives on by itself, as a bot does, until the race ends |
+
+After the pass, the slowest places on every road are the barriers, at about 75% of top speed for under a second. No
+pod wrecks or falls on any road with 16 pods. The first pod's three laps take 2,038 to 2,377 frames. On every road the pods are above 80% of top speed 99% of the time.

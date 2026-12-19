@@ -57,6 +57,9 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define WRECK_FRAMES 60    /* an explosion: 3 seconds */
 #define LINE_AHEAD 16      /* the line view's segments */
 #define FALL_DEPTH 600.0f  /* below the last ground: out */
+#define ROAD_BAR_KEEP 0.7f /* on a road, the share of its speed a pod keeps through a barrier */
+#define ROAD_BAR_WEAR 3.0f /* and the wear its engines take */
+#define ROAD_BAR_WAIT 20   /* frames before a barrier takes speed from the same pod again */
 #define ROAD_STICK 0.6f    /* on a road, a pod follows a floor that falls this much for each unit along */
 #define AIR_OUT 100        /* frames in the air with no ground under the pod: out */
 #define GRID_SIDE 40.0f    /* the grid's places: four across */
@@ -143,6 +146,8 @@ typedef struct {
     f32 ball[3];   /* Ball Run: the ball's place */
     s32 autoOn;    /* 1 once the autopilot cheat set up its bot state */
     s32 bag;       /* 1 once a player's pod took the track's hidden garib bag */
+    s32 barWait;   /* on a road: frames until a barrier can take speed from the pod again */
+    s32 brakeOn;   /* 1 while its air brake is out: the flaps' drawing */
 } Pod;
 
 typedef struct {
@@ -209,7 +214,9 @@ typedef char g64pod_words[sizeof(PodState) % 4 == 0 ? 1 : -1];
 
 /* On the heap: the pods' shapes, and each racer's model once a pod has needed it (cockpit, then engine). */
 static PTR32(Vtx) shapeVtx;
-static PTR32(Vtx) modelVtx[G64PR_RACERS];
+static s32 hudPlayer = -1; /* the player whose view is drawn */
+static PTR32(Vtx) modelVtx[G64_POD_SETS];
+static u8 primA = 255; /* the alpha of the next shapes' primitive color */
 /* The road's vertices: ROAD_ACROSS for each of the line's points, and the first point's again after the last. */
 static PTR32(Vtx) roadVtx;
 static void make_road(void);
@@ -696,6 +703,8 @@ static void find_hazards(void) {
 static void hazards_on(Pod *p) {
     s32 k;
     f32 nx, nz, depth;
+    if (p->barWait > 0)
+        p->barWait--;
     for (k = 0; k < S.hazards; k++) {
         const G64PSHazard *h = &S.hazard[k];
         if (g64ps_in_jet(h, S.clock, p->body.x, p->body.y - G64PP_HOVER, p->body.z)) {
@@ -704,8 +713,20 @@ static void hazards_on(Pod *p) {
         }
         if (g64ps_bar_hit(h, S.clock, p->body.x, p->body.y - G64PP_HOVER, p->body.z, g64pp_radius(&p->body), &nx,
                           &nz, &depth)) {
-            g64pp_block(&p->body, nx, nz, depth);
-            S.knocks++;
+            /* On a road a pod goes through a barrier: it keeps most of its speed and its engines wear. Elsewhere
+               the barrier is a wall. */
+            if (!on_road()) {
+                g64pp_block(&p->body, nx, nz, depth);
+                S.knocks++;
+            } else if (p->barWait == 0) {
+                p->body.vx *= ROAD_BAR_KEEP, p->body.vz *= ROAD_BAR_KEEP;
+                g64pp_hurt(&p->body, ROAD_BAR_WEAR, 0.0f);
+                /* It counts as a hard hit: a towed ball falls. */
+                if (p->body.hit < G64PP_HARD_HIT + 1.0f)
+                    p->body.hit = G64PP_HARD_HIT + 1.0f;
+                p->barWait = ROAD_BAR_WAIT;
+                S.knocks++;
+            }
         }
     }
 }
@@ -715,14 +736,14 @@ static u32 open_racers(void) {
     return S.open ? S.open : g64pr_open_mask();
 }
 
-/* A racer's model on the heap: its cockpit's, its engine's and its pilot's vertices, made the first time a pod needs it. It is
-   made in the race's logic, the same on every machine. The heap is freed with the level (G64PodFree). */
-static void need_model(s32 r) {
-    const G64PodMesh *m = &g64PodMeshes[r * 3];
+/* A set of models on the heap (g64podmodels.h): its three meshes' vertices, made the first time a pod needs it. It
+   is made in the race's logic, the same on every machine. The heap is freed with the level (G64PodFree). */
+static void need_set(s32 set) {
+    const G64PodMesh *m = &g64PodMeshes[set * 3];
     const G64PodBatch *first, *last;
     Vtx *v;
     s32 k, n;
-    if (r < 0 || r >= G64PR_RACERS || modelVtx[r] != NULL)
+    if (set < 0 || set >= G64_POD_SETS || modelVtx[set] != NULL)
         return;
     first = &g64PodBatches[m[0].first];
     last = m[2].count > 0 ? &g64PodBatches[m[2].first + m[2].count - 1] : &g64PodBatches[m[1].first + m[1].count - 1];
@@ -738,7 +759,16 @@ static void need_model(s32 r) {
         v[k].v.cn[0] = (u8)q[3], v[k].v.cn[1] = (u8)q[4], v[k].v.cn[2] = (u8)q[5];
         v[k].v.cn[3] = 255;
     }
-    modelVtx[r] = v;
+    modelVtx[set] = v;
+}
+
+/* A racer's models: the full one, the one for the far view, and the effects' shapes. */
+static void need_model(s32 r) {
+    if (r < 0 || r >= G64PR_RACERS)
+        return;
+    need_set(r);
+    need_set(G64_POD_FAR + r);
+    need_set(G64_POD_EFFECTS);
 }
 
 /* A pod takes a racer: its stats, and its model. */
@@ -1158,9 +1188,14 @@ static G64PSProgress line_at(const Pod *p) {
 static void follow_line(Pod *p) {
     G64PSProgress at;
     s32 n = segments(), was = p->seg, gateSeg;
-    if (n <= 0 || p->finished)
+    if (n <= 0)
         return;
     at = line_at(p);
+    /* A finished pod drives on: its place on the line follows it, and nothing else counts. */
+    if (p->finished) {
+        p->seg = at.seg, p->along = at.along;
+        return;
+    }
     S.cutsTaken += at.seg - was > 8 && at.seg - was < n / 2;
     p->seg = at.seg;
     p->along = at.along;
@@ -1307,10 +1342,18 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
             continue;
         }
         par = g64pp_params(p->stats);
-        if (p->kind == 2 && (S.phase == G64_POD_RACE || S.phase == G64_POD_DONE) && S.line.count >= 2 && !p->finished)
+        if (p->kind == 2 && (S.phase == G64_POD_RACE || S.phase == G64_POD_DONE) && S.line.count >= 2)
             in = bot_input(p, &par);
         else if (p->kind == 2)
-            in = pod_input(p->finished ? 0 : 0, 0, 0);
+            in = pod_input(0, 0, 0);
+        else if (p->finished && (S.phase == G64_POD_RACE || S.phase == G64_POD_DONE) && S.line.count >= 2) {
+            /* A player's finished pod drives on by itself. Before this rule it coasted into the next wall. */
+            if (!p->autoOn) {
+                g64ps_bot_init(&p->bot, S.wantSkill, G64SessionSeed() ^ (u32)(p->player * 0x85EBCA6Bu));
+                p->autoOn = 1;
+            }
+            in = bot_input(p, &par);
+        }
         else if (S.phase == G64_POD_RACE && (S.cheats & G64_POD_CHEAT_AUTOPILOT) && S.line.count >= 2 && !p->finished) {
             /* The autopilot: the pod drives itself as a bot of the race's skill does. */
             if (!p->autoOn) {
@@ -1343,6 +1386,7 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
             s32 boosted = p->body.boosting, burned[2], e;
             f32 worn = p->body.wear[0] + p->body.wear[1];
             burned[0] = p->body.fire[0] != 0, burned[1] = p->body.fire[1] != 0;
+            p->brakeOn = in.brake != 0;
             g64pp_frame(&par, &p->body, &in, &w);
             if (p->body.wear[0] + p->body.wear[1] > worn)
                 p->hurt += p->body.wear[0] + p->body.wear[1] - worn;
@@ -1656,7 +1700,14 @@ static void draw_mode(void) {
 }
 
 static void prim(u32 rgb) {
-    gDPSetPrimColor(glistp++, 0, 0, (u8)(rgb >> 16), (u8)(rgb >> 8), (u8)rgb, 255);
+    gDPSetPrimColor(glistp++, 0, 0, (u8)(rgb >> 16), (u8)(rgb >> 8), (u8)rgb, primA);
+}
+
+/* 1 when the frame's graphics list has room for n more commands. The list holds 20000 for the whole frame
+   (CleanupAndSendDisplayList): a shape that would not fit is left out. */
+#define GFX_ROOM 18500
+static s32 gfx_room(s32 n) {
+    return (s32)(glistp - dynamicp->glist) + n <= GFX_ROOM;
 }
 
 /* A box of size (sx, sy, sz) at c, with its axes along right r, up u and forward f. */
@@ -1673,6 +1724,8 @@ static void box(const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], 
     }
     m.m[0][3] = m.m[1][3] = m.m[2][3] = 0.0f;
     m.m[3][3] = 1.0f;
+    if (!gfx_room(12))
+        return;
     mtx = NextObjectMtx();
     if (mtx == NULL)
         return;
@@ -1685,15 +1738,16 @@ static void box(const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], 
     gSPPopMatrix(glistp++, G_MTX_MODELVIEW);
 }
 
-/* A racer's cockpit (part 0), engine (part 1) or pilot (part 2) at c, with its axes along r, u and f, times the primitive color. */
-static void model(s32 racer, s32 part, const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], u32 rgb) {
-    const G64PodMesh *m = &g64PodMeshes[racer * 3 + part];
-    const Vtx *v = modelVtx[racer];
-    s32 base = g64PodBatches[g64PodMeshes[racer * 3].first].vert, k, t;
+/* A set's cockpit (part 0), engine (part 1) or pilot (part 2) at c, with its axes along r, u and f, times the
+   primitive color. A set is a racer's models, its far models or the effects' shapes. */
+static void model(s32 set, s32 part, const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], u32 rgb) {
+    const G64PodMesh *m = &g64PodMeshes[set * 3 + part];
+    const Vtx *v = modelVtx[set];
+    s32 base = g64PodBatches[g64PodMeshes[set * 3].first].vert, k, t;
     f32 sc = 1.0f / (f32)G64_POD_MODEL_SCALE;
     Matrix mm;
     Mtx *mtx;
-    if (v == NULL)
+    if (v == NULL || !gfx_room(m->count * 18 + 6))
         return;
     for (k = 0; k < 3; k++) {
         mm.m[0][k] = r[k] * sc;
@@ -1744,61 +1798,65 @@ static void beam(const f32 a[3], const f32 b[3], f32 w, u32 rgb) {
     box(c, r, u, f, w, w, len, rgb);
 }
 
-/* An engine's color: darker with wear, orange while it burns. */
-static u32 wear_color(u32 rgb, f32 wear, s32 fire) {
+/* An engine's color: darker with wear, red with heat, orange while it burns. */
+static u32 wear_color(u32 rgb, f32 wear, f32 heat, s32 fire) {
     s32 r = (s32)(rgb >> 16) & 255, g = (s32)(rgb >> 8) & 255, b = (s32)rgb & 255;
-    s32 keep = 256 - (s32)(wear * 1.2f);
+    s32 keep = 256 - (s32)(wear * 1.2f), hot = (s32)((heat - 50.0f) * 4.0f);
     if (fire)
         return (fire & 4) ? 0xFF6010 : 0xFFC020;
     r = r * keep >> 8, g = g * keep >> 8, b = b * keep >> 8;
+    if (hot > 0) {
+        hot = hot > 200 ? 200 : hot;
+        g = g * (256 - hot * 2 / 3) >> 8, b = b * (256 - hot) >> 8;
+    }
     return (u32)(r << 16 | g << 8 | b);
 }
 
-/* An engine's flame behind it: blue-white while it boosts, a short glow at full throttle, orange while it burns. Its
-   length flickers with the race's frame. */
-static void engine_flame(const Pod *p, s32 e, const f32 r[3], const f32 u[3], const f32 f[3]) {
-    const G64PPBody *b = &p->body;
-    f32 c[3], len, w;
-    u32 rgb;
-    s32 k, flick = (S.frame + e * 3 + p->color) % 4;
-    if (b->fire[e]) {
-        rgb = flick & 1 ? 0xFF7010 : 0xFFC030;
-        len = 14.0f + flick * 4.0f;
-        w = 10.0f + flick;
-    } else if (b->boosting) {
-        rgb = flick & 1 ? 0xFFFFFF : 0x80D0FF;
-        len = 22.0f + flick * 5.0f;
-        w = 7.0f;
-    } else if (b->throttleWas) {
-        rgb = 0x60A0FF;
-        len = 6.0f + flick * 2.0f;
-        w = 5.0f;
-    } else {
-        return;
-    }
+/* One of the effects' shapes (g64podmodels.h: 0 a flame that points along -f, 1 a puff, 2 a flat shadow) at c, sx
+   wide, sy high and sz long, in a color and an alpha. */
+static void shape(s32 part, const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], f32 sx, f32 sy, f32 sz,
+                  u32 rgb, s32 alpha) {
+    f32 r2[3], u2[3], f2[3];
+    s32 k;
     for (k = 0; k < 3; k++)
-        c[k] = p->eng[e][k] - f[k] * (17.0f + len * 0.5f);
-    if (b->fire[e])
-        c[1] += 6.0f;
-    box(c, r, u, f, w, w, len, rgb);
+        r2[k] = r[k] * sx / 100.0f, u2[k] = u[k] * sy / 100.0f, f2[k] = f[k] * sz / 100.0f;
+    primA = (u8)(alpha < 0 ? 0 : alpha > 255 ? 255 : alpha);
+    model(G64_POD_EFFECTS, part, c, r2, u2, f2, rgb);
+    primA = 255;
 }
 
-/* A wrecked pod: a fireball that grows and fades for a short time, then the dark cockpit until it comes back. */
+/* A puff: a shape with no facing of its own. */
+static void puff(f32 x, f32 y, f32 z, f32 size, u32 rgb, s32 alpha) {
+    static const f32 r[3] = {1.0f, 0.0f, 0.0f}, u[3] = {0.0f, 1.0f, 0.0f}, f[3] = {0.0f, 0.0f, 1.0f};
+    f32 c[3];
+    c[0] = x, c[1] = y, c[2] = z;
+    shape(1, c, r, u, f, size, size, size, rgb, alpha);
+}
+
+/* A number from 0 to n - 1 that changes with the race's frame and differs from seed to seed: the effects' flicker.
+   It reads the race's state and changes nothing. */
+static s32 flicker(s32 seed, s32 n) {
+    u32 h = (u32)(S.frame * 2654435761u) ^ (u32)(seed * 40503u);
+    h ^= h >> 13, h *= 0x5BD1E995u, h ^= h >> 15;
+    return (s32)(h % (u32)n);
+}
+
+/* A wrecked pod: its parts fly out and fall, then the dark cockpit lies there until the pod comes back. */
 static void draw_wreck(const Pod *p) {
-    static const s8 parts[6][3] = {{0, 2, 0}, {3, 1, 2}, {-3, 1, 2}, {2, 3, -3}, {-2, 2, -3}, {0, 4, 1}};
+    static const s8 parts[6][3] = {{0, 5, 0}, {3, 3, 2}, {-3, 4, 2}, {2, 6, -3}, {-2, 3, -3}, {1, 7, 1}};
     const G64PPBody *b = &p->body;
     f32 c[3], r[3], u[3], f[3];
     s32 t = WRECK_FRAMES - p->respawn, k;
     r[0] = 1.0f, r[1] = 0.0f, r[2] = 0.0f;
     u[0] = 0.0f, u[1] = 1.0f, u[2] = 0.0f;
     f[0] = 0.0f, f[1] = 0.0f, f[2] = 1.0f;
-    if (t < BOOM_FRAMES) {
-        f32 grow = 10.0f + (f32)t * 5.0f;
+    if (t < BOOM_FRAMES * 2) {
         for (k = 0; k < 6; k++) {
-            c[0] = b->x + parts[k][0] * (f32)t * 2.0f;
-            c[1] = b->y + parts[k][1] * (f32)t * 2.0f;
-            c[2] = b->z + parts[k][2] * (f32)t * 2.0f;
-            box(c, r, u, f, grow, grow, grow, (k + t) & 1 ? 0xFF8020 : t < BOOM_FRAMES / 2 ? 0xFFF060 : 0x803020);
+            f32 fall = parts[k][1] * (f32)t * 1.6f - 0.22f * (f32)(t * t);
+            c[0] = b->x + parts[k][0] * (f32)t * 2.4f;
+            c[1] = b->y + (fall > -8.0f ? fall : -8.0f);
+            c[2] = b->z + parts[k][2] * (f32)t * 2.4f;
+            box(c, r, u, f, 5.0f + (f32)(k & 1) * 3.0f, 4.0f, 7.0f, k & 1 ? g64prRacers[p->racer].color : 0x383430);
         }
     }
     r[0] = b->fz, r[2] = -b->fx;
@@ -1810,10 +1868,56 @@ static void draw_wreck(const Pod *p) {
 /* The color the pod's parts are drawn in: white, or a ghost's. */
 static u32 podTint = 0xFFFFFF;
 
+/* The pods drawn with all their parts in this view, and which they were. A view shows its own pod and the nearest
+   few others in full; the rest, and every pod in a draw that no one sees, get the far models. */
+#define FULL_NEAR 700.0f
+#define FULL_MOST 5
+static s32 podsFull;
+static u8 podFull[PODS];
+
+static s32 pod_full(const Pod *p) {
+    const Pod *me;
+    f32 dx, dz;
+    if (!g64ViewDraw || podTint != 0xFFFFFF)
+        return 0;
+    me = pod_of(hudPlayer);
+    if (me == NULL)
+        return 0;
+    if (me == p)
+        return 1;
+    dx = p->body.x - me->body.x, dz = p->body.z - me->body.z;
+    if (dx * dx + dz * dz > FULL_NEAR * FULL_NEAR || podsFull >= FULL_MOST)
+        return 0;
+    podsFull++;
+    return 1;
+}
+
+/* The pod's axes: the facing with the nose's tilt, the side, and up with the roll. The roll's turn is a quarter
+   circle at 1; its sine and cosine come from a short series. */
+static void pod_axes(const G64PPBody *b, f32 r[3], f32 u[3], f32 f[3]) {
+    f32 a = b->roll * 1.5707963f, a2 = a * a, sr, cr;
+    sr = a * (1.0f - a2 / 6.0f * (1.0f - a2 / 20.0f * (1.0f - a2 / 42.0f)));
+    cr = 1.0f - a2 / 2.0f * (1.0f - a2 / 12.0f * (1.0f - a2 / 30.0f));
+    f[0] = b->fx, f[1] = -b->pitch * 0.15f, f[2] = b->fz;
+    r[0] = b->fz * cr, r[1] = sr, r[2] = -b->fx * cr;
+    u[0] = -b->fz * sr, u[1] = cr, u[2] = b->fx * sr;
+}
+
+/* How far a hovering part rides up or down now: a slow wave of its own for each part. */
+static f32 hover_bob(const Pod *p, s32 part) {
+    s32 t = (S.frame + p->color * 5 + part * 7) % 24;
+    return (f32)(t < 12 ? t : 24 - t) * 0.12f - 0.72f;
+}
+
+/* An engine's place as it is drawn: its place in the race, with its hover. */
+static void engine_at(const Pod *p, s32 e, f32 at[3]) {
+    at[0] = p->eng[e][0], at[1] = p->eng[e][1] + (podTint == 0xFFFFFF ? hover_bob(p, e + 1) : 0.0f), at[2] = p->eng[e][2];
+}
+
 static void draw_pod(const Pod *p) {
     const G64PPBody *b = &p->body;
-    f32 f[3], r[3], u[3], c[3], roll = b->roll, pitch = b->pitch * 0.15f, cr, sr;
-    s32 e, k;
+    f32 f[3], r[3], u[3], c[3], eng[2][3], from[3], top = g64pp_params(p->stats).top, share;
+    s32 e, k, full, set;
     u32 cable = g64prRacers[p->racer].color;
     if (p->respawn > 0 && !p->wrecked && (p->respawn & 2))
         return;
@@ -1821,19 +1925,14 @@ static void draw_pod(const Pod *p) {
         draw_wreck(p);
         return;
     }
-    /* The facing with the nose's tilt, the side, and up with the roll. The roll's turn is a quarter circle at 1;
-       its sine and cosine come from a short series. */
-    f[0] = b->fx, f[1] = -pitch, f[2] = b->fz;
-    {
-        f32 a = roll * 1.5707963f, a2 = a * a;
-        sr = a * (1.0f - a2 / 6.0f * (1.0f - a2 / 20.0f * (1.0f - a2 / 42.0f)));
-        cr = 1.0f - a2 / 2.0f * (1.0f - a2 / 12.0f * (1.0f - a2 / 30.0f));
-    }
-    r[0] = b->fz * cr, r[1] = sr, r[2] = -b->fx * cr;
-    u[0] = -b->fz * sr, u[1] = cr, u[2] = b->fx * sr;
-    c[0] = b->x, c[1] = b->y, c[2] = b->z;
-    /* The cockpit, then the engines in the color of their wear and their cables. */
-    model(p->racer, 0, c, r, u, f, podTint);
+    full = pod_full(p);
+    if (podTint == 0xFFFFFF && p >= S.pod && p < S.pod + PODS)
+        podFull[p - S.pod] = (u8)full;
+    set = full ? p->racer : G64_POD_FAR + p->racer;
+    share = top > 0.0f ? g64pp_clamp(g64pp_flat_speed(b) / top, 0.0f, 1.0f) : 0.0f;
+    pod_axes(b, r, u, f);
+    c[0] = b->x, c[1] = b->y + (podTint == 0xFFFFFF ? hover_bob(p, 0) : 0.0f), c[2] = b->z;
+    model(set, 0, c, r, u, f, podTint);
     /* A pilot drawn from scratch sits on the seat, with the cockpit's roll. */
     if (g64PodMeshes[p->racer * 3 + 2].count > 0) {
         f32 seat[3], big = (S.cheats & G64_POD_CHEAT_HEADS) && podTint == 0xFFFFFF ? 2.0f : 1.0f, r2[3], u2[3], f2[3];
@@ -1841,23 +1940,190 @@ static void draw_pod(const Pod *p) {
             seat[k] = c[k] + u[k] * PILOT_SEAT;
             r2[k] = r[k] * big, u2[k] = u[k] * big, f2[k] = f[k] * big;
         }
-        model(p->racer, 2, seat, r2, u2, f2, podTint);
+        model(set, 2, seat, r2, u2, f2, podTint);
     }
+    for (k = 0; k < 3; k++)
+        from[k] = c[k] + f[k] * 12.0f;
     for (e = 0; e < 2; e++) {
-        f32 from[3];
-        from[0] = b->x + f[0] * 12.0f, from[1] = b->y, from[2] = b->z + f[2] * 12.0f;
-        model(p->racer, 1, p->eng[e], r, u, f, wear_color(podTint, b->wear[e], b->fire[e]));
-        beam(from, p->eng[e], 1.5f, cable);
-        engine_flame(p, e, r, u, f);
+        f32 to[3], mid[3], side = e ? -1.0f : 1.0f;
+        engine_at(p, e, eng[e]);
+        model(set, 1, eng[e], r, u, f, wear_color(podTint, b->wear[e], b->heat[e], b->fire[e]));
+        /* The cable from the cockpit's hitch to the engine's back: it hangs at rest and pulls straight at speed. */
+        for (k = 0; k < 3; k++) {
+            to[k] = eng[e][k] - f[k] * 12.0f - r[k] * side * 2.0f;
+            mid[k] = (from[k] + r[k] * side * 4.5f + to[k]) * 0.5f;
+        }
+        mid[1] -= 5.0f * (1.0f - share);
+        if (full) {
+            f32 hitch[3];
+            for (k = 0; k < 3; k++)
+                hitch[k] = from[k] + r[k] * side * 4.5f;
+            beam(hitch, mid, 1.1f, cable);
+            beam(mid, to, 1.1f, cable);
+        } else {
+            beam(from, to, 1.5f, cable);
+        }
+        /* The air brake: a flap that stands out from each engine while the pilot brakes. */
+        if (full && p->brakeOn) {
+            f32 flap[3];
+            for (k = 0; k < 3; k++)
+                flap[k] = eng[e][k] + r[k] * side * 9.0f - f[k] * 6.0f;
+            box(flap, r, u, f, 7.0f, 6.0f, 1.2f, cable);
+        }
     }
-    /* A short beam between the engines' noses. */
+    /* The binder: the bright line that holds the engines together. Its glow comes in the glow pass. */
     {
         f32 a[3], z[3];
         for (k = 0; k < 3; k++) {
-            a[k] = p->eng[0][k] + f[k] * 14.0f;
-            z[k] = p->eng[1][k] + f[k] * 14.0f;
+            a[k] = eng[0][k] + f[k] * 6.0f - r[k] * 5.0f;
+            z[k] = eng[1][k] + f[k] * 6.0f + r[k] * 5.0f;
         }
-        beam(a, z, 1.0f, cable);
+        beam(a, z, full ? 0.45f : 1.0f, full ? 0xFFFFFF : cable);
+    }
+}
+
+/* A pod's lights and smoke, drawn after every pod's solid parts, see-through: its shadow, the engines' flames,
+   the binder's glow and sparks, heat, smoke from worn engines, the sparks of a repair, and dust or spray behind
+   it. They are drawn in a view only. */
+static void draw_pod_glow(const Pod *p, s32 full) {
+    const G64PPBody *b = &p->body;
+    f32 f[3], r[3], u[3], eng[2][3], top = g64pp_params(p->stats).top, share, flat[3], side[3], up[3];
+    u32 color = g64prRacers[p->racer].color;
+    s32 e, k;
+    up[0] = 0.0f, up[1] = 1.0f, up[2] = 0.0f;
+    flat[0] = b->fx, flat[1] = 0.0f, flat[2] = b->fz;
+    side[0] = b->fz, side[1] = 0.0f, side[2] = -b->fx;
+    if (p->wrecked) {
+        s32 t = WRECK_FRAMES - p->respawn;
+        /* The fireball, then a column of smoke. */
+        if (t < BOOM_FRAMES)
+            for (k = 0; k < 4; k++)
+                puff(b->x + (f32)((k & 1) * 16 - 8) * (f32)t * 0.2f, b->y + 4.0f + (f32)(k * t) * 0.9f,
+                     b->z + (f32)((k >> 1) * 16 - 8) * (f32)t * 0.2f, 22.0f + (f32)t * (7.0f - (f32)k),
+                     k & 1 ? 0xFF8020 : t < BOOM_FRAMES / 2 ? 0xFFF4A0 : 0xD04010, 235 - t * 13);
+        for (k = 0; k < 3; k++) {
+            s32 age = (t + k * 7) % 21;
+            puff(b->x + (f32)(flicker(k + p->color, 5) - 2), b->y + 6.0f + (f32)age * 4.0f, b->z, 12.0f + (f32)age * 1.6f,
+                 0x302C28, (170 - age * 8) * (p->respawn > 10 ? 10 : p->respawn) / 10);
+        }
+        return;
+    }
+    if (p->respawn > 0)
+        return;
+    share = top > 0.0f ? g64pp_clamp(g64pp_flat_speed(b) / top, 0.0f, 1.3f) : 0.0f;
+    pod_axes(b, r, u, f);
+    for (e = 0; e < 2; e++)
+        engine_at(p, e, eng[e]);
+    /* The shadow on the ground under the pod: fainter the higher the pod flies. */
+    if (b->floorY > G64PP_NO_GROUND) {
+        f32 c[3], high = b->y - G64PP_HOVER - b->floorY;
+        s32 dark = 120 - (s32)(high * 0.8f);
+        if (dark > 10) {
+            if (full) {
+                c[0] = b->x, c[1] = b->floorY + 1.5f, c[2] = b->z;
+                shape(2, c, side, up, flat, 30.0f, 100.0f, 40.0f, 0x000000, dark);
+                for (e = 0; e < 2; e++) {
+                    c[0] = eng[e][0], c[1] = b->floorY + 1.5f + (p->eng[e][1] - b->y), c[2] = eng[e][2];
+                    shape(2, c, side, up, flat, 18.0f, 100.0f, 44.0f, 0x000000, dark);
+                }
+            } else {
+                c[0] = (b->x + eng[0][0] + eng[1][0]) / 3.0f, c[1] = b->floorY + 1.5f;
+                c[2] = (b->z + eng[0][2] + eng[1][2]) / 3.0f;
+                shape(2, c, side, up, flat, 44.0f, 100.0f, 104.0f, 0x000000, dark / 2);
+            }
+        }
+    }
+    for (e = 0; e < 2; e++) {
+        f32 c[3], len, wide;
+        s32 flick = flicker(e * 3 + p->color, 4);
+        u32 outer;
+        for (k = 0; k < 3; k++)
+            c[k] = eng[e][k] - f[k] * 17.0f;
+        /* The flame: long and blue-white in a boost, shorter with the speed on the throttle, a glow without it. */
+        if (b->boosting) {
+            len = 40.0f + (f32)flick * 6.0f, wide = 14.0f, outer = 0x60B8FF;
+        } else if (b->throttleWas || share > 0.3f) {
+            len = 12.0f + share * 12.0f + (f32)flick * 2.0f, wide = 10.0f, outer = 0x4890FF;
+        } else {
+            len = 6.0f + (f32)flick, wide = 5.0f, outer = 0xFF9030;
+        }
+        if (b->fire[e])
+            outer = 0xFF7010;
+        shape(0, c, r, u, f, wide, wide, len, outer, b->boosting ? 170 : 120);
+        if (full || b->boosting)
+            shape(0, c, r, u, f, wide * 0.5f, wide * 0.5f, len * 0.62f, outer != 0xFF9030 ? 0xFFFFFF : 0xFFE0A0, 230);
+        if (full && b->boosting)
+            puff(c[0] - f[0] * len * 0.45f, c[1] - f[1] * len * 0.45f, c[2] - f[2] * len * 0.45f, 6.0f + (f32)flick, 0xFFFFFF, 200);
+        /* A burning engine: flames stand on it. */
+        if (b->fire[e]) {
+            f32 down[3];
+            for (k = 0; k < 3; k++)
+                down[k] = -u[k], c[k] = eng[e][k] + u[k] * 4.0f + f[k] * (f32)(flick * 3 - 4);
+            shape(0, c, r, f, down, 11.0f, 11.0f, 20.0f + (f32)flick * 5.0f, 0xFF7010, 200);
+            shape(0, c, r, f, down, 6.0f, 6.0f, 13.0f + (f32)flick * 3.0f, 0xFFE060, 230);
+        }
+        /* A hot engine glows. */
+        if (b->heat[e] > G64PP_HEAT_WARN && !b->fire[e])
+            puff(eng[e][0], eng[e][1], eng[e][2], 24.0f + (f32)flick * 2.0f, 0xFF3008,
+                 (s32)((b->heat[e] - G64PP_HEAT_WARN) * 6.0f) + 30);
+        /* A worn engine smokes: gray from 45 wear, black and thicker from 75. */
+        if (b->wear[e] > 45.0f || b->fire[e]) {
+            s32 n = (b->wear[e] > 75.0f || b->fire[e]) ? 3 : full ? 2 : 1;
+            for (k = 0; k < n; k++) {
+                s32 age = (S.frame + e * 4 + k * 5 + p->color) % 14;
+                f32 t = (f32)age / 14.0f;
+                puff(eng[e][0] - f[0] * (16.0f + 46.0f * t), eng[e][1] + 5.0f + 20.0f * t,
+                     eng[e][2] - f[2] * (16.0f + 46.0f * t), 7.0f + 18.0f * t,
+                     b->wear[e] > 75.0f || b->fire[e] ? 0x181818 : 0x808080, (s32)(170.0f * (1.0f - t)));
+            }
+        }
+    }
+    /* The binder's glow, and a spark that jumps along it. */
+    {
+        f32 a[3], z[3], m[3], w = 3.0f + (f32)flicker(p->color + 11, 3);
+        s32 at = flicker(p->color + 5, 9);
+        for (k = 0; k < 3; k++) {
+            a[k] = eng[0][k] + f[k] * 6.0f - r[k] * 5.0f;
+            z[k] = eng[1][k] + f[k] * 6.0f + r[k] * 5.0f;
+            m[k] = a[k] + (z[k] - a[k]) * (f32)(at + 1) / 10.0f;
+        }
+        primA = 110;
+        beam(a, z, w, color);
+        primA = 255;
+        if (full)
+            puff(m[0], m[1] + (f32)(flicker(p->color + 2, 3) - 1), m[2], 3.0f, 0xFFFFFF, 230);
+    }
+    /* A repair: sparks at the engines. */
+    if (b->repairTime > 0)
+        for (k = 0; k < (full ? 4 : 2); k++) {
+            const f32 *at = eng[k & 1];
+            puff(at[0] + (f32)(flicker(k * 7 + 1, 13) - 6), at[1] + (f32)(flicker(k * 7 + 2, 11) - 3),
+                 at[2] + (f32)(flicker(k * 7 + 3, 21) - 10), 2.5f + (f32)flicker(k, 3), k & 2 ? 0xFFFFFF : 0xFFE060, 255);
+        }
+    /* Dust behind a fast pod on the ground, or spray over water. */
+    if (b->air == 0 && b->floorY > G64PP_NO_GROUND && share > 0.45f)
+        for (k = 0; k < (full ? 4 : 2); k++) {
+            s32 age = (S.frame + k * 3 + p->color) % 10;
+            f32 t = (f32)age / 10.0f, out = (k & 1 ? -1.0f : 1.0f) * (8.0f + 6.0f * t);
+            f32 c[3], size = 6.0f + 14.0f * t;
+            c[0] = b->x - b->fx * (6.0f + 34.0f * t) + b->fz * out, c[1] = b->floorY + 1.5f + 2.0f * t;
+            c[2] = b->z - b->fz * (6.0f + 34.0f * t) - b->fx * out;
+            shape(1, c, side, up, flat, size, size * (b->water ? 0.9f : 0.35f), size, b->water ? 0xE8F4FF : 0xC8B498,
+                  (s32)((b->water ? 110.0f : 60.0f) * (1.0f - t) * (share > 1.0f ? 1.0f : share)));
+        }
+}
+
+/* The glow pass's mode: see-through shapes in the primitive color, in front of nothing nearer, with no fog. */
+static void glow_mode(void) {
+    gDPPipeSync(glistp++);
+    gSPClearGeometryMode(glistp++, G_LIGHTING | G_TEXTURE_GEN | G_CULL_BOTH | G_FOG);
+    gSPSetGeometryMode(glistp++, G_SHADE | G_SHADING_SMOOTH | G_ZBUFFER);
+    if (fog.on) {
+        gDPSetRenderMode(glistp++, G_RM_PASS, G_RM_ZB_XLU_SURF2);
+        gDPSetCombineLERP(glistp++, 0, 0, 0, PRIMITIVE, 0, 0, 0, PRIMITIVE, 0, 0, 0, COMBINED, 0, 0, 0, COMBINED);
+    } else {
+        gDPSetRenderMode(glistp++, G_RM_ZB_XLU_SURF, G_RM_ZB_XLU_SURF2);
+        gDPSetCombineLERP(glistp++, 0, 0, 0, PRIMITIVE, 0, 0, 0, PRIMITIVE, 0, 0, 0, PRIMITIVE, 0, 0, 0, PRIMITIVE);
     }
 }
 
@@ -2198,7 +2464,6 @@ static void draw_ball(const Pod *p) {
     }
 }
 
-static s32 hudPlayer = -1;
 
 /* The line view cheat: the racing line's next segments ahead of the view's pod, as beams a little above the ground. */
 static void draw_line_ahead(const Pod *p) {
@@ -2248,7 +2513,7 @@ void G64PodDraw(void) {
             draw_hazard(&S.hazard[k]);
     /* A time trial's ghost: drawn in a view draw only, from the pose this machine gave (G64PodGhostView). Its racer's
        model must be on the heap already: a view draw's writes to the game's memory are thrown away. */
-    if (g64ViewDraw && ghostOn && S.level == gameInfo.level && modelVtx[ghostRacer] != NULL) {
+    if (g64ViewDraw && ghostOn && S.level == gameInfo.level && modelVtx[G64_POD_FAR + ghostRacer] != NULL) {
         static Pod ghost;
         memset(&ghost, 0, sizeof ghost);
         ghost.kind = 1;
@@ -2273,12 +2538,21 @@ void G64PodDraw(void) {
         for (k = 0; k < S.garibs; k++)
             if (S.garibBack[k] == 0)
                 draw_garib(S.garib[k]);
+    podsFull = 0;
     for (k = 0; k < S.count; k++)
         if (S.pod[k].kind && !S.pod[k].out) {
             draw_pod(&S.pod[k]);
             if (S.mode == G64_POD_BALL_RUN && !S.pod[k].wrecked && !S.pod[k].respawn)
                 draw_ball(&S.pod[k]);
         }
+    /* The pods' lights and smoke: in a view only, after every solid part. */
+    if (g64ViewDraw && modelVtx[G64_POD_EFFECTS] != NULL) {
+        glow_mode();
+        for (k = 0; k < S.count; k++)
+            if (S.pod[k].kind && !S.pod[k].out)
+                draw_pod_glow(&S.pod[k], podFull[k]);
+        draw_mode();
+    }
     gDPPipeSync(glistp++);
 }
 
@@ -2287,7 +2561,7 @@ void G64PodFree(void) {
     /* The heap is freed with the level. */
     shapeVtx = NULL;
     roadVtx = NULL;
-    for (k = 0; k < G64PR_RACERS; k++)
+    for (k = 0; k < G64_POD_SETS; k++)
         modelVtx[k] = NULL;
     for (k = 0; k < PODS; k++)
         pilotActor[k] = NULL, pilotModel[k] = NULL;
@@ -2978,6 +3252,21 @@ s32 G64PodTestLine(s32 player, s32 k, f32 at[3], s32 *seg) {
 s32 G64PodTestCount(s32 which) {
     if (which == 30)
         return roadVtx != NULL && on_road() ? ROAD_ACROSS * (S.line.count + 1) : 0;
+    /* 40 to 55: what holds pod which - 40: 1 repairing, 2 a fire, 4 in the air, 8 waiting to come back, 16 boosting. */
+    if (which >= 40 && which < 40 + PODS && which - 40 < S.count) {
+        const Pod *p = &S.pod[which - 40];
+        return (p->body.repairTime > 0) | ((p->body.fire[0] || p->body.fire[1]) << 1) | ((p->body.air > 0) << 2) |
+               ((p->respawn > 0) << 3) | ((p->body.boosting != 0) << 4);
+    }
+    /* 60 to 75: pod which - 60's worse engine wear, and 80 to 95 its worse heat, in hundredths. */
+    if (which >= 60 && which < 60 + PODS && which - 60 < S.count) {
+        const Pod *p = &S.pod[which - 60];
+        return (s32)((p->body.wear[0] > p->body.wear[1] ? p->body.wear[0] : p->body.wear[1]) * 100.0f);
+    }
+    if (which >= 80 && which < 80 + PODS && which - 80 < S.count) {
+        const Pod *p = &S.pod[which - 80];
+        return (s32)((p->body.heat[0] > p->body.heat[1] ? p->body.heat[0] : p->body.heat[1]) * 100.0f);
+    }
     if (which == 0)
         return S.raced;
     if (which == 1)

@@ -90,10 +90,15 @@ static void test_bots(void) {
 }
 
 static void test_models(void) {
-    int m, k, t, batchesOk = 1, sizeOk = 1, used = 1, drawn = 0;
-    for (m = 0; m < G64_POD_MODELS * 3; m++) {
+    int m, k, t, batchesOk = 1, sizeOk = 1, used = 1, drawn = 0, effects = 0;
+    /* Each racer's set, then each racer's set for the far view. The effects' shapes between them have their own check. */
+    for (m = 0; m < G64_POD_SETS * 3; m++) {
         const G64PodMesh *mesh = &g64PodMeshes[m];
         int lo[3] = {99999, 99999, 99999}, hi[3] = {-99999, -99999, -99999};
+        if (m / 3 == G64_POD_EFFECTS) {
+            effects += mesh->count > 0;
+            continue;
+        }
         /* A pilot from the game has no mesh. */
         if (m % 3 == 2) {
             if (mesh->count < 1)
@@ -117,15 +122,15 @@ static void test_models(void) {
                 }
             }
         }
-        /* A cockpit fits in 30 by 26 by 40 units round the pod's place, an engine in 22 by 34 by 44, a pilot in 14 by
+        /* A cockpit fits in 36 by 30 by 44 units round the pod's place, an engine in 22 by 34 by 44, a pilot in 14 by
            16 by 12. */
         if (m % 3 == 2) {
             if (hi[0] - lo[0] > 14 * G64_POD_MODEL_SCALE || hi[1] - lo[1] > 16 * G64_POD_MODEL_SCALE ||
                 hi[2] - lo[2] > 12 * G64_POD_MODEL_SCALE || lo[1] < -G64_POD_MODEL_SCALE)
                 sizeOk = 0;
         } else if (m % 3 == 0) {
-            if (hi[0] - lo[0] > 30 * G64_POD_MODEL_SCALE || hi[1] - lo[1] > 26 * G64_POD_MODEL_SCALE ||
-                hi[2] - lo[2] > 40 * G64_POD_MODEL_SCALE)
+            if (hi[0] - lo[0] > 36 * G64_POD_MODEL_SCALE || hi[1] - lo[1] > 30 * G64_POD_MODEL_SCALE ||
+                hi[2] - lo[2] > 44 * G64_POD_MODEL_SCALE)
                 sizeOk = 0;
         } else if (hi[0] - lo[0] > 22 * G64_POD_MODEL_SCALE || hi[1] - lo[1] > 34 * G64_POD_MODEL_SCALE ||
                    hi[2] - lo[2] > 44 * G64_POD_MODEL_SCALE) {
@@ -138,9 +143,11 @@ static void test_models(void) {
         }
     }
     check(G64_POD_MODELS == G64PR_RACERS, "a model for each racer");
+    check(G64_POD_SETS == 2 * G64PR_RACERS + 1 && G64_POD_FAR == G64_POD_EFFECTS + 1 && effects == 3,
+          "a far model for each racer, and the three shapes of the effects");
     check(batchesOk, "each batch has 3 to 32 vertices and its triangles' corners are in it");
     check(used, "every cockpit, engine and pilot fits its size, and every cockpit and engine has a batch");
-    check(drawn == 10, "the 10 racers of Glod's own have a pilot drawn from scratch");
+    check(drawn == 20, "the 10 racers of Glod's own have a pilot drawn from scratch, in both sets");
 }
 
 int main(void) {

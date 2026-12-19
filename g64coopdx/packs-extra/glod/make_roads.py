@@ -3,7 +3,7 @@
 
 A road is a track that Glod builds itself (docs/podrace/redesign.md). This file holds each road as a few control
 points: x, y, z and the half width. A smooth closed curve (Catmull-Rom) goes through them. The curve is cut into
-points the same way apart and stored as text, as make_tracks.py stores a line. The roads are the pack's own data.
+points the same way apart and stored as text: 10 characters a point. The roads are the pack's own data.
 
 Usage: make_roads.py [--check]   (--check prints each road's numbers and writes nothing)
        make_roads.py --places LEVEL          (prints places along the road, for the heights tool)
@@ -19,7 +19,20 @@ import math
 import os
 import sys
 
-from make_tracks import one, three
+ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+
+def three(v):
+    """A coordinate as 3 characters: 2 units a step."""
+    q = int(round(v / 2.0)) + 131072
+    if not 0 <= q < 262144:
+        raise ValueError("a number out of range: %r" % v)
+    return ALPHABET[q >> 12] + ALPHABET[(q >> 6) & 63] + ALPHABET[q & 63]
+
+
+def one(w):
+    """A half width as 1 character: 8 units a step."""
+    return ALPHABET[max(1, min(63, int(round(w / 8.0))))]
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 POINTS = 250  # a line holds at most 256
