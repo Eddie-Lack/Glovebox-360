@@ -1697,10 +1697,10 @@ static int group_step(int m, int step) {
     return m;
 }
 
-/* An option's value as its bar shows it: the number and the script's unit. */
+/* An option's value as its bar shows it: the value's name, or the number and the script's unit. */
 static const char *option_text(const pack_entry *e, int k) {
     static char t[32];
-    snprintf(t, sizeof t, "%d%s%s", e->optValue[k], e->opts[k].unit[0] ? " " : "", e->opts[k].unit);
+    g64_pack_option_text(&e->opts[k], e->optValue[k], t, sizeof t);
     return t;
 }
 

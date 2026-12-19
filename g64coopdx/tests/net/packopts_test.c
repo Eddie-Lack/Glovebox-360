@@ -61,7 +61,7 @@ static void check_script(const char *path) {
         for (k = 0; k < G64_PACK_OPTIONS; k++)
             if (one[k].set && (strcmp(one[k].label, o[k].label) != 0 || one[k].def != o[k].def ||
                                one[k].min != o[k].min || one[k].max != o[k].max || one[k].step != o[k].step ||
-                               strcmp(one[k].unit, o[k].unit) != 0)) {
+                               strcmp(one[k].unit, o[k].unit) != 0 || strcmp(one[k].names, o[k].names) != 0)) {
                 printf("FAIL %s: option %d is declared in two ways\n", path, k);
                 failed++;
             }
@@ -94,8 +94,33 @@ int main(int argc, char **argv) {
     expect("a long unit", "game.option(0, 'A', 1, 0, 5, 1, 'SECONDSS')", 0, -1, "", 0, 0, 0, 0, "");
     expect("cut short", "game.option(0, 'A', 1, 0", 0, -1, "", 0, 0, 0, 0, "");
     expect("no close", "game.option(0, 'A', 1, 0, 5 x", 0, -1, "", 0, 0, 0, 0, "");
+    expect("names", "game.option(6, \"CATCH-UP\", 0, 0, 3, 1, \"OFF|LOW|MEDIUM|HIGH\")", 1, 6, "CATCH-UP", 0, 0, 3, 1,
+           "");
+    expect("names on steps", "game.option(1, 'A', 2, 0, 4, 2, 'X|Y|Z')", 1, 1, "A", 2, 0, 4, 2, "");
+    expect("a name too few", "game.option(6, 'A', 0, 0, 3, 1, 'OFF|LOW|HIGH')", 0, -1, "", 0, 0, 0, 0, "");
+    expect("a name too many", "game.option(6, 'A', 0, 0, 1, 1, 'OFF|ON|MORE')", 0, -1, "", 0, 0, 0, 0, "");
+    expect("an empty name", "game.option(6, 'A', 0, 0, 1, 1, 'OFF|')", 0, -1, "", 0, 0, 0, 0, "");
+    expect("a long name", "game.option(6, 'A', 0, 0, 1, 1, 'OFF|ABCDEFGHIJKLMNOP')", 0, -1, "", 0, 0, 0, 0, "");
+    expect("names off the steps", "game.option(6, 'A', 0, 0, 3, 2, 'X|Y')", 0, -1, "", 0, 0, 0, 0, "");
+    expect("too many values to name", "game.option(6, 'A', 0, 0, 16, 1, 'A|B|C|D|E|F|G|H|I|J|K|L|M|N|O|P|Q')", 0, -1,
+           "", 0, 0, 0, 0, "");
     {
-        g64_pack_option o = {1, "A", "", 0, 5, 120, 5};
+        g64_pack_option o[G64_PACK_OPTIONS];
+        char t[32], u[32], v[32], w[32];
+        const char *s = "game.option(6, 'CATCH-UP', 0, 0, 3, 1, 'OFF|LOW|MEDIUM|HIGH') game.option(0, 'T', 30, 5, "
+                        "120, 5, 'S')";
+        g64_pack_options(s, strlen(s), o);
+        g64_pack_option_text(&o[6], 0, t, sizeof t);
+        g64_pack_option_text(&o[6], 3, u, sizeof u);
+        g64_pack_option_text(&o[6], 2, v, 4);
+        g64_pack_option_text(&o[0], 45, w, sizeof w);
+        if (strcmp(t, "OFF") != 0 || strcmp(u, "HIGH") != 0 || strcmp(v, "MED") != 0 || strcmp(w, "45 S") != 0) {
+            printf("FAIL the shown values: [%s] [%s] [%s] [%s]\n", t, u, v, w);
+            failed++;
+        }
+    }
+    {
+        g64_pack_option o = {1, "A", "", 0, 5, 120, 5, ""};
         if (g64_pack_option_clamp(&o, 47) != 45 || g64_pack_option_clamp(&o, 0) != 5 ||
             g64_pack_option_clamp(&o, 999) != 120 || g64_pack_option_clamp(&o, 7) != 5) {
             printf("FAIL the clamp\n");

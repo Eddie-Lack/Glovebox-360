@@ -1,6 +1,6 @@
 /* g64coopdx: a pack's options. A game mode's script declares each option with a call of game.option whose arguments
    are written out in its text: game.option(n, "LABEL", default, min, max[, step[, "UNIT"]]) (docs/scripts.md,
-   "Options"). The menu reads the script's text for them, without running it, and shows each as a row whose value
+   "Options"). The last text may instead name each value, with a bar between two names: "OFF|LOW|HIGH". The menu reads the script's text for them, without running it, and shows each as a row whose value
    the host changes. The value reaches every machine as one of the session's values (instances.h,
    g64_ihost_set_option). A script comes from the network when it is a host's pack: the reader checks everything. */
 #ifndef G64_PACKOPTS_H
@@ -16,12 +16,19 @@ extern "C" {
 #define G64_OPTION_LABEL 24
 #define G64_OPTION_UNIT 8
 #define G64_OPTION_LIMIT 1000000
+/* The names of an option's values: at most G64_OPTION_NAMES - 1 characters with the bars, each name 1 to
+   G64_OPTION_NAME - 1 characters, one name for each value from min to max in its steps, at most 16 names. */
+#define G64_OPTION_NAMES 64
+#define G64_OPTION_NAME 16
+#define G64_OPTION_MAX_NAMES 16
 
 typedef struct {
     int set; /* 1 when the script declares option n */
     char label[G64_OPTION_LABEL];
     char unit[G64_OPTION_UNIT];
     int def, min, max, step;
+    /* The values' names, with a bar between two, or empty: the value is then shown as a number and the unit. */
+    char names[G64_OPTION_NAMES];
 } g64_pack_option;
 
 /* Reads the options that a script's text declares. The first declaration of each number counts. A call whose
@@ -30,6 +37,9 @@ int g64_pack_options(const char *script, size_t size, g64_pack_option out[G64_PA
 
 /* A value kept within an option's range and on its steps from min. */
 int g64_pack_option_clamp(const g64_pack_option *o, int value);
+
+/* The value as the menu shows it: its name, or the number and the unit. Writes at most size bytes with the end. */
+void g64_pack_option_text(const g64_pack_option *o, int value, char *out, size_t size);
 
 #ifdef __cplusplus
 }
