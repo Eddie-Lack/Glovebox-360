@@ -229,6 +229,12 @@ void G64SetBallForms(int mask) {
 void G64SetPowerBall(int on) {
     powerBall = on;
 }
+static int boostSet[16][3];
+void G64SetBoost(int p, int speed, int jump, int ball) {
+    boostSet[p][0] = speed;
+    boostSet[p][1] = jump;
+    boostSet[p][2] = ball;
+}
 int G64TintGarib(int k, unsigned rgb) {
     if (k < 0 || k >= 4) {
         return 0;
@@ -952,6 +958,7 @@ int main(void) {
             "add(game.tint_garib(1, 0xC040FF)); add(game.tint_garib(9, 0))\n"
             "game.first_person('steady')\n"
             "game.ball_forms(66); game.power_ball(true)\n"
+            "game.boost(2, 30, 15, 60); game.boost(3, 7); game.boost(3, 7); game.boost(4, 9); game.boost(4)\n"
             "game.log(s)\n"
             "game.log((pcall(game.first_person, 'x') or pcall(game.first_person) or pcall(game.kill, 16) or pcall(game.set_surface, 'mud', 0) or pcall(game.set_surface, 'water') or\n"
             "          pcall(game.set_surface, 'water', 1e6) or pcall(game.clone, 64, 0, 10) or\n"
@@ -959,7 +966,8 @@ int main(void) {
             "          pcall(game.clone_pos, -1) or pcall(game.garib, -1) or pcall(game.garib, 10000) or\n"
             "          pcall(game.tint_garib, 0, 0x1000000) or pcall(game.tint_garib, 0, -1) or\n"
             "          pcall(game.lock_exit) or pcall(game.ball_forms, 256) or pcall(game.ball_forms, -1) or\n"
-            "          pcall(game.power_ball)) and 'ALLOWED' or 'refused')\n";
+            "          pcall(game.power_ball) or pcall(game.boost, 16, 1) or pcall(game.boost, 0, 101) or\n"
+            "          pcall(game.boost, 0, 0, -1) or pcall(game.boost, 0, 0, 0, 101)) and 'ALLOWED' or 'refused')\n";
         printf("calls for game modes\n");
         frames = 0;
         G64LuaLoad(script, (unsigned int)strlen(script));
@@ -967,6 +975,14 @@ int main(void) {
                "clone 63: %d, garib 1's color %06X, first person %d, ball forms %d, power ball %d\n",
                killed, toStart, exitLock, surfaceKind, surfaceY, cloneAt[4][0] - 1, cloneAt[4][1], cloneAt[63][0],
                garibTint[1], firstPerson, ballForms, powerBall);
+        printf("    boosts: player 2 %d %d %d, player 3 %d %d %d, player 4 %d %d %d\n", boostSet[2][0], boostSet[2][1],
+               boostSet[2][2], boostSet[3][0], boostSet[3][1], boostSet[3][2], boostSet[4][0], boostSet[4][1],
+               boostSet[4][2]);
+        if (boostSet[2][0] != 30 || boostSet[2][1] != 15 || boostSet[2][2] != 60 || boostSet[3][0] != 7 ||
+            boostSet[3][1] != 0 || boostSet[3][2] != 0 || boostSet[4][0] != 0 || boostSet[0][0] != 0) {
+            printf("FAIL game.boost\n");
+            failed++;
+        }
         if (!G64LuaActive() || firstPerson != 2 || ballForms != 66 || powerBall != 1 || killed != 1 || toStart != 0 || exitLock != 1 || surfaceKind != 2 ||
             surfaceY != -250.5f || cloneAt[4][0] != 1 || cloneAt[4][1] != 30 || cloneAt[63][0] != 0 ||
             garibTint[1] != 0xC040FF) {
