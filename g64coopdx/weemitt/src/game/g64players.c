@@ -2456,6 +2456,39 @@ void G64UnfreezeBalls(void) {
         unfreeze_ball((G64Slot *)startSlot);
 }
 
+/* An actor's object forgets the platform, as KillPlatform does for the actors in the game's list. */
+static void forget_platform(Actor *a, Platform *platform) {
+    ActorObject *o = a->obj;
+    if (o == NULL)
+        return;
+    if (o->platform == platform)
+        o->platform = NULL;
+    if (o->prevPlatform == platform)
+        o->prevPlatform = NULL;
+    if (o->contactPlatform == platform)
+        o->contactPlatform = NULL;
+    if (o->prevContactPlatform == platform)
+        o->prevContactPlatform = NULL;
+}
+
+static void slot_forget_platform(G64Slot *s, Platform *platform) {
+    forget_platform(&s->hand, platform);
+    forget_platform(&s->ball, platform);
+    forget_platform(&s->camera, platform);
+    forget_platform(&s->cameraInfo.actor, platform);
+    forget_platform(slot_hand_actor(s, &handControl.edgeProbe), platform);
+    forget_platform(slot_hand_actor(s, &handControl.frontProbe), platform);
+}
+
+void G64PlatformKilled(Platform *platform) {
+    s32 i;
+    for (i = 1; i < slotCount; i++)
+        if (slot_used(i))
+            slot_forget_platform((G64Slot *)slots[i], platform);
+    if (startSlot)
+        slot_forget_platform((G64Slot *)startSlot, platform);
+}
+
 s32 G64BallHeld(s32 player) {
     s32 i = slot_of(player);
     if (i < 0 || !slot_used(i))
