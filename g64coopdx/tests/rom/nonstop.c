@@ -23,6 +23,8 @@
  *   - With "straight", the boss's end leads to Carnival 1. After Space's last boss both lead to the bridge.
  *   - At the fountain with 7 crystals due: they fly in one after another, 10 frames apart. The timer stops at the
  *     last one's start, and the players are held. The game's ending then leads to the outro.
+ *   - The portraits over the doors: 30, each with its door's level. The flyovers of all 30 levels draw on one
+ *     machine, the plaques take their pictures in the view's copy, and the game's state doesn't change.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: nonstop ROM. Without a ROM file it prints that it was skipped and exits with 0. make nonstop runs it. */
@@ -31,6 +33,7 @@
 #include <string.h>
 
 #include "../../src/client/cheats.h"
+#include "../../src/client/flyover.h"
 #include "../../src/client/instances.h"
 #include "../../src/client/nonstop.h"
 #include "../../src/client/pack.h"
@@ -73,6 +76,9 @@ int G64HudLives(void);
 int G64NonStopDoorPlaces(float (*pos)[3], int *level, int max);
 int G64NonStopDoorView(const char *const *levelNames, int count);
 void G64NonStopTestCamera(const float eye[3], const float at[3]);
+int G64NonStopPortraits(float (*pos)[3], int *level, int max);
+int G64NonStopPortraitSeen(const float pos[3], float *depth);
+int G64NonStopPortraitShow(int i, unsigned int image);
 
 /* enum Level and enum ExitType (weemitt/include/enums.h). */
 enum {
@@ -390,6 +396,63 @@ static void door_names(Engine *e) {
     check(n == 30 && distinct && named && shown >= 1 && shown <= 4 && dropped == 0 && kept, text);
 }
 
+/* The portraits' flyovers (docs/non-stop.md, "The portraits' flyovers"), as one machine draws them in its view. */
+static int flyJobs, flyLists;
+static void fly_count(void *ctx, int job, const void *tasks, int count) {
+    (void)ctx;
+    (void)job;
+    (void)tasks;
+    flyJobs++;
+    flyLists += count;
+}
+
+static void flyovers(Engine *e, void *boot) {
+    float pos[G64_NONSTOP_PORTRAITS][3], depth = 0.0f;
+    int level[G64_NONSTOP_PORTRAITS], n = 0, k, j, distinct = 1, valid = 1, seen = 0, shown = 0, kept = 0, drawn = 0;
+    int again = 0, states = 0, builds = 0;
+    unsigned long bytes = 0;
+    void *view = malloc(engine_state_size(e));
+    char text[300];
+    if (in_game(0))
+        n = G64NonStopPortraits(pos, level, G64_NONSTOP_PORTRAITS);
+    for (k = 0; k < n; k++) {
+        valid &= level[k] >= ATLANTIS1 && level[k] < SPACEBOSS3 + 2;
+        for (j = 0; j < k; j++)
+            distinct &= level[j] != level[k];
+    }
+    if (view && n == G64_NONSTOP_PORTRAITS) {
+        unsigned before = port_hash_ram();
+        g64_flyover *f = g64_flyover_new(e, boot);
+        float eye[3] = {pos[0][0], pos[0][1], pos[0][2] + 400.0f};
+        engine_save(e, view);
+        /* The view's copy: the camera in front of portrait 0, and every plaque with a picture of its own. */
+        G64SwapPlayer(0);
+        G64NonStopTestCamera(eye, pos[0]);
+        seen = G64NonStopPortraitSeen(pos[0], &depth) && depth > 300.0f && depth < 500.0f;
+        for (k = 0; k < n; k++)
+            shown += G64NonStopPortraitShow(k, 0xF0000000u + ((unsigned)k << 16));
+        engine_load(e, view);
+        /* Every level's flyover, all of them built in one call: more than the states kept. Then the first three again,
+           at another time. */
+        if (f) {
+            drawn = g64_flyover_render(f, level, n, 3.0, n, fly_count, NULL);
+            again = g64_flyover_render(f, level, 3, 12.5, n, fly_count, NULL);
+            states = g64_flyover_states(f, &bytes, &builds);
+        }
+        g64_flyover_free(f);
+        kept = port_hash_ram() == before;
+    }
+    free(view);
+    snprintf(text, sizeof text,
+             "the super-wayroom has %d portraits (levels valid %d, distinct %d); portrait 0 is seen from 400 units %d; "
+             "%d plaques took a picture; flyovers drawn %d and %d, with lists %d; %d levels kept of %d built; the state "
+             "kept %d",
+             n, valid, distinct, seen, shown, drawn, again, flyJobs > 0 && flyLists >= flyJobs, states, builds, kept);
+    check(n == G64_NONSTOP_PORTRAITS && valid && distinct && seen && shown == n && drawn == n && again == 3 &&
+              flyLists >= flyJobs && states == G64_FLYOVER_STATES && builds >= n && bytes > 0 && kept,
+          text);
+}
+
 static void run_of_atlantis(Engine *e, void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -422,6 +485,7 @@ static void run_of_atlantis(Engine *e, void *boot) {
     check(x > G64_NONSTOP_COPY_X(1) - 600 && x < G64_NONSTOP_COPY_X(1) + 600 && s[4] == 1, text);
     check(!door_open(1, 1) && !door_open(1, 2) && !door_open(1, 3), "Atlantis's doors past level 1 are shut");
     door_names(e);
+    flyovers(e, boot);
     arrive(ATLANTIS1, "the door to Atlantis 1");
     run(60);
     snprintf(text, sizeof text, "the timer starts with Atlantis 1: at the session's frame %.0f, now %.0f",

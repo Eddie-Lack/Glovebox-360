@@ -298,6 +298,46 @@ Non-stop has no lives, in both packs, with or without `EACH PLAYER FINISHES`.
   the hash.
 - They don't show in VR, and not while the pause menu's pane is open or fades.
 
+### The portraits' flyovers
+
+- Each door of the super-wayroom has a portrait over it: a plaque platform of the way room (tags 11 to 15, or 21 to
+  25 once the level's garibs are done; the higher of the two shows). Portrait k of a world's part is over its door k:
+  level 1, 2, 3, the boss and the bonus level. In the game a plaque shows a fixed picture.
+- In Non-stop the nearest portraits play a short flyover of their door's level instead. Each machine draws them on
+  its own, in the view draw. They are not in the game's state and not in the hash. Nothing about them crosses the
+  network.
+- A level's state is built on this machine from the client's state right after power-on, made from the player's own
+  ROM: the level starts (`port_game_start_level`), runs 90 frames without input, and is kept as an engine savestate
+  (src/client/flyover.c). It never runs again. The hand and the ball are moved out of the picture and the HUD is
+  hidden, as for the start screen's backgrounds (`G64MenuBackdropView`).
+- The camera tours the level's main places (`G64LevelPoints` in g64nonstop.c): the glove's start, then each gate and
+  each exit, by nearest first, at most 8, and none within 400 units of one already on the tour. It stays 5 seconds at
+  each place, 190 units up, and circles it slowly from 460 to 340 units away. Then it cuts to the next one. A level's
+  fog hides what is far, so a camera high over the whole level shows only fog.
+- The picture is drawn into a 256 × 128 texture (gfx_inset_draw in weemitt/src/gfx/gfx.c). In the view's copy of the
+  state, the plaque's display list loads its picture from address 0xF0000000 + 65,536 × portrait in place of its own
+  32 × 32 texture (`G64NonStopPortraitShow`). The renderer reads the inset there, its sampler scaled by 8 and 4. The
+  plaque keeps its frame and its place. The view's copy is loaded again after the draw, as for every view.
+- A portrait plays when it is in the picture within 1,500 units of the camera.
+- Not in VR, not in the Forge's edit mode, and not where the program has no renderer.
+
+The limits, and why:
+
+| What | Limit | Why |
+| --- | --- | --- |
+| Portraits that play at once | the 3 nearest | A part shows 3 or 4 doors from its walk. Farther portraits keep their last picture, or the game's own |
+| Pictures drawn in a game frame | 2, in turn | Each picture runs the game's whole draw. The game runs 20 frames a second, so with 3 playing each portrait shows about 13 pictures a second. Its camera moves slowly |
+| Levels built in a game frame | 1 | A build and its first picture take 17 to 40 ms on the test machine, the build itself 10 to 17 ms. The first two of a session take 140 to 350 ms (INFERRED: the renderer makes its programs and loads the level's textures then). A level is built once, when its portrait first plays |
+| Level states kept | 6, the one used longest ago dropped | About 7.4 MB each, so about 45 MB. 6 is more than a part's near doors: a player who walks back finds them still built |
+| Picture size | 256 × 128 | 8 and 4 times the plaque's own 32 × 32 picture, and wider than high, as the plaque is |
+
+- MEASURED on the test machine (Linux, software OpenGL under Xvfb): one picture took 6 to 7.7 ms on average, its
+  draw in the game and in the renderer together, over 300 game frames in each world's part. Two pictures in a game
+  frame are then about 13 ms of the frame's 50 ms (INFERRED: twice the one, not measured). A graphics card draws them
+  faster; the game's own part stays.
+- The weakest pictures: Carnival 3 and the Fear Factory boss are dark levels, and their flyovers show little more
+  than black. Carnival 1's fog is near: much of its picture is the fog's orange.
+
 ### The medal ceremony
 
 - From 10 frames after the timer's stop, for 200 frames, the game draws a pane in the middle of the picture
@@ -442,6 +482,9 @@ What the option doesn't change:
   count. The board at the fountain's end lists the deaths, and the `FINISHED` lines have them.
 - The doors' names: 30 doors, each to its own level; drawn from the player's camera and in front of door 0, with no
   letter dropped and no change to the memory's hash.
+- The portraits' flyovers: 30 portraits, each with its door's level; portrait 0 seen from 400 units in front; every
+  plaque takes its picture in the view's copy; the flyovers of all 30 levels drawn on one machine in one call, more
+  than the 6 states kept, then 3 again; no change to the memory's hash, and 0 hash mismatches after.
 - With `EACH PLAYER FINISHES`: the flash's rule; two players who take Atlantis 1's door apart, player 0 who moves on
   alone while player 1 plays on, with no flash on player 1's machine; player 1 alone through the boss to Carnival's
   part while player 0 stays in Atlantis 2; the level wins and the board of wins in Atlantis 2; one clock; a third
@@ -452,7 +495,8 @@ What the option doesn't change:
   boss levels to the bridge, with the count of exits that lets only player 0 finish. 0 hash mismatches.
 - `make fuzz-nonstop` and the `nonstop=` key in `make fuzz-pack`.
 - Pictures of each part, the walk, the bridge and the fountain come from a window run under Xvfb with two players
-  (not committed: they hold the game's pictures).
+  (not committed: they hold the game's pictures). So do the pictures of the portraits' flyovers, taken with
+  `G64_TEST_VIEW_AT="X,Y,Z,TX,TY,TZ"`, which puts the view's camera at X, Y, Z, looking at TX, TY, TZ.
 
 ## What is left
 

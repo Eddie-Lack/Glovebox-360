@@ -33,6 +33,8 @@
 #define G64_NONSTOP_EXIT(world, slot) (40 + 5 * ((world) - 1) + (slot))
 #define G64_NONSTOP_TAG(world, tag) (100 + 30 * (world) + (tag))
 #define G64_NONSTOP_ID(world, id) ((uint32_t)(id) ^ (0x9E3779B9u * (uint32_t)(world)))
+/* The portraits over the doors: one for each door, 5 in each world's copy (weemitt's G64NonStopPortraits). */
+#define G64_NONSTOP_PORTRAITS (5 * G64_NONSTOP_WORLDS)
 /* The gates: gate 1 to 6 in each world's copy, gate 7 on the bridge. */
 #define G64_NONSTOP_GATES 7
 /* The wayroom's own object bank, and the most props in one copy. */

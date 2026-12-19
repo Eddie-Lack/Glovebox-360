@@ -220,6 +220,8 @@ void gfx_tex_load_tile(int tile, u32 uls, u32 ult, u32 lrs, u32 lrt);
 void gfx_tex_load_tlut(int tile, u32 count);
 /* Describes what a tile samples. Returns 0 when nothing was loaded for it. */
 int gfx_tex_describe_tile(int tile, GfxTexDesc *desc, GfxSampler *samp);
+/* g64coopdx: a tile's sampler for a picture kx by ky times its size (an inset, gfx.h). */
+void gfx_tex_scale_sampler(GfxSampler *samp, int kx, int ky);
 /* Fills a sampler that clamps a whole image of width x height texels (for Sprite2D). */
 void gfx_tex_clamp_sampler(GfxSampler *samp, int width, int height);
 /* The OpenGL texture for a description, decoded again when its texels or palette changed since the last frame. */

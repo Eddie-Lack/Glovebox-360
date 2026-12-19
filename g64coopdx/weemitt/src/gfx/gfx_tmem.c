@@ -142,6 +142,24 @@ void gfx_tex_clamp_sampler(GfxSampler *samp, int width, int height) {
     axis_sampler(samp, 1, 0, (height - 1) << 2, 0, 0, 2);
 }
 
+/* g64coopdx: the sampler of a tile whose texels are each k[axis] texels of a larger picture (an inset, gfx.h). The
+   coordinate, the origin and the clamp's edge grow by k, and so do the wrap's period and the last texel. */
+void gfx_tex_scale_sampler(GfxSampler *samp, int kx, int ky) {
+    int k[2] = {kx, ky};
+    int axis;
+
+    for (axis = 0; axis < 2; axis++) {
+        float last = samp->b[2 + axis];
+
+        samp->a[axis] *= (float)k[axis];
+        samp->a[2 + axis] *= (float)k[axis];
+        /* The edge is in quarter texels: the last texel's start, as the tile's own is. */
+        samp->b[axis] = (samp->b[axis] / 4.0f + 1.0f) * (float)k[axis] * 4.0f - 4.0f;
+        samp->b[2 + axis] = (last + 1.0f) * (float)k[axis] - 1.0f;
+        samp->c[axis] *= k[axis];
+    }
+}
+
 int gfx_tex_describe_tile(int tileIndex, GfxTexDesc *desc, GfxSampler *samp) {
     const GfxTile *t = &gfxRdp.tiles[tileIndex & 7];
     const LoadRecord *r = &tmem[t->tmem];

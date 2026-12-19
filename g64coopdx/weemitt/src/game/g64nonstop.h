@@ -106,6 +106,21 @@ s32 G64NonStopDoorPlaces(f32 (*pos)[3], s32 *level, s32 max);
 /* Each near door's name over it, in the game's font, in the view of the player in the globals: levelNames[level] for
    count levels. It changes nothing in the game's state. Returns how many names it drew. */
 s32 G64NonStopDoorView(const char *const *levelNames, s32 count);
+/* The portraits over the super-wayroom's doors (docs/non-stop.md, "The portraits' flyovers"). Portrait i is world
+   i / 5 + 1's door i % 5: level 1, 2, 3, the boss, the bonus level. G64NonStopPortraits gives each one's middle and
+   the level its door leads to (-1 when it has none). Returns how many, at most max: G64_NONSTOP_PORTRAITS in the
+   super-wayroom, else 0. The game's state only. */
+#define G64_NONSTOP_PORTRAITS 30
+s32 G64NonStopPortraits(f32 (*pos)[3], s32 *level, s32 max);
+/* 1 when a place is in the picture of the view's camera (as G64NonStopDoorView finds it), with its depth in front of
+   the camera. */
+s32 G64NonStopPortraitSeen(const f32 pos[3], f32 *depth);
+/* Portrait i's plaque reads its picture at image from now on: the address in its display list changes. For the
+   view's copy of the state only. Returns 1 when it changed. */
+s32 G64NonStopPortraitShow(s32 i, u32 image);
+/* In any level: the glove's place first, then the place of each gate and each exit, at most max. The client's
+   flyover tours them. The game's state only. */
+s32 G64LevelPoints(f32 (*pos)[3], s32 max);
 /* Tests: puts the camera at eye, looking at at. */
 void G64NonStopTestCamera(const f32 eye[3], const f32 at[3]);
 

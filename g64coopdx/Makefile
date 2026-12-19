@@ -651,7 +651,7 @@ hide: hide-build
 # (tests/rom/nonstop.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 .PHONY: nonstop-build nonstop
 NONSTOP_ROM_SRC := tests/rom/nonstop.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
-                   src/client/forge.c src/client/nonstop.c src/client/levcheck.c src/client/pack.c src/client/packrom.c \
+                   src/client/forge.c src/client/nonstop.c src/client/flyover.c src/client/levcheck.c src/client/pack.c src/client/packrom.c \
                    $(MODELS_SRC) $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                    src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 nonstop-build: savestates
@@ -667,6 +667,12 @@ nonstop: nonstop-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/nonstop.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/nonstop-windows.out
 	cmp build/tests/nonstop.out build/tests/nonstop-windows.out
+
+# Non-stop's portraits' flyovers in the window (tests/rom/nonstop_window.py): the middle portrait's flyover plays, the
+# plaque is the game's without it, and the hash is the same; Linux, under Xvfb (needs the ROM in GLOVER_ROM).
+.PHONY: nonstopwindow
+nonstopwindow: client
+	python3 tests/rom/nonstop_window.py --exe weemitt/build/studio64/weemitt-studio
 
 # The extra game-mode packs Lava Waves, Hot Floor, Shrinking World and Chaos (packs-extra/) with the real game and two
 # players (tests/rom/chaos.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).

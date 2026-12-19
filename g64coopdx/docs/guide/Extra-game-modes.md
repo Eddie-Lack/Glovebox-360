@@ -482,6 +482,7 @@ The whole game in one run, against the clock
 - A level's end takes you straight to the next level's start. No loading screen, no wait. The music crossfades
 - Online, a short white flash fades in and out over the jump
 - Each door shows its level's name over it when you're near
+- The portraits over the nearest doors play a little flyover of their levels
 - No lives: you never run out. Where your lives would be, the screen shows your deaths in the run
 - Deaths count from the run's start. They don't mark your time
 - At the end the board lists everyone's deaths, fewest first

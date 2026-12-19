@@ -5179,6 +5179,9 @@ menu_again:
                        wrong prediction then moves the other gloves over a frame, not at once. */
                     gfx_interp_record((const GfxTask *)tasks, (int)n, online_cut() || vrSnapCut);
                     vrSnapCut = 0;
+                    /* g64coopdx: Non-stop's portraits draw their flyovers into the renderer's insets, with the view's
+                       state back in the engine after. */
+                    netplay_flyovers();
                     if (opt.vrTest || vrTest.xr) {
                         vr_test_after_frame();
                     }
