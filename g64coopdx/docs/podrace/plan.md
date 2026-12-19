@@ -340,7 +340,7 @@ The money is garibs (shown as a garib icon and a number).
 | Junkyard parts | grades 2 to 5, condition 25% to 80%, priced at 30% of new times the condition. 6 parts are on sale. They change after each race, from the race's seed |
 | Repair helpers | up to 4. The first costs 200, each one more costs 100 more. After each race, each helper mends 10% of one worn part |
 | Repair at the shop | 1 garib for each 1% of one part |
-| A race's purse | 600 in the first circuit, 150 more in each circuit after. `PRO`, `ACE` and `WIZARD` pay 1.5, 2.25 and 3 times more |
+| A race's purse | 600 in the first circuit, 400 more in each circuit after. `PRO`, `ACE` and `WIZARD` pay 1.5, 2.25 and 3 times more |
 | A race's entry | free. A race may be run again, for 10% of its purse |
 
 The prize split is chosen before each race:

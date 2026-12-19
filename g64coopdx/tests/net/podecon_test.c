@@ -13,15 +13,18 @@ static void check(int ok, const char *what) {
 
 static void test_tables(void) {
     int c, r, seen[G64PE_LEVELS] = {0}, all = 1, n = 0;
+    /* The first seven circuits hold each road's level once. The Crystal Cup holds levels of the others again. */
     for (c = 0; c < G64PE_CIRCUITS; c++)
         for (r = 0; r < g64pe_races(c); r++) {
             int level = g64peCircuits[c][r];
-            if (level < 0 || level >= G64PE_LEVELS || seen[level]++)
+            if (level < 0 || level >= G64PE_LEVELS)
                 all = 0;
-            n++;
+            else if (c < G64PE_CIRCUITS - 1 ? seen[level]++ : !seen[level])
+                all = 0;
+            n += c < G64PE_CIRCUITS - 1;
         }
-    check(all && n == G64PE_LEVELS, "the circuits hold every track once");
-    check(g64pe_races(0) == 4 && g64pe_races(6) == 6 && g64pe_races(7) == 8 && g64pe_races(8) == 0,
+    check(all && n == 22, "the first seven circuits hold 22 tracks once each, and the last holds some of them again");
+    check(g64pe_races(0) == 4 && g64pe_races(6) == 3 && g64pe_races(7) == 6 && g64pe_races(8) == 0,
           "the circuits' sizes");
     for (r = 0, all = 1; r < G64PR_RACERS; r++)
         if ((g64prRacers[r].open == G64PR_LOCKED) != (g64peHome[r] >= 0))
@@ -43,7 +46,7 @@ static void test_prices(void) {
     check(g64pe_repair_price(worn) == 80 && g64pe_repair_price(stock) == 0, "a repair costs 1 for each 1%");
     check(g64pe_helper_price(0) == 200 && g64pe_helper_price(3) == 500 && g64pe_helper_price(4) == 0,
           "helpers cost 200, then 100 more each, up to 4");
-    check(g64pe_purse(0, 0) == 600 && g64pe_purse(0, 1) == 900 && g64pe_purse(0, 2) == 1350 && g64pe_purse(7, 0) == 1650,
+    check(g64pe_purse(0, 0) == 600 && g64pe_purse(0, 1) == 900 && g64pe_purse(0, 2) == 1350 && g64pe_purse(7, 0) == 3400,
           "the purse grows with the circuit and the difficulty");
     check(g64pe_prize(1000, G64PE_SHARE, 1) == 400 && g64pe_prize(1000, G64PE_WINNER, 2) == 0 &&
               g64pe_prize(1000, G64PE_TOP3, 5) == 0,

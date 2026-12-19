@@ -164,6 +164,15 @@ static int get_slot(const uint8_t *b, size_t len, G64PodSlot *s) {
     s->codes = get32(b + 255);
     s->camera = b[259], s->units = b[260], s->map = b[261];
     s->bags = len > G64_PODSAVE_SLOT_V1 ? b[262] : 0;
+    /* A file from before the circuits grew shorter may hold a race past its circuit's last. The circuit starts
+       again: the money, the parts and the best places stay. */
+    if (s->circuit >= 0 && s->circuit < G64PE_CIRCUITS && s->race >= g64pe_races(s->circuit) &&
+        s->race < G64PE_RACES_MAX) {
+        s->race = 0;
+        s->bags = 0;
+        for (k = 0; k < G64PR_RACERS; k++)
+            s->points[k] = 0, s->last[k] = 0;
+    }
     return g64_podsave_valid(s);
 }
 

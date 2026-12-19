@@ -173,7 +173,7 @@ static void test_free(void) {
     check(n == 4 && tracks[0] == 9 && tracks[3] == 8, "a new slot races the Castle Cup's 4 tracks outside it");
     s.progress.best[0][0] = 2;
     n = g64_podtour_tracks(&s, tracks);
-    check(n == 9 && tracks[4] == 10, "the Atlantis Cup's tracks open with it");
+    check(n == 7 && tracks[4] == 10, "the Atlantis Cup's tracks open with it");
     was = s;
     field(r, 2, 30, 1);
     g64_podtour_free_result(&s, 9, r, G64PE_RACERS, &o);
@@ -201,7 +201,7 @@ static void test_codes(void) {
     memset(&empty, 0, sizeof empty);
     check(g64_podtour_code(&s, "NOT A CODE") == -1 && s.codes == 0, "a word that is no code does nothing");
     check(g64_podtour_code(&empty, "WARP ZONE") == -1, "an empty slot takes no code");
-    check(g64_podtour_code(&s, "  warp zone ") == G64PT_CODE_TRACKS && g64_podtour_tracks(&s, tracks) == G64PE_LEVELS,
+    check(g64_podtour_code(&s, "  warp zone ") == G64PT_CODE_TRACKS && g64_podtour_tracks(&s, tracks) == 22,
           "WARP ZONE, in any case and with spaces round it, opens every track outside the tournament");
     check(!g64_podtour_diff_open(&s, 3) && g64_podtour_code(&s, "TALL HAT") == G64PT_CODE_WIZARD &&
               g64_podtour_diff_open(&s, 3) && g64_podtour_choose(&s, 3, 0),

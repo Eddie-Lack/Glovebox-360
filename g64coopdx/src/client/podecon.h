@@ -21,16 +21,18 @@
 #define G64PE_GO_ON 4       /* a race must end in this place or better to go on */
 #define G64PE_TOP 3         /* a circuit in this place or better opens the next */
 
-/* The levels of each circuit's races, in order; -1 past the last. */
+/* The levels of each circuit's races, in order; -1 past the last. Every race is on a road (docs/podrace/redesign.md):
+   the practice road, three hub levels and three levels of each world. The Crystal Cup races each world's long track
+   again. */
 static const int8_t g64peCircuits[G64PE_CIRCUITS][G64PE_RACES_MAX] = {
     {9, 0, 1, 8, -1, -1, -1, -1},       /* Castle Cup */
-    {10, 11, 12, 14, 13, -1, -1, -1},   /* Atlantis Cup */
-    {15, 16, 17, 19, 18, -1, -1, -1},   /* Carnival Cup */
-    {20, 21, 22, 24, 23, -1, -1, -1},   /* Pirates Cup */
-    {25, 26, 27, 29, 28, -1, -1, -1},   /* Prehistoric Cup */
-    {30, 31, 32, 34, 33, -1, -1, -1},   /* Fear Cup */
-    {35, 36, 37, 41, 38, 40, -1, -1},   /* Space Cup */
-    {2, 3, 4, 5, 6, 7, 39, 42},         /* Crystal Cup */
+    {10, 11, 12, -1, -1, -1, -1, -1},   /* Atlantis Cup */
+    {15, 16, 17, -1, -1, -1, -1, -1},   /* Carnival Cup */
+    {20, 21, 22, -1, -1, -1, -1, -1},   /* Pirates Cup */
+    {25, 26, 27, -1, -1, -1, -1, -1},   /* Prehistoric Cup */
+    {30, 31, 32, -1, -1, -1, -1, -1},   /* Fear Cup */
+    {35, 36, 37, -1, -1, -1, -1, -1},   /* Space Cup */
+    {12, 17, 22, 27, 32, 37, -1, -1},   /* Crystal Cup: each world's long track again */
 };
 
 static const char *const g64peCircuitNames[G64PE_CIRCUITS] = {
@@ -55,7 +57,7 @@ static const int8_t g64peHome[G64PR_RACERS] = {
     20, /* Sockeye: Harbor */
     8,  /* Garibaldi: Crystal Cave */
     31, /* Bolt: Haunted Hall */
-    40, /* Cross-Stitch: Core Ring */
+    37, /* Cross-Stitch: Asteroid Belt */
     -1, -1};
 
 /* Points for places 1 to 8. */
@@ -87,7 +89,7 @@ static inline int32_t g64pe_stat(int32_t base, G64PEPart part) {
    the difficulty. */
 static inline int32_t g64pe_purse(int32_t circuit, int32_t diff) {
     static const int32_t times[G64PE_DIFFS] = {100, 150, 225, 300};
-    int32_t base = 600 + 150 * circuit;
+    int32_t base = 600 + 400 * circuit;
     if (diff < 0 || diff >= G64PE_DIFFS)
         diff = 0;
     return base * times[diff] / 100;

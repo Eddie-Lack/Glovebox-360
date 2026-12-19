@@ -29,7 +29,7 @@ int main(void) {
     slots[2].parts[3].grade = 5, slots[2].parts[3].cond = 47;
     slots[2].helpers = 3;
     slots[2].progress.best[1][6] = 2;
-    slots[2].diff = 1, slots[2].circuit = 6, slots[2].race = 5, slots[2].split = G64PE_WINNER;
+    slots[2].diff = 1, slots[2].circuit = 6, slots[2].race = 2, slots[2].split = G64PE_WINNER;
     slots[2].points[22] = 48, slots[2].last[22] = 1;
     slots[2].junkSeed = 0xDEADBEEFu, slots[2].junkSold = 5;
     slots[2].best[40] = 2345, slots[2].bestRacer[40] = 22;

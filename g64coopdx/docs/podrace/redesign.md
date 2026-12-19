@@ -83,8 +83,8 @@ fast track). The hub gives the practice track. The circuits, prizes and the save
 | R2 | The bots, the camera and the minimap on a road; banked curves; jumps and open edges | 16 pods race the test track cleanly |
 | R3 | The track tool: a road's map as a picture, a check of widths and curves, and a fit over the level's floor | done. See "What R3 built" |
 | R4 | Atlantis's three tracks | built and tested. The owner's playtest on Windows is open. See "What R4 built" |
-| R5 | The other 15 tracks | every track passes the pass rule |
-| R6 | Circuits, prizes, saves, menus, results, docs | the ROM tests and `make regress` pass |
+| R5 | The other 15 tracks, and three hub levels for the Castle Cup | done. See "What R5 built" |
+| R6 | Circuits, prizes, saves, menus, results, docs | the circuits, the purse and the save are done. See "What R6 has so far" |
 
 ## What R1 built
 
@@ -156,3 +156,35 @@ the pass rule.
 Known gaps: the return legs run through open sky with only the arches beside them. A road covers most of a narrow
 floor that it follows. Atlantis 3's road climbs 600 units over the channel's wall, and the best bots had 3 wrecks
 there in a race.
+
+## What R5 built
+
+Carnival, Pirates, Prehistoric, Fear and Space have three roads each, in their first three levels. Hub 1, Hub 2 and
+the crystal cave have a road each, so every race of the Castle Cup is on a road.
+
+A search placed each of these roads. It takes one of three shapes: an oval with one bend, the shape of Atlantis 3's
+road, or a triangle with three long straights. It tries the shape in every direction, 15 degrees apart, at every
+place of the level's floor, and mirrored. It keeps the places with the most floor under the road. Of those it takes
+the one that climbs least and stays lowest. The exact floor under that road then gives its heights, as in R3.
+
+Fear 3 is at scale 2: at scale 3 the level reaches past 27,000 units from its middle, and a road must stay within
+30,000.
+
+The search worked on height maps made from the ROM. They are not in the repository, and neither is the search
+script. The roads are in `make_roads.py` as straights, arcs and heights.
+
+`make podrace` round 12 races every road and holds it to the pass rule.
+
+## What R6 has so far
+
+- The circuits hold road levels only. The Castle Cup has the practice road, Hub 1, Hub 2 and the crystal cave. Each
+  world's cup has its three roads. The Crystal Cup races each world's third road again.
+- A cup of a world has 3 races where it had 5 or 6. A race's purse now grows by 400 for each circuit, where it grew
+  by 150. The first five circuits pay about what they paid before.
+- Cross-Stitch's home track is Asteroid Belt.
+- A save file that holds a race past its circuit's last race reads with that circuit started again. The money, the
+  parts and the best places stay.
+- The 21 levels without a road keep their old track in the pack. No circuit and no menu list leads to them.
+
+Open: the old tracks' removal from the pack, the "SCALE" line at a race's start, Mr Tip's text box during a race,
+and the player guide.
