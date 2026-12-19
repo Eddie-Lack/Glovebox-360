@@ -149,9 +149,9 @@ the pass rule.
 
 | Road | Time above 80% of top speed | Falling or coming back | First pod's 3 laps |
 | --- | --- | --- | --- |
-| Atlantis 1 | 100% | 0 | 104 seconds |
-| Atlantis 2 | see the test's output | 0 | see the test's output |
-| Atlantis 3 | see the test's output | under 1% | see the test's output |
+| Atlantis 1 | 99% | 0 | 105 seconds |
+| Atlantis 2 | 99% | 0 | 105 seconds |
+| Atlantis 3 | 98% | 0 | 110 seconds |
 
 Known gaps: the return legs run through open sky with only the arches beside them. A road covers most of a narrow
 floor that it follows. Atlantis 3's road climbs 600 units over the channel's wall, and the best bots had 3 wrecks
