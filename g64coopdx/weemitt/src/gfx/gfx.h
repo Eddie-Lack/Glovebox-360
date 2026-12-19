@@ -239,6 +239,10 @@ int gfx_inset_draw(int slot, const GfxTask *tasks, int count, int w, int h, floa
 unsigned int gfx_inset_texture(unsigned int addr, int *w, int *h);
 /* Frees every inset. */
 void gfx_insets_free(void);
+/* Aliases: while set, a texture image at addr[k] reads inset slot[k]'s picture in place of the game's memory, as
+   GFX_INSET_IMAGE(slot[k]) would. The game's lists and memory stay as they are. An inset's own draw reads the game's
+   memory. count 0 clears them; at most GFX_INSETS. */
+void gfx_inset_alias(const unsigned int *addr, const int *slot, int count);
 
 void gfx_shutdown(void);
 

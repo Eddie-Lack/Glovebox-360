@@ -97,3 +97,6 @@ unsigned int gfx_inset_texture(unsigned int addr, int *w, int *h) {
 
 void gfx_insets_free(void) {
 }
+
+void gfx_inset_alias(const unsigned int *addr, const int *slot, int count) {
+}

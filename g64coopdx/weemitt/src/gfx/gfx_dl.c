@@ -1714,6 +1714,11 @@ static void command(u32 op, u32 w0, u32 w1) {
             break;
         case G_SETTIMG: {
             int k;
+            /* g64coopdx: an image that an inset takes the place of (gfx_inset_alias). */
+            u32 inset = gfx_inset_alias_of(w1);
+            if (inset != 0) {
+                w1 = inset;
+            }
             for (k = 0; k < rsp.texPairs; k++) {
                 if (w1 == rsp.texFrom[k]) {
                     w1 = rsp.texTo[k];

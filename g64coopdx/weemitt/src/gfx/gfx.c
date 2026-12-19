@@ -524,6 +524,33 @@ static int ensure_inset(int slot, int w, int h) {
     return 1;
 }
 
+/* The aliases (gfx_inset_alias), and 1 while an inset draws: its lists read the game's memory. */
+static unsigned int aliasFrom[GFX_INSETS], aliasTo[GFX_INSETS];
+static int aliasCount, insetDrawing;
+
+void gfx_inset_alias(const unsigned int *addr, const int *slot, int count) {
+    int k;
+
+    aliasCount = 0;
+    for (k = 0; k < count && aliasCount < GFX_INSETS; k++) {
+        if (slot[k] >= 0 && slot[k] < GFX_INSETS && addr[k] != 0) {
+            aliasFrom[aliasCount] = addr[k];
+            aliasTo[aliasCount++] = GFX_INSET_IMAGE(slot[k]);
+        }
+    }
+}
+
+u32 gfx_inset_alias_of(u32 addr) {
+    int k;
+
+    for (k = 0; k < aliasCount && !insetDrawing; k++) {
+        if (aliasFrom[k] == addr) {
+            return aliasTo[k];
+        }
+    }
+    return 0;
+}
+
 int gfx_inset_draw(int slot, const GfxTask *tasks, int count, int w, int h, float wide) {
     float t = gfx_interp_time();
     int i;
@@ -539,9 +566,11 @@ int gfx_inset_draw(int slot, const GfxTask *tasks, int count, int w, int h, floa
     gfx_render_begin(w, h, wide);
     gfx_interp_begin_draw();
     gfx_dl_begin_frame();
+    insetDrawing = 1;
     for (i = 0; i < count; i++) {
         gfx_dl_run_task(tasks[i].addr, tasks[i].sprite2d);
     }
+    insetDrawing = 0;
     gfx_interp_end_draw();
     glBindFramebuffer(GL_FRAMEBUFFER, insets[slot].fbo);
     gfx_render_end();
