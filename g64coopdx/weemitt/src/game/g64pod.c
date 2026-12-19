@@ -1571,6 +1571,33 @@ s32 G64PodView(s32 player, f32 eye[3], f32 look[3]) {
     return 1;
 }
 
+/* The view's lens, for a view draw only (its writes are thrown away): the field of view opens with the pod's speed,
+   and wider in a boost. On a road the far plane is far enough for the road ahead, and the level's fog is off: the
+   way ahead must show. */
+#define LENS_REST 56.0f
+#define LENS_FAST 74.0f
+#define LENS_BOOST 86.0f
+#define LENS_FAR 16000
+extern s16 fieldOfView;
+extern s16 farPlaneDist;
+void G64PodLens(s32 player) {
+    const Pod *p = G64PodRunning() ? pod_of(player) : NULL;
+    f32 top, share, fov;
+    if (p == NULL || S.phase == G64_POD_WAIT || S.phase == G64_POD_PICK)
+        return;
+    top = g64pp_params(p->stats).top;
+    share = top > 0.0f ? g64pp_flat_speed(&p->body) / top : 0.0f;
+    fov = LENS_REST + (LENS_FAST - LENS_REST) * g64pp_clamp(share, 0.0f, 1.0f);
+    if (share > 1.0f)
+        fov += (LENS_BOOST - LENS_FAST) * g64pp_clamp((share - 1.0f) / 0.4f, 0.0f, 1.0f);
+    fieldOfView = (s16)fov;
+    if (on_road()) {
+        if (farPlaneDist < LENS_FAR)
+            farPlaneDist = LENS_FAR;
+        fog.on = 0;
+    }
+}
+
 /* ---- The drawing */
 
 /* A unit box from -50 to 50 on each axis (the shape's scale is a hundredth), 6 faces of 4 vertices. The top is
@@ -1837,6 +1864,12 @@ static void draw_pod(const Pod *p) {
 #define ROAD_WALL_OUT 14.0f
 #define ROAD_STRIPE 18.0f
 #define ROAD_DASH 5.0f /* the center line's half width */
+#define ROAD_ARCH_EVERY 10 /* an arch over the road at every this many points */
+#define ROAD_ARCH_VERTS 12 /* two posts and a beam, a flat face each, across the road */
+#define ROAD_ARCH_HIGH 150.0f
+#define ROAD_ARCH_THICK 22.0f
+#define ROAD_ARCHES (G64PS_LINE_MAX / ROAD_ARCH_EVERY + 1)
+#define ROAD_ROWS_VERTS (ROAD_ACROSS * (G64PS_LINE_MAX + 1))
 #define ROAD_AHEAD 70  /* segments drawn ahead of the view's pod */
 #define ROAD_BEHIND 12 /* and behind it */
 
@@ -1878,17 +1911,45 @@ static void road_row(Vtx *v, s32 at, s32 k) {
     road_vtx(&v[11], p->x + rx * ROAD_DASH, p->y + 1.0f, p->z + rz * ROAD_DASH, dash);
 }
 
+/* The arch at point k: a post on each side, outside the walls, and a beam over the road. Each is one flat face
+   across the road, seen by a pod that comes toward it. */
+static void road_arch(Vtx *v, s32 k) {
+    const G64PSLine *l = &S.line;
+    const G64PSPoint *p = &l->pt[g64ps_wrap(l, k)], *a = &l->pt[g64ps_wrap(l, k - 1)], *b = &l->pt[g64ps_wrap(l, k + 1)];
+    f32 dx = b->x - a->x, dz = b->z - a->z, len = g64pp_sqrt(dx * dx + dz * dz), rx, rz;
+    f32 in = p->w + ROAD_WALL_OUT, out = in + ROAD_ARCH_THICK, y0 = p->y, y1 = p->y + ROAD_ARCH_HIGH;
+    f32 y2 = y1 + ROAD_ARCH_THICK, side;
+    u32 rgb = (k / ROAD_ARCH_EVERY) & 1 ? 0xF0B020 : 0x30C0F0, dark = (k / ROAD_ARCH_EVERY) & 1 ? 0x906010 : 0x1870A0;
+    s32 n = 0;
+    if (len < 0.01f)
+        dx = 0.0f, dz = 1.0f, len = 1.0f;
+    rx = -dz / len, rz = dx / len;
+    v += ROAD_ROWS_VERTS + (k / ROAD_ARCH_EVERY) * ROAD_ARCH_VERTS;
+    for (side = -1.0f; side <= 1.0f; side += 2.0f) {
+        road_vtx(&v[n++], p->x + rx * in * side, y0, p->z + rz * in * side, dark);
+        road_vtx(&v[n++], p->x + rx * out * side, y0, p->z + rz * out * side, dark);
+        road_vtx(&v[n++], p->x + rx * out * side, y2, p->z + rz * out * side, rgb);
+        road_vtx(&v[n++], p->x + rx * in * side, y2, p->z + rz * in * side, rgb);
+    }
+    road_vtx(&v[n++], p->x - rx * in, y1, p->z - rz * in, rgb);
+    road_vtx(&v[n++], p->x + rx * in, y1, p->z + rz * in, rgb);
+    road_vtx(&v[n++], p->x + rx * in, y2, p->z + rz * in, dark);
+    road_vtx(&v[n++], p->x - rx * in, y2, p->z - rz * in, dark);
+}
+
 static void make_road(void) {
     Vtx *v = roadVtx;
     s32 k;
     if (!on_road())
         return;
     if (v == NULL)
-        v = (Vtx *)JallocAlloc(sizeof(Vtx) * ROAD_ACROSS * (G64PS_LINE_MAX + 1), 1, (char *)"G64PodRoad");
+        v = (Vtx *)JallocAlloc(sizeof(Vtx) * (ROAD_ROWS_VERTS + ROAD_ARCHES * ROAD_ARCH_VERTS), 1, (char *)"G64PodRoad");
     if (v == NULL)
         return;
     for (k = 0; k <= S.line.count; k++)
         road_row(v, k, S.line.loop || k < S.line.count ? k : S.line.count - 1);
+    for (k = 0; k < S.line.count; k += ROAD_ARCH_EVERY)
+        road_arch(v, k);
     roadVtx = v;
 }
 
@@ -1913,6 +1974,18 @@ static void draw_road(const Pod *me) {
         gSPVertex(glistp++, &v[i * ROAD_ACROSS], ROAD_ACROSS * 2, 0);
         for (q = 0; q < ROAD_ACROSS; q += 2)
             gSP2Triangles(glistp++, q, q + 1, q + 1 + ROAD_ACROSS, 0, q, q + 1 + ROAD_ACROSS, q + ROAD_ACROSS, 0);
+    }
+    for (k = 0; k < n; k++) {
+        s32 i = from + k;
+        if (S.line.loop)
+            i = g64ps_wrap(&S.line, i);
+        else if (i < 0 || i >= S.line.count)
+            continue;
+        if (i % ROAD_ARCH_EVERY != 0)
+            continue;
+        gSPVertex(glistp++, &v[ROAD_ROWS_VERTS + (i / ROAD_ARCH_EVERY) * ROAD_ARCH_VERTS], ROAD_ARCH_VERTS, 0);
+        for (q = 0; q < ROAD_ARCH_VERTS; q += 4)
+            gSP2Triangles(glistp++, q, q + 1, q + 2, 0, q, q + 2, q + 3, 0);
     }
     gSPSetGeometryMode(glistp++, G_CULL_BACK);
 }

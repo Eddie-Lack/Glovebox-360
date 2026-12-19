@@ -90,6 +90,9 @@ void G64SetPodLine(const f32 *pts, s32 count, s32 loop);
 void G64SetPodDecks(const f32 *d, s32 count);
 /* The next line is a road: the race's floor and walls (docs/podrace/redesign.md). */
 void G64SetPodRoad(s32 on);
+/* The view's lens for this player's pod: the field of view, and on a road the far plane and the fog. For a view
+   draw only. */
+void G64PodLens(s32 player);
 /* The track's shortcuts: count of them, 3 numbers each (the line's points where one leaves and comes back, from 0,
    then its half width). Taken after the line, before the grid. */
 #define G64_POD_CUTS 8

@@ -105,6 +105,12 @@ The practice road with 15 of the best bots and one player on the autopilot, in `
 | Pods that stood still for a second | not counted | 0 |
 | A lap | 10 seconds | 36 seconds |
 
+## What R2 has so far
+
+- An arch stands over the road at every tenth point, in two colors. Arches and the road's bands show the speed.
+- The view's lens (`G64PodLens`): the field of view is 56 degrees at rest, 74 at top speed and up to 86 in a boost.
+  On a road the far plane is at 16,000 units and the level's fog is off. The lens is set in a view draw only.
+
 Not done in R1, and moved to R2: banked curves, jumps and open edges, and scenery beside the road. The training
 course is a dark room, and its road runs through black. The level is small beside a road: a level at scale 3 is a
 few thousand units wide, and a lap is 40,000. R4 looks at a higher scale limit for the stage.

@@ -90,6 +90,7 @@ int G64FirstPersonGlove(float pos[3], float *standY, float *facing, int *onBall,
 int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
 int G64PodView(int player, float eye[3], float look[3]);
+void G64PodLens(int player);
 void G64PodHudView(int player);
 int G64PodRaceClock(void);
 int G64PodPose(int player, float *pose);
@@ -6417,6 +6418,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         if (!forgeWant && G64PodView(me, podEye, podLook)) {
             static const float up[3] = {0.0f, 1.0f, 0.0f};
             G64SetFirstPersonView(podEye, podLook, up);
+            G64PodLens(me);
             fpMode = 0;
             goto viewDone;
         }
