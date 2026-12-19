@@ -805,13 +805,14 @@ s32 G64ApBonusOpen(s32 w, s32 *open) {
 }
 
 /* The wayroom's portraits (docs/archipelago.md, "The portraits' flyovers"): plaque tags 11 to 15 over the doors to
-   level 1, 2, 3, the boss and the bonus, or 21 to 25, the same plaques once a level's garibs are all found. */
+   level 1, 2, 3, the boss and the bonus, or 21 to 25, the same plaques once a level's garibs are all found. Each
+   gives the level its door leads to: the seed's with moved entrances, else the door's own. */
 #define PORTRAIT_TAG 11
 #define PORTRAIT_TAG_DONE 21
 
 s32 G64ApPortraits(f32 (*pos)[3], s32 *level, u32 *image, s32 max) {
     s32 w = gameInfo.world, k, n = 0;
-    if (!on || !entrances_moved() || gameInfo.level != WAYROOM || w < 1 || w > G64AP_WORLDS)
+    if (!on || gameInfo.level != WAYROOM || w < 1 || w > G64AP_WORLDS)
         return 0;
     for (k = 0; k < 5 && n < max; k++) {
         if (!G64Plaque(PORTRAIT_TAG + k, PORTRAIT_TAG_DONE + k, pos[n], &image[n]))
@@ -823,7 +824,8 @@ s32 G64ApPortraits(f32 (*pos)[3], s32 *level, u32 *image, s32 max) {
 }
 
 /* For tests: a run without a server (tests/rom/ap_window.py). The entrance at level bit k leads to the level of bit
-   to[k], every world key is held, and the next level's start has world w's progress, with no level done. */
+   to[k]; a negative to[k] leaves it the game's. Every world key is held, and the next level's start has world w's
+   progress, with no level done. */
 void G64ApTestEntrances(s32 w, const s32 *to) {
     G64ApMode m;
     G64ApItems it;

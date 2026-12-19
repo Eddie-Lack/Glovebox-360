@@ -4720,8 +4720,8 @@ menu_again:
                 g64_launcher_solo();
                 {
                     /* A test: G64_TEST_AP_ENTRANCES=WORLD:B0,...,B29 plays solo as an Archipelago run without a
-                       server: the entrance at level bit k leads to the level of bit Bk, and a level that --level starts
-                       has world WORLD's progress (tests/rom/ap_window.py). */
+                       server: the entrance at level bit k leads to the level of bit Bk, or stays the game's when Bk is
+                       -1, and a level that --level starts has world WORLD's progress (tests/rom/ap_window.py). */
                     extern void G64ApTestEntrances(int world, const int *to);
                     const char *v = getenv("G64_TEST_AP_ENTRANCES");
                     int to[30], world = 0, k = 0, used = 0;
