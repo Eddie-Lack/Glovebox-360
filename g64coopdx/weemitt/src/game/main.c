@@ -1136,7 +1136,10 @@ void MainGameLoop(void) {
         if (GameBeingPlayed()) {
             /* g64coopdx: a prop's glove moves by g64hide.c's rules in place of the game's. */
             if (gameInfo.mode != 5 && !G64ForgeGlobalsParked() && !G64HideGhostStep()) {
+                /* g64coopdx: a player's speed boost (g64mods.h). */
+                G64BoostInputBegin();
                 ProcessInput();
+                G64BoostInputEnd();
                 BallworldInputFrame();
                 UpdateActorPositionDependencies();
                 MoveBall();

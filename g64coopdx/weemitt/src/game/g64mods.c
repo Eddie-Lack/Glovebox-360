@@ -1,6 +1,6 @@
 /* g64coopdx: what a level pack's script may change in the game for a game mode (g64mods.h): a surface drawn over the
-   whole level, the level's exits held shut, clones of players' gloves that follow their paths, the garibs' color, and
-   the first-person view.
+   whole level, the level's exits held shut, clones of players' gloves that follow their paths, the garibs' color,
+   the first-person view, and each player's boosts.
    The scripts that use them are the packs in packs/ of the repository around this copy of weemitt.
 
    Everything here is part of the game's state. The variables below are saved with the game's other variables, and
@@ -597,6 +597,70 @@ s32 G64ModsSpriteTint(GameSprite *sprite, u8 *envBlue) {
 
 /* ---- The level's memory */
 
+/* ---- Boosts (g64mods.h) */
+
+/* Each player's boosts, in percent above the game's own. */
+static u8 boosts[G64_MAX_PLAYERS][3];
+static s32 boostUsed;
+
+void G64SetBoost(s32 player, s32 speed, s32 jump, s32 ball) {
+    s32 v[3], k;
+    if (player < 0 || player >= G64_MAX_PLAYERS)
+        return;
+    v[0] = speed;
+    v[1] = jump;
+    v[2] = ball;
+    for (k = 0; k < 3; k++) {
+        boosts[player][k] = (u8)(v[k] < 0 ? 0 : v[k] > G64_BOOST_MAX ? G64_BOOST_MAX : v[k]);
+        if (boosts[player][k])
+            boostUsed = 1;
+    }
+}
+
+s32 G64Boost(s32 player, s32 kind) {
+    return player >= 0 && player < G64_MAX_PLAYERS && kind >= 0 && kind < 3 ? boosts[player][kind] : 0;
+}
+
+s32 G64GlobalsPlayer(void);
+
+s32 G64BoostHere(s32 kind) {
+    return G64Boost(G64GlobalsPlayer(), kind);
+}
+
+void G64BoostScale(s32 kind, f32 *v) {
+    s32 b = G64BoostHere(kind);
+    /* Only with a boost: without one the value keeps its bits. */
+    if (b)
+        *v *= (f32)(100 + b) / 100.0f;
+}
+
+/* What G64BoostInputBegin changed, and the values it put back. */
+static s32 inputBoosted;
+static f32 inputSaved[3];
+
+void G64BoostInputBegin(void) {
+    inputBoosted = G64BoostHere(G64_BOOST_SPEED) != 0;
+    if (!inputBoosted)
+        return;
+    /* The physics blocks can be shared with other actors (the ball's can be the game's own table): ProcessInput
+       doesn't write these three, and G64BoostInputEnd puts them back. */
+    inputSaved[0] = hand.phys->moveSpeed;
+    inputSaved[1] = hand.phys->accel;
+    inputSaved[2] = ball.phys->moveSpeed;
+    G64BoostScale(G64_BOOST_SPEED, &hand.phys->moveSpeed);
+    G64BoostScale(G64_BOOST_SPEED, &hand.phys->accel);
+    G64BoostScale(G64_BOOST_SPEED, &ball.phys->moveSpeed);
+}
+
+void G64BoostInputEnd(void) {
+    if (!inputBoosted)
+        return;
+    hand.phys->moveSpeed = inputSaved[0];
+    hand.phys->accel = inputSaved[1];
+    ball.phys->moveSpeed = inputSaved[2];
+    inputBoosted = 0;
+}
+
 /* The level's heap is freed (FreeLevel, through G64ExtraPlayersFree): the clones' actors leave the actor list, and
    nothing here points into the heap any more. What the script set (the surface, the lock, the clones) stays. */
 void G64ModsFree(void) {
@@ -632,7 +696,7 @@ u32 G64ModsHash(void) {
     /* The basketball mode's part (g64hoops.c): 0 while no script used it. */
     u32 hoops = G64HoopsHash();
     s32 used = surfaceKind != 0 || exitLocked || recording != 0 || firstPerson != 0 || hunter != 0 || hoops != 0 ||
-               ballForms != G64_BALL_FORMS_ALL || powerBall;
+               ballForms != G64_BALL_FORMS_ALL || powerBall || boostUsed;
     if (!used)
         return 0;
     memcpy(&y, &surfaceY, sizeof y);
@@ -658,6 +722,10 @@ u32 G64ModsHash(void) {
     /* The ball's forms, only when set, as the first-person view. */
     if (ballForms != G64_BALL_FORMS_ALL || powerBall)
         MIX(0x42460000u | (u32)ballForms | ((u32)powerBall << 8));
+    /* The boosts, once a script has set one. */
+    if (boostUsed)
+        for (k = 0; k < G64_MAX_PLAYERS; k++)
+            MIX(0x42000000u | ((u32)k << 24) | (u32)boosts[k][0] | ((u32)boosts[k][1] << 8) | ((u32)boosts[k][2] << 16));
 #undef MIX
     return h ? h : 1;
 }

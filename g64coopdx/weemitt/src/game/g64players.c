@@ -937,7 +937,9 @@ static void player_frame(s32 p) {
     UpdateActor(&camera);
     handControl.flags &= ~1;
     if (gameInfo.mode != 5 && !G64HideGhostStep()) {
+        G64BoostInputBegin();
         ProcessInput();
+        G64BoostInputEnd();
         UpdateActorPositionDependencies();
         MoveBall();
         MoveHand();
