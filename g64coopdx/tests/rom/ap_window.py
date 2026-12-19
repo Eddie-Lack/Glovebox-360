@@ -2,16 +2,18 @@
 """An Archipelago run's wayroom portraits (docs/archipelago.md, "The portraits' flyovers") in the window under Xvfb.
 
 SINGLEPLAYER's NEW GAME plays solo from Atlantis's wayroom (--level 42) with no input. G64_TEST_AP_ENTRANCES makes it
-an Archipelago run without a server, with the entrance randomizer's doors: Atlantis's doors lead to Carnival 3,
-Prehistoric 1, Fear 3, the Pirates boss and the Fear bonus. The window takes pictures at two frames.
+an Archipelago run without a server. With the entrance randomizer's doors, Atlantis's doors lead to Carnival 3,
+Prehistoric 1, Fear 3, the Pirates boss and the Fear bonus. Without moved entrances (every entrance -1), they lead to
+Atlantis's own levels. The window takes pictures at two frames.
 
 1. With the flyovers. The log names the levels behind the five doors, as the seed has them. The middle portrait's
    picture changes between the two frames: its flyover plays. The floor stays the same.
 2. With G64_TEST_NO_FLYOVERS. The middle portrait shows the game's own picture at both frames: it stays the same, and
    differs from the flyover's.
 
-Both runs give the same hash at the same frame: the flyovers change nothing in the game. The pair runs twice: with
-solo's whole frames, and with solo_blend, which draws more frames than the game runs.
+Both runs give the same hash at the same frame: the flyovers change nothing in the game. The pair runs with solo's
+whole frames and with solo_blend, which draws more frames than the game runs, with moved entrances. It runs once more
+with whole frames, without moved entrances.
 
     tests/rom/ap_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio [--display :N] [--keep]
 
@@ -34,6 +36,8 @@ WAIT = ["w"] * 12
 KEYS = ["w"] * 40 + ["a"] + WAIT[:3] + ["a"]
 # The entrance at level bit k leads to the level of bit TO[k]: Atlantis's five doors and the doors they take.
 TO = [7, 15, 22, 13, 24, 5, 6, 0, 8, 9, 10, 11, 12, 3, 14, 1, 16, 17, 18, 19, 20, 21, 2, 23, 4, 25, 26, 27, 28, 29]
+# No moved entrances: each entrance stays the game's.
+OWN = [-1] * 30
 FRAMES = (200, 320)
 HASH = 340
 # In a 960x720 window: the inside of the middle portrait's frame (its top is above the picture), and the floor.
@@ -54,13 +58,13 @@ def mean_diff(a, b, box):
     return total / ((x1 - x0) * (y1 - y0))
 
 
-def run(args, work, display, name, extra, blend):
+def run(args, work, display, name, extra, blend, to):
     prefix = os.path.join(work, name + "-")
     folder = os.path.join(work, name, "g64coopdx", "Glover")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "settings.ini"), "w") as f:
         f.write("[solo]\nsolo_blend=%d\n" % blend)
-    env = {"G64_LAUNCHER_KEYS": ",".join(KEYS), "G64_TEST_AP_ENTRANCES": "1:" + ",".join(str(t) for t in TO),
+    env = {"G64_LAUNCHER_KEYS": ",".join(KEYS), "G64_TEST_AP_ENTRANCES": "1:" + ",".join(str(t) for t in to),
            "G64_TEST_SHOTS": prefix + ":" + ",".join(str(f) for f in FRAMES), "G64_TEST_HASH": str(HASH),
            "WEEMITT_WINDOW_SIZE": "960x720"}
     env.update(extra)
@@ -78,22 +82,24 @@ def run(args, work, display, name, extra, blend):
     return (m.group(1) if m else None), shown, pictures
 
 
-def pair(args, work, display, blend):
+def pair(args, work, display, blend, to):
     ok = True
-    what = "with solo_blend" if blend else "with whole frames"
-    on_hash, on_levels, on = run(args, work, display, "flyovers%d" % blend, {}, blend)
-    off_hash, off_levels, off = run(args, work, display, "plain%d" % blend, {"G64_TEST_NO_FLYOVERS": "1"}, blend)
-    want = [slot_level(TO[k]) for k in range(5)]
+    moved = to != OWN
+    what = ("with solo_blend" if blend else "with whole frames") + ("" if moved else ", without moved entrances")
+    name = "%d%s" % (blend, "" if moved else "-own")
+    on_hash, on_levels, on = run(args, work, display, "flyovers" + name, {}, blend, to)
+    off_hash, off_levels, off = run(args, work, display, "plain" + name, {"G64_TEST_NO_FLYOVERS": "1"}, blend, to)
+    want = [slot_level(to[k] if to[k] >= 0 else k) for k in range(5)]
     ok &= check(on_levels == want, "%s: the portraits show the levels behind Atlantis's doors in the seed: %s, %s"
                 % (what, on_levels, want))
     have = all(p is not None for p in on + off)
     ok &= check(have, "%s: both games took their pictures" % what)
     if have:
-        moved = mean_diff(on[0], on[1], PORTRAIT)
+        change = mean_diff(on[0], on[1], PORTRAIT)
         floor = mean_diff(on[0], on[1], FLOOR)
-        ok &= check(moved > 4.0 and floor < 1.0,
+        ok &= check(change > 4.0 and floor < 1.0,
                     "%s: the middle portrait's flyover plays: it changes by %.1f from frame %d to %d, the floor by "
-                    "%.1f" % (what, moved, FRAMES[0], FRAMES[1], floor))
+                    "%.1f" % (what, change, FRAMES[0], FRAMES[1], floor))
         still = mean_diff(off[0], off[1], PORTRAIT)
         other = mean_diff(on[1], off[1], PORTRAIT)
         ok &= check(still < 1.0 and other > 4.0,
@@ -129,8 +135,9 @@ def main():
     work = tempfile.mkdtemp(prefix="ap-window-")
     ok = True
     try:
-        ok &= pair(args, work, display, 0)
-        ok &= pair(args, work, display, 1)
+        ok &= pair(args, work, display, 0, TO)
+        ok &= pair(args, work, display, 1, TO)
+        ok &= pair(args, work, display, 0, OWN)
     finally:
         if xvfb:
             xvfb.terminate()

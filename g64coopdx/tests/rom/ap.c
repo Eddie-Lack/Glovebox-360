@@ -690,13 +690,42 @@ static void portraits_case(void) {
     snprintf(text, sizeof text, "the flyovers of the %d portraits drawn %d, with lists %d; the state kept %d", n, drawn,
              flyJobs, after == before && engine_hash(engine) == hashBefore);
     check(n == 5 && drawn == 5 && flyJobs == 5 && after == before && engine_hash(engine) == hashBefore, text);
-    /* None outside a wayroom, without moved entrances, or with the mode off. */
+    /* None outside a wayroom. */
     start(10, &mode, &items, 1, &save);
     check(G64ApPortraits(pos, level, image, 5) == 0, "Atlantis 1 has no portraits");
+    /* Without moved entrances, each portrait plays its door's own level: in Atlantis's and Space's wayrooms (Space's
+       doors lead to the boss and bonus levels of the other branch of G64ApSlotLevel). */
     memset(mode.slotTo, 0, sizeof mode.slotTo);
+    for (w = 1; w <= 6; w += 5) {
+        start(WAYROOM, &mode, &items, w, &save);
+        step(50);
+        n = G64ApPortraits(pos, level, image, 5);
+        match = 1;
+        for (k = 0; k < n; k++)
+            match &= level[k] == G64ApSlotLevel((w - 1) * 5 + k);
+        snprintf(text, sizeof text,
+                 "without moved entrances, world %d's wayroom has %d portraits, each with its door's own level (%d)",
+                 w, n, match);
+        check(n == 5 && match, text);
+    }
+    /* Atlantis's own levels' flyovers change nothing in the game either. */
     start(WAYROOM, &mode, &items, 1, &save);
     step(50);
-    check(G64ApPortraits(pos, level, image, 5) == 0, "without moved entrances, the wayroom's portraits stay the game's");
+    n = G64ApPortraits(pos, level, image, 5);
+    before = port_hash_ram();
+    hashBefore = engine_hash(engine);
+    {
+        g64_flyover *f = g64_flyover_new(engine, boot);
+        flyJobs = 0;
+        drawn = f ? g64_flyover_render(f, level, n, 3.0, n, fly_count, NULL) : 0;
+        g64_flyover_free(f);
+    }
+    after = port_hash_ram();
+    snprintf(text, sizeof text,
+             "without moved entrances, the flyovers of the %d portraits drawn %d, with lists %d; the state kept %d", n,
+             drawn, flyJobs, after == before && engine_hash(engine) == hashBefore);
+    check(n == 5 && drawn == 5 && flyJobs == 5 && after == before && engine_hash(engine) == hashBefore, text);
+    /* None with the mode off: outside Archipelago, the portraits stay the game's. */
     start(WAYROOM, NULL, NULL, 1, &save);
     step(50);
     check(G64ApPortraits(pos, level, image, 5) == 0, "with the mode off, the wayroom's portraits stay the game's");
