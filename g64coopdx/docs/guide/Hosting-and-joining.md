@@ -65,7 +65,12 @@ See _[Game modes](Game-modes.md)_ for the packs that come with the game
 
 ### BALLS
 
-With shared balls, your glove takes another player's free ball when it touches it. That player gets the ball you left.
+With shared balls, the balls belong to no one
+
+- Touch another player's free ball and it's yours. That player gets the ball you left, where it lies
+- Stand under a ball that someone flipped or threw and you catch it in the air. Then throw it, slap it, bounce it or roll on it as your own
+- Holding a ball? You can't take another one
+- Power-up balls stay with their player
 
 Either way, a lost ball kills the player it first belonged to, whoever has it
 

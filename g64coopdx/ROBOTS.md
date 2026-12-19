@@ -72,7 +72,7 @@ copy. The work follows docs/discovery/roadmap.md. Each phase's section there say
     make rollback-game # the rollback core with the real game, on Linux and under Wine (needs the ROM)
     make sound         # the online game's sound through rollbacks, on Linux and under Wine (needs the ROM)
     make studio-sound  # the studio's sound changes nothing in the game; the brute forcer replays it (needs the ROM)
-    make twoplayers    # players who join and leave a game, the pause menu, the cave, exits; enemies, puzzles, respawns, hazards, garibs, pick-ups, bosses, bonus levels, the look-around mode, tips, cameos, each player's ball texture, each player's glove and ball models and the any-ball rule with two players; the frame's limits with 16; Linux and Wine must print the same (needs the ROM)
+    make twoplayers    # players who join and leave a game, the pause menu, the cave, exits; enemies, puzzles, respawns, hazards, garibs, pick-ups, bosses, bonus levels, the look-around mode, tips, cameos, each player's ball texture, each player's glove and ball models and the any-ball rule with two players (a touch, a flip caught in the air and thrown, a lost ball); the frame's limits with 16; Linux and Wine must print the same (needs the ROM)
     make levelstart    # every level built from the power-on state gives the same hashes, on Linux and Wine (needs the ROM)
     make meshguards    # the game with meshes that have no texture coordinates and no colors, as a pack's; Linux and Wine (needs the ROM)
     make levcheck      # the level file check reads every level as the game's parser does; its object ids are the ones FindObject is asked for, in the banks LoadLevel loads; Linux and Wine (needs the ROM)

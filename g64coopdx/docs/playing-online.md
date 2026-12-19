@@ -283,9 +283,12 @@ other worlds are shut for everyone, and the game tells you so when you walk into
 player is back in the hub. The portal to the world the others are in stays open. The host can set **Worlds** to any (or
 add `--any-world`) to play without this rule.
 
-A glove takes only its own ball. The host can set **Balls** to shared (or add `--any-ball`): when your glove touches
-another player's free ball, it takes that ball, and that player gets the ball you left. Either way, a ball that is
-lost kills the player it first belonged to, whoever has it.
+A glove takes only its own ball. The host can set **Balls** to shared (or add `--any-ball`). Then balls belong to no
+one: your glove takes another player's free ball when it touches it, or catches it in the air as it falls over you,
+such as after that player flips it. Then you hold it, throw it, slap it, bounce it, flip it and roll on it as your
+own. That player gets the ball you left, where it lies. A glove that holds a ball, or is at it, takes no other: one
+ball for each glove. Only the plain ball changes hands, not a power-up's ball. Either way, a ball that is lost kills
+the player it first belonged to, whoever has it.
 
 For players far apart, the host can add `--deadline 8` (or more). It gives inputs more time to reach the host: each
 step is 50 ms, and the default is 5 (250 ms). A higher value means fewer jumps of the other gloves, but the confirmed
