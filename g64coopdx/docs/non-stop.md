@@ -32,6 +32,7 @@ way to settle it.
 | Openings with a scene, such as a boss's | Kept. What only acts as a loading screen goes: the star fade, and any wait with nothing to see |
 | The gap of a move online | A short white flash covers it. Single Player uses a deadline of 2 frames |
 | The music | A true crossfade in the sound library, outside the game's state |
+| The walk and the cave | Open from every part at any time. The fountain still needs all 7 crystals due |
 | After a boss | Back to the super-wayroom (`AFTER A BOSS` `WAYROOM`), or straight to the next world (`NEXT WORLD`) |
 | Each player finishes every level | An option, `EACH PLAYER FINISHES`, off by default. On, an exit moves only its own player ("Each player finishes", below) |
 
@@ -153,6 +154,12 @@ this off for Non-stop ("Each player finishes", below).
   - the walk and the bridge: 13 pieces of the gate's pad (object bank 1, a flat octagon 160 units across), stretched
     along x, 700 units apart. They make a walk 200 units wide past the six doorways, at z 980 and y 0, and on into
     the cave's way in. A glove stands on all 16 points the test tries.
+- The end of each world's doorway (z 902) and of the cave's way in (z 988) is a wall that faces into the doorway.
+  In the game a player takes an exit before it. Here the walk lies behind it: a glove came in from the walk, but
+  couldn't go out (VERIFIED: a glove stopped at z 889 in a doorway and at z 975 in the cave's way in).
+  `OpenWalk` (g64nonstop.c) takes these 28 faces, 4 at each of the 7 ends, out of the collisions when the level
+  loads. It zeroes their projections, and `CollideActorWithPlane` passes over such a face. Their picture stays. So
+  the walk, the bridge and the cave are open from every part at any time.
 
 ### Each part's look
 
@@ -232,6 +239,12 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
 - The cave's code runs in the super-wayroom. A flight starts when a glove is within 600 units of the fountain (tag
   10), not at z below 500 (`Fountain` in g64nonstop.c). The cave's own one-crystal flight and its crystal ball are
   off in the super-wayroom.
+- The cave is open before every world is done. So without `EACH PLAYER FINISHES`, no crystal flies until all 7 are
+  due (`hubTarget` 7, after Space's last boss). A visit before that changes nothing.
+- A player only has to walk there. The ball doesn't have to come along. It doesn't matter how the glove arrives:
+  from the bridge's gate, or from any part along the walk (VERIFIED in the test).
+- After Space's last boss, Level select can leave a world's boss unbeaten. Then `hubTarget` stays below 7, and the
+  fountain never finishes the run. This is the game's own count of crystals.
 - Every crystal due flies at once, a new one every 10 frames, each to its pedestal, in 40 frames with an arc. Each
   starts with a flash of lightning and a sound, and lands with another. The players are held still while they fly.
 - The timer stops at the frame the last one starts (`stopAt`). Measured: crystals in at frames 168 to 228, 10 apart;
@@ -471,8 +484,11 @@ What the option doesn't change:
   super-wayroom from the ROM and its banks; a run through Atlantis with the timer; Level select that leaves the time
   unmarked and the health cheat that marks it; the level wins on both machines, the board after the boss, a level
   played again that doesn't count again, and a third player who joins late with the counts; the doors; a bonus
-  level; `NEXT WORLD`; Space's last boss to the bridge in both packs; the walk and the bridge; the fountain's
-  crystals, the timer's stop, the medal ceremony, the ending and the final time; the ball's options (a form forced,
+  level; `NEXT WORLD`; Space's last boss to the bridge in both packs; the walk and the bridge; the open ways (player
+  0 walks out of Atlantis's doorway, along the walk, through the cave's way in to the fountain, out again and into
+  Space's part, with 6 crystals due and none taken, and the ball kept); the fountain after a walk (from the bridge's
+  gate into Space's part, back, and to the fountain: the crystals fly, the timer stops, the outro follows); the
+  fountain's crystals, the timer's stop, the medal ceremony, the ending and the final time; the ball's options (a form forced,
   R's change limited, the Power Ball for both players without a mark, the game's rule back; the crystal ball alone
   with three players, a level change and a player who joins late; the Power Ball through Space's boss, with no
   flash); the medal ceremony drawn as the window draws it, on a copy of the state, with no change to the memory's
@@ -503,7 +519,7 @@ What the option doesn't change:
 - With `EACH PLAYER FINISHES`, a player who comes into a super-wayroom instance that runs since the session's start
   (a player stayed there) arrives at that instance's first gate, in Atlantis's part, also after Space's last boss
   (INFERRED from `G64NonStopFirstGate`: the gate is picked when the level is parsed). The start and the bridge are
-  both the instance of level 8 and world 0.
+  both the instance of level 8 and world 0. The player walks from there to the fountain along the walk.
 - With `EACH PLAYER FINISHES`, the board lists 6 finishes. A 7th player's time shows on line 1 only, once every player
   in their level has finished.
 - The flash's test with the option sees no frame of the other player's exit on its own: a test exit removes the glove

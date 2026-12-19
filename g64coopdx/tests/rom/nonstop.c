@@ -23,11 +23,16 @@
  *   - With "straight", the boss's end leads to Carnival 1. After Space's last boss both lead to the bridge.
  *   - At the fountain with 7 crystals due: they fly in one after another, 10 frames apart. The timer stops at the
  *     last one's start, and the players are held. The game's ending then leads to the outro.
+ *   - The open ways: a glove walks out of Atlantis's doorway, along the walk, through the cave's way in to the
+ *     fountain, out again and into Space's part. With 6 crystals due the fountain takes none. After Space's last
+ *     boss a glove walks from the bridge into Space's part and back to the fountain: the crystals fly and the outro
+ *     follows.
  *   - The portraits over the doors: 30, each with its door's level. The flyovers of all 30 levels draw on one
  *     machine, the plaques take their pictures in the view's copy, and the game's state doesn't change.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: nonstop ROM. Without a ROM file it prints that it was skipped and exits with 0. make nonstop runs it. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -73,6 +78,9 @@ int G64PlayerThroughExit(int player);
 int G64PlayerInLevel(int player);
 int G64NonStopDeaths(int player);
 int G64HudLives(void);
+int G64SoundListener(int player, float *pos, float *yaw, int *maxDist);
+int G64PlayerHoldsBall(int player);
+int G64NonStopWalkOpened(void);
 int G64NonStopDoorPlaces(float (*pos)[3], int *level, int max);
 int G64NonStopDoorView(const char *const *levelNames, int count);
 void G64NonStopTestCamera(const float eye[3], const float at[3]);
@@ -164,6 +172,45 @@ static void check(int ok, const char *what) {
     failed |= !ok;
 }
 
+static int in_game(int p);
+
+/* A route for player 0's glove: points on the floor (x, z), in order. routeAt is the next point's number, or -1
+   without a route. */
+static float route[32][2];
+static int routeLen, routeAt = -1;
+
+/* Player 0's stick toward the route's next point, from where machine 0's game has the glove and its camera. A point
+   counts as reached within 40 units. */
+static void steer(rb_input *in) {
+    float cam[3], yaw, gx, gy, gz, fx, fz, dx, dz, n, ahead, side;
+    int far;
+    if (routeAt < 0 || routeAt >= routeLen || !in_game(0) || !G64PlayerPosition(0, &gx, &gy, &gz) ||
+        !G64SoundListener(0, cam, &yaw, &far))
+        return;
+    dx = route[routeAt][0] - gx;
+    dz = route[routeAt][1] - gz;
+    n = sqrtf(dx * dx + dz * dz);
+    if (n < 40.0f) {
+        routeAt++;
+        return;
+    }
+    dx /= n;
+    dz /= n;
+    /* The stick's up is away from the camera. */
+    fx = gx - cam[0];
+    fz = gz - cam[2];
+    n = sqrtf(fx * fx + fz * fz);
+    if (n < 1.0f)
+        return;
+    fx /= n;
+    fz /= n;
+    ahead = dx * fx + dz * fz;
+    side = dz * fx - dx * fz;
+    n = fabsf(ahead) > fabsf(side) ? fabsf(ahead) : fabsf(side);
+    in->y = (int8_t)(80.0f * ahead / n);
+    in->x = (int8_t)(80.0f * side / n);
+}
+
 /* Player 1 steps left and right: the other machine's guesses are sometimes wrong, and the games run frames again. */
 static rb_input controller(int p, uint32_t f) {
     rb_input in;
@@ -178,6 +225,9 @@ static rb_input controller(int p, uint32_t f) {
     /* At the fountain, player 0 walks forward from frame 60. */
     if (p == 0 && walk && f >= 60)
         in.y = -80;
+    /* Player 0 follows the route from frame 60. */
+    if (p == 0 && routeAt >= 0 && f >= 60)
+        steer(&in);
     return in;
 }
 
@@ -1072,6 +1122,126 @@ static void fountain(Engine *e, void *boot) {
     stop(e, boot, rom, romSize);
 }
 
+/* ---- The open ways: the cave's tunnel and the doorways onto the walk let a glove pass both ways */
+
+/* Sets the route from "x,z;x,z;...". */
+static void set_route(const char *text) {
+    int used;
+    routeLen = 0;
+    while (routeLen < 32 && sscanf(text, "%f,%f%n", &route[routeLen][0], &route[routeLen][1], &used) == 2) {
+        routeLen++;
+        text += used;
+        if (*text != ';')
+            break;
+        text++;
+    }
+    routeAt = 0;
+}
+
+/* Runs until player 0 reaches the route's end, at most frames frames. reached[k] is the frame of point k, or -1.
+   crystals is the highest hubLevel seen on machine 0. */
+static void follow(int frames, int *reached, int *crystals) {
+    int f, k, s[5];
+    for (k = 0; k < 32; k++)
+        reached[k] = -1;
+    *crystals = 0;
+    for (f = 0; f < frames && routeAt < routeLen; f++) {
+        k = routeAt;
+        run(1);
+        if (k >= 0 && k < routeAt)
+            reached[k] = f;
+        if (in_game(0)) {
+            G64NonStopTestState(s);
+            if (s[3] > *crystals)
+                *crystals = s[3];
+        }
+    }
+}
+
+static int all_reached(const int *reached) {
+    int k;
+    for (k = 0; k < routeLen; k++)
+        if (reached[k] < 0)
+            return 0;
+    return 1;
+}
+
+/* Space's world not done, 6 crystals due: the players arrive in Atlantis's part. Player 0 walks out of its doorway,
+   along the walk, through the cave's tunnel to the fountain, out again, and into Space's part. No crystal flies. */
+static void open_ways(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    g64_progress p;
+    char text[300];
+    int reached[32], crystals, opened = -1, holds = -1;
+    float x = 0, y = 0, z = 0;
+    memset(&p, 0, sizeof p);
+    p.levels = 0x3FFFFFFFu;
+    p.hub_target = 6;
+    p.worlds_done = 0x3E;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &p, "", NULL, 0))
+        return;
+    /* The walk's points are 700 apart: the camera turns late, and a glove steered at a far point drifts. */
+    set_route("-8400,1000;-7700,1000;-7000,1000;-6300,1000;-5600,1000;-4900,1000;-4200,1000;-3500,1000;-2800,1000;"
+              "-2100,1000;-1400,1000;-700,1000;0,1030;0,600;0,250;0,1030;-700,1030;-1400,1000;-1400,600");
+    follow(3000, reached, &crystals);
+    routeAt = -1;
+    if (in_game(0)) {
+        opened = G64NonStopWalkOpened();
+        holds = G64PlayerHoldsBall(0);
+        G64PlayerPosition(0, &x, &y, &z);
+    }
+    snprintf(text, sizeof text, "the doorways and the cave's tunnel open both ways: %d faces opened", opened);
+    check(opened == 28, text);
+    snprintf(text, sizeof text,
+             "a glove walks from Atlantis's part along the walk to the fountain, out again and into Space's part: "
+             "out of the doorway at frame %d, at the tunnel %d, the fountain %d, Space's part %d; ends at %.0f %.0f",
+             reached[0], reached[12], reached[14], reached[18], x, z);
+    check(all_reached(reached) && z < 700, text);
+    snprintf(text, sizeof text, "with 6 crystals due the fountain takes none (%d), and the glove keeps its ball (%d)",
+             crystals, holds);
+    check(crystals == 0 && holds == 1, text);
+    clean("Non-stop's open ways");
+    stop(e, boot, rom, romSize);
+}
+
+/* After Space's last boss, 7 crystals due: the players arrive at the bridge's gate. Player 0 walks the other way,
+   into Space's part, then back along the walk and through the cave's tunnel to the fountain. The crystals fly, the
+   timer stops and the ending leads to the outro. */
+static void late_fountain(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    g64_progress p;
+    char text[300];
+    int reached[32], crystals, outro;
+    memset(&p, 0, sizeof p);
+    p.levels = 0x3FFFFFFFu;
+    p.hub_target = 7;
+    p.worlds_done = 0x7E;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &p, fountainExtra, NULL, 0))
+        return;
+    set_route("-1400,1030;-1400,600;-1400,1030;0,1030;0,600;0,250");
+    follow(3000, reached, &crystals);
+    routeAt = -1;
+    run(200);
+    if (in_game(0)) {
+        int s[5];
+        G64NonStopTestState(s);
+        crystals = s[3];
+    }
+    snprintf(text, sizeof text,
+             "a glove at the bridge walks into Space's part, back along the walk and to the fountain: points at frames "
+             "%d %d %d %d %d %d; %d crystals in; the timer stops (%d)",
+             reached[0], reached[1], reached[2], reached[3], reached[4], reached[5], crystals,
+             G64LuaGlobal("testStop") > 0);
+    check(all_reached(reached) && crystals == 7 && G64LuaGlobal("testStop") > 0, text);
+    outro = run_to(OUTRO, 3000);
+    snprintf(text, sizeof text, "after a walk to the fountain the game's ending leads to the outro in %d frames", outro);
+    check(outro >= 0, text);
+    clean("Non-stop's fountain after a walk");
+    stop(e, boot, rom, romSize);
+}
+
 /* ---- The option EACH PLAYER FINISHES */
 
 /* Runs until machine p is in level and not moving, at most frames frames. Returns the frames it took, or -1. */
@@ -1383,6 +1553,8 @@ int main(int argc, char **argv) {
         last_world(e, boot, G64_PACK_NONSTOP_STRAIGHT, "with Next World, after Space's last boss, the bridge too");
         bridge(e, boot);
         fountain(e, boot);
+        open_ways(e, boot);
+        late_fountain(e, boot);
         ball_options(e, boot);
         crystal_only(e, boot);
         power_boss(e, boot);
