@@ -786,6 +786,7 @@ pod-unit: build/tests/podphys_test build/tests/podsteer_test build/tests/podroad
 	build/tests/podsteer_test > build/tests/podsteer_test.out || { cat build/tests/podsteer_test.out; exit 1; }
 	tail -1 build/tests/podsteer_test.out
 	build/tests/podroad_test > build/tests/podroad_test.out || { cat build/tests/podroad_test.out; exit 1; }
+	python3 packs-extra/glod/make_roads.py --check > build/tests/podroads.out || { cat build/tests/podroads.out; exit 1; }
 	tail -1 build/tests/podroad_test.out
 	build/tests/podroster_test > build/tests/podroster_test.out || { cat build/tests/podroster_test.out; exit 1; }
 	tail -1 build/tests/podroster_test.out

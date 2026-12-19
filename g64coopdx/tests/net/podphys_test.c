@@ -53,6 +53,7 @@ static G64PPWorld world(World *w) {
     r.ground = ground;
     r.sweep = sweep;
     r.ctx = w;
+    r.stick = 0.0f;
     return r;
 }
 

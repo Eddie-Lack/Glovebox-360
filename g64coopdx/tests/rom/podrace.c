@@ -1134,6 +1134,60 @@ static int sky_shape(int level) {
     return level % PL_SKY_SHAPES;
 }
 
+/* podrace ROM heights LEVEL SX SY SZ FILE: the level's highest floor at each place of FILE (a line "x z" each), at the
+   scale. It prints "x z y water" for each, with y -1000000000 where the level has no floor. The road maker uses it to
+   keep a road clear of the level (packs-extra/glod/make_roads.py). */
+static int level_heights(Engine *e, const void *boot, int level, int sx, int sy, int sz, const char *places) {
+    char file[64];
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    FILE *f, *in = fopen(places, "r");
+    float x, z;
+    int wait;
+    if (!in) {
+        printf("FAIL %s\n", places);
+        return 1;
+    }
+    snprintf(file, sizeof file, "build/tests/podheights-%d.lua", level);
+    f = fopen(file, "wb");
+    if (!f) {
+        printf("FAIL %s\n", file);
+        fclose(in);
+        return 1;
+    }
+    fprintf(f, "function on_frame()\n  local x, y, z = game.scale()\n"
+               "  if x ~= %d or y ~= %d or z ~= %d then game.set_scale(%d, %d, %d) end\nend\n",
+            sx, sy, sz, sx, sy, sz);
+    fclose(f);
+    startLevel = level;
+    if (!start(e, boot, 1, file)) {
+        printf("FAIL the session starts\n");
+        fclose(in);
+        return 1;
+    }
+    for (wait = 0; wait < 6000; wait++) {
+        run(1);
+        if (in_game(0) && G64Level() == level && G64ScaleGet(0) == sx && G64ScaleGet(1) == sy && G64ScaleGet(2) == sz)
+            break;
+    }
+    run(40);
+    in_game(0);
+    if (G64Level() != level || G64ScaleGet(0) != sx) {
+        printf("FAIL the level did not start at the scale\n");
+        fclose(in);
+        stop(e, rom, romSize);
+        return 1;
+    }
+    while (fscanf(in, "%f %f", &x, &z) == 2) {
+        int water = 0;
+        float y = G64PodProbe(x, z, 30000.0f, &water);
+        printf("%.0f %.0f %.0f %d\n", x, z, y, water);
+    }
+    fclose(in);
+    stop(e, rom, romSize);
+    return 0;
+}
+
 static int make_line(Engine *e, const void *boot, int level, int sx, int sy, int sz, int loop, int sky) {
     static float out[256][4], decks[PL_DECKS][7], cuts[PL_CUTS * 3];
     int nDecks = 0, nCuts = 0;
@@ -1296,6 +1350,13 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
+    if (argc > 7 && strcmp(argv[2], "heights") == 0) {
+        int r = level_heights(e, boot, atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), atoi(argv[6]), argv[7]);
+        free(boot);
+        free(viewState);
+        engine_free(e);
+        return r;
+    }
     if (argc > 7 && strcmp(argv[2], "line") == 0) {
         int r = make_line(e, boot, atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), atoi(argv[6]),
                           strcmp(argv[7], "lap") == 0, strcmp(argv[7], "sky") == 0);
@@ -1338,8 +1399,17 @@ int main(int argc, char **argv) {
         bag_race(e, boot, 2, TRAINING, "the hidden bag with two players");
         bag_race(e, boot, 16, TRAINING, "the hidden bag with sixteen players");
     }
-    if (!which || which == 12)
-        road_race(e, boot, TRAINING, "the practice road");
+    if (!which || which == 12) {
+        static const struct { int level; const char *name; } roads[] = {
+            { TRAINING, "the practice road" }, { 10, "Atlantis 1's road" },
+            { 11, "Atlantis 2's road" }, { 12, "Atlantis 3's road" },
+        };
+        int only = argc > 3 ? atoi(argv[3]) : -1;
+        unsigned i;
+        for (i = 0; i < sizeof roads / sizeof roads[0]; i++)
+            if (only < 0 || only == roads[i].level)
+                road_race(e, boot, roads[i].level, roads[i].name);
+    }
     if (!which || which == 4)
         tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);
     if (!which || which == 5)

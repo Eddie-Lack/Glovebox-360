@@ -57,6 +57,7 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define WRECK_FRAMES 60    /* an explosion: 3 seconds */
 #define LINE_AHEAD 16      /* the line view's segments */
 #define FALL_DEPTH 600.0f  /* below the last ground: out */
+#define ROAD_STICK 0.6f    /* on a road, a pod follows a floor that falls this much for each unit along */
 #define AIR_OUT 100        /* frames in the air with no ground under the pod: out */
 #define GRID_SIDE 40.0f    /* the grid's places: four across */
 #define GRID_BACK 70.0f
@@ -367,6 +368,7 @@ static G64PPWorld the_world(void) {
     w.ground = world_ground;
     w.sweep = world_sweep;
     w.ctx = NULL;
+    w.stick = on_road() ? ROAD_STICK : 0.0f;
     return w;
 }
 
@@ -1386,8 +1388,10 @@ static void race_frame(const u16 *buttons, const s8 *stickX, const s8 *stickY, s
             S.wrecks++;
             continue;
         }
-        /* Out of the level: too far below the last ground, or too long with none under it. */
-        if (p->body.y < p->safe[1] - FALL_DEPTH || (p->body.air > AIR_OUT && p->body.floorY <= G64PP_NO_GROUND)) {
+        /* Out of the level: too far below the last ground, or too long with none under it. A road goes down as far
+           as it likes: over it, only the time without ground counts. */
+        if ((!(on_road() && p->body.floorY > G64PP_NO_GROUND) && p->body.y < p->safe[1] - FALL_DEPTH) ||
+            (p->body.air > AIR_OUT && p->body.floorY <= G64PP_NO_GROUND)) {
             p->respawn = RESPAWN_FRAMES;
             continue;
         }
@@ -1868,6 +1872,7 @@ static void draw_pod(const Pod *p) {
 #define ROAD_ARCH_VERTS 12 /* two posts and a beam, a flat face each, across the road */
 #define ROAD_ARCH_HIGH 150.0f
 #define ROAD_ARCH_THICK 22.0f
+#define ROAD_ARCH_DEEP 2400.0f /* the posts go on this far below the road, as its supports */
 #define ROAD_ARCHES (G64PS_LINE_MAX / ROAD_ARCH_EVERY + 1)
 #define ROAD_ROWS_VERTS (ROAD_ACROSS * (G64PS_LINE_MAX + 1))
 #define ROAD_AHEAD 70  /* segments drawn ahead of the view's pod */
@@ -1912,7 +1917,7 @@ static void road_row(Vtx *v, s32 at, s32 k) {
 }
 
 /* The arch at point k: a post on each side, outside the walls, and a beam over the road. Each is one flat face
-   across the road, seen by a pod that comes toward it. */
+   across the road, seen by a pod that comes toward it. The posts go on below the road. */
 static void road_arch(Vtx *v, s32 k) {
     const G64PSLine *l = &S.line;
     const G64PSPoint *p = &l->pt[g64ps_wrap(l, k)], *a = &l->pt[g64ps_wrap(l, k - 1)], *b = &l->pt[g64ps_wrap(l, k + 1)];
@@ -1926,8 +1931,8 @@ static void road_arch(Vtx *v, s32 k) {
     rx = -dz / len, rz = dx / len;
     v += ROAD_ROWS_VERTS + (k / ROAD_ARCH_EVERY) * ROAD_ARCH_VERTS;
     for (side = -1.0f; side <= 1.0f; side += 2.0f) {
-        road_vtx(&v[n++], p->x + rx * in * side, y0, p->z + rz * in * side, dark);
-        road_vtx(&v[n++], p->x + rx * out * side, y0, p->z + rz * out * side, dark);
+        road_vtx(&v[n++], p->x + rx * in * side, y0 - ROAD_ARCH_DEEP, p->z + rz * in * side, dark);
+        road_vtx(&v[n++], p->x + rx * out * side, y0 - ROAD_ARCH_DEEP, p->z + rz * out * side, dark);
         road_vtx(&v[n++], p->x + rx * out * side, y2, p->z + rz * out * side, rgb);
         road_vtx(&v[n++], p->x + rx * in * side, y2, p->z + rz * in * side, rgb);
     }

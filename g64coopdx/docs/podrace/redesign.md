@@ -81,8 +81,8 @@ fast track). The hub gives the practice track. The circuits, prizes and the save
 | --- | --- | --- |
 | R1 | The road: its floor, walls, drawing, the script's call, the grid | done. See "What R1 built" |
 | R2 | The bots, the camera and the minimap on a road; banked curves; jumps and open edges | 16 pods race the test track cleanly |
-| R3 | The track tool: a road's map as a picture, and a check of widths and curves | a track is checked before a race |
-| R4 | Atlantis's three tracks | the owner playtests them on Windows |
+| R3 | The track tool: a road's map as a picture, a check of widths and curves, and a fit over the level's floor | done. See "What R3 built" |
+| R4 | Atlantis's three tracks | built and tested. The owner's playtest on Windows is open. See "What R4 built" |
 | R5 | The other 15 tracks | every track passes the pass rule |
 | R6 | Circuits, prizes, saves, menus, results, docs | the ROM tests and `make regress` pass |
 
@@ -111,6 +111,48 @@ The practice road with 15 of the best bots and one player on the autopilot, in `
 - The view's lens (`G64PodLens`): the field of view is 56 degrees at rest, 74 at top speed and up to 86 in a boost.
   On a road the far plane is at 16,000 units and the level's fog is off. The lens is set in a view draw only.
 
-Not done in R1, and moved to R2: banked curves, jumps and open edges, and scenery beside the road. The training
-course is a dark room, and its road runs through black. The level is small beside a road: a level at scale 3 is a
-few thousand units wide, and a lap is 40,000. R4 looks at a higher scale limit for the stage.
+- The arches' posts go on 2,400 units below the road, as its supports.
+- A pod on a road follows a floor that falls away, up to a drop of 0.6 for each unit along (`stick` in the physics'
+  world). Without it a fast pod left the ground on a descent of 0.3. Over a road, the rule "too far below the last
+  ground" does not send a pod back.
+
+Open in R2: banked curves, jumps and open edges, and scenery beside the road. The training course is a dark room,
+and its road runs through black.
+
+## What R3 built
+
+`packs-extra/glod/make_roads.py` is the track tool.
+
+- `line()` builds a road's control points from straights and arcs. Each arc has an exact radius.
+- Every run checks each road: the tightest curve is 1,700 units or more, the steepest slope 0.35 or less, the half
+  width 150 or more, and every point lies within 30,000 units of the level's middle. A road that breaks a rule stops
+  the run. `make pod-unit` runs the check.
+- `--map LEVEL FILE` writes the road from above as an SVG picture.
+- `--places LEVEL` prints places under the road. `build/tests/podrace ROM heights LEVEL SX SY SZ PLACES` prints the
+  level's highest floor at each place, from the player's own ROM. `--fit LEVEL HEIGHTS [SLOPE]` then prints a height
+  for each control point: the road clears the floor by 70 units, and no slope is steeper than SLOPE. The heights
+  file is made from the ROM and is never committed.
+
+## What R4 built
+
+The map scaler's limit stays at 3, so a level is at most about 9,000 units long and a lap is 37,000. Each road runs
+through the level's main space once and comes back outside it.
+
+| Level | The road | Lap | Tightest curve |
+| --- | --- | --- | --- |
+| Atlantis 1 | Over the hall's north wall, a descent of 0.3 into the hall, along the hall to the sea, a wide turn over the water, back north outside the east wall | 36,588 | 1,830 |
+| Atlantis 2 | South down the long walkway, a wide turn east before the rock at its end, back north with one bend, a wide turn into the open floor by the block | 36,531 | 1,947 |
+| Atlantis 3 | North up the channel, over its west wall, west down the ramp, across the basin's water, round the west and the south | 38,183 | 1,751 |
+
+`make podrace` round 12 races each road with 15 of the best bots and one player on the autopilot, and holds it to
+the pass rule.
+
+| Road | Time above 80% of top speed | Falling or coming back | First pod's 3 laps |
+| --- | --- | --- | --- |
+| Atlantis 1 | 100% | 0 | 104 seconds |
+| Atlantis 2 | see the test's output | 0 | see the test's output |
+| Atlantis 3 | see the test's output | under 1% | see the test's output |
+
+Known gaps: the return legs run through open sky with only the arches beside them. A road covers most of a narrow
+floor that it follows. Atlantis 3's road climbs 600 units over the channel's wall, and the best bots had 3 wrecks
+there in a race.

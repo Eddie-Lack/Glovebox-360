@@ -121,11 +121,13 @@ typedef struct {
 
 /* The world. ground gives the highest floor at (x, z) that is not over top, or G64PP_NO_GROUND; *water is 1 when
    that floor is a water's surface. sweep gives 1 when the path from a to b meets a wall: hit is the point and
-   (nx, nz) the wall's normal in x and z, a unit vector toward the side the path came from. */
+   (nx, nz) the wall's normal in x and z, a unit vector toward the side the path came from. stick is the steepest
+   fall of the floor that a pod on the ground follows without leaving it, as a drop for each unit along; 0 for none. */
 typedef struct {
     float (*ground)(void *ctx, float x, float z, float top, int32_t *water);
     int32_t (*sweep)(void *ctx, const float a[3], const float b[3], float hit[3], float *nx, float *nz);
     void *ctx;
+    float stick;
 } G64PPWorld;
 
 static float g64pp_sqrt(float v) {
@@ -465,6 +467,10 @@ static void g64pp_substep(const G64PPParams *p, G64PPBody *b, const G64PPInput *
     (void)top;
     b->vy -= G64PP_GRAVITY * part * (b->air > 0 && b->pitch < 0.0f ? G64PP_NOSE_UP_FALL : 1.0f);
     b->y += b->vy * part;
+    /* A floor that falls away gently under a pod on the ground: the pod follows it down. */
+    if (w->stick > 0.0f && b->air == 0 && b->vy <= 0.0f && b->floorY > G64PP_NO_GROUND && floorY > G64PP_NO_GROUND &&
+        floorY < b->floorY && b->floorY - floorY <= moved * w->stick && b->y > floorY + G64PP_HOVER)
+        b->y = floorY + G64PP_HOVER;
     if (floorY > G64PP_NO_GROUND && b->y <= floorY + G64PP_HOVER) {
         float speed = g64pp_flat_speed(b);
         if (b->air > 0 && -b->vy > G64PP_LAND_SAFE) {

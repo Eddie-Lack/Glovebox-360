@@ -40,6 +40,18 @@ static void square(void) {
     point(-2000, 250, 1500, 200), point(-2000, 150, 0, 200), point(-2000, 50, -1500, 200);
 }
 
+/* A floor that falls 0.3 for each unit of x, and no walls. */
+static float descent(void *ctx, float x, float z, float top, int32_t *water) {
+    (void)ctx, (void)z, (void)top;
+    *water = 0;
+    return -0.3f * x;
+}
+
+static int32_t no_wall(void *ctx, const float a[3], const float b[3], float hit[3], float *nx, float *nz) {
+    (void)ctx, (void)a, (void)b, (void)hit, (void)nx, (void)nz;
+    return 0;
+}
+
 int main(void) {
     G64RDPlace p;
     float a[3], b[3], hit[3], nx = 0, nz = 0;
@@ -80,6 +92,7 @@ int main(void) {
     par = g64pp_params(stats);
     g64pp_place(&body, -1500, G64PP_HOVER, -2000, 1.0f, 0.0f);
     world.ground = ground, world.sweep = sweep, world.ctx = NULL;
+    world.stick = 0.0f;
     for (frame = 0; frame < 4000; frame++) {
         float tx, tz, cross;
         const G64PSPoint *t;
@@ -112,6 +125,25 @@ int main(void) {
             point(road.pt[k].x, road.pt[k].y + 600.0f, road.pt[k].z, 200);
         check(g64rd_ground(&road, 0, -2000, 40) == 0.0f, "under an overpass, a low pod is on the lower layer");
         check(g64rd_ground(&road, 0, -2000, 640) == 600.0f, "a high pod is on the upper layer");
+    }
+
+    /* A long descent of 0.3: a pod that sticks stays on the ground, and one that doesn't leaves it. */
+    {
+        int32_t stick, airFrames[2] = {0, 0};
+        for (stick = 0; stick < 2; stick++) {
+            world.ground = descent, world.sweep = no_wall, world.ctx = NULL;
+            world.stick = stick ? 0.6f : 0.0f;
+            g64pp_place(&body, 0, G64PP_HOVER, 0, 1.0f, 0.0f);
+            for (frame = 0; frame < 300; frame++) {
+                memset(&in, 0, sizeof in);
+                in.throttle = 1;
+                g64pp_frame(&par, &body, &in, &world);
+                airFrames[stick] += frame > 100 && body.air > 0;
+            }
+        }
+        printf("     the descent: %d frames in the air without the stick, %d with it\n", airFrames[0], airFrames[1]);
+        check(airFrames[0] > 20, "without the stick, a fast pod leaves a floor that falls away");
+        check(airFrames[1] == 0, "with the stick, it follows the floor down");
     }
 
     /* What can be a road. */

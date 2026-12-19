@@ -79,6 +79,7 @@ static Run drive(const G64PSLine *l, int skill, uint32_t seed, int laps, int fra
         stats[k] = 100;
     par = g64pp_params(stats);
     w.ground = ground, w.sweep = sweep, w.ctx = NULL;
+    w.stick = 0.0f;
     g64pp_place(&b, l->pt[0].x, G64PP_HOVER, l->pt[0].z, 0.0f, 1.0f);
     b.wear[1] = wear;
     g64ps_bot_init(&bot, skill, seed);
