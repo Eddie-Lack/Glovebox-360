@@ -243,8 +243,10 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
   due (`hubTarget` 7, after Space's last boss). A visit before that changes nothing.
 - A player only has to walk there. The ball doesn't have to come along. It doesn't matter how the glove arrives:
   from the bridge's gate, or from any part along the walk (VERIFIED in the test).
-- After Space's last boss, Level select can leave a world's boss unbeaten. Then `hubTarget` stays below 7, and the
-  fountain never finishes the run. This is the game's own count of crystals.
+- `hubTarget` is 1 from the start (`G64NonStopLevelLoaded`), and each world's boss adds one the first time its end
+  is taken (`WORLD_EXIT`, game.c). So it reaches 7 only when all 6 bosses were beaten in the run. A run that skips a
+  boss, with Level select or a door, never finishes at the fountain. Neither did it before the walk opened: the
+  game's ending needs `hubLevel` 7.
 - Every crystal due flies at once, a new one every 10 frames, each to its pedestal, in 40 frames with an arc. Each
   starts with a flash of lightning and a sound, and lands with another. The players are held still while they fly.
 - The timer stops at the frame the last one starts (`stopAt`). Measured: crystals in at frames 168 to 228, 10 apart;

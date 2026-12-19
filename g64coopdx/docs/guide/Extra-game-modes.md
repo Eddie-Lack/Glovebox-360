@@ -497,7 +497,7 @@ After Space's last boss you land on the bridge
 
 - Walk up to the fountain. Glover gives back every crystal, one after another
 - You don't need the ball. Any way there works, also along the walk from another part
-- Before Space's last boss is beaten, the fountain takes nothing
+- The fountain takes nothing until every world's boss is beaten
 - The timer stops the moment the last one starts. The game's ending and credits follow, with your time
 
 ### Level wins and medals
