@@ -228,13 +228,66 @@ static void OpenDoors(void) {
         }
 }
 
+/* The walk's band (src/client/nonstop.c, WALK_Z and WALK_HALF), and how far from a doorway's middle its end lies. */
+#define WALK_NEAR 880.0f
+#define WALK_FAR 1080.0f
+#define DOORWAY_HALF 120.0f
+/* The faces that OpenWalk took out of the collisions in this level. */
+static s32 walkOpened;
+
+/* 1 when a face of the landscape closes the end of a doorway on the walk: a wall that faces into the doorway (-z),
+   with its three corners at one z in the walk's band, within DOORWAY_HALF of the middle of a world's doorway or of
+   the cave's way in, at x 0. */
+static s32 DoorwayEnd(const CollFace *f) {
+    f32 z = f->edgeStart[0].z, x = f->edgeStart[0].x, d;
+    s32 c, w;
+    if (f->plane.z > -0.99f || z < WALK_NEAR || z > WALK_FAR)
+        return 0;
+    for (c = 1; c < 3; c++)
+        if (f->edgeStart[c].z - z > 1.0f || z - f->edgeStart[c].z > 1.0f)
+            return 0;
+    for (w = 1; w <= WORLDS + 1; w++) {
+        d = x - (w <= WORLDS ? COPY_X(w) : 0.0f);
+        if (d > -DOORWAY_HALF && d < DOORWAY_HALF)
+            return 1;
+    }
+    return 0;
+}
+
+/* The end of each world's doorway (z 902) and of the cave's way in (z 988) is a wall that faces into the doorway. In
+   the game a player goes through an exit before it. Here the walk lies behind it: a glove could come in from the walk,
+   but not go out. OpenWalk takes these faces out of the collisions: CollideActorWithPlane passes over a face without
+   its projection. Their picture stays. */
+static void OpenWalk(void) {
+    Actor *a;
+    u32 k;
+    walkOpened = 0;
+    for (a = collisionList.head.collNext; a != &collisionList.head; a = a->collNext) {
+        if (a->inst == NULL || a->inst->obj == NULL || a->inst->obj->mesh == NULL || a->faces == NULL)
+            continue;
+        for (k = 0; k < a->inst->obj->mesh->numFaces; k++) {
+            CollFace *f = &a->faces[k];
+            if (!DoorwayEnd(f))
+                continue;
+            f->proj[0] = f->proj[1] = f->proj[2] = f->proj[3] = 0.0f;
+            walkOpened++;
+        }
+    }
+}
+
+s32 G64NonStopWalkOpened(void) {
+    return walkOpened;
+}
+
 void G64NonStopLevelLoaded(void) {
+    walkOpened = 0;
     if (!G64NonStopHall())
         return;
     /* The first crystal is due from the start: the game gives it in the intro, before the cave. */
     if (saveSlot[currentSaveSlot].hubTarget == 0)
         saveSlot[currentSaveSlot].hubTarget = 1;
     OpenDoors();
+    OpenWalk();
 }
 
 void G64NonStopDoorsAgain(void) {
@@ -308,6 +361,10 @@ static void Fountain(void) {
         /* With EACH PLAYER FINISHES the crystals are each player's own: all 7 fly for a player who may finish and
            hasn't. The hub's count of crystals stays as it is. */
         if (!alone && saveSlot[currentSaveSlot].hubLevel >= saveSlot[currentSaveSlot].hubTarget)
+            return;
+        /* The walk and the cave are open from the start (OpenWalk). The crystals wait until all 7 are due: every
+           world is done. */
+        if (!alone && saveSlot[currentSaveSlot].hubTarget < 7)
             return;
         for (p = 0; p < G64_MAX_PLAYERS; p++) {
             if ((alone && (!MayFinish(p) || Finished(p))) || !G64PlayerPosition(p, &x, &y, &z))
