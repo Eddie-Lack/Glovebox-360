@@ -137,6 +137,11 @@ typedef struct G64ApHud {
 /* Fills out and returns 1 with the mode on, in a level or the hub. */
 s32 G64ApHudInfo(G64ApHud *out);
 s32 G64ApEntranceSlot(void);
+/* With entrances moved, in a wayroom: its portraits over the doors, in the doors' order (level 1, 2, 3, the boss, the
+   bonus). For each, the middle of its plaque, the level its door leads to in the seed, and the address its plaque
+   reads its picture from. Returns how many, at most max (5); 0 with the mode off, with entrances that stay, or
+   outside a wayroom. The game's state only (the client's flyovers, docs/archipelago.md). */
+s32 G64ApPortraits(f32 (*pos)[3], s32 *level, u32 *image, s32 max);
 /* Warps: 1 when the warp on a platform leads to another level. The glove then leaves the level; a ball alone stays. */
 struct Actor;
 struct Platform;

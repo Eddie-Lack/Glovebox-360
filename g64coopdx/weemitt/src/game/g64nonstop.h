@@ -118,6 +118,10 @@ s32 G64NonStopPortraitSeen(const f32 pos[3], f32 *depth);
 /* Portrait i's plaque reads its picture at image from now on: the address in its display list changes. For the
    view's copy of the state only. Returns 1 when it changed. */
 s32 G64NonStopPortraitShow(s32 i, u32 image);
+/* In any level: of the two plaques with tags tag and doneTag, the one that shows (the higher): the middle of its
+   quad in pos, and the address its display list reads its picture from in image. Returns 0 without one. The game's
+   state only (the Archipelago mode's portraits, g64ap.c). */
+s32 G64Plaque(s32 tag, s32 doneTag, f32 pos[3], u32 *image);
 /* In any level: the glove's place first, then the place of each gate and each exit, at most max. The client's
    flyover tours them. The game's state only. */
 s32 G64LevelPoints(f32 (*pos)[3], s32 max);

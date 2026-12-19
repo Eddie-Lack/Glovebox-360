@@ -120,6 +120,12 @@ void G64SetViewCameraAt(const float pos[3], const float target[3]);
    GFX_INSET_IMAGE(slot). */
 int gfx_inset_draw(int slot, const void *tasks, int count, int w, int h, float wide);
 void gfx_insets_free(void);
+void gfx_inset_alias(const unsigned int *addr, const int *slot, int count);
+/* The Archipelago mode's wayroom portraits (weemitt's g64ap.c). */
+int G64ApPortraits(float (*pos)[3], int *level, unsigned int *image, int max);
+int G64ApLevelBit(int level);
+void port_game_boot(void);
+int port_game_frame_count(void);
 #define INSET_IMAGE(slot) (0xF0000000u + ((unsigned int)(slot) << 16))
 void G64ArenaSetHud(int style);
 void G64HudName(const char *name);
@@ -5691,10 +5697,9 @@ static void flyover_draw(void *ctx, int job, const void *tasks, int count) {
         flyHave[flyLive[flyJob[job]]] = 1;
 }
 
-void netplay_flyovers(void) {
-    if (!active || flyLiveCount == 0 || !boot)
-        return;
-    if (!flyover && (flyover = g64_flyover_new(engine, boot)) == NULL) {
+/* Draws the live portraits' pictures, with levels built from the state from. */
+static void flyover_jobs(Engine *e, const void *from) {
+    if (!flyover && (flyover = g64_flyover_new(e, from)) == NULL) {
         flyLiveCount = 0;
         return;
     }
@@ -5728,12 +5733,115 @@ void netplay_flyovers(void) {
     flyLiveCount = 0;
 }
 
+void netplay_flyovers(void) {
+    if (!active || flyLiveCount == 0 || !boot)
+        return;
+    flyover_jobs(engine, boot);
+}
+
+/* ---- An Archipelago run's wayroom portraits (docs/archipelago.md, "The portraits' flyovers"). The run is solo: the
+   game's own state is drawn, with no view copy. So the plaques keep their lists, and the renderer reads each picture
+   in place of its plaque's own (gfx_inset_alias). A level's picture is in the inset slot of its level bit. Solo has
+   no boot state: soloBoot is made once, from the state before the start screen and power-on, as the start screen's
+   backgrounds are. */
+#define AP_PORTRAITS 5
+static void *soloBoot;
+static int soloFrame = -1;
+static int soloShown[AP_PORTRAITS], soloShownCount;
+
+/* Makes soloBoot. The engine's state is saved first and loaded again after. */
+static int solo_boot(Engine *e, const void *beforeTitle) {
+    size_t size = engine_state_size(e);
+    unsigned char *live;
+    int ok = 0;
+    if (soloBoot)
+        return 1;
+    soloBoot = malloc(size);
+    live = malloc(size);
+    if (soloBoot && live) {
+        /* Buffers that never held a state: engine_save copies all of it. */
+        memset(soloBoot, 0, ENGINE_STATE_HEADER);
+        memset(live, 0, ENGINE_STATE_HEADER);
+        engine_save(e, live);
+        if (engine_load(e, beforeTitle) == 0) {
+            port_game_boot();
+            engine_save(e, soloBoot);
+            ok = 1;
+        }
+        engine_load(e, live);
+    }
+    free(live);
+    if (!ok) {
+        free(soloBoot);
+        soloBoot = NULL;
+    }
+    return ok;
+}
+
+void netplay_solo_flyovers(Engine *e, const void *beforeTitle, int allowed) {
+    float pos[AP_PORTRAITS][3], depth[AP_PORTRAITS];
+    int level[AP_PORTRAITS], seen[AP_PORTRAITS], slot[AP_PORTRAITS], pick[G64_FLYOVER_LIVE], aliasSlot[AP_PORTRAITS];
+    unsigned int image[AP_PORTRAITS], aliasAddr[AP_PORTRAITS];
+    int n = 0, i, k, aliases = 0, frame;
+    if (flyOff < 0)
+        flyOff = getenv("G64_TEST_NO_FLYOVERS") != NULL;
+    flyLiveCount = 0;
+    if (!active && allowed && !flyOff && e && beforeTitle)
+        n = G64ApPortraits(pos, level, image, AP_PORTRAITS);
+    if (n <= 0) {
+        gfx_inset_alias(NULL, NULL, 0);
+        soloShownCount = 0;
+        return;
+    }
+    /* The log names the levels behind the doors once for each visit (tests/rom/ap_window.py). */
+    for (i = 0; i < n && n == soloShownCount && soloShown[i] == level[i]; i++)
+        ;
+    if (i < n || n != soloShownCount) {
+        char text[80];
+        int at = 0;
+        for (i = 0; i < n; i++) {
+            soloShown[i] = level[i];
+            at += snprintf(text + at, sizeof text - (size_t)at, " %d", level[i]);
+        }
+        soloShownCount = n;
+        plog_printf("g64coopdx: archipelago: the wayroom's portraits show levels%s", text);
+    }
+    for (i = 0; i < n; i++) {
+        slot[i] = G64ApLevelBit(level[i]);
+        seen[i] = slot[i] >= 0 && slot[i] < G64_NONSTOP_PORTRAITS && G64NonStopPortraitSeen(pos[i], &depth[i]);
+    }
+    k = g64_flyover_pick(seen, depth, n, G64_FLYOVER_LIVE, pick);
+    for (i = 0; i < k; i++) {
+        flyLive[i] = slot[pick[i]];
+        flyLevel[i] = level[pick[i]];
+    }
+    flyLiveCount = k;
+    /* The pictures are drawn once for each game frame, as online: a drawn frame that ran no game frame draws none. */
+    frame = port_game_frame_count();
+    if (k > 0 && frame != soloFrame && solo_boot(e, beforeTitle)) {
+        soloFrame = frame;
+        flyover_jobs(e, soloBoot);
+    }
+    flyLiveCount = 0;
+    for (i = 0; i < n; i++)
+        if (slot[i] >= 0 && slot[i] < G64_NONSTOP_PORTRAITS && flyHave[slot[i]]) {
+            aliasAddr[aliases] = image[i];
+            aliasSlot[aliases++] = slot[i];
+        }
+    gfx_inset_alias(aliasAddr, aliasSlot, aliases);
+}
+
 static void flyover_end(void) {
     g64_flyover_free(flyover);
     flyover = NULL;
     flyLiveCount = 0;
     memset(flyHave, 0, sizeof flyHave);
     flyStart = 0;
+    free(soloBoot);
+    soloBoot = NULL;
+    soloFrame = -1;
+    soloShownCount = 0;
+    gfx_inset_alias(NULL, NULL, 0);
     gfx_insets_free();
 }
 

@@ -23,6 +23,7 @@ PORT_C_BEGIN
 #include "hand.h"
 #include "g64ap.h"
 #include "g64forge.h"
+#include "g64nonstop.h"
 #include "g64players.h"
 #include "puzzle.h"
 #include "maths.h"
@@ -801,6 +802,44 @@ s32 G64ApBonusOpen(s32 w, s32 *open) {
     *open = bit_done(slot_target(b + G64AP_SLOT_BONUS))
             || (bit_all(slot_target(b)) && bit_all(slot_target(b + 1)) && bit_all(slot_target(b + 2)));
     return 1;
+}
+
+/* The wayroom's portraits (docs/archipelago.md, "The portraits' flyovers"): plaque tags 11 to 15 over the doors to
+   level 1, 2, 3, the boss and the bonus, or 21 to 25, the same plaques once a level's garibs are all found. */
+#define PORTRAIT_TAG 11
+#define PORTRAIT_TAG_DONE 21
+
+s32 G64ApPortraits(f32 (*pos)[3], s32 *level, u32 *image, s32 max) {
+    s32 w = gameInfo.world, k, n = 0;
+    if (!on || !entrances_moved() || gameInfo.level != WAYROOM || w < 1 || w > G64AP_WORLDS)
+        return 0;
+    for (k = 0; k < 5 && n < max; k++) {
+        if (!G64Plaque(PORTRAIT_TAG + k, PORTRAIT_TAG_DONE + k, pos[n], &image[n]))
+            continue;
+        level[n] = G64ApSlotLevel(slot_target((w - 1) * 5 + k));
+        n++;
+    }
+    return n;
+}
+
+/* For tests: a run without a server (tests/rom/ap_window.py). The entrance at level bit k leads to the level of bit
+   to[k], every world key is held, and the next level's start has world w's progress, with no level done. */
+void G64ApTestEntrances(s32 w, const s32 *to) {
+    G64ApMode m;
+    G64ApItems it;
+    G64Save save;
+    s32 k;
+    memclear(&m, sizeof m);
+    memclear(&it, sizeof it);
+    memclear(&save, sizeof save);
+    m.crystalsNeeded = 7;
+    for (k = 0; k < G64AP_BITS; k++)
+        m.slotTo[k] = (s8)(to[k] >= 0 && to[k] < G64AP_BITS ? to[k] + 1 : 0);
+    it.worldKeys = (1u << G64AP_WORLDS) - 1;
+    G64ApSetMode(&m);
+    G64ApSetItems(&it);
+    save.hubTarget = save.hubLevel = 1;
+    G64SetStartRecord(w, &save);
 }
 
 /* For tests: the place of the first platform with a tag. */

@@ -685,21 +685,45 @@ s32 G64NonStopDoorView(const char *const *levelNames, s32 count) {
 #define CMD_LOADBLOCK 0xF3
 #define CMD_LOADTILE 0xF4
 
+/* The plaque of the two with tags a and b that shows: the higher one. NULL when neither has a model. */
+static Platform *ShownPlaque(s32 a, s32 b) {
+    Platform *pa = TagToFirstPlatform(a), *pb = TagToFirstPlatform(b);
+    if (pa == NULL || (pb != NULL && pb->actor.pos.y > pa->actor.pos.y))
+        pa = pb;
+    if (pa == NULL || pa->actor.inst == NULL || pa->actor.inst->obj == NULL)
+        return NULL;
+    return pa;
+}
+
 /* The plaque of portrait i (world i / 5 + 1, door i % 5) that shows, or NULL. */
 static Platform *Portrait(s32 i) {
     s32 w = i / 5 + 1, k = i % 5;
-    Platform *a = TagToFirstPlatform(TAG(w, PORTRAIT_TAG + k)), *b = TagToFirstPlatform(TAG(w, PORTRAIT_TAG_DONE + k));
-    if (a == NULL || (b != NULL && b->actor.pos.y > a->actor.pos.y))
-        a = b;
-    if (a == NULL || a->actor.inst == NULL || a->actor.inst->obj == NULL)
-        return NULL;
-    return a;
+    return ShownPlaque(TAG(w, PORTRAIT_TAG + k), TAG(w, PORTRAIT_TAG_DONE + k));
+}
+
+/* The middle of a plaque's quad: the plaque's place is above it. */
+static void PlaqueMiddle(Platform *platform, f32 pos[3]) {
+    Mesh *mesh = (Mesh *)platform->actor.inst->obj->mesh;
+    s32 k;
+    pos[0] = platform->actor.pos.x;
+    pos[1] = platform->actor.pos.y;
+    pos[2] = platform->actor.pos.z;
+    if (mesh != NULL && mesh->numVerts > 0 && mesh->verts != NULL) {
+        f32 sum[3] = {0.0f, 0.0f, 0.0f};
+        Vec3 *v = (Vec3 *)mesh->verts;
+        for (k = 0; k < mesh->numVerts; k++) {
+            sum[0] += v[k].x;
+            sum[1] += v[k].y;
+            sum[2] += v[k].z;
+        }
+        for (k = 0; k < 3; k++)
+            pos[k] += sum[k] / (f32)mesh->numVerts;
+    }
 }
 
 s32 G64NonStopPortraits(f32 (*pos)[3], s32 *level, s32 max) {
-    s32 i, n = 0, k, w;
+    s32 i, n = 0, w;
     Platform *platform;
-    Mesh *mesh;
     if (!G64NonStopHall())
         return 0;
     for (i = 0; i < G64_NONSTOP_PORTRAITS && i < max; i++, n++) {
@@ -708,22 +732,7 @@ s32 G64NonStopPortraits(f32 (*pos)[3], s32 *level, s32 max) {
             continue;
         if (!G64NonStopExit(G64_NONSTOP_EXIT_FIRST + i, &level[i], &w))
             level[i] = -1;
-        pos[i][0] = platform->actor.pos.x;
-        pos[i][1] = platform->actor.pos.y;
-        pos[i][2] = platform->actor.pos.z;
-        /* The middle of the quad: the plaque's place is above it. */
-        mesh = (Mesh *)platform->actor.inst->obj->mesh;
-        if (mesh != NULL && mesh->numVerts > 0 && mesh->verts != NULL) {
-            f32 sum[3] = {0.0f, 0.0f, 0.0f};
-            Vec3 *v = (Vec3 *)mesh->verts;
-            for (k = 0; k < mesh->numVerts; k++) {
-                sum[0] += v[k].x;
-                sum[1] += v[k].y;
-                sum[2] += v[k].z;
-            }
-            for (k = 0; k < 3; k++)
-                pos[i][k] += sum[k] / (f32)mesh->numVerts;
-        }
+        PlaqueMiddle(platform, pos[i]);
     }
     return n;
 }
@@ -754,6 +763,16 @@ s32 G64NonStopPortraitShow(s32 i, u32 image) {
         (word = PictureWord(platform)) == NULL)
         return 0;
     *word = image;
+    return 1;
+}
+
+s32 G64Plaque(s32 tag, s32 doneTag, f32 pos[3], u32 *image) {
+    Platform *platform = ShownPlaque(tag, doneTag);
+    u32 *word;
+    if (platform == NULL || (word = PictureWord(platform)) == NULL)
+        return 0;
+    PlaqueMiddle(platform, pos);
+    *image = *word;
     return 1;
 }
 
