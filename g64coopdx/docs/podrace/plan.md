@@ -816,6 +816,9 @@ Windows +mods build named to the owner.
 | 8 | Online: `podpick`, the host's checks and options, 16 players, late joiners | done. Each player's pick from their last Glod slot (`src/client/podpick.c`, fuzzed), the host's check, the session event, the option `TOP GRADE`; a late joiner on a full grid takes the last bot's pod. `make podrace` round 9 with 2, 16 and a late joiner |
 | 9 | Secrets, codes, the cheats page, mirror tracks, polish, `playing.md` | done. Ten codes on a slot's `CODES` page, five cheats on its `CHEATS` page (options 14 and 15 outside the tournament), mirrored tracks drawn flipped with each player's stick turned over, The Ball's and The Wizard's secrets, a hidden garib bag in each tournament race with a bonus for a circuit's bags (save version 2). The strings that were planned but not built (the pause page, the options page, `NEW TRACK`, `TWO STICKS`) are gone from section 17. `make podrace` rounds 10 and 11, `make glodwindow` with codes and cheats, `docs/podrace/codes.md` and `docs/podrace/playing.md` |
 
+After milestone 9 the tracks are redesigned: [redesign.md](redesign.md) has the audit, the road and its
+milestones R1 to R6.
+
 ## 20. The owner's answers
 
 The owner answered the first questions on 18 December 2026.
