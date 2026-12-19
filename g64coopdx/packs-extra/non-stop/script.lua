@@ -18,15 +18,20 @@
 -- each player, player p in value 10 + p // 4. The game shows them where it shows the lives, and the boards at the
 -- run's end show them.
 --
+-- With the option CATCH-UP, a player with fewer level wins than the leader is faster, jumps higher and has more
+-- power in the ball (catch_up). A run with CATCH-UP on at any time shows CATCH-UP after the time: the script asks
+-- for value 14 once, and it stays.
+--
 -- The packs Non-stop and Non-stop (Next World) have this same script.
 local ATLANTIS1 = 10
+local CATCH_UP_USED = 14
 local CHEATS = 15
 local WINS, WORLD_END = 2, 8
 local FINISH = 32
 local DEATHS = 10
 -- Frames the level wins show after a world's end.
 local BOARD_TIME = 200
-local asked, stopAsked = false, false
+local asked, stopAsked, catchUpAsked = false, false, false
 local boardShown = false
 
 -- The option that has each player finish every level themselves.
@@ -54,6 +59,35 @@ end
 
 local function wins_of(p)
   return (game.session(WINS + p // 4) >> (8 * (p % 4))) & 0xFF
+end
+
+-- The option CATCH-UP: 0 off, 1 low, 2 medium, 3 high.
+local function catch_up_strength()
+  return game.option(6, "CATCH-UP", 0, 0, 3, 1, "OFF|LOW|MEDIUM|HIGH")
+end
+
+-- The wins a player trails the leader by that count, at most: more behind gives no more boost.
+local CATCH_UP_CAP = 5
+
+-- Each player here gets boosts that grow with the wins they trail the leader by, up to CATCH_UP_CAP, times the
+-- strength: per win, 2 percent faster per step of strength, a jump 1 percent higher per step, and 2 percent more
+-- power in the ball per step. At HIGH, 5 wins behind: 30, 15 and 30 percent. The leader is whoever has the most
+-- wins, also in another level.
+local function catch_up()
+  local strength = catch_up_strength()
+  if strength > 0 and game.session(CATCH_UP_USED) == 0 and not catchUpAsked then
+    catchUpAsked = game.add_session(CATCH_UP_USED, 1)
+  end
+  local leader = 0
+  for p = 0, 15 do
+    leader = math.max(leader, wins_of(p))
+  end
+  for p = 0, 15 do
+    if game.has_player(p) then
+      local behind = math.min(leader - wins_of(p), CATCH_UP_CAP) * strength
+      game.boost(p, 2 * behind, behind, 2 * behind)
+    end
+  end
 end
 
 local function deaths_of(p)
@@ -192,6 +226,7 @@ end
 
 function on_frame()
   ball()
+  catch_up()
   local start, stopped = game.session(0), game.session(1)
   local stop, who = game.clock_stop()
   local solo = alone()
@@ -220,6 +255,9 @@ function on_frame()
   local text = time_text(now - start)
   if game.session(CHEATS) ~= 0 then
     text = text .. "   CHEATS"
+  end
+  if game.session(CATCH_UP_USED) ~= 0 then
+    text = text .. "   CATCH-UP"
   end
   game.board(1, text)
 end

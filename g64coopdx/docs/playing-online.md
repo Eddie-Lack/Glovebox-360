@@ -1061,6 +1061,17 @@ The option **EACH PLAYER FINISHES** (0, the default; 1 is on) has each player fi
 - Players in one level share it, as in any game online. Where the game ends a level for everyone in it, such as
   Space's first boss and its last boss's scene, all of them move.
 
+The option **CATCH-UP** (**OFF**, the default; **LOW**, **MEDIUM**, **HIGH**) helps the players who are behind:
+
+- A player with fewer level wins than the leader is faster (walking, running, rolling the ball), jumps higher (the
+  jump and the double jump) and has more power in the ball (throws, slaps, flips and bounces).
+- The boosts grow with the wins the player trails by, up to 5. For each win behind: 2 percent of speed, 1 percent of
+  jump and 2 percent of ball power at **LOW**, twice that at **MEDIUM**, three times at **HIGH**. So at **HIGH**, 5
+  wins behind gives 30 percent more speed, 15 percent more jump and 30 percent more ball power.
+- The leader and the players level with them get nothing.
+- A run with **CATCH-UP** on at any time shows `CATCH-UP` after the time, as cheats show `CHEATS`. It stays when the
+  option goes off.
+
 Lives and deaths, with or without the option:
 
 - Lives never run out. A death sends you back to your checkpoint, as online play always does.

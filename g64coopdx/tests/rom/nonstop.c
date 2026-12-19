@@ -25,9 +25,14 @@
  *     last one's start, and the players are held. The game's ending then leads to the outro.
  *   - The portraits over the doors: 30, each with its door's level. The flyovers of all 30 levels draw on one
  *     machine, the plaques take their pictures in the view's copy, and the game's state doesn't change.
+ *   - CATCH-UP: a player 2 wins behind gets the boosts of each strength on both machines, the leader none, and the
+ *     time shows CATCH-UP from the option's first use on.
+ *   - The boosts in the game: with the same inputs, a glove with a boost walks, rolls, jumps, throws, slaps and
+ *     bounces more than without one.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: nonstop ROM. Without a ROM file it prints that it was skipped and exits with 0. make nonstop runs it. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -79,6 +84,19 @@ void G64NonStopTestCamera(const float eye[3], const float at[3]);
 int G64NonStopPortraits(float (*pos)[3], int *level, int max);
 int G64NonStopPortraitSeen(const float pos[3], float *depth);
 int G64NonStopPortraitShow(int i, unsigned int image);
+int G64Boost(int player, int kind);
+int G64PlayerHoldsBall(int who);
+void G64PlaceBall(int p, float x, float y, float z);
+void G64SetBoost(int player, int speed, int jump, int ball);
+int G64BallPosition(int p, float *x, float *y, float *z);
+int G64FontDraws(char c, int font);
+extern int g64Online;
+extern unsigned short g64Buttons[16];
+extern signed char g64StickX[16], g64StickY[16];
+void G64StartPlayers(unsigned present);
+void G64SetPresent(unsigned present);
+void G64SetStartRecord(int world, const void *save);
+void port_game_start_level(int level);
 
 /* enum Level and enum ExitType (weemitt/include/enums.h). */
 enum {
@@ -1340,6 +1358,221 @@ static void alone_space(Engine *e, void *boot) {
     stop(e, boot, rom, romSize);
 }
 
+/* CATCH-UP (option 6): player 0 takes the exits of Atlantis 1 and 2, and player 1 trails by 2 wins. Each strength
+   gives player 1 its boosts on both machines, and the leader none: per win behind, 2 percent of speed, 1 of jump and
+   2 of ball power for each step of strength. The time shows CATCH-UP once the option is on, and keeps it when the
+   option goes off again. */
+static void catch_up_boosts(int m, int out[2][3]) {
+    int p, k;
+    for (p = 0; p < 2; p++)
+        for (k = 0; k < 3; k++)
+            out[p][k] = in_game(m) ? G64Boost(p, k) : -1;
+}
+
+static void catch_up(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const G64TestExit exits[] = {{CAVE, 60, 0, G64_NONSTOP_EXIT(1, 0)},
+                                 {ATLANTIS1, 100, 0, LEVEL_EXIT},
+                                 {ATLANTIS2, 30, 0, LEVEL_EXIT}};
+    /* The strengths in the order the test sets them, and player 1's boosts at each, 2 wins behind. */
+    static const int strength[4] = {0, 3, 1, 0}, want[4][3] = {{0, 0, 0}, {12, 6, 12}, {4, 2, 4}, {0, 0, 0}};
+    char text[300];
+    int k, m, b[2][3];
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, NULL, timerExtra, exits, 3))
+        return;
+    run(80);
+    arrive(ATLANTIS1, "with CATCH-UP, the door to Atlantis 1");
+    arrive(ATLANTIS2, "Atlantis 1's end leads to Atlantis 2");
+    arrive(ATLANTIS3, "Atlantis 2's end leads to Atlantis 3");
+    run(30);
+    snprintf(text, sizeof text, "the level wins before CATCH-UP: %.0f (2 for player 0, 0 for player 1)", wins_on(0));
+    check(wins_on(0) == 2 && wins_on(1) == 2, text);
+    for (k = 0; k < 4; k++) {
+        const char *line;
+        int ok = 1, marked;
+        if (k > 0) {
+            g64_ihost_set_option(host, 6, strength[k]);
+            run(40);
+        }
+        for (m = 0; m < 2; m++) {
+            catch_up_boosts(m, b);
+            snprintf(text, sizeof text,
+                     "CATCH-UP %d on machine %d: player 1's boosts %d %d %d (want %d %d %d), player 0's %d %d %d", strength[k],
+                     m, b[1][0], b[1][1], b[1][2], want[k][0], want[k][1], want[k][2], b[0][0], b[0][1], b[0][2]);
+            check(b[1][0] == want[k][0] && b[1][1] == want[k][1] && b[1][2] == want[k][2] && b[0][0] == 0 &&
+                      b[0][1] == 0 && b[0][2] == 0,
+                  text);
+        }
+        line = in_game(0) ? G64HideBoardLine(0) : NULL;
+        marked = line && strstr(line, "   CATCH-UP") == line + 8;
+        ok = k == 0 ? line && strlen(line) == 8 && G64LuaSessionValue(14) == 0 : marked && G64LuaSessionValue(14) != 0;
+        snprintf(text, sizeof text, "CATCH-UP %d: the time %s: %s", strength[k],
+                 k == 0 ? "isn't marked" : k == 3 ? "stays marked with the option off" : "is marked", line ? line : "(none)");
+        check(ok && G64LuaSessionValue(15) == 0, text);
+    }
+    check(G64FontDraws('-', 1) && G64FontDraws('-', 0), "the game's fonts draw the hyphen of CATCH-UP");
+    clean("Non-stop's CATCH-UP");
+    stop(e, boot, rom, romSize);
+}
+
+/* The boosts in the game: player 1's glove and ball in Atlantis 1, with the same inputs, without a boost and with
+   one of 30 percent of each kind (game.boost). The faster glove walks and rolls the ball faster, jumps higher, and
+   throws, slaps and bounces the ball harder. Offline, two players in one engine, as tests/rom/anyball.c. */
+typedef struct {
+    unsigned levels, allGaribs;
+    unsigned char hubTarget, hubLevel, worldComplete, raisedBit;
+} TestSave;
+
+static Engine *boostEngine;
+
+static void boost_frame(unsigned short b, signed char y) {
+    EngineInput in;
+    G64SetPresent(0x3);
+    memset(g64Buttons, 0, sizeof g64Buttons);
+    memset(g64StickX, 0, sizeof g64StickX);
+    memset(g64StickY, 0, sizeof g64StickY);
+    g64Buttons[0] = g64Buttons[1] = b;
+    g64StickY[0] = g64StickY[1] = y;
+    memset(&in, 0, sizeof in);
+    in.buttons = b;
+    in.y = y;
+    engine_step(boostEngine, &in);
+}
+
+static float len2(float x, float z) {
+    return sqrtf(x * x + z * z);
+}
+
+/* One trial from the ready state, with player 1's boosts at pct percent. Gives the measures of player 1: [0] the
+   glove's top speed walking, [1] the ball's top speed rolled, [2] the jump's height, [3] the thrown ball's top speed,
+   [4] its top upward speed, [5] the slapped ball's top speed, [6] the bounce's top height. In hundredths. */
+static void boost_trial(void *ready, int pct, int out[7]) {
+    float x, y, z, px, py, pz, top, h0;
+    int f;
+    memset(out, 0, sizeof(int) * 7);
+    /* Walking: let go of the ball, then forward. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    for (f = 0; f < 30; f++)
+        boost_frame(f < 10 ? BTN_Z : 0, 0);
+    G64PlayerPosition(1, &px, &py, &pz);
+    for (top = 0, f = 0; f < 40; f++) {
+        boost_frame(0, 80);
+        G64PlayerPosition(1, &x, &y, &z);
+        if (len2(x - px, z - pz) > top)
+            top = len2(x - px, z - pz);
+        px = x, py = y, pz = z;
+    }
+    out[0] = (int)(top * 100.0f + 0.5f);
+    /* The jump, from the same place with the ball let go: A held. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    for (f = 0; f < 30; f++)
+        boost_frame(f < 10 ? BTN_Z : 0, 0);
+    G64PlayerPosition(1, &x, &h0, &z);
+    for (top = 0, f = 0; f < 30; f++) {
+        boost_frame(f < 12 ? BTN_A : 0, 0);
+        G64PlayerPosition(1, &x, &y, &z);
+        if (y - h0 > top)
+            top = y - h0;
+    }
+    out[2] = (int)(top * 100.0f + 0.5f);
+    /* Rolling: with the ball held, forward. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    G64BallPosition(1, &px, &py, &pz);
+    for (top = 0, f = 0; f < 50; f++) {
+        boost_frame(0, 80);
+        G64BallPosition(1, &x, &y, &z);
+        if (len2(x - px, z - pz) > top)
+            top = len2(x - px, z - pz);
+        px = x, py = y, pz = z;
+    }
+    out[1] = (int)(top * 100.0f + 0.5f);
+    /* The throw: B held, then let go. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    G64BallPosition(1, &px, &py, &pz);
+    for (top = 0, h0 = 0, f = 0; f < 30; f++) {
+        boost_frame(f < 10 ? BTN_B : 0, 0);
+        G64BallPosition(1, &x, &y, &z);
+        if (f >= 10 && len2(x - px, z - pz) > top)
+            top = len2(x - px, z - pz);
+        if (f >= 10 && y - py > h0)
+            h0 = y - py;
+        px = x, py = y, pz = z;
+    }
+    out[3] = (int)(top * 100.0f + 0.5f);
+    out[4] = (int)(h0 * 100.0f + 0.5f);
+    /* The slap: A held, then let go. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    G64BallPosition(1, &px, &py, &pz);
+    for (top = 0, f = 0; f < 30; f++) {
+        boost_frame(f < 10 ? BTN_A : 0, 0);
+        G64BallPosition(1, &x, &y, &z);
+        if (f >= 10 && len2(x - px, z - pz) > top)
+            top = len2(x - px, z - pz);
+        px = x, py = y, pz = z;
+    }
+    out[5] = (int)(top * 100.0f + 0.5f);
+    /* The bounce: B tapped while the ball is held, a few times. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    G64BallPosition(1, &x, &h0, &z);
+    for (top = 0, f = 0; f < 60; f++) {
+        boost_frame(f % 15 < 2 ? BTN_B : 0, 0);
+        G64BallPosition(1, &x, &y, &z);
+        if (y - h0 > top)
+            top = y - h0;
+    }
+    out[6] = (int)(top * 100.0f + 0.5f);
+}
+
+static void boost_effects(Engine *e, void *boot) {
+    static const char *const names[7] = {"walking speed", "rolling speed", "jump height", "throw speed",
+                                         "throw's lift", "slap speed", "bounce height"};
+    TestSave save;
+    void *ready = malloc(engine_state_size(e));
+    int plain[7], boosted[7], again[7], k, f, holds;
+    char text[200];
+    if (!ready)
+        return;
+    boostEngine = e;
+    engine_load(e, boot);
+    g64Online = 1;
+    G64StartPlayers(0x3);
+    memset(&save, 0, sizeof save);
+    save.levels = 1;
+    G64SetStartRecord(0, &save);
+    port_game_start_level(ATLANTIS1);
+    for (f = 0; f < 400; f++)
+        boost_frame(f < 300 && f % 30 == 0 ? BTN_A : 0, 0);
+    engine_save(e, ready);
+    /* Each ball onto its glove, which takes it. */
+    for (k = 0; k < 2; k++) {
+        float x, y, z;
+        G64PlayerPosition(k, &x, &y, &z);
+        G64PlaceBall(k, x, y + 20.0f, z + 15.0f);
+    }
+    for (f = 0; f < 40; f++)
+        boost_frame(0, 0);
+    holds = G64PlayerHoldsBall(0) && G64PlayerHoldsBall(1);
+    engine_save(e, ready);
+    check(holds, "the boosts' trials: both gloves hold their balls");
+    boost_trial(ready, 0, plain);
+    boost_trial(ready, 30, boosted);
+    boost_trial(ready, 0, again);
+    for (k = 0; k < 7; k++) {
+        snprintf(text, sizeof text, "a boost of 30 percent: the %s is %d, without it %d", names[k], boosted[k],
+                 plain[k]);
+        check(boosted[k] > plain[k] && plain[k] > 0 && again[k] == plain[k], text);
+    }
+    free(ready);
+    engine_load(e, boot);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -1389,6 +1622,8 @@ int main(int argc, char **argv) {
         alone_apart(e, boot);
         alone_fountain(e, boot);
         alone_space(e, boot);
+        catch_up(e, boot);
+        boost_effects(e, boot);
     }
     printf("%s Non-stop plays the game in one run, the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(hall);

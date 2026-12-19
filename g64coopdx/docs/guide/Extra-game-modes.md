@@ -55,7 +55,7 @@ During a game you host: the Esc menu, `Mod options`
 | Hunter, Horror | `HUNTER WAITS` 5 s |
 | Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `POWER-UPS` 1 (0 is off) |
 | Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `FOULS` 1 (0 is off) |
-| Non-stop | `POWER BALL` 0 (1 is on), `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` 1 each (0 is off), `EACH PLAYER FINISHES` 0 (1 is on) |
+| Non-stop | `POWER BALL` 0 (1 is on), `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` 1 each (0 is off), `EACH PLAYER FINISHES` 0 (1 is on), `CATCH-UP` `OFF` (`LOW`, `MEDIUM`, `HIGH`) |
 
 Best Friends and Hot Potato show the seconds left as a number over the ball
 
@@ -523,6 +523,17 @@ With `EACH PLAYER FINISHES` at `1` it's a race: everyone has to finish every lev
 - If you're in the same level as someone else, you still share it: a boss beaten is beaten for both of you. When the
   game ends a level for everyone in it, such as after Space's last boss, you all move
 - `0` is the default: everyone moves with the first one through an exit
+
+### Catch-up
+
+With `CATCH-UP` on, whoever is behind in level wins gets a boost
+
+- Faster walking, running and rolling, a higher jump, and a stronger throw, slap, flip and bounce
+- The more wins you're behind, the bigger the boost, up to 5 wins behind
+- `LOW`, `MEDIUM` or `HIGH` sets how big. At `HIGH`, 5 wins behind: 30% faster, a 15% stronger jump, 30% more ball power
+- The leader gets nothing
+- Your time shows `CATCH-UP` after it once the option has been on, even if it goes off again
+- `OFF` is the default
 
 ### The ball
 

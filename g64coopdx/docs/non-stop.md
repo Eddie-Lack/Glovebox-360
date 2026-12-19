@@ -34,6 +34,7 @@ way to settle it.
 | The music | A true crossfade in the sound library, outside the game's state |
 | After a boss | Back to the super-wayroom (`AFTER A BOSS` `WAYROOM`), or straight to the next world (`NEXT WORLD`) |
 | Each player finishes every level | An option, `EACH PLAYER FINISHES`, off by default. On, an exit moves only its own player ("Each player finishes", below) |
+| Catch-up | An option, `CATCH-UP`: `OFF` (the default), `LOW`, `MEDIUM`, `HIGH`. A player with fewer level wins than the leader is faster, jumps higher and has more power in the ball ("Catch-up", below) |
 
 ## What the game does today
 
@@ -354,9 +355,9 @@ The limits, and why:
 
 ### The ball's options
 
-The packs have six options (docs/scripts.md, "Options"): these five for the ball, and `EACH PLAYER FINISHES` ("Each
-player finishes", below). The options system shows a whole number for each, so each
-choice is its own 0 or 1, as other packs' on and off options are:
+The packs have seven options (docs/scripts.md, "Options"): these five for the ball, `EACH PLAYER FINISHES` ("Each
+player finishes", below) and `CATCH-UP` ("Catch-up", below). The ball's are each a whole number, 0 or 1, as other
+packs' on and off options are:
 
 | Option | Default | What it does |
 | --- | --- | --- |
@@ -390,6 +391,39 @@ choice is its own 0 or 1, as other packs' on and off options are:
   during the level's opening.
 - The state (the mask and the cheat's switch) is in `G64ModsHash` only when it isn't the game's own: other packs'
   hashes stay as they were.
+
+### Catch-up
+
+The owner asked for an option that helps the players who are behind. It is the packs' option 6, `CATCH-UP`, with the
+values `OFF` (0, the default), `LOW` (1), `MEDIUM` (2) and `HIGH` (3). The menu shows the names: the script declares
+them in its `game.option` call (docs/scripts.md, "Options").
+
+- **Behind** means fewer level wins than the leader. The leader is the player with the most wins in the session's
+  values 2 to 5, wherever they are. A player's deficit is the leader's wins minus theirs, at most 5 (`CATCH_UP_CAP` in
+  the script).
+- **The curve.** Linear in the deficit, times the strength, with the cap: for each win behind, 2 percent more speed,
+  1 percent more jump and 2 percent more ball power for each step of strength. At `HIGH`, 5 wins behind: 30, 15 and
+  30 percent. At `LOW`: 10, 5 and 10. The jump's step is half the others: a jump's height grows with the square of
+  its speed.
+- **The boosts.** The script computes them each frame from the session's values and the option, which are the same
+  on every machine, and gives them to the game (`game.boost`, docs/scripts.md). The game keeps a percent of each
+  kind for each player (`G64SetBoost` in g64mods.c) and puts them in `G64ModsHash` once a script has set one.
+- **Speed.** Around the glove's input (`ProcessInput`), the glove's top speed and push and the ball's top speed are
+  raised by the player's percent and put back after (`G64BoostInputBegin`, `G64BoostInputEnd`; the calls are in
+  main.c and in g64players.c's `player_frame`). It covers walking, running, rolling the ball and riding it. The
+  physics blocks are never changed for good: the ball's can be the game's shared table. A glove with a speed boost
+  keeps a ball that rolls ahead of it, as with the SPEEDUP power-up (hand.c).
+- **Jump.** The jump's and the double jump's starting speed (`ApplyAction(HAND_JUMP)` and `HAND_JUMP` in
+  `MaintainAction`, hand.c).
+- **Ball power.** The throw (`HandThrowActor`) and the slap (`HandWhackActor`), also for their previews, the flip
+  (`HAND_LOB`) and the bounce's speed (both places in hand.c).
+- Without a boost, every one of these places keeps the game's own numbers bit for bit: the factor is applied only
+  when the player has one.
+- **The mark.** A run with `CATCH-UP` on at any time shows `CATCH-UP` after the time, as `CHEATS` does. The script
+  asks for value 14 once when the option is on; it stays, also when the option goes off.
+- Measured with `make nonstop` (VERIFIED): with 30 percent of each, the same inputs give player 1 a walking speed of
+  6.74 against 5.14 a frame, a roll of 8.22 against 6.30, a jump 60.9 high against 44.7, a throw of 6.14 against 4.72,
+  a slap of 16.38 against 12.60 and a bounce 99.0 high against 57.1.
 
 ### Each player finishes
 
@@ -493,6 +527,12 @@ What the option doesn't change:
   alone to the outro with their time; then player 1 finishes with crystals of their own, joins player 0 in the
   outro, the ceremony shows, and the board has both finishes. With Next World: player 0 alone through Space's three
   boss levels to the bridge, with the count of exits that lets only player 0 finish. 0 hash mismatches.
+- `CATCH-UP`: player 0 takes the exits of Atlantis 1 and 2, so player 1 trails by 2 wins. At `OFF`, `HIGH`, `LOW`
+  and `OFF` again, both machines give player 1 the boosts of the curve (0, 12 6 12, 4 2 4, 0) and player 0 none. The
+  time is unmarked before the option's first use, shows `CATCH-UP` after it, and keeps it with the option off. 0 hash
+  mismatches. The boosts in the game: two players in Atlantis 1 in one engine, the same inputs, player 1 with and
+  without 30 percent of each; walking, rolling, the jump, the throw and its lift, the slap and the bounce are each
+  more with the boost, and the same again without it.
 - `make fuzz-nonstop` and the `nonstop=` key in `make fuzz-pack`.
 - Pictures of each part, the walk, the bridge and the fountain come from a window run under Xvfb with two players
   (not committed: they hold the game's pictures). So do the pictures of the portraits' flyovers, taken with
@@ -515,3 +555,5 @@ What the option doesn't change:
 - The ceremony's draw is run in the test, and the board's lines are checked, but neither is checked in a picture
   (UNKNOWN how they look; a window run to the fountain with two players settles it).
 - The doors' names aren't checked in a picture (a window run in the super-wayroom settles how they look).
+- `CATCH-UP`'s boosts were measured in Atlantis 1 only. Places that use the glove's speed in other ways (the
+  catapults, the frog, the rotor power-up, swimming) weren't checked with a boost (UNKNOWN whether they feel right).

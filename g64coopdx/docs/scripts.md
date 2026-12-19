@@ -310,6 +310,8 @@ player `p`: only the host sets them, and a script reads them with `game.session`
   every level the run needs: levels 1 to 3 and the boss of each world, and Space's three boss levels. Value 32 + `p`
   is the session's clock at player `p`'s finish, plus 1, or 0. The host sets both (`G64_NONSTOP_MAY_FINISH_KEY` and
   `G64_NONSTOP_FINISH_KEY` in src/client/imsg.h).
+- Non-stop's script asks for value 14 once when its option `CATCH-UP` is on, and shows `CATCH-UP` after the time
+  while it isn't 0.
 - In Non-stop the host counts each player's deaths in the run in values 10 to 13, a byte for each player, as the wins:
   player `p`'s deaths are `(game.session(10 + p // 4) >> (8 * (p % 4))) & 0xFF`. They count from the run's start
   (value 0) and stop at 255 (`G64_NONSTOP_DEATHS_KEY` in src/client/imsg.h).
