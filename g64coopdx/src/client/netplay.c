@@ -5646,7 +5646,9 @@ static int flyLive[G64_FLYOVER_LIVE], flyLevel[G64_FLYOVER_LIVE], flyLiveCount;
 static unsigned char flyHave[G64_NONSTOP_PORTRAITS];
 static uint32_t flyStart;
 static unsigned flyTurn;
-static int flyJob; /* the live portrait drawn now */
+/* The pictures drawn in a game frame, and the live portraits drawn now (indexes into flyLive) with their levels. */
+#define FLY_TURN 2
+static int flyJob[FLY_TURN], flyJobLevel[FLY_TURN];
 static int flyOff = -1;
 
 /* In the view, with the view's camera set: the portraits in the picture, the nearest of them to play, and the
@@ -5685,9 +5687,8 @@ static void flyover_view(void) {
 
 static void flyover_draw(void *ctx, int job, const void *tasks, int count) {
     (void)ctx;
-    (void)job;
-    if (gfx_inset_draw(flyLive[flyJob], tasks, count, FLY_W, FLY_H, FLY_WIDE))
-        flyHave[flyLive[flyJob]] = 1;
+    if (gfx_inset_draw(flyLive[flyJob[job]], tasks, count, FLY_W, FLY_H, FLY_WIDE))
+        flyHave[flyLive[flyJob[job]]] = 1;
 }
 
 void netplay_flyovers(void) {
@@ -5699,20 +5700,26 @@ void netplay_flyovers(void) {
     }
     if (flyStart == 0)
         flyStart = now_ms() ? now_ms() : 1;
-    /* One portrait's picture is drawn in a frame, in turn, and one level is built at most (docs/non-stop.md, "The
-       portraits' flyovers"). A portrait without a picture yet comes first. */
+    /* FLY_TURN portraits' pictures are drawn in a game frame, in turn, and one level is built at most
+       (docs/non-stop.md, "The portraits' flyovers"). Portraits without a picture yet come first. */
     {
         unsigned long bytes;
-        int before, after, j = -1, k;
+        int before, after, n = 0, k;
         uint32_t t0 = now_ms();
-        for (k = 0; k < flyLiveCount && j < 0; k++)
+        for (k = 0; k < flyLiveCount && n < FLY_TURN; k++)
             if (!flyHave[flyLive[k]])
-                j = k;
-        if (j < 0)
-            j = (int)(flyTurn++ % (unsigned)flyLiveCount);
-        flyJob = j;
+                flyJob[n++] = k;
+        for (k = 0; k < flyLiveCount && n < FLY_TURN && n < flyLiveCount; k++) {
+            int j = (int)(flyTurn++ % (unsigned)flyLiveCount), m;
+            for (m = 0; m < n && flyJob[m] != j; m++)
+                ;
+            if (m == n)
+                flyJob[n++] = j;
+        }
+        for (k = 0; k < n; k++)
+            flyJobLevel[k] = flyLevel[flyJob[k]];
         g64_flyover_states(flyover, &bytes, &before);
-        g64_flyover_render(flyover, &flyLevel[j], 1, (double)(uint32_t)(t0 - flyStart) / 1000.0, 1, flyover_draw,
+        g64_flyover_render(flyover, flyJobLevel, n, (double)(uint32_t)(t0 - flyStart) / 1000.0, 1, flyover_draw,
                            NULL);
         if (g64_flyover_states(flyover, &bytes, &after) >= 0 && after != before)
             plog_printf("g64coopdx: a portrait's flyover: a level built in %u ms; %lu KB for the levels kept",

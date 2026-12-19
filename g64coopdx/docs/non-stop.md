@@ -326,13 +326,17 @@ The limits, and why:
 | What | Limit | Why |
 | --- | --- | --- |
 | Portraits that play at once | the 3 nearest | A part shows 3 or 4 doors from its walk. Farther portraits keep their last picture, or the game's own |
-| Pictures drawn in a frame | 1, in turn | Each picture runs the game's whole draw. With 3 playing, each portrait shows 20 pictures a second at 60 frames a second |
-| Levels built in a frame | 1 | A build takes 30 to 40 ms on the test machine (Linux, software OpenGL under Xvfb; the first of a session about 200 ms). It happens once, when a portrait first plays |
-| Level states kept | 6, the one used longest ago dropped | About 7.4 MB each, so about 45 MB. 6 is two parts' worth of near doors: a player who walks back finds them still built |
-| Picture size | 256 × 128 | Large enough for a plaque that fills a sixth of the screen |
+| Pictures drawn in a game frame | 2, in turn | Each picture runs the game's whole draw. The game runs 20 frames a second, so with 3 playing each portrait shows about 13 pictures a second. Its camera moves slowly |
+| Levels built in a game frame | 1 | A build and its first picture take 17 to 40 ms on the test machine, the build itself 10 to 17 ms. The first two of a session take 140 to 350 ms (INFERRED: the renderer makes its programs and loads the level's textures then). A level is built once, when its portrait first plays |
+| Level states kept | 6, the one used longest ago dropped | About 7.4 MB each, so about 45 MB. 6 is more than a part's near doors: a player who walks back finds them still built |
+| Picture size | 256 × 128 | 8 and 4 times the plaque's own 32 × 32 picture, and wider than high, as the plaque is |
 
-- MEASURED on the test machine: the three pictures together took about 12 ms a frame when all three were drawn in
-  every frame, so about 4 ms a frame with one picture in turn. A graphics card is faster.
+- MEASURED on the test machine (Linux, software OpenGL under Xvfb): one picture took 6 to 7.7 ms on average, its
+  draw in the game and in the renderer together, over 300 game frames in each world's part. Two pictures in a game
+  frame are then about 13 ms of the frame's 50 ms (INFERRED: twice the one, not measured). A graphics card draws them
+  faster; the game's own part stays.
+- The weakest pictures: Carnival 3 and the Fear Factory boss are dark levels, and their flyovers show little more
+  than black. Carnival 1's fog is near: much of its picture is the fog's orange.
 
 ### The medal ceremony
 
