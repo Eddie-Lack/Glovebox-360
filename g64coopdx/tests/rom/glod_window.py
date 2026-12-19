@@ -42,7 +42,7 @@ SECOND = (["w"] * 12 + ["a"] + W + ["b"] + W + ["down", "down", "a"] + W + ["dow
 THIRD = ["w"] * 12 + ["a"] + W + ["up", "a"]
 # Back from it: NEXT, then B to the modes (TIME TRIAL chosen) and down to CODES. Two codes: GARIB RAIN (the money) and
 # IRON GLOVE (a cheat). CHEATS then shows below CODES, and its INVINCIBLE is turned on.
-FOURTH = (["w"] * 12 + ["a"] + W + ["b"] + W + ["down"] * 4 + ["a"] + W + ["t:GARIB RAIN"] + W + ["down", "a"] + W +
+FOURTH = (["w"] * 12 + ["a"] + W + ["b"] + W + ["down"] * 5 + ["a"] + W + ["t:GARIB RAIN"] + W + ["down", "a"] + W +
           ["a"] + W + ["t:IRON GLOVE"] + W + ["down", "a"] + W + ["down", "a"] + W + ["a"] + W + ["w"] * 8)
 
 
