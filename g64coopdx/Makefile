@@ -839,7 +839,7 @@ hoops: hoops-unit hoops-build
 
 # Glod (packs-extra/glod) with the real game: races with 2 and 16 players over a lossy network, and the mode off.
 # Linux and Wine must print the same (needs the ROM in GLOVER_ROM). First the physics without the game.
-PODRACE_ROM_SRC := tests/rom/podrace.c $(filter-out tests/rom/hide.c,$(HIDE_ROM_SRC))
+PODRACE_ROM_SRC := tests/rom/podrace.c $(filter-out tests/rom/hide.c,$(HIDE_ROM_SRC)) src/client/podwatch.c
 .PHONY: podrace-build podrace
 podrace-build: savestates
 	@mkdir -p build/tests
@@ -1052,6 +1052,12 @@ build/tests/crowdsound_test.exe: tests/net/crowdsound_test.c src/client/crowdsou
 build/tests/podsound_test: tests/net/podsound_test.c src/client/podsound.c src/client/podsound.h
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/podsound_test.c src/client/podsound.c -lm
+
+# The camera director of Glod's watched races, without the game (tests/net/podwatch_test.c). It picks cameras on one
+# machine and is outside the game's state, so only Linux runs it.
+build/tests/podwatch_test: tests/net/podwatch_test.c src/client/podwatch.c src/client/podwatch.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/podwatch_test.c src/client/podwatch.c -lm
 
 build/tests/podsound_test.exe: tests/net/podsound_test.c src/client/podsound.c src/client/podsound.h
 	@mkdir -p build/tests
@@ -1367,7 +1373,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
         build/tests/packsend_test build/tests/mouselook_test build/tests/stickgate_test build/tests/freecam_test \
         build/tests/forge_test build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/practicefile_test build/tests/packdir_test \
         build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test \
-        build/tests/interp_test build/tests/osk_test build/tests/podsound_test
+        build/tests/interp_test build/tests/osk_test build/tests/podsound_test \
+        build/tests/podwatch_test
 	@mkdir -p build/tests/pack-linux
 	build/tests/packopts_test packs/*/script.lua packs-extra/*/script.lua > build/tests/packopts_test.out \
 	    || { cat build/tests/packopts_test.out; exit 1; }
@@ -1416,6 +1423,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/crowdsound_test.out
 	build/tests/podsound_test > build/tests/podsound_test.out || { cat build/tests/podsound_test.out; exit 1; }
 	tail -1 build/tests/podsound_test.out
+	build/tests/podwatch_test > build/tests/podwatch_test.out || { cat build/tests/podwatch_test.out; exit 1; }
+	tail -1 build/tests/podwatch_test.out
 	build/tests/firstperson_test > build/tests/firstperson_test.out || { cat build/tests/firstperson_test.out; exit 1; }
 	tail -1 build/tests/firstperson_test.out
 	build/tests/vrview_test > build/tests/vrview_test.out || { cat build/tests/vrview_test.out; exit 1; }

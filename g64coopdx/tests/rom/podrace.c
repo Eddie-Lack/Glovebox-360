@@ -37,6 +37,7 @@
 #include <string.h>
 
 #include "../../src/client/instances.h"
+#include "../../src/client/podwatch.h"
 #include "../../weemitt/src/game/g64podroster.h"
 #include "podline.h"
 
@@ -63,6 +64,13 @@ typedef struct {
     int kind, player, racer, place, finished, clock, hurt, blasts, garibs, bag;
 } PodRecord;
 int G64PodOver(void);
+int G64PodWatching(int player);
+int G64PodWatchRace(g64_podwatch_race *out);
+int G64PodRoadPoint(int k, float out[4]);
+void G64PodWatchSet(int pod, int fov);
+int G64PodSight(const float eye[3], const float at[3]);
+void G64PodLens(int player);
+int G64PodNextDue(void);
 int G64PodResult(int k, PodRecord *out);
 int G64PodTestModel(int k, char name[9], int *bank);
 int G64PodTestActor(int k, char *name, float *scale, float *y);
@@ -148,6 +156,75 @@ static void deliver(void) {
             g64_iclient_receive(player[p->to], p->data, p->len);
     }
     count = kept;
+}
+
+/* A watched race: machine 0's camera director, as netplay.c runs it, and what its views showed. */
+static int watchOn, watchHave;
+static g64_podwatch watchDir;
+static float watchEye[3], watchLook[3];
+static struct {
+    int views, never, underLevel, underLevelOpen, blocked, blockedRun, blockedLongest, away, far, hidden, changes, last;
+    unsigned pods;
+} ws;
+
+static int watch_sight(void *ctx, const float eye[3], const float at[3]) {
+    (void)ctx;
+    return G64PodSight(eye, at);
+}
+
+static int watch_point(void *ctx, int k, float out[4]) {
+    (void)ctx;
+    return G64PodRoadPoint(k, out);
+}
+
+/* The cosine of an angle in degrees, 0 to 90, from a short series: the same on every machine. */
+static float cos_deg(float deg) {
+    float a = deg * 0.017453292f, a2 = a * a;
+    return 1.0f - a2 / 2.0f * (1.0f - a2 / 12.0f * (1.0f - a2 / 30.0f * (1.0f - a2 / 56.0f)));
+}
+
+static void watch_view(void) {
+    static const g64_podwatch_world world = {watch_sight, watch_point, NULL};
+    g64_podwatch_race race;
+    g64_podwatch_view v;
+    const g64_podwatch_pod *p;
+    float lx, ly, lz, ax, ay, az, ll, al, over[3], at[3];
+    watchHave = 0;
+    if (!G64PodWatching(0) || !G64PodWatchRace(&race) || !g64_podwatch_frame(&watchDir, &race, &world, 0, &v))
+        return;
+    watchHave = 1;
+    G64PodWatchSet(v.focus, v.fov);
+    memcpy(watchEye, v.eye, sizeof watchEye);
+    memcpy(watchLook, v.look, sizeof watchLook);
+    p = &race.pod[v.focus];
+    lx = v.look[0] - v.eye[0], ly = v.look[1] - v.eye[1], lz = v.look[2] - v.eye[2];
+    ax = v.aim[0] - v.eye[0], ay = v.aim[1] - v.eye[1], az = v.aim[2] - v.eye[2];
+    ll = sqrtf(lx * lx + ly * ly + lz * lz), al = sqrtf(ax * ax + ay * ay + az * az);
+    ws.views++;
+    /* The pod, or its engines in the view over the pilot, is inside the picture: within 0.45 of the lens' angle
+       from the picture's middle. */
+    ws.away += !(ll > 0.0f && al > 0.0f) || (lx * ax + ly * ay + lz * az) / (ll * al) < cos_deg((float)v.fov * 0.45f);
+    ws.far += al > 3500.0f;
+    ws.hidden += (p->state & 2) && !(p->state & 1);
+    ws.never += (v.bad & (G64_PODWATCH_UNDER_ROAD | G64_PODWATCH_IN_WALL)) != 0;
+    if (v.bad & G64_PODWATCH_UNDER_LEVEL) {
+        /* A floor of the level over the camera counts against the director only where a camera right over the pod
+           has none over it. */
+        at[0] = p->x, at[1] = p->y + 6.0f, at[2] = p->z;
+        over[0] = p->x, over[1] = p->y + 70.0f, over[2] = p->z;
+        ws.underLevel++;
+        ws.underLevelOpen += !(G64PodSight(over, at) & G64_PODWATCH_UNDER_LEVEL);
+    }
+    if (v.bad & (G64_PODWATCH_LEVEL | G64_PODWATCH_ROAD)) {
+        ws.blocked++;
+        ws.blockedRun++;
+        ws.blockedLongest = ws.blockedRun > ws.blockedLongest ? ws.blockedRun : ws.blockedLongest;
+    } else {
+        ws.blockedRun = 0;
+    }
+    ws.changes += v.focus != ws.last;
+    ws.last = v.focus;
+    ws.pods |= 1u << v.focus;
 }
 
 static void check(int ok, const char *what) {
@@ -292,8 +369,17 @@ static void run(int frames) {
             unsigned before = checked ? port_hash_ram() : 0;
             engine_save(viewEngine, viewState);
             G64SwapPlayer(0);
+            /* A watched race: machine 0's director reads the game after the save, as netplay.c does. What it sets
+               (the watched pod) goes with the view's other writes. */
+            watchHave = 0;
+            if (watchOn)
+                watch_view();
             if (G64PodView(0, eye, look)) {
                 G64SetFirstPersonView(eye, look, up);
+                viewsPod++;
+            } else if (watchHave) {
+                G64SetFirstPersonView(watchEye, watchLook, up);
+                G64PodLens(0);
                 viewsPod++;
             }
             port_game_draw_view(tasks, 16);
@@ -883,6 +969,169 @@ static void road_race(Engine *e, const void *boot, int level, const char *name) 
     startLevel = TRAINING;
 }
 
+/* A watched race (the option MODE at 4): 16 computer racers and no player's pod. Machine 0 runs the camera director
+   on the game as it is and draws its views; the other machines run none. members of the n players start the race;
+   the others join during it. */
+static void watch_race(Engine *e, const void *boot, int n, int members, int level, int laps, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int wait, k, p, raced = 0, pods = 0, bots = 0, done = 0, shots = 0, shown = 0, noPods = 1, parked = 1;
+    float f[6];
+    PodRecord r;
+    startLevel = level;
+    startMembers = (1u << members) - 1;
+    stillPlayers = 1;
+    if (!start(e, boot, n, "packs-extra/glod/script.lua")) {
+        check(0, "the session starts");
+        startLevel = TRAINING;
+        startMembers = 0;
+        stillPlayers = 0;
+        return;
+    }
+    startMembers = 0;
+    for (p = members; p < n; p++) {
+        g64_iclient_free(player[p]);
+        player[p] = NULL;
+    }
+    g64_ihost_set_option(host, 0, laps);
+    g64_ihost_set_option(host, 1, 3);
+    g64_ihost_set_option(host, 2, 4);
+    g64_ihost_set_option(host, 12, 4);
+    memset(&ws, 0, sizeof ws);
+    ws.last = -1;
+    g64_podwatch_reset(&watchDir, 0x5EED0000u + (uint32_t)level);
+    watchOn = 1;
+    for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
+        run(1);
+    for (wait = 0; wait < 6000 && in_game(0) && !G64PodOver(); wait++) {
+        run(1);
+        if (in_game(0) && G64PodPhase() == PHASE_RACE)
+            raced++;
+        if (wait == 150 && members < n)
+            for (p = members; p < n; p++) {
+                uint32_t none[16][2];
+                memset(none, 0, sizeof none);
+                player[p] = g64_iclient_new_with(e, boot, n, (1u << members) - 1, none, p, startLevel, WINDOW, DEADLINE,
+                                                 player_send, &ids[p]);
+            }
+    }
+    watchOn = 0;
+    in_game(0);
+    for (k = 0; k < 16 && G64PodResult(k, &r); k++) {
+        pods++;
+        bots += r.kind == 2;
+        done += r.finished != 0;
+    }
+    for (p = 0; p < n; p++) {
+        noPods &= in_game(p) && !G64PodState(p, &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]);
+        parked &= in_game(p) && G64ForgeParked(p);
+    }
+    in_game(0);
+    for (k = 0; k < G64_PODWATCH_SAFE; k++)
+        shots += (watchDir.kinds >> k) & 1;
+    for (k = 0; k < 16; k++)
+        shown += (ws.pods >> k) & 1;
+    printf("     %s: %d views, %d cuts, %d changes of the pod, %d pods shown, shots %x, %d views under a floor of the "
+           "level\n", name, ws.views, watchDir.cuts, ws.changes, shown, (unsigned)watchDir.kinds, ws.underLevel);
+    snprintf(text, sizeof text, "%s: %d pods, %d of them bots', %d finished; the race over after %d frames; no player "
+             "has a pod, and every glove is parked", name, pods, bots, done, G64PodOver() ? raced : -1);
+    check(pods == 16 && bots == 16 && done >= 12 && G64PodOver() && noPods && parked, text);
+    snprintf(text, sizeof text, "%s: a view in every frame (%d), %d from under the road or inside a wall or an arch (0)",
+             name, ws.views, ws.never);
+    check(ws.views >= raced && raced > 0 && ws.never == 0, text);
+    snprintf(text, sizeof text, "%s: %d views from under a floor of the level where the pod is in the open (0)", name,
+             ws.underLevelOpen);
+    check(ws.underLevelOpen == 0, text);
+    snprintf(text, sizeof text, "%s: %d views that point away from the pod, %d from over 3,500 units, %d of a pod that "
+             "waits to come back (0 each)", name, ws.away, ws.far, ws.hidden);
+    check(ws.away == 0 && ws.far == 0 && ws.hidden == 0, text);
+    snprintf(text, sizeof text, "%s: %d views with something between the camera and the pod, at most %d in a row "
+             "(under 3%%, at most 9)", name, ws.blocked, ws.blockedLongest);
+    check(ws.blocked * 100 < ws.views * 3 && ws.blockedLongest <= 9, text);
+    snprintf(text, sizeof text, "%s: the director showed %d pods with %d kinds of shot (5 or more each)", name, shown,
+             shots);
+    check(shown >= 5 && shots >= 5, text);
+    hashed(name, level, 1);
+    clean(name);
+    stop(e, rom, romSize);
+    startLevel = TRAINING;
+    stillPlayers = 0;
+}
+
+/* The track after a level's in the session's order, as the pack's script works it out (next_road). */
+static int next_road(uint32_t seed, int level) {
+    static const int roads[22] = {0, 1, 8, 9, 10, 11, 12, 15, 16, 17, 20, 21, 22, 25, 26, 27, 30, 31, 32, 35, 36, 37};
+    int order[22], k;
+    uint32_t x = seed & 0x7FFFFFFFu;
+    memcpy(order, roads, sizeof order);
+    for (k = 22; k >= 2; k--) {
+        int j, t;
+        x = (x * 1103515245u + 12345u) & 0x7FFFFFFFu;
+        j = (int)((x >> 8) % (uint32_t)k);
+        t = order[k - 1], order[k - 1] = order[j], order[j] = t;
+    }
+    for (k = 0; k < 22; k++)
+        if (order[k] == level)
+            return order[(k + 1) % 22];
+    return order[0];
+}
+
+/* The next race by itself (the option AUTO NEXT at 5 seconds): after each race's end the results show for 5
+   seconds, then every player is in the next track of the session's order, and the next race starts. */
+static void auto_next(Engine *e, const void *boot, int n, int mode, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int wait, race, level = TRAINING, ok = 1, p;
+    stillPlayers = 1;
+    if (!start(e, boot, n, "packs-extra/glod/script.lua")) {
+        check(0, "the session starts");
+        stillPlayers = 0;
+        return;
+    }
+    g64_ihost_set_option(host, 0, 1);
+    g64_ihost_set_option(host, 1, 3);
+    g64_ihost_set_option(host, 2, 4);
+    g64_ihost_set_option(host, 4, 1);
+    g64_ihost_set_option(host, 8, 5);
+    g64_ihost_set_option(host, 12, mode);
+    g64_ihost_set_option(host, 14, 4);
+    for (race = 0; race < 3 && ok; race++) {
+        int over, due = 0, want = next_road(0x600D5EEDu, level), all = 1;
+        for (wait = 0; wait < 3000 && !(in_game(0) && G64Level() == level && G64PodPhase() == PHASE_RACE); wait++)
+            run(1);
+        ok &= in_game(0) && G64Level() == level && G64PodPhase() == PHASE_RACE;
+        for (over = 0; over < 6000 && in_game(0) && G64PodPhase() != PHASE_DONE; over++)
+            run(1);
+        for (wait = 0; wait < 600 && in_game(0) && G64Level() == level; wait++) {
+            due += !G64PodNextDue();
+            run(1);
+        }
+        for (wait = 0; wait < 3000 && !(in_game(0) && G64Level() == want && G64PodPhase() == PHASE_RACE); wait++)
+            run(1);
+        run(40);
+        for (p = 0; p < n; p++) {
+            int in = in_game(p);
+            if (getenv("POD_NEXT_TRACE"))
+                printf("     machine %d: in a game %d, level %d, phase %d, after %d frames\n", p, in, in ? G64Level() : -1,
+                       in ? G64PodPhase() : -1, wait);
+            all &= in && G64Level() == want && G64PodPhase() == PHASE_RACE;
+        }
+        in_game(0);
+        snprintf(text, sizeof text, "%s: race %d in level %d ends after %d frames; the next is due %d frames later "
+                 "(100), and every machine races in level %d, the next in the session's order", name, race + 1, level,
+                 over, due, want);
+        check(ok && over < 6000 && due == 100 && all && want != level, text);
+        ok &= all;
+        level = want;
+    }
+    hashed(name, level, 1);
+    clean(name);
+    stop(e, rom, romSize);
+    stillPlayers = 0;
+}
+
 static void cheats_race(Engine *e, const void *boot, int n, int bots, int bits, int mirror, const char *name) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -1448,6 +1697,25 @@ int main(int argc, char **argv) {
         for (i = 0; i < sizeof roads / sizeof roads[0]; i++)
             if (only < 0 || only == roads[i].level)
                 road_race(e, boot, roads[i].level, roads[i].name);
+    }
+    if (!which || which == 13) {
+        /* Watched races: one of three laps with two players and a late joiner, then a lap on every road. */
+        static const int roads[22] = {TRAINING, 0, 1, 8, 10, 11, 12, 15, 16, 17, 20, 21, 22, 25, 26, 27, 30, 31, 32,
+                                      35, 36, 37};
+        int only = argc > 3 ? atoi(argv[3]) : -1;
+        unsigned i;
+        if (only < 0)
+            watch_race(e, boot, 3, 2, TRAINING, 3, "a watched race with two players and a late joiner");
+        for (i = 0; i < 22; i++)
+            if (only < 0 || only == roads[i]) {
+                char name[64];
+                snprintf(name, sizeof name, "a watched lap in level %d", roads[i]);
+                watch_race(e, boot, 1, 1, roads[i], 1, name);
+            }
+    }
+    if (!which || which == 14) {
+        auto_next(e, boot, 2, 4, "the next race by itself, watched");
+        auto_next(e, boot, 2, 0, "the next race by itself, driven");
     }
     if (!which || which == 4)
         tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);

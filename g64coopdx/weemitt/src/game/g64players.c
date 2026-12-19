@@ -1861,8 +1861,9 @@ static void player_sent(s32 player, s32 level, s32 world) {
     G64ExitRecord *r;
     if ((gone & bit) || g64ExitCount >= G64_MAX_PLAYERS || slot_of(player) < 0)
         return;
-    /* A player in the Forge's edit mode stays out of play, in their level. */
-    if (G64ForgeParked(player))
+    /* A player in the Forge's edit mode stays out of play, in their level. A player whom a pod race parked (g64pod.c)
+       leaves as any other: the race's next track, or the Level select during a race. */
+    if (G64ForgeParked(player) && !G64PodRunning())
         return;
     gone |= bit;
     leaving |= bit;

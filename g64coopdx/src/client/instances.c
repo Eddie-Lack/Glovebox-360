@@ -136,6 +136,7 @@ void G64SetScale(int x, int y, int z);
 /* The extra game modes (weemitt's g64chaos.h): the session's seed, and a script's request for the session's scale. */
 void G64ChaosSetSeed(unsigned seed);
 int G64ChaosScaleRequest(int out[3]);
+int G64PodNextRequest(void);
 
 /* The cheats in the game (weemitt's g64cheats.h). */
 void G64CheatStart(unsigned held, int open);
@@ -455,6 +456,7 @@ typedef struct inst {
     int rng_mode;
     uint32_t rng_seed;
     unsigned rng_seen;
+    int next_asked; /* Glod: the level this game's script asked for next, from 1, once every player was sent; else 0 */
     /* Glod: each player's pick as the instance has it (podpick.h). A racer of 0xFE is to be sent again. */
     g64_podpick pick[16];
 } inst;
@@ -590,6 +592,8 @@ static void host_on_confirm(void *user, uint32_t frame, const rb_input *in, int 
 static int same_scale(const uint16_t a[3], const uint16_t b[3]) { return a[0] == b[0] && a[1] == b[1] && a[2] == b[2]; }
 
 /* After each confirmed frame the engine still holds the instance's reference game: its exits are final. */
+static int send_everyone(g64_ihost *h, int level);
+
 static void host_on_final(void *user, uint32_t frame, const void *state) {
     inst *i = user;
     g64_ihost *h = i->h;
@@ -681,6 +685,15 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
                     h->inst[k].scale_next = 0;
             }
         }
+    }
+    {
+        /* Glod's next race: the game's script asked for the session's next level in this frame. The host sends every
+           player there, as the Level select does for one player. The script asks in each frame until the players
+           move: the host takes a game's request for a level once. The level editor ignores it. */
+        int level = G64PodNextRequest();
+        if (level >= 0 && level < G64_CHEAT_LEVELS && packScriptSize > 0 && !h->edit && i->next_asked != level + 1 &&
+            send_everyone(h, level))
+            i->next_asked = level + 1;
     }
 }
 
@@ -1403,6 +1416,32 @@ static unsigned send_players(const g64_ihost *h, int i, const g64_cheat_msg *m, 
         if (h->where[p] == i && (m->target == G64_CHEAT_EVERYONE || m->target == p))
             players |= 1u << p;
     return players;
+}
+
+/* Sends every player to a level, for a script's request (Glod's next race). No cheat is counted and no note goes
+   out. Returns 0 while a game's queue has no room: nothing was sent. */
+static int send_everyone(g64_ihost *h, int level) {
+    g64_cheat_msg m;
+    int world = g64_level_world(level), i, p;
+    memset(&m, 0, sizeof m);
+    m.op = G64_CHEAT_SEND;
+    m.target = G64_CHEAT_EVERYONE;
+    m.a = (uint8_t)level;
+    for (i = 0; i < G64_MAX_INSTANCES; i++)
+        if (send_players(h, i, &m, level, world) && !g64_cheat_queue_room(&h->inst[i].cheat_queue, 0))
+            return 0;
+    /* A player who waits for an instance goes to this level when their turn comes. */
+    for (p = 0; p < h->players; p++)
+        if (h->back[p].wait) {
+            h->back[p].level = level;
+            h->back[p].world = world;
+            h->back[p].keep = 0;
+            h->back[p].exact = 1;
+            h->back[p].id = -1;
+        }
+    for (i = 0; i < G64_MAX_INSTANCES; i++)
+        queue_cheat(&h->inst[i], 0, G64_CHEAT_SEND, send_players(h, i, &m, level, world), level, world);
+    return 1;
 }
 
 /* A cheat the host took: the count that a pack's script reads (G64_SCRIPT_CHEATS_KEY). Only with a script. Level

@@ -91,7 +91,27 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define RAIL_COLOR 0x505058u      /* the rail it slides on */
 #define PICK_STICK 40      /* the stick's x past this steps to the next racer */
 #define OVER_WAIT 100     /* the results come this many frames after the race's end */
+#define WATCH_WAIT 60     /* a watched race ends this many frames after its last pod's finish */
+#define WATCH_LONG 1200   /* or this many after its first pod's */
+#define BOARD_WAIT 40     /* the results board shows this many frames after the race's end */
+#define AUTO_MAX 120      /* the longest wait before the next race, in seconds */
 #define PICK_MAX 60        /* the longest racer select the script may ask for, in seconds */
+/* The road's drawing. */
+#define ROAD_ACROSS 12
+#define ROAD_WALL_HIGH 40.0f
+#define ROAD_WALL_OUT 14.0f
+#define ROAD_STRIPE 18.0f
+#define ROAD_DASH 5.0f /* the center line's half width */
+#define ROAD_ARCH_EVERY 10 /* an arch over the road at every this many points */
+#define ROAD_ARCH_VERTS 12 /* two posts and a beam, a flat face each, across the road */
+#define ROAD_ARCH_HIGH 150.0f
+#define ROAD_ARCH_THICK 22.0f
+#define ROAD_ARCH_DEEP 2400.0f /* the posts go on this far below the road, as its supports */
+#define ROAD_ARCHES (G64PS_LINE_MAX / ROAD_ARCH_EVERY + 1)
+#define ROAD_ROWS_VERTS (ROAD_ACROSS * (G64PS_LINE_MAX + 1))
+#define ROAD_AHEAD 70  /* segments drawn ahead of the view's pod */
+#define ROAD_BEHIND 12 /* and behind it */
+#define ROAD_WATCH_BEHIND 50 /* behind the pod of a watched race's view */
 /* The pilots (G64PodProxies). */
 #define ACTOR_LINKS 0x18
 #define ACTOR_CLEAR (8 | 0x400 | 0x800 | 0x100)
@@ -206,6 +226,8 @@ typedef struct {
     s32 bagsTaken;      /* for tests */
     s32 road;           /* 1 when the line is a road (game.pod_road): the race's floor and walls */
     s32 wantRoad;       /* the script's choice for the next line */
+    s32 autoNext;       /* seconds the results show before the next race is due (game.pod_auto); 0 for never */
+    s32 nextLevel;      /* the level the script asked for next (game.pod_next), from 1; 0 for none */
     Pod pod[PODS];
 } PodState;
 
@@ -215,6 +237,9 @@ typedef char g64pod_words[sizeof(PodState) % 4 == 0 ? 1 : -1];
 /* On the heap: the pods' shapes, and each racer's model once a pod has needed it (cockpit, then engine). */
 static PTR32(Vtx) shapeVtx;
 static s32 hudPlayer = -1; /* the player whose view is drawn */
+/* A watched race's view on this machine (G64PodWatchSet): the pod it shows, and the lens. */
+static s32 watchPod = -1;
+static s32 watchFov = 60;
 static PTR32(Vtx) modelVtx[G64_POD_SETS];
 static u8 primA = 255; /* the alpha of the next shapes' primitive color */
 /* The road's vertices: ROAD_ACROSS for each of the line's points, and the first point's again after the last. */
@@ -301,14 +326,14 @@ static s32 face_holds(const CollFace *f, const Vec3 *p) {
 
 /* The nearest wall face the path crosses: a face whose normal is not mostly up. *t is the part of the path before
    it; *best the face. */
-static void sweep_faces(CollFace *faces, u32 count, const Vec3 *a, const Vec3 *d, f32 *t, CollFace **best) {
+static void sweep_faces(CollFace *faces, u32 count, const Vec3 *a, const Vec3 *d, f32 *t, CollFace **best, s32 all) {
     u32 k;
     for (k = 0; k < count; k++) {
         CollFace *f = &faces[k];
         f32 along = f->plane.x * d->x + f->plane.y * d->y + f->plane.z * d->z;
         f32 at, u;
         Vec3 p;
-        if (f->plane.y >= 0.7f || f->plane.y <= -0.7f || (along > -0.0001f && along < 0.0001f))
+        if ((!all && (f->plane.y >= 0.7f || f->plane.y <= -0.7f)) || (along > -0.0001f && along < 0.0001f))
             continue;
         at = f->plane.x * a->x + f->plane.y * a->y + f->plane.z * a->z + f->plane.d;
         u = -at / along;
@@ -352,10 +377,10 @@ static int32_t world_sweep(void *ctx, const float from[3], const float to[3], fl
         return 0;
     for (act = collisionList.head.collNext; act != &collisionList.head; act = act->collNext)
         if (sweep_near(&act->pos, act->radius, &a, &d, len2))
-            sweep_faces(act->faces, act->inst->obj->mesh->numFaces, &a, &d, &t, &best);
+            sweep_faces(act->faces, act->inst->obj->mesh->numFaces, &a, &d, &t, &best, 0);
     for (plat = platformList.head.next; plat != &platformList.head; plat = plat->next)
         if (!(plat->flags & 0x84) && sweep_near(&plat->actor.pos, plat->actor.radius, &a, &d, len2))
-            sweep_faces(plat->actor.faces, plat->actor.inst->obj->mesh->numFaces, &a, &d, &t, &best);
+            sweep_faces(plat->actor.faces, plat->actor.inst->obj->mesh->numFaces, &a, &d, &t, &best, 0);
     if (best == NULL)
         return 0;
     hit[0] = a.x + d.x * t, hit[1] = a.y + d.y * t, hit[2] = a.z + d.z * t;
@@ -474,6 +499,19 @@ void G64SetPodParts(s32 cap) {
     if (cap < 1 || cap > G64PR_GRADES)
         return;
     S.cap = cap;
+}
+
+void G64SetPodAuto(s32 seconds) {
+    S.autoNext = seconds < 0 ? 0 : seconds > AUTO_MAX ? AUTO_MAX : seconds;
+}
+
+void G64PodRequestNext(s32 level) {
+    if (level >= 0 && level < 64)
+        S.nextLevel = level + 1;
+}
+
+s32 G64PodNextRequest(void) {
+    return S.used && S.on && S.nextLevel > 0 ? S.nextLevel - 1 : -1;
 }
 
 void G64SetPodMode(s32 mode) {
@@ -604,6 +642,14 @@ s32 G64PodEngines(s32 player, f32 heat[2], f32 wear[2], s32 *fire) {
 /* ---- The race */
 
 /* The gloves come back where their pods are, and the balls with them. */
+/* The pod that the view being drawn shows: its player's own, or in a watched race the pod this machine watches. */
+static Pod *view_pod(void) {
+    Pod *p = pod_of(hudPlayer);
+    if (p == NULL && S.mode == G64_POD_WATCH && watchPod >= 0 && watchPod < S.count && S.pod[watchPod].kind)
+        p = &S.pod[watchPod];
+    return p;
+}
+
 static void stop_race(void) {
     s32 k;
     for (k = 0; k < S.count; k++) {
@@ -611,6 +657,11 @@ static void stop_race(void) {
         if (p->kind == 1 && ((S.parked >> p->player) & 1) && G64ForgeParked(p->player))
             G64ForgeUnpark(p->player, p->body.x, p->body.y + 20.0f, p->body.z);
     }
+    /* A watched race's players have no pods: their gloves come back at the grid. */
+    for (k = 0; k < PODS; k++)
+        if (((S.parked >> k) & 1) && pod_of(k) == NULL && G64ForgeParked(k))
+            G64ForgeUnpark(k, S.gridX, S.gridY + 20.0f, S.gridZ);
+    S.nextLevel = 0;
     G64UnparkAllBalls();
     S.parked = 0;
     S.phase = G64_POD_OFF;
@@ -1001,7 +1052,8 @@ static Pod *last_bot(void) {
 }
 
 static void start_grid(s32 players) {
-    s32 p, k, b;
+    /* A watched race: every place on the grid is a bot's, and no player has a pod. */
+    s32 p, k, b, watch = S.wantMode == G64_POD_WATCH, bots = watch ? PODS : S.wantBots;
     S.count = 0;
     memset(S.pod, 0, sizeof S.pod);
     G64TipsClose();
@@ -1009,7 +1061,7 @@ static void start_grid(s32 players) {
     take_grid();
     for (p = 0; p < players && S.count < PODS; p++) {
         Pod *pod;
-        if (!G64HasPlayer(p))
+        if (!G64HasPlayer(p) || watch)
             continue;
         pod = &S.pod[S.count];
         pod->kind = 1;
@@ -1020,7 +1072,7 @@ static void start_grid(s32 players) {
         S.count++;
     }
     /* The bots, behind the players. Each has its own seed from the session's. */
-    for (b = 0; b < S.wantBots && S.count < PODS; b++) {
+    for (b = 0; b < bots && S.count < PODS; b++) {
         Pod *pod = &S.pod[S.count];
         pod->kind = 2;
         pod->player = BOT_FIRST + b;
@@ -1036,7 +1088,7 @@ static void start_grid(s32 players) {
     S.doneAt = 0;
     find_strips();
     find_hazards();
-    S.phase = S.wantPick > 0 ? G64_POD_PICK : G64_POD_GRID;
+    S.phase = S.wantPick > 0 && !watch ? G64_POD_PICK : G64_POD_GRID;
     S.clock = 0;
     S.laps = S.wantLaps;
     start_mode();
@@ -1495,7 +1547,8 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
         S.clock = 0;
     }
     if (S.phase == G64_POD_RACE) {
-        s32 racing = 0, bots = 0, botsOut = 0, k;
+        s32 racing = 0, bots = 0, botsOut = 0, first = 0, k;
+        s32 watch = S.mode == G64_POD_WATCH;
         S.clock++;
         S.raced++;
         /* The race ends when every player has finished, a while after the first, or a while after every bot has
@@ -1504,11 +1557,14 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
             racing += S.pod[k].kind == 1 && !S.pod[k].finished;
             bots += S.pod[k].kind == 2;
             botsOut += S.pod[k].kind == 2 && !S.pod[k].finished;
+            if (S.pod[k].finished && (first == 0 || S.pod[k].finishClock < first))
+                first = S.pod[k].finishClock;
         }
         if (bots > 0 && botsOut == 0 && S.botsDone == 0)
             S.botsDone = S.clock;
         if ((S.firstFinish > 0 && (racing == 0 || S.clock - S.firstFinish >= FINISH_WAIT)) ||
-            (S.botsDone > 0 && S.clock - S.botsDone >= FINISH_WAIT)) {
+            (S.botsDone > 0 && S.clock - S.botsDone >= (watch ? WATCH_WAIT : FINISH_WAIT)) ||
+            (watch && first > 0 && S.clock - first >= WATCH_LONG)) {
             S.phase = G64_POD_DONE;
             S.doneAt = S.clock;
         }
@@ -1518,7 +1574,11 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
     /* A player who joins during the race: parked, and a pod at the back of the grid. On a full grid they take the
        pod of the bot in the last place, where it is. */
     for (p = 0; p < players; p++)
-        if (G64HasPlayer(p) && pod_of(p) == NULL && (S.count < PODS || last_bot() != NULL) && G64ForgePark(p)) {
+        if (S.mode == G64_POD_WATCH) {
+            /* A watched race: a player who joins is parked, and watches. */
+            if (G64HasPlayer(p) && !G64ForgeParked(p) && G64ForgePark(p))
+                S.parked |= 1u << p;
+        } else if (G64HasPlayer(p) && pod_of(p) == NULL && (S.count < PODS || last_bot() != NULL) && G64ForgePark(p)) {
             Pod *pod;
             S.parked |= 1u << p;
             if (S.count < PODS) {
@@ -1578,6 +1638,134 @@ void G64PodGameInput(s32 player, u16 *buttons, s8 *stickX, s8 *stickY) {
     *stickY = 0;
 }
 
+/* ---- A watched race: what this machine's camera director reads (src/client/podwatch.h). These read the race and
+   the level, and change nothing in the game. */
+
+s32 G64PodWatching(s32 player) {
+    return G64PodRunning() && S.mode == G64_POD_WATCH && S.phase != G64_POD_WAIT && S.phase != G64_POD_PICK &&
+           pod_of(player) == NULL;
+}
+
+s32 G64PodWatchRace(G64PodWatchInfo *out) {
+    s32 k;
+    memset(out, 0, sizeof *out);
+    if (!G64PodRunning() || S.phase == G64_POD_WAIT)
+        return 0;
+    out->count = S.count;
+    out->laps = S.laps;
+    out->phase = S.phase;
+    out->frame = S.frame;
+    out->points = S.line.count;
+    out->loop = S.line.loop;
+    for (k = 0; k < S.count; k++) {
+        const Pod *p = &S.pod[k];
+        G64PodWatchPod *o = &out->pod[k];
+        o->kind = p->out ? 0 : p->kind;
+        o->racer = p->racer;
+        o->place = p->place;
+        o->lap = p->lap;
+        o->finished = p->finished;
+        o->state = (p->wrecked ? 1 : 0) | (p->respawn > 0 ? 2 : 0) | (p->body.boosting ? 4 : 0);
+        o->seg = p->seg;
+        o->x = p->body.x, o->y = p->body.y, o->z = p->body.z;
+        o->fx = p->body.fx, o->fz = p->body.fz;
+        o->vx = p->body.vx, o->vz = p->body.vz;
+    }
+    return 1;
+}
+
+s32 G64PodRoadPoint(s32 k, f32 out[4]) {
+    if (!on_road() || k < 0 || k >= S.line.count)
+        return 0;
+    out[0] = S.line.pt[k].x, out[1] = S.line.pt[k].y, out[2] = S.line.pt[k].z, out[3] = S.line.pt[k].w;
+    return 1;
+}
+
+void G64PodWatchSet(s32 pod, s32 fov) {
+    watchPod = pod;
+    watchFov = fov < 15 ? 15 : fov > 100 ? 100 : fov;
+}
+
+#define SIGHT_STEPS 16
+#define SIGHT_OVER 3000.0f  /* the level's floors this far over a camera count as over it */
+#define SIGHT_CLEAR 6.0f    /* a camera stays this far over a floor */
+#define SIGHT_POST 30.0f    /* and this far from an arch's post */
+
+s32 G64PodSight(const f32 eye[3], const f32 at[3]) {
+    s32 bad = 0, k;
+    Vec3 a, d, top, *floor;
+    Platform *plat;
+    Actor *act;
+    CollFace *best = NULL;
+    f32 t = 1.0f, len2, alt;
+    if (!G64PodRunning())
+        return 0;
+    if (on_road()) {
+        G64RDPlace pl;
+        if (g64rd_locate(&S.line, eye[0], eye[2], eye[1], &pl)) {
+            f32 out = pl.w + ROAD_WALL_OUT;
+            /* Under the road, or in its wall. */
+            if (pl.dist <= out + SIGHT_CLEAR && eye[1] < pl.y + SIGHT_CLEAR)
+                bad |= G64_POD_SIGHT_UNDER_ROAD;
+            else if (pl.dist > pl.w - SIGHT_CLEAR && pl.dist < out + SIGHT_CLEAR &&
+                     eye[1] < pl.y + ROAD_WALL_HIGH + SIGHT_CLEAR)
+                bad |= G64_POD_SIGHT_IN_WALL;
+        }
+        /* In an arch's post or its beam. */
+        for (k = 0; k < S.line.count; k += ROAD_ARCH_EVERY) {
+            const G64PSLine *l = &S.line;
+            const G64PSPoint *p = &l->pt[k], *q = &l->pt[g64ps_wrap(l, k - 1)], *n = &l->pt[g64ps_wrap(l, k + 1)];
+            f32 dx = n->x - q->x, dz = n->z - q->z, len = g64pp_sqrt(dx * dx + dz * dz), ex, ez, along, side;
+            if (len < 0.01f || eye[1] > p->y + ROAD_ARCH_HIGH + ROAD_ARCH_THICK + SIGHT_CLEAR)
+                continue;
+            ex = eye[0] - p->x, ez = eye[2] - p->z;
+            along = (ex * dx + ez * dz) / len;
+            side = (ex * -dz + ez * dx) / len;
+            side = side < 0.0f ? -side : side;
+            if (along < -SIGHT_POST || along > SIGHT_POST || side > p->w + ROAD_WALL_OUT + ROAD_ARCH_THICK + SIGHT_POST)
+                continue;
+            if (side > p->w + ROAD_WALL_OUT - SIGHT_POST || eye[1] > p->y + ROAD_ARCH_HIGH - SIGHT_POST)
+                bad |= G64_POD_SIGHT_IN_WALL;
+        }
+        /* The road between the camera and what it shows: a part of the path under the road, or behind its wall. */
+        for (k = 1; k < SIGHT_STEPS; k++) {
+            f32 f = (f32)k / (f32)SIGHT_STEPS, x = eye[0] + (at[0] - eye[0]) * f, y = eye[1] + (at[1] - eye[1]) * f;
+            f32 z = eye[2] + (at[2] - eye[2]) * f;
+            if (!g64rd_locate(&S.line, x, z, y, &pl))
+                break;
+            if ((pl.dist <= pl.w + ROAD_WALL_OUT && y < pl.y + 1.0f) ||
+                (pl.dist > pl.w && pl.dist < pl.w + ROAD_WALL_OUT && y < pl.y + ROAD_WALL_HIGH)) {
+                bad |= G64_POD_SIGHT_ROAD;
+                break;
+            }
+        }
+    }
+    /* The level's floors over the camera, or right under it. */
+    top.x = eye[0], top.y = eye[1] + SIGHT_OVER, top.z = eye[2];
+    alt = Altitude(&top, &floor, &plat, NULL);
+    if (alt >= 0.0f && top.y - alt > eye[1] - SIGHT_CLEAR)
+        bad |= G64_POD_SIGHT_UNDER_LEVEL;
+    /* A face of the level between the camera and what it shows. */
+    a.x = eye[0], a.y = eye[1], a.z = eye[2];
+    d.x = at[0] - eye[0], d.y = at[1] - eye[1], d.z = at[2] - eye[2];
+    len2 = d.x * d.x + d.y * d.y + d.z * d.z;
+    if (len2 > 0.0f && len2 < 4.0e8f) {
+        for (act = collisionList.head.collNext; act != &collisionList.head; act = act->collNext)
+            if (sweep_near(&act->pos, act->radius, &a, &d, len2))
+                sweep_faces(act->faces, act->inst->obj->mesh->numFaces, &a, &d, &t, &best, 1);
+        for (plat = platformList.head.next; plat != &platformList.head; plat = plat->next)
+            if (!(plat->flags & 0x84) && sweep_near(&plat->actor.pos, plat->actor.radius, &a, &d, len2))
+                sweep_faces(plat->actor.faces, plat->actor.inst->obj->mesh->numFaces, &a, &d, &t, &best, 1);
+        if (best != NULL)
+            bad |= G64_POD_SIGHT_LEVEL;
+    }
+    return bad;
+}
+
+s32 G64PodNextDue(void) {
+    return G64PodRunning() && S.phase == G64_POD_DONE && S.autoNext > 0 && S.clock - S.doneAt >= S.autoNext * 20;
+}
+
 /* ---- The view */
 
 #define CAM_BACK 95.0f
@@ -1632,6 +1820,15 @@ extern s16 farPlaneDist;
 void G64PodLens(s32 player) {
     const Pod *p = G64PodRunning() ? pod_of(player) : NULL;
     f32 top, share, fov;
+    if (p == NULL && G64PodWatching(player)) {
+        fieldOfView = (s16)watchFov;
+        if (on_road()) {
+            if (farPlaneDist < LENS_FAR)
+                farPlaneDist = LENS_FAR;
+            fog.on = 0;
+        }
+        return;
+    }
     if (p == NULL || S.phase == G64_POD_WAIT || S.phase == G64_POD_PICK)
         return;
     top = g64pp_params(p->stats).top;
@@ -1880,7 +2077,7 @@ static s32 pod_full(const Pod *p) {
     f32 dx, dz;
     if (!g64ViewDraw || podTint != 0xFFFFFF)
         return 0;
-    me = pod_of(hudPlayer);
+    me = view_pod();
     if (me == NULL)
         return 0;
     if (me == p)
@@ -2130,20 +2327,6 @@ static void glow_mode(void) {
 /* ---- The road's drawing. Each of the line's points has a row of ROAD_ACROSS vertices across the road: a wall's top
    and foot, the edge stripe, the surface, the same on the other side, and the center line. Their places are the world's: the road is
    drawn without a matrix of its own. The rows are made at the grid, in the game's step, on every machine alike. */
-#define ROAD_ACROSS 12
-#define ROAD_WALL_HIGH 40.0f
-#define ROAD_WALL_OUT 14.0f
-#define ROAD_STRIPE 18.0f
-#define ROAD_DASH 5.0f /* the center line's half width */
-#define ROAD_ARCH_EVERY 10 /* an arch over the road at every this many points */
-#define ROAD_ARCH_VERTS 12 /* two posts and a beam, a flat face each, across the road */
-#define ROAD_ARCH_HIGH 150.0f
-#define ROAD_ARCH_THICK 22.0f
-#define ROAD_ARCH_DEEP 2400.0f /* the posts go on this far below the road, as its supports */
-#define ROAD_ARCHES (G64PS_LINE_MAX / ROAD_ARCH_EVERY + 1)
-#define ROAD_ROWS_VERTS (ROAD_ACROSS * (G64PS_LINE_MAX + 1))
-#define ROAD_AHEAD 70  /* segments drawn ahead of the view's pod */
-#define ROAD_BEHIND 12 /* and behind it */
 
 static void road_vtx(Vtx *v, f32 x, f32 y, f32 z, u32 rgb) {
     v->v.ob[0] = (s16)x;
@@ -2231,7 +2414,11 @@ static void draw_road(const Pod *me) {
     Vtx *v = roadVtx;
     if (v == NULL || !on_road() || segs < 1)
         return;
-    if (me != NULL && segs > ROAD_AHEAD + ROAD_BEHIND) {
+    if (me != NULL && S.mode == G64_POD_WATCH && segs > ROAD_AHEAD + ROAD_WATCH_BEHIND) {
+        /* A watched race's cameras also look back along the road. */
+        from = me->seg - ROAD_WATCH_BEHIND;
+        n = ROAD_AHEAD + ROAD_WATCH_BEHIND;
+    } else if (me != NULL && segs > ROAD_AHEAD + ROAD_BEHIND) {
         from = me->seg - ROAD_BEHIND;
         n = ROAD_AHEAD + ROAD_BEHIND;
     }
@@ -2487,7 +2674,7 @@ void G64PodDraw(void) {
     s32 k;
     if (roadVtx != NULL && on_road() && S.phase != G64_POD_OFF) {
         draw_mode();
-        draw_road(g64ViewDraw ? pod_of(hudPlayer) : NULL);
+        draw_road(g64ViewDraw ? view_pod() : NULL);
         gDPPipeSync(glistp++);
     }
     if (S.decks > 0 && S.level == gameInfo.level) {
@@ -2577,6 +2764,9 @@ s32 G64PodSound(s32 player, s32 out[G64_POD_SND_WORDS]) {
     for (k = 0; k < G64_POD_SND_WORDS; k++)
         out[k] = 0;
     out[G64_POD_SND_STEP] = -1;
+    /* A watcher hears the pod that this machine watches. */
+    if (p == NULL && G64PodWatching(player) && watchPod >= 0 && watchPod < S.count && S.pod[watchPod].kind)
+        p = &S.pod[watchPod];
     if (p == NULL || S.phase == G64_POD_WAIT)
         return 0;
     if (S.phase == G64_POD_GRID)
@@ -2818,6 +3008,9 @@ static void hud_race(const Pod *p) {
         hud_map(p);
     else if (p->mapMode == 1)
         hud_places(p);
+    /* A watcher sees no word over the picture's middle. */
+    if (S.mode == G64_POD_WATCH)
+        return;
     if (p->out) {
         hud_text(160.0f, 70.0f, 0xFF4030, 1, 1.2f, "OUT", 1);
         place_text(s, p->finished);
@@ -2834,6 +3027,95 @@ static void hud_race(const Pod *p) {
             hud_rect(160.0f - (f32)q, 56.0f + (f32)q, 160.0f + (f32)q, 57.0f + (f32)q);
         hud_rect(155.0f, 68.0f, 165.0f, 76.0f);
         hud_text(160.0f, 80.0f, 0xFF4030, 1, 0.8f, "WRONG WAY", 1);
+    }
+}
+
+/* Digits as bars, right-aligned at x: the results board holds more numbers than the game's text buffer takes. A
+   digit is w wide and h high, with bars t thick. ':' and '.' are as wide as a bar. */
+static void hud_digits(f32 x, f32 y, f32 w, f32 h, f32 t, u32 rgb, const char *s) {
+    /* Each digit's bars as bits: top, top right, bottom right, bottom, bottom left, top left, middle. */
+    static const u8 bars[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+    f32 wide = 0.0f, m = y + (h - t) * 0.5f;
+    s32 k;
+    for (k = 0; s[k]; k++)
+        wide += (s[k] >= '0' && s[k] <= '9' ? w : t) + t;
+    x -= wide - t;
+    /* A dark plate behind the digits. */
+    hud_color(0x101828, 255);
+    hud_rect(x - 1.0f, y - 1.0f, x + wide - t + 1.0f, y + h + 1.0f);
+    hud_color(rgb, 255);
+    for (k = 0; s[k]; k++) {
+        if (s[k] >= '0' && s[k] <= '9') {
+            u8 b = bars[s[k] - '0'];
+            if (b & 1)
+                hud_rect(x, y, x + w, y + t);
+            if (b & 2)
+                hud_rect(x + w - t, y, x + w, m + t);
+            if (b & 4)
+                hud_rect(x + w - t, m, x + w, y + h);
+            if (b & 8)
+                hud_rect(x, y + h - t, x + w, y + h);
+            if (b & 16)
+                hud_rect(x, m, x + t, y + h);
+            if (b & 32)
+                hud_rect(x, y, x + t, m + t);
+            if (b & 64)
+                hud_rect(x, m, x + w, m + t);
+            x += w + t;
+        } else {
+            if (s[k] == ':')
+                hud_rect(x, y + h * 0.25f - t * 0.5f, x + t, y + h * 0.25f + t * 0.5f);
+            hud_rect(x, y + (s[k] == ':' ? h * 0.75f - t * 0.5f : h - t), x + t, y + (s[k] == ':' ? h * 0.75f + t * 0.5f : h));
+            x += t + t;
+        }
+    }
+}
+
+/* The results board, a while after the race's end: a row for each pod in the order of the places, with its place,
+   its racer's color and name and its time. The view's pod is yellow, and a player's pod light blue. With the next
+   race due, the seconds until it. The names are the board's only text. */
+static void hud_board(const Pod *me) {
+    G64PodRecord r;
+    char s[16];
+    s32 cols = S.count > 8 ? 2 : 1, rows = cols == 2 ? (S.count + 1) / 2 : S.count, k, at;
+    f32 pitch = rows > 6 ? 19.0f : 22.0f, top = 44.0f;
+    if (rows < 1)
+        return;
+    hud_color(0x101828, 200);
+    if (cols == 2)
+        hud_rect(8.0f, top - 5.0f, 312.0f, top + (f32)rows * pitch);
+    else
+        hud_rect(82.0f, top - 5.0f, 238.0f, top + (f32)rows * pitch);
+    for (k = 0; k < S.count; k++) {
+        f32 x, y;
+        u32 rgb;
+        if (!G64PodResult(k, &r) || r.place < 1 || r.place > rows * cols)
+            continue;
+        rgb = &S.pod[k] == me ? 0xFFE060 : r.kind == 1 ? 0x80E0FF : 0xFFFFFF;
+        x = cols == 2 ? 12.0f + (f32)((r.place - 1) / rows) * 152.0f : 86.0f;
+        y = top + (f32)((r.place - 1) % rows) * pitch;
+        at = 0;
+        put_num(s, &at, r.place, 1);
+        hud_digits(x + 18.0f, y + 1.0f, 6.0f, 10.0f, 1.5f, 0xFFE060, s);
+        hud_color(g64prRacers[r.racer].color, 255);
+        hud_rect(x + 22.0f, y + 2.0f, x + 30.0f, y + 10.0f);
+        hud_text(x + 34.0f, y + 1.0f, rgb, 1, 0.42f, g64prRacers[r.racer].name, 0);
+        if (r.finished) {
+            at = 0;
+            put_num(s, &at, r.clock / (20 * 60), 1);
+            s[at++] = ':';
+            put_num(s, &at, r.clock / 20 % 60, 2);
+            s[at++] = '.';
+            put_num(s, &at, r.clock % 20 / 2, 1);
+            hud_digits(x + 144.0f, y + 2.0f, 4.5f, 8.0f, 1.0f, 0xFFFFFF, s);
+        }
+    }
+    if (S.autoNext > 0) {
+        s32 left = S.autoNext - (S.clock - S.doneAt) / 20;
+        at = 0;
+        put_num(s, &at, left > 0 ? left : 0, 1);
+        hud_text(158.0f, 214.0f, 0xFFFFFF, 1, 0.55f, "NEXT", 2);
+        hud_digits(164.0f + (at > 1 ? 18.0f : 8.0f), 213.0f, 7.0f, 12.0f, 2.0f, 0xFFE060, s);
     }
 }
 
@@ -2874,11 +3156,16 @@ s32 G64PodHud(void) {
     Pod *p;
     G64PPParams par;
     char s[16];
-    s32 at = 0, step = -1;
+    s32 at = 0, step = -1, watch, board;
     f32 sp, top;
     if (!g64ViewDraw || !G64PodRunning() || S.phase == G64_POD_WAIT)
         return 0;
     p = pod_of(hudPlayer);
+    /* A watcher's HUD is the watched pod's. */
+    watch = p == NULL && S.mode == G64_POD_WATCH;
+    if (watch)
+        p = view_pod();
+    board = S.phase == G64_POD_DONE && S.clock - S.doneAt >= BOARD_WAIT;
     gDPPipeSync(glistp++);
     gDPSetCycleType(glistp++, G_CYC_1CYCLE);
     gDPSetRenderMode(glistp++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
@@ -2899,6 +3186,13 @@ s32 G64PodHud(void) {
         put_num(s, &at, t % 20 / 2, 1);
         hud_text(306.0f, 14.0f, 0xFFFFFF, 0, 0.7f, s, 2);
     }
+    if (board) {
+        hud_board(p);
+        G64ArenaHudDrawn();
+        return 1;
+    }
+    if (watch && p != NULL)
+        hud_text(160.0f, 212.0f, 0xFFFFFF, 1, 0.5f, g64prRacers[p->racer].name, 1);
     if (p != NULL) {
         const G64PPBody *b = &p->body;
         par = g64pp_params(p->stats);

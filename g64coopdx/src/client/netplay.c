@@ -36,6 +36,7 @@ static uint32_t now_ms(void) {
 #include "cheats.h"
 #include "scale.h"
 #include "freecam.h"
+#include "podwatch.h"
 #include "firstperson.h"
 #include "vrview.h"
 #include "instances.h"
@@ -99,6 +100,11 @@ int G64PodRunning(void);
 int G64PodMirror(void);
 int G64PodSound(int player, int out[13]);
 int G64PodOver(void);
+int G64PodWatching(int player);
+int G64PodWatchRace(g64_podwatch_race *out);
+int G64PodRoadPoint(int k, float out[4]);
+void G64PodWatchSet(int pod, int fov);
+int G64PodSight(const float eye[3], const float at[3]);
 int G64PodResult(int k, netplay_pod_record *out);
 /* VR (vrview.h, weemitt's g64camera.c). */
 int G64SetVRView(int fov);
@@ -2187,12 +2193,18 @@ static void crowd_frame(int on) {
 
 /* Glod's race sound (soundout_pod, podsound.h): what the last read of the race showed. */
 static g64_podsnd_read podRead;
+/* A watched race (podwatch.h): 1 while this machine's director runs, and the pod and the lens of its last view. */
+static int podWatchOn, podWatchFocus = -1, podWatchFov = 60;
+void G64PodWatchSet(int pod, int fov);
 
 /* Once per window frame, with the local game's newest frame in the globals. on is 0 when there's no game to read. */
 static void pod_sound_frame(int on, int player) {
     int w[13], kinds[4], n, i;
     g64_podsnd_mix m;
     memset(&m, 0, sizeof m);
+    /* A watcher hears the pod of the last view. The view's load took the game's note of it away. */
+    if (on && podWatchOn)
+        G64PodWatchSet(podWatchFocus, podWatchFov);
     if (!on || !G64PodSound(player, w)) {
         soundout_pod(&m);
         memset(&podRead, 0, sizeof podRead);
@@ -5814,6 +5826,58 @@ static void ghost_record(void) {
         }
 }
 
+/* A watched race (podwatch.h): this machine's camera director. It runs after the view's state is saved: it reads
+   the race and the level, and what it sets in the game (the pod that this machine's view shows) goes when the view's
+   state is loaded back. A, B and Z pick the next pod, the next shot, and the director's own choices again. */
+static g64_podwatch podWatch;
+static int podWatchTold;
+static uint16_t podWatchWas;
+
+static int watch_sight(void *ctx, const float eye[3], const float at[3]) {
+    (void)ctx;
+    return G64PodSight(eye, at);
+}
+
+static int watch_point(void *ctx, int k, float out[4]) {
+    (void)ctx;
+    return G64PodRoadPoint(k, out);
+}
+
+static int pod_watch_view(int me, uint16_t buttons, float eye[3], float look[3]) {
+    static const g64_podwatch_world world = {watch_sight, watch_point, NULL};
+    g64_podwatch_race race;
+    g64_podwatch_view v;
+    unsigned pressed = 0;
+    uint16_t down;
+    if (!G64PodWatching(me) || !G64PodWatchRace(&race)) {
+        podWatchOn = 0;
+        return 0;
+    }
+    if (!podWatchOn) {
+        g64_podwatch_reset(&podWatch, (uint32_t)now_ms() | 1u);
+        podWatchOn = 1;
+        podWatchWas = buttons;
+        if (!podWatchTold)
+            plog_printf("g64coopdx: Glod: watching the race");
+        podWatchTold = 1;
+    }
+    down = (uint16_t)(buttons & ~podWatchWas);
+    podWatchWas = buttons;
+    if (!netplay_pause_shown()) {
+        pressed |= (down & 0x8000) ? G64_PODWATCH_NEXT_POD : 0;
+        pressed |= (down & 0x4000) ? G64_PODWATCH_NEXT_SHOT : 0;
+        pressed |= (down & 0x2000) ? G64_PODWATCH_AUTO : 0;
+    }
+    if (!g64_podwatch_frame(&podWatch, &race, &world, pressed, &v))
+        return 0;
+    G64PodWatchSet(v.focus, v.fov);
+    podWatchFocus = v.focus;
+    podWatchFov = v.fov;
+    memcpy(eye, v.eye, sizeof v.eye);
+    memcpy(look, v.look, sizeof v.look);
+    return 1;
+}
+
 static void pod_results(void) {
     int k, n = 0;
     if (!G64PodRunning())
@@ -5827,8 +5891,8 @@ static void pod_results(void) {
     for (k = 0; k < 16 && G64PodResult(k, &podRecords[n]); k++)
         n++;
     podCount = n;
-    if (G64PodOver())
-        podOver = 1;
+    /* A next race after this one (the option AUTO NEXT) starts without results. */
+    podOver = G64PodOver() ? 1 : podEnd ? podOver : 0;
     if (podEnd && podOver && !pauseQuit) {
         plog_printf("g64coopdx: the race is over");
         podEnd = 0;
@@ -6415,7 +6479,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         float podEye[3], podLook[3];
         vrBuilt = g64_vr_quat_identity();
         /* Glod's chase camera behind this player's pod (weemitt's g64pod.c). */
-        if (!forgeWant && G64PodView(me, podEye, podLook)) {
+        if (!forgeWant && (G64PodView(me, podEye, podLook) || pod_watch_view(me, buttons, podEye, podLook))) {
             static const float up[3] = {0.0f, 1.0f, 0.0f};
             G64SetFirstPersonView(podEye, podLook, up);
             G64PodLens(me);

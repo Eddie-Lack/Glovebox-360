@@ -799,7 +799,7 @@ enum {
     R_GLOD_SPLIT, R_GLOD_RACER, R_GLOD_PARTS, R_GLOD_JUNK, R_GLOD_HELPERS, R_GLOD_LINE, R_GLOD_BUY, R_GLOD_SELL,
     R_GLOD_REPAIR, R_GLOD_JUNK_PART, R_GLOD_NEXT, R_GLOD_MODE, R_GLOD_TRACK, R_GLOD_FREE_RACER, R_GLOD_LAPS,
     R_GLOD_BOTS, R_GLOD_FREE_DIFF, R_GLOD_REVERSE, R_GLOD_STOCK, R_GLOD_GO,
-    R_GLOD_CODES, R_GLOD_CODE, R_GLOD_CODE_OK, R_GLOD_CHEATS, R_GLOD_CHEAT, R_GLOD_MIRROR,
+    R_GLOD_CODES, R_GLOD_CODE, R_GLOD_CODE_OK, R_GLOD_CHEATS, R_GLOD_CHEAT, R_GLOD_MIRROR, R_GLOD_AUTO,
 };
 
 /* Each console option's setting, label and two values (the value for 0, then for 1), from R_CONSOLE_SHORT_TAPS on. */
@@ -1686,10 +1686,13 @@ static int glodValues[G64_PACK_OPTIONS], glodUse;
 static unsigned glodSet;
 
 static const char *const glodDiffs[G64PE_DIFFS] = {"ROOKIE", "PRO", "ACE", "WIZARD"};
-#define GLOD_MODES 6
-enum { GLOD_TOUR, GLOD_FREE, GLOD_TRIAL, GLOD_DASH, GLOD_BALL, GLOD_LAST };
+#define GLOD_MODES 7
+enum { GLOD_TOUR, GLOD_FREE, GLOD_TRIAL, GLOD_DASH, GLOD_BALL, GLOD_LAST, GLOD_WATCH };
 static const char *const glodModes[GLOD_MODES] = {"TOURNAMENT", "FREE PLAY", "TIME TRIAL", "GARIB DASH", "BALL RUN",
-                                                  "LAST GLOVE"};
+                                                  "LAST GLOVE", "WATCH"};
+/* 1 when the next race starts by itself on another track, GLOD_AUTO_SECONDS after a race's end. */
+#define GLOD_AUTO_SECONDS 20
+static int glodAuto;
 /* A race outside the tournament: its track, racer, laps, bots and their difficulty, the reverse way, and stock parts
    (1) or the slot's (0). */
 static int glodTrack = -1, glodFreeRacer = -1, glodLaps = 3, glodBots = 7, glodFreeDiff = 1, glodReverse, glodStock;
@@ -1990,17 +1993,23 @@ static void glod_rows(int page) {
             int level = glodTrack;
             G64TitlePage(glodModes[glodMode]);
             add_row(R_GLOD_TRACK, "TRACK", level >= 0 ? g64peTrackNames[level] : "", G64_TITLE_ARROWS);
-            add_row(R_GLOD_FREE_RACER, "RACER", g64prRacers[glodFreeRacer].name, G64_TITLE_ARROWS);
+            /* A watched race has 16 computer racers, and no racer or parts of the player's. */
+            if (glodMode != GLOD_WATCH)
+                add_row(R_GLOD_FREE_RACER, "RACER", g64prRacers[glodFreeRacer].name, G64_TITLE_ARROWS);
             add_row(R_GLOD_LAPS, "LAPS", glod_number(glodLaps), G64_TITLE_ARROWS);
             if (glodMode != GLOD_TRIAL) {
-                add_row(R_GLOD_BOTS, "BOTS", glod_number(glodBots), G64_TITLE_ARROWS);
+                if (glodMode != GLOD_WATCH)
+                    add_row(R_GLOD_BOTS, "BOTS", glod_number(glodBots), G64_TITLE_ARROWS);
                 add_row(R_GLOD_FREE_DIFF, "DIFFICULTY", glodDiffs[glodFreeDiff], G64_TITLE_ARROWS);
             }
             add_row(R_GLOD_REVERSE, "REVERSE", glodReverse ? "ON" : "OFF", G64_TITLE_ARROWS);
-            add_row(R_GLOD_STOCK, "PARTS", glodStock ? "STOCK" : "MY PARTS", G64_TITLE_ARROWS);
+            if (glodMode != GLOD_WATCH)
+                add_row(R_GLOD_STOCK, "PARTS", glodStock ? "STOCK" : "MY PARTS", G64_TITLE_ARROWS);
             if (g64_podtour_mirror_open(s))
                 add_row(R_GLOD_MIRROR, "MIRROR", glodMirror ? "ON" : "OFF", G64_TITLE_ARROWS);
-            if (level >= 0 && s->best[level] > 0)
+            if (glodMode != GLOD_TRIAL)
+                add_row(R_GLOD_AUTO, "AUTO NEXT", glodAuto ? "ON" : "OFF", G64_TITLE_ARROWS);
+            if (level >= 0 && s->best[level] > 0 && glodMode != GLOD_WATCH)
                 add_row(R_GRAY, "BEST", glod_time(s->best[level]), G64_TITLE_OFF);
             add_row(R_GLOD_GO, "RACE", "", level >= 0 ? 0 : G64_TITLE_OFF);
             break;
@@ -2084,6 +2093,9 @@ static void glod_step(int what, int change) {
             return;
         case R_GLOD_MIRROR:
             glodMirror = !glodMirror;
+            return;
+        case R_GLOD_AUTO:
+            glodAuto = !glodAuto;
             return;
         default:
             return;
@@ -3280,6 +3292,7 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
     int values[G64_PACK_OPTIONS], bonus[G64PE_LINES], k, pack = glod_pack();
     int tour = glodMode == GLOD_TOUR, level = tour ? g64_podtour_level(sl) : glodTrack;
     int racer = tour ? sl->racer : glodFreeRacer;
+    int autoNext = glodAuto && !tour && glodMode != GLOD_TRIAL;
     unsigned set = 0;
     if (pack < 0 || level < 0 || level >= G64PE_LEVELS || racer < 0 || racer >= G64PR_RACERS)
         return 0;
@@ -3290,10 +3303,14 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
     values[3] = tour ? 0 : glodReverse;
     values[4] = racer + 1;
     g64_podtour_bonus(sl, bonus);
+    /* The part lines' bonuses, 6 bits each, three to an option. */
     for (k = 0; k < G64PE_LINES; k++)
-        values[5 + k] = tour || !glodStock ? bonus[k] : 0;
-    /* The game's modes: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove. */
-    values[12] = glodMode == GLOD_DASH ? 1 : glodMode == GLOD_BALL ? 2 : glodMode == GLOD_LAST ? 3 : 0;
+        if (tour || !glodStock)
+            values[5 + k / 3] |= (bonus[k] < 0 ? 0 : bonus[k] > 60 ? 60 : bonus[k]) << (6 * (k % 3));
+    values[8] = autoNext ? GLOD_AUTO_SECONDS : 0;
+    /* The game's modes: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove, 4 a watched race. */
+    values[12] = glodMode == GLOD_DASH ? 1 : glodMode == GLOD_BALL ? 2 : glodMode == GLOD_LAST ? 3
+                 : glodMode == GLOD_WATCH ? 4 : 0;
     /* The cheats (found and held on) and the mirror play only outside the tournament. */
     values[14] = tour ? 32 : (int)(glodCheatsOn & g64_podtour_cheats(sl));
     values[15] = !tour && glodMirror && g64_podtour_mirror_open(sl);
@@ -3302,7 +3319,9 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
     memcpy(glodValues, values, sizeof glodValues);
     glodSet = set;
     glodUse = 1;
-    netplay_set_pod_end(1);
+    /* With the next race due by itself, the session goes on after a race: the player leaves through the pause
+       menu. */
+    netplay_set_pod_end(!autoNext);
     /* A time trial races its ghost, and keeps the run. A reversed track has no ghost. */
     glodGhostOn = 0;
     if (glodMode == GLOD_TRIAL && !glodReverse)
@@ -4209,6 +4228,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_GLOD_REVERSE:
                 case R_GLOD_STOCK:
                 case R_GLOD_MIRROR:
+                case R_GLOD_AUTO:
                     glod_step(what, change);
                     build_page(&L);
                     break;

@@ -1390,6 +1390,9 @@ void G64SetPodCheats(unsigned int bits);
 void G64SetPodMirror(int on);
 void G64SetPodBag(int on);
 int G64PodPhase(void);
+void G64SetPodAuto(int seconds);
+int G64PodNextDue(void);
+void G64PodRequestNext(int level);
 
 /* game.pod(on, laps, bots, difficulty): with true, the race runs in this level, with 1 to 9 laps (3), 0 to 15
    computer racers (0) of difficulty 1 to 4 (2). With false it stops, and the gloves come back where their pods are. */
@@ -1515,10 +1518,11 @@ static int api_pod_racer(lua_State *L) {
     return 0;
 }
 
-/* game.pod_mode(mode): the next race's mode: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove. */
+/* game.pod_mode(mode): the next race's mode: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove, 4 a watched race
+   of 16 computer racers. */
 static int api_pod_mode(lua_State *L) {
     lua_Integer mode = luaL_checkinteger(L, 1);
-    luaL_argcheck(L, mode >= 0 && mode <= 3, 1, "a mode from 0 to 3");
+    luaL_argcheck(L, mode >= 0 && mode <= 4, 1, "a mode from 0 to 4");
     G64SetPodMode((int)mode);
     return 0;
 }
@@ -1561,7 +1565,37 @@ static int api_pod_phase(lua_State *L) {
     return 1;
 }
 
-static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks}, {"pod_road", api_pod_road},
+/* game.pod_auto(seconds): the results board counts this many seconds down from the race's end, 0 to 120; 0 for no
+   count. */
+static int api_pod_auto(lua_State *L) {
+    lua_Integer n = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, n >= 0 && n <= 120, 1, "seconds from 0 to 120");
+    G64SetPodAuto((int)n);
+    return 0;
+}
+
+/* game.pod_over(): true once the seconds of game.pod_auto have passed since the race's end. */
+static int api_pod_over(lua_State *L) {
+    lua_pushboolean(L, G64PodNextDue());
+    return 1;
+}
+
+/* game.pod_next(level): asks the host to send every player to the level, 0 to 39. The players move a few frames
+   later. Gives false in the script's first run. */
+static int api_pod_next(lua_State *L) {
+    lua_Integer level = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, level >= 0 && level <= 39, 1, "a level from 0 to 39");
+    if (luaLoading) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    G64PodRequestNext((int)level);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static const luaL_Reg podApi[] = {{"pod_auto", api_pod_auto}, {"pod_over", api_pod_over}, {"pod_next", api_pod_next},
+                                     {"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks}, {"pod_road", api_pod_road},
                                      {"pod_cuts", api_pod_cuts}, {"pod_pick", api_pod_pick},
                                      {"pod_racer", api_pod_racer}, {"pod_mode", api_pod_mode},
                                      {"pod_parts", api_pod_parts}, {"pod_cheats", api_pod_cheats},

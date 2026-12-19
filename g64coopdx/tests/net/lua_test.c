@@ -334,6 +334,16 @@ static int podMode = -1;
 void G64SetPodMode(int mode) {
     podMode = mode;
 }
+static int podAuto = -1, podNext = -1;
+void G64SetPodAuto(int seconds) {
+    podAuto = seconds;
+}
+int G64PodNextDue(void) {
+    return 0;
+}
+void G64PodRequestNext(int level) {
+    podNext = level;
+}
 static int podParts = -1;
 void G64SetPodParts(int cap) {
     podParts = cap;
@@ -1131,6 +1141,13 @@ int main(void) {
             "game.pod_cheats(21)\n"
             "game.pod_mirror(true)\n"
             "game.pod_bag(true)\n"
+            "game.pod_auto(20)\n"
+            "if game.pod_over() then error('over') end\n"
+            "if game.pod_next(5) then error('a next level in the first run') end\n"
+            "if not pcall(game.pod_mode, 4) then error('the watch mode refused') end\n"
+            "game.pod_mode(2)\n"
+            "if pcall(game.pod_auto, -1) or pcall(game.pod_auto, 121) or pcall(game.pod_next, 40) or\n"
+            "   pcall(game.pod_next, -1) or pcall(game.pod_next, 1.5) then error('allowed') end\n"
             "if pcall(game.pod, true, 0) or pcall(game.pod, true, 10) or pcall(game.pod, true, 3, 16) or\n"
             "   pcall(game.pod, true, 3, 2, 5) or pcall(game.pod_line, {1, 2, 3}) or pcall(game.pod_line, {1, 2, 3, 4}) or\n"
             "   pcall(game.pod_line, {0, 0, 0, 1, 2e6, 0, 0, 1}) or pcall(game.pod_decks, {1, 2, 3, 4, 5, 6}) or\n"
@@ -1142,7 +1159,7 @@ int main(void) {
             "   pcall(game.pod_racer, 16, 0) or pcall(game.pod_racer, 0, 24) or pcall(game.pod_racer, 0, -2) or\n"
             "   pcall(game.pod_racer, 0, 1, {1, 2}) or pcall(game.pod_racer, 0, 1, {0, 0, 0, 0, 0, 0, 61}) or\n"
             "   pcall(game.pod_racer, 0, 1, {0, 0, 0, 0, 0, 0, -1}) or pcall(game.pod_racer, 0, 1, 7) or\n"
-            "   pcall(game.pod_mode, 4) or pcall(game.pod_mode, -1) or pcall(game.pod_mode, 1.5) or\n"
+            "   pcall(game.pod_mode, 5) or pcall(game.pod_mode, -1) or pcall(game.pod_mode, 1.5) or\n"
             "   pcall(game.pod_parts, 0) or pcall(game.pod_parts, 7) or pcall(game.pod_parts, 2.5) or\n"
             "   pcall(game.pod_cheats, 32) or pcall(game.pod_cheats, -1) or pcall(game.pod_mirror, 1) or pcall(game.pod_bag, 0)\n"
             "   then error('allowed') end\n";
@@ -1152,7 +1169,7 @@ int main(void) {
         if (!G64LuaActive() || podOn != 1 || podLaps != 5 || podBots != 7 || podSkill != 3 || podPoints != 3 ||
             podLoop != 0 || podDecks != 2 || podDeckWidth != 70.0f || podCuts != 2 || podCutEnd != 20.0f || podPick != 30 ||
             podOpen != 0x900003u || podRacer != 105 || podBonusSum != 180 || podMode != 2 ||
-            podParts != 4 || podCheats != 21 || podMirror != 1 || podBag != 1) {
+            podParts != 4 || podCheats != 21 || podMirror != 1 || podBag != 1 || podAuto != 20 || podNext != -1) {
             printf("FAIL calls for Glod\n");
             failed++;
         }

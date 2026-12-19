@@ -692,6 +692,35 @@ local function decks_of(s)
   return out
 end
 
+-- One part line's bonus from a packed number: place 0, 1 or 2.
+local function part(v, place)
+  local b = (v >> (6 * place)) & 63
+  return b > 60 and 60 or b
+end
+
+-- The track after a level's in the session's order of tracks. The order is every track once, shuffled with the
+-- session's seed: the same on every machine, and never the same track twice in a row.
+local function next_road(level)
+  local order = {}
+  for id = 0, 39 do
+    if ROADS[id] then
+      order[#order + 1] = id
+    end
+  end
+  local x = game.seed() & 0x7FFFFFFF
+  for k = #order, 2, -1 do
+    x = (x * 1103515245 + 12345) & 0x7FFFFFFF
+    local j = (x >> 8) % k + 1
+    order[k], order[j] = order[j], order[k]
+  end
+  for k = 1, #order do
+    if order[k] == level then
+      return order[k % #order + 1]
+    end
+  end
+  return order[1]
+end
+
 function on_frame()
   local road = ROADS[game.level()]
   local track = road
@@ -711,17 +740,20 @@ function on_frame()
   local reverse = game.option(3, "REVERSE", 0, 0, 1, 1)
   -- The tournament's racer (1 to 24, 0 for the racer select) and its parts: each stat's bonus.
   local racer = game.option(4, "RACER", 0, 0, 24, 1)
+  -- The seven part lines' bonuses (0 to 60 each), three to a number: thrusters, intakes, fins; skids, flaps,
+  -- radiators; patch kits.
+  local p1 = game.option(5, "PARTS 1", 0, 0, 262143, 1)
+  local p2 = game.option(6, "PARTS 2", 0, 0, 262143, 1)
+  local p3 = game.option(7, "PARTS 3", 0, 0, 63, 1)
   local parts = {
-    game.option(5, "THRUSTERS", 0, 0, 60, 1),
-    game.option(6, "INTAKES", 0, 0, 60, 1),
-    game.option(7, "FINS", 0, 0, 60, 1),
-    game.option(8, "SKIDS", 0, 0, 60, 1),
-    game.option(9, "FLAPS", 0, 0, 60, 1),
-    game.option(10, "RADIATORS", 0, 0, 60, 1),
-    game.option(11, "PATCH KITS", 0, 0, 60, 1),
+    part(p1, 0), part(p1, 1), part(p1, 2),
+    part(p2, 0), part(p2, 1), part(p2, 2),
+    part(p3, 0),
   }
-  -- The mode: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove.
-  local mode = game.option(12, "MODE", 0, 0, 3, 1)
+  -- The seconds the results show before the next race starts by itself on another track; 0 for never.
+  local auto = game.option(8, "AUTO NEXT", 0, 0, 60, 5, "S")
+  -- The mode: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove, 4 a race of 16 computer racers to watch.
+  local mode = game.option(12, "MODE", 0, 0, 4, 1)
   -- Online: the highest grade at which each player's own parts count. 1 is stock parts for everyone.
   local grade = game.option(13, "TOP GRADE", 6, 1, 6, 1)
   -- The players' cheats as bits (codes.md), and 32 for the tournament's hidden garib bag; a mirrored track.
@@ -741,7 +773,9 @@ function on_frame()
     game.pod_cheats(cheats % 32)
     game.pod_bag(cheats >= 32)
     game.pod_mirror(mirror == 1)
-    if racer > 0 then
+    if mode == 4 then
+      game.pod_pick(0)
+    elseif racer > 0 then
       game.pod_racer(0, racer - 1, parts)
       game.pod_pick(0)
     else
@@ -750,4 +784,8 @@ function on_frame()
     end
   end
   game.pod(true, track[1] == "lap" and laps or 1, bots, difficulty)
+  game.pod_auto(auto)
+  if auto > 0 and game.pod_over() then
+    game.pod_next(next_road(game.level()))
+  end
 end

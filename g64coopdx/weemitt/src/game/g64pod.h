@@ -40,6 +40,7 @@ enum {
     G64_POD_GARIB_DASH, /* garibs along the line: the most garibs wins, the place breaks a tie */
     G64_POD_BALL_RUN,   /* each pod tows a ball, and can't finish a lap without it */
     G64_POD_LAST_GLOVE, /* the last pod at each lap's end is out; the last pod left wins */
+    G64_POD_WATCH,      /* a race of 16 bots: the players have no pods, and watch */
     G64_POD_MODES
 };
 void G64SetPodMode(s32 mode);
@@ -73,6 +74,42 @@ s32 G64PodRaceClock(void);
 void G64PodGhostView(const f32 *pose, s32 racer);
 /* Garib Dash's garibs on the line, at most. */
 #define G64_POD_GARIBS 24
+
+/* The next race (game.pod_auto, game.pod_over, game.pod_next). With seconds over 0, the results board counts them
+   down from the race's end, and G64PodNextDue is 1 once they have passed. G64PodRequestNext is the script's request
+   for the session's next level, which the host reads with G64PodNextRequest (-1 for none). */
+void G64SetPodAuto(s32 seconds);
+s32 G64PodNextDue(void);
+void G64PodRequestNext(s32 level);
+s32 G64PodNextRequest(void);
+
+/* A watched race, for this machine's camera director (src/client/podwatch.h, which has the same structures). */
+typedef struct {
+    s32 kind, racer, place, lap, finished;
+    s32 state; /* bits: 1 wrecked, 2 waits to come back, 4 boosts */
+    s32 seg;
+    f32 x, y, z, fx, fz, vx, vz;
+} G64PodWatchPod;
+typedef struct {
+    s32 count, laps, phase, frame, points, loop;
+    G64PodWatchPod pod[G64_POD_MAX];
+} G64PodWatchInfo;
+/* 1 when the player watches: the race is a watched one, past its wait, and the player has no pod. */
+s32 G64PodWatching(s32 player);
+/* The race as the director reads it: 1, or 0 without a race. */
+s32 G64PodWatchRace(G64PodWatchInfo *out);
+/* The road's point k: x, y, z and half width. 0 past the last point, or without a road. */
+s32 G64PodRoadPoint(s32 k, f32 out[4]);
+/* The pod that this machine's view shows (its HUD, its sound, the road drawn near it), and the lens' field of view
+   in degrees. Set before the view draw. */
+void G64PodWatchSet(s32 pod, s32 fov);
+/* What is wrong with a camera at eye that shows the point at, as bits; 0 for a good place. */
+#define G64_POD_SIGHT_UNDER_ROAD 1  /* the camera is under the road */
+#define G64_POD_SIGHT_UNDER_LEVEL 2 /* a floor of the level is over the camera, or the camera is in it */
+#define G64_POD_SIGHT_LEVEL 4       /* a face of the level is between the two */
+#define G64_POD_SIGHT_ROAD 8        /* the road or its wall is between the two */
+#define G64_POD_SIGHT_IN_WALL 16    /* the camera is in the road's wall or in an arch */
+s32 G64PodSight(const f32 eye[3], const f32 at[3]);
 
 /* 1 a while after the race has ended. */
 s32 G64PodOver(void);

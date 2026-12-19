@@ -53,9 +53,29 @@ The keyboard and a pad use the program's own mapping to N64 buttons. See _[Contr
 | `GARIB DASH` | Garibs lie along the line. Each one cools the engines and fills the meter. Most garibs wins |
 | `BALL RUN` | Each pod tows Glover's ball. A hard hit drops it, and you must go back for it |
 | `LAST GLOVE` | At each lap, the last pod is out. The last pod left wins |
+| `WATCH` | 16 computer racers race, and you watch |
 
 The modes other than `TOURNAMENT` start from a setup page: `TRACK`, `RACER`, `LAPS`, `BOTS`, `DIFFICULTY`,
 `REVERSE`, `PARTS` (`STOCK` or `MY PARTS`) and, once it is open, `MIRROR`. They pay no money and wear no parts.
+
+### Watching a race
+
+`WATCH` fills the grid with 16 computer racers at the `DIFFICULTY` you set. The cameras change by themselves every
+few seconds: behind a pod, low behind it, over its pilot, ahead of it, beside it, high over it, and fixed cameras
+under the arches and beside the road. They follow the leader, close fights, boosts and wrecks. The HUD and the sound
+are the watched pod's.
+
+| N64 | Watching |
+| --- | --- |
+| A | The next pod, which then stays |
+| B | The next camera |
+| Z | The cameras choose again |
+
+### The next race by itself
+
+With `AUTO NEXT` on, the results stay for 20 seconds after a race. Then the next race starts on another track. The
+tracks come in a shuffled order, and all 22 come up before one repeats. This works when you drive and when you
+watch. Leave through the pause menu. Races started this way keep no best time.
 
 ## The tournament
 
@@ -117,6 +137,9 @@ The engines' damage in a race wears your parts.
 Host a game with the pack Glod from `MULTIPLAYER`. Up to 16 players race, with bots in the free places. Each
 player races the racer and parts of the last slot they chose. The host's option `TOP GRADE` caps the grade at which
 everyone's parts count: `1` puts everyone on stock parts.
+
+The option `MODE` at `4` is a watched race: every player watches, each with their own cameras. The option
+`AUTO NEXT` is the seconds between a race's end and the next race on another track. `0` turns it off.
 
 A player who joins during a race gets a pod at the back of the grid. On a full grid they take the place of the last bot.
 An online race pays nothing and wears nothing.

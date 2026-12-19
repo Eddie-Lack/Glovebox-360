@@ -640,6 +640,7 @@ Eight circuits. Each circuit is a set of races. A circuit's result is the sum of
 | `GARIB DASH` (new) | garibs lie along the line. Each one cools both engines and fills the boost meter. Most garibs at the finish wins, with place as the tie-break |
 | `BALL RUN` (new) | each pod tows Glover's ball on a cable. A hard hit or a jump that's too high drops the ball. A pod must go back for it. A pod without its ball can't finish |
 | `LAST GLOVE` (new) | at the end of each lap, the last pod is out. The last pod left wins |
+| `WATCH` (new) | 16 computer racers race, and the players watch. Each machine's own cameras show the race |
 
 The time trial's ghosts are a pod's place and pose each frame. Each is kept in a file on this machine, beside the
 save. A ghost is drawn in a view draw only and changes nothing in the game.
@@ -680,10 +681,75 @@ then runs as for a player.
 
 The steering is pure code (`g64podsteer.h`) with unit tests.
 
+### Watched races
+
+A watched race is the mode `WATCH` (`game.pod_mode(4)`, the option `MODE` at 4).
+
+- The grid holds 16 computer racers at the race's difficulty. No player has a pod. Every player's glove is parked,
+  and so is the glove of a player who joins later. The race ends 3 seconds after the last pod's finish, or 60
+  seconds after the first pod's.
+- The race is part of the game's state as any race is. The cameras are not: each machine runs its own camera
+  director (`src/client/podwatch.c`), which reads the race and the level and writes nothing into the game. Two
+  machines can show the same race from different cameras.
+- The director picks a pod and a shot, and changes both every 3.5 to 8 seconds. The shots:
+
+  | Shot | The camera |
+  | --- | --- |
+  | Chase | behind and above the pod, as a driver sees it |
+  | Low | low behind the cockpit |
+  | Onboard | over the pilot, toward the engines |
+  | Front | ahead of the engines, looking back at the pod and the pods behind it |
+  | Side | beside the pod, far or near, on either side |
+  | High | high behind the pod |
+  | Arch | fixed under an arch ahead of the pod. It turns with the pod and its lens closes on a pod far away |
+  | Bank | fixed beside the road ahead of the pod, over the wall. It turns with the pod |
+
+- The pod it picks: the leader, a pod that fights for a place (a pod of the next place within 220 units), a pod
+  that boosts, and the first three on the last lap count for a pod. The leader near the finish counts most. The
+  pod shown now and the last three count against it. A pod that blows up is shown for 2.5 seconds, from the side or
+  from high up. The countdown is shown from ahead, from the side or from high up.
+- A camera needs a good place. Before a shot is used, and again in every frame, the game checks it
+  (`G64PodSight`):
+
+  | Check | A camera fails it when |
+  | --- | --- |
+  | Under the road | it is below the road's surface, within the road's width |
+  | In a wall | it is inside the road's wall, or inside an arch's post or beam |
+  | Under the level | a floor of the level is over it within 3,000 units, or it is within 6 units of one |
+  | The level in the way | a face of the level's collision is between it and the pod |
+  | The road in the way | the path to the pod passes under the road, or through its wall |
+
+  A camera that fails one of the first three is never used: the director cuts to another shot in the same frame.
+  Something in the way may last 3 frames for a moving camera and 8 for a fixed one before the director cuts. When
+  no shot has a good place, the chase camera is used, and then a camera right over the pod, which is always over
+  the road. Every shot looks at the pod or ahead of it, so the pod is in the picture.
+- A watcher's buttons: A shows the next pod in the order of the places and keeps it, B asks for the next shot, and
+  Z gives the choices back to the director. They change this machine's view only.
+- The HUD shows the watched pod: its place, lap, engines, speed and its racer's name, and the map with its dot
+  marked. The sound is the watched pod's.
+- On a road the view draws 50 segments behind the watched pod and 70 ahead.
+
+### The next race by itself
+
+- The option `AUTO NEXT` is the seconds the results show before the next race, 0 to 60 in steps of 5. At 0 there
+  is none. The menu's `AUTO NEXT` row sets 20.
+- `game.pod_auto(seconds)` gives the race the seconds. A while after any race's end, the HUD shows a results board:
+  each pod's place, color, racer and time. With the seconds set, the board counts them down beside `NEXT`.
+- Once they have passed (`game.pod_over()`), the script asks the host for the next track (`game.pod_next(level)`).
+  The host sends every player there, as the pause menu's Level select does for one player. It counts no cheat. The
+  request uses no new message: the host puts the send into each game as the session event that the Level select
+  uses. A parked player takes that event during a Glod race. The pause menu's Level select moves a player during a
+  race for the same reason.
+- The next track comes from the session's seed. The script shuffles the 22 tracks with it, and the next track is
+  the one after the current track in that order. Every machine works out the same order. A track never follows
+  itself, and all 22 come up before one repeats.
+- It works for driven and watched races. In `SINGLEPLAYER` the session goes on from race to race: the player leaves
+  through the pause menu. Such races keep no best time.
+
 ## 12. Online races
 
 - The host runs the Glod pack from HOST GAME. Its options set the laps, the bots and their difficulty, the reverse
-  way, the mode and the top grade. The track is the level the game is in: the pack starts in Practice Run, and the
+  way, the mode (4 is a watched race), the seconds before the next race (`AUTO NEXT`) and the top grade. The track is the level the game is in: the pack starts in Practice Run, and the
   host's LEVEL bar or a level select picks another.
 - Each player's program sends the host a `podpick` message (`src/client/podpick.h`): a racer and the seven parts, a
   grade and a condition each. It comes from the Glod slot the player opened last (`glod-slot.txt` beside
@@ -759,6 +825,8 @@ The options `RACER`, the part lines, `MODE` and `TOP GRADE` also show as bars on
 | Bottom left | the two engines: an icon each, green, yellow, red or on fire, and a heat bar each |
 | Middle right | the minimap: the line, each pod as a dot in its color (L switches it to the positions, or off) |
 | Middle | `WRONG WAY` as an arrow icon, the countdown, `FINISH` |
+| Bottom middle | in a watched race, the watched pod's racer |
+| After the race | the results board: each pod's place, color, racer and time, and `NEXT` with the seconds until the next race |
 
 ## 15. Sounds
 
@@ -828,6 +896,8 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | Bags (new in milestone 9) | `BAGS` and the bags taken (`2/4`) in the garage, `GARIB BAG` and `BAG BONUS` in the results |
 | Option bars (new in milestone 9) | `CHEATS`, `MIRROR` |
 | Unlocks | `NEW RACER`, `NEW CIRCUIT` |
+| Watched races and the next race (new) | `WATCH` on the main page, `AUTO NEXT` on the setup page, the option bar `AUTO NEXT` with the unit `S`, `NEXT` on the results board |
+| Option bars (changed) | `PARTS 1`, `PARTS 2` and `PARTS 3` take the place of the seven bars named after the part lines: they hold the tournament's part bonuses, three to a bar |
 
 ## 18. Tests
 
@@ -845,6 +915,9 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | `make test` (`pod-unit`) | the road: its floor, its walls, a road over a pod's step, two layers, a pod at full throttle that never leaves it, a pod that follows a descent, what can be a road; the road maker's rules for every road | `tests/net/podroad_test.c`, `packs-extra/glod/make_roads.py --check` |
 | `make podrace` rounds 4 and 5 (needs the ROM) | the pack's 22 tracks, each raced by a bot in both directions | `tests/rom/podrace.c` |
 | `make podrace` round 12 (needs the ROM) | the practice road, the three hub roads and the 18 roads of the worlds, each with one player on the autopilot and 15 of the best bots: the pass rule of [redesign.md](redesign.md) | `tests/rom/podrace.c` (`road_race`; `podrace ROM 12 LEVEL` races one road, `podrace ROM heights ...` prints a level's floor for the road maker) |
+| `make test` (`podwatch_test`) | the camera director on a test road with a wall and a roofed stretch: every view's place and aim, the pod inside the picture, the distance, hidden pods, the share of blocked views, the variety of pods and shots, the countdown, a wreck shown, the buttons | `tests/net/podwatch_test.c` |
+| `make podrace` round 13 (needs the ROM) | a watched race of 3 laps with two players and a late joiner, then a watched lap on each of the 22 roads: 16 bots and no player's pod, the race's end, and every view of the director checked against the real level (never under the road, in a wall or under a floor of the level; never pointing away; blocked under 3% of the views; 5 or more pods and kinds of shot); the view changes no hash | `tests/rom/podrace.c` (`watch_race`; `podrace ROM 13 LEVEL` watches one road) |
+| `make podrace` round 14 (needs the ROM) | the next race by itself, watched and driven, three races each: the track from the session's seed, never the same twice in a row, every machine moved, the race started again | `tests/rom/podrace.c` (`auto_next`) |
 | `make regress` | 0 differences with the mod off | |
 
 ## 19. Milestones

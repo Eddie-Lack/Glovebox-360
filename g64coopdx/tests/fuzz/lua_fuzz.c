@@ -507,6 +507,15 @@ void G64SetPodMode(int mode) {
 void G64SetPodParts(int cap) {
     podSum += (float)cap;
 }
+void G64SetPodAuto(int seconds) {
+    podSum += (float)seconds;
+}
+int G64PodNextDue(void) {
+    return podOn != 0;
+}
+void G64PodRequestNext(int level) {
+    podSum += (float)level;
+}
 void G64SetPodCheats(unsigned int bits) {
     podSum += (float)bits;
 }
