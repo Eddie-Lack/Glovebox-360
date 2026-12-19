@@ -88,6 +88,8 @@ void G64SetPodLine(const f32 *pts, s32 count, s32 loop);
 #define G64_POD_DECKS 48
 #define G64_POD_DECK_LONG 5000.0f
 void G64SetPodDecks(const f32 *d, s32 count);
+/* The next line is a road: the race's floor and walls (docs/podrace/redesign.md). */
+void G64SetPodRoad(s32 on);
 /* The track's shortcuts: count of them, 3 numbers each (the line's points where one leaves and comes back, from 0,
    then its half width). Taken after the line, before the grid. */
 #define G64_POD_CUTS 8

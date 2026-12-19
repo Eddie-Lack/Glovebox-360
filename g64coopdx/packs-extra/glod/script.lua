@@ -696,6 +696,41 @@ local TRACKS = {
 }
 -- TRACKS END
 
+-- A road: a track that Glod builds itself, in the form of a track (make_roads.py). A level's road takes the place
+-- of its track.
+-- ROADS BEGIN (written by make_roads.py)
+local ROADS = {
+  [9] = { "lap", 250, 40, 200,
+    "gAAgDIfZVZgBRgDIfZTZgCigDHfZRZgDzgDHfZOZgFEgDHfZLZgGVgDHfZIZgHmgDGfZFZgI4gDGfZCZgKJgDGfY_ZgLagDGfY9Z" ..
+    "gMrgDGfY7ZgN8gDGfY6ZgPNgDGfY7ZgQegDHfY8ZgRvgDHfY-ZgTAgDHfZDZgURgDHfZIZgVigDIfZPZgWzgDIfZYZgYDgDJfZhZ" ..
+    "gZUgDJfZqZgalgDJfZyZgb1gDKfZ7ZgdGgDKfaEZgeXgDLfaNYgfngDLfaYYgg3gDMfakYgiHgDNfaxYgjXgDNfbAYgkmgDOfbRY" ..
+    "gl1gDPfblYgnDgDQfb7YgoQgDRfcUXgpcgDSfcxXgqmgDUfdSXgrugDVfd4XgsygDXfejXgt0gDZffTXguygDbfgHXgvugDdfg-X" ..
+    "gwmgDffh4XgxdgDifi1XgyQgDkfjzXgzBgDnfk0XgzwgDpfl2Xg0cgDsfm6Xg1GgDufoAXg1ugDxfpGXg2TgD0fqOXg22gD3frYX" ..
+    "g3WgD6fsiXg30gD9fttXg4PgEAfu6Xg4ngEDfwIXg47gEGfxWXg5KgEKfymXg5VgENfz2Xg5bgERf1HXg5fgEVf2YXg5fgEZf3pX" ..
+    "g5cgEcf46Xg5WgEgf6LXg5OgEkf7cXg5DgEof8sXg42gEsf98Xg4ngEvf_MXg4WgEzgAbXg4DgE2gBqXg3tgE6gC5Xg3WgE9gEGX" ..
+    "g29gFAgFTXg2hgFDgGfXg2CgFHgHrXg1hgFKgI0Xg08gFMgJ9Xg0VgFPgLEXgzrgFSgMJXgy-gFUgNNXgyOgFXgOOXgxbgFZgPOX" ..
+    "gwmgFbgQLXgvugFcgRGXgu0gFdgR-Xgt4gFegS0Xgs5gFegTnXgr3gFegUYXgq0gFdgVFXgpvgFdgVwXgopgFcgWYXgnhgFagW-X" ..
+    "gmYgFZgXiXglPgFXgYEXgkEgFVgYkXgi5gFTgZCXghtgFRgZeXggggFPgZ5XgfTgFMgaRXgeFgFKganXgc2gFHga7XgbngFEgbMX" ..
+    "gaXgFBgbaXgZGgE-gblXgX1gE7gboXgWkgE3gbkXgVUgEzgbbXgUEgEvgbNXgS1gErga7XgRmgEmgaoXgQYgEigaTXgPJgEdgZ-X" ..
+    "gN7gEZgZqXgMsgEUgZYXgLcgEQgZJXgKLgEMgY-XgI6gEIgY5XgHpgEEgY7XgGZgEAgZEXgFJgD8gZRXgD5gD4gZiXgCrgD1gZ2X" ..
+    "gBdgDxgaMXgAQgDugalXf_DgDqgbAXf93gDngbbXf8rgDkgb4Xf7fgDhgcVXf6TgDegcxXf5HgDcgdNXf36gDZgdoXf2tgDXgeCX" ..
+    "f1ggDVgebXf0UgDTge4XfzJgDSgfWXfx-gDQgf2Xfw0gDPggWXfvqgDOgg3XfufgDNghXXftVgDLgh3XfsJgDLgiVXfq9gDKgixX" ..
+    "fpwgDJgjKXfoigDJgjgXfnTgDIgjyXfmDgDIgj_XfkygDIgkFXfjhgDIgkHXfiQgDIgkFXfg_gDJgkBXffugDJgj6XfedgDJgjwX" ..
+    "fdNgDKgjkXfb9gDLgjVXfaugDMgjDXfZggDNgiuXfYSgDOgiWXfXGgDPgh7XfV7gDQghdXfUxgDSgg6XfTqgDTggUXfSlgDVgfpX" ..
+    "fRjgDXge6XfQlgDZgeGXfPqgDbgdOXfOygDegcUXfN8gDggbWXfNJgDjgaXXfMZgDmgZWXfLrgDogYTXfK_gDrgXPXfKWgDugWJX" ..
+    "fJugDxgVDXfJJgDzgT7XfImgD2gSxXfIFgD5gRnXfHmgD8gQcXfHKgD_gPQXfGwgEBgODXfGagEEgM1XfGHgEHgLmXfF4gEKgKWX" ..
+    "fFsgENgJGXfFkgEQgH2XfFfgEUgGlXfFdgEXgFTXfFdgEagECXfFggEdgCxXfFmgEggBgXfFugEjgAQXfF4gElf-_XfGEgEnf9vX" ..
+    "fGTgEpf8fXfGjgEqf7QXfG1gErf6BXfHJgEsf4yXfHfgEsf3kXfH2gErf2WXfIOgEqf1JXfIpgEpfz8XfJEgEnfywXfJhgElfxkX" ..
+    "fKAgEjfwZXfKggEhfvOXfLCgEefuFXfLngEbfs8XfMNgEZfr1XfM1gEWfquXfNfgETfppXfOMgEQfolXfO7gENfnjXfPtgEKfmkX" ..
+    "fQigEHflmXfRagEFfkrXfSVgECfj0XfTTgD_fi_XfUSgD9fiMXfVUgD6fhcXfWXgD3fgvYfXcgD0fgEYfYigDyffbYfZpgDvfe0Y" ..
+    "faxgDsfeQYfb7gDqfdtYfdFgDnfdMYfeQgDlfctYffcgDifcQZfgogDgfb1Zfh1gDefbbZfjCgDcfbDZfkQgDafasZflfgDYfaYZ" ..
+    "fmugDWfaFZfn9gDVfZ1ZfpNgDUfZoZfqegDSfZeZfrvgDRfZWZfs_gDQfZQZfuQgDPfZMZfvigDPfZJZfwzgDOfZHZfyEgDNfZHZ" ..
+    "fzVgDNfZHZf0mgDMfZJZf13gDLfZKZf3IgDLfZMZf4ZgDKfZOZf5qgDKfZRZf68gDKfZTZf8NgDJfZUZf9egDJfZVZf-vgDIfZWZ",
+    "",
+    "" },
+}
+-- ROADS END
+
 -- A track: its kind ("lap" or "end"), its scale x, y, z in hundredths, its line, its decks and its shortcuts as text
 -- (make_tracks.py says how they are written).
 local ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -765,7 +800,8 @@ local function decks_of(s)
 end
 
 function on_frame()
-  local track = TRACKS[game.level()]
+  local road = ROADS[game.level()]
+  local track = road or TRACKS[game.level()]
   if not track then
     game.pod(false)
     return
@@ -803,6 +839,7 @@ function on_frame()
     if reverse == 1 then
       line = reversed(line, track[1] == "lap")
     end
+    game.pod_road(road ~= nil)
     game.pod_line(line, track[1] == "lap")
     game.pod_decks(decks_of(track[6]))
     game.pod_cuts(cuts_of(track[7], #line // 4, track[1] == "lap", reverse == 1))

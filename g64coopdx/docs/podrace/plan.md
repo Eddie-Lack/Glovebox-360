@@ -41,6 +41,7 @@ Glod follows Basketball's pattern. The race runs as game code. The pack holds a 
 | The race: pods, laps, checkpoints, bots, damage, the race's phases, the camera, the state hash | `weemitt/src/game/g64pod.c` (`g64pod.h`) |
 | The physics, as pure functions on plain numbers | `weemitt/src/game/g64podphys.h` |
 | The bots' steering along a racing line, as pure functions | `weemitt/src/game/g64podsteer.h` |
+| The road: the line as the race's floor and walls, as pure functions; its drawing; the pack's road maker | `weemitt/src/game/g64podroad.h`, `make_road` and `draw_road` in `g64pod.c`, `packs-extra/glod/make_roads.py` ([redesign.md](redesign.md)) |
 | The HUD and the race's screens, drawn in a view draw only | `weemitt/src/game/g64podhud.c` (`g64podhud.h`) |
 | The pods' drawing: cockpit, engines, cables, flames | `weemitt/src/game/g64pod.c`, with the models in `weemitt/src/game/g64podmodels.h` |
 | The racers: names, stats, open racers, the bots' picks | `weemitt/src/game/g64podroster.h` |
@@ -796,6 +797,8 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | `make test` (`pod-unit`) | the tournament: the next track, the shops, the junkyard, the helpers, a race's result, a circuit's end, bad input; the open tracks and a free race's best time; the ghost file written, read back and refused when damaged | `tests/net/podtour_test.c`, `podghost_test.c` |
 | `make podrace` rounds 10 and 11 (needs the ROM) | the cheats and the mirror with 2 and 16 players: cool, unhurt engines, the autopilot, big pilots, a mirrored race that differs from the same race; the hidden bag driven to and taken, in its result, and found on most tracks | `tests/rom/podrace.c` |
 | `make glodwindow` (milestone 9) | `CODES` with two codes, and `CHEATS` with the cheat found | `tests/rom/glod_window.py` |
+| `make test` (`pod-unit`) | the road: its floor, its walls, a road over a pod's step, two layers, a pod at full throttle that never leaves it, what can be a road | `tests/net/podroad_test.c` |
+| `make podrace` round 12 (needs the ROM) | the practice road with one player on the autopilot and 15 of the best bots: the pass rule of [redesign.md](redesign.md) | `tests/rom/podrace.c` (`road_race`) |
 | `make regress` | 0 differences with the mod off | |
 
 ## 19. Milestones

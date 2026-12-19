@@ -312,6 +312,10 @@ void G64SetPodDecks(const float *d, int count) {
     podDecks = count;
     podDeckWidth = count > 0 ? d[(count - 1) * 7 + 6] : 0.0f;
 }
+
+void G64SetPodRoad(int on) {
+    (void)on;
+}
 static int podPick = -1;
 static unsigned int podOpen;
 void G64SetPodPick(int seconds, unsigned int open) {

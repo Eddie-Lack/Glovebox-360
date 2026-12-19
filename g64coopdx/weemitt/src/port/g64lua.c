@@ -1380,6 +1380,7 @@ void G64SetPod(int on, int laps);
 void G64SetPodBots(int bots, int skill);
 void G64SetPodLine(const float *pts, int count, int loop);
 void G64SetPodDecks(const float *d, int count);
+void G64SetPodRoad(int on);
 void G64SetPodCuts(const float *v, int count);
 void G64SetPodPick(int seconds, unsigned int open);
 void G64SetPodRacer(int player, int racer, const int *bonus);
@@ -1427,6 +1428,14 @@ static int api_pod_line(lua_State *L) {
         pts[k] = (float)v;
     }
     G64SetPodLine(pts, (int)(n / 4), lua_isnoneornil(L, 2) ? 1 : lua_toboolean(L, 2));
+    return 0;
+}
+
+/* game.pod_road(on): the next racing line is a road. The race's floor and walls are the line's, not the level's. A
+   line is a road only when each point is within 30000 of 0 on each axis and has a half width of 60 to 1000. Call it
+   before game.pod_line. */
+static int api_pod_road(lua_State *L) {
+    G64SetPodRoad(lua_toboolean(L, 1));
     return 0;
 }
 
@@ -1552,7 +1561,7 @@ static int api_pod_phase(lua_State *L) {
     return 1;
 }
 
-static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks},
+static const luaL_Reg podApi[] = {{"pod", api_pod}, {"pod_phase", api_pod_phase}, {"pod_line", api_pod_line}, {"pod_decks", api_pod_decks}, {"pod_road", api_pod_road},
                                      {"pod_cuts", api_pod_cuts}, {"pod_pick", api_pod_pick},
                                      {"pod_racer", api_pod_racer}, {"pod_mode", api_pod_mode},
                                      {"pod_parts", api_pod_parts}, {"pod_cheats", api_pod_cheats},

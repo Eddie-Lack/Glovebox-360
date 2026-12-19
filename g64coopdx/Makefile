@@ -730,6 +730,11 @@ build/tests/podphys_test: tests/net/podphys_test.c weemitt/src/game/g64podphys.h
 	$(CC) $(CFLAGS_TEST) -ffp-contract=off $(SANITIZE) -o $@ tests/net/podphys_test.c -lm
 	$(CXX) -x c++ -std=gnu++14 -Wall -Wextra -Werror -fsyntax-only -include weemitt/src/game/g64podphys.h /dev/null
 
+build/tests/podroad_test: tests/net/podroad_test.c weemitt/src/game/g64podroad.h weemitt/src/game/g64podsteer.h weemitt/src/game/g64podphys.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) -ffp-contract=off $(SANITIZE) -o $@ tests/net/podroad_test.c -lm
+	$(CXX) -x c++ -std=gnu++14 -Wall -Wextra -Werror -fsyntax-only -include weemitt/src/game/g64podroad.h /dev/null
+
 build/tests/podsteer_test: tests/net/podsteer_test.c weemitt/src/game/g64podsteer.h weemitt/src/game/g64podphys.h
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -ffp-contract=off $(SANITIZE) -o $@ tests/net/podsteer_test.c -lm
@@ -774,12 +779,14 @@ build/tests/podtour_test: tests/net/podtour_test.c src/client/podtour.c src/clie
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/podtour_test.c src/client/podtour.c src/client/podsave.c
 
-pod-unit: build/tests/podphys_test build/tests/podsteer_test build/tests/podroster_test build/tests/podecon_test \
+pod-unit: build/tests/podphys_test build/tests/podsteer_test build/tests/podroad_test build/tests/podroster_test build/tests/podecon_test \
     build/tests/podsave_test build/tests/podtour_test build/tests/podghost_test build/tests/podpick_test
 	build/tests/podphys_test > build/tests/podphys_test.out || { cat build/tests/podphys_test.out; exit 1; }
 	tail -1 build/tests/podphys_test.out
 	build/tests/podsteer_test > build/tests/podsteer_test.out || { cat build/tests/podsteer_test.out; exit 1; }
 	tail -1 build/tests/podsteer_test.out
+	build/tests/podroad_test > build/tests/podroad_test.out || { cat build/tests/podroad_test.out; exit 1; }
+	tail -1 build/tests/podroad_test.out
 	build/tests/podroster_test > build/tests/podroster_test.out || { cat build/tests/podroster_test.out; exit 1; }
 	tail -1 build/tests/podroster_test.out
 	build/tests/podecon_test > build/tests/podecon_test.out || { cat build/tests/podecon_test.out; exit 1; }

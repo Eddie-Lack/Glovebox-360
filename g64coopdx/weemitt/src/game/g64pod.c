@@ -27,6 +27,7 @@ PORT_C_BEGIN
 #include "g64pod.h"
 #include "g64podphys.h"
 #include "g64podsteer.h"
+#include "g64podroad.h"
 #include "g64podroster.h"
 #include "g64podmodels.h"
 #include "banks.h"
@@ -59,6 +60,8 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define AIR_OUT 100        /* frames in the air with no ground under the pod: out */
 #define GRID_SIDE 40.0f    /* the grid's places: four across */
 #define GRID_BACK 70.0f
+#define ROAD_GRID_SIDE 110.0f /* a road's grid: no pod's model inside another's */
+#define ROAD_GRID_BACK 150.0f
 #define GRID_TRIES 4       /* a place over no ground moves toward the grid's front in this many steps */
 #define ENGINE_AHEAD 70.0f /* the engines pull ahead of the cockpit */
 #define ENGINE_SIDE 18.0f
@@ -195,6 +198,8 @@ typedef struct {
     f32 bag[3];         /* its place */
     s32 bagSeg;         /* the line's point it lies beside */
     s32 bagsTaken;      /* for tests */
+    s32 road;           /* 1 when the line is a road (game.pod_road): the race's floor and walls */
+    s32 wantRoad;       /* the script's choice for the next line */
     Pod pod[PODS];
 } PodState;
 
@@ -204,6 +209,9 @@ typedef char g64pod_words[sizeof(PodState) % 4 == 0 ? 1 : -1];
 /* On the heap: the pods' shapes, and each racer's model once a pod has needed it (cockpit, then engine). */
 static PTR32(Vtx) shapeVtx;
 static PTR32(Vtx) modelVtx[G64PR_RACERS];
+/* The road's vertices: ROAD_ACROSS for each of the line's points, and the first point's again after the last. */
+static PTR32(Vtx) roadVtx;
+static void make_road(void);
 /* Each pod's pilot: its actor, and the model it is drawn with (NULL for a glove). */
 static PTR32(Actor) pilotActor[PODS];
 static PTR32(Object) pilotModel[PODS];
@@ -234,6 +242,10 @@ static f32 deck_ground(f32 x, f32 z, f32 top, f32 y) {
 }
 
 /* The highest floor at (x, z) that is not over top, or the water over it. */
+static s32 on_road(void) {
+    return S.road && S.level == gameInfo.level && S.line.count >= 3;
+}
+
 static float world_ground(void *ctx, float x, float z, float top, int32_t *water) {
     Vec3 p, *floor;
     Platform *plat;
@@ -241,6 +253,8 @@ static float world_ground(void *ctx, float x, float z, float top, int32_t *water
     f32 a, y = G64PP_NO_GROUND;
     (void)ctx;
     *water = 0;
+    if (on_road())
+        return g64rd_ground(&S.line, x, z, top);
     p.x = x, p.y = top, p.z = z;
     a = Altitude(&p, &floor, &plat, NULL);
     if (a >= 0.0f)
@@ -321,6 +335,8 @@ static int32_t world_sweep(void *ctx, const float from[3], const float to[3], fl
     CollFace *best = NULL;
     f32 t = 1.0f, len2, fl;
     (void)ctx;
+    if (on_road())
+        return g64rd_sweep(&S.line, from, to, hit, nx, nz);
     a.x = from[0], a.y = from[1], a.z = from[2];
     d.x = to[0] - from[0], d.y = to[1] - from[1], d.z = to[2] - from[2];
     len2 = d.x * d.x + d.y * d.y + d.z * d.z;
@@ -464,6 +480,11 @@ void G64SetPodBots(s32 bots, s32 skill) {
     S.wantSkill = skill;
 }
 
+/* The next line is a road (docs/podrace/redesign.md): the race's floor and walls. Taken with the line. */
+void G64SetPodRoad(s32 on) {
+    S.wantRoad = on != 0;
+}
+
 /* The line is taken only before the grid: a race keeps the line it started with. */
 void G64SetPodLine(const f32 *pts, s32 count, s32 loop) {
     s32 k;
@@ -481,6 +502,8 @@ void G64SetPodLine(const f32 *pts, s32 count, s32 loop) {
         S.line.pt[k].x = S.line.pt[k].y = S.line.pt[k].z = S.line.pt[k].w = 0.0f;
     S.line.count = count;
     S.line.loop = loop != 0;
+    S.road = S.wantRoad && g64rd_ok(&S.line);
+    S.level = gameInfo.level;
     S.cuts = 0;
     memset(S.cut, 0, sizeof S.cut);
     memset(S.cutW, 0, sizeof S.cutW);
@@ -607,7 +630,8 @@ static void take_grid(void) {
 
 static void place_pod(Pod *p, s32 slot) {
     G64PPWorld w = the_world();
-    f32 side = ((f32)(slot % 4) - 1.5f) * GRID_SIDE, back = (f32)(slot / 4) * GRID_BACK;
+    f32 side = ((f32)(slot % 4) - 1.5f) * (on_road() ? ROAD_GRID_SIDE : GRID_SIDE);
+    f32 back = (f32)(slot / 4) * (on_road() ? ROAD_GRID_BACK : GRID_BACK);
     f32 x = S.gridX, z = S.gridZ, y = S.gridY;
     int32_t water;
     s32 t;
@@ -778,6 +802,7 @@ static void bot_racers(void) {
 
 #define BAG_REACH 36.0f   /* a pod this near the bag takes it */
 #define BAG_OFF 26.0f     /* the bag lies this far beyond the line's edge */
+#define BAG_ROAD_IN 30.0f /* on a road: this far inside the wall */
 
 /* A race's hidden garib bag: off the line, past its edge, on ground the line's point reaches without a wall, and
    not in water. The search starts a little past the line's middle and takes the first good place. */
@@ -794,7 +819,9 @@ static void find_bag(void) {
             continue;
         dx /= len, dz /= len;
         for (side = 1; side >= -1; side -= 2) {
-            f32 x = q->x + dz * (q->w + BAG_OFF) * (f32)side, z = q->z - dx * (q->w + BAG_OFF) * (f32)side, y;
+            /* On a road the bag lies by the wall, inside it. */
+            f32 off = on_road() ? q->w - BAG_ROAD_IN : q->w + BAG_OFF;
+            f32 x = q->x + dz * off * (f32)side, z = q->z - dx * off * (f32)side, y;
             f32 a[3], b[3];
             int32_t water = 0;
             y = world_ground(NULL, x, z, q->y + 40.0f, &water);
@@ -945,6 +972,7 @@ static void start_grid(s32 players) {
     s32 p, k, b;
     S.count = 0;
     memset(S.pod, 0, sizeof S.pod);
+    make_road();
     take_grid();
     for (p = 0; p < players && S.count < PODS; p++) {
         Pod *pod;
@@ -1801,6 +1829,94 @@ static void draw_pod(const Pod *p) {
     }
 }
 
+/* ---- The road's drawing. Each of the line's points has a row of ROAD_ACROSS vertices across the road: a wall's top
+   and foot, the edge stripe, the surface, the same on the other side, and the center line. Their places are the world's: the road is
+   drawn without a matrix of its own. The rows are made at the grid, in the game's step, on every machine alike. */
+#define ROAD_ACROSS 12
+#define ROAD_WALL_HIGH 40.0f
+#define ROAD_WALL_OUT 14.0f
+#define ROAD_STRIPE 18.0f
+#define ROAD_DASH 5.0f /* the center line's half width */
+#define ROAD_AHEAD 70  /* segments drawn ahead of the view's pod */
+#define ROAD_BEHIND 12 /* and behind it */
+
+static void road_vtx(Vtx *v, f32 x, f32 y, f32 z, u32 rgb) {
+    v->v.ob[0] = (s16)x;
+    v->v.ob[1] = (s16)y;
+    v->v.ob[2] = (s16)z;
+    v->v.flag = 0;
+    v->v.tc[0] = v->v.tc[1] = 0;
+    v->v.cn[0] = (u8)(rgb >> 16), v->v.cn[1] = (u8)(rgb >> 8), v->v.cn[2] = (u8)rgb;
+    v->v.cn[3] = 255;
+}
+
+/* A row at point k, written at row `at`. The way across is the mean of the two segments' at the point. */
+static void road_row(Vtx *v, s32 at, s32 k) {
+    const G64PSLine *l = &S.line;
+    const G64PSPoint *p = &l->pt[g64ps_wrap(l, k)], *a = &l->pt[g64ps_wrap(l, k - 1)], *b = &l->pt[g64ps_wrap(l, k + 1)];
+    f32 dx = b->x - a->x, dz = b->z - a->z, len = g64pp_sqrt(dx * dx + dz * dz), rx, rz, w = p->w, in = p->w - ROAD_STRIPE;
+    /* Bands along the road, two points long: the surface is darker and lighter, the stripes and the walls change
+       between two colors, and the center line is a dash and a gap. They show the speed. */
+    s32 band = (k >> 1) & 1;
+    u32 surf = band ? 0x70707E : 0x3E3E4A, stripe = band ? 0xF0F0F0 : 0xE02828, dash = band ? 0xF0D020 : surf;
+    u32 top = band ? 0xF0F0F0 : 0x2060E0, foot = band ? 0xA0A0A8 : 0x183C90;
+    if (len < 0.01f)
+        dx = 0.0f, dz = 1.0f, len = 1.0f;
+    rx = -dz / len, rz = dx / len;
+    v += at * ROAD_ACROSS;
+    road_vtx(&v[0], p->x - rx * (w + ROAD_WALL_OUT), p->y + ROAD_WALL_HIGH, p->z - rz * (w + ROAD_WALL_OUT), top);
+    road_vtx(&v[1], p->x - rx * w, p->y, p->z - rz * w, foot);
+    road_vtx(&v[2], p->x - rx * w, p->y, p->z - rz * w, stripe);
+    road_vtx(&v[3], p->x - rx * in, p->y, p->z - rz * in, stripe);
+    road_vtx(&v[4], p->x - rx * in, p->y, p->z - rz * in, surf);
+    road_vtx(&v[5], p->x + rx * in, p->y, p->z + rz * in, surf);
+    road_vtx(&v[6], p->x + rx * in, p->y, p->z + rz * in, stripe);
+    road_vtx(&v[7], p->x + rx * w, p->y, p->z + rz * w, stripe);
+    road_vtx(&v[8], p->x + rx * w, p->y, p->z + rz * w, foot);
+    road_vtx(&v[9], p->x + rx * (w + ROAD_WALL_OUT), p->y + ROAD_WALL_HIGH, p->z + rz * (w + ROAD_WALL_OUT), top);
+    road_vtx(&v[10], p->x - rx * ROAD_DASH, p->y + 1.0f, p->z - rz * ROAD_DASH, dash);
+    road_vtx(&v[11], p->x + rx * ROAD_DASH, p->y + 1.0f, p->z + rz * ROAD_DASH, dash);
+}
+
+static void make_road(void) {
+    Vtx *v = roadVtx;
+    s32 k;
+    if (!on_road())
+        return;
+    if (v == NULL)
+        v = (Vtx *)JallocAlloc(sizeof(Vtx) * ROAD_ACROSS * (G64PS_LINE_MAX + 1), 1, (char *)"G64PodRoad");
+    if (v == NULL)
+        return;
+    for (k = 0; k <= S.line.count; k++)
+        road_row(v, k, S.line.loop || k < S.line.count ? k : S.line.count - 1);
+    roadVtx = v;
+}
+
+/* The road near the view's pod; all of it when the view has none. The road's faces are seen from both sides. */
+static void draw_road(const Pod *me) {
+    s32 segs = S.line.loop ? S.line.count : S.line.count - 1, from = 0, n = segs, k, q;
+    Vtx *v = roadVtx;
+    if (v == NULL || !on_road() || segs < 1)
+        return;
+    if (me != NULL && segs > ROAD_AHEAD + ROAD_BEHIND) {
+        from = me->seg - ROAD_BEHIND;
+        n = ROAD_AHEAD + ROAD_BEHIND;
+    }
+    gSPClearGeometryMode(glistp++, G_CULL_BOTH);
+    prim(0xFFFFFF);
+    for (k = 0; k < n; k++) {
+        s32 i = from + k;
+        if (S.line.loop)
+            i = g64ps_wrap(&S.line, i);
+        else if (i < 0 || i >= segs)
+            continue;
+        gSPVertex(glistp++, &v[i * ROAD_ACROSS], ROAD_ACROSS * 2, 0);
+        for (q = 0; q < ROAD_ACROSS; q += 2)
+            gSP2Triangles(glistp++, q, q + 1, q + 1 + ROAD_ACROSS, 0, q, q + 1 + ROAD_ACROSS, q + ROAD_ACROSS, 0);
+    }
+    gSPSetGeometryMode(glistp++, G_CULL_BACK);
+}
+
 /* A deck: a plank 8 units thick under its surface, with a rail of posts on each side. */
 static void draw_deck(const f32 *d) {
     f32 a[3], b[3], c[3], f[3], r[3], u[3], len, fl;
@@ -2025,6 +2141,11 @@ static void draw_line_ahead(const Pod *p) {
 
 void G64PodDraw(void) {
     s32 k;
+    if (roadVtx != NULL && on_road() && S.phase != G64_POD_OFF) {
+        draw_mode();
+        draw_road(g64ViewDraw ? pod_of(hudPlayer) : NULL);
+        gDPPipeSync(glistp++);
+    }
     if (S.decks > 0 && S.level == gameInfo.level) {
         make_shapes();
         if (shapeVtx != NULL) {
@@ -2086,6 +2207,7 @@ void G64PodFree(void) {
     s32 k;
     /* The heap is freed with the level. */
     shapeVtx = NULL;
+    roadVtx = NULL;
     for (k = 0; k < G64PR_RACERS; k++)
         modelVtx[k] = NULL;
     for (k = 0; k < PODS; k++)
@@ -2738,6 +2860,18 @@ s32 G64PodTestRacer(s32 player, s32 *top) {
     return p->racer;
 }
 
+/* For tests: 1 while a pod lies wrecked. */
+s32 G64PodTestWrecked(s32 player) {
+    Pod *p = G64PodRunning() ? pod_of(player) : NULL;
+    return p != NULL && p->wrecked;
+}
+
+/* For tests: a pod's top speed in units a frame, or 0. */
+f32 G64PodTestTop(s32 player) {
+    Pod *p = G64PodRunning() ? pod_of(player) : NULL;
+    return p != NULL ? g64pp_params(p->stats).top : 0.0f;
+}
+
 f32 G64PodTestDistance(s32 player) {
     Pod *p = pod_of(player);
     return p ? p->dist : 0.0f;
@@ -2763,6 +2897,8 @@ s32 G64PodTestLine(s32 player, s32 k, f32 at[3], s32 *seg) {
 }
 
 s32 G64PodTestCount(s32 which) {
+    if (which == 30)
+        return roadVtx != NULL && on_road() ? ROAD_ACROSS * (S.line.count + 1) : 0;
     if (which == 0)
         return S.raced;
     if (which == 1)

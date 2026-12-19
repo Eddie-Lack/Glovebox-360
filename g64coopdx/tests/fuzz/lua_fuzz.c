@@ -488,6 +488,10 @@ void G64SetPodLine(const float *pts, int count, int loop) {
 void G64SetPodDecks(const float *d, int count) {
     pod_read(d, count * 7);
 }
+
+void G64SetPodRoad(int on) {
+    (void)on;
+}
 void G64SetPodCuts(const float *v, int count) {
     pod_read(v, count * 3);
 }

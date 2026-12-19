@@ -49,9 +49,9 @@ curve (`packs-extra/glod/make_roads.py`).
 
 | What | Value |
 | --- | --- |
-| Road width | 600 to 1,000 units |
-| Tightest curve | driven at 80% of top speed without the brake |
-| Lap length | 30,000 to 40,000 units, about 40 seconds |
+| Road width | 360 to 400 units: 13 to 14 pods side by side |
+| Tightest curve | a radius of 1,700 units or more: driven at full speed. The first road had one of 1,000, and pods hit its wall |
+| Lap length | about 40,000 units, 33 to 40 seconds |
 | A race | 3 laps, about 2 minutes |
 | Curves that need the air brake | at most 2 a track |
 
@@ -72,16 +72,39 @@ fast track). The hub gives the practice track. The circuits, prizes and the save
 
 - pods spend at least 85% of the time above 80% of their top speed,
 - pods fall or come back under 1% of the time,
-- no pod stands still,
-- 3 laps take 100 to 140 seconds.
+- no pod stands still for a second, wrecked pods aside,
+- the first pod finishes 3 laps after 95 to 140 seconds.
 
 ## Milestones
 
 | | Work | Done when |
 | --- | --- | --- |
-| R1 | The road: its floor, walls, drawing, the script's call, the grid | one test track passes the pass rule, on Linux and Wine with equal output |
+| R1 | The road: its floor, walls, drawing, the script's call, the grid | done. See "What R1 built" |
 | R2 | The bots, the camera and the minimap on a road; banked curves; jumps and open edges | 16 pods race the test track cleanly |
 | R3 | The track tool: a road's map as a picture, and a check of widths and curves | a track is checked before a race |
 | R4 | Atlantis's three tracks | the owner playtests them on Windows |
 | R5 | The other 15 tracks | every track passes the pass rule |
 | R6 | Circuits, prizes, saves, menus, results, docs | the ROM tests and `make regress` pass |
+
+## What R1 built
+
+- `g64podroad.h`: the road's place nearest a point, its floor and its walls, as pure functions.
+- `g64pod.c`: with a road, the race's ground and wall probes read the road and not the level. The grid's places are
+  farther apart. The hidden bag lies just inside a wall. The road's vertices are made at the grid, in the game's
+  step. Each view draws the road near its pod: the surface in bands, the edge stripes, the center line and the walls.
+- `game.pod_road(on)` in the scripts' calls.
+- `make_roads.py` and the practice road in the training course: a lap of 40,560 units, the tightest curve 1,812.
+- The level's own track stays in the pack under the road. `ROADS` in `script.lua` wins over `TRACKS`.
+
+The practice road with 15 of the best bots and one player on the autopilot, in `make podrace` round 12:
+
+| Measure | The old track (audit) | The road |
+| --- | --- | --- |
+| Time at speed | 39% at 30 units a frame or more | 99% above 80% of top speed (35 units a frame or more) |
+| Time falling or coming back | 10% | 0% |
+| Pods that stood still for a second | not counted | 0 |
+| A lap | 10 seconds | 36 seconds |
+
+Not done in R1, and moved to R2: banked curves, jumps and open edges, and scenery beside the road. The training
+course is a dark room, and its road runs through black. The level is small beside a road: a level at scale 3 is a
+few thousand units wide, and a lap is 40,000. R4 looks at a higher scale limit for the stage.

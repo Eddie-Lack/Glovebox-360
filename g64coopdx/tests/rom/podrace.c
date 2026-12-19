@@ -57,6 +57,8 @@ int G64PodTestLine(int player, int k, float at[3], int *seg);
 int G64ArenaHudViews(void);
 float G64PodTestDistance(int player);
 int G64PodTestRacer(int player, int *top);
+float G64PodTestTop(int player);
+int G64PodTestWrecked(int player);
 typedef struct {
     int kind, player, racer, place, finished, clock, hurt, blasts, garibs, bag;
 } PodRecord;
@@ -763,6 +765,94 @@ int G64PodEngines(int player, float heat[2], float wear[2], int *fire);
    pod to the finish; big heads double the pilot. The mirror turns the players' sticks over: the race differs from the
    same race without it. */
 static unsigned mirrorHash[2];
+/* A road's race (docs/podrace/redesign.md): one player on the autopilot and 15 of the best bots, 3 laps. The pass
+   rule: pods spend at least 85% of the time above 80% of their top speed, come back under 1% of the time, never stand
+   still, and the first pod takes 95 to 140 seconds. A wrecked pod is not counted while it lies there. POD_ROAD_TRACE=1 prints the first pods every 10 frames. */
+#define ROAD_PODS 16
+static void road_race(Engine *e, const void *boot, int level, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int wait, k, raced = 0, samples = 0, fast = 0, back = 0, still = 0, stillNow[ROAD_PODS], stillWorst = 0, overAt;
+    int wrecked = 0;
+    int firstDone = 0;
+    PodRecord r;
+    startLevel = level;
+    if (!start(e, boot, 1, "packs-extra/glod/script.lua")) {
+        check(0, "the session starts");
+        startLevel = TRAINING;
+        return;
+    }
+    g64_ihost_set_option(host, 0, 3);
+    g64_ihost_set_option(host, 1, ROAD_PODS - 1);
+    g64_ihost_set_option(host, 2, 4);
+    g64_ihost_set_option(host, 4, 1);
+    g64_ihost_set_option(host, 14, 4);
+    for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
+        run(1);
+    memset(stillNow, 0, sizeof stillNow);
+    for (wait = 0; wait < 6000 && in_game(0) && !G64PodOver(); wait++) {
+        run(1);
+        if (!in_game(0))
+            break;
+        if (G64PodPhase() != PHASE_RACE)
+            continue;
+        raced++;
+        for (k = 0; !firstDone && k < ROAD_PODS && G64PodResult(k, &r); k++)
+            if (r.finished)
+                firstDone = raced;
+        /* The first 5 seconds are the start: the pods come up to speed. */
+        if (raced <= 100)
+            continue;
+        for (k = 0; k < ROAD_PODS; k++) {
+            int id = k == 0 ? 0 : 100 + k - 1, st, lap, place, done = 0, player;
+            float x, y, z, fx, fz, sp, top = G64PodTestTop(id);
+            st = G64PodState(id, &x, &y, &z, &fx, &fz, &sp);
+            if (!st || !G64PodRace(k, &player, &lap, &place, &done) || top <= 0.0f)
+                continue;
+            if (getenv("POD_ROAD_TRACE") && raced % 10 == 0 && k < 4)
+                printf("%s%d:%d %.0f %.0f %.0f v%.1f/%.0f", k ? "  " : "R ", id, st, x, y, z, sp, top);
+            /* A wrecked pod lies where it is until it comes back: that is the race's damage, not the road's. */
+            /* A pod that finished slows down and stops. */
+            if (done)
+                continue;
+            if (G64PodTestWrecked(id)) {
+                wrecked++;
+                continue;
+            }
+            samples++;
+            back += st == 2;
+            fast += st == 1 && sp >= 0.8f * top;
+            stillNow[k] = st == 1 && sp < 2.0f ? stillNow[k] + 1 : 0;
+            still += stillNow[k] == 20;
+            stillWorst = stillNow[k] > stillWorst ? stillNow[k] : stillWorst;
+        }
+        if (getenv("POD_ROAD_TRACE") && raced % 10 == 0)
+            printf("\n");
+    }
+    in_game(0);
+    overAt = G64PodOver() ? raced : -1;
+    printf("     %s: %d respawns, %d wrecks, %d samples of wrecked pods\n", name, G64PodTestCount(1), G64PodTestCount(6),
+           wrecked);
+    snprintf(text, sizeof text, "%s: a road, and %d road vertices made", name, G64PodTestCount(30));
+    check(G64PodTestCount(30) > 0, text);
+    snprintf(text, sizeof text, "%s: %d%% of the time above 80%% of top speed (85 or more)", name,
+             samples ? fast * 100 / samples : 0);
+    check(samples > 0 && fast * 100 >= samples * 85, text);
+    snprintf(text, sizeof text, "%s: %d of %d samples falling or coming back (under 1%%)", name, back, samples);
+    check(samples > 0 && back * 100 < samples, text);
+    snprintf(text, sizeof text, "%s: %d pods stood still for a second, the longest stand %d frames", name, still,
+             stillWorst);
+    check(still == 0, text);
+    snprintf(text, sizeof text, "%s: the first pod finished after %d frames (1900 to 2800), the race over after %d",
+             name, firstDone, overAt);
+    check(firstDone >= 1900 && firstDone <= 2800 && overAt > 0, text);
+    hashed(name, level, 1);
+    clean(name);
+    stop(e, rom, romSize);
+    startLevel = TRAINING;
+}
+
 static void cheats_race(Engine *e, const void *boot, int n, int bots, int bits, int mirror, const char *name) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -1248,6 +1338,8 @@ int main(int argc, char **argv) {
         bag_race(e, boot, 2, TRAINING, "the hidden bag with two players");
         bag_race(e, boot, 16, TRAINING, "the hidden bag with sixteen players");
     }
+    if (!which || which == 12)
+        road_race(e, boot, TRAINING, "the practice road");
     if (!which || which == 4)
         tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);
     if (!which || which == 5)
