@@ -45,6 +45,7 @@ In Archipelago, this game is `Glover PC`
 
 - A crossed ring in the top right corner: the connection is lost. Gray and blinking, the program is connecting again by itself. Red, the room no longer takes your run: go back to the start screen and connect again
 - A padlock over a portal in the hub: you don't have that world's key
+- With the entrance randomizer, the pictures over the wayroom's doors play a short flyover of the level each door really leads to
 - A crystal in the hub's top left corner: you hold crystals to place in the cave
 - The pause menu shows what you hold at the top: the six worlds' keys in the hub's order, your crystals and how many you need, and a star for the garib locate spell. With door keys, each world's three door keys are under its key
 - A pasted room link, such as `archipelago://name:password@archipelago.gg:54321`, fills the three bars
