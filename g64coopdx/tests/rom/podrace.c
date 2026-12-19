@@ -1403,6 +1403,11 @@ int main(int argc, char **argv) {
         static const struct { int level; const char *name; } roads[] = {
             { TRAINING, "the practice road" }, { 10, "Atlantis 1's road" },
             { 11, "Atlantis 2's road" }, { 12, "Atlantis 3's road" },
+            { 15, "Carnival 1's road" }, { 16, "Carnival 2's road" }, { 17, "Carnival 3's road" },
+            { 20, "Pirates 1's road" }, { 21, "Pirates 2's road" }, { 22, "Pirates 3's road" },
+            { 25, "Prehistoric 1's road" }, { 26, "Prehistoric 2's road" }, { 27, "Prehistoric 3's road" },
+            { 30, "Fear 1's road" }, { 31, "Fear 2's road" }, { 32, "Fear 3's road" },
+            { 35, "Space 1's road" }, { 36, "Space 2's road" }, { 37, "Space 3's road" },
         };
         int only = argc > 3 ? atoi(argv[3]) : -1;
         unsigned i;
