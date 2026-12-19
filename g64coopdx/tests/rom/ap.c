@@ -15,14 +15,19 @@
  *   gates:   each of the 17 in-level items finds its puzzle, the object it moves and the level's end; the garibs past
  *            each gate match the APWorld's count; in Fear 1 a held drawbridge stays up until its item arrives, then
  *            comes down; with the item held, or with Level Gates off, nothing holds it.
+ *   portraits: with entrances moved, each wayroom portrait names the level its door leads to in the seed, and the
+ *            door does lead there; their flyovers draw with no change to the game's state; without moved entrances,
+ *            with the mode off and outside a wayroom there are none.
  *   off:     with the mode off, no portal is shut and no event comes.
  * It prints one line per check: make ap runs it on Linux and under Wine and compares the outputs.
  *
  * Usage: ap ROM. Without a ROM file it prints that it was skipped and exits with 0. */
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/client/flyover.h"
 #include "../../weemitt/bruteforce/engine/engine.h"
 
 typedef struct {
@@ -86,6 +91,9 @@ void G64ApArrive(float x, float y, float z);
 void G64ApSetGaribTaken(int bit, int number);
 int G64ApGaribsHeld(void);
 void ExitLevel(int type, int pause, int complete);
+int G64ApPortraits(float (*pos)[3], int *level, unsigned *image, int max);
+int G64ApSlotLevel(int bit);
+unsigned int port_hash_ram(void);
 
 #define EVENT_LOCATION 1
 #define EVENT_DEATH 2
@@ -617,6 +625,83 @@ static void entrances_case(void) {
     (void)world;
 }
 
+/* The portraits' flyovers (docs/archipelago.md, "The portraits' flyovers"). */
+static int flyJobs;
+static void fly_count(void *ctx, int job, const void *tasks, int count) {
+    (void)ctx;
+    (void)job;
+    (void)tasks;
+    flyJobs += count > 0;
+}
+
+static void portraits_case(void) {
+    /* The doors of Atlantis and Pirates lead to levels of other worlds; the moved levels' own doors lead back. */
+    static const int to[30] = {7, 15, 22, 13, 24, 5, 6, 0, 8, 9, 10, 11, 12, 3, 14,
+                               1, 16, 17, 18, 19, 20, 21, 2, 23, 4, 25, 26, 27, 28, 29};
+    G64ApMode mode = {0, 0, 7, 0, 0, 0, 0, {0}, {0}, {0}, 0};
+    G64ApItems items = {0x3F, 0, 0, 0, 0, 0, 0};
+    G64Save save = {0, 0, 1, 1, 0, 0};
+    float pos[5][3];
+    int level[5], n, k, j, w, match, distinct, drawn, led;
+    unsigned image[5], before, after;
+    uint64_t hashBefore;
+    char text[300];
+    for (k = 0; k < 30; k++)
+        mode.slotTo[k] = (signed char)(1 + to[k]);
+    for (w = 1; w <= 3; w += 2) {
+        start(WAYROOM, &mode, &items, w, &save);
+        step(50);
+        n = G64ApPortraits(pos, level, image, 5);
+        match = distinct = 1;
+        for (k = 0; k < n; k++) {
+            match &= level[k] == G64ApSlotLevel(to[(w - 1) * 5 + k]);
+            for (j = 0; j < k; j++)
+                distinct &= image[j] != image[k];
+            distinct &= image[k] != 0;
+        }
+        snprintf(text, sizeof text,
+                 "world %d's wayroom has %d portraits, each with the level its door leads to in the seed (%d), and "
+                 "a picture of its own (%d)", w, n, match, distinct);
+        check(n == 5 && match && distinct, text);
+    }
+    /* Atlantis's: the doors lead where the portraits say. */
+    led = 1;
+    for (k = 0; k < 5; k += 3) {
+        start(WAYROOM, &mode, &items, 1, &save);
+        step(50);
+        n = G64ApPortraits(pos, level, image, 5);
+        ExitLevel(16 + k, 1, 1);
+        led &= n == 5 && next_level() == level[k];
+    }
+    check(led, "Atlantis's level 1 and boss doors lead to the levels their portraits show");
+    /* The flyovers of Atlantis's five portraits, drawn as the client draws them, change nothing in the game. */
+    start(WAYROOM, &mode, &items, 1, &save);
+    step(50);
+    n = G64ApPortraits(pos, level, image, 5);
+    before = port_hash_ram();
+    hashBefore = engine_hash(engine);
+    {
+        g64_flyover *f = g64_flyover_new(engine, boot);
+        flyJobs = 0;
+        drawn = f ? g64_flyover_render(f, level, n, 3.0, n, fly_count, NULL) : 0;
+        g64_flyover_free(f);
+    }
+    after = port_hash_ram();
+    snprintf(text, sizeof text, "the flyovers of the %d portraits drawn %d, with lists %d; the state kept %d", n, drawn,
+             flyJobs, after == before && engine_hash(engine) == hashBefore);
+    check(n == 5 && drawn == 5 && flyJobs == 5 && after == before && engine_hash(engine) == hashBefore, text);
+    /* None outside a wayroom, without moved entrances, or with the mode off. */
+    start(10, &mode, &items, 1, &save);
+    check(G64ApPortraits(pos, level, image, 5) == 0, "Atlantis 1 has no portraits");
+    memset(mode.slotTo, 0, sizeof mode.slotTo);
+    start(WAYROOM, &mode, &items, 1, &save);
+    step(50);
+    check(G64ApPortraits(pos, level, image, 5) == 0, "without moved entrances, the wayroom's portraits stay the game's");
+    start(WAYROOM, NULL, NULL, 1, &save);
+    step(50);
+    check(G64ApPortraits(pos, level, image, 5) == 0, "with the mode off, the wayroom's portraits stay the game's");
+}
+
 /* The glove stands on Atlantis 3's first warp pad (into the secret room) until it has moved far or the level has
    changed. Returns the level; where the glove is then goes to at. */
 static int take_warp(const G64ApMode *mode, const G64ApItems *items, float *at) {
@@ -790,6 +875,7 @@ int main(int argc, char **argv) {
     push_case();
     balls_case();
     entrances_case();
+    portraits_case();
     warps_case();
     kept_garibs_case();
     off_case();
