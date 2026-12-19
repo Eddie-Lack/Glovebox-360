@@ -33,6 +33,7 @@ static uint32_t now_ms(void) {
 #include "bossfree.h"
 #include "canvas.h"
 #include "nonstop.h"
+#include "flyover.h"
 #include "cheats.h"
 #include "scale.h"
 #include "freecam.h"
@@ -111,6 +112,15 @@ void G64HideView(int player);
 void G64HideBoardView(const char *const *lines, int count);
 void G64NonStopView(const char *const *names);
 int G64NonStopDoorView(const char *const *levelNames, int count);
+int G64NonStopPortraits(float (*pos)[3], int *level, int max);
+int G64NonStopPortraitSeen(const float pos[3], float *depth);
+int G64NonStopPortraitShow(int i, unsigned int image);
+void G64SetViewCameraAt(const float pos[3], const float target[3]);
+/* weemitt's insets (src/gfx/gfx.h): a picture drawn into a texture, which a display list names by the address
+   GFX_INSET_IMAGE(slot). */
+int gfx_inset_draw(int slot, const void *tasks, int count, int w, int h, float wide);
+void gfx_insets_free(void);
+#define INSET_IMAGE(slot) (0xF0000000u + ((unsigned int)(slot) << 16))
 void G64ArenaSetHud(int style);
 void G64HudName(const char *name);
 int G64HoopsEvent(int *player, int *team, int *value, int *frame);
@@ -5622,6 +5632,104 @@ static void test_input(uint16_t *buttons, int8_t *stickX, int8_t *stickY) {
     }
 }
 
+/* ---- Non-stop's portraits' flyovers (flyover.h, docs/non-stop.md). The view picks the portraits that play and shows
+   the pictures this machine has; netplay_flyovers draws them before the frame. Nothing of it is in the game's state.
+
+   A portrait's picture is FLY_W x FLY_H: a power of two times the plaque's 32 by 32 picture, and wider than high, as
+   the plaque is (about 66 by 40 units). The 4:3 view widens by FLY_WIDE to that shape. */
+#define FLY_W 256
+#define FLY_H 128
+#define FLY_WIDE 1.24f
+static g64_flyover *flyover;
+/* The portraits that play now (their numbers and levels), and the ones with a picture. */
+static int flyLive[G64_FLYOVER_LIVE], flyLevel[G64_FLYOVER_LIVE], flyLiveCount;
+static unsigned char flyHave[G64_NONSTOP_PORTRAITS];
+static uint32_t flyStart;
+static unsigned flyTurn;
+static int flyJob; /* the live portrait drawn now */
+static int flyOff = -1;
+
+/* In the view, with the view's camera set: the portraits in the picture, the nearest of them to play, and the
+   pictures this machine has in place of the plaques' own. The plaques' lists change in the view's copy of the state
+   only. */
+static void flyover_view(void) {
+    float pos[G64_NONSTOP_PORTRAITS][3], depth[G64_NONSTOP_PORTRAITS];
+    int level[G64_NONSTOP_PORTRAITS], seen[G64_NONSTOP_PORTRAITS], pick[G64_FLYOVER_LIVE], n, i;
+    flyLiveCount = 0;
+    {
+        /* For tests: G64_TEST_VIEW_AT="X,Y,Z,TX,TY,TZ" puts the view's camera at X, Y, Z, looking at TX, TY, TZ
+           (tests/rom/nonstop_window.py). */
+        const char *v = getenv("G64_TEST_VIEW_AT");
+        float eye[3], at[3];
+        if (v && sscanf(v, "%f,%f,%f,%f,%f,%f", &eye[0], &eye[1], &eye[2], &at[0], &at[1], &at[2]) == 6)
+            G64SetViewCameraAt(eye, at);
+    }
+    /* For tests: G64_TEST_NO_FLYOVERS leaves the plaques as the game draws them. */
+    if (flyOff < 0)
+        flyOff = getenv("G64_TEST_NO_FLYOVERS") != NULL;
+    if (!pack.nonstop || vrOn || forgeWant || flyOff ||
+        (n = G64NonStopPortraits(pos, level, G64_NONSTOP_PORTRAITS)) <= 0)
+        return;
+    for (i = 0; i < n; i++)
+        seen[i] = level[i] >= 0 && G64NonStopPortraitSeen(pos[i], &depth[i]);
+    n = g64_flyover_pick(seen, depth, n, G64_FLYOVER_LIVE, pick);
+    for (i = 0; i < n; i++) {
+        flyLive[i] = pick[i];
+        flyLevel[i] = level[pick[i]];
+    }
+    flyLiveCount = n;
+    for (i = 0; i < G64_NONSTOP_PORTRAITS; i++)
+        if (flyHave[i])
+            G64NonStopPortraitShow(i, INSET_IMAGE(i));
+}
+
+static void flyover_draw(void *ctx, int job, const void *tasks, int count) {
+    (void)ctx;
+    (void)job;
+    if (gfx_inset_draw(flyLive[flyJob], tasks, count, FLY_W, FLY_H, FLY_WIDE))
+        flyHave[flyLive[flyJob]] = 1;
+}
+
+void netplay_flyovers(void) {
+    if (!active || flyLiveCount == 0 || !boot)
+        return;
+    if (!flyover && (flyover = g64_flyover_new(engine, boot)) == NULL) {
+        flyLiveCount = 0;
+        return;
+    }
+    if (flyStart == 0)
+        flyStart = now_ms() ? now_ms() : 1;
+    /* One portrait's picture is drawn in a frame, in turn, and one level is built at most (docs/non-stop.md, "The
+       portraits' flyovers"). A portrait without a picture yet comes first. */
+    {
+        unsigned long bytes;
+        int before, after, j = -1, k;
+        uint32_t t0 = now_ms();
+        for (k = 0; k < flyLiveCount && j < 0; k++)
+            if (!flyHave[flyLive[k]])
+                j = k;
+        if (j < 0)
+            j = (int)(flyTurn++ % (unsigned)flyLiveCount);
+        flyJob = j;
+        g64_flyover_states(flyover, &bytes, &before);
+        g64_flyover_render(flyover, &flyLevel[j], 1, (double)(uint32_t)(t0 - flyStart) / 1000.0, 1, flyover_draw,
+                           NULL);
+        if (g64_flyover_states(flyover, &bytes, &after) >= 0 && after != before)
+            plog_printf("g64coopdx: a portrait's flyover: a level built in %u ms; %lu KB for the levels kept",
+                        (unsigned)(now_ms() - t0), bytes / 1024);
+    }
+    flyLiveCount = 0;
+}
+
+static void flyover_end(void) {
+    g64_flyover_free(flyover);
+    flyover = NULL;
+    flyLiveCount = 0;
+    memset(flyHave, 0, sizeof flyHave);
+    flyStart = 0;
+    gfx_insets_free();
+}
+
 unsigned netplay_game_frame(void) {
     return active && iclient ? (unsigned)g64_iclient_frame(iclient) : 0u;
 }
@@ -6280,6 +6388,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
                         vrSkyPerRad > 0.0f ? "a backdrop round the head" : "no wrapping backdrop", vrSkyPerRad,
                         vrSkyPeriod);
     }
+    flyover_view();
     return port_game_draw_view(tasks, max);
 }
 
@@ -6307,6 +6416,8 @@ static void game_end(int lobby) {
         engine_set_rom(engine, baseRom, (unsigned long)baseRomSize);
     free(packRom);
     packRom = NULL;
+    /* The flyovers' states come from boot. */
+    flyover_end();
     free(boot);
     boot = NULL;
     free(viewState);

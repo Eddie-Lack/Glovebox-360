@@ -280,6 +280,10 @@ unsigned netplay_game_frame(void);
 const char *netplay_test_shot(void);
 /* 1 while a test's picture waits; the blend its frame is drawn at (-1 for the latest game frame as it is). */
 int netplay_test_shot_waiting(void);
+/* Non-stop's portraits' flyovers (flyover.h): draws the pictures that the latest netplay_frame asked for into the
+   renderer's insets. Call it after a netplay_frame that built lists, before the frame is drawn, with the GL context
+   current. */
+void netplay_flyovers(void);
 float netplay_test_shot_t(void);
 /* The tip that the local player reads, as of the last netplay_frame: the number of lines on its page (0 when the
  * player reads none), each line, and 1 when another page follows. The game holds the reader and takes their A. */

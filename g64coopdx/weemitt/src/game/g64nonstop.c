@@ -670,6 +670,122 @@ s32 G64NonStopDoorView(const char *const *levelNames, s32 count) {
     return i;
 }
 
+/* ---- The portraits' flyovers (G64NonStopPortraits)
+
+   Each door of a world's part has a portrait over it: plaque tags 11 to 15 of the wayroom, in the order of the
+   doors. Tags 21 to 25 are the same plaques for a level whose garibs are all found: DoWayRoom (boss.c) trades the two
+   places, so the one that is higher shows. Each plaque is one quad with one picture: the display list loads the
+   picture with a G_SETTIMG and a G_LOADBLOCK. */
+#define PORTRAIT_TAG 11
+#define PORTRAIT_TAG_DONE 21
+#define PORTRAIT_COMMANDS 64
+#define CMD_ENDDL 0xB8
+#define CMD_SETTIMG 0xFD
+#define CMD_LOADTLUT 0xF0
+#define CMD_LOADBLOCK 0xF3
+#define CMD_LOADTILE 0xF4
+
+/* The plaque of portrait i (world i / 5 + 1, door i % 5) that shows, or NULL. */
+static Platform *Portrait(s32 i) {
+    s32 w = i / 5 + 1, k = i % 5;
+    Platform *a = TagToFirstPlatform(TAG(w, PORTRAIT_TAG + k)), *b = TagToFirstPlatform(TAG(w, PORTRAIT_TAG_DONE + k));
+    if (a == NULL || (b != NULL && b->actor.pos.y > a->actor.pos.y))
+        a = b;
+    if (a == NULL || a->actor.inst == NULL || a->actor.inst->obj == NULL)
+        return NULL;
+    return a;
+}
+
+s32 G64NonStopPortraits(f32 (*pos)[3], s32 *level, s32 max) {
+    s32 i, n = 0, k, w;
+    Platform *platform;
+    Mesh *mesh;
+    if (!G64NonStopHall())
+        return 0;
+    for (i = 0; i < G64_NONSTOP_PORTRAITS && i < max; i++, n++) {
+        level[i] = -1;
+        if ((platform = Portrait(i)) == NULL)
+            continue;
+        if (!G64NonStopExit(G64_NONSTOP_EXIT_FIRST + i, &level[i], &w))
+            level[i] = -1;
+        pos[i][0] = platform->actor.pos.x;
+        pos[i][1] = platform->actor.pos.y;
+        pos[i][2] = platform->actor.pos.z;
+        /* The middle of the quad: the plaque's place is above it. */
+        mesh = (Mesh *)platform->actor.inst->obj->mesh;
+        if (mesh != NULL && mesh->numVerts > 0 && mesh->verts != NULL) {
+            f32 sum[3] = {0.0f, 0.0f, 0.0f};
+            Vec3 *v = (Vec3 *)mesh->verts;
+            for (k = 0; k < mesh->numVerts; k++) {
+                sum[0] += v[k].x;
+                sum[1] += v[k].y;
+                sum[2] += v[k].z;
+            }
+            for (k = 0; k < 3; k++)
+                pos[i][k] += sum[k] / (f32)mesh->numVerts;
+        }
+    }
+    return n;
+}
+
+/* The display list's word that gives the address of the plaque's picture (the second word of the G_SETTIMG that a
+   G_LOADBLOCK or G_LOADTILE follows), or NULL. The palette's G_SETTIMG is followed by a G_LOADTLUT. */
+static u32 *PictureWord(Platform *platform) {
+    u32 *dl = (u32 *)(u8 *)platform->actor.inst->obj->displayList, *image = NULL;
+    s32 k;
+    for (k = 0; dl != NULL && k < PORTRAIT_COMMANDS; k++) {
+        u32 op = dl[2 * k] >> 24;
+        if (op == CMD_ENDDL)
+            break;
+        if (op == CMD_SETTIMG)
+            image = &dl[2 * k + 1];
+        else if (op == CMD_LOADTLUT)
+            image = NULL;
+        else if ((op == CMD_LOADBLOCK || op == CMD_LOADTILE) && image != NULL)
+            return image;
+    }
+    return NULL;
+}
+
+s32 G64NonStopPortraitShow(s32 i, u32 image) {
+    Platform *platform;
+    u32 *word;
+    if (!G64NonStopHall() || i < 0 || i >= G64_NONSTOP_PORTRAITS || (platform = Portrait(i)) == NULL ||
+        (word = PictureWord(platform)) == NULL)
+        return 0;
+    *word = image;
+    return 1;
+}
+
+s32 G64NonStopPortraitSeen(const f32 pos[3], f32 *depth) {
+    f32 x, y;
+    return door_screen(pos, &x, &y, depth);
+}
+
+s32 G64LevelPoints(f32 (*pos)[3], s32 max) {
+    Platform *platform;
+    s32 n = 0;
+    if (max <= 0)
+        return 0;
+    pos[n][0] = hand.pos.x;
+    pos[n][1] = hand.pos.y;
+    pos[n][2] = hand.pos.z;
+    n++;
+    for (platform = platformList.head.next; platform != &platformList.head && platform != NULL && n < max;
+         platform = platform->next) {
+        if (platform->restartGate == NULL && platform->exitType == 0)
+            continue;
+        /* A platform far below the level (a door moved away, a hidden exit) isn't part of the way. */
+        if (platform->actor.pos.y < -2000.0f)
+            continue;
+        pos[n][0] = platform->actor.pos.x;
+        pos[n][1] = platform->actor.pos.y;
+        pos[n][2] = platform->actor.pos.z;
+        n++;
+    }
+    return n;
+}
+
 void G64NonStopView(const char *const *names) {
     static const char *const medalName[4] = {"", "GOLD", "SILVER", "BRONZE"};
     static const u8 medalColor[4][3] = {{0, 0, 0}, {255, 208, 40}, {200, 212, 230}, {214, 128, 64}};
