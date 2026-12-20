@@ -1,2 +1,2 @@
 players=2
-Ready or not, here they come. One player seeks, the others hide. A touch finds a hider.
+Ready or not, here they come.
