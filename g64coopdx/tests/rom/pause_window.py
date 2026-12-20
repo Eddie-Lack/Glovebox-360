@@ -17,6 +17,9 @@ same view hash, the same hash at frame 600; the pane covers its box once open an
 
 Round lists. Level select in GLOVER, 8-BIT and MODERN opens; DELUXE's Synergy Center opens, then its first menu.
 
+Round rows. The pause menu in each kind of game: a game alone, the level editor, its canvas, a pack whose script hides
+Checkpoint and whose host has options, the Deluxe style and a Singleplayer session. The log names its rows.
+
 Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1): the game frame stays while its pause menu is open,
 and the hash at frame 600 is the same as without the menu.
 
@@ -467,7 +470,7 @@ def budget(args, work, display):
     ok = True
     down = lambda f: "%d-%d:0:0:-80" % (f, f)
     press = lambda f, b: "%d-%d:%x:0:0" % (f, f, b)
-    # Start; Down three times to Settings (the fourth of five rows: Resume, Checkpoint, Level select, Settings, Exit);
+    # Start; Down three times to Settings (the fourth of five rows: Continue, Checkpoint, Level select, Settings, Exit);
     # A opens the sections at Graphics; A opens it; B back; Down three times to Player; A opens it; Down five times to
     # SCOREBUG.
     steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430)] + [press(440, 0x8000), press(445, 0x8000),
@@ -645,7 +648,7 @@ def settings(args, work, display):
 
         # 3. The mouse.
         ok &= check(open_menu(), "the menu opens again")
-        # The level editor's host has seven rows: Resume, Checkpoint, Level select, Settings, Menu, Invite and Exit.
+        # The level editor's host has seven rows: Continue, Checkpoint, Level select, Settings, Menu, Invite and Exit.
         # The pane is 184 high round 110 (G64PaneHeight), its first row's text 54 below its top and each row 20 below
         # the one before.
         click(160, 110 - 92 + 54 + 3 * 20 - 6)
@@ -762,7 +765,7 @@ def pad_b(args, work, display):
     KEYBOARD. A virtual controller (WEEMITT_VIRTUAL_PLAN, in game frames) does every press: Start, Down to Settings,
     A, Down to Controls, A, A on KEYBOARD, then B. A second B later goes back to the sections."""
     ok = True
-    # In edit mode Level select is gray: two downs go from Resume past it to Settings.
+    # In edit mode Level select is gray: two downs go from Continue past it to Settings.
     steps = [(6, 600)] + [(12, f) for f in (620, 630)] + [(0, 660)] + [(12, f) for f in (670, 680)] + \
         [(0, 690), (0, 700), (1, 720), (1, 760)]
     plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
@@ -797,7 +800,7 @@ def pad_menu(args, work, display):
     its first key, B takes it away, A types it again, and Start sends the line. Start and B don't close the menu while
     the keyboard is open. B then closes the Esc menu."""
     ok = True
-    # In edit mode Level select is gray: three downs go from Resume past it and Settings to Menu.
+    # In edit mode Level select is gray: three downs go from Continue past it and Settings to Menu.
     steps = [(6, 600)] + [(12, f) for f in (620, 630, 640)] + [(0, 660), (0, 690), (12, 710), (0, 730)] + \
         [(0, 770), (0, 790), (1, 810), (0, 830), (6, 850), (1, 900)]
     plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
@@ -838,7 +841,7 @@ def pad_menu(args, work, display):
 def pad_b_key_wait(args, work, display):
     """The controller's B closes the Controls window while it waits for a key (round settings, step 8)."""
     ok = True
-    # In edit mode Level select is gray: two downs go from Resume past it to Settings.
+    # In edit mode Level select is gray: two downs go from Continue past it to Settings.
     steps = [(6, 600)] + [(12, f) for f in (620, 630)] + [(0, 660)] + [(12, f) for f in (670, 680)] + \
         [(0, 690), (0, 700), (1, 800)]
     plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
@@ -872,12 +875,59 @@ def pad_b_key_wait(args, work, display):
     return ok
 
 
+def rows(args, work, display):
+    """Round rows. The pause menu opens in each kind of game, and its rows are the table's (src/client/pausemenu.h):
+    a game alone, the level editor, its canvas, a pack whose script hides Checkpoint and whose host has options,
+    the Deluxe style, and a Singleplayer session with practice. The log names the rows each time the menu opens."""
+    ok = True
+    base = "Continue, Checkpoint, Level select, Settings, Menu, Exit"
+    hide = os.path.join(ROOT, "packs-extra", "hide-and-seek")
+    cases = (
+        ("alone", None, None, base, "Back to the hub, Leave"),
+        ("editor", ["--edit-level", "13"], None,
+         "Continue, Checkpoint, Level select (gray), Settings, Menu, Invite, Exit", "Leave"),
+        ("canvas", ["--canvas"], None, "Continue, Checkpoint, Settings, Menu, Invite, Exit", "Leave"),
+        ("hidepack", ["--pack", hide, "--start-level", "13"], None,
+         "Continue, Level select, Settings, Mod options, Menu, Exit", "Back to the hub, Leave"),
+        ("deluxe", None, "[appearance]\npause_style=6\n",
+         "Continue, Checkpoint, Level select, Settings, Menu, Synergy Center, Exit", "Back to the hub, Leave"),
+    )
+    for name, where, ini, want, ways in cases:
+        if ini:
+            folder = os.path.join(work, "rows-" + name, "g64coopdx", "Glover")
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, "settings.ini"), "w") as f:
+                f.write(ini)
+        _, out, _ = game(args, work, display, "rows-" + name, "400-400:1000:0:0;500-500:1000:0:0",
+                         {"G64_TEST_SHOTS": os.path.join(work, "rows-" + name + "-") + ":460"}, where)
+        got = re.findall(r"menu test: the pause menu's rows: (.*)", out)
+        ok &= check(got[:1] == [want], "%s: the rows are %s (%s)" % (name, want, got[:1]))
+        got = re.findall(r"menu test: the pause menu's ways out: (.*)", out)
+        ok &= check(got[:1] == [ways], "%s: the ways out are %s (%s)" % (name, ways, got[:1]))
+        keep_shot(os.path.join(work, "rows-" + name + "-00460.png"), "rows-" + name)
+    # A Singleplayer session (LEVEL SELECT) has practice's tools.
+    folder = os.path.join(work, "rows-single", "g64coopdx", "Glover")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "settings.ini"), "w") as f:
+        f.write("[solo]\nsolo_chosis=1\n")
+    program = Program(args, work, "rows-single", display,
+                      {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0", "G64_LAUNCHER_ROUNDS": "levels",
+                       "G64_TEST_INPUT": "400-400:1000:0:0", "G64_TEST_PAUSE_HOLD": "30"}, [])
+    try:
+        m = program.wait_for(r"menu test: the pause menu's rows: (.*)\n", 180)
+    finally:
+        program.stop()
+    want = "Continue, Checkpoint, Level select, Practice, Settings, Menu, Exit"
+    ok &= check(m is not None and m.group(1) == want, "single: the rows are %s (%s)" % (want, m and m.group(1)))
+    return ok
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
     p.add_argument("--exe", required=True)
     p.add_argument("--keep", action="store_true", help="keep the pictures and the logs")
-    p.add_argument("--round", choices=["fade", "styles", "lists", "stopped", "settings", "hoops", "padmenu"], help="run one round only")
+    p.add_argument("--round", choices=["fade", "styles", "lists", "rows", "stopped", "settings", "hoops", "padmenu"], help="run one round only")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("pause_window: skipped, no ROM (set GLOVER_ROM)")
@@ -903,6 +953,8 @@ def main():
                 ok &= styles(args, work, display, fadeHash, bases)
         if args.round in (None, "lists"):
             ok &= lists(args, work, display)
+        if args.round in (None, "rows"):
+            ok &= rows(args, work, display)
         if args.round in (None, "stopped"):
             ok &= stopped(args, work, display)
         if args.round == "hoops":

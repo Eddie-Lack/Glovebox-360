@@ -211,6 +211,23 @@ s32 G64RulesNoCheckpoints(void) {
     return noCheckpoints;
 }
 
+/* ---- The pause menu's rows */
+
+static u32 pauseHidden;
+
+void G64RulesPauseRow(s32 row, s32 on) {
+    if (row != G64_RULE_PAUSE_CHECKPOINT && row != G64_RULE_PAUSE_HUB)
+        return;
+    if (on)
+        pauseHidden &= ~(u32)row;
+    else
+        pauseHidden |= (u32)row;
+}
+
+u32 G64RulesPauseHidden(void) {
+    return pauseHidden;
+}
+
 /* ---- A push, the ball, a life */
 
 /* A push adds at most this much speed in each direction, in the game's units. */
@@ -269,7 +286,7 @@ void G64RulesFree(void) {
 
 u32 G64RulesHash(void) {
     u32 h = 2166136261u;
-    s32 k, used = keepBall || noCheckpoints;
+    s32 k, used = keepBall || noCheckpoints || pauseHidden;
     for (k = 0; k < G64_RULE_LINES; k++)
         used |= lineA[k] != 0;
     for (k = 0; k < G64_MAX_PLAYERS; k++)
@@ -279,6 +296,9 @@ u32 G64RulesHash(void) {
 #define MIX(v) (h = (h ^ (u32)(v)) * 16777619u)
     MIX(keepBall);
     MIX(noCheckpoints);
+    /* Only when a script hid a row: the hashes of the runs before it don't change. */
+    if (pauseHidden)
+        MIX(pauseHidden);
     for (k = 0; k < G64_RULE_LINES; k++) {
         MIX(lineA[k]);
         MIX(lineB[k]);

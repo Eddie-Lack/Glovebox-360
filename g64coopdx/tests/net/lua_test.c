@@ -462,7 +462,7 @@ int G64HoopsFouls(int team) {
 }
 
 /* The extra game modes' calls (weemitt's g64rules.c): the stand-in keeps what they set. Player 0 has its ball. */
-static int ruleLine[16][3], ruleTint[16], ruleKeep = -1, ruleCheckpoints = -1, rulePushes, ruleLives;
+static int ruleLine[16][3], ruleTint[16], ruleKeep = -1, ruleCheckpoints = -1, rulePushes, ruleLives, rulePause = 3;
 static float rulePush[3];
 void G64RulesSetLine(int k, int a, int b, unsigned rgb) {
     ruleLine[k][0] = a + 1;
@@ -480,6 +480,9 @@ void G64RulesKeepBall(int on) {
 }
 void G64RulesCheckpoints(int on) {
     ruleCheckpoints = on;
+}
+void G64RulesPauseRow(int row, int on) {
+    rulePause = on ? (rulePause | row) : (rulePause & ~row);
 }
 void G64RulesPush(int p, float x, float y, float z) {
     (void)p;
@@ -1120,26 +1123,27 @@ int main(void) {
             "  elseif v == false then s = s .. 'no ' else s = s .. v .. ' ' end end\n"
             "game.line(3, 0, 2, 0x112233); game.line(5, 1, 0); game.line(5)\n"
             "game.tint_ball(2, 0xFF0000); game.tint_ball(4, 0x00FF00); game.tint_ball(4)\n"
-            "game.keep_ball(true); game.checkpoints(false)\n"
+            "game.keep_ball(true); game.checkpoints(false); game.pause_row('checkpoint', false)\n"
             "game.push(0, 1.5, -200, 200); game.push(3, 1, 1, 1)\n"
             "add(game.has_ball(0)); add(game.has_ball(3)); add(game.take_life(0)); add(game.take_life(3))\n"
             "game.log(s)\n"
             "game.log((pcall(game.line, 16, 0, 1) or pcall(game.line, -1) or pcall(game.line, 0, 0, 16) or\n"
             "          pcall(game.line, 0, 0, 1, 0x1000000) or pcall(game.tint_ball, 16, 0) or\n"
             "          pcall(game.tint_ball, 0, -1) or pcall(game.keep_ball) or pcall(game.checkpoints) or\n"
+            "          pcall(game.pause_row, 'exit', false) or pcall(game.pause_row) or\n"
             "          pcall(game.push, 0, 201, 0, 0) or pcall(game.push, 0, 0, 0) or pcall(game.has_ball, -1) or\n"
             "          pcall(game.take_life, 16)) and 'ALLOWED' or 'refused')\n";
         printf("calls for extra game modes\n");
         frames = 0;
         G64LuaLoad(script, (unsigned int)strlen(script));
         printf("    line 3: %d %d %06X, line 5: %d, ball 2's color %06X, ball 4's %06X, keep %d, checkpoints %d, "
-               "%d pushes, last %.1f %.1f %.1f, %d lives taken\n",
+               "%d pushes, last %.1f %.1f %.1f, %d lives taken, pause rows %d\n",
                ruleLine[3][0] - 1, ruleLine[3][1] - 1, ruleLine[3][2], ruleLine[5][0], ruleTint[2], ruleTint[4],
-               ruleKeep, ruleCheckpoints, rulePushes, rulePush[0], rulePush[1], rulePush[2], ruleLives);
+               ruleKeep, ruleCheckpoints, rulePushes, rulePush[0], rulePush[1], rulePush[2], ruleLives, rulePause);
         if (!G64LuaActive() || ruleLine[3][0] != 1 || ruleLine[3][1] != 3 || ruleLine[3][2] != 0x112233 ||
             ruleLine[5][0] != 0 || ruleTint[2] != 0xFF0000 || ruleTint[4] != 0 || ruleKeep != 1 ||
             ruleCheckpoints != 0 || rulePushes != 1 || rulePush[0] != 1.5f || rulePush[1] != -200.0f ||
-            rulePush[2] != 200.0f || ruleLives != 1) {
+            rulePush[2] != 200.0f || ruleLives != 1 || rulePause != 2) {
             printf("FAIL calls for extra game modes\n");
             failed++;
         }

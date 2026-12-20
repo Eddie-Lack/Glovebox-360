@@ -96,6 +96,7 @@ One player's ball is the potato. It glows red, and a timer runs. Don't have it w
 - The last player in wins. The screen shows `Winner`. 10 seconds later a new round starts
 - Alone, you lose a life and your glove dies when the timer runs out
 - After each loss a new timer starts, with the potato on a random player who is still in
+- The pause menu has no `Checkpoint`
 
 Two gloves that stand on each other can pass the potato back and forth every 2 seconds
 
@@ -143,6 +144,7 @@ One player seeks, the others hide. Touch a hider to find them.
 - The board shows the seekers, then each find with its time
 - The round ends when everyone is found or the time runs out. 8 seconds later the next one starts
 - A player who comes in during a round hides
+- The pause menu has no `Checkpoint`
 
 ## Prop Hunt
 
@@ -179,6 +181,7 @@ One player is "it". Touch another player to pass it on.
 - The ball of the player who's "it" pulses red, with `IT` over it
 - The player who was "it" longest loses. The board marks them with an X. 8 seconds later the next round starts
 - If the player who is "it" leaves, the next player by number is "it"
+- The pause menu has no `Checkpoint`
 
 ## Lava Waves
 

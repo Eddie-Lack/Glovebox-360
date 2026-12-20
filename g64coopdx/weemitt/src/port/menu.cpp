@@ -22,6 +22,7 @@ extern "C" {
 extern "C" {
 #include "../../../src/client/netplay.h"
 #include "../../../src/client/osk.h"
+#include "../../../src/client/pausemenu.h"
 }
 #include "g64launcher.h"
 #include "../../../src/archipelago/apclient.h"
@@ -4027,7 +4028,7 @@ void menu_bar() {
         /* Singleplayer's tools play alone: no players to list and no chat. Each has the Cheats window. */
         bool single = netplay_single() != 0;
         if (bar_menu(single ? "Game" : "Online game")) {
-            /* The same choices as the controller's pause menu (netplay.c), for the mouse. Item 0 is Resume. After
+            /* The same choices as the controller's pause menu (netplay.c), for the mouse. Item 0 is Continue. After
                the game has ended for this player, only leaving is left. */
             bool over = netplay_failed() != 0;
             if (!over) {
@@ -4048,49 +4049,40 @@ void menu_bar() {
                 }
                 ImGui::Separator();
             }
-            for (int i = over ? netplay_pause_items() - 1 : 1; i < netplay_pause_items(); i++) {
-                /* Leave asks once more, as Remove does. After the game has ended there's nothing to ask. */
-                if (i == netplay_pause_items() - 1 && !over) {
-                    if (!leaveAsked) {
-                        if (ImGui::Selectable(netplay_pause_item(i), false, ImGuiSelectableFlags_DontClosePopups)) {
-                            leaveAsked = true;
-                        }
-                    } else {
-                        ImGui::TextDisabled("%s", netplay_leave_question());
-                        if (ImGui::MenuItem("Yes")) {
-                            netplay_pause_pick(i);
-                            set_open(false);
-                        }
-                        if (ImGui::Selectable("No", false, ImGuiSelectableFlags_DontClosePopups)) {
-                            leaveAsked = false;
-                        }
-                    }
+            /* The rows come from the pause menu's table (pausemenu.h), with what each one is. */
+            for (int i = 0; i < netplay_pause_items(); i++) {
+                int id = netplay_pause_item_id(i);
+                /* After the game has ended, only Leave is left. */
+                if (over && id != G64_PAUSE_ROW_LEAVE) {
                     continue;
                 }
-                /* Back to the lobby, for the host: it asks once more, as Leave does. */
-                if (i == netplay_pause_lobby_item() && !over) {
-                    if (!lobbyAsked) {
+                /* Leave and Back to the lobby ask once more, as Remove does. After the game has ended there's nothing
+                   to ask. */
+                if (g64_pause_asks(id) && !over) {
+                    bool lobby = id == G64_PAUSE_ROW_LOBBY;
+                    bool &asked = lobby ? lobbyAsked : leaveAsked;
+                    if (!asked) {
                         if (ImGui::Selectable(netplay_pause_item(i), false, ImGuiSelectableFlags_DontClosePopups)) {
-                            lobbyAsked = true;
+                            asked = true;
                         }
                     } else {
-                        ImGui::TextDisabled("%s", netplay_lobby_question());
+                        ImGui::TextDisabled("%s", lobby ? netplay_lobby_question() : netplay_leave_question());
                         if (ImGui::MenuItem("Yes")) {
                             netplay_pause_pick(i);
                             set_open(false);
                         }
                         if (ImGui::Selectable("No", false, ImGuiSelectableFlags_DontClosePopups)) {
-                            lobbyAsked = false;
+                            asked = false;
                         }
                     }
                     continue;
                 }
                 /* Singleplayer's tools have Settings on the bar. */
-                if (single && i == netplay_pause_settings_item()) {
+                if (single && id == G64_PAUSE_ROW_SETTINGS) {
                     continue;
                 }
                 /* Practice: the same tools as the pause menu's list. */
-                if (i == netplay_pause_practice_item()) {
+                if (id == G64_PAUSE_ROW_PRACTICE) {
                     if (ImGui::BeginMenu(netplay_pause_item(i))) {
                         practice_menu();
                         ImGui::EndMenu();
@@ -4098,7 +4090,7 @@ void menu_bar() {
                     continue;
                 }
                 /* Checkpoint: the gates this player reached, by their numbers, the checkpoint ticked. */
-                if (i == netplay_pause_checkpoint_item()) {
+                if (id == G64_PAUSE_ROW_CHECKPOINT) {
                     if (ImGui::BeginMenu(netplay_pause_item(i))) {
                         int current, count = netplay_checkpoints(&current);
                         for (int k = 0; k < (count > 0 ? count : 1); k++) {
@@ -4112,7 +4104,7 @@ void menu_bar() {
                     continue;
                 }
                 /* Level select: the levels by their names, gray while this player may not use it. */
-                if (i == netplay_pause_levels_item()) {
+                if (id == G64_PAUSE_ROW_LEVELS) {
                     if (ImGui::BeginMenu(netplay_pause_item(i), netplay_level_select_allowed() != 0)) {
                         int here = netplay_player_level(netplay_me());
                         for (int level = 0; level < NETPLAY_HOST_LEVELS; level++) {
@@ -4825,7 +4817,8 @@ void menu_draw(SDL_Window *window) {
 #ifdef PORT_STUDIO
     /* The name tags wait while the pause menu's pane shows: the pane is over the picture. */
     bool tags = menu_online() && netplay_name_tags() && !netplay_failed() && !netplay_pause_shown();
-    bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed();
+    /* The texts over the balls wait while the pause menu's pane shows, as the name tags do. */
+    bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed() && !netplay_pause_shown();
     bool practiceHud = menu_online() && netplay_practice() && netplay_practice_hud();
     bool practiceTrainers = menu_online() && netplay_practice() && netplay_practice_trainers_on() &&
                             !netplay_pause_shown();

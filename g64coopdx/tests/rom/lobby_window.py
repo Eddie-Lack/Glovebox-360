@@ -66,12 +66,12 @@ def back_to_lobby(args, work, display):
         ok &= check(wait_level(host, 0, 60) and wait_level(joiner, 0, 60) and wait_level(direct, 0, 60),
                     "all three play in the hub")
         time.sleep(3)
-        # The joiner's Exit has no Back to the lobby: from Resume, up goes round to Exit, the last row. A opens its
+        # The joiner's Exit has no Back to the lobby: from Continue, up goes round to Exit, the last row. A opens its
         # list at Back to the hub, and down goes straight to Leave.
         open_pause(display, joiner, "Up", "c", "Down")
         ok &= check(joiner.wait_for(r"menu test: the pause menu shows Exit\n(.|\n)*"
                                     r"menu test: the pause menu is at Back to the hub\n(.|\n)*"
-                                    r"menu test: the pause menu is at Leave the online game\n", 10, "log") is not None,
+                                    r"menu test: the pause menu is at Leave\n", 10, "log") is not None,
                     "the joiner's pause menu has no Back to the lobby")
         press(display, joiner, "x", "x")
         # The host: Start, up to Exit, A opens its list, down to Back to the lobby, A asks, and A again answers No
