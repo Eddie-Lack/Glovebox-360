@@ -4549,10 +4549,30 @@ static void pr_menu_values(void) {
 
 /* Once a window frame, before the input goes to the session: the controllers through the input layer (prbind.h),
    the menu, and the quick actions. */
+/* The input history: the last button sets of controller 1, newest first, with how many frames each was held. */
+#define PR_HISTORY 6
+static uint16_t prHistButtons[PR_HISTORY];
+static int prHistFrames[PR_HISTORY], prHistCount;
+
+static void pr_history_step(uint16_t held) {
+    if (prHistCount > 0 && prHistButtons[0] == held) {
+        if (prHistFrames[0] < 9999)
+            prHistFrames[0]++;
+        return;
+    }
+    memmove(prHistButtons + 1, prHistButtons, sizeof prHistButtons - sizeof prHistButtons[0]);
+    memmove(prHistFrames + 1, prHistFrames, sizeof prHistFrames - sizeof prHistFrames[0]);
+    prHistButtons[0] = held;
+    prHistFrames[0] = 1;
+    if (prHistCount < PR_HISTORY)
+        prHistCount++;
+}
+
 static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int *ownPress) {
     unsigned acts = 0;
     int kind, a;
     kind = pr_input_frame(&pr_in, &pr_set, pr_menu_open, 1, buttons, stickX, stickY, prPad2, &acts);
+    pr_history_step(pr_in.held);
     *ownPress = kind == PR_FRAME_PLAY && (*buttons & pr_in.pressed) != 0;
     if (kind == PR_FRAME_TOGGLE) {
         if (pr_menu_open) {
@@ -4682,6 +4702,33 @@ static void prh_input(pr_draw *d, int x, int y, unsigned held, int sx, int sy) {
     pr_draw_text(d, bx, y, (sx | sy) ? PRH_WHITE : PRH_UNLIT, stick);
 }
 
+/* The input history under the input display: each line is a button set and its frames, newest first. Lines go
+   up when the display is low on the screen. */
+static void prh_history(pr_draw *d, int x, int y) {
+    static const struct {
+        uint16_t bit;
+        const char *text;
+    } names[] = {
+        {PR_A, "A"},     {PR_B, "B"},       {PR_Z, "Z"},      {PR_START, "S"},  {PR_L, "L"},       {PR_R, "R"},
+        {PR_UP, "D^"},   {PR_DOWN, "Dv"},   {PR_LEFT, "D<"},  {PR_RIGHT, "D>"}, {PR_CUP, "C^"},   {PR_CDOWN, "Cv"},
+        {PR_CLEFT, "C<"}, {PR_CRIGHT, "C>"},
+    };
+    int i, k, step = PRH_TEXT_H + 2;
+    y = prh_fit(y, PRH_TEXT_H, PRH_SAFE, 240 - PRH_SAFE);
+    if (y + step * (PR_HISTORY + 1) > 240 - PRH_SAFE)
+        step = -step;
+    for (i = 0; i < prHistCount; i++) {
+        char buf[64];
+        int n = snprintf(buf, sizeof buf, "%4d ", prHistFrames[i]);
+        if (prHistButtons[i] == 0)
+            n += snprintf(buf + n, sizeof buf - (size_t)n, "-");
+        for (k = 0; k < (int)(sizeof names / sizeof names[0]) && n < (int)sizeof buf - 4; k++)
+            if (prHistButtons[i] & names[k].bit)
+                n += snprintf(buf + n, sizeof buf - (size_t)n, "%s ", names[k].text);
+        prh_put(d, x, y + step * (i + 1), i == 0 ? PRH_WHITE : PRH_UNLIT, buf);
+    }
+}
+
 static void prh_actor(pr_draw *d, int x, int y, const char *name, const float pos[3], const float vel[3]) {
     char buf[64];
     float h = sqrtf(vel[0] * vel[0] + vel[2] * vel[2]);
@@ -4707,6 +4754,8 @@ static void pr_hud(pr_draw *d) {
             break;
         case PR_HUD_INPUT:
             prh_input(d, x, y, pr_in.held, pr_in.stickX, pr_in.stickY);
+            if (pr_set.inputHistory)
+                prh_history(d, x, y);
             break;
         case PR_HUD_GLOVE:
             if (inLevel)

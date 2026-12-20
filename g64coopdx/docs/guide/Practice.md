@@ -35,7 +35,7 @@ On the keyboard the C buttons are `I` `K` `J` `L`: hold all four
 | D-pad up and down | The row before or after. Hold to repeat: slowly at first, then faster |
 | D-pad left and right | Change a value. On a number, hold Z to change in steps of 10. On Warp's `Level`, hold Z to jump a world |
 | A | Choose the row |
-| A held | Rows that forget something need A held for half a second. The row fills up while you hold |
+| A held | Rows that forget something need A held for 10 game frames. The row fills up while you hold |
 | B | Back one page. On the first page, close the menu |
 | L | On a binding: clear it |
 
@@ -140,7 +140,7 @@ Only the timer is on at first, with its frames and the text shadow
 | `Timer` | The level's timer, as the game counts it |
 | `Timer in frames too` | Adds the game frames to the timer |
 | `Input display` | The buttons and the stick |
-| `Input history` | Kept with the settings |
+| `Input history` | Your last button presses under the input display, newest first, with how many frames each was held |
 | `Glove position and speed` | Where the glove is, its speed across the ground `h` and up or down `v` |
 | `Ball position and speed` | The same for the ball |
 | `Glove action` | The glove's action, its time, `ground` or `air`, the lock and the ball's form |
