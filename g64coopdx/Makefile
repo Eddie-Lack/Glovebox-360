@@ -1015,6 +1015,11 @@ build/tests/mouselook_test.exe: tests/net/mouselook_test.c $(MOUSELOOK_SRC) weem
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/mouselook_test.c $(MOUSELOOK_SRC)
 
+# The window's clock under VSync, without the game (tests/net/framepace_test.c).
+build/tests/framepace_test: tests/net/framepace_test.c weemitt/src/port/framepace.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/framepace_test.c -lm
+
 # The stick's mapping to the N64's gate, without the game (tests/net/stickgate_test.c).
 STICKGATE_SRC := weemitt/src/port/stickgate.c
 build/tests/stickgate_test: tests/net/stickgate_test.c $(STICKGATE_SRC) weemitt/src/port/stickgate.h
@@ -1376,7 +1381,7 @@ build/tests/rollback_fuzz: tests/fuzz/rollback_fuzz.c $(ROLLBACK_DEPS)
 # host to a joiner, the level file check, the bank check and the scripts' sandbox.
 test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build/tests/sound_test build/tests/seal_test \
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
-        build/tests/packsend_test build/tests/mouselook_test build/tests/stickgate_test build/tests/freecam_test \
+        build/tests/packsend_test build/tests/mouselook_test build/tests/stickgate_test build/tests/framepace_test build/tests/freecam_test \
         build/tests/forge_test build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/practicefile_test build/tests/packdir_test \
         build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test \
         build/tests/interp_test build/tests/osk_test build/tests/podsound_test \
@@ -1421,6 +1426,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/mouselook_test.out
 	build/tests/stickgate_test > build/tests/stickgate_test.out || { cat build/tests/stickgate_test.out; exit 1; }
 	tail -1 build/tests/stickgate_test.out
+	build/tests/framepace_test > build/tests/framepace_test.out || { cat build/tests/framepace_test.out; exit 1; }
+	tail -1 build/tests/framepace_test.out
 	build/tests/freecam_test > build/tests/freecam_test.out || { cat build/tests/freecam_test.out; exit 1; }
 	tail -1 build/tests/freecam_test.out
 	build/tests/osk_test > build/tests/osk_test.out || { cat build/tests/osk_test.out; exit 1; }

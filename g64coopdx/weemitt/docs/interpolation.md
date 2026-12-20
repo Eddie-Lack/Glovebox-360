@@ -56,6 +56,20 @@ wanders between about 1.5 ms and one refresh. A model of the loop (120 Hz, 1.5 m
 overhead) gives an uneven frame every 80 frames, and every 10 frames with 1 ms of overhead. With the limiter
 skipped, each pass starts right after a refresh and the delay is the same every time.
 
+### The window's clock under VSync
+
+The place of a drawn frame between two game frames comes from the time since the last game frame. The loop measures
+that time at the start of each pass. A pass does not always start a refresh after the one before: a pass that runs
+a game frame takes longer, and a driver that queues frames returns from the swap when the graphics card is done,
+not at the refresh. The pictures still show one refresh apart. A player's videos at 60 frames a second showed it:
+the picture moved every frame, by steps of three sizes that repeated with each game frame.
+
+While VSync alone sets the pace, each pass therefore counts as a whole number of refreshes, plus a twentieth of
+what the measured time differs by (`g64_frame_pace` in `src/port/framepace.h`). Over many passes the counted time
+equals the measured time, and the game keeps its rate. The clock is evened only after 30 passes whose mean length
+is within 3% of a refresh. Passes at another rate (a variable refresh rate below the display's top rate, a card
+that is too slow) and stalls count as measured. `tests/net/framepace_test.c` in g64coopdx tests the rule.
+
 The player videos that show an exact repeat every fifth frame were captured at 60 frames a second from a 120 Hz
 display. The model gives uneven frames at periods that depend on the loop overhead, and the same period at limits
 of 60 and 120 would be a coincidence. The capture software resampling the 120 Hz output is the more likely cause of
