@@ -330,7 +330,7 @@ Every 30 seconds a new random effect changes the game. Its name shows while it l
 | `No Checkpoints` | Checkpoints don't work |
 | `Shadow Clones` | Three dark copies follow each glove's path. They do nothing |
 | `Glove Cam` | You see from your glove's eyes, facing the way it runs, for 15 seconds |
-| `Potion Party` | Potions drop next to every glove. Their spells end with the effect |
+| `Potion Party` | Every glove gets potions now and then. Their spells end with the effect |
 
 - The first effect starts after 10 seconds
 - The same effect never comes twice in a row

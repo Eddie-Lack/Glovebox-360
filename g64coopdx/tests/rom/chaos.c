@@ -17,8 +17,10 @@
  *     seconds (the shortest effect time), each on for half its turn: both machines' values are the same; the
  *     gravity, the stick as the game reads it, first person, the enemies, the slippery floor, the spells, the
  *     cheats and the invincible glove are as the effect says; after the effect, every value is back as it was and
- *     Chaos's hash is 0. Last, the enemies' paths over the same frames with First Person, which leaves them alone,
- *     and with Fast, Hyper, Slow and Frozen Enemies.
+ *     Chaos's hash is 0. Then effects that stay on through player 1's deaths and end cleanly after, and effects that
+ *     end when the script stops with an error. Then every effect straight after the one before, in Atlantis 1 and in
+ *     Atlantis's boss level, where Frog Spell doesn't come. Last, the enemies' paths over the same frames with First
+ *     Person, which leaves them alone, and with Fast, Hyper, Slow and Frozen Enemies.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: chaos ROM. Without a ROM file it prints that it was skipped and exits with 0. make chaos runs it. */
@@ -653,10 +655,19 @@ static void both(uint32_t f, snap s[2]) {
     take(1, &s[1]);
 }
 
-/* 1 when the two machines' values are the same. The stick is each machine's own player's. */
+/* 1 when the two machines' values are the same. The stick is each machine's own player's. The input of the other
+   player in the last few frames is only a guess until it comes: Input Lag's and Sticky Buttons' rings of past input,
+   in Chaos's hash, may differ for a moment. The host's hash checks compare the confirmed frames. A player who isn't
+   in the level yet sees no text. */
 static int same(const snap *a, const snap *b) {
     snap x = *a, y = *b;
     x.stick = y.stick = 0;
+    if (x.input == 7 || x.input == 18)
+        x.chaos = y.chaos = 0;
+    if (!x.shown[0] || !y.shown[0]) {
+        memset(x.shown, 0, sizeof x.shown);
+        memset(y.shown, 0, sizeof y.shown);
+    }
     return memcmp(&x, &y, sizeof x) == 0;
 }
 
@@ -773,6 +784,191 @@ static void chaos_turns(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
+/* The values that an effect leaves after its end, or after the script stops: "" when every one is back as it was. */
+static const char *off_check(const snap *s, const snap *base, int scriptOn) {
+    int t;
+    if (scriptOn && s->name[0])
+        return "an effect is still on";
+    if (s->chaos != 0)
+        return "Chaos's hash isn't 0";
+    if (s->gravity != base->gravity)
+        return "the gravity isn't the level's";
+    if (s->first || s->reversed || s->input || s->view || s->noHurt || s->twice)
+        return "a mode is still on";
+    if ((s->on[0] | s->on[1]) & CHEAT_BITS)
+        return "a cheat is still on";
+    if (scriptOn && ((s->on[0] | s->on[1]) & SPELL_BITS))
+        return "a spell is still on";
+    for (t = 0; t < 3; t++)
+        if (s->moves[t] != 100)
+            return "a move's percent isn't 100";
+    for (t = 0; t < 14; t++)
+        if (s->slip[t] != base->slip[t])
+            return "a ground's slip isn't its own";
+    return "";
+}
+
+/* One effect from frame 260 for half a turn of `slot` frames. The test's lines kill player 1 again and again until
+   just before the effect's end, or stop the script with an error at frame stopAt. */
+static void chaos_end(Engine *e, const void *boot, const char *name, int stopAt, int slot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char pick[80], extra[900], text[300], slotText[40];
+    const char *const subst[] = {"local GRACE = 200",
+                                 "local GRACE = 260",
+                                 "return game.option(0, \"EFFECT TIME\", 30, 5, 120, 5, \"S\") * 20",
+                                 slotText,
+                                 "local length = EFFECTS[e].frames or slot",
+                                 "local length = slot // 2",
+                                 "local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
+                                 pick,
+                                 NULL};
+    snap base[2], s[2];
+    const char *why = "";
+    int active;
+    /* The effect is on from frame 260 for half a turn; player 1 dies again and again until 40 frames before its end. */
+    const int killUntil = 260 + slot / 2 - 60, checkAt = 260 + slot / 2 - 20, offAt = 260 + slot * 3 / 4;
+    snprintf(slotText, sizeof slotText, "return %d", slot);
+    snprintf(pick, sizeof pick, "local pick = %d", effect_index(name) + 1);
+    snprintf(extra, sizeof extra,
+             "\ntestKills, testLives = 0, 0\n"
+             "local testFrame = on_frame\n"
+             "function on_frame()\n"
+             "  testFrame()\n"
+             "  local f = game.frame()\n"
+             "  if %d == 0 and f >= 280 and f < %d and game.has_player(1) and not game.dying(1) then\n"
+             "    if game.kill(1) then testKills = testKills + 1 end\n"
+             "  end\n"
+             "  if game.has_player(1) then testLives = game.lives(1) or 0 end\n"
+             "  if f == %d then error('the test stops the script') end\n"
+             "end\n",
+             stopAt, killUntil, stopAt ? stopAt : -1);
+    still = 0;
+    g64_instances_canvas(0, 91);
+    if (!start(e, boot, ATLANTIS1, CHAOS_SCRIPT, subst, extra))
+        return;
+    run_to(230);
+    push0 = 1;
+    both(250, base);
+    push0 = 0;
+    if (stopAt) {
+        both(stopAt + 20, s);
+        active = in_game(0) && G64LuaActive();
+        why = off_check(&s[0], &base[0], 0);
+        if (!why[0] && active)
+            why = "the script still runs";
+        if (!why[0] && !same(&s[0], &s[1]))
+            why = "the machines differ";
+        snprintf(text, sizeof text, "Chaos: %s, then the script stops with an error: everything back as it was%s%s",
+                 name, why[0] ? ": " : "", why);
+        check(!why[0], text);
+    } else {
+        int kills;
+        run_to((uint32_t)checkAt - 20);
+        push0 = 1;
+        both((uint32_t)checkAt, s);
+        push0 = 0;
+        why = effect_check(name, &s[0], &base[0]);
+        if (!why[0] && strcmp(s[0].name, name) != 0)
+            why = "the effect isn't on";
+        if (!why[0] && !same(&s[0], &s[1]))
+            why = "the machines differ";
+        in_game(0);
+        kills = (int)G64LuaGlobal("testKills");
+        snprintf(text, sizeof text, "Chaos: %s stays on through %d deaths of player 1 (%d lives left)%s%s", name,
+                 kills, (int)G64LuaGlobal("testLives"), why[0] ? ": " : "", why);
+        check(!why[0] && kills >= 3, text);
+        both((uint32_t)offAt, s);
+        why = off_check(&s[0], &base[0], 1);
+        if (!why[0] && !same(&s[0], &s[1]))
+            why = "the machines differ";
+        snprintf(text, sizeof text, "Chaos: %s, after its end: everything back as it was%s%s", name,
+                 why[0] ? ": " : "", why);
+        check(!why[0], text);
+    }
+    snprintf(text, sizeof text, "Chaos, %s %s", name, stopAt ? "and a stop" : "and deaths");
+    clean(text);
+    stop(e, rom, romSize);
+}
+
+static void chaos_ends(Engine *e, const void *boot) {
+    static const char *const deaths[] = {"Up Is Down", "Low Gravity", "Speed Spell", "Glass Glove", "Sticky Ball",
+                                         "Big Ball",   "Invincible",  "Rewind",      NULL};
+    static const char *const stops[] = {"Up Is Down",    "Low Gravity", "Big Ball",   "Slippery Floor", "Mirror World",
+                                        "Hyper Enemies", "Invincible",  "Mega Jump",  "Tiny Gloves",    NULL};
+    int k;
+    for (k = 0; deaths[k]; k++)
+        chaos_end(e, boot, deaths[k], 0, 800);
+    for (k = 0; stops[k]; k++)
+        chaos_end(e, boot, stops[k], 400, 800);
+    /* Many deaths in one effect. A death online takes no life: the lives stay as they were. */
+    chaos_end(e, boot, "Up Is Down", 0, 6000);
+}
+
+/* Every effect straight after the one before, in turns of 5 seconds, each for its whole length: in Atlantis 1, and in
+   Atlantis's boss level, where Frog Spell doesn't come. After the last effect the first, Low Gravity, comes again:
+   only its gravity is left. In the boss level Speed Spell takes Frog Spell's turn, and from then on each turn has the
+   next effect in the table: it never comes twice in a row. There Reversed Stick comes after the last. */
+static void chaos_pass(Engine *e, const void *boot, int level, const char *where) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const char *const subst[] = {"local GRACE = 200",
+                                 "local GRACE = 260",
+                                 "return game.option(0, \"EFFECT TIME\", 30, 5, 120, 5, \"S\") * 20",
+                                 "return 100",
+                                 "local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
+                                 "local pick = k % #EFFECTS + 1",
+                                 NULL};
+    snap base[2], s[2];
+    char text[300];
+    int frog = effect_index("Frog Spell"), ok, apart = 0, k;
+    const char *why;
+    still = 0;
+    g64_instances_canvas(0, 55);
+    if (!start(e, boot, level, CHAOS_SCRIPT, subst, ""))
+        return;
+    both(250, base);
+    for (k = 0; k < effects; k++) {
+        both(260 + (uint32_t)k * TURN + TURN / 2, s);
+        if (!same(&s[0], &s[1])) {
+            apart++;
+            printf("     %s: the machines apart: [%s] [%s], chaos %08x %08x, rules %08x %08x, mods %08x %08x, first %d %d, "
+                   "spells %x %x / %x %x\n",
+                   effectName[k], s[0].shown, s[1].shown, s[0].chaos, s[1].chaos, s[0].rules, s[1].rules, s[0].mods,
+                   s[1].mods, s[0].first, s[1].first, s[0].on[0], s[0].on[1], s[1].on[0], s[1].on[1]);
+        }
+        if (k == frog) {
+            snprintf(text, sizeof text, "Chaos in %s: the turn of Frog Spell has %s", where, s[0].name);
+            check(level == ATLANTIS1 ? strcmp(s[0].name, "Frog Spell") == 0 && (s[0].on[0] & (1u << 15))
+                                     : strcmp(s[0].name, "Frog Spell") != 0 && !((s[0].on[0] | s[0].on[1]) & (1u << 15)),
+                  text);
+        }
+    }
+    both(260 + (uint32_t)effects * TURN + TURN / 2, s);
+    {
+        snap t = s[0];
+        t.chaos = 0;
+        if (level == ATLANTIS1) {
+            ok = strcmp(s[0].name, "Low Gravity") == 0 && s[0].gravity == base[0].gravity / 2;
+            t.gravity = base[0].gravity;
+        } else {
+            ok = strcmp(s[0].name, "Reversed Stick") == 0 && s[0].reversed;
+            t.reversed = 0;
+        }
+        why = off_check(&t, &base[0], 0);
+    }
+    ok &= !why[0] && !((s[0].on[0] | s[0].on[1]) & SPELL_BITS) && apart == 0 && same(&s[0], &s[1]);
+    snprintf(text, sizeof text,
+             "Chaos in %s: the %d effects one after the other, then the first again with nothing else left [%s] %s; "
+             "%d times with the machines apart; gravity %.3f of %.3f, reversed %d, spells %x %x",
+             where, effects, s[0].name, why, apart, s[0].gravity, base[0].gravity, s[0].reversed,
+             s[0].on[0] & SPELL_BITS, s[0].on[1] & SPELL_BITS);
+    check(ok, text);
+    snprintf(text, sizeof text, "Chaos in %s, every effect after the one before", where);
+    clean(text);
+    stop(e, rom, romSize);
+}
+
 /* The length of all the enemies' paths from frame a to frame b, on machine 0, and their number. */
 #define ENEMIES 64
 static float path(uint32_t a, uint32_t b, int *n) {
@@ -879,6 +1075,12 @@ int main(int argc, char **argv) {
         chaos_seeded(e, boot);
     if (!*only || strstr(only, "turns"))
         chaos_turns(e, boot);
+    if (!*only || strstr(only, "ends"))
+        chaos_ends(e, boot);
+    if (!*only || strstr(only, "pass")) {
+        chaos_pass(e, boot, ATLANTIS1, "Atlantis 1");
+        chaos_pass(e, boot, 13, "Atlantis's boss level");
+    }
     if (!*only || strstr(only, "enemies"))
         chaos_enemies(e, boot);
     printf("%s the extra game-mode packs keep their rules and the game the same on every machine\n",

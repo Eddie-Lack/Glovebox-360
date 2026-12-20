@@ -200,7 +200,8 @@ is part of the game's state, as with the calls above. The game's side is weemitt
 | `game.view(kind)`, `game.view("tint", color)` | what every machine draws. It doesn't change the game. The kinds: `"none"`, `"mirror"`, `"upside_down"`, `"roll"`, `"tilt"`, `"zoom"`, `"far"`, `"close"`, `"bird"`, `"worm"`, `"spin"`, `"shake"`, `"sway"`, `"tint"` (a color over the picture, `0xRRGGBB`, red unless given), `"no_hud"`, `"sleepy"` and `"lights_out"` change each machine's own view, and not in VR. `"tiny_gloves"`, `"huge_gloves"`, `"flat_gloves"`, `"long_gloves"`, `"tiny_balls"`, `"no_gloves"`, `"giant_enemies"`, `"tiny_enemies"`, `"no_enemies"`, `"flat_enemies"`, `"rainbow"` (the gloves' color) and `"wobbly"` change how gloves, balls and enemies are drawn |
 
 What `game.gravity`, `game.enemy_speed`, `game.spell` with frames above 0, `game.move_scale`, `game.no_hurt`,
-`game.cheat_effect`, `game.input` and `game.view` set ends with the level, and when the script stops with an error.
+`game.cheat_effect`, `game.input` and `game.view` set ends when the script stops with an error. The next level's game
+starts without it. A level that starts again in the same game keeps it.
 
 The scale can't change while a level runs. The level's collision is built from its file once, when the level starts.
 A script that asks for a scale ends with its level: what must last goes into the session's values (below).

@@ -458,7 +458,7 @@ local EFFECTS = {
     end
   end},
   {name = "Glove Cam", frames = SHORT, set = function(on) game.first_person(on and "steady" or "off") end},
-  -- At its end the potions' spells end too.
+  -- At its end the potions' spells end too. A potion that no glove took stays in the level.
   {name = "Potion Party", set = function(on)
     potions = {}
     if not on then
@@ -472,9 +472,10 @@ local EFFECTS = {
     if left % 60 ~= 30 then return end
     each_alive(function(p)
       if (potions[p] or 0) >= 3 then return end
+      -- On the glove: it takes the potion at once. Its spell lasts no longer than the effect.
       local x, y, z = game.pos(p)
       for _, kind in ipairs(POTIONS) do
-        if game.spawn_pickup(kind, x + 30, y + 10, z) then
+        if game.spawn_pickup(kind, x, y + 5, z, left) then
           potions[p] = (potions[p] or 0) + 1
           return
         end
