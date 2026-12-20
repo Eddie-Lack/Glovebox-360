@@ -116,18 +116,27 @@ The level editor never stops
 
 | Choice | What it does |
 | --- | --- |
-| `Resume` | Closes the menu |
+| `Continue` | Closes the menu |
 | `Checkpoint` | Your checkpoints. Pick one, and your glove and ball go there. See _[below](#checkpoint)_ |
 | `Level select` | The list of levels. Pick one, and you go there |
 | `Practice` | The practice tools, in `PRACTICE`'s games only. See _[Practice](Practice.md)_ |
 | `Settings` | Your settings. See _[below](#settings-in-the-pause-menu)_ |
+| `Mod options` | The pack's options, for the host of a game whose pack has some. Left and right change one |
 | `Menu` | The `Esc` menu, for your controller. See _[below](#the-esc-menu-with-a-controller)_ |
 | `Invite` | In the level editor: opens a room for friends |
 | `Exit` | The ways out. See _[below](#exit)_ |
 
-Up and down choose, A picks, B or Start closes it
+Some game modes hide `Checkpoint`: Hide and Seek, Prop Hunt, Tag and Hot Potato
 
-With the mouse: point at a choice, left click picks it, right click closes the menu, and the wheel moves up and down
+Every list works the same:
+
+- Up and down choose
+- Left and right change a value, or go six rows at a time in a long list
+- A picks. On `Back` it goes back
+- B goes back one list, and closes the menu on the first one
+- Start closes the menu, from any list
+
+With the mouse: point at a choice, left click picks it, right click goes back one list, and the wheel moves up and down
 
 It fades in and out, as the game's own pause menu does. It takes no button until it's in, about 0.6 seconds
 
@@ -156,8 +165,7 @@ Checkpoints you haven't reached aren't in the list. With the game's cheat that o
 | `Back` | Back to the pause menu |
 | `Back to the hub` | Takes you out of the level, as the hub exit does. Not in the level editor |
 | `Back to the lobby` | Host only. Asks `Back to the lobby?`, then ends the game for everyone. You all go back to the waiting room, still together, and you can start a new game there |
-| `Leave the online game` | Asks `Leave?`, then goes back to the start screen. The others play on. The level editor asks `Leave without saving?` when you have edits you didn't save |
-| `Leave` | The name of `Leave the online game` in the level editor and in Singleplayer |
+| `Leave` | Asks `Leave?`, then goes back to the start screen. The others play on. The level editor asks `Leave without saving?` when you have edits you didn't save |
 
 The list starts at `Back to the hub`, or at `Leave` in the level editor
 

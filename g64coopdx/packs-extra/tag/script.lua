@@ -5,6 +5,9 @@
 -- session's seed. Each new round starts with the next player by number. A player who comes in during a round starts
 -- with no time. If the player who is it leaves, the next player by number is it. The game needs at least 2 players.
 
+-- The pause menu has no Checkpoint: it would take a player away from the others at once.
+game.pause_row("checkpoint", false)
+
 -- Frames in a round: the option ROUND TIME, 3 minutes unless the host sets it. A shorter round time can end a round
 -- that runs at once.
 local function round_frames()

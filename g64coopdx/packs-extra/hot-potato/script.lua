@@ -10,6 +10,9 @@
 -- A new timer starts after each loss, with the potato on a random player who is still in.
 -- While the timer runs, its seconds left show over the potato.
 
+-- The pause menu has no Checkpoint: it would take a player away from the others at once.
+game.pause_row("checkpoint", false)
+
 -- The timer's range in frames: the options SHORTEST TIMER and LONGEST TIMER, 20 and 40 seconds unless the host sets
 -- them. When the shortest is longer than the longest, they swap.
 local function timer_range()

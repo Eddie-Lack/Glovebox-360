@@ -929,6 +929,7 @@ void G64RulesRemoveLine(int k);
 void G64RulesTintBall(int p, unsigned int rgb);
 void G64RulesKeepBall(int on);
 void G64RulesCheckpoints(int on);
+void G64RulesPauseRow(int row, int on);
 void G64RulesPush(int p, float x, float y, float z);
 int G64RulesHasBall(int p);
 int G64RulesTakeLife(int p);
@@ -976,6 +977,16 @@ static int api_checkpoints(lua_State *L) {
     return 0;
 }
 
+/* game.pause_row(name, on): with false, every player's pause menu hides the row "checkpoint" (Checkpoint) or "hub"
+   (Back to the hub), and the game takes no such choice. */
+static int api_pause_row(lua_State *L) {
+    static const char *const names[] = {"checkpoint", "hub", NULL};
+    int which = luaL_checkoption(L, 1, NULL, names);
+    luaL_checkany(L, 2);
+    G64RulesPauseRow(which == 0 ? 1 : 2, lua_toboolean(L, 2));
+    return 0;
+}
+
 /* game.push(p, x, y, z): adds a speed to player p's glove, each part from -200 to 200. */
 static int api_push(lua_State *L) {
     int p = player_arg(L, 1);
@@ -1012,6 +1023,7 @@ static int api_take_life(lua_State *L) {
 
 static const luaL_Reg rules_api[] = {{"line", api_line},           {"tint_ball", api_tint_ball},
                                      {"keep_ball", api_keep_ball}, {"checkpoints", api_checkpoints},
+                                     {"pause_row", api_pause_row},
                                      {"push", api_push},           {"has_ball", api_has_ball},
                                      {"take_life", api_take_life}, {"ball_text", api_ball_text},
                                      {NULL, NULL}};

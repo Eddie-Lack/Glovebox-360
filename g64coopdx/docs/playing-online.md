@@ -59,7 +59,7 @@ its name is at the top right. The game's menu theme plays.
 | MODS | **NONE** and each level pack the program finds. The chosen row says **CHOSEN**, **NONE** included. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). Packs of one group share one bar, named by the group, such as **HUNTER**: it opens the chosen pack of the group, or the one shown last. The panel shows the highlighted pack: its name, what it is (its `about.txt`), where it comes from (**FOLDER**, **DOWNLOADED** or **SAVED** by the Forge), its level, and **CHOSEN** when it is the choice |
 
 **EXIT** closes the program. When you leave a game that the menu started, you come back to the menu: the pause
-menu's **Exit**, **Leave the online game**, or **Game**, **Leave** in the Esc menu during solo. In solo, B on the file select
+menu's **Exit**, **Leave**, or **Game**, **Leave** in the Esc menu during solo. In solo, B on the file select
 and **QUIT GAME** in the game's pause menu come back too.
 
 The program keeps the players of your last online game in `friends.txt` in g64coopdx's folder.
@@ -1123,7 +1123,7 @@ In a game, press Esc and open **Online game**:
   host has a **Remove** button beside each other player.
   It asks once more before it removes them. A removed player's program says so, and the game goes on for the rest.
   The reason shows in the removed player's picture, which stops there, and in their log. Start, or Esc, **Online
-  game**, **Leave the online game**, leaves it.
+  game**, **Leave**, leaves it.
 - **Chat** has the lines everyone wrote and a line to type in, which has the keyboard when the window opens. Press
   Enter or **Send**.
 
@@ -1535,22 +1535,25 @@ The main list holds few rows, as the game's own pause menu does. The ways out ar
 
 | Choice | What it does |
 | --- | --- |
-| Resume | Closes the menu |
+| Continue | Closes the menu |
 | Checkpoint | Opens the list of your checkpoints, headed CHECKPOINT ([below](#checkpoint)) |
 | Level select | Opens the list of levels, headed LEVEL SELECT. It starts at your level. Up and down choose, left and right go six rows at a time, A sends you to the level, and **Back** or B goes back to the menu. Gray when you may not use it |
 | Settings | Opens your settings in the pane ([below](#settings-in-the-pause-menu)) |
+| Mod options | The host's, in a game whose pack has options: the pack's options, each with its value. Left and right change it by its step, and A steps it on. The Esc menu's **Mod options** window has the same |
 | Menu | Opens the Esc menu over the pause menu, for the controller ([below](#the-esc-menu-with-a-controller)) |
 | Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123"). Gray when the room can't open: the pack holds a level of the game, or no relay is known |
-| Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave the online game**. It starts at **Back to the hub**. The level editor has no **Back to the hub**: it would leave the level you edit, and its unsaved changes |
+| Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave**. It starts at **Back to the hub**. The level editor has no **Back to the hub**: it would leave the level you edit, and its unsaved changes |
 
 | Exit's rows | What they do |
 | --- | --- |
 | Back to the hub | Takes you out of the level, the same way the hub exit does |
 | Back to the lobby | The host's. See [Back to the lobby](#back-to-the-lobby) |
-| Leave the online game | Asks "Leave?" with Yes and No, and then goes back to the start screen; the others play on. A game started from a command prompt closes the program. In the level editor and in Singleplayer's sessions it is **Leave** |
+| Leave | Asks "Leave?" with Yes and No, and then goes back to the start screen; the others play on. A game started from a command prompt closes the program |
 
-Up and down choose, A picks, and B or Start closes it. A gray choice is skipped. B in a list goes back one list. The
-choices act for you alone. The Esc menu has the same choices under **Online game** (**Game** when you play alone).
+Every list has the same keys (docs/pause-menu.md): up and down choose, past the gray rows; left and right change a
+value or go a page; A picks; B goes back one list, and closes the menu from the main list; Start closes it from any
+list. The choices act for you alone. A game mode's script may hide **Checkpoint** or **Back to the hub**
+(`game.pause_row`, docs/scripts.md). The Esc menu has the same choices under **Online game** (**Game** when you play alone).
 There, **Level select** and **Checkpoint** are lists for the mouse.
 
 Where a list has more rows than the pane shows, a yellow arrow over its rows and one under them show that more rows are there.

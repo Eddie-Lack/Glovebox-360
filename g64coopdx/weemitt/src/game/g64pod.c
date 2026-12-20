@@ -3152,13 +3152,15 @@ static void hud_pick(const Pod *p) {
     }
 }
 
+s32 G64PaneOverShown(void);
 s32 G64PodHud(void) {
     Pod *p;
     G64PPParams par;
     char s[16];
     s32 at = 0, step = -1, watch, board;
     f32 sp, top;
-    if (!g64ViewDraw || !G64PodRunning() || S.phase == G64_POD_WAIT)
+    /* The pause menu's pane is over the middle of the picture: the HUD waits behind it. */
+    if (!g64ViewDraw || !G64PodRunning() || S.phase == G64_POD_WAIT || G64PaneOverShown())
         return 0;
     p = pod_of(hudPlayer);
     /* A watcher's HUD is the watched pod's. */

@@ -2985,6 +2985,10 @@ s32 G64PlayerGates(s32 player, s32 *gates, s32 max, s32 *current) {
 void G64PlayerActionAt(s32 player, s32 action, s32 arg) {
     s32 i = slot_of(player), k;
     Platform *gate;
+    /* A row of the pause menu that the pack's script hid (game.pause_row) does nothing. */
+    if ((action == G64_ACTION_CHECKPOINT && (G64RulesPauseHidden() & G64_RULE_PAUSE_CHECKPOINT)) ||
+        (action == G64_ACTION_HUB && (G64RulesPauseHidden() & G64_RULE_PAUSE_HUB)))
+        return;
     if (action != G64_ACTION_CHECKPOINT || arg == 0) {
         G64PlayerAction(player, action);
         return;
@@ -3494,6 +3498,16 @@ void G64PaneArrowsDraw(void) {
    them: the pane grows out of the top left corner in 6 frames and its text comes up in 6 more; on the way out the
    text goes in 6 frames and the pane shrinks into the bottom right corner. The title is in capitals in the title's
    font, or "PAUSED" when title is NULL. A row whose bit is set in gray can't be picked: it is drawn gray. */
+/* 1 while this machine's pause menu shows in the view being drawn: a mode's own HUD that would cover its pane waits
+   (G64PodHud). It is the view's, as G64PodHudView's player is. */
+static s32 paneOver;
+void G64PaneOver(s32 on) {
+    paneOver = on != 0;
+}
+s32 G64PaneOverShown(void) {
+    return paneOver;
+}
+
 void G64PaneView(const char *title, const char *const *labels, const char *const *values, s32 count, s32 selected,
                  u32 gray, s32 ramp, s32 more, s32 blink) {
     char line[VIEW_WIDTH + 1];

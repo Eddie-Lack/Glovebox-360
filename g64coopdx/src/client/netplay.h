@@ -239,8 +239,11 @@ const char *netplay_checkpoint_name(int i);
 void netplay_checkpoint_go(int i);
 int netplay_pause_checkpoint_item(void);
 int netplay_pause_selection(void);
+/* The pause menu's rows for the Esc menu's Online game menu: how many, each one's label, and each one's row
+ * (G64_PAUSE_ in pausemenu.h). They are every row that acts: not Continue, Menu, Exit or the Deluxe hub. */
 int netplay_pause_items(void);
 const char *netplay_pause_item(int i);
+int netplay_pause_item_id(int i);
 /* 1 when row i can't be picked now: it shows gray. */
 int netplay_pause_item_gray(int i);
 /* The pause menu's Level select: the row's number in the menu (-1 on the canvas, which has none), whether this player

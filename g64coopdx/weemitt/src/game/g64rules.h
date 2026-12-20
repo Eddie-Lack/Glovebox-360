@@ -15,6 +15,13 @@ void G64RulesTintBall(s32 p, u32 rgb);
 void G64RulesKeepBall(s32 on);
 /* While off, the level's checkpoints take no touch. */
 void G64RulesCheckpoints(s32 on);
+/* The pause menu's rows that move a player: while hidden, no player's pause menu shows the row, and the game takes
+   no such choice from any player's input (G64PlayerActionAt). */
+#define G64_RULE_PAUSE_CHECKPOINT 1
+#define G64_RULE_PAUSE_HUB 2
+void G64RulesPauseRow(s32 row, s32 on);
+/* The rows hidden now: G64_RULE_PAUSE_ bits. */
+u32 G64RulesPauseHidden(void);
 /* Adds a speed to player p's glove, and to its ball when the glove has it. */
 void G64RulesPush(s32 p, f32 x, f32 y, f32 z);
 /* 1 when player p's glove has its ball: holds it, bounces it, or walks on it. -1 for a player who isn't here. */

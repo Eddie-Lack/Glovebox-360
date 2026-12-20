@@ -141,12 +141,13 @@ they set is part of the game's state, as with the calls above.
 | `game.tint_ball(p, color)` | player `p`'s ball pulses in a color, `0xRRGGBB`, once a second. `game.tint_ball(p)` gives it its own colors back |
 | `game.keep_ball(on)` | with `true`, no glove lets go of its ball by its own move: Z's release, B's throw and A's whack do nothing. The game can still take a ball away: an enemy, deep water, a jump off the ball |
 | `game.checkpoints(on)` | with `false`, the level's checkpoints take no touch: a glove that dies comes back at the level's start, or at a checkpoint it reached before |
+| `game.pause_row(name, on)` | with `false`, every player's pause menu hides the row `name`: `"checkpoint"` (**Checkpoint**) or `"hub"` (**Exit**, **Back to the hub**). The game also takes no such choice from a player's input. `true` shows it again. Hide and Seek, Prop Hunt, Tag and Hot Potato hide **Checkpoint**. See docs/pause-menu.md |
 | `game.push(p, x, y, z)` | adds a speed to player `p`'s glove, and to its ball when the glove holds it or walks on it. Each part is from -200 to 200. The game's own moves and walls act on it as on any speed |
 | `game.has_ball(p)` | `true` while player `p`'s glove holds its ball, bounces it or walks on it |
 | `game.take_life(p)` | takes one of player `p`'s lives, down to 0. Gives `true` when it took one. Online, a death takes no life: this is the way a script takes one |
 | `game.ball_text(p, text)` | shows a short text over player `p`'s ball for 10 frames, such as a countdown. `game.ball_text(p, text, frames)` shows it for that many frames, 1 to 1200. It follows the ball, and every player in the level sees it in their own view. A new text takes the old one's place, and an empty text takes it away. The text is cut to 8 characters of plain ASCII. The window draws it over the picture: the VR headset doesn't show it |
 
-The lines, the balls' colors and the two rules stay set until the script changes them. A level that ends takes the
+The lines, the balls' colors, the two rules and the hidden rows stay set until the script changes them. A level that ends takes the
 lines and the colors away.
 ### Calls for hide-and-seek modes
 
