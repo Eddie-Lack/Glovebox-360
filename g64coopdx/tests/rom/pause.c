@@ -6,7 +6,7 @@
  * can, and becomes their checkpoint; then they pick their first gate again. Player 0 stays. At frame 800 player 1
  * goes back to their checkpoint; at frame 1000 player 0, who is in the game's globals, does. Each time the other glove
  * must stay where it was. At frame 1200 player 1 goes back to the hub: they leave the level the way an exit takes
- * them, and player 0 stays.
+ * them, and player 0 stays. At frame 790 a script's hidden rows (game.pause_row) make both choices do nothing.
  * It prints the memory hash every 100 frames: make twoplayers runs it on Linux and under Wine and compares the outputs.
  *
  * Usage: pause ROM. Without a ROM file it prints that it was skipped and exits with 0. */
@@ -32,6 +32,7 @@ int G64PlayerGates(int p, int *gates, int max, int *current);
 int G64GatePosition(int k, float *x, float *y, float *z);
 int G64PlayerCheckpoint(int p);
 extern int cheatActivated;
+void G64RulesPauseRow(int row, int on);
 void G64StartPlayers(unsigned present);
 void G64SetPresent(unsigned present);
 unsigned int port_hash_ram(void);
@@ -144,6 +145,21 @@ static void checkpoint_list(void) {
     }
 }
 
+/* The rows a script hid: the game refuses their choices from any player's input. */
+static void hidden_rows(void) {
+    float before[3], at[3];
+    where(1, before);
+    G64RulesPauseRow(ACTION_CHECKPOINT, 0);
+    G64RulesPauseRow(ACTION_HUB, 0);
+    G64PlayerActionAt(1, ACTION_CHECKPOINT, 0);
+    G64PlayerActionAt(1, ACTION_CHECKPOINT, 1);
+    G64PlayerActionAt(1, ACTION_HUB, 0);
+    where(1, at);
+    G64RulesPauseRow(ACTION_CHECKPOINT, 1);
+    G64RulesPauseRow(ACTION_HUB, 1);
+    check(same(before, at) && G64HasPlayer(1), "a hidden Checkpoint or Back to the hub does nothing");
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -169,6 +185,8 @@ int main(int argc, char **argv) {
         G64SetPresent(0x3);
         if (f == 700)
             checkpoint_list();
+        if (f == 790)
+            hidden_rows();
         if (f == 800)
             back_to_checkpoint(1);
         if (f == 1000)
