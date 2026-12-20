@@ -108,6 +108,14 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define ROAD_ARCH_THICK 22.0f
 #define ROAD_ARCH_DEEP 2400.0f /* the posts go on this far below the road, as its supports */
 #define ROAD_ARCHES (G64PS_LINE_MAX / ROAD_ARCH_EVERY + 1)
+/* Pylons: a thin post on each side of the road at every second point, close to the wall. They pass the pod fast and
+   often, and show the speed. */
+#define ROAD_PYLON_EVERY 2
+#define ROAD_PYLON_VERTS 8
+#define ROAD_PYLON_HIGH 84.0f
+#define ROAD_PYLON_WIDE 5.0f
+#define ROAD_PYLONS (G64PS_LINE_MAX / ROAD_PYLON_EVERY + 1)
+#define ROAD_PYLON_FIRST (ROAD_ROWS_VERTS + ROAD_ARCHES * ROAD_ARCH_VERTS)
 #define ROAD_ROWS_VERTS (ROAD_ACROSS * (G64PS_LINE_MAX + 1))
 #define ROAD_AHEAD 70  /* segments drawn ahead of the view's pod */
 #define ROAD_BEHIND 12 /* and behind it */
@@ -1768,13 +1776,25 @@ s32 G64PodNextDue(void) {
 
 /* ---- The view */
 
+static s32 flicker(s32 seed, s32 n);
+
 #define CAM_BACK 95.0f
 #define CAM_UP 34.0f
 #define CAM_AHEAD 160.0f
+/* The camera at speed, as films show speed: it comes closer and lower while the lens opens (G64PodLens), the pod
+   pulls away from it at a boost's start, it trails the pod's turn, and it shakes. All of it is the view's own: it
+   reads the pod and writes nothing. */
+#define CAM_BACK_FAST 66.0f
+#define CAM_UP_FAST 21.0f
+#define CAM_BOOST_LAG 34.0f  /* farther back at a boost's start */
+#define CAM_BOOST_FRAMES 24  /* the frames in which the camera catches up */
+#define CAM_TRAIL 0.45f      /* the share of the way the pod moves in the camera's direction */
+#define CAM_SHAKE 1.1f       /* units at top speed */
+#define CAM_SHAKE_BOOST 2.4f /* and in a boost */
 
 s32 G64PodView(s32 player, f32 eye[3], f32 look[3]) {
     Pod *p = G64PodRunning() ? pod_of(player) : NULL;
-    f32 fx, fz, sp, vx, vz;
+    f32 fx, fz, sp, vx, vz, bx, bz, top, share, back, up, shake;
     if (p == NULL || S.phase == G64_POD_WAIT)
         return 0;
     if (S.phase == G64_POD_PICK) {
@@ -1794,17 +1814,48 @@ s32 G64PodView(s32 player, f32 eye[3], f32 look[3]) {
         return 1;
     }
     fx = p->body.fx, fz = p->body.fz;
-    if (p->lookBack)
-        fx = -fx, fz = -fz;
-    /* The camera sits behind and above, and looks ahead along the way the pod moves, a little farther with speed. */
     vx = p->body.vx, vz = p->body.vz;
     sp = g64pp_sqrt(vx * vx + vz * vz);
-    eye[0] = p->body.x - fx * CAM_BACK;
-    eye[1] = p->body.y + CAM_UP;
-    eye[2] = p->body.z - fz * CAM_BACK;
+    top = g64pp_params(p->stats).top;
+    share = top > 0.0f ? g64pp_clamp(sp / top, 0.0f, 1.0f) : 0.0f;
+    /* The camera trails a turn: at speed it stands partly behind the way the pod moves, and the pod shows its
+       side in a turn and a slide. */
+    if (sp > 1.0f && !p->lookBack) {
+        f32 mx = fx + (vx / sp - fx) * CAM_TRAIL * share, mz = fz + (vz / sp - fz) * CAM_TRAIL * share;
+        f32 ml = g64pp_sqrt(mx * mx + mz * mz);
+        if (ml > 0.2f)
+            bx = mx / ml, bz = mz / ml;
+        else
+            bx = fx, bz = fz;
+    } else
+        bx = fx, bz = fz;
+    if (p->lookBack)
+        fx = -fx, fz = -fz, bx = fx, bz = fz;
+    back = CAM_BACK + (CAM_BACK_FAST - CAM_BACK) * share;
+    up = CAM_UP + (CAM_UP_FAST - CAM_UP) * share;
+    if (p->body.boosting && p->body.boostTime < CAM_BOOST_FRAMES && !p->lookBack) {
+        /* A boost's start: the pod leaps ahead of the camera, which catches up. */
+        f32 t = (f32)p->body.boostTime / (f32)CAM_BOOST_FRAMES, in = t < 0.2f ? t * 5.0f : (1.0f - t) / 0.8f;
+        back += CAM_BOOST_LAG * in;
+    }
+    /* The camera sits behind and above, and looks ahead along the way the pod moves, a little farther with speed. */
+    eye[0] = p->body.x - bx * back;
+    eye[1] = p->body.y + up;
+    eye[2] = p->body.z - bz * back;
     look[0] = p->body.x + fx * (CAM_AHEAD + sp * 2.0f);
     look[1] = p->body.y + 8.0f;
     look[2] = p->body.z + fz * (CAM_AHEAD + sp * 2.0f);
+    /* The shake: from the top three tenths of the speed on, and stronger in a boost. The look point moves with the
+       eye, less. */
+    shake = share > 0.7f ? (share - 0.7f) / 0.3f * CAM_SHAKE : 0.0f;
+    if (p->body.boosting)
+        shake = CAM_SHAKE_BOOST;
+    if (shake > 0.0f && S.phase == G64_POD_RACE && !p->wrecked && p->respawn == 0) {
+        f32 sx = (f32)(flicker(7001 + p->color, 201) - 100) / 100.0f * shake;
+        f32 sy = (f32)(flicker(7002 + p->color, 201) - 100) / 100.0f * shake;
+        eye[0] += -bz * sx, eye[2] += bx * sx, eye[1] += sy;
+        look[0] += -bz * sx * 0.5f, look[2] += bx * sx * 0.5f, look[1] += sy * 0.5f;
+    }
     return 1;
 }
 
@@ -1812,8 +1863,8 @@ s32 G64PodView(s32 player, f32 eye[3], f32 look[3]) {
    and wider in a boost. On a road the far plane is far enough for the road ahead, and the level's fog is off: the
    way ahead must show. */
 #define LENS_REST 56.0f
-#define LENS_FAST 74.0f
-#define LENS_BOOST 86.0f
+#define LENS_FAST 88.0f
+#define LENS_BOOST 104.0f
 #define LENS_FAR 16000
 extern s16 fieldOfView;
 extern s16 farPlaneDist;
@@ -2426,19 +2477,41 @@ static void road_arch(Vtx *v, s32 k) {
     road_vtx(&v[n++], p->x - rx * in, y2, p->z - rz * in, dark);
 }
 
+/* The pylons at point k: a flat face across the road on each side, light at the top. An arch's point has none. */
+static void road_pylon(Vtx *v, s32 k) {
+    const G64PSLine *l = &S.line;
+    const G64PSPoint *p = &l->pt[g64ps_wrap(l, k)], *a = &l->pt[g64ps_wrap(l, k - 1)], *b = &l->pt[g64ps_wrap(l, k + 1)];
+    f32 dx = b->x - a->x, dz = b->z - a->z, len = g64pp_sqrt(dx * dx + dz * dz), rx, rz;
+    f32 in = p->w + ROAD_WALL_OUT + 3.0f, out = in + ROAD_PYLON_WIDE, y0 = p->y, y1 = p->y + ROAD_PYLON_HIGH, side;
+    u32 rgb = (k / ROAD_PYLON_EVERY) & 1 ? 0xFFF8E0 : 0xFF5028, dark = (k / ROAD_PYLON_EVERY) & 1 ? 0x8C8878 : 0x902810;
+    s32 n = 0;
+    if (len < 0.01f)
+        dx = 0.0f, dz = 1.0f, len = 1.0f;
+    rx = -dz / len, rz = dx / len;
+    v += ROAD_PYLON_FIRST + (k / ROAD_PYLON_EVERY) * ROAD_PYLON_VERTS;
+    for (side = -1.0f; side <= 1.0f; side += 2.0f) {
+        road_vtx(&v[n++], p->x + rx * in * side, y0, p->z + rz * in * side, dark);
+        road_vtx(&v[n++], p->x + rx * out * side, y0, p->z + rz * out * side, dark);
+        road_vtx(&v[n++], p->x + rx * out * side, y1, p->z + rz * out * side, rgb);
+        road_vtx(&v[n++], p->x + rx * in * side, y1, p->z + rz * in * side, rgb);
+    }
+}
+
 static void make_road(void) {
     Vtx *v = roadVtx;
     s32 k;
     if (!on_road())
         return;
     if (v == NULL)
-        v = (Vtx *)JallocAlloc(sizeof(Vtx) * (ROAD_ROWS_VERTS + ROAD_ARCHES * ROAD_ARCH_VERTS), 1, (char *)"G64PodRoad");
+        v = (Vtx *)JallocAlloc(sizeof(Vtx) * (ROAD_PYLON_FIRST + ROAD_PYLONS * ROAD_PYLON_VERTS), 1, (char *)"G64PodRoad");
     if (v == NULL)
         return;
     for (k = 0; k <= S.line.count; k++)
         road_row(v, k, S.line.loop || k < S.line.count ? k : S.line.count - 1);
     for (k = 0; k < S.line.count; k += ROAD_ARCH_EVERY)
         road_arch(v, k);
+    for (k = 0; k < S.line.count; k += ROAD_PYLON_EVERY)
+        road_pylon(v, k);
     roadVtx = v;
 }
 
@@ -2479,6 +2552,19 @@ static void draw_road(const Pod *me) {
         gSPVertex(glistp++, &v[ROAD_ROWS_VERTS + (i / ROAD_ARCH_EVERY) * ROAD_ARCH_VERTS], ROAD_ARCH_VERTS, 0);
         for (q = 0; q < ROAD_ARCH_VERTS; q += 4)
             gSP2Triangles(glistp++, q, q + 1, q + 2, 0, q, q + 2, q + 3, 0);
+    }
+    /* The pylons: in a view only. */
+    for (k = 0; g64ViewDraw && k < n; k++) {
+        s32 i = from + k;
+        if (S.line.loop)
+            i = g64ps_wrap(&S.line, i);
+        else if (i < 0 || i >= S.line.count)
+            continue;
+        if (i % ROAD_PYLON_EVERY != 0 || i % ROAD_ARCH_EVERY == 0 || !gfx_room(3))
+            continue;
+        gSPVertex(glistp++, &v[ROAD_PYLON_FIRST + (i / ROAD_PYLON_EVERY) * ROAD_PYLON_VERTS], ROAD_PYLON_VERTS, 0);
+        gSP2Triangles(glistp++, 0, 1, 2, 0, 0, 2, 3, 0);
+        gSP2Triangles(glistp++, 4, 5, 6, 0, 4, 6, 7, 0);
     }
     gSPSetGeometryMode(glistp++, G_CULL_BACK);
 }
@@ -2704,6 +2790,8 @@ static void draw_line_ahead(const Pod *p) {
     }
 }
 
+static void draw_speed_lines(const Pod *p);
+
 void G64PodDraw(void) {
     s32 k;
     if (roadVtx != NULL && on_road() && S.phase != G64_POD_OFF) {
@@ -2785,9 +2873,76 @@ void G64PodDraw(void) {
                 draw_pod_glow(&S.pod[k], podFull[k]);
             }
         name_set(0);
+        if (S.level == gameInfo.level && pod_of(hudPlayer) != NULL)
+            draw_speed_lines(pod_of(hudPlayer));
         draw_mode();
     }
     gDPPipeSync(glistp++);
+}
+
+/* Speed lines: thin streaks of air beside and over the road, each as long as the way the pod goes in a frame and a
+   half. They stand still in the world, at places made from a grid of cells, and the pod rushes through them. They
+   show from six tenths of the top speed on, and brightest in a boost. A view's own: nothing is written. */
+#define LINES_CELL 110.0f
+#define LINES_NEAR 26.0f  /* no line this close to the pod's path */
+#define LINES_SIDE 230.0f /* nor farther from it than this */
+#define LINES_AHEAD 620.0f
+#define LINES_BEHIND 120.0f
+#define LINES_MAX 44
+
+static u32 cell_hash(s32 x, s32 y, s32 z) {
+    u32 h = (u32)x * 73856093u ^ (u32)y * 19349663u ^ (u32)z * 83492791u;
+    h ^= h >> 13, h *= 0x5BD1E995u, h ^= h >> 15;
+    return h;
+}
+
+static void draw_speed_lines(const Pod *p) {
+    const G64PPBody *b = &p->body;
+    f32 sp = g64pp_flat_speed(b), top = g64pp_params(p->stats).top, share, dx, dz, len;
+    s32 cx, cy, cz, x0, z0, span, alpha, drawn = 0;
+    if (top <= 0.0f || sp < 1.0f || p->wrecked || p->respawn > 0 || S.phase != G64_POD_RACE)
+        return;
+    share = sp / top;
+    alpha = (s32)((share - 0.6f) / 0.4f * 110.0f);
+    if (b->boosting)
+        alpha += 80;
+    if (alpha <= 0)
+        return;
+    alpha = alpha > 200 ? 200 : alpha;
+    dx = b->vx / sp, dz = b->vz / sp;
+    len = sp * 1.5f;
+    span = (s32)((LINES_AHEAD + LINES_SIDE) / LINES_CELL) + 1;
+    x0 = (s32)(b->x / LINES_CELL) - (b->x < 0.0f);
+    z0 = (s32)(b->z / LINES_CELL) - (b->z < 0.0f);
+    cy = (s32)(b->y / LINES_CELL) - (b->y < 0.0f);
+    primA = (u8)alpha;
+    for (cx = x0 - span; cx <= x0 + span && drawn < LINES_MAX; cx++)
+        for (cz = z0 - span; cz <= z0 + span && drawn < LINES_MAX; cz++) {
+            s32 lay;
+            for (lay = 0; lay < 2 && drawn < LINES_MAX; lay++) {
+                u32 h = cell_hash(cx, cy + lay, cz);
+                f32 a[3], c[3], ox, oz, along, side;
+                if (h & 1)
+                    continue;
+                a[0] = ((f32)cx + (f32)((h >> 1) & 255) / 256.0f) * LINES_CELL;
+                a[1] = b->y - 6.0f + (f32)lay * 60.0f + (f32)((h >> 9) & 63);
+                a[2] = ((f32)cz + (f32)((h >> 15) & 255) / 256.0f) * LINES_CELL;
+                ox = a[0] - b->x, oz = a[2] - b->z;
+                along = ox * dx + oz * dz;
+                side = ox * -dz + oz * dx;
+                side = side < 0.0f ? -side : side;
+                if (along < -LINES_BEHIND || along > LINES_AHEAD || side < LINES_NEAR || side > LINES_SIDE)
+                    continue;
+                if (!gfx_room(8))
+                    break;
+                c[0] = a[0] - dx * len, c[1] = a[1], c[2] = a[2] - dz * len;
+                mtxName = 0x02000000 + (h >> 8);
+                beam(a, c, 0.7f, b->boosting ? 0xC8F0FF : 0xFFFFFF);
+                drawn++;
+            }
+        }
+    primA = 255;
+    name_set(0);
 }
 
 void G64PodFree(void) {

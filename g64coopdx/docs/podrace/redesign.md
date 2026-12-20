@@ -108,8 +108,27 @@ The practice road with 15 of the best bots and one player on the autopilot, in `
 ## What R2 has so far
 
 - An arch stands over the road at every tenth point, in two colors. Arches and the road's bands show the speed.
-- The view's lens (`G64PodLens`): the field of view is 56 degrees at rest, 74 at top speed and up to 86 in a boost.
+- The view's lens (`G64PodLens`): the field of view is 56 degrees at rest, 88 at top speed and up to 104 in a boost.
   On a road the far plane is at 16,000 units and the level's fog is off. The lens is set in a view draw only.
+
+## The look of speed
+
+The owner asked for pods that look almost too fast, by the means that films use. All of it is each machine's own
+view: it reads the race and writes nothing, and the race's hash does not change.
+
+- **The lens and the camera move against each other.** While the lens opens with speed, the chase camera comes
+  closer (95 units behind at rest, 66 at top speed) and lower (34 units up at rest, 21 at top speed). The pod keeps
+  about its size, and the road and the sky stretch away from it.
+- **A boost leaves the camera behind.** In a boost's first 24 frames the camera falls up to 34 units farther back
+  and catches up.
+- **The camera trails a turn.** At speed it stands partly behind the way the pod moves, not the way it points. The
+  pod shows its side in a turn and a slide.
+- **The camera shakes.** From seven tenths of the top speed on it moves up to 1.1 units a frame, and 2.4 in a boost.
+- **Speed lines.** Thin streaks stand in the air beside and over the road, at places made from a grid of cells in
+  the world. Each is as long as the pod's way in a frame and a half. They show from six tenths of the top speed
+  on, brightest in a boost (`draw_speed_lines`).
+- **Pylons.** A thin post stands on each side of the road at every second point, close to the wall, in two colors
+  (`road_pylon`). Things that are close and pass often show speed best.
 
 - The arches' posts go on 2,400 units below the road, as its supports.
 - A pod on a road follows a floor that falls away, up to a drop of 0.6 for each unit along (`stick` in the physics'
