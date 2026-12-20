@@ -334,7 +334,7 @@ static void cheats(Engine *e, const void *boot) {
                                           {G64_IMSG_CHEAT, 1, G64_CHEAT_SET, 0, 26, 1},
                                           {G64_IMSG_CHEAT, 1, G64_CHEAT_SEND, 16, 3, 0},
                                           {G64_IMSG_CHEAT, 1, G64_CHEAT_SEND, 0, 42, 0},
-                                          {G64_IMSG_CHEAT, 1, G64_CHEAT_RNG + 1, 0, 0, 0}};
+                                          {G64_IMSG_CHEAT, 1, G64_CHEAT_LOAD_AT + 1, 0, 0, 0}};
     g64_cheat_msg m;
     int num, k, ok;
     unsigned want;

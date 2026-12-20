@@ -255,6 +255,23 @@ static void refused(Engine *e, const void *boot) {
     g64_iclient_cheat(player, G64_CHEAT_SAVE_STATE, 0, 0, 0);
     settle();
     check(rb_engine_slot_level(0) == -1, "a host without practice refuses a save");
+    {
+        /* The practice menu's ops (milestone 11) too: values, and a save and a load at a frame. */
+        uint32_t f = (g64_iclient_frame(player) + 6) & G64_PRACTICE_FRAME_MASK;
+        unsigned saves = rb_engine_slot_saves(), loads = rb_engine_slot_loads();
+        G64Inspect v;
+        g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_LIVES, 7);
+        g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_BALL, 1);
+        g64_iclient_cheat(player, G64_CHEAT_SAVE_AT, 0, 1 | (int)(f >> 8) << 4, (int)(f & 0xFF));
+        settle();
+        g64_iclient_cheat(player, G64_CHEAT_LOAD_AT, 0, 1 | (int)(f >> 8) << 4, (int)(f & 0xFF));
+        settle();
+        rb_engine_game_enter(g64_iclient_game(player));
+        G64PracticeInspect(&v);
+        check(v.glove.lives != 7 && G64PracticeHash() == 0 && rb_engine_slot_saves() == saves &&
+                  rb_engine_slot_loads() == loads && rb_engine_slot_level(1) == -1,
+              "a host without practice refuses the menu's values, its ball controls and saves and loads at a frame");
+    }
     stop();
 }
 
