@@ -40,9 +40,13 @@ enum { BLEND_NONE, BLEND_FULL, BLEND_MOVE };
 #define MAX_TURN 2.967f          /* radians: 170 degrees, the largest turn that blends on the shortest way */
 #define MAX_SPIN 5.236f          /* radians: 300 degrees, the largest turn that blends on the long way */
 #define MAX_VIEW_TURN_COS 0.866f /* the camera turns up to 60 degrees */
-#define MAX_MOVE 150.0f          /* world units between two frames, for a model matrix */
-#define MAX_EYE_MOVE 100.0f      /* the same for the camera's position */
+#define DEFAULT_MOVE 150.0f          /* world units between two frames, for a model matrix */
+#define DEFAULT_EYE_MOVE 100.0f      /* the same for the camera's position */
 #define MAX_SCALE_RATIO 2.0f
+/* The limits of the frame being recorded: the defaults, or a frame's own (gfx_interp_move_limit). */
+static float maxMove = DEFAULT_MOVE, maxEyeMove = DEFAULT_EYE_MOVE;
+#define MAX_MOVE maxMove
+#define MAX_EYE_MOVE maxEyeMove
 #define MAX_LINEAR_REL 0.3f
 #define LOOSE_MOVE 80.0f /* the largest move of a record that matches by kind and path only */
 
@@ -653,7 +657,17 @@ static int find_b(const Table *t, u32 key, int parent, int ord) {
 static void match_all(void);
 static void match_rects(void);
 
+void gfx_interp_move_limit(float units) {
+    if (gfxInterpMode != 1) {
+        return;
+    }
+    maxMove = units > DEFAULT_MOVE ? units : DEFAULT_MOVE;
+    maxEyeMove = units > DEFAULT_EYE_MOVE ? units : DEFAULT_EYE_MOVE;
+}
+
 void gfx_interp_begin_record(int cut) {
+    maxMove = DEFAULT_MOVE;
+    maxEyeMove = DEFAULT_EYE_MOVE;
     if (!ensure_tables()) {
         I.curValid = I.prevValid = 0;
         return;

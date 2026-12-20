@@ -5213,8 +5213,15 @@ menu_again:
                 if (n > 0) {
                     /* The drawn frames blend the last two game frames, as in the Original mode. A correction after a
                        wrong prediction then moves the other gloves over a frame, not at once. */
-                    gfx_interp_record((const GfxTask *)tasks, (int)n, online_cut() || vrSnapCut);
+                    gfx_interp_record((const GfxTask *)tasks, (int)n, (online_cut() | netplay_view_cut()) || vrSnapCut);
                     vrSnapCut = 0;
+                    if (getenv("G64_TEST_INTERP_LOG")) {
+                        /* A test: what the blend found in each game frame. */
+                        GfxInterpStats is;
+                        gfx_interp_stats(&is);
+                        printf("interp: frame %u total %d blended %d moved %d loose %d none %d cut %d\n",
+                               netplay_game_frame(), is.total, is.blended, is.moved, is.loose, is.noPartner, is.cut);
+                    }
                     /* g64coopdx: Non-stop's portraits draw their flyovers into the renderer's insets, with the view's
                        state back in the engine after. */
                     netplay_flyovers();

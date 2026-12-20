@@ -1907,6 +1907,33 @@ static s32 gfx_room(s32 n) {
     return (s32)(glistp - dynamicp->glist) + n <= GFX_ROOM;
 }
 
+/* The name of the next matrix, or 0 for none. The renderer blends a named matrix between two game frames only with
+   the same name's (G_NOOP 6 in gfx_dl.c). A pod is many copies of a few shapes close together, and it moves farther
+   in a frame than they lie apart: without names the renderer pairs a part with another part, and the pod shakes. */
+static u32 mtxName;
+
+static void name_set(u32 name) {
+    mtxName = name;
+    if (name == 0 && gfx_room(1)) {
+        glistp->words.w0 = 0xC0000006;
+        glistp->words.w1 = 0;
+        glistp++;
+    }
+}
+
+/* Gives the next matrix its name. Call it once room for the shape is sure. */
+static void name_next(void) {
+    if (mtxName == 0)
+        return;
+    glistp->words.w0 = 0xC0000006;
+    glistp->words.w1 = mtxName++;
+    glistp++;
+}
+
+/* The farthest move in a game frame that the renderer still blends (G_NOOP 7 in gfx_dl.c). Its own limits are for
+   Glover's speeds. */
+#define BLEND_MOVE_LIMIT 400
+
 /* A box of size (sx, sy, sz) at c, with its axes along right r, up u and forward f. */
 static void box(const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], f32 sx, f32 sy, f32 sz, u32 rgb) {
     Matrix m;
@@ -1921,12 +1948,13 @@ static void box(const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], 
     }
     m.m[0][3] = m.m[1][3] = m.m[2][3] = 0.0f;
     m.m[3][3] = 1.0f;
-    if (!gfx_room(12))
+    if (!gfx_room(13))
         return;
     mtx = NextObjectMtx();
     if (mtx == NULL)
         return;
     guMtxF2L(m.m, mtx);
+    name_next();
     prim(rgb);
     gSPMatrix(glistp++, OS_K0_TO_PHYSICAL(mtx), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
     gSPVertex(glistp++, shapeVtx, BOX_VERTS, 0);
@@ -1944,7 +1972,7 @@ static void model(s32 set, s32 part, const f32 c[3], const f32 r[3], const f32 u
     f32 sc = 1.0f / (f32)G64_POD_MODEL_SCALE;
     Matrix mm;
     Mtx *mtx;
-    if (v == NULL || !gfx_room(m->count * 18 + 6))
+    if (v == NULL || !gfx_room(m->count * 18 + 7))
         return;
     for (k = 0; k < 3; k++) {
         mm.m[0][k] = r[k] * sc;
@@ -1958,6 +1986,7 @@ static void model(s32 set, s32 part, const f32 c[3], const f32 r[3], const f32 u
     if (mtx == NULL)
         return;
     guMtxF2L(mm.m, mtx);
+    name_next();
     prim(rgb);
     gSPMatrix(glistp++, OS_K0_TO_PHYSICAL(mtx), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
     for (k = m->first; k < m->first + m->count; k++) {
@@ -2119,10 +2148,15 @@ static void draw_pod(const Pod *p) {
     if (p->respawn > 0 && !p->wrecked && (p->respawn & 2))
         return;
     if (p->wrecked) {
+        if (mtxName)
+            mtxName += 0x8000;
         draw_wreck(p);
         return;
     }
     full = pod_full(p);
+    /* The far model's shapes have other names than the full model's. */
+    if (mtxName && !full)
+        mtxName += 0x4000;
     if (podTint == 0xFFFFFF && p >= S.pod && p < S.pod + PODS)
         podFull[p - S.pod] = (u8)full;
     set = full ? p->racer : G64_POD_FAR + p->racer;
@@ -2711,7 +2745,9 @@ void G64PodDraw(void) {
         for (k = 0; k < 3; k++)
             ghost.eng[0][k] = ghostPose[7 + k], ghost.eng[1][k] = ghostPose[10 + k];
         podTint = GHOST_TINT;
+        mtxName = 0x00FF0000;
         draw_pod(&ghost);
+        name_set(0);
         podTint = 0xFFFFFF;
     }
     if (g64ViewDraw && S.bagOn && S.level == gameInfo.level) {
@@ -2726,18 +2762,29 @@ void G64PodDraw(void) {
             if (S.garibBack[k] == 0)
                 draw_garib(S.garib[k]);
     podsFull = 0;
+    if (gfx_room(1)) {
+        glistp->words.w0 = 0xC0000007;
+        glistp->words.w1 = BLEND_MOVE_LIMIT;
+        glistp++;
+    }
     for (k = 0; k < S.count; k++)
         if (S.pod[k].kind && !S.pod[k].out) {
+            /* A name for each of the pod's shapes: the pod's number, and its kind of drawing in draw_pod. */
+            mtxName = 0x01000000 + ((u32)k << 16);
             draw_pod(&S.pod[k]);
             if (S.mode == G64_POD_BALL_RUN && !S.pod[k].wrecked && !S.pod[k].respawn)
                 draw_ball(&S.pod[k]);
         }
+    name_set(0);
     /* The pods' lights and smoke: in a view only, after every solid part. */
     if (g64ViewDraw && modelVtx[G64_POD_EFFECTS] != NULL) {
         glow_mode();
         for (k = 0; k < S.count; k++)
-            if (S.pod[k].kind && !S.pod[k].out)
+            if (S.pod[k].kind && !S.pod[k].out) {
+                mtxName = 0x01000000 + ((u32)k << 16) + 0xC000;
                 draw_pod_glow(&S.pod[k], podFull[k]);
+            }
+        name_set(0);
         draw_mode();
     }
     gDPPipeSync(glistp++);

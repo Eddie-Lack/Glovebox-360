@@ -228,6 +228,7 @@ static struct {
     int texPairs;
     u32 texFrom[8];
     u32 texTo[8];
+    u32 mtxName;        /* g64coopdx: the name of the model matrices that follow, or 0 (G_NOOP 6, below) */
     int outline;        /* g64coopdx: the triangles belong to a start screen bar, outlined in black (G_NOOP, below) */
     /* g64coopdx: an eye's picture (gfx_dl_set_eye). proj is then the eye's projection, and these keep the game's. */
     float gameProj[16]; /* the projection as the game's commands made it; proj when no eye is set */
@@ -559,7 +560,9 @@ static void matrix(u32 w0, u32 w1) {
     if (gfxInterpMode) {
         int kind = (flags & G_MTX_PROJECTION) ? ((flags & G_MTX_LOAD) ? 1 : 2) : 0;
         int parent = (flags & G_MTX_LOAD) ? -1 : kind ? rsp.projRec : rsp.mvRec[rsp.mvDepth];
-        u32 lkey = gfx_interp_mix(rsp.pathHash, kind);
+        /* g64coopdx: a named matrix (G_NOOP 6, below) pairs only with the same name's. */
+        u32 lkey = rsp.mtxName && !kind ? gfx_interp_mix(gfx_interp_mix(rsp.pathHash, kind), rsp.mtxName)
+                                        : gfx_interp_mix(rsp.pathHash, kind);
         u32 key = gfx_interp_mix(lkey, next_use(rsp.pc));
 
         if (gfxInterpMode == 1) {
@@ -1568,9 +1571,9 @@ static void command(u32 op, u32 w0, u32 w1) {
         && op != G_SETTIMG && op != G_LOADBLOCK && op != G_LOADTILE && op != G_LOADTLUT && op != G_SETTILE
         && op != G_SETTILESIZE && op != G_SPRITE2D_BASE && op != G_CULLDL && op != G_SETOTHERMODE_H
         && op != G_SETOTHERMODE_L && op != G_SETOTHERMODE && op != G_SETPRIMDEPTH
-        && !(op == 0xC0 && (w0 & 0xFFFFFF) == 5)) {
+        && !(op == 0xC0 && (w0 & 0xFFFFFF) >= 5 && (w0 & 0xFFFFFF) <= 7)) {
         /* The rectangles need the cycle type, the depth source and the primitive depth. g64coopdx: and the marks of a
-           group of rectangles (G_NOOP 5, below). */
+           group of rectangles, the matrices' names and the frame's move limit (G_NOOP 5 to 7, below). */
         return;
     }
 
@@ -1780,6 +1783,16 @@ static void command(u32 op, u32 w0, u32 w1) {
                 /* 5: the rectangles that follow, up to a second word of 0, are a group that blends as one between
                    game frames (the online pause menu's pane, src/game/overlay.c). */
                 gfx_interp_rect_group(w1 != 0);
+            } else if ((w0 & 0xFFFFFF) == 6) {
+                /* 6: the model matrices that follow have the name in the second word, up to a second word of 0. A
+                   named matrix blends only with the matrix of the same name in the frame before. A mode that draws
+                   many copies of one shape close together names them (Glod's pods, src/game/g64pod.c): the nearest
+                   copy of the frame before is often another part. */
+                rsp.mtxName = w1;
+            } else if ((w0 & 0xFFFFFF) == 7) {
+                /* 7: the farthest move between two game frames that still blends, for this frame's models and
+                   camera, in world units. 0 is the renderer's own limits. Glod's pods move faster than they allow. */
+                gfx_interp_move_limit((float)w1);
             } else if ((w1 >> 24) == 0x67) {
                 rsp.tinted = (w1 & 0xFFFFFF) != 0;
                 rsp.tint[0] = ((w1 >> 16) & 0xFF) / 255.0f;
@@ -1937,6 +1950,7 @@ void gfx_dl_begin_frame(void) {
     rsp.spriteFlip[0] = rsp.spriteFlip[1] = 0;
     rsp.colorImage = 0;
     rsp.pathHash = 0;
+    rsp.mtxName = 0;
     gfxLayer.kind = 0;
     gfxLayer.next = 0;
     rsp.projRec = -1;

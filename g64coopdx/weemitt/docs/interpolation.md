@@ -103,6 +103,20 @@ The matrices form a tree: a load that multiplies the matrix on top of the stack 
 loaded that matrix. Each record stores its parent's index. This keeps the bones of one enemy apart from the
 bones of another enemy of the same kind.
 
+### Names and a frame's own limit
+
+g64coopdx adds two marks that a mode writes into its display list (`G_NOOP` 6 and 7 in `gfx_dl.c`).
+
+- **A name** (6). The model matrices that follow have the name in the mark's second word, up to a mark with 0. The
+  name is part of the key, so a named matrix pairs only with the same name's in the frame before. Glod names every
+  shape of every pod (`name_next` in `src/game/g64pod.c`). A pod is many copies of a few shapes close together, and
+  it moves farther in a game frame than they lie apart. Without names the nearest copy of the frame before is often
+  another part, and the pod shakes between game frames.
+- **A move limit** (7). The farthest move that still blends, for this frame's models and camera, in world units.
+  Glod sets 400: its pods and its camera move up to about 100 units a game frame, which the limits below cut.
+
+A camera that cuts by its own choice tells the window (`netplay_view_cut`): Glod's watch camera does at each new shot.
+
 ### Matching
 
 A record of the latest frame takes a record of the previous frame that is unused, has the same key, and has the
