@@ -99,6 +99,8 @@ int G64PodPose(int player, float *pose);
 void G64PodGhostView(const float *pose, int racer);
 int G64PodRunning(void);
 int G64PodMirror(void);
+int G64ChaosMirror(void);
+void G64ChaosView(void);
 int G64PodSound(int player, int out[13]);
 int G64PodOver(void);
 int G64PodWatching(int player);
@@ -6683,6 +6685,9 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     /* Glod's HUD shows this player's pod (weemitt's g64pod.c), and a time trial's ghost is drawn at the race's clock. */
     G64PodHudView(me);
     podMirror = G64PodMirror();
+    /* An extra game mode's mirrored view (weemitt's g64chaos.c). Not in VR. */
+    if (G64ChaosMirror() && !vrOn)
+        podMirror = 1;
     {
         int clock = G64PodRaceClock();
         if (ghostShow != NULL && ghostShow->frames > 0 && clock >= 0) {
@@ -6755,6 +6760,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         }
     viewDone:;
     }
+    /* An extra game mode's view effect (weemitt's g64camera.c, G64ChaosView): a turned, moved or tinted view, on the
+       view's copy of the state. Not in VR, and not in the Forge's edit mode. */
+    if (!vrOn && !forgeWant && !G64ForgeParked(me))
+        G64ChaosView();
     /* A hider who looks like a prop that has risen sees it: the view rises with it (weemitt's g64hide.c). */
     if (!forgeWant)
         G64HideRaiseView(G64HideWatching(me) >= 0 ? G64HideWatching(me) : me);

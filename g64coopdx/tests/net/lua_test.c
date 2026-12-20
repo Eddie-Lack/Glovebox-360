@@ -220,6 +220,48 @@ int G64ChaosBigGlove(int p, int frames) {
 int G64ChaosOnGround(int p) {
     return p == 0 ? 1 : -1;
 }
+/* The new effects: each call's last values, for the test's checks. */
+static int chaosGravity = 100, chaosEnemies, chaosSpell[3] = {-1, -1, -1}, chaosMove[3], chaosNoHurt, chaosCheat[2],
+           chaosInput, chaosView, chaosClears;
+static unsigned chaosColor;
+void G64ChaosGravity(int percent) {
+    chaosGravity = percent;
+}
+void G64ChaosEnemySpeed(int kind) {
+    chaosEnemies = kind;
+}
+int G64ChaosSpell(int p, int kind, int frames) {
+    chaosSpell[0] = p;
+    chaosSpell[1] = kind;
+    chaosSpell[2] = frames;
+    return p == 0 && frames > 0;
+}
+void G64ChaosMoveScale(int speed, int jump, int ball) {
+    chaosMove[0] = speed;
+    chaosMove[1] = jump;
+    chaosMove[2] = ball;
+}
+void G64ChaosNoHurt(int on) {
+    chaosNoHurt = on;
+}
+void G64ChaosCheat(int num, int on) {
+    chaosCheat[0] = num;
+    chaosCheat[1] = on;
+}
+void G64ChaosInput(int kind) {
+    chaosInput = kind;
+}
+int G64ChaosRedLight(void) {
+    return chaosInput == 23;
+}
+void G64ChaosSetView(int kind, unsigned rgb) {
+    chaosView = kind;
+    chaosColor = rgb;
+}
+void G64ChaosClear(int levelGone) {
+    (void)levelGone;
+    chaosClears++;
+}
 void G64SetFirstPerson(int mode) {
     firstPerson = mode;
 }
@@ -1284,6 +1326,53 @@ int main(void) {
             G64LuaGlobal("bigOther") != 0 || G64LuaGlobal("onground") != 1 || G64LuaGlobal("offground") != 1 ||
             G64LuaGlobal("refused") != 1) {
             printf("FAIL calls for the extra game modes\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* Chaos's calls: each kind's number reaches the game in g64chaos.h's order; values out of range are refused; a
+       stopped script clears the effects. */
+    {
+        static const char script[] =
+            "game.gravity(25); game.enemy_speed('hyper'); game.move_scale(50, 200, 25); game.no_hurt(true)\n"
+            "game.cheat_effect('mad_garibs', true); game.input('red_light'); game.view('tint', 0x123456)\n"
+            "spell = game.spell(0, 'vanish', 40) and 1 or 0\n"
+            "red = game.red_light() and 1 or 0\n"
+            "refused = (pcall(game.gravity, 30) or pcall(game.gravity) or pcall(game.enemy_speed, 'warp') or\n"
+            "           pcall(game.move_scale, 24) or pcall(game.move_scale, 100, 201) or pcall(game.spell, 0, 'frog', -1) or\n"
+            "           pcall(game.spell, 0, 'frog', 30001) or pcall(game.spell, 16, 'frog', 5) or\n"
+            "           pcall(game.spell, 0, 'death', 5) or pcall(game.cheat_effect, 'level_select', true) or\n"
+            "           pcall(game.input, 'jump') or pcall(game.view, 'tint', 0x1000000) or pcall(game.view, 'x-ray') or\n"
+            "           pcall(game.no_hurt)) and 0 or 1\n"
+            "function on_frame()\n"
+            "  game.view('wobbly'); game.input('none'); game.move_scale()\n"
+            "  error('stop')\n"
+            "end\n";
+        int clears;
+        printf("Chaos's calls\n");
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        printf("    gravity %d, enemies %d, moves %d %d %d, no hurt %d, cheat %d %d, input %d, view %d %06x, spell %d %d "
+               "%d (%.0f), red %.0f, refused %.0f\n",
+               chaosGravity, chaosEnemies, chaosMove[0], chaosMove[1], chaosMove[2], chaosNoHurt, chaosCheat[0],
+               chaosCheat[1], chaosInput, chaosView, chaosColor, chaosSpell[0], chaosSpell[1], chaosSpell[2],
+               G64LuaGlobal("spell"), G64LuaGlobal("red"), G64LuaGlobal("refused"));
+        if (!G64LuaActive() || chaosGravity != 25 || chaosEnemies != 4 || chaosMove[0] != 50 || chaosMove[1] != 200 ||
+            chaosMove[2] != 25 || !chaosNoHurt || chaosCheat[0] != 13 || !chaosCheat[1] || chaosInput != 23 ||
+            chaosView != 13 || chaosColor != 0x123456 || chaosSpell[0] != 0 || chaosSpell[1] != 4 ||
+            chaosSpell[2] != 40 || G64LuaGlobal("spell") != 1 || G64LuaGlobal("red") != 1 ||
+            G64LuaGlobal("refused") != 1) {
+            printf("FAIL Chaos's calls\n");
+            failed++;
+        }
+        clears = chaosClears;
+        G64LuaFrame();
+        printf("    after a frame: view %d, input %d, moves %d %d %d, the script stopped %d, clears %d\n", chaosView,
+               chaosInput, chaosMove[0], chaosMove[1], chaosMove[2], !G64LuaActive(), chaosClears - clears);
+        if (chaosView != 28 || chaosInput != 0 || chaosMove[0] != 100 || chaosMove[2] != 100 || G64LuaActive() ||
+            chaosClears - clears != 1) {
+            printf("FAIL Chaos's calls in a frame, and the stop\n");
             failed++;
         }
         G64LuaReset();

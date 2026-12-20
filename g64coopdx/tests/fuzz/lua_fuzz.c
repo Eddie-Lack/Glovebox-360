@@ -239,6 +239,41 @@ int G64ChaosBigGlove(int p, int frames) {
 int G64ChaosOnGround(int p) {
     return p == 0 ? 1 : -1;
 }
+void G64ChaosGravity(int percent) {
+    (void)percent;
+}
+void G64ChaosEnemySpeed(int kind) {
+    (void)kind;
+}
+int G64ChaosSpell(int p, int kind, int frames) {
+    (void)kind;
+    return p == 0 && frames > 0;
+}
+void G64ChaosMoveScale(int speed, int jump, int ball) {
+    (void)speed;
+    (void)jump;
+    (void)ball;
+}
+void G64ChaosNoHurt(int on) {
+    (void)on;
+}
+void G64ChaosCheat(int num, int on) {
+    (void)num;
+    (void)on;
+}
+void G64ChaosInput(int kind) {
+    (void)kind;
+}
+int G64ChaosRedLight(void) {
+    return 0;
+}
+void G64ChaosSetView(int kind, unsigned rgb) {
+    (void)kind;
+    (void)rgb;
+}
+void G64ChaosClear(int levelGone) {
+    (void)levelGone;
+}
 void G64SetFirstPerson(int mode) {
     (void)mode;
 }

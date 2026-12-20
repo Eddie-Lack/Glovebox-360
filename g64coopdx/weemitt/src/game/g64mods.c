@@ -26,6 +26,7 @@ PORT_C_BEGIN
 #include "ball.h"
 #include "g64ap.h"
 #include "g64cheats.h"
+#include "g64chaos.h"
 
 extern s32 frameCount;
 extern u8 gamePaused;
@@ -628,15 +629,19 @@ s32 G64Boost(s32 player, s32 kind) {
 
 s32 G64GlobalsPlayer(void);
 
+/* A boost, or an extra game mode's change to every glove's moves (g64chaos.h): not 0 when the value changes. */
 s32 G64BoostHere(s32 kind) {
-    return G64Boost(G64GlobalsPlayer(), kind);
+    return G64Boost(G64GlobalsPlayer(), kind) || G64ChaosMovePercent(kind) != 100;
 }
 
 void G64BoostScale(s32 kind, f32 *v) {
-    s32 b = G64BoostHere(kind);
+    s32 b = G64Boost(G64GlobalsPlayer(), kind);
+    s32 c = G64ChaosMovePercent(kind);
     /* Only with a boost: without one the value keeps its bits. */
     if (b)
         *v *= (f32)(100 + b) / 100.0f;
+    if (c != 100)
+        *v *= (f32)c / 100.0f;
 }
 
 /* What G64BoostInputBegin changed, and the values it put back. */

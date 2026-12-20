@@ -16,6 +16,7 @@ PORT_C_BEGIN
 #include "g64hide.h"
 #include "g64hoops.h"
 #include "g64pod.h"
+#include "g64chaos.h"
 #include "overlay.h"
 #include "platform.h"
 #include "banks.h"
@@ -935,6 +936,14 @@ void DrawActor(Actor *ptr) {
             actorScale.x *= hoopsSize;
             actorScale.y *= hoopsSize;
             actorScale.z *= hoopsSize;
+        }
+        /* g64coopdx: an extra game mode's sizes of gloves, balls and enemies in the draw (g64chaos.h). */
+        if (G64ChaosViewKind() >= G64_CHAOS_VIEW_DRAWN) {
+            f32 cx, cy, cz;
+            G64ChaosDrawScale(ptr, &cx, &cy, &cz);
+            actorScale.x *= cx;
+            actorScale.y *= cy;
+            actorScale.z *= cz;
         }
         /* g64coopdx: the basketball sim's gloves with longer arms and legs, in a view draw only (g64hoops.c). */
         if (model == NULL && ptr->inst->obj != NULL && G64HoopsLimbs(ptr, &limbLeg, &limbArm, &limbHand, &limbAir)) {

@@ -882,6 +882,8 @@ void G64ExtraPlayersFree(void) {
     G64RulesFree();
     /* A hide-and-seek script's state (g64hide.c) belongs to the level too. */
     G64HideFree();
+    /* So do an extra game mode's effects (g64chaos.c): the level's script starts again without them. */
+    G64ChaosClear(1);
     texLoaded = 0;
     forgeParked = 0;
     forget_ball_owners();
@@ -1199,6 +1201,10 @@ u32 G64ActorTint(Actor *a) {
         return c;
     /* A ball that an extra game mode colors (g64rules.c). */
     c = G64RulesTint(a);
+    if (c)
+        return c;
+    /* An extra game mode's rainbow gloves and balls (g64chaos.c). */
+    c = G64ChaosTint(a);
     if (c)
         return c;
     p = G64ActorOwner(a, &isBall);

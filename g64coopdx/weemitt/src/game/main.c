@@ -1086,9 +1086,10 @@ void MainGameLoop(void) {
     if (!gamePaused) {
         StartTimer(0, "Main");
         if (!cameraInfo.overrideTimer || !(cameraInfo.overrideFlags & 4)) {
-            UpdateEnemies();
-            /* g64coopdx: an extra game mode's fast enemies run twice (g64chaos.h). Off unless a script turns it on. */
-            if (G64ChaosEnemiesTwice()) {
+            /* g64coopdx: an extra game mode's enemies run 0 to 3 times in a frame (g64chaos.h). Once unless a script
+               changes it. */
+            s32 enemyRuns = G64ChaosEnemyRuns();
+            while (enemyRuns-- > 0) {
                 UpdateEnemies();
             }
         }
