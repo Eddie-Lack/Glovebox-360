@@ -31,8 +31,8 @@ The repository holds two programs:
   glovebox/` gives them as one patch. Changes to `g64coopdx/` stay here.
 - **UI text:** labels and icons only. No tooltips, no hint lines and no advice in messages. List every new string in
   the pull request.
-  One exception, the owner's choice: an Archipelago run shows an arriving item's name and its sender's name for a
-  few seconds.
+  Two exceptions, the owner's choice: an Archipelago run shows an arriving item's name and its sender's name for a
+  few seconds. The practice menu keeps the practice ROM's help line, hints and messages.
 - Write all prose (docs, comments, commits, pull requests) in plain language (ISO 24495-1): short sentences, one idea
   each, terms defined on first use. American English. No em dashes. No AI model names.
 - Do not end sentences with a purpose clause that explains why the preceding detail matters. State the fact and stop.
