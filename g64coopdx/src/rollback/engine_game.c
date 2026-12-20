@@ -366,7 +366,7 @@ static struct {
     uint8_t *state;
     int level;
 } slots[2][RB_ENGINE_SLOTS];
-static unsigned slotLoads;
+static unsigned slotLoads, slotSaves;
 
 void rb_engine_game_set_side(rb_engine_game *g, int side) {
     if (g)
@@ -393,6 +393,8 @@ int rb_engine_slot_save(int slot, int level) {
     free(slots[side][slot].state);
     slots[side][slot].state = buf;
     slots[side][slot].level = level;
+    if (side == 0)
+        slotSaves++;
     return 0;
 }
 
@@ -418,6 +420,18 @@ int rb_engine_slot_level(int slot) {
 }
 
 unsigned rb_engine_slot_loads(void) { return slotLoads; }
+unsigned rb_engine_slot_saves(void) { return slotSaves; }
+
+void rb_engine_slot_clear(int slot) {
+    int side;
+    if (slot < 0 || slot >= RB_ENGINE_SLOTS)
+        return;
+    for (side = 0; side < 2; side++) {
+        free(slots[side][slot].state);
+        slots[side][slot].state = NULL;
+        slots[side][slot].level = -1;
+    }
+}
 
 void rb_engine_slots_clear(void) {
     int side, slot;

@@ -146,6 +146,7 @@ void G64CheatHealth(unsigned players);
 void G64CheatCheckpoint(unsigned players);
 void G64CheatSend(unsigned players, int level, int world);
 int G64Level(void);
+void G64PracticeSet(int what, int value, unsigned players);
 int G64PlayerInLevel(int player);
 int G64PlayerThroughExit(int player);
 
@@ -171,6 +172,9 @@ static void apply_cheat(const g64_cheat_event *e) {
         break;
     case G64_CHEAT_RNG:
         G64PracticeRngEvent(e->a, e->b, e->mask);
+        break;
+    case G64_CHEAT_PRACTICE:
+        G64PracticeSet(e->a, e->b, e->players);
         break;
     case G64_CHEAT_STATE:
         G64CheatState(e->mask, e->a);
@@ -1223,6 +1227,29 @@ void g64_ihost_tick(g64_ihost *h) {
         if (!in->used)
             continue;
         next = rb_host_confirmed(in->host);
+        /* Practice's save or load at a frame (cheats.h): on its frame before anything else, or dropped once the
+           frame has passed. Other cheat events wait behind it. */
+        if (in->cheat_queue.count > 0 &&
+            (in->cheat_queue.e[0].op == G64_CHEAT_SAVE_AT || in->cheat_queue.e[0].op == G64_CHEAT_LOAD_AT)) {
+            uint32_t d = (in->cheat_queue.e[0].mask - next) & G64_PRACTICE_FRAME_MASK;
+            g64_cheat_event done;
+            if (d == 0 && !(in->event_frame == next + 1 && in->event_colors)) {
+                g64_cheat_event e = in->cheat_queue.e[0];
+                e.op = e.op == G64_CHEAT_SAVE_AT ? G64_CHEAT_SAVE_STATE : G64_CHEAT_LOAD_STATE;
+                e.mask = 0;
+                if (rb_host_set_event(in->host, ev, g64_write_cheat_event(ev, &e)) == 0) {
+                    g64_cheat_queue_pop(&in->cheat_queue, &done);
+                    if (e.op == G64_CHEAT_LOAD_STATE)
+                        resend_after_load(h, in);
+                    in->cheat_rest = 1;
+                    in->event_frame = next + 1;
+                    in->event_colors = 1;
+                    continue;
+                }
+            } else if (d == 0 || d > G64_PRACTICE_FRAME_MASK / 2) {
+                g64_cheat_queue_pop(&in->cheat_queue, &done);
+            }
+        }
         if (!same_progress(&in->sent, &h->progress)) {
             /* The whole progress: it may replace a progress event that isn't confirmed yet, but not a colors
                event, which waits for a frame of its own. */
@@ -1317,7 +1344,8 @@ void g64_ihost_tick(g64_ihost *h) {
         }
         /* A cheat event takes every other frame at most: Forge edits and scripts' values keep their turn while
            cheat events wait. */
-        if (in->cheat_queue.count > 0 && !in->cheat_rest) {
+        if (in->cheat_queue.count > 0 && !in->cheat_rest && in->cheat_queue.e[0].op != G64_CHEAT_SAVE_AT &&
+            in->cheat_queue.e[0].op != G64_CHEAT_LOAD_AT) {
             if (rb_host_set_event(in->host, ev, g64_write_cheat_event(ev, &in->cheat_queue.e[0])) == 0) {
                 g64_cheat_event done;
                 g64_cheat_queue_pop(&in->cheat_queue, &done);
@@ -1486,7 +1514,8 @@ static void note_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     n.a = m->a;
     n.b = m->b;
     if (m->op == G64_CHEAT_OPEN || (m->op == G64_CHEAT_SEND && m->target == from) || m->op == G64_CHEAT_RESTART ||
-        m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE || m->op == G64_CHEAT_RNG)
+        m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE || m->op == G64_CHEAT_RNG ||
+        m->op == G64_CHEAT_PRACTICE || m->op == G64_CHEAT_SAVE_AT || m->op == G64_CHEAT_LOAD_AT)
         return;
     if (m->op == G64_CHEAT_SEND && m->a == G64_CHEAT_HUB)
         n.a = (uint8_t)newest_hub(h);
@@ -1522,7 +1551,8 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     /* Without cheats (g64_ihost_set_cheats), a player may still send themselves to a level: the pause menu's
        Level select. Nothing else is taken. */
     if (m->op == G64_CHEAT_RESTART || m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE ||
-        m->op == G64_CHEAT_RNG) {
+        m->op == G64_CHEAT_RNG || m->op == G64_CHEAT_PRACTICE || m->op == G64_CHEAT_SAVE_AT ||
+        m->op == G64_CHEAT_LOAD_AT) {
         /* Practice: for the sender alone, in the game they are in. A player who is between levels has none. */
         if (!h->practice || m->target != from)
             return -1;
@@ -1536,10 +1566,17 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
         if (m->op == G64_CHEAT_RESTART)
             queue_cheat(&h->inst[slot], from, G64_CHEAT_SEND, 1u << from, h->inst[slot].start.level,
                         h->inst[slot].start.world);
-        else
+        else if (m->op == G64_CHEAT_PRACTICE)
+            queue_cheat(&h->inst[slot], from, m->op, 1u << from, m->a, m->b);
+        else if (m->op == G64_CHEAT_SAVE_AT || m->op == G64_CHEAT_LOAD_AT) {
+            g64_cheat_queue *q = &h->inst[slot].cheat_queue;
+            queue_cheat(&h->inst[slot], from, m->op, 1u << from, m->a & 15, 0);
+            if (q->count > 0)
+                q->e[q->count - 1].mask = (uint32_t)(m->a >> 4) << 8 | m->b;
+        } else
             queue_cheat(&h->inst[slot], from, m->op, 1u << from, m->a, 0);
         /* A load goes back in time: a script that marks a run with cheats (Non-stop) counts it. */
-        if (m->op == G64_CHEAT_LOAD_STATE)
+        if (m->op == G64_CHEAT_LOAD_STATE || m->op == G64_CHEAT_LOAD_AT)
             count_cheat(h);
         return 0;
     }

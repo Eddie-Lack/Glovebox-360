@@ -17,6 +17,13 @@ static void put32(uint8_t *p, uint32_t v) {
 static uint32_t get16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 static uint32_t get32(const uint8_t *p) { return get16(p) | get16(p + 2) << 16; }
 
+int g64_practice_value_ok(int what, int value) {
+    static const int high[G64_PRACTICE_WHATS] = {9, 3, 99, 15, 1};
+    if (what < 0 || what >= G64_PRACTICE_WHATS || value < 0 || value > high[what])
+        return 0;
+    return what != G64_PRACTICE_HEALTH || value >= 1;
+}
+
 static int valid_msg(const g64_cheat_msg *m) {
     if (m->number == 0 || (m->target >= 16 && m->target != G64_CHEAT_EVERYONE))
         return 0;
@@ -37,6 +44,11 @@ static int valid_msg(const g64_cheat_msg *m) {
         return m->a < G64_PRACTICE_SLOTS && m->b == 0 && m->target != G64_CHEAT_EVERYONE;
     case G64_CHEAT_RNG:
         return m->a < G64_RNG_ASK_ACTIONS && m->b == 0 && m->target != G64_CHEAT_EVERYONE;
+    case G64_CHEAT_PRACTICE:
+        return g64_practice_value_ok(m->a, m->b) && m->target != G64_CHEAT_EVERYONE;
+    case G64_CHEAT_SAVE_AT:
+    case G64_CHEAT_LOAD_AT:
+        return (m->a & 15) < G64_PRACTICE_SLOTS && m->target != G64_CHEAT_EVERYONE;
     default:
         return 0;
     }
@@ -104,6 +116,9 @@ static int valid_event(const g64_cheat_event *e) {
         if (e->a == G64_RNG_RULE_ACTION)
             return e->b < G64_RNG_RULE_MODES;
         return e->a < G64_RNG_ASK_ACTIONS && e->b == 0 && e->mask == 0;
+    case G64_CHEAT_PRACTICE:
+        return e->players != 0 && (e->players & (e->players - 1)) == 0 && g64_practice_value_ok(e->a, e->b) &&
+               e->mask == 0;
     default:
         return 0;
     }

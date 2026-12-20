@@ -39,6 +39,8 @@ void G64PracticeSeed(void);
 void G64PracticeRng(unsigned *seed, unsigned *calls);
 /* The rule's part of the state hash (src/rollback/engine_game.c): 0 while the rule is normal. */
 unsigned G64PracticeHash(void);
+/* Practice's ball controls for this game: 1 Normal (reversed on Medium and Hard), 0 Easy. */
+void G64PracticeBall(int normal);
 
 /* The in-game timer of the player in the globals, in game frames (20 a second). */
 int G64PracticeLevelTime(void);

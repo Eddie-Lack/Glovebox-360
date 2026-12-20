@@ -1,0 +1,265 @@
+/* The practice menu without the game (milestone 11): src/client/prmenu.c, prbind.c and the pages in prmenus.c, with
+ * stand-ins for the tools that netplay.c has. The four C buttons, the rows, a hold of A, the repeat, the menu's
+ * place when it opens again, each quick action's default binding, a new binding, and the settings file. make test
+ * runs it, also under Wine (make test-windows). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../src/client/prtools.h"
+
+static int failed;
+static unsigned actions;   /* the quick actions that ran, a bit each */
+static int clears[2];      /* Clear this slot, Clear all slots */
+static int switchesSent;
+
+static void check(int ok, const char *what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    failed |= !ok;
+}
+
+/* The tools: stand-ins. */
+const char *g64_level_name(int level) { return level == 10 ? "Atlantis 1" : "a level"; }
+void prt_action(int action) { actions |= 1u << action; }
+int prt_in_level(void) { return 1; }
+int prt_paused(void) { return 0; }
+void prt_slow(void) {}
+int prt_checkpoints(void) { return 3; }
+void prt_slot_text(char *buf, int size, int slot) { snprintf(buf, (size_t)size, "slot %d", slot); }
+void prt_pool_text(char *buf, int size) { snprintf(buf, (size_t)size, "0 of 10 used"); }
+void prt_recording_text(char *buf, int size) { snprintf(buf, (size_t)size, "0 frames"); }
+void prt_clear_slot(int all) { clears[all != 0]++; }
+int prt_cheat_on(int cheat) { return cheat == 3; }
+void prt_cheats_apply(void) {}
+void prt_give_pickup(int choice) { (void)choice; }
+void prt_set_lives(int lives) { (void)lives; }
+void prt_set_health(int health) { (void)health; }
+void prt_rng(int action) { (void)action; }
+int prt_rng_mode(void) { return 0; }
+unsigned prt_rng_seed(void) { return 0; }
+void prt_switches(void) { switchesSent++; }
+void prt_mute(int which) { (void)which; }
+void prt_ghost_toggle(void) {}
+int prt_ghost_on(void) { return 1; }
+void prt_trainers_changed(void) {}
+void prt_settings_action(int arg) { (void)arg; }
+void prt_settings_status(char *buf, int size) { snprintf(buf, (size_t)size, "not saved"); }
+void prt_clear_bests(void) {}
+void prt_save_file(void) {}
+void prt_version(char *buf, int size) { snprintf(buf, (size_t)size, "test"); }
+int prt_inspect_line(int page, int line, char *buf, int size) {
+    (void)page;
+    snprintf(buf, (size_t)size, "line %d", line);
+    return line < 3;
+}
+
+/* One game frame of the controllers, as netplay.c runs it: the input layer, then the menu or the quick actions.
+   Returns the buttons that the game gets. */
+static uint16_t game_frame(uint16_t b1, int x, int y, uint16_t b2) {
+    unsigned acts = 0;
+    int8_t sx = (int8_t)x, sy = (int8_t)y;
+    int kind = pr_input_frame(&pr_in, &pr_set, pr_menu_open, 1, &b1, &sx, &sy, b2, &acts), a;
+    if (kind == PR_FRAME_TOGGLE) {
+        if (pr_menu_open)
+            pr_menu_close();
+        else
+            pr_menu_show();
+    } else if (kind == PR_FRAME_MENU && pr_menu_open && pr_in.capturing < 0) {
+        pr_menu_input(pr_in.pressed, pr_in.held);
+    }
+    for (a = 0; a < PR_ACTIONS; a++)
+        if ((acts >> a) & 1)
+            prt_action(a);
+    return b1;
+}
+
+static void press(uint16_t b) {
+    game_frame(b, 0, 0, 0);
+    game_frame(0, 0, 0, 0);
+}
+
+/* The four C buttons, one after another as fingers press them, then let go. */
+static void chord(void) {
+    game_frame(PR_CUP, 0, 0, 0);
+    game_frame(PR_CUP | PR_CDOWN, 0, 0, 0);
+    game_frame(PR_CUP | PR_CDOWN | PR_CLEFT, 0, 0, 0);
+    game_frame(PR_C_ALL, 0, 0, 0);
+    game_frame(0, 0, 0, 0);
+}
+
+static void menu(void) {
+    int i, down;
+    chord();
+    check(pr_menu_open && strcmp(pr_menu_title(), "Glover Practice") == 0 && strcmp(pr_menu_row(), "Warp") == 0,
+          "the four C buttons open the menu on its first page");
+    check(game_frame(PR_R, 0, 0, 0) == 0, "the game gets no button while the menu is open");
+    game_frame(0, 0, 0, 0);
+    press(PR_DOWN);
+    check(strcmp(pr_menu_row(), "Savestate") == 0, "down selects the next row");
+    press(PR_A);
+    check(strcmp(pr_menu_title(), "Savestate") == 0 && pr_menu_depth() == 1, "A opens a page");
+    press(PR_DOWN);
+    press(PR_DOWN);
+    check(strcmp(pr_menu_row(), "Load state") == 0, "the page's rows are the practice ROM's");
+    chord();
+    check(!pr_menu_open, "the four C buttons close the menu");
+    chord();
+    check(pr_menu_open && strcmp(pr_menu_title(), "Savestate") == 0 && strcmp(pr_menu_row(), "Load state") == 0,
+          "the menu opens again where it was closed");
+    actions = 0;
+    press(PR_A);
+    check(actions == 1u << PR_ACT_LOAD_STATE && !pr_menu_open, "A on Load state runs its quick action and closes the menu");
+    /* Clear all slots needs A held. */
+    chord();
+    press(PR_UP);
+    press(PR_UP);
+    check(strcmp(pr_menu_row(), "Slot") == 0, "up selects the row before");
+    for (i = 0; i < 9; i++)
+        press(PR_DOWN);
+    check(strcmp(pr_menu_row(), "Clear all slots") == 0, "Clear all slots is the last row");
+    clears[1] = 0;
+    press(PR_A);
+    check(clears[1] == 0, "a short press of A on a hold row does nothing");
+    for (i = 0; i < 40; i++)
+        game_frame(PR_A, 0, 0, 0);
+    game_frame(0, 0, 0, 0);
+    check(clears[1] == 1, "A held on a hold row runs it once");
+    press(PR_B);
+    check(pr_menu_depth() == 0 && strcmp(pr_menu_row(), "Savestate") == 0, "B goes back to the page before");
+    /* The repeat: down held moves on by itself. */
+    for (down = 0; down < 30; down++)
+        game_frame(PR_DOWN, 0, 0, 0);
+    game_frame(0, 0, 0, 0);
+    check(strcmp(pr_menu_row(), "Savestate") != 0 && strcmp(pr_menu_row(), "HUD") != 0, "down held repeats");
+    while (pr_menu_depth() == 0 && strcmp(pr_menu_row(), "Ball controls") != 0)
+        press(PR_UP);
+    switchesSent = 0;
+    press(PR_RIGHT);
+    check(pr_set.ballNormal == 1 && switchesSent == 1, "Ball controls changes to Normal, and the game is told");
+    press(PR_LEFT);
+    chord();
+}
+
+static void bindings(void) {
+    static const struct {
+        int stick, x, y;
+        uint16_t dpad;
+        int action;
+    } cases[] = {
+        {1, 0, 80, PR_UP, PR_ACT_RESET},          {1, 0, 80, PR_RIGHT, PR_ACT_CHECKPOINT},
+        {1, 0, 80, PR_DOWN, PR_ACT_WARP},         {1, 0, 80, PR_LEFT, PR_ACT_HUD},
+        {2, 0, -80, PR_UP, PR_ACT_FRAME_ADVANCE}, {2, 0, -80, PR_RIGHT, PR_ACT_FRAME_STEP},
+        {2, 0, -80, PR_LEFT, PR_ACT_SLOW_MOTION}, {3, -80, 0, PR_UP, PR_ACT_SAVE_STATE},
+        {3, -80, 0, PR_DOWN, PR_ACT_LOAD_STATE},  {3, -80, 0, PR_LEFT, PR_ACT_RECORD},
+        {3, -80, 0, PR_RIGHT, PR_ACT_PLAY},
+    };
+    unsigned i;
+    int ok = 1, hidden = 1;
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        uint16_t b;
+        actions = 0;
+        game_frame(0, cases[i].x, cases[i].y, 0);
+        b = game_frame(cases[i].dpad, cases[i].x, cases[i].y, 0);
+        ok &= actions == 1u << cases[i].action;
+        hidden &= b == 0;
+        /* Held on, the press doesn't reach the game; let go, the game has the D-pad again. */
+        hidden &= game_frame(cases[i].dpad, cases[i].x, cases[i].y, 0) == 0;
+        game_frame(0, 0, 0, 0);
+        hidden &= game_frame(cases[i].dpad, 0, 0, 0) == cases[i].dpad;
+        game_frame(0, 0, 0, 0);
+    }
+    check(ok, "the stick and a D-pad press make each quick action of the practice ROM's defaults");
+    check(hidden, "the game sees no press of a quick action until it is let go");
+    actions = 0;
+    game_frame(PR_UP, 0, 0, 0);
+    game_frame(0, 0, 0, 0);
+    game_frame(PR_UP, 30, 30, 0);
+    game_frame(0, 0, 0, 0);
+    check(actions == 0, "the D-pad alone, or with the stick between directions, makes no action");
+    /* A new binding: Bindings, Reset level, then L and R on controller 2. */
+    chord();
+    while (strcmp(pr_menu_row(), "Bindings") != 0)
+        press(PR_DOWN);
+    press(PR_A);
+    check(strcmp(pr_menu_title(), "Bindings") == 0 && strcmp(pr_menu_row(), "Reset level") == 0,
+          "Bindings lists the quick actions");
+    press(PR_A);
+    for (i = 0; i < 4; i++)
+        game_frame(0, 0, 0, 0);
+    game_frame(0, 0, 0, PR_L);
+    game_frame(0, 0, 0, PR_L | PR_R);
+    game_frame(0, 0, 0, 0);
+    check(pr_set.bindButtons[PR_ACT_RESET] == (PR_L | PR_R) && pr_set.bindWhere[PR_ACT_RESET] == PR_BIND_PORT2,
+          "a new binding takes the buttons pressed together on controller 2");
+    chord();
+    actions = 0;
+    game_frame(0, 0, 0, PR_L | PR_R);
+    game_frame(0, 0, 0, 0);
+    check(actions == 1u << PR_ACT_RESET, "controller 2's binding runs its action");
+    actions = 0;
+    game_frame(PR_UP, 0, 80, 0);
+    game_frame(0, 0, 0, 0);
+    check(actions == 0, "the old binding of the action is gone");
+    pr_bindings_default(&pr_set);
+}
+
+static void settings(void) {
+    char text[4096];
+    pr_settings a, b;
+    int n;
+    pr_settings_default(&a);
+    a.menuOpacity = 2;
+    a.menuAcross = 3;
+    a.hud[PR_HUD_LAG].on = 1;
+    a.hud[PR_HUD_LAG].x = 140;
+    a.bindButtons[PR_ACT_PLAY] = PR_L | PR_Z;
+    a.bindWhere[PR_ACT_PLAY] = PR_BIND_PORT2;
+    n = pr_settings_write(&a, text, sizeof text);
+    pr_settings_default(&b);
+    check(n > 0 && pr_settings_parse(&b, text, (size_t)n) > 0 && pr_settings_equal(&a, &b),
+          "the settings file reads back as it was written");
+    pr_settings_default(&b);
+    check(pr_settings_parse(&b, "menu_opacity 3\n", 15) == -1 && b.menuOpacity == 5,
+          "a file without the first line is not a settings file");
+    {
+        static const char bad[] = "g64coopdx practice settings 1\nmenu_opacity 9\nhud nothing 1 2 3\nbind 99 1 0\n"
+                                  "menu_across 1\nhud timer 1 200 300\n\x01\x02\n";
+        pr_settings_default(&b);
+        pr_settings_parse(&b, bad, sizeof bad - 1);
+        check(b.menuOpacity == 5 && b.menuAcross == 1 && b.hud[PR_HUD_TIMER].x == 55,
+              "values out of range are left out, and good lines are kept");
+    }
+    {
+        pr_look l1 = {1, 2, 2}, l6 = {6, 2, 2};
+        check((pr_menu_panel_color(&l1, 0) & 0xFF) < (pr_menu_panel_color(&l6, 0) & 0xFF),
+              "the menu's opacity changes the panel's alpha");
+    }
+}
+
+static void draw(void) {
+    static pr_draw d;
+    pr_look l = {5, 2, 2};
+    int i, text = 0, inside = 1;
+    chord();
+    pr_draw_clear(&d);
+    pr_menu_draw(&d, &l);
+    for (i = 0; i < d.count; i++) {
+        text += d.item[i].text && strcmp(d.item[i].s, pr_menu_title()) == 0;
+        inside &= d.item[i].x0 >= 0 && d.item[i].y0 >= 0 && d.item[i].x0 < 320 && d.item[i].y0 < 240;
+    }
+    if (!(d.count > 10 && text == 1 && inside))
+        printf("     %d items, title %d, inside %d, open %d, %s\n", d.count, text, inside, pr_menu_open, pr_menu_title());
+    check(d.count > 10 && text == 1 && inside, "the menu draws its title and rows on the 320 by 240 screen");
+    chord();
+}
+
+int main(void) {
+    pr_menus_init();
+    pr_settings_default(&pr_set);
+    menu();
+    bindings();
+    settings();
+    draw();
+    printf("%s the practice menu\n", failed ? "FAIL" : "ok  ");
+    return failed;
+}

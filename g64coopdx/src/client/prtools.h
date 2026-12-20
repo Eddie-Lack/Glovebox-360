@@ -31,7 +31,6 @@ typedef struct {
     uint32_t cheatToggles; /* the cheats chosen in this visit of the menu, one bit each */
     uint8_t pickup;        /* Power-ups' choice */
     uint8_t lives, health; /* Game's rows, read from the game while the menu doesn't change them */
-    uint8_t moonJump, noclip, noclipSpeed, cameraSpeed;
     uint8_t musicMuted, sfxMuted;
     uint8_t trainers; /* bit 0 L mash timing, bit 1 MBZ-L timing */
 } pr_run;
@@ -66,7 +65,7 @@ void prt_set_health(int health);
 void prt_rng(int action);                      /* weemitt's g64practice.h, G64_RNG_DO_ */
 int prt_rng_mode(void);
 unsigned prt_rng_seed(void);
-void prt_switches(void);                       /* moon jump, noclip, camera speed or ball controls changed */
+void prt_switches(void);                       /* the ball controls changed */
 void prt_mute(int which);                      /* 0 music, 1 sound effects */
 void prt_ghost_toggle(void);
 int prt_ghost_on(void);

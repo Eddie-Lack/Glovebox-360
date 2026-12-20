@@ -2612,7 +2612,7 @@ static void draw_ap_status() {
 /* The Esc menu's Practice (the Game menu of Singleplayer's one-player sessions): the pause menu's tools for the
    mouse. Step keeps the menu open: each click runs one frame. */
 static void practice_menu() {
-    static const char *const slots[] = {"1", "2", "3", "4"};
+    static const char *const slots[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
     static const char *const slows[] = {"Off", "1/2", "1/3", "1/4"};
     if (ImGui::MenuItem("Save state")) {
         netplay_practice_save();
@@ -2874,6 +2874,70 @@ static void draw_practice_ghost() {
 /* Practice's HUD (docs/console-faithful.md, milestone 8): the in-game timer, the level's frames, the glove's place
    and speed, the controller the game got, and frame advance, slow motion and the slot. Top left, over the picture.
    Labels only. */
+/* g64coopdx: the practice menu, its HUD and its message (milestone 11, src/client/prtools.h). netplay.c gives a
+   list of rectangles and lines of text on a 320 by 240 screen; it is drawn here in a 4:3 box in the middle of the
+   game's picture, with the practice ROM's 5 by 7 font as runs of pixels. Nothing here changes the game. */
+static void draw_practice_menu() {
+    static pr_draw d;
+    GfxSceneView view;
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    float fx = 0.0f, fy = 0.0f, fw = size.x, fh = size.y;
+    if (!netplay_practice_draw(&d) || d.count == 0) {
+        return;
+    }
+    if (gfx_scene_view(&view) && view.frameW > 0 && view.frameH > 0) {
+        fx = view.frameX * size.x;
+        fy = view.frameY * size.y;
+        fw = view.frameW * size.x;
+        fh = view.frameH * size.y;
+    }
+    /* The box of the N64's screen: 4:3, as large as fits. */
+    float bw = fw, bh = fw * 3.0f / 4.0f;
+    if (bh > fh) {
+        bh = fh;
+        bw = fh * 4.0f / 3.0f;
+    }
+    float ox = fx + (fw - bw) * 0.5f, oy = fy + (fh - bh) * 0.5f, s = bw / 320.0f;
+    ImDrawList *list = ImGui::GetForegroundDrawList();
+    for (int i = 0; i < d.count; i++) {
+        const pr_draw_item *it = &d.item[i];
+        unsigned c = it->rgba;
+        ImU32 col = IM_COL32(c >> 24, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+        if (!it->text) {
+            list->AddRectFilled(ImVec2(ox + it->x0 * s, oy + it->y0 * s), ImVec2(ox + it->x1 * s, oy + it->y1 * s),
+                                col);
+            continue;
+        }
+        for (int pass = it->shadow ? 0 : 1; pass < 2; pass++) {
+            ImU32 pc = pass == 0 ? IM_COL32(0, 0, 0, c & 0xFF) : col;
+            int x = it->x0 + (pass == 0 ? 1 : 0), y = it->y0 + (pass == 0 ? 1 : 0);
+            for (const char *p = it->s; *p; p++, x += PR_TEXT_ADVANCE) {
+                int ch = (unsigned char)*p;
+                if (ch < PR_FONT_FIRST || ch >= PR_FONT_FIRST + PR_FONT_COUNT) {
+                    ch = '?';
+                }
+                const uint8_t *g = pr_font[ch - PR_FONT_FIRST];
+                for (int row = 0; row < PR_FONT_HEIGHT; row++) {
+                    /* Bit 4 is the left pixel: each run of set bits is one rectangle. */
+                    for (int bit = 4; bit >= 0;) {
+                        if (!((g[row] >> bit) & 1)) {
+                            bit--;
+                            continue;
+                        }
+                        int start = 4 - bit;
+                        while (bit >= 0 && ((g[row] >> bit) & 1)) {
+                            bit--;
+                        }
+                        int end = 4 - bit;
+                        list->AddRectFilled(ImVec2(ox + (x + start) * s, oy + (y + row) * s),
+                                            ImVec2(ox + (x + end) * s, oy + (y + row + 1) * s), pc);
+                    }
+                }
+            }
+        }
+    }
+}
+
 static void draw_practice_hud() {
     netplay_practice_info info;
     ImDrawList *list = ImGui::GetBackgroundDrawList();
@@ -4888,6 +4952,13 @@ void menu_draw(SDL_Window *window) {
     }
     if (practiceTrainers) {
         draw_practice_trainers();
+    }
+    if (menu_online() && netplay_practice()) {
+        draw_practice_menu();
+        if (netplay_practice_take_save_file()) {
+            win.saveFile = true;
+            set_open(true);
+        }
     }
     if (flash > 0) {
         /* Non-stop's flash over a move between instances, over the whole picture. */

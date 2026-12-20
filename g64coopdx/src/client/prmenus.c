@@ -22,15 +22,10 @@ int pr_message_frames;
 #define SUBMENU(label, menu) ITEM(label, PR_ITEM_SUBMENU, 0, 0, 0, NULL, .submenu = &menu)
 #define ACTION(label, fn, a) ITEM(label, PR_ITEM_ACTION, 0, 0, a, fn)
 #define QUICK(label, a) ITEM(label, PR_ITEM_QUICK, 0, 0, a, request)
-#define QUICK_HINT(label, a, h) ITEM(label, PR_ITEM_QUICK, 0, 0, a, request, .hint = h)
 #define STATE(label, fn, inf, a) ITEM(label, PR_ITEM_ACTION, 0, 0, a, fn, .info = inf)
 #define INFO(label, fn) ITEM(label, PR_ITEM_INFO, 0, 0, 0, NULL, .info = fn)
 #define BIND(label, a) ITEM(label, PR_ITEM_BIND, 0, 0, a, NULL)
 #define VIEW(label, v) ITEM(label, PR_ITEM_VIEW, 0, 0, 0, NULL, .view = &v)
-#define WARN(label, ptr, fn, h) ITEM(label, PR_ITEM_TOGGLE, 0, 1, 0, fn, .value = ptr, .hint = h)
-#define WARN_CHOICE(label, ptr, nm, n, fn, h) \
-    ITEM(label, PR_ITEM_CHOICE, 0, (n) - 1, 0, fn, .value = ptr, .names = nm, .hint = h)
-#define WARN_VIEW(label, v, h) ITEM(label, PR_ITEM_VIEW, 0, 0, 0, NULL, .view = &v, .hint = h)
 #define WARN_ACTION(label, fn, a, h) ITEM(label, PR_ITEM_ACTION, 0, 0, a, fn, .hint = h)
 #define HOLD_ACTION(label, fn, a, h) ITEM(label, PR_ITEM_ACTION, PR_HOLD, 0, a, fn, .hint = h)
 #define MENU(name, title, items) const pr_menu name = {title, items, COUNT(items), 0, 0}
@@ -166,8 +161,8 @@ static const pr_item stateItems[] = {
     CHOICE("Slot", &pr_state.slot, slotNames, PR_SLOTS),
     QUICK("Save state", PR_ACT_SAVE_STATE),
     QUICK("Load state", PR_ACT_LOAD_STATE),
-    QUICK_HINT("Record input", PR_ACT_RECORD, "Saves a state first"),
-    QUICK_HINT("Play recording", PR_ACT_PLAY, "Loads the state"),
+    QUICK("Record input", PR_ACT_RECORD),
+    QUICK("Play recording", PR_ACT_PLAY),
     INFO("Recording", recording_text),
     INFO("This slot", slot_text),
     INFO("Pool", pool_text),
@@ -261,18 +256,6 @@ static void switches(int arg) {
     prt_switches();
 }
 
-static const char *const noclipSpeedNames[] = {"2", "4", "8", "16", "32", "64"};
-static const char *const cameraSpeedNames[] = {"normal", "fast", "faster"};
-
-static const pr_item moveItems[] = {
-    WARN("Moon jump", &pr_state.moonJump, switches, "Modified game! Hold L (port 2, or stick up + L)"),
-    WARN("Noclip", &pr_state.noclip, switches, "Modified game! Stick, D-pad up/down, R fast"),
-    ITEM("Noclip speed", PR_ITEM_CHOICE, 0, 5, 0, switches, .value = &pr_state.noclipSpeed, .names = noclipSpeedNames),
-    WARN_CHOICE("Camera speed", &pr_state.cameraSpeed, cameraSpeedNames, 3, switches,
-                "Modified game! The camera turns the stick"),
-};
-static MENU(moveMenu, "Movement and camera", moveItems);
-
 static void lives_changed(int arg) {
     (void)arg;
     prt_set_lives(pr_state.lives);
@@ -311,7 +294,6 @@ static const pr_item gameItems[] = {
     SUBMENU("Random numbers", rngMenu),
     STATE("Mute music", mute, mute_text, 0),
     STATE("Mute sound effects", mute, mute_text, 1),
-    SUBMENU("Movement and camera", moveMenu),
     STATE("Ghost", ghost_toggle, ghost_text, 0),
     SUBMENU("Trainers", trainerMenu),
 };
@@ -433,7 +415,6 @@ void pr_menus_init(void) {
         levelNames[i] = g64_level_name(i);
     memset(&pr_state, 0, sizeof pr_state);
     pr_state.warpLevel = 10; /* Atlantis 1 */
-    pr_state.noclipSpeed = 2;
     pr_state.health = 3;
     pr_input_init(&pr_in);
     pr_message("");

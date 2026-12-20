@@ -51,6 +51,9 @@ static uint32_t now_ms(void) {
 #include "pausedeluxe.h"
 #include "practice.h"
 #include "practicefile.h"
+#include "prmenu.h"
+#include "prbind.h"
+#include "prtools.h"
 #include "../../weemitt/src/game/g64practice.h"
 #include "../../weemitt/src/port/u8file.h"
 #include "../../weemitt/src/port/soundtable.h"
@@ -2189,6 +2192,8 @@ static int soundInstance = -1, soundMoved;
 static int soundVolumes[3] = {-1, -1, -1};
 /* 1 while the sound is quieter for a stopped game (duck_sound). */
 static int soundDucked;
+static int prSoundKey = -1; /* the practice menu's mutes as last applied */
+static int pr_sound_mutes(void);
 
 /* The basketball mode's arena sound (soundout_crowd, crowdsound.h): what the last read of the match showed. */
 static g64_crowd_read crowdRead;
@@ -2252,6 +2257,7 @@ void netplay_set_volumes(int master, int music, int effects) {
     soundVolumes[1] = music;
     soundVolumes[2] = effects;
     soundDucked = 0;
+    prSoundKey = -1;
     soundout_volumes(master, music, effects);
 }
 
@@ -2653,7 +2659,16 @@ static void restore_view(void) {
 /* ---- Practice (docs/console-faithful.md, milestone 8): the tools of Singleplayer's one-player sessions. Plain
    solo (CONTINUE, NEW GAME) doesn't run through here: no tool reaches it. */
 static g64_practice_gate practiceGate;
-static g64_practice_quick practiceQuick;
+/* The practice menu (milestone 11), after the pause menu's code. */
+static G64Inspect prInspect;
+static int prInspectHave, prHold;
+static void pr_session_start(void);
+static void pr_menu_values(void);
+static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int *ownPress);
+static void pr_record_step(rb_input *in, int ownPress);
+static void pr_record_check(void);
+static void pr_level_frame(void);
+static void pr_test_log(void);
 static int practiceHeld, practiceMenuStop, practiceSlot, practiceHud;
 static netplay_practice_info practiceInfo;
 static int practiceTold = -1;
@@ -2926,6 +2941,12 @@ static void practice_view(void) {
         G64PracticeInspect(&inspectNow);
         inspectHave = 1;
     }
+    if (pr_menu_open || pr_set.hud[PR_HUD_BALL].on || pr_set.hud[PR_HUD_ACTION].on) {
+        G64PracticeInspect(&prInspect);
+        prInspectHave = 1;
+    } else {
+        prInspectHave = 0;
+    }
     G64PracticeTrainers(&trainerNow);
     trainerHave = 1;
     /* A new instance starts its counts again. */
@@ -3023,7 +3044,7 @@ static void practice_log(const char *what) {
 /* A new session: the gate runs every frame, the slots are empty, slot 1 is chosen and the HUD is off. */
 static void practice_start(void) {
     g64_practice_gate_init(&practiceGate);
-    memset(&practiceQuick, 0, sizeof practiceQuick);
+    pr_session_start();
     practiceHeld = practiceMenuStop = practiceHud = 0;
     practiceSlot = 0;
     rb_engine_slots_clear();
@@ -3057,6 +3078,7 @@ int netplay_practice_slot(void) { return practiceSlot; }
 void netplay_practice_set_slot(int slot) {
     char what[32];
     practiceSlot = (slot % NETPLAY_PRACTICE_SLOTS + NETPLAY_PRACTICE_SLOTS) % NETPLAY_PRACTICE_SLOTS;
+    pr_state.slot = (uint8_t)practiceSlot;
     snprintf(what, sizeof what, "slot %d", practiceSlot + 1);
     practice_log(what);
 }
@@ -3918,11 +3940,14 @@ static void practice_list_log(void) {
                     practice_gray(practiceSelection) ? " (gray)" : "");
 }
 static void practice_open(void) {
-    practiceOpen = 1;
-    practiceSelection = PR_SAVE;
+    /* Milestone 11: the pause menu's Practice opens the practice ROM's menu (the four C buttons') in place of its
+       own list. */
+    if (pauseOpen)
+        netplay_pause_toggle();
+    pr_menu_values();
+    pr_menu_show();
     if (getenv("G64_TEST_MENU_LOG"))
-        plog_printf("menu test: the pause menu shows Practice");
-    practice_list_log();
+        plog_printf("menu test: the pause menu opens the practice menu");
 }
 /* Up and down choose (past the gray rows), left and right change a value, A picks, B goes back, Start closes. */
 static void practice_menu(uint16_t pressed, int up, int down, int left, int right) {
@@ -3998,29 +4023,806 @@ static void practice_menu(uint16_t pressed, int up, int down, int left, int righ
     }
 }
 
-/* Practice's quick actions (practice.h), from the controller while the pause menu is closed. */
-static void practice_quick(uint16_t *buttons, int8_t *stickX, int8_t *stickY) {
-    switch (g64_practice_quick_input(&practiceQuick, buttons, stickX, stickY)) {
-    case G64_QUICK_RESET: netplay_practice_reset(); break;
-    case G64_QUICK_CHECKPOINT: netplay_checkpoint_go(cpCurrent); break;
-    case G64_QUICK_WARP:
-        if (level_select_allowed()) {
-            netplay_pause_toggle();
-            pauseSelection = main_index(PAUSE_LEVELS);
-            levels_open();
+/* ---- The practice menu (docs/console-faithful.md, milestone 11): the practice ROM's menu, its quick actions and
+   bindings, its HUD and its recordings, in practice's sessions. The menu and the HUD are this machine's own drawing.
+   What changes the game goes to the host as a cheat request (cheats.h), and comes back as a session event at a
+   confirmed frame. A recording plays back through the player's own input, which the session confirms. */
+
+/* The recording's own slot, after the player's ten. */
+#define PR_RECORD_SLOT PR_SLOTS
+/* 30 minutes of game frames at 30 a second. */
+#define PR_RECORD_MAX (30 * 60 * 30)
+/* A save or load at a frame goes this many frames after the frame the player's game runs now. */
+#define PR_AT_MARGIN 6
+
+typedef struct {
+    uint16_t b;
+    int8_t x, y;
+} pr_rec_input;
+static pr_rec_input *prRec;
+static int prRecCount, prRecFrame, prRecording, prPlaying;
+static uint32_t prRecStart;      /* the frame of the recording's save, or of its playback's load */
+static int prRecCheck;           /* 1: the save at prRecStart is not yet seen; 2: the load */
+static unsigned prRecCounter;    /* the saves or loads before it */
+static int prRecInstance = -1;
+static int prInstance = -1;      /* the instance this machine plays in, as last seen */
+static int prInstanceFrames;     /* window frames in it */
+static int prWarpGive;           /* 1: Warp's lives, garibs and power-up go to the next level */
+static int prLoadLevel = -1;     /* a load that waits for its slot's level, or -1 */
+static int prLoadSlot;
+static int prSettingsStatus;     /* 0 none, 1 saved, 2 loaded, 3 defaults, 4 failed */
+static int prLivesWant = -1, prHealthWant = -1;
+static int prWantSaveFile;
+static uint16_t prPad2;
+
+static void pr_settings_file(char *out, size_t size) { practice_file(out, size, "practice-settings.txt"); }
+
+static int pr_settings_load(void) {
+    char path[1100];
+    size_t len = 0;
+    unsigned char *d;
+    pr_settings s;
+    pr_settings_default(&s);
+    pr_settings_file(path, sizeof path);
+    d = read_whole(path, 1 << 16, &len);
+    if (!d)
+        return -1;
+    if (pr_settings_parse(&s, (const char *)d, len) < 0) {
+        free(d);
+        return -1;
+    }
+    free(d);
+    pr_set = s;
+    return 0;
+}
+
+static int pr_settings_save(void) {
+    char text[4096], path[1100];
+    int n = pr_settings_write(&pr_set, text, sizeof text);
+    if (n < 0)
+        return -1;
+    pr_settings_file(path, sizeof path);
+    write_whole(path, text, (size_t)n);
+    return 0;
+}
+
+static void pr_ball_send(void) {
+    if (netplay_practice() && pr_set.ballNormal != netplay_normal_ball())
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_BALL, pr_set.ballNormal);
+}
+
+static void pr_session_start(void) {
+    if (!prRec)
+        prRec = malloc(sizeof *prRec * PR_RECORD_MAX);
+    pr_menus_init();
+    pr_settings_default(&pr_set);
+    prSettingsStatus = pr_settings_load() == 0 ? 2 : 0;
+    prRecCount = prRecFrame = prRecording = prPlaying = prRecCheck = 0;
+    prRecInstance = prInstance = -1;
+    prInstanceFrames = prWarpGive = 0;
+    prLoadLevel = -1;
+    prLivesWant = prHealthWant = -1;
+    prSoundKey = -1;
+    prWantSaveFile = 0;
+    prPad2 = 0;
+    prInspectHave = 0;
+}
+
+void netplay_practice_pad2(unsigned short buttons) { prPad2 = buttons; }
+int netplay_practice_take_save_file(void) {
+    int r = prWantSaveFile;
+    prWantSaveFile = 0;
+    return r;
+}
+int netplay_practice_menu_open(void) { return netplay_practice() && pr_menu_open; }
+
+static void pr_record_stop(const char *why) {
+    if (prRecording) {
+        /* TrimChord: the stick of the binding that stopped it is no part of the run. */
+        int stick = pr_bind_stick(&pr_set, PR_ACT_RECORD), n;
+        for (n = 0; n < 12 && prRecCount > 0 && stick != PR_STICK_NONE; n++) {
+            const pr_rec_input *r = &prRec[prRecCount - 1];
+            if (r->b != 0 || pr_stick_dir(r->x, r->y) != stick)
+                break;
+            prRecCount--;
         }
-        break;
-    case G64_QUICK_HUD: netplay_practice_set_hud(!practiceHud); break;
-    case G64_QUICK_ADVANCE: netplay_practice_set_paused(!practiceGate.paused); break;
-    case G64_QUICK_STEP: netplay_practice_step(); break;
-    case G64_QUICK_SLOW: netplay_practice_set_slow(practiceGate.slow >= G64_PRACTICE_SLOW_MAX ? 1 : practiceGate.slow + 1); break;
-    case G64_QUICK_SAVE: netplay_practice_save(); break;
-    case G64_QUICK_LOAD: netplay_practice_load(); break;
-    case G64_QUICK_NEXT_SLOT: netplay_practice_set_slot(practiceSlot + 1); break;
-    case G64_QUICK_PREV_SLOT: netplay_practice_set_slot(practiceSlot - 1); break;
-    default: break;
+    }
+    prRecording = 0;
+    if (why)
+        pr_message(why);
+}
+
+static uint32_t pr_at_frame(void) {
+    uint32_t frame = g64_iclient_frame(iclient), confirmed = g64_iclient_confirmed(iclient);
+    uint32_t lead = frame > confirmed ? frame - confirmed : 0;
+    return frame + (lead + 3 > PR_AT_MARGIN ? lead + 3 : PR_AT_MARGIN);
+}
+
+static int pr_at_send(int op, int slot, uint32_t frame) {
+    uint32_t f = frame & G64_PRACTICE_FRAME_MASK;
+    return g64_iclient_cheat(iclient, op, me, slot | (int)(f >> 8) << 4, (int)(f & 0xFF));
+}
+
+static void pr_record_toggle(void) {
+    if (prRecording) {
+        pr_record_stop("recording stopped");
+        return;
+    }
+    if (practiceGate.paused || practiceGate.slow > 1 || !prRec) {
+        pr_message("recording stopped");
+        return;
+    }
+    if (!prt_in_level() || g64_iclient_moving(iclient))
+        return;
+    prPlaying = 0;
+    prRecStart = pr_at_frame();
+    prRecCounter = rb_engine_slot_saves();
+    if (pr_at_send(G64_CHEAT_SAVE_AT, PR_RECORD_SLOT, prRecStart) != 0)
+        return;
+    prRecCheck = 1;
+    prRecCount = 0;
+    prRecording = 1;
+    prRecInstance = g64_iclient_instance(iclient);
+    practice_log("record");
+    pr_message("recording");
+}
+
+static void pr_play(void) {
+    prRecording = 0;
+    if (prRecCount == 0) {
+        pr_message("nothing recorded");
+        return;
+    }
+    if (practiceGate.paused || practiceGate.slow > 1 || g64_iclient_moving(iclient) ||
+        rb_engine_slot_level(PR_RECORD_SLOT) != g64_iclient_level(iclient)) {
+        pr_message("playback stopped");
+        return;
+    }
+    prRecStart = pr_at_frame();
+    prRecCounter = rb_engine_slot_loads();
+    if (pr_at_send(G64_CHEAT_LOAD_AT, PR_RECORD_SLOT, prRecStart) != 0)
+        return;
+    prRecCheck = 2;
+    prRecFrame = 0;
+    prPlaying = 1;
+    prRecInstance = g64_iclient_instance(iclient);
+    practice_mark("load");
+    practice_log("play");
+    pr_message("playing");
+}
+
+/* One step of the player's input into the recording, or out of it. frame is the frame the step runs. */
+static void pr_record_step(rb_input *in, int ownPress) {
+    uint32_t frame = g64_iclient_frame(iclient);
+    if ((prRecording || prPlaying) && g64_iclient_instance(iclient) != prRecInstance) {
+        prRecording = prPlaying = prRecCheck = 0;
+        return;
+    }
+    if (prPlaying && frame >= prRecStart) {
+        if (pr_menu_open || practiceGate.paused || practiceGate.slow > 1 || ownPress) {
+            /* A press of the player's own takes the controls back. */
+            prPlaying = 0;
+            pr_message("playback stopped");
+            return;
+        }
+        prRecFrame = (int)(frame - prRecStart);
+        if (prRecFrame >= prRecCount) {
+            prPlaying = 0;
+            pr_message("playback done");
+            return;
+        }
+        in->buttons = prRec[prRecFrame].b;
+        in->x = prRec[prRecFrame].x;
+        in->y = prRec[prRecFrame].y;
+        prRecFrame++;
+    } else if (prRecording && frame >= prRecStart) {
+        if (practiceGate.paused || practiceGate.slow > 1) {
+            pr_record_stop("recording stopped");
+            return;
+        }
+        if (prRecCount >= PR_RECORD_MAX) {
+            pr_record_stop("recording stopped: 30 minutes is the limit");
+            return;
+        }
+        if (frame - prRecStart == (uint32_t)prRecCount) {
+            prRec[prRecCount].b = in->buttons;
+            prRec[prRecCount].x = in->x;
+            prRec[prRecCount].y = in->y;
+            prRecCount++;
+        }
     }
 }
+
+/* The save or load of a recording is seen once its frame is confirmed: the host put it on that frame, or dropped it. */
+static void pr_record_check(void) {
+    if (!prRecCheck || g64_iclient_confirmed(iclient) <= prRecStart)
+        return;
+    if (prRecCheck == 1 && rb_engine_slot_saves() == prRecCounter) {
+        prRecording = 0;
+        prRecCount = 0;
+        pr_message("nothing recorded");
+    } else if (prRecCheck == 2 && rb_engine_slot_loads() == prRecCounter) {
+        prPlaying = 0;
+        pr_message("playback stopped");
+    }
+    prRecCheck = 0;
+}
+
+static void pr_save(void) {
+    char what[32];
+    if (!netplay_practice() || g64_iclient_moving(iclient))
+        return;
+    netplay_practice_set_slot(pr_state.slot);
+    netplay_practice_save();
+    snprintf(what, sizeof what, "saved state %d", pr_state.slot + 1);
+    pr_message(what);
+}
+
+static void pr_load(void) {
+    char what[32];
+    int level = rb_engine_slot_level(pr_state.slot);
+    if (!netplay_practice() || g64_iclient_moving(iclient))
+        return;
+    if (level < 0) {
+        pr_message("slot is empty");
+        return;
+    }
+    netplay_practice_set_slot(pr_state.slot);
+    if (level != g64_iclient_level(iclient)) {
+        /* The slot's level first: the load waits for it. */
+        prLoadLevel = level;
+        prLoadSlot = pr_state.slot;
+        g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, level, 0);
+    } else {
+        netplay_practice_load();
+    }
+    snprintf(what, sizeof what, "loaded state %d", pr_state.slot + 1);
+    pr_message(what);
+}
+
+static void pr_slow_set(void) {
+    netplay_practice_set_slow(pr_state.slowMotion + 1);
+    if (prRecording)
+        pr_record_stop("recording stopped");
+}
+
+void prt_slow(void) { pr_slow_set(); }
+
+void prt_action(int action) {
+    if (!netplay_practice())
+        return;
+    switch (action) {
+    case PR_ACT_RESET:
+        netplay_practice_reset();
+        break;
+    case PR_ACT_WARP:
+        if (pr_state.warpLevel < PR_WARP_LEVELS) {
+            g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, pr_state.warpLevel, 0);
+            prWarpGive = pr_state.warpLives || pr_state.warpGaribs || pr_state.warpPower;
+            practice_log("warp");
+        }
+        break;
+    case PR_ACT_FRAME_ADVANCE:
+        netplay_practice_set_paused(!practiceGate.paused);
+        if (practiceGate.paused && prRecording)
+            pr_record_stop("recording stopped");
+        break;
+    case PR_ACT_FRAME_STEP:
+        netplay_practice_step();
+        break;
+    case PR_ACT_SLOW_MOTION:
+        pr_state.slowMotion = (uint8_t)(practiceGate.slow % 4);
+        pr_slow_set();
+        break;
+    case PR_ACT_HUD:
+        pr_state.hudHidden ^= 1;
+        practice_log(pr_state.hudHidden ? "HUD hidden" : "HUD shown");
+        break;
+    case PR_ACT_CHECKPOINT:
+        netplay_checkpoint_go(cpCurrent);
+        break;
+    case PR_ACT_GOTO_CHECKPOINT:
+        /* 0 is the level's start; n is the n-th checkpoint reached. */
+        if (pr_state.checkpoint == 0)
+            netplay_practice_reset();
+        else if (pr_state.checkpoint <= cpCount)
+            netplay_checkpoint_go(pr_state.checkpoint - 1);
+        break;
+    case PR_ACT_SAVE_STATE:
+        pr_save();
+        break;
+    case PR_ACT_LOAD_STATE:
+        pr_load();
+        break;
+    case PR_ACT_RECORD:
+        pr_record_toggle();
+        break;
+    case PR_ACT_PLAY:
+        pr_play();
+        break;
+    default:
+        break;
+    }
+}
+
+int prt_in_level(void) { return netplay_practice() && !g64_iclient_moving(iclient) && G64PlayerInLevel(me); }
+int prt_paused(void) { return practiceGate.paused; }
+int prt_checkpoints(void) { return prt_in_level() ? cpCount + 1 : 0; }
+
+void prt_slot_text(char *buf, int size, int slot) {
+    int level = rb_engine_slot_level(slot);
+    if (level < 0)
+        snprintf(buf, (size_t)size, "empty");
+    else
+        snprintf(buf, (size_t)size, "%s", g64_level_name(level));
+}
+
+void prt_pool_text(char *buf, int size) {
+    int i, n = 0;
+    for (i = 0; i < PR_SLOTS; i++)
+        n += rb_engine_slot_level(i) >= 0;
+    snprintf(buf, (size_t)size, "%d of %d used", n, PR_SLOTS);
+}
+
+void prt_recording_text(char *buf, int size) {
+    if (prRecording)
+        snprintf(buf, (size_t)size, "recording %d", prRecCount);
+    else if (prPlaying)
+        snprintf(buf, (size_t)size, "playing %d/%d", prRecFrame, prRecCount);
+    else
+        snprintf(buf, (size_t)size, "%d frames", prRecCount);
+}
+
+void prt_clear_slot(int all) {
+    int i;
+    if (all) {
+        for (i = 0; i < PR_SLOTS; i++)
+            rb_engine_slot_clear(i);
+        pr_message("all slots cleared");
+    } else {
+        rb_engine_slot_clear(pr_state.slot);
+        pr_message("slot cleared");
+    }
+}
+
+int prt_cheat_on(int cheat) { return cheat >= 0 && cheat < 32 && ((cheatView.on | cheatView.held) >> cheat) & 1; }
+
+void prt_cheats_apply(void) {
+    int i;
+    for (i = 0; i < NETPLAY_CHEATS; i++)
+        if ((pr_state.cheatToggles >> i) & 1) {
+            /* Camera rotate and ALL CHEATS OFF! act each time they are sent. */
+            int on = i == 11 || i == 12 || i == 22 ? 1 : !prt_cheat_on(i);
+            g64_iclient_cheat(iclient, G64_CHEAT_SET, me, i, on);
+        }
+    if (pr_state.cheatToggles)
+        practice_mark("cheat");
+    pr_state.cheatToggles = 0;
+}
+
+void prt_give_pickup(int choice) {
+    if (netplay_practice() && prt_in_level() && g64_practice_value_ok(G64_PRACTICE_PICKUP, choice)) {
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_PICKUP, choice);
+        practice_mark("cheat");
+    }
+}
+void prt_set_lives(int lives) { prLivesWant = lives; }
+void prt_set_health(int health) { prHealthWant = health; }
+void prt_rng(int action) { netplay_practice_rng(action); }
+int prt_rng_mode(void) { return practiceInfo.rngMode; }
+unsigned prt_rng_seed(void) { return practiceInfo.rngSeed; }
+void prt_switches(void) {
+    if (!netplay_practice())
+        return;
+    g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_BALL, pr_set.ballNormal);
+}
+void prt_mute(int which) {
+    if (which == 0)
+        pr_state.musicMuted ^= 1;
+    else
+        pr_state.sfxMuted ^= 1;
+}
+void prt_ghost_toggle(void) { netplay_practice_set_ghost(!ghostOn); }
+int prt_ghost_on(void) { return ghostOn; }
+void prt_trainers_changed(void) { netplay_practice_set_trainers(pr_state.trainers != 0); }
+
+void prt_settings_action(int arg) {
+    switch (arg) {
+    case 0:
+        prSettingsStatus = pr_settings_save() == 0 ? 1 : 4;
+        pr_message(prSettingsStatus == 1 ? "settings saved" : "settings not saved");
+        break;
+    case 1:
+        prSettingsStatus = pr_settings_load() == 0 ? 2 : 4;
+        pr_message(prSettingsStatus == 2 ? "settings loaded" : "no settings saved");
+        pr_ball_send();
+        break;
+    default:
+        pr_settings_default(&pr_set);
+        prSettingsStatus = 3;
+        pr_message("default settings");
+        pr_ball_send();
+        break;
+    }
+}
+
+void prt_settings_status(char *buf, int size) {
+    static const char *const text[] = {"not saved", "saved", "loaded", "defaults", "failed"};
+    snprintf(buf, (size_t)size, "%s", text[prSettingsStatus >= 0 && prSettingsStatus < 5 ? prSettingsStatus : 0]);
+}
+
+void prt_clear_bests(void) {
+    memset(&bests, 0, sizeof bests);
+    bests_save();
+    pr_message("best times cleared");
+}
+
+void prt_save_file(void) {
+    prWantSaveFile = 1;
+    pr_menu_close();
+}
+
+void prt_version(char *buf, int size) { snprintf(buf, (size_t)size, "%s", G64_BUILD_ID); }
+
+/* The glove's actions, by the game's number (the practice ROM's hud.c). */
+static const char *const prActionNames[] = {
+    "idle", "walk", "jump", "joined", "throw", "prewhack", "whack", "skidding", "duck", "release", "getup",
+    "throwaim", "throw2cup", "falling", "bounce", "bounce2cup", "airwhack", "throw2land", "slam", "slam2st",
+    "ballwalk", "crawl", "cartwheel", "climbup", "climbdown", "cling", "clingup", "dropdown", "hurt", "push",
+    "lob", "catch", "castspell", "rotor", "snatch", "sliding", "hopping", "frog idle", "frog jump",
+    "frog walk", "swish", "nothing", "locate", "spin", "frog tongue",
+};
+static const char *const prBallNames[] = {"rubber", "bowling", "power", "bearing", "beach", "snow", "crystal"};
+
+static const char *pr_action_name(int mode, char *number, int size) {
+    if (mode >= 0 && mode < (int)(sizeof prActionNames / sizeof prActionNames[0]))
+        return prActionNames[mode];
+    snprintf(number, (size_t)size, "%d", mode);
+    return number;
+}
+
+int prt_inspect_line(int page, int line, char *buf, int size) {
+    const G64Inspect *v = &prInspect;
+    char number[12];
+    if (!prInspectHave)
+        return line == 0 ? (snprintf(buf, (size_t)size, "not in a level"), 1) : 0;
+    if (page == 0) {
+        switch (line) {
+        case 0: snprintf(buf, (size_t)size, "G%8.1f%8.1f%8.1f", v->glove.pos[0], v->glove.pos[1], v->glove.pos[2]); return 1;
+        case 1: snprintf(buf, (size_t)size, "  v%7.2f%7.2f%7.2f", v->glove.vel[0], v->glove.vel[1], v->glove.vel[2]); return 1;
+        case 2:
+            snprintf(buf, (size_t)size, "%s %d  %s  lock %d", pr_action_name(v->glove.action, number, sizeof number),
+                     v->glove.actionTime, v->glove.onGround ? "ground" : "air", v->glove.lock);
+            return 1;
+        case 3: snprintf(buf, (size_t)size, "lives %d  health %d  garibs %d", v->glove.lives, v->glove.health, v->glove.garibs); return 1;
+        case 4: snprintf(buf, (size_t)size, "B%8.1f%8.1f%8.1f", v->ball.pos[0], v->ball.pos[1], v->ball.pos[2]); return 1;
+        case 5: snprintf(buf, (size_t)size, "  v%7.2f%7.2f%7.2f", v->ball.vel[0], v->ball.vel[1], v->ball.vel[2]); return 1;
+        case 6:
+            snprintf(buf, (size_t)size, "ball %s  %s%s",
+                     v->ball.form >= 0 && v->ball.form < 7 ? prBallNames[v->ball.form] : "?",
+                     v->ball.onGround ? "ground" : "air", v->ball.held ? "  held" : "");
+            return 1;
+        case 7: snprintf(buf, (size_t)size, "C%8.1f%8.1f%8.1f", v->camera[0], v->camera[1], v->camera[2]); return 1;
+        case 8: snprintf(buf, (size_t)size, "rng %08X #%u", v->seed, v->calls); return 1;
+        case 9: snprintf(buf, (size_t)size, "level %d  timer %d  frames %d", v->level, v->levelFrames, v->framesRun); return 1;
+        default: return 0;
+        }
+    }
+    if (line == 0) {
+        snprintf(buf, (size_t)size, "%d actors", v->actors);
+        return 1;
+    }
+    if (line - 1 >= v->actorCount)
+        return 0;
+    {
+        const G64InspectActor *a = &v->actor[line - 1];
+        snprintf(buf, (size_t)size, "%3d %3d %8.1f %7.1f hits %d", a->type, a->mode, a->pos[1], a->distance, a->hits);
+    }
+    return 1;
+}
+
+/* Sends what the menu changed once it closes: the cheats, lives and health. */
+static void pr_menu_closed(void) {
+    prt_cheats_apply();
+    if (prLivesWant >= 0 && prt_in_level()) {
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_LIVES, prLivesWant);
+        practice_mark("cheat");
+    }
+    if (prHealthWant >= 1 && prt_in_level()) {
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_HEALTH, prHealthWant);
+        practice_mark("cheat");
+    }
+    prLivesWant = prHealthWant = -1;
+    pr_input_hide_held(&pr_in);
+}
+
+/* The menu's rows show the game's lives and health while the menu doesn't change them. */
+static void pr_menu_values(void) {
+    pr_state.slowMotion = (uint8_t)(practiceGate.slow > 1 ? practiceGate.slow - 1 : 0);
+    if (!prInspectHave)
+        return;
+    if (prLivesWant < 0)
+        pr_state.lives = (uint8_t)(prInspect.glove.lives < 0 ? 0 : prInspect.glove.lives > 9 ? 9 : prInspect.glove.lives);
+    if (prHealthWant < 0)
+        pr_state.health = (uint8_t)(prInspect.glove.health < 1 ? 1 : prInspect.glove.health > 3 ? 3 : prInspect.glove.health);
+}
+
+/* Once a window frame, before the input goes to the session: the controllers through the input layer (prbind.h),
+   the menu, and the quick actions. */
+static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int *ownPress) {
+    unsigned acts = 0;
+    int kind, a;
+    kind = pr_input_frame(&pr_in, &pr_set, pr_menu_open, 1, buttons, stickX, stickY, prPad2, &acts);
+    *ownPress = kind == PR_FRAME_PLAY && (*buttons & pr_in.pressed) != 0;
+    if (kind == PR_FRAME_TOGGLE) {
+        if (pr_menu_open) {
+            pr_menu_close();
+            pr_menu_closed();
+            practice_log("menu closed");
+        } else {
+            pr_menu_values();
+            pr_menu_show();
+            practice_log("menu open");
+        }
+        return;
+    }
+    if (kind == PR_FRAME_MENU && pr_menu_open && pr_in.capturing < 0) {
+        pr_menu_input(pr_in.pressed, pr_in.held);
+        if (!pr_menu_open) {
+            pr_menu_closed();
+            practice_log("menu closed");
+        }
+    }
+    for (a = 0; a < PR_ACTIONS; a++)
+        if ((acts >> a) & 1)
+            prt_action(a);
+}
+
+/* What waits for a level: a load from another level's slot, and Warp's lives, garibs and power-up. */
+static void pr_level_frame(void) {
+    int instance = g64_iclient_instance(iclient);
+    if (g64_iclient_moving(iclient))
+        return;
+    if (instance != prInstance) {
+        prInstance = instance;
+        prInstanceFrames = 0;
+        /* A new game starts with the session's ball controls. */
+        pr_ball_send();
+    }
+    prInstanceFrames++;
+    if (!G64PlayerInLevel(me))
+        return;
+    if (prLoadLevel >= 0 && prInstanceFrames > 2) {
+        if (g64_iclient_level(iclient) == prLoadLevel)
+            netplay_practice_load();
+        prLoadLevel = -1;
+    }
+    /* The ball takes a power-up only once the level's opening is over: the in-game timer runs, or 150 frames
+       passed. */
+    if (prWarpGive && g64_iclient_level(iclient) == pr_state.warpLevel &&
+        (practiceInfo.levelFrames > 0 || prInstanceFrames >= 150)) {
+        prWarpGive = 0;
+        if (pr_state.warpLives)
+            g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_LIVES, pr_state.warpLives - 1);
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_GARIBS, pr_state.warpGaribs);
+        if (pr_state.warpPower)
+            g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_PICKUP, pr_state.warpPower - 1);
+        practice_mark("cheat");
+    }
+}
+
+/* The menu's look from the settings. */
+static pr_look pr_look_now(void) {
+    pr_look l;
+    l.opacity = pr_set.menuOpacity;
+    l.across = pr_set.menuAcross;
+    l.down = pr_set.menuDown;
+    return l;
+}
+
+/* The HUD, in the practice ROM's places and look (its hud.c). */
+#define PRH_SAFE 16
+#define PRH_RIGHT (320 - PRH_SAFE)
+#define PRH_TEXT_H 8
+#define PRH_ROW 10
+#define PRH_WHITE 0xFFFFFFFFu
+#define PRH_UNLIT 0x60687890u
+#define PRH_HELD_BOX 0x2850D0E0u
+#define PRH_RED 0xFF5050FFu
+#define PRH_YELLOW 0xFFE070FFu
+
+static int prh_fit(int v, int size, int lo, int hi) {
+    if (v + size > hi)
+        v = hi - size;
+    if (v < lo)
+        v = lo;
+    return v;
+}
+
+static void prh_put(pr_draw *d, int x, int y, uint32_t color, const char *text) {
+    int w = pr_text_width(text);
+    x = prh_fit(x, w + 1, PRH_SAFE, PRH_RIGHT);
+    y = prh_fit(y, PRH_TEXT_H, PRH_SAFE, 240 - PRH_SAFE);
+    pr_draw_text(d, x, y, color, text);
+}
+
+static void prh_time(pr_draw *d, int x, int y, const char *label, int frames) {
+    char buf[48];
+    int h = frames * 5;
+    if (pr_set.timerFrames)
+        snprintf(buf, sizeof buf, "%s%d:%02d.%02d %5df", label, h / 6000, h / 100 % 60, h % 100, frames);
+    else
+        snprintf(buf, sizeof buf, "%s%d:%02d.%02d", label, h / 6000, h / 100 % 60, h % 100);
+    prh_put(d, x, y, PRH_WHITE, buf);
+}
+
+static void prh_input(pr_draw *d, int x, int y, unsigned held, int sx, int sy) {
+    static const struct {
+        uint16_t bit;
+        const char *text;
+        int dx;
+    } labels[] = {
+        {PR_A, "A", 8},     {PR_B, "B", 8},      {PR_Z, "Z", 8},    {PR_START, "S", 8}, {PR_L, "L", 8},
+        {PR_R, "R", 10},    {PR_UP, "^", 6},     {PR_DOWN, "v", 6}, {PR_LEFT, "<", 6},  {PR_RIGHT, ">", 10},
+        {0, "c", 6},        {PR_CUP, "^", 6},    {PR_CDOWN, "v", 6}, {PR_CLEFT, "<", 6}, {PR_CRIGHT, ">", 10},
+    };
+    char stick[16];
+    int bx, i, w = 112 + 9 * PR_TEXT_ADVANCE - 1;
+    x = prh_fit(x, w + 1, PRH_SAFE, PRH_RIGHT);
+    y = prh_fit(y, PRH_TEXT_H, PRH_SAFE, 240 - PRH_SAFE);
+    bx = x;
+    for (i = 0; i < (int)(sizeof labels / sizeof labels[0]); i++) {
+        int on = labels[i].bit != 0 && (held & labels[i].bit);
+        if (on)
+            pr_draw_rect(d, bx - 1, y - 1, bx + 6, y + 8, PRH_HELD_BOX);
+        pr_draw_text(d, bx, y, on ? PRH_WHITE : PRH_UNLIT, labels[i].text);
+        bx += labels[i].dx;
+    }
+    snprintf(stick, sizeof stick, "%+4d %+4d", sx, sy);
+    pr_draw_text(d, bx, y, (sx | sy) ? PRH_WHITE : PRH_UNLIT, stick);
+}
+
+static void prh_actor(pr_draw *d, int x, int y, const char *name, const float pos[3], const float vel[3]) {
+    char buf[64];
+    float h = sqrtf(vel[0] * vel[0] + vel[2] * vel[2]);
+    snprintf(buf, sizeof buf, "%s%8.1f%8.1f%8.1f h%6.2f v%7.2f", name, pos[0], pos[1], pos[2], h, vel[1]);
+    prh_put(d, x, y, PRH_WHITE, buf);
+}
+
+static void pr_hud(pr_draw *d) {
+    netplay_practice_info *v = &practiceInfo;
+    int i, inLevel = prt_in_level() && v->have;
+    char buf[64];
+    if (pr_state.hudHidden)
+        return;
+    for (i = 0; i < PR_HUD_COUNT; i++) {
+        const pr_hud_place *p = &pr_set.hud[i];
+        int x = p->x * 2, y = p->y * 2;
+        if (!p->on)
+            continue;
+        switch (i) {
+        case PR_HUD_TIMER:
+            if (inLevel)
+                prh_time(d, x, y, "", v->levelFrames);
+            break;
+        case PR_HUD_INPUT:
+            prh_input(d, x, y, pr_in.held, pr_in.stickX, pr_in.stickY);
+            break;
+        case PR_HUD_GLOVE:
+            if (inLevel)
+                prh_actor(d, x, y, "G", v->pos, v->vel);
+            break;
+        case PR_HUD_BALL:
+            if (inLevel && prInspectHave)
+                prh_actor(d, x, y, "B", prInspect.ball.pos, prInspect.ball.vel);
+            break;
+        case PR_HUD_ACTION:
+            if (inLevel && prInspectHave) {
+                char number[12];
+                int form = prInspect.ball.form;
+                snprintf(buf, sizeof buf, "%s %d  %s  lock %d  ball %s",
+                         pr_action_name(prInspect.glove.action, number, sizeof number), prInspect.glove.actionTime,
+                         prInspect.glove.onGround ? "ground" : "air", prInspect.glove.lock,
+                         form >= 0 && form < 7 ? prBallNames[form] : "?");
+                prh_put(d, x, y, PRH_WHITE, buf);
+            }
+            break;
+        case PR_HUD_FRAMES:
+            snprintf(buf, sizeof buf, "frame %d", v->framesRun);
+            prh_put(d, x, y, PRH_WHITE, buf);
+            break;
+        case PR_HUD_LAG:
+            snprintf(buf, sizeof buf, "lag %d", v->lag);
+            prh_put(d, x, y, PRH_WHITE, buf);
+            break;
+        case PR_HUD_RNG:
+            snprintf(buf, sizeof buf, "rng %08X #%u", v->rngSeed, v->rngCalls);
+            prh_put(d, x, y, PRH_WHITE, buf);
+            break;
+        case PR_HUD_LAST:
+            if (v->lastLevel >= 0)
+                prh_time(d, x, y, "last ", v->last);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+static void pr_status(pr_draw *d) {
+    static const char *const slow[] = {"", "1/2", "1/3", "1/4"};
+    char buf[48];
+    if (practiceInfo.modified) {
+        int w = pr_text_width("MODIFIED");
+        prh_put(d, PRH_RIGHT - w - 1, 58, PRH_RED, "MODIFIED");
+    }
+    if (practiceGate.paused) {
+        prh_put(d, PRH_RIGHT - pr_text_width("frame advance") - 1, 44, PRH_YELLOW, "frame advance");
+    } else if (practiceGate.slow > 1) {
+        snprintf(buf, sizeof buf, "slow %s", slow[(practiceGate.slow - 1) % 4]);
+        prh_put(d, PRH_RIGHT - pr_text_width(buf) - 1, 44, PRH_YELLOW, buf);
+    }
+    if (prRecording || prPlaying) {
+        int x;
+        prt_recording_text(buf, sizeof buf);
+        x = PRH_RIGHT - 1 - pr_text_width(buf) - 9;
+        pr_draw_rect(d, x, 69, x + 6, 75, prRecording ? PRH_RED : 0x60E060FFu);
+        pr_draw_text(d, x + 9, 68, PRH_WHITE, buf);
+    }
+}
+
+static void pr_message_draw(pr_draw *d) {
+    int w, x, y = 156;
+    if (pr_message_frames <= 0 || !pr_message_text[0])
+        return;
+    w = pr_text_width(pr_message_text);
+    x = prh_fit(160 - w / 2, w + 1, PRH_SAFE, PRH_RIGHT);
+    if (pr_menu_open) {
+        pr_look l = pr_look_now();
+        pr_draw_rect(d, x - 4, y - 3, x + w + 5, y + PRH_TEXT_H + 2, (pr_menu_panel_color(&l, 1) & ~0xFFu) | 0xFF);
+    }
+    pr_draw_text(d, x, y, PRH_WHITE, pr_message_text);
+}
+
+/* What the window draws over the game's picture, in pixels of a 320 by 240 screen: the HUD, its notes, the menu and
+   the message line. Called once a window frame; the message counts down here. Returns 0 outside practice. */
+int netplay_practice_draw(pr_draw *d) {
+    pr_look l;
+    pr_draw_clear(d);
+    if (!netplay_practice())
+        return 0;
+    /* A tool that has the menu's panel shows nothing under it. */
+    if (!(pr_menu_open && pr_menu_view)) {
+        d->shadow = pr_set.hudShadow;
+        pr_hud(d);
+        pr_status(d);
+    }
+    l = pr_look_now();
+    d->shadow = 1;
+    if (pr_menu_open)
+        pr_menu_draw(d, &l);
+    pr_message_draw(d);
+    if (pr_message_frames > 0)
+        pr_message_frames--;
+    return 1;
+}
+
+/* For tests: the menu's place and the HUD's message. */
+static void pr_test_log(void) {
+    static char last[200];
+    char now[200];
+    if (!getenv("G64_TEST_PRACTICE_LOG"))
+        return;
+    snprintf(now, sizeof now, "%s|%s|%s", pr_menu_open ? pr_menu_title() : "-", pr_menu_open ? pr_menu_row() : "-",
+             pr_message_frames > 0 ? pr_message_text : "");
+    if (strcmp(now, last) != 0) {
+        snprintf(last, sizeof last, "%s", now);
+        plog_printf("practice menu: %s", now);
+    }
+}
+
+/* The sound's mutes, on this machine only. */
+static int pr_sound_mutes(void) { return netplay_practice() ? pr_state.musicMuted | pr_state.sfxMuted << 1 : 0; }
 
 static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     uint16_t pressed;
@@ -5936,11 +6738,14 @@ static int game_stopped(void) {
     return singleMode && localOnly && !sock && players <= 2 && pauseOpen;
 }
 static void duck_sound(void) {
-    int want = game_stopped();
-    if (want == soundDucked || soundVolumes[0] < 0)
+    int want = game_stopped(), mutes = pr_sound_mutes();
+    if ((want == soundDucked && mutes == prSoundKey) || soundVolumes[0] < 0)
         return;
     soundDucked = want;
-    soundout_volumes(soundVolumes[0], want ? soundVolumes[1] / 4 : soundVolumes[1], want ? 0 : soundVolumes[2]);
+    prSoundKey = mutes;
+    /* Practice's Mute music and Mute sound effects (milestone 11) are this machine's own. */
+    soundout_volumes(soundVolumes[0], (mutes & 1) ? 0 : want ? soundVolumes[1] / 4 : soundVolumes[1],
+                     want || (mutes & 2) ? 0 : soundVolumes[2]);
 }
 
 /* Glod's tournament: the race's results, kept each frame while it runs. With podEnd set, the session ends a while
@@ -6127,6 +6932,7 @@ static void pod_results(void) {
 }
 
 int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, int max) {
+    int prOwnPress = 0;
     rb_input in;
     rb_engine_game *game;
     g64_session_state sessionState;
@@ -6202,6 +7008,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     /* With frame advance on, a pause menu that closes in this window frame runs no frame: a step picked there waits
        for the gate in the next one, where the host's tick and the local step run together. */
     practiceMenuStop = netplay_practice() && game_stopped() && practiceGate.paused;
+    /* The practice menu's Pause game in this menu: no frame runs while it is open. */
+    prHold = netplay_practice() && pr_menu_open && pr_set.menuPauses;
     /* The relay's word of a ban, for a joiner whose kick message was lost. The relay's word isn't sealed, so it
        counts only once the host has also been silent for three seconds. */
     if (!chost && crelay[0] && net_relay_state(sock) < 0 && g64_session_host_silent(session, now_ms()) > 3000) {
@@ -6263,7 +7071,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
                     plog_printf("g64coopdx: player %d's colors and models are %08x %08x", p + 1, glove, ball);
                 }
             }
-        if (!game_stopped() && !practiceHeld) {
+        if (!game_stopped() && !practiceHeld && !prHold) {
             flush_local();
             g64_ihost_tick(ihost);
             flush_local();
@@ -6359,9 +7167,12 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         buttons &= 0x1000;
         stickX = stickY = 0;
     }
-    /* Practice's quick actions: the stick held straight and a D-pad press, while the pause menu is closed. */
+    /* Practice's menu and quick actions (milestone 11): the four C buttons and the bindings, while the pause menu is
+       closed. */
     if (netplay_practice() && !pauseOpen)
-        practice_quick(&buttons, &stickX, &stickY);
+        pr_input_step(&buttons, &stickX, &stickY, &prOwnPress);
+    else
+        prOwnPress = 0;
     pause_menu(buttons, stickX, stickY);
     duck_sound();
     {
@@ -6407,7 +7218,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     in.present = 1;
     /* Singleplayer's sessions stop while the pause menu is open, as the game's own pause does: no frame runs, and
        the host's game waits with the local one. Nothing else can reach such a session. */
-    if (!game_stopped() && !practiceHeld && !practiceMenuStop) {
+    if (!game_stopped() && !practiceHeld && !practiceMenuStop && !prHold) {
+        /* The practice menu's recording takes the input, or plays it back. */
+        if (netplay_practice())
+            pr_record_step(&in, prOwnPress);
         g64_iclient_step(iclient, in);
         practiceStepped++;
     }
@@ -6477,8 +7291,12 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     read_cheats();
     read_scale();
     pod_pick_frame();
-    if (netplay_practice())
+    if (netplay_practice()) {
         practice_view();
+        pr_record_check();
+        pr_level_frame();
+        pr_test_log();
+    }
     /* The gates this player may go back to, for the pause menu's Checkpoint. Reading them changes nothing. */
     cpCount = G64PlayerGates(me, cpGates, CP_GATES, &cpCurrent);
     engine_save(engine, viewState);

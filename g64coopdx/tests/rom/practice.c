@@ -643,6 +643,87 @@ static void trainers(Engine *e, const void *boot) {
           "MBZ-L: L on time gives the fastest ball");
 }
 
+/* The practice menu's tools (milestone 11) through the session: the ten slots, a save and a load at a frame (the
+   recordings' way), a recording played back with the same hashes, the Game page's values and the ball controls. */
+extern int easyBallControls;
+static uint64_t recHashes[FRAMES];
+
+static uint16_t rec_buttons(int k) { return (uint16_t)((k % 9 == 0 ? 0x8000 : 0) | (k % 13 < 4 ? 0x4000 : 0)); }
+static int8_t rec_x(int k) { return (int8_t)(k % 40 < 20 ? 70 : -50); }
+
+static void at(int op, int slot, uint32_t f) {
+    f &= G64_PRACTICE_FRAME_MASK;
+    g64_iclient_cheat(player, op, 0, slot | (int)(f >> 8) << 4, (int)(f & 0xFF));
+}
+
+static void menu_tools(Engine *e, const void *boot) {
+    uint32_t T, L;
+    unsigned saves, loads;
+    int k, same = 1, n = 150;
+    G64Inspect v;
+    char text[160];
+    start(e, boot, ATLANTIS1, 1);
+    run(300);
+    /* The ten slots and the recording's slot. */
+    g64_iclient_cheat(player, G64_CHEAT_SAVE_STATE, 0, 9, 0);
+    settle();
+    check(rb_engine_slot_level(9) == ATLANTIS1, "slot 10 saves and keeps its level");
+    /* A save at a frame: on that frame, and the recording's inputs from it. */
+    saves = rb_engine_slot_saves();
+    T = g64_iclient_frame(player) + 6;
+    at(G64_CHEAT_SAVE_AT, 10, T);
+    for (k = 0; g64_iclient_frame(player) < T; k++)
+        frame();
+    for (k = 0; k < n; k++)
+        frame_in(rec_buttons(k), rec_x(k), 0);
+    run(20);
+    check(rb_engine_slot_saves() == saves + 1 && rb_engine_slot_level(10) == ATLANTIS1,
+          "a save at a frame fills the recording's slot");
+    memcpy(recHashes, hashes, sizeof hashes);
+    run(100);
+    /* The playback: a load at a frame, and the recorded inputs from it. */
+    loads = rb_engine_slot_loads();
+    L = g64_iclient_frame(player) + 6;
+    at(G64_CHEAT_LOAD_AT, 10, L);
+    while (g64_iclient_frame(player) < L)
+        frame();
+    for (k = 0; k < n; k++)
+        frame_in(rec_buttons(k), rec_x(k), 0);
+    run(20);
+    check(rb_engine_slot_loads() == loads + 1, "a load at a frame loads the recording's slot");
+    for (k = 1; k < n && L + k < FRAMES && T + k < FRAMES; k++)
+        same &= hashes[L + k] == recHashes[T + k] && recHashes[T + k] != 0;
+    check(same, "the recording plays back with the same hash on every frame as when it was recorded");
+    /* A frame that has passed: the host drops the request. */
+    saves = rb_engine_slot_saves();
+    at(G64_CHEAT_SAVE_AT, 3, g64_iclient_frame(player) - 100);
+    settle();
+    check(rb_engine_slot_saves() == saves && rb_engine_slot_level(3) == -1, "a save at a frame that has passed is dropped");
+    /* The Game page's values and Warp's. */
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_LIVES, 7);
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_GARIBS, 42);
+    settle();
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_HEALTH, 2);
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_PICKUP, 9);
+    settle();
+    rb_engine_game_enter(g64_iclient_game(player));
+    G64PracticeInspect(&v);
+    snprintf(text, sizeof text, "lives, garibs, health and a power-up go to the game (%d %d %d, ball %d)", v.glove.lives,
+             v.glove.garibs, v.glove.health, v.ball.form);
+    check(v.glove.lives == 7 && v.glove.garibs == 42 && v.glove.health == 2 && v.ball.form != 0, text);
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_BALL, 1);
+    settle();
+    rb_engine_game_enter(g64_iclient_game(player));
+    check(easyBallControls == 0 && G64PracticeHash() != 0, "the ball controls change to Normal, and the hash knows it");
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_BALL, 0);
+    settle();
+    rb_engine_game_enter(g64_iclient_game(player));
+    check(easyBallControls == 1, "the ball controls change back to Easy");
+    run(100);
+    clean("the practice menu's tools");
+    stop();
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -680,6 +761,7 @@ int main(int argc, char **argv) {
     rng(e, boot);
     finishes(e, boot);
     trainers(e, boot);
+    menu_tools(e, boot);
     rb_engine_slots_clear();
     printf("%s practice's tools keep the game the same on the player's machine and the host's\n", failed ? "FAIL" : "ok  ");
     free(boot);

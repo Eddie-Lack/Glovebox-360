@@ -47,7 +47,7 @@ uint64_t rb_engine_game_hash(rb_engine_game *g);
  * the same session event at the same frame, so their slots hold the same states. A slot's state and the event that
  * loads it then come from one side: a host that runs ahead of the player, or the other way round, never loads the
  * other side's newer save. */
-#define RB_ENGINE_SLOTS 4
+#define RB_ENGINE_SLOTS 11
 void rb_engine_game_set_side(rb_engine_game *g, int side);
 /* Called from a session event (rb_engine_event_fn), with the event's game in the engine: saves the engine's state in
  * slot of that game's side, with level as its tag; or loads it. A load needs a saved slot whose tag is level.
@@ -57,6 +57,10 @@ int rb_engine_slot_load(int slot, int level);
 /* A slot's tag on side 0, or -1 while it is empty, and the number of loads on side 0 so far. */
 int rb_engine_slot_level(int slot);
 unsigned rb_engine_slot_loads(void);
+/* The number of saves on side 0 so far. */
+unsigned rb_engine_slot_saves(void);
+/* Empties one slot of both sides. */
+void rb_engine_slot_clear(int slot);
 /* Empties every slot of both sides. */
 void rb_engine_slots_clear(void);
 

@@ -16,6 +16,7 @@
 
 #include "../net/udp.h"
 #include "vrview.h"
+#include "prmenu.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -392,7 +393,7 @@ int netplay_single(void);
  *   paused, step  frame advance: no game frame runs but the steps asked for.
  *   slow          slow motion: one game frame of every slow (1 to 4).
  *   hud           the HUD's values (netplay_practice_read) for the window to draw. */
-#define NETPLAY_PRACTICE_SLOTS 4
+#define NETPLAY_PRACTICE_SLOTS 10
 int netplay_practice(void);
 void netplay_practice_save(void);
 void netplay_practice_load(void);
@@ -454,6 +455,13 @@ int netplay_practice_inspect(struct G64Inspect *out);
 void netplay_practice_inspect_off(void);
 /* The pause menu's Practice: its row's number in the menu, or -1 outside the one-player sessions. */
 int netplay_pause_practice_item(void);
+/* The practice menu (milestone 11, src/client/prtools.h). netplay_practice_draw fills d with what the window draws
+ * over the game's picture once a window frame, in pixels of a 320 by 240 screen. netplay_practice_pad2 gives the
+ * buttons of controller 2 for the bindings. netplay_practice_take_save_file is 1 once after Settings' Save file. */
+int netplay_practice_draw(pr_draw *d);
+int netplay_practice_menu_open(void);
+void netplay_practice_pad2(unsigned short buttons);
+int netplay_practice_take_save_file(void);
 /* 0 when nobody may use cheats in this game. Every game offers them: Single Player's modes too. */
 int netplay_cheats_offered(void);
 /* Solo's six save files, as Singleplayer's LEVEL SELECT lists them: whether each has a game, its name, and its

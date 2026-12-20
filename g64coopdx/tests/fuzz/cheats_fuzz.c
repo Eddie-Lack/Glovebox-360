@@ -63,6 +63,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             if (m.a >= G64_RNG_ASK_ACTIONS || m.b != 0 || m.target == G64_CHEAT_EVERYONE)
                 abort();
             break;
+        case G64_CHEAT_PRACTICE:
+            if (!g64_practice_value_ok(m.a, m.b) || m.target == G64_CHEAT_EVERYONE)
+                abort();
+            break;
+        case G64_CHEAT_SAVE_AT:
+        case G64_CHEAT_LOAD_AT:
+            if ((m.a & 15) >= G64_PRACTICE_SLOTS || m.target == G64_CHEAT_EVERYONE)
+                abort();
+            break;
         default:
             abort();
         }
@@ -112,6 +121,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             if (e.players == 0 || (e.players & (e.players - 1)) != 0 ||
                 (e.a == G64_RNG_RULE_ACTION ? e.b >= G64_RNG_RULE_MODES
                                             : e.a >= G64_RNG_ASK_ACTIONS || e.b != 0 || e.mask != 0))
+                abort();
+            break;
+        case G64_CHEAT_PRACTICE:
+            if (e.players == 0 || (e.players & (e.players - 1)) != 0 || !g64_practice_value_ok(e.a, e.b) || e.mask != 0)
                 abort();
             break;
         default:

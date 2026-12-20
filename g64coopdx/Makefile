@@ -1152,6 +1152,22 @@ build/tests/practicefile_test.exe: tests/net/practicefile_test.c src/client/prac
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/practicefile_test.c src/client/practicefile.c -lm
 
+# The practice menu (src/client/prmenu.c, prbind.c, prmenus.c) without the game, and its settings file's fuzz target.
+PRMENU_SRC := src/client/prmenu.c src/client/prbind.c src/client/prmenus.c
+PRMENU_H := src/client/prmenu.h src/client/prbind.h src/client/prtools.h
+build/tests/prmenu_test: tests/net/prmenu_test.c $(PRMENU_SRC) $(PRMENU_H)
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/prmenu_test.c $(PRMENU_SRC)
+
+build/tests/prmenu_test.exe: tests/net/prmenu_test.c $(PRMENU_SRC) $(PRMENU_H)
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/prmenu_test.c $(PRMENU_SRC)
+
+build/tests/prsettings_fuzz: tests/fuzz/prsettings_fuzz.c src/client/prbind.c src/client/prmenu.c $(PRMENU_H)
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/prsettings_fuzz.c \
+	    src/client/prbind.c src/client/prmenu.c
+
 build/tests/practicefile_fuzz: tests/fuzz/practicefile_fuzz.c src/client/practicefile.c src/client/practicefile.h
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/practicefile_fuzz.c \
@@ -1377,7 +1393,7 @@ build/tests/rollback_fuzz: tests/fuzz/rollback_fuzz.c $(ROLLBACK_DEPS)
 test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build/tests/sound_test build/tests/seal_test \
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
         build/tests/packsend_test build/tests/mouselook_test build/tests/stickgate_test build/tests/freecam_test \
-        build/tests/forge_test build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/practicefile_test build/tests/packdir_test \
+        build/tests/forge_test build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/practicefile_test build/tests/prmenu_test build/tests/packdir_test \
         build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test \
         build/tests/interp_test build/tests/osk_test build/tests/podsound_test \
         build/tests/podwatch_test
@@ -1405,6 +1421,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/soloslots_test.out
 	build/tests/practicefile_test > build/tests/practicefile_test.out || { cat build/tests/practicefile_test.out; exit 1; }
 	tail -1 build/tests/practicefile_test.out
+	build/tests/prmenu_test > build/tests/prmenu_test.out || { cat build/tests/prmenu_test.out; exit 1; }
+	tail -1 build/tests/prmenu_test.out
 	rm -rf build/tests/packdir-linux
 	build/tests/packdir_test build/tests/packdir-linux > build/tests/packdir_test.out || { cat build/tests/packdir_test.out; exit 1; }
 	tail -1 build/tests/packdir_test.out
@@ -1451,7 +1469,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/levcheck_test.exe build/tests/bankcheck_test.exe build/tests/packsend_test.exe \
               build/tests/mouselook_test.exe build/tests/stickgate_test.exe build/tests/freecam_test.exe \
               build/tests/forge_test.exe \
-              build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/practicefile_test.exe build/tests/packdir_test.exe \
+              build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/practicefile_test.exe build/tests/prmenu_test.exe build/tests/packdir_test.exe \
               build/tests/firstperson_test.exe build/tests/vrview_test.exe build/tests/packopts_test.exe \
               build/tests/interp_test.exe build/tests/osk_test.exe \
               build/tests/crowdsound_test.exe build/tests/podsound_test.exe test-c
@@ -1508,6 +1526,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/practicefile_test-windows.out
 	tail -1 build/tests/practicefile_test-windows.out
 	cmp build/tests/practicefile_test.out build/tests/practicefile_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/prmenu_test.exe | tr -d '\r' \
+	    > build/tests/prmenu_test-windows.out
+	tail -1 build/tests/prmenu_test-windows.out
+	cmp build/tests/prmenu_test.out build/tests/prmenu_test-windows.out
 	rm -rf build/tests/packdir-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/packdir_test.exe build/tests/packdir-windows | tr -d '\r' \
 	    > build/tests/packdir_test-windows.out
@@ -1562,7 +1584,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
-    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-podsave fuzz-podghost \
+    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-prsettings fuzz-podsave fuzz-podghost \
     fuzz-podpick
 fuzz: $(FUZZ_TARGETS)
 
@@ -1637,6 +1659,9 @@ fuzz-podghost: build/tests/podghost_fuzz
 fuzz-podpick: build/tests/podpick_fuzz
 	@mkdir -p build/fuzz-corpus-podpick
 	build/tests/podpick_fuzz -max_total_time=$(FUZZ_TIME) -max_len=64 build/fuzz-corpus-podpick
+fuzz-prsettings: build/tests/prsettings_fuzz
+	@mkdir -p build/fuzz-corpus-prsettings
+	build/tests/prsettings_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-prsettings
 fuzz-practicefile: build/tests/practicefile_fuzz
 	@mkdir -p build/fuzz-corpus-practicefile
 	build/tests/practicefile_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-practicefile

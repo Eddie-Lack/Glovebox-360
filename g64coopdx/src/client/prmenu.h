@@ -40,9 +40,9 @@ extern const uint8_t pr_font[PR_FONT_COUNT][PR_FONT_HEIGHT];
 /* The width of a line of text in pixels. */
 int pr_text_width(const char *s);
 
-/* What the menu draws: rectangles and lines of text, in pixels of the 320 by 240 screen. A colour is 0xRRGGBBAA.
+/* What the menu draws: rectangles and lines of text, in pixels of the 320 by 240 screen. A color is 0xRRGGBBAA.
  * Text has a shadow one pixel right and below in black with the text's alpha, when shadow is 1. */
-#define PR_DRAW_MAX 256
+#define PR_DRAW_MAX 512
 #define PR_DRAW_TEXT 48
 typedef struct {
     uint8_t text; /* 0 a rectangle from x0, y0 to x1, y1 (not included); 1 text at x0, y0 */
@@ -133,7 +133,7 @@ void pr_menu_set_view(const pr_view *v);
 /* One game frame of controller 1 while the menu is open. */
 void pr_menu_input(uint16_t pressed, uint16_t held);
 void pr_menu_draw(pr_draw *d, const pr_look *look);
-/* The colour of the panel (bar 0) or its title bar (bar 1). */
+/* The color of the panel (bar 0) or its title bar (bar 1). */
 uint32_t pr_menu_panel_color(const pr_look *look, int bar);
 /* For tests and logs: the open page's title, the selected row's label, and the menu's depth. */
 const char *pr_menu_title(void);

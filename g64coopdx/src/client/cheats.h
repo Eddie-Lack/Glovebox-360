@@ -40,6 +40,11 @@
  *   G64_CHEAT_LOAD_STATE  practice: the sender's game is loaded from slot a.
  *   G64_CHEAT_RNG         practice: the random number rule (a, an action: 0 normal, 1 hold the seed, 2 the seed for
  *                         each level start, 3 one call; weemitt's g64practice.h). The target is the sender.
+ *   G64_CHEAT_PRACTICE    practice: a value of the sender's game (a, G64_PRACTICE_LIVES to G64_PRACTICE_BALL) set to
+ *                         b (g64_practice_value_ok).
+ *   G64_CHEAT_SAVE_AT, G64_CHEAT_LOAD_AT   practice: a save or load of slot (a & 15) at the frame of the sender's game
+ *                         whose low 12 bits are (a >> 4) << 8 | b. The host puts it on that frame, or drops it when
+ *                         the frame has passed. The event is a G64_CHEAT_SAVE_STATE or G64_CHEAT_LOAD_STATE.
  *                         A host takes the practice ops only while it has practice on (g64_ihost_set_practice).
  *
  * The session event (rb_event): 0x06, op (u8), players (u16: a bit for each player it is for), a (u8), b (u8),
@@ -51,6 +56,7 @@
  *   G64_CHEAT_SAVE_STATE, G64_CHEAT_LOAD_STATE   slot a, for one player. A reset is a G64_CHEAT_SEND to the level.
  *   G64_CHEAT_RNG         action a (0 to 3, mask 0, b 0) for one player's request; or action 4, the host's own,
  *                         which sets the rule to mode b (0 to 2) and seed mask.
+ *   G64_CHEAT_PRACTICE    value a set to b for one player (mask 0).
  * Every field is checked before use. */
 #ifndef G64_CHEATS_H
 #define G64_CHEATS_H
@@ -75,12 +81,24 @@
 #define G64_CHEAT_RESTART 8
 #define G64_CHEAT_SAVE_STATE 9
 #define G64_CHEAT_LOAD_STATE 10
-#define G64_PRACTICE_SLOTS 4
+/* Ten slots for the player, and the recording's own (docs/console-faithful.md, milestone 11). */
+#define G64_PRACTICE_SLOTS 11
 /* Practice (milestone 10): the random number rule. Its actions a player may ask for, and the host's own. */
 #define G64_CHEAT_RNG 11
 #define G64_RNG_ASK_ACTIONS 4
 #define G64_RNG_RULE_ACTION 4
 #define G64_RNG_RULE_MODES 3
+/* Practice (milestone 11): a value of the game set for one player, and a save or load at a frame. */
+#define G64_CHEAT_PRACTICE 12
+#define G64_CHEAT_SAVE_AT 13
+#define G64_CHEAT_LOAD_AT 14
+enum { G64_PRACTICE_LIVES, G64_PRACTICE_HEALTH, G64_PRACTICE_GARIBS, G64_PRACTICE_PICKUP, G64_PRACTICE_BALL,
+       G64_PRACTICE_WHATS };
+/* The highest value of each: lives 9, health 1 to 3, garibs 99, a pick-up's choice 0 to 15 (0 the rubber ball), the
+   ball controls 0 (Easy) or 1 (Normal). */
+int g64_practice_value_ok(int what, int value);
+/* A frame of a save or load at a frame: its low 12 bits. */
+#define G64_PRACTICE_FRAME_MASK 0xFFFu
 
 /* The cheats of the game's list, and the ones that hold for the session (weemitt's g64cheats.h). */
 #define G64_CHEAT_COUNT 26

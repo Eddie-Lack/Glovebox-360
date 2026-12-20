@@ -46,4 +46,7 @@ const char *G64CheatName(s32 num);
 /* A number for the hash that machines compare: 0 while the session has no cheat state. */
 u32 G64CheatHash(void);
 
+/* Practice: value what (g64coopdx's cheats.h, G64_PRACTICE_LIVES to G64_PRACTICE_BALL) set for the players. */
+void G64PracticeSet(s32 what, s32 value, u32 players);
+
 #endif
