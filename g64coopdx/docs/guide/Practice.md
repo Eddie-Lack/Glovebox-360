@@ -18,53 +18,47 @@ These three have the practice tools below. So does `PLAY` on a pack's page in `M
 
 `STUDIO` has other tools: a timeline, state files and routes. See _[Studio](Studio.md)_
 
+The tools are the practice ROM's: the same menu, the same pages, the same quick actions and the same HUD
+
 ### Not the game's own PRACTICE!
 
 The game's title menu has a `PRACTICE` too. That one is the game's own mode, in `NEW GAME`
 
-## The tools
+## The menu
 
-| Tool | What it does |
+Press all four C buttons on controller 1 to open and close the practice menu
+
+On the keyboard the C buttons are `I` `K` `J` `L`: hold all four
+
+| Button | In the menu |
 | --- | --- |
-| `Save state` | Keeps the game as it is now in the chosen slot |
-| `Load state` | Puts the game back as it was in the slot |
-| `Slot` | `1` to `4` |
-| `Reset level` | Starts the level again from its start |
-| `Level select` | Takes you to any level |
-| `Checkpoint` | Takes you to a checkpoint you've reached |
-| `Frame advance` | Stops the game. It moves on one frame at a time |
-| `Step` | One frame, with `Frame advance` on |
-| `Slow motion` | `Off`, `1/2`, `1/3` or `1/4` of the speed |
-| `HUD` | The timers, the glove's place and speed, and your buttons |
+| D-pad up and down | The row before or after. Hold to repeat: slowly at first, then faster |
+| D-pad left and right | Change a value. On a number, hold Z to change in steps of 10. On Warp's `Level`, hold Z to jump a world |
+| A | Choose the row |
+| A held | Rows that forget something need A held for half a second. The row fills up while you hold |
+| B | Back one page. On the first page, close the menu |
+| L | On a binding: clear it |
 
-- A slot loads only in the level it was saved in. In another level, `Load state` is gray
-- A slot is kept until you save over it or leave the game
-- `Reset level` keeps your slots
-- `Step` turns `Frame advance` on when it's off
-- The game's timer and the frames count on with each step, as on the console
+- The line at the bottom shows what the buttons do on the row
+- The menu opens where you closed it: the same page and row
+- The game stops while the menu is open. `Pause game in this menu` in `Settings` turns that off
+- The game gets no button while the menu is open
 
-## The pause menu
+The pause menu's `Practice` opens this menu too
 
-Start opens the pause menu. `Practice` opens the tools
-
-- `Save state`, `Load state`, `Reset level` and `Step` close the menu
-- `Load state` is gray when the slot is empty or from another level
-- `Step` is gray until `Frame advance` is on
-- `Level select` and `Checkpoint` are in the pause menu itself
-
-## Quick keys on the controller
+## Quick actions
 
 Hold the stick all the way in one straight direction, then press the D-pad
 
 | Stick | D-pad up | D-pad right | D-pad down | D-pad left |
 | --- | --- | --- | --- | --- |
-| Up | `Reset level` | `Checkpoint` (the last one reached) | `Level select` | `HUD` on or off |
-| Down | `Frame advance` on or off | `Step` | | `Slow motion`, next speed |
-| Left | `Save state` | Next slot | `Load state` | Previous slot |
+| Up | Reset level | Last checkpoint | Warp | Hide HUD |
+| Down | Frame advance on or off | One game frame | | Slow motion |
+| Left | Save state | Play recording | Load state | Record input (again: stop) |
 
-- A diagonal does nothing. Stick right does nothing
-- The game doesn't get that D-pad press, nor the stick, until you let go of them
-- The pause menu works the same and needs no stick
+- A diagonal does nothing
+- The game doesn't get the D-pad press
+- `Bindings` changes each one
 
 ### On the keyboard, walking makes them too!
 
@@ -72,43 +66,188 @@ Hold the stick all the way in one straight direction, then press the D-pad
 
 Walk forward with `W` and tap `T`, and the level starts again
 
+## Controller 2
+
+A second controller can have its own bindings. They need no stick direction
+
+Bind it in `Bindings` by pressing the buttons on controller 2
+
+You can only open the menu with controller 1
+
+## The pages
+
+| Page | What's on it |
+| --- | --- |
+| `Warp` | Levels, resets and checkpoints |
+| `Savestate` | Ten slots, and input recordings |
+| `HUD` | What shows over the game |
+| `Frame advance` | Frame advance, one frame, slow motion |
+| `Game` | Cheats, power-ups, lives, health, random numbers, sound, the ghost, trainers |
+| `Inspect` | The glove, the ball and the actors |
+| `Ball controls` | `Easy` or `Normal` |
+| `Bindings` | The quick actions' buttons |
+| `Settings` | Save and load the settings, the menu's look |
+| `Version` | This program's build |
+
+## Warp
+
+| Row | What it does |
+| --- | --- |
+| `Level` | Choose a level. Hold Z and press left or right to jump a world |
+| `Go` | Warp to the level. Quick action |
+| `Reset level` | Start the level again. Quick action |
+| `Last checkpoint` | Back to the last checkpoint. Quick action |
+| `Checkpoint` | `0` is the level's start, then each checkpoint you've reached |
+| `Checkpoints` | The chosen one and the last one: `0 of 1` is the start and one checkpoint |
+| `Go to checkpoint` | Go to the chosen one. Quick action |
+| `Lives` | `as is`, `0` to `9`. You start the warped-to level with them |
+| `Garibs` | `0` to `99` |
+| `Power-up` | `none`, `Rubber ball`, a spell or a ball type |
+
+- Warps and resets happen when the menu closes. The menu closes by itself
+- Only `Go` gives the lives, garibs and power-up. `Reset level` doesn't
+- The power-up arrives once the level's opening is over and the timer runs
+- `Go to checkpoint` takes only checkpoints you've reached in this try
+
+## Savestate
+
+| Row | What it does |
+| --- | --- |
+| `Slot` | One of ten slots |
+| `Save state` | Keeps the game as it is now in the slot. Quick action |
+| `Load state` | Puts the game back as it was in the slot, also from another level. Quick action |
+| `Record input` | Saves a state, then records your input. Quick action. Again: stop |
+| `Play recording` | Loads the recording's state and plays the input back. Quick action |
+| `Recording` | Its length in frames, or `recording` or `playing` |
+| `This slot` | The slot's level, or `empty` |
+| `Pool` | How many of the ten slots have a state |
+| `Clear this slot` | Empties the slot. Hold A |
+| `Clear all slots` | Empties the ten slots. Hold A. The recording stays |
+
+- A load from another level takes you there first, then loads
+- The slots stay until you leave the game
+- A recording starts a few frames after you ask, on the frame its state is saved
+- A press of your own during a playback takes the controls back
+- Frame advance and slow motion stop a recording and a playback
+- A recording is up to 30 minutes long
+
+## HUD
+
+Only the timer is on at first, with its frames and the text shadow
+
+| Row | What it shows |
+| --- | --- |
+| `Timer` | The level's timer, as the game counts it |
+| `Timer in frames too` | Adds the game frames to the timer |
+| `Input display` | The buttons and the stick |
+| `Input history` | Kept with the settings |
+| `Glove position and speed` | Where the glove is, its speed across the ground `h` and up or down `v` |
+| `Ball position and speed` | The same for the ball |
+| `Glove action` | The glove's action, its time, `ground` or `air`, the lock and the ball's form |
+| `Counters` | `Frame counter`, `Lag counter`, `Random seed`, `Last level time` |
+| `Text shadow` | A shadow behind the HUD's text |
+| `Layout` | The x and y of each item, in steps of 2 pixels |
+| `Hide HUD` | Hides or shows the HUD. Quick action |
+
+- `MODIFIED` in red, top right: this try won't count for a best time
+- `frame advance` or the slow motion speed, top right
+- A red dot and `recording` with its frames, or a green dot and `playing`, top right
+- Messages show in the middle. With the menu open, on a box over it
+
+## Frame advance
+
+| Row | What it does |
+| --- | --- |
+| `Frame advance` | Stops the game, or lets it go on. Quick action |
+| `Frame step` | One game frame. Hold its quick action and it repeats after a moment |
+| `Slow motion` | `off`, `1/2`, `1/3` or `1/4` |
+
+- The game's timer and the frames count on with each step, as on the console
+- A save or load while the game is stopped happens on the next frame
+
+## Game
+
+| Row | What it does |
+| --- | --- |
+| `Cheats` | The game's cheats. They change when the menu closes |
+| `Power-ups` | Choose one, then `Give` |
+| `Lives` | `0` to `9`. Set when the menu closes |
+| `Health` | `1` to `3`. Set when the menu closes |
+| `Random numbers` | `Freeze random numbers`, `one call`, `level start` |
+| `Mute music` | On your PC only |
+| `Mute sound effects` | On your PC only |
+| `Ghost` | Your best run's glove, see below |
+| `Trainers` | `L mash timing` and `MBZ-L timing`, see below |
+
+A cheat, a power-up, lives or health make the try `MODIFIED`
+
+## Inspect
+
+`Actors` and `Glove and ball` open a page of the game's values, from the frame shown last
+
+Up and down scroll. B goes back
+
+The Esc menu's `Inspect` window has the same values
+
+## Ball controls
+
+`Easy`: the stick isn't reversed while Glover stands on the ball, whatever the difficulty
+
+`Normal`: the game's own controls, reversed on Medium and Hard
+
+`Easy` is the default. The choice is kept with `Save settings`
+
+## Bindings
+
+One row for each quick action
+
+1. Select the action and press A. The row shows `press`
+2. Let go of every button
+3. Press the buttons you want, then let go of them all
+
+- On controller 1, the stick direction you hold is part of it
+- Nothing for a few seconds cancels. So does B alone, and the four C buttons
+- A combination another action had moves to the new one
+- L on a row clears it
+- The game never sees a bound button while the binding fires
+
+## Settings
+
+| Row | What it does |
+| --- | --- |
+| `Save settings` | Writes the settings to `practice-settings.txt` |
+| `Load settings` | Reads them back |
+| `Default settings` | The defaults. Hold A |
+| `Status` | `not saved`, `saved`, `loaded`, `defaults` or `failed` |
+| `Pause game in this menu` | The game stops while the menu is open |
+| `Menu opacity` | `clear`, `25%`, `50%`, `75%`, `85%` or `solid` |
+| `Menu position across` | `left`, `center` or `right` |
+| `Menu position down` | `top`, `middle` or `low` |
+| `Clear practice best times` | Forgets them all. Hold A |
+| `Save file` | Opens the Save file window, see below |
+
+- `Save settings` keeps the HUD, its layout, the bindings, the ball controls and the menu's look
+- Each practice game starts with the saved settings
+- `practice-settings.txt` is next to `settings.ini`
+
 ## The Esc menu
 
-`Esc`, `Game`, `Practice` has the same tools for the mouse
-
-- `Slot` marks a slot with a save with `*`
-- `Step` keeps the menu open: click it again for the next frame
-
-Below them:
+`Esc`, `Game`, `Practice` has tools for the mouse
 
 | Item | What it does |
 | --- | --- |
+| `Save state`, `Load state`, `Slot` | The same slots as the menu's |
+| `Reset level` | Starts the level again |
+| `Frame advance`, `Step`, `Slow motion` | As in the menu |
+| `HUD` | A larger text HUD for the PC |
 | `Ghost` | Shows or hides your best run's glove |
 | `Random numbers` | `Normal`, `Hold`, `Level start` or `One call` |
 | `Inspect` | Opens the Inspect window |
 | `Save file` | Opens the Save file window |
 | `Trainers` | Shows or hides the trainers, top right |
 
-## The HUD
-
-On the left, below the counters:
-
-| Line | What it shows |
-| --- | --- |
-| `TIME` | The level's timer, as the game counts it, then its frames |
-| `FRAME` | The frames since the level started |
-| `POS` | The glove's place: x, y, z |
-| `SPEED` | The glove's speed across the ground, then `Y`, its speed up or down |
-| `IN` | The buttons you hold, and the stick's x and y |
-| `SLOT` | The chosen slot, `*` when it has a save, `FRAME ADVANCE` and the slow motion speed when they're on |
-
-| `LAG` | Frames this try that your PC ran late |
-| `RNG` | The game's random number now, the calls to it since the level started, and `HOLD` or `LEVEL START` |
-| `BEST` | Your best time in this level, or `-` |
-| `LAST` | The time of the last level you finished, then `NEW BEST` or `MODIFIED` |
-| `MODIFIED` | This try won't count for a best time |
-
-The HUD is off at each game's start
+- `Slot` marks a slot with a save with `*`
+- `Step` keeps the menu open: click it again for the next frame
 
 ## Best times
 
@@ -118,19 +257,19 @@ The fastest is your best. Each pack keeps its own
 
 A try that you changed doesn't count. These make it `MODIFIED`:
 
-- `Load state`, `Frame advance`, `Step` and `Slow motion`
-- `Checkpoint`
-- A cheat, held or for one game
+- `Load state`, `Play recording`, `Frame advance`, `Frame step` and `Slow motion`
+- `Last checkpoint` and `Go to checkpoint`
+- A cheat, held or for one game, a power-up, lives, health, or Warp's extras
 - `Random numbers` other than `Normal`
 - The map's scale
 
-`Reset level` and `Level select` start a new try, which counts again
+`Reset level` and `Go` start a new try, which counts again
 
 The best times are in `practice-times.txt`, next to `settings.ini`. One line for each level
 
-### LAG is your PC, not the console!
+### The lag counter is your PC, not the console!
 
-`LAG` counts the frames that your PC couldn't show in time, as a slow PC or a stall would
+It counts the frames that your PC couldn't show in time, as a slow PC or a stall would
 
 The console's own slow frames aren't counted
 
@@ -141,7 +280,6 @@ Your best run of a level is saved with its time. In your next tries, its glove s
 - It goes where your glove went, frame for frame
 - It stays at its end for 40 frames
 - It shows only on your screen. The game doesn't see it
-- `Ghost` in the Esc menu shows or hides it
 
 Each level's ghost is a file next to `settings.ini`: `practice-ghost-` then the level
 
@@ -149,27 +287,14 @@ Each level's ghost is a file next to `settings.ini`: `practice-ghost-` then the 
 
 The game draws its random numbers from one value. Each draw changes it
 
-| Choice | What it does |
+| Row | What it does |
 | --- | --- |
-| `Normal` | As the game does |
-| `Hold` | The value now, held at the start of every frame |
-| `Level start` | The value now, given to each level at its start in place of the game's |
-| `One call` | One draw now. With `Hold` or `Level start`, the kept value moves on too |
+| `Freeze random numbers` | The value now, held at the start of every frame. Again: back to normal |
+| `Random numbers: one call` | One draw now. A frozen value moves on too |
+| `Random numbers: level start` | The value now, given to each level at its start |
 
 - The choice lasts until you change it. A `Load state` keeps it
-- The game starts every level with the same value. `Level start` makes that value the one you chose
-
-## Inspect
-
-The `Inspect` window shows the game as the last frame left it
-
-| Part | What it shows |
-| --- | --- |
-| `Glove` | Its place, its speed, its action and the action's time, the lock, whether it's on the ground, health, lives, garibs |
-| `Ball` | Its place, its speed, its form, whether it's on the ground, whether the glove holds it |
-| `Camera` | Its place, what it looks at, its angle |
-| `Random numbers` | The value, the calls since the level started, the choice and its kept value |
-| `Actors` | How many, and the 8 nearest the glove: their type, mode, hits, place and distance |
+- The game starts every level with the same value. `level start` makes that value the one you chose
 
 ## Save file
 
@@ -219,6 +344,14 @@ A frame here is one frame of the game, as the console runs it: 20 to 30 a second
 - `ON TIME`, `EARLY` or `LATE` and the frames, or `NO AIM`, `NO Z`, `NO L`
 - During an attempt: its frames so far
 - It ends 6 frames after L, or 40 frames after its start
+
+## Not here from the console's practice ROM
+
+- The SD card, the Controller Pak and the full-game timer
+- The early title menu, the game's demos, `Difficulty (from the title)` and the `instant` reset
+- Moon jump, noclip, camera speed, the free camera and the memory viewer
+- The controller display, missed taps, the timing strip and chaos inputs
+- The other trainers and their log
 
 ---
 

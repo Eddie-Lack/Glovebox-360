@@ -85,6 +85,7 @@ stays off until the player turns it on. Opening the window changes nothing.
 | 8 | PRACTICE, first pass | The menu entry. Warp, reset, savestates, HUD, frame advance, slow motion. The one-player tools move here | A new `tests/rom/practice.c` (`make practice`) | Done |
 | 9 | STUDIO entry | The studio's windows for STUDIO only: state files, routes, the Input window | weemitt's studio self-test from the entry | Done |
 | 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | Done |
+| 11 | PRACTICE as the practice ROM | The practice ROM's menu on the four C buttons, its pages, quick actions, bindings, HUD, ten slots and input recordings | `make practice`, the menu's unit test, the `practice` round of `make menu` | Done |
 
 Milestones 1 to 4 need no console. Milestones 5 to 7 wait for the owner's captures. Milestones 8 and 9 can run
 alongside them.
@@ -370,3 +371,49 @@ Open, for the owner's console measurements:
   files, the ghost on the screen in the next run with the same game hash at a frame, an equal time that is no best,
   Inspect (`G64_TEST_INSPECT`), and a run with a save and a load that ends modified and leaves the times file as it
   was.
+
+## What milestone 11 changed
+
+- **The menu.** The four C buttons on controller 1 open and close the practice ROM's menu. The keyboard's `I` `K`
+  `J` `L` are the C buttons. The menu engine is a port of the practice ROM's own code (`src/client/prmenu.c`): its
+  pages, rows, the help line at the bottom, rows that need A held, the repeat of a held direction, and the place it
+  reopens at. Its pages are in `src/client/prmenus.c`. Its font is the practice ROM's 5 by 7 font.
+- **The drawing.** The client builds a list of boxes and text at 320 by 240 (`pr_draw` in `prmenu.h`). The window
+  draws it with ImGui over the game's picture, in a 4:3 box (`draw_practice_menu` in `weemitt/src/port/menu.cpp`).
+  The menu, the HUD and the messages are drawn on this machine only. They never touch the game's memory.
+- **The quick actions and the bindings.** `src/client/prbind.c` reads controller 1 and controller 2 before each
+  frame is sent (`pr_input_frame`). The defaults are the practice ROM's: the stick held up, down or left, with a
+  D-pad press. A binding's buttons are taken out of the input that the game gets. The game only sees confirmed
+  input, so this is the same on every machine that plays the frame. Controller 2 comes from the debug pad's
+  device (`practice_pad2` in `weemitt/src/port/platform.c`).
+- **The settings file.** The console's SD card and Controller Pak become `practice-settings.txt`, next to
+  `settings.ini`. Its first line is `g64coopdx practice settings 1`. It holds the HUD and its places, the bindings,
+  the ball controls and the menu's look. Its reader checks every line and every value
+  (`tests/fuzz/prsettings_fuzz.c`, `make fuzz-prsettings`).
+- **What changes the game goes through the session.** Lives, health, garibs, a power-up and the ball controls are
+  the new cheat op 12 (`G64_CHEAT_PRACTICE`). The host checks each value (`g64_practice_value_ok`). The game sets
+  them at the event's frame (`G64PracticeSet` in `weemitt/src/game/g64cheats.c`). The ball controls' choice is in
+  the game's data and in `G64PracticeHash`.
+- **Ten slots and recordings.** The engine has 11 slots (`RB_ENGINE_SLOTS`): ten for the menu and one for the
+  recording. Op 13 (`G64_CHEAT_SAVE_AT`) and op 14 (`G64_CHEAT_LOAD_AT`) carry a slot and the low 12 bits of a frame.
+  The host puts them first on that exact frame, as a save or a load. It drops one whose frame has passed. A
+  recording asks for a save a few frames ahead, then records the inputs that the client sent from that frame. A
+  playback asks for a load at a frame, then sends the recorded inputs in place of the controller's from that frame.
+  The client checks the engine's save and load counts once the frame is confirmed. The playback is input like any
+  other, so the game stays exact.
+- **The protocol.** The new ops raise the session's protocol to 28.
+- **What stays on this machine.** The menu's hold of the game (`Pause game in this menu`) uses the same frame gate
+  as frame advance: the client sends no frame while it holds. The mutes, the menu, the HUD, the messages and the
+  settings file are local.
+- **The pause menu.** Its `Practice` row now closes the pause menu and opens the practice menu
+  (`practice_open` in `src/client/netplay.c`). Nothing else in the pause menu changed.
+- **Left out.** Moon jump, noclip, the camera speed and the free camera: they would need new game hooks. The SD
+  card's other files, the Controller Pak, the early title menu, the demos, the difficulty from the title, the instant
+  reset, the controller display, the full-game timer, the memory views, the collision view, missed taps, the timing
+  strip, chaos inputs, the other trainers and the input history's drawing.
+- **Tests.** `tests/net/prmenu_test.c` (`make test`, also under Wine) drives the menu, its navigation, holds,
+  repeats, the reopen, every default binding, a rebind on controller 2, the settings file and the draw list.
+  `make practice` adds slot 10, a save at a frame, a recording played back with the same hashes on each frame, a
+  frame that has passed, lives, garibs, health, a power-up and both ball controls. The `practice` round of
+  `make menu` opens the menu with the four C buttons, moves in it, saves, reopens where it closed, records and plays
+  back.
