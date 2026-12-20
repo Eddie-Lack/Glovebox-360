@@ -283,9 +283,12 @@ other worlds are shut for everyone, and the game tells you so when you walk into
 player is back in the hub. The portal to the world the others are in stays open. The host can set **Worlds** to any (or
 add `--any-world`) to play without this rule.
 
-A glove takes only its own ball. The host can set **Balls** to shared (or add `--any-ball`): when your glove touches
-another player's free ball, it takes that ball, and that player gets the ball you left. Either way, a ball that is
-lost kills the player it first belonged to, whoever has it.
+A glove takes only its own ball. The host can set **Balls** to shared (or add `--any-ball`). Then balls belong to no
+one: your glove takes another player's free ball when it touches it, or catches it in the air as it falls over you,
+such as after that player flips it. Then you hold it, throw it, slap it, bounce it, flip it and roll on it as your
+own. That player gets the ball you left, where it lies. A glove that holds a ball, or is at it, takes no other: one
+ball for each glove. Only the plain ball changes hands, not a power-up's ball. Either way, a ball that is lost kills
+the player it first belonged to, whoever has it.
 
 For players far apart, the host can add `--deadline 8` (or more). It gives inputs more time to reach the host: each
 step is 50 ms, and the default is 5 (250 ms). A higher value means fewer jumps of the other gloves, but the confirmed
@@ -1060,6 +1063,17 @@ The option **EACH PLAYER FINISHES** (0, the default; 1 is on) has each player fi
   haven't finished. A new player who takes the number of a player who left gets what that player finished.
 - Players in one level share it, as in any game online. Where the game ends a level for everyone in it, such as
   Space's first boss and its last boss's scene, all of them move.
+
+The option **CATCH-UP** (**OFF**, the default; **LOW**, **MEDIUM**, **HIGH**) helps the players who are behind:
+
+- A player with fewer level wins than the leader is faster (walking, running, rolling the ball), jumps higher (the
+  jump and the double jump) and has more power in the ball (throws, slaps, flips and bounces).
+- The boosts grow with the wins the player trails by, up to 5. For each win behind: 2 percent of speed, 1 percent of
+  jump and 2 percent of ball power at **LOW**, twice that at **MEDIUM**, three times at **HIGH**. So at **HIGH**, 5
+  wins behind gives 30 percent more speed, 15 percent more jump and 30 percent more ball power.
+- The leader and the players level with them get nothing.
+- A run with **CATCH-UP** on at any time shows `CATCH-UP` after the time, as cheats show `CHEATS`. It stays when the
+  option goes off.
 
 Lives and deaths, with or without the option:
 

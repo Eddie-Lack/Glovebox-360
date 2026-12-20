@@ -55,7 +55,7 @@ During a game you host: the Esc menu, `Mod options`
 | Hunter, Horror | `HUNTER WAITS` 5 s |
 | Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `POWER-UPS` 1 (0 is off) |
 | Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `FOULS` 1 (0 is off) |
-| Non-stop | `POWER BALL` 0 (1 is on), `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` 1 each (0 is off), `EACH PLAYER FINISHES` 0 (1 is on) |
+| Non-stop | `POWER BALL` 0 (1 is on), `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` 1 each (0 is off), `EACH PLAYER FINISHES` 0 (1 is on), `CATCH-UP` `OFF` (`LOW`, `MEDIUM`, `HIGH`) |
 
 Best Friends and Hot Potato show the seconds left as a number over the ball
 
@@ -476,12 +476,15 @@ The whole game in one run, against the clock
 
 - You start in the super-wayroom: a part for each world, each in its world's look, with a door to each of its levels
 - A walk runs past the parts' doorways, then over a bridge into the crystal cave
+- You can walk out of any part onto the walk and into the cave, and back, at any time
 - The doors open as in the game. Bonus doors are there too, but you don't need them
+- Choosing it sets `BALLS` on HOST GAME to `SHARED`. You can change it after
 - The timer starts when you enter Atlantis 1. It's on the screen all the time
 - Use a cheat, even before the start, and `CHEATS` shows after your time. Checkpoint counts too. Level select doesn't
 - A level's end takes you straight to the next level's start. No loading screen, no wait. The music crossfades
 - Online, a short white flash fades in and out over the jump
 - Each door shows its level's name over it when you're near
+- The portraits over the nearest doors play a little flyover of their levels
 - No lives: you never run out. Where your lives would be, the screen shows your deaths in the run
 - Deaths count from the run's start. They don't mark your time
 - At the end the board lists everyone's deaths, fewest first
@@ -494,6 +497,8 @@ The whole game in one run, against the clock
 After Space's last boss you land on the bridge
 
 - Walk up to the fountain. Glover gives back every crystal, one after another
+- You don't need the ball. Any way there works, also along the walk from another part
+- The fountain takes nothing until every world's boss is beaten
 - The timer stops the moment the last one starts. The game's ending and credits follow, with your time
 
 ### Level wins and medals
@@ -522,6 +527,17 @@ With `EACH PLAYER FINISHES` at `1` it's a race: everyone has to finish every lev
 - If you're in the same level as someone else, you still share it: a boss beaten is beaten for both of you. When the
   game ends a level for everyone in it, such as after Space's last boss, you all move
 - `0` is the default: everyone moves with the first one through an exit
+
+### Catch-up
+
+With `CATCH-UP` on, whoever is behind in level wins gets a boost
+
+- Faster walking, running and rolling, a higher jump, and a stronger throw, slap, flip and bounce
+- The more wins you're behind, the bigger the boost, up to 5 wins behind
+- `LOW`, `MEDIUM` or `HIGH` sets how big. At `HIGH`, 5 wins behind: 30% faster, a 15% stronger jump, 30% more ball power
+- The leader gets nothing
+- Your time shows `CATCH-UP` after it once the option has been on, even if it goes off again
+- `OFF` is the default
 
 ### The ball
 

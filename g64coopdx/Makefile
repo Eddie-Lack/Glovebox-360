@@ -651,7 +651,7 @@ hide: hide-build
 # (tests/rom/nonstop.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 .PHONY: nonstop-build nonstop
 NONSTOP_ROM_SRC := tests/rom/nonstop.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
-                   src/client/forge.c src/client/nonstop.c src/client/levcheck.c src/client/pack.c src/client/packrom.c \
+                   src/client/forge.c src/client/nonstop.c src/client/flyover.c src/client/levcheck.c src/client/pack.c src/client/packrom.c \
                    $(MODELS_SRC) $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                    src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 nonstop-build: savestates
@@ -667,6 +667,12 @@ nonstop: nonstop-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/nonstop.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/nonstop-windows.out
 	cmp build/tests/nonstop.out build/tests/nonstop-windows.out
+
+# Non-stop's portraits' flyovers in the window (tests/rom/nonstop_window.py): the middle portrait's flyover plays, the
+# plaque is the game's without it, and the hash is the same; Linux, under Xvfb (needs the ROM in GLOVER_ROM).
+.PHONY: nonstopwindow
+nonstopwindow: client
+	python3 tests/rom/nonstop_window.py --exe weemitt/build/studio64/weemitt-studio
 
 # The extra game-mode packs Lava Waves, Hot Floor, Shrinking World and Chaos (packs-extra/) with the real game and two
 # players (tests/rom/chaos.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
@@ -1652,18 +1658,26 @@ apworld:
 
 # The Archipelago mode's game side with the ROM (tests/rom/ap.c), on Linux and under Wine; the two outputs must be
 # equal (needs the ROM in GLOVER_ROM).
+AP_ROM_SRC := tests/rom/ap.c src/client/flyover.c weemitt/src/port/statehash.c
 ap-build: savestates
 	@mkdir -p build/tests
-	$(CC) -m64 -std=gnu99 -O2 -Wall -Wextra -Werror -no-pie -o build/tests/ap tests/rom/ap.c $(ENGINE_LINUX) \
+	$(CC) -m64 -std=gnu99 -O2 -Wall -Wextra -Werror -no-pie -o build/tests/ap $(AP_ROM_SRC) $(ENGINE_LINUX) \
 	    -lm -lrt -lpthread
 	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
-	    -o build/tests/ap.exe tests/rom/ap.c $(ENGINE_WINDOWS) -lm
+	    -o build/tests/ap.exe $(AP_ROM_SRC) $(ENGINE_WINDOWS) -lm
 
 ap: ap-build
 	build/tests/ap "$$GLOVER_ROM" > build/tests/ap.out; status=$$?; cat build/tests/ap.out; test $$status = 0
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/ap.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/ap-windows.out
 	cmp build/tests/ap.out build/tests/ap-windows.out
+
+# An Archipelago run's wayroom portraits in the window (tests/rom/ap_window.py): with moved entrances the portraits
+# play the levels behind their doors, the plaque is the game's without them, and the hash is the same; Linux, under
+# Xvfb (needs the ROM in GLOVER_ROM).
+.PHONY: apwindow
+apwindow: client
+	python3 tests/rom/ap_window.py --exe weemitt/build/studio64/weemitt-studio
 
 # The Archipelago client (src/archipelago) and its libraries, mbedTLS and zlib, which tools/build_ap_deps.sh builds
 # into weemitt/deps/ap-linux64 and weemitt/deps/ap-mingw64.

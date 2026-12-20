@@ -1,6 +1,7 @@
 /* g64coopdx: a pack's options, read from its script's text (packopts.h). */
 #include "packopts.h"
 
+#include <stdio.h>
 #include <string.h>
 
 typedef struct {
@@ -77,6 +78,50 @@ int g64_pack_option_clamp(const g64_pack_option *o, int value) {
     return value;
 }
 
+/* The names of an option's values, with a bar between two (packopts.h). Each name is 1 to G64_OPTION_NAME - 1
+   characters, and there is one for each value of the option. */
+static int names_ok(const g64_pack_option *o, const char *names) {
+    int count = 1, len = 0;
+    const char *p;
+    if ((o->max - o->min) % o->step != 0 || (o->max - o->min) / o->step + 1 > G64_OPTION_MAX_NAMES)
+        return 0;
+    for (p = names; *p; p++) {
+        if (*p == '|') {
+            if (len == 0)
+                return 0;
+            count++;
+            len = 0;
+        } else if (++len >= G64_OPTION_NAME) {
+            return 0;
+        }
+    }
+    return len > 0 && count == (o->max - o->min) / o->step + 1;
+}
+
+void g64_pack_option_text(const g64_pack_option *o, int value, char *out, size_t size) {
+    if (size == 0)
+        return;
+    if (o->names[0] && o->step >= 1 && value >= o->min && value <= o->max && (value - o->min) % o->step == 0) {
+        int k = (value - o->min) / o->step;
+        const char *p = o->names, *end;
+        size_t n;
+        while (k > 0 && (p = strchr(p, '|')) != NULL) {
+            p++;
+            k--;
+        }
+        if (p) {
+            end = strchr(p, '|');
+            n = end ? (size_t)(end - p) : strlen(p);
+            if (n >= size)
+                n = size - 1;
+            memcpy(out, p, n);
+            out[n] = 0;
+            return;
+        }
+    }
+    snprintf(out, size, "%d%s%s", value, o->unit[0] ? " " : "", o->unit);
+}
+
 /* One call's arguments, after "game.option(". */
 static int one_call(cursor *c, g64_pack_option *o, int *n) {
     memset(o, 0, sizeof *o);
@@ -88,8 +133,21 @@ static int one_call(cursor *c, g64_pack_option *o, int *n) {
     if (take(c, ',')) {
         if (!number(c, &o->step) || o->step < 1)
             return 0;
-        if (take(c, ',') && !text(c, o->unit, sizeof o->unit))
-            return 0;
+        if (take(c, ',')) {
+            /* A unit, or the values' names when the text has a bar. */
+            char last[G64_OPTION_NAMES];
+            if (!text(c, last, sizeof last))
+                return 0;
+            if (strchr(last, '|')) {
+                if (!names_ok(o, last))
+                    return 0;
+                memcpy(o->names, last, strlen(last) + 1);
+            } else {
+                if (strlen(last) >= sizeof o->unit)
+                    return 0;
+                memcpy(o->unit, last, strlen(last) + 1);
+            }
+        }
     }
     if (!take(c, ')'))
         return 0;

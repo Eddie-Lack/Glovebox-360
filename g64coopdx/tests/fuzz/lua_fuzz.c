@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 int G64LuaLoad(const char *source, unsigned int size);
@@ -125,6 +126,11 @@ int G64RespawnPlace(int p, float *x, float *y, float *z) {
     *y = 6;
     *z = 7;
     return 1;
+}
+void G64SetBoost(int p, int speed, int jump, int ball) {
+    if (p < 0 || p >= 16 || speed < 0 || speed > 100 || jump < 0 || jump > 100 || ball < 0 || ball > 100) {
+        abort();
+    }
 }
 int G64PlayerToStart(int p) {
     if (p != 0 || dying) {

@@ -369,6 +369,9 @@ int G64TintGarib(int k, unsigned int rgb);
 void G64SetFirstPerson(int mode);
 void G64SetBallForms(int mask);
 void G64SetPowerBall(int on);
+void G64SetBoost(int player, int speed, int jump, int ball);
+/* The most a boost may be, in percent (G64_BOOST_MAX in g64mods.h). */
+#define G64_BOOST_MAX 100
 
 /* A player's number from a script: 0 to 15. */
 static int player_arg(lua_State *L, int i) {
@@ -898,6 +901,20 @@ static int api_ball_forms(lua_State *L) {
 static int api_power_ball(lua_State *L) {
     luaL_checkany(L, 1);
     G64SetPowerBall(lua_toboolean(L, 1));
+    return 0;
+}
+
+/* game.boost(p, speed, jump, ball): player p's boosts, each a percent above the game's own, 0 to 100: a faster glove
+   (walking, running, rolling), a higher jump, and more power in the ball (throws, slaps, bounces). game.boost(p) takes
+   them away. */
+static int api_boost(lua_State *L) {
+    int p = player_arg(L, 1), k;
+    lua_Integer v[3];
+    for (k = 0; k < 3; k++) {
+        v[k] = luaL_optinteger(L, 2 + k, 0);
+        luaL_argcheck(L, v[k] >= 0 && v[k] <= G64_BOOST_MAX, 2 + k, "a boost is 0 to 100");
+    }
+    G64SetBoost(p, (int)v[0], (int)v[1], (int)v[2]);
     return 0;
 }
 
@@ -1623,6 +1640,7 @@ static const luaL_Reg api[] = {{"frame", api_frame}, {"clock", api_clock}, {"clo
                                {"tint_garib", api_tint_garib},
                                {"first_person", api_first_person},
                                {"ball_forms", api_ball_forms}, {"power_ball", api_power_ball},
+                               {"boost", api_boost},
                                {NULL, NULL}};
 
 /* ---- Calls for the extra game modes (docs/scripts.md, "Calls for the extra game modes"): Lava Waves, Hot Floor,

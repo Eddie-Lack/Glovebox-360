@@ -23,14 +23,26 @@
  *   - With "straight", the boss's end leads to Carnival 1. After Space's last boss both lead to the bridge.
  *   - At the fountain with 7 crystals due: they fly in one after another, 10 frames apart. The timer stops at the
  *     last one's start, and the players are held. The game's ending then leads to the outro.
+ *   - The open ways: a glove walks out of Atlantis's doorway, along the walk, through the cave's way in to the
+ *     fountain, out again and into Space's part. With 6 crystals due the fountain takes none. After Space's last
+ *     boss a glove walks from the bridge into Space's part and back to the fountain: the crystals fly and the outro
+ *     follows.
+ *   - The portraits over the doors: 30, each with its door's level. The flyovers of all 30 levels draw on one
+ *     machine, the plaques take their pictures in the view's copy, and the game's state doesn't change.
+ *   - CATCH-UP: a player 2 wins behind gets the boosts of each strength on both machines, the leader none, and the
+ *     time shows CATCH-UP from the option's first use on.
+ *   - The boosts in the game: with the same inputs, a glove with a boost walks, rolls, jumps, throws, slaps and
+ *     bounces more than without one.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: nonstop ROM. Without a ROM file it prints that it was skipped and exits with 0. make nonstop runs it. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../../src/client/cheats.h"
+#include "../../src/client/flyover.h"
 #include "../../src/client/instances.h"
 #include "../../src/client/nonstop.h"
 #include "../../src/client/pack.h"
@@ -70,9 +82,28 @@ int G64PlayerThroughExit(int player);
 int G64PlayerInLevel(int player);
 int G64NonStopDeaths(int player);
 int G64HudLives(void);
+int G64SoundListener(int player, float *pos, float *yaw, int *maxDist);
+int G64PlayerHoldsBall(int player);
+int G64NonStopWalkOpened(void);
 int G64NonStopDoorPlaces(float (*pos)[3], int *level, int max);
 int G64NonStopDoorView(const char *const *levelNames, int count);
 void G64NonStopTestCamera(const float eye[3], const float at[3]);
+int G64NonStopPortraits(float (*pos)[3], int *level, int max);
+int G64NonStopPortraitSeen(const float pos[3], float *depth);
+int G64NonStopPortraitShow(int i, unsigned int image);
+int G64Boost(int player, int kind);
+int G64PlayerHoldsBall(int who);
+void G64PlaceBall(int p, float x, float y, float z);
+void G64SetBoost(int player, int speed, int jump, int ball);
+int G64BallPosition(int p, float *x, float *y, float *z);
+int G64FontDraws(char c, int font);
+extern int g64Online;
+extern unsigned short g64Buttons[16];
+extern signed char g64StickX[16], g64StickY[16];
+void G64StartPlayers(unsigned present);
+void G64SetPresent(unsigned present);
+void G64SetStartRecord(int world, const void *save);
+void port_game_start_level(int level);
 
 /* enum Level and enum ExitType (weemitt/include/enums.h). */
 enum {
@@ -158,6 +189,45 @@ static void check(int ok, const char *what) {
     failed |= !ok;
 }
 
+static int in_game(int p);
+
+/* A route for player 0's glove: points on the floor (x, z), in order. routeAt is the next point's number, or -1
+   without a route. */
+static float route[32][2];
+static int routeLen, routeAt = -1;
+
+/* Player 0's stick toward the route's next point, from where machine 0's game has the glove and its camera. A point
+   counts as reached within 40 units. */
+static void steer(rb_input *in) {
+    float cam[3], yaw, gx, gy, gz, fx, fz, dx, dz, n, ahead, side;
+    int far;
+    if (routeAt < 0 || routeAt >= routeLen || !in_game(0) || !G64PlayerPosition(0, &gx, &gy, &gz) ||
+        !G64SoundListener(0, cam, &yaw, &far))
+        return;
+    dx = route[routeAt][0] - gx;
+    dz = route[routeAt][1] - gz;
+    n = sqrtf(dx * dx + dz * dz);
+    if (n < 40.0f) {
+        routeAt++;
+        return;
+    }
+    dx /= n;
+    dz /= n;
+    /* The stick's up is away from the camera. */
+    fx = gx - cam[0];
+    fz = gz - cam[2];
+    n = sqrtf(fx * fx + fz * fz);
+    if (n < 1.0f)
+        return;
+    fx /= n;
+    fz /= n;
+    ahead = dx * fx + dz * fz;
+    side = dz * fx - dx * fz;
+    n = fabsf(ahead) > fabsf(side) ? fabsf(ahead) : fabsf(side);
+    in->y = (int8_t)(80.0f * ahead / n);
+    in->x = (int8_t)(80.0f * side / n);
+}
+
 /* Player 1 steps left and right: the other machine's guesses are sometimes wrong, and the games run frames again. */
 static rb_input controller(int p, uint32_t f) {
     rb_input in;
@@ -172,6 +242,9 @@ static rb_input controller(int p, uint32_t f) {
     /* At the fountain, player 0 walks forward from frame 60. */
     if (p == 0 && walk && f >= 60)
         in.y = -80;
+    /* Player 0 follows the route from frame 60. */
+    if (p == 0 && routeAt >= 0 && f >= 60)
+        steer(&in);
     return in;
 }
 
@@ -390,6 +463,63 @@ static void door_names(Engine *e) {
     check(n == 30 && distinct && named && shown >= 1 && shown <= 4 && dropped == 0 && kept, text);
 }
 
+/* The portraits' flyovers (docs/non-stop.md, "The portraits' flyovers"), as one machine draws them in its view. */
+static int flyJobs, flyLists;
+static void fly_count(void *ctx, int job, const void *tasks, int count) {
+    (void)ctx;
+    (void)job;
+    (void)tasks;
+    flyJobs++;
+    flyLists += count;
+}
+
+static void flyovers(Engine *e, void *boot) {
+    float pos[G64_NONSTOP_PORTRAITS][3], depth = 0.0f;
+    int level[G64_NONSTOP_PORTRAITS], n = 0, k, j, distinct = 1, valid = 1, seen = 0, shown = 0, kept = 0, drawn = 0;
+    int again = 0, states = 0, builds = 0;
+    unsigned long bytes = 0;
+    void *view = malloc(engine_state_size(e));
+    char text[300];
+    if (in_game(0))
+        n = G64NonStopPortraits(pos, level, G64_NONSTOP_PORTRAITS);
+    for (k = 0; k < n; k++) {
+        valid &= level[k] >= ATLANTIS1 && level[k] < SPACEBOSS3 + 2;
+        for (j = 0; j < k; j++)
+            distinct &= level[j] != level[k];
+    }
+    if (view && n == G64_NONSTOP_PORTRAITS) {
+        unsigned before = port_hash_ram();
+        g64_flyover *f = g64_flyover_new(e, boot);
+        float eye[3] = {pos[0][0], pos[0][1], pos[0][2] + 400.0f};
+        engine_save(e, view);
+        /* The view's copy: the camera in front of portrait 0, and every plaque with a picture of its own. */
+        G64SwapPlayer(0);
+        G64NonStopTestCamera(eye, pos[0]);
+        seen = G64NonStopPortraitSeen(pos[0], &depth) && depth > 300.0f && depth < 500.0f;
+        for (k = 0; k < n; k++)
+            shown += G64NonStopPortraitShow(k, 0xF0000000u + ((unsigned)k << 16));
+        engine_load(e, view);
+        /* Every level's flyover, all of them built in one call: more than the states kept. Then the first three again,
+           at another time. */
+        if (f) {
+            drawn = g64_flyover_render(f, level, n, 3.0, n, fly_count, NULL);
+            again = g64_flyover_render(f, level, 3, 12.5, n, fly_count, NULL);
+            states = g64_flyover_states(f, &bytes, &builds);
+        }
+        g64_flyover_free(f);
+        kept = port_hash_ram() == before;
+    }
+    free(view);
+    snprintf(text, sizeof text,
+             "the super-wayroom has %d portraits (levels valid %d, distinct %d); portrait 0 is seen from 400 units %d; "
+             "%d plaques took a picture; flyovers drawn %d and %d, with lists %d; %d levels kept of %d built; the state "
+             "kept %d",
+             n, valid, distinct, seen, shown, drawn, again, flyJobs > 0 && flyLists >= flyJobs, states, builds, kept);
+    check(n == G64_NONSTOP_PORTRAITS && valid && distinct && seen && shown == n && drawn == n && again == 3 &&
+              flyLists >= flyJobs && states == G64_FLYOVER_STATES && builds >= n && bytes > 0 && kept,
+          text);
+}
+
 static void run_of_atlantis(Engine *e, void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -422,6 +552,7 @@ static void run_of_atlantis(Engine *e, void *boot) {
     check(x > G64_NONSTOP_COPY_X(1) - 600 && x < G64_NONSTOP_COPY_X(1) + 600 && s[4] == 1, text);
     check(!door_open(1, 1) && !door_open(1, 2) && !door_open(1, 3), "Atlantis's doors past level 1 are shut");
     door_names(e);
+    flyovers(e, boot);
     arrive(ATLANTIS1, "the door to Atlantis 1");
     run(60);
     snprintf(text, sizeof text, "the timer starts with Atlantis 1: at the session's frame %.0f, now %.0f",
@@ -1008,6 +1139,126 @@ static void fountain(Engine *e, void *boot) {
     stop(e, boot, rom, romSize);
 }
 
+/* ---- The open ways: the cave's tunnel and the doorways onto the walk let a glove pass both ways */
+
+/* Sets the route from "x,z;x,z;...". */
+static void set_route(const char *text) {
+    int used;
+    routeLen = 0;
+    while (routeLen < 32 && sscanf(text, "%f,%f%n", &route[routeLen][0], &route[routeLen][1], &used) == 2) {
+        routeLen++;
+        text += used;
+        if (*text != ';')
+            break;
+        text++;
+    }
+    routeAt = 0;
+}
+
+/* Runs until player 0 reaches the route's end, at most frames frames. reached[k] is the frame of point k, or -1.
+   crystals is the highest hubLevel seen on machine 0. */
+static void follow(int frames, int *reached, int *crystals) {
+    int f, k, s[5];
+    for (k = 0; k < 32; k++)
+        reached[k] = -1;
+    *crystals = 0;
+    for (f = 0; f < frames && routeAt < routeLen; f++) {
+        k = routeAt;
+        run(1);
+        if (k >= 0 && k < routeAt)
+            reached[k] = f;
+        if (in_game(0)) {
+            G64NonStopTestState(s);
+            if (s[3] > *crystals)
+                *crystals = s[3];
+        }
+    }
+}
+
+static int all_reached(const int *reached) {
+    int k;
+    for (k = 0; k < routeLen; k++)
+        if (reached[k] < 0)
+            return 0;
+    return 1;
+}
+
+/* Space's world not done, 6 crystals due: the players arrive in Atlantis's part. Player 0 walks out of its doorway,
+   along the walk, through the cave's tunnel to the fountain, out again, and into Space's part. No crystal flies. */
+static void open_ways(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    g64_progress p;
+    char text[300];
+    int reached[32], crystals, opened = -1, holds = -1;
+    float x = 0, y = 0, z = 0;
+    memset(&p, 0, sizeof p);
+    p.levels = 0x3FFFFFFFu;
+    p.hub_target = 6;
+    p.worlds_done = 0x3E;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &p, "", NULL, 0))
+        return;
+    /* The walk's points are 700 apart: the camera turns late, and a glove steered at a far point drifts. */
+    set_route("-8400,1000;-7700,1000;-7000,1000;-6300,1000;-5600,1000;-4900,1000;-4200,1000;-3500,1000;-2800,1000;"
+              "-2100,1000;-1400,1000;-700,1000;0,1030;0,600;0,250;0,1030;-700,1030;-1400,1000;-1400,600");
+    follow(3000, reached, &crystals);
+    routeAt = -1;
+    if (in_game(0)) {
+        opened = G64NonStopWalkOpened();
+        holds = G64PlayerHoldsBall(0);
+        G64PlayerPosition(0, &x, &y, &z);
+    }
+    snprintf(text, sizeof text, "the doorways and the cave's tunnel open both ways: %d faces opened", opened);
+    check(opened == 28, text);
+    snprintf(text, sizeof text,
+             "a glove walks from Atlantis's part along the walk to the fountain, out again and into Space's part: "
+             "out of the doorway at frame %d, at the tunnel %d, the fountain %d, Space's part %d; ends at %.0f %.0f",
+             reached[0], reached[12], reached[14], reached[18], x, z);
+    check(all_reached(reached) && z < 700, text);
+    snprintf(text, sizeof text, "with 6 crystals due the fountain takes none (%d), and the glove keeps its ball (%d)",
+             crystals, holds);
+    check(crystals == 0 && holds == 1, text);
+    clean("Non-stop's open ways");
+    stop(e, boot, rom, romSize);
+}
+
+/* After Space's last boss, 7 crystals due: the players arrive at the bridge's gate. Player 0 walks the other way,
+   into Space's part, then back along the walk and through the cave's tunnel to the fountain. The crystals fly, the
+   timer stops and the ending leads to the outro. */
+static void late_fountain(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    g64_progress p;
+    char text[300];
+    int reached[32], crystals, outro;
+    memset(&p, 0, sizeof p);
+    p.levels = 0x3FFFFFFFu;
+    p.hub_target = 7;
+    p.worlds_done = 0x7E;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &p, fountainExtra, NULL, 0))
+        return;
+    set_route("-1400,1030;-1400,600;-1400,1030;0,1030;0,600;0,250");
+    follow(3000, reached, &crystals);
+    routeAt = -1;
+    run(200);
+    if (in_game(0)) {
+        int s[5];
+        G64NonStopTestState(s);
+        crystals = s[3];
+    }
+    snprintf(text, sizeof text,
+             "a glove at the bridge walks into Space's part, back along the walk and to the fountain: points at frames "
+             "%d %d %d %d %d %d; %d crystals in; the timer stops (%d)",
+             reached[0], reached[1], reached[2], reached[3], reached[4], reached[5], crystals,
+             G64LuaGlobal("testStop") > 0);
+    check(all_reached(reached) && crystals == 7 && G64LuaGlobal("testStop") > 0, text);
+    outro = run_to(OUTRO, 3000);
+    snprintf(text, sizeof text, "after a walk to the fountain the game's ending leads to the outro in %d frames", outro);
+    check(outro >= 0, text);
+    clean("Non-stop's fountain after a walk");
+    stop(e, boot, rom, romSize);
+}
+
 /* ---- The option EACH PLAYER FINISHES */
 
 /* Runs until machine p is in level and not moving, at most frames frames. Returns the frames it took, or -1. */
@@ -1276,6 +1527,221 @@ static void alone_space(Engine *e, void *boot) {
     stop(e, boot, rom, romSize);
 }
 
+/* CATCH-UP (option 6): player 0 takes the exits of Atlantis 1 and 2, and player 1 trails by 2 wins. Each strength
+   gives player 1 its boosts on both machines, and the leader none: per win behind, 2 percent of speed, 1 of jump and
+   2 of ball power for each step of strength. The time shows CATCH-UP once the option is on, and keeps it when the
+   option goes off again. */
+static void catch_up_boosts(int m, int out[2][3]) {
+    int p, k;
+    for (p = 0; p < 2; p++)
+        for (k = 0; k < 3; k++)
+            out[p][k] = in_game(m) ? G64Boost(p, k) : -1;
+}
+
+static void catch_up(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const G64TestExit exits[] = {{CAVE, 60, 0, G64_NONSTOP_EXIT(1, 0)},
+                                 {ATLANTIS1, 100, 0, LEVEL_EXIT},
+                                 {ATLANTIS2, 30, 0, LEVEL_EXIT}};
+    /* The strengths in the order the test sets them, and player 1's boosts at each, 2 wins behind. */
+    static const int strength[4] = {0, 3, 1, 0}, want[4][3] = {{0, 0, 0}, {12, 6, 12}, {4, 2, 4}, {0, 0, 0}};
+    char text[300];
+    int k, m, b[2][3];
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, NULL, timerExtra, exits, 3))
+        return;
+    run(80);
+    arrive(ATLANTIS1, "with CATCH-UP, the door to Atlantis 1");
+    arrive(ATLANTIS2, "Atlantis 1's end leads to Atlantis 2");
+    arrive(ATLANTIS3, "Atlantis 2's end leads to Atlantis 3");
+    run(30);
+    snprintf(text, sizeof text, "the level wins before CATCH-UP: %.0f (2 for player 0, 0 for player 1)", wins_on(0));
+    check(wins_on(0) == 2 && wins_on(1) == 2, text);
+    for (k = 0; k < 4; k++) {
+        const char *line;
+        int ok = 1, marked;
+        if (k > 0) {
+            g64_ihost_set_option(host, 6, strength[k]);
+            run(40);
+        }
+        for (m = 0; m < 2; m++) {
+            catch_up_boosts(m, b);
+            snprintf(text, sizeof text,
+                     "CATCH-UP %d on machine %d: player 1's boosts %d %d %d (want %d %d %d), player 0's %d %d %d", strength[k],
+                     m, b[1][0], b[1][1], b[1][2], want[k][0], want[k][1], want[k][2], b[0][0], b[0][1], b[0][2]);
+            check(b[1][0] == want[k][0] && b[1][1] == want[k][1] && b[1][2] == want[k][2] && b[0][0] == 0 &&
+                      b[0][1] == 0 && b[0][2] == 0,
+                  text);
+        }
+        line = in_game(0) ? G64HideBoardLine(0) : NULL;
+        marked = line && strstr(line, "   CATCH-UP") == line + 8;
+        ok = k == 0 ? line && strlen(line) == 8 && G64LuaSessionValue(14) == 0 : marked && G64LuaSessionValue(14) != 0;
+        snprintf(text, sizeof text, "CATCH-UP %d: the time %s: %s", strength[k],
+                 k == 0 ? "isn't marked" : k == 3 ? "stays marked with the option off" : "is marked", line ? line : "(none)");
+        check(ok && G64LuaSessionValue(15) == 0, text);
+    }
+    check(G64FontDraws('-', 1) && G64FontDraws('-', 0), "the game's fonts draw the hyphen of CATCH-UP");
+    clean("Non-stop's CATCH-UP");
+    stop(e, boot, rom, romSize);
+}
+
+/* The boosts in the game: player 1's glove and ball in Atlantis 1, with the same inputs, without a boost and with
+   one of 30 percent of each kind (game.boost). The faster glove walks and rolls the ball faster, jumps higher, and
+   throws, slaps and bounces the ball harder. Offline, two players in one engine, as tests/rom/anyball.c. */
+typedef struct {
+    unsigned levels, allGaribs;
+    unsigned char hubTarget, hubLevel, worldComplete, raisedBit;
+} TestSave;
+
+static Engine *boostEngine;
+
+static void boost_frame(unsigned short b, signed char y) {
+    EngineInput in;
+    G64SetPresent(0x3);
+    memset(g64Buttons, 0, sizeof g64Buttons);
+    memset(g64StickX, 0, sizeof g64StickX);
+    memset(g64StickY, 0, sizeof g64StickY);
+    g64Buttons[0] = g64Buttons[1] = b;
+    g64StickY[0] = g64StickY[1] = y;
+    memset(&in, 0, sizeof in);
+    in.buttons = b;
+    in.y = y;
+    engine_step(boostEngine, &in);
+}
+
+static float len2(float x, float z) {
+    return sqrtf(x * x + z * z);
+}
+
+/* One trial from the ready state, with player 1's boosts at pct percent. Gives the measures of player 1: [0] the
+   glove's top speed walking, [1] the ball's top speed rolled, [2] the jump's height, [3] the thrown ball's top speed,
+   [4] its top upward speed, [5] the slapped ball's top speed, [6] the bounce's top height. In hundredths. */
+static void boost_trial(void *ready, int pct, int out[7]) {
+    float x, y, z, px, py, pz, top, h0;
+    int f;
+    memset(out, 0, sizeof(int) * 7);
+    /* Walking: let go of the ball, then forward. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    for (f = 0; f < 30; f++)
+        boost_frame(f < 10 ? BTN_Z : 0, 0);
+    G64PlayerPosition(1, &px, &py, &pz);
+    for (top = 0, f = 0; f < 40; f++) {
+        boost_frame(0, 80);
+        G64PlayerPosition(1, &x, &y, &z);
+        if (len2(x - px, z - pz) > top)
+            top = len2(x - px, z - pz);
+        px = x, py = y, pz = z;
+    }
+    out[0] = (int)(top * 100.0f + 0.5f);
+    /* The jump, from the same place with the ball let go: A held. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    for (f = 0; f < 30; f++)
+        boost_frame(f < 10 ? BTN_Z : 0, 0);
+    G64PlayerPosition(1, &x, &h0, &z);
+    for (top = 0, f = 0; f < 30; f++) {
+        boost_frame(f < 12 ? BTN_A : 0, 0);
+        G64PlayerPosition(1, &x, &y, &z);
+        if (y - h0 > top)
+            top = y - h0;
+    }
+    out[2] = (int)(top * 100.0f + 0.5f);
+    /* Rolling: with the ball held, forward. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    G64BallPosition(1, &px, &py, &pz);
+    for (top = 0, f = 0; f < 50; f++) {
+        boost_frame(0, 80);
+        G64BallPosition(1, &x, &y, &z);
+        if (len2(x - px, z - pz) > top)
+            top = len2(x - px, z - pz);
+        px = x, py = y, pz = z;
+    }
+    out[1] = (int)(top * 100.0f + 0.5f);
+    /* The throw: B held, then let go. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    G64BallPosition(1, &px, &py, &pz);
+    for (top = 0, h0 = 0, f = 0; f < 30; f++) {
+        boost_frame(f < 10 ? BTN_B : 0, 0);
+        G64BallPosition(1, &x, &y, &z);
+        if (f >= 10 && len2(x - px, z - pz) > top)
+            top = len2(x - px, z - pz);
+        if (f >= 10 && y - py > h0)
+            h0 = y - py;
+        px = x, py = y, pz = z;
+    }
+    out[3] = (int)(top * 100.0f + 0.5f);
+    out[4] = (int)(h0 * 100.0f + 0.5f);
+    /* The slap: A held, then let go. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    G64BallPosition(1, &px, &py, &pz);
+    for (top = 0, f = 0; f < 30; f++) {
+        boost_frame(f < 10 ? BTN_A : 0, 0);
+        G64BallPosition(1, &x, &y, &z);
+        if (f >= 10 && len2(x - px, z - pz) > top)
+            top = len2(x - px, z - pz);
+        px = x, py = y, pz = z;
+    }
+    out[5] = (int)(top * 100.0f + 0.5f);
+    /* The bounce: B tapped while the ball is held, a few times. */
+    engine_load(boostEngine, ready);
+    G64SetBoost(1, pct, pct, pct);
+    G64BallPosition(1, &x, &h0, &z);
+    for (top = 0, f = 0; f < 60; f++) {
+        boost_frame(f % 15 < 2 ? BTN_B : 0, 0);
+        G64BallPosition(1, &x, &y, &z);
+        if (y - h0 > top)
+            top = y - h0;
+    }
+    out[6] = (int)(top * 100.0f + 0.5f);
+}
+
+static void boost_effects(Engine *e, void *boot) {
+    static const char *const names[7] = {"walking speed", "rolling speed", "jump height", "throw speed",
+                                         "throw's lift", "slap speed", "bounce height"};
+    TestSave save;
+    void *ready = malloc(engine_state_size(e));
+    int plain[7], boosted[7], again[7], k, f, holds;
+    char text[200];
+    if (!ready)
+        return;
+    boostEngine = e;
+    engine_load(e, boot);
+    g64Online = 1;
+    G64StartPlayers(0x3);
+    memset(&save, 0, sizeof save);
+    save.levels = 1;
+    G64SetStartRecord(0, &save);
+    port_game_start_level(ATLANTIS1);
+    for (f = 0; f < 400; f++)
+        boost_frame(f < 300 && f % 30 == 0 ? BTN_A : 0, 0);
+    engine_save(e, ready);
+    /* Each ball onto its glove, which takes it. */
+    for (k = 0; k < 2; k++) {
+        float x, y, z;
+        G64PlayerPosition(k, &x, &y, &z);
+        G64PlaceBall(k, x, y + 20.0f, z + 15.0f);
+    }
+    for (f = 0; f < 40; f++)
+        boost_frame(0, 0);
+    holds = G64PlayerHoldsBall(0) && G64PlayerHoldsBall(1);
+    engine_save(e, ready);
+    check(holds, "the boosts' trials: both gloves hold their balls");
+    boost_trial(ready, 0, plain);
+    boost_trial(ready, 30, boosted);
+    boost_trial(ready, 0, again);
+    for (k = 0; k < 7; k++) {
+        snprintf(text, sizeof text, "a boost of 30 percent: the %s is %d, without it %d", names[k], boosted[k],
+                 plain[k]);
+        check(boosted[k] > plain[k] && plain[k] > 0 && again[k] == plain[k], text);
+    }
+    free(ready);
+    engine_load(e, boot);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -1319,12 +1785,16 @@ int main(int argc, char **argv) {
         last_world(e, boot, G64_PACK_NONSTOP_STRAIGHT, "with Next World, after Space's last boss, the bridge too");
         bridge(e, boot);
         fountain(e, boot);
+        open_ways(e, boot);
+        late_fountain(e, boot);
         ball_options(e, boot);
         crystal_only(e, boot);
         power_boss(e, boot);
         alone_apart(e, boot);
         alone_fountain(e, boot);
         alone_space(e, boot);
+        catch_up(e, boot);
+        boost_effects(e, boot);
     }
     printf("%s Non-stop plays the game in one run, the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(hall);

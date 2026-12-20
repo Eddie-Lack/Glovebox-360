@@ -32,8 +32,10 @@ way to settle it.
 | Openings with a scene, such as a boss's | Kept. What only acts as a loading screen goes: the star fade, and any wait with nothing to see |
 | The gap of a move online | A short white flash covers it. Single Player uses a deadline of 2 frames |
 | The music | A true crossfade in the sound library, outside the game's state |
+| The walk and the cave | Open from every part at any time. The fountain still needs all 7 crystals due |
 | After a boss | Back to the super-wayroom (`AFTER A BOSS` `WAYROOM`), or straight to the next world (`NEXT WORLD`) |
 | Each player finishes every level | An option, `EACH PLAYER FINISHES`, off by default. On, an exit moves only its own player ("Each player finishes", below) |
+| Catch-up | An option, `CATCH-UP`: `OFF` (the default), `LOW`, `MEDIUM`, `HIGH`. A player with fewer level wins than the leader is faster, jumps higher and has more power in the ball ("Catch-up", below) |
 
 ## What the game does today
 
@@ -127,6 +129,8 @@ this off for Non-stop ("Each player finishes", below).
 - Two packs in one group on MODS: `group=NON-STOP`, `pick=AFTER A BOSS`, with the variants `WAYROOM` and `NEXT WORLD`.
 - Each manifest has `start=8` and the key `nonstop=wayroom` or `nonstop=straight` (src/client/pack.c). A pack with
   `nonstop=` has no level of its own: the key and `level=` together are refused. The pack fuzzer checks the key.
+- A Non-stop pack newly chosen on the start screen turns HOST GAME's BALLS to SHARED, as `start=` sets LEVEL
+  (`choose_pack` in weemitt/src/port/g64launcher.cpp). The host can change it after.
 - The script (`script.lua`, the same in both) keeps the time and shows it with `game.board`, as `mm:ss.cc`.
   A cheat in the session, also before the start, adds `CHEATS` after the time. The host counts the cheats it takes in
   the session's value 15. Level select (a send to a level) doesn't count: the owner's choice. The other cheats do.
@@ -153,6 +157,12 @@ this off for Non-stop ("Each player finishes", below).
   - the walk and the bridge: 13 pieces of the gate's pad (object bank 1, a flat octagon 160 units across), stretched
     along x, 700 units apart. They make a walk 200 units wide past the six doorways, at z 980 and y 0, and on into
     the cave's way in. A glove stands on all 16 points the test tries.
+- The end of each world's doorway (z 902) and of the cave's way in (z 988) is a wall that faces into the doorway.
+  In the game a player takes an exit before it. Here the walk lies behind it: a glove came in from the walk, but
+  couldn't go out (VERIFIED: a glove stopped at z 889 in a doorway and at z 975 in the cave's way in).
+  `OpenWalk` (g64nonstop.c) takes these 28 faces, 4 at each of the 7 ends, out of the collisions when the level
+  loads. It zeroes their projections, and `CollideActorWithPlane` passes over such a face. Their picture stays. So
+  the walk, the bridge and the cave are open from every part at any time.
 
 ### Each part's look
 
@@ -232,6 +242,14 @@ open door's barrier moves to y -5,000. Each boss raises `hubTarget`, as in the g
 - The cave's code runs in the super-wayroom. A flight starts when a glove is within 600 units of the fountain (tag
   10), not at z below 500 (`Fountain` in g64nonstop.c). The cave's own one-crystal flight and its crystal ball are
   off in the super-wayroom.
+- The cave is open before every world is done. So without `EACH PLAYER FINISHES`, no crystal flies until all 7 are
+  due (`hubTarget` 7, after Space's last boss). A visit before that changes nothing.
+- A player only has to walk there. The ball doesn't have to come along. It doesn't matter how the glove arrives:
+  from the bridge's gate, or from any part along the walk (VERIFIED in the test).
+- `hubTarget` is 1 from the start (`G64NonStopLevelLoaded`), and each world's boss adds one the first time its end
+  is taken (`WORLD_EXIT`, game.c). So it reaches 7 only when all 6 bosses were beaten in the run. A run that skips a
+  boss, with Level select or a door, never finishes at the fountain. Neither did it before the walk opened: the
+  game's ending needs `hubLevel` 7.
 - Every crystal due flies at once, a new one every 10 frames, each to its pedestal, in 40 frames with an arc. Each
   starts with a flash of lightning and a sound, and lands with another. The players are held still while they fly.
 - The timer stops at the frame the last one starts (`stopAt`). Measured: crystals in at frames 168 to 228, 10 apart;
@@ -298,6 +316,46 @@ Non-stop has no lives, in both packs, with or without `EACH PLAYER FINISHES`.
   the hash.
 - They don't show in VR, and not while the pause menu's pane is open or fades.
 
+### The portraits' flyovers
+
+- Each door of the super-wayroom has a portrait over it: a plaque platform of the way room (tags 11 to 15, or 21 to
+  25 once the level's garibs are done; the higher of the two shows). Portrait k of a world's part is over its door k:
+  level 1, 2, 3, the boss and the bonus level. In the game a plaque shows a fixed picture.
+- In Non-stop the nearest portraits play a short flyover of their door's level instead. Each machine draws them on
+  its own, in the view draw. They are not in the game's state and not in the hash. Nothing about them crosses the
+  network.
+- A level's state is built on this machine from the client's state right after power-on, made from the player's own
+  ROM: the level starts (`port_game_start_level`), runs 90 frames without input, and is kept as an engine savestate
+  (src/client/flyover.c). It never runs again. The hand and the ball are moved out of the picture and the HUD is
+  hidden, as for the start screen's backgrounds (`G64MenuBackdropView`).
+- The camera tours the level's main places (`G64LevelPoints` in g64nonstop.c): the glove's start, then each gate and
+  each exit, by nearest first, at most 8, and none within 400 units of one already on the tour. It stays 5 seconds at
+  each place, 190 units up, and circles it slowly from 460 to 340 units away. Then it cuts to the next one. A level's
+  fog hides what is far, so a camera high over the whole level shows only fog.
+- The picture is drawn into a 256 × 128 texture (gfx_inset_draw in weemitt/src/gfx/gfx.c). In the view's copy of the
+  state, the plaque's display list loads its picture from address 0xF0000000 + 65,536 × portrait in place of its own
+  32 × 32 texture (`G64NonStopPortraitShow`). The renderer reads the inset there, its sampler scaled by 8 and 4. The
+  plaque keeps its frame and its place. The view's copy is loaded again after the draw, as for every view.
+- A portrait plays when it is in the picture within 1,500 units of the camera.
+- Not in VR, not in the Forge's edit mode, and not where the program has no renderer.
+
+The limits, and why:
+
+| What | Limit | Why |
+| --- | --- | --- |
+| Portraits that play at once | the 3 nearest | A part shows 3 or 4 doors from its walk. Farther portraits keep their last picture, or the game's own |
+| Pictures drawn in a game frame | 2, in turn | Each picture runs the game's whole draw. The game runs 20 frames a second, so with 3 playing each portrait shows about 13 pictures a second. Its camera moves slowly |
+| Levels built in a game frame | 1 | A build and its first picture take 17 to 40 ms on the test machine, the build itself 10 to 17 ms. The first two of a session take 140 to 350 ms (INFERRED: the renderer makes its programs and loads the level's textures then). A level is built once, when its portrait first plays |
+| Level states kept | 6, the one used longest ago dropped | About 7.4 MB each, so about 45 MB. 6 is more than a part's near doors: a player who walks back finds them still built |
+| Picture size | 256 × 128 | 8 and 4 times the plaque's own 32 × 32 picture, and wider than high, as the plaque is |
+
+- MEASURED on the test machine (Linux, software OpenGL under Xvfb): one picture took 6 to 7.7 ms on average, its
+  draw in the game and in the renderer together, over 300 game frames in each world's part. Two pictures in a game
+  frame are then about 13 ms of the frame's 50 ms (INFERRED: twice the one, not measured). A graphics card draws them
+  faster; the game's own part stays.
+- The weakest pictures: Carnival 3 and the Fear Factory boss are dark levels, and their flyovers show little more
+  than black. Carnival 1's fog is near: much of its picture is the fog's orange.
+
 ### The medal ceremony
 
 - From 10 frames after the timer's stop, for 200 frames, the game draws a pane in the middle of the picture
@@ -314,9 +372,9 @@ Non-stop has no lives, in both packs, with or without `EACH PLAYER FINISHES`.
 
 ### The ball's options
 
-The packs have six options (docs/scripts.md, "Options"): these five for the ball, and `EACH PLAYER FINISHES` ("Each
-player finishes", below). The options system shows a whole number for each, so each
-choice is its own 0 or 1, as other packs' on and off options are:
+The packs have seven options (docs/scripts.md, "Options"): these five for the ball, `EACH PLAYER FINISHES` ("Each
+player finishes", below) and `CATCH-UP` ("Catch-up", below). The ball's are each a whole number, 0 or 1, as other
+packs' on and off options are:
 
 | Option | Default | What it does |
 | --- | --- | --- |
@@ -350,6 +408,42 @@ choice is its own 0 or 1, as other packs' on and off options are:
   during the level's opening.
 - The state (the mask and the cheat's switch) is in `G64ModsHash` only when it isn't the game's own: other packs'
   hashes stay as they were.
+
+### Catch-up
+
+The owner asked for an option that helps the players who are behind. It is the packs' option 6, `CATCH-UP`, with the
+values `OFF` (0, the default), `LOW` (1), `MEDIUM` (2) and `HIGH` (3). The menu shows the names: the script declares
+them in its `game.option` call (docs/scripts.md, "Options").
+
+- **Behind** means fewer level wins than the leader. The leader is the player with the most wins in the session's
+  values 2 to 5, wherever they are. A player's deficit is the leader's wins minus theirs, at most 5 (`CATCH_UP_CAP` in
+  the script).
+- **A player who left** keeps their wins, as everywhere in Non-stop. The leader can be a player
+  who is gone. That is a choice: a player who comes back takes up the lead again, and the boosts don't jump when a
+  leader leaves for a moment.
+- **The curve.** Linear in the deficit, times the strength, with the cap: for each win behind, 2 percent more speed,
+  1 percent more jump and 2 percent more ball power for each step of strength. At `HIGH`, 5 wins behind: 30, 15 and
+  30 percent. At `LOW`: 10, 5 and 10. The jump's step is half the others: a jump's height grows with the square of
+  its speed.
+- **The boosts.** The script computes them each frame from the session's values and the option, which are the same
+  on every machine, and gives them to the game (`game.boost`, docs/scripts.md). The game keeps a percent of each
+  kind for each player (`G64SetBoost` in g64mods.c) and puts them in `G64ModsHash` once a script has set one.
+- **Speed.** Around the glove's input (`ProcessInput`), the glove's top speed and push and the ball's top speed are
+  raised by the player's percent and put back after (`G64BoostInputBegin`, `G64BoostInputEnd`; the calls are in
+  main.c and in g64players.c's `player_frame`). It covers walking, running, rolling the ball and riding it. The
+  physics blocks are never changed for good: the ball's can be the game's shared table. A glove with a speed boost
+  keeps a ball that rolls ahead of it, as with the SPEEDUP power-up (hand.c).
+- **Jump.** The jump's and the double jump's starting speed (`ApplyAction(HAND_JUMP)` and `HAND_JUMP` in
+  `MaintainAction`, hand.c).
+- **Ball power.** The throw (`HandThrowActor`) and the slap (`HandWhackActor`), also for their previews, the flip
+  (`HAND_LOB`) and the bounce's speed (both places in hand.c).
+- Without a boost, every one of these places keeps the game's own numbers bit for bit: the factor is applied only
+  when the player has one.
+- **The mark.** A run with `CATCH-UP` on at any time shows `CATCH-UP` after the time, as `CHEATS` does. The script
+  asks for value 14 once when the option is on; it stays, also when the option goes off.
+- Measured with `make nonstop` (VERIFIED): with 30 percent of each, the same inputs give player 1 a walking speed of
+  6.74 against 5.14 a frame, a roll of 8.22 against 6.30, a jump 60.9 high against 44.7, a throw of 6.14 against 4.72,
+  a slap of 16.38 against 12.60 and a bounce 99.0 high against 57.1.
 
 ### Each player finishes
 
@@ -431,8 +525,11 @@ What the option doesn't change:
   super-wayroom from the ROM and its banks; a run through Atlantis with the timer; Level select that leaves the time
   unmarked and the health cheat that marks it; the level wins on both machines, the board after the boss, a level
   played again that doesn't count again, and a third player who joins late with the counts; the doors; a bonus
-  level; `NEXT WORLD`; Space's last boss to the bridge in both packs; the walk and the bridge; the fountain's
-  crystals, the timer's stop, the medal ceremony, the ending and the final time; the ball's options (a form forced,
+  level; `NEXT WORLD`; Space's last boss to the bridge in both packs; the walk and the bridge; the open ways (player
+  0 walks out of Atlantis's doorway, along the walk, through the cave's way in to the fountain, out again and into
+  Space's part, with 6 crystals due and none taken, and the ball kept); the fountain after a walk (from the bridge's
+  gate into Space's part, back, and to the fountain: the crystals fly, the timer stops, the outro follows); the
+  fountain's crystals, the timer's stop, the medal ceremony, the ending and the final time; the ball's options (a form forced,
   R's change limited, the Power Ball for both players without a mark, the game's rule back; the crystal ball alone
   with three players, a level change and a player who joins late; the Power Ball through Space's boss, with no
   flash); the medal ceremony drawn as the window draws it, on a copy of the state, with no change to the memory's
@@ -442,6 +539,9 @@ What the option doesn't change:
   count. The board at the fountain's end lists the deaths, and the `FINISHED` lines have them.
 - The doors' names: 30 doors, each to its own level; drawn from the player's camera and in front of door 0, with no
   letter dropped and no change to the memory's hash.
+- The portraits' flyovers: 30 portraits, each with its door's level; portrait 0 seen from 400 units in front; every
+  plaque takes its picture in the view's copy; the flyovers of all 30 levels drawn on one machine in one call, more
+  than the 6 states kept, then 3 again; no change to the memory's hash, and 0 hash mismatches after.
 - With `EACH PLAYER FINISHES`: the flash's rule; two players who take Atlantis 1's door apart, player 0 who moves on
   alone while player 1 plays on, with no flash on player 1's machine; player 1 alone through the boss to Carnival's
   part while player 0 stays in Atlantis 2; the level wins and the board of wins in Atlantis 2; one clock; a third
@@ -450,16 +550,23 @@ What the option doesn't change:
   alone to the outro with their time; then player 1 finishes with crystals of their own, joins player 0 in the
   outro, the ceremony shows, and the board has both finishes. With Next World: player 0 alone through Space's three
   boss levels to the bridge, with the count of exits that lets only player 0 finish. 0 hash mismatches.
+- `CATCH-UP`: player 0 takes the exits of Atlantis 1 and 2, so player 1 trails by 2 wins. At `OFF`, `HIGH`, `LOW`
+  and `OFF` again, both machines give player 1 the boosts of the curve (0, 12 6 12, 4 2 4, 0) and player 0 none. The
+  time is unmarked before the option's first use, shows `CATCH-UP` after it, and keeps it with the option off. 0 hash
+  mismatches. The boosts in the game: two players in Atlantis 1 in one engine, the same inputs, player 1 with and
+  without 30 percent of each; walking, rolling, the jump, the throw and its lift, the slap and the bounce are each
+  more with the boost, and the same again without it.
 - `make fuzz-nonstop` and the `nonstop=` key in `make fuzz-pack`.
 - Pictures of each part, the walk, the bridge and the fountain come from a window run under Xvfb with two players
-  (not committed: they hold the game's pictures).
+  (not committed: they hold the game's pictures). So do the pictures of the portraits' flyovers, taken with
+  `G64_TEST_VIEW_AT="X,Y,Z,TX,TY,TZ"`, which puts the view's camera at X, Y, Z, looking at TX, TY, TZ.
 
 ## What is left
 
 - With `EACH PLAYER FINISHES`, a player who comes into a super-wayroom instance that runs since the session's start
   (a player stayed there) arrives at that instance's first gate, in Atlantis's part, also after Space's last boss
   (INFERRED from `G64NonStopFirstGate`: the gate is picked when the level is parsed). The start and the bridge are
-  both the instance of level 8 and world 0.
+  both the instance of level 8 and world 0. The player walks from there to the fountain along the walk.
 - With `EACH PLAYER FINISHES`, the board lists 6 finishes. A 7th player's time shows on line 1 only, once every player
   in their level has finished.
 - The flash's test with the option sees no frame of the other player's exit on its own: a test exit removes the glove
@@ -471,3 +578,5 @@ What the option doesn't change:
 - The ceremony's draw is run in the test, and the board's lines are checked, but neither is checked in a picture
   (UNKNOWN how they look; a window run to the fountain with two players settles it).
 - The doors' names aren't checked in a picture (a window run in the super-wayroom settles how they look).
+- `CATCH-UP`'s boosts were measured in Atlantis 1 only. Places that use the glove's speed in other ways (the
+  catapults, the frog, the rotor power-up, swimming) weren't checked with a boost (UNKNOWN whether they feel right).

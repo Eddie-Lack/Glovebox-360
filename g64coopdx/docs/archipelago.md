@@ -553,6 +553,50 @@ The game's side is `G64ApAfterExit` in weemitt/src/game/g64ap.c. It runs after t
 slot data gives `portals` (6 worlds, 0 to 5) and `entrances` (30 level bits, 0 to 29). A seed without the option
 sends neither, and the game's own entrances stay.
 
+### The portraits' flyovers
+
+Each wayroom door has a portrait over it: a plaque platform with tag 11 to 15, or 21 to 25 once the level's garibs
+are all found (the higher of the two shows). Tag 11 + k is over door k: level 1, 2, 3, the boss and the bonus. In the
+game a plaque shows a fixed picture, such as the door's number.
+
+In every Archipelago run, the nearest portraits play a short flyover of the level their door leads to, as Non-stop's
+portraits do (docs/non-stop.md, "The portraits' flyovers"). With moved entrances, that is the level the seed puts
+behind the door. Without them, it is the door's own level. A seed with `world_portals` alone moves no door, so its
+portraits play their own doors' levels. Outside Archipelago, the portraits stay the game's.
+
+- `G64ApPortraits` (g64ap.c) gives each portrait's middle, its door's level (`G64ApSlotLevel` of the entrance's
+  target) and the address its plaque's display list reads its picture from (`G64Plaque` in g64nonstop.c). It reads
+  the game's state and changes nothing.
+- A run is solo: the game's own state is drawn, and there is no view copy to change. So the plaque's list stays as it
+  is. The renderer reads the picture's address as the inset's instead (`gfx_inset_alias` in weemitt/src/gfx/gfx.c, at
+  the G_SETTIMG in gfx_dl.c). An inset's own draw reads the game's memory. A level's picture is in the inset slot of
+  its level bit, so a picture never shows over a door that leads elsewhere.
+- Solo has no boot state. The first flyover makes one: the state from before the start screen (as the start screen's
+  backgrounds use it), then power-on. The mode is off in it. Levels are built from it as in Non-stop, and the engine's
+  state is saved before and loaded again after: the game's memory, its variables, the save file's bytes and the sound
+  table come back as they were.
+- `netplay_solo_flyovers` (src/client/netplay.c) runs once for each drawn frame of solo, before the draw
+  (weemitt/src/port/platform.c). Pictures are drawn once for each game frame. With solo_blend more frames are drawn
+  than the game runs, and those draw none.
+- The limits are Non-stop's: the 3 nearest portraits in the picture, within 1,500 units, play; 2 pictures in a game
+  frame; 1 level built in a game frame; 6 level states kept, about 45 MB. A wayroom has 5 doors, so a visit keeps all
+  of its levels. The boot state adds one state, about 7.4 MB, from the first flyover to the run's end. Every run that
+  visits a wayroom pays these, with or without moved entrances.
+- The hub's portals have no picture of their worlds. In the level file each portal is an invisible exit box
+  (`gbl_bt`, exit types 6 to 11) in the hub's landscape, with no plaque platform near it. Nothing there shows a world,
+  so nothing changes.
+
+The tests: `make ap` checks the portraits of the Atlantis and Pirates wayrooms against the slot data, that two doors
+lead to the levels their portraits show, and that the five flyovers draw with no change to the state. Without moved
+entrances, it checks that the Atlantis and Space wayrooms' portraits give their doors' own levels, and that their
+flyovers draw with no change to the state. With the mode off, there are none.
+`make apwindow` (tests/rom/ap_window.py) plays a run without a server (`G64_TEST_AP_ENTRANCES`) from Atlantis's
+wayroom in the window: the log names the moved levels, the middle portrait's flyover plays, the plaque is the game's
+with `G64_TEST_NO_FLYOVERS`, and the hash is the same with and without, with whole frames and with solo_blend. A
+third round has no moved entrances (each entrance -1 in the hook): the log names Atlantis's own levels, and the same
+checks hold.
+Solo takes test pictures with `G64_TEST_SHOTS` at its window frames.
+
 ## Warps
 
 A warp is a platform with a teleport record: it sends the glove, the ball or both to a fixed point in the same

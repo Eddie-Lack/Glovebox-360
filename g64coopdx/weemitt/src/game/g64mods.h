@@ -62,6 +62,25 @@ s32 G64ModsBallCanChange(void);
    off again when this turned it on. */
 void G64SetPowerBall(s32 on);
 
+/* Boosts for one player: a faster glove (G64_BOOST_SPEED: walking, running and rolling), a higher jump
+   (G64_BOOST_JUMP: the jump and the double jump) and more power in the ball (G64_BOOST_BALL: throws, slaps and
+   bounces). Each is a percent above the game's own, 0 to G64_BOOST_MAX. A script sets them (game.boost); Non-stop's
+   option CATCH-UP gives them to the players who trail in level wins. All 0 is the game's own rule. */
+#define G64_BOOST_SPEED 0
+#define G64_BOOST_JUMP 1
+#define G64_BOOST_BALL 2
+#define G64_BOOST_MAX 100
+void G64SetBoost(s32 player, s32 speed, s32 jump, s32 ball);
+s32 G64Boost(s32 player, s32 kind);
+/* The boost of the player in the globals. */
+s32 G64BoostHere(s32 kind);
+/* For the game: multiplies *v by the boost of the player in the globals, when they have one. */
+void G64BoostScale(s32 kind, f32 *v);
+/* Around the glove's input (ProcessInput): the glove's and the ball's top speeds and the glove's push, raised by the
+   boost of the player in the globals, and put back after. */
+void G64BoostInputBegin(void);
+void G64BoostInputEnd(void);
+
 /* The game's side: once a frame before the script runs (the clones' paths), after the players' proxies are updated
    (the clones' actors), in the world's drawing (the surface), and when the level's memory is freed. */
 void G64ModsFrame(void);
@@ -70,8 +89,8 @@ void G64ModsDrawSurface(void);
 void G64ModsFree(void);
 /* A clone's color, which DrawActor multiplies into the glove's (G64ActorTint), or 0 for an actor that isn't one. */
 u32 G64ModsTint(struct Actor *a);
-/* A number for the comparison between machines: the surface, the lock, the clones, the first-person view and the
-   ball's forms. 0 while
+/* A number for the comparison between machines: the surface, the lock, the clones, the first-person view, the
+   ball's forms and the boosts. 0 while
    no script has used them. The paths and the clones' actors are in the game's memory, which the state hash covers already. */
 u32 G64ModsHash(void);
 

@@ -547,32 +547,36 @@ s32 G64TitleTextFlat(struct Text *t) {
     return 0;
 }
 
-/* A bar's text in the large font with a black outline: the text, then the black text one point to each side. The
-   game draws a text added later in a frame below the ones added before it (AddText). */
-static void outlined(s32 x, s32 y, u32 rgb, s32 alpha, f32 scale, const char *s, s32 gray) {
+/* A text drawn in one flat color: a gray bar's letters, and the chosen bar's outline. */
+static struct Text *flat_text(struct Text *t) {
+    if (t != NULL && flatCount < FLAT_MAX)
+        flat[flatCount++] = t;
+    return t;
+}
+
+/* A bar's text in the large font with an outline: the text, then the outline's text one point to each side. The
+   outline is black, or with glow (0xRRGGBB) that flat color. The game draws a text added later in a frame below the
+   ones added before it (AddText). */
+static void outlined(s32 x, s32 y, u32 rgb, s32 alpha, f32 scale, const char *s, s32 gray, u32 glow) {
+    static const s8 side[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+    s32 k;
     struct Text *t = text(x, y, rgb, alpha, scale, 0, s, 0);
-    if (gray && flatCount < FLAT_MAX)
-        flat[flatCount++] = t;
-    text(x - 1, y, 0x000000, alpha, scale, 0, s, 0);
-    text(x + 1, y, 0x000000, alpha, scale, 0, s, 0);
-    text(x, y - 1, 0x000000, alpha, scale, 0, s, 0);
-    text(x, y + 1, 0x000000, alpha, scale, 0, s, 0);
+    if (gray)
+        flat_text(t);
+    for (k = 0; k < 4; k++) {
+        struct Text *o = text(x + side[k][0], y + side[k][1], glow ? glow : 0x000000, alpha, scale, 0, s, 0);
+        if (glow)
+            flat_text(o);
+    }
 }
 
-/* A text drawn in one flat color (on 1): a gray bar's, and the chosen bar's. */
-static void flat_mark(struct Text *t, s32 on) {
-    if (on && t != NULL && flatCount < FLAT_MAX)
-        flat[flatCount++] = t;
-}
-
-/* The chosen bar's letters: flat white that pulses to a light yellow. They are brighter than a bar that isn't
-   chosen, whose letters are the font's own yellow and red, and than a gray bar's. */
-static u32 chosen_tint(f32 pulse) {
+/* The chosen bar's outline: black that pulses to a light yellow. Its letters keep the font's own yellow and red. */
+static u32 chosen_glow(f32 pulse) {
     f32 t = (pulse - 76.0f) / 180.0f;
-    s32 b;
+    s32 c;
     t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
-    b = 0x60 + (s32)(t * (0xFF - 0x60));
-    return 0xFFFF00 | (u32)b;
+    c = (s32)(t * 0xF0);
+    return c == 0 ? 0x010101 : (u32)(c << 16 | c << 8 | (c * 0x80 / 0xF0));
 }
 
 /* A bar's text: the label, a space and the value. With skip, the value shows from its letter skip on, after "...". */
@@ -1044,7 +1048,8 @@ s32 G64TitleMenu(void) {
             f32 room = TILE_WIDTH * barScale - 2.0f * TILE_MARGIN;
             f32 scale, width;
             s32 alpha = off ? 110 : 255;
-            u32 rgb = off ? 0x9A9A9A : sel ? chosen_tint(pulse) : 0xFFFFFF;
+            u32 glow = sel && !off ? chosen_glow(pulse) : 0;
+            u32 rgb = off ? 0x9A9A9A : 0xFFFFFF;
             b->pos.x = BAR_X + (MID - mid - (page.menu ? MENU_BAR_SHIFT : 0.0f)) * BAR_STEP;
             /* A larger y is higher in the picture. The bar's middle stands 11 points above the text's place. */
             b->pos.y = (121.0f - y) / 0.77f;
@@ -1146,20 +1151,19 @@ s32 G64TitleMenu(void) {
                             while (at < len && m < 63 && small_at(&page.rows[i], at, skip) == sm)
                                 run[m++] = v[at++];
                             run[m] = 0;
-                            flat_mark(text((s32)x, (s32)(ty + drop), rgb, alpha, rs, 0, run, 0), sel);
+                            text((s32)x, (s32)(ty + drop), rgb, alpha, rs, 0, run, 0);
                             x += drawn_width(run, rs);
                         }
                     } else if (flags & G64_TITLE_HERE) {
                         text(x0 + (s32)drawn_width(label, scale) + (s32)drawn_width(" ", scale), ty, HERE_TINT, alpha,
                              scale, 0, line + k, 0);
                     } else {
-                        flat_mark(text(x0 + (s32)drawn_width(label, scale) + (s32)drawn_width(" ", scale), ty, rgb,
-                                       alpha, scale, 0, line + k, 0),
-                                  sel);
+                        text(x0 + (s32)drawn_width(label, scale) + (s32)drawn_width(" ", scale), ty, rgb, alpha,
+                             scale, 0, line + k, 0);
                     }
-                    outlined(x0, ty, rgb, alpha, scale, label, sel);
+                    outlined(x0, ty, rgb, alpha, scale, label, 0, glow);
                 } else {
-                    outlined(x0, ty, rgb, off ? 230 : alpha, scale, line, off || sel);
+                    outlined(x0, ty, rgb, off ? 230 : alpha, scale, line, off, glow);
                 }
             }
             /* The bar's place, for the mouse. In the picture its middle is 2 points above the text's place. */

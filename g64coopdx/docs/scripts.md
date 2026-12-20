@@ -103,6 +103,7 @@ of the game's state: every machine has the same, and a rollback takes it back.
 | `game.first_person(kind)` | the first-person view for every player: `"always"` (the glove's own view, which turns head over heels with it), `"steady"` (a level view at the glove's eyes that looks the way the glove travels) or `"off"`. The mode is game state. Each machine draws its own player's view from it, and turns its own stick (docs/playing-online.md, "First Person") |
 | `game.ball_forms(mask)` | the forms R's change may give every player's ball: a bit for each kind, as `game.ball_type` numbers them: 1 rubber, 2 bowling, 8 bearing, 64 crystal. Other bits are left out. A ball in a form that the mask leaves out becomes the first form allowed: the Power Ball, then rubber, bowling, bearing, crystal. With no form allowed, the ball is the rubber ball and R does nothing. `game.ball_forms()` gives the game's own rule back. The beach ball and the snowball stay as the game makes them |
 | `game.power_ball(on)` | with `true`, the game's cheat POWERBALL is on for every player, without its flash and message, and stays on: a player who comes later gets it too. The host doesn't count it as a cheat. `false` turns it off again |
+| `game.boost(p, speed, jump, ball)` | player `p`'s boosts, each a whole percent above the game's own, 0 to 100: `speed` for walking, running and rolling the ball, `jump` for the jump and the double jump, `ball` for throws, slaps, flips and bounces. `game.boost(p)` takes them away. They last until the script changes them, in this level only. Non-stop's `CATCH-UP` uses them |
 | `game.tint_garib(k, color)` | colors garib `k`. The color is `0xRRGGBB`. The game multiplies it into the garib's picture, which is red and yellow, and adds three quarters of the color's blue. `0xB040FF` makes a purple garib, and `0xFFFFFF` gives it its own colors back. Gives `true` when there is such a garib |
 
 The garibs are numbered in the order of the level's own lists. The numbers stay the same while the level runs: a
@@ -309,6 +310,8 @@ player `p`: only the host sets them, and a script reads them with `game.session`
   every level the run needs: levels 1 to 3 and the boss of each world, and Space's three boss levels. Value 32 + `p`
   is the session's clock at player `p`'s finish, plus 1, or 0. The host sets both (`G64_NONSTOP_MAY_FINISH_KEY` and
   `G64_NONSTOP_FINISH_KEY` in src/client/imsg.h).
+- Non-stop's script asks for value 14 once when its option `CATCH-UP` is on, and shows `CATCH-UP` after the time
+  while it isn't 0.
 - In Non-stop the host counts each player's deaths in the run in values 10 to 13, a byte for each player, as the wins:
   player `p`'s deaths are `(game.session(10 + p // 4) >> (8 * (p % 4))) & 0xFF`. They count from the run's start
   (value 0) and stop at 255 (`G64_NONSTOP_DEATHS_KEY` in src/client/imsg.h).
@@ -323,15 +326,23 @@ a whole number. The script declares and reads it with one call:
 | `game.option(n, label, default, min, max)` | the value of option `n`, 0 to 15, as the host set it, or `default` while the host hasn't set it. The value is kept within `min` and `max`, from -1000000 to 1000000 |
 | `game.option(n, label, default, min, max, step)` | the same, with values on steps of `step` from `min` |
 | `game.option(n, label, default, min, max, step, unit)` | the same, with a short unit that the menu shows after the value, such as `"S"` |
+| `game.option(n, label, default, min, max, step, names)` | the same, with a name for each value, a bar between two: the menu shows the names in place of the numbers. The script still reads the number |
 
     -- 30 seconds between two effects, 10 to 120 in steps of 5.
     local function every()
       return game.option(0, "EFFECT TIME", 30, 10, 120, 5, "S") * 20
     end
 
+    -- OFF, LOW, MEDIUM or HIGH: 0 to 3.
+    local function strength()
+      return game.option(6, "CATCH-UP", 0, 0, 3, 1, "OFF|LOW|MEDIUM|HIGH")
+    end
+
 - The menu reads the options from the script's text, without running it. Write each call's arguments as plain
   numbers and texts in quotes: a call with a name or a sum in them isn't shown. The label is 1 to 23 characters and
   the unit 1 to 7, without a backslash. The first call with a number counts; write the others the same.
+- Names: one for each value from `min` to `max` in the steps, 16 at most, each 1 to 15 characters, 63 in all with
+  the bars. A text with a bar is always a list of names. A call whose names don't fit isn't shown.
 - MODS shows each option as a bar on the pack's page. The host changes it there before a game, and during a game in
   the Esc menu's **Mod options**. Only the host sets options. A player who downloaded the pack needs nothing.
 - Every level starts without the options, also the first, and has them a few frames later. A level that starts

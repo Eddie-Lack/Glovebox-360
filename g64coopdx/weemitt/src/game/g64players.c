@@ -938,7 +938,9 @@ static void player_frame(s32 p) {
     UpdateActor(&camera);
     handControl.flags &= ~1;
     if (gameInfo.mode != 5 && !G64HideGhostStep()) {
+        G64BoostInputBegin();
         ProcessInput();
+        G64BoostInputEnd();
         UpdateActorPositionDependencies();
         MoveBall();
         MoveHand();
@@ -2435,6 +2437,67 @@ void G64PuzzleSlotEnd(s32 i) {
         swap_slot(slots[i]);
         logicSlot = 0;
     }
+}
+
+/* The ice of Prehistoric 1 holds the ball where the level put it (the level's BALL_START gives ballStatic 1). Every
+   player starts with the ball held: the slots are copies of the first player. A puzzle frees it when the ice breaks
+   (puzzle.c, ACTION_UNFREEZE_BALL), with the first player in the globals. This frees the other players' balls the same
+   way, and the start copy's, which a player who comes later starts from. A ball that the game keeps away (ballStatic 2:
+   left in another level, or parked by the Forge) stays as it is. */
+static void unfreeze_ball(G64Slot *s) {
+    if (s->ballStatic == 1) {
+        s->ballStatic = 0;
+        s->ball.flags |= 0x19;
+    }
+}
+
+void G64UnfreezeBalls(void) {
+    s32 i;
+    for (i = 1; i < slotCount; i++)
+        if (slot_used(i))
+            unfreeze_ball((G64Slot *)slots[i]);
+    if (startSlot)
+        unfreeze_ball((G64Slot *)startSlot);
+}
+
+/* An actor's object forgets the platform, as KillPlatform does for the actors in the game's list. */
+static void forget_platform(Actor *a, Platform *platform) {
+    ActorObject *o = a->obj;
+    if (o == NULL)
+        return;
+    if (o->platform == platform)
+        o->platform = NULL;
+    if (o->prevPlatform == platform)
+        o->prevPlatform = NULL;
+    if (o->contactPlatform == platform)
+        o->contactPlatform = NULL;
+    if (o->prevContactPlatform == platform)
+        o->prevContactPlatform = NULL;
+}
+
+static void slot_forget_platform(G64Slot *s, Platform *platform) {
+    forget_platform(&s->hand, platform);
+    forget_platform(&s->ball, platform);
+    forget_platform(&s->camera, platform);
+    forget_platform(&s->cameraInfo.actor, platform);
+    forget_platform(slot_hand_actor(s, &handControl.edgeProbe), platform);
+    forget_platform(slot_hand_actor(s, &handControl.frontProbe), platform);
+}
+
+void G64PlatformKilled(Platform *platform) {
+    s32 i;
+    for (i = 1; i < slotCount; i++)
+        if (slot_used(i))
+            slot_forget_platform((G64Slot *)slots[i], platform);
+    if (startSlot)
+        slot_forget_platform((G64Slot *)startSlot, platform);
+}
+
+s32 G64BallHeld(s32 player) {
+    s32 i = slot_of(player);
+    if (i < 0 || !slot_used(i))
+        return -1;
+    return i ? ((G64Slot *)slots[i])->ballStatic : ballStatic;
 }
 
 s32 G64AnyBallOn(struct Platform *p) {
@@ -4099,10 +4162,13 @@ s32 G64PickupPlace(s32 k, f32 *x, f32 *y, f32 *z) {
     return 0;
 }
 
-/* Any ball (the host's choice for the session, g64AnyBall). A glove may take any free ball, not only its own.
-   Each player still has one ball in the game's sense: the one in their slot, which their glove touches, holds and
-   throws. When a free glove touches another player's free ball, the two players' balls change places in the slots:
-   the glove's player now has the ball it touched, and the other player has the ball the first one left behind.
+/* Any ball (the host's choice for the session, g64AnyBall). Balls belong to no one: a glove may take any free ball, not
+   only its own, and then does with it all it does with its own. Each player still has one ball in the game's sense:
+   the one in their slot, which their glove touches, holds and throws. When a free glove touches another player's free
+   ball, or is under it as it falls, as the game's catch wants it (glove_catches), the two players' balls change places
+   in the slots: the glove's player now has the ball, and the other player has the ball the first one left behind,
+   where it lies. The glove's own part of the next frame then joins, catches or rides the ball as the game does. A
+   glove that holds its ball, or is at it, takes no other: one ball for each glove, as in the game.
    Every ball keeps its real owner, the player it started with: ballOwner[p] is the real owner of the ball in
    player p's slot. A ball that is lost kills its real owner, whoever has it: the player who has it gets it back
    whole at their checkpoint and lives, and the owner dies at the frame's end (ballKill).
@@ -4140,6 +4206,7 @@ typedef struct BallRef {
     PTR32(ObjectInstance) *crystal;
     u32 *tex[6];
     Actor *glove;
+    HandControl *hc;
     /* The player is dying or respawning (dying), or held for a cameo or a tip (held). */
     s32 dying;
     s32 held;
@@ -4158,6 +4225,7 @@ static s32 ball_ref(s32 i, BallRef *r) {
         for (k = 0; k < 6; k++)
             r->tex[k] = tex_word(k);
         r->glove = &hand;
+        r->hc = &handControl;
         r->dying = handControl.deathTimer || restarts[g64Member[0]].timer;
         /* A hide-and-seek prop's ball is parked and its glove takes no ball (g64hide.c). */
         r->held = handControl.noControlTimer != 0 || G64HideGhost(g64Member[0]);
@@ -4177,6 +4245,7 @@ static s32 ball_ref(s32 i, BallRef *r) {
         for (k = 0; k < 6; k++)
             r->tex[k] = tex_word(k) ? &s->texWords[k] : NULL;
         r->glove = &s->hand;
+        r->hc = slot_control(s);
         r->dying = slot_control(s)->deathTimer || restarts[g64Member[i]].timer;
         r->held = slot_control(s)->noControlTimer != 0 || G64HideGhost(g64Member[i]);
     }
@@ -4238,6 +4307,24 @@ static s32 glove_reaches(const BallRef *r, const BallRef *b) {
     return DistanceBetweenPointsSquared(&r->glove->pos, &b->ball->pos) < reach * reach;
 }
 
+extern u8 handActionValidityTable[][45];
+
+/* 1 when the glove of r would start to catch the ball of b in its next part of the frame, as the game's
+   HandCatchAllowed tests a glove's own ball (hand.c): the ball falls and isn't on the ground, it is more than 20 above
+   the glove and within 20 of it across, and not in water. The glove's action is one a catch may follow, and nothing
+   holds its action. */
+static s32 glove_catches(const BallRef *r, const BallRef *b) {
+    Actor *g = r->glove, *a = b->ball;
+    if (r->hc->actionLock || (g->flags & 0x8000) || g->state == NULL || a->obj == NULL || a->state == NULL
+        || g->state->mode >= 45 || !handActionValidityTable[g->state->mode][HAND_CATCH])
+        return 0;
+    if ((a->flags & 0x200000) && (a->state->waterState || g->state->waterState == INWATER_SWIMMING))
+        return 0;
+    if (a->obj->onGround || !(a->vel.y < 0.0f))
+        return 0;
+    return a->pos.y - g->pos.y > 20.0f && DistanceBetweenPoints2D(&g->pos, &a->pos) < 20.0f;
+}
+
 /* ball.c: the ball of the player in the globals is lost for good. It returns 1 when the ball is another player's.
    That player dies for it at the frame's end. This one lets go of it, and gets it back whole the way a respawn
    brings a ball back: at their checkpoint, or over their glove when they have none. */
@@ -4270,7 +4357,7 @@ s32 G64BallLostElsewhere(void) {
 }
 
 /* Once a frame, after every player's own part, with the first player in the globals: the owners of lost balls
-   die, and the free gloves take the free balls they touch. */
+   die, and the free gloves take the free balls they touch or would catch. */
 void G64AnyBallStep(void) {
     s32 i, j;
     u32 moved = 0;
@@ -4305,14 +4392,16 @@ void G64AnyBallStep(void) {
     for (i = 0; i < slotCount; i++) {
         BallRef mine, theirs;
         if ((moved & (1u << i)) || !ball_ref(i, &mine) || mine.dying || mine.held || !ball_free(&mine)
-            || glove_reaches(&mine, &mine))
+            || glove_reaches(&mine, &mine) || glove_catches(&mine, &mine))
             continue;
         for (j = 0; j < slotCount; j++) {
             if (j == i || (moved & (1u << j)) || !ball_ref(j, &theirs) || theirs.dying || theirs.held
                 || !ball_free(&theirs))
                 continue;
-            /* The ball's own player keeps it while their glove is at it. */
-            if (!glove_reaches(&mine, &theirs) || glove_reaches(&theirs, &theirs))
+            /* The glove touches the ball or is under it as it falls. The ball's own player keeps it while their glove is
+               at it or under it. */
+            if ((!glove_reaches(&mine, &theirs) && !glove_catches(&mine, &theirs)) || glove_reaches(&theirs, &theirs)
+                || glove_catches(&theirs, &theirs))
                 continue;
             exchange_balls(i, j);
             moved |= 1u << i | 1u << j;

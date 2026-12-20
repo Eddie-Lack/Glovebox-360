@@ -127,6 +127,8 @@ void netplay_pack_answer(int yes);
 int netplay_pack_level(void);
 /* The loaded pack's start= level (a pack of a script alone), or -1 for none. */
 int netplay_pack_start(void);
+/* 1 when the chosen pack is a Non-stop pack (nonstop=). */
+int netplay_pack_nonstop(void);
 /* 1 when the loaded pack's level is made from one of the ROM's own levels, as a Forge save of a level of the game
  * is. Such a pack holds game data: it plays on this machine and is never sent to another player. */
 int netplay_pack_local(const unsigned char *rom, unsigned long romSize);
@@ -281,6 +283,15 @@ unsigned netplay_game_frame(void);
 const char *netplay_test_shot(void);
 /* 1 while a test's picture waits; the blend its frame is drawn at (-1 for the latest game frame as it is). */
 int netplay_test_shot_waiting(void);
+/* Non-stop's portraits' flyovers (flyover.h): draws the pictures that the latest netplay_frame asked for into the
+   renderer's insets. Call it after a netplay_frame that built lists, before the frame is drawn, with the GL context
+   current. */
+void netplay_flyovers(void);
+/* An Archipelago run's wayroom portraits (docs/archipelago.md, "The portraits' flyovers"): solo, with the entrances
+   moved. Call it once for each drawn frame, after the game's updates and before the frame is drawn, with the GL
+   context current. beforeTitle is the state from before the start screen; allowed is 0 where the flyovers don't
+   play (VR). The engine's state is the same after. netplay_end frees what it made. */
+void netplay_solo_flyovers(Engine *e, const void *beforeTitle, int allowed);
 float netplay_test_shot_t(void);
 /* The tip that the local player reads, as of the last netplay_frame: the number of lines on its page (0 when the
  * player reads none), each line, and 1 when another page follows. The game holds the reader and takes their A. */

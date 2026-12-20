@@ -1228,6 +1228,24 @@ void G64MenuBackdropView(void);
 void G64TitleBackdrop(int on);
 int port_game_draw_view(PortFrameTask *tasks, int max);
 
+/* g64coopdx: solo's test pictures. G64_TEST_SHOTS="PREFIX:FRAME,FRAME,..." names a picture of the window at each of
+   solo's window frames, or at the first after it, once. NULL when none is due. */
+static const char *solo_test_shot(long frame) {
+    static char name[600];
+    static long done = -1;
+    const char *shots = getenv("G64_TEST_SHOTS"), *at = shots ? strchr(shots, ':') : NULL;
+    while (at) {
+        long want = strtol(at + 1, NULL, 10);
+        if (want <= frame && want > done) {
+            snprintf(name, sizeof name, "%.*s%05u.png", (int)(strchr(shots, ':') - shots), shots, (unsigned)want);
+            done = want;
+            return name;
+        }
+        at = strchr(at + 1, ',');
+    }
+    return NULL;
+}
+
 void g64_title_begin(const Settings *st) {
     unsigned cfbA, cfbB;
 
@@ -4700,6 +4718,24 @@ menu_again:
                    Ballworld comes first: it picks the save file. */
                 apply_logic_settings(&settings);
                 g64_launcher_solo();
+                {
+                    /* A test: G64_TEST_AP_ENTRANCES=WORLD:B0,...,B29 plays solo as an Archipelago run without a
+                       server: the entrance at level bit k leads to the level of bit Bk, or stays the game's when Bk is
+                       -1, and a level that --level starts has world WORLD's progress (tests/rom/ap_window.py). */
+                    extern void G64ApTestEntrances(int world, const int *to);
+                    const char *v = getenv("G64_TEST_AP_ENTRANCES");
+                    int to[30], world = 0, k = 0, used = 0;
+                    if (v != NULL && sscanf(v, "%d:%n", &world, &used) == 1) {
+                        for (v += used; k < 30 && sscanf(v, "%d%n", &to[k], &used) == 1; k++) {
+                            v += used;
+                            v += *v == ',';
+                        }
+                    }
+                    if (k == 30) {
+                        G64ApTestEntrances(world, to);
+                        plog_printf("g64coopdx: a test: an Archipelago run without a server, world %d", world);
+                    }
+                }
                 /* Playing alone shows the console's boot: the logos, the fly-through and the title menu. With
                    SINGLEPLAYER's SKIP TITLE, it goes straight to the file select (below). */
                 port_set_skip_intro(G64SoloSkips());
@@ -5179,6 +5215,9 @@ menu_again:
                        wrong prediction then moves the other gloves over a frame, not at once. */
                     gfx_interp_record((const GfxTask *)tasks, (int)n, online_cut() || vrSnapCut);
                     vrSnapCut = 0;
+                    /* g64coopdx: Non-stop's portraits draw their flyovers into the renderer's insets, with the view's
+                       state back in the engine after. */
+                    netplay_flyovers();
                     if (opt.vrTest || vrTest.xr) {
                         vr_test_after_frame();
                     }
@@ -5475,6 +5514,11 @@ menu_again:
         }
 #endif
 #ifdef PORT_STUDIO
+        /* g64coopdx: an Archipelago run's wayroom portraits play the levels behind their doors, drawn into the
+           renderer's insets before the frame. The game's state is the same after. */
+        if (soloStart && !netplay_active()) {
+            netplay_solo_flyovers(studio_engine(), titleSaved, 1);
+        }
         if ((opt.vrTest || vrTest.xr) && netplay_active()) {
             vr_test_draw(tasks, (int)taskCount, w, h);
         } else
@@ -5504,8 +5548,9 @@ menu_again:
             g64_pause_draw(window);
         }
         {
-            /* g64coopdx: a test's picture of the window (G64_TEST_SHOTS, tests/rom/firstperson_window.py). */
-            const char *shotName = netplay_active() ? netplay_test_shot() : NULL;
+            /* g64coopdx: a test's picture of the window (G64_TEST_SHOTS, tests/rom/firstperson_window.py). Solo takes
+               it at its window frames (tests/rom/ap_window.py). */
+            const char *shotName = netplay_active() ? netplay_test_shot() : soloStart ? solo_test_shot(windowTicks) : NULL;
             unsigned char *rgba;
             int sw, sh;
             if (shotName != NULL && (rgba = gfx_read_window(&sw, &sh)) != NULL) {

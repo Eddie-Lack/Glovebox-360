@@ -86,3 +86,17 @@ int gfx_scene_project(const GfxSceneView *v, float x, float y, float z, float *s
 
 void gfx_debug_lines(const GfxDebugLine *lines, int count, int depth) {
 }
+
+int gfx_inset_draw(int slot, const GfxTask *tasks, int count, int w, int h, float wide) {
+    return 0;
+}
+
+unsigned int gfx_inset_texture(unsigned int addr, int *w, int *h) {
+    return 0;
+}
+
+void gfx_insets_free(void) {
+}
+
+void gfx_inset_alias(const unsigned int *addr, const int *slot, int count) {
+}

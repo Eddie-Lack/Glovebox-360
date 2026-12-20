@@ -473,6 +473,155 @@ int gfx_composite_layer(int w, int h, const float planes[2], const float projZ[2
     return gfx_render_composite(L.colorTex, L.depthTex, L.width, L.height, w, h, planes, projZ, bias, writeDepth);
 }
 
+/* ---- g64coopdx: insets (gfx_inset_draw). Each has a target to draw into, single-sampled, and a texture that holds
+   the picture upright: row 0 is the top, as a game texture's is. */
+
+static struct {
+    int width, height;
+    GLuint fbo, color, depth; /* the drawing target */
+    GLuint texFbo, tex;       /* the picture */
+    int have;
+} insets[GFX_INSETS];
+
+static void free_inset(int slot) {
+    GLuint fbos[2] = {insets[slot].fbo, insets[slot].texFbo};
+    GLuint rbs[2] = {insets[slot].color, insets[slot].depth};
+
+    glDeleteFramebuffers(2, fbos);
+    glDeleteRenderbuffers(2, rbs);
+    glDeleteTextures(1, &insets[slot].tex);
+    memset(&insets[slot], 0, sizeof(insets[slot]));
+}
+
+static int ensure_inset(int slot, int w, int h) {
+    int bad;
+
+    if (insets[slot].fbo && insets[slot].width == w && insets[slot].height == h) {
+        return 1;
+    }
+    free_inset(slot);
+    insets[slot].width = w;
+    insets[slot].height = h;
+    glGenFramebuffers(1, &insets[slot].fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, insets[slot].fbo);
+    insets[slot].color = make_renderbuffer(GL_RGBA8, 0, w, h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, insets[slot].color);
+    insets[slot].depth = make_renderbuffer(GL_DEPTH_COMPONENT32F, 0, w, h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, insets[slot].depth);
+    bad = glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE;
+    insets[slot].tex = make_texture(GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, w, h);
+    glGenFramebuffers(1, &insets[slot].texFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, insets[slot].texFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, insets[slot].tex, 0);
+    bad |= glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE;
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    if (bad) {
+        free_inset(slot);
+        gfx_log("gfx: cannot create a %dx%d inset", w, h);
+        return 0;
+    }
+    return 1;
+}
+
+/* The aliases (gfx_inset_alias), and 1 while an inset draws: its lists read the game's memory. */
+static unsigned int aliasFrom[GFX_INSETS], aliasTo[GFX_INSETS];
+static int aliasCount, insetDrawing;
+
+void gfx_inset_alias(const unsigned int *addr, const int *slot, int count) {
+    int k;
+
+    aliasCount = 0;
+    for (k = 0; k < count && aliasCount < GFX_INSETS; k++) {
+        if (slot[k] >= 0 && slot[k] < GFX_INSETS && addr[k] != 0) {
+            aliasFrom[aliasCount] = addr[k];
+            aliasTo[aliasCount++] = GFX_INSET_IMAGE(slot[k]);
+        }
+    }
+}
+
+u32 gfx_inset_alias_of(u32 addr) {
+    int k;
+
+    for (k = 0; k < aliasCount && !insetDrawing; k++) {
+        if (aliasFrom[k] == addr) {
+            return aliasTo[k];
+        }
+    }
+    return 0;
+}
+
+int gfx_inset_draw(int slot, const GfxTask *tasks, int count, int w, int h, float wide) {
+    float t = gfx_interp_time();
+    int i;
+
+    if (!F.ready || slot < 0 || slot >= GFX_INSETS || count <= 0 || w <= 0 || h <= 0 || !ensure_inset(slot, w, h)) {
+        return 0;
+    }
+    /* The interpolation's records are the main frame's: an inset's lists are drawn as they are. */
+    gfx_interp_set(-1.0f);
+    gfx_mem_next_frame();
+    gfx_render_set_msaa(0);
+    gfx_dl_set_wide(wide);
+    gfx_render_begin(w, h, wide);
+    gfx_interp_begin_draw();
+    gfx_dl_begin_frame();
+    insetDrawing = 1;
+    for (i = 0; i < count; i++) {
+        gfx_dl_run_task(tasks[i].addr, tasks[i].sprite2d);
+    }
+    insetDrawing = 0;
+    gfx_interp_end_draw();
+    glBindFramebuffer(GL_FRAMEBUFFER, insets[slot].fbo);
+    gfx_render_end();
+    /* Upside down into the texture: OpenGL's rows start at the bottom. */
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, insets[slot].fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, insets[slot].texFbo);
+    glBlitFramebuffer(0, 0, w, h, 0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    /* The game's alpha may be below 1: the picture is opaque. */
+    glBindFramebuffer(GL_FRAMEBUFFER, insets[slot].texFbo);
+    glViewport(0, 0, w, h);
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gfx_tex_end_frame();
+    gfx_render_set_msaa(F.samples > 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    gfx_interp_set(t);
+    insets[slot].have = 1;
+    return 1;
+}
+
+unsigned int gfx_inset_texture(unsigned int addr, int *w, int *h) {
+    unsigned int slot;
+
+    if (addr < GFX_INSET_FIRST || addr >= GFX_INSET_IMAGE(GFX_INSETS) || (addr & 0xFFFFu) != 0) {
+        return 0;
+    }
+    slot = (addr - GFX_INSET_FIRST) >> 16;
+    if (!insets[slot].have) {
+        return 0;
+    }
+    *w = insets[slot].width;
+    *h = insets[slot].height;
+    return insets[slot].tex;
+}
+
+void gfx_insets_free(void) {
+    int k;
+
+    if (!F.ready) {
+        return;
+    }
+    for (k = 0; k < GFX_INSETS; k++) {
+        if (insets[k].fbo || insets[k].tex) {
+            free_inset(k);
+        }
+    }
+}
+
 void gfx_set_drawable_size(int drawableW, int drawableH) {
     F.drawW = drawableW;
     F.drawH = drawableH;
@@ -790,6 +939,7 @@ void gfx_shutdown(void) {
     if (!F.ready) {
         return;
     }
+    gfx_insets_free();
     free_targets();
     free_layer_targets();
     free_console_target();

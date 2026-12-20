@@ -2064,7 +2064,7 @@ static void cheat_mark(const char *what) {
 }
 
 /* g64coopdx: the pack's options during a game this machine hosts (src/client/packopts.h). Labels only: each
-   option's label and its unit come from the pack's script. A change reaches every level a few frames later. */
+   option's label, its unit and its values' names come from the pack's script. A change reaches every level a few frames later. */
 static void mod_options_window() {
     const g64_pack_option *o = netplay_options();
     fit_next_window();
@@ -2082,7 +2082,7 @@ static void mod_options_window() {
         /* The slider moves in the option's steps from its lowest value. */
         int steps = (o[n].max - o[n].min) / o[n].step, at = (v - o[n].min) / o[n].step;
         char shown[40];
-        snprintf(shown, sizeof shown, "%d%s%s", v, o[n].unit[0] ? " " : "", o[n].unit);
+        g64_pack_option_text(&o[n], v, shown, sizeof shown);
         if (ImGui::SliderInt(o[n].label, &at, 0, steps, shown, ImGuiSliderFlags_AlwaysClamp)) {
             netplay_set_option(n, o[n].min + at * o[n].step);
         }

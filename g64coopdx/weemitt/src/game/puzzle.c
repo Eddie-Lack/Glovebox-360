@@ -641,6 +641,8 @@ void PuzzleExecuteAction(PuzzleAction *action) {
         case ACTION_UNFREEZE_BALL:
             ballStatic = 0;
             ball.flags |= 0x19;
+            /* g64coopdx: the other players' balls too (g64players.c). */
+            G64UnfreezeBalls();
             return;
         case ACTION_SET_CAM_DIST:
             levelCamDistance = action->value;

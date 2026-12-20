@@ -109,6 +109,7 @@
 "game.first_person"
 "game.line"
 "game.tint_ball"
+"game.boost"
 "game.keep_ball"
 "game.checkpoints"
 "game.push"

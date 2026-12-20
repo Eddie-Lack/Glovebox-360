@@ -789,6 +789,8 @@ void ApplyAction(s32 action) {
             } else {
                 hand.vel.y = levelHandScale * 7.0 / 0.05;
             }
+            /* g64coopdx: a player's jump boost (g64mods.h). */
+            G64BoostScale(G64_BOOST_JUMP, &hand.vel.y);
             SetHandRadius(&hand.obj->spheres[0].targetRadius, 13.0f);
             PlaySample((Random(2) + 249), &hand.pos, 110, 130);
             handControl.actionLock = 1;
@@ -982,6 +984,7 @@ void ApplyAction(s32 action) {
             FindFlattestPlane(&ball, &plane, &j);
             if (plane != NULL && plane->y > 0.1) {
                 ball.vel.y = levelHandScale * 84.0 / 0.05 / MIN(MAX(ball.phys->mass, 10.0f), 15.0);
+                G64BoostScale(G64_BOOST_BALL, &ball.vel.y);
             }
             ball.phys->moveSpeed = BallBounceMaxSpeed();
             SetHandRadius(&hand.obj->spheres[0].targetRadius, 12.0f);
@@ -1584,7 +1587,9 @@ void MaintainAction(void) {
                 if (val > 0.0f) {
                     val += MIN((ball.obj->spheres[0].radius - 9.0) / 2.0, 0.5);
                 }
-                if (!shrinkExitTimer && DistanceBetweenPoints2D(&hand.pos, &ball.pos) > val + 13.0 && !player.powerups[SPEEDUP]) {
+                /* g64coopdx: a glove with a speed boost keeps a ball that rolls ahead, as with SPEEDUP. */
+                if (!shrinkExitTimer && DistanceBetweenPoints2D(&hand.pos, &ball.pos) > val + 13.0 && !player.powerups[SPEEDUP]
+                    && !G64BoostHere(G64_BOOST_SPEED)) {
                     hand.vel = ball.vel;
                     ApplyAction(HAND_SKIDDING);
                     handControl.actionLock = 10;
@@ -1928,6 +1933,7 @@ void MaintainAction(void) {
                 } else {
                     ball.vel.y = levelHandScale * -15.0f / 0.05;
                 }
+                G64BoostScale(G64_BOOST_BALL, &ball.vel.y);
                 handControl.bounceQueued = 0;
                 ball.prevVel.y = ball.vel.y;
                 if (handControl.prevAction == HAND_BOUNCE) {
@@ -2005,6 +2011,7 @@ void MaintainAction(void) {
                 AccelerateActor2D(&hand, -tempFloat, hand.phys->maxSpeed);
                 handControl.doubleJumped = 1;
                 hand.vel.y = levelHandScale * 8.0 / 0.05;
+                G64BoostScale(G64_BOOST_JUMP, &hand.vel.y);
             }
         }
         break;
@@ -2198,6 +2205,8 @@ void MaintainAction(void) {
                 ball.rot.y = ball.rotAim.y = hand.rot.y;
                 ReleaseBall();
                 ball.vel.y = hand.phys->mass * 13.5 / MAX(ball.phys->mass, 5.0f);
+                /* g64coopdx: a player's ball boost (g64mods.h). */
+                G64BoostScale(G64_BOOST_BALL, &ball.vel.y);
                 ball.vel.x = ball.vel.z = 0.0f;
                 ball.obj->planes[0] = NULL;
                 AccelerateActor2D(&ball, hand.phys->mass * 3.0 / ball.phys->mass, ball.phys->maxSpeed);
@@ -4069,6 +4078,8 @@ void HandThrowActor(Actor *actor) {
     actor->vel = hand.vel;
     temp = 5.25f;
     temp *= hand.phys->mass / actor->phys->mass;
+    /* g64coopdx: a player's ball boost (g64mods.h), also for the throw's preview (the fakeball). */
+    G64BoostScale(G64_BOOST_BALL, &temp);
     AccelerateActorFromActor(&hand, actor, temp, actor->phys->maxSpeed);
     actor->vel.y = temp * 2.0f;
     ActorMaxOutVel(actor, actor->phys->maxSpeed);
@@ -4082,7 +4093,15 @@ void HandWhackActor(Actor *actor) {
     handMass = hand.phys->mass;
     mass = actor->phys->mass;
     actor->vel.y = handMass * 5.25 / mass;
-    AccelerateActorFromActor(&hand, actor, handMass * 14.0 / mass, actor->phys->maxSpeed);
+    G64BoostScale(G64_BOOST_BALL, &actor->vel.y);
+    /* g64coopdx: a player's ball boost (g64mods.h), also for the slap's preview (the fakeball). */
+    if (G64BoostHere(G64_BOOST_BALL)) {
+        f32 push = handMass * 14.0 / mass;
+        G64BoostScale(G64_BOOST_BALL, &push);
+        AccelerateActorFromActor(&hand, actor, push, actor->phys->maxSpeed);
+    } else {
+        AccelerateActorFromActor(&hand, actor, handMass * 14.0 / mass, actor->phys->maxSpeed);
+    }
 }
 
 void AddFakeball(void) {

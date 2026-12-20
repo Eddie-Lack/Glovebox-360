@@ -228,6 +228,14 @@ s32 G64AnyBallOn(struct Platform *p);
 s32 G64AnyGloveOn(struct Platform *p);
 struct Actor *G64NearestBall(const Vec3 *p);
 struct Actor *G64NearestGlove(const Vec3 *p);
+/* A puzzle frees the ball from the ice (puzzle.c, ACTION_UNFREEZE_BALL): every other player's ball, and the start copy,
+   are freed as the game frees the ball in the globals. For tests: 1 while a player's ball is held where the level put
+   it (ballStatic 1), 2 while the game keeps it away, 0 when it is in play; -1 when the player has no glove. */
+void G64UnfreezeBalls(void);
+/* platform.c (KillPlatform, G64PlatformDetach): the platform is gone. Like the game for the actors in its list, this
+   forgets it in the objects of every other player's glove, ball and cameras, and of the start copy's. */
+void G64PlatformKilled(struct Platform *platform);
+s32 G64BallHeld(s32 player);
 
 /* For tests: puzzle k's state (in the order CheckPuzzles runs them) and its condition j; 0 when there's none. A
    player's ball put at a position, at rest. */
