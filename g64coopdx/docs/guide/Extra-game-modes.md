@@ -2,7 +2,7 @@
 
 _Back to the [guide](README.md)_
 
-These 23 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
+These 24 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
 
 Host one as any mode: choose it on `PACK` in `HOST GAME`. See _[Game modes](Game-modes.md)_.
 
@@ -27,6 +27,7 @@ Everyone in the game needs the `-mods` download
 | _[Basketball](#basketball)_ | Space boss 1, and only there |
 | _[Basketball Sim](#basketball-sim)_ | Space boss 1, and only there |
 | _[Non-stop](#non-stop)_ | The super-wayroom |
+| _[Glod](#glod)_ | Its practice track. Alone, from `SINGLEPLAYER`'s `GLOD` |
 
 A mode that starts in Atlantis 1 or Space boss 1 sets `LEVEL` there when you choose it. You can change `LEVEL` after.
 
@@ -554,3 +555,54 @@ With `CATCH-UP` on, whoever is behind in level wins gets a boost
 ---
 
 _[← Game modes](Game-modes.md)_ · _[Contents](README.md)_ · _[The level editor →](The-level-editor.md)_
+
+## Glod
+
+A pod race round Glover's levels, against up to 15 others
+
+- A pod is a cockpit pulled by two engines on cables
+- 22 tracks: a road through each level, built for full speed
+- 24 racers, each with a pod of its own
+- Alone: open `SINGLEPLAYER` and choose `GLOD`. A slot keeps your money, racers, parts and best times
+- Online: choose it on `PACK` in `HOST GAME`. Bots fill the grid, and a late joiner takes a bot's place
+- The track is the level the game is in. Pick another on `LEVEL` or with the pause menu's Level select
+
+| N64 | In a race |
+| --- | --- |
+| Stick | Steer. Forward puts the nose down, back lifts it |
+| A (held) | Throttle |
+| B (held) | Air brake |
+| Z (held) | Slide |
+| R (held) | Repair |
+| C-left, C-right (held) | Roll onto a side |
+| C-down (held) | Look behind |
+| L | Map, places or nothing |
+
+- **Boost.** Nose down to fill the meter. When it's full, let go of A and press it again
+- **Heat.** A boost heats the engines. Too hot, and an engine catches fire
+- **Damage.** Walls and hard landings wear the engines. Too much, and the pod explodes. It comes back after a few seconds
+- **Repair.** Hold R while you drive. You're slower meanwhile. It also puts out a fire
+
+| Mode | What it is |
+| --- | --- |
+| `TOURNAMENT` | Circuits of races for prize money. Buy parts, hire helpers, win new racers |
+| `FREE PLAY` | One race on any open track |
+| `TIME TRIAL` | Alone against the clock and your best run's ghost |
+| `GARIB DASH` | Garibs lie along the track. Most garibs wins |
+| `BALL RUN` | Each pod tows Glover's ball. A hard hit drops it |
+| `LAST GLOVE` | At each lap, the last pod is out |
+| `WATCH` | 16 bots race and you watch |
+
+### Watching
+
+- The camera picks a pod and a shot by itself: the leader, close fights, boosts, wrecks, the finish
+- A shows the next pod. B changes the shot. Z gives the choice back to the camera
+- Online, everyone watches with a camera of their own
+
+### Auto next
+
+- With `AUTO NEXT` on, the results stay up after a race and count down to the next one
+- The next race starts on another track by itself. All 22 come up before one repeats
+- It works for races you drive and races you watch
+
+_[Playing Glod](../podrace/playing.md)_ has every mode, part and rule.

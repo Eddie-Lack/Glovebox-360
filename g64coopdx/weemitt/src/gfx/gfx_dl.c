@@ -217,6 +217,7 @@ static struct {
     int mvRec[STACK_DEPTH]; /* the interpolation record of each matrix on the stack */
     int projRec;
     int dry;            /* a recording pass: matrices and clip codes only, nothing is drawn */
+    int mirrored;       /* g64coopdx: 1 while the loaded perspective is flipped left to right (gfx_set_mirror) */
     int host;           /* the host translator's walk (gfx_hostgfx.c): dry, and each command is reported */
     int noCull;         /* G_CULLDL never ends a list: the host's walk follows every list, and so does its recording */
     float lastMtx[16];  /* the matrix of the latest G_MTX, after the interpolation */
@@ -235,6 +236,9 @@ static struct {
     int gameInvValid;
     int eyeKind;        /* EYE_ below: what the eye made of the latest projection */
 } rsp;
+
+/* g64coopdx: Glod's mirrored tracks (gfx_set_mirror). */
+static int mirror;
 
 /* g64coopdx: what an eye makes of a projection (eye_projection). */
 #define EYE_PANEL 0     /* the screen's parts: on the head-locked panel */
@@ -588,6 +592,13 @@ static void matrix(u32 w0, u32 w1) {
         }
         memcpy(rsp.gameProj, rsp.proj, sizeof(rsp.proj));
         rsp.gameInvValid = 0;
+        /* g64coopdx: a mirrored view negates clip space's x for a perspective (its w comes from z). The game's own
+           projection stays as it was. */
+        rsp.mirrored = mirror && !eye.on && rsp.proj[11] != 0.0f;
+        if (rsp.mirrored) {
+            rsp.proj[0] = -rsp.proj[0], rsp.proj[4] = -rsp.proj[4];
+            rsp.proj[8] = -rsp.proj[8], rsp.proj[12] = -rsp.proj[12];
+        }
         if (eye.on && !rsp.dry && !rsp.host) {
             eye_projection(!(flags & G_MTX_LOAD), m);
         }
@@ -858,6 +869,10 @@ void gfx_set_back_faces(int on) {
     backFaces = on != 0;
 }
 
+void gfx_set_mirror(int on) {
+    mirror = on != 0;
+}
+
 /* g64coopdx: a start screen bar's outline. The triangle is drawn four times in black below the bar, one N64 point
    to the left, the right, up and down, as the bars' texts are outlined (g64title.c). Clip space spans the 320 by 240
    points of the screen, and the view's widening divides x. */
@@ -921,6 +936,10 @@ static void triangle(int i0, int i1, int i2) {
         float ay = poly[0].y / poly[0].w;
         float area = (poly[1].x / poly[1].w - ax) * (poly[2].y / poly[2].w - ay)
                      - (poly[1].y / poly[1].w - ay) * (poly[2].x / poly[2].w - ax);
+        /* A mirrored view turns each triangle's winding over. */
+        if (rsp.mirrored) {
+            area = -area;
+        }
         if ((area < 0.0f && (cull & GM_CULL_BACK)) || (area > 0.0f && (cull & GM_CULL_FRONT))) {
             /* The Forge's back sides: a back face of a solid surface is drawn see-through, after the scene. */
             if (!backFaces || area >= 0.0f || !(gfxRdp.geometryMode & GM_ZBUFFER) || gfxLayer.on) {

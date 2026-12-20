@@ -471,6 +471,70 @@ void port_dma(void *dst, unsigned int devAddr, unsigned int size) {
     memset(dst, 0, size);
 }
 
+/* Glod's calls (weemitt's g64pod.c): the stand-ins read what the sandbox passes, and the phase follows game.pod. */
+static int podOn;
+static float podSum;
+void G64SetPod(int on, int laps) {
+    podOn = on;
+    (void)laps;
+}
+void G64SetPodBots(int bots, int skill) {
+    (void)bots;
+    (void)skill;
+}
+static void pod_read(const float *v, int count) {
+    int k;
+    for (k = 0; k < count; k++)
+        podSum += v[k];
+}
+void G64SetPodLine(const float *pts, int count, int loop) {
+    pod_read(pts, count * 4);
+    (void)loop;
+}
+void G64SetPodDecks(const float *d, int count) {
+    pod_read(d, count * 7);
+}
+
+void G64SetPodRoad(int on) {
+    (void)on;
+}
+void G64SetPodCuts(const float *v, int count) {
+    pod_read(v, count * 3);
+}
+void G64SetPodPick(int seconds, unsigned int open) {
+    podSum += (float)seconds + (float)open;
+}
+void G64SetPodRacer(int player, int racer, const int *bonus) {
+    podSum += (float)player + (float)racer + (float)bonus[0] + (float)bonus[6];
+}
+void G64SetPodMode(int mode) {
+    podSum += (float)mode;
+}
+void G64SetPodParts(int cap) {
+    podSum += (float)cap;
+}
+void G64SetPodAuto(int seconds) {
+    podSum += (float)seconds;
+}
+int G64PodNextDue(void) {
+    return podOn != 0;
+}
+void G64PodRequestNext(int level) {
+    podSum += (float)level;
+}
+void G64SetPodCheats(unsigned int bits) {
+    podSum += (float)bits;
+}
+void G64SetPodMirror(int on) {
+    podSum += (float)on;
+}
+void G64SetPodBag(int on) {
+    podSum += (float)on * 2.0f;
+}
+int G64PodPhase(void) {
+    return podOn ? 3 : 0;
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     place[0] = place[1] = place[2] = 0;
     frames = 0;

@@ -65,6 +65,8 @@ void gfx_set_options(const GfxOptions *options);
    buffer, are drawn too: see-through (BACK_FACE_ALPHA in gfx_render.c), after the rest of the scene, without writing
    depth. A wall or a sign seen only from one side then shows from behind. It changes only the picture. 0 by default. */
 void gfx_set_back_faces(int on);
+/* g64coopdx: 1 draws the 3D view flipped left to right (Glod's mirrored tracks); 0 as it is. */
+void gfx_set_mirror(int on);
 
 /* Tells the renderer the window's size ahead of gfx_draw_frame, which also sets it. gfx_interp_record needs it to
    widen the view as the drawing will. */

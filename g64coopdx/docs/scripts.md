@@ -399,3 +399,25 @@ From Lua's own libraries a script has `table`, `string` and `math`, and the basi
         game.place(0, x + 5, y, z)
       end
     end
+
+### Calls for Glod
+
+These calls make the extra pack Glod (`packs-extra/glod`), a pod racing game. The race runs in the game: weemitt's
+`src/game/g64pod.c`, with the physics in `src/game/g64podphys.h`. The design is `docs/podrace/plan.md`. The race's
+state is game state, as with the calls above.
+
+| Call | What it gives or does |
+| --- | --- |
+| `game.pod(on, laps, bots, difficulty)` | with `true`, the race runs in this level: the gloves and balls are parked, each player gets a pod on the grid, then `bots` computer racers, 0 to 15 (0 when left out), up to 16 pods. A countdown of 3 seconds, then the race of `laps`, 1 to 9 (3 when left out). `difficulty` is 1 rookie, 2 pro, 3 ace or 4 wizard (2 when left out). `game.pod(false)` stops it: each glove comes back where its pod was |
+| `game.pod_line(points, loop)` | the racing line: a table of x, y, z and half width for each point, 2 to 256 points, each number within 1000000. `loop` is `true` for a lap track (the default) and `false` for a start-to-finish track. A race takes the line before its grid; a call later changes nothing. The bots drive along it, and it counts the laps, the checkpoints and the places |
+| `game.pod_decks(decks)` | the track's decks, bridges and ramps: a table of 7 numbers for each deck, 0 to 48 decks: the x, y and z of one end, of the other end, then the half width (10 to 500). A deck is at most 5000 units long and rises at most its length. Pods drive on decks as on the floor, and each machine draws them. A race takes them before its grid; a call later changes nothing |
+| `game.pod_road(on)` | the next racing line is a road (docs/podrace/redesign.md): the race's floor and walls are the line's, and the level's are not used. Each machine draws the road. A line is a road only when it has 3 points or more, each within 30000 of 0 on each axis, with a half width of 60 to 1000. Call it before `game.pod_line` |
+| `game.pod_cuts(cuts)` | the track's shortcuts: a table of 3 numbers for each, 0 to 8 shortcuts: the line's point where it leaves the line and the point where it comes back (whole numbers, counted from 0), then its half width (10 to 500). It leaves at point 1 or later, rejoins before the line's last point, and skips at least 4 points and less than a quarter of the line's segments. Call it after `game.pod_line`: the line drops the shortcuts. A pod on a shortcut keeps its place in the race, and the best computer racers take them. The deck under a shortcut comes from `game.pod_decks` |
+| `game.pod_pick(seconds, open)` | the racer select before the next grid: 0 to 60 seconds, 0 for none. Each player steps through the racers with the stick, picks with A and takes the pick back with B. The countdown starts once every player has picked, or when the time is up. `open` names the racers that may be picked, as bits of the roster's 24 (`docs/podrace/plan.md`, section 5); 0 or left out gives the 16 open from the start |
+| `game.pod_racer(player, racer, bonus)` | player 0 to 15 drives racer 0 to 23 in the next race, without the select; -1 gives the player the select again. `bonus` is an optional table of 7 whole numbers, 0 to 60: what the player's parts add to each stat, in the order top speed, acceleration, turning, traction, air brake, cooling, repair. A stat with its bonus stops at 200 |
+| `game.pod_mode(mode)` | the next race's mode, taken at its grid: 0 the race, 1 Garib Dash (garibs on the line; each cools both engines and fills the boost meter, and the most garibs wins), 2 Ball Run (each pod tows a ball; a hard hit or landing drops it, and a lap counts only with it), 3 Last Glove (when the leader starts a lap, the last pod is out; the last pod left wins), 4 a watched race (16 computer racers and no player's pod; each machine shows it with its own cameras) |
+| `game.pod_parts(cap)` | the highest grade, 1 to 6, at which the parts of a player's pick from the session count (src/client/podpick.h). Online, each player's program sends the host their racer and parts from their Glod save, and the race gives them that racer. 1 makes every pick's parts stock |
+| `game.pod_phase()` | 0 off, 1 the gloves are being parked, 2 the countdown, 3 the race, 4 its end, 5 the racer select |
+| `game.pod_auto(seconds)` | the results board counts this many seconds down from the race's end, 0 to 120. 0 is no count |
+| `game.pod_over()` | `true` once the seconds of `game.pod_auto` have passed since the race's end |
+| `game.pod_next(level)` | asks the host to send every player to a level, 0 to 39. The players move a few frames later, and the script starts again there. Ask in each frame until then: the host takes the request once. It counts no cheat. The level editor ignores it. Gives `false` in the script's first run |

@@ -10,6 +10,7 @@
 #define G64_NETPLAY_H
 
 #include "packopts.h"
+#include "podghost.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -360,6 +361,24 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
  * exit and at the game's end (soloslots.h). Then netplay_poll as after netplay_start. Returns 0, or -1 with a message
  * in err. */
 enum { NETPLAY_SINGLE_LEVELS = 1, NETPLAY_SINGLE_CHEATS, NETPLAY_SINGLE_PACK };
+
+/* Glod's tournament (packs-extra/glod). A pod's result: kind 1 a player's, 2 a bot's; its racer, its place, whether it
+   finished and its time in frames, the engines' wear it took, its explosions, its garibs and the hidden garib bag (weemitt's G64PodRecord). */
+typedef struct {
+    int kind, player, racer, place, finished, clock, hurt, blasts, garibs, bag;
+} netplay_pod_record;
+/* With on, the next session ends a while after its race does. It clears the results. */
+void netplay_set_pod_end(int on);
+/* The last race's results, up to max pods; returns the count, 0 for a race left before its end. */
+int netplay_pod_results(netplay_pod_record *out, int max);
+/* A time trial's ghost: show (NULL for none) is drawn at the race's clock, and with record the run is kept. The
+   caller keeps show until the session ends. */
+void netplay_pod_ghost(const g64_podghost *show, int record);
+/* The recorded run once its player has finished, its track left for the caller to fill; else NULL. */
+const g64_podghost *netplay_pod_ghost_run(void);
+/* Glod online (podpick.h): this machine's pick, from its Glod save: racer 0 to 23 (-1 for none) and each part's
+   grade (1 to 6) and condition (0 to 100). It goes to the host once in each online game of the pack Glod. */
+void netplay_set_pod_pick(int racer, const int grade[7], const int cond[7]);
 int netplay_start_single(int mode, int slot, int level, const char *packDir, const unsigned char *rom, size_t romSize,
                          char *err, size_t errSize);
 /* The mode of the game that runs or starts now, or 0. */
@@ -661,6 +680,8 @@ void netplay_forge_palette_choose(int kind, int row);
 void netplay_forge_set_back_sides(int on);
 int netplay_forge_back_sides(void);
 int netplay_forge_back_faces(void);
+/* 1 while the view drawn last is of a mirrored Glod track: the picture is drawn flipped (gfx_set_mirror). */
+int netplay_pod_mirror(void);
 void netplay_forge_set_save_name(const char *name);
 
 #ifdef __cplusplus

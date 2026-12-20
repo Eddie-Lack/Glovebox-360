@@ -5509,6 +5509,8 @@ menu_again:
                 backShown = back;
             }
             gfx_set_back_faces(back);
+            /* Glod's mirrored track (netplay_pod_mirror). */
+            gfx_set_mirror(netplay_active() && netplay_pod_mirror());
         }
 #endif
 #ifdef PORT_STUDIO
@@ -5534,6 +5536,7 @@ menu_again:
             }
         }
         gfx_set_back_faces(0);
+        gfx_set_mirror(0);
         /* A headset's frame that began must end, also when nothing was sent to it. */
         g64_xr_frame_end(NULL);
 #endif

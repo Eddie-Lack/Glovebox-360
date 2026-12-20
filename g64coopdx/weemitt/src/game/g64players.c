@@ -44,6 +44,7 @@ PORT_C_END
 
 PORT_C_BEGIN
 #include "g64players.h"
+#include "g64pod.h"
 #include "g64title.h"
 #include "g64mods.h"
 #include "g64hoops.h"
@@ -1862,8 +1863,9 @@ static void player_sent(s32 player, s32 level, s32 world) {
     G64ExitRecord *r;
     if ((gone & bit) || g64ExitCount >= G64_MAX_PLAYERS || slot_of(player) < 0)
         return;
-    /* A player in the Forge's edit mode stays out of play, in their level. */
-    if (G64ForgeParked(player))
+    /* A player in the Forge's edit mode stays out of play, in their level. A player whom a pod race parked (g64pod.c)
+       leaves as any other: the race's next track, or the Level select during a race. */
+    if (G64ForgeParked(player) && !G64PodRunning())
         return;
     gone |= bit;
     leaving |= bit;
@@ -3258,12 +3260,20 @@ u32 G64TipReaders(const Vec3 *pos) {
     return readers;
 }
 
+/* Closes every player's tip. A pod race does it at its grid. */
+void G64TipsClose(void) {
+    s32 p;
+    for (p = 0; p < G64_MAX_PLAYERS; p++)
+        tipLine[p] = 0;
+}
+
 s32 G64TipOpen(u32 players, s32 tag, const Vec3 *pos) {
     s32 p, opened = 0;
     for (p = 0; p < G64_MAX_PLAYERS; p++) {
         /* A player in the Forge's edit mode reads no tip: they have no button to close it with. Nor does a
-           hide-and-seek prop's glove (g64hide.c). */
-        if (!(players & lastPresent & (1u << p)) || tipLine[p] || G64ForgeParked(p) || G64HideGhost(p))
+           hide-and-seek prop's glove (g64hide.c). Nor does anyone in a pod race: the box would cover the race. */
+        if (!(players & lastPresent & (1u << p)) || tipLine[p] || G64ForgeParked(p) || G64HideGhost(p) ||
+            G64PodRunning())
             continue;
         tipLine[p] = (s16)(TipFirstLine(tag) + 1);
         tipTime[p] = 0;

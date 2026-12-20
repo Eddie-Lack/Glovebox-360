@@ -293,6 +293,85 @@ void G64SetHunterFog(int on, int fogStart, int fogEnd, unsigned int rgb) {
     (void)rgb;
 }
 
+/* Glod's calls (weemitt's g64pod.c): the stand-in keeps what game.pod set. */
+static int podOn = -1, podLaps;
+void G64SetPod(int on, int laps) {
+    podOn = on;
+    podLaps = laps;
+}
+int G64PodPhase(void) {
+    return podOn == 1 ? 3 : 0;
+}
+static int podBots = -1, podSkill = -1, podPoints, podLoop = -1;
+void G64SetPodBots(int bots, int skill) {
+    podBots = bots;
+    podSkill = skill;
+}
+void G64SetPodLine(const float *pts, int count, int loop) {
+    (void)pts;
+    podPoints = count;
+    podLoop = loop;
+}
+static int podDecks = -1;
+static float podDeckWidth;
+void G64SetPodDecks(const float *d, int count) {
+    podDecks = count;
+    podDeckWidth = count > 0 ? d[(count - 1) * 7 + 6] : 0.0f;
+}
+
+void G64SetPodRoad(int on) {
+    (void)on;
+}
+static int podPick = -1;
+static unsigned int podOpen;
+void G64SetPodPick(int seconds, unsigned int open) {
+    podPick = seconds;
+    podOpen = open;
+}
+static int podRacer = -2, podBonusSum = -1;
+void G64SetPodRacer(int player, int racer, const int *bonus) {
+    int k;
+    podRacer = player * 100 + racer;
+    podBonusSum = 0;
+    for (k = 0; k < 7; k++)
+        podBonusSum += bonus[k];
+}
+static int podMode = -1;
+void G64SetPodMode(int mode) {
+    podMode = mode;
+}
+static int podAuto = -1, podNext = -1;
+void G64SetPodAuto(int seconds) {
+    podAuto = seconds;
+}
+int G64PodNextDue(void) {
+    return 0;
+}
+void G64PodRequestNext(int level) {
+    podNext = level;
+}
+static int podParts = -1;
+void G64SetPodParts(int cap) {
+    podParts = cap;
+}
+static int podCheats = -1, podMirror = -1;
+void G64SetPodCheats(unsigned int bits) {
+    podCheats = (int)bits;
+}
+void G64SetPodMirror(int on) {
+    podMirror = on;
+}
+static int podBag = -1;
+void G64SetPodBag(int on) {
+    podBag = on;
+}
+static int podCuts = -1;
+static float podCutEnd;
+void G64SetPodCuts(const float *v, int count) {
+    podCuts = count;
+    podCutEnd = count > 0 ? v[(count - 1) * 3 + 1] : 0.0f;
+}
+
 /* The basketball calls (weemitt's g64hoops.c): the stand-in keeps what game.hoops set. RED has 12 points, BLUE 9.
    Player 0 is on RED and holds the ball. */
 static int hoopsOn, hoopsSize, hoopsMinutes;
@@ -1057,6 +1136,57 @@ int main(void) {
             strcmp(hideLegend[0], "D-UP  NEXT PROP") != 0 || strlen(hideLegend[3]) != 24 || hideLegendShown != 8 ||
             strcmp(hideLegend[5], "C-UP  CALL") != 0 || hideCalls != 0x40) {
             printf("FAIL calls for hide-and-seek modes\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* Glod's calls: game.pod with its laps (3 without them), the phase, and laps out of 1 to 9 that stop the script. */
+    {
+        static const char script[] =
+            "game.pod(true)\n"
+            "if game.pod_phase() ~= 3 then error('wrong phase') end\n"
+            "game.pod(true, 5, 7, 4)\n"
+            "game.pod_line({0, 0, 0, 50, 100, 0, 0, 50, 100, 0, 100, 60}, false)\n"
+            "game.pod_decks({0, 0, 0, 100, 10, 0, 40, 0, 0, 0, 0, 0, 100, 70})\n"
+            "game.pod_cuts({2, 9, 45, 12, 20, 40.5})\n"
+            "game.pod_pick(30, 0x900003)\n"
+            "game.pod_racer(1, 5, {0, 12, 24, 36, 48, 60, 0})\n"
+            "game.pod_mode(2)\n"
+            "game.pod_parts(4)\n"
+            "game.pod_cheats(21)\n"
+            "game.pod_mirror(true)\n"
+            "game.pod_bag(true)\n"
+            "game.pod_auto(20)\n"
+            "if game.pod_over() then error('over') end\n"
+            "if game.pod_next(5) then error('a next level in the first run') end\n"
+            "if not pcall(game.pod_mode, 4) then error('the watch mode refused') end\n"
+            "game.pod_mode(2)\n"
+            "if pcall(game.pod_auto, -1) or pcall(game.pod_auto, 121) or pcall(game.pod_next, 40) or\n"
+            "   pcall(game.pod_next, -1) or pcall(game.pod_next, 1.5) then error('allowed') end\n"
+            "if pcall(game.pod, true, 0) or pcall(game.pod, true, 10) or pcall(game.pod, true, 3, 16) or\n"
+            "   pcall(game.pod, true, 3, 2, 5) or pcall(game.pod_line, {1, 2, 3}) or pcall(game.pod_line, {1, 2, 3, 4}) or\n"
+            "   pcall(game.pod_line, {0, 0, 0, 1, 2e6, 0, 0, 1}) or pcall(game.pod_decks, {1, 2, 3, 4, 5, 6}) or\n"
+            "   pcall(game.pod_decks, {0, 0, 0, 1, 1, 1, 2e6}) or pcall(game.pod_cuts, {1, 2}) or\n"
+            "   pcall(game.pod_cuts, {1.5, 9, 40}) or pcall(game.pod_cuts, {-1, 9, 40}) or\n"
+            "   pcall(game.pod_cuts, {1, 9, 40, 1, 9, 40, 1, 9, 40, 1, 9, 40, 1, 9, 40, 1, 9, 40, 1, 9, 40, 1, 9, 40,\n"
+            "                         1, 9, 40}) or pcall(game.pod_pick, -1) or pcall(game.pod_pick, 61) or\n"
+            "   pcall(game.pod_pick, 10, 1 << 24) or pcall(game.pod_pick, 10, -1) or pcall(game.pod_pick, 2.5) or\n"
+            "   pcall(game.pod_racer, 16, 0) or pcall(game.pod_racer, 0, 24) or pcall(game.pod_racer, 0, -2) or\n"
+            "   pcall(game.pod_racer, 0, 1, {1, 2}) or pcall(game.pod_racer, 0, 1, {0, 0, 0, 0, 0, 0, 61}) or\n"
+            "   pcall(game.pod_racer, 0, 1, {0, 0, 0, 0, 0, 0, -1}) or pcall(game.pod_racer, 0, 1, 7) or\n"
+            "   pcall(game.pod_mode, 5) or pcall(game.pod_mode, -1) or pcall(game.pod_mode, 1.5) or\n"
+            "   pcall(game.pod_parts, 0) or pcall(game.pod_parts, 7) or pcall(game.pod_parts, 2.5) or\n"
+            "   pcall(game.pod_cheats, 32) or pcall(game.pod_cheats, -1) or pcall(game.pod_mirror, 1) or pcall(game.pod_bag, 0)\n"
+            "   then error('allowed') end\n";
+        printf("calls for Glod\n");
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        if (!G64LuaActive() || podOn != 1 || podLaps != 5 || podBots != 7 || podSkill != 3 || podPoints != 3 ||
+            podLoop != 0 || podDecks != 2 || podDeckWidth != 70.0f || podCuts != 2 || podCutEnd != 20.0f || podPick != 30 ||
+            podOpen != 0x900003u || podRacer != 105 || podBonusSum != 180 || podMode != 2 ||
+            podParts != 4 || podCheats != 21 || podMirror != 1 || podBag != 1 || podAuto != 20 || podNext != -1) {
+            printf("FAIL calls for Glod\n");
             failed++;
         }
         G64LuaReset();

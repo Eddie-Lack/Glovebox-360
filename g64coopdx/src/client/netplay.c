@@ -37,6 +37,7 @@ static uint32_t now_ms(void) {
 #include "cheats.h"
 #include "scale.h"
 #include "freecam.h"
+#include "podwatch.h"
 #include "firstperson.h"
 #include "vrview.h"
 #include "instances.h"
@@ -90,6 +91,22 @@ int G64FirstPerson(void);
 int G64FirstPersonGlove(float pos[3], float *standY, float *facing, int *onBall, int *reversed);
 int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
+int G64PodView(int player, float eye[3], float look[3]);
+void G64PodLens(int player);
+void G64PodHudView(int player);
+int G64PodRaceClock(void);
+int G64PodPose(int player, float *pose);
+void G64PodGhostView(const float *pose, int racer);
+int G64PodRunning(void);
+int G64PodMirror(void);
+int G64PodSound(int player, int out[13]);
+int G64PodOver(void);
+int G64PodWatching(int player);
+int G64PodWatchRace(g64_podwatch_race *out);
+int G64PodRoadPoint(int k, float out[4]);
+void G64PodWatchSet(int pod, int fov);
+int G64PodSight(const float eye[3], const float at[3]);
+int G64PodResult(int k, netplay_pod_record *out);
 /* VR (vrview.h, weemitt's g64camera.c). */
 int G64SetVRView(int fov);
 int G64VRSky(float *perRad, float *period);
@@ -2189,6 +2206,41 @@ static void crowd_frame(int on) {
                          sides);
     for (i = 0; i < n; i++)
         soundout_crowd_event(kinds[i], sides[i]);
+}
+
+/* Glod's race sound (soundout_pod, podsound.h): what the last read of the race showed. */
+static g64_podsnd_read podRead;
+/* A watched race (podwatch.h): 1 while this machine's director runs, and the pod and the lens of its last view. */
+static int podWatchOn, podWatchFocus = -1, podWatchFov = 60;
+void G64PodWatchSet(int pod, int fov);
+
+/* Once per window frame, with the local game's newest frame in the globals. on is 0 when there's no game to read. */
+static void pod_sound_frame(int on, int player) {
+    int w[13], kinds[4], n, i;
+    g64_podsnd_mix m;
+    memset(&m, 0, sizeof m);
+    /* A watcher hears the pod of the last view. The view's load took the game's note of it away. */
+    if (on && podWatchOn)
+        G64PodWatchSet(podWatchFocus, podWatchFov);
+    if (!on || !G64PodSound(player, w)) {
+        soundout_pod(&m);
+        memset(&podRead, 0, sizeof podRead);
+        return;
+    }
+    m.running = 1;
+    m.speed = w[4];
+    m.boost = w[5];
+    m.damage = w[6];
+    m.fire = w[7];
+    m.heat = w[8];
+    m.repair = w[9];
+    m.nearGain = w[10];
+    m.nearPitch = w[11];
+    m.nearPan = w[12];
+    soundout_pod(&m);
+    n = g64_podsnd_decide(&podRead, w[0], w[1], w[2], w[3], kinds);
+    for (i = 0; i < n; i++)
+        soundout_pod_event(kinds[i]);
 }
 
 void netplay_set_volumes(int master, int music, int effects) {
@@ -4488,6 +4540,7 @@ static int forgeCamSet;        /* the edit camera has a place */
 /* The Forge's back sides: this machine's choice (on at first), and whether the view drawn last was the edit view.
    They change only the picture (gfx_set_back_faces). */
 static int forgeBackSides = 1;
+static int podMirror; /* the view drawn last is of a mirrored Glod track */
 static int forgeEditDrawn;
 static float forgeGameEye[3], forgeGameLook[3]; /* the game's camera while the player played */
 static float forgeGlove[3];   /* the glove's place while the player played */
@@ -4573,6 +4626,9 @@ const netplay_forge_view *netplay_forge_panel(void) { return &forgeView; }
 
 void netplay_forge_set_back_sides(int on) { forgeBackSides = on != 0; }
 int netplay_forge_back_sides(void) { return forgeBackSides; }
+/* Glod's mirrored track in the view drawn last (gfx_set_mirror). */
+int netplay_pod_mirror(void) { return podMirror && !netplay_failed(); }
+
 int netplay_forge_back_faces(void) { return forgeBackSides && forgeEditDrawn && !netplay_failed(); }
 
 void netplay_forge_input(const netplay_forge_controls *in) {
@@ -5166,7 +5222,8 @@ static void forge_view(void) {
     forgeIn.mouseX = forgeIn.mouseY = 0;
     forgeIn.dragX = forgeIn.dragY = 0;
     forgeIn.zoom = forgeIn.zoom > 1.0f || forgeIn.zoom < -1.0f ? 0.0f : forgeIn.zoom;
-    forgeParked = G64ForgeParked(me);
+    /* A pod race parks the players too: that is no edit mode. */
+    forgeParked = G64ForgeParked(me) && !G64PodRunning();
     /* Edits that no save has: the game's own count, before the picture shows the picked object where it is
        dragged. */
     if (forgeUnsaved != (G64ForgeEditCount() != forgeSavedEdits))
@@ -5884,6 +5941,189 @@ static void duck_sound(void) {
     soundout_volumes(soundVolumes[0], want ? soundVolumes[1] / 4 : soundVolumes[1], want ? 0 : soundVolumes[2]);
 }
 
+/* Glod's tournament: the race's results, kept each frame while it runs. With podEnd set, the session ends a while
+   after the race does. A race left before its end has no results. */
+static int podEnd, podCount, podOver;
+static netplay_pod_record podRecords[16];
+
+void netplay_set_pod_end(int on) {
+    podEnd = on;
+    podCount = 0;
+    podOver = 0;
+}
+
+int netplay_pod_results(netplay_pod_record *out, int max) {
+    int k;
+    if (!podOver)
+        return 0;
+    for (k = 0; k < podCount && k < max; k++)
+        out[k] = podRecords[k];
+    return k < podCount ? k : podCount;
+}
+
+/* A time trial's ghost: the one to show, and the run this machine records. */
+static const g64_podghost *ghostShow;
+static g64_podghost *ghostRun;
+static int ghostTold;
+
+void netplay_pod_ghost(const g64_podghost *show, int record) {
+    ghostShow = show;
+    ghostTold = 0;
+    if (record && ghostRun == NULL)
+        ghostRun = (g64_podghost *)malloc(sizeof *ghostRun);
+    if (!record) {
+        free(ghostRun);
+        ghostRun = NULL;
+    }
+    if (ghostRun != NULL) {
+        ghostRun->frames = 0;
+        ghostRun->time = 0;
+    }
+}
+
+/* Glod online (podpick.h): this machine's pick from its Glod save. It goes to the host once in each online game
+   of the Glod pack, never in a Singleplayer session. */
+static g64_podpick podPick;
+static int podPickOn, podPickSent, podPickTold;
+
+void netplay_set_pod_pick(int racer, const int grade[7], const int cond[7]) {
+    int k;
+    podPickOn = racer >= 0 && racer < G64_PODPICK_RACERS && grade && cond;
+    if (!podPickOn)
+        return;
+    podPick.racer = (uint8_t)racer;
+    for (k = 0; k < G64_PODPICK_PARTS; k++) {
+        podPick.grade[k] = (uint8_t)(grade[k] < 1 ? 1 : grade[k] > G64_PODPICK_GRADES ? G64_PODPICK_GRADES : grade[k]);
+        podPick.cond[k] = (uint8_t)(cond[k] < 0 ? 0 : cond[k] > 100 ? 100 : cond[k]);
+    }
+}
+
+/* After each frame: the pick goes out once, and the host's answer is logged once. */
+static void pod_pick_frame(void) {
+    int r;
+    if (!iclient || !active || singleMode || strcmp(netplay_pack_name(), "Glod") != 0)
+        return;
+    if (podPickOn && !podPickSent) {
+        g64_iclient_podpick(iclient, &podPick);
+        podPickSent = 1;
+        plog_printf("g64coopdx: Glod: sent the pick of racer %d", podPick.racer);
+    }
+    r = g64_iclient_podpick_result(iclient);
+    if (podPickSent && !podPickTold && r >= 0) {
+        podPickTold = 1;
+        plog_printf("g64coopdx: Glod: the host %s", r == G64_PODPICK_TAKEN ? "took the pick" : "gave the stock pick");
+    }
+}
+
+const g64_podghost *netplay_pod_ghost_run(void) {
+    return ghostRun != NULL && ghostRun->time > 0 ? ghostRun : NULL;
+}
+
+/* The run's pose at each frame of the race's clock. A frame without one (the pod waits to come back) keeps the pose
+   before it. A frame run again after a rollback writes its pose again. */
+static void ghost_record(void) {
+    int me = netplay_me(), clock = G64PodRaceClock(), k;
+    float pose[G64_PODGHOST_WORDS];
+    netplay_pod_record r;
+    if (ghostRun == NULL || me < 0 || clock < 1 || clock > G64_PODGHOST_FRAMES || ghostRun->time > 0)
+        return;
+    if (!G64PodPose(me, pose)) {
+        if (ghostRun->frames == 0)
+            return;
+        memcpy(pose, ghostRun->pose[ghostRun->frames - 1], sizeof pose);
+    }
+    if (!g64_podghost_pose_ok(pose))
+        return;
+    while ((int)ghostRun->frames < clock - 1 && ghostRun->frames > 0) {
+        memcpy(ghostRun->pose[ghostRun->frames], ghostRun->pose[ghostRun->frames - 1], sizeof pose);
+        ghostRun->frames++;
+    }
+    if ((int)ghostRun->frames < clock - 1)
+        return;
+    memcpy(ghostRun->pose[clock - 1], pose, sizeof pose);
+    if ((int)ghostRun->frames < clock)
+        ghostRun->frames = (uint32_t)clock;
+    for (k = 0; k < 16 && G64PodResult(k, &r); k++)
+        if (r.kind == 1 && r.player == me && r.finished && r.clock >= 1 && (uint32_t)r.clock <= ghostRun->frames) {
+            ghostRun->time = (uint32_t)r.clock;
+            ghostRun->racer = r.racer;
+        }
+}
+
+/* A watched race (podwatch.h): this machine's camera director. It runs after the view's state is saved: it reads
+   the race and the level, and what it sets in the game (the pod that this machine's view shows) goes when the view's
+   state is loaded back. A, B and Z pick the next pod, the next shot, and the director's own choices again. */
+static g64_podwatch podWatch;
+static int podWatchTold;
+static uint16_t podWatchWas;
+
+static int watch_sight(void *ctx, const float eye[3], const float at[3]) {
+    (void)ctx;
+    return G64PodSight(eye, at);
+}
+
+static int watch_point(void *ctx, int k, float out[4]) {
+    (void)ctx;
+    return G64PodRoadPoint(k, out);
+}
+
+static int pod_watch_view(int me, uint16_t buttons, float eye[3], float look[3]) {
+    static const g64_podwatch_world world = {watch_sight, watch_point, NULL};
+    g64_podwatch_race race;
+    g64_podwatch_view v;
+    unsigned pressed = 0;
+    uint16_t down;
+    if (!G64PodWatching(me) || !G64PodWatchRace(&race)) {
+        podWatchOn = 0;
+        return 0;
+    }
+    if (!podWatchOn) {
+        g64_podwatch_reset(&podWatch, (uint32_t)now_ms() | 1u);
+        podWatchOn = 1;
+        podWatchWas = buttons;
+        if (!podWatchTold)
+            plog_printf("g64coopdx: Glod: watching the race");
+        podWatchTold = 1;
+    }
+    down = (uint16_t)(buttons & ~podWatchWas);
+    podWatchWas = buttons;
+    if (!netplay_pause_shown()) {
+        pressed |= (down & 0x8000) ? G64_PODWATCH_NEXT_POD : 0;
+        pressed |= (down & 0x4000) ? G64_PODWATCH_NEXT_SHOT : 0;
+        pressed |= (down & 0x2000) ? G64_PODWATCH_AUTO : 0;
+    }
+    if (!g64_podwatch_frame(&podWatch, &race, &world, pressed, &v))
+        return 0;
+    G64PodWatchSet(v.focus, v.fov);
+    podWatchFocus = v.focus;
+    podWatchFov = v.fov;
+    memcpy(eye, v.eye, sizeof v.eye);
+    memcpy(look, v.look, sizeof v.look);
+    return 1;
+}
+
+static void pod_results(void) {
+    int k, n = 0;
+    if (!G64PodRunning())
+        return;
+    if (ghostShow != NULL && !ghostTold) {
+        plog_printf("g64coopdx: a ghost of %u frames, %u to the finish", (unsigned)ghostShow->frames,
+                    (unsigned)ghostShow->time);
+        ghostTold = 1;
+    }
+    ghost_record();
+    for (k = 0; k < 16 && G64PodResult(k, &podRecords[n]); k++)
+        n++;
+    podCount = n;
+    /* A next race after this one (the option AUTO NEXT) starts without results. */
+    podOver = G64PodOver() ? 1 : podEnd ? podOver : 0;
+    if (podEnd && podOver && !pauseQuit) {
+        plog_printf("g64coopdx: the race is over");
+        podEnd = 0;
+        pauseQuit = 1;
+    }
+}
+
 int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, int max) {
     rb_input in;
     rb_engine_game *game;
@@ -5910,6 +6150,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         return draw_failed(tasks, max);
     }
     flash_frame();
+    pod_results();
     if (g64_iclient_game(iclient) && g64_iclient_game(iclient) == smoothGame)
         read_positions(smoothGame, before, haveBefore);
     else
@@ -6197,8 +6438,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         ballTextCount = 0;
         memset(ballText, 0, sizeof ballText);
         soundMoved = 1;
-        if (sound)
+        if (sound) {
             crowd_frame(0);
+            pod_sound_frame(0, 0);
+        }
         tipLines = 0;
         holdsBall = 0;
         hoopsOn = 0;
@@ -6231,6 +6474,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         practice_read(&in);
     read_cheats();
     read_scale();
+    pod_pick_frame();
     if (netplay_practice())
         practice_view();
     /* The gates this player may go back to, for the pause menu's Checkpoint. Reading them changes nothing. */
@@ -6263,6 +6507,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         }
         g64_sound_update(sound, me);
         crowd_frame(1);
+        pod_sound_frame(1, me);
         soundout_tick();
     }
     {
@@ -6435,6 +6680,18 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         G64TipView(me);
     /* In the Carnival bonus level the cannon points where this player aims. */
     G64CannonView(me);
+    /* Glod's HUD shows this player's pod (weemitt's g64pod.c), and a time trial's ghost is drawn at the race's clock. */
+    G64PodHudView(me);
+    podMirror = G64PodMirror();
+    {
+        int clock = G64PodRaceClock();
+        if (ghostShow != NULL && ghostShow->frames > 0 && clock >= 0) {
+            uint32_t at = clock < 1 ? 0 : (uint32_t)clock - 1;
+            G64PodGhostView(ghostShow->pose[at < ghostShow->frames ? at : ghostShow->frames - 1], ghostShow->racer);
+        } else {
+            G64PodGhostView(NULL, 0);
+        }
+    }
     /* A watcher of a hide-and-seek mode sees another player's view (weemitt's g64hide.c). */
     G64SwapPlayer(G64HideWatching(me) >= 0 ? G64HideWatching(me) : me);
     {
@@ -6443,7 +6700,16 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         float game[3], target[3], at[3];
         int allowed = G64ViewCamera(game, target);
         int fpMode = !forgeWant && !G64ForgeParked(me) ? G64FirstPerson() : 0;
+        float podEye[3], podLook[3];
         vrBuilt = g64_vr_quat_identity();
+        /* Glod's chase camera behind this player's pod (weemitt's g64pod.c). */
+        if (!forgeWant && (G64PodView(me, podEye, podLook) || pod_watch_view(me, buttons, podEye, podLook))) {
+            static const float up[3] = {0.0f, 1.0f, 0.0f};
+            G64SetFirstPersonView(podEye, podLook, up);
+            G64PodLens(me);
+            fpMode = 0;
+            goto viewDone;
+        }
         if (vrOn && !forgeWant && !G64ForgeParked(me)) {
             /* VR always shows this player's view in first person, Steady: it never rolls or tips with the glove. The
                view looks where the head looks now. */
@@ -6487,6 +6753,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
                 g64_freecam_view(&freecam, game, target, allowed, g64_iclient_instance(iclient), at))
                 G64SetViewCamera(at);
         }
+    viewDone:;
     }
     /* A hider who looks like a prop that has risen sees it: the view rises with it (weemitt's g64hide.c). */
     if (!forgeWant)
@@ -6516,6 +6783,7 @@ const char *netplay_status(void) { return status; }
    its players, its pack, its chat and the level editor's or singleplayer's mode, which a lobby never has. */
 static void game_end(int lobby) {
     int i;
+    podPickSent = podPickTold = podMirror = 0;
     rb_engine_release();
     if (iclient) {
         g64_iclient_free(iclient);
