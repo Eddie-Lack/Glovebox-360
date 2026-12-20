@@ -193,12 +193,12 @@ static void *lua_alloc(void *ud, void *ptr, size_t osize, size_t nsize) {
     return n;
 }
 
-void G64ChaosClear(int levelGone);
+void G64ChaosClear(void);
 
 /* Ends the scripts: the block is empty again. */
 void G64LuaReset(void) {
     /* An extra game mode's effects end with the script that set them (g64chaos.c). */
-    G64ChaosClear(0);
+    G64ChaosClear();
     luaState = NULL;
     arenaTop = 0;
     arenaFree = NULL;

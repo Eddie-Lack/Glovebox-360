@@ -711,7 +711,7 @@ void G64ChaosFrame(void) {
     gravity_follow();
 }
 
-void G64ChaosClear(s32 levelGone) {
+void G64ChaosClear(void) {
     s32 num;
     G64ChaosGravity(100);
     reversed = 0;
@@ -721,15 +721,9 @@ void G64ChaosClear(s32 levelGone) {
     noHurt = 0;
     G64ChaosInput(0);
     G64ChaosSetView(0, 0);
-    if (levelGone) {
-        /* The level's heap is going: the game's code isn't called. The next level starts without these cheats. */
-        cheatActivated = (s32)((u32)cheatActivated & ~chaosCheats);
-        chaosCheats = 0;
-    } else {
-        for (num = 0; num < 32; num++)
-            if (chaosCheats & (1u << num))
-                G64ChaosCheat(num, 0);
-    }
+    for (num = 0; num < 32; num++)
+        if (chaosCheats & (1u << num))
+            G64ChaosCheat(num, 0);
 }
 
 u32 G64ChaosHash(void) {

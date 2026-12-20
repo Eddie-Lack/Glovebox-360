@@ -258,8 +258,7 @@ void G64ChaosSetView(int kind, unsigned rgb) {
     chaosView = kind;
     chaosColor = rgb;
 }
-void G64ChaosClear(int levelGone) {
-    (void)levelGone;
+void G64ChaosClear(void) {
     chaosClears++;
 }
 void G64SetFirstPerson(int mode) {

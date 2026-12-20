@@ -152,9 +152,9 @@ u32 G64ChaosTint(struct Actor *actor);
 
 /* Once a frame, before the script runs: the last frame's scale request ends, and a changed gravity follows a puzzle. */
 void G64ChaosFrame(void);
-/* Every effect ends, and the values it changed come back. levelGone: the level's heap is being freed (the game's own
-   code is not called, and a cheat's bit is only cleared). The seed and a scale request stay. */
-void G64ChaosClear(s32 levelGone);
+/* Every effect ends, and the values it changed come back: the script that set them has stopped. The seed and a scale
+   request stay. A level that starts again in the same game keeps the effects: its script goes on and ends them. */
+void G64ChaosClear(void);
 /* A number for the comparison between machines: 0 while no script has used these calls. */
 u32 G64ChaosHash(void);
 

@@ -882,8 +882,6 @@ void G64ExtraPlayersFree(void) {
     G64RulesFree();
     /* A hide-and-seek script's state (g64hide.c) belongs to the level too. */
     G64HideFree();
-    /* So do an extra game mode's effects (g64chaos.c): the level's script starts again without them. */
-    G64ChaosClear(1);
     texLoaded = 0;
     forgeParked = 0;
     forget_ball_owners();
