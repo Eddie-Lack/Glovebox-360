@@ -29,7 +29,7 @@
    hash at frame 300 as in a program that played none.
    Solo's NEW GAME shows the console's boot: the logos, the fly-through and the title menu. SINGLEPLAYER's OPTIONS,
    GAME turns on SKIP TITLE, settings.ini keeps it, and NEW GAME then starts at the file select.
-   PRACTICE's quick keys and pause menu list (practice). Practice's second pass (practice), in three runs in one
+   PRACTICE's quick keys and the practice menu (practice). Practice's second pass (practice), in three runs in one
    settings folder: a stall shows on the lag counter, the level's end is a new best with its times and ghost files,
    the next run shows the ghost on the screen with the same game hash, an equal time is no best, Inspect shows the
    actors, and a run with a save and a load ends modified, with practice-times.txt as it was. The trainers' panel
@@ -804,9 +804,11 @@ def studio(args, work, display, shots):
 
 
 def practice(args, work, display, shots):
-    """PRACTICE's quick keys in the window, from the keyboard's stick (W A S D) and D-pad (T G F H): LEVEL SELECT at
-    Atlantis 1 (G64_LAUNCHER_ROUNDS) saves, turns the HUD on, holds the game with frame advance, steps twice, lets it
-    go, turns slow motion on and off, loads and resets. G64_TEST_PRACTICE_LOG logs each action and the HUD's timer."""
+    """PRACTICE's quick keys and menu in the window, from the keyboard's stick (W A S D), D-pad (T G F H) and C
+    buttons (I K J L): LEVEL SELECT at Atlantis 1 (G64_LAUNCHER_ROUNDS) saves, hides the HUD, holds the game with frame
+    advance, steps twice, lets it go, turns slow motion on and off, loads and resets. Then the four C buttons open the
+    practice menu, which saves, opens again where it closed, records and plays back. G64_TEST_PRACTICE_LOG logs each
+    action, the menu's page, row and message, and the HUD's timer."""
     ok = True
     # The round's file 1 is empty: with CHOSIS on, it is the complete file.
     chosis_on(work, "practice")
@@ -817,10 +819,27 @@ def practice(args, work, display, shots):
 
     def chord(hold, tap):
         """The stick key held, the D-pad key pressed and let go, then the stick let go."""
-        for args_ in (["keydown", hold], ["keydown", tap], ["keyup", tap], ["keyup", hold]):
+        for args_, wait in ((["keydown", hold], 0.25), (["keydown", tap], 0.1), (["keyup", tap], 0.25),
+                            (["keyup", hold], 0.25)):
             subprocess.run(["xdotool"] + args_, env=env, stderr=subprocess.DEVNULL)
-            time.sleep(0.25)
+            time.sleep(wait)
         time.sleep(1.0)
+
+    def key(name, wait=0.6):
+        subprocess.run(["xdotool", "keydown", name], env=env, stderr=subprocess.DEVNULL)
+        time.sleep(0.1)
+        subprocess.run(["xdotool", "keyup", name], env=env, stderr=subprocess.DEVNULL)
+        time.sleep(wait)
+
+    def c_buttons(wait=1.0):
+        """The four C buttons, pressed one after another and let go."""
+        for name in ("i", "k", "j", "l"):
+            subprocess.run(["xdotool", "keydown", name], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.05)
+        time.sleep(0.2)
+        for name in ("i", "k", "j", "l"):
+            subprocess.run(["xdotool", "keyup", name], env=env, stderr=subprocess.DEVNULL)
+        time.sleep(wait)
 
     try:
         ok &= check(one.wait_for(r"player 1 of 2, level 10,", 120) is not None, "LEVEL SELECT starts Atlantis 1")
@@ -829,22 +848,23 @@ def practice(args, work, display, shots):
         if wid:
             subprocess.run(["xdotool", "windowfocus", "--sync", wid], env=env, stderr=subprocess.DEVNULL)
             time.sleep(0.5)
+        snap(shots, one.proc.pid, display, "practice-hud", 0)
         for hold, tap in (("a", "t"), ("w", "f"), ("s", "t"), ("s", "h"), ("s", "h")):
             chord(hold, tap)
         time.sleep(2)
-        snap(shots, one.proc.pid, display, "practice-hud", 0)
-        for hold, tap in (("s", "t"), ("s", "f"), ("s", "f"), ("s", "f"), ("s", "f"), ("a", "g"), ("w", "t")):
+        for hold, tap in (("s", "t"), ("s", "f"), ("s", "f"), ("s", "f"), ("s", "f"), ("a", "g"), ("w", "f"),
+                          ("w", "t")):
             chord(hold, tap)
         ok &= check(one.wait_for(r"practice: reset at frame", 20, "log") is not None,
                     "the last quick key resets the level")
         time.sleep(3)
         text = one.log()
-        said = re.findall(r"practice: (save slot 1|HUD on|frame advance on|step|frame advance off|slow motion 1/\d|"
-                          r"load slot 1|reset) at frame (\d+)", text)
+        said = re.findall(r"practice: (save slot 1|HUD hidden|HUD shown|frame advance on|step|frame advance off|"
+                          r"slow motion 1/\d|load slot 1|reset) at frame (\d+)", text)
         names = [w for w, _ in said]
-        want = ["save slot 1", "HUD on", "frame advance on", "step", "step", "frame advance off", "slow motion 1/2",
-                "slow motion 1/3", "slow motion 1/4", "slow motion 1/1", "load slot 1", "reset"]
-        ok &= check(names == want, "each quick key makes its action, in order (%s)" % names)
+        want = ["save slot 1", "HUD hidden", "frame advance on", "step", "step", "frame advance off", "slow motion 1/2",
+                "slow motion 1/3", "slow motion 1/4", "slow motion 1/1", "load slot 1", "HUD shown", "reset"]
+        ok &= check(names == want, "each quick key of the practice ROM's defaults makes its action, in order (%s)" % names)
         if names == want:
             at = [int(f) for _, f in said]
             # Frame advance holds the game: the steps come one frame apart, and nothing runs between them, though a
@@ -857,48 +877,58 @@ def practice(args, work, display, shots):
         ok &= check("practice: load slot 1" in text and "singleplayer: level select" in one.text(),
                     "the load comes from a one-player session")
 
-        # The pause menu's Practice list: Start (Return), Down three times to Practice, A (C) opens it at Save state.
-        def key(name, wait=0.6):
-            subprocess.run(["xdotool", "keydown", name], env=env, stderr=subprocess.DEVNULL)
-            time.sleep(0.15)
-            subprocess.run(["xdotool", "keyup", name], env=env, stderr=subprocess.DEVNULL)
-            time.sleep(wait)
+        # The practice menu: the four C buttons, the D-pad's down (G), A (C) and B (X). Each check reads the log from
+        # the step's start.
+        def since(mark, pattern, seconds):
+            end = time.time() + seconds
+            while time.time() < end:
+                m = re.search(pattern, one.log()[mark:])
+                if m:
+                    return m
+                time.sleep(0.2)
+            return None
 
-        def practice_list():
-            key("Return", 1.5)
-            for _ in range(3):
-                key("Down")
-            key("c")
-
-        practice_list()
-        key("c", 1.5)  # Save state: saves and closes the menu
-        practice_list()
-        for _ in range(4):
-            key("Down")  # past Load state, Slot and Reset level to Frame advance
-        key("c")  # Frame advance on; the list stays open
-        key("Down")  # Step, no longer gray
-        key("c", 2.0)  # one frame, and the menu closes
-        practice_list()
-        for _ in range(5):
-            key("Down")
-        key("c", 2.0)  # Step again, from a game that frame advance holds
-        practice_list()
-        for _ in range(4):
-            key("Down")
-        key("c")  # Frame advance off
-        key("Return", 3.0)
-        log = one.log()
-        ok &= check(log.count("menu test: the pause menu shows Practice") == 4,
-                    "the pause menu's Practice opens, also while frame advance holds the game")
-        tail = log[log.rfind("practice: reset at frame"):]
-        said = re.findall(r"practice: (save slot 1|frame advance on|step|frame advance off) at frame (\d+)", tail)
-        names = [w for w, _ in said]
-        ok &= check(names == ["save slot 1", "frame advance on", "step", "step", "frame advance off"],
-                    "the list saves, turns frame advance on, steps twice and turns it off (%s)" % names)
-        if len(said) == 5:
-            at = [int(f) for _, f in said]
-            ok &= check(at[3] == at[2] + 1 and at[4] == at[3] + 1,
-                        "each step from the list runs one frame (%s)" % at[1:])
+        time.sleep(3)
+        mark = len(one.log())
+        c_buttons()
+        ok &= check(since(mark, r"practice menu: Glover Practice\|Warp\|", 10) is not None,
+                    "the four C buttons open the practice menu on its first page")
+        snap(shots, one.proc.pid, display, "practice-menu", 0)
+        mark = len(one.log())
+        key("g")
+        key("c")
+        key("g")
+        ok &= check(since(mark, r"practice menu: Savestate\|Save state\|", 10) is not None,
+                    "down and A reach Savestate's Save state")
+        snap(shots, one.proc.pid, display, "practice-savestate", 0)
+        mark = len(one.log())
+        key("c", 2.0)
+        ok &= check(since(mark, r"practice menu: -\|-\|saved state 1", 10) is not None,
+                    "Save state saves, closes the menu and says so")
+        mark = len(one.log())
+        c_buttons()
+        ok &= check(since(mark, r"practice menu: Savestate\|Save state\|", 10) is not None,
+                    "the menu opens again where it was closed")
+        key("x")
+        mark = len(one.log())
+        c_buttons()
+        ok &= check(since(mark, r"practice menu: -\|-\|", 10) is not None, "the four C buttons close the menu")
+        # A recording with the quick keys: stick left with the D-pad's left starts and stops it, right plays it.
+        mark = len(one.log())
+        chord("a", "f")
+        ok &= check(since(mark, r"practice: record at frame", 10) is not None, "the quick key records")
+        for _ in range(3):
+            key("c", 0.4)
+            key("x", 0.4)
+        mark = len(one.log())
+        chord("a", "f")
+        ok &= check(since(mark, r"practice menu: -\|-\|recording stopped", 10) is not None,
+                    "the quick key stops the recording")
+        mark = len(one.log())
+        chord("a", "h")
+        ok &= check(since(mark, r"practice: play at frame", 10) is not None, "the quick key plays it back")
+        ok &= check(since(mark, r"practice menu: -\|-\|playback done", 30) is not None,
+                    "the recording plays to its end")
     finally:
         one.stop()
     return ok
