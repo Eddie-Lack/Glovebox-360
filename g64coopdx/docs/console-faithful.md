@@ -386,6 +386,9 @@ Open, for the owner's console measurements:
   D-pad press. A binding's buttons are taken out of the input that the game gets. The game only sees confirmed
   input, so this is the same on every machine that plays the frame. Controller 2 comes from the debug pad's
   device (`practice_pad2` in `weemitt/src/port/platform.c`).
+- **What it replaces.** The bindings replace milestone 8's quick keys. The window no longer calls
+  `g64_practice_quick_input`; `tests/rom/practice.c` still tests it, and it is still in `src/client/practice.c`.
+  The pause menu's `Practice` row opens the new menu in place of milestone 8's list.
 - **The settings file.** The console's SD card and Controller Pak become `practice-settings.txt`, next to
   `settings.ini`. Its first line is `g64coopdx practice settings 1`. It holds the HUD and its places, the bindings,
   the ball controls and the menu's look. Its reader checks every line and every value
@@ -410,7 +413,7 @@ Open, for the owner's console measurements:
 - **Left out.** Moon jump, noclip, the camera speed and the free camera: they would need new game hooks. The SD
   card's other files, the Controller Pak, the early title menu, the demos, the difficulty from the title, the instant
   reset, the controller display, the full-game timer, the memory views, the collision view, missed taps, the timing
-  strip, chaos inputs, the other trainers and the input history's drawing.
+  strip, chaos inputs and the other trainers. The input history is drawn as lines of button sets and their frames (`prh_history`), not as the practice ROM's picture.
 - **Tests.** `tests/net/prmenu_test.c` (`make test`, also under Wine) drives the menu, its navigation, holds,
   repeats, the reopen, every default binding, a rebind on controller 2, the settings file and the draw list.
   `make practice` adds slot 10, a save at a frame, a recording played back with the same hashes on each frame, a
