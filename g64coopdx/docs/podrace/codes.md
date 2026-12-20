@@ -30,7 +30,8 @@ The cheats play only outside the tournament: in free play, the time trial, Garib
 apply to every player's pod, never to the bots.
 
 The game gets the cheats as the pack's option 14 (`game.pod_cheats`, bits 1, 2, 4, 8 and 16 in the order of the table
-above).
+above). The option is a list of flags: a host also sets each cheat on `HOST GAME`'s `OPTIONS` page and in the Esc
+menu's **Mod options**.
 
 ## Mirrored tracks
 

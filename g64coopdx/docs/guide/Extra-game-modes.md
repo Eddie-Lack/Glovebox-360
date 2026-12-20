@@ -39,6 +39,8 @@ The two Non-stop packs share one bar on `MODS`, `NON-STOP`. Pick `AFTER A BOSS` 
 
 Set them on the mode's page in `MODS`, with left and right. The host's values count for everyone
 
+On `HOST GAME`: `OPTIONS`, once a pack is chosen
+
 During a game you host: the Esc menu, `Mod options`
 
 | Mode | Options |
@@ -54,9 +56,10 @@ During a game you host: the Esc menu, `Mod options`
 | Shrinking World | `ROUND TIME` 60 s, `LIVES` 3 |
 | Chaos | `EFFECT TIME` 30 s |
 | Hunter, Horror | `HUNTER WAITS` 5 s |
-| Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `POWER-UPS` 1 (0 is off) |
-| Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `FOULS` 1 (0 is off) |
-| Non-stop | `POWER BALL` 0 (1 is on), `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` 1 each (0 is off), `EACH PLAYER FINISHES` 0 (1 is on), `CATCH-UP` `OFF` (`LOW`, `MEDIUM`, `HIGH`) |
+| Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3 (1 to 5), `BOTS` `MEDIUM` (`EASY`, `HARD`), `POWER-UPS` `ON` |
+| Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3 (1 to 5), `BOTS` `MEDIUM` (`EASY`, `HARD`), `FOULS` `ON` |
+| Non-stop | `POWER BALL` `OFF`, `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` `ON` each, `EACH PLAYER FINISHES` `OFF`, `CATCH-UP` `OFF` (`LOW`, `MEDIUM`, `HIGH`) |
+| Glod | `LAPS` 3, `BOTS` 7, `DIFFICULTY` `PRO` (`ROOKIE`, `ACE`, `WIZARD`), `REVERSE` `OFF`, `AUTO NEXT` 20 s, `MODE` `RACE` (`GARIB DASH`, `BALL RUN`, `LAST GLOVE`, `WATCH`), `TOP GRADE`, `MIRROR` `OFF`, and the cheats `INVINCIBLE`, `ENDLESS BOOST`, `AUTOPILOT`, `BIG HEADS`, `LINE VIEW`, `OFF` each |
 
 Best Friends and Hot Potato show the seconds left as a number over the ball
 
@@ -544,12 +547,12 @@ With `CATCH-UP` on, whoever is behind in level wins gets a boost
 
 | Option | What it does |
 | --- | --- |
-| `POWER BALL` | `1` gives everyone the Power Ball, the game's cheat ball, for the whole run. R gets to it after the Crystal Ball. Your time isn't marked |
-| `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` | `0` takes that form out of R's change. If your ball is in it, it changes to the first form that's left |
+| `POWER BALL` | `ON` gives everyone the Power Ball, the game's cheat ball, for the whole run. R gets to it after the Crystal Ball. Your time isn't marked |
+| `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` | `OFF` takes that form out of R's change. If your ball is in it, it changes to the first form that's left |
 
-- Rubber only: set the other three to `0`
-- Always the Bowling Ball: set `RUBBER BALL`, `BALL BEARING` and `CRYSTAL BALL` to `0`
-- All four at `0`: the Rubber Ball, and R does nothing
+- Rubber only: set the other three to `OFF`
+- Always the Bowling Ball: set `RUBBER BALL`, `BALL BEARING` and `CRYSTAL BALL` to `OFF`
+- All four `OFF`: the Rubber Ball, and R does nothing
 - Your ball changes once a level's opening is over
 
 ---

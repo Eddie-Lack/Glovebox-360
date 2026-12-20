@@ -2073,11 +2073,53 @@ static void mod_options_window() {
         return;
     }
     for (int n = 0; o && n < G64_PACK_OPTIONS; n++) {
-        if (!o[n].set) {
+        if (!o[n].set || o[n].hidden) {
             continue;
         }
         int v = netplay_option(n);
         ImGui::PushID(n);
+        if (o[n].flags) {
+            /* An option with flags: a box for each flag, under the option's label. */
+            ImGui::SeparatorText(o[n].label);
+            for (int b = 0; b < o[n].flags; b++) {
+                char name[G64_OPTION_NAME];
+                bool on = ((v >> b) & 1) != 0;
+                g64_pack_option_flag(&o[n], b, name, sizeof name);
+                if (ImGui::Checkbox(name, &on)) {
+                    v = on ? v | (1 << b) : v & ~(1 << b);
+                    netplay_set_option(n, v);
+                }
+            }
+            ImGui::PopID();
+            continue;
+        }
+        if (g64_pack_option_switch(&o[n])) {
+            /* A switch: a box. */
+            bool on = v != 0;
+            if (ImGui::Checkbox(o[n].label, &on)) {
+                netplay_set_option(n, on ? 1 : 0);
+            }
+            ImGui::PopID();
+            continue;
+        }
+        if (o[n].names[0]) {
+            /* Named values: a list. */
+            char shown[40];
+            g64_pack_option_text(&o[n], v, shown, sizeof shown);
+            ImGui::SetNextItemWidth(160.0f);
+            if (ImGui::BeginCombo(o[n].label, shown)) {
+                for (int at = o[n].min; at <= o[n].max; at += o[n].step) {
+                    char name[40];
+                    g64_pack_option_text(&o[n], at, name, sizeof name);
+                    if (ImGui::Selectable(name, at == v)) {
+                        netplay_set_option(n, at);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::PopID();
+            continue;
+        }
         ImGui::SetNextItemWidth(160.0f);
         /* The slider moves in the option's steps from its lowest value. */
         int steps = (o[n].max - o[n].min) / o[n].step, at = (v - o[n].min) / o[n].step;

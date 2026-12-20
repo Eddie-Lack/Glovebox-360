@@ -674,7 +674,7 @@ static void tournament(Engine *e, const void *boot, int n, int bots, const char 
     g64_ihost_set_option(host, 2, 4);
     g64_ihost_set_option(host, 4, 3);
     g64_ihost_set_option(host, 5, 30);
-    g64_ihost_set_option(host, 14, 32);
+    g64_ihost_set_option(host, 9, 1);
     for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
         run(1);
     racer = G64PodTestRacer(0, &top);
@@ -1229,7 +1229,7 @@ static void bag_race(Engine *e, const void *boot, int n, int level, const char *
     g64_ihost_set_option(host, 0, 1);
     g64_ihost_set_option(host, 1, 0);
     g64_ihost_set_option(host, 4, 1);
-    g64_ihost_set_option(host, 14, 32);
+    g64_ihost_set_option(host, 9, 1);
     stillPlayers = 1;
     seekBag = 1;
     for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
@@ -1313,7 +1313,7 @@ static void tracks(Engine *e, const void *boot, int only, int reverse) {
         g64_ihost_set_option(host, 1, 3);
         g64_ihost_set_option(host, 2, 4);
         g64_ihost_set_option(host, 3, reverse);
-        g64_ihost_set_option(host, 14, 32);
+        g64_ihost_set_option(host, 9, 1);
         for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
             run(1);
         for (frames = 0; frames < TRACK_FRAMES && !done && in_game(0) && G64PodPhase() == PHASE_RACE; frames++) {

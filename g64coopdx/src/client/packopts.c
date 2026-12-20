@@ -98,9 +98,66 @@ static int names_ok(const g64_pack_option *o, const char *names) {
     return len > 0 && count == (o->max - o->min) / o->step + 1;
 }
 
+/* The names of an option's flags, with a plus sign between two (packopts.h): 2 to G64_OPTION_MAX_NAMES names of 1
+   to G64_OPTION_NAME - 1 characters. The option's values are then every set of the flags: 0 to 2^count - 1 in steps
+   of 1. Returns the count, or 0. */
+static int flags_ok(const g64_pack_option *o, const char *names) {
+    int count = 1, len = 0;
+    const char *p;
+    for (p = names; *p; p++) {
+        if (*p == '+') {
+            if (len == 0)
+                return 0;
+            count++;
+            len = 0;
+        } else if (++len >= G64_OPTION_NAME) {
+            return 0;
+        }
+    }
+    if (len == 0 || count < 2 || count > G64_OPTION_MAX_NAMES || o->min != 0 || o->step != 1 ||
+        o->max != (1 << count) - 1)
+        return 0;
+    return count;
+}
+
+int g64_pack_option_flag(const g64_pack_option *o, int k, char *out, size_t size) {
+    const char *p = o->names, *end;
+    size_t n;
+    if (size == 0)
+        return 0;
+    out[0] = 0;
+    if (k < 0 || k >= o->flags)
+        return 0;
+    while (k > 0 && (p = strchr(p, '+')) != NULL) {
+        p++;
+        k--;
+    }
+    if (!p)
+        return 0;
+    end = strchr(p, '+');
+    n = end ? (size_t)(end - p) : strlen(p);
+    if (n >= size)
+        n = size - 1;
+    memcpy(out, p, n);
+    out[n] = 0;
+    return 1;
+}
+
+int g64_pack_option_switch(const g64_pack_option *o) {
+    return o->set && !o->flags && o->min == 0 && o->max == 1 && o->step == 1;
+}
+
 void g64_pack_option_text(const g64_pack_option *o, int value, char *out, size_t size) {
     if (size == 0)
         return;
+    if (o->flags) {
+        /* An option with flags: how many are on. */
+        int on = 0, k;
+        for (k = 0; k < o->flags; k++)
+            on += (value >> k) & 1;
+        snprintf(out, size, "%d/%d", on, o->flags);
+        return;
+    }
     if (o->names[0] && o->step >= 1 && value >= o->min && value <= o->max && (value - o->min) % o->step == 0) {
         int k = (value - o->min) / o->step;
         const char *p = o->names, *end;
@@ -142,6 +199,11 @@ static int one_call(cursor *c, g64_pack_option *o, int *n) {
                 if (!names_ok(o, last))
                     return 0;
                 memcpy(o->names, last, strlen(last) + 1);
+            } else if (strchr(last, '+')) {
+                /* The flags' names. */
+                if ((o->flags = flags_ok(o, last)) == 0)
+                    return 0;
+                memcpy(o->names, last, strlen(last) + 1);
             } else {
                 if (strlen(last) >= sizeof o->unit)
                     return 0;
@@ -152,6 +214,7 @@ static int one_call(cursor *c, g64_pack_option *o, int *n) {
     if (!take(c, ')'))
         return 0;
     o->def = g64_pack_option_clamp(o, o->def);
+    o->hidden = o->label[0] == '_';
     o->set = 1;
     return 1;
 }
