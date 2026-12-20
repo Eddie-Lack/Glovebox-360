@@ -12,11 +12,13 @@
  *   - Shrinking World, Atlantis 1: after a minute every machine starts the level again at 90/90/90, and the glove's
  *     start is nine tenths as far from the middle. Then player 1 dies three times and is out: player 0 wins. The new
  *     match starts the level again at the normal size, with the deaths and rounds back at 0.
- *   - Chaos, Atlantis 1: the effects that the session's seed picks show on both screens, as the test works them out
- *     from the seed; another seed picks another first effect. Then each effect in turn, with shorter turns: low
- *     gravity, the reversed stick as the game reads it, first person, fast enemies, the slippery floor, the big
- *     glove; and each one gone again after its turn. Last, the enemies' paths over the same frames with Fast Enemies
- *     and with First Person, which leaves them alone: with Fast Enemies they are much longer.
+ *   - Chaos, Atlantis 1: the effects that the session's seed picks run on both machines, as the test works them out
+ *     from the seed; another seed picks another first effect. Then every effect of the script in turn, in turns of 5
+ *     seconds (the shortest effect time), each on for half its turn: both machines' values are the same; the
+ *     gravity, the stick as the game reads it, first person, the enemies, the slippery floor, the spells, the
+ *     cheats and the invincible glove are as the effect says; after the effect, every value is back as it was and
+ *     Chaos's hash is 0. Last, the enemies' paths over the same frames with First Person, which leaves them alone,
+ *     and with Fast, Hyper, Slow and Frozen Enemies.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: chaos ROM. Without a ROM file it prints that it was skipped and exits with 0. make chaos runs it. */
@@ -34,6 +36,7 @@ int G64TestSurface(float *y);
 int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
 const char *G64LuaShown(int player);
+const char *G64LuaGlobalText(const char *name);
 int G64FirstPerson(void);
 int G64ScaleGet(int axis);
 int G64FramesRun(void);
@@ -53,7 +56,6 @@ enum { ATLANTIS1 = 10 };
 #define MAX_PACKETS 8192
 #define DEADLINE 4
 #define WINDOW 32
-#define HERCULES_BIT (1u << 16)
 
 typedef struct {
     uint32_t at;
@@ -458,10 +460,54 @@ static void shrinking_world(Engine *e, const void *boot) {
 
 /* ---- Chaos */
 
-static const char *const effectName[] = {"Low Gravity",    "Reversed Stick", "First Person",
-                                         "Fast Enemies",   "Slippery Floor", "Big Glove"};
+#define CHAOS_SCRIPT "packs-extra/chaos/script.lua"
+#define MAX_EFFECTS 160
 
-/* The script's mix and choice (packs-extra/chaos/script.lua), in C. */
+/* The effects' names, in the order of the script's table EFFECTS. */
+static char effectName[MAX_EFFECTS][40];
+static int effects;
+
+/* Reads the names from the script: a line of the table starts with `  {name = "` or with `  with(`, whose name is
+   its second text in quotes. */
+static int read_effects(void) {
+    FILE *f = fopen(CHAOS_SCRIPT, "rb");
+    char line[400];
+    int in = 0;
+    effects = 0;
+    if (!f)
+        return 0;
+    while (fgets(line, sizeof line, f) && effects < MAX_EFFECTS) {
+        const char *q = NULL, *e;
+        if (strncmp(line, "local EFFECTS = {", 17) == 0)
+            in = 1;
+        else if (in && line[0] == '}')
+            break;
+        if (!in)
+            continue;
+        if (strncmp(line, "  {name = \"", 11) == 0)
+            q = line + 11;
+        else if (strncmp(line, "  with(", 7) == 0 && (q = strstr(line, "), \"")) != NULL)
+            q += 4;
+        if (!q || !(e = strchr(q, '"')) || e - q >= (int)sizeof effectName[0])
+            continue;
+        memcpy(effectName[effects], q, (size_t)(e - q));
+        effectName[effects][e - q] = 0;
+        effects++;
+    }
+    fclose(f);
+    return effects;
+}
+
+static int effect_index(const char *name) {
+    int k;
+    for (k = 0; k < effects; k++)
+        if (strcmp(effectName[k], name) == 0)
+            return k;
+    return -1;
+}
+
+/* The script's mix and choice (packs-extra/chaos/script.lua), in C, for two players in Atlantis 1, where every
+   effect may come. */
 static uint32_t mix(uint32_t a, uint32_t b, uint32_t c) {
     uint32_t h = a ^ (b * 0x9E3779B1u) ^ (c * 0x85EBCA77u);
     h = (h ^ (h >> 16)) * 0x7FEB352Du;
@@ -470,18 +516,25 @@ static uint32_t mix(uint32_t a, uint32_t b, uint32_t c) {
 }
 
 static int effect_of(uint32_t seed, int k) {
-    int pick = (int)(mix(seed, ATLANTIS1, (uint32_t)k) % 6);
-    if (k > 0 && pick == (int)(mix(seed, ATLANTIS1, (uint32_t)k - 1) % 6))
-        pick = (pick + 1) % 6;
+    int pick = -1, before = -1, j;
+    for (j = 0; j <= k; j++) {
+        before = pick;
+        pick = (int)(mix(seed, ATLANTIS1, (uint32_t)j) % (uint32_t)effects);
+        if (pick == before)
+            pick = (pick + 1) % effects;
+    }
     return pick;
 }
 
-/* 1 when both machines show the text. */
-static int both_show(const char *want) {
+/* 1 when both machines run effect `want` (its name in the script's chaosName), and show the same text. */
+static int both_run(const char *want) {
     int p, ok = 1;
-    for (p = 0; p < PLAYERS; p++)
-        ok &= in_game(p) && strcmp(G64LuaShown(p), want) == 0;
-    return ok;
+    char shown[2][80];
+    for (p = 0; p < PLAYERS; p++) {
+        ok &= in_game(p) && strcmp(G64LuaGlobalText("chaosName"), want) == 0;
+        snprintf(shown[p], sizeof shown[p], "%s", G64LuaShown(p));
+    }
+    return ok && strcmp(shown[0], shown[1]) == 0;
 }
 
 static void chaos_seeded(Engine *e, const void *boot) {
@@ -490,20 +543,20 @@ static void chaos_seeded(Engine *e, const void *boot) {
     const uint32_t seed = 0x5EED1234u;
     const int at[3] = {300, 900, 1500};
     uint32_t other = seed + 1;
-    char text[300];
+    char text[400];
     int k, ok = 1;
     still = 0;
     g64_instances_canvas(0, seed);
-    if (!start(e, boot, ATLANTIS1, "packs-extra/chaos/script.lua", NULL, ""))
+    if (!start(e, boot, ATLANTIS1, CHAOS_SCRIPT, NULL, ""))
         return;
     text[0] = 0;
     for (k = 0; k < 3; k++) {
         const char *want = effectName[effect_of(seed, k)];
         run_to((uint32_t)at[k]);
-        ok &= both_show(want);
+        ok &= both_run(want);
         snprintf(text + strlen(text), sizeof text - strlen(text), " %s [%s]", want, in_game(0) ? G64LuaShown(0) : "");
     }
-    check(ok, "Chaos: the seed's effects show on both screens:");
+    check(ok, "Chaos: the seed's effects run on both machines, and both show the same:");
     printf("     %s\n", text);
     clean("Chaos with a seed");
     stop(e, rom, romSize);
@@ -511,30 +564,42 @@ static void chaos_seeded(Engine *e, const void *boot) {
     while (effect_of(other, 0) == effect_of(seed, 0))
         other++;
     g64_instances_canvas(0, other);
-    if (!start(e, boot, ATLANTIS1, "packs-extra/chaos/script.lua", NULL, ""))
+    if (!start(e, boot, ATLANTIS1, CHAOS_SCRIPT, NULL, ""))
         return;
     run_to(300);
     snprintf(text, sizeof text, "Chaos: another seed picks another first effect: %s [%s]",
              effectName[effect_of(other, 0)], in_game(0) ? G64LuaShown(0) : "");
-    check(both_show(effectName[effect_of(other, 0)]), text);
+    check(both_run(effectName[effect_of(other, 0)]), text);
     clean("Chaos with another seed");
     stop(e, rom, romSize);
 }
 
-/* Each effect in turn: turns of 120 frames from frame 60, First Person 60 frames. Turn k has effect k % 6. */
+/* Each effect in turn: turns of TURN frames from frame 260 (5 seconds, the shortest effect time), each effect on for
+   the first half and off for the second. Turn k has effect k. */
+#define TURN 100
 static const char *const chaosTurns[] = {"local GRACE = 200",
-                                         "local GRACE = 60",
-                                         "return game.option(0, \"EFFECT TIME\", 30, 10, 120, 5, \"S\") * 20",
-                                         "return 120",
-                                         "local SHORT = 300",
-                                         "local SHORT = 60",
+                                         "local GRACE = 260",
+                                         "return game.option(0, \"EFFECT TIME\", 30, 5, 120, 5, \"S\") * 20",
+                                         "return 100",
+                                         "local length = EFFECTS[e].frames or slot",
+                                         "local length = slot // 2",
                                          "local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
                                          "local pick = k % #EFFECTS + 1",
-                                         "local before = mix(game.seed(), game.level(), k - 1) % #EFFECTS + 1",
-                                         "local before = (k - 1) % #EFFECTS + 1",
                                          NULL};
 
-/* Both machines: a value of the game, to compare. */
+int G64ChaosInputKind(void);
+int G64ChaosViewKind(void);
+int G64ChaosNoHurtNow(void);
+int G64ChaosMovePercent(int kind);
+unsigned G64ChaosHash(void);
+unsigned G64RulesHash(void);
+unsigned G64ModsHash(void);
+
+/* The spells' and the three cheats' bits in G64CheatOn. */
+#define SPELL_BITS (0x7Fu << 14)
+#define CHEAT_BITS ((1u << 9) | (1u << 10) | (1u << 13))
+
+/* One machine's values of the game, to compare. */
 typedef struct {
     float gravity;
     float slip[14];
@@ -542,7 +607,13 @@ typedef struct {
     int reversed;
     int first;
     int twice;
-    unsigned big[2];
+    int input;
+    int view;
+    int noHurt;
+    int moves[3];
+    unsigned on[2];
+    unsigned chaos, rules, mods;
+    char name[40];
     char shown[64];
     int frame;
 } snap;
@@ -559,8 +630,17 @@ static int take(int p, snap *s) {
     s->reversed = G64ChaosReversed();
     s->first = G64FirstPerson();
     s->twice = G64ChaosEnemiesTwice();
-    s->big[0] = G64CheatOn(0) & HERCULES_BIT;
-    s->big[1] = G64CheatOn(1) & HERCULES_BIT;
+    s->input = G64ChaosInputKind();
+    s->view = G64ChaosViewKind();
+    s->noHurt = G64ChaosNoHurtNow();
+    for (t = 0; t < 3; t++)
+        s->moves[t] = G64ChaosMovePercent(t);
+    s->on[0] = G64CheatOn(0);
+    s->on[1] = G64CheatOn(1);
+    s->chaos = G64ChaosHash();
+    s->rules = G64RulesHash();
+    s->mods = G64ModsHash();
+    snprintf(s->name, sizeof s->name, "%s", G64LuaGlobalText("chaosName"));
     snprintf(s->shown, sizeof s->shown, "%s", G64LuaShown(p));
     return 1;
 }
@@ -571,6 +651,126 @@ static void both(uint32_t f, snap s[2]) {
     memset(s, 0, sizeof(snap) * 2);
     take(0, &s[0]);
     take(1, &s[1]);
+}
+
+/* 1 when the two machines' values are the same. The stick is each machine's own player's. */
+static int same(const snap *a, const snap *b) {
+    snap x = *a, y = *b;
+    x.stick = y.stick = 0;
+    return memcmp(&x, &y, sizeof x) == 0;
+}
+
+/* What the effect of turn k must show while it is on: "" when it is right. */
+static const char *effect_check(const char *name, const snap *s, const snap *base) {
+    static char why[200];
+    unsigned both = s->on[0] & s->on[1];
+    why[0] = 0;
+#define NEED(c, text)                                                                                                  \
+    do {                                                                                                               \
+        if (!(c))                                                                                                      \
+            snprintf(why, sizeof why, "%s", text);                                                                     \
+    } while (0)
+    if (!strcmp(name, "Low Gravity"))
+        NEED(s->gravity == base->gravity / 2, "gravity not half");
+    else if (!strcmp(name, "Moon Gravity"))
+        NEED(s->gravity == base->gravity / 4, "gravity not a quarter");
+    else if (!strcmp(name, "Heavy Gravity"))
+        NEED(s->gravity == base->gravity * 2, "gravity not twice");
+    else if (!strcmp(name, "Reversed Stick"))
+        NEED(s->reversed && base->stick > 0 && s->stick == -base->stick, "the stick up doesn't read down");
+    else if (!strcmp(name, "Up Is Down"))
+        NEED(s->input && base->stick > 0 && s->stick < -base->stick / 2, "the stick up doesn't read down");
+    else if (!strcmp(name, "First Person"))
+        NEED(s->first == 1, "no first person");
+    else if (!strcmp(name, "Glove Cam"))
+        NEED(s->first == 2, "no steady first person");
+    else if (!strcmp(name, "Fast Enemies"))
+        NEED(s->twice, "the enemies don't run twice");
+    else if (!strcmp(name, "Slippery Floor"))
+        NEED(s->slip[0] > base->slip[0] && s->slip[0] >= 4.0f, "ground 0 not slippery");
+    else if (!strcmp(name, "Big Glove"))
+        NEED(both & (1u << 16), "no Hercules spell for both");
+    else if (!strcmp(name, "Speed Spell"))
+        NEED(both & (1u << 17), "no speed spell for both");
+    else if (!strcmp(name, "Frog Spell"))
+        NEED(both & (1u << 15), "no frog for both");
+    else if (!strcmp(name, "Boomerang Ball"))
+        NEED(both & (1u << 18), "no boomerang ball for both");
+    else if (!strcmp(name, "Vanish Ball"))
+        NEED(both & (1u << 19), "no vanish ball for both");
+    else if (!strcmp(name, "Big Ball"))
+        NEED(both & (1u << 9), "no BIG BALL");
+    else if (!strcmp(name, "Fish Eye"))
+        NEED(both & (1u << 10), "no FISH EYE");
+    else if (!strcmp(name, "Mad Garibs"))
+        NEED(both & (1u << 13), "no MAD GARIBS");
+    else if (!strcmp(name, "Invincible"))
+        NEED(s->noHurt, "not invincible");
+    else if (!strcmp(name, "Super Speed"))
+        NEED(s->moves[0] == 200, "speed not 200");
+#undef NEED
+    return why;
+}
+
+static void chaos_turns(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    snap base[2], s[2];
+    char text[400];
+    int k, t, ok, onFails = 0, offFails = 0, sameFails = 0;
+    still = 0;
+    g64_instances_canvas(0, 77);
+    if (!start(e, boot, ATLANTIS1, CHAOS_SCRIPT, chaosTurns, ""))
+        return;
+    /* Before the first turn, with player 0's stick up as the game reads it without an effect. */
+    run_to(230);
+    push0 = 1;
+    both(250, base);
+    push0 = 0;
+    snprintf(text, sizeof text, "Chaos: before the first effect: gravity %.3f, the stick up %d, no effect's state",
+             base[0].gravity, base[0].stick);
+    check(base[0].gravity > 0 && base[0].stick > 0 && same(&base[0], &base[1]) && !base[0].chaos &&
+              !base[0].first && base[0].frame == 250 && base[0].name[0] == 0,
+          text);
+    for (k = 0; k < effects; k++) {
+        uint32_t from = 260 + (uint32_t)k * TURN;
+        const char *why;
+        /* Player 0 holds the stick up in each turn's first half. */
+        run_to(from + 10);
+        push0 = 1;
+        both(from + 30, s);
+        push0 = 0;
+        why = effect_check(effectName[k], &s[0], &base[0]);
+        if (!why[0] && !same(&s[0], &s[1]))
+            why = "the machines differ";
+        if (!why[0] && strcmp(s[0].name, effectName[k]) != 0)
+            why = "the script runs another effect";
+        if (why[0]) {
+            printf("FAIL Chaos: %s, on: %s [%s] [%s]\n", effectName[k], why, s[0].name, s[0].shown);
+            onFails++;
+        }
+        sameFails += !same(&s[0], &s[1]);
+        /* Off again in the turn's second half: every value back as it was. */
+        both(from + 3 * TURN / 4, s);
+        ok = s[0].name[0] == 0 && s[0].chaos == 0 && s[0].rules == 0 && s[0].gravity == base[0].gravity &&
+             !s[0].first && !s[0].reversed && !((s[0].on[0] | s[0].on[1]) & (SPELL_BITS | CHEAT_BITS)) &&
+             same(&s[0], &s[1]);
+        for (t = 0; t < 14; t++)
+            ok &= s[0].slip[t] == base[0].slip[t];
+        if (!ok) {
+            printf("FAIL Chaos: %s, off: name [%s], chaos %08x, rules %08x, gravity %.3f, first %d, cheats %x %x\n",
+                   effectName[k], s[0].name, s[0].chaos, s[0].rules, s[0].gravity, s[0].first, s[0].on[0],
+                   s[0].on[1]);
+            offFails++;
+        }
+    }
+    snprintf(text, sizeof text,
+             "Chaos: each of the %d effects on in turn, with turns of 5 seconds: %d wrong while on, %d not back as it "
+             "was after, %d with the machines' values apart",
+             effects, onFails, offFails, sameFails);
+    check(effects >= 100 && onFails == 0 && offFails == 0 && sameFails == 0, text);
+    clean("Chaos, each effect in turn");
+    stop(e, rom, romSize);
 }
 
 /* The length of all the enemies' paths from frame a to frame b, on machine 0, and their number. */
@@ -599,114 +799,46 @@ static float path(uint32_t a, uint32_t b, int *n) {
     return sum;
 }
 
-static void chaos_turns(Engine *e, const void *boot) {
+/* One effect from frame 60, turn after turn: `pick` names it in the script. The same inputs in each run. */
+static float enemy_run(Engine *e, const void *boot, const char *name, int *n) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
-    snap base[2], s[2];
-    char text[300];
-    int t, ok;
-    still = 0;
-    g64_instances_canvas(0, 77);
-    if (!start(e, boot, ATLANTIS1, "packs-extra/chaos/script.lua", chaosTurns, ""))
-        return;
-    /* Before the first turn. */
-    both(40, base);
-    check(base[0].gravity > 0 && base[0].gravity == base[1].gravity && !base[0].reversed && !base[0].first &&
-              !base[0].twice && base[0].frame == 40,
-          "Chaos: before the first effect, gravity is the game's own");
-    both(120, s);
-    snprintf(text, sizeof text, "Chaos: Low Gravity halves the gravity on both machines: %.3f, %.3f from %.3f [%s]",
-             s[0].gravity, s[1].gravity, base[0].gravity, s[0].shown);
-    check(s[0].gravity == base[0].gravity / 2 && s[1].gravity == s[0].gravity &&
-              strcmp(s[0].shown, "Low Gravity") == 0 && strcmp(s[1].shown, "Low Gravity") == 0,
-          text);
-    /* Player 0's stick up, as the game reads it without the reversed stick. */
-    run_to(150);
-    push0 = 1;
-    both(165, s);
-    push0 = 0;
-    base[0].stick = s[0].stick;
-    base[1].stick = s[1].stick;
-    run_to(220);
-    push0 = 1;
-    both(245, s);
-    push0 = 0;
-    snprintf(text, sizeof text,
-             "Chaos: Reversed Stick: player 0's stick up reads %d and %d in the game (%d before); gravity back to "
-             "%.3f [%s]",
-             s[0].stick, s[1].stick, base[0].stick, s[0].gravity, s[0].shown);
-    check(s[0].reversed && s[1].reversed && base[0].stick > 0 && base[1].stick == base[0].stick &&
-              s[0].stick == -base[0].stick && s[1].stick == -base[0].stick &&
-              s[0].gravity == base[0].gravity && strcmp(s[0].shown, "Reversed Stick") == 0,
-          text);
-    both(330, s);
-    check(s[0].first == 1 && s[1].first == 1 && !s[0].reversed && strcmp(s[1].shown, "First Person") == 0,
-          "Chaos: First Person on both machines, and the stick no longer reversed");
-    both(390, s);
-    check(s[0].first == 0 && s[1].first == 0 && s[0].shown[0] == 0,
-          "Chaos: First Person ends after its shorter turn, and its name goes");
-    both(480, s);
-    check(s[0].twice && s[1].twice && strcmp(s[0].shown, "Fast Enemies") == 0 &&
-              strcmp(s[1].shown, "Fast Enemies") == 0,
-          "Chaos: Fast Enemies on both machines");
-    both(600, s);
-    ok = !s[0].twice;
-    for (t = 0; t < 14; t++) {
-        int special = t == 5 || t == 6 || t == 9 || t == 12;
-        ok &= s[0].slip[t] == s[1].slip[t];
-        ok &= special ? s[0].slip[t] == base[0].slip[t] : s[0].slip[t] >= base[0].slip[t] && s[0].slip[t] >= 4.0f;
-    }
-    snprintf(text, sizeof text, "Chaos: Slippery Floor: ground 0's slip %.2f from %.2f, the same on both machines [%s]",
-             s[0].slip[0], base[0].slip[0], s[0].shown);
-    check(ok && s[0].slip[0] > base[0].slip[0] && strcmp(s[0].shown, "Slippery Floor") == 0, text);
-    both(740, s);
-    ok = 1;
-    for (t = 0; t < 14; t++)
-        ok &= s[0].slip[t] == base[0].slip[t] && s[1].slip[t] == base[0].slip[t];
-    check(ok, "Chaos: every ground's slip is back as it was, to the bit");
-    snprintf(text, sizeof text, "Chaos: Big Glove: the Hercules spell for player 0 (%x %x) and player 1 (%x %x) [%s]",
-             s[0].big[0], s[1].big[0], s[0].big[1], s[1].big[1], s[0].shown);
-    check(s[0].big[0] && s[0].big[1] && s[1].big[0] && s[1].big[1] && strcmp(s[0].shown, "Big Glove") == 0, text);
-    both(830, s);
-    snprintf(text, sizeof text, "Chaos: after its turn the spell has ended (%x %x), and Low Gravity comes again (%.3f)",
-             s[0].big[0], s[0].big[1], s[0].gravity);
-    check(!s[0].big[0] && !s[0].big[1] && !s[1].big[0] && s[0].gravity == base[0].gravity / 2, text);
-    clean("Chaos, each effect in turn");
-    stop(e, rom, romSize);
-}
-
-/* One effect from frame 60 to 180: `pick` names it in the script. The same inputs in both runs. */
-static float enemy_run(Engine *e, const void *boot, const char *pick, int *n) {
-    unsigned long romSize = 0;
-    const uint8_t *rom = engine_rom(e, &romSize);
+    char pick[80];
     const char *const subst[] = {"local GRACE = 200",
                                  "local GRACE = 60",
                                  "local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
                                  pick,
-                                 "local before = mix(game.seed(), game.level(), k - 1) % #EFFECTS + 1",
-                                 "local before = 0",
                                  NULL};
     char text[200];
     float sum;
+    snprintf(pick, sizeof pick, "local pick = %d", effect_index(name) + 1);
     still = 0;
-    if (!start(e, boot, ATLANTIS1, "packs-extra/chaos/script.lua", subst, ""))
+    if (!start(e, boot, ATLANTIS1, CHAOS_SCRIPT, subst, ""))
         return 0;
     sum = path(100, 170, n);
-    snprintf(text, sizeof text, "Chaos, enemies with [%s]", pick);
+    snprintf(text, sizeof text, "Chaos, enemies with %s", name);
     clean(text);
     stop(e, rom, romSize);
     return sum;
 }
 
-/* Fast Enemies against First Person, which leaves the enemies alone, over the same frames. */
+/* The enemies' paths over the same frames with First Person, which leaves them alone, and with Fast, Hyper, Slow and
+   Frozen Enemies. */
 static void chaos_enemies(Engine *e, const void *boot) {
-    int n0 = 0, n1 = 0;
-    float slow = enemy_run(e, boot, "local pick = 3", &n0);
-    float fast = enemy_run(e, boot, "local pick = 4", &n1);
-    char text[200];
-    snprintf(text, sizeof text, "Chaos: with Fast Enemies the %d enemies' paths are %.1f long in 70 frames; %.1f without",
-             n1, fast, slow);
-    check(n0 == n1 && slow > 20 && fast > 1.6f * slow, text);
+    int n[5] = {0};
+    float own = enemy_run(e, boot, "First Person", &n[0]);
+    float fast = enemy_run(e, boot, "Fast Enemies", &n[1]);
+    float hyper = enemy_run(e, boot, "Hyper Enemies", &n[2]);
+    float slow = enemy_run(e, boot, "Slow Enemies", &n[3]);
+    float frozen = enemy_run(e, boot, "Frozen Enemies", &n[4]);
+    char text[300];
+    snprintf(text, sizeof text,
+             "Chaos: the %d enemies' paths in 70 frames: %.1f as they are, %.1f fast, %.1f hyper, %.1f slow, %.1f "
+             "frozen",
+             n[0], own, fast, hyper, slow, frozen);
+    check(n[0] == n[1] && n[0] == n[4] && own > 20 && fast > 1.6f * own && hyper > 1.25f * fast &&
+              slow < 0.75f * own && slow > 0.25f * own && frozen < 0.05f * own,
+          text);
 }
 
 int main(int argc, char **argv) {
@@ -739,6 +871,10 @@ int main(int argc, char **argv) {
         hot_floor(e, boot);
     if (!*only || strstr(only, "shrink"))
         shrinking_world(e, boot);
+    if (!read_effects()) {
+        printf("FAIL the Chaos script's effects are read\n");
+        return 1;
+    }
     if (!*only || strstr(only, "seed"))
         chaos_seeded(e, boot);
     if (!*only || strstr(only, "turns"))

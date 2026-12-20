@@ -52,7 +52,7 @@ During a game you host: the Esc menu, `Mod options`
 | Lava Waves | `HEAD START` 10 s, `WAVE TIME` 15 s |
 | Hot Floor | `STAND TIME` 2 s |
 | Shrinking World | `ROUND TIME` 60 s, `LIVES` 3 |
-| Chaos | `EFFECT TIME` 30 s |
+| Chaos | `EFFECT TIME` 30 s (5 to 120) |
 | Hunter, Horror | `HUNTER WAITS` 5 s |
 | Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `POWER-UPS` 1 (0 is off) |
 | Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `FOULS` 1 (0 is off) |
@@ -228,13 +228,117 @@ Every 30 seconds a new random effect changes the game. Its name shows while it l
 | `Low Gravity` | You jump higher and fall slower |
 | `Reversed Stick` | The stick and the d-pad point the other way |
 | `First Person` | You see from your glove's eyes, for 15 seconds |
-| `Fast Enemies` | Enemies move and attack faster |
+| `Fast Enemies` | Enemies move and attack twice as fast |
 | `Slippery Floor` | Every ground is as slippery as ice |
 | `Big Glove` | Every glove gets the Hercules spell |
+| `Moon Gravity` | A quarter of the gravity |
+| `Heavy Gravity` | Twice the gravity |
+| `Super Speed` | Your glove runs twice as fast |
+| `Slow Glove` | Your glove runs at half speed |
+| `Mega Jump` | Jumps go twice as high |
+| `Tiny Jump` | Jumps go half as high |
+| `Mega Throw` | Throws and hits send the ball twice as far |
+| `Moon Jump` | Hold A to float up |
+| `Wind` | A steady wind blows everyone one way |
+| `Hurricane` | The wind turns round and round |
+| `Bouncy Floor` | Every ground bounces you up |
+| `Launch` | Everyone flies up into the air |
+| `Magnet` | The gloves pull toward each other. Alone, toward your ball |
+| `Repel` | The gloves push away from each other. Alone, away from your ball |
+| `Exit Magnet` | Everyone is pulled toward the exit |
+| `Rewind` | You go back to where you were a few seconds ago |
+| `Swap Places` | The gloves trade places. Not alone |
+| `Huddle` | Everyone jumps to one player. Not alone |
+| `Back to Checkpoint` | You go back to your checkpoint |
+| `A-B Swap` | A does B's job and B does A's |
+| `B-Z Swap` | B does Z's job and Z does B's |
+| `Left Is Right` | Left and right swap, on the stick and the d-pad |
+| `Up Is Down` | Up and down swap, on the stick and the d-pad |
+| `Sideways Stick` | The stick and the d-pad are turned a quarter turn |
+| `Stick Drift` | Your glove creeps one way by itself |
+| `Input Lag` | Everything you press comes half a second late, for 10 seconds |
+| `Ghost Buttons` | Buttons press themselves now and then, for 10 seconds |
+| `No Jumping` | A does nothing |
+| `No Slaps` | B does nothing |
+| `Hiccups` | You jump by yourself now and then |
+| `Tiptoes` | Your glove only walks slowly |
+| `Hair Trigger` | Any push of the stick is a full push |
+| `D-Pad Only` | The stick does nothing. Use the d-pad |
+| `Camera Locked` | The C buttons do nothing |
+| `Spinning Stick` | The stick's directions turn round and round |
+| `Can't Stop` | Let go of the stick and your glove runs forward |
+| `Sticky Buttons` | A button stays held for a moment after you let go |
+| `Button Shuffle` | A does B's job, B does Z's and Z does A's |
+| `Stutter` | Your controller cuts out for a moment, again and again, for 10 seconds |
+| `Bunny Hop` | Holding A jumps again and again |
+| `Red Light` | On `Red Light` the controller does nothing. Move on `Green Light`. For 10 seconds |
+| `Mirror World` | The picture is flipped left to right |
+| `Upside Down` | The picture is upside down |
+| `Barrel Roll` | The picture rolls round and round |
+| `Tilted View` | The picture leans to one side |
+| `Zoom In` | The camera zooms in close |
+| `Far Camera` | The camera stays far back |
+| `Close Camera` | The camera stays close |
+| `Bird's Eye` | The camera looks down from high above |
+| `Worm's Eye` | The camera looks up from the ground |
+| `Spinning Camera` | The camera circles round your glove |
+| `Earthquake` | The picture shakes |
+| `Seasick` | The picture rocks from side to side |
+| `Red Alert` | The picture turns red |
+| `Night Time` | The picture turns dark blue |
+| `Toxic Air` | The picture turns green |
+| `No HUD` | The lives, garibs and health don't show |
+| `Sleepy Eyes` | The picture fades to black and back |
+| `Lights Out` | The lights go out now and then, for 10 seconds |
+| `Tiny Gloves` | Every glove looks half its size |
+| `Huge Gloves` | Every glove looks huge |
+| `Flat Gloves` | Every glove looks squashed |
+| `Long Gloves` | Every glove looks tall and thin |
+| `Tiny Balls` | Every ball looks half its size |
+| `Invisible Gloves` | No glove shows |
+| `Giant Enemies` | Enemies look twice their size |
+| `Tiny Enemies` | Enemies look half their size |
+| `Invisible Enemies` | No enemy shows. They're still there |
+| `Rainbow Gloves` | Every glove changes color |
+| `Wobbly Gloves` | Every glove wobbles |
+| `Frozen Enemies` | Enemies stand still |
+| `Slow Enemies` | Enemies move at half speed |
+| `Hyper Enemies` | Enemies move and attack three times as fast |
+| `Invincible` | Nothing hurts you. A fall still kills you |
+| `Glass Glove` | You have 1 health. It comes back at the end, unless you were hurt |
+| `Full Heal` | Everyone gets full health |
+| `Poison` | You lose a health point now and then, down to 1 |
+| `Extra Life` | Everyone gets a life |
+| `Floor Is Lava` | Stand on the ground for 2 seconds and it hurts, down to 1 health |
+| `Frog Spell` | Every glove is a frog. Not in boss levels |
+| `Speed Spell` | Every glove gets the speed spell |
+| `Boomerang Ball` | Every ball comes back like a boomerang |
+| `Vanish Ball` | Every ball turns invisible |
+| `Big Ball` | The `BIG BALL` cheat |
+| `Fish Eye` | The `FISH EYE` cheat |
+| `Mad Garibs` | The `MAD GARIBS` cheat |
+| `Rubber Ball` | Every ball is the rubber ball |
+| `Bowling Ball` | Every ball is the bowling ball |
+| `Ball Bearing` | Every ball is the ball bearing |
+| `Crystal Ball` | Every ball is the crystal ball |
+| `Power Ball` | Every ball is the Power Ball |
+| `Sticky Ball` | You can't let go of your ball |
+| `Disco Ball` | Every ball flashes in colors |
+| `Rainbow Garibs` | The garibs change color |
+| `Thick Fog` | A thick gray fog |
+| `Darkness` | A thick black fog |
+| `No Checkpoints` | Checkpoints don't work |
+| `Shadow Clones` | Three dark copies follow each glove's path. They do nothing |
+| `Glove Cam` | You see from your glove's eyes, facing the way it runs, for 15 seconds |
+| `Potion Party` | Potions drop next to every glove. Their spells end with the effect |
 
 - The first effect starts after 10 seconds
 - The same effect never comes twice in a row
 - Everyone gets the same effects. Another game gets others
+- `EFFECT TIME` is 5 to 120 seconds. An effect never lasts longer than it
+- `Launch`, `Rewind`, `Swap Places`, `Huddle`, `Back to Checkpoint`, `Full Heal` and `Extra Life` happen at the start, and again every 10 seconds while the effect lasts
+- The view's effects and the drawing's effects (`Mirror World` to `Wobbly Gloves`) only change what you see
+- Everything an effect changes goes back at its end, and when you go to another level
 
 ## Hunter
 

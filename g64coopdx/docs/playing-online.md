@@ -709,20 +709,27 @@ The level gets smaller every minute. The last player standing wins. Alone, survi
 
 ### Chaos
 
-Every 30 seconds a new random effect changes the game. Its name shows on the screen while it lasts.
+Every 30 seconds a new random effect changes the game. Its name shows on the screen while it lasts. There are 106
+effects. The player guide (guide/Extra-game-modes.md, "Chaos") has a line for each.
 
-- The first effect starts after 10 seconds. Each lasts 30 seconds, until the next one.
-- The effects:
-  - **Low Gravity**: you jump higher and fall slower.
-  - **Reversed Stick**: the stick and the d-pad point the other way.
-  - **First Person**: you see from your glove's eyes, as in **First Person**. It lasts 15 seconds.
-  - **Fast Enemies**: the enemies move and attack faster.
-  - **Slippery Floor**: every ground is as slippery as ice.
-  - **Big Glove**: every glove gets the Hercules spell.
+- The first effect starts after 10 seconds. Each lasts the effect time, until the next one.
+- The host sets the effect time with the option **EFFECT TIME**: 5 to 120 seconds, 30 unless set.
+- Some effects last less: **First Person** and **Glove Cam** 15 seconds, the hardest effects on the controls and the
+  view 10 seconds (**Input Lag**, **Ghost Buttons**, **Stutter**, **Red Light**, **Lights Out**). No effect lasts
+  longer than the effect time. With an effect time of 5 seconds, every effect lasts 5 seconds.
+- An effect that happens at once, such as **Launch** or **Full Heal**, happens at the start and again every 10
+  seconds while it lasts. Its name shows for 3 seconds each time.
+- The effects are of these kinds: gravity and moves, pushes, jumps to another place, the controls, the view, how
+  gloves, balls and enemies are drawn, enemies, health, the game's spells and cheats, the balls, and the level.
+- The view's effects (**Mirror World** to **Lights Out**) are drawn on each machine in its own player's view. The
+  drawing's effects (**Tiny Gloves** to **Wobbly Gloves**) change only how things look. Neither changes the game.
+- **Frog Spell** doesn't come in a boss level. **Swap Places** and **Huddle** don't come to a player alone.
 - The same effect never comes twice in a row.
 - The effects come from the session's seed. Everyone gets the same; another session gets others.
+- Everything an effect changes goes back at its end, when the level ends and when the script stops.
 - Chaos plays in every level.
-- A small or a large level isn't an effect. The level's size can't change while you play in it.
+- A small or a large level isn't an effect. The level's size can't change while you play in it. No effect locks the
+  exits.
 
 ### Hunter
 
