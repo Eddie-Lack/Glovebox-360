@@ -1463,7 +1463,7 @@ void g64_session_set_seed(g64_session *g, uint32_t seed) {
 const short *g64_session_custom(const g64_session *g) { return g->custom; }
 void g64_session_set_custom(g64_session *g, const short *values) {
     int i;
-    if (g->me != 0 || g->state != G64_SESSION_WAITING)
+    if (!g->host || g->state != G64_SESSION_WAITING)
         return;
     custom_defaults(g->custom);
     if (values)

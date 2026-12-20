@@ -400,6 +400,13 @@ static int api_frame(lua_State *L) {
 unsigned int G64NonStopClock(void);
 int G64NonStopStopClock(unsigned int *out);
 int G64NonStopStopPlayer(void);
+/* game.custom(): true when the host's custom options (weemitt's g64custom.c) change the game. */
+int G64CustomOn(void);
+static int api_custom(lua_State *L) {
+    lua_pushboolean(L, G64CustomOn() != 0);
+    return 1;
+}
+
 static int api_clock(lua_State *L) {
     lua_pushinteger(L, (lua_Integer)G64NonStopClock());
     return 1;
@@ -1628,7 +1635,7 @@ static const luaL_Reg podApi[] = {{"pod_auto", api_pod_auto}, {"pod_over", api_p
 
 static int api_log(lua_State *L);
 
-static const luaL_Reg api[] = {{"frame", api_frame}, {"clock", api_clock}, {"clock_stop", api_clock_stop},         {"level", api_level},   {"has_player", api_has_player},
+static const luaL_Reg api[] = {{"frame", api_frame}, {"custom", api_custom}, {"clock", api_clock}, {"clock_stop", api_clock_stop},         {"level", api_level},   {"has_player", api_has_player},
                                {"pos", api_pos},             {"place", api_place},   {"log", api_log},
                                {"ball_pos", api_ball_pos},   {"ball_type", api_ball_type},
                                {"garibs", api_garibs},       {"health", api_health}, {"lives", api_lives},

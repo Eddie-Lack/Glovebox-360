@@ -50,6 +50,7 @@ The table `game`, and two functions of `math`:
 | Call | What it gives or does |
 | --- | --- |
 | `game.frame()` | the number of frames this game has run |
+| `game.custom()` | true when the host's custom options change the game (docs/guide/Custom.md), or false with every option at its default |
 | `game.clock()` | the session's clock: the host's frame when this game started, plus the frames it has run. It counts on through moves between levels, and is the same on every machine |
 | `game.clock_stop()` | in Non-stop, the clock at the frame the timer stopped in this level (the last crystal's flight starts), or nothing before that and in other packs. With Non-stop's option EACH PLAYER FINISHES it also gives the number of the player whose finish it was |
 | `game.level()` | the level's number, 0 to 47, as `g64pack levels` lists them |

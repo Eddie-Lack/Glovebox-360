@@ -10,7 +10,7 @@ tested. The VR mode is built in steps:
 
 ## What VR does
 
-- The player sees the level in first person, from the glove's eyes. VR uses the First Person (Steady) view
+- The player sees the level in first person, from the glove's eyes. VR uses the STEADY first-person view
   ([firstperson.h](../src/client/firstperson.h)), also without the FIRST PERSON option, for this machine's view only.
 - The view never rolls or tips with the glove. A cartwheel doesn't turn it.
 - The head turns the view. It never reaches the game: only the stick and the buttons do. Two machines with the

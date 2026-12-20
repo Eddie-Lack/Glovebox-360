@@ -630,26 +630,6 @@ Take more garibs than the others in 3 minutes.
 - When the time is up, the player with the most garibs wins. Players with the same count share the win.
 - A level without garibs has no race.
 
-### One Hit
-
-Any damage sends your glove back to the level's start.
-
-- A hurt that you live through sends you to the start, with full health.
-- A death sends you to the start too: the checkpoints don't work.
-- The screen shows your **Hits**.
-
-### Best Friends
-
-Your glove can't let go of its ball, and can't leave it behind.
-
-- Z's release, B's throw and A's whack do nothing.
-- The game can still take your ball away: an enemy, deep water, a jump off the ball.
-- Without your ball for 3 seconds, you lose a life and your glove dies. You come back at your checkpoint.
-- The screen counts down **No ball** while you're without it.
-- The seconds left also float over your ball, for every player to see.
-- When you come into a level, you have 5 more seconds to take your ball. After a death you have 2 more.
-- Online a death takes no life. In Best Friends the 3 seconds take one each time.
-
 ### Hide and Seek
 
 One player seeks, the others hide. Touch a hider to find them.
@@ -810,7 +790,7 @@ The six packs are six difficulties:
 
 ### Horror
 
-You see the game from your glove's eyes, as in **First Person (Steady)**. Black fog hides all but what is near. The
+You see the game from your glove's eyes, as with **FIRST PERSON** on **STEADY**. Black fog hides all but what is near. The
 hunter of **Hunter 5** comes for you. Its eyes glow in the dark.
 
 - The rules are those of **Hunter**. The screen doesn't show how far the hunter is.

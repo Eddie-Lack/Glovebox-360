@@ -380,6 +380,13 @@ static void test_no_socket(uint32_t start) {
         sameCustom &= g64_session_custom(j)[i] == g64_session_custom(h)[i];
     check(sameCustom && g64_session_custom(j)[G64C_DAMAGE] == G64C_DAMAGE_ONE_HIT,
           "the late joiner has the host's custom options");
+    /* A joiner can't set custom options, and nor can the host once the game has started. */
+    g64_custom_defaults(custom);
+    custom[G64C_GRAVITY] = 25;
+    g64_session_set_custom(j, custom);
+    g64_session_set_custom(h, custom);
+    check(g64_session_custom(j)[G64C_GRAVITY] == 200 && g64_session_custom(h)[G64C_GRAVITY] == 200,
+          "a joiner can't change the custom options, nor the host after the start");
     g64_session_free(j), g64_session_free(h);
     net_close(hs), net_close(js);
 }

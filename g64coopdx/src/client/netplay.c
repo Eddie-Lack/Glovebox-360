@@ -2950,6 +2950,9 @@ static void practice_view(void) {
         for (i = 0; i < 3; i++)
             if (G64ScaleGet(i) != G64_SCALE_ONE)
                 practice_mark("scale");
+        /* So do custom options away from their defaults. */
+        if (session && g64_session_custom(session) && !g64_custom_all_default(g64_session_custom(session)))
+            practice_mark("custom");
         /* The glove's place on each frame of the try. A frame that the window didn't show takes the place shown. */
         if (t->path && !t->modified && framesRun >= 0 && framesRun < G64_PRACTICE_MAX_FRAMES)
             for (i = t->path->count; i <= framesRun; i++) {

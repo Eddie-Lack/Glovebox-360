@@ -262,6 +262,9 @@ void G64ChaosClear(void) {
     chaosClears++;
 }
 /* The custom options' texts (weemitt's g64custom.c): none here. */
+int G64CustomOn(void) {
+    return 0;
+}
 const char *G64CustomShown(int p) {
     (void)p;
     return "";

@@ -51,6 +51,19 @@ static s32 get(s32 i) {
     return valuesSet ? value[i] : g64CustomDefs[i].def;
 }
 
+u32 G64SessionSeed(void);
+
+/* The randomizer's roll for the level now: the same on every machine, and the same on each visit of a level. */
+static u32 level_roll(void) {
+    u32 x = G64SessionSeed() * 2654435761u ^ ((u32)gameInfo.level + 1u) * 0x9E3779B9u;
+    x ^= x >> 15;
+    x *= 0x85EBCA6Bu;
+    x ^= x >> 13;
+    x *= 0xC2B2AE35u;
+    x ^= x >> 16;
+    return x;
+}
+
 static void forget_rules(void) {
     memset(lastHealth, 0, sizeof lastHealth);
     memset(goBack, 0, sizeof goBack);
@@ -115,6 +128,9 @@ s32 G64CustomGravity(void) {
 s32 G64CustomEnemyKind(void) {
     static const s8 kinds[5] = {G64_CHAOS_ENEMIES_FROZEN, G64_CHAOS_ENEMIES_SLOW, G64_CHAOS_ENEMIES_NORMAL,
                                 G64_CHAOS_ENEMIES_FAST, G64_CHAOS_ENEMIES_HYPER};
+    /* RANDOM ENEMIES: SLOW to HYPER in each level. Never FROZEN: a boss must still move. */
+    if (get(G64C_RANDOM_ENEMIES))
+        return kinds[1 + level_roll() % 4];
     return kinds[get(G64C_ENEMIES)];
 }
 
@@ -191,16 +207,28 @@ s32 G64CustomGloveLook(void) {
 s32 G64CustomEnemyLook(void) {
     static const s8 kinds[5] = {0, G64_CHAOS_VIEW_GIANT_ENEMIES, G64_CHAOS_VIEW_TINY_ENEMIES,
                                 G64_CHAOS_VIEW_FLAT_ENEMIES, G64_CHAOS_VIEW_NO_ENEMIES};
+    /* RANDOM ENEMIES: NORMAL, GIANT, TINY or FLAT in each level. Never HIDDEN. */
+    if (get(G64C_RANDOM_ENEMIES))
+        return kinds[(level_roll() >> 8) % 4];
     return kinds[get(G64C_ENEMY_LOOK)];
 }
 
 s32 G64CustomBallForms(void) {
     /* The forms' bits as g64mods.h has them: rubber 0, bowling 1, bearing 3, crystal 6. */
-    return (get(G64C_RUBBER) ? 1 << 0 : 0) | (get(G64C_BOWLING) ? 1 << 1 : 0) | (get(G64C_BEARING) ? 1 << 3 : 0) |
-           (get(G64C_CRYSTAL) ? 1 << 6 : 0);
+    s32 forms = (get(G64C_RUBBER) ? 1 << 0 : 0) | (get(G64C_BOWLING) ? 1 << 1 : 0) | (get(G64C_BEARING) ? 1 << 3 : 0) |
+                (get(G64C_CRYSTAL) ? 1 << 6 : 0);
+    /* RANDOM BALLS: each of the chosen forms stays in a level with a chance of one half. */
+    if (get(G64C_RANDOM_BALLS)) {
+        u32 r = level_roll() >> 16;
+        forms &= (r & 1 ? 1 << 0 : 0) | (r & 2 ? 1 << 1 : 0) | (r & 4 ? 1 << 3 : 0) | (r & 8 ? 1 << 6 : 0);
+    }
+    return forms;
 }
 
 s32 G64CustomPowerBall(void) {
+    /* RANDOM BALLS: the power ball in one level of four. */
+    if (get(G64C_RANDOM_BALLS) && ((level_roll() >> 24) & 3) == 0)
+        return 1;
     return get(G64C_POWER_BALL);
 }
 

@@ -71,6 +71,8 @@ On `HOST GAME`'s `CUSTOM` there's `BALLS` too: `OWN` or `SHARED`, as on `HOST GA
 | `FISH EYE` | `OFF`, `ON` | `OFF` |
 | `MAD GARIBS` | `OFF`, `ON` | `OFF` |
 | `SPELL` | `NONE`, `HERCULES`, `SPEED`, `FROG`, `BOOMERANG`, `VANISH` | `NONE` |
+| `RANDOM BALLS` | `OFF`, `ON` | `OFF` |
+| `RANDOM ENEMIES` | `OFF`, `ON` | `OFF` |
 
 ## What they do
 
@@ -84,6 +86,9 @@ On `HOST GAME`'s `CUSTOM` there's `BALLS` too: `OWN` or `SHARED`, as on `HOST GA
 - `SLIPPERY FLOOR`: every floor is as slippery as ice
 - `CONTROLS`, `CAMERA`, the looks and the rest are the effects of the extra mode Chaos, held on for the whole game
 - `SPELL`: the spell is cast on every glove again and again
+- `RANDOM BALLS`: each level takes away some of the ball forms you left on, and one level in four gives you the power ball
+- `RANDOM ENEMIES`: each level gets its own enemy speed, from `SLOW` to `HYPER`, and its own enemy look, from `NORMAL` to `FLAT`
+- The randomizer rolls again for each game. A level has the same roll each time you come back, and the same for every player
 
 ### One Hit
 

@@ -40,6 +40,9 @@ enum {
     G64C_FISH_EYE,
     G64C_MAD_GARIBS,
     G64C_SPELL,
+    /* The randomizer: a new roll in each level, from the session's seed. */
+    G64C_RANDOM_BALLS,
+    G64C_RANDOM_ENEMIES,
     G64C_COUNT
 };
 
@@ -89,6 +92,8 @@ static const g64_custom_def g64CustomDefs[G64C_COUNT] = {
     {"fish_eye", "FISH EYE", 0, 1, 1, 0, 0, "OFF|ON", 1},
     {"mad_garibs", "MAD GARIBS", 0, 1, 1, 0, 0, "OFF|ON", 1},
     {"spell", "SPELL", 0, 5, 1, 0, 0, "NONE|HERCULES|SPEED|FROG|BOOMERANG|VANISH", 1},
+    {"random_balls", "RANDOM BALLS", 0, 1, 1, 0, 0, "OFF|ON", 1},
+    {"random_enemies", "RANDOM ENEMIES", 0, 1, 1, 0, 0, "OFF|ON", 1},
 };
 
 /* A value kept within option i's range and on its steps from min. An option that doesn't exist gives 0. */
