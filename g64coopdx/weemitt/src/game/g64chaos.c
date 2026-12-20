@@ -13,6 +13,7 @@ PORT_C_BEGIN
 #include "g64scale.h"
 #include "g64chaos.h"
 #include "g64cheats.h"
+#include "g64custom.h"
 
 extern f32 gravity;
 
@@ -79,24 +80,27 @@ static u32 mix3(u32 a, u32 b, u32 c) {
    the gravity changes it from the value set here: that value becomes the level's own. */
 static s32 gravityPct;
 static f32 gravityOwn, gravityMine;
+/* The script's own percent (G64ChaosGravity), 100 without one. gravityPct is what the gravity has now: the script's
+   percent times the custom option's (g64custom.c), or 0 for the level's own gravity. */
+static s32 gravityChaos = 100;
 
-/* Powers of two only: a multiplication and the level's own value back give the same bits. */
-static f32 gravity_factor(s32 pct) {
-    switch (pct) {
-        case 25:
-            return 0.25f;
-        case 50:
-            return 0.5f;
-        case 200:
-            return 2.0f;
-        case 400:
-            return 4.0f;
-    }
-    return 1.0f;
+/* A script's percents are powers of two only. The level's own value comes back from gravityOwn, not by a division. */
+static s32 chaos_pct(s32 pct) {
+    return pct == 25 || pct == 50 || pct == 200 || pct == 400 ? pct : 100;
 }
 
-void G64ChaosGravity(s32 pct) {
-    if (gravity_factor(pct) == 1.0f) {
+static f32 gravity_factor(s32 pct) {
+    return pct == 100 ? 1.0f : (f32)pct / 100.0f;
+}
+
+/* The percent the gravity should have now: the script's times the custom option's, 25 to 400. */
+static s32 gravity_wanted(void) {
+    s32 pct = gravityChaos * G64CustomGravity() / 100;
+    return pct < 25 ? 25 : pct > 400 ? 400 : pct;
+}
+
+static void gravity_apply(s32 pct) {
+    if (pct == 100) {
         if (gravityPct && gravity == gravityMine)
             gravity = gravityOwn;
         gravityPct = 0;
@@ -109,11 +113,21 @@ void G64ChaosGravity(s32 pct) {
     gravityMine = gravity;
 }
 
+void G64ChaosGravity(s32 pct) {
+    gravityChaos = chaos_pct(pct);
+    gravity_apply(gravity_wanted());
+}
+
 void G64ChaosLowGravity(s32 on) {
     G64ChaosGravity(on ? 50 : 100);
 }
 
 static void gravity_follow(void) {
+    s32 want = gravity_wanted();
+    if (want != (gravityPct ? gravityPct : 100)) {
+        gravity_apply(want);
+        return;
+    }
     if (gravityPct && gravity != gravityMine) {
         gravityOwn = gravity;
         gravity = gravityOwn * gravity_factor(gravityPct);
@@ -126,7 +140,7 @@ void G64ChaosReverseStick(s32 on) {
 }
 
 s32 G64ChaosReversed(void) {
-    return reversed;
+    return reversed || G64CustomReversed();
 }
 
 /* The terrain rows that keep their slip: water (5), death (6), harm (9) and the water's surface (12). */
@@ -134,7 +148,10 @@ static s32 keeps_slip(s32 t) {
     return t == 5 || t == 6 || t == 9 || t == 12;
 }
 
-void G64ChaosSlippery(s32 on) {
+/* The script's own slippery floor. The floor is slippery while it or the custom option is on (slip_apply). */
+static s32 slipChaos;
+
+static void slip_apply(s32 on) {
     s32 t;
     f32 ice = 0.0f;
     on = on != 0;
@@ -164,6 +181,11 @@ void G64ChaosSlippery(s32 on) {
     slippery = on;
 }
 
+void G64ChaosSlippery(s32 on) {
+    slipChaos = on != 0;
+    slip_apply(slipChaos || G64CustomSlippery());
+}
+
 /* ---- Enemies */
 
 static s32 enemyKind, enemyTick;
@@ -182,7 +204,7 @@ s32 G64ChaosEnemiesTwice(void) {
 }
 
 s32 G64ChaosEnemyRuns(void) {
-    switch (enemyKind) {
+    switch (enemyKind ? enemyKind : G64CustomEnemyKind()) {
         case G64_CHAOS_ENEMIES_FROZEN:
             return 0;
         case G64_CHAOS_ENEMIES_SLOW:
@@ -214,7 +236,15 @@ void G64ChaosMoveScale(s32 speed, s32 jump, s32 ball) {
 }
 
 s32 G64ChaosMovePercent(s32 kind) {
-    return kind >= 0 && kind < 3 && movePct[kind] ? movePct[kind] : 100;
+    s32 pct, c;
+    if (kind < 0 || kind >= 3)
+        return 100;
+    /* The script's percent times the custom option's (g64custom.c). */
+    pct = movePct[kind] ? movePct[kind] : 100;
+    c = G64CustomMovePercent(kind);
+    if (c != 100)
+        pct = pct * c / 100;
+    return pct < 10 ? 10 : pct;
 }
 
 void G64ChaosNoHurt(s32 on) {
@@ -222,7 +252,7 @@ void G64ChaosNoHurt(s32 on) {
 }
 
 s32 G64ChaosNoHurtNow(void) {
-    return noHurt;
+    return noHurt || G64CustomNoHurt();
 }
 
 /* ---- Cheats */
@@ -290,10 +320,16 @@ s32 G64ChaosInputKind(void) {
     return inputKind;
 }
 
+/* The input change now: the script's, or else the custom option's (g64custom.c), which keeps no state. */
+static s32 input_now(void) {
+    return inputKind ? inputKind : G64CustomInputKind();
+}
+
 s32 G64ChaosInputBegin(void) {
-    if (!inputKind)
+    if (!input_now())
         return 0;
-    inputTick++;
+    if (inputKind)
+        inputTick++;
     return 1;
 }
 
@@ -334,7 +370,7 @@ void G64ChaosGameInput(s32 p, u16 *buttons, s8 *stickX, s8 *stickY) {
     if (p < 0 || p >= G64_MAX_PLAYERS)
         return;
     r = mix3(chaosSeed, (u32)inputTick * 16u + (u32)p, (u32)inputKind);
-    switch (inputKind) {
+    switch (input_now()) {
         case G64_CHAOS_INPUT_SWAP_AB:
             v = swap_bits(v, B_A, B_B);
             break;
@@ -503,8 +539,9 @@ void G64ChaosSetView(s32 kind, u32 rgb) {
     viewColor = viewKind == G64_CHAOS_VIEW_TINT ? rgb & 0xFFFFFF : 0;
 }
 
+/* The script's view, or else the custom option CAMERA's (g64custom.c). */
 s32 G64ChaosViewKind(void) {
-    return viewKind;
+    return viewKind ? viewKind : G64CustomViewKind();
 }
 
 u32 G64ChaosViewColor(void) {
@@ -512,7 +549,13 @@ u32 G64ChaosViewColor(void) {
 }
 
 s32 G64ChaosMirror(void) {
-    return viewKind == G64_CHAOS_VIEW_MIRROR;
+    return viewKind == G64_CHAOS_VIEW_MIRROR || G64CustomMirror();
+}
+
+/* 1 when the game's draw changes the sizes of gloves, balls or enemies (G64ChaosDrawScale): a script's draw kind, or
+   the custom options GLOVE LOOK and ENEMY LOOK. */
+s32 G64ChaosDrawsActors(void) {
+    return viewKind >= G64_CHAOS_VIEW_DRAWN || G64CustomGloveLook() || G64CustomEnemyLook();
 }
 
 /* 1 for an enemy's own actor. */
@@ -524,18 +567,10 @@ static s32 is_enemy(Actor *a) {
     return k >= 0 && k < numberOfEnemies && &enemies[k].actor == a;
 }
 
-void G64ChaosDrawScale(struct Actor *actor, f32 *x, f32 *y, f32 *z) {
-    Actor *a = (Actor *)actor;
-    s32 isBall = 0, glove, ball, enemy;
+/* One draw kind's sizes for an actor that is a glove, a ball or an enemy. */
+static void draw_scale(s32 kind, s32 glove, s32 ball, s32 enemy, f32 *xzOut, f32 *hOut) {
     f32 xz = 1.0f, h = 1.0f;
-    *x = *y = *z = 1.0f;
-    if (viewKind < G64_CHAOS_VIEW_DRAWN || a == NULL)
-        return;
-    glove = G64ActorOwner(a, &isBall) >= 0;
-    ball = glove && isBall;
-    glove = glove && !isBall;
-    enemy = !glove && !ball && is_enemy(a);
-    switch (viewKind) {
+    switch (kind) {
         case G64_CHAOS_VIEW_TINY_GLOVES:
             if (glove)
                 xz = h = 0.5f;
@@ -591,6 +626,30 @@ void G64ChaosDrawScale(struct Actor *actor, f32 *x, f32 *y, f32 *z) {
             }
             break;
     }
+    *xzOut = xz;
+    *hOut = h;
+}
+
+void G64ChaosDrawScale(struct Actor *actor, f32 *x, f32 *y, f32 *z) {
+    Actor *a = (Actor *)actor;
+    s32 isBall = 0, glove, ball, enemy;
+    f32 xz = 1.0f, h = 1.0f, xz2 = 1.0f, h2 = 1.0f;
+    *x = *y = *z = 1.0f;
+    if (!G64ChaosDrawsActors() || a == NULL)
+        return;
+    glove = G64ActorOwner(a, &isBall) >= 0;
+    ball = glove && isBall;
+    glove = glove && !isBall;
+    enemy = !glove && !ball && is_enemy(a);
+    if (viewKind >= G64_CHAOS_VIEW_DRAWN) {
+        draw_scale(viewKind, glove, ball, enemy, &xz, &h);
+    } else {
+        /* The custom options: the gloves' look and the enemies' look at once. */
+        draw_scale(G64CustomGloveLook(), glove, ball, enemy, &xz, &h);
+        draw_scale(G64CustomEnemyLook(), glove, ball, enemy, &xz2, &h2);
+        xz *= xz2;
+        h *= h2;
+    }
     *x = *z = xz;
     *y = h;
 }
@@ -598,7 +657,7 @@ void G64ChaosDrawScale(struct Actor *actor, f32 *x, f32 *y, f32 *z) {
 u32 G64ChaosTint(struct Actor *actor) {
     s32 isBall, p, hue, f;
     u32 r, g, b;
-    if (viewKind != G64_CHAOS_VIEW_RAINBOW || actor == NULL)
+    if ((viewKind ? viewKind : G64CustomGloveLook()) != G64_CHAOS_VIEW_RAINBOW || actor == NULL)
         return 0;
     p = G64ActorOwner(actor, &isBall);
     if (p < 0)
@@ -709,6 +768,8 @@ s32 G64TestEnemy(s32 k, f32 *x, f32 *y, f32 *z) {
 void G64ChaosFrame(void) {
     scaleWanted = 0;
     gravity_follow();
+    /* The custom option SLIPPERY FLOOR, from the frame the game is built in. */
+    slip_apply(slipChaos || G64CustomSlippery());
 }
 
 void G64ChaosClear(void) {
@@ -729,11 +790,12 @@ void G64ChaosClear(void) {
 u32 G64ChaosHash(void) {
     u32 h = 2166136261u, bits;
     s32 t, p;
-    if (!gravityPct && !reversed && !slippery && !enemyKind && !scaleWanted && !movePct[0] && !movePct[1] &&
+    if (gravityChaos == 100 && !gravityPct && !reversed && !slippery && !enemyKind && !scaleWanted && !movePct[0] && !movePct[1] &&
         !movePct[2] && !noHurt && !chaosCheats && !inputKind && !viewKind)
         return 0;
 #define MIX(v) (h = (h ^ (u32)(v)) * 16777619u)
-    MIX(reversed | slippery << 2 | scaleWanted << 4 | noHurt << 5);
+    MIX(reversed | slippery << 2 | scaleWanted << 4 | noHurt << 5 | slipChaos << 6);
+    MIX(gravityChaos);
     MIX(gravityPct);
     memcpy(&bits, &gravityOwn, sizeof bits);
     MIX(bits);

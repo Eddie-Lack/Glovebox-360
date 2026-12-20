@@ -145,6 +145,8 @@ s32 G64ChaosViewKind(void);
 u32 G64ChaosViewColor(void);
 /* 1 while the view is drawn mirrored (gfx_set_mirror). */
 s32 G64ChaosMirror(void);
+/* 1 when the game's draw changes the sizes of gloves, balls or enemies (G64ChaosDrawScale). */
+s32 G64ChaosDrawsActors(void);
 /* An actor's size in the draw, on each axis: 1 without a change. */
 void G64ChaosDrawScale(struct Actor *actor, f32 *x, f32 *y, f32 *z);
 /* A glove's or ball's color in the draw, 0xRRGGBB, or 0 for none. */

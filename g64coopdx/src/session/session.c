@@ -2,6 +2,7 @@
 #include "session.h"
 
 #include "seal.h"
+#include "../../weemitt/src/game/g64customdef.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -136,6 +137,8 @@ struct g64_session {
     uint8_t pack[G64_PACK_ID_SIZE];
     int players, me, level, deadline, flags;
     uint32_t seed; /* the host's random number for the game (g64_session_set_seed) */
+    /* The host's custom options (g64_session_set_custom): G64C_COUNT values, the rest 0. */
+    short custom[G64_SESSION_CUSTOM];
     /* The game's number: 0 for the first game, one more after each lobby (g64_session_lobby). The start, the game
        messages and the lobby message carry it. A joiner's gameKnown is 1 once a start or a lobby message gave it. */
     uint8_t game;
@@ -245,6 +248,15 @@ static void fail(g64_session *g, const char *why) {
     snprintf(g->error, sizeof g->error, "%s", why);
 }
 
+typedef char custom_slots_fit[G64C_COUNT <= G64_SESSION_CUSTOM ? 1 : -1];
+
+static void custom_defaults(short *v) {
+    int i;
+    for (i = 0; i < G64_SESSION_CUSTOM; i++)
+        v[i] = 0;
+    g64_custom_defaults(v);
+}
+
 g64_session *g64_session_host(net_socket *s, int players, uint32_t rom, int level, int deadline) {
     g64_session *g;
     if (players < 2 || players > G64_SESSION_MAX_PLAYERS || level < 0 || level > 255 || deadline < 1 ||
@@ -262,6 +274,7 @@ g64_session *g64_session_host(net_socket *s, int players, uint32_t rom, int leve
     g->level = level;
     g->deadline = deadline;
     g->state = G64_SESSION_WAITING;
+    custom_defaults(g->custom);
     return g;
 }
 
@@ -281,6 +294,7 @@ g64_session *g64_session_join(net_socket *s, const net_addr *to, uint32_t rom, c
     g->peers[0].addr = *to;
     snprintf(g->name, sizeof g->name, "%s", name ? name : "");
     g->state = G64_SESSION_WAITING;
+    custom_defaults(g->custom);
     /* Without random bytes there's no key, and without a key no session. */
     if (g64_seal_keypair(g->secret, g->peers[0].myKey) != 0)
         fail(g, "the system gave no random numbers");
@@ -322,6 +336,9 @@ static void send_welcome(g64_session *g, int p) {
 /* The start's bytes before the players, and for each player: two colors and a name. */
 #define START_HEAD 14
 #define START_EACH (9 + NAME_MAX)
+/* After the players: the custom options, G64_SESSION_CUSTOM values of two bytes each. */
+#define START_CUSTOM (2 * G64_SESSION_CUSTOM)
+
 
 /* On the host: 1 for a player who's in the game now. */
 static int host_present(const g64_session *g, int p) {
@@ -338,7 +355,7 @@ static void clean_text(char *out, size_t size, const uint8_t *in, size_t n) {
 }
 
 static void send_start(g64_session *g, int p) {
-    uint8_t m[START_HEAD + START_EACH * G64_SESSION_MAX_PLAYERS] = {MSG_START, (uint8_t)g->players, (uint8_t)g->level,
+    uint8_t m[START_HEAD + START_EACH * G64_SESSION_MAX_PLAYERS + START_CUSTOM] = {MSG_START, (uint8_t)g->players, (uint8_t)g->level,
                                                                     (uint8_t)g->deadline, (uint8_t)g->flags};
     unsigned present = 0, members = g->startMembers;
     int q;
@@ -363,7 +380,14 @@ static void send_start(g64_session *g, int p) {
         memcpy(e + 8, name, strlen(name) < NAME_MAX ? strlen(name) : NAME_MAX);
         e[8 + NAME_MAX] = g->levels[q];
     }
-    send_sealed(g, &g->peers[p], m, START_HEAD + START_EACH * (size_t)g->players);
+    {
+        uint8_t *c = m + START_HEAD + START_EACH * g->players;
+        for (q = 0; q < G64_SESSION_CUSTOM; q++) {
+            c[2 * q] = (uint8_t)(uint16_t)g->custom[q];
+            c[2 * q + 1] = (uint8_t)((uint16_t)g->custom[q] >> 8);
+        }
+    }
+    send_sealed(g, &g->peers[p], m, START_HEAD + START_EACH * (size_t)g->players + START_CUSTOM);
 }
 
 /* On the host while it waits: a bit for each player in the waiting room, the host included. */
@@ -730,7 +754,7 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
            their names and colors. */
         /* No start counts while the host's offer is open: this machine doesn't have the host's pack yet. */
         if (g->packState != G64_PACK_OFFERED && g->packState != G64_PACK_LOADING && g->packState != G64_PACK_LOADED &&
-            n >= START_HEAD && g->me >= 1 && d[1] == g->players && n == START_HEAD + START_EACH * g->players &&
+            n >= START_HEAD && g->me >= 1 && d[1] == g->players && n == START_HEAD + START_EACH * g->players + START_CUSTOM &&
             d[3] >= 1 && (d[4] & ~G64_FLAGS_KNOWN) == 0) {
             unsigned all = g->players >= 16 ? 0xFFFFu : (1u << g->players) - 1u;
             unsigned present = (unsigned)d[5] | (unsigned)d[6] << 8, members = (unsigned)d[7] | (unsigned)d[8] << 8;
@@ -772,6 +796,15 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
                 g->deadline = d[3];
                 g->flags = d[4];
                 g->seed = get32(d + 9);
+                /* The host's options from the network: each clamped to its option's range, the slots after the
+                   last option 0. */
+                {
+                    const uint8_t *c = d + START_HEAD + START_EACH * g->players;
+                    for (q = 0; q < G64_SESSION_CUSTOM; q++) {
+                        int v = (int16_t)(uint16_t)(c[2 * q] | c[2 * q + 1] << 8);
+                        g->custom[q] = (short)(q < G64C_COUNT ? g64_custom_clamp(q, v) : 0);
+                    }
+                }
                 g->state = G64_SESSION_STARTED;
             }
         }
@@ -1426,6 +1459,16 @@ uint32_t g64_session_seed(const g64_session *g) { return g->seed; }
 void g64_session_set_seed(g64_session *g, uint32_t seed) {
     if (g->me == 0 && g->state == G64_SESSION_WAITING)
         g->seed = seed;
+}
+const short *g64_session_custom(const g64_session *g) { return g->custom; }
+void g64_session_set_custom(g64_session *g, const short *values) {
+    int i;
+    if (g->me != 0 || g->state != G64_SESSION_WAITING)
+        return;
+    custom_defaults(g->custom);
+    if (values)
+        for (i = 0; i < G64C_COUNT; i++)
+            g->custom[i] = (short)g64_custom_clamp(i, values[i]);
 }
 void g64_session_set_socket(g64_session *g, net_socket *s) {
     if (g->host)

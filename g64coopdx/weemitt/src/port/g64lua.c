@@ -676,10 +676,14 @@ void G64SetScriptSession(const unsigned int *values) {
     memcpy(startSession, values, sizeof startSession);
 }
 
-/* For the program that draws the picture: the text the script shows to a player now, or an empty text. */
+const char *G64CustomShown(int player);
+const char *G64CustomBallText(int player);
+
+/* For the program that draws the picture: the text the script shows to a player now, or an empty text. Without one,
+   the custom options' text (g64custom.c). */
 const char *G64LuaShown(int player) {
     if (luaState == NULL || player < 0 || player > 15 || G64FramesRun() >= luaShownUntil[player]) {
-        return "";
+        return G64CustomShown(player);
     }
     return luaShown[player];
 }
@@ -687,7 +691,7 @@ const char *G64LuaShown(int player) {
 /* For the program that draws the picture: the text over a player's ball now, or an empty text. */
 const char *G64LuaBallText(int player) {
     if (luaState == NULL || player < 0 || player > 15 || G64FramesRun() >= luaBallTextUntil[player]) {
-        return "";
+        return G64CustomBallText(player);
     }
     return luaBallText[player];
 }

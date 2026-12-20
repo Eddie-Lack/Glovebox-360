@@ -55,6 +55,7 @@ static uint32_t now_ms(void) {
 #include "prbind.h"
 #include "prtools.h"
 #include "../../weemitt/src/game/g64practice.h"
+#include "../../weemitt/src/game/g64customdef.h"
 #include "../../weemitt/src/port/u8file.h"
 #include "../../weemitt/src/port/soundtable.h"
 #include "../../weemitt/src/port/g64settings.h"
@@ -307,6 +308,25 @@ void netplay_set_normal_ball(int on) { hostFlags = on ? hostFlags | G64_FLAG_NOR
 int netplay_normal_ball(void) { return session && (g64_session_flags(session) & G64_FLAG_NORMAL_BALL) != 0; }
 
 void netplay_set_any_ball(int on) { hostFlags = on ? hostFlags | G64_FLAG_ANY_BALL : hostFlags & ~G64_FLAG_ANY_BALL; }
+
+/* The custom options for the next start only (netplay_set_custom). Each start takes them (custom_take); every other
+   start, and a joiner's, has the defaults on its own side and the host's from the session. */
+static short customArmed[G64C_COUNT];
+static int customArm, customUse;
+
+void netplay_set_custom(const short *values) {
+    int i;
+    customArm = values != NULL;
+    for (i = 0; i < G64C_COUNT; i++)
+        customArmed[i] = (short)(values ? g64_custom_clamp(i, values[i]) : g64CustomDefs[i].def);
+}
+
+static void custom_take(void) {
+    customUse = customArm;
+    customArm = 0;
+}
+
+void G64CustomSet(const short *values);
 
 /* The level pack for the session (pack.h), the ROM this program was started with, and the buffer that holds that
    ROM with the pack's level file after it, which the game reads from once the session has begun. */
@@ -1445,6 +1465,8 @@ static int make_session(void) {
         g64_session_set_flags(session, hostFlags | editorFlags | (chost && canvas_pack() ? G64_FLAG_CANVAS_SONG : 0));
         /* The game's seed: any number, the same on every machine from the start on. */
         g64_session_set_seed(session, now_ms() * 2654435761u ^ (uint32_t)(size_t)&hostFlags);
+        /* The host's custom options go with the start. A joiner's session takes the host's. */
+        g64_session_set_custom(session, chost && customUse ? customArmed : NULL);
         sessionPack = pack.manifest != NULL;
         g64_session_set_colors(session, myGlove, myBall);
         g64_session_set_build(session, build_hash());
@@ -1473,6 +1495,7 @@ static int start_session(const char *join, int hostPort, const char *relay, cons
 int netplay_start(const char *join, int hostPort, const char *relay, const char *room, int wanted, int deadline,
                   const uint8_t *rom, size_t romSize, char *err, size_t errSize) {
     netplay_cancel();
+    custom_take();
     editorFlags = localOnly = inviteState = singleMode = 0;
     singleSlot = -1;
     inviteRelay[0] = 0;
@@ -1485,6 +1508,9 @@ int netplay_start(const char *join, int hostPort, const char *relay, const char 
 int netplay_start_editor(int level, int canvas, const char *packDir, const char *relay, const uint8_t *rom,
                          size_t romSize, char *err, size_t errSize) {
     netplay_cancel();
+    /* The level editor plays with the game's own rules. */
+    customArm = 0;
+    custom_take();
     if (packDir && packDir[0]) {
         snprintf(editorOwnPack, sizeof editorOwnPack, "%s", ownPackDir);
         editorPackChanged = 1;
@@ -1588,6 +1614,7 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
                          char *err, size_t errSize) {
     g64_slot_info info[G64_SLOTS];
     netplay_cancel();
+    custom_take();
     singleMode = 0;
     singleSlot = -1;
     if (mode == NETPLAY_SINGLE_PACK) {
@@ -2330,6 +2357,8 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_any_ball(netplay_any_ball());
     g64_instances_one_world(!netplay_any_world());
     g64_instances_single(singleMode != 0);
+    /* The host's custom options, from the start message on a joiner. */
+    g64_instances_custom(g64_session_custom(session));
     practice_start();
     /* The pack's level file, script and models go after the ROM's bytes in a buffer of this program's own, and the
        game reads its ROM from there: the level's loader then finds the file as it finds the ROM's. The host has
@@ -7712,6 +7741,9 @@ static void game_end(int lobby) {
     g64_instances_any_ball(0);
     g64_instances_one_world(0);
     g64_instances_single(0);
+    g64_instances_custom(NULL);
+    /* The game's statics outlive the session: solo after it plays with the defaults. */
+    G64CustomSet(NULL);
     practice_start();
     g64_instances_canvas(0, 0);
     g64_instances_start_progress(NULL);

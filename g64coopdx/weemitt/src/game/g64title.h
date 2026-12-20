@@ -31,6 +31,11 @@ int G64TitleReady(void);
 /* Starts a new page with a heading (empty for none). The rows, notes and big text that follow belong to it. */
 void G64TitlePage(const char *heading);
 void G64TitleRow(const char *label, const char *value, int flags);
+/* The last row is a slider: a track under its value, filled to permille (0 to 1000). */
+void G64TitleRowFill(int permille);
+/* The fill that a click at x on row's slider asks for (0 to 1000), or -1 when the row has none or x is off its
+   track. */
+int G64TitleFillAt(int row, float x);
 void G64TitleSelect(int row);
 /* A line of small text below the rows, in the color 0xRRGGBB. */
 void G64TitleNote(const char *text, unsigned rgb);

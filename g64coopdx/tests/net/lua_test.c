@@ -261,6 +261,15 @@ void G64ChaosSetView(int kind, unsigned rgb) {
 void G64ChaosClear(void) {
     chaosClears++;
 }
+/* The custom options' texts (weemitt's g64custom.c): none here. */
+const char *G64CustomShown(int p) {
+    (void)p;
+    return "";
+}
+const char *G64CustomBallText(int p) {
+    (void)p;
+    return "";
+}
 void G64SetFirstPerson(int mode) {
     firstPerson = mode;
 }

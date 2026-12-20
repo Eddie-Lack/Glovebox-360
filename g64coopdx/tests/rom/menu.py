@@ -1098,8 +1098,8 @@ def option_bars(folder):
 
 
 def mods(args, work, display, shots):
-    """MODS's pack pages: CHECK, DELETE, the choice, and the list kept in sync. The two First Person packs share one
-    bar (their about.txt's group=): NONE, Clones, FIRST PERSON, Flood, Garib Island, then the player's own packs."""
+    """MODS's pack pages: CHECK, DELETE, the choice, and the list kept in sync. The bars: NONE, Clones, Flood, Garib
+    Island, then the player's own packs."""
     ok = True
     # Flood's page: CHOOSE, PLAY, its options, EDIT (gray, skipped), CHECK.
     to_check = 2 + option_bars("packs/flood")
@@ -1122,10 +1122,10 @@ def mods(args, work, display, shots):
         time.sleep(4)
         keys("Down", "Down", "Down", "Down", "Return")
         m = seen(r"start screen mods: (.*)\n")
-        ok &= check(m is not None and m.group(1) == "Clones; First Person; First Person (Steady); Flood; Garib Island; DOWNLOAD; BROKEN; MINE;",
+        ok &= check(m is not None and m.group(1) == "Clones; Flood; Garib Island; DOWNLOAD; BROKEN; MINE;",
                     "MODS lists the sample packs, the download and the saves (%s)" % (m and m.group(1)))
         # A pack of a script alone: PLAY is on, EDIT is gray, and so is DELETE for a pack in the program's folder.
-        keys("Down", "Down", "Down", "Return")
+        keys("Down", "Down", "Return")
         m = seen(r"start screen pack: (Flood.*)\n")
         ok &= check(m is not None and m.group(1) == "Flood, FOLDER, game data NO, gray: EDIT DELETE",
                     "a pack of a script alone: EDIT gray (%s)" % (m and m.group(1)))
@@ -1138,7 +1138,7 @@ def mods(args, work, display, shots):
         keys(*["Up"] * to_check, "Return")
         ok &= check(seen(r"start screen choice: Flood\nstart screen level: 10\n") is not None,
                     "CHOOSE on Flood sets LEVEL to its start level")
-        ok &= check(seen(r"start screen mods: Clones; First Person; First Person \(Steady\); Flood \(OK\);") is not None, "back to MODS on its row")
+        ok &= check(seen(r"start screen mods: Clones; Flood \(OK\);") is not None, "back to MODS on its row")
         # CHOOSE on the chosen pack takes the choice back, and CHOOSE again chooses it once more.
         keys("Return", "Return")
         ok &= check(seen(r"start screen choice: Flood\n(.|\n)*start screen choice: NONE\n") is not None,
@@ -1157,7 +1157,7 @@ def mods(args, work, display, shots):
         snap(shots, pid, display, "mods-pack", 1)
         # Down from CHECK skips the gray DELETE: it goes round to CHOOSE. B goes back to MODS.
         keys("Escape")
-        m = seen(r"start screen mods: Clones; First Person; First Person \(Steady\); Flood \(OK\); Garib Island \(OK\);")
+        m = seen(r"start screen mods: Clones; Flood \(OK\); Garib Island \(OK\);")
         ok &= check(m is not None, "the check's result shows on the pack's row")
         snap(shots, pid, display, "mods-list-checked", 1)
         # The download: DELETE, then YES.
@@ -1172,10 +1172,10 @@ def mods(args, work, display, shots):
         m = seen(r"start screen delete: DOWNLOAD: (.*)\n")
         ok &= check(m is not None and m.group(1) == "deleted" and not os.path.exists(download),
                     "DELETE removes the download's folder (%s)" % (m and m.group(1)))
-        ok &= check(seen(r"start screen mods: Flood \(OK\); Clones; First Person; First Person \(Steady\); Garib Island \(OK\); BROKEN; MINE;\n") is not None,
+        ok &= check(seen(r"start screen mods: Flood \(OK\); Clones; Garib Island \(OK\); BROKEN; MINE;\n") is not None,
                     "the list goes on without the download, the chosen pack first")
         # The broken pack: CHECK fails, and says why. The cursor is back at the top.
-        keys("Down", "Down", "Down", "Down", "Down", "Return")
+        keys("Down", "Down", "Down", "Down", "Return")
         ok &= check(seen(r"start screen pack: BROKEN, SAVED") is not None, "the broken pack's page")
         keys("Down", "Down", "Down", "Return")
         m = seen(r"start screen check: BROKEN: (.*)\n")
@@ -1209,7 +1209,7 @@ def mods(args, work, display, shots):
         # A save made while the menu is open shows when MODS opens again.
         own_pack(home, "forge-new", "NEW")
         keys("Escape", "Return")
-        ok &= check(seen(r"start screen mods: Clones; First Person; First Person \(Steady\); Flood \(OK\); Garib Island \(OK\); BROKEN \(LEVEL FILE\); NEW;\n") is not None,
+        ok &= check(seen(r"start screen mods: Clones; Flood \(OK\); Garib Island \(OK\); BROKEN \(LEVEL FILE\); NEW;\n") is not None,
                     "a new save shows, and the checks stay with their packs")
         ok &= check(os.path.isdir(broken) and os.path.exists("packs/garib-island/pack.txt"),
                     "nothing else was deleted")
@@ -1217,18 +1217,25 @@ def mods(args, work, display, shots):
         if not ok:
             print(one.text()[-3000:])
         one.stop()
-    # EDIT and PLAY from a pack's page: the sample pack in the level editor, then Clones and First Person alone.
-    # PLAY on a pack of a script alone opens the pack's levels. Clones has start=10: its levels open on Atlantis 1,
-    # and A plays there; down first plays Atlantis 2. First Person has no start=: its levels open on the LEVEL bar's
-    # level, the hub's first stage. On the sample pack, which has its own level, PLAY plays at once (single()).
+    # EDIT and PLAY from a pack's page: the sample pack in the level editor, then Clones and a pack of the player's
+    # own alone. PLAY on a pack of a script alone opens the pack's levels. Clones has start=10: its levels open on
+    # Atlantis 1, and A plays there; down first plays Atlantis 2. ALONE, a script alone without start=, opens on the
+    # LEVEL bar's level, the hub's first stage. On the sample pack, which has its own level, PLAY plays at once
+    # (single()).
     for bar, row, downs, then, level, pattern in (
-            ("EDIT", 4, 2, [], "10", r", level editor"),
+            ("EDIT", 3, 2, [], "10", r", level editor"),
             ("PLAY-SCRIPT", 1, 1, ["a"], "10", r", singleplayer: level pack"),
             ("PLAY-SCRIPT-DOWN", 1, 1, ["down", "a"], "11", r", singleplayer: level pack"),
-            ("PLAY-SCRIPT-BAR", 2, 2, ["a"], "0", r", singleplayer: level pack")):
+            ("PLAY-SCRIPT-BAR", 4, 1, ["a"], "0", r", singleplayer: level pack")):
         keys = MODS + WAIT + ["down"] * row + ["a"] + WAIT + ["down"] * downs + ["a"]
         if then:
             keys += WAIT * 2 + then
+        if bar == "PLAY-SCRIPT-BAR":
+            alone = os.path.join(pref_dir(os.path.join(work, "mods-" + bar.lower())), "packs", "alone")
+            os.makedirs(alone, exist_ok=True)
+            shutil.copy("packs/clones/script.lua", alone)
+            with open(os.path.join(alone, "pack.txt"), "w") as f:
+                f.write("format=1\nname=ALONE\n")
         two = Program(args, work, "mods-" + bar.lower(), display,
                       {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
                        "WEEMITT_WINDOW_SIZE": "960x720"}, [])

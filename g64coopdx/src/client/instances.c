@@ -29,6 +29,7 @@ void G64SetStartRecord(int world, const G64Save *save);
 void G64ApplyProgress(const G64Save *save);
 void port_game_start_level(int level);
 #include "../../weemitt/src/game/g64practice.h"
+#include "../../weemitt/src/game/g64customdef.h"
 
 /* enum ExitType and enum Level (weemitt/include/enums.h): the exits that end a level or lead to the hub, and the
    hub's last level. */
@@ -359,6 +360,17 @@ void g64_instances_start_progress(const g64_progress *p) {
         startProgress = *p;
 }
 
+/* The host's custom options for every game that is built from now on (g64_instances_custom), each clamped. */
+void G64CustomSet(const short *values);
+static short customRule[G64C_COUNT];
+static int customSet;
+void g64_instances_custom(const short *values) {
+    int i;
+    customSet = values != NULL;
+    for (i = 0; i < G64C_COUNT; i++)
+        customRule[i] = (short)(values ? g64_custom_clamp(i, values[i]) : g64CustomDefs[i].def);
+}
+
 /* The Non-stop mode for every session from now on (g64_instances_nonstop). */
 static int nonstopRule;
 void g64_instances_nonstop(int mode) { nonstopRule = mode; }
@@ -412,6 +424,8 @@ static void build_setup(void *ctx) {
     G64SetNonStopClock(r->clock);
     /* Practice's random number rule: a level start may take its seed. */
     G64PracticeRngStart(r->rng_mode, r->rng_seed);
+    /* The host's custom options, before the level loads. */
+    G64CustomSet(customSet ? customRule : NULL);
     port_game_start_level(r->level);
     /* The pack's script starts with the game: its first run is before the first frame. */
     G64LuaStart();

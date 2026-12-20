@@ -938,7 +938,7 @@ void DrawActor(Actor *ptr) {
             actorScale.z *= hoopsSize;
         }
         /* g64coopdx: an extra game mode's sizes of gloves, balls and enemies in the draw (g64chaos.h). */
-        if (G64ChaosViewKind() >= G64_CHAOS_VIEW_DRAWN) {
+        if (G64ChaosDrawsActors()) {
             f32 cx, cy, cz;
             G64ChaosDrawScale(ptr, &cx, &cy, &cz);
             actorScale.x *= cx;

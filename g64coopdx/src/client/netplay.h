@@ -90,6 +90,10 @@ int netplay_normal_ball(void);
 /* The host's option: a glove may take any free ball (1), or only its own (0, the default). A ball that is lost
  * kills its real owner either way. Call it before netplay_start; netplay_any_ball gives it after the start. */
 void netplay_set_any_ball(int on);
+/* The custom options (weemitt's g64customdef.h: G64C_COUNT values, each clamped) for the next start from this
+ * machine only: netplay_start as the host, or netplay_start_single. NULL takes them back. Any other start, and every
+ * start after that one, has the defaults. */
+void netplay_set_custom(const short *values);
 /* The level pack for the session: a folder with a custom level that takes the place of one of the game's levels
  * (pack.h). Every player of a session must have the same pack. Call it
  * before netplay_start. An empty dir means no pack. Returns 0, or -1 with a message in err. */

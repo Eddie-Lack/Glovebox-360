@@ -4,7 +4,9 @@
  * its players lacks it, and a second joiner is in the middle of a download. Both sessions live across
  * inputs and are polled now and then. As a result, messages meet every state. A third host, for two players, has
  * started: the messages that count only in a running game (a joiner's profile) meet it. It is a level editor's host:
- * its start message holds the edit and canvas flags and a seed. A joiner never takes a flag that no build knows.
+ * its start message holds the edit and canvas flags, a seed and custom options out of every range, which it clamps.
+ * A joiner never takes a flag that no build knows. The fourth joiner's start holds wild custom options too: every
+ * value it takes is in its option's range.
  * A fourth joiner is in a running game: the messages of a game and of the lobby (game numbers) meet it. The running
  * host goes back to the lobby and starts again now and then. The waiting joiners meet the room message: their
  * list of the room's players stays within the game's places, with printable names.
@@ -16,6 +18,7 @@
 
 #include "../../src/net/udp.h"
 #include "../../src/session/session.h"
+#include "../../weemitt/src/game/g64customdef.h"
 
 static void game(void *user, int from, const uint8_t *data, size_t len) {
     (void)user, (void)from, (void)data, (void)len;
@@ -66,7 +69,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         info.manifestSize = 40, info.levSize = 2000, info.modelsSize = 20;
         info.scriptSize = sizeof packBytes - 2060;
         /* The start of game 0 for two players, which makes the fourth joiner's game run. */
-        uint8_t start[14 + 25 * 2] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
+        uint8_t start[14 + 25 * 2 + 2 * G64_SESSION_CUSTOM] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
+        /* The custom options after the players: values out of every range, which the joiner clamps. */
+        short wild[G64_SESSION_CUSTOM];
+        int c;
+        for (c = 0; c < G64_SESSION_CUSTOM; c++) {
+            start[14 + 25 * 2 + 2 * c] = (uint8_t)(c * 37);
+            start[14 + 25 * 2 + 2 * c + 1] = (uint8_t)(c & 1 ? 0x80 : 0x7F);
+            wild[c] = (short)(c & 1 ? -32768 + c : 32767 - c);
+        }
         if (host)
             g64_session_free(host), g64_session_free(join), g64_session_free(load), g64_session_free(run),
                 g64_session_free(play);
@@ -105,6 +116,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         run = g64_session_host(sock, 2, 0x1234abcdu, 0, 3);
         g64_session_set_flags(run, G64_FLAG_EDIT | G64_FLAG_CANVAS);
         g64_session_set_seed(run, 0x5eed1234u);
+        g64_session_set_custom(run, wild);
         hello[21] = 11;
         g64_session_receive(run, &senders[3], hello, sizeof hello, now, game, NULL);
         g64_session_poll(run, now, game, NULL);
@@ -113,6 +125,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             g64_session_flags(run) != (G64_FLAG_EDIT | G64_FLAG_CANVAS) || g64_session_seed(run) != 0x5eed1234u ||
             g64_session_poll(play, now, game, NULL) != G64_SESSION_STARTED)
             __builtin_trap();
+        for (c = 0; c < G64_SESSION_CUSTOM; c++) {
+            int v = g64_session_custom(play)[c], w = g64_session_custom(run)[c];
+            if (c < G64C_COUNT ? v != g64_custom_clamp(c, v) || w != g64_custom_clamp(c, w) : v != 0 || w != 0)
+                __builtin_trap();
+        }
     }
     if (size < 1)
         return 0;
