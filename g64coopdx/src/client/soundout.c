@@ -7,6 +7,7 @@
 
 #include "../../weemitt/src/lib/glover.h"
 #include "crowdsound.h"
+#include "podsound.h"
 
 void plog_printf(const char *fmt, ...);
 
@@ -63,6 +64,13 @@ static SDL_atomic_t effectsGain = {100}; /* the player's effects volume, percent
 static SDL_atomic_t effectsMaster; /* the game's own effects volume (MusSetMasterVolume), 0 to 0x7FFF */
 static int crowdSeen[G64_CROWD_KINDS];
 
+/* Glod's race sound (podsound.h), mixed after the crowd's in the same way. podWant holds the fields of a
+   g64_podsnd_mix in its order; podCount[kind] counts the starts of each kind. */
+#define POD_WORDS ((int)(sizeof(g64_podsnd_mix) / sizeof(int)))
+static g64_podsnd podsnd;
+static SDL_atomic_t podWant[POD_WORDS], podCount[G64_PODSND_KINDS];
+static int podSeen[G64_PODSND_KINDS];
+
 static int32_t (*f_default)(GloverConfig *);
 static int32_t (*f_create)(const GloverConfig *, Glover **, char *, uint32_t);
 static int32_t (*f_destroy)(Glover *);
@@ -93,6 +101,23 @@ static void crowd_mix(int16_t *out, int frames) {
     for (i = 0; i < n; i++)
         g64_crowd_trigger(&crowd, order[i], SDL_AtomicGet(&crowdSide[order[i]]));
     g64_crowd_mix(&crowd, out, frames);
+}
+
+static void pod_mix(int16_t *out, int frames) {
+    g64_podsnd_mix m;
+    int *w = (int *)&m, k;
+    int gain = (int)((long long)SDL_AtomicGet(&effectsGain) * 10 * SDL_AtomicGet(&effectsMaster) / 0x7FFF);
+    for (k = 0; k < POD_WORDS; k++)
+        w[k] = SDL_AtomicGet(&podWant[k]);
+    g64_podsnd_set(&podsnd, &m, gain);
+    for (k = 0; k < G64_PODSND_KINDS; k++) {
+        int c = SDL_AtomicGet(&podCount[k]);
+        if (c == podSeen[k])
+            continue;
+        podSeen[k] = c;
+        g64_podsnd_trigger(&podsnd, k);
+    }
+    g64_podsnd_mix_into(&podsnd, out, frames);
 }
 
 static void SDLCALL callback(void *user, Uint8 *stream, int len) {
@@ -129,6 +154,7 @@ static void SDLCALL callback(void *user, Uint8 *stream, int len) {
        after a stall. */
     memset(out + got * 2, 0, (size_t)(frames - got) * 4);
     crowd_mix(out, frames);
+    pod_mix(out, frames);
     if (v < 100)
         for (i = 0; i < frames * 2; i++)
             out[i] = (int16_t)(out[i] * v / 100);
@@ -299,6 +325,10 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
     g64_crowd_init(&crowd, rate, 0x6A09E667u);
     for (int k = 0; k < G64_CROWD_KINDS; k++)
         crowdSeen[k] = SDL_AtomicGet(&crowdCount[k]);
+    SDL_AtomicSet(&podWant[0], 0);
+    g64_podsnd_init(&podsnd, rate, 0x9B05688Cu);
+    for (int k = 0; k < G64_PODSND_KINDS; k++)
+        podSeen[k] = SDL_AtomicGet(&podCount[k]);
     taken = 0;
     advanced = 0;
     underruns = 0;
@@ -415,6 +445,7 @@ void soundout_stop_all(void) {
     stop.a = 3;
     run(&stop, NULL);
     SDL_AtomicSet(&crowdOn, 0);
+    SDL_AtomicSet(&podWant[0], 0);
     SDL_AtomicSet(&effectsMaster, 0x7FFF);
     /* The game's master volumes went to the player with its songs (b_master). A game that ended during a fade, or
        with its pause menu open, left them low. They go back to the sound player's own start (MusInitialize). */
@@ -439,6 +470,20 @@ void soundout_volumes(int master, int music, int effects) {
 void soundout_crowd(int running, int level) {
     SDL_AtomicSet(&crowdLevel, level);
     SDL_AtomicSet(&crowdOn, running != 0);
+}
+
+void soundout_pod(const g64_podsnd_mix *m) {
+    const int *w = (const int *)m;
+    int k;
+    /* running is the first word: it is set last. */
+    for (k = POD_WORDS - 1; k >= 0; k--)
+        SDL_AtomicSet(&podWant[k], w[k]);
+}
+
+void soundout_pod_event(int kind) {
+    if (kind < 0 || kind >= G64_PODSND_KINDS)
+        return;
+    SDL_AtomicIncRef(&podCount[kind]);
 }
 
 void soundout_crowd_event(int kind, int side) {

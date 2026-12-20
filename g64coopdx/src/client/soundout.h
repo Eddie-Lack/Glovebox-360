@@ -8,6 +8,7 @@
 #define G64_SOUNDOUT_H
 
 #include "sound.h"
+#include "podsound.h"
 
 /* Loads the library and opens the device. rom is the player's ROM. Returns 0, or -1 when there's no sound. */
 int soundout_open(const unsigned char *rom, unsigned long romSize);
@@ -41,5 +42,8 @@ void soundout_stop_all(void);
 void soundout_crossfade(int on);
 void soundout_crowd(int running, int level);
 void soundout_crowd_event(int kind, int side);
+/* Glod's race sound (podsound.h), on this machine only: what plays, and a start of one of its kinds. */
+void soundout_pod(const g64_podsnd_mix *m);
+void soundout_pod_event(int kind);
 
 #endif

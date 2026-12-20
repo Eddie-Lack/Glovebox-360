@@ -44,6 +44,7 @@
 #include "imsg.h"
 #include "forge.h"
 #include "cheats.h"
+#include "podpick.h"
 
 /* Sends one message: the host to player to; a player to the host (to is 0). */
 typedef void (*g64_isend_fn)(void *user, int to, const uint8_t *data, size_t len);
@@ -217,6 +218,11 @@ int g64_iclient_take_note(g64_iclient *c, g64_cheat_note *out);
  * _SAME or _REFUSED), or -1 while there's none. */
 int g64_iclient_scale(g64_iclient *c, const uint16_t s[3]);
 int g64_iclient_scale_result(g64_iclient *c);
+/* Glod (podpick.h): sends the host this player's pick, until the host answers. A newer pick replaces one that waits.
+ * g64_iclient_podpick_result gives the host's last answer (G64_PODPICK_TAKEN or G64_PODPICK_STOCK), or -1 before
+ * one. */
+int g64_iclient_podpick(g64_iclient *c, const g64_podpick *pick);
+int g64_iclient_podpick_result(const g64_iclient *c);
 /* The local player's instance number. */
 int g64_iclient_instance(const g64_iclient *c);
 /* 1 while the player moves to another instance (the game is being built). */

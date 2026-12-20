@@ -27,6 +27,9 @@ unsigned int G64HunterOutBits(void);
 unsigned int G64HoopsInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
                            int players);
 void G64HoopsGameInput(int player, unsigned short *buttons, signed char *stickX, signed char *stickY);
+unsigned int G64PodInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
+                         int players);
+void G64PodGameInput(int player, unsigned short *buttons, signed char *stickX, signed char *stickY);
 
 /* The hash that machines compare: the game's memory in the low half. With a script, the high half is the script's
    own number (weemitt's g64lua.c, G64LuaHash): its memory counts, its random numbers' state and the players it has
@@ -180,6 +183,23 @@ static void step_game(void *game, const rb_input *in, int players) {
             if ((acted >> p) & 1)
                 continue;
             G64HoopsGameInput(p, &b, &x, &y);
+            g64Buttons[p] = b;
+            g64StickX[p] = x;
+            g64StickY[p] = y;
+        }
+        port_buttons = g64Buttons[q];
+        port_stick_x = g64StickX[q];
+        port_stick_y = g64StickY[q];
+    }
+    /* Glod (weemitt's g64pod.c) runs its race's frame with the controllers' buttons and sticks. The game gets none of
+       a racer's input: the gloves are parked. */
+    if (G64PodInput(raw, sx, sy, players < 16 ? players : 16)) {
+        for (p = 0; p < players && p < 16; p++) {
+            unsigned short b = g64Buttons[p];
+            signed char x = g64StickX[p], y = g64StickY[p];
+            if ((acted >> p) & 1)
+                continue;
+            G64PodGameInput(p, &b, &x, &y);
             g64Buttons[p] = b;
             g64StickX[p] = x;
             g64StickY[p] = y;

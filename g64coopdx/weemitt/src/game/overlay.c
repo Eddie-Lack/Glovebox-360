@@ -324,6 +324,8 @@ void SubSprite(GameSprite *sprite) {
 s32 G64ForgeViewNoHud(void);
 s32 G64HoopsRunning(void);
 s32 G64HoopsHud(void);
+s32 G64PodRunning(void);
+s32 G64PodHud(void);
 
 /* g64coopdx: 1 when this frame's PrintStats drew the counts. Their texts then keep their side (text.c). */
 s32 g64HudStats;
@@ -354,6 +356,17 @@ void PrintOverlays(void) {
             /* This machine's scorebug: drawn in a view draw only (g64hoopshud.c). The overlays' state is set again
                after its rectangles. */
             if (G64HoopsHud()) {
+                gDPPipeSync(glistp++);
+                gSPDisplayList(glistp++, rspInitForOverlays_dl);
+                gSPDisplayList(glistp++, rdpInitForOverlays_dl);
+            }
+        } else if (G64PodRunning()) {
+            /* Glod's race (g64pod.c): the game's counts are hidden, and this machine's HUD is drawn in a view draw. */
+            s32 i;
+            for (i = 0; i < MAX_STATS; i++)
+                if (stats[i].text)
+                    stats[i].text->a = 0;
+            if (G64PodHud()) {
                 gDPPipeSync(glistp++);
                 gSPDisplayList(glistp++, rspInitForOverlays_dl);
                 gSPDisplayList(glistp++, rdpInitForOverlays_dl);
