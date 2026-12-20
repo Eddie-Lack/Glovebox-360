@@ -22,18 +22,18 @@ game. The rows differ only by these facts:
 
 | Group | What is different | Checked in |
 | --- | --- | --- |
-| A. Online, joiner | The base rows. **Level select** is gray until the host turns on Cheats for everyone | `alone` shots, tests/rom/cheats_window.py |
+| A. Online, joiner | The base rows. **Level select** is gray until the host turns on Cheats for everyone | tests/rom/cheats_window.py |
 | B. Online, host with players | Exit's list adds **Back to the lobby** | tests/rom/lobby_window.py |
-| C. A game alone (`--start-alone`, SOLO) | As A, with Level select usable. Doesn't stop the game | `host-*` shots |
-| D. Level editor | **Invite**; no **Back to the hub**; Level select gray in edit mode | `editor-*` shots |
-| E. Canvas | As D, without **Level select** | `canvas-main` shot |
-| F. Singleplayer's PRACTICE and MODS's PLAY | **Practice**; the game stops while the menu is open; the Esc bar keeps Settings | `single-*` shots, round `rows` |
-| G. Packs and game modes | As A to C. Each mode's own HUD is in the picture with the pane | `glod-*`, `tag-main`, `basketball-main`, `nonstop-main`, `chaos-main` shots |
-| H. VR | Always drawn in the GLOVER style, on the head-locked panel | `vr-main` shot |
-| I. The styles | Same rows, other look; DELUXE adds **Synergy Center** | `modern-main`, `pixel-main` shots, round `styles` |
-| J. The game's own menu | CONTINUE, CHECKPOINT, QUIT GAME, in capitals; no Settings; R or Z opens the cheat list with PAUSE CHEAT LIST | `solo` shot |
+| C. A game alone (`--start-alone`, SOLO) | As A, with Level select usable. Doesn't stop the game | `host-*` pictures, round `rows` |
+| D. Level editor | **Invite**; no **Back to the hub**; Level select gray in edit mode | `editor-*` pictures, round `rows` |
+| E. Canvas | As D, without **Level select** | `canvas-main` picture, round `rows` |
+| F. Singleplayer's PRACTICE and MODS's PLAY | **Practice**; the game stops while the menu is open; the Esc bar keeps Settings | `single-*` pictures, rounds `rows` and `stopped` |
+| G. Packs and game modes | As A to C. Each mode's own HUD is in the picture with the pane | `glod-*`, `tag-main`, `options-*`, `basketball-main`, `nonstop-main`, `chaos-main` pictures, round `rows` |
+| H. VR | Always drawn in the GLOVER style, on the head-locked panel | `vr-main` picture |
+| I. The styles | Same rows, other look; DELUXE adds **Synergy Center** | `modern-main`, `pixel-main` pictures, rounds `styles` and `rows` |
+| J. The game's own menu | CONTINUE, CHECKPOINT, QUIT GAME, in capitals; no Settings; R or Z opens the cheat list with PAUSE CHEAT LIST | `solo-main` picture |
 
-The pictures are not in the repository.
+The rounds are those of tests/rom/pause_window.py. The pictures are not in the repository.
 
 ## What the audit found
 
@@ -43,7 +43,7 @@ Ranked by how much each one hurts players. "Fixed" means the framework below fix
 | --- | --- | --- | --- |
 | 1 | G (Glod) | Glod's HUD is drawn over the pane. On the racer page its stats panel covers the lower rows (Menu, Exit), and its racer name sits under the PAUSE title | Fixed: Glod's HUD waits while the pane shows, as the name tags already did. The texts over the balls (Hot Potato's timer) wait too |
 | 2 | G (Hide and Seek, Prop Hunt, Tag, Hot Potato) | **Checkpoint** takes a hider, or the player who is it, away from the others in one press. It breaks the mode | Fixed: a script hides it with `game.pause_row`, and the game refuses the choice too. These four packs hide it |
-| 3 | F | A click in Practice's list chose a row of the main list, not of Practice's. The next A then acted on Practice's old row | Fixed: the mouse moves the choice of the list that shows, whichever it is |
+| 3 | F | A click in Practice's list chose a row of the main list, not of Practice's. The next A then acted on Practice's old row | Fixed: the mouse moves the choice of the list that shows, whichever it is. Round `stopped` clicks Reset level |
 | 4 | B, C, G | A host's pack options were only in the Esc menu's **Mod options** window. A controller reached it through **Menu** and the bar. The VR headset doesn't show that window | Fixed: **Mod options** in the pause menu for the host of a pack with options, a list with values as in Settings |
 | 5 | all | Start closed the menu from every list but the question before Leave, where it went back to Exit's list | Fixed: Start closes the menu from every list. B goes one list back |
 | 6 | all, J | The words differ from the game's own menu: **Resume** against CONTINUE. **Leave the online game** in a game alone, a SOLO pack or MODS's PLAY, where nothing is online; **Leave** in the level editor and Singleplayer | Fixed: **Continue**, and **Leave** everywhere |

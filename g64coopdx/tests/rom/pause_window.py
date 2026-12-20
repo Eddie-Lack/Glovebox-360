@@ -396,7 +396,8 @@ def stopped(args, work, display):
 
 Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while its pause menu is open: Start at
     frame 400 opens the menu, the game frame stays the same while the menu waits 60 window frames, and the hash at
-    frame 600 is the hash of the same session without the menu."""
+    frame 600 is the hash of the same session without the menu. A pick from the stopped menu closes it. A click
+    in Practice's list picks the row under the pointer."""
     ok = True
     hashes = {}
     texts = {}
@@ -457,6 +458,38 @@ Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while i
         m = program.wait_for(r"menu test: checkpoint sends this player to (.*)\n(.|\n)*menu test: pause ramp 101", 20)
         ok &= check(m is not None, "a pick in Checkpoint's list closes the stopped menu (%s)" % (m and m.group(1)))
         ok &= check(program.wait_for(r"test hash: host frame 1200", 120) is not None, "and the game goes on")
+    finally:
+        program.stop()
+
+    # The mouse in Practice's list: Return opens the menu, Down three times and A open Practice at Save state, and a
+    # click on Reset level's label picks Reset level, not the row of the main list at the same place.
+    folder = os.path.join(work, "single-click", "g64coopdx", "Glover")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "settings.ini"), "w") as f:
+        f.write("[solo]\nsolo_chosis=1\n")
+    program = Program(args, work, "single-click", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
+                                                             "G64_LAUNCHER_ROUNDS": "levels"}, [])
+    try:
+        ok &= check(program.wait_for(r"level 10, frame", 120) is not None, "the session starts again")
+        time.sleep(3)
+        out = subprocess.run(["xdotool", "search", "--pid", str(program.proc.pid)], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().split()
+        win = out[-1] if out else None
+        if win:
+            subprocess.run(["xdotool", "windowfocus", "--sync", win], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.5)
+            for name, wait in (("Return", 1.5), ("Down", 0.6), ("Down", 0.6), ("Down", 0.6), ("c", 0.6)):
+                subprocess.run(["xdotool", "keydown", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
+                time.sleep(0.15)
+                subprocess.run(["xdotool", "keyup", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
+                time.sleep(wait)
+            ok &= check("menu test: the pause menu shows Practice" in program.text(), "A opens Practice")
+            # Reset level is Practice's fifth row: 166 in the game's 320 by 240 picture (the window is 640 by 480).
+            subprocess.run(["xdotool", "mousemove", "--window", win, "150", "333"], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.3)
+            subprocess.run(["xdotool", "click", "--window", win, "1"], env=env, stderr=subprocess.DEVNULL)
+        ok &= check(program.wait_for(r"practice: reset at frame", 20) is not None,
+                    "a click on Reset level in Practice's list resets the level")
     finally:
         program.stop()
     if not ok:

@@ -170,6 +170,7 @@ Hide and Seek, but each hider looks like an object of the level: a garib, a plat
 - The ball comes back beside the glove
 - You're safe from the level's start. Until your glove is out of the start gate it still looks like a glove, but nothing hurts it
 - Every level has 5 basic props: a sign post, a star pad, a target pad, a round pad and a small striped box. A level adds its garib and its platforms of about a glove's size, up to 24 in all
+- The pause menu has no `Checkpoint`
 
 ## Tag
 
