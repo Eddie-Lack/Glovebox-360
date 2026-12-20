@@ -40,6 +40,7 @@ You're player 1
 | `WORLDS` | One world at a time (the default), or any |
 | `LISTED` | `YES` puts the game on the list of open games |
 | `TITLE` | Shows while `LISTED` is `YES`: the game's name on the list, up to 32 letters |
+| `CUSTOM` | Gravity, speeds, balls and more for everyone. `DEFAULT` or `CHANGED`. See _[Custom](Custom.md)_ |
 
 The screen keeps your choices for next time
 

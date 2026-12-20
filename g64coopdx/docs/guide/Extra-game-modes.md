@@ -2,7 +2,7 @@
 
 _Back to the [guide](README.md)_
 
-These 24 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
+These 22 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
 
 Host one as any mode: choose it on `PACK` in `HOST GAME`. See _[Game modes](Game-modes.md)_.
 
@@ -13,8 +13,6 @@ Everyone in the game needs the `-mods` download
 | _[Tethered](#tethered)_ | The `LEVEL` you set |
 | _[Hot Potato](#hot-potato)_ | The `LEVEL` you set |
 | _[Garib Race](#garib-race)_ | Atlantis 1 |
-| _[One Hit](#one-hit)_ | The `LEVEL` you set |
-| _[Best Friends](#best-friends)_ | The `LEVEL` you set |
 | _[Hide and Seek](#hide-and-seek)_ | The `LEVEL` you set |
 | _[Prop Hunt](#prop-hunt)_ | The `LEVEL` you set |
 | _[Tag](#tag)_ | The `LEVEL` you set |
@@ -45,7 +43,6 @@ During a game you host: the Esc menu, `Mod options`
 | --- | --- |
 | Hot Potato | `SHORTEST TIMER` 20 s, `LONGEST TIMER` 40 s |
 | Garib Race | `RACE TIME` 3 min |
-| Best Friends | `BALL TIME` 3 s |
 | Hide and Seek, Prop Hunt | `HIDE TIME` 45 s, `SEEK TIME` 4 min |
 | Tag | `ROUND TIME` 3 min |
 | Tethered | `TIE LENGTH` 400 |
@@ -58,7 +55,7 @@ During a game you host: the Esc menu, `Mod options`
 | Basketball Sim | `QUARTER LENGTH` 2 min, `TEAM SIZE` 3 (1 to 5), `BOTS` 2 (1 easy, 3 hard), `FOULS` 1 (0 is off) |
 | Non-stop | `POWER BALL` 0 (1 is on), `RUBBER BALL`, `BOWLING BALL`, `BALL BEARING`, `CRYSTAL BALL` 1 each (0 is off), `EACH PLAYER FINISHES` 0 (1 is on), `CATCH-UP` `OFF` (`LOW`, `MEDIUM`, `HIGH`) |
 
-Best Friends and Hot Potato show the seconds left as a number over the ball
+Hot Potato shows the seconds left as a number over the ball
 
 Every mode plays in every level, but some only do something in some levels. Basketball and Basketball Sim only play in Space boss 1
 
@@ -111,25 +108,7 @@ Take more garibs than the others in 3 minutes
 - When the time's up, the most garibs wins. A tie shares the win
 - A level without garibs has no race
 
-## One Hit
-
-Any damage sends your glove back to the level's start
-
-- A hurt you live through sends you to the start, with full health
-- A death sends you to the start too: checkpoints don't work
-- The screen shows your `Hits`
-
-## Best Friends
-
-Your glove can't let go of its ball
-
-- Z's release, B's throw and A's whack do nothing
-- The game can still take your ball: an enemy, deep water, a jump off the ball
-- Without your ball for 3 seconds, you lose a life and your glove dies
-- The screen counts down `No ball` while you're without it
-- The seconds left float over your ball too, for everyone to see
-- When you come into a level you get 5 more seconds to take your ball. After a death, 2 more
-- Online a death takes no life, but these 3 seconds take one each time
+One Hit and Best Friends are options now: `DAMAGE` and `KEEP BALL` in _[Custom](Custom.md)_
 
 ## Hide and Seek
 
@@ -370,7 +349,7 @@ Every garib counts, also those that only puzzles give out
 
 ## Horror
 
-You see from your glove's eyes, as in First Person (Steady). Black fog hides all but what's near.
+You see from your glove's eyes, as with `FIRST PERSON` on `STEADY` in _[Custom](Custom.md)_. Black fog hides all but what's near.
 
 The hunter of Hunter 5 comes for you. Its eyes glow in the dark.
 
@@ -658,7 +637,7 @@ With `CATCH-UP` on, whoever is behind in level wins gets a boost
 
 ---
 
-_[← Game modes](Game-modes.md)_ · _[Contents](README.md)_ · _[The level editor →](The-level-editor.md)_
+_[← Custom](Custom.md)_ · _[Contents](README.md)_ · _[The level editor →](The-level-editor.md)_
 
 ## Glod
 

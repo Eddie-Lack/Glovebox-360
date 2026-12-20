@@ -463,8 +463,8 @@ there is no level to edit.
 In a game with a pack's script, the players stay together. When one player takes an exit, or is sent to a level, every
 other player goes there too. A player who joins later joins the others where they are.
 
-Four such packs come with the game, in `packs/flood`, `packs/clones`, `packs/first-person` and
-`packs/first-person-steady`. Flood and Clones start in Atlantis 1. The first-person packs play in every level.
+Two such packs come with the game, in `packs/flood` and `packs/clones`. Both start in Atlantis 1. The first-person
+view is a custom option now (see "Custom options" below).
 
 ### Flood
 
@@ -504,7 +504,26 @@ purple garib: the clones go away, and the level's exit opens.
 - The worlds' three levels have clones: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space. Hubs, bosses and
   bonus levels play as usual.
 
-### First Person
+## Custom options
+
+SINGLEPLAYER's **CUSTOM** and HOST GAME's **CUSTOM** (its last bar) set custom options: gravity, the glove's and the
+ball's speeds, the balls, damage, the view and more. **ADVANCED** shows more of them. **DEFAULTS** sets every option
+back. With every option at its default the game plays as without them. docs/guide/Custom.md lists every option, its
+range and its default. The start screen keeps them in `custom.txt` in the program's folder for settings.
+
+- SINGLEPLAYER's **PLAY** goes to the save files and the levels, and plays the level picked alone with the options.
+  With **NON-STOP** on (in the release with mods), it starts Non-stop.
+- HOST GAME's **START**, and **START** on the CUSTOM page, host a game with the options.
+- The host's options travel in the session's start message, after the players. Each machine clamps every value to
+  its option's range. A joiner and a late joiner take the host's. A client can't change them.
+- They are game state: the game's hash covers them. Two machines with the same options give the same hashes.
+- They work with a pack's script. The script's gravity and speeds multiply with the options'. Where the script sets a
+  view, controls or the enemies' speed, the script's choice wins.
+
+The packs First Person, First Person (Steady), One Hit and Best Friends are options now: **FIRST PERSON**,
+**DAMAGE** set to **ONE HIT**, and **KEEP BALL** with **BALL TIME**.
+
+### FIRST PERSON: SPINNING
 
 You see the level through your glove's eyes. The view tips and rolls with the glove: a cartwheel turns it head over
 heels. The controls are those of a first-person shooter. The view is wider than the game's (70 degrees, where the game
@@ -521,18 +540,44 @@ has 45).
 - When your glove stops, it turns to face where you look, with a small step.
 - C-up shows the game's own camera. So do the game's scenes, the pause menu and the moments when a level shows you
   something.
-- **FREE CAMERA** doesn't count while the mode is on.
+- **FREE CAMERA** doesn't count while the option is on.
 - On the ball you see from the ball's middle.
 
-### First Person (Steady)
+### FIRST PERSON: STEADY
 
 You see the level from your glove's eyes. The view stays level.
 
 - Cartwheels, L-mashing, bounces and knock backs don't turn the view.
-- The controls and the view's width are those of **First Person**. Your glove doesn't turn to where you look when it
+- The controls and the view's width are those of **SPINNING**. Your glove doesn't turn to where you look when it
   stops.
 - The mouse also tilts the view up and down. **INVERT Y** swaps up and down.
 - On a ball walk that goes against the stick, the stick is turned round for you: the ball goes the way the stick points.
+
+### DAMAGE: ONE HIT
+
+Any damage sends your glove back to the level's start.
+
+- A hurt that you live through sends you to the start, with full health.
+- A death sends you to the start too: the checkpoints don't work.
+- The screen shows your **Hits**.
+
+### KEEP BALL
+
+Your glove can't let go of its ball, and can't leave it behind.
+
+- Z's release, B's throw and A's whack do nothing.
+- The game can still take your ball away: an enemy, deep water, a jump off the ball.
+- Without your ball for **BALL TIME** (3 seconds by default), you lose a life and your glove dies. You come back at
+  your checkpoint.
+- The screen counts down **No ball** while you're without it.
+- The seconds left also float over your ball, for every player to see.
+- When you come into a level, you have 5 more seconds to take your ball. After a death you have 2 more.
+- Online a death takes no life. **BALL TIME** takes one each time.
+
+### MIRROR WORLD
+
+The picture is flipped left to right, the sky too. The stick's left and right, the d-pad's and the C buttons' change
+places with it. In VR the picture isn't flipped, but the controls are.
 
 ## Extra game modes
 

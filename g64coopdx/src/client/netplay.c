@@ -2597,6 +2597,16 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
                     deadline, localOnly ? 0 : inputDelay, netplay_editor() ? ", level editor" : "", single);
     }
     {
+        /* The custom options that differ from their defaults, as custom.txt names them. */
+        const short *cv = g64_session_custom(session);
+        char line[600] = "";
+        int i;
+        for (i = 0; cv && i < G64C_COUNT; i++)
+            if (cv[i] != g64CustomDefs[i].def)
+                snprintf(line + strlen(line), sizeof line - strlen(line), " %s=%d", g64CustomDefs[i].key, cv[i]);
+        plog_printf("g64coopdx: custom options:%s", line[0] ? line : " default");
+    }
+    {
         int p;
         for (p = 0; p < players && p < 16; p++)
             plog_printf("g64coopdx: player %d's colors: glove %07x, ball %07x", p + 1, g64PlayerColor[p][0],

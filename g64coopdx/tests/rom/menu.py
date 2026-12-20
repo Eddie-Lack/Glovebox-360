@@ -79,7 +79,8 @@ WALK = [
     (["a", "up"], "OPTIONS GAME"),
     (["b", "down", "a"], "OPTIONS CHEATS"),
     (["b", "b", "up", "a"], "ARCHIPELAGO"),
-    # PRACTICE is two rows above ARCHIPELAGO: STUDIO, which starts a game, is between them.
+    (["b", "up", "a"], "CUSTOM"),
+    # PRACTICE is two rows above CUSTOM: STUDIO, which starts a game, is between them.
     (["b", "up", "up", "a"], "PRACTICE"),
     (["b", "b", "down", "a"], "MULTIPLAYER"),
     (["a"], "HOST GAME"),
@@ -652,7 +653,7 @@ def solo_boot(args, work, display, shots):
     finally:
         one.stop()
     keys = (SINGLE + ["up", "a"] + WAIT + ["a"] + WAIT + ["a"] + WAIT + ["b"] + WAIT + ["b"] + WAIT +
-            ["up"] * 4 + ["a"])
+            ["up"] * 5 + ["a"])
     two = Program(args, work, "soloskip", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
                    "WEEMITT_WINDOW_SIZE": "960x720"}, [])

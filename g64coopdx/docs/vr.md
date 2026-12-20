@@ -11,7 +11,7 @@ tested. The VR mode is built in steps:
 ## What VR does
 
 - The player sees the level in first person, from the glove's eyes. VR uses the First Person (Steady) view
-  ([firstperson.h](../src/client/firstperson.h)), also without a First Person pack, for this machine's view only.
+  ([firstperson.h](../src/client/firstperson.h)), also without the FIRST PERSON option, for this machine's view only.
 - The view never rolls or tips with the glove. A cartwheel doesn't turn it.
 - The head turns the view. It never reaches the game: only the stick and the buttons do. Two machines with the
   same inputs still give the same state hash.
@@ -91,7 +91,7 @@ before, and the view jumps at once.
 
 ### C-left and C-right in VR
 
-The First Person packs take C-left and C-right from the game and turn the heading with them. In VR they reach the
+The FIRST PERSON option takes C-left and C-right from the game and turn the heading with them. In VR they reach the
 game: X and Y are the N64's C-left and C-right. The heading isn't turned by them.
 
 The game moves its own camera to the side while C-left or C-right is held (camera.c, `UpdateCamera`), 16 units a game
@@ -113,7 +113,7 @@ menu is drawn by the game on the screen's panel (`G64MenuView`). The headset sho
   it follows through a low-pass by time (`G64_FP_VR_EYE_TAU`, 0.12 seconds): `1 - exp(-dt / 0.12)` of the way each
   game frame, where dt is the game frame's length (`port_game_retraces() / 60`). It is the same at 20 and at 30 game
   frames a second. A change of more than 80 units in one game frame is taken at once: a teleport, a respawn, a
-  level's start. Without VR the First Person packs keep their step of 0.3 a game frame.
+  level's start. Without VR the FIRST PERSON option keeps its step of 0.3 a game frame.
 - Recenter: hold the menu button 1 second. The view's forward becomes where the head looks, and the head's place
   becomes the center. The log says `vr: recentered (the menu button held)`. The runtime's own recentering works too.
   Normal play can't trigger it: the game never needs Start held, and Start is only sent when a short press comes up.

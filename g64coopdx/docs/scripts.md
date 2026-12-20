@@ -82,8 +82,8 @@ space.
 
 ### Calls for game modes
 
-These calls make game modes such as the packs Flood, Clones, First Person and First Person (Steady) (`packs/flood`,
-`packs/clones`, `packs/first-person`, `packs/first-person-steady`). What they set is part
+These calls make game modes such as the packs Flood and Clones (`packs/flood`, `packs/clones`). The custom options
+(docs/guide/Custom.md) use the same state: a script's choice comes first where both set it. What they set is part
 of the game's state: every machine has the same, and a rollback takes it back.
 
 | Call | What it gives or does |
@@ -132,8 +132,8 @@ level loads. A level has the pick-ups of its world's banks; Atlantis 1, for exam
 
 ### Calls for extra game modes
 
-These calls make the extra game modes Tethered, Hot Potato, Garib Race, One Hit and Best Friends (`packs-extra/`). What
-they set is part of the game's state, as with the calls above.
+These calls make the extra game modes Tethered, Hot Potato and Garib Race (`packs-extra/`). The custom options ONE HIT
+and KEEP BALL use their state. What they set is part of the game's state, as with the calls above.
 
 | Call | What it gives or does |
 | --- | --- |

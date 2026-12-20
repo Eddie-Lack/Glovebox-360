@@ -748,8 +748,9 @@ static void step_shade(unsigned *c, int d) {
 
 /* The page that the start screen shows. The first page leads to SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS and
    MODS. MULTIPLAYER leads to HOST GAME and JOIN GAME, SETTINGS to PLAYER, CAMERA and ONLINE, LEVEL EDITOR to EDIT
-   LEVEL, EDIT PACK and MY LEVELS. SINGLEPLAYER leads to PRACTICE, ARCHIPELAGO and OPTIONS, and starts STUDIO. PRACTICE's LEVEL SELECT
-   and CHEATS lead to SAVE FILE and then to the levels, LOAD PACK to the packs. OPTIONS leads to solo's own settings in
+   LEVEL, EDIT PACK and MY LEVELS. SINGLEPLAYER leads to PRACTICE, CUSTOM, ARCHIPELAGO and OPTIONS, and starts
+   STUDIO. HOST GAME leads to CUSTOM too. PRACTICE's LEVEL SELECT and CHEATS, and SINGLEPLAYER's CUSTOM's PLAY, lead
+   to SAVE FILE and then to the levels, LOAD PACK to the packs. OPTIONS leads to solo's own settings in
    two pages, GAME and CHEATS. MODS leads to each pack's own page. PLAY on a pack's page and a pack on LOAD PACK lead to
    the pack's levels when the pack is a script alone. */
 enum {
@@ -763,6 +764,8 @@ enum {
     PAGE_GLOD_MODES, PAGE_GLOD_SETUP,
     /* A slot's codes and its cheats. */
     PAGE_GLOD_CODE, PAGE_GLOD_CHEATS,
+    /* SINGLEPLAYER's and HOST GAME's CUSTOM (g64custompage.h). */
+    PAGE_CUSTOM,
 };
 /* What a row does. */
 enum {
@@ -800,6 +803,8 @@ enum {
     R_GLOD_REPAIR, R_GLOD_JUNK_PART, R_GLOD_NEXT, R_GLOD_MODE, R_GLOD_TRACK, R_GLOD_FREE_RACER, R_GLOD_LAPS,
     R_GLOD_BOTS, R_GLOD_FREE_DIFF, R_GLOD_REVERSE, R_GLOD_STOCK, R_GLOD_GO,
     R_GLOD_CODES, R_GLOD_CODE, R_GLOD_CODE_OK, R_GLOD_CHEATS, R_GLOD_CHEAT, R_GLOD_MIRROR, R_GLOD_AUTO,
+    /* CUSTOM (g64custompage.h): the page, an option (its number in room), ADVANCED, NON-STOP, DEFAULTS and PLAY. */
+    R_CUSTOM_PAGE, R_CUSTOM_OPT, R_CUSTOM_ADVANCED, R_CUSTOM_NONSTOP, R_CUSTOM_DEFAULTS, R_CUSTOM_PLAY,
 };
 
 /* Each console option's setting, label and two values (the value for 0, then for 1), from R_CONSOLE_SHORT_TAPS on. */
@@ -1338,6 +1343,8 @@ static int soloAp;
 static int soloStudio;
 
 static int singleTool = NETPLAY_SINGLE_LEVELS;
+/* The page that opened CUSTOM (PAGE_SINGLE or PAGE_HOST), and 1 while SAVE FILE and the levels come from its PLAY. */
+static int customFrom = PAGE_SINGLE, customPlay;
 
 /* The page that B goes back to, and the row there that led to the page. */
 /* Glod's mode on its pages: 0 the tournament, then FREE PLAY, TIME TRIAL, GARIB DASH, BALL RUN and LAST GLOVE. */
@@ -1360,7 +1367,13 @@ static int parent_of(int page, int *what) {
         case PAGE_LEVELS: *what = R_LEVELS_PAGE; return PAGE_EDITOR;
         case PAGE_PACKS: *what = R_PACKS_PAGE; return PAGE_EDITOR;
         case PAGE_SAVES: *what = R_SAVES_PAGE; return PAGE_EDITOR;
-        case PAGE_FILES: *what = singleTool == NETPLAY_SINGLE_CHEATS ? R_CHEATS : R_LEVEL_SELECT; return PAGE_PRACTICE;
+        case PAGE_CUSTOM: *what = R_CUSTOM_PAGE; return customFrom;
+        case PAGE_FILES:
+            if (customPlay) {
+                *what = R_CUSTOM_PLAY;
+                return PAGE_CUSTOM;
+            }
+            *what = singleTool == NETPLAY_SINGLE_CHEATS ? R_CHEATS : R_LEVEL_SELECT; return PAGE_PRACTICE;
         case PAGE_PLAY: *what = R_FILE; return PAGE_FILES;
         case PAGE_LOAD: *what = R_LOAD_PAGE; return PAGE_PRACTICE;
         case PAGE_AP: *what = R_AP_PAGE; return PAGE_SINGLE;
@@ -1417,6 +1430,7 @@ static int backdrop_of(int page) {
         case PAGE_PACKS:
         case PAGE_SAVES: return 22;    /* Pirates 3 */
         case PAGE_PACK_LEVELS: return packLevelsFrom == PAGE_LOAD ? 25 : 35;
+        case PAGE_CUSTOM: return customFrom == PAGE_HOST ? 15 : 25;
         case PAGE_MODS:
         case PAGE_MOD: return 35;      /* Space 1 */
         case PAGE_SETTINGS:
@@ -2282,6 +2296,9 @@ static void mod_panel(int i) {
         G64TitlePanelRow("CHOSEN", "", GREEN_MARK);
 }
 
+static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigned long romSize);
+#include "g64custompage.h"
+
 /* Builds the page's rows and text for the game to draw. With adjust, it returns 0 when the window of rows had to
    move: the page is then built again. The rows' words are in capitals, as the game writes its own menu items. The
    page has no help lines: only the rows, their values, the room code while hosting, how the wait goes, an error,
@@ -2325,6 +2342,7 @@ static int build_once(launcher *L, int adjust) {
             add_row(R_NEW_GAME, "NEW GAME", "", 0);
             add_row(R_PRACTICE_PAGE, "PRACTICE", "", 0);
             add_row(R_STUDIO, "STUDIO", "", 0);
+            add_row(R_CUSTOM_PAGE, "CUSTOM", "", 0);
             add_row(R_AP_PAGE, "ARCHIPELAGO", "", 0);
             if (glod_pack() >= 0)
                 add_row(R_GLOD_PAGE, "GLOD", "", 0);
@@ -2595,6 +2613,8 @@ static int build_once(launcher *L, int adjust) {
             ROW(R_LISTED, "LISTED", netplay_public() ? "YES" : "NO", G64_TITLE_ARROWS);
             if (netplay_public())
                 ROW(R_TITLE, "TITLE", L->title, G64_TITLE_TEXT);
+            custom_load();
+            ROW(R_CUSTOM_PAGE, "CUSTOM", g64_custom_all_default(customValue) ? "DEFAULT" : "CHANGED", 0);
 #undef ROW
             break;
         }
@@ -2621,6 +2641,9 @@ static int build_once(launcher *L, int adjust) {
             }
             break;
         }
+        case PAGE_CUSTOM:
+            custom_rows(L);
+            break;
         case PAGE_SOLO_OPTIONS:
             /* Solo's settings in two pages: how the game plays, and the cheats it holds on. */
             G64TitlePage("OPTIONS");
@@ -2814,8 +2837,8 @@ static int build_once(launcher *L, int adjust) {
                                                 "OPTIONS GAME", "OPTIONS CHEATS", "PRACTICE",
                                                 "GLOD",         "GLOD NAME",    "GLOD GARAGE",  "GLOD PARTS",
                                                 "GLOD LINE",    "GLOD JUNKYARD", "GLOD RESULT",  "GLOD MODES",
-                                                "GLOD SETUP",   "GLOD CODES",   "GLOD CHEATS"};
-        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_GLOD_CHEATS + 1, "a name for every page");
+                                                "GLOD SETUP",   "GLOD CODES",   "GLOD CHEATS",  "CUSTOM"};
+        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_CUSTOM + 1, "a name for every page");
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
@@ -3702,7 +3725,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                         pressB = 1;
                     else if (r >= 0 && r < rowCount && !(rows[r].flags & G64_TITLE_OFF)) {
                         L.selected = r;
-                        if (part != 0)
+                        int fill = rows[r].what == R_CUSTOM_OPT && part == 0 ? G64TitleFillAt(r, mouseX) : -1;
+                        if (fill >= 0)
+                            custom_fill(rows[r].room, fill);
+                        else if (part != 0)
                             change = part;
                         else
                             pressA = 1;
@@ -3970,6 +3996,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         }
         if (autoPress && !L.connecting) {
             if (!strcmp(autoPress, "host")) {
+                custom_arm();
                 if (start(&L, rom, romSize, NULL, PAGE_HOST)) {
                     printed = 0;
                 }
@@ -4239,6 +4266,21 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_GLOD_CHEAT:
                     glodCheatsOn ^= 1u << rows[L.selected].room;
                     build_page(&L);
+                    break;
+                case R_CUSTOM_OPT:
+                    if (rows[L.selected].room >= 0 && rows[L.selected].room < G64C_COUNT)
+                        custom_step(rows[L.selected].room, change);
+                    break;
+                case R_CUSTOM_ADVANCED:
+                    customAdvanced = !customAdvanced;
+                    custom_save();
+                    if (getenv("G64_LAUNCHER_LOG")) {
+                        printf("start screen custom: ADVANCED %s\n", customAdvanced ? "ON" : "OFF");
+                        fflush(stdout);
+                    }
+                    break;
+                case R_CUSTOM_NONSTOP:
+                    custom_nonstop_step(&L, change, rom, romSize);
                     break;
                 case R_PLAYERS:
                     L.wanted += change;
@@ -4585,6 +4627,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_CHEATS: {
                     /* SAVE FILE opens on the file played last, or else on the first file that isn't empty. */
                     int last = solo_last(), f;
+                    customPlay = 0;
                     singleTool = what == R_CHEATS ? NETPLAY_SINGLE_CHEATS : NETPLAY_SINGLE_LEVELS;
                     netplay_save_files(L.files);
                     L.page = PAGE_FILES;
@@ -4611,8 +4654,46 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     L.error[0] = 0;
                     break;
                 case R_PLAY_LEVEL:
+                    if (customPlay)
+                        custom_arm();
                     start_single(&L, rom, romSize, singleTool, rows[L.selected].room, NULL);
                     break;
+                case R_CUSTOM_PAGE:
+                    customFrom = L.page;
+                    custom_load();
+                    L.page = PAGE_CUSTOM;
+                    L.selected = 0;
+                    L.optTop = 0;
+                    L.error[0] = 0;
+                    refresh_packs();
+                    if (getenv("G64_LAUNCHER_LOG")) {
+                        printf("start screen custom page: %s\n", customFrom == PAGE_HOST ? "HOST GAME" : "SINGLEPLAYER");
+                        fflush(stdout);
+                    }
+                    break;
+                case R_CUSTOM_DEFAULTS:
+                    custom_defaults();
+                    break;
+                case R_CUSTOM_PLAY: {
+                    /* Non-stop at its start, or else SAVE FILE and the levels, as LEVEL SELECT. */
+                    int ns = custom_nonstop_now(), last = solo_last(), f;
+                    if (ns >= 0) {
+                        custom_arm();
+                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, packList[ns].start, packList[ns].dir);
+                        break;
+                    }
+                    customPlay = 1;
+                    singleTool = NETPLAY_SINGLE_LEVELS;
+                    netplay_save_files(L.files);
+                    L.page = PAGE_FILES;
+                    if (last < 0 || !L.files[last].used)
+                        for (last = 0, f = NETPLAY_SAVE_FILES - 1; f >= 0; f--)
+                            if (L.files[f].used)
+                                last = f;
+                    show_row(&L, last);
+                    L.error[0] = 0;
+                    break;
+                }
                 case R_QUIT:
                     netplay_cancel();
                     G64TitleOn(0);
@@ -4624,6 +4705,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     char err[160];
                     netplay_set_start_alone(1);
                     netplay_set_start_level(netplay_pack_level());
+                    custom_arm();
                     L.error[0] = 0;
                     if (netplay_start(NULL, 0, NULL, NULL, 2, 0, rom, romSize, err, sizeof err) != 0) {
                         snprintf(L.error, sizeof L.error, "%s", err);
@@ -4644,7 +4726,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     if (packLocal)
                         break;
                     send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
-                    if (start(&L, rom, romSize, NULL, PAGE_HOST))
+                    custom_arm();
+                    if (start(&L, rom, romSize, NULL, L.page == PAGE_CUSTOM ? PAGE_CUSTOM : PAGE_HOST))
                         printed = 0;
                     break;
                 case R_CODE:

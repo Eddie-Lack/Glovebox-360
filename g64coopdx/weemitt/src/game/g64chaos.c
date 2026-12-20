@@ -327,7 +327,7 @@ static s32 input_now(void) {
 
 s32 G64ChaosInputBegin(void) {
     if (!input_now())
-        return 0;
+        return G64CustomMirror();
     if (inputKind)
         inputTick++;
     return 1;
@@ -523,6 +523,13 @@ void G64ChaosGameInput(s32 p, u16 *buttons, s8 *stickX, s8 *stickY) {
                 x = y = 0;
             }
             break;
+    }
+    /* The custom option MIRROR WORLD (g64custom.c) flips the picture: left and right of the stick, the d-pad and the C
+       buttons change places with it. */
+    if (G64CustomMirror()) {
+        x = -x;
+        v = swap_bits(v, B_DL, B_DR);
+        v = swap_bits(v, B_CL, B_CR);
     }
     *buttons = (u16)((v & ~B_KEEP) | keep);
     *stickX = (s8)clamp_stick(x);

@@ -971,6 +971,12 @@ forgewindow: client server
 cheatswindow: client server
 	python3 tests/rom/cheats_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
+# The CUSTOM page in the window (tests/rom/custom_window.py): SINGLEPLAYER's and HOST GAME's, the keys and the mouse,
+# custom.txt, a level played alone with the options, a host and a joiner with the same options, and NON-STOP; Linux,
+# under Xvfb (needs the ROM and xdotool).
+customwindow: client server
+	python3 tests/rom/custom_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
 # Back to the lobby in the window (tests/rom/lobby_window.py): the host's pause menu takes a host and a joiner back to
 # their waiting pages, and the host starts a new game in another level; Linux, under Xvfb (needs the ROM and xdotool).
 lobbywindow: client server

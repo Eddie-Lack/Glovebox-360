@@ -18,16 +18,12 @@ Everyone stays together: when one player leaves a level, everyone goes along. A 
 
 To try one alone: `MODS`, the mode, `PLAY`. Or `SINGLEPLAYER`, `PRACTICE`, `LOAD PACK`. Then pick the level to start in
 
-The two First Person modes share one bar on `MODS`, `FIRST PERSON`. Pick `SPINNING` or `STEADY` on its page
-
 Flood has the option `HEAD START` (10 s). Clones has `LIVES` (3) and `PURPLE GARIBS` (6). Set them on the mode's page in `MODS`, or during a game you host in the Esc menu's `Mod options`
 
 | Mode | Where it plays |
 | --- | --- |
 | Flood | Starts in Atlantis 1 |
 | Clones | Starts in Atlantis 1 |
-| First Person | Every level |
-| First Person (Steady) | Every level |
 
 A mode that starts in Atlantis 1 sets `LEVEL` there when you choose it. You can change `LEVEL` after.
 
@@ -74,37 +70,7 @@ Hubs, bosses and bonus levels play as usual
 
 ## First Person
 
-You see the level through your glove's eyes. The view tips and rolls with the glove: a cartwheel turns it head over heels.
-
-
-- Your own glove doesn't show in your view. The others see it
-- On the ball you see from the ball's middle
-- C-up shows the game's own camera. So do scenes, the pause menu, and when a level shows you something
-- `FREE CAMERA` doesn't count while the mode is on
-
-### The controls
-
-They're the controls of a first-person shooter:
-
-- The stick walks the way it points, from where you look. Up walks forward, down walks back
-- Left and right walk to the side. The view doesn't turn
-- The d-pad works as the stick does
-- C-left and C-right turn you. On a modern controller that's the right stick
-- A held turn starts slow and speeds up
-- The mouse turns you left and right
-- The view is wider than the game's: 70 degrees, where the game has 45
-
-When your glove stops, it turns to face where you look, with a small step
-
-## First Person (Steady)
-
-You see from your glove's eyes. The view stays level.
-
-- Cartwheels, L-mashing, bounces and knock backs don't turn the view
-- The controls are those of First Person
-- Your glove doesn't turn to where you look when it stops
-- The mouse also tilts the view up and down. `INVERT Y` swaps them
-- On a ball walk that goes against the stick, the stick turns round for you: the ball goes the way the stick points
+First Person is an option now: `FIRST PERSON` in _[Custom](Custom.md)_
 
 ## Garib Island
 
@@ -128,4 +94,4 @@ The `-mods` download has 20 more. See _[Extra game modes](Extra-game-modes.md)_.
 
 ---
 
-_[← Cheats and chat commands](Cheats-and-chat-commands.md)_ · _[Contents](README.md)_ · _[Extra game modes →](Extra-game-modes.md)_
+_[← Cheats and chat commands](Cheats-and-chat-commands.md)_ · _[Contents](README.md)_ · _[Custom →](Custom.md)_
