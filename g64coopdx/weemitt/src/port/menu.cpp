@@ -17,7 +17,6 @@ extern "C" {
 #include "menu.h"
 #include "record.h"
 #include "settings.h"
-/* Every program shows its version in the Esc bar, the studio and the plain game alike. */
 #include "g64version.h"
 #ifdef PORT_STUDIO
 #include "studio.h"
