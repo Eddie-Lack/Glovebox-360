@@ -1267,7 +1267,9 @@ static void match_flat_rects(void) {
     for (k = 0; k < pairs; k++) {
         okPair[k] = (u8)rect_pair_ok(&R->rec[c ^ 1][pairP[k]], &R->rec[c][pairQ[k]], MAX_RECT_MOVE, &mx[k], &my[k]);
     }
-    /* Runs: aligned pairs that follow each other in both lists, such as the letters of one text. */
+    /* Runs: aligned pairs that follow each other in both lists and move alike, such as the letters of one text. A
+       run ends where the move changes. Without that, a text that moves between parts that stay (a name over a door
+       between the HUD's counts) belongs to one long run whose middle move is 0, and its letters aren't blended. */
     k = 0;
     while (k < pairs) {
         int end = k + 1;
@@ -1280,7 +1282,8 @@ static void match_flat_rects(void) {
         int b;
 
         while (end < pairs && pairP[end] == pairP[end - 1] + 1 + skipped_flat(c ^ 1, pairP[end - 1], pairP[end])
-               && pairQ[end] == pairQ[end - 1] + 1 + skipped_flat(c, pairQ[end - 1], pairQ[end])) {
+               && pairQ[end] == pairQ[end - 1] + 1 + skipped_flat(c, pairQ[end - 1], pairQ[end])
+               && fabsf(mx[end] - mx[end - 1]) < RECT_RUN_SPREAD && fabsf(my[end] - my[end - 1]) < RECT_RUN_SPREAD) {
             end++;
         }
         /* The median move of the run (of its first 64 pairs). */
@@ -1454,6 +1457,16 @@ static void match_rects(void) {
                 I.stats.rectsBlended++;
                 break;
             }
+        }
+    }
+    /* GLOVER_INTERP_DEBUG: each 2D rectangle without a partner. */
+    for (i = 0; I.debug && i < R->count[c]; i++) {
+        const RRec *q = &R->rec[c][i];
+
+        if (!q->is3d && q->match < 0) {
+            gfx_log("interp: rectangle %d of %d (before: %d) at %.1f %.1f has no partner, key %08x, image %08x%s%s", i,
+                    R->count[c], R->count[c ^ 1], q->r[0], q->r[1], q->key, q->lkey, q->still ? ", still" : "",
+                    q->group ? ", group" : "");
         }
     }
 }
