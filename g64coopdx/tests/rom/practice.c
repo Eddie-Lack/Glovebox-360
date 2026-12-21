@@ -772,6 +772,54 @@ static void moon_aim(Engine *e, const void *boot) {
     stop();
 }
 
+/* The aim's model at a known hole: the tip of the hub's Space portal (the practice ROM's docs/game.md). The aim is
+   asked directly, in the hub's game, for a glove in a jump just beside the tip at heights a step apart: some cell
+   must clip, with the target on the tip. The collision view's hole list must hold the tip too. */
+static void moon_tip(Engine *e, const void *boot) {
+    static const float tip[3] = {-7.3284173f, 60.6500015f, -1347.3238525f};
+    static float holes[G64_MOON_HOLES][3];
+    G64MoonIn in;
+    G64MoonView v;
+    int clips = 0, targets = 0, k, n, capped, near = 0;
+    float y, best = 1e9f;
+    char text[240];
+    start(e, boot, 1, 1);
+    settle();
+    run(60);
+    rb_engine_game_enter(g64_iclient_game(player));
+    memset(&in, 0, sizeof in);
+    in.radius = 13.0f;
+    in.gravity = 1.2f;
+    in.handFriction = 1.0f;
+    in.slamRadius = 16.0f;
+    in.actionTime = 10;
+    in.mode = 2; /* HAND_JUMP */
+    for (y = 110.0f; y < 124.0f; y += 0.25f) {
+        in.pos[0] = tip[0] + 0.15f;
+        in.pos[1] = y;
+        in.pos[2] = tip[2];
+        in.vel[1] = 8.0f;
+        G64MoonStep(&in, &v);
+        for (k = 0; k < G64_MOON_CELLS; k++)
+            clips += v.cell[k] == G64_MC_CLIP;
+        if (v.hasTarget) {
+            float d = hypotf(v.target[0] - tip[0], v.target[1] - tip[2]);
+            targets++;
+            best = d < best ? d : best;
+        }
+    }
+    n = G64MoonHoles(tip, holes, &capped);
+    for (k = 0; k < n; k++)
+        near |= hypotf(holes[k][0] - tip[0], holes[k][2] - tip[2]) < 0.5f && fabsf(holes[k][1] - tip[1]) < 0.5f;
+    snprintf(text, sizeof text, "Moon Pound aim at the hub's portal tip: %d clipping cells, a target in %d of 56 "
+             "reads, the nearest %.2f from the tip; %d holes near it, one on the tip (%d)", clips, targets, best, n,
+             near);
+    check(clips > 0 && targets == 56 && best < 0.5f && near, text);
+    run(200);
+    clean("the Moon Pound aim at the portal");
+    stop();
+}
+
 /* The wall clip: a ball bearing held against a wall gives the live window, and a cancel gives a result. */
 static void wall_clip(Engine *e, const void *boot) {
     G64TrainerView v;
@@ -870,6 +918,7 @@ static void boss_windows(Engine *e, const void *boot) {
 
 static void trainers14(Engine *e, const void *boot) {
     moon_aim(e, boot);
+    moon_tip(e, boot);
     wall_clip(e, boot);
     boss_windows(e, boot);
 }
@@ -1264,6 +1313,7 @@ static void forged_mark(Engine *e, const void *boot) {
 }
 
 int main(int argc, char **argv) {
+    const char *only = getenv("G64_TEST_PRACTICE_ONLY");
     EngineOptions opt;
     Engine *e;
     char err[256];
@@ -1294,6 +1344,13 @@ int main(int argc, char **argv) {
     g64TestExits[0].type = 1;
     engine_save(e, boot);
     ops = rb_engine_ops(e);
+    if (only && strcmp(only, "trainers14") == 0) {
+        /* A test run of milestone 14's part alone. */
+        trainers14(e, boot);
+        free(boot);
+        engine_free(e);
+        return failed;
+    }
     refused(e, boot);
     save_load(e, boot);
     advance(e, boot);

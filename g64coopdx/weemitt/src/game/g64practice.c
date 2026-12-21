@@ -635,8 +635,13 @@ void G64PracticeTrainerStep(void) {
     float speed;
     /* The boss trainer has its own conditions (g64bosswin.c). */
     if (trainerBits & G64_TRAINER_BOSS) {
-        if (G64PracticeNoclipOn() || !G64BossStep(&trainer.boss))
+        if (G64PracticeNoclipOn()) {
+            /* As the practice ROM's: noclip ends the fight's reading, and it starts again after. */
+            G64BossReset();
             trainer.boss.live = 0;
+        } else if (!G64BossStep(&trainer.boss)) {
+            trainer.boss.live = 0;
+        }
     }
     /* Only while the player plays a level: anything else ends what is under way. */
     if (gameInfo.mode != 4 || !GameBeingPlayed() || gamePaused || hand.state == NULL ||

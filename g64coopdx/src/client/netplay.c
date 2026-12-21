@@ -3109,13 +3109,13 @@ static void practice_view(void) {
         lastRun = framesRun;
         lastInstance = instance;
     }
-    /* A new instance starts its counts again. */
+    /* A new instance starts its counts again, and a load takes them back: what they count then was logged before. */
     if (trainerNow.mashRuns < trainerRuns)
-        trainerRuns = 0;
+        trainerRuns = trainerNow.mashRuns;
     if (trainerNow.mbzTries < trainerTries)
-        trainerTries = 0;
+        trainerTries = trainerNow.mbzTries;
     if (trainerNow.lineWalks < trainerWalks)
-        trainerWalks = 0;
+        trainerWalks = trainerNow.lineWalks;
     if (trainerNow.mashRuns != trainerRuns) {
         char text[48];
         trainerRuns = trainerNow.mashRuns;
@@ -3164,14 +3164,20 @@ static void practice_view(void) {
 static void trainer_results(void) {
     static const char *const cells[] = {"NOT CHECKED", "LAND", "CLIP", "NO Z", "VOID"};
     static const char *const verdicts[] = {"IN", "TOO FAR", "TOO CLOSE", "TOO SLOW"};
-    int shows = getenv("G64_TEST_TRAINERS") != NULL;
+    static int holdInstance = -1;
+    int shows = getenv("G64_TEST_TRAINERS") != NULL, instance = g64_iclient_instance(iclient);
     char text[48];
+    /* A held result belongs to its instance: a reset or a move to another level ends it. */
+    if (instance != holdInstance) {
+        holdInstance = instance;
+        memset(trainerHoldUntil, 0, sizeof trainerHoldUntil);
+    }
     if (trainerNow.moonSlams < trainerSlams)
-        trainerSlams = 0;
+        trainerSlams = trainerNow.moonSlams;
     if (trainerNow.clipResults < trainerClips)
-        trainerClips = 0;
+        trainerClips = trainerNow.clipResults;
     if (trainerNow.boss.total < trainerBossTotal)
-        trainerBossTotal = 0;
+        trainerBossTotal = trainerNow.boss.total;
     if (trainerNow.moonSlams != trainerSlams) {
         const G64MoonView *m = &trainerNow.moonSlam;
         int c = trainerNow.moonSlamCell;

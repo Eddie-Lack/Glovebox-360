@@ -765,7 +765,7 @@ void G64MoonStep(const G64MoonIn *input, G64MoonView *out) {
     }
     out->live = 1;
     out->why = G64_MW_OK;
-    /* The strip: Z on the read 1 to 8 frames from now. A cell is grey while A still lifts the jump, or while the
+    /* The strip: Z on the read 1 to 8 frames from now. A cell is gray while A still lifts the jump, or while the
        action's lock would refuse its Z. */
     for (k = 0; k < G64_MOON_CELLS; k++) {
         grey[k] = (in->aHeld && in->actionTime < 5) || in->actionLock > k + 1;
@@ -781,7 +781,7 @@ void G64MoonStep(const G64MoonIn *input, G64MoonView *out) {
     if (in->aHeld && in->actionTime < 5)
         flags |= G64_MOWF_A_HELD;
     if (aimCell < 0)
-        aimCell = 0; /* every cell is grey: the aim follows the first one all the same */
+        aimCell = 0; /* every cell is gray: the aim follows the first one all the same */
     aim = &sim[aimCell];
     out->aimCell = aimCell;
     out->hover = aim->P[aim->jumps + 1][1];

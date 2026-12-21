@@ -15,7 +15,7 @@ enum { G64_MW_OK, G64_MW_NOT_JUMP, G64_MW_WATER, G64_MW_SCALE, G64_MW_NO_FACES }
 /* G64MoonView.flags */
 #define G64_MOWF_FULL 0x02    /* more faces than the buffer holds: the nearest are kept */
 #define G64_MOWF_NO_EXIT 0x04 /* the hub's Space exit would not open */
-#define G64_MOWF_A_HELD 0x08  /* A is down and the jump still lifts: every cell is grey */
+#define G64_MOWF_A_HELD 0x08  /* A is down and the jump still lifts: every cell is gray */
 #define G64_MOWF_CANDS 0x10   /* the list of holes may miss some */
 
 /* What the trainer reads from the game after a frame. */
