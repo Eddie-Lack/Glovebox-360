@@ -87,6 +87,9 @@ int gfx_scene_project(const GfxSceneView *v, float x, float y, float z, float *s
 void gfx_debug_lines(const GfxDebugLine *lines, int count, int depth) {
 }
 
+void gfx_debug_tris(const GfxDebugTri *tris, int count, int depth) {
+}
+
 int gfx_inset_draw(int slot, const GfxTask *tasks, int count, int w, int h, float wide) {
     return 0;
 }

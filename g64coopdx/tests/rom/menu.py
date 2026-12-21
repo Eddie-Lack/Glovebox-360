@@ -1020,7 +1020,7 @@ def practice(args, work, display, shots):
         mark = len(one.log())
         c_buttons()
         key("c")
-        for _ in range(4):
+        for _ in range(5):
             key("g", 0.3)
         key("c")
         ok &= check(since(mark, r"practice menu: Hide objects\|Landscape\|", 10) is not None,
@@ -1036,6 +1036,35 @@ def practice(args, work, display, shots):
         c_buttons()
         ok &= check(since(mark, r"practice: the view hides 0 actors, 0 sprites, 0 commands", 10) is not None,
                     "the landscape comes back")
+        # Inspect's Collision view draws the level's faces over the picture, and Face info finds the face at the
+        # screen's center.
+        mark = len(one.log())
+        c_buttons()
+        key("x")
+        key("t")
+        key("c")
+        ok &= check(since(mark, r"practice menu: Collision view\|Collision view\|", 10) is not None,
+                    "Inspect has Collision view")
+        key("h")
+        for _ in range(6):
+            key("g", 0.3)
+        key("c")
+        c_buttons()
+        m = since(mark, r"practice: the collision view draws (\d+) faces, (\d+) triangles, (\d+) lines; "
+                        r"the center's face (is found|is none)", 10)
+        ok &= check(m is not None and int(m.group(1)) > 0, "the collision view draws the level's faces (%s)" %
+                    (m and m.group(0)))
+        ok &= check(since(mark, r"practice: the collision view [^\n]*the center's face is found", 10) is not None,
+                    "Face info finds the face at the screen's center")
+        snap(shots, one.proc.pid, display, "practice-collision", 0)
+        mark = len(one.log())
+        c_buttons()
+        for _ in range(6):
+            key("t", 0.3)
+        key("f")
+        c_buttons()
+        ok &= check(since(mark, r"practice menu: Collision view\|Collision view\|", 10) is not None,
+                    "the menu goes back to the view's switch")
     finally:
         one.stop()
     return ok

@@ -467,6 +467,9 @@ int netplay_pause_practice_item(void);
  * over the game's picture once a window frame, in pixels of a 320 by 240 screen. netplay_practice_pad2 gives the
  * buttons of controller 2 for the bindings. netplay_practice_take_save_file is 1 once after Settings' Save file. */
 int netplay_practice_draw(pr_draw *d);
+/* Practice's collision view: hands the renderer its faces, and copies its lines (weemitt's PortDebugLine) to lines,
+   at most max. Returns the count of lines; depth is set to 1 when they are drawn on surfaces. */
+int netplay_practice_overlay(void *lines, int max, int *depth);
 int netplay_practice_menu_open(void);
 void netplay_practice_pad2(unsigned short buttons);
 /* Controller 2's stick, in the N64's range: practice's free camera (milestone 12). */

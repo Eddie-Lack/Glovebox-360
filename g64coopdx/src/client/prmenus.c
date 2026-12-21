@@ -481,11 +481,52 @@ static const pr_item corruptItems[] = {
 };
 static MENU(corruptMenu, "Memory corruption", corruptItems);
 
+/* The collision view: this machine's picture only (weemitt's g64prcoll.c). */
+static const char *const collViewNames[] = {"off", "see-through", "on surfaces"};
+static const char *const collRadiusNames[] = {"whole level", "1000", "500", "250"};
+static const char *const collColorNames[] = {"by terrain", "by kind", "by object"};
+static const char *const collBackNames[] = {"faint", "hide", "same"};
+static const char *const collWireNames[] = {"off", "over faces", "alone"};
+static void coll_face_toggle(int bit) { pr_state.collHidden ^= (uint8_t)(1u << bit); }
+static void coll_face_text(char *buf, int size, int bit) {
+    pr_format(buf, size, "%s", pr_state.collHidden & (1u << bit) ? "hidden" : "shown");
+}
+static void coll_faces_text(char *buf, int size, int arg) {
+    int n = prt_collision_faces();
+    (void)arg;
+    if (n < 0)
+        buf[0] = '\0';
+    else
+        pr_format(buf, size, "%d", n);
+}
+#define COLL_FACE(label, bit) STATE(label, coll_face_toggle, coll_face_text, bit)
+static const pr_item collFaceItems[] = {
+    COLL_FACE("Floors", 0),   COLL_FACE("Walls", 1),       COLL_FACE("Ceilings", 2),  COLL_FACE("Water", 3),
+    COLL_FACE("Slippery", 4), COLL_FACE("Low gravity", 5), COLL_FACE("Landscape", 6), COLL_FACE("Platforms", 7),
+};
+static MENU(collFaceMenu, "Faces shown", collFaceItems);
+
+static const pr_item collItems[] = {
+    CHOICE("Collision view", &pr_state.collMode, collViewNames, 3),
+    CHOICE("Radius", &pr_state.collRadius, collRadiusNames, 4),
+    CHOICE("Colors", &pr_state.collColors, collColorNames, 3),
+    CHOICE("Back faces", &pr_state.collBack, collBackNames, 3),
+    SUBMENU("Faces shown", collFaceMenu),
+    CHOICE("Wireframe", &pr_state.collWire, collWireNames, 3),
+    TOGGLE("Face info", &pr_state.collInfo),
+    INFO("Faces drawn", coll_faces_text),
+    TOGGLE("Collision spheres", &pr_state.collSpheres),
+    TOGGLE("Enemy collision spheres", &pr_state.collEnemies),
+    TOGGLE("Open collision edges", &pr_state.collEdges),
+};
+static MENU(collMenu, "Collision view", collItems);
+
 static const pr_item inspectItems[] = {
     VIEW("Actors", actorView),
     VIEW("Memory", pr_memory_view),
     VIEW("Glove and ball", gloveView),
     TOGGLE("Show the watch list", &pr_set.hud[PR_HUD_WATCH].on),
+    SUBMENU("Collision view", collMenu),
     SUBMENU("Hide objects", hideMenu),
     SUBMENU("Memory corruption", corruptMenu),
 };

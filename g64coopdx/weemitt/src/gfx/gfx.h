@@ -193,6 +193,17 @@ typedef struct GfxDebugLine {
    line is hidden where the scene's surface is in front of it. Nothing is drawn when no 3D scene was drawn. */
 void gfx_debug_lines(const GfxDebugLine *lines, int count, int depth);
 
+/* A filled triangle in world space, drawn before the lines. n is the face's normal: where the camera is behind the
+   face, back is its color (0 leaves it out). */
+typedef struct GfxDebugTri {
+    float p[3][3];
+    float n[3];
+    unsigned int color, back;
+} GfxDebugTri;
+
+/* Triangles for the following gfx_draw_frame calls, as gfx_debug_lines (until the next call). */
+void gfx_debug_tris(const GfxDebugTri *tris, int count, int depth);
+
 /* ---- The layer: a part of the picture drawn for a host to put over its own (docs/library.md). */
 
 /* The marks of a frame's lists (src/port/drawmark.h): from the command at addr on, the commands belong to layer, one

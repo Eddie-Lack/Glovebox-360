@@ -4192,6 +4192,18 @@ static void prepare_overlays(const Settings *st) {
         n += port_debug_collision(debugLines + n, DEBUG_LINES_MAX - n, (float)st->debugRange,
                                   (unsigned int)st->collisionTypes);
     }
+#ifdef PORT_STUDIO
+    /* g64coopdx: practice's collision view (netplay_practice_overlay) draws its own faces and lines. */
+    {
+        int depth = st->collisionDepth;
+        long more = netplay_practice_overlay(debugLines + n, (int)(DEBUG_LINES_MAX - n), &depth);
+        if (more > 0) {
+            n += more;
+            gfx_debug_lines((const GfxDebugLine *)debugLines, (int)n, depth);
+            return;
+        }
+    }
+#endif
     gfx_debug_lines((const GfxDebugLine *)debugLines, (int)n, st->collisionDepth);
 }
 

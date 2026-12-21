@@ -2715,6 +2715,7 @@ static void pr_timer_frame(int ran);
 static void pr_tools_frame(void);
 static void pr_view_set(void);
 static void pr_view_told(void);
+static void pr_coll_info_draw(pr_draw *d);
 static void prf_tick(void);
 static void pr_memory_snapshot(void);
 static G64ToolsView prTools;
@@ -5416,6 +5417,8 @@ int netplay_practice_draw(pr_draw *d) {
         pr_hud(d);
         pr_status(d);
     }
+    if (!(pr_menu_open && pr_menu_view))
+        pr_coll_info_draw(d);
     l = pr_look_now();
     d->shadow = 1;
     if (pr_menu_open)
@@ -5954,6 +5957,177 @@ typedef struct {
 } GfxSceneView;
 int gfx_scene_view(GfxSceneView *v);
 int gfx_scene_project(const GfxSceneView *v, float x, float y, float z, float *sx, float *sy, float *depth);
+
+/* ---- Practice's collision view (milestone 13, weemitt's g64prcoll.c): this machine's picture only. It reads the
+ * game's state as the view left it, and the renderer draws its faces and lines over the next picture. */
+#include "../../weemitt/src/game/g64prcoll.h"
+void gfx_debug_tris(const G64CollTri *tris, int count, int depth);
+
+#define PR_COLL_TRIS 65536
+#define PR_COLL_LINES 32768
+static G64CollScratch prCollScratch;
+static G64CollTri prCollTris[PR_COLL_TRIS];
+static G64CollLine prCollLines[PR_COLL_LINES];
+static G64CollOut prColl = {&prCollScratch, prCollTris, PR_COLL_TRIS, 0, prCollLines, PR_COLL_LINES, 0, -1, {0}, {0}};
+static int prCollShown;
+
+/* The inverse of a 4x4 matrix (Gauss-Jordan). Returns 0 when it has none. */
+static int invert4(const float *m, float *out) {
+    float a[4][8];
+    int i, j, k;
+    for (i = 0; i < 4; i++)
+        for (j = 0; j < 8; j++)
+            a[i][j] = j < 4 ? m[i * 4 + j] : (j - 4 == i ? 1.0f : 0.0f);
+    for (i = 0; i < 4; i++) {
+        int best = i;
+        for (j = i + 1; j < 4; j++)
+            if (fabsf(a[j][i]) > fabsf(a[best][i]))
+                best = j;
+        if (fabsf(a[best][i]) < 1e-12f)
+            return 0;
+        for (k = 0; k < 8; k++) {
+            float t = a[i][k];
+            a[i][k] = a[best][k];
+            a[best][k] = t;
+        }
+        for (j = 0; j < 4; j++)
+            if (j != i) {
+                float f = a[j][i] / a[i][i];
+                for (k = 0; k < 8; k++)
+                    a[j][k] -= f * a[i][k];
+            }
+    }
+    for (i = 0; i < 4; i++)
+        for (j = 0; j < 4; j++)
+            out[i * 4 + j] = a[i][j + 4] / a[i][i];
+    return 1;
+}
+
+/* The camera of the latest picture: its place, and the direction of the screen's center. The matrix takes the row
+   vector (x, y, z, 1) to clip space; the camera is the point that clip space has at (0, 0, 1, 0). */
+static int pr_coll_camera(float eye[3], float dir[3]) {
+    GfxSceneView v;
+    float inv[16], e[4], p[2][4], d[2], len;
+    int i, k;
+    if (!gfx_scene_view(&v) || !v.valid || !invert4(v.vp, inv))
+        return 0;
+    for (i = 0; i < 4; i++) {
+        e[i] = inv[2 * 4 + i];                     /* (0, 0, 1, 0) */
+        p[0][i] = inv[3 * 4 + i] - inv[2 * 4 + i]; /* (0, 0, -1, 1) */
+        p[1][i] = inv[3 * 4 + i] + inv[2 * 4 + i]; /* (0, 0, 1, 1) */
+    }
+    if (fabsf(e[3]) < 1e-9f || fabsf(p[0][3]) < 1e-9f || fabsf(p[1][3]) < 1e-9f)
+        return 0;
+    for (i = 0; i < 3; i++)
+        eye[i] = e[i] / e[3];
+    /* The screen's center is the line through the two planes' centers. It points away from the eye. */
+    for (k = 0; k < 2; k++) {
+        d[k] = 0.0f;
+        for (i = 0; i < 3; i++) {
+            p[k][i] /= p[k][3];
+            d[k] += (p[k][i] - eye[i]) * (p[k][i] - eye[i]);
+        }
+    }
+    k = d[1] > d[0];
+    for (i = 0; i < 3; i++)
+        dir[i] = p[k][i] - p[!k][i];
+    len = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+    if (!(len > 1e-6f))
+        return 0;
+    for (i = 0; i < 3; i++)
+        dir[i] /= len;
+    return 1;
+}
+
+int netplay_practice_overlay(void *lines, int max, int *depth) {
+    static const float radii[4] = {0.0f, 1000.0f, 500.0f, 250.0f};
+    G64CollSet set;
+    float eye[3], dir[3];
+    int have, n;
+    prCollShown = 0;
+    if (!active || !netplay_practice() || pr_state.collMode == G64_COLL_OFF) {
+        gfx_debug_tris(NULL, 0, 0);
+        prColl.faces = -1;
+        return 0;
+    }
+    memset(&set, 0, sizeof set);
+    set.colors = pr_state.collColors;
+    set.back = pr_state.collBack;
+    set.wire = pr_state.collWire;
+    set.info = pr_state.collInfo;
+    set.spheres = pr_state.collSpheres;
+    set.enemySpheres = pr_state.collEnemies;
+    set.edges = pr_state.collEdges;
+    set.hidden = pr_state.collHidden;
+    set.radius = radii[pr_state.collRadius & 3];
+    have = pr_coll_camera(eye, dir);
+    if (!G64PracticeCollision(&set, eye, have ? dir : NULL, 100000.0f, &prColl)) {
+        gfx_debug_tris(NULL, 0, 0);
+        prColl.faces = -1;
+        return 0;
+    }
+    prCollShown = 1;
+    *depth = pr_state.collMode == G64_COLL_ON_SURFACES;
+    gfx_debug_tris(prCollTris, prColl.triCount, *depth);
+    n = prColl.lineCount < max ? prColl.lineCount : max;
+    if (n > 0)
+        memcpy(lines, prCollLines, (size_t)n * sizeof prCollLines[0]);
+    if (getenv("G64_TEST_PRACTICE_LOG")) {
+        static int told = -1;
+        int now = (prColl.faces > 0) * 2 + (prColl.center.state == 1);
+        if (now != told) {
+            told = now;
+            plog_printf("practice: the collision view draws %d faces, %d triangles, %d lines; the center's face %s",
+                        prColl.faces, prColl.triCount, prColl.lineCount, prColl.center.state == 1 ? "is found" : "is none");
+        }
+    }
+    return n;
+}
+
+int prt_collision_faces(void) { return prColl.faces; }
+
+static float pr_atan_degrees(float y, float x) { return atan2f(y, x) * 57.29578f; }
+
+/* Face info's lines for one face, as the practice ROM's InfoLines. */
+static void pr_coll_info_lines(pr_draw *d, int x, int y, const char *title, const G64CollFaceInfo *f, int center) {
+    static const char *const kinds[G64_COLL_KINDS] = {"flat floor", "steep floor", "wall", "ceiling"};
+    char buf[64];
+    uint32_t color = f->state == 1 ? 0xFFFFFFFFu : 0xA0A8B8FFu;
+    float side, slope;
+    int n;
+    if (f->state == 0) {
+        snprintf(buf, sizeof buf, "%s: none", title);
+        pr_draw_text(d, x, y, color, buf);
+        return;
+    }
+    side = sqrtf(f->normal[0] * f->normal[0] + f->normal[2] * f->normal[2]);
+    slope = pr_atan_degrees(side, f->normal[1]);
+    n = snprintf(buf, sizeof buf, "%s: %s %.1f deg", title, kinds[f->kind % G64_COLL_KINDS], (double)slope);
+    if (f->back && n > 0 && n < (int)sizeof buf)
+        snprintf(buf + n, sizeof buf - (size_t)n, " (back)");
+    pr_draw_text(d, x, y, color, buf);
+    n = snprintf(buf, sizeof buf, "  terrain %d %s", f->terrain, G64PracticeTerrainName(f->terrain));
+    if (center && n > 0 && n < (int)sizeof buf)
+        snprintf(buf + n, sizeof buf - (size_t)n, ", %d away", (int)f->distance);
+    pr_draw_text(d, x, y + 9, color, buf);
+    if (!f->found)
+        snprintf(buf, sizeof buf, "  no actor found");
+    else
+        snprintf(buf, sizeof buf, "  %s %s, face %d", f->platform ? "platform" : "landscape", f->model, f->number);
+    pr_draw_text(d, x, y + 18, color, buf);
+}
+
+/* The face info panel under the game's counters, and the cross at the screen's center where the ray goes. */
+static void pr_coll_info_draw(pr_draw *d) {
+    pr_look look = pr_look_now();
+    if (!prCollShown || !pr_state.collInfo || pr_menu_open)
+        return;
+    pr_draw_rect(d, 91, 41, 307, 41 + 6 * 9 + 7, pr_menu_panel_color(&look, 0));
+    pr_coll_info_lines(d, 94, 44, "Glove", &prColl.glove, 0);
+    pr_coll_info_lines(d, 94, 44 + 3 * 9 + 1, "Center", &prColl.center, 1);
+    pr_draw_rect(d, 156, 120, 165, 121, 0xFFFFFFC0u);
+    pr_draw_rect(d, 160, 116, 161, 125, 0xFFFFFFC0u);
+}
 
 #define FORGE_OBJECTS 2048
 /* Frames between two moves of a drag. */

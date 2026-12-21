@@ -45,6 +45,10 @@ typedef struct {
     /* Milestone 13: this machine's picture. */
     uint8_t fogOff;  /* 1: the level without its fog */
     uint16_t hide;   /* Hide objects: one bit for each kind (weemitt's g64prview.h, G64_HIDE_) */
+    /* The collision view (weemitt's g64prcoll.h): mode off, see-through or on surfaces; the radius's index; the
+       colors, back faces and wireframe choices; the faces hidden (G64_COLL_ bits); and the switches. */
+    uint8_t collMode, collRadius, collColors, collBack, collWire, collInfo, collSpheres, collEnemies, collEdges;
+    uint8_t collHoles, collHidden;
 } pr_run;
 
 extern pr_run pr_state;
@@ -123,6 +127,8 @@ extern const pr_view pr_memory_view, pr_poke_view;
 void pr_watch_draw(pr_draw *d, int x, int y);
 /* The game's values for Inspect's pages: lines of text, one call per line, until it returns 0. */
 int prt_inspect_line(int page, int line, char *buf, int size);
+/* The collision view's count of faces drawn, or -1 when it draws none. */
+int prt_collision_faces(void);
 
 #ifdef __cplusplus
 }

@@ -99,6 +99,7 @@ uint32_t prt_memory_read(uint32_t address, int size, int *ok) {
     return v;
 }
 
+int prt_collision_faces(void) { return -1; }
 int prt_inspect_line(int page, int line, char *buf, int size) {
     (void)page;
     snprintf(buf, (size_t)size, "line %d", line);
@@ -455,6 +456,24 @@ static void view_tools(void) {
     press(PR_A);
     check(pr_state.hide == 0, "Show everything shows every kind");
     back_out();
+    {
+        static const char *const coll[] = {"Inspect", "Collision view", "Collision view"};
+        static const char *const floors[] = {"Faces shown", "Floors"};
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        pr_state.collMode = 0;
+        pr_state.collHidden = 0;
+        check(go(coll, 3), "Inspect has Collision view");
+        press(PR_RIGHT);
+        check(pr_state.collMode == 1, "the collision view turns on see-through");
+        check(go(floors, 2), "Collision view has Faces shown");
+        press(PR_A);
+        check(pr_state.collHidden == 1, "A hides the floors");
+        press(PR_A);
+        check(pr_state.collHidden == 0, "A shows them again");
+        pr_state.collMode = 0;
+        back_out();
+    }
 }
 
 int main(void) {
