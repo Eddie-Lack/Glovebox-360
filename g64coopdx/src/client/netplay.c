@@ -2710,6 +2710,13 @@ static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int
 static void pr_record_step(rb_input *in, int ownPress);
 static void pr_record_check(void);
 static void pr_level_frame(void);
+static void pr_timer_frame(int ran);
+static void pr_tools_frame(void);
+static void prf_tick(void);
+static void pr_memory_snapshot(void);
+static G64ToolsView prTools;
+static int prToolsHave;
+static int prLivesWant, prHealthWant;
 static void pr_test_log(void);
 static int practiceHeld, practiceMenuStop, practiceSlot, practiceHud;
 static netplay_practice_info practiceInfo;
@@ -2986,7 +2993,8 @@ static void practice_view(void) {
         G64PracticeInspect(&inspectNow);
         inspectHave = 1;
     }
-    if (pr_menu_open || pr_set.hud[PR_HUD_BALL].on || pr_set.hud[PR_HUD_ACTION].on) {
+    if (pr_menu_open || pr_set.hud[PR_HUD_BALL].on || pr_set.hud[PR_HUD_ACTION].on || prLivesWant >= 0 ||
+        prHealthWant >= 0) {
         G64PracticeInspect(&prInspect);
         prInspectHave = 1;
     } else {
@@ -2994,6 +3002,28 @@ static void practice_view(void) {
     }
     G64PracticeTrainers(&trainerNow);
     trainerHave = 1;
+    /* Milestone 12: the game's tools, the memory view's copy and the full-game timer. */
+    {
+        /* A test: G64_TEST_PRACTICE_LOG=1 writes each change of the game's tools. */
+        G64ToolsView was = prTools;
+        G64PracticeTools(&prTools);
+        if (getenv("G64_TEST_PRACTICE_LOG") &&
+            (!prToolsHave || was.moon != prTools.moon || was.noclip != prTools.noclip ||
+             was.camera != prTools.camera || was.chaos != prTools.chaos || was.pokesRunning != prTools.pokesRunning))
+            plog_printf("practice: the game's tools: moon jump %d, noclip %d, camera %d, chaos %d, pokes %d",
+                        prTools.moon, prTools.noclip, prTools.camera, prTools.chaos, prTools.pokesRunning);
+    }
+    prToolsHave = 1;
+    if (pr_menu_open || pr_set.hud[PR_HUD_WATCH].on)
+        pr_memory_snapshot();
+    {
+        static int lastRun = -1, lastInstance = -1;
+        pr_timer_frame(instance == lastInstance && lastRun >= 0 && framesRun > lastRun && framesRun - lastRun < 200
+                           ? framesRun - lastRun
+                           : (instance != lastInstance && framesRun > 0 && framesRun < 200 ? framesRun : 0));
+        lastRun = framesRun;
+        lastInstance = instance;
+    }
     /* A new instance starts its counts again. */
     if (trainerNow.mashRuns < trainerRuns)
         trainerRuns = 0;
@@ -3051,8 +3081,15 @@ void netplay_practice_rng(int action) {
 }
 int netplay_practice_rng_mode(void) { return netplay_practice() ? practiceInfo.rngMode : 0; }
 int netplay_practice_trainers_on(void) { return trainersOn; }
+/* The trainers' rows that show: bit 0 L mash timing, bit 1 MBZ-L timing. A test's G64_TEST_TRAINERS shows both. */
+int netplay_practice_trainer_rows(void) { return getenv("G64_TEST_TRAINERS") ? 3 : pr_state.trainers; }
 void netplay_practice_set_trainers(int on) {
     trainersOn = on != 0;
+    /* The Esc menu's Trainers turns every row on or off; the practice menu's rows keep their own. */
+    if (!trainersOn)
+        pr_state.trainers = 0;
+    else if (pr_state.trainers == 0)
+        pr_state.trainers = 3;
     practice_log(trainersOn ? "trainers on" : "trainers off");
 }
 int netplay_practice_trainers(G64TrainerView *out) {
@@ -4464,6 +4501,7 @@ void prt_give_pickup(int choice) {
         practice_mark("cheat");
     }
 }
+/* Lives and health change the game at once, as on the console: pr_tools_frame asks for them. */
 void prt_set_lives(int lives) { prLivesWant = lives; }
 void prt_set_health(int health) { prHealthWant = health; }
 void prt_rng(int action) { netplay_practice_rng(action); }
@@ -4579,18 +4617,9 @@ int prt_inspect_line(int page, int line, char *buf, int size) {
     return 1;
 }
 
-/* Sends what the menu changed once it closes: the cheats, lives and health. */
+/* Sends what the menu changed once it closes: the cheats, as on the console. Lives and health went at once. */
 static void pr_menu_closed(void) {
     prt_cheats_apply();
-    if (prLivesWant >= 0 && prt_in_level()) {
-        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_LIVES, prLivesWant);
-        practice_mark("cheat");
-    }
-    if (prHealthWant >= 1 && prt_in_level()) {
-        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_HEALTH, prHealthWant);
-        practice_mark("cheat");
-    }
-    prLivesWant = prHealthWant = -1;
     pr_input_hide_held(&pr_in);
 }
 
@@ -4629,7 +4658,8 @@ static void pr_history_step(uint16_t held) {
 static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int *ownPress) {
     unsigned acts = 0;
     int kind, a;
-    kind = pr_input_frame(&pr_in, &pr_set, pr_menu_open, 1, buttons, stickX, stickY, prPad2, &acts);
+    /* Noclip takes the D-pad and R: the bindings are off while it is on, as on the console. */
+    kind = pr_input_frame(&pr_in, &pr_set, pr_menu_open, !pr_state.noclip, buttons, stickX, stickY, prPad2, &acts);
     pr_history_step(pr_in.held);
     *ownPress = kind == PR_FRAME_PLAY && (*buttons & pr_in.pressed) != 0;
     if (kind == PR_FRAME_TOGGLE) {
@@ -4668,8 +4698,14 @@ static void pr_level_frame(void) {
         pr_ball_send();
     }
     prInstanceFrames++;
+    prf_tick();
     if (!G64PlayerInLevel(me))
         return;
+    pr_tools_frame();
+    /* The cheats chosen in the menu go once the game runs again, as on the console: at once while the menu doesn't
+       hold the game, else when it closes. */
+    if (pr_state.cheatToggles && !(pr_menu_open && pr_set.menuPauses))
+        prt_cheats_apply();
     if (prLoadLevel >= 0 && prInstanceFrames > 2) {
         if (g64_iclient_level(iclient) == prLoadLevel)
             netplay_practice_load();
@@ -4687,6 +4723,507 @@ static void pr_level_frame(void) {
             g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_PICKUP, pr_state.warpPower - 1);
         practice_mark("cheat");
     }
+}
+
+/* Milestone 12: the practice ROM's game tools, its memory view and pokes, the free camera, the full-game timer and
+   the controller display.
+
+   The game's tools (moon jump, noclip, the camera's speed, chaos) are modes in the game's data (weemitt's
+   g64prtools.c). The menu holds what the player chose. Once a frame the client compares that with what the game has
+   (G64PracticeTools, read in practice_view) and asks for the difference. A new instance, a reset or a load of a state
+   made without them brings them back the same way. */
+extern unsigned char port_ram[];
+static G64ToolsView prTools;
+static int prToolsHave;
+
+/* The memory view's copy of the game's memory, taken in practice_view: the rows around the view's address and the
+   watched words. */
+#define PR_MEM_SNAP 224
+static uint32_t prMemBase;
+static uint8_t prMem[PR_MEM_SNAP];
+static int prMemHave;
+static uint32_t prWatchValue[PR_WATCHES];
+
+static void pr_memory_snapshot(void) {
+    uint32_t base = ((pr_memory_address & ~0xFu) - 0x80000000u) - 6 * 16 - 16;
+    int i;
+    if (base > G64_POKE_RAM - PR_MEM_SNAP)
+        base = base > 0x80000000u ? 0 : G64_POKE_RAM - PR_MEM_SNAP;
+    prMemBase = base;
+    memcpy(prMem, port_ram + base, PR_MEM_SNAP);
+    for (i = 0; i < PR_WATCHES; i++) {
+        uint32_t a = pr_watch[i] - 0x80000000u;
+        int n = pr_watch_size[i] ? pr_watch_size[i] : 4;
+        prWatchValue[i] = 0;
+        if (pr_watch[i] != 0 && a <= G64_POKE_RAM - (uint32_t)n)
+            memcpy(&prWatchValue[i], port_ram + a, (size_t)n);
+    }
+    prMemHave = 1;
+}
+
+uint32_t prt_memory_read(uint32_t address, int size, int *ok) {
+    uint32_t v = 0;
+    int i;
+    *ok = 0;
+    if (!prMemHave || (size != 1 && size != 2 && size != 4))
+        return 0;
+    if (address >= prMemBase && address - prMemBase <= PR_MEM_SNAP - (uint32_t)size) {
+        memcpy(&v, prMem + (address - prMemBase), (size_t)size);
+        *ok = 1;
+        return v;
+    }
+    for (i = 0; i < PR_WATCHES; i++)
+        if (pr_watch[i] != 0 && pr_watch[i] - 0x80000000u == address) {
+            *ok = 1;
+            v = prWatchValue[i];
+            return size == 4 ? v : v & ((1u << (size * 8)) - 1);
+        }
+    return 0;
+}
+
+/* The value the game should have for each tool, as the menu's rows say. */
+static int pr_tool_want(int tool) {
+    switch (tool) {
+    case G64_TOOL_MOON:
+        return pr_state.moonJump;
+    case G64_TOOL_NOCLIP:
+        return pr_state.noclip ? pr_state.noclipSpeed + 1 : 0;
+    case G64_TOOL_CAMERA:
+        return pr_state.cameraSpeed;
+    case G64_TOOL_CHAOS:
+        /* Off while recording, as on the console. */
+        return prRecording ? 0 : pr_state.chaos;
+    default:
+        return 0;
+    }
+}
+
+static int pr_tool_have(int tool) {
+    switch (tool) {
+    case G64_TOOL_MOON:
+        return prTools.moon;
+    case G64_TOOL_NOCLIP:
+        return prTools.noclip;
+    case G64_TOOL_CAMERA:
+        return prTools.camera;
+    case G64_TOOL_CHAOS:
+        return prTools.chaos;
+    default:
+        return 0;
+    }
+}
+
+/* The game's poke of a row as the row wants it: the game's mode (G64_POKE_ in cheats.h, 0 for none) and its fields. */
+static int pr_poke_game_mode(const pr_poke *p) {
+    static const int modes[PR_POKE_MODES] = {0, 0, G64_POKE_FREEZE, G64_POKE_RANDOM, G64_POKE_FLIP};
+    return p->address != 0 ? modes[p->mode % PR_POKE_MODES] : 0;
+}
+
+static int pr_poke_matches(int row) {
+    const pr_poke *p = &pr_pokes[row];
+    const G64PokeView *g = &prTools.poke[row];
+    int mode = pr_poke_game_mode(p);
+    if (mode == 0)
+        return g->mode == 0;
+    if (g->mode != mode || g->address != p->address - 0x80000000u || g->size != p->size)
+        return 0;
+    if (mode == G64_POKE_FREEZE)
+        return g->value == p->value;
+    return g->bits == (p->bits ? p->bits : p->size * 8) && g->period == p->period;
+}
+
+static int pr_poke_ask(int a, int b, uint32_t address, uint32_t value);
+
+/* Once a frame in a level: what differs from the game is asked for, one ask at a time. The modes, the pokes, lives
+   and health are compared with the game, so a reset, a new instance or a load gets them again. The next ask waits
+   until the host has the last one and 10 game frames ran: while frame advance or the menu holds the game, nothing
+   piles up. */
+static uint32_t prAskFrame;
+static int prAsked;
+static void pr_tools_frame(void) {
+    uint32_t frame = g64_iclient_frame(iclient);
+    int tool, row;
+    if (!prToolsHave || g64_iclient_cheat_busy(iclient))
+        return;
+    /* Lives and health are one change each: once the game has them and the menu is closed, the game's own count
+       goes on. */
+    if (!pr_menu_open && prInspectHave) {
+        if (prLivesWant >= 0 && prInspect.glove.lives == prLivesWant)
+            prLivesWant = -1;
+        if (prHealthWant >= 0 && prInspect.glove.health == prHealthWant)
+            prHealthWant = -1;
+    }
+    if (prAsked && frame - prAskFrame < 10)
+        return;
+    prAsked = 0;
+    for (tool = G64_TOOL_MOON; tool <= G64_TOOL_CHAOS; tool++) {
+        int want = pr_tool_want(tool);
+        if (want != pr_tool_have(tool)) {
+            g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_MOON + tool, want);
+            if (want)
+                practice_mark("tool");
+            prAsked = 1;
+        }
+    }
+    for (row = 0; row < PR_POKES; row++)
+        if (!pr_poke_matches(row)) {
+            const pr_poke *p = &pr_pokes[row];
+            int mode = pr_poke_game_mode(p), bits = p->bits ? p->bits : p->size * 8;
+            int a = mode == 0 ? G64_POKE_A(row, G64_POKE_CLEAR, 1) : G64_POKE_A(row, mode, p->size);
+            int b = mode == 0 || mode == G64_POKE_FREEZE ? 0 : G64_POKE_B(bits, p->period);
+            uint32_t address = mode == 0 ? 0 : p->address - 0x80000000u, value = mode == 0 ? 0 : p->value;
+            /* A row the host would refuse is never asked for: it would be asked again every 10 frames. */
+            if (!g64_poke_ok(a, b, address, value))
+                continue;
+            pr_poke_ask(a, b, address, value);
+            prAsked = 1;
+        }
+    if (prInspectHave && prLivesWant >= 0 && prInspect.glove.lives != prLivesWant) {
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_LIVES, prLivesWant);
+        practice_mark("cheat");
+        prAsked = 1;
+    }
+    if (prInspectHave && prHealthWant >= 1 && prInspect.glove.health != prHealthWant) {
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_HEALTH, prHealthWant);
+        practice_mark("cheat");
+        prAsked = 1;
+    }
+    if (prAsked)
+        prAskFrame = frame;
+}
+
+void prt_tool(int what, int value) {
+    if (netplay_practice() && prt_in_level() && g64_practice_value_ok(what, value)) {
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, what, value);
+        practice_mark("tool");
+    }
+}
+
+void prt_set_action(int ball) {
+    if (!prt_in_level()) {
+        pr_message("Not in a level");
+        return;
+    }
+    if (ball)
+        prt_tool(G64_PRACTICE_BALL_STATE, pr_state.setBall);
+    else
+        prt_tool(G64_PRACTICE_ACTION, pr_state.setGlove);
+}
+
+/* The pokes. A row's poke is a request to the session, with the row's slot (cheats.h, G64_CHEAT_POKE). */
+static int pr_poke_ask(int a, int b, uint32_t address, uint32_t value) {
+    if (!netplay_practice() || !g64_poke_ok(a, b, address, value))
+        return -1;
+    if (!prt_in_level() || g64_iclient_cheat_room(iclient) < 2) {
+        pr_message(prt_in_level() ? "Too many requests" : "Not in a level");
+        return -1;
+    }
+    g64_iclient_poke(iclient, me, a, b, address, value);
+    practice_mark("poke");
+    return 0;
+}
+
+/* A row's change: pr_tools_frame asks the game for it. */
+void prt_poke_send(int row) { (void)row; }
+
+void prt_poke_write(int row) {
+    const pr_poke *p = &pr_pokes[row];
+    if (row >= 0 && row < PR_POKES && p->address != 0)
+        pr_poke_ask(G64_POKE_A(0, G64_POKE_WRITE, p->size), 0, p->address - 0x80000000u, p->value);
+}
+
+void prt_poke_once(uint32_t address, uint32_t value, int size) {
+    pr_poke_ask(G64_POKE_A(0, G64_POKE_WRITE, size), 0, address - 0x80000000u, value);
+}
+
+void prt_poke_clear(int row) {
+    if (row < 0)
+        memset(pr_pokes, 0, sizeof pr_pokes);
+    else if (row < PR_POKES)
+        memset(&pr_pokes[row], 0, sizeof pr_pokes[row]);
+}
+
+unsigned prt_poke_count(int row) {
+    return prToolsHave && row >= 0 && row < PR_POKES && pr_poke_game_mode(&pr_pokes[row]) ? prTools.poke[row].count : 0;
+}
+
+int prt_pokes_running(void) { return prToolsHave && prTools.pokesRunning > 0; }
+
+void prt_pokes_text(char *buf, int size) {
+    int used = 0, i;
+    for (i = 0; i < PR_POKES; i++)
+        used += pr_pokes[i].address != 0;
+    snprintf(buf, (size_t)size, "%d set, %d running", used, prToolsHave ? prTools.pokesRunning : 0);
+}
+
+void prt_pokes_apply(void) {
+    int i;
+    for (i = 0; i < PR_POKES; i++)
+        if (pr_pokes[i].address != 0 && pr_pokes[i].mode == PR_POKE_ONCE)
+            prt_poke_write(i);
+}
+
+/* The flip's range sizes, as Memory corruption's Range size names them. */
+static const uint32_t prFlipRanges[4] = {16, 256, 4096, 65536};
+
+void prt_flip(void) {
+    int region = pr_state.flipRegion;
+    if (region == 3) {
+        uint32_t n = prFlipRanges[pr_state.flipRange & 3];
+        uint32_t at = ((pr_memory_address - 0x80000000u) & ~(n - 1));
+        pr_poke_ask(G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_RANGE, at, n);
+    } else {
+        /* The menu's regions are the glove, the ball and the level's actors, in G64_FLIP_GLOVE's order. */
+        pr_poke_ask(G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_GLOVE + region, 0, 0);
+    }
+}
+
+void prt_flip_text(char *buf, int size) {
+    if (!prToolsHave || prTools.flips == 0)
+        snprintf(buf, (size_t)size, "none yet");
+    else
+        snprintf(buf, (size_t)size, "%08X bit %d (%u)", 0x80000000u + prTools.lastFlip, prTools.lastFlipBit,
+                 prTools.flips);
+}
+
+/* The free camera: this machine's view, flown with controller 2, as the practice ROM's freecam.c flies it. The game
+   never sees it. */
+#define PRF_DEAD 8
+#define PRF_STICK 80.0f
+#define PRF_LIMIT 100000.0f
+#define PRF_FAST 4.0f
+#define PRF_TURN 0.08f
+#define PRF_MIN_FLAT 0.05f
+static struct {
+    int active, instance;
+    float pos[3], dir[3];
+} prFree;
+static int8_t prPad2X, prPad2Y;
+
+void netplay_practice_pad2_stick(int x, int y) {
+    prPad2X = (int8_t)(x < -128 ? -128 : x > 127 ? 127 : x);
+    prPad2Y = (int8_t)(y < -128 ? -128 : y > 127 ? 127 : y);
+}
+
+static float prf_axis(int v) {
+    float f;
+    if (v > -PRF_DEAD && v < PRF_DEAD)
+        return 0.0f;
+    f = (float)v / PRF_STICK;
+    return f > 1.0f ? 1.0f : f < -1.0f ? -1.0f : f;
+}
+
+static float prf_limit(float v) { return v > PRF_LIMIT ? PRF_LIMIT : v < -PRF_LIMIT ? -PRF_LIMIT : v; }
+
+static void prf_keep_flat(float *d) {
+    float flat = sqrtf(d[0] * d[0] + d[2] * d[2]);
+    if (flat >= PRF_MIN_FLAT)
+        return;
+    if (flat >= 1e-3f) {
+        d[0] *= PRF_MIN_FLAT / flat;
+        d[2] *= PRF_MIN_FLAT / flat;
+    } else {
+        d[0] = 0.0f;
+        d[2] = PRF_MIN_FLAT;
+    }
+    d[1] = (d[1] < 0.0f ? -1.0f : 1.0f) * sqrtf(1.0f - PRF_MIN_FLAT * PRF_MIN_FLAT);
+}
+
+static void prf_normalize(float *d) {
+    float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (len > 0.5f && len < 2.0f) {
+        d[0] /= len;
+        d[1] /= len;
+        d[2] /= len;
+        prf_keep_flat(d);
+    } else {
+        d[0] = d[1] = 0.0f;
+        d[2] = 1.0f;
+    }
+}
+
+/* One read of controller 2: it moves and turns the camera. prf_tick runs it 20 times a second, as the game reads
+   its controllers. */
+static void prf_step(void) {
+    uint16_t held = prPad2;
+    float speed, turn = PRF_TURN, forward, right, up = 0.0f, yaw = 0.0f, pitch = 0.0f, h;
+    if (!prFree.active)
+        return;
+    speed = (float)(1 << pr_state.freeCam);
+    forward = prf_axis(prPad2Y);
+    right = prf_axis(prPad2X);
+    if (held & PR_R)
+        speed *= PRF_FAST;
+    if (held & PR_Z) {
+        speed /= PRF_FAST;
+        turn /= PRF_FAST;
+    }
+    if (held & PR_UP)
+        up += 1.0f;
+    if (held & PR_DOWN)
+        up -= 1.0f;
+    if (held & (PR_CRIGHT | PR_RIGHT))
+        yaw += turn;
+    if (held & (PR_CLEFT | PR_LEFT))
+        yaw -= turn;
+    if (held & PR_CUP)
+        pitch += turn;
+    if (held & PR_CDOWN)
+        pitch -= turn;
+    if (yaw != 0.0f) {
+        float s = sinf(yaw), c = cosf(yaw), dx = prFree.dir[0] * c - prFree.dir[2] * s;
+        float dz = prFree.dir[2] * c + prFree.dir[0] * s;
+        prFree.dir[0] = dx;
+        prFree.dir[2] = dz;
+    }
+    if (pitch != 0.0f) {
+        float hh = sqrtf(prFree.dir[0] * prFree.dir[0] + prFree.dir[2] * prFree.dir[2]);
+        float s = sinf(pitch), c = cosf(pitch), nh = hh * c - prFree.dir[1] * s, ny = prFree.dir[1] * c + hh * s;
+        if (nh >= PRF_MIN_FLAT && hh > 0.0f) {
+            float len = sqrtf(nh * nh + ny * ny), k = nh / hh / len;
+            prFree.dir[0] *= k;
+            prFree.dir[2] *= k;
+            prFree.dir[1] = ny / len;
+        }
+    }
+    prf_normalize(prFree.dir);
+    h = sqrtf(prFree.dir[0] * prFree.dir[0] + prFree.dir[2] * prFree.dir[2]);
+    if (h > 1e-3f) {
+        /* The view's right is (-dz, dx) over the flat length, as the game's own convention has it. */
+        float rx = -prFree.dir[2] / h, rz = prFree.dir[0] / h;
+        prFree.pos[0] = prf_limit(prFree.pos[0] + speed * (forward * prFree.dir[0] + right * rx));
+        prFree.pos[1] = prf_limit(prFree.pos[1] + speed * (forward * prFree.dir[1] + up));
+        prFree.pos[2] = prf_limit(prFree.pos[2] + speed * (forward * prFree.dir[2] + right * rz));
+    }
+}
+
+static void prf_tick(void) {
+    static uint32_t last;
+    uint32_t now = now_ms(), n;
+    if (!prFree.active) {
+        last = now;
+        return;
+    }
+    n = (now - last) / 50;
+    if (n > 5)
+        n = 5;
+    last += n * 50;
+    if (now - last > 250)
+        last = now;
+    while (n-- > 0)
+        prf_step();
+}
+
+void prt_free_cam(void) {
+    if (!pr_state.freeCam)
+        prFree.active = 0;
+}
+
+/* The view's free camera: placed at the game's camera when it starts or the instance changes. Returns 1 with the
+   eye and a point to look at while it holds the view. */
+static int pr_free_view(const float game[3], const float target[3], float eye[3], float look[3]) {
+    int instance = g64_iclient_instance(iclient), i;
+    if (!netplay_practice() || !pr_state.freeCam || !prt_in_level()) {
+        prFree.active = 0;
+        return 0;
+    }
+    if (!prFree.active || prFree.instance != instance) {
+        float d[3], len;
+        for (i = 0; i < 3; i++) {
+            prFree.pos[i] = game[i];
+            d[i] = target[i] - game[i];
+        }
+        len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (!(len > 1.0f)) {
+            d[0] = d[1] = 0.0f;
+            d[2] = len = 1.0f;
+        }
+        for (i = 0; i < 3; i++)
+            prFree.dir[i] = d[i] / len;
+        prf_keep_flat(prFree.dir);
+        prFree.active = 1;
+        prFree.instance = instance;
+        if (getenv("G64_TEST_PRACTICE_LOG"))
+            plog_printf("practice: the free camera starts at %.0f %.0f %.0f", prFree.pos[0], prFree.pos[1],
+                        prFree.pos[2]);
+    }
+    for (i = 0; i < 3; i++) {
+        eye[i] = prFree.pos[i];
+        look[i] = prFree.pos[i] + prFree.dir[i] * 100.0f;
+    }
+    return 1;
+}
+
+/* The full-game timer: from Start now, the game's retraces of each frame that runs, with a split at each new level
+   or each crystal. */
+#define PR_SPLITS 64
+static struct {
+    int running, done, count, lastLevel, lastCrystals;
+    uint32_t elapsed, splits[PR_SPLITS];
+    int8_t level[PR_SPLITS];
+} prTimer;
+
+static uint32_t pr_hundredths(uint32_t retraces) { return (uint32_t)((uint64_t)retraces * 1001 / 600); }
+
+static void pr_timer_split(int level) {
+    if (prTimer.count < PR_SPLITS) {
+        prTimer.splits[prTimer.count] = prTimer.elapsed;
+        prTimer.level[prTimer.count] = (int8_t)level;
+        prTimer.count++;
+    }
+}
+
+/* In practice_view: ran is the game frames that ran since the last view. */
+static void pr_timer_frame(int ran) {
+    int level = g64_iclient_moving(iclient) ? -1 : g64_iclient_level(iclient), crystals = G64PracticeCrystals();
+    if (!prTimer.running || ran <= 0)
+        return;
+    prTimer.elapsed += (uint32_t)(ran * port_game_retraces());
+    if (pr_set.splitByCrystal) {
+        if (crystals > prTimer.lastCrystals && prTimer.lastCrystals >= 0)
+            pr_timer_split(level);
+    } else if (level != prTimer.lastLevel && prTimer.lastLevel >= 0 && prTimer.lastLevel < PR_WARP_LEVELS) {
+        pr_timer_split(prTimer.lastLevel);
+    }
+    if (level >= 0)
+        prTimer.lastLevel = level;
+    prTimer.lastCrystals = crystals;
+}
+
+void prt_game_timer(int action) {
+    memset(&prTimer, 0, sizeof prTimer);
+    prTimer.lastLevel = -1;
+    prTimer.lastCrystals = -1;
+    if (action == 0) {
+        prTimer.running = 1;
+        prTimer.lastLevel = g64_iclient_level(iclient);
+        prTimer.lastCrystals = G64PracticeCrystals();
+    }
+}
+
+static void pr_time_text(char *buf, int size, const char *label, uint32_t retraces) {
+    uint32_t h = pr_hundredths(retraces);
+    if (h >= 360000)
+        snprintf(buf, (size_t)size, "%s%u:%02u:%02u.%02u", label, h / 360000, h / 6000 % 60, h / 100 % 60, h % 100);
+    else
+        snprintf(buf, (size_t)size, "%s%u:%02u.%02u", label, h / 6000, h / 100 % 60, h % 100);
+}
+
+void prt_game_timer_text(char *buf, int size) {
+    char t[24];
+    pr_time_text(t, sizeof t, "", prTimer.elapsed);
+    snprintf(buf, (size_t)size, "%s %s", prTimer.done ? "done" : prTimer.running ? "running" : "stopped", t);
+}
+
+int prt_split_line(int line, char *buf, int size) {
+    int level;
+    char t[24];
+    if (line < 0 || line >= prTimer.count)
+        return 0;
+    level = prTimer.level[line];
+    pr_time_text(t, sizeof t, "", prTimer.splits[line] - (line > 0 ? prTimer.splits[line - 1] : 0));
+    snprintf(buf, (size_t)size, "%s  %s", level >= 0 && level < PR_WARP_LEVELS ? g64_level_name(level) : "?", t);
+    return 1;
 }
 
 /* The menu's look from the settings. */
@@ -4794,6 +5331,57 @@ static void prh_actor(pr_draw *d, int x, int y, const char *name, const float po
     prh_put(d, x, y, PRH_WHITE, buf);
 }
 
+static void prh_game_timer(pr_draw *d, int x, int y) {
+    char buf[40], split[40];
+    int n = prTimer.count;
+    pr_time_text(buf, sizeof buf, prTimer.done ? "done " : "game ", prTimer.elapsed);
+    y = prh_fit(y, n > 0 ? 18 : 8, PRH_SAFE, 240 - PRH_SAFE);
+    prh_put(d, x, y, prTimer.running || prTimer.done ? PRH_WHITE : 0x707888FFu, buf);
+    if (n > 0) {
+        char label[16];
+        snprintf(label, sizeof label, "%d  ", n);
+        pr_time_text(split, sizeof split, label, prTimer.splits[n - 1] - (n > 1 ? prTimer.splits[n - 2] : 0));
+        prh_put(d, x, y + 10, 0xC0D0FFFFu, split);
+    }
+}
+
+/* The controller display: the N64 controller's buttons and stick, lit while held, at the size chosen. */
+static void prh_pad(pr_draw *d, int x, int y, unsigned held, int sx, int sy) {
+    static const int scales[6] = {50, 75, 100, 125, 150, 200};
+    static const struct {
+        uint16_t bit;
+        int x, y, w, h;
+        uint32_t color;
+    } parts[] = {
+        {PR_L, 0, 0, 14, 4, 0xC0C0C0FFu},       {PR_R, 50, 0, 14, 4, 0xC0C0C0FFu},
+        {PR_Z, 29, 24, 6, 8, 0xC0C0C0FFu},      {PR_START, 29, 10, 6, 5, 0xE04040FFu},
+        {PR_UP, 7, 8, 4, 4, 0xC0C0C0FFu},       {PR_DOWN, 7, 16, 4, 4, 0xC0C0C0FFu},
+        {PR_LEFT, 3, 12, 4, 4, 0xC0C0C0FFu},    {PR_RIGHT, 11, 12, 4, 4, 0xC0C0C0FFu},
+        {PR_A, 45, 17, 6, 6, 0x4070FFFFu},      {PR_B, 39, 12, 6, 6, 0x40C040FFu},
+        {PR_CUP, 53, 6, 4, 4, 0xF0D020FFu},     {PR_CDOWN, 53, 14, 4, 4, 0xF0D020FFu},
+        {PR_CLEFT, 49, 10, 4, 4, 0xF0D020FFu},  {PR_CRIGHT, 57, 10, 4, 4, 0xF0D020FFu},
+    };
+    int k = scales[pr_state.padSize < 6 ? pr_state.padSize : 2], i, cx, cy;
+    int w = 64 * k / 100, h = 36 * k / 100;
+    x = prh_fit(x, w, PRH_SAFE, PRH_RIGHT);
+    y = prh_fit(y, h, PRH_SAFE, 240 - PRH_SAFE);
+    pr_draw_rect(d, x, y + 4 * k / 100, x + w, y + h, 0x20242C90u);
+    for (i = 0; i < (int)(sizeof parts / sizeof parts[0]); i++) {
+        int on = (held & parts[i].bit) != 0;
+        int x0 = x + parts[i].x * k / 100, y0 = y + parts[i].y * k / 100;
+        int x1 = x0 + (parts[i].w * k / 100 > 1 ? parts[i].w * k / 100 : 1);
+        int y1 = y0 + (parts[i].h * k / 100 > 1 ? parts[i].h * k / 100 : 1);
+        pr_draw_rect(d, x0, y0, x1, y1, on ? parts[i].color : PRH_UNLIT);
+    }
+    /* The stick: its gate and its place. */
+    cx = x + 32 * k / 100;
+    cy = y + 30 * k / 100;
+    pr_draw_rect(d, cx - 5 * k / 100, cy - 5 * k / 100, cx + 5 * k / 100 + 1, cy + 5 * k / 100 + 1, PRH_UNLIT);
+    cx += sx * 5 * k / 100 / 80;
+    cy -= sy * 5 * k / 100 / 80;
+    pr_draw_rect(d, cx - 1, cy - 1, cx + 2, cy + 2, (sx | sy) ? PRH_WHITE : 0xA0A8B8FFu);
+}
+
 static void pr_hud(pr_draw *d) {
     netplay_practice_info *v = &practiceInfo;
     int i, inLevel = prt_in_level() && v->have;
@@ -4849,6 +5437,18 @@ static void pr_hud(pr_draw *d) {
         case PR_HUD_LAST:
             if (v->lastLevel >= 0)
                 prh_time(d, x, y, "last ", v->last);
+            break;
+        case PR_HUD_GAME:
+            prh_game_timer(d, x, y);
+            break;
+        case PR_HUD_WATCH:
+            pr_watch_draw(d, prh_fit(x, 104, PRH_SAFE, PRH_RIGHT), prh_fit(y, 8, PRH_SAFE, 240 - PRH_SAFE));
+            break;
+        case PR_HUD_PAD:
+            if (pr_state.padDisplay == 1)
+                prh_pad(d, x, y, pr_in.held, pr_in.stickX, pr_in.stickY);
+            else if (pr_state.padDisplay == 2)
+                prh_pad(d, x, y, prPad2, prPad2X, prPad2Y);
             break;
         default:
             break;
@@ -7350,8 +7950,11 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
            the stick works from the view's heading instead (firstperson.h). */
         if (firstPerson.active)
             g64_fp_input(&firstPerson, &in.buttons, &in.x, &in.y);
-        else
+        else if (!prFree.active)
             g64_freecam_input(&freecam, &in.buttons, &in.x, &in.y);
+        /* Practice's moon jump: controller 2's L, as a mark the game takes out (weemitt's g64practice.h). */
+        if (netplay_practice() && pr_state.moonJump && (prPad2 & PR_L) && !pr_menu_open)
+            in.buttons |= G64_PRACTICE_PAD2_L;
     }
     if (forgeWant && actionFrames == 0) {
         in.buttons = 0;
@@ -7692,6 +8295,15 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
                 firstPerson.headPitch = G64_FP_VR_PITCH_MAX;
             if (firstPerson.headPitch < -G64_FP_VR_PITCH_MAX)
                 firstPerson.headPitch = -G64_FP_VR_PITCH_MAX;
+        }
+        {
+            /* Practice's free camera (milestone 12), flown with controller 2. */
+            float eye[3], look[3];
+            if (!forgeWant && !vrOn && pr_free_view(game, target, eye, look)) {
+                /* The glove stays drawn: the free camera looks at it from outside. */
+                G64SetViewCameraAt(eye, look);
+                goto viewDone;
+            }
         }
         if (fpMode) {
             /* A game mode's first-person view stands in for the free camera (firstperson.h). */

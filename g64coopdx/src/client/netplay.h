@@ -454,6 +454,7 @@ void netplay_practice_set_ghost(int on);
 struct G64Inspect;
 /* Practice's trainers (weemitt/src/game/g64practice.h): on or off for this machine, and what the view's game has.
    netplay_practice_trainers returns 0 while they are off. */
+int netplay_practice_trainer_rows(void);
 int netplay_practice_trainers_on(void);
 void netplay_practice_set_trainers(int on);
 struct G64TrainerView;
@@ -468,6 +469,8 @@ int netplay_pause_practice_item(void);
 int netplay_practice_draw(pr_draw *d);
 int netplay_practice_menu_open(void);
 void netplay_practice_pad2(unsigned short buttons);
+/* Controller 2's stick, in the N64's range: practice's free camera (milestone 12). */
+void netplay_practice_pad2_stick(int x, int y);
 int netplay_practice_take_save_file(void);
 /* 0 when nobody may use cheats in this game. Every game offers them: Single Player's modes too. */
 int netplay_cheats_offered(void);

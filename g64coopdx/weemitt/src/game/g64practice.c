@@ -10,6 +10,7 @@ PORT_C_BEGIN
 #include "game.h"
 #include "maths.h"
 #include "jalloc.h"
+#include "save.h"
 #include "libc.h"
 #include "g64players.h"
 #include "g64practice.h"
@@ -76,6 +77,7 @@ void G64PracticeFrame(void) {
     if (rngMode == G64_RNG_LOCK) {
         rseed = rngSeed;
     }
+    G64PracticeToolsFrame();
 }
 
 void G64PracticeSeed(void) {
@@ -102,6 +104,7 @@ unsigned G64PracticeHash(void) {
     if (ballSet) {
         h ^= 0x85EBCA6Bu + (u32)(easyBallControls != 0);
     }
+    h ^= G64PracticeToolsHash() * 0xC2B2AE35u;
     return h;
 }
 
@@ -306,3 +309,10 @@ void G64PracticeTrainers(G64TrainerView *out) {
 }
 
 PORT_C_END
+
+extern s16 currentSaveSlot;
+
+/* The crystals that the save in play has: the full-game timer's splits by crystal (src/client/netplay.c). */
+int G64PracticeCrystals(void) {
+    return saveSlot[currentSaveSlot].hubLevel;
+}

@@ -396,8 +396,8 @@ def stopped(args, work, display):
 
 Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while its pause menu is open: Start at
     frame 400 opens the menu, the game frame stays the same while the menu waits 60 window frames, and the hash at
-    frame 600 is the hash of the same session without the menu. A pick from the stopped menu closes it. A click
-    in Practice's list picks the row under the pointer."""
+    frame 600 is the hash of the same session without the menu. A pick from the stopped menu closes it. The
+    row Practice opens the practice menu, and its Warp page resets the level."""
     ok = True
     hashes = {}
     texts = {}
@@ -461,14 +461,14 @@ Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while i
     finally:
         program.stop()
 
-    # The pause menu's Practice row: Return opens the menu, Down three times and A pick Practice, which closes the
-    # pause menu and opens the practice ROM's menu (milestone 11).
+    # Practice in the pause menu opens the practice menu: Return opens the pause menu, Down three times and A open the
+    # practice menu at Warp. A, down twice and A then choose Warp's Reset level.
     folder = os.path.join(work, "single-click", "g64coopdx", "Glover")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "settings.ini"), "w") as f:
         f.write("[solo]\nsolo_chosis=1\n")
-    program = Program(args, work, "single-click", display, {"G64_TEST_MENU_LOG": "1", "G64_TEST_PRACTICE_LOG": "1",
-                                                             "SDL_VIDEO_WINDOW_POS": "0,0",
+    program = Program(args, work, "single-click", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
+                                                             "G64_TEST_PRACTICE_LOG": "1",
                                                              "G64_LAUNCHER_ROUNDS": "levels"}, [])
     try:
         ok &= check(program.wait_for(r"level 10, frame", 120) is not None, "the session starts again")
@@ -484,10 +484,16 @@ Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while i
                 time.sleep(0.15)
                 subprocess.run(["xdotool", "keyup", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
                 time.sleep(wait)
-            ok &= check(program.wait_for(r"menu test: the pause menu opens the practice menu", 20) is not None,
-                        "A on Practice opens the practice menu")
-            ok &= check(program.wait_for(r"practice menu: Glover Practice\|", 20) is not None,
-                        "the practice menu shows its first page")
+            ok &= check(program.wait_for(r"menu test: the pause menu opens the practice menu", 10) is not None and
+                        program.wait_for(r"practice menu: Glover Practice\|Warp\|", 10) is not None,
+                        "A on Practice opens the practice menu at Warp")
+            for name in ("c", "g", "g", "c"):
+                subprocess.run(["xdotool", "keydown", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
+                time.sleep(0.15)
+                subprocess.run(["xdotool", "keyup", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
+                time.sleep(0.6)
+        ok &= check(program.wait_for(r"practice: reset at frame", 20) is not None,
+                    "Warp's Reset level resets the level")
     finally:
         program.stop()
     if not ok:

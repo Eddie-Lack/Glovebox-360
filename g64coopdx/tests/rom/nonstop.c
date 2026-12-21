@@ -590,7 +590,7 @@ static void run_of_atlantis(Engine *e, void *boot) {
         /* Level select doesn't mark the time: the host's own player uses it to go to the super-wayroom, where both
            players are already, and they stay. Then full health, which marks it. */
         const char *before = in_game(0) ? G64HideBoardLine(0) : NULL, *after;
-        g64_cheat_msg m = {1, G64_CHEAT_SEND, 0, CAVE, 0};
+        g64_cheat_msg m = {1, G64_CHEAT_SEND, 0, CAVE, 0, 0, 0};
         snprintf(text, sizeof text, "no cheat yet, no mark: %s", before ? before : "(none)");
         check(before && strlen(before) == 8 && G64LuaGlobal("testCheats") == 0, text);
         check(g64_ihost_cheat(host, 0, &m) == 0, "the host takes Level select");

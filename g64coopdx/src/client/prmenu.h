@@ -138,6 +138,7 @@ uint32_t pr_menu_panel_color(const pr_look *look, int bar);
 /* For tests and logs: the open page's title, the selected row's label, and the menu's depth. */
 const char *pr_menu_title(void);
 const char *pr_menu_row(void);
+const char *pr_menu_hint(void);
 int pr_menu_depth(void);
 /* 1 while A is held on a hold row. */
 int pr_menu_holding(void);

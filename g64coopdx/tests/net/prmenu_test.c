@@ -47,6 +47,58 @@ void prt_settings_status(char *buf, int size) { snprintf(buf, (size_t)size, "not
 void prt_clear_bests(void) {}
 void prt_save_file(void) {}
 void prt_version(char *buf, int size) { snprintf(buf, (size_t)size, "test"); }
+/* Milestone 12's tools. */
+static int toolsSent, actionsSet, pokesSent, pokesWritten, flips, pokesCleared;
+static uint8_t testRam[64];
+void prt_tool(int what, int value) {
+    (void)what;
+    (void)value;
+    toolsSent++;
+}
+void prt_set_action(int ball) { actionsSet |= 1 << ball; }
+void prt_free_cam(void) {}
+void prt_game_timer(int action) { (void)action; }
+void prt_game_timer_text(char *buf, int size) { snprintf(buf, (size_t)size, "stopped 0:00.00"); }
+int prt_split_line(int line, char *buf, int size) {
+    snprintf(buf, (size_t)size, "a level  0:0%d.00", line);
+    return line < 2;
+}
+void prt_poke_send(int row) {
+    (void)row;
+    pokesSent++;
+}
+void prt_poke_write(int row) {
+    (void)row;
+    pokesWritten++;
+}
+void prt_poke_clear(int row) {
+    pokesCleared++;
+    if (row < 0)
+        memset(pr_pokes, 0, sizeof pr_pokes);
+    else
+        memset(&pr_pokes[row], 0, sizeof pr_pokes[row]);
+}
+void prt_poke_once(uint32_t address, uint32_t value, int size) {
+    (void)address;
+    (void)value;
+    (void)size;
+    pokesWritten++;
+}
+unsigned prt_poke_count(int row) { return (unsigned)row; }
+int prt_pokes_running(void) { return 0; }
+void prt_pokes_text(char *buf, int size) { snprintf(buf, (size_t)size, "0 set, 0 running"); }
+void prt_pokes_apply(void) {}
+void prt_flip(void) { flips++; }
+void prt_flip_text(char *buf, int size) { snprintf(buf, (size_t)size, "none yet"); }
+/* The memory view reads 64 bytes from RDRAM offset 0x1E76C0: the bytes' own offsets. */
+uint32_t prt_memory_read(uint32_t address, int size, int *ok) {
+    uint32_t v = 0;
+    *ok = address >= 0x1E76C0u && address + (uint32_t)size <= 0x1E76C0u + sizeof testRam;
+    if (*ok)
+        memcpy(&v, testRam + (address - 0x1E76C0u), (size_t)size);
+    return v;
+}
+
 int prt_inspect_line(int page, int line, char *buf, int size) {
     (void)page;
     snprintf(buf, (size_t)size, "line %d", line);
@@ -253,6 +305,127 @@ static void draw(void) {
     chord();
 }
 
+/* Walks from the first page to a row: the pages' titles, then the row. */
+static int go(const char *const *path, int n) {
+    int i, k;
+    for (i = 0; i < n; i++) {
+        for (k = 0; k < 40 && strcmp(pr_menu_row(), path[i]) != 0; k++)
+            press(PR_DOWN);
+        if (strcmp(pr_menu_row(), path[i]) != 0)
+            return 0;
+        if (i < n - 1)
+            press(PR_A);
+    }
+    return 1;
+}
+
+static void back_out(void) {
+    while (pr_menu_depth() > 0 || pr_menu_view)
+        press(PR_B);
+}
+
+/* Milestone 12's rows: the game's tools, Set action, the full-game timer, the controller display, Memory and its
+   pokes, and Memory corruption. */
+static void tools(void) {
+    static const char *const moon[] = {"Game", "Movement and camera", "Moon jump"};
+    static const char *const glove[] = {"Game", "Set action", "Set glove action"};
+    static const char *const chaos[] = {"Game", "Chaos inputs"};
+    static const char *const timer[] = {"HUD", "Full-game timer", "Splits"};
+    static const char *const pad[] = {"HUD", "Controller display"};
+    static const char *const memory[] = {"Inspect", "Memory"};
+    static const char *const flip[] = {"Inspect", "Memory corruption", "Flip one random bit"};
+    static const char *const rows[] = {"Noclip", "Noclip speed", "Free camera", "Camera speed"};
+    int i, ok = 1;
+    unsigned v;
+    chord();
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    check(go(moon, 3) && strcmp(pr_menu_title(), "Movement and camera") == 0, "Game has Movement and camera");
+    check(strcmp(pr_menu_hint(), "Modified game! Hold L (port 2, or stick up + L)") == 0,
+          "Moon jump shows the practice ROM's hint");
+    press(PR_A);
+    check(pr_state.moonJump == 1, "A turns moon jump on");
+    for (i = 0; i < 4; i++) {
+        press(PR_DOWN);
+        ok &= strcmp(pr_menu_row(), rows[i]) == 0;
+    }
+    check(ok, "the page's rows are the practice ROM's: Noclip, Noclip speed, Free camera, Camera speed");
+    press(PR_RIGHT);
+    check(pr_state.cameraSpeed == 1, "Camera speed changes to fast");
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    check(go(glove, 3), "Game has Set action");
+    actionsSet = 0;
+    press(PR_A);
+    check(actionsSet == 1, "Set glove action asks for the glove's action");
+    press(PR_UP);
+    press(PR_RIGHT);
+    press(PR_RIGHT);
+    check(pr_state.setGlove == 2, "Glove action's list starts idle, walk, jump");
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    check(go(chaos, 2), "Game has Chaos inputs");
+    press(PR_RIGHT);
+    check(pr_state.chaos == 1 && strcmp(pr_menu_hint(), "Modified game! Off while recording") == 0,
+          "Chaos inputs changes to rare, with its hint");
+    press(PR_LEFT);
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    check(go(timer, 3), "HUD has the full-game timer and its splits");
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    check(go(pad, 2), "HUD has the controller display");
+    press(PR_RIGHT);
+    check(pr_state.padDisplay == 1, "Controller display changes to controller 1");
+    press(PR_LEFT);
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    for (i = 0; i < (int)sizeof testRam; i++)
+        testRam[i] = (uint8_t)i;
+    check(go(memory, 2), "Inspect has Memory");
+    press(PR_A);
+    check(pr_menu_view == &pr_memory_view, "A opens the memory view");
+    press(PR_A);
+    check(pr_watch[0] == 0x801E76D4u, "A watches the view's word");
+    v = 0;
+    {
+        int got;
+        v = prt_memory_read(0x1E76D4u, 4, &got);
+    }
+    pokesSent = 0;
+    press(PR_Z);
+    check(pr_pokes[0].address == 0x801E76D4u && pr_pokes[0].value == v && pr_pokes[0].mode == PR_POKE_FREEZE &&
+              pokesSent == 1,
+          "Z makes the word a poke that holds its value");
+    pokesWritten = 0;
+    press(PR_R);
+    press(PR_UP);
+    check(pokesWritten == 1, "an edit in place is a poke that writes once");
+    press(PR_START);
+    press(PR_RIGHT);
+    check(pr_pokes[0].mode == PR_POKE_RANDOM && pokesSent == 2, "the pokes page changes a poke's mode and sends it");
+    pokesCleared = 0;
+    press(PR_Z);
+    check(pr_pokes[0].address == 0 && pokesCleared == 1, "Z clears the poke");
+    press(PR_B);
+    press(PR_B);
+    check(!pr_menu_view, "B leaves the pokes page, then the view");
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    flips = 0;
+    check(go(flip, 3), "Inspect has Memory corruption");
+    press(PR_A);
+    check(flips == 1 && !pr_menu_open, "Flip one random bit asks for a flip and closes the menu");
+    memset(pr_watch, 0, sizeof pr_watch);
+}
+
 int main(void) {
     pr_menus_init();
     pr_settings_default(&pr_set);
@@ -260,6 +433,7 @@ int main(void) {
     bindings();
     settings();
     draw();
+    tools();
     printf("%s the practice menu\n", failed ? "FAIL" : "ok  ");
     return failed;
 }

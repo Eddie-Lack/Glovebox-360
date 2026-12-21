@@ -177,6 +177,9 @@ static void apply_cheat(const g64_cheat_event *e) {
     case G64_CHEAT_PRACTICE:
         G64PracticeSet(e->a, e->b, e->players);
         break;
+    case G64_CHEAT_POKE:
+        G64PracticePoke(e->a, e->b, e->address, e->mask);
+        break;
     case G64_CHEAT_STATE:
         G64CheatState(e->mask, e->a);
         break;
@@ -1336,7 +1339,7 @@ void g64_ihost_tick(g64_ihost *h) {
         }
         /* Practice's random number rule after a load: the session's rule goes back in. */
         if (in->rng_mode != h->rng_mode || in->rng_seed != h->rng_seed) {
-            g64_cheat_event e = {G64_CHEAT_RNG, G64_RNG_RULE_ACTION, (uint8_t)h->rng_mode, 1, h->rng_seed};
+            g64_cheat_event e = {G64_CHEAT_RNG, G64_RNG_RULE_ACTION, (uint8_t)h->rng_mode, 1, h->rng_seed, 0};
             if (rb_host_set_event(in->host, ev, g64_write_cheat_event(ev, &e)) == 0) {
                 in->rng_mode = h->rng_mode;
                 in->rng_seed = h->rng_seed;
@@ -1347,7 +1350,7 @@ void g64_ihost_tick(g64_ihost *h) {
         }
         /* The session's cheat state, then a cheat that waits: the oldest one goes on this frame. */
         if (in->cheats != h->cheats || in->cheats_open != h->cheats_open) {
-            g64_cheat_event e = {G64_CHEAT_STATE, (uint8_t)h->cheats_open, 0, 0, h->cheats};
+            g64_cheat_event e = {G64_CHEAT_STATE, (uint8_t)h->cheats_open, 0, 0, h->cheats, 0};
             if (rb_host_set_event(in->host, ev, g64_write_cheat_event(ev, &e)) == 0) {
                 in->cheats = h->cheats;
                 in->cheats_open = h->cheats_open;
@@ -1444,7 +1447,15 @@ static void queue_cheat(inst *in, int from, uint8_t op, unsigned players, int a,
     e.a = (uint8_t)a;
     e.b = (uint8_t)b;
     e.mask = 0;
+    e.address = 0;
     g64_cheat_queue_push(&in->cheat_queue, from, &e);
+}
+
+/* The ops that practice's tools send: a host takes them only with practice on, and only for the sender. */
+static int practice_op(int op) {
+    return op == G64_CHEAT_RESTART || op == G64_CHEAT_SAVE_STATE || op == G64_CHEAT_LOAD_STATE ||
+           op == G64_CHEAT_RNG || op == G64_CHEAT_PRACTICE || op == G64_CHEAT_SAVE_AT || op == G64_CHEAT_LOAD_AT ||
+           op == G64_CHEAT_POKE;
 }
 
 /* The players of instance i whom a send to the level concerns: none when the instance is that level's. */
@@ -1527,9 +1538,7 @@ static void note_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
     n.target = m->target;
     n.a = m->a;
     n.b = m->b;
-    if (m->op == G64_CHEAT_OPEN || (m->op == G64_CHEAT_SEND && m->target == from) || m->op == G64_CHEAT_RESTART ||
-        m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE || m->op == G64_CHEAT_RNG ||
-        m->op == G64_CHEAT_PRACTICE || m->op == G64_CHEAT_SAVE_AT || m->op == G64_CHEAT_LOAD_AT)
+    if (m->op == G64_CHEAT_OPEN || (m->op == G64_CHEAT_SEND && m->target == from) || practice_op(m->op))
         return;
     if (m->op == G64_CHEAT_SEND && m->a == G64_CHEAT_HUB)
         n.a = (uint8_t)newest_hub(h);
@@ -1564,9 +1573,7 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
         return -1;
     /* Without cheats (g64_ihost_set_cheats), a player may still send themselves to a level: the pause menu's
        Level select. Nothing else is taken. */
-    if (m->op == G64_CHEAT_RESTART || m->op == G64_CHEAT_SAVE_STATE || m->op == G64_CHEAT_LOAD_STATE ||
-        m->op == G64_CHEAT_RNG || m->op == G64_CHEAT_PRACTICE || m->op == G64_CHEAT_SAVE_AT ||
-        m->op == G64_CHEAT_LOAD_AT) {
+    if (practice_op(m->op)) {
         /* Practice: for the sender alone, in the game they are in. A player who is between levels has none. */
         if (!h->practice || m->target != from)
             return -1;
@@ -1582,6 +1589,14 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
                         h->inst[slot].start.world);
         else if (m->op == G64_CHEAT_PRACTICE)
             queue_cheat(&h->inst[slot], from, m->op, 1u << from, m->a, m->b);
+        else if (m->op == G64_CHEAT_POKE) {
+            g64_cheat_queue *q = &h->inst[slot].cheat_queue;
+            queue_cheat(&h->inst[slot], from, m->op, 1u << from, m->a, m->b);
+            if (q->count > 0) {
+                q->e[q->count - 1].mask = m->value;
+                q->e[q->count - 1].address = m->address;
+            }
+        }
         else if (m->op == G64_CHEAT_SAVE_AT || m->op == G64_CHEAT_LOAD_AT) {
             g64_cheat_queue *q = &h->inst[slot].cheat_queue;
             queue_cheat(&h->inst[slot], from, m->op, 1u << from, m->a & 15, 0);
@@ -1984,9 +1999,9 @@ static void send_scale(g64_iclient *c) {
         c->send(c->user, 0, d, g64_write_scale(d, &c->scale_req));
 }
 
-int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b) {
+static int client_request(g64_iclient *c, int op, int target, int a, int b, uint32_t address, uint32_t value) {
     g64_cheat_msg m, check;
-    uint8_t d[G64_CHEAT_MSG_SIZE];
+    uint8_t d[G64_CHEAT_POKE_MSG_SIZE];
     if (c->cheat_count >= CHEAT_REQUESTS)
         return -1;
     m.number = (uint8_t)(c->cheat_number == 255 ? 1 : c->cheat_number + 1);
@@ -1994,6 +2009,8 @@ int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b) {
     m.target = (uint8_t)(target < 0 ? G64_CHEAT_EVERYONE : target);
     m.a = (uint8_t)a;
     m.b = (uint8_t)b;
+    m.address = address;
+    m.value = value;
     if (target >= c->players || g64_parse_cheat(d, g64_write_cheat(d, &m), &check) != 0)
         return -1;
     c->cheat_number = m.number;
@@ -2003,11 +2020,23 @@ int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b) {
     return 0;
 }
 
+int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b) {
+    if (op == G64_CHEAT_POKE)
+        return -1;
+    return client_request(c, op, target, a, b, 0, 0);
+}
+
+int g64_iclient_poke(g64_iclient *c, int target, int a, int b, uint32_t address, uint32_t value) {
+    return client_request(c, G64_CHEAT_POKE, target, a, b, address, value);
+}
+
+int g64_iclient_cheat_room(const g64_iclient *c) { return CHEAT_REQUESTS - c->cheat_count; }
+
 int g64_iclient_cheat_busy(const g64_iclient *c) { return c->cheat_count > 0; }
 
 /* Sends the oldest request, now and every CHEAT_RESEND steps until its acknowledgment comes. */
 static void send_cheats(g64_iclient *c) {
-    uint8_t d[G64_CHEAT_MSG_SIZE];
+    uint8_t d[G64_CHEAT_POKE_MSG_SIZE];
     if (c->cheat_count > 0 && c->cheat_wait++ % CHEAT_RESEND == 0)
         c->send(c->user, 0, d, g64_write_cheat(d, &c->cheat_queue[0]));
 }

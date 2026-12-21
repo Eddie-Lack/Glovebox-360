@@ -577,6 +577,15 @@ const char *pr_menu_row(void) {
     return menu->repeat ? "" : menu_row(menu, cursor[depth])->label;
 }
 
+/* The selected row's hint, or "" when it has none. */
+const char *pr_menu_hint(void) {
+    const pr_menu *menu = stack[depth];
+    if (!menu || menu_count(menu) == 0 || menu->repeat)
+        return "";
+    fit_cursor(menu);
+    return menu_row(menu, cursor[depth])->hint ? menu_row(menu, cursor[depth])->hint : "";
+}
+
 int pr_menu_depth(void) { return depth; }
 
 int pr_menu_holding(void) { return confirmReads > 0; }
