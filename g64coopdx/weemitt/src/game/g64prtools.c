@@ -435,6 +435,57 @@ static void pokes_frame(void) {
     }
 }
 
+/* A flip's actor (G64_FLIP_GLOVE, BALL or ACTORS in cheats.h). The practice ROM's corrupt.c flips any byte of the
+   actor but the 12 at 0x10 that its drawing follows. Here the flip keeps off every pointer of the actor: on the PC a
+   pointer that points outside the game's memory stops the program, where the console's game would only go wrong.
+   These are the actor's bytes that hold no pointer (Actor in actor.h). */
+static const struct {
+    u8 first, count;
+} flipActorBytes[] = {{0x18, 4}, {0x20, 12}, {0x30, 0x98}};
+#define FLIP_ACTOR_BYTES (4 + 12 + 0x98)
+#define FLIP_MAX_ACTORS 400
+static s32 flip_region(s32 region, u32 *address, u32 *length) {
+    Actor *a = NULL;
+    u32 base, pick;
+    if (region == 1) {
+        a = &hand;
+    } else if (region == 2) {
+        a = &ball;
+    } else {
+        s32 count = 0;
+        Actor *it;
+        for (it = actorList.head.next; it != NULL && it != &actorList.head && count < FLIP_MAX_ACTORS; it = it->next) {
+            count++;
+        }
+        if (count == 0) {
+            return 0;
+        }
+        pick = poke_next() % (u32)count;
+        for (it = actorList.head.next; pick > 0 && it != NULL && it != &actorList.head; it = it->next) {
+            pick--;
+        }
+        if (it == NULL || it == &actorList.head) {
+            return 0;
+        }
+        a = it;
+    }
+    base = (u32)((u8 *)a - port_ram);
+    pick = poke_next() % FLIP_ACTOR_BYTES;
+    {
+        u32 k;
+        for (k = 0; k < sizeof(flipActorBytes) / sizeof(flipActorBytes[0]); k++) {
+            if (pick < flipActorBytes[k].count) {
+                pick += flipActorBytes[k].first;
+                break;
+            }
+            pick -= flipActorBytes[k].count;
+        }
+    }
+    *address = base + pick;
+    *length = 1;
+    return 1;
+}
+
 /* A poke's event: a and b as cheats.h's G64_CHEAT_POKE has them, already checked by the host and the parser. */
 void G64PracticePoke(int a, int b, unsigned address, unsigned value) {
     s32 mode = (a >> 3) & 7, slot = a & 7, size = 1 << ((a >> 6) & 3);
@@ -450,8 +501,13 @@ void G64PracticePoke(int a, int b, unsigned address, unsigned value) {
             ram_write(address, value, size);
             break;
         case POKE_FLIP_ONCE: {
-            u32 at = address + poke_next() % value;
-            s32 bit = (s32)(poke_next() % 8);
+            u32 at, length = value;
+            s32 bit;
+            if (b != 0 && !flip_region(b, &address, &length)) {
+                break;
+            }
+            at = address + poke_next() % length;
+            bit = (s32)(poke_next() % 8);
             port_ram[at] ^= (u8)(1u << bit);
             flips++;
             lastFlip = at;

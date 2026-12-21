@@ -1162,7 +1162,7 @@ build/tests/practicefile_test.exe: tests/net/practicefile_test.c src/client/prac
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/practicefile_test.c src/client/practicefile.c -lm
 
 # The practice menu (src/client/prmenu.c, prbind.c, prmenus.c) without the game, and its settings file's fuzz target.
-PRMENU_SRC := src/client/prmenu.c src/client/prbind.c src/client/prmenus.c
+PRMENU_SRC := src/client/prmenu.c src/client/prbind.c src/client/prmenus.c src/client/prmemview.c
 PRMENU_H := src/client/prmenu.h src/client/prbind.h src/client/prtools.h
 build/tests/prmenu_test: tests/net/prmenu_test.c $(PRMENU_SRC) $(PRMENU_H)
 	@mkdir -p build/tests

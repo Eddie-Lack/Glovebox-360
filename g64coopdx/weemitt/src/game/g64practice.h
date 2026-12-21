@@ -151,6 +151,7 @@ typedef struct {
     int lastFlipBit, pokesRunning;
     G64PokeView poke[G64_PRACTICE_POKES];
 } G64ToolsView;
+int G64PracticeCrystals(void);
 void G64PracticeTools(G64ToolsView *out);
 
 #ifdef __cplusplus

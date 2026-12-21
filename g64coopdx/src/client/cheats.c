@@ -36,8 +36,12 @@ int g64_poke_ok(int a, int b, uint32_t address, uint32_t value) {
     case G64_POKE_CLEAR_ALL:
         return slot == 0 && size == 1 && b == 0 && address == 0 && value == 0;
     case G64_POKE_FLIP_ONCE:
-        return slot == 0 && size == 1 && b == 0 && value >= 1 && value <= G64_POKE_RANGE && address < G64_POKE_RAM &&
-               value <= G64_POKE_RAM - address;
+        /* b is the region: a range from address (G64_FLIP_RANGE), or an actor that the game picks. */
+        if (slot != 0 || size != 1 || b >= G64_FLIP_REGIONS)
+            return 0;
+        if (b != G64_FLIP_RANGE)
+            return address == 0 && value == 0;
+        return value >= 1 && value <= G64_POKE_RANGE && address < G64_POKE_RAM && value <= G64_POKE_RAM - address;
     case G64_POKE_WRITE:
     case G64_POKE_FREEZE:
     case G64_POKE_RANDOM:

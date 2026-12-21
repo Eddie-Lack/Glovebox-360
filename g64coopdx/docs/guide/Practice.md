@@ -74,6 +74,8 @@ Bind it in `Bindings` by pressing the buttons on controller 2
 
 You can only open the menu with controller 1
 
+Controller 2 also flies the free camera, and its L is moon jump's button
+
 ## The pages
 
 | Page | What's on it |
@@ -141,10 +143,13 @@ Only the timer is on at first, with its frames and the text shadow
 | `Timer in frames too` | Adds the game frames to the timer |
 | `Input display` | The buttons and the stick |
 | `Input history` | Your last button presses under the input display, newest first, with how many frames each was held |
+| `Controller display` | A picture of controller 1 or controller 2, lit as you press. `off` at first |
+| `Controller display size` | `50%` to `200%` |
 | `Glove position and speed` | Where the glove is, its speed across the ground `h` and up or down `v` |
 | `Ball position and speed` | The same for the ball |
 | `Glove action` | The glove's action, its time, `ground` or `air`, the lock and the ball's form |
 | `Counters` | `Frame counter`, `Lag counter`, `Random seed`, `Last level time` |
+| `Full-game timer` | A timer over the whole session, see below |
 | `Text shadow` | A shadow behind the HUD's text |
 | `Layout` | The x and y of each item, in steps of 2 pixels |
 | `Hide HUD` | Hides or shows the HUD. Quick action |
@@ -153,6 +158,19 @@ Only the timer is on at first, with its frames and the text shadow
 - `frame advance` or the slow motion speed, top right
 - A red dot and `recording` with its frames, or a green dot and `playing`, top right
 - Messages show in the middle. With the menu open, on a box over it
+
+### Full-game timer
+
+| Row | What it does |
+| --- | --- |
+| `Show the full-game timer` | `game` and the time on the HUD, with the last split under it |
+| `Splits` | A split at `each level` you leave, or at `each crystal` you bring back |
+| `Start now` | Starts it from 0 |
+| `Stop and clear` | Stops it and forgets the splits |
+| `Time` | `running`, `stopped` or `done`, and the time |
+| `Splits` | Each split's level and time |
+
+It counts the console's time of each game frame that runs: a stopped game doesn't count
 
 ## Frame advance
 
@@ -169,17 +187,46 @@ Only the timer is on at first, with its frames and the text shadow
 
 | Row | What it does |
 | --- | --- |
-| `Cheats` | The game's cheats. They change when the menu closes |
+| `Cheats` | The game's cheats. They change once the game runs again: at once, or when the menu closes if it stops the game |
 | `Power-ups` | Choose one, then `Give` |
-| `Lives` | `0` to `9`. Set when the menu closes |
-| `Health` | `1` to `3`. Set when the menu closes |
+| `Lives` | `0` to `9`. Set at once |
+| `Health` | `1` to `3`. Set at once |
 | `Random numbers` | `Freeze random numbers`, `one call`, `level start` |
 | `Mute music` | On your PC only |
 | `Mute sound effects` | On your PC only |
+| `Movement and camera` | Moon jump, noclip, the free camera and the camera's speed, see below |
+| `Set action` | Puts the glove in an action, or the ball in a state |
+| `Chaos inputs` | `off`, `rare`, `sometimes` or `often`: the game gets buttons you didn't press, misses some you did, and the stick slips. Off while recording |
 | `Ghost` | Your best run's glove, see below |
-| `Trainers` | `L mash timing` and `MBZ-L timing`, see below |
+| `Trainers` | `L mash timing` and `MBZ-L timing`, each its own switch, see below |
 
-A cheat, a power-up, lives or health make the try `MODIFIED`
+A cheat, a power-up, lives, health, moon jump, noclip, the camera's speed, chaos, a set action or a poke make the
+try `MODIFIED`
+
+### Movement and camera
+
+| Row | What it does |
+| --- | --- |
+| `Moon jump` | Hold L with the stick up, or L on controller 2: Glover rises |
+| `Noclip` | Glover flies through everything. The stick moves him, D-pad up and down raise and lower him, R is 4 times as fast. The bindings are off meanwhile |
+| `Noclip speed` | `2` to `64` units a frame. `8` at first |
+| `Free camera` | `off`, or a speed from `2` to `32`. Controller 2 flies it: the stick moves, D-pad up and down rise and fall, C buttons or D-pad left and right turn, R fast, Z slow |
+| `Camera speed` | `normal`, `fast` or `faster`: the game's camera turns faster |
+
+The free camera is your view only. The game doesn't know about it
+
+### Set action
+
+| Row | What it does |
+| --- | --- |
+| `Glove action` | The practice ROM's list, from `idle` to `spin` |
+| `Set glove action` | Puts the glove in it on the next frame |
+| `Ball state` | `burst`, `release` or `normal` |
+| `Set ball state` | Sets it on the next frame |
+
+### Set action and pokes can crash the game!
+
+They change the game in ways it never planned for
 
 ## Inspect
 
@@ -189,6 +236,47 @@ Up and down scroll. B goes back
 
 The Esc menu's `Inspect` window has the same values
 
+| Row | What it does |
+| --- | --- |
+| `Memory` | The game's memory, at the N64's addresses, see below |
+| `Show the watch list` | The watched words on the HUD |
+| `Memory corruption` | Pokes and bit flips, see below |
+
+### Memory
+
+The address, its value as a number, and the 12 lines of words around it
+
+| Button | What it does |
+| --- | --- |
+| Up, down, left, right | Change the address's digits |
+| C left, C right | The value's size: 4, 2 or 1 bytes |
+| R | Switch to the value: up and down then change its digit. Each change writes it to the game |
+| A | Watches the word |
+| L | Clears the watch list |
+| Z | Pokes the word: it holds its value |
+| Start | The pokes page |
+| B | Back |
+
+The watched words are green, the poked ones orange
+
+### Memory corruption
+
+| Row | What it does |
+| --- | --- |
+| `Pokes` | 8 pokes, with how many are set and running |
+| `Apply once pokes` | Writes each `once` poke's value now |
+| `Flip region` | `Glove actor`, `Ball actor`, `Level's actors` or `Memory view range` |
+| `Range size` | `16 bytes` to `65536 bytes`, around the memory view's address |
+| `Flip one random bit` | Flips one bit in the region |
+| `Last flip` | Its address, bit and how many flips so far |
+| `Clear all pokes` | Ends every poke |
+
+On the pokes page: up and down pick a poke, left and right its mode (`off`, `once`, `freeze`, `random`, `flip`), C left and C right its size, C up and C down the bits that `random` and `flip` change, L and R how often they act. A writes it now, Z clears it
+
+- Pokes only write inside the game's memory
+- A flip in an actor never touches its pointers. On the console it can
+
+## Ball controls
 ## Ball controls
 
 `Easy`: the stick isn't reversed while Glover stands on the ball, whatever the difficulty
@@ -319,6 +407,8 @@ It adds only what it gained in that game. What you took away in `Save file` stay
 
 Two drills for tricks with the ball. They only watch: they change nothing in the game
 
+Each has its own row in `Trainers`. The Esc menu's `Trainers` turns both on or off
+
 | Trick | What it is |
 | --- | --- |
 | L mash | L again and again while Glover holds the ball or stands on it. He switches between the two, and the ball rolls faster than when he walks on it |
@@ -347,11 +437,11 @@ A frame here is one frame of the game, as the console runs it: 20 to 30 a second
 
 ## Not here from the console's practice ROM
 
-- The SD card, the Controller Pak and the full-game timer
+- The SD card and the Controller Pak. Your settings, best times and ghosts are files on your PC instead
 - The early title menu, the game's demos, `Difficulty (from the title)` and the `instant` reset
-- Moon jump, noclip, camera speed, the free camera and the memory viewer
-- The controller display, missed taps, the timing strip and chaos inputs
-- The other trainers and their log
+- `Fog`, `Controller 2: debug controls`, `Hide objects`, `Spawn actor`, the frame log and the collision view
+- Missed taps and the timing strip
+- The trainers Line keeper, Moon Pound aim, Boss windows and Wall clip, and the trainers' log
 
 ---
 

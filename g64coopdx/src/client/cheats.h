@@ -132,6 +132,9 @@ enum {
     G64_POKE_CLEAR_ALL, /* every poke ends: slot, address and value 0 */
     G64_POKE_MODES
 };
+/* A flip's region (G64_POKE_FLIP_ONCE's b): the range at the address, the glove's or the ball's actor, or one of the
+   level's actors that the game picks. */
+enum { G64_FLIP_RANGE, G64_FLIP_GLOVE, G64_FLIP_BALL, G64_FLIP_ACTORS, G64_FLIP_REGIONS };
 #define G64_POKE_SLOTS 8
 #define G64_POKE_PERIODS 6
 /* The N64's RDRAM: 8 MB with the Expansion Pak. Pokes reach only this part of the game's memory. */

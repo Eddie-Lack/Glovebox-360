@@ -10,6 +10,7 @@ PORT_C_BEGIN
 #include "game.h"
 #include "maths.h"
 #include "jalloc.h"
+#include "save.h"
 #include "libc.h"
 #include "g64players.h"
 #include "g64practice.h"
@@ -308,3 +309,10 @@ void G64PracticeTrainers(G64TrainerView *out) {
 }
 
 PORT_C_END
+
+extern s16 currentSaveSlot;
+
+/* The crystals that the save in play has: the full-game timer's splits by crystal (src/client/netplay.c). */
+int G64PracticeCrystals(void) {
+    return saveSlot[currentSaveSlot].hubLevel;
+}

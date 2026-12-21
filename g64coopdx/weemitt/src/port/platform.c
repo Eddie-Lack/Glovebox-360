@@ -1053,6 +1053,14 @@ static unsigned short practice_pad2(const Settings *st) {
             b |= input_button(in);
         }
     }
+    /* The stick of controller 2, for practice's free camera: the left stick in the N64's range, up positive. */
+    {
+        int x = pad2 != NULL ? SDL_GameControllerGetAxis(pad2, SDL_CONTROLLER_AXIS_LEFTX)
+                             : SDL_JoystickGetAxis(joy2, 0);
+        int y = pad2 != NULL ? SDL_GameControllerGetAxis(pad2, SDL_CONTROLLER_AXIS_LEFTY)
+                             : SDL_JoystickGetAxis(joy2, 1);
+        netplay_practice_pad2_stick(x * 80 / 32767, -y * 80 / 32767);
+    }
     return b;
 }
 #endif

@@ -3073,17 +3073,28 @@ static void draw_practice_trainers() {
             plog_printf("practice: the trainers show %s | %s", lines[0], lines[1]);
         }
     }
-    float top = size.y * 0.2f, wide = 0.0f;
+    /* Each trainer's row in the practice menu is its own switch (milestone 12). */
+    const char *shown[2];
+    int count = 0, rows = netplay_practice_trainer_rows();
     for (int i = 0; i < 2; i++) {
-        float w = font->CalcTextSizeA(px, FLT_MAX, 0.0f, lines[i]).x;
+        if ((rows >> i) & 1) {
+            shown[count++] = lines[i];
+        }
+    }
+    if (count == 0) {
+        return;
+    }
+    float top = size.y * 0.2f, wide = 0.0f;
+    for (int i = 0; i < count; i++) {
+        float w = font->CalcTextSizeA(px, FLT_MAX, 0.0f, shown[i]).x;
         wide = w > wide ? w : wide;
     }
     float left = size.x - px * 0.9f - wide;
     list->AddRectFilled(ImVec2(left - px * 0.3f, top - px * 0.3f),
-                        ImVec2(size.x - px * 0.3f, top + 2.0f * px * 1.1f + px * 0.2f), IM_COL32(0, 0, 0, 150),
+                        ImVec2(size.x - px * 0.3f, top + (float)count * px * 1.1f + px * 0.2f), IM_COL32(0, 0, 0, 150),
                         px * 0.2f);
-    for (int i = 0; i < 2; i++) {
-        list->AddText(font, px, ImVec2(left, top + (float)i * px * 1.1f), IM_COL32(255, 255, 255, 255), lines[i]);
+    for (int i = 0; i < count; i++) {
+        list->AddText(font, px, ImVec2(left, top + (float)i * px * 1.1f), IM_COL32(255, 255, 255, 255), shown[i]);
     }
 }
 

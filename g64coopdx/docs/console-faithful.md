@@ -420,3 +420,66 @@ Open, for the owner's console measurements:
   frame that has passed, lives, garibs, health, a power-up and both ball controls. The `practice` round of
   `make menu` opens the menu with the four C buttons, moves in it, saves, reopens where it closed, records and plays
   back.
+
+## What milestone 12 changed
+
+Milestone 12 adds most of the practice ROM's tools that milestone 11 left out.
+
+- **The game's tools.** Moon jump, noclip, the camera's speed, chaos inputs and set action are new values of cheat
+  op 12 (`G64_CHEAT_PRACTICE`): `G64_PRACTICE_MOON` to `G64_PRACTICE_BALL_STATE` in `src/client/cheats.h`. The host
+  takes them only in a practice session, and only from the player for themselves (`practice_op` in
+  `src/client/instances.c`). The game keeps their state in `weemitt/src/game/g64prtools.c`. It is a port of the
+  practice ROM's `noclip.c`, `camspeed.c`, `chaos.c` and `setaction.c`. Their state is in the savestate, and
+  `G64PracticeHash` has it while any tool is on.
+- **Where they act.** `G64PracticeGameInput` changes the player's input in `step_game` (`src/rollback/engine_game.c`)
+  before the frame runs: moon jump takes L, noclip hides the buttons and the stick, chaos adds, drops and nudges.
+  `G64PracticeToolsFrame` runs at the start of each frame from `G64PracticeFrame`. The camera's speed runs after
+  `MoveCam` in `weemitt/src/game/main.c`. Chaos takes its own random numbers. It never calls the game's `Random`.
+- **Controller 2's L.** The client marks it in the input with bit `0x0040` (`G64_PRACTICE_PAD2_L`), which no N64
+  button uses. The game takes the bit out of every player's buttons, in every session. Only moon jump reads it.
+- **The menu's modes come back.** The client compares the menu's moon jump, noclip, camera speed and chaos with the
+  game's (`G64PracticeTools`) once a frame, and asks for the difference (`pr_tools_frame`). A reset, a new instance
+  or a load of a state made without them gets them again. Chaos is off while recording, as on the console.
+- **Pokes.** Cheat op 15 (`G64_CHEAT_POKE`) has a longer request and event: they carry a RDRAM offset and a value.
+  The modes are a write now, freeze, random bits, a flipped bit every period, one flip now and the end of one or all
+  pokes. `g64_poke_ok` checks the size, the alignment, the value and that the whole poke is inside the game's 8 MB.
+  The parser and the host both run it, and `tests/fuzz/cheats_fuzz.c` holds them to it. The game has 8 poke slots.
+  A flip in an actor (the glove's, the ball's or one of the level's) keeps off the actor's pointers: on the PC, a
+  pointer outside the game's memory stops the program.
+- **The memory view.** Inspect's `Memory` and its pokes page are a port of the practice ROM's `memview.c`
+  (`src/client/prmemview.c`). The view reads a copy of the game's memory that the client takes after each frame
+  (`pr_memory_snapshot`). An edit in place, a watch made into a poke and each poke's change are requests.
+- **The free camera.** It is this machine's view only (`pr_free_view` in `src/client/netplay.c`), a port of the
+  practice ROM's `freecam.c`. Controller 2's stick comes from `practice_pad2` in `weemitt/src/port/platform.c`. It
+  moves 20 times a second, as the game reads its controllers.
+- **Display only.** The controller display, the full-game timer and its splits, and the watch list are drawn into the
+  practice draw list. The full-game timer counts the console's retraces of each frame that runs. Its splits by
+  crystal read the save's crystals (`G64PracticeCrystals`). Their places are in `practice-settings.txt`, with the
+  splits and the timing strip's switch.
+- **Closer to the console.** Each trainer's row is its own switch (`netplay_practice_trainer_rows`). Lives and
+  health change at once. The cheats change once the game runs again: at once when the menu doesn't stop the game,
+  else when it closes.
+- **The protocol.** The new values and op 15 raise it to 30. 29 is left for another change.
+- **Left out, and why.**
+  - The SD card's other files and the Controller Pak: the settings, best times and ghosts are already files on the
+    PC. The savestate slots are the engine's, and a slot's state only loads in the same build, so files of them
+    would not carry from one version to the next.
+  - The early title menu, the demos, `Difficulty (from the title)` and the `instant` reset: a practice session
+    starts in a level from the session's start, without the title screen. The demos would need the game's attract
+    mode inside a session. The instant reset is the reset already: a reset is a new instance built from the
+    level's start.
+  - `Fog`, `Hide objects`, the collision view, the frame log and `Spawn actor`: they need new hooks in the renderer
+    or the game's actor code, and are not done yet.
+  - `Controller 2: debug controls`: controller 2 already has its own bindings, and the console's debug controls
+    are the game's own leftovers.
+  - Missed taps and the timing strip: the window reads the controllers once a window frame and latches taps
+    between game frames, so a tap is never missed the console's way. The strip is for the console's video capture.
+  - The trainers Line keeper, Moon Pound aim, Boss windows and Wall clip, and the trainers' log.
+- **Tests.** `make practice` sends every new value and pokes to a host without practice, and to a host with cheats
+  but without practice, and checks that nothing changes. It checks the poke's message and event with good and bad
+  fields. Then moon jump (stick up with L, and the mark), noclip and its end, the camera's speed in the hash, chaos,
+  a set action, a ball state, a write, a freeze that holds against a change of lives, its end, random bits, flips in
+  a range, in the glove's actor and in a level's actor, the end of all pokes, and a reset that starts with the tools
+  off. A forged mark changes no hash in a session without practice. `tests/net/prmenu_test.c` walks the new rows
+  and the memory view's keys. The `practice` round of `make menu` turns noclip on and off from the menu and opens
+  the memory view.

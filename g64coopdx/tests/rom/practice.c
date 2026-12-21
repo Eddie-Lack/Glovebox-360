@@ -253,6 +253,7 @@ static void quick_actions(void) {
 /* The game's player in the globals (weemitt's hand.h): lives is its s32 at 0x10. Its offset in RDRAM, and its value. */
 /* player.lives (Player in hand.h) at N64 0x80290190: its offset in port_ram, which a poke names. */
 #define LIVES_ADDRESS 0x290190u
+extern unsigned char port_ram[];
 static uint32_t lives_address(void) { return LIVES_ADDRESS; }
 static int game_lives(void) {
     G64Inspect v;
@@ -810,6 +811,10 @@ static void poke_messages(void) {
         {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), 0, 0x7FFFF0, 17, 0},         /* a range past the end */
         {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), 0, 0x10, 0, 0},              /* an empty range */
         {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), 0, 0x10, 65537, 0},          /* too long a range */
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_GLOVE, 0, 0, 1},
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_ACTORS, 0, 0, 1},
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_BALL, 0x10, 0, 0},   /* an actor's flip has no address */
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_REGIONS, 0, 0, 0},  /* no such region */
         {G64_POKE_A(1, G64_POKE_CLEAR_ALL, 1), 0, 0, 0, 0},
         {G64_POKE_A(1, G64_POKE_CLEAR, 1), 0, 4, 0, 0},
         {G64_POKE_A(0, G64_POKE_MODES, 1), 0, 0, 0, 0},
@@ -988,6 +993,22 @@ static void tools(Engine *e, const void *boot) {
     g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_CLEAR_ALL, 1), 0, 0, 0);
     settle();
     check(tools_now().pokesRunning == 0, "Clear all pokes ends them");
+    {
+        /* A flip in the glove's actor and one in one of the level's actors: the game picks the byte. */
+        extern unsigned char gameHand[] __asm__("hand");
+        uint32_t handAt = (uint32_t)(gameHand - port_ram);
+        g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_GLOVE, 0, 0);
+        settle();
+        t = tools_now();
+        snprintf(text, sizeof text, "a flip in the glove's actor flips a bit inside it (%u flips, at +0x%X)", t.flips,
+                 t.lastFlip - handAt);
+        check(t.flips == 2 && t.lastFlip >= handAt && t.lastFlip < handAt + 0xE4 &&
+                  !(t.lastFlip < handAt + 0x18 || (t.lastFlip >= handAt + 0x1C && t.lastFlip < handAt + 0x20) || (t.lastFlip >= handAt + 0x2C && t.lastFlip < handAt + 0x30) || t.lastFlip >= handAt + 0xC8),
+              text);
+        g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_ACTORS, 0, 0);
+        settle();
+        check(tools_now().flips == 3, "a flip in one of the level's actors");
+    }
     clean("practice's tools");
     /* A reset is a new game: the tools start off. */
     tool(G64_PRACTICE_NOCLIP, 2);

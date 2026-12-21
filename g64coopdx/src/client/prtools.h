@@ -32,7 +32,19 @@ typedef struct {
     uint8_t pickup;        /* Power-ups' choice */
     uint8_t lives, health; /* Game's rows, read from the game while the menu doesn't change them */
     uint8_t musicMuted, sfxMuted;
-    uint8_t trainers; /* bit 0 L mash timing, bit 1 MBZ-L timing */
+    uint8_t trainers; /* bit 0 L mash timing, bit 1 MBZ-L timing: each row its own switch */
+    /* Movement and camera (milestone 12). The game's tools go to the game as practice values; the free camera is
+       this machine's view. */
+    uint8_t moonJump, noclip, noclipSpeed; /* noclipSpeed 0 to 5: 2, 4, 8, 16, 32 or 64 units a frame */
+    uint8_t freeCam;                       /* 0 off, n: 2 << (n - 1) units a frame */
+    uint8_t cameraSpeed;                   /* 0 normal, 1 fast, 2 faster */
+    uint8_t chaos;                         /* 0 off, 1 rare, 2 sometimes, 3 often */
+    uint8_t setGlove, setBall;             /* Set action's choices */
+    uint8_t padDisplay, padSize;           /* the controller display: 0 off, 1 controller 1, 2 controller 2 */
+    uint8_t missedTaps, timingStrip;
+    uint8_t gameTimer, splitByCrystal;     /* the full-game timer: shown, and its splits */
+    uint8_t watchList;                     /* Show the watch list */
+    uint8_t flipRegion, flipRange;         /* Memory corruption's flip */
 } pr_run;
 
 extern pr_run pr_state;
@@ -75,6 +87,40 @@ void prt_settings_status(char *buf, int size);
 void prt_clear_bests(void);
 void prt_save_file(void);                      /* opens the save editor */
 void prt_version(char *buf, int size);
+/* Milestone 12. */
+void prt_tool(int what, int value);            /* a practice value of the game's tools (cheats.h, G64_PRACTICE_MOON on) */
+void prt_set_action(int ball);                 /* Set action: the glove's action (0) or the ball's state (1) */
+void prt_free_cam(void);                       /* pr_state.freeCam changed */
+void prt_game_timer(int action);               /* 0 start now, 1 stop and clear */
+void prt_game_timer_text(char *buf, int size);
+int prt_split_line(int line, char *buf, int size); /* the full-game timer's splits, one a line, until 0 */
+/* The pokes (prmemview.c): the table that the Pokes page shows. A row's address is the N64's (0x80000000 and on);
+   0 for a free row. mode: off, once, freeze, random or flip. */
+#define PR_POKES 8
+enum { PR_POKE_OFF, PR_POKE_ONCE, PR_POKE_FREEZE, PR_POKE_RANDOM, PR_POKE_FLIP, PR_POKE_MODES };
+typedef struct {
+    uint32_t address, value;
+    uint8_t size, mode, bits, period;
+} pr_poke;
+extern pr_poke pr_pokes[PR_POKES];
+void prt_poke_send(int row);                   /* the row's mode, sent to the game (once and off end its poke) */
+void prt_poke_write(int row);                  /* the row's value written once, now */
+void prt_poke_clear(int row);                  /* the row's poke ends and the row is free; -1: every row */
+void prt_poke_once(uint32_t address, uint32_t value, int size); /* a word changed in the memory view */
+unsigned prt_poke_count(int row);              /* the game's writes of the row's poke */
+int prt_pokes_running(void);
+void prt_pokes_text(char *buf, int size);
+void prt_pokes_apply(void);                    /* Apply once pokes: each row's value written once */
+void prt_flip(void);                           /* Flip one random bit in pr_state.flipRegion */
+void prt_flip_text(char *buf, int size);
+/* The memory view's read of the game: size bytes at offset address of RDRAM, in the game's byte order. */
+uint32_t prt_memory_read(uint32_t address, int size, int *ok);
+#define PR_WATCHES 8
+extern uint32_t pr_watch[PR_WATCHES]; /* the N64's addresses; 0 for none */
+extern uint8_t pr_watch_size[PR_WATCHES];
+extern uint32_t pr_memory_address;
+extern const pr_view pr_memory_view, pr_poke_view;
+void pr_watch_draw(pr_draw *d, int x, int y);
 /* The game's values for Inspect's pages: lines of text, one call per line, until it returns 0. */
 int prt_inspect_line(int page, int line, char *buf, int size);
 

@@ -929,6 +929,47 @@ def practice(args, work, display, shots):
         ok &= check(since(mark, r"practice: play at frame", 10) is not None, "the quick key plays it back")
         ok &= check(since(mark, r"practice menu: -\|-\|playback done", 30) is not None,
                     "the recording plays to its end")
+        # Milestone 12: Game's Movement and camera turns noclip on in the game, and off again.
+        time.sleep(2)
+        mark = len(one.log())
+        c_buttons()
+        ok &= check(since(mark, r"practice menu: Glover Practice\|Savestate\|", 10) is not None,
+                    "the menu opens on Savestate again")
+        for name in ("g", "g", "g", "c"):
+            key(name)
+        for _ in range(7):
+            key("g", 0.3)
+        mark = len(one.log())
+        key("c")
+        ok &= check(since(mark, r"practice menu: Movement and camera\|Moon jump\|", 10) is not None,
+                    "Game has Movement and camera")
+        key("g")
+        snap(shots, one.proc.pid, display, "practice-movement", 0)
+        key("c")
+        mark = len(one.log())
+        c_buttons()
+        ok &= check(since(mark, r"practice: the game's tools: moon jump 0, noclip 3,", 10) is not None,
+                    "Noclip goes to the game at 8 units a frame")
+        mark = len(one.log())
+        c_buttons()
+        key("c")
+        c_buttons()
+        ok &= check(since(mark, r"practice: the game's tools: moon jump 0, noclip 0,", 10) is not None,
+                    "Noclip off goes to the game")
+        # Inspect's Memory draws its view in the menu's panel.
+        mark = len(one.log())
+        c_buttons()
+        key("x")
+        key("x")
+        key("g")
+        key("c")
+        key("g")
+        ok &= check(since(mark, r"practice menu: Inspect\|Memory\|", 10) is not None, "Inspect has Memory")
+        key("c")
+        snap(shots, one.proc.pid, display, "practice-memory", 0)
+        key("x")
+        key("x")
+        c_buttons()
     finally:
         one.stop()
     return ok

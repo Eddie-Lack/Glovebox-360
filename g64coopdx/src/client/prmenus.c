@@ -1,5 +1,5 @@
 /* The practice menu's pages (prtools.h), as the practice ROM's practice/src/menus.c has them. Rows of tools that
- * g64coopdx doesn't have are left out (docs/console-faithful.md, milestone 11). */
+ * g64coopdx doesn't have are left out (docs/console-faithful.md, milestones 11 and 12). */
 #include <string.h>
 
 #include "pack.h"
@@ -52,6 +52,9 @@ static const pr_item layoutItems[] = {
     PLACE("Timer", PR_HUD_TIMER),         PLACE("Input display", PR_HUD_INPUT), PLACE("Glove", PR_HUD_GLOVE),
     PLACE("Ball", PR_HUD_BALL),           PLACE("Action", PR_HUD_ACTION),       PLACE("Frame counter", PR_HUD_FRAMES),
     PLACE("Lag counter", PR_HUD_LAG),     PLACE("Random seed", PR_HUD_RNG),     PLACE("Last level time", PR_HUD_LAST),
+    PLACE("Full-game timer", PR_HUD_GAME), PLACE("Watch list", PR_HUD_WATCH),
+    NUMBER("Controller display x", &pr_set.hud[PR_HUD_PAD].x, 0, 160),
+    NUMBER("Controller display y", &pr_set.hud[PR_HUD_PAD].y, 0, 120),
 };
 static const pr_menu layoutMenu = {"HUD layout", layoutItems, COUNT(layoutItems), 0, 1};
 
@@ -63,15 +66,48 @@ static const pr_item counterItems[] = {
 };
 static MENU(counterMenu, "Counters", counterItems);
 
+/* The full-game timer and its splits. */
+static const char *const splitNames[] = {"each level", "each crystal"};
+static void game_timer_action(int arg) { prt_game_timer(arg); }
+static void game_timer_text(char *buf, int size, int arg) {
+    (void)arg;
+    prt_game_timer_text(buf, size);
+}
+static uint8_t splitRows = 64;
+static void split_text(char *buf, int size, int arg) {
+    if (!prt_split_line(arg, buf, size))
+        buf[0] = '\0';
+}
+static const pr_item splitItems[] = {
+    ITEM("", PR_ITEM_INFO, 0, 0, 0, NULL, .info = split_text, .value = &splitRows),
+};
+static const pr_menu splitMenu = {"Splits", splitItems, 0, 1, 0};
+
+static const pr_item gameTimerItems[] = {
+    TOGGLE("Show the full-game timer", &pr_set.hud[PR_HUD_GAME].on),
+    CHOICE("Splits", &pr_set.splitByCrystal, splitNames, 2),
+    ACTION("Start now", game_timer_action, 0),
+    ACTION("Stop and clear", game_timer_action, 1),
+    INFO("Time", game_timer_text),
+    SUBMENU("Splits", splitMenu),
+};
+static MENU(gameTimerMenu, "Full-game timer", gameTimerItems);
+
+static const char *const padDisplayNames[] = {"off", "controller 1", "controller 2"};
+static const char *const padSizeNames[] = {"50%", "75%", "100%", "125%", "150%", "200%"};
+
 static const pr_item hudItems[] = {
     TOGGLE("Timer", &pr_set.hud[PR_HUD_TIMER].on),
     TOGGLE("Timer in frames too", &pr_set.timerFrames),
     TOGGLE("Input display", &pr_set.hud[PR_HUD_INPUT].on),
     TOGGLE("Input history", &pr_set.inputHistory),
+    CHOICE("Controller display", &pr_state.padDisplay, padDisplayNames, 3),
+    CHOICE("Controller display size", &pr_state.padSize, padSizeNames, 6),
     TOGGLE("Glove position and speed", &pr_set.hud[PR_HUD_GLOVE].on),
     TOGGLE("Ball position and speed", &pr_set.hud[PR_HUD_BALL].on),
     TOGGLE("Glove action", &pr_set.hud[PR_HUD_ACTION].on),
     SUBMENU("Counters", counterMenu),
+    SUBMENU("Full-game timer", gameTimerMenu),
     TOGGLE("Text shadow", &pr_set.hudShadow),
     SUBMENU("Layout", layoutMenu),
     QUICK("Hide HUD", PR_ACT_HUD),
@@ -286,6 +322,47 @@ static const pr_item trainerItems[] = {
 };
 static MENU(trainerMenu, "Trainers", trainerItems);
 
+/* Set action (milestone 12): the practice ROM's list of the glove's actions and the ball's states. */
+static const char *const setGloveNames[] = {
+    "idle",       "walk",      "jump",      "joined",    "throw",      "prewhack",  "whack",    "skidding",
+    "duck",       "release",   "getup",     "throwaim",  "throw2cup",  "falling",   "bounce",   "bounce2cup",
+    "airwhack",   "throw2land", "slam",     "slam2st",   "ballwalk",   "crawl",     "cartwheel", "climbup",
+    "climbdown",  "cling",     "clingup",   "dropdown",  "hurt",       "push",      "lob",      "catch",
+    "rotor",      "snatch",    "sliding",   "frog idle", "frog jump",  "frog walk", "swish",    "locate",
+    "spin",
+};
+static const char *const setBallNames[] = {"burst", "release", "normal"};
+static void set_action(int arg) { prt_set_action(arg); }
+
+static const pr_item setActionItems[] = {
+    CHOICE("Glove action", &pr_state.setGlove, setGloveNames, COUNT(setGloveNames)),
+    WARN_ACTION("Set glove action", set_action, 0, "Modified game! May crash"),
+    CHOICE("Ball state", &pr_state.setBall, setBallNames, 3),
+    WARN_ACTION("Set ball state", set_action, 1, "Modified game! May crash"),
+};
+static MENU(setActionMenu, "Set action", setActionItems);
+
+/* Movement and camera (milestone 12). The game gets them once a frame (netplay.c, pr_tools_frame). */
+static const char *const chaosNames[] = {"off", "rare", "sometimes", "often"};
+static const char *const noclipSpeedNames[] = {"2", "4", "8", "16", "32", "64"};
+static const char *const freeCamNames[] = {"off", "2", "4", "8", "16", "32"};
+static const char *const cameraSpeedNames[] = {"normal", "fast", "faster"};
+static void free_cam(int arg) {
+    (void)arg;
+    prt_free_cam();
+}
+
+#define WARN(label, ptr, h) ITEM(label, PR_ITEM_TOGGLE, 0, 1, 0, NULL, .value = ptr, .hint = h)
+static const pr_item moveItems[] = {
+    WARN("Moon jump", &pr_state.moonJump, "Modified game! Hold L (port 2, or stick up + L)"),
+    WARN("Noclip", &pr_state.noclip, "Modified game! Stick, D-pad up/down, R fast"),
+    CHOICE("Noclip speed", &pr_state.noclipSpeed, noclipSpeedNames, 6),
+    CHOICE_FN("Free camera", &pr_state.freeCam, 0, 5, freeCamNames, free_cam),
+    ITEM("Camera speed", PR_ITEM_CHOICE, 0, 2, 0, NULL, .value = &pr_state.cameraSpeed, .names = cameraSpeedNames,
+         .hint = "Modified game! The camera turns the stick"),
+};
+static MENU(moveMenu, "Movement and camera", moveItems);
+
 static const pr_item gameItems[] = {
     SUBMENU("Cheats", cheatMenu),
     SUBMENU("Power-ups", pickupMenu),
@@ -294,6 +371,10 @@ static const pr_item gameItems[] = {
     SUBMENU("Random numbers", rngMenu),
     STATE("Mute music", mute, mute_text, 0),
     STATE("Mute sound effects", mute, mute_text, 1),
+    SUBMENU("Movement and camera", moveMenu),
+    SUBMENU("Set action", setActionMenu),
+    ITEM("Chaos inputs", PR_ITEM_CHOICE, 0, 3, 0, NULL, .value = &pr_state.chaos, .names = chaosNames,
+         .hint = "Modified game! Off while recording"),
     STATE("Ghost", ghost_toggle, ghost_text, 0),
     SUBMENU("Trainers", trainerMenu),
 };
@@ -344,9 +425,47 @@ static void actors_open(void) {
 static const pr_view gloveView = {glove_open, view_input, view_draw};
 static const pr_view actorView = {actors_open, view_input, view_draw};
 
+/* Memory corruption (milestone 12): the pokes and the flips, as requests to the session. */
+static const char *const regionNames[] = {"Glove actor", "Ball actor", "Level's actors", "Memory view range"};
+static const char *const rangeNames[] = {"16 bytes", "256 bytes", "4096 bytes", "65536 bytes"};
+static void pokes_text(char *buf, int size, int arg) {
+    (void)arg;
+    prt_pokes_text(buf, size);
+}
+static void flip_text(char *buf, int size, int arg) {
+    (void)arg;
+    prt_flip_text(buf, size);
+}
+static void corrupt_action(int arg) {
+    if (arg == 0)
+        prt_pokes_apply();
+    else
+        prt_flip();
+    pr_menu_close();
+}
+static void pokes_clear(int arg) {
+    (void)arg;
+    prt_poke_clear(-1);
+}
+
+static const pr_item corruptItems[] = {
+    ITEM("Pokes", PR_ITEM_VIEW, 0, 0, 0, NULL, .view = &pr_poke_view, .info = pokes_text,
+         .hint = "Modified game! May crash. Memory view: Z marks"),
+    WARN_ACTION("Apply once pokes", corrupt_action, 0, "Modified game! May crash"),
+    CHOICE("Flip region", &pr_state.flipRegion, regionNames, 4),
+    CHOICE("Range size", &pr_state.flipRange, rangeNames, 4),
+    WARN_ACTION("Flip one random bit", corrupt_action, 1, "Modified game! May crash"),
+    INFO("Last flip", flip_text),
+    ACTION("Clear all pokes", pokes_clear, 0),
+};
+static MENU(corruptMenu, "Memory corruption", corruptItems);
+
 static const pr_item inspectItems[] = {
     VIEW("Actors", actorView),
+    VIEW("Memory", pr_memory_view),
     VIEW("Glove and ball", gloveView),
+    TOGGLE("Show the watch list", &pr_set.hud[PR_HUD_WATCH].on),
+    SUBMENU("Memory corruption", corruptMenu),
 };
 static MENU(inspectMenu, "Inspect", inspectItems);
 
@@ -416,6 +535,8 @@ void pr_menus_init(void) {
     memset(&pr_state, 0, sizeof pr_state);
     pr_state.warpLevel = 10; /* Atlantis 1 */
     pr_state.health = 3;
+    pr_state.padSize = 2; /* 100% */
+    pr_state.noclipSpeed = 2; /* 8 units a frame */
     pr_input_init(&pr_in);
     pr_message("");
     pr_menu_init(&pr_root_menu, &hooks);

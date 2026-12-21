@@ -44,6 +44,9 @@ enum {
     PR_HUD_LAG,    /* the lag counter */
     PR_HUD_RNG,    /* the random number seed */
     PR_HUD_LAST,   /* the last level time */
+    PR_HUD_GAME,   /* the full-game timer */
+    PR_HUD_WATCH,  /* the memory view's watch list */
+    PR_HUD_PAD,    /* the controller display's place; pr_run's padDisplay turns it on */
     PR_HUD_COUNT
 };
 typedef struct {
@@ -70,6 +73,8 @@ typedef struct {
     uint8_t menuOpacity; /* 1 to 6: clear, 25%, 50%, 75%, 85%, solid */
     uint8_t menuAcross;  /* 1 to 3: left, center, right */
     uint8_t menuDown;    /* 1 to 3: top, middle, low */
+    uint8_t splitByCrystal; /* the full-game timer's splits: 0 each level, 1 each crystal */
+    uint8_t timingStrip;    /* 1: the timing strip at the picture's bottom edge */
 } pr_settings;
 
 void pr_settings_default(pr_settings *s);
