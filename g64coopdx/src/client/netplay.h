@@ -460,7 +460,9 @@ struct G64Inspect;
 int netplay_practice_trainer_rows(void);
 /* The trainers' log's newest lines (milestone 13), as many as practice's Trainer log setting shows, oldest first.
    Returns the count; 0 while the trainers are off. */
-int netplay_practice_trainer_log(const char **lines, int max);
+int netplay_practice_trainer_log(const char **lines, int *colors, int max);
+/* The trainers' log's place (practice's HUD layout): 0 at the default place, under the trainers' panels. */
+int netplay_practice_trainer_log_place(int *x, int *y);
 int netplay_practice_trainers_on(void);
 void netplay_practice_set_trainers(int on);
 struct G64TrainerView;

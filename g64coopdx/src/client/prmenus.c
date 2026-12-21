@@ -55,6 +55,7 @@ static const pr_item layoutItems[] = {
     PLACE("Full-game timer", PR_HUD_GAME), PLACE("Watch list", PR_HUD_WATCH),
     NUMBER("Controller display x", &pr_set.hud[PR_HUD_PAD].x, 0, 160),
     NUMBER("Controller display y", &pr_set.hud[PR_HUD_PAD].y, 0, 120),
+    PLACE("Trainer log", PR_HUD_LOG),
 };
 static const pr_menu layoutMenu = {"HUD layout", layoutItems, COUNT(layoutItems), 0, 1};
 
@@ -328,6 +329,9 @@ static const pr_item trainerItems[] = {
     STATE("L mash timing", trainer_toggle, trainer_text, 0),
     STATE("MBZ-L timing", trainer_toggle, trainer_text, 1),
     STATE("Line keeper", trainer_toggle, trainer_text, 2),
+    STATE("Moon Pound aim", trainer_toggle, trainer_text, 3),
+    STATE("Boss windows", trainer_toggle, trainer_text, 4),
+    STATE("Wall clip", trainer_toggle, trainer_text, 5),
     CHOICE("Trainer log", &pr_state.trainerLog, trainerLogNames, 5),
 };
 static MENU(trainerMenu, "Trainers", trainerItems);
@@ -669,6 +673,7 @@ static const pr_item collItems[] = {
     TOGGLE("Collision spheres", &pr_state.collSpheres),
     TOGGLE("Enemy collision spheres", &pr_state.collEnemies),
     TOGGLE("Open collision edges", &pr_state.collEdges),
+    TOGGLE("Moon Pound holes", &pr_state.collHoles),
 };
 static MENU(collMenu, "Collision view", collItems);
 
@@ -709,6 +714,8 @@ static const char *const opacityNames[] = {"", "clear", "25%", "50%", "75%", "85
 static const char *const acrossNames[] = {"", "left", "center", "right"};
 static const char *const downNames[] = {"", "top", "middle", "low"};
 
+static const char *const trainerHoldNames[] = {"", "off", "1 s", "2 s", "3 s"};
+
 static const pr_item settingsItems[] = {
     ACTION("Save settings", settings_action, 0),
     ACTION("Load settings", settings_action, 1),
@@ -718,6 +725,7 @@ static const pr_item settingsItems[] = {
     CHOICE_FN("Menu opacity", &pr_set.menuOpacity, 1, PR_OPACITY_STEPS, opacityNames, NULL),
     CHOICE_FN("Menu position across", &pr_set.menuAcross, 1, 3, acrossNames, NULL),
     CHOICE_FN("Menu position down", &pr_set.menuDown, 1, 3, downNames, NULL),
+    CHOICE_FN("Trainer result hold", &pr_set.trainerHold, 1, PR_HOLD_STEPS, trainerHoldNames, NULL),
     HOLD_ACTION("Clear practice best times", bests_action, 0, "Forgets every practice best time"),
     WARN_ACTION("Save file", save_file, 0, "Edits your real save!"),
 };

@@ -425,10 +425,219 @@ static void line_watch(void) {
     lk.walkFrames = 0;
 }
 
+/* ---- Milestone 14: Moon Pound aim, boss windows and wall clip, the practice ROM's (trainers.c). They run only when
+   the client turns them on (G64_TOOL_TRAINERS): the Moon Pound aim reads the level's faces each frame. */
+extern f32 gravity;
+extern f32 levelHandScale;
+extern s16 currentSaveSlot;
+int G64PracticeToolsBusy(void);
+int G64PracticeNoclipOn(void);
+
+static s32 trainerBits;
+static G64MoonView moonOld; /* the view of the frame before */
+
+void G64PracticeSetTrainers(int bits) {
+    bits &= G64_TRAINER_MOON | G64_TRAINER_BOSS | G64_TRAINER_CLIP;
+    /* A trainer turned on or off starts again. */
+    if ((bits ^ trainerBits) & G64_TRAINER_MOON) {
+        G64MoonReset();
+        memclear(&trainer.moon, sizeof trainer.moon);
+        moonOld.live = 0;
+    }
+    if ((bits ^ trainerBits) & G64_TRAINER_BOSS) {
+        G64BossReset();
+        memclear(&trainer.boss, sizeof trainer.boss);
+    }
+    if ((bits ^ trainerBits) & G64_TRAINER_CLIP) {
+        trainer.clipLive = trainer.clipHas = 0;
+        trainer.clipWhy = G64_CLIP_NOT_HOLDING;
+    }
+    trainerBits = bits;
+    trainer.bits = bits;
+}
+
+int G64PracticeTrainerBits(void) { return trainerBits; }
+
+static int finite_f(f32 v) { return v == v && v < 3.0e38f && v > -3.0e38f; }
+
+/* The Moon Pound aim's reads. 0 when a number is not usable. */
+static int moon_read(G64MoonIn *m, const Pad *p) {
+    if (hand.obj == NULL || hand.phys == NULL)
+        return 0;
+    m->pos[0] = hand.pos.x;
+    m->pos[1] = hand.pos.y;
+    m->pos[2] = hand.pos.z;
+    m->vel[0] = hand.vel.x;
+    m->vel[1] = hand.vel.y;
+    m->vel[2] = hand.vel.z;
+    m->radius = hand.obj->spheres[0].radius;
+    m->gravity = gravity;
+    m->handFriction = hand.phys->friction;
+    m->slamRadius = 16.0f * levelHandScale / 0.05f;
+    m->camYaw = camera.rot.y;
+    m->actionLock = handControl.actionLock;
+    m->actionTime = handControl.actionTime;
+    m->mode = hand.state->mode;
+    m->waterState = hand.state->waterState;
+    m->onGround = hand.obj->onGround;
+    m->aHeld = p->button[BUTTON_A] != 0;
+    m->scaled = player.powerups[4] != 0 || gameInfo.level == SPACEBOSS3;
+    m->noExit = gameInfo.level < 8 && saveSlot[currentSaveSlot].hubTarget != saveSlot[currentSaveSlot].hubLevel &&
+                !ballStatic && !gameInfo.worldComplete[6];
+    return finite_f(m->pos[0]) && finite_f(m->pos[1]) && finite_f(m->pos[2]) && finite_f(m->vel[0]) &&
+           finite_f(m->vel[1]) && finite_f(m->vel[2]) && finite_f(m->radius) && finite_f(m->gravity) &&
+           finite_f(m->handFriction) && finite_f(m->slamRadius) && finite_f(m->camYaw);
+}
+
+static void moon_step(const Pad *p) {
+    G64MoonIn in;
+    if (!moon_read(&in, p)) {
+        G64MoonReset();
+        trainer.moon.live = 0;
+        moonOld.live = 0;
+        return;
+    }
+    moonOld = trainer.moon;
+    G64MoonStep(&in, &trainer.moon);
+    /* The glove has just slammed. The Z that did it was read in this frame: cell 0 of the frame before's view. */
+    if (in.mode == HAND_SLAM && moonOld.live && !trainer.moon.live) {
+        trainer.moonSlam = moonOld;
+        trainer.moonSlamCell = moonOld.cell[0];
+        trainer.moonSlams++;
+    }
+}
+
+/* Wall clip (MAZ-R with the ball bearing). The numbers are the practice ROM's: its model of the bearing's clip. */
+#define CLIP_LO 6.0f
+#define CLIP_HI_BASE 2.99f
+#define CLIP_SLOPE_AIR 2.95f
+#define CLIP_SLOPE_GROUND 2.6f
+#define CLIP_MIN_AIR 3.2f
+#define CLIP_MIN_GROUND 5.5f
+#define CLIP_SQUARE 0.866f
+#define CLIP_WATCH 8
+#define CLIP_SHOW 90
+#define CLIP_THROUGH 0.5f
+static struct {
+    int mode;      /* the glove's action after the frame before; -1: none read */
+    int live, verdict;
+    float dist, speed, hi;
+    float n[3], pt[3];
+} clipPrev;
+static float clipN[3], clipPt[3]; /* the plane of the last cancel */
+
+static void clip_step(const Pad *p) {
+    int mode = hand.state->mode, holding = mode == HAND_JOINED || mode == HAND_PREWHACK, k;
+    float pos[3], vel[3], hpos[3];
+    G64WallHit wall;
+    hpos[0] = hand.pos.x;
+    hpos[1] = hand.pos.y;
+    hpos[2] = hand.pos.z;
+    /* The cancel: Z in this frame with the aim held after the frame before. It starts from the state that the frame
+       before left, which the live part read then. */
+    if (clipPrev.mode == HAND_PREWHACK && clipPrev.live && p->button[BUTTON_Z]) {
+        trainer.clipHas = 1;
+        trainer.clipRVerdict = clipPrev.verdict;
+        trainer.clipRDist = clipPrev.dist;
+        trainer.clipRSpeed = clipPrev.speed;
+        trainer.clipRHi = clipPrev.hi;
+        trainer.clipOutcome = G64_CO_PENDING;
+        trainer.clipRAt = -1;
+        trainer.clipAge = 0;
+        trainer.clipBehind = 0.0f;
+        for (k = 0; k < 3; k++) {
+            clipN[k] = clipPrev.n[k];
+            clipPt[k] = clipPrev.pt[k];
+        }
+    } else if (trainer.clipHas) {
+        if (trainer.clipAge < 0xFFFF)
+            trainer.clipAge++;
+        if (trainer.clipRAt < 0 && p->pressed[BUTTON_SHOULDER_RIGHT] && trainer.clipAge <= CLIP_WATCH)
+            trainer.clipRAt = trainer.clipAge;
+    }
+    if (trainer.clipHas) {
+        /* The glove's center behind the wall's plane is a clip. The frame of the cancel is the first one watched. */
+        if (trainer.clipAge < CLIP_WATCH && trainer.clipOutcome == G64_CO_PENDING) {
+            float sd = 0.0f;
+            for (k = 0; k < 3; k++)
+                sd += clipN[k] * (hpos[k] - clipPt[k]);
+            if (sd < trainer.clipBehind)
+                trainer.clipBehind = sd;
+            if (sd < -CLIP_THROUGH)
+                trainer.clipOutcome = G64_CO_CLIPPED;
+        }
+        if (trainer.clipAge == CLIP_WATCH) {
+            if (trainer.clipOutcome == G64_CO_PENDING)
+                trainer.clipOutcome = G64_CO_NO_CLIP;
+            trainer.clipResults++;
+        }
+        if (trainer.clipAge > CLIP_SHOW)
+            trainer.clipHas = 0;
+    }
+    trainer.clipLive = 0;
+    clipPrev.mode = mode;
+    clipPrev.live = 0;
+    if (!holding) {
+        trainer.clipWhy = G64_CLIP_NOT_HOLDING;
+        return;
+    }
+    if (ballControl.type != BALL_MODE_BEARING) {
+        trainer.clipWhy = G64_CLIP_NOT_BEARING;
+        return;
+    }
+    pos[0] = ball.pos.x;
+    pos[1] = ball.pos.y;
+    pos[2] = ball.pos.z;
+    vel[0] = ball.vel.x;
+    vel[1] = 0.0f;
+    vel[2] = ball.vel.z;
+    if (!finite_f(pos[0]) || !finite_f(pos[1]) || !finite_f(pos[2]) || !finite_f(vel[0]) || !finite_f(vel[2]) ||
+        !G64MoonWallScan(pos, vel, &wall)) {
+        trainer.clipWhy = G64_CLIP_NO_WALL;
+        return;
+    }
+    trainer.clipWhy = G64_CLIP_OK;
+    trainer.clipLive = 1;
+    trainer.clipGround = hand.obj != NULL && hand.obj->planes[0] != NULL;
+    trainer.clipAngled = wall.cosA < CLIP_SQUARE;
+    trainer.clipDist = wall.dist;
+    trainer.clipSpeed = wall.speedN;
+    trainer.clipLo = CLIP_LO;
+    trainer.clipMin = trainer.clipGround ? CLIP_MIN_GROUND : CLIP_MIN_AIR;
+    trainer.clipHi = (trainer.clipGround ? CLIP_SLOPE_GROUND : CLIP_SLOPE_AIR) * wall.speedN + CLIP_HI_BASE;
+    trainer.clipVerdict = wall.speedN < trainer.clipMin        ? G64_CV_SLOW
+                          : wall.dist < trainer.clipLo - 0.05f ? G64_CV_NEAR
+                          : wall.dist > trainer.clipHi         ? G64_CV_FAR
+                                                               : G64_CV_IN;
+    clipPrev.live = 1;
+    clipPrev.verdict = trainer.clipVerdict;
+    clipPrev.dist = trainer.clipDist;
+    clipPrev.speed = trainer.clipSpeed;
+    clipPrev.hi = trainer.clipHi;
+    for (k = 0; k < 3; k++) {
+        clipPrev.n[k] = wall.normal[k];
+        clipPrev.pt[k] = wall.point[k];
+    }
+}
+
+static void tricks_quiet(void) {
+    trainer.moon.live = 0;
+    moonOld.live = 0;
+    trainer.clipLive = 0;
+    trainer.clipWhy = G64_CLIP_NOT_HOLDING;
+    clipPrev.mode = -1;
+    clipPrev.live = 0;
+}
+
 void G64PracticeTrainerStep(void) {
     const Pad *p = &pad[ActiveController];
     int mode;
     float speed;
+    /* The boss trainer has its own conditions (g64bosswin.c). */
+    if (trainerBits & G64_TRAINER_BOSS) {
+        if (G64PracticeNoclipOn() || !G64BossStep(&trainer.boss))
+            trainer.boss.live = 0;
+    }
     /* Only while the player plays a level: anything else ends what is under way. */
     if (gameInfo.mode != 4 || !GameBeingPlayed() || gamePaused || hand.state == NULL ||
         controlMethod != CONTROL_HAND) {
@@ -436,6 +645,7 @@ void G64PracticeTrainerStep(void) {
         trainer.mbzOn = 0;
         line_drop(G64_LINE_CAMERA);
         line_watch();
+        tricks_quiet();
         return;
     }
     mode = hand.state->mode;
@@ -444,6 +654,15 @@ void G64PracticeTrainerStep(void) {
     mbz_step(mode, p, speed);
     line_step(mode, p);
     line_watch();
+    /* The practice ROM's other rule for these: the glove under the player's control, no noclip or moon jump. */
+    if (handControl.noControlTimer != 0 || G64PracticeToolsBusy()) {
+        tricks_quiet();
+        return;
+    }
+    if (trainerBits & G64_TRAINER_MOON)
+        moon_step(p);
+    if (trainerBits & G64_TRAINER_CLIP)
+        clip_step(p);
 }
 
 void G64PracticeTrainers(G64TrainerView *out) {

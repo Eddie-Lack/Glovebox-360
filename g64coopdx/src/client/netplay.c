@@ -2876,8 +2876,17 @@ static void ghost_save(const g64_ghost *g) {
 static int trainersOn, trainerHave, trainerRuns, trainerTries;
 static G64TrainerView trainerNow;
 static int trainerWalks;
+/* Milestone 14: the counts of the Moon Pound aim's slams, the boss windows' events and the wall clip's cancels
+   that were logged; the views of the trainers whose result holds, and the frame at which each hold ends. */
+static int trainerSlams, trainerClips;
+static unsigned trainerBossTotal;
+static G64TrainerView trainerHeld;
+static uint32_t trainerHoldUntil[6];
 static void trainer_log_clear(void);
 static void trainer_log_add(const char *text);
+static void trainer_log_color(const char *text, int color);
+static void trainer_hold(int bit);
+static void trainer_results(void);
 
 static void practice_second_start(void) {
     int i;
@@ -2900,6 +2909,9 @@ static void practice_second_start(void) {
     inspectHave = 0;
     trainerHave = 0;
     trainerRuns = trainerTries = trainerWalks = 0;
+    trainerSlams = trainerClips = 0;
+    trainerBossTotal = 0;
+    memset(trainerHoldUntil, 0, sizeof trainerHoldUntil);
     trainer_log_clear();
     trainersOn = getenv("G64_TEST_TRAINERS") != NULL;
     bests_load();
@@ -3114,6 +3126,7 @@ static void practice_view(void) {
                  trainerNow.mashLast.peak);
         if ((pr_state.trainers & 1) || getenv("G64_TEST_TRAINERS"))
             trainer_log_add(text);
+        trainer_hold(0);
     }
     if (trainerNow.mbzTries != trainerTries) {
         char text[48];
@@ -3131,6 +3144,7 @@ static void practice_view(void) {
                             : "LATE");
         if ((pr_state.trainers & 2) || getenv("G64_TEST_TRAINERS"))
             trainer_log_add(text);
+        trainer_hold(1);
     }
     if (trainerNow.lineWalks != trainerWalks) {
         char text[48];
@@ -3140,6 +3154,62 @@ static void practice_view(void) {
                  trainerNow.lineLastCross < 0 ? "L" : "R");
         if ((pr_state.trainers & 4) || getenv("G64_TEST_TRAINERS"))
             trainer_log_add(text);
+        trainer_hold(2);
+    }
+    trainer_results();
+}
+
+/* Milestone 14's results: each Moon Pound slam, each boss window event and each wall clip cancel goes to the log,
+   with the practice ROM's tags (MP, BW, WC) and colors. */
+static void trainer_results(void) {
+    static const char *const cells[] = {"NOT CHECKED", "LAND", "CLIP", "NO Z", "VOID"};
+    static const char *const verdicts[] = {"IN", "TOO FAR", "TOO CLOSE", "TOO SLOW"};
+    int shows = getenv("G64_TEST_TRAINERS") != NULL;
+    char text[48];
+    if (trainerNow.moonSlams < trainerSlams)
+        trainerSlams = 0;
+    if (trainerNow.clipResults < trainerClips)
+        trainerClips = 0;
+    if (trainerNow.boss.total < trainerBossTotal)
+        trainerBossTotal = 0;
+    if (trainerNow.moonSlams != trainerSlams) {
+        const G64MoonView *m = &trainerNow.moonSlam;
+        int c = trainerNow.moonSlamCell;
+        trainerSlams = trainerNow.moonSlams;
+        if (c == G64_MC_LAND && m->hasTarget)
+            snprintf(text, sizeof text, "MP LAND %.1f FROM A HOLE", m->dist);
+        else
+            snprintf(text, sizeof text, "MP %s", cells[c >= 0 && c < 5 ? c : 0]);
+        if ((pr_state.trainers & 8) || shows)
+            trainer_log_color(text, c == G64_MC_CLIP ? 1 : c == G64_MC_LAND ? 3 : 4);
+        trainer_hold(3);
+    }
+    if (trainerNow.boss.total != trainerBossTotal) {
+        unsigned fresh = trainerNow.boss.total - trainerBossTotal;
+        int i = (int)(fresh < (unsigned)trainerNow.boss.nEvents ? fresh : (unsigned)trainerNow.boss.nEvents);
+        trainerBossTotal = trainerNow.boss.total;
+        /* The oldest new event first: the log's newest line is the boss's newest event. */
+        while (--i >= 0) {
+            char e[32];
+            int color = G64BossEventText(e, sizeof e, &trainerNow.boss.events[i]);
+            snprintf(text, sizeof text, "BW %c %s", G64BossLetter(trainerNow.boss.events[i].chan), e);
+            if ((pr_state.trainers & 16) || shows)
+                trainer_log_color(text, color);
+        }
+        trainer_hold(4);
+    }
+    if (trainerNow.clipResults != trainerClips) {
+        char r[16];
+        trainerClips = trainerNow.clipResults;
+        if (trainerNow.clipRAt < 0)
+            snprintf(r, sizeof r, "NO R");
+        else
+            snprintf(r, sizeof r, "R+%d", trainerNow.clipRAt);
+        snprintf(text, sizeof text, "WC %s %.1f %s %s", verdicts[trainerNow.clipRVerdict & 3], trainerNow.clipRDist, r,
+                 trainerNow.clipOutcome == G64_CO_CLIPPED ? "CLIPPED" : "NO CLIP");
+        if ((pr_state.trainers & 32) || shows)
+            trainer_log_color(text, trainerNow.clipOutcome == G64_CO_CLIPPED ? 1 : 3);
+        trainer_hold(5);
     }
 }
 
@@ -3184,33 +3254,53 @@ int netplay_practice_trainers_on(void) { return trainersOn; }
 /* The trainers' rows that show: bit 0 L mash timing, bit 1 MBZ-L timing. A test's G64_TEST_TRAINERS shows both. */
 int netplay_practice_trainer_rows(void) { return getenv("G64_TEST_TRAINERS") ? 7 : pr_state.trainers; }
 
-/* The trainers' log (milestone 13): each finished L mash run, MBZ-L attempt and line keeper walk, newest last. */
+/* The trainers' log (milestone 13): each finished L mash run, MBZ-L attempt and line keeper walk, newest last. From
+   milestone 14 also each Moon Pound slam, boss window event and wall clip cancel, with a color: 0 white, 1 green,
+   2 yellow, 3 red, 4 dim. */
 #define TRAINER_LOG 10
 static char trainerLog[TRAINER_LOG][48];
+static int trainerLogColor[TRAINER_LOG];
 static int trainerLogCount;
 static void trainer_log_clear(void) { trainerLogCount = 0; }
-static void trainer_log_add(const char *text) {
+static void trainer_log_color(const char *text, int color) {
     int i;
     if (trainerLogCount == TRAINER_LOG) {
-        for (i = 1; i < TRAINER_LOG; i++)
+        for (i = 1; i < TRAINER_LOG; i++) {
             memcpy(trainerLog[i - 1], trainerLog[i], sizeof trainerLog[0]);
+            trainerLogColor[i - 1] = trainerLogColor[i];
+        }
         trainerLogCount--;
     }
+    trainerLogColor[trainerLogCount] = color;
     snprintf(trainerLog[trainerLogCount++], sizeof trainerLog[0], "%s", text);
     if (getenv("G64_TEST_PRACTICE_LOG"))
         plog_printf("practice: the trainers' log: %s", text);
 }
+static void trainer_log_add(const char *text) { trainer_log_color(text, 0); }
 
-int netplay_practice_trainer_log(const char **lines, int max) {
+int netplay_practice_trainer_log(const char **lines, int *colors, int max) {
     static const int lengths[] = {0, 5, 6, 8, 10};
     int want = lengths[pr_state.trainerLog % 5], n = trainerLogCount < want ? trainerLogCount : want, i;
     if (!netplay_practice() || !trainersOn)
         return 0;
     n = n < max ? n : max;
-    for (i = 0; i < n; i++)
+    for (i = 0; i < n; i++) {
         lines[i] = trainerLog[trainerLogCount - n + i];
+        if (colors)
+            colors[i] = trainerLogColor[trainerLogCount - n + i];
+    }
     return n;
 }
+
+/* The log's place (HUD layout's Trainer log): x its right edge and y its top, in units of 2 pixels of a 320 by 240
+   picture. Returns 0 at the default place, which is under the trainers' panels. */
+int netplay_practice_trainer_log_place(int *x, int *y) {
+    const pr_hud_place *p = &pr_set.hud[PR_HUD_LOG];
+    *x = p->x;
+    *y = p->y;
+    return !(p->x == 152 && p->y == 22);
+}
+
 void netplay_practice_set_trainers(int on) {
     trainersOn = on != 0;
     /* The Esc menu's Trainers turns every row on or off; the practice menu's rows keep their own. */
@@ -3220,10 +3310,109 @@ void netplay_practice_set_trainers(int on) {
         pr_state.trainers = 3;
     practice_log(trainersOn ? "trainers on" : "trainers off");
 }
+
+/* The result hold (Settings' Trainer result hold): a trainer whose attempt ended shows its result for 1 to 3 seconds
+   of game frames (20 a second, as on the console), even when a new attempt starts. bit: 0 L mash, 1 MBZ-L, 2 line
+   keeper, 3 Moon Pound aim, 4 boss windows, 5 wall clip. */
+static void trainer_copy(G64TrainerView *d, const G64TrainerView *src, int bit) {
+    switch (bit) {
+    case 0:
+        d->mashing = src->mashing;
+        d->mash = src->mash;
+        d->mashRuns = src->mashRuns;
+        d->mashLast = src->mashLast;
+        break;
+    case 1:
+        d->mbzOn = src->mbzOn;
+        d->mbzFrame = src->mbzFrame;
+        d->mbz = src->mbz;
+        d->mbzTries = src->mbzTries;
+        d->mbzLast = src->mbzLast;
+        break;
+    case 2:
+        d->lineLive = src->lineLive;
+        d->lineAdvice = src->lineAdvice;
+        d->lineWhy = src->lineWhy;
+        d->lineErr = src->lineErr;
+        d->lineCross = src->lineCross;
+        memcpy(d->lineStrip, src->lineStrip, sizeof d->lineStrip);
+        d->lineShare = src->lineShare;
+        d->lineWalks = src->lineWalks;
+        d->lineLastFrames = src->lineLastFrames;
+        d->lineLastCross = src->lineLastCross;
+        break;
+    case 3:
+        d->moon = src->moon;
+        break;
+    case 4:
+        d->boss = src->boss;
+        break;
+    default:
+        d->clipHas = src->clipHas;
+        d->clipRVerdict = src->clipRVerdict;
+        d->clipOutcome = src->clipOutcome;
+        d->clipRAt = src->clipRAt;
+        d->clipAge = src->clipAge;
+        d->clipRDist = src->clipRDist;
+        d->clipRSpeed = src->clipRSpeed;
+        d->clipRHi = src->clipRHi;
+        d->clipBehind = src->clipBehind;
+        d->clipLive = src->clipLive;
+        d->clipWhy = src->clipWhy;
+        d->clipVerdict = src->clipVerdict;
+        d->clipGround = src->clipGround;
+        d->clipAngled = src->clipAngled;
+        d->clipDist = src->clipDist;
+        d->clipSpeed = src->clipSpeed;
+        d->clipLo = src->clipLo;
+        d->clipHi = src->clipHi;
+        d->clipMin = src->clipMin;
+        break;
+    }
+}
+
+static void trainer_hold(int bit) {
+    int frames = pr_set.trainerHold > 1 ? (pr_set.trainerHold - 1) * 20 : 0;
+    if (bit < 0 || bit >= 6)
+        return;
+    trainerHoldUntil[bit] = 0;
+    if (frames == 0)
+        return;
+    if (bit == 3) {
+        /* The slam's own view: the frame before its Z. */
+        trainerHeld.moon = trainerNow.moonSlam;
+        trainerHeld.moon.live = 1;
+    } else {
+        trainer_copy(&trainerHeld, &trainerNow, bit);
+    }
+    if (bit == 0)
+        trainerHeld.mashing = 0;
+    else if (bit == 1)
+        trainerHeld.mbzOn = 0;
+    else if (bit == 2)
+        trainerHeld.lineLive = 0;
+    trainerHoldUntil[bit] = g64_iclient_frame(iclient) + (uint32_t)frames;
+    if (trainerHoldUntil[bit] == 0)
+        trainerHoldUntil[bit] = 1;
+}
+
 int netplay_practice_trainers(G64TrainerView *out) {
+    uint32_t frame;
+    int bit;
     if (!netplay_practice() || !trainersOn || !trainerHave)
         return 0;
     *out = trainerNow;
+    frame = g64_iclient_frame(iclient);
+    out->held = 0;
+    for (bit = 0; bit < 6; bit++)
+        if (trainerHoldUntil[bit] && (int32_t)(trainerHoldUntil[bit] - frame) > 0) {
+            trainer_copy(out, &trainerHeld, bit);
+            out->held |= 1 << bit;
+            if (bit == 4)
+                out->boss.frame2 = out->boss.lastFrame2; /* the newest event stays bright */
+        } else {
+            trainerHoldUntil[bit] = 0;
+        }
     return 1;
 }
 int netplay_practice_ghost_on(void) { return ghostOn; }
@@ -4454,8 +4643,9 @@ static void pr_record_step(rb_input *in, int ownPress) {
             return;
         }
         in->buttons = prRec[prRecFrame].b;
-        in->x = prRec[prRecFrame].x;
-        in->y = prRec[prRecFrame].y;
+        /* A recording from a file may hold any stick: it plays back as far as a controller's stick goes. */
+        in->x = (int8_t)(prRec[prRecFrame].x < -80 ? -80 : prRec[prRecFrame].x > 80 ? 80 : prRec[prRecFrame].x);
+        in->y = (int8_t)(prRec[prRecFrame].y < -80 ? -80 : prRec[prRecFrame].y > 80 ? 80 : prRec[prRecFrame].y);
         prRecFrame++;
     } else if (prRecording && frame >= prRecStart) {
         if (practiceGate.paused || practiceGate.slow > 1) {
@@ -5131,6 +5321,16 @@ static void pr_tools_frame(void) {
             pr_poke_ask(a, b, address, value);
             prAsked = 1;
         }
+    /* The trainers that run in the game (milestone 14) stand like a tool too. */
+    {
+        int want = trainersOn ? (pr_state.trainers >> 3) & 7 : 0;
+        if (getenv("G64_TEST_TRAINERS") && trainersOn)
+            want = 7;
+        if (prTools.trainers != want) {
+            g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_TRAINERS, want);
+            prAsked = 1;
+        }
+    }
     /* Difficulty stands like a tool: every instance and every load gets it again. */
     if (pr_state.difficulty && prTools.difficulty != pr_state.difficulty - 1) {
         g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_DIFFICULTY, pr_state.difficulty - 1);
@@ -6463,6 +6663,7 @@ int netplay_practice_overlay(void *lines, int max, int *depth) {
     set.spheres = pr_state.collSpheres;
     set.enemySpheres = pr_state.collEnemies;
     set.edges = pr_state.collEdges;
+    set.holes = pr_state.collHoles;
     set.hidden = pr_state.collHidden;
     set.radius = radii[pr_state.collRadius & 3];
     have = pr_coll_camera(eye, dir);

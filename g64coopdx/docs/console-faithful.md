@@ -535,11 +535,8 @@ Milestone 13 adds the rest of the practice ROM's tools that milestone 12 left ou
   `G64PracticeTrainerStep` and changes nothing in the game. It takes an angle that is not finite, or is far out of
   range, as 0. The trainers' log is the client's: the last 10 results.
 - **The protocol.** Values 11 and 12 raise it to 31.
-- **Not done yet.**
-  - The trainers Moon Pound aim, Boss windows and Wall clip. Their models are large (about 2,600 lines in the
-    practice ROM), and Wall clip needs Moon Pound aim's wall scan.
-  - The trainers' result hold, and the trainers' log's place in the HUD settings.
-  - The collision view's Moon Pound holes, which need Moon Pound aim.
+- **Left for milestone 14.** The trainers Moon Pound aim, Boss windows and Wall clip, the trainers' result hold,
+  the trainers' log's place in the HUD settings and the collision view's Moon Pound holes.
 - **Tests.** `make practice` sends difficulty and spawn actor to hosts without practice, and checks that nothing
   changes. It sets and resets the difficulty, makes a garib and an extra life, and is refused an enemy the level
   doesn't have. It makes a pick-up and an enemy the level has, plays them with input, saves and loads. It writes slot 1 through a file into slot 5, loads it and finds the frames after the save again. It
@@ -548,3 +545,41 @@ Milestone 13 adds the rest of the practice ROM's tools that milestone 12 left ou
   collision view on and finds the center's face, counts a missed tap, decodes the timing strip from a picture, records
   the frame log, spawns a garib, writes and reads slot 1 and the recording, and plays the recording read from its
   file.
+
+## What milestone 14 changed
+
+Milestone 14 adds the practice ROM's last three trainers and what goes with them. Practice is then the practice
+ROM's, but for the parts listed in milestone 12 as not on the PC.
+
+- **Moon Pound aim.** `weemitt/src/game/g64moonaim.c` is a port of the practice ROM's `moonaim.c`. It reads the
+  level's collision faces near the glove, finds the holes above mesh corners, and plays a slam forward for a Z on
+  each of the next 8 frames. On the console the trainer's hook runs before a frame; here it runs after one
+  (`G64PracticeTrainerStep`). So cell k is a Z in the frame k + 1 frames after the read. The build of the faces is
+  done in one call: the PC has no time budget, and the flags `SLOW` and `BUILD` are gone. A slam's result is cell 0
+  of the view of the frame before the slam.
+- **Boss windows.** `weemitt/src/game/g64bosswin.c` is a port of `bosswin.c`, without its drawing. It reads the
+  whale, the Prehistoric boss and the last Space fight. The step after a frame sees what the console's hook sees at
+  the start of the next pass, so the pass numbers are the console's.
+- **Wall clip.** It uses Moon Pound aim's wall scan (`G64MoonWallScan`). The cancel is a Z in this frame with the
+  slap's windup after the frame before, so the live numbers of the frame before are kept for it.
+- **The switch in the game.** Moon Pound aim reads many faces each frame. The three run only when the client turns
+  them on with practice value 13 (`G64_PRACTICE_TRAINERS`, `G64_TOOL_TRAINERS`), which the host checks like any
+  tool. The client compares the menu with the game each frame (`pr_tools_frame`). Their state is in the game's
+  statics, outside the hash, like the other trainers'.
+- **The drawing.** The client draws the panels with the practice ROM's words and colors
+  (`draw_practice_trainers` in `weemitt/src/port/menu.cpp`). It logs each slam, boss event and cancel with the
+  tags `MP`, `BW` and `WC` and their colors (`trainer_results` in `src/client/netplay.c`).
+- **The result hold and the log's place.** Both are client settings in `practice-settings.txt`: `trainer_hold`, and
+  the HUD place `trainer_log`. The hold keeps a copy of the trainer's view and counts game frames, 20 a second as on
+  the console. Unlike the practice ROM, the log's place is saved.
+- **Moon Pound holes.** The collision view asks `G64MoonHoles` for the holes near the glove, and draws a violet
+  post on each, turned to the camera (`add_holes` in `weemitt/src/game/g64prcoll.c`).
+- **No lag warnings.** The practice ROM warns that these can add lag. The warnings give the console's cost, and are
+  left out.
+- **Recordings.** A recording read from a file plays its stick back clamped to a controller's range.
+- **The protocol.** Value 13 raises it to 32.
+- **Tests.** `make practice` jumps in Pirates 1, reads the aim, presses Z on the frame its cell names, and finds the
+  glove's hover at the aim's height. It walks a ball bearing (a poke) to a wall, reads the window, and cancels the
+  slap's windup for one result. It reads each of the three boss fights through the session, and a poke of the left
+  shoulder's health in the last Space fight is one hit. A host without practice refuses value 13.
+  `tests/net/prmenu_test.c` walks the new rows and checks the new settings keys.

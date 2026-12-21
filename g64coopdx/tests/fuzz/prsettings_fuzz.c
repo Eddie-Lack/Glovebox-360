@@ -16,7 +16,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     pr_settings_parse(&s, (const char *)data, size);
     if (s.ballNormal > 1 || s.menuPauses > 1 || s.hudShadow > 1 || s.timerFrames > 1 || s.inputHistory > 1 ||
         s.menuOpacity < 1 || s.menuOpacity > PR_OPACITY_STEPS || s.menuAcross < 1 || s.menuAcross > 3 ||
-        s.menuDown < 1 || s.menuDown > 3)
+        s.menuDown < 1 || s.menuDown > 3 || s.trainerHold < 1 || s.trainerHold > PR_HOLD_STEPS)
         abort();
     for (i = 0; i < PR_HUD_COUNT; i++)
         if (s.hud[i].on > 1 || s.hud[i].x > 160 || s.hud[i].y > 120)

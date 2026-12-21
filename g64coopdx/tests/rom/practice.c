@@ -237,10 +237,10 @@ static void refused(Engine *e, const void *boot) {
         rb_engine_game_enter(g64_iclient_game(player));
         G64PracticeTools(&t);
         check(G64PracticeHash() == 0 && t.moon == 0 && t.noclip == 0 && t.camera == 0 && t.chaos == 0 &&
-                  t.setCount == 0 && t.pokeWrites == 0 && t.pokesRunning == 0 && game_lives() != 8 &&
+                  t.trainers == 0 && t.setCount == 0 && t.pokeWrites == 0 && t.pokesRunning == 0 && game_lives() != 8 &&
                   t.difficulty != 2 && t.spawned == 0,
               "a host without practice refuses moon jump, noclip, the camera, chaos, set action, difficulty, spawn "
-              "actor and pokes");
+              "actor, the trainers and pokes");
     }
     stop();
     /* The same with a host that takes cheats: the practice ops still need practice. */
@@ -701,6 +701,179 @@ static void trainers(Engine *e, const void *boot) {
     }
 }
 
+/* Milestone 14: Moon Pound aim, boss windows and wall clip, the practice ROM's trainers. The client turns them on
+   with practice value 13, which the host checks like any tool. */
+enum { ATLANTISBOSS = 13, PREHISTORICBOSS = 28, SPACEBOSS3 = 40 };
+enum { PAD_A = 0x8000 };
+extern unsigned char portionHealth[];
+extern unsigned char ballControl[];
+
+static G64Inspect inspect_now(void);
+static void tool(int what, int value);
+
+static G64TrainerView trainers_now(void) {
+    G64TrainerView v;
+    rb_engine_game_enter(g64_iclient_game(player));
+    G64PracticeTrainers(&v);
+    return v;
+}
+
+/* The Moon Pound aim: a jump, the aim read, Z on the read that its cell names, then the glove's hover against the
+   aim's. One frame off would put the hover one jump step higher or lower. */
+static void moon_aim(Engine *e, const void *boot) {
+    G64TrainerView v, aim;
+    G64Inspect g;
+    int k, cell = -1;
+    float hover[3], ground;
+    char text[240];
+    start(e, boot, PIRATES1, 1);
+    settle();
+    run(100);
+    tool(G64_PRACTICE_TRAINERS, G64_TRAINER_MOON);
+    v = trainers_now();
+    check(v.bits == G64_TRAINER_MOON && !v.moon.live, "Moon Pound aim: on, and idle on the ground");
+    /* A jump: A for one frame, then the aim once the glove is off the ground. */
+    g = inspect_now();
+    ground = g.glove.pos[1];
+    frame_in(PAD_A, 0, 0);
+    for (k = 0; k < 10; k++) {
+        frame_in(0, 0, 0);
+        aim = trainers_now();
+        if (aim.moon.live && k >= 2)
+            break;
+    }
+    cell = aim.moon.aimCell;
+    printf("     Moon Pound aim: live %d, cell %d, faces %d, cells %d %d %d %d %d %d %d %d, hover %.2f\n", aim.moon.live,
+           cell, aim.moon.faces, aim.moon.cell[0], aim.moon.cell[1], aim.moon.cell[2], aim.moon.cell[3],
+           aim.moon.cell[4], aim.moon.cell[5], aim.moon.cell[6], aim.moon.cell[7], aim.moon.hover);
+    check(aim.moon.live && cell >= 0 && cell < G64_MOON_CELLS && aim.moon.faces > 0,
+          "Moon Pound aim: live in a jump, with the level's faces near");
+    if (cell < 0 || cell >= G64_MOON_CELLS)
+        cell = 0;
+    /* Cell k: Z on the read k + 1 frames from now. */
+    for (k = 0; k < cell; k++)
+        frame_in(0, 0, 0);
+    frame_in(PAD_Z, 0, 0);
+    for (k = 0; k < 3; k++) {
+        frame_in(0, 0, 0);
+        g = inspect_now();
+        hover[k] = g.glove.pos[1];
+    }
+    v = trainers_now();
+    snprintf(text, sizeof text,
+             "Moon Pound aim: Z on cell %d's read hovers at the aim's height (%.2f, %.2f above the ground; the glove "
+             "%.2f, %.2f, %.2f); the slam is logged once (%d), as cell %d (%d)",
+             cell, aim.moon.hover, aim.moon.hover - ground, hover[0], hover[1], hover[2], v.moonSlams, cell, v.moonSlamCell);
+    check(aim.moon.hover > ground + 1.0f && fabsf(hover[0] - aim.moon.hover) < 0.01f && fabsf(hover[1] - aim.moon.hover) < 0.01f && fabsf(hover[2] - aim.moon.hover) < 0.01f && v.moonSlams == 1 &&
+              v.moonSlamCell == aim.moon.cell[cell],
+          text);
+    run(100);
+    clean("the Moon Pound aim");
+    stop();
+}
+
+/* The wall clip: a ball bearing held against a wall gives the live window, and a cancel gives a result. */
+static void wall_clip(Engine *e, const void *boot) {
+    G64TrainerView v;
+    G64Inspect g;
+    int k, dir, live = 0, aimed = -1, notBearing;
+    uint32_t type = (uint32_t)(ballControl - port_ram) + 0x1F;
+    char text[240];
+    start(e, boot, ATLANTIS2, 1);
+    settle();
+    run(60);
+    tool(G64_PRACTICE_TRAINERS, G64_TRAINER_CLIP);
+    v = trainers_now();
+    notBearing = v.clipWhy == G64_CLIP_NOT_BEARING;
+    /* The ball's form as a ball bearing (BALL_MODE_BEARING, 3): a poke through the session. */
+    g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 1), 0, type, 3);
+    settle();
+    v = trainers_now();
+    check(notBearing && v.clipWhy != G64_CLIP_NOT_BEARING && v.clipWhy != G64_CLIP_NOT_HOLDING,
+          "wall clip: quiet with the rubber ball, awake with the ball bearing held");
+    /* Walk with the ball in each direction until a wall is in front of it. */
+    for (dir = 0; dir < 8 && !live; dir++) {
+        int sx = dir == 0 ? 0 : dir == 1 ? 80 : dir == 2 ? 0 : dir == 3 ? -80 : dir == 4 ? 56 : dir == 5 ? -56 : dir == 6 ? 56 : -56;
+        int sy = dir == 0 ? 80 : dir == 1 ? 0 : dir == 2 ? -80 : dir == 3 ? 0 : dir == 4 ? 56 : dir == 5 ? 56 : dir == 6 ? -56 : -56;
+        for (k = 0; k < 120 && !live; k++) {
+            frame_in(0, sx, sy);
+            v = trainers_now();
+            live = v.clipLive && v.clipDist > 0.0f && v.clipDist < 200.0f;
+        }
+    }
+    snprintf(text, sizeof text, "wall clip: a wall in front of the ball (%.1f away, speed %.1f, window %.1f to %.1f)",
+             v.clipDist, v.clipSpeed, v.clipLo, v.clipHi);
+    check(live && v.clipLo == 6.0f && v.clipHi > v.clipLo, text);
+    /* A for the slap's windup, then Z: the cancel. */
+    for (k = 0; k < 30 && aimed < 0; k++) {
+        frame_in(PAD_A, 0, 0);
+        g = inspect_now();
+        if (g.glove.action == 5) /* HAND_PREWHACK */
+            aimed = k;
+    }
+    v = trainers_now();
+    frame_in(PAD_Z, 0, 0);
+    run(12);
+    v = trainers_now();
+    snprintf(text, sizeof text, "wall clip: the cancel after the aim (frame %d) gives one result (%d): %d at %.1f, %s",
+             aimed, v.clipResults, v.clipRVerdict, v.clipRDist,
+             v.clipOutcome == G64_CO_CLIPPED ? "clipped" : v.clipOutcome == G64_CO_NO_CLIP ? "no clip" : "pending");
+    check(aimed >= 0 && v.clipResults == 1 && v.clipOutcome != G64_CO_PENDING, text);
+    run(100);
+    clean("the wall clip");
+    stop();
+}
+
+/* Boss windows in the three boss levels, through the session. In the last Space fight a poke of the left shoulder's
+   health is a hit that the trainer sees. */
+static void boss_windows(Engine *e, const void *boot) {
+    static const int levels[3] = {ATLANTISBOSS, PREHISTORICBOSS, SPACEBOSS3};
+    static const int bosses[3] = {G64_BOSS_ATLANTIS, G64_BOSS_PREHIST, G64_BOSS_SPACE};
+    G64TrainerView v;
+    int i, k;
+    char text[240], w[24];
+    for (i = 0; i < 3; i++) {
+        start(e, boot, levels[i], 1);
+        settle();
+        tool(G64_PRACTICE_TRAINERS, G64_TRAINER_BOSS);
+        for (k = 0; k < 600; k++) {
+            frame();
+            v = trainers_now();
+            if (v.boss.live)
+                break;
+        }
+        run(40);
+        v = trainers_now();
+        G64BossWindowText(w, sizeof w, &v.boss.win[i == 2 ? 2 : 0]);
+        snprintf(text, sizeof text, "boss windows in level %d: the fight is read (boss %d, hits %d of %d, window %s, "
+                 "%d frames to start)", levels[i], v.boss.boss, v.boss.hits, v.boss.maxHits, w, k);
+        check(v.boss.live && v.boss.boss == bosses[i] && v.boss.maxHits > 0, text);
+        if (levels[i] == SPACEBOSS3) {
+            uint32_t at = (uint32_t)(portionHealth - port_ram);
+            int was = v.boss.part[0];
+            unsigned total = v.boss.total;
+            g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 1), 0, at, (uint32_t)(was > 0 ? was - 1 : 0));
+            settle();
+            v = trainers_now();
+            snprintf(text, sizeof text, "boss windows: the left shoulder's health %d to %d is one hit (%u events, the "
+                     "newest %d on part %d)", was, v.boss.part[0], v.boss.total - total, v.boss.events[0].kind,
+                     v.boss.events[0].chan);
+            check(was > 0 && v.boss.part[0] == was - 1 && v.boss.total - total >= 1 &&
+                      v.boss.events[0].kind == G64_BEK_HIT && v.boss.events[0].chan == G64_BCH_LEFT,
+                  text);
+        }
+        run(100);
+        clean("the boss windows");
+        stop();
+    }
+}
+
+static void trainers14(Engine *e, const void *boot) {
+    moon_aim(e, boot);
+    wall_clip(e, boot);
+    boss_windows(e, boot);
+}
+
 /* The practice menu's tools (milestone 11) through the session: the ten slots, a save and a load at a frame (the
    recordings' way), a recording played back with the same hashes, the Game page's values and the ball controls. */
 extern int easyBallControls;
@@ -852,10 +1025,10 @@ static void poke_messages(void) {
               "bits, period or length");
     {
         /* The new values of the practice op, and one past each. */
-        static const int high[] = {1, G64_PRACTICE_NOCLIP_SPEEDS, 2, 3, G64_PRACTICE_ACTIONS - 1, 2};
+        static const int high[] = {1, G64_PRACTICE_NOCLIP_SPEEDS, 2, 3, G64_PRACTICE_ACTIONS - 1, 2, 2, 77, 7};
         int k;
-        ok = !g64_practice_value_ok(G64_PRACTICE_WHATS, 0);
-        for (k = 0; k < 6; k++)
+        ok = !g64_practice_value_ok(G64_PRACTICE_WHATS, 0) && G64_PRACTICE_TRAINERS == G64_PRACTICE_MOON + 8;
+        for (k = 0; k < 9; k++)
             ok &= g64_practice_value_ok(G64_PRACTICE_MOON + k, high[k]) &&
                   !g64_practice_value_ok(G64_PRACTICE_MOON + k, high[k] + 1) &&
                   !g64_practice_value_ok(G64_PRACTICE_MOON + k, -1);
@@ -1129,6 +1302,7 @@ int main(int argc, char **argv) {
     trainers(e, boot);
     menu_tools(e, boot);
     tools(e, boot);
+    trainers14(e, boot);
     forged_mark(e, boot);
     rb_engine_slots_clear();
     printf("%s practice's tools keep the game the same on the player's machine and the host's\n", failed ? "FAIL" : "ok  ");

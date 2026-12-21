@@ -47,6 +47,7 @@ enum {
     PR_HUD_GAME,   /* the full-game timer */
     PR_HUD_WATCH,  /* the memory view's watch list */
     PR_HUD_PAD,    /* the controller display's place; pr_run's padDisplay turns it on */
+    PR_HUD_LOG,    /* the trainers' log's place: x is its right edge; at the default it goes under the trainers */
     PR_HUD_COUNT
 };
 typedef struct {
@@ -75,7 +76,9 @@ typedef struct {
     uint8_t menuDown;    /* 1 to 3: top, middle, low */
     uint8_t splitByCrystal; /* the full-game timer's splits: 0 each level, 1 each crystal */
     uint8_t timingStrip;    /* 1: the timing strip at the picture's bottom edge */
+    uint8_t trainerHold;    /* 1 to 4: a trainer's result stays off, 1 s, 2 s or 3 s */
 } pr_settings;
+#define PR_HOLD_STEPS 4
 
 void pr_settings_default(pr_settings *s);
 void pr_bindings_default(pr_settings *s);

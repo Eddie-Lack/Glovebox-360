@@ -1,4 +1,5 @@
 /* The in-game menu: a menu bar with category windows, drawn with Dear ImGui over the game's frame. */
+#include <cstdarg>
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -3132,30 +3133,265 @@ static void draw_practice_trainers() {
             plog_printf("practice: the trainers show %s | %s | %s", lines[0], lines[1], lines[2]);
         }
     }
-    /* Each trainer's row in the practice menu is its own switch (milestone 12), and the trainers' log's lines go
-       under them (milestone 13). */
-    const char *shown[3 + 10];
-    int count = 0, rows = netplay_practice_trainer_rows();
+    /* Each trainer's row in the practice menu is its own switch (milestone 12). Milestone 14's panels follow: Moon
+       Pound aim, boss windows and wall clip, in the practice ROM's words and colors. The trainers' log's lines go
+       under them, or at the place that HUD layout gives them. */
+    static const ImU32 colors[] = {IM_COL32(255, 255, 255, 255), IM_COL32(96, 255, 96, 255),
+                                   IM_COL32(255, 224, 112, 255), IM_COL32(255, 80, 80, 255),
+                                   IM_COL32(112, 120, 136, 255), IM_COL32(192, 208, 255, 255)};
+    enum { WHITE, GREEN, YELLOW, RED, DIM, LABEL };
+    struct Row {
+        char text[64];
+        int color;
+        int strip; /* 1: the Moon Pound aim's cells */
+    };
+    Row rows[48];
+    int count = 0, mask = netplay_practice_trainer_rows();
+    auto add = [&](int color, const char *fmt, ...) {
+        if (count >= 48) {
+            return;
+        }
+        va_list args;
+        va_start(args, fmt);
+        vsnprintf(rows[count].text, sizeof rows[count].text, fmt, args);
+        va_end(args);
+        rows[count].color = color;
+        rows[count].strip = 0;
+        count++;
+    };
     for (int i = 0; i < 3; i++) {
-        if ((rows >> i) & 1) {
-            shown[count++] = lines[i];
+        if ((mask >> i) & 1) {
+            add(WHITE, "%s", lines[i]);
         }
     }
-    count += netplay_practice_trainer_log(shown + count, 10);
-    if (count == 0) {
-        return;
+    int baseCount = count;
+    if ((mask & 8) && (v.bits & G64_TRAINER_MOON)) {
+        static const char *const why[] = {"", "", "IN WATER", "GLOVE SCALED", "NO FACES"};
+        const G64MoonView *m = &v.moon;
+        if (!m->live) {
+            if (m->why >= G64_MW_SCALE && m->why <= G64_MW_NO_FACES) {
+                add(DIM, "MOON POUND %s", why[m->why]);
+            }
+        } else {
+            add(LABEL, "MOON POUND%s%s%s", (m->flags & G64_MOWF_NO_EXIT) ? "  NO EXIT" : "",
+                (m->flags & G64_MOWF_FULL) ? "  FULL" : "", (m->flags & G64_MOWF_CANDS) ? "  HOLES?" : "");
+            if (count < 48) {
+                rows[count].text[0] = 0;
+                rows[count].color = WHITE;
+                rows[count].strip = 1;
+                count++;
+            }
+            if (!m->hasTarget) {
+                add(DIM, "NO HOLE NEAR");
+            } else {
+                add(WHITE, "AIM %+.2f %+.2f", m->dx, m->dz);
+                if (m->zoneKnown && m->dist == 0.0f) {
+                    add(GREEN, "DIST 0.00 INSIDE");
+                } else {
+                    add(m->zoneKnown ? YELLOW : WHITE, "DIST %.2f%s", m->dist, m->zoneKnown ? " TO CLIP" : "");
+                }
+                if (m->dist > 0.0f && fabsf(m->stickX) <= 79.0f && fabsf(m->stickY) <= 79.0f) {
+                    add(LABEL, "STICK %+.0f %+.0f", m->stickX, m->stickY);
+                } else if (m->dist > 0.0f) {
+                    add(DIM, "STICK TOO FAR");
+                }
+                add(m->phase >= 0.2f && m->phase <= 1.9f ? GREEN : DIM, "PHASE %.2f", m->phase);
+            }
+        }
     }
-    float top = size.y * 0.2f, wide = 0.0f;
-    for (int i = 0; i < count; i++) {
-        float w = font->CalcTextSizeA(px, FLT_MAX, 0.0f, shown[i]).x;
-        wide = w > wide ? w : wide;
+    if ((mask & 16) && (v.bits & G64_TRAINER_BOSS) && v.boss.live) {
+        const G64BossView *b = &v.boss;
+        char a[32];
+        /* The last 8 events, newest first, four to a row. */
+        for (int r = 0; r < 2 && r * 4 < b->nEvents; r++) {
+            char row[64] = "";
+            for (int i = r * 4; i < r * 4 + 4 && i < b->nEvents && i < G64_BOSS_EVENTS; i++) {
+                G64BossEventToken(a, sizeof a, &b->events[i]);
+                size_t n = strlen(row);
+                snprintf(row + n, sizeof row - n, "%s%-9s", n ? " " : "", a);
+            }
+            add(DIM, "%s", row);
+        }
+        if (b->boss == G64_BOSS_ATLANTIS) {
+            static const char *const names[] = {"WHALE", "CRAB", "FISH", "DEAD"};
+            add(LABEL, "ATLANTIS %s  HITS %d/%d", names[b->phase & 3], b->maxHits - b->hits, b->maxHits);
+        } else if (b->boss == G64_BOSS_PREHIST) {
+            add(LABEL, "PREHISTORIC  HITS %d/%d", b->maxHits - b->hits, b->maxHits);
+        } else {
+            add(LABEL, "SPACE  L%d R%d HEAD %d", b->part[0], b->part[1], b->part[2]);
+        }
+        if (b->boss == G64_BOSS_SPACE) {
+            static const char *const parts[] = {"LEFT", "RIGHT", "HEAD"};
+            for (int i = 0; i < 3; i++) {
+                int c = G64BossWindowText(a, sizeof a, &b->win[i]);
+                add(c, "%-5s %d  %s", parts[i], b->part[i], a);
+            }
+        } else {
+            int c = G64BossWindowText(a, sizeof a, &b->win[0]);
+            add(c, "WINDOW %s", a);
+        }
+        if (b->nEvents > 0) {
+            int c = G64BossEventText(a, sizeof a, &b->events[0]);
+            /* The newest event stays bright for 2 seconds (40 game frames). */
+            add(b->frame2 - b->lastFrame2 < 40 ? c : DIM, "%s", a);
+        } else {
+            add(DIM, "NO EVENT YET");
+        }
+        if (b->boss == G64_BOSS_ATLANTIS) {
+            if (b->phase == 0) {
+                if (b->flags & G64_BWF_TOUCH_GROUND) {
+                    add(YELLOW, "TOUCH: BALL NOT FREE");
+                } else if (b->flags & G64_BWF_TOUCH_NOW) {
+                    add(WHITE, "TOUCHING WHALE");
+                }
+            } else if (b->phase == 1) {
+                if (b->crab > 0) {
+                    add(b->crab > 20 ? GREEN : YELLOW, "CRAB KILL WITHIN %d", b->crab);
+                } else if (b->crab == 0) {
+                    add(RED, "CRAB GETS UP");
+                } else {
+                    add(DIM, "CRAB UP: FLIP IT");
+                }
+            } else if (b->phase == 2) {
+                if (b->fish >= 0) {
+                    add(b->fish > 20 ? GREEN : YELLOW, "FISH STUN %d", b->fish);
+                } else {
+                    add(DIM, "FISH FLYING");
+                }
+            }
+        } else if (b->boss == G64_BOSS_PREHIST) {
+            if (b->flags & G64_BWF_SNOW_READY) {
+                add(GREEN, "SNOWBALL READY");
+            } else {
+                add(DIM, "BALL R %.1f V %.1f", b->ballRadius, b->ballSpeed);
+            }
+        } else {
+            if (b->away > 0) {
+                add(RED, "AWAY %d", b->away);
+            }
+            if (b->lasers >= 0) {
+                if (b->flags & G64_BWF_LEAVE) {
+                    add(RED, "LASERS 0 LEAVES AFTER");
+                } else {
+                    add(b->lasers <= 2 ? RED : WHITE, "LASERS %d", b->lasers);
+                }
+            }
+            add(b->reload > 0 ? YELLOW : GREEN, "RELOAD %d  SHOTS %d", b->reload, b->shots);
+        }
     }
-    float left = size.x - px * 0.9f - wide;
-    list->AddRectFilled(ImVec2(left - px * 0.3f, top - px * 0.3f),
-                        ImVec2(size.x - px * 0.3f, top + (float)count * px * 1.1f + px * 0.2f), IM_COL32(0, 0, 0, 150),
-                        px * 0.2f);
-    for (int i = 0; i < count; i++) {
-        list->AddText(font, px, ImVec2(left, top + (float)i * px * 1.1f), IM_COL32(255, 255, 255, 255), shown[i]);
+    if ((mask & 32) && (v.bits & G64_TRAINER_CLIP)) {
+        static const char *const verdicts[] = {"IN", "TOO FAR", "TOO CLOSE", "TOO SLOW"};
+        int live = v.clipLive, result = v.clipHas && (v.clipAge <= 8 || (v.held & 32));
+        if (live) {
+            add(WHITE, "WALL %.1f  SPEED %.1f", v.clipDist, v.clipSpeed);
+            add(v.clipVerdict == G64_CV_IN ? GREEN : RED, "WINDOW %.1f TO %.1f", v.clipLo, v.clipHi);
+            switch (v.clipVerdict) {
+            case G64_CV_IN: {
+                float low = v.clipDist - v.clipLo, high = v.clipHi - v.clipDist;
+                add(GREEN, "Z NOW: IN (%.1f TO SPARE)", low < high ? low : high);
+                break;
+            }
+            case G64_CV_FAR:
+                add(RED, "Z NOW: TOO FAR BY %.1f", v.clipDist - v.clipHi);
+                break;
+            case G64_CV_NEAR:
+                add(RED, "Z NOW: TOO CLOSE BY %.1f", v.clipLo - v.clipDist);
+                break;
+            default:
+                add(RED, "Z NOW: TOO SLOW, NEEDS %.1f", v.clipMin);
+                break;
+            }
+            if (v.clipAngled) {
+                add(YELLOW, "WALL AT AN ANGLE: A GUESS");
+            }
+        }
+        if (result) {
+            add(v.clipRVerdict == G64_CV_IN ? GREEN : RED, "CANCEL AT %.1f: %s", v.clipRDist,
+                verdicts[v.clipRVerdict & 3]);
+            if (v.clipRAt < 0) {
+                add(DIM, "R: NOT YET");
+            } else {
+                add(v.clipRAt == 1 ? GREEN : YELLOW, "R +%d%s", v.clipRAt, v.clipRAt == 1 ? " ON TIME" : "");
+            }
+            if (v.clipOutcome == G64_CO_CLIPPED) {
+                add(GREEN, "CLIPPED (%.1f BEHIND)", -v.clipBehind);
+            } else if (v.clipOutcome == G64_CO_NO_CLIP) {
+                add(RED, "NO CLIP");
+            }
+        }
+    }
+    const char *logLines[10];
+    int logColors[10];
+    int logCount = netplay_practice_trainer_log(logLines, logColors, 10), lx, ly;
+    bool logApart = netplay_practice_trainer_log_place(&lx, &ly) != 0;
+    if (!logApart) {
+        for (int i = 0; i < logCount; i++) {
+            add(logColors[i], "%s", logLines[i]);
+        }
+    }
+    {
+        static int toldCount = -1;
+        if (count != toldCount && getenv("G64_TEST_PRACTICE_LOG")) {
+            toldCount = count;
+            for (int i = 0; i < count; i++) {
+                if (!rows[i].strip && i >= baseCount) {
+                    plog_printf("practice: the trainers' panel: %s", rows[i].text);
+                }
+            }
+        }
+    }
+    float line = px * 1.1f, cell = px * 1.6f;
+    if (count > 0) {
+        float top = size.y * 0.2f, wide = 8.0f * cell;
+        for (int i = 0; i < count; i++) {
+            float w = font->CalcTextSizeA(px, FLT_MAX, 0.0f, rows[i].text).x;
+            wide = w > wide ? w : wide;
+        }
+        float left = size.x - px * 0.9f - wide;
+        list->AddRectFilled(ImVec2(left - px * 0.3f, top - px * 0.3f),
+                            ImVec2(size.x - px * 0.3f, top + (float)count * line + px * 0.2f), IM_COL32(0, 0, 0, 150),
+                            px * 0.2f);
+        for (int i = 0; i < count; i++) {
+            float y = top + (float)i * line;
+            if (rows[i].strip) {
+                /* Z 1 to 8 frames from now: green clips, red lands, olive falls into the void, dark is gray. */
+                for (int k = 0; k < G64_MOON_CELLS; k++) {
+                    int c = v.moon.cell[k];
+                    ImU32 back = c == G64_MC_CLIP   ? IM_COL32(40, 160, 40, 255)
+                                 : c == G64_MC_LAND ? IM_COL32(192, 40, 40, 255)
+                                 : c == G64_MC_VOID ? IM_COL32(112, 112, 40, 255)
+                                                    : IM_COL32(48, 56, 64, 255);
+                    char label[4];
+                    float x = left + (float)k * cell;
+                    list->AddRectFilled(ImVec2(x, y), ImVec2(x + cell - 2.0f, y + px), back);
+                    if (k == v.moon.aimCell) {
+                        list->AddRectFilled(ImVec2(x, y + px), ImVec2(x + cell - 2.0f, y + px + 2.0f),
+                                            colors[WHITE]);
+                    }
+                    snprintf(label, sizeof label, "+%d", k + 1);
+                    list->AddText(font, px * 0.8f, ImVec2(x + 2.0f, y + px * 0.1f),
+                                  colors[c == G64_MC_GREY || c == G64_MC_NO_Z ? DIM : WHITE], label);
+                }
+                continue;
+            }
+            list->AddText(font, px, ImVec2(left, y), colors[rows[i].color % 6], rows[i].text);
+        }
+    }
+    if (logApart && logCount > 0) {
+        /* x is the log's right edge, in units of 2 pixels of a 320 by 240 picture. */
+        float right = size.x * (float)(lx * 2) / 320.0f, top = size.y * (float)(ly * 2) / 240.0f, wide = 0.0f;
+        for (int i = 0; i < logCount; i++) {
+            float w = font->CalcTextSizeA(px, FLT_MAX, 0.0f, logLines[i]).x;
+            wide = w > wide ? w : wide;
+        }
+        right = right < wide + px ? wide + px : right > size.x - px * 0.3f ? size.x - px * 0.3f : right;
+        list->AddRectFilled(ImVec2(right - wide - px * 0.3f, top - px * 0.3f),
+                            ImVec2(right + px * 0.3f, top + (float)logCount * line + px * 0.2f),
+                            IM_COL32(0, 0, 0, 150), px * 0.2f);
+        for (int i = 0; i < logCount; i++) {
+            list->AddText(font, px, ImVec2(right - wide, top + (float)i * line), colors[logColors[i] % 6],
+                          logLines[i]);
+        }
     }
 }
 

@@ -19,7 +19,7 @@ static const char *const actionKeys[PR_ACTIONS] = {
 };
 static const char *const hudKeys[PR_HUD_COUNT] = {
     "timer", "input", "glove", "ball", "action", "frames", "lag", "rng", "last", "game_timer", "watch_list",
-    "controller",
+    "controller", "trainer_log",
 };
 
 /* The practice ROM's places, clear of the game's own HUD and of the HUD's notes. */
@@ -28,6 +28,7 @@ static const pr_hud_place defaultHud[PR_HUD_COUNT] = {
     [PR_HUD_BALL] = {0, 8, 68},    [PR_HUD_ACTION] = {0, 8, 73},  [PR_HUD_FRAMES] = {0, 152, 39},
     [PR_HUD_LAG] = {0, 152, 44},   [PR_HUD_RNG] = {0, 152, 49},   [PR_HUD_LAST] = {0, 55, 107},
     [PR_HUD_GAME] = {0, 152, 54},  [PR_HUD_WATCH] = {0, 8, 34},   [PR_HUD_PAD] = {1, 128, 96},
+    [PR_HUD_LOG] = {1, 152, 22},
 };
 
 static void set_binding(pr_settings *s, int action, uint16_t buttons, int where) {
@@ -66,6 +67,7 @@ void pr_settings_default(pr_settings *s) {
     s->menuOpacity = 5;
     s->menuAcross = 2;
     s->menuDown = 2;
+    s->trainerHold = 2;
     pr_bindings_default(s);
 }
 
@@ -74,7 +76,7 @@ int pr_settings_equal(const pr_settings *a, const pr_settings *b) {
     if (a->ballNormal != b->ballNormal || a->menuPauses != b->menuPauses || a->hudShadow != b->hudShadow ||
         a->timerFrames != b->timerFrames || a->inputHistory != b->inputHistory || a->menuOpacity != b->menuOpacity ||
         a->menuAcross != b->menuAcross || a->menuDown != b->menuDown || a->splitByCrystal != b->splitByCrystal ||
-        a->timingStrip != b->timingStrip)
+        a->timingStrip != b->timingStrip || a->trainerHold != b->trainerHold)
         return 0;
     for (i = 0; i < PR_ACTIONS; i++)
         if (a->bindButtons[i] != b->bindButtons[i] || a->bindWhere[i] != b->bindWhere[i])
@@ -110,6 +112,7 @@ int pr_settings_write(const pr_settings *s, char *out, size_t size) {
     PUT("menu_down %d\n", s->menuDown);
     PUT("split_by_crystal %d\n", s->splitByCrystal);
     PUT("timing_strip %d\n", s->timingStrip);
+    PUT("trainer_hold %d\n", s->trainerHold);
     for (i = 0; i < PR_HUD_COUNT; i++)
         PUT("hud %s %d %d %d\n", hudKeys[i], s->hud[i].on, s->hud[i].x, s->hud[i].y);
     for (i = 0; i < PR_ACTIONS; i++)
@@ -208,6 +211,8 @@ static int parse_line(pr_settings *s, const char *p, const char *end) {
         s->splitByCrystal = (uint8_t)a;
     else if (strcmp(key, "timing_strip") == 0 && a <= 1)
         s->timingStrip = (uint8_t)a;
+    else if (strcmp(key, "trainer_hold") == 0 && a >= 1 && a <= PR_HOLD_STEPS)
+        s->trainerHold = (uint8_t)a;
     else
         return 0;
     return 1;

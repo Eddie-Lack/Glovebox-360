@@ -592,6 +592,10 @@ void G64PracticeSpawnList(unsigned char fits[G64_SPAWN_KINDS], char names[G64_SP
     }
 }
 
+/* Moon jump or noclip on: the trainers that read the glove's moves stay quiet. */
+int G64PracticeToolsBusy(void) { return moonOn || noclipSpeed; }
+int G64PracticeNoclipOn(void) { return noclipSpeed != 0; }
+
 void G64PracticeTool(int what, int value) {
     switch (what) {
         case G64_TOOL_MOON:
@@ -621,6 +625,9 @@ void G64PracticeTool(int what, int value) {
             break;
         case G64_TOOL_SPAWN:
             spawn(value);
+            break;
+        case G64_TOOL_TRAINERS:
+            G64PracticeSetTrainers(value);
             break;
         case G64_TOOL_DIFFICULTY:
             /* The file in play's difficulty, as the title's choice gives it. The save on the machine is not
@@ -676,6 +683,7 @@ void G64PracticeTools(G64ToolsView *out) {
     out->camera = cameraSpeed;
     out->chaos = chaosLevel;
     out->difficulty = saveSlot[currentSaveSlot].difficultyLevel;
+    out->trainers = G64PracticeTrainerBits();
     out->spawned = spawned;
     out->chaosCount = chaosCount;
     out->setCount = setCount;

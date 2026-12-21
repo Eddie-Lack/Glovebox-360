@@ -11,6 +11,7 @@ PORT_C_BEGIN
 #include "ball.h"
 #include "game.h"
 #include "g64prcoll.h"
+#include "g64moonaim.h"
 
 void QuaternionToMatrix(Quat *q, f32 mf[4][4]);
 void RotateVectorByQuaternion(Vec3 *out, Vec3 *v, Quat *q);
@@ -389,6 +390,46 @@ static void add_contacts(G64CollOut *o, const float *centerFace, float centerCor
         add_tri(o, centerCorners, centerFace, rgba(0xFFE040, 0xA0), rgba(0xFFE040, 0xA0));
 }
 
+/* The Moon Pound holes (g64moonaim.h): a violet post on each, 24 units high and 3 wide, turned to the camera. */
+#define HOLE_HEIGHT 24.0f
+#define HOLE_HALF_WIDTH 1.5f
+#define HOLE_RGB 0xB050FF
+#define HOLE_DRAW_MAX 40
+static void add_holes(G64CollOut *o, const float *c, const float *eye) {
+    static float holes[G64_MOON_HOLES][3];
+    int capped, n = G64MoonHoles(c, holes, &capped), i, k;
+    unsigned int color = rgba(HOLE_RGB, 0xFF);
+    for (i = 0; i < n && i < HOLE_DRAW_MAX; i++) {
+        float d[3] = {0.0f, HOLE_HEIGHT, 0.0f}, v[3], side[3], q[4][3], t[3][3], nrm[3], len;
+        for (k = 0; k < 3; k++)
+            v[k] = eye[k] - (holes[i][k] + d[k] * 0.5f);
+        cross3(d, v, side);
+        len = sqrtf(dot3(side, side));
+        /* A post seen from straight above or below is a dot. */
+        if (!(len > 1e-3f))
+            continue;
+        for (k = 0; k < 3; k++) {
+            side[k] *= HOLE_HALF_WIDTH / len;
+            q[0][k] = holes[i][k] + side[k];
+            q[1][k] = holes[i][k] - side[k];
+            q[2][k] = holes[i][k] + d[k] + side[k];
+            q[3][k] = holes[i][k] + d[k] - side[k];
+            nrm[k] = v[k];
+        }
+        len = sqrtf(dot3(nrm, nrm));
+        for (k = 0; k < 3; k++)
+            nrm[k] = len > 0.0f ? nrm[k] / len : 0.0f;
+        memcpy(t[0], q[0], sizeof t[0]);
+        memcpy(t[1], q[1], sizeof t[1]);
+        memcpy(t[2], q[2], sizeof t[2]);
+        add_tri(o, t, nrm, color, color);
+        memcpy(t[0], q[1], sizeof t[0]);
+        memcpy(t[1], q[3], sizeof t[1]);
+        memcpy(t[2], q[2], sizeof t[2]);
+        add_tri(o, t, nrm, color, color);
+    }
+}
+
 int G64PracticeCollision(const G64CollSet *s, const float eye[3], const float dir[3], float far, G64CollOut *o) {
     float c[3], rangeSq = s->radius > 0.0f ? s->radius * s->radius : 0.0f;
     float best = far, centerCorners[3][3], centerNormal[3];
@@ -519,6 +560,8 @@ int G64PracticeCollision(const G64CollSet *s, const float eye[3], const float di
                 add_spheres(o, a, 0xFF6030);
     }
     add_contacts(o, s->info && centerHit ? centerNormal : NULL, centerCorners);
+    if (s->holes && eye != NULL)
+        add_holes(o, c, eye);
     return 1;
 }
 

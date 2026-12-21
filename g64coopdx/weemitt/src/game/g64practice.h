@@ -4,6 +4,9 @@
 #ifndef G64PRACTICE_H
 #define G64PRACTICE_H
 
+#include "g64moonaim.h"
+#include "g64bosswin.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -120,10 +123,38 @@ typedef struct G64TrainerView {
     int lineWalks;     /* finished walks of 20 frames or more */
     int lineLastFrames;
     float lineLastCross;
+    /* Milestone 14, the practice ROM's last three trainers. bits: the trainers that run in the game
+       (G64_TRAINER_MOON, G64_TRAINER_BOSS, G64_TRAINER_CLIP), which the client sets with G64_TOOL_TRAINERS. */
+    int bits;
+    int held; /* the client's: the parts that show a held result (bit 0 L mash to bit 5 wall clip) */
+    /* Moon Pound aim (g64moonaim.h): the view of this frame, and each slam's result. moonSlams counts the slams;
+       moonSlam is the view of the frame before the slam's Z, and moonSlamCell its cell 0. */
+    G64MoonView moon;
+    int moonSlams, moonSlamCell;
+    G64MoonView moonSlam;
+    /* Boss windows (g64bosswin.h). */
+    G64BossView boss;
+    /* Wall clip: the ball bearing held against a wall. The live part reads the wall in front of the ball now; the
+       result part is the last cancel (Z with the glove's aim held), watched for 8 frames. clipWhy: G64_CLIP_; the
+       verdicts: G64_CV_; the outcome: G64_CO_. clipResults counts the finished cancels. */
+    int clipLive, clipWhy, clipVerdict, clipGround, clipAngled;
+    float clipDist, clipSpeed, clipLo, clipHi, clipMin;
+    int clipHas, clipRVerdict, clipOutcome, clipRAt, clipAge, clipResults;
+    float clipRDist, clipRSpeed, clipRHi, clipBehind;
 } G64TrainerView;
+/* G64TrainerView.bits and G64_TOOL_TRAINERS's value. */
+#define G64_TRAINER_MOON 1
+#define G64_TRAINER_BOSS 2
+#define G64_TRAINER_CLIP 4
+enum { G64_CLIP_OK, G64_CLIP_NOT_HOLDING, G64_CLIP_NOT_BEARING, G64_CLIP_NO_WALL };
+enum { G64_CV_IN, G64_CV_FAR, G64_CV_NEAR, G64_CV_SLOW };
+enum { G64_CO_PENDING, G64_CO_CLIPPED, G64_CO_NO_CLIP };
 /* After each update's game logic (weemitt/src/port/frame.c). */
 void G64PracticeTrainerStep(void);
 void G64PracticeTrainers(G64TrainerView *out);
+/* G64_TOOL_TRAINERS: the trainers that run in the game (G64_TRAINER_ bits), and the bits now. */
+void G64PracticeSetTrainers(int bits);
+int G64PracticeTrainerBits(void);
 /* The L press's place against its target: 0 on time, less than 0 early, more than 0 late. 100 when the attempt had
    no aim, 101 no Z, 102 no L. */
 int G64MbzVerdict(const G64MbzTry *t);
@@ -140,6 +171,7 @@ int G64MashGrade(const G64MashRun *r);
 #define G64_TOOL_BALL_STATE 5 /* set the ball's state now: 0 burst, 1 release, 2 normal */
 #define G64_TOOL_DIFFICULTY 6 /* the save file's difficulty: 0 easy, 1 medium, 2 hard */
 #define G64_TOOL_SPAWN 7      /* make an actor in front of the glove: G64_SPAWN_ numbers */
+#define G64_TOOL_TRAINERS 8   /* the trainers that run in the game: G64_TRAINER_ bits, 0 to 7 */
 /* Spawn actor's numbers: a garib's type (0 to 3), a pick-up (4 + 0 to 14), an enemy's type (19 + 0 to 58). */
 #define G64_SPAWN_PICKUP 4
 #define G64_SPAWN_ENEMY 19
@@ -166,6 +198,7 @@ typedef struct {
 } G64PokeView;
 typedef struct {
     int moon, noclip, camera, chaos, difficulty;
+    int trainers; /* G64_TRAINER_ bits */
     unsigned spawned; /* actors that Spawn actor made in this game */
     unsigned chaosCount, setCount, pokeWrites, flips, lastFlip;
     int lastFlipBit, pokesRunning;

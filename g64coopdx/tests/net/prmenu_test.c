@@ -296,6 +296,9 @@ static void settings(void) {
     a.hud[PR_HUD_LAG].x = 140;
     a.bindButtons[PR_ACT_PLAY] = PR_L | PR_Z;
     a.bindWhere[PR_ACT_PLAY] = PR_BIND_PORT2;
+    a.trainerHold = 4;
+    a.hud[PR_HUD_LOG].x = 100;
+    a.hud[PR_HUD_LOG].y = 30;
     n = pr_settings_write(&a, text, sizeof text);
     pr_settings_default(&b);
     check(n > 0 && pr_settings_parse(&b, text, (size_t)n) > 0 && pr_settings_equal(&a, &b),
@@ -305,10 +308,12 @@ static void settings(void) {
           "a file without the first line is not a settings file");
     {
         static const char bad[] = "g64coopdx practice settings 1\nmenu_opacity 9\nhud nothing 1 2 3\nbind 99 1 0\n"
-                                  "menu_across 1\nhud timer 1 200 300\n\x01\x02\n";
+                                  "menu_across 1\nhud timer 1 200 300\ntrainer_hold 0\ntrainer_hold 5\n"
+                                  "hud trainer_log 1 161 20\n\x01\x02\n";
         pr_settings_default(&b);
         pr_settings_parse(&b, bad, sizeof bad - 1);
-        check(b.menuOpacity == 5 && b.menuAcross == 1 && b.hud[PR_HUD_TIMER].x == 55,
+        check(b.menuOpacity == 5 && b.menuAcross == 1 && b.hud[PR_HUD_TIMER].x == 55 && b.trainerHold == 2 &&
+                  b.hud[PR_HUD_LOG].x == 152 && b.hud[PR_HUD_LOG].y == 22,
               "values out of range are left out, and good lines are kept");
     }
     {
@@ -560,6 +565,49 @@ static void view_tools(void) {
         press(PR_RIGHT);
         check(pr_state.trainerLog == 1, "the trainers' log shows 5 lines");
         pr_state.trainers = pr_state.trainerLog = 0;
+        back_out();
+    }
+    {
+        /* Milestone 14's rows. */
+        static const char *const moon[] = {"Game", "Trainers", "Moon Pound aim"};
+        static const char *const boss[] = {"Boss windows"};
+        static const char *const clip[] = {"Wall clip"};
+        static const char *const holes[] = {"Inspect", "Collision view", "Collision view", "Moon Pound holes"};
+        static const char *const hold[] = {"Settings", "Trainer result hold"};
+        static const char *const place[] = {"HUD", "Layout", "Trainer log x"};
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        pr_state.trainers = 0;
+        check(go(moon, 3), "Trainers has Moon Pound aim");
+        press(PR_A);
+        check(go(boss, 1), "Trainers has Boss windows");
+        press(PR_A);
+        check(go(clip, 1), "Trainers has Wall clip");
+        press(PR_A);
+        check(pr_state.trainers == 8 + 16 + 32, "A turns each of the three on");
+        pr_state.trainers = 0;
+        back_out();
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        pr_state.collHoles = 0;
+        check(go(holes, 4), "Collision view has Moon Pound holes");
+        press(PR_A);
+        check(pr_state.collHoles == 1, "A turns the Moon Pound holes on");
+        pr_state.collHoles = 0;
+        back_out();
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        check(go(hold, 2), "Settings has Trainer result hold");
+        press(PR_RIGHT);
+        check(pr_set.trainerHold == 3, "the result hold goes to 2 s");
+        pr_set.trainerHold = 2;
+        back_out();
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        check(go(place, 3), "HUD layout has the trainer log's place");
+        press(PR_LEFT);
+        check(pr_set.hud[PR_HUD_LOG].x == 151, "the trainer log's x moves");
+        pr_set.hud[PR_HUD_LOG].x = 152;
         back_out();
     }
 }

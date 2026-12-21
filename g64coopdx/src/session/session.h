@@ -78,12 +78,12 @@
 
 #include "../net/udp.h"
 
-/* 31: practice's values 11 and 12 (Difficulty and Spawn actor). 30: practice's tools of milestone 12 (moon jump, noclip, the camera's speed, chaos, set action) as practice values,
+/* 32: practice's value 13 (the trainers that run in the game). 31: practice's values 11 and 12 (Difficulty and Spawn actor). 30: practice's tools of milestone 12 (moon jump, noclip, the camera's speed, chaos, set action) as practice values,
    and the poke: cheat op 15, a longer request and event with an address and a value (src/client/cheats.h). 29: the
    host's custom options at the end of the start. 28: practice's cheat ops 12 to 14 and its eleven slots
    (src/client/cheats.h). 27 added practice's random number rule in the move, and cheat op 11. 26 added the room
    message and the cheat notices of the online game. */
-#define G64_PROTOCOL 31
+#define G64_PROTOCOL 32
 /* The game's levels (0 to 47), for the list of players. */
 #define G64_SESSION_LEVELS 48
 #define G64_DEFAULT_PORT 27064

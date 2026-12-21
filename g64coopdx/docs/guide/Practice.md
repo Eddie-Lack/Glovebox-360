@@ -163,7 +163,7 @@ Only the timer is on at first, with its frames and the text shadow
 | `Counters` | `Frame counter`, `Lag counter`, `Random seed`, `Last level time` |
 | `Full-game timer` | A timer over the whole session, see below |
 | `Text shadow` | A shadow behind the HUD's text |
-| `Layout` | The x and y of each item, in steps of 2 pixels |
+| `Layout` | The x and y of each item, in steps of 2 pixels. `Trainer log x` is where the log's lines end |
 | `Hide HUD` | Hides or shows the HUD. Quick action |
 
 - `MODIFIED` in red, top right: this try won't count for a best time
@@ -211,7 +211,7 @@ It counts the console's time of each game frame that runs: a stopped game doesn'
 | `Set action` | Puts the glove in an action, or the ball in a state |
 | `Chaos inputs` | `off`, `rare`, `sometimes` or `often`: the game gets buttons you didn't press, misses some you did, and the stick slips. Off while recording |
 | `Ghost` | Your best run's glove, see below |
-| `Trainers` | `L mash timing`, `MBZ-L timing` and `Line keeper`, each its own switch, and `Trainer log`, see below |
+| `Trainers` | `L mash timing`, `MBZ-L timing`, `Line keeper`, `Moon Pound aim`, `Boss windows` and `Wall clip`, each its own switch, and `Trainer log`, see below |
 
 A cheat, a power-up, lives, health, moon jump, noclip, the camera's speed, chaos, a set action, a poke, a difficulty or
 a spawned actor make the try `MODIFIED`. A spawned actor shows `MODIFIED actors`
@@ -283,8 +283,15 @@ A spawned enemy, garib or power-up is one the level never planned for. Enemies o
 | `Collision spheres` | Glover's and the ball's spheres |
 | `Enemy collision spheres` | The enemies' spheres |
 | `Open collision edges` | Edges with a face on one side only, in pink |
+| `Moon Pound holes` | A violet post on each hole where a falling glove touches no face |
 
 The faces Glover and the ball touch now are white
+
+Moon Pound holes:
+
+- Some mesh corners have a tiny hole above them. A glove that falls onto one touches no face and goes through the floor
+- Each post is 24 units tall and stands on the hole's center
+- It shows the holes near Glover, up to 40 of them
 
 ### Missed taps
 
@@ -365,6 +372,7 @@ One row for each quick action
 | `Menu opacity` | `clear`, `25%`, `50%`, `75%`, `85%` or `solid` |
 | `Menu position across` | `left`, `center` or `right` |
 | `Menu position down` | `top`, `middle` or `low` |
+| `Trainer result hold` | `off`, `1 s`, `2 s` or `3 s`: how long a trainer shows its last result. `1 s` at first |
 | `Clear practice best times` | Forgets them all. Hold A |
 | `Save file` | Opens the Save file window, see below |
 
@@ -459,7 +467,7 @@ It adds only what it gained in that game. What you took away in `Save file` stay
 
 ## Trainers
 
-Three drills for tricks with the ball and for walking straight. They only watch: they change nothing in the game
+Drills for tricks with the ball, walking straight, the Moon Pound, wall clips and boss hits. They only watch: they change nothing in the game
 
 Each has its own row in `Trainers`. The Esc menu's `Trainers` turns them on or off
 
@@ -498,9 +506,72 @@ keeps him on his line: `C-RIGHT`, `C-LEFT` or `OK`
 - Then the view's turn off the line in degrees, the C taps of the last 20 frames, and how far he drifted, `L` or `R`
 - A walk of 20 frames or more counts when it ends. Then `LINE` shows its frames and its drift
 
+### MOON POUND
+
+While Glover jumps, a strip of 8 cells shows what a slam does if you press Z on each of the next 8 frames (`+1` to `+8`)
+
+- Green goes through the floor, red lands, olive falls into the void
+- Gray: A is still held and lifts the jump, or the action lock would refuse the Z
+- A white line marks the cell the numbers below are for
+- `AIM`: the way to the nearest hole, in units
+- `DIST`: how far it is. `DIST 0.00 INSIDE` is a clip
+- `STICK`: the stick that closes the gap with one tap, or `STICK TOO FAR`
+- `PHASE`: the height phase. 0.2 to 1.9 can clip
+- `NO HOLE NEAR`: no hole within reach
+- After the name: `NO EXIT` (the hub's Space exit wouldn't open), `FULL` (too many faces near), `HOLES?` (the list of holes may miss some)
+
+It's quiet on the ground and in water. With Hercules and in the last boss it shows `GLOVE SCALED`
+
+### WALL
+
+For MAZ-R into a wall with the ball bearing. It works while Glover holds the ball
+
+- `WALL`: the ball's distance to the wall in front of it, and its speed towards it
+- `WINDOW`: where the clip works. In the air from 6 to 2.95 times the speed plus 3, on the ground 2.6 times
+- `Z NOW: IN (3.1 TO SPARE)`, `TOO FAR BY 4.1`, `TOO CLOSE BY 1.2` or `TOO SLOW, NEEDS 3.2`
+- `WALL AT AN ANGLE: A GUESS`: the wall is turned more than 30 degrees from the ball's way
+
+When you cancel with Z, it keeps that frame's numbers for 8 frames:
+
+- `CANCEL AT 15.0: IN`
+- `R +1 ON TIME`: R belongs on the frame after the cancel
+- `CLIPPED (3.7 BEHIND)` or `NO CLIP`
+
+It's quiet with another ball, or with no wall ahead
+
+### Boss windows
+
+For the boss fights where a hit only counts after a wait: the whale in Atlantis, the Prehistoric boss and the last Space fight
+
+- The top line: the boss and `HITS` made. In Space, each shoulder's and the head's health
+- `WINDOW IN 12`: 12 frames until a touch counts. `WINDOW OPEN +3`: a touch counts, and has for 3 frames. `OPEN`: no hit yet. In Space, a row for each part
+- The newest event: `HIT 49 ON TIME`, or `HIT 52 +3 (0.1S)` for 3 frames late. Green is on time, yellow up to 3 frames late, red later
+- `TOUCH 1 EARLY`: a whale touch too soon. Nothing is lost
+- `LOST 2 EARLY` (Space) and `LOST BOSS HURT 4` (Prehistoric): the boss ignored it, and the shot or snowball is gone
+- `LOST TOO SLOW` and `LOST NOT SNOWBALL`: a snowball that's too slow (3 or less) or too small (9 or less)
+- The last 8 events, newest first. The letter is the part: `W` whale, `C` crab, `F` fish, `P` Prehistoric boss, `L` and `R` the shoulders, `H` the head. `X` is a lost touch, `E` an early one
+- Atlantis: `CRAB KILL WITHIN n`, `CRAB GETS UP`, `FISH STUN n`, `TOUCHING WHALE`, `TOUCH: BALL NOT FREE`
+- Prehistoric: `SNOWBALL READY`, or the ball's size and speed
+- Space: `RELOAD`, `SHOTS`, `LASERS` (before the boss leaves) and `AWAY`
+
+The windows are 49 frames for the whale, 34 for the Prehistoric boss and 20 for each Space part. Noclip stops it
+
 ### Trainer log
 
-`off`, `5`, `6`, `8` or `10` lines under the panel: each finished L mash run, MBZ-L attempt and walk
+`off`, `5`, `6`, `8` or `10` lines under the panel: each finished L mash run, MBZ-L attempt and walk, each slam, boss event and wall clip cancel
+
+- `MP` lines are slams: `LAND 2.4 FROM A HOLE`, `CLIP`, `NO Z` or `NOT CHECKED`
+- `BW` lines are boss events, with the part's letter
+- `WC` lines are cancels: `WC IN 15.0 R+1 CLIPPED`
+- Green is good, yellow is close, red is lost
+- `Trainer log x` and `y` in `HUD`, `Layout` move it. At `152` and `22` it stays under the panel
+
+### Result hold
+
+When an attempt ends, its trainer shows the result for a moment, even if you start again
+
+- `Trainer result hold` in `Settings` sets how long
+- A new result takes the panel and starts the time again
 
 ## Not here from the console's practice ROM
 
@@ -508,12 +579,6 @@ keeps him on his line: `C-RIGHT`, `C-LEFT` or `OK`
 - The early title menu and the game's demos. A practice session starts right in a level
 - The `instant` reset. Every reset already starts the level fresh
 - `Controller 2: debug controls`. Controller 2 has its own bindings instead
-
-## Not done yet
-
-- The trainers Moon Pound aim, Boss windows and Wall clip
-- The trainers' result hold, and the trainers' log's place on the HUD
-- The collision view's Moon Pound holes
 
 ---
 
