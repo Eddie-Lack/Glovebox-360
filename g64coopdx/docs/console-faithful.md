@@ -386,9 +386,8 @@ Open, for the owner's console measurements:
   D-pad press. A binding's buttons are taken out of the input that the game gets. The game only sees confirmed
   input, so this is the same on every machine that plays the frame. Controller 2 comes from the debug pad's
   device (`practice_pad2` in `weemitt/src/port/platform.c`).
-- **What it replaces.** The bindings replace milestone 8's quick keys. The window no longer calls
-  `g64_practice_quick_input`; `tests/rom/practice.c` still tests it, and it is still in `src/client/practice.c`.
-  The pause menu's `Practice` row opens the new menu in place of milestone 8's list.
+- **What it replaces.** The bindings replace milestone 8's quick keys. The pause menu's `Practice` row opens the
+  new menu in place of milestone 8's list. Milestone 13 removed the list and `g64_practice_quick_input`.
 - **The settings file.** The console's SD card and Controller Pak become `practice-settings.txt`, next to
   `settings.ini`. Its first line is `g64coopdx practice settings 1`. It holds the HUD and its places, the bindings,
   the ball controls and the menu's look. Its reader checks every line and every value

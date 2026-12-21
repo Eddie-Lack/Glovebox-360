@@ -186,70 +186,6 @@ static void clean(const char *what) {
           text);
 }
 
-static void quick_actions(void) {
-    static const struct {
-        int8_t x, y;
-        uint16_t dpad;
-        int action;
-    } cases[] = {
-        {0, 80, 0x0800, G64_QUICK_RESET},      {0, 80, 0x0100, G64_QUICK_CHECKPOINT},
-        {0, 80, 0x0400, G64_QUICK_WARP},       {0, 80, 0x0200, G64_QUICK_HUD},
-        {0, -80, 0x0800, G64_QUICK_ADVANCE},   {0, -80, 0x0100, G64_QUICK_STEP},
-        {0, -80, 0x0200, G64_QUICK_SLOW},      {0, -80, 0x0400, G64_QUICK_NONE},
-        {-80, 0, 0x0800, G64_QUICK_SAVE},      {-80, 0, 0x0400, G64_QUICK_LOAD},
-        {-80, 0, 0x0100, G64_QUICK_NEXT_SLOT}, {-80, 0, 0x0200, G64_QUICK_PREV_SLOT},
-        {80, 0, 0x0800, G64_QUICK_NONE},       {60, 60, 0x0800, G64_QUICK_NONE},
-        {0, 40, 0x0800, G64_QUICK_NONE},
-    };
-    unsigned i;
-    int ok = 1, hidden = 1;
-    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-        g64_practice_quick q;
-        uint16_t b = 0x2000;
-        int8_t x = cases[i].x, y = cases[i].y;
-        int a;
-        memset(&q, 0, sizeof q);
-        /* The stick first, then the press. */
-        g64_practice_quick_input(&q, &b, &x, &y);
-        b = (uint16_t)(0x2000 | cases[i].dpad);
-        x = cases[i].x;
-        y = cases[i].y;
-        a = g64_practice_quick_input(&q, &b, &x, &y);
-        ok &= a == cases[i].action;
-        if (a != G64_QUICK_NONE) {
-            /* Z still reaches the game; the D-pad and the stick don't, until let go. */
-            hidden &= b == 0x2000 && x == 0 && y == 0;
-            b = (uint16_t)(0x2000 | cases[i].dpad);
-            x = cases[i].x;
-            y = cases[i].y;
-            hidden &= g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && b == 0x2000 && x == 0 && y == 0;
-            b = 0;
-            x = y = 0;
-            g64_practice_quick_input(&q, &b, &x, &y);
-            b = 0x0800;
-            x = 30;
-            hidden &= g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && b == 0x0800 && x == 30;
-        } else {
-            /* Nothing made: the game gets everything. */
-            hidden &= b == (uint16_t)(0x2000 | cases[i].dpad) && x == cases[i].x && y == cases[i].y;
-        }
-    }
-    check(ok, "the stick held straight and a D-pad press make each quick action; others make none");
-    check(hidden, "the game sees neither the press nor the stick of a quick action, until they are let go");
-    {
-        /* A D-pad press with the stick at rest, and a stick alone, are play. */
-        g64_practice_quick q;
-        uint16_t b = 0x0800;
-        int8_t x = 0, y = 0;
-        memset(&q, 0, sizeof q);
-        ok = g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && b == 0x0800;
-        b = 0;
-        y = 80;
-        ok &= g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && y == 80;
-        check(ok, "the D-pad alone and the stick alone reach the game");
-    }
-}
-
 /* The game's player in the globals (weemitt's hand.h): lives is its s32 at 0x10. Its offset in RDRAM, and its value. */
 /* player.lives (Player in hand.h) at N64 0x80290190: its offset in port_ram, which a poke names. */
 #define LIVES_ADDRESS 0x290190u
@@ -1044,7 +980,6 @@ int main(int argc, char **argv) {
     char err[256];
     void *boot;
     FILE *rom = argc > 1 ? fopen(argv[1], "rb") : NULL;
-    quick_actions();
     lag();
     poke_messages();
     if (!rom) {

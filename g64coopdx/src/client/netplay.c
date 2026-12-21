@@ -3346,8 +3346,6 @@ static int cp_list(void) { return 1 + (cpCount > 0 ? cpCount : 1); }
 static int deluxeOpen, deluxeMenu, deluxeSelection;
 static unsigned deluxeTicks;
 /* Practice's list: open or not, and its chosen row. Row 0 is Back. */
-enum { PR_BACK, PR_SAVE, PR_LOAD, PR_SLOT, PR_RESET, PR_ADVANCE, PR_STEP, PR_SLOW, PR_HUD, PR_ROWS };
-static int practiceOpen, practiceSelection;
 static void practice_open(void);
 /* Mod options' list: open or not, and its chosen row. Row 0 is Back, then each option the pack's script declares, in
    its number's order. */
@@ -3409,7 +3407,6 @@ static void lists_close(void) {
     exitOpen = 0;
     cpOpen = 0;
     deluxeOpen = 0;
-    practiceOpen = 0;
     optsOpen = 0;
 }
 
@@ -3999,41 +3996,6 @@ static void pause_ramp_step(void) {
     if (pauseRamp == RAMP_OPEN && getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: the pause menu takes input");
 }
-/* Practice's list in the pause menu: Back, Save state, Load state, Slot, Reset level, Frame advance, Step, Slow
-   motion, HUD. Save, load, reset and step close the menu: they act once the game runs again. */
-static const char *practice_label(int row) {
-    static const char *const labels[PR_ROWS] = {"Back",          "Save state", "Load state",  "Slot", "Reset level",
-                                                "Frame advance", "Step",       "Slow motion", "HUD"};
-    return row >= 0 && row < PR_ROWS ? labels[row] : "";
-}
-static const char *practice_value(int row) {
-    static char text[16];
-    switch (row) {
-    case PR_SAVE:
-    case PR_LOAD:
-    case PR_SLOT:
-        snprintf(text, sizeof text, "%d", practiceSlot + 1);
-        return text;
-    case PR_ADVANCE: return practiceGate.paused ? "On" : "Off";
-    case PR_SLOW:
-        if (practiceGate.slow <= 1)
-            return "Off";
-        snprintf(text, sizeof text, "1/%d", practiceGate.slow);
-        return text;
-    case PR_HUD: return practiceHud ? "On" : "Off";
-    default: return "";
-    }
-}
-static int practice_gray(int row) {
-    return (row == PR_LOAD && !netplay_practice_can_load()) || (row == PR_STEP && !practiceGate.paused) ||
-           (row == PR_RESET && g64_iclient_moving(iclient));
-}
-static void practice_list_log(void) {
-    if (getenv("G64_TEST_MENU_LOG"))
-        plog_printf("menu test: the pause menu is at %s%s%s%s", practice_label(practiceSelection),
-                    practice_value(practiceSelection)[0] ? " " : "", practice_value(practiceSelection),
-                    practice_gray(practiceSelection) ? " (gray)" : "");
-}
 static void practice_open(void) {
     /* Milestone 11: the pause menu's Practice opens the practice ROM's menu (the four C buttons') in place of its
        own list. */
@@ -4044,80 +4006,6 @@ static void practice_open(void) {
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: the pause menu opens the practice menu");
 }
-/* Up and down choose (past the gray rows), left and right change a value, A picks, B goes back, Start closes. */
-static void practice_menu(uint16_t pressed, int up, int down, int left, int right) {
-    int k;
-    if (pressed & 0x1000) {
-        netplay_pause_toggle();
-        return;
-    }
-    if ((pressed & 0x4000) || ((pressed & 0x8000) && practiceSelection == PR_BACK)) {
-        practiceOpen = 0;
-        settings_shows();
-        return;
-    }
-    if (up || down) {
-        for (k = 0; k < PR_ROWS; k++) {
-            practiceSelection = (practiceSelection + (up ? PR_ROWS - 1 : 1)) % PR_ROWS;
-            if (!practice_gray(practiceSelection))
-                break;
-        }
-        practice_list_log();
-        return;
-    }
-    if (left || right) {
-        int step = left ? -1 : 1;
-        if (practiceSelection == PR_SLOT || practiceSelection == PR_SAVE || practiceSelection == PR_LOAD)
-            netplay_practice_set_slot(practiceSlot + step);
-        else if (practiceSelection == PR_ADVANCE)
-            netplay_practice_set_paused(!practiceGate.paused);
-        else if (practiceSelection == PR_SLOW)
-            netplay_practice_set_slow((practiceGate.slow - 1 + step + G64_PRACTICE_SLOW_MAX) % G64_PRACTICE_SLOW_MAX + 1);
-        else if (practiceSelection == PR_HUD)
-            netplay_practice_set_hud(!practiceHud);
-        practice_list_log();
-        return;
-    }
-    if (!(pressed & 0x8000) || practice_gray(practiceSelection))
-        return;
-    switch (practiceSelection) {
-    case PR_SAVE:
-        netplay_practice_save();
-        netplay_pause_toggle();
-        break;
-    case PR_LOAD:
-        netplay_practice_load();
-        netplay_pause_toggle();
-        break;
-    case PR_RESET:
-        netplay_practice_reset();
-        netplay_pause_toggle();
-        break;
-    case PR_STEP:
-        netplay_practice_step();
-        netplay_pause_toggle();
-        break;
-    case PR_SLOT:
-        netplay_practice_set_slot(practiceSlot + 1);
-        practice_list_log();
-        break;
-    case PR_ADVANCE:
-        netplay_practice_set_paused(!practiceGate.paused);
-        practice_list_log();
-        break;
-    case PR_SLOW:
-        netplay_practice_set_slow(practiceGate.slow >= G64_PRACTICE_SLOW_MAX ? 1 : practiceGate.slow + 1);
-        practice_list_log();
-        break;
-    case PR_HUD:
-        netplay_practice_set_hud(!practiceHud);
-        practice_list_log();
-        break;
-    default:
-        break;
-    }
-}
-
 /* ---- The practice menu (docs/console-faithful.md, milestone 11): the practice ROM's menu, its quick actions and
    bindings, its HUD and its recordings, in practice's sessions. The menu and the HUD are this machine's own drawing.
    What changes the game goes to the host as a cheat request (cheats.h), and comes back as a session event at a
@@ -5533,8 +5421,7 @@ static int pr_sound_mutes(void) { return netplay_practice() ? pr_state.musicMute
 
 /* 1 while a list with left and right is open: they then count, and the stick's sideways push too. */
 static int sideways_list(void) {
-    return pauseOpen && (levelsOpen || cpOpen || setOpen == 2 || setOpen == 4 || deluxeOpen == 2 || practiceOpen ||
-                         optsOpen);
+    return pauseOpen && (levelsOpen || cpOpen || setOpen == 2 || setOpen == 4 || deluxeOpen == 2 || optsOpen);
 }
 
 static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
@@ -5598,10 +5485,6 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     }
     if (deluxeOpen) {
         deluxe_menu(&k);
-        return;
-    }
-    if (practiceOpen) {
-        practice_menu(pressed, up, down, left, right);
         return;
     }
     if (optsOpen) {
@@ -5731,17 +5614,6 @@ static void pane_fill(pane_t *p) {
             snprintf(p->values[i], sizeof p->values[i], "%s",
                      r < 0 ? "" : deluxeOpen == 1 ? g64_deluxe_badge(r) : g64_deluxe_value(deluxeMenu, r));
         }
-    } else if (practiceOpen) {
-        int first = pane_window(p, practiceSelection, PR_ROWS, SET_ROWS);
-        snprintf(p->title, sizeof p->title, "%s", g64_pause_label(G64_PAUSE_ROW_PRACTICE));
-        p->hasTitle = 1;
-        p->hasValues = 1;
-        p->list = NETPLAY_PANE_SETTINGS;
-        for (i = 0; i < p->count; i++) {
-            snprintf(p->labels[i], sizeof p->labels[i], "%s", practice_label(first + i));
-            snprintf(p->values[i], sizeof p->values[i], "%s", practice_value(first + i));
-            p->gray |= practice_gray(first + i) ? 1u << i : 0;
-        }
     } else if (optsOpen) {
         const g64_pack_option *o = netplay_options();
         int first = pane_window(p, optsSelection, opts_count(), SET_ROWS);
@@ -5840,8 +5712,6 @@ static int *shown_selection(void) {
         return &exitSelection;
     if (deluxeOpen)
         return &deluxeSelection;
-    if (practiceOpen)
-        return &practiceSelection;
     if (optsOpen)
         return &optsSelection;
     if (setOpen)
@@ -5856,8 +5726,6 @@ static int shown_arrows(int at) {
         return 0;
     if (deluxeOpen)
         return deluxeOpen == 2;
-    if (practiceOpen)
-        return at == PR_SLOT || at == PR_ADVANCE || at == PR_SLOW || at == PR_HUD;
     if (optsOpen)
         return opts_option(at) >= 0;
     if (setOpen)
