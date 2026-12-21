@@ -1065,23 +1065,24 @@ void gfx_interp_record_rect(u32 key, u32 lkey, const float *r, const GfxRectView
     R->bucketC[c][lkey & (NB - 1)] = i;
 }
 
-/* A 3D sprite takes the nearest unused 3D sprite of the previous frame in the world. A sprite with the same image
-   is preferred, since the game changes the image of a spinning or animated sprite in every frame.
+/* The 3D sprites pair with the 3D sprites of the previous frame by their places in the world, the nearest pairs
+   first. A sprite with the same image is preferred, since the game changes the image of a spinning or animated
+   sprite in every frame.
 
    g64coopdx: first, sprites that barely moved pair with each other, the nearest pairs first, whatever their image.
    Garibs that stand close together and spin out of step (garibs that the Forge added at different times) show, in
    each frame, the image that a neighbor showed in the last one. With the image preferred, a garib took that neighbor
    as its partner, and the blended frames drew the garibs swapping places. */
 #define SPRITE_STILL 6.0f /* world units: a sprite that moves less in a frame pairs first */
-#define MAX_STILL_PAIRS 16384
+#define MAX_SPRITE_PAIRS 65536
 
 typedef struct {
     float d;
     int q, p;
-} StillPair;
+} SpritePair;
 
-static int still_cmp(const void *a, const void *b) {
-    const StillPair *x = a, *y = b;
+static int pair_cmp(const void *a, const void *b) {
+    const SpritePair *x = a, *y = b;
 
     if (x->d != y->d) {
         return x->d < y->d ? -1 : 1;
@@ -1093,29 +1094,45 @@ static int still_cmp(const void *a, const void *b) {
     return x->p < y->p ? -1 : x->p > y->p;
 }
 
-static void match_still_sprites(const int *cand, int nc) {
-    static StillPair pairs[MAX_STILL_PAIRS];
+/* Pairs the 3D sprites without a partner with the unused ones of the frame before, the nearest pairs first, up to
+   limit world units. With image set, a pair with two different images counts half of MAX_SPRITE_MOVE farther.
+   Returns 0 when there were too many pairs to hold: the pairs made are still the nearest of those it held. */
+static int match_sprite_pairs(const int *cand, int nc, float limit, int image) {
+    static SpritePair pairs[MAX_SPRITE_PAIRS];
     int c = I.cur;
     int n = 0;
+    int all = 1;
     int i;
     int k;
 
-    for (i = 0; i < R->count[c] && n < MAX_STILL_PAIRS; i++) {
+    for (i = 0; i < R->count[c]; i++) {
         const RRec *q = &R->rec[c][i];
 
-        if (!q->is3d) {
+        if (!q->is3d || q->match >= 0) {
             continue;
         }
-        for (k = 0; k < nc && n < MAX_STILL_PAIRS; k++) {
-            float d = dist3(R->rec[c ^ 1][cand[k]].world, q->world);
+        for (k = 0; k < nc; k++) {
+            const RRec *p = &R->rec[c ^ 1][cand[k]];
+            float d;
 
-            if (d < SPRITE_STILL) {
+            if (p->used) {
+                continue;
+            }
+            d = dist3(p->world, q->world);
+            if (image && p->lkey != q->lkey) {
+                d += MAX_SPRITE_MOVE * 0.5f;
+            }
+            if (d < limit) {
+                if (n >= MAX_SPRITE_PAIRS) {
+                    all = 0;
+                    break;
+                }
                 pairs[n].d = d, pairs[n].q = i, pairs[n].p = cand[k];
                 n++;
             }
         }
     }
-    qsort(pairs, (size_t)n, sizeof(pairs[0]), still_cmp);
+    qsort(pairs, (size_t)n, sizeof(pairs[0]), pair_cmp);
     for (k = 0; k < n; k++) {
         RRec *q = &R->rec[c][pairs[k].q];
         RRec *p = &R->rec[c ^ 1][pairs[k].p];
@@ -1126,6 +1143,7 @@ static void match_still_sprites(const int *cand, int nc) {
         q->match = pairs[k].p;
         p->used = 1;
     }
+    return all;
 }
 
 static void match_sprites(void) {
@@ -1134,14 +1152,19 @@ static void match_sprites(void) {
     int j;
     static int cand[MAX_RECTS];
     int nc = 0;
+    int all;
 
     for (j = 0; j < R->count[c ^ 1]; j++) {
         if (R->rec[c ^ 1][j].is3d) {
             cand[nc++] = j;
         }
     }
-    match_still_sprites(cand, nc);
-    for (i = 0; i < R->count[c] && nc > 0; i++) {
+    match_sprite_pairs(cand, nc, SPRITE_STILL, 0);
+    /* The sprites that moved: the nearest pairs first again. A sprite that is new in the picture then doesn't take
+       the partner of a sprite that lies nearer to it, and two sprites that pass each other keep the pairing with
+       the shorter moves. */
+    all = match_sprite_pairs(cand, nc, MAX_SPRITE_MOVE, 1);
+    for (i = 0; i < R->count[c]; i++) {
         RRec *q = &R->rec[c][i];
         int best = -1;
         float bestD = 0.0f;
@@ -1150,12 +1173,13 @@ static void match_sprites(void) {
         if (!q->is3d) {
             continue;
         }
+        I.stats.rects++;
         if (q->match >= 0) {
             I.stats.rectsBlended++;
-            I.stats.rects++;
             continue;
         }
-        for (k = 0; k < nc; k++) {
+        /* Only when there were too many pairs to hold: a sprite left over takes the nearest unused one. */
+        for (k = 0; k < nc && !all; k++) {
             const RRec *p = &R->rec[c ^ 1][cand[k]];
             float d;
 
@@ -1176,7 +1200,6 @@ static void match_sprites(void) {
             R->rec[c ^ 1][best].used = 1;
             I.stats.rectsBlended++;
         }
-        I.stats.rects++;
     }
     /* GLOVER_INTERP_DEBUG: each 3D sprite whose partner lies more than 1 unit away, with the two images. */
     for (i = 0; I.debug && i < R->count[c]; i++) {

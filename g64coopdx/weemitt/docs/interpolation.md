@@ -237,9 +237,10 @@ the viewport and the depth.
   the view-projection matrix). The distance to the camera is kept too. The view-projection matrix at that moment is
   the latest frame's, so the world position is exact.
 - **Matching**: first, sprites that moved less than 6 units pair with each other, whatever their image. The nearest
-  pairs go first. Then each sprite left takes the nearest unused 3D sprite of the previous frame by world position,
-  within 80 units. In this second step a sprite with another image counts 40 units farther. The screen position
-  plays no part, so a fast camera turn does not stop a match.
+  pairs go first. Then the sprites left pair with the unused 3D sprites of the previous frame by world position,
+  within 80 units, again the nearest pairs first. In this second step a pair with two different images counts 40
+  units farther. A sprite that is new in the picture then doesn't take the partner of a sprite that lies nearer to
+  it. The screen position plays no part, so a fast camera turn does not stop a match.
 - The first step is for garibs that stand close together and spin out of step, as the Forge's added garibs do.
   Each frame, a garib shows the image that a neighbor showed in the frame before. With the image preferred, it took
   that neighbor as its partner, and the garibs seemed to swap places in every frame. `tests/net/interp_test.c`
@@ -261,8 +262,9 @@ The recording pass runs the render mode commands `G_SETOTHERMODE_H`, `G_SETOTHER
   image is drawn once in each frame, and it moves only if the change is below 40 pixels.
 - A letter or icon that moves 3 pixels or more and is not part of a run of three aligned rectangles, or that moves
   more than 8 pixels away from its run's move. It follows the latest game frame.
-- A 3D sprite whose partner is wrong: two sprites that move 6 units or more in a frame and pass within 40 units of
-  each other. The sprite then slides to its neighbour's place over one game frame.
+- A 3D sprite whose partner is wrong. Sprites have no identity: the pairing with the shortest moves wins. Two
+  sprites of one image that cross, each ending nearer to where the other was, pair with each other's old places. A
+  new sprite that appears nearer to a moving sprite's old place than that sprite's new place takes it.
 - A sprite is placed in the world at its centre. A sprite whose anchor is not at its centre grows about its centre
   instead of its anchor, by a fraction of a pixel.
 - Colours, fades, fog, lights and texture animation. A fade shows the latest value.
