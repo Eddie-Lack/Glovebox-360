@@ -438,8 +438,15 @@ A frame here is one frame of the game, as the console runs it: 20 to 30 a second
 ## Not here from the console's practice ROM
 
 - The SD card and the Controller Pak. Your settings, best times and ghosts are files on your PC instead
-- The early title menu, the game's demos, `Difficulty (from the title)` and the `instant` reset
-- `Fog`, `Controller 2: debug controls`, `Hide objects`, `Spawn actor`, the frame log and the collision view
+- The early title menu and the game's demos. A practice session starts right in a level
+- The `instant` reset. Every reset already starts the level fresh
+- `Controller 2: debug controls`. Controller 2 has its own bindings instead
+
+## Not done yet
+
+- Savestate and recording files
+- `Difficulty (from the title)`
+- `Fog`, `Hide objects`, `Spawn actor`, the frame log and the collision view
 - Missed taps and the timing strip
 - The trainers Line keeper, Moon Pound aim, Boss windows and Wall clip, and the trainers' log
 

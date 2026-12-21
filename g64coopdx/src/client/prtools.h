@@ -41,9 +41,6 @@ typedef struct {
     uint8_t chaos;                         /* 0 off, 1 rare, 2 sometimes, 3 often */
     uint8_t setGlove, setBall;             /* Set action's choices */
     uint8_t padDisplay, padSize;           /* the controller display: 0 off, 1 controller 1, 2 controller 2 */
-    uint8_t missedTaps, timingStrip;
-    uint8_t gameTimer, splitByCrystal;     /* the full-game timer: shown, and its splits */
-    uint8_t watchList;                     /* Show the watch list */
     uint8_t flipRegion, flipRange;         /* Memory corruption's flip */
 } pr_run;
 

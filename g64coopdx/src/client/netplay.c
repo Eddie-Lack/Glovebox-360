@@ -2677,6 +2677,7 @@ static void prf_tick(void);
 static void pr_memory_snapshot(void);
 static G64ToolsView prTools;
 static int prToolsHave;
+static int prLivesWant, prHealthWant;
 static void pr_test_log(void);
 static int practiceHeld, practiceMenuStop, practiceSlot, practiceHud;
 static netplay_practice_info practiceInfo;
@@ -2950,7 +2951,8 @@ static void practice_view(void) {
         G64PracticeInspect(&inspectNow);
         inspectHave = 1;
     }
-    if (pr_menu_open || pr_set.hud[PR_HUD_BALL].on || pr_set.hud[PR_HUD_ACTION].on) {
+    if (pr_menu_open || pr_set.hud[PR_HUD_BALL].on || pr_set.hud[PR_HUD_ACTION].on || prLivesWant >= 0 ||
+        prHealthWant >= 0) {
         G64PracticeInspect(&prInspect);
         prInspectHave = 1;
     } else {
@@ -2963,11 +2965,11 @@ static void practice_view(void) {
         /* A test: G64_TEST_PRACTICE_LOG=1 writes each change of the game's tools. */
         G64ToolsView was = prTools;
         G64PracticeTools(&prTools);
-        if (getenv("G64_TEST_PRACTICE_LOG") && (!prToolsHave || was.moon != prTools.moon ||
-                                                was.noclip != prTools.noclip || was.camera != prTools.camera ||
-                                                was.chaos != prTools.chaos))
-            plog_printf("practice: the game's tools: moon jump %d, noclip %d, camera %d, chaos %d", prTools.moon,
-                        prTools.noclip, prTools.camera, prTools.chaos);
+        if (getenv("G64_TEST_PRACTICE_LOG") &&
+            (!prToolsHave || was.moon != prTools.moon || was.noclip != prTools.noclip ||
+             was.camera != prTools.camera || was.chaos != prTools.chaos || was.pokesRunning != prTools.pokesRunning))
+            plog_printf("practice: the game's tools: moon jump %d, noclip %d, camera %d, chaos %d, pokes %d",
+                        prTools.moon, prTools.noclip, prTools.camera, prTools.chaos, prTools.pokesRunning);
     }
     prToolsHave = 1;
     if (pr_menu_open || pr_set.hud[PR_HUD_WATCH].on)
@@ -4457,21 +4459,9 @@ void prt_give_pickup(int choice) {
         practice_mark("cheat");
     }
 }
-/* Lives and health change the game at once, as on the console: each change is a request. */
-void prt_set_lives(int lives) {
-    prLivesWant = lives;
-    if (prt_in_level() && g64_iclient_cheat_room(iclient) > 1) {
-        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_LIVES, lives);
-        practice_mark("cheat");
-    }
-}
-void prt_set_health(int health) {
-    prHealthWant = health;
-    if (prt_in_level() && g64_iclient_cheat_room(iclient) > 1) {
-        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_HEALTH, health);
-        practice_mark("cheat");
-    }
-}
+/* Lives and health change the game at once, as on the console: pr_tools_frame asks for them. */
+void prt_set_lives(int lives) { prLivesWant = lives; }
+void prt_set_health(int health) { prHealthWant = health; }
 void prt_rng(int action) { netplay_practice_rng(action); }
 int prt_rng_mode(void) { return practiceInfo.rngMode; }
 unsigned prt_rng_seed(void) { return practiceInfo.rngSeed; }
@@ -4588,7 +4578,6 @@ int prt_inspect_line(int page, int line, char *buf, int size) {
 /* Sends what the menu changed once it closes: the cheats, as on the console. Lives and health went at once. */
 static void pr_menu_closed(void) {
     prt_cheats_apply();
-    prLivesWant = prHealthWant = -1;
     pr_input_hide_held(&pr_in);
 }
 
@@ -4703,8 +4692,7 @@ static void pr_level_frame(void) {
    made without them brings them back the same way. */
 extern unsigned char port_ram[];
 static G64ToolsView prTools;
-static int prToolsHave, prToolWait;
-static uint8_t prPokeSent[PR_POKES];
+static int prToolsHave;
 
 /* The memory view's copy of the game's memory, taken in practice_view: the rows around the view's address and the
    watched words. */
@@ -4783,24 +4771,81 @@ static int pr_tool_have(int tool) {
     }
 }
 
-/* Once a frame in a level: a tool that differs from the game's is asked for. The next ask waits for the answer. */
+/* The game's poke of a row as the row wants it: the game's mode (G64_POKE_ in cheats.h, 0 for none) and its fields. */
+static int pr_poke_game_mode(const pr_poke *p) {
+    static const int modes[PR_POKE_MODES] = {0, 0, G64_POKE_FREEZE, G64_POKE_RANDOM, G64_POKE_FLIP};
+    return p->address != 0 ? modes[p->mode % PR_POKE_MODES] : 0;
+}
+
+static int pr_poke_matches(int row) {
+    const pr_poke *p = &pr_pokes[row];
+    const G64PokeView *g = &prTools.poke[row];
+    int mode = pr_poke_game_mode(p);
+    if (mode == 0)
+        return g->mode == 0;
+    if (g->mode != mode || g->address != p->address - 0x80000000u || g->size != p->size)
+        return 0;
+    if (mode == G64_POKE_FREEZE)
+        return g->value == p->value;
+    return g->bits == (p->bits ? p->bits : p->size * 8) && g->period == p->period;
+}
+
+static int pr_poke_ask(int a, int b, uint32_t address, uint32_t value);
+
+/* Once a frame in a level: what differs from the game is asked for, one ask at a time. The modes, the pokes, lives
+   and health are compared with the game, so a reset, a new instance or a load gets them again. The next ask waits
+   until the host has the last one and 10 game frames ran: while frame advance or the menu holds the game, nothing
+   piles up. */
+static uint32_t prAskFrame;
+static int prAsked;
 static void pr_tools_frame(void) {
-    int tool;
-    if (prToolWait > 0) {
-        prToolWait--;
+    uint32_t frame = g64_iclient_frame(iclient);
+    int tool, row;
+    if (!prToolsHave || g64_iclient_cheat_busy(iclient))
         return;
+    /* Lives and health are one change each: once the game has them and the menu is closed, the game's own count
+       goes on. */
+    if (!pr_menu_open && prInspectHave) {
+        if (prLivesWant >= 0 && prInspect.glove.lives == prLivesWant)
+            prLivesWant = -1;
+        if (prHealthWant >= 0 && prInspect.glove.health == prHealthWant)
+            prHealthWant = -1;
     }
-    if (!prToolsHave || g64_iclient_cheat_room(iclient) < 4)
+    if (prAsked && frame - prAskFrame < 10)
         return;
+    prAsked = 0;
     for (tool = G64_TOOL_MOON; tool <= G64_TOOL_CHAOS; tool++) {
         int want = pr_tool_want(tool);
         if (want != pr_tool_have(tool)) {
             g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_MOON + tool, want);
             if (want)
                 practice_mark("tool");
-            prToolWait = 20;
+            prAsked = 1;
         }
     }
+    for (row = 0; row < PR_POKES; row++)
+        if (!pr_poke_matches(row)) {
+            const pr_poke *p = &pr_pokes[row];
+            int mode = pr_poke_game_mode(p), bits = p->bits ? p->bits : p->size * 8;
+            if (mode == 0)
+                pr_poke_ask(G64_POKE_A(row, G64_POKE_CLEAR, 1), 0, 0, 0);
+            else
+                pr_poke_ask(G64_POKE_A(row, mode, p->size), mode == G64_POKE_FREEZE ? 0 : G64_POKE_B(bits, p->period),
+                            p->address - 0x80000000u, p->value);
+            prAsked = 1;
+        }
+    if (prInspectHave && prLivesWant >= 0 && prInspect.glove.lives != prLivesWant) {
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_LIVES, prLivesWant);
+        practice_mark("cheat");
+        prAsked = 1;
+    }
+    if (prInspectHave && prHealthWant >= 1 && prInspect.glove.health != prHealthWant) {
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_HEALTH, prHealthWant);
+        practice_mark("cheat");
+        prAsked = 1;
+    }
+    if (prAsked)
+        prAskFrame = frame;
 }
 
 void prt_tool(int what, int value) {
@@ -4833,24 +4878,8 @@ static int pr_poke_ask(int a, int b, uint32_t address, uint32_t value) {
     return 0;
 }
 
-void prt_poke_send(int row) {
-    const pr_poke *p = &pr_pokes[row];
-    static const int modes[PR_POKE_MODES] = {G64_POKE_CLEAR, G64_POKE_CLEAR, G64_POKE_FREEZE, G64_POKE_RANDOM,
-                                             G64_POKE_FLIP};
-    uint32_t at = p->address - 0x80000000u;
-    int mode = modes[p->mode % PR_POKE_MODES], bits = p->bits ? p->bits : p->size * 8;
-    if (row < 0 || row >= PR_POKES || p->address == 0)
-        return;
-    if (mode == G64_POKE_CLEAR) {
-        if (prPokeSent[row])
-            pr_poke_ask(G64_POKE_A(row, G64_POKE_CLEAR, 1), 0, 0, 0);
-        prPokeSent[row] = 0;
-        return;
-    }
-    if (pr_poke_ask(G64_POKE_A(row, mode, p->size), mode == G64_POKE_FREEZE ? 0 : G64_POKE_B(bits, p->period), at,
-                    p->value) == 0)
-        prPokeSent[row] = 1;
-}
+/* A row's change: pr_tools_frame asks the game for it. */
+void prt_poke_send(int row) { (void)row; }
 
 void prt_poke_write(int row) {
     const pr_poke *p = &pr_pokes[row];
@@ -4863,22 +4892,14 @@ void prt_poke_once(uint32_t address, uint32_t value, int size) {
 }
 
 void prt_poke_clear(int row) {
-    if (row < 0) {
+    if (row < 0)
         memset(pr_pokes, 0, sizeof pr_pokes);
-        memset(prPokeSent, 0, sizeof prPokeSent);
-        if (netplay_practice() && prt_in_level())
-            g64_iclient_poke(iclient, me, G64_POKE_A(0, G64_POKE_CLEAR_ALL, 1), 0, 0, 0);
-        return;
-    }
-    if (row >= PR_POKES)
-        return;
-    pr_pokes[row].mode = PR_POKE_OFF;
-    prt_poke_send(row);
-    memset(&pr_pokes[row], 0, sizeof pr_pokes[row]);
+    else if (row < PR_POKES)
+        memset(&pr_pokes[row], 0, sizeof pr_pokes[row]);
 }
 
 unsigned prt_poke_count(int row) {
-    return prToolsHave && row >= 0 && row < PR_POKES && prPokeSent[row] ? prTools.poke[row].count : 0;
+    return prToolsHave && row >= 0 && row < PR_POKES && pr_poke_game_mode(&pr_pokes[row]) ? prTools.poke[row].count : 0;
 }
 
 int prt_pokes_running(void) { return prToolsHave && prTools.pokesRunning > 0; }
@@ -5077,6 +5098,9 @@ static int pr_free_view(const float game[3], const float target[3], float eye[3]
         prf_keep_flat(prFree.dir);
         prFree.active = 1;
         prFree.instance = instance;
+        if (getenv("G64_TEST_PRACTICE_LOG"))
+            plog_printf("practice: the free camera starts at %.0f %.0f %.0f", prFree.pos[0], prFree.pos[1],
+                        prFree.pos[2]);
     }
     for (i = 0; i < 3; i++) {
         eye[i] = prFree.pos[i];
@@ -8230,9 +8254,9 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         {
             /* Practice's free camera (milestone 12), flown with controller 2. */
             float eye[3], look[3];
-            static const float up[3] = {0.0f, 1.0f, 0.0f};
             if (!forgeWant && !vrOn && pr_free_view(game, target, eye, look)) {
-                G64SetFirstPersonView(eye, look, up);
+                /* The glove stays drawn: the free camera looks at it from outside. */
+                G64SetViewCameraAt(eye, look);
                 goto viewDone;
             }
         }

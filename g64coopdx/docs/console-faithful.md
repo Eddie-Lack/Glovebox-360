@@ -455,25 +455,26 @@ Milestone 12 adds most of the practice ROM's tools that milestone 11 left out.
 - **Display only.** The controller display, the full-game timer and its splits, and the watch list are drawn into the
   practice draw list. The full-game timer counts the console's retraces of each frame that runs. Its splits by
   crystal read the save's crystals (`G64PracticeCrystals`). Their places are in `practice-settings.txt`, with the
-  splits and the timing strip's switch.
+  splits.
 - **Closer to the console.** Each trainer's row is its own switch (`netplay_practice_trainer_rows`). Lives and
   health change at once. The cheats change once the game runs again: at once when the menu doesn't stop the game,
   else when it closes.
 - **The protocol.** The new values and op 15 raise it to 30. 29 is left for another change.
-- **Left out, and why.**
-  - The SD card's other files and the Controller Pak: the settings, best times and ghosts are already files on the
-    PC. The savestate slots are the engine's, and a slot's state only loads in the same build, so files of them
-    would not carry from one version to the next.
-  - The early title menu, the demos, `Difficulty (from the title)` and the `instant` reset: a practice session
-    starts in a level from the session's start, without the title screen. The demos would need the game's attract
-    mode inside a session. The instant reset is the reset already: a reset is a new instance built from the
-    level's start.
+- **Not on the PC, and why.**
+  - The SD card and the Controller Pak: the settings, best times and ghosts are already files on the PC.
+  - The early title menu and the game's demos: a practice session starts in a level from the session's start,
+    without the title screen. The demos would need the game's attract mode inside a session.
+  - The `instant` reset: a reset is already a new instance built from the level's start.
+  - `Controller 2: debug controls`: controller 2 already has its own bindings. The console's debug controls are the
+    game's own leftovers.
+- **Not done yet.**
+  - Files of the savestate slots and of the recording. A slot's state loads only in the same build, so these files
+    would hold for one version only.
+  - `Difficulty (from the title)`: a practice session takes the save file's difficulty.
   - `Fog`, `Hide objects`, the collision view, the frame log and `Spawn actor`: they need new hooks in the renderer
-    or the game's actor code, and are not done yet.
-  - `Controller 2: debug controls`: controller 2 already has its own bindings, and the console's debug controls
-    are the game's own leftovers.
-  - Missed taps and the timing strip: the window reads the controllers once a window frame and latches taps
-    between game frames, so a tap is never missed the console's way. The strip is for the console's video capture.
+    or in the game's actor code.
+  - Missed taps and the timing strip. In a practice session the window keeps a tap shorter than a window frame
+    (`keepTaps` in `weemitt/src/port/platform.c`). Taps are then missed less often than on the console.
   - The trainers Line keeper, Moon Pound aim, Boss windows and Wall clip, and the trainers' log.
 - **Tests.** `make practice` sends every new value and pokes to a host without practice, and to a host with cheats
   but without practice, and checks that nothing changes. It checks the poke's message and event with good and bad
@@ -481,5 +482,5 @@ Milestone 12 adds most of the practice ROM's tools that milestone 11 left out.
   a set action, a ball state, a write, a freeze that holds against a change of lives, its end, random bits, flips in
   a range, in the glove's actor and in a level's actor, the end of all pokes, and a reset that starts with the tools
   off. A forged mark changes no hash in a session without practice. `tests/net/prmenu_test.c` walks the new rows
-  and the memory view's keys. The `practice` round of `make menu` turns noclip on and off from the menu and opens
-  the memory view.
+  and the memory view's keys. The `practice` round of `make menu` turns noclip on and off from the menu, turns
+  moon jump on and checks that it comes back after a reset, starts the free camera and opens the memory view.

@@ -74,7 +74,6 @@ typedef struct {
     uint8_t menuAcross;  /* 1 to 3: left, center, right */
     uint8_t menuDown;    /* 1 to 3: top, middle, low */
     uint8_t splitByCrystal; /* the full-game timer's splits: 0 each level, 1 each crystal */
-    uint8_t timingStrip;    /* 1: the timing strip at the picture's bottom edge */
 } pr_settings;
 
 void pr_settings_default(pr_settings *s);

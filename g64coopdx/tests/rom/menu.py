@@ -956,6 +956,39 @@ def practice(args, work, display, shots):
         c_buttons()
         ok &= check(since(mark, r"practice: the game's tools: moon jump 0, noclip 0,", 10) is not None,
                     "Noclip off goes to the game")
+        # A reset loads the level's start, which has no tools: the client asks for moon jump again. The quick keys
+        # are off while noclip is on.
+        mark = len(one.log())
+        c_buttons()
+        key("t")
+        key("c")
+        c_buttons()
+        ok &= check(since(mark, r"practice: the game's tools: moon jump 1,", 10) is not None, "Moon jump goes to the game")
+        mark = len(one.log())
+        chord("w", "t")
+        ok &= check(since(mark, r"practice: reset at frame", 10) is not None, "the quick key resets with moon jump on")
+        time.sleep(3)
+        tools = re.findall(r"practice: the game's tools: moon jump (\d+),", one.log()[mark:])
+        ok &= check(tools[-1:] in (["1"], []), "moon jump holds through the reset (%s)" % tools)
+        c_buttons()
+        key("c")
+        key("g")
+        c_buttons()
+        # The free camera takes the view from the game's camera, and gives it back.
+        mark = len(one.log())
+        c_buttons()
+        key("g")
+        key("g")
+        key("h")
+        ok &= check(since(mark, r"practice menu: Movement and camera\|Free camera\|", 10) is not None,
+                    "Movement and camera has Free camera")
+        c_buttons()
+        ok &= check(since(mark, r"practice: the free camera starts at ", 10) is not None,
+                    "the free camera starts at the game's camera")
+        snap(shots, one.proc.pid, display, "practice-freecam", 0)
+        c_buttons()
+        key("f")
+        c_buttons()
         # Inspect's Memory draws its view in the menu's panel.
         mark = len(one.log())
         c_buttons()
