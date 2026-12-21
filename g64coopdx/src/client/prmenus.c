@@ -194,6 +194,7 @@ static void pool_text(char *buf, int size, int arg) {
 }
 
 static void clear_slot(int arg) { prt_clear_slot(arg); }
+static void state_file(int arg) { prt_state_file(arg); }
 
 static const pr_item stateItems[] = {
     CHOICE("Slot", &pr_state.slot, slotNames, PR_SLOTS),
@@ -204,6 +205,10 @@ static const pr_item stateItems[] = {
     INFO("Recording", recording_text),
     INFO("This slot", slot_text),
     INFO("Pool", pool_text),
+    ACTION("Write slot to file", state_file, 0),
+    ACTION("Read slot from file", state_file, 1),
+    ACTION("Write recording to file", state_file, 2),
+    ACTION("Read recording from file", state_file, 3),
     ITEM("Clear this slot", PR_ITEM_ACTION, PR_HOLD, 0, 0, clear_slot),
     HOLD_ACTION("Clear all slots", clear_slot, 1, "Forgets every saved state"),
 };

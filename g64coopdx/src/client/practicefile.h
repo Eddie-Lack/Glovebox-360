@@ -69,5 +69,42 @@ size_t g64_ghost_size(const g64_ghost *g);
 size_t g64_ghost_write(const g64_ghost *g, uint8_t *out, size_t size);
 /* The ghost file's name for a level and pack: practice-ghost-LEVEL-HASH.bin. */
 void g64_ghost_name(char *out, size_t size, int level, const char *pack);
+/* The hash of a pack's name in the ghost file's name (FNV-1a), 2166136261 for the game's own levels. */
+uint32_t g64_practice_pack_hash(const char *pack);
+
+/* Savestate and recording files (milestone 13): practice-state-N.bin (slot N, 1 to 10) and practice-recording.bin.
+ * The state is the engine's savestate of a slot: this program's own bytes, which hold the game's memory. Only this
+ * program with the same ROM can load it (engine_state_used checks that). The file holds the player's own play:
+ * it is never sent and never committed. Numbers little-endian:
+ *     "G64PSTAT" (8 bytes), version (u32, 1), kind (u32: 1 savestate, 2 recording), level (u32), the state's size
+ *     (u32), the inputs' count (u32), the pack's hash (u32, g64_practice_pack_hash), the CRC-32 of every byte after
+ *     the header (u32), then the state, then count inputs of 4 bytes: buttons (u16), stick x (s8), stick y (s8)
+ * A savestate has no inputs; a recording has 1 to G64_STATEFILE_INPUTS. The reader checks the header, the sizes and
+ * the CRC, and leaves out the buttons a controller doesn't have. */
+#define G64_STATEFILE_HEAD 36
+#define G64_STATEFILE_STATE 1
+#define G64_STATEFILE_RECORDING 2
+#define G64_STATEFILE_MAX_STATE (96u << 20)
+#define G64_STATEFILE_INPUTS (30 * 60 * 30)
+/* The buttons of an N64 controller: A, B, Z, Start, the D-pad, L, R and the C buttons. */
+#define G64_STATEFILE_BUTTONS 0xFF3Fu
+
+typedef struct {
+    int kind, level;
+    uint32_t pack;
+    size_t stateOffset, stateSize; /* where the state is in the file */
+    int inputs;                    /* the inputs' count */
+    size_t inputOffset;
+} g64_statefile;
+
+/* Reads a file's header and checks it all. Returns 0, or -1 when it breaks a rule. */
+int g64_statefile_parse(const uint8_t *d, size_t len, g64_statefile *out);
+/* Input n of a file that g64_statefile_parse read: its buttons and stick. */
+void g64_statefile_input(const uint8_t *d, const g64_statefile *f, int n, uint16_t *buttons, int8_t *x, int8_t *y);
+/* The file's size, and the file in out. inputs holds count inputs of 4 bytes in the file's order (or NULL for a
+ * savestate). Returns the bytes written, or 0 when a value breaks a rule or out is too small. */
+size_t g64_statefile_size(size_t stateSize, int count);
+size_t g64_statefile_write(int kind, int level, uint32_t pack, const uint8_t *state, size_t stateSize,
+                           const uint8_t *inputs, int count, uint8_t *out, size_t size);
 
 #endif

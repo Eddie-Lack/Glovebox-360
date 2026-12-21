@@ -128,6 +128,7 @@ int prt_spawn_list(uint8_t *kinds, int max) {
 }
 const char *prt_spawn_name(int kind) { return kind == 0 ? "Garib" : kind == 2 ? "Garib: extra life" : "Denis"; }
 void prt_spawn(int kind) { spawnMade = kind; }
+void prt_state_file(int what) { (void)what; }
 int prt_inspect_line(int page, int line, char *buf, int size) {
     (void)page;
     snprintf(buf, (size_t)size, "line %d", line);

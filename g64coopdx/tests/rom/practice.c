@@ -27,6 +27,7 @@
 #include "../../src/client/cheats.h"
 #include "../../src/client/instances.h"
 #include "../../src/client/practice.h"
+#include "../../src/client/practicefile.h"
 #include "../../weemitt/src/game/g64practice.h"
 
 int G64Level(void);
@@ -308,6 +309,41 @@ static void save_load(Engine *e, const void *boot) {
     check(ok && same, text);
     check(ok && s - saveAt == loadFrame - loadAt, "the save and the load each act the same number of frames after the request");
     clean("save and load");
+    {
+        /* Milestone 13: slot 1 through a savestate file into slot 5, then a load of slot 5. The put makes the
+           pieces' versions new, as a state from another run has them: the load copies all of it. */
+        size_t n = 0, size;
+        const uint8_t *bytes = rb_engine_slot_bytes(1, &n);
+        uint8_t *file;
+        g64_statefile f;
+        int put = -1;
+        size = g64_statefile_size(n, 0);
+        file = bytes && size ? malloc(size) : NULL;
+        if (file && g64_statefile_write(G64_STATEFILE_STATE, ATLANTIS1, g64_practice_pack_hash(""), bytes, n, NULL, 0,
+                                        file, size) == size &&
+            g64_statefile_parse(file, size, &f) == 0)
+            put = rb_engine_slot_put(5, f.level, file + f.stateOffset, f.stateSize);
+        check(put == 0 && rb_engine_slot_level(5) == ATLANTIS1 && rb_engine_slot_put(6, 10, file, size) == -1,
+              "a savestate file fills a slot; bytes that aren't a state don't");
+        free(file);
+        run(150);
+        loads = rb_engine_slot_loads();
+        loadAt = (int)g64_iclient_frame(player);
+        g64_iclient_cheat(player, G64_CHEAT_LOAD_STATE, 0, 5, 0);
+        settle();
+        run(100);
+        s = -1;
+        for (k = loadAt; k < loadAt + 60 && s < 0; k++) {
+            s = find_hash(hashes[k], saveAt, saveAt + 60);
+            loadFrame = k;
+        }
+        ok = s >= 0 && rb_engine_slot_loads() == loads + 1;
+        same = 1;
+        for (k = 0; ok && k < 80; k++)
+            same &= hashes[loadFrame + k] == hashes[s + k] && hashes[s + k] != 0;
+        check(ok && same, "the slot from the file loads, and the game runs the frames after the save again");
+        clean("a savestate file");
+    }
     /* The warp, then a load in another level. */
     g64_iclient_cheat(player, G64_CHEAT_SEND, 0, PIRATES1, 0);
     settle();

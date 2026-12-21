@@ -63,5 +63,12 @@ unsigned rb_engine_slot_saves(void);
 void rb_engine_slot_clear(int slot);
 /* Empties every slot of both sides. */
 void rb_engine_slots_clear(void);
+/* Practice's savestate files (milestone 13). rb_engine_slot_bytes gives side 0's state of a slot and its size, or
+ * NULL while it is empty. rb_engine_slot_put fills a slot of both sides with a state read from a file, tagged with
+ * level: the bytes must be a whole state of this program and ROM (engine_state_used). Its pieces' versions are made
+ * new: a state from another run never matches the pieces in memory, so a load copies all of it. Returns 0, or -1
+ * (nothing changed). */
+const uint8_t *rb_engine_slot_bytes(int slot, size_t *size);
+int rb_engine_slot_put(int slot, int level, const uint8_t *state, size_t size);
 
 #endif

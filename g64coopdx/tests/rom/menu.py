@@ -1150,6 +1150,35 @@ def practice(args, work, display, shots):
         snap(shots, one.proc.pid, display, "practice-spawn", 0)
         key("c")
         ok &= check(since(mark, r"practice: spawn at frame", 10) is not None, "Spawn actor makes a garib")
+        # Savestate's files: slot 1 and the recording written to the settings folder and read back, then the
+        # recording read from its file plays.
+        time.sleep(1)
+        mark = len(one.log())
+        c_buttons()
+        key("x")
+        for _ in range(4):
+            key("t", 0.3)
+        key("c")
+        # The page keeps its row from before: down until the row is Write slot to file.
+        found = None
+        for _ in range(16):
+            row = len(one.log())
+            key("g", 0.3)
+            found = since(row, r"practice menu: Savestate\|Write slot to file\|", 1)
+            if found:
+                break
+        ok &= check(found is not None, "Savestate has Write slot to file")
+        for name in ("c", "g", "c", "g", "c", "g", "c"):
+            key(name, 0.5)
+        for what in ("slot written to file", "slot read from file", "recording written to file",
+                     "recording read from file"):
+            ok &= check(since(mark, r"practice: file: " + what, 10) is not None, "Savestate's files: " + what)
+        key("x")
+        c_buttons()
+        mark = len(one.log())
+        chord("a", "h")
+        ok &= check(since(mark, r"practice menu: -\|-\|playback done", 30) is not None,
+                    "the recording from its file plays to its end")
     finally:
         one.stop()
     return ok

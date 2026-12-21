@@ -2807,19 +2807,20 @@ static unsigned char *read_whole(const char *path, size_t max, size_t *len) {
 }
 
 /* Writes a file through a new file and a rename: a crash leaves the old one. */
-static void write_whole(const char *path, const void *d, size_t len) {
+static int write_whole(const char *path, const void *d, size_t len) {
     char tmp[1100];
     FILE *f;
     snprintf(tmp, sizeof tmp, "%s.new", path);
     f = u8_fopen(tmp, "wb");
     if (!f)
-        return;
+        return -1;
     if (fwrite(d, 1, len, f) != len) {
         fclose(f);
-        return;
+        return -1;
     }
-    if (fclose(f) == 0)
-        u8_replace(tmp, path);
+    if (fclose(f) != 0)
+        return -1;
+    return u8_replace(tmp, path) == 0 ? 0 : -1;
 }
 
 static void bests_load(void) {
@@ -4553,6 +4554,106 @@ void prt_recording_text(char *buf, int size) {
         snprintf(buf, (size_t)size, "playing %d/%d", prRecFrame, prRecCount);
     else
         snprintf(buf, (size_t)size, "%d frames", prRecCount);
+}
+
+/* Savestate and recording files (milestone 13), in the settings folder: practice-state-N.bin for slot N and
+   practice-recording.bin. A file fills a slot; a load of the slot is a session event as always. */
+static void pr_state_file_name(char *path, size_t size, int recording) {
+    char name[40];
+    if (recording)
+        snprintf(name, sizeof name, "practice-recording.bin");
+    else
+        snprintf(name, sizeof name, "practice-state-%d.bin", pr_state.slot + 1);
+    practice_file(path, size, name);
+}
+
+static void pr_file_log(const char *what) {
+    if (getenv("G64_TEST_PRACTICE_LOG"))
+        plog_printf("practice: file: %s", what);
+    pr_message(what);
+}
+
+static void pr_file_write(int recording) {
+    int slot = recording ? PR_RECORD_SLOT : pr_state.slot, level = rb_engine_slot_level(slot), k;
+    size_t stateSize = 0, size, n;
+    const uint8_t *state = rb_engine_slot_bytes(slot, &stateSize);
+    uint8_t *file, *inputs = NULL;
+    char path[1100];
+    if (!state || level < 0 || (recording && (prRecCount <= 0 || prRecording))) {
+        pr_file_log(recording ? "nothing recorded" : "the slot is empty");
+        return;
+    }
+    size = g64_statefile_size(stateSize, recording ? prRecCount : 0);
+    file = size ? malloc(size) : NULL;
+    if (recording && file) {
+        inputs = malloc(4 * (size_t)prRecCount);
+        for (k = 0; inputs && k < prRecCount; k++) {
+            inputs[4 * k] = (uint8_t)(prRec[k].b & 0xFF);
+            inputs[4 * k + 1] = (uint8_t)(prRec[k].b >> 8);
+            inputs[4 * k + 2] = (uint8_t)prRec[k].x;
+            inputs[4 * k + 3] = (uint8_t)prRec[k].y;
+        }
+    }
+    n = file && (!recording || inputs)
+            ? g64_statefile_write(recording ? G64_STATEFILE_RECORDING : G64_STATEFILE_STATE, level,
+                                  g64_practice_pack_hash(practice_pack()), state, stateSize, inputs,
+                                  recording ? prRecCount : 0, file, size)
+            : 0;
+    pr_state_file_name(path, sizeof path, recording);
+    if (n == size && n > 0 && write_whole(path, file, n) == 0)
+        pr_file_log(recording ? "recording written to file" : "slot written to file");
+    else
+        pr_file_log("file not written");
+    free(file);
+    free(inputs);
+}
+
+static void pr_file_read(int recording) {
+    int slot = recording ? PR_RECORD_SLOT : pr_state.slot, k;
+    char path[1100];
+    size_t len = 0;
+    unsigned char *d;
+    g64_statefile f;
+    if (prRecording || prPlaying) {
+        pr_file_log("file not read");
+        return;
+    }
+    pr_state_file_name(path, sizeof path, recording);
+    d = read_whole(path, G64_STATEFILE_HEAD + G64_STATEFILE_MAX_STATE + 4 * (size_t)G64_STATEFILE_INPUTS, &len);
+    if (!d) {
+        pr_file_log("no file");
+        return;
+    }
+    if (g64_statefile_parse(d, len, &f) != 0 ||
+        f.kind != (recording ? G64_STATEFILE_RECORDING : G64_STATEFILE_STATE) ||
+        f.pack != g64_practice_pack_hash(practice_pack()) || (recording && (!prRec || f.inputs > PR_RECORD_MAX)) ||
+        rb_engine_slot_put(slot, f.level, d + f.stateOffset, f.stateSize) != 0) {
+        free(d);
+        pr_file_log("file not read");
+        return;
+    }
+    if (recording) {
+        for (k = 0; k < f.inputs; k++) {
+            uint16_t b;
+            int8_t x, y;
+            g64_statefile_input(d, &f, k, &b, &x, &y);
+            prRec[k].b = b;
+            prRec[k].x = x;
+            prRec[k].y = y;
+        }
+        prRecCount = f.inputs;
+    }
+    free(d);
+    pr_file_log(recording ? "recording read from file" : "slot read from file");
+}
+
+void prt_state_file(int what) {
+    if (!netplay_practice())
+        return;
+    if (what & 1)
+        pr_file_read(what >= 2);
+    else
+        pr_file_write(what >= 2);
 }
 
 void prt_clear_slot(int all) {

@@ -204,9 +204,100 @@ size_t g64_ghost_write(const g64_ghost *g, uint8_t *out, size_t size) {
     return need;
 }
 
-void g64_ghost_name(char *out, size_t size, int level, const char *pack) {
+uint32_t g64_practice_pack_hash(const char *pack) {
     uint32_t h = 2166136261u;
     for (; pack && *pack; pack++)
         h = (h ^ (unsigned char)*pack) * 16777619u;
-    snprintf(out, size, "practice-ghost-%02d-%08x.bin", level, (unsigned)h);
+    return h;
+}
+
+void g64_ghost_name(char *out, size_t size, int level, const char *pack) {
+    snprintf(out, size, "practice-ghost-%02d-%08x.bin", level, (unsigned)g64_practice_pack_hash(pack));
+}
+
+/* Savestate and recording files. */
+static uint32_t crc32_of(const uint8_t *d, size_t n) {
+    uint32_t c = 0xFFFFFFFFu;
+    size_t i;
+    int k;
+    for (i = 0; i < n; i++) {
+        c ^= d[i];
+        for (k = 0; k < 8; k++)
+            c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+    }
+    return ~c;
+}
+
+static int statefile_values_ok(int kind, int level, size_t stateSize, int count) {
+    if (kind != G64_STATEFILE_STATE && kind != G64_STATEFILE_RECORDING)
+        return 0;
+    if (level < 0 || level >= G64_PRACTICE_LEVELS || stateSize == 0 || stateSize > G64_STATEFILE_MAX_STATE)
+        return 0;
+    if (kind == G64_STATEFILE_STATE)
+        return count == 0;
+    return count >= 1 && count <= G64_STATEFILE_INPUTS;
+}
+
+size_t g64_statefile_size(size_t stateSize, int count) {
+    if (stateSize > G64_STATEFILE_MAX_STATE || count < 0 || count > G64_STATEFILE_INPUTS)
+        return 0;
+    return G64_STATEFILE_HEAD + stateSize + 4 * (size_t)count;
+}
+
+int g64_statefile_parse(const uint8_t *d, size_t len, g64_statefile *out) {
+    static const uint8_t magic[8] = {'G', '6', '4', 'P', 'S', 'T', 'A', 'T'};
+    uint32_t stateSize, count;
+    memset(out, 0, sizeof *out);
+    if (len < G64_STATEFILE_HEAD || memcmp(d, magic, 8) != 0 || get32(d + 8) != 1)
+        return -1;
+    stateSize = get32(d + 20);
+    count = get32(d + 24);
+    if (get32(d + 12) > 2 || get32(d + 16) >= G64_PRACTICE_LEVELS || count > G64_STATEFILE_INPUTS ||
+        !statefile_values_ok((int)get32(d + 12), (int)get32(d + 16), stateSize, (int)count) ||
+        len != g64_statefile_size(stateSize, (int)count) ||
+        crc32_of(d + G64_STATEFILE_HEAD, len - G64_STATEFILE_HEAD) != get32(d + 32))
+        return -1;
+    out->kind = (int)get32(d + 12);
+    out->level = (int)get32(d + 16);
+    out->pack = get32(d + 28);
+    out->stateOffset = G64_STATEFILE_HEAD;
+    out->stateSize = stateSize;
+    out->inputs = (int)count;
+    out->inputOffset = G64_STATEFILE_HEAD + stateSize;
+    return 0;
+}
+
+void g64_statefile_input(const uint8_t *d, const g64_statefile *f, int n, uint16_t *buttons, int8_t *x, int8_t *y) {
+    const uint8_t *p;
+    if (n < 0 || n >= f->inputs) {
+        *buttons = 0;
+        *x = *y = 0;
+        return;
+    }
+    p = d + f->inputOffset + 4 * (size_t)n;
+    *buttons = (uint16_t)((p[0] | p[1] << 8) & G64_STATEFILE_BUTTONS);
+    *x = (int8_t)p[2];
+    *y = (int8_t)p[3];
+}
+
+size_t g64_statefile_write(int kind, int level, uint32_t pack, const uint8_t *state, size_t stateSize,
+                           const uint8_t *inputs, int count, uint8_t *out, size_t size) {
+    size_t need;
+    if (!statefile_values_ok(kind, level, stateSize, count) || !state || (count > 0 && !inputs))
+        return 0;
+    need = g64_statefile_size(stateSize, count);
+    if (need == 0 || size < need)
+        return 0;
+    memcpy(out, "G64PSTAT", 8);
+    put32(out + 8, 1);
+    put32(out + 12, (uint32_t)kind);
+    put32(out + 16, (uint32_t)level);
+    put32(out + 20, (uint32_t)stateSize);
+    put32(out + 24, (uint32_t)count);
+    put32(out + 28, pack);
+    memcpy(out + G64_STATEFILE_HEAD, state, stateSize);
+    if (count > 0)
+        memcpy(out + G64_STATEFILE_HEAD + stateSize, inputs, 4 * (size_t)count);
+    put32(out + 32, crc32_of(out + G64_STATEFILE_HEAD, need - G64_STATEFILE_HEAD));
+    return need;
 }

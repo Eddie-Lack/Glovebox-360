@@ -76,6 +76,9 @@ void prt_slot_text(char *buf, int size, int slot);
 void prt_pool_text(char *buf, int size);
 void prt_recording_text(char *buf, int size);
 void prt_clear_slot(int all);
+/* Savestate and recording files (milestone 13): 0 writes the chosen slot to its file, 1 reads it back into the
+   slot, 2 writes the recording, 3 reads it back. */
+void prt_state_file(int what);
 int prt_cheat_on(int cheat);                   /* the cheat in the game now */
 void prt_cheats_apply(void);                   /* the menu closed: the chosen cheats go to the game */
 void prt_give_pickup(int choice);

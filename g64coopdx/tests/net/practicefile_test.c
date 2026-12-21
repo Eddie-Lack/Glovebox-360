@@ -106,9 +106,50 @@ static void ghosts(void) {
     }
 }
 
+/* Savestate and recording files: one written and read back, and the ways a file breaks the rules. */
+static uint8_t stateFile[4096];
+static void statefiles(void) {
+    uint8_t state[1000], inputs[4 * 3] = {0x00, 0x80, 10, 0xF6, 0xFF, 0xFF, 0x7F, 0x80, 0x20, 0x00, 0, 0};
+    g64_statefile f;
+    uint16_t b;
+    int8_t x, y;
+    size_t n;
+    int k;
+    for (k = 0; k < (int)sizeof state; k++)
+        state[k] = (uint8_t)(k * 7);
+    n = g64_statefile_write(G64_STATEFILE_STATE, 10, g64_practice_pack_hash(""), state, sizeof state, NULL, 0,
+                            stateFile, sizeof stateFile);
+    check(n == G64_STATEFILE_HEAD + sizeof state && g64_statefile_parse(stateFile, n, &f) == 0 &&
+              f.kind == G64_STATEFILE_STATE && f.level == 10 && f.pack == 2166136261u && f.stateSize == sizeof state &&
+              f.inputs == 0 && memcmp(stateFile + f.stateOffset, state, sizeof state) == 0,
+          "a savestate file reads back");
+    stateFile[G64_STATEFILE_HEAD + 5] ^= 1;
+    check(g64_statefile_parse(stateFile, n, &f) == -1, "a changed byte breaks the CRC");
+    stateFile[G64_STATEFILE_HEAD + 5] ^= 1;
+    check(g64_statefile_parse(stateFile, n - 1, &f) == -1 && g64_statefile_parse(stateFile, 20, &f) == -1,
+          "a short file is refused");
+    n = g64_statefile_write(G64_STATEFILE_RECORDING, 47, 5, state, 100, inputs, 3, stateFile, sizeof stateFile);
+    check(n == G64_STATEFILE_HEAD + 100 + 12 && g64_statefile_parse(stateFile, n, &f) == 0 &&
+              f.kind == G64_STATEFILE_RECORDING && f.level == 47 && f.pack == 5 && f.inputs == 3,
+          "a recording file reads back");
+    g64_statefile_input(stateFile, &f, 0, &b, &x, &y);
+    check(b == 0x8000 && x == 10 && y == -10, "the first input reads back");
+    g64_statefile_input(stateFile, &f, 1, &b, &x, &y);
+    check(b == G64_STATEFILE_BUTTONS && x == 127 && y == -128, "buttons a controller doesn't have are left out");
+    g64_statefile_input(stateFile, &f, 3, &b, &x, &y);
+    check(b == 0 && x == 0 && y == 0, "an input past the end is none");
+    check(g64_statefile_write(G64_STATEFILE_RECORDING, 10, 0, state, 100, NULL, 0, stateFile, sizeof stateFile) == 0 &&
+              g64_statefile_write(G64_STATEFILE_STATE, 48, 0, state, 100, NULL, 0, stateFile, sizeof stateFile) == 0 &&
+              g64_statefile_write(G64_STATEFILE_STATE, 10, 0, state, 0, NULL, 0, stateFile, sizeof stateFile) == 0 &&
+              g64_statefile_write(3, 10, 0, state, 100, NULL, 0, stateFile, sizeof stateFile) == 0 &&
+              g64_statefile_write(G64_STATEFILE_STATE, 10, 0, state, 100, NULL, 0, stateFile, 100) == 0,
+          "values that break the rules write nothing");
+}
+
 int main(void) {
     bests();
     ghosts();
+    statefiles();
     printf("%s practice's files\n", failed ? "FAIL" : "ok  ");
     return failed;
 }
