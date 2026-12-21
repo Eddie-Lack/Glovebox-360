@@ -39,6 +39,8 @@ void G64PracticeSeed(void);
 void G64PracticeRng(unsigned *seed, unsigned *calls);
 /* The rule's part of the state hash (src/rollback/engine_game.c): 0 while the rule is normal. */
 unsigned G64PracticeHash(void);
+/* Practice's ball controls for this game: 1 Normal (reversed on Medium and Hard), 0 Easy. */
+void G64PracticeBall(int normal);
 
 /* The in-game timer of the player in the globals, in game frames (20 a second). */
 int G64PracticeLevelTime(void);
@@ -114,6 +116,43 @@ void G64PracticeTrainers(G64TrainerView *out);
 int G64MbzVerdict(const G64MbzTry *t);
 /* An L mash run's grade: 2 for 90 percent of its gaps on time or more, 1 for 70, else 0. */
 int G64MashGrade(const G64MashRun *r);
+
+/* Milestone 12: the tools that change the game (g64prtools.c). An event sets each one (src/client/cheats.h,
+   G64_CHEAT_PRACTICE's values from G64_PRACTICE_MOON). G64PracticeTool's what: */
+#define G64_TOOL_MOON 0       /* moon jump: 0 off, 1 on */
+#define G64_TOOL_NOCLIP 1     /* 0 off, 1 to 6: 2 to 64 units a frame */
+#define G64_TOOL_CAMERA 2     /* the camera's speed: 0 normal, 1 fast, 2 faster */
+#define G64_TOOL_CHAOS 3      /* chaos inputs: 0 off, 1 rare, 2 sometimes, 3 often */
+#define G64_TOOL_ACTION 4     /* set the glove's action now: an index in the list of 41 actions */
+#define G64_TOOL_BALL_STATE 5 /* set the ball's state now: 0 burst, 1 release, 2 normal */
+#define G64_PRACTICE_ACTION_COUNT 41
+#define G64_PRACTICE_POKES 8
+/* The client's mark in the player's buttons for controller 2's L (moon jump). The game never gets it. */
+#define G64_PRACTICE_PAD2_L 0x0040
+void G64PracticeTool(int what, int value);
+/* A poke's event (cheats.h, G64_CHEAT_POKE): a and b as there, an offset in RDRAM and a value. */
+void G64PracticePoke(int a, int b, unsigned address, unsigned value);
+/* The input of the player in the globals, before the game gets it (src/rollback/engine_game.c). Takes out the
+   controller 2 mark, and the buttons that moon jump, noclip and chaos take. */
+void G64PracticeGameInput(unsigned short *buttons, signed char *stickX, signed char *stickY);
+/* At the start of each frame, with G64PracticeFrame: noclip's flight, moon jump's rise, chaos and running pokes. */
+void G64PracticeToolsFrame(void);
+/* After MoveCam (main.c): the camera's speed. */
+void G64PracticeCamera(void);
+/* The tools' part of G64PracticeHash: 0 while every tool is off. */
+unsigned G64PracticeToolsHash(void);
+typedef struct {
+    unsigned address, value, count;
+    int mode, size, bits, period;
+} G64PokeView;
+typedef struct {
+    int moon, noclip, camera, chaos;
+    unsigned chaosCount, setCount, pokeWrites, flips, lastFlip;
+    int lastFlipBit, pokesRunning;
+    G64PokeView poke[G64_PRACTICE_POKES];
+} G64ToolsView;
+int G64PracticeCrystals(void);
+void G64PracticeTools(G64ToolsView *out);
 
 #ifdef __cplusplus
 }

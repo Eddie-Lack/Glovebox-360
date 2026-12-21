@@ -85,6 +85,7 @@ stays off until the player turns it on. Opening the window changes nothing.
 | 8 | PRACTICE, first pass | The menu entry. Warp, reset, savestates, HUD, frame advance, slow motion. The one-player tools move here | A new `tests/rom/practice.c` (`make practice`) | Done |
 | 9 | STUDIO entry | The studio's windows for STUDIO only: state files, routes, the Input window | weemitt's studio self-test from the entry | Done |
 | 10 | PRACTICE, second pass | Trainers, Inspect, the ghost, RNG tools, best times, the save editor, the lag counter | A test for each tool that can be automated | Done |
+| 11 | PRACTICE as the practice ROM | The practice ROM's menu on the four C buttons, its pages, quick actions, bindings, HUD, ten slots and input recordings | `make practice`, the menu's unit test, the `practice` round of `make menu` | Done |
 
 Milestones 1 to 4 need no console. Milestones 5 to 7 wait for the owner's captures. Milestones 8 and 9 can run
 alongside them.
@@ -370,3 +371,117 @@ Open, for the owner's console measurements:
   files, the ghost on the screen in the next run with the same game hash at a frame, an equal time that is no best,
   Inspect (`G64_TEST_INSPECT`), and a run with a save and a load that ends modified and leaves the times file as it
   was.
+
+## What milestone 11 changed
+
+- **The menu.** The four C buttons on controller 1 open and close the practice ROM's menu. The keyboard's `I` `K`
+  `J` `L` are the C buttons. The menu engine is a port of the practice ROM's own code (`src/client/prmenu.c`): its
+  pages, rows, the help line at the bottom, rows that need A held, the repeat of a held direction, and the place it
+  reopens at. Its pages are in `src/client/prmenus.c`. Its font is the practice ROM's 5 by 7 font.
+- **The drawing.** The client builds a list of boxes and text at 320 by 240 (`pr_draw` in `prmenu.h`). The window
+  draws it with ImGui over the game's picture, in a 4:3 box (`draw_practice_menu` in `weemitt/src/port/menu.cpp`).
+  The menu, the HUD and the messages are drawn on this machine only. They never touch the game's memory.
+- **The quick actions and the bindings.** `src/client/prbind.c` reads controller 1 and controller 2 before each
+  frame is sent (`pr_input_frame`). The defaults are the practice ROM's: the stick held up, down or left, with a
+  D-pad press. A binding's buttons are taken out of the input that the game gets. The game only sees confirmed
+  input, so this is the same on every machine that plays the frame. Controller 2 comes from the debug pad's
+  device (`practice_pad2` in `weemitt/src/port/platform.c`).
+- **What it replaces.** The bindings replace milestone 8's quick keys. The window no longer calls
+  `g64_practice_quick_input`; `tests/rom/practice.c` still tests it, and it is still in `src/client/practice.c`.
+  The pause menu's `Practice` row opens the new menu in place of milestone 8's list.
+- **The settings file.** The console's SD card and Controller Pak become `practice-settings.txt`, next to
+  `settings.ini`. Its first line is `g64coopdx practice settings 1`. It holds the HUD and its places, the bindings,
+  the ball controls and the menu's look. Its reader checks every line and every value
+  (`tests/fuzz/prsettings_fuzz.c`, `make fuzz-prsettings`).
+- **What changes the game goes through the session.** Lives, health, garibs, a power-up and the ball controls are
+  the new cheat op 12 (`G64_CHEAT_PRACTICE`). The host checks each value (`g64_practice_value_ok`). The game sets
+  them at the event's frame (`G64PracticeSet` in `weemitt/src/game/g64cheats.c`). The ball controls' choice is in
+  the game's data and in `G64PracticeHash`.
+- **Ten slots and recordings.** The engine has 11 slots (`RB_ENGINE_SLOTS`): ten for the menu and one for the
+  recording. Op 13 (`G64_CHEAT_SAVE_AT`) and op 14 (`G64_CHEAT_LOAD_AT`) carry a slot and the low 12 bits of a frame.
+  The host puts them first on that exact frame, as a save or a load. It drops one whose frame has passed. A
+  recording asks for a save a few frames ahead, then records the inputs that the client sent from that frame. A
+  playback asks for a load at a frame, then sends the recorded inputs in place of the controller's from that frame.
+  The client checks the engine's save and load counts once the frame is confirmed. The playback is input like any
+  other, so the game stays exact.
+- **The protocol.** The new ops raise the session's protocol to 28.
+- **What stays on this machine.** The menu's hold of the game (`Pause game in this menu`) uses the same frame gate
+  as frame advance: the client sends no frame while it holds. The mutes, the menu, the HUD, the messages and the
+  settings file are local.
+- **The pause menu.** Its `Practice` row now closes the pause menu and opens the practice menu
+  (`practice_open` in `src/client/netplay.c`). Nothing else in the pause menu changed.
+- **Left out.** Moon jump, noclip, the camera speed and the free camera: they would need new game hooks. The SD
+  card's other files, the Controller Pak, the early title menu, the demos, the difficulty from the title, the instant
+  reset, the controller display, the full-game timer, the memory views, the collision view, missed taps, the timing
+  strip, chaos inputs and the other trainers. The input history is drawn as lines of button sets and their frames (`prh_history`), not as the practice ROM's picture.
+- **Tests.** `tests/net/prmenu_test.c` (`make test`, also under Wine) drives the menu, its navigation, holds,
+  repeats, the reopen, every default binding, a rebind on controller 2, the settings file and the draw list.
+  `make practice` adds slot 10, a save at a frame, a recording played back with the same hashes on each frame, a
+  frame that has passed, lives, garibs, health, a power-up and both ball controls. The `practice` round of
+  `make menu` opens the menu with the four C buttons, moves in it, saves, reopens where it closed, records and plays
+  back.
+
+## What milestone 12 changed
+
+Milestone 12 adds most of the practice ROM's tools that milestone 11 left out.
+
+- **The game's tools.** Moon jump, noclip, the camera's speed, chaos inputs and set action are new values of cheat
+  op 12 (`G64_CHEAT_PRACTICE`): `G64_PRACTICE_MOON` to `G64_PRACTICE_BALL_STATE` in `src/client/cheats.h`. The host
+  takes them only in a practice session, and only from the player for themselves (`practice_op` in
+  `src/client/instances.c`). The game keeps their state in `weemitt/src/game/g64prtools.c`. It is a port of the
+  practice ROM's `noclip.c`, `camspeed.c`, `chaos.c` and `setaction.c`. Their state is in the savestate, and
+  `G64PracticeHash` has it while any tool is on.
+- **Where they act.** `G64PracticeGameInput` changes the player's input in `step_game` (`src/rollback/engine_game.c`)
+  before the frame runs: moon jump takes L, noclip hides the buttons and the stick, chaos adds, drops and nudges.
+  `G64PracticeToolsFrame` runs at the start of each frame from `G64PracticeFrame`. The camera's speed runs after
+  `MoveCam` in `weemitt/src/game/main.c`. Chaos takes its own random numbers. It never calls the game's `Random`.
+- **Controller 2's L.** The client marks it in the input with bit `0x0040` (`G64_PRACTICE_PAD2_L`), which no N64
+  button uses. The game takes the bit out of every player's buttons, in every session. Only moon jump reads it.
+- **The menu's modes come back.** The client compares the menu's moon jump, noclip, camera speed and chaos with the
+  game's (`G64PracticeTools`) once a frame, and asks for the difference (`pr_tools_frame`). A reset, a new instance
+  or a load of a state made without them gets them again. Chaos is off while recording, as on the console.
+- **Pokes.** Cheat op 15 (`G64_CHEAT_POKE`) has a longer request and event: they carry a RDRAM offset and a value.
+  The modes are a write now, freeze, random bits, a flipped bit every period, one flip now and the end of one or all
+  pokes. `g64_poke_ok` checks the size, the alignment, the value and that the whole poke is inside the game's 8 MB.
+  The parser and the host both run it, and `tests/fuzz/cheats_fuzz.c` holds them to it. The game has 8 poke slots.
+  A flip in an actor (the glove's, the ball's or one of the level's) keeps off the actor's pointers: on the PC, a
+  pointer outside the game's memory stops the program.
+- **The memory view.** Inspect's `Memory` and its pokes page are a port of the practice ROM's `memview.c`
+  (`src/client/prmemview.c`). The view reads a copy of the game's memory that the client takes after each frame
+  (`pr_memory_snapshot`). An edit in place, a watch made into a poke and each poke's change are requests.
+- **The free camera.** It is this machine's view only (`pr_free_view` in `src/client/netplay.c`), a port of the
+  practice ROM's `freecam.c`. Controller 2's stick comes from `practice_pad2` in `weemitt/src/port/platform.c`. It
+  moves 20 times a second, as the game reads its controllers.
+- **Display only.** The controller display, the full-game timer and its splits, and the watch list are drawn into the
+  practice draw list. The full-game timer counts the console's retraces of each frame that runs. Its splits by
+  crystal read the save's crystals (`G64PracticeCrystals`). Their places are in `practice-settings.txt`, with the
+  splits.
+- **Closer to the console.** Each trainer's row is its own switch (`netplay_practice_trainer_rows`). Lives and
+  health change at once. The cheats change once the game runs again: at once when the menu doesn't stop the game,
+  else when it closes.
+- **The protocol.** The new values and op 15 raise it to 30. 29 is left for another change.
+- **Not on the PC, and why.**
+  - The SD card and the Controller Pak: the settings, best times and ghosts are already files on the PC.
+  - The early title menu and the game's demos: a practice session starts in a level from the session's start,
+    without the title screen. The demos would need the game's attract mode inside a session.
+  - The `instant` reset: a reset is already a new instance built from the level's start.
+  - `Controller 2: debug controls`: controller 2 already has its own bindings. The console's debug controls are the
+    game's own leftovers.
+- **Not done yet.**
+  - Files of the savestate slots and of the recording. A slot's state loads only in the same build, so these files
+    would hold for one version only.
+  - `Difficulty (from the title)`: a practice session takes the save file's difficulty.
+  - `Fog`, `Hide objects`, the collision view, the frame log and `Spawn actor`: they need new hooks in the renderer
+    or in the game's actor code.
+  - Missed taps and the timing strip. In a practice session the window keeps a tap shorter than a window frame
+    (`keepTaps` in `weemitt/src/port/platform.c`). Taps are then missed less often than on the console.
+  - The trainers Line keeper, Moon Pound aim, Boss windows and Wall clip, and the trainers' log.
+- **Tests.** `make practice` sends every new value and pokes to a host without practice, and to a host with cheats
+  but without practice, and checks that nothing changes. It checks the poke's message and event with good and bad
+  fields. Then moon jump (stick up with L, and the mark), noclip and its end, the camera's speed in the hash, chaos,
+  a set action, a ball state, a write, a freeze that holds against a change of lives, its end, random bits, flips in
+  a range, in the glove's actor and in a level's actor, the end of all pokes, and a reset that starts with the tools
+  off. A forged mark changes no hash in a session without practice. `tests/net/prmenu_test.c` walks the new rows
+  and the memory view's keys. The `practice` round of `make menu` turns noclip on and off from the menu, turns
+  moon jump on and checks that it comes back after a reset, starts the free camera, opens the memory view, and
+  freezes a word with Z that comes back after a reset.

@@ -7,7 +7,8 @@ shorter times, and the rule shows within a minute:
 - Lava Waves: low, short waves that start at once.
 - Hot Floor: as it is.
 - Shrinking World: a round of 30 seconds and steps of 35: the level restarts at 65 and at 30.
-- Chaos: a new effect every 6 seconds, each effect in turn.
+- Chaos: a new effect every 5 seconds, each effect in turn from about Mirror World on: the view's and the drawing's
+  effects. The host prints the view hash before and after each view's draw: the two must be equal.
 
 Each pack must end with 0 desyncs and the host with 0 hash mismatches. The test's own lobby must run to the end. The
 two programs must never lose each other: neither log may say that the other stopped answering, and the joiner's
@@ -35,6 +36,17 @@ from cheats_window import window_of, clean_end  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+def effect_index(name):
+    """The 0-based place of a Chaos effect in the script's table EFFECTS."""
+    names = []
+    with open(os.path.join(REPO, "packs-extra", "chaos", "script.lua")) as f:
+        for line in f:
+            m = re.match(r'  \{name = "([^"]+)"', line) or re.match(r'  with\(.*?\), "([^"]+)"', line)
+            if m:
+                names.append(m.group(1))
+    return names.index(name)
+
+
 # Each pack: its folder, the script's lines changed, and when to take pictures (seconds after both play).
 PACKS = {
     "lava": ("lava-waves", [('game.option(0, "HEAD START", 10, 0, 60, 5, "S") * 20', "0"),
@@ -45,11 +57,11 @@ PACKS = {
     "shrink": ("shrinking-world", [('game.option(0, "ROUND TIME", 60, 20, 180, 10, "S") * 20', "600"),
                                    ("local STEP = 10", "local STEP = 35")],
                [3, 40, 70]),
-    "chaos": ("chaos", [("local GRACE = 200", "local GRACE = 0"), ('return game.option(0, "EFFECT TIME", 30, 10, 120, 5, "S") * 20', "return 120"),
-                        ("local SHORT = 300", "local SHORT = 100"),
-                        ("local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1", "local pick = k % #EFFECTS + 1"),
-                        ("local before = mix(game.seed(), game.level(), k - 1) % #EFFECTS + 1", "local before = 0")],
-              [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34, 37, 40]),
+    "chaos": ("chaos", [("local GRACE = 200", "local GRACE = 0"),
+                        ('return game.option(0, "EFFECT TIME", 30, 5, 120, 5, "S") * 20', "return 100"),
+                        ("local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
+                         "local pick = (k + %d) %% #EFFECTS + 1" % (effect_index("Mirror World") - 3))],
+              [2.5 + 5 * i for i in range(32)]),
 }
 
 
@@ -82,8 +94,10 @@ def connected(host, joiner):
 def run_pack(args, work, display, lobby, key):
     name, subst, shots = PACKS[key]
     pack = copy_pack(work, name, subst)
-    host = Program(args, work, name + "-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"},
-                   ["--name", "HOSTY", "--pack", pack, "--start-level", "10"])
+    env = {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"}
+    if key == "chaos":
+        env["G64_TEST_VIEW_HASH"] = "1-4000"
+    host = Program(args, work, name + "-host", display, env, ["--name", "HOSTY", "--pack", pack, "--start-level", "10"])
     joiner = None
     ok = True
     try:
@@ -107,6 +121,14 @@ def run_pack(args, work, display, lobby, key):
         ok &= check(connected(host, joiner), name + ": the joiner stays connected, and its frames go on")
         ok &= check(lobby.poll() is None, name + ": the test's own lobby still runs")
         ok &= check(clean_end(host) and clean_end(joiner, False), name + ": no desync and no hash mismatch")
+        if key == "chaos":
+            out = host.text()
+            before = dict(re.findall(r"view hash before frame (\d+): ([0-9a-f]+)", out))
+            after = dict((f, h) for f, h, _ in re.findall(r"view hash after frame (\d+): ([0-9a-f]+), dropped (\d+)", out))
+            same = [f for f in before if after.get(f) == before[f]]
+            ok &= check(len(before) >= 1000 and len(same) >= len(before) - 1,
+                        name + ": the game's memory is the same after each view's draw (%d of %d frames)"
+                        % (len(same), len(before)))
     finally:
         host.stop()
         if joiner:

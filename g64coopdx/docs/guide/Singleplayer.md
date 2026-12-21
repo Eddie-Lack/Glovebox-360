@@ -10,6 +10,7 @@ _Back to the [guide](README.md)_
 | `NEW GAME` | The game from its start. At the file select, the glove is on the first empty file |
 | `PRACTICE` | `LEVEL SELECT`, `CHEATS` and `LOAD PACK`, with the practice tools. See _[Practice](Practice.md)_ |
 | `STUDIO` | The game with the studio: a timeline you pause and scrub, state files, routes and the search. See _[Studio](Studio.md)_ |
+| `CUSTOM` | A level, or Non-stop, with your own gravity, speeds, balls and more. See _[Custom](Custom.md)_ |
 | `ARCHIPELAGO` | Play in an Archipelago room. See _[Archipelago](Archipelago.md)_ |
 | `OPTIONS` | Solo's own settings, in `GAME` and `CHEATS`. See _[Options](#options)_ |
 

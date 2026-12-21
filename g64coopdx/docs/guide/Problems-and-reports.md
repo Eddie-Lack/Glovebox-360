@@ -82,7 +82,7 @@ A screenshot helps
 ## Known gaps
 
 - Bosses, the intro and some places the game's code sets don't move when you `/scale`
-- In First Person, the view can dip into the ground in a cartwheel
+- With `FIRST PERSON` on, the view can dip into the ground in a cartwheel
 - The clones' fingers and legs keep a light-blue color, and so do the legs of the hunter and of a caught player
 - The lava of Lava Waves is dull red
 - Prop Hunt's objects are only the garib and the level's small platforms

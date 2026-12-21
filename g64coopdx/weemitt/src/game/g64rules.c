@@ -17,6 +17,7 @@ PORT_C_BEGIN
 #include "actor.h"
 #include "g64players.h"
 #include "g64rules.h"
+#include "g64custom.h"
 
 extern s32 frameCount;
 extern Actor camera;
@@ -201,14 +202,32 @@ void G64RulesCheckpoints(s32 on) {
 /* The hand's own moves that let go of the ball: Z's release, B's throw, A's whack on the ground and in the air. A drop
    that the game makes (an enemy, deep water, a teleport) isn't one of them. */
 s32 G64RulesBlocks(s32 action) {
-    if (!keepBall)
+    /* The script's rule, or the custom option KEEP BALL (g64custom.c). */
+    if (!keepBall && !G64CustomKeepBall())
         return 0;
     return action == HAND_RELEASE || action == HAND_THROWAIM || action == HAND_PREWHACK ||
            action == HAND_AIRBOURNEWHACK;
 }
 
 s32 G64RulesNoCheckpoints(void) {
-    return noCheckpoints;
+    return noCheckpoints || G64CustomNoCheckpoints();
+}
+
+/* ---- The pause menu's rows */
+
+static u32 pauseHidden;
+
+void G64RulesPauseRow(s32 row, s32 on) {
+    if (row != G64_RULE_PAUSE_CHECKPOINT && row != G64_RULE_PAUSE_HUB)
+        return;
+    if (on)
+        pauseHidden &= ~(u32)row;
+    else
+        pauseHidden |= (u32)row;
+}
+
+u32 G64RulesPauseHidden(void) {
+    return pauseHidden;
 }
 
 /* ---- A push, the ball, a life */
@@ -269,7 +288,7 @@ void G64RulesFree(void) {
 
 u32 G64RulesHash(void) {
     u32 h = 2166136261u;
-    s32 k, used = keepBall || noCheckpoints;
+    s32 k, used = keepBall || noCheckpoints || pauseHidden;
     for (k = 0; k < G64_RULE_LINES; k++)
         used |= lineA[k] != 0;
     for (k = 0; k < G64_MAX_PLAYERS; k++)
@@ -279,6 +298,9 @@ u32 G64RulesHash(void) {
 #define MIX(v) (h = (h ^ (u32)(v)) * 16777619u)
     MIX(keepBall);
     MIX(noCheckpoints);
+    /* Only when a script hid a row: the hashes of the runs before it don't change. */
+    if (pauseHidden)
+        MIX(pauseHidden);
     for (k = 0; k < G64_RULE_LINES; k++) {
         MIX(lineA[k]);
         MIX(lineB[k]);

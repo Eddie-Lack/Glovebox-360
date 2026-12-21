@@ -1031,6 +1031,41 @@ int port_debug_device(char *name, int size) {
 
 /* Sets what the debug pad reads for the next updates: the settings' choice, with the same bindings as controller 1
    for a second device. */
+#ifdef PORT_STUDIO
+/* g64coopdx: controller 2 for the practice menu's bindings (milestone 11): the device that the debug pad would use,
+   its buttons only. With the debug pad on the second controller, the debug pad's buttons. */
+static unsigned short practice_pad2(const Settings *st) {
+    static int opened;
+    unsigned short b = 0;
+    int in;
+    if (st->debugPad == DEBUGPAD_SECOND) {
+        return port_debug_buttons;
+    }
+    if (!opened || pad2Dirty) {
+        pad2Dirty = 0;
+        opened = 1;
+        open_pad2();
+    }
+    if (pad2 == NULL && joy2 == NULL) {
+        return 0;
+    }
+    for (in = IN_A; in <= IN_DRIGHT; in++) {
+        if (pad2 != NULL ? settings_pad_down(st, pad2, in) : settings_joy_down(st, joy2, in)) {
+            b |= input_button(in);
+        }
+    }
+    /* The stick of controller 2, for practice's free camera: the left stick in the N64's range, up positive. */
+    {
+        int x = pad2 != NULL ? SDL_GameControllerGetAxis(pad2, SDL_CONTROLLER_AXIS_LEFTX)
+                             : SDL_JoystickGetAxis(joy2, 0);
+        int y = pad2 != NULL ? SDL_GameControllerGetAxis(pad2, SDL_CONTROLLER_AXIS_LEFTY)
+                             : SDL_JoystickGetAxis(joy2, 1);
+        netplay_practice_pad2_stick(x * 80 / 32767, -y * 80 / 32767);
+    }
+    return b;
+}
+#endif
+
 static void read_debug_input(const Settings *st) {
     static int lastMode = -1;
     unsigned short b = 0;
@@ -5196,6 +5231,9 @@ menu_again:
                         vr_test_before_frame(windowTicks);
                         /* g64coopdx: the VR controllers play along with the window's pad and keyboard. */
                         vr_controls_game_frame(&settings, &frameButtons, &frameX, &frameY);
+                    }
+                    if (netplay_practice()) {
+                        netplay_practice_pad2(practice_pad2(&settings));
                     }
                     n = netplay_frame(frameButtons, frameX, frameY, tasks, 16);
                 }

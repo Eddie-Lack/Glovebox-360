@@ -16,6 +16,7 @@
 
 #include "../net/udp.h"
 #include "vrview.h"
+#include "prmenu.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -89,6 +90,10 @@ int netplay_normal_ball(void);
 /* The host's option: a glove may take any free ball (1), or only its own (0, the default). A ball that is lost
  * kills its real owner either way. Call it before netplay_start; netplay_any_ball gives it after the start. */
 void netplay_set_any_ball(int on);
+/* The custom options (weemitt's g64customdef.h: G64C_COUNT values, each clamped) for the next start from this
+ * machine only: netplay_start as the host, or netplay_start_single. NULL takes them back. Any other start, and every
+ * start after that one, has the defaults. */
+void netplay_set_custom(const short *values);
 /* The level pack for the session: a folder with a custom level that takes the place of one of the game's levels
  * (pack.h). Every player of a session must have the same pack. Call it
  * before netplay_start. An empty dir means no pack. Returns 0, or -1 with a message in err. */
@@ -238,8 +243,11 @@ const char *netplay_checkpoint_name(int i);
 void netplay_checkpoint_go(int i);
 int netplay_pause_checkpoint_item(void);
 int netplay_pause_selection(void);
+/* The pause menu's rows for the Esc menu's Online game menu: how many, each one's label, and each one's row
+ * (G64_PAUSE_ in pausemenu.h). They are every row that acts: not Continue, Menu, Exit or the Deluxe hub. */
 int netplay_pause_items(void);
 const char *netplay_pause_item(int i);
+int netplay_pause_item_id(int i);
 /* 1 when row i can't be picked now: it shows gray. */
 int netplay_pause_item_gray(int i);
 /* The pause menu's Level select: the row's number in the menu (-1 on the canvas, which has none), whether this player
@@ -395,7 +403,7 @@ int netplay_single(void);
  *   paused, step  frame advance: no game frame runs but the steps asked for.
  *   slow          slow motion: one game frame of every slow (1 to 4).
  *   hud           the HUD's values (netplay_practice_read) for the window to draw. */
-#define NETPLAY_PRACTICE_SLOTS 4
+#define NETPLAY_PRACTICE_SLOTS 10
 int netplay_practice(void);
 void netplay_practice_save(void);
 void netplay_practice_load(void);
@@ -449,6 +457,7 @@ void netplay_practice_set_ghost(int on);
 struct G64Inspect;
 /* Practice's trainers (weemitt/src/game/g64practice.h): on or off for this machine, and what the view's game has.
    netplay_practice_trainers returns 0 while they are off. */
+int netplay_practice_trainer_rows(void);
 int netplay_practice_trainers_on(void);
 void netplay_practice_set_trainers(int on);
 struct G64TrainerView;
@@ -457,6 +466,15 @@ int netplay_practice_inspect(struct G64Inspect *out);
 void netplay_practice_inspect_off(void);
 /* The pause menu's Practice: its row's number in the menu, or -1 outside the one-player sessions. */
 int netplay_pause_practice_item(void);
+/* The practice menu (milestone 11, src/client/prtools.h). netplay_practice_draw fills d with what the window draws
+ * over the game's picture once a window frame, in pixels of a 320 by 240 screen. netplay_practice_pad2 gives the
+ * buttons of controller 2 for the bindings. netplay_practice_take_save_file is 1 once after Settings' Save file. */
+int netplay_practice_draw(pr_draw *d);
+int netplay_practice_menu_open(void);
+void netplay_practice_pad2(unsigned short buttons);
+/* Controller 2's stick, in the N64's range: practice's free camera (milestone 12). */
+void netplay_practice_pad2_stick(int x, int y);
+int netplay_practice_take_save_file(void);
 /* 0 when nobody may use cheats in this game. Every game offers them: Single Player's modes too. */
 int netplay_cheats_offered(void);
 /* Solo's six save files, as Singleplayer's LEVEL SELECT lists them: whether each has a game, its name, and its

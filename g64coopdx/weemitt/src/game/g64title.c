@@ -46,6 +46,7 @@ typedef struct {
     char value[40];
     char small[40]; /* with G64_TITLE_CASE: 1 for each of value's letters that the program gave as a small letter */
     s32 flags;
+    s16 fill; /* a slider's fill in thousandths (G64TitleRowFill), or -1 for none */
 } TitleRow;
 
 #define NOTES 10
@@ -390,6 +391,30 @@ void G64TitleRow(const char *label, const char *value, int flags) {
         }
     }
     r->flags = flags;
+    r->fill = -1;
+}
+
+void G64TitleRowFill(int permille) {
+    if (page.count > 0)
+        page.rows[page.count - 1].fill = (s16)(permille < 0 ? 0 : permille > 1000 ? 1000 : permille);
+}
+
+/* A slider's track on bar i: between the minus and the plus, a little below the text. */
+static void fill_track(s32 i, f32 *x0, f32 *x1, f32 *y) {
+    *x0 = hits.x0[i] + ARROW_HIT;
+    *x1 = hits.x1[i] - ARROW_HIT;
+    *y = (hits.y0[i] + hits.y1[i]) / 2.0f + 8.0f;
+}
+
+int G64TitleFillAt(int row, float x) {
+    f32 x0, x1, y;
+    if (!page.on || !barsMade || row < 0 || row >= hits.count || row >= page.count || page.rows[row].fill < 0)
+        return -1;
+    fill_track(row, &x0, &x1, &y);
+    if (x < x0 - 2.0f || x > x1 + 2.0f)
+        return -1;
+    x = x < x0 ? x0 : x > x1 ? x1 : x;
+    return (int)((x - x0) * 1000.0f / (x1 - x0) + 0.5f);
 }
 
 void G64TitleSelect(int row) {
@@ -917,6 +942,18 @@ void G64TitlePanelsDraw(void) {
         prim(0x080C20, 170);
         round_rect(MENU_MID - w / 2.0f - 6.0f, y - 2.0f, MENU_MID + w / 2.0f + 6.0f,
                    y + (page.noteCount - 1) * gap + 9.0f, 4.0f);
+    }
+    /* The sliders: a dark track, and its fill up to the value. */
+    for (i = 0; i < hits.count && i < page.count; i++) {
+        f32 x0, x1, y;
+        if (page.rows[i].fill < 0)
+            continue;
+        fill_track(i, &x0, &x1, &y);
+        prim(0x080C20, 200);
+        round_rect(x0 - 1.0f, y - 1.0f, x1 + 1.0f, y + 2.5f, 1.5f);
+        prim((page.rows[i].flags & G64_TITLE_OFF) ? 0x9A9A9A : 0xFFD21F, 255);
+        if (page.rows[i].fill > 0)
+            round_rect(x0, y, x0 + (x1 - x0) * page.rows[i].fill / 1000.0f, y + 1.5f, 0.75f);
     }
     gDPPipeSync(glistp++);
     scroll_arrows();

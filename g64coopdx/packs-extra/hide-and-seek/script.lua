@@ -16,6 +16,9 @@
 -- object, the game keeps their glove out of play (game.disguise): nothing hurts it, nothing touches it, and it never
 -- falls.
 
+-- The pause menu has no Checkpoint: it would take a player away from the others at once.
+game.pause_row("checkpoint", false)
+
 -- Options. Times in frames, 20 a second.
 local MODE = "infection"          -- "infection" or "classic"
 local PROPS = false

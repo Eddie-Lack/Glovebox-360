@@ -30,6 +30,7 @@ PORT_C_BEGIN
 #include "delta.h"
 #include "ballworld.h"
 #include "g64rules.h"
+#include "g64chaos.h"
 #include "g64players.h"
 #include "g64ap.h"
 #include "g64mods.h"
@@ -3765,6 +3766,10 @@ void HurtHand(s32 type, s16 damage) {
     /* g64coopdx: a player who is held for another player's cameo, or who reads a tip online, isn't hurt
        (g64players.c). Nor is a hide-and-seek prop's glove, which is out of play (g64hide.c). */
     if (G64CameoHeld() || G64TipHeld() || G64HideGlobalsSafe()) {
+        return;
+    }
+    /* g64coopdx: an extra game mode's invincible gloves (g64chaos.h). A fall still kills them (KillHand). */
+    if (G64ChaosNoHurtNow()) {
         return;
     }
 

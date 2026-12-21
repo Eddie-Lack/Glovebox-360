@@ -7,7 +7,7 @@
 -- plus 1. Both are 0 until they happen.
 -- The host counts the cheats it takes in value 15: Checkpoint, Health and the cheats of the list. Level select
 -- doesn't count. A session with a cheat shows CHEATS after the time, also for a cheat before the start: a held
--- cheat lasts.
+-- cheat lasts. The host's custom options show CUSTOM there.
 -- The host counts the level wins in values 2 to 5: a byte for each player, player p in value 2 + p // 4. A boss's
 -- end sets value 7 to its world and value 8 to the session's frame then, plus 1. The game draws the medals at the
 -- run's end from the same values.
@@ -255,6 +255,9 @@ function on_frame()
   local text = time_text(now - start)
   if game.session(CHEATS) ~= 0 then
     text = text .. "   CHEATS"
+  end
+  if game.custom() then
+    text = text .. "   CUSTOM"
   end
   if game.session(CATCH_UP_USED) ~= 0 then
     text = text .. "   CATCH-UP"

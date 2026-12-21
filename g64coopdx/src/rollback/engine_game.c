@@ -23,6 +23,7 @@ unsigned int G64HideStickTaken(void);
 unsigned int G64ChaosHash(void);
 unsigned int G64NonStopHash(void);
 unsigned G64PracticeHash(void);
+unsigned int G64CustomHash(void);
 unsigned int G64HunterOutBits(void);
 unsigned int G64HoopsInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
                            int players);
@@ -30,6 +31,9 @@ void G64HoopsGameInput(int player, unsigned short *buttons, signed char *stickX,
 unsigned int G64PodInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
                          int players);
 void G64PodGameInput(int player, unsigned short *buttons, signed char *stickX, signed char *stickY);
+int G64ChaosInputBegin(void);
+void G64PracticeGameInput(unsigned short *buttons, signed char *stickX, signed char *stickY);
+void G64ChaosGameInput(int player, unsigned short *buttons, signed char *stickX, signed char *stickY);
 
 /* The hash that machines compare: the game's memory in the low half. With a script, the high half is the script's
    own number (weemitt's g64lua.c, G64LuaHash): its memory counts, its random numbers' state and the players it has
@@ -63,6 +67,9 @@ static uint64_t game_hash(void) {
     h ^= (uint64_t)G64NonStopHash() * 0x165667B1u << 32;
     /* Practice's random number rule (weemitt's g64practice.c). It is 0 while the rule is the game's own. */
     h ^= (uint64_t)G64PracticeHash() * 0x2545F491u << 32;
+    /* The host's custom options and the rules they run (weemitt's g64custom.c). It is 0 with every option at its
+       default. */
+    h ^= (uint64_t)G64CustomHash() * 0x9FB21C65u << 32;
     return h;
 }
 
@@ -208,6 +215,37 @@ static void step_game(void *game, const rb_input *in, int players) {
         port_stick_x = g64StickX[q];
         port_stick_y = g64StickY[q];
     }
+    /* An extra game mode's input effect (weemitt's g64chaos.c) changes what the game gets of each player's buttons
+       and stick: buttons swapped, a stick turned, input late, and the like. Start and a pause menu's choice stay as
+       they are. A player the game holds still this frame stays still. */
+    if (G64ChaosInputBegin()) {
+        for (p = 0; p < players && p < 16; p++) {
+            unsigned short b = g64Buttons[p];
+            signed char x = g64StickX[p], y = g64StickY[p];
+            if ((acted >> p) & 1)
+                continue;
+            G64ChaosGameInput(p, &b, &x, &y);
+            g64Buttons[p] = b;
+            g64StickX[p] = x;
+            g64StickY[p] = y;
+        }
+        port_buttons = g64Buttons[q];
+        port_stick_x = g64StickX[q];
+        port_stick_y = g64StickY[q];
+    }
+    /* Practice's tools (weemitt's g64prtools.c) take their buttons from the player in the globals: moon jump's L,
+       noclip's stick and buttons, chaos's added and dropped presses. With every tool off they only take out the
+       controller 2 mark (0x0040), which no controller of the game's has. */
+    {
+        unsigned short b = port_buttons;
+        signed char x = port_stick_x, y = port_stick_y;
+        G64PracticeGameInput(&b, &x, &y);
+        port_buttons = g64Buttons[q] = b;
+        port_stick_x = g64StickX[q] = x;
+        port_stick_y = g64StickY[q] = y;
+        for (p = 0; p < players && p < 16; p++)
+            g64Buttons[p] &= (unsigned short)~0x0040u;
+    }
     lastCount = port_game_frame(lastTasks, RB_ENGINE_MAX_TASKS);
     engine_count_logic(engine);
     g->live = 1;
@@ -346,7 +384,7 @@ static struct {
     uint8_t *state;
     int level;
 } slots[2][RB_ENGINE_SLOTS];
-static unsigned slotLoads;
+static unsigned slotLoads, slotSaves;
 
 void rb_engine_game_set_side(rb_engine_game *g, int side) {
     if (g)
@@ -373,6 +411,8 @@ int rb_engine_slot_save(int slot, int level) {
     free(slots[side][slot].state);
     slots[side][slot].state = buf;
     slots[side][slot].level = level;
+    if (side == 0)
+        slotSaves++;
     return 0;
 }
 
@@ -398,6 +438,18 @@ int rb_engine_slot_level(int slot) {
 }
 
 unsigned rb_engine_slot_loads(void) { return slotLoads; }
+unsigned rb_engine_slot_saves(void) { return slotSaves; }
+
+void rb_engine_slot_clear(int slot) {
+    int side;
+    if (slot < 0 || slot >= RB_ENGINE_SLOTS)
+        return;
+    for (side = 0; side < 2; side++) {
+        free(slots[side][slot].state);
+        slots[side][slot].state = NULL;
+        slots[side][slot].level = -1;
+    }
+}
 
 void rb_engine_slots_clear(void) {
     int side, slot;

@@ -26,6 +26,8 @@ PORT_C_BEGIN
 #include "ball.h"
 #include "g64ap.h"
 #include "g64cheats.h"
+#include "g64chaos.h"
+#include "g64custom.h"
 
 extern s32 frameCount;
 extern u8 gamePaused;
@@ -170,7 +172,8 @@ void G64SetFirstPerson(s32 mode) {
 }
 
 s32 G64FirstPerson(void) {
-    return firstPerson;
+    /* The script's mode, or else the custom option FIRST PERSON (g64custom.c). */
+    return firstPerson ? firstPerson : G64CustomFirstPerson();
 }
 
 /* ---- Clones */
@@ -267,6 +270,16 @@ s32 G64BallForms(void) {
     return ballForms;
 }
 
+/* The rule now: the script's forms and the custom options' together (g64custom.c), and the Power Ball when either
+   keeps it on. */
+static s32 forms_now(void) {
+    return ballForms & G64CustomBallForms();
+}
+
+static s32 power_now(void) {
+    return powerBall || G64CustomPowerBall();
+}
+
 void G64SetPowerBall(s32 on) {
     on = on != 0;
     if (on == powerBall)
@@ -287,9 +300,9 @@ static s32 allowed(s32 f) {
     s32 power = (cheatActivated & (1 << POWERBALL_CHEAT)) != 0;
     if (f == BALL_MODE_POWER)
         return power;
-    if ((ballForms & G64_BALL_FORMS_ALL) == 0 && !power)
+    if ((forms_now() & G64_BALL_FORMS_ALL) == 0 && !power)
         return f == BALL_MODE_NORMAL;
-    return f >= 0 && f < 7 && ((ballForms >> f) & 1);
+    return f >= 0 && f < 7 && ((forms_now() >> f) & 1);
 }
 
 static s32 pickup_of(s32 f) {
@@ -312,13 +325,13 @@ static s32 next_form(s32 f) {
 
 s32 G64ModsNextBall(s32 game) {
     /* The Archipelago mode's own rule comes first. */
-    if (ballForms == G64_BALL_FORMS_ALL || G64ApOn())
+    if (forms_now() == G64_BALL_FORMS_ALL || G64ApOn())
         return game;
     return pickup_of(next_form(ballControl.type));
 }
 
 s32 G64ModsBallCanChange(void) {
-    if (ballForms == G64_BALL_FORMS_ALL || G64ApOn())
+    if (forms_now() == G64_BALL_FORMS_ALL || G64ApOn())
         return 1;
     return next_form(ballControl.type) != ballControl.type;
 }
@@ -344,13 +357,13 @@ static void force_form(void) {
 /* Once a frame: the cheat that game.power_ball keeps on, and the forms of every player's ball. */
 static void ball_rule(void) {
     s32 i;
-    if (powerBall && !(cheatActivated & (1 << POWERBALL_CHEAT)))
+    if (power_now() && !(cheatActivated & (1 << POWERBALL_CHEAT)))
         G64CheatQuiet(POWERBALL_CHEAT, 1);
     /* The forms wait for the level's opening and the other players' gloves (G64PlayersReady): those balls are made
        then, as copies of the first player's. They are left alone in the levels where the ball is not played: the
        hub's scenes, the Carnival bonus (a cannon) and the Space boss's last part (a turret), as in ballworld.c's
        InPlay. */
-    if (ballForms == G64_BALL_FORMS_ALL || !G64PlayersReady() || gameInfo.level >= PRESENT ||
+    if (forms_now() == G64_BALL_FORMS_ALL || !G64PlayersReady() || gameInfo.level >= PRESENT ||
         gameInfo.level == CARNIVALBONUS || gameInfo.level == SPACEBOSS3)
         return;
     for (i = 0; i < g64Players && i < G64_MAX_PLAYERS; i++) {
@@ -369,7 +382,7 @@ void G64ModsFrame(void) {
     s32 p;
     /* The hunters step first (g64hunter.c). */
     G64HunterFrame();
-    if ((powerBall || ballForms != G64_BALL_FORMS_ALL) && !gamePaused && GameBeingPlayed())
+    if ((power_now() || forms_now() != G64_BALL_FORMS_ALL) && !gamePaused && GameBeingPlayed())
         ball_rule();
     if (recording == 0 || gamePaused || !GameBeingPlayed())
         return;
@@ -628,23 +641,34 @@ s32 G64Boost(s32 player, s32 kind) {
 
 s32 G64GlobalsPlayer(void);
 
+/* A boost, or an extra game mode's change to every glove's moves (g64chaos.h): not 0 when the value changes. */
 s32 G64BoostHere(s32 kind) {
-    return G64Boost(G64GlobalsPlayer(), kind);
+    return G64Boost(G64GlobalsPlayer(), kind) || G64ChaosMovePercent(kind) != 100;
 }
 
 void G64BoostScale(s32 kind, f32 *v) {
-    s32 b = G64BoostHere(kind);
+    s32 b = G64Boost(G64GlobalsPlayer(), kind);
+    s32 c = G64ChaosMovePercent(kind);
     /* Only with a boost: without one the value keeps its bits. */
     if (b)
         *v *= (f32)(100 + b) / 100.0f;
+    if (c != 100)
+        *v *= (f32)c / 100.0f;
 }
 
 /* What G64BoostInputBegin changed, and the values it put back. */
 static s32 inputBoosted;
-static f32 inputSaved[3];
+static f32 inputSaved[4];
+
+/* A custom option's percent on a value (g64custom.c). At 100 the value keeps its bits. */
+static void custom_scale(s32 pct, f32 *v) {
+    if (pct != 100)
+        *v *= (f32)pct / 100.0f;
+}
 
 void G64BoostInputBegin(void) {
-    inputBoosted = G64BoostHere(G64_BOOST_SPEED) != 0;
+    inputBoosted = G64BoostHere(G64_BOOST_SPEED) != 0 || G64CustomBallSpeed() != 100 || G64CustomAccel() != 100 ||
+                   G64CustomBallAccel() != 100;
     if (!inputBoosted)
         return;
     /* The physics blocks can be shared with other actors (the ball's can be the game's own table): ProcessInput
@@ -652,9 +676,14 @@ void G64BoostInputBegin(void) {
     inputSaved[0] = hand.phys->moveSpeed;
     inputSaved[1] = hand.phys->accel;
     inputSaved[2] = ball.phys->moveSpeed;
+    inputSaved[3] = ball.phys->accel;
     G64BoostScale(G64_BOOST_SPEED, &hand.phys->moveSpeed);
     G64BoostScale(G64_BOOST_SPEED, &hand.phys->accel);
     G64BoostScale(G64_BOOST_SPEED, &ball.phys->moveSpeed);
+    /* The custom options BALL SPEED, GLOVE ACCELERATION and BALL ACCELERATION. */
+    custom_scale(G64CustomBallSpeed(), &ball.phys->moveSpeed);
+    custom_scale(G64CustomAccel(), &hand.phys->accel);
+    custom_scale(G64CustomBallAccel(), &ball.phys->accel);
 }
 
 void G64BoostInputEnd(void) {
@@ -663,6 +692,7 @@ void G64BoostInputEnd(void) {
     hand.phys->moveSpeed = inputSaved[0];
     hand.phys->accel = inputSaved[1];
     ball.phys->moveSpeed = inputSaved[2];
+    ball.phys->accel = inputSaved[3];
     inputBoosted = 0;
 }
 

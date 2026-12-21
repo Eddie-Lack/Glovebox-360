@@ -1,7 +1,8 @@
 /* A libFuzzer target for the cheats' messages (src/client/cheats.c): a request, its acknowledgment, and the session
  * event. Each input goes to the three parsers. What a parser accepts must be within the limits that the host and the
  * game rely on, and must give the same bytes when written again. The input's first byte also plays a sender: only
- * the host may make a request while the host doesn't let everyone, and only the host may change that. The input also
+ * the host may make a request while the host doesn't let everyone, and only the host may change that. A practice
+ * poke parses only with an address and value inside the game's RDRAM. The input also
  * drives the queue of a game's waiting cheat events against a model: at most two events of a player, oldest first.
  * A cheat note that parses gives the same bytes when written again, and its chat line is printable text that ends
  * within the buffer, whatever the names.
@@ -28,7 +29,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     g64_cheat_event e;
     uint8_t number;
     if (g64_parse_cheat(data, size, &m) == 0) {
-        uint8_t again[G64_CHEAT_MSG_SIZE];
+        uint8_t again[G64_CHEAT_POKE_MSG_SIZE];
         int from;
         if (m.number == 0 || (m.target >= 16 && m.target != G64_CHEAT_EVERYONE) || g64_write_cheat(again, &m) != size ||
             memcmp(again, data, size) != 0)
@@ -63,9 +64,27 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             if (m.a >= G64_RNG_ASK_ACTIONS || m.b != 0 || m.target == G64_CHEAT_EVERYONE)
                 abort();
             break;
+        case G64_CHEAT_PRACTICE:
+            if (!g64_practice_value_ok(m.a, m.b) || m.target == G64_CHEAT_EVERYONE)
+                abort();
+            break;
+        case G64_CHEAT_SAVE_AT:
+        case G64_CHEAT_LOAD_AT:
+            if ((m.a & 15) >= G64_PRACTICE_SLOTS || m.target == G64_CHEAT_EVERYONE)
+                abort();
+            break;
+        case G64_CHEAT_POKE:
+            /* Within RDRAM, with a size, mode and value the game takes (g64_poke_ok). */
+            if (!g64_poke_ok(m.a, m.b, m.address, m.value) || m.target == G64_CHEAT_EVERYONE ||
+                size != G64_CHEAT_POKE_MSG_SIZE || m.address >= G64_POKE_RAM ||
+                m.address + (G64_POKE_MODE(m.a) == G64_POKE_FLIP_ONCE ? m.value : G64_POKE_SIZE(m.a)) > G64_POKE_RAM)
+                abort();
+            break;
         default:
             abort();
         }
+        if (m.op != G64_CHEAT_POKE && (m.address != 0 || m.value != 0))
+            abort();
         for (from = 0; from < 16; from++) {
             if (g64_cheat_allowed(from, 0, &m) != (from == 0))
                 abort();
@@ -79,7 +98,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             abort();
     }
     if (g64_parse_cheat_event(data, size, &e) == 0) {
-        uint8_t again[G64_CHEAT_EVENT_SIZE];
+        uint8_t again[G64_CHEAT_POKE_EVENT_SIZE];
         if (g64_write_cheat_event(again, &e) != size || memcmp(again, data, size) != 0)
             abort();
         switch (e.op) {
@@ -114,9 +133,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                                             : e.a >= G64_RNG_ASK_ACTIONS || e.b != 0 || e.mask != 0))
                 abort();
             break;
+        case G64_CHEAT_PRACTICE:
+            if (e.players == 0 || (e.players & (e.players - 1)) != 0 || !g64_practice_value_ok(e.a, e.b) || e.mask != 0)
+                abort();
+            break;
+        case G64_CHEAT_POKE:
+            if (e.players == 0 || (e.players & (e.players - 1)) != 0 || !g64_poke_ok(e.a, e.b, e.address, e.mask) ||
+                size != G64_CHEAT_POKE_EVENT_SIZE)
+                abort();
+            break;
         default:
             abort();
         }
+        if (e.op != G64_CHEAT_POKE && e.address != 0)
+            abort();
     }
     if (g64_parse_cheat_note(data, size, &note) == 0) {
         uint8_t again[G64_CHEAT_NOTE_SIZE];

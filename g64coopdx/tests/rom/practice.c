@@ -19,6 +19,7 @@
  *   - no desync, and every hash check of the host matches.
  *
  * Usage: practice ROM. Without a ROM file it prints that it was skipped and exits with 0. make practice runs it. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -249,12 +250,73 @@ static void quick_actions(void) {
     }
 }
 
+/* The game's player in the globals (weemitt's hand.h): lives is its s32 at 0x10. Its offset in RDRAM, and its value. */
+/* player.lives (Player in hand.h) at N64 0x80290190: its offset in port_ram, which a poke names. */
+#define LIVES_ADDRESS 0x290190u
+extern unsigned char port_ram[];
+static uint32_t lives_address(void) { return LIVES_ADDRESS; }
+static int game_lives(void) {
+    G64Inspect v;
+    rb_engine_game_enter(g64_iclient_game(player));
+    G64PracticeInspect(&v);
+    return v.glove.lives;
+}
+
 static void refused(Engine *e, const void *boot) {
     start(e, boot, ATLANTIS1, 0);
     run(200);
     g64_iclient_cheat(player, G64_CHEAT_SAVE_STATE, 0, 0, 0);
     settle();
     check(rb_engine_slot_level(0) == -1, "a host without practice refuses a save");
+    {
+        /* The practice menu's ops (milestone 11) too: values, and a save and a load at a frame. */
+        uint32_t f = (g64_iclient_frame(player) + 6) & G64_PRACTICE_FRAME_MASK;
+        unsigned saves = rb_engine_slot_saves(), loads = rb_engine_slot_loads();
+        G64Inspect v;
+        g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_LIVES, 7);
+        g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_BALL, 1);
+        g64_iclient_cheat(player, G64_CHEAT_SAVE_AT, 0, 1 | (int)(f >> 8) << 4, (int)(f & 0xFF));
+        settle();
+        g64_iclient_cheat(player, G64_CHEAT_LOAD_AT, 0, 1 | (int)(f >> 8) << 4, (int)(f & 0xFF));
+        settle();
+        rb_engine_game_enter(g64_iclient_game(player));
+        G64PracticeInspect(&v);
+        check(v.glove.lives != 7 && G64PracticeHash() == 0 && rb_engine_slot_saves() == saves &&
+                  rb_engine_slot_loads() == loads && rb_engine_slot_level(1) == -1,
+              "a host without practice refuses the menu's values, its ball controls and saves and loads at a frame");
+    }
+    {
+        /* Milestone 12's ops: every tool and a poke. */
+        G64ToolsView t;
+        uint32_t lives = lives_address();
+        int k;
+        for (k = G64_PRACTICE_MOON; k < G64_PRACTICE_WHATS; k++)
+            g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, k, k == G64_PRACTICE_ACTION ? 2 : 1);
+        settle();
+        g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 4), 0, lives, 8);
+        g64_iclient_poke(player, 0, G64_POKE_A(1, G64_POKE_FREEZE, 4), 0, lives, 8);
+        settle();
+        rb_engine_game_enter(g64_iclient_game(player));
+        G64PracticeTools(&t);
+        check(G64PracticeHash() == 0 && t.moon == 0 && t.noclip == 0 && t.camera == 0 && t.chaos == 0 &&
+                  t.setCount == 0 && t.pokeWrites == 0 && t.pokesRunning == 0 && game_lives() != 8,
+              "a host without practice refuses moon jump, noclip, the camera, chaos, set action and pokes");
+    }
+    stop();
+    /* The same with a host that takes cheats: the practice ops still need practice. */
+    start(e, boot, ATLANTIS1, 0);
+    g64_ihost_set_cheats(host, 1);
+    run(200);
+    {
+        G64ToolsView t;
+        g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_NOCLIP, 3);
+        g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 4), 0, lives_address(), 8);
+        settle();
+        rb_engine_game_enter(g64_iclient_game(player));
+        G64PracticeTools(&t);
+        check(t.noclip == 0 && t.pokeWrites == 0 && G64PracticeHash() == 0,
+              "a host that takes cheats but not practice refuses noclip and a poke");
+    }
     stop();
 }
 
@@ -643,6 +705,339 @@ static void trainers(Engine *e, const void *boot) {
           "MBZ-L: L on time gives the fastest ball");
 }
 
+/* The practice menu's tools (milestone 11) through the session: the ten slots, a save and a load at a frame (the
+   recordings' way), a recording played back with the same hashes, the Game page's values and the ball controls. */
+extern int easyBallControls;
+static uint64_t recHashes[FRAMES];
+
+static uint16_t rec_buttons(int k) { return (uint16_t)((k % 9 == 0 ? 0x8000 : 0) | (k % 13 < 4 ? 0x4000 : 0)); }
+static int8_t rec_x(int k) { return (int8_t)(k % 40 < 20 ? 70 : -50); }
+
+static void at(int op, int slot, uint32_t f) {
+    f &= G64_PRACTICE_FRAME_MASK;
+    g64_iclient_cheat(player, op, 0, slot | (int)(f >> 8) << 4, (int)(f & 0xFF));
+}
+
+static void menu_tools(Engine *e, const void *boot) {
+    uint32_t T, L;
+    unsigned saves, loads;
+    int k, same = 1, n = 150;
+    G64Inspect v;
+    char text[160];
+    start(e, boot, ATLANTIS1, 1);
+    run(300);
+    /* The ten slots and the recording's slot. */
+    g64_iclient_cheat(player, G64_CHEAT_SAVE_STATE, 0, 9, 0);
+    settle();
+    check(rb_engine_slot_level(9) == ATLANTIS1, "slot 10 saves and keeps its level");
+    /* A save at a frame: on that frame, and the recording's inputs from it. */
+    saves = rb_engine_slot_saves();
+    T = g64_iclient_frame(player) + 6;
+    at(G64_CHEAT_SAVE_AT, 10, T);
+    for (k = 0; g64_iclient_frame(player) < T; k++)
+        frame();
+    for (k = 0; k < n; k++)
+        frame_in(rec_buttons(k), rec_x(k), 0);
+    run(20);
+    check(rb_engine_slot_saves() == saves + 1 && rb_engine_slot_level(10) == ATLANTIS1,
+          "a save at a frame fills the recording's slot");
+    memcpy(recHashes, hashes, sizeof hashes);
+    run(100);
+    /* The playback: a load at a frame, and the recorded inputs from it. */
+    loads = rb_engine_slot_loads();
+    L = g64_iclient_frame(player) + 6;
+    at(G64_CHEAT_LOAD_AT, 10, L);
+    while (g64_iclient_frame(player) < L)
+        frame();
+    for (k = 0; k < n; k++)
+        frame_in(rec_buttons(k), rec_x(k), 0);
+    run(20);
+    check(rb_engine_slot_loads() == loads + 1, "a load at a frame loads the recording's slot");
+    for (k = 1; k < n && L + k < FRAMES && T + k < FRAMES; k++)
+        same &= hashes[L + k] == recHashes[T + k] && recHashes[T + k] != 0;
+    check(same, "the recording plays back with the same hash on every frame as when it was recorded");
+    /* A frame that has passed: the host drops the request. */
+    saves = rb_engine_slot_saves();
+    at(G64_CHEAT_SAVE_AT, 3, g64_iclient_frame(player) - 100);
+    settle();
+    check(rb_engine_slot_saves() == saves && rb_engine_slot_level(3) == -1, "a save at a frame that has passed is dropped");
+    /* The Game page's values and Warp's. */
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_LIVES, 7);
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_GARIBS, 42);
+    settle();
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_HEALTH, 2);
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_PICKUP, 9);
+    settle();
+    rb_engine_game_enter(g64_iclient_game(player));
+    G64PracticeInspect(&v);
+    snprintf(text, sizeof text, "lives, garibs, health and a power-up go to the game (%d %d %d, ball %d)", v.glove.lives,
+             v.glove.garibs, v.glove.health, v.ball.form);
+    check(v.glove.lives == 7 && v.glove.garibs == 42 && v.glove.health == 2 && v.ball.form != 0, text);
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_BALL, 1);
+    settle();
+    rb_engine_game_enter(g64_iclient_game(player));
+    check(easyBallControls == 0 && G64PracticeHash() != 0, "the ball controls change to Normal, and the hash knows it");
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_BALL, 0);
+    settle();
+    rb_engine_game_enter(g64_iclient_game(player));
+    check(easyBallControls == 1, "the ball controls change back to Easy");
+    run(100);
+    clean("the practice menu's tools");
+    stop();
+}
+
+/* Milestone 12: the poke's message and event, malformed in each field. */
+static void poke_messages(void) {
+    static const struct {
+        int a, b;
+        uint32_t address, value;
+        int ok;
+    } cases[] = {
+        {G64_POKE_A(0, G64_POKE_WRITE, 4), 0, 0x1000, 0xDEADBEEF, 1},
+        {G64_POKE_A(3, G64_POKE_FREEZE, 2), 0, 0x7FFFFE, 0xFFFF, 1},
+        {G64_POKE_A(7, G64_POKE_RANDOM, 1), G64_POKE_B(8, 5), 0x7FFFFF, 0, 1},
+        {G64_POKE_A(2, G64_POKE_FLIP, 4), G64_POKE_B(32, 0), 0x10, 1, 1},
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), 0, 0x7FFFF0, 16, 1},
+        {G64_POKE_A(5, G64_POKE_CLEAR, 1), 0, 0, 0, 1},
+        {G64_POKE_A(0, G64_POKE_CLEAR_ALL, 1), 0, 0, 0, 1},
+        {G64_POKE_A(0, G64_POKE_WRITE, 4), 0, 0x800000, 1, 0},  /* outside RDRAM */
+        {G64_POKE_A(0, G64_POKE_WRITE, 4), 0, 0x7FFFFE, 1, 0},  /* misaligned and past the end */
+        {G64_POKE_A(0, G64_POKE_WRITE, 2), 0, 0x11, 1, 0},      /* misaligned */
+        {G64_POKE_A(0, G64_POKE_WRITE, 1), 0, 0x10, 0x100, 0},  /* a value too large */
+        {G64_POKE_A(1, G64_POKE_WRITE, 4), 0, 0x10, 1, 0},      /* a write has no slot */
+        {G64_POKE_A(0, G64_POKE_FREEZE, 4), 1, 0x10, 1, 0},     /* a freeze has no bits */
+        {G64_POKE_A(0, G64_POKE_RANDOM, 1), G64_POKE_B(9, 0), 0x10, 0, 0}, /* more bits than the size */
+        {G64_POKE_A(0, G64_POKE_RANDOM, 4), G64_POKE_B(4, 6), 0x10, 0, 0}, /* no such period */
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), 0, 0x7FFFF0, 17, 0},         /* a range past the end */
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), 0, 0x10, 0, 0},              /* an empty range */
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), 0, 0x10, 65537, 0},          /* too long a range */
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_GLOVE, 0, 0, 1},
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_ACTORS, 0, 0, 1},
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_BALL, 0x10, 0, 0},   /* an actor's flip has no address */
+        {G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_REGIONS, 0, 0, 0},  /* no such region */
+        {G64_POKE_A(1, G64_POKE_CLEAR_ALL, 1), 0, 0, 0, 0},
+        {G64_POKE_A(1, G64_POKE_CLEAR, 1), 0, 4, 0, 0},
+        {G64_POKE_A(0, G64_POKE_MODES, 1), 0, 0, 0, 0},
+        {0xC0 | (G64_POKE_WRITE << 3), 0, 0x10, 1, 0}, /* size code 3 */
+    };
+    unsigned i;
+    int ok = 1;
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        g64_cheat_msg m, back;
+        g64_cheat_event ev, evBack;
+        uint8_t d[G64_CHEAT_POKE_MSG_SIZE + 2];
+        size_t n;
+        memset(&m, 0, sizeof m);
+        m.number = 1;
+        m.op = G64_CHEAT_POKE;
+        m.a = (uint8_t)cases[i].a;
+        m.b = (uint8_t)cases[i].b;
+        m.address = cases[i].address;
+        m.value = cases[i].value;
+        n = g64_write_cheat(d, &m);
+        ok &= n == G64_CHEAT_POKE_MSG_SIZE && (g64_parse_cheat(d, n, &back) == 0) == cases[i].ok;
+        /* A poke in the short form, or with a byte more, never parses. */
+        ok &= g64_parse_cheat(d, G64_CHEAT_MSG_SIZE, &back) != 0 && g64_parse_cheat(d, n + 1, &back) != 0;
+        memset(&ev, 0, sizeof ev);
+        ev.op = G64_CHEAT_POKE;
+        ev.players = 1;
+        ev.a = m.a;
+        ev.b = m.b;
+        ev.mask = m.value;
+        ev.address = m.address;
+        n = g64_write_cheat_event(d, &ev);
+        ok &= n == G64_CHEAT_POKE_EVENT_SIZE && (g64_parse_cheat_event(d, n, &evBack) == 0) == cases[i].ok;
+        ok &= g64_parse_cheat_event(d, G64_CHEAT_EVENT_SIZE, &evBack) != 0;
+        ev.players = 3;
+        n = g64_write_cheat_event(d, &ev);
+        ok &= g64_parse_cheat_event(d, n, &evBack) != 0;
+    }
+    check(ok, "a poke's message and event parse with good fields, and never with a bad address, size, value, slot, "
+              "bits, period or length");
+    {
+        /* The new values of the practice op, and one past each. */
+        static const int high[] = {1, G64_PRACTICE_NOCLIP_SPEEDS, 2, 3, G64_PRACTICE_ACTIONS - 1, 2};
+        int k;
+        ok = !g64_practice_value_ok(G64_PRACTICE_WHATS, 0);
+        for (k = 0; k < 6; k++)
+            ok &= g64_practice_value_ok(G64_PRACTICE_MOON + k, high[k]) &&
+                  !g64_practice_value_ok(G64_PRACTICE_MOON + k, high[k] + 1) &&
+                  !g64_practice_value_ok(G64_PRACTICE_MOON + k, -1);
+        check(ok, "the tools' values are checked against their ranges");
+    }
+}
+
+static G64Inspect inspect_now(void) {
+    G64Inspect v;
+    rb_engine_game_enter(g64_iclient_game(player));
+    G64PracticeInspect(&v);
+    return v;
+}
+
+static G64ToolsView tools_now(void) {
+    G64ToolsView t;
+    rb_engine_game_enter(g64_iclient_game(player));
+    G64PracticeTools(&t);
+    return t;
+}
+
+static void tool(int what, int value) {
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, what, value);
+    settle();
+}
+
+/* Milestone 12's tools through the session: moon jump, noclip, the camera's speed, chaos, set action and pokes. */
+static void tools(Engine *e, const void *boot) {
+    G64Inspect a, b;
+    G64ToolsView t;
+    float flat;
+    int k, lives;
+    unsigned count;
+    char text[200];
+    start(e, boot, ATLANTIS1, 1);
+    settle();
+    run(200);
+    /* Moon jump: L with the stick held up, or controller 2's L (the client's mark). */
+    tool(G64_PRACTICE_MOON, 1);
+    a = inspect_now();
+    for (k = 0; k < 20; k++)
+        frame_in(PAD_L, 0, 80);
+    b = inspect_now();
+    snprintf(text, sizeof text, "moon jump: L with the stick up lifts the glove (%.1f to %.1f)", a.glove.pos[1],
+             b.glove.pos[1]);
+    check(b.glove.pos[1] > a.glove.pos[1] + 60.0f, text);
+    run(80);
+    a = inspect_now();
+    for (k = 0; k < 20; k++)
+        frame_in(G64_PRACTICE_PAD2_L, 0, 0);
+    b = inspect_now();
+    snprintf(text, sizeof text, "moon jump: controller 2's L lifts the glove (%.1f to %.1f)", a.glove.pos[1],
+             b.glove.pos[1]);
+    check(b.glove.pos[1] > a.glove.pos[1] + 60.0f, text);
+    tool(G64_PRACTICE_MOON, 0);
+    run(80);
+    a = inspect_now();
+    for (k = 0; k < 20; k++)
+        frame_in(G64_PRACTICE_PAD2_L, 0, 0);
+    b = inspect_now();
+    check(b.glove.pos[1] < a.glove.pos[1] + 1.0f, "moon jump off: controller 2's mark does nothing");
+    /* Noclip at 8 units a frame: the stick flies forward, D-pad up rises, and the glove stays in the air. */
+    tool(G64_PRACTICE_NOCLIP, 3);
+    a = inspect_now();
+    for (k = 0; k < 30; k++)
+        frame_in(0x0800, 0, 80);
+    b = inspect_now();
+    flat = sqrtf((b.glove.pos[0] - a.glove.pos[0]) * (b.glove.pos[0] - a.glove.pos[0]) +
+                 (b.glove.pos[2] - a.glove.pos[2]) * (b.glove.pos[2] - a.glove.pos[2]));
+    snprintf(text, sizeof text, "noclip: the glove flies %.0f forward and %.0f up in 30 frames", flat,
+             b.glove.pos[1] - a.glove.pos[1]);
+    check(flat > 200.0f && b.glove.pos[1] - a.glove.pos[1] > 200.0f, text);
+    run(30);
+    a = inspect_now();
+    check(a.glove.pos[1] > b.glove.pos[1] - 1.0f, "noclip: the glove stays where it flew to");
+    tool(G64_PRACTICE_NOCLIP, 0);
+    run(20);
+    b = inspect_now();
+    check(b.glove.pos[1] < a.glove.pos[1] - 10.0f, "noclip off: the glove falls again");
+    run(150);
+    /* The camera's speed: in the hash while on. */
+    tool(G64_PRACTICE_CAMERA, 2);
+    t = tools_now();
+    check(t.camera == 2 && G64PracticeHash() != 0, "the camera's speed is set, and the hash knows it");
+    for (k = 0; k < 60; k++)
+        frame_in(0, 0, 80);
+    tool(G64_PRACTICE_CAMERA, 0);
+    /* Chaos inputs, often: changes come. */
+    tool(G64_PRACTICE_CHAOS, 3);
+    for (k = 0; k < 600; k++)
+        frame_in(k % 10 == 0 ? 0x8000 : 0, k % 80 < 40 ? 60 : -60, 0);
+    t = tools_now();
+    snprintf(text, sizeof text, "chaos inputs: %u changes in 600 frames", t.chaosCount);
+    check(t.chaos == 3 && t.chaosCount > 5, text);
+    tool(G64_PRACTICE_CHAOS, 0);
+    run(100);
+    /* Set action: the jump (2 in the list), then the ball's burst. */
+    count = tools_now().setCount;
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_ACTION, 2);
+    for (k = 0; k < 200 && tools_now().setCount == count; k++)
+        frame();
+    a = inspect_now();
+    check(tools_now().setCount == count + 1 && a.glove.action == 2, "set action: the glove jumps on the event's frame");
+    settle();
+    run(60);
+    g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_BALL_STATE, 0);
+    settle();
+    check(tools_now().setCount == count + 2, "set action: the ball's state is set");
+    run(200);
+    /* Pokes: a write, a freeze that holds against a change, its end, a flip and the end of all. */
+    g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 4), 0, lives_address(), 8);
+    settle();
+    check(game_lives() == 8, "a poke writes the lives");
+    g64_iclient_poke(player, 0, G64_POKE_A(1, G64_POKE_FREEZE, 4), 0, lives_address(), 3);
+    settle();
+    tool(G64_PRACTICE_LIVES, 7);
+    lives = game_lives();
+    t = tools_now();
+    check(lives == 3 && t.pokesRunning == 1 && t.poke[1].count > 30, "a frozen poke holds the lives against a change");
+    g64_iclient_poke(player, 0, G64_POKE_A(1, G64_POKE_CLEAR, 1), 0, 0, 0);
+    settle();
+    tool(G64_PRACTICE_LIVES, 7);
+    check(game_lives() == 7 && tools_now().pokesRunning == 0, "the poke's end lets the lives change");
+    g64_iclient_poke(player, 0, G64_POKE_A(2, G64_POKE_RANDOM, 4), G64_POKE_B(2, 1), lives_address(), 0);
+    g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), 0, lives_address(), 1);
+    settle();
+    lives = game_lives();
+    t = tools_now();
+    check(lives >= 0 && lives <= 3 && t.flips == 1 && t.lastFlip == lives_address() && t.poke[2].count > 10,
+          "a random poke sets the low bits, and a flip flips one bit in its range");
+    g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_CLEAR_ALL, 1), 0, 0, 0);
+    settle();
+    check(tools_now().pokesRunning == 0, "Clear all pokes ends them");
+    {
+        /* A flip in the glove's actor and one in one of the level's actors: the game picks the byte. */
+        extern unsigned char gameHand[] __asm__("hand");
+        uint32_t handAt = (uint32_t)(gameHand - port_ram);
+        g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_GLOVE, 0, 0);
+        settle();
+        t = tools_now();
+        snprintf(text, sizeof text, "a flip in the glove's actor flips a bit inside it (%u flips, at +0x%X)", t.flips,
+                 t.lastFlip - handAt);
+        check(t.flips == 2 && t.lastFlip >= handAt && t.lastFlip < handAt + 0xE4 &&
+                  !(t.lastFlip < handAt + 0x18 || (t.lastFlip >= handAt + 0x1C && t.lastFlip < handAt + 0x20) || (t.lastFlip >= handAt + 0x2C && t.lastFlip < handAt + 0x30) || t.lastFlip >= handAt + 0xC8),
+              text);
+        g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_FLIP_ONCE, 1), G64_FLIP_ACTORS, 0, 0);
+        settle();
+        check(tools_now().flips == 3, "a flip in one of the level's actors");
+    }
+    clean("practice's tools");
+    /* A reset is a new game: the tools start off. */
+    tool(G64_PRACTICE_NOCLIP, 2);
+    g64_iclient_cheat(player, G64_CHEAT_RESTART, 0, 0, 0);
+    settle();
+    t = tools_now();
+    check(t.noclip == 0 && t.moon == 0, "a reset starts the level with the tools off");
+    stop();
+}
+
+/* The client's mark for controller 2's L (0x0040) in a session without practice: the game never sees it. */
+static uint64_t markHashes[FRAMES];
+static void forged_mark(Engine *e, const void *boot) {
+    int k, same = 1;
+    for (k = 0; k < 2; k++) {
+        int f;
+        start(e, boot, ATLANTIS1, 0);
+        for (f = 0; f < 500; f++)
+            frame_in((f % 7 < 3 ? 0x0040 * (unsigned)(k == 0) : 0) | (f % 50 < 5 ? PAD_L : 0), 0, f % 60 < 30 ? 80 : 0);
+        run(20);
+        if (k == 0)
+            memcpy(markHashes, hashes, sizeof hashes);
+        stop();
+    }
+    for (k = 60; k < 480; k++)
+        same &= markHashes[k] == hashes[k] && hashes[k] != 0;
+    check(same, "the controller 2 mark changes no hash in a session without practice");
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -651,6 +1046,7 @@ int main(int argc, char **argv) {
     FILE *rom = argc > 1 ? fopen(argv[1], "rb") : NULL;
     quick_actions();
     lag();
+    poke_messages();
     if (!rom) {
         printf("skipped: no ROM (practice ROM)\n");
         return failed;
@@ -680,6 +1076,9 @@ int main(int argc, char **argv) {
     rng(e, boot);
     finishes(e, boot);
     trainers(e, boot);
+    menu_tools(e, boot);
+    tools(e, boot);
+    forged_mark(e, boot);
     rb_engine_slots_clear();
     printf("%s practice's tools keep the game the same on the player's machine and the host's\n", failed ? "FAIL" : "ok  ");
     free(boot);

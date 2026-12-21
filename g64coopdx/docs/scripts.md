@@ -50,6 +50,7 @@ The table `game`, and two functions of `math`:
 | Call | What it gives or does |
 | --- | --- |
 | `game.frame()` | the number of frames this game has run |
+| `game.custom()` | true when the host's custom options change the game (docs/guide/Custom.md), or false with every option at its default |
 | `game.clock()` | the session's clock: the host's frame when this game started, plus the frames it has run. It counts on through moves between levels, and is the same on every machine |
 | `game.clock_stop()` | in Non-stop, the clock at the frame the timer stopped in this level (the last crystal's flight starts), or nothing before that and in other packs. With Non-stop's option EACH PLAYER FINISHES it also gives the number of the player whose finish it was |
 | `game.level()` | the level's number, 0 to 47, as `g64pack levels` lists them |
@@ -82,8 +83,8 @@ space.
 
 ### Calls for game modes
 
-These calls make game modes such as the packs Flood, Clones, First Person and First Person (Steady) (`packs/flood`,
-`packs/clones`, `packs/first-person`, `packs/first-person-steady`). What they set is part
+These calls make game modes such as the packs Flood and Clones (`packs/flood`, `packs/clones`). The custom options
+(docs/guide/Custom.md) use the same state: a script's choice comes first where both set it. What they set is part
 of the game's state: every machine has the same, and a rollback takes it back.
 
 | Call | What it gives or does |
@@ -132,8 +133,8 @@ level loads. A level has the pick-ups of its world's banks; Atlantis 1, for exam
 
 ### Calls for extra game modes
 
-These calls make the extra game modes Tethered, Hot Potato, Garib Race, One Hit and Best Friends (`packs-extra/`). What
-they set is part of the game's state, as with the calls above.
+These calls make the extra game modes Tethered, Hot Potato and Garib Race (`packs-extra/`). The custom options ONE HIT
+and KEEP BALL use their state. What they set is part of the game's state, as with the calls above.
 
 | Call | What it gives or does |
 | --- | --- |
@@ -141,12 +142,13 @@ they set is part of the game's state, as with the calls above.
 | `game.tint_ball(p, color)` | player `p`'s ball pulses in a color, `0xRRGGBB`, once a second. `game.tint_ball(p)` gives it its own colors back |
 | `game.keep_ball(on)` | with `true`, no glove lets go of its ball by its own move: Z's release, B's throw and A's whack do nothing. The game can still take a ball away: an enemy, deep water, a jump off the ball |
 | `game.checkpoints(on)` | with `false`, the level's checkpoints take no touch: a glove that dies comes back at the level's start, or at a checkpoint it reached before |
+| `game.pause_row(name, on)` | with `false`, every player's pause menu hides the row `name`: `"checkpoint"` (**Checkpoint**) or `"hub"` (**Exit**, **Back to the hub**). The game also takes no such choice from a player's input. `true` shows it again. Hide and Seek, Prop Hunt, Tag and Hot Potato hide **Checkpoint**. See docs/pause-menu.md |
 | `game.push(p, x, y, z)` | adds a speed to player `p`'s glove, and to its ball when the glove holds it or walks on it. Each part is from -200 to 200. The game's own moves and walls act on it as on any speed |
 | `game.has_ball(p)` | `true` while player `p`'s glove holds its ball, bounces it or walks on it |
 | `game.take_life(p)` | takes one of player `p`'s lives, down to 0. Gives `true` when it took one. Online, a death takes no life: this is the way a script takes one |
 | `game.ball_text(p, text)` | shows a short text over player `p`'s ball for 10 frames, such as a countdown. `game.ball_text(p, text, frames)` shows it for that many frames, 1 to 1200. It follows the ball, and every player in the level sees it in their own view. A new text takes the old one's place, and an empty text takes it away. The text is cut to 8 characters of plain ASCII. The window draws it over the picture: the VR headset doesn't show it |
 
-The lines, the balls' colors and the two rules stay set until the script changes them. A level that ends takes the
+The lines, the balls' colors, the two rules and the hidden rows stay set until the script changes them. A level that ends takes the
 lines and the colors away.
 ### Calls for hide-and-seek modes
 
@@ -189,6 +191,19 @@ is part of the game's state, as with the calls above. The game's side is weemitt
 | `game.slippery(on)` | with `true`, every ground is as slippery as the game's ice. Water, ground that kills and ground that hurts stay as they are. `false` gives every ground its own slip back |
 | `game.fast_enemies(on)` | with `true`, the enemies run twice in each frame: they move, turn and attack faster |
 | `game.big_glove(p, frames)` | gives player `p`'s glove the game's Hercules spell for that many frames, 1 to 30000: a bigger, heavier glove. Gives `true` when the spell began now; `false` while the glove has it already, while the level's opening runs, and when the game refuses the spell, as for a frog |
+| `game.gravity(percent)` | the level's gravity in percent of its own: 25, 50, 100, 200 or 400. 100 gives it back. A puzzle that changes the gravity while it is set gets the same percent of its new value |
+| `game.enemy_speed(kind)` | how fast the enemies run: `"normal"`, `"frozen"` (they don't run), `"slow"` (every other frame), `"fast"` (twice in each frame, as `game.fast_enemies(true)`) or `"hyper"` (three times) |
+| `game.spell(p, kind, frames)` | gives player `p`'s glove one of the game's spells for that many frames, 1 to 30000: `"hercules"`, `"speed"`, `"frog"`, `"boomerang"` or `"vanish"`. 0 ends the spell now. Gives `true` when the spell began now, as `game.big_glove` does. The game refuses the frog in a boss level |
+| `game.move_scale(speed, jump, ball)` | every glove's moves in percent of the game's own, each 25 to 200: its run, its jump, and the speed it gives its ball. A number left out is 100. `game.move_scale()` gives them back. It works with `game.boost`: the two multiply |
+| `game.no_hurt(on)` | with `true`, nothing hurts a glove. A fall and a death still kill it |
+| `game.cheat_effect(kind, on)` | one of the game's cheats for every player, without its flash and message: `"big_ball"`, `"fish_eye"` or `"mad_garibs"`. `false` turns it off, only when this call turned it on |
+| `game.input(kind)` | changes every player's controller before the game reads it. The kinds: `"none"` (as it is), `"swap_ab"`, `"swap_bz"`, `"invert_x"` and `"invert_y"` (the stick and the d-pad), `"sideways"` (a quarter turn), `"drift"` (a push one way, from the seed), `"lag"` (10 frames late), `"ghost"` (buttons pressed at random), `"no_a"`, `"no_b"`, `"hiccups"` (A pressed at random), `"tiptoe"` (a third of the stick), `"full"` (any push is a full push), `"dpad"` (the stick does nothing), `"no_c"`, `"spin"` (the stick's directions turn), `"auto_run"` (no push is a push forward), `"sticky"` (a button held 15 frames longer), `"shuffle"` (A is B, B is Z, Z is A), `"stutter"` (2 frames of 6 get nothing), `"bunny"` (a held A is pressed again every 4 frames), `"eight"` (the stick in eight directions) and `"red_light"` (nothing for 30 frames of every 80). The d-pad counts as the stick where the kind changes the stick. Start and the action button stay as they are. The random kinds come from the session's seed |
+| `game.red_light()` | `true` while the `"red_light"` input gives nothing |
+| `game.view(kind)`, `game.view("tint", color)` | what every machine draws. It doesn't change the game. The kinds: `"none"`, `"mirror"`, `"upside_down"`, `"roll"`, `"tilt"`, `"zoom"`, `"far"`, `"close"`, `"bird"`, `"worm"`, `"spin"`, `"shake"`, `"sway"`, `"tint"` (a color over the picture, `0xRRGGBB`, red unless given), `"no_hud"`, `"sleepy"` and `"lights_out"` change each machine's own view, and not in VR. `"tiny_gloves"`, `"huge_gloves"`, `"flat_gloves"`, `"long_gloves"`, `"tiny_balls"`, `"no_gloves"`, `"giant_enemies"`, `"tiny_enemies"`, `"no_enemies"`, `"flat_enemies"`, `"rainbow"` (the gloves' color) and `"wobbly"` change how gloves, balls and enemies are drawn |
+
+What `game.gravity`, `game.enemy_speed`, `game.spell` with frames above 0, `game.move_scale`, `game.no_hurt`,
+`game.cheat_effect`, `game.input` and `game.view` set ends when the script stops with an error. The next level's game
+starts without it. A level that starts again in the same game keeps it.
 
 The scale can't change while a level runs. The level's collision is built from its file once, when the level starts.
 A script that asks for a scale ends with its level: what must last goes into the session's values (below).
@@ -331,7 +346,7 @@ a whole number. The script declares and reads it with one call:
 
     -- 30 seconds between two effects, 10 to 120 in steps of 5.
     local function every()
-      return game.option(0, "EFFECT TIME", 30, 10, 120, 5, "S") * 20
+      return game.option(0, "EFFECT TIME", 30, 5, 120, 5, "S") * 20
     end
 
     -- OFF, LOW, MEDIUM or HIGH: 0 to 3.

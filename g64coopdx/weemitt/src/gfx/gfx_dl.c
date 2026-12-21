@@ -1441,6 +1441,15 @@ static void sprite_draw(u32 w1) {
             x0 = rc[0], y0 = rc[1], x1 = rc[2], y1 = rc[3];
         }
     }
+    /* g64coopdx: a mirrored view (gfx_set_mirror) flips the backdrop too: its place about the picture's middle and
+       its image. The sky then turns the way the level does. */
+    if (mirror && !eye.on) {
+        float a = SCREEN_W - x1;
+        x1 = SCREEN_W - x0;
+        x0 = a;
+        for (i = 0; i < 4; i++)
+            st[i][0] = st[i][0] == s0 ? s1 : s0;
+    }
     /* g64coopdx: a widened frame shows the backdrop beyond the 4:3 area's sides, at its own scale. A sky repeats
        across the screen (Backdrop's wrap): the game draws the image once more where one copy leaves a gap in the 4:3
        area. A copy that reaches the area's left or right edge has no other copy beyond that edge. Here more whole

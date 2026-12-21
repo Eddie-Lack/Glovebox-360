@@ -17,6 +17,50 @@ static void put32(uint8_t *p, uint32_t v) {
 static uint32_t get16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 static uint32_t get32(const uint8_t *p) { return get16(p) | get16(p + 2) << 16; }
 
+int g64_practice_value_ok(int what, int value) {
+    static const int high[G64_PRACTICE_WHATS] = {9, 3, 99, 15, 1, 1, G64_PRACTICE_NOCLIP_SPEEDS, 2, 3,
+                                                 G64_PRACTICE_ACTIONS - 1, 2};
+    if (what < 0 || what >= G64_PRACTICE_WHATS || value < 0 || value > high[what])
+        return 0;
+    return what != G64_PRACTICE_HEALTH || value >= 1;
+}
+
+int g64_poke_ok(int a, int b, uint32_t address, uint32_t value) {
+    int mode = G64_POKE_MODE(a), slot = G64_POKE_SLOT(a), size;
+    if (a < 0 || a > 255 || b < 0 || b > 255 || ((a >> 6) & 3) == 3)
+        return 0;
+    size = G64_POKE_SIZE(a);
+    switch (mode) {
+    case G64_POKE_CLEAR:
+        return size == 1 && b == 0 && address == 0 && value == 0;
+    case G64_POKE_CLEAR_ALL:
+        return slot == 0 && size == 1 && b == 0 && address == 0 && value == 0;
+    case G64_POKE_FLIP_ONCE:
+        /* b is the region: a range from address (G64_FLIP_RANGE), or an actor that the game picks. */
+        if (slot != 0 || size != 1 || b >= G64_FLIP_REGIONS)
+            return 0;
+        if (b != G64_FLIP_RANGE)
+            return address == 0 && value == 0;
+        return value >= 1 && value <= G64_POKE_RANGE && address < G64_POKE_RAM && value <= G64_POKE_RAM - address;
+    case G64_POKE_WRITE:
+    case G64_POKE_FREEZE:
+    case G64_POKE_RANDOM:
+    case G64_POKE_FLIP:
+        if (address >= G64_POKE_RAM || address % (uint32_t)size != 0 || address > G64_POKE_RAM - (uint32_t)size)
+            return 0;
+        /* The value fits in the poke's size. */
+        if (size < 4 && (value >> (size * 8)) != 0)
+            return 0;
+        if (mode == G64_POKE_WRITE)
+            return slot == 0 && b == 0;
+        if (mode == G64_POKE_FREEZE)
+            return b == 0;
+        return G64_POKE_BITS(b) <= size * 8 && G64_POKE_PERIOD(b) < G64_POKE_PERIODS;
+    default:
+        return 0;
+    }
+}
+
 static int valid_msg(const g64_cheat_msg *m) {
     if (m->number == 0 || (m->target >= 16 && m->target != G64_CHEAT_EVERYONE))
         return 0;
@@ -37,6 +81,13 @@ static int valid_msg(const g64_cheat_msg *m) {
         return m->a < G64_PRACTICE_SLOTS && m->b == 0 && m->target != G64_CHEAT_EVERYONE;
     case G64_CHEAT_RNG:
         return m->a < G64_RNG_ASK_ACTIONS && m->b == 0 && m->target != G64_CHEAT_EVERYONE;
+    case G64_CHEAT_PRACTICE:
+        return g64_practice_value_ok(m->a, m->b) && m->target != G64_CHEAT_EVERYONE;
+    case G64_CHEAT_SAVE_AT:
+    case G64_CHEAT_LOAD_AT:
+        return (m->a & 15) < G64_PRACTICE_SLOTS && m->target != G64_CHEAT_EVERYONE;
+    case G64_CHEAT_POKE:
+        return g64_poke_ok(m->a, m->b, m->address, m->value) && m->target != G64_CHEAT_EVERYONE;
     default:
         return 0;
     }
@@ -44,13 +95,18 @@ static int valid_msg(const g64_cheat_msg *m) {
 
 int g64_parse_cheat(const uint8_t *d, size_t len, g64_cheat_msg *out) {
     g64_cheat_msg m;
-    if (!d || len != G64_CHEAT_MSG_SIZE || d[0] != G64_IMSG_CHEAT)
+    if (!d || len < G64_CHEAT_MSG_SIZE || d[0] != G64_IMSG_CHEAT)
+        return -1;
+    /* A poke has the longer message; every other op the short one. */
+    if (len != (d[2] == G64_CHEAT_POKE ? G64_CHEAT_POKE_MSG_SIZE : G64_CHEAT_MSG_SIZE))
         return -1;
     m.number = d[1];
     m.op = d[2];
     m.target = d[3];
     m.a = d[4];
     m.b = d[5];
+    m.address = m.op == G64_CHEAT_POKE ? get32(d + 6) : 0;
+    m.value = m.op == G64_CHEAT_POKE ? get32(d + 10) : 0;
     if (!valid_msg(&m))
         return -1;
     *out = m;
@@ -64,7 +120,11 @@ size_t g64_write_cheat(uint8_t *d, const g64_cheat_msg *m) {
     d[3] = m->target;
     d[4] = m->a;
     d[5] = m->b;
-    return G64_CHEAT_MSG_SIZE;
+    if (m->op != G64_CHEAT_POKE)
+        return G64_CHEAT_MSG_SIZE;
+    put32(d + 6, m->address);
+    put32(d + 10, m->value);
+    return G64_CHEAT_POKE_MSG_SIZE;
 }
 
 int g64_parse_cheat_ack(const uint8_t *d, size_t len, uint8_t *number) {
@@ -104,6 +164,12 @@ static int valid_event(const g64_cheat_event *e) {
         if (e->a == G64_RNG_RULE_ACTION)
             return e->b < G64_RNG_RULE_MODES;
         return e->a < G64_RNG_ASK_ACTIONS && e->b == 0 && e->mask == 0;
+    case G64_CHEAT_PRACTICE:
+        return e->players != 0 && (e->players & (e->players - 1)) == 0 && g64_practice_value_ok(e->a, e->b) &&
+               e->mask == 0;
+    case G64_CHEAT_POKE:
+        return e->players != 0 && (e->players & (e->players - 1)) == 0 &&
+               g64_poke_ok(e->a, e->b, e->address, e->mask);
     default:
         return 0;
     }
@@ -111,13 +177,16 @@ static int valid_event(const g64_cheat_event *e) {
 
 int g64_parse_cheat_event(const uint8_t *d, size_t len, g64_cheat_event *out) {
     g64_cheat_event e;
-    if (!d || len != G64_CHEAT_EVENT_SIZE || d[0] != G64_EVENT_CHEAT)
+    if (!d || len < G64_CHEAT_EVENT_SIZE || d[0] != G64_EVENT_CHEAT)
+        return -1;
+    if (len != (d[1] == G64_CHEAT_POKE ? G64_CHEAT_POKE_EVENT_SIZE : G64_CHEAT_EVENT_SIZE))
         return -1;
     e.op = d[1];
     e.players = (uint16_t)get16(d + 2);
     e.a = d[4];
     e.b = d[5];
     e.mask = get32(d + 6);
+    e.address = e.op == G64_CHEAT_POKE ? get32(d + 10) : 0;
     if (!valid_event(&e))
         return -1;
     *out = e;
@@ -131,7 +200,10 @@ size_t g64_write_cheat_event(uint8_t *d, const g64_cheat_event *e) {
     d[4] = e->a;
     d[5] = e->b;
     put32(d + 6, e->mask);
-    return G64_CHEAT_EVENT_SIZE;
+    if (e->op != G64_CHEAT_POKE)
+        return G64_CHEAT_EVENT_SIZE;
+    put32(d + 10, e->address);
+    return G64_CHEAT_POKE_EVENT_SIZE;
 }
 
 int g64_cheat_allowed(int from, int open, const g64_cheat_msg *m) {

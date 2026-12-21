@@ -193,8 +193,12 @@ static void *lua_alloc(void *ud, void *ptr, size_t osize, size_t nsize) {
     return n;
 }
 
+void G64ChaosClear(void);
+
 /* Ends the scripts: the block is empty again. */
 void G64LuaReset(void) {
+    /* An extra game mode's effects end with the script that set them (g64chaos.c). */
+    G64ChaosClear();
     luaState = NULL;
     arenaTop = 0;
     arenaFree = NULL;
@@ -396,6 +400,13 @@ static int api_frame(lua_State *L) {
 unsigned int G64NonStopClock(void);
 int G64NonStopStopClock(unsigned int *out);
 int G64NonStopStopPlayer(void);
+/* game.custom(): true when the host's custom options (weemitt's g64custom.c) change the game. */
+int G64CustomOn(void);
+static int api_custom(lua_State *L) {
+    lua_pushboolean(L, G64CustomOn() != 0);
+    return 1;
+}
+
 static int api_clock(lua_State *L) {
     lua_pushinteger(L, (lua_Integer)G64NonStopClock());
     return 1;
@@ -672,10 +683,14 @@ void G64SetScriptSession(const unsigned int *values) {
     memcpy(startSession, values, sizeof startSession);
 }
 
-/* For the program that draws the picture: the text the script shows to a player now, or an empty text. */
+const char *G64CustomShown(int player);
+const char *G64CustomBallText(int player);
+
+/* For the program that draws the picture: the text the script shows to a player now, or an empty text. Without one,
+   the custom options' text (g64custom.c). */
 const char *G64LuaShown(int player) {
     if (luaState == NULL || player < 0 || player > 15 || G64FramesRun() >= luaShownUntil[player]) {
-        return "";
+        return G64CustomShown(player);
     }
     return luaShown[player];
 }
@@ -683,7 +698,7 @@ const char *G64LuaShown(int player) {
 /* For the program that draws the picture: the text over a player's ball now, or an empty text. */
 const char *G64LuaBallText(int player) {
     if (luaState == NULL || player < 0 || player > 15 || G64FramesRun() >= luaBallTextUntil[player]) {
-        return "";
+        return G64CustomBallText(player);
     }
     return luaBallText[player];
 }
@@ -925,6 +940,7 @@ void G64RulesRemoveLine(int k);
 void G64RulesTintBall(int p, unsigned int rgb);
 void G64RulesKeepBall(int on);
 void G64RulesCheckpoints(int on);
+void G64RulesPauseRow(int row, int on);
 void G64RulesPush(int p, float x, float y, float z);
 int G64RulesHasBall(int p);
 int G64RulesTakeLife(int p);
@@ -972,6 +988,16 @@ static int api_checkpoints(lua_State *L) {
     return 0;
 }
 
+/* game.pause_row(name, on): with false, every player's pause menu hides the row "checkpoint" (Checkpoint) or "hub"
+   (Back to the hub), and the game takes no such choice. */
+static int api_pause_row(lua_State *L) {
+    static const char *const names[] = {"checkpoint", "hub", NULL};
+    int which = luaL_checkoption(L, 1, NULL, names);
+    luaL_checkany(L, 2);
+    G64RulesPauseRow(which == 0 ? 1 : 2, lua_toboolean(L, 2));
+    return 0;
+}
+
 /* game.push(p, x, y, z): adds a speed to player p's glove, each part from -200 to 200. */
 static int api_push(lua_State *L) {
     int p = player_arg(L, 1);
@@ -1008,6 +1034,7 @@ static int api_take_life(lua_State *L) {
 
 static const luaL_Reg rules_api[] = {{"line", api_line},           {"tint_ball", api_tint_ball},
                                      {"keep_ball", api_keep_ball}, {"checkpoints", api_checkpoints},
+                                     {"pause_row", api_pause_row},
                                      {"push", api_push},           {"has_ball", api_has_ball},
                                      {"take_life", api_take_life}, {"ball_text", api_ball_text},
                                      {NULL, NULL}};
@@ -1620,7 +1647,7 @@ static const luaL_Reg podApi[] = {{"pod_auto", api_pod_auto}, {"pod_over", api_p
 
 static int api_log(lua_State *L);
 
-static const luaL_Reg api[] = {{"frame", api_frame}, {"clock", api_clock}, {"clock_stop", api_clock_stop},         {"level", api_level},   {"has_player", api_has_player},
+static const luaL_Reg api[] = {{"frame", api_frame}, {"custom", api_custom}, {"clock", api_clock}, {"clock_stop", api_clock_stop},         {"level", api_level},   {"has_player", api_has_player},
                                {"pos", api_pos},             {"place", api_place},   {"log", api_log},
                                {"ball_pos", api_ball_pos},   {"ball_type", api_ball_type},
                                {"garibs", api_garibs},       {"health", api_health}, {"lives", api_lives},
@@ -1654,6 +1681,15 @@ void G64ChaosSlippery(int on);
 void G64ChaosFastEnemies(int on);
 int G64ChaosBigGlove(int p, int frames);
 int G64ChaosOnGround(int p);
+void G64ChaosGravity(int percent);
+void G64ChaosEnemySpeed(int kind);
+int G64ChaosSpell(int p, int kind, int frames);
+void G64ChaosMoveScale(int speed, int jump, int ball);
+void G64ChaosNoHurt(int on);
+void G64ChaosCheat(int num, int on);
+void G64ChaosInput(int kind);
+int G64ChaosRedLight(void);
+void G64ChaosSetView(int kind, unsigned int rgb);
 
 /* game.scale(): the level's scale in hundredths, as the map scaler has it: three whole numbers x, y, z. */
 static int api_scale(lua_State *L) {
@@ -1729,7 +1765,110 @@ static int api_big_glove(lua_State *L) {
     return 1;
 }
 
+/* game.gravity(percent): the level's gravity in percent of its own: 25, 50, 100, 200 or 400. */
+static int api_gravity(lua_State *L) {
+    lua_Integer v = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, v == 25 || v == 50 || v == 100 || v == 200 || v == 400, 1,
+                  "the gravity is 25, 50, 100, 200 or 400 percent");
+    G64ChaosGravity((int)v);
+    return 0;
+}
+
+/* game.enemy_speed(kind): how often the enemies run in each frame. The names are in g64chaos.h's order. */
+static int api_enemy_speed(lua_State *L) {
+    static const char *const kinds[] = {"normal", "frozen", "slow", "fast", "hyper", NULL};
+    G64ChaosEnemySpeed(luaL_checkoption(L, 1, NULL, kinds));
+    return 0;
+}
+
+/* game.spell(p, kind, frames): one of the game's spells for player p, 1 to 30000 frames, or 0 to end it now. Gives
+   true when it began now. */
+static int api_spell(lua_State *L) {
+    static const char *const kinds[] = {"hercules", "speed", "frog", "boomerang", "vanish", NULL};
+    int p = player_arg(L, 1);
+    int kind = luaL_checkoption(L, 2, NULL, kinds);
+    lua_Integer frames = luaL_checkinteger(L, 3);
+    luaL_argcheck(L, frames >= 0 && frames <= 30000, 3, "a spell lasts 0 to 30000 frames");
+    lua_pushboolean(L, G64PlayerInLevel(p) && G64ChaosSpell(p, kind, (int)frames));
+    return 1;
+}
+
+/* A percent of a glove's moves: 25 to 200. */
+static int move_arg(lua_State *L, int i) {
+    lua_Integer v = luaL_optinteger(L, i, 100);
+    luaL_argcheck(L, v >= 25 && v <= 200, i, "a move's percent is 25 to 200");
+    return (int)v;
+}
+
+/* game.move_scale(speed, jump, ball): every glove's moves in percent of the game's own. game.move_scale() gives
+   them back. */
+static int api_move_scale(lua_State *L) {
+    int speed = move_arg(L, 1), jump = move_arg(L, 2), ball = move_arg(L, 3);
+    G64ChaosMoveScale(speed, jump, ball);
+    return 0;
+}
+
+/* game.no_hurt(on): while on, nothing hurts a glove. A fall still kills it. */
+static int api_no_hurt(lua_State *L) {
+    luaL_checkany(L, 1);
+    G64ChaosNoHurt(lua_toboolean(L, 1));
+    return 0;
+}
+
+/* game.cheat_effect(kind, on): BIG BALL, FISH EYE or MAD GARIBS of the game's cheats, for everyone, quietly. Off
+   turns it off only when this call turned it on. */
+static int api_cheat_effect(lua_State *L) {
+    static const char *const kinds[] = {"big_ball", "fish_eye", "mad_garibs", NULL};
+    static const int nums[] = {9, 10, 13};
+    int kind = luaL_checkoption(L, 1, NULL, kinds);
+    luaL_checkany(L, 2);
+    G64ChaosCheat(nums[kind], lua_toboolean(L, 2));
+    return 0;
+}
+
+/* game.input(kind): how every player's controller reaches the game. The names are in g64chaos.h's order. */
+static int api_input(lua_State *L) {
+    static const char *const kinds[] = {"none",     "swap_ab", "swap_bz",   "invert_x",  "invert_y", "sideways",
+                                        "drift",    "lag",     "ghost",     "no_a",      "no_b",     "hiccups",
+                                        "tiptoe",   "full",    "dpad",      "no_c",      "spin",     "auto_run",
+                                        "sticky",   "shuffle", "stutter",   "bunny",     "eight",    "red_light",
+                                        NULL};
+    G64ChaosInput(luaL_checkoption(L, 1, NULL, kinds));
+    return 0;
+}
+
+/* game.red_light(): true while Red Light's light is red. */
+static int api_red_light(lua_State *L) {
+    lua_pushboolean(L, G64ChaosRedLight());
+    return 1;
+}
+
+/* game.view(kind), game.view("tint", color): what every machine draws. The names are in g64chaos.h's order. */
+static int api_view(lua_State *L) {
+    static const char *const kinds[] = {"none",        "mirror",      "upside_down", "roll",         "tilt",
+                                        "zoom",        "far",         "close",       "bird",         "worm",
+                                        "spin",        "shake",       "sway",        "tint",         "no_hud",
+                                        "sleepy",      "lights_out",  "tiny_gloves", "huge_gloves",  "flat_gloves",
+                                        "long_gloves", "tiny_balls",  "no_gloves",   "giant_enemies", "tiny_enemies",
+                                        "no_enemies",  "flat_enemies", "rainbow",    "wobbly",       NULL};
+    int kind = luaL_checkoption(L, 1, NULL, kinds);
+    unsigned int rgb = 0;
+    if (strcmp(kinds[kind], "tint") == 0)
+        rgb = color_arg(L, 2, 0xFF0000);
+    G64ChaosSetView(kind, rgb);
+    return 0;
+}
+
 static const luaL_Reg chaosApi[] = {{"scale", api_scale},
+                                    {"gravity", api_gravity},
+                                    {"enemy_speed", api_enemy_speed},
+                                    {"spell", api_spell},
+                                    {"move_scale", api_move_scale},
+                                    {"no_hurt", api_no_hurt},
+                                    {"cheat_effect", api_cheat_effect},
+                                    {"input", api_input},
+                                    {"red_light", api_red_light},
+                                    {"view", api_view},
                                     {"set_scale", api_set_scale},
                                     {"on_ground", api_on_ground},
                                     {"low_gravity", api_low_gravity},

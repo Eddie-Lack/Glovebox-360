@@ -56,7 +56,7 @@ G64_ROOT := ..
 G64_SRCS := $(addprefix $(G64_ROOT)/src/,client/netplay.c client/instances.c client/imsg.c client/pack.c client/packopts.c client/levcheck.c session/session.c session/seal.c \
             net/udp.c rollback/rollback.c rollback/engine_game.c client/sound.c client/soundout.c client/crowdsound.c client/podsound.c client/podwatch.c client/podsave.c client/podtour.c client/podghost.c client/podpick.c \
             client/fla2.c client/rombanks.c client/rombanks_game.c client/bankcheck.c client/bankranges.c \
-            client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrinput.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/bossfree.c client/nonstop.c client/flyover.c client/soloslots.c client/packdir.c client/pausestyle.c client/pausedeluxe.c client/osk.c client/practice.c client/practicefile.c)
+            client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrinput.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/bossfree.c client/nonstop.c client/flyover.c client/soloslots.c client/packdir.c client/pausestyle.c client/pausedeluxe.c client/pausemenu.c client/osk.c client/practice.c client/practicefile.c client/prmenu.c client/prbind.c client/prmenus.c client/prmemview.c)
 # g64coopdx: the Archipelago client (src/archipelago) and its libraries, mbedTLS and zlib, which
 # tools/build_ap_deps.sh builds into deps/ap-linux64 and deps/ap-mingw64.
 G64_AP_SRCS := $(addprefix $(G64_ROOT)/src/archipelago/,apclient.c apnet.c approto.c apjson.c apws.c apsave.c)
@@ -80,17 +80,20 @@ $(BUILD)/g64/monocypher.o: $(G64_ROOT)/third_party/monocypher/monocypher.c
 	@mkdir -p $(dir $@)
 	$(CC) $(BF_CFLAGS) -c $< -o $@
 
-$(BUILD)/src/port/g64launcher.o: src/port/g64launcher.cpp src/port/g64launcher.h src/game/g64title.h src/game/g64models.h $(G64_ROOT)/src/client/netplay.h src/port/u8file.h $(G64_ROOT)/src/archipelago/apclient.h
+# The custom options' table (src/game/g64customdef.h) sets the size of arrays in the launcher, the session and the
+# instances: each object that includes it is compiled again when it changes.
+$(BUILD)/src/port/g64launcher.o: src/port/g64launcher.cpp src/port/g64launcher.h src/game/g64title.h src/game/g64models.h $(G64_ROOT)/src/client/netplay.h src/port/u8file.h $(G64_ROOT)/src/archipelago/apclient.h \
+                                 src/port/g64custompage.h src/port/g64settings.h src/game/g64customdef.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(HOST_CXXFLAGS) -c $< -o $@
 
 # The pause menu's styles drawn with ImGui (src/client/pausestyle.h).
 $(BUILD)/src/port/g64pausestyles.o: src/port/g64pausestyles.cpp $(G64_ROOT)/src/client/netplay.h \
-        $(G64_ROOT)/src/client/pausestyle.h $(G64_ROOT)/src/client/pausedeluxe.h $(G64_ROOT)/src/client/osk.h src/gfx/gfx.h
+        $(G64_ROOT)/src/client/pausestyle.h $(G64_ROOT)/src/client/pausedeluxe.h $(G64_ROOT)/src/client/pausemenu.h $(G64_ROOT)/src/client/osk.h src/gfx/gfx.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(HOST_CXXFLAGS) -c $< -o $@
 
-$(BUILD)/g64/%.o: $(G64_ROOT)/src/%.c $(wildcard $(G64_ROOT)/src/*/*.h) src/port/u8file.h
+$(BUILD)/g64/%.o: $(G64_ROOT)/src/%.c $(wildcard $(G64_ROOT)/src/*/*.h) src/port/u8file.h src/game/g64customdef.h
 	@mkdir -p $(dir $@)
 	$(CC) $(BF_CFLAGS) -c $< -o $@
 
@@ -102,7 +105,7 @@ G64_BUILD_H := $(BUILD)/g64/g64build.h
 G64_BUILD_LINE := \#define G64_BUILD_ID "$(G64_BUILD)"
 $(shell mkdir -p $(BUILD)/g64 && { echo '$(G64_BUILD_LINE)' | cmp -s - $(G64_BUILD_H) || echo '$(G64_BUILD_LINE)' > $(G64_BUILD_H); })
 
-$(BUILD)/g64/client/netplay.o: $(G64_ROOT)/src/client/netplay.c $(wildcard $(G64_ROOT)/src/*/*.h) src/port/u8file.h $(G64_BUILD_H)
+$(BUILD)/g64/client/netplay.o: $(G64_ROOT)/src/client/netplay.c $(wildcard $(G64_ROOT)/src/*/*.h) src/port/u8file.h src/game/g64customdef.h $(G64_BUILD_H)
 	@mkdir -p $(dir $@)
 	$(CC) $(BF_CFLAGS) -DG64_BUILD_HEADER -I$(BUILD)/g64 -c $< -o $@
 

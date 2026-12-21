@@ -12,6 +12,8 @@ PORT_C_BEGIN
 #include "sound.h"
 #include "g64players.h"
 #include "g64cheats.h"
+#include "g64practice.h"
+#include "collect.h"
 
 extern s32 cheatActivated;
 extern s32 cheatCount;
@@ -332,4 +334,55 @@ u32 G64CheatUsable(s32 player) {
     return r;
 }
 
+
+/* Practice (g64coopdx's cheats.h, G64_CHEAT_PRACTICE): a value of the game for the players, in the game that the
+   globals hold for each. The ball controls hold for the whole game and go in the state hash (G64PracticeHash). */
+s32 G64PlayerInLevel(s32 player);
+void G64PracticeBall(int normal);
+static s32 setWhat, setValue;
+static u32 set_value(void) {
+    switch (setWhat) {
+        case 0:
+            player.lives = setValue;
+            break;
+        case 1:
+            player.health = setValue;
+            break;
+        case 2:
+            player.garibs = setValue;
+            break;
+        case 3:
+            /* Choice 0 gives back the rubber ball; choice n gives pick-up n - 1. Ball types last until changed, as
+               the pick-ups in the levels do; spells last 1000 game frames, as the cheats give them. */
+            if (setValue == 0)
+                ActivateCollectable(-1, -1);
+            else
+                ActivateCollectable(setValue - 1, setValue - 1 >= 7 && setValue - 1 <= 12 ? -1 : 1000);
+            break;
+        default:
+            break;
+    }
+    return 0;
+}
+
+void G64PracticeSet(s32 what, s32 value, u32 players) {
+    s32 p;
+    if (what == 4) {
+        G64PracticeBall(value);
+        return;
+    }
+    /* Milestone 12's tools (g64prtools.c): moon jump, noclip, the camera's speed, chaos, an action, a ball state.
+       A one-player session has its one player in the globals. */
+    if (what >= 5) {
+        if (players != 0) {
+            G64PracticeTool(what - 5, value);
+        }
+        return;
+    }
+    setWhat = what;
+    setValue = value;
+    for (p = 0; p < G64_MAX_PLAYERS; p++)
+        if (((players >> p) & 1) && G64PlayerInLevel(p) && !G64PlayerThroughExit(p))
+            for_player(p, set_value);
+}
 PORT_C_END

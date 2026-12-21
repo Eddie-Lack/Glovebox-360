@@ -13,6 +13,7 @@ PORT_C_BEGIN
 #include "g64rules.h"
 #include "g64chaos.h"
 #include "g64hide.h"
+#include "g64practice.h"
 void G64PaneArrowsDraw(void);
 #include "soundtable.h"
 #include "camera.h"
@@ -1086,9 +1087,10 @@ void MainGameLoop(void) {
     if (!gamePaused) {
         StartTimer(0, "Main");
         if (!cameraInfo.overrideTimer || !(cameraInfo.overrideFlags & 4)) {
-            UpdateEnemies();
-            /* g64coopdx: an extra game mode's fast enemies run twice (g64chaos.h). Off unless a script turns it on. */
-            if (G64ChaosEnemiesTwice()) {
+            /* g64coopdx: an extra game mode's enemies run 0 to 3 times in a frame (g64chaos.h). Once unless a script
+               changes it. */
+            s32 enemyRuns = G64ChaosEnemyRuns();
+            while (enemyRuns-- > 0) {
                 UpdateEnemies();
             }
         }
@@ -1156,6 +1158,8 @@ void MainGameLoop(void) {
             /* A host program moves the camera (src/port/hostworld.c). */
         } else if (deltaTick) {
             MoveCam();
+            /* g64coopdx: practice's camera speed (g64prtools.c). Nothing while it is normal. */
+            G64PracticeCamera();
             PlayerSpinCamera();
         } else {
             /* MoveCam resets the camera requests that the logic makes in ticks. Between ticks the camera follows

@@ -22,6 +22,7 @@ extern "C" {
 extern "C" {
 #include "../../../src/client/netplay.h"
 #include "../../../src/client/osk.h"
+#include "../../../src/client/pausemenu.h"
 }
 #include "g64launcher.h"
 #include "g64version.h"
@@ -2655,7 +2656,7 @@ static void draw_ap_status() {
 /* The Esc menu's Practice (the Game menu of Singleplayer's one-player sessions): the pause menu's tools for the
    mouse. Step keeps the menu open: each click runs one frame. */
 static void practice_menu() {
-    static const char *const slots[] = {"1", "2", "3", "4"};
+    static const char *const slots[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
     static const char *const slows[] = {"Off", "1/2", "1/3", "1/4"};
     if (ImGui::MenuItem("Save state")) {
         netplay_practice_save();
@@ -2917,6 +2918,70 @@ static void draw_practice_ghost() {
 /* Practice's HUD (docs/console-faithful.md, milestone 8): the in-game timer, the level's frames, the glove's place
    and speed, the controller the game got, and frame advance, slow motion and the slot. Top left, over the picture.
    Labels only. */
+/* g64coopdx: the practice menu, its HUD and its message (milestone 11, src/client/prtools.h). netplay.c gives a
+   list of rectangles and lines of text on a 320 by 240 screen; it is drawn here in a 4:3 box in the middle of the
+   game's picture, with the practice ROM's 5 by 7 font as runs of pixels. Nothing here changes the game. */
+static void draw_practice_menu() {
+    static pr_draw d;
+    GfxSceneView view;
+    ImVec2 size = ImGui::GetIO().DisplaySize;
+    float fx = 0.0f, fy = 0.0f, fw = size.x, fh = size.y;
+    if (!netplay_practice_draw(&d) || d.count == 0) {
+        return;
+    }
+    if (gfx_scene_view(&view) && view.frameW > 0 && view.frameH > 0) {
+        fx = view.frameX * size.x;
+        fy = view.frameY * size.y;
+        fw = view.frameW * size.x;
+        fh = view.frameH * size.y;
+    }
+    /* The box of the N64's screen: 4:3, as large as fits. */
+    float bw = fw, bh = fw * 3.0f / 4.0f;
+    if (bh > fh) {
+        bh = fh;
+        bw = fh * 4.0f / 3.0f;
+    }
+    float ox = fx + (fw - bw) * 0.5f, oy = fy + (fh - bh) * 0.5f, s = bw / 320.0f;
+    ImDrawList *list = ImGui::GetForegroundDrawList();
+    for (int i = 0; i < d.count; i++) {
+        const pr_draw_item *it = &d.item[i];
+        unsigned c = it->rgba;
+        ImU32 col = IM_COL32(c >> 24, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+        if (!it->text) {
+            list->AddRectFilled(ImVec2(ox + it->x0 * s, oy + it->y0 * s), ImVec2(ox + it->x1 * s, oy + it->y1 * s),
+                                col);
+            continue;
+        }
+        for (int pass = it->shadow ? 0 : 1; pass < 2; pass++) {
+            ImU32 pc = pass == 0 ? IM_COL32(0, 0, 0, c & 0xFF) : col;
+            int x = it->x0 + (pass == 0 ? 1 : 0), y = it->y0 + (pass == 0 ? 1 : 0);
+            for (const char *p = it->s; *p; p++, x += PR_TEXT_ADVANCE) {
+                int ch = (unsigned char)*p;
+                if (ch < PR_FONT_FIRST || ch >= PR_FONT_FIRST + PR_FONT_COUNT) {
+                    ch = '?';
+                }
+                const uint8_t *g = pr_font[ch - PR_FONT_FIRST];
+                for (int row = 0; row < PR_FONT_HEIGHT; row++) {
+                    /* Bit 4 is the left pixel: each run of set bits is one rectangle. */
+                    for (int bit = 4; bit >= 0;) {
+                        if (!((g[row] >> bit) & 1)) {
+                            bit--;
+                            continue;
+                        }
+                        int start = 4 - bit;
+                        while (bit >= 0 && ((g[row] >> bit) & 1)) {
+                            bit--;
+                        }
+                        int end = 4 - bit;
+                        list->AddRectFilled(ImVec2(ox + (x + start) * s, oy + (y + row) * s),
+                                            ImVec2(ox + (x + end) * s, oy + (y + row + 1) * s), pc);
+                    }
+                }
+            }
+        }
+    }
+}
+
 static void draw_practice_hud() {
     netplay_practice_info info;
     ImDrawList *list = ImGui::GetBackgroundDrawList();
@@ -3051,17 +3116,28 @@ static void draw_practice_trainers() {
             plog_printf("practice: the trainers show %s | %s", lines[0], lines[1]);
         }
     }
-    float top = size.y * 0.2f, wide = 0.0f;
+    /* Each trainer's row in the practice menu is its own switch (milestone 12). */
+    const char *shown[2];
+    int count = 0, rows = netplay_practice_trainer_rows();
     for (int i = 0; i < 2; i++) {
-        float w = font->CalcTextSizeA(px, FLT_MAX, 0.0f, lines[i]).x;
+        if ((rows >> i) & 1) {
+            shown[count++] = lines[i];
+        }
+    }
+    if (count == 0) {
+        return;
+    }
+    float top = size.y * 0.2f, wide = 0.0f;
+    for (int i = 0; i < count; i++) {
+        float w = font->CalcTextSizeA(px, FLT_MAX, 0.0f, shown[i]).x;
         wide = w > wide ? w : wide;
     }
     float left = size.x - px * 0.9f - wide;
     list->AddRectFilled(ImVec2(left - px * 0.3f, top - px * 0.3f),
-                        ImVec2(size.x - px * 0.3f, top + 2.0f * px * 1.1f + px * 0.2f), IM_COL32(0, 0, 0, 150),
+                        ImVec2(size.x - px * 0.3f, top + (float)count * px * 1.1f + px * 0.2f), IM_COL32(0, 0, 0, 150),
                         px * 0.2f);
-    for (int i = 0; i < 2; i++) {
-        list->AddText(font, px, ImVec2(left, top + (float)i * px * 1.1f), IM_COL32(255, 255, 255, 255), lines[i]);
+    for (int i = 0; i < count; i++) {
+        list->AddText(font, px, ImVec2(left, top + (float)i * px * 1.1f), IM_COL32(255, 255, 255, 255), shown[i]);
     }
 }
 
@@ -4081,7 +4157,7 @@ void menu_bar() {
         /* Singleplayer's tools play alone: no players to list and no chat. Each has the Cheats window. */
         bool single = netplay_single() != 0;
         if (bar_menu(single ? "Game" : "Online game")) {
-            /* The same choices as the controller's pause menu (netplay.c), for the mouse. Item 0 is Resume. After
+            /* The same choices as the controller's pause menu (netplay.c), for the mouse. Item 0 is Continue. After
                the game has ended for this player, only leaving is left. */
             bool over = netplay_failed() != 0;
             if (!over) {
@@ -4102,49 +4178,40 @@ void menu_bar() {
                 }
                 ImGui::Separator();
             }
-            for (int i = over ? netplay_pause_items() - 1 : 1; i < netplay_pause_items(); i++) {
-                /* Leave asks once more, as Remove does. After the game has ended there's nothing to ask. */
-                if (i == netplay_pause_items() - 1 && !over) {
-                    if (!leaveAsked) {
-                        if (ImGui::Selectable(netplay_pause_item(i), false, ImGuiSelectableFlags_DontClosePopups)) {
-                            leaveAsked = true;
-                        }
-                    } else {
-                        ImGui::TextDisabled("%s", netplay_leave_question());
-                        if (ImGui::MenuItem("Yes")) {
-                            netplay_pause_pick(i);
-                            set_open(false);
-                        }
-                        if (ImGui::Selectable("No", false, ImGuiSelectableFlags_DontClosePopups)) {
-                            leaveAsked = false;
-                        }
-                    }
+            /* The rows come from the pause menu's table (pausemenu.h), with what each one is. */
+            for (int i = 0; i < netplay_pause_items(); i++) {
+                int id = netplay_pause_item_id(i);
+                /* After the game has ended, only Leave is left. */
+                if (over && id != G64_PAUSE_ROW_LEAVE) {
                     continue;
                 }
-                /* Back to the lobby, for the host: it asks once more, as Leave does. */
-                if (i == netplay_pause_lobby_item() && !over) {
-                    if (!lobbyAsked) {
+                /* Leave and Back to the lobby ask once more, as Remove does. After the game has ended there's nothing
+                   to ask. */
+                if (g64_pause_asks(id) && !over) {
+                    bool lobby = id == G64_PAUSE_ROW_LOBBY;
+                    bool &asked = lobby ? lobbyAsked : leaveAsked;
+                    if (!asked) {
                         if (ImGui::Selectable(netplay_pause_item(i), false, ImGuiSelectableFlags_DontClosePopups)) {
-                            lobbyAsked = true;
+                            asked = true;
                         }
                     } else {
-                        ImGui::TextDisabled("%s", netplay_lobby_question());
+                        ImGui::TextDisabled("%s", lobby ? netplay_lobby_question() : netplay_leave_question());
                         if (ImGui::MenuItem("Yes")) {
                             netplay_pause_pick(i);
                             set_open(false);
                         }
                         if (ImGui::Selectable("No", false, ImGuiSelectableFlags_DontClosePopups)) {
-                            lobbyAsked = false;
+                            asked = false;
                         }
                     }
                     continue;
                 }
                 /* Singleplayer's tools have Settings on the bar. */
-                if (single && i == netplay_pause_settings_item()) {
+                if (single && id == G64_PAUSE_ROW_SETTINGS) {
                     continue;
                 }
                 /* Practice: the same tools as the pause menu's list. */
-                if (i == netplay_pause_practice_item()) {
+                if (id == G64_PAUSE_ROW_PRACTICE) {
                     if (ImGui::BeginMenu(netplay_pause_item(i))) {
                         practice_menu();
                         ImGui::EndMenu();
@@ -4152,7 +4219,7 @@ void menu_bar() {
                     continue;
                 }
                 /* Checkpoint: the gates this player reached, by their numbers, the checkpoint ticked. */
-                if (i == netplay_pause_checkpoint_item()) {
+                if (id == G64_PAUSE_ROW_CHECKPOINT) {
                     if (ImGui::BeginMenu(netplay_pause_item(i))) {
                         int current, count = netplay_checkpoints(&current);
                         for (int k = 0; k < (count > 0 ? count : 1); k++) {
@@ -4166,7 +4233,7 @@ void menu_bar() {
                     continue;
                 }
                 /* Level select: the levels by their names, gray while this player may not use it. */
-                if (i == netplay_pause_levels_item()) {
+                if (id == G64_PAUSE_ROW_LEVELS) {
                     if (ImGui::BeginMenu(netplay_pause_item(i), netplay_level_select_allowed() != 0)) {
                         int here = netplay_player_level(netplay_me());
                         for (int level = 0; level < NETPLAY_HOST_LEVELS; level++) {
@@ -4882,7 +4949,8 @@ void menu_draw(SDL_Window *window) {
 #ifdef PORT_STUDIO
     /* The name tags wait while the pause menu's pane shows: the pane is over the picture. */
     bool tags = menu_online() && netplay_name_tags() && !netplay_failed() && !netplay_pause_shown();
-    bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed();
+    /* The texts over the balls wait while the pause menu's pane shows, as the name tags do. */
+    bool ballTexts = menu_online() && netplay_ball_texts() && !netplay_failed() && !netplay_pause_shown();
     bool practiceHud = menu_online() && netplay_practice() && netplay_practice_hud();
     bool practiceTrainers = menu_online() && netplay_practice() && netplay_practice_trainers_on() &&
                             !netplay_pause_shown();
@@ -4947,6 +5015,13 @@ void menu_draw(SDL_Window *window) {
     }
     if (practiceTrainers) {
         draw_practice_trainers();
+    }
+    if (menu_online() && netplay_practice()) {
+        draw_practice_menu();
+        if (netplay_practice_take_save_file()) {
+            win.saveFile = true;
+            set_open(true);
+        }
     }
     if (flash > 0) {
         /* Non-stop's flash over a move between instances, over the whole picture. */

@@ -59,7 +59,7 @@ its name is at the top right. The game's menu theme plays.
 | MODS | **NONE** and each level pack the program finds. The chosen row says **CHOSEN**, **NONE** included. A on **NONE** takes the choice away. A on a pack opens its page ([A pack's page](#a-packs-page)). Packs of one group share one bar, named by the group, such as **HUNTER**: it opens the chosen pack of the group, or the one shown last. The panel shows the highlighted pack: its name, what it is (its `about.txt`), where it comes from (**FOLDER**, **DOWNLOADED** or **SAVED** by the Forge), its level, and **CHOSEN** when it is the choice |
 
 **EXIT** closes the program. When you leave a game that the menu started, you come back to the menu: the pause
-menu's **Exit**, **Leave the online game**, or **Game**, **Leave** in the Esc menu during solo. In solo, B on the file select
+menu's **Exit**, **Leave**, or **Game**, **Leave** in the Esc menu during solo. In solo, B on the file select
 and **QUIT GAME** in the game's pause menu come back too.
 
 The program keeps the players of your last online game in `friends.txt` in g64coopdx's folder.
@@ -466,8 +466,8 @@ there is no level to edit.
 In a game with a pack's script, the players stay together. When one player takes an exit, or is sent to a level, every
 other player goes there too. A player who joins later joins the others where they are.
 
-Four such packs come with the game, in `packs/flood`, `packs/clones`, `packs/first-person` and
-`packs/first-person-steady`. Flood and Clones start in Atlantis 1. The first-person packs play in every level.
+Two such packs come with the game, in `packs/flood` and `packs/clones`. Both start in Atlantis 1. The first-person
+view is a custom option now (see "Custom options" below).
 
 ### Flood
 
@@ -507,7 +507,26 @@ purple garib: the clones go away, and the level's exit opens.
 - The worlds' three levels have clones: Atlantis, Carnival, Pirates, Prehistoric, Fear and Space. Hubs, bosses and
   bonus levels play as usual.
 
-### First Person
+## Custom options
+
+SINGLEPLAYER's **CUSTOM** and HOST GAME's **CUSTOM** (its last bar) set custom options: gravity, the glove's and the
+ball's speeds, the balls, damage, the view and more. **ADVANCED** shows more of them. **DEFAULTS** sets every option
+back. With every option at its default the game plays as without them. docs/guide/Custom.md lists every option, its
+range and its default. The start screen keeps them in `custom.txt` in the program's folder for settings.
+
+- SINGLEPLAYER's **PLAY** goes to the save files and the levels, and plays the level picked alone with the options.
+  With **NON-STOP** on (in the release with mods), it starts Non-stop.
+- HOST GAME's **START**, and **START** on the CUSTOM page, host a game with the options.
+- The host's options travel in the session's start message, after the players. Each machine clamps every value to
+  its option's range. A joiner and a late joiner take the host's. A client can't change them.
+- They are game state: the game's hash covers them. Two machines with the same options give the same hashes.
+- They work with a pack's script. The script's gravity and speeds multiply with the options'. Where the script sets a
+  view, controls or the enemies' speed, the script's choice wins.
+
+The packs First Person, First Person (Steady), One Hit and Best Friends are options now: **FIRST PERSON**,
+**DAMAGE** set to **ONE HIT**, and **KEEP BALL** with **BALL TIME**.
+
+### FIRST PERSON: SPINNING
 
 You see the level through your glove's eyes. The view tips and rolls with the glove: a cartwheel turns it head over
 heels. The controls are those of a first-person shooter. The view is wider than the game's (70 degrees, where the game
@@ -524,18 +543,44 @@ has 45).
 - When your glove stops, it turns to face where you look, with a small step.
 - C-up shows the game's own camera. So do the game's scenes, the pause menu and the moments when a level shows you
   something.
-- **FREE CAMERA** doesn't count while the mode is on.
+- **FREE CAMERA** doesn't count while the option is on.
 - On the ball you see from the ball's middle.
 
-### First Person (Steady)
+### FIRST PERSON: STEADY
 
 You see the level from your glove's eyes. The view stays level.
 
 - Cartwheels, L-mashing, bounces and knock backs don't turn the view.
-- The controls and the view's width are those of **First Person**. Your glove doesn't turn to where you look when it
+- The controls and the view's width are those of **SPINNING**. Your glove doesn't turn to where you look when it
   stops.
 - The mouse also tilts the view up and down. **INVERT Y** swaps up and down.
 - On a ball walk that goes against the stick, the stick is turned round for you: the ball goes the way the stick points.
+
+### DAMAGE: ONE HIT
+
+Any damage sends your glove back to the level's start.
+
+- A hurt that you live through sends you to the start, with full health.
+- A death sends you to the start too: the checkpoints don't work.
+- The screen shows your **Hits**.
+
+### KEEP BALL
+
+Your glove can't let go of its ball, and can't leave it behind.
+
+- Z's release, B's throw and A's whack do nothing.
+- The game can still take your ball away: an enemy, deep water, a jump off the ball.
+- Without your ball for **BALL TIME** (3 seconds by default), you lose a life and your glove dies. You come back at
+  your checkpoint.
+- The screen counts down **No ball** while you're without it.
+- The seconds left also float over your ball, for every player to see.
+- When you come into a level, you have 5 more seconds to take your ball. After a death you have 2 more.
+- Online a death takes no life. **BALL TIME** takes one each time.
+
+### MIRROR WORLD
+
+The picture is flipped left to right, the sky too. The stick's left and right, the d-pad's and the C buttons' change
+places with it. In VR the picture isn't flipped, but the controls are.
 
 ## Extra game modes
 
@@ -587,26 +632,6 @@ Take more garibs than the others in 3 minutes.
 - The level's exits stay shut during the race.
 - When the time is up, the player with the most garibs wins. Players with the same count share the win.
 - A level without garibs has no race.
-
-### One Hit
-
-Any damage sends your glove back to the level's start.
-
-- A hurt that you live through sends you to the start, with full health.
-- A death sends you to the start too: the checkpoints don't work.
-- The screen shows your **Hits**.
-
-### Best Friends
-
-Your glove can't let go of its ball, and can't leave it behind.
-
-- Z's release, B's throw and A's whack do nothing.
-- The game can still take your ball away: an enemy, deep water, a jump off the ball.
-- Without your ball for 3 seconds, you lose a life and your glove dies. You come back at your checkpoint.
-- The screen counts down **No ball** while you're without it.
-- The seconds left also float over your ball, for every player to see.
-- When you come into a level, you have 5 more seconds to take your ball. After a death you have 2 more.
-- Online a death takes no life. In Best Friends the 3 seconds take one each time.
 
 ### Hide and Seek
 
@@ -712,20 +737,27 @@ The level gets smaller every minute. The last player standing wins. Alone, survi
 
 ### Chaos
 
-Every 30 seconds a new random effect changes the game. Its name shows on the screen while it lasts.
+Every 30 seconds a new random effect changes the game. Its name shows on the screen while it lasts. There are 106
+effects. The player guide (guide/Extra-game-modes.md, "Chaos") has a line for each.
 
-- The first effect starts after 10 seconds. Each lasts 30 seconds, until the next one.
-- The effects:
-  - **Low Gravity**: you jump higher and fall slower.
-  - **Reversed Stick**: the stick and the d-pad point the other way.
-  - **First Person**: you see from your glove's eyes, as in **First Person**. It lasts 15 seconds.
-  - **Fast Enemies**: the enemies move and attack faster.
-  - **Slippery Floor**: every ground is as slippery as ice.
-  - **Big Glove**: every glove gets the Hercules spell.
+- The first effect starts after 10 seconds. Each lasts the effect time, until the next one.
+- The host sets the effect time with the option **EFFECT TIME**: 5 to 120 seconds, 30 unless set.
+- Some effects last less: **First Person** and **Glove Cam** 15 seconds, the hardest effects on the controls and the
+  view 10 seconds (**Input Lag**, **Ghost Buttons**, **Stutter**, **Red Light**, **Lights Out**). No effect lasts
+  longer than the effect time. With an effect time of 5 seconds, every effect lasts 5 seconds.
+- An effect that happens at once, such as **Launch** or **Full Heal**, happens at the start and again every 10
+  seconds while it lasts. Its name shows for 3 seconds each time.
+- The effects are of these kinds: gravity and moves, pushes, jumps to another place, the controls, the view, how
+  gloves, balls and enemies are drawn, enemies, health, the game's spells and cheats, the balls, and the level.
+- The view's effects (**Mirror World** to **Lights Out**) are drawn on each machine in its own player's view. The
+  drawing's effects (**Tiny Gloves** to **Wobbly Gloves**) change only how things look. Neither changes the game.
+- **Frog Spell** doesn't come in a boss level. **Swap Places** and **Huddle** don't come to a player alone.
 - The same effect never comes twice in a row.
 - The effects come from the session's seed. Everyone gets the same; another session gets others.
+- Everything an effect changes goes back at its end, when the level ends and when the script stops.
 - Chaos plays in every level.
-- A small or a large level isn't an effect. The level's size can't change while you play in it.
+- A small or a large level isn't an effect. The level's size can't change while you play in it. No effect locks the
+  exits.
 
 ### Hunter
 
@@ -761,7 +793,7 @@ The six packs are six difficulties:
 
 ### Horror
 
-You see the game from your glove's eyes, as in **First Person (Steady)**. Black fog hides all but what is near. The
+You see the game from your glove's eyes, as with **FIRST PERSON** on **STEADY**. Black fog hides all but what is near. The
 hunter of **Hunter 5** comes for you. Its eyes glow in the dark.
 
 - The rules are those of **Hunter**. The screen doesn't show how far the hunter is.
@@ -1119,7 +1151,7 @@ In a game, press Esc and open **Online game**:
   host has a **Remove** button beside each other player.
   It asks once more before it removes them. A removed player's program says so, and the game goes on for the rest.
   The reason shows in the removed player's picture, which stops there, and in their log. Start, or Esc, **Online
-  game**, **Leave the online game**, leaves it.
+  game**, **Leave**, leaves it.
 - **Chat** has the lines everyone wrote and a line to type in, which has the keyboard when the window opens. Press
   Enter or **Send**.
 
@@ -1531,22 +1563,25 @@ The main list holds few rows, as the game's own pause menu does. The ways out ar
 
 | Choice | What it does |
 | --- | --- |
-| Resume | Closes the menu |
+| Continue | Closes the menu |
 | Checkpoint | Opens the list of your checkpoints, headed CHECKPOINT ([below](#checkpoint)) |
 | Level select | Opens the list of levels, headed LEVEL SELECT. It starts at your level. Up and down choose, left and right go six rows at a time, A sends you to the level, and **Back** or B goes back to the menu. Gray when you may not use it |
 | Settings | Opens your settings in the pane ([below](#settings-in-the-pause-menu)) |
+| Mod options | The host's, in a game whose pack has options: the pack's options, each with its value. Left and right change it by its step, and A steps it on. The Esc menu's **Mod options** window has the same |
 | Menu | Opens the Esc menu over the pause menu, for the controller ([below](#the-esc-menu-with-a-controller)) |
 | Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123"). Gray when the room can't open: the pack holds a level of the game, or no relay is known |
-| Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave the online game**. It starts at **Back to the hub**. The level editor has no **Back to the hub**: it would leave the level you edit, and its unsaved changes |
+| Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave**. It starts at **Back to the hub**. The level editor has no **Back to the hub**: it would leave the level you edit, and its unsaved changes |
 
 | Exit's rows | What they do |
 | --- | --- |
 | Back to the hub | Takes you out of the level, the same way the hub exit does |
 | Back to the lobby | The host's. See [Back to the lobby](#back-to-the-lobby) |
-| Leave the online game | Asks "Leave?" with Yes and No, and then goes back to the start screen; the others play on. A game started from a command prompt closes the program. In the level editor and in Singleplayer's sessions it is **Leave** |
+| Leave | Asks "Leave?" with Yes and No, and then goes back to the start screen; the others play on. A game started from a command prompt closes the program |
 
-Up and down choose, A picks, and B or Start closes it. A gray choice is skipped. B in a list goes back one list. The
-choices act for you alone. The Esc menu has the same choices under **Online game** (**Game** when you play alone).
+Every list has the same keys (docs/pause-menu.md): up and down choose, past the gray rows; left and right change a
+value or go a page; A picks; B goes back one list, and closes the menu from the main list; Start closes it from any
+list. The choices act for you alone. A game mode's script may hide **Checkpoint** or **Back to the hub**
+(`game.pause_row`, docs/scripts.md). The Esc menu has the same choices under **Online game** (**Game** when you play alone).
 There, **Level select** and **Checkpoint** are lists for the mouse.
 
 Where a list has more rows than the pane shows, a yellow arrow over its rows and one under them show that more rows are there.

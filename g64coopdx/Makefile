@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build studio-sound-build studio-sound
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules custom-build custom customwindow instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -591,7 +591,7 @@ scale: scale-build
 	    > build/tests/scale-windows.out
 	cmp build/tests/scale.out build/tests/scale-windows.out
 
-# The game-mode packs Flood, Clones, First Person and First Person (Steady) (packs/) with the real game and two players
+# The game-mode packs Flood and Clones (packs/), and a script's first-person mode, with the real game and two players
 # (tests/rom/mods.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 MODS_ROM_SRC := tests/rom/mods.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c \
                 src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
@@ -609,7 +609,7 @@ mods: mods-build
 	    > build/tests/mods-windows.out
 	cmp build/tests/mods.out build/tests/mods-windows.out
 
-# The extra game-mode packs Tethered, Hot Potato, Garib Race, One Hit and Ball Only (packs-extra/) with the real game
+# The extra game-mode packs Tethered, Hot Potato and Garib Race (packs-extra/) with the real game
 # and two or three players (tests/rom/rules.c), on Linux and under Wine; the outputs must be equal (needs the ROM in
 # GLOVER_ROM).
 RULES_ROM_SRC := tests/rom/rules.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
@@ -627,6 +627,25 @@ rules: rules-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/rules.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/rules-windows.out
 	cmp build/tests/rules.out build/tests/rules-windows.out
+
+# The custom options with the real game, two players and a late joiner (tests/rom/custom.c), on Linux and under Wine;
+# the outputs must be equal (needs the ROM in GLOVER_ROM).
+CUSTOM_ROM_SRC := tests/rom/custom.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+                  src/client/podpick.c src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c \
+                  weemitt/src/port/statehash.c
+custom-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/custom $(CUSTOM_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/custom.exe $(CUSTOM_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+custom: custom-build
+	build/tests/custom "$$GLOVER_ROM" > build/tests/custom.out || { cat build/tests/custom.out; exit 1; }
+	tail -1 build/tests/custom.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/custom.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/custom-windows.out
+	cmp build/tests/custom.out build/tests/custom-windows.out
 # The extra game-mode packs Hide and Seek, Prop Hunt and Tag (packs-extra/) with the real game, three players and a late
 # joiner (tests/rom/hide.c). On Linux; under Wine its output must be the same (needs the ROM in GLOVER_ROM).
 HIDE_ROM_SRC := tests/rom/hide.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c \
@@ -952,6 +971,12 @@ forgewindow: client server
 cheatswindow: client server
 	python3 tests/rom/cheats_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
+# The CUSTOM page in the window (tests/rom/custom_window.py): SINGLEPLAYER's and HOST GAME's, the keys and the mouse,
+# custom.txt, a level played alone with the options, a host and a joiner with the same options, and NON-STOP; Linux,
+# under Xvfb (needs the ROM and xdotool).
+customwindow: client server
+	python3 tests/rom/custom_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
 # Back to the lobby in the window (tests/rom/lobby_window.py): the host's pause menu takes a host and a joiner back to
 # their waiting pages, and the host starts a new game in another level; Linux, under Xvfb (needs the ROM and xdotool).
 lobbywindow: client server
@@ -1038,6 +1063,15 @@ build/tests/freecam_test: tests/net/freecam_test.c src/client/freecam.c src/clie
 build/tests/freecam_test.exe: tests/net/freecam_test.c src/client/freecam.c src/client/freecam.h
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/freecam_test.c src/client/freecam.c -lm
+
+# The pause menu's table and the keys of its lists, without the game (tests/net/pausemenu_test.c).
+build/tests/pausemenu_test: tests/net/pausemenu_test.c src/client/pausemenu.c src/client/pausemenu.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/pausemenu_test.c src/client/pausemenu.c
+
+build/tests/pausemenu_test.exe: tests/net/pausemenu_test.c src/client/pausemenu.c src/client/pausemenu.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/pausemenu_test.c src/client/pausemenu.c
 
 # The on-screen keyboard, without the game (tests/net/osk_test.c).
 build/tests/osk_test: tests/net/osk_test.c src/client/osk.c src/client/osk.h
@@ -1157,6 +1191,22 @@ build/tests/practicefile_test.exe: tests/net/practicefile_test.c src/client/prac
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/practicefile_test.c src/client/practicefile.c -lm
 
+# The practice menu (src/client/prmenu.c, prbind.c, prmenus.c) without the game, and its settings file's fuzz target.
+PRMENU_SRC := src/client/prmenu.c src/client/prbind.c src/client/prmenus.c src/client/prmemview.c
+PRMENU_H := src/client/prmenu.h src/client/prbind.h src/client/prtools.h
+build/tests/prmenu_test: tests/net/prmenu_test.c $(PRMENU_SRC) $(PRMENU_H)
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/prmenu_test.c $(PRMENU_SRC)
+
+build/tests/prmenu_test.exe: tests/net/prmenu_test.c $(PRMENU_SRC) $(PRMENU_H)
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/prmenu_test.c $(PRMENU_SRC)
+
+build/tests/prsettings_fuzz: tests/fuzz/prsettings_fuzz.c src/client/prbind.c src/client/prmenu.c $(PRMENU_H)
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/prsettings_fuzz.c \
+	    src/client/prbind.c src/client/prmenu.c
+
 build/tests/practicefile_fuzz: tests/fuzz/practicefile_fuzz.c src/client/practicefile.c src/client/practicefile.h
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/practicefile_fuzz.c \
@@ -1213,6 +1263,8 @@ NET_SRC := src/net/udp.c
 # The session, its sealed messages, and the cryptography library they use (third_party/monocypher).
 SEAL_SRC := src/session/seal.c third_party/monocypher/monocypher.c
 SESSION_SRC := src/session/session.c $(SEAL_SRC)
+# The session sizes the custom options by their table.
+SESSION_HDRS := src/session/session.h weemitt/src/game/g64customdef.h
 SEAL_DEPS := src/session/seal.h third_party/monocypher/monocypher.h
 build/tests/seal_test: tests/net/seal_test.c $(SEAL_SRC) $(SEAL_DEPS)
 	@mkdir -p build/tests
@@ -1240,7 +1292,7 @@ build/tests/pack_test.exe: tests/net/pack_test.c $(PACK_SRC) $(PACK_DEPS)
 # A pack with models from a host to a joiner through the session (tests/net/packsend_test.c). The pack reader's
 # list holds monocypher already, so the session's part is listed without it.
 PACKSEND_SRC := tests/net/packsend_test.c $(PACK_SRC) src/session/session.c src/session/seal.c $(NET_SRC)
-PACKSEND_DEPS := $(PACK_DEPS) src/session/session.h $(SEAL_DEPS) src/net/udp.h tests/net/bankbuild.h
+PACKSEND_DEPS := $(PACK_DEPS) $(SESSION_HDRS) $(SEAL_DEPS) src/net/udp.h tests/net/bankbuild.h
 build/tests/packsend_test: $(PACKSEND_SRC) $(PACKSEND_DEPS)
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -std=gnu99 $(SANITIZE) -o $@ $(PACKSEND_SRC) -lm
@@ -1328,16 +1380,16 @@ build/tests/lua_fuzz: tests/fuzz/lua_fuzz.c $(LUA_TEST_SRC) $(LUA_TEST_DEPS)
 	@mkdir -p build/tests
 	clang $(LUA_TEST_FLAGS) -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/lua_fuzz.c $(LUA_TEST_SRC)
 
-build/tests/session_test: tests/net/session_test.c $(SESSION_SRC) src/session/session.h $(SEAL_DEPS) $(NET_SRC) $(ROLLBACK_DEPS)
+build/tests/session_test: tests/net/session_test.c $(SESSION_SRC) $(SESSION_HDRS) $(SEAL_DEPS) $(NET_SRC) $(ROLLBACK_DEPS)
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -std=gnu99 $(SANITIZE) -o $@ tests/net/session_test.c $(SESSION_SRC) $(NET_SRC) $(ROLLBACK_SRC)
 
-build/tests/session_test.exe: tests/net/session_test.c $(SESSION_SRC) src/session/session.h $(SEAL_DEPS) $(NET_SRC) $(ROLLBACK_DEPS)
+build/tests/session_test.exe: tests/net/session_test.c $(SESSION_SRC) $(SESSION_HDRS) $(SEAL_DEPS) $(NET_SRC) $(ROLLBACK_DEPS)
 	@mkdir -p build/tests
 	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -o $@ tests/net/session_test.c $(SESSION_SRC) $(NET_SRC) \
 	    $(ROLLBACK_SRC) -lws2_32 -lbcrypt
 
-build/tests/relay_test: tests/net/relay_test.c $(SESSION_SRC) src/session/session.h $(SEAL_DEPS) $(NET_SRC) src/net/udp.h $(ROLLBACK_DEPS)
+build/tests/relay_test: tests/net/relay_test.c $(SESSION_SRC) $(SESSION_HDRS) $(SEAL_DEPS) $(NET_SRC) src/net/udp.h $(ROLLBACK_DEPS)
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -std=gnu99 $(SANITIZE) -o $@ tests/net/relay_test.c $(SESSION_SRC) $(NET_SRC) $(ROLLBACK_SRC)
 
@@ -1356,7 +1408,7 @@ test-relay: server build/tests/relay_test
 	    build/tests/relay_test 127.0.0.1:27165 > build/tests/relay_test.out; status=$$?; kill $$pid; \
 	    cat build/tests/relay_test.out | tail -1; exit $$status
 
-build/tests/session_fuzz: tests/fuzz/session_fuzz.c $(SESSION_SRC) src/session/session.h $(SEAL_DEPS) $(NET_SRC)
+build/tests/session_fuzz: tests/fuzz/session_fuzz.c $(SESSION_SRC) $(SESSION_HDRS) $(SEAL_DEPS) $(NET_SRC)
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/session_fuzz.c $(SESSION_SRC) $(NET_SRC)
 
@@ -1382,9 +1434,9 @@ build/tests/rollback_fuzz: tests/fuzz/rollback_fuzz.c $(ROLLBACK_DEPS)
 test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build/tests/sound_test build/tests/seal_test \
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
         build/tests/packsend_test build/tests/mouselook_test build/tests/stickgate_test build/tests/framepace_test build/tests/freecam_test \
-        build/tests/forge_test build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/practicefile_test build/tests/packdir_test \
+        build/tests/forge_test build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/practicefile_test build/tests/prmenu_test build/tests/packdir_test \
         build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test \
-        build/tests/interp_test build/tests/osk_test build/tests/podsound_test \
+        build/tests/interp_test build/tests/osk_test build/tests/pausemenu_test build/tests/podsound_test \
         build/tests/podwatch_test
 	@mkdir -p build/tests/pack-linux
 	build/tests/packopts_test packs/*/script.lua packs-extra/*/script.lua > build/tests/packopts_test.out \
@@ -1410,6 +1462,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/soloslots_test.out
 	build/tests/practicefile_test > build/tests/practicefile_test.out || { cat build/tests/practicefile_test.out; exit 1; }
 	tail -1 build/tests/practicefile_test.out
+	build/tests/prmenu_test > build/tests/prmenu_test.out || { cat build/tests/prmenu_test.out; exit 1; }
+	tail -1 build/tests/prmenu_test.out
 	rm -rf build/tests/packdir-linux
 	build/tests/packdir_test build/tests/packdir-linux > build/tests/packdir_test.out || { cat build/tests/packdir_test.out; exit 1; }
 	tail -1 build/tests/packdir_test.out
@@ -1432,6 +1486,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/freecam_test.out
 	build/tests/osk_test > build/tests/osk_test.out || { cat build/tests/osk_test.out; exit 1; }
 	tail -1 build/tests/osk_test.out
+	build/tests/pausemenu_test > build/tests/pausemenu_test.out || { cat build/tests/pausemenu_test.out; exit 1; }
+	tail -1 build/tests/pausemenu_test.out
 	build/tests/crowdsound_test > build/tests/crowdsound_test.out || { cat build/tests/crowdsound_test.out; exit 1; }
 	tail -1 build/tests/crowdsound_test.out
 	build/tests/podsound_test > build/tests/podsound_test.out || { cat build/tests/podsound_test.out; exit 1; }
@@ -1458,9 +1514,9 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/levcheck_test.exe build/tests/bankcheck_test.exe build/tests/packsend_test.exe \
               build/tests/mouselook_test.exe build/tests/stickgate_test.exe build/tests/freecam_test.exe \
               build/tests/forge_test.exe \
-              build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/practicefile_test.exe build/tests/packdir_test.exe \
+              build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/practicefile_test.exe build/tests/prmenu_test.exe build/tests/packdir_test.exe \
               build/tests/firstperson_test.exe build/tests/vrview_test.exe build/tests/packopts_test.exe \
-              build/tests/interp_test.exe build/tests/osk_test.exe \
+              build/tests/interp_test.exe build/tests/osk_test.exe build/tests/pausemenu_test.exe \
               build/tests/crowdsound_test.exe build/tests/podsound_test.exe test-c
 	@mkdir -p build/tests/pack-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mouselook_test.exe | tr -d '\r' \
@@ -1479,6 +1535,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/osk_test-windows.out
 	tail -1 build/tests/osk_test-windows.out
 	cmp build/tests/osk_test.out build/tests/osk_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/pausemenu_test.exe | tr -d '\r' \
+	    > build/tests/pausemenu_test-windows.out
+	tail -1 build/tests/pausemenu_test-windows.out
+	cmp build/tests/pausemenu_test.out build/tests/pausemenu_test-windows.out
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/crowdsound_test.exe | tr -d '\r' \
 	    > build/tests/crowdsound_test-windows.out
 	tail -1 build/tests/crowdsound_test-windows.out
@@ -1515,6 +1575,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/practicefile_test-windows.out
 	tail -1 build/tests/practicefile_test-windows.out
 	cmp build/tests/practicefile_test.out build/tests/practicefile_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/prmenu_test.exe | tr -d '\r' \
+	    > build/tests/prmenu_test-windows.out
+	tail -1 build/tests/prmenu_test-windows.out
+	cmp build/tests/prmenu_test.out build/tests/prmenu_test-windows.out
 	rm -rf build/tests/packdir-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/packdir_test.exe build/tests/packdir-windows | tr -d '\r' \
 	    > build/tests/packdir_test-windows.out
@@ -1569,7 +1633,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
-    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-podsave fuzz-podghost \
+    fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-prsettings fuzz-podsave fuzz-podghost \
     fuzz-podpick
 fuzz: $(FUZZ_TARGETS)
 
@@ -1644,6 +1708,9 @@ fuzz-podghost: build/tests/podghost_fuzz
 fuzz-podpick: build/tests/podpick_fuzz
 	@mkdir -p build/fuzz-corpus-podpick
 	build/tests/podpick_fuzz -max_total_time=$(FUZZ_TIME) -max_len=64 build/fuzz-corpus-podpick
+fuzz-prsettings: build/tests/prsettings_fuzz
+	@mkdir -p build/fuzz-corpus-prsettings
+	build/tests/prsettings_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-prsettings
 fuzz-practicefile: build/tests/practicefile_fuzz
 	@mkdir -p build/fuzz-corpus-practicefile
 	build/tests/practicefile_fuzz -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-practicefile

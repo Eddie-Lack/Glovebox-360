@@ -18,6 +18,7 @@ PORT_C_BEGIN
 #include "hand.h"
 #include "save.h"
 #include "spacedemo.h"
+#include "g64chaos.h"
 
 extern s16 currentSaveSlot;
 
@@ -178,6 +179,125 @@ void G64MenuBackdropView(void) {
     hand.prevPos.x += 1000000.0f;
     ball.pos.x += 1000000.0f;
     ball.prevPos.x += 1000000.0f;
+}
+
+extern s32 frameCount;
+void SetFadeColour(u8 r, u8 g, u8 b);
+
+/* The view's camera up direction rolled by deg degrees about the line of sight. SetupViewing turns cameraUpVect by
+   camera.rot.y (main.c), as the game's camera-turn cheats use it (cheat.c). */
+static void view_roll(f32 deg) {
+    f32 a = deg * 3.14159265f / 180.0f;
+    cameraUpVect.x = sinf(a);
+    cameraUpVect.y = cosf(a);
+    cameraUpVect.z = 0.0f;
+}
+
+/* The fade's overlay over the view in a color, alpha 0 to 255. A fade that the game shows already stays if darker. */
+static void view_cover(u32 rgb, s32 alpha) {
+    if (alpha <= 0 || fadeOverlay.inst == NULL || fadeOverlay.inst->obj == NULL)
+        return;
+    if (fadeOverlay.alpha >= alpha)
+        return;
+    SetFadeColour((u8)(rgb >> 16), (u8)(rgb >> 8), (u8)rgb);
+    fadeOverlay.alpha = (s16)alpha;
+}
+
+/* A number from -1 to 1 for frame t and a salt, the same on every machine (the view isn't game state anyway). */
+static f32 view_noise(s32 t, u32 salt) {
+    u32 h = (u32)t * 0x9E3779B1u ^ salt * 0x85EBCA77u;
+    h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+    h ^= h >> 12;
+    return (f32)(h % 2001u) / 1000.0f - 1.0f;
+}
+
+/* An extra game mode's view effect (g64chaos.h), on the view's copy of the state, which the client loads again after
+   the draw. The camera's place changes only where a free camera may stand in for the game's (G64ViewCamera). */
+void G64ChaosView(void) {
+    s32 kind = G64ChaosViewKind(), allowed, t = frameCount, i, p;
+    f32 game[3], target[3], d[3], c, sn, k;
+    if (kind == G64_CHAOS_VIEW_NONE || kind >= G64_CHAOS_VIEW_DRAWN)
+        return;
+    allowed = G64ViewCamera(game, target);
+    for (i = 0; i < 3; i++)
+        d[i] = game[i] - target[i];
+    switch (kind) {
+        case G64_CHAOS_VIEW_UPSIDE_DOWN:
+            view_roll(180.0f);
+            break;
+        case G64_CHAOS_VIEW_ROLL:
+            view_roll((f32)((t * 6) % 360));
+            break;
+        case G64_CHAOS_VIEW_TILT:
+            view_roll(30.0f);
+            break;
+        case G64_CHAOS_VIEW_SWAY:
+            view_roll(14.0f * sinf((f32)t * 0.12f));
+            break;
+        case G64_CHAOS_VIEW_ZOOM:
+            G64SetVRView(18);
+            break;
+        case G64_CHAOS_VIEW_FAR:
+        case G64_CHAOS_VIEW_CLOSE:
+            if (allowed) {
+                k = kind == G64_CHAOS_VIEW_FAR ? 2.2f : 0.45f;
+                for (i = 0; i < 3; i++)
+                    game[i] = target[i] + d[i] * k;
+                G64SetViewCamera(game);
+            }
+            break;
+        case G64_CHAOS_VIEW_BIRD:
+            if (allowed) {
+                game[0] = target[0] + d[0] * 0.1f;
+                game[1] = target[1] + 320.0f;
+                game[2] = target[2] + d[2] * 0.1f;
+                G64SetViewCamera(game);
+            }
+            break;
+        case G64_CHAOS_VIEW_WORM:
+            if (allowed) {
+                game[1] = target[1] - 12.0f;
+                G64SetViewCamera(game);
+            }
+            break;
+        case G64_CHAOS_VIEW_SPIN:
+            if (allowed) {
+                k = (f32)t * 0.05f;
+                c = cosf(k);
+                sn = sinf(k);
+                game[0] = target[0] + d[0] * c - d[2] * sn;
+                game[2] = target[2] + d[0] * sn + d[2] * c;
+                G64SetViewCamera(game);
+            }
+            break;
+        case G64_CHAOS_VIEW_SHAKE:
+            if (allowed) {
+                for (i = 0; i < 3; i++)
+                    game[i] += 7.0f * view_noise(t, (u32)i + 1);
+                G64SetViewCamera(game);
+            }
+            view_roll(4.0f * view_noise(t, 9));
+            break;
+        case G64_CHAOS_VIEW_TINT:
+            view_cover(G64ChaosViewColor(), 90);
+            break;
+        case G64_CHAOS_VIEW_NO_HUD:
+            forgeViewNoHud = 1;
+            for (i = 0; i < MAX_STATS; i++)
+                if (stats[i].text)
+                    stats[i].text->a = 0;
+            break;
+        case G64_CHAOS_VIEW_SLEEPY:
+            /* Eyes that close slowly every 6 seconds: 30 frames down, 10 shut, 20 up. */
+            p = t % 120;
+            view_cover(0x000000, p < 60 ? 0 : p < 90 ? (p - 60) * 8 : p < 100 ? 240 : (120 - p) * 12);
+            break;
+        case G64_CHAOS_VIEW_LIGHTS_OUT:
+            /* The lights go out for one second in every three, with a short fade each way. */
+            p = t % 60;
+            view_cover(0x000000, p < 40 ? 0 : p < 44 ? (p - 39) * 60 : p < 56 ? 250 : (60 - p) * 60);
+            break;
+    }
 }
 
 /* 1 in the Forge's edit view: the game's own counts (health, lives, garibs) aren't drawn (overlay.c). */

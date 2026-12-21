@@ -20,7 +20,9 @@
  *            player who was in at the start), seed (u32: the host's random number for the game; the canvas's
  *            song comes from it), game (u8: the game's number, see lobby), and for each place: glove color (u32), ball color (u32), name (16
  *            bytes, padded with zeros), level (u8: the level the player is in, 0 to 47, or 255 when unknown; it's for
- *            the list of players only, and never enters a game). After the start the host sends it again every second as the list of
+ *            the list of players only, and never enters a game), then the custom options
+ *            (G64_SESSION_CUSTOM values, s16 each: weemitt's g64customdef.h; a joiner clamps each to its range, and
+ *            the slots after the last option are 0). After the start the host sends it again every second as the list of
  *            players: a player may join a game that has started, and takes a free place or the place of a player
  *            who is gone.
  * A color is G64_COLOR_SET plus 0xRRGGBB when the player chose it, or 0 for the color of their player number.
@@ -76,13 +78,18 @@
 
 #include "../net/udp.h"
 
-/* 27: practice's random number rule in the move, and cheat op 11 (src/client/imsg.h, cheats.h). 26 added the room
+/* 30: practice's tools of milestone 12 (moon jump, noclip, the camera's speed, chaos, set action) as practice values,
+   and the poke: cheat op 15, a longer request and event with an address and a value (src/client/cheats.h). 29: the
+   host's custom options at the end of the start. 28: practice's cheat ops 12 to 14 and its eleven slots
+   (src/client/cheats.h). 27 added practice's random number rule in the move, and cheat op 11. 26 added the room
    message and the cheat notices of the online game. */
-#define G64_PROTOCOL 27
+#define G64_PROTOCOL 30
 /* The game's levels (0 to 47), for the list of players. */
 #define G64_SESSION_LEVELS 48
 #define G64_DEFAULT_PORT 27064
 #define G64_SESSION_MAX_PLAYERS 16
+/* The custom options' slots in the start: more than weemitt's G64C_COUNT, for options to come. */
+#define G64_SESSION_CUSTOM 32
 /* The host's options, which every machine must share (they change the game's logic). */
 #define G64_FLAG_NORMAL_BALL 0x01 /* the game's normal ball controls; without it, the easy ball controls */
 #define G64_FLAG_ANY_BALL 0x02    /* a glove may take any free ball; without it, only its own */
@@ -198,6 +205,10 @@ void g64_session_set_flags(g64_session *g, int flags);
 /* The host's random number for the game: the host sets it before the start; a joiner gets it with the start. */
 uint32_t g64_session_seed(const g64_session *g);
 void g64_session_set_seed(g64_session *g, uint32_t seed);
+/* The host's custom options (G64_SESSION_CUSTOM values; weemitt's g64customdef.h names the first G64C_COUNT): the host
+ * sets them before the start, each clamped, or the defaults with NULL; a joiner gets them with the start, clamped. */
+const short *g64_session_custom(const g64_session *g);
+void g64_session_set_custom(g64_session *g, const short *values);
 /* On the host: the socket that the session sends on and reads from from now on. A session made with no socket
  * (NULL) plays alone, with no network port; this call opens it to joiners later (the level editor's invite). */
 void g64_session_set_socket(g64_session *g, net_socket *s);

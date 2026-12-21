@@ -10,6 +10,7 @@ PORT_C_BEGIN
 #include "game.h"
 #include "maths.h"
 #include "jalloc.h"
+#include "save.h"
 #include "libc.h"
 #include "g64players.h"
 #include "g64practice.h"
@@ -22,6 +23,8 @@ s32 GameBeingPlayed(void);
 extern u32 g64RandomCalls;
 s32 G64FramesRun(void);
 
+extern s32 easyBallControls;
+static s32 ballSet; /* 1 once practice has set the ball controls in this game */
 static s32 rngMode;
 static u32 rngSeed;
 static u32 rngChanges;
@@ -74,6 +77,7 @@ void G64PracticeFrame(void) {
     if (rngMode == G64_RNG_LOCK) {
         rseed = rngSeed;
     }
+    G64PracticeToolsFrame();
 }
 
 void G64PracticeSeed(void) {
@@ -87,11 +91,21 @@ void G64PracticeRng(unsigned *seed, unsigned *calls) {
     *calls = g64RandomCalls;
 }
 
+void G64PracticeBall(int normal) {
+    easyBallControls = !normal;
+    ballSet = 1;
+}
+
 unsigned G64PracticeHash(void) {
-    if (rngMode == G64_RNG_NORMAL) {
-        return 0;
+    u32 h = 0;
+    if (rngMode != G64_RNG_NORMAL) {
+        h = ((u32)rngMode * 0x9E3779B1u) ^ rngSeed;
     }
-    return ((u32)rngMode * 0x9E3779B1u) ^ rngSeed;
+    if (ballSet) {
+        h ^= 0x85EBCA6Bu + (u32)(easyBallControls != 0);
+    }
+    h ^= G64PracticeToolsHash() * 0xC2B2AE35u;
+    return h;
 }
 
 int G64PracticeLevelTime(void) {
@@ -295,3 +309,10 @@ void G64PracticeTrainers(G64TrainerView *out) {
 }
 
 PORT_C_END
+
+extern s16 currentSaveSlot;
+
+/* The crystals that the save in play has: the full-game timer's splits by crystal (src/client/netplay.c). */
+int G64PracticeCrystals(void) {
+    return saveSlot[currentSaveSlot].hubLevel;
+}

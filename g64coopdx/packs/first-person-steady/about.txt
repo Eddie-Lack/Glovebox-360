@@ -1,4 +1,0 @@
-group=FIRST PERSON
-pick=CAMERA
-variant=STEADY
-All the immersion, none of the nausea.
