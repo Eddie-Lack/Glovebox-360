@@ -48,7 +48,7 @@ Ranked by how much each one hurts players. "Fixed" means the framework below fix
 | 5 | all | Start closed the menu from every list but the question before Leave, where it went back to Exit's list | Fixed: Start closes the menu from every list. B goes one list back |
 | 6 | all, J | The words differ from the game's own menu: **Resume** against CONTINUE. **Leave the online game** in a game alone, a SOLO pack or MODS's PLAY, where nothing is online; **Leave** in the level editor and Singleplayer | Fixed: **Continue**, and **Leave** everywhere |
 | 7 | Esc menu | The Esc menu's copy of the rows found Resume, Leave and Back to the lobby by their places ("item 0", "the last item"). A new row in the wrong place would have broken it | Fixed: it asks each row what it is |
-| 8 | all | Each of the seven lists (main, Exit, Checkpoint, Level select, Settings, Deluxe, the question) had its own copy of the keys, with small differences | Fixed: one set of rules for every list (below). Practice's list keeps its own copy for now |
+| 8 | all | Each of the seven lists (main, Exit, Checkpoint, Level select, Settings, Deluxe, the question) had its own copy of the keys, with small differences | Fixed: one set of rules for every list (below). Practice's own list is gone: the row opens the practice menu |
 | 9 | D | With seven rows, the PAUSE title sits on the level's HUD at the top | Not changed. Eight rows scroll |
 | 10 | A | A joiner always sees **Level select**, gray. It can't be picked | Not changed: the rows keep their places, and the gray row says the host can allow it |
 | 11 | C, G | A game alone doesn't stop while the menu is open; Singleplayer's sessions do. Both are one player | Not changed: a game alone has a socket, and others may join |
@@ -112,10 +112,8 @@ comes from the game.
 
 ### Practice
 
-**Practice** is a row of the table, shown in Singleplayer's sessions with practice. Its list is
-`practice_menu` in netplay.c, which keeps its own keys. Practice's tools may move to the practice ROM's own menu (all
-four C buttons). The row then goes: remove `G64_PAUSE_ROW_PRACTICE` from the enum and the table, and its case in
-netplay.c. Nothing else depends on its place.
+**Practice** is a row of the table, shown in Singleplayer's sessions with practice. It closes the pause menu and
+opens the practice menu (the four C buttons' menu, `practice_open` in netplay.c). It has no list of its own.
 
 ## Decisions the owner may want to change
 

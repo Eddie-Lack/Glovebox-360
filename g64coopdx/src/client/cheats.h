@@ -111,6 +111,8 @@ enum { G64_PRACTICE_LIVES, G64_PRACTICE_HEALTH, G64_PRACTICE_GARIBS, G64_PRACTIC
        G64_PRACTICE_CHAOS,      /* chaos inputs: 0 off, 1 rare, 2 sometimes, 3 often */
        G64_PRACTICE_ACTION,     /* set the glove's action: an index in the list (G64_PRACTICE_ACTIONS) */
        G64_PRACTICE_BALL_STATE, /* set the ball's state: 0 burst, 1 release, 2 normal */
+       G64_PRACTICE_DIFFICULTY, /* the file's difficulty: 0 easy, 1 medium, 2 hard (milestone 13) */
+       G64_PRACTICE_SPAWN,      /* Spawn actor: a garib, a pick-up or an enemy (G64_SPAWN_ in g64practice.h, 0 to 77) */
        G64_PRACTICE_WHATS };
 /* The glove actions that Set action offers, and the noclip speeds. */
 #define G64_PRACTICE_ACTIONS 41

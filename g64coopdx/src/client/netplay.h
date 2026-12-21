@@ -458,6 +458,9 @@ struct G64Inspect;
 /* Practice's trainers (weemitt/src/game/g64practice.h): on or off for this machine, and what the view's game has.
    netplay_practice_trainers returns 0 while they are off. */
 int netplay_practice_trainer_rows(void);
+/* The trainers' log's newest lines (milestone 13), as many as practice's Trainer log setting shows, oldest first.
+   Returns the count; 0 while the trainers are off. */
+int netplay_practice_trainer_log(const char **lines, int max);
 int netplay_practice_trainers_on(void);
 void netplay_practice_set_trainers(int on);
 struct G64TrainerView;
@@ -470,8 +473,14 @@ int netplay_pause_practice_item(void);
  * over the game's picture once a window frame, in pixels of a 320 by 240 screen. netplay_practice_pad2 gives the
  * buttons of controller 2 for the bindings. netplay_practice_take_save_file is 1 once after Settings' Save file. */
 int netplay_practice_draw(pr_draw *d);
+/* Practice's collision view: hands the renderer its faces, and copies its lines (weemitt's PortDebugLine) to lines,
+   at most max. Returns the count of lines; depth is set to 1 when they are drawn on surfaces. */
+int netplay_practice_overlay(void *lines, int max, int *depth);
 int netplay_practice_menu_open(void);
 void netplay_practice_pad2(unsigned short buttons);
+/* The window's taps of this frame that a console would miss: buttons pressed and let go since the last frame. Show
+   missed taps counts them (milestone 13). */
+void netplay_practice_taps(unsigned short missed);
 /* Controller 2's stick, in the N64's range: practice's free camera (milestone 12). */
 void netplay_practice_pad2_stick(int x, int y);
 int netplay_practice_take_save_file(void);

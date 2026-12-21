@@ -27,6 +27,7 @@
 #include "../../src/client/cheats.h"
 #include "../../src/client/instances.h"
 #include "../../src/client/practice.h"
+#include "../../src/client/practicefile.h"
 #include "../../weemitt/src/game/g64practice.h"
 
 int G64Level(void);
@@ -186,70 +187,6 @@ static void clean(const char *what) {
           text);
 }
 
-static void quick_actions(void) {
-    static const struct {
-        int8_t x, y;
-        uint16_t dpad;
-        int action;
-    } cases[] = {
-        {0, 80, 0x0800, G64_QUICK_RESET},      {0, 80, 0x0100, G64_QUICK_CHECKPOINT},
-        {0, 80, 0x0400, G64_QUICK_WARP},       {0, 80, 0x0200, G64_QUICK_HUD},
-        {0, -80, 0x0800, G64_QUICK_ADVANCE},   {0, -80, 0x0100, G64_QUICK_STEP},
-        {0, -80, 0x0200, G64_QUICK_SLOW},      {0, -80, 0x0400, G64_QUICK_NONE},
-        {-80, 0, 0x0800, G64_QUICK_SAVE},      {-80, 0, 0x0400, G64_QUICK_LOAD},
-        {-80, 0, 0x0100, G64_QUICK_NEXT_SLOT}, {-80, 0, 0x0200, G64_QUICK_PREV_SLOT},
-        {80, 0, 0x0800, G64_QUICK_NONE},       {60, 60, 0x0800, G64_QUICK_NONE},
-        {0, 40, 0x0800, G64_QUICK_NONE},
-    };
-    unsigned i;
-    int ok = 1, hidden = 1;
-    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-        g64_practice_quick q;
-        uint16_t b = 0x2000;
-        int8_t x = cases[i].x, y = cases[i].y;
-        int a;
-        memset(&q, 0, sizeof q);
-        /* The stick first, then the press. */
-        g64_practice_quick_input(&q, &b, &x, &y);
-        b = (uint16_t)(0x2000 | cases[i].dpad);
-        x = cases[i].x;
-        y = cases[i].y;
-        a = g64_practice_quick_input(&q, &b, &x, &y);
-        ok &= a == cases[i].action;
-        if (a != G64_QUICK_NONE) {
-            /* Z still reaches the game; the D-pad and the stick don't, until let go. */
-            hidden &= b == 0x2000 && x == 0 && y == 0;
-            b = (uint16_t)(0x2000 | cases[i].dpad);
-            x = cases[i].x;
-            y = cases[i].y;
-            hidden &= g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && b == 0x2000 && x == 0 && y == 0;
-            b = 0;
-            x = y = 0;
-            g64_practice_quick_input(&q, &b, &x, &y);
-            b = 0x0800;
-            x = 30;
-            hidden &= g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && b == 0x0800 && x == 30;
-        } else {
-            /* Nothing made: the game gets everything. */
-            hidden &= b == (uint16_t)(0x2000 | cases[i].dpad) && x == cases[i].x && y == cases[i].y;
-        }
-    }
-    check(ok, "the stick held straight and a D-pad press make each quick action; others make none");
-    check(hidden, "the game sees neither the press nor the stick of a quick action, until they are let go");
-    {
-        /* A D-pad press with the stick at rest, and a stick alone, are play. */
-        g64_practice_quick q;
-        uint16_t b = 0x0800;
-        int8_t x = 0, y = 0;
-        memset(&q, 0, sizeof q);
-        ok = g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && b == 0x0800;
-        b = 0;
-        y = 80;
-        ok &= g64_practice_quick_input(&q, &b, &x, &y) == G64_QUICK_NONE && y == 80;
-        check(ok, "the D-pad alone and the stick alone reach the game");
-    }
-}
-
 /* The game's player in the globals (weemitt's hand.h): lives is its s32 at 0x10. Its offset in RDRAM, and its value. */
 /* player.lives (Player in hand.h) at N64 0x80290190: its offset in port_ram, which a poke names. */
 #define LIVES_ADDRESS 0x290190u
@@ -291,7 +228,8 @@ static void refused(Engine *e, const void *boot) {
         uint32_t lives = lives_address();
         int k;
         for (k = G64_PRACTICE_MOON; k < G64_PRACTICE_WHATS; k++)
-            g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, k, k == G64_PRACTICE_ACTION ? 2 : 1);
+            g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, k,
+                              k == G64_PRACTICE_ACTION || k == G64_PRACTICE_DIFFICULTY ? 2 : 1);
         settle();
         g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 4), 0, lives, 8);
         g64_iclient_poke(player, 0, G64_POKE_A(1, G64_POKE_FREEZE, 4), 0, lives, 8);
@@ -299,8 +237,10 @@ static void refused(Engine *e, const void *boot) {
         rb_engine_game_enter(g64_iclient_game(player));
         G64PracticeTools(&t);
         check(G64PracticeHash() == 0 && t.moon == 0 && t.noclip == 0 && t.camera == 0 && t.chaos == 0 &&
-                  t.setCount == 0 && t.pokeWrites == 0 && t.pokesRunning == 0 && game_lives() != 8,
-              "a host without practice refuses moon jump, noclip, the camera, chaos, set action and pokes");
+                  t.setCount == 0 && t.pokeWrites == 0 && t.pokesRunning == 0 && game_lives() != 8 &&
+                  t.difficulty != 2 && t.spawned == 0,
+              "a host without practice refuses moon jump, noclip, the camera, chaos, set action, difficulty, spawn "
+              "actor and pokes");
     }
     stop();
     /* The same with a host that takes cheats: the practice ops still need practice. */
@@ -369,6 +309,41 @@ static void save_load(Engine *e, const void *boot) {
     check(ok && same, text);
     check(ok && s - saveAt == loadFrame - loadAt, "the save and the load each act the same number of frames after the request");
     clean("save and load");
+    {
+        /* Milestone 13: slot 1 through a savestate file into slot 5, then a load of slot 5. The put makes the
+           pieces' versions new, as a state from another run has them: the load copies all of it. */
+        size_t n = 0, size;
+        const uint8_t *bytes = rb_engine_slot_bytes(1, &n);
+        uint8_t *file;
+        g64_statefile f;
+        int put = -1;
+        size = g64_statefile_size(n, 0);
+        file = bytes && size ? malloc(size) : NULL;
+        if (file && g64_statefile_write(G64_STATEFILE_STATE, ATLANTIS1, g64_practice_pack_hash(""), bytes, n, NULL, 0,
+                                        file, size) == size &&
+            g64_statefile_parse(file, size, &f) == 0)
+            put = rb_engine_slot_put(5, f.level, file + f.stateOffset, f.stateSize);
+        check(put == 0 && rb_engine_slot_level(5) == ATLANTIS1 && rb_engine_slot_put(6, 10, file, size) == -1,
+              "a savestate file fills a slot; bytes that aren't a state don't");
+        free(file);
+        run(150);
+        loads = rb_engine_slot_loads();
+        loadAt = (int)g64_iclient_frame(player);
+        g64_iclient_cheat(player, G64_CHEAT_LOAD_STATE, 0, 5, 0);
+        settle();
+        run(100);
+        s = -1;
+        for (k = loadAt; k < loadAt + 60 && s < 0; k++) {
+            s = find_hash(hashes[k], saveAt, saveAt + 60);
+            loadFrame = k;
+        }
+        ok = s >= 0 && rb_engine_slot_loads() == loads + 1;
+        same = 1;
+        for (k = 0; ok && k < 80; k++)
+            same &= hashes[loadFrame + k] == hashes[s + k] && hashes[s + k] != 0;
+        check(ok && same, "the slot from the file loads, and the game runs the frames after the save again");
+        clean("a savestate file");
+    }
     /* The warp, then a load in another level. */
     g64_iclient_cheat(player, G64_CHEAT_SEND, 0, PIRATES1, 0);
     settle();
@@ -703,6 +678,27 @@ static void trainers(Engine *e, const void *boot) {
           "MBZ-L: each attempt is seen once, with its aim, its Z and L against its target");
     check(t[1].peak > t[1].before + 3.0f && t[1].peak > t[2].peak && t[1].peak > t[3].peak,
           "MBZ-L: L on time gives the fastest ball");
+    {
+        /* Line keeper (milestone 13): a walk with the stick held still latches a line, and its end counts. */
+        G64TrainerView v;
+        int live = 0;
+        start(e, boot, ATLANTIS2, 1);
+        settle();
+        run(60);
+        for (k = 0; k < 60; k++) {
+            frame_in(0, 30, 70);
+            v = read_trainers();
+            live |= v.lineLive;
+        }
+        run(10);
+        v = read_trainers();
+        snprintf(text, sizeof text, "line keeper: a walk latches its line (%d) and counts once (%d walks, %d frames, "
+                 "why %d)", live, v.lineWalks, v.lineLastFrames, v.lineWhy);
+        check(live && v.lineWalks == 1 && v.lineLastFrames >= 20, text);
+        run(200);
+        clean("the line keeper");
+        stop();
+    }
 }
 
 /* The practice menu's tools (milestone 11) through the session: the ten slots, a save and a load at a frame (the
@@ -968,6 +964,62 @@ static void tools(Engine *e, const void *boot) {
     g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_BALL_STATE, 0);
     settle();
     check(tools_now().setCount == count + 2, "set action: the ball's state is set");
+    /* Difficulty: the file's, set and set back. */
+    k = tools_now().difficulty;
+    tool(G64_PRACTICE_DIFFICULTY, 2);
+    t = tools_now();
+    tool(G64_PRACTICE_DIFFICULTY, k);
+    snprintf(text, sizeof text, "difficulty: hard is set (it was %d), and set back", k);
+    check(t.difficulty == 2 && tools_now().difficulty == k, text);
+    /* Spawn actor: a garib and a pick-up that the level has, and an enemy type the level's banks don't hold. */
+    {
+        unsigned char fits[G64_SPAWN_KINDS];
+        static char names[G64_SPAWN_KINDS][20];
+        int missing = -1;
+        rb_engine_game_enter(g64_iclient_game(player));
+        G64PracticeSpawnList(fits, names);
+        for (k = G64_SPAWN_ENEMY; k < G64_SPAWN_KINDS && missing < 0; k++)
+            if (!fits[k])
+                missing = k;
+        tool(G64_PRACTICE_SPAWN, 0);
+        tool(G64_PRACTICE_SPAWN, 2);
+        t = tools_now();
+        snprintf(text, sizeof text, "spawn actor: a garib and an extra life are made (%u), garib fits %d", t.spawned,
+                 fits[0]);
+        check(fits[0] && fits[2] && t.spawned == 2, text);
+        if (missing >= 0)
+            tool(G64_PRACTICE_SPAWN, missing);
+        snprintf(text, sizeof text, "spawn actor: an enemy the level hasn't (%d) is not made", missing);
+        check(missing >= 0 && tools_now().spawned == 2, text);
+        run(120);
+        /* The first pick-up and the first enemy the level fits, played with input, then saved and loaded. */
+        {
+            int pick = -1, enemy = -1;
+            for (k = G64_SPAWN_PICKUP; k < G64_SPAWN_ENEMY && pick < 0; k++)
+                if (fits[k] && k != 2)
+                    pick = k;
+            for (k = G64_SPAWN_ENEMY; k < G64_SPAWN_KINDS && enemy < 0; k++)
+                if (fits[k])
+                    enemy = k;
+            if (pick >= 0)
+                tool(G64_PRACTICE_SPAWN, pick);
+            if (enemy >= 0)
+                tool(G64_PRACTICE_SPAWN, enemy);
+            t = tools_now();
+            snprintf(text, sizeof text, "spawn actor: a pick-up (%d, %s) and an enemy (%d, %s) are made (%u)", pick,
+                     pick >= 0 ? names[pick] : "-", enemy, enemy >= 0 ? names[enemy] : "-", t.spawned);
+            check(pick >= 0 && enemy >= 0 && t.spawned == 4, text);
+            for (k = 0; k < 300; k++)
+                frame_in(k % 40 < 20 ? 0x8000u : 0, (k / 50) % 2 ? 60 : -60, 30);
+            g64_iclient_cheat(player, G64_CHEAT_SAVE_STATE, 0, 3, 0);
+            settle();
+            run(100);
+            g64_iclient_cheat(player, G64_CHEAT_LOAD_STATE, 0, 3, 0);
+            settle();
+            run(100);
+            clean("spawned actors played, saved and loaded");
+        }
+    }
     run(200);
     /* Pokes: a write, a freeze that holds against a change, its end, a flip and the end of all. */
     g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 4), 0, lives_address(), 8);
@@ -1044,7 +1096,6 @@ int main(int argc, char **argv) {
     char err[256];
     void *boot;
     FILE *rom = argc > 1 ? fopen(argv[1], "rb") : NULL;
-    quick_actions();
     lag();
     poke_messages();
     if (!rom) {

@@ -44,47 +44,6 @@ void g64_practice_gate_slower(g64_practice_gate *g) {
     g->count = 0;
 }
 
-/* The stick's straight direction: 1 up, 2 down, 3 left, 4 right, or 0. */
-static int stick_dir(int x, int y) {
-    int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
-    if (ay >= G64_QUICK_FULL && ax <= G64_QUICK_STRAIGHT)
-        return y > 0 ? 1 : 2;
-    if (ax >= G64_QUICK_FULL && ay <= G64_QUICK_STRAIGHT)
-        return x < 0 ? 3 : 4;
-    return 0;
-}
-
-int g64_practice_quick_input(g64_practice_quick *q, uint16_t *buttons, int8_t *x, int8_t *y) {
-    /* D-pad bits: up 0x0800, down 0x0400, left 0x0200, right 0x0100. */
-    static const int actions[3][4] = {
-        {G64_QUICK_RESET, G64_QUICK_WARP, G64_QUICK_HUD, G64_QUICK_CHECKPOINT},
-        {G64_QUICK_ADVANCE, G64_QUICK_NONE, G64_QUICK_SLOW, G64_QUICK_STEP},
-        {G64_QUICK_SAVE, G64_QUICK_LOAD, G64_QUICK_PREV_SLOT, G64_QUICK_NEXT_SLOT},
-    };
-    static const uint16_t dpad[4] = {0x0800, 0x0400, 0x0200, 0x0100};
-    uint16_t pressed = (uint16_t)(*buttons & ~q->last);
-    int dir = stick_dir(*x, *y), action = G64_QUICK_NONE, k;
-    q->last = *buttons;
-    if (dir >= 1 && dir <= 3)
-        for (k = 0; k < 4; k++)
-            if ((pressed & dpad[k]) && actions[dir - 1][k] != G64_QUICK_NONE) {
-                action = actions[dir - 1][k];
-                q->dpadHeld |= dpad[k];
-                q->stickHeld = 1;
-                break;
-            }
-    q->dpadHeld &= *buttons;
-    *buttons = (uint16_t)(*buttons & ~q->dpadHeld);
-    if (q->stickHeld) {
-        int ax = *x < 0 ? -*x : *x, ay = *y < 0 ? -*y : *y;
-        if (ax <= G64_QUICK_REST && ay <= G64_QUICK_REST)
-            q->stickHeld = 0;
-        else
-            *x = *y = 0;
-    }
-    return action;
-}
-
 int g64_practice_lag_window(int *lag, int ran, int dropped) {
     int add = (ran > 1 ? ran - 1 : 0) + (dropped > 0 ? dropped : 0);
     /* At most a minute of frames for one window frame: the window drops anything longer than a quarter second. */

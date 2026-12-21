@@ -139,6 +139,7 @@ static const char *const warpPowerNames[PR_PICKUPS + 1] = {
     "Beach ball", "Snow ball",   "Crystal ball", "Boomerang ball", "Vanish ball",
 };
 
+static const char *const difficultyNames[] = {"as the file", "Easy", "Medium", "Hard"};
 static const pr_item warpItems[] = {
     ITEM("Level", PR_ITEM_CHOICE, 0, PR_WARP_LEVELS - 1, 1, NULL, .value = &pr_state.warpLevel, .names = levelNames),
     QUICK("Go", PR_ACT_WARP),
@@ -150,6 +151,7 @@ static const pr_item warpItems[] = {
     CHOICE("Lives", &pr_state.warpLives, warpLivesNames, 11),
     NUMBER("Garibs", &pr_state.warpGaribs, 0, 99),
     CHOICE("Power-up", &pr_state.warpPower, warpPowerNames, PR_PICKUPS + 1),
+    CHOICE("Difficulty", &pr_state.difficulty, difficultyNames, 4),
 };
 static MENU(warpMenu, "Warp", warpItems);
 
@@ -192,6 +194,7 @@ static void pool_text(char *buf, int size, int arg) {
 }
 
 static void clear_slot(int arg) { prt_clear_slot(arg); }
+static void state_file(int arg) { prt_state_file(arg); }
 
 static const pr_item stateItems[] = {
     CHOICE("Slot", &pr_state.slot, slotNames, PR_SLOTS),
@@ -202,6 +205,10 @@ static const pr_item stateItems[] = {
     INFO("Recording", recording_text),
     INFO("This slot", slot_text),
     INFO("Pool", pool_text),
+    ACTION("Write slot to file", state_file, 0),
+    ACTION("Read slot from file", state_file, 1),
+    ACTION("Write recording to file", state_file, 2),
+    ACTION("Read recording from file", state_file, 3),
     ITEM("Clear this slot", PR_ITEM_ACTION, PR_HOLD, 0, 0, clear_slot),
     HOLD_ACTION("Clear all slots", clear_slot, 1, "Forgets every saved state"),
 };
@@ -316,9 +323,12 @@ static void trainer_toggle(int arg) {
     prt_trainers_changed();
 }
 
+static const char *const trainerLogNames[] = {"off", "5", "6", "8", "10"};
 static const pr_item trainerItems[] = {
     STATE("L mash timing", trainer_toggle, trainer_text, 0),
     STATE("MBZ-L timing", trainer_toggle, trainer_text, 1),
+    STATE("Line keeper", trainer_toggle, trainer_text, 2),
+    CHOICE("Trainer log", &pr_state.trainerLog, trainerLogNames, 5),
 };
 static MENU(trainerMenu, "Trainers", trainerItems);
 
@@ -363,6 +373,26 @@ static const pr_item moveItems[] = {
 };
 static MENU(moveMenu, "Movement and camera", moveItems);
 
+/* Fog and Hide objects change only this machine's picture (milestone 13). */
+static const char *const fogNames[] = {"as the level", "off"};
+
+static void hide_toggle(int kind) { pr_state.hide ^= (uint16_t)(1u << kind); }
+static void hide_text(char *buf, int size, int kind) {
+    pr_format(buf, size, "%s", pr_state.hide & (1u << kind) ? "hidden" : "shown");
+}
+static void hide_show_all(int arg) {
+    (void)arg;
+    pr_state.hide = 0;
+}
+#define HIDE(label, kind) STATE(label, hide_toggle, hide_text, kind)
+static const pr_item hideItems[] = {
+    HIDE("Landscape", 0),  HIDE("Scenery", 1),  HIDE("Water", 2),       HIDE("Platforms", 3),
+    HIDE("Glove", 4),      HIDE("Ball", 5),     HIDE("Enemies and shots", 6), HIDE("Pick-ups and garibs", 7),
+    HIDE("Debris", 8),     HIDE("Sky", 9),      HIDE("HUD", 10),        HIDE("Shadows", 11),
+    HIDE("Footprints", 12), HIDE("Trails", 13), HIDE("Lightning", 14),  ACTION("Show everything", hide_show_all, 0),
+};
+static MENU(hideMenu, "Hide objects", hideItems);
+
 static const pr_item gameItems[] = {
     SUBMENU("Cheats", cheatMenu),
     SUBMENU("Power-ups", pickupMenu),
@@ -371,6 +401,7 @@ static const pr_item gameItems[] = {
     SUBMENU("Random numbers", rngMenu),
     STATE("Mute music", mute, mute_text, 0),
     STATE("Mute sound effects", mute, mute_text, 1),
+    CHOICE("Fog", &pr_state.fogOff, fogNames, 2),
     SUBMENU("Movement and camera", moveMenu),
     SUBMENU("Set action", setActionMenu),
     ITEM("Chaos inputs", PR_ITEM_CHOICE, 0, 3, 0, NULL, .value = &pr_state.chaos, .names = chaosNames,
@@ -425,6 +456,147 @@ static void actors_open(void) {
 static const pr_view gloveView = {glove_open, view_input, view_draw};
 static const pr_view actorView = {actors_open, view_input, view_draw};
 
+/* The frame log (milestone 13): the last game frames of the glove, newest at the bottom. Up and down scroll by one
+   entry, left and right by a page. L turns the log on or off, Z clears it, B goes back. */
+#define LOG_ROWS 16
+static int logBack;
+static void log_open(void) { logBack = 0; }
+static int log_input(uint16_t pressed, uint16_t held) {
+    int kept = prt_frame_log_count(), most = kept > LOG_ROWS ? kept - LOG_ROWS : 0, back = logBack;
+    (void)held;
+    if (pressed & PR_B)
+        return 0;
+    if (pressed & PR_Z) {
+        prt_frame_log_clear();
+        logBack = 0;
+        return 1;
+    }
+    if (pressed & PR_UP)
+        back++;
+    if (pressed & PR_LEFT)
+        back += LOG_ROWS;
+    if (pressed & PR_DOWN)
+        back = back > 0 ? back - 1 : 0;
+    if (pressed & PR_RIGHT)
+        back = back > LOG_ROWS ? back - LOG_ROWS : 0;
+    logBack = back < most ? back : most;
+    if (pressed & PR_L)
+        pr_state.frameLog ^= 1;
+    return 1;
+}
+
+static void log_buttons(char *buf, uint16_t bits) {
+    static const struct {
+        uint16_t bit;
+        char c;
+    } columns[] = {
+        {PR_A, 'A'},    {PR_B, 'B'},       {PR_Z, 'Z'},       {PR_START, 'S'}, {PR_L, 'L'},
+        {PR_R, 'R'},    {PR_UP, '^'},      {PR_DOWN, 'v'},    {PR_LEFT, '<'},  {PR_RIGHT, '>'},
+        {PR_CUP, '^'},  {PR_CDOWN, 'v'},   {PR_CLEFT, '<'},   {PR_CRIGHT, '>'},
+    };
+    int i;
+    for (i = 0; i < 14; i++)
+        buf[i] = (bits & columns[i].bit) ? columns[i].c : ' ';
+    buf[14] = '\0';
+}
+
+static void log_draw(pr_draw *d) {
+    pr_look look = {pr_set.menuOpacity, pr_set.menuAcross, pr_set.menuDown};
+    int x0 = 10, y0 = 24, w = 300, row = 10, kept = prt_frame_log_count(), r;
+    int bx = x0 + 6 + 6 * PR_TEXT_ADVANCE, shown = kept < LOG_ROWS ? kept : LOG_ROWS;
+    char buf[PR_DRAW_TEXT], number[8];
+    pr_draw_rect(d, x0, y0, x0 + w, y0 + 16 + (LOG_ROWS + 3) * row, pr_menu_panel_color(&look, 0));
+    pr_draw_rect(d, x0, y0, x0 + w, y0 + 13, pr_menu_panel_color(&look, 1));
+    pr_format(buf, sizeof buf, "Frame log  %s", pr_state.frameLog ? "recording" : "off");
+    pr_draw_text(d, x0 + 6, y0 + 3, 0xFFE070FFu, buf);
+    pr_draw_text(d, x0 + 6, y0 + 16, 0x8090A8FFu, "frame");
+    pr_draw_text(d, bx, y0 + 16, 0x8090A8FFu, "ABZSLR^v<>^v<>");
+    pr_draw_text(d, bx + 15 * PR_TEXT_ADVANCE, y0 + 16, 0x8090A8FFu, "action      time");
+    for (r = 0; r < shown; r++) {
+        pr_frame_entry e;
+        int y = y0 + 16 + (r + 1) * row, n;
+        uint32_t dim;
+        if (!prt_frame_log(shown - 1 - r + logBack, &e))
+            continue;
+        dim = e.noControl ? 0x707888FFu : 0xFFFFFFFFu;
+        pr_format(buf, sizeof buf, "%5u", (unsigned)e.frame);
+        pr_draw_text(d, x0 + 6, y, 0xB0B8C8FFu, buf);
+        /* Held buttons, then the presses in yellow and the latched ones in gray over them. */
+        log_buttons(buf, (uint16_t)(e.held & ~e.latched));
+        pr_draw_text(d, bx, y, dim, buf);
+        log_buttons(buf, e.pressed);
+        pr_draw_text(d, bx, y, 0xFFE070FFu, buf);
+        log_buttons(buf, e.latched);
+        pr_draw_text(d, bx, y, 0x707888FFu, buf);
+        n = pr_format(buf, sizeof buf, "%-11s%3d", prt_action_name(e.mode, number, sizeof number), e.actionTime);
+        if (e.actionLock && n < (int)sizeof buf)
+            n += pr_format(buf + n, (int)sizeof buf - n, " lock%d", e.actionLock);
+        if (e.noControl && n < (int)sizeof buf)
+            n += pr_format(buf + n, (int)sizeof buf - n, " nc%d", e.noControl);
+        if (e.reads != 1 && n < (int)sizeof buf)
+            pr_format(buf + n, (int)sizeof buf - n, " r%d", e.reads);
+        pr_draw_text(d, bx + 15 * PR_TEXT_ADVANCE, y, dim, buf);
+    }
+    pr_draw_text(d, x0 + 6, y0 + 16 + (LOG_ROWS + 2) * row - 4, 0x8090A8FFu, "^v scroll  L on/off  Z clear  B back");
+}
+static const pr_view frameLogView = {log_open, log_input, log_draw};
+
+/* Spawn actor (milestone 13): up and down choose a kind, A makes it in front of the glove. The list is the game's:
+   the garibs, the pick-ups and the enemies that the level's banks hold and the heap has room for. */
+#define SPAWN_ROWS 13
+static int spawnSelected, spawnTop;
+static void spawn_open(void) {
+    spawnSelected = spawnTop = 0;
+    prt_spawn_watch(1);
+}
+static int spawn_input(uint16_t pressed, uint16_t held) {
+    uint8_t kinds[PR_SPAWN_KINDS];
+    int n = prt_spawn_list(kinds, PR_SPAWN_KINDS);
+    (void)held;
+    if (pressed & PR_B) {
+        prt_spawn_watch(0);
+        return 0;
+    }
+    if ((pressed & PR_A) && n > 0 && spawnSelected < n) {
+        prt_spawn(kinds[spawnSelected]);
+        prt_spawn_watch(0);
+        pr_menu_close();
+        return 0;
+    }
+    if (pressed & PR_UP)
+        spawnSelected--;
+    if (pressed & PR_DOWN)
+        spawnSelected++;
+    spawnSelected = n > 0 ? (spawnSelected + n) % n : 0;
+    if (spawnSelected < spawnTop)
+        spawnTop = spawnSelected;
+    if (spawnSelected >= spawnTop + SPAWN_ROWS)
+        spawnTop = spawnSelected - SPAWN_ROWS + 1;
+    return 1;
+}
+static void spawn_draw(pr_draw *d) {
+    pr_look look = {pr_set.menuOpacity, pr_set.menuAcross, pr_set.menuDown};
+    uint8_t kinds[PR_SPAWN_KINDS];
+    int x0 = 16, y0 = 28, w = 288, row = 10, n = prt_spawn_list(kinds, PR_SPAWN_KINDS), r;
+    char buf[PR_DRAW_TEXT];
+    pr_draw_rect(d, x0, y0, x0 + w, y0 + 20 + (SPAWN_ROWS + 2) * row + 14, pr_menu_panel_color(&look, 0));
+    pr_draw_rect(d, x0, y0, x0 + w, y0 + 13, pr_menu_panel_color(&look, 1));
+    pr_format(buf, sizeof buf, "Spawn actor  %d/%d", n > 0 ? spawnSelected + 1 : 0, n > 0 ? n : 0);
+    pr_draw_text(d, x0 + 6, y0 + 3, 0xFFE070FFu, buf);
+    if (n < 0)
+        pr_draw_text(d, x0 + 6, y0 + 16, 0xFF9060FFu, "Only while a level runs");
+    for (r = 0; r < SPAWN_ROWS && spawnTop + r < n; r++) {
+        int k = kinds[spawnTop + r];
+        pr_format(buf, sizeof buf, "%-18s %s", prt_spawn_name(k),
+                  k >= 19 ? "enemy" : k >= 4 ? "power-up" : "garib");
+        pr_draw_text(d, x0 + 6, y0 + 16 + r * row, spawnTop + r == spawnSelected ? 0xFFE070FFu : 0xFFFFFFFFu, buf);
+    }
+    pr_draw_text(d, x0 + 6, y0 + 16 + SPAWN_ROWS * row, 0xFF9060FFu, "Modified game! May crash");
+    pr_draw_text(d, x0 + 6, y0 + 16 + (SPAWN_ROWS + 1) * row, 0x8090A8FFu, "Enemies: the types this level has");
+    pr_draw_text(d, x0 + 6, y0 + 16 + (SPAWN_ROWS + 2) * row, 0x8090A8FFu, "A make it at Glover  B back");
+}
+static const pr_view spawnView = {spawn_open, spawn_input, spawn_draw};
+
 /* Memory corruption (milestone 12): the pokes and the flips, as requests to the session. */
 static const char *const regionNames[] = {"Glove actor", "Ball actor", "Level's actors", "Memory view range"};
 static const char *const rangeNames[] = {"16 bytes", "256 bytes", "4096 bytes", "65536 bytes"};
@@ -460,11 +632,60 @@ static const pr_item corruptItems[] = {
 };
 static MENU(corruptMenu, "Memory corruption", corruptItems);
 
+/* The collision view: this machine's picture only (weemitt's g64prcoll.c). */
+static const char *const collViewNames[] = {"off", "see-through", "on surfaces"};
+static const char *const collRadiusNames[] = {"whole level", "1000", "500", "250"};
+static const char *const collColorNames[] = {"by terrain", "by kind", "by object"};
+static const char *const collBackNames[] = {"faint", "hide", "same"};
+static const char *const collWireNames[] = {"off", "over faces", "alone"};
+static void coll_face_toggle(int bit) { pr_state.collHidden ^= (uint8_t)(1u << bit); }
+static void coll_face_text(char *buf, int size, int bit) {
+    pr_format(buf, size, "%s", pr_state.collHidden & (1u << bit) ? "hidden" : "shown");
+}
+static void coll_faces_text(char *buf, int size, int arg) {
+    int n = prt_collision_faces();
+    (void)arg;
+    if (n < 0)
+        buf[0] = '\0';
+    else
+        pr_format(buf, size, "%d", n);
+}
+#define COLL_FACE(label, bit) STATE(label, coll_face_toggle, coll_face_text, bit)
+static const pr_item collFaceItems[] = {
+    COLL_FACE("Floors", 0),   COLL_FACE("Walls", 1),       COLL_FACE("Ceilings", 2),  COLL_FACE("Water", 3),
+    COLL_FACE("Slippery", 4), COLL_FACE("Low gravity", 5), COLL_FACE("Landscape", 6), COLL_FACE("Platforms", 7),
+};
+static MENU(collFaceMenu, "Faces shown", collFaceItems);
+
+static const pr_item collItems[] = {
+    CHOICE("Collision view", &pr_state.collMode, collViewNames, 3),
+    CHOICE("Radius", &pr_state.collRadius, collRadiusNames, 4),
+    CHOICE("Colors", &pr_state.collColors, collColorNames, 3),
+    CHOICE("Back faces", &pr_state.collBack, collBackNames, 3),
+    SUBMENU("Faces shown", collFaceMenu),
+    CHOICE("Wireframe", &pr_state.collWire, collWireNames, 3),
+    TOGGLE("Face info", &pr_state.collInfo),
+    INFO("Faces drawn", coll_faces_text),
+    TOGGLE("Collision spheres", &pr_state.collSpheres),
+    TOGGLE("Enemy collision spheres", &pr_state.collEnemies),
+    TOGGLE("Open collision edges", &pr_state.collEdges),
+};
+static MENU(collMenu, "Collision view", collItems);
+
 static const pr_item inspectItems[] = {
     VIEW("Actors", actorView),
     VIEW("Memory", pr_memory_view),
     VIEW("Glove and ball", gloveView),
+    VIEW("Frame log", frameLogView),
+    TOGGLE("Frame log records", &pr_state.frameLog),
     TOGGLE("Show the watch list", &pr_set.hud[PR_HUD_WATCH].on),
+    SUBMENU("Collision view", collMenu),
+    SUBMENU("Hide objects", hideMenu),
+    ITEM("Spawn actor", PR_ITEM_VIEW, 0, 0, 0, NULL, .view = &spawnView, .hint = "Modified game! May crash"),
+    ITEM("Show missed taps", PR_ITEM_TOGGLE, 0, 1, 0, NULL, .value = &pr_state.missedTaps,
+         .hint = "Needs the input display"),
+    ITEM("Timing strip", PR_ITEM_TOGGLE, 0, 1, 0, NULL, .value = &pr_set.timingStrip,
+         .hint = "For video captures. Save settings keeps it"),
     SUBMENU("Memory corruption", corruptMenu),
 };
 static MENU(inspectMenu, "Inspect", inspectItems);

@@ -287,6 +287,144 @@ static void mbz_step(int mode, const Pad *p, float speed) {
     }
 }
 
+/* Line keeper: the practice ROM's model. The walker heads where the stick points, turned by the camera's yaw.
+   The line is the yaw when the stick has held still for 4 frames. The advice looks 2 frames ahead along the error's
+   rate. One frame of C turns the view by 21.82 units over the camera's distance. */
+#define LK_LATCH 4
+#define LK_SLOW 3.0f
+#define LK_BAND 0.10f
+#define LK_LOOK 2.0f
+#define LK_SMOOTH 4
+#define LK_SHARE 20
+#define LK_KEEP 0.26667f
+#define LK_TAP 21.82f
+#define LK_MAX_MOVE 30.0f
+#define LK_WALK_MIN 20
+static struct {
+    int haveRef, havePrevE, nHist, headHist, same, prevTap, lastX, lastY, walkFrames;
+    float ref, prevE, prevYaw, hist[LK_SMOOTH];
+} lk;
+
+static float wrap_angle(float a) {
+    /* A poked or broken angle can be infinite or too large for the steps below to change it. */
+    if (!(a > -64.0f && a < 64.0f))
+        return 0.0f;
+    while (a > 3.14159265f)
+        a -= 6.2831853f;
+    while (a < -3.14159265f)
+        a += 6.2831853f;
+    return a;
+}
+
+static void line_drop(int why) {
+    lk.haveRef = lk.havePrevE = 0;
+    lk.nHist = lk.headHist = 0;
+    lk.same = 0;
+    trainer.lineLive = 0;
+    trainer.lineAdvice = 0;
+    trainer.lineWhy = why;
+}
+
+static void line_step(int mode, const Pad *p) {
+    int tap = p->button[BUTTON_C_RIGHT] ? 2 : p->button[BUTTON_C_LEFT] ? 1 : 0, tapped = lk.prevTap, i;
+    int walking = !(mode == HAND_JOINED || mode == HAND_BALLWALK);
+    float hx = hand.pos.x - hand.prevPos.x, hz = hand.pos.z - hand.prevPos.z;
+    float bx = ball.pos.x - ball.prevPos.x, bz = ball.pos.z - ball.prevPos.z;
+    float speed = walking ? sqrtf(hx * hx + hz * hz) : sqrtf(bx * bx + bz * bz);
+    float dx, dz, d, yaw;
+    for (i = 0; i + 1 < G64_LINE_STRIP; i++)
+        trainer.lineStrip[i] = trainer.lineStrip[i + 1];
+    trainer.lineStrip[G64_LINE_STRIP - 1] = (unsigned char)tap;
+    for (i = G64_LINE_STRIP - LK_SHARE, trainer.lineShare = 0; i < G64_LINE_STRIP; i++)
+        trainer.lineShare += trainer.lineStrip[i] != 0;
+    lk.prevTap = tap;
+    if (cameraInfo.mode != 1 || cameraInfo.overrideTimer || cameraInfo.destActive || cameraInfo.orbiting ||
+        cameraInfo.angleLock || cameraInfo.blocked || cameraInfo.fallTime) {
+        line_drop(G64_LINE_CAMERA);
+        return;
+    }
+    if (speed > LK_MAX_MOVE) {
+        line_drop(G64_LINE_JUMPED);
+        return;
+    }
+    if (speed <= LK_SLOW || (walking && (hand.obj == NULL || !hand.obj->onGround))) {
+        line_drop(G64_LINE_SLOW);
+        return;
+    }
+    if (p->stickX == 0 || p->stickY == 0) {
+        line_drop(G64_LINE_NO_STICK);
+        return;
+    }
+    dx = camera.pos.x - cameraInfo.actor.pos.x;
+    dz = camera.pos.z - cameraInfo.actor.pos.z;
+    d = sqrtf(dx * dx + dz * dz);
+    if (d < 1.0f) {
+        line_drop(G64_LINE_CAMERA);
+        return;
+    }
+    yaw = camera.rot.y;
+    if (p->stickX == lk.lastX && p->stickY == lk.lastY && lk.same > 0) {
+        if (lk.same < 255)
+            lk.same++;
+    } else {
+        lk.haveRef = lk.havePrevE = 0;
+        lk.nHist = lk.headHist = 0;
+        lk.same = 1;
+    }
+    lk.lastX = p->stickX;
+    lk.lastY = p->stickY;
+    if (!lk.haveRef) {
+        if (lk.same < LK_LATCH) {
+            trainer.lineLive = 0;
+            trainer.lineAdvice = 0;
+            trainer.lineWhy = G64_LINE_LATCHING;
+            return;
+        }
+        lk.haveRef = 1;
+        lk.ref = yaw;
+        trainer.lineCross = 0.0f;
+    } else {
+        /* Each frame's move shifts the walk sideways by its length times the sine of the yaw's error. */
+        trainer.lineCross -= speed * __sinf(wrap_angle(lk.prevYaw - lk.ref));
+    }
+    lk.prevYaw = yaw;
+    {
+        float rx = -__cosf(yaw), rz = __sinf(yaw);
+        float lat = camera.vel.x * rx + camera.vel.z * rz, tapSize = LK_TAP / d, sum = 0.0f, lead;
+        float e = wrap_angle(yaw - lk.ref) + lat / (1.0f - LK_KEEP) / d;
+        if (lk.havePrevE) {
+            float jump = tapped == 2 ? tapSize : tapped == 1 ? -tapSize : 0.0f;
+            lk.hist[lk.headHist] = e - lk.prevE - jump;
+            lk.headHist = (lk.headHist + 1) % LK_SMOOTH;
+            if (lk.nHist < LK_SMOOTH)
+                lk.nHist++;
+        }
+        lk.prevE = e;
+        lk.havePrevE = 1;
+        for (i = 0; i < lk.nHist; i++)
+            sum += lk.hist[i];
+        lead = e + LK_LOOK * (lk.nHist ? sum / lk.nHist : 0.0f);
+        trainer.lineErr = e;
+        trainer.lineAdvice = lead < -LK_BAND ? 1 : lead > LK_BAND ? 2 : 0;
+        trainer.lineLive = 1;
+        trainer.lineWhy = G64_LINE_OK;
+    }
+}
+
+/* After line_step: a latched walk that has ended counts when it was long enough. */
+static void line_watch(void) {
+    if (trainer.lineLive) {
+        lk.walkFrames++;
+        return;
+    }
+    if (lk.walkFrames >= LK_WALK_MIN && trainer.lineWhy != G64_LINE_JUMPED) {
+        trainer.lineWalks++;
+        trainer.lineLastFrames = lk.walkFrames;
+        trainer.lineLastCross = trainer.lineCross;
+    }
+    lk.walkFrames = 0;
+}
+
 void G64PracticeTrainerStep(void) {
     const Pad *p = &pad[ActiveController];
     int mode;
@@ -296,12 +434,16 @@ void G64PracticeTrainerStep(void) {
         controlMethod != CONTROL_HAND) {
         trainer.mashing = 0;
         trainer.mbzOn = 0;
+        line_drop(G64_LINE_CAMERA);
+        line_watch();
         return;
     }
     mode = hand.state->mode;
     speed = ball_speed();
     mash_step(mode, p->pressed[BUTTON_SHOULDER_LEFT], speed);
     mbz_step(mode, p, speed);
+    line_step(mode, p);
+    line_watch();
 }
 
 void G64PracticeTrainers(G64TrainerView *out) {

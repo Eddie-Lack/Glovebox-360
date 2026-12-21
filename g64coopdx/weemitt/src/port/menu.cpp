@@ -3071,7 +3071,7 @@ static void draw_practice_trainers() {
     ImFont *font = ImGui::GetFont();
     ImVec2 size = ImGui::GetIO().DisplaySize;
     float px = size.y / 1080.0f * 30.0f;
-    char lines[2][96];
+    char lines[3][96];
     if (!netplay_practice_trainers(&v)) {
         return;
     }
@@ -3110,20 +3110,38 @@ static void draw_practice_trainers() {
         }
     }
     {
+        /* Line keeper (milestone 13): the C button that keeps the walk on its line, the view's turn off it in
+           degrees, the C taps of the last 20 frames and the drift. A finished walk shows its drift. */
+        float off = v.lineCross < 0.0f ? -v.lineCross : v.lineCross;
+        if (v.lineLive) {
+            snprintf(lines[2], sizeof lines[2], "LINE %s  %+.1f  C %d  OFF %.1f %s",
+                     v.lineAdvice == 1 ? "C-RIGHT" : v.lineAdvice == 2 ? "C-LEFT" : "OK", v.lineErr * 57.29578f,
+                     v.lineShare, off, v.lineCross < 0.0f ? "L" : "R");
+        } else if (v.lineWalks > 0) {
+            float last = v.lineLastCross < 0.0f ? -v.lineLastCross : v.lineLastCross;
+            snprintf(lines[2], sizeof lines[2], "LINE %dF OFF %.1f %s", v.lineLastFrames, last,
+                     v.lineLastCross < 0.0f ? "L" : "R");
+        } else {
+            snprintf(lines[2], sizeof lines[2], "LINE -");
+        }
+    }
+    {
         static bool told;
         if (!told && getenv("G64_TEST_PRACTICE_LOG")) {
             told = true;
-            plog_printf("practice: the trainers show %s | %s", lines[0], lines[1]);
+            plog_printf("practice: the trainers show %s | %s | %s", lines[0], lines[1], lines[2]);
         }
     }
-    /* Each trainer's row in the practice menu is its own switch (milestone 12). */
-    const char *shown[2];
+    /* Each trainer's row in the practice menu is its own switch (milestone 12), and the trainers' log's lines go
+       under them (milestone 13). */
+    const char *shown[3 + 10];
     int count = 0, rows = netplay_practice_trainer_rows();
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         if ((rows >> i) & 1) {
             shown[count++] = lines[i];
         }
     }
+    count += netplay_practice_trainer_log(shown + count, 10);
     if (count == 0) {
         return;
     }

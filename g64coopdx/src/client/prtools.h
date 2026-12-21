@@ -25,6 +25,7 @@ typedef struct {
     uint8_t warpLives;  /* 0 as is, n: n - 1 lives */
     uint8_t warpGaribs;
     uint8_t warpPower;  /* 0 none, n: power-up n - 1 */
+    uint8_t difficulty; /* 0 as the file has it, n: difficulty n - 1 (easy, medium, hard) */
     uint8_t slot;       /* Savestate's slot, 0 to PR_SLOTS - 1 */
     uint8_t slowMotion; /* 0 off, 1 1/2, 2 1/3, 3 1/4 */
     uint8_t hudHidden;
@@ -32,7 +33,8 @@ typedef struct {
     uint8_t pickup;        /* Power-ups' choice */
     uint8_t lives, health; /* Game's rows, read from the game while the menu doesn't change them */
     uint8_t musicMuted, sfxMuted;
-    uint8_t trainers; /* bit 0 L mash timing, bit 1 MBZ-L timing: each row its own switch */
+    uint8_t trainers; /* bit 0 L mash timing, bit 1 MBZ-L timing, bit 2 line keeper: each row its own switch */
+    uint8_t trainerLog; /* the trainers' log: 0 off, or 5, 6, 8 or 10 lines (choices 1 to 4) */
     /* Movement and camera (milestone 12). The game's tools go to the game as practice values; the free camera is
        this machine's view. */
     uint8_t moonJump, noclip, noclipSpeed; /* noclipSpeed 0 to 5: 2, 4, 8, 16, 32 or 64 units a frame */
@@ -42,6 +44,15 @@ typedef struct {
     uint8_t setGlove, setBall;             /* Set action's choices */
     uint8_t padDisplay, padSize;           /* the controller display: 0 off, 1 controller 1, 2 controller 2 */
     uint8_t flipRegion, flipRange;         /* Memory corruption's flip */
+    /* Milestone 13: this machine's picture. */
+    uint8_t fogOff;  /* 1: the level without its fog */
+    uint16_t hide;   /* Hide objects: one bit for each kind (weemitt's g64prview.h, G64_HIDE_) */
+    /* The collision view (weemitt's g64prcoll.h): mode off, see-through or on surfaces; the radius's index; the
+       colors, back faces and wireframe choices; the faces hidden (G64_COLL_ bits); and the switches. */
+    uint8_t collMode, collRadius, collColors, collBack, collWire, collInfo, collSpheres, collEnemies, collEdges;
+    uint8_t collHoles, collHidden;
+    uint8_t missedTaps; /* Show missed taps */
+    uint8_t frameLog;   /* Frame log records */
 } pr_run;
 
 extern pr_run pr_state;
@@ -66,6 +77,9 @@ void prt_slot_text(char *buf, int size, int slot);
 void prt_pool_text(char *buf, int size);
 void prt_recording_text(char *buf, int size);
 void prt_clear_slot(int all);
+/* Savestate and recording files (milestone 13): 0 writes the chosen slot to its file, 1 reads it back into the
+   slot, 2 writes the recording, 3 reads it back. */
+void prt_state_file(int what);
 int prt_cheat_on(int cheat);                   /* the cheat in the game now */
 void prt_cheats_apply(void);                   /* the menu closed: the chosen cheats go to the game */
 void prt_give_pickup(int choice);
@@ -120,6 +134,32 @@ extern const pr_view pr_memory_view, pr_poke_view;
 void pr_watch_draw(pr_draw *d, int x, int y);
 /* The game's values for Inspect's pages: lines of text, one call per line, until it returns 0. */
 int prt_inspect_line(int page, int line, char *buf, int size);
+/* The frame log (milestone 13): for each game frame, what the game read from controller 1 and the glove's state at
+   the start of that frame. prt_frame_log gives the entry age entries before the newest; it returns 0 past the
+   oldest. */
+#define PR_FRAME_LOG 256
+typedef struct {
+    uint32_t frame;
+    uint16_t held, pressed, latched;
+    int16_t mode, actionTime, actionLock, noControl;
+    uint8_t reads; /* game frames run since the entry before: 1, unless the window fell behind */
+} pr_frame_entry;
+int prt_frame_log_count(void);
+int prt_frame_log(int age, pr_frame_entry *out);
+void prt_frame_log_clear(void);
+const char *prt_action_name(int mode, char *number, int size);
+
+/* Spawn actor (milestone 13): the kinds an add would make now, read from the game while the view asks for them.
+   prt_spawn_watch(1) asks; prt_spawn_list fills kinds with the numbers (G64_SPAWN_ in g64practice.h, 0 to
+   PR_SPAWN_KINDS - 1) and returns their count, or -1 while the game's list isn't read yet or no level runs.
+   prt_spawn asks the host to make one in front of the glove. */
+#define PR_SPAWN_KINDS 78
+void prt_spawn_watch(int on);
+int prt_spawn_list(uint8_t *kinds, int max);
+const char *prt_spawn_name(int kind);
+void prt_spawn(int kind);
+/* The collision view's count of faces drawn, or -1 when it draws none. */
+int prt_collision_faces(void);
 
 #ifdef __cplusplus
 }

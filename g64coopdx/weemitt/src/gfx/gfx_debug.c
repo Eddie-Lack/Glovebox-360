@@ -29,6 +29,8 @@ static struct {
     int vertCap;
     GLuint program, vao, vbo;
     int failed;
+    GfxDebugTri *tris;
+    int triCount, triCap, triDepth;
 } D;
 
 static const char LINE_VERTEX_SHADER[] =
@@ -91,6 +93,24 @@ void gfx_debug_lines(const GfxDebugLine *lines, int count, int depth) {
     }
     D.count = count > 0 ? count : 0;
     D.depth = depth;
+}
+
+void gfx_debug_tris(const GfxDebugTri *tris, int count, int depth) {
+    if (count > D.triCap) {
+        GfxDebugTri *n = realloc(D.tris, (size_t)count * sizeof(*n));
+
+        if (n == NULL) {
+            D.triCount = 0;
+            return;
+        }
+        D.tris = n;
+        D.triCap = count;
+    }
+    if (count > 0) {
+        memcpy(D.tris, tris, (size_t)count * sizeof(*tris));
+    }
+    D.triCount = count > 0 ? count : 0;
+    D.triDepth = depth;
 }
 
 static GLuint compile_shader(GLenum type, const char *src) {
@@ -209,85 +229,56 @@ static void put_vertex(LineVertex *v, ClipPoint c, unsigned int color) {
     v->a = (float)((color >> 24) & 255) / 255.0f;
 }
 
-void gfx_debug_draw(GLuint fbo, int width, int height) {
-    const float *m = gfxScene.vp;
-    float eye[3];
-    int haveEye;
-    int n = 0;
-    int i;
+/* A point moved along its line of sight to the camera keeps its place in the picture. A small pull keeps a line or
+   a face that lies in a surface from fighting with that surface in the depth test. */
+static ClipPoint pulled_clip(const float *m, const float *eye, int haveEye, const float *at) {
+    float p[3];
 
-    if (D.count <= 0 || !gfxScene.valid || D.failed) {
-        return;
+    memcpy(p, at, sizeof(p));
+    if (haveEye) {
+        float dx = eye[0] - p[0];
+        float dy = eye[1] - p[1];
+        float dz = eye[2] - p[2];
+        float dist = sqrtf(dx * dx + dy * dy + dz * dz);
+        float pull = dist > 1.0f ? 0.003f + 0.5f / dist : 0.0f;
+
+        p[0] += dx * pull;
+        p[1] += dy * pull;
+        p[2] += dz * pull;
     }
-    if (D.program == 0 && !make_program()) {
-        D.failed = 1;
-        gfx_log("gfx: the debug line shader did not build; no overlay lines will be drawn");
-        return;
-    }
-    if (D.vertCap < D.count * 2) {
-        LineVertex *nv = realloc(D.verts, (size_t)D.count * 2 * sizeof(*nv));
+    return to_clip(m, p);
+}
+
+static ClipPoint cut_at(ClipPoint a, ClipPoint b, float t) {
+    ClipPoint c;
+
+    c.x = a.x + (b.x - a.x) * t;
+    c.y = a.y + (b.y - a.y) * t;
+    c.z = a.z + (b.z - a.z) * t;
+    c.w = a.w + (b.w - a.w) * t;
+    return c;
+}
+
+static int grow_verts(int need) {
+    if (D.vertCap < need) {
+        LineVertex *nv = realloc(D.verts, (size_t)need * sizeof(*nv));
 
         if (nv == NULL) {
-            return;
+            return 0;
         }
         D.verts = nv;
-        D.vertCap = D.count * 2;
+        D.vertCap = need;
     }
-    haveEye = camera_position(m, eye);
-    for (i = 0; i < D.count; i++) {
-        ClipPoint c[2];
-        float da;
-        float db;
-        int k;
+    return 1;
+}
 
-        for (k = 0; k < 2; k++) {
-            float p[3];
-
-            memcpy(p, k ? D.lines[i].b : D.lines[i].a, sizeof(p));
-            if (haveEye) {
-                /* A point moved along its line of sight to the camera keeps its place in the picture. A small
-                   pull keeps a line that lies in a surface from fighting with that surface in the depth test. */
-                float dx = eye[0] - p[0];
-                float dy = eye[1] - p[1];
-                float dz = eye[2] - p[2];
-                float dist = sqrtf(dx * dx + dy * dy + dz * dz);
-                float pull = dist > 1.0f ? 0.003f + 0.5f / dist : 0.0f;
-
-                p[0] += dx * pull;
-                p[1] += dy * pull;
-                p[2] += dz * pull;
-            }
-            c[k] = to_clip(m, p);
-        }
-        /* Clip against the near plane (z = -w) as the renderer does. */
-        da = c[0].z + c[0].w;
-        db = c[1].z + c[1].w;
-        if (da < 0.0f && db < 0.0f) {
-            continue;
-        }
-        if (da < 0.0f || db < 0.0f) {
-            float t = da / (da - db);
-            ClipPoint *out = da < 0.0f ? &c[0] : &c[1];
-            ClipPoint cut;
-
-            cut.x = c[0].x + (c[1].x - c[0].x) * t;
-            cut.y = c[0].y + (c[1].y - c[0].y) * t;
-            cut.z = c[0].z + (c[1].z - c[0].z) * t;
-            cut.w = c[0].w + (c[1].w - c[0].w) * t;
-            *out = cut;
-        }
-        put_vertex(&D.verts[n++], c[0], D.lines[i].color);
-        put_vertex(&D.verts[n++], c[1], D.lines[i].color);
-    }
-    if (n == 0) {
-        return;
-    }
+static void draw_verts(GLuint fbo, int width, int height, int n, int depth, GLenum mode) {
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width, height);
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_CULL_FACE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    if (D.depth) {
+    if (depth) {
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LEQUAL);
     } else {
@@ -300,12 +291,111 @@ void gfx_debug_draw(GLuint fbo, int width, int height) {
     glBindVertexArray(D.vao);
     glBindBuffer(GL_ARRAY_BUFFER, D.vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)n * sizeof(LineVertex), D.verts, GL_STREAM_DRAW);
-    glDrawArrays(GL_LINES, 0, n);
+    glDrawArrays(mode, 0, n);
     glBindVertexArray(0);
     glUseProgram(0);
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glDepthFunc(GL_ALWAYS);
+}
+
+/* The triangles: each one cut by the near plane (z = -w) into at most two. */
+static void draw_tris(GLuint fbo, int width, int height, const float *m, const float *eye, int haveEye) {
+    int n = 0;
+    int i;
+
+    if (!grow_verts(D.triCount * 6)) {
+        return;
+    }
+    for (i = 0; i < D.triCount; i++) {
+        const GfxDebugTri *t = &D.tris[i];
+        unsigned int color = t->color;
+        ClipPoint c[3], poly[4];
+        float d[3];
+        int k;
+        int count = 0;
+
+        if (haveEye) {
+            float to[3] = {eye[0] - t->p[0][0], eye[1] - t->p[0][1], eye[2] - t->p[0][2]};
+
+            if (t->n[0] * to[0] + t->n[1] * to[1] + t->n[2] * to[2] < 0.0f) {
+                color = t->back;
+            }
+        }
+        if ((color >> 24) == 0) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            c[k] = pulled_clip(m, eye, haveEye, t->p[k]);
+            d[k] = c[k].z + c[k].w;
+        }
+        for (k = 0; k < 3; k++) {
+            int next = (k + 1) % 3;
+
+            if (d[k] >= 0.0f) {
+                poly[count++] = c[k];
+            }
+            if ((d[k] >= 0.0f) != (d[next] >= 0.0f)) {
+                poly[count++] = cut_at(c[k], c[next], d[k] / (d[k] - d[next]));
+            }
+        }
+        for (k = 1; k + 1 < count; k++) {
+            put_vertex(&D.verts[n++], poly[0], color);
+            put_vertex(&D.verts[n++], poly[k], color);
+            put_vertex(&D.verts[n++], poly[k + 1], color);
+        }
+    }
+    if (n > 0) {
+        draw_verts(fbo, width, height, n, D.triDepth, GL_TRIANGLES);
+    }
+}
+
+void gfx_debug_draw(GLuint fbo, int width, int height) {
+    const float *m = gfxScene.vp;
+    float eye[3];
+    int haveEye;
+    int n = 0;
+    int i;
+
+    if ((D.count <= 0 && D.triCount <= 0) || !gfxScene.valid || D.failed) {
+        return;
+    }
+    if (D.program == 0 && !make_program()) {
+        D.failed = 1;
+        gfx_log("gfx: the debug line shader did not build; no overlay lines will be drawn");
+        return;
+    }
+    haveEye = camera_position(m, eye);
+    if (D.triCount > 0) {
+        draw_tris(fbo, width, height, m, eye, haveEye);
+    }
+    if (D.count <= 0 || !grow_verts(D.count * 2)) {
+        return;
+    }
+    for (i = 0; i < D.count; i++) {
+        ClipPoint c[2];
+        float da;
+        float db;
+
+        c[0] = pulled_clip(m, eye, haveEye, D.lines[i].a);
+        c[1] = pulled_clip(m, eye, haveEye, D.lines[i].b);
+        /* Clip against the near plane (z = -w) as the renderer does. */
+        da = c[0].z + c[0].w;
+        db = c[1].z + c[1].w;
+        if (da < 0.0f && db < 0.0f) {
+            continue;
+        }
+        if (da < 0.0f || db < 0.0f) {
+            ClipPoint *out = da < 0.0f ? &c[0] : &c[1];
+
+            *out = cut_at(c[0], c[1], da / (da - db));
+        }
+        put_vertex(&D.verts[n++], c[0], D.lines[i].color);
+        put_vertex(&D.verts[n++], c[1], D.lines[i].color);
+    }
+    if (n > 0) {
+        draw_verts(fbo, width, height, n, D.depth, GL_LINES);
+    }
 }
 
 void gfx_debug_shutdown(void) {
@@ -320,5 +410,6 @@ void gfx_debug_shutdown(void) {
     }
     free(D.lines);
     free(D.verts);
+    free(D.tris);
     memset(&D, 0, sizeof(D));
 }

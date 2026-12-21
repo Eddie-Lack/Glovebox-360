@@ -556,7 +556,7 @@ cheats: cheats-build
 
 # Practice's tools with the real game (tests/rom/practice.c): the quick actions, save and load, the warp, the reset,
 # frame advance and slow motion; on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
-PRACTICE_ROM_SRC := tests/rom/practice.c src/client/practice.c src/client/instances.c src/client/imsg.c \
+PRACTICE_ROM_SRC := tests/rom/practice.c src/client/practice.c src/client/practicefile.c src/client/instances.c src/client/imsg.c \
                     src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c src/rollback/engine_game.c \
                     src/rollback/rollback.c weemitt/src/port/statehash.c
 practice-build: savestates

@@ -451,6 +451,48 @@ void rb_engine_slot_clear(int slot) {
     }
 }
 
+const uint8_t *rb_engine_slot_bytes(int slot, size_t *size) {
+    if (slot < 0 || slot >= RB_ENGINE_SLOTS || !slots[0][slot].state)
+        return NULL;
+    *size = engine_state_used(slots[0][slot].state);
+    return *size ? slots[0][slot].state : NULL;
+}
+
+int rb_engine_slot_put(int slot, int level, const uint8_t *state, size_t size) {
+    static uint64_t puts;
+    uint8_t *copy[2];
+    size_t at, data;
+    int side;
+    if (slot < 0 || slot >= RB_ENGINE_SLOTS || size < ENGINE_STATE_HEADER || engine_state_used(state) != size ||
+        size > ops.state_size)
+        return -1;
+    data = engine_state_data(state);
+    if (data < ENGINE_STATE_HEADER || data > size)
+        return -1;
+    copy[0] = malloc(size);
+    copy[1] = malloc(size);
+    if (!copy[0] || !copy[1]) {
+        free(copy[0]);
+        free(copy[1]);
+        return -1;
+    }
+    memcpy(copy[0], state, size);
+    /* The versions of the pieces, 8 bytes each between the header and the data. A live version is a count that
+       starts at 0 in each run; the top bit set never meets one. */
+    puts++;
+    for (at = ENGINE_STATE_HEADER; at + 8 <= data; at += 8) {
+        uint64_t v = (1ull << 63) | puts;
+        memcpy(copy[0] + at, &v, 8);
+    }
+    memcpy(copy[1], copy[0], size);
+    for (side = 0; side < 2; side++) {
+        free(slots[side][slot].state);
+        slots[side][slot].state = copy[side];
+        slots[side][slot].level = level;
+    }
+    return 0;
+}
+
 void rb_engine_slots_clear(void) {
     int side, slot;
     for (side = 0; side < 2; side++)

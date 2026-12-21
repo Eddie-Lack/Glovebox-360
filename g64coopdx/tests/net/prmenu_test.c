@@ -99,6 +99,36 @@ uint32_t prt_memory_read(uint32_t address, int size, int *ok) {
     return v;
 }
 
+int prt_collision_faces(void) { return -1; }
+static int frameLogCount;
+int prt_frame_log_count(void) { return frameLogCount; }
+int prt_frame_log(int age, pr_frame_entry *out) {
+    if (age >= frameLogCount)
+        return 0;
+    memset(out, 0, sizeof *out);
+    out->frame = (uint32_t)(100 - age);
+    out->held = PR_A;
+    out->reads = 1;
+    return 1;
+}
+void prt_frame_log_clear(void) { frameLogCount = 0; }
+const char *prt_action_name(int mode, char *number, int size) {
+    snprintf(number, (size_t)size, "%d", mode);
+    return number;
+}
+static int spawnWatch, spawnMade = -1;
+void prt_spawn_watch(int on) { spawnWatch = on; }
+int prt_spawn_list(uint8_t *kinds, int max) {
+    /* A garib, the extra life and one enemy. */
+    static const uint8_t made[] = {0, 2, 19 + 23};
+    int i;
+    for (i = 0; i < 3 && i < max; i++)
+        kinds[i] = made[i];
+    return spawnWatch ? 3 : -1;
+}
+const char *prt_spawn_name(int kind) { return kind == 0 ? "Garib" : kind == 2 ? "Garib: extra life" : "Denis"; }
+void prt_spawn(int kind) { spawnMade = kind; }
+void prt_state_file(int what) { (void)what; }
 int prt_inspect_line(int page, int line, char *buf, int size) {
     (void)page;
     snprintf(buf, (size_t)size, "line %d", line);
@@ -166,7 +196,7 @@ static void menu(void) {
     press(PR_UP);
     press(PR_UP);
     check(strcmp(pr_menu_row(), "Slot") == 0, "up selects the row before");
-    for (i = 0; i < 9; i++)
+    for (i = 0; i < 13; i++)
         press(PR_DOWN);
     check(strcmp(pr_menu_row(), "Clear all slots") == 0, "Clear all slots is the last row");
     clears[1] = 0;
@@ -426,6 +456,114 @@ static void tools(void) {
     memset(pr_watch, 0, sizeof pr_watch);
 }
 
+/* Milestone 13's picture tools: Fog in Game, Hide objects in Inspect. */
+static void view_tools(void) {
+    static const char *const fog[] = {"Game", "Fog"};
+    static const char *const hide[] = {"Inspect", "Hide objects", "Sky"};
+    static const char *const all[] = {"Show everything"};
+    chord();
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    pr_state.fogOff = 0;
+    check(go(fog, 2), "Game has Fog");
+    press(PR_RIGHT);
+    check(pr_state.fogOff == 1, "Fog turns off");
+    press(PR_LEFT);
+    check(pr_state.fogOff == 0, "Fog is as the level again");
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    pr_state.hide = 0;
+    check(go(hide, 3), "Inspect has Hide objects");
+    press(PR_A);
+    check(pr_state.hide == 1u << 9, "A hides the sky");
+    press(PR_UP);
+    press(PR_A);
+    check(pr_state.hide == (1u << 9 | 1u << 8), "A hides the debris too");
+    check(go(all, 1), "Hide objects has Show everything");
+    press(PR_A);
+    check(pr_state.hide == 0, "Show everything shows every kind");
+    back_out();
+    {
+        static const char *const coll[] = {"Inspect", "Collision view", "Collision view"};
+        static const char *const floors[] = {"Faces shown", "Floors"};
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        pr_state.collMode = 0;
+        pr_state.collHidden = 0;
+        check(go(coll, 3), "Inspect has Collision view");
+        press(PR_RIGHT);
+        check(pr_state.collMode == 1, "the collision view turns on see-through");
+        check(go(floors, 2), "Collision view has Faces shown");
+        press(PR_A);
+        check(pr_state.collHidden == 1, "A hides the floors");
+        press(PR_A);
+        check(pr_state.collHidden == 0, "A shows them again");
+        pr_state.collMode = 0;
+        back_out();
+    }
+    {
+        static const char *const log[] = {"Inspect", "Frame log"};
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        frameLogCount = 3;
+        pr_state.frameLog = 0;
+        check(go(log, 2), "Inspect has Frame log");
+        press(PR_A);
+        check(pr_menu_view != NULL, "A opens the frame log");
+        press(PR_L);
+        check(pr_state.frameLog == 1, "L turns the frame log on");
+        press(PR_Z);
+        check(frameLogCount == 0, "Z clears the frame log");
+        press(PR_B);
+        check(pr_menu_view == NULL, "B leaves the frame log");
+        pr_state.frameLog = 0;
+        back_out();
+    }
+    {
+        static const char *const spawn[] = {"Inspect", "Spawn actor"};
+        static const char *const warp[] = {"Warp", "Difficulty"};
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        check(go(spawn, 2), "Inspect has Spawn actor");
+        check(pr_menu_hint() && strcmp(pr_menu_hint(), "Modified game! May crash") == 0, "Spawn actor warns");
+        press(PR_A);
+        check(pr_menu_view != NULL && spawnWatch, "A opens Spawn actor, which asks for the game's list");
+        press(PR_DOWN);
+        press(PR_DOWN);
+        press(PR_A);
+        check(spawnMade == 19 + 23 && !pr_menu_open && !spawnWatch, "A makes the third kind and closes the menu");
+        chord();
+        back_out();
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        pr_state.difficulty = 0;
+        check(go(warp, 2), "Warp has Difficulty");
+        press(PR_RIGHT);
+        press(PR_RIGHT);
+        check(pr_state.difficulty == 2, "Difficulty goes to Medium");
+        pr_state.difficulty = 0;
+        back_out();
+    }
+    {
+        static const char *const line[] = {"Game", "Trainers", "Line keeper"};
+        static const char *const log[] = {"Trainer log"};
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        pr_state.trainers = 0;
+        pr_state.trainerLog = 0;
+        check(go(line, 3), "Trainers has Line keeper");
+        press(PR_A);
+        check(pr_state.trainers == 4, "A turns the line keeper on");
+        check(go(log, 1), "Trainers has Trainer log");
+        press(PR_RIGHT);
+        check(pr_state.trainerLog == 1, "the trainers' log shows 5 lines");
+        pr_state.trainers = pr_state.trainerLog = 0;
+        back_out();
+    }
+}
+
 int main(void) {
     pr_menus_init();
     pr_settings_default(&pr_set);
@@ -434,6 +572,7 @@ int main(void) {
     settings();
     draw();
     tools();
+    view_tools();
     printf("%s the practice menu\n", failed ? "FAIL" : "ok  ");
     return failed;
 }

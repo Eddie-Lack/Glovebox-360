@@ -86,6 +86,8 @@ void G64PracticeInspect(G64Inspect *out);
 #define G64_MASH_MIN 3
 #define G64_MBZ_AFTER 6
 #define G64_MBZ_LONGEST 40
+#define G64_LINE_STRIP 40
+enum { G64_LINE_OK, G64_LINE_CAMERA, G64_LINE_SLOW, G64_LINE_NO_STICK, G64_LINE_LATCHING, G64_LINE_JUMPED };
 typedef struct {
     int presses, onTime; /* in this run; the first press has no gap */
     int gap;             /* frames between the last two presses */
@@ -107,6 +109,17 @@ typedef struct G64TrainerView {
     G64MbzTry mbz;
     int mbzTries;     /* finished attempts */
     G64MbzTry mbzLast;
+    /* Line keeper (milestone 13), the practice ROM's: while the glove walks or rolls the ball with the stick held
+       still and the camera behind it, which C button keeps the walk on its line. err is the view's turn off the
+       line (radians, less than 0 to the right), cross the walk's drift sideways (units, less than 0 to the left).
+       strip holds the last 40 frames' C taps: 0 none, 1 left, 2 right. */
+    int lineLive, lineAdvice, lineWhy; /* advice: 0 none, 1 C-right, 2 C-left; why: G64_LINE_ */
+    float lineErr, lineCross;
+    unsigned char lineStrip[G64_LINE_STRIP];
+    int lineShare;     /* frames with a C tap in the last 20 */
+    int lineWalks;     /* finished walks of 20 frames or more */
+    int lineLastFrames;
+    float lineLastCross;
 } G64TrainerView;
 /* After each update's game logic (weemitt/src/port/frame.c). */
 void G64PracticeTrainerStep(void);
@@ -125,6 +138,12 @@ int G64MashGrade(const G64MashRun *r);
 #define G64_TOOL_CHAOS 3      /* chaos inputs: 0 off, 1 rare, 2 sometimes, 3 often */
 #define G64_TOOL_ACTION 4     /* set the glove's action now: an index in the list of 41 actions */
 #define G64_TOOL_BALL_STATE 5 /* set the ball's state now: 0 burst, 1 release, 2 normal */
+#define G64_TOOL_DIFFICULTY 6 /* the save file's difficulty: 0 easy, 1 medium, 2 hard */
+#define G64_TOOL_SPAWN 7      /* make an actor in front of the glove: G64_SPAWN_ numbers */
+/* Spawn actor's numbers: a garib's type (0 to 3), a pick-up (4 + 0 to 14), an enemy's type (19 + 0 to 58). */
+#define G64_SPAWN_PICKUP 4
+#define G64_SPAWN_ENEMY 19
+#define G64_SPAWN_KINDS 78
 #define G64_PRACTICE_ACTION_COUNT 41
 #define G64_PRACTICE_POKES 8
 /* The client's mark in the player's buttons for controller 2's L (moon jump). The game never gets it. */
@@ -146,13 +165,16 @@ typedef struct {
     int mode, size, bits, period;
 } G64PokeView;
 typedef struct {
-    int moon, noclip, camera, chaos;
+    int moon, noclip, camera, chaos, difficulty;
+    unsigned spawned; /* actors that Spawn actor made in this game */
     unsigned chaosCount, setCount, pokeWrites, flips, lastFlip;
     int lastFlipBit, pokesRunning;
     G64PokeView poke[G64_PRACTICE_POKES];
 } G64ToolsView;
 int G64PracticeCrystals(void);
 void G64PracticeTools(G64ToolsView *out);
+/* Spawn actor's list: which numbers an add would make now (1 each in fits), and their names. It only reads. */
+void G64PracticeSpawnList(unsigned char fits[G64_SPAWN_KINDS], char names[G64_SPAWN_KINDS][20]);
 
 #ifdef __cplusplus
 }

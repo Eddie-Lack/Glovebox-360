@@ -103,6 +103,34 @@ def shoot(pid, display, path):
     return r.returncode == 0 and os.path.exists(path)
 
 
+def read_strip(pid, display, work):
+    """The timing strip in a picture of the window, read with tools/stripdecode.py: (the values, the error)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    import stripdecode  # noqa: E402
+    path = os.path.join(work, "strip.pgm")
+    if not shoot(pid, display, path):
+        return None, "no picture"
+    with open(path, "rb") as f:
+        raw = f.read()
+    fields, at = [], 0
+    while len(fields) < 4:
+        m = re.compile(rb"\s*(#[^\n]*\n\s*)*(\S+)").match(raw, at)
+        fields.append(m.group(2))
+        at = m.end()
+    w, h, top = int(fields[1]), int(fields[2]), int(fields[3])
+    if fields[0] != b"P5":
+        return None, "not a gray picture"
+    # A picture of 16 bits a pixel keeps the high byte of each.
+    pic = raw[at + 1:at + 1 + w * h] if top < 256 else raw[at + 1:at + 1 + 2 * w * h:2]
+    # The picture fills the window at 4:3, with bars on two sides when the window is wider or taller.
+    scale = min(w / 320.0, h / 240.0)
+    x0 = (w - 320 * scale) / 2 + stripdecode.STRIP_X * scale
+    y0 = (h - 240 * scale) / 2 + stripdecode.STRIP_Y * scale
+    data, error, _ = stripdecode.read_band(stripdecode.picture_reader(pic, w, x0, y0, stripdecode.BLOCK_W * scale,
+                                                                     scale))
+    return data, error
+
+
 def snap(shots, pid, display, name, wait):
     """With --shots, a picture of the program's window once it has had time to draw (wait, in seconds). Without
     --shots, nothing. Returns whether a picture was written."""
@@ -939,7 +967,7 @@ def practice(args, work, display, shots):
                     "the menu opens on Savestate again")
         for name in ("g", "g", "g", "c"):
             key(name)
-        for _ in range(7):
+        for _ in range(8):
             key("g", 0.3)
         mark = len(one.log())
         key("c")
@@ -1016,6 +1044,141 @@ def practice(args, work, display, shots):
         time.sleep(3)
         pokes = re.findall(r"practice: the game's tools: [^\n]*, pokes (\d+)", one.log()[mark:])
         ok &= check(pokes[-1:] in (["1"], []), "the poke holds through the reset (%s)" % pokes)
+        # Inspect's Hide objects hides the level's landscape in the picture alone, and shows it again.
+        mark = len(one.log())
+        c_buttons()
+        key("c")
+        for _ in range(7):
+            key("g", 0.3)
+        key("c")
+        ok &= check(since(mark, r"practice menu: Hide objects\|Landscape\|", 10) is not None,
+                    "Inspect has Hide objects")
+        key("c")
+        c_buttons()
+        ok &= check(since(mark, r"practice: the view hides \d+ actors, \d+ sprites, [1-9]\d* commands", 10) is not None,
+                    "Hide objects takes the landscape out of the picture")
+        snap(shots, one.proc.pid, display, "practice-hide", 0)
+        mark = len(one.log())
+        c_buttons()
+        key("c")
+        c_buttons()
+        ok &= check(since(mark, r"practice: the view hides 0 actors, 0 sprites, 0 commands", 10) is not None,
+                    "the landscape comes back")
+        # Inspect's Collision view draws the level's faces over the picture, and Face info finds the face at the
+        # screen's center.
+        mark = len(one.log())
+        c_buttons()
+        key("x")
+        key("t")
+        key("c")
+        ok &= check(since(mark, r"practice menu: Collision view\|Collision view\|", 10) is not None,
+                    "Inspect has Collision view")
+        key("h")
+        for _ in range(6):
+            key("g", 0.3)
+        key("c")
+        c_buttons()
+        m = since(mark, r"practice: the collision view draws (\d+) faces, (\d+) triangles, (\d+) lines; "
+                        r"the center's face (is found|is none)", 10)
+        ok &= check(m is not None and int(m.group(1)) > 0, "the collision view draws the level's faces (%s)" %
+                    (m and m.group(0)))
+        ok &= check(since(mark, r"practice: the collision view [^\n]*the center's face is found", 10) is not None,
+                    "Face info finds the face at the screen's center")
+        snap(shots, one.proc.pid, display, "practice-collision", 0)
+        mark = len(one.log())
+        c_buttons()
+        for _ in range(6):
+            key("t", 0.3)
+        key("f")
+        c_buttons()
+        ok &= check(since(mark, r"practice menu: Collision view\|Collision view\|", 10) is not None,
+                    "the menu goes back to the view's switch")
+        # Show missed taps counts the taps shorter than a game frame. The timing strip draws its band, and the
+        # decoder reads the level from a picture of it.
+        mark = len(one.log())
+        c_buttons()
+        key("x")
+        for _ in range(3):
+            key("g", 0.3)
+        ok &= check(since(mark, r"practice menu: Inspect\|Show missed taps\|", 10) is not None,
+                    "Inspect has Show missed taps")
+        key("c")
+        key("g")
+        key("c")
+        c_buttons()
+        for _ in range(8):
+            subprocess.run(["xdotool", "key", "--delay", "1", "z"], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.4)
+        ok &= check(since(mark, r"practice: missed taps [1-9]", 10) is not None, "a short tap counts as missed")
+        time.sleep(1)
+        data, error = read_strip(one.proc.pid, display, work)
+        ok &= check(data is not None and data[19] == 10, "the timing strip decodes with level 10 (%s)" %
+                    (error or (data and data[19])))
+        snap(shots, one.proc.pid, display, "practice-strip", 0)
+        c_buttons()
+        key("c")
+        key("t")
+        key("c")
+        c_buttons()
+        # The frame log records the game's frames, and its view shows them.
+        mark = len(one.log())
+        c_buttons()
+        for _ in range(5):
+            key("t", 0.3)
+        ok &= check(since(mark, r"practice menu: Inspect\|Frame log records\|", 10) is not None,
+                    "Inspect has Frame log records")
+        key("c")
+        c_buttons()
+        ok &= check(since(mark, r"practice: the frame log has \d+ entries", 15) is not None, "the frame log records")
+        c_buttons()
+        key("t")
+        key("c")
+        ok &= check(since(mark, r"practice menu: Inspect\|Frame log\|", 10) is not None, "Inspect has Frame log")
+        snap(shots, one.proc.pid, display, "practice-framelog", 1)
+        key("x")
+        key("g")
+        key("c")
+        c_buttons()
+        # Spawn actor lists what the level can make, and A makes the first: a garib in front of the glove.
+        mark = len(one.log())
+        c_buttons()
+        for _ in range(4):
+            key("g", 0.3)
+        ok &= check(since(mark, r"practice menu: Inspect\|Spawn actor\|", 10) is not None, "Inspect has Spawn actor")
+        key("c")
+        time.sleep(1)
+        snap(shots, one.proc.pid, display, "practice-spawn", 0)
+        key("c")
+        ok &= check(since(mark, r"practice: spawn at frame", 10) is not None, "Spawn actor makes a garib")
+        # Savestate's files: slot 1 and the recording written to the settings folder and read back, then the
+        # recording read from its file plays.
+        time.sleep(1)
+        mark = len(one.log())
+        c_buttons()
+        key("x")
+        for _ in range(4):
+            key("t", 0.3)
+        key("c")
+        # The page keeps its row from before: down until the row is Write slot to file.
+        found = None
+        for _ in range(16):
+            row = len(one.log())
+            key("g", 0.3)
+            found = since(row, r"practice menu: Savestate\|Write slot to file\|", 1)
+            if found:
+                break
+        ok &= check(found is not None, "Savestate has Write slot to file")
+        for name in ("c", "g", "c", "g", "c", "g", "c"):
+            key(name, 0.5)
+        for what in ("slot written to file", "slot read from file", "recording written to file",
+                     "recording read from file"):
+            ok &= check(since(mark, r"practice: file: " + what, 10) is not None, "Savestate's files: " + what)
+        key("x")
+        c_buttons()
+        mark = len(one.log())
+        chord("a", "h")
+        ok &= check(since(mark, r"practice menu: -\|-\|playback done", 30) is not None,
+                    "the recording from its file plays to its end")
     finally:
         one.stop()
     return ok

@@ -16,7 +16,11 @@ PORT_C_BEGIN
 #include "game.h"
 #include "jalloc.h"
 #include "libc.h"
+#include "save.h"
 #include "g64practice.h"
+#include "g64forge.h"
+
+extern s16 currentSaveSlot;
 
 extern u8 gamePaused;
 extern f32 levelHandScale;
@@ -537,6 +541,57 @@ void G64PracticePoke(int a, int b, unsigned address, unsigned value) {
 
 /* ---- The events and the frame */
 
+/* Spawn actor: the Forge's add (g64forge.c) of one object, 70 units in front of the glove and 25 above it, as
+   the practice ROM places it. The Forge's checks decide whether the level has the object and the heap has room. */
+static u32 spawned;
+
+static u16 spawn_what(s32 value) {
+    if (value >= 0 && value < G64_SPAWN_PICKUP)
+        return G64_FORGE_WHAT(G64_FORGE_GARIB, value);
+    if (value >= G64_SPAWN_PICKUP && value < G64_SPAWN_ENEMY)
+        return G64_FORGE_WHAT(G64_FORGE_PICKUP, value - G64_SPAWN_PICKUP);
+    if (value >= G64_SPAWN_ENEMY && value < G64_SPAWN_KINDS)
+        return G64_FORGE_WHAT(G64_FORGE_ENEMY, value - G64_SPAWN_ENEMY);
+    return 0xFFFF;
+}
+
+static void spawn(s32 value) {
+    u16 what = spawn_what(value);
+    f32 yaw = hand.rot.y;
+    if (what == 0xFFFF || !G64ForgeCanAdd(what))
+        return;
+    if (G64ForgePracticeAdd(what, hand.pos.x + 70.0f * __sinf(yaw), hand.pos.y + 25.0f,
+                            hand.pos.z + 70.0f * __cosf(yaw)))
+        spawned++;
+}
+
+void G64PracticeSpawnList(unsigned char fits[G64_SPAWN_KINDS], char names[G64_SPAWN_KINDS][20]) {
+    static const char *const garibs[4] = {"Garib", "Bang", "Garib: extra life", "Mad garib"};
+    static const char *const pickups[15] = {"Stun", "Death", "Frog", "Suction", "Hercules", "Speed up",
+                                            "Rotor blades", "Bowling ball", "Power ball", "Ball bearing",
+                                            "Beach ball", "Snowball", "Crystal ball", "Boomerang ball",
+                                            "Vanish ball"};
+    G64ForgeChoice c[64];
+    s32 i, k, n;
+    memclear(fits, G64_SPAWN_KINDS);
+    memclear(names, G64_SPAWN_KINDS * 20);
+    for (i = 0; i < G64_SPAWN_ENEMY; i++) {
+        const char *s = i < G64_SPAWN_PICKUP ? garibs[i] : pickups[i - G64_SPAWN_PICKUP];
+        for (k = 0; k < 19 && s[k]; k++)
+            names[i][k] = s[k];
+        fits[i] = (u8)G64ForgeCanAdd(spawn_what(i));
+    }
+    n = G64ForgePalette(G64_FORGE_ENEMY, c, 64);
+    for (i = 0; i < n; i++) {
+        s32 type = c[i].what & 0xFFF;
+        if (type >= G64_SPAWN_KINDS - G64_SPAWN_ENEMY)
+            continue;
+        for (k = 0; k < 19 && c[i].name[k]; k++)
+            names[G64_SPAWN_ENEMY + type][k] = c[i].name[k];
+        fits[G64_SPAWN_ENEMY + type] = c[i].fits;
+    }
+}
+
 void G64PracticeTool(int what, int value) {
     switch (what) {
         case G64_TOOL_MOON:
@@ -563,6 +618,16 @@ void G64PracticeTool(int what, int value) {
             break;
         case G64_TOOL_BALL_STATE:
             set_ball(value);
+            break;
+        case G64_TOOL_SPAWN:
+            spawn(value);
+            break;
+        case G64_TOOL_DIFFICULTY:
+            /* The file in play's difficulty, as the title's choice gives it. The save on the machine is not
+               written. */
+            if (value >= DIFFICULTY_EASY && value <= DIFFICULTY_HARD) {
+                saveSlot[currentSaveSlot].difficultyLevel = value;
+            }
             break;
         default:
             break;
@@ -610,6 +675,8 @@ void G64PracticeTools(G64ToolsView *out) {
     out->noclip = noclipSpeed;
     out->camera = cameraSpeed;
     out->chaos = chaosLevel;
+    out->difficulty = saveSlot[currentSaveSlot].difficultyLevel;
+    out->spawned = spawned;
     out->chaosCount = chaosCount;
     out->setCount = setCount;
     out->pokeWrites = pokeWrites;
