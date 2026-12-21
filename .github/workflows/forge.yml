@@ -57,7 +57,10 @@ jobs:
       - name: Build the Archipelago client's libraries for Windows
         run: make ap-deps-windows
       - name: Build the online program
-        run: make -C weemitt -j"$(nproc)" studio-windows64
+        # A release's build carries the release's version. Any other build names the newest release and its commit.
+        env:
+          VERSION: ${{ inputs.version }}
+        run: make -C weemitt -j"$(nproc)" studio-windows64 ${VERSION:+G64_VERSION="$VERSION"}
       - name: Build its sound player
         run: make -C weemitt -j"$(nproc)" lib-windows64-sound
       - name: Build the tool that makes level packs
@@ -105,7 +108,9 @@ jobs:
           path: g64coopdx/weemitt/deps/ap-linux64
           key: ap-deps-linux64-mbedtls-3.6.8-zlib-1.3.2-v1
       - name: Build the online program
-        run: make client
+        env:
+          VERSION: ${{ inputs.version }}
+        run: make client ${VERSION:+G64_VERSION="$VERSION"}
       - name: Run the tests that need no ROM
         run: make test
       - name: Run the Archipelago client's tests that need no server

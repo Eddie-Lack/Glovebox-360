@@ -865,7 +865,7 @@ As built in milestone 9. The player's list is `docs/podrace/codes.md`.
   `MIRROR`. The game takes it as the pack's option 15 (`game.pod_mirror`). The track's logic does not change: each
   player's stick x and C-left and C-right turn over, and the picture is drawn flipped. The renderer negates clip
   space's x for a perspective projection and turns the cull test over (`gfx_set_mirror`). The minimap is flipped too.
-- A track's secret: in the tournament, a garib bag lies off the racing line (option 14's bit 32, `game.pod_bag`).
+- A track's secret: in the tournament, a garib bag lies off the racing line (the hidden option 9, `game.pod_bag`).
   The game looks for it past the line's middle: beyond the line's edge, on ground the line's point reaches without
   a wall, not in water. Each player's pod takes it within 36 units. The race's result says so. Taking every bag of a
   circuit in one run pays the circuit's purse once more for each race at its end. The slot keeps the bags of the
@@ -895,6 +895,7 @@ Every new string on the screen. Racer and track names are in sections 5 and 8.
 | Setup page (new in milestone 9) | `MIRROR` |
 | Bags (new in milestone 9) | `BAGS` and the bags taken (`2/4`) in the garage, `GARIB BAG` and `BAG BONUS` in the results |
 | Option bars (new in milestone 9) | `CHEATS`, `MIRROR` |
+| Options with names | `OPTIONS` (the bar on `HOST GAME`, for every pack), `RACE`, `GARIB DASH`, `BALL RUN`, `LAST GLOVE`, `WATCH`, `ON`, `OFF`; in the basketball packs `EASY`, `MEDIUM`, `HARD` |
 | Unlocks | `NEW RACER`, `NEW CIRCUIT` |
 | Watched races and the next race (new) | `WATCH` on the main page, `AUTO NEXT` on the setup page, the option bar `AUTO NEXT` with the unit `S`, `NEXT` on the results board |
 | Option bars (changed) | `PARTS 1`, `PARTS 2` and `PARTS 3` take the place of the seven bars named after the part lines: they hold the tournament's part bonuses, three to a bar |

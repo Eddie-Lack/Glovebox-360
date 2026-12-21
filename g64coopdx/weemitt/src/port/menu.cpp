@@ -25,6 +25,7 @@ extern "C" {
 #include "../../../src/client/pausemenu.h"
 }
 #include "g64launcher.h"
+#include "g64version.h"
 #include "../../../src/archipelago/apclient.h"
 #include "../game/g64models.h"
 #include "../game/g64title.h"
@@ -2074,11 +2075,53 @@ static void mod_options_window() {
         return;
     }
     for (int n = 0; o && n < G64_PACK_OPTIONS; n++) {
-        if (!o[n].set) {
+        if (!o[n].set || o[n].hidden) {
             continue;
         }
         int v = netplay_option(n);
         ImGui::PushID(n);
+        if (o[n].flags) {
+            /* An option with flags: a box for each flag, under the option's label. */
+            ImGui::SeparatorText(o[n].label);
+            for (int b = 0; b < o[n].flags; b++) {
+                char name[G64_OPTION_NAME];
+                bool on = ((v >> b) & 1) != 0;
+                g64_pack_option_flag(&o[n], b, name, sizeof name);
+                if (ImGui::Checkbox(name, &on)) {
+                    v = on ? v | (1 << b) : v & ~(1 << b);
+                    netplay_set_option(n, v);
+                }
+            }
+            ImGui::PopID();
+            continue;
+        }
+        if (g64_pack_option_switch(&o[n])) {
+            /* A switch: a box. */
+            bool on = v != 0;
+            if (ImGui::Checkbox(o[n].label, &on)) {
+                netplay_set_option(n, on ? 1 : 0);
+            }
+            ImGui::PopID();
+            continue;
+        }
+        if (o[n].names[0]) {
+            /* Named values: a list. */
+            char shown[40];
+            g64_pack_option_text(&o[n], v, shown, sizeof shown);
+            ImGui::SetNextItemWidth(160.0f);
+            if (ImGui::BeginCombo(o[n].label, shown)) {
+                for (int at = o[n].min; at <= o[n].max; at += o[n].step) {
+                    char name[40];
+                    g64_pack_option_text(&o[n], at, name, sizeof name);
+                    if (ImGui::Selectable(name, at == v)) {
+                        netplay_set_option(n, at);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::PopID();
+            continue;
+        }
         ImGui::SetNextItemWidth(160.0f);
         /* The slider moves in the option's steps from its lowest value. */
         int steps = (o[n].max - o[n].min) / o[n].step, at = (v - o[n].min) / o[n].step;
@@ -4036,6 +4079,17 @@ static void pad_bar_focus(const char *label) {
 }
 #endif
 
+/* The program's version at the bar's right end, where the bar has room. */
+static void bar_version(void) {
+    const char *v = g64_version();
+    float w = ImGui::CalcTextSize(v).x;
+
+    if (ImGui::GetCursorPosX() + w + 28.0f < ImGui::GetWindowWidth()) {
+        ImGui::SameLine(ImGui::GetWindowWidth() - w - 12.0f);
+        ImGui::TextDisabled("%s", v);
+    }
+}
+
 /* A menu of the bar. A closed menu can take the controller's focus. */
 static bool bar_menu(const char *label, bool enabled = true) {
     bool open = ImGui::BeginMenu(label, enabled);
@@ -4206,6 +4260,7 @@ void menu_bar() {
         if (netplay_failed()) {
             ImGui::TextDisabled("   %s", netplay_failure());
         }
+        bar_version();
         ImGui::EndMainMenuBar();
         return;
     }
@@ -4260,6 +4315,7 @@ void menu_bar() {
             ImGui::MenuItem("Log window", NULL, &win.log);
             ImGui::EndMenu();
         }
+        bar_version();
         ImGui::EndMainMenuBar();
         return;
     }
@@ -4276,6 +4332,7 @@ void menu_bar() {
         ImGui::MenuItem("Log window", NULL, &win.log);
         ImGui::EndMenu();
     }
+    bar_version();
     ImGui::EndMainMenuBar();
 }
 
@@ -4910,6 +4967,8 @@ void menu_draw(SDL_Window *window) {
     bool apNotice = g64_launcher_ap() && ap_client_notice_waiting();
     /* The pause menu in a style other than the game's own draws here (g64pausestyles.cpp). */
     bool pauseStyled = menu_online() && !netplay_failed() && g64_pause_styles_wanted();
+    /* The program's version shows while the pause menu does. */
+    bool pauseVersion = menu_online() && netplay_pause_shown();
     {
         /* Its status draws over solo's picture too (draw_ap_status). */
         G64ApHud apHud;
@@ -4919,7 +4978,7 @@ void menu_draw(SDL_Window *window) {
     }
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
         && !studio_paused() && !tags && !ballTexts && !forge && !notice && !apNotice && flash == 0
-        && !pauseStyled && !practiceHud && !practiceGhost && !practiceTrainers) {
+        && !pauseStyled && !pauseVersion && !practiceHud && !practiceGhost && !practiceTrainers) {
         return;
     }
 #else
@@ -4972,6 +5031,17 @@ void menu_draw(SDL_Window *window) {
     if (pauseStyled) {
         g64_pause_styles_draw();
     }
+#ifdef PORT_STUDIO
+    if (pauseVersion) {
+        /* The program's version in the pause menu, at the picture's bottom right, in every style. */
+        const char *v = g64_version();
+        ImVec2 size = ImGui::CalcTextSize(v), all = ImGui::GetIO().DisplaySize;
+        ImVec2 at(all.x - size.x - 12.0f, all.y - size.y - 10.0f);
+
+        ImGui::GetForegroundDrawList()->AddText(ImVec2(at.x + 1.0f, at.y + 1.0f), IM_COL32(0, 0, 0, 200), v);
+        ImGui::GetForegroundDrawList()->AddText(at, IM_COL32(235, 235, 245, 230), v);
+    }
+#endif
     draw_ap_notice();
     draw_ap_status();
     if (forge) {

@@ -45,6 +45,7 @@ int engine_load(struct Engine *e, const void *buffer);
 #include "settings.h"
 #include "mouselook.h"
 #include "stickgate.h"
+#include "framepace.h"
 #include "u8file.h"
 
 #ifdef PORT_STUDIO
@@ -4368,6 +4369,8 @@ int main(int argc, char **argv) {
     int pacingKey = -1;
     int refresh = 0; /* the display's refresh rate in hertz, 0 when unknown */
     int vsyncSlack = 0; /* drawn frames in a row that VSync did not slow down */
+    int vsyncPaced = 0; /* 1 while VSync alone set the last pass's pace */
+    G64FramePace framePace = {0.0, 1.0, 0};
     int startW = 960;
     int startH = 720;
     char windowTitle[64];
@@ -5121,7 +5124,10 @@ menu_again:
         apply_gfx_options(&settings);
         set_view_wide(&settings, w, h);
         now = SDL_GetPerformanceCounter();
-        acc += (double)(now - last) / SDL_GetPerformanceFrequency();
+        /* While VSync sets the pace, a pass counts as whole refreshes: the pictures show a refresh apart, whenever
+           the passes start (framepace.h). */
+        acc += g64_frame_pace(&framePace, (double)(now - last) / SDL_GetPerformanceFrequency(),
+                              vsyncPaced && refresh > 0 && pacing > 0 ? (double)pacing / refresh : 0.0);
         last = now;
 #ifdef PORT_STUDIO
         /* g64coopdx: the game frames the window lets go after a stall, for practice's lag counter. */
@@ -5251,8 +5257,15 @@ menu_again:
                 if (n > 0) {
                     /* The drawn frames blend the last two game frames, as in the Original mode. A correction after a
                        wrong prediction then moves the other gloves over a frame, not at once. */
-                    gfx_interp_record((const GfxTask *)tasks, (int)n, online_cut() || vrSnapCut);
+                    gfx_interp_record((const GfxTask *)tasks, (int)n, (online_cut() | netplay_view_cut()) || vrSnapCut);
                     vrSnapCut = 0;
+                    if (getenv("G64_TEST_INTERP_LOG")) {
+                        /* A test: what the blend found in each game frame. */
+                        GfxInterpStats is;
+                        gfx_interp_stats(&is);
+                        printf("interp: frame %u total %d blended %d moved %d loose %d none %d cut %d\n",
+                               netplay_game_frame(), is.total, is.blended, is.moved, is.loose, is.noPartner, is.cut);
+                    }
                     /* g64coopdx: Non-stop's portraits draw their flyovers into the renderer's insets, with the view's
                        state back in the engine after. */
                     netplay_flyovers();
@@ -5634,6 +5647,7 @@ menu_again:
                     pacingKey = -2;
                     pacing = 0;
                 }
+                vsyncPaced = 0;
                 continue;
             }
             if (drawn % 120 == 1 || refresh == 0) {
@@ -5673,6 +5687,7 @@ menu_again:
                 }
                 pacing = interval;
             }
+            vsyncPaced = !software && settings.vsync && !vsyncFails;
             if (!software) {
                 /* If frames come back much sooner than a refresh, the driver is not waiting for VSync. */
                 if (spent < 0.4 / refresh * pacing) {

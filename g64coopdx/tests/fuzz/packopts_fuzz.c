@@ -26,6 +26,19 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             o[n].def > o[n].max || o[n].min < -G64_OPTION_LIMIT || o[n].max > G64_OPTION_LIMIT ||
             g64_pack_option_clamp(&o[n], o[n].def) != o[n].def)
             abort();
+        /* An option with flags: each flag has a name that fits, and the values are every set of them. */
+        if (o[n].flags) {
+            int k;
+            if (o[n].flags < 2 || o[n].flags > G64_OPTION_MAX_NAMES || o[n].min != 0 || o[n].step != 1 ||
+                o[n].max != (1 << o[n].flags) - 1 || g64_pack_option_switch(&o[n]))
+                abort();
+            for (k = 0; k < o[n].flags; k++)
+                if (!g64_pack_option_flag(&o[n], k, shown, sizeof shown) || shown[0] == 0 || strchr(shown, '+') ||
+                    strlen(shown) >= G64_OPTION_NAME)
+                    abort();
+            if (g64_pack_option_flag(&o[n], o[n].flags, shown, sizeof shown))
+                abort();
+        }
         /* Every value of the option has a text that fits. */
         if (o[n].names[0]) {
             int v;

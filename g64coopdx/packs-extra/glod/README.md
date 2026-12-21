@@ -14,7 +14,7 @@ A pod racing game mode for g64coopdx, in the extra packs: a pack of a script alo
 
 `make podrace` tests it with the ROM (`tests/rom/podrace.c`).
 
-The options: `LAPS`, `BOTS`, `DIFFICULTY`, `REVERSE`, `MODE` (0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove, 4
-a race of 16 computer racers to watch), `AUTO NEXT` (the seconds between a race's end and the next race on another
-track; 0 for none), `TOP GRADE`, `CHEATS` and `MIRROR`. `RACER` and `PARTS 1` to `PARTS 3` are the tournament's:
-the start screen sets them.
+The options: `LAPS`, `BOTS`, `DIFFICULTY`, `REVERSE`, `MODE` (`RACE`, `GARIB DASH`, `BALL RUN`, `LAST GLOVE`, and
+`WATCH`, a race of 16 computer racers to watch), `AUTO NEXT` (the seconds between a race's end and the next race on
+another track; 0 for none), `TOP GRADE`, `CHEATS` (five flags) and `MIRROR`. Four hidden options are the
+tournament's: the racer, three for the parts, and the garib bag. The start screen sets them.

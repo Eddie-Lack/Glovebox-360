@@ -104,6 +104,42 @@ int main(int argc, char **argv) {
     expect("names off the steps", "game.option(6, 'A', 0, 0, 3, 2, 'X|Y')", 0, -1, "", 0, 0, 0, 0, "");
     expect("too many values to name", "game.option(6, 'A', 0, 0, 16, 1, 'A|B|C|D|E|F|G|H|I|J|K|L|M|N|O|P|Q')", 0, -1,
            "", 0, 0, 0, 0, "");
+    expect("flags", "game.option(14, 'CHEATS', 0, 0, 7, 1, 'FAST+BIG HEADS+LOUD')", 1, 14, "CHEATS", 0, 0, 7, 1, "");
+    expect("flags with another range", "game.option(14, 'A', 0, 0, 6, 1, 'X+Y+Z')", 0, -1, "", 0, 0, 0, 0, "");
+    expect("flags from 1", "game.option(14, 'A', 1, 1, 7, 1, 'X+Y+Z')", 0, -1, "", 0, 0, 0, 0, "");
+    expect("flags on steps", "game.option(14, 'A', 0, 0, 3, 3, 'X+Y')", 0, -1, "", 0, 0, 0, 0, "");
+    expect("an empty flag", "game.option(14, 'A', 0, 0, 3, 1, 'X+')", 0, -1, "", 0, 0, 0, 0, "");
+    expect("a long flag", "game.option(14, 'A', 0, 0, 3, 1, 'X+ABCDEFGHIJKLMNOP')", 0, -1, "", 0, 0, 0, 0, "");
+    {
+        g64_pack_option o[G64_PACK_OPTIONS];
+        char t[32], u[32], v[32];
+        const char *s = "game.option(14, 'CHEATS', 5, 0, 7, 1, 'FAST+BIG HEADS+LOUD') game.option(1, 'A', 0, 0, 1) "
+                        "game.option(2, 'B', 0, 0, 2) game.option(3, 'C', 1, 0, 1, 1, 'OFF|ON')";
+        g64_pack_options(s, strlen(s), o);
+        g64_pack_option_text(&o[14], 5, t, sizeof t);
+        if (o[14].flags != 3 || !g64_pack_option_flag(&o[14], 0, u, sizeof u) || strcmp(u, "FAST") != 0 ||
+            !g64_pack_option_flag(&o[14], 1, u, sizeof u) || strcmp(u, "BIG HEADS") != 0 ||
+            !g64_pack_option_flag(&o[14], 2, v, sizeof v) || strcmp(v, "LOUD") != 0 ||
+            g64_pack_option_flag(&o[14], 3, v, sizeof v) || g64_pack_option_flag(&o[14], -1, v, sizeof v) ||
+            g64_pack_option_flag(&o[1], 0, v, sizeof v) || strcmp(t, "2/3") != 0) {
+            printf("FAIL the flags' names: %d [%s] [%s]\n", o[14].flags, u, t);
+            failed++;
+        }
+        {
+            g64_pack_option h[G64_PACK_OPTIONS];
+            const char *hs = "game.option(4, '_RACER', 0, 0, 24) game.option(5, 'R_', 0, 0, 24)";
+            g64_pack_options(hs, strlen(hs), h);
+            if (!h[4].set || !h[4].hidden || !h[5].set || h[5].hidden) {
+                printf("FAIL which options are hidden\n");
+                failed++;
+            }
+        }
+        if (!g64_pack_option_switch(&o[1]) || g64_pack_option_switch(&o[2]) || !g64_pack_option_switch(&o[3]) ||
+            g64_pack_option_switch(&o[14]) || g64_pack_option_switch(&o[0])) {
+            printf("FAIL which options are switches\n");
+            failed++;
+        }
+    }
     {
         g64_pack_option o[G64_PACK_OPTIONS];
         char t[32], u[32], v[32], w[32];
@@ -120,7 +156,7 @@ int main(int argc, char **argv) {
         }
     }
     {
-        g64_pack_option o = {1, "A", "", 0, 5, 120, 5, ""};
+        g64_pack_option o = {1, "A", "", 0, 5, 120, 5, "", 0, 0};
         if (g64_pack_option_clamp(&o, 47) != 45 || g64_pack_option_clamp(&o, 0) != 5 ||
             g64_pack_option_clamp(&o, 999) != 120 || g64_pack_option_clamp(&o, 7) != 5) {
             printf("FAIL the clamp\n");

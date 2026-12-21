@@ -180,6 +180,32 @@ int main(void) {
         check(fabsf(x[1] - sx) < 0.5f, "the garib stays in its place");
     }
 
+    /* A particle that flies 20 units to the right in a frame, and a new particle of the same picture 10 units
+       ahead of it, drawn first. The new one must not take the flying one's partner: the flying one lies nearer to
+       it. */
+    a[0].image = 500, a[0].w[0] = 0.0f, a[0].w[1] = 0.0f, a[0].w[2] = -300.0f;
+    b[1] = a[0];
+    b[1].w[0] = 20.0f;
+    b[0] = a[0];
+    b[0].w[0] = 30.0f;
+    {
+        float x[2], sx, sy, sz, mid[3] = {10.0f, 0.0f, -300.0f};
+        record(a, 1);
+        record(b, 2);
+        gfx_interp_set(0.5f);
+        gfx_interp_begin_draw();
+        for (i = 0; i < 2; i++)
+            x[i] = drawn_x(b, i);
+        gfx_interp_end_draw();
+        gfx_interp_set(1.0f);
+        gfx_interp_begin_record(1);
+        gfx_interp_end_record();
+        screen_of(b[0].w, &sx, &sy, &sz);
+        check(fabsf(x[0] - sx) < 0.5f, "a new particle ahead of a flying one doesn't take its partner");
+        screen_of(mid, &sx, &sy, &sz);
+        check(fabsf(x[1] - sx) < 0.5f, "the flying particle blends along its path");
+    }
+
     printf("interp_test: %d of %d checks passed\n", checks - failures, checks);
     return failures ? 1 : 0;
 }

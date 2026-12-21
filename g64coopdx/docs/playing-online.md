@@ -354,6 +354,9 @@ folder isn't deleted either.
 MODS, LOAD PACK, EDIT PACK and MY LEVELS read the packs again when they open. A new save from the level editor, a new
 download, or a folder you copied in shows without a restart.
 
+A pack with options adds **OPTIONS** below **SOLO**: a page with a bar for each option, as on the pack's page in
+**MODS**.
+
 To try a pack alone, choose it on **PACK** and press **SOLO** below **START**. The game starts at once in the pack's
 level, hosted on your own computer. Nobody else can join it. To edit the pack, use **LEVEL EDITOR**, **EDIT PACK**,
 or start the program with `--try-pack FOLDER`.

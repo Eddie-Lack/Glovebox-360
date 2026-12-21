@@ -9,6 +9,7 @@
 #include "../game/g64title.h"
 #include "../game/g64models.h"
 #include "g64launcher.h"
+#include "g64version.h"
 #include "prefpath.h"
 #include "menu.h"
 #include "../../../src/client/netplay.h"
@@ -764,6 +765,8 @@ enum {
     PAGE_GLOD_MODES, PAGE_GLOD_SETUP,
     /* A slot's codes and its cheats. */
     PAGE_GLOD_CODE, PAGE_GLOD_CHEATS,
+    /* HOST GAME's pack's options. */
+    PAGE_HOST_OPTIONS,
     /* SINGLEPLAYER's and HOST GAME's CUSTOM (g64custompage.h). */
     PAGE_CUSTOM,
 };
@@ -772,7 +775,7 @@ enum {
     R_HOST_PAGE, R_JOIN_PAGE, R_QUIT,
     R_SINGLE_PAGE, R_MULTI_PAGE, R_EDITOR_PAGE, R_SETTINGS_PAGE, R_MODS_PAGE, R_PLAYER_PAGE, R_CAMERA_PAGE,
     R_ONLINE_PAGE, R_CONTROLS, R_PICTURE, R_SOUND, R_MOD, R_GRAY,
-    R_PLAYERS, R_BALL_CONTROLS, R_ANY_BALL, R_ANY_WORLD, R_LEVEL, R_LISTED, R_TITLE, R_PACK, R_HOST, R_TRY,
+    R_PLAYERS, R_BALL_CONTROLS, R_ANY_BALL, R_ANY_WORLD, R_LEVEL, R_LISTED, R_TITLE, R_PACK, R_HOST, R_HOST_OPTIONS, R_TRY,
     R_CODE, R_JOIN, R_ROOM, R_ROOM_NONE,
     R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_DELAY, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE, R_TAGS,
     R_COPY, R_START_NOW, R_CANCEL, R_PACK_YES, R_PACK_NO, R_LEAVE_YES, R_LEAVE_NO,
@@ -1353,6 +1356,7 @@ static int glodMode;
 static int parent_of(int page, int *what) {
     switch (page) {
         case PAGE_HOST: *what = R_HOST_PAGE; return PAGE_MULTI;
+        case PAGE_HOST_OPTIONS: *what = R_HOST_OPTIONS; return PAGE_HOST;
         case PAGE_JOIN: *what = R_JOIN_PAGE; return PAGE_MULTI;
         case PAGE_PLAYER: *what = R_PLAYER_PAGE; return PAGE_SETTINGS;
         case PAGE_CAMERA: *what = R_CAMERA_PAGE; return PAGE_SETTINGS;
@@ -1423,6 +1427,7 @@ static int backdrop_of(int page) {
         case PAGE_LOAD: return 25;     /* Prehistoric 1 */
         case PAGE_MULTI:
         case PAGE_HOST:
+        case PAGE_HOST_OPTIONS:
         case PAGE_JOIN:
         case PAGE_WAIT: return 15;     /* Carnival 1 */
         case PAGE_EDITOR:
@@ -2193,6 +2198,37 @@ static const char *option_text(const pack_entry *e, int k) {
     return t;
 }
 
+/* A pack's option rows: a bar for each option, and a bar for each flag of an option with flags. A row's number is
+   the option's, plus 256 times the flag's number and one. The texts stay as they are until the page is built
+   again. */
+static void option_rows(int m) {
+    static char flagName[G64_PACK_OPTIONS * G64_OPTION_MAX_NAMES][G64_OPTION_NAME];
+    int k, b, n = 0;
+    for (k = 0; k < G64_PACK_OPTIONS; k++) {
+        const g64_pack_option *o = &packList[m].opts[k];
+        if (!o->set || o->hidden)
+            continue;
+        if (!o->flags) {
+            add_row(R_MOD_OPTION, o->label, option_text(&packList[m], k), G64_TITLE_ARROWS, k);
+            continue;
+        }
+        for (b = 0; b < o->flags; b++, n++) {
+            g64_pack_option_flag(o, b, flagName[n], sizeof flagName[n]);
+            add_row(R_MOD_OPTION, flagName[n], (packList[m].optValue[k] >> b) & 1 ? "ON" : "OFF", G64_TITLE_ARROWS,
+                    k | (b + 1) << 8);
+        }
+    }
+}
+
+/* 1 when a pack declares an option. */
+static int pack_has_options(int m) {
+    int k;
+    for (k = 0; m >= 0 && m < packCount && k < G64_PACK_OPTIONS; k++)
+        if (packList[m].opts[k].set && !packList[m].opts[k].hidden)
+            return 1;
+    return 0;
+}
+
 /* Gives the online program the values of the pack in dir (NULL: none) for the game that starts now. */
 static void send_options(const char *dir) {
     int values[G64_PACK_OPTIONS], k, i;
@@ -2553,10 +2589,7 @@ static int build_once(launcher *L, int adjust) {
                 add_row(R_MOD_CHOOSE, "CHOOSE", m == packChoice ? "CHOSEN" : "",
                         broken && m != packChoice ? G64_TITLE_OFF : 0, m);
                 add_row(R_MOD_PLAY, "PLAY", "", (lv >= 0 || lv == PACK_ALL_LEVELS) && !broken ? 0 : G64_TITLE_OFF, m);
-                for (k = 0; k < G64_PACK_OPTIONS; k++)
-                    if (packList[m].opts[k].set)
-                        add_row(R_MOD_OPTION, packList[m].opts[k].label, option_text(&packList[m], k),
-                                G64_TITLE_ARROWS, k);
+                option_rows(m);
                 add_row(R_MOD_EDIT, "EDIT", "", lv >= 0 && editable(lv) ? 0 : G64_TITLE_OFF, m);
                 add_row(R_MOD_CHECK, "CHECK", packList[m].check, 0, m);
                 add_row(R_MOD_DELETE, "DELETE", "", packList[m].owned ? 0 : G64_TITLE_OFF, m);
@@ -2579,6 +2612,18 @@ static int build_once(launcher *L, int adjust) {
                     fflush(stdout);
                 }
             }
+            break;
+        }
+        case PAGE_HOST_OPTIONS: {
+            /* The options of HOST GAME's pack: the same bars as on the pack's page in MODS. */
+            int m = mod_index(L);
+            if (m < 0 || m != packChoice) {
+                L->page = PAGE_HOST;
+                G64TitlePage("HOST GAME");
+                break;
+            }
+            G64TitlePage(packList[m].name);
+            option_rows(m);
             break;
         }
         case PAGE_HOST: {
@@ -2607,6 +2652,9 @@ static int build_once(launcher *L, int adjust) {
             /* With a pack: the pack's level alone, at once (--try-pack). */
             if (packChoice >= 0)
                 ROW(R_TRY, "SOLO", "", 0);
+            /* The chosen pack's options, on a page of their own. */
+            if (pack_has_options(packChoice))
+                ROW(R_HOST_OPTIONS, "OPTIONS", "", 0);
             ROW(R_BALL_CONTROLS, "BALL CONTROLS", netplay_host_normal_ball() ? "NORMAL" : "EASY", G64_TITLE_ARROWS);
             ROW(R_ANY_BALL, "BALLS", netplay_host_any_ball() ? "SHARED" : "OWN", G64_TITLE_ARROWS);
             ROW(R_ANY_WORLD, "WORLDS", netplay_host_any_world() ? "ANY" : "TOGETHER", G64_TITLE_ARROWS);
@@ -2837,7 +2885,8 @@ static int build_once(launcher *L, int adjust) {
                                                 "OPTIONS GAME", "OPTIONS CHEATS", "PRACTICE",
                                                 "GLOD",         "GLOD NAME",    "GLOD GARAGE",  "GLOD PARTS",
                                                 "GLOD LINE",    "GLOD JUNKYARD", "GLOD RESULT",  "GLOD MODES",
-                                                "GLOD SETUP",   "GLOD CODES",   "GLOD CHEATS",  "CUSTOM"};
+                                                "GLOD SETUP",   "GLOD CODES",   "GLOD CHEATS",
+                                                "HOST OPTIONS", "CUSTOM"};
         static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_CUSTOM + 1, "a name for every page");
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
@@ -2855,6 +2904,7 @@ static int build_once(launcher *L, int adjust) {
     /* The level behind the page, and its name at the top right. */
     g64_backdrop(backdrop_of(L->page));
     G64TitleTag(upper(g64_level_name(backdrop_of(L->page))));
+    G64TitleVersion(L->page == PAGE_MAIN ? upper(g64_version()) : "");
     if (L->page == PAGE_WAIT) {
         /* How the wait goes: the relay, the players who are in, the download of a pack. */
         if (!L->leaveAsk && !netplay_pack_asking() && netplay_wait_status()[0])
@@ -3339,7 +3389,9 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
     values[12] = glodMode == GLOD_DASH ? 1 : glodMode == GLOD_BALL ? 2 : glodMode == GLOD_LAST ? 3
                  : glodMode == GLOD_WATCH ? 4 : 0;
     /* The cheats (found and held on) and the mirror play only outside the tournament. */
-    values[14] = tour ? 32 : (int)(glodCheatsOn & g64_podtour_cheats(sl));
+    /* The tournament's hidden garib bag. */
+    values[9] = tour;
+    values[14] = tour ? 0 : (int)(glodCheatsOn & g64_podtour_cheats(sl));
     values[15] = !tour && glodMirror && g64_podtour_mirror_open(sl);
     for (k = 0; k <= 15; k++)
         set |= 1u << k;
@@ -4227,11 +4279,26 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 }
                 case R_MOD_OPTION: {
-                    int m = mod_index(&L), k = rows[L.selected].room;
+                    int m = mod_index(&L), k = rows[L.selected].room & 255, flag = (rows[L.selected].room >> 8) - 1;
                     g64_pack_option *o;
                     if (m < 0 || k < 0 || k >= G64_PACK_OPTIONS || !packList[m].opts[k].set)
                         break;
                     o = &packList[m].opts[k];
+                    if (flag >= 0) {
+                        /* One flag of an option with flags: on or off. */
+                        char name[G64_OPTION_NAME];
+                        if (flag >= o->flags)
+                            break;
+                        packList[m].optValue[k] = g64_pack_option_clamp(o, packList[m].optValue[k] ^ (1 << flag));
+                        save_mod_options();
+                        g64_pack_option_flag(o, flag, name, sizeof name);
+                        if (getenv("G64_LAUNCHER_LOG")) {
+                            printf("start screen option: %s: %s %s %s\n", packList[m].name, o->label, name,
+                                   (packList[m].optValue[k] >> flag) & 1 ? "ON" : "OFF");
+                            fflush(stdout);
+                        }
+                        break;
+                    }
                     /* Past either end the value goes round to the other. */
                     if (change > 0 && packList[m].optValue[k] + o->step > o->max)
                         packList[m].optValue[k] = o->min;
@@ -4699,6 +4766,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     G64TitleOn(0);
                     SDL_StopTextInput();
                     return -1;
+                case R_HOST_OPTIONS:
+                    if (packChoice < 0)
+                        break;
+                    snprintf(L.modDir, sizeof L.modDir, "%s", packList[packChoice].dir);
+                    L.page = PAGE_HOST_OPTIONS;
+                    L.selected = 0;
+                    L.optTop = 0;
+                    break;
                 case R_TRY: {
                     /* The pack's level alone: a game hosted on this machine, with no relay, that starts at once in
                        the pack's level. Nobody else can join it. */

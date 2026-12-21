@@ -7617,6 +7617,14 @@ static int watch_point(void *ctx, int k, float out[4]) {
     return G64PodRoadPoint(k, out);
 }
 
+static int podWatchCuts, podWatchCut;
+
+int netplay_view_cut(void) {
+    int cut = podWatchCut;
+    podWatchCut = 0;
+    return cut;
+}
+
 static int pod_watch_view(int me, uint16_t buttons, float eye[3], float look[3]) {
     static const g64_podwatch_world world = {watch_sight, watch_point, NULL};
     g64_podwatch_race race;
@@ -7644,6 +7652,10 @@ static int pod_watch_view(int me, uint16_t buttons, float eye[3], float look[3])
     }
     if (!g64_podwatch_frame(&podWatch, &race, &world, pressed, &v))
         return 0;
+    /* A cut to another shot: the drawn frames don't blend it from the frame before. */
+    if (podWatch.cuts != podWatchCuts)
+        podWatchCut = 1;
+    podWatchCuts = podWatch.cuts;
     G64PodWatchSet(v.focus, v.fov);
     podWatchFocus = v.focus;
     podWatchFov = v.fov;

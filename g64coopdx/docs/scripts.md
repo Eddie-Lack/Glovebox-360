@@ -342,6 +342,7 @@ a whole number. The script declares and reads it with one call:
 | `game.option(n, label, default, min, max, step)` | the same, with values on steps of `step` from `min` |
 | `game.option(n, label, default, min, max, step, unit)` | the same, with a short unit that the menu shows after the value, such as `"S"` |
 | `game.option(n, label, default, min, max, step, names)` | the same, with a name for each value, a bar between two: the menu shows the names in place of the numbers. The script still reads the number |
+| `game.option(n, label, default, 0, max, 1, flags)` | the same, with a name for each flag, a plus sign between two: the menu shows a box for each flag. The value is the sum of the flags that are on: the first is 1, the second 2, the third 4 |
 
     -- 30 seconds between two effects, 10 to 120 in steps of 5.
     local function every()
@@ -353,13 +354,24 @@ a whole number. The script declares and reads it with one call:
       return game.option(6, "CATCH-UP", 0, 0, 3, 1, "OFF|LOW|MEDIUM|HIGH")
     end
 
+    -- Three flags: 0 to 7. SMALL is 1, FAST is 2, DARK is 4.
+    local function extras()
+      return game.option(7, "EXTRAS", 0, 0, 7, 1, "SMALL+FAST+DARK")
+    end
+
 - The menu reads the options from the script's text, without running it. Write each call's arguments as plain
   numbers and texts in quotes: a call with a name or a sum in them isn't shown. The label is 1 to 23 characters and
   the unit 1 to 7, without a backslash. The first call with a number counts; write the others the same.
 - Names: one for each value from `min` to `max` in the steps, 16 at most, each 1 to 15 characters, 63 in all with
-  the bars. A text with a bar is always a list of names. A call whose names don't fit isn't shown.
-- MODS shows each option as a bar on the pack's page. The host changes it there before a game, and during a game in
-  the Esc menu's **Mod options**. Only the host sets options. A player who downloaded the pack needs nothing.
+  the bars. A text with a bar is always a list of names. A call whose names don't fit isn't shown. An option with
+  the two names of 0 and 1, such as `"OFF|ON"`, is a switch: the Esc menu shows it as one box.
+- Flags: 2 to 16 names with the same lengths as value names. `min` is 0, `step` is 1 and `max` is the sum of all
+  flags (3 for two flags, 7 for three). A text with a plus sign and no bar is always a list of flags. A call whose
+  flags don't fit isn't shown.
+- A label that starts with `_` is hidden: no menu shows the option. The program's own pages set such options.
+- MODS shows each option as a bar on the pack's page, and each flag as a bar of its own with `ON` or `OFF`. `HOST
+  GAME` has the bar `OPTIONS` for the chosen pack, with the same bars. The host changes them there before a game,
+  and during a game in the Esc menu's **Mod options**, which shows boxes and lists. Only the host sets options. A player who downloaded the pack needs nothing.
 - Every level starts without the options, also the first, and has them a few frames later. A level that starts
   after that starts with them. A change during a game reaches every level a few frames later. So read an option
   when you need it, in `on_frame`, and don't keep it in a variable from the script's first run.

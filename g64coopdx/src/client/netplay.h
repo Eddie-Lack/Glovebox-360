@@ -286,6 +286,9 @@ void netplay_vr_sky(float *perRad, float *period);
 void netplay_vr_turn(float radians);
 /* The game frame the next netplay_frame runs (for tests that feed input by frame), or 0 without a game. */
 unsigned netplay_game_frame(void);
+/* 1 once after this machine's own camera cut to another shot (Glod's watched race): the drawn frames don't blend
+   that game frame from the one before. */
+int netplay_view_cut(void);
 
 /* For tests: the file name of a picture of the window that G64_TEST_SHOTS asks for now, once, or NULL. */
 const char *netplay_test_shot(void);

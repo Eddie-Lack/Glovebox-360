@@ -40,9 +40,13 @@ enum { BLEND_NONE, BLEND_FULL, BLEND_MOVE };
 #define MAX_TURN 2.967f          /* radians: 170 degrees, the largest turn that blends on the shortest way */
 #define MAX_SPIN 5.236f          /* radians: 300 degrees, the largest turn that blends on the long way */
 #define MAX_VIEW_TURN_COS 0.866f /* the camera turns up to 60 degrees */
-#define MAX_MOVE 150.0f          /* world units between two frames, for a model matrix */
-#define MAX_EYE_MOVE 100.0f      /* the same for the camera's position */
+#define DEFAULT_MOVE 150.0f          /* world units between two frames, for a model matrix */
+#define DEFAULT_EYE_MOVE 100.0f      /* the same for the camera's position */
 #define MAX_SCALE_RATIO 2.0f
+/* The limits of the frame being recorded: the defaults, or a frame's own (gfx_interp_move_limit). */
+static float maxMove = DEFAULT_MOVE, maxEyeMove = DEFAULT_EYE_MOVE;
+#define MAX_MOVE maxMove
+#define MAX_EYE_MOVE maxEyeMove
 #define MAX_LINEAR_REL 0.3f
 #define LOOSE_MOVE 80.0f /* the largest move of a record that matches by kind and path only */
 
@@ -653,7 +657,17 @@ static int find_b(const Table *t, u32 key, int parent, int ord) {
 static void match_all(void);
 static void match_rects(void);
 
+void gfx_interp_move_limit(float units) {
+    if (gfxInterpMode != 1) {
+        return;
+    }
+    maxMove = units > DEFAULT_MOVE ? units : DEFAULT_MOVE;
+    maxEyeMove = units > DEFAULT_EYE_MOVE ? units : DEFAULT_EYE_MOVE;
+}
+
 void gfx_interp_begin_record(int cut) {
+    maxMove = DEFAULT_MOVE;
+    maxEyeMove = DEFAULT_EYE_MOVE;
     if (!ensure_tables()) {
         I.curValid = I.prevValid = 0;
         return;
@@ -750,6 +764,27 @@ static void debug_pair(const char *what, int i, const Rec *q, const Rec *r) {
             r->dec.s[2], r->m[12], r->m[13], r->m[14]);
 }
 
+/* True when another record of the latest frame that has no partner yet could take q, and lies nearer to q than r
+   does. Such a record has r's parent: only one parent matched q's. r then leaves q to it. Without this, a record
+   that is new in this frame (an object that came into the picture) takes the record of another copy of the same
+   object, which loses its own partner: one copy slides in from the other's place, and the other isn't blended. */
+static int nearer_rival(const Table *c, const Rec *q, const Rec *r, int self, int loose, float d) {
+    int n = 0;
+    int j;
+
+    for (j = loose ? c->bucketC[hash_a(r->lkey, r->parent)] : c->bucketA[hash_a(r->key, r->parent)]; j >= 0 && n < 600;
+         n++) {
+        const Rec *o = &c->rec[j];
+
+        if (j != self && o->match < 0 && o->parent == r->parent && (loose ? o->lkey == r->lkey : o->key == r->key)
+            && dist2(q, o) + (q->ord != o->ord ? 1e-3f : 0.0f) < d) {
+            return 1;
+        }
+        j = loose ? o->nextC : o->nextA;
+    }
+    return 0;
+}
+
 static void match_all(void) {
     Table *c = I.tab[I.cur];
     Table *p = I.tab[I.cur ^ 1];
@@ -767,6 +802,9 @@ static void match_all(void) {
             float bestD = 0.0f;
             int n = 0;
             int j;
+            int left[4];
+            int nLeft = 0;
+            int k;
 
             if (r->match >= 0 || r->parent < -1) {
                 continue;
@@ -775,11 +813,16 @@ static void match_all(void) {
             if (r->parent >= 0 && pp < 0) {
                 continue;
             }
+        again:
+            best = -1;
+            n = 0;
             for (j = pass == 0 ? p->bucketA[hash_a(r->key, pp)] : p->bucketC[hash_a(r->lkey, pp)]; j >= 0 && n < 600;
                  n++) {
                 Rec *q = &p->rec[j];
 
-                if (!q->used && q->parent == pp && (pass == 0 ? q->key == r->key : q->lkey == r->lkey)) {
+                for (k = 0; k < nLeft && left[k] != j; k++) {
+                }
+                if (k == nLeft && !q->used && q->parent == pp && (pass == 0 ? q->key == r->key : q->lkey == r->lkey)) {
                     /* The same occurrence wins a tie, so that identical matrices pair in order. */
                     float d = dist2(q, r) + (q->ord != r->ord ? 1e-3f : 0.0f);
 
@@ -789,6 +832,14 @@ static void match_all(void) {
                     }
                 }
                 j = pass == 0 ? q->nextA : q->nextC;
+            }
+            /* The nearest one is left to a record that lies nearer to it, and the next nearest is tried. */
+            if (best >= 0 && nearer_rival(c, &p->rec[best], r, i, pass, bestD)) {
+                if (nLeft < 4) {
+                    left[nLeft++] = best;
+                    goto again;
+                }
+                best = -1;
             }
             if (best >= 0 && (r->blendMode = (u8)acceptable(&p->rec[best], r)) == BLEND_NONE) {
                 r->hasTurn = 0;
@@ -1014,23 +1065,24 @@ void gfx_interp_record_rect(u32 key, u32 lkey, const float *r, const GfxRectView
     R->bucketC[c][lkey & (NB - 1)] = i;
 }
 
-/* A 3D sprite takes the nearest unused 3D sprite of the previous frame in the world. A sprite with the same image
-   is preferred, since the game changes the image of a spinning or animated sprite in every frame.
+/* The 3D sprites pair with the 3D sprites of the previous frame by their places in the world, the nearest pairs
+   first. A sprite with the same image is preferred, since the game changes the image of a spinning or animated
+   sprite in every frame.
 
    g64coopdx: first, sprites that barely moved pair with each other, the nearest pairs first, whatever their image.
    Garibs that stand close together and spin out of step (garibs that the Forge added at different times) show, in
    each frame, the image that a neighbor showed in the last one. With the image preferred, a garib took that neighbor
    as its partner, and the blended frames drew the garibs swapping places. */
 #define SPRITE_STILL 6.0f /* world units: a sprite that moves less in a frame pairs first */
-#define MAX_STILL_PAIRS 16384
+#define MAX_SPRITE_PAIRS 65536
 
 typedef struct {
     float d;
     int q, p;
-} StillPair;
+} SpritePair;
 
-static int still_cmp(const void *a, const void *b) {
-    const StillPair *x = a, *y = b;
+static int pair_cmp(const void *a, const void *b) {
+    const SpritePair *x = a, *y = b;
 
     if (x->d != y->d) {
         return x->d < y->d ? -1 : 1;
@@ -1042,29 +1094,45 @@ static int still_cmp(const void *a, const void *b) {
     return x->p < y->p ? -1 : x->p > y->p;
 }
 
-static void match_still_sprites(const int *cand, int nc) {
-    static StillPair pairs[MAX_STILL_PAIRS];
+/* Pairs the 3D sprites without a partner with the unused ones of the frame before, the nearest pairs first, up to
+   limit world units. With image set, a pair with two different images counts half of MAX_SPRITE_MOVE farther.
+   Returns 0 when there were too many pairs to hold: the pairs made are still the nearest of those it held. */
+static int match_sprite_pairs(const int *cand, int nc, float limit, int image) {
+    static SpritePair pairs[MAX_SPRITE_PAIRS];
     int c = I.cur;
     int n = 0;
+    int all = 1;
     int i;
     int k;
 
-    for (i = 0; i < R->count[c] && n < MAX_STILL_PAIRS; i++) {
+    for (i = 0; i < R->count[c]; i++) {
         const RRec *q = &R->rec[c][i];
 
-        if (!q->is3d) {
+        if (!q->is3d || q->match >= 0) {
             continue;
         }
-        for (k = 0; k < nc && n < MAX_STILL_PAIRS; k++) {
-            float d = dist3(R->rec[c ^ 1][cand[k]].world, q->world);
+        for (k = 0; k < nc; k++) {
+            const RRec *p = &R->rec[c ^ 1][cand[k]];
+            float d;
 
-            if (d < SPRITE_STILL) {
+            if (p->used) {
+                continue;
+            }
+            d = dist3(p->world, q->world);
+            if (image && p->lkey != q->lkey) {
+                d += MAX_SPRITE_MOVE * 0.5f;
+            }
+            if (d < limit) {
+                if (n >= MAX_SPRITE_PAIRS) {
+                    all = 0;
+                    break;
+                }
                 pairs[n].d = d, pairs[n].q = i, pairs[n].p = cand[k];
                 n++;
             }
         }
     }
-    qsort(pairs, (size_t)n, sizeof(pairs[0]), still_cmp);
+    qsort(pairs, (size_t)n, sizeof(pairs[0]), pair_cmp);
     for (k = 0; k < n; k++) {
         RRec *q = &R->rec[c][pairs[k].q];
         RRec *p = &R->rec[c ^ 1][pairs[k].p];
@@ -1075,6 +1143,7 @@ static void match_still_sprites(const int *cand, int nc) {
         q->match = pairs[k].p;
         p->used = 1;
     }
+    return all;
 }
 
 static void match_sprites(void) {
@@ -1083,14 +1152,19 @@ static void match_sprites(void) {
     int j;
     static int cand[MAX_RECTS];
     int nc = 0;
+    int all;
 
     for (j = 0; j < R->count[c ^ 1]; j++) {
         if (R->rec[c ^ 1][j].is3d) {
             cand[nc++] = j;
         }
     }
-    match_still_sprites(cand, nc);
-    for (i = 0; i < R->count[c] && nc > 0; i++) {
+    match_sprite_pairs(cand, nc, SPRITE_STILL, 0);
+    /* The sprites that moved: the nearest pairs first again. A sprite that is new in the picture then doesn't take
+       the partner of a sprite that lies nearer to it, and two sprites that pass each other keep the pairing with
+       the shorter moves. */
+    all = match_sprite_pairs(cand, nc, MAX_SPRITE_MOVE, 1);
+    for (i = 0; i < R->count[c]; i++) {
         RRec *q = &R->rec[c][i];
         int best = -1;
         float bestD = 0.0f;
@@ -1099,12 +1173,13 @@ static void match_sprites(void) {
         if (!q->is3d) {
             continue;
         }
+        I.stats.rects++;
         if (q->match >= 0) {
             I.stats.rectsBlended++;
-            I.stats.rects++;
             continue;
         }
-        for (k = 0; k < nc; k++) {
+        /* Only when there were too many pairs to hold: a sprite left over takes the nearest unused one. */
+        for (k = 0; k < nc && !all; k++) {
             const RRec *p = &R->rec[c ^ 1][cand[k]];
             float d;
 
@@ -1125,7 +1200,6 @@ static void match_sprites(void) {
             R->rec[c ^ 1][best].used = 1;
             I.stats.rectsBlended++;
         }
-        I.stats.rects++;
     }
     /* GLOVER_INTERP_DEBUG: each 3D sprite whose partner lies more than 1 unit away, with the two images. */
     for (i = 0; I.debug && i < R->count[c]; i++) {
@@ -1253,7 +1327,9 @@ static void match_flat_rects(void) {
     for (k = 0; k < pairs; k++) {
         okPair[k] = (u8)rect_pair_ok(&R->rec[c ^ 1][pairP[k]], &R->rec[c][pairQ[k]], MAX_RECT_MOVE, &mx[k], &my[k]);
     }
-    /* Runs: aligned pairs that follow each other in both lists, such as the letters of one text. */
+    /* Runs: aligned pairs that follow each other in both lists and move alike, such as the letters of one text. A
+       run ends where the move changes. Without that, a text that moves between parts that stay (a name over a door
+       between the HUD's counts) belongs to one long run whose middle move is 0, and its letters aren't blended. */
     k = 0;
     while (k < pairs) {
         int end = k + 1;
@@ -1266,7 +1342,8 @@ static void match_flat_rects(void) {
         int b;
 
         while (end < pairs && pairP[end] == pairP[end - 1] + 1 + skipped_flat(c ^ 1, pairP[end - 1], pairP[end])
-               && pairQ[end] == pairQ[end - 1] + 1 + skipped_flat(c, pairQ[end - 1], pairQ[end])) {
+               && pairQ[end] == pairQ[end - 1] + 1 + skipped_flat(c, pairQ[end - 1], pairQ[end])
+               && fabsf(mx[end] - mx[end - 1]) < RECT_RUN_SPREAD && fabsf(my[end] - my[end - 1]) < RECT_RUN_SPREAD) {
             end++;
         }
         /* The median move of the run (of its first 64 pairs). */
@@ -1440,6 +1517,16 @@ static void match_rects(void) {
                 I.stats.rectsBlended++;
                 break;
             }
+        }
+    }
+    /* GLOVER_INTERP_DEBUG: each 2D rectangle without a partner. */
+    for (i = 0; I.debug && i < R->count[c]; i++) {
+        const RRec *q = &R->rec[c][i];
+
+        if (!q->is3d && q->match < 0) {
+            gfx_log("interp: rectangle %d of %d (before: %d) at %.1f %.1f has no partner, key %08x, image %08x%s%s", i,
+                    R->count[c], R->count[c ^ 1], q->r[0], q->r[1], q->key, q->lkey, q->still ? ", still" : "",
+                    q->group ? ", group" : "");
         }
     }
 }

@@ -70,7 +70,7 @@ AUDIO_SRCS := $(sort $(wildcard src/audio/*.c src/audio/mus/*.c src/audio/synth/
 AUDIO_DEFINES := -DPORT_AUDIO_MUS
 endif
 PLATFORM_SRCS := src/port/platform.c src/port/inputevent.c src/port/settings.c src/port/stickgate.c src/port/mouselook.c src/port/log.c src/port/record.c src/port/hostscene.c \
-                 src/port/rom.c src/port/statehash.c
+                 src/port/rom.c src/port/statehash.c src/port/g64version.c
 # The menu is C++ (Dear ImGui, third_party/imgui). Builds without a renderer get a stand-in that does nothing.
 ifeq ($(RENDERER),null)
 GFX_SRCS := src/port/gfx_null.c src/port/menu_null.c
@@ -436,6 +436,21 @@ $(BUILD)/glover.framework/glover: $(LIB_OBJS) $(BUILD)/glover.exports src/lib/In
 	sed -e 's/@PLATFORM@/$(if $(filter ios,$(TARGET)),iPhoneOS,iPhoneSimulator)/' -e 's/@MINIMUM_OS@/$(IOS_MIN)/' \
 	    src/lib/Info.plist.in > $(dir $@)Info.plist
 	cp src/lib/glover.h $(dir $@)Headers/
+
+# g64coopdx: the program's version, for the menus (src/port/g64version.h) and the Windows program's resource. It is
+# the newest release's in docs/releases of the repository around, and the commit after a plus sign. A release's
+# build gives G64_VERSION itself. The file changes only when the version does.
+G64_RELEASE := $(shell ls ../../docs/releases 2>/dev/null | sed -n 's/^\(v[0-9][0-9.]*\)\.md$$/\1/p' | sort -V | tail -1)
+G64_COMMIT := $(shell git rev-parse --short=7 HEAD 2>/dev/null)
+G64_VERSION ?= $(or $(G64_RELEASE),dev)$(if $(G64_COMMIT),+$(G64_COMMIT))
+G64_NO_NUMS := 0,0,0,0
+G64_VERSION_NUMS := $(or $(shell echo '$(G64_VERSION)' | sed -n 's/^v\([0-9]*\)\.\([0-9]*\)\.\([0-9]*\).*/\1,\2,\3,0/p'),$(G64_NO_NUMS))
+G64_VERSION_FILE := $(BUILD)/g64-version
+$(shell mkdir -p $(BUILD) && (echo '$(G64_VERSION)' | cmp -s - $(G64_VERSION_FILE) || echo '$(G64_VERSION)' > $(G64_VERSION_FILE)))
+
+$(BUILD)/src/port/g64version.o: src/port/g64version.c src/port/g64version.h $(G64_VERSION_FILE)
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -DG64_VERSION='"$(G64_VERSION)"' -c $< -o $@
 
 ifeq ($(STUDIO),1)
 include studio.mk

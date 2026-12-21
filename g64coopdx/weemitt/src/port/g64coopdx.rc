@@ -1,0 +1,31 @@
+/* The Windows program's resources: its icon and its version. The Makefile gives G64_VERSION (a text) and
+   G64_VERSION_NUMS (four numbers). The icon is tools/make_icon.py's, drawn from the window icon's map. */
+#include <winver.h>
+
+1 ICON "g64coopdx.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION G64_VERSION_NUMS
+PRODUCTVERSION G64_VERSION_NUMS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "g64coopdx"
+            VALUE "FileDescription", "g64coopdx"
+            VALUE "FileVersion", G64_VERSION
+            VALUE "InternalName", "g64coopdx"
+            VALUE "LegalCopyright", "MIT License"
+            VALUE "OriginalFilename", "g64coopdx.exe"
+            VALUE "ProductName", "g64coopdx"
+            VALUE "ProductVersion", G64_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 0x04B0
+    END
+END

@@ -736,15 +736,15 @@ function on_frame()
   end
   local laps = game.option(0, "LAPS", 3, 1, 9, 1)
   local bots = game.option(1, "BOTS", 7, 0, 15, 1)
-  local difficulty = game.option(2, "DIFFICULTY", 2, 1, 4, 1)
-  local reverse = game.option(3, "REVERSE", 0, 0, 1, 1)
+  local difficulty = game.option(2, "DIFFICULTY", 2, 1, 4, 1, "ROOKIE|PRO|ACE|WIZARD")
+  local reverse = game.option(3, "REVERSE", 0, 0, 1, 1, "OFF|ON")
   -- The tournament's racer (1 to 24, 0 for the racer select) and its parts: each stat's bonus.
-  local racer = game.option(4, "RACER", 0, 0, 24, 1)
+  local racer = game.option(4, "_RACER", 0, 0, 24, 1)
   -- The seven part lines' bonuses (0 to 60 each), three to a number: thrusters, intakes, fins; skids, flaps,
   -- radiators; patch kits.
-  local p1 = game.option(5, "PARTS 1", 0, 0, 262143, 1)
-  local p2 = game.option(6, "PARTS 2", 0, 0, 262143, 1)
-  local p3 = game.option(7, "PARTS 3", 0, 0, 63, 1)
+  local p1 = game.option(5, "_PARTS 1", 0, 0, 262143, 1)
+  local p2 = game.option(6, "_PARTS 2", 0, 0, 262143, 1)
+  local p3 = game.option(7, "_PARTS 3", 0, 0, 63, 1)
   local parts = {
     part(p1, 0), part(p1, 1), part(p1, 2),
     part(p2, 0), part(p2, 1), part(p2, 2),
@@ -753,12 +753,14 @@ function on_frame()
   -- The seconds the results show before the next race starts by itself on another track; 0 for never.
   local auto = game.option(8, "AUTO NEXT", 0, 0, 60, 5, "S")
   -- The mode: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove, 4 a race of 16 computer racers to watch.
-  local mode = game.option(12, "MODE", 0, 0, 4, 1)
+  local mode = game.option(12, "MODE", 0, 0, 4, 1, "RACE|GARIB DASH|BALL RUN|LAST GLOVE|WATCH")
   -- Online: the highest grade at which each player's own parts count. 1 is stock parts for everyone.
   local grade = game.option(13, "TOP GRADE", 6, 1, 6, 1)
-  -- The players' cheats as bits (codes.md), and 32 for the tournament's hidden garib bag; a mirrored track.
-  local cheats = game.option(14, "CHEATS", 0, 0, 63, 1)
-  local mirror = game.option(15, "MIRROR", 0, 0, 1, 1)
+  -- The tournament's hidden garib bag. The tournament sets it: the menus don't show it.
+  local bag = game.option(9, "_BAG", 0, 0, 1, 1)
+  -- The players' cheats as flags (codes.md); a mirrored track.
+  local cheats = game.option(14, "CHEATS", 0, 0, 31, 1, "INVINCIBLE+ENDLESS BOOST+AUTOPILOT+BIG HEADS+LINE VIEW")
+  local mirror = game.option(15, "MIRROR", 0, 0, 1, 1, "OFF|ON")
   if game.pod_phase() == 0 then
     local line = line_of(track[5])
     if reverse == 1 then
@@ -770,8 +772,8 @@ function on_frame()
     game.pod_cuts(cuts_of(track[7], #line // 4, track[1] == "lap", reverse == 1))
     game.pod_mode(mode)
     game.pod_parts(grade)
-    game.pod_cheats(cheats % 32)
-    game.pod_bag(cheats >= 32)
+    game.pod_cheats(cheats)
+    game.pod_bag(bag == 1)
     game.pod_mirror(mirror == 1)
     if mode == 4 then
       game.pod_pick(0)

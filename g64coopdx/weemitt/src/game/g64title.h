@@ -56,6 +56,8 @@ void G64TitlePanelRow(const char *text, const char *tag, unsigned mark);
 void G64TitleGlove(int on);
 /* The small tag at the top right: the name of the level behind the page. */
 void G64TitleTag(const char *text);
+/* The small text at the bottom left: the program's version. An empty text shows none. */
+void G64TitleVersion(const char *text);
 /* The mouse. G64TitleHit gives the row whose bar is at (x, y) in the 320x240 picture, as the frame drawn last showed
    it, or -1. On a row whose value left and right change, *part is -1 near the tile's left end (the minus), 1 near
    its right end (the plus), and 0 between them. It gives G64_TITLE_HIT_BACK on BACK, above the page's name. G64TitlePointer makes the pointer (the glove beside the chosen bar) stand at (x, y), or

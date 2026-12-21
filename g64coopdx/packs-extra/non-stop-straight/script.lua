@@ -36,7 +36,7 @@ local boardShown = false
 
 -- The option that has each player finish every level themselves.
 local function alone()
-  return game.option(5, "EACH PLAYER FINISHES", 0, 0, 1) == 1
+  return game.option(5, "EACH PLAYER FINISHES", 0, 0, 1, 1, "OFF|ON") == 1
 end
 
 -- A number of frames, 20 a second, as minutes, seconds and hundredths.
@@ -48,12 +48,12 @@ end
 -- The pack's options for the ball: the game's cheat ball, and the forms R may change the ball into. The game's
 -- numbers of the forms: 1 rubber, 2 bowling, 8 bearing, 64 crystal.
 local function ball()
-  game.power_ball(game.option(0, "POWER BALL", 0, 0, 1) == 1)
+  game.power_ball(game.option(0, "POWER BALL", 0, 0, 1, 1, "OFF|ON") == 1)
   local forms = 0
-  if game.option(1, "RUBBER BALL", 1, 0, 1) == 1 then forms = forms + 1 end
-  if game.option(2, "BOWLING BALL", 1, 0, 1) == 1 then forms = forms + 2 end
-  if game.option(3, "BALL BEARING", 1, 0, 1) == 1 then forms = forms + 8 end
-  if game.option(4, "CRYSTAL BALL", 1, 0, 1) == 1 then forms = forms + 64 end
+  if game.option(1, "RUBBER BALL", 1, 0, 1, 1, "OFF|ON") == 1 then forms = forms + 1 end
+  if game.option(2, "BOWLING BALL", 1, 0, 1, 1, "OFF|ON") == 1 then forms = forms + 2 end
+  if game.option(3, "BALL BEARING", 1, 0, 1, 1, "OFF|ON") == 1 then forms = forms + 8 end
+  if game.option(4, "CRYSTAL BALL", 1, 0, 1, 1, "OFF|ON") == 1 then forms = forms + 64 end
   game.ball_forms(forms)
 end
 

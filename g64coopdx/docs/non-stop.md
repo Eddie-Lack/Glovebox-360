@@ -374,7 +374,7 @@ The limits, and why:
 
 The packs have seven options (docs/scripts.md, "Options"): these five for the ball, `EACH PLAYER FINISHES` ("Each
 player finishes", below) and `CATCH-UP` ("Catch-up", below). The ball's are each a whole number, 0 or 1, as other
-packs' on and off options are:
+packs' on and off options are. The menus show `OFF` and `ON`:
 
 | Option | Default | What it does |
 | --- | --- | --- |

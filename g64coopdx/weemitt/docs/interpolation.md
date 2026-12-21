@@ -56,6 +56,20 @@ wanders between about 1.5 ms and one refresh. A model of the loop (120 Hz, 1.5 m
 overhead) gives an uneven frame every 80 frames, and every 10 frames with 1 ms of overhead. With the limiter
 skipped, each pass starts right after a refresh and the delay is the same every time.
 
+### The window's clock under VSync
+
+The place of a drawn frame between two game frames comes from the time since the last game frame. The loop measures
+that time at the start of each pass. A pass does not always start a refresh after the one before: a pass that runs
+a game frame takes longer, and a driver that queues frames returns from the swap when the graphics card is done,
+not at the refresh. The pictures still show one refresh apart. A player's videos at 60 frames a second showed it:
+the picture moved every frame, by steps of three sizes that repeated with each game frame.
+
+While VSync alone sets the pace, each pass therefore counts as a whole number of refreshes, plus a twentieth of
+what the measured time differs by (`g64_frame_pace` in `src/port/framepace.h`). Over many passes the counted time
+equals the measured time, and the game keeps its rate. The clock is evened only after 30 passes whose mean length
+is within 3% of a refresh. Passes at another rate (a variable refresh rate below the display's top rate, a card
+that is too slow) and stalls count as measured. `tests/net/framepace_test.c` in g64coopdx tests the rule.
+
 The player videos that show an exact repeat every fifth frame were captured at 60 frames a second from a 120 Hz
 display. The model gives uneven frames at periods that depend on the loop overhead, and the same period at limits
 of 60 and 120 would be a coincidence. The capture software resampling the 120 Hz output is the more likely cause of
@@ -103,11 +117,32 @@ The matrices form a tree: a load that multiplies the matrix on top of the stack 
 loaded that matrix. Each record stores its parent's index. This keeps the bones of one enemy apart from the
 bones of another enemy of the same kind.
 
+### Names and a frame's own limit
+
+g64coopdx adds two marks that a mode writes into its display list (`G_NOOP` 6 and 7 in `gfx_dl.c`).
+
+- **A name** (6). The model matrices that follow have the name in the mark's second word, up to a mark with 0. The
+  name is part of the key, so a named matrix pairs only with the same name's in the frame before. Glod names every
+  shape of every pod (`name_next` in `src/game/g64pod.c`). A pod is many copies of a few shapes close together, and
+  it moves farther in a game frame than they lie apart. Without names the nearest copy of the frame before is often
+  another part, and the pod shakes between game frames.
+  A view draw of the online game names each player's glove and ball by the player (`DrawActor` in
+  `src/game/object.c`). Two players with the same model have the same keys. The game doesn't draw a glove outside
+  the picture, so a glove that comes into the picture has no record of its own in the frame before. Without names
+  it takes the other player's glove as its partner and slides from that glove's place to its own.
+- **A move limit** (7). The farthest move that still blends, for this frame's models and camera, in world units.
+  Glod sets 400: its pods and its camera move up to about 100 units a game frame, which the limits below cut.
+
+A camera that cuts by its own choice tells the window (`netplay_view_cut`): Glod's watch camera does at each new shot.
+
 ### Matching
 
 A record of the latest frame takes a record of the previous frame that is unused, has the same key, and has the
 parent that the latest record's parent matched. If there are several, the nearest by translation wins (a tie goes to
-the one with the same occurrence number). A record without a partner then
+the one with the same occurrence number). A record leaves that one alone when another record of the latest frame
+without a partner lies nearer to it, and tries the next nearest. An object that is new in the picture then doesn't
+take the record of another copy of itself: that copy keeps its own partner, and the new one is drawn where it is.
+A record without a partner then
 tries again by kind and call path alone, within 80 units. The game keeps two copies of some meshes and swaps
 them every frame, and the address that such a matrix is used for alternates.
 
@@ -182,7 +217,8 @@ not matched by distance: the nearest letter with the same key is often in anothe
 swap places. The game draws a screen's rectangles in the same order in every frame. The two frames' lists of keys are
 therefore aligned in order (a longest common subsequence; lists too long for the table are aligned by position). An
 aligned pair is kept when it moves less than 3 pixels, or when it belongs to a run of three or more pairs that
-follow each other in both lists, the run moves less than 40 pixels as a whole, and the pair's move is within 8 pixels
+follow each other in both lists and move alike (a run ends where the move changes by 8 pixels or more from one pair
+to the next), the run moves less than 40 pixels as a whole, and the pair's move is within 8 pixels
 of the run's middle move. A text that slides, waves or grows keeps its letters together, and one or two letters that
 align by chance with letters of another text are not blended. A pair must also move less than 80 pixels, and the sizes must be alike. A rectangle left over may take
 the previous frame's rectangle of the same image (any part) within 40 pixels, when that image is drawn once in each
@@ -201,9 +237,10 @@ the viewport and the depth.
   the view-projection matrix). The distance to the camera is kept too. The view-projection matrix at that moment is
   the latest frame's, so the world position is exact.
 - **Matching**: first, sprites that moved less than 6 units pair with each other, whatever their image. The nearest
-  pairs go first. Then each sprite left takes the nearest unused 3D sprite of the previous frame by world position,
-  within 80 units. In this second step a sprite with another image counts 40 units farther. The screen position
-  plays no part, so a fast camera turn does not stop a match.
+  pairs go first. Then the sprites left pair with the unused 3D sprites of the previous frame by world position,
+  within 80 units, again the nearest pairs first. In this second step a pair with two different images counts 40
+  units farther. A sprite that is new in the picture then doesn't take the partner of a sprite that lies nearer to
+  it. The screen position plays no part, so a fast camera turn does not stop a match.
 - The first step is for garibs that stand close together and spin out of step, as the Forge's added garibs do.
   Each frame, a garib shows the image that a neighbor showed in the frame before. With the image preferred, it took
   that neighbor as its partner, and the garibs seemed to swap places in every frame. `tests/net/interp_test.c`
@@ -225,8 +262,9 @@ The recording pass runs the render mode commands `G_SETOTHERMODE_H`, `G_SETOTHER
   image is drawn once in each frame, and it moves only if the change is below 40 pixels.
 - A letter or icon that moves 3 pixels or more and is not part of a run of three aligned rectangles, or that moves
   more than 8 pixels away from its run's move. It follows the latest game frame.
-- A 3D sprite whose partner is wrong: two sprites that move 6 units or more in a frame and pass within 40 units of
-  each other. The sprite then slides to its neighbour's place over one game frame.
+- A 3D sprite whose partner is wrong. Sprites have no identity: the pairing with the shortest moves wins. Two
+  sprites of one image that cross, each ending nearer to where the other was, pair with each other's old places. A
+  new sprite that appears nearer to a moving sprite's old place than that sprite's new place takes it.
 - A sprite is placed in the world at its centre. A sprite whose anchor is not at its centre grows about its centre
   instead of its anchor, by a fraction of a pixel.
 - Colours, fades, fog, lights and texture animation. A fade shows the latest value.
@@ -272,7 +310,7 @@ left are particles, morphing meshes and fades (see "Not interpolated").
 | `--headless N --interp-check` | print, for every game frame, the difference between the picture at `t` = 0 and the previous frame's picture, and between the two plain frames |
 | `GLOVER_INTERP_STATS=1` | log, for every game frame, the number of matrices, the ones with a partner, the ones that moved, the cuts and the rectangles |
 | `GLOVER_GFX_STATS=1` | also log the time of the recording pass |
-| `GLOVER_INTERP_DEBUG=1` | log each cut, each move-only pair and each record without a partner, with its numbers: the distance, the shortest turn and the turn the blend follows, the scale before and after, the position. With `=2` also the pairs that blend in full and turn more than 40 degrees. Also each 3D sprite whose partner lies more than 1 unit away, with the two images |
+| `GLOVER_INTERP_DEBUG=1` | log each cut, each move-only pair and each record without a partner, with its numbers: the distance, the shortest turn and the turn the blend follows, the scale before and after, the position. With `=2` also the pairs that blend in full and turn more than 40 degrees. Also each 3D sprite whose partner lies more than 1 unit away, with the two images. Also each 2D rectangle without a partner |
 | `GLOVER_INTERP_TRACK=KEY` | log, for each drawn frame, the world position and the screen position (in 320 by 240 pixels) of the matrix with this key (hexadecimal, from a log line), and of a point 10 units along the model's x axis (`tip`), which shows the turn. A drawn frame at `t` = 1 is not logged. A pair that blends has the previous frame's value at `t` = 0, so the line for `t` = 0 of the next game frame is the line for `t` = 1 |
 
 Example: `xvfb-run -a ./build/linux/weemitt --rom ROM --headless 120 --level 35 --input in.txt --interp-shot 100
