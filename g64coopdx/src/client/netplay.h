@@ -455,6 +455,9 @@ struct G64Inspect;
 /* Practice's trainers (weemitt/src/game/g64practice.h): on or off for this machine, and what the view's game has.
    netplay_practice_trainers returns 0 while they are off. */
 int netplay_practice_trainer_rows(void);
+/* The trainers' log's newest lines (milestone 13), as many as practice's Trainer log setting shows, oldest first.
+   Returns the count; 0 while the trainers are off. */
+int netplay_practice_trainer_log(const char **lines, int max);
 int netplay_practice_trainers_on(void);
 void netplay_practice_set_trainers(int on);
 struct G64TrainerView;

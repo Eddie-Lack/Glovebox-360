@@ -678,6 +678,27 @@ static void trainers(Engine *e, const void *boot) {
           "MBZ-L: each attempt is seen once, with its aim, its Z and L against its target");
     check(t[1].peak > t[1].before + 3.0f && t[1].peak > t[2].peak && t[1].peak > t[3].peak,
           "MBZ-L: L on time gives the fastest ball");
+    {
+        /* Line keeper (milestone 13): a walk with the stick held still latches a line, and its end counts. */
+        G64TrainerView v;
+        int live = 0;
+        start(e, boot, ATLANTIS2, 1);
+        settle();
+        run(60);
+        for (k = 0; k < 60; k++) {
+            frame_in(0, 30, 70);
+            v = read_trainers();
+            live |= v.lineLive;
+        }
+        run(10);
+        v = read_trainers();
+        snprintf(text, sizeof text, "line keeper: a walk latches its line (%d) and counts once (%d walks, %d frames, "
+                 "why %d)", live, v.lineWalks, v.lineLastFrames, v.lineWhy);
+        check(live && v.lineWalks == 1 && v.lineLastFrames >= 20, text);
+        run(200);
+        clean("the line keeper");
+        stop();
+    }
 }
 
 /* The practice menu's tools (milestone 11) through the session: the ten slots, a save and a load at a frame (the

@@ -196,7 +196,7 @@ static void menu(void) {
     press(PR_UP);
     press(PR_UP);
     check(strcmp(pr_menu_row(), "Slot") == 0, "up selects the row before");
-    for (i = 0; i < 9; i++)
+    for (i = 0; i < 13; i++)
         press(PR_DOWN);
     check(strcmp(pr_menu_row(), "Clear all slots") == 0, "Clear all slots is the last row");
     clears[1] = 0;
@@ -544,6 +544,22 @@ static void view_tools(void) {
         press(PR_RIGHT);
         check(pr_state.difficulty == 2, "Difficulty goes to Medium");
         pr_state.difficulty = 0;
+        back_out();
+    }
+    {
+        static const char *const line[] = {"Game", "Trainers", "Line keeper"};
+        static const char *const log[] = {"Trainer log"};
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        pr_state.trainers = 0;
+        pr_state.trainerLog = 0;
+        check(go(line, 3), "Trainers has Line keeper");
+        press(PR_A);
+        check(pr_state.trainers == 4, "A turns the line keeper on");
+        check(go(log, 1), "Trainers has Trainer log");
+        press(PR_RIGHT);
+        check(pr_state.trainerLog == 1, "the trainers' log shows 5 lines");
+        pr_state.trainers = pr_state.trainerLog = 0;
         back_out();
     }
 }

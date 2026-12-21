@@ -33,7 +33,8 @@ typedef struct {
     uint8_t pickup;        /* Power-ups' choice */
     uint8_t lives, health; /* Game's rows, read from the game while the menu doesn't change them */
     uint8_t musicMuted, sfxMuted;
-    uint8_t trainers; /* bit 0 L mash timing, bit 1 MBZ-L timing: each row its own switch */
+    uint8_t trainers; /* bit 0 L mash timing, bit 1 MBZ-L timing, bit 2 line keeper: each row its own switch */
+    uint8_t trainerLog; /* the trainers' log: 0 off, or 5, 6, 8 or 10 lines (choices 1 to 4) */
     /* Movement and camera (milestone 12). The game's tools go to the game as practice values; the free camera is
        this machine's view. */
     uint8_t moonJump, noclip, noclipSpeed; /* noclipSpeed 0 to 5: 2, 4, 8, 16, 32 or 64 units a frame */

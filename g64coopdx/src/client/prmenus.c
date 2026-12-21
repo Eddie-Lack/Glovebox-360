@@ -323,9 +323,12 @@ static void trainer_toggle(int arg) {
     prt_trainers_changed();
 }
 
+static const char *const trainerLogNames[] = {"off", "5", "6", "8", "10"};
 static const pr_item trainerItems[] = {
     STATE("L mash timing", trainer_toggle, trainer_text, 0),
     STATE("MBZ-L timing", trainer_toggle, trainer_text, 1),
+    STATE("Line keeper", trainer_toggle, trainer_text, 2),
+    CHOICE("Trainer log", &pr_state.trainerLog, trainerLogNames, 5),
 };
 static MENU(trainerMenu, "Trainers", trainerItems);
 

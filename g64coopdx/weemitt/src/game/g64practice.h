@@ -86,6 +86,8 @@ void G64PracticeInspect(G64Inspect *out);
 #define G64_MASH_MIN 3
 #define G64_MBZ_AFTER 6
 #define G64_MBZ_LONGEST 40
+#define G64_LINE_STRIP 40
+enum { G64_LINE_OK, G64_LINE_CAMERA, G64_LINE_SLOW, G64_LINE_NO_STICK, G64_LINE_LATCHING, G64_LINE_JUMPED };
 typedef struct {
     int presses, onTime; /* in this run; the first press has no gap */
     int gap;             /* frames between the last two presses */
@@ -107,6 +109,17 @@ typedef struct G64TrainerView {
     G64MbzTry mbz;
     int mbzTries;     /* finished attempts */
     G64MbzTry mbzLast;
+    /* Line keeper (milestone 13), the practice ROM's: while the glove walks or rolls the ball with the stick held
+       still and the camera behind it, which C button keeps the walk on its line. err is the view's turn off the
+       line (radians, less than 0 to the right), cross the walk's drift sideways (units, less than 0 to the left).
+       strip holds the last 40 frames' C taps: 0 none, 1 left, 2 right. */
+    int lineLive, lineAdvice, lineWhy; /* advice: 0 none, 1 C-right, 2 C-left; why: G64_LINE_ */
+    float lineErr, lineCross;
+    unsigned char lineStrip[G64_LINE_STRIP];
+    int lineShare;     /* frames with a C tap in the last 20 */
+    int lineWalks;     /* finished walks of 20 frames or more */
+    int lineLastFrames;
+    float lineLastCross;
 } G64TrainerView;
 /* After each update's game logic (weemitt/src/port/frame.c). */
 void G64PracticeTrainerStep(void);

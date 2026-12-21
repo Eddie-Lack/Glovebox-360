@@ -2875,6 +2875,9 @@ static void ghost_save(const g64_ghost *g) {
    and attempts that were logged. */
 static int trainersOn, trainerHave, trainerRuns, trainerTries;
 static G64TrainerView trainerNow;
+static int trainerWalks;
+static void trainer_log_clear(void);
+static void trainer_log_add(const char *text);
 
 static void practice_second_start(void) {
     int i;
@@ -2896,7 +2899,8 @@ static void practice_second_start(void) {
     lastFrames = lastBest = lastModified = 0;
     inspectHave = 0;
     trainerHave = 0;
-    trainerRuns = trainerTries = 0;
+    trainerRuns = trainerTries = trainerWalks = 0;
+    trainer_log_clear();
     trainersOn = getenv("G64_TEST_TRAINERS") != NULL;
     bests_load();
 }
@@ -3098,17 +3102,44 @@ static void practice_view(void) {
         trainerRuns = 0;
     if (trainerNow.mbzTries < trainerTries)
         trainerTries = 0;
+    if (trainerNow.lineWalks < trainerWalks)
+        trainerWalks = 0;
     if (trainerNow.mashRuns != trainerRuns) {
+        char text[48];
         trainerRuns = trainerNow.mashRuns;
         if (getenv("G64_TEST_PRACTICE_LOG"))
             plog_printf("practice: L mash of %d presses, %d on time, peak %.2f", trainerNow.mashLast.presses,
                         trainerNow.mashLast.onTime, trainerNow.mashLast.peak);
+        snprintf(text, sizeof text, "L MASH %d %d %.1f", trainerNow.mashLast.presses, trainerNow.mashLast.onTime,
+                 trainerNow.mashLast.peak);
+        if ((pr_state.trainers & 1) || getenv("G64_TEST_TRAINERS"))
+            trainer_log_add(text);
     }
     if (trainerNow.mbzTries != trainerTries) {
+        char text[48];
+        int d = G64MbzVerdict(&trainerNow.mbzLast);
         trainerTries = trainerNow.mbzTries;
         if (getenv("G64_TEST_PRACTICE_LOG"))
-            plog_printf("practice: MBZ-L %c, verdict %d, %.2f to %.2f", trainerNow.mbzLast.start,
-                        G64MbzVerdict(&trainerNow.mbzLast), trainerNow.mbzLast.before, trainerNow.mbzLast.peak);
+            plog_printf("practice: MBZ-L %c, verdict %d, %.2f to %.2f", trainerNow.mbzLast.start, d,
+                        trainerNow.mbzLast.before, trainerNow.mbzLast.peak);
+        snprintf(text, sizeof text, "MBZ-L %c %s", trainerNow.mbzLast.start,
+                 d == 100   ? "NO AIM"
+                 : d == 101 ? "NO Z"
+                 : d == 102 ? "NO L"
+                 : d == 0   ? "ON TIME"
+                 : d < 0    ? "EARLY"
+                            : "LATE");
+        if ((pr_state.trainers & 2) || getenv("G64_TEST_TRAINERS"))
+            trainer_log_add(text);
+    }
+    if (trainerNow.lineWalks != trainerWalks) {
+        char text[48];
+        float off = trainerNow.lineLastCross < 0 ? -trainerNow.lineLastCross : trainerNow.lineLastCross;
+        trainerWalks = trainerNow.lineWalks;
+        snprintf(text, sizeof text, "%dF OFF %.1f %s", trainerNow.lineLastFrames, off,
+                 trainerNow.lineLastCross < 0 ? "L" : "R");
+        if ((pr_state.trainers & 4) || getenv("G64_TEST_TRAINERS"))
+            trainer_log_add(text);
     }
 }
 
@@ -3151,7 +3182,35 @@ void netplay_practice_rng(int action) {
 int netplay_practice_rng_mode(void) { return netplay_practice() ? practiceInfo.rngMode : 0; }
 int netplay_practice_trainers_on(void) { return trainersOn; }
 /* The trainers' rows that show: bit 0 L mash timing, bit 1 MBZ-L timing. A test's G64_TEST_TRAINERS shows both. */
-int netplay_practice_trainer_rows(void) { return getenv("G64_TEST_TRAINERS") ? 3 : pr_state.trainers; }
+int netplay_practice_trainer_rows(void) { return getenv("G64_TEST_TRAINERS") ? 7 : pr_state.trainers; }
+
+/* The trainers' log (milestone 13): each finished L mash run, MBZ-L attempt and line keeper walk, newest last. */
+#define TRAINER_LOG 10
+static char trainerLog[TRAINER_LOG][48];
+static int trainerLogCount;
+static void trainer_log_clear(void) { trainerLogCount = 0; }
+static void trainer_log_add(const char *text) {
+    int i;
+    if (trainerLogCount == TRAINER_LOG) {
+        for (i = 1; i < TRAINER_LOG; i++)
+            memcpy(trainerLog[i - 1], trainerLog[i], sizeof trainerLog[0]);
+        trainerLogCount--;
+    }
+    snprintf(trainerLog[trainerLogCount++], sizeof trainerLog[0], "%s", text);
+    if (getenv("G64_TEST_PRACTICE_LOG"))
+        plog_printf("practice: the trainers' log: %s", text);
+}
+
+int netplay_practice_trainer_log(const char **lines, int max) {
+    static const int lengths[] = {0, 5, 6, 8, 10};
+    int want = lengths[pr_state.trainerLog % 5], n = trainerLogCount < want ? trainerLogCount : want, i;
+    if (!netplay_practice() || !trainersOn)
+        return 0;
+    n = n < max ? n : max;
+    for (i = 0; i < n; i++)
+        lines[i] = trainerLog[trainerLogCount - n + i];
+    return n;
+}
 void netplay_practice_set_trainers(int on) {
     trainersOn = on != 0;
     /* The Esc menu's Trainers turns every row on or off; the practice menu's rows keep their own. */
