@@ -156,11 +156,12 @@ def walk(args, work, display, shots):
         b = text.find("start screen page: OPTIONS\n", a) if a >= 0 else -1
         ok &= check(a >= 0 and 0 <= text.find("start screen scroll: up 1 down 0\n", a, b) < b,
                     "OPTIONS GAME shows the arrow below, then the arrow above at its last row")
-        # Its sixth row, OPTIONS, is below the window at first, as the first page's EXIT is: the arrow below shows.
+        # Its seventh row, OPTIONS, is below the window at first, as the first page's EXIT is: the arrow below shows.
         # The walk's way up to OPTIONS shows it.
         ok &= check(re.search(r"start screen scroll: up 0 down 1\nstart screen page: SINGLEPLAYER\nstart screen rows: "
-                              r"CONTINUE, NEW GAME, PRACTICE, STUDIO, ARCHIPELAGO\n", text) is not None,
-                    "SINGLEPLAYER has CONTINUE, NEW GAME, PRACTICE, STUDIO and ARCHIPELAGO, and OPTIONS below them")
+                              r"CONTINUE, NEW GAME, PRACTICE, STUDIO, CUSTOM\n", text) is not None,
+                    "SINGLEPLAYER has CONTINUE, NEW GAME, PRACTICE, STUDIO and CUSTOM, and ARCHIPELAGO and OPTIONS below "
+                    "them")
         ok &= check(re.search(r"start screen page: PRACTICE\nstart screen rows: LEVEL SELECT, CHEATS, LOAD PACK\n",
                               text) is not None,
                     "PRACTICE has LEVEL SELECT, CHEATS and LOAD PACK")
