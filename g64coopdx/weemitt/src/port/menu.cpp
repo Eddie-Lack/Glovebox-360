@@ -24,6 +24,7 @@ extern "C" {
 #include "../../../src/client/osk.h"
 }
 #include "g64launcher.h"
+#include "g64version.h"
 #include "../../../src/archipelago/apclient.h"
 #include "../game/g64models.h"
 #include "../game/g64title.h"
@@ -4002,6 +4003,17 @@ static void pad_bar_focus(const char *label) {
 }
 #endif
 
+/* The program's version at the bar's right end, where the bar has room. */
+static void bar_version(void) {
+    const char *v = g64_version();
+    float w = ImGui::CalcTextSize(v).x;
+
+    if (ImGui::GetCursorPosX() + w + 28.0f < ImGui::GetWindowWidth()) {
+        ImGui::SameLine(ImGui::GetWindowWidth() - w - 12.0f);
+        ImGui::TextDisabled("%s", v);
+    }
+}
+
 /* A menu of the bar. A closed menu can take the controller's focus. */
 static bool bar_menu(const char *label, bool enabled = true) {
     bool open = ImGui::BeginMenu(label, enabled);
@@ -4181,6 +4193,7 @@ void menu_bar() {
         if (netplay_failed()) {
             ImGui::TextDisabled("   %s", netplay_failure());
         }
+        bar_version();
         ImGui::EndMainMenuBar();
         return;
     }
@@ -4235,6 +4248,7 @@ void menu_bar() {
             ImGui::MenuItem("Log window", NULL, &win.log);
             ImGui::EndMenu();
         }
+        bar_version();
         ImGui::EndMainMenuBar();
         return;
     }
@@ -4251,6 +4265,7 @@ void menu_bar() {
         ImGui::MenuItem("Log window", NULL, &win.log);
         ImGui::EndMenu();
     }
+    bar_version();
     ImGui::EndMainMenuBar();
 }
 
@@ -4884,6 +4899,8 @@ void menu_draw(SDL_Window *window) {
     bool apNotice = g64_launcher_ap() && ap_client_notice_waiting();
     /* The pause menu in a style other than the game's own draws here (g64pausestyles.cpp). */
     bool pauseStyled = menu_online() && !netplay_failed() && g64_pause_styles_wanted();
+    /* The program's version shows while the pause menu does. */
+    bool pauseVersion = menu_online() && netplay_pause_shown();
     {
         /* Its status draws over solo's picture too (draw_ap_status). */
         G64ApHud apHud;
@@ -4893,7 +4910,7 @@ void menu_draw(SDL_Window *window) {
     }
     if (!menuOpen && !showFps && !rec_active() && !cfg->showNames && !cfg->pauseLogic && testFrames < 0
         && !studio_paused() && !tags && !ballTexts && !forge && !notice && !apNotice && flash == 0
-        && !pauseStyled && !practiceHud && !practiceGhost && !practiceTrainers) {
+        && !pauseStyled && !pauseVersion && !practiceHud && !practiceGhost && !practiceTrainers) {
         return;
     }
 #else
@@ -4939,6 +4956,17 @@ void menu_draw(SDL_Window *window) {
     if (pauseStyled) {
         g64_pause_styles_draw();
     }
+#ifdef PORT_STUDIO
+    if (pauseVersion) {
+        /* The program's version in the pause menu, at the picture's bottom right, in every style. */
+        const char *v = g64_version();
+        ImVec2 size = ImGui::CalcTextSize(v), all = ImGui::GetIO().DisplaySize;
+        ImVec2 at(all.x - size.x - 12.0f, all.y - size.y - 10.0f);
+
+        ImGui::GetForegroundDrawList()->AddText(ImVec2(at.x + 1.0f, at.y + 1.0f), IM_COL32(0, 0, 0, 200), v);
+        ImGui::GetForegroundDrawList()->AddText(at, IM_COL32(235, 235, 245, 230), v);
+    }
+#endif
     draw_ap_notice();
     draw_ap_status();
     if (forge) {

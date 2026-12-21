@@ -87,6 +87,7 @@ static struct {
     TitlePanel panels[TITLE_PANELS];
     s32 panelCount;
     char tag[24]; /* the small tag at the top right: the name of the level behind the page */
+    char version[24]; /* the small text at the bottom left: the program's version */
     s32 showGlove; /* the menu's layout shows the glove and the ball */
     s32 scrollUp, scrollDown; /* rows above and below the window (G64TitleScroll) */
 } page;
@@ -289,6 +290,7 @@ void G64TitlePage(const char *heading) {
     page.big[0] = 0;
     page.panelCount = 0;
     page.tag[0] = 0;
+    page.version[0] = 0;
     page.showGlove = 0;
     page.scrollUp = page.scrollDown = 0;
     keyboard.on = 0;
@@ -668,9 +670,15 @@ static void panel_places(s32 top[TITLE_PANELS], s32 bottom[TITLE_PANELS]) {
     }
 }
 
+void G64TitleVersion(const char *text) {
+    copy_text_in(page.version, sizeof page.version, text, 1);
+}
+
 /* The tag at the top right: its left end and its width. */
 #define TAG_RIGHT 308
 #define TAG_TOP 8
+#define VERSION_LEFT 12
+#define VERSION_TOP 222
 #define TAG_H 11
 static s32 tag_width(void) {
     return (s32)width_of(page.tag, 1, 0.42f) + 12;
@@ -892,6 +900,11 @@ void G64TitlePanelsDraw(void) {
         prim(0x080C20, 170);
         round_rect(TAG_RIGHT - w, TAG_TOP, TAG_RIGHT, TAG_TOP + TAG_H, 5.5f);
     }
+    if (page.version[0]) {
+        f32 w = width_of(page.version, 1, 0.36f) + 10.0f;
+        prim(0x080C20, 170);
+        round_rect(VERSION_LEFT, VERSION_TOP, VERSION_LEFT + w, VERSION_TOP + 10.0f, 5.0f);
+    }
     /* The notes on the same dark glass as the tag: the backdrop moves behind them. */
     if (page.noteCount > 0) {
         f32 y, gap, w = 0.0f;
@@ -939,6 +952,9 @@ static void panels_text(void) {
     }
     if (page.tag[0]) {
         text(TAG_RIGHT - tag_width() + 6, TAG_TOP + 2, 0xFFFFFF, 255, 0.42f, 1, page.tag, 0);
+    }
+    if (page.version[0]) {
+        text(VERSION_LEFT + 5, VERSION_TOP + 2, 0xD8DCF0, 255, 0.36f, 1, page.version, 0);
     }
 }
 

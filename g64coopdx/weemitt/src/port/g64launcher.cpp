@@ -9,6 +9,7 @@
 #include "../game/g64title.h"
 #include "../game/g64models.h"
 #include "g64launcher.h"
+#include "g64version.h"
 #include "prefpath.h"
 #include "menu.h"
 #include "../../../src/client/netplay.h"
@@ -2880,6 +2881,7 @@ static int build_once(launcher *L, int adjust) {
     /* The level behind the page, and its name at the top right. */
     g64_backdrop(backdrop_of(L->page));
     G64TitleTag(upper(g64_level_name(backdrop_of(L->page))));
+    G64TitleVersion(L->page == PAGE_MAIN ? upper(g64_version()) : "");
     if (L->page == PAGE_WAIT) {
         /* How the wait goes: the relay, the players who are in, the download of a pack. */
         if (!L->leaveAsk && !netplay_pack_asking() && netplay_wait_status()[0])

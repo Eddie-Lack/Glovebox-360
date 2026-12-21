@@ -67,6 +67,14 @@ G64_OBJS := $(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_SRCS))
 $(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_AP_SRCS)): BF_CFLAGS += -I$(G64_AP_DIR)/include
 STUDIO_OBJS += $(G64_OBJS) $(BUILD)/src/port/g64launcher.o $(BUILD)/src/port/g64pausestyles.o $(BUILD)/g64/monocypher.o
 
+# The Windows program's icon and version (src/port/g64coopdx.rc).
+ifeq ($(TARGET),windows)
+STUDIO_OBJS += $(BUILD)/g64coopdx.res.o
+$(BUILD)/g64coopdx.res.o: src/port/g64coopdx.rc src/port/g64coopdx.ico $(G64_VERSION_FILE)
+	@mkdir -p $(dir $@)
+	$(MINGW)-windres -Isrc/port -DG64_VERSION='\"$(G64_VERSION)\"' -DG64_VERSION_NUMS=$(G64_VERSION_NUMS) $< -O coff -o $@
+endif
+
 # The cryptography library that seals the session's messages (third_party/monocypher of the repository around).
 $(BUILD)/g64/monocypher.o: $(G64_ROOT)/third_party/monocypher/monocypher.c
 	@mkdir -p $(dir $@)
