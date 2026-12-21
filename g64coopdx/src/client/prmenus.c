@@ -528,6 +528,10 @@ static const pr_item inspectItems[] = {
     TOGGLE("Show the watch list", &pr_set.hud[PR_HUD_WATCH].on),
     SUBMENU("Collision view", collMenu),
     SUBMENU("Hide objects", hideMenu),
+    ITEM("Show missed taps", PR_ITEM_TOGGLE, 0, 1, 0, NULL, .value = &pr_state.missedTaps,
+         .hint = "Needs the input display"),
+    ITEM("Timing strip", PR_ITEM_TOGGLE, 0, 1, 0, NULL, .value = &pr_set.timingStrip,
+         .hint = "For video captures. Save settings keeps it"),
     SUBMENU("Memory corruption", corruptMenu),
 };
 static MENU(inspectMenu, "Inspect", inspectItems);

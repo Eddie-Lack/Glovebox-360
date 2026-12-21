@@ -73,7 +73,8 @@ int pr_settings_equal(const pr_settings *a, const pr_settings *b) {
     int i;
     if (a->ballNormal != b->ballNormal || a->menuPauses != b->menuPauses || a->hudShadow != b->hudShadow ||
         a->timerFrames != b->timerFrames || a->inputHistory != b->inputHistory || a->menuOpacity != b->menuOpacity ||
-        a->menuAcross != b->menuAcross || a->menuDown != b->menuDown || a->splitByCrystal != b->splitByCrystal)
+        a->menuAcross != b->menuAcross || a->menuDown != b->menuDown || a->splitByCrystal != b->splitByCrystal ||
+        a->timingStrip != b->timingStrip)
         return 0;
     for (i = 0; i < PR_ACTIONS; i++)
         if (a->bindButtons[i] != b->bindButtons[i] || a->bindWhere[i] != b->bindWhere[i])
@@ -108,6 +109,7 @@ int pr_settings_write(const pr_settings *s, char *out, size_t size) {
     PUT("menu_across %d\n", s->menuAcross);
     PUT("menu_down %d\n", s->menuDown);
     PUT("split_by_crystal %d\n", s->splitByCrystal);
+    PUT("timing_strip %d\n", s->timingStrip);
     for (i = 0; i < PR_HUD_COUNT; i++)
         PUT("hud %s %d %d %d\n", hudKeys[i], s->hud[i].on, s->hud[i].x, s->hud[i].y);
     for (i = 0; i < PR_ACTIONS; i++)
@@ -204,6 +206,8 @@ static int parse_line(pr_settings *s, const char *p, const char *end) {
         s->menuDown = (uint8_t)a;
     else if (strcmp(key, "split_by_crystal") == 0 && a <= 1)
         s->splitByCrystal = (uint8_t)a;
+    else if (strcmp(key, "timing_strip") == 0 && a <= 1)
+        s->timingStrip = (uint8_t)a;
     else
         return 0;
     return 1;

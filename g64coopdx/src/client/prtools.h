@@ -49,6 +49,7 @@ typedef struct {
        colors, back faces and wireframe choices; the faces hidden (G64_COLL_ bits); and the switches. */
     uint8_t collMode, collRadius, collColors, collBack, collWire, collInfo, collSpheres, collEnemies, collEdges;
     uint8_t collHoles, collHidden;
+    uint8_t missedTaps; /* Show missed taps */
 } pr_run;
 
 extern pr_run pr_state;

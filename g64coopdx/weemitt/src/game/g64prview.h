@@ -41,6 +41,10 @@ typedef struct {
 } G64HideStats;
 void G64PracticeHideStats(G64HideStats *out);
 
+/* The game's counters for the timing strip: frameCount2, frameCount, dispFrameCount, gameInfo's mode and level, and
+   desiredFrameRate. It only reads. */
+void G64PracticeCounters(int out[6]);
+
 #ifdef __cplusplus
 }
 #endif

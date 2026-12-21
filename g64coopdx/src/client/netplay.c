@@ -2702,6 +2702,13 @@ static void restore_view(void) {
 /* ---- Practice (docs/console-faithful.md, milestone 8): the tools of Singleplayer's one-player sessions. Plain
    solo (CONTINUE, NEW GAME) doesn't run through here: no tool reaches it. */
 static g64_practice_gate practiceGate;
+/* The timing strip's counts (milestone 13): frames drawn, game frames run, drawn frames with a new game frame, a
+   game frame since the last draw, the game's counters (G64PracticeCounters) and the level starts. */
+static struct {
+    uint16_t draws, msgs, swaps;
+    int ran, counters[6];
+    uint8_t levelStarts;
+} prStrip;
 /* The practice menu (milestone 11), after the pause menu's code. */
 static G64Inspect prInspect;
 static int prInspectHave, prHold;
@@ -2893,6 +2900,7 @@ static void practice_mark(const char *why) {
 
 /* A new instance is a new try. */
 static void practice_new_try(int instance, int level) {
+    prStrip.levelStarts++;
     practice_try *t;
     tryNow = (tryNow + 1) % TRIES;
     t = &tries[tryNow];
@@ -2948,6 +2956,7 @@ static void practice_finish(int instance, int level, int frames) {
 static void practice_view(void) {
     int instance = g64_iclient_instance(iclient), framesRun = practiceInfo.framesRun, i;
     unsigned seed, calls;
+    G64PracticeCounters(prStrip.counters);
     if (tryNow < 0 || tries[tryNow].instance != instance)
         practice_new_try(instance, G64Level());
     {
@@ -4096,6 +4105,137 @@ static void pr_session_start(void) {
 }
 
 void netplay_practice_pad2(unsigned short buttons) { prPad2 = buttons; }
+
+/* Show missed taps (milestone 13). The console reads the controller once a game frame: a tap that starts and ends
+   between two reads never reaches the game. The window keeps such a tap until the next frame, so the game gets it.
+   The tool counts the taps that the console would have missed, and the input display shows their buttons in orange
+   for two seconds. A press, a release and a press again within one frame count as nothing: the window does not keep
+   them apart. */
+#define PR_TAP_BUTTONS 14
+#define PR_TAP_SHOW 40 /* game frames: two seconds */
+static const uint16_t prTapBits[PR_TAP_BUTTONS] = {PR_A,  PR_B,    PR_Z,    PR_START, PR_L,   PR_R,     PR_UP,
+                                                   PR_DOWN, PR_LEFT, PR_RIGHT, PR_CUP, PR_CDOWN, PR_CLEFT, PR_CRIGHT};
+static struct {
+    uint32_t total, count[PR_TAP_BUTTONS];
+    uint16_t last, pending;
+    uint8_t show[PR_TAP_BUTTONS];
+} prTaps;
+
+void netplay_practice_taps(unsigned short missed) { prTaps.pending |= missed; }
+
+/* Once a game frame. */
+static void pr_taps_step(void) {
+    uint16_t missed = pr_state.missedTaps ? prTaps.pending : 0;
+    int i;
+    prTaps.pending = 0;
+    if (!pr_state.missedTaps)
+        return;
+    for (i = 0; i < PR_TAP_BUTTONS; i++) {
+        if (prTaps.show[i] > 0)
+            prTaps.show[i]--;
+        if (missed & prTapBits[i]) {
+            prTaps.count[i]++;
+            prTaps.total++;
+            prTaps.show[i] = PR_TAP_SHOW;
+        }
+    }
+    if (missed) {
+        prTaps.last = missed;
+        if (getenv("G64_TEST_PRACTICE_LOG"))
+            plog_printf("practice: missed taps %u, the last %04x", (unsigned)prTaps.total, (unsigned)missed);
+    }
+}
+
+static int pr_tap_shown(uint16_t bit) {
+    int i;
+    for (i = 0; i < PR_TAP_BUTTONS; i++)
+        if (prTapBits[i] == bit)
+            return pr_state.missedTaps && prTaps.show[i] > 0;
+    return 0;
+}
+
+/* The timing strip (milestone 13): the practice ROM's band of black and white blocks at the picture's bottom edge,
+   drawn on every frame that the window draws. tools/stripdecode.py reads it from a video capture. The band and the
+   CRC are the console's; docs/console-faithful.md says what each value is on the PC. */
+#define STRIP_X 16
+#define STRIP_Y 204
+#define STRIP_BLOCK_W 8
+#define STRIP_BLOCK_H 4
+#define STRIP_COLS 36
+#define STRIP_DATA_ROWS 6
+#define STRIP_PAYLOAD 24
+#define STRIP_VERSION 1
+
+static uint16_t pr_crc16(const uint8_t *p, int n) {
+    uint16_t crc = 0xFFFF;
+    int i, b;
+    for (i = 0; i < n; i++) {
+        crc ^= (uint16_t)(p[i] << 8);
+        for (b = 0; b < 8; b++)
+            crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
+    }
+    return crc;
+}
+
+static void pr_put16(uint8_t *p, unsigned v) {
+    p[0] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)v;
+}
+
+/* The values of this drawn frame. Fields that have no meaning on the PC are 0. */
+static void pr_strip_payload(uint8_t *p, int text) {
+    uint8_t flags = 0;
+    int ran = prStrip.ran;
+    prStrip.ran = 0;
+    prStrip.draws++;
+    if (ran)
+        prStrip.swaps++;
+    flags |= ran ? 0x01 : 0;
+    flags |= practiceGate.paused ? 0x40 : 0;
+    flags |= pr_menu_open ? 0x80 : 0;
+    p[0] = STRIP_VERSION;
+    p[1] = flags;
+    pr_put16(p + 2, prStrip.draws);
+    pr_put16(p + 4, 0);
+    pr_put16(p + 6, prStrip.msgs);
+    pr_put16(p + 8, prStrip.msgs);
+    pr_put16(p + 10, (unsigned)prStrip.counters[0]);
+    pr_put16(p + 12, (unsigned)prStrip.counters[1]);
+    pr_put16(p + 14, (unsigned)prStrip.counters[2]);
+    pr_put16(p + 16, prStrip.swaps);
+    p[18] = (uint8_t)prStrip.counters[2];
+    p[19] = (uint8_t)prStrip.counters[4];
+    p[20] = (uint8_t)((prStrip.counters[3] & 15) | (ran ? 1 : 0) << 4);
+    p[21] = prStrip.levelStarts;
+    p[22] = 0;
+    p[23] = (uint8_t)((prStrip.counters[5] & 3) | (text ? 4 : 0));
+    pr_put16(p + STRIP_PAYLOAD, pr_crc16(p, STRIP_PAYLOAD));
+}
+
+/* A black band, then the white blocks: runs of white in a row are one rectangle. Row 0 is the ruler. */
+static void pr_strip_draw(pr_draw *d) {
+    uint8_t p[STRIP_PAYLOAD + 2];
+    int row, col, i;
+    if (!pr_set.timingStrip)
+        return;
+    pr_strip_payload(p, d->count > 0);
+    pr_draw_rect(d, STRIP_X, STRIP_Y, STRIP_X + STRIP_COLS * STRIP_BLOCK_W,
+                 STRIP_Y + (STRIP_DATA_ROWS + 1) * STRIP_BLOCK_H, 0x000000FFu);
+    for (row = 0; row <= STRIP_DATA_ROWS; row++)
+        for (col = 0; col < STRIP_COLS; col = i) {
+            int bit = (row - 1) * STRIP_COLS + col;
+            int white = row == 0 ? !(col & 1) : bit < (int)sizeof p * 8 && (p[bit / 8] << (bit % 8) & 0x80);
+            for (i = col + 1; i < STRIP_COLS && row > 0; i++) {
+                int b2 = (row - 1) * STRIP_COLS + i;
+                int w2 = b2 < (int)sizeof p * 8 && (p[b2 / 8] << (b2 % 8) & 0x80);
+                if (w2 != white)
+                    break;
+            }
+            if (white)
+                pr_draw_rect(d, STRIP_X + col * STRIP_BLOCK_W, STRIP_Y + row * STRIP_BLOCK_H,
+                             STRIP_X + i * STRIP_BLOCK_W, STRIP_Y + (row + 1) * STRIP_BLOCK_H, 0xFFFFFFFFu);
+        }
+}
 int netplay_practice_take_save_file(void) {
     int r = prWantSaveFile;
     prWantSaveFile = 0;
@@ -4553,6 +4693,9 @@ static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int
     /* Noclip takes the D-pad and R: the bindings are off while it is on, as on the console. */
     kind = pr_input_frame(&pr_in, &pr_set, pr_menu_open, !pr_state.noclip, buttons, stickX, stickY, prPad2, &acts);
     pr_history_step(pr_in.held);
+    pr_taps_step();
+    prStrip.msgs++;
+    prStrip.ran = 1;
     *ownPress = kind == PR_FRAME_PLAY && (*buttons & pr_in.pressed) != 0;
     if (kind == PR_FRAME_TOGGLE) {
         if (pr_menu_open) {
@@ -5203,11 +5346,18 @@ static void prh_input(pr_draw *d, int x, int y, unsigned held, int sx, int sy) {
         int on = labels[i].bit != 0 && (held & labels[i].bit);
         if (on)
             pr_draw_rect(d, bx - 1, y - 1, bx + 6, y + 8, PRH_HELD_BOX);
-        pr_draw_text(d, bx, y, on ? PRH_WHITE : PRH_UNLIT, labels[i].text);
+        /* A button of a tap that the console would have missed lately shows in orange. */
+        pr_draw_text(d, bx, y, labels[i].bit && pr_tap_shown(labels[i].bit) ? 0xFFA020FFu : on ? PRH_WHITE : PRH_UNLIT,
+                     labels[i].text);
         bx += labels[i].dx;
     }
     snprintf(stick, sizeof stick, "%+4d %+4d", sx, sy);
     pr_draw_text(d, bx, y, (sx | sy) ? PRH_WHITE : PRH_UNLIT, stick);
+    if (pr_state.missedTaps) {
+        char missed[32];
+        snprintf(missed, sizeof missed, "missed taps %u", (unsigned)prTaps.total);
+        pr_draw_text(d, x, y > 20 ? y - 10 : y + 10, prTaps.last ? 0xFFA020FFu : 0x707888FFu, missed);
+    }
 }
 
 /* The input history under the input display: each line is a button set and its frames, newest first. Lines go
@@ -5424,6 +5574,7 @@ int netplay_practice_draw(pr_draw *d) {
     if (pr_menu_open)
         pr_menu_draw(d, &l);
     pr_message_draw(d);
+    pr_strip_draw(d);
     if (pr_message_frames > 0)
         pr_message_frames--;
     return 1;

@@ -42,7 +42,7 @@ int pr_text_width(const char *s);
 
 /* What the menu draws: rectangles and lines of text, in pixels of the 320 by 240 screen. A color is 0xRRGGBBAA.
  * Text has a shadow one pixel right and below in black with the text's alpha, when shadow is 1. */
-#define PR_DRAW_MAX 512
+#define PR_DRAW_MAX 768
 #define PR_DRAW_TEXT 48
 typedef struct {
     uint8_t text; /* 0 a rectangle from x0, y0 to x1, y1 (not included); 1 text at x0, y0 */

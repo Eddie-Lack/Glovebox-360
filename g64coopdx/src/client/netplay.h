@@ -472,6 +472,9 @@ int netplay_practice_draw(pr_draw *d);
 int netplay_practice_overlay(void *lines, int max, int *depth);
 int netplay_practice_menu_open(void);
 void netplay_practice_pad2(unsigned short buttons);
+/* The window's taps of this frame that a console would miss: buttons pressed and let go since the last frame. Show
+   missed taps counts them (milestone 13). */
+void netplay_practice_taps(unsigned short missed);
 /* Controller 2's stick, in the N64's range: practice's free camera (milestone 12). */
 void netplay_practice_pad2_stick(int x, int y);
 int netplay_practice_take_save_file(void);

@@ -5240,6 +5240,9 @@ menu_again:
                     }
                     if (netplay_practice()) {
                         netplay_practice_pad2(practice_pad2(&settings));
+                        /* g64coopdx: the taps of this frame that a console would miss: pressed and let go since the
+                           last frame (Show missed taps). */
+                        netplay_practice_taps((unsigned short)(tapPending & ~padButtons));
                     }
                     n = netplay_frame(frameButtons, frameX, frameY, tasks, 16);
                 }

@@ -103,6 +103,34 @@ def shoot(pid, display, path):
     return r.returncode == 0 and os.path.exists(path)
 
 
+def read_strip(pid, display, work):
+    """The timing strip in a picture of the window, read with tools/stripdecode.py: (the values, the error)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    import stripdecode  # noqa: E402
+    path = os.path.join(work, "strip.pgm")
+    if not shoot(pid, display, path):
+        return None, "no picture"
+    with open(path, "rb") as f:
+        raw = f.read()
+    fields, at = [], 0
+    while len(fields) < 4:
+        m = re.compile(rb"\s*(#[^\n]*\n\s*)*(\S+)").match(raw, at)
+        fields.append(m.group(2))
+        at = m.end()
+    w, h, top = int(fields[1]), int(fields[2]), int(fields[3])
+    if fields[0] != b"P5":
+        return None, "not a gray picture"
+    # A picture of 16 bits a pixel keeps the high byte of each.
+    pic = raw[at + 1:at + 1 + w * h] if top < 256 else raw[at + 1:at + 1 + 2 * w * h:2]
+    # The picture fills the window at 4:3, with bars on two sides when the window is wider or taller.
+    scale = min(w / 320.0, h / 240.0)
+    x0 = (w - 320 * scale) / 2 + stripdecode.STRIP_X * scale
+    y0 = (h - 240 * scale) / 2 + stripdecode.STRIP_Y * scale
+    data, error, _ = stripdecode.read_band(stripdecode.picture_reader(pic, w, x0, y0, stripdecode.BLOCK_W * scale,
+                                                                     scale))
+    return data, error
+
+
 def snap(shots, pid, display, name, wait):
     """With --shots, a picture of the program's window once it has had time to draw (wait, in seconds). Without
     --shots, nothing. Returns whether a picture was written."""
@@ -1065,6 +1093,33 @@ def practice(args, work, display, shots):
         c_buttons()
         ok &= check(since(mark, r"practice menu: Collision view\|Collision view\|", 10) is not None,
                     "the menu goes back to the view's switch")
+        # Show missed taps counts the taps shorter than a game frame. The timing strip draws its band, and the
+        # decoder reads the level from a picture of it.
+        mark = len(one.log())
+        c_buttons()
+        key("x")
+        key("g")
+        key("g")
+        ok &= check(since(mark, r"practice menu: Inspect\|Show missed taps\|", 10) is not None,
+                    "Inspect has Show missed taps")
+        key("c")
+        key("g")
+        key("c")
+        c_buttons()
+        for _ in range(8):
+            subprocess.run(["xdotool", "key", "--delay", "1", "z"], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.4)
+        ok &= check(since(mark, r"practice: missed taps [1-9]", 10) is not None, "a short tap counts as missed")
+        time.sleep(1)
+        data, error = read_strip(one.proc.pid, display, work)
+        ok &= check(data is not None and data[19] == 10, "the timing strip decodes with level 10 (%s)" %
+                    (error or (data and data[19])))
+        snap(shots, one.proc.pid, display, "practice-strip", 0)
+        c_buttons()
+        key("c")
+        key("t")
+        key("c")
+        c_buttons()
     finally:
         one.stop()
     return ok

@@ -50,6 +50,18 @@ void G64PracticeViewSet(unsigned hide, int fogOff) {
     fogWanted = fogOff != 0;
 }
 
+extern s32 frameCount, frameCount2, dispFrameCount;
+extern u8 desiredFrameRate;
+
+void G64PracticeCounters(int out[6]) {
+    out[0] = frameCount2;
+    out[1] = frameCount;
+    out[2] = dispFrameCount;
+    out[3] = gameInfo.mode;
+    out[4] = gameInfo.level;
+    out[5] = desiredFrameRate;
+}
+
 void G64PracticeHideStats(G64HideStats *out) {
     *out = counting;
 }
