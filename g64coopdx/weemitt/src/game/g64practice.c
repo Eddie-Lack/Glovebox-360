@@ -306,6 +306,9 @@ static struct {
 } lk;
 
 static float wrap_angle(float a) {
+    /* A poked or broken angle can be infinite or too large for the steps below to change it. */
+    if (!(a > -64.0f && a < 64.0f))
+        return 0.0f;
     while (a > 3.14159265f)
         a -= 6.2831853f;
     while (a < -3.14159265f)

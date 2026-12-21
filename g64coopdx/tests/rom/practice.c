@@ -992,6 +992,33 @@ static void tools(Engine *e, const void *boot) {
         snprintf(text, sizeof text, "spawn actor: an enemy the level hasn't (%d) is not made", missing);
         check(missing >= 0 && tools_now().spawned == 2, text);
         run(120);
+        /* The first pick-up and the first enemy the level fits, played with input, then saved and loaded. */
+        {
+            int pick = -1, enemy = -1;
+            for (k = G64_SPAWN_PICKUP; k < G64_SPAWN_ENEMY && pick < 0; k++)
+                if (fits[k] && k != 2)
+                    pick = k;
+            for (k = G64_SPAWN_ENEMY; k < G64_SPAWN_KINDS && enemy < 0; k++)
+                if (fits[k])
+                    enemy = k;
+            if (pick >= 0)
+                tool(G64_PRACTICE_SPAWN, pick);
+            if (enemy >= 0)
+                tool(G64_PRACTICE_SPAWN, enemy);
+            t = tools_now();
+            snprintf(text, sizeof text, "spawn actor: a pick-up (%d, %s) and an enemy (%d, %s) are made (%u)", pick,
+                     pick >= 0 ? names[pick] : "-", enemy, enemy >= 0 ? names[enemy] : "-", t.spawned);
+            check(pick >= 0 && enemy >= 0 && t.spawned == 4, text);
+            for (k = 0; k < 300; k++)
+                frame_in(k % 40 < 20 ? 0x8000u : 0, (k / 50) % 2 ? 60 : -60, 30);
+            g64_iclient_cheat(player, G64_CHEAT_SAVE_STATE, 0, 3, 0);
+            settle();
+            run(100);
+            g64_iclient_cheat(player, G64_CHEAT_LOAD_STATE, 0, 3, 0);
+            settle();
+            run(100);
+            clean("spawned actors played, saved and loaded");
+        }
     }
     run(200);
     /* Pokes: a write, a freeze that holds against a change, its end, a flip and the end of all. */

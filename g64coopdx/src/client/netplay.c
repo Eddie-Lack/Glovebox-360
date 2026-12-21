@@ -4673,7 +4673,8 @@ static void pr_file_read(int recording) {
     size_t len = 0;
     unsigned char *d;
     g64_statefile f;
-    if (prRecording || prPlaying) {
+    /* A request still on its way could load this slot at a frame. The two sides must load the same bytes. */
+    if (prRecording || prPlaying || !iclient || g64_iclient_cheat_busy(iclient)) {
         pr_file_log("file not read");
         return;
     }

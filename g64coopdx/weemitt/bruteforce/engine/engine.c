@@ -362,7 +362,12 @@ size_t engine_state_used(const void *buffer) {
     StateHeader h;
 
     memcpy(&h, buffer, sizeof(h));
-    return header_ok(created ? &engine : NULL, &h) ? h.used : 0;
+    /* A state from a file may have any marks. Only whole pages, in order, below the heap's top, with the size they
+       give, are a state this engine could have made. */
+    if (!header_ok(created ? &engine : NULL, &h) || h.markHi % 4096u != 0 || h.markLo % 4096u != 0 ||
+        h.markHi > h.markLo || h.markLo > HEAP_TOP || h.used != used_for(h.markHi, h.markLo))
+        return 0;
+    return h.used;
 }
 
 /* After a load: this process's ROM, which a state does not hold. Written only when it differs: the page may be

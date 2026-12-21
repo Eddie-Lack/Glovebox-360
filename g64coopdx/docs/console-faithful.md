@@ -527,10 +527,13 @@ Milestone 13 adds the rest of the practice ROM's tools that milestone 12 left ou
   recording, its inputs (`g64_statefile_` in `src/client/practicefile.c`). Its header has a magic, a version, the
   sizes and a CRC-32. A read fills the slot on both sides of the process (`rb_engine_slot_put`). The state's piece
   versions are made new: a state from another run never matches the pieces in memory, so a load copies all of it.
-  The engine's own header checks the program and the ROM. A load of the slot is still a session event. The fuzz
-  target `practicefile_fuzz` reads files.
+  The engine's own header checks the program and the ROM. `engine_state_used` also checks the header's marks: whole
+  pages, in order, below the heap's top, with the size they give. A load of the slot is still a session event. A
+  read is refused while a request is on its way. The fuzz target `practicefile_fuzz` reads
+  files, and also a copy of each with a header that fits and the right CRC-32.
 - **Line keeper and the trainers' log.** The line keeper is a port of the practice ROM's. It runs in
-  `G64PracticeTrainerStep` and changes nothing in the game. The trainers' log is the client's: the last 10 results.
+  `G64PracticeTrainerStep` and changes nothing in the game. It takes an angle that is not finite, or is far out of
+  range, as 0. The trainers' log is the client's: the last 10 results.
 - **The protocol.** Values 11 and 12 raise it to 31.
 - **Not done yet.**
   - The trainers Moon Pound aim, Boss windows and Wall clip. Their models are large (about 2,600 lines in the
@@ -539,7 +542,7 @@ Milestone 13 adds the rest of the practice ROM's tools that milestone 12 left ou
   - The collision view's Moon Pound holes, which need Moon Pound aim.
 - **Tests.** `make practice` sends difficulty and spawn actor to hosts without practice, and checks that nothing
   changes. It sets and resets the difficulty, makes a garib and an extra life, and is refused an enemy the level
-  doesn't have. It writes slot 1 through a file into slot 5, loads it and finds the frames after the save again. It
+  doesn't have. It makes a pick-up and an enemy the level has, plays them with input, saves and loads. It writes slot 1 through a file into slot 5, loads it and finds the frames after the save again. It
   walks a line and counts the walk. `make test` checks the file format (`tests/net/practicefile_test.c`) and walks
   the new rows (`tests/net/prmenu_test.c`). The `practice` round of `make menu` hides the landscape, turns the
   collision view on and finds the center's face, counts a missed tap, decodes the timing strip from a picture, records
