@@ -8,7 +8,7 @@ Everyone plays the whole game together: the hub, the worlds, the bosses and the 
 
 Each player goes through portals and doors on their own, and sees the players in the same level
 
-It also has a level editor inside the game, the Forge, and game modes such as Flood, Clones and First Person
+It also has a level editor inside the game, the Forge, game modes such as Flood and Clones, and custom options such as gravity and first person
 
 New here? Start with _[Getting started](Getting-started.md)_.
 
@@ -43,7 +43,8 @@ Glover (USA). The game has no game data of its own. Everything comes from your R
 | _[Studio](Studio.md)_ | The timeline, state files, routes and the search |
 | _[Archipelago](Archipelago.md)_ | Glover PC in an Archipelago multiworld |
 | _[Cheats and chat commands](Cheats-and-chat-commands.md)_ | The Cheats window and `/scale` |
-| _[Game modes](Game-modes.md)_ | Flood, Clones, First Person and Garib Island |
+| _[Game modes](Game-modes.md)_ | Flood, Clones and Garib Island |
+| _[Custom](Custom.md)_ | Gravity, speeds, balls, damage, first person, mirror world and more |
 | _[Extra game modes](Extra-game-modes.md)_ | The modes in the `-mods` download |
 | _[The level editor](The-level-editor.md)_ | The Forge: edit a level while it runs, with friends |
 | _[Making packs](Making-packs.md)_ | Your own levels and modes as packs |

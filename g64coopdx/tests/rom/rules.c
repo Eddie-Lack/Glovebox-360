@@ -1,5 +1,5 @@
-/* The extra game-mode packs Tethered, Hot Potato, Garib Race, One Hit and Best Friends (packs-extra/) with the real
- * game, with the ROM.
+/* The extra game-mode packs Tethered, Hot Potato and Garib Race (packs-extra/) with the real game, with the ROM, and
+ * the checkpoints off (game.checkpoints).
  *
  * A host and up to three players run in one process over a simulated network that delays and loses messages, as in
  * mods.c. Each pack is a script alone. The test adds a few lines to the end of the pack's script: they count what
@@ -14,11 +14,8 @@
  *   - Garib Race, Atlantis 1, two players, with the host's option RACE TIME at 1 minute: player 0's glove takes
  *     garibs; player 1's glove runs into it and steals one. The clock counts from 1 minute. When the time is up,
  *     player 0 wins.
- *   - One Hit, Atlantis 1, two players: player 1 is hurt and goes back to the level's start with full health. Then
- *     both gloves die, and both come back at the level's start. On one
- *     machine without the network, a ball through the level's second gate makes no checkpoint while they are off.
- *   - Best Friends, Atlantis 1, two players: Z doesn't let go of the ball. Player 1's glove is put away from its ball:
- *     the seconds left show over its ball, and three seconds later it gives up a life and dies.
+ *   - The checkpoints off, on one machine without the network: a ball through the level's second gate makes no
+ *     checkpoint while they are off. One Hit and Best Friends are custom options now: custom.c tests them.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: rules ROM. Without a ROM file it prints that it was skipped and exits with 0. make rules runs it. */
@@ -509,160 +506,6 @@ static void race(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
-/* ---- One Hit */
-
-/* The test's lines for One Hit: new starts and checkpoints are counted. At frame 200 player 1's glove is put 150
-   along x from where it was at frame 100, and at frame 205 it is hurt. At frames 400 and 405 both gloves die. */
-static const char oneHitExtra[] =
-    "\ntestStarts, testCheckpoints, testSx, testSy, testSz, testHealth = 0, 0, 0, 0, 0, -1\n"
-    "local testStart = game.to_start\n"
-    "game.to_start = function(p) local r = testStart(p); if r then testStarts = testStarts + 1 end; return r end\n"
-    "function on_checkpoint(p) testCheckpoints = testCheckpoints + 1 end\n"
-    "local testFrame = on_frame\n"
-    "function on_frame()\n"
-    "  local f = game.frame()\n"
-    "  if f == 100 and game.has_player(1) then testSx, testSy, testSz = game.pos(1) end\n"
-    "  if f == 200 and game.has_player(1) then\n"
-    "    game.place(1, testSx + 150, testSy + 10, testSz)\n"
-    "  end\n"
-    "  if f == 205 and game.has_player(1) then game.hurt(1) end\n"
-    "  if f == 400 and game.has_player(0) then game.kill(0) end\n"
-    "  if f == 405 and game.has_player(1) then game.kill(1) end\n"
-    "  testFrame()\n"
-    "  if f == 206 then testHealth = game.health(1) end\n"
-    "end\n";
-
-static void one_hit(Engine *e, const void *boot) {
-    unsigned long romSize = 0;
-    const uint8_t *rom = engine_rom(e, &romSize);
-    char text[300];
-    float at[3], at0[3], gate0[3], moved[3];
-    int health;
-    if (!start(e, boot, 2, "packs-extra/one-hit/script.lua", oneHitExtra))
-        return;
-    run(320);
-    in_game(1);
-    G64GatePosition(0, &gate0[0], &gate0[1], &gate0[2]);
-    G64PlayerPosition(1, &at[0], &at[1], &at[2]);
-    moved[0] = (float)G64LuaGlobal("testSx") + 150;
-    moved[1] = (float)G64LuaGlobal("testSy");
-    moved[2] = (float)G64LuaGlobal("testSz");
-    health = G64PlayerHealth(1);
-    snprintf(text, sizeof text,
-             "One Hit: player 1, put %.0f from the level's start, is hurt and goes back: %.0f new starts, %.0f from the "
-             "start, health %d; text [%s]",
-             dist(moved, gate0), G64LuaGlobal("testStarts"), dist(at, gate0), health, G64LuaShown(1));
-    check(G64LuaGlobal("testStarts") == 1 && dist(moved, gate0) > 120 && dist(at, gate0) < 60 && health == 3 &&
-              strstr(G64LuaShown(1), "Hits 1") != NULL,
-          text);
-    run(400);
-    in_game(1);
-    G64PlayerPosition(0, &at0[0], &at0[1], &at0[2]);
-    G64PlayerPosition(1, &at[0], &at[1], &at[2]);
-    snprintf(text, sizeof text,
-             "One Hit: both gloves die and come back at the start: dying %d %d, %.0f and %.0f from it; text [%s]",
-             G64PlayerDying(0), G64PlayerDying(1), dist(at0, gate0), dist(at, gate0), G64LuaShown(1));
-    check(!G64PlayerDying(0) && !G64PlayerDying(1) && dist(at0, gate0) < 60 && dist(at, gate0) < 60 &&
-              strstr(G64LuaShown(1), "Hits 2") != NULL,
-          text);
-    clean("One Hit with two players");
-    stop(e, rom, romSize);
-
-}
-
-/* ---- Best Friends */
-
-/* The test's lines for Best Friends: kills, lives taken and frames with the ball are counted. From frame 140 to 220,
-   player 0 holds Z (the test's controller). At frame 300 player 1's glove is put 300 from its ball, and stays there. */
-static const char ballExtra[] =
-    "\ntestKills, testLives, testHas0, testHasAfter, testLives1, testHas1, testKillAt = 0, 0, 0, 0, -1, -1, -1\n"
-    "local testKill = game.kill\n"
-    "game.kill = function(p)\n"
-    "  local r = testKill(p)\n"
-    "  if r then testKills = testKills + 1; if testKillAt < 0 then testKillAt = game.frame() end end\n"
-    "  return r\n"
-    "end\n"
-    "local testTake = game.take_life\n"
-    "game.take_life = function(p) local r = testTake(p); if r then testLives = testLives + 1 end; return r end\n"
-    "local testAt\n"
-    "local testFrame = on_frame\n"
-    "function on_frame()\n"
-    "  local f = game.frame()\n"
-    "  if f >= 20 and f < 40 then\n"
-    "    for p = 0, 1 do\n"
-    "      local x, y, z = game.ball_pos(p)\n"
-    "      if x and not game.has_ball(p) then game.place(p, x, y + 12, z) end\n"
-    "    end\n"
-    "  end\n"
-    "  if f < 140 and game.has_ball(0) then testHas0 = testHas0 + 1 end\n"
-    "  if f >= 140 and f < 240 and game.has_ball(0) then testHasAfter = testHasAfter + 1 end\n"
-    "  if f == 290 then testLives1 = game.lives(1) end\n"
-    "  if f == 299 then testHas1 = game.has_ball(1) and 1 or 0 end\n"
-    "  if f == 300 and game.has_player(1) then\n"
-    "    local x, y, z = game.pos(1)\n"
-    "    testAt = {x + 300, y + 10, z}\n"
-    "  end\n"
-    "  if testAt and f >= 300 and f < 330 and game.has_player(1) then\n"
-    "    game.place(1, testAt[1], testAt[2], testAt[3])\n"
-    "  end\n"
-    "  testFrame()\n"
-    "end\n";
-
-static void ball_only(Engine *e, const void *boot) {
-    unsigned long romSize = 0;
-    const uint8_t *rom = engine_rom(e, &romSize);
-    char text[300], extra[2048];
-    if (!start(e, boot, 2, "packs-extra/ball-only/script.lua", ballExtra))
-        return;
-    zFrom = 140;
-    zFrames = 80;
-    run(260);
-    in_game(0);
-    snprintf(text, sizeof text,
-             "Best Friends: player 0 has the ball (%.0f frames before Z) and keeps it while Z is held (%.0f of 100 "
-             "frames)",
-             G64LuaGlobal("testHas0"), G64LuaGlobal("testHasAfter"));
-    check(G64LuaGlobal("testHas0") > 0 && G64LuaGlobal("testHasAfter") == 100, text);
-    /* Frame 330: player 1 has been without the ball for 30 frames. The seconds left show over the ball. */
-    run(70);
-    in_game(1);
-    snprintf(text, sizeof text, "Best Friends: the seconds over player 1's ball [%s], over player 0's [%s]",
-             G64LuaBallText(1), G64LuaBallText(0));
-    check(strcmp(G64LuaBallText(1), "2") == 0 && G64LuaBallText(0)[0] == 0, text);
-    run(130);
-    in_game(1);
-    snprintf(text, sizeof text,
-             "Best Friends: player 1's glove has its ball (%.0f), is put away from it at frame 300 and dies at frame %.0f "
-             "(%.0f kills, %.0f lives taken, lives %.0f then %d)",
-             G64LuaGlobal("testHas1"), G64LuaGlobal("testKillAt"), G64LuaGlobal("testKills"), G64LuaGlobal("testLives"),
-             G64LuaGlobal("testLives1"), G64PlayerLives(1));
-    check(G64LuaGlobal("testHas1") == 1 && G64LuaGlobal("testKillAt") >= 355 && G64LuaGlobal("testKillAt") <= 365 &&
-              G64LuaGlobal("testKills") == 1 && G64LuaGlobal("testLives") == 1 &&
-              G64PlayerLives(1) == (int)G64LuaGlobal("testLives1") - 1,
-          text);
-    run(300);
-    in_game(1);
-    snprintf(text, sizeof text,
-             "Best Friends: player 1 comes back with the ball and keeps it (%.0f kills, has the ball %d)",
-             G64LuaGlobal("testKills"), G64RulesHasBall(1));
-    check(G64LuaGlobal("testKills") == 1 && G64RulesHasBall(1) == 1, text);
-    clean("Best Friends with two players");
-    stop(e, rom, romSize);
-
-    /* Without the rule, Z lets go of the ball. */
-    snprintf(extra, sizeof extra, "%sgame.keep_ball(false)\n", ballExtra);
-    if (!start(e, boot, 2, "packs-extra/ball-only/script.lua", extra))
-        return;
-    zFrom = 140;
-    zFrames = 80;
-    run(260);
-    in_game(0);
-    snprintf(text, sizeof text, "Best Friends, the rule off: Z lets go of the ball (%.0f frames before, %.0f of 100 after)",
-             G64LuaGlobal("testHas0"), G64LuaGlobal("testHasAfter"));
-    check(G64LuaGlobal("testHas0") > 0 && G64LuaGlobal("testHasAfter") < 50, text);
-    stop(e, rom, romSize);
-}
-
 /* ---- The checkpoints off, on one machine */
 
 /* A script can't move a ball. So the gate is tested on one machine, without the network, as respawn.c does: player
@@ -709,7 +552,7 @@ static void gate(Engine *e, const void *boot) {
             direct_frame(e);
         G64RulesCheckpoints(on);
         if (!G64GatePosition(1, &g[0], &g[1], &g[2])) {
-            check(0, "One Hit: Atlantis 1 has a second gate");
+            check(0, "the checkpoints off: Atlantis 1 has a second gate");
             return;
         }
         for (f = 0; f < 200; f++) {
@@ -723,7 +566,7 @@ static void gate(Engine *e, const void *boot) {
     }
     G64RulesCheckpoints(1);
     snprintf(text, sizeof text,
-             "One Hit: a ball through the second gate makes no checkpoint while they are off (gate %d), and does while "
+             "the checkpoints off: a ball through the second gate makes no checkpoint while they are off (gate %d), and does while "
              "they are on (gate %d)", cp[0], cp[1]);
     check(cp[0] == 0 && cp[1] == 1, text);
 }
@@ -758,10 +601,6 @@ int main(int argc, char **argv) {
         potato(e, boot);
     if (!only || !strcmp(only, "race"))
         race(e, boot);
-    if (!only || !strcmp(only, "onehit"))
-        one_hit(e, boot);
-    if (!only || !strcmp(only, "ball"))
-        ball_only(e, boot);
     if (!only || !strcmp(only, "gate"))
         gate(e, boot);
     printf("%s the extra game-mode packs keep their rules and the game the same on every machine\n",

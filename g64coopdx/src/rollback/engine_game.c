@@ -23,6 +23,7 @@ unsigned int G64HideStickTaken(void);
 unsigned int G64ChaosHash(void);
 unsigned int G64NonStopHash(void);
 unsigned G64PracticeHash(void);
+unsigned int G64CustomHash(void);
 unsigned int G64HunterOutBits(void);
 unsigned int G64HoopsInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
                            int players);
@@ -65,6 +66,9 @@ static uint64_t game_hash(void) {
     h ^= (uint64_t)G64NonStopHash() * 0x165667B1u << 32;
     /* Practice's random number rule (weemitt's g64practice.c). It is 0 while the rule is the game's own. */
     h ^= (uint64_t)G64PracticeHash() * 0x2545F491u << 32;
+    /* The host's custom options and the rules they run (weemitt's g64custom.c). It is 0 with every option at its
+       default. */
+    h ^= (uint64_t)G64CustomHash() * 0x9FB21C65u << 32;
     return h;
 }
 

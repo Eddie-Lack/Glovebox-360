@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build studio-sound-build studio-sound
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules custom-build custom customwindow instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -591,7 +591,7 @@ scale: scale-build
 	    > build/tests/scale-windows.out
 	cmp build/tests/scale.out build/tests/scale-windows.out
 
-# The game-mode packs Flood, Clones, First Person and First Person (Steady) (packs/) with the real game and two players
+# The game-mode packs Flood and Clones (packs/), and a script's first-person mode, with the real game and two players
 # (tests/rom/mods.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 MODS_ROM_SRC := tests/rom/mods.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c \
                 src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
@@ -609,7 +609,7 @@ mods: mods-build
 	    > build/tests/mods-windows.out
 	cmp build/tests/mods.out build/tests/mods-windows.out
 
-# The extra game-mode packs Tethered, Hot Potato, Garib Race, One Hit and Ball Only (packs-extra/) with the real game
+# The extra game-mode packs Tethered, Hot Potato and Garib Race (packs-extra/) with the real game
 # and two or three players (tests/rom/rules.c), on Linux and under Wine; the outputs must be equal (needs the ROM in
 # GLOVER_ROM).
 RULES_ROM_SRC := tests/rom/rules.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
@@ -627,6 +627,25 @@ rules: rules-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/rules.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/rules-windows.out
 	cmp build/tests/rules.out build/tests/rules-windows.out
+
+# The custom options with the real game, two players and a late joiner (tests/rom/custom.c), on Linux and under Wine;
+# the outputs must be equal (needs the ROM in GLOVER_ROM).
+CUSTOM_ROM_SRC := tests/rom/custom.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
+                  src/client/podpick.c src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c \
+                  weemitt/src/port/statehash.c
+custom-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/custom $(CUSTOM_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/custom.exe $(CUSTOM_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+custom: custom-build
+	build/tests/custom "$$GLOVER_ROM" > build/tests/custom.out || { cat build/tests/custom.out; exit 1; }
+	tail -1 build/tests/custom.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/custom.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/custom-windows.out
+	cmp build/tests/custom.out build/tests/custom-windows.out
 # The extra game-mode packs Hide and Seek, Prop Hunt and Tag (packs-extra/) with the real game, three players and a late
 # joiner (tests/rom/hide.c). On Linux; under Wine its output must be the same (needs the ROM in GLOVER_ROM).
 HIDE_ROM_SRC := tests/rom/hide.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c \
@@ -952,6 +971,12 @@ forgewindow: client server
 cheatswindow: client server
 	python3 tests/rom/cheats_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
+# The CUSTOM page in the window (tests/rom/custom_window.py): SINGLEPLAYER's and HOST GAME's, the keys and the mouse,
+# custom.txt, a level played alone with the options, a host and a joiner with the same options, and NON-STOP; Linux,
+# under Xvfb (needs the ROM and xdotool).
+customwindow: client server
+	python3 tests/rom/custom_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
 # Back to the lobby in the window (tests/rom/lobby_window.py): the host's pause menu takes a host and a joiner back to
 # their waiting pages, and the host starts a new game in another level; Linux, under Xvfb (needs the ROM and xdotool).
 lobbywindow: client server
@@ -1233,6 +1258,8 @@ NET_SRC := src/net/udp.c
 # The session, its sealed messages, and the cryptography library they use (third_party/monocypher).
 SEAL_SRC := src/session/seal.c third_party/monocypher/monocypher.c
 SESSION_SRC := src/session/session.c $(SEAL_SRC)
+# The session sizes the custom options by their table.
+SESSION_HDRS := src/session/session.h weemitt/src/game/g64customdef.h
 SEAL_DEPS := src/session/seal.h third_party/monocypher/monocypher.h
 build/tests/seal_test: tests/net/seal_test.c $(SEAL_SRC) $(SEAL_DEPS)
 	@mkdir -p build/tests
@@ -1260,7 +1287,7 @@ build/tests/pack_test.exe: tests/net/pack_test.c $(PACK_SRC) $(PACK_DEPS)
 # A pack with models from a host to a joiner through the session (tests/net/packsend_test.c). The pack reader's
 # list holds monocypher already, so the session's part is listed without it.
 PACKSEND_SRC := tests/net/packsend_test.c $(PACK_SRC) src/session/session.c src/session/seal.c $(NET_SRC)
-PACKSEND_DEPS := $(PACK_DEPS) src/session/session.h $(SEAL_DEPS) src/net/udp.h tests/net/bankbuild.h
+PACKSEND_DEPS := $(PACK_DEPS) $(SESSION_HDRS) $(SEAL_DEPS) src/net/udp.h tests/net/bankbuild.h
 build/tests/packsend_test: $(PACKSEND_SRC) $(PACKSEND_DEPS)
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -std=gnu99 $(SANITIZE) -o $@ $(PACKSEND_SRC) -lm
@@ -1348,16 +1375,16 @@ build/tests/lua_fuzz: tests/fuzz/lua_fuzz.c $(LUA_TEST_SRC) $(LUA_TEST_DEPS)
 	@mkdir -p build/tests
 	clang $(LUA_TEST_FLAGS) -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/lua_fuzz.c $(LUA_TEST_SRC)
 
-build/tests/session_test: tests/net/session_test.c $(SESSION_SRC) src/session/session.h $(SEAL_DEPS) $(NET_SRC) $(ROLLBACK_DEPS)
+build/tests/session_test: tests/net/session_test.c $(SESSION_SRC) $(SESSION_HDRS) $(SEAL_DEPS) $(NET_SRC) $(ROLLBACK_DEPS)
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -std=gnu99 $(SANITIZE) -o $@ tests/net/session_test.c $(SESSION_SRC) $(NET_SRC) $(ROLLBACK_SRC)
 
-build/tests/session_test.exe: tests/net/session_test.c $(SESSION_SRC) src/session/session.h $(SEAL_DEPS) $(NET_SRC) $(ROLLBACK_DEPS)
+build/tests/session_test.exe: tests/net/session_test.c $(SESSION_SRC) $(SESSION_HDRS) $(SEAL_DEPS) $(NET_SRC) $(ROLLBACK_DEPS)
 	@mkdir -p build/tests
 	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -o $@ tests/net/session_test.c $(SESSION_SRC) $(NET_SRC) \
 	    $(ROLLBACK_SRC) -lws2_32 -lbcrypt
 
-build/tests/relay_test: tests/net/relay_test.c $(SESSION_SRC) src/session/session.h $(SEAL_DEPS) $(NET_SRC) src/net/udp.h $(ROLLBACK_DEPS)
+build/tests/relay_test: tests/net/relay_test.c $(SESSION_SRC) $(SESSION_HDRS) $(SEAL_DEPS) $(NET_SRC) src/net/udp.h $(ROLLBACK_DEPS)
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -std=gnu99 $(SANITIZE) -o $@ tests/net/relay_test.c $(SESSION_SRC) $(NET_SRC) $(ROLLBACK_SRC)
 
@@ -1376,7 +1403,7 @@ test-relay: server build/tests/relay_test
 	    build/tests/relay_test 127.0.0.1:27165 > build/tests/relay_test.out; status=$$?; kill $$pid; \
 	    cat build/tests/relay_test.out | tail -1; exit $$status
 
-build/tests/session_fuzz: tests/fuzz/session_fuzz.c $(SESSION_SRC) src/session/session.h $(SEAL_DEPS) $(NET_SRC)
+build/tests/session_fuzz: tests/fuzz/session_fuzz.c $(SESSION_SRC) $(SESSION_HDRS) $(SEAL_DEPS) $(NET_SRC)
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/session_fuzz.c $(SESSION_SRC) $(NET_SRC)
 

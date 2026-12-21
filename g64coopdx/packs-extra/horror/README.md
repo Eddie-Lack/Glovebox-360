@@ -1,6 +1,6 @@
 # Horror
 
-A game mode for g64coopdx, in the extra packs: a pack of a script alone. You see the game from your glove's eyes, as in First Person (Steady). Dark fog hides all but what is near.
+A game mode for g64coopdx, in the extra packs: a pack of a script alone. You see the game from your glove's eyes, as with the custom option FIRST PERSON on STEADY. Dark fog hides all but what is near.
 The hunter of Hunter 5 comes for you.
 [playing-online.md](../../docs/playing-online.md#horror) says how it plays.
 

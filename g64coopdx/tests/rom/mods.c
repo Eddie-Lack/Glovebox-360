@@ -1,5 +1,4 @@
-/* The game-mode packs Flood, Clones, First Person and First Person (Steady) (packs/flood, packs/clones,
- * packs/first-person, packs/first-person-steady) with the real game, with the ROM.
+/* The game-mode packs Flood and Clones (packs/flood, packs/clones) with the real game, with the ROM.
  *
  * A host and two players run in one process over a simulated network that delays and loses messages, as in
  * cheats.c. Each pack is a script alone: it plays over the game's own levels. The test adds a few lines to the end of
@@ -14,9 +13,8 @@
  *   - Clones, Atlantis 1: player 0's glove is put on every garib of the level in turn. Every purple garib is taken:
  *     the clones go and the exit opens. Again with the host's option PURPLE GARIBS at 3: the level has 3 purple
  *     garibs in place of the 6 it chose at its start, before the option came.
- *   - First Person and First Person (Steady), Atlantis 1, with players who move: every machine's game has the mode
- *     from its first frame, and its hash holds it. Then a line the test adds turns the mode off at frame 300 on every
- *     machine.
+ *   - A script turns the first-person mode on and then off: every machine's game has the mode, and its hash holds
+ *     it. FIRST PERSON, the custom option, is in custom.c.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: mods ROM. Without a ROM file it prints that it was skipped and exits with 0. make mods runs it. */
@@ -147,24 +145,29 @@ static int start(Engine *e, const void *boot, int level, const char *file, const
     uint32_t none[16][2];
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
-    FILE *f = fopen(file, "rb");
-    long n;
+    /* With no file, the script is the test's lines alone. */
+    FILE *f = file ? fopen(file, "rb") : NULL;
+    long n = 0;
     size_t extraSize = strlen(extra);
     int p;
-    if (!f) {
+    if (file && !f) {
         check(0, file);
         return 0;
     }
-    fseek(f, 0, SEEK_END);
-    n = ftell(f);
-    fseek(f, 0, SEEK_SET);
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        n = ftell(f);
+        fseek(f, 0, SEEK_SET);
+    }
     withScript = malloc(romSize + (size_t)n + extraSize);
-    if (!withScript || fread(withScript + romSize, 1, (size_t)n, f) != (size_t)n) {
-        fclose(f);
+    if (!withScript || (f && fread(withScript + romSize, 1, (size_t)n, f) != (size_t)n)) {
+        if (f)
+            fclose(f);
         check(0, "the pack's script is read");
         return 0;
     }
-    fclose(f);
+    if (f)
+        fclose(f);
     memcpy(withScript, rom, romSize);
     memcpy(withScript + romSize + n, extra, extraSize);
     engine_set_rom(e, withScript, romSize + (size_t)n + extraSize);
@@ -406,8 +409,8 @@ static void clones(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
-/* The test's line for the first-person packs: the mode goes off at frame 300. Before that, player 1 steps from side to
-   side (controller) and player 0 is moved along x every 40 frames. */
+/* The test's lines for the first-person mode, after the line that turns it on: the mode goes off at frame 300. Before
+   that, player 1 steps from side to side (controller) and player 0 is moved along x every 40 frames. */
 static const char firstExtra[] =
     "\nlocal testFrame = on_frame\n"
     "function on_frame()\n"
@@ -419,14 +422,15 @@ static const char firstExtra[] =
     "  if game.frame() == 300 then game.first_person('off') end\n"
     "end\n";
 
-static void first_person(Engine *e, const void *boot, const char *file, int mode, const char *name) {
+static void first_person(Engine *e, const void *boot, int mode, const char *name) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
-    char text[240];
+    char text[240], lines[1024];
     int p, ok = 1;
     unsigned h0 = 0, h1 = 0;
     still = 0;
-    if (!start(e, boot, ATLANTIS1, file, firstExtra))
+    snprintf(lines, sizeof lines, "%s\n%s", name, firstExtra);
+    if (!start(e, boot, ATLANTIS1, NULL, lines))
         return;
     run(200);
     for (p = 0; p < PLAYERS; p++) {
@@ -474,8 +478,8 @@ int main(int argc, char **argv) {
     engine_save(e, boot);
     flood(e, boot);
     clones(e, boot);
-    first_person(e, boot, "packs/first-person/script.lua", 1, "First Person");
-    first_person(e, boot, "packs/first-person-steady/script.lua", 2, "First Person (Steady)");
+    first_person(e, boot, 1, "game.first_person('always')");
+    first_person(e, boot, 2, "game.first_person('steady')");
     printf("%s the game-mode packs keep their rules and the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);

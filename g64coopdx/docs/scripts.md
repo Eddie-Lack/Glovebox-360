@@ -50,6 +50,7 @@ The table `game`, and two functions of `math`:
 | Call | What it gives or does |
 | --- | --- |
 | `game.frame()` | the number of frames this game has run |
+| `game.custom()` | true when the host's custom options change the game (docs/guide/Custom.md), or false with every option at its default |
 | `game.clock()` | the session's clock: the host's frame when this game started, plus the frames it has run. It counts on through moves between levels, and is the same on every machine |
 | `game.clock_stop()` | in Non-stop, the clock at the frame the timer stopped in this level (the last crystal's flight starts), or nothing before that and in other packs. With Non-stop's option EACH PLAYER FINISHES it also gives the number of the player whose finish it was |
 | `game.level()` | the level's number, 0 to 47, as `g64pack levels` lists them |
@@ -82,8 +83,8 @@ space.
 
 ### Calls for game modes
 
-These calls make game modes such as the packs Flood, Clones, First Person and First Person (Steady) (`packs/flood`,
-`packs/clones`, `packs/first-person`, `packs/first-person-steady`). What they set is part
+These calls make game modes such as the packs Flood and Clones (`packs/flood`, `packs/clones`). The custom options
+(docs/guide/Custom.md) use the same state: a script's choice comes first where both set it. What they set is part
 of the game's state: every machine has the same, and a rollback takes it back.
 
 | Call | What it gives or does |
@@ -132,8 +133,8 @@ level loads. A level has the pick-ups of its world's banks; Atlantis 1, for exam
 
 ### Calls for extra game modes
 
-These calls make the extra game modes Tethered, Hot Potato, Garib Race, One Hit and Best Friends (`packs-extra/`). What
-they set is part of the game's state, as with the calls above.
+These calls make the extra game modes Tethered, Hot Potato and Garib Race (`packs-extra/`). The custom options ONE HIT
+and KEEP BALL use their state. What they set is part of the game's state, as with the calls above.
 
 | Call | What it gives or does |
 | --- | --- |

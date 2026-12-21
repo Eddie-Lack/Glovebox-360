@@ -72,7 +72,10 @@ $(BUILD)/g64/monocypher.o: $(G64_ROOT)/third_party/monocypher/monocypher.c
 	@mkdir -p $(dir $@)
 	$(CC) $(BF_CFLAGS) -c $< -o $@
 
-$(BUILD)/src/port/g64launcher.o: src/port/g64launcher.cpp src/port/g64launcher.h src/game/g64title.h src/game/g64models.h $(G64_ROOT)/src/client/netplay.h src/port/u8file.h $(G64_ROOT)/src/archipelago/apclient.h
+# The custom options' table (src/game/g64customdef.h) sets the size of arrays in the launcher, the session and the
+# instances: each object that includes it is compiled again when it changes.
+$(BUILD)/src/port/g64launcher.o: src/port/g64launcher.cpp src/port/g64launcher.h src/game/g64title.h src/game/g64models.h $(G64_ROOT)/src/client/netplay.h src/port/u8file.h $(G64_ROOT)/src/archipelago/apclient.h \
+                                 src/port/g64custompage.h src/port/g64settings.h src/game/g64customdef.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(HOST_CXXFLAGS) -c $< -o $@
 
@@ -82,7 +85,7 @@ $(BUILD)/src/port/g64pausestyles.o: src/port/g64pausestyles.cpp $(G64_ROOT)/src/
 	@mkdir -p $(dir $@)
 	$(CXX) $(HOST_CXXFLAGS) -c $< -o $@
 
-$(BUILD)/g64/%.o: $(G64_ROOT)/src/%.c $(wildcard $(G64_ROOT)/src/*/*.h) src/port/u8file.h
+$(BUILD)/g64/%.o: $(G64_ROOT)/src/%.c $(wildcard $(G64_ROOT)/src/*/*.h) src/port/u8file.h src/game/g64customdef.h
 	@mkdir -p $(dir $@)
 	$(CC) $(BF_CFLAGS) -c $< -o $@
 
@@ -94,7 +97,7 @@ G64_BUILD_H := $(BUILD)/g64/g64build.h
 G64_BUILD_LINE := \#define G64_BUILD_ID "$(G64_BUILD)"
 $(shell mkdir -p $(BUILD)/g64 && { echo '$(G64_BUILD_LINE)' | cmp -s - $(G64_BUILD_H) || echo '$(G64_BUILD_LINE)' > $(G64_BUILD_H); })
 
-$(BUILD)/g64/client/netplay.o: $(G64_ROOT)/src/client/netplay.c $(wildcard $(G64_ROOT)/src/*/*.h) src/port/u8file.h $(G64_BUILD_H)
+$(BUILD)/g64/client/netplay.o: $(G64_ROOT)/src/client/netplay.c $(wildcard $(G64_ROOT)/src/*/*.h) src/port/u8file.h src/game/g64customdef.h $(G64_BUILD_H)
 	@mkdir -p $(dir $@)
 	$(CC) $(BF_CFLAGS) -DG64_BUILD_HEADER -I$(BUILD)/g64 -c $< -o $@
 

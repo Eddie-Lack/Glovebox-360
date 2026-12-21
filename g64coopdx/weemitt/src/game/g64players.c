@@ -44,6 +44,7 @@ PORT_C_END
 
 PORT_C_BEGIN
 #include "g64players.h"
+#include "g64custom.h"
 #include "g64pod.h"
 #include "g64title.h"
 #include "g64mods.h"
@@ -1806,6 +1807,8 @@ s32 G64SpawnPickup(s32 kind, f32 x, f32 y, f32 z, s32 duration) {
    (src/port/g64lua.c: 1 a garib taken, 2 a death). Without a script it does nothing. */
 void G64ScriptEvent(s32 kind) {
     G64LuaEvent(kind, g64Member[logicSlot]);
+    if (kind == 2)
+        G64CustomDeath(g64Member[logicSlot]);
 }
 
 /* 1 when the player has a glove in this level. A player who has just come has none for a frame (G64HasPlayer is
@@ -1924,6 +1927,8 @@ void G64SetPresent(u32 present) {
     /* The extra game modes: the last frame's request for a scale ends (g64chaos.c). */
     G64ChaosFrame();
     G64LuaFrame();
+    /* The custom options' rules, after the script's (g64custom.c). */
+    G64CustomFrame();
 }
 
 static void forget_tips(void);

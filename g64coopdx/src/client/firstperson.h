@@ -1,7 +1,7 @@
-/* The first-person view: each player sees the level from their own glove's eyes. A game-mode pack turns it on with
- * game.first_person (weemitt's g64mods.c). The mode is game state, the same on every machine. The view itself is this
- * machine's alone, as the free camera's is (freecam.h): the client draws it from a copy of the game's state, and the
- * game's own camera keeps running underneath, unchanged.
+/* The first-person view: each player sees the level from their own glove's eyes. A pack turns it on with
+ * game.first_person (weemitt's g64mods.c), or the custom option FIRST PERSON. The mode is game state, the same on
+ * every machine. The view itself is this machine's alone, as the free camera's is (freecam.h): the client draws it
+ * from a copy of the game's state, and the game's own camera keeps running underneath, unchanged.
  *
  * Two kinds:
  *   - Always: the view is the glove's own. It tips and rolls with the glove's drawn pose: a cartwheel turns the view

@@ -400,6 +400,13 @@ static int api_frame(lua_State *L) {
 unsigned int G64NonStopClock(void);
 int G64NonStopStopClock(unsigned int *out);
 int G64NonStopStopPlayer(void);
+/* game.custom(): true when the host's custom options (weemitt's g64custom.c) change the game. */
+int G64CustomOn(void);
+static int api_custom(lua_State *L) {
+    lua_pushboolean(L, G64CustomOn() != 0);
+    return 1;
+}
+
 static int api_clock(lua_State *L) {
     lua_pushinteger(L, (lua_Integer)G64NonStopClock());
     return 1;
@@ -676,10 +683,14 @@ void G64SetScriptSession(const unsigned int *values) {
     memcpy(startSession, values, sizeof startSession);
 }
 
-/* For the program that draws the picture: the text the script shows to a player now, or an empty text. */
+const char *G64CustomShown(int player);
+const char *G64CustomBallText(int player);
+
+/* For the program that draws the picture: the text the script shows to a player now, or an empty text. Without one,
+   the custom options' text (g64custom.c). */
 const char *G64LuaShown(int player) {
     if (luaState == NULL || player < 0 || player > 15 || G64FramesRun() >= luaShownUntil[player]) {
-        return "";
+        return G64CustomShown(player);
     }
     return luaShown[player];
 }
@@ -687,7 +698,7 @@ const char *G64LuaShown(int player) {
 /* For the program that draws the picture: the text over a player's ball now, or an empty text. */
 const char *G64LuaBallText(int player) {
     if (luaState == NULL || player < 0 || player > 15 || G64FramesRun() >= luaBallTextUntil[player]) {
-        return "";
+        return G64CustomBallText(player);
     }
     return luaBallText[player];
 }
@@ -1636,7 +1647,7 @@ static const luaL_Reg podApi[] = {{"pod_auto", api_pod_auto}, {"pod_over", api_p
 
 static int api_log(lua_State *L);
 
-static const luaL_Reg api[] = {{"frame", api_frame}, {"clock", api_clock}, {"clock_stop", api_clock_stop},         {"level", api_level},   {"has_player", api_has_player},
+static const luaL_Reg api[] = {{"frame", api_frame}, {"custom", api_custom}, {"clock", api_clock}, {"clock_stop", api_clock_stop},         {"level", api_level},   {"has_player", api_has_player},
                                {"pos", api_pos},             {"place", api_place},   {"log", api_log},
                                {"ball_pos", api_ball_pos},   {"ball_type", api_ball_type},
                                {"garibs", api_garibs},       {"health", api_health}, {"lives", api_lives},

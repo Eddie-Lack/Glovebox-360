@@ -9,6 +9,7 @@
 #include "../../src/net/udp.h"
 #include "../../src/rollback/rollback.h"
 #include "../../src/session/session.h"
+#include "../../weemitt/src/game/g64customdef.h"
 #include "../toy/toy.h"
 
 #define PLAYERS 3
@@ -333,7 +334,8 @@ static void test_no_socket(uint32_t start) {
     net_socket *hs, *js;
     g64_session *h, *j;
     net_addr to;
-    int i;
+    int i, sameCustom = 1;
+    short custom[G64C_COUNT];
     h = g64_session_host(NULL, 4, ROM, 38, 3);
     check(h != NULL, "a host may have no socket");
     if (!h)
@@ -341,6 +343,15 @@ static void test_no_socket(uint32_t start) {
     g64_session_set_build(h, BUILD);
     g64_session_set_flags(h, G64_FLAG_EDIT | G64_FLAG_CANVAS | G64_FLAG_CANVAS_SONG | 0x80);
     g64_session_set_seed(h, 0xA1B2C3D4u);
+    /* Custom options: gravity at 2X, one hit, and a value out of range that the host clamps. */
+    g64_custom_defaults(custom);
+    custom[G64C_GRAVITY] = 200;
+    custom[G64C_DAMAGE] = G64C_DAMAGE_ONE_HIT;
+    custom[G64C_CAMERA] = 999;
+    g64_session_set_custom(h, custom);
+    check(g64_session_custom(h)[G64C_CAMERA] == 11 && g64_session_custom(h)[G64C_GRAVITY] == 200 &&
+              g64_session_custom(h)[G64C_COUNT] == 0,
+          "the host clamps its custom options");
     g64_session_begin(h);
     check(g64_session_poll(h, clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_joined(h) == 1 &&
               g64_session_flags(h) == (G64_FLAG_EDIT | G64_FLAG_CANVAS | G64_FLAG_CANVAS_SONG),
@@ -365,6 +376,17 @@ static void test_no_socket(uint32_t start) {
               g64_session_flags(j) == (G64_FLAG_EDIT | G64_FLAG_CANVAS | G64_FLAG_CANVAS_SONG) &&
               g64_session_seed(j) == 0xA1B2C3D4u && g64_session_joined(h) == 2,
           "once the host has a socket a player joins, with the host's level, flags and seed");
+    for (i = 0; i < G64_SESSION_CUSTOM; i++)
+        sameCustom &= g64_session_custom(j)[i] == g64_session_custom(h)[i];
+    check(sameCustom && g64_session_custom(j)[G64C_DAMAGE] == G64C_DAMAGE_ONE_HIT,
+          "the late joiner has the host's custom options");
+    /* A joiner can't set custom options, and nor can the host once the game has started. */
+    g64_custom_defaults(custom);
+    custom[G64C_GRAVITY] = 25;
+    g64_session_set_custom(j, custom);
+    g64_session_set_custom(h, custom);
+    check(g64_session_custom(j)[G64C_GRAVITY] == 200 && g64_session_custom(h)[G64C_GRAVITY] == 200,
+          "a joiner can't change the custom options, nor the host after the start");
     g64_session_free(j), g64_session_free(h);
     net_close(hs), net_close(js);
 }
@@ -391,7 +413,7 @@ static void test_lobby(uint32_t start) {
     int i, k, alive = 2;
     uint8_t one = 7, oldGame[3] = {0x45, 0, 9}, newGame[3] = {0x45, 1, 9};
     /* A start of game 0, as a list of players of the first game that comes late. */
-    uint8_t oldStart[14 + 25 * 3] = {0x43, 3, 0, 3, 0, 7, 0, 7, 0};
+    uint8_t oldStart[14 + 25 * 3 + 2 * G64_SESSION_CUSTOM] = {0x43, 3, 0, 3, 0, 7, 0, 7, 0};
     memset(&to, 0, sizeof to);
     to.family = 4, to.ip[0] = 127, to.ip[3] = 1, to.port = net_port(hs);
     h = g64_session_host(hs, 3, ROM, 0, 3);
@@ -702,8 +724,8 @@ static void test_pack(uint32_t *clock) {
     info.levSize = 20000;
     info.scriptSize = 660;
     info.modelsSize = 3000;
-    check(G64_PROTOCOL == 28 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(27, clock),
-          "the protocol is 28, and a hello of protocol 27 is refused");
+    check(G64_PROTOCOL == 29 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(28, clock),
+          "the protocol is 29, and a hello of protocol 28 is refused");
     {
         /* A joiner without the pack, and one with another pack, before the start. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err), *s2 = net_open(0, err, sizeof err);
@@ -784,7 +806,7 @@ static void test_pack(uint32_t *clock) {
            loses the place. A start that comes while the offer is open doesn't count. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err);
         g64_session *host = g64_session_host(hs, 2, ROM, 0, 3), *a;
-        uint8_t want[21] = {0x4A, 7, 7, 7, 1}, start[14 + 25 * 2] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
+        uint8_t want[21] = {0x4A, 7, 7, 7, 1}, start[14 + 25 * 2 + 2 * G64_SESSION_CUSTOM] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
         int k;
         net_resolve("127.0.0.1", net_port(hs), &hostAddr, err, sizeof err);
         g64_session_set_build(host, BUILD);
