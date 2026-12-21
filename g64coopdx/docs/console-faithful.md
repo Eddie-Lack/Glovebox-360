@@ -483,4 +483,5 @@ Milestone 12 adds most of the practice ROM's tools that milestone 11 left out.
   a range, in the glove's actor and in a level's actor, the end of all pokes, and a reset that starts with the tools
   off. A forged mark changes no hash in a session without practice. `tests/net/prmenu_test.c` walks the new rows
   and the memory view's keys. The `practice` round of `make menu` turns noclip on and off from the menu, turns
-  moon jump on and checks that it comes back after a reset, starts the free camera and opens the memory view.
+  moon jump on and checks that it comes back after a reset, starts the free camera, opens the memory view, and
+  freezes a word with Z that comes back after a reset.

@@ -1000,9 +1000,20 @@ def practice(args, work, display, shots):
         ok &= check(since(mark, r"practice menu: Inspect\|Memory\|", 10) is not None, "Inspect has Memory")
         key("c")
         snap(shots, one.proc.pid, display, "practice-memory", 0)
+        # Z pokes the word: it holds its value once the game runs again, and comes back after a reset.
+        mark = len(one.log())
+        key("z")
         key("x")
         key("x")
         c_buttons()
+        ok &= check(since(mark, r"practice: the game's tools: [^\n]*, pokes 1", 10) is not None,
+                    "Z in the memory view freezes the word in the game")
+        mark = len(one.log())
+        chord("w", "t")
+        ok &= check(since(mark, r"practice: reset at frame", 10) is not None, "the quick key resets with a poke")
+        time.sleep(3)
+        pokes = re.findall(r"practice: the game's tools: [^\n]*, pokes (\d+)", one.log()[mark:])
+        ok &= check(pokes[-1:] in (["1"], []), "the poke holds through the reset (%s)" % pokes)
     finally:
         one.stop()
     return ok

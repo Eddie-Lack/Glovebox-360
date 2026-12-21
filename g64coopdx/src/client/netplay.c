@@ -4827,11 +4827,13 @@ static void pr_tools_frame(void) {
         if (!pr_poke_matches(row)) {
             const pr_poke *p = &pr_pokes[row];
             int mode = pr_poke_game_mode(p), bits = p->bits ? p->bits : p->size * 8;
-            if (mode == 0)
-                pr_poke_ask(G64_POKE_A(row, G64_POKE_CLEAR, 1), 0, 0, 0);
-            else
-                pr_poke_ask(G64_POKE_A(row, mode, p->size), mode == G64_POKE_FREEZE ? 0 : G64_POKE_B(bits, p->period),
-                            p->address - 0x80000000u, p->value);
+            int a = mode == 0 ? G64_POKE_A(row, G64_POKE_CLEAR, 1) : G64_POKE_A(row, mode, p->size);
+            int b = mode == 0 || mode == G64_POKE_FREEZE ? 0 : G64_POKE_B(bits, p->period);
+            uint32_t address = mode == 0 ? 0 : p->address - 0x80000000u, value = mode == 0 ? 0 : p->value;
+            /* A row the host would refuse is never asked for: it would be asked again every 10 frames. */
+            if (!g64_poke_ok(a, b, address, value))
+                continue;
+            pr_poke_ask(a, b, address, value);
             prAsked = 1;
         }
     if (prInspectHave && prLivesWant >= 0 && prInspect.glove.lives != prLivesWant) {
@@ -4868,8 +4870,9 @@ void prt_set_action(int ball) {
 
 /* The pokes. A row's poke is a request to the session, with the row's slot (cheats.h, G64_CHEAT_POKE). */
 static int pr_poke_ask(int a, int b, uint32_t address, uint32_t value) {
-    if (!netplay_practice() || !prt_in_level() || !g64_poke_ok(a, b, address, value) ||
-        g64_iclient_cheat_room(iclient) < 2) {
+    if (!netplay_practice() || !g64_poke_ok(a, b, address, value))
+        return -1;
+    if (!prt_in_level() || g64_iclient_cheat_room(iclient) < 2) {
         pr_message(prt_in_level() ? "Too many requests" : "Not in a level");
         return -1;
     }
