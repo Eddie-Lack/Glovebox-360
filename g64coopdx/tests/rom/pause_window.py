@@ -461,13 +461,14 @@ Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while i
     finally:
         program.stop()
 
-    # The mouse in Practice's list: Return opens the menu, Down three times and A open Practice at Save state, and a
-    # click on Reset level's label picks Reset level, not the row of the main list at the same place.
+    # The pause menu's Practice row: Return opens the menu, Down three times and A pick Practice, which closes the
+    # pause menu and opens the practice ROM's menu (milestone 11).
     folder = os.path.join(work, "single-click", "g64coopdx", "Glover")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "settings.ini"), "w") as f:
         f.write("[solo]\nsolo_chosis=1\n")
-    program = Program(args, work, "single-click", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
+    program = Program(args, work, "single-click", display, {"G64_TEST_MENU_LOG": "1", "G64_TEST_PRACTICE_LOG": "1",
+                                                             "SDL_VIDEO_WINDOW_POS": "0,0",
                                                              "G64_LAUNCHER_ROUNDS": "levels"}, [])
     try:
         ok &= check(program.wait_for(r"level 10, frame", 120) is not None, "the session starts again")
@@ -483,13 +484,10 @@ Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while i
                 time.sleep(0.15)
                 subprocess.run(["xdotool", "keyup", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
                 time.sleep(wait)
-            ok &= check("menu test: the pause menu shows Practice" in program.text(), "A opens Practice")
-            # Reset level is Practice's fifth row: 166 in the game's 320 by 240 picture (the window is 640 by 480).
-            subprocess.run(["xdotool", "mousemove", "--window", win, "150", "333"], env=env, stderr=subprocess.DEVNULL)
-            time.sleep(0.3)
-            subprocess.run(["xdotool", "click", "--window", win, "1"], env=env, stderr=subprocess.DEVNULL)
-        ok &= check(program.wait_for(r"practice: reset at frame", 20) is not None,
-                    "a click on Reset level in Practice's list resets the level")
+            ok &= check(program.wait_for(r"menu test: the pause menu opens the practice menu", 20) is not None,
+                        "A on Practice opens the practice menu")
+            ok &= check(program.wait_for(r"practice menu: Glover Practice\|", 20) is not None,
+                        "the practice menu shows its first page")
     finally:
         program.stop()
     if not ok:
