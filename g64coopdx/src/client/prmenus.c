@@ -446,6 +446,91 @@ static void actors_open(void) {
 static const pr_view gloveView = {glove_open, view_input, view_draw};
 static const pr_view actorView = {actors_open, view_input, view_draw};
 
+/* The frame log (milestone 13): the last game frames of the glove, newest at the bottom. Up and down scroll by one
+   entry, left and right by a page. L turns the log on or off, Z clears it, B goes back. */
+#define LOG_ROWS 16
+static int logBack;
+static void log_open(void) { logBack = 0; }
+static int log_input(uint16_t pressed, uint16_t held) {
+    int kept = prt_frame_log_count(), most = kept > LOG_ROWS ? kept - LOG_ROWS : 0, back = logBack;
+    (void)held;
+    if (pressed & PR_B)
+        return 0;
+    if (pressed & PR_Z) {
+        prt_frame_log_clear();
+        logBack = 0;
+        return 1;
+    }
+    if (pressed & PR_UP)
+        back++;
+    if (pressed & PR_LEFT)
+        back += LOG_ROWS;
+    if (pressed & PR_DOWN)
+        back = back > 0 ? back - 1 : 0;
+    if (pressed & PR_RIGHT)
+        back = back > LOG_ROWS ? back - LOG_ROWS : 0;
+    logBack = back < most ? back : most;
+    if (pressed & PR_L)
+        pr_state.frameLog ^= 1;
+    return 1;
+}
+
+static void log_buttons(char *buf, uint16_t bits) {
+    static const struct {
+        uint16_t bit;
+        char c;
+    } columns[] = {
+        {PR_A, 'A'},    {PR_B, 'B'},       {PR_Z, 'Z'},       {PR_START, 'S'}, {PR_L, 'L'},
+        {PR_R, 'R'},    {PR_UP, '^'},      {PR_DOWN, 'v'},    {PR_LEFT, '<'},  {PR_RIGHT, '>'},
+        {PR_CUP, '^'},  {PR_CDOWN, 'v'},   {PR_CLEFT, '<'},   {PR_CRIGHT, '>'},
+    };
+    int i;
+    for (i = 0; i < 14; i++)
+        buf[i] = (bits & columns[i].bit) ? columns[i].c : ' ';
+    buf[14] = '\0';
+}
+
+static void log_draw(pr_draw *d) {
+    pr_look look = {pr_set.menuOpacity, pr_set.menuAcross, pr_set.menuDown};
+    int x0 = 10, y0 = 24, w = 300, row = 10, kept = prt_frame_log_count(), r;
+    int bx = x0 + 6 + 6 * PR_TEXT_ADVANCE, shown = kept < LOG_ROWS ? kept : LOG_ROWS;
+    char buf[PR_DRAW_TEXT], number[8];
+    pr_draw_rect(d, x0, y0, x0 + w, y0 + 16 + (LOG_ROWS + 3) * row, pr_menu_panel_color(&look, 0));
+    pr_draw_rect(d, x0, y0, x0 + w, y0 + 13, pr_menu_panel_color(&look, 1));
+    pr_format(buf, sizeof buf, "Frame log  %s", pr_state.frameLog ? "recording" : "off");
+    pr_draw_text(d, x0 + 6, y0 + 3, 0xFFE070FFu, buf);
+    pr_draw_text(d, x0 + 6, y0 + 16, 0x8090A8FFu, "frame");
+    pr_draw_text(d, bx, y0 + 16, 0x8090A8FFu, "ABZSLR^v<>^v<>");
+    pr_draw_text(d, bx + 15 * PR_TEXT_ADVANCE, y0 + 16, 0x8090A8FFu, "action      time");
+    for (r = 0; r < shown; r++) {
+        pr_frame_entry e;
+        int y = y0 + 16 + (r + 1) * row, n;
+        uint32_t dim;
+        if (!prt_frame_log(shown - 1 - r + logBack, &e))
+            continue;
+        dim = e.noControl ? 0x707888FFu : 0xFFFFFFFFu;
+        pr_format(buf, sizeof buf, "%5u", (unsigned)e.frame);
+        pr_draw_text(d, x0 + 6, y, 0xB0B8C8FFu, buf);
+        /* Held buttons, then the presses in yellow and the latched ones in gray over them. */
+        log_buttons(buf, (uint16_t)(e.held & ~e.latched));
+        pr_draw_text(d, bx, y, dim, buf);
+        log_buttons(buf, e.pressed);
+        pr_draw_text(d, bx, y, 0xFFE070FFu, buf);
+        log_buttons(buf, e.latched);
+        pr_draw_text(d, bx, y, 0x707888FFu, buf);
+        n = pr_format(buf, sizeof buf, "%-11s%3d", prt_action_name(e.mode, number, sizeof number), e.actionTime);
+        if (e.actionLock && n < (int)sizeof buf)
+            n += pr_format(buf + n, (int)sizeof buf - n, " lock%d", e.actionLock);
+        if (e.noControl && n < (int)sizeof buf)
+            n += pr_format(buf + n, (int)sizeof buf - n, " nc%d", e.noControl);
+        if (e.reads != 1 && n < (int)sizeof buf)
+            pr_format(buf + n, (int)sizeof buf - n, " r%d", e.reads);
+        pr_draw_text(d, bx + 15 * PR_TEXT_ADVANCE, y, dim, buf);
+    }
+    pr_draw_text(d, x0 + 6, y0 + 16 + (LOG_ROWS + 2) * row - 4, 0x8090A8FFu, "^v scroll  L on/off  Z clear  B back");
+}
+static const pr_view frameLogView = {log_open, log_input, log_draw};
+
 /* Memory corruption (milestone 12): the pokes and the flips, as requests to the session. */
 static const char *const regionNames[] = {"Glove actor", "Ball actor", "Level's actors", "Memory view range"};
 static const char *const rangeNames[] = {"16 bytes", "256 bytes", "4096 bytes", "65536 bytes"};
@@ -525,6 +610,8 @@ static const pr_item inspectItems[] = {
     VIEW("Actors", actorView),
     VIEW("Memory", pr_memory_view),
     VIEW("Glove and ball", gloveView),
+    VIEW("Frame log", frameLogView),
+    TOGGLE("Frame log records", &pr_state.frameLog),
     TOGGLE("Show the watch list", &pr_set.hud[PR_HUD_WATCH].on),
     SUBMENU("Collision view", collMenu),
     SUBMENU("Hide objects", hideMenu),

@@ -100,6 +100,22 @@ uint32_t prt_memory_read(uint32_t address, int size, int *ok) {
 }
 
 int prt_collision_faces(void) { return -1; }
+static int frameLogCount;
+int prt_frame_log_count(void) { return frameLogCount; }
+int prt_frame_log(int age, pr_frame_entry *out) {
+    if (age >= frameLogCount)
+        return 0;
+    memset(out, 0, sizeof *out);
+    out->frame = (uint32_t)(100 - age);
+    out->held = PR_A;
+    out->reads = 1;
+    return 1;
+}
+void prt_frame_log_clear(void) { frameLogCount = 0; }
+const char *prt_action_name(int mode, char *number, int size) {
+    snprintf(number, (size_t)size, "%d", mode);
+    return number;
+}
 int prt_inspect_line(int page, int line, char *buf, int size) {
     (void)page;
     snprintf(buf, (size_t)size, "line %d", line);
@@ -472,6 +488,24 @@ static void view_tools(void) {
         press(PR_A);
         check(pr_state.collHidden == 0, "A shows them again");
         pr_state.collMode = 0;
+        back_out();
+    }
+    {
+        static const char *const log[] = {"Inspect", "Frame log"};
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        frameLogCount = 3;
+        pr_state.frameLog = 0;
+        check(go(log, 2), "Inspect has Frame log");
+        press(PR_A);
+        check(pr_menu_view != NULL, "A opens the frame log");
+        press(PR_L);
+        check(pr_state.frameLog == 1, "L turns the frame log on");
+        press(PR_Z);
+        check(frameLogCount == 0, "Z clears the frame log");
+        press(PR_B);
+        check(pr_menu_view == NULL, "B leaves the frame log");
+        pr_state.frameLog = 0;
         back_out();
     }
 }

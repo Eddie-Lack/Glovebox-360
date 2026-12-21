@@ -17,6 +17,7 @@ PORT_C_BEGIN
 #include "libc.h"
 #include "text.h"
 #include "hand.h"
+#include "controller.h"
 #include "overlay.h"
 #include "g64arena.h"
 #define G64PRVIEW_GAME
@@ -60,6 +61,26 @@ void G64PracticeCounters(int out[6]) {
     out[3] = gameInfo.mode;
     out[4] = gameInfo.level;
     out[5] = desiredFrameRate;
+}
+
+extern u16 buttonFlag[14];
+extern u8 ActiveController;
+
+void G64PracticePadState(int out[7]) {
+    const Pad *p = &pad[ActiveController & 3];
+    int i, held = 0, pressed = 0, latched = 0;
+    for (i = 0; i < 14; i++) {
+        held |= p->button[i] ? buttonFlag[i] : 0;
+        pressed |= p->pressed[i] ? buttonFlag[i] : 0;
+        latched |= p->latch[i] ? buttonFlag[i] : 0;
+    }
+    out[0] = held;
+    out[1] = pressed;
+    out[2] = latched;
+    out[3] = hand.state != NULL ? hand.state->mode : -1;
+    out[4] = handControl.actionTime;
+    out[5] = handControl.actionLock;
+    out[6] = handControl.noControlTimer;
 }
 
 void G64PracticeHideStats(G64HideStats *out) {

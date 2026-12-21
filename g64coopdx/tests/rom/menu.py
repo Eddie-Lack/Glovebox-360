@@ -1048,7 +1048,7 @@ def practice(args, work, display, shots):
         mark = len(one.log())
         c_buttons()
         key("c")
-        for _ in range(5):
+        for _ in range(7):
             key("g", 0.3)
         key("c")
         ok &= check(since(mark, r"practice menu: Hide objects\|Landscape\|", 10) is not None,
@@ -1118,6 +1118,25 @@ def practice(args, work, display, shots):
         c_buttons()
         key("c")
         key("t")
+        key("c")
+        c_buttons()
+        # The frame log records the game's frames, and its view shows them.
+        mark = len(one.log())
+        c_buttons()
+        for _ in range(4):
+            key("t", 0.3)
+        ok &= check(since(mark, r"practice menu: Inspect\|Frame log records\|", 10) is not None,
+                    "Inspect has Frame log records")
+        key("c")
+        c_buttons()
+        ok &= check(since(mark, r"practice: the frame log has \d+ entries", 15) is not None, "the frame log records")
+        c_buttons()
+        key("t")
+        key("c")
+        ok &= check(since(mark, r"practice menu: Inspect\|Frame log\|", 10) is not None, "Inspect has Frame log")
+        snap(shots, one.proc.pid, display, "practice-framelog", 1)
+        key("x")
+        key("g")
         key("c")
         c_buttons()
     finally:

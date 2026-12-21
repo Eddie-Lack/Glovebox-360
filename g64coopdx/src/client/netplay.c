@@ -2702,6 +2702,15 @@ static void restore_view(void) {
 /* ---- Practice (docs/console-faithful.md, milestone 8): the tools of Singleplayer's one-player sessions. Plain
    solo (CONTINUE, NEW GAME) doesn't run through here: no tool reaches it. */
 static g64_practice_gate practiceGate;
+/* The frame log (milestone 13; prtools.h). Each drawn view that shows a new game frame adds an entry: the controller
+   as the game read it on that frame, and the glove's state from the view before, which is the state at the frame's
+   start. */
+static struct {
+    pr_frame_entry entries[PR_FRAME_LOG];
+    uint32_t count;
+    int lastFrame, have, glove[4];
+    uint16_t msgs;
+} prLog;
 /* The timing strip's counts (milestone 13): frames drawn, game frames run, drawn frames with a new game frame, a
    game frame since the last draw, the game's counters (G64PracticeCounters) and the level starts. */
 static struct {
@@ -2953,10 +2962,49 @@ static void practice_finish(int instance, int level, int frames) {
 
 /* What practice reads from the view, once per window frame after the game ran: the try, the ghost's place, the
    random numbers and Inspect. */
+static void pr_frame_log_step(void) {
+    int pad[7], frame = prStrip.counters[1];
+    G64PracticePadState(pad);
+    if (pr_state.frameLog && prLog.have && frame != prLog.lastFrame) {
+        pr_frame_entry *e = &prLog.entries[prLog.count % PR_FRAME_LOG];
+        int reads = (uint16_t)(prStrip.msgs - prLog.msgs);
+        e->frame = (uint32_t)frame;
+        e->held = (uint16_t)pad[0];
+        e->pressed = (uint16_t)pad[1];
+        e->latched = (uint16_t)pad[2];
+        e->mode = (int16_t)prLog.glove[0];
+        e->actionTime = (int16_t)prLog.glove[1];
+        e->actionLock = (int16_t)prLog.glove[2];
+        e->noControl = (int16_t)prLog.glove[3];
+        e->reads = (uint8_t)(reads > 255 ? 255 : reads);
+        prLog.count++;
+        if (getenv("G64_TEST_PRACTICE_LOG") && prLog.count % 50 == 1)
+            plog_printf("practice: the frame log has %u entries, the last at frame %d", (unsigned)prLog.count, frame);
+    }
+    if (frame != prLog.lastFrame || !prLog.have) {
+        prLog.msgs = prStrip.msgs;
+        prLog.lastFrame = frame;
+        memcpy(prLog.glove, pad + 3, sizeof prLog.glove);
+        prLog.have = 1;
+    }
+}
+
+int prt_frame_log_count(void) { return prLog.count < PR_FRAME_LOG ? (int)prLog.count : PR_FRAME_LOG; }
+
+int prt_frame_log(int age, pr_frame_entry *out) {
+    if (age < 0 || age >= prt_frame_log_count())
+        return 0;
+    *out = prLog.entries[(prLog.count - 1 - (uint32_t)age) % PR_FRAME_LOG];
+    return 1;
+}
+
+void prt_frame_log_clear(void) { prLog.count = 0; }
+
 static void practice_view(void) {
     int instance = g64_iclient_instance(iclient), framesRun = practiceInfo.framesRun, i;
     unsigned seed, calls;
     G64PracticeCounters(prStrip.counters);
+    pr_frame_log_step();
     if (tryNow < 0 || tries[tryNow].instance != instance)
         practice_new_try(instance, G64Level());
     {
@@ -4608,6 +4656,8 @@ static const char *pr_action_name(int mode, char *number, int size) {
     snprintf(number, (size_t)size, "%d", mode);
     return number;
 }
+
+const char *prt_action_name(int mode, char *number, int size) { return pr_action_name(mode, number, size); }
 
 int prt_inspect_line(int page, int line, char *buf, int size) {
     const G64Inspect *v = &prInspect;

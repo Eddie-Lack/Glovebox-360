@@ -45,6 +45,10 @@ void G64PracticeHideStats(G64HideStats *out);
    desiredFrameRate. It only reads. */
 void G64PracticeCounters(int out[6]);
 
+/* For the frame log: controller 1 as the game read it on the last frame (held, pressed and latched buttons as CONT_
+   bits), and the glove's action, action time, action lock and no-control timer. It only reads. */
+void G64PracticePadState(int out[7]);
+
 #ifdef __cplusplus
 }
 #endif

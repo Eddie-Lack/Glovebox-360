@@ -50,6 +50,7 @@ typedef struct {
     uint8_t collMode, collRadius, collColors, collBack, collWire, collInfo, collSpheres, collEnemies, collEdges;
     uint8_t collHoles, collHidden;
     uint8_t missedTaps; /* Show missed taps */
+    uint8_t frameLog;   /* Frame log records */
 } pr_run;
 
 extern pr_run pr_state;
@@ -128,6 +129,20 @@ extern const pr_view pr_memory_view, pr_poke_view;
 void pr_watch_draw(pr_draw *d, int x, int y);
 /* The game's values for Inspect's pages: lines of text, one call per line, until it returns 0. */
 int prt_inspect_line(int page, int line, char *buf, int size);
+/* The frame log (milestone 13): for each game frame, what the game read from controller 1 and the glove's state at
+   the start of that frame. prt_frame_log gives the entry age entries before the newest; it returns 0 past the
+   oldest. */
+#define PR_FRAME_LOG 256
+typedef struct {
+    uint32_t frame;
+    uint16_t held, pressed, latched;
+    int16_t mode, actionTime, actionLock, noControl;
+    uint8_t reads; /* game frames run since the entry before: 1, unless the window fell behind */
+} pr_frame_entry;
+int prt_frame_log_count(void);
+int prt_frame_log(int age, pr_frame_entry *out);
+void prt_frame_log_clear(void);
+const char *prt_action_name(int mode, char *number, int size);
 /* The collision view's count of faces drawn, or -1 when it draws none. */
 int prt_collision_faces(void);
 
