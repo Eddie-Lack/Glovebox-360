@@ -2729,6 +2729,9 @@ static void pr_record_check(void);
 static void pr_level_frame(void);
 static void pr_timer_frame(int ran);
 static void pr_tools_frame(void);
+static int prSpawnWatch, prSpawnHave;
+static unsigned char prSpawnFits[G64_SPAWN_KINDS];
+static char prSpawnNames[G64_SPAWN_KINDS][20];
 static void pr_view_set(void);
 static void pr_view_told(void);
 static void pr_coll_info_draw(pr_draw *d);
@@ -3077,6 +3080,10 @@ static void practice_view(void) {
     prToolsHave = 1;
     if (pr_menu_open || pr_set.hud[PR_HUD_WATCH].on)
         pr_memory_snapshot();
+    if (pr_menu_open && prSpawnWatch) {
+        G64PracticeSpawnList(prSpawnFits, prSpawnNames);
+        prSpawnHave = 1;
+    }
     {
         static int lastRun = -1, lastInstance = -1;
         pr_timer_frame(instance == lastInstance && lastRun >= 0 && framesRun > lastRun && framesRun - lastRun < 200
@@ -4963,6 +4970,12 @@ static void pr_tools_frame(void) {
             pr_poke_ask(a, b, address, value);
             prAsked = 1;
         }
+    /* Difficulty stands like a tool: every instance and every load gets it again. */
+    if (pr_state.difficulty && prTools.difficulty != pr_state.difficulty - 1) {
+        g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_DIFFICULTY, pr_state.difficulty - 1);
+        practice_mark("cheat");
+        prAsked = 1;
+    }
     if (prInspectHave && prLivesWant >= 0 && prInspect.glove.lives != prLivesWant) {
         g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_LIVES, prLivesWant);
         practice_mark("cheat");
@@ -4975,6 +4988,35 @@ static void pr_tools_frame(void) {
     }
     if (prAsked)
         prAskFrame = frame;
+}
+
+/* Spawn actor (milestone 13). */
+void prt_spawn_watch(int on) {
+    prSpawnWatch = on;
+    if (on)
+        prSpawnHave = 0;
+}
+
+int prt_spawn_list(uint8_t *kinds, int max) {
+    int k, n = 0;
+    if (!prSpawnHave || !prt_in_level())
+        return -1;
+    for (k = 0; k < G64_SPAWN_KINDS && n < max; k++)
+        if (prSpawnFits[k])
+            kinds[n++] = (uint8_t)k;
+    return n;
+}
+
+const char *prt_spawn_name(int kind) {
+    return kind >= 0 && kind < G64_SPAWN_KINDS ? prSpawnNames[kind] : "";
+}
+
+void prt_spawn(int kind) {
+    if (!prt_in_level() || !g64_practice_value_ok(G64_PRACTICE_SPAWN, kind))
+        return;
+    g64_iclient_cheat(iclient, G64_CHEAT_PRACTICE, me, G64_PRACTICE_SPAWN, kind);
+    practice_mark("spawn");
+    practice_log("spawn");
 }
 
 void prt_tool(int what, int value) {
@@ -5573,8 +5615,9 @@ static void pr_status(pr_draw *d) {
     static const char *const slow[] = {"", "1/2", "1/3", "1/4"};
     char buf[48];
     if (practiceInfo.modified) {
-        int w = pr_text_width("MODIFIED");
-        prh_put(d, PRH_RIGHT - w - 1, 58, PRH_RED, "MODIFIED");
+        /* An actor that Spawn actor made names itself until the level starts again. */
+        const char *text = prToolsHave && prTools.spawned ? "MODIFIED actors" : "MODIFIED";
+        prh_put(d, PRH_RIGHT - pr_text_width(text) - 1, 58, PRH_RED, text);
     }
     if (practiceGate.paused) {
         prh_put(d, PRH_RIGHT - pr_text_width("frame advance") - 1, 44, PRH_YELLOW, "frame advance");

@@ -1182,14 +1182,27 @@ s32 G64ForgePalette(s32 kind, G64ForgeChoice *out, s32 max) {
     return n;
 }
 
+static s32 forge_add(u16 what, f32 x, f32 y, f32 z);
+
 s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z) {
+    if (!G64ForgeParked(player))
+        return 0;
+    return forge_add(what, x, y, z);
+}
+
+/* Practice's Spawn actor (g64prtools.c): the same add, by the player in the globals, who isn't parked. */
+s32 G64ForgePracticeAdd(u16 what, f32 x, f32 y, f32 z) {
+    return forge_add(what, x, y, z);
+}
+
+static s32 forge_add(u16 what, f32 x, f32 y, f32 z) {
     u8 tokens[G64_FORGE_TOKENS_MAX + 2];
     s32 kind = what >> 12, n, index = -1;
     s32 before = kind == G64_FORGE_ENEMY ? numberOfEnemies : kind < G64_FORGE_KINDS ? made[kind] : 0;
     s32 calls = g64JallocCalls;
     Platform *platform = NULL, *under;
     f32 pos[3];
-    if (!G64ForgeParked(player) || !coord_ok(x) || !coord_ok(y) || !coord_ok(z) || !G64ForgeCanAdd(what))
+    if (!coord_ok(x) || !coord_ok(y) || !coord_ok(z) || !G64ForgeCanAdd(what))
         return 0;
     pos[0] = x;
     pos[1] = y;

@@ -108,6 +108,8 @@ s32 G64ForgeRestore(s32 player, u16 ref);
 /* Adds an object at a place, for a parked player. Returns the new object's ref plus 1, or 0 when it doesn't fit:
    the level's banks don't hold it, or the heap, the block list or a list of the game is too full. */
 s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z);
+/* The same add without a parked player: practice's Spawn actor. */
+s32 G64ForgePracticeAdd(u16 what, f32 x, f32 y, f32 z);
 /* Where an object that an edit places on the way from one place to another should stand. The way is walked in
    short steps. Where it goes down through a floor, the place is on that floor, lift above it. Otherwise it is the
    way's end, and above the water when the end is under water. It only reads. Returns 1 when the way met a floor. */

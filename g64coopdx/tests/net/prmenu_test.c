@@ -116,6 +116,18 @@ const char *prt_action_name(int mode, char *number, int size) {
     snprintf(number, (size_t)size, "%d", mode);
     return number;
 }
+static int spawnWatch, spawnMade = -1;
+void prt_spawn_watch(int on) { spawnWatch = on; }
+int prt_spawn_list(uint8_t *kinds, int max) {
+    /* A garib, the extra life and one enemy. */
+    static const uint8_t made[] = {0, 2, 19 + 23};
+    int i;
+    for (i = 0; i < 3 && i < max; i++)
+        kinds[i] = made[i];
+    return spawnWatch ? 3 : -1;
+}
+const char *prt_spawn_name(int kind) { return kind == 0 ? "Garib" : kind == 2 ? "Garib: extra life" : "Denis"; }
+void prt_spawn(int kind) { spawnMade = kind; }
 int prt_inspect_line(int page, int line, char *buf, int size) {
     (void)page;
     snprintf(buf, (size_t)size, "line %d", line);
@@ -506,6 +518,31 @@ static void view_tools(void) {
         press(PR_B);
         check(pr_menu_view == NULL, "B leaves the frame log");
         pr_state.frameLog = 0;
+        back_out();
+    }
+    {
+        static const char *const spawn[] = {"Inspect", "Spawn actor"};
+        static const char *const warp[] = {"Warp", "Difficulty"};
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        check(go(spawn, 2), "Inspect has Spawn actor");
+        check(pr_menu_hint() && strcmp(pr_menu_hint(), "Modified game! May crash") == 0, "Spawn actor warns");
+        press(PR_A);
+        check(pr_menu_view != NULL && spawnWatch, "A opens Spawn actor, which asks for the game's list");
+        press(PR_DOWN);
+        press(PR_DOWN);
+        press(PR_A);
+        check(spawnMade == 19 + 23 && !pr_menu_open && !spawnWatch, "A makes the third kind and closes the menu");
+        chord();
+        back_out();
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        pr_state.difficulty = 0;
+        check(go(warp, 2), "Warp has Difficulty");
+        press(PR_RIGHT);
+        press(PR_RIGHT);
+        check(pr_state.difficulty == 2, "Difficulty goes to Medium");
+        pr_state.difficulty = 0;
         back_out();
     }
 }

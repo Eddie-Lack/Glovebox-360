@@ -25,6 +25,7 @@ typedef struct {
     uint8_t warpLives;  /* 0 as is, n: n - 1 lives */
     uint8_t warpGaribs;
     uint8_t warpPower;  /* 0 none, n: power-up n - 1 */
+    uint8_t difficulty; /* 0 as the file has it, n: difficulty n - 1 (easy, medium, hard) */
     uint8_t slot;       /* Savestate's slot, 0 to PR_SLOTS - 1 */
     uint8_t slowMotion; /* 0 off, 1 1/2, 2 1/3, 3 1/4 */
     uint8_t hudHidden;
@@ -143,6 +144,16 @@ int prt_frame_log_count(void);
 int prt_frame_log(int age, pr_frame_entry *out);
 void prt_frame_log_clear(void);
 const char *prt_action_name(int mode, char *number, int size);
+
+/* Spawn actor (milestone 13): the kinds an add would make now, read from the game while the view asks for them.
+   prt_spawn_watch(1) asks; prt_spawn_list fills kinds with the numbers (G64_SPAWN_ in g64practice.h, 0 to
+   PR_SPAWN_KINDS - 1) and returns their count, or -1 while the game's list isn't read yet or no level runs.
+   prt_spawn asks the host to make one in front of the glove. */
+#define PR_SPAWN_KINDS 78
+void prt_spawn_watch(int on);
+int prt_spawn_list(uint8_t *kinds, int max);
+const char *prt_spawn_name(int kind);
+void prt_spawn(int kind);
 /* The collision view's count of faces drawn, or -1 when it draws none. */
 int prt_collision_faces(void);
 

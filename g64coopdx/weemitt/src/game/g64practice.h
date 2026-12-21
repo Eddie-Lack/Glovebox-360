@@ -125,6 +125,12 @@ int G64MashGrade(const G64MashRun *r);
 #define G64_TOOL_CHAOS 3      /* chaos inputs: 0 off, 1 rare, 2 sometimes, 3 often */
 #define G64_TOOL_ACTION 4     /* set the glove's action now: an index in the list of 41 actions */
 #define G64_TOOL_BALL_STATE 5 /* set the ball's state now: 0 burst, 1 release, 2 normal */
+#define G64_TOOL_DIFFICULTY 6 /* the save file's difficulty: 0 easy, 1 medium, 2 hard */
+#define G64_TOOL_SPAWN 7      /* make an actor in front of the glove: G64_SPAWN_ numbers */
+/* Spawn actor's numbers: a garib's type (0 to 3), a pick-up (4 + 0 to 14), an enemy's type (19 + 0 to 58). */
+#define G64_SPAWN_PICKUP 4
+#define G64_SPAWN_ENEMY 19
+#define G64_SPAWN_KINDS 78
 #define G64_PRACTICE_ACTION_COUNT 41
 #define G64_PRACTICE_POKES 8
 /* The client's mark in the player's buttons for controller 2's L (moon jump). The game never gets it. */
@@ -146,13 +152,16 @@ typedef struct {
     int mode, size, bits, period;
 } G64PokeView;
 typedef struct {
-    int moon, noclip, camera, chaos;
+    int moon, noclip, camera, chaos, difficulty;
+    unsigned spawned; /* actors that Spawn actor made in this game */
     unsigned chaosCount, setCount, pokeWrites, flips, lastFlip;
     int lastFlipBit, pokesRunning;
     G64PokeView poke[G64_PRACTICE_POKES];
 } G64ToolsView;
 int G64PracticeCrystals(void);
 void G64PracticeTools(G64ToolsView *out);
+/* Spawn actor's list: which numbers an add would make now (1 each in fits), and their names. It only reads. */
+void G64PracticeSpawnList(unsigned char fits[G64_SPAWN_KINDS], char names[G64_SPAWN_KINDS][20]);
 
 #ifdef __cplusplus
 }

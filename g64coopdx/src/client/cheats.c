@@ -19,7 +19,7 @@ static uint32_t get32(const uint8_t *p) { return get16(p) | get16(p + 2) << 16; 
 
 int g64_practice_value_ok(int what, int value) {
     static const int high[G64_PRACTICE_WHATS] = {9, 3, 99, 15, 1, 1, G64_PRACTICE_NOCLIP_SPEEDS, 2, 3,
-                                                 G64_PRACTICE_ACTIONS - 1, 2};
+                                                 G64_PRACTICE_ACTIONS - 1, 2, 2, 77};
     if (what < 0 || what >= G64_PRACTICE_WHATS || value < 0 || value > high[what])
         return 0;
     return what != G64_PRACTICE_HEALTH || value >= 1;

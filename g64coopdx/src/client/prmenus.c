@@ -139,6 +139,7 @@ static const char *const warpPowerNames[PR_PICKUPS + 1] = {
     "Beach ball", "Snow ball",   "Crystal ball", "Boomerang ball", "Vanish ball",
 };
 
+static const char *const difficultyNames[] = {"as the file", "Easy", "Medium", "Hard"};
 static const pr_item warpItems[] = {
     ITEM("Level", PR_ITEM_CHOICE, 0, PR_WARP_LEVELS - 1, 1, NULL, .value = &pr_state.warpLevel, .names = levelNames),
     QUICK("Go", PR_ACT_WARP),
@@ -150,6 +151,7 @@ static const pr_item warpItems[] = {
     CHOICE("Lives", &pr_state.warpLives, warpLivesNames, 11),
     NUMBER("Garibs", &pr_state.warpGaribs, 0, 99),
     CHOICE("Power-up", &pr_state.warpPower, warpPowerNames, PR_PICKUPS + 1),
+    CHOICE("Difficulty", &pr_state.difficulty, difficultyNames, 4),
 };
 static MENU(warpMenu, "Warp", warpItems);
 
@@ -531,6 +533,62 @@ static void log_draw(pr_draw *d) {
 }
 static const pr_view frameLogView = {log_open, log_input, log_draw};
 
+/* Spawn actor (milestone 13): up and down choose a kind, A makes it in front of the glove. The list is the game's:
+   the garibs, the pick-ups and the enemies that the level's banks hold and the heap has room for. */
+#define SPAWN_ROWS 13
+static int spawnSelected, spawnTop;
+static void spawn_open(void) {
+    spawnSelected = spawnTop = 0;
+    prt_spawn_watch(1);
+}
+static int spawn_input(uint16_t pressed, uint16_t held) {
+    uint8_t kinds[PR_SPAWN_KINDS];
+    int n = prt_spawn_list(kinds, PR_SPAWN_KINDS);
+    (void)held;
+    if (pressed & PR_B) {
+        prt_spawn_watch(0);
+        return 0;
+    }
+    if ((pressed & PR_A) && n > 0 && spawnSelected < n) {
+        prt_spawn(kinds[spawnSelected]);
+        prt_spawn_watch(0);
+        pr_menu_close();
+        return 0;
+    }
+    if (pressed & PR_UP)
+        spawnSelected--;
+    if (pressed & PR_DOWN)
+        spawnSelected++;
+    spawnSelected = n > 0 ? (spawnSelected + n) % n : 0;
+    if (spawnSelected < spawnTop)
+        spawnTop = spawnSelected;
+    if (spawnSelected >= spawnTop + SPAWN_ROWS)
+        spawnTop = spawnSelected - SPAWN_ROWS + 1;
+    return 1;
+}
+static void spawn_draw(pr_draw *d) {
+    pr_look look = {pr_set.menuOpacity, pr_set.menuAcross, pr_set.menuDown};
+    uint8_t kinds[PR_SPAWN_KINDS];
+    int x0 = 16, y0 = 28, w = 288, row = 10, n = prt_spawn_list(kinds, PR_SPAWN_KINDS), r;
+    char buf[PR_DRAW_TEXT];
+    pr_draw_rect(d, x0, y0, x0 + w, y0 + 20 + (SPAWN_ROWS + 2) * row + 14, pr_menu_panel_color(&look, 0));
+    pr_draw_rect(d, x0, y0, x0 + w, y0 + 13, pr_menu_panel_color(&look, 1));
+    pr_format(buf, sizeof buf, "Spawn actor  %d/%d", n > 0 ? spawnSelected + 1 : 0, n > 0 ? n : 0);
+    pr_draw_text(d, x0 + 6, y0 + 3, 0xFFE070FFu, buf);
+    if (n < 0)
+        pr_draw_text(d, x0 + 6, y0 + 16, 0xFF9060FFu, "Only while a level runs");
+    for (r = 0; r < SPAWN_ROWS && spawnTop + r < n; r++) {
+        int k = kinds[spawnTop + r];
+        pr_format(buf, sizeof buf, "%-18s %s", prt_spawn_name(k),
+                  k >= 19 ? "enemy" : k >= 4 ? "power-up" : "garib");
+        pr_draw_text(d, x0 + 6, y0 + 16 + r * row, spawnTop + r == spawnSelected ? 0xFFE070FFu : 0xFFFFFFFFu, buf);
+    }
+    pr_draw_text(d, x0 + 6, y0 + 16 + SPAWN_ROWS * row, 0xFF9060FFu, "Modified game! May crash");
+    pr_draw_text(d, x0 + 6, y0 + 16 + (SPAWN_ROWS + 1) * row, 0x8090A8FFu, "Enemies: the types this level has");
+    pr_draw_text(d, x0 + 6, y0 + 16 + (SPAWN_ROWS + 2) * row, 0x8090A8FFu, "A make it at Glover  B back");
+}
+static const pr_view spawnView = {spawn_open, spawn_input, spawn_draw};
+
 /* Memory corruption (milestone 12): the pokes and the flips, as requests to the session. */
 static const char *const regionNames[] = {"Glove actor", "Ball actor", "Level's actors", "Memory view range"};
 static const char *const rangeNames[] = {"16 bytes", "256 bytes", "4096 bytes", "65536 bytes"};
@@ -615,6 +673,7 @@ static const pr_item inspectItems[] = {
     TOGGLE("Show the watch list", &pr_set.hud[PR_HUD_WATCH].on),
     SUBMENU("Collision view", collMenu),
     SUBMENU("Hide objects", hideMenu),
+    ITEM("Spawn actor", PR_ITEM_VIEW, 0, 0, 0, NULL, .view = &spawnView, .hint = "Modified game! May crash"),
     ITEM("Show missed taps", PR_ITEM_TOGGLE, 0, 1, 0, NULL, .value = &pr_state.missedTaps,
          .hint = "Needs the input display"),
     ITEM("Timing strip", PR_ITEM_TOGGLE, 0, 1, 0, NULL, .value = &pr_set.timingStrip,

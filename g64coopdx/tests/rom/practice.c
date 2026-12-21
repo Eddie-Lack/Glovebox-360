@@ -227,7 +227,8 @@ static void refused(Engine *e, const void *boot) {
         uint32_t lives = lives_address();
         int k;
         for (k = G64_PRACTICE_MOON; k < G64_PRACTICE_WHATS; k++)
-            g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, k, k == G64_PRACTICE_ACTION ? 2 : 1);
+            g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, k,
+                              k == G64_PRACTICE_ACTION || k == G64_PRACTICE_DIFFICULTY ? 2 : 1);
         settle();
         g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 4), 0, lives, 8);
         g64_iclient_poke(player, 0, G64_POKE_A(1, G64_POKE_FREEZE, 4), 0, lives, 8);
@@ -235,8 +236,10 @@ static void refused(Engine *e, const void *boot) {
         rb_engine_game_enter(g64_iclient_game(player));
         G64PracticeTools(&t);
         check(G64PracticeHash() == 0 && t.moon == 0 && t.noclip == 0 && t.camera == 0 && t.chaos == 0 &&
-                  t.setCount == 0 && t.pokeWrites == 0 && t.pokesRunning == 0 && game_lives() != 8,
-              "a host without practice refuses moon jump, noclip, the camera, chaos, set action and pokes");
+                  t.setCount == 0 && t.pokeWrites == 0 && t.pokesRunning == 0 && game_lives() != 8 &&
+                  t.difficulty != 2 && t.spawned == 0,
+              "a host without practice refuses moon jump, noclip, the camera, chaos, set action, difficulty, spawn "
+              "actor and pokes");
     }
     stop();
     /* The same with a host that takes cheats: the practice ops still need practice. */
@@ -904,6 +907,35 @@ static void tools(Engine *e, const void *boot) {
     g64_iclient_cheat(player, G64_CHEAT_PRACTICE, 0, G64_PRACTICE_BALL_STATE, 0);
     settle();
     check(tools_now().setCount == count + 2, "set action: the ball's state is set");
+    /* Difficulty: the file's, set and set back. */
+    k = tools_now().difficulty;
+    tool(G64_PRACTICE_DIFFICULTY, 2);
+    t = tools_now();
+    tool(G64_PRACTICE_DIFFICULTY, k);
+    snprintf(text, sizeof text, "difficulty: hard is set (it was %d), and set back", k);
+    check(t.difficulty == 2 && tools_now().difficulty == k, text);
+    /* Spawn actor: a garib and a pick-up that the level has, and an enemy type the level's banks don't hold. */
+    {
+        unsigned char fits[G64_SPAWN_KINDS];
+        static char names[G64_SPAWN_KINDS][20];
+        int missing = -1;
+        rb_engine_game_enter(g64_iclient_game(player));
+        G64PracticeSpawnList(fits, names);
+        for (k = G64_SPAWN_ENEMY; k < G64_SPAWN_KINDS && missing < 0; k++)
+            if (!fits[k])
+                missing = k;
+        tool(G64_PRACTICE_SPAWN, 0);
+        tool(G64_PRACTICE_SPAWN, 2);
+        t = tools_now();
+        snprintf(text, sizeof text, "spawn actor: a garib and an extra life are made (%u), garib fits %d", t.spawned,
+                 fits[0]);
+        check(fits[0] && fits[2] && t.spawned == 2, text);
+        if (missing >= 0)
+            tool(G64_PRACTICE_SPAWN, missing);
+        snprintf(text, sizeof text, "spawn actor: an enemy the level hasn't (%d) is not made", missing);
+        check(missing >= 0 && tools_now().spawned == 2, text);
+        run(120);
+    }
     run(200);
     /* Pokes: a write, a freeze that holds against a change, its end, a flip and the end of all. */
     g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 4), 0, lives_address(), 8);

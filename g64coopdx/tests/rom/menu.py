@@ -1098,8 +1098,8 @@ def practice(args, work, display, shots):
         mark = len(one.log())
         c_buttons()
         key("x")
-        key("g")
-        key("g")
+        for _ in range(3):
+            key("g", 0.3)
         ok &= check(since(mark, r"practice menu: Inspect\|Show missed taps\|", 10) is not None,
                     "Inspect has Show missed taps")
         key("c")
@@ -1123,7 +1123,7 @@ def practice(args, work, display, shots):
         # The frame log records the game's frames, and its view shows them.
         mark = len(one.log())
         c_buttons()
-        for _ in range(4):
+        for _ in range(5):
             key("t", 0.3)
         ok &= check(since(mark, r"practice menu: Inspect\|Frame log records\|", 10) is not None,
                     "Inspect has Frame log records")
@@ -1139,6 +1139,17 @@ def practice(args, work, display, shots):
         key("g")
         key("c")
         c_buttons()
+        # Spawn actor lists what the level can make, and A makes the first: a garib in front of the glove.
+        mark = len(one.log())
+        c_buttons()
+        for _ in range(4):
+            key("g", 0.3)
+        ok &= check(since(mark, r"practice menu: Inspect\|Spawn actor\|", 10) is not None, "Inspect has Spawn actor")
+        key("c")
+        time.sleep(1)
+        snap(shots, one.proc.pid, display, "practice-spawn", 0)
+        key("c")
+        ok &= check(since(mark, r"practice: spawn at frame", 10) is not None, "Spawn actor makes a garib")
     finally:
         one.stop()
     return ok
