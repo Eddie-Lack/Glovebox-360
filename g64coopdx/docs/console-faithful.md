@@ -484,3 +484,64 @@ Milestone 12 adds most of the practice ROM's tools that milestone 11 left out.
   and the memory view's keys. The `practice` round of `make menu` turns noclip on and off from the menu, turns
   moon jump on and checks that it comes back after a reset, starts the free camera, opens the memory view, and
   freezes a word with Z that comes back after a reset.
+
+## What milestone 13 changed
+
+Milestone 13 adds the rest of the practice ROM's tools that milestone 12 left out, but three trainers.
+
+- **The old Practice list is gone.** The pause menu's Practice list and `g64_practice_quick_input` (milestone 8's
+  quick input) are removed. The four C buttons open the practice menu, and its bindings are the quick actions.
+- **Fog and Hide objects.** `weemitt/src/game/g64prview.c` is a port of the practice ROM's `hide.c`. The switches are
+  set right before a view draw (`pr_view_set` in `src/client/netplay.c`). The hidden kinds' code still runs: only
+  their drawing commands become no-ops. The load after the view draw puts the game's statics back. The counts of
+  what was hidden are read right after the draw (`pr_view_told`).
+- **The collision view.** `weemitt/src/game/g64prcoll.c` reads the level's collision faces, the platforms' faces, the
+  glove's and the ball's contacts and the spheres, in the view's game. The client owns its buffers. The renderer
+  draws them as debug triangles and lines (`gfx_debug_tris` in `weemitt/src/gfx/gfx_debug.c`), with the near plane
+  clipped. Face info casts a ray from the picture's center.
+- **Show missed taps.** The console reads the controller once a game frame. A tap that starts and ends between two
+  reads never reaches the game. The window keeps such a tap until the next frame (`keepTaps`), so the game gets it.
+  The client counts these taps (`netplay_practice_taps`): a press and its release that both came between two game
+  frames. A press, a release and a press again within one frame isn't seen: the button is down at the frame.
+- **The timing strip.** The band has the practice ROM's layout, and `tools/stripdecode.py` reads it. Some of its
+  fields mean something else on the PC:
+  - `vi` is the count of drawn frames, `cpu` is 0
+  - `msgs` and `reads` are the game frames run
+  - `frameCount2`, `frameCount` and `dispFrameCount` are the game's
+  - `swaps` is the drawn frames with a new game frame, `shown` the low byte of `dispFrameCount`
+  - `level`; `mode` with the activity bit (a frame that ran, or one that waited)
+  - `levelStarts` is the tries
+  - the queues, `missed` and `cost` are 0; the rate and the text bit are the game's
+  - the flags are a message on screen, frame advance and the menu
+- **The frame log.** The client records the pad and the glove's state of each new game frame (`pr_frame_log_step`).
+  The glove's state comes from the view before (`G64PracticePadState`).
+- **Difficulty.** Practice value 11 (`G64_PRACTICE_DIFFICULTY`) sets the difficulty of the save in play. The client
+  compares the menu's choice with the game's once a frame, as for the tools. The save file on the PC is not written.
+  The practice ROM sets it only for a warp from the title.
+- **Spawn actor.** Practice value 12 (`G64_PRACTICE_SPAWN`) makes a garib, a pick-up or an enemy 70 units in front of
+  the glove. The game makes it at the event's frame with the Forge's add (`G64ForgePracticeAdd` in
+  `weemitt/src/game/g64forge.c`), and the Forge's checks: the level's banks must hold the object, and the heap must
+  have room. The list comes from `G64ForgePalette` and `G64ForgeCanAdd`, read in the view. The Forge's hash then has
+  the add.
+- **Savestate and recording files.** A file holds a slot's engine state, its level, the pack's hash and, for a
+  recording, its inputs (`g64_statefile_` in `src/client/practicefile.c`). Its header has a magic, a version, the
+  sizes and a CRC-32. A read fills the slot on both sides of the process (`rb_engine_slot_put`). The state's piece
+  versions are made new: a state from another run never matches the pieces in memory, so a load copies all of it.
+  The engine's own header checks the program and the ROM. A load of the slot is still a session event. The fuzz
+  target `practicefile_fuzz` reads files.
+- **Line keeper and the trainers' log.** The line keeper is a port of the practice ROM's. It runs in
+  `G64PracticeTrainerStep` and changes nothing in the game. The trainers' log is the client's: the last 10 results.
+- **The protocol.** Values 11 and 12 raise it to 31.
+- **Not done yet.**
+  - The trainers Moon Pound aim, Boss windows and Wall clip. Their models are large (about 2,600 lines in the
+    practice ROM), and Wall clip needs Moon Pound aim's wall scan.
+  - The trainers' result hold, and the trainers' log's place in the HUD settings.
+  - The collision view's Moon Pound holes, which need Moon Pound aim.
+- **Tests.** `make practice` sends difficulty and spawn actor to hosts without practice, and checks that nothing
+  changes. It sets and resets the difficulty, makes a garib and an extra life, and is refused an enemy the level
+  doesn't have. It writes slot 1 through a file into slot 5, loads it and finds the frames after the save again. It
+  walks a line and counts the walk. `make test` checks the file format (`tests/net/practicefile_test.c`) and walks
+  the new rows (`tests/net/prmenu_test.c`). The `practice` round of `make menu` hides the landscape, turns the
+  collision view on and finds the center's face, counts a missed tap, decodes the timing strip from a picture, records
+  the frame log, spawns a garib, writes and reads slot 1 and the recording, and plays the recording read from its
+  file.

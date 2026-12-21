@@ -105,9 +105,11 @@ Controller 2 also flies the free camera, and its L is moon jump's button
 | `Lives` | `as is`, `0` to `9`. You start the warped-to level with them |
 | `Garibs` | `0` to `99` |
 | `Power-up` | `none`, `Rubber ball`, a spell or a ball type |
+| `Difficulty` | `as the file`, `Easy`, `Medium` or `Hard`. The game you're playing takes it at once, and every level after |
 
 - Warps and resets happen when the menu closes. The menu closes by itself
 - Only `Go` gives the lives, garibs and power-up. `Reset level` doesn't
+- `Difficulty` doesn't change your save file on the PC
 - The power-up arrives once the level's opening is over and the timer runs
 - `Go to checkpoint` takes only checkpoints you've reached in this try
 
@@ -123,6 +125,10 @@ Controller 2 also flies the free camera, and its L is moon jump's button
 | `Recording` | Its length in frames, or `recording` or `playing` |
 | `This slot` | The slot's level, or `empty` |
 | `Pool` | How many of the ten slots have a state |
+| `Write slot to file` | Writes the slot to `practice-state-N.bin` in your settings folder |
+| `Read slot from file` | Reads that file back into the slot. Then `Load state` |
+| `Write recording to file` | Writes the recording and its state to `practice-recording.bin` |
+| `Read recording from file` | Reads it back. Then `Play recording` |
 | `Clear this slot` | Empties the slot. Hold A |
 | `Clear all slots` | Empties the ten slots. Hold A. The recording stays |
 
@@ -132,6 +138,12 @@ Controller 2 also flies the free camera, and its L is moon jump's button
 - A press of your own during a playback takes the controls back
 - Frame advance and slow motion stop a recording and a playback
 - A recording is up to 30 minutes long
+
+### State files only work in this same build!
+
+A file holds the game's memory as this program has it. Another version of g64coopdx, or another ROM, can't read it
+
+A file from a pack's level only goes back into that pack
 
 ## HUD
 
@@ -194,14 +206,15 @@ It counts the console's time of each game frame that runs: a stopped game doesn'
 | `Random numbers` | `Freeze random numbers`, `one call`, `level start` |
 | `Mute music` | On your PC only |
 | `Mute sound effects` | On your PC only |
+| `Fog` | `as the level` or `off`. Your picture only |
 | `Movement and camera` | Moon jump, noclip, the free camera and the camera's speed, see below |
 | `Set action` | Puts the glove in an action, or the ball in a state |
 | `Chaos inputs` | `off`, `rare`, `sometimes` or `often`: the game gets buttons you didn't press, misses some you did, and the stick slips. Off while recording |
 | `Ghost` | Your best run's glove, see below |
-| `Trainers` | `L mash timing` and `MBZ-L timing`, each its own switch, see below |
+| `Trainers` | `L mash timing`, `MBZ-L timing` and `Line keeper`, each its own switch, and `Trainer log`, see below |
 
-A cheat, a power-up, lives, health, moon jump, noclip, the camera's speed, chaos, a set action or a poke make the
-try `MODIFIED`
+A cheat, a power-up, lives, health, moon jump, noclip, the camera's speed, chaos, a set action, a poke, a difficulty or
+a spawned actor make the try `MODIFIED`. A spawned actor shows `MODIFIED actors`
 
 ### Movement and camera
 
@@ -239,8 +252,49 @@ The Esc menu's `Inspect` window has the same values
 | Row | What it does |
 | --- | --- |
 | `Memory` | The game's memory, at the N64's addresses, see below |
+| `Frame log` | The last 256 game frames: buttons held, pressed (yellow) and latched (gray), the action and its time, the action lock and the no-control time. Up and down scroll, L turns recording on or off, Z clears |
+| `Frame log records` | On: the frame log keeps each game frame |
 | `Show the watch list` | The watched words on the HUD |
+| `Collision view` | The level's collision faces over the picture, see below |
+| `Hide objects` | Leaves kinds of things out of the picture: the landscape, scenery, water, platforms, Glover, the ball, enemies, power-ups, debris, the sky, the HUD, shadows, footprints, trails and lightning. `Show everything` brings them all back |
+| `Spawn actor` | A list of the garibs, power-ups and enemies this level can make now. A makes one in front of Glover |
+| `Show missed taps` | Counts the taps that would fall between two game frames on the console, see below |
+| `Timing strip` | A band of black and white at the top of the picture, for video captures. `tools/stripdecode.py` reads it |
 | `Memory corruption` | Pokes and bit flips, see below |
+
+`Fog` and `Hide objects` only change your picture. The game still runs everything it hides
+
+### Spawn actor can crash the game!
+
+A spawned enemy, garib or power-up is one the level never planned for. Enemies only come in types the level already has
+
+### Collision view
+
+| Row | What it does |
+| --- | --- |
+| `Collision view` | `off`, `see-through` or `on surfaces` |
+| `Radius` | `whole level`, `1000`, `500` or `250` units around Glover |
+| `Colors` | `by terrain`, `by kind` (floor, wall, ceiling) or `by object` |
+| `Back faces` | `faint`, `hide` or `same` |
+| `Faces shown` | Floors, walls, ceilings, water, slippery, low gravity, the landscape and platforms, each its own switch |
+| `Wireframe` | `off`, `over faces` or `alone` |
+| `Face info` | A panel with the face under Glover and the face at the picture's center |
+| `Faces drawn` | How many faces show now |
+| `Collision spheres` | Glover's and the ball's spheres |
+| `Enemy collision spheres` | The enemies' spheres |
+| `Open collision edges` | Edges with a face on one side only, in pink |
+
+The faces Glover and the ball touch now are white
+
+### Missed taps
+
+On the console, a tap shorter than a game frame can fall between two reads of the controller. The game never sees it
+
+Your PC keeps such a tap until the next frame, so the game gets it. `Show missed taps` counts the taps the console
+would have missed, and shows them orange on the input display
+
+- It counts a press and its release that both came between two game frames
+- A press, a release and a press again inside one frame don't count: the button is down when the frame reads it
 
 ### Memory
 
@@ -405,9 +459,9 @@ It adds only what it gained in that game. What you took away in `Save file` stay
 
 ## Trainers
 
-Two drills for tricks with the ball. They only watch: they change nothing in the game
+Three drills for tricks with the ball and for walking straight. They only watch: they change nothing in the game
 
-Each has its own row in `Trainers`. The Esc menu's `Trainers` turns both on or off
+Each has its own row in `Trainers`. The Esc menu's `Trainers` turns them on or off
 
 | Trick | What it is |
 | --- | --- |
@@ -435,6 +489,19 @@ A frame here is one frame of the game, as the console runs it: 20 to 30 a second
 - During an attempt: its frames so far
 - It ends 6 frames after L, or 40 frames after its start
 
+### LINE
+
+While Glover walks or rolls the ball with the stick held still and the camera behind him, `LINE` says which C button
+keeps him on his line: `C-RIGHT`, `C-LEFT` or `OK`
+
+- The line is where he heads once the stick has held still for 4 frames
+- Then the view's turn off the line in degrees, the C taps of the last 20 frames, and how far he drifted, `L` or `R`
+- A walk of 20 frames or more counts when it ends. Then `LINE` shows its frames and its drift
+
+### Trainer log
+
+`off`, `5`, `6`, `8` or `10` lines under the panel: each finished L mash run, MBZ-L attempt and walk
+
 ## Not here from the console's practice ROM
 
 - The SD card and the Controller Pak. Your settings, best times and ghosts are files on your PC instead
@@ -444,11 +511,9 @@ A frame here is one frame of the game, as the console runs it: 20 to 30 a second
 
 ## Not done yet
 
-- Savestate and recording files
-- `Difficulty (from the title)`
-- `Fog`, `Hide objects`, `Spawn actor`, the frame log and the collision view
-- Missed taps and the timing strip
-- The trainers Line keeper, Moon Pound aim, Boss windows and Wall clip, and the trainers' log
+- The trainers Moon Pound aim, Boss windows and Wall clip
+- The trainers' result hold, and the trainers' log's place on the HUD
+- The collision view's Moon Pound holes
 
 ---
 
