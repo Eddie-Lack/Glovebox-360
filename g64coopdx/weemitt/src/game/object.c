@@ -957,10 +957,27 @@ void DrawActor(Actor *ptr) {
             glistp->words.w1 = 1;
             glistp++;
         }
+        /* g64coopdx: in a view draw, a player's glove and ball have that player's name for the renderer's blend
+           between game frames (G_NOOP 6 in gfx_dl.c). Two players with the same model have the same matrices' keys.
+           Without names, a glove that comes into the picture takes the other player's glove of the frame before as
+           its partner, and slides from that glove's place to its own. */
+        extern s32 g64ViewDraw;
+        s32 nameBall = 0;
+        s32 nameOwner = g64Online && g64ViewDraw ? G64ActorOwner(ptr, &nameBall) : -1;
+        if (nameOwner >= 0) {
+            glistp->words.w0 = 0xC0000006;
+            glistp->words.w1 = 0x03000000 | (u32)nameOwner << 1 | (u32)nameBall;
+            glistp++;
+        }
         if (model != NULL) {
             TransformAndDrawObject(model, modelTime, 0, 0);
         } else if (ptr->inst->obj != NULL) {
             TransformAndDrawObject(ptr->inst->obj, animTime, 0, 0);
+        }
+        if (nameOwner >= 0) {
+            glistp->words.w0 = 0xC0000006;
+            glistp->words.w1 = 0;
+            glistp++;
         }
         limbLeg = limbArm = limbHand = 1.0f;
         limbLift = 0.0f;

@@ -126,6 +126,10 @@ g64coopdx adds two marks that a mode writes into its display list (`G_NOOP` 6 an
   shape of every pod (`name_next` in `src/game/g64pod.c`). A pod is many copies of a few shapes close together, and
   it moves farther in a game frame than they lie apart. Without names the nearest copy of the frame before is often
   another part, and the pod shakes between game frames.
+  A view draw of the online game names each player's glove and ball by the player (`DrawActor` in
+  `src/game/object.c`). Two players with the same model have the same keys. The game doesn't draw a glove outside
+  the picture, so a glove that comes into the picture has no record of its own in the frame before. Without names
+  it takes the other player's glove as its partner and slides from that glove's place to its own.
 - **A move limit** (7). The farthest move that still blends, for this frame's models and camera, in world units.
   Glod sets 400: its pods and its camera move up to about 100 units a game frame, which the limits below cut.
 
@@ -210,7 +214,8 @@ not matched by distance: the nearest letter with the same key is often in anothe
 swap places. The game draws a screen's rectangles in the same order in every frame. The two frames' lists of keys are
 therefore aligned in order (a longest common subsequence; lists too long for the table are aligned by position). An
 aligned pair is kept when it moves less than 3 pixels, or when it belongs to a run of three or more pairs that
-follow each other in both lists, the run moves less than 40 pixels as a whole, and the pair's move is within 8 pixels
+follow each other in both lists and move alike (a run ends where the move changes by 8 pixels or more from one pair
+to the next), the run moves less than 40 pixels as a whole, and the pair's move is within 8 pixels
 of the run's middle move. A text that slides, waves or grows keeps its letters together, and one or two letters that
 align by chance with letters of another text are not blended. A pair must also move less than 80 pixels, and the sizes must be alike. A rectangle left over may take
 the previous frame's rectangle of the same image (any part) within 40 pixels, when that image is drawn once in each
@@ -300,7 +305,7 @@ left are particles, morphing meshes and fades (see "Not interpolated").
 | `--headless N --interp-check` | print, for every game frame, the difference between the picture at `t` = 0 and the previous frame's picture, and between the two plain frames |
 | `GLOVER_INTERP_STATS=1` | log, for every game frame, the number of matrices, the ones with a partner, the ones that moved, the cuts and the rectangles |
 | `GLOVER_GFX_STATS=1` | also log the time of the recording pass |
-| `GLOVER_INTERP_DEBUG=1` | log each cut, each move-only pair and each record without a partner, with its numbers: the distance, the shortest turn and the turn the blend follows, the scale before and after, the position. With `=2` also the pairs that blend in full and turn more than 40 degrees. Also each 3D sprite whose partner lies more than 1 unit away, with the two images |
+| `GLOVER_INTERP_DEBUG=1` | log each cut, each move-only pair and each record without a partner, with its numbers: the distance, the shortest turn and the turn the blend follows, the scale before and after, the position. With `=2` also the pairs that blend in full and turn more than 40 degrees. Also each 3D sprite whose partner lies more than 1 unit away, with the two images. Also each 2D rectangle without a partner |
 | `GLOVER_INTERP_TRACK=KEY` | log, for each drawn frame, the world position and the screen position (in 320 by 240 pixels) of the matrix with this key (hexadecimal, from a log line), and of a point 10 units along the model's x axis (`tip`), which shows the turn. A drawn frame at `t` = 1 is not logged. A pair that blends has the previous frame's value at `t` = 0, so the line for `t` = 0 of the next game frame is the line for `t` = 1 |
 
 Example: `xvfb-run -a ./build/linux/weemitt --rom ROM --headless 120 --level 35 --input in.txt --interp-shot 100
