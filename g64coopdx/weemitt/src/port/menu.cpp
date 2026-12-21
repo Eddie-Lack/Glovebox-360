@@ -17,6 +17,8 @@ extern "C" {
 #include "menu.h"
 #include "record.h"
 #include "settings.h"
+/* Every program shows its version in the Esc bar, the studio and the plain game alike. */
+#include "g64version.h"
 #ifdef PORT_STUDIO
 #include "studio.h"
 #ifdef PORT_STUDIO
@@ -26,7 +28,6 @@ extern "C" {
 #include "../../../src/client/pausemenu.h"
 }
 #include "g64launcher.h"
-#include "g64version.h"
 #include "../../../src/archipelago/apclient.h"
 #include "../game/g64models.h"
 #include "../game/g64title.h"
