@@ -764,6 +764,27 @@ static void debug_pair(const char *what, int i, const Rec *q, const Rec *r) {
             r->dec.s[2], r->m[12], r->m[13], r->m[14]);
 }
 
+/* True when another record of the latest frame that has no partner yet could take q, and lies nearer to q than r
+   does. Such a record has r's parent: only one parent matched q's. r then leaves q to it. Without this, a record
+   that is new in this frame (an object that came into the picture) takes the record of another copy of the same
+   object, which loses its own partner: one copy slides in from the other's place, and the other isn't blended. */
+static int nearer_rival(const Table *c, const Rec *q, const Rec *r, int self, int loose, float d) {
+    int n = 0;
+    int j;
+
+    for (j = loose ? c->bucketC[hash_a(r->lkey, r->parent)] : c->bucketA[hash_a(r->key, r->parent)]; j >= 0 && n < 600;
+         n++) {
+        const Rec *o = &c->rec[j];
+
+        if (j != self && o->match < 0 && o->parent == r->parent && (loose ? o->lkey == r->lkey : o->key == r->key)
+            && dist2(q, o) + (q->ord != o->ord ? 1e-3f : 0.0f) < d) {
+            return 1;
+        }
+        j = loose ? o->nextC : o->nextA;
+    }
+    return 0;
+}
+
 static void match_all(void) {
     Table *c = I.tab[I.cur];
     Table *p = I.tab[I.cur ^ 1];
@@ -781,6 +802,9 @@ static void match_all(void) {
             float bestD = 0.0f;
             int n = 0;
             int j;
+            int left[4];
+            int nLeft = 0;
+            int k;
 
             if (r->match >= 0 || r->parent < -1) {
                 continue;
@@ -789,11 +813,16 @@ static void match_all(void) {
             if (r->parent >= 0 && pp < 0) {
                 continue;
             }
+        again:
+            best = -1;
+            n = 0;
             for (j = pass == 0 ? p->bucketA[hash_a(r->key, pp)] : p->bucketC[hash_a(r->lkey, pp)]; j >= 0 && n < 600;
                  n++) {
                 Rec *q = &p->rec[j];
 
-                if (!q->used && q->parent == pp && (pass == 0 ? q->key == r->key : q->lkey == r->lkey)) {
+                for (k = 0; k < nLeft && left[k] != j; k++) {
+                }
+                if (k == nLeft && !q->used && q->parent == pp && (pass == 0 ? q->key == r->key : q->lkey == r->lkey)) {
                     /* The same occurrence wins a tie, so that identical matrices pair in order. */
                     float d = dist2(q, r) + (q->ord != r->ord ? 1e-3f : 0.0f);
 
@@ -803,6 +832,14 @@ static void match_all(void) {
                     }
                 }
                 j = pass == 0 ? q->nextA : q->nextC;
+            }
+            /* The nearest one is left to a record that lies nearer to it, and the next nearest is tried. */
+            if (best >= 0 && nearer_rival(c, &p->rec[best], r, i, pass, bestD)) {
+                if (nLeft < 4) {
+                    left[nLeft++] = best;
+                    goto again;
+                }
+                best = -1;
             }
             if (best >= 0 && (r->blendMode = (u8)acceptable(&p->rec[best], r)) == BLEND_NONE) {
                 r->hasTurn = 0;

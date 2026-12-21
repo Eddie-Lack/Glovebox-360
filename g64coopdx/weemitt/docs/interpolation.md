@@ -139,7 +139,10 @@ A camera that cuts by its own choice tells the window (`netplay_view_cut`): Glod
 
 A record of the latest frame takes a record of the previous frame that is unused, has the same key, and has the
 parent that the latest record's parent matched. If there are several, the nearest by translation wins (a tie goes to
-the one with the same occurrence number). A record without a partner then
+the one with the same occurrence number). A record leaves that one alone when another record of the latest frame
+without a partner lies nearer to it, and tries the next nearest. An object that is new in the picture then doesn't
+take the record of another copy of itself: that copy keeps its own partner, and the new one is drawn where it is.
+A record without a partner then
 tries again by kind and call path alone, within 80 units. The game keeps two copies of some meshes and swaps
 them every frame, and the address that such a matrix is used for alternates.
 
