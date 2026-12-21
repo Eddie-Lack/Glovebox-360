@@ -22,6 +22,8 @@ PORT_C_BEGIN
 #include "g64cheats.h"
 #include "g64arena.h"
 #include "g64hoopshud.h"
+#define G64PRVIEW_GAME
+#include "g64prview.h"
 
 extern MESG32 tlistPointers[2][10];
 extern u8 draw_buffer;
@@ -504,6 +506,8 @@ static s32 game_draw_view(PortFrameTask *tasks, s32 max) {
     currentTask = 1;
     /* g64coopdx: a draw that may differ from machine to machine happens only here (src/game/g64arena.h). */
     g64ViewDraw = 1;
+    /* g64coopdx: practice's Fog and Hide objects for this view (src/game/g64prview.c). */
+    G64PracticeViewBegin();
     GraphicsStep();
     G64HudTextsDone();
     g64ViewDraw = 0;

@@ -939,7 +939,7 @@ def practice(args, work, display, shots):
                     "the menu opens on Savestate again")
         for name in ("g", "g", "g", "c"):
             key(name)
-        for _ in range(7):
+        for _ in range(8):
             key("g", 0.3)
         mark = len(one.log())
         key("c")
@@ -1016,6 +1016,26 @@ def practice(args, work, display, shots):
         time.sleep(3)
         pokes = re.findall(r"practice: the game's tools: [^\n]*, pokes (\d+)", one.log()[mark:])
         ok &= check(pokes[-1:] in (["1"], []), "the poke holds through the reset (%s)" % pokes)
+        # Inspect's Hide objects hides the level's landscape in the picture alone, and shows it again.
+        mark = len(one.log())
+        c_buttons()
+        key("c")
+        for _ in range(4):
+            key("g", 0.3)
+        key("c")
+        ok &= check(since(mark, r"practice menu: Hide objects\|Landscape\|", 10) is not None,
+                    "Inspect has Hide objects")
+        key("c")
+        c_buttons()
+        ok &= check(since(mark, r"practice: the view hides \d+ actors, \d+ sprites, [1-9]\d* commands", 10) is not None,
+                    "Hide objects takes the landscape out of the picture")
+        snap(shots, one.proc.pid, display, "practice-hide", 0)
+        mark = len(one.log())
+        c_buttons()
+        key("c")
+        c_buttons()
+        ok &= check(since(mark, r"practice: the view hides 0 actors, 0 sprites, 0 commands", 10) is not None,
+                    "the landscape comes back")
     finally:
         one.stop()
     return ok

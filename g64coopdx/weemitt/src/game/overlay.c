@@ -23,6 +23,15 @@ PORT_C_BEGIN
 #include "object.h"
 #include "delta.h"
 #include "porthooks.h"
+#define G64PRVIEW_GAME
+#include "g64prview.h"
+/* PrintSprite, then practice's Hide objects (g64prview.c). */
+#define G64_PRACTICE_SPRITE(sprite)                                                                                 \
+    do {                                                                                                            \
+        Gfx *g64From = glistp;                                                                                      \
+        PrintSprite(sprite);                                                                                        \
+        G64PracticeHideSprite(sprite, g64From);                                                                     \
+    } while (0)
 
 extern s32 backbodge;
 
@@ -372,7 +381,10 @@ void PrintOverlays(void) {
                 gSPDisplayList(glistp++, rdpInitForOverlays_dl);
             }
         } else {
+            Gfx *from = glistp;
             PrintStats();
+            /* g64coopdx: practice's Hide objects, in a view draw only (g64prview.c). */
+            G64PracticeHideStatsDrawn(from);
             G64HudSide(0);
         }
     }
@@ -651,12 +663,12 @@ GameSprite *PrintSpritesOpaque(void) {
     if (gamePaused) {
         for (sprite = spriteList.head.next; sprite != &spriteList.head && !(sprite->flags & 1);
              sprite = sprite->next) {
-            PrintSprite(sprite);
+            G64_PRACTICE_SPRITE(sprite);
         }
     } else {
         for (sprite = spriteList.head.next; sprite != &spriteList.head && !(sprite->flags & 1);
              sprite = sprite->next) {
-            PrintSprite(sprite);
+            G64_PRACTICE_SPRITE(sprite);
             if (sprite->anim.def.type) {
                 AnimateSprite(sprite);
             }
@@ -686,11 +698,11 @@ void PrintSpritesTranslucent(GameSprite *sprite) {
     }
     if (gamePaused) {
         for (; sprite != &spriteList.head; sprite = sprite->next) {
-            PrintSprite(sprite);
+            G64_PRACTICE_SPRITE(sprite);
         }
     } else {
         for (; sprite != &spriteList.head; sprite = sprite->next) {
-            PrintSprite(sprite);
+            G64_PRACTICE_SPRITE(sprite);
             if (sprite->anim.def.type) {
                 AnimateSprite(sprite);
             }

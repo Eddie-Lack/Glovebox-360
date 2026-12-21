@@ -56,6 +56,7 @@ static uint32_t now_ms(void) {
 #include "prbind.h"
 #include "prtools.h"
 #include "../../weemitt/src/game/g64practice.h"
+#include "../../weemitt/src/game/g64prview.h"
 #include "../../weemitt/src/game/g64customdef.h"
 #include "../../weemitt/src/port/u8file.h"
 #include "../../weemitt/src/port/soundtable.h"
@@ -2712,6 +2713,8 @@ static void pr_record_check(void);
 static void pr_level_frame(void);
 static void pr_timer_frame(int ran);
 static void pr_tools_frame(void);
+static void pr_view_set(void);
+static void pr_view_told(void);
 static void prf_tick(void);
 static void pr_memory_snapshot(void);
 static G64ToolsView prTools;
@@ -5040,6 +5043,27 @@ static int pr_free_view(const float game[3], const float target[3], float eye[3]
         look[i] = prFree.pos[i] + prFree.dir[i] * 100.0f;
     }
     return 1;
+}
+
+/* Fog and Hide objects (milestone 13): this machine's picture only. The switches go to the game just before each
+   view draw; the load of the state after the draw sets them back to 0. */
+static void pr_view_set(void) {
+    int on = netplay_practice();
+    G64PracticeViewSet(on ? pr_state.hide : 0, on && pr_state.fogOff);
+}
+
+/* For tests: what the view draw that just ended hid, when that changes. */
+static void pr_view_told(void) {
+    static G64HideStats told;
+    G64HideStats now;
+    if (!getenv("G64_TEST_PRACTICE_LOG"))
+        return;
+    G64PracticeHideStats(&now);
+    if ((now.actors > 0) != (told.actors > 0) || now.fogOff != told.fogOff || (now.commands > 0) != (told.commands > 0)) {
+        plog_printf("practice: the view hides %d actors, %d sprites, %d commands, fog %s", now.actors, now.sprites,
+                    now.commands, now.fogOff ? "off" : "as the level");
+        told = now;
+    }
 }
 
 /* The full-game timer: from Start now, the game's retraces of each frame that runs, with a split at each new level
@@ -8228,7 +8252,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
                         vrSkyPeriod);
     }
     flyover_view();
-    return port_game_draw_view(tasks, max);
+    pr_view_set();
+    int count = port_game_draw_view(tasks, max);
+    pr_view_told();
+    return count;
 }
 
 const char *netplay_status(void) { return status; }

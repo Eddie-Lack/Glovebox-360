@@ -363,6 +363,26 @@ static const pr_item moveItems[] = {
 };
 static MENU(moveMenu, "Movement and camera", moveItems);
 
+/* Fog and Hide objects change only this machine's picture (milestone 13). */
+static const char *const fogNames[] = {"as the level", "off"};
+
+static void hide_toggle(int kind) { pr_state.hide ^= (uint16_t)(1u << kind); }
+static void hide_text(char *buf, int size, int kind) {
+    pr_format(buf, size, "%s", pr_state.hide & (1u << kind) ? "hidden" : "shown");
+}
+static void hide_show_all(int arg) {
+    (void)arg;
+    pr_state.hide = 0;
+}
+#define HIDE(label, kind) STATE(label, hide_toggle, hide_text, kind)
+static const pr_item hideItems[] = {
+    HIDE("Landscape", 0),  HIDE("Scenery", 1),  HIDE("Water", 2),       HIDE("Platforms", 3),
+    HIDE("Glove", 4),      HIDE("Ball", 5),     HIDE("Enemies and shots", 6), HIDE("Pick-ups and garibs", 7),
+    HIDE("Debris", 8),     HIDE("Sky", 9),      HIDE("HUD", 10),        HIDE("Shadows", 11),
+    HIDE("Footprints", 12), HIDE("Trails", 13), HIDE("Lightning", 14),  ACTION("Show everything", hide_show_all, 0),
+};
+static MENU(hideMenu, "Hide objects", hideItems);
+
 static const pr_item gameItems[] = {
     SUBMENU("Cheats", cheatMenu),
     SUBMENU("Power-ups", pickupMenu),
@@ -371,6 +391,7 @@ static const pr_item gameItems[] = {
     SUBMENU("Random numbers", rngMenu),
     STATE("Mute music", mute, mute_text, 0),
     STATE("Mute sound effects", mute, mute_text, 1),
+    CHOICE("Fog", &pr_state.fogOff, fogNames, 2),
     SUBMENU("Movement and camera", moveMenu),
     SUBMENU("Set action", setActionMenu),
     ITEM("Chaos inputs", PR_ITEM_CHOICE, 0, 3, 0, NULL, .value = &pr_state.chaos, .names = chaosNames,
@@ -465,6 +486,7 @@ static const pr_item inspectItems[] = {
     VIEW("Memory", pr_memory_view),
     VIEW("Glove and ball", gloveView),
     TOGGLE("Show the watch list", &pr_set.hud[PR_HUD_WATCH].on),
+    SUBMENU("Hide objects", hideMenu),
     SUBMENU("Memory corruption", corruptMenu),
 };
 static MENU(inspectMenu, "Inspect", inspectItems);

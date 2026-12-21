@@ -61,6 +61,8 @@ void G64PaneArrowsDraw(void);
 #include "delta.h"
 #include "spacedemo.h"
 #include "porthooks.h"
+#define G64PRVIEW_GAME
+#include "g64prview.h"
 
 extern OSMesgQueue dmaMessageQ;
 extern OSMesgQueue rspMessageQ;
@@ -926,7 +928,10 @@ void GraphicsStep(void) {
             port_draw_mark_hook(PORT_DRAW_SKY, NULL);
         }
         if (!G64TitleOver()) {
+            Gfx *from = glistp;
             PrintBackdrops();
+            /* g64coopdx: practice's Hide objects, in a view draw only (g64prview.c). */
+            G64PracticeHideCall(G64_HIDE_SKY, from);
         }
         CleanupAndSendDisplayList(1, 0);
         EndTimer(1);

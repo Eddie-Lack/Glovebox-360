@@ -426,6 +426,37 @@ static void tools(void) {
     memset(pr_watch, 0, sizeof pr_watch);
 }
 
+/* Milestone 13's picture tools: Fog in Game, Hide objects in Inspect. */
+static void view_tools(void) {
+    static const char *const fog[] = {"Game", "Fog"};
+    static const char *const hide[] = {"Inspect", "Hide objects", "Sky"};
+    static const char *const all[] = {"Show everything"};
+    chord();
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    pr_state.fogOff = 0;
+    check(go(fog, 2), "Game has Fog");
+    press(PR_RIGHT);
+    check(pr_state.fogOff == 1, "Fog turns off");
+    press(PR_LEFT);
+    check(pr_state.fogOff == 0, "Fog is as the level again");
+    back_out();
+    while (strcmp(pr_menu_row(), "Warp") != 0)
+        press(PR_UP);
+    pr_state.hide = 0;
+    check(go(hide, 3), "Inspect has Hide objects");
+    press(PR_A);
+    check(pr_state.hide == 1u << 9, "A hides the sky");
+    press(PR_UP);
+    press(PR_A);
+    check(pr_state.hide == (1u << 9 | 1u << 8), "A hides the debris too");
+    check(go(all, 1), "Hide objects has Show everything");
+    press(PR_A);
+    check(pr_state.hide == 0, "Show everything shows every kind");
+    back_out();
+}
+
 int main(void) {
     pr_menus_init();
     pr_settings_default(&pr_set);
@@ -434,6 +465,7 @@ int main(void) {
     settings();
     draw();
     tools();
+    view_tools();
     printf("%s the practice menu\n", failed ? "FAIL" : "ok  ");
     return failed;
 }

@@ -42,6 +42,9 @@ typedef struct {
     uint8_t setGlove, setBall;             /* Set action's choices */
     uint8_t padDisplay, padSize;           /* the controller display: 0 off, 1 controller 1, 2 controller 2 */
     uint8_t flipRegion, flipRange;         /* Memory corruption's flip */
+    /* Milestone 13: this machine's picture. */
+    uint8_t fogOff;  /* 1: the level without its fog */
+    uint16_t hide;   /* Hide objects: one bit for each kind (weemitt's g64prview.h, G64_HIDE_) */
 } pr_run;
 
 extern pr_run pr_state;

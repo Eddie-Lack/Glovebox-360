@@ -30,6 +30,8 @@ PORT_C_BEGIN
 #include "shadow.h"
 #include "delta.h"
 #include "porthooks.h"
+#define G64PRVIEW_GAME
+#include "g64prview.h"
 
 extern s16 farPlaneDist;
 extern Quat zeroQuat;
@@ -776,10 +778,21 @@ void CreateObjects(void) {
         }
         aiSurf = 0;
         mirrorTextures = 1;
-        ProcessShadows();
-        DrawFootprints();
-        UpdateLightning();
-        DrawBlurs();
+        {
+            /* g64coopdx: practice's Hide objects, in a view draw only (g64prview.c). */
+            Gfx *from = glistp;
+            ProcessShadows();
+            G64PracticeHideCall(G64_HIDE_SHADOWS, from);
+            from = glistp;
+            DrawFootprints();
+            G64PracticeHideCall(G64_HIDE_FOOTPRINTS, from);
+            from = glistp;
+            UpdateLightning();
+            G64PracticeHideCall(G64_HIDE_LIGHTNING, from);
+            from = glistp;
+            DrawBlurs();
+            G64PracticeHideCall(G64_HIDE_TRAILS, from);
+        }
         /* g64coopdx: a script's surface over the level (g64mods.c). */
         G64ModsDrawSurface();
         /* g64coopdx: the extra game modes' lines between gloves (g64rules.c). */
@@ -966,10 +979,16 @@ void DrawActor(Actor *ptr) {
             glistp->words.w1 = 1;
             glistp++;
         }
-        if (model != NULL) {
-            TransformAndDrawObject(model, modelTime, 0, 0);
-        } else if (ptr->inst->obj != NULL) {
-            TransformAndDrawObject(ptr->inst->obj, animTime, 0, 0);
+        {
+            /* g64coopdx: practice's Hide objects, in a view draw only (g64prview.c). */
+            Gfx *from = glistp;
+            if (model != NULL) {
+                TransformAndDrawObject(model, modelTime, 0, 0);
+                G64PracticeHideActor(ptr, model, from);
+            } else if (ptr->inst->obj != NULL) {
+                TransformAndDrawObject(ptr->inst->obj, animTime, 0, 0);
+                G64PracticeHideActor(ptr, ptr->inst->obj, from);
+            }
         }
         limbLeg = limbArm = limbHand = 1.0f;
         limbLift = 0.0f;
