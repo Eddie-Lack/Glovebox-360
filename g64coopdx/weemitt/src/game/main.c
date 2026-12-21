@@ -13,6 +13,7 @@ PORT_C_BEGIN
 #include "g64rules.h"
 #include "g64chaos.h"
 #include "g64hide.h"
+#include "g64practice.h"
 void G64PaneArrowsDraw(void);
 #include "soundtable.h"
 #include "camera.h"
@@ -1157,6 +1158,8 @@ void MainGameLoop(void) {
             /* A host program moves the camera (src/port/hostworld.c). */
         } else if (deltaTick) {
             MoveCam();
+            /* g64coopdx: practice's camera speed (g64prtools.c). Nothing while it is normal. */
+            G64PracticeCamera();
             PlayerSpinCamera();
         } else {
             /* MoveCam resets the camera requests that the logic makes in ticks. Between ticks the camera follows

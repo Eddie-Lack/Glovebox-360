@@ -31,6 +31,7 @@ unsigned int G64PodInput(const unsigned short *buttons, const signed char *stick
                          int players);
 void G64PodGameInput(int player, unsigned short *buttons, signed char *stickX, signed char *stickY);
 int G64ChaosInputBegin(void);
+void G64PracticeGameInput(unsigned short *buttons, signed char *stickX, signed char *stickY);
 void G64ChaosGameInput(int player, unsigned short *buttons, signed char *stickX, signed char *stickY);
 
 /* The hash that machines compare: the game's memory in the low half. With a script, the high half is the script's
@@ -227,6 +228,19 @@ static void step_game(void *game, const rb_input *in, int players) {
         port_buttons = g64Buttons[q];
         port_stick_x = g64StickX[q];
         port_stick_y = g64StickY[q];
+    }
+    /* Practice's tools (weemitt's g64prtools.c) take their buttons from the player in the globals: moon jump's L,
+       noclip's stick and buttons, chaos's added and dropped presses. With every tool off they only take out the
+       controller 2 mark (0x0040), which no controller of the game's has. */
+    {
+        unsigned short b = port_buttons;
+        signed char x = port_stick_x, y = port_stick_y;
+        G64PracticeGameInput(&b, &x, &y);
+        port_buttons = g64Buttons[q] = b;
+        port_stick_x = g64StickX[q] = x;
+        port_stick_y = g64StickY[q] = y;
+        for (p = 0; p < players && p < 16; p++)
+            g64Buttons[p] &= (unsigned short)~0x0040u;
     }
     lastCount = port_game_frame(lastTasks, RB_ENGINE_MAX_TASKS);
     engine_count_logic(engine);

@@ -12,6 +12,7 @@ PORT_C_BEGIN
 #include "sound.h"
 #include "g64players.h"
 #include "g64cheats.h"
+#include "g64practice.h"
 #include "collect.h"
 
 extern s32 cheatActivated;
@@ -368,6 +369,14 @@ void G64PracticeSet(s32 what, s32 value, u32 players) {
     s32 p;
     if (what == 4) {
         G64PracticeBall(value);
+        return;
+    }
+    /* Milestone 12's tools (g64prtools.c): moon jump, noclip, the camera's speed, chaos, an action, a ball state.
+       A one-player session has its one player in the globals. */
+    if (what >= 5) {
+        if (players != 0) {
+            G64PracticeTool(what - 5, value);
+        }
         return;
     }
     setWhat = what;

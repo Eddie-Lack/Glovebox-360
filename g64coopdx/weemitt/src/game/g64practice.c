@@ -76,6 +76,7 @@ void G64PracticeFrame(void) {
     if (rngMode == G64_RNG_LOCK) {
         rseed = rngSeed;
     }
+    G64PracticeToolsFrame();
 }
 
 void G64PracticeSeed(void) {
@@ -102,6 +103,7 @@ unsigned G64PracticeHash(void) {
     if (ballSet) {
         h ^= 0x85EBCA6Bu + (u32)(easyBallControls != 0);
     }
+    h ^= G64PracticeToolsHash() * 0xC2B2AE35u;
     return h;
 }
 
