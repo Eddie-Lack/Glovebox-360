@@ -1348,14 +1348,20 @@ void NMEProcessSelwynWhale(Enemy *enemy) {
             enemy->actor.phys->turnSpeed = 0.45f;
             enemy->brain.delayTimer = 10000;
             enemy->brain.cooldownTimer = 10000;
-            NMEGetNewInstruction(&enemies[1], 1, 1);
-            enemies[1].brain.scratch = 1;
-            enemies[1].actor.flags |= 0x111;
-            enemies[1].actor.state->flying = 0;
-            NMEGetNewInstruction(&enemies[2], 1, 1);
-            enemies[2].brain.scratch = 1;
-            enemies[2].brain.cooldownTimer = 150;
-            enemies[2].actor.flags |= 0x110;
+            /* g64coopdx: the whale's level has two more enemies after it. A level pack's file may not
+               (docs/discovery/level-file-safety.md). */
+            if (numberOfEnemies > 1 && enemies[1].actor.state != NULL) {
+                NMEGetNewInstruction(&enemies[1], 1, 1);
+                enemies[1].brain.scratch = 1;
+                enemies[1].actor.flags |= 0x111;
+                enemies[1].actor.state->flying = 0;
+            }
+            if (numberOfEnemies > 2 && enemies[2].actor.state != NULL) {
+                NMEGetNewInstruction(&enemies[2], 1, 1);
+                enemies[2].brain.scratch = 1;
+                enemies[2].brain.cooldownTimer = 150;
+                enemies[2].actor.flags |= 0x110;
+            }
         } else {
             enemy->brain.delayTimer = 10000;
             if (frameCount & 1) {
@@ -2221,6 +2227,16 @@ void NMEProcessSpank(Enemy *enemy) {
     }
 }
 
+/* g64coopdx: the other Baby Spank, whose place in the enemy table is 3 minus this one's, as in the game's own level.
+   A level pack's file can put a Baby Spank elsewhere: then it has no other, and this returns -1
+   (docs/discovery/level-file-safety.md). */
+static s32 spank_mate(Enemy *enemy) {
+    s32 j = enemy->actor.state ? 3 - enemy->actor.state->index : -1;
+    if (j < 0 || j >= numberOfEnemies || enemies[j].actor.type != BABY_SPANK)
+        return -1;
+    return j;
+}
+
 void NMEProcessBabySpank(Enemy *enemy) {
     Vec3 tempVect;
     s32 j;
@@ -2253,12 +2269,14 @@ void NMEProcessBabySpank(Enemy *enemy) {
     }
     if (enemy->actor.anim->current == 10) {
         if (deltaTick && ball.link != &enemy->actor && enemy->actor.anim->time <= enemy->actor.anim->speed + 75.0f) {
-            j = 3 - enemy->actor.state->index;
-            enemies[j].brain.scratch = 1;
-            enemies[j].brain.cooldownTimer = 70;
-            if (&enemies[j].actor == ball.link) {
-                enemies[j].brain.curList = enemies[j].brain.normalList;
-                NMEGetNewInstruction(&enemies[j], 4, 1);
+            j = spank_mate(enemy);
+            if (j >= 0) {
+                enemies[j].brain.scratch = 1;
+                enemies[j].brain.cooldownTimer = 70;
+                if (&enemies[j].actor == ball.link) {
+                    enemies[j].brain.curList = enemies[j].brain.normalList;
+                    NMEGetNewInstruction(&enemies[j], 4, 1);
+                }
             }
             NMEActionHoldPlayer(&enemy->actor, &zero, 2, 0x20080);
         }
@@ -2279,9 +2297,10 @@ void NMEProcessBabySpank(Enemy *enemy) {
                 AnimateActor(&enemy->actor, 12, 0, 1, 0);
                 AnimateActor(&enemy->actor, 0, 0, 1, 0);
                 AnimateActor(&enemy->actor, 9, 1, 1, 0);
-                j = 3 - enemy->actor.state->index;
+                j = spank_mate(enemy);
                 enemy->brain.scratch = 0;
-                enemies[j].brain.scratch = 0;
+                if (j >= 0)
+                    enemies[j].brain.scratch = 0;
                 enemy->brain.curList = enemy->brain.normalList;
                 NMEGetNewInstruction(enemy, 1, 1);
                 enemy->brain.cooldownTimer = 70;
@@ -2298,11 +2317,12 @@ void NMEProcessBabySpank(Enemy *enemy) {
     }
     if (deltaTick && (enemy->brain.flags & 8) && enemy->actor.anim->current != 6 && enemy->actor.anim->current != 4) {
         if (ball.link == &enemy->actor) {
-            j = 3 - enemy->actor.state->index;
+            j = spank_mate(enemy);
             enemy->brain.scratch = 0;
-            enemies[j].brain.scratch = 0;
+            if (j >= 0)
+                enemies[j].brain.scratch = 0;
             EnemyDropBall();
-            if (enemies[j].brain.attackTime == 0) {
+            if (j >= 0 && enemies[j].brain.attackTime == 0) {
                 NMEGetNewInstruction(&enemies[j], 1, 1);
             }
             ball.vel.y = 7.0f;

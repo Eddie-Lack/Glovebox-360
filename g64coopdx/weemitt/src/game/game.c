@@ -1522,10 +1522,12 @@ void StartNewLevel(s32 num) {
             if (G64ApDoorOpen(i, (cheatActivated & 0x2000000) ||
                 ((saveSlot[currentSaveSlot].levels >> ((gameInfo.world - 1) * 5 + i - 1)) & 1) ||
                 ((saveSlot[currentSaveSlot].levels >> ((gameInfo.world - 1) * 5 + i)) & 1))) {
-                TagToFirstPlatform(i)->actor.pos.y = -5000.0f;
+                /* g64coopdx: a level pack's wayroom may lack a door (docs/discovery/level-file-safety.md). */
+                if (TagToFirstPlatform(i) != NULL)
+                    TagToFirstPlatform(i)->actor.pos.y = -5000.0f;
             }
         }
-        if (BonusOpen()) {
+        if (BonusOpen() && TagToFirstPlatform(4) != NULL) {
             TagToFirstPlatform(4)->actor.pos.y = -5000.0f;
         }
     }
@@ -2317,6 +2319,11 @@ void CheckForExits(void) {
         } else {
             levelTime = (f32)player.levelFrames / 20.0f;
         }
+        /* g64coopdx: an exit type that the game has no number for would leave the game in the freed level. A level
+           pack's file can name one (docs/discovery/level-file-safety.md): it quits to the menu, as QUIT_EXIT does. */
+        if (gameInfo.exitType < LEVEL_EXIT || gameInfo.exitType > TIMETRIAL_RESTART_EXIT) {
+            gameInfo.exitType = QUIT_EXIT;
+        }
         FreeLevel();
         /* g64coopdx: the Archipelago mode's entrances change where the exit leads, after the game's choice. */
         apFromLevel = gameInfo.level;
@@ -2642,7 +2649,9 @@ void CheckForExit(Platform *platform) {
                 cameraInfo.destActive = 1;
                 cameraInfo.destPos = camera.pos;
                 worldExitTimer = 60;
-                platform->path->moving = 30;
+                /* g64coopdx: a level pack's exit door may have no path. */
+                if (platform->path != NULL)
+                    platform->path->moving = 30;
                 PlaySample((Random(4) + 269), &hand.pos, 100, 128);
                 PlaySample(334, &hand.pos, 100, 130);
                 gameInfo.exitPlatform = platform;

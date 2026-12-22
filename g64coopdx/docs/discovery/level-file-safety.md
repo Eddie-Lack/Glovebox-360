@@ -21,8 +21,8 @@ the game that use parsed values weren't read (the last section).
 g64coopdx does this work in two places: before a level loads, and in the game itself. Before the level loads, a
 check walks the file as the parser does and holds it to some of these rules ("What is checked today"). A second rule
 checks the file's object ids against the level's banks ("The level's object ids"). The game itself tests many of
-the other values where it uses them ("What the game itself guards"). Some cases are still open, and the end of that
-section lists them. One is memory that fills while the level runs: the program then stops.
+the other values where it uses them ("What the game itself guards"). A few cases are still open, and "Not read" lists
+them.
 
 ## What is checked today
 
@@ -205,8 +205,8 @@ cases crashed in 15 of its 30 cases. Level 5 crashed from 68 objects (the sprite
 the shadows), and level 13 from 116 (the vertices). With 16 players and no added objects, the game's own levels ask for
 at most 606 vertices (level 37), and no draw finds no room.
 
-Not guarded in the game yet: the short forms, which the check before loading refuses; memory that fills after the
-level is read, while it runs (the program then stops); and what the last section says wasn't read.
+Not guarded in the game yet: the short forms, which the check before loading refuses, and the open cases at the end of
+"Not read".
 
 ### Damaged files in the game
 
@@ -240,6 +240,18 @@ crashed in three copies of Fear's boss level, in `DistanceBetweenPoints2D` (`bui
 units of the glove. The boss's code now checks it.
 
 `make regress` shows 0 differences with these guards: the game's own levels have what their code uses.
+
+### Memory that fills
+
+The game keeps its blocks of memory in tables (weemitt's jalloc.c). A level that asks for more blocks than the tables
+hold, while it runs, used to stop the program. Now, inside a level's step, the allocator leaves the step
+(`port_out_of_memory`, weemitt's frame.c), a player whose state was in the game's variables goes back to their slot
+(`G64StepStopped`), and the level stops as unplayable with `LEVEL UNPLAYABLE - MEMORY`. Every machine does the same in
+the same frame. Outside a level's step, room that runs out still stops the program, as before.
+
+`make memfull` (tests/rom/memfull.c) plays Atlantis 1 with two players who press buttons at random, takes all but
+0, 4 or 20 of the free blocks at frame 100, and checks that the level stops as unplayable, that the program runs on
+to frame 1200, and that a second run stops in the same frame with the same state. Linux and Windows print the same.
 
 ### The scripts' calls
 
@@ -337,6 +349,26 @@ bank contents from the player's own ROM.
 
 ## Not read
 
-Wind, water and light after the parser; the bullets a vent of an unknown type makes; `RecalculatePlatformInfo`;
-`CheckForExit` (game.c) beyond the exit types in the table of value ranges; most of `nmeprocess2.c`; and whether the
-game's "level unplayable" state (mode 13), which a missing object sets, is safe for the rest of the game.
+The code that this section listed was read in December 2026: wind, water and light after the parser, the bullets of a
+vent of an unknown type, `RecalculatePlatformInfo`, `CheckForExit`, `nmeprocess2.c`, and the unplayable state (mode
+13). Wind, water, light, unknown vents and mode 13 were safe. These were not, and the game now guards them:
+
+| What a file could do | Where | The guard |
+| --- | --- | --- |
+| A wayroom (level 42) without a door platform (tags 1 to 4, 11 to 15, 21 to 25) | `StartNewLevel` (game.c), `DoWayRoom` (boss.c) | a missing door is left out |
+| The Pirates bonus level (24) without the water of tag 159 | `DoPiratesBonus` (boss.c), the shadows (shadow.c) | its wind and shadows are left out |
+| A Baby Spank that isn't 0th to 3rd in the enemy table: it wrote before the table | `NMEProcessBabySpank` (nmeprocess2.c) | a Baby Spank whose partner place holds no Baby Spank has none |
+| The whale with fewer than 3 enemies | the whale (nmeprocess2.c) | enemies 1 and 2 are only touched when they exist |
+| FOG whose near end reaches its far end under water: a division by 0 | overlay.c, object.c | a depth of 0 counts as 1 |
+| A dummy platform with a sparkle: `RecalculatePlatformInfo` read its missing model | platform.c | a platform without a model is left out |
+| An exit door of type 3 without a path | `CheckForExit` (game.c) | the path's start is skipped |
+| An exit type that the game has no number for, alone: the level was freed and the game ran on in it | `CheckForExits` (game.c) | the exit quits to the menu |
+| An enemy's hold on the glove with a sphere past its 8 | `NMEActionHoldPlayer` (enemy.c) | sphere 0 |
+
+Still open. Each one reads where it shouldn't, and writes nothing:
+
+- A vent's sprite bullet in a world whose texture banks lack the sprite reads a texture pointer past its run of frames
+  (overlay.c, `InitSpriteAnimation`). The draw that follows may read through it and crash.
+- A vent or spike on a platform that crumbles keeps reading the freed platform (vent.c, spike.c). The block stays in
+  the game's own memory.
+- With all 120 debris in use, `AddDebris` reads past the table (debris.c), also inside the game's own memory.
