@@ -383,6 +383,9 @@ static int packPolicy = PACK_NO;
 static int packAsking, packKept;
 /* On a joiner: the session's count of offers that the question above is about (g64_session_pack_serial). */
 static unsigned offerSeen;
+/* The count of offers that this program asked its player about, in every session. */
+static unsigned packQuestions;
+unsigned netplay_pack_serial(void) { return packQuestions; }
 static g64_pack keptPack = {.level = -1};
 /* What the check of a pack's models.bin asks the game: the retail bank numbers its bank switch has. The rules that
    need the ROM's index run before the game is built (check_pack_ids_and_models). */
@@ -1379,6 +1382,7 @@ static int joiner_pack(void) {
             return fail_connect(err);
         }
         packAsking = 1;
+        packQuestions++;
         if (packPolicy == PACK_YES)
             netplay_pack_answer(1);
         return cstate == C_FAILED ? -1 : 0;

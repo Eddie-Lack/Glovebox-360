@@ -2773,6 +2773,16 @@ static int build_once(launcher *L, int adjust) {
                 add_row(R_LEAVE_YES, "YES", "", 0);
                 add_row(R_LEAVE_NO, "NO", "", 0);
             } else if (netplay_pack_asking()) {
+                /* A new offer: its first bar is chosen. A test: G64_LAUNCHER_LOG=1 prints the offer's name. */
+                static unsigned asked;
+                if (asked != netplay_pack_serial()) {
+                    asked = netplay_pack_serial();
+                    L->selectWhat = R_PACK_YES;
+                    if (getenv("G64_LAUNCHER_LOG")) {
+                        printf("start screen pack offer: %s\n", netplay_offer_name());
+                        fflush(stdout);
+                    }
+                }
                 add_row(R_PACK_YES, netplay_pack_kept() ? "PLAY WITH THE PACK" : "DOWNLOAD AND PLAY", "", 0);
                 add_row(R_PACK_NO, "LEAVE", "", 0);
             } else {
@@ -2804,6 +2814,15 @@ static int build_once(launcher *L, int adjust) {
             break;
     }
     builtPage = L->page;
+    if (getenv("G64_LAUNCHER_LOG") && L->connecting && rowCount > 0 && L->selected >= 0 && L->selected < rowCount) {
+        /* A test: the chosen bar while the session waits, when it changes. */
+        static char said[64];
+        if (strcmp(said, rowLabels[L->selected]) != 0) {
+            snprintf(said, sizeof said, "%s", rowLabels[L->selected]);
+            printf("start screen bar: %s\n", said);
+            fflush(stdout);
+        }
+    }
     /* Rows above or below the window show as arrows at the bars' left. JOIN GAME scrolls its open games alone. */
     {
         int up = rowFirst > 0, down = rowAll > rowFirst + rowCount;

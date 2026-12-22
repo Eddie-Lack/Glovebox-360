@@ -155,6 +155,8 @@ void netplay_set_pack_cache(const char *dir);
 void netplay_set_pack_policy(int ask, int yes);
 int netplay_pack_asking(void);
 int netplay_pack_kept(void);
+/* One more for each offer that the player is asked about. */
+unsigned netplay_pack_serial(void);
 const char *netplay_offer_name(void);
 size_t netplay_offer_size(void);
 int netplay_offer_script(void);

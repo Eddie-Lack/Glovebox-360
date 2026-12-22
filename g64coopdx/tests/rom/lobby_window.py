@@ -3,11 +3,16 @@
 
 A host and two joiners meet through a lobby on this machine and play. The host and the first joiner come from the
 start screen; the second joiner joins from the command line (--online-join). The host opens the pause menu with the keys of the pad as xdotool gives
-them, goes down to Back to the lobby, and answers its question: No first, then Yes. The host and the first joiner go
+them, goes down to Back to the lobby, and answers its question: No first, then Yes, with the controller's A held
+through the start screen's first frames (G64_TEST_HOLD_A). The host and the first joiner go
 back to the start screen's waiting page with the same session: the host to HOSTING, the joiner to JOINING. The
 joiner from the command line has no start screen to go back to: it leaves, as Leave does. A third player who
-didn't play the first game joins the waiting room from the start screen. The host chooses Atlantis 1 on the page's
-LEVEL bar and presses START NOW, with Enter held for a quarter of a second: the pause menu must stay shut. All three play the new game from power-on in level 10.
+didn't play the first game joins the waiting room from the start screen. The A held through Yes doesn't press a bar:
+the host stays on HOSTING. With the players in, the host chooses the pack Flood on HOSTING's PACK bar (its start
+level, Atlantis 1, comes on the LEVEL bar), and both joiners download it from their JOINING pages. The host opens
+CUSTOM and sets GRAVITY to 1.25X. The joiners' JOINING pages show the pack, the level and the option. The host presses
+START NOW, with Enter held for a quarter of a second: the pause menu must stay shut. All three play the new game from
+power-on in level 10, with Flood's script and the option.
 
 Every program must end each game with 0 desyncs, and the host with 0 hash mismatches.
 
@@ -17,6 +22,7 @@ It needs the ROM, Xvfb and xdotool, and skips without them. --shots keeps pictur
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,11 +49,45 @@ def tap(display, program, *keys):
         time.sleep(0.4)
 
 
+def to_bar(display, program, label, key="Down", most=14):
+    """Moves the chosen bar of a waiting page with key until it is label (the log's "start screen bar")."""
+    for _ in range(most):
+        bars = re.findall(r"start screen bar: (.*)\n", program.text())
+        if bars and bars[-1] == label:
+            return True
+        tap(display, program, key)
+    bars = re.findall(r"start screen bar: (.*)\n", program.text())
+    return bool(bars) and bars[-1] == label
+
+
+def downloaded(program, name, seconds):
+    """1 once the program's output or log says that it downloaded the pack name."""
+    end = time.time() + seconds
+    line = 'downloaded the level pack "%s"' % name
+    while time.time() < end:
+        if line in program.text() or line in program.log():
+            return True
+        time.sleep(0.3)
+    return False
+
+
+def step_until(display, program, key, pattern, most=12):
+    """Presses key until the program's output has pattern after the presses began."""
+    start = len(program.text())
+    for _ in range(most):
+        if re.search(pattern, program.text()[start:]):
+            return True
+        tap(display, program, key)
+    return re.search(pattern, program.text()[start:]) is not None
+
+
 def back_to_lobby(args, work, display):
     ok = True
     size = {"WEEMITT_WINDOW_SIZE": "640x480", "G64_TEST_MENU_LOG": "1"}
+    holdA = os.path.join(work, "hold-a")
     host = Program(args, work, "lobby-host", display,
-                   dict({"G64_LAUNCHER_AUTO": "host", "G64_LAUNCHER_START": "3", "SDL_VIDEO_WINDOW_POS": "0,0"}, **size),
+                   dict({"G64_LAUNCHER_AUTO": "host", "G64_LAUNCHER_START": "3", "SDL_VIDEO_WINDOW_POS": "0,0",
+                         "G64_TEST_HOLD_A": holdA}, **size),
                    ["--name", "HOSTY", "--players", "4"])
     m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
     if not m:
@@ -87,8 +127,12 @@ def back_to_lobby(args, work, display):
         press(display, host, "c")
         time.sleep(2)
         ok &= check("back to the lobby" not in host.log(), "No keeps the game")
-        # The menu stays at the row: A asks again, up chooses Yes, A answers.
-        press(display, host, "c", "Up", "c")
+        # The menu stays at the row: A asks again, up chooses Yes, and the controller's A, held as a person holds it,
+        # answers.
+        press(display, host, "c", "Up")
+        open(holdA, "w").close()
+        time.sleep(0.6)
+        os.remove(holdA)
         ok &= check(host.wait_for(r"start screen: back in the lobby, hosting\n", 30) is not None,
                     "the host goes back to its HOSTING page")
         ok &= check(joiner.wait_for(r"start screen: back in the lobby, joining\n", 30) is not None,
@@ -112,12 +156,47 @@ def back_to_lobby(args, work, display):
         cheats_window.shot(display, window_of(joiner.proc.pid, display), "lobby-joining")
         first = host.log()
         firstOut = host.text()
-        # HOSTING's rows in the lobby: COPY CODE, START NOW (chosen at first), CANCEL and LEVEL. Down twice is LEVEL,
-        # ten levels on is Atlantis 1, and up twice is START NOW.
-        tap(display, host, "Down", "Down", *(["Right"] * 10))
+        lobbyAt = first.rfind("back to the lobby")
+        ok &= check(lobbyAt >= 0 and "player 1 of 4" not in first[lobbyAt:],
+                    "the A held through Yes doesn't start a game: the host waits on HOSTING")
+        joinFirst = {"BUDDY": len(joiner.log()), "THIRD": len(third.log())}
+        # HOSTING's bars in the lobby: COPY CODE, START NOW (chosen at first), CANCEL, LEVEL, PACK, then the rules
+        # and CUSTOM. PACK goes through the packs to Flood, whose start level comes on the LEVEL bar.
+        ok &= check(to_bar(display, host, "PACK"), "HOSTING has a PACK bar in the lobby")
+        ok &= check(step_until(display, host, "Right", r"start screen choice: Flood\n"), "the host chooses Flood")
+        ok &= check(host.wait_for(r"start screen choice: Flood\nstart screen level: 10\n", 5) is not None,
+                    "Flood's start level, Atlantis 1, comes on the LEVEL bar")
+        for name, who in (("BUDDY", joiner), ("THIRD", third)):
+            ok &= check(who.wait_for(r"start screen pack offer: Flood\n", 30) is not None,
+                        "%s is asked about Flood" % name)
+            tap(display, who, "Return")
+        # The log file of a player who hasn't played yet starts with the game: before it, the lines go to the output.
+        ok &= check(downloaded(joiner, "Flood", 60) and downloaded(third, "Flood", 60),
+                    "both joiners download Flood in the waiting room")
+        ok &= check(host.wait_for(r"start screen choice: Flood\n(.|\n)*start screen players: HOSTY, \w+, \w+\n", 30)
+                    is not None, "both joiners are in the room again once they have the pack")
+        # CUSTOM: GRAVITY one step up, then B back to HOSTING.
+        ok &= check(to_bar(display, host, "CUSTOM"), "HOSTING has a CUSTOM bar in the lobby")
+        tap(display, host, "Return")
+        ok &= check(host.wait_for(r"start screen custom page: HOST GAME\n", 10) is not None,
+                    "CUSTOM opens from HOSTING")
+        ok &= check(host.wait_for(r"start screen page: CUSTOM\nstart screen rows: DEFAULTS, ", 10) is not None,
+                    "CUSTOM from HOSTING has no START or PLAY: HOSTING's START NOW starts the game")
+        ok &= check(to_bar(display, host, "GRAVITY"), "CUSTOM has GRAVITY")
+        tap(display, host, "Right")
+        ok &= check(host.wait_for(r"start screen custom: GRAVITY 1.25X\n", 10) is not None, "GRAVITY goes to 1.25X")
+        cheats_window.settle(1)
+        cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-custom")
+        tap(display, host, "Escape")
+        ok &= check(host.wait_for(r"start screen custom: GRAVITY 1.25X\n(.|\n)*start screen bar: CUSTOM\n", 10)
+                    is not None, "B goes back to HOSTING at CUSTOM")
+        for name, who in (("BUDDY", joiner), ("THIRD", third)):
+            ok &= check(who.wait_for(r"start screen next game: level 10, pack Flood, balls \w+, GRAVITY 1.25X\n", 30)
+                        is not None, "%s's JOINING page shows the pack, the level and GRAVITY" % name)
         cheats_window.settle(1)
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-level")
-        tap(display, host, "Up", "Up")
+        cheats_window.shot(display, window_of(joiner.proc.pid, display), "lobby-next-game")
+        ok &= check(to_bar(display, host, "START NOW", "Up"), "back up to START NOW")
         # START NOW with Enter held as a person holds it: the game must not take that Enter as Start.
         env = dict(os.environ, DISPLAY=display)
         subprocess.run(["xdotool", "keydown", "Return"], env=env, stderr=subprocess.DEVNULL)
@@ -132,6 +211,11 @@ def back_to_lobby(args, work, display):
         ok &= check(wait_level(host, 10, 60) and wait_level(joiner, 10, 60) and wait_level(third, 10, 60),
                     "all three play in level 10")
         ok &= check(host.log()[len(first):].count("build ") == 1, "the host built the new game once")
+        for name, who, at in (("HOSTY", host, len(first)), ("BUDDY", joiner, joinFirst["BUDDY"]),
+                              ("THIRD", third, joinFirst["THIRD"])):
+            again = who.log()[at:]
+            ok &= check('level pack "Flood" is a script' in again and "custom options: gravity=125" in again,
+                        "%s's new game has Flood's script and GRAVITY 1.25X" % name)
         time.sleep(2)
         ok &= check("the pause menu is open" not in host.text()[len(firstOut):],
                     "the Enter held on START NOW doesn't open the pause menu")

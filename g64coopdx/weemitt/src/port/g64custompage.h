@@ -177,9 +177,10 @@ static void custom_rows(launcher *L) {
     custom_load();
     G64TitlePage("CUSTOM");
     /* While the session waits, HOSTING's START NOW starts the game. */
-    if (customFrom == PAGE_HOST && !L->connecting)
-        add_row(R_HOST, "START", "", packLocal ? G64_TITLE_OFF : 0);
-    else
+    if (customFrom == PAGE_HOST) {
+        if (!L->connecting)
+            add_row(R_HOST, "START", "", packLocal ? G64_TITLE_OFF : 0);
+    } else
         add_row(R_CUSTOM_PLAY, "PLAY", "", 0);
     add_row(R_CUSTOM_DEFAULTS, "DEFAULTS", "", g64_custom_all_default(customValue) ? G64_TITLE_OFF : 0);
     ns = custom_nonstop_now();
