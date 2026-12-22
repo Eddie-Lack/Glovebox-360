@@ -143,8 +143,8 @@ static int stopping(ApNet *n) {
     return s;
 }
 
-/* The system's roots. Returns the number loaded. */
-static int load_roots(mbedtls_x509_crt *roots) {
+/* The system's roots (apnet.h). The updater (src/update) uses them too. */
+int ap_tls_roots(struct mbedtls_x509_crt *roots) {
     int loaded = 0;
     const char *extra = getenv("G64_AP_CA_FILE");
 #ifdef _WIN32
@@ -393,7 +393,7 @@ static void *run(void *arg)
         set_state(n, AP_NET_CLOSED, AP_NET_ERR_TLS);
         goto done;
     }
-    load_roots(&n->roots);
+    ap_tls_roots(&n->roots);
     if (n->scheme == 1)
         tries[count++] = 0;
     else if (n->scheme == 2)
