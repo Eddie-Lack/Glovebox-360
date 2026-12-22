@@ -38,4 +38,9 @@ char *ap_net_receive(ApNet *n, size_t *len);
 /* Closes the connection and waits for its thread. */
 void ap_net_stop(ApNet *n);
 
+/* Loads the system's roots of trust for TLS into roots (an mbedtls_x509_crt that mbedtls_x509_crt_init made), and the
+   file G64_AP_CA_FILE names. Returns how many sources gave roots. */
+struct mbedtls_x509_crt;
+int ap_tls_roots(struct mbedtls_x509_crt *roots);
+
 #endif

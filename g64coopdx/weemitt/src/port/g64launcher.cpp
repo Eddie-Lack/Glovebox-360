@@ -25,6 +25,7 @@ extern "C" {
 #include "../../../src/client/podtour.h"
 }
 #include "../../../src/archipelago/apclient.h"
+#include "../../../src/update/update.h"
 /* The Archipelago mode's start options, in the game (weemitt/src/game/g64ap.h). */
 extern "C" void G64ApSetStart(int keepIntro, int keepTip);
 #include "u8file.h"
@@ -843,6 +844,8 @@ enum {
     R_GLOD_CODES, R_GLOD_CODE, R_GLOD_CODE_OK, R_GLOD_CHEATS, R_GLOD_CHEAT, R_GLOD_MIRROR, R_GLOD_AUTO,
     /* CUSTOM (g64custompage.h): the page, an option (its number in room), ADVANCED, NON-STOP, DEFAULTS and PLAY. */
     R_CUSTOM_PAGE, R_CUSTOM_OPT, R_CUSTOM_ADVANCED, R_CUSTOM_NONSTOP, R_CUSTOM_DEFAULTS, R_CUSTOM_PLAY,
+    /* The updater (src/update/update.h): the first page's UPDATE, and ONLINE's CHECK FOR UPDATES. */
+    R_UPDATE, R_UPDATE_CHECK,
 };
 
 /* Each console option's setting, label and two values (the value for 0, then for 1), from R_CONSOLE_SHORT_TAPS on. */
@@ -997,6 +1000,10 @@ static int setting_row(int list, int id, G64SettingRow *r) {
         r->label = "VR SCALE";
         snprintf(v, n, "%s", port_vr_scale() == 0 ? "SMALL" : port_vr_scale() == 2 ? "TALL" : "HUMAN");
         return 1;
+    case R_UPDATE_CHECK:
+        r->label = "CHECK FOR UPDATES";
+        snprintf(v, n, "%s", port_setting(PORT_SET_UPDATE_CHECK) ? "YES" : "NO");
+        return 1;
     case R_TAGS:
         r->label = "NAME TAGS";
         snprintf(v, n, "%s", netplay_name_tags() ? "YES" : "NO");
@@ -1112,7 +1119,7 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     static const int appearancePause[] = {R_PAUSE_STYLE};
     static const int appearanceLook[] = {R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
     static const int titleCamera[] = {R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE};
-    static const int titleOnline[] = {R_DELAY, R_TAGS};
+    static const int titleOnline[] = {R_DELAY, R_TAGS, R_UPDATE_CHECK};
     static const int titleSolo[] = {R_SOLO_SKIP_BOOT,       R_SOLO_EASY_BALL,      R_SOLO_BALLWORLD,
                                     R_SOLO_CAMERA_FOLLOW,   R_SOLO_CHOSIS,         R_SOLO_MODELS,
                                     R_SOLO_PAUSE_CHEATS,    R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH,
@@ -1132,7 +1139,7 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     } lists[] = {
         /* Appearance (G64_SETTINGS_APPEARANCE) holds lists, not rows: the pause menu shows its two lists. */
         {graphics, 8}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 7}, {titleCamera, 6},
-        {titleOnline, 2}, {titleSolo, 13}, {appearancePause, 1}, {appearanceLook, 5}, {titleSoloGame, 13},
+        {titleOnline, 3}, {titleSolo, 13}, {appearancePause, 1}, {appearanceLook, 5}, {titleSoloGame, 13},
         {titleSoloCheats, 5}, {titleConsole, 5},
     };
     static_assert(G64_SETTINGS_TITLE_SOLO == 8 && G64_SETTINGS_APPEARANCE_LOOK == 10 &&
@@ -1282,6 +1289,12 @@ void g64_setting_change(int id, int change) {
     case R_MUTE_UNFOCUSED:
         port_set_setting(PORT_SET_MUTE_UNFOCUSED, !port_setting(PORT_SET_MUTE_UNFOCUSED));
         break;
+    case R_UPDATE_CHECK:
+        port_set_setting(PORT_SET_UPDATE_CHECK, !port_setting(PORT_SET_UPDATE_CHECK));
+        /* Turned on: the check runs now, once. */
+        if (port_setting(PORT_SET_UPDATE_CHECK))
+            g64_update_check_now();
+        break;
     case R_STICK_DEAD:
         port_set_setting(PORT_SET_STICK_DEAD, step_number(port_setting(PORT_SET_STICK_DEAD), change, 5, 0, 50));
         break;
@@ -1319,7 +1332,7 @@ void g64_setting_open(int id) {
 /* Whether the row is one that g64_setting_change changes. */
 static int setting_owned(int id) {
     return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_SOLO_SKIP_BOOT) || id == R_AP_INTRO ||
-           id == R_AP_TIP || (id >= R_CONSOLE_SHORT_TAPS && id <= R_CONSOLE_PICTURE);
+           id == R_AP_TIP || (id >= R_CONSOLE_SHORT_TAPS && id <= R_CONSOLE_PICTURE) || id == R_UPDATE_CHECK;
 }
 
 /* The pack's levels (PAGE_PACK_LEVELS): the page they were opened from, PAGE_MOD or PAGE_LOAD. */
@@ -2374,6 +2387,9 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
    move: the page is then built again. The rows' words are in capitals, as the game writes its own menu items. The
    page has no help lines: only the rows, their values, the room code while hosting, how the wait goes, an error,
    the facts about a level pack that the player is asked to take, and on MODS what each pack is (its about.txt). */
+/* The bar UPDATE's value, empty when it doesn't show. */
+static char updateValue[24];
+
 static int build_once(launcher *L, int adjust) {
     const char *room = netplay_room_code();
     int i, samePage;
@@ -2383,6 +2399,24 @@ static int build_once(launcher *L, int adjust) {
     samePage = L->page == builtPage;
     if (L->page == PAGE_JOIN)
         L->optTop = 0;
+    {
+        /* The bar UPDATE comes when the check ends, while the page may show: the choice stays on its row. */
+        char v[24];
+        if (!g64_update_bar(v, sizeof v))
+            v[0] = 0;
+        if (!!v[0] != !!updateValue[0] && L->page == PAGE_MAIN && samePage && L->selectWhat < 0 && L->selected >= 0
+            && L->selected < rowCount)
+            L->selectWhat = rows[L->selected].what;
+        /* The first page opens on SINGLEPLAYER, also with the bar: a quick A doesn't start an update. */
+        if (v[0] && L->page == PAGE_MAIN && !samePage && L->selectWhat < 0 && L->selected <= 0)
+            L->selectWhat = R_SINGLE_PAGE;
+        if (strcmp(v, updateValue) != 0 && getenv("G64_LAUNCHER_LOG")) {
+            /* A test: G64_LAUNCHER_LOG=1 prints the bar's value when it changes. */
+            printf("start screen update: %s\n", v[0] ? v : "none");
+            fflush(stdout);
+        }
+        snprintf(updateValue, sizeof updateValue, "%s", v);
+    }
     rowCount = 0;
     rowAll = 0;
     rowFirst = L->optTop;
@@ -2392,6 +2426,10 @@ static int build_once(launcher *L, int adjust) {
     switch (L->page) {
         case PAGE_MAIN:
             G64TitlePage("");
+            /* UPDATE comes first when a newer release is out (src/update/update.h). Its value is the release's
+               version, then the download's percent and how the install goes. */
+            if (updateValue[0])
+                add_row(R_UPDATE, "UPDATE", updateValue, 0);
             add_row(R_SINGLE_PAGE, "SINGLEPLAYER", "", 0);
             add_row(R_MULTI_PAGE, "MULTIPLAYER", "", 0);
             add_row(R_EDITOR_PAGE, "LEVEL EDITOR", "", 0);
@@ -3982,6 +4020,13 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             mouseMoved = 1;
         }
 
+        if (g64_update_ready()) {
+            /* UPDATE put the new program in place: the start screen closes, and platform.c starts it. */
+            netplay_cancel();
+            G64TitleOn(0);
+            SDL_StopTextInput();
+            return -1;
+        }
         if (apWaiting) {
             ap_client_frame();
             if (ap_client_status() == AP_CLIENT_READY) {
@@ -4796,6 +4841,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     L.error[0] = 0;
                     break;
                 }
+                case R_UPDATE:
+                    g64_update_choose();
+                    break;
                 case R_QUIT:
                     netplay_cancel();
                     G64TitleOn(0);

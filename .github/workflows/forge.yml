@@ -85,9 +85,12 @@ jobs:
           # (weemitt/docs/menu.md, "The log"). Each program names its debug file in .gnu_debuglink.
           sh tools/split_debug.sh x86_64-w64-mingw32-objcopy ../glover-forge-windows-debug \
               "$d/g64coopdx.exe" "$d/g64coopdx-sound.dll" "$d/g64pack.exe"
+          # The updater reads the name of its own download from g64-build.txt (docs/updates.md).
+          echo glover-forge-windows.zip > "$d/g64-build.txt"
           # The +mods build: the same program, with the extra game modes of packs-extra in its packs folder.
           cp -r "$d" ../glover-forge-windows-mods
           if [ -d packs-extra ]; then cp -r packs-extra/. ../glover-forge-windows-mods/packs/; fi
+          echo glover-forge-windows-mods.zip > ../glover-forge-windows-mods/g64-build.txt
       - uses: actions/upload-artifact@v4
         with:
           name: glover-forge-windows
@@ -113,7 +116,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential git ca-certificates \
-              python3 python3-pip libsdl2-dev binutils file
+              python3 python3-pip libsdl2-dev binutils file zip
           # mbedTLS's build makes some of its sources with these.
           python3 -m pip install --no-cache-dir jinja2 jsonschema
       - uses: actions/checkout@v4
@@ -156,9 +159,12 @@ jobs:
           tar czf ../glover-forge-linux-debug.tar.gz -C .. glover-forge-linux-debug
           # The oldest glibc that the programs need.
           objdump -T "$d/g64coopdx" "$d/g64coopdx-sound.so" "$d/g64pack" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+          # The updater reads the name of its own download from g64-build.txt (docs/updates.md).
+          echo glover-forge-linux.tar.gz > "$d/g64-build.txt"
           tar czf ../glover-forge-linux.tar.gz "$d"
           # The +mods build, as for Windows.
           if [ -d packs-extra ]; then cp -r packs-extra/. "$d/packs/"; fi
+          echo glover-forge-linux-mods.tar.gz > "$d/g64-build.txt"
           tar czf ../glover-forge-linux-mods.tar.gz "$d"
       - uses: actions/upload-artifact@v4
         with:
@@ -185,7 +191,8 @@ jobs:
       - name: Install clang's sanitizer and fuzzer libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang libclang-rt-dev || sudo apt-get install -y clang libclang-rt-18-dev
+          sudo apt-get install -y clang libclang-rt-dev zlib1g-dev zip || \
+            sudo apt-get install -y clang libclang-rt-18-dev zlib1g-dev zip
       - name: Fuzz each reader for 60 seconds, four at a time
         run: make -j4 --output-sync=target fuzz FUZZ_TIME=60
 
@@ -232,13 +239,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: docs/releases
+          sparse-checkout: |
+            docs/releases
+            g64coopdx/tools/g64sign.c
+            g64coopdx/third_party/monocypher
+            g64coopdx/src/update/upkey.h
+          sparse-checkout-cone-mode: false
           path: source
       - uses: actions/download-artifact@v4
       - name: Create the pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          G64_UPDATE_KEY: ${{ secrets.G64_UPDATE_KEY }}
         run: |
           echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Bad version: $VERSION"; exit 1; }
           # The release's description: what is new, from docs/releases/VERSION.md.
@@ -247,9 +260,21 @@ jobs:
           (cd glover-forge-windows && zip -r ../glover-forge-windows.zip .)
           (cd glover-forge-windows-mods && zip -r ../glover-forge-windows-mods.zip .)
           (cd glover-forge-windows-debug && zip -r ../glover-forge-windows-debug.zip .)
+          # SHA256SUMS names the release and holds each download's hash. It is signed with the key in the secret
+          # G64_UPDATE_KEY. The programs check the signature with the public key in src/update/upkey.h before an
+          # update (docs/updates.md). A release without the secret stops here.
+          test -n "$G64_UPDATE_KEY" || { echo "The secret G64_UPDATE_KEY is missing"; exit 1; }
+          cc -O2 -o g64sign source/g64coopdx/tools/g64sign.c source/g64coopdx/third_party/monocypher/monocypher.c
+          mkdir sums
+          cp glover-forge-*.zip glover-forge-linux*/glover-forge-linux*.tar.gz glover-pc-apworld/glover_pc.apworld \
+            glover-pc-apworld/Glover-PC.yaml sums/
+          { echo "version $VERSION"; (cd sums && sha256sum *); } > SHA256SUMS
+          cat SHA256SUMS
+          ./g64sign sign SHA256SUMS SHA256SUMS.sig
+          ./g64sign check SHA256SUMS SHA256SUMS.sig
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" \
             --prerelease --notes-file "$NOTES" \
             glover-forge-windows.zip glover-forge-linux/glover-forge-linux.tar.gz \
             glover-forge-windows-mods.zip glover-forge-linux-mods/glover-forge-linux-mods.tar.gz \
             glover-forge-windows-debug.zip glover-forge-linux-debug/glover-forge-linux-debug.tar.gz \
-            glover-pc-apworld/glover_pc.apworld glover-pc-apworld/Glover-PC.yaml
+            glover-pc-apworld/glover_pc.apworld glover-pc-apworld/Glover-PC.yaml SHA256SUMS SHA256SUMS.sig

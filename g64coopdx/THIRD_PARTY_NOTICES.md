@@ -106,12 +106,13 @@ the loader at run time; on Linux it uses the system's loader.
 
 ## mbedTLS and zlib
 
-The Archipelago client (src/archipelago, docs/archipelago.md) links two libraries. tools/build_ap_deps.sh fetches
+The Archipelago client (src/archipelago, docs/archipelago.md) and the updater (src/update, docs/updates.md) link two
+libraries. tools/build_ap_deps.sh fetches
 each from its official repository at one tag, checks the tag's commit, and builds it as a static library into
 `weemitt/deps/`. The repository holds neither.
 
 - [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 3.6.8 (commit 82e69999f911): TLS, certificates, SHA-1 and base64
-  for the client's secure connections. It is dual-licensed, Apache License 2.0 or GPL-2.0-or-later; g64coopdx uses it
+  for the client's secure connections, and TLS and SHA-256 for the updater's downloads. It is dual-licensed, Apache License 2.0 or GPL-2.0-or-later; g64coopdx uses it
   under the Apache License 2.0. Its full text is `third_party/openxr/LICENSE-Apache-2.0.txt`. Its notice:
 
   ```
@@ -119,8 +120,8 @@ each from its official repository at one tag, checks the tag's commit, and build
   SPDX-License-Identifier: Apache-2.0 OR GPL-2.0-or-later
   ```
 
-- [zlib](https://github.com/madler/zlib) 1.3.2 (commit da607da739fa): the WebSocket's compression and the save's
-  CRC-32. Its license:
+- [zlib](https://github.com/madler/zlib) 1.3.2 (commit da607da739fa): the WebSocket's compression, the save's
+  CRC-32, and the updater's zip and tar.gz archives. Its license:
 
   ```
   Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler

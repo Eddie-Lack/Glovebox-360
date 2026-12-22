@@ -63,8 +63,11 @@ G64_AP_SRCS := $(addprefix $(G64_ROOT)/src/archipelago/,apclient.c apnet.c appro
 G64_AP_DIR := deps/$(if $(filter windows,$(TARGET)),ap-mingw64,ap-linux64)
 G64_AP_LIBS := -L$(G64_AP_DIR)/lib -lmbedtls -lmbedx509 -lmbedcrypto -lz $(if $(filter windows,$(TARGET)),-lcrypt32)
 G64_SRCS += $(G64_AP_SRCS)
+# g64coopdx: the updater (src/update, docs/updates.md), with the same libraries.
+G64_UPDATE_SRCS := $(addprefix $(G64_ROOT)/src/update/,upver.c uphttp.c uparchive.c upfiles.c upnet.c update.c)
+G64_SRCS += $(G64_UPDATE_SRCS)
 G64_OBJS := $(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_SRCS))
-$(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_AP_SRCS)): BF_CFLAGS += -I$(G64_AP_DIR)/include
+$(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_AP_SRCS) $(G64_UPDATE_SRCS)): BF_CFLAGS += -I$(G64_AP_DIR)/include
 STUDIO_OBJS += $(G64_OBJS) $(BUILD)/src/port/g64launcher.o $(BUILD)/src/port/g64pausestyles.o $(BUILD)/g64/monocypher.o
 
 # The Windows program's icon and version (src/port/g64coopdx.rc).

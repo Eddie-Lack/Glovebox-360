@@ -1655,11 +1655,101 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	grep 'offline run' build/tests/loopback-windows.out > build/tests/hash-windows.txt
 	cmp build/tests/hash-linux.txt build/tests/hash-windows.txt
 
+# The updater (src/update, docs/updates.md): its parts without a network, on Linux and under Wine, with archives made
+# as the release workflow makes them and hostile ones (tests/net/update_archives.py); the whole path from the check to
+# the restart against a local test server (tests/net/update_live.py); and the bar on the start screen
+# (tests/rom/update_window.py). It uses the Archipelago client's libraries, mbedTLS and zlib.
+UPDATE_CORE := src/update/upver.c src/update/uphttp.c src/update/uparchive.c src/update/upfiles.c \
+    src/archipelago/apjson.c third_party/monocypher/monocypher.c
+UPDATE_SRC := $(UPDATE_CORE) src/update/upnet.c src/update/update.c src/archipelago/apnet.c src/archipelago/apws.c
+UPDATE_DEPS := $(wildcard src/update/*.h) src/archipelago/apjson.h src/archipelago/apnet.h weemitt/src/port/u8file.h
+.PHONY: update-unit update-unit-windows update-live updatewindow fuzz-update-json fuzz-update-sums fuzz-update-http \
+    fuzz-update-zip fuzz-update-targz
+build/g64sign: tools/g64sign.c third_party/monocypher/monocypher.c src/update/upkey.h
+	@mkdir -p build
+	$(CC) -std=gnu99 -O2 -Wall -Wextra -Werror -o $@ tools/g64sign.c third_party/monocypher/monocypher.c
+build/tests/update_test: tests/net/update_test.c $(UPDATE_CORE) $(UPDATE_DEPS) | ap-deps
+	@mkdir -p build/tests
+	$(CC) -std=gnu99 -O2 -g -Wall -Wextra -Werror $(SANITIZE) -I $(AP_LINUX)/include -o $@ tests/net/update_test.c \
+	    $(UPDATE_CORE) -L $(AP_LINUX)/lib -lz
+build/tests/update_test.exe: tests/net/update_test.c $(UPDATE_CORE) $(UPDATE_DEPS) | ap-deps-windows
+	@mkdir -p build/tests
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -I $(AP_MINGW)/include -o $@ tests/net/update_test.c \
+	    $(UPDATE_CORE) -L $(AP_MINGW)/lib -lz
+build/tests/update_live: tests/net/update_live.c $(UPDATE_SRC) $(UPDATE_DEPS) | ap-deps
+	@mkdir -p build/tests
+	$(CC) -std=gnu99 -O2 -g -Wall -Wextra -Werror -I $(AP_LINUX)/include -o $@ tests/net/update_live.c $(UPDATE_SRC) \
+	    -L $(AP_LINUX)/lib $(AP_LIBS) -lpthread
+build/tests/update_live.exe: tests/net/update_live.c $(UPDATE_SRC) $(UPDATE_DEPS) | ap-deps-windows
+	@mkdir -p build/tests
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -I $(AP_MINGW)/include -o $@ tests/net/update_live.c \
+	    $(UPDATE_SRC) -L $(AP_MINGW)/lib $(AP_LIBS) -lws2_32 -lbcrypt -lcrypt32
+update-unit: build/tests/update_test
+	rm -rf build/tests/update-archives build/tests/update-linux && mkdir -p build/tests/update-linux
+	python3 tests/net/update_archives.py build/tests/update-archives
+	build/tests/update_test build/tests/update-archives build/tests/update-linux > build/tests/update_test.out \
+	    || { cat build/tests/update_test.out; exit 1; }
+	tail -1 build/tests/update_test.out
+update-unit-windows: build/tests/update_test.exe update-unit
+	rm -rf build/tests/update-windows && mkdir -p build/tests/update-windows
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/update_test.exe build/tests/update-archives \
+	    build/tests/update-windows | tr -d '\r' > build/tests/update_test-windows.out
+	tail -1 build/tests/update_test-windows.out
+	grep -q ' 0 failed' build/tests/update_test-windows.out
+test-c: update-unit
+test-windows: update-unit-windows
+# The whole path, on Linux and under Wine, over HTTP and HTTPS: check, download, verify, unpack, install and restart.
+update-live: build/tests/update_live build/tests/update_live.exe build/g64sign
+	python3 tests/net/update_live.py --exe build/tests/update_live --sign build/g64sign
+	python3 tests/net/update_live.py --exe build/tests/update_live --sign build/g64sign --tls
+	python3 tests/net/update_live.py --exe build/tests/update_live.exe --sign build/g64sign --wine "$(WINE64)" \
+	    --wineprefix "$(WINEPREFIX64)"
+	python3 tests/net/update_live.py --exe build/tests/update_live.exe --sign build/g64sign --wine "$(WINE64)" \
+	    --wineprefix "$(WINEPREFIX64)" --tls
+# The bar on the start screen's first page with a newer release, and none without one or with the setting off;
+# Linux, under Xvfb (needs the ROM).
+updatewindow: client build/g64sign
+	python3 tests/rom/update_window.py --exe weemitt/build/studio64/weemitt-studio --sign build/g64sign
+# The readers need zlib alone: the system's (zlib1g-dev), not the Archipelago libraries.
+build/tests/update_fuzz_%: tests/fuzz/update_fuzz.c $(UPDATE_CORE) $(UPDATE_DEPS)
+	@mkdir -p build/tests
+	clang -g -O1 -fsanitize=fuzzer,address,undefined -DUPDATE_FUZZ=$(UPDATE_FUZZ_$*) -o $@ \
+	    tests/fuzz/update_fuzz.c $(UPDATE_CORE) -lz
+UPDATE_FUZZ_json := 1
+UPDATE_FUZZ_sums := 2
+UPDATE_FUZZ_http := 3
+UPDATE_FUZZ_zip := 4
+UPDATE_FUZZ_targz := 5
+fuzz-update-json: build/tests/update_fuzz_json
+	@mkdir -p build/fuzz-corpus-update-json
+	printf '[{"tag_name":"v0.18.2","draft":false,"prerelease":true,"assets":[{"name":"a.zip","size":1}]}]' \
+	    > build/fuzz-corpus-update-json/seed
+	build/tests/update_fuzz_json -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-update-json
+fuzz-update-sums: build/tests/update_fuzz_sums
+	@mkdir -p build/fuzz-corpus-update-sums
+	{ printf 'version v0.18.2\n'; printf '%064d  glover-forge-windows.zip\n' 0; } > build/fuzz-corpus-update-sums/seed
+	build/tests/update_fuzz_sums -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-update-sums
+fuzz-update-http: build/tests/update_fuzz_http
+	@mkdir -p build/fuzz-corpus-update-http
+	printf 'HTTP/1.1 302 Found\r\nLocation: https://x.example/a\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n0\r\n\r\n' \
+	    > build/fuzz-corpus-update-http/seed
+	build/tests/update_fuzz_http -max_total_time=$(FUZZ_TIME) -max_len=4096 build/fuzz-corpus-update-http
+fuzz-update-zip: build/tests/update_fuzz_zip
+	@mkdir -p build/fuzz-corpus-update-zip
+	python3 tests/net/update_archives.py build/tests/update-fuzz-zip
+	cp build/tests/update-fuzz-zip/*.zip build/fuzz-corpus-update-zip/
+	build/tests/update_fuzz_zip -max_total_time=$(FUZZ_TIME) -max_len=8192 -rss_limit_mb=4096 build/fuzz-corpus-update-zip
+fuzz-update-targz: build/tests/update_fuzz_targz
+	@mkdir -p build/fuzz-corpus-update-targz
+	python3 tests/net/update_archives.py build/tests/update-fuzz-targz
+	cp build/tests/update-fuzz-targz/*.tar.gz build/fuzz-corpus-update-targz/
+	build/tests/update_fuzz_targz -max_total_time=$(FUZZ_TIME) -max_len=8192 -rss_limit_mb=4096 build/fuzz-corpus-update-targz
+
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-lua-api fuzz-pack fuzz-packzip fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
     fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-prsettings fuzz-podsave fuzz-podghost \
-    fuzz-podpick
+    fuzz-podpick fuzz-update-json fuzz-update-sums fuzz-update-http fuzz-update-zip fuzz-update-targz
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.

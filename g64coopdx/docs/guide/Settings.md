@@ -70,6 +70,7 @@ _[Controls](Controls.md)_ says more about the free camera
 | --- | --- |
 | `INPUT DELAY` | 0 to 8 frames. It starts at 1 frame (50 ms) |
 | `NAME TAGS` | `YES` shows each player's name over their glove. `NO` hides them. Only your own picture changes |
+| `CHECK FOR UPDATES` | `YES` (the default) looks for a newer release when the game starts. `NO` never asks. See _[Updates](#updates)_ |
 
 ### Input delay
 
@@ -79,6 +80,36 @@ Your input plays 1 frame after you press it, and goes out at once. The others th
 - Lower: your own glove answers sooner
 
 Each player chooses their own. It only changes on the start screen.
+
+### Updates
+
+When the game starts, it asks GitHub for the newest release. It sends nothing about you or your game
+
+A newer release shows `UPDATE` at the top of the first page, with its version, such as `v0.19.0`
+
+Nothing happens until you choose it. Then the game:
+
+- downloads the same kind of build you have: Windows or Linux, with or without `-mods`
+- checks that the download is the real one (signed by the project)
+- puts the new files in its folder and starts again
+
+The bar shows how it goes:
+
+| Value | What it means |
+| --- | --- |
+| `45%` | It's downloading |
+| `INSTALLING` | It's putting the new files in place |
+| `RESTARTING` | Done. The game starts again |
+| `FAILED` | Something went wrong. Nothing changed. Try again later, or download it yourself |
+| `NO ACCESS` | The game can't write to its own folder. Nothing changed. Move the game to a folder you own, or download it yourself |
+
+Your saves, settings and downloaded packs stay as they are: they're in your user folder, not the game's folder
+
+Files you put in the game's folder yourself stay too
+
+Turn it off with `CHECK FOR UPDATES`: `NO`. Turning it back on looks right away
+
+Builds you made yourself never look for updates
 
 ## CONTROLS, GRAPHICS and AUDIO
 
