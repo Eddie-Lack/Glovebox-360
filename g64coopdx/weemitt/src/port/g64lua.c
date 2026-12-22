@@ -34,12 +34,18 @@ static lua_State *luaState;
    (on_join, on_leave), one bit each. Both are part of the game's saved state. */
 static unsigned long long luaRandom;
 static unsigned int luaSeen;
-/* What happened inside the game's step since the script last ran (G64LuaEvent): the kind and the player. The script
-   hears of it at the start of the next frame. A step that makes more than EVENT_MAX events loses the later ones,
-   the same on every machine. */
+/* What happened inside the game's step since the script last ran (G64LuaEvent): the kind, the player (255 for
+   none) and a value. The script hears of it at the start of the next frame. A step that makes more than EVENT_MAX
+   events loses the later ones, the same on every machine. */
 #define EVENT_MAX 64
-static unsigned char luaEvents[EVENT_MAX][2];
+static unsigned char luaEvents[EVENT_MAX][3];
 static unsigned int luaEventCount;
+/* What the script was last told about, for the events found by looking at the game at the start of a frame:
+   luaStarted is 1 once on_start has run; luaEnemyLive has a bit for each enemy that was alive; luaBall is each
+   player's ball (255 before the player's first frame here); luaPuzzle is the level's puzzle variables. */
+static unsigned int luaStarted, luaEnemyLive;
+static unsigned char luaBall[16];
+static int luaPuzzle[100];
 /* The line of text that the script shows to each player (game.show), and the frame at which it goes away. It's
    part of the game's saved state: after a rollback the screen shows what the script of the corrected frames set. */
 /* The session's values for scripts: SESSION_KEYS whole numbers of 32 bits that every level's script reads, and that
@@ -207,6 +213,9 @@ void G64LuaReset(void) {
     luaRandom = 0;
     luaSeen = 0;
     luaEventCount = 0;
+    luaStarted = luaEnemyLive = 0;
+    memset(luaBall, 255, sizeof luaBall);
+    memset(luaPuzzle, 0, sizeof luaPuzzle);
     memset(luaShown, 0, sizeof luaShown);
     memset(luaShownUntil, 0, sizeof luaShownUntil);
     memset(luaBallText, 0, sizeof luaBallText);
@@ -247,6 +256,13 @@ unsigned int G64LuaHash(void) {
     for (i = 0; i < (int)luaEventCount; i++) {
         k = (k ^ luaEvents[i][0]) * 16777619u;
         k = (k ^ luaEvents[i][1]) * 16777619u;
+        k = (k ^ luaEvents[i][2]) * 16777619u;
+    }
+    /* What the script has been told about the enemies. A script that never ran a frame has the hash it had before. */
+    if (luaStarted) {
+        for (b = 0; b < 32; b += 8) {
+            k = (k ^ ((luaEnemyLive >> b) & 0xFF)) * 16777619u;
+        }
     }
     for (i = 0; i < OWN_KEYS; i++) {
         for (b = 0; b < 32; b += 8) {
@@ -347,6 +363,8 @@ void G64SetPlayerHealth(int p, int health);
 void G64GivePlayerLife(int p);
 int G64SpawnPickup(int kind, float x, float y, float z, int duration);
 int G64PuzzleVar(int n);
+int G64EnemyTotal(void);
+int G64EnemyState(int k, float *x, float *y, float *z, int *kind);
 void G64SetPuzzleVar(int n, int value);
 float port_sinf(float x);
 float port_cosf(float x);
@@ -884,6 +902,29 @@ static int api_garib(lua_State *L) {
     push_place(L, 1, x, y, z);
     lua_pushboolean(L, state);
     return 4;
+}
+
+/* game.enemy_count(): the number of the level's enemies, alive or not. */
+static int api_enemy_count(lua_State *L) {
+    lua_pushinteger(L, G64EnemyTotal());
+    return 1;
+}
+
+/* game.enemy(k): enemy k's place, its kind and whether it is alive: x, y, z, kind, true or false. Nothing for no
+   enemy k. The game checks k on every call. */
+static int api_enemy(lua_State *L) {
+    float x = 0, y = 0, z = 0;
+    int kind = 0, state;
+    lua_Integer k = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, k >= 0 && k < 10000, 1, "an enemy's number is 0 to 9999");
+    state = G64EnemyState((int)k, &x, &y, &z, &kind);
+    if (state < 0) {
+        return 0;
+    }
+    push_place(L, 1, x, y, z);
+    lua_pushinteger(L, kind);
+    lua_pushboolean(L, state == 1);
+    return 5;
 }
 
 /* game.tint_garib(k, color): garib k's color as 0xRRGGBB. 0xFFFFFF is its own. */
@@ -1652,6 +1693,7 @@ static const luaL_Reg api[] = {{"frame", api_frame}, {"custom", api_custom}, {"c
                                {"ball_pos", api_ball_pos},   {"ball_type", api_ball_type},
                                {"garibs", api_garibs},       {"health", api_health}, {"lives", api_lives},
                                {"level_garibs", api_level_garibs},
+                               {"enemy_count", api_enemy_count}, {"enemy", api_enemy},
                                {"random", api_random},       {"hurt", api_hurt},
                                {"set_health", api_set_health}, {"show", api_show},
                                {"add_life", api_add_life},   {"spawn_pickup", api_spawn_pickup},
@@ -2204,19 +2246,27 @@ static void call_event(lua_State *L, const char *name, int p) {
 
 /* The script's functions for the events of the game's step, by kind (G64LuaEvent). Kind 0 is unused. Kind 3 is a
    session event, and carries a key in the place of a player. */
-static const char *const eventName[] = {NULL, "on_garib", "on_death", "on_session", "on_checkpoint", "on_pickup"};
+static const char *const eventName[] = {NULL,        "on_garib",  "on_death",      "on_session", "on_checkpoint",
+                                        "on_pickup", "on_exit",   "on_action",     "on_enemy_death"};
 #define EVENT_KINDS ((int)(sizeof eventName / sizeof eventName[0]))
 
 /* From the game, inside its step: something happened to a player. The script must not run here, since one
    player's state is in the game's variables at this point. The event waits for the next frame. */
-void G64LuaEvent(int kind, int player) {
-    if (luaState == NULL || kind < 1 || kind >= EVENT_KINDS || player < 0 || player > 15 ||
-        luaEventCount >= EVENT_MAX) {
+void G64LuaEventValue(int kind, int player, int value) {
+    if (luaState == NULL || kind < 1 || kind >= EVENT_KINDS || player < 0 || (player > 15 && player != 255) ||
+        value < 0 || value > 255 || luaEventCount >= EVENT_MAX) {
         return;
     }
     luaEvents[luaEventCount][0] = (unsigned char)kind;
     luaEvents[luaEventCount][1] = (unsigned char)player;
+    luaEvents[luaEventCount][2] = (unsigned char)value;
     luaEventCount++;
+}
+
+void G64LuaEvent(int kind, int player) {
+    if (player != 255) {
+        G64LuaEventValue(kind, player, 0);
+    }
 }
 
 /* The session's value number key as this game has it now, or 0 (weemitt's g64nonstop.c reads the run's wins). */
@@ -2237,12 +2287,113 @@ void G64LuaSetSession(int key, unsigned int value) {
     }
 }
 
+/* The glove's actions that a script hears of, by their number from G64ScriptAction (weemitt's g64players.c). */
+static const char *const actionName[] = {NULL,    "jump", "double_jump", "throw",     "slap",  "air_slap", "bounce",
+                                         "slam",  "lob",  "catch",       "cartwheel", "climb", "spell",    "frog_jump"};
+
+/* Calls the script's global function of that name with two values: the whole number a, then b, or nil when
+   hasB is 0. */
+static void call_numbers(lua_State *L, const char *name, int a, int b, int hasB) {
+    lua_pushglobaltable(L);
+    lua_pushstring(L, name);
+    if (lua_rawget(L, -2) == LUA_TFUNCTION) {
+        luaWhat = name;
+        lua_pushinteger(L, a);
+        if (hasB) {
+            lua_pushinteger(L, b);
+        } else {
+            lua_pushnil(L);
+        }
+        lua_call(L, 2, 0);
+    }
+    lua_settop(L, 0);
+}
+
+/* on_action(p, name). */
+static void call_action(lua_State *L, int p, int action) {
+    if (action < 1 || action >= (int)(sizeof actionName / sizeof actionName[0])) {
+        return;
+    }
+    lua_pushglobaltable(L);
+    lua_pushstring(L, "on_action");
+    if (lua_rawget(L, -2) == LUA_TFUNCTION) {
+        luaWhat = "on_action";
+        lua_pushinteger(L, p);
+        lua_pushstring(L, actionName[action]);
+        lua_call(L, 2, 0);
+    }
+    lua_settop(L, 0);
+}
+
+/* The bits of the enemies that are alive now. */
+static unsigned int enemies_alive(void) {
+    unsigned int live = 0;
+    int k, n = G64EnemyTotal(), kind;
+    float x, y, z;
+    for (k = 0; k < n && k < 32; k++) {
+        if (G64EnemyState(k, &x, &y, &z, &kind) == 1) {
+            live |= 1u << k;
+        }
+    }
+    return live;
+}
+
+/* At the first frame: what the level holds now, so that the events that follow are changes from it. */
+static void first_look(void) {
+    int n;
+    luaStarted = 1;
+    luaEnemyLive = enemies_alive();
+    for (n = 0; n < 100; n++) {
+        luaPuzzle[n] = G64PuzzleVar(n);
+    }
+}
+
+/* The events found by looking at the game: on_enemy_spawn(k) for each enemy that is alive now and wasn't, on_ball(p,
+   kind) for each player whose ball changed its kind, and on_puzzle(n, value) for each puzzle variable that changed.
+   A player's ball counts from the player's first frame here. now has a bit for each player in the level. */
+static void look_at_game(lua_State *L, unsigned int now) {
+    unsigned int live = enemies_alive(), born = live & ~luaEnemyLive;
+    int k, p, v;
+    luaEnemyLive = live;
+    for (k = 0; k < 32; k++) {
+        if (born & (1u << k)) {
+            call_numbers(L, "on_enemy_spawn", k, 0, 0);
+        }
+    }
+    for (p = 0; p < 16; p++) {
+        if (!(now & (1u << p))) {
+            luaBall[p] = 255;
+            continue;
+        }
+        v = G64PlayerBallType(p);
+        if (v < 0 || v > 254) {
+            continue;
+        }
+        if (luaBall[p] != 255 && luaBall[p] != v) {
+            luaBall[p] = (unsigned char)v;
+            call_numbers(L, "on_ball", p, v, 1);
+        }
+        luaBall[p] = (unsigned char)v;
+    }
+    for (k = 0; k < 100; k++) {
+        v = G64PuzzleVar(k);
+        if (v != luaPuzzle[k]) {
+            luaPuzzle[k] = v;
+            call_numbers(L, "on_puzzle", k, v, 1);
+        }
+    }
+}
+
 /* One frame of the script: on_leave for each player who is gone since the last frame, on_join for each who is
    new, the events of the last step in their order, then on_frame. All of it runs under one call_script, and so
    within one frame's work. */
 static int frame_call(lua_State *L) {
     unsigned int now = 0;
     int p;
+    if (!luaStarted) {
+        first_look();
+        call_event(L, "on_start", -1);
+    }
     for (p = 0; p < 16; p++) {
         if (G64PlayerInLevel(p)) {
             now |= 1u << p;
@@ -2262,14 +2413,21 @@ static int frame_call(lua_State *L) {
     }
     /* The list is emptied first: the events are the last step's, whatever the script does with them. */
     {
-        unsigned char events[EVENT_MAX][2];
+        unsigned char events[EVENT_MAX][3];
         unsigned int n = luaEventCount, i;
         memcpy(events, luaEvents, sizeof events);
         luaEventCount = 0;
         for (i = 0; i < n; i++) {
-            call_event(L, eventName[events[i][0]], events[i][1]);
+            if (events[i][0] == 7) {
+                call_action(L, events[i][1], events[i][2]);
+            } else if (events[i][0] == 8) {
+                call_numbers(L, "on_enemy_death", events[i][2], events[i][1], events[i][1] != 255);
+            } else {
+                call_event(L, eventName[events[i][0]], events[i][1]);
+            }
         }
     }
+    look_at_game(L, now);
     call_event(L, "on_frame", -1);
     return 0;
 }

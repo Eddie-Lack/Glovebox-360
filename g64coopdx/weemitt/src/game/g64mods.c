@@ -573,6 +573,26 @@ s32 G64GaribState(s32 k, f32 *x, f32 *y, f32 *z) {
     return abs(garib->active) == 1;
 }
 
+/* For scripts: the level's enemies by their place in the level's table, 0 to numberOfEnemies - 1. The place stays
+   the same while the level runs. */
+s32 G64EnemyTotal(void) {
+    return numberOfEnemies;
+}
+
+/* Enemy k's place and kind (the game's number for it, actor.type). Returns 1 while it is alive, 2 while it dies, 0
+   when it is asleep or gone, and -1 when there is no enemy k. */
+s32 G64EnemyState(s32 k, f32 *x, f32 *y, f32 *z, s32 *kind) {
+    Enemy *e;
+    if (k < 0 || k >= numberOfEnemies)
+        return -1;
+    e = &enemies[k];
+    *x = e->actor.pos.x;
+    *y = e->actor.pos.y;
+    *z = e->actor.pos.z;
+    *kind = e->actor.type;
+    return e->actor.active >= 0 && e->actor.active <= 2 ? e->actor.active : 0;
+}
+
 /* The garibs' sprites that a script colored. The garib's picture is red and yellow, with no blue: a color multiplied
    into it alone can't make it purple. PrintSprite draws these with the color multiplied in and the color's blue
    added (G64ModsSpriteTint). Only the drawing reads the list. */

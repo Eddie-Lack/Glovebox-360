@@ -1521,6 +1521,9 @@ void KillEnemy(Enemy *enemy) {
     Platform *platform;
     s32 x;
 
+    /* g64coopdx: a script hears of the death (g64players.c), once: a dying enemy can be killed again. */
+    if (enemy->actor.active == 1)
+        G64ScriptEnemyDeath((s32)(enemy - enemies));
     AddToScore(enemyStats[enemy->actor.type].score);
     enemy->brain.flags &= ~0x400;
     if (enemy->samples[0].handle) {

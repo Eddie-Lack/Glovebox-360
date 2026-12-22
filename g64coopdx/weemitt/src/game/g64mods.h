@@ -39,6 +39,10 @@ s32 G64ClonePosition(s32 k, f32 *x, f32 *y, f32 *z);
    out yet, and -1 when there's no garib with that number. */
 s32 G64GaribTotal(void);
 s32 G64GaribState(s32 k, f32 *x, f32 *y, f32 *z);
+/* The level's enemies, by their place in its table (0 to G64EnemyTotal() - 1). G64EnemyState gives enemy k's place
+   and kind, and returns 1 while it lives, 2 while it dies, 0 while it sleeps or is gone, and -1 for no enemy k. */
+s32 G64EnemyTotal(void);
+s32 G64EnemyState(s32 k, f32 *x, f32 *y, f32 *z, s32 *kind);
 /* Sets the garib's color as 0xRRGGBB. The game multiplies it into the garib's picture, and adds three quarters of its
    blue: the picture has none. 0xFFFFFF is its own. */
 s32 G64TintGarib(s32 k, u32 rgb);

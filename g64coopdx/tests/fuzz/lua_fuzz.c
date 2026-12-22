@@ -174,6 +174,21 @@ int G64ClonePosition(int k, float *x, float *y, float *z) {
 int G64GaribTotal(void) {
     return 4;
 }
+int G64EnemyTotal(void) {
+    return 3;
+}
+
+int G64EnemyState(int k, float *x, float *y, float *z, int *kind) {
+    if (k < 0 || k >= 3) {
+        return -1;
+    }
+    *x = (float)k;
+    *y = 5;
+    *z = -5;
+    *kind = 10 + k;
+    return k == 1 ? 2 : 1;
+}
+
 int G64GaribState(int k, float *x, float *y, float *z) {
     if (k < 0 || k >= 4) {
         return -1;
