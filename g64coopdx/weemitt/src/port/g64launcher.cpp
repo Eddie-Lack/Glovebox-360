@@ -2334,6 +2334,9 @@ static void mod_panel(int i) {
 }
 
 static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigned long romSize);
+/* While the session waits: 1 while HOSTING's choice of pack isn't the session's yet, and when it last changed. */
+static int lobbyPackWait;
+static unsigned lobbyPackAt;
 #include "g64custompage.h"
 
 /* On JOINING: the host's choices for the next game, from the room's list. Each custom option that isn't at its
@@ -3094,23 +3097,53 @@ static void show_row(launcher *L, int at) {
     L->selected = at - L->optTop;
 }
 
+/* While the session waits: the session takes HOSTING's choice of pack once the choice settles. That is when the bar
+   isn't chosen, when one and a half seconds have passed, or now (START NOW). A pack that is refused gives the choice
+   back to the session's pack, with the reason. */
+static void lobby_pack_settle(launcher *L, int now) {
+    char err[300];
+    int selectedPack = L->page == PAGE_WAIT && rowCount > 0 && rows[L->selected].what == R_PACK;
+    if (!lobbyPackWait || !netplay_lobby_host())
+        return;
+    if (!now && selectedPack && SDL_GetTicks() - lobbyPackAt < 1500)
+        return;
+    lobbyPackWait = 0;
+    if (strcmp(packChoice >= 0 ? packList[packChoice].dir : "", netplay_pack_dir()) == 0)
+        return;
+    if (netplay_lobby_set_pack(packChoice >= 0 ? packList[packChoice].dir : NULL, err, sizeof err) != 0) {
+        snprintf(L->error, sizeof L->error, "%s", err);
+        packChoice = netplay_pack_dir()[0] ? pack_by_dir(netplay_pack_dir()) : -1;
+        if (getenv("G64_LAUNCHER_LOG")) {
+            printf("start screen pack refused: %s\n", err);
+            fflush(stdout);
+        }
+    } else if (packChoice >= 0) {
+        /* As on HOST GAME: the pack's start= level on the LEVEL bar, and Non-stop's SHARED balls. */
+        if (netplay_pack_start() >= 0)
+            netplay_set_host_level(netplay_pack_start());
+        if (netplay_pack_nonstop())
+            netplay_set_any_ball(1);
+    }
+    snprintf(savedPack, sizeof savedPack, "%s", packChoice >= 0 ? packList[packChoice].dir : "");
+    save_options(L->wanted);
+    if (getenv("G64_LAUNCHER_LOG")) {
+        printf("start screen session pack: %s\n", packChoice >= 0 ? packList[packChoice].name : "NONE");
+        printf("start screen level: %d\n", netplay_host_level());
+        fflush(stdout);
+    }
+}
+
 /* Chooses a pack (-1: none) for HOST GAME. The pack is read at once: a pack that doesn't load says why, and isn't
    chosen. The choice is kept for the next start. */
 static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigned long romSize) {
     char err[300];
     if (L->connecting) {
-        /* While the session waits: the session's pack changes with the players in. A pack that is refused leaves
-           the choice as it was. */
+        /* While the session waits: the bar shows the choice at once, and the session takes it once the choice
+           settles (lobby_pack_settle). Each pack the bar only passes isn't offered to the players. */
         if (!netplay_lobby_host())
             return;
-        if (netplay_lobby_set_pack(next >= 0 ? packList[next].dir : NULL, err, sizeof err) != 0) {
-            snprintf(L->error, sizeof L->error, "%s", err);
-            if (getenv("G64_LAUNCHER_LOG")) {
-                printf("start screen pack refused: %s\n", err);
-                fflush(stdout);
-            }
-            return;
-        }
+        lobbyPackAt = SDL_GetTicks();
+        lobbyPackWait = 1;
         L->error[0] = 0;
     } else if (next >= 0 && netplay_set_pack(packList[next].dir, err, sizeof err) != 0) {
         snprintf(L->error, sizeof L->error, "%s", err);
@@ -3120,13 +3153,13 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
         netplay_set_pack(NULL, err, sizeof err);
     }
     /* A newly chosen pack with a start= level puts it on the LEVEL bar. The host can change it after. */
-    if (next >= 0 && next != packChoice && netplay_pack_start() >= 0)
+    if (!L->connecting && next >= 0 && next != packChoice && netplay_pack_start() >= 0)
         netplay_set_host_level(netplay_pack_start());
     /* A newly chosen Non-stop pack turns BALLS to SHARED. The host can change it after. */
-    if (next >= 0 && next != packChoice && netplay_pack_nonstop())
+    if (!L->connecting && next >= 0 && next != packChoice && netplay_pack_nonstop())
         netplay_set_any_ball(1);
     packChoice = next;
-    packLocal = next >= 0 && netplay_pack_local(rom, romSize);
+    packLocal = !L->connecting && next >= 0 && netplay_pack_local(rom, romSize);
     snprintf(savedPack, sizeof savedPack, "%s", next >= 0 ? packList[next].dir : "");
     save_options(L->wanted);
     /* A test: G64_LAUNCHER_LOG=1 prints the choice. */
@@ -4067,6 +4100,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         }
         if (L.connecting && L.hosting && netplay_lobby_host()) {
             /* The host's latest choices: the session shows them to the joiners, and the start takes them. */
+            lobby_pack_settle(&L, 0);
             send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
             netplay_lobby_update();
         }
@@ -4474,13 +4508,23 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     netplay_set_host_level((netplay_host_level() + change + NETPLAY_HOST_LEVELS) % NETPLAY_HOST_LEVELS);
                     save_options(L.wanted);
                     break;
-                case R_PACK:
-                    /* The packs and none, one after another. */
-                    choose_pack(&L, packChoice + change < -1 ? packCount - 1 : packChoice + change >= packCount ? -1
-                                                                                                : packChoice + change,
-                                rom, romSize);
+                case R_PACK: {
+                    /* The packs and none, one after another. While the session waits, a pack that holds game data
+                       is passed over: it can't go to the players. */
+                    int next = packChoice, k;
+                    for (k = 0; k <= packCount; k++) {
+                        next = next + change < -1 ? packCount - 1 : next + change >= packCount ? -1 : next + change;
+                        if (!L.connecting || next < 0)
+                            break;
+                        if (packList[next].gameData == -2)
+                            packList[next].gameData = netplay_pack_game_data(packList[next].dir, rom, romSize);
+                        if (packList[next].gameData <= 0)
+                            break;
+                    }
+                    choose_pack(&L, next, rom, romSize);
                     change = 0;
                     break;
+                }
                 default:
                     /* The settings' rows (g64_settings_rows). */
                     if (setting_owned(what))
@@ -4931,6 +4975,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     L.copied = 1;
                     break;
                 case R_START_NOW:
+                    lobby_pack_settle(&L, 1);
                     netplay_start_now();
                     break;
                 case R_CANCEL:

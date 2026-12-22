@@ -21,6 +21,11 @@
  *     every game has each change a few frames later; the late joiner's game starts with the changes made before it
  *     came, and has the next ones; options turned off take their cheats and spell away; a joiner's forged change, as
  *     the event's bytes sent to the host, changes nothing. Every hash check matches.
+ *   - The next game's setup in the waiting room: a host session and two joiners over this machine's UDP, back in the
+ *     lobby after a game. The host changes the pack to Flood (packs/flood) with the players in, the start level and
+ *     the custom options. Each joiner sees the setup in the room's list, downloads the pack and reads it as the
+ *     online program does, and the next start gives every machine the host's values. The game built from a joiner's
+ *     values and downloaded script, with two players, matches at every hash check.
  *
  * Usage: custom ROM [PART]. Without a ROM file it prints that it was skipped and exits with 0. make custom runs it. */
 #include <math.h>
@@ -29,6 +34,10 @@
 #include <string.h>
 
 #include "../../src/client/instances.h"
+#include "../../src/client/bankranges.h"
+#include "../../src/client/pack.h"
+#include "../../src/net/udp.h"
+#include "../../src/session/session.h"
 #include "../../weemitt/src/game/g64customdef.h"
 
 int G64Level(void);
@@ -673,6 +682,134 @@ static void live(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
+/* ---- The next game's setup in the waiting room */
+
+#define LOBBY_ROM 0x6c6f6262u
+#define LOBBY_BUILD 0x62756c64u
+
+static void pump(g64_session *h, g64_session **j, int joiners, uint32_t *clock, int rounds) {
+    int i, k;
+    for (i = 0; i < rounds; i++) {
+        *clock += 10;
+        g64_session_poll(h, *clock, NULL, NULL);
+        for (k = 0; k < joiners; k++)
+            g64_session_poll(j[k], *clock, NULL, NULL);
+    }
+}
+
+static void lobby(Engine *e, const void *boot) {
+    static const g64_pack_banks banks = {g64_bank_exists, NULL, NULL};
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    net_socket *hs, *js[2];
+    g64_session *h, *j[2];
+    g64_pack pk, got[2];
+    g64_pack_offer info;
+    net_addr to;
+    uint8_t *blob;
+    size_t blobSize;
+    short values[G64C_COUNT], seen[G64_SESSION_CUSTOM];
+    char err[200], name[G64_PACK_NAME_MAX + 1], *script = NULL;
+    uint32_t clock = 1;
+    int k, i, level = -1, flags = -1, ok;
+    memset(&pk, 0, sizeof pk);
+    memset(got, 0, sizeof got);
+    pk.level = got[0].level = got[1].level = -1;
+    if (g64_pack_load("packs/flood", &banks, &pk, err, sizeof err) != 0 || !pk.script) {
+        check(0, "the pack Flood loads from packs/flood");
+        return;
+    }
+    blob = g64_pack_blob(&pk, &blobSize);
+    memset(&info, 0, sizeof info);
+    snprintf(info.name, sizeof info.name, "%s", pk.name);
+    info.manifestSize = pk.manifestSize;
+    info.levSize = pk.levSize;
+    info.scriptSize = pk.scriptSize;
+    info.modelsSize = pk.modelsSize;
+    net_init();
+    hs = net_open(0, err, sizeof err);
+    memset(&to, 0, sizeof to);
+    to.family = 4, to.ip[0] = 127, to.ip[3] = 1, to.port = net_port(hs);
+    /* Four places and two joiners: a full room would start at once. */
+    h = g64_session_host(hs, 4, LOBBY_ROM, 0, DEADLINE);
+    g64_session_set_build(h, LOBBY_BUILD);
+    g64_session_send_pack(h, NULL, NULL);
+    for (k = 0; k < 2; k++) {
+        js[k] = net_open(0, err, sizeof err);
+        j[k] = g64_session_join(js[k], &to, LOBBY_ROM, k ? "two" : "one");
+        g64_session_set_build(j[k], LOBBY_BUILD);
+    }
+    pump(h, j, 2, &clock, 100);
+    g64_session_begin(h);
+    pump(h, j, 2, &clock, 30);
+    ok = g64_session_poll(j[1], clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_lobby(h) == 1;
+    pump(h, j, 2, &clock, 30);
+    check(ok && g64_session_joined(h) == 3, "lobby: a first game, then the host and two joiners in the lobby");
+    /* The host's setup for the next game, with the players in: Atlantis 1, options, and the pack Flood. */
+    many_values(values);
+    g64_session_set_start_level(h, ATLANTIS1);
+    g64_session_set_custom(h, values);
+    g64_session_set_pack_name(h, pk.name);
+    check(blob && g64_session_lobby_pack(h, pk.id, &info, blob, clock) == 0, "lobby: the host changes its pack");
+    pump(h, j, 2, &clock, 30);
+    ok = 1;
+    for (k = 0; k < 2; k++) {
+        ok &= g64_session_room_setup(j[k], &level, &flags, seen, name, sizeof name) && level == ATLANTIS1 &&
+              !strcmp(name, "Flood") && !memcmp(seen, values, sizeof values);
+        ok &= g64_session_pack_state(j[k]) == G64_PACK_OFFERED && g64_session_pack_accept(j[k]) == 0;
+    }
+    check(ok, "lobby: each joiner sees the setup in the room's list and gets the offer");
+    for (i = 0; i < 3000 && (g64_session_pack_state(j[0]) == G64_PACK_LOADING ||
+                             g64_session_pack_state(j[1]) == G64_PACK_LOADING); i++)
+        pump(h, j, 2, &clock, 1);
+    ok = 1;
+    for (k = 0; k < 2; k++) {
+        const g64_pack_offer *o = g64_session_pack_offer(j[k]);
+        ok &= g64_session_pack_state(j[k]) == G64_PACK_LOADED &&
+              g64_pack_from_download(g64_session_pack_bytes(j[k]), g64_session_pack_have(j[k]), o->manifestSize,
+                                     o->levSize, o->scriptSize, o->modelsSize, o->id, o->name, &banks, &got[k], err,
+                                     sizeof err) == 0 &&
+              got[k].scriptSize == pk.scriptSize && !memcmp(got[k].script, pk.script, pk.scriptSize);
+        g64_session_pack_ready(j[k]);
+    }
+    pump(h, j, 2, &clock, 60);
+    check(ok && g64_session_joined(h) == 3, "lobby: both joiners download Flood, read it, and count again");
+    g64_session_begin(h);
+    pump(h, j, 2, &clock, 30);
+    ok = 1;
+    for (k = 0; k < 2; k++)
+        ok &= g64_session_poll(j[k], clock, NULL, NULL) == G64_SESSION_STARTED &&
+              g64_session_level(j[k]) == ATLANTIS1 && !memcmp(g64_session_custom(j[k]), values, sizeof values);
+    check(ok && g64_session_start_members(h) == 7u, "lobby: the next start gives every machine the host's setup");
+    /* The game as a joiner builds it: its own session's values and the script it downloaded. */
+    if (got[0].script) {
+        script = malloc(got[0].scriptSize + 1);
+        if (script) {
+            memcpy(script, got[0].script, got[0].scriptSize);
+            script[got[0].scriptSize] = 0;
+        }
+    }
+    if (script && start(e, boot, 2, 3u, g64_session_custom(j[0]), script)) {
+        run(600);
+        check(has_values(0, values) && has_values(1, values),
+              "lobby: both games have the options, with Flood's script");
+        clean("the next game from the waiting room, with the new pack and options");
+        stop(e, rom, romSize);
+    } else {
+        check(0, "lobby: the game starts from the joiner's values and script");
+    }
+    free(script);
+    for (k = 0; k < 2; k++) {
+        g64_pack_free(&got[k]);
+        g64_session_free(j[k]);
+        net_close(js[k]);
+    }
+    g64_session_free(h);
+    net_close(hs);
+    free(blob);
+    g64_pack_free(&pk);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -712,6 +849,8 @@ int main(int argc, char **argv) {
         keep_ball(e, boot);
     if (!only || !strcmp(only, "live"))
         live(e, boot);
+    if (!only || !strcmp(only, "lobby"))
+        lobby(e, boot);
     if (!only || !strcmp(only, "first")) {
         first_person(e, boot, 1, "SPINNING");
         first_person(e, boot, 2, "STEADY");

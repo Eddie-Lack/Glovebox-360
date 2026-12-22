@@ -164,11 +164,14 @@ def back_to_lobby(args, work, display):
         # and CUSTOM. PACK goes through the packs to Flood, whose start level comes on the LEVEL bar.
         ok &= check(to_bar(display, host, "PACK"), "HOSTING has a PACK bar in the lobby")
         ok &= check(step_until(display, host, "Right", r"start screen choice: Flood\n"), "the host chooses Flood")
-        ok &= check(host.wait_for(r"start screen choice: Flood\nstart screen level: 10\n", 5) is not None,
+        ok &= check(host.wait_for(r"start screen choice: Flood\n(.|\n)*start screen session pack: Flood\n"
+                                  r"start screen level: 10\n", 10) is not None,
                     "Flood's start level, Atlantis 1, comes on the LEVEL bar")
         for name, who in (("BUDDY", joiner), ("THIRD", third)):
             ok &= check(who.wait_for(r"start screen pack offer: Flood\n", 30) is not None,
                         "%s is asked about Flood" % name)
+            ok &= check("start screen pack offer: Clones" not in who.text(),
+                        "%s isn't asked about the pack that the bar passed" % name)
             tap(display, who, "Return")
         # The log file of a player who hasn't played yet starts with the game: before it, the lines go to the output.
         ok &= check(downloaded(joiner, "Flood", 60) and downloaded(third, "Flood", 60),
