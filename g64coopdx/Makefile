@@ -1498,7 +1498,7 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/udp_test.out
 	build/tests/session_test > build/tests/session_test.out || { cat build/tests/session_test.out; exit 1; }
 	tail -1 build/tests/session_test.out
-	build/tests/packsend_test tests/fixtures/cube.models.bin > build/tests/packsend_test.out \
+	build/tests/packsend_test tests/fixtures/cube.models.bin tests/fixtures/glovebox-pack.zip > build/tests/packsend_test.out \
 	    || { cat build/tests/packsend_test.out; exit 1; }
 	tail -1 build/tests/packsend_test.out
 	build/tests/mouselook_test > build/tests/mouselook_test.out || { cat build/tests/mouselook_test.out; exit 1; }
@@ -1613,7 +1613,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    packs-extra/*/script.lua | tr -d '\r' > build/tests/packopts_test-windows.out
 	tail -1 build/tests/packopts_test-windows.out
 	cmp build/tests/packopts_test.out build/tests/packopts_test-windows.out
-	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/packsend_test.exe tests/fixtures/cube.models.bin \
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/packsend_test.exe tests/fixtures/cube.models.bin tests/fixtures/glovebox-pack.zip \
 	    | tr -d '\r' > build/tests/packsend_test-windows.out
 	tail -1 build/tests/packsend_test-windows.out
 	cmp build/tests/packsend_test.out build/tests/packsend_test-windows.out
