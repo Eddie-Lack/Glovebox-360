@@ -455,6 +455,11 @@ void G64CheckLevelNeeds(s32 level);
 /* Tells a level pack's script that something happened to the player whose state is in the game's variables now:
    1 a garib taken, 2 a death (src/port/g64lua.c, G64LuaEvent). The script hears of it at the next frame. */
 void G64ScriptEvent(s32 kind);
+/* For scripts: a glove's action (hand.c) and an enemy's death (enemy.c). */
+/* The double jump's number for G64ScriptAction: it has no HAND_ number. */
+#define G64_ACTION_DOUBLE_JUMP 100
+void G64ScriptAction(s32 action);
+void G64ScriptEnemyDeath(s32 x);
 s32 G64PickupTaker(const struct Vec3 *pos, f32 radiusSq);
 /* G64PickupTaken notes that the player in the globals took this pick-up. G64PickupScorer gives the slot of the
    player who took it, for its points ten frames later, and forgets the note; 0 for the first player or nobody. */

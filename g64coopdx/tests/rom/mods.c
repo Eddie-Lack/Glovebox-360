@@ -117,12 +117,17 @@ static void check(int ok, const char *what) {
 /* Player 1 steps left and right, so the other machine's guesses about them are sometimes wrong and the games go
    back and run frames again. With still set, player 1's stick only moves a little inside the game's dead zone: the
    glove stays still, but the guesses are still wrong at times. */
+static int jumper;
+
 static rb_input controller(int p, uint32_t f) {
     rb_input in;
     memset(&in, 0, sizeof in);
     in.present = 1;
     if (p == 1)
         in.x = (int8_t)((f / 13) % 2 ? (still ? 3 : 50) : (still ? -3 : -50));
+    /* With jumper set, player 0 presses A for 2 frames of every 60, and again 12 frames later in the air. */
+    if (p == 0 && jumper && (f % 60 < 2 || (f % 60 >= 12 && f % 60 < 14)))
+        in.buttons = 0x8000;
     return in;
 }
 
@@ -453,6 +458,58 @@ static void first_person(Engine *e, const void *boot, int mode, const char *name
     stop(e, rom, romSize);
 }
 
+/* The events of phase 5 in the real game, online: on_start runs once on every machine; player 0's jumps and double
+   jumps come as on_action; a puzzle variable that the script sets comes back as on_puzzle; the level's enemies can
+   be read. The counts are the same on every machine. */
+static const char eventsExtra[] =
+    "testStarts, testJumps, testDoubles, testPuzzle, testEnemies, testRead = 0, 0, 0, -1, 0, 0\n"
+    "function on_start() testStarts = testStarts + 1; testEnemies = game.enemy_count() end\n"
+    "function on_action(p, a)\n"
+    "  if p == 0 and a == 'jump' then testJumps = testJumps + 1 end\n"
+    "  if p == 0 and a == 'double_jump' then testDoubles = testDoubles + 1 end\n"
+    "end\n"
+    "function on_puzzle(n, v) if n == 99 then testPuzzle = v end end\n"
+    "function on_frame()\n"
+    "  if game.frame() == 100 then game.set_var(99, -7) end\n"
+    "  if game.frame() == 101 then\n"
+    "    for k = 0, game.enemy_count() - 1 do\n"
+    "      local x, y, z, kind, alive = game.enemy(k)\n"
+    "      if x and kind >= 0 then testRead = testRead + 1 end\n"
+    "    end\n"
+    "  end\n"
+    "end\n";
+
+static void events(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    double v[2][6];
+    int p, i, same = 1;
+    static const char *const names[6] = {"testStarts", "testJumps", "testDoubles", "testPuzzle", "testEnemies",
+                                         "testRead"};
+    still = 0;
+    jumper = 1;
+    if (!start(e, boot, ATLANTIS1, NULL, eventsExtra))
+        return;
+    run(600);
+    for (p = 0; p < PLAYERS; p++) {
+        in_game(p);
+        for (i = 0; i < 6; i++)
+            v[p][i] = G64LuaGlobal(names[i]);
+    }
+    for (i = 0; i < 6; i++)
+        same &= v[0][i] == v[1][i];
+    snprintf(text, sizeof text,
+             "events: %.0f start, %.0f jumps, %.0f double jumps, puzzle %.0f, %.0f enemies, %.0f read; the same on "
+             "both machines (%d)",
+             v[0][0], v[0][1], v[0][2], v[0][3], v[0][4], v[0][5], same);
+    check(same && v[0][0] == 1 && v[0][1] >= 5 && v[0][2] >= 1 && v[0][3] == -7 && v[0][4] > 0 && v[0][5] == v[0][4],
+          text);
+    clean("events in Atlantis 1");
+    stop(e, rom, romSize);
+    jumper = 0;
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -480,6 +537,7 @@ int main(int argc, char **argv) {
     clones(e, boot);
     first_person(e, boot, 1, "game.first_person('always')");
     first_person(e, boot, 2, "game.first_person('steady')");
+    events(e, boot);
     printf("%s the game-mode packs keep their rules and the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);

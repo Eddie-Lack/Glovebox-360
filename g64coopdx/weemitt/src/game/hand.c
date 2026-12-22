@@ -719,6 +719,8 @@ void ApplyAction(s32 action) {
     }
     hand.state->prevMode = hand.state->mode;
     hand.state->mode = action;
+    /* g64coopdx: a script hears of the action (g64players.c). */
+    G64ScriptAction(action);
     ball.phys->moveSpeed = 13.0f;
     handControl.actionTime = 0;
     handControl.unk14 = 0;
@@ -2011,6 +2013,8 @@ void MaintainAction(void) {
                 hand.vel.x = hand.vel.z = 0.0f;
                 AccelerateActor2D(&hand, -tempFloat, hand.phys->maxSpeed);
                 handControl.doubleJumped = 1;
+                /* g64coopdx: a script hears of the double jump, which has no HAND_ number of its own. */
+                G64ScriptAction(G64_ACTION_DOUBLE_JUMP);
                 hand.vel.y = levelHandScale * 8.0 / 0.05;
                 G64BoostScale(G64_BOOST_JUMP, &hand.vel.y);
             }

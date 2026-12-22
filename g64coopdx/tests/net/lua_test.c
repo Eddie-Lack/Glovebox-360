@@ -12,6 +12,7 @@ double G64LuaGlobal(const char *name);
 void G64LuaCounts(unsigned int out[4]);
 void G64LuaReset(void);
 void G64LuaEvent(int kind, int player);
+void G64LuaEventValue(int kind, int player, int value);
 const char *G64LuaShown(int player);
 const char *G64LuaBallText(int player);
 void G64LuaSetSession(int key, unsigned value);
@@ -55,8 +56,30 @@ int G64BallPosition(int p, float *x, float *y, float *z) {
     return 1;
 }
 
+/* Player 0's ball, which a test may change. */
+static int ballKind = 2;
+
 int G64PlayerBallType(int p) {
-    return p == 0 ? 2 : -1;
+    return p == 0 ? ballKind : -1;
+}
+
+/* Three enemies: their state as G64EnemyState gives it (1 alive, 2 dying, 0 asleep or gone), which a test may
+   change. */
+static int enemyState[3] = {1, 0, 1};
+
+int G64EnemyTotal(void) {
+    return 3;
+}
+
+int G64EnemyState(int k, float *x, float *y, float *z, int *kind) {
+    if (k < 0 || k >= 3) {
+        return -1;
+    }
+    *x = (float)k;
+    *y = 5;
+    *z = -5;
+    *kind = 10 + k;
+    return enemyState[k];
 }
 
 int G64PlayerGaribs(int p) {
@@ -898,6 +921,66 @@ int main(void) {
             failed++;
         }
         G64LuaReset();
+    }
+
+    /* Phase 5's events. on_start runs once, at the first frame. on_exit, on_action and on_enemy_death come from the
+       game's step; on_enemy_spawn, on_ball and on_puzzle from a look at the game at the start of each frame, as
+       changes from the frame before. An action the game doesn't name is dropped. game.enemy reads an enemy. */
+    {
+        static const char script[] =
+            "local s = ''\n"
+            "local function add(t) s = s .. t .. ', ' end\n"
+            "function on_start() add('start ' .. game.frame() .. ' ' .. game.enemy_count()) end\n"
+            "function on_exit(p) add('exit ' .. p) end\n"
+            "function on_action(p, a) add(a .. ' ' .. p) end\n"
+            "function on_enemy_death(k, p) add('enemy death ' .. k .. ' by ' .. (p and ('' .. p) or 'none')) end\n"
+            "function on_enemy_spawn(k) add('enemy spawn ' .. k) end\n"
+            "function on_ball(p, kind) add('ball ' .. p .. ' ' .. kind) end\n"
+            "function on_puzzle(n, v) add('puzzle ' .. n .. ' ' .. v) end\n"
+            "function on_frame()\n"
+            "  if game.frame() == 4 then\n"
+            "    local x, y, z, kind, alive = game.enemy(1)\n"
+            "    add('enemy 1 ' .. x .. ' ' .. y .. ' ' .. z .. ' ' .. kind .. ' ' .. (alive and 'alive' or 'not alive'))\n"
+            "    add('enemy 3 ' .. (game.enemy(3) == nil and 'nothing' or 'SOMETHING'))\n"
+            "    add('enemy -1 ' .. (pcall(game.enemy, -1) and 'ALLOWED' or 'refused'))\n"
+            "    game.log(s)\n"
+            "  end\n"
+            "end\n";
+        printf("events of phase 5\n");
+        frames = 0;
+        ballKind = 2;
+        enemyState[0] = 1;
+        enemyState[1] = 0;
+        enemyState[2] = 1;
+        memset(puzzleVars, 0, sizeof puzzleVars);
+        puzzleVars[7] = 3;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        G64LuaFrame();
+        G64LuaEventValue(7, 0, 1);
+        G64LuaEventValue(7, 0, 2);
+        G64LuaEventValue(7, 0, 99);
+        G64LuaEventValue(8, 255, 2);
+        G64LuaEventValue(8, 0, 0);
+        G64LuaEventValue(8, 300, 0);
+        G64LuaEvent(6, 0);
+        enemyState[1] = 1;
+        enemyState[2] = 2;
+        ballKind = 8;
+        puzzleVars[7] = -40;
+        frames = 1;
+        G64LuaFrame();
+        frames = 2;
+        G64LuaFrame();
+        frames = 3;
+        G64LuaFrame();
+        frames = 4;
+        G64LuaFrame();
+        if (!G64LuaActive()) {
+            printf("FAIL events of phase 5: the script stopped\n");
+            failed++;
+        }
+        G64LuaReset();
+        ballKind = 2;
     }
 
     /* Text on a player's screen: it shows for its frames and then goes; a new text takes the old one's place. */

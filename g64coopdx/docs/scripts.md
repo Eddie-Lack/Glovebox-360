@@ -35,6 +35,21 @@ values from level to level, and work with the level's puzzles. More comes later.
   new checkpoint, and `on_pickup` for a player who has taken a pick-up. The script hears of them at the start of the
   next frame, after `on_join` and before `on_frame`, in the order they happened. Of more than 64 such events in one
   frame, the script hears of the first 64.
+- `on_start()` runs once, at the level's first frame, before `on_join`. The level's objects are there by then.
+- `on_exit(p)`: player `p` went through an exit and has left this level. It comes in the frame after, after that
+  frame's `on_leave` for the player. A level that ends for its last player ends before the script hears of it.
+- `on_action(p, name)`: player `p`'s glove started an action. The names are `"jump"`, `"double_jump"`, `"throw"`,
+  `"slap"`, `"air_slap"`, `"bounce"`, `"slam"`, `"lob"`, `"catch"`, `"cartwheel"`, `"climb"`, `"spell"` and
+  `"frog_jump"`. The script hears of no other action.
+- `on_enemy_death(k, p)`: enemy `k` (as `game.enemy` numbers them) has died. `p` is the player whose glove or ball
+  hit it, or `nil` when the game knows of no player's hit, as for a fall.
+- `on_exit`, `on_action` and `on_enemy_death` share the list of 64 events a frame with `on_garib` and the others.
+- Three more calls come from a look at the game at the start of each frame, after those events and before
+  `on_frame`. Each tells of a change since the frame before: `on_enemy_spawn(k)` for an enemy that is alive and
+  wasn't (a puzzle woke it, for example), `on_ball(p, kind)` for a player whose ball changed its kind, as
+  `game.ball_type` numbers it, and `on_puzzle(n, value)` for a puzzle variable that changed, also one that the
+  script set itself. A player's ball counts from the player's first frame in the level. The enemies and the
+  puzzle variables count from the first frame: what the level holds then makes no call.
 - Every machine runs the same script on the same game and must reach the same result. So a script has no clock, no
   random numbers of its own, no files, and no way to load other code.
 - The machines compare their games every 10 frames. The comparison includes how much memory the script uses, how
@@ -105,6 +120,8 @@ of the game's state: every machine has the same, and a rollback takes it back.
 | `game.ball_forms(mask)` | the forms R's change may give every player's ball: a bit for each kind, as `game.ball_type` numbers them: 1 rubber, 2 bowling, 8 bearing, 64 crystal. Other bits are left out. A ball in a form that the mask leaves out becomes the first form allowed: the Power Ball, then rubber, bowling, bearing, crystal. With no form allowed, the ball is the rubber ball and R does nothing. `game.ball_forms()` gives the game's own rule back. The beach ball and the snowball stay as the game makes them |
 | `game.power_ball(on)` | with `true`, the game's cheat POWERBALL is on for every player, without its flash and message, and stays on: a player who comes later gets it too. The host doesn't count it as a cheat. `false` turns it off again |
 | `game.boost(p, speed, jump, ball)` | player `p`'s boosts, each a whole percent above the game's own, 0 to 100: `speed` for walking, running and rolling the ball, `jump` for the jump and the double jump, `ball` for throws, slaps, flips and bounces. `game.boost(p)` takes them away. They last until the script changes them, in this level only. Non-stop's `CATCH-UP` uses them |
+| `game.enemy_count()` | the number of the level's enemies, those asleep, dead or gone too. It stays the same while the level runs |
+| `game.enemy(k)` | enemy `k`, from 0: its place, three numbers, then its kind as the game numbers it, then `true` while it is alive. It gives `false` for an enemy that is asleep, dying or gone, and nothing when there is no enemy `k`. The game checks `k` on every call |
 | `game.tint_garib(k, color)` | colors garib `k`. The color is `0xRRGGBB`. The game multiplies it into the garib's picture, which is red and yellow, and adds three quarters of the color's blue. `0xB040FF` makes a purple garib, and `0xFFFFFF` gives it its own colors back. Gives `true` when there is such a garib |
 
 The garibs are numbered in the order of the level's own lists. The numbers stay the same while the level runs: a

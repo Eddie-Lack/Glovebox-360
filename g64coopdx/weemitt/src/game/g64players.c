@@ -1557,6 +1557,8 @@ s32 G64PortalShut(s32 player) {
     return player >= 0 && player < G64_MAX_PLAYERS ? portalShut[player] : 0;
 }
 
+void G64LuaEvent(int kind, int player);
+
 /* A player takes an exit: it's recorded with where it leads, and the player leaves the game at the next frame. */
 static void player_exits(s32 player, s32 type, s32 complete) {
     u32 bit = 1u << player;
@@ -1570,6 +1572,8 @@ static void player_exits(s32 player, s32 type, s32 complete) {
     }
     gone |= bit;
     leaving |= bit;
+    /* A script hears of it at the next frame, after its on_leave for the player (src/port/g64lua.c). */
+    G64LuaEvent(6, player);
     r = &g64Exits[g64ExitCount++];
     r->player = player;
     r->type = type;
@@ -1813,7 +1817,6 @@ void G64FindObjectTrace(u32 id) {
     }
 }
 
-void G64LuaEvent(int kind, int player);
 void HurtHand(s32 type, s16 damage);
 static s32 slot_used(s32 i);
 
@@ -1894,6 +1897,39 @@ void G64ScriptEvent(s32 kind) {
     G64LuaEvent(kind, g64Member[logicSlot]);
     if (kind == 2)
         G64CustomDeath(g64Member[logicSlot]);
+}
+
+/* Tells the script that the player in the game's variables started one of the glove's actions (hand.c, ApplyAction
+   and the double jump in MaintainAction). action is the game's HAND_ number, or G64_ACTION_DOUBLE_JUMP. The script
+   hears of the actions in this table by their number in it, from 1 (src/port/g64lua.c names them), and of no other. */
+void G64LuaEventValue(int kind, int player, int value);
+static const s16 scriptActions[] = {HAND_JUMP,          G64_ACTION_DOUBLE_JUMP, HAND_THROW,    HAND_WHACK,
+                                    HAND_AIRBOURNEWHACK, HAND_BOUNCE,           HAND_SLAM,     HAND_LOB,
+                                    HAND_CATCH,          HAND_CARTWHEEL,        HAND_CLIMBUP,  HAND_CASTSPELL,
+                                    HAND_FROG_JUMP};
+void G64ScriptAction(s32 action) {
+    u32 i;
+    for (i = 0; i < sizeof scriptActions / sizeof scriptActions[0]; i++) {
+        if (scriptActions[i] == action) {
+            G64LuaEventValue(7, g64Member[logicSlot], (int)i + 1);
+            return;
+        }
+    }
+}
+
+/* Tells the script that enemy x has died (enemy.c, KillEnemy), with the player whose glove or ball hit it: the first
+   one recorded since its hit flags were cleared, or the player in the game's variables when the enemy is marked as
+   hit and none was recorded. 255 when no player's hit is known. */
+static s32 enemy_hit(s32 x);
+void G64ScriptEnemyDeath(s32 x) {
+    s32 who = 255;
+    if (x < 0 || x >= G64_ENEMIES)
+        return;
+    if (enemyHitBy[x])
+        who = enemyHitBy[x] - 1;
+    else if (enemy_hit(x))
+        who = g64Member[logicSlot];
+    G64LuaEventValue(8, who, x);
 }
 
 /* 1 when the player has a glove in this level. A player who has just come has none for a frame (G64HasPlayer is
