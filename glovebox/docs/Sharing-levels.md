@@ -21,6 +21,7 @@ Note: only share levels that use models you have the right to share
 `Export level pack` in the `Export patch` dialog saves the level as a level pack for _[g64coopdx](https://github.com/Eddie-Lack/g64coopdx)_, the online co-op game on PC
 
 - A pack is a folder. Give it a name (1 to 32 plain ASCII characters), then pick where the folder goes. The save dialog's file name is the folder's name
+- End the file name with `.zip` and the pack is one file instead of a folder. g64coopdx reads it the same way, and it has the same id
 - Your imported models go in the pack's `models.bin`
 - In a pack, an imported model can be a platform, just like in a ROM
 - Models from other levels don't: the pack names their banks, and each player's game loads them from their own ROM
