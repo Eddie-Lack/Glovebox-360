@@ -1064,7 +1064,8 @@ void DoFortressBoss(void) {
     }
     /* The boss's instructions change in ticks, as in the enemy scripts. */
     if (deltaTick && enemies[0].brain.instr.type == NME_FOLLOWPLAYER) {
-        if (enemies[0].brain.attackTime != 0) {
+        /* g64coopdx: a level file can leave the boss without a platform near it. */
+        if (enemies[0].brain.attackTime != 0 && nearPlat != NULL) {
             enemies[0].brain.instr.type = NME_MOVETO2D;
             enemies[0].brain.instr.params.box.min = nearPlat->actor.pos;
         }
