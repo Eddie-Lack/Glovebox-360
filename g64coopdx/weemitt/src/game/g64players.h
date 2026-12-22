@@ -460,6 +460,10 @@ void G64ScriptEvent(s32 kind);
 #define G64_ACTION_DOUBLE_JUMP 100
 void G64ScriptAction(s32 action);
 void G64ScriptEnemyDeath(s32 x);
+/* The script's hooks before harm, a death and a pick-up: 1 when the script stops it (g64players.c). */
+s32 G64ScriptHurt(s16 *damage);
+s32 G64ScriptDeath(void);
+s32 G64ScriptPickup(s32 kind);
 s32 G64PickupTaker(const struct Vec3 *pos, f32 radiusSq);
 /* G64PickupTaken notes that the player in the globals took this pick-up. G64PickupScorer gives the slot of the
    player who took it, for its points ten frames later, and forgets the note; 0 for the first player or nobody. */

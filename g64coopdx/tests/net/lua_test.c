@@ -13,6 +13,7 @@ void G64LuaCounts(unsigned int out[4]);
 void G64LuaReset(void);
 void G64LuaEvent(int kind, int player);
 void G64LuaEventValue(int kind, int player, int value);
+int G64LuaBefore(const char *name, int a, int b, int n);
 const char *G64LuaShown(int player);
 const char *G64LuaBallText(int player);
 void G64LuaSetSession(int key, unsigned value);
@@ -981,6 +982,58 @@ int main(void) {
         }
         G64LuaReset();
         ballKind = 2;
+    }
+
+    /* Phase 5's hooks: the game asks before an action. A hook gives false to stop it, a whole number to change it,
+       and nil or true to let it go on. In a hook, the calls that read or change a player are refused. A hook that
+       runs too long stops the script. */
+    {
+        static const char script[] =
+            "inHook = ''\n"
+            "function before_hurt(p, d) if p == 1 then return false end if d == 2 then return 3 end end\n"
+            "function before_pickup(p, kind)\n"
+            "  inHook = (pcall(game.pos, 0) and 'pos ALLOWED' or 'pos refused') .. ', frame ' .. game.frame()\n"
+            "  return kind ~= 5\n"
+            "end\n"
+            "function before_exit(p, t) return game.frame() > 2 end\n"
+            "function before_death(p) return 2.5 end\n"
+            "function on_frame() if game.frame() == 1 then game.log('in a hook: ' .. inHook) end end\n";
+        static const char forever[] = "function before_hurt() while true do end end\n";
+        int r[9];
+        printf("hooks of phase 5\n");
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        G64LuaFrame();
+        r[0] = G64LuaBefore("before_hurt", 1, 1, 2);
+        r[1] = G64LuaBefore("before_hurt", 0, 2, 2);
+        r[2] = G64LuaBefore("before_hurt", 0, 1, 2);
+        r[3] = G64LuaBefore("before_pickup", 0, 5, 2);
+        r[4] = G64LuaBefore("before_pickup", 0, 4, 2);
+        r[5] = G64LuaBefore("before_nothing", 0, 0, 1);
+        r[6] = G64LuaBefore("before_exit", 0, 1, 2);
+        frames = 1;
+        G64LuaFrame();
+        frames = 3;
+        G64LuaFrame();
+        r[7] = G64LuaBefore("before_exit", 0, 1, 2);
+        r[8] = G64LuaBefore("before_death", 0, 0, 1);
+        printf("    %d %d %d %d %d %d %d %d %d, runs %d\n", r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8],
+               G64LuaActive());
+        if (r[0] != 0 || r[1] != 3 || r[2] != -1 || r[3] != 0 || r[4] != -1 || r[5] != -1 || r[6] != 0 || r[7] != -1 ||
+            r[8] != -1 || G64LuaActive()) {
+            printf("FAIL hooks of phase 5\n");
+            failed++;
+        }
+        G64LuaReset();
+        G64LuaLoad(forever, (unsigned int)strlen(forever));
+        G64LuaFrame();
+        r[0] = G64LuaBefore("before_hurt", 0, 1, 2);
+        printf("    a hook that runs too long: %d, runs %d\n", r[0], G64LuaActive());
+        if (r[0] != -1 || G64LuaActive()) {
+            printf("FAIL hooks of phase 5: a hook that runs too long\n");
+            failed++;
+        }
+        G64LuaReset();
     }
 
     /* Text on a player's screen: it shows for its frames and then goes; a new text takes the old one's place. */

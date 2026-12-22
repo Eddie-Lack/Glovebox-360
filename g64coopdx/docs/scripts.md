@@ -50,6 +50,22 @@ values from level to level, and work with the level's puzzles. More comes later.
   `game.ball_type` numbers it, and `on_puzzle(n, value)` for a puzzle variable that changed, also one that the
   script set itself. A player's ball counts from the player's first frame in the level. The enemies and the
   puzzle variables count from the first frame: what the level holds then makes no call.
+- A hook runs inside the game's step, just before an action, and can stop it or change it. The hooks are
+  `before_hurt(p, points)`, `before_death(p)`, `before_pickup(p, kind)` and `before_exit(p, exit)`. A hook gives
+  `false` to stop the action, and `nil` or `true` to let it go on. `before_hurt` may also give a whole number: the
+  points the hit takes, 1 to 3. `points` is -1 for a hit that kills at once.
+  - A stopped hit does nothing. A stopped death leaves the glove with at least one point. A fall's death can't be
+    stopped: `before_death` isn't asked about it. A stopped pick-up stays where it is, and the game asks again while
+    the glove touches it. A stopped exit leaves the player in the level. `exit` is the exit's type as the game numbers
+    it.
+  - `before_exit` is asked in online games, where each player leaves on their own. In a game alone the exit ends the
+    level as the game does.
+  - A hook may call only `game.frame`, `level`, `clock`, `random`, `var`, `session`, `option` and `log`. Another call
+    is an error: in the game's step, one player's state is in the game's own variables, and a call could read or
+    change the wrong copy. Keep what a hook needs in the script's own variables, from the events.
+  - A hook doesn't run for what the script itself does through a call: `game.hurt` and `game.kill` aren't asked about.
+  - The hooks of one frame share a million units of work ([Limits](#limits)). A hook that uses up the rest stops the
+    script, and the action goes on.
 - Every machine runs the same script on the same game and must reach the same result. So a script has no clock, no
   random numbers of its own, no files, and no way to load other code.
 - The machines compare their games every 10 frames. The comparison includes how much memory the script uses, how
@@ -418,7 +434,7 @@ From Lua's own libraries a script has `table`, `string` and `math`, and the basi
 
 ## Limits
 
-- **Work:** in one frame the script may do about two million units of work, over all the functions the game calls. A step of Lua is one unit, and a
+- **Work:** in one frame the script may do about two million units of work, over all the functions the game calls. The hooks of one frame have a million more. A step of Lua is one unit, and a
   call of a function is 50. Each byte of memory the script asks for is one unit, and so is each byte a
   `string.find` searches. The script's first run,
   which also reads its text, may do 50 million.

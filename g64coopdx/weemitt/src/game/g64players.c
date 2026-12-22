@@ -1558,6 +1558,7 @@ s32 G64PortalShut(s32 player) {
 }
 
 void G64LuaEvent(int kind, int player);
+int G64LuaBefore(const char *name, int a, int b, int n);
 
 /* A player takes an exit: it's recorded with where it leads, and the player leaves the game at the next frame. */
 static void player_exits(s32 player, s32 type, s32 complete) {
@@ -1570,6 +1571,9 @@ static void player_exits(s32 player, s32 type, s32 complete) {
         portalShut[player] = g64SessionWorld;
         return;
     }
+    /* The script's before_exit may keep the player in the level (src/port/g64lua.c). */
+    if (G64LuaBefore("before_exit", player, type, 2) == 0)
+        return;
     gone |= bit;
     leaving |= bit;
     /* A script hears of it at the next frame, after its on_leave for the player (src/port/g64lua.c). */
@@ -1915,6 +1919,29 @@ void G64ScriptAction(s32 action) {
             return;
         }
     }
+}
+
+/* The script's hooks (src/port/g64lua.c, G64LuaBefore), for the player in the game's variables. */
+
+/* Before harm to the glove (hand.c, HurtHand): *damage is the points the hit takes, 0 for one, or below 0 for a hit
+   that kills at once. Returns 1 when the script's before_hurt stops it. A number from the hook sets the points. */
+s32 G64ScriptHurt(s16 *damage) {
+    s32 r = G64LuaBefore("before_hurt", g64Member[logicSlot], *damage < 0 ? -1 : *damage == 0 ? 1 : *damage, 2);
+    if (r == 0)
+        return 1;
+    if (r > 0)
+        *damage = (s16)(r > 3 ? 3 : r);
+    return 0;
+}
+
+/* Before a death (hand.c, KillHand) that isn't a fall's: returns 1 when the script's before_death stops it. */
+s32 G64ScriptDeath(void) {
+    return G64LuaBefore("before_death", g64Member[logicSlot], 0, 1) == 0;
+}
+
+/* Before the player takes a pick-up of that kind (collect.c): returns 1 when the script's before_pickup stops it. */
+s32 G64ScriptPickup(s32 kind) {
+    return G64LuaBefore("before_pickup", g64Member[logicSlot], kind, 2) == 0;
 }
 
 /* Tells the script that enemy x has died (enemy.c, KillEnemy), with the player whose glove or ball hit it: the first
