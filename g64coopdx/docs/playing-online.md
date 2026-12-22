@@ -28,8 +28,8 @@ camera. It's a test build: see "Limits" below.
    ([The menu](#the-menu)).
 3. To host: open **MULTIPLAYER**, then **HOST GAME**, set **PLAYERS** and press **START**. The bars are **PLAYERS**, **LEVEL**, **PACK**
    and **START**, then the game's rules: **BALL CONTROLS**, **BALLS**, **WORLDS** and **LISTED**. The screen then shows a room code such as
-   `F3J7WZ`; press **COPY CODE** and send it to the other players. The game starts when everyone is in, or when you
-   press **START NOW**. Below the code, the screen shows how many players are in. A joiner's screen says what it
+   `F3J7WZ`; press **COPY CODE** and send it to the other players. The game starts when you press **START NOW**, also
+   with fewer players than **PLAYERS**. A full room waits for it too. Below the code, the screen shows how many players are in. A joiner's screen says what it
    waits for. A key or button that is still down when the start screen ends gives the game nothing until it is let
    go: the Enter that pressed **START NOW** doesn't open the pause menu.
    - **LEVEL** is the level the game starts in: Left and Right step through the hub's stages and the game's
@@ -116,7 +116,7 @@ While the session waits (before the first start, and back in the lobby), **HOSTI
 
 - **PACK** goes through the packs and **NONE**. It passes over a pack that holds a level of the game. The players
   get the choice once it settles: 1.5 seconds after the last step, when the host leaves the bar, or at **START NOW**.
-  A pack the bar only passed isn't offered. A full room doesn't start while the choice settles.
+  A pack the bar only passed isn't offered.
 - The add-ons ([below](#several-packs-at-once)) stay. The players get the new pack and the add-ons as one list. A
   pack that can't play with the add-ons is refused, and the page shows why.
 - Each player in the room who lacks the new pack is asked about it on **JOINING**, as at a join. A player who takes it downloads it there. Until then the host's note counts them as
@@ -128,8 +128,8 @@ While the session waits (before the first start, and back in the lobby), **HOSTI
 - **CUSTOM** opens the CUSTOM page without its **START**. B goes back to **HOSTING**.
 - A joiner's **JOINING** page has a **NEXT GAME** panel: the level, the pack, **BALL CONTROLS**, **BALLS**,
   **WORLDS**, **CUSTOM** and each custom option that isn't at its default.
-- **START NOW** starts with the latest choices. So does a room that fills up before the first game. Back in the
-  lobby, only **START NOW** starts the next game. A player who joins later gets the choices too.
+- **START NOW** starts with the latest choices. Only **START NOW** starts a game hosted from the start screen, also
+  when the room is full. A player who joins later gets the choices too.
 - A player who doesn't answer within 10 seconds loses their place.
 - The level editor, singleplayer's tools and a pack's **SOLO** have no **Back to the lobby**.
 - A game started from a command prompt has no start screen to go back to. Its host has no **Back to the lobby**, and
@@ -252,7 +252,8 @@ g64coopdx.exe --rom glover.z64 --online-join F3J7WZ
 
 On Linux, write `./g64coopdx` in place of `g64coopdx.exe`.
 
-The host's program prints the room code (`Room code: F3J7WZ`). The game starts when every player is in. With
+The host's program prints the room code (`Room code: F3J7WZ`). A game hosted this way starts when every player is
+in. With
 `--start-alone` the host starts at once and the others join the running game. `--start-level N` sets the level the
 game starts in, as the **LEVEL** bar does: N is a level's number from 0 to 41, as `g64pack levels` lists them. 0 is
 the hub's first stage. The start screen opens unless an

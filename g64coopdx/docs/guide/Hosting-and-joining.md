@@ -20,9 +20,11 @@ Everyone also needs the same ROM
 2. Set the bars (below)
 3. Press `START`
 4. The screen shows a room code, such as `F3J7WZ`. Press `COPY CODE` and send it to your friends
-5. The game starts when everyone is in, or when you press `START NOW`. The cursor starts on it
+5. The game starts when you press `START NOW`, also with fewer players than `PLAYERS`. The cursor starts on it
 
 Below the code, the screen shows how many players are in
+
+A full room waits for `START NOW` too. Change the game while your friends wait (below)
 
 You're player 1
 
@@ -56,7 +58,7 @@ Change them with your friends in the room. Nobody has to leave
 - `PACK` skips packs that hold a level of the game
 - Your friends get the new pack once you stop on it for a moment, or leave the bar, or press `START NOW`
 - A new pack: each player without it is asked on `JOINING`. The next game starts without a player who's still downloading. They come in once they have it
-- A room that fills up starts the first game at once. Back in the lobby, only `START NOW` starts
+- Only `START NOW` starts, also when the room is full
 - `CUSTOM` opens the `CUSTOM` page. `B` goes back
 - `START NOW` starts with your latest choices
 
