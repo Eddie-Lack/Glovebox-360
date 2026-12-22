@@ -1726,6 +1726,7 @@ static const G64PlatformNeed platformNeeds[] = {
     {CARNIVALBONUS, -1, 110, 119, NEED_PATH, 0},
     {CARNIVALBONUS, -1, 129, 129, NEED_MOTION, 0},
     {CARNIVALBONUS, -1, 157, 157, NEED_MOTION, 0},
+    {SPACEBOSS_TWEEN, -1, 4, 5, 0, 0},
     {-1, 38, 1, 2, NEED_MOTION, 0},
     {-1, 38, 3, 3, 0, 0},
     {-1, 39, 1, 2, NEED_PATH, 0},

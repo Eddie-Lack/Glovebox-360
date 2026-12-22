@@ -1577,7 +1577,10 @@ static void SpaceBoss3Player(void) {
     hand.anim->speed = 0;
     hand.anim->time = 0;
     ZERO_VECTOR(&hand.vel);
-    hand.pos = handControl.checkpoint->actor.pos;
+    /* g64coopdx: a level file can lack the checkpoint that holds the glove. */
+    if (handControl.checkpoint != NULL) {
+        hand.pos = handControl.checkpoint->actor.pos;
+    }
     if (gameInfo.cameoActive == 0 && frameCount > 10) {
         if (deltaTick && spaceBossReload != 0) {
             spaceBossReload--;
