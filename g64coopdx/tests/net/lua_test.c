@@ -1,6 +1,7 @@
 /* The scripts' sandbox, without the game: each script here runs for some frames, and the test prints what the
    script logged, whether it still runs, and the counts of its memory. The Linux and the Windows program must print
    the same, byte for byte (make test-windows). */
+#include "../../weemitt/src/port/g64hud.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,6 +15,7 @@ void G64LuaReset(void);
 void G64LuaEvent(int kind, int player);
 void G64LuaEventValue(int kind, int player, int value);
 int G64LuaBefore(const char *name, int a, int b, int n);
+unsigned int G64LuaHash(void);
 const char *G64LuaShown(int player);
 const char *G64LuaBallText(int player);
 void G64LuaSetSession(int key, unsigned value);
@@ -1031,6 +1033,55 @@ int main(void) {
         printf("    a hook that runs too long: %d, runs %d\n", r[0], G64LuaActive());
         if (r[0] != -1 || G64LuaActive()) {
             printf("FAIL hooks of phase 5: a hook that runs too long\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* Phase 5's HUD: texts and boxes for one player or every player, 32 at most, until game.hud_clear. They are in
+       the game's hash. */
+    {
+        static const char script[] =
+            "game.hud_box(-1, 160, 20, 120, 24, 0x102030, 200)\n"
+            "game.hud_text(-1, 160, 16, 'Round 1', 0xFFD040, 2)\n"
+            "game.hud_text(0, 40, 220, 'a text much longer than the forty characters it may have')\n"
+            "game.hud_text(1, 280, 220, 'only player 1')\n"
+            "local refused = 0\n"
+            "for _, f in ipairs({function() game.hud_text(16, 0, 0, 'x') end, function() game.hud_text(0, 321, 0, 'x') end,\n"
+            "                    function() game.hud_box(0, 0, 0, 0, 5) end, function() game.hud_text(0, 0, 0, 'x', 0x1000000) end,\n"
+            "                    function() game.hud_text(0, 0, 0, 'x', 0, 4) end}) do\n"
+            "  if not pcall(f) then refused = refused + 1 end\n"
+            "end\n"
+            "local full = 0\n"
+            "for i = 1, 40 do if not game.hud_box(2, 10, 10, 5, 5) then full = full + 1 end end\n"
+            "game.log('refused ' .. refused .. ', full ' .. full)\n"
+            "function on_frame() if game.frame() == 1 then game.hud_clear(2) end if game.frame() == 2 then game.hud_clear() end end\n";
+        G64HudItem items[G64_HUD_MAX];
+        int n0, n1, n2, i;
+        unsigned int h0, h1;
+        printf("the HUD of phase 5\n");
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        h0 = G64LuaHash();
+        n0 = G64LuaHud(0, items, G64_HUD_MAX);
+        for (i = 0; i < n0 && i < 3; i++) {
+            printf("    player 0, item %d: kind %d, player %d, at %d %d, size %d by %d, color %06x, size %d, alpha %d, [%s]\n",
+                   i, items[i].kind, items[i].player, items[i].x, items[i].y, items[i].w, items[i].h, items[i].color,
+                   items[i].size, items[i].alpha, items[i].text);
+        }
+        n1 = G64LuaHud(1, items, G64_HUD_MAX);
+        n2 = G64LuaHud(2, items, G64_HUD_MAX);
+        printf("    items: player 0 %d, player 1 %d, player 2 %d\n", n0, n1, n2);
+        G64LuaFrame();
+        frames = 1;
+        G64LuaFrame();
+        h1 = G64LuaHash();
+        printf("    after game.hud_clear(2): player 2 %d, hash changed %d\n", G64LuaHud(2, items, G64_HUD_MAX), h0 != h1);
+        frames = 2;
+        G64LuaFrame();
+        printf("    after game.hud_clear(): player 0 %d\n", G64LuaHud(0, items, G64_HUD_MAX));
+        if (n0 != 3 || n1 != 3 || n2 != 30 || !G64LuaActive()) {
+            printf("FAIL the HUD of phase 5\n");
             failed++;
         }
         G64LuaReset();

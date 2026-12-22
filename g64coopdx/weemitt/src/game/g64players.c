@@ -57,6 +57,7 @@ PORT_C_BEGIN
 #include "g64nonstop.h"
 #include "tip.h"
 #include "soundtable.h"
+#include "../port/g64hud.h"
 
 extern u8 ActiveController;
 extern u8 gamePaused;
@@ -3797,6 +3798,45 @@ void G64LineView(const char *text, s32 top) {
     AddOverlay(&tipOverlay2);
     for (i = 0; i < n; i++)
         NEW_TEXT(160, top + 4 + 10 * i, 255, 255, 255, 252, 0.6f, 0.6f, 1, rows[i], 1);
+    SetFont(0);
+}
+
+/* What a level pack's script draws on this player's screen (src/port/g64hud.h): boxes in the pane of the game's tips,
+   and texts in its small font. The picture is 320 by 240 points, and a pane's scale is 32 for each point. */
+static Overlay hudPane[G64_HUD_MAX];
+
+void G64HudView(const G64HudItem *items, int count) {
+    s32 i, panes = 0;
+    if (count > G64_HUD_MAX)
+        count = G64_HUD_MAX;
+    for (i = 0; i < count; i++) {
+        const G64HudItem *h = &items[i];
+        if (h->kind == 2 && tipOverlay2.tex != NULL) {
+            Overlay *o = &hudPane[panes++];
+            *o = tipOverlay2;
+            o->next = o->prev = NULL;
+            o->x = (f32)h->x;
+            o->y = (f32)h->y;
+            o->scaleX = h->w * 32;
+            o->scaleY = h->h * 32;
+            o->r = (h->color >> 16) & 255;
+            o->g = (h->color >> 8) & 255;
+            o->b = h->color & 255;
+            o->alpha = h->alpha;
+            AddOverlay(o);
+        }
+    }
+    SetFont(1);
+    for (i = 0; i < count; i++) {
+        const G64HudItem *h = &items[i];
+        char text[G64_HUD_TEXT + 1];
+        if (h->kind != 1)
+            continue;
+        memcpy(text, h->text, sizeof text);
+        text[G64_HUD_TEXT] = 0;
+        NEW_TEXT(h->x, h->y, (h->color >> 16) & 255, (h->color >> 8) & 255, h->color & 255, 255, 0.6f * h->size,
+                 0.6f * h->size, 1, text, 1);
+    }
     SetFont(0);
 }
 

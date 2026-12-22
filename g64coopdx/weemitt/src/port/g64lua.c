@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "g64lua_conf.h"
+#include "g64hud.h"
 #include "../../third_party/lua/lua.h"
 #include "../../third_party/lua/lauxlib.h"
 #include "../../third_party/lua/lualib.h"
@@ -50,6 +51,9 @@ static int luaPuzzle[100];
    through a call. luaInHook is 1 while a hook runs: most of game's calls refuse to run then. luaHookWork is the work
    left to the frame's hooks. */
 static int luaCalling, luaInHook;
+/* What the script draws on the screens (game.hud_text, game.hud_box), in the order it made them. */
+static G64HudItem luaHud[G64_HUD_MAX];
+static unsigned int luaHudCount;
 static long long luaHookWork;
 /* The line of text that the script shows to each player (game.show), and the frame at which it goes away. It's
    part of the game's saved state: after a rollback the screen shows what the script of the corrected frames set. */
@@ -221,6 +225,8 @@ void G64LuaReset(void) {
     luaEventCount = 0;
     luaStarted = luaEnemyLive = 0;
     luaCalling = luaInHook = 0;
+    luaHudCount = 0;
+    memset(luaHud, 0, sizeof luaHud);
     luaHookWork = 0;
     memset(luaBall, 255, sizeof luaBall);
     memset(luaPuzzle, 0, sizeof luaPuzzle);
@@ -265,6 +271,13 @@ unsigned int G64LuaHash(void) {
         k = (k ^ luaEvents[i][0]) * 16777619u;
         k = (k ^ luaEvents[i][1]) * 16777619u;
         k = (k ^ luaEvents[i][2]) * 16777619u;
+    }
+    /* What the script draws, once it draws something. */
+    for (i = 0; i < (int)luaHudCount; i++) {
+        const unsigned char *bytes = (const unsigned char *)&luaHud[i];
+        for (b = 0; b < (int)sizeof luaHud[i]; b++) {
+            k = (k ^ bytes[b]) * 16777619u;
+        }
     }
     /* What the script has been told about the enemies. A script that never ran a frame has the hash it had before. */
     if (luaStarted) {
@@ -576,6 +589,126 @@ static int api_show(lua_State *L) {
     luaShown[p][i] = 0;
     luaShownUntil[p] = G64FramesRun() + (int)frames;
     return 0;
+}
+
+/* The player of a HUD call: -1 for every player, or 0 to 15. */
+static int hud_player_arg(lua_State *L, int i) {
+    lua_Integer p = luaL_checkinteger(L, i);
+    luaL_argcheck(L, p >= -1 && p < 16, i, "a player's number is 0 to 15, or -1 for every player");
+    return (int)p;
+}
+
+/* A whole number of the screen's points, from lo to hi. */
+static short hud_point_arg(lua_State *L, int i, int lo, int hi) {
+    lua_Integer v = luaL_checkinteger(L, i);
+    luaL_argcheck(L, v >= lo && v <= hi, i, "outside the screen's points");
+    return (short)v;
+}
+
+static unsigned int hud_color_arg(lua_State *L, int i) {
+    lua_Integer c = luaL_optinteger(L, i, 0xFFFFFF);
+    luaL_argcheck(L, c >= 0 && c <= 0xFFFFFF, i, "a color is 0 to 0xFFFFFF");
+    return (unsigned int)c;
+}
+
+/* A new item at the end of the list, or NULL when the list is full. Its fields are zero. */
+static G64HudItem *hud_item(void) {
+    G64HudItem *h;
+    if (luaHudCount >= G64_HUD_MAX) {
+        return NULL;
+    }
+    h = &luaHud[luaHudCount++];
+    memset(h, 0, sizeof *h);
+    return h;
+}
+
+/* game.hud_text(p, x, y, text, color, size): a line of text on player p's screen, or every player's with -1. x and y
+   are its middle, in the screen's 320 by 240 points. The color is 0xRRGGBB, white by default, and the size 1 to 3,
+   1 by default. The text is cut to 40 characters of plain ASCII. It stays until game.hud_clear. Gives false when
+   the screens already hold 32 items. */
+static int api_hud_text(lua_State *L) {
+    int p = hud_player_arg(L, 1);
+    short x = hud_point_arg(L, 2, 0, 320), y = hud_point_arg(L, 3, 0, 240);
+    size_t n = 0, i;
+    const char *s = luaL_checklstring(L, 4, &n);
+    unsigned int color = hud_color_arg(L, 5);
+    lua_Integer size = luaL_optinteger(L, 6, 1);
+    G64HudItem *h;
+    luaL_argcheck(L, size >= 1 && size <= 3, 6, "a text's size is 1 to 3");
+    h = hud_item();
+    if (h == NULL) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    h->player = (signed char)p;
+    h->kind = 1;
+    h->size = (unsigned char)size;
+    h->x = x;
+    h->y = y;
+    h->color = color;
+    for (i = 0; i < n && i < G64_HUD_TEXT; i++) {
+        h->text[i] = s[i] >= 32 && s[i] < 127 ? s[i] : '?';
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* game.hud_box(p, x, y, w, h, color, alpha): a box on player p's screen, or every player's with -1, with its middle
+   at x, y and its size w by h, in the screen's points. The color is 0xRRGGBB, black by default, and alpha 0 to 255,
+   160 by default. It stays until game.hud_clear. Gives false when the screens already hold 32 items. */
+static int api_hud_box(lua_State *L) {
+    int p = hud_player_arg(L, 1);
+    short x = hud_point_arg(L, 2, 0, 320), y = hud_point_arg(L, 3, 0, 240);
+    short w = hud_point_arg(L, 4, 1, 320), hh = hud_point_arg(L, 5, 1, 240);
+    lua_Integer color = luaL_optinteger(L, 6, 0);
+    lua_Integer alpha = luaL_optinteger(L, 7, 160);
+    G64HudItem *h;
+    luaL_argcheck(L, color >= 0 && color <= 0xFFFFFF, 6, "a color is 0 to 0xFFFFFF");
+    luaL_argcheck(L, alpha >= 0 && alpha <= 255, 7, "alpha is 0 to 255");
+    h = hud_item();
+    if (h == NULL) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    h->player = (signed char)p;
+    h->kind = 2;
+    h->alpha = (unsigned char)alpha;
+    h->x = x;
+    h->y = y;
+    h->w = w;
+    h->h = hh;
+    h->color = (unsigned int)color;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* game.hud_clear(): takes every item away. game.hud_clear(p): only those for player p's screen alone. */
+static int api_hud_clear(lua_State *L) {
+    unsigned int i, kept = 0;
+    int p = lua_isnoneornil(L, 1) ? -2 : player_arg(L, 1);
+    for (i = 0; i < luaHudCount; i++) {
+        if (p != -2 && luaHud[i].player != p) {
+            luaHud[kept++] = luaHud[i];
+        }
+    }
+    memset(&luaHud[kept], 0, sizeof luaHud[0] * (G64_HUD_MAX - kept));
+    luaHudCount = kept;
+    return 0;
+}
+
+/* For the program that draws the picture: the items for that player's screen. */
+int G64LuaHud(int player, G64HudItem *out, int max) {
+    unsigned int i;
+    int n = 0;
+    if (luaState == NULL) {
+        return 0;
+    }
+    for (i = 0; i < luaHudCount && n < max; i++) {
+        if (luaHud[i].player == -1 || luaHud[i].player == player) {
+            out[n++] = luaHud[i];
+        }
+    }
+    return n;
 }
 
 /* game.ball_text(p, text): a short text over player p's ball, for every player in the level to see, for 10 frames.
@@ -1702,6 +1835,7 @@ static const luaL_Reg api[] = {{"frame", api_frame}, {"custom", api_custom}, {"c
                                {"garibs", api_garibs},       {"health", api_health}, {"lives", api_lives},
                                {"level_garibs", api_level_garibs},
                                {"enemy_count", api_enemy_count}, {"enemy", api_enemy},
+                               {"hud_text", api_hud_text},   {"hud_box", api_hud_box}, {"hud_clear", api_hud_clear},
                                {"random", api_random},       {"hurt", api_hurt},
                                {"set_health", api_set_health}, {"show", api_show},
                                {"add_life", api_add_life},   {"spawn_pickup", api_spawn_pickup},

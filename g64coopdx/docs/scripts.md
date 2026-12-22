@@ -107,7 +107,24 @@ The table `game`, and two functions of `math`:
 A call that asks about a player gives nothing (`nil`) when that player isn't in this level. A call that acts on
 such a player does nothing.
 
-The texts of `game.show`, `game.board` and `game.legend` are drawn in the game's small font. It has the capitals
+### Drawing on the screen
+
+A script can draw texts and boxes on the players' screens, its own HUD. What it draws is part of the game's state:
+every machine has the same, and a rollback takes it back. Each machine draws what is for its own player. The
+screen is 320 by 240 points, from the top left.
+
+| Call | What it gives or does |
+| --- | --- |
+| `game.hud_text(p, x, y, text, color, size)` | a line of text with its middle at `x, y`, on player `p`'s screen, or on every player's with `-1`. `color` is `0xRRGGBB`, white by default. `size` is 1 to 3, 1 by default. The text is cut to 40 characters of plain ASCII. Gives `false` when the screens already hold 32 items |
+| `game.hud_box(p, x, y, w, h, color, alpha)` | a box with its middle at `x, y` and its size `w` by `h`, in the pane of the game's tips, which has a pattern of its own. `color` is `0xRRGGBB`, black by default, and `alpha` 0 to 255, 160 by default. Gives `false` when the screens already hold 32 items |
+| `game.hud_clear()`, `game.hud_clear(p)` | takes every item away, or only those for player `p`'s screen alone |
+
+- What a script draws stays until `game.hud_clear` takes it away. To change a number, clear and draw again.
+- Texts go over boxes. The line of `game.show` goes over both. The pause menu hides them.
+- The game's own counts stay. Draw around them: garibs at the top left, lives at the top right, health at the
+  bottom left.
+
+The texts of `game.show`, `game.hud_text`, `game.board` and `game.legend` are drawn in the game's small font. It has the capitals
 (small letters are drawn as capitals), the digits, the space and `! ' * + , - . / : ; ?`. It draws `*` as a times
 sign, as in the game's own count of lives. Any other character, such as `(`, `)`, `<`, `>` or `%`, is drawn as a
 space.
