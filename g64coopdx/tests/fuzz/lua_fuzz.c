@@ -272,6 +272,22 @@ void G64ChaosSetView(int kind, unsigned rgb) {
     (void)rgb;
 }
 void G64ChaosClear(void) {}
+/* The custom options' texts (g64custom.c): none here. */
+int G64CustomOn(void) {
+    return 0;
+}
+const char *G64CustomShown(int p) {
+    (void)p;
+    return "";
+}
+const char *G64CustomBallText(int p) {
+    (void)p;
+    return "";
+}
+void G64RulesPauseRow(int row, int on) {
+    (void)row;
+    (void)on;
+}
 void G64SetFirstPerson(int mode) {
     (void)mode;
 }
