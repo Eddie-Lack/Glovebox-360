@@ -325,7 +325,7 @@ folder named by that id (`test_pack` in tests/net/session_test.c; tests/fuzz/ses
 satisfy before a pack may come from another player is in
 [level-file-safety.md](level-file-safety.md). A trial of Lua on Linux and Windows is in
 [lua-trial.md](lua-trial.md): it settles the Lua version, one patch to it, and that the scripts' memory is saved but
-not hashed. Lua is in the game: Lua 5.4.8 with two small patches (`weemitt/third_party/lua`), a block of 2 MB in the
+not hashed. Lua is in the game: Lua 5.4.9 with two small patches (`weemitt/third_party/lua`), a block of 2 MB in the
 game's own data for the scripts, a sandbox with a limit on work, and a pack's `script.lua`, which every game of the
 session runs ([scripts.md](../scripts.md); `weemitt/src/port/g64lua.c`; `script_run` in tests/rom/instances.c;
 tests/net/lua_test.c and tests/fuzz/lua_fuzz.c for the sandbox). The trial's patch is the first of the two. The second
