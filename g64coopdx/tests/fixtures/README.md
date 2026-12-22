@@ -29,3 +29,12 @@ What the file holds:
 - The object bank is 1056 bytes. It holds one object, id `0x94D4B65B`, which uses texture `0x0B21BC4C`.
 - The rotation key is (0, 0, 0, 1), the key of no turn. A rotation key is a quaternion. The bank check refuses a key
   of all zeros ([model-banks.md](../../docs/discovery/model-banks.md)).
+
+## Glovebox's archive
+
+`glovebox-pack.zip` is a level pack as Glovebox writes it, one ZIP archive with three stored files: `pack.txt`
+(name "A pack from Glovebox", level 10), a level file of 11 bytes that holds no objects, and `cube.models.bin`.
+`tests/net/packsend_test.c` sends it from a host to a joiner. Glovebox's test `the_fixture_pack_is_glovebox_zip`
+checks that Glovebox still writes these bytes. To write the file again, in a Glovebox checkout run:
+
+    GLOVEBOX_WRITE_FIXTURE=1 cargo test -p glovebox-core --lib the_fixture_pack_is_glovebox_zip

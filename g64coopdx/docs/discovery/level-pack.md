@@ -69,6 +69,14 @@ no empty line, no comment, no other key.
 | `start` | in a pack of a script alone only, and may be left out: the level it starts in, numbered as `level` is |
 | `bosses` | `off`, and may be left out: the boss arenas play without their bosses ("Boss arenas without their bosses" below). Any other value is refused |
 
+| `author` | who made the pack: 1 to 32 printable ASCII characters. May be left out |
+| `version` | the pack's own version: 1 to 16 of the digits, the letters, `.`, `+` and `-`. May be left out |
+| `description` | what the pack is: 1 to 120 printable ASCII characters. May be left out |
+| `type` | `shared` (the default) or `local`. A host never sends a pack of `type=local`, and a joiner refuses one. Phase 4 of the modding plan uses it for packs that change only one player's own game |
+| `api` | the version of the scripts' calls that the pack was made for: `1` today. A pack with a higher number is refused. May be left out |
+
+A game before these keys refuses a `pack.txt` that has one, as it refuses any key it doesn't know.
+
 The file is 1,024 bytes at most.
 
     format=1
@@ -187,6 +195,25 @@ level's own file with the edits' changes.
   `src/client/netplay.c`). The pack's id, the pack tool and a host's offer don't read it. Only the host reads it. The
   host's session flag `G64_FLAG_CANVAS_SONG` then gives the song to every machine, also to a joiner whose copy of the
   pack has no `canvas.txt`.
+
+## A pack as one file
+
+A pack may also be one file: a ZIP archive whose name ends with `.zip` (`src/client/packzip.h`). It holds the
+folder's files at its top: `pack.txt`, and `level.lev`, `script.lua`, `models.bin` and `about.txt` where the pack has
+them. Each file is stored, not compressed. The reader refuses anything else: a compressed or encrypted file, a folder,
+another name, a name twice, an archive split over several files, ZIP64's form, and an archive over 8 MiB. Every size
+and offset in the archive is checked before use, and each file's CRC-32 must match.
+
+The game reads an archive as it reads a folder, in every packs folder it looks in. Its id is the id of the same files in a folder:
+the archive's own records are not part of it. A host sends its files as it sends a folder's, and a joiner keeps a
+download as a folder. The menu's EDIT works on folders. DELETE also removes an archive that lies in the packs
+folder of the program's folder for settings.
+
+- `g64pack zip DIR FILE.zip` writes a pack's folder as an archive, and reads it back as the game does.
+- Glovebox's pack export writes an archive when the name chosen ends with `.zip`.
+- `zip -0` writes such an archive too.
+
+The fuzz target `packzip_fuzz` reads random archives. A run starts from the sample pack's archive.
 
 ## The pack's id
 

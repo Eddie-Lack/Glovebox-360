@@ -695,6 +695,18 @@ impl Window {
                     }
                     return;
                 };
+                // A name that ends with .zip saves the pack as one file, which g64coopdx reads as it reads a folder.
+                if dir.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+                    let id = match pack.write_zip(&dir) {
+                        Ok(id) => id,
+                        Err(e) => return w.set_status(&format!("Couldn't save {}: {e}", dir.display()), "err"),
+                    };
+                    if let Some(parent) = dir.parent() {
+                        w.settings.set("saveDir", &parent.to_string_lossy());
+                    }
+                    w.last_saved = Some(dir.clone());
+                    return w.set_status(&format!("Exported the level pack {}. Its id is {}.", dir.display(), glovebox_core::pack::id_text(&id)), "ok");
+                }
                 if dir.is_file() {
                     return w.set_status(&format!("{} is a file. A level pack is a folder.", dir.display()), "err");
                 }

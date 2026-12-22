@@ -130,6 +130,14 @@ int main(int argc, char **argv) {
     CHECK(g64_pack_delete(packs, "a-file", err, sizeof err) != 0);
     CHECK(exists("packs/a-file"));
 
+    /* A pack as one archive is removed. A folder whose name ends in .zip goes by the folder's rules. */
+    put("packs/forge-one.zip");
+    CHECK(g64_pack_delete(packs, "forge-one.zip", err, sizeof err) == 0);
+    CHECK(!exists("packs/forge-one.zip"));
+    pack("packs/folder.zip");
+    CHECK(g64_pack_delete(packs, "folder.zip", err, sizeof err) == 0);
+    CHECK(!folder("packs/folder.zip"));
+
     /* A folder with a folder in it stays as it is. */
     pack("packs/deep");
     u8_mkdir(at("packs/deep/inner"));
@@ -147,6 +155,10 @@ int main(int argc, char **argv) {
     CHECK(symlink(at("outside/keep.txt"), at("packs/forge-holds-link/models.bin")) == 0);
     CHECK(g64_pack_delete(packs, "forge-holds-link", err, sizeof err) != 0);
     CHECK(exists("packs/forge-holds-link/pack.txt"));
+    CHECK(exists("outside/keep.txt"));
+    /* A link named like an archive is refused, and its target stays. */
+    CHECK(symlink(at("outside/keep.txt"), at("packs/link.zip")) == 0);
+    CHECK(g64_pack_delete(packs, "link.zip", err, sizeof err) != 0);
     CHECK(exists("outside/keep.txt"));
     /* A packs folder that is itself a link is refused. */
     CHECK(symlink(packs, at("packs-link")) == 0);

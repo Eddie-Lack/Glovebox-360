@@ -12,6 +12,15 @@
  *                                script.lua that plays in the game's own levels. Its level is -1.
  *                 bosses=off     the boss arenas play without their bosses and their opening scenes (canvas.h,
  *                                g64_boss_free_make). Any other value is refused.
+ *                 author=TEXT    who made the pack: 1 to 32 printable ASCII characters. May be left out
+ *                 version=TEXT   the pack's own version: 1 to 16 of the digits, the letters, '.', '+' and '-'.
+ *                                May be left out
+ *                 description=TEXT  what the pack is: 1 to 120 printable ASCII characters. May be left out
+ *                 type=shared    the default: a host may send the pack to its joiners
+ *                 type=local     the pack stays on this machine: a host never sends it, and a joiner refuses it
+ *                 api=1          the version of the scripts' calls the pack was made for. A higher one is refused
+ * A pack may also be one file: a ZIP archive of these files and about.txt, each stored (packzip.h). Its id is the
+ * id of the same files in a folder.
  *   level.lev   the level, in the game's own format, as Glovebox writes it. It starts with its size (u32, big-endian).
  *               Only a pack with level= has one.
  *   script.lua  a script, as Lua source text (weemitt/src/port/g64lua.c). A pack may have none.
@@ -38,6 +47,11 @@
 #include "bankcheck.h"
 
 #define G64_PACK_NAME 32
+/* The most characters of version= and of description= (pack.txt). */
+#define G64_PACK_VERSION 16
+#define G64_PACK_DESCRIPTION 120
+/* The version of the scripts' calls that this game has (api= in pack.txt). */
+#define G64_PACK_API 1
 #define G64_PACK_ID 16
 #define G64_PACK_LEVELS 48
 /* The most bytes of a manifest and of a level file. The game's largest level file is about 15 KB. */
@@ -57,6 +71,11 @@ typedef struct {
     int start; /* start=: the level a pack of a script alone starts in, or -1 for the host's choice */
     int bossesOff; /* bosses=off: 1 when the boss arenas play without their bosses (canvas.h, g64_boss_free_make) */
     int nonstop; /* nonstop=: 0, or G64_PACK_NONSTOP_WAYROOM or G64_PACK_NONSTOP_STRAIGHT (nonstop.h) */
+    char author[G64_PACK_NAME + 1];   /* author=, or empty */
+    char version[G64_PACK_VERSION + 1]; /* version=, or empty */
+    char description[G64_PACK_DESCRIPTION + 1]; /* description=, or empty */
+    int local; /* type=local: the pack stays on this machine and is never sent (type=shared, or no type: 0) */
+    int api;   /* api=: the version of the scripts' calls that the pack was made for, or 0 when it names none */
     uint8_t id[G64_PACK_ID];
     uint8_t *manifest; /* pack.txt's bytes as they were read, owned by the pack: the id is made from them */
     size_t manifestSize;
@@ -128,7 +147,14 @@ int g64_pack_from_download(const uint8_t *blob, size_t n, size_t manifestSize, s
  * joiner makes. */
 int g64_pack_may_send(const g64_pack *p, const uint8_t *rom, size_t romSize, const g64_pack_banks *banks, char *err,
                       size_t errSize);
-/* Loads the pack in folder dir, without the check of the level file's structure. Its models.bin, if it has one,
+/* Reads one of a pack's files: name in the folder dir, or in dir's archive when dir names a .zip file (packzip.h).
+ * Returns its bytes (the caller frees them) and sets size, or NULL when the pack lacks it, or it is empty or longer
+ * than max. */
+uint8_t *g64_pack_file(const char *dir, const char *name, size_t max, size_t *size);
+/* 1 when dir names a pack's archive: a name that ends with .zip. */
+int g64_pack_is_zip(const char *dir);
+/* Loads the pack in folder dir, without the check of the level file's structure. dir may also name a pack's
+ * archive (packzip.h). Its models.bin, if it has one,
  * passes the bank check with banks all the same. Returns 0, or -1 with a message in err. */
 int g64_pack_load(const char *dir, const g64_pack_banks *banks, g64_pack *out, char *err, size_t errSize);
 /* The check of a pack that may come from another player: its level is an ordinary one, and the level file's

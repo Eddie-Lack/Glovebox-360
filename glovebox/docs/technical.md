@@ -448,6 +448,10 @@ the level it was made for, and the game loads that level's banks with it. Each p
 
 - `crates/core/src/pack.rs` makes a pack. `make_pack` makes one from a level's XML alone. `export` adds the level's
   imports. `LevelPack::write_to` writes the files, and removes an old `models.bin` when the pack has none.
+- `LevelPack::zip_bytes` and `write_zip` write the pack as one file: a ZIP archive of its files, each stored, with the
+  date 1 January 1980. g64coopdx reads such an archive as a folder (its src/client/packzip.h), with the same id. The
+  export writes one when the chosen name ends with `.zip`. The test `zip_holds_the_files_stored` reads the archive's
+  records back.
 - The pack's id is the first 16 bytes of a BLAKE2b hash of its files, in the order `pack.txt`, `level.lev`,
   `script.lua`, `models.bin` (each file's name, a zero byte, its length and its bytes). g64coopdx computes the same and
   refuses a player whose pack has another id. The test `id_matches_g64coopdx` holds the ids that g64coopdx's tools

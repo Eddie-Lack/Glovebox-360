@@ -456,6 +456,64 @@ impl LevelPack {
         }
     }
 
+    /// The pack as one file: a ZIP archive of `pack.txt`, `level.lev` and `models.bin`, each stored, not compressed
+    /// (g64coopdx's src/client/packzip.h). The game reads it as it reads the pack's folder, and gives it the same id.
+    /// The archive's date is 1 January 1980, so its bytes depend only on the pack's files.
+    pub fn zip_bytes(&self) -> Vec<u8> {
+        let mut files: Vec<(&str, &[u8])> = vec![("pack.txt", &self.manifest), ("level.lev", &self.level)];
+        if let Some(m) = &self.models {
+            files.push(("models.bin", m));
+        }
+        let mut out = Vec::new();
+        let mut central = Vec::new();
+        for (name, data) in &files {
+            let crc = crc32fast::hash(data);
+            let at = out.len() as u32;
+            let header = |sig: u32, central: bool| {
+                let mut h = Vec::new();
+                h.extend_from_slice(&sig.to_le_bytes());
+                if central {
+                    h.extend_from_slice(&10u16.to_le_bytes());
+                }
+                h.extend_from_slice(&10u16.to_le_bytes());
+                h.extend_from_slice(&0u16.to_le_bytes());
+                h.extend_from_slice(&0u16.to_le_bytes());
+                h.extend_from_slice(&0u16.to_le_bytes());
+                h.extend_from_slice(&0x21u16.to_le_bytes());
+                h.extend_from_slice(&crc.to_le_bytes());
+                h.extend_from_slice(&(data.len() as u32).to_le_bytes());
+                h.extend_from_slice(&(data.len() as u32).to_le_bytes());
+                h.extend_from_slice(&(name.len() as u16).to_le_bytes());
+                h.extend_from_slice(&0u16.to_le_bytes());
+                h
+            };
+            out.extend_from_slice(&header(0x0403_4b50, false));
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(data);
+            central.extend_from_slice(&header(0x0201_4b50, true));
+            // The comment's length, the disk, the two attributes and the local header's place.
+            central.extend_from_slice(&[0u8; 10]);
+            central.extend_from_slice(&at.to_le_bytes());
+            central.extend_from_slice(name.as_bytes());
+        }
+        let cd_at = out.len() as u32;
+        out.extend_from_slice(&central);
+        out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+        out.extend_from_slice(&[0u8; 4]);
+        out.extend_from_slice(&(files.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(files.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+        out.extend_from_slice(&cd_at.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    /// Writes the pack as one file at `path` (`zip_bytes`) and returns its id.
+    pub fn write_zip(&self, path: &Path) -> std::io::Result<[u8; 16]> {
+        std::fs::write(path, self.zip_bytes())?;
+        Ok(self.id)
+    }
+
     /// Writes the pack's files into `dir`, which is made if it isn't there, and returns the folder's pack id.
     /// g64coopdx finds `models.bin` by its presence, so an old one is removed when the pack has none. Glovebox
     /// writes no `script.lua`, but it keeps one that the folder has. The returned id counts that script, as
@@ -479,6 +537,52 @@ impl LevelPack {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zip_holds_the_files_stored() {
+        let manifest = b"format=1\nname=Z\nlevel=10\n".to_vec();
+        let level = vec![0, 0, 0, 12, b't', b'e', b's', b't', b'.', b'l', b'n', 0];
+        let pack = LevelPack { id: pack_id(&manifest, &level, None, None), manifest, level, models: None };
+        let z = pack.zip_bytes();
+        let u16_at = |at: usize| u16::from_le_bytes([z[at], z[at + 1]]) as usize;
+        let u32_at = |at: usize| u32::from_le_bytes([z[at], z[at + 1], z[at + 2], z[at + 3]]) as usize;
+        // The end record: two files, and the directory where it says.
+        let end = z.len() - 22;
+        assert_eq!(u32_at(end), 0x0605_4b50);
+        assert_eq!((u16_at(end + 8), u16_at(end + 10)), (2, 2));
+        let mut at = u32_at(end + 16);
+        assert_eq!(at + u32_at(end + 12), end);
+        let mut found = Vec::new();
+        for _ in 0..2 {
+            assert_eq!(u32_at(at), 0x0201_4b50);
+            assert_eq!(u16_at(at + 10), 0, "stored");
+            let (size, name_len, local) = (u32_at(at + 20), u16_at(at + 28), u32_at(at + 42));
+            let name = String::from_utf8(z[at + 46..at + 46 + name_len].to_vec()).unwrap();
+            let data = &z[local + 30 + name_len..local + 30 + name_len + size];
+            assert_eq!(crc32fast::hash(data) as usize, u32_at(at + 16));
+            found.push((name, data.to_vec()));
+            at += 46 + name_len;
+        }
+        assert_eq!(found, vec![("pack.txt".to_string(), pack.manifest.clone()), ("level.lev".to_string(), pack.level.clone())]);
+        // The same pack gives the same bytes.
+        assert_eq!(z, pack.zip_bytes());
+    }
+
+    /// g64coopdx's `tests/fixtures/glovebox-pack.zip` is this pack as Glovebox writes it: its `packsend_test` sends
+    /// that file from a host to a joiner. The models are the cube of `tests/fixtures/cube.models.bin` there.
+    #[test]
+    fn the_fixture_pack_is_glovebox_zip() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../g64coopdx/tests/fixtures");
+        let models = std::fs::read(fixtures.join("cube.models.bin")).unwrap();
+        let manifest = manifest("A pack from Glovebox", 10).unwrap();
+        let level = vec![0, 0, 0, 11, b't', b'.', b'l', b'n', 0, 0x7D, 0x00];
+        let pack = LevelPack { id: pack_id(&manifest, &level, None, Some(&models)), manifest, level, models: Some(models) };
+        let path = fixtures.join("glovebox-pack.zip");
+        if std::env::var_os("GLOVEBOX_WRITE_FIXTURE").is_some() {
+            pack.write_zip(&path).unwrap();
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), pack.zip_bytes());
+    }
 
     #[test]
     fn models_file() {

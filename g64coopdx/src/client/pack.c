@@ -13,6 +13,7 @@
 
 #include "../../third_party/monocypher/monocypher.h"
 #include "levcheck.h"
+#include "packzip.h"
 #include "../../weemitt/src/port/u8file.h"
 
 /* One "key=value" line of the manifest, without its end. Returns 0, or -1. seen has a bit for each key so far. */
@@ -31,6 +32,25 @@ static int manifest_number(const char *s, size_t len, int *out) {
     if (v >= G64_PACK_LEVELS)
         return -1;
     *out = v;
+    return 0;
+}
+
+/* A text value of 1 to max characters into out, which has room for max + 1. Printable ASCII; with version, only
+   the digits, the letters, '.', '+' and '-'. */
+static int text_value(const char *v, size_t len, size_t max, int version, char *out) {
+    size_t i;
+    if (len == 0 || len > max)
+        return -1;
+    for (i = 0; i < len; i++) {
+        char c = v[i];
+        if (c < 32 || c > 126)
+            return -1;
+        if (version && !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' ||
+                         c == '+' || c == '-'))
+            return -1;
+    }
+    memcpy(out, v, len);
+    out[len] = 0;
     return 0;
 }
 
@@ -78,6 +98,44 @@ static int manifest_line(const char *line, size_t len, g64_pack *out, unsigned *
         *seen |= 32;
         return 0;
     }
+    if (len > 7 && memcmp(line, "author=", 7) == 0) {
+        if ((*seen & 64) || text_value(line + 7, len - 7, G64_PACK_NAME, 0, out->author) != 0)
+            return -1;
+        *seen |= 64;
+        return 0;
+    }
+    if (len > 8 && memcmp(line, "version=", 8) == 0) {
+        if ((*seen & 128) || text_value(line + 8, len - 8, G64_PACK_VERSION, 1, out->version) != 0)
+            return -1;
+        *seen |= 128;
+        return 0;
+    }
+    if (len > 12 && memcmp(line, "description=", 12) == 0) {
+        if ((*seen & 256) || text_value(line + 12, len - 12, G64_PACK_DESCRIPTION, 0, out->description) != 0)
+            return -1;
+        *seen |= 256;
+        return 0;
+    }
+    if (len > 5 && memcmp(line, "type=", 5) == 0) {
+        if (*seen & 512)
+            return -1;
+        if (len == 11 && memcmp(line + 5, "shared", 6) == 0)
+            out->local = 0;
+        else if (len == 10 && memcmp(line + 5, "local", 5) == 0)
+            out->local = 1;
+        else
+            return -1;
+        *seen |= 512;
+        return 0;
+    }
+    if (len > 4 && memcmp(line, "api=", 4) == 0) {
+        /* The version of the scripts' calls. A pack made for a later game is refused. */
+        if ((*seen & 1024) || manifest_number(line + 4, len - 4, &out->api) != 0 || out->api < 1 ||
+            out->api > G64_PACK_API)
+            return -1;
+        *seen |= 1024;
+        return 0;
+    }
     if (len > 6 && memcmp(line, "start=", 6) == 0) {
         if ((*seen & 8) || manifest_number(line + 6, len - 6, &out->start) != 0)
             return -1;
@@ -118,6 +176,11 @@ int g64_pack_parse_manifest(const uint8_t *d, size_t n, g64_pack *out) {
     if ((seen & 36) == 36)
         return -1;
     memcpy(out->name, p.name, sizeof out->name);
+    memcpy(out->author, p.author, sizeof out->author);
+    memcpy(out->version, p.version, sizeof out->version);
+    memcpy(out->description, p.description, sizeof out->description);
+    out->local = p.local;
+    out->api = (seen & 1024) ? p.api : 0;
     out->level = (seen & 4) ? p.level : -1;
     out->start = (seen & 8) ? p.start : -1;
     out->bossesOff = (seen & 16) != 0;
@@ -408,6 +471,12 @@ int g64_pack_from_download(const uint8_t *blob, size_t n, size_t manifestSize, s
         snprintf(err, errSize, "it isn't the pack the host named");
         return -1;
     }
+    /* A pack of type=local stays on the machine that has it. */
+    if (out->local) {
+        g64_pack_free(out);
+        snprintf(err, errSize, "the host sent a pack that stays on one machine (type=local)");
+        return -1;
+    }
     return 0;
 }
 
@@ -418,6 +487,10 @@ int g64_pack_may_send(const g64_pack *p, const uint8_t *rom, size_t romSize, con
     int num;
     if (!p->manifest) {
         snprintf(err, errSize, "there's no pack");
+        return -1;
+    }
+    if (p->local) {
+        snprintf(err, errSize, "the pack stays on this machine (type=local in its pack.txt)");
         return -1;
     }
     /* A pack of a script alone holds no level: its script was checked when it was read. */
@@ -470,12 +543,104 @@ static int read_optional(const char *dir, const char *name, size_t max, uint8_t 
     return *data ? 0 : -1;
 }
 
+int g64_pack_is_zip(const char *dir) {
+    size_t n = dir ? strlen(dir) : 0;
+    return n > 4 && dir[n - 4] == '.' && (dir[n - 3] | 32) == 'z' && (dir[n - 2] | 32) == 'i' && (dir[n - 1] | 32) == 'p';
+}
+
+/* A pack's archive, read whole. Returns its bytes (the caller frees them), or NULL. */
+static uint8_t *read_zip(const char *path, size_t *size) {
+    uint8_t *d;
+    size_t n;
+    FILE *f = u8_fopen(path, "rb");
+    if (!f)
+        return NULL;
+    d = malloc(G64_PACK_ZIP_MAX + 1);
+    n = d ? fread(d, 1, G64_PACK_ZIP_MAX + 1, f) : 0;
+    fclose(f);
+    if (!d || n == 0 || n > G64_PACK_ZIP_MAX) {
+        free(d);
+        return NULL;
+    }
+    *size = n;
+    return d;
+}
+
+uint8_t *g64_pack_file(const char *dir, const char *name, size_t max, size_t *size) {
+    g64_pack_zip_files files;
+    const uint8_t *d = NULL;
+    uint8_t *zip, *copy = NULL;
+    size_t n = 0, zipSize = 0;
+    char err[128];
+    if (!g64_pack_is_zip(dir))
+        return read_file(dir, name, max, size);
+    zip = read_zip(dir, &zipSize);
+    if (!zip || g64_pack_zip_read(zip, zipSize, &files, err, sizeof err) != 0) {
+        free(zip);
+        return NULL;
+    }
+    if (!strcmp(name, "pack.txt")) {
+        d = files.manifest;
+        n = files.manifestSize;
+    } else if (!strcmp(name, "level.lev")) {
+        d = files.lev;
+        n = files.levSize;
+    } else if (!strcmp(name, "script.lua")) {
+        d = files.script;
+        n = files.scriptSize;
+    } else if (!strcmp(name, "models.bin")) {
+        d = files.models;
+        n = files.modelsSize;
+    } else if (!strcmp(name, "about.txt")) {
+        d = files.about;
+        n = files.aboutSize;
+    }
+    if (d && n > 0 && n <= max) {
+        copy = malloc(n);
+        if (copy) {
+            memcpy(copy, d, n);
+            *size = n;
+        }
+    }
+    free(zip);
+    return copy;
+}
+
+/* A pack from its archive (packzip.h): the same reading as a folder's. */
+static int load_zip(const char *path, const g64_pack_banks *banks, g64_pack *out, char *err, size_t errSize) {
+    g64_pack_zip_files f;
+    size_t zipSize = 0;
+    uint8_t *zip = read_zip(path, &zipSize);
+    int r = -1;
+    if (!zip) {
+        snprintf(err, errSize, "the pack's archive couldn't be read, or it is larger than 8 MiB");
+        return -1;
+    }
+    if (g64_pack_zip_read(zip, zipSize, &f, err, errSize) == 0) {
+        if (f.manifestSize > G64_PACK_MANIFEST_MAX)
+            snprintf(err, errSize, "the level pack has no pack.txt, or it is too long");
+        else if (f.lev && (f.levSize == 0 || f.levSize > G64_PACK_LEVEL_MAX))
+            snprintf(err, errSize, "the level pack's level.lev is empty or too long");
+        else if (f.script && g64_pack_check_script(f.script, f.scriptSize) != 0)
+            snprintf(err, errSize, "the level pack's script.lua is empty, too long, or not Lua source text");
+        else if (f.models && (f.modelsSize == 0 || f.modelsSize > G64_PACK_MODELS_MAX))
+            snprintf(err, errSize, "the level pack's models.bin is empty, or larger than 4 MiB plus its header");
+        else
+            r = g64_pack_from_bytes(f.manifest, f.manifestSize, f.lev, f.levSize, f.script, f.scriptSize, f.models,
+                                    f.modelsSize, banks, 0, out, err, errSize);
+    }
+    free(zip);
+    return r;
+}
+
 int g64_pack_load(const char *dir, const g64_pack_banks *banks, g64_pack *out, char *err, size_t errSize) {
     size_t manifestSize = 0, levSize = 0, scriptSize = 0, modelsSize = 0;
     uint8_t *manifest, *lev = NULL, *script = NULL, *models = NULL;
     int r = -1;
     memset(out, 0, sizeof *out);
     out->level = -1;
+    if (g64_pack_is_zip(dir))
+        return load_zip(dir, banks, out, err, errSize);
     manifest = read_file(dir, "pack.txt", G64_PACK_MANIFEST_MAX, &manifestSize);
     if (!manifest) {
         snprintf(err, errSize, "the level pack has no pack.txt, or it is too long");

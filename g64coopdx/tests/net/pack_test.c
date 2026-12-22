@@ -11,6 +11,7 @@
 
 #include "../../src/client/bankranges.h"
 #include "../../src/client/pack.h"
+#include "../../src/client/packzip.h"
 #include "../../src/client/rombanks.h"
 
 static int failures;
@@ -494,6 +495,27 @@ int main(int argc, char **argv) {
     check(manifest("format=1\nname=123456789012345678901234567890123\nlevel=1\n", &p) != 0,
           "a name of 33 characters is refused");
     check(manifest("format=1\n\nname=A\nlevel=1\n", &p) != 0, "an empty line is refused");
+    check(manifest("format=1\nname=A\nauthor=Fraser\nversion=1.2.0-b+3\ndescription=A level, short.\ntype=local\napi=1\n",
+                   &p) == 0 && !strcmp(p.author, "Fraser") && !strcmp(p.version, "1.2.0-b+3") &&
+              !strcmp(p.description, "A level, short.") && p.local == 1 && p.api == 1,
+          "author, version, description, type and api");
+    check(manifest("format=1\nname=A\n", &p) == 0 && !p.author[0] && !p.version[0] && !p.local && p.api == 0,
+          "without them: no author, a shared pack, no api");
+    check(manifest("format=1\nname=A\ntype=shared\n", &p) == 0 && p.local == 0, "type=shared");
+    check(manifest("format=1\nname=A\ntype=Local\n", &p) != 0, "another type is refused");
+    check(manifest("format=1\nname=A\napi=2\n", &p) != 0, "a later api is refused");
+    check(manifest("format=1\nname=A\napi=0\n", &p) != 0, "api=0 is refused");
+    check(manifest("format=1\nname=A\nversion=1 2\n", &p) != 0, "a version with a space is refused");
+    check(manifest("format=1\nname=A\nversion=12345678901234567\n", &p) != 0, "a version of 17 characters is refused");
+    check(manifest("format=1\nname=A\nauthor=\n", &p) != 0, "an empty author is refused");
+    check(manifest("format=1\nname=A\nauthor=a\nauthor=b\n", &p) != 0, "author twice is refused");
+    memset(big, 'a', sizeof big);
+    memcpy(big, "format=1\nname=A\ndescription=", 28);
+    big[28 + 121] = '\n';
+    check(g64_pack_parse_manifest((const uint8_t *)big, 28 + 122, &p) != 0, "a description of 121 characters is refused");
+    big[28 + 120] = '\n';
+    check(g64_pack_parse_manifest((const uint8_t *)big, 28 + 121, &p) == 0 && strlen(p.description) == 120,
+          "a description of 120 characters");
     memset(big, 'a', sizeof big);
     check(g64_pack_parse_manifest((const uint8_t *)big, sizeof big, &p) != 0, "a manifest that is too long is refused");
     check(g64_pack_parse_manifest(NULL, 0, &p) != 0, "no manifest is refused");
@@ -718,6 +740,69 @@ int main(int argc, char **argv) {
               "a pack with a level of its own is not one of the ROM's");
         check(g64_pack_rom_level(&p, rom, 64) == -1, "a ROM that is too short has no levels");
         g64_pack_free(&p);
+    }
+    {
+        /* A pack as one file (packzip.h): the same files, read back, with the same id as in a folder. */
+        static const char script[] = "function on_frame() end\n";
+        static const char about[] = "A test.\n";
+        g64_pack_zip_files files, back;
+        g64_pack folder, zipped;
+        uint8_t *zip, *bad;
+        size_t zipSize = 0, k;
+        char path[1100];
+        FILE *f;
+        int refused = 0;
+        memset(&files, 0, sizeof files);
+        files.manifest = (const uint8_t *)good;
+        files.manifestSize = strlen(good);
+        files.lev = lev;
+        files.levSize = sizeof lev;
+        files.script = (const uint8_t *)script;
+        files.scriptSize = strlen(script);
+        files.about = (const uint8_t *)about;
+        files.aboutSize = strlen(about);
+        zip = g64_pack_zip_write(&files, &zipSize);
+        check(zip && g64_pack_zip_read(zip, zipSize, &back, err, sizeof err) == 0 && back.manifestSize == strlen(good) &&
+                  !memcmp(back.manifest, good, strlen(good)) && back.levSize == sizeof lev && !back.models &&
+                  back.scriptSize == strlen(script) && back.aboutSize == strlen(about),
+              "an archive gives back its files");
+        snprintf(path, sizeof path, "%s/zipped.zip", dir);
+        f = fopen(path, "wb");
+        if (f) {
+            fwrite(zip, 1, zipSize, f);
+            fclose(f);
+        }
+        write_file(dir, "pack.txt", good, strlen(good));
+        write_file(dir, "level.lev", lev, sizeof lev);
+        write_file(dir, "script.lua", script, strlen(script));
+        remove_file(dir, "models.bin");
+        check(g64_pack_load(dir, NULL, &folder, err, sizeof err) == 0 &&
+                  g64_pack_load(path, NULL, &zipped, err, sizeof err) == 0 &&
+                  !memcmp(folder.id, zipped.id, G64_PACK_ID) && zipped.level == 10,
+              "a pack in an archive has the id of the same pack in a folder");
+        g64_pack_free(&folder);
+        g64_pack_free(&zipped);
+        remove_file(dir, "script.lua");
+        {
+            size_t n = 0;
+            uint8_t *a = g64_pack_file(path, "about.txt", 100, &n);
+            check(a && n == strlen(about) && !memcmp(a, about, n), "about.txt from an archive");
+            free(a);
+        }
+        /* Every byte of the archive changed in turn: each change is refused or gives files inside the archive. */
+        bad = malloc(zipSize);
+        for (k = 0; bad && k < zipSize; k++) {
+            memcpy(bad, zip, zipSize);
+            bad[k] ^= 0x5A;
+            if (g64_pack_zip_read(bad, zipSize, &back, err, sizeof err) != 0)
+                refused++;
+        }
+        printf("pack: %d of %zu changed bytes of an archive refused\n", refused, zipSize);
+        check(refused > (int)(zipSize / 2), "changed bytes are refused");
+        check(g64_pack_zip_read(zip, zipSize - 1, &back, err, sizeof err) != 0, "a cut archive is refused");
+        free(bad);
+        free(zip);
+        remove(path);
     }
     printf("%s: %d failures\n", failures ? "FAILED" : "ok", failures);
     return failures ? 1 : 0;

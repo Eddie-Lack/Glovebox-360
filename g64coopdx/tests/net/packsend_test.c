@@ -7,7 +7,9 @@
  * names an object in no bank isn't offered, and the online host stops its session. No ROM needed. It prints ids and
  * messages only; Linux and Windows must print the same.
  *
- * Usage: packsend_test CUBE. */
+ * Glovebox's archive tests/fixtures/glovebox-pack.zip goes from a host to a joiner the same way.
+ *
+ * Usage: packsend_test CUBE [ZIP]. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -176,6 +178,7 @@ int main(int argc, char **argv) {
     static uint8_t cube[8192], other[8192], script[SCRIPT];
     static BB b;
     const char *cubePath = argc > 1 ? argv[1] : "tests/fixtures/cube.models.bin";
+    const char *zipPath = argc > 2 ? argv[2] : "tests/fixtures/glovebox-pack.zip";
     const g64_pack_banks table = {g64_bank_exists, NULL, NULL};
     g64_pack_banks otherRom = table, cubeRom = table;
     fake_rom otherR, cubeR;
@@ -286,6 +289,34 @@ int main(int argc, char **argv) {
     }
     free(blob);
     g64_pack_free(&p);
+
+    /* The pack that Glovebox wrote as one ZIP archive (tests/fixtures/glovebox-pack.zip), with the cube's models.
+       The host loads it as the game loads a pack from a file, and the joiner reads the download as that pack. */
+    if (g64_pack_load(zipPath, &otherRom, &p, err, sizeof err) != 0) {
+        printf("host: %s\n", err);
+        check(0, "the host loads Glovebox's archive");
+    } else {
+        g64_pack_offer zInfo, zGot;
+        check(p.modelsSize == cubeN && p.models && memcmp(p.models, cube, cubeN) == 0 && !p.script,
+              "the host loads Glovebox's archive, with the cube's models and no script");
+        print_id("of Glovebox's archive", p.id);
+        check(g64_pack_may_send(&p, NULL, 0, &otherRom, err, sizeof err) == 0, "the host offers it");
+        blob = g64_pack_blob(&p, &bn);
+        memset(&zInfo, 0, sizeof zInfo);
+        snprintf(zInfo.name, sizeof zInfo.name, "%s", p.name);
+        zInfo.manifestSize = p.manifestSize;
+        zInfo.levSize = p.levSize;
+        zInfo.scriptSize = p.scriptSize;
+        zInfo.modelsSize = p.modelsSize;
+        down = blob ? send_pack(blob, &zInfo, p.id, &zGot, &have) : NULL;
+        check(down && joiner_reads(down, have, &zGot, &otherRom, &q) == 0 && memcmp(q.id, p.id, G64_PACK_ID) == 0 &&
+                  q.modelsSize == cubeN && !strcmp(q.name, "A pack from Glovebox"),
+              "the joiner reads the download as Glovebox's pack");
+        g64_pack_free(&q);
+        free(down);
+        free(blob);
+        g64_pack_free(&p);
+    }
 
     /* A pack without models needs no index. */
     check(g64_pack_from_bytes((const uint8_t *)good, sizeof good - 1, whole, sizeof whole, script, SCRIPT, NULL, 0,

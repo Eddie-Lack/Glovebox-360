@@ -16,6 +16,10 @@
 #include "../../../src/client/pausestyle.h"
 #include "../../../src/client/packdir.h"
 #include "../../../src/client/packopts.h"
+extern "C" {
+#include "../../../src/client/pack.h"
+#include "../../../src/client/packzip.h"
+}
 #include "../../../src/client/osk.h"
 extern "C" {
 #include "../../../src/client/podtour.h"
@@ -450,19 +454,49 @@ static int packLocal;       /* the chosen pack holds a level of the game: it is 
 /* A pack whose pack.txt names no level: a script alone, for the game's own levels. */
 #define PACK_ALL_LEVELS (-2)
 
+/* A pack's file read as lines, from its folder or from its archive (g64_pack_file). */
+typedef struct {
+    uint8_t *d;
+    size_t n, at;
+} pack_text;
+
+static int pack_text_open(pack_text *t, const char *dir, const char *name, size_t max) {
+    t->n = t->at = 0;
+    t->d = g64_pack_file(dir, name, max, &t->n);
+    return t->d != NULL;
+}
+
+/* As fgets: the next line with its line feed, cut to size - 1 bytes. NULL after the last. */
+static char *pack_text_gets(char *line, int size, pack_text *t) {
+    int k = 0;
+    if (t->at >= t->n || size < 2)
+        return NULL;
+    while (t->at < t->n && k < size - 1) {
+        char c = (char)t->d[t->at++];
+        line[k++] = c;
+        if (c == '\n')
+            break;
+    }
+    line[k] = 0;
+    return line;
+}
+
+static void pack_text_close(pack_text *t) {
+    free(t->d);
+    t->d = NULL;
+}
+
 static int read_pack_txt(const char *dir, char *name, size_t size, int *level, int *start) {
-    char path[1100], line[128];
-    FILE *f;
-    snprintf(path, sizeof path, "%s/pack.txt", dir);
+    char line[128];
+    pack_text f;
     name[0] = 0;
     *level = PACK_ALL_LEVELS;
     *start = -1;
-    f = u8_fopen(path, "r");
-    if (!f) {
+    if (!pack_text_open(&f, dir, "pack.txt", G64_PACK_MANIFEST_MAX)) {
         *level = -1;
         return 0;
     }
-    while (fgets(line, sizeof line, f)) {
+    while (pack_text_gets(line, sizeof line, &f)) {
         line[strcspn(line, "\r\n")] = 0;
         if (!strncmp(line, "name=", 5))
             snprintf(name, size, "%.32s", line + 5);
@@ -471,7 +505,7 @@ static int read_pack_txt(const char *dir, char *name, size_t size, int *level, i
         else if (!strncmp(line, "start=", 6))
             *start = atoi(line + 6);
     }
-    fclose(f);
+    pack_text_close(&f);
     return name[0] != 0;
 }
 
@@ -479,16 +513,14 @@ static int read_pack_txt(const char *dir, char *name, size_t size, int *level, i
    variant=. It stays on this machine: it isn't part of the pack that a host sends, nor of its hash. The sentences'
    lines are joined with spaces. */
 static void read_about(const char *dir, pack_entry *e) {
-    char path[1100], line[256];
+    char line[256];
     size_t n = 0, size = sizeof e->about;
-    FILE *f;
+    pack_text f;
     e->about[0] = e->group[0] = e->pick[0] = e->variant[0] = 0;
     e->startOnly = e->players = 0;
-    snprintf(path, sizeof path, "%s/about.txt", dir);
-    f = u8_fopen(path, "r");
-    if (!f)
+    if (!pack_text_open(&f, dir, "about.txt", G64_PACK_ABOUT_MAX))
         return;
-    while (fgets(line, sizeof line, f)) {
+    while (pack_text_gets(line, sizeof line, &f)) {
         line[strcspn(line, "\r\n")] = 0;
         if (!line[0])
             continue;
@@ -511,7 +543,7 @@ static void read_about(const char *dir, pack_entry *e) {
                 n = size - 1;
         }
     }
-    fclose(f);
+    pack_text_close(&f);
 }
 
 /* The options that a pack's script declares, and their values: the defaults, then the ones the player set
@@ -529,11 +561,14 @@ static void read_options(const char *dir, pack_entry *e) {
     size_t got = 0;
     int k;
     FILE *f;
-    snprintf(path, sizeof path, "%s/script.lua", dir);
-    f = u8_fopen(path, "rb");
-    if (f) {
-        got = fread(script, 1, sizeof script, f);
-        fclose(f);
+    {
+        size_t n = 0;
+        uint8_t *s = g64_pack_file(dir, "script.lua", sizeof script, &n);
+        if (s) {
+            memcpy(script, s, n);
+            got = n;
+            free(s);
+        }
     }
     g64_pack_options(script, got, e->opts);
     for (k = 0; k < G64_PACK_OPTIONS; k++)
