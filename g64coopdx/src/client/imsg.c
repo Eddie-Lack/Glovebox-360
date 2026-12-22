@@ -4,6 +4,11 @@
 #include "scale.h"
 #include "../session/session.h"
 #include "../../weemitt/src/game/g64customdef.h"
+#include "../net/udp.h"
+#include "../session/seal.h"
+
+/* A move goes as one game message: its type and game number, and the seal, must fit in a datagram. */
+typedef char move_fits[G64_MOVE_SIZE + 2 + G64_SEAL_OVERHEAD <= NET_MAX_DATAGRAM ? 1 : -1];
 
 static void put16(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)v;

@@ -724,14 +724,15 @@ static void test_pack(uint32_t *clock) {
     info.levSize = 20000;
     info.scriptSize = 660;
     info.modelsSize = 3000;
-    check(G64_PROTOCOL == 32 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(31, clock),
-          "the protocol is 32, and a hello of protocol 31 is refused");
+    check(G64_PROTOCOL == 33 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(32, clock),
+          "the protocol is 33, and a hello of protocol 32 is refused");
     {
         /* A joiner without the pack, and one with another pack, before the start. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err), *s2 = net_open(0, err, sizeof err);
         g64_session *host = g64_session_host(hs, 3, ROM, 0, 3), *a, *b;
         const g64_pack_offer *o;
-        uint8_t piece[5 + 1024] = {0x4B};
+        /* A piece: its type, the pack's id, the offset, the bytes. */
+        uint8_t piece[21 + 1024] = {0x4B};
         int me;
         net_resolve("127.0.0.1", net_port(hs), &hostAddr, err, sizeof err);
         g64_session_set_build(host, BUILD);
@@ -749,7 +750,8 @@ static void test_pack(uint32_t *clock) {
         check(me >= 1 && g64_session_joined(host) == 1 && g64_session_poll(host, *clock, NULL, NULL) == G64_SESSION_WAITING,
               "a joiner without the pack has a place and is not counted");
         /* A piece before the player said yes: nothing is kept. */
-        memcpy(piece + 5, packBytes, 1024);
+        memcpy(piece + 1, hostId, G64_PACK_ID_SIZE);
+        memcpy(piece + 21, packBytes, 1024);
         g64_session_test_inner(a, 0, piece, sizeof piece, *clock, NULL, NULL);
         check(g64_session_pack_have(a) == 0 && g64_session_pack_bytes(a) == NULL, "a piece before the player's yes is dropped");
         g64_session_begin(host);
@@ -759,15 +761,20 @@ static void test_pack(uint32_t *clock) {
               "the game starts without the player who lacks the pack");
         check(g64_session_pack_accept(a) == 0 && g64_session_pack_state(a) == G64_PACK_LOADING, "the player says yes");
         /* Pieces that aren't the next one, or that go past the end. */
-        piece[1] = 0, piece[2] = 4;
+        piece[17] = 0, piece[18] = 4;
         g64_session_test_inner(a, 0, piece, sizeof piece, *clock, NULL, NULL);
         check(g64_session_pack_have(a) == 0, "a piece from a later offset is dropped");
+        piece[17] = piece[18] = 0;
+        piece[1] = 8;
+        g64_session_test_inner(a, 0, piece, sizeof piece, *clock, NULL, NULL);
+        check(g64_session_pack_have(a) == 0, "a piece of another pack is dropped");
+        piece[1] = hostId[0];
         for (i = 0; i < 2000 && g64_session_pack_state(a) == G64_PACK_LOADING; i++)
             pack_pump(host, a, clock, 1);
         check(g64_session_pack_state(a) == G64_PACK_LOADED && g64_session_pack_have(a) == total &&
                   g64_session_pack_bytes(a) && memcmp(g64_session_pack_bytes(a), packBytes, total) == 0,
               "every byte of the pack comes, in order, models.bin last");
-        piece[1] = piece[2] = 0;
+        piece[17] = piece[18] = 0;
         g64_session_test_inner(a, 0, piece, sizeof piece, *clock, NULL, NULL);
         check(g64_session_pack_have(a) == total, "a piece after the last one is dropped");
         g64_session_pack_ready(a);
@@ -776,7 +783,8 @@ static void test_pack(uint32_t *clock) {
                   g64_session_poll(a, *clock, NULL, NULL) == G64_SESSION_STARTED &&
                   !((g64_session_start_members(a) >> me) & 1),
               "the player with the pack joins the running game as one who came later");
-        /* A second joiner, with another pack: the same offer. A host that then offers another pack ends the session. */
+        /* A second joiner, with another pack: the same offer. Another offer from the host takes the open one's
+           place. */
         b = g64_session_join(s2, &hostAddr, ROM, "other");
         g64_session_set_build(b, BUILD);
         g64_session_set_pack(b, otherId);
@@ -792,11 +800,15 @@ static void test_pack(uint32_t *clock) {
             check(g64_session_poll(b, *clock, NULL, NULL) == G64_SESSION_WAITING &&
                       g64_session_pack_state(b) == G64_PACK_OFFERED,
                   "the same offer again changes nothing");
-            n = make_offer(offer, hostId, 40, 20000, 660, 3008, "A test?pack");
-            g64_session_test_inner(b, 0, offer, n, *clock, NULL, NULL);
-            check(g64_session_poll(b, *clock, NULL, NULL) == G64_SESSION_FAILED &&
-                      strstr(g64_session_error(b), "changed") != NULL,
-                  "a second offer with another size of models.bin ends the session");
+            {
+                unsigned serial = g64_session_pack_serial(b);
+                n = make_offer(offer, hostId, 40, 20000, 660, 3008, "A test?pack");
+                g64_session_test_inner(b, 0, offer, n, *clock, NULL, NULL);
+                check(g64_session_poll(b, *clock, NULL, NULL) == G64_SESSION_WAITING &&
+                          g64_session_pack_state(b) == G64_PACK_OFFERED &&
+                          g64_session_pack_offer(b)->modelsSize == 3008 && g64_session_pack_serial(b) == serial + 1,
+                      "a second offer with another size of models.bin takes the first one's place");
+            }
         }
         g64_session_free(a), g64_session_free(b), g64_session_free(host);
         net_close(hs), net_close(s1), net_close(s2);
@@ -884,11 +896,12 @@ static void test_pack(uint32_t *clock) {
               "an offer within the limits is taken");
         {
             static const uint8_t evilId[G64_PACK_ID_SIZE] = {1, 2, 3};
-            n = make_offer(offer, evilId, 40, 8, 0, 0, "n");
+            n = make_offer(offer, evilId, 40, 9, 0, 0, "n");
             g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
-            check(g64_session_poll(a, *clock, NULL, NULL) == G64_SESSION_FAILED &&
-                      strstr(g64_session_error(a), "changed") != NULL,
-                  "a second offer of another pack ends the session");
+            check(g64_session_poll(a, *clock, NULL, NULL) == G64_SESSION_WAITING &&
+                      g64_session_pack_state(a) == G64_PACK_OFFERED && g64_session_pack_offer(a)->levSize == 9 &&
+                      g64_session_pack_have(a) == 0,
+                  "a second offer of another pack takes the first one's place, with nothing downloaded");
         }
         g64_session_free(a);
         /* The limits of models.bin, each on a joiner of its own: an offer that is taken stays. */
@@ -1035,6 +1048,109 @@ static void test_pack(uint32_t *clock) {
         g64_session_free(a), g64_session_free(host);
         net_close(hs), net_close(s1);
     }
+}
+
+/* Back in the lobby the host changes the setup and the pack while the players wait (g64_session_lobby_pack). The
+   joiners see the setup in the room's list. Each joiner without the new pack gets its offer; a joiner who has it
+   answers ready at once. The next start takes the new setup, without the joiner who still lacks the pack. Needs
+   packBytes from test_pack. */
+static void test_lobby_pack(uint32_t start) {
+    static const uint8_t idA[G64_PACK_ID_SIZE] = {5, 5}, idB[G64_PACK_ID_SIZE] = {6, 6};
+    uint32_t time = start, *clock = &time;
+    char err[128], name[G64_PACK_NAME_MAX + 1];
+    net_socket *hs = net_open(0, err, sizeof err), *js[2];
+    g64_session *h, *j[2];
+    g64_pack_offer info;
+    net_addr to;
+    short custom[G64_SESSION_CUSTOM], got[G64_SESSION_CUSTOM];
+    unsigned serial[2];
+    int i, k, level = -1, flags = -1, m[2];
+    memset(&info, 0, sizeof info);
+    snprintf(info.name, sizeof info.name, "Pack");
+    info.manifestSize = 40;
+    info.levSize = 20000;
+    info.scriptSize = 660;
+    info.modelsSize = 3000;
+    memset(&to, 0, sizeof to);
+    to.family = 4, to.ip[0] = 127, to.ip[3] = 1, to.port = net_port(hs);
+    h = g64_session_host(hs, 3, ROM, 0, 3);
+    g64_session_set_build(h, BUILD);
+    g64_session_send_pack(h, NULL, NULL);
+    for (k = 0; k < 2; k++) {
+        js[k] = net_open(0, err, sizeof err);
+        j[k] = g64_session_join(js[k], &to, ROM, k ? "two" : "one");
+        g64_session_set_build(j[k], BUILD);
+    }
+#define RUN_ALL(n)                                       \
+    for (i = 0; i < (n); i++) {                          \
+        *clock += 10;                                    \
+        g64_session_poll(h, *clock, NULL, NULL);         \
+        for (k = 0; k < 2; k++)                          \
+            g64_session_poll(j[k], *clock, NULL, NULL);  \
+    }
+    RUN_ALL(100)
+    g64_session_lobby(h);
+    RUN_ALL(30)
+    check(g64_session_joined(h) == 3 && g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_WAITING,
+          "lobby pack: two joiners wait in the lobby");
+    /* The setup: another level, a flag, a custom option and the pack's name. */
+    for (i = 0; i < G64_SESSION_CUSTOM; i++)
+        custom[i] = g64_session_custom(h)[i];
+    custom[0] = 200;
+    g64_session_set_start_level(h, 12);
+    g64_session_set_flags(h, G64_FLAG_ANY_BALL);
+    g64_session_set_custom(h, custom);
+    g64_session_set_pack_name(h, "Pack\x01" "B");
+    RUN_ALL(10)
+    k = g64_session_room_setup(j[1], &level, &flags, got, name, sizeof name);
+    check(k && level == 12 &&
+              flags == G64_FLAG_ANY_BALL && got[0] == 200 && !strcmp(name, "Pack?B"),
+          "lobby pack: the joiners see the host's setup at once");
+    /* Pack B: both joiners lack it. One downloads it; the other doesn't answer. */
+    serial[0] = g64_session_pack_serial(j[0]);
+    serial[1] = g64_session_pack_serial(j[1]);
+    check(g64_session_lobby_pack(h, idB, &info, packBytes, *clock) == 0, "lobby pack: the host changes its pack");
+    RUN_ALL(30)
+    check(g64_session_pack_state(j[0]) == G64_PACK_OFFERED && g64_session_pack_state(j[1]) == G64_PACK_OFFERED &&
+              g64_session_pack_serial(j[0]) == serial[0] + 1 && g64_session_joined(h) == 1 &&
+              g64_session_pack_needed(h, g64_session_me(j[1])),
+          "lobby pack: each joiner gets the new offer and isn't counted");
+    g64_session_pack_accept(j[0]);
+    for (i = 0; i < 2000 && g64_session_pack_state(j[0]) == G64_PACK_LOADING; i++) {
+        *clock += 10;
+        g64_session_poll(j[0], *clock, NULL, NULL);
+        g64_session_poll(h, *clock, NULL, NULL);
+    }
+    g64_session_pack_ready(j[0]);
+    RUN_ALL(30)
+    check(g64_session_pack_state(j[0]) == G64_PACK_DONE && g64_session_joined(h) == 2,
+          "lobby pack: a joiner who downloads the new pack counts again");
+    /* Pack A, then B again: the joiner who has B says so at once; the other's offer changes each time. */
+    g64_session_lobby_pack(h, idA, &info, packBytes, *clock);
+    RUN_ALL(30)
+    m[0] = g64_session_pack_state(j[0]) == G64_PACK_OFFERED && !memcmp(g64_session_pack_offer(j[1])->id, idA, 16);
+    g64_session_lobby_pack(h, idB, &info, packBytes, *clock);
+    RUN_ALL(30)
+    m[1] = g64_session_pack_state(j[0]) == G64_PACK_DONE && g64_session_pack_state(j[1]) == G64_PACK_OFFERED &&
+           !memcmp(g64_session_pack_offer(j[1])->id, idB, 16) && g64_session_joined(h) == 2;
+    check(m[0] && m[1], "lobby pack: a joiner who has the pack answers at once, a new offer replaces the open one");
+    /* The start: the new setup, without the joiner who lacks the pack. */
+    g64_session_begin(h);
+    RUN_ALL(30)
+    check(g64_session_poll(j[0], *clock, NULL, NULL) == G64_SESSION_STARTED && g64_session_level(j[0]) == 12 &&
+              g64_session_flags(j[0]) == G64_FLAG_ANY_BALL && g64_session_custom(j[0])[0] == 200 &&
+              g64_session_poll(j[1], *clock, NULL, NULL) == G64_SESSION_WAITING &&
+              g64_session_start_members(h) == (1u | 1u << g64_session_me(j[0])),
+          "lobby pack: the next game starts with the new setup, without the joiner who lacks the pack");
+    check(g64_session_lobby_pack(h, idA, &info, packBytes, *clock) == -1,
+          "lobby pack: the pack doesn't change during a game");
+#undef RUN_ALL
+    g64_session_free(h);
+    for (k = 0; k < 2; k++) {
+        g64_session_free(j[k]);
+        net_close(js[k]);
+    }
+    net_close(hs);
 }
 
 int main(void) {
@@ -1258,6 +1374,7 @@ int main(void) {
         net_close(sock[i]);
     }
     test_pack(&clock);
+    test_lobby_pack(clock);
     net_shutdown();
     printf("%s: %d failures\n", failures ? "FAIL" : "ok", failures);
     return failures ? 1 : 0;

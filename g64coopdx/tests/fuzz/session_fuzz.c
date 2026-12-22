@@ -9,7 +9,10 @@
  * value it takes is in its option's range.
  * A fourth joiner is in a running game: the messages of a game and of the lobby (game numbers) meet it. The running
  * host goes back to the lobby and starts again now and then. The waiting joiners meet the room message: their
- * list of the room's players stays within the game's places, with printable names.
+ * list of the room's players stays within the game's places, with printable names, and the host's setup in it has
+ * a level of the game, known flags, options in their ranges and a printable pack name. The waiting host changes its
+ * pack now and then (g64_session_lobby_pack): its offers, pieces with the pack's id and the joiners' answers meet
+ * every state.
  *
  * Build and run: make fuzz (clang with -fsanitize=fuzzer). */
 #include <stddef.h>
@@ -190,6 +193,37 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             for (c = g64_session_name(j, p); *c; c++)
                 if (*c < 32 || *c > 126)
                     __builtin_trap();
+        {
+            int level, flags, k;
+            short custom[G64_SESSION_CUSTOM];
+            char name[G64_PACK_NAME_MAX + 1];
+            if (g64_session_room_setup(j, &level, &flags, custom, name, sizeof name)) {
+                if (level < 0 || level >= G64_SESSION_LEVELS || (flags & ~G64_FLAGS_KNOWN) != 0)
+                    __builtin_trap();
+                for (k = 0; k < G64_SESSION_CUSTOM; k++)
+                    if (k < G64C_COUNT ? custom[k] != g64_custom_clamp(k, custom[k]) : custom[k] != 0)
+                        __builtin_trap();
+                for (c = name; *c; c++)
+                    if (*c < 32 || *c > 126)
+                        __builtin_trap();
+            }
+        }
+    }
+    /* Now and then the waiting host changes its pack: another one, none, or the first again. */
+    if (size > 2 && data[1] == 0xE8) {
+        static const uint8_t otherId[G64_PACK_ID_SIZE] = {8, 8};
+        g64_pack_offer info;
+        memset(&info, 0, sizeof info);
+        memcpy(info.name, "next", 4);
+        info.manifestSize = 40, info.levSize = 2000, info.modelsSize = 20;
+        info.scriptSize = sizeof packBytes - 2060;
+        if (data[2] % 3 == 0)
+            g64_session_lobby_pack(host, otherId, &info, packBytes, now);
+        else if (data[2] % 3 == 1)
+            g64_session_lobby_pack(host, NULL, NULL, NULL, now);
+        else
+            g64_session_lobby_pack(host, packId, &info, packBytes, now);
+        g64_session_set_pack_name(host, (const char *)data + 2 < (const char *)data + size ? "next\x01" : "");
     }
     /* Now and then the host removes a player, or someone says something. */
     if (size > 2 && data[1] == 0xEE)

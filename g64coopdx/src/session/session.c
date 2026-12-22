@@ -17,6 +17,9 @@ enum { MSG_PACK_OFFER = 0x49, MSG_PACK_WANT, MSG_PACK_PIECE, MSG_PACK_READY, MSG
 enum { MSG_ROOM = 0x50 };
 /* The room message's bytes before the names: the type, the number of places and a bit for each player who is in. */
 #define ROOM_HEAD 4
+/* The room's setup after the names: level (u8), flags (u8), the custom options (s16 each), the pack name's length
+   (u8), then the name. */
+#define ROOM_SETUP (3 + 2 * G64_SESSION_CUSTOM)
 /* A bye goes out this many times at once: it's the last message, and nothing repeats it later. */
 #define BYE_SENDS 3
 /* The offer: the type, the id, the four sizes (u16, u32, u32, u32), then the name. */
@@ -25,6 +28,8 @@ enum { MSG_ROOM = 0x50 };
    at most every PACK_GAP ms, and sends at most PACK_RATE pieces a second to all players together, PACK_POOL at
    once: a download must not crowd out a running game's own messages. */
 #define PACK_PIECE 1024
+/* A piece's head: its type, the pack's id and the offset. */
+#define PIECE_HEAD (5 + G64_PACK_ID_SIZE)
 #define PACK_BURST 8
 #define PACK_GAP 20
 #define PACK_RATE 256
@@ -123,6 +128,8 @@ typedef struct {
     /* On the host: the number of the player's last profile message, and 1 once one has come. */
     uint8_t profileId;
     int profileHave;
+    /* On the host: the id of the pack this player has: their hello's, then the one their ready names. */
+    uint8_t pack[G64_PACK_ID_SIZE];
 } peer;
 
 struct g64_session {
@@ -202,6 +209,15 @@ struct g64_session {
     uint8_t *packData;
     size_t packHave, packMark;
     uint32_t packAsk, lastReady;
+    /* On a joiner: one more for each new offer from the host (g64_session_pack_serial). */
+    unsigned offerSerial;
+    /* The pack's name for the waiting room's setup (g64_session_set_pack_name): the host's own. */
+    char packName[G64_PACK_NAME_MAX + 1];
+    /* On a joiner: the host's choices for the next game, from the waiting room's list (g64_session_room_setup). They
+       are for the JOINING page only: the game takes its values from the start. */
+    int setupHave, setupLevel, setupFlags;
+    short setupCustom[G64_SESSION_CUSTOM];
+    char setupPack[G64_PACK_NAME_MAX + 1];
 };
 
 static size_t offer_total(const g64_pack_offer *o) {
@@ -407,13 +423,21 @@ static uint32_t room_sig(const g64_session *g) {
     for (p = 0; p < g->players; p++)
         for (c = p == 0 ? g->name : g->peers[p].name; *c; c++)
             h = (h ^ (uint8_t)*c) * 16777619u + (uint32_t)p;
+    /* The setup's changes go at once too. */
+    h = (h ^ (uint32_t)g->level) * 16777619u;
+    h = (h ^ (uint32_t)g->flags) * 16777619u;
+    for (p = 0; p < G64_SESSION_CUSTOM; p++)
+        h = (h ^ (uint16_t)g->custom[p]) * 16777619u;
+    for (c = g->packName; *c; c++)
+        h = (h ^ (uint8_t)*c) * 16777619u;
     return h;
 }
 
 /* The waiting room's list to player p: who is in, with their names. */
 static void send_room(g64_session *g, int p) {
-    uint8_t m[ROOM_HEAD + NAME_MAX * G64_SESSION_MAX_PLAYERS];
+    uint8_t m[ROOM_HEAD + NAME_MAX * G64_SESSION_MAX_PLAYERS + ROOM_SETUP + G64_PACK_NAME_MAX];
     unsigned bits = host_room(g);
+    size_t at, len = strlen(g->packName);
     int q;
     memset(m, 0, sizeof m);
     m[0] = MSG_ROOM;
@@ -424,7 +448,19 @@ static void send_room(g64_session *g, int p) {
         if ((bits >> q) & 1)
             memcpy(m + ROOM_HEAD + NAME_MAX * q, name, strlen(name) < NAME_MAX ? strlen(name) : NAME_MAX);
     }
-    send_sealed(g, &g->peers[p], m, ROOM_HEAD + NAME_MAX * (size_t)g->players);
+    /* The setup: the next game's level, flags, custom options and pack name. */
+    at = ROOM_HEAD + NAME_MAX * (size_t)g->players;
+    m[at] = (uint8_t)g->level;
+    m[at + 1] = (uint8_t)g->flags;
+    for (q = 0; q < G64_SESSION_CUSTOM; q++) {
+        m[at + 2 + 2 * q] = (uint8_t)(uint16_t)g->custom[q];
+        m[at + 3 + 2 * q] = (uint8_t)((uint16_t)g->custom[q] >> 8);
+    }
+    if (len > G64_PACK_NAME_MAX)
+        len = G64_PACK_NAME_MAX;
+    m[at + ROOM_SETUP - 1] = (uint8_t)len;
+    memcpy(m + at + ROOM_SETUP, g->packName, len);
+    send_sealed(g, &g->peers[p], m, at + ROOM_SETUP + len);
 }
 
 /* A chat line reaches this machine: once per line. */
@@ -577,6 +613,7 @@ static void host_datagram(g64_session *g, const net_addr *from, const uint8_t *d
         q->late = g->state == G64_SESSION_STARTED;
         /* A joiner with another pack, or with none, gets the place and the host's offer behind the seal. */
         q->needPack = memcmp(d + HELLO_PACK, g->pack, G64_PACK_ID_SIZE) != 0;
+        memcpy(q->pack, d + HELLO_PACK, G64_PACK_ID_SIZE);
         q->packSince = now;
         q->sealed = 1;
         q->used = 1;
@@ -616,6 +653,7 @@ static void host_pack(g64_session *g, int p, const uint8_t *d, int n, uint32_t n
             q->needPack = 0;
             q->late = g->state == G64_SESSION_STARTED;
         }
+        memcpy(q->pack, g->pack, G64_PACK_ID_SIZE);
         q->packAsked = 1;
         send_sealed(g, q, d, (size_t)n);
         return;
@@ -641,12 +679,13 @@ static void host_pack(g64_session *g, int p, const uint8_t *d, int n, uint32_t n
         }
         q->packServed = now ? now : 1;
         for (i = 0; i < PACK_BURST && at < total && g->packPool > 0; i++) {
-            uint8_t m[5 + PACK_PIECE];
+            uint8_t m[PIECE_HEAD + PACK_PIECE];
             size_t len = total - at < PACK_PIECE ? total - at : PACK_PIECE;
             m[0] = MSG_PACK_PIECE;
-            put32(m + 1, (uint32_t)at);
-            memcpy(m + 5, g->packBytes + at, len);
-            send_sealed(g, q, m, 5 + len);
+            memcpy(m + 1, g->pack, G64_PACK_ID_SIZE);
+            put32(m + 1 + G64_PACK_ID_SIZE, (uint32_t)at);
+            memcpy(m + PIECE_HEAD, g->packBytes + at, len);
+            send_sealed(g, q, m, PIECE_HEAD + len);
             q->packSent += len;
             at += len;
             g->packPool--;
@@ -812,13 +851,27 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
     case MSG_ROOM:
         /* The waiting room's list of players, while this machine waits for the start. The host is always in it. A
            player's name is printable ASCII. */
-        if (g->state == G64_SESSION_WAITING && g->me >= 1 && n == ROOM_HEAD + NAME_MAX * g->players &&
-            d[1] == g->players) {
+        /* The length is checked before any byte after the type is read. */
+        if (g->state == G64_SESSION_WAITING && g->me >= 1 && n >= ROOM_HEAD + NAME_MAX * g->players + ROOM_SETUP &&
+            d[1] == g->players &&
+            n == ROOM_HEAD + NAME_MAX * g->players + ROOM_SETUP + d[ROOM_HEAD + NAME_MAX * g->players + ROOM_SETUP - 1]) {
             unsigned all = g->players >= 16 ? 0xFFFFu : (1u << g->players) - 1u;
             unsigned bits = (unsigned)d[2] | (unsigned)d[3] << 8;
-            int q;
-            if ((bits & ~all) != 0 || !(bits & 1))
+            const uint8_t *setup = d + ROOM_HEAD + NAME_MAX * g->players;
+            int q, nameLen = setup[ROOM_SETUP - 1];
+            if ((bits & ~all) != 0 || !(bits & 1) || nameLen > G64_PACK_NAME_MAX || setup[0] >= G64_SESSION_LEVELS ||
+                (setup[1] & ~G64_FLAGS_KNOWN) != 0)
                 break;
+            /* The host's setup, for the JOINING page: the level, the flags, each option clamped to its range, and
+               the pack's name in printable ASCII. */
+            g->setupHave = 1;
+            g->setupLevel = setup[0];
+            g->setupFlags = setup[1];
+            for (q = 0; q < G64_SESSION_CUSTOM; q++) {
+                int v = (int16_t)(uint16_t)(setup[2 + 2 * q] | setup[3 + 2 * q] << 8);
+                g->setupCustom[q] = (short)(q < G64C_COUNT ? g64_custom_clamp(q, v) : 0);
+            }
+            clean_text(g->setupPack, sizeof g->setupPack, setup + ROOM_SETUP, (size_t)nameLen);
             for (q = 0; q < g->players; q++)
                 if ((bits >> q) & 1)
                     clean_text(g->names[q], sizeof g->names[q], d + ROOM_HEAD + NAME_MAX * q, NAME_MAX);
@@ -867,27 +920,39 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
                         !level_sizes_ok(o.levSize, o.scriptSize, o.modelsSize) || o.scriptSize > G64_PACK_SCRIPT_LIMIT ||
                         !models_size_ok(o.modelsSize) || !o.name[0]))
                 break;
-            /* An offer of this machine's own pack isn't one: the hello said which pack it has. */
-            if (memcmp(o.id, g->pack, G64_PACK_ID_SIZE) == 0 && g->packState == G64_PACK_NONE)
+            /* A repeat of the open offer changes nothing. */
+            if ((g->packState == G64_PACK_OFFERED || g->packState == G64_PACK_LOADING ||
+                 g->packState == G64_PACK_LOADED) &&
+                memcmp(o.id, g->offer.id, sizeof o.id) == 0 && strcmp(o.name, g->offer.name) == 0 &&
+                o.manifestSize == g->offer.manifestSize && o.levSize == g->offer.levSize &&
+                o.scriptSize == g->offer.scriptSize && o.modelsSize == g->offer.modelsSize)
                 break;
-            if (g->packState == G64_PACK_NONE) {
+            /* The host may change its pack while the session waits (g64_session_lobby_pack): a new offer ends any
+               download of the last one. Its bytes go, and the next download starts from nothing. */
+            free(g->packData);
+            g->packData = NULL;
+            g->packHave = g->packMark = 0;
+            g->offerSerial++;
+            if (memcmp(o.id, g->pack, G64_PACK_ID_SIZE) == 0) {
+                /* This machine has the offered pack already: it says so. */
                 g->offer = o;
-                g->packState = G64_PACK_OFFERED;
-            } else if (memcmp(o.id, g->offer.id, sizeof o.id) != 0 || strcmp(o.name, g->offer.name) != 0 ||
-                       o.manifestSize != g->offer.manifestSize || o.levSize != g->offer.levSize ||
-                       o.scriptSize != g->offer.scriptSize || o.modelsSize != g->offer.modelsSize) {
-                fail(g, "the host changed its level pack");
+                g->lastReady = 0;
+                g->packState = G64_PACK_READY;
+                break;
             }
+            g->offer = o;
+            g->packState = G64_PACK_OFFERED;
         }
         break;
     case MSG_PACK_PIECE:
         /* The next bytes of the pack, in order only: a piece that isn't the next one is dropped and asked for
            again. Nothing is kept before the player has said yes. */
-        if (n > 5 && n <= 5 + PACK_PIECE && g->packState == G64_PACK_LOADING && g->packData) {
-            size_t total = offer_total(&g->offer), at = get32(d + 1), len = (size_t)(n - 5);
+        if (n > PIECE_HEAD && n <= PIECE_HEAD + PACK_PIECE && g->packState == G64_PACK_LOADING && g->packData &&
+            memcmp(d + 1, g->offer.id, G64_PACK_ID_SIZE) == 0) {
+            size_t total = offer_total(&g->offer), at = get32(d + 1 + G64_PACK_ID_SIZE), len = (size_t)(n - PIECE_HEAD);
             if (at != g->packHave || len > total - g->packHave)
                 break;
-            memcpy(g->packData + at, d + 5, len);
+            memcpy(g->packData + at, d + PIECE_HEAD, len);
             g->packHave += len;
             if (g->packHave == total)
                 g->packState = G64_PACK_LOADED;
@@ -1017,8 +1082,10 @@ g64_session_state g64_session_poll(g64_session *g, uint32_t now, g64_game_fn on_
             }
             if (q->gone)
                 continue;
-            /* A player who lacks the pack gets the offer until they answer it. Their place is held only so long. */
-            if (q->needPack && q->proven && !q->packAsked && (q->lastOffer == 0 || now - q->lastOffer >= RESEND)) {
+            /* A player who lacks the pack gets the offer until they answer it. Their place is held only so long. A
+               player who is still to answer the lobby message gets it first: they take no offer before. */
+            if (q->needPack && q->proven && !q->packAsked && !q->lobbyWait &&
+                (q->lastOffer == 0 || now - q->lastOffer >= RESEND)) {
                 q->lastOffer = now ? now : 1;
                 send_offer(g, q);
             }
@@ -1032,8 +1099,6 @@ g64_session_state g64_session_poll(g64_session *g, uint32_t now, g64_game_fn on_
                 q->used = 0;
                 continue;
             }
-            if (q->needPack)
-                continue;
             if (q->lobbyWait) {
                 /* Back to the lobby: the message goes again until the player answers it. A player who hasn't
                    answered within TIMEOUT ms has no place any more. */
@@ -1053,6 +1118,8 @@ g64_session_state g64_session_poll(g64_session *g, uint32_t now, g64_game_fn on_
                 }
                 continue;
             }
+            if (q->needPack)
+                continue;
             joined++;
         }
         if (g->state == G64_SESSION_WAITING && joined == g->players && !g->hold)
@@ -1285,6 +1352,52 @@ void g64_session_set_pack(g64_session *g, const uint8_t *id) {
         memcpy(g->pack, id, G64_PACK_ID_SIZE);
     else
         memset(g->pack, 0, G64_PACK_ID_SIZE);
+}
+
+void g64_session_set_pack_name(g64_session *g, const char *name) {
+    clean_text(g->packName, sizeof g->packName, (const uint8_t *)(name ? name : ""), name ? strlen(name) : 0);
+}
+
+int g64_session_lobby_pack(g64_session *g, const uint8_t *id, const g64_pack_offer *info, const uint8_t *bytes,
+                           uint32_t now) {
+    int p;
+    if (!g->host || g->state != G64_SESSION_WAITING)
+        return -1;
+    g64_session_set_pack(g, id);
+    g64_session_send_pack(g, info, bytes);
+    for (p = 1; p < g->players; p++) {
+        peer *q = &g->peers[p];
+        if (!q->used || q->gone || q->kicked)
+            continue;
+        /* A player who was still downloading the last pack gets the new offer too: it ends their download, and
+           a player who has the new pack already says so at once. */
+        if (memcmp(q->pack, g->pack, G64_PACK_ID_SIZE) == 0 && !q->needPack)
+            continue;
+        q->needPack = 1;
+        q->packAsked = 0;
+        q->lastOffer = 0;
+        q->packSent = 0;
+        q->packOver = 0;
+        q->packServed = 0;
+        q->packSince = now ? now : 1;
+    }
+    return 0;
+}
+
+int g64_session_pack_needed(const g64_session *g, int p) {
+    return g->host && p >= 1 && p < g->players && g->peers[p].used && !g->peers[p].gone && g->peers[p].needPack;
+}
+
+unsigned g64_session_pack_serial(const g64_session *g) { return g->offerSerial; }
+
+int g64_session_room_setup(const g64_session *g, int *level, int *flags, short *custom, char *pack, size_t packSize) {
+    if (g->host || !g->setupHave)
+        return 0;
+    *level = g->setupLevel;
+    *flags = g->setupFlags;
+    memcpy(custom, g->setupCustom, sizeof g->setupCustom);
+    snprintf(pack, packSize, "%s", g->setupPack);
+    return 1;
 }
 
 void g64_session_send_pack(g64_session *g, const g64_pack_offer *info, const uint8_t *bytes) {

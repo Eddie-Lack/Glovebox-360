@@ -381,6 +381,8 @@ enum { PACK_NO, PACK_ASK, PACK_YES };
 static int packPolicy = PACK_NO;
 /* The offer that waits for the player's answer: 1 while it waits, and whether this machine has kept that pack. */
 static int packAsking, packKept;
+/* On a joiner: the session's count of offers that the question above is about (g64_session_pack_serial). */
+static unsigned offerSeen;
 static g64_pack keptPack = {.level = -1};
 /* What the check of a pack's models.bin asks the game: the retail bank numbers its bank switch has. The rules that
    need the ROM's index run before the game is built (check_pack_ids_and_models). */
@@ -413,19 +415,21 @@ static int packTaken;
 /* Loads the player's own pack from ownPackDir. Its level file must pass the check of its structure, as a download
  * must: the game's parser trusts the file, and a file that fails the check can crash the game. A folder may come
  * from another player too. */
-static int load_own_pack(char *err, size_t errSize) {
+static int load_pack_dir(const char *dir, g64_pack *p, char *err, size_t errSize) {
     const char *why;
-    if (g64_pack_load(ownPackDir, &gameBanks, &pack, err, errSize) != 0)
+    if (g64_pack_load(dir, &gameBanks, p, err, errSize) != 0)
         return -1;
     /* A pack of a script alone has no level file. */
-    why = pack.lev ? g64_pack_check_strict(&pack, NULL) : NULL;
+    why = p->lev ? g64_pack_check_strict(p, NULL) : NULL;
     if (why) {
         snprintf(err, errSize, "the pack's level file doesn't pass the check (%s)", why);
-        g64_pack_free(&pack);
+        g64_pack_free(p);
         return -1;
     }
     return 0;
 }
+
+static int load_own_pack(char *err, size_t errSize) { return load_pack_dir(ownPackDir, &pack, err, errSize); }
 
 int netplay_set_pack(const char *dir, char *err, size_t errSize) {
     g64_pack_free(&pack);
@@ -915,11 +919,10 @@ const char *netplay_player_name(int p) { return session ? g64_session_name(sessi
 void netplay_set_start_alone(int on) { startAlone = on != 0; }
 void netplay_start_now(void) {
     if (session && chost) {
-        /* In the waiting room after a game the host may have chosen another level. Each game gets a new seed. */
-        if (lobbySession) {
-            g64_session_set_start_level(session, start_level());
+        /* The host's latest choices go with the start. Each game after the first gets a new seed. */
+        netplay_lobby_update();
+        if (lobbySession)
             g64_session_set_seed(session, now_ms() * 2654435761u ^ (uint32_t)g64_session_game(session));
-        }
         g64_session_begin(session);
     }
 }
@@ -1154,28 +1157,24 @@ static G64RomBanks *rom_index(int game, char *err, size_t errSize) {
  * of such a pack need its folder. The log says why a pack isn't offered. A pack whose level isn't the ROM's, whose
  * level file passes the strict check, and whose level names an object that no bank of the level has stops the session
  * here, before anyone downloads it. Returns 0, or -1 with the message in err. */
-static int host_offer_pack(char *err, size_t errSize) {
-    g64_pack_offer info;
+static int pack_offer_prepare(g64_pack *p, uint8_t **blob, g64_pack_offer *info, char *err, size_t errSize) {
     g64_pack_banks banks = gameBanks;
     G64RomBanks *index = NULL;
     size_t blobSize, at = 0;
     char why[240];
     const char *idWhy;
     int bad, rule = 0;
-    free(packBlob);
-    packBlob = NULL;
-    if (!pack.manifest) {
-        g64_session_send_pack(session, NULL, NULL);
+    *blob = NULL;
+    if (!p->manifest)
         return 0;
-    }
     /* The rule for the level file's object ids runs first, as soon as the pack's level isn't one of the ROM's and its
        level file passes the strict check: on any other file it would give the structure's message as a refused id.
        A failure stops the session even when the models rules below would refuse the pack too. The game's own tables
        aren't read yet: the ROM's code is read at power-on, after this. The rule runs here with the committed tables
        (packrom.h), which make levcheck compares with the game's. check_pack_ids_and_models runs it again with the
        game's tables when the game starts. */
-    if (g64_pack_rom_level(&pack, baseRom, baseRomSize) < 0 && g64_pack_check_strict(&pack, NULL) == NULL) {
-        idWhy = baseRom ? g64_pack_check_ids_rom(&pack, baseRom, baseRomSize, &rule, &at) : "there's no ROM";
+    if (g64_pack_rom_level(p, baseRom, baseRomSize) < 0 && g64_pack_check_strict(p, NULL) == NULL) {
+        idWhy = baseRom ? g64_pack_check_ids_rom(p, baseRom, baseRomSize, &rule, &at) : "there's no ROM";
         if (idWhy && rule == 2) {
             snprintf(err, errSize, "the level pack's models were refused: %s (object bank %u)", idWhy, (unsigned)at);
             return -1;
@@ -1191,7 +1190,7 @@ static int host_offer_pack(char *err, size_t errSize) {
             return -1;
         }
     }
-    if (pack.models) {
+    if (p->models) {
         index = rom_index(0, why, sizeof why);
         if (!index) {
             plog_printf("g64coopdx: %s: the pack isn't sent to other players", why);
@@ -1199,25 +1198,125 @@ static int host_offer_pack(char *err, size_t errSize) {
         }
         banks.rom = index;
     }
-    bad = g64_pack_may_send(&pack, baseRom, baseRomSize, &banks, why, sizeof why);
+    bad = g64_pack_may_send(p, baseRom, baseRomSize, &banks, why, sizeof why);
     g64_rombanks_free(index);
     if (bad) {
         plog_printf("g64coopdx: %s: the pack isn't sent to other players", why);
         return 0;
     }
-    packBlob = g64_pack_blob(&pack, &blobSize);
-    if (!packBlob)
+    *blob = g64_pack_blob(p, &blobSize);
+    if (!*blob)
         return 0;
-    memset(&info, 0, sizeof info);
-    snprintf(info.name, sizeof info.name, "%s", pack.name);
-    info.manifestSize = pack.manifestSize;
-    info.levSize = pack.levSize;
-    info.scriptSize = pack.scriptSize;
-    info.modelsSize = pack.modelsSize;
-    g64_session_send_pack(session, &info, packBlob);
-    plog_printf("g64coopdx: players without the level pack \"%s\" can download it from this host (%u KB)", pack.name,
+    memset(info, 0, sizeof *info);
+    snprintf(info->name, sizeof info->name, "%s", p->name);
+    info->manifestSize = p->manifestSize;
+    info->levSize = p->levSize;
+    info->scriptSize = p->scriptSize;
+    info->modelsSize = p->modelsSize;
+    plog_printf("g64coopdx: players without the level pack \"%s\" can download it from this host (%u KB)", p->name,
                 (unsigned)((blobSize + 1023) / 1024));
     return 0;
+}
+
+static int host_offer_pack(char *err, size_t errSize) {
+    g64_pack_offer info;
+    free(packBlob);
+    packBlob = NULL;
+    if (!pack.manifest) {
+        g64_session_send_pack(session, NULL, NULL);
+        return 0;
+    }
+    if (pack_offer_prepare(&pack, &packBlob, &info, err, errSize) != 0)
+        return -1;
+    if (packBlob)
+        g64_session_send_pack(session, &info, packBlob);
+    return 0;
+}
+
+/* The host's choices while the session waits (netplay.h). */
+int netplay_lobby_host(void) { return session && chost && cstate == C_SESSION && !startAlone && !editorFlags; }
+
+void netplay_lobby_update(void) {
+    if (!netplay_lobby_host())
+        return;
+    g64_session_set_flags(session, hostFlags | editorFlags | (canvas_pack() ? G64_FLAG_CANVAS_SONG : 0));
+    g64_session_set_start_level(session, start_level());
+    g64_session_set_pack_name(session, pack.manifest ? pack.name : "");
+}
+
+void netplay_lobby_custom(const short *values) {
+    if (netplay_lobby_host())
+        g64_session_set_custom(session, values);
+}
+
+int netplay_lobby_custom_values(short *out) {
+    int i;
+    if (!netplay_lobby_host())
+        return 0;
+    for (i = 0; i < G64C_COUNT; i++)
+        out[i] = (short)g64_custom_clamp(i, g64_session_custom(session)[i]);
+    return 1;
+}
+
+int netplay_lobby_set_pack(const char *dir, char *err, size_t errSize) {
+    g64_pack next = {.level = -1, .start = -1};
+    g64_pack_offer info;
+    uint8_t *blob = NULL;
+    if (!netplay_lobby_host())
+        return netplay_set_pack(dir, err, errSize);
+    if (dir && dir[0]) {
+        if (strlen(dir) >= sizeof ownPackDir) {
+            snprintf(err, errSize, "the level pack's path is too long");
+            return -1;
+        }
+        if (load_pack_dir(dir, &next, err, errSize) != 0)
+            return -1;
+        if (pack_offer_prepare(&next, &blob, &info, err, errSize) != 0) {
+            g64_pack_free(&next);
+            return -1;
+        }
+    }
+    /* A pack that stays on this machine can't reach the players who are in, or who come. */
+    if (next.manifest && !blob) {
+        g64_pack_free(&next);
+        snprintf(err, errSize, "this pack stays on this machine");
+        return -1;
+    }
+    /* The session takes the new pack's bytes before the old ones go. */
+    g64_session_lobby_pack(session, next.manifest ? next.id : NULL, blob ? &info : NULL, blob, now_ms());
+    free(packBlob);
+    packBlob = blob;
+    g64_pack_free(&pack);
+    pack = next;
+    packTaken = 0;
+    snprintf(ownPackDir, sizeof ownPackDir, "%s", next.manifest ? dir : "");
+    sessionPack = pack.manifest != NULL;
+    netplay_lobby_update();
+    plog_printf("g64coopdx: the next game's level pack is %s%s%s", pack.manifest ? "\"" : "",
+                pack.manifest ? pack.name : "none", pack.manifest ? "\"" : "");
+    return 0;
+}
+
+int netplay_lobby_lacking(void) {
+    int p, n = 0;
+    if (!netplay_lobby_host())
+        return 0;
+    for (p = 1; p < g64_session_players(session); p++)
+        n += g64_session_pack_needed(session, p);
+    return n;
+}
+
+typedef char setup_fits[NETPLAY_SETUP_CUSTOM == G64_SESSION_CUSTOM && G64C_COUNT <= G64_SESSION_CUSTOM ? 1 : -1];
+
+int netplay_lobby_setup(netplay_setup *out) {
+    int flags = 0;
+    if (!session || chost || cstate != C_SESSION ||
+        !g64_session_room_setup(session, &out->level, &flags, out->custom, out->pack, sizeof out->pack))
+        return 0;
+    out->normalBall = (flags & G64_FLAG_NORMAL_BALL) != 0;
+    out->anyBall = (flags & G64_FLAG_ANY_BALL) != 0;
+    out->anyWorld = (flags & G64_FLAG_ANY_WORLD) != 0;
+    return 1;
 }
 
 /* On a joiner: takes p as the session's pack, in place of the one this program started with. */
@@ -1250,6 +1349,12 @@ static int joiner_pack(void) {
     const g64_pack_offer *o = g64_session_pack_offer(session);
     g64_pack_state st = g64_session_pack_state(session);
     char err[260];
+    /* The host changed its pack while the session waits: the question about the last offer goes. */
+    if (g64_session_pack_serial(session) != offerSeen) {
+        offerSeen = g64_session_pack_serial(session);
+        packAsking = packKept = 0;
+        g64_pack_free(&keptPack);
+    }
     if (st == G64_PACK_OFFERED && !packAsking) {
         if (o->manifestSize + o->levSize + o->scriptSize + o->modelsSize == 0) {
             /* The host plays without a pack: so does this machine. */
@@ -1753,6 +1858,7 @@ static int start_session(const char *join, int hostPort, const char *relay, cons
                          int deadline, const uint8_t *rom, size_t romSize, char *err, size_t errSize) {
     cerror[0] = 0;
     packAsking = packKept = 0;
+    offerSeen = 0;
     if (packTaken) {
         /* The last session's pack was the host's. This session starts with the player's own, or with none. */
         char why[200];
@@ -1878,7 +1984,10 @@ int netplay_poll(void) {
         cjoined = g64_session_joined(session);
         if (!chost && joiner_pack() != 0)
             return -1;
-        if (chost)
+        if (chost && netplay_lobby_lacking() > 0)
+            snprintf(cstatus, sizeof cstatus, "%d of %d players are in. %d getting the level pack", cjoined, cwanted,
+                     netplay_lobby_lacking());
+        else if (chost)
             snprintf(cstatus, sizeof cstatus, "%d of %d players are in", cjoined, cwanted);
         else if (packAsking)
             snprintf(cstatus, sizeof cstatus, "The host plays a level pack.");
@@ -1910,6 +2019,7 @@ void netplay_cancel(void) {
         net_relay_announce(sock, build_hash(), cwanted, 0, 0, 0, publicTitle[0] ? publicTitle : myName);
     netplay_rooms_close();
     packAsking = packKept = 0;
+    offerSeen = 0;
     g64_pack_free(&keptPack);
     /* The others learn at once that this player has gone, and a host's room closes at the relay at once. */
     if (session && !failed)

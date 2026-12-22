@@ -66,6 +66,29 @@ int netplay_lobby_requested(void);
 void netplay_set_lobby_allowed(int on);
 void netplay_lobby(void);
 int netplay_in_lobby(void);
+/* The host's choices while the session waits, before the first start and back in the lobby. netplay_lobby_host is 1
+ * then (not for a game alone or the level editor). netplay_lobby_update gives the session the host's flags (BALL
+ * CONTROLS, BALLS, WORLDS), the start level and the pack's name: the joiners see them on JOINING, and the start takes
+ * them. netplay_lobby_custom sets the custom options for the next start (NULL: the defaults), and
+ * netplay_lobby_custom_values reads them. netplay_lobby_set_pack changes the session's pack (NULL or "": none) with
+ * the players in: each one who lacks it gets the offer. A pack that fails a check, or stays on this machine, is
+ * refused with the reason in err, and the session keeps its pack. Away from the lobby it is
+ * netplay_set_pack. netplay_lobby_lacking counts the players in the room who don't have the pack yet.
+ * netplay_lobby_setup gives a joiner the host's choices from the room's list (session.h, "room"); 0 before one came.
+ * Its custom values are G64C_COUNT options of g64customdef.h, then zeros. */
+int netplay_lobby_host(void);
+void netplay_lobby_update(void);
+void netplay_lobby_custom(const short *values);
+int netplay_lobby_custom_values(short *out);
+int netplay_lobby_set_pack(const char *dir, char *err, size_t errSize);
+int netplay_lobby_lacking(void);
+#define NETPLAY_SETUP_CUSTOM 32
+typedef struct {
+    int level, normalBall, anyBall, anyWorld;
+    short custom[NETPLAY_SETUP_CUSTOM];
+    char pack[40];
+} netplay_setup;
+int netplay_lobby_setup(netplay_setup *out);
 /* While connecting: a line for the player, the room's code once the relay has given one ("" before), and how many
  * players are in (on the host). */
 const char *netplay_wait_status(void);
