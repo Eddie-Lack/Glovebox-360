@@ -26,7 +26,7 @@ Past the first or the last bar, the choice goes round to the other end
 | `MULTIPLAYER` | `HOST GAME` and `JOIN GAME`. See _[Hosting and joining](Hosting-and-joining.md)_ |
 | `LEVEL EDITOR` | `CANVAS`, `EDIT LEVEL`, `EDIT PACK`, `MY LEVELS`. See _[The level editor](The-level-editor.md)_ |
 | `SETTINGS` | `PLAYER`, `CAMERA`, `ONLINE`, `CONTROLS`, `GRAPHICS`, `AUDIO`. See _[Settings](Settings.md)_ |
-| `MODS` | `NONE` and every pack the game finds. See _[MODS](#mods)_ below |
+| `MODS` | `NONE`, every pack the game finds, and `SWAPS`. See _[MODS](#mods)_ below |
 
 `EXIT` closes the program
 
@@ -109,6 +109,8 @@ The game finds packs in `packs` next to the program, in `packs` in the folder yo
 
 MODS reads the packs again each time it opens. A new download, save or copied folder shows without a restart.
 
+`SWAPS`, the last bar, opens the swap packs. See _[SWAPS](#swaps)_ below
+
 ### A pack's page
 
 The panel shows what the pack is, where it comes from, its level, `GAME DATA` and its check
@@ -132,6 +134,29 @@ During a game you host, the Esc menu's `Mod options` changes them. Everyone gets
 You can only delete your own packs: downloads and Forge saves. `DELETE` is gray for the packs that came with the game.
 
 Deleting the chosen pack sets the choice to `NONE`
+
+## SWAPS
+
+`SWAPS` lists the swap packs in `swaps` in your own folder, each `ON` or `OFF`. See _[Swap packs](Swap-packs.md)_
+
+- A new pack is `ON`, at the end of the list
+- A pack without a good `swap.txt` is gray
+- The panel shows the highlighted pack: its description, `AUTHOR`, `VERSION`, and `PICTURES` in use. A picture that can't be used shows why, under them
+- A on a pack opens its page
+
+SWAPS reads the packs again each time it opens
+
+### A swap pack's page
+
+| Bar | What it does |
+| --- | --- |
+| `USE` | `ON` or `OFF`. The change shows at once |
+| `MOVE UP` | One place up the list. Gray at the top |
+| `MOVE DOWN` | One place down the list. Gray at the bottom |
+
+A texture that two packs replace shows the picture of the pack higher on the list
+
+The game keeps the list in `swaps.txt` in your own folder
 
 ---
 

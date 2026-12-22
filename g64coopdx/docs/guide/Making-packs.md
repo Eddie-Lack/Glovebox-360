@@ -122,4 +122,4 @@ A pack whose level is one of the game's levels, unchanged or saved from the Forg
 
 ---
 
-_[← The level editor](The-level-editor.md)_ · _[Contents](README.md)_ · _[VR →](VR.md)_
+_[← The level editor](The-level-editor.md)_ · _[Contents](README.md)_ · _[Swap packs →](Swap-packs.md)_

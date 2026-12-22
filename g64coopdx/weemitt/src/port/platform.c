@@ -37,6 +37,7 @@ int engine_load(struct Engine *e, const void *buffer);
 /* g64coopdx: the online mode (g64coopdx's src/client/netplay.c). */
 #include "../../../src/client/netplay.h"
 #include "../../../src/client/vrxr.h"
+#include "../../../src/client/swaps.h"
 #include "g64launcher.h"
 #include "soundtable.h"
 #include "../../../src/archipelago/apclient.h"
@@ -2925,6 +2926,10 @@ static void open_shot_window(void) {
     }
     gfx_set_loader(SDL_GL_GetProcAddress);
     gfx_init();
+#ifdef PORT_STUDIO
+    /* g64coopdx: the player's swap packs (src/client/swaps.h). */
+    g64_swaps_load();
+#endif
     port_hud_side_hook = hud_side;
     {
         Settings st;
@@ -4628,6 +4633,10 @@ int main(int argc, char **argv) {
     open_pad();
     gfx_set_loader(SDL_GL_GetProcAddress);
     gfx_init();
+#ifdef PORT_STUDIO
+    /* g64coopdx: the player's swap packs (src/client/swaps.h). */
+    g64_swaps_load();
+#endif
     port_hud_side_hook = hud_side;
     apply_gfx_options(&settings);
     port_set_space_demo(opt.spaceDemo);

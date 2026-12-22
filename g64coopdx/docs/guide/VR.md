@@ -109,4 +109,4 @@ The log holds no game data. It's safe to send.
 
 ---
 
-_[← Making packs](Making-packs.md)_ · _[Contents](README.md)_ · _[Problems and reports →](Problems-and-reports.md)_
+_[← Swap packs](Swap-packs.md)_ · _[Contents](README.md)_ · _[Problems and reports →](Problems-and-reports.md)_

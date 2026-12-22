@@ -49,6 +49,9 @@
    nothing.
 9. SINGLEPLAYER's STUDIO: weemitt's studio self-test from the bar, the studio's windows and pause in STUDIO, its
    Leave while paused, and NEW GAME after it without any of them (studio).
+10. MODS's SWAPS (swaps): the swap packs in the program's folder, by folder name and all on before a list exists. A
+   pack whose swap.txt can't be read is gray. USE turns a pack off, MOVE DOWN moves it, and swaps.txt keeps the
+   order and what is on. The pictures in use change at once.
 
     tests/rom/menu.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -58,10 +61,12 @@ import argparse
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from startscreen import Program, check, window_of, screenshot, LOBBY_PORT, RELAY_PORT  # noqa: E402
@@ -1506,6 +1511,83 @@ def mods(args, work, display, shots):
     return ok
 
 
+def swap_pack(home, folder, name, keys):
+    """A swap pack in the program's folder for settings, with a picture of one color for each key."""
+    path = os.path.join(pref_dir(home), "swaps", folder, "textures")
+    os.makedirs(path)
+    if name is not None:
+        with open(os.path.join(path, "..", "swap.txt"), "w") as f:
+            f.write("name=%s\nauthor=Test\n" % name)
+    for key in keys:
+        row = b"\0" + b"\x10\x20\x30\xff" * 4
+        data = zlib.compress(row * 4)
+
+        def chunk(kind, body):
+            return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+        with open(os.path.join(path, key + ".png"), "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 6, 0, 0, 0)) +
+                    chunk(b"IDAT", data) + chunk(b"IEND", b""))
+
+
+def swaps(args, work, display, shots):
+    """MODS's SWAPS: the list, USE, MOVE DOWN and swaps.txt."""
+    ok = True
+    home = os.path.join(work, "swaps")
+    swap_pack(home, "blue", "BLUE", ["00000000000000a1", "00000000000000a2"])
+    swap_pack(home, "red", "RED", ["00000000000000b1"])
+    swap_pack(home, "broken", None, ["00000000000000c1"])
+    one = Program(args, work, "swaps", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    pid = one.proc.pid
+    listed = os.path.join(pref_dir(home), "swaps.txt")
+
+    def keys(*k):
+        xkey(display, pid, *k)
+
+    def seen(pattern, seconds=20):
+        return one.wait_for(pattern, seconds)
+
+    try:
+        ok &= check(seen(r"swap packs: 3, 3 pictures in use\n", 90) is not None, "the program uses the two packs' pictures")
+        ok &= check(seen(r"swap pack broken: no swap.txt") is not None, "it says why the third pack can't be used")
+        ok &= check(seen(r"start screen page: MAIN\n", 90) is not None, "the menu shows")
+        time.sleep(4)
+        # MODS opens on NONE; up goes round to SWAPS, its last bar.
+        keys("Down", "Down", "Down", "Down", "Return")
+        ok &= check(seen(r"start screen mods: ") is not None, "MODS shows")
+        keys("Up", "Return")
+        m = seen(r"start screen swaps: (.*)\n")
+        ok &= check(m is not None and m.group(1) == "blue on; broken on; red on;",
+                    "SWAPS lists the packs by folder, all on (%s)" % (m and m.group(1)))
+        snap(shots, pid, display, "swaps-list", 1)
+        keys("Return")
+        ok &= check(seen(r"start screen page: SWAP\nstart screen rows: USE, MOVE UP, MOVE DOWN\n") is not None, "a pack's page")
+        snap(shots, pid, display, "swaps-pack", 1)
+        keys("Return")
+        ok &= check(seen(r"swap packs: 3, 1 pictures in use\n") is not None, "USE turns BLUE off: RED's picture alone")
+        # MOVE UP is gray on the first pack: down goes to MOVE DOWN.
+        keys("Down", "Return")
+        ok &= check(seen(r"start screen page: SWAP\n(.|\n)*swap packs: 3, 1 pictures in use\n(.|\n)*"
+                         r"swap packs: 3, 1 pictures in use\n") is not None, "MOVE DOWN loads the list again")
+        keys("Escape")
+        m = seen(r"start screen swaps: (broken.*)\n")
+        ok &= check(m is not None and m.group(1) == "broken on; blue off; red on;",
+                    "B goes back to SWAPS, with BLUE second and off (%s)" % (m and m.group(1)))
+        text = open(listed).read() if os.path.exists(listed) else ""
+        ok &= check(text == "on broken\noff blue\non red\n", "swaps.txt keeps the order and what is on (%r)" % text)
+    finally:
+        if not ok:
+            print(one.text()[-3000:])
+        one.stop()
+    # The next start reads the list.
+    two = Program(args, work, "swaps", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    try:
+        ok &= check(two.wait_for(r"swap packs: 3, 1 pictures in use\n", 90) is not None,
+                    "the next start uses the list as it was left")
+    finally:
+        two.stop()
+    return ok
+
+
 # The menu's bars in a 960x720 window (three pixels for each of the picture's points): their middle, and the middle
 # of the bar of row i of the window (g64title.c: the rows' places are MENU_TOP + MENU_STEP i, that is 54 + 31 i, and
 # the bar's middle is 2 points above).
@@ -1668,7 +1750,8 @@ def main():
     p.add_argument("--lobby", default="build/lobby")
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--shots", default=None)
-    p.add_argument("--only", default=None, help="walk, exit, rounds, editor, mods, single, practice, boot, studio or mouse")
+    p.add_argument("--only", default=None,
+                   help="walk, exit, rounds, editor, mods, swaps, single, practice, boot, studio or mouse")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("menu: skipped, no ROM (set GLOVER_ROM)")
@@ -1706,6 +1789,8 @@ def main():
             ok &= editor(args, work, display, shots)
         if args.only in (None, "mods"):
             ok &= mods(args, work, display, shots)
+        if args.only in (None, "swaps"):
+            ok &= swaps(args, work, display, shots)
         if args.only in (None, "single"):
             ok &= single(args, work, display, shots)
             ok &= no_start(args, work, display, shots)

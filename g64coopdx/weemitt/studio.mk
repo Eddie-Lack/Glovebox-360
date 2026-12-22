@@ -56,7 +56,7 @@ G64_ROOT := ..
 G64_SRCS := $(addprefix $(G64_ROOT)/src/,client/netplay.c client/instances.c client/imsg.c client/pack.c client/packzip.c client/packopts.c client/levcheck.c session/session.c session/seal.c \
             net/udp.c rollback/rollback.c rollback/engine_game.c client/sound.c client/soundout.c client/crowdsound.c client/podsound.c client/podwatch.c client/podsave.c client/podtour.c client/podghost.c client/podpick.c \
             client/fla2.c client/rombanks.c client/rombanks_game.c client/bankcheck.c client/bankranges.c \
-            client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrinput.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/bossfree.c client/nonstop.c client/flyover.c client/soloslots.c client/packdir.c client/pausestyle.c client/pausedeluxe.c client/pausemenu.c client/osk.c client/practice.c client/practicefile.c client/prmenu.c client/prbind.c client/prmenus.c client/prmemview.c)
+            client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrinput.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/bossfree.c client/nonstop.c client/flyover.c client/soloslots.c client/packdir.c client/pausestyle.c client/pausedeluxe.c client/pausemenu.c client/osk.c client/practice.c client/practicefile.c client/prmenu.c client/prbind.c client/prmenus.c client/prmemview.c client/swappack.c client/swapload.c client/swaps.c)
 # g64coopdx: the Archipelago client (src/archipelago) and its libraries, mbedTLS and zlib, which
 # tools/build_ap_deps.sh builds into deps/ap-linux64 and deps/ap-mingw64.
 G64_AP_SRCS := $(addprefix $(G64_ROOT)/src/archipelago/,apclient.c apnet.c approto.c apjson.c apws.c apsave.c)
@@ -67,7 +67,7 @@ G64_SRCS += $(G64_AP_SRCS)
 G64_UPDATE_SRCS := $(addprefix $(G64_ROOT)/src/update/,upver.c uphttp.c uparchive.c upfiles.c upnet.c update.c)
 G64_SRCS += $(G64_UPDATE_SRCS)
 G64_OBJS := $(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_SRCS))
-$(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_AP_SRCS) $(G64_UPDATE_SRCS)): BF_CFLAGS += -I$(G64_AP_DIR)/include
+$(patsubst $(G64_ROOT)/src/%.c,$(BUILD)/g64/%.o,$(G64_AP_SRCS) $(G64_UPDATE_SRCS) $(G64_ROOT)/src/client/swappack.c): BF_CFLAGS += -I$(G64_AP_DIR)/include
 STUDIO_OBJS += $(G64_OBJS) $(BUILD)/src/port/g64launcher.o $(BUILD)/src/port/g64pausestyles.o $(BUILD)/g64/monocypher.o
 
 # The Windows program's icon and version (src/port/g64coopdx.rc).
@@ -117,6 +117,11 @@ $(BUILD)/g64/client/vrxr.o: $(G64_ROOT)/src/client/vrxr.c $(G64_ROOT)/src/client
                             $(wildcard $(G64_ROOT)/third_party/openxr/include/openxr/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(HOST_CFLAGS) -I$(G64_ROOT)/third_party/openxr/include -c $< -o $@
+
+# The swap packs talk to SDL and the renderer (src/client/swaps.h).
+$(BUILD)/g64/client/swaps.o: $(G64_ROOT)/src/client/swaps.c $(wildcard $(G64_ROOT)/src/*/*.h) src/gfx/gfx.h src/port/u8file.h
+	@mkdir -p $(dir $@)
+	$(CC) $(HOST_CFLAGS) -c $< -o $@
 
 # The sound output talks to SDL.
 $(BUILD)/g64/client/soundout.o: $(G64_ROOT)/src/client/soundout.c $(wildcard $(G64_ROOT)/src/*/*.h) src/lib/glover.h

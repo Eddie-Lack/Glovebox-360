@@ -778,6 +778,37 @@ hoops-unit: build/tests/hoops_test
 
 test: hoops-unit
 
+# Swap packs' files without the game (src/client/swappack.h, src/client/swapload.h), on Linux and under Wine: the
+# PNG reader against the files of tests/net/swappng.py, swap.txt, swaps.txt and a swaps folder. Both must print the
+# same.
+.PHONY: swappack-unit swappack-unit-windows
+SWAPPACK_SRC := src/client/swappack.c src/client/swapload.c
+SWAPPACK_DEPS := src/client/swappack.h src/client/swapload.h weemitt/src/port/u8file.h
+build/tests/swappack_test: tests/net/swappack_test.c $(SWAPPACK_SRC) $(SWAPPACK_DEPS) | ap-deps
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -I $(AP_LINUX)/include -o $@ tests/net/swappack_test.c $(SWAPPACK_SRC) \
+	    -L $(AP_LINUX)/lib -lz
+build/tests/swappack_test.exe: tests/net/swappack_test.c $(SWAPPACK_SRC) $(SWAPPACK_DEPS) | ap-deps-windows
+	@mkdir -p build/tests
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -I $(AP_MINGW)/include -o $@ tests/net/swappack_test.c \
+	    $(SWAPPACK_SRC) -L $(AP_MINGW)/lib -lz
+build/tests/swappng/cases.txt: tests/net/swappng.py
+	python3 tests/net/swappng.py build/tests/swappng
+
+swappack-unit: build/tests/swappack_test build/tests/swappng/cases.txt
+	build/tests/swappack_test build/tests/swappng build/tests/swappack-linux > build/tests/swappack_test.out \
+	    || { cat build/tests/swappack_test.out; exit 1; }
+	tail -1 build/tests/swappack_test.out
+
+swappack-unit-windows: build/tests/swappack_test.exe build/tests/swappng/cases.txt swappack-unit
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/swappack_test.exe build/tests/swappng \
+	    build/tests/swappack-windows | tr -d '\r' > build/tests/swappack_test-windows.out
+	tail -1 build/tests/swappack_test-windows.out
+	cmp build/tests/swappack_test.out build/tests/swappack_test-windows.out
+
+test: swappack-unit
+test-windows: swappack-unit-windows
+
 # Glod's pod physics without the game (weemitt/src/game/g64podphys.h).
 .PHONY: pod-unit
 build/tests/podphys_test: tests/net/podphys_test.c weemitt/src/game/g64podphys.h
@@ -1000,6 +1031,13 @@ forgewindow: client server
 # screen's keys and the mouse; Linux, under Xvfb (needs the ROM and xdotool).
 cheatswindow: client server
 	python3 tests/rom/cheats_window.py --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
+# Swap packs online (tests/rom/swaps_window.py, docs/swap-packs.md): a host and a joiner with different swaps finish
+# a level with no desync and no hash mismatch, and each window shows its own swaps; Linux, under Xvfb (needs the ROM,
+# xdotool and ImageMagick).
+.PHONY: swapswindow
+swapswindow: client server
+	python3 tests/rom/swaps_window.py --rom "$$GLOVER_ROM" --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
 # The CUSTOM page in the window (tests/rom/custom_window.py): SINGLEPLAYER's and HOST GAME's, the keys and the mouse,
 # custom.txt, a level played alone with the options, a host and a joiner with the same options, and NON-STOP; Linux,
@@ -1402,6 +1440,11 @@ build/g64pack.exe: tools/g64pack.c $(PACK_SRC) $(PACK_DEPS) src/client/levcheck.
 	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -o $@ tools/g64pack.c $(PACK_SRC) build/g64pack_lua-windows.o \
 	    -lm
 
+# The readers need zlib alone: the system's (zlib1g-dev), as the updater's do.
+build/tests/swappack_fuzz: tests/fuzz/swappack_fuzz.c src/client/swappack.c src/client/swappack.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/swappack_fuzz.c src/client/swappack.c -lz
+
 build/tests/packzip_fuzz: tests/fuzz/packzip_fuzz.c src/client/packzip.c src/client/packzip.h
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/packzip_fuzz.c src/client/packzip.c
@@ -1765,7 +1808,7 @@ fuzz-update-targz: build/tests/update_fuzz_targz
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-lua-api fuzz-pack fuzz-packzip fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
     fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-prsettings fuzz-podsave fuzz-podghost \
-    fuzz-podpick fuzz-update-json fuzz-update-sums fuzz-update-http fuzz-update-zip fuzz-update-targz
+    fuzz-podpick fuzz-update-json fuzz-update-sums fuzz-update-http fuzz-update-zip fuzz-update-targz fuzz-swappack
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.
@@ -1813,6 +1856,14 @@ fuzz-packzip: build/tests/packzip_fuzz build/g64pack
 	@mkdir -p build/fuzz-corpus-packzip
 	build/g64pack zip packs/garib-island build/fuzz-corpus-packzip/garib-island.zip > /dev/null
 	build/tests/packzip_fuzz -max_total_time=$(FUZZ_TIME) -max_len=65536 build/fuzz-corpus-packzip
+fuzz-swappack: build/tests/swappack_fuzz
+	@mkdir -p build/fuzz-corpus-swappack build/tests/swappng-seeds
+	python3 tests/net/swappng.py build/tests/swappng-seeds
+	for f in build/tests/swappng-seeds/*.png; do { printf '\000'; cat "$$f"; } > build/fuzz-corpus-swappack/$$(basename "$$f"); done
+	printf '\001name=Shiny\nauthor=Ana\nversion=1\ndescription=A brighter glove.\n' > build/fuzz-corpus-swappack/info
+	printf '\002on blue\noff red\non green\n' > build/fuzz-corpus-swappack/list
+	printf '\0030123456789abcdef-glove.png' > build/fuzz-corpus-swappack/name
+	build/tests/swappack_fuzz -max_total_time=$(FUZZ_TIME) -max_len=65536 -rss_limit_mb=4096 build/fuzz-corpus-swappack
 fuzz-lua-api: build/tests/lua_api_fuzz
 	@mkdir -p build/fuzz-corpus-lua-api
 	build/tests/lua_api_fuzz -max_total_time=$(FUZZ_TIME) -max_len=512 -timeout=20 build/fuzz-corpus-lua-api

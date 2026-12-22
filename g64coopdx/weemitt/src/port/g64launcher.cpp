@@ -19,6 +19,7 @@
 extern "C" {
 #include "../../../src/client/pack.h"
 #include "../../../src/client/packzip.h"
+#include "../../../src/client/swaps.h"
 }
 #include "../../../src/client/osk.h"
 extern "C" {
@@ -805,6 +806,8 @@ enum {
     PAGE_HOST_OPTIONS,
     /* SINGLEPLAYER's and HOST GAME's CUSTOM (g64custompage.h). */
     PAGE_CUSTOM,
+    /* MODS's SWAPS: the swap packs, and one swap pack's page (src/client/swaps.h). */
+    PAGE_SWAPS, PAGE_SWAP,
 };
 /* What a row does. */
 enum {
@@ -828,6 +831,8 @@ enum {
     R_SOLO_INFINITE_LIVES, R_SOLO_INFINITE_HEALTH, R_SOLO_UNLOCK_ALL, R_SOLO_LEVEL_SELECT, R_SOLO_FREE_CAMERA,
     R_SOLO_RECORD_INPUT, R_SOLO_SKIP_BOOT,
     R_OPTIONS_PAGE,
+    /* MODS's SWAPS, a swap pack's bar, and its page's bars. */
+    R_SWAPS_PAGE, R_SWAP, R_SWAP_USE, R_SWAP_UP, R_SWAP_DOWN,
     /* OPTIONS leads to its two pages: GAME (how solo plays) and CHEATS (the cheats held on). */
     R_SOLO_GAME_PAGE, R_SOLO_CHEATS_PAGE,
     /* SINGLEPLAYER's PRACTICE: the one-player sessions with practice's tools (docs/console-faithful.md, milestone 8). */
@@ -1416,6 +1421,7 @@ static int parent_of(int page, int *what) {
         case PAGE_SETTINGS: *what = R_SETTINGS_PAGE; return PAGE_MAIN;
         case PAGE_MODS: *what = R_MODS_PAGE; return PAGE_MAIN;
         case PAGE_MOD: *what = R_MOD; return PAGE_MODS;
+        case PAGE_SWAPS: *what = R_SWAPS_PAGE; return PAGE_MODS;
         case PAGE_LEVELS: *what = R_LEVELS_PAGE; return PAGE_EDITOR;
         case PAGE_PACKS: *what = R_PACKS_PAGE; return PAGE_EDITOR;
         case PAGE_SAVES: *what = R_SAVES_PAGE; return PAGE_EDITOR;
@@ -1485,7 +1491,9 @@ static int backdrop_of(int page) {
         case PAGE_PACK_LEVELS: return packLevelsFrom == PAGE_LOAD ? 25 : 35;
         case PAGE_CUSTOM: return customFrom == PAGE_HOST ? 15 : 25;
         case PAGE_MODS:
-        case PAGE_MOD: return 35;      /* Space 1 */
+        case PAGE_MOD:
+        case PAGE_SWAPS:
+        case PAGE_SWAP: return 35;     /* Space 1 */
         case PAGE_SETTINGS:
         case PAGE_PLAYER:
         case PAGE_CAMERA:
@@ -1631,7 +1639,12 @@ static int page_rows(int page) {
     if (page == PAGE_HOST)
         return 8 + (netplay_public() ? 1 : 0) + (packChoice >= 0 ? 1 : 0);
     if (page == PAGE_MODS)
-        return packCount + 1;
+        return packCount + 2;
+    if (page == PAGE_SWAPS) {
+        const g64_swap_pack *sp;
+        int n = g64_swaps_list(&sp);
+        return n > 0 ? n : 1;
+    }
     if (page == PAGE_LEVELS || page == PAGE_PLAY || page == PAGE_PACK_LEVELS)
         return editable_count();
     if (page == PAGE_LOAD)
@@ -1670,6 +1683,7 @@ typedef struct {
     char modDir[1024]; /* the pack whose page shows (PAGE_MOD), by its folder */
     char playDir[1024]; /* the pack whose levels show (PAGE_PACK_LEVELS), by its folder */
     int deleteAsk;     /* the pack's page asks whether to delete it */
+    int swapAt;        /* the swap pack whose page shows (PAGE_SWAP), by its place on the list */
     netplay_save_file files[NETPLAY_SAVE_FILES]; /* solo's save files, read when SINGLEPLAYER or SAVE FILE shows */
     char code[NETPLAY_ROOM_CODE + 1];
     char title[33];
@@ -2380,6 +2394,29 @@ static void mod_panel(int i) {
         G64TitlePanelRow("CHOSEN", "", GREEN_MARK);
 }
 
+/* A swap pack's panel: its name, what swap.txt says of it, and its pictures, or why it can't be used. */
+static void swap_panel(int i) {
+    const g64_swap_pack *sp;
+    int n = g64_swaps_list(&sp);
+    char text[24];
+    if (i < 0 || i >= n)
+        return;
+    sp += i;
+    G64TitlePanel(sp->ok ? sp->info.name : sp->folder);
+    if (sp->ok && sp->info.description[0])
+        G64TitlePanelText(sp->info.description);
+    if (sp->ok && sp->info.author[0])
+        G64TitlePanelRow("AUTHOR", sp->info.author, 0);
+    if (sp->ok && sp->info.version[0])
+        G64TitlePanelRow("VERSION", sp->info.version, 0);
+    if (sp->on && sp->ok) {
+        snprintf(text, sizeof text, "%d", sp->used);
+        G64TitlePanelRow("PICTURES", text, 0);
+    }
+    if (sp->why[0])
+        G64TitlePanelText(sp->why);
+}
+
 static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigned long romSize);
 #include "g64custompage.h"
 
@@ -2619,6 +2656,7 @@ static int build_once(launcher *L, int adjust) {
                 add_row(R_MOD, packList[i].group[0] ? packList[i].group : packList[i].name, value,
                         value[0] ? 0 : G64_TITLE_CUT, m);
             }
+            add_row(R_SWAPS_PAGE, "SWAPS", "", 0);
             {
                 /* A test: G64_LAUNCHER_LOG=1 prints the list of packs when it changes. */
                 static char said[1200];
@@ -2633,6 +2671,48 @@ static int build_once(launcher *L, int adjust) {
                     fflush(stdout);
                 }
             }
+            break;
+        }
+        case PAGE_SWAPS: {
+            /* The swap packs in the order of the list, each ON or OFF. The row's room is the pack's place. A pack
+               whose swap.txt can't be read is gray. */
+            const g64_swap_pack *sp;
+            int n = g64_swaps_list(&sp);
+            char line[1600];
+            int k = snprintf(line, sizeof line, "start screen swaps:");
+            G64TitlePage("SWAPS");
+            if (n == 0)
+                add_row(R_GRAY, "NONE", "", G64_TITLE_OFF);
+            for (i = 0; i < n; i++) {
+                add_row(R_SWAP, sp[i].ok ? sp[i].info.name : sp[i].folder, sp[i].on ? "ON" : "OFF",
+                        sp[i].ok ? 0 : G64_TITLE_OFF, i);
+                if (k > 0 && (size_t)k < sizeof line)
+                    k += snprintf(line + k, sizeof line - (size_t)k, " %s %s;", sp[i].folder, sp[i].on ? "on" : "off");
+            }
+            {
+                /* A test: G64_LAUNCHER_LOG=1 prints the list when it changes. */
+                static char said[1600];
+                if (getenv("G64_LAUNCHER_LOG") && strcmp(said, line) != 0) {
+                    snprintf(said, sizeof said, "%s", line);
+                    printf("%s\n", line);
+                    fflush(stdout);
+                }
+            }
+            break;
+        }
+        case PAGE_SWAP: {
+            /* A swap pack's page: USE turns it on or off, MOVE UP and MOVE DOWN change its place on the list. */
+            const g64_swap_pack *sp;
+            int n = g64_swaps_list(&sp), at = L->swapAt;
+            if (at < 0 || at >= n) {
+                L->page = PAGE_SWAPS;
+                G64TitlePage("SWAPS");
+                break;
+            }
+            G64TitlePage(sp[at].ok ? sp[at].info.name : sp[at].folder);
+            add_row(R_SWAP_USE, "USE", sp[at].on ? "ON" : "OFF", sp[at].ok ? 0 : G64_TITLE_OFF, at);
+            add_row(R_SWAP_UP, "MOVE UP", "", at > 0 ? 0 : G64_TITLE_OFF, at);
+            add_row(R_SWAP_DOWN, "MOVE DOWN", "", at < n - 1 ? 0 : G64_TITLE_OFF, at);
             break;
         }
         case PAGE_MOD: {
@@ -2886,6 +2966,10 @@ static int build_once(launcher *L, int adjust) {
     /* The panels at the right: the highlighted pack, the room and who is in it. */
     if (L->page == PAGE_MODS)
         pack_panels(rowCount > 0 && rows[L->selected].what == R_MOD ? rows[L->selected].room : -2);
+    if (L->page == PAGE_SWAPS && rowCount > 0 && rows[L->selected].what == R_SWAP)
+        swap_panel(rows[L->selected].room);
+    if (L->page == PAGE_SWAP)
+        swap_panel(L->swapAt);
     /* The chosen open game: its players, whether its game has started, and its ping. */
     if (L->page == PAGE_JOIN && rowCount > 0 && rows[L->selected].what == R_ROOM &&
         netplay_room(rows[L->selected].room) != NULL) {
@@ -2959,8 +3043,8 @@ static int build_once(launcher *L, int adjust) {
                                                 "GLOD",         "GLOD NAME",    "GLOD GARAGE",  "GLOD PARTS",
                                                 "GLOD LINE",    "GLOD JUNKYARD", "GLOD RESULT",  "GLOD MODES",
                                                 "GLOD SETUP",   "GLOD CODES",   "GLOD CHEATS",
-                                                "HOST OPTIONS", "CUSTOM"};
-        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_CUSTOM + 1, "a name for every page");
+                                                "HOST OPTIONS", "CUSTOM",       "SWAPS",        "SWAP"};
+        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_SWAP + 1, "a name for every page");
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
@@ -4553,6 +4637,39 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                         L.error[0] = 0;
                     }
                     break;
+                case R_SWAPS_PAGE:
+                    /* The list is read again: a swap pack may have come or gone. */
+                    g64_swaps_load();
+                    L.page = PAGE_SWAPS;
+                    L.selected = 0;
+                    L.optTop = 0;
+                    L.error[0] = 0;
+                    break;
+                case R_SWAP:
+                    L.swapAt = rows[L.selected].room;
+                    L.page = PAGE_SWAP;
+                    L.selected = 0;
+                    L.optTop = 0;
+                    break;
+                case R_SWAP_USE: {
+                    const g64_swap_pack *sp;
+                    int n = g64_swaps_list(&sp);
+                    if (L.swapAt >= 0 && L.swapAt < n)
+                        g64_swaps_set_on(L.swapAt, !sp[L.swapAt].on);
+                    break;
+                }
+                case R_SWAP_UP:
+                case R_SWAP_DOWN: {
+                    /* The page follows the pack to its new place, and its bar stays chosen. */
+                    const g64_swap_pack *sp;
+                    int n = g64_swaps_list(&sp), step = what == R_SWAP_UP ? -1 : 1;
+                    if (L.swapAt + step >= 0 && L.swapAt + step < n) {
+                        g64_swaps_move(L.swapAt, step);
+                        L.swapAt += step;
+                    }
+                    L.selectWhat = what;
+                    break;
+                }
                 case R_MOD_CHOOSE:
                 {
                     /* CHOOSE on the chosen pack takes the choice back: no mod is chosen. MODS then shows the pack's
@@ -4960,6 +5077,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 L.optTop = 0;
             }
             L.error[0] = 0;
+            pressB = 0;
+        }
+        /* B on a swap pack's page: back to SWAPS on the pack's bar. */
+        if (pressB && !L.connecting && L.page == PAGE_SWAP) {
+            L.page = PAGE_SWAPS;
+            show_row(&L, L.swapAt < 0 ? 0 : L.swapAt);
             pressB = 0;
         }
         if (pressB && !L.connecting && L.page == PAGE_MOD) {
