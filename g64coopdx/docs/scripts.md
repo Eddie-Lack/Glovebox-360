@@ -490,6 +490,8 @@ From Lua's own libraries a script has `table`, `string` and `math`, and the basi
       end
     end
 
+A whole game mode with its own enemies, rules and HUD is `packs-extra/swarm/script.lua`, about 150 lines.
+
 ### Calls for Glod
 
 These calls make the extra pack Glod (`packs-extra/glod`), a pod racing game. The race runs in the game: weemitt's

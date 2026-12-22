@@ -55,6 +55,9 @@ static int luaCalling, luaInHook;
 static G64HudItem luaHud[G64_HUD_MAX];
 static unsigned int luaHudCount;
 static long long luaHookWork;
+/* For tests: the most work that one frame's call used since the script started, and the most that one frame's hooks
+   used (G64LuaWorkPeak). */
+static long long luaFramePeak, luaHookPeak;
 /* The line of text that the script shows to each player (game.show), and the frame at which it goes away. It's
    part of the game's saved state: after a rollback the screen shows what the script of the corrected frames set. */
 /* The session's values for scripts: SESSION_KEYS whole numbers of 32 bits that every level's script reads, and that
@@ -228,6 +231,7 @@ void G64LuaReset(void) {
     luaHudCount = 0;
     memset(luaHud, 0, sizeof luaHud);
     luaHookWork = 0;
+    luaFramePeak = luaHookPeak = 0;
     memset(luaBall, 255, sizeof luaBall);
     memset(luaPuzzle, 0, sizeof luaPuzzle);
     memset(luaShown, 0, sizeof luaShown);
@@ -2776,9 +2780,21 @@ void G64LuaFrame(void) {
     }
     /* The last frame's requests have been read by now (the host reads them after each confirmed frame). */
     luaRequestCount = 0;
+    if (luaStarted && HOOK_BUDGET - luaHookWork > luaHookPeak) {
+        luaHookPeak = HOOK_BUDGET - luaHookWork;
+    }
     luaHookWork = HOOK_BUDGET;
     lua_pushcfunction(L, frame_call);
-    call_script(L, "on_frame", CALL_BUDGET);
+    if (call_script(L, "on_frame", CALL_BUDGET) == 0 && CALL_BUDGET - luaBudget > luaFramePeak) {
+        luaFramePeak = CALL_BUDGET - luaBudget;
+    }
+}
+
+/* For tests: the most work of one frame's call, and of one frame's hooks, since the script started. The limits are
+   CALL_BUDGET and HOOK_BUDGET. */
+void G64LuaWorkPeak(long long *frame, long long *hooks) {
+    *frame = luaFramePeak;
+    *hooks = luaHookPeak;
 }
 
 /* For tests: the number in the script's global variable of that name, or -1 when there's none. It walks the

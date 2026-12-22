@@ -21,10 +21,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "../../src/client/instances.h"
+#include "../../weemitt/src/port/g64hud.h"
 
 int G64Level(void);
+int G64PlayerHealth(int p);
 int G64PlayerDying(int p);
 int G64RespawnPlace(int p, float *x, float *y, float *z);
 int G64PlayerPosition(int p, float *x, float *y, float *z);
@@ -617,6 +620,98 @@ static void objects(Engine *e, const void *boot) {
     still = 0;
 }
 
+/* The sample game mode Swarm (packs-extra/swarm), a script alone, online in Atlantis 1 with players who stand still:
+   its waves bring in enemies, the enemies' hits cost points and not health, the exits stay locked, and both
+   players' screens show the HUD. The test's lines count the new enemies and the hits after the pack's own, and move
+   each new enemy onto player 0's glove. */
+static const char swarmExtra[] =
+    "\ntestSpawns, testHits = 0, 0\n"
+    "local testHurt = before_hurt\n"
+    "function before_hurt(p, d) testHits = testHits + 1 return testHurt(p, d) end\n"
+    "function on_enemy_spawn(k)\n"
+    "  testSpawns = testSpawns + 1\n"
+    "  if game.has_player(0) then local x, y, z = game.pos(0) game.move_enemy(k, x + 10, y, z) end\n"
+    "end\n";
+
+static void swarm(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400];
+    G64HudItem items[G64_HUD_MAX];
+    double v[2][2];
+    int p, i, same = 1, health = 1, hud = 1;
+    still = 1;
+    jumper = 0;
+    if (!start(e, boot, ATLANTIS1, "packs-extra/swarm/script.lua", swarmExtra))
+        return;
+    run(1200);
+    for (p = 0; p < PLAYERS; p++) {
+        int n;
+        in_game(p);
+        v[p][0] = G64LuaGlobal("testSpawns");
+        v[p][1] = G64LuaGlobal("testHits");
+        health &= G64PlayerHealth(0) == 3 && G64PlayerHealth(1) == 3;
+        n = G64LuaHud(p, items, G64_HUD_MAX);
+        hud &= n >= 3 && items[0].kind == 2;
+        for (i = 0; i < n; i++)
+            if (items[i].kind == 1 && items[i].player == p)
+                hud &= strncmp(items[i].text, "POINTS ", 7) == 0;
+    }
+    for (i = 0; i < 2; i++)
+        same &= v[0][i] == v[1][i];
+    in_game(0);
+    snprintf(text, sizeof text,
+             "Swarm: %.0f enemies came in, %.0f hits cost no health (%d), the exits are locked (%d), the HUD shows the "
+             "points (%d); the same on both machines (%d)",
+             v[0][0], v[0][1], health, G64ModsExitLocked(), hud, same);
+    check(same && v[0][0] >= 6 && v[0][1] >= 1 && health && G64ModsExitLocked() && hud, text);
+    clean("Swarm in Atlantis 1");
+    stop(e, rom, romSize);
+    still = 0;
+}
+
+/* The work of every pack's script, online with rollback: each pack plays 600 frames in its start level, and the test
+   prints the most work that one frame's call and one frame's hooks used, against their limits. The work is counted
+   in steps of Lua (g64lua.c), the same on every machine. The time each pack took goes to stderr, which differs. */
+void G64LuaWorkPeak(long long *frame, long long *hooks);
+
+static void work(Engine *e, const void *boot) {
+    static const struct {
+        const char *dir;
+        int level;
+    } packs[] = {{"packs/flood", 10},           {"packs/clones", 10},          {"packs-extra/basketball", 38},
+                 {"packs-extra/basketball-sim", 38}, {"packs-extra/chaos", 10}, {"packs-extra/garib-race", 10},
+                 {"packs-extra/glod", 9},       {"packs-extra/hide-and-seek", 10}, {"packs-extra/horror", 10},
+                 {"packs-extra/hot-floor", 10}, {"packs-extra/hot-potato", 10}, {"packs-extra/hunter-1", 10},
+                 {"packs-extra/lava-waves", 10}, {"packs-extra/non-stop", 8},  {"packs-extra/prop-hunt", 10},
+                 {"packs-extra/shrinking-world", 10}, {"packs-extra/swarm", 10}, {"packs-extra/tag", 10},
+                 {"packs-extra/tethered", 10}};
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char path[128], text[300];
+    unsigned k;
+    still = 0;
+    jumper = 1;
+    for (k = 0; k < sizeof packs / sizeof packs[0]; k++) {
+        long long frame = 0, hooks = 0;
+        clock_t t0;
+        snprintf(path, sizeof path, "%s/script.lua", packs[k].dir);
+        if (!start(e, boot, packs[k].level, path, ""))
+            return;
+        t0 = clock();
+        run(600);
+        fprintf(stderr, "work: %s took %.0f ms of processor time for 600 frames of 3 machines\n", packs[k].dir,
+                (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC);
+        in_game(0);
+        G64LuaWorkPeak(&frame, &hooks);
+        snprintf(text, sizeof text, "work of %s: a frame's call up to %lld of 2000000, its hooks up to %lld of 1000000",
+                 packs[k].dir, frame, hooks);
+        check(G64LuaActive() && frame < 2000000 / 2 && hooks < 1000000 / 2, text);
+        stop(e, rom, romSize);
+    }
+    jumper = 0;
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -647,6 +742,8 @@ int main(int argc, char **argv) {
     events(e, boot);
     hooks(e, boot);
     objects(e, boot);
+    swarm(e, boot);
+    work(e, boot);
     printf("%s the game-mode packs keep their rules and the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);
