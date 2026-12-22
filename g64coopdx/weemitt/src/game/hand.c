@@ -3697,6 +3697,13 @@ void KillHand(s16 type) {
     if (G64HideGlobalsSafe()) {
         return;
     }
+    /* g64coopdx: the script's before_death may stop a death that isn't a fall's (g64players.c). The glove then keeps
+       at least one point. A glove that is dying already isn't asked about again. */
+    if (type != 2 && !handControl.deathTimer && G64ScriptDeath()) {
+        if (player.health <= 0)
+            player.health = 1;
+        return;
+    }
     /* g64coopdx: a script hears of the death (g64players.c). */
     G64ScriptEvent(2);
     player.health = 0;
@@ -3777,6 +3784,11 @@ void HurtHand(s32 type, s16 damage) {
     if (G64ChaosNoHurtNow()) {
         return;
     }
+    /* g64coopdx: the script's before_hurt may stop the hit or change its points (g64players.c). A glove that this hit
+       wouldn't hurt isn't asked about. */
+    if (!(controlMethod == CONTROL_BALL || handControl.deathTimer || player.hurtTimer) && G64ScriptHurt(&damage)) {
+        return;
+    }
 
     DeactivateCollectable(ROTORBLADES);
     BallworldHandHurt();
@@ -3789,8 +3801,11 @@ void HurtHand(s32 type, s16 damage) {
     if (handControl.frog) {
         DefrogHand();
         KillHand(type);
-        handControl.deathTimer = 1;
-        ballControl.loseTimer = 0;
+        /* g64coopdx: unless the script's before_death stopped the death (KillHand). */
+        if (player.health <= 0) {
+            handControl.deathTimer = 1;
+            ballControl.loseTimer = 0;
+        }
         return;
     }
     SetHandRadius(&hand.obj->spheres[0].targetRadius, speed);

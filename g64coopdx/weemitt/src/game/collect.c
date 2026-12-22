@@ -496,6 +496,13 @@ void UpdatePickups(void) {
             if (taker < 0 || (taker && !G64HazardBegin(taker))) {
                 continue;
             }
+            /* g64coopdx: the script's before_pickup may leave the pick-up where it is (g64players.c). */
+            if (G64ScriptPickup(collectable->type)) {
+                if (taker) {
+                    G64HazardEnd(taker);
+                }
+                continue;
+            }
             {
                 G64PickupTaken(collectable);
                 /* g64coopdx: a level pack's script hears of the pick-up (src/port/g64lua.c, kind 5). */

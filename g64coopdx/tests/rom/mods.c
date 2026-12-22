@@ -510,6 +510,51 @@ static void events(Engine *e, const void *boot) {
     jumper = 0;
 }
 
+/* A hook in the real game, online: before_pickup leaves a pick-up at player 0's glove where it is until frame 200,
+   then lets the glove take it. The glove stands still on it. */
+static const char hookExtra[] =
+    "testAsked, testTaken, testTakenAt, testSpawned = 0, 0, -1, 0\n"
+    "function before_pickup(p, kind)\n"
+    "  if p == 0 then testAsked = testAsked + 1 end\n"
+    "  return game.frame() >= 200\n"
+    "end\n"
+    "function on_pickup(p) if p == 0 then testTaken = testTaken + 1; testTakenAt = game.frame() end end\n"
+    "function on_frame()\n"
+    "  if game.frame() == 60 and game.has_player(0) then\n"
+    "    local x, y, z = game.pos(0)\n"
+    "    if game.spawn_pickup(0, x, y, z, 100) then testSpawned = 1 end\n"
+    "  end\n"
+    "end\n";
+
+static void hooks(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    double v[2][4];
+    int p, i, same = 1;
+    static const char *const names[4] = {"testSpawned", "testAsked", "testTaken", "testTakenAt"};
+    still = 1;
+    jumper = 0;
+    if (!start(e, boot, ATLANTIS1, NULL, hookExtra))
+        return;
+    run(400);
+    for (p = 0; p < PLAYERS; p++) {
+        in_game(p);
+        for (i = 0; i < 4; i++)
+            v[p][i] = G64LuaGlobal(names[i]);
+    }
+    for (i = 0; i < 4; i++)
+        same &= v[0][i] == v[1][i];
+    snprintf(text, sizeof text,
+             "hooks: the pick-up is there (%.0f), before_pickup stops it %.0f times, then it is taken %.0f times at "
+             "frame %.0f; the same on both machines (%d)",
+             v[0][0], v[0][1], v[0][2], v[0][3], same);
+    check(same && v[0][0] == 1 && v[0][1] >= 100 && v[0][2] == 1 && v[0][3] >= 200 && v[0][3] <= 202, text);
+    clean("hooks in Atlantis 1");
+    stop(e, rom, romSize);
+    still = 0;
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -538,6 +583,7 @@ int main(int argc, char **argv) {
     first_person(e, boot, 1, "game.first_person('always')");
     first_person(e, boot, 2, "game.first_person('steady')");
     events(e, boot);
+    hooks(e, boot);
     printf("%s the game-mode packs keep their rules and the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);

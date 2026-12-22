@@ -46,6 +46,11 @@ static unsigned int luaEventCount;
 static unsigned int luaStarted, luaEnemyLive;
 static unsigned char luaBall[16];
 static int luaPuzzle[100];
+/* The hooks (G64LuaBefore). luaCalling is 1 while the script runs: a hook doesn't run for what the script itself does
+   through a call. luaInHook is 1 while a hook runs: most of game's calls refuse to run then. luaHookWork is the work
+   left to the frame's hooks. */
+static int luaCalling, luaInHook;
+static long long luaHookWork;
 /* The line of text that the script shows to each player (game.show), and the frame at which it goes away. It's
    part of the game's saved state: after a rollback the screen shows what the script of the corrected frames set. */
 /* The session's values for scripts: SESSION_KEYS whole numbers of 32 bits that every level's script reads, and that
@@ -86,6 +91,7 @@ static int luaBallTextUntil[16];
    so it gets LOAD_BUDGET. The hook runs every HOOK_EVERY steps of Lua, and at every call (CALL_COST). */
 #define HOOK_EVERY 1000
 #define CALL_COST 50
+#define HOOK_BUDGET 1000000
 #define CALL_BUDGET 2000000
 #define LOAD_BUDGET 50000000
 static long long luaBudget;
@@ -214,6 +220,8 @@ void G64LuaReset(void) {
     luaSeen = 0;
     luaEventCount = 0;
     luaStarted = luaEnemyLive = 0;
+    luaCalling = luaInHook = 0;
+    luaHookWork = 0;
     memset(luaBall, 255, sizeof luaBall);
     memset(luaPuzzle, 0, sizeof luaPuzzle);
     memset(luaShown, 0, sizeof luaShown);
@@ -2112,7 +2120,9 @@ static int call_script(lua_State *L, const char *what, long long budget) {
     int failed;
     luaBudget = budget;
     luaWhat = what;
+    luaCalling = 1;
     failed = lua_pcall(L, 0, 0, 0) != LUA_OK;
+    luaCalling = 0;
     if (luaBudget <= 0) {
         port_log("script: %s failed: the script ran too long", luaWhat);
         snprintf(luaStopLine, sizeof luaStopLine, "script: %s failed: the script ran too long", luaWhat);
@@ -2132,6 +2142,97 @@ static int call_script(lua_State *L, const char *what, long long budget) {
     luaStops++;
     G64LuaReset();
     return -1;
+}
+
+/* The calls that a hook may make. The others read or change a player, and inside the game's step one player's state
+   is in the game's variables: such a call could read or change the wrong copy. */
+static const char *const hookCalls[] = {"frame", "level", "clock", "random", "var", "session", "option", "log", NULL};
+
+/* A call of the game table: the call itself is upvalue 1, 1 when a hook may make it is upvalue 2, and its name is
+   upvalue 3. */
+static int guarded_call(lua_State *L) {
+    if (luaInHook && !lua_toboolean(L, lua_upvalueindex(2))) {
+        return luaL_error(L, "game.%s can't be called in a hook", lua_tostring(L, lua_upvalueindex(3)));
+    }
+    return lua_tocfunction(L, lua_upvalueindex(1))(L);
+}
+
+/* Puts each function of the table on the stack's top behind guarded_call. */
+static void guard_calls(lua_State *L) {
+    lua_pushnil(L);
+    while (lua_next(L, -2) != 0) {
+        if (lua_iscfunction(L, -1) && lua_type(L, -2) == LUA_TSTRING) {
+            const char *name = lua_tostring(L, -2);
+            int i, allowed = 0;
+            for (i = 0; hookCalls[i] != NULL; i++) {
+                allowed |= strcmp(hookCalls[i], name) == 0;
+            }
+            lua_pushvalue(L, -1);
+            lua_pushboolean(L, allowed);
+            lua_pushvalue(L, -4);
+            lua_pushcclosure(L, guarded_call, 3);
+            lua_pushvalue(L, -3);
+            lua_insert(L, -2);
+            lua_rawset(L, -5);
+        }
+        lua_pop(L, 1);
+    }
+}
+
+/* What G64LuaBefore asks: the hook's name and its arguments, and what the hook gave. */
+static const char *hookName;
+static int hookArgs[2], hookArgCount, hookResult;
+
+/* Calls the hook, under call_script. A hook gives false to stop the action, or a whole number to change it. */
+static int hook_call(lua_State *L) {
+    int i;
+    hookResult = -1;
+    lua_pushglobaltable(L);
+    lua_pushstring(L, hookName);
+    if (lua_rawget(L, -2) != LUA_TFUNCTION) {
+        return 0;
+    }
+    for (i = 0; i < hookArgCount; i++) {
+        lua_pushinteger(L, hookArgs[i]);
+    }
+    lua_call(L, hookArgCount, 1);
+    if (lua_type(L, -1) == LUA_TBOOLEAN && !lua_toboolean(L, -1)) {
+        hookResult = 0;
+    } else if (lua_type(L, -1) == LUA_TNUMBER) {
+        int isInt = 0;
+        lua_Integer v = lua_tointegerx(L, -1, &isInt);
+        if (!isInt) {
+            return luaL_error(L, "%s gives false, true, nil or a whole number", hookName);
+        }
+        hookResult = v < 0 ? 0 : v > 1000 ? 1000 : (int)v;
+    }
+    return 0;
+}
+
+/* From the game, inside its step, before an action: calls the script's hook of that name with n numbers, a and b.
+   Returns -1 when the action goes on as it is (no script, no such hook, a hook that gave nil or true, or a script
+   that stopped in it), 0 when the hook stopped it, and otherwise the whole number the hook gave, from 1 to 1000.
+   A hook doesn't run for what the script itself does through a call, such as game.hurt. The frame's hooks share
+   HOOK_BUDGET of work: a hook that uses up the rest stops the script. */
+int G64LuaBefore(const char *name, int a, int b, int n) {
+    lua_State *L = luaState;
+    int r;
+    if (L == NULL || luaCalling || luaInHook) {
+        return -1;
+    }
+    hookName = name;
+    hookArgs[0] = a;
+    hookArgs[1] = b;
+    hookArgCount = n;
+    luaInHook = 1;
+    lua_pushcfunction(L, hook_call);
+    r = call_script(L, name, luaHookWork > 0 ? luaHookWork : 1);
+    luaInHook = 0;
+    if (r != 0) {
+        return -1;
+    }
+    luaHookWork = luaBudget;
+    return hookResult;
 }
 
 /* The script's source for load_script. */
@@ -2185,6 +2286,7 @@ static int load_script(lua_State *L) {
     luaL_setfuncs(L, hunterApi, 0);
     luaL_setfuncs(L, hoopsApi, 0);
     luaL_setfuncs(L, podApi, 0);
+    guard_calls(L);
     lua_setglobal(L, "game");
     lua_getglobal(L, "math");
     lua_pushcfunction(L, api_sin);
@@ -2440,6 +2542,7 @@ void G64LuaFrame(void) {
     }
     /* The last frame's requests have been read by now (the host reads them after each confirmed frame). */
     luaRequestCount = 0;
+    luaHookWork = HOOK_BUDGET;
     lua_pushcfunction(L, frame_call);
     call_script(L, "on_frame", CALL_BUDGET);
 }
