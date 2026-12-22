@@ -34,7 +34,8 @@ def one_pack(args, work, display, pack):
     prefix = os.path.join(args.shots, pack + "-%s-")
     # The host's glove walks away by the controller hook (G64_TEST_INPUT): the hunter comes out where the gloves came
     # into play. Each window saves itself as a picture at the frames given (G64_TEST_SHOTS).
-    host = Program(args, work, pack + "-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0",
+    host = Program(args, work, pack + "-host", display, {"G64_LAUNCHER_AUTO": "host", "G64_LAUNCHER_START": "2",
+                                                         "SDL_VIDEO_WINDOW_POS": "0,0",
                                                          "G64_TEST_INPUT": args.walk,
                                                          "G64_TEST_SHOTS": (prefix % "host") + ":" + frames},
                    ["--name", "HOSTY", "--pack", os.path.join(ROOT, "packs-extra", pack), "--start-level", "10"])

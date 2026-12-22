@@ -2,7 +2,8 @@
  * rollback core and the game, put together. weemitt/src/port/platform.c calls these functions.
  *
  * One player hosts; the others join by room code or by address. The game starts when everyone is in, or when the host
- * starts it with the players who are in (netplay_start_now, netplay_set_start_alone). Others then join the running
+ * starts it with the players who are in (netplay_start_now, netplay_set_start_alone). A game hosted from the start
+ * screen waits for netplay_start_now (netplay_set_wait_start). Others then join the running
  * game while it has places. Player 0 is the host, and each joiner controls the glove the host gave it. Each level
  * that has players in it is its own game, an instance (instances.h): a machine runs the one its player is in, and the
  * host runs a copy of every one. */
@@ -77,8 +78,12 @@ int netplay_in_lobby(void);
  * netplay_lobby_setup gives a joiner the host's choices from the room's list (session.h, "room"); 0 before one came.
  * Its custom values are G64C_COUNT options of g64customdef.h, then zeros. */
 int netplay_lobby_host(void);
-/* While the session waits: 1 holds the start of a full room (g64_session_hold_start). */
+/* While the session waits: 1 holds the start of a full room (g64_session_hold_start). With netplay_set_wait_start(1)
+ * the hold stays whatever on is. */
 void netplay_lobby_hold(int on);
+/* 1: a session that this program hosts from now on doesn't start when its room fills. It waits for
+ * netplay_start_now. The start screen gives 1 for HOST GAME. The default is 0: a full room starts at once. */
+void netplay_set_wait_start(int on);
 void netplay_lobby_update(void);
 void netplay_lobby_custom(const short *values);
 int netplay_lobby_custom_values(short *out);

@@ -85,7 +85,7 @@ def short_pack(work, name, changes):
 
 
 def play(args, work, display, name, pack, extra=None):
-    host = Program(args, work, name + "-host", display, dict({"G64_LAUNCHER_AUTO": "host",
+    host = Program(args, work, name + "-host", display, dict({"G64_LAUNCHER_AUTO": "host", "G64_LAUNCHER_START": "2",
                                                               "SDL_VIDEO_WINDOW_POS": "0,0"}, **(extra or {})),
                    ["--name", "HOSTY", "--pack", pack, "--start-level", "10"])
     m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)

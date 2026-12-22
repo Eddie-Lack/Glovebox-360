@@ -276,6 +276,8 @@ static int chost; /* this machine hosts */
    lobbySession is 1 once this session has been back to the lobby. gameNumber is the session's game number that the
    running game began with (g64_session_game). */
 static int inLobby, lobbySession, gameNumber;
+/* netplay_set_wait_start: the host's session holds the start of a full room until netplay_start_now. */
+static int waitStart;
 /* Back to the lobby during a game: the host chose it (pauseLobby), or on a joiner the host's lobby message came
    (lobbyCame). */
 static int pauseLobby, lobbyCame;
@@ -1593,8 +1595,9 @@ static int host_offer_pack(char *err, size_t errSize) {
 /* The host's choices while the session waits (netplay.h). */
 void netplay_lobby_hold(int on) {
     if (session && chost)
-        g64_session_hold_start(session, on);
+        g64_session_hold_start(session, on || waitStart);
 }
+void netplay_set_wait_start(int on) { waitStart = on != 0; }
 int netplay_lobby_host(void) {
     return session && chost && cstate == C_SESSION && !startAlone && !editorFlags && !singleMode && !localOnly;
 }
@@ -2096,6 +2099,9 @@ static int make_session(void) {
         g64_session_set_seed(session, now_ms() * 2654435761u ^ (uint32_t)(size_t)&hostFlags);
         /* The host's custom options go with the start. A joiner's session takes the host's. */
         g64_session_set_custom(session, chost && customUse ? customArmed : NULL);
+        /* A game hosted from the start screen waits for START NOW, also when its room is full. */
+        if (chost)
+            g64_session_hold_start(session, waitStart);
         uint8_t listId[G64_PACK_ID];
         const char *why;
         list_begin();

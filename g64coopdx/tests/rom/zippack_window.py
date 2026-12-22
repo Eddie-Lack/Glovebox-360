@@ -67,7 +67,7 @@ def main():
     host = joiner = None
     try:
         time.sleep(1)
-        host = Program(args, work, "zip-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"},
+        host = Program(args, work, "zip-host", display, {"G64_LAUNCHER_AUTO": "host", "G64_LAUNCHER_START": "2", "SDL_VIDEO_WINDOW_POS": "0,0"},
                        ["--name", "HOSTY", "--pack", zip_path, "--start-level", "10"])
         m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
         ok &= check(m is not None, "the host plays the archive and gets a room code")

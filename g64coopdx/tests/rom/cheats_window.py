@@ -143,7 +143,7 @@ def start_level(args, work, display):
     ok = True
     # MULTIPLAYER, HOST GAME, down to LEVEL, ten levels on (Atlantis 1), a wait for the picture, down to START.
     keys = ["down", "a", "a", "down"] + ["right"] * 10 + ["wait"] * 12 + ["down", "down", "a"]
-    host = Program(args, work, "level-host", display, {"G64_LAUNCHER_KEYS": ",".join(keys),
+    host = Program(args, work, "level-host", display, {"G64_LAUNCHER_KEYS": ",".join(keys), "G64_LAUNCHER_START": "2",
                                                        "SDL_VIDEO_WINDOW_POS": "0,0"}, ["--name", "HOSTY"])
     joiner = None
     try:
@@ -201,7 +201,8 @@ def start_level(args, work, display):
 def pack_level(args, work, display):
     """The sample pack and --start-level 10: the game starts in the pack's level, and the joiner gets the pack."""
     ok = True
-    host = Program(args, work, "pack-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"},
+    host = Program(args, work, "pack-host", display, {"G64_LAUNCHER_AUTO": "host", "G64_LAUNCHER_START": "2",
+                                                     "SDL_VIDEO_WINDOW_POS": "0,0"},
                    ["--name", "HOSTY", "--pack", "packs/garib-island", "--start-level", "10"])
     joiner = None
     try:

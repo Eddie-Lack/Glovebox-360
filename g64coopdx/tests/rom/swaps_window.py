@@ -278,7 +278,7 @@ def main():
     host = joiner = None
     try:
         time.sleep(1)
-        host = Program(args, work, "swap-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0",
+        host = Program(args, work, "swap-host", display, {"G64_LAUNCHER_AUTO": "host", "G64_LAUNCHER_START": "2", "SDL_VIDEO_WINDOW_POS": "0,0",
                                                           "SDL_AUDIODRIVER": "disk",
                                                           "SDL_DISKAUDIOFILE": os.path.join(work, "host.raw")},
                        ["--name", "HOSTY", "--pack", pack, "--start-level", "12"])

@@ -15,6 +15,10 @@ pack, the level and the option. The host presses START NOW, with Enter held for 
 must stay shut. All three play the new game from
 power-on in level 10, with Flood's script and the option.
 
+Before that, a game hosted from the start screen for 2 players: the joiner fills the room, and nothing starts. Both
+wait on their pages for 5 seconds. The joiner's JOINING page shows the NEXT GAME panel. The host then moves the LEVEL
+bar to Atlantis 1, the joiner's panel shows it, and START NOW starts the game there for both.
+
 Every program must end each game with 0 desyncs, and the host with 0 hash mismatches.
 
     tests/rom/lobby_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby [--shots DIR]
@@ -86,6 +90,50 @@ def step_until(display, program, key, pattern, most=12):
             subprocess.run(["xdotool", "key", key], env=env, stderr=subprocess.DEVNULL)
             time.sleep(0.3)
     return re.search(pattern, program.text()[start:]) is not None
+
+
+def full_room(args, work, display):
+    """A full room waits for START NOW, and the host changes the level in the meantime."""
+    ok = True
+    size = {"WEEMITT_WINDOW_SIZE": "640x480"}
+    host = Program(args, work, "full-host", display, dict({"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"},
+                                                          **size), ["--name", "HOSTY", "--players", "2"])
+    m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
+    if not m:
+        print(host.text()[-2000:])
+        host.stop()
+        return check(False, "the host gets a room code")
+    joiner = Program(args, work, "full-join", display,
+                     dict({"G64_LAUNCHER_AUTO": "join:" + m.group(1), "SDL_VIDEO_WINDOW_POS": "640,0"}, **size),
+                     ["--name", "BUDDY"])
+    try:
+        ok &= check(host.wait_for(r"start screen note: 2 of 2 players are in\n", 60) is not None,
+                    "the joiner fills the host's room")
+        ok &= check(joiner.wait_for(r"start screen next game: level 0, ", 30) is not None,
+                    "the joiner's JOINING page shows the NEXT GAME panel")
+        time.sleep(5)
+        ok &= check(not re.search(r"player \d of 2", host.text() + host.log() + joiner.text() + joiner.log()),
+                    "a full room doesn't start before START NOW")
+        ok &= check(joiner.proc.poll() is None and "Waiting for the host to start" in joiner.text(),
+                    "the joiner still waits on JOINING")
+        # LEVEL ten steps on: Atlantis 1, level 10.
+        ok &= check(to_bar(display, host, "LEVEL"), "HOSTING has a LEVEL bar before the first game")
+        tap(display, host, *(["Right"] * 10))
+        ok &= check(joiner.wait_for(r"start screen next game: level 10, ", 30) is not None,
+                    "the joiner's NEXT GAME panel shows the new level")
+        ok &= check(not re.search(r"player \d of 2", host.text() + host.log()), "the room still waits")
+        ok &= check(to_bar(display, host, "START NOW", "Up"), "back up to START NOW")
+        tap(display, host, "Return")
+        ok &= check(host.wait_for(r"player 1 of 2, level 10,", 90, "log") is not None and
+                    joiner.wait_for(r"player 2 of 2, level 10,", 90, "log") is not None,
+                    "START NOW starts the game in level 10 for both")
+        ok &= check(wait_level(host, 10, 60) and wait_level(joiner, 10, 60), "both play in level 10")
+        time.sleep(8)
+        ok &= check(clean_end(host) and clean_end(joiner, False), "no desync and no hash mismatch")
+    finally:
+        host.stop()
+        joiner.stop()
+    return ok
 
 
 def back_to_lobby(args, work, display):
@@ -296,6 +344,7 @@ def main():
     ok = True
     try:
         time.sleep(1)
+        ok &= full_room(args, work, display)
         ok &= back_to_lobby(args, work, display)
     finally:
         lobby.terminate()

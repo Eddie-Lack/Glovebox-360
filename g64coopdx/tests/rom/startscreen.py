@@ -266,7 +266,8 @@ def round_one(args, work, display):
 
 def round_two(args, work, display):
     ok = True
-    host, joiner = meet(args, work, display, {"WEEMITT_QUIT_FRAMES": "600"}, {}, "two", by_keys=True)
+    host, joiner = meet(args, work, display, {"G64_LAUNCHER_START": "2", "WEEMITT_QUIT_FRAMES": "600"}, {}, "two",
+                        by_keys=True)
     if not host:
         return check(False, "the host gets a room code")
     try:

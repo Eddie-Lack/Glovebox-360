@@ -94,7 +94,7 @@ def connected(host, joiner):
 def run_pack(args, work, display, lobby, key):
     name, subst, shots = PACKS[key]
     pack = copy_pack(work, name, subst)
-    env = {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"}
+    env = {"G64_LAUNCHER_AUTO": "host", "G64_LAUNCHER_START": "2", "SDL_VIDEO_WINDOW_POS": "0,0"}
     if key == "chaos":
         env["G64_TEST_VIEW_HASH"] = "1-4000"
     host = Program(args, work, name + "-host", display, env, ["--name", "HOSTY", "--pack", pack, "--start-level", "10"])

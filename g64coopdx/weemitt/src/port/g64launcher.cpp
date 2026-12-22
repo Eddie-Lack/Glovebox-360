@@ -3640,6 +3640,8 @@ static void editor_gone(launcher *L, const unsigned char *rom, unsigned long rom
 static int start(launcher *L, const unsigned char *rom, unsigned long romSize, const char *joinCode, int back) {
     char err[160];
     L->error[0] = 0;
+    /* A hosted game waits for START NOW, also when every place is taken. */
+    netplay_set_wait_start(joinCode == NULL);
     if (netplay_start(NULL, 0, L->relay, joinCode, joinCode ? 0 : L->wanted, 0, rom, romSize, err, sizeof err) != 0) {
         snprintf(L->error, sizeof L->error, "%s", err);
         return 0;
@@ -4389,7 +4391,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         if (L.connecting && L.hosting && netplay_lobby_host()) {
             /* The host's latest choices: the session shows them to the joiners, and the start takes them. */
             lobby_pack_settle(&L, 0);
-            /* A full room doesn't start with the old pack while the new choice settles. */
+            /* The room doesn't start before START NOW (netplay_set_wait_start), nor while a new choice of pack
+               settles. */
             netplay_lobby_hold(lobbyPackWait);
             send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
             send_addon_options();
@@ -4499,12 +4502,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 autoPress = NULL;
             }
         }
-        if (startAt > 0 && L.connecting && L.hosting && netplay_joined() >= startAt) {
+        /* As START NOW: once the choice of pack has settled. */
+        if (startAt > 0 && L.connecting && L.hosting && netplay_joined() >= startAt && !lobbyPackWait) {
             if (!startSeenSet) {
                 startSeen = SDL_GetTicks();
                 startSeenSet = 1;
             }
             if (SDL_GetTicks() - startSeen >= (Uint32)(startWait > 0 ? startWait : 0)) {
+                lobby_pack_settle(&L, 1);
                 netplay_start_now();
                 startAt = 0;
             }
