@@ -141,6 +141,17 @@ int g64_pack_from_blob(const uint8_t *blob, size_t n, size_t manifestSize, size_
 int g64_pack_from_download(const uint8_t *blob, size_t n, size_t manifestSize, size_t levSize, size_t scriptSize,
                            size_t modelsSize, const uint8_t id[G64_PACK_ID], const char *name,
                            const g64_pack_banks *banks, g64_pack *out, char *err, size_t errSize);
+/* The most packs of a session (session.h, G64_SESSION_PACKS): one for each script a game runs. */
+#define G64_PACK_LIST_MAX 4
+/* The id of a session's ordered list of n packs, from their ids: zeros for none, the pack's own id for one, and
+ * otherwise the first 16 bytes of the BLAKE2b hash (32 bytes) of the text "g64packs 1", a zero byte, and the ids in
+ * the list's order. Every machine of a session must have the list with the same id. */
+void g64_pack_list_id(const uint8_t (*ids)[G64_PACK_ID], int n, uint8_t out[G64_PACK_ID]);
+/* NULL when n packs may play together in one session, in that order, or what is wrong: more than
+ * G64_PACK_LIST_MAX packs, the same pack twice, a pack with a level after the first (two packs with a level among
+ * them), a Non-stop pack after the first, or two packs whose start= names other levels. The list must start with
+ * the pack that has a level, if one has: its level, its models and its rules are the session's. */
+const char *g64_pack_list_conflict(const g64_pack *const *packs, int n);
 /* On a host: 0 when its pack may be offered to joiners, or -1 with the reason in err. A pack whose level is a level
  * of the ROM holds game data and never travels. The level file must pass the strict check, and models.bin the bank
  * check and the rules that need the ROM (banks->rom must be set for a pack with models). These are the checks a

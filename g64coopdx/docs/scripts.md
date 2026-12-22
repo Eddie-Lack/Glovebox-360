@@ -443,7 +443,8 @@ a whole number. The script declares and reads it with one call:
 
 ## Several scripts at once
 
-A game can run up to 4 scripts, one for each pack of the session. Each runs as if it were alone, with these
+A game can run up to 4 scripts, one for each pack of the session: the chosen pack and its add-ons
+([playing-online.md](playing-online.md#several-packs-at-once)). Each runs as if it were alone, with these
 differences.
 
 - **Order:** the scripts run one after another in the order of the session's packs, on every machine. In each frame

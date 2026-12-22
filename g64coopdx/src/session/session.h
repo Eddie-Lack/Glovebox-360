@@ -6,7 +6,7 @@
  * The first three travel in the clear:
  *   hello    0x40, "G64", protocol (u8), rom (u32: a hash of the player's ROM), build (u32: a hash of the program's
  *            build id), glove color (u32), ball color (u32), the joiner's public key (32 bytes), the id of the
- *            joiner's level pack (16 bytes, zeros for none), name (up to 16 bytes). A joiner's repeats of its hello have the same bytes.
+ *            joiner's packs (16 bytes, zeros for none: g64_pack_list_id), name (up to 16 bytes). A joiner's repeats of its hello have the same bytes.
  *   welcome  0x41, player (u8), players (u8), the host's public key for this player (32 bytes)
  *   refuse   0x42, reason (u8)
  * The hello and the welcome give the two ends a key (seal.h). Every later message travels sealed with it:
@@ -53,17 +53,21 @@
  *            is empty). Host to each player while it waits for the start, every second and at once when the list
  *            changes. A player who is downloading the pack gets it too. The JOINING page lists these names. A joiner
  *            takes it only while it waits; a start ends its use.
- * The level pack (src/client/pack.h). A joiner whose hello names another pack than the host's, or none, is
- * welcomed all the same when the host may send its pack, and isn't in the game until it has the pack:
- *   offer    0x49, the pack's id (16 bytes), the sizes of its manifest (u16), level file (u32), script (u32, 0
- *            for none) and models.bin (u32, 0 for none), its name (1 to 32 bytes). Host to a joiner who lacks the
- *            pack, until the joiner answers. An id and sizes of zeros, with no name, mean that the host plays
- *            without a pack.
- *   want     0x4A, the pack's id, offset (u32). The joiner asks for the pack's bytes from that offset: the four
- *            files one after another. The host answers with a few pieces.
+ * The level packs (src/client/pack.h): an ordered list of up to G64_SESSION_PACKS packs, with the id of the list
+ * (g64_pack_list_id: the pack's own id for a list of one). A joiner whose hello names another list than the
+ * host's, or none, is welcomed all the same when the host may send its packs, and isn't in the game until it has
+ * them:
+ *   offer    0x49, the list's id (16 bytes), the number of packs (u8, 0 to G64_SESSION_PACKS), then for each pack
+ *            in the list's order: its id (16 bytes), the sizes of its manifest (u16), level file (u32), script (u32,
+ *            0 for none) and models.bin (u32, 0 for none), the length of its name (u8) and its name (1 to 32
+ *            bytes). Host to a joiner who lacks the list, until the joiner answers. An id of zeros and no packs mean
+ *            that the host plays without a pack.
+ *   want     0x4A, the list's id, the packs the joiner lacks (u8: bit i for the list's pack i), offset (u32). The
+ *            joiner asks for the bytes of those packs from that offset: each pack's four files one after another,
+ *            and the packs one after another in the list's order. The host answers with a few pieces.
  *   piece    0x4B, offset (u32), 1 to 1024 bytes. A joiner takes pieces in order only, and only after its player
  *            said yes to the offer.
- *   ready    0x4C, the pack's id. The joiner has the host's pack (or dropped its own for an offer of none). The
+ *   ready    0x4C, the list's id. The joiner has the host's packs (or dropped its own for an offer of none). The
  *            host counts the player in from here and answers with the same message.
  * The session moves the bytes and no more. Its user checks them against the id before it says ready
  * (g64_session_pack_ready).
@@ -78,12 +82,12 @@
 
 #include "../net/udp.h"
 
-/* 33: the scripts' values of up to four scripts in the move and the script event (src/client/imsg.h). 32: practice's value 13 (the trainers that run in the game). 31: practice's values 11 and 12 (Difficulty and Spawn actor). 30: practice's tools of milestone 12 (moon jump, noclip, the camera's speed, chaos, set action) as practice values,
+/* 34: the level packs as an ordered list of up to four in the offer, the want and the ready. 33: the scripts' values of up to four scripts in the move and the script event (src/client/imsg.h). 32: practice's value 13 (the trainers that run in the game). 31: practice's values 11 and 12 (Difficulty and Spawn actor). 30: practice's tools of milestone 12 (moon jump, noclip, the camera's speed, chaos, set action) as practice values,
    and the poke: cheat op 15, a longer request and event with an address and a value (src/client/cheats.h). 29: the
    host's custom options at the end of the start. 28: practice's cheat ops 12 to 14 and its eleven slots
    (src/client/cheats.h). 27 added practice's random number rule in the move, and cheat op 11. 26 added the room
    message and the cheat notices of the online game. */
-#define G64_PROTOCOL 33
+#define G64_PROTOCOL 34
 /* The game's levels (0 to 47), for the list of players. */
 #define G64_SESSION_LEVELS 48
 #define G64_DEFAULT_PORT 27064
@@ -179,25 +183,41 @@ typedef enum {
     G64_PACK_READY,   /* this machine has the pack and tells the host */
     G64_PACK_DONE,    /* the host counts this player in */
 } g64_pack_state;
-/* On the host, after g64_session_set_pack and before the first poll: the host may send its pack to a joiner who
- * lacks it. info has the pack's name and sizes, and bytes its four files one after another; the bytes stay the
- * caller's and must live as long as the session. With no pack set, call it with NULL, NULL: a joiner who came with
- * a pack then plays without it. Without this call the host refuses a joiner whose pack differs. */
+/* The most packs of a session: one for each script a game runs (src/client/imsg.h, G64_SCRIPTS_MAX). */
+#define G64_SESSION_PACKS 4
+/* The session's packs, in their order, and the list's id. */
+typedef struct {
+    uint8_t id[G64_PACK_ID_SIZE];
+    int count;
+    g64_pack_offer packs[G64_SESSION_PACKS];
+} g64_pack_list;
+/* On the host, after g64_session_set_pack and before the first poll: the host may send its packs to a joiner who
+ * lacks them. list has their ids, names and sizes, and bytes[i] the four files of pack i one after another; the
+ * bytes stay the caller's and must live as long as the session. The list's id is the one g64_session_set_pack set.
+ * With no pack, call it with NULL, NULL: a joiner who came with packs then plays without them. Without this call
+ * the host refuses a joiner whose list differs. A list with a pack outside the limits below sends nothing. */
+void g64_session_send_packs(g64_session *g, const g64_pack_list *list, const uint8_t *const *bytes);
+/* The same for a list of one pack, info, whose id is the one g64_session_set_pack set. */
 void g64_session_send_pack(g64_session *g, const g64_pack_offer *info, const uint8_t *bytes);
-/* On a joiner: where the pack stands, and the host's offer once the state is G64_PACK_OFFERED or later. Every field
- * of the offer is from the network: the name is printable ASCII, the sizes are within the limits above, and an
- * offer of no pack has an id and sizes of zeros. */
+/* On a joiner: where the packs stand, and the host's offer once the state is G64_PACK_OFFERED or later. Every
+ * field of the offer is from the network: the names are printable ASCII, the sizes are within the limits above,
+ * and an offer of no pack has an id of zeros and no packs. g64_session_pack_offer gives the list's first pack (all
+ * zeros for none). */
 g64_pack_state g64_session_pack_state(const g64_session *g);
+const g64_pack_list *g64_session_pack_list(const g64_session *g);
 const g64_pack_offer *g64_session_pack_offer(const g64_session *g);
-/* The player said yes to the download. Returns 0, or -1 (no offer, an offer of no pack, or no memory). To say no,
- * end the session. */
+/* The player said yes to the download of the packs of want (bit i for the list's pack i: those this machine
+ * lacks). Returns 0, or -1 (no offer, an offer of no pack, a want of none or of packs outside the list, or no
+ * memory). To say no, end the session. g64_session_pack_accept wants every pack of the list. */
+int g64_session_pack_accept_some(g64_session *g, unsigned want);
 int g64_session_pack_accept(g64_session *g);
-/* The bytes that have come so far, and all of them once the state is G64_PACK_LOADED (NULL before). */
+/* The bytes that have come so far, and all of them once the state is G64_PACK_LOADED (NULL before): the wanted
+   packs' bytes one after another, in the list's order. */
 size_t g64_session_pack_have(const g64_session *g);
 const uint8_t *g64_session_pack_bytes(const g64_session *g);
-/* This machine has the pack of the host's offer now: from the download (after the caller checked the bytes against
- * the offer's id), from a copy it had kept, or, for an offer of no pack, by playing without its own. The session's
- * pack becomes the offer's and the host is told. */
+/* This machine has the packs of the host's offer now: from the download (after the caller checked the bytes
+ * against the offer's ids), from copies it had kept, or, for an offer of no pack, by playing without its own. The
+ * session's list becomes the offer's and the host is told. */
 void g64_session_pack_ready(g64_session *g);
 /* The host's options (G64_FLAG_): the host sets them before the start; a joiner gets them with the start. */
 int g64_session_flags(const g64_session *g);
