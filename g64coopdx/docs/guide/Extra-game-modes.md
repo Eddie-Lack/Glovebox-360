@@ -2,7 +2,7 @@
 
 _Back to the [guide](README.md)_
 
-These 22 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
+These 23 modes come only in the download whose name ends in `-mods`. They're in its `packs` folder.
 
 Host one as any mode: choose it on `PACK` in `HOST GAME`. See _[Game modes](Game-modes.md)_.
 
@@ -19,6 +19,7 @@ Everyone in the game needs the `-mods` download
 | _[Lava Waves](#lava-waves)_ | Atlantis 1 |
 | _[Hot Floor](#hot-floor)_ | Atlantis 1 |
 | _[Shrinking World](#shrinking-world)_ | Atlantis 1 |
+| _[Swarm](#swarm)_ | Atlantis 1 |
 | _[Chaos](#chaos)_ | The `LEVEL` you set |
 | _[Hunter 1 to 6](#hunter)_ | Atlantis 1 |
 | _[Horror](#horror)_ | Atlantis 1 |
@@ -51,6 +52,7 @@ During a game you host: the Esc menu, `Mod options`
 | Lava Waves | `HEAD START` 10 s, `WAVE TIME` 15 s |
 | Hot Floor | `STAND TIME` 2 s |
 | Shrinking World | `ROUND TIME` 60 s, `LIVES` 3 |
+| Swarm | `GOAL` 10, `WAVE TIME` 15 s |
 | Chaos | `EFFECT TIME` 30 s (5 to 120) |
 | Hunter, Horror | `HUNTER WAITS` 5 s |
 | Basketball | `GAME LENGTH` 3 min, `TEAM SIZE` 3 (1 to 5), `BOTS` `MEDIUM` (`EASY`, `HARD`), `POWER-UPS` `ON` |
@@ -191,6 +193,19 @@ Ground you stand on for 2 seconds hurts your glove. Keep moving.
 - Back from a death, you have 3 seconds before the ground counts
 
 The worlds' three levels have a hot floor. Hubs, bosses and bonus levels play as usual.
+
+## Swarm
+
+Waves of the level's own enemies come for you. Beat them for points.
+
+- Every 15 seconds, one enemy comes in for each player
+- Each enemy your glove or ball beats is a point
+- A hit costs you a point, not health. After a hit you have 2 seconds before the next one counts
+- The exits stay shut until a player reaches the goal, 10 points. Then they open for everyone
+- The bottom of the screen shows your points and when the next wave comes
+
+The worlds' three levels play Swarm. Hubs, bosses and bonus levels play as usual. A level whose enemies can't be
+copied shows `NO WAVES HERE`.
 
 ## Shrinking World
 
