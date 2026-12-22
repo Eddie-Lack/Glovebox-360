@@ -449,6 +449,8 @@ void G64FindObjectTrace(u32 id);
    parser and the code that makes enemies and pick-ups call it where a level file names something the game doesn't
    have. Online, the level's players then go back to the hub. */
 void G64Unplayable(const char *what);
+/* After the level file is read: stops the level when its file lacks what its own code uses. */
+void G64CheckLevelNeeds(s32 level);
 
 /* Tells a level pack's script that something happened to the player whose state is in the game's variables now:
    1 a garib taken, 2 a death (src/port/g64lua.c, G64LuaEvent). The script hears of it at the next frame. */

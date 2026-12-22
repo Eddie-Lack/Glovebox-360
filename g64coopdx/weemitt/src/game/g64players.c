@@ -37,6 +37,7 @@ PORT_C_BEGIN
 #include "buzzer.h"
 #include "collect.h"
 #include "footprint.h"
+#include "cameo.h"
 
 PORT_C_END
 
@@ -1690,6 +1691,88 @@ void G64Unplayable(const char *what) {
     sprintf(gameInfo.message, "LEVEL UNPLAYABLE - %.24s", what);
     StopDrawing("unplayable");
     gameInfo.mode = 13;
+}
+
+/* The platforms that a level's own code, or an enemy's, moves by their tags, and the parts it uses. The boss
+   levels, the bonus levels, the way rooms, the robots and the evil glove take these from their own level files. A
+   level file that lacks one, or gives the platform without its motion or its path, made the game read through a
+   null pointer (tests/rom/levfuzz.c). */
+#define NEED_MOTION 1
+#define NEED_PATH 2  /* a path with at least `points` points */
+#define NEED_TWO 4   /* two platforms with the tag */
+typedef struct {
+    s16 level;       /* the level's number, or -1 for any level with the enemy */
+    s16 enemy;       /* the enemy's type, or -1 for the level's own code */
+    s16 first, last; /* the tags */
+    u8 parts, points;
+} G64PlatformNeed;
+
+static const G64PlatformNeed platformNeeds[] = {
+    {PIRATESBOSS, -1, 1, 1, NEED_MOTION, 0},
+    {CARNIVALBOSS, -1, 1, 2, NEED_PATH, 1},
+    {CARNIVALBOSS, -1, 3, 4, NEED_PATH, 0},
+    {CARNIVALBOSS, -1, 5, 5, 0, 0},
+    {CARNIVALBOSS, -1, 6, 6, NEED_TWO, 0},
+    {CARNIVALBOSS, -1, 10, 10, NEED_MOTION, 0},
+    {CARNIVALBOSS, -1, 20, 20, NEED_PATH, 3},
+    {FEARBOSS, -1, 1, 8, NEED_PATH, 0},
+    {FEARBOSS, -1, 20, 21, NEED_PATH, 0},
+    {FEARBOSS, -1, 30, 30, NEED_PATH, 0},
+    {PREHISTORICBOSS, -1, 20, 20, NEED_PATH, 1},
+    {CARNIVALBONUS, -1, 1, 3, NEED_MOTION, 0},
+    {CARNIVALBONUS, -1, 60, 60, NEED_MOTION, 0},
+    {CARNIVALBONUS, -1, 70, 79, NEED_PATH, 0},
+    {CARNIVALBONUS, -1, 90, 99, NEED_PATH, 0},
+    {CARNIVALBONUS, -1, 110, 119, NEED_PATH, 0},
+    {CARNIVALBONUS, -1, 129, 129, NEED_MOTION, 0},
+    {CARNIVALBONUS, -1, 157, 157, NEED_MOTION, 0},
+    {-1, 38, 1, 2, NEED_MOTION, 0},
+    {-1, 38, 3, 3, 0, 0},
+    {-1, 39, 1, 2, NEED_PATH, 0},
+    {-1, 39, 4, 5, NEED_PATH, 0},
+};
+
+Platform *FindTaggedPlatform(Platform *startPlatform, s32 tag);
+
+static s32 platform_need_met(const G64PlatformNeed *n) {
+    s32 tag;
+    for (tag = n->first; tag <= n->last; tag++) {
+        Platform *p = FindTaggedPlatform(&platformList.head, tag);
+        if (p == NULL)
+            return FALSE;
+        if ((n->parts & NEED_MOTION) && p->motion == NULL)
+            return FALSE;
+        if ((n->parts & NEED_PATH) && (p->path == NULL || p->path->numPoints < n->points))
+            return FALSE;
+        if ((n->parts & NEED_TWO) && FindTaggedPlatform(p, tag) == NULL)
+            return FALSE;
+    }
+    return TRUE;
+}
+
+/* After the level file is read: the level stops as unplayable when its file lacks a platform or a part that its own
+   code or one of its enemies uses (platformNeeds), or when it has the evil glove and no cutscene for it. */
+void G64CheckLevelNeeds(s32 level) {
+    u32 k;
+    s32 e;
+    for (k = 0; k < sizeof platformNeeds / sizeof platformNeeds[0]; k++) {
+        const G64PlatformNeed *n = &platformNeeds[k];
+        s32 applies = n->level == level;
+        for (e = 0; !applies && n->enemy >= 0 && e < numberOfEnemies; e++)
+            applies = enemies[e].actor.type == n->enemy;
+        if (applies && !platform_need_met(n)) {
+            G64Unplayable("BOSS PLATFORM");
+            return;
+        }
+    }
+    /* In the last boss level, the evil glove waits for the first item of the level's first cutscene. */
+    for (e = 0; level == SPACEBOSS3 && e < numberOfEnemies; e++) {
+        if (enemies[e].actor.type == 42
+            && (cameoList.count < 1 || cameoList.head.next->count < 1 || cameoList.head.next->items[0] == NULL)) {
+            G64Unplayable("CAMEO");
+            return;
+        }
+    }
 }
 
 /* For the program that draws the picture: 1 while the level can't be played. */

@@ -18,6 +18,7 @@
  * LEVEL limits the run to one level, and SEED to one copy. With a SEED the copy plays in this process, without a
  * child: for a debugger. Without a ROM file it prints that it was skipped and exits with 0. Linux only: it needs
  * fork. */
+#include <execinfo.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -168,6 +169,15 @@ static size_t damaged(const uint8_t *lev, size_t n, size_t cap, uint8_t *buf, in
     return 0;
 }
 
+/* With a SEED, a copy that runs too long prints where it is. */
+static void where(int sig) {
+    void *frames[32];
+    int n = backtrace(frames, 32);
+    (void)sig;
+    backtrace_symbols_fd(frames, n, 2);
+    _exit(4);
+}
+
 /* The child's run: level with the damaged file. Exits with 0 when it played, 2 when the game stopped it. */
 static int run(Engine *engine, void *boot, const uint8_t *rom, unsigned long romSize, int level, const uint8_t *lev,
                size_t size, unsigned frames) {
@@ -278,8 +288,11 @@ int main(int argc, char **argv) {
                 noCopy++;
                 continue;
             }
-            if (one)
+            if (one) {
+                signal(SIGALRM, where);
+                alarm(SECONDS);
                 return run(engine, boot, rom, romSize, level, buf, size, frames);
+            }
             fflush(stdout);
             pid = fork();
             if (pid == 0) {

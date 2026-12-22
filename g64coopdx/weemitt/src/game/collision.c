@@ -1597,7 +1597,10 @@ f32 Altitude(Vec3 *pos, Vec3 **floor, Platform **plat, ActorObject *coll) {
     }
     for (actPtr = collisionList.head.collNext; actPtr != &collisionList.head; actPtr = actPtr->collNext) {
         SubVector2D(&d, pos, &actPtr->pos);
-        if (!(actPtr->radius * actPtr->radius < d.x * d.x + d.z * d.z) && !(minHeight < pos->y - actPtr->pos.y - actPtr->radius)) {
+        /* g64coopdx: an actor or platform without its faces (a level file's flags can take a platform's collision
+           away after its start) has nothing to stand on. */
+        if (!(actPtr->radius * actPtr->radius < d.x * d.x + d.z * d.z) && !(minHeight < pos->y - actPtr->pos.y - actPtr->radius)
+            && actPtr->faces != NULL) {
             for (k = 0; k < actPtr->inst->obj->mesh->numFaces; k++) {
                 height = AltitudeCheckPlane(pos, &actPtr->faces[k], &point, minHeight);
                 if (height != 1000000.0f) {
@@ -1614,7 +1617,7 @@ f32 Altitude(Vec3 *pos, Vec3 **floor, Platform **plat, ActorObject *coll) {
                 if (platform->lastUpdate < frameCount) {
                     RecalculatePlatformInfo(platform);
                 }
-                for (k = 0; k < platform->actor.inst->obj->mesh->numFaces; k++) {
+                for (k = 0; platform->actor.faces != NULL && k < platform->actor.inst->obj->mesh->numFaces; k++) {
                     height = AltitudeCheckPlane(pos, &platform->actor.faces[k], &point, minHeight);
                     if (height != 1000000.0f) {
                         minHeight = height;
