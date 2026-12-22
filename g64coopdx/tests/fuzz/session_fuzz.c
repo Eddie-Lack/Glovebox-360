@@ -62,7 +62,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         uint8_t hello[69 + 4] = {0x40, 'G', '6', '4', G64_PROTOCOL, 0xcd, 0xab, 0x34, 0x12};
         uint8_t welcome[35] = {0x41, 1, 4};
         /* The host has a level pack that it may send. Player 1 has it; player 2 lacks it and holds a place. */
-        uint8_t offer[31 + 4] = {0x49, 5, 6, 7};
+        uint8_t offer[49 + 4] = {0x49, 5, 6, 7};
         g64_pack_offer info;
         memset(&info, 0, sizeof info);
         memcpy(info.name, "fuzz", 4);
@@ -103,8 +103,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         welcome[1] = 2;
         g64_session_receive(load, &senders[0], welcome, sizeof welcome, now, game, NULL);
         /* The host's offer: a manifest of 40 bytes, a level file of 2000, a script of 940 and a models.bin of 20. */
-        offer[17] = 40, offer[19] = 0xD0, offer[20] = 7, offer[23] = 0xAC, offer[24] = 3, offer[27] = 20;
-        memcpy(offer + 31, "fuzz", 4);
+        offer[17] = 1;
+        memcpy(offer + 18, packId, G64_PACK_ID_SIZE);
+        offer[34] = 40, offer[36] = 0xD0, offer[37] = 7, offer[40] = 0xAC, offer[41] = 3, offer[44] = 20;
+        offer[48] = 4;
+        memcpy(offer + 49, "fuzz", 4);
         g64_session_test_inner(load, 0, offer, sizeof offer, now, game, NULL);
         /* The joiner in a running game: welcomed as player 1 of 2, then the start. */
         play = g64_session_join(sock, &senders[0], 0x1234abcdu, "play");

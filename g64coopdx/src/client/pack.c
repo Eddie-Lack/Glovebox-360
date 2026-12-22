@@ -287,6 +287,49 @@ void g64_pack_make_id(const uint8_t *manifest, size_t manifestSize, const uint8_
     memcpy(id, hash, G64_PACK_ID);
 }
 
+void g64_pack_list_id(const uint8_t (*ids)[G64_PACK_ID], int n, uint8_t out[G64_PACK_ID]) {
+    static const char head[] = "g64packs 1";
+    uint8_t hash[32];
+    crypto_blake2b_ctx ctx;
+    int i;
+    if (n < 1) {
+        memset(out, 0, G64_PACK_ID);
+        return;
+    }
+    if (n == 1) {
+        memcpy(out, ids[0], G64_PACK_ID);
+        return;
+    }
+    crypto_blake2b_init(&ctx, sizeof hash);
+    crypto_blake2b_update(&ctx, (const uint8_t *)head, sizeof head);
+    for (i = 0; i < n; i++)
+        crypto_blake2b_update(&ctx, ids[i], G64_PACK_ID);
+    crypto_blake2b_final(&ctx, hash);
+    memcpy(out, hash, G64_PACK_ID);
+}
+
+const char *g64_pack_list_conflict(const g64_pack *const *packs, int n) {
+    int i, k, start = -1;
+    if (n > G64_PACK_LIST_MAX)
+        return "a session plays at most 4 packs";
+    for (i = 0; i < n; i++) {
+        const g64_pack *p = packs[i];
+        for (k = 0; k < i; k++)
+            if (memcmp(packs[k]->id, p->id, G64_PACK_ID) == 0)
+                return "the same pack is in the list twice";
+        if (p->lev && i > 0)
+            return packs[0]->lev ? "two packs replace a level" : "the pack with a level must come first";
+        if (p->nonstop && i > 0)
+            return "Non-stop plays with packs of scripts alone only";
+        if (!p->lev && p->start >= 0) {
+            if (start >= 0 && start != p->start)
+                return "two packs start in other levels";
+            start = p->start;
+        }
+    }
+    return NULL;
+}
+
 /* Reads a whole file of at most max bytes. Returns its bytes (the caller frees them), or NULL. */
 static uint8_t *read_file(const char *dir, const char *name, size_t max, size_t *size) {
     char path[1024];

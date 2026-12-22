@@ -101,6 +101,16 @@ int netplay_set_pack(const char *dir, char *err, size_t errSize);
 /* The values of the pack's options (packopts.h) for the next game that this machine hosts: values[n] for each bit n
    of set. The host sets them at the game's start. */
 void netplay_set_pack_options(const int values[16], unsigned set);
+/* The add-ons: up to 3 packs of scripts alone that play with the level pack, in this order, each script with its
+ * own state (docs/scripts.md, "Several scripts at once"). The session's list of packs is the level pack, then the
+ * add-ons; without a level pack the first add-on takes its place. A host sends joiners the packs they lack. An empty
+ * list means none. Call it before netplay_start, after netplay_set_pack. Returns 0, or -1 with a message in err
+ * (a pack that doesn't load, one with a level, or packs that can't play together: g64_pack_list_conflict). */
+int netplay_set_addons(const char *const *dirs, int n, char *err, size_t errSize);
+int netplay_addon_count(void);
+const char *netplay_addon_name(int i);
+/* The values of add-on i's options for the next game that this machine hosts, as netplay_set_pack_options. */
+void netplay_set_addon_options(int i, const int values[16], unsigned set);
 /* During a game that this machine hosts: the options its pack's script declares (16, each with set), or NULL, and
    an option's value now. netplay_set_option changes one: every level has it a few frames later. */
 const g64_pack_option *netplay_options(void);
@@ -125,6 +135,9 @@ void netplay_set_pack_policy(int ask, int yes);
 int netplay_pack_asking(void);
 int netplay_pack_kept(void);
 const char *netplay_offer_name(void);
+/* The number of packs in the host's offer: netplay_offer_name gives their names, a comma between two, and the
+ * other functions count the packs that this machine lacks. */
+int netplay_offer_count(void);
 size_t netplay_offer_size(void);
 int netplay_offer_script(void);
 size_t netplay_offer_models(void);

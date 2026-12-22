@@ -663,20 +663,32 @@ static void test_join_later(uint32_t start) {
 #define PACK_TOTAL (40 + 20000 + 660 + 3000)
 static uint8_t packBytes[PACK_TOTAL];
 
-/* An offer as the host sends it: the type, the id, the four sizes, then the name. */
+/* An offer of a list of one pack as the host sends it: the type, the list's id (the pack's), the number of packs,
+   then the pack's id, its four sizes, the length of its name and the name. With an id of zeros, no sizes and no
+   name, an offer of no pack: no packs. */
 static size_t make_offer(uint8_t *m, const uint8_t *id, unsigned manifest, uint32_t lev, uint32_t script,
                          uint32_t models, const char *name) {
     size_t i, n = strlen(name);
+    int none = 1;
     m[0] = 0x49;
     memcpy(m + 1, id, G64_PACK_ID_SIZE);
-    m[17] = (uint8_t)manifest, m[18] = (uint8_t)(manifest >> 8);
-    for (i = 0; i < 4; i++) {
-        m[19 + i] = (uint8_t)(lev >> (8 * i));
-        m[23 + i] = (uint8_t)(script >> (8 * i));
-        m[27 + i] = (uint8_t)(models >> (8 * i));
+    for (i = 0; i < G64_PACK_ID_SIZE; i++)
+        none &= id[i] == 0;
+    if (none && manifest == 0 && lev == 0 && script == 0 && models == 0 && n == 0) {
+        m[17] = 0;
+        return 18;
     }
-    memcpy(m + 31, name, n);
-    return 31 + n;
+    m[17] = 1;
+    memcpy(m + 18, id, G64_PACK_ID_SIZE);
+    m[34] = (uint8_t)manifest, m[35] = (uint8_t)(manifest >> 8);
+    for (i = 0; i < 4; i++) {
+        m[36 + i] = (uint8_t)(lev >> (8 * i));
+        m[40 + i] = (uint8_t)(script >> (8 * i));
+        m[44 + i] = (uint8_t)(models >> (8 * i));
+    }
+    m[48] = (uint8_t)n;
+    memcpy(m + 49, name, n);
+    return 49 + n;
 }
 
 /* A hello of protocol proto to host from a made-up address. 1 when the host took the player in. */
@@ -724,8 +736,8 @@ static void test_pack(uint32_t *clock) {
     info.levSize = 20000;
     info.scriptSize = 660;
     info.modelsSize = 3000;
-    check(G64_PROTOCOL == 33 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(32, clock),
-          "the protocol is 33, and a hello of protocol 32 is refused");
+    check(G64_PROTOCOL == 34 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(33, clock),
+          "the protocol is 34, and a hello of protocol 33 is refused");
     {
         /* A joiner without the pack, and one with another pack, before the start. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err), *s2 = net_open(0, err, sizeof err);
@@ -786,7 +798,7 @@ static void test_pack(uint32_t *clock) {
         }
         check(g64_session_pack_state(b) == G64_PACK_OFFERED, "a joiner with another pack gets the offer");
         {
-            uint8_t offer[31 + G64_PACK_NAME_MAX];
+            uint8_t offer[49 + G64_PACK_NAME_MAX];
             size_t n = make_offer(offer, hostId, 40, 20000, 660, 3000, "A test?pack");
             g64_session_test_inner(b, 0, offer, n, *clock, NULL, NULL);
             check(g64_session_poll(b, *clock, NULL, NULL) == G64_SESSION_WAITING &&
@@ -806,12 +818,13 @@ static void test_pack(uint32_t *clock) {
            loses the place. A start that comes while the offer is open doesn't count. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err);
         g64_session *host = g64_session_host(hs, 2, ROM, 0, 3), *a;
-        uint8_t want[21] = {0x4A, 7, 7, 7, 1}, start[14 + 25 * 2 + 2 * G64_SESSION_CUSTOM] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
+        uint8_t want[22] = {0x4A, 7, 7, 7, 1}, start[14 + 25 * 2 + 2 * G64_SESSION_CUSTOM] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
         int k;
         net_resolve("127.0.0.1", net_port(hs), &hostAddr, err, sizeof err);
         g64_session_set_build(host, BUILD);
         g64_session_set_pack(host, hostId);
         g64_session_send_pack(host, &info, packBytes);
+        want[17] = 1; /* the list's pack 0, from offset 0 */
         a = g64_session_join(s1, &hostAddr, ROM, "greedy");
         g64_session_set_build(a, BUILD);
         pack_pump(host, a, clock, 60);
@@ -845,19 +858,19 @@ static void test_pack(uint32_t *clock) {
         };
         net_socket *s1 = net_open(0, err, sizeof err);
         g64_session *a = g64_session_join(s1, &hostAddr, ROM, "x");
-        uint8_t welcome[35] = {0x41, 1, 2}, offer[31 + 33];
+        uint8_t welcome[35] = {0x41, 1, 2}, offer[49 + 33];
         net_addr from = hostAddr;
         size_t n, k;
         memset(welcome + 3, 7, 32);
         g64_session_poll(a, *clock, NULL, NULL);
         g64_session_receive(a, &from, welcome, sizeof welcome, *clock, NULL, NULL);
         n = make_offer(offer, oneId, 40, 8, 0, 0, "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn");
-        check(n == 31 + 33, "the offer's name starts at byte 31");
+        check(n == 49 + 33, "the offer's name starts at byte 49");
         g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer with a name of 33 bytes is dropped");
-        g64_session_test_inner(a, 0, offer, 31, *clock, NULL, NULL);
+        g64_session_test_inner(a, 0, offer, 49, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of a pack without a name is dropped");
-        g64_session_test_inner(a, 0, offer, 30, *clock, NULL, NULL);
+        g64_session_test_inner(a, 0, offer, 31, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of the old protocol's form is dropped");
         n = make_offer(offer, oneId, 40, 0x110000, 0, 0, "n");
         g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
@@ -872,7 +885,7 @@ static void test_pack(uint32_t *clock) {
         g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of a script alone with a models.bin is dropped");
         n = make_offer(offer, noId, 40, 8, 0, 0, "n");
-        g64_session_test_inner(a, 0, offer, 31, *clock, NULL, NULL);
+        g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of no pack that has sizes is dropped");
         n = make_offer(offer, noId, 0, 0, 0, 16, "");
         g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);

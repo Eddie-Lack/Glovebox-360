@@ -124,6 +124,7 @@ During a game you host, the Esc menu's `Mod options` changes them. Everyone gets
 | Bar | What it does |
 | --- | --- |
 | `CHOOSE` | Chooses the pack for `HOST GAME` and goes back. It says `CHOSEN` for the chosen pack. On the chosen pack it turns the pack off |
+| `ADD` | Only on a mode alone. Adds the mode to the chosen pack, as an add-on, and goes back. It says `ADDED`, and the mode's row on `MODS` says `ADDED` too. `ADD` again takes it away. Up to 3 add-ons play with the chosen pack. See _[Several mods at once](#several-mods-at-once)_ |
 | `PLAY` | Plays the pack alone, in its level. A mode alone asks for the level first, unless it's made for one level |
 | `EDIT` | Opens the pack in the level editor. Gray for a level the editor can't open, and for a mode alone |
 | `CHECK` | Runs the checks a host runs before it offers the pack |
@@ -132,6 +133,18 @@ During a game you host, the Esc menu's `Mod options` changes them. Everyone gets
 `CHECK` then says `OK`, or the check that failed: `FILES`, `SCRIPT`, `LEVEL FILE`, `OBJECTS`, `SPRITES`, `MODELS` or `ROM`. The log says why. After a failed check, `CHOOSE` and `PLAY` are gray.
 
 You can only delete your own packs: downloads and Forge saves. `DELETE` is gray for the packs that came with the game.
+
+### Several mods at once
+
+A game can run the chosen pack and up to 3 add-ons: modes alone, such as `FLOOD`. Each mode's script runs on its own,
+in a fixed order: the chosen pack's first, then the add-ons in the order you added them
+
+`HOST GAME`'s `PACK` bar shows the chosen pack and the number of add-ons, such as `GARIB ISLAND +2`
+
+Some packs can't play together, such as two modes that start in other levels. `ADD` then shows why, and the mode
+isn't added
+
+A player who joins downloads only the packs they lack, after one question
 
 Deleting the chosen pack sets the choice to `NONE`
 

@@ -19,8 +19,13 @@ enum { MSG_ROOM = 0x50 };
 #define ROOM_HEAD 4
 /* A bye goes out this many times at once: it's the last message, and nothing repeats it later. */
 #define BYE_SENDS 3
-/* The offer: the type, the id, the four sizes (u16, u32, u32, u32), then the name. */
-#define OFFER_SIZE (1 + G64_PACK_ID_SIZE + 14)
+/* The offer: the type, the list's id and the number of packs, then for each pack its id, the four sizes (u16,
+   u32, u32, u32), the length of its name and the name. */
+#define OFFER_HEAD (2 + G64_PACK_ID_SIZE)
+#define OFFER_PART (G64_PACK_ID_SIZE + 15)
+#define OFFER_MAX (OFFER_HEAD + G64_SESSION_PACKS * (OFFER_PART + G64_PACK_NAME_MAX))
+/* The want: the type, the list's id, the packs wanted and the offset. */
+#define WANT_SIZE (6 + G64_PACK_ID_SIZE)
 /* A piece has up to PACK_PIECE bytes. The host answers one request with up to PACK_BURST pieces, serves a player
    at most every PACK_GAP ms, and sends at most PACK_RATE pieces a second to all players together, PACK_POOL at
    once: a download must not crowd out a running game's own messages. */
@@ -94,8 +99,8 @@ typedef struct {
        they came; packServed is when the host last sent them pieces; lastOffer is when it last sent them the offer. */
     int needPack;
     uint32_t packSince, packServed, lastOffer;
-    size_t packSent; /* the pack's bytes sent to this peer so far */
-    int packOver;    /* the peer asked for more than PACK_TIMES the pack: the place is freed */
+    size_t packSent; /* the packs' bytes sent to this peer so far */
+    int packOver;    /* the peer asked for more than PACK_TIMES the packs: the place is freed */
     int packAsked; /* the peer has asked for a piece or said it's ready, so it has the offer */
     uint32_t lastStart; /* when the host last sent this peer the start or the list of players */
     /* On the host while it waits: when it last sent this peer the waiting room's list, and the list's signature
@@ -189,18 +194,20 @@ struct g64_session {
     uint8_t chatSeen[G64_SESSION_MAX_PLAYERS], chatHave[G64_SESSION_MAX_PLAYERS];
     g64_chat_fn chatFn;
     void *chatUser;
-    /* On the host: the level pack to send to a joiner who lacks it (g64_session_send_pack). The bytes are the
-       caller's. packSend is 1 when the host may send its pack, or plays with none. */
+    /* On the host: the level packs to send to a joiner who lacks them (g64_session_send_packs). The bytes are the
+       caller's. packSend is 1 when the host may send its packs, or plays with none. */
     int packSend;
-    const uint8_t *packBytes;
-    g64_pack_offer packInfo;
+    const uint8_t *packBytes[G64_SESSION_PACKS];
+    g64_pack_list packInfo;
     /* On the host: the pieces it may still send now, and when the count was last filled up. */
     uint32_t packPool, packPoolTime;
-    /* On a joiner: the host's offer, what the player decided, and the bytes so far (owned by the session). */
+    /* On a joiner: the host's offer, what the player decided (the packs wanted), and the bytes so far (owned by the
+       session) of packTotal. */
     g64_pack_state packState;
-    g64_pack_offer offer;
+    g64_pack_list offer;
+    unsigned packWant;
     uint8_t *packData;
-    size_t packHave, packMark;
+    size_t packHave, packMark, packTotal;
     uint32_t packAsk, lastReady;
 };
 
@@ -208,10 +215,23 @@ static size_t offer_total(const g64_pack_offer *o) {
     return o->manifestSize + o->levSize + o->scriptSize + o->modelsSize;
 }
 
-/* How long the host holds a place for a player who hasn't got its pack yet, in ms. The pack is at most about
-   5.3 MB, so this is at most about 12.5 minutes. */
-static uint32_t pack_wait(const g64_pack_offer *o) {
-    size_t slow = PACK_WAIT_MORE + offer_total(o) / PACK_SLOW;
+/* The bytes of the packs of want (bit i for pack i), one after another. */
+static size_t list_total(const g64_pack_list *l, unsigned want) {
+    size_t total = 0;
+    int i;
+    for (i = 0; i < l->count; i++)
+        if (want & (1u << i))
+            total += offer_total(&l->packs[i]);
+    return total;
+}
+
+/* Every pack of the list. */
+static unsigned list_all(const g64_pack_list *l) { return (1u << l->count) - 1u; }
+
+/* How long the host holds a place for a player who hasn't got its packs yet, in ms. A pack is at most about
+   5.3 MB, and the list holds 4, so this is at most about 45 minutes. */
+static uint32_t pack_wait(const g64_pack_list *l) {
+    size_t slow = PACK_WAIT_MORE + list_total(l, list_all(l)) / PACK_SLOW;
     return slow > PACK_WAIT ? (uint32_t)slow : PACK_WAIT;
 }
 
@@ -220,6 +240,54 @@ static int models_size_ok(size_t n) { return n == 0 || (n >= G64_PACK_MODELS_MIN
 /* A pack has a level file of 8 bytes or more, or none: then it is a script alone, with a script and no models. */
 static int level_sizes_ok(size_t lev, size_t script, size_t models) {
     return (lev >= 8 && lev <= G64_PACK_LEVEL_LIMIT) || (lev == 0 && script >= 1 && models == 0);
+}
+
+/* One pack of an offer within the limits: its manifest's size, a level file or a script alone, models.bin's size,
+   and a name. */
+static int offer_part_ok(const g64_pack_offer *o) {
+    return o->manifestSize >= 1 && o->manifestSize <= G64_PACK_MANIFEST_LIMIT &&
+           level_sizes_ok(o->levSize, o->scriptSize, o->modelsSize) && o->scriptSize <= G64_PACK_SCRIPT_LIMIT &&
+           models_size_ok(o->modelsSize) && o->name[0] != 0;
+}
+
+static void clean_text(char *out, size_t outSize, const uint8_t *in, size_t n);
+static uint32_t get32(const uint8_t *p);
+
+/* Reads an offer's n bytes into l. Returns 0, or -1 for an offer that isn't exactly as session.h describes: an id
+   of zeros has no packs, another id has 1 to G64_SESSION_PACKS within the limits. */
+static int read_offer(const uint8_t *d, size_t n, g64_pack_list *l) {
+    size_t at = OFFER_HEAD;
+    int i, none = 1;
+    memset(l, 0, sizeof *l);
+    if (n < OFFER_HEAD)
+        return -1;
+    memcpy(l->id, d + 1, G64_PACK_ID_SIZE);
+    for (i = 0; i < G64_PACK_ID_SIZE; i++)
+        none &= l->id[i] == 0;
+    l->count = d[1 + G64_PACK_ID_SIZE];
+    if (none ? l->count != 0 : l->count < 1 || l->count > G64_SESSION_PACKS)
+        return -1;
+    for (i = 0; i < l->count; i++) {
+        g64_pack_offer *o = &l->packs[i];
+        size_t len;
+        if (n - at < OFFER_PART)
+            return -1;
+        memcpy(o->id, d + at, G64_PACK_ID_SIZE);
+        at += G64_PACK_ID_SIZE;
+        o->manifestSize = (size_t)d[at] | (size_t)d[at + 1] << 8;
+        o->levSize = get32(d + at + 2);
+        o->scriptSize = get32(d + at + 6);
+        o->modelsSize = get32(d + at + 10);
+        len = d[at + 14];
+        at += 15;
+        if (len < 1 || len > G64_PACK_NAME_MAX || n - at < len)
+            return -1;
+        clean_text(o->name, sizeof o->name, d + at, len);
+        at += len;
+        if (!offer_part_ok(o))
+            return -1;
+    }
+    return at == n ? 0 : -1;
 }
 
 /* A color from the network: the chosen bit, 24 bits of color and a model's number, nothing else. */
@@ -591,21 +659,51 @@ static void host_datagram(g64_session *g, const net_addr *from, const uint8_t *d
     }
 }
 
-/* The host's offer to a player who lacks its pack: the pack's id, sizes and name, or zeros for no pack. */
+/* The host's offer to a player who lacks its packs: the list's id and each pack's id, sizes and name, or zeros
+   and no packs for none. */
 static void send_offer(g64_session *g, peer *q) {
-    uint8_t m[OFFER_SIZE + G64_PACK_NAME_MAX];
-    size_t len = strlen(g->packInfo.name);
+    uint8_t m[OFFER_MAX];
+    size_t at = OFFER_HEAD;
+    int i;
     m[0] = MSG_PACK_OFFER;
     memcpy(m + 1, g->pack, G64_PACK_ID_SIZE);
-    m[17] = (uint8_t)g->packInfo.manifestSize, m[18] = (uint8_t)(g->packInfo.manifestSize >> 8);
-    put32(m + 19, (uint32_t)g->packInfo.levSize);
-    put32(m + 23, (uint32_t)g->packInfo.scriptSize);
-    put32(m + 27, (uint32_t)g->packInfo.modelsSize);
-    memcpy(m + OFFER_SIZE, g->packInfo.name, len);
-    send_sealed(g, q, m, OFFER_SIZE + len);
+    m[1 + G64_PACK_ID_SIZE] = (uint8_t)g->packInfo.count;
+    for (i = 0; i < g->packInfo.count; i++) {
+        const g64_pack_offer *o = &g->packInfo.packs[i];
+        size_t len = strlen(o->name);
+        memcpy(m + at, o->id, G64_PACK_ID_SIZE);
+        at += G64_PACK_ID_SIZE;
+        m[at] = (uint8_t)o->manifestSize, m[at + 1] = (uint8_t)(o->manifestSize >> 8);
+        put32(m + at + 2, (uint32_t)o->levSize);
+        put32(m + at + 6, (uint32_t)o->scriptSize);
+        put32(m + at + 10, (uint32_t)o->modelsSize);
+        m[at + 14] = (uint8_t)len;
+        memcpy(m + at + 15, o->name, len);
+        at += 15 + len;
+    }
+    send_sealed(g, q, m, at);
 }
 
-/* A message about the level pack from player p: a request for pieces, or the word that they have the pack. */
+/* Copies len bytes from offset at of the packs of want, one after another, to out. */
+static void list_copy(const g64_session *g, unsigned want, size_t at, uint8_t *out, size_t len) {
+    int i;
+    for (i = 0; i < g->packInfo.count && len > 0; i++) {
+        size_t size = offer_total(&g->packInfo.packs[i]), n;
+        if (!(want & (1u << i)))
+            continue;
+        if (at >= size) {
+            at -= size;
+            continue;
+        }
+        n = size - at < len ? size - at : len;
+        memcpy(out, g->packBytes[i] + at, n);
+        out += n;
+        len -= n;
+        at = 0;
+    }
+}
+
+/* A message about the level packs from player p: a request for pieces, or the word that they have the packs. */
 static void host_pack(g64_session *g, int p, const uint8_t *d, int n, uint32_t now) {
     peer *q = &g->peers[p];
     if (n < 1 + G64_PACK_ID_SIZE || memcmp(d + 1, g->pack, G64_PACK_ID_SIZE) != 0)
@@ -620,13 +718,16 @@ static void host_pack(g64_session *g, int p, const uint8_t *d, int n, uint32_t n
         send_sealed(g, q, d, (size_t)n);
         return;
     }
-    if (d[0] == MSG_PACK_WANT && n == 5 + G64_PACK_ID_SIZE && q->needPack && g->packBytes) {
-        size_t total = offer_total(&g->packInfo), at = get32(d + 1 + G64_PACK_ID_SIZE);
+    if (d[0] == MSG_PACK_WANT && n == WANT_SIZE && q->needPack && g->packInfo.count > 0) {
+        unsigned want = d[1 + G64_PACK_ID_SIZE];
+        size_t total = list_total(&g->packInfo, want), at = get32(d + 2 + G64_PACK_ID_SIZE);
         int i;
         q->packAsked = 1;
-        if (at >= total || (q->packServed && now - q->packServed < PACK_GAP))
+        if (want == 0 || (want & ~list_all(&g->packInfo)) || at >= total ||
+            (q->packServed && now - q->packServed < PACK_GAP))
             return;
-        if (q->packSent > total * PACK_TIMES) {
+        /* The limit is the whole list's size, whatever the player wants. */
+        if (q->packSent > list_total(&g->packInfo, list_all(&g->packInfo)) * PACK_TIMES) {
             q->packOver = 1;
             return;
         }
@@ -645,7 +746,7 @@ static void host_pack(g64_session *g, int p, const uint8_t *d, int n, uint32_t n
             size_t len = total - at < PACK_PIECE ? total - at : PACK_PIECE;
             m[0] = MSG_PACK_PIECE;
             put32(m + 1, (uint32_t)at);
-            memcpy(m + 5, g->packBytes + at, len);
+            list_copy(g, want, at, m + 5, len);
             send_sealed(g, q, m, 5 + len);
             q->packSent += len;
             at += len;
@@ -848,35 +949,20 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
                                                                     : "no answer from the host");
         break;
     case MSG_PACK_OFFER:
-        /* The host plays with another pack than this machine's, or with none. Only the first offer counts: a host
-           doesn't change its pack, and a second offer must not move a download's bounds. */
-        if (n >= OFFER_SIZE && n <= OFFER_SIZE + G64_PACK_NAME_MAX && g->state == G64_SESSION_WAITING && g->me >= 1) {
-            g64_pack_offer o;
-            int i, none = 1;
-            memset(&o, 0, sizeof o);
-            memcpy(o.id, d + 1, G64_PACK_ID_SIZE);
-            o.manifestSize = (size_t)d[17] | (size_t)d[18] << 8;
-            o.levSize = get32(d + 19);
-            o.scriptSize = get32(d + 23);
-            o.modelsSize = get32(d + 27);
-            clean_text(o.name, sizeof o.name, d + OFFER_SIZE, (size_t)(n - OFFER_SIZE));
-            for (i = 0; i < G64_PACK_ID_SIZE; i++)
-                none &= o.id[i] == 0;
-            if (none ? (offer_total(&o) != 0 || n != OFFER_SIZE)
-                     : (o.manifestSize < 1 || o.manifestSize > G64_PACK_MANIFEST_LIMIT ||
-                        !level_sizes_ok(o.levSize, o.scriptSize, o.modelsSize) || o.scriptSize > G64_PACK_SCRIPT_LIMIT ||
-                        !models_size_ok(o.modelsSize) || !o.name[0]))
+        /* The host plays with other packs than this machine's, or with none. Only the first offer counts: a host
+           doesn't change its packs, and a second offer must not move a download's bounds. */
+        if (n >= OFFER_HEAD && n <= OFFER_MAX && g->state == G64_SESSION_WAITING && g->me >= 1) {
+            g64_pack_list l;
+            if (read_offer(d, (size_t)n, &l) != 0)
                 break;
-            /* An offer of this machine's own pack isn't one: the hello said which pack it has. */
-            if (memcmp(o.id, g->pack, G64_PACK_ID_SIZE) == 0 && g->packState == G64_PACK_NONE)
+            /* An offer of this machine's own list isn't one: the hello said which packs it has. */
+            if (memcmp(l.id, g->pack, G64_PACK_ID_SIZE) == 0 && g->packState == G64_PACK_NONE)
                 break;
             if (g->packState == G64_PACK_NONE) {
-                g->offer = o;
+                g->offer = l;
                 g->packState = G64_PACK_OFFERED;
-            } else if (memcmp(o.id, g->offer.id, sizeof o.id) != 0 || strcmp(o.name, g->offer.name) != 0 ||
-                       o.manifestSize != g->offer.manifestSize || o.levSize != g->offer.levSize ||
-                       o.scriptSize != g->offer.scriptSize || o.modelsSize != g->offer.modelsSize) {
-                fail(g, "the host changed its level pack");
+            } else if (memcmp(&l, &g->offer, sizeof l) != 0) {
+                fail(g, "the host changed its level packs");
             }
         }
         break;
@@ -884,7 +970,7 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
         /* The next bytes of the pack, in order only: a piece that isn't the next one is dropped and asked for
            again. Nothing is kept before the player has said yes. */
         if (n > 5 && n <= 5 + PACK_PIECE && g->packState == G64_PACK_LOADING && g->packData) {
-            size_t total = offer_total(&g->offer), at = get32(d + 1), len = (size_t)(n - 5);
+            size_t total = g->packTotal, at = get32(d + 1), len = (size_t)(n - 5);
             if (at != g->packHave || len > total - g->packHave)
                 break;
             memcpy(g->packData + at, d + 5, len);
@@ -1130,9 +1216,10 @@ g64_session_state g64_session_poll(g64_session *g, uint32_t now, g64_game_fn on_
             /* Ask for the next pieces: at once after the last burst came whole, and again after a pause. */
             if (g->packAsk == 0 || now - g->packAsk >= PACK_ASK ||
                 (g->packHave >= g->packMark + (size_t)PACK_BURST * PACK_PIECE && now - g->packAsk >= PACK_GAP + 5)) {
-                uint8_t m[5 + G64_PACK_ID_SIZE] = {MSG_PACK_WANT};
+                uint8_t m[WANT_SIZE] = {MSG_PACK_WANT};
                 memcpy(m + 1, g->offer.id, G64_PACK_ID_SIZE);
-                put32(m + 1 + G64_PACK_ID_SIZE, (uint32_t)g->packHave);
+                m[1 + G64_PACK_ID_SIZE] = (uint8_t)g->packWant;
+                put32(m + 2 + G64_PACK_ID_SIZE, (uint32_t)g->packHave);
                 g->packAsk = now ? now : 1;
                 g->packMark = g->packHave;
                 send_sealed(g, &g->peers[0], m, sizeof m);
@@ -1287,42 +1374,70 @@ void g64_session_set_pack(g64_session *g, const uint8_t *id) {
         memset(g->pack, 0, G64_PACK_ID_SIZE);
 }
 
-void g64_session_send_pack(g64_session *g, const g64_pack_offer *info, const uint8_t *bytes) {
+void g64_session_send_packs(g64_session *g, const g64_pack_list *list, const uint8_t *const *bytes) {
+    int i;
     if (!g->host)
         return;
     memset(&g->packInfo, 0, sizeof g->packInfo);
-    g->packBytes = NULL;
+    memset(g->packBytes, 0, sizeof g->packBytes);
     g->packSend = 1;
-    if (info && bytes && info->manifestSize >= 1 && info->manifestSize <= G64_PACK_MANIFEST_LIMIT &&
-        level_sizes_ok(info->levSize, info->scriptSize, info->modelsSize) && info->scriptSize <= G64_PACK_SCRIPT_LIMIT &&
-        models_size_ok(info->modelsSize)) {
-        g->packInfo = *info;
-        clean_text(g->packInfo.name, sizeof g->packInfo.name, (const uint8_t *)info->name, G64_PACK_NAME_MAX);
-        memcpy(g->packInfo.id, g->pack, G64_PACK_ID_SIZE);
-        g->packBytes = bytes;
+    if (!list || !bytes || list->count < 1 || list->count > G64_SESSION_PACKS)
+        return;
+    for (i = 0; i < list->count; i++) {
+        const g64_pack_offer *o = &list->packs[i];
+        if (!bytes[i] || !offer_part_ok(o))
+            return;
     }
+    for (i = 0; i < list->count; i++) {
+        g->packInfo.packs[i] = list->packs[i];
+        clean_text(g->packInfo.packs[i].name, sizeof g->packInfo.packs[i].name, (const uint8_t *)list->packs[i].name,
+                   G64_PACK_NAME_MAX);
+        g->packBytes[i] = bytes[i];
+    }
+    g->packInfo.count = list->count;
+    memcpy(g->packInfo.id, g->pack, G64_PACK_ID_SIZE);
+}
+
+void g64_session_send_pack(g64_session *g, const g64_pack_offer *info, const uint8_t *bytes) {
+    g64_pack_list l;
+    if (!info || !bytes) {
+        g64_session_send_packs(g, NULL, NULL);
+        return;
+    }
+    memset(&l, 0, sizeof l);
+    l.count = 1;
+    l.packs[0] = *info;
+    memcpy(l.packs[0].id, g->pack, G64_PACK_ID_SIZE);
+    g64_session_send_packs(g, &l, &bytes);
 }
 
 g64_pack_state g64_session_pack_state(const g64_session *g) { return g->packState; }
-const g64_pack_offer *g64_session_pack_offer(const g64_session *g) { return &g->offer; }
+const g64_pack_list *g64_session_pack_list(const g64_session *g) { return &g->offer; }
+const g64_pack_offer *g64_session_pack_offer(const g64_session *g) { return &g->offer.packs[0]; }
 size_t g64_session_pack_have(const g64_session *g) { return g->packHave; }
 const uint8_t *g64_session_pack_bytes(const g64_session *g) {
     return g->packState == G64_PACK_LOADED ? g->packData : NULL;
 }
 
-int g64_session_pack_accept(g64_session *g) {
-    size_t total = offer_total(&g->offer);
-    if (g->host || g->packState != G64_PACK_OFFERED || total == 0)
+int g64_session_pack_accept_some(g64_session *g, unsigned want) {
+    size_t total;
+    if (g->host || g->packState != G64_PACK_OFFERED || g->offer.count == 0 || want == 0 ||
+        (want & ~list_all(&g->offer)))
         return -1;
-    /* The offer's sizes were held to the pack's limits when it came. */
+    /* The offer's sizes were held to the packs' limits when it came. */
+    total = list_total(&g->offer, want);
     g->packData = malloc(total);
     if (!g->packData)
         return -1;
+    g->packWant = want;
+    g->packTotal = total;
     g->packHave = g->packMark = 0;
     g->packAsk = 0;
     g->packState = G64_PACK_LOADING;
     return 0;
 }
+
+int g64_session_pack_accept(g64_session *g) { return g64_session_pack_accept_some(g, list_all(&g->offer)); }
 
 void g64_session_pack_ready(g64_session *g) {
     if (g->host || (g->packState != G64_PACK_OFFERED && g->packState != G64_PACK_LOADED))

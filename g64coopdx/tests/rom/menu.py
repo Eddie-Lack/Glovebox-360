@@ -1356,8 +1356,8 @@ def mods(args, work, display, shots):
     """MODS's pack pages: CHECK, DELETE, the choice, and the list kept in sync. The bars: NONE, Clones, Flood, Garib
     Island, then the player's own packs."""
     ok = True
-    # Flood's page: CHOOSE, PLAY, its options, EDIT (gray, skipped), CHECK.
-    to_check = 2 + option_bars("packs/flood")
+    # Flood's page: CHOOSE, ADD, PLAY, its options, EDIT (gray, skipped), CHECK.
+    to_check = 3 + option_bars("packs/flood")
     home = os.path.join(work, "mods")
     download = own_pack(home, DOWNLOAD_ID, "DOWNLOAD")
     broken = own_pack(home, "forge-broken", "BROKEN")
@@ -1401,6 +1401,14 @@ def mods(args, work, display, shots):
         keys("Return", "Return")
         ok &= check(seen(r"start screen choice: NONE\n(.|\n)*start screen choice: Flood\n") is not None,
                     "CHOOSE again chooses the pack")
+        # ADD on Clones, a pack of a script alone: it plays as an add-on with the chosen pack. ADD again takes it back.
+        keys("Up", "Return", "Down", "Return")
+        ok &= check(seen(r"start screen add-ons: Clones;\n") is not None, "ADD makes Clones an add-on")
+        snap(shots, pid, display, "mods-add-on", 1)
+        keys("Return", "Down", "Return")
+        ok &= check(seen(r"start screen add-ons: Clones;\n(.|\n)*start screen add-ons:\n") is not None,
+                    "ADD again takes it back")
+        keys("Down")
         # The sample pack's page: it comes from the program's folder, and DELETE is gray.
         keys("Down", "Return")
         m = seen(r"start screen pack: (Garib Island.*)\n")
@@ -1479,9 +1487,9 @@ def mods(args, work, display, shots):
     # (single()).
     for bar, row, downs, then, level, pattern in (
             ("EDIT", 3, 2, [], "10", r", level editor"),
-            ("PLAY-SCRIPT", 1, 1, ["a"], "10", r", singleplayer: level pack"),
-            ("PLAY-SCRIPT-DOWN", 1, 1, ["down", "a"], "11", r", singleplayer: level pack"),
-            ("PLAY-SCRIPT-BAR", 4, 1, ["a"], "0", r", singleplayer: level pack")):
+            ("PLAY-SCRIPT", 1, 2, ["a"], "10", r", singleplayer: level pack"),
+            ("PLAY-SCRIPT-DOWN", 1, 2, ["down", "a"], "11", r", singleplayer: level pack"),
+            ("PLAY-SCRIPT-BAR", 4, 2, ["a"], "0", r", singleplayer: level pack")):
         keys = MODS + WAIT + ["down"] * row + ["a"] + WAIT + ["down"] * downs + ["a"]
         if then:
             keys += WAIT * 2 + then
