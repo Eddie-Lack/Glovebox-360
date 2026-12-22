@@ -5,6 +5,9 @@ A level pack may hold a script: a file `script.lua` of Lua source text
 first version: a script can read the players, move, hurt and heal a glove, show text, draw random numbers, keep
 values from level to level, and work with the level's puzzles. More comes later.
 
+[script-reference.md](script-reference.md) lists every call, event and limit. tools/scriptref.py makes it from the
+game's code. [Your first mod](guide/Your-first-mod.md) goes from a template to a shared mod.
+
 ## How a script runs
 
 - Every game of the session runs the script: one game for each level that has players in it (an instance, in
@@ -462,7 +465,7 @@ differences.
 - **Limits:** the memory and the work are shared out equally ([Limits](#limits)). With two scripts, each has 1 MB and
   one million units of work a frame; with four, 512 KB and half a million.
 - **Stops:** a script that stops stops alone, and the others go on. The log line names the script by its place in the
-  order: `script 2: ...` for the second.
+  order: `script 2: ...` for the second. The chat line names the pack.
 - **Game modes:** a call that sets a game mode's rules, such as `game.set_scale` or `game.hoops`, changes the game for
   every script. Two packs that set the same rules fight over them: the last call wins.
 
@@ -505,6 +508,17 @@ From Lua's own libraries a script has `table`, `string` and `math`, and the basi
 - Do not let the game's course depend on a number turned into text. Such text gave the same result on Linux and
   under Wine in a trial, but that isn't proven on a real Windows machine
   ([discovery/lua-trial.md](discovery/lua-trial.md)).
+
+## Errors and /reload
+
+- A script with an error in its text doesn't load. `g64pack make`, `g64pack check` and MODS's `CHECK` say why, with
+  the line: `script.lua:12: ...`.
+- A script that fails while it runs stops for that game. The log line is `script: on_frame failed: script.lua:12:
+  ...`, and the chat line names the pack in place of `script`.
+- When you play a pack alone, from MODS's `PLAY`, `/reload` in the chat reads the scripts of the pack and its add-ons
+  again from their folders, and the level starts again. With other players, or with a pack downloaded from a host,
+  the chat says `Reload refused`. A script that doesn't load gives `Reload failed`, and nothing changes. The log
+  says why.
 
 ## A first script
 

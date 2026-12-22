@@ -128,6 +128,18 @@ Platforms and enemies keep their speeds. A longer path takes longer.
 | `Scale refused` | You may not |
 | `Scale unchanged` | The game has that scale already |
 
+## /reload
+
+Type `/reload` in the chat when you play a pack alone, from `MODS` and `PLAY`. The game reads the scripts of the pack and its add-ons again from their folders, and the level starts again
+
+Use it while you write a script. See _[Your first mod](Your-first-mod.md)_
+
+| Reply | Means |
+| --- | --- |
+| `Scripts reloaded` | The new scripts run |
+| `Reload refused` | Not here: other players are in the game, or the pack came from a host |
+| `Reload failed` | A script doesn't load. Nothing changes. The log says why |
+
 ---
 
 _[← Practice](Practice.md)_ · _[Contents](README.md)_ · _[Game modes →](Game-modes.md)_

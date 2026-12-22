@@ -580,6 +580,7 @@ static float coord_arg(lua_State *L, int i) {
     return (float)v;
 }
 
+/* game.frame(): the number of frames this game has run. */
 static int api_frame(lua_State *L) {
     lua_pushinteger(L, G64FramesRun());
     return 1;
@@ -596,6 +597,8 @@ static int api_custom(lua_State *L) {
     return 1;
 }
 
+/* game.clock(): the session's clock: the host's frame when this game started, plus the frames it has run. It counts
+   on through moves between levels, and is the same on every machine. */
 static int api_clock(lua_State *L) {
     lua_pushinteger(L, (lua_Integer)G64NonStopClock());
     return 1;
@@ -616,16 +619,20 @@ static int api_clock_stop(lua_State *L) {
     return 2;
 }
 
+/* game.level(): the level's number, 0 to 47, as g64pack levels lists them. */
 static int api_level(lua_State *L) {
     lua_pushinteger(L, G64Level());
     return 1;
 }
 
+/* game.has_player(p): true when player p is in this level. Players are numbered 0 to 15, the same on every machine;
+   the host is 0. The window's title and the list of players count from 1. */
 static int api_has_player(lua_State *L) {
     lua_pushboolean(L, G64PlayerInLevel(player_arg(L, 1)));
     return 1;
 }
 
+/* game.pos(p): the place of player p's glove: three numbers x, y, z. Nothing when the player isn't in this level. */
 static int api_pos(lua_State *L) {
     float x = 0, y = 0, z = 0;
     if (!G64PlayerPosition(player_arg(L, 1), &x, &y, &z)) {
@@ -637,6 +644,8 @@ static int api_pos(lua_State *L) {
     return 3;
 }
 
+/* game.ball_pos(p): the place of player p's ball: three numbers x, y, z. Nothing when the player isn't in this
+   level. */
 static int api_ball_pos(lua_State *L) {
     float x = 0, y = 0, z = 0;
     if (!G64BallPosition(player_arg(L, 1), &x, &y, &z)) {
@@ -657,26 +666,33 @@ static int count_result(lua_State *L, int p, int v) {
     return 1;
 }
 
+/* game.ball_type(p): the kind of player p's ball, as the game numbers it: 1 rubber, 2 bowling, 8 bearing, 64
+   crystal and the others. Nothing when the player isn't in this level. */
 static int api_ball_type(lua_State *L) {
     int p = player_arg(L, 1);
     return count_result(L, p, G64PlayerBallType(p));
 }
 
+/* game.garibs(p): player p's garibs. Nothing when the player isn't in this level. */
 static int api_garibs(lua_State *L) {
     int p = player_arg(L, 1);
     return count_result(L, p, G64PlayerGaribs(p));
 }
 
+/* game.level_garibs(): the garibs that the level holds, as the game's own count shows them after the slash. A Forge
+   edit that adds or deletes a garib changes it. */
 static int api_level_garibs(lua_State *L) {
     lua_pushinteger(L, G64LevelGaribs());
     return 1;
 }
 
+/* game.health(p): player p's health. Nothing when the player isn't in this level. */
 static int api_health(lua_State *L) {
     int p = player_arg(L, 1);
     return count_result(L, p, G64PlayerHealth(p));
 }
 
+/* game.lives(p): player p's lives. Nothing when the player isn't in this level. */
 static int api_lives(lua_State *L) {
     int p = player_arg(L, 1);
     return count_result(L, p, G64PlayerLives(p));
@@ -1068,6 +1084,7 @@ static int api_cos(lua_State *L) {
     return 1;
 }
 
+/* game.place(p, x, y, z): puts player p's glove at a place. Each coordinate is from -100000 to 100000. */
 static int api_place(lua_State *L) {
     int p = player_arg(L, 1);
     float x = coord_arg(L, 2), y = coord_arg(L, 3), z = coord_arg(L, 4);
@@ -1261,6 +1278,7 @@ static int api_remove_enemy(lua_State *L) {
     return 1;
 }
 
+/* game.platform_count(): the number of the level's platforms, in the order the level made them. */
 static int api_platform_count(lua_State *L) {
     lua_pushinteger(L, G64ScriptPlatformTotal());
     return 1;
@@ -1286,6 +1304,7 @@ static int api_move_platform(lua_State *L) {
     return 1;
 }
 
+/* game.pickup_count(): the number of the level's pick-ups, those that a script or the Forge made too. */
 static int api_pickup_count(lua_State *L) {
     lua_pushinteger(L, G64ScriptPickupTotal());
     return 1;
@@ -2170,18 +2189,22 @@ static int api_low_gravity(lua_State *L) {
     return 0;
 }
 
+/* game.reverse_stick(on): with true, every player's stick and d-pad point the other way. */
 static int api_reverse_stick(lua_State *L) {
     luaL_checkany(L, 1);
     G64ChaosReverseStick(lua_toboolean(L, 1));
     return 0;
 }
 
+/* game.slippery(on): with true, every ground is as slippery as the game's ice. Water, ground that kills and ground
+   that hurts stay as they are. false gives every ground its own slip back. */
 static int api_slippery(lua_State *L) {
     luaL_checkany(L, 1);
     G64ChaosSlippery(lua_toboolean(L, 1));
     return 0;
 }
 
+/* game.fast_enemies(on): with true, the enemies run twice in each frame: they move, turn and attack faster. */
 static int api_fast_enemies(lua_State *L) {
     luaL_checkany(L, 1);
     G64ChaosFastEnemies(lua_toboolean(L, 1));
@@ -2387,7 +2410,8 @@ static void log_text(const char *what, const char *s, size_t n) {
     }
 }
 
-/* A line for the program's log. It's for the eyes only: nothing in the game reads it. */
+/* game.log(text): a line for the program's log, cut to one line of printable characters. It's for the eyes only:
+   nothing in the game reads it. */
 static int api_log(lua_State *L) {
     size_t n = 0;
     const char *s = luaL_checklstring(L, 1, &n);
@@ -2693,7 +2717,8 @@ static int load_script(lua_State *L) {
     lua_setfield(L, -2, "cos");
     lua_pop(L, 1);
     /* Source only: a script's compiled form is never taken. */
-    if (luaL_loadbufferx(L, loadSource, loadSize, "script", "t") != LUA_OK) {
+    /* The name in the messages: an error says script.lua and the line, as g64pack check does. */
+    if (luaL_loadbufferx(L, loadSource, loadSize, "=script.lua", "t") != LUA_OK) {
         return lua_error(L);
     }
     lua_call(L, 0, 0);
