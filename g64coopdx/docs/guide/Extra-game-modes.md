@@ -202,10 +202,10 @@ Waves of the level's own enemies come for you. Beat them for points.
 - Each enemy your glove or ball beats is a point
 - A hit costs you a point, not health. After a hit you have 2 seconds before the next one counts
 - The exits stay shut until a player reaches the goal, 10 points. Then they open for everyone
-- The top of the screen shows your points and when the next wave comes
+- The bottom of the screen shows your points and when the next wave comes
 
 The worlds' three levels play Swarm. Hubs, bosses and bonus levels play as usual. A level whose enemies can't be
-copied shows `NO ENEMY CAN COME HERE`.
+copied shows `NO WAVES HERE`.
 
 ## Shrinking World
 

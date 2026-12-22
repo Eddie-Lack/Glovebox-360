@@ -37,21 +37,22 @@ local nextWave = FIRST
 local wave = 0
 local winner = nil
 
--- The HUD: a box at the top middle with this player's points, and the next wave, or the winner, under them.
+-- The HUD: a box at the bottom middle, between the game's health and lives, with this player's points, and the
+-- next wave, or the winner, under them.
 local function draw()
   game.hud_clear()
-  game.hud_box(-1, 160, 30, 150, 28, 0x101828, 180)
+  game.hud_box(-1, 160, 214, 126, 28, 0x101828, 180)
   for p = 0, 15 do
     if game.has_player(p) then
-      game.hud_text(p, 160, 24, "POINTS " .. (points[p] or 0) .. "/" .. goal(), 0xFFD040)
+      game.hud_text(p, 160, 208, "POINTS " .. (points[p] or 0) .. "/" .. goal(), 0xFFD040)
     end
   end
   if winner then
-    game.hud_text(-1, 160, 36, "PLAYER " .. (winner + 1) .. " WINS", 0x60FF60)
+    game.hud_text(-1, 160, 220, "PLAYER " .. (winner + 1) .. " WINS", 0x60FF60)
   elseif kind == nil and wave > 0 then
-    game.hud_text(-1, 160, 36, "NO ENEMY CAN COME HERE", 0xFF8060)
+    game.hud_text(-1, 160, 220, "NO WAVES HERE", 0xFF8060)
   else
-    game.hud_text(-1, 160, 36, "WAVE " .. (wave + 1) .. " IN " .. ((nextWave - game.frame()) // 20 + 1), 0xFFFFFF)
+    game.hud_text(-1, 160, 220, "WAVE " .. (wave + 1) .. " IN " .. ((nextWave - game.frame()) // 20 + 1), 0xFFFFFF)
   end
 end
 
