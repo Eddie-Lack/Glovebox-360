@@ -293,12 +293,15 @@ void g64_instances_single(int on) { singleRule = on != 0; }
 
 /* The session's level pack (weemitt's g64players.c, G64SetPack). */
 void G64SetPack(int level, unsigned rom, unsigned size);
-void G64SetPackScript(unsigned rom, unsigned size);
+void G64SetPackScripts(const unsigned *rom, const unsigned *size, int n);
 void G64SetPackModels(unsigned texRom, unsigned texSize, unsigned objRom, unsigned objSize);
 void G64SetPackRetail(int first, const unsigned *tex, int numTex, const unsigned *obj, int numObj);
 void G64LuaStart(void);
 static int packLevel = -1;
-static unsigned packRom, packSize, packScriptRom, packScriptSize;
+static unsigned packRom, packSize;
+/* The packs' scripts in the session's order, and their sizes added up: not 0 when the session has a script. */
+static unsigned packScriptRom[G64_SCRIPTS_MAX], packScriptSizes[G64_SCRIPTS_MAX], packScriptSize;
+static int packScripts;
 static unsigned packTexRom, packTexSize, packObjRom, packObjSize;
 static unsigned packRetailTex[4], packRetailObj[4];
 static int packNumRetailTex, packNumRetailObj, packRetailFirst;
@@ -329,10 +332,21 @@ void g64_instances_pack(int level, unsigned rom, unsigned size) {
     packSize = size;
 }
 
-void g64_instances_pack_script(unsigned rom, unsigned size) {
-    packScriptRom = rom;
-    packScriptSize = size;
+void g64_instances_pack_scripts(const unsigned *rom, const unsigned *size, int n) {
+    int i;
+    packScripts = 0;
+    packScriptSize = 0;
+    for (i = 0; i < n && packScripts < G64_SCRIPTS_MAX; i++) {
+        if (size[i] == 0)
+            continue;
+        packScriptRom[packScripts] = rom[i];
+        packScriptSizes[packScripts] = size[i];
+        packScriptSize += size[i];
+        packScripts++;
+    }
 }
+
+void g64_instances_pack_script(unsigned rom, unsigned size) { g64_instances_pack_scripts(&rom, &size, 1); }
 
 void g64_instances_pack_models(unsigned texRom, unsigned texSize, unsigned objRom, unsigned objSize) {
     packTexRom = texRom;
@@ -402,7 +416,7 @@ static void build_setup(void *ctx) {
     for (p = 0; p < G64_NUM_LEVELS; p++)
         if (bossFreeSize[p])
             G64SetBossFree(p, bossFreeRom[p], bossFreeSize[p]);
-    G64SetPackScript(packScriptRom, packScriptSize);
+    G64SetPackScripts(packScriptRom, packScriptSizes, packScripts);
     G64SetPackModels(packTexRom, packTexSize, packObjRom, packObjSize);
     G64SetPackRetail(packRetailFirst, packRetailTex, packNumRetailTex, packRetailObj, packNumRetailObj);
     G64SetSessionWorld(r->session_world);
@@ -657,11 +671,11 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
         }
     }
     {
-        /* What the instance's script asked to add to the session's values in this frame. The sum is taken here, once
+        /* What the instance's scripts asked to add to the session's values in this frame. The sum is taken here, once
            for each confirmed frame, in whole numbers of 32 bits that wrap. */
-        int req[8][2], n = G64LuaRequests(req, 8);
+        int req[8 * G64_SCRIPTS_MAX][2], n = G64LuaRequests(req, 8 * G64_SCRIPTS_MAX);
         for (k = 0; k < n; k++)
-            if (req[k][0] >= 0 && req[k][0] < G64_SCRIPT_OWN_KEYS)
+            if (G64_SCRIPT_KEY_OWN(req[k][0]))
                 h->values[req[k][0]] += (uint32_t)req[k][1];
     }
     if (nonstopRule && packScriptSize > 0) {
@@ -1707,12 +1721,13 @@ int g64_ihost_practice_rng(const g64_ihost *h, unsigned *seed) {
     return h->rng_mode;
 }
 
-void g64_ihost_set_option(g64_ihost *h, int n, int value) {
-    if (n < 0 || n >= G64_SCRIPT_OPTIONS || value < -G64_OPTION_VALUE_MAX ||
-        value > G64_OPTION_VALUE_MAX)
+void g64_ihost_set_script_option(g64_ihost *h, int script, int n, int value) {
+    if (script < 0 || script >= G64_SCRIPTS_MAX || n < 0 || n >= G64_SCRIPT_OPTIONS ||
+        value < -G64_OPTION_VALUE_MAX || value > G64_OPTION_VALUE_MAX)
         return;
-    h->values[G64_SCRIPT_OWN_KEYS + n] = (uint32_t)(value + 1);
+    h->values[G64_SCRIPT_BASE(script) + G64_SCRIPT_OWN_KEYS + n] = (uint32_t)(value + 1);
 }
+void g64_ihost_set_option(g64_ihost *h, int n, int value) { g64_ihost_set_script_option(h, 0, n, value); }
 const g64_progress *g64_ihost_progress(const g64_ihost *h) { return &h->progress; }
 int g64_ihost_cheats_open(const g64_ihost *h) { return h->cheats_open; }
 

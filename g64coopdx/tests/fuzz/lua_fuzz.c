@@ -10,6 +10,10 @@ int G64LuaLoad(const char *source, unsigned int size);
 void G64LuaFrame(void);
 void G64LuaReset(void);
 void G64LuaEvent(int kind, int player);
+int G64LuaLoadList(const char *const *sources, const unsigned int *sizes, int n);
+void G64LuaSetSession(int key, unsigned int value);
+int G64LuaBefore(const char *name, int a, int b, int n);
+unsigned int G64LuaHash(void);
 
 /* The game's side of the scripts' calls: one player at a place that the script can move. */
 static int frames;
@@ -663,11 +667,31 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (size == 0 || memchr(data, 0, size) != NULL) {
         return 0;
     }
-    G64LuaLoad((const char *)data, (unsigned int)size);
+    /* A text with a line of "--next" in it is two scripts of one game, as two packs of a session give. */
+    {
+        const char *cut = NULL, *p;
+        for (p = (const char *)data; p + 7 <= (const char *)data + size; p++) {
+            if (memcmp(p, "\n--next", 7) == 0) {
+                cut = p + 1;
+                break;
+            }
+        }
+        if (cut != NULL) {
+            const char *sources[2] = {(const char *)data, cut};
+            unsigned int sizes[2] = {(unsigned int)(cut - (const char *)data),
+                                     (unsigned int)((const char *)data + size - cut)};
+            G64LuaLoadList(sources, sizes, 2);
+        } else {
+            G64LuaLoad((const char *)data, (unsigned int)size);
+        }
+    }
     for (frames = 0; frames < 3; frames++) {
         G64LuaFrame();
         G64LuaEvent(1 + frames % 2, frames % 2);
+        G64LuaSetSession(48 + frames, (unsigned int)frames);
+        G64LuaBefore("before_hurt", 0, 1, 2);
     }
+    G64LuaHash();
     G64LuaReset();
     return 0;
 }

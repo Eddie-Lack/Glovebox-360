@@ -441,6 +441,30 @@ a whole number. The script declares and reads it with one call:
 - An option is one of the session's values (above), from number 16 on. A script can't ask to add to it, and
   `on_session` doesn't tell of it.
 
+## Several scripts at once
+
+A game can run up to 4 scripts, one for each pack of the session. Each runs as if it were alone, with these
+differences.
+
+- **Order:** the scripts run one after another in the order of the session's packs, on every machine. In each frame
+  the first pack's script runs its events and `on_frame`, then the second's, and so on.
+- **Variables:** each script has its own. A global variable of one script is not seen by another, even with the same
+  name.
+- **Values and options:** each script has its own 16 values and its own 16 options, and names them 0 to 15 and
+  `game.option(0, ...)` to `game.option(15, ...)`, as it would alone. The players' values, 32 to 47, are the same for
+  all. Non-stop's values and the cheat count (value 15) are the first script's.
+- **Events:** each script hears of every event of the game. It hears `on_session` only for its own values.
+- **Hooks:** a hook runs in the scripts' order. The first script whose hook stops or changes the action decides, and
+  the scripts after it aren't asked about that action.
+- **The screen:** what the scripts draw is shown together, the first script's items first. For the text that
+  `game.show` and `game.ball_text` set, the last script that set it wins.
+- **Limits:** the memory and the work are shared out equally ([Limits](#limits)). With two scripts, each has 1 MB and
+  one million units of work a frame; with four, 512 KB and half a million.
+- **Stops:** a script that stops stops alone, and the others go on. The log line names the script by its place in the
+  order: `script 2: ...` for the second.
+- **Game modes:** a call that sets a game mode's rules, such as `game.set_scale` or `game.hoops`, changes the game for
+  every script. Two packs that set the same rules fight over them: the last call wins.
+
 ## What is left out, and why
 
 From Lua's own libraries a script has `table`, `string` and `math`, and the basic functions (`pairs`, `ipairs`,
@@ -469,6 +493,8 @@ From Lua's own libraries a script has `table`, `string` and `math`, and the basi
   `string.find` searches. The script's first run,
   which also reads its text, may do 50 million.
 - **Memory:** a game's script has 2 MB. A request that doesn't fit is an error ("not enough memory").
+- **Several scripts:** with more than one script ([Several scripts at once](#several-scripts-at-once)), each gets an
+  equal share of the 2 MB and of each kind of work above, the first run's work too.
 - **A stopped script** stays stopped for that game: the game goes on without it, the same on every machine. The log
   says why (`script: ...`), and the online program shows that line with the chat's notices. A script stops when an
   error reaches the game, or when a call uses up its work. `pcall`

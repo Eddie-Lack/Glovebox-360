@@ -95,6 +95,10 @@ void g64_instances_nonstop(int mode);
  * buffer. A size of 0 means no script. Each game runs it at its start, and its on_frame function once a frame
  * (weemitt/src/port/g64lua.c). */
 void g64_instances_pack_script(unsigned rom, unsigned size);
+/* The scripts of the session's packs, in their order: up to G64_SCRIPTS_MAX (imsg.h). A size of 0 is left out. Each
+ * game runs them at its start, one after another, each with its own state, and their on_frame functions once a frame
+ * in the same order. */
+void g64_instances_pack_scripts(const unsigned *rom, const unsigned *size, int n);
 /* The pack's own models for every game that is built from now on: its texture bank and its object bank, at offsets
  * texRom and objRom of the ROM buffer. Both sizes 0 means none. The banks must have passed the bank check
  * (bankcheck.h). The game loads them in the pack's level (weemitt's g64packbanks.c). */
@@ -134,6 +138,9 @@ int g64_ihost_practice_rng(const g64_ihost *h, unsigned *seed);
  * does, and a level that starts later starts with it. The script reads it with game.option (docs/scripts.md). */
 #define G64_OPTION_VALUE_MAX 1000000
 void g64_ihost_set_option(g64_ihost *h, int n, int value);
+/* The same for the option of the session's script number script (0 to G64_SCRIPTS_MAX - 1, in the packs' order):
+ * the value G64_SCRIPT_BASE(script) + G64_SCRIPT_OWN_KEYS + n. */
+void g64_ihost_set_script_option(g64_ihost *h, int script, int n, int value);
 /* Non-stop: sets the levels player p has taken the end of (bit level - G64_NONSTOP_FIRST_LEVEL, imsg.h), as the
  * host's own count of their exits does. With every level the run needs, the player may finish (value
  * G64_NONSTOP_MAY_FINISH_KEY); without, they may not. For tests. */
