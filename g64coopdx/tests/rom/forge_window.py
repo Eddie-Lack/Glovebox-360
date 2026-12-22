@@ -730,7 +730,8 @@ def packs_travel(args, work, display, saved_sample, saved_retail):
             one.stop()
     if saved_retail:
         log, joined = offer(args, work, display, saved_retail, "travel-retail", False)
-        ok &= check("holds most of level 0 of the ROM: the pack isn't sent to other players" in log,
+        ok &= check(re.search(r"holds most of level 0 of the ROM: the pack \"[^\"]*\" isn't sent to other players", log)
+                    is not None,
                     "the host does not send a Forge save of the game's own hub")
     else:
         ok &= check(False, "there is a Forge save of the hub")
