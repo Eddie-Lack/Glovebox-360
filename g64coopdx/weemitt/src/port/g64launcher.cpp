@@ -3646,7 +3646,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         startAt = 0;
     }
     Uint32 padAt = 0;
-    int padHeld = 0;
+    /* The controller's buttons that are down as the start screen opens count as held: a button still down from the
+       game (the A that answered Back to the lobby's Yes) doesn't press the page's first bar. */
+    int padHeld = g64_title_pad();
 
     if (!colorsLoaded)
         load_colors();
