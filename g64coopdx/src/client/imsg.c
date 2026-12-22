@@ -3,6 +3,12 @@
 #include "cheats.h"
 #include "scale.h"
 #include "../session/session.h"
+#include "../../weemitt/src/game/g64customdef.h"
+#include "../net/udp.h"
+#include "../session/seal.h"
+
+/* A move goes as one game message: its type and game number, and the seal, must fit in a datagram. */
+typedef char move_fits[G64_MOVE_SIZE + 2 + G64_SEAL_OVERHEAD <= NET_MAX_DATAGRAM ? 1 : -1];
 
 static void put16(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)v;
@@ -63,6 +69,11 @@ size_t g64_write_move(uint8_t *d, const g64_move *m) {
     put32(d + G64_MOVE_CLOCK, m->clock);
     d[G64_MOVE_RNG] = m->rng_mode;
     put32(d + G64_MOVE_RNG + 1, m->rng_seed);
+    {
+        int k;
+        for (k = 0; k < G64_MOVE_CUSTOMS; k++)
+            put16(d + G64_MOVE_CUSTOM + 2 * k, (uint16_t)m->custom[k]);
+    }
     return G64_MOVE_SIZE;
 }
 
@@ -119,8 +130,40 @@ int g64_parse_move(const uint8_t *d, size_t len, g64_move *out) {
                 return -1;
         }
     }
+    {
+        /* Each value within its option's range; the slots after the last option 0. */
+        int k;
+        for (k = 0; k < G64_MOVE_CUSTOMS; k++)
+            m.custom[k] = (short)(k < G64C_COUNT ? g64_custom_clamp(k, (int16_t)get16(d + G64_MOVE_CUSTOM + 2 * k)) : 0);
+    }
     *out = m;
     return 0;
+}
+
+size_t g64_write_custom_event(uint8_t *d, const int *options, const int *values, int count) {
+    int k;
+    if (count < 1 || count > G64_EVENT_CUSTOM_MAX)
+        return 0;
+    d[0] = G64_EVENT_CUSTOM;
+    for (k = 0; k < count; k++) {
+        d[1 + 3 * k] = (uint8_t)options[k];
+        put16(d + 2 + 3 * k, (uint16_t)values[k]);
+    }
+    return 1 + 3 * (size_t)count;
+}
+
+int g64_parse_custom_event(const uint8_t *d, size_t len, int *options, int *values) {
+    int k, count;
+    if (!d || len < 4 || len > 1 + 3 * G64_EVENT_CUSTOM_MAX || (len - 1) % 3 != 0 || d[0] != G64_EVENT_CUSTOM)
+        return -1;
+    count = (int)(len - 1) / 3;
+    for (k = 0; k < count; k++) {
+        options[k] = d[1 + 3 * k];
+        if (options[k] >= G64C_COUNT)
+            return -1;
+        values[k] = g64_custom_clamp(options[k], (int16_t)get16(d + 2 + 3 * k));
+    }
+    return count;
 }
 
 int g64_valid_color(uint32_t c) { return (c >> 29) == 0 && ((c >> 25) & 0xFu) < G64_MODELS; }

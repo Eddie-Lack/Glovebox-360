@@ -10,6 +10,9 @@
 /* Sets every option, each clamped to its range. NULL sets the defaults. The state of the rules that the options run
    (One Hit's hits, Keep ball's count) starts again. */
 void G64CustomSet(const s16 *values);
+/* A change of option i to v (clamped) during a game, the same on every machine at a frame. Unlike G64CustomSet it
+   keeps the rules' state, but for the options that run them (DAMAGE, KEEP BALL, BALL TIME). */
+void G64CustomChange(s32 i, s32 v);
 /* Option i's value now. */
 s32 G64CustomGet(s32 i);
 /* 1 when an option is not at its default. */

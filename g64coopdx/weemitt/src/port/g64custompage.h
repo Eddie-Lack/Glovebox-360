@@ -1,6 +1,9 @@
 /* g64coopdx: the start screen's CUSTOM page (docs/guide/Custom.md in the repository around this copy of weemitt).
    g64launcher.cpp includes this file once, before build_once. It needs the launcher's rows, packs and pages.
 
+   HOSTING opens HOST GAME's CUSTOM while the session waits. It has no START there, and its changes go to the
+   session at once.
+
    SINGLEPLAYER's CUSTOM plays a save file's level, or Non-stop, with the options. HOST GAME's CUSTOM sets the
    options that the host's next game takes. The options are kept in custom.txt in the program's folder for settings,
    one key=value line each (the keys of g64customdef.h), with advanced= and nonstop=. */
@@ -63,6 +66,8 @@ static void custom_save(void) {
         fprintf(f, "%s=%d\n", g64CustomDefs[i].key, customValue[i]);
     fprintf(f, "advanced=%d\nnonstop=%s\n", customAdvanced, customNonstop);
     fclose(f);
+    /* While the session waits, the host's next game takes them. */
+    netplay_lobby_custom(customValue);
 }
 
 /* Arms the options for the next start (netplay_set_custom). */
@@ -171,9 +176,11 @@ static void custom_rows(launcher *L) {
     int i, ns;
     custom_load();
     G64TitlePage("CUSTOM");
-    if (customFrom == PAGE_HOST)
-        add_row(R_HOST, "START", "", packLocal ? G64_TITLE_OFF : 0);
-    else
+    /* While the session waits, HOSTING's START NOW starts the game. */
+    if (customFrom == PAGE_HOST) {
+        if (!L->connecting)
+            add_row(R_HOST, "START", "", packLocal ? G64_TITLE_OFF : 0);
+    } else
         add_row(R_CUSTOM_PLAY, "PLAY", "", 0);
     add_row(R_CUSTOM_DEFAULTS, "DEFAULTS", "", g64_custom_all_default(customValue) ? G64_TITLE_OFF : 0);
     ns = custom_nonstop_now();

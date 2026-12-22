@@ -23,6 +23,7 @@ extern "C" {
 #ifdef PORT_STUDIO
 extern "C" {
 #include "../../../src/client/netplay.h"
+#include "../game/g64customdef.h"
 #include "../../../src/client/osk.h"
 #include "../../../src/client/pausemenu.h"
 }
@@ -51,7 +52,7 @@ char cfgPath[512];
 struct Windows {
     bool graphics, audio, controls, enhancements, cheats, developer, log;
     /* g64coopdx: the online game's player list and chat, and the player's own choices. */
-    bool players, chat, player, onlineCheats, modOptions;
+    bool players, chat, player, onlineCheats, modOptions, customOptions;
     /* g64coopdx: practice's Inspect window (milestone 10). */
     bool inspect;
     bool saveFile;
@@ -2130,6 +2131,42 @@ static void mod_options_window() {
         g64_pack_option_text(&o[n], v, shown, sizeof shown);
         if (ImGui::SliderInt(o[n].label, &at, 0, steps, shown, ImGuiSliderFlags_AlwaysClamp)) {
             netplay_set_option(n, o[n].min + at * o[n].step);
+        }
+        ImGui::PopID();
+    }
+    scroll_marks();
+    ImGui::End();
+}
+
+/* g64coopdx: the custom options during a game (the CUSTOM page's, weemitt's g64customdef.h). Labels only. The host
+   changes them, and every level has a change a few frames later. A joiner sees the values. */
+static void custom_options_window() {
+    static bool advanced;
+    bool host = netplay_custom_may_change() != 0;
+    fit_next_window();
+    if (!ImGui::Begin("Custom", &win.customOptions, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
+    ImGui::Checkbox("ADVANCED", &advanced);
+    for (int i = 0; i < G64C_COUNT; i++) {
+        const g64_custom_def *d = &g64CustomDefs[i];
+        if (d->advanced && !advanced) {
+            continue;
+        }
+        int v = netplay_custom_value(i);
+        char shown[40];
+        g64_custom_text(i, v, shown, sizeof shown);
+        ImGui::PushID(i);
+        if (!host) {
+            ImGui::Text("%s  %s", d->label, shown);
+            ImGui::PopID();
+            continue;
+        }
+        ImGui::SetNextItemWidth(160.0f);
+        int steps = (d->max - d->min) / d->step, at = (v - d->min) / d->step;
+        if (ImGui::SliderInt(d->label, &at, 0, steps, shown, ImGuiSliderFlags_AlwaysClamp)) {
+            netplay_set_custom_value(i, d->min + at * d->step);
         }
         ImGui::PopID();
     }
@@ -4424,6 +4461,9 @@ void menu_bar() {
                 /* The pack's options, for the host of a game whose pack has some. */
                 if (netplay_options())
                     ImGui::MenuItem("Mod options", NULL, &win.modOptions);
+                /* The custom options: the host changes them, a joiner sees them. */
+                if (netplay_custom_shows())
+                    ImGui::MenuItem("Custom", NULL, &win.customOptions);
                 /* The Forge's edit mode, as Tab and the pad's Back switch it. Only the level editor has it. */
                 if (netplay_editor() &&
                     ImGui::MenuItem("Forge", "Tab", netplay_forge_active() || netplay_forge_waiting())) {
@@ -5110,9 +5150,10 @@ static void pad_nav_feed() {
             const bool *on;
         } shown[] = {{"Graphics", &win.graphics}, {"Audio", &win.audio},     {"Controls", &win.controls},
                      {"Player", &win.player},     {"Players", &win.players}, {"Chat", &win.chat},
-                     {"Cheats", &win.onlineCheats}, {"Mod options", &win.modOptions}, {"Log", &win.log}};
-        static char was[128];
-        char line[128] = "";
+                     {"Cheats", &win.onlineCheats}, {"Mod options", &win.modOptions},
+                     {"Custom", &win.customOptions}, {"Log", &win.log}};
+        static char was[160];
+        char line[160] = "";
         for (size_t i = 0; i < sizeof shown / sizeof shown[0]; i++) {
             if (*shown[i].on) {
                 snprintf(line + strlen(line), sizeof line - strlen(line), "%s%s", line[0] ? ", " : "", shown[i].name);
@@ -5370,6 +5411,7 @@ void menu_draw(SDL_Window *window) {
                                     ImVec2(1.0f, 0.0f));
             if (win.onlineCheats && netplay_cheats_offered()) online_cheats_window();
             if (win.modOptions && netplay_options()) mod_options_window();
+            if (win.customOptions && netplay_custom_shows()) custom_options_window();
             if (win.saveFile && netplay_practice()) {
                 save_file_window();
             }

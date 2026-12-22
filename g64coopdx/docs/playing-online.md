@@ -102,12 +102,32 @@ The host's pause menu has **Back to the lobby** in its **Exit** list, also under
 **Yes** ends the game for everyone, and the whole party goes back to the start screen's waiting room. The session
 stays: the same players, the room code, the chat and the level pack.
 
-- The host lands on **HOSTING**. It has **COPY CODE**, **START NOW**, **CANCEL** and the next game's level (HOST
-  GAME's **LEVEL** bar). **START NOW** starts a new game from power-on, as the first one did.
+- The host lands on **HOSTING**. **START NOW** starts a new game from power-on, as the first one did. A button held
+  through **Yes** doesn't press a bar on the start screen.
 - A joiner lands on **JOINING** and waits for the start. Leaving there leaves the party, as before the first game.
   Its **PLAYERS** panel lists who is in the waiting room, the host first, as the host's **HOSTING** page does.
 - New players can join the waiting room while it has a free place.
-- The pack can't change in the waiting room. To play another pack, leave and host again.
+
+### The next game's setup
+
+While the session waits (before the first start, and back in the lobby), **HOSTING** has HOST GAME's bars after
+**CANCEL**: **LEVEL**, **PACK**, **OPTIONS** (the pack's options, when it has some), **BALL CONTROLS**, **BALLS**,
+**WORLDS** and **CUSTOM**. The host changes them with the players in. Nobody has to leave.
+
+- **PACK** goes through the packs and **NONE**. It passes over a pack that holds a level of the game. The players
+  get the choice once it settles: 1.5 seconds after the last step, when the host leaves the bar, or at **START NOW**.
+  A pack the bar only passed isn't offered. A full room doesn't start while the choice settles.
+- Each player in the room who lacks the new pack is asked about it on **JOINING**, as at a join. A player who takes it downloads it there. Until then the host's note counts them as
+  getting the pack, and the next game starts without them. They join it once they have it.
+- A player who says no, or whose program refuses the pack, leaves the room with the reason on their start screen.
+- A pack that stays on the host's machine (one made from a level of the game) can't be chosen while the session waits.
+  If one is chosen all the same, the host's page shows why, and the pack goes back to the session's.
+- The custom options changed in the pause menu during a game stay for the next one.
+- **CUSTOM** opens the CUSTOM page without its **START**. B goes back to **HOSTING**.
+- A joiner's **JOINING** page has a **NEXT GAME** panel: the level, the pack, **BALL CONTROLS**, **BALLS**,
+  **WORLDS**, **CUSTOM** and each custom option that isn't at its default.
+- **START NOW** starts with the latest choices. So does a room that fills up before the first game. Back in the
+  lobby, only **START NOW** starts the next game. A player who joins later gets the choices too.
 - A player who doesn't answer within 10 seconds loses their place.
 - The level editor, singleplayer's tools and a pack's **SOLO** have no **Back to the lobby**.
 - A game started from a command prompt has no start screen to go back to. Its host has no **Back to the lobby**, and
@@ -516,9 +536,17 @@ range and its default. The start screen keeps them in `custom.txt` in the progra
 
 - SINGLEPLAYER's **PLAY** goes to the save files and the levels, and plays the level picked alone with the options.
   With **NON-STOP** on (in the release with mods), it starts Non-stop.
-- HOST GAME's **START**, and **START** on the CUSTOM page, host a game with the options.
+- HOST GAME's **START**, and **START** on the CUSTOM page, host a game with the options. While the session waits,
+  **HOSTING**'s **CUSTOM** sets them for the next game ([above](#the-next-games-setup)).
+- The host changes them during a game: the pause menu's **Custom**, or Esc, **Online game**, **Custom** (sliders).
+  **ADVANCED** shows the rest. A joiner sees the values and can't change them.
 - The host's options travel in the session's start message, after the players. Each machine clamps every value to
   its option's range. A joiner and a late joiner take the host's. A client can't change them.
+- A change during a game travels as a session event (0x09) in a confirmed frame. Every machine applies it at that
+  frame, and clamps each value again. It takes effect from that frame on: every option is read each frame. A cheat
+  of the options (**BIG BALL**, **FISH EYE**, **MAD GARIBS**), a **SPELL** and the **POWER BALL** end when they go
+  off. The values are in the move message, so a late joiner and a player who moves to another level take the
+  current ones. Back to the lobby keeps them for the next game.
 - They are game state: the game's hash covers them. Two machines with the same options give the same hashes.
 - They work with a pack's script. The script's gravity and speeds multiply with the options'. Where the script sets a
   view, controls or the enemies' speed, the script's choice wins.
@@ -1568,6 +1596,7 @@ The main list holds few rows, as the game's own pause menu does. The ways out ar
 | Level select | Opens the list of levels, headed LEVEL SELECT. It starts at your level. Up and down choose, left and right go six rows at a time, A sends you to the level, and **Back** or B goes back to the menu. Gray when you may not use it |
 | Settings | Opens your settings in the pane ([below](#settings-in-the-pause-menu)) |
 | Mod options | The host's, in a game whose pack has options: the pack's options, each with its value. Left and right change it by its step, and A steps it on. The Esc menu's **Mod options** window has the same |
+| Custom | The custom options ([Custom options](#custom-options)), and **ADVANCED**, which shows the rest. The host changes a value with left and right. A joiner sees them. Not in the level editor |
 | Menu | Opens the Esc menu over the pause menu, for the controller ([below](#the-esc-menu-with-a-controller)) |
 | Invite | In the level editor, for the host: opens a room for friends, and then shows its code ("Room ABC123"). Gray when the room can't open: the pack holds a level of the game, or no relay is known |
 | Exit | Opens the list headed EXIT: **Back**, **Back to the hub**, **Back to the lobby** (the host, online) and **Leave**. It starts at **Back to the hub**. The level editor has no **Back to the hub**: it would leave the level you edit, and its unsaved changes |

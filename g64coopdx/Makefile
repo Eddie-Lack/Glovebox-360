@@ -662,13 +662,16 @@ rules: rules-build
 # the outputs must be equal (needs the ROM in GLOVER_ROM).
 CUSTOM_ROM_SRC := tests/rom/custom.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
                   src/client/podpick.c src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c \
-                  weemitt/src/port/statehash.c
+                  weemitt/src/port/statehash.c src/session/session.c src/session/seal.c \
+                  third_party/monocypher/monocypher.c src/net/udp.c src/client/pack.c src/client/packrom.c \
+                  src/client/levcheck.c src/client/bankcheck.c src/client/rombanks.c src/client/fla2.c \
+                  src/client/bankranges.c src/client/bankranges_table.c
 custom-build: savestates
 	@mkdir -p build/tests
 	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/custom $(CUSTOM_ROM_SRC) $(ENGINE_LINUX) \
 	    -lm -lrt -lpthread
 	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
-	    -o build/tests/custom.exe $(CUSTOM_ROM_SRC) $(ENGINE_WINDOWS) -lm
+	    -o build/tests/custom.exe $(CUSTOM_ROM_SRC) $(ENGINE_WINDOWS) -lm -lws2_32 -lbcrypt
 
 custom: custom-build
 	build/tests/custom "$$GLOVER_ROM" > build/tests/custom.out || { cat build/tests/custom.out; exit 1; }

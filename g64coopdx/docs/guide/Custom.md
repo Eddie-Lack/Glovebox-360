@@ -10,6 +10,8 @@ With every option at its default, the game plays as it always does
 
 - Alone: `SINGLEPLAYER`, `CUSTOM`
 - Online: `MULTIPLAYER`, `HOST GAME`, `CUSTOM` (the last bar). It shows `DEFAULT` or `CHANGED`
+- While your room waits: `CUSTOM` on `HOSTING`. Your friends see the changes on `JOINING`
+- During a game you host: the pause menu's `Custom`, or `Esc`, `Online game`, `Custom`
 
 Left and right change an option. A steps it as right does
 
@@ -26,7 +28,19 @@ Your choices are kept for next time, in `custom.txt` in the game's settings fold
 - Alone: `PLAY`, then the save file and the level. Or turn `NON-STOP` on first: `PLAY` then starts Non-stop
 - Online: `START` on the page, or `START` on `HOST GAME`. Every game you host takes them
 
-The host's options count for everyone. A player who joins gets them from the host, also a player who joins late. Only the host can change them, before the game starts
+The host's options count for everyone. A player who joins gets them from the host, also a player who joins late. Only the host can change them
+
+## Change them during a game
+
+Your pause menu's `Custom` has the options, and `ADVANCED` for the rest. Left and right change one
+
+- Everyone gets the change a moment later, at the same frame
+- It counts at once, in every level
+- Turning `BIG BALL`, `FISH EYE`, `MAD GARIBS`, `SPELL` or `POWER BALL` off ends it
+- A player who joins later gets the new values
+- `Back to the lobby` keeps them for the next game
+- A joiner sees the values, but can't change them
+- Not in the level editor
 
 They work with a pack too. A pack's own rules come first where they set the same thing
 

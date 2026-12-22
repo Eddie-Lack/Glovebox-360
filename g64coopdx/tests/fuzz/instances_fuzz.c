@@ -1,7 +1,7 @@
 /* A libFuzzer target for the messages that move players between instances (src/client/imsg.c): a move, a log chunk
- * with its session events, a log acknowledgement, and a progress event. Each input goes to the four parsers. A move
+ * with its session events, a log acknowledgement, a progress event and a custom options event. Each input goes to the four parsers. A move
  * holds the session's cheat state (src/client/cheats.h), which must be one that a session can have. What a
- * parser accepts is read back in full, and a move, a chunk's events or a progress event it accepts must give the same
+ * parser accepts is read back in full; the custom options it gives are within their ranges. A move, a chunk's events or a progress event it accepts must give the same
  * bytes when written again.
  *
  * Build and run: make fuzz (clang with -fsanitize=fuzzer). */
@@ -13,6 +13,7 @@
 #include "../../src/client/cheats.h"
 #include "../../src/client/scale.h"
 #include "../../src/client/imsg.h"
+#include "../../weemitt/src/game/g64customdef.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     g64_move m;
@@ -34,8 +35,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             m2.session_world != m.session_world || m.session_world >= G64_NUM_WORLDS ||
             memcmp(m2.values, m.values, sizeof m.values) != 0 || m2.cheats != m.cheats ||
             m2.cheats_open != m.cheats_open || (m.cheats & ~G64_CHEAT_HELD) != 0 || m.cheats_open > 1 ||
-            memcmp(m2.scale, m.scale, sizeof m.scale) != 0)
+            memcmp(m2.scale, m.scale, sizeof m.scale) != 0 || memcmp(m2.custom, m.custom, sizeof m.custom) != 0)
             abort();
+        /* The custom options: each within its range, the slots after the last option 0. */
+        for (int k = 0; k < G64_MOVE_CUSTOMS; k++)
+            if (k < G64C_COUNT ? m.custom[k] != g64_custom_clamp(k, m.custom[k]) : m.custom[k] != 0)
+                abort();
         /* The map scaler's scale (scale.h). */
         for (int k = 0; k < 3; k++)
             if (m.scale[k] < G64_SCALE_LO || m.scale[k] > G64_SCALE_HI)
@@ -90,6 +95,25 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         int world;
         if (g64_parse_world_event(data, size, &world) == 0 && (world < 0 || world >= G64_NUM_WORLDS))
             abort();
+    }
+    {
+        /* The host's custom options event: options that exist, values within their ranges, and the same changes
+           when written and read again. */
+        int opt[G64_EVENT_CUSTOM_MAX], val[G64_EVENT_CUSTOM_MAX], opt2[G64_EVENT_CUSTOM_MAX],
+            val2[G64_EVENT_CUSTOM_MAX];
+        int n = g64_parse_custom_event(data, size, opt, val);
+        if (n > 0) {
+            uint8_t again[RB_EVENT_MAX];
+            if (n > G64_EVENT_CUSTOM_MAX || g64_write_custom_event(again, opt, val, n) != size ||
+                g64_parse_custom_event(again, size, opt2, val2) != n || memcmp(opt, opt2, sizeof(int) * (size_t)n) ||
+                memcmp(val, val2, sizeof(int) * (size_t)n))
+                abort();
+            for (int k = 0; k < n; k++)
+                if (opt[k] < 0 || opt[k] >= G64C_COUNT || val[k] != g64_custom_clamp(opt[k], val[k]))
+                    abort();
+        } else if (n == 0) {
+            abort();
+        }
     }
     if (g64_parse_logack(data, size, &id, &join, &have) == 0 && have > join)
         abort();

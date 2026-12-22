@@ -20,6 +20,9 @@ Round lists. Level select in GLOVER, 8-BIT and MODERN opens; DELUXE's Synergy Ce
 Round rows. The pause menu in each kind of game: a game alone, the level editor, its canvas, a pack whose script hides
 Checkpoint and whose host has options, the Deluxe style and a Singleplayer session. The log names its rows.
 
+Round custom. The pause menu's Custom in a game alone, as its host: GRAVITY, MIRROR WORLD and FIRST PERSON changed
+from the list, and the game runs on.
+
 Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1): the game frame stays while its pause menu is open,
 and the hash at frame 600 is the same as without the menu.
 
@@ -370,7 +373,7 @@ def lists(args, work, display):
             (0, [down(420), down(425), press(440, 0x8000)], ["Level select"]),
             (1, [down(420), down(425), press(440, 0x8000)], ["Level select"]),
             (4, [down(420), down(425), press(440, 0x8000)], ["Level select"]),
-            (6, [down(f) for f in (416, 420, 425, 430, 435)] + [press(440, 0x8000), press(470, 0x8000)],
+            (6, [down(f) for f in (416, 420, 425, 430, 435, 438)] + [press(440, 0x8000), press(470, 0x8000)],
              ["Synergy Center", "Pause Intelligence"])):
         what = STYLE_NAMES[style]
         name = "lists%d" % style
@@ -917,7 +920,7 @@ def rows(args, work, display):
     a game alone, the level editor, its canvas, a pack whose script hides Checkpoint and whose host has options,
     the Deluxe style, and a Singleplayer session with practice. The log names the rows each time the menu opens."""
     ok = True
-    base = "Continue, Checkpoint, Level select, Settings, Menu, Exit"
+    base = "Continue, Checkpoint, Level select, Settings, Custom, Menu, Exit"
     hide = os.path.join(ROOT, "packs-extra", "hide-and-seek")
     cases = (
         ("alone", None, None, base, "Back to the hub, Leave"),
@@ -925,9 +928,9 @@ def rows(args, work, display):
          "Continue, Checkpoint, Level select (gray), Settings, Menu, Invite, Exit", "Leave"),
         ("canvas", ["--canvas"], None, "Continue, Checkpoint, Settings, Menu, Invite, Exit", "Leave"),
         ("hidepack", ["--pack", hide, "--start-level", "13"], None,
-         "Continue, Level select, Settings, Mod options, Menu, Exit", "Back to the hub, Leave"),
+         "Continue, Level select, Settings, Mod options, Custom, Menu, Exit", "Back to the hub, Leave"),
         ("deluxe", None, "[appearance]\npause_style=6\n",
-         "Continue, Checkpoint, Level select, Settings, Menu, Synergy Center, Exit", "Back to the hub, Leave"),
+         "Continue, Checkpoint, Level select, Settings, Custom, Menu, Synergy Center, Exit", "Back to the hub, Leave"),
     )
     for name, where, ini, want, ways in cases:
         if ini:
@@ -954,8 +957,33 @@ def rows(args, work, display):
         m = program.wait_for(r"menu test: the pause menu's rows: (.*)\n", 180)
     finally:
         program.stop()
-    want = "Continue, Checkpoint, Level select, Practice, Settings, Menu, Exit"
+    want = "Continue, Checkpoint, Level select, Practice, Settings, Custom, Menu, Exit"
     ok &= check(m is not None and m.group(1) == want, "single: the rows are %s (%s)" % (want, m and m.group(1)))
+    return ok
+
+
+def custom(args, work, display):
+    """Round custom. The pause menu's Custom in a game alone, as its host: A opens the list at GRAVITY, right changes
+    it, up goes round past Back and ADVANCED to MIRROR WORLD and FIRST PERSON, and right turns each on. The log names
+    each change, and the game runs on to frame 600."""
+    ok = True
+    down = lambda f: "%d-%d:0:0:-80" % (f, f)
+    up = lambda f: "%d-%d:0:0:80" % (f, f)
+    right = lambda f: "%d-%d:0:80:0" % (f, f)
+    press = lambda f, b: "%d-%d:%x:0:0" % (f, f, b)
+    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430, 435)] + [press(440, 0x8000), right(450)]
+    steps += [up(455), up(460), up(465), right(470), up(475), right(480), press(490, 0x1000)]
+    hash_, out, _ = game(args, work, display, "custom", ";".join(steps),
+                         {"G64_TEST_SHOTS": os.path.join(work, "custom-") + ":485,560"})
+    ok &= check("menu test: the pause menu shows Custom" in out, "Custom opens")
+    ok &= check("menu test: the pause menu is at GRAVITY 1X" in out, "Custom opens at GRAVITY")
+    for want in ("GRAVITY is 1.25X", "MIRROR WORLD is ON", "FIRST PERSON is SPINNING"):
+        ok &= check("g64coopdx: custom option " + want in out, "the host changes %s" % want)
+    ok &= check(hash_ is not None, "the game runs on to frame 600 with the changes")
+    keep_shot(os.path.join(work, "custom-00485.png"), "custom-list")
+    keep_shot(os.path.join(work, "custom-00560.png"), "custom-game")
+    if not ok:
+        print(out[-3000:])
     return ok
 
 
@@ -964,7 +992,7 @@ def main():
     p.add_argument("--rom", default=os.environ.get("GLOVER_ROM"))
     p.add_argument("--exe", required=True)
     p.add_argument("--keep", action="store_true", help="keep the pictures and the logs")
-    p.add_argument("--round", choices=["fade", "styles", "lists", "rows", "stopped", "settings", "hoops", "padmenu"], help="run one round only")
+    p.add_argument("--round", choices=["fade", "styles", "lists", "rows", "custom", "stopped", "settings", "hoops", "padmenu"], help="run one round only")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("pause_window: skipped, no ROM (set GLOVER_ROM)")
@@ -992,6 +1020,8 @@ def main():
             ok &= lists(args, work, display)
         if args.round in (None, "rows"):
             ok &= rows(args, work, display)
+        if args.round in (None, "custom"):
+            ok &= custom(args, work, display)
         if args.round in (None, "stopped"):
             ok &= stopped(args, work, display)
         if args.round == "hoops":

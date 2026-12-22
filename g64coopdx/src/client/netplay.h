@@ -66,6 +66,31 @@ int netplay_lobby_requested(void);
 void netplay_set_lobby_allowed(int on);
 void netplay_lobby(void);
 int netplay_in_lobby(void);
+/* The host's choices while the session waits, before the first start and back in the lobby. netplay_lobby_host is 1
+ * then (not for a game alone or the level editor). netplay_lobby_update gives the session the host's flags (BALL
+ * CONTROLS, BALLS, WORLDS), the start level and the pack's name: the joiners see them on JOINING, and the start takes
+ * them. netplay_lobby_custom sets the custom options for the next start (NULL: the defaults), and
+ * netplay_lobby_custom_values reads them. netplay_lobby_set_pack changes the session's pack (NULL or "": none) with
+ * the players in: each one who lacks it gets the offer. A pack that fails a check, or stays on this machine, is
+ * refused with the reason in err, and the session keeps its pack. Away from the lobby it is
+ * netplay_set_pack. netplay_lobby_lacking counts the players in the room who don't have the pack yet.
+ * netplay_lobby_setup gives a joiner the host's choices from the room's list (session.h, "room"); 0 before one came.
+ * Its custom values are G64C_COUNT options of g64customdef.h, then zeros. */
+int netplay_lobby_host(void);
+/* While the session waits: 1 holds the start of a full room (g64_session_hold_start). */
+void netplay_lobby_hold(int on);
+void netplay_lobby_update(void);
+void netplay_lobby_custom(const short *values);
+int netplay_lobby_custom_values(short *out);
+int netplay_lobby_set_pack(const char *dir, char *err, size_t errSize);
+int netplay_lobby_lacking(void);
+#define NETPLAY_SETUP_CUSTOM 32
+typedef struct {
+    int level, normalBall, anyBall, anyWorld;
+    short custom[NETPLAY_SETUP_CUSTOM];
+    char pack[40];
+} netplay_setup;
+int netplay_lobby_setup(netplay_setup *out);
 /* While connecting: a line for the player, the room's code once the relay has given one ("" before), and how many
  * players are in (on the host). */
 const char *netplay_wait_status(void);
@@ -94,6 +119,14 @@ void netplay_set_any_ball(int on);
  * machine only: netplay_start as the host, or netplay_start_single. NULL takes them back. Any other start, and every
  * start after that one, has the defaults. */
 void netplay_set_custom(const short *values);
+/* The custom options during a game. netplay_custom_shows: the game has them (an online game or Singleplayer's tools,
+ * not the level editor). netplay_custom_may_change: this machine hosts it. netplay_custom_value: option i's value,
+ * the host's latest choice on the host and the game's value on a joiner. netplay_set_custom_value: the host's change
+ * of option i (clamped); every level has it a few frames later, and the next start after Back to the lobby too. */
+int netplay_custom_shows(void);
+int netplay_custom_may_change(void);
+int netplay_custom_value(int i);
+void netplay_set_custom_value(int i, int value);
 /* The level pack for the session: a folder with a custom level that takes the place of one of the game's levels
  * (pack.h). Every player of a session must have the same pack. Call it
  * before netplay_start. An empty dir means no pack. Returns 0, or -1 with a message in err. */
@@ -124,6 +157,8 @@ void netplay_set_pack_cache(const char *dir);
 void netplay_set_pack_policy(int ask, int yes);
 int netplay_pack_asking(void);
 int netplay_pack_kept(void);
+/* One more for each offer that the player is asked about. */
+unsigned netplay_pack_serial(void);
 const char *netplay_offer_name(void);
 size_t netplay_offer_size(void);
 int netplay_offer_script(void);

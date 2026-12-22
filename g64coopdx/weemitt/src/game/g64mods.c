@@ -290,6 +290,13 @@ void G64SetPowerBall(s32 on) {
         G64CheatQuiet(POWERBALL_CHEAT, 0);
 }
 
+/* A custom option's change may have taken the power ball away (g64custom.c): the cheat goes off when neither the
+   script nor the options keep it. */
+void G64ModsPowerCheck(void) {
+    if (!power_now() && (cheatActivated & (1 << POWERBALL_CHEAT)))
+        G64CheatQuiet(POWERBALL_CHEAT, 0);
+}
+
 /* R's order of the forms: Rubber, Bowling, Bearing, Crystal, then Power. */
 static const s8 formOrder[5] = {BALL_MODE_NORMAL, BALL_MODE_BOWLING, BALL_MODE_BEARING, BALL_MODE_CRYSTAL,
                                 BALL_MODE_POWER};

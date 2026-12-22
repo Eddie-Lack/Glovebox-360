@@ -1679,6 +1679,7 @@ typedef struct {
     int trying;     /* the wait is for a game alone: a pack's test (R_TRY) or the level editor */
     int backWhat;   /* the row chosen on the page that B goes back to from the wait */
     int leaveAsk;   /* the host asked to leave the HOSTING page: it asks once more */
+    int waitSub;    /* 0, or the page that HOSTING opened while the session waits (PAGE_CUSTOM, PAGE_HOST_OPTIONS) */
     int file;       /* the save file chosen on SAVE FILE, 0 to 5 */
     char modDir[1024]; /* the pack whose page shows (PAGE_MOD), by its folder */
     char playDir[1024]; /* the pack whose levels show (PAGE_PACK_LEVELS), by its folder */
@@ -2426,7 +2427,49 @@ static void swap_panel(int i) {
 }
 
 static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigned long romSize);
+/* While the session waits: 1 while HOSTING's choice of pack isn't the session's yet, and when it last changed. */
+static int lobbyPackWait;
+static unsigned lobbyPackAt;
 #include "g64custompage.h"
+
+/* On JOINING: the host's choices for the next game, from the room's list. Each custom option that isn't at its
+   default has a row. */
+static void setup_panel(launcher *L) {
+    netplay_setup s;
+    char text[32];
+    int i;
+    if (L->hosting || L->leaveAsk || !netplay_lobby_setup(&s))
+        return;
+    G64TitlePanel("NEXT GAME");
+    G64TitlePanelRow("LEVEL", upper(netplay_level_name(s.level)), 0);
+    G64TitlePanelRow("PACK", s.pack[0] ? s.pack : "NONE", 0);
+    G64TitlePanelRow("BALL CONTROLS", s.normalBall ? "NORMAL" : "EASY", 0);
+    G64TitlePanelRow("BALLS", s.anyBall ? "SHARED" : "OWN", 0);
+    G64TitlePanelRow("WORLDS", s.anyWorld ? "ANY" : "TOGETHER", 0);
+    G64TitlePanelRow("CUSTOM", g64_custom_all_default(s.custom) ? "DEFAULT" : "CHANGED", 0);
+    for (i = 0; i < G64C_COUNT; i++)
+        if (s.custom[i] != g64CustomDefs[i].def) {
+            g64_custom_text(i, s.custom[i], text, sizeof text);
+            G64TitlePanelRow(g64CustomDefs[i].label, text, 0);
+        }
+    if (getenv("G64_LAUNCHER_LOG")) {
+        /* For tests: the host's choices, when they change. */
+        static char said[600];
+        char line[600];
+        size_t at = (size_t)snprintf(line, sizeof line, "start screen next game: level %d, pack %s, balls %s",
+                                     s.level, s.pack[0] ? s.pack : "NONE", s.anyBall ? "SHARED" : "OWN");
+        for (i = 0; i < G64C_COUNT && at < sizeof line; i++)
+            if (s.custom[i] != g64CustomDefs[i].def) {
+                g64_custom_text(i, s.custom[i], text, sizeof text);
+                at += (size_t)snprintf(line + at, sizeof line - at, ", %s %s", g64CustomDefs[i].label, text);
+            }
+        if (strcmp(said, line) != 0) {
+            snprintf(said, sizeof said, "%s", line);
+            printf("%s\n", line);
+            fflush(stdout);
+        }
+    }
+}
 
 /* Builds the page's rows and text for the game to draw. With adjust, it returns 0 when the window of rows had to
    move: the page is then built again. The rows' words are in capitals, as the game writes its own menu items. The
@@ -2439,8 +2482,11 @@ static int build_once(launcher *L, int adjust) {
     const char *room = netplay_room_code();
     int i, samePage;
 
+    /* While the session waits, the host may open CUSTOM and the pack's OPTIONS from HOSTING. */
+    if (!(L->connecting && L->hosting && netplay_lobby_host()))
+        L->waitSub = 0;
     if (L->connecting)
-        L->page = PAGE_WAIT;
+        L->page = L->waitSub ? L->waitSub : PAGE_WAIT;
     samePage = L->page == builtPage;
     if (L->page == PAGE_JOIN)
         L->optTop = 0;
@@ -2891,6 +2937,16 @@ static int build_once(launcher *L, int adjust) {
                 add_row(R_LEAVE_YES, "YES", "", 0);
                 add_row(R_LEAVE_NO, "NO", "", 0);
             } else if (netplay_pack_asking()) {
+                /* A new offer: its first bar is chosen. A test: G64_LAUNCHER_LOG=1 prints the offer's name. */
+                static unsigned asked;
+                if (asked != netplay_pack_serial()) {
+                    asked = netplay_pack_serial();
+                    L->selectWhat = R_PACK_YES;
+                    if (getenv("G64_LAUNCHER_LOG")) {
+                        printf("start screen pack offer: %s\n", netplay_offer_name());
+                        fflush(stdout);
+                    }
+                }
                 add_row(R_PACK_YES, netplay_pack_kept() ? "PLAY WITH THE PACK" : "DOWNLOAD AND PLAY", "", 0);
                 add_row(R_PACK_NO, "LEAVE", "", 0);
             } else {
@@ -2904,14 +2960,33 @@ static int build_once(launcher *L, int adjust) {
                     L->startNowWait = 0;
                 }
                 add_row(R_CANCEL, "CANCEL", "", 0);
-                /* Back in the lobby after a game, the host may choose the next game's level (HOST GAME's LEVEL). */
-                if (L->hosting && netplay_in_lobby())
-                    add_row(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()),
+                /* While the session waits the host may change the next game: HOST GAME's bars, with players in. */
+                if (L->hosting && netplay_lobby_host()) {
+                    add_row(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()), G64_TITLE_ARROWS);
+                    add_row(R_PACK, "PACK", packChoice >= 0 ? packList[packChoice].name : "NONE",
+                            packCount > 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF);
+                    if (pack_has_options(packChoice))
+                        add_row(R_HOST_OPTIONS, "OPTIONS", "", 0);
+                    add_row(R_BALL_CONTROLS, "BALL CONTROLS", netplay_host_normal_ball() ? "NORMAL" : "EASY",
                             G64_TITLE_ARROWS);
+                    add_row(R_ANY_BALL, "BALLS", netplay_host_any_ball() ? "SHARED" : "OWN", G64_TITLE_ARROWS);
+                    add_row(R_ANY_WORLD, "WORLDS", netplay_host_any_world() ? "ANY" : "TOGETHER", G64_TITLE_ARROWS);
+                    custom_load();
+                    add_row(R_CUSTOM_PAGE, "CUSTOM", g64_custom_all_default(customValue) ? "DEFAULT" : "CHANGED", 0);
+                }
             }
             break;
     }
     builtPage = L->page;
+    if (getenv("G64_LAUNCHER_LOG") && L->connecting && rowCount > 0 && L->selected >= 0 && L->selected < rowCount) {
+        /* A test: the chosen bar while the session waits, when it changes. */
+        static char said[64];
+        if (strcmp(said, rowLabels[L->selected]) != 0) {
+            snprintf(said, sizeof said, "%s", rowLabels[L->selected]);
+            printf("start screen bar: %s\n", said);
+            fflush(stdout);
+        }
+    }
     /* Rows above or below the window show as arrows at the bars' left. JOIN GAME scrolls its open games alone. */
     {
         int up = rowFirst > 0, down = rowAll > rowFirst + rowCount;
@@ -3038,6 +3113,7 @@ static int build_once(launcher *L, int adjust) {
             for (i = 0; i < n; i++)
                 G64TitlePanelRow(names[i], i == 0 && netplay_wait_roster_host() ? "HOST" : "", 0);
         }
+        setup_panel(L);
     }
     {
         /* A test: G64_LAUNCHER_LOG=1 prints the page's heading when the page changes. */
@@ -3186,11 +3262,55 @@ static void show_row(launcher *L, int at) {
     L->selected = at - L->optTop;
 }
 
+/* While the session waits: the session takes HOSTING's choice of pack once the choice settles. That is when the bar
+   isn't chosen, when one and a half seconds have passed, or now (START NOW). A pack that is refused gives the choice
+   back to the session's pack, with the reason. */
+static void lobby_pack_settle(launcher *L, int now) {
+    char err[300];
+    int selectedPack = L->page == PAGE_WAIT && rowCount > 0 && rows[L->selected].what == R_PACK;
+    if (!lobbyPackWait || !netplay_lobby_host())
+        return;
+    if (!now && selectedPack && SDL_GetTicks() - lobbyPackAt < 1500)
+        return;
+    lobbyPackWait = 0;
+    if (strcmp(packChoice >= 0 ? packList[packChoice].dir : "", netplay_pack_dir()) == 0)
+        return;
+    if (netplay_lobby_set_pack(packChoice >= 0 ? packList[packChoice].dir : NULL, err, sizeof err) != 0) {
+        snprintf(L->error, sizeof L->error, "%s", err);
+        packChoice = netplay_pack_dir()[0] ? pack_by_dir(netplay_pack_dir()) : -1;
+        if (getenv("G64_LAUNCHER_LOG")) {
+            printf("start screen pack refused: %s\n", err);
+            fflush(stdout);
+        }
+    } else if (packChoice >= 0) {
+        /* As on HOST GAME: the pack's start= level on the LEVEL bar, and Non-stop's SHARED balls. */
+        if (netplay_pack_start() >= 0)
+            netplay_set_host_level(netplay_pack_start());
+        if (netplay_pack_nonstop())
+            netplay_set_any_ball(1);
+    }
+    snprintf(savedPack, sizeof savedPack, "%s", packChoice >= 0 ? packList[packChoice].dir : "");
+    save_options(L->wanted);
+    if (getenv("G64_LAUNCHER_LOG")) {
+        printf("start screen session pack: %s\n", packChoice >= 0 ? packList[packChoice].name : "NONE");
+        printf("start screen level: %d\n", netplay_host_level());
+        fflush(stdout);
+    }
+}
+
 /* Chooses a pack (-1: none) for HOST GAME. The pack is read at once: a pack that doesn't load says why, and isn't
    chosen. The choice is kept for the next start. */
 static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigned long romSize) {
     char err[300];
-    if (next >= 0 && netplay_set_pack(packList[next].dir, err, sizeof err) != 0) {
+    if (L->connecting) {
+        /* While the session waits: the bar shows the choice at once, and the session takes it once the choice
+           settles (lobby_pack_settle). Each pack the bar only passes isn't offered to the players. */
+        if (!netplay_lobby_host())
+            return;
+        lobbyPackAt = SDL_GetTicks();
+        lobbyPackWait = 1;
+        L->error[0] = 0;
+    } else if (next >= 0 && netplay_set_pack(packList[next].dir, err, sizeof err) != 0) {
         snprintf(L->error, sizeof L->error, "%s", err);
         netplay_set_pack(NULL, err, sizeof err);
         next = -1;
@@ -3198,13 +3318,13 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
         netplay_set_pack(NULL, err, sizeof err);
     }
     /* A newly chosen pack with a start= level puts it on the LEVEL bar. The host can change it after. */
-    if (next >= 0 && next != packChoice && netplay_pack_start() >= 0)
+    if (!L->connecting && next >= 0 && next != packChoice && netplay_pack_start() >= 0)
         netplay_set_host_level(netplay_pack_start());
     /* A newly chosen Non-stop pack turns BALLS to SHARED. The host can change it after. */
-    if (next >= 0 && next != packChoice && netplay_pack_nonstop())
+    if (!L->connecting && next >= 0 && next != packChoice && netplay_pack_nonstop())
         netplay_set_any_ball(1);
     packChoice = next;
-    packLocal = next >= 0 && netplay_pack_local(rom, romSize);
+    packLocal = !L->connecting && next >= 0 && netplay_pack_local(rom, romSize);
     snprintf(savedPack, sizeof savedPack, "%s", next >= 0 ? packList[next].dir : "");
     save_options(L->wanted);
     /* A test: G64_LAUNCHER_LOG=1 prints the choice. */
@@ -3811,7 +3931,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         startAt = 0;
     }
     Uint32 padAt = 0;
-    int padHeld = 0;
+    /* The controller's buttons that are down as the start screen opens count as held: a button still down from the
+       game (the A that answered Back to the lobby's Yes) doesn't press the page's first bar. */
+    int padHeld = g64_title_pad();
 
     if (!colorsLoaded)
         load_colors();
@@ -3869,6 +3991,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             L.wanted = netplay_players();
         /* The host's START NOW is chosen, the joiner's CANCEL. */
         L.selectWhat = L.hosting ? R_START_NOW : R_CANCEL;
+        L.waitSub = 0;
+        /* The custom options as the game left them: the host may have changed them during it. */
+        if (L.hosting) {
+            custom_load();
+            netplay_lobby_custom_values(customValue);
+        }
         log_note_forget();
         if (getenv("G64_LAUNCHER_LOG")) {
             printf("start screen: back in the lobby, %s\n", L.hosting ? "hosting" : "joining");
@@ -4094,7 +4222,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         if (keysUsed)
             mouseOn = 0;
         /* The wheel scrolls a long list: up shows the rows before. It stops at the list's ends. */
-        if (wheel != 0 && !L.connecting) {
+        if (wheel != 0 && (!L.connecting || L.waitSub)) {
             if (scrolls(L.page)) {
                 L.optTop -= wheel;
                 if (L.optTop > top_max(L.page))
@@ -4141,6 +4269,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 apWaiting = 0;
                 build_page(&L);
             }
+        }
+        if (L.connecting && L.hosting && netplay_lobby_host()) {
+            /* The host's latest choices: the session shows them to the joiners, and the start takes them. */
+            lobby_pack_settle(&L, 0);
+            /* A full room doesn't start with the old pack while the new choice settles. */
+            netplay_lobby_hold(lobbyPackWait);
+            send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
+            netplay_lobby_update();
         }
         if (L.connecting) {
             int r = netplay_poll();
@@ -4275,7 +4411,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         /* In a long list, left and right (and Page Up and Page Down) move a window's worth of rows. They stop at
            the list's ends. */
         if ((change != 0 || pageMove != 0) && rowCount > 0 && !(rows[L.selected].flags & G64_TITLE_ARROWS) &&
-            !(rows[L.selected].flags & G64_TITLE_TEXT) && scrolls(L.page) && !L.connecting) {
+            !(rows[L.selected].flags & G64_TITLE_TEXT) && scrolls(L.page) && (!L.connecting || L.waitSub)) {
             int s = rowFirst + L.selected + (pageMove != 0 ? pageMove : change) * G64_TITLE_ROWS;
             int d = s < rowFirst + L.selected ? 1 : -1;
             s = s < 0 ? 0 : s >= rowAll ? rowAll - 1 : s;
@@ -4546,13 +4682,23 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     netplay_set_host_level((netplay_host_level() + change + NETPLAY_HOST_LEVELS) % NETPLAY_HOST_LEVELS);
                     save_options(L.wanted);
                     break;
-                case R_PACK:
-                    /* The packs and none, one after another. */
-                    choose_pack(&L, packChoice + change < -1 ? packCount - 1 : packChoice + change >= packCount ? -1
-                                                                                                : packChoice + change,
-                                rom, romSize);
+                case R_PACK: {
+                    /* The packs and none, one after another. While the session waits, a pack that holds game data
+                       is passed over: it can't go to the players. */
+                    int next = packChoice, k;
+                    for (k = 0; k <= packCount; k++) {
+                        next = next + change < -1 ? packCount - 1 : next + change >= packCount ? -1 : next + change;
+                        if (!L.connecting || next < 0)
+                            break;
+                        if (packList[next].gameData == -2)
+                            packList[next].gameData = netplay_pack_game_data(packList[next].dir, rom, romSize);
+                        if (packList[next].gameData <= 0)
+                            break;
+                    }
+                    choose_pack(&L, next, rom, romSize);
                     change = 0;
                     break;
+                }
                 default:
                     /* The settings' rows (g64_settings_rows). */
                     if (setting_owned(what))
@@ -4931,8 +5077,13 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     start_single(&L, rom, romSize, singleTool, rows[L.selected].room, NULL);
                     break;
                 case R_CUSTOM_PAGE:
-                    customFrom = L.page;
+                    customFrom = L.connecting ? PAGE_HOST : L.page;
                     custom_load();
+                    /* While the session waits: the page shows the session's options, and changes go to it. */
+                    if (L.connecting) {
+                        netplay_lobby_custom_values(customValue);
+                        L.waitSub = PAGE_CUSTOM;
+                    }
                     L.page = PAGE_CUSTOM;
                     L.selected = 0;
                     L.optTop = 0;
@@ -4978,6 +5129,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     if (packChoice < 0)
                         break;
                     snprintf(L.modDir, sizeof L.modDir, "%s", packList[packChoice].dir);
+                    if (L.connecting)
+                        L.waitSub = PAGE_HOST_OPTIONS;
                     L.page = PAGE_HOST_OPTIONS;
                     L.selected = 0;
                     L.optTop = 0;
@@ -5032,6 +5185,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     L.copied = 1;
                     break;
                 case R_START_NOW:
+                    lobby_pack_settle(&L, 1);
                     netplay_start_now();
                     break;
                 case R_CANCEL:
@@ -5063,6 +5217,13 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         }
         /* B goes back to the first page. On a waiting page it cancels. */
         /* A host leaving the HOSTING page is asked once more: the room goes for everyone in it. B again keeps it. */
+        /* B on a page that HOSTING opened goes back to HOSTING. */
+        if (pressB == 1 && L.connecting && L.waitSub) {
+            L.selectWhat = L.waitSub == PAGE_CUSTOM ? R_CUSTOM_PAGE : R_HOST_OPTIONS;
+            L.waitSub = 0;
+            L.page = PAGE_WAIT;
+            pressB = 0;
+        }
         if (pressB == 1 && L.connecting && L.hosting && !L.trying) {
             L.leaveAsk = !L.leaveAsk;
             L.selected = 1;

@@ -50,19 +50,24 @@
  *            lobby message was lost: the joiner goes back to the waiting room, and the lobby message follows.
  *   room     0x50, players (u8: the game's places), in (u16: a bit for each player in the waiting room; bit 0, the
  *            host, is always set), and for each place a name (16 bytes, padded with zeros; zeros for a place that
- *            is empty). Host to each player while it waits for the start, every second and at once when the list
- *            changes. A player who is downloading the pack gets it too. The JOINING page lists these names. A joiner
- *            takes it only while it waits; a start ends its use.
+ *            is empty), then the setup of the next game: level (u8, below G64_SESSION_LEVELS), flags (u8, G64_FLAG_),
+ *            the custom options (G64_SESSION_CUSTOM values, s16 each, clamped by the joiner), the length of the
+ *            pack's name (u8, 0 to G64_PACK_NAME_MAX; 0 for no pack) and the name. Host to each player while it waits
+ *            for the start, every second and at once when the list or the setup changes. A player who is downloading
+ *            the pack gets it too. The JOINING page lists these names and shows the setup. A joiner takes it only
+ *            while it waits; a start ends its use. The game takes its values from the start alone.
  * The level pack (src/client/pack.h). A joiner whose hello names another pack than the host's, or none, is
  * welcomed all the same when the host may send its pack, and isn't in the game until it has the pack:
  *   offer    0x49, the pack's id (16 bytes), the sizes of its manifest (u16), level file (u32), script (u32, 0
  *            for none) and models.bin (u32, 0 for none), its name (1 to 32 bytes). Host to a joiner who lacks the
  *            pack, until the joiner answers. An id and sizes of zeros, with no name, mean that the host plays
- *            without a pack.
+ *            without a pack. While the session waits the host may change its pack (g64_session_lobby_pack): each
+ *            joiner who lacks the new one, or was still downloading the last one, gets the new offer. A new offer
+ *            ends a joiner's download of the last one; a joiner who has the offered pack answers ready at once.
  *   want     0x4A, the pack's id, offset (u32). The joiner asks for the pack's bytes from that offset: the four
  *            files one after another. The host answers with a few pieces.
- *   piece    0x4B, offset (u32), 1 to 1024 bytes. A joiner takes pieces in order only, and only after its player
- *            said yes to the offer.
+ *   piece    0x4B, the pack's id (16 bytes), offset (u32), 1 to 1024 bytes. A joiner takes pieces of the open
+ *            offer's pack in order only, and only after its player said yes to the offer.
  *   ready    0x4C, the pack's id. The joiner has the host's pack (or dropped its own for an offer of none). The
  *            host counts the player in from here and answers with the same message.
  * The session moves the bytes and no more. Its user checks them against the id before it says ready
@@ -78,12 +83,13 @@
 
 #include "../net/udp.h"
 
-/* 32: practice's value 13 (the trainers that run in the game). 31: practice's values 11 and 12 (Difficulty and Spawn actor). 30: practice's tools of milestone 12 (moon jump, noclip, the camera's speed, chaos, set action) as practice values,
+/* 33: the host's custom options in the move, and their event 0x09 during a game; the pack's id in a piece, a new
+   offer while the session waits, and the setup in the room message. 32: practice's value 13 (the trainers that run in the game). 31: practice's values 11 and 12 (Difficulty and Spawn actor). 30: practice's tools of milestone 12 (moon jump, noclip, the camera's speed, chaos, set action) as practice values,
    and the poke: cheat op 15, a longer request and event with an address and a value (src/client/cheats.h). 29: the
    host's custom options at the end of the start. 28: practice's cheat ops 12 to 14 and its eleven slots
    (src/client/cheats.h). 27 added practice's random number rule in the move, and cheat op 11. 26 added the room
    message and the cheat notices of the online game. */
-#define G64_PROTOCOL 32
+#define G64_PROTOCOL 33
 /* The game's levels (0 to 47), for the list of players. */
 #define G64_SESSION_LEVELS 48
 #define G64_DEFAULT_PORT 27064
@@ -184,6 +190,22 @@ typedef enum {
  * caller's and must live as long as the session. With no pack set, call it with NULL, NULL: a joiner who came with
  * a pack then plays without it. Without this call the host refuses a joiner whose pack differs. */
 void g64_session_send_pack(g64_session *g, const g64_pack_offer *info, const uint8_t *bytes);
+/* On the host, while the session waits (before the first start, or after g64_session_lobby): the session's pack
+ * changes to id (NULL: none), as g64_session_set_pack and g64_session_send_pack would set it. Each joiner who lacks
+ * it gets the offer, and isn't in the next game until they have it. now is the session's clock. Returns 0, or -1 when
+ * the session doesn't wait. */
+int g64_session_lobby_pack(g64_session *g, const uint8_t *id, const g64_pack_offer *info, const uint8_t *bytes,
+                           uint32_t now);
+/* On the host: 1 while player p is in the room and doesn't have the session's pack yet. */
+int g64_session_pack_needed(const g64_session *g, int p);
+/* The pack's name in the waiting room's setup (room): the host's pack, or "" for none. Printable ASCII is kept. */
+void g64_session_set_pack_name(g64_session *g, const char *name);
+/* On a joiner: the host's setup of the next game from the waiting room's list, for the JOINING page only. Returns 0
+ * before a list with a setup came. custom gets G64_SESSION_CUSTOM values, pack the pack's name ("" for none). */
+int g64_session_room_setup(const g64_session *g, int *level, int *flags, short *custom, char *pack, size_t packSize);
+/* On a joiner: one more for each new offer from the host. A change means the offer that the player answers is
+ * another one. */
+unsigned g64_session_pack_serial(const g64_session *g);
 /* On a joiner: where the pack stands, and the host's offer once the state is G64_PACK_OFFERED or later. Every field
  * of the offer is from the network: the name is printable ASCII, the sizes are within the limits above, and an
  * offer of no pack has an id and sizes of zeros. */
@@ -250,6 +272,9 @@ void g64_session_begin(g64_session *g);
  * g64_session_begin, also when every place is taken. A player who left during the game frees the place. Returns 1
  * when the session went back, 0 when it wasn't the host of a running game. */
 int g64_session_lobby(g64_session *g);
+/* On the host while it waits: 1 holds the start of a full room until g64_session_begin or a 0 here. The start screen
+ * holds it while the host's choice of pack is still to settle. */
+void g64_session_hold_start(g64_session *g, int on);
 /* The game's number (the lobby message): 0 for the first game, one more after each lobby, round from 255 to 0. */
 int g64_session_game(const g64_session *g);
 /* On the host before the start: the level the game starts in (0 to 255; the start's level byte). In the waiting

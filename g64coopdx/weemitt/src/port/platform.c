@@ -767,6 +767,22 @@ static void read_pad(const Settings *st, unsigned short *buttons, int *stickX, i
         if (down(st, dev, IN_DLEFT)) b |= BTN_DLEFT;
         if (down(st, dev, IN_DRIGHT)) b |= BTN_DRIGHT;
     }
+    {
+        /* g64coopdx: a test: G64_TEST_HOLD_A=FILE holds the controller's A while FILE exists, in the game and on the
+           start screen alike, as a person holds a button (tests/rom/lobby_window.py). */
+        static const char *holdA;
+        static int holdRead;
+        FILE *f;
+
+        if (!holdRead) {
+            holdRead = 1;
+            holdA = getenv("G64_TEST_HOLD_A");
+        }
+        if (holdA != NULL && (f = fopen(holdA, "rb")) != NULL) {
+            fclose(f);
+            b |= BTN_A;
+        }
+    }
     *buttons = b;
     *stickX = x;
     *stickY = y;
