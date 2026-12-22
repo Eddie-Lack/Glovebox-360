@@ -74,7 +74,7 @@ def main():
     ap.add_argument("--runs", nargs="*")
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
     a = ap.parse_args()
-    if not pathlib.Path(a.rom).exists():
+    if not a.rom or not pathlib.Path(a.rom).exists():
         print(f"skipped: no ROM at {a.rom} (set GLOVER_ROM or pass --rom)")
         return 0
     for f in (LINUX, HOST, DLL):
