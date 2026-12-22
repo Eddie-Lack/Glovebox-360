@@ -81,6 +81,10 @@ jobs:
           cp LICENSE "$d/LICENSE.txt"
           cp weemitt/LICENSE "$d/LICENSE-weemitt.txt"
           cp THIRD_PARTY_NOTICES.md "$d/"
+          # The programs ship without their debug data. It goes to its own download, for crash reports
+          # (weemitt/docs/menu.md, "The log"). Each program names its debug file in .gnu_debuglink.
+          sh tools/split_debug.sh x86_64-w64-mingw32-objcopy ../glover-forge-windows-debug \
+              "$d/g64coopdx.exe" "$d/g64coopdx-sound.dll" "$d/g64pack.exe"
           # The +mods build: the same program, with the extra game modes of packs-extra in its packs folder.
           cp -r "$d" ../glover-forge-windows-mods
           if [ -d packs-extra ]; then cp -r packs-extra/. ../glover-forge-windows-mods/packs/; fi
@@ -92,16 +96,33 @@ jobs:
         with:
           name: glover-forge-windows-mods
           path: glover-forge-windows-mods
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glover-forge-windows-debug
+          path: glover-forge-windows-debug
 
   linux:
     name: Linux (64-bit)
     runs-on: ubuntu-latest
+    # The build runs on Ubuntu 22.04. Its programs then need glibc 2.35 or newer, so they start on older systems
+    # than a build on the newest runner's.
+    container: ubuntu:22.04
     steps:
-      - uses: actions/checkout@v4
-      - name: Install SDL2
+      - name: Install the compilers, git and SDL2
+        working-directory: /
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libsdl2-dev
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential git ca-certificates \
+              python3 python3-pip libsdl2-dev binutils file
+          # mbedTLS's build makes some of its sources with these.
+          python3 -m pip install --no-cache-dir jinja2 jsonschema
+      - uses: actions/checkout@v4
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: g64coopdx/server/go.mod
+          cache: false
       - name: Keep the Archipelago client's libraries for Linux between runs
         uses: actions/cache@v4
         with:
@@ -129,6 +150,12 @@ jobs:
           cp LICENSE "$d/LICENSE.txt"
           cp weemitt/LICENSE "$d/LICENSE-weemitt.txt"
           cp THIRD_PARTY_NOTICES.md "$d/"
+          # As for Windows: the debug data goes to its own download.
+          sh tools/split_debug.sh objcopy ../glover-forge-linux-debug \
+              "$d/g64coopdx" "$d/g64coopdx-sound.so" "$d/g64pack"
+          tar czf ../glover-forge-linux-debug.tar.gz -C .. glover-forge-linux-debug
+          # The oldest glibc that the programs need.
+          objdump -T "$d/g64coopdx" "$d/g64coopdx-sound.so" "$d/g64pack" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
           tar czf ../glover-forge-linux.tar.gz "$d"
           # The +mods build, as for Windows.
           if [ -d packs-extra ]; then cp -r packs-extra/. "$d/packs/"; fi
@@ -141,6 +168,34 @@ jobs:
         with:
           name: glover-forge-linux-mods
           path: glover-forge-linux-mods.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glover-forge-linux-debug
+          path: glover-forge-linux-debug.tar.gz
+
+  fuzz:
+    name: Fuzz the file and message readers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: g64coopdx/server/go.mod
+          cache: false
+      - name: Install clang's sanitizer and fuzzer libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-rt-dev || sudo apt-get install -y clang libclang-rt-18-dev
+      - name: Fuzz each reader for 60 seconds, four at a time
+        run: make -j4 --output-sync=target fuzz FUZZ_TIME=60
+
+  lua:
+    name: Lua against its release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare weemitt/third_party/lua with Lua's release archive
+        run: python3 tools/check_lua.py
 
   apworld:
     name: The Archipelago world
@@ -191,8 +246,10 @@ jobs:
           test -f "$NOTES" || { echo "No release notes: docs/releases/$VERSION.md"; exit 1; }
           (cd glover-forge-windows && zip -r ../glover-forge-windows.zip .)
           (cd glover-forge-windows-mods && zip -r ../glover-forge-windows-mods.zip .)
+          (cd glover-forge-windows-debug && zip -r ../glover-forge-windows-debug.zip .)
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" \
             --prerelease --notes-file "$NOTES" \
             glover-forge-windows.zip glover-forge-linux/glover-forge-linux.tar.gz \
             glover-forge-windows-mods.zip glover-forge-linux-mods/glover-forge-linux-mods.tar.gz \
+            glover-forge-windows-debug.zip glover-forge-linux-debug/glover-forge-linux-debug.tar.gz \
             glover-pc-apworld/glover_pc.apworld glover-pc-apworld/Glover-PC.yaml

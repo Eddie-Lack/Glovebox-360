@@ -88,7 +88,7 @@ typedef signed char ls_byte;
 #define L_P2I	size_t
 #endif
 
-/* g64coopdx: the one change to Lua 5.4.8. The guard lets the build give its own point2uint (README.md here). */
+/* g64coopdx: the one change to Lua 5.4.9 in this file. The guard lets the build give its own point2uint (README.md here). */
 #if !defined(point2uint)
 #define point2uint(p)	((unsigned int)((L_P2I)(p) & UINT_MAX))
 #endif

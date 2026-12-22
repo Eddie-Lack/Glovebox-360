@@ -442,6 +442,12 @@ SIGABRT) writes the same kind of lines, without the message box.
 `WEEMITT_CRASH_TEST=N` (an environment variable, window builds only) writes through a null pointer after N drawn
 frames. It tests the handler.
 
+g64coopdx's releases ship their programs without debug data. The release's debug download
+(`glover-forge-windows-debug.zip`, `glover-forge-linux-debug.tar.gz`) holds it: one `.debug` file for each program,
+made by g64coopdx's `tools/split_debug.sh`. Each program keeps its symbol table and names its debug file. To read a
+crash's place, give the debug file to `addr2line` with the address. On Windows that is the exe's image base
+(`objdump -p g64coopdx.exe`, `ImageBase`) plus the offset that the log gives.
+
 ## settings.ini
 
 The file is in the save folder (SDL's preference path, `weemitt/Glover/`: [playing.md](playing.md) gives the folder

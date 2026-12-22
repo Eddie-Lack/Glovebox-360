@@ -55,7 +55,7 @@ PORT_CXX_SRCS := src/port/frame.c src/port/spacedemo.c src/port/loaders.c src/po
 PORT_SRCS := src/port/frame.c src/port/spacedemo.c src/port/loaders.c src/port/os.c src/port/inputlatch.c src/port/gu.c src/port/sprite.c \
              src/port/libultra.c src/port/devview.c src/port/debugpad.c src/port/portmath.c src/port/soundtable.c gen/ramtab.c gen/romsyms.c \
              gen/layouts.c
-# g64coopdx: Lua 5.4.8 (third_party/lua) and the scripts' own file. They're part of the game's code and data: a
+# g64coopdx: Lua 5.4.9 (third_party/lua) and the scripts' own file. They're part of the game's code and data: a
 # savestate holds the scripts' memory. They're C, built with LUA_CFLAGS (below, after GAME_FLAGS).
 LUA_SRCS := $(addprefix third_party/lua/,lapi.c lcode.c lctype.c ldebug.c ldo.c ldump.c lfunc.c lgc.c llex.c lmem.c \
             lobject.c lopcodes.c lparser.c lstate.c lstring.c ltable.c ltm.c lundump.c lvm.c lzio.c lauxlib.c \
