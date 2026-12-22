@@ -80,6 +80,8 @@ void G64SetSessionWorld(int world);
 void G64LuaSetSession(int key, unsigned value);
 void G64SetPodNetPick(int player, int racer, const int *grade, const int *cond);
 void G64SetScriptSession(const unsigned *values);
+/* The host's change of one custom option during a game (weemitt's g64custom.h). */
+void G64CustomChange(int i, int v);
 int G64LuaRequests(int out[][2], int max);
 
 /* The Forge's edits in the game (weemitt's g64forge.h). */
@@ -213,6 +215,15 @@ static void apply_event(const uint8_t *data, size_t len) {
         apply_cheat(&cheat);
         return;
     }
+    {
+        /* The host changed its custom options: every machine changes them at this frame. */
+        int opt[G64_EVENT_CUSTOM_MAX], val[G64_EVENT_CUSTOM_MAX], n = g64_parse_custom_event(data, len, opt, val), k;
+        if (n > 0) {
+            for (k = 0; k < n; k++)
+                G64CustomChange(opt[k], val[k]);
+            return;
+        }
+    }
     if (g64_parse_scale_event(data, len, &scale) == 0) {
         /* The map scaler: the players leave for the level, as by a cheat's send. Their new instance has the scale. */
         G64CheatSend(scale.players, scale.level, scale.world);
@@ -267,6 +278,7 @@ typedef struct {
     uint32_t clock;         /* the host's clock at the start: the Non-stop mode's timer counts from it */
     int rng_mode;           /* practice's random number rule at the start (g64practice.h) */
     uint32_t rng_seed;
+    short custom[G64C_COUNT]; /* the host's custom options at the start, each clamped */
 } start_record;
 
 /* The host's "any ball" rule (weemitt's g64players.c). Every game that is built starts with it. */
@@ -363,13 +375,12 @@ void g64_instances_start_progress(const g64_progress *p) {
         startProgress = *p;
 }
 
-/* The host's custom options for every game that is built from now on (g64_instances_custom), each clamped. */
+/* The host's custom options at the session's start (g64_instances_custom), each clamped: the first games take
+   them. A later instance takes the host's options of its start, which the move carries. */
 void G64CustomSet(const short *values);
 static short customRule[G64C_COUNT];
-static int customSet;
 void g64_instances_custom(const short *values) {
     int i;
-    customSet = values != NULL;
     for (i = 0; i < G64C_COUNT; i++)
         customRule[i] = (short)(values ? g64_custom_clamp(i, values[i]) : g64CustomDefs[i].def);
 }
@@ -428,7 +439,7 @@ static void build_setup(void *ctx) {
     /* Practice's random number rule: a level start may take its seed. */
     G64PracticeRngStart(r->rng_mode, r->rng_seed);
     /* The host's custom options, before the level loads. */
-    G64CustomSet(customSet ? customRule : NULL);
+    G64CustomSet(r->custom);
     port_game_start_level(r->level);
     /* The pack's script starts with the game: its first run is before the first frame. */
     G64LuaStart();
@@ -464,6 +475,8 @@ typedef struct inst {
     int next_key;                     /* the key the next script event starts looking at */
     g64_forge_host *forge;            /* the Forge's waiting edits and versions, made at the first edit */
     int world;        /* the session's world as the instance has it */
+    short custom[G64C_COUNT]; /* the host's custom options as the instance has them: its start's, then the events' */
+    int next_custom;          /* the option the next custom event starts looking at */
     uint32_t cheats;  /* the session's cheat state as the instance has it */
     int cheats_open;
     /* The cheat events that wait for a frame of their own, the oldest first. */
@@ -525,6 +538,7 @@ struct g64_ihost {
     int finishes, finish_instance, finish_level, finish_frames;
     uint8_t cheat_last[RB_MAX_PLAYERS]; /* the number of each player's last cheat request, or 0 */
     uint16_t scale[3];                  /* the session's scale (scale.h) */
+    short custom[G64C_COUNT];           /* the host's custom options now (g64_ihost_set_custom) */
     uint8_t scale_last[RB_MAX_PLAYERS]; /* the number of each player's last scale request, or 0 */
     uint8_t scale_answer[RB_MAX_PLAYERS]; /* the host's answer to it */
     /* Glod: each player's pick as the host checked it (none until one comes), the number of their last pick
@@ -769,6 +783,8 @@ static int new_instance(g64_ihost *h, int level, int world, unsigned members) {
     in->start.clock = h->clock;
     in->start.rng_mode = in->rng_mode = h->rng_mode;
     in->start.rng_seed = in->rng_seed = h->rng_seed;
+    memcpy(in->start.custom, h->custom, sizeof in->start.custom);
+    memcpy(in->custom, h->custom, sizeof in->custom);
     in->next_key = 0;
     for (p = 0; p < 16; p++)
         g64_podpick_none(&in->pick[p]);
@@ -826,6 +842,8 @@ static void send_move(g64_ihost *h, int p) {
     mv.clock = in->start.clock;
     mv.rng_mode = (uint8_t)in->start.rng_mode;
     mv.rng_seed = in->start.rng_seed;
+    memset(mv.custom, 0, sizeof mv.custom);
+    memcpy(mv.custom, in->start.custom, sizeof in->start.custom);
     g64_write_move(d, &mv);
     h->send(h->user, p, d, sizeof d);
 }
@@ -1165,6 +1183,7 @@ g64_ihost *g64_ihost_new_with(Engine *e, const void *boot, int players, unsigned
     for (p = 0; p < RB_MAX_PLAYERS; p++)
         h->where[p] = h->caveFrom[p] = -1;
     h->scale[0] = h->scale[1] = h->scale[2] = G64_SCALE_ONE;
+    memcpy(h->custom, customRule, sizeof h->custom);
     for (p = 0; p < 16; p++)
         g64_podpick_none(&h->pick[p]);
     first_progress(level, &h->progress);
@@ -1388,6 +1407,28 @@ void g64_ihost_tick(g64_ihost *h) {
                 continue;
             }
         }
+        {
+            /* The host's custom options that the instance doesn't have yet: up to G64_EVENT_CUSTOM_MAX on a frame,
+               from the option after the last one sent. */
+            int opt[G64_EVENT_CUSTOM_MAX], val[G64_EVENT_CUSTOM_MAX], n = 0, k;
+            for (k = 0; k < G64C_COUNT && n < G64_EVENT_CUSTOM_MAX; k++) {
+                int o = (in->next_custom + k) % G64C_COUNT;
+                if (in->custom[o] != h->custom[o]) {
+                    opt[n] = o;
+                    val[n++] = h->custom[o];
+                }
+            }
+            if (n > 0) {
+                if (rb_host_set_event(in->host, ev, g64_write_custom_event(ev, opt, val, n)) == 0) {
+                    for (k = 0; k < n; k++)
+                        in->custom[opt[k]] = (short)val[k];
+                    in->next_custom = (opt[n - 1] + 1) % G64C_COUNT;
+                    in->event_frame = next + 1;
+                    in->event_colors = 1;
+                }
+                continue;
+            }
+        }
         /* A script's value that the instance doesn't have yet: one on a frame, the keys in turn. A key that changes
            often doesn't hold the others back. The event carries the value as it is now. */
         for (p = 0; p < G64_SCRIPT_KEYS; p++) {
@@ -1435,6 +1476,9 @@ static void resend_after_load(const g64_ihost *h, inst *in) {
     }
     for (k = 0; k < G64_SCRIPT_KEYS; k++)
         in->values[k] = ~h->values[k];
+    /* No option has this value: each one goes again. */
+    for (k = 0; k < G64C_COUNT; k++)
+        in->custom[k] = -32768;
     in->rng_mode = -1;
 }
 
@@ -1706,6 +1750,13 @@ int g64_ihost_practice_rng(const g64_ihost *h, unsigned *seed) {
     *seed = h->rng_seed;
     return h->rng_mode;
 }
+
+void g64_ihost_set_custom(g64_ihost *h, const short *values) {
+    int i;
+    for (i = 0; i < G64C_COUNT; i++)
+        h->custom[i] = (short)(values ? g64_custom_clamp(i, values[i]) : g64CustomDefs[i].def);
+}
+void g64_ihost_custom(const g64_ihost *h, short *out) { memcpy(out, h->custom, sizeof h->custom); }
 
 void g64_ihost_set_option(g64_ihost *h, int n, int value) {
     if (n < 0 || n >= G64_SCRIPT_OPTIONS || value < -G64_OPTION_VALUE_MAX ||
@@ -2100,6 +2151,7 @@ static int finish_move(g64_iclient *c) {
     r.clock = c->mv.clock;
     r.rng_mode = c->mv.rng_mode;
     r.rng_seed = c->mv.rng_seed;
+    memcpy(r.custom, c->mv.custom, sizeof r.custom);
     c->game = build(c->boot, &r);
     if (!c->game)
         return -1;
@@ -2169,8 +2221,9 @@ g64_iclient *g64_iclient_new_with(Engine *e, const void *boot, int players, unsi
     r.world = r.session_world = g64_level_world(level);
     first_progress(level, &r.progress);
     r.members = members;
-    /* A session starts with no cheats, at the normal scale. */
+    /* A session starts with no cheats, at the normal scale, with the host's custom options of the start. */
     r.scale[0] = r.scale[1] = r.scale[2] = G64_SCALE_ONE;
+    memcpy(r.custom, customRule, sizeof r.custom);
     for (p = 0; p < 16; p++) {
         r.colors[p][0] = colors ? colors[p][0] : g64PlayerColor[p][0];
         r.colors[p][1] = colors ? colors[p][1] : g64PlayerColor[p][1];

@@ -17,6 +17,10 @@
  *     option, Z lets go of it.
  *   - FIRST PERSON at SPINNING and STEADY (the packs First Person and First Person (Steady) before): both games have
  *     the mode.
+ *   - Changes during the game (g64_ihost_set_custom, the pause menu's Custom), with two players and a late joiner:
+ *     every game has each change a few frames later; the late joiner's game starts with the changes made before it
+ *     came, and has the next ones; options turned off take their cheats and spell away; a joiner's forged change, as
+ *     the event's bytes sent to the host, changes nothing. Every hash check matches.
  *
  * Usage: custom ROM [PART]. Without a ROM file it prints that it was skipped and exits with 0. make custom runs it. */
 #include <math.h>
@@ -43,6 +47,7 @@ unsigned int G64CustomHash(void);
 float G64CustomTestGravity(void);
 int G64FirstPerson(void);
 int G64HasPlayer(int p);
+unsigned int G64CustomTestCheats(void);
 
 enum { ATLANTIS1 = 10 };
 
@@ -596,6 +601,78 @@ static void first_person(Engine *e, const void *boot, int mode, const char *name
     stop(e, rom, romSize);
 }
 
+/* ---- Changes during the game */
+
+/* 1 when machine p's game has every value of v. */
+static int has_values(int p, const short *v) {
+    int i;
+    if (!in_game(p))
+        return 0;
+    for (i = 0; i < G64C_COUNT; i++)
+        if (G64CustomGet(i) != v[i])
+            return 0;
+    return 1;
+}
+
+static void live(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    short values[G64C_COUNT], hostNow[G64C_COUNT];
+    char text[300];
+    unsigned cheats = 0;
+    int ok;
+    if (!start(e, boot, 3, 3u, NULL, NULL))
+        return;
+    run(200);
+    /* A joiner's forged change: the event's bytes as a message to the host, which takes no change from a joiner. */
+    {
+        const uint8_t forged[4] = {0x09, G64C_GRAVITY, 0x90, 0x01};
+        queue(1, -1, forged, sizeof forged);
+    }
+    run(60);
+    g64_ihost_custom(host, hostNow);
+    g64_custom_defaults(values);
+    check(has_values(0, values) && has_values(1, values) && !memcmp(hostNow, values, sizeof values),
+          "a joiner's forged change of a custom option changes nothing");
+    /* The host's changes: many options, all at once as the host's own value. */
+    many_values(values);
+    g64_ihost_set_custom(host, values);
+    run(200);
+    ok = has_values(0, values) && has_values(1, values);
+    cheats = in_game(0) ? G64CustomTestCheats() : 0;
+    check(ok && (cheats & (1u << 9)) && (cheats & (1u << 13)),
+          "the host's changes during the game: both games have every value a few frames later, with their cheats");
+    /* A late joiner, then more changes: options back to their defaults take their cheats and spell away. */
+    join(e, boot, 2, 3u);
+    run(400);
+    check(has_values(2, values) && G64HasPlayer(2), "the late joiner's game starts with the changes made before");
+    values[G64C_GRAVITY] = 50;
+    values[G64C_BIG_BALL] = 0;
+    values[G64C_MAD_GARIBS] = 0;
+    values[G64C_SPELL] = 0;
+    values[G64C_POWER_BALL] = 0;
+    values[G64C_DAMAGE] = G64C_DAMAGE_ONE_HIT;
+    values[G64C_KEEP_BALL] = 1;
+    g64_ihost_set_custom(host, values);
+    run(300);
+    ok = has_values(0, values) && has_values(1, values) && has_values(2, values);
+    /* The machines stand at different frames here, and One Hit's and Keep ball's state counts frames: the host's hash
+       checks compare them at equal frames (clean, below). */
+    cheats = in_game(2) ? G64CustomTestCheats() : ~0u;
+    snprintf(text, sizeof text,
+             "the next changes reach all three games (%d); BIG BALL, MAD GARIBS and the power ball off (cheats %08x)", ok,
+             cheats);
+    check(ok && !(cheats & (1u << 9)) && !(cheats & (1u << 13)) && !(cheats & (1u << 4)), text);
+    /* Every option back to its default: the options' hash is 0 again once their state is done. */
+    g64_ihost_set_custom(host, NULL);
+    run(200);
+    g64_custom_defaults(values);
+    ok = has_values(0, values) && has_values(1, values) && has_values(2, values);
+    check(ok, "every option back to its default during the game");
+    clean("custom options changed during the game, with two players and a late joiner");
+    stop(e, rom, romSize);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -633,6 +710,8 @@ int main(int argc, char **argv) {
         one_hit(e, boot);
     if (!only || !strcmp(only, "keep"))
         keep_ball(e, boot);
+    if (!only || !strcmp(only, "live"))
+        live(e, boot);
     if (!only || !strcmp(only, "first")) {
         first_person(e, boot, 1, "SPINNING");
         first_person(e, boot, 2, "STEADY");

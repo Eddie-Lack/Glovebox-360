@@ -218,6 +218,40 @@ void netplay_set_option(int n, int value) {
     plog_printf("g64coopdx: option %s is %d", sessionOptions[n].label, sessionValues[n]);
 }
 static g64_iclient *iclient;
+
+/* The custom options during a game: the pause menu's Custom and the Esc menu's Custom window. The host changes them
+   (g64_ihost_set_custom); every machine shows the values its own game has, read before the view. */
+int G64CustomGet(int i);
+static short customShown[G64C_COUNT];
+
+int netplay_custom_shows(void) { return (ihost || iclient) && !netplay_editor(); }
+int netplay_custom_may_change(void) { return ihost != NULL && !netplay_editor(); }
+int netplay_custom_value(int i) {
+    short now[G64C_COUNT];
+    if (i < 0 || i >= G64C_COUNT)
+        return 0;
+    /* The host's choice shows at once; the game has it a few frames later. */
+    if (ihost) {
+        g64_ihost_custom(ihost, now);
+        return now[i];
+    }
+    return customShown[i];
+}
+void netplay_set_custom_value(int i, int value) {
+    short now[G64C_COUNT];
+    char text[40];
+    if (!netplay_custom_may_change() || i < 0 || i >= G64C_COUNT)
+        return;
+    g64_ihost_custom(ihost, now);
+    value = g64_custom_clamp(i, value);
+    if (now[i] == value)
+        return;
+    now[i] = (short)value;
+    g64_ihost_set_custom(ihost, now);
+    g64_custom_text(i, value, text, sizeof text);
+    plog_printf("g64coopdx: custom option %s is %s", g64CustomDefs[i].label, text);
+}
+
 static void *boot; /* the state right after power-on: every level is built from it */
 static char status[160];
 /* The local player's view: it's drawn from the local game with that player swapped into the globals, from a saved
@@ -2363,6 +2397,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_single(singleMode != 0);
     /* The host's custom options, from the start message on a joiner. */
     g64_instances_custom(g64_session_custom(session));
+    memcpy(customShown, g64_session_custom(session), sizeof customShown);
     practice_start();
     /* The pack's level file, script and models go after the ROM's bytes in a buffer of this program's own, and the
        game reads its ROM from there: the level's loader then finds the file as it finds the ROM's. The host has
@@ -3590,6 +3625,7 @@ static void pause_facts(g64_pause_facts *f) {
     f->levelsAllowed = level_select_allowed();
     f->inviteReady = invite_ready();
     f->options = netplay_options() != NULL;
+    f->custom = netplay_custom_shows();
     f->deluxe = pauseStyle == G64_PAUSE_DELUXE;
     f->hidden = pauseHidden;
 }
@@ -3673,6 +3709,9 @@ static void practice_open(void);
 /* Mod options' list: open or not, and its chosen row. Row 0 is Back, then each option the pack's script declares, in
    its number's order. */
 static int optsOpen, optsSelection;
+/* Custom's list: open or not, its chosen row, and ADVANCED on or off (this machine's own). Row 0 is Back, then the
+   basic options, ADVANCED, and the advanced options while it is on. */
+static int customOpen, customSelection, customAdvanced;
 
 /* The pane's animation, as the game's own pause menu draws it (UpdatePause): 12 game frames in, 12 out. 1 to 12
    while it opens, RAMP_OPEN while it is open, 101 to 112 while it closes, 0 with no pane. It is this machine's own:
@@ -3731,6 +3770,7 @@ static void lists_close(void) {
     cpOpen = 0;
     deluxeOpen = 0;
     optsOpen = 0;
+    customOpen = 0;
 }
 
 /* A test: the main list's rows, once each time the menu opens (tests/rom/pause_window.py, round rows). */
@@ -3987,6 +4027,76 @@ static void opts_change(int row, int change) {
     opts_log();
 }
 
+/* Custom: the option of a row (0 and on), CUSTOM_BACK for Back, CUSTOM_ADVANCED for the ADVANCED row, or -3 past
+   the end. */
+#define CUSTOM_BACK (-1)
+#define CUSTOM_ADVANCED (-2)
+static int custom_option(int row) {
+    int i, at = 1;
+    if (row == 0)
+        return CUSTOM_BACK;
+    for (i = 0; i < G64C_COUNT; i++)
+        if (!g64CustomDefs[i].advanced && at++ == row)
+            return i;
+    if (at++ == row)
+        return CUSTOM_ADVANCED;
+    for (i = 0; customAdvanced && i < G64C_COUNT; i++)
+        if (g64CustomDefs[i].advanced && at++ == row)
+            return i;
+    return -3;
+}
+static int custom_count(void) {
+    int i, n = 2;
+    for (i = 0; i < G64C_COUNT; i++)
+        n += !g64CustomDefs[i].advanced || customAdvanced;
+    return n;
+}
+static const char *custom_label(int row) {
+    int i = custom_option(row);
+    return i >= 0 ? g64CustomDefs[i].label : i == CUSTOM_ADVANCED ? "ADVANCED" : "Back";
+}
+static const char *custom_value(int row) {
+    static char text[NETPLAY_PANE_TEXT];
+    int i = custom_option(row);
+    text[0] = 0;
+    if (i >= 0)
+        g64_custom_text(i, netplay_custom_value(i), text, sizeof text);
+    else if (i == CUSTOM_ADVANCED)
+        snprintf(text, sizeof text, "%s", customAdvanced ? "ON" : "OFF");
+    return text;
+}
+static void custom_log(void) {
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the pause menu is at %s%s%s", custom_label(customSelection),
+                    custom_option(customSelection) == CUSTOM_BACK ? "" : " ", custom_value(customSelection));
+}
+static void custom_open(void) {
+    customOpen = 1;
+    customSelection = 1;
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the pause menu shows Custom");
+    custom_log();
+}
+/* One step of a row's value. ADVANCED changes for anyone; an option only for the host. */
+static void custom_change(int row, int change) {
+    int i = custom_option(row);
+    if (i == CUSTOM_ADVANCED) {
+        customAdvanced = !customAdvanced;
+    } else if (i >= 0 && netplay_custom_may_change()) {
+        const g64_custom_def *d = &g64CustomDefs[i];
+        int v = netplay_custom_value(i) + change * d->step;
+        /* A press past an end of a list of names goes round; a number stops at its end. */
+        if (d->names && v > d->max)
+            v = d->min;
+        else if (d->names && v < d->min)
+            v = d->max;
+        netplay_set_custom_value(i, v);
+    } else {
+        return;
+    }
+    custom_log();
+}
+
 static void deluxe_log(void) {
     if (!getenv("G64_TEST_MENU_LOG"))
         return;
@@ -4106,6 +4216,12 @@ static int value_deluxe(void *ctx, int row) {
 static int value_opts(void *ctx, int row) {
     (void)ctx;
     return opts_option(row) >= 0;
+}
+/* A joiner's options show their values without arrows: only the host changes them. */
+static int value_custom(void *ctx, int row) {
+    int i = custom_option(row);
+    (void)ctx;
+    return i == CUSTOM_ADVANCED || (i >= 0 && netplay_custom_may_change());
 }
 
 /* Level select's list: up and down choose, left and right go a pane's rows at a time, A sends this player there. */
@@ -4249,6 +4365,26 @@ static void opts_menu(const g64_pause_keys *k) {
         opts_change(optsSelection, change);
     else if (what == G64_PAUSE_PICKED)
         opts_change(optsSelection, 1);
+}
+/* Custom's list: left and right change a value by its step, A steps it on. */
+static void custom_menu(const g64_pause_keys *k) {
+    g64_pause_list_rules r = {custom_count(), 1, G64_PAUSE_VALUES, 0, NULL, value_custom, NULL};
+    int change, what;
+    if (!netplay_custom_shows()) {
+        customOpen = 0;
+        return;
+    }
+    what = g64_pause_step(&r, &customSelection, k, &change);
+    if (what == G64_PAUSE_MOVED)
+        custom_log();
+    else if (what == G64_PAUSE_CLOSE)
+        netplay_pause_toggle();
+    else if (what == G64_PAUSE_BACK)
+        customOpen = 0;
+    else if (what == G64_PAUSE_CHANGED)
+        custom_change(customSelection, change);
+    else if (what == G64_PAUSE_PICKED && value_custom(NULL, customSelection))
+        custom_change(customSelection, 1);
 }
 /* Settings' lists: up and down choose (past the gray rows), left and right change a row's value, A opens a section,
    changes a value, or opens the window that a row names, B goes one list up. */
@@ -6059,7 +6195,8 @@ static int pr_sound_mutes(void) { return netplay_practice() ? pr_state.musicMute
 
 /* 1 while a list with left and right is open: they then count, and the stick's sideways push too. */
 static int sideways_list(void) {
-    return pauseOpen && (levelsOpen || cpOpen || setOpen == 2 || setOpen == 4 || deluxeOpen == 2 || optsOpen);
+    return pauseOpen && (levelsOpen || cpOpen || setOpen == 2 || setOpen == 4 || deluxeOpen == 2 || optsOpen ||
+                         customOpen);
 }
 
 static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
@@ -6129,6 +6266,10 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
         opts_menu(&k);
         return;
     }
+    if (customOpen) {
+        custom_menu(&k);
+        return;
+    }
     if (setOpen) {
         settings_menu(&k);
         return;
@@ -6165,6 +6306,9 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
         return;
     case G64_PAUSE_ROW_OPTIONS:
         opts_open();
+        return;
+    case G64_PAUSE_ROW_CUSTOM:
+        custom_open();
         return;
     case G64_PAUSE_ROW_MENU:
         /* The Esc menu over the pause menu, with the controller's D-pad and A on its bar. */
@@ -6264,6 +6408,16 @@ static void pane_fill(pane_t *p) {
             snprintf(p->labels[i], sizeof p->labels[i], "%s", o && n >= 0 ? o[n].label : "Back");
             snprintf(p->values[i], sizeof p->values[i], "%s", opts_value(first + i));
         }
+    } else if (customOpen) {
+        int first = pane_window(p, customSelection, custom_count(), SET_ROWS);
+        snprintf(p->title, sizeof p->title, "%s", g64_pause_label(G64_PAUSE_ROW_CUSTOM));
+        p->hasTitle = 1;
+        p->hasValues = 1;
+        p->list = NETPLAY_PANE_SETTINGS;
+        for (i = 0; i < p->count; i++) {
+            snprintf(p->labels[i], sizeof p->labels[i], "%s", custom_label(first + i));
+            snprintf(p->values[i], sizeof p->values[i], "%s", custom_value(first + i));
+        }
     } else if (setOpen) {
         G64SettingRow rows[G64_SETTING_ROWS + 1];
         int count = set_list(rows), first;
@@ -6352,6 +6506,8 @@ static int *shown_selection(void) {
         return &deluxeSelection;
     if (optsOpen)
         return &optsSelection;
+    if (customOpen)
+        return &customSelection;
     if (setOpen)
         return &setSelection;
     return &pauseSelection;
@@ -6366,6 +6522,8 @@ static int shown_arrows(int at) {
         return deluxeOpen == 2;
     if (optsOpen)
         return opts_option(at) >= 0;
+    if (customOpen)
+        return value_custom(NULL, at);
     if (setOpen)
         return set_list(rows) > at && (rows[at].flags & G64_SETTING_ARROWS) != 0;
     return 0;
@@ -8711,6 +8869,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         unsigned hid = G64RulesPauseHidden();
         pauseHidden = ((hid & 1u) ? 1u << G64_PAUSE_ROW_CHECKPOINT : 0) | ((hid & 2u) ? 1u << G64_PAUSE_ROW_HUB : 0);
     }
+    for (int i = 0; i < G64C_COUNT; i++)
+        customShown[i] = (short)G64CustomGet(i);
     /* The game removes a player one frame after their exit. In Non-stop every player moves with the first one through
        an exit (bring_along in instances.c): any player's exit starts the flash. With EACH PLAYER FINISHES only this
        player's own exit does. */
@@ -9191,8 +9351,12 @@ void netplay_end(void) {
 void netplay_lobby(void) {
     if (!session || cstate != C_STARTED)
         return;
-    if (chost)
-        g64_session_lobby(session);
+    if (chost && g64_session_lobby(session) && ihost) {
+        /* The custom options as the host left them in the game: the next start takes them. */
+        short now[G64C_COUNT];
+        g64_ihost_custom(ihost, now);
+        g64_session_set_custom(session, now);
+    }
     game_end(1);
     cstate = C_SESSION;
     active = 0;

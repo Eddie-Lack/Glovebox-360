@@ -68,7 +68,11 @@
 #define G64_MOVE_CLOCK (G64_MOVE_SCALE + 6)
 /* Then practice's random number rule at the instance's start: its mode (u8, 0 to 2) and its seed (u32). */
 #define G64_MOVE_RNG (G64_MOVE_CLOCK + 4)
-#define G64_MOVE_SIZE (G64_MOVE_RNG + 5)
+/* Then the host's custom options at the instance's start: G64_MOVE_CUSTOMS values (s16 each, weemitt's
+   g64customdef.h). A reader clamps each to its option's range; the slots after the last option are 0. */
+#define G64_MOVE_CUSTOM (G64_MOVE_RNG + 5)
+#define G64_MOVE_CUSTOMS 32
+#define G64_MOVE_SIZE (G64_MOVE_CUSTOM + 2 * G64_MOVE_CUSTOMS)
 #define G64_READY_SIZE 2
 #define G64_LOG_HEAD 9
 #define G64_LOGACK_SIZE 10
@@ -109,6 +113,8 @@ typedef struct {
     /* Practice's random number rule at the instance's start (weemitt's g64practice.h): a mode, 0 to 2, and a seed. */
     uint8_t rng_mode;
     uint32_t rng_seed;
+    /* The host's custom options at the instance's start, each within its option's range. */
+    short custom[G64_MOVE_CUSTOMS];
 } g64_move;
 
 /* The world a level belongs to (weemitt's enum World): 0, the hub's, for the levels 0 to 9 and for the scenes from
@@ -163,6 +169,14 @@ int g64_parse_colors_event(const uint8_t *d, size_t len, int *player, uint32_t *
 /* 1 for a color a player may have: 0, or the chosen bit and 24 bits of color, with a model's number below G64_MODELS
    in bits 25 to 28 (session.h). */
 int g64_valid_color(uint32_t c);
+/*   custom    0x09, then 1 to G64_EVENT_CUSTOM_MAX changes: option (u8, below weemitt's G64C_COUNT), value (s16).
+ *             The host's change of its custom options during the game (weemitt's G64CustomChange). A reader clamps
+ *             each value to its option's range. */
+#define G64_EVENT_CUSTOM 0x09
+#define G64_EVENT_CUSTOM_MAX 5
+size_t g64_write_custom_event(uint8_t *d, const int *options, const int *values, int count);
+/* Returns the count of changes (1 to G64_EVENT_CUSTOM_MAX), or -1 for a malformed event. */
+int g64_parse_custom_event(const uint8_t *d, size_t len, int *options, int *values);
 size_t g64_write_progress_event(uint8_t *d, const g64_progress *p);
 int g64_parse_progress_event(const uint8_t *d, size_t len, g64_progress *out);
 

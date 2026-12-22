@@ -17,6 +17,7 @@ PORT_C_BEGIN
 
 s32 G64PlayerInLevel(s32 player);
 s32 G64PlayerDying(s32 who);
+void G64ModsPowerCheck(void);
 s32 G64PlayerToStart(s32 who);
 s32 G64KillPlayer(s32 who);
 s32 G64FramesRun(void);
@@ -25,6 +26,10 @@ extern u8 gamePaused;
 static s16 value[G64C_COUNT];
 static s32 valuesSet; /* 0 until the first G64CustomSet: every value is then its default */
 static s32 changed;   /* an option is not at its default */
+/* What a change during a game turned off, for the next frame (G64CustomChange). */
+static u8 offCheats;   /* BIG BALL, FISH EYE, MAD GARIBS that went off: bits 0 to 2 */
+static u8 endSpell;    /* the spell that went off or changed, plus 1, or 0 */
+static u8 powerCheck;  /* the power ball may have gone off */
 
 /* One Hit: each player's health last frame, whether the glove goes back to the start once it can, and the hits.
    seen: 1 while the player is in the level. */
@@ -84,7 +89,53 @@ void G64CustomSet(const s16 *values) {
         changed |= value[i] != g64CustomDefs[i].def;
     }
     valuesSet = 1;
+    offCheats = endSpell = powerCheck = 0;
     forget_rules();
+}
+
+/* A change of one option during a game (the host's event, src/client/instances.c). What an option turned on outside
+   the values (a cheat, a spell, the power ball) is turned off at the next frame (G64CustomFrame). The rules of One
+   Hit and Keep ball start again when their options change: Keep ball's grace and One Hit's health start from now. */
+void G64CustomChange(s32 i, s32 v) {
+    s32 k, old;
+    if (i < 0 || i >= G64C_COUNT)
+        return;
+    if (!valuesSet) {
+        for (k = 0; k < G64C_COUNT; k++)
+            value[k] = g64CustomDefs[k].def;
+        valuesSet = 1;
+    }
+    old = value[i];
+    value[i] = (s16)g64_custom_clamp(i, v);
+    changed = 0;
+    for (k = 0; k < G64C_COUNT; k++)
+        changed |= value[k] != g64CustomDefs[k].def;
+    if (old == value[i])
+        return;
+    switch (i) {
+        case G64C_DAMAGE:
+        case G64C_KEEP_BALL:
+        case G64C_BALL_TIME:
+            forget_rules();
+            break;
+        case G64C_BIG_BALL:
+            offCheats |= value[i] ? 0 : 1;
+            break;
+        case G64C_FISH_EYE:
+            offCheats |= value[i] ? 0 : 2;
+            break;
+        case G64C_MAD_GARIBS:
+            offCheats |= value[i] ? 0 : 4;
+            break;
+        case G64C_SPELL:
+            if (old)
+                endSpell = (u8)old;
+            break;
+        case G64C_POWER_BALL:
+        case G64C_RANDOM_BALLS:
+            powerCheck = 1;
+            break;
+    }
 }
 
 s32 G64CustomGet(s32 i) {
@@ -355,8 +406,30 @@ static void cheats(void) {
             G64ChaosCheat(nums[k], 1);
 }
 
+/* What a change during the game turned off: once the game plays. */
+static void after_change(void) {
+    static const s8 nums[3] = {9, 10, 13};
+    s32 k, p;
+    for (k = 0; k < 3; k++)
+        if (offCheats & (1 << k))
+            G64ChaosCheat(nums[k], 0);
+    offCheats = 0;
+    if (endSpell) {
+        if (G64PlayersReady())
+            for (p = 0; p < G64_MAX_PLAYERS; p++)
+                if (G64PlayerInLevel(p))
+                    G64ChaosSpell(p, endSpell - 1, 0);
+        endSpell = 0;
+    }
+    if (powerCheck)
+        G64ModsPowerCheck();
+    powerCheck = 0;
+}
+
 void G64CustomFrame(void) {
     s32 p, oneHit, keep, spell;
+    if ((offCheats || endSpell || powerCheck) && !gamePaused && GameBeingPlayed())
+        after_change();
     if (!changed || gamePaused || !GameBeingPlayed())
         return;
     oneHit = get(G64C_DAMAGE) == G64C_DAMAGE_ONE_HIT;
@@ -401,6 +474,12 @@ const char *G64CustomBallText(s32 p) {
     return ballShown[p];
 }
 
+/* For tests: the game's cheats that are on now (a bit for each). */
+extern s32 cheatActivated;
+u32 G64CustomTestCheats(void) {
+    return (u32)cheatActivated;
+}
+
 /* For tests: the game's gravity now. */
 extern f32 gravity;
 f32 G64CustomTestGravity(void) {
@@ -410,11 +489,12 @@ f32 G64CustomTestGravity(void) {
 u32 G64CustomHash(void) {
     u32 h = 2166136261u;
     s32 i, p;
-    if (!changed)
+    if (!changed && !offCheats && !endSpell && !powerCheck)
         return 0;
 #define MIX(v) (h = (h ^ (u32)(v)) * 16777619u)
     for (i = 0; i < G64C_COUNT; i++)
         MIX((u16)value[i] | (u32)i << 16);
+    MIX(offCheats | endSpell << 8 | powerCheck << 16);
     for (p = 0; p < G64_MAX_PLAYERS; p++) {
         MIX((u8)lastHealth[p] | goBack[p] << 8 | seen[p] << 9 | (u32)hits[p] << 16);
         MIX((u16)without[p]);

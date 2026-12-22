@@ -26,6 +26,7 @@ enum {
     G64_PAUSE_ROW_PRACTICE,   /* Singleplayer's tools: practice's own list (netplay.c, practice_menu) */
     G64_PAUSE_ROW_SETTINGS,   /* the lists of settings */
     G64_PAUSE_ROW_OPTIONS,    /* Mod options: the host's window of the pack's options */
+    G64_PAUSE_ROW_CUSTOM,     /* Custom: the session's custom options, which the host changes */
     G64_PAUSE_ROW_MENU,       /* the Esc menu, for the controller */
     G64_PAUSE_ROW_INVITE,     /* the level editor's room */
     G64_PAUSE_ROW_DELUXE, /* the Deluxe style's hub of options that do nothing */
@@ -52,6 +53,7 @@ typedef struct {
     int levelsAllowed; /* this player may use Level select now */
     int inviteReady;   /* the level editor's room can open, or is open */
     int options;       /* the host of a pack with options */
+    int custom;        /* the custom options show: an online game or Singleplayer's tools, not the level editor */
     int deluxe;        /* the Deluxe style */
     unsigned hidden;   /* rows a pack's script hid, 1 << the row (G64_PAUSE_SCRIPT_ROWS only) */
 } g64_pause_facts;
@@ -60,7 +62,8 @@ typedef struct {
    Returns how many. */
 int g64_pause_list(const g64_pause_facts *f, int list, int rows[G64_PAUSE_ROWS]);
 /* Every row that does something, in the main list's order with Exit's rows in Exit's place: the Esc menu's Online
-   game menu offers these. Continue, Menu, Exit and the Deluxe hub are not in it. Returns how many. */
+   game menu offers these. Continue, Menu, Exit, the Deluxe hub, Mod options and Custom are not in it: the Esc menu
+   has its own windows for the last two. Returns how many. */
 int g64_pause_all(const g64_pause_facts *f, int rows[G64_PAUSE_ROWS]);
 /* A row's label. Invite's label is the room's once it is open: netplay.c names it. */
 const char *g64_pause_label(int row);

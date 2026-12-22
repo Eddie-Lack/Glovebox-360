@@ -58,9 +58,17 @@ static void groups(void) {
     expect(&f, G64_PAUSE_MAIN_LIST, "Continue, Checkpoint, Level select, Settings, Mod options, Menu, Exit",
            "a host's menu with a pack's options");
 
+    /* Custom: the host and the joiners of an online game, after Mod options. */
+    f.custom = 1;
+    expect(&f, G64_PAUSE_MAIN_LIST, "Continue, Checkpoint, Level select, Settings, Mod options, Custom, Menu, Exit",
+           "a host's menu with Custom");
+    f.host = f.lobby = f.options = 0;
+    expect(&f, G64_PAUSE_MAIN_LIST, "Continue, Checkpoint, Level select, Settings, Custom, Menu, Exit",
+           "a joiner's menu with Custom");
+
     /* The level editor: Invite, no Back to the hub. */
     memset(&f, 0, sizeof f);
-    f.editor = f.host = 1;
+    f.editor = f.host = f.custom = 1;
     expect(&f, G64_PAUSE_MAIN_LIST, "Continue, Checkpoint, Level select, Settings, Menu, Invite, Exit",
            "the level editor's menu");
     expect(&f, G64_PAUSE_EXIT_LIST, "Back, Leave", "the level editor's ways out");
@@ -90,15 +98,17 @@ static void groups(void) {
     expect(&f, G64_PAUSE_MAIN_LIST, "Continue, Level select, Settings, Menu, Exit", "a script hid Checkpoint");
     expect(&f, G64_PAUSE_EXIT_LIST, "Back, Leave", "a script hid Back to the hub, and Leave stays");
 
-    /* The Esc menu's rows: every row that acts, Leave last; no Continue, Menu, Exit, Synergy Center or Mod options. */
+    /* The Esc menu's rows: every row that acts, Leave last; no Continue, Menu, Exit, Synergy Center, Mod options or
+       Custom. */
     memset(&f, 0, sizeof f);
-    f.host = f.lobby = f.practice = f.options = f.deluxe = 1;
+    f.host = f.lobby = f.practice = f.options = f.deluxe = f.custom = 1;
     n = g64_pause_all(&f, rows);
     leaveLast = n > 0 && rows[n - 1] == G64_PAUSE_ROW_LEAVE;
     check(leaveLast, "the Esc menu's last row is Leave");
     for (i = 0; i < n; i++)
         check(rows[i] != G64_PAUSE_ROW_CONTINUE && rows[i] != G64_PAUSE_ROW_MENU && rows[i] != G64_PAUSE_ROW_EXIT &&
-                  rows[i] != G64_PAUSE_ROW_DELUXE && rows[i] != G64_PAUSE_ROW_OPTIONS,
+                  rows[i] != G64_PAUSE_ROW_DELUXE && rows[i] != G64_PAUSE_ROW_OPTIONS &&
+                  rows[i] != G64_PAUSE_ROW_CUSTOM,
               "the Esc menu has only rows that act");
     check(n == 7, "the Esc menu of a host with practice has 7 rows");
 }

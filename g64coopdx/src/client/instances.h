@@ -64,9 +64,10 @@ void g64_instances_any_ball(int on);
  * Every machine of a session must set the same before its first game is built. The host tells every instance which
  * world the session is in, as an event on a confirmed frame. */
 void g64_instances_one_world(int on);
-/* The host's custom options (weemitt's g64customdef.h: G64C_COUNT values) for every game that is built from now on, or
- * NULL for the defaults. Each value is clamped to its option's range. Every machine of a session must set the same
- * before its first game is built. */
+/* The host's custom options at the session's start (weemitt's g64customdef.h: G64C_COUNT values), or NULL for the
+ * defaults. Each value is clamped to its option's range. Every machine of a session must set the same before its
+ * first game is built. The first games take them; the host's ihost starts with them (g64_ihost_set_custom changes
+ * them later), and a later instance takes the options of its start from the move. */
 void g64_instances_custom(const short *values);
 /* A session of Singleplayer's tools (1) for every game that is built from now on: the game's counter of lives shows
  * the lives, which no death takes, in place of the player's deaths. Off by default. */
@@ -133,6 +134,11 @@ int g64_ihost_practice_rng(const g64_ihost *h, unsigned *seed);
  * value G64_SCRIPT_OWN_KEYS + n (imsg.h). It reaches every level as a session event at a frame, as a script's value
  * does, and a level that starts later starts with it. The script reads it with game.option (docs/scripts.md). */
 #define G64_OPTION_VALUE_MAX 1000000
+/* The host's custom options during the game (weemitt's g64customdef.h: G64C_COUNT values, each clamped; NULL: the
+   defaults). Every instance changes them a few frames later, with session events at frames (event 0x09). An instance
+   that starts later takes them at its start. */
+void g64_ihost_set_custom(g64_ihost *h, const short *values);
+void g64_ihost_custom(const g64_ihost *h, short *out);
 void g64_ihost_set_option(g64_ihost *h, int n, int value);
 /* Non-stop: sets the levels player p has taken the end of (bit level - G64_NONSTOP_FIRST_LEVEL, imsg.h), as the
  * host's own count of their exits does. With every level the run needs, the player may finish (value

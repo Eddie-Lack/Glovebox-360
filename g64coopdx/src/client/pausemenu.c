@@ -15,6 +15,7 @@ static const struct {
     [G64_PAUSE_ROW_PRACTICE] = {"Practice", G64_PAUSE_MAIN_LIST},
     [G64_PAUSE_ROW_SETTINGS] = {"Settings", G64_PAUSE_MAIN_LIST},
     [G64_PAUSE_ROW_OPTIONS] = {"Mod options", G64_PAUSE_MAIN_LIST},
+    [G64_PAUSE_ROW_CUSTOM] = {"Custom", G64_PAUSE_MAIN_LIST},
     [G64_PAUSE_ROW_MENU] = {"Menu", G64_PAUSE_MAIN_LIST},
     [G64_PAUSE_ROW_INVITE] = {"Invite", G64_PAUSE_MAIN_LIST},
     [G64_PAUSE_ROW_DELUXE] = {"Synergy Center", G64_PAUSE_MAIN_LIST},
@@ -33,6 +34,8 @@ static int row_shows(const g64_pause_facts *f, int row) {
     case G64_PAUSE_ROW_LEVELS: return !f->canvas;
     case G64_PAUSE_ROW_PRACTICE: return f->practice;
     case G64_PAUSE_ROW_OPTIONS: return f->options;
+    /* The level editor has no custom options: it plays the level as it is. */
+    case G64_PAUSE_ROW_CUSTOM: return f->custom && !f->editor;
     case G64_PAUSE_ROW_INVITE: return f->editor && f->host;
     case G64_PAUSE_ROW_DELUXE: return f->deluxe;
     /* The level editor would leave the level that is edited, and its unsaved changes. */
@@ -57,7 +60,7 @@ int g64_pause_all(const g64_pause_facts *f, int rows[G64_PAUSE_ROWS]) {
     for (row = 0; row < G64_PAUSE_ROWS; row++) {
         /* These only move in the pane, or the Esc menu has them on its own. */
         if (row == G64_PAUSE_ROW_CONTINUE || row == G64_PAUSE_ROW_MENU || row == G64_PAUSE_ROW_EXIT || row == G64_PAUSE_ROW_DELUXE ||
-            row == G64_PAUSE_ROW_OPTIONS)
+            row == G64_PAUSE_ROW_OPTIONS || row == G64_PAUSE_ROW_CUSTOM)
             continue;
         if (row_shows(f, row))
             rows[n++] = row;

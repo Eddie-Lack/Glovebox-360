@@ -94,6 +94,14 @@ void netplay_set_any_ball(int on);
  * machine only: netplay_start as the host, or netplay_start_single. NULL takes them back. Any other start, and every
  * start after that one, has the defaults. */
 void netplay_set_custom(const short *values);
+/* The custom options during a game. netplay_custom_shows: the game has them (an online game or Singleplayer's tools,
+ * not the level editor). netplay_custom_may_change: this machine hosts it. netplay_custom_value: option i's value,
+ * the host's latest choice on the host and the game's value on a joiner. netplay_set_custom_value: the host's change
+ * of option i (clamped); every level has it a few frames later, and the next start after Back to the lobby too. */
+int netplay_custom_shows(void);
+int netplay_custom_may_change(void);
+int netplay_custom_value(int i);
+void netplay_set_custom_value(int i, int value);
 /* The level pack for the session: a folder with a custom level that takes the place of one of the game's levels
  * (pack.h). Every player of a session must have the same pack. Call it
  * before netplay_start. An empty dir means no pack. Returns 0, or -1 with a message in err. */
