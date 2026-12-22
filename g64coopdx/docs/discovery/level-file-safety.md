@@ -364,11 +364,10 @@ vent of an unknown type, `RecalculatePlatformInfo`, `CheckForExit`, `nmeprocess2
 | An exit door of type 3 without a path | `CheckForExit` (game.c) | the path's start is skipped |
 | An exit type that the game has no number for, alone: the level was freed and the game ran on in it | `CheckForExits` (game.c) | the exit quits to the menu |
 | An enemy's hold on the glove with a sphere past its 8 | `NMEActionHoldPlayer` (enemy.c) | sphere 0 |
+| A vent's sprite bullet in a world whose texture banks lack the sprite: it read a texture pointer past its frames | `InitBulletSpritesOrMesh` (bullet.c) | the bullet gets no sprite, and its first update drops it |
 
 Still open. Each one reads where it shouldn't, and writes nothing:
 
-- A vent's sprite bullet in a world whose texture banks lack the sprite reads a texture pointer past its run of frames
-  (overlay.c, `InitSpriteAnimation`). The draw that follows may read through it and crash.
 - A vent or spike on a platform that crumbles keeps reading the freed platform (vent.c, spike.c). The block stays in
   the game's own memory.
 - With all 120 debris in use, `AddDebris` reads past the table (debris.c), also inside the game's own memory.
