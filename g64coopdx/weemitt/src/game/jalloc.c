@@ -167,6 +167,8 @@ oom:
         PRINTF("Cannot malloc %d - out of memory\n", size);
     }
     PRINTF("Jalloc size: %d\nStatic: %d\nDynamic: %d\n", jc->heapSize, jc->staticUsed, jc->dynamicUsed);
+    /* g64coopdx: in a level's step the level stops as unplayable (frame.c). */
+    port_out_of_memory();
     Crash("JALLOC");
     ShowJalloc();
     port_fatal("JALLOC: out of memory");
@@ -251,6 +253,8 @@ oom:
     } else {
         PRINTF("Cannot malloc %d - out of memory\n", size);
     }
+    /* g64coopdx: in a level's step the level stops as unplayable (frame.c). */
+    port_out_of_memory();
     Crash("JALLOC");
     ShowJalloc();
     port_fatal("JALLOC: out of memory");
