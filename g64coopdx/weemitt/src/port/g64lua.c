@@ -1,8 +1,9 @@
-/* g64coopdx: scripts. One Lua state for the game, on a block of memory that is part of the game's own data: a
-   savestate holds the block, and a rollback takes the scripts back with the game. The block holds addresses, so its
-   bytes differ between machines. The state hash that machines compare covers the game's memory (port_ram) and not
-   this block; G64LuaHash gives a number that is the same on every machine for the same script and inputs, and
-   the online game adds it to the hash it compares (src/rollback/engine_game.c)
+/* g64coopdx: scripts. A Lua state for each of the game's scripts (up to 4, one for each pack of the session), on a
+   block of memory that is part of the game's own data: a savestate holds the block, and a rollback takes the
+   scripts back with the game. The block holds addresses, so its bytes differ between machines. The state hash that
+   machines compare covers the game's memory (port_ram) and not this block; G64LuaHash gives a number that is the
+   same on every machine for the same scripts and inputs, and the online game adds it to the hash it compares
+   (src/rollback/engine_game.c)
    (docs/discovery/lua-trial.md in the repository around this copy of weemitt).
 
    This file is C, as Lua is, and is built with Lua's options (g64lua_conf.h). */
@@ -26,38 +27,81 @@ typedef struct Block {
     struct Block *next;
 } Block;
 #define HEAD 16
-static size_t arenaTop;
-static Block *arenaFree;
-/* Bytes in use, and the allocations and frees so far. */
-static unsigned int luaLive, luaAllocs, luaFrees;
-static lua_State *luaState;
-/* The state of the scripts' random numbers (game.random), and the players the script has been told about
-   (on_join, on_leave), one bit each. Both are part of the game's saved state. */
-static unsigned long long luaRandom;
-static unsigned int luaSeen;
 /* What happened inside the game's step since the script last ran (G64LuaEvent): the kind, the player (255 for
    none) and a value. The script hears of it at the start of the next frame. A step that makes more than EVENT_MAX
    events loses the later ones, the same on every machine. */
 #define EVENT_MAX 64
-static unsigned char luaEvents[EVENT_MAX][3];
-static unsigned int luaEventCount;
-/* What the script was last told about, for the events found by looking at the game at the start of a frame:
-   luaStarted is 1 once on_start has run; luaEnemyLive has a bit for each enemy that was alive; luaBall is each
-   player's ball (255 before the player's first frame here); luaPuzzle is the level's puzzle variables. */
-static unsigned int luaStarted, luaEnemyLive;
-static unsigned char luaBall[16];
-static int luaPuzzle[100];
-/* The hooks (G64LuaBefore). luaCalling is 1 while the script runs: a hook doesn't run for what the script itself does
-   through a call. luaInHook is 1 while a hook runs: most of game's calls refuse to run then. luaHookWork is the work
-   left to the frame's hooks. */
+/* What a script may ask to add to the session's values in one frame (game.add_session). */
+#define REQUEST_MAX 8
+
+/* A game runs up to G64_LUA_SCRIPTS scripts, one after another in the order of the session's packs, each with a
+   state of its own: its own variables, its own part of the block, its own random numbers and events, and its own
+   values of the session. Script 0 is the first pack's. */
+#define G64_LUA_SCRIPTS 4
+typedef struct Script {
+    lua_State *state;
+    /* Its part of the block: from base, cap bytes. The allocator's top and its free list are in that part. */
+    size_t base, cap, top;
+    Block *free;
+    /* Bytes in use, and the allocations and frees so far. */
+    unsigned int live, allocs, frees;
+    /* The state of the script's random numbers (game.random), and the players the script has been told about
+       (on_join, on_leave), one bit each. */
+    unsigned long long random;
+    unsigned int seen;
+    unsigned char events[EVENT_MAX][3];
+    unsigned int eventCount;
+    /* What the script was last told about, for the events found by looking at the game at the start of a frame:
+       started is 1 once on_start has run; enemyLive has a bit for each enemy that was alive; ball is each player's
+       ball (255 before the player's first frame here); puzzle is the level's puzzle variables. */
+    unsigned int started, enemyLive;
+    unsigned char ball[16];
+    int puzzle[100];
+    /* What the script draws on the screens (game.hud_text, game.hud_box), in the order it made them. */
+    G64HudItem hud[G64_HUD_MAX];
+    unsigned int hudCount;
+    /* The work left to the frame's hooks. */
+    long long hookWork;
+    /* What the script asked to add to the session's values in its last frame: its own key and the amount. */
+    int requests[REQUEST_MAX][2];
+    int requestCount;
+    /* The first of its keys of the session's values: its own values and its pack's options (G64_SCRIPT_BASE). */
+    int keyBase;
+    /* For tests: the most work that one frame's call used since the script started, and the most that one frame's
+       hooks used (G64LuaWorkPeak). */
+    long long framePeak, hookPeak;
+} Script;
+/* The scripts, and how many the game has: the shares of the block and of the work are counted from it. All of it
+   is part of the game's saved state. S is the script that runs now, or that the code below works on. */
+static Script luaScripts[G64_LUA_SCRIPTS];
+static int luaScriptCount;
+static Script *S = &luaScripts[0];
+/* The code below names the fields of the current script with these. A function that works on another script
+   names its own S (lua_alloc). */
+#define luaState (S->state)
+#define arenaTop (S->top)
+#define arenaFree (S->free)
+#define luaLive (S->live)
+#define luaAllocs (S->allocs)
+#define luaFrees (S->frees)
+#define luaRandom (S->random)
+#define luaSeen (S->seen)
+#define luaEvents (S->events)
+#define luaEventCount (S->eventCount)
+#define luaStarted (S->started)
+#define luaEnemyLive (S->enemyLive)
+#define luaBall (S->ball)
+#define luaPuzzle (S->puzzle)
+#define luaHud (S->hud)
+#define luaHudCount (S->hudCount)
+#define luaHookWork (S->hookWork)
+#define luaRequests (S->requests)
+#define luaRequestCount (S->requestCount)
+#define luaFramePeak (S->framePeak)
+#define luaHookPeak (S->hookPeak)
+/* The hooks (G64LuaBefore). luaCalling is 1 while a script runs: a hook doesn't run for what a script itself does
+   through a call. luaInHook is 1 while a hook runs: most of game's calls refuse to run then. */
 static int luaCalling, luaInHook;
-/* What the script draws on the screens (game.hud_text, game.hud_box), in the order it made them. */
-static G64HudItem luaHud[G64_HUD_MAX];
-static unsigned int luaHudCount;
-static long long luaHookWork;
-/* For tests: the most work that one frame's call used since the script started, and the most that one frame's hooks
-   used (G64LuaWorkPeak). */
-static long long luaFramePeak, luaHookPeak;
 /* The line of text that the script shows to each player (game.show), and the frame at which it goes away. It's
    part of the game's saved state: after a rollback the screen shows what the script of the corrected frames set. */
 /* The session's values for scripts: SESSION_KEYS whole numbers of 32 bits that every level's script reads, and that
@@ -68,16 +112,16 @@ static long long luaFramePeak, luaHookPeak;
    The script's own values are the first OWN_KEYS. The next OPTION_KEYS are the pack's options, which the host sets
    (game.option): option n is OWN_KEYS + n, as its value plus 1, and 0 while it isn't set. The last 16, from
    PLAYER_KEYS, hold a value for each player that only the host sets (Non-stop's finishes): a script reads them with
-   game.session and can't ask to add to them. The numbers are src/client/imsg.h's. */
+   game.session and can't ask to add to them. Those 48 are the first script's. Each later script has 32 more of
+   its own, from key 48: its own values, then its pack's options. A script names its keys as the first does, 0 to
+   47, and the players' values are the same for all. The numbers are src/client/imsg.h's. */
 #define OWN_KEYS 16
 #define OPTION_KEYS 16
 #define PLAYER_KEYS (OWN_KEYS + OPTION_KEYS)
-#define SESSION_KEYS (PLAYER_KEYS + 16)
-#define REQUEST_MAX 8
+#define FIRST_KEYS (PLAYER_KEYS + 16)
+#define SESSION_KEYS (FIRST_KEYS + (G64_LUA_SCRIPTS - 1) * PLAYER_KEYS)
 static unsigned int luaSession[SESSION_KEYS];
 static unsigned int startSession[SESSION_KEYS];
-static int luaRequests[REQUEST_MAX][2];
-static int luaRequestCount;
 /* 1 while the script's text runs for the first time. A request made then would never reach the host, which reads
    requests after a frame's step. */
 static int luaLoading;
@@ -104,9 +148,20 @@ static int luaBallTextUntil[16];
 static long long luaBudget;
 static void spent(void);
 
-static void *arena_alloc(size_t n) {
+/* A script's share of an amount of work: each of the game's scripts gets the same. */
+static long long work_share(long long total) {
+    return luaScriptCount > 1 ? total / luaScriptCount : total;
+}
+
+/* The key of the session's values that the current script names k: its own values and options are in its own part,
+   and the players' values are the same for every script. */
+static int session_key(int k) {
+    return k < PLAYER_KEYS ? S->keyBase + k : k;
+}
+
+static void *arena_alloc(Script *S, size_t n) {
     Block **p, *b;
-    if (n > G64_LUA_ARENA) {
+    if (n > S->cap) {
         return NULL;
     }
     n = (n + 15) & ~(size_t)15;
@@ -124,10 +179,10 @@ static void *arena_alloc(size_t n) {
             return (unsigned char *)b + HEAD;
         }
     }
-    if (arenaTop + HEAD + n > G64_LUA_ARENA) {
+    if (arenaTop + HEAD + n > S->cap) {
         return NULL;
     }
-    b = (Block *)(g64LuaArena + arenaTop);
+    b = (Block *)(g64LuaArena + S->base + arenaTop);
     b->size = n;
     arenaTop += HEAD + n;
     return (unsigned char *)b + HEAD;
@@ -139,8 +194,8 @@ static int touches(const Block *b, const Block *c) {
 }
 
 /* Puts a block on the free list and joins it with a free block right after it and right before it. Without the
-   joining, a script that asks for ever larger blocks fills the 2 MB with small free ones. */
-static void arena_free(void *q) {
+   joining, a script that asks for ever larger blocks fills its part with small free ones. */
+static void arena_free(Script *S, void *q) {
     Block *b = (Block *)((unsigned char *)q - HEAD), *prev = NULL, *next;
     for (next = arenaFree; next != NULL && next < b; next = next->next) {
         prev = next;
@@ -164,11 +219,11 @@ static void arena_free(void *q) {
    memory error: at the same point on every machine. Each new byte also counts as work. A function of Lua's
    libraries that builds a large text then can't run past the limit. */
 static void *lua_alloc(void *ud, void *ptr, size_t osize, size_t nsize) {
+    Script *const S = ud;
     void *n;
-    (void)ud;
     if (nsize == 0) {
         if (ptr != NULL) {
-            arena_free(ptr);
+            arena_free(S, ptr);
             luaFrees++;
             luaLive -= (unsigned int)osize;
         }
@@ -179,12 +234,12 @@ static void *lua_alloc(void *ud, void *ptr, size_t osize, size_t nsize) {
            must not fail. The part that is no longer used goes back to the free list. */
         Block *b = (Block *)((unsigned char *)ptr - HEAD);
         size_t want = (nsize + 15) & ~(size_t)15;
-        if (nsize <= G64_LUA_ARENA && want <= b->size) {
+        if (nsize <= S->cap && want <= b->size) {
             if (b->size >= want + 2 * HEAD) {
                 Block *rest = (Block *)((unsigned char *)ptr + want);
                 rest->size = b->size - want - HEAD;
                 b->size = want;
-                arena_free((unsigned char *)rest + HEAD);
+                arena_free(S, (unsigned char *)rest + HEAD);
             }
             luaLive = luaLive - (unsigned int)osize + (unsigned int)nsize;
             return ptr;
@@ -198,14 +253,14 @@ static void *lua_alloc(void *ud, void *ptr, size_t osize, size_t nsize) {
         spent();
         return NULL;
     }
-    n = arena_alloc(nsize);
+    n = arena_alloc(S, nsize);
     if (n == NULL) {
         return NULL;
     }
     luaAllocs++;
     if (ptr != NULL) {
         memcpy(n, ptr, osize < nsize ? osize : nsize);
-        arena_free(ptr);
+        arena_free(S, ptr);
         luaLive -= (unsigned int)osize;
     }
     luaLive += (unsigned int)nsize;
@@ -214,55 +269,86 @@ static void *lua_alloc(void *ud, void *ptr, size_t osize, size_t nsize) {
 
 void G64ChaosClear(void);
 
-/* Ends the scripts: the block is empty again. */
-void G64LuaReset(void) {
-    /* An extra game mode's effects end with the script that set them (g64chaos.c). */
-    G64ChaosClear();
-    luaState = NULL;
-    arenaTop = 0;
-    arenaFree = NULL;
-    luaLive = luaAllocs = luaFrees = 0;
-    luaBudget = 0;
-    luaRandom = 0;
-    luaSeen = 0;
-    luaEventCount = 0;
-    luaStarted = luaEnemyLive = 0;
-    luaCalling = luaInHook = 0;
-    luaHudCount = 0;
-    memset(luaHud, 0, sizeof luaHud);
-    luaHookWork = 0;
-    luaFramePeak = luaHookPeak = 0;
+/* Empties one script's state: its part of the block is free again. */
+static void script_clear(Script *S) {
+    size_t base = S->base, cap = S->cap;
+    int keyBase = S->keyBase;
+    memset(S, 0, sizeof *S);
+    S->base = base;
+    S->cap = cap;
+    S->keyBase = keyBase;
     memset(luaBall, 255, sizeof luaBall);
-    memset(luaPuzzle, 0, sizeof luaPuzzle);
+}
+
+/* What the scripts share: what they show, and the session's values. */
+static void shared_clear(void) {
     memset(luaShown, 0, sizeof luaShown);
     memset(luaShownUntil, 0, sizeof luaShownUntil);
     memset(luaBallText, 0, sizeof luaBallText);
     memset(luaBallTextUntil, 0, sizeof luaBallTextUntil);
     memset(luaSession, 0, sizeof luaSession);
-    luaRequestCount = 0;
+}
+
+/* Ends the scripts: the block is empty again. */
+void G64LuaReset(void) {
+    int i;
+    /* An extra game mode's effects end with the script that set them (g64chaos.c). */
+    G64ChaosClear();
+    for (i = 0; i < G64_LUA_SCRIPTS; i++) {
+        memset(&luaScripts[i], 0, sizeof luaScripts[i]);
+        S = &luaScripts[i];
+        script_clear(S);
+    }
+    S = &luaScripts[0];
+    luaScriptCount = 0;
+    luaBudget = 0;
+    luaCalling = luaInHook = 0;
+    shared_clear();
 }
 
 /* 1 when a script is loaded. */
 int G64LuaActive(void) {
-    return luaState != NULL;
+    int i;
+    for (i = 0; i < luaScriptCount; i++) {
+        if (luaScripts[i].state != NULL) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
-/* Numbers that are the same on every machine for the same script and inputs: the block's high mark, the bytes in
-   use, and the allocations and frees so far. */
+/* Ends the current script after an error. The others go on. When it was the last one, the game is as it was
+   before any script started: an extra game mode's effects end, and so does what the scripts showed. */
+static void script_stop(void) {
+    script_clear(S);
+    if (!G64LuaActive()) {
+        G64ChaosClear();
+        shared_clear();
+    }
+}
+
+/* Numbers that are the same on every machine for the same scripts and inputs, added up over the scripts: the
+   high marks in the block, the bytes in use, and the allocations and frees so far. */
 void G64LuaCounts(unsigned int out[4]) {
-    out[0] = (unsigned int)arenaTop;
-    out[1] = luaLive;
-    out[2] = luaAllocs;
-    out[3] = luaFrees;
+    int i;
+    out[0] = out[1] = out[2] = out[3] = 0;
+    for (i = 0; i < luaScriptCount || i == 0; i++) {
+        out[0] += (unsigned int)luaScripts[i].top;
+        out[1] += luaScripts[i].live;
+        out[2] += luaScripts[i].allocs;
+        out[3] += luaScripts[i].frees;
+    }
 }
 
-/* One number for the comparison between machines: a hash of the counts above, of the state of the random numbers
-   of the players the script has seen, of the events that wait for it, of the text it shows, and of the
-   session's values and what the script asked to add to them. The block itself holds addresses and can't be compared. */
-unsigned int G64LuaHash(void) {
-    unsigned int c[7], k = 2166136261u;
+/* The part of the hash below that is the current script's own: its counts, its random numbers, the players it has
+   seen, the events that wait for it, what it draws, and what it was told of the enemies. */
+static unsigned int script_hash(unsigned int k) {
+    unsigned int c[7];
     int i, b;
-    G64LuaCounts(c);
+    c[0] = (unsigned int)arenaTop;
+    c[1] = luaLive;
+    c[2] = luaAllocs;
+    c[3] = luaFrees;
     c[4] = (unsigned int)luaRandom;
     c[5] = (unsigned int)(luaRandom >> 32);
     c[6] = luaSeen;
@@ -289,6 +375,29 @@ unsigned int G64LuaHash(void) {
             k = (k ^ ((luaEnemyLive >> b) & 0xFF)) * 16777619u;
         }
     }
+    return k;
+}
+
+static unsigned int requests_hash(unsigned int k) {
+    int i;
+    for (i = 0; i < luaRequestCount; i++) {
+        k = (k ^ (unsigned int)luaRequests[i][0]) * 16777619u;
+        k = (k ^ (unsigned int)luaRequests[i][1]) * 16777619u;
+    }
+    return k;
+}
+
+/* One number for the comparison between machines: for each script, a hash of the counts above, of the state of its
+   random numbers, of the players it has seen, of the events that wait for it, of what it draws and of what it asked
+   to add to the session's values; and of the session's values and the text the scripts show. The block itself
+   holds addresses and can't be compared. With one script it is the number that the game had before it could run
+   more than one. */
+unsigned int G64LuaHash(void) {
+    Script *was = S;
+    unsigned int k = 2166136261u;
+    int i, b, n;
+    S = &luaScripts[0];
+    k = script_hash(k);
     for (i = 0; i < OWN_KEYS; i++) {
         for (b = 0; b < 32; b += 8) {
             k = (k ^ ((luaSession[i] >> b) & 0xFF)) * 16777619u;
@@ -304,10 +413,7 @@ unsigned int G64LuaHash(void) {
             }
         }
     }
-    for (i = 0; i < luaRequestCount; i++) {
-        k = (k ^ (unsigned int)luaRequests[i][0]) * 16777619u;
-        k = (k ^ (unsigned int)luaRequests[i][1]) * 16777619u;
-    }
+    k = requests_hash(k);
     for (i = 0; i < 16; i++) {
         const char *t = luaShown[i];
         if (t[0] != 0) {
@@ -326,17 +432,48 @@ unsigned int G64LuaHash(void) {
             }
         }
     }
+    for (n = 1; n < luaScriptCount; n++) {
+        S = &luaScripts[n];
+        k = (k ^ (unsigned int)n) * 16777619u;
+        if (luaState != NULL) {
+            k = requests_hash(script_hash(k));
+        }
+    }
+    S = was;
     return k;
 }
 
-/* A new, empty state on the block, for the code that loads a script. NULL when the block has no room. */
-lua_State *G64LuaNewState(void) {
-    G64LuaReset();
-    luaBudget = LOAD_BUDGET;
-    luaState = lua_newstate(lua_alloc, NULL);
+/* A new, empty state for the current script, in its part of the block. NULL when its part has no room. */
+static lua_State *new_state(void) {
     /* The session's values as they are when this game starts: the script's first run reads them. */
-    memcpy(luaSession, startSession, sizeof luaSession);
+    if (!G64LuaActive()) {
+        memcpy(luaSession, startSession, sizeof luaSession);
+    }
+    luaBudget = work_share(LOAD_BUDGET);
+    luaState = lua_newstate(lua_alloc, S);
     return luaState;
+}
+
+/* Gets the block and the keys ready for n scripts, and makes script 0 the current one. Each script gets the same
+   part of the block. */
+static void scripts_begin(int n) {
+    size_t share;
+    int i;
+    G64LuaReset();
+    luaScriptCount = n;
+    share = (G64_LUA_ARENA / (size_t)n) & ~(size_t)15;
+    for (i = 0; i < n; i++) {
+        luaScripts[i].base = share * (size_t)i;
+        luaScripts[i].cap = share;
+        luaScripts[i].keyBase = i == 0 ? 0 : FIRST_KEYS + (i - 1) * PLAYER_KEYS;
+    }
+    S = &luaScripts[0];
+}
+
+/* A new, empty state on the whole block, for the code that loads one script. NULL when the block has no room. */
+lua_State *G64LuaNewState(void) {
+    scripts_begin(1);
+    return new_state();
 }
 
 lua_State *G64LuaState(void) {
@@ -443,6 +580,7 @@ static float coord_arg(lua_State *L, int i) {
     return (float)v;
 }
 
+/* game.frame(): the number of frames this game has run. */
 static int api_frame(lua_State *L) {
     lua_pushinteger(L, G64FramesRun());
     return 1;
@@ -459,6 +597,8 @@ static int api_custom(lua_State *L) {
     return 1;
 }
 
+/* game.clock(): the session's clock: the host's frame when this game started, plus the frames it has run. It counts
+   on through moves between levels, and is the same on every machine. */
 static int api_clock(lua_State *L) {
     lua_pushinteger(L, (lua_Integer)G64NonStopClock());
     return 1;
@@ -479,16 +619,20 @@ static int api_clock_stop(lua_State *L) {
     return 2;
 }
 
+/* game.level(): the level's number, 0 to 47, as g64pack levels lists them. */
 static int api_level(lua_State *L) {
     lua_pushinteger(L, G64Level());
     return 1;
 }
 
+/* game.has_player(p): true when player p is in this level. Players are numbered 0 to 15, the same on every machine;
+   the host is 0. The window's title and the list of players count from 1. */
 static int api_has_player(lua_State *L) {
     lua_pushboolean(L, G64PlayerInLevel(player_arg(L, 1)));
     return 1;
 }
 
+/* game.pos(p): the place of player p's glove: three numbers x, y, z. Nothing when the player isn't in this level. */
 static int api_pos(lua_State *L) {
     float x = 0, y = 0, z = 0;
     if (!G64PlayerPosition(player_arg(L, 1), &x, &y, &z)) {
@@ -500,6 +644,8 @@ static int api_pos(lua_State *L) {
     return 3;
 }
 
+/* game.ball_pos(p): the place of player p's ball: three numbers x, y, z. Nothing when the player isn't in this
+   level. */
 static int api_ball_pos(lua_State *L) {
     float x = 0, y = 0, z = 0;
     if (!G64BallPosition(player_arg(L, 1), &x, &y, &z)) {
@@ -520,26 +666,33 @@ static int count_result(lua_State *L, int p, int v) {
     return 1;
 }
 
+/* game.ball_type(p): the kind of player p's ball, as the game numbers it: 1 rubber, 2 bowling, 8 bearing, 64
+   crystal and the others. Nothing when the player isn't in this level. */
 static int api_ball_type(lua_State *L) {
     int p = player_arg(L, 1);
     return count_result(L, p, G64PlayerBallType(p));
 }
 
+/* game.garibs(p): player p's garibs. Nothing when the player isn't in this level. */
 static int api_garibs(lua_State *L) {
     int p = player_arg(L, 1);
     return count_result(L, p, G64PlayerGaribs(p));
 }
 
+/* game.level_garibs(): the garibs that the level holds, as the game's own count shows them after the slash. A Forge
+   edit that adds or deletes a garib changes it. */
 static int api_level_garibs(lua_State *L) {
     lua_pushinteger(L, G64LevelGaribs());
     return 1;
 }
 
+/* game.health(p): player p's health. Nothing when the player isn't in this level. */
 static int api_health(lua_State *L) {
     int p = player_arg(L, 1);
     return count_result(L, p, G64PlayerHealth(p));
 }
 
+/* game.lives(p): player p's lives. Nothing when the player isn't in this level. */
 static int api_lives(lua_State *L) {
     int p = player_arg(L, 1);
     return count_result(L, p, G64PlayerLives(p));
@@ -709,16 +862,19 @@ static int api_hud_clear(lua_State *L) {
     return 0;
 }
 
-/* For the program that draws the picture: the items for that player's screen. */
+/* For the program that draws the picture: the items for that player's screen, the first script's first. */
 int G64LuaHud(int player, G64HudItem *out, int max) {
     unsigned int i;
-    int n = 0;
-    if (luaState == NULL) {
-        return 0;
-    }
-    for (i = 0; i < luaHudCount && n < max; i++) {
-        if (luaHud[i].player == -1 || luaHud[i].player == player) {
-            out[n++] = luaHud[i];
+    int n = 0, k;
+    for (k = 0; k < luaScriptCount; k++) {
+        const Script *c = &luaScripts[k];
+        if (c->state == NULL) {
+            continue;
+        }
+        for (i = 0; i < c->hudCount && n < max; i++) {
+            if (c->hud[i].player == -1 || c->hud[i].player == player) {
+                out[n++] = c->hud[i];
+            }
         }
     }
     return n;
@@ -774,9 +930,9 @@ static int key_arg(lua_State *L, int i) {
    47. */
 static int api_session(lua_State *L) {
     lua_Integer k = luaL_checkinteger(L, 1);
-    luaL_argcheck(L, (k >= 0 && k < OWN_KEYS) || (k >= PLAYER_KEYS && k < SESSION_KEYS), 1,
+    luaL_argcheck(L, (k >= 0 && k < OWN_KEYS) || (k >= PLAYER_KEYS && k < FIRST_KEYS), 1,
                   "a key of the session's values is 0 to 15, or 32 to 47");
-    lua_pushinteger(L, (lua_Integer)(int)luaSession[k]);
+    lua_pushinteger(L, (lua_Integer)(int)luaSession[session_key((int)k)]);
     return 1;
 }
 
@@ -798,16 +954,20 @@ static int api_add_session(lua_State *L) {
     return 1;
 }
 
-/* For the host of a session: what this game's script asked to add in its last frame, as pairs of key and amount.
-   Returns their count, max at most. */
+/* For the host of a session: what this game's scripts asked to add in their last frame, as pairs of the session's
+   key and the amount, the first script's first. Returns their count, max at most. */
 int G64LuaRequests(int out[][2], int max) {
-    int i, n = luaState != NULL ? luaRequestCount : 0;
-    if (n > max) {
-        n = max;
-    }
-    for (i = 0; i < n; i++) {
-        out[i][0] = luaRequests[i][0];
-        out[i][1] = luaRequests[i][1];
+    int i, k, n = 0;
+    for (k = 0; k < luaScriptCount; k++) {
+        const Script *c = &luaScripts[k];
+        if (c->state == NULL) {
+            continue;
+        }
+        for (i = 0; i < c->requestCount && n < max; i++) {
+            out[n][0] = c->keyBase + c->requests[i][0];
+            out[n][1] = c->requests[i][1];
+            n++;
+        }
     }
     return n;
 }
@@ -833,7 +993,7 @@ static int api_option(lua_State *L) {
     luaL_argcheck(L, lo >= -1000000 && hi <= 1000000 && lo <= hi, 4, "an option's range is within -1000000 to 1000000");
     luaL_argcheck(L, def >= lo && def <= hi, 3, "an option's default is within its range");
     luaL_argcheck(L, step >= 1 && step <= 1000000, 6, "an option's step is 1 to 1000000");
-    raw = luaSession[OWN_KEYS + n];
+    raw = luaSession[session_key(OWN_KEYS + (int)n)];
     if (raw == 0) {
         lua_pushinteger(L, def);
         return 1;
@@ -861,7 +1021,7 @@ const char *G64CustomBallText(int player);
 /* For the program that draws the picture: the text the script shows to a player now, or an empty text. Without one,
    the custom options' text (g64custom.c). */
 const char *G64LuaShown(int player) {
-    if (luaState == NULL || player < 0 || player > 15 || G64FramesRun() >= luaShownUntil[player]) {
+    if (!G64LuaActive() || player < 0 || player > 15 || G64FramesRun() >= luaShownUntil[player]) {
         return G64CustomShown(player);
     }
     return luaShown[player];
@@ -869,7 +1029,7 @@ const char *G64LuaShown(int player) {
 
 /* For the program that draws the picture: the text over a player's ball now, or an empty text. */
 const char *G64LuaBallText(int player) {
-    if (luaState == NULL || player < 0 || player > 15 || G64FramesRun() >= luaBallTextUntil[player]) {
+    if (!G64LuaActive() || player < 0 || player > 15 || G64FramesRun() >= luaBallTextUntil[player]) {
         return G64CustomBallText(player);
     }
     return luaBallText[player];
@@ -924,6 +1084,7 @@ static int api_cos(lua_State *L) {
     return 1;
 }
 
+/* game.place(p, x, y, z): puts player p's glove at a place. Each coordinate is from -100000 to 100000. */
 static int api_place(lua_State *L) {
     int p = player_arg(L, 1);
     float x = coord_arg(L, 2), y = coord_arg(L, 3), z = coord_arg(L, 4);
@@ -1117,6 +1278,7 @@ static int api_remove_enemy(lua_State *L) {
     return 1;
 }
 
+/* game.platform_count(): the number of the level's platforms, in the order the level made them. */
 static int api_platform_count(lua_State *L) {
     lua_pushinteger(L, G64ScriptPlatformTotal());
     return 1;
@@ -1142,6 +1304,7 @@ static int api_move_platform(lua_State *L) {
     return 1;
 }
 
+/* game.pickup_count(): the number of the level's pick-ups, those that a script or the Forge made too. */
 static int api_pickup_count(lua_State *L) {
     lua_pushinteger(L, G64ScriptPickupTotal());
     return 1;
@@ -2026,18 +2189,22 @@ static int api_low_gravity(lua_State *L) {
     return 0;
 }
 
+/* game.reverse_stick(on): with true, every player's stick and d-pad point the other way. */
 static int api_reverse_stick(lua_State *L) {
     luaL_checkany(L, 1);
     G64ChaosReverseStick(lua_toboolean(L, 1));
     return 0;
 }
 
+/* game.slippery(on): with true, every ground is as slippery as the game's ice. Water, ground that kills and ground
+   that hurts stay as they are. false gives every ground its own slip back. */
 static int api_slippery(lua_State *L) {
     luaL_checkany(L, 1);
     G64ChaosSlippery(lua_toboolean(L, 1));
     return 0;
 }
 
+/* game.fast_enemies(on): with true, the enemies run twice in each frame: they move, turn and attack faster. */
 static int api_fast_enemies(lua_State *L) {
     luaL_checkany(L, 1);
     G64ChaosFastEnemies(lua_toboolean(L, 1));
@@ -2234,11 +2401,17 @@ static void log_text(const char *what, const char *s, size_t n) {
         line[i] = s[i] >= 32 && s[i] < 127 ? s[i] : '?';
     }
     line[i] = 0;
-    port_log("script: %s%s", what, line);
-    snprintf(luaStopLine, sizeof luaStopLine, "script: %s%s", what, line);
+    if (luaScriptCount > 1) {
+        port_log("script %d: %s%s", (int)(S - luaScripts) + 1, what, line);
+        snprintf(luaStopLine, sizeof luaStopLine, "script %d: %.60s%.120s", (int)(S - luaScripts) + 1, what, line);
+    } else {
+        port_log("script: %s%s", what, line);
+        snprintf(luaStopLine, sizeof luaStopLine, "script: %.60s%.120s", what, line);
+    }
 }
 
-/* A line for the program's log. It's for the eyes only: nothing in the game reads it. */
+/* game.log(text): a line for the program's log, cut to one line of printable characters. It's for the eyes only:
+   nothing in the game reads it. */
 static int api_log(lua_State *L) {
     size_t n = 0;
     const char *s = luaL_checklstring(L, 1, &n);
@@ -2351,9 +2524,9 @@ static void wrap_field(lua_State *L, const char *table, const char *name, lua_CF
 /* The part of the script that runs now, for the log. */
 static const char *luaWhat;
 
-/* Calls the function on the stack with no arguments, with the given work to spend. An error ends the scripts for
-   this game: on every machine at the same point, since they all run the same script on the same game. So does a
-   call that used up its work, also when the script caught that error itself. */
+/* Calls the function on the stack with no arguments, with the given work to spend. An error ends the current
+   script for this game: on every machine at the same point, since they all run the same scripts on the same game.
+   So does a call that used up its work, also when the script caught that error itself. The other scripts go on. */
 static int call_script(lua_State *L, const char *what, long long budget) {
     int failed;
     luaBudget = budget;
@@ -2362,8 +2535,10 @@ static int call_script(lua_State *L, const char *what, long long budget) {
     failed = lua_pcall(L, 0, 0, 0) != LUA_OK;
     luaCalling = 0;
     if (luaBudget <= 0) {
-        port_log("script: %s failed: the script ran too long", luaWhat);
-        snprintf(luaStopLine, sizeof luaStopLine, "script: %s failed: the script ran too long", luaWhat);
+        const char *why = "the script ran too long";
+        char head[64];
+        snprintf(head, sizeof head, "%s failed: ", luaWhat);
+        log_text(head, why, strlen(why));
     } else if (failed) {
         size_t n = 0;
         const char *why = lua_tolstring(L, -1, &n);
@@ -2378,7 +2553,7 @@ static int call_script(lua_State *L, const char *what, long long budget) {
         return 0;
     }
     luaStops++;
-    G64LuaReset();
+    script_stop();
     return -1;
 }
 
@@ -2450,27 +2625,36 @@ static int hook_call(lua_State *L) {
 /* From the game, inside its step, before an action: calls the script's hook of that name with n numbers, a and b.
    Returns -1 when the action goes on as it is (no script, no such hook, a hook that gave nil or true, or a script
    that stopped in it), 0 when the hook stopped it, and otherwise the whole number the hook gave, from 1 to 1000.
-   A hook doesn't run for what the script itself does through a call, such as game.hurt. The frame's hooks share
-   HOOK_BUDGET of work: a hook that uses up the rest stops the script. */
+   A hook doesn't run for what the script itself does through a call, such as game.hurt. The frame's hooks of a
+   script share its part of HOOK_BUDGET: a hook that uses up the rest stops the script. With more than one script,
+   the hooks run in the scripts' order, and the first that answers (stops or changes the action) decides: the
+   scripts after it aren't asked. */
 int G64LuaBefore(const char *name, int a, int b, int n) {
-    lua_State *L = luaState;
-    int r;
-    if (L == NULL || luaCalling || luaInHook) {
+    int k, result = -1;
+    if (luaCalling || luaInHook) {
         return -1;
     }
-    hookName = name;
-    hookArgs[0] = a;
-    hookArgs[1] = b;
-    hookArgCount = n;
-    luaInHook = 1;
-    lua_pushcfunction(L, hook_call);
-    r = call_script(L, name, luaHookWork > 0 ? luaHookWork : 1);
-    luaInHook = 0;
-    if (r != 0) {
-        return -1;
+    for (k = 0; k < luaScriptCount && result == -1; k++) {
+        lua_State *L;
+        S = &luaScripts[k];
+        L = luaState;
+        if (L == NULL) {
+            continue;
+        }
+        hookName = name;
+        hookArgs[0] = a;
+        hookArgs[1] = b;
+        hookArgCount = n;
+        luaInHook = 1;
+        lua_pushcfunction(L, hook_call);
+        if (call_script(L, name, luaHookWork > 0 ? luaHookWork : 1) == 0) {
+            luaHookWork = luaBudget;
+            result = hookResult;
+        }
+        luaInHook = 0;
     }
-    luaHookWork = luaBudget;
-    return hookResult;
+    S = &luaScripts[0];
+    return result;
 }
 
 /* The script's source for load_script. */
@@ -2533,22 +2717,23 @@ static int load_script(lua_State *L) {
     lua_setfield(L, -2, "cos");
     lua_pop(L, 1);
     /* Source only: a script's compiled form is never taken. */
-    if (luaL_loadbufferx(L, loadSource, loadSize, "script", "t") != LUA_OK) {
+    /* The name in the messages: an error says script.lua and the line, as g64pack check does. */
+    if (luaL_loadbufferx(L, loadSource, loadSize, "=script.lua", "t") != LUA_OK) {
         return lua_error(L);
     }
     lua_call(L, 0, 0);
     return 0;
 }
 
-/* Loads and runs a script's source. Returns 0, or -1 when it doesn't load or its first run fails. */
-int G64LuaLoad(const char *source, unsigned int size) {
+/* Loads and runs a script's source as the current script. Returns 0, or -1 when it doesn't load or its first run
+   fails. */
+static int load_one(const char *source, unsigned int size) {
     lua_State *L;
     unsigned int i;
     int r;
-    luaBudget = LOAD_BUDGET;
-    L = G64LuaNewState();
+    L = new_state();
     if (L == NULL) {
-        G64LuaReset();
+        script_stop();
         return -1;
     }
     lua_sethook(L, count_hook, LUA_MASKCOUNT | LUA_MASKCALL, HOOK_EVERY);
@@ -2562,11 +2747,38 @@ int G64LuaLoad(const char *source, unsigned int size) {
     loadSize = size;
     lua_pushcfunction(L, load_script);
     luaLoading = 1;
-    r = call_script(L, "the script's start", LOAD_BUDGET);
+    r = call_script(L, "the script's start", work_share(LOAD_BUDGET));
     luaLoading = 0;
     loadSource = NULL;
     loadSize = 0;
     return r;
+}
+
+/* Loads and runs a script's source, as the game's only script. Returns 0, or -1 when it doesn't load or its first
+   run fails. */
+int G64LuaLoad(const char *source, unsigned int size) {
+    scripts_begin(1);
+    return load_one(source, size);
+}
+
+/* Loads and runs n scripts, in their order. Each has its own state, its own part of the block and its own keys of
+   the session's values. Returns how many loaded and ran their first run. A script that fails stops alone. */
+int G64LuaLoadList(const char *const *sources, const unsigned int *sizes, int n) {
+    int i, ok = 0;
+    if (n < 1) {
+        G64LuaReset();
+        return 0;
+    }
+    if (n > G64_LUA_SCRIPTS) {
+        n = G64_LUA_SCRIPTS;
+    }
+    scripts_begin(n);
+    for (i = 0; i < n; i++) {
+        S = &luaScripts[i];
+        ok += load_one(sources[i], sizes[i]) == 0;
+    }
+    S = &luaScripts[0];
+    return ok;
 }
 
 /* Calls the script's global function of that name with a player's number, if the script has it. The name is
@@ -2592,15 +2804,24 @@ static const char *const eventName[] = {NULL,        "on_garib",  "on_death",   
 
 /* From the game, inside its step: something happened to a player. The script must not run here, since one
    player's state is in the game's variables at this point. The event waits for the next frame. */
-void G64LuaEventValue(int kind, int player, int value) {
-    if (luaState == NULL || kind < 1 || kind >= EVENT_KINDS || player < 0 || (player > 15 && player != 255) ||
-        value < 0 || value > 255 || luaEventCount >= EVENT_MAX) {
+static void add_event(Script *c, int kind, int player, int value) {
+    if (c->state == NULL || c->eventCount >= EVENT_MAX) {
         return;
     }
-    luaEvents[luaEventCount][0] = (unsigned char)kind;
-    luaEvents[luaEventCount][1] = (unsigned char)player;
-    luaEvents[luaEventCount][2] = (unsigned char)value;
-    luaEventCount++;
+    c->events[c->eventCount][0] = (unsigned char)kind;
+    c->events[c->eventCount][1] = (unsigned char)player;
+    c->events[c->eventCount][2] = (unsigned char)value;
+    c->eventCount++;
+}
+
+void G64LuaEventValue(int kind, int player, int value) {
+    int k;
+    if (kind < 1 || kind >= EVENT_KINDS || player < 0 || (player > 15 && player != 255) || value < 0 || value > 255) {
+        return;
+    }
+    for (k = 0; k < luaScriptCount; k++) {
+        add_event(&luaScripts[k], kind, player, value);
+    }
 }
 
 void G64LuaEvent(int kind, int player) {
@@ -2617,13 +2838,18 @@ unsigned int G64LuaSessionValue(int key) {
 /* A session event, before a frame's step: the session's value number key is now value. The script hears of it in
    this frame, through on_session with the key. */
 void G64LuaSetSession(int key, unsigned int value) {
-    if (key < 0 || key >= SESSION_KEYS || luaState == NULL) {
+    int k;
+    if (key < 0 || key >= SESSION_KEYS || !G64LuaActive()) {
         return;
     }
     luaSession[key] = value;
-    /* A script hears of its own values. An option is read with game.option when the script needs it. */
-    if (key < OWN_KEYS) {
-        G64LuaEvent(3, key);
+    /* A script hears of its own values, by the key it names them with. An option is read with game.option when the
+       script needs it. */
+    for (k = 0; k < luaScriptCount; k++) {
+        int own = key - luaScripts[k].keyBase;
+        if (own >= 0 && own < OWN_KEYS && (k == 0 || key >= FIRST_KEYS)) {
+            add_event(&luaScripts[k], 3, own, 0);
+        }
     }
 }
 
@@ -2772,36 +2998,51 @@ static int frame_call(lua_State *L) {
     return 0;
 }
 
-/* Once a frame, before the game's own step. */
+/* Once a frame, before the game's own step: each script in its order, with its share of CALL_BUDGET. */
 void G64LuaFrame(void) {
-    lua_State *L = luaState;
-    if (L == NULL) {
-        return;
+    long long hooks = work_share(HOOK_BUDGET), call = work_share(CALL_BUDGET);
+    int k;
+    for (k = 0; k < luaScriptCount; k++) {
+        lua_State *L;
+        S = &luaScripts[k];
+        L = luaState;
+        if (L == NULL) {
+            continue;
+        }
+        /* The last frame's requests have been read by now (the host reads them after each confirmed frame). */
+        luaRequestCount = 0;
+        if (luaStarted && hooks - luaHookWork > luaHookPeak) {
+            luaHookPeak = hooks - luaHookWork;
+        }
+        luaHookWork = hooks;
+        lua_pushcfunction(L, frame_call);
+        if (call_script(L, "on_frame", call) == 0 && call - luaBudget > luaFramePeak) {
+            luaFramePeak = call - luaBudget;
+        }
     }
-    /* The last frame's requests have been read by now (the host reads them after each confirmed frame). */
-    luaRequestCount = 0;
-    if (luaStarted && HOOK_BUDGET - luaHookWork > luaHookPeak) {
-        luaHookPeak = HOOK_BUDGET - luaHookWork;
-    }
-    luaHookWork = HOOK_BUDGET;
-    lua_pushcfunction(L, frame_call);
-    if (call_script(L, "on_frame", CALL_BUDGET) == 0 && CALL_BUDGET - luaBudget > luaFramePeak) {
-        luaFramePeak = CALL_BUDGET - luaBudget;
-    }
+    S = &luaScripts[0];
 }
 
-/* For tests: the most work of one frame's call, and of one frame's hooks, since the script started. The limits are
-   CALL_BUDGET and HOOK_BUDGET. */
+/* For tests: the most work of one frame's call, and of one frame's hooks, of any script since it started. The limits
+   are each script's share of CALL_BUDGET and HOOK_BUDGET. */
 void G64LuaWorkPeak(long long *frame, long long *hooks) {
-    *frame = luaFramePeak;
-    *hooks = luaHookPeak;
+    int k;
+    *frame = *hooks = 0;
+    for (k = 0; k < luaScriptCount; k++) {
+        if (luaScripts[k].framePeak > *frame) {
+            *frame = luaScripts[k].framePeak;
+        }
+        if (luaScripts[k].hookPeak > *hooks) {
+            *hooks = luaScripts[k].hookPeak;
+        }
+    }
 }
 
-/* For tests: the number in the script's global variable of that name, or -1 when there's none. It walks the
+/* For tests: the number in that script's global variable of that name, or -1 when there's none. It walks the
    global table and compares the names, which asks Lua for no memory: the script's state and its counts stay as
    they are. */
-double G64LuaGlobal(const char *name) {
-    lua_State *L = luaState;
+double G64LuaGlobalOf(int script, const char *name) {
+    lua_State *L = script >= 0 && script < G64_LUA_SCRIPTS ? luaScripts[script].state : NULL;
     double v = -1;
     if (L == NULL || !lua_checkstack(L, 4)) {
         return v;
@@ -2819,11 +3060,23 @@ double G64LuaGlobal(const char *name) {
     return v;
 }
 
+/* For tests: as G64LuaGlobalOf, in the first script that has a number of that name. */
+double G64LuaGlobal(const char *name) {
+    int k;
+    for (k = 0; k < luaScriptCount; k++) {
+        double v = G64LuaGlobalOf(k, name);
+        if (v != -1) {
+            return v;
+        }
+    }
+    return -1;
+}
+
 /* For tests: the text in the script's global variable of that name, or "" when there's none. As G64LuaGlobal, it asks
    Lua for no memory. The text is copied: it lasts until the next call. */
 const char *G64LuaGlobalText(const char *name) {
     static char text[128];
-    lua_State *L = luaState;
+    lua_State *L = luaScripts[0].state;
     text[0] = 0;
     if (L == NULL || !lua_checkstack(L, 4)) {
         return text;
@@ -2843,27 +3096,48 @@ const char *G64LuaGlobalText(const char *name) {
 
 /* ---- A level pack's script */
 
-/* Where the pack's script is in the ROM buffer, after the ROM's own bytes, and its size (0: none). The client sets
-   them the same on every machine (G64SetPackScript). */
-static unsigned int packScriptRom, packScriptSize;
+/* Where the packs' scripts are in the ROM buffer, after the ROM's own bytes, and their sizes, in the order of the
+   session's packs. The client sets them the same on every machine (G64SetPackScripts). */
+static unsigned int packScriptRom[G64_LUA_SCRIPTS], packScriptSize[G64_LUA_SCRIPTS];
+static int packScripts;
 
-void G64SetPackScript(unsigned int rom, unsigned int size) {
-    packScriptRom = size ? rom : 0;
-    packScriptSize = size;
+void G64SetPackScripts(const unsigned int *rom, const unsigned int *size, int n) {
+    int i;
+    packScripts = 0;
+    for (i = 0; i < n && packScripts < G64_LUA_SCRIPTS; i++) {
+        if (size[i] != 0) {
+            packScriptRom[packScripts] = rom[i];
+            packScriptSize[packScripts] = size[i];
+            packScripts++;
+        }
+    }
 }
 
-/* At the start of a game: the pack's script, if the pack has one. */
+/* One pack's script, or none with size 0. */
+void G64SetPackScript(unsigned int rom, unsigned int size) {
+    G64SetPackScripts(&rom, &size, 1);
+}
+
+/* At the start of a game: the packs' scripts, in their order. A script that is too large is left out. */
 void G64LuaStart(void) {
-    char *source;
+    const char *sources[G64_LUA_SCRIPTS];
+    unsigned int sizes[G64_LUA_SCRIPTS];
+    char *texts[G64_LUA_SCRIPTS];
+    int i, n = 0;
     G64LuaReset();
-    if (packScriptSize == 0 || packScriptSize > (256u << 10)) {
-        return;
+    for (i = 0; i < packScripts; i++) {
+        if (packScriptSize[i] > (256u << 10) || (texts[n] = malloc(packScriptSize[i])) == NULL) {
+            continue;
+        }
+        port_dma(texts[n], packScriptRom[i], packScriptSize[i]);
+        sources[n] = texts[n];
+        sizes[n] = packScriptSize[i];
+        n++;
     }
-    source = malloc(packScriptSize);
-    if (source == NULL) {
-        return;
+    if (n > 0) {
+        G64LuaLoadList(sources, sizes, n);
     }
-    port_dma(source, packScriptRom, packScriptSize);
-    G64LuaLoad(source, packScriptSize);
-    free(source);
+    for (i = 0; i < n; i++) {
+        free(texts[i]);
+    }
 }

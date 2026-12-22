@@ -105,6 +105,53 @@ static uint8_t *send_pack(const uint8_t *bytes, const g64_pack_offer *info, cons
     return copy;
 }
 
+/* Sends the n packs of list (bytes[i] for pack i) from a host to a joiner that wants the packs of want. Returns a
+ * copy of the joiner's download, and the list the joiner got in got, or NULL when the download didn't finish. */
+static uint8_t *send_list(const uint8_t *const *bytes, const g64_pack_list *list, unsigned want, g64_pack_list *got,
+                          size_t *have) {
+    char err[128];
+    net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err);
+    g64_session *host, *a;
+    net_addr hostAddr;
+    uint8_t *copy = NULL;
+    uint32_t clock = 1000;
+    int i;
+    *have = 0;
+    if (!hs || !s1)
+        return NULL;
+    host = g64_session_host(hs, 2, ROM, 0, 3);
+    net_resolve("127.0.0.1", net_port(hs), &hostAddr, err, sizeof err);
+    g64_session_set_build(host, BUILD);
+    g64_session_set_pack(host, list->id);
+    g64_session_send_packs(host, list, bytes);
+    a = g64_session_join(s1, &hostAddr, ROM, "joiner");
+    g64_session_set_build(a, BUILD);
+    for (i = 0; i < 100 && g64_session_pack_state(a) != G64_PACK_OFFERED; i++) {
+        clock += 10;
+        g64_session_poll(a, clock, NULL, NULL);
+        g64_session_poll(host, clock, NULL, NULL);
+    }
+    if (g64_session_pack_state(a) == G64_PACK_OFFERED && g64_session_pack_accept_some(a, want) == 0) {
+        *got = *g64_session_pack_list(a);
+        for (i = 0; i < 20000 && g64_session_pack_state(a) == G64_PACK_LOADING; i++) {
+            clock += 10;
+            g64_session_poll(a, clock, NULL, NULL);
+            g64_session_poll(host, clock, NULL, NULL);
+        }
+        if (g64_session_pack_state(a) == G64_PACK_LOADED) {
+            *have = g64_session_pack_have(a);
+            copy = (uint8_t *)malloc(*have);
+            if (copy)
+                memcpy(copy, g64_session_pack_bytes(a), *have);
+        }
+    }
+    g64_session_free(a);
+    g64_session_free(host);
+    net_close(hs);
+    net_close(s1);
+    return copy;
+}
+
 /* The joiner's side of one download: the bytes and the offer, read with banks. Prints the message on a refusal. */
 static int joiner_reads(const uint8_t *d, size_t n, const g64_pack_offer *o, const g64_pack_banks *banks,
                         g64_pack *out) {
@@ -362,6 +409,81 @@ int main(int argc, char **argv) {
         check(host_gate(&p, &otherRom, &levelBanks, otherIndex) == -1,
               "the host refuses to offer it, and stops its session");
         g64_pack_free(&p);
+    }
+
+    /* A list of packs: the level pack without models, then two packs of a script alone. A joiner that has the level
+       pack wants the other two, and gets their bytes one after another. The list's id is the hash of the three ids;
+       a list of one has the pack's own id. */
+    {
+        static const char modA[] = "format=1\nname=Mod A\n", modB[] = "format=1\nname=Mod B\nstart=12\n";
+        static const char modC[] = "format=1\nname=Mod C\nstart=14\n";
+        static const char scriptA[] = "function on_frame() end\n", scriptB[] = "x = 1\n";
+        g64_pack packs[4];
+        const g64_pack *order[4];
+        const uint8_t *bytes[3];
+        uint8_t *blobs[3], ids[3][G64_PACK_ID], one[G64_PACK_ID];
+        g64_pack_list list, listGot;
+        size_t sizes[3];
+        int k, ok = 1;
+        memset(packs, 0, sizeof packs);
+        ok &= g64_pack_from_bytes((const uint8_t *)good, sizeof good - 1, whole, sizeof whole, script, SCRIPT, NULL, 0,
+                                  &table, 1, &packs[0], err, sizeof err) == 0;
+        ok &= g64_pack_from_bytes((const uint8_t *)modA, sizeof modA - 1, NULL, 0, (const uint8_t *)scriptA,
+                                  sizeof scriptA - 1, NULL, 0, &table, 1, &packs[1], err, sizeof err) == 0;
+        ok &= g64_pack_from_bytes((const uint8_t *)modB, sizeof modB - 1, NULL, 0, (const uint8_t *)scriptB,
+                                  sizeof scriptB - 1, NULL, 0, &table, 1, &packs[2], err, sizeof err) == 0;
+        ok &= g64_pack_from_bytes((const uint8_t *)modC, sizeof modC - 1, NULL, 0, (const uint8_t *)scriptB,
+                                  sizeof scriptB - 1, NULL, 0, &table, 1, &packs[3], err, sizeof err) == 0;
+        check(ok, "a level pack and three packs of a script alone");
+        memset(&list, 0, sizeof list);
+        list.count = 3;
+        for (k = 0; k < 3; k++) {
+            g64_pack_offer *o = &list.packs[k];
+            blobs[k] = g64_pack_blob(&packs[k], &sizes[k]);
+            bytes[k] = blobs[k];
+            memcpy(ids[k], packs[k].id, G64_PACK_ID);
+            memcpy(o->id, packs[k].id, G64_PACK_ID);
+            snprintf(o->name, sizeof o->name, "%s", packs[k].name);
+            o->manifestSize = packs[k].manifestSize;
+            o->levSize = packs[k].levSize;
+            o->scriptSize = packs[k].scriptSize;
+            o->modelsSize = packs[k].modelsSize;
+        }
+        g64_pack_list_id((const uint8_t(*)[G64_PACK_ID])ids, 3, list.id);
+        print_id("of the list of three", list.id);
+        g64_pack_list_id((const uint8_t(*)[G64_PACK_ID])ids, 1, one);
+        check(memcmp(one, ids[0], G64_PACK_ID) == 0, "a list of one pack has the pack's own id");
+        down = send_list(bytes, &list, 6u, &listGot, &have);
+        check(down && have == sizes[1] + sizes[2] && memcmp(down, blobs[1], sizes[1]) == 0 &&
+                  memcmp(down + sizes[1], blobs[2], sizes[2]) == 0 && listGot.count == 3 &&
+                  memcmp(listGot.id, list.id, G64_PACK_ID) == 0 && !strcmp(listGot.packs[2].name, "Mod B"),
+              "a joiner with the level pack downloads only the other two, one after the other");
+        check(down && joiner_reads(down, sizes[1], &listGot.packs[1], &table, &q) == 0 &&
+                  memcmp(q.id, packs[1].id, G64_PACK_ID) == 0,
+              "the joiner reads the first of them");
+        g64_pack_free(&q);
+        check(down && joiner_reads(down + sizes[1], sizes[2], &listGot.packs[2], &table, &q) == 0 &&
+                  memcmp(q.id, packs[2].id, G64_PACK_ID) == 0 && q.start == 12,
+              "and the second");
+        g64_pack_free(&q);
+        free(down);
+        /* The rules for packs that play together. */
+        for (k = 0; k < 4; k++)
+            order[k] = &packs[k];
+        check(g64_pack_list_conflict(order, 3) == NULL, "the level pack and two packs of a script alone play together");
+        printf("    %s\n", g64_pack_list_conflict(order, 4));
+        check(g64_pack_list_conflict(order, 4) != NULL, "two packs that start in other levels don't");
+        order[0] = &packs[1];
+        order[1] = &packs[0];
+        printf("    %s\n", g64_pack_list_conflict(order, 2));
+        check(g64_pack_list_conflict(order, 2) != NULL, "a level pack after a pack of a script alone doesn't");
+        order[1] = &packs[1];
+        printf("    %s\n", g64_pack_list_conflict(order, 2));
+        check(g64_pack_list_conflict(order, 2) != NULL, "nor does the same pack twice");
+        for (k = 0; k < 3; k++)
+            free(blobs[k]);
+        for (k = 0; k < 4; k++)
+            g64_pack_free(&packs[k]);
     }
 
     g64_rombanks_free(otherIndex);

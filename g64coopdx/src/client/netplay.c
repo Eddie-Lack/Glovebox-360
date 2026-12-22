@@ -387,7 +387,24 @@ static unsigned offerSeen;
 /* The count of offers that this program asked its player about, in every session. */
 static unsigned packQuestions;
 unsigned netplay_pack_serial(void) { return packQuestions; }
-static g64_pack keptPack = {.level = -1};
+/* The add-ons: packs of scripts alone that play with the level pack, in their order (netplay_set_addons). The
+   session's list of packs is the level pack, then the add-ons (session_list). A session with add-ons and no level
+   pack takes the first add-on as its pack (list_begin). On a joiner that took the host's list, the add-ons are the
+   host's (addonsTaken), and the player's own come back after the game. */
+#define ADDONS_MAX (G64_PACK_LIST_MAX - 1)
+static g64_pack addons[ADDONS_MAX];
+static int addonCount, addonsTaken;
+static char addonDirs[ADDONS_MAX][1024];
+static int addonDirCount;
+/* On the host: each add-on's four files one after another, as joiners download them. */
+static uint8_t *addonBlob[ADDONS_MAX];
+/* The values of the add-ons' options for the next game this machine hosts (netplay_set_addon_options). */
+static int addonOptionValues[ADDONS_MAX][G64_PACK_OPTIONS];
+static unsigned addonOptionsSet[ADDONS_MAX];
+/* On a joiner: the packs of the host's offer that this machine has kept from an earlier download or has itself,
+   bit i of keptMask for the list's pack i, and the packs it lacks. */
+static g64_pack keptList[G64_PACK_LIST_MAX];
+static unsigned keptMask, wantMask;
 /* What the check of a pack's models.bin asks the game: the retail bank numbers its bank switch has. The rules that
    need the ROM's index run before the game is built (check_pack_ids_and_models). */
 static const g64_pack_banks gameBanks = {.exists = g64_rombanks_game_range};
@@ -396,16 +413,57 @@ void netplay_set_pack_cache(const char *dir) { snprintf(packCache, sizeof packCa
 void netplay_set_pack_policy(int ask, int yes) { packPolicy = yes ? PACK_YES : ask ? PACK_ASK : PACK_NO; }
 int netplay_pack_asking(void) { return packAsking; }
 int netplay_pack_kept(void) { return packKept; }
-const char *netplay_offer_name(void) { return session ? g64_session_pack_offer(session)->name : ""; }
+/* The host's offer: the names of its packs, a comma between two, and of the packs this machine lacks, their bytes,
+   whether one has a script, and the bytes of their models. While nothing is wanted yet, every pack counts. */
+const char *netplay_offer_name(void) {
+    static char names[G64_PACK_LIST_MAX * (G64_PACK_NAME + 2) + 1];
+    const g64_pack_list *l;
+    size_t at = 0;
+    int i;
+    names[0] = 0;
+    if (!session)
+        return names;
+    l = g64_session_pack_list(session);
+    for (i = 0; i < l->count; i++)
+        at += (size_t)snprintf(names + at, sizeof names - at, "%s%s", i ? ", " : "", l->packs[i].name);
+    return names;
+}
+int netplay_offer_count(void) { return session ? g64_session_pack_list(session)->count : 0; }
+static unsigned offer_wanted(const g64_pack_list *l) { return wantMask ? wantMask : (1u << l->count) - 1u; }
 size_t netplay_offer_size(void) {
-    const g64_pack_offer *o;
+    const g64_pack_list *l;
+    size_t total = 0;
+    int i;
     if (!session)
         return 0;
-    o = g64_session_pack_offer(session);
-    return o->manifestSize + o->levSize + o->scriptSize + o->modelsSize;
+    l = g64_session_pack_list(session);
+    for (i = 0; i < l->count; i++)
+        if (offer_wanted(l) >> i & 1)
+            total += l->packs[i].manifestSize + l->packs[i].levSize + l->packs[i].scriptSize + l->packs[i].modelsSize;
+    return total;
 }
-int netplay_offer_script(void) { return session && g64_session_pack_offer(session)->scriptSize > 0; }
-size_t netplay_offer_models(void) { return session ? g64_session_pack_offer(session)->modelsSize : 0; }
+int netplay_offer_script(void) {
+    const g64_pack_list *l;
+    int i, any = 0;
+    if (!session)
+        return 0;
+    l = g64_session_pack_list(session);
+    for (i = 0; i < l->count; i++)
+        any |= (offer_wanted(l) >> i & 1) && l->packs[i].scriptSize > 0;
+    return any;
+}
+size_t netplay_offer_models(void) {
+    const g64_pack_list *l;
+    size_t total = 0;
+    int i;
+    if (!session)
+        return 0;
+    l = g64_session_pack_list(session);
+    for (i = 0; i < l->count; i++)
+        if (offer_wanted(l) >> i & 1)
+            total += l->packs[i].modelsSize;
+    return total;
+}
 
 /* The session's copy of the limit on models.bin must be the pack's. */
 typedef char models_limit_matches[G64_PACK_MODELS_LIMIT == G64_PACK_MODELS_MAX ? 1 : -1];
@@ -449,11 +507,170 @@ int netplay_set_pack(const char *dir, char *err, size_t errSize) {
     return load_own_pack(err, errSize);
 }
 
+static void free_addons(void) {
+    int i;
+    for (i = 0; i < addonCount; i++)
+        g64_pack_free(&addons[i]);
+    addonCount = 0;
+}
+
+static void free_kept(void) {
+    int i;
+    for (i = 0; i < G64_PACK_LIST_MAX; i++)
+        g64_pack_free(&keptList[i]);
+    keptMask = wantMask = 0;
+}
+
+/* The add-ons that play: none in the level editor's games. */
+static int addons_playing(void) { return editorFlags ? 0 : addonCount; }
+
+/* The session's packs in their order: the level pack, then the add-ons. Returns how many. */
+static int session_list(const g64_pack **out) {
+    int n = 0, i;
+    if (pack.manifest)
+        out[n++] = &pack;
+    for (i = 0; i < addons_playing() && n < G64_PACK_LIST_MAX; i++)
+        out[n++] = &addons[i];
+    return n;
+}
+
+static void session_list_id(uint8_t id[G64_PACK_ID]) {
+    const g64_pack *l[G64_PACK_LIST_MAX];
+    uint8_t ids[G64_PACK_LIST_MAX][G64_PACK_ID];
+    int n = session_list(l), i;
+    for (i = 0; i < n; i++)
+        memcpy(ids[i], l[i]->id, G64_PACK_ID);
+    g64_pack_list_id((const uint8_t(*)[G64_PACK_ID])ids, n, id);
+}
+
+/* What is wrong with the session's list (g64_pack_list_conflict), or NULL. */
+static const char *list_conflict(void) {
+    const g64_pack *l[G64_PACK_LIST_MAX];
+    return g64_pack_list_conflict(l, session_list(l));
+}
+
+/* Loads the player's own add-ons from addonDirs. Each must be a pack of a script alone, and the list must play
+   together. */
+static int load_addons(char *err, size_t errSize) {
+    const char *why;
+    int i;
+    free_addons();
+    for (i = 0; i < addonDirCount; i++) {
+        char perr[200];
+        if (g64_pack_load(addonDirs[i], &gameBanks, &addons[addonCount], perr, sizeof perr) != 0) {
+            snprintf(err, errSize, "the add-on %s: %s", addonDirs[i], perr);
+            free_addons();
+            return -1;
+        }
+        addonCount++;
+        if (addons[addonCount - 1].lev) {
+            snprintf(err, errSize, "the add-on \"%s\" has a level: an add-on is a pack of a script alone",
+                     addons[addonCount - 1].name);
+            free_addons();
+            return -1;
+        }
+    }
+    why = list_conflict();
+    if (why) {
+        snprintf(err, errSize, "the packs can't play together: %s", why);
+        free_addons();
+        return -1;
+    }
+    return 0;
+}
+
+int netplay_set_addons(const char *const *dirs, int n, char *err, size_t errSize) {
+    int i;
+    free_addons();
+    addonsTaken = 0;
+    addonDirCount = 0;
+    memset(addonOptionsSet, 0, sizeof addonOptionsSet);
+    if (n > ADDONS_MAX) {
+        snprintf(err, errSize, "a session plays at most %d add-ons", ADDONS_MAX);
+        return -1;
+    }
+    for (i = 0; i < n; i++) {
+        if (!dirs[i] || !dirs[i][0])
+            continue;
+        if (strlen(dirs[i]) >= sizeof addonDirs[0]) {
+            snprintf(err, errSize, "an add-on's path is too long");
+            addonDirCount = 0;
+            return -1;
+        }
+        snprintf(addonDirs[addonDirCount++], sizeof addonDirs[0], "%s", dirs[i]);
+    }
+    if (load_addons(err, errSize) != 0) {
+        addonDirCount = 0;
+        return -1;
+    }
+    return 0;
+}
+
+int netplay_addon_count(void) { return addonCount; }
+const char *netplay_addon_name(int i) { return i >= 0 && i < addonCount ? addons[i].name : ""; }
+
+void netplay_set_addon_options(int i, const int values[16], unsigned set) {
+    int n;
+    if (i < 0 || i >= ADDONS_MAX)
+        return;
+    for (n = 0; n < G64_PACK_OPTIONS; n++)
+        addonOptionValues[i][n] = values[n];
+    addonOptionsSet[i] = set;
+}
+
+/* The bytes of packRom that the game reads (netplay_begin, reload_chat). */
+static size_t packRomSize;
+
+/* The names of the packs whose scripts the session's games run, in the scripts' order (netplay_begin). */
+static char scriptNames[G64_PACK_LIST_MAX][G64_PACK_NAME + 1];
+static int scriptNameCount;
+
+/* A script's stop line for the chat: the log's "script: " or "script N: " becomes the name of the pack whose script
+   stopped. */
+static const char *stop_line(const char *line) {
+    static char out[300];
+    int k = 0, n = 0;
+    if (!strncmp(line, "script: ", 8)) {
+        k = 1;
+        n = 8;
+    } else if (sscanf(line, "script %d: %n", &k, &n) != 1 || n == 0) {
+        return line;
+    }
+    if (k < 1 || k > scriptNameCount)
+        return line;
+    snprintf(out, sizeof out, "%s: %s", scriptNames[k - 1], line + n);
+    return out;
+}
+
+/* At a session's start: with add-ons and no level pack, the first add-on is the session's pack, on every machine.
+   The player's own packs come back after the session. */
+static void list_begin(void) {
+    int i;
+    if (pack.manifest || addons_playing() == 0)
+        return;
+    pack = addons[0];
+    for (i = 1; i < addonCount; i++)
+        addons[i - 1] = addons[i];
+    addonCount--;
+    memset(&addons[addonCount], 0, sizeof addons[0]);
+    packTaken = addonsTaken = 1;
+}
+
 /* The end of the session's pack: the host's copy for joiners goes, and the player's own pack comes back (after the
    canvas, after EDIT PACK chose another, or on a joiner who took the host's pack). */
 static void session_pack_end(void) {
+    int i;
     free(packBlob);
     packBlob = NULL;
+    for (i = 0; i < ADDONS_MAX; i++) {
+        free(addonBlob[i]);
+        addonBlob[i] = NULL;
+    }
+    if (addonsTaken) {
+        char why[200];
+        addonsTaken = 0;
+        load_addons(why, sizeof why);
+    }
     if (editorPackChanged) {
         char why[200];
         netplay_set_pack(editorOwnPack, why, sizeof why);
@@ -782,13 +999,15 @@ static void on_chat(void *user, int from, const char *text) {
 
 /* The map scaler's chat command (below). */
 static int scale_chat(const char *text);
+/* The chat command /reload (below). */
+static int reload_chat(const char *text);
 
 void netplay_chat_send(const char *text) {
     char line[G64_CHAT_MAX + 1];
     size_t i;
     if (!session || failed || !text || !text[0] || g64_session_me(session) < 0)
         return;
-    if (scale_chat(text))
+    if (scale_chat(text) || reload_chat(text))
         return;
     /* The player sees their own line as the others will: with the same characters replaced. */
     for (i = 0; i < G64_CHAT_MAX && text[i]; i++)
@@ -1015,6 +1234,75 @@ static int scale_chat(const char *text) {
         g64_iclient_scale(iclient, s);
     return 1;
 }
+/* /reload: in a game that only this machine plays, from Singleplayer or from a pack's PLAY, the packs' scripts are
+   read again from their folders, and this player's level starts again with them (practice's reset). Nothing else of
+   the packs changes.
+   The new scripts go after the ROM buffer's bytes, and every game built from now on runs them. Returns 1 when the
+   chat line was the command. */
+static int reload_chat(const char *text) {
+    char dirs[G64_PACK_LIST_MAX][1024], why[240];
+    g64_pack fresh[G64_PACK_LIST_MAX];
+    unsigned at[G64_PACK_LIST_MAX], size[G64_PACK_LIST_MAX];
+    size_t total = packRomSize;
+    uint8_t *grown;
+    int n = 0, i, k;
+    if (strcmp(text, "/reload") != 0)
+        return 0;
+    if (!active || !iclient || me != 0 || !localOnly || !netplay_practice() || !packRom || scriptNameCount == 0 ||
+        g64_iclient_moving(iclient)) {
+        chat_add(-1, "Reload refused");
+        return 1;
+    }
+    /* The folders of the scripts, in the scripts' order: the pack's, then the add-ons'. A pack that didn't come from
+       a folder of this machine's own has none. */
+    if (pack.script) {
+        if (packTaken || !ownPackDir[0]) {
+            chat_add(-1, "Reload refused");
+            return 1;
+        }
+        snprintf(dirs[n++], sizeof dirs[0], "%s", ownPackDir);
+    }
+    for (i = 0; i < addons_playing(); i++) {
+        if (addonsTaken) {
+            chat_add(-1, "Reload refused");
+            return 1;
+        }
+        snprintf(dirs[n++], sizeof dirs[0], "%s", addonDirs[i]);
+    }
+    memset(fresh, 0, sizeof fresh);
+    for (i = 0; i < n; i++) {
+        if (g64_pack_load(dirs[i], &gameBanks, &fresh[i], why, sizeof why) != 0 || !fresh[i].script) {
+            plog_printf("g64coopdx: /reload: %s: %s", dirs[i], fresh[i].script || why[0] ? why : "the pack has no script");
+            for (k = 0; k <= i; k++)
+                g64_pack_free(&fresh[k]);
+            chat_add(-1, "Reload failed");
+            return 1;
+        }
+        at[i] = (unsigned)total;
+        size[i] = (unsigned)fresh[i].scriptSize;
+        total += fresh[i].scriptSize;
+    }
+    grown = realloc(packRom, total);
+    if (!grown) {
+        for (i = 0; i < n; i++)
+            g64_pack_free(&fresh[i]);
+        chat_add(-1, "Reload failed");
+        return 1;
+    }
+    packRom = grown;
+    for (i = 0; i < n; i++)
+        memcpy(packRom + at[i], fresh[i].script, fresh[i].scriptSize);
+    engine_set_rom(engine, packRom, (unsigned long)total);
+    packRomSize = total;
+    g64_instances_pack_scripts(at, size, n);
+    for (i = 0; i < n; i++)
+        g64_pack_free(&fresh[i]);
+    g64_iclient_cheat(iclient, G64_CHEAT_RESTART, me, 0, 0);
+    plog_printf("g64coopdx: /reload: %d scripts read again; the level starts again", n);
+    chat_add(-1, "Scripts reloaded");
+    return 1;
+}
+
 /* After each frame: the host's answer, and a notice when the game shown has a new scale. */
 static void read_scale(void) {
     uint16_t now[3];
@@ -1158,29 +1446,26 @@ static G64RomBanks *rom_index(int game, char *err, size_t errSize) {
     return rom_index_of(baseRom, baseRomSize, game, err, errSize);
 }
 
-/* On the host: lets the session send the pack to joiners who lack it, when the pack may travel
- * (g64_pack_may_send). A pack whose level is a level of the ROM holds game data and never travels. A pack that doesn't
+/* On the host: 0 when pack p may travel to joiners who lack it (g64_pack_may_send), 1 when it may not, and -1 with
+ * the message in err when the session stops here. A pack whose level is a level of the ROM holds game data and never travels. A pack that doesn't
  * pass the checks a joiner makes isn't offered either: a joiner would download it and then refuse it. Joiners
  * of such a pack need its folder. The log says why a pack isn't offered. A pack whose level isn't the ROM's, whose
  * level file passes the strict check, and whose level names an object that no bank of the level has stops the session
  * here, before anyone downloads it. Returns 0, or -1 with the message in err. */
-static int pack_offer_prepare(g64_pack *p, uint8_t **blob, g64_pack_offer *info, char *err, size_t errSize) {
+static int offer_check(const g64_pack *p, char *err, size_t errSize) {
     g64_pack_banks banks = gameBanks;
     G64RomBanks *index = NULL;
-    size_t blobSize, at = 0;
+    size_t at = 0;
     char why[240];
     const char *idWhy;
     int bad, rule = 0;
-    *blob = NULL;
-    if (!p->manifest)
-        return 0;
     /* The rule for the level file's object ids runs first, as soon as the pack's level isn't one of the ROM's and its
        level file passes the strict check: on any other file it would give the structure's message as a refused id.
        A failure stops the session even when the models rules below would refuse the pack too. The game's own tables
        aren't read yet: the ROM's code is read at power-on, after this. The rule runs here with the committed tables
        (packrom.h), which make levcheck compares with the game's. check_pack_ids_and_models runs it again with the
        game's tables when the game starts. */
-    if (g64_pack_rom_level(p, baseRom, baseRomSize) < 0 && g64_pack_check_strict(p, NULL) == NULL) {
+    if (p->lev && g64_pack_rom_level(p, baseRom, baseRomSize) < 0 && g64_pack_check_strict(p, NULL) == NULL) {
         idWhy = baseRom ? g64_pack_check_ids_rom(p, baseRom, baseRomSize, &rule, &at) : "there's no ROM";
         if (idWhy && rule == 2) {
             snprintf(err, errSize, "the level pack's models were refused: %s (object bank %u)", idWhy, (unsigned)at);
@@ -1200,43 +1485,108 @@ static int pack_offer_prepare(g64_pack *p, uint8_t **blob, g64_pack_offer *info,
     if (p->models) {
         index = rom_index(0, why, sizeof why);
         if (!index) {
-            plog_printf("g64coopdx: %s: the pack isn't sent to other players", why);
-            return 0;
+            plog_printf("g64coopdx: %s: the pack \"%s\" isn't sent to other players", why, p->name);
+            return 1;
         }
         banks.rom = index;
     }
     bad = g64_pack_may_send(p, baseRom, baseRomSize, &banks, why, sizeof why);
     g64_rombanks_free(index);
     if (bad) {
-        plog_printf("g64coopdx: %s: the pack isn't sent to other players", why);
-        return 0;
+        plog_printf("g64coopdx: %s: the pack \"%s\" isn't sent to other players", why, p->name);
+        return 1;
     }
-    *blob = g64_pack_blob(p, &blobSize);
-    if (!*blob)
-        return 0;
-    memset(info, 0, sizeof *info);
-    snprintf(info->name, sizeof info->name, "%s", p->name);
-    info->manifestSize = p->manifestSize;
-    info->levSize = p->levSize;
-    info->scriptSize = p->scriptSize;
-    info->modelsSize = p->modelsSize;
-    plog_printf("g64coopdx: players without the level pack \"%s\" can download it from this host (%u KB)", p->name,
-                (unsigned)((blobSize + 1023) / 1024));
     return 0;
 }
 
-static int host_offer_pack(char *err, size_t errSize) {
-    g64_pack_offer info;
+/* The offer of the n packs of l, in their order: list gets the list's id and each pack's id, name and sizes, blobs
+   each pack's four files one after another (the caller's to free), and total their bytes in all. Returns 0, 1 when
+   a pack may not travel (offer_check; no blobs then), or -1 with the message in err. */
+static int build_offer(const g64_pack *const *l, int n, g64_pack_list *list, uint8_t **blobs, size_t *total,
+                       char *err, size_t errSize) {
+    uint8_t ids[G64_PACK_LIST_MAX][G64_PACK_ID];
+    int i, r;
+    memset(list, 0, sizeof *list);
+    *total = 0;
+    for (i = 0; i < n; i++)
+        blobs[i] = NULL;
+    for (i = 0; i < n; i++) {
+        r = offer_check(l[i], err, errSize);
+        if (r != 0)
+            return r;
+    }
+    for (i = 0; i < n; i++) {
+        size_t blobSize;
+        g64_pack_offer *o = &list->packs[i];
+        blobs[i] = g64_pack_blob(l[i], &blobSize);
+        if (!blobs[i]) {
+            while (i-- > 0) {
+                free(blobs[i]);
+                blobs[i] = NULL;
+            }
+            return 1;
+        }
+        memcpy(o->id, l[i]->id, G64_PACK_ID);
+        memcpy(ids[i], l[i]->id, G64_PACK_ID);
+        snprintf(o->name, sizeof o->name, "%s", l[i]->name);
+        o->manifestSize = l[i]->manifestSize;
+        o->levSize = l[i]->levSize;
+        o->scriptSize = l[i]->scriptSize;
+        o->modelsSize = l[i]->modelsSize;
+        *total += blobSize;
+    }
+    list->count = n;
+    g64_pack_list_id((const uint8_t(*)[G64_PACK_ID])ids, n, list->id);
+    return 0;
+}
+
+/* The host's copies for joiners: the first pack's in packBlob, the add-ons' in addonBlob. */
+static void set_blobs(uint8_t **blobs, int n) {
+    int i;
     free(packBlob);
     packBlob = NULL;
-    if (!pack.manifest) {
-        g64_session_send_pack(session, NULL, NULL);
+    for (i = 0; i < ADDONS_MAX; i++) {
+        free(addonBlob[i]);
+        addonBlob[i] = NULL;
+    }
+    for (i = 0; i < n; i++) {
+        if (i == 0)
+            packBlob = blobs[i];
+        else
+            addonBlob[i - 1] = blobs[i];
+    }
+}
+
+static void log_offer(const g64_pack *const *l, int n, size_t total) {
+    if (n == 1)
+        plog_printf("g64coopdx: players without the level pack \"%s\" can download it from this host (%u KB)",
+                    l[0]->name, (unsigned)((total + 1023) / 1024));
+    else
+        plog_printf("g64coopdx: players without the %d packs \"%s\" and the others can download them from this host "
+                    "(%u KB)",
+                    n, l[0]->name, (unsigned)((total + 1023) / 1024));
+}
+
+/* On the host: lets the session send its packs, the level pack and the add-ons in their order, when every one of
+   them may travel (offer_check). Without one of them, joiners need the packs' folders. Returns 0, or -1 with the
+   message in err. */
+static int host_offer_pack(char *err, size_t errSize) {
+    const g64_pack *l[G64_PACK_LIST_MAX];
+    uint8_t *blobs[G64_PACK_LIST_MAX];
+    g64_pack_list list;
+    size_t total;
+    int n = session_list(l), r;
+    set_blobs(NULL, 0);
+    if (n == 0) {
+        g64_session_send_packs(session, NULL, NULL);
         return 0;
     }
-    if (pack_offer_prepare(&pack, &packBlob, &info, err, errSize) != 0)
-        return -1;
-    if (packBlob)
-        g64_session_send_pack(session, &info, packBlob);
+    r = build_offer(l, n, &list, blobs, &total, err, errSize);
+    if (r != 0)
+        return r < 0 ? -1 : 0;
+    set_blobs(blobs, n);
+    g64_session_send_packs(session, &list, (const uint8_t *const *)blobs);
+    log_offer(l, n, total);
     return 0;
 }
 
@@ -1250,11 +1600,20 @@ int netplay_lobby_host(void) {
 }
 
 void netplay_lobby_update(void) {
+    const g64_pack *l[G64_PACK_LIST_MAX];
+    char name[G64_PACK_NAME + 8];
+    int n;
     if (!netplay_lobby_host())
         return;
     g64_session_set_flags(session, hostFlags | editorFlags | (canvas_pack() ? G64_FLAG_CANVAS_SONG : 0));
     g64_session_set_start_level(session, start_level());
-    g64_session_set_pack_name(session, pack.manifest ? pack.name : "");
+    /* The first pack's name, and how many add-ons play with it. */
+    n = session_list(l);
+    if (n > 1)
+        snprintf(name, sizeof name, "%s +%d", l[0]->name, n - 1);
+    else
+        snprintf(name, sizeof name, "%s", n ? l[0]->name : "");
+    g64_session_set_pack_name(session, name);
 }
 
 void netplay_lobby_custom(const short *values) {
@@ -1273,10 +1632,18 @@ int netplay_lobby_custom_values(short *out) {
 
 int netplay_lobby_set_pack(const char *dir, char *err, size_t errSize) {
     g64_pack next = {.level = -1, .start = -1};
-    g64_pack_offer info;
-    uint8_t *blob = NULL;
+    /* The add-ons, read again from their folders: the list starts anew from the new pack and the add-ons. */
+    g64_pack fresh[ADDONS_MAX];
+    const g64_pack *l[G64_PACK_LIST_MAX];
+    uint8_t *blobs[G64_PACK_LIST_MAX];
+    uint8_t listId[G64_PACK_ID];
+    g64_pack_list list;
+    size_t total = 0;
+    const char *why;
+    int i, n = 0, k = 0, r = 0;
     if (!netplay_lobby_host())
         return netplay_set_pack(dir, err, errSize);
+    memset(fresh, 0, sizeof fresh);
     if (dir && dir[0]) {
         if (strlen(dir) >= sizeof ownPackDir) {
             snprintf(err, errSize, "the level pack's path is too long");
@@ -1284,29 +1651,66 @@ int netplay_lobby_set_pack(const char *dir, char *err, size_t errSize) {
         }
         if (load_pack_dir(dir, &next, err, errSize) != 0)
             return -1;
-        if (pack_offer_prepare(&next, &blob, &info, err, errSize) != 0) {
-            g64_pack_free(&next);
-            return -1;
+        l[n++] = &next;
+    }
+    for (k = 0; k < addonDirCount && k < ADDONS_MAX; k++) {
+        char perr[200];
+        if (g64_pack_load(addonDirs[k], &gameBanks, &fresh[k], perr, sizeof perr) != 0) {
+            snprintf(err, errSize, "the add-on %s: %s", addonDirs[k], perr);
+            r = -1;
+            break;
+        }
+        l[n++] = &fresh[k];
+    }
+    if (r == 0 && (why = g64_pack_list_conflict(l, n)) != NULL) {
+        snprintf(err, errSize, "the packs can't play together: %s", why);
+        r = -1;
+    }
+    if (r == 0 && n > 0) {
+        r = build_offer(l, n, &list, blobs, &total, err, errSize);
+        /* A pack that stays on this machine can't reach the players who are in, or who come. */
+        if (r > 0) {
+            snprintf(err, errSize, "this pack stays on this machine");
+            r = -1;
         }
     }
-    /* A pack that stays on this machine can't reach the players who are in, or who come. */
-    if (next.manifest && !blob) {
+    if (r != 0) {
         g64_pack_free(&next);
-        snprintf(err, errSize, "this pack stays on this machine");
+        for (i = 0; i < k && i < ADDONS_MAX; i++)
+            g64_pack_free(&fresh[i]);
         return -1;
     }
-    /* The session takes the new pack's bytes before the old ones go. */
-    g64_session_lobby_pack(session, next.manifest ? next.id : NULL, blob ? &info : NULL, blob, now_ms());
-    free(packBlob);
-    packBlob = blob;
+    /* The session takes the new packs' bytes before the old ones go. */
+    if (n > 0)
+        memcpy(listId, list.id, G64_PACK_ID);
+    g64_session_lobby_packs(session, n > 0 ? listId : NULL, n > 0 ? &list : NULL,
+                            n > 0 ? (const uint8_t *const *)blobs : NULL, now_ms());
+    set_blobs(blobs, n);
     g64_pack_free(&pack);
-    pack = next;
-    packTaken = 0;
+    free_addons();
+    if (next.manifest) {
+        pack = next;
+        packTaken = addonsTaken = 0;
+        for (i = 0; i < k; i++)
+            addons[addonCount++] = fresh[i];
+    } else if (k > 0) {
+        /* No level pack: the first add-on is the session's pack, as at the start (list_begin). */
+        pack = fresh[0];
+        for (i = 1; i < k; i++)
+            addons[addonCount++] = fresh[i];
+        packTaken = addonsTaken = 1;
+    } else {
+        memset(&pack, 0, sizeof pack);
+        pack.level = pack.start = -1;
+        packTaken = addonsTaken = 0;
+    }
     snprintf(ownPackDir, sizeof ownPackDir, "%s", next.manifest ? dir : "");
     sessionPack = pack.manifest != NULL;
     netplay_lobby_update();
-    plog_printf("g64coopdx: the next game's level pack is %s%s%s", pack.manifest ? "\"" : "",
-                pack.manifest ? pack.name : "none", pack.manifest ? "\"" : "");
+    if (n > 0)
+        log_offer(l, n, total);
+    plog_printf("g64coopdx: the next game's level pack is %s%s%s", next.manifest ? "\"" : "",
+                next.manifest ? next.name : "none", next.manifest ? "\"" : "");
     return 0;
 }
 
@@ -1332,13 +1736,25 @@ int netplay_lobby_setup(netplay_setup *out) {
     return 1;
 }
 
-/* On a joiner: takes p as the session's pack, in place of the one this program started with. */
-static void take_pack(g64_pack *p) {
+/* On a joiner: takes the n packs of list as the session's, in their order, in place of the ones this program
+   started with: the first is the session's pack and the others its add-ons. */
+static void take_list(g64_pack *list, int n) {
+    int i;
     g64_pack_free(&pack);
-    packTaken = 1;
-    pack = *p;
-    memset(p, 0, sizeof *p);
-    p->level = -1;
+    free_addons();
+    packTaken = addonsTaken = 1;
+    if (n > 0)
+        pack = list[0];
+    else {
+        memset(&pack, 0, sizeof pack);
+        pack.level = pack.start = -1;
+    }
+    for (i = 1; i < n; i++)
+        addons[addonCount++] = list[i];
+    for (i = 0; i < n; i++) {
+        memset(&list[i], 0, sizeof list[i]);
+        list[i].level = -1;
+    }
     g64_session_pack_ready(session);
 }
 
@@ -1350,45 +1766,130 @@ void netplay_pack_answer(int yes) {
         fail_connect("you didn't take the host's level pack");
         return;
     }
-    if (packKept)
-        take_pack(&keptPack);
-    else if (g64_session_pack_accept(session) != 0)
+    if (!wantMask)
+        take_list(keptList, g64_session_pack_list(session)->count);
+    else if (g64_session_pack_accept_some(session, wantMask) != 0)
         fail_connect("no memory for the host's level pack");
 }
 
-/* On a joiner, while it waits for the start: the host's offer of its level pack, and the download. Returns -1 when
- * the session ends here. */
+/* A copy of a pack of this machine's own with that id: its pack or an add-on. 0, or -1 when it has none. */
+static int own_copy(const uint8_t id[G64_PACK_ID], g64_pack *out, char *err, size_t errSize) {
+    int i;
+    if (pack.manifest && !packTaken && ownPackDir[0] && memcmp(pack.id, id, G64_PACK_ID) == 0) {
+        if (g64_pack_load(ownPackDir, &gameBanks, out, err, errSize) != 0)
+            return -1;
+        if (out->lev && g64_pack_check_strict(out, NULL) != NULL) {
+            g64_pack_free(out);
+            return -1;
+        }
+        return 0;
+    }
+    for (i = 0; i < addonCount && !addonsTaken; i++)
+        if (memcmp(addons[i].id, id, G64_PACK_ID) == 0)
+            return g64_pack_load(addonDirs[i], &gameBanks, out, err, errSize);
+    return -1;
+}
+
+/* The bytes of one pack of a download: the pack as the offer names it, checked as joiner_pack says. Returns 0, or
+   -1 with the message in err. */
+static int read_download(const uint8_t *d, const g64_pack_offer *o, g64_pack *got, char *err, size_t errSize) {
+    g64_pack_banks banks = gameBanks;
+    G64RomBanks *index = NULL;
+    char why[200];
+    int bad;
+    if (o->modelsSize) {
+        index = rom_index(0, why, sizeof why);
+        if (!index) {
+            snprintf(err, errSize, "the host's level pack was refused: %s", why);
+            return -1;
+        }
+        banks.rom = index;
+    }
+    bad = g64_pack_from_download(d, o->manifestSize + o->levSize + o->scriptSize + o->modelsSize, o->manifestSize,
+                                 o->levSize, o->scriptSize, o->modelsSize, o->id, o->name, &banks, got, why,
+                                 sizeof why);
+    g64_rombanks_free(index);
+    if (bad) {
+        snprintf(err, errSize, "the host's level pack was refused: %s", why);
+        return -1;
+    }
+    /* The rule for the level file's object ids, on this machine's ROM with the committed tables, as the host ran
+       it before its offer. The download passed the strict check above. */
+    {
+        const char *idWhy;
+        size_t at = 0;
+        int rule = 0;
+        /* A pack of a script alone has no level file, and so no object ids. */
+        idWhy = got->lev == NULL ? NULL
+                : baseRom       ? g64_pack_check_ids_rom(got, baseRom, baseRomSize, &rule, &at)
+                                : "there's no ROM";
+        if (idWhy) {
+            g64_pack_free(got);
+            if (rule == 2)
+                snprintf(err, errSize, "the host's level pack was refused: %s (object bank %u)", idWhy, (unsigned)at);
+            else if (rule)
+                snprintf(err, errSize,
+                         "the host's level pack was refused: its level file didn't pass the check of its "
+                         "objects: %s (at byte %u)",
+                         idWhy, (unsigned)at);
+            else
+                snprintf(err, errSize, "the host's level pack was refused: its objects couldn't be checked: %s",
+                         idWhy);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* On a joiner, while it waits for the start: the host's offer of its level packs, and the download of the packs
+ * that this machine lacks. A pack it has kept from an earlier download, or has itself, is read from its folder and
+ * checked in full again. Returns -1 when the session ends here. */
 static int joiner_pack(void) {
-    const g64_pack_offer *o = g64_session_pack_offer(session);
+    const g64_pack_list *l = g64_session_pack_list(session);
     g64_pack_state st = g64_session_pack_state(session);
     char err[260];
-    /* The host changed its pack while the session waits: the question about the last offer goes. */
+    int i;
+    /* The host changed its packs while the session waits: the question about the last offer goes. */
     if (g64_session_pack_serial(session) != offerSeen) {
         offerSeen = g64_session_pack_serial(session);
         packAsking = packKept = 0;
-        g64_pack_free(&keptPack);
+        free_kept();
     }
     if (st == G64_PACK_OFFERED && !packAsking) {
-        if (o->manifestSize + o->levSize + o->scriptSize + o->modelsSize == 0) {
+        uint8_t ids[G64_PACK_LIST_MAX][G64_PACK_ID], id[G64_PACK_ID];
+        if (l->count == 0) {
             /* The host plays without a pack: so does this machine. */
-            g64_pack none = {.level = -1, .start = -1};
             plog_printf("g64coopdx: the host plays without a level pack; this game does too");
-            take_pack(&none);
+            take_list(NULL, 0);
             return 0;
         }
+        /* The list's id must be the one its packs' ids give: the ids are what this machine checks. */
+        for (i = 0; i < l->count; i++)
+            memcpy(ids[i], l->packs[i].id, G64_PACK_ID);
+        g64_pack_list_id((const uint8_t(*)[G64_PACK_ID])ids, l->count, id);
+        if (memcmp(id, l->id, G64_PACK_ID) != 0)
+            return fail_connect("the host's list of level packs doesn't match its id");
         if (baseRomSize >= 0x0F000000u)
             return fail_connect("the ROM is too large to play the host's level pack with");
-        /* A pack that was downloaded before is read from its folder, and checked in full again. The player is
-           asked all the same: the pack changes the game. */
-        g64_pack_free(&keptPack);
-        packKept = packCache[0] && g64_pack_cache_load(packCache, o->id, &gameBanks, &keptPack, err, sizeof err) == 0 &&
-                   strcmp(keptPack.name, o->name) == 0;
+        /* The player is asked all the same: the packs change the game. */
+        free_kept();
+        for (i = 0; i < l->count; i++) {
+            const g64_pack_offer *o = &l->packs[i];
+            if ((own_copy(o->id, &keptList[i], err, sizeof err) == 0 ||
+                 (packCache[0] && g64_pack_cache_load(packCache, o->id, &gameBanks, &keptList[i], err, sizeof err) == 0)) &&
+                strcmp(keptList[i].name, o->name) == 0 && memcmp(keptList[i].id, o->id, G64_PACK_ID) == 0)
+                keptMask |= 1u << i;
+            else
+                g64_pack_free(&keptList[i]);
+        }
+        wantMask = ((1u << l->count) - 1u) & ~keptMask;
+        packKept = wantMask == 0;
         if (packPolicy == PACK_NO) {
-            g64_pack_free(&keptPack);
+            free_kept();
             packKept = 0;
             snprintf(err, sizeof err, "the host plays the level pack \"%s\". Start with --pack and its folder, or with "
                                       "--accept-pack to download it from the host",
-                     o->name);
+                     netplay_offer_name());
             return fail_connect(err);
         }
         packAsking = 1;
@@ -1398,60 +1899,31 @@ static int joiner_pack(void) {
         return cstate == C_FAILED ? -1 : 0;
     }
     if (st == G64_PACK_LOADED) {
-        /* Every byte is here, and every byte is untrusted: the pack must read as one, pass the check of its level
+        /* Every byte is here, and every byte is untrusted: each pack must read as one, pass the check of its level
            file and the bank check of its models.bin, and be the pack the host named. Its models and the level file's
            object ids must also pass the rules that need this machine's own ROM. */
         const uint8_t *d = g64_session_pack_bytes(session);
-        g64_pack_banks banks = gameBanks;
-        G64RomBanks *index = NULL;
-        g64_pack got;
-        char why[200];
-        int bad;
-        if (o->modelsSize) {
-            index = rom_index(0, why, sizeof why);
-            if (!index) {
-                snprintf(err, sizeof err, "the host's level pack was refused: %s", why);
+        size_t at = 0;
+        for (i = 0; i < l->count; i++) {
+            const g64_pack_offer *o = &l->packs[i];
+            if (!(wantMask >> i & 1))
+                continue;
+            if (read_download(d + at, o, &keptList[i], err, sizeof err) != 0) {
+                free_kept();
                 return fail_connect(err);
             }
-            banks.rom = index;
+            at += o->manifestSize + o->levSize + o->scriptSize + o->modelsSize;
         }
-        bad = g64_pack_from_download(d, g64_session_pack_have(session), o->manifestSize, o->levSize,
-                                     o->scriptSize, o->modelsSize, o->id, o->name, &banks, &got, why, sizeof why);
-        g64_rombanks_free(index);
-        if (bad) {
-            snprintf(err, sizeof err, "the host's level pack was refused: %s", why);
-            return fail_connect(err);
+        for (i = 0; i < l->count; i++) {
+            char why[200];
+            if (!(wantMask >> i & 1))
+                continue;
+            if (!packCache[0] || g64_pack_cache_save(packCache, &keptList[i], why, sizeof why) != 0)
+                plog_printf("g64coopdx: the level pack \"%s\" wasn't kept for the next time", keptList[i].name);
+            plog_printf("g64coopdx: downloaded the level pack \"%s\" from the host", keptList[i].name);
         }
-        /* The rule for the level file's object ids, on this machine's ROM with the committed tables, as the host ran
-           it before its offer. The download passed the strict check above. */
-        {
-            const char *idWhy;
-            size_t at = 0;
-            int rule = 0;
-            /* A pack of a script alone has no level file, and so no object ids. */
-            idWhy = got.lev == NULL ? NULL
-                    : baseRom      ? g64_pack_check_ids_rom(&got, baseRom, baseRomSize, &rule, &at)
-                                   : "there's no ROM";
-            if (idWhy) {
-                g64_pack_free(&got);
-                if (rule == 2)
-                    snprintf(err, sizeof err, "the host's level pack was refused: %s (object bank %u)", idWhy,
-                             (unsigned)at);
-                else if (rule)
-                    snprintf(err, sizeof err,
-                             "the host's level pack was refused: its level file didn't pass the check of its "
-                             "objects: %s (at byte %u)",
-                             idWhy, (unsigned)at);
-                else
-                    snprintf(err, sizeof err, "the host's level pack was refused: its objects couldn't be checked: %s",
-                             idWhy);
-                return fail_connect(err);
-            }
-        }
-        if (!packCache[0] || g64_pack_cache_save(packCache, &got, why, sizeof why) != 0)
-            plog_printf("g64coopdx: the level pack wasn't kept for the next time");
-        plog_printf("g64coopdx: downloaded the level pack \"%s\" from the host", got.name);
-        take_pack(&got);
+        take_list(keptList, l->count);
+        keptMask = wantMask = 0;
     }
     return 0;
 }
@@ -1624,10 +2096,20 @@ static int make_session(void) {
         g64_session_set_seed(session, now_ms() * 2654435761u ^ (uint32_t)(size_t)&hostFlags);
         /* The host's custom options go with the start. A joiner's session takes the host's. */
         g64_session_set_custom(session, chost && customUse ? customArmed : NULL);
+        uint8_t listId[G64_PACK_ID];
+        const char *why;
+        list_begin();
+        why = list_conflict();
+        if (why) {
+            char err[200];
+            snprintf(err, sizeof err, "the packs can't play together: %s", why);
+            return fail_connect(err);
+        }
         sessionPack = pack.manifest != NULL;
         g64_session_set_colors(session, myGlove, myBall);
         g64_session_set_build(session, build_hash());
-        g64_session_set_pack(session, pack.manifest ? pack.id : NULL);
+        session_list_id(listId);
+        g64_session_set_pack(session, pack.manifest ? listId : NULL);
         if (chost) {
             char err[320];
             if (host_offer_pack(err, sizeof err) != 0)
@@ -1883,6 +2365,14 @@ static int start_session(const char *join, int hostPort, const char *relay, cons
             return fail_connect(err);
         }
     }
+    if (addonsTaken) {
+        char why[200];
+        addonsTaken = 0;
+        if (load_addons(why, sizeof why) != 0) {
+            snprintf(err, errSize, "%s", why);
+            return fail_connect(err);
+        }
+    }
     /* The canvas is no pack of the session's: every machine makes it from its own ROM at the start. The player's own
        pack comes back after the game. */
     if ((editorFlags & G64_FLAG_CANVAS) && pack.manifest) {
@@ -2034,7 +2524,7 @@ void netplay_cancel(void) {
     netplay_rooms_close();
     packAsking = packKept = 0;
     offerSeen = 0;
-    g64_pack_free(&keptPack);
+    free_kept();
     /* The others learn at once that this player has gone, and a host's room closes at the relay at once. */
     if (session && !failed)
         g64_session_bye(session);
@@ -2533,6 +3023,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     nonstopFlash = flashAlpha = flashGone = 0;
     flashLevel = -2;
     g64_instances_pack_script(0, 0);
+    scriptNameCount = 0;
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_canvas(netplay_canvas() || canvas_song(), g64_session_seed(session));
     if (canvas_song())
@@ -2569,10 +3060,11 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     if (pack.manifest) {
         g64_pack_layout l;
         g64_boss_free arenas;
-        size_t arenasAt, hallAt = 0;
+        size_t arenasAt, hallAt = 0, addonsSize = 0;
         uint8_t *hall = NULL;
         size_t hallSize = 0;
-        int i;
+        unsigned scriptAt[G64_PACK_LIST_MAX], scriptSize[G64_PACK_LIST_MAX];
+        int i, scripts = 0;
         g64_pack_layout_of(&pack, baseRomSize, &l);
         memset(&arenas, 0, sizeof arenas);
         if (pack.bossesOff) {
@@ -2601,8 +3093,10 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
         }
         arenasAt = (l.size + 7) & ~(size_t)7;
         hallAt = arenas.count ? (arenasAt + arenas.dataSize + 7) & ~(size_t)7 : arenasAt;
+        for (i = 0; i < addons_playing(); i++)
+            addonsSize += addons[i].scriptSize;
         free(packRom);
-        packRom = malloc(hall ? hallAt + hallSize : arenas.count ? arenasAt + arenas.dataSize : l.size);
+        packRom = malloc((hall ? hallAt + hallSize : arenas.count ? arenasAt + arenas.dataSize : l.size) + addonsSize);
         if (!packRom) {
             free(hall);
             g64_boss_free_release(&arenas);
@@ -2651,15 +3145,33 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             plog_printf("g64coopdx: the level pack names %u retail texture banks and %u retail object banks",
                         (unsigned)pack.modelsInfo.numTex, (unsigned)pack.modelsInfo.numObj);
         }
+        /* The pack's script, after the level file, then the add-ons' scripts at the buffer's end. Every game runs
+           them from its start, in this order. */
+        if (pack.script) {
+            scriptAt[scripts] = (unsigned)l.scriptAt;
+            scriptSize[scripts++] = (unsigned)pack.scriptSize;
+            plog_printf("g64coopdx: the level pack has a script of %u bytes", (unsigned)pack.scriptSize);
+        }
+        for (i = 0; i < addons_playing(); i++) {
+            memcpy(packRom + l.size, addons[i].script, addons[i].scriptSize);
+            scriptAt[scripts] = (unsigned)l.size;
+            scriptSize[scripts++] = (unsigned)addons[i].scriptSize;
+            l.size += addons[i].scriptSize;
+            plog_printf("g64coopdx: the add-on \"%s\" has a script of %u bytes", addons[i].name,
+                        (unsigned)addons[i].scriptSize);
+        }
+        g64_instances_pack_scripts(scriptAt, scriptSize, scripts);
+        /* The packs' names in the scripts' order, for the chat's line when a script stops (stop_line). */
+        scriptNameCount = 0;
+        if (pack.script)
+            snprintf(scriptNames[scriptNameCount++], sizeof scriptNames[0], "%s", pack.name);
+        for (i = 0; i < addons_playing(); i++)
+            snprintf(scriptNames[scriptNameCount++], sizeof scriptNames[0], "%s", addons[i].name);
         engine_set_rom(e, packRom, (unsigned long)l.size);
+        packRomSize = l.size;
         /* A pack of a script alone takes no level's place: its script plays in the game's own levels. */
         if (pack.lev)
             g64_instances_pack(pack.level, (unsigned)baseRomSize, (unsigned)pack.levSize);
-        /* The pack's script, after the level file. Every game runs it from its start. */
-        if (pack.script) {
-            g64_instances_pack_script((unsigned)l.scriptAt, (unsigned)pack.scriptSize);
-            plog_printf("g64coopdx: the level pack has a script of %u bytes", (unsigned)pack.scriptSize);
-        }
         if (pack.lev)
             plog_printf("g64coopdx: level pack \"%s\" takes the place of level %d", pack.name, pack.level);
         else
@@ -2700,6 +3212,20 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
                     sessionValues[p] = g64_pack_option_clamp(&sessionOptions[p], optionValues[p]);
                     g64_ihost_set_option(ihost, p, sessionValues[p]);
                     plog_printf("g64coopdx: option %s is %d", sessionOptions[p].label, sessionValues[p]);
+                }
+            }
+            /* The add-ons' options, each for its own script: the pack's script, if it has one, is script 0. */
+            {
+                int a, script = pack.script ? 1 : 0;
+                for (a = 0; a < addons_playing(); a++, script++) {
+                    g64_pack_option opts[G64_PACK_OPTIONS];
+                    g64_pack_options((const char *)addons[a].script, addons[a].scriptSize, opts);
+                    for (p = 0; p < G64_PACK_OPTIONS; p++)
+                        if (opts[p].set && (addonOptionsSet[a] >> p & 1)) {
+                            int v = g64_pack_option_clamp(&opts[p], addonOptionValues[a][p]);
+                            g64_ihost_set_script_option(ihost, script, p, v);
+                            plog_printf("g64coopdx: option %s of \"%s\" is %d", opts[p].label, addons[a].name, v);
+                        }
                 }
             }
             for (p = 0; p < players && p < G64_SESSION_MAX_PLAYERS; p++) {
@@ -9128,7 +9654,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         }
         if (stops > stopsSeen) {
             stopsSeen = stops;
-            chat_add(-1, G64LuaStopLine());
+            chat_add(-1, stop_line(G64LuaStopLine()));
         }
     }
     /* The line of text that a level pack's script shows to this player, if any (weemitt's g64lua.c). It is read from

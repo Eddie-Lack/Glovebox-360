@@ -663,20 +663,32 @@ static void test_join_later(uint32_t start) {
 #define PACK_TOTAL (40 + 20000 + 660 + 3000)
 static uint8_t packBytes[PACK_TOTAL];
 
-/* An offer as the host sends it: the type, the id, the four sizes, then the name. */
+/* An offer of a list of one pack as the host sends it: the type, the list's id (the pack's), the number of packs,
+   then the pack's id, its four sizes, the length of its name and the name. With an id of zeros, no sizes and no
+   name, an offer of no pack: no packs. */
 static size_t make_offer(uint8_t *m, const uint8_t *id, unsigned manifest, uint32_t lev, uint32_t script,
                          uint32_t models, const char *name) {
     size_t i, n = strlen(name);
+    int none = 1;
     m[0] = 0x49;
     memcpy(m + 1, id, G64_PACK_ID_SIZE);
-    m[17] = (uint8_t)manifest, m[18] = (uint8_t)(manifest >> 8);
-    for (i = 0; i < 4; i++) {
-        m[19 + i] = (uint8_t)(lev >> (8 * i));
-        m[23 + i] = (uint8_t)(script >> (8 * i));
-        m[27 + i] = (uint8_t)(models >> (8 * i));
+    for (i = 0; i < G64_PACK_ID_SIZE; i++)
+        none &= id[i] == 0;
+    if (none && manifest == 0 && lev == 0 && script == 0 && models == 0 && n == 0) {
+        m[17] = 0;
+        return 18;
     }
-    memcpy(m + 31, name, n);
-    return 31 + n;
+    m[17] = 1;
+    memcpy(m + 18, id, G64_PACK_ID_SIZE);
+    m[34] = (uint8_t)manifest, m[35] = (uint8_t)(manifest >> 8);
+    for (i = 0; i < 4; i++) {
+        m[36 + i] = (uint8_t)(lev >> (8 * i));
+        m[40 + i] = (uint8_t)(script >> (8 * i));
+        m[44 + i] = (uint8_t)(models >> (8 * i));
+    }
+    m[48] = (uint8_t)n;
+    memcpy(m + 49, name, n);
+    return 49 + n;
 }
 
 /* A hello of protocol proto to host from a made-up address. 1 when the host took the player in. */
@@ -724,15 +736,15 @@ static void test_pack(uint32_t *clock) {
     info.levSize = 20000;
     info.scriptSize = 660;
     info.modelsSize = 3000;
-    check(G64_PROTOCOL == 33 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(32, clock),
-          "the protocol is 33, and a hello of protocol 32 is refused");
+    check(G64_PROTOCOL == 35 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(34, clock),
+          "the protocol is 35, and a hello of protocol 34 is refused");
     {
         /* A joiner without the pack, and one with another pack, before the start. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err), *s2 = net_open(0, err, sizeof err);
         g64_session *host = g64_session_host(hs, 3, ROM, 0, 3), *a, *b;
         const g64_pack_offer *o;
-        /* A piece: its type, the pack's id, the offset, the bytes. */
-        uint8_t piece[21 + 1024] = {0x4B};
+        /* A piece: its type, the list's id, the packs wanted, the offset, the bytes. */
+        uint8_t piece[22 + 1024] = {0x4B};
         int me;
         net_resolve("127.0.0.1", net_port(hs), &hostAddr, err, sizeof err);
         g64_session_set_build(host, BUILD);
@@ -751,7 +763,8 @@ static void test_pack(uint32_t *clock) {
               "a joiner without the pack has a place and is not counted");
         /* A piece before the player said yes: nothing is kept. */
         memcpy(piece + 1, hostId, G64_PACK_ID_SIZE);
-        memcpy(piece + 21, packBytes, 1024);
+        piece[17] = 1;
+        memcpy(piece + 22, packBytes, 1024);
         g64_session_test_inner(a, 0, piece, sizeof piece, *clock, NULL, NULL);
         check(g64_session_pack_have(a) == 0 && g64_session_pack_bytes(a) == NULL, "a piece before the player's yes is dropped");
         g64_session_begin(host);
@@ -761,20 +774,24 @@ static void test_pack(uint32_t *clock) {
               "the game starts without the player who lacks the pack");
         check(g64_session_pack_accept(a) == 0 && g64_session_pack_state(a) == G64_PACK_LOADING, "the player says yes");
         /* Pieces that aren't the next one, or that go past the end. */
-        piece[17] = 0, piece[18] = 4;
+        piece[18] = 0, piece[19] = 4;
         g64_session_test_inner(a, 0, piece, sizeof piece, *clock, NULL, NULL);
         check(g64_session_pack_have(a) == 0, "a piece from a later offset is dropped");
-        piece[17] = piece[18] = 0;
+        piece[18] = piece[19] = 0;
         piece[1] = 8;
         g64_session_test_inner(a, 0, piece, sizeof piece, *clock, NULL, NULL);
         check(g64_session_pack_have(a) == 0, "a piece of another pack is dropped");
         piece[1] = hostId[0];
+        piece[17] = 3;
+        g64_session_test_inner(a, 0, piece, sizeof piece, *clock, NULL, NULL);
+        check(g64_session_pack_have(a) == 0, "a piece for another want is dropped");
+        piece[17] = 1;
         for (i = 0; i < 2000 && g64_session_pack_state(a) == G64_PACK_LOADING; i++)
             pack_pump(host, a, clock, 1);
         check(g64_session_pack_state(a) == G64_PACK_LOADED && g64_session_pack_have(a) == total &&
                   g64_session_pack_bytes(a) && memcmp(g64_session_pack_bytes(a), packBytes, total) == 0,
               "every byte of the pack comes, in order, models.bin last");
-        piece[17] = piece[18] = 0;
+        piece[18] = piece[19] = 0;
         g64_session_test_inner(a, 0, piece, sizeof piece, *clock, NULL, NULL);
         check(g64_session_pack_have(a) == total, "a piece after the last one is dropped");
         g64_session_pack_ready(a);
@@ -794,7 +811,7 @@ static void test_pack(uint32_t *clock) {
         }
         check(g64_session_pack_state(b) == G64_PACK_OFFERED, "a joiner with another pack gets the offer");
         {
-            uint8_t offer[31 + G64_PACK_NAME_MAX];
+            uint8_t offer[49 + G64_PACK_NAME_MAX];
             size_t n = make_offer(offer, hostId, 40, 20000, 660, 3000, "A test?pack");
             g64_session_test_inner(b, 0, offer, n, *clock, NULL, NULL);
             check(g64_session_poll(b, *clock, NULL, NULL) == G64_SESSION_WAITING &&
@@ -818,12 +835,13 @@ static void test_pack(uint32_t *clock) {
            loses the place. A start that comes while the offer is open doesn't count. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err);
         g64_session *host = g64_session_host(hs, 2, ROM, 0, 3), *a;
-        uint8_t want[21] = {0x4A, 7, 7, 7, 1}, start[14 + 25 * 2 + 2 * G64_SESSION_CUSTOM] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
+        uint8_t want[22] = {0x4A, 7, 7, 7, 1}, start[14 + 25 * 2 + 2 * G64_SESSION_CUSTOM] = {0x43, 2, 0, 3, 0, 3, 0, 3, 0};
         int k;
         net_resolve("127.0.0.1", net_port(hs), &hostAddr, err, sizeof err);
         g64_session_set_build(host, BUILD);
         g64_session_set_pack(host, hostId);
         g64_session_send_pack(host, &info, packBytes);
+        want[17] = 1; /* the list's pack 0, from offset 0 */
         a = g64_session_join(s1, &hostAddr, ROM, "greedy");
         g64_session_set_build(a, BUILD);
         pack_pump(host, a, clock, 60);
@@ -857,19 +875,19 @@ static void test_pack(uint32_t *clock) {
         };
         net_socket *s1 = net_open(0, err, sizeof err);
         g64_session *a = g64_session_join(s1, &hostAddr, ROM, "x");
-        uint8_t welcome[35] = {0x41, 1, 2}, offer[31 + 33];
+        uint8_t welcome[35] = {0x41, 1, 2}, offer[49 + 33];
         net_addr from = hostAddr;
         size_t n, k;
         memset(welcome + 3, 7, 32);
         g64_session_poll(a, *clock, NULL, NULL);
         g64_session_receive(a, &from, welcome, sizeof welcome, *clock, NULL, NULL);
         n = make_offer(offer, oneId, 40, 8, 0, 0, "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn");
-        check(n == 31 + 33, "the offer's name starts at byte 31");
+        check(n == 49 + 33, "the offer's name starts at byte 49");
         g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer with a name of 33 bytes is dropped");
-        g64_session_test_inner(a, 0, offer, 31, *clock, NULL, NULL);
+        g64_session_test_inner(a, 0, offer, 49, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of a pack without a name is dropped");
-        g64_session_test_inner(a, 0, offer, 30, *clock, NULL, NULL);
+        g64_session_test_inner(a, 0, offer, 31, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of the old protocol's form is dropped");
         n = make_offer(offer, oneId, 40, 0x110000, 0, 0, "n");
         g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
@@ -884,7 +902,7 @@ static void test_pack(uint32_t *clock) {
         g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of a script alone with a models.bin is dropped");
         n = make_offer(offer, noId, 40, 8, 0, 0, "n");
-        g64_session_test_inner(a, 0, offer, 31, *clock, NULL, NULL);
+        g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
         check(g64_session_pack_state(a) == G64_PACK_NONE, "an offer of no pack that has sizes is dropped");
         n = make_offer(offer, noId, 0, 0, 0, 16, "");
         g64_session_test_inner(a, 0, offer, n, *clock, NULL, NULL);
@@ -1153,6 +1171,74 @@ static void test_lobby_pack(uint32_t start) {
     net_close(hs);
 }
 
+/* Back in the lobby the host changes its list to the pack the joiner has and an add-on (g64_session_lobby_packs).
+   The joiner wants only the add-on: the pieces are its bytes alone, and they name the list and the want. Needs
+   packBytes from test_pack. */
+static void test_lobby_list(uint32_t start) {
+    static const uint8_t idA[G64_PACK_ID_SIZE] = {5, 5}, idM[G64_PACK_ID_SIZE] = {6, 6, 6},
+                         listId[G64_PACK_ID_SIZE] = {7, 7, 7, 7};
+    static uint8_t modeBytes[40 + 900];
+    uint32_t time = start, *clock = &time;
+    char err[128];
+    net_socket *hs = net_open(0, err, sizeof err), *js = net_open(0, err, sizeof err);
+    g64_session *h, *j;
+    g64_pack_list l;
+    const uint8_t *bytes[2] = {packBytes, modeBytes};
+    net_addr to;
+    int i, offered;
+    for (i = 0; i < (int)sizeof modeBytes; i++)
+        modeBytes[i] = (uint8_t)(i * 7 + 3);
+    memset(&l, 0, sizeof l);
+    l.count = 2;
+    memcpy(l.packs[0].id, idA, G64_PACK_ID_SIZE);
+    snprintf(l.packs[0].name, sizeof l.packs[0].name, "Pack");
+    l.packs[0].manifestSize = 40, l.packs[0].levSize = 20000, l.packs[0].scriptSize = 660;
+    l.packs[0].modelsSize = 3000;
+    memcpy(l.packs[1].id, idM, G64_PACK_ID_SIZE);
+    snprintf(l.packs[1].name, sizeof l.packs[1].name, "Mode");
+    l.packs[1].manifestSize = 40, l.packs[1].scriptSize = 900;
+    memset(&to, 0, sizeof to);
+    to.family = 4, to.ip[0] = 127, to.ip[3] = 1, to.port = net_port(hs);
+    h = g64_session_host(hs, 2, ROM, 0, 3);
+    g64_session_set_build(h, BUILD);
+    g64_session_set_pack(h, idA);
+    g64_session_send_pack(h, &l.packs[0], packBytes);
+    j = g64_session_join(js, &to, ROM, "one");
+    g64_session_set_build(j, BUILD);
+    g64_session_set_pack(j, idA);
+    g64_session_hold_start(h, 1);
+#define RUN_TWO(n)                                \
+    for (i = 0; i < (n); i++) {                   \
+        *clock += 10;                             \
+        g64_session_poll(h, *clock, NULL, NULL);  \
+        g64_session_poll(j, *clock, NULL, NULL);  \
+    }
+    RUN_TWO(100)
+    check(g64_session_joined(h) == 2, "lobby list: the joiner with the host's pack is in");
+    check(g64_session_lobby_packs(h, listId, &l, bytes, *clock) == 0, "lobby list: the host changes its list");
+    RUN_TWO(30)
+    offered = g64_session_pack_state(j) == G64_PACK_OFFERED && g64_session_pack_list(j)->count == 2 &&
+              !memcmp(g64_session_pack_list(j)->id, listId, G64_PACK_ID_SIZE) &&
+              !strcmp(g64_session_pack_list(j)->packs[1].name, "Mode") && g64_session_joined(h) == 1;
+    check(offered, "lobby list: the joiner gets the list of two and isn't counted");
+    check(g64_session_pack_accept_some(j, 4) == -1, "lobby list: a want outside the list is refused");
+    check(g64_session_pack_accept_some(j, 2) == 0, "lobby list: the joiner wants the add-on alone");
+    for (i = 0; i < 2000 && g64_session_pack_state(j) == G64_PACK_LOADING; i++)
+        RUN_TWO(1)
+    check(g64_session_pack_state(j) == G64_PACK_LOADED && g64_session_pack_have(j) == sizeof modeBytes &&
+              memcmp(g64_session_pack_bytes(j), modeBytes, sizeof modeBytes) == 0,
+          "lobby list: the pieces are the add-on's bytes alone");
+    g64_session_pack_ready(j);
+    RUN_TWO(30)
+    check(g64_session_pack_state(j) == G64_PACK_DONE && g64_session_joined(h) == 2,
+          "lobby list: the joiner with the list counts again");
+#undef RUN_TWO
+    g64_session_free(h);
+    g64_session_free(j);
+    net_close(hs);
+    net_close(js);
+}
+
 /* A full room waits while the host holds its start (g64_session_hold_start), and starts once the hold ends. */
 static void test_hold_start(uint32_t start) {
     uint32_t clock = start;
@@ -1410,6 +1496,7 @@ int main(void) {
     }
     test_pack(&clock);
     test_lobby_pack(clock);
+    test_lobby_list(clock);
     test_hold_start(clock);
     net_shutdown();
     printf("%s: %d failures\n", failures ? "FAIL" : "ok", failures);

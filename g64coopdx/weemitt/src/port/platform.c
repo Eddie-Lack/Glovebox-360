@@ -81,6 +81,8 @@ typedef struct Options {
     int netAcceptPack;       /* g64coopdx: --accept-pack (download the host's level pack without asking) */
     int netAnyWorld;         /* g64coopdx: --any-world (the host lets players go to different worlds) */
     const char *netPack;     /* g64coopdx: --pack DIR (a level pack's folder, the same for every player) */
+    const char *netAddons[3]; /* g64coopdx: --add-pack DIR, up to 3 times (packs of a script alone, in this order) */
+    int netAddonCount;
     const char *netName;     /* g64coopdx: --name NAME (this player's name in the online game) */
     const char *netPublic;   /* g64coopdx: --public TITLE (the host lists its room on the relay, with this title) */
     int netStartAlone;       /* g64coopdx: --start-alone (the host starts at once; the others join the running game) */
@@ -3758,7 +3760,7 @@ static int option_values(const char *a) {
         "--shot-prefix", "--load-state", "--hash-every", "--save", "--audio-out", "--debug-input", "--camera-follow",
         "--log",
         /* g64coopdx's options. --public takes a value only when one follows. */
-        "--host", "--join", "--online-join", "--relay", "--deadline", "--input-delay", "--pack", "--start-level",
+        "--host", "--join", "--online-join", "--relay", "--deadline", "--input-delay", "--pack", "--add-pack", "--start-level",
         "--try-pack", "--edit-level", "--name", "--players", NULL,
     };
     static const char *const two[] = { "--shot-size", "--save-state", "--dump", "--debug-action", "--goto-level", NULL };
@@ -3815,7 +3817,7 @@ static void parse_args(int argc, char **argv) {
         /* g64coopdx: the start screen opens unless an option asks for something else (online settings and the ROM
            do not). */
         if (strcmp(a, "--rom") && strcmp(a, "--input-delay") && strcmp(a, "--deadline") && strcmp(a, "--relay") &&
-            strcmp(a, "--normal-ball") && strcmp(a, "--any-ball") && strcmp(a, "--any-world") && strcmp(a, "--pack") && strcmp(a, "--accept-pack") && strcmp(a, "--name") && strcmp(a, "--public") && strcmp(a, "--start-alone") && strcmp(a, "--launcher") && strcmp(a, "--players") && strcmp(a, "--input") && strcmp(a, "--start-level") &&
+            strcmp(a, "--normal-ball") && strcmp(a, "--any-ball") && strcmp(a, "--any-world") && strcmp(a, "--pack") && strcmp(a, "--add-pack") && strcmp(a, "--accept-pack") && strcmp(a, "--name") && strcmp(a, "--public") && strcmp(a, "--start-alone") && strcmp(a, "--launcher") && strcmp(a, "--players") && strcmp(a, "--input") && strcmp(a, "--start-level") &&
             /* The picture and comfort options don't change what the program does. */
             strcmp(a, "--fullscreen") && strcmp(a, "--no-vsync") && strcmp(a, "--max-fps") &&
             strcmp(a, "--render-scale") && strcmp(a, "--msaa") && strcmp(a, "--texture-filter") &&
@@ -3859,6 +3861,12 @@ static void parse_args(int argc, char **argv) {
             opt.netAcceptPack = 1;
         } else if (!strcmp(a, "--pack") && next) {
             opt.netPack = argv[++i];
+        } else if (!strcmp(a, "--add-pack") && next) {
+            /* g64coopdx: an add-on, a pack of a script alone that plays with the level pack (netplay_set_addons). */
+            if (opt.netAddonCount >= 3) {
+                die("%s", "--add-pack can be given at most 3 times");
+            }
+            opt.netAddons[opt.netAddonCount++] = argv[++i];
         } else if (!strcmp(a, "--start-level") && next) {
             /* g64coopdx: the level the host starts the game in, 0 to 41. */
             opt.netStartLevel = atoi(argv[++i]);
@@ -4695,6 +4703,13 @@ menu_again:
 
                     snprintf(msg, sizeof(msg), "%s: %s", opt.netPack, why);
                     die("%s", msg);
+                }
+            }
+            if (opt.netAddonCount > 0) {
+                char why[300];
+
+                if (netplay_set_addons(opt.netAddons, opt.netAddonCount, why, sizeof why) != 0) {
+                    die("%s", why);
                 }
             }
             if (opt.netAnyBall) {

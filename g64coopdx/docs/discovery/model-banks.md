@@ -192,7 +192,7 @@ its pack (`src/session/session.h`):
 - The size of `models.bin` is 0, or 16 to 4 MiB and 24 bytes (`G64_PACK_MODELS_MIN`, `G64_PACK_MODELS_LIMIT`). 24
   bytes is the largest header: 12 bytes and 8 bank numbers, rounded up to a multiple of 8. 16 bytes is a header alone:
   a file that names 1 to 4 retail banks and has no banks of its own. A joiner drops an offer outside these bounds.
-- A second offer with another size of `models.bin` ends the session, as for the other sizes.
+- A second offer with another size of `models.bin` takes the first one's place, as for the other sizes.
 - The bytes are the four files one after another, `models.bin` last. The joiner holds them in one block of at most
   about 5.3 MB. The largest `pack.txt`, `level.lev`, `script.lua` and `models.bin` are 1 KiB, 1 MiB, 256 KiB, and 4
   MiB and 24 bytes (`src/session/session.h`).

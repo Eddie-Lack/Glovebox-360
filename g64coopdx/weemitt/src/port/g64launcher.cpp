@@ -450,6 +450,12 @@ static pack_entry packList[PACKS_MAX];
 static char packsOwned[1100];
 static int packCount;
 static int packChoice = -1; /* the chosen pack in packList, or -1 for none */
+/* The add-ons: packs of a script alone that play with the chosen pack, by their folders, in the order they were added
+   (netplay_set_addons). */
+#define ADDONS_MAX 3
+static char addonSel[ADDONS_MAX][1024];
+static int addonSelCount;
+static int addon_at(int m);
 static int packLocal;       /* the chosen pack holds a level of the game: it is never sent to another player */
 
 /* Reads a pack's name and level from its pack.txt. Returns 0 when the file has no name. */
@@ -821,7 +827,7 @@ enum {
     R_CANVAS, R_LEVELS_PAGE, R_PACKS_PAGE, R_SAVES_PAGE, R_EDIT_LEVEL, R_EDIT_PACK,
     R_CONTINUE, R_NEW_GAME, R_LEVEL_SELECT, R_CHEATS, R_LOAD_PAGE, R_FILE, R_PLAY_LEVEL, R_LOAD_PACK,
     R_AP_PAGE, R_AP_SERVER, R_AP_SLOT, R_AP_PASSWORD, R_AP_CONNECT, R_AP_INTRO, R_AP_TIP,
-    R_MOD_PICK, R_MOD_OPTION, R_MOD_CHOOSE, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO, R_PACK_LEVEL,
+    R_MOD_PICK, R_MOD_OPTION, R_MOD_CHOOSE, R_MOD_ADD, R_MOD_PLAY, R_MOD_EDIT, R_MOD_CHECK, R_MOD_DELETE, R_DELETE_YES, R_DELETE_NO, R_PACK_LEVEL,
     /* The settings that only the pause menu shows (g64settings.h). */
     R_SCOREBUG, R_PAUSE_STYLE, R_FULLSCREEN, R_VSYNC, R_MAX_FPS, R_RENDER_SCALE, R_MSAA, R_TEX_FILTER, R_WIDESCREEN, R_VOLUME,
     R_MUSIC_VOLUME, R_EFFECTS_VOLUME, R_MENU_MUSIC, R_MUTE_UNFOCUSED, R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD,
@@ -2292,6 +2298,35 @@ static int pack_has_options(int m) {
     return 0;
 }
 
+/* The values that the host has set for the options of the pack in dir, in values, with a bit in the result for each
+   option the pack declares. */
+static unsigned dir_options(const char *dir, int values[G64_PACK_OPTIONS]) {
+    unsigned set = 0;
+    int i, k;
+    for (k = 0; k < G64_PACK_OPTIONS; k++)
+        values[k] = 0;
+    for (i = 0; dir && i < packCount; i++) {
+        if (strcmp(packList[i].dir, dir) != 0)
+            continue;
+        for (k = 0; k < G64_PACK_OPTIONS; k++)
+            if (packList[i].opts[k].set) {
+                values[k] = packList[i].optValue[k];
+                set |= 1u << k;
+            }
+        break;
+    }
+    return set;
+}
+
+/* Gives the online program the values of the add-ons' options for the game that starts now. */
+static void send_addon_options(void) {
+    int values[G64_PACK_OPTIONS], i;
+    for (i = 0; i < addonSelCount; i++) {
+        unsigned set = dir_options(addonSel[i], values);
+        netplay_set_addon_options(i, values, set);
+    }
+}
+
 /* Gives the online program the values of the pack in dir (NULL: none) for the game that starts now. */
 static void send_options(const char *dir) {
     int values[G64_PACK_OPTIONS], k, i;
@@ -2706,7 +2741,7 @@ static int build_once(launcher *L, int adjust) {
                 if (group_first(i) != i)
                     continue;
                 /* A checked pack's row keeps its result: the letters get smaller instead of the cut. */
-                value = m == packChoice ? "CHOSEN" : packList[m].check;
+                value = m == packChoice ? "CHOSEN" : addon_at(m) >= 0 ? "ADDED" : packList[m].check;
                 add_row(R_MOD, packList[i].group[0] ? packList[i].group : packList[i].name, value,
                         value[0] ? 0 : G64_TITLE_CUT, m);
             }
@@ -2795,6 +2830,12 @@ static int build_once(launcher *L, int adjust) {
                 int broken = packList[m].checked < 0;
                 add_row(R_MOD_CHOOSE, "CHOOSE", m == packChoice ? "CHOSEN" : "",
                         broken && m != packChoice ? G64_TITLE_OFF : 0, m);
+                /* A pack of a script alone may also play as an add-on, with the chosen pack. */
+                if (lv == PACK_ALL_LEVELS)
+                    add_row(R_MOD_ADD, "ADD", addon_at(m) >= 0 ? "ADDED" : "",
+                            addon_at(m) < 0 && (broken || m == packChoice || addonSelCount >= ADDONS_MAX) ? G64_TITLE_OFF
+                                                                                                            : 0,
+                            m);
                 add_row(R_MOD_PLAY, "PLAY", "", (lv >= 0 || lv == PACK_ALL_LEVELS) && !broken ? 0 : G64_TITLE_OFF, m);
                 option_rows(m);
                 add_row(R_MOD_EDIT, "EDIT", "", lv >= 0 && editable(lv) ? 0 : G64_TITLE_OFF, m);
@@ -2844,8 +2885,17 @@ static int build_once(launcher *L, int adjust) {
             ROW(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()), G64_TITLE_ARROWS);
             /* A pack made from a level of the game stays on this machine: its name is orange, and START is gray.
                SOLO plays it. */
-            ROW(R_PACK, "PACK", packChoice >= 0 ? packList[packChoice].name : "NONE",
-                (packCount > 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF) | (packLocal ? G64_TITLE_HERE : 0));
+            {
+                /* The chosen pack, and how many add-ons play with it. */
+                char packName[48];
+                if (addonSelCount > 0)
+                    snprintf(packName, sizeof packName, "%s +%d", packChoice >= 0 ? packList[packChoice].name : "NONE",
+                             addonSelCount);
+                else
+                    snprintf(packName, sizeof packName, "%s", packChoice >= 0 ? packList[packChoice].name : "NONE");
+                ROW(R_PACK, "PACK", packName,
+                    (packCount > 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF) | (packLocal ? G64_TITLE_HERE : 0));
+            }
             {
                 /* A test: G64_LAUNCHER_LOG=1 prints whether the chosen pack stays on this machine, when it changes. */
                 static int said = -1;
@@ -2963,8 +3013,17 @@ static int build_once(launcher *L, int adjust) {
                 /* While the session waits the host may change the next game: HOST GAME's bars, with players in. */
                 if (L->hosting && netplay_lobby_host()) {
                     add_row(R_LEVEL, "LEVEL", netplay_level_name(netplay_host_level()), G64_TITLE_ARROWS);
-                    add_row(R_PACK, "PACK", packChoice >= 0 ? packList[packChoice].name : "NONE",
-                            packCount > 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF);
+                    {
+                        /* The chosen pack, and how many add-ons play with it, as on HOST GAME. */
+                        char packName[48];
+                        if (addonSelCount > 0)
+                            snprintf(packName, sizeof packName, "%s +%d",
+                                     packChoice >= 0 ? packList[packChoice].name : "NONE", addonSelCount);
+                        else
+                            snprintf(packName, sizeof packName, "%s",
+                                     packChoice >= 0 ? packList[packChoice].name : "NONE");
+                        add_row(R_PACK, "PACK", packName, packCount > 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF);
+                    }
                     if (pack_has_options(packChoice))
                         add_row(R_HOST_OPTIONS, "OPTIONS", "", 0);
                     add_row(R_BALL_CONTROLS, "BALL CONTROLS", netplay_host_normal_ball() ? "NORMAL" : "EASY",
@@ -3151,12 +3210,13 @@ static int build_once(launcher *L, int adjust) {
         if (!L->leaveAsk && !netplay_pack_asking() && netplay_wait_status()[0])
             note(netplay_wait_status(), 0xFFFFFF);
         if (netplay_pack_asking()) {
-            char line[200], models[48] = "";
+            char line[320], models[48] = "";
             /* A pack's models are most of its size: up to 4 MB, about 16 seconds of download. */
             if (netplay_offer_models() > 0) {
                 snprintf(models, sizeof models, ", models: %u KB", (unsigned)((netplay_offer_models() + 1023) / 1024));
             }
-            snprintf(line, sizeof line, "Level pack: %s (%u KB%s%s)", netplay_offer_name(),
+            snprintf(line, sizeof line, "%s: %s (%u KB%s%s)", netplay_offer_count() > 1 ? "Level packs" : "Level pack",
+                     netplay_offer_name(),
                      (unsigned)((netplay_offer_size() + 1023) / 1024), netplay_offer_script() ? ", with a script" : "",
                      models);
             note(line, 0xFFFFFF);
@@ -3298,10 +3358,66 @@ static void lobby_pack_settle(launcher *L, int now) {
     }
 }
 
+/* The place of pack m among the add-ons, or -1. */
+static int addon_at(int m) {
+    int i;
+    for (i = 0; m >= 0 && m < packCount && i < addonSelCount; i++)
+        if (!strcmp(addonSel[i], packList[m].dir))
+            return i;
+    return -1;
+}
+
+/* Gives the online program the add-ons. Packs that can't play together say why, and the add-on added last goes. */
+static void apply_addons(launcher *L) {
+    const char *dirs[ADDONS_MAX];
+    char err[300];
+    int i;
+    for (i = 0; i < addonSelCount; i++)
+        dirs[i] = addonSel[i];
+    if (netplay_set_addons(dirs, addonSelCount, err, sizeof err) != 0) {
+        snprintf(L->error, sizeof L->error, "%s", err);
+        if (addonSelCount > 0)
+            addonSelCount--;
+        for (i = 0; i < addonSelCount; i++)
+            dirs[i] = addonSel[i];
+        netplay_set_addons(dirs, addonSelCount, err, sizeof err);
+    }
+    /* A test: G64_LAUNCHER_LOG=1 prints the add-ons. */
+    if (getenv("G64_LAUNCHER_LOG")) {
+        printf("start screen add-ons:");
+        for (i = 0; i < netplay_addon_count(); i++)
+            printf(" %s;", netplay_addon_name(i));
+        printf("\n");
+        fflush(stdout);
+    }
+}
+
+/* ADD on pack m's page: m plays as an add-on, or no longer does. */
+static void toggle_addon(launcher *L, int m) {
+    int at = addon_at(m), i;
+    if (at >= 0) {
+        for (i = at + 1; i < addonSelCount; i++)
+            memcpy(addonSel[i - 1], addonSel[i], sizeof addonSel[0]);
+        addonSelCount--;
+    } else if (addonSelCount < ADDONS_MAX && m >= 0 && m < packCount && m != packChoice) {
+        snprintf(addonSel[addonSelCount++], sizeof addonSel[0], "%s", packList[m].dir);
+    }
+    apply_addons(L);
+}
+
 /* Chooses a pack (-1: none) for HOST GAME. The pack is read at once: a pack that doesn't load says why, and isn't
    chosen. The choice is kept for the next start. */
 static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigned long romSize) {
     char err[300];
+    /* A pack that is an add-on stops being one when it's chosen. While the session waits, the add-ons stay: the
+       session refuses a list with the same pack twice, with the reason. */
+    if (!L->connecting && next >= 0 && addon_at(next) >= 0) {
+        int at = addon_at(next), i;
+        for (i = at + 1; i < addonSelCount; i++)
+            memcpy(addonSel[i - 1], addonSel[i], sizeof addonSel[0]);
+        addonSelCount--;
+        apply_addons(L);
+    }
     if (L->connecting) {
         /* While the session waits: the bar shows the choice at once, and the session takes it once the choice
            settles (lobby_pack_settle). Each pack the bar only passes isn't offered to the players. */
@@ -4276,6 +4392,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             /* A full room doesn't start with the old pack while the new choice settles. */
             netplay_lobby_hold(lobbyPackWait);
             send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
+            send_addon_options();
             netplay_lobby_update();
         }
         if (L.connecting) {
@@ -4824,6 +4941,13 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     L.selectWhat = what;
                     break;
                 }
+                case R_MOD_ADD: {
+                    int m = rows[L.selected].room;
+                    toggle_addon(&L, m);
+                    if (!L.error[0])
+                        mods_show(&L, m);
+                    break;
+                }
                 case R_MOD_CHOOSE:
                 {
                     /* CHOOSE on the chosen pack takes the choice back: no mod is chosen. MODS then shows the pack's
@@ -5162,6 +5286,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     if (packLocal)
                         break;
                     send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
+                    send_addon_options();
                     custom_arm();
                     if (start(&L, rom, romSize, NULL, L.page == PAGE_CUSTOM ? PAGE_CUSTOM : PAGE_HOST))
                         printed = 0;

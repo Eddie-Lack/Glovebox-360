@@ -191,4 +191,4 @@ The pause menu has `Invite`. It opens a room and shows its code, such as "Room A
 
 ---
 
-_[← Extra game modes](Extra-game-modes.md)_ · _[Contents](README.md)_ · _[Making packs →](Making-packs.md)_
+_[← Extra game modes](Extra-game-modes.md)_ · _[Contents](README.md)_ · _[Your first mod →](Your-first-mod.md)_

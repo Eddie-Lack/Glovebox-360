@@ -90,9 +90,9 @@ It can read the players, move, hurt and heal a glove, show text, draw random num
 
 `g64pack make` and `g64pack check` say where a script's text is wrong
 
-A script that stops with an error stays stopped for that game. The chat shows why.
+A script that stops with an error stays stopped for that game. The chat shows why, with the file and the line. When you play alone, `/reload` in the chat reads the script again. See _[Your first mod](Your-first-mod.md)_
 
-_[Scripts](../scripts.md)_ has every call, the limits and a first script
+_[Scripts](../scripts.md)_ says how a script runs. _[The script reference](../script-reference.md)_ has every call and limit
 
 ## Models
 
@@ -106,7 +106,9 @@ A pack can't yet hold a level that needs Glovebox's game mod: rotation and scale
 
 ## Share it
 
-Send the whole folder: `pack.txt`, `level.lev`, and `script.lua` and `models.bin` when it has them
+Send the whole folder: `pack.txt`, `level.lev`, and `script.lua`, `models.bin` and `about.txt` when it has them
+
+Or send one file: `g64pack zip MyLevel MyLevel.zip` writes the pack as a ZIP file. The game reads it as it reads the folder
 
 Or host with it: players without it download it when they join
 
@@ -122,4 +124,4 @@ A pack whose level is one of the game's levels, unchanged or saved from the Forg
 
 ---
 
-_[← The level editor](The-level-editor.md)_ · _[Contents](README.md)_ · _[Swap packs →](Swap-packs.md)_
+_[← Your first mod](Your-first-mod.md)_ · _[Contents](README.md)_ · _[Swap packs →](Swap-packs.md)_

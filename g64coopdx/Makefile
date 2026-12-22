@@ -920,6 +920,23 @@ pod-unit: build/tests/podphys_test build/tests/podsteer_test build/tests/podroad
 
 test: pod-unit
 
+# The script reference (docs/script-reference.md), made from weemitt/src/port/g64lua.c by tools/scriptref.py.
+# make scriptref writes it; make test checks that it matches the code and that every call has its comment.
+.PHONY: scriptref scriptref-check
+scriptref:
+	python3 tools/scriptref.py
+scriptref-check:
+	python3 tools/scriptref.py --check
+test: scriptref-check
+
+# The starter templates (templates/): the level pack and the mode read as the game reads them.
+.PHONY: templates-check
+templates-check: build/g64pack
+	build/g64pack check templates/game-mode > /dev/null
+	build/g64pack check templates/level > /dev/null
+	test -f templates/texture-pack/swap.txt
+test: templates-check
+
 hunter-build: savestates
 	@mkdir -p build/tests
 	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/hunter $(HUNTER_ROM_SRC) $(ENGINE_LINUX) \
@@ -1069,6 +1086,18 @@ cheatswindow: client server
 .PHONY: swapswindow
 swapswindow: client server
 	python3 tests/rom/swaps_window.py --rom "$$GLOVER_ROM" --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
+.PHONY: packlistwindow
+# A level pack and two add-ons in one session, with a player who joins late and lacks all three
+# (tests/rom/packlist_window.py; needs the ROM in GLOVER_ROM, Xvfb and xdotool).
+packlistwindow: client server
+	python3 tests/rom/packlist_window.py --rom "$$GLOVER_ROM" --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
+.PHONY: reloadwindow
+# /reload in the chat when playing alone: a mode's script read again, and its error named with the pack, the file
+# and the line (tests/rom/reload_window.py; needs the ROM in GLOVER_ROM, Xvfb and xdotool).
+reloadwindow: client server
+	python3 tests/rom/reload_window.py --rom "$$GLOVER_ROM" --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
 # The CUSTOM page in the window (tests/rom/custom_window.py): SINGLEPLAYER's and HOST GAME's, the keys and the mouse,
 # custom.txt, a level played alone with the options, a host and a joiner with the same options, and NON-STOP; Linux,

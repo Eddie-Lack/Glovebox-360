@@ -26,7 +26,18 @@
 #define G64_SCRIPT_OWN_KEYS 16
 #define G64_SCRIPT_OPTIONS 16
 #define G64_SCRIPT_PLAYER_KEYS (G64_SCRIPT_OWN_KEYS + G64_SCRIPT_OPTIONS)
-#define G64_SCRIPT_KEYS (G64_SCRIPT_PLAYER_KEYS + 16)
+/* Those 48 are the first script's. A session runs up to G64_SCRIPTS_MAX scripts, one for each of its packs, and
+   each later script has G64_SCRIPT_PLAYER_KEYS more keys from G64_SCRIPT_BASE(i): its own values, then its pack's
+   options. A script names its own keys and options as the first does (weemitt's g64lua.c). */
+#define G64_SCRIPTS_MAX 4
+#define G64_SCRIPT_FIRST_KEYS (G64_SCRIPT_PLAYER_KEYS + 16)
+#define G64_SCRIPT_BASE(i) ((i) == 0 ? 0 : G64_SCRIPT_FIRST_KEYS + ((i) - 1) * G64_SCRIPT_PLAYER_KEYS)
+#define G64_SCRIPT_KEYS (G64_SCRIPT_FIRST_KEYS + (G64_SCRIPTS_MAX - 1) * G64_SCRIPT_PLAYER_KEYS)
+/* 1 when key k of the session's values is a script's own value, one that its script may ask to add to. */
+#define G64_SCRIPT_KEY_OWN(k) \
+    ((k) >= 0 && (k) < G64_SCRIPT_KEYS && \
+     ((k) < G64_SCRIPT_FIRST_KEYS ? (k) < G64_SCRIPT_OWN_KEYS \
+                                  : ((k) - G64_SCRIPT_FIRST_KEYS) % G64_SCRIPT_PLAYER_KEYS < G64_SCRIPT_OWN_KEYS))
 /* With a pack's script, the host adds 1 to this value for each cheat it takes (g64_ihost_cheat): Checkpoint, Health,
    or a cheat of the list turned on. Level select (a send to a level) doesn't count. A script may read it, and a mode
    with a timer can mark a run with cheats. */

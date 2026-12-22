@@ -227,8 +227,16 @@ A pack without `models.bin` has the same id as before the file was part of the f
 
 BLAKE2b comes with the cryptography library that g64coopdx already holds (`third_party/monocypher`).
 
-A joiner's first message to the host, its hello, carries the id of its pack (`src/session/session.h`). A pack
-changes the game, so the host and every joiner must have the same one.
+A joiner's first message to the host, its hello, carries the id of its list of packs (`src/session/session.h`). A
+pack changes the game, so the host and every joiner must have the same list.
+
+A session plays an ordered list of up to 4 packs: the pack with a level first, if one has a level, then packs of a
+script alone, the add-ons (docs/playing-online.md, "Several packs at once"). The list's id is the pack's own id for a
+list of one. For more, it is the first 16 bytes of the BLAKE2b hash of the text `g64packs 1`, a zero byte, and the
+packs' ids in the list's order (`g64_pack_list_id`). `g64_pack_list_conflict` says which lists can't play: more than 4
+packs, the same pack twice, a pack with a level after the first, a Non-stop pack after the first, and two packs whose
+`start=` names other levels. The first pack's level, models, `bosses=` and `nonstop=` are the session's. Each pack's
+script runs in the list's order ([scripts.md](../scripts.md#several-scripts-at-once)).
 
 ## Packs that came from a host
 
@@ -236,17 +244,23 @@ A joiner's hello names its pack. When the host's pack is another one, the host s
 the session's players. It offers its pack over the sealed link: the encrypted messages that follow the hello and the
 host's welcome (`src/session/session.h`: offer, want, piece, ready).
 
-- The offer has the pack's id, name and the sizes of its four files. The joiner's program shows the name, the size
-  and the size of the models, and asks the player.
+- The offer has the list's id, and each pack's id, name and the sizes of its four files. The joiner checks that the
+  list's id is the one the packs' ids give. It looks for each pack among its kept downloads and its own packs, and
+  wants the others. Its program shows the names, the size of the wanted packs and the size of their models, and
+  asks the player once.
   Nothing is stored before the answer. On the command line, `--accept-pack` is the answer; without it the session
   ends.
-- The joiner asks for the bytes by offset, and the host answers each request with up to 8 pieces of 1,024 bytes.
+- The joiner asks for the bytes of the packs it wants by offset: the wanted packs' bytes one after another, in the
+  list's order. The host answers each request with up to 8 pieces of 1,024 bytes.
   The host keeps no state for a download. It serves one player at most every 20 ms and sends at most 256 pieces a
   second in all. A download must not crowd out a running game's messages.
-- One joiner gets at most three times the pack's size, and then loses the place. Players without the pack hold at
+- One joiner gets at most three times the list's size, and then loses the place. Players without the packs hold at
   most four places at once.
-- The joiner takes pieces in order only, up to the sizes of the first offer. A second offer of another pack, or
-  with other sizes, ends the session.
+- Each piece names the list's id and the packs wanted. The joiner takes pieces of its open offer and its own want,
+  in order only, up to the offer's sizes.
+- While the session waits, the host may change its list (docs/playing-online.md, "The next game's setup"). A new
+  offer takes the open one's place: the joiner drops the bytes it has, and is asked again. A joiner who has the new
+  list says ready at once.
 - The bytes are `pack.txt`, `level.lev`, `script.lua` and `models.bin`, one after another, with no bytes for a
   file the pack lacks (`g64_pack_blob`). The joiner splits them by the offer's sizes (`g64_pack_from_blob`).
 - The joiner reads the bytes as a pack in the strict form, with the bank check. Its models must also pass the rules

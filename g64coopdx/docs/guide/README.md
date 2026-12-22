@@ -47,6 +47,7 @@ Glover (USA). The game has no game data of its own. Everything comes from your R
 | _[Custom](Custom.md)_ | Gravity, speeds, balls, damage, first person, mirror world and more |
 | _[Extra game modes](Extra-game-modes.md)_ | The modes in the `-mods` download |
 | _[The level editor](The-level-editor.md)_ | The Forge: edit a level while it runs, with friends |
+| _[Your first mod](Your-first-mod.md)_ | From an idea to a mod your friends play |
 | _[Making packs](Making-packs.md)_ | Your own levels and modes as packs |
 | _[Swap packs](Swap-packs.md)_ | Your own pictures in place of the game's textures |
 | _[VR](VR.md)_ | Play in a headset, in first person |

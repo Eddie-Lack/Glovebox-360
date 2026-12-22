@@ -117,6 +117,8 @@ While the session waits (before the first start, and back in the lobby), **HOSTI
 - **PACK** goes through the packs and **NONE**. It passes over a pack that holds a level of the game. The players
   get the choice once it settles: 1.5 seconds after the last step, when the host leaves the bar, or at **START NOW**.
   A pack the bar only passed isn't offered. A full room doesn't start while the choice settles.
+- The add-ons ([below](#several-packs-at-once)) stay. The players get the new pack and the add-ons as one list. A
+  pack that can't play with the add-ons is refused, and the page shows why.
 - Each player in the room who lacks the new pack is asked about it on **JOINING**, as at a join. A player who takes it downloads it there. Until then the host's note counts them as
   getting the pack, and the next game starts without them. They join it once they have it.
 - A player who says no, or whose program refuses the pack, leaves the room with the reason on their start screen.
@@ -415,6 +417,21 @@ A player who joins without the pack can download it from the host:
   that folder prints the pack's name. To host a pack you received, use that folder with `--pack`.
 - A player who has the folder can still start with `--pack FOLDER`, and nothing is downloaded.
 - A player who starts with a pack and joins a host without one plays without it.
+
+### Several packs at once
+
+A host can play a pack and up to 3 add-ons: packs of a script alone, such as Flood. On the start screen, open a mode's
+page in **MODS** and press **ADD**. On the command line, add `--add-pack FOLDER` once for each add-on, after
+`--pack`. A session plays at most 4 packs, and each pack's script runs on its own ([scripts.md](scripts.md#several-scripts-at-once)).
+
+- The order counts: the pack with a level comes first, then the add-ons in the order they were added. Every player
+  runs the scripts in that order.
+- A player who joins sees every pack's name and the size of the packs they lack, and answers once. They download
+  only what they lack. A pack they kept from an earlier game, or have themselves, is checked again and used.
+- Some packs can't play together. A pack with a level can't be an add-on. Two packs can't each start in another
+  level, and a Non-stop pack can't be an add-on. The program says why.
+- An add-on's options come from its page in **MODS**. During a game, the Esc menu's **Mod options** changes only the
+  first pack's.
 
 The host doesn't send a pack in two cases, and a player then needs the folder. The first: the pack's level file
 is an unchanged level of the game. That is game data (data from the ROM), which never travels. The second: the

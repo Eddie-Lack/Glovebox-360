@@ -11,8 +11,8 @@
  * host goes back to the lobby and starts again now and then. The waiting joiners meet the room message: their
  * list of the room's players stays within the game's places, with printable names, and the host's setup in it has
  * a level of the game, known flags, options in their ranges and a printable pack name. The waiting host changes its
- * pack now and then (g64_session_lobby_pack): its offers, pieces with the pack's id and the joiners' answers meet
- * every state.
+ * packs now and then (g64_session_lobby_packs), to one pack, none, or a list of two: its offers, pieces with the
+ * list's id and want, and the joiners' answers meet every state.
  *
  * Build and run: make fuzz (clang with -fsanitize=fuzzer). */
 #include <stddef.h>
@@ -65,7 +65,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         uint8_t hello[69 + 4] = {0x40, 'G', '6', '4', G64_PROTOCOL, 0xcd, 0xab, 0x34, 0x12};
         uint8_t welcome[35] = {0x41, 1, 4};
         /* The host has a level pack that it may send. Player 1 has it; player 2 lacks it and holds a place. */
-        uint8_t offer[31 + 4] = {0x49, 5, 6, 7};
+        uint8_t offer[49 + 4] = {0x49, 5, 6, 7};
         g64_pack_offer info;
         memset(&info, 0, sizeof info);
         memcpy(info.name, "fuzz", 4);
@@ -106,8 +106,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         welcome[1] = 2;
         g64_session_receive(load, &senders[0], welcome, sizeof welcome, now, game, NULL);
         /* The host's offer: a manifest of 40 bytes, a level file of 2000, a script of 940 and a models.bin of 20. */
-        offer[17] = 40, offer[19] = 0xD0, offer[20] = 7, offer[23] = 0xAC, offer[24] = 3, offer[27] = 20;
-        memcpy(offer + 31, "fuzz", 4);
+        offer[17] = 1;
+        memcpy(offer + 18, packId, G64_PACK_ID_SIZE);
+        offer[34] = 40, offer[36] = 0xD0, offer[37] = 7, offer[40] = 0xAC, offer[41] = 3, offer[44] = 20;
+        offer[48] = 4;
+        memcpy(offer + 49, "fuzz", 4);
         g64_session_test_inner(load, 0, offer, sizeof offer, now, game, NULL);
         /* The joiner in a running game: welcomed as player 1 of 2, then the start. */
         play = g64_session_join(sock, &senders[0], 0x1234abcdu, "play");
@@ -217,12 +220,26 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         memcpy(info.name, "next", 4);
         info.manifestSize = 40, info.levSize = 2000, info.modelsSize = 20;
         info.scriptSize = sizeof packBytes - 2060;
-        if (data[2] % 3 == 0)
+        if (data[2] % 4 == 0) {
             g64_session_lobby_pack(host, otherId, &info, packBytes, now);
-        else if (data[2] % 3 == 1)
+        } else if (data[2] % 4 == 1) {
             g64_session_lobby_pack(host, NULL, NULL, NULL, now);
-        else
+        } else if (data[2] % 4 == 2) {
             g64_session_lobby_pack(host, packId, &info, packBytes, now);
+        } else {
+            /* A list of two: the first pack and an add-on of a script alone. A piece names the packs wanted. */
+            static const uint8_t listId[G64_PACK_ID_SIZE] = {9, 9, 1};
+            const uint8_t *bytes[2] = {packBytes, packBytes};
+            g64_pack_list l;
+            memset(&l, 0, sizeof l);
+            l.count = 2;
+            l.packs[0] = info;
+            memcpy(l.packs[0].id, packId, G64_PACK_ID_SIZE);
+            memcpy(l.packs[1].id, otherId, G64_PACK_ID_SIZE);
+            memcpy(l.packs[1].name, "mode", 4);
+            l.packs[1].manifestSize = 40, l.packs[1].scriptSize = 900;
+            g64_session_lobby_packs(host, listId, &l, bytes, now);
+        }
         g64_session_set_pack_name(host, (const char *)data + 2 < (const char *)data + size ? "next\x01" : "");
     }
     /* Now and then the host removes a player, or someone says something. */
