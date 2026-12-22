@@ -1237,6 +1237,10 @@ static int host_offer_pack(char *err, size_t errSize) {
 }
 
 /* The host's choices while the session waits (netplay.h). */
+void netplay_lobby_hold(int on) {
+    if (session && chost)
+        g64_session_hold_start(session, on);
+}
 int netplay_lobby_host(void) {
     return session && chost && cstate == C_SESSION && !startAlone && !editorFlags && !singleMode && !localOnly;
 }

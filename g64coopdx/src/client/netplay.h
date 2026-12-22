@@ -77,6 +77,8 @@ int netplay_in_lobby(void);
  * netplay_lobby_setup gives a joiner the host's choices from the room's list (session.h, "room"); 0 before one came.
  * Its custom values are G64C_COUNT options of g64customdef.h, then zeros. */
 int netplay_lobby_host(void);
+/* While the session waits: 1 holds the start of a full room (g64_session_hold_start). */
+void netplay_lobby_hold(int on);
 void netplay_lobby_update(void);
 void netplay_lobby_custom(const short *values);
 int netplay_lobby_custom_values(short *out);

@@ -272,6 +272,9 @@ void g64_session_begin(g64_session *g);
  * g64_session_begin, also when every place is taken. A player who left during the game frees the place. Returns 1
  * when the session went back, 0 when it wasn't the host of a running game. */
 int g64_session_lobby(g64_session *g);
+/* On the host while it waits: 1 holds the start of a full room until g64_session_begin or a 0 here. The start screen
+ * holds it while the host's choice of pack is still to settle. */
+void g64_session_hold_start(g64_session *g, int on);
 /* The game's number (the lobby message): 0 for the first game, one more after each lobby, round from 255 to 0. */
 int g64_session_game(const g64_session *g);
 /* On the host before the start: the level the game starts in (0 to 255; the start's level byte). In the waiting

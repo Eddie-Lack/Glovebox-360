@@ -153,6 +153,7 @@ struct g64_session {
     /* On the host after g64_session_lobby: the game starts only at g64_session_begin, also when every place is
        taken. */
     int hold;
+    int holdChoice; /* g64_session_hold_start */
     uint32_t lastSend, lastPing;
     /* The host: players 1 .. players - 1. A joiner: peer 0 is the host. */
     peer peers[G64_SESSION_MAX_PLAYERS];
@@ -1122,7 +1123,7 @@ g64_session_state g64_session_poll(g64_session *g, uint32_t now, g64_game_fn on_
                 continue;
             joined++;
         }
-        if (g->state == G64_SESSION_WAITING && joined == g->players && !g->hold)
+        if (g->state == G64_SESSION_WAITING && joined == g->players && !g->hold && !g->holdChoice)
             g64_session_begin(g);
         /* While the host waits, each player whose sealed message has opened gets the list of who is in the room:
            every ROSTER_EVERY ms, and at once when it changes. A player who is downloading the pack gets it too. */
@@ -1273,6 +1274,11 @@ void g64_session_begin(g64_session *g) {
         }
     }
     g->state = G64_SESSION_STARTED;
+}
+
+void g64_session_hold_start(g64_session *g, int on) {
+    if (g && g->host)
+        g->holdChoice = on != 0;
 }
 
 int g64_session_lobby(g64_session *g) {

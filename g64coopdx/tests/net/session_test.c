@@ -1153,6 +1153,41 @@ static void test_lobby_pack(uint32_t start) {
     net_close(hs);
 }
 
+/* A full room waits while the host holds its start (g64_session_hold_start), and starts once the hold ends. */
+static void test_hold_start(uint32_t start) {
+    uint32_t clock = start;
+    char err[128];
+    net_socket *hs = net_open(0, err, sizeof err), *js = net_open(0, err, sizeof err);
+    g64_session *h = g64_session_host(hs, 2, ROM, 0, 3), *j;
+    net_addr to;
+    int i, held;
+    memset(&to, 0, sizeof to);
+    to.family = 4, to.ip[0] = 127, to.ip[3] = 1, to.port = net_port(hs);
+    g64_session_set_build(h, BUILD);
+    g64_session_send_pack(h, NULL, NULL);
+    g64_session_hold_start(h, 1);
+    j = g64_session_join(js, &to, ROM, "one");
+    g64_session_set_build(j, BUILD);
+    for (i = 0; i < 100; i++) {
+        clock += 10;
+        g64_session_poll(h, clock, NULL, NULL);
+        g64_session_poll(j, clock, NULL, NULL);
+    }
+    held = g64_session_joined(h) == 2 && g64_session_poll(h, clock, NULL, NULL) == G64_SESSION_WAITING;
+    g64_session_hold_start(h, 0);
+    for (i = 0; i < 30; i++) {
+        clock += 10;
+        g64_session_poll(h, clock, NULL, NULL);
+        g64_session_poll(j, clock, NULL, NULL);
+    }
+    check(held && g64_session_poll(j, clock, NULL, NULL) == G64_SESSION_STARTED,
+          "hold start: a full room waits while the host holds its start, then starts");
+    g64_session_free(h);
+    g64_session_free(j);
+    net_close(hs);
+    net_close(js);
+}
+
 int main(void) {
     char err[128];
     net_socket *sock[PLAYERS];
@@ -1375,6 +1410,7 @@ int main(void) {
     }
     test_pack(&clock);
     test_lobby_pack(clock);
+    test_hold_start(clock);
     net_shutdown();
     printf("%s: %d failures\n", failures ? "FAIL" : "ok", failures);
     return failures ? 1 : 0;

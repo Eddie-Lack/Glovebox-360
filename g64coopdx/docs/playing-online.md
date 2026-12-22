@@ -114,17 +114,20 @@ While the session waits (before the first start, and back in the lobby), **HOSTI
 **CANCEL**: **LEVEL**, **PACK**, **OPTIONS** (the pack's options, when it has some), **BALL CONTROLS**, **BALLS**,
 **WORLDS** and **CUSTOM**. The host changes them with the players in. Nobody has to leave.
 
-- **PACK** goes through the packs and **NONE**. Each player in the room who lacks the new pack is asked about it on
-  **JOINING**, as at a join. A player who takes it downloads it there. Until then the host's note counts them as
+- **PACK** goes through the packs and **NONE**. It passes over a pack that holds a level of the game. The players
+  get the choice once it settles: 1.5 seconds after the last step, when the host leaves the bar, or at **START NOW**.
+  A pack the bar only passed isn't offered. A full room doesn't start while the choice settles.
+- Each player in the room who lacks the new pack is asked about it on **JOINING**, as at a join. A player who takes it downloads it there. Until then the host's note counts them as
   getting the pack, and the next game starts without them. They join it once they have it.
 - A player who says no, or whose program refuses the pack, leaves the room with the reason on their start screen.
 - A pack that stays on the host's machine (one made from a level of the game) can't be chosen while the session waits.
-  The host's page shows why, and the pack stays as it was.
+  If one is chosen all the same, the host's page shows why, and the pack goes back to the session's.
+- The custom options changed in the pause menu during a game stay for the next one.
 - **CUSTOM** opens the CUSTOM page without its **START**. B goes back to **HOSTING**.
 - A joiner's **JOINING** page has a **NEXT GAME** panel: the level, the pack, **BALL CONTROLS**, **BALLS**,
   **WORLDS**, **CUSTOM** and each custom option that isn't at its default.
-- **START NOW** starts with the latest choices. So does a room that fills up. A player who joins later gets them
-  too.
+- **START NOW** starts with the latest choices. So does a room that fills up before the first game. Back in the
+  lobby, only **START NOW** starts the next game. A player who joins later gets the choices too.
 - A player who doesn't answer within 10 seconds loses their place.
 - The level editor, singleplayer's tools and a pack's **SOLO** have no **Back to the lobby**.
 - A game started from a command prompt has no start screen to go back to. Its host has no **Back to the lobby**, and

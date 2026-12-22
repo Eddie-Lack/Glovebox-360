@@ -4101,6 +4101,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         if (L.connecting && L.hosting && netplay_lobby_host()) {
             /* The host's latest choices: the session shows them to the joiners, and the start takes them. */
             lobby_pack_settle(&L, 0);
+            /* A full room doesn't start with the old pack while the new choice settles. */
+            netplay_lobby_hold(lobbyPackWait);
             send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
             netplay_lobby_update();
         }

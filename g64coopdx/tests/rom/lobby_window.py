@@ -10,8 +10,9 @@ joiner from the command line has no start screen to go back to: it leaves, as Le
 didn't play the first game joins the waiting room from the start screen. The A held through Yes doesn't press a bar:
 the host stays on HOSTING. With the players in, the host chooses the pack Flood on HOSTING's PACK bar (its start
 level, Atlantis 1, comes on the LEVEL bar), and both joiners download it from their JOINING pages. The host opens
-CUSTOM and sets GRAVITY to 1.25X. The joiners' JOINING pages show the pack, the level and the option. The host presses
-START NOW, with Enter held for a quarter of a second: the pause menu must stay shut. All three play the new game from
+CUSTOM and sets GRAVITY from 1.25X, set in the first game's pause menu, to 1.5X. The joiners' JOINING pages show the
+pack, the level and the option. The host presses START NOW, with Enter held for a quarter of a second: the pause menu
+must stay shut. All three play the new game from
 power-on in level 10, with Flood's script and the option.
 
 Every program must end each game with 0 desyncs, and the host with 0 hash mismatches.
@@ -72,12 +73,18 @@ def downloaded(program, name, seconds):
 
 
 def step_until(display, program, key, pattern, most=12):
-    """Presses key until the program's output has pattern after the presses began."""
+    """Presses key until the program's output has pattern after the presses began. After the first press the window
+    keeps its focus: the presses come 0.3 seconds apart, well inside the PACK bar's settle time."""
+    env = dict(os.environ, DISPLAY=display)
     start = len(program.text())
-    for _ in range(most):
+    for n in range(most):
         if re.search(pattern, program.text()[start:]):
             return True
-        tap(display, program, key)
+        if n == 0:
+            tap(display, program, key)
+        else:
+            subprocess.run(["xdotool", "key", key], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.3)
     return re.search(pattern, program.text()[start:]) is not None
 
 
@@ -114,6 +121,19 @@ def back_to_lobby(args, work, display):
                                     r"menu test: the pause menu is at Leave\n", 10, "log") is not None,
                     "the joiner's pause menu has no Back to the lobby")
         press(display, joiner, "x", "x")
+        # The host's Custom during the game: down to Custom, A opens its list at GRAVITY, right changes it. B goes
+        # back to the rows, up goes back to Continue, and B closes the menu.
+        open_pause(display, host, "Down", "Down", "Down", "Down")
+        ok &= check(host.wait_for(r"menu test: the pause menu is at Custom\n", 10, "log") is not None,
+                    "the host's pause menu has Custom")
+        press(display, host, "c")
+        ok &= check(host.wait_for(r"menu test: the pause menu is at GRAVITY 1X\n", 10, "log") is not None,
+                    "Custom opens at GRAVITY")
+        press(display, host, "Right")
+        ok &= check(host.wait_for(r"custom option GRAVITY is 1.25X\n", 10, "log") is not None,
+                    "the host changes GRAVITY during the game")
+        press(display, host, "x", "Up", "Up", "Up", "Up", "x")
+        time.sleep(2)
         # The host: Start, up to Exit, A opens its list, down to Back to the lobby, A asks, and A again answers No
         # (chosen at first).
         open_pause(display, host, "Up", "c", "Down")
@@ -160,6 +180,10 @@ def back_to_lobby(args, work, display):
         ok &= check(lobbyAt >= 0 and "player 1 of 4" not in first[lobbyAt:],
                     "the A held through Yes doesn't start a game: the host waits on HOSTING")
         joinFirst = {"BUDDY": len(joiner.log()), "THIRD": len(third.log())}
+        # The change made during the game is the next game's: the joiner's NEXT GAME panel shows it.
+        ok &= check(joiner.wait_for(r"back in the lobby, joining\n(.|\n)*"
+                                    r"start screen next game: [^\n]*GRAVITY 1.25X\n", 30) is not None,
+                    "the GRAVITY changed during the game stays for the next game")
         # HOSTING's bars in the lobby: COPY CODE, START NOW (chosen at first), CANCEL, LEVEL, PACK, then the rules
         # and CUSTOM. PACK goes through the packs to Flood, whose start level comes on the LEVEL bar.
         ok &= check(to_bar(display, host, "PACK"), "HOSTING has a PACK bar in the lobby")
@@ -187,14 +211,15 @@ def back_to_lobby(args, work, display):
                     "CUSTOM from HOSTING has no START or PLAY: HOSTING's START NOW starts the game")
         ok &= check(to_bar(display, host, "GRAVITY"), "CUSTOM has GRAVITY")
         tap(display, host, "Right")
-        ok &= check(host.wait_for(r"start screen custom: GRAVITY 1.25X\n", 10) is not None, "GRAVITY goes to 1.25X")
+        ok &= check(host.wait_for(r"start screen custom: GRAVITY 1.5X\n", 10) is not None,
+                    "GRAVITY goes on from the game's 1.25X to 1.5X")
         cheats_window.settle(1)
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-custom")
         tap(display, host, "Escape")
-        ok &= check(host.wait_for(r"start screen custom: GRAVITY 1.25X\n(.|\n)*start screen bar: CUSTOM\n", 10)
+        ok &= check(host.wait_for(r"start screen custom: GRAVITY 1.5X\n(.|\n)*start screen bar: CUSTOM\n", 10)
                     is not None, "B goes back to HOSTING at CUSTOM")
         for name, who in (("BUDDY", joiner), ("THIRD", third)):
-            ok &= check(who.wait_for(r"start screen next game: level 10, pack Flood, balls \w+, GRAVITY 1.25X\n", 30)
+            ok &= check(who.wait_for(r"start screen next game: level 10, pack Flood, balls \w+, GRAVITY 1.5X\n", 30)
                         is not None, "%s's JOINING page shows the pack, the level and GRAVITY" % name)
         cheats_window.settle(1)
         cheats_window.shot(display, window_of(host.proc.pid, display), "lobby-level")
@@ -217,8 +242,8 @@ def back_to_lobby(args, work, display):
         for name, who, at in (("HOSTY", host, len(first)), ("BUDDY", joiner, joinFirst["BUDDY"]),
                               ("THIRD", third, joinFirst["THIRD"])):
             again = who.log()[at:]
-            ok &= check('level pack "Flood" is a script' in again and "custom options: gravity=125" in again,
-                        "%s's new game has Flood's script and GRAVITY 1.25X" % name)
+            ok &= check('level pack "Flood" is a script' in again and "custom options: gravity=150" in again,
+                        "%s's new game has Flood's script and GRAVITY 1.5X" % name)
         time.sleep(2)
         ok &= check("the pause menu is open" not in host.text()[len(firstOut):],
                     "the Enter held on START NOW doesn't open the pause menu")

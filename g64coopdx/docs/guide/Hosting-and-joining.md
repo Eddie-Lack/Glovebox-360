@@ -53,8 +53,10 @@ On `HOSTING`, below `CANCEL`: `LEVEL`, `PACK`, `OPTIONS` (when the pack has some
 Change them with your friends in the room. Nobody has to leave
 
 - This works before the first game, and after `Back to the lobby`
+- `PACK` skips packs that hold a level of the game
+- Your friends get the new pack once you stop on it for a moment, or leave the bar, or press `START NOW`
 - A new pack: each player without it is asked on `JOINING`. The next game starts without a player who's still downloading. They come in once they have it
-- A pack that holds a level from your ROM can't be chosen here
+- A room that fills up starts the first game at once. Back in the lobby, only `START NOW` starts
 - `CUSTOM` opens the `CUSTOM` page. `B` goes back
 - `START NOW` starts with your latest choices
 
