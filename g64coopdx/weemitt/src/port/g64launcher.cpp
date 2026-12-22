@@ -2416,6 +2416,10 @@ static void swap_panel(int i) {
             snprintf(text, sizeof text, "%d", sp->soundsUsed);
             G64TitlePanelRow("SOUNDS", text, 0);
         }
+        if (sp->models > 0) {
+            snprintf(text, sizeof text, "%d", sp->modelsUsed);
+            G64TitlePanelRow("MODELS", text, 0);
+        }
     }
     if (sp->why[0])
         G64TitlePanelText(sp->why);

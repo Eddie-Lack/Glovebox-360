@@ -2,7 +2,7 @@
 
 _Back to the [guide](README.md)_
 
-A swap pack puts your own pictures in place of the game's textures, and your own sounds in place of its sound effects and songs
+A swap pack puts your own pictures in place of the game's textures, your own sounds in place of its sound effects and songs, and your own models in place of the gloves and balls
 
 It changes what your own window shows, and nothing else. The other players see their own swaps, or the game as it is. A game with different swaps on each machine plays the same
 
@@ -23,6 +23,11 @@ In `swaps` in your own folder (see _[Your own folder](Getting-started.md#your-ow
           145-engine-loop.wav
         music/
           60-title.wav
+        models/
+          glove.obj
+          glove.png
+          ball.obj
+          ball.png
 
 The game makes the `swaps` folder at its first start
 
@@ -83,11 +88,26 @@ The files hold samples of 8, 16 or 24 bits, in one or two channels, at 4000 to 9
 
 Start the game with `GLOVER_SOUND_LOG` set, the same way as `GLOVER_TEXTURE_DUMP`. The game's output then names each effect and song the first time the game plays it, as `sound: effect 12` or `sound: song 60`
 
+## The glove and ball
+
+`models/glove.obj` takes the place of every glove you see, and `models/ball.obj` of every ball. Each is a Wavefront OBJ file, as most 3D programs export it. `glove.png` and `ball.png` are their pictures. Without a picture, the model is white
+
+- The game reads the points (`v`), texture places (`vt`), normals (`vn`) and faces (`f`). It leaves out every other line
+- A face with more than three corners is cut into triangles
+- At most 8192 triangles
+- A picture's sides are each 32, 64, 128 and so on, up to 4096 pixels
+- Each player's color still tints their glove and ball
+- The model moves and turns with the glove or ball. It doesn't bend with the glove's fingers
+
+Sizes, in the file's units: the game's ball is about 306 across, around the point 0, 0, 0. The glove is about 350 wide, 445 tall and 280 deep, around the same point. Up is +y
+
+The models show in online games. `SINGLEPLAYER`'s `CONTINUE` and `NEW GAME` show the game's own gloves and balls
+
 ## On the menu
 
 `MODS`, then `SWAPS`. See _[SWAPS](The-menu.md#swaps)_
 
-A texture that two packs replace shows the picture of the pack higher on the list
+A texture, sound or model that two packs replace comes from the pack higher on the list
 
 ---
 

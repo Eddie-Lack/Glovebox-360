@@ -229,6 +229,8 @@ static struct {
     u32 texFrom[8];
     u32 texTo[8];
     u32 mtxName;        /* g64coopdx: the name of the model matrices that follow, or 0 (G_NOOP 6, below) */
+    int modelPending;   /* g64coopdx: a model swap's kind + 1, drawn at the next model matrix (gfx_swap.c) */
+    int modelSkip;      /* g64coopdx: the named glove's or ball's own triangles are left out */
     int outline;        /* g64coopdx: the triangles belong to a start screen bar, outlined in black (G_NOOP, below) */
     /* g64coopdx: an eye's picture (gfx_dl_set_eye). proj is then the eye's projection, and these keep the game's. */
     float gameProj[16]; /* the projection as the game's commands made it; proj when no eye is set */
@@ -911,6 +913,11 @@ static void triangle(int i0, int i1, int i2) {
     GfxVertex tri[3];
     GfxVertex clipped[6];
     GfxVertex *poly = tri;
+
+    /* g64coopdx: a model swap draws in this glove's or ball's place (G_NOOP 6). */
+    if (rsp.modelSkip) {
+        return;
+    }
     int n = 3;
 
     if (i0 >= NUM_VERTICES || i1 >= NUM_VERTICES || i2 >= NUM_VERTICES) {
@@ -1573,6 +1580,8 @@ static u32 othermode_mask(u32 w0) {
 }
 
 /* Every command but the display list controls and the ones that take more than one word. */
+static void run_list(u32 addr, int depth);
+
 static void command(u32 op, u32 w0, u32 w1) {
     GfxTile *t;
 
@@ -1589,6 +1598,15 @@ static void command(u32 op, u32 w0, u32 w1) {
     switch (op) {
         case G_MTX:
             matrix(w0, w1);
+            /* g64coopdx: a model swap in place of a named glove or ball (G_NOOP 6, below): drawn with the first
+               model matrix after the name. Its list keeps to the matrix it finds. */
+            if (rsp.modelPending && !rsp.host && !(((w0 >> 16) & 0xFF) & G_MTX_PROJECTION)) {
+                int kind = rsp.modelPending - 1;
+                rsp.modelPending = 0;
+                rsp.modelSkip = 0;
+                run_list(GFX_MODEL_LIST(kind), 1);
+                rsp.modelSkip = 1;
+            }
             break;
         case G_MOVEMEM:
             move_mem((w0 >> 16) & 0xFF, w1);
@@ -1798,6 +1816,9 @@ static void command(u32 op, u32 w0, u32 w1) {
                    many copies of one shape close together names them (Glod's pods, src/game/g64pod.c): the nearest
                    copy of the frame before is often another part. */
                 rsp.mtxName = w1;
+                /* g64coopdx: a glove's or ball's name starts a model swap's place; the end of the name ends it. */
+                rsp.modelPending = (w1 >> 24) == 0x03 && gfx_swap_model_has((int)(w1 & 1)) ? (int)(w1 & 1) + 1 : 0;
+                rsp.modelSkip = 0;
             } else if ((w0 & 0xFFFFFF) == 7) {
                 /* 7: the farthest move between two game frames that still blends, for this frame's models and
                    camera, in world units. 0 is the renderer's own limits. Glod's pods move faster than they allow. */
@@ -1960,6 +1981,8 @@ void gfx_dl_begin_frame(void) {
     rsp.colorImage = 0;
     rsp.pathHash = 0;
     rsp.mtxName = 0;
+    rsp.modelPending = 0;
+    rsp.modelSkip = 0;
     gfxLayer.kind = 0;
     gfxLayer.next = 0;
     rsp.projRec = -1;

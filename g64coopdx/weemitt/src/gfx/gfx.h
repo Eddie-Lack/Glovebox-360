@@ -271,6 +271,19 @@ int gfx_swap_add(unsigned long long key, const unsigned char *rgba, int w, int h
 void gfx_swap_clear(void);
 /* The number of swaps and their pictures' bytes. */
 void gfx_swap_stats(int *count, unsigned long long *bytes);
+/* g64coopdx: glove and ball model swaps (docs/swap-packs.md). A model takes the place of every glove (kind 0) or
+   ball (kind 1) that a view draw names for the renderer (G_NOOP 6 with a name 0x03000000 | owner << 1 | ball): the
+   model is drawn with the first model matrix after the name, and the glove's or ball's own triangles are left out
+   until the name ends. tris is count triangles of three corners each: a corner is its place (3 numbers, in the
+   model's units), its texture place (2, 0 to 1 across the picture, v up) and its normal (3). rgba is the picture,
+   w x h pixels of RGBA8, rows from the top; each side is 32 times a power of two, at most 4096. NULL draws the model
+   white. The data is copied. Returns 0, or -1 when the model or picture is refused. Call it outside a frame. */
+#define GFX_MODEL_GLOVE 0
+#define GFX_MODEL_BALL 1
+#define GFX_MODEL_MAX_TRIANGLES 8192
+int gfx_swap_model(int kind, const float *tris, int count, const unsigned char *rgba, int w, int h);
+/* Removes both models. */
+void gfx_swap_model_clear(void);
 /* While set, dump is called once for each texture that the renderer decodes and hasn't passed to it before, with
    its key and its RGBA8 texels (rows from the top). NULL stops it. */
 void gfx_swap_set_dump(void (*dump)(unsigned long long key, const unsigned char *rgba, int w, int h));

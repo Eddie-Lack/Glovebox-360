@@ -122,3 +122,10 @@ void gfx_swap_stats(int *count, unsigned long long *bytes) {
 
 void gfx_swap_set_dump(void (*dump)(unsigned long long key, const unsigned char *rgba, int w, int h)) {
 }
+
+int gfx_swap_model(int kind, const float *tris, int count, const unsigned char *rgba, int w, int h) {
+    return -1;
+}
+
+void gfx_swap_model_clear(void) {
+}

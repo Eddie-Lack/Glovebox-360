@@ -77,6 +77,10 @@ const u8 *gfx_mem(u32 addr, u32 size) {
     if (addr == 0) {
         return NULL;
     }
+    /* g64coopdx: a model swap's list and vertices (gfx_swap.c), outside the game's memory. */
+    if (addr >= GFX_MODEL_FIRST && addr < GFX_MODEL_PICTURE_FIRST) {
+        return gfx_swap_model_mem(addr, size);
+    }
     if (mem.hi != 0) {
         if (addr < mem.lo || addr >= mem.hi || size > mem.hi - addr) {
             return NULL;

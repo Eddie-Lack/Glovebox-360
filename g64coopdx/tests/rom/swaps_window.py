@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Swap packs in the real window, under Xvfb, with a host and a joiner through a lobby on this machine.
 The test first runs the program without a window for a few frames of level 12, with GLOVER_TEXTURE_DUMP set, and
-reads the keys of the textures it wrote. It then gives each player other swap packs for those textures, with
-pictures of one color: the host's pack paints them magenta at twice their size, and the joiner's list has a pack
-that paints them green, then the magenta pack turned off. Each pack also plays a tone of its own in place of every
-song: 500 Hz for the magenta pack, 800 Hz for the green one. The pictures and the tones are made here and stay in
-the test's folder. The programs' sound goes to a file (SDL's disk driver).
+reads the keys of the textures it wrote. It then gives each player other swap packs:
+- the host's pack paints those textures magenta at twice their size, draws each glove as a yellow cube and each
+  ball as a cyan one, and plays a tone of 500 Hz in place of every song and of 250 Hz in place of every effect;
+- the joiner's list has a pack that paints the textures green and plays 800 Hz in place of every song, then the
+  host's pack turned off.
+The pictures, models and tones are made here and stay in the test's folder. The programs' sound goes to a file
+(SDL's disk driver).
 
 Both play level 12 (Atlantis 3, whose exit takes a glove without its ball) of a script pack that puts every glove
-at the level's exit from frame 300 on. Each window must show its own swap's color, each program's sound must hold
-its own pack's tone more than the other's, both players must leave the level by the exit, and both programs must
-end with 0 desyncs, and the host with 0 hash mismatches.
+at the level's exit from frame 300 on. Each window must show its own swaps' colors, and the host's its yellow
+gloves. Each program's sound must hold its own pack's tones far more than the other's. Both players must leave the
+level by the exit, and both programs must end with 0 desyncs, and the host with 0 hash mismatches.
     tests/rom/swaps_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby [--keep]
 It needs the ROM, Xvfb, xdotool, ImageMagick and Python's zlib, and skips without them.
 """
@@ -33,7 +35,6 @@ import startscreen
 from startscreen import Program, check
 from cheats_window import clean_end, level_now, window_of, wait_level
 from hide_window import picture, wait_frame
-from hud_window import middle_color
 
 SCRIPT = """function on_frame()
   if game.level() ~= 12 or game.frame() < 300 or game.frame() % 20 ~= 0 then
@@ -161,6 +162,25 @@ def sound_rate(program):
     return int(m.group(1)) if m else 0
 
 
+def cube_obj(half):
+    """A cube's OBJ text, each face with the whole picture, its corners counterclockwise seen from outside."""
+    points = [(x, y, z) for x in (-half, half) for y in (-half, half) for z in (-half, half)]
+    faces = [(1, 2, 4, 3), (5, 7, 8, 6), (1, 5, 6, 2), (3, 4, 8, 7), (1, 3, 7, 5), (2, 6, 8, 4)]
+    text = "".join("v %g %g %g\n" % p for p in points) + "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+    return text + "".join("f %d/1 %d/2 %d/3 %d/4\n" % f for f in faces)
+
+
+def model_pack(home, folder):
+    """A glove of a yellow cube and a ball of a smaller cyan one, each about the size of the game's own."""
+    models = os.path.join(home, *DATA, "swaps", folder, "models")
+    os.makedirs(models)
+    for name, half, rgba in (("glove", 180, (255, 255, 0, 255)), ("ball", 150, (0, 255, 255, 255))):
+        with open(os.path.join(models, name + ".obj"), "w") as f:
+            f.write(cube_obj(half))
+        with open(os.path.join(models, name + ".png"), "wb") as f:
+            f.write(png(64, 64, rgba))
+
+
 def write_list(home, lines):
     with open(os.path.join(home, *DATA, "swaps.txt"), "w") as f:
         f.write("".join(line + "\n" for line in lines))
@@ -174,10 +194,31 @@ def green(c):
     return c[1] > 0.4 and c[0] < 0.25 and c[2] < 0.25
 
 
+def floor_color(path):
+    """The mean red, green and blue, 0 to 1, of the floor at the window's lower left, away from the gloves."""
+    out = subprocess.run(["convert", path, "-crop", "160x100+0+290", "-format",
+                          "%[fx:mean.r] %[fx:mean.g] %[fx:mean.b]", "info:"], stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL).stdout.decode().split()
+    try:
+        return tuple(float(v) for v in out)
+    except ValueError:
+        return (-1.0, -1.0, -1.0)
+
+
+def yellow_share(path):
+    """The share of the picture's pixels that are yellow."""
+    out = subprocess.run(["convert", path, "-fx", "(r>0.6&&g>0.6&&b<0.3)?1:0", "-format", "%[fx:mean]", "info:"],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
+    try:
+        return float(out.strip())
+    except ValueError:
+        return -1.0
+
+
 def shot(display, program, work, label):
     path = os.path.join(work, label + ".png")
     wid = window_of(program.proc.pid, display)
-    return middle_color(path) if wid and picture(display, wid, path) else (-1.0, -1.0, -1.0)
+    return floor_color(path) if wid and picture(display, wid, path) else (-1.0, -1.0, -1.0)
 
 
 def wait_gone(program, level, seconds):
@@ -219,6 +260,7 @@ def main():
     song_tones(join_home, "green", 10)
     song_tones(join_home, "magenta", 16)
     effect_tones(host_home, "magenta", 32)
+    model_pack(host_home, "magenta")
     pack = os.path.join(work, "exit-test")
     os.makedirs(pack)
     with open(os.path.join(pack, "pack.txt"), "w") as f:
@@ -259,6 +301,10 @@ def main():
             jc = shot(display, joiner, work, "joiner")
             ok &= check(magenta(hc), "the host's picture is its swap's magenta: %s" % (hc,))
             ok &= check(green(jc), "the joiner's picture is its swap's green: %s" % (jc,))
+            hy = yellow_share(os.path.join(work, "host.png"))
+            jy = yellow_share(os.path.join(work, "joiner.png"))
+            ok &= check(hy > 0.005 and 0 <= jy < hy / 10, "the host's gloves are its pack's yellow cubes: %.4f of "
+                        "its picture, %.4f of the joiner's" % (hy, jy))
             ok &= check(re.search(r"swap packs: 1279 sounds in use", host.text()) is not None and
                         re.search(r"swap packs: 255 sounds in use", joiner.text()) is not None,
                         "each program uses the sounds of the pack that is on: the host 1024 effects and 255 songs, "
