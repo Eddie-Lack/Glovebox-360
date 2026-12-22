@@ -169,6 +169,7 @@ void settings_defaults(Settings *st) {
     st->vrTurn = 0;
     st->vrScale = 1;
     st->menuMusic = 1;
+    st->updateCheck = 1;
     st->volume = VOLUME_DEFAULT;
     st->musicVolume = 100;
     st->effectsVolume = 100;
@@ -453,6 +454,8 @@ void settings_load(Settings *st, const char *path) {
             st->soloBlend = atoi(val) != 0;
         } else if (!strcmp(key, "solo_long_sound")) {
             st->soloLongSound = atoi(val) != 0;
+        } else if (!strcmp(key, "check_updates")) {
+            st->updateCheck = atoi(val) != 0;
         } else if (!strcmp(key, "console_picture")) {
             st->consolePicture = atoi(val) != 0;
         } else if (!strcmp(key, "camera_follow")) {
@@ -627,6 +630,7 @@ static void for_file(const Settings *st, Settings *out) {
     KEEP(pauseStyle);
     KEEP(soloChosis); KEEP(soloModels); KEEP(soloFreeCamera); KEEP(soloSkipBoot);
     KEEP(soloShortTaps); KEEP(soloRoundStick); KEEP(soloBlend); KEEP(soloLongSound); KEEP(consolePicture);
+    KEEP(updateCheck);
 #undef KEEP
 }
 
@@ -677,6 +681,10 @@ int settings_save(const Settings *live, const char *path) {
                 st->infiniteLives, st->infiniteHealth, st->unlockAll, st->levelSelect, st->pauseCheats);
     }
     fprintf(f, "[vr]\nvr=%d\nvr_turn=%d\nvr_scale=%d\n", st->vr, st->vrTurn, st->vrScale);
+    if (own_folder()) {
+        /* g64coopdx's updater (src/update): 1 asks GitHub for a newer release at the start. */
+        fprintf(f, "[updates]\ncheck_updates=%d\n", st->updateCheck);
+    }
     fprintf(f, "[appearance]\n# pause_style: the online pause menu's look, 0 Glover to 6 Deluxe.\npause_style=%d\n",
             st->pauseStyle);
     fprintf(f, "[studio]\n# The studio's windows that show: 1 or 0.\nstudio_search=%d\nstudio_input=%d\nstudio_level=%d\nstudio_states=%d\n",

@@ -21,7 +21,7 @@ Past the first or the last bar, the choice goes round to the other end
 
 | Page | What's on it |
 | --- | --- |
-| First page | `SINGLEPLAYER`, `MULTIPLAYER`, `LEVEL EDITOR`, `SETTINGS`, `MODS`, `EXIT`. The panel shows your name, colors, glove and ball, and `FRIENDS`: the players of your last online game |
+| First page | `UPDATE` when a newer release is out (_[Updates](Settings.md#updates)_), `SINGLEPLAYER`, `MULTIPLAYER`, `LEVEL EDITOR`, `SETTINGS`, `MODS`, `EXIT`. The panel shows your name, colors, glove and ball, and `FRIENDS`: the players of your last online game |
 | `SINGLEPLAYER` | `CONTINUE`, `NEW GAME`, `PRACTICE` (`LEVEL SELECT`, `CHEATS`, `LOAD PACK`), `STUDIO`, `CUSTOM`, `ARCHIPELAGO`, `OPTIONS`. See _[Singleplayer](Singleplayer.md)_ |
 | `MULTIPLAYER` | `HOST GAME` and `JOIN GAME`. See _[Hosting and joining](Hosting-and-joining.md)_ |
 | `LEVEL EDITOR` | `CANVAS`, `EDIT LEVEL`, `EDIT PACK`, `MY LEVELS`. See _[The level editor](The-level-editor.md)_ |

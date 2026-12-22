@@ -91,7 +91,9 @@ enum { PORT_SET_VSYNC, PORT_SET_MAX_FPS, PORT_SET_RENDER_SCALE, PORT_SET_MSAA, P
        /* Solo's console options (docs/console-faithful.md, milestone 2), 0 or 1: short taps, the round stick, the
           blended frames, the long sound delay; and the console picture, in any game. */
        PORT_SET_SOLO_SHORT_TAPS, PORT_SET_SOLO_ROUND_STICK, PORT_SET_SOLO_BLEND, PORT_SET_SOLO_LONG_SOUND,
-       PORT_SET_CONSOLE_PICTURE };
+       PORT_SET_CONSOLE_PICTURE,
+       /* The updater's check at the start (src/update/update.h), 0 or 1. */
+       PORT_SET_UPDATE_CHECK };
 int port_setting(int which);
 void port_set_setting(int which, int value);
 /* Reads the player's saved name (name.txt in the program's folder) unless a name was already given. */

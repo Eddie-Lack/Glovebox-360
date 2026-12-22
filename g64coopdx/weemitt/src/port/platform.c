@@ -40,7 +40,9 @@ int engine_load(struct Engine *e, const void *buffer);
 #include "g64launcher.h"
 #include "soundtable.h"
 #include "../../../src/archipelago/apclient.h"
+#include "../../../src/update/update.h"
 #include "../game/g64title.h"
+#include "g64version.h"
 #endif
 #include "settings.h"
 #include "mouselook.h"
@@ -2092,6 +2094,7 @@ static int *setting_field(int which, int *min, int *max) {
     case PORT_SET_SOLO_BLEND: *max = 1; return &st->soloBlend;
     case PORT_SET_SOLO_LONG_SOUND: *max = 1; return &st->soloLongSound;
     case PORT_SET_CONSOLE_PICTURE: *max = 1; return &st->consolePicture;
+    case PORT_SET_UPDATE_CHECK: *max = 1; return &st->updateCheck;
     default: return NULL;
     }
 }
@@ -4542,6 +4545,17 @@ int main(int argc, char **argv) {
     /* The command line's options last for this run: settings.ini keeps its own values for them. */
     settings_keep_file(&fileSettings, &settings);
     use_input_labels(&settings);
+#ifdef PORT_STUDIO
+    if (!opt.headlessFrames) {
+        /* g64coopdx: the updater (src/update/update.h). It removes the last update's old files, and asks for a newer
+           release on a thread of its own when the setting lets it. Builds that aren't releases don't ask. */
+        char *base = SDL_GetBasePath(), *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
+        if (base && pref)
+            g64_update_start(argc, argv, g64_version(), base, pref, settings.updateCheck);
+        SDL_free(base);
+        SDL_free(pref);
+    }
+#endif
 #if defined(__linux__)
     if (getenv("DISPLAY") == NULL && getenv("WAYLAND_DISPLAY") == NULL) {
         die("%s", "There is no display: DISPLAY and WAYLAND_DISPLAY are not set.");
@@ -4802,6 +4816,22 @@ menu_again:
             }
 
             if (r < 0) {
+                if (g64_update_ready()) {
+                    /* The start screen's UPDATE put the new program in place: the window closes, and the new program
+                       starts with the same command line. */
+                    plog_printf("g64coopdx: the update is in place, the program starts again");
+                    note_window_place();
+                    menu_shutdown();
+                    gfx_shutdown();
+                    SDL_GL_DeleteContext(gl);
+                    SDL_DestroyWindow(window);
+                    SDL_Quit();
+                    if (g64_update_restart() != 0) {
+                        fprintf(stderr, "g64coopdx: the new program didn't start\n");
+                    }
+                    return 0;
+                }
+                g64_update_stop();
                 return 0;
             }
             online = r == 1;
@@ -5800,6 +5830,9 @@ menu_again:
 #ifdef PORT_STUDIO
     /* A search runs in its own processes: it is asked to stop when the studio ends. */
     studio_stop_search();
+#endif
+#ifdef PORT_STUDIO
+    g64_update_stop();
 #endif
     note_window_place();
     menu_shutdown();
