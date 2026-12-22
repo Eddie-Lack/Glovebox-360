@@ -449,6 +449,8 @@ void G64FindObjectTrace(u32 id);
    parser and the code that makes enemies and pick-ups call it where a level file names something the game doesn't
    have. Online, the level's players then go back to the hub. */
 void G64Unplayable(const char *what);
+/* After the game's step stopped halfway for want of memory: undoes a player's swap that was under way. */
+void G64StepStopped(void);
 /* After the level file is read: stops the level when its file lacks what its own code uses. */
 void G64CheckLevelNeeds(s32 level);
 

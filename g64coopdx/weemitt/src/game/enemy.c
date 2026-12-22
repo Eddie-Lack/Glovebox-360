@@ -1242,6 +1242,10 @@ void NMEActionFire1(Enemy *enemy) {
 }
 
 void NMEActionHoldPlayer(Actor *enemy, Vec3 *pos, s32 num, s32 flags) {
+    /* g64coopdx: num is one of the enemy's 8 spheres. A level pack's file sets it (docs/discovery/level-file-safety.md). */
+    if (num < 0 || num > 7) {
+        num = 0;
+    }
     if (controlMethod != CONTROL_BALL) {
         if (cameraInfo.focus == &ball.pos) {
             cameraInfo.focus = &hand.pos;

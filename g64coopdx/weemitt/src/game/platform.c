@@ -1468,7 +1468,7 @@ void CalculatePlatformInfo(Platform *platform, f32 offsetY) {
 
 void RecalculatePlatformInfo(Platform *platform) {
     s16 *idx;
-    Mesh *mesh = platform->actor.inst->obj->mesh;
+    Mesh *mesh;
     Vec3 e1;
     Vec3 e2;
     Matrix matrix;
@@ -1482,6 +1482,12 @@ void RecalculatePlatformInfo(Platform *platform) {
     if (platform->flags & 0x20084) {
         return;
     }
+    /* g64coopdx: a dummy platform has no model. A level pack's file can give one a sparkle, which calls this
+       (docs/discovery/level-file-safety.md). */
+    if (platform->actor.inst == NULL) {
+        return;
+    }
+    mesh = platform->actor.inst->obj->mesh;
     platform->lastUpdate = frameCount;
     if (platform->motion == NULL && platform->actor.rotQuat.w == 1.0f) {
         for (i = 0; i < mesh->numFaces; i++) {

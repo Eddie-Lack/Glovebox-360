@@ -646,7 +646,9 @@ GameSprite *PrintSpritesOpaque(void) {
     spriteXluMode[1] = 0;
     gSPDisplayList(glistp++, rspInitForSprites_dl);
     gSPDisplayList(glistp++, rdpInitForSprites_dl);
-    fm = 128000 / (fog.max - fog.min);
+    /* g64coopdx: under water the fog's near end moves toward the water's: a level pack's file can make it meet the
+       far end (docs/discovery/level-file-safety.md). */
+    fm = 128000 / (fog.max != fog.min ? fog.max - fog.min : 1);
     if (fog.on) {
         gSPDisplayList(glistp++, setrend_light_fog2);
     }
@@ -683,7 +685,9 @@ void PrintSpritesTranslucent(GameSprite *sprite) {
     spriteXluMode[1] = 0;
     gSPDisplayList(glistp++, rspInitForSprites_dl);
     gSPDisplayList(glistp++, rdpInitForSprites_dl);
-    fm = 128000 / (fog.max - fog.min);
+    /* g64coopdx: under water the fog's near end moves toward the water's: a level pack's file can make it meet the
+       far end (docs/discovery/level-file-safety.md). */
+    fm = 128000 / (fog.max != fog.min ? fog.max - fog.min : 1);
     if (fog.on) {
         gSPDisplayList(glistp++, setrend_light_fog2);
     }

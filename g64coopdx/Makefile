@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build studio-sound-build studio-sound
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps levfuzz-build levfuzz forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules custom-build custom customwindow instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps levfuzz-build levfuzz memfull-build memfull forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules custom-build custom customwindow instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -491,6 +491,22 @@ swaps: swaps-build
 LEVFUZZ_COPIES ?= 40
 LEVFUZZ_SRC := tests/rom/levfuzz.c src/client/levcheck.c src/client/pack.c src/client/packzip.c $(MODELS_SRC) third_party/monocypher/monocypher.c \
     weemitt/src/port/statehash.c
+# A level that fills the game's memory while it runs stops as unplayable (tests/rom/memfull.c), with the ROM. Linux
+# and Windows print the same.
+memfull-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/memfull tests/rom/memfull.c \
+	    $(ENGINE_LINUX) -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/memfull.exe tests/rom/memfull.c $(ENGINE_WINDOWS) -lm
+
+memfull: memfull-build
+	build/tests/memfull "$$GLOVER_ROM" > build/tests/memfull.out || { cat build/tests/memfull.out; exit 1; }
+	tail -1 build/tests/memfull.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/memfull.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/memfull-windows.out
+	cmp build/tests/memfull.out build/tests/memfull-windows.out
+
 levfuzz-build: savestates
 	@mkdir -p build/tests
 	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/levfuzz $(LEVFUZZ_SRC) $(ENGINE_LINUX) \

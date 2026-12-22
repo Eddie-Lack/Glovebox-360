@@ -522,6 +522,16 @@ void InitBulletSpritesOrMesh(Bullet *bullet, Actor *actor, s16 num) {
     if (bullet->actor.flags & 0x200000) {
         bullet->actor.phys->bottomDiv = 1.5f;
     }
+    /* g64coopdx: a vent in a level pack's file can fire a sprite bullet in a world whose texture banks lack the
+       sprite: its run of frames is empty (docs/discovery/level-file-safety.md). Such a bullet gets no sprite, and its
+       first update drops it, as it does a bullet without a model. */
+    for (i = 0; i < standardBullets[bullet->type].numSprites; i++) {
+        SpriteAnim *anim = standardBullets[bullet->type].sprites[i].anim;
+        if (anim == NULL || anim->frames == NULL || anim->frames->count <= 0) {
+            bullet->sprites[0].tex = NULL;
+            return;
+        }
+    }
     for (i = 0; i < standardBullets[bullet->type].numSprites; i++) {
         InitSpriteAnimation(&bullet->sprites[i], standardBullets[bullet->type].sprites[i].anim, (u16)bullet->actor.lifeTimer);
         bullet->sprites[i].offsetX = -bullet->sprites[i].tex->width / 2;

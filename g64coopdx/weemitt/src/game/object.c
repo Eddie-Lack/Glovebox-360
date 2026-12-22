@@ -705,7 +705,9 @@ void CreateObjects(void) {
     ApplyGlobalTransformations();
     if (fog.on) {
         gDPSetFogColor(glistp++, fog.r, fog.g, fog.b, 255);
-        gSPFogPosition(glistp++, fog.min, fog.max);
+        /* g64coopdx: the macro divides by the fog's depth, which a level pack's file can make 0 under water
+           (overlay.c). */
+        gSPFogPosition(glistp++, fog.min, fog.max != fog.min ? fog.max : fog.min + 1);
     }
     /* g64coopdx: the start screen over a level (G64TitleOver) draws only its bars, glove and ball. */
     if (G64TitleOver()) {

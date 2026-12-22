@@ -285,8 +285,8 @@ void ProcessShadows(void) {
             }
         }
     }
-    if (gameInfo.level == PIRATESBONUS) {
-        water = FindTaggedWater(159);
+    /* g64coopdx: a level pack's Pirates bonus level may lack the water of tag 159. */
+    if (gameInfo.level == PIRATESBONUS && (water = FindTaggedWater(159)) != NULL) {
         CastShadow(&hand.pos, hand.shadow->floor, hand.shadow->shadowSize,
                    hand.pos.y - water->actor->pos.y, hand.shadow->shadowAlpha, &hand.shadow->shadow,
                    (Vec3 *)&vertQ);

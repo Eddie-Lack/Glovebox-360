@@ -3220,6 +3220,16 @@ Actor *G64SlotGlove(s32 i) {
 Actor *G64SlotBall(s32 i) {
     return i >= 1 && slot_used(i) ? slot_ball(i) : NULL;
 }
+/* After the game's step stopped halfway, for want of memory (port/frame.c): the player whose state is in the game's
+   variables goes back to their slot, as the end of each swap does. Every swap keeps the rest in their own slots, so
+   one swap back is enough. */
+void G64StepStopped(void) {
+    if (logicSlot >= 1 && logicSlot < slotCount && slots[logicSlot])
+        swap_slot(slots[logicSlot]);
+    logicSlot = 0;
+    soundtable_set_owner(-1);
+}
+
 s32 G64HazardBegin(s32 i) {
     if (i < 1 || !slot_used(i) || swapped || logicSlot)
         return 0;

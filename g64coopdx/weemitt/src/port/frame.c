@@ -35,9 +35,38 @@ extern u16 cfb_16_a[];
 extern u16 cfb_16_b[];
 extern u8 dontClearScreen;
 
+/* g64coopdx: a level that fills the game's memory while it runs. The game's allocator (jalloc.c) found no room for a
+   block in a level's step: port_out_of_memory leaves the step, and the level stops as unplayable, the same on every
+   machine, in place of the program. Outside a level's step it does nothing, and the allocator stops the program as
+   before. */
+#include <setjmp.h>
+void GameStep(void);
+static jmp_buf oomJump;
+static volatile int oomArmed;
+
+void port_out_of_memory(void) {
+    if (oomArmed) {
+        oomArmed = 0;
+        longjmp(oomJump, 1);
+    }
+}
+
+/* The game's step, in a level with the way out above. Nothing the step changed is undone: the level's logic doesn't
+   run again once the level is unplayable (mode 13). */
+static void step_guarded(void) {
+    oomArmed = 0;
+    if (setjmp(oomJump) == 0) {
+        oomArmed = gameInfo.mode == 4;
+        GameStep();
+        oomArmed = 0;
+    } else {
+        G64StepStopped();
+        G64Unplayable("MEMORY");
+    }
+}
+
 void MainProc(void *arg);
 void ControllerStep(void);
-void GameStep(void);
 void GraphicsStep(void);
 
 u8 *port_rom;
@@ -467,7 +496,7 @@ static s32 game_update(f32 dt, PortFrameTask *tasks, s32 max) {
     /* Without a sound device the sound player runs on the game's clock. It gets this update's time before the
        game logic runs. With a device this does nothing. */
     musAudioAdvance(dt * (f32)port_game_retraces());
-    GameStep();
+    step_guarded();
     /* g64coopdx: practice's trainers read the frame the logic left (g64practice.c). They change nothing. */
     G64PracticeTrainerStep();
     if (port_post_update_hook != NULL) {

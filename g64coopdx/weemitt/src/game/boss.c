@@ -1324,7 +1324,9 @@ void DoPiratesBonus(void) {
             G64HazardEnd(p);
         }
     }
-    windList.head.next->size[1] = FindTaggedWater(159)->height - windList.head.next->pos[1];
+    /* g64coopdx: a level pack's Pirates bonus level may lack the water of tag 159. */
+    if (FindTaggedWater(159) != NULL)
+        windList.head.next->size[1] = FindTaggedWater(159)->height - windList.head.next->pos[1];
 }
 
 void DoWayRoom(void) {
@@ -1339,6 +1341,9 @@ void DoWayRoom(void) {
                 if (saveSlot[currentSaveSlot].levels >> ((gameInfo.world - 1) * 5 + 3) & 1) {
                     a = TagToFirstPlatform(14);
                     platform2 = TagToFirstPlatform(24);
+                    /* g64coopdx: a level pack's wayroom may lack these platforms. */
+                    if (a == NULL || platform2 == NULL)
+                        continue;
                     tempVect = a->actor.pos;
                     a->actor.pos = platform2->actor.pos;
                     platform2->actor.pos = tempVect;
@@ -1346,6 +1351,8 @@ void DoWayRoom(void) {
             } else if (saveSlot[currentSaveSlot].allGaribs >> ((gameInfo.world - 1) * 5 + j) & 1) {
                 a = TagToFirstPlatform(j + 11);
                 platform2 = TagToFirstPlatform(j + 21);
+                if (a == NULL || platform2 == NULL)
+                    continue;
                 tempVect = a->actor.pos;
                 a->actor.pos = platform2->actor.pos;
                 platform2->actor.pos = tempVect;
