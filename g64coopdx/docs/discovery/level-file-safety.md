@@ -235,8 +235,9 @@ Its first runs, 200 and 60 copies of each level, found these. Each is guarded no
 A run of 200 copies of each level after these guards found five more: the control room's platforms, a spin without
 a motion, the last boss's turret without its checkpoint, the glove's catch without a checkpoint, an enemy without an
 instruction list, and the Fear boss without a platform near it. They are guarded too. A run of 300 copies then
-crashed in two copies of Fear's boss level, in `DistanceBetweenPoints2D` (`build/tests/levfuzz ROM 1 600 33 240` and
-`33 267`). That case is still open.
+crashed in three copies of Fear's boss level, in `DistanceBetweenPoints2D` (`build/tests/levfuzz ROM 1 600 33 240`,
+`33 250` and `33 267`). The boss's nearest platform stays unset when no platform of tags 1 to 8 lies within 10,000
+units of the glove. The boss's code now checks it.
 
 `make regress` shows 0 differences with these guards: the game's own levels have what their code uses.
 
