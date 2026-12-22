@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build studio-sound-build studio-sound
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules custom-build custom customwindow instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps levfuzz-build levfuzz forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules custom-build custom customwindow instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -485,6 +485,20 @@ swaps-build: savestates
 swaps: swaps-build
 	build/tests/swaps "$$GLOVER_ROM" 1500 > build/tests/swaps.out || { grep FAIL build/tests/swaps.out; exit 1; }
 	tail -1 build/tests/swaps.out
+
+# Damaged copies of every level's file that pass the check before loading: the game plays them or stops them, and
+# never crashes (tests/rom/levfuzz.c; Linux). LEVFUZZ_COPIES is the number of copies for each level.
+LEVFUZZ_COPIES ?= 40
+LEVFUZZ_SRC := tests/rom/levfuzz.c src/client/levcheck.c src/client/pack.c $(MODELS_SRC) third_party/monocypher/monocypher.c \
+    weemitt/src/port/statehash.c
+levfuzz-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/levfuzz $(LEVFUZZ_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+
+levfuzz: levfuzz-build
+	build/tests/levfuzz "$$GLOVER_ROM" $(LEVFUZZ_COPIES) 600 > build/tests/levfuzz.out || { grep FAIL build/tests/levfuzz.out; exit 1; }
+	tail -1 build/tests/levfuzz.out
 
 # Every level with 8 and with 16 players who press buttons and push sticks at random, and with 8 under the host's
 # "any ball" rule (tests/rom/bots.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
@@ -1380,6 +1394,13 @@ build/tests/lua_fuzz: tests/fuzz/lua_fuzz.c $(LUA_TEST_SRC) $(LUA_TEST_DEPS)
 	@mkdir -p build/tests
 	clang $(LUA_TEST_FLAGS) -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/lua_fuzz.c $(LUA_TEST_SRC)
 
+# Every script call with arguments at the edges (tests/fuzz/lua_api_fuzz.c). It also checks the casts of floats to
+# whole numbers.
+build/tests/lua_api_fuzz: tests/fuzz/lua_api_fuzz.c tests/fuzz/lua_fuzz.c $(LUA_TEST_SRC) $(LUA_TEST_DEPS)
+	@mkdir -p build/tests
+	clang $(LUA_TEST_FLAGS) -O1 -g -fsanitize=fuzzer,address,undefined,float-cast-overflow -fno-sanitize-recover=all \
+	    -o $@ tests/fuzz/lua_api_fuzz.c $(LUA_TEST_SRC)
+
 build/tests/session_test: tests/net/session_test.c $(SESSION_SRC) $(SESSION_HDRS) $(SEAL_DEPS) $(NET_SRC) $(ROLLBACK_DEPS)
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) -std=gnu99 $(SANITIZE) -o $@ tests/net/session_test.c $(SESSION_SRC) $(NET_SRC) $(ROLLBACK_SRC)
@@ -1632,7 +1653,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
-FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
+FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-lua-api fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
     fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-prsettings fuzz-podsave fuzz-podghost \
     fuzz-podpick
 fuzz: $(FUZZ_TARGETS)
@@ -1677,6 +1698,9 @@ fuzz-lua: build/tests/lua_fuzz
 	@mkdir -p build/fuzz-corpus-lua
 	build/tests/lua_fuzz -max_total_time=$(FUZZ_TIME) -max_len=2000 -timeout=20 -dict=tests/fuzz/lua.dict \
 	    build/fuzz-corpus-lua
+fuzz-lua-api: build/tests/lua_api_fuzz
+	@mkdir -p build/fuzz-corpus-lua-api
+	build/tests/lua_api_fuzz -max_total_time=$(FUZZ_TIME) -max_len=512 -timeout=20 build/fuzz-corpus-lua-api
 # The pack's corpus starts with a whole pack with the cube's models: the six bytes that cut the input (24, 11 and 0
 # bytes), a manifest, a level file of 11 bytes, and the cube.
 fuzz-pack: build/tests/pack_fuzz
