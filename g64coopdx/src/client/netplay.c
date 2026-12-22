@@ -577,6 +577,30 @@ void netplay_set_addon_options(int i, const int values[16], unsigned set) {
     addonOptionsSet[i] = set;
 }
 
+/* The bytes of packRom that the game reads (netplay_begin, reload_chat). */
+static size_t packRomSize;
+
+/* The names of the packs whose scripts the session's games run, in the scripts' order (netplay_begin). */
+static char scriptNames[G64_PACK_LIST_MAX][G64_PACK_NAME + 1];
+static int scriptNameCount;
+
+/* A script's stop line for the chat: the log's "script: " or "script N: " becomes the name of the pack whose script
+   stopped. */
+static const char *stop_line(const char *line) {
+    static char out[300];
+    int k = 0, n = 0;
+    if (!strncmp(line, "script: ", 8)) {
+        k = 1;
+        n = 8;
+    } else if (sscanf(line, "script %d: %n", &k, &n) != 1 || n == 0) {
+        return line;
+    }
+    if (k < 1 || k > scriptNameCount)
+        return line;
+    snprintf(out, sizeof out, "%s: %s", scriptNames[k - 1], line + n);
+    return out;
+}
+
 /* At a session's start: with add-ons and no level pack, the first add-on is the session's pack, on every machine.
    The player's own packs come back after the session. */
 static void list_begin(void) {
@@ -934,13 +958,15 @@ static void on_chat(void *user, int from, const char *text) {
 
 /* The map scaler's chat command (below). */
 static int scale_chat(const char *text);
+/* The chat command /reload (below). */
+static int reload_chat(const char *text);
 
 void netplay_chat_send(const char *text) {
     char line[G64_CHAT_MAX + 1];
     size_t i;
     if (!session || failed || !text || !text[0] || g64_session_me(session) < 0)
         return;
-    if (scale_chat(text))
+    if (scale_chat(text) || reload_chat(text))
         return;
     /* The player sees their own line as the others will: with the same characters replaced. */
     for (i = 0; i < G64_CHAT_MAX && text[i]; i++)
@@ -1168,6 +1194,75 @@ static int scale_chat(const char *text) {
         g64_iclient_scale(iclient, s);
     return 1;
 }
+/* /reload: in a game that only this machine plays, from Singleplayer or from a pack's PLAY, the packs' scripts are
+   read again from their folders, and this player's level starts again with them (practice's reset). Nothing else of
+   the packs changes.
+   The new scripts go after the ROM buffer's bytes, and every game built from now on runs them. Returns 1 when the
+   chat line was the command. */
+static int reload_chat(const char *text) {
+    char dirs[G64_PACK_LIST_MAX][1024], why[240];
+    g64_pack fresh[G64_PACK_LIST_MAX];
+    unsigned at[G64_PACK_LIST_MAX], size[G64_PACK_LIST_MAX];
+    size_t total = packRomSize;
+    uint8_t *grown;
+    int n = 0, i, k;
+    if (strcmp(text, "/reload") != 0)
+        return 0;
+    if (!active || !iclient || me != 0 || !localOnly || !netplay_practice() || !packRom || scriptNameCount == 0 ||
+        g64_iclient_moving(iclient)) {
+        chat_add(-1, "Reload refused");
+        return 1;
+    }
+    /* The folders of the scripts, in the scripts' order: the pack's, then the add-ons'. A pack that didn't come from
+       a folder of this machine's own has none. */
+    if (pack.script) {
+        if (packTaken || !ownPackDir[0]) {
+            chat_add(-1, "Reload refused");
+            return 1;
+        }
+        snprintf(dirs[n++], sizeof dirs[0], "%s", ownPackDir);
+    }
+    for (i = 0; i < addons_playing(); i++) {
+        if (addonsTaken) {
+            chat_add(-1, "Reload refused");
+            return 1;
+        }
+        snprintf(dirs[n++], sizeof dirs[0], "%s", addonDirs[i]);
+    }
+    memset(fresh, 0, sizeof fresh);
+    for (i = 0; i < n; i++) {
+        if (g64_pack_load(dirs[i], &gameBanks, &fresh[i], why, sizeof why) != 0 || !fresh[i].script) {
+            plog_printf("g64coopdx: /reload: %s: %s", dirs[i], fresh[i].script || why[0] ? why : "the pack has no script");
+            for (k = 0; k <= i; k++)
+                g64_pack_free(&fresh[k]);
+            chat_add(-1, "Reload failed");
+            return 1;
+        }
+        at[i] = (unsigned)total;
+        size[i] = (unsigned)fresh[i].scriptSize;
+        total += fresh[i].scriptSize;
+    }
+    grown = realloc(packRom, total);
+    if (!grown) {
+        for (i = 0; i < n; i++)
+            g64_pack_free(&fresh[i]);
+        chat_add(-1, "Reload failed");
+        return 1;
+    }
+    packRom = grown;
+    for (i = 0; i < n; i++)
+        memcpy(packRom + at[i], fresh[i].script, fresh[i].scriptSize);
+    engine_set_rom(engine, packRom, (unsigned long)total);
+    packRomSize = total;
+    g64_instances_pack_scripts(at, size, n);
+    for (i = 0; i < n; i++)
+        g64_pack_free(&fresh[i]);
+    g64_iclient_cheat(iclient, G64_CHEAT_RESTART, me, 0, 0);
+    plog_printf("g64coopdx: /reload: %d scripts read again; the level starts again", n);
+    chat_add(-1, "Scripts reloaded");
+    return 1;
+}
+
 /* After each frame: the host's answer, and a notice when the game shown has a new scale. */
 static void read_scale(void) {
     uint16_t now[3];
@@ -2695,6 +2790,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     nonstopFlash = flashAlpha = flashGone = 0;
     flashLevel = -2;
     g64_instances_pack_script(0, 0);
+    scriptNameCount = 0;
     g64_instances_pack_models(0, 0, 0, 0);
     g64_instances_canvas(netplay_canvas() || canvas_song(), g64_session_seed(session));
     if (canvas_song())
@@ -2832,7 +2928,14 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
                         (unsigned)addons[i].scriptSize);
         }
         g64_instances_pack_scripts(scriptAt, scriptSize, scripts);
+        /* The packs' names in the scripts' order, for the chat's line when a script stops (stop_line). */
+        scriptNameCount = 0;
+        if (pack.script)
+            snprintf(scriptNames[scriptNameCount++], sizeof scriptNames[0], "%s", pack.name);
+        for (i = 0; i < addons_playing(); i++)
+            snprintf(scriptNames[scriptNameCount++], sizeof scriptNames[0], "%s", addons[i].name);
         engine_set_rom(e, packRom, (unsigned long)l.size);
+        packRomSize = l.size;
         /* A pack of a script alone takes no level's place: its script plays in the game's own levels. */
         if (pack.lev)
             g64_instances_pack(pack.level, (unsigned)baseRomSize, (unsigned)pack.levSize);
@@ -9193,7 +9296,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         }
         if (stops > stopsSeen) {
             stopsSeen = stops;
-            chat_add(-1, G64LuaStopLine());
+            chat_add(-1, stop_line(G64LuaStopLine()));
         }
     }
     /* The line of text that a level pack's script shows to this player, if any (weemitt's g64lua.c). It is read from
