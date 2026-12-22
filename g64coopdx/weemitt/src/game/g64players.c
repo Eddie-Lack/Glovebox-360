@@ -1765,10 +1765,11 @@ void G64CheckLevelNeeds(s32 level) {
             return;
         }
     }
-    /* In the last boss level, the evil glove waits for the first item of the level's first cutscene. */
+    /* In the last boss level, the evil glove follows items 0, 4 and 9 of the level's first cutscene. */
     for (e = 0; level == SPACEBOSS3 && e < numberOfEnemies; e++) {
         if (enemies[e].actor.type == 42
-            && (cameoList.count < 1 || cameoList.head.next->count < 1 || cameoList.head.next->items[0] == NULL)) {
+            && (cameoList.count < 1 || cameoList.head.next->count < 10 || cameoList.head.next->items[0] == NULL
+                || cameoList.head.next->items[4] == NULL || cameoList.head.next->items[9] == NULL)) {
             G64Unplayable("CAMEO");
             return;
         }

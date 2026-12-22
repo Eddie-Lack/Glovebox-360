@@ -608,7 +608,9 @@ void DoAtlantisBonus(void) {
             plat->push->mass = atbonusmass1;
             plat->actor.friction = atbonusval1;
         }
-        if (plat->tag == 3) {
+        /* g64coopdx: the level's start gives each platform of tag 2 one of tag 3 with a path of two points. A level
+           file can hold a platform of tag 3 of its own, without them. */
+        if (plat->tag == 3 && plat->path != NULL && plat->path->numPoints >= 2) {
             plat->path->points[0]->pos.y = plat->actor.pos.y;
             plat->path->points[1]->pos.y = plat->actor.pos.y;
             plat->actor.vel.z = -2.0f / DeltaDamp(atbonusval2);

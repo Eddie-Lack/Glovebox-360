@@ -208,6 +208,46 @@ at most 606 vertices (level 37), and no draw finds no room.
 Not guarded in the game yet: the short forms, which the check before loading refuses; memory that fills after the
 level is read, while it runs (the program then stops); and what the last section says wasn't read.
 
+### Damaged files in the game
+
+`make levfuzz` (tests/rom/levfuzz.c) makes damaged copies of every level's own file. A copy has one to four changes:
+a token's field set to a value at an edge (0, -1, the largest numbers, a float that isn't a number or is infinite), a
+token copied to another place, a token removed, or two tokens swapped. The test keeps the copies that pass the check
+before loading, and plays each one for 600 frames with two players who press buttons at random. The game must play
+it or stop it as unplayable. A copy that crashes or runs more than 20 seconds fails, and is kept in build/tests.
+`build/tests/levfuzz ROM 1 600 LEVEL COPY` plays one copy without a child process, and prints where it is after 20
+seconds.
+
+Its first runs, 200 and 60 copies of each level, found these. Each is guarded now:
+
+- A cameo instruction's duration below -1 names an instruction of the cameo to wait for (`cameo.c`). A number past
+  the cameo's list read outside it. `CameoUsable` refuses such a cameo, and it doesn't start.
+- An enemy's random move (`NMEChooseRandomPoint`) looked for a point far enough from its target. A box with no such
+  point never ended the loop. It takes the last point after 10,000 tries.
+- `atan`, `acos` and `acosBetter` (`maths.c`) took a number that isn't a number, or one past the table's ends, as an
+  index. `Crash` only writes a line. They take the table's nearer end now.
+- The floor test (`collision.c`) walked the faces of an actor or a platform that had none. It skips them.
+- The boss levels, Carnival's bonus level, the robots and the evil glove move platforms by tag, and use their
+  motions and paths. `G64CheckLevelNeeds` (`g64players.c`) runs after the parser, and stops the level as unplayable
+  when its file lacks one. The evil glove's level must also have the cutscene items it follows. A platform of tag 3
+  in Atlantis's bonus level needs its path. The evil glove in another level needs no platform of tag 1.
+
+`make regress` shows 0 differences with these guards: the game's own levels have what their code uses.
+
+### The scripts' calls
+
+A pack's script comes from the host too. The fuzz target `lua_api_fuzz` (tests/fuzz/lua_api_fuzz.c) calls every
+function of the table `game`, and `math.sin` and `math.cos`, with values at the edges: whole numbers at the ends of
+each range and past them, floats that aren't numbers, infinities, strings, booleans and tables. It runs under the
+address, undefined-behavior and float-cast sanitizers. A read of the calls' argument checks found that each number
+is compared with its range before use, and a float that isn't a number fails every comparison. Ten minutes of the
+target found nothing. The game's side in the target is the stand-in of `lua_fuzz.c`: the functions of the game that
+the calls reach are checked by the tests with the ROM.
+
+### Loading at a random address
+
+[aslr.md](aslr.md) says what the releases need before they can load at a random address.
+
 ## How the parser reads
 
 - The file is: a size (4 bytes), a name that ends with a zero byte, then 16-bit tokens with their fields, until
