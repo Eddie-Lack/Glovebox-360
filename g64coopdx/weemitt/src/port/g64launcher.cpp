@@ -2384,7 +2384,7 @@ static int build_once(launcher *L, int adjust) {
     int i, samePage;
 
     /* While the session waits, the host may open CUSTOM and the pack's OPTIONS from HOSTING. */
-    if (L->connecting && !(L->waitSub && L->hosting && netplay_lobby_host()))
+    if (!(L->connecting && L->hosting && netplay_lobby_host()))
         L->waitSub = 0;
     if (L->connecting)
         L->page = L->waitSub ? L->waitSub : PAGE_WAIT;
@@ -3793,6 +3793,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             L.wanted = netplay_players();
         /* The host's START NOW is chosen, the joiner's CANCEL. */
         L.selectWhat = L.hosting ? R_START_NOW : R_CANCEL;
+        L.waitSub = 0;
+        /* The custom options as the game left them: the host may have changed them during it. */
+        if (L.hosting) {
+            custom_load();
+            netplay_lobby_custom_values(customValue);
+        }
         log_note_forget();
         if (getenv("G64_LAUNCHER_LOG")) {
             printf("start screen: back in the lobby, %s\n", L.hosting ? "hosting" : "joining");
