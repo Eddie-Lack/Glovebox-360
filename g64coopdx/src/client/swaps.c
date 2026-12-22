@@ -7,6 +7,7 @@
 
 #include <SDL.h>
 
+#include "soundout.h"
 #include "../../weemitt/src/gfx/gfx.h"
 #include "../../weemitt/src/port/u8file.h"
 
@@ -42,6 +43,14 @@ void g64_swaps_load(void) {
     gfx_swap_clear();
     packCount = g64_swaps_scan(swapsDir, listPath, packs, G64_SWAP_PACKS);
     added = g64_swaps_apply(swapsDir, packs, packCount, add);
+    {
+        /* The sounds go to the sound output, which frees the table before. */
+        g64_snd_swaps *t = calloc(1, sizeof *t);
+        int sounds = t ? g64_swaps_apply_sounds(swapsDir, packs, packCount, t) : 0;
+        if (packCount > 0)
+            printf("swap packs: %d sounds in use\n", sounds);
+        soundout_swaps(t);
+    }
     for (i = 0; i < packCount; i++)
         if (packs[i].on && (!packs[i].ok || packs[i].refused))
             printf("swap pack %s: %s\n", packs[i].folder, packs[i].why);

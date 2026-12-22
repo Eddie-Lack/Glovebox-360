@@ -3,11 +3,13 @@
 
 #include <SDL2/SDL.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../../weemitt/src/lib/glover.h"
 #include "crowdsound.h"
 #include "podsound.h"
+#include "soundswap.h"
 
 void plog_printf(const char *fmt, ...);
 
@@ -70,6 +72,29 @@ static int crowdSeen[G64_CROWD_KINDS];
 static g64_podsnd podsnd;
 static SDL_atomic_t podWant[POD_WORDS], podCount[G64_PODSND_KINDS];
 static int podSeen[G64_PODSND_KINDS];
+
+/* Swap packs' sounds (soundswap.h), mixed after the pod's. The mixer belongs to the device's thread; the game's
+   thread changes it only under the device's lock. songNow is the song the game asks for, and songSwapped whether a
+   swap plays it in place of the sound player. */
+static g64_snd_swaps *sndSwaps;
+static g64_sndmix sndMix;
+static int songNow, songSwapped;
+static SDL_atomic_t musicGain = {100};       /* the player's music volume, percent */
+static SDL_atomic_t musicMaster = {0x7FFF}; /* the game's own music volume, 0 to 0x7FFF */
+/* GLOVER_SOUND_LOG: each effect and song number once, as the game first asks for it, for making a swap pack. */
+static int soundLog = -1;
+static unsigned char loggedEffect[G64_SOUND_NUMBER_MAX + 1], loggedSong[G64_SOUND_NUMBER_MAX + 1];
+
+static void log_number(int song, int number) {
+    unsigned char *seen = song ? loggedSong : loggedEffect;
+    if (soundLog < 0)
+        soundLog = SDL_getenv("GLOVER_SOUND_LOG") != NULL;
+    if (!soundLog || number < 0 || number > G64_SOUND_NUMBER_MAX || seen[number])
+        return;
+    seen[number] = 1;
+    printf("sound: %s %d\n", song ? "song" : "effect", number);
+    fflush(stdout);
+}
 
 static int32_t (*f_default)(GloverConfig *);
 static int32_t (*f_create)(const GloverConfig *, Glover **, char *, uint32_t);
@@ -155,6 +180,9 @@ static void SDLCALL callback(void *user, Uint8 *stream, int len) {
     memset(out + got * 2, 0, (size_t)(frames - got) * 4);
     crowd_mix(out, frames);
     pod_mix(out, frames);
+    g64_sndmix_mix(&sndMix, out, frames,
+                   (int)((long long)SDL_AtomicGet(&effectsGain) * 10 * SDL_AtomicGet(&effectsMaster) / 0x7FFF),
+                   (int)((long long)SDL_AtomicGet(&musicGain) * 10 * SDL_AtomicGet(&musicMaster) / 0x7FFF));
     if (v < 100)
         for (i = 0; i < frames * 2; i++)
             out[i] = (int16_t)(out[i] * v / 100);
@@ -182,7 +210,15 @@ static void run(GloverSoundCmd *c, int32_t *handle) {
 static int b_start(void *user, int id, int vol, int pan, int pitch, int reverb) {
     GloverSoundCmd c;
     int32_t h = 0;
+    const g64_snd_clip *clip = sndSwaps ? g64_snd_swaps_find(sndSwaps, 0, id) : NULL;
     (void)user;
+    log_number(0, id);
+    if (clip) {
+        locked(1);
+        h = g64_sndmix_start(&sndMix, clip, vol, pan, pitch);
+        locked(0);
+        return h;
+    }
     memset(&c, 0, sizeof c);
     c.op = GLOVER_SOUND_EFFECT;
     c.a = id;
@@ -198,6 +234,12 @@ static int b_start(void *user, int id, int vol, int pan, int pitch, int reverb) 
 static void b_set(void *user, int handle, int vol, int pan, int pitch, int reverb) {
     GloverSoundCmd c;
     (void)user;
+    if (g64_sndmix_owns(handle)) {
+        locked(1);
+        g64_sndmix_set(&sndMix, handle, vol, pan, pitch);
+        locked(0);
+        return;
+    }
     memset(&c, 0, sizeof c);
     c.op = GLOVER_SOUND_SET;
     c.a = handle;
@@ -212,6 +254,12 @@ static void b_set(void *user, int handle, int vol, int pan, int pitch, int rever
 static void b_stop(void *user, int handle) {
     GloverSoundCmd c;
     (void)user;
+    if (g64_sndmix_owns(handle)) {
+        locked(1);
+        g64_sndmix_stop(&sndMix, handle);
+        locked(0);
+        return;
+    }
     memset(&c, 0, sizeof c);
     c.op = GLOVER_SOUND_STOP;
     c.a = handle;
@@ -222,18 +270,45 @@ static void b_stop(void *user, int handle) {
 #define FADE_RETRACES 90
 static int crossfade;
 
-static void b_song(void *user, int song) {
+/* Plays the game's song number song: a swap's, or the sound player's. */
+static void play_song(int song) {
     GloverSoundCmd c;
-    (void)user;
-    /* A move builds the local game again, and its first frames have no song yet. With the crossfade on, the song
-       that plays goes on until the new game's song comes. */
-    if (crossfade && song <= 0)
+    const g64_snd_clip *clip = song > 0 && sndSwaps ? g64_snd_swaps_find(sndSwaps, 1, song) : NULL;
+    songNow = song;
+    if (clip) {
+        /* The sound player's song stops, and the swap's plays. */
+        memset(&c, 0, sizeof c);
+        c.op = GLOVER_SOUND_SONG;
+        c.a = 0;
+        run(&c, NULL);
+        locked(1);
+        g64_sndmix_song(&sndMix, clip);
+        locked(0);
+        songSwapped = 1;
         return;
+    }
+    if (songSwapped) {
+        locked(1);
+        g64_sndmix_song(&sndMix, NULL);
+        locked(0);
+        songSwapped = 0;
+    }
     memset(&c, 0, sizeof c);
     c.op = crossfade && song > 0 ? GLOVER_SOUND_SONG_FADE : GLOVER_SOUND_SONG;
     c.a = song;
     c.b = FADE_RETRACES;
     run(&c, NULL);
+}
+
+static void b_song(void *user, int song) {
+    (void)user;
+    /* A move builds the local game again, and its first frames have no song yet. With the crossfade on, the song
+       that plays goes on until the new game's song comes. */
+    if (crossfade && song <= 0)
+        return;
+    if (song > 0)
+        log_number(1, song);
+    play_song(song);
 }
 
 void soundout_crossfade(int on) { crossfade = on != 0; }
@@ -247,6 +322,7 @@ static void b_master(void *user, int music, int effects) {
         c.a = 2;
         c.b = music;
         run(&c, NULL);
+        SDL_AtomicSet(&musicMaster, music > 0x7FFF ? 0x7FFF : music);
     }
     if (effects >= 0) {
         c.a = 1;
@@ -327,6 +403,8 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
         crowdSeen[k] = SDL_AtomicGet(&crowdCount[k]);
     SDL_AtomicSet(&podWant[0], 0);
     g64_podsnd_init(&podsnd, rate, 0x9B05688Cu);
+    g64_sndmix_init(&sndMix, rate);
+    songNow = songSwapped = 0;
     for (int k = 0; k < G64_PODSND_KINDS; k++)
         podSeen[k] = SDL_AtomicGet(&podCount[k]);
     taken = 0;
@@ -425,16 +503,35 @@ unsigned soundout_underruns(void) {
 }
 
 void soundout_menu_music(int mode) {
-    GloverSoundCmd c[2];
-    memset(c, 0, sizeof c);
-    c[0].op = GLOVER_SOUND_SONG;
-    c[0].a = 0;
-    c[1].op = GLOVER_SOUND_SONG;
-    c[1].a = mode == G64_MENU_OFF ? 0 : G64_MENU_SONG;
-    if (game) {
-        locked(1);
-        f_sound(game, c, 2, NULL);
-        locked(0);
+    GloverSoundCmd c;
+    if (!game)
+        return;
+    /* The song starts again from its start: the song before stops first. */
+    memset(&c, 0, sizeof c);
+    c.op = GLOVER_SOUND_SONG;
+    c.a = 0;
+    run(&c, NULL);
+    locked(1);
+    g64_sndmix_song(&sndMix, NULL);
+    locked(0);
+    songSwapped = 0;
+    play_song(mode == G64_MENU_OFF ? 0 : G64_MENU_SONG);
+}
+
+void soundout_swaps(g64_snd_swaps *t) {
+    g64_snd_swaps *old = sndSwaps;
+    /* Every swap's voice stops: its sound goes with the table. The song plays again from the new table. */
+    locked(1);
+    g64_sndmix_stop_all(&sndMix);
+    sndSwaps = t;
+    locked(0);
+    if (old) {
+        g64_snd_swaps_clear(old);
+        free(old);
+    }
+    if (game && (songSwapped || (songNow > 0 && t && g64_snd_swaps_find(t, 1, songNow)))) {
+        songSwapped = 1;
+        play_song(songNow);
     }
 }
 
@@ -444,6 +541,11 @@ void soundout_stop_all(void) {
     stop.op = GLOVER_SOUND_STOP_ALL;
     stop.a = 3;
     run(&stop, NULL);
+    locked(1);
+    g64_sndmix_stop_all(&sndMix);
+    locked(0);
+    songNow = songSwapped = 0;
+    SDL_AtomicSet(&musicMaster, 0x7FFF);
     SDL_AtomicSet(&crowdOn, 0);
     SDL_AtomicSet(&podWant[0], 0);
     SDL_AtomicSet(&effectsMaster, 0x7FFF);
@@ -460,6 +562,7 @@ void soundout_volumes(int master, int music, int effects) {
     GloverSoundCmd c;
     SDL_AtomicSet(&volume, master < 0 ? 0 : master > 100 ? 100 : master);
     SDL_AtomicSet(&effectsGain, effects < 0 ? 0 : effects > 100 ? 100 : effects);
+    SDL_AtomicSet(&musicGain, music < 0 ? 0 : music > 100 ? 100 : music);
     memset(&c, 0, sizeof c);
     c.op = GLOVER_SOUND_GAIN;
     c.a = music;

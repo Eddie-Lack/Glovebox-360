@@ -141,7 +141,7 @@ Deleting the chosen pack sets the choice to `NONE`
 
 - A new pack is `ON`, at the end of the list
 - A pack without a good `swap.txt` is gray
-- The panel shows the highlighted pack: its description, `AUTHOR`, `VERSION`, and `PICTURES` in use. A picture that can't be used shows why, under them
+- The panel shows the highlighted pack: its description, `AUTHOR`, `VERSION`, and `PICTURES` and `SOUNDS` in use. A picture or sound that can't be used shows why, under them
 - A on a pack opens its page
 
 SWAPS reads the packs again each time it opens

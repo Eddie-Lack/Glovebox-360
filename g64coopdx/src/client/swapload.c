@@ -168,71 +168,97 @@ int g64_swaps_save(const char *listPath, const g64_swap_pack *p, int count) {
     return u8_replace(tmp, listPath);
 }
 
+/* The files in dir that ok takes, sorted by name byte by byte: of two for one key or number, the first by name is
+   used, on every system. Returns the number, with *out from malloc (free each name, then the list). */
+static size_t sorted_names(const char *dir, int (*ok)(const char *name), char ***out) {
+    u8_dir d;
+    const char *name;
+    char **names = NULL;
+    size_t n = 0, cap = 0;
+
+    *out = NULL;
+    if (u8_opendir(&d, dir) != 0)
+        return 0;
+    while ((name = u8_readdir(&d)) != NULL) {
+        if (strlen(name) > 255 || !ok(name))
+            continue;
+        if (n == cap) {
+            char **more;
+            cap = cap ? cap * 2 : 64;
+            more = realloc(names, cap * sizeof *names);
+            if (more == NULL)
+                break;
+            names = more;
+        }
+        names[n] = malloc(strlen(name) + 1);
+        if (names[n] == NULL)
+            break;
+        memcpy(names[n], name, strlen(name) + 1);
+        n++;
+    }
+    u8_closedir(&d);
+    if (n > 0)
+        qsort(names, n, sizeof *names, by_name);
+    *out = names;
+    return n;
+}
+
+static void free_names(char **names, size_t n) {
+    size_t k;
+    for (k = 0; k < n; k++)
+        free(names[k]);
+    free(names);
+}
+
+static int picture_name(const char *name) {
+    uint64_t key;
+    return g64_swap_key_from_name(name, &key);
+}
+
+static int sound_name(const char *name) {
+    int number, loop;
+    return g64_sound_name(name, &number, &loop);
+}
+
+static void refuse(g64_swap_pack *p, const char *name, const char *why) {
+    p->refused++;
+    if (!p->why[0])
+        snprintf(p->why, sizeof p->why, "%.40s: %.80s", name, why);
+}
+
 int g64_swaps_apply(const char *swapsDir, g64_swap_pack *p, int count,
                     int (*add)(uint64_t key, const uint8_t *rgba, int w, int h)) {
     int added = 0, i;
 
     for (i = 0; i < count; i++) {
-        char dir[1200];
-        u8_dir d;
-        const char *name;
-        char **names;
-        size_t nNames, capNames, k;
+        char dir[1200], **names;
+        size_t nNames, k;
 
         p[i].pictures = p[i].used = p[i].refused = 0;
         if (!p[i].on || !p[i].ok)
             continue;
         snprintf(dir, sizeof dir, "%.1000s/%.63s/textures", swapsDir, p[i].folder);
-        if (u8_opendir(&d, dir) != 0)
-            continue;
-        /* The pictures by name: of two with one key, the first by name is used, on every system. */
-        names = NULL;
-        nNames = capNames = 0;
-        while ((name = u8_readdir(&d)) != NULL) {
-            uint64_t key;
-            if (!g64_swap_key_from_name(name, &key) || strlen(name) > 255)
-                continue;
-            if (nNames == capNames) {
-                char **more;
-                capNames = capNames ? capNames * 2 : 64;
-                more = realloc(names, capNames * sizeof *names);
-                if (more == NULL)
-                    break;
-                names = more;
-            }
-            names[nNames] = malloc(strlen(name) + 1);
-            if (names[nNames] == NULL)
-                break;
-            memcpy(names[nNames], name, strlen(name) + 1);
-            nNames++;
-        }
-        u8_closedir(&d);
-        if (nNames > 0)
-            qsort(names, nNames, sizeof *names, by_name);
+        nNames = sorted_names(dir, picture_name, &names);
         for (k = 0; k < nNames; k++) {
             char path[1500], why[96];
+            const char *name = names[k];
             uint64_t key;
             uint8_t *file, *rgba;
             size_t n;
             int w, h, r;
 
-            name = names[k];
             g64_swap_key_from_name(name, &key);
             p[i].pictures++;
             snprintf(path, sizeof path, "%.1200s/%.255s", dir, name);
             file = read_file(path, G64_SWAP_PNG_MAX, &n);
             if (file == NULL) {
-                p[i].refused++;
-                if (!p[i].why[0])
-                    snprintf(p[i].why, sizeof p[i].why, "%.40s: can't be read, or is too large", name);
+                refuse(&p[i], name, "can't be read, or is too large");
                 continue;
             }
             r = g64_swap_png_decode(file, n, &rgba, &w, &h, why, sizeof why);
             free(file);
             if (r != 0) {
-                p[i].refused++;
-                if (!p[i].why[0])
-                    snprintf(p[i].why, sizeof p[i].why, "%.40s: %.80s", name, why);
+                refuse(&p[i], name, why);
                 continue;
             }
             r = add(key, rgba, w, h);
@@ -241,14 +267,59 @@ int g64_swaps_apply(const char *swapsDir, g64_swap_pack *p, int count,
                 p[i].used++;
                 added++;
             } else if (r < 0) {
-                p[i].refused++;
-                if (!p[i].why[0])
-                    snprintf(p[i].why, sizeof p[i].why, "%.40s: too large, or no memory left for it", name);
+                refuse(&p[i], name, "too large, or no memory left for it");
             }
         }
-        for (k = 0; k < nNames; k++)
-            free(names[k]);
-        free(names);
+        free_names(names, nNames);
+    }
+    return added;
+}
+
+int g64_swaps_apply_sounds(const char *swapsDir, g64_swap_pack *p, int count, g64_snd_swaps *t) {
+    int added = 0, i, song;
+
+    for (i = 0; i < count; i++) {
+        p[i].sounds = p[i].soundsUsed = 0;
+        if (!p[i].on || !p[i].ok)
+            continue;
+        for (song = 0; song < 2; song++) {
+            char dir[1200], **names;
+            size_t nNames, k;
+
+            snprintf(dir, sizeof dir, "%.1000s/%.63s/%s", swapsDir, p[i].folder, song ? "music" : "sounds");
+            nNames = sorted_names(dir, sound_name, &names);
+            for (k = 0; k < nNames; k++) {
+                char path[1500], why[96];
+                const char *name = names[k];
+                uint8_t *file;
+                int16_t *pcm;
+                size_t n;
+                int number, loop, frames, rate, r;
+
+                g64_sound_name(name, &number, &loop);
+                p[i].sounds++;
+                snprintf(path, sizeof path, "%.1200s/%.255s", dir, name);
+                file = read_file(path, G64_WAV_MAX, &n);
+                if (file == NULL) {
+                    refuse(&p[i], name, "can't be read, or is too large");
+                    continue;
+                }
+                r = g64_wav_decode(file, n, &pcm, &frames, &rate, why, sizeof why);
+                free(file);
+                if (r != 0) {
+                    refuse(&p[i], name, why);
+                    continue;
+                }
+                r = g64_snd_swaps_add(t, song, number, pcm, frames, rate, loop);
+                if (r > 0) {
+                    p[i].soundsUsed++;
+                    added++;
+                } else if (r < 0) {
+                    refuse(&p[i], name, "too large, or no memory left for it");
+                }
+            }
+            free_names(names, nNames);
+        }
     }
     return added;
 }
