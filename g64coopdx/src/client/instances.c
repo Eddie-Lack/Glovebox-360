@@ -379,10 +379,18 @@ void g64_instances_start_progress(const g64_progress *p) {
    them. A later instance takes the host's options of its start, which the move carries. */
 void G64CustomSet(const short *values);
 static short customRule[G64C_COUNT];
+static int customSet;
 void g64_instances_custom(const short *values) {
     int i;
     for (i = 0; i < G64C_COUNT; i++)
         customRule[i] = (short)(values ? g64_custom_clamp(i, values[i]) : g64CustomDefs[i].def);
+    customSet = 1;
+}
+/* The options of g64_instances_custom, or the defaults when it was never called. */
+static const short *custom_rule(void) {
+    if (!customSet)
+        g64_instances_custom(NULL);
+    return customRule;
 }
 
 /* The Non-stop mode for every session from now on (g64_instances_nonstop). */
@@ -477,6 +485,7 @@ typedef struct inst {
     int world;        /* the session's world as the instance has it */
     short custom[G64C_COUNT]; /* the host's custom options as the instance has them: its start's, then the events' */
     int next_custom;          /* the option the next custom event starts looking at */
+    int custom_sent;          /* 1 once a custom event went to the instance */
     uint32_t cheats;  /* the session's cheat state as the instance has it */
     int cheats_open;
     /* The cheat events that wait for a frame of their own, the oldest first. */
@@ -1183,7 +1192,7 @@ g64_ihost *g64_ihost_new_with(Engine *e, const void *boot, int players, unsigned
     for (p = 0; p < RB_MAX_PLAYERS; p++)
         h->where[p] = h->caveFrom[p] = -1;
     h->scale[0] = h->scale[1] = h->scale[2] = G64_SCALE_ONE;
-    memcpy(h->custom, customRule, sizeof h->custom);
+    memcpy(h->custom, custom_rule(), sizeof h->custom);
     for (p = 0; p < 16; p++)
         g64_podpick_none(&h->pick[p]);
     first_progress(level, &h->progress);
@@ -1423,6 +1432,7 @@ void g64_ihost_tick(g64_ihost *h) {
                     for (k = 0; k < n; k++)
                         in->custom[opt[k]] = (short)val[k];
                     in->next_custom = (opt[n - 1] + 1) % G64C_COUNT;
+                    in->custom_sent = 1;
                     in->event_frame = next + 1;
                     in->event_colors = 1;
                 }
@@ -1476,9 +1486,11 @@ static void resend_after_load(const g64_ihost *h, inst *in) {
     }
     for (k = 0; k < G64_SCRIPT_KEYS; k++)
         in->values[k] = ~h->values[k];
-    /* No option has this value: each one goes again. */
-    for (k = 0; k < G64C_COUNT; k++)
-        in->custom[k] = -32768;
+    /* No option has this value: each one goes again. An instance that never had a custom event has its start's
+       options in every saved state: nothing goes again. */
+    if (in->custom_sent)
+        for (k = 0; k < G64C_COUNT; k++)
+            in->custom[k] = -32768;
     in->rng_mode = -1;
 }
 
@@ -2223,7 +2235,7 @@ g64_iclient *g64_iclient_new_with(Engine *e, const void *boot, int players, unsi
     r.members = members;
     /* A session starts with no cheats, at the normal scale, with the host's custom options of the start. */
     r.scale[0] = r.scale[1] = r.scale[2] = G64_SCALE_ONE;
-    memcpy(r.custom, customRule, sizeof r.custom);
+    memcpy(r.custom, custom_rule(), sizeof r.custom);
     for (p = 0; p < 16; p++) {
         r.colors[p][0] = colors ? colors[p][0] : g64PlayerColor[p][0];
         r.colors[p][1] = colors ? colors[p][1] : g64PlayerColor[p][1];
