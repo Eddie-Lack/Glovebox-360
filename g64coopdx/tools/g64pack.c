@@ -6,6 +6,7 @@
  *   g64pack make DIR --name NAME --level N (--lev FILE | --rom ROM) [--script FILE] [--models FILE]
  *   g64pack make DIR --name NAME --script FILE
  *   g64pack check DIR [--rom ROM]
+ *   g64pack zip DIR FILE.zip
  *   g64pack levels
  *
  * Every file the tool reads is untrusted: sizes and offsets are checked before use. The pack it writes is read
@@ -28,6 +29,7 @@
 #include "../src/client/bankranges.h"
 #include "../src/client/levcheck.h"
 #include "../src/client/pack.h"
+#include "../src/client/packzip.h"
 #include "../src/client/packrom.h"
 #include "../src/client/rombanks.h"
 
@@ -448,8 +450,55 @@ done:
     return r;
 }
 
+/* g64pack zip DIR FILE: the pack in folder DIR as one file, a ZIP archive (packzip.h), then read back. */
+static int zip(const char *dir, const char *path) {
+    g64_pack p;
+    g64_pack_zip_files files;
+    uint8_t *about, *z;
+    size_t aboutSize = 0, size = 0;
+    char err[256];
+    FILE *f;
+    int r;
+    if (!g64_pack_is_zip(path))
+        return fail("the archive's name must end with .zip", path);
+    g64_pack_banks banks;
+    banks.exists = g64_bank_exists;
+    banks.user = NULL;
+    banks.rom = NULL;
+    if (g64_pack_load(dir, &banks, &p, err, sizeof err) != 0)
+        return fail(err, dir);
+    about = g64_pack_file(dir, "about.txt", G64_PACK_ABOUT_MAX, &aboutSize);
+    memset(&files, 0, sizeof files);
+    files.manifest = p.manifest;
+    files.manifestSize = p.manifestSize;
+    files.lev = p.lev;
+    files.levSize = p.levSize;
+    files.script = p.script;
+    files.scriptSize = p.scriptSize;
+    files.models = p.models;
+    files.modelsSize = p.modelsSize;
+    files.about = about;
+    files.aboutSize = aboutSize;
+    z = g64_pack_zip_write(&files, &size);
+    g64_pack_free(&p);
+    free(about);
+    if (!z)
+        return fail("the pack is too large for an archive", dir);
+    f = fopen(path, "wb");
+    r = !f || fwrite(z, 1, size, f) != size;
+    if (f && fclose(f) != 0)
+        r = 1;
+    free(z);
+    if (r)
+        return fail("can't write the archive", path);
+    return check(path, NULL);
+}
+
 int main(int argc, char **argv) {
     int i;
+    if (argc == 4 && strcmp(argv[1], "zip") == 0) {
+        return zip(argv[2], argv[3]);
+    }
     if (argc >= 3 && strcmp(argv[1], "make") == 0) {
         return make(argc - 2, argv + 2);
     }
@@ -490,6 +539,8 @@ int main(int argc, char **argv) {
                     "  g64pack check DIR [--rom ROM]\n"
                     "      reads a pack as the game does, and prints its name, level, models and id. With your ROM,\n"
                     "      it also checks that the pack holds none of the ROM's levels, models or pictures.\n"
+                    "  g64pack zip DIR FILE.zip\n"
+                    "      writes the pack in the folder DIR as one file. The game reads it as it reads the folder.\n"
                     "  g64pack levels\n"
                     "      lists the game's levels and their numbers.\n");
     return asked ? 0 : 2;

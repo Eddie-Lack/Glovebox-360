@@ -318,7 +318,7 @@ twoplayers: twoplayers-build
 
 # The level file check against the game's own parser, on every level of the ROM, on Linux and under Wine
 # (tests/rom/levcheck.c); the two outputs must be equal (needs the ROM in GLOVER_ROM).
-LEVCHECK_SRC := tests/rom/levcheck.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) src/client/rombanks_game.c \
+LEVCHECK_SRC := tests/rom/levcheck.c src/client/levcheck.c src/client/pack.c src/client/packzip.c src/client/packrom.c $(MODELS_SRC) src/client/rombanks_game.c \
     $(BANKRANGES_SRC) third_party/monocypher/monocypher.c \
     weemitt/src/port/statehash.c
 levcheck-build: savestates
@@ -414,7 +414,7 @@ bankwalk: bankwalk-build
 # allowed object bank 4 at a time in every level with 16 players, the costliest banks, retail objects as scenery, the
 # ball's and the hand's names, save and load, and the end of the level, on Linux and under Wine; the two outputs must
 # be equal (needs the ROM in GLOVER_ROM).
-PACKBANKS_SRC := tests/rom/packbanks.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
+PACKBANKS_SRC := tests/rom/packbanks.c src/client/levcheck.c src/client/pack.c src/client/packzip.c src/client/packrom.c $(MODELS_SRC) \
     $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c weemitt/src/port/statehash.c
 packbanks-build: savestates
 	@mkdir -p build/tests
@@ -474,7 +474,7 @@ models: models-build
 	cmp build/tests/models.out build/tests/models-windows.out
 	@echo "Linux and Windows give the same output"
 
-SWAPS_SRC := tests/rom/swaps.c src/client/levcheck.c src/client/pack.c $(MODELS_SRC) third_party/monocypher/monocypher.c \
+SWAPS_SRC := tests/rom/swaps.c src/client/levcheck.c src/client/pack.c src/client/packzip.c $(MODELS_SRC) third_party/monocypher/monocypher.c \
     weemitt/src/port/statehash.c
 swaps-build: savestates
 	@mkdir -p build/tests
@@ -489,7 +489,7 @@ swaps: swaps-build
 # Damaged copies of every level's file that pass the check before loading: the game plays them or stops them, and
 # never crashes (tests/rom/levfuzz.c; Linux). LEVFUZZ_COPIES is the number of copies for each level.
 LEVFUZZ_COPIES ?= 40
-LEVFUZZ_SRC := tests/rom/levfuzz.c src/client/levcheck.c src/client/pack.c $(MODELS_SRC) third_party/monocypher/monocypher.c \
+LEVFUZZ_SRC := tests/rom/levfuzz.c src/client/levcheck.c src/client/pack.c src/client/packzip.c $(MODELS_SRC) third_party/monocypher/monocypher.c \
     weemitt/src/port/statehash.c
 levfuzz-build: savestates
 	@mkdir -p build/tests
@@ -533,7 +533,7 @@ bots: bots-build
 # The Forge's edits with the real game (tests/rom/forge.c), on Linux and under Wine; the outputs must be equal (needs
 # the ROM in GLOVER_ROM).
 FORGE_ROM_SRC := tests/rom/forge.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c \
-                 src/client/forgelev.c src/client/canvas.c src/client/levcheck.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
+                 src/client/forgelev.c src/client/canvas.c src/client/levcheck.c src/client/pack.c src/client/packzip.c src/client/packrom.c $(MODELS_SRC) \
                  $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 forge-build: savestates
@@ -663,7 +663,7 @@ custom: custom-build
 # The extra game-mode packs Hide and Seek, Prop Hunt and Tag (packs-extra/) with the real game, three players and a late
 # joiner (tests/rom/hide.c). On Linux; under Wine its output must be the same (needs the ROM in GLOVER_ROM).
 HIDE_ROM_SRC := tests/rom/hide.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c \
-                src/client/bossfree.c src/client/canvas.c src/client/levcheck.c src/client/pack.c src/client/packrom.c \
+                src/client/bossfree.c src/client/canvas.c src/client/levcheck.c src/client/pack.c src/client/packzip.c src/client/packrom.c \
                 $(MODELS_SRC) $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                 src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 hide-build: savestates
@@ -684,7 +684,7 @@ hide: hide-build
 # (tests/rom/nonstop.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 .PHONY: nonstop-build nonstop
 NONSTOP_ROM_SRC := tests/rom/nonstop.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
-                   src/client/forge.c src/client/nonstop.c src/client/flyover.c src/client/levcheck.c src/client/pack.c src/client/packrom.c \
+                   src/client/forge.c src/client/nonstop.c src/client/flyover.c src/client/levcheck.c src/client/pack.c src/client/packzip.c src/client/packrom.c \
                    $(MODELS_SRC) $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                    src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 nonstop-build: savestates
@@ -914,7 +914,7 @@ forgesweep: forge-build
 # Players moving between instances of the real game (tests/rom/instances.c), on Linux and under Wine; the outputs must
 # be equal (needs the ROM in GLOVER_ROM).
 INSTANCES_SRC := tests/rom/instances.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c src/client/forge.c src/client/freecam.c src/rollback/engine_game.c \
-                 src/rollback/rollback.c src/client/levcheck.c src/client/canvas.c src/client/pack.c src/client/packrom.c $(MODELS_SRC) \
+                 src/rollback/rollback.c src/client/levcheck.c src/client/canvas.c src/client/pack.c src/client/packzip.c src/client/packrom.c $(MODELS_SRC) \
                  $(BANKRANGES_SRC) src/client/rombanks_game.c third_party/monocypher/monocypher.c \
                  weemitt/src/port/statehash.c
 instances-build: savestates
@@ -1289,8 +1289,8 @@ build/tests/seal_test.exe: tests/net/seal_test.c $(SEAL_SRC) $(SEAL_DEPS)
 	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -o $@ tests/net/seal_test.c $(SEAL_SRC) -lbcrypt
 
 # The level pack reader (src/client/pack.h), with the hash it takes from the cryptography library.
-PACK_SRC := src/client/pack.c src/client/packrom.c src/client/levcheck.c $(MODELS_SRC) $(BANKRANGES_SRC) third_party/monocypher/monocypher.c
-PACK_DEPS := src/client/pack.h src/client/packrom.h src/client/levcheck.h $(MODELS_DEPS) third_party/monocypher/monocypher.h
+PACK_SRC := src/client/pack.c src/client/packzip.c src/client/packrom.c src/client/levcheck.c $(MODELS_SRC) $(BANKRANGES_SRC) third_party/monocypher/monocypher.c
+PACK_DEPS := src/client/pack.h src/client/packzip.h src/client/packrom.h src/client/levcheck.h $(MODELS_DEPS) third_party/monocypher/monocypher.h
 build/tests/nonstop_fuzz: tests/fuzz/nonstop_fuzz.c src/client/nonstop.c $(PACK_SRC) src/client/nonstop.h $(PACK_DEPS)
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/nonstop_fuzz.c src/client/nonstop.c $(PACK_SRC) -lm
@@ -1385,6 +1385,10 @@ build/g64pack.exe: tools/g64pack.c $(PACK_SRC) $(PACK_DEPS) src/client/levcheck.
 	$(MINGW64) $(LUA_TEST_FLAGS) -c tools/g64pack_lua.c -o build/g64pack_lua-windows.o
 	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -o $@ tools/g64pack.c $(PACK_SRC) build/g64pack_lua-windows.o \
 	    -lm
+
+build/tests/packzip_fuzz: tests/fuzz/packzip_fuzz.c src/client/packzip.c src/client/packzip.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/packzip_fuzz.c src/client/packzip.c
 
 build/tests/pack_fuzz: tests/fuzz/pack_fuzz.c $(PACK_SRC) $(PACK_DEPS)
 	@mkdir -p build/tests
@@ -1653,7 +1657,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 
 # The message parsers under libFuzzer for FUZZ_TIME seconds each (needs clang). Each parser is its own target, and
 # make -j runs several at once. CI uses -j4.
-FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-lua-api fuzz-pack fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
+FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-lua-api fuzz-pack fuzz-packzip fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
     fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-prsettings fuzz-podsave fuzz-podghost \
     fuzz-podpick
 fuzz: $(FUZZ_TARGETS)
@@ -1698,6 +1702,11 @@ fuzz-lua: build/tests/lua_fuzz
 	@mkdir -p build/fuzz-corpus-lua
 	build/tests/lua_fuzz -max_total_time=$(FUZZ_TIME) -max_len=2000 -timeout=20 -dict=tests/fuzz/lua.dict \
 	    build/fuzz-corpus-lua
+# The pack archive's corpus starts with an archive that make packtool's zip writes of the sample pack.
+fuzz-packzip: build/tests/packzip_fuzz build/g64pack
+	@mkdir -p build/fuzz-corpus-packzip
+	build/g64pack zip packs/garib-island build/fuzz-corpus-packzip/garib-island.zip > /dev/null
+	build/tests/packzip_fuzz -max_total_time=$(FUZZ_TIME) -max_len=65536 build/fuzz-corpus-packzip
 fuzz-lua-api: build/tests/lua_api_fuzz
 	@mkdir -p build/fuzz-corpus-lua-api
 	build/tests/lua_api_fuzz -max_total_time=$(FUZZ_TIME) -max_len=512 -timeout=20 build/fuzz-corpus-lua-api
