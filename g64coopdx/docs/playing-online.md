@@ -29,8 +29,8 @@ camera. It's a test build: see "Limits" below.
 3. To host: open **MULTIPLAYER**, then **HOST GAME**, set **PLAYERS** and press **START**. The bars are **PLAYERS**, **LEVEL**, **PACK**
    and **START**, then the game's rules: **BALL CONTROLS**, **BALLS**, **WORLDS** and **LISTED**. The screen then shows a room code such as
    `F3J7WZ`; press **COPY CODE** and send it to the other players. The game starts when you press **START NOW**, also
-   with fewer players than **PLAYERS**. A full room waits for it too. Below the code, the screen shows how many players are in. A joiner's screen says what it
-   waits for. A key or button that is still down when the start screen ends gives the game nothing until it is let
+   with fewer players than **PLAYERS**. A full room waits for it too. Below the code, the screen shows how many
+   players are in. A joiner's screen says what it waits for. A key or button that is still down when the start screen ends gives the game nothing until it is let
    go: the Enter that pressed **START NOW** doesn't open the pause menu.
    - **LEVEL** is the level the game starts in: Left and Right step through the hub's stages and the game's
      levels, by name. A long name shows without the word LEVEL. It starts at **HUB 1**. Every player starts in that level, and a player who joins later comes

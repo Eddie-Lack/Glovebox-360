@@ -3957,8 +3957,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
        G64_LAUNCHER_PACK=yes or no answers the host's level pack. */
     const char *autoPress = getenv("G64_LAUNCHER_AUTO");
     const char *accept = getenv("G64_LAUNCHER_PACK");
-    /* A test: G64_LAUNCHER_START=N presses START NOW once N players are in a hosted game (not in the lobby).
-       N:MS presses it MS milliseconds after that. */
+    /* A test: G64_LAUNCHER_START=N presses START NOW once N players are in a hosted game (not in the lobby) and the
+       choice of pack has settled. N:MS presses it MS milliseconds after that. */
     int startAt = getenv("G64_LAUNCHER_START") ? atoi(getenv("G64_LAUNCHER_START")) : 0;
     int startWait = getenv("G64_LAUNCHER_START") && strchr(getenv("G64_LAUNCHER_START"), ':')
                         ? atoi(strchr(getenv("G64_LAUNCHER_START"), ':') + 1)
@@ -5269,6 +5269,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                        the pack's level. Nobody else can join it. */
                     char err[160];
                     netplay_set_start_alone(1);
+                    netplay_set_wait_start(0);
                     netplay_set_start_level(netplay_pack_level());
                     custom_arm();
                     L.error[0] = 0;

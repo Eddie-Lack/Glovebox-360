@@ -177,7 +177,8 @@ extern G64TestExit g64TestExits[TEST_EXITS];
 #define DEADLINE 5
 /* A client keeps 32 savestates and predicts at most that far. */
 #define WINDOW 32
-/* How long a joiner waits for the start. A host waits for its players as long as it's on the page. */
+/* How long a joiner waits for a place in the room. A joiner in the room waits for the start as long as the host
+   answers, and a host waits for its players as long as it's on the page. */
 #define CONNECT_TIMEOUT_MS (10 * 60 * 1000)
 
 static net_socket *sock;
@@ -2153,6 +2154,7 @@ int netplay_start(const char *join, int hostPort, const char *relay, const char 
 int netplay_start_editor(int level, int canvas, const char *packDir, const char *relay, const uint8_t *rom,
                          size_t romSize, char *err, size_t errSize) {
     netplay_cancel();
+    waitStart = 0;
     /* The level editor plays with the game's own rules. */
     customArm = 0;
     custom_take();
@@ -2259,6 +2261,7 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
                          char *err, size_t errSize) {
     g64_slot_info info[G64_SLOTS];
     netplay_cancel();
+    waitStart = 0;
     custom_take();
     singleMode = 0;
     singleSlot = -1;
@@ -2489,7 +2492,8 @@ int netplay_poll(void) {
             return 1;
         }
         /* The session can be made in this same call, a moment after t was read: the difference is signed. */
-        if (!chost && !lobbySession && (int32_t)(t - cstart) > CONNECT_TIMEOUT_MS)
+        if (!chost && !lobbySession && g64_session_me(session) < 1 &&
+            (int32_t)(t - cstart) > CONNECT_TIMEOUT_MS)
             return fail_connect("nobody came");
         cjoined = g64_session_joined(session);
         if (!chost && joiner_pack() != 0)
