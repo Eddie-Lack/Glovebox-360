@@ -174,6 +174,64 @@ int G64ClonePosition(int k, float *x, float *y, float *z) {
 int G64GaribTotal(void) {
     return 4;
 }
+/* Platforms, pick-ups and spawned enemies, as a stand-in game keeps them: 2 platforms, 1 pick-up. */
+static int movedPlatform = -1, spawnedEnemies;
+
+int G64ScriptPlatformTotal(void) {
+    return 2;
+}
+
+int G64ScriptPlatform(int k, float *x, float *y, float *z, int *tag) {
+    if (k < 0 || k >= 2) {
+        return -1;
+    }
+    *x = k == movedPlatform ? 99.0f : (float)k;
+    *y = 0;
+    *z = 0;
+    *tag = k + 1;
+    return 1;
+}
+
+int G64ScriptPickupTotal(void) {
+    return 1;
+}
+
+int G64ScriptPickupState(int k, float *x, float *y, float *z, int *kind) {
+    if (k != 0) {
+        return -1;
+    }
+    *x = *y = *z = 1;
+    *kind = 5;
+    return 1;
+}
+
+int G64ScriptSpawnEnemy(int kind, float x, float y, float z) {
+    (void)x, (void)y, (void)z;
+    return kind == 1 && spawnedEnemies < 2 ? 3 + spawnedEnemies++ : -1;
+}
+
+int G64ScriptMoveEnemy(int k, float x, float y, float z) {
+    (void)x, (void)y, (void)z;
+    return k >= 0 && k < 3;
+}
+
+int G64ScriptRemoveEnemy(int k) {
+    return k == 0;
+}
+
+int G64ScriptMovePlatform(int k, float x, float y, float z) {
+    (void)y, (void)z;
+    if (k < 0 || k >= 2 || x != 99.0f) {
+        return 0;
+    }
+    movedPlatform = k;
+    return 1;
+}
+
+int G64ScriptRemovePickup(int k) {
+    return k == 0;
+}
+
 int G64EnemyTotal(void) {
     return 3;
 }

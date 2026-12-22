@@ -110,6 +110,21 @@ s32 G64ForgeRestore(s32 player, u16 ref);
 s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z);
 /* The same add without a parked player: practice's Spawn actor. */
 s32 G64ForgePracticeAdd(u16 what, f32 x, f32 y, f32 z);
+/* A script's add, move and delete (src/port/g64lua.c): the Forge's own, by no player. They return what
+   G64ForgeAdd, G64ForgeMove and G64ForgeDelete return. */
+s32 G64ForgeScriptAdd(u16 what, f32 x, f32 y, f32 z);
+s32 G64ForgeScriptMove(u16 ref, f32 x, f32 y, f32 z);
+s32 G64ForgeScriptDelete(u16 ref);
+/* A script's view of the platforms and pick-ups, by the Forge's numbers (g64forge.c). */
+s32 G64ScriptPlatformTotal(void);
+s32 G64ScriptPlatform(s32 k, f32 *x, f32 *y, f32 *z, s32 *tag);
+s32 G64ScriptPickupTotal(void);
+s32 G64ScriptPickupState(s32 k, f32 *x, f32 *y, f32 *z, s32 *kind);
+s32 G64ScriptSpawnEnemy(s32 kind, f32 x, f32 y, f32 z);
+s32 G64ScriptMoveEnemy(s32 k, f32 x, f32 y, f32 z);
+s32 G64ScriptRemoveEnemy(s32 k);
+s32 G64ScriptMovePlatform(s32 k, f32 x, f32 y, f32 z);
+s32 G64ScriptRemovePickup(s32 k);
 /* Where an object that an edit places on the way from one place to another should stand. The way is walked in
    short steps. Where it goes down through a floor, the place is on that floor, lift above it. Otherwise it is the
    way's end, and above the water when the end is under water. It only reads. Returns 1 when the way met a floor. */

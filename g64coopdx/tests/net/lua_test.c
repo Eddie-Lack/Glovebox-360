@@ -70,6 +70,64 @@ int G64PlayerBallType(int p) {
    change. */
 static int enemyState[3] = {1, 0, 1};
 
+/* Platforms, pick-ups and spawned enemies, as a stand-in game keeps them: 2 platforms, 1 pick-up. */
+static int movedPlatform = -1, spawnedEnemies;
+
+int G64ScriptPlatformTotal(void) {
+    return 2;
+}
+
+int G64ScriptPlatform(int k, float *x, float *y, float *z, int *tag) {
+    if (k < 0 || k >= 2) {
+        return -1;
+    }
+    *x = k == movedPlatform ? 99.0f : (float)k;
+    *y = 0;
+    *z = 0;
+    *tag = k + 1;
+    return 1;
+}
+
+int G64ScriptPickupTotal(void) {
+    return 1;
+}
+
+int G64ScriptPickupState(int k, float *x, float *y, float *z, int *kind) {
+    if (k != 0) {
+        return -1;
+    }
+    *x = *y = *z = 1;
+    *kind = 5;
+    return 1;
+}
+
+int G64ScriptSpawnEnemy(int kind, float x, float y, float z) {
+    (void)x, (void)y, (void)z;
+    return kind == 1 && spawnedEnemies < 2 ? 3 + spawnedEnemies++ : -1;
+}
+
+int G64ScriptMoveEnemy(int k, float x, float y, float z) {
+    (void)x, (void)y, (void)z;
+    return k >= 0 && k < 3;
+}
+
+int G64ScriptRemoveEnemy(int k) {
+    return k == 0;
+}
+
+int G64ScriptMovePlatform(int k, float x, float y, float z) {
+    (void)y, (void)z;
+    if (k < 0 || k >= 2 || x != 99.0f) {
+        return 0;
+    }
+    movedPlatform = k;
+    return 1;
+}
+
+int G64ScriptRemovePickup(int k) {
+    return k == 0;
+}
+
 int G64EnemyTotal(void) {
     return 3;
 }
@@ -1082,6 +1140,42 @@ int main(void) {
         printf("    after game.hud_clear(): player 0 %d\n", G64LuaHud(0, items, G64_HUD_MAX));
         if (n0 != 3 || n1 != 3 || n2 != 30 || !G64LuaActive()) {
             printf("FAIL the HUD of phase 5\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* Phase 5's objects: spawn, move and remove enemies, read and move platforms, read and remove pick-ups. The game
+       checks every number. */
+    {
+        static const char script[] =
+            "local s = ''\n"
+            "local function add(t) s = s .. t .. ', ' end\n"
+            "add('spawn ' .. (game.spawn_enemy(1, 0, 0, 0) or 'none') .. ' ' .. (game.spawn_enemy(1, 0, 0, 0) or 'none') .. ' '\n"
+            "    .. (game.spawn_enemy(1, 0, 0, 0) or 'none') .. ' ' .. (game.spawn_enemy(7, 0, 0, 0) or 'none'))\n"
+            "add('move enemy ' .. (game.move_enemy(1, 5, 5, 5) and 'yes' or 'no') .. ' ' .. (game.move_enemy(9, 5, 5, 5) and 'yes' or 'no'))\n"
+            "add('remove enemy ' .. (game.remove_enemy(0) and 'yes' or 'no') .. ' ' .. (game.remove_enemy(1) and 'yes' or 'no'))\n"
+            "add('platforms ' .. game.platform_count())\n"
+            "add('move platform ' .. (game.move_platform(1, 99, 0, 0) and 'yes' or 'no'))\n"
+            "local x, y, z, tag = game.platform(1)\n"
+            "add('platform 1 ' .. x .. ' ' .. tag .. ', platform 2 ' .. (game.platform(2) == nil and 'nothing' or 'SOMETHING'))\n"
+            "local px, py, pz, kind, live = game.pickup(0)\n"
+            "add('pickups ' .. game.pickup_count() .. ', pickup 0 kind ' .. kind .. ' ' .. (live and 'live' or 'not live'))\n"
+            "add('remove pickup ' .. (game.remove_pickup(0) and 'yes' or 'no'))\n"
+            "local refused = 0\n"
+            "for _, f in ipairs({function() game.spawn_enemy(-1, 0, 0, 0) end, function() game.move_enemy(0, 1e9, 0, 0) end,\n"
+            "                    function() game.platform(-1) end, function() game.remove_pickup(10000) end}) do\n"
+            "  if not pcall(f) then refused = refused + 1 end\n"
+            "end\n"
+            "add('refused ' .. refused)\n"
+            "game.log(s)\n";
+        printf("objects of phase 5\n");
+        frames = 0;
+        spawnedEnemies = 0;
+        movedPlatform = -1;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        if (!G64LuaActive()) {
+            printf("FAIL objects of phase 5: the script stopped\n");
             failed++;
         }
         G64LuaReset();
