@@ -663,7 +663,7 @@ rules: rules-build
 CUSTOM_ROM_SRC := tests/rom/custom.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c \
                   src/client/podpick.c src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c \
                   weemitt/src/port/statehash.c src/session/session.c src/session/seal.c \
-                  third_party/monocypher/monocypher.c src/net/udp.c src/client/pack.c src/client/packrom.c \
+                  third_party/monocypher/monocypher.c src/net/udp.c src/client/pack.c src/client/packzip.c src/client/packrom.c \
                   src/client/levcheck.c src/client/bankcheck.c src/client/rombanks.c src/client/fla2.c \
                   src/client/bankranges.c src/client/bankranges_table.c
 custom-build: savestates
