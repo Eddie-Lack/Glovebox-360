@@ -946,6 +946,7 @@ void gfx_shutdown(void) {
     gfx_debug_shutdown();
     gfx_interp_shutdown();
     gfx_tex_shutdown();
+    gfx_swap_shutdown();
     gfx_render_shutdown();
     F.ready = 0;
 }

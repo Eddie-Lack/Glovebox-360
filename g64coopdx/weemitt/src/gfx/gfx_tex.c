@@ -23,6 +23,11 @@ typedef struct TexEntry {
     u32 checkedFrame;
     u32 usedFrame;
     int next;        /* the next entry in the bucket, or in the free list */
+    /* g64coopdx: a swap's texture in place of tex, and its size over the texture's (gfx_swap.c). tex has its
+       storage once the game's own picture was put in it. swapGen is gfxSwapGen when the swap was looked up. */
+    GLuint swap;
+    u8 kx, ky, texReady;
+    u32 swapGen;
 } TexEntry;
 
 static TexEntry *entries;
@@ -189,8 +194,10 @@ static u32 key_hash(const GfxTexDesc *d) {
     return hash_bytes(0x2545F491u, (const u8 *)d, sizeof(*d));
 }
 
-static void upload(TexEntry *e, int created) {
+static void upload(TexEntry *e) {
     int bytes = e->desc.width * e->desc.height * 4;
+    unsigned long long key;
+    int kx, ky;
 
     if (bytes > pixelsCap) {
         u8 *p = realloc(pixels, bytes);
@@ -201,9 +208,19 @@ static void upload(TexEntry *e, int created) {
         pixelsCap = bytes;
     }
     decode(&e->desc, (u32 *)pixels);
+    /* g64coopdx: a swap's picture in place of the game's (gfx.h). */
+    key = gfx_swap_key(pixels, e->desc.width, e->desc.height);
+    gfx_swap_dumped(key, (const u32 *)pixels, e->desc.width, e->desc.height);
+    e->swapGen = gfxSwapGen;
+    e->swap = gfx_swap_find(key, e->desc.width, e->desc.height, &kx, &ky);
+    e->kx = (u8)kx;
+    e->ky = (u8)ky;
+    if (e->swap != 0) {
+        return;
+    }
     glBindTexture(GL_TEXTURE_2D, e->tex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    if (created) {
+    if (!e->texReady) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -211,13 +228,25 @@ static void upload(TexEntry *e, int created) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, e->desc.width, e->desc.height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                      pixels);
+        e->texReady = 1;
     } else {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, e->desc.width, e->desc.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     }
     gfxStats.textureUploads++;
 }
 
-GLuint gfx_tex_get(const GfxTexDesc *desc) {
+/* The texture to draw for an entry: the swap's, or its own. */
+static GLuint entry_texture(const TexEntry *e, int *kx, int *ky) {
+    if (e->swap != 0) {
+        *kx = e->kx;
+        *ky = e->ky;
+        return e->swap;
+    }
+    *kx = *ky = 1;
+    return e->tex;
+}
+
+GLuint gfx_tex_get(const GfxTexDesc *desc, int *kx, int *ky) {
     u32 h = key_hash(desc);
     int *link;
     int i;
@@ -236,12 +265,13 @@ GLuint gfx_tex_get(const GfxTexDesc *desc) {
             if (e->checkedFrame != gfx_tex_frame()) {
                 u32 c = content_hash(desc);
                 e->checkedFrame = gfx_tex_frame();
-                if (c != e->content) {
+                /* g64coopdx: or when swaps were added or removed. */
+                if (c != e->content || e->swapGen != gfxSwapGen) {
                     e->content = c;
-                    upload(e, 0);
+                    upload(e);
                 }
             }
-            return e->tex;
+            return entry_texture(e, kx, ky);
         }
     }
     /* A new entry: from the free list, or a new one at the end. */
@@ -266,6 +296,8 @@ GLuint gfx_tex_get(const GfxTexDesc *desc) {
     e->content = content_hash(desc);
     e->checkedFrame = gfx_tex_frame();
     e->usedFrame = gfx_tex_frame();
+    e->swap = 0;
+    e->texReady = 0;
     glGenTextures(1, &e->tex);
     if (traceTextures < 0) {
         traceTextures = gfx_getenv("GLOVER_GFX_TRACE") != NULL;
@@ -274,11 +306,11 @@ GLuint gfx_tex_get(const GfxTexDesc *desc) {
         printf("texture %u: addr %x stride %u %ux%u fmt %d siz %d pal %d %x\n", e->tex, desc->addr, desc->stride,
                desc->width, desc->height, desc->fmt, desc->siz, desc->palType, desc->pal[0]);
     }
-    upload(e, 1);
+    upload(e);
     link = &buckets[h & (NUM_BUCKETS - 1)];
     e->next = *link;
     *link = i;
-    return e->tex;
+    return entry_texture(e, kx, ky);
 }
 
 /* Frees the textures that went unused for a while. */

@@ -103,3 +103,22 @@ void gfx_insets_free(void) {
 
 void gfx_inset_alias(const unsigned int *addr, const int *slot, int count) {
 }
+
+unsigned long long gfx_swap_key(const unsigned char *rgba, int w, int h) {
+    return 0;
+}
+
+int gfx_swap_add(unsigned long long key, const unsigned char *rgba, int w, int h) {
+    return 0;
+}
+
+void gfx_swap_clear(void) {
+}
+
+void gfx_swap_stats(int *count, unsigned long long *bytes) {
+    *count = 0;
+    *bytes = 0;
+}
+
+void gfx_swap_set_dump(void (*dump)(unsigned long long key, const unsigned char *rgba, int w, int h)) {
+}

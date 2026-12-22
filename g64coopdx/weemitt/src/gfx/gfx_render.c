@@ -734,7 +734,12 @@ static int build_state(DrawState *ds, int kind, int tile, const GfxTexDesc *dire
                 ds->tex[i] = tex;
             }
         } else if (found) {
-            ds->tex[i] = gfx_tex_get(&desc);
+            /* g64coopdx: a swap's picture may be larger than the texture (gfx.h). */
+            int kx, ky;
+            ds->tex[i] = gfx_tex_get(&desc, &kx, &ky);
+            if (ds->tex[i] != 0 && (kx > 1 || ky > 1)) {
+                gfx_tex_scale_sampler(samp, kx, ky);
+            }
         }
         if (!found || ds->tex[i] == 0) {
             ds->tex[i] = R.white;

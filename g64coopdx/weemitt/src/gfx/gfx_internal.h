@@ -228,8 +228,16 @@ u32 gfx_inset_alias_of(u32 addr);
 void gfx_tex_scale_sampler(GfxSampler *samp, int kx, int ky);
 /* Fills a sampler that clamps a whole image of width x height texels (for Sprite2D). */
 void gfx_tex_clamp_sampler(GfxSampler *samp, int width, int height);
-/* The OpenGL texture for a description, decoded again when its texels or palette changed since the last frame. */
-GLuint gfx_tex_get(const GfxTexDesc *desc);
+/* The OpenGL texture for a description, decoded again when its texels or palette changed since the last frame.
+   g64coopdx: kx and ky get the swap's size over the texture's, 1 without a swap (gfx_swap.c). */
+GLuint gfx_tex_get(const GfxTexDesc *desc, int *kx, int *ky);
+/* g64coopdx: swaps (gfx.h). The swap texture for a decoded texture of w x h texels, and its size over the texture's;
+   0 for none. gen changes when swaps are added or removed. */
+GLuint gfx_swap_find(unsigned long long key, int w, int h, int *kx, int *ky);
+void gfx_swap_dumped(unsigned long long key, const u32 *rgba, int w, int h);
+extern u32 gfxSwapGen;
+/* Frees the swaps' OpenGL textures and keeps their pictures, for another gfx_init. */
+void gfx_swap_shutdown(void);
 void gfx_tex_end_frame(void);
 void gfx_tex_shutdown(void);
 

@@ -257,6 +257,24 @@ void gfx_insets_free(void);
    memory. count 0 clears them; at most GFX_INSETS. */
 void gfx_inset_alias(const unsigned int *addr, const int *slot, int count);
 
+/* g64coopdx: texture swaps (docs/swap-packs.md). A swap puts a player's own picture in place of one of the game's
+   textures, on this machine only: the game's memory and its state stay as they are. A texture's key is the 64-bit
+   FNV-1a hash of its width and height, each as 4 bytes with the lowest first, then its texels decoded to RGBA8
+   (red, green, blue, alpha), row by row from the top: gfx_swap_key. A swap's picture is the texture's size times a
+   power of two in each direction (1 keeps the size). */
+unsigned long long gfx_swap_key(const unsigned char *rgba, int w, int h);
+/* Adds a swap: rgba is w x h pixels of RGBA8, rows from the top, copied. A key that has a swap already keeps it.
+   Returns 1 when added, 0 when the key had one, -1 when the picture is too large or there was no memory for it.
+   Call it outside a frame. */
+int gfx_swap_add(unsigned long long key, const unsigned char *rgba, int w, int h);
+/* Removes every swap. The textures that showed one show the game's picture again. Call it outside a frame. */
+void gfx_swap_clear(void);
+/* The number of swaps and their pictures' bytes. */
+void gfx_swap_stats(int *count, unsigned long long *bytes);
+/* While set, dump is called once for each texture that the renderer decodes and hasn't passed to it before, with
+   its key and its RGBA8 texels (rows from the top). NULL stops it. */
+void gfx_swap_set_dump(void (*dump)(unsigned long long key, const unsigned char *rgba, int w, int h));
+
 void gfx_shutdown(void);
 
 #ifdef __cplusplus
