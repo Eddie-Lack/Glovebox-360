@@ -555,6 +555,68 @@ static void hooks(Engine *e, const void *boot) {
     still = 0;
 }
 
+/* Objects in the real game, online: at frame 100 the script spawns a copy of the level's first enemy by player 0,
+   moves it, and moves the first platform that moves; at frame 200 it removes the copy. */
+static const char objectsExtra[] =
+    "testSpawned, testAlive, testMovedTo, testPlatform, testRemoved, testGone = -1, 0, 0, -1, 0, 0\n"
+    "function on_frame()\n"
+    "  if game.frame() == 100 and game.has_player(0) then\n"
+    "    local _, _, _, kind = game.enemy(0)\n"
+    "    local x, y, z = game.pos(0)\n"
+    "    testSpawned = game.spawn_enemy(kind, x + 150, y + 20, z) or -2\n"
+    "    if testSpawned >= 0 and game.move_enemy(testSpawned, x + 200, y + 20, z) then\n"
+    "      local ex = game.enemy(testSpawned)\n"
+    "      testMovedTo = ex - x\n"
+    "    end\n"
+    "    for k = 0, game.platform_count() - 1 do\n"
+    "      local px, py, pz = game.platform(k)\n"
+    "      if px and game.move_platform(k, px, py + 30, pz) then testPlatform = k break end\n"
+    "    end\n"
+    "  end\n"
+    "  if game.frame() == 101 and testSpawned >= 0 then\n"
+    "    local _, _, _, _, alive = game.enemy(testSpawned)\n"
+    "    testAlive = alive and 1 or 0\n"
+    "  end\n"
+    "  if game.frame() == 200 and testSpawned >= 0 then\n"
+    "    testRemoved = game.remove_enemy(testSpawned) and 1 or 0\n"
+    "  end\n"
+    "  if game.frame() == 201 and testSpawned >= 0 then\n"
+    "    local _, _, _, _, alive = game.enemy(testSpawned)\n"
+    "    testGone = alive and 0 or 1\n"
+    "  end\n"
+    "end\n";
+
+static void objects(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    double v[2][6];
+    int p, i, same = 1;
+    static const char *const names[6] = {"testSpawned", "testAlive", "testMovedTo", "testPlatform", "testRemoved",
+                                         "testGone"};
+    still = 1;
+    jumper = 0;
+    if (!start(e, boot, ATLANTIS1, NULL, objectsExtra))
+        return;
+    run(300);
+    for (p = 0; p < PLAYERS; p++) {
+        in_game(p);
+        for (i = 0; i < 6; i++)
+            v[p][i] = G64LuaGlobal(names[i]);
+    }
+    for (i = 0; i < 6; i++)
+        same &= v[0][i] == v[1][i];
+    snprintf(text, sizeof text,
+             "objects: enemy %.0f spawned, alive %.0f, moved to %.0f from the glove, platform %.0f moved, removed %.0f, "
+             "gone %.0f; the same on both machines (%d)",
+             v[0][0], v[0][1], v[0][2], v[0][3], v[0][4], v[0][5], same);
+    check(same && v[0][0] >= 0 && v[0][1] == 1 && v[0][2] > 150 && v[0][3] >= 0 && v[0][4] == 1 && v[0][5] == 1,
+          text);
+    clean("objects in Atlantis 1");
+    stop(e, rom, romSize);
+    still = 0;
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -584,6 +646,7 @@ int main(int argc, char **argv) {
     first_person(e, boot, 2, "game.first_person('steady')");
     events(e, boot);
     hooks(e, boot);
+    objects(e, boot);
     printf("%s the game-mode packs keep their rules and the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);

@@ -385,6 +385,15 @@ void G64GivePlayerLife(int p);
 int G64SpawnPickup(int kind, float x, float y, float z, int duration);
 int G64PuzzleVar(int n);
 int G64EnemyTotal(void);
+int G64ScriptPlatformTotal(void);
+int G64ScriptPlatform(int k, float *x, float *y, float *z, int *tag);
+int G64ScriptPickupTotal(void);
+int G64ScriptPickupState(int k, float *x, float *y, float *z, int *kind);
+int G64ScriptSpawnEnemy(int kind, float x, float y, float z);
+int G64ScriptMoveEnemy(int k, float x, float y, float z);
+int G64ScriptRemoveEnemy(int k);
+int G64ScriptMovePlatform(int k, float x, float y, float z);
+int G64ScriptRemovePickup(int k);
 int G64EnemyState(int k, float *x, float *y, float *z, int *kind);
 void G64SetPuzzleVar(int n, int value);
 float port_sinf(float x);
@@ -1066,6 +1075,92 @@ static int api_enemy(lua_State *L) {
     lua_pushinteger(L, kind);
     lua_pushboolean(L, state == 1);
     return 5;
+}
+
+/* An object's number from a script: 0 to 9999. The game checks it on every call. */
+static int object_arg(lua_State *L, int i) {
+    lua_Integer k = luaL_checkinteger(L, i);
+    luaL_argcheck(L, k >= 0 && k < 10000, i, "an object's number is 0 to 9999");
+    return (int)k;
+}
+
+/* game.spawn_enemy(kind, x, y, z): a new enemy of that kind, as game.enemy gives kinds. Gives its number, or nothing
+   when the level can't take it. */
+static int api_spawn_enemy(lua_State *L) {
+    lua_Integer kind = luaL_checkinteger(L, 1);
+    float x = coord_arg(L, 2), y = coord_arg(L, 3), z = coord_arg(L, 4);
+    int k;
+    luaL_argcheck(L, kind >= 0 && kind < 1000, 1, "an enemy's kind is 0 to 999");
+    k = G64ScriptSpawnEnemy((int)kind, x, y, z);
+    if (k < 0) {
+        return 0;
+    }
+    lua_pushinteger(L, k);
+    return 1;
+}
+
+/* game.move_enemy(k, x, y, z): moves enemy k, its path and the box it keeps to. Gives true when it did. */
+static int api_move_enemy(lua_State *L) {
+    int k = object_arg(L, 1);
+    float x = coord_arg(L, 2), y = coord_arg(L, 3), z = coord_arg(L, 4);
+    lua_pushboolean(L, G64ScriptMoveEnemy(k, x, y, z));
+    return 1;
+}
+
+/* game.remove_enemy(k): takes enemy k out of the level, with no death. Gives true when it did. */
+static int api_remove_enemy(lua_State *L) {
+    lua_pushboolean(L, G64ScriptRemoveEnemy(object_arg(L, 1)));
+    return 1;
+}
+
+static int api_platform_count(lua_State *L) {
+    lua_pushinteger(L, G64ScriptPlatformTotal());
+    return 1;
+}
+
+/* game.platform(k): platform k's place and tag: x, y, z, tag. Nothing when it is gone or there is no platform k. */
+static int api_platform(lua_State *L) {
+    float x = 0, y = 0, z = 0;
+    int tag = 0;
+    if (G64ScriptPlatform(object_arg(L, 1), &x, &y, &z, &tag) != 1) {
+        return 0;
+    }
+    push_place(L, 1, x, y, z);
+    lua_pushinteger(L, tag);
+    return 4;
+}
+
+/* game.move_platform(k, x, y, z): moves platform k, with its path. Gives true when it did. */
+static int api_move_platform(lua_State *L) {
+    int k = object_arg(L, 1);
+    float x = coord_arg(L, 2), y = coord_arg(L, 3), z = coord_arg(L, 4);
+    lua_pushboolean(L, G64ScriptMovePlatform(k, x, y, z));
+    return 1;
+}
+
+static int api_pickup_count(lua_State *L) {
+    lua_pushinteger(L, G64ScriptPickupTotal());
+    return 1;
+}
+
+/* game.pickup(k): pick-up k's place, its kind and whether a glove can take it now: x, y, z, kind, true or false.
+   Nothing when there is no pick-up k. */
+static int api_pickup(lua_State *L) {
+    float x = 0, y = 0, z = 0;
+    int kind = 0, state = G64ScriptPickupState(object_arg(L, 1), &x, &y, &z, &kind);
+    if (state < 0) {
+        return 0;
+    }
+    push_place(L, 1, x, y, z);
+    lua_pushinteger(L, kind);
+    lua_pushboolean(L, state == 1);
+    return 5;
+}
+
+/* game.remove_pickup(k): takes pick-up k out of the level. Gives true when it did. */
+static int api_remove_pickup(lua_State *L) {
+    lua_pushboolean(L, G64ScriptRemovePickup(object_arg(L, 1)));
+    return 1;
 }
 
 /* game.tint_garib(k, color): garib k's color as 0xRRGGBB. 0xFFFFFF is its own. */
@@ -1836,6 +1931,11 @@ static const luaL_Reg api[] = {{"frame", api_frame}, {"custom", api_custom}, {"c
                                {"level_garibs", api_level_garibs},
                                {"enemy_count", api_enemy_count}, {"enemy", api_enemy},
                                {"hud_text", api_hud_text},   {"hud_box", api_hud_box}, {"hud_clear", api_hud_clear},
+                               {"spawn_enemy", api_spawn_enemy}, {"move_enemy", api_move_enemy},
+                               {"remove_enemy", api_remove_enemy}, {"platform_count", api_platform_count},
+                               {"platform", api_platform},   {"move_platform", api_move_platform},
+                               {"pickup_count", api_pickup_count}, {"pickup", api_pickup},
+                               {"remove_pickup", api_remove_pickup},
                                {"random", api_random},       {"hurt", api_hurt},
                                {"set_health", api_set_health}, {"show", api_show},
                                {"add_life", api_add_life},   {"spawn_pickup", api_spawn_pickup},

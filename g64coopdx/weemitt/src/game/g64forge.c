@@ -596,11 +596,24 @@ static void move_pickup(Collectable *c, const Vec3 *to) {
     c->actor.shadow->altitude = Altitude(&c->actor.pos, PORT_OUT(Vec3, &c->actor.shadow->floor), &platform, 0);
 }
 
+static s32 forge_move(u16 ref, f32 x, f32 y, f32 z);
+
 s32 G64ForgeMove(s32 player, u16 ref, f32 x, f32 y, f32 z) {
+    if (!G64ForgeParked(player))
+        return 0;
+    return forge_move(ref, x, y, z);
+}
+
+/* A script's move (src/port/g64lua.c): the Forge's, by no player. */
+s32 G64ForgeScriptMove(u16 ref, f32 x, f32 y, f32 z) {
+    return forge_move(ref, x, y, z);
+}
+
+static s32 forge_move(u16 ref, f32 x, f32 y, f32 z) {
     s32 kind = ref >> 12, index = ref & 0xFFF;
     Vec3 to;
     u8 *st = state_of(ref);
-    if (!G64ForgeParked(player) || !coord_ok(x) || !coord_ok(y) || !coord_ok(z) || !st
+    if (!coord_ok(x) || !coord_ok(y) || !coord_ok(z) || !st
         || (*st & (G64_FORGE_LOCKED | G64_FORGE_DELETED)))
         return 0;
     to.x = x;
@@ -765,10 +778,23 @@ s32 G64ForgeLock(s32 player, u16 ref, s32 on) {
 /* ---- Deleting. A deleted object stays in the game's lists and in memory, with its ref. The game no longer draws
    it, collides with it, runs it or counts it. An undo brings back the same object. */
 
+static s32 forge_delete(u16 ref);
+
 s32 G64ForgeDelete(s32 player, u16 ref) {
+    if (!G64ForgeParked(player))
+        return 0;
+    return forge_delete(ref);
+}
+
+/* A script's delete (src/port/g64lua.c): the Forge's, by no player. */
+s32 G64ForgeScriptDelete(u16 ref) {
+    return forge_delete(ref);
+}
+
+static s32 forge_delete(u16 ref) {
     s32 kind = ref >> 12, index = ref & 0xFFF;
     u8 *st = state_of(ref);
-    if (!G64ForgeParked(player) || !st || (*st & (G64_FORGE_LOCKED | G64_FORGE_DELETED)))
+    if (!st || (*st & (G64_FORGE_LOCKED | G64_FORGE_DELETED)))
         return 0;
     switch (kind) {
         case G64_FORGE_PLATFORM: {
@@ -1190,6 +1216,11 @@ s32 G64ForgeAdd(s32 player, u16 what, f32 x, f32 y, f32 z) {
     return forge_add(what, x, y, z);
 }
 
+/* A script's add (src/port/g64lua.c): the same add, by no player. */
+s32 G64ForgeScriptAdd(u16 what, f32 x, f32 y, f32 z) {
+    return forge_add(what, x, y, z);
+}
+
 /* Practice's Spawn actor (g64prtools.c): the same add, by the player in the globals, who isn't parked. */
 s32 G64ForgePracticeAdd(u16 what, f32 x, f32 y, f32 z) {
     return forge_add(what, x, y, z);
@@ -1263,6 +1294,76 @@ static s32 forge_add(u16 what, f32 x, f32 y, f32 z) {
     state[kind][index] = G64_FORGE_ADDED;
     edits++;
     return G64_FORGE_REF(kind, index) + 1;
+}
+
+/* ---- For scripts (src/port/g64lua.c). Platforms and pick-ups by the Forge's numbers: the order the level made
+   them in. */
+
+s32 G64ScriptPlatformTotal(void) {
+    return made[G64_FORGE_PLATFORM];
+}
+
+/* Platform k's place and tag. Returns 1 when it is in the level, 0 when it is gone, and -1 for no platform k. */
+s32 G64ScriptPlatform(s32 k, f32 *x, f32 *y, f32 *z, s32 *tag) {
+    Platform *pl;
+    if (k < 0 || k >= made[G64_FORGE_PLATFORM])
+        return -1;
+    pl = platform_at(k);
+    if (pl == NULL || (state[G64_FORGE_PLATFORM][k] & G64_FORGE_DELETED))
+        return 0;
+    *x = pl->actor.pos.x;
+    *y = pl->actor.pos.y;
+    *z = pl->actor.pos.z;
+    *tag = pl->tag;
+    return 1;
+}
+
+s32 G64ScriptPickupTotal(void) {
+    return made[G64_FORGE_PICKUP];
+}
+
+/* Pick-up k's place and kind. Returns 1 when a glove can take it now, 0 when it is taken or gone, and -1 for no
+   pick-up k. */
+s32 G64ScriptPickupState(s32 k, f32 *x, f32 *y, f32 *z, s32 *kind) {
+    Collectable *c;
+    if (k < 0 || k >= made[G64_FORGE_PICKUP])
+        return -1;
+    c = pickup_at(k);
+    if (c == NULL)
+        return 0;
+    *x = c->actor.pos.x;
+    *y = c->actor.pos.y;
+    *z = c->actor.pos.z;
+    *kind = c->type;
+    return c->active == 1 && !(state[G64_FORGE_PICKUP][k] & G64_FORGE_DELETED);
+}
+
+/* A new enemy of that kind (its actor type) at a place, as the Forge adds one. Returns its number, or -1 when the
+   level can't take it: a kind that isn't a plain enemy, a kind whose model isn't in the level's banks, or a level
+   with 30 enemies. */
+s32 G64ScriptSpawnEnemy(s32 kind, f32 x, f32 y, f32 z) {
+    s32 r;
+    if (kind < 0 || kind > 0xFFF)
+        return -1;
+    r = G64ForgeScriptAdd(G64_FORGE_WHAT(G64_FORGE_ENEMY, kind), x, y, z);
+    return r > 0 ? ((r - 1) & 0xFFF) : -1;
+}
+
+/* Moves, or removes, enemy k, platform k or pick-up k as the Forge does. Returns 1 when it did. */
+s32 G64ScriptMoveEnemy(s32 k, f32 x, f32 y, f32 z) {
+    return k >= 0 && k < 30 && G64ForgeScriptMove(G64_FORGE_REF(G64_FORGE_ENEMY, k), x, y, z);
+}
+
+s32 G64ScriptRemoveEnemy(s32 k) {
+    return k >= 0 && k < 30 && G64ForgeScriptDelete(G64_FORGE_REF(G64_FORGE_ENEMY, k));
+}
+
+s32 G64ScriptMovePlatform(s32 k, f32 x, f32 y, f32 z) {
+    return k >= 0 && k < G64_FORGE_SLOTS && G64ForgeScriptMove(G64_FORGE_REF(G64_FORGE_PLATFORM, k), x, y, z);
+}
+
+s32 G64ScriptRemovePickup(s32 k) {
+    return k >= 0 && k < G64_FORGE_SLOTS && G64ForgeScriptDelete(G64_FORGE_REF(G64_FORGE_PICKUP, k));
 }
 
 /* ---- The hash */

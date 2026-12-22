@@ -155,7 +155,20 @@ of the game's state: every machine has the same, and a rollback takes it back.
 | `game.boost(p, speed, jump, ball)` | player `p`'s boosts, each a whole percent above the game's own, 0 to 100: `speed` for walking, running and rolling the ball, `jump` for the jump and the double jump, `ball` for throws, slaps, flips and bounces. `game.boost(p)` takes them away. They last until the script changes them, in this level only. Non-stop's `CATCH-UP` uses them |
 | `game.enemy_count()` | the number of the level's enemies, those asleep, dead or gone too. It stays the same while the level runs |
 | `game.enemy(k)` | enemy `k`, from 0: its place, three numbers, then its kind as the game numbers it, then `true` while it is alive. It gives `false` for an enemy that is asleep, dying or gone, and nothing when there is no enemy `k`. The game checks `k` on every call |
+| `game.spawn_enemy(kind, x, y, z)` | a new enemy of that kind, as `game.enemy` gives kinds, at a place, as the Forge adds one. Gives its number, or nothing when the level can't take it: a kind that isn't a plain enemy, a kind whose model the level hasn't loaded, or a level with 30 enemies |
+| `game.move_enemy(k, x, y, z)` | moves enemy `k`, with the path and the box it keeps to. Gives `true` when it did. A dead or sleeping enemy doesn't move |
+| `game.remove_enemy(k)` | takes enemy `k` out of the level, with no death and no `on_enemy_death`. Gives `true` when it did. An enemy that a glove holds, or one that isn't a plain enemy, stays |
+| `game.platform_count()` | the number of the level's platforms, in the order the level made them |
+| `game.platform(k)` | platform `k`'s place and tag: four numbers, or nothing when it is gone or there is no platform `k` |
+| `game.move_platform(k, x, y, z)` | moves platform `k`, with its path. Gives `true` when it did. The platforms that the Forge can't move, such as the level's ground, stay |
+| `game.pickup_count()` | the number of the level's pick-ups, those that a script or the Forge made too |
+| `game.pickup(k)` | pick-up `k`: its place, three numbers, then its kind, then `true` when a glove can take it now. Nothing when there is no pick-up `k` |
+| `game.remove_pickup(k)` | takes pick-up `k` out of the level. Gives `true` when it did |
 | `game.tint_garib(k, color)` | colors garib `k`. The color is `0xRRGGBB`. The game multiplies it into the garib's picture, which is red and yellow, and adds three quarters of the color's blue. `0xB040FF` makes a purple garib, and `0xFFFFFF` gives it its own colors back. Gives `true` when there is such a garib |
+
+The enemies, platforms and pick-ups keep their numbers while the level runs. A new enemy or pick-up gets the next
+number. The game checks a number on every call. The calls that add, move and remove use the Forge's own
+([guide/The-level-editor.md](guide/The-level-editor.md)): in the Forge, what a script made counts as an edit.
 
 The garibs are numbered in the order of the level's own lists. The numbers stay the same while the level runs: a
 garib taken keeps its number. A Forge edit that adds or deletes a garib changes them.
