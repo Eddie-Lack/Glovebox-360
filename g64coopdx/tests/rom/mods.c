@@ -36,6 +36,8 @@ int G64ModsExitLocked(void);
 int G64ClonePosition(int k, float *x, float *y, float *z);
 int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
+double G64LuaGlobalOf(int script, const char *name);
+unsigned G64LuaStops(void);
 const char *G64LuaShown(int player);
 const char *G64LuaGlobalText(const char *name);
 int G64LineRow(const char *text, int k, char *out, int size);
@@ -180,6 +182,51 @@ static int start(Engine *e, const void *boot, int level, const char *file, const
     memcpy(withScript + romSize + n, extra, extraSize);
     engine_set_rom(e, withScript, romSize + (size_t)n + extraSize);
     g64_instances_pack_script((unsigned)romSize, (unsigned)((size_t)n + extraSize));
+    memset(none, 0, sizeof none);
+    count = 0;
+    now = 0;
+    host = g64_ihost_new_with(e, boot, PLAYERS, 3u, none, level, DEADLINE, host_send, NULL);
+    for (p = 0; p < PLAYERS; p++) {
+        ids[p] = p;
+        player[p] = g64_iclient_new_with(e, boot, PLAYERS, 3u, none, p, level, WINDOW, DEADLINE, player_send, &ids[p]);
+    }
+    return host && player[0] && player[1];
+}
+
+/* As start, with several scripts in the ROM buffer one after another, in their order: the files', then the test's
+   lines as the last. */
+static int start_list(Engine *e, const void *boot, int level, const char *const *files, int scripts, const char *extra) {
+    uint32_t none[16][2];
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    unsigned at[G64_SCRIPTS_MAX], size[G64_SCRIPTS_MAX];
+    size_t total = romSize, extraSize = strlen(extra);
+    int p, k;
+    withScript = malloc(romSize + (256u << 10) * (unsigned)scripts + extraSize);
+    if (!withScript) {
+        check(0, "memory for the scripts");
+        return 0;
+    }
+    memcpy(withScript, rom, romSize);
+    for (k = 0; k < scripts; k++) {
+        FILE *f = fopen(files[k], "rb");
+        size_t n = f ? fread(withScript + total, 1, 256u << 10, f) : 0;
+        if (f)
+            fclose(f);
+        if (n == 0) {
+            check(0, files[k]);
+            return 0;
+        }
+        at[k] = (unsigned)total;
+        size[k] = (unsigned)n;
+        total += n;
+    }
+    memcpy(withScript + total, extra, extraSize);
+    at[scripts] = (unsigned)total;
+    size[scripts] = (unsigned)extraSize;
+    total += extraSize;
+    engine_set_rom(e, withScript, total);
+    g64_instances_pack_scripts(at, size, scripts + 1);
     memset(none, 0, sizeof none);
     count = 0;
     now = 0;
@@ -712,6 +759,57 @@ static void work(Engine *e, const void *boot) {
     jumper = 0;
 }
 
+/* Several packs' scripts in one session: Flood and Swarm, then a test script of a third pack. Each keeps its own
+   variables, its own values of the session and its own options, and each runs within its share of a frame's work. The
+   test script asks to add to its own value 1, and the host sets its option 0. None of the scripts stops. */
+static const char severalExtra[] =
+    "testFrames, testFlood = 0, 0\n"
+    "function on_frame()\n"
+    "  testFrames = testFrames + 1\n"
+    "  if game.frame() == 40 and game.has_player(0) then game.add_session(1, 4) end\n"
+    "  testOwn = game.session(1)\n"
+    "  testOption = game.option(0, 'X', 2, 0, 9)\n"
+    "end\n";
+
+static void several(Engine *e, const void *boot) {
+    static const char *const files[2] = {"packs/flood/script.lua", "packs-extra/swarm/script.lua"};
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400];
+    double v[2][5];
+    long long frame = 0, hooks = 0;
+    int p, i, same = 1;
+    still = 0;
+    jumper = 1;
+    if (!start_list(e, boot, ATLANTIS1, files, 2, severalExtra))
+        return;
+    g64_ihost_set_script_option(host, 2, 0, 7);
+    run(600);
+    for (p = 0; p < PLAYERS; p++) {
+        in_game(p);
+        v[p][0] = G64LuaGlobalOf(2, "testFrames");
+        v[p][1] = G64LuaGlobalOf(2, "testOwn");
+        v[p][2] = G64LuaGlobalOf(2, "testOption");
+        v[p][3] = G64LuaGlobalOf(0, "testFrames") + G64LuaGlobalOf(1, "testFrames");
+        v[p][4] = G64LuaStops();
+    }
+    for (i = 0; i < 5; i++)
+        same &= v[0][i] == v[1][i];
+    in_game(0);
+    G64LuaWorkPeak(&frame, &hooks);
+    snprintf(text, sizeof text,
+             "Flood, Swarm and a test script together: %.0f frames, own value %.0f, option %.0f, its variable in the "
+             "others %.0f, stops %.0f; a frame's call up to %lld of 666666, hooks up to %lld of 333333; the same on "
+             "both machines (%d)",
+             v[0][0], v[0][1], v[0][2], v[0][3], v[0][4], frame, hooks, same);
+    check(same && v[0][0] > 500 && v[0][1] == 4 && v[0][2] == 7 && v[0][3] == -2 && v[0][4] == 0 &&
+              frame < 2000000 / 3 && hooks < 1000000 / 3,
+          text);
+    clean("three scripts in Atlantis 1");
+    stop(e, rom, romSize);
+    jumper = 0;
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -744,6 +842,7 @@ int main(int argc, char **argv) {
     objects(e, boot);
     swarm(e, boot);
     work(e, boot);
+    several(e, boot);
     printf("%s the game-mode packs keep their rules and the game the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(boot);
     engine_free(e);

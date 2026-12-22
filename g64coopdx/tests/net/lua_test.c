@@ -21,6 +21,8 @@ const char *G64LuaBallText(int player);
 void G64LuaSetSession(int key, unsigned value);
 void G64SetScriptSession(const unsigned *values);
 int G64LuaRequests(int out[][2], int max);
+int G64LuaLoadList(const char *const *sources, const unsigned int *sizes, int n);
+double G64LuaGlobalOf(int script, const char *name);
 
 /* The game's side of the scripts' calls: one player at a place that the script can move. */
 static int frames;
@@ -1272,7 +1274,7 @@ int main(void) {
             "             pcall(game.add_session, 0, 1.5)) and 'ALLOWED' or 'refused'))\n"
             "  end\n"
             "end\n";
-        unsigned values[48] = {0};
+        unsigned values[144] = {0};
         int req[8][2], n, i;
         printf("the session's values\n");
         values[2] = 42;
@@ -1333,7 +1335,7 @@ int main(void) {
             {16, 0, "30 9"},       /* option 0 not set again: its default */
             {3, 7, "30 9 heard 3"} /* a script's own value is still heard */
         };
-        unsigned values[48] = {0};
+        unsigned values[144] = {0};
         size_t i;
         printf("the pack's options\n");
         G64SetScriptSession(values);
@@ -1672,6 +1674,182 @@ int main(void) {
             failed++;
         }
         G64LuaReset();
+    }
+
+    /* Several scripts at once (one for each pack of a session): each has its own variables, its own keys of the
+       session's values and its own options, and they run in their order. A script that fails or runs too long stops
+       alone. The block and the work are shared out equally. */
+    {
+        static const char first[] =
+            "x = 1\n"
+            "order = ''\n"
+            "garibs = 0\n"
+            "function on_garib(p) garibs = garibs + 1 end\n"
+            "function on_session(k) heard = k end\n"
+            "function before_hurt(p, d) asked = (asked or 0) + 1 if d == 5 then return 5 end end\n"
+            "function on_frame()\n"
+            "  x = x + 1\n"
+            "  game.hud_clear() game.hud_text(-1, 10, 10, 'FIRST')\n"
+            "  game.show(0, 'first')\n"
+            "  if game.frame() == 0 then game.add_session(1, 5) end\n"
+            "  mine = game.session(1)\n"
+            "  option = game.option(0, 'A', 3, 0, 9)\n"
+            "end\n";
+        static const char second[] =
+            "x = 100\n"
+            "garibs = 0\n"
+            "function on_garib(p) garibs = garibs + 1 end\n"
+            "function on_session(k) heard = k end\n"
+            "function before_hurt(p, d) asked = (asked or 0) + 1 if d == 7 then return false end end\n"
+            "function on_frame()\n"
+            "  x = x + 10\n"
+            "  game.hud_clear() game.hud_text(-1, 10, 20, 'SECOND')\n"
+            "  game.show(0, 'second')\n"
+            "  if game.frame() == 0 then game.add_session(1, 7) end\n"
+            "  mine = game.session(1)\n"
+            "  option = game.option(0, 'A', 4, 0, 9)\n"
+            "  if game.frame() == 6 then while true do end end\n"
+            "end\n";
+        const char *sources[2] = {first, second};
+        unsigned sizes[2] = {sizeof first - 1, sizeof second - 1};
+        unsigned values[144] = {0};
+        int req[16][2], n, i, r[3], ok = 1;
+        unsigned hash[2];
+        G64HudItem items[8];
+        printf("several scripts at once\n");
+        G64SetScriptSession(values);
+        frames = 0;
+        n = G64LuaLoadList(sources, sizes, 2);
+        G64LuaFrame();
+        n = G64LuaRequests(req, 16);
+        printf("    requests:");
+        for (i = 0; i < n; i++) {
+            printf(" %d+%d", req[i][0], req[i][1]);
+        }
+        printf("\n");
+        ok &= n == 2 && req[0][0] == 1 && req[0][1] == 5 && req[1][0] == 49 && req[1][1] == 7;
+        /* The host's sums come back: each script's own key 1, and the second script's option 0. */
+        G64LuaSetSession(1, 5);
+        G64LuaSetSession(49, 7);
+        G64LuaSetSession(64, 6);
+        G64LuaEvent(1, 0);
+        frames = 1;
+        G64LuaFrame();
+        n = G64LuaHud(0, items, 8);
+        printf("    x %.0f %.0f, own value %.0f %.0f, heard %.0f %.0f, option %.0f %.0f, garibs %.0f %.0f, shown [%s], HUD "
+               "%d [%s] [%s]\n",
+               G64LuaGlobalOf(0, "x"), G64LuaGlobalOf(1, "x"), G64LuaGlobalOf(0, "mine"), G64LuaGlobalOf(1, "mine"),
+               G64LuaGlobalOf(0, "heard"), G64LuaGlobalOf(1, "heard"), G64LuaGlobalOf(0, "option"),
+               G64LuaGlobalOf(1, "option"), G64LuaGlobalOf(0, "garibs"), G64LuaGlobalOf(1, "garibs"), G64LuaShown(0), n,
+               n > 0 ? items[0].text : "", n > 1 ? items[1].text : "");
+        ok &= G64LuaGlobalOf(0, "x") == 3 && G64LuaGlobalOf(1, "x") == 120 && G64LuaGlobalOf(0, "mine") == 5 &&
+              G64LuaGlobalOf(1, "mine") == 7 && G64LuaGlobalOf(0, "heard") == 1 && G64LuaGlobalOf(1, "heard") == 1 &&
+              G64LuaGlobalOf(0, "option") == 3 && G64LuaGlobalOf(1, "option") == 5 &&
+              G64LuaGlobalOf(0, "garibs") == 1 && G64LuaGlobalOf(1, "garibs") == 1 &&
+              strcmp(G64LuaShown(0), "second") == 0 && n == 2 && strcmp(items[0].text, "FIRST") == 0 &&
+              strcmp(items[1].text, "SECOND") == 0;
+        /* Hooks in the scripts' order: the first that answers decides, and the ones after it aren't asked. */
+        r[0] = G64LuaBefore("before_hurt", 0, 1, 2);
+        r[1] = G64LuaBefore("before_hurt", 0, 5, 2);
+        r[2] = G64LuaBefore("before_hurt", 0, 7, 2);
+        printf("    hooks %d %d %d, asked %.0f %.0f\n", r[0], r[1], r[2], G64LuaGlobalOf(0, "asked"),
+               G64LuaGlobalOf(1, "asked"));
+        ok &= r[0] == -1 && r[1] == 5 && r[2] == 0 && G64LuaGlobalOf(0, "asked") == 3 &&
+              G64LuaGlobalOf(1, "asked") == 2;
+        hash[0] = G64LuaHash();
+        /* The second script runs too long at frame 6 and stops alone. */
+        for (frames = 2; frames < 8; frames++) {
+            G64LuaFrame();
+        }
+        n = G64LuaHud(0, items, 8);
+        printf("    after frame 7: running %d, x %.0f %.0f, HUD %d [%s]\n", G64LuaActive(), G64LuaGlobalOf(0, "x"),
+               G64LuaGlobalOf(1, "x"), n, n > 0 ? items[0].text : "");
+        ok &= G64LuaActive() && G64LuaGlobalOf(0, "x") == 9 && G64LuaGlobalOf(1, "x") == -1 && n == 1 &&
+              strcmp(items[0].text, "FIRST") == 0;
+        G64LuaReset();
+        /* The same scripts again give the same hash. */
+        frames = 0;
+        G64LuaLoadList(sources, sizes, 2);
+        G64LuaFrame();
+        G64LuaSetSession(1, 5);
+        G64LuaSetSession(49, 7);
+        G64LuaSetSession(64, 6);
+        G64LuaEvent(1, 0);
+        frames = 1;
+        G64LuaFrame();
+        G64LuaBefore("before_hurt", 0, 1, 2);
+        G64LuaBefore("before_hurt", 0, 5, 2);
+        G64LuaBefore("before_hurt", 0, 7, 2);
+        hash[1] = G64LuaHash();
+        G64LuaReset();
+        printf("    the same hash again %d\n", hash[0] == hash[1]);
+        ok &= hash[0] == hash[1];
+        if (!ok) {
+            printf("FAIL several scripts at once\n");
+            failed++;
+        }
+    }
+
+    /* The shares: alone, a script may use the whole block and the whole frame's work. With three others, each gets a
+       quarter, and a script that needs more than its quarter stops alone: one that keeps 800 KB of text, and one
+       whose frame takes about a million steps. */
+    {
+        static const char big[] =
+            "t = {}\n"
+            "function on_frame()\n"
+            "  t[#t + 1] = string.rep('x', 100000)\n"
+            "  done = #t\n"
+            "end\n";
+        static const char busy[] =
+            "function on_frame()\n"
+            "  local s = 0\n"
+            "  for i = 1, 400000 do s = s + i end\n"
+            "  done = 1\n"
+            "end\n";
+        static const char small[] = "function on_frame() done = 1 end\n";
+        const char *sources[4];
+        unsigned sizes[4];
+        int alone[2], shared[2], others, i;
+        printf("shares of the block and the work\n");
+        frames = 0;
+        alone[0] = G64LuaLoad(big, sizeof big - 1) == 0;
+        for (i = 0; i < 8; i++) {
+            G64LuaFrame();
+        }
+        alone[0] &= G64LuaActive() && G64LuaGlobal("done") == 8;
+        G64LuaReset();
+        alone[1] = G64LuaLoad(busy, sizeof busy - 1) == 0;
+        G64LuaFrame();
+        alone[1] &= G64LuaActive();
+        G64LuaReset();
+        for (i = 0; i < 4; i++) {
+            sources[i] = small;
+            sizes[i] = sizeof small - 1;
+        }
+        sources[0] = big;
+        sizes[0] = sizeof big - 1;
+        G64LuaLoadList(sources, sizes, 4);
+        for (i = 0; i < 8; i++) {
+            G64LuaFrame();
+        }
+        shared[0] = G64LuaGlobalOf(0, "done") == 8;
+        others = G64LuaGlobalOf(1, "done") == 1 && G64LuaGlobalOf(2, "done") == 1 && G64LuaGlobalOf(3, "done") == 1;
+        G64LuaReset();
+        sources[0] = small;
+        sizes[0] = sizeof small - 1;
+        sources[3] = busy;
+        sizes[3] = sizeof busy - 1;
+        G64LuaLoadList(sources, sizes, 4);
+        G64LuaFrame();
+        shared[1] = G64LuaGlobalOf(3, "done") == 1;
+        others &= G64LuaGlobalOf(0, "done") == 1 && G64LuaGlobalOf(1, "done") == 1 && G64LuaGlobalOf(2, "done") == 1;
+        G64LuaReset();
+        printf("    alone: memory %d, work %d; one of four: memory %d, work %d; the others run %d\n", alone[0], alone[1],
+               shared[0], shared[1], others);
+        if (!alone[0] || !alone[1] || shared[0] || shared[1] || !others) {
+            printf("FAIL shares of the block and the work\n");
+            failed++;
+        }
     }
 
     printf("%s: %d failures\n", failed ? "FAIL" : "ok", failed);
