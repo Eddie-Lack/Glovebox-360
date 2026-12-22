@@ -41,24 +41,32 @@ extern u8 dontClearScreen;
    before. */
 #include <setjmp.h>
 void GameStep(void);
-static jmp_buf oomJump;
-static volatile int oomArmed;
+/* The way out lives on step_guarded's stack. Only a pointer to it is static, and it is NULL outside the step. The
+   studio's and the brute forcer's states hold this file's variables, and their hashes read them after a step. A
+   jmp_buf there would hold stack addresses that differ between a frame played and the same frame replayed. */
+static jmp_buf *volatile oomJump;
 
 void port_out_of_memory(void) {
-    if (oomArmed) {
-        oomArmed = 0;
-        longjmp(oomJump, 1);
+    jmp_buf *to = oomJump;
+
+    if (to != NULL) {
+        oomJump = NULL;
+        longjmp(*to, 1);
     }
 }
 
 /* The game's step, in a level with the way out above. Nothing the step changed is undone: the level's logic doesn't
    run again once the level is unplayable (mode 13). */
 static void step_guarded(void) {
-    oomArmed = 0;
-    if (setjmp(oomJump) == 0) {
-        oomArmed = gameInfo.mode == 4;
+    jmp_buf out;
+
+    oomJump = NULL;
+    if (setjmp(out) == 0) {
+        if (gameInfo.mode == 4) {
+            oomJump = &out;
+        }
         GameStep();
-        oomArmed = 0;
+        oomJump = NULL;
     } else {
         G64StepStopped();
         G64Unplayable("MEMORY");
