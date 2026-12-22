@@ -2412,6 +2412,10 @@ static void swap_panel(int i) {
     if (sp->on && sp->ok) {
         snprintf(text, sizeof text, "%d", sp->used);
         G64TitlePanelRow("PICTURES", text, 0);
+        if (sp->sounds > 0) {
+            snprintf(text, sizeof text, "%d", sp->soundsUsed);
+            G64TitlePanelRow("SOUNDS", text, 0);
+        }
     }
     if (sp->why[0])
         G64TitlePanelText(sp->why);

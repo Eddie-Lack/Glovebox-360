@@ -782,16 +782,16 @@ test: hoops-unit
 # PNG reader against the files of tests/net/swappng.py, swap.txt, swaps.txt and a swaps folder. Both must print the
 # same.
 .PHONY: swappack-unit swappack-unit-windows
-SWAPPACK_SRC := src/client/swappack.c src/client/swapload.c
-SWAPPACK_DEPS := src/client/swappack.h src/client/swapload.h weemitt/src/port/u8file.h
+SWAPPACK_SRC := src/client/swappack.c src/client/swapload.c src/client/soundswap.c
+SWAPPACK_DEPS := src/client/swappack.h src/client/swapload.h src/client/soundswap.h weemitt/src/port/u8file.h
 build/tests/swappack_test: tests/net/swappack_test.c $(SWAPPACK_SRC) $(SWAPPACK_DEPS) | ap-deps
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) $(SANITIZE) -I $(AP_LINUX)/include -o $@ tests/net/swappack_test.c $(SWAPPACK_SRC) \
-	    -L $(AP_LINUX)/lib -lz
+	    -L $(AP_LINUX)/lib -lz -lm
 build/tests/swappack_test.exe: tests/net/swappack_test.c $(SWAPPACK_SRC) $(SWAPPACK_DEPS) | ap-deps-windows
 	@mkdir -p build/tests
 	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -I $(AP_MINGW)/include -o $@ tests/net/swappack_test.c \
-	    $(SWAPPACK_SRC) -L $(AP_MINGW)/lib -lz
+	    $(SWAPPACK_SRC) -L $(AP_MINGW)/lib -lz -lm
 build/tests/swappng/cases.txt: tests/net/swappng.py
 	python3 tests/net/swappng.py build/tests/swappng
 
@@ -808,6 +808,34 @@ swappack-unit-windows: build/tests/swappack_test.exe build/tests/swappng/cases.t
 
 test: swappack-unit
 test-windows: swappack-unit-windows
+
+# Swap packs' sounds without the game (src/client/soundswap.h): the WAV reader, the names, the table, the mixer and
+# a swaps folder's sounds, on Linux and under Wine. Both must print the same.
+.PHONY: soundswap-unit soundswap-unit-windows
+SOUNDSWAP_SRC := $(SWAPPACK_SRC)
+SOUNDSWAP_DEPS := $(SWAPPACK_DEPS)
+build/tests/soundswap_test: tests/net/soundswap_test.c $(SOUNDSWAP_SRC) $(SOUNDSWAP_DEPS) | ap-deps
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -I $(AP_LINUX)/include -o $@ tests/net/soundswap_test.c $(SOUNDSWAP_SRC) \
+	    -L $(AP_LINUX)/lib -lz -lm
+build/tests/soundswap_test.exe: tests/net/soundswap_test.c $(SOUNDSWAP_SRC) $(SOUNDSWAP_DEPS) | ap-deps-windows
+	@mkdir -p build/tests
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -I $(AP_MINGW)/include -o $@ tests/net/soundswap_test.c \
+	    $(SOUNDSWAP_SRC) -L $(AP_MINGW)/lib -lz -lm
+
+soundswap-unit: build/tests/soundswap_test
+	build/tests/soundswap_test build/tests/soundswap-linux > build/tests/soundswap_test.out \
+	    || { cat build/tests/soundswap_test.out; exit 1; }
+	tail -1 build/tests/soundswap_test.out
+
+soundswap-unit-windows: build/tests/soundswap_test.exe soundswap-unit
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/soundswap_test.exe build/tests/soundswap-windows \
+	    | tr -d '\r' > build/tests/soundswap_test-windows.out
+	tail -1 build/tests/soundswap_test-windows.out
+	cmp build/tests/soundswap_test.out build/tests/soundswap_test-windows.out
+
+test: soundswap-unit
+test-windows: soundswap-unit-windows
 
 # Glod's pod physics without the game (weemitt/src/game/g64podphys.h).
 .PHONY: pod-unit
@@ -1445,6 +1473,10 @@ build/tests/swappack_fuzz: tests/fuzz/swappack_fuzz.c src/client/swappack.c src/
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/swappack_fuzz.c src/client/swappack.c -lz
 
+build/tests/soundswap_fuzz: tests/fuzz/soundswap_fuzz.c src/client/soundswap.c src/client/soundswap.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/soundswap_fuzz.c src/client/soundswap.c -lm
+
 build/tests/packzip_fuzz: tests/fuzz/packzip_fuzz.c src/client/packzip.c src/client/packzip.h
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/packzip_fuzz.c src/client/packzip.c
@@ -1808,7 +1840,7 @@ fuzz-update-targz: build/tests/update_fuzz_targz
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-lua-api fuzz-pack fuzz-packzip fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
     fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-prsettings fuzz-podsave fuzz-podghost \
-    fuzz-podpick fuzz-update-json fuzz-update-sums fuzz-update-http fuzz-update-zip fuzz-update-targz fuzz-swappack
+    fuzz-podpick fuzz-update-json fuzz-update-sums fuzz-update-http fuzz-update-zip fuzz-update-targz fuzz-swappack fuzz-soundswap
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.
@@ -1864,6 +1896,10 @@ fuzz-swappack: build/tests/swappack_fuzz
 	printf '\002on blue\noff red\non green\n' > build/fuzz-corpus-swappack/list
 	printf '\0030123456789abcdef-glove.png' > build/fuzz-corpus-swappack/name
 	build/tests/swappack_fuzz -max_total_time=$(FUZZ_TIME) -max_len=65536 -rss_limit_mb=4096 build/fuzz-corpus-swappack
+fuzz-soundswap: build/tests/soundswap_fuzz
+	@mkdir -p build/fuzz-corpus-soundswap
+	python3 tests/net/soundwav.py build/fuzz-corpus-soundswap
+	build/tests/soundswap_fuzz -max_total_time=$(FUZZ_TIME) -max_len=65536 build/fuzz-corpus-soundswap
 fuzz-lua-api: build/tests/lua_api_fuzz
 	@mkdir -p build/fuzz-corpus-lua-api
 	build/tests/lua_api_fuzz -max_total_time=$(FUZZ_TIME) -max_len=512 -timeout=20 build/fuzz-corpus-lua-api

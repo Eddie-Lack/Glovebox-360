@@ -9,6 +9,7 @@
 
 #include "sound.h"
 #include "podsound.h"
+#include "soundswap.h"
 
 /* Loads the library and opens the device. rom is the player's ROM. Returns 0, or -1 when there's no sound. */
 int soundout_open(const unsigned char *rom, unsigned long romSize);
@@ -44,6 +45,9 @@ void soundout_crowd(int running, int level);
 void soundout_crowd_event(int kind, int side);
 /* Glod's race sound (podsound.h), on this machine only: what plays, and a start of one of its kinds. */
 void soundout_pod(const g64_podsnd_mix *m);
+/* Swap packs' sounds (soundswap.h): the table takes the place of the one before, which is freed. NULL for none.
+ * Each effect and song with a swap plays the swap's sound, on this machine only. */
+void soundout_swaps(g64_snd_swaps *t);
 void soundout_pod_event(int kind);
 
 #endif

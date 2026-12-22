@@ -3,17 +3,20 @@
 The test first runs the program without a window for a few frames of level 12, with GLOVER_TEXTURE_DUMP set, and
 reads the keys of the textures it wrote. It then gives each player other swap packs for those textures, with
 pictures of one color: the host's pack paints them magenta at twice their size, and the joiner's list has a pack
-that paints them green, then the magenta pack turned off. The pictures are made here and stay in the test's
-folder.
+that paints them green, then the magenta pack turned off. Each pack also plays a tone of its own in place of every
+song: 500 Hz for the magenta pack, 800 Hz for the green one. The pictures and the tones are made here and stay in
+the test's folder. The programs' sound goes to a file (SDL's disk driver).
 
 Both play level 12 (Atlantis 3, whose exit takes a glove without its ball) of a script pack that puts every glove
-at the level's exit from frame 300 on. Each window must
-show its own swap's color, both players must leave the level by the exit, and both programs must end with 0
-desyncs, and the host with 0 hash mismatches.
+at the level's exit from frame 300 on. Each window must show its own swap's color, each program's sound must hold
+its own pack's tone more than the other's, both players must leave the level by the exit, and both programs must
+end with 0 desyncs, and the host with 0 hash mismatches.
     tests/rom/swaps_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby [--keep]
 It needs the ROM, Xvfb, xdotool, ImageMagick and Python's zlib, and skips without them.
 """
 import argparse
+import io
+import math
 import os
 import re
 import shutil
@@ -22,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import wave
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -96,6 +100,67 @@ def swap_pack(home, folder, name, keys, rgba, scale):
             f.write(png(w * scale, h * scale, rgba))
 
 
+def tone_wav(period):
+    """A square wave of one period in samples, at 8000 Hz, a quarter of a second: a song loops it."""
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        half = period // 2
+        w.writeframes(b"".join(struct.pack("<h", 12000 if i % period < half else -12000) for i in range(2000)))
+    return out.getvalue()
+
+
+def song_tones(home, folder, period):
+    """The pack's tone in place of each of the game's songs."""
+    music = os.path.join(home, *DATA, "swaps", folder, "music")
+    os.makedirs(music)
+    data = tone_wav(period)
+    for song in range(1, 256):
+        with open(os.path.join(music, "%d-tone-loop.wav" % song), "wb") as f:
+            f.write(data)
+
+
+def effect_tones(home, folder, period):
+    """The pack's tone, a tenth of a second, in place of each of the game's effects."""
+    sounds = os.path.join(home, *DATA, "swaps", folder, "sounds")
+    os.makedirs(sounds)
+    data = tone_wav(period)
+    for effect in range(0, 1024):
+        with open(os.path.join(sounds, "%d.wav" % effect), "wb") as f:
+            f.write(data)
+
+
+def power(samples, rate, freq):
+    """Goertzel's power of one frequency in a list of samples."""
+    k = 2.0 * math.cos(2.0 * math.pi * freq / rate)
+    s1 = s2 = 0.0
+    for x in samples:
+        s1, s2 = x + k * s1 - s2, s1
+    return s1 * s1 + s2 * s2 - k * s1 * s2
+
+
+def tones(path, rate, seconds=3, freqs=(500.0, 800.0)):
+    """The power of each frequency in the last seconds of a sound file of 16-bit stereo samples."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            take = min(size, int(rate * seconds) * 4) // 4 * 4
+            f.seek(size - take)
+            data = f.read(take)
+    except OSError:
+        return (0.0, 0.0)
+    left = [v[0] for v in struct.iter_unpack("<hh", data)]
+    return tuple(power(left, rate, f) for f in freqs)
+
+
+def sound_rate(program):
+    m = re.search(r"sound from .* at (\d+) Hz", program.text() + program.log())
+    return int(m.group(1)) if m else 0
+
+
 def write_list(home, lines):
     with open(os.path.join(home, *DATA, "swaps.txt"), "w") as f:
         f.write("".join(line + "\n" for line in lines))
@@ -150,6 +215,10 @@ def main():
     swap_pack(join_home, "green", "Green", keys, (0, 255, 0, 255), 1)
     swap_pack(join_home, "magenta", "Magenta", keys, (255, 0, 255, 255), 2)
     write_list(join_home, ["on green", "off magenta"])
+    song_tones(host_home, "magenta", 16)
+    song_tones(join_home, "green", 10)
+    song_tones(join_home, "magenta", 16)
+    effect_tones(host_home, "magenta", 32)
     pack = os.path.join(work, "exit-test")
     os.makedirs(pack)
     with open(os.path.join(pack, "pack.txt"), "w") as f:
@@ -167,14 +236,18 @@ def main():
     host = joiner = None
     try:
         time.sleep(1)
-        host = Program(args, work, "swap-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"},
+        host = Program(args, work, "swap-host", display, {"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0",
+                                                          "SDL_AUDIODRIVER": "disk",
+                                                          "SDL_DISKAUDIOFILE": os.path.join(work, "host.raw")},
                        ["--name", "HOSTY", "--pack", pack, "--start-level", "12"])
         m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
         ok &= check(m is not None, "the host plays the pack and gets a room code")
         if m:
             joiner = Program(args, work, "swap-join", display, {"G64_LAUNCHER_AUTO": "join:" + m.group(1),
                                                                 "G64_LAUNCHER_PACK": "yes",
-                                                                "SDL_VIDEO_WINDOW_POS": "640,0"},
+                                                                "SDL_VIDEO_WINDOW_POS": "640,0",
+                                                                "SDL_AUDIODRIVER": "disk",
+                                                                "SDL_DISKAUDIOFILE": os.path.join(work, "join.raw")},
                              ["--name", "BUDDY"])
             ok &= check(re.search(r"swap packs: 1, %d pictures in use" % len(keys), host.text()) is not None,
                         "the host uses its pack's %d pictures" % len(keys))
@@ -186,7 +259,19 @@ def main():
             jc = shot(display, joiner, work, "joiner")
             ok &= check(magenta(hc), "the host's picture is its swap's magenta: %s" % (hc,))
             ok &= check(green(jc), "the joiner's picture is its swap's green: %s" % (jc,))
+            ok &= check(re.search(r"swap packs: 1279 sounds in use", host.text()) is not None and
+                        re.search(r"swap packs: 255 sounds in use", joiner.text()) is not None,
+                        "each program uses the sounds of the pack that is on: the host 1024 effects and 255 songs, "
+                        "the joiner 255 songs")
+            ht = tones(os.path.join(work, "host.raw"), sound_rate(host))
+            jt = tones(os.path.join(work, "join.raw"), sound_rate(joiner))
+            ok &= check(ht[0] > 20 * ht[1] > 0, "the host's sound is its pack's 500 Hz: %.3g over %.3g" % ht)
+            ok &= check(jt[1] > 20 * jt[0] > 0, "the joiner's sound is its pack's 800 Hz: %.3g over %.3g" % (jt[1], jt[0]))
             ok &= check(wait_gone(host, 12, 120) and wait_gone(joiner, 12, 120), "both leave level 12")
+            # The effects: the host's pack plays 250 Hz for each one, from the start screen to the exit.
+            he = tones(os.path.join(work, "host.raw"), sound_rate(host), 1000, (250.0,))[0]
+            je = tones(os.path.join(work, "join.raw"), sound_rate(joiner), 1000, (250.0,))[0]
+            ok &= check(he > 20 * je > 0, "the host's effects are its pack's 250 Hz: %.3g, the joiner's %.3g" % (he, je))
             exits = len(re.findall(r"swap test: player \d left by the exit", host.log()))
             ok &= check(exits >= 1, "the host's game saw a player leave by the exit (%d)" % exits)
             time.sleep(5)
