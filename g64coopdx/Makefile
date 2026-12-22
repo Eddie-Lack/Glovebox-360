@@ -782,8 +782,8 @@ test: hoops-unit
 # PNG reader against the files of tests/net/swappng.py, swap.txt, swaps.txt and a swaps folder. Both must print the
 # same.
 .PHONY: swappack-unit swappack-unit-windows
-SWAPPACK_SRC := src/client/swappack.c src/client/swapload.c src/client/soundswap.c
-SWAPPACK_DEPS := src/client/swappack.h src/client/swapload.h src/client/soundswap.h weemitt/src/port/u8file.h
+SWAPPACK_SRC := src/client/swappack.c src/client/swapload.c src/client/soundswap.c src/client/modelswap.c
+SWAPPACK_DEPS := src/client/swappack.h src/client/swapload.h src/client/soundswap.h src/client/modelswap.h weemitt/src/port/u8file.h
 build/tests/swappack_test: tests/net/swappack_test.c $(SWAPPACK_SRC) $(SWAPPACK_DEPS) | ap-deps
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) $(SANITIZE) -I $(AP_LINUX)/include -o $@ tests/net/swappack_test.c $(SWAPPACK_SRC) \
@@ -1477,6 +1477,10 @@ build/tests/soundswap_fuzz: tests/fuzz/soundswap_fuzz.c src/client/soundswap.c s
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/soundswap_fuzz.c src/client/soundswap.c -lm
 
+build/tests/modelswap_fuzz: tests/fuzz/modelswap_fuzz.c src/client/modelswap.c src/client/modelswap.h
+	@mkdir -p build/tests
+	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/modelswap_fuzz.c src/client/modelswap.c -lm
+
 build/tests/packzip_fuzz: tests/fuzz/packzip_fuzz.c src/client/packzip.c src/client/packzip.h
 	@mkdir -p build/tests
 	clang -std=gnu99 -O1 -g -fsanitize=fuzzer,address,undefined -o $@ tests/fuzz/packzip_fuzz.c src/client/packzip.c
@@ -1840,7 +1844,7 @@ fuzz-update-targz: build/tests/update_fuzz_targz
 # make -j runs several at once. CI uses -j4.
 FUZZ_TARGETS := fuzz-approto fuzz-apws fuzz-apsave fuzz-bankcheck fuzz-cheats fuzz-fla2 fuzz-forge fuzz-forgelev fuzz-levcheck fuzz-lua fuzz-lua-api fuzz-pack fuzz-packzip fuzz-instances fuzz-relay fuzz-relay-go fuzz-rollback \
     fuzz-nonstop fuzz-scale fuzz-session fuzz-soloslots fuzz-packopts fuzz-practicefile fuzz-prsettings fuzz-podsave fuzz-podghost \
-    fuzz-podpick fuzz-update-json fuzz-update-sums fuzz-update-http fuzz-update-zip fuzz-update-targz fuzz-swappack fuzz-soundswap
+    fuzz-podpick fuzz-update-json fuzz-update-sums fuzz-update-http fuzz-update-zip fuzz-update-targz fuzz-swappack fuzz-soundswap fuzz-modelswap
 fuzz: $(FUZZ_TARGETS)
 
 # The corpus starts with the cube, Glovebox's real output (tests/fixtures/README.md). It holds no game data.
@@ -1900,6 +1904,12 @@ fuzz-soundswap: build/tests/soundswap_fuzz
 	@mkdir -p build/fuzz-corpus-soundswap
 	python3 tests/net/soundwav.py build/fuzz-corpus-soundswap
 	build/tests/soundswap_fuzz -max_total_time=$(FUZZ_TIME) -max_len=65536 build/fuzz-corpus-soundswap
+fuzz-modelswap: build/tests/modelswap_fuzz
+	@mkdir -p build/fuzz-corpus-modelswap
+	printf 'v -1 -1 -1\nv 1 -1 -1\nv 1 1 -1\nv -1 1 -1\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 0 -1\nf 1/1/1 2/2/1 3/3/1 4/4/1\n' \
+	    > build/fuzz-corpus-modelswap/quad
+	printf 'v 0 0 0\r\nv 2.5e1 0 0\r\nv 0 2 0\r\nf -3//1 -2 -1\r\n' > build/fuzz-corpus-modelswap/ends
+	build/tests/modelswap_fuzz -max_total_time=$(FUZZ_TIME) -max_len=8192 build/fuzz-corpus-modelswap
 fuzz-lua-api: build/tests/lua_api_fuzz
 	@mkdir -p build/fuzz-corpus-lua-api
 	build/tests/lua_api_fuzz -max_total_time=$(FUZZ_TIME) -max_len=512 -timeout=20 build/fuzz-corpus-lua-api

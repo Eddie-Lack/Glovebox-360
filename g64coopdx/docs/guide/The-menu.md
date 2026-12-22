@@ -141,7 +141,7 @@ Deleting the chosen pack sets the choice to `NONE`
 
 - A new pack is `ON`, at the end of the list
 - A pack without a good `swap.txt` is gray
-- The panel shows the highlighted pack: its description, `AUTHOR`, `VERSION`, and `PICTURES` and `SOUNDS` in use. A picture or sound that can't be used shows why, under them
+- The panel shows the highlighted pack: its description, `AUTHOR`, `VERSION`, and the `PICTURES`, `SOUNDS` and `MODELS` in use. A file that can't be used shows why, under them
 - A on a pack opens its page
 
 SWAPS reads the packs again each time it opens
@@ -154,7 +154,7 @@ SWAPS reads the packs again each time it opens
 | `MOVE UP` | One place up the list. Gray at the top |
 | `MOVE DOWN` | One place down the list. Gray at the bottom |
 
-A texture that two packs replace shows the picture of the pack higher on the list
+A texture, sound or model that two packs replace comes from the pack higher on the list
 
 The game keeps the list in `swaps.txt` in your own folder
 

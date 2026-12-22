@@ -31,6 +31,10 @@ static int add(uint64_t key, const uint8_t *rgba, int w, int h) {
     return gfx_swap_add(key, rgba, w, h);
 }
 
+static int add_model(int kind, const float *tris, int n, const uint8_t *rgba, int w, int h) {
+    return gfx_swap_model(kind, tris, n, rgba, w, h);
+}
+
 static void dump(unsigned long long key, const unsigned char *rgba, int w, int h) {
     g64_swaps_dump(dumpDir, key, rgba, w, h);
 }
@@ -41,8 +45,14 @@ void g64_swaps_load(void) {
 
     paths();
     gfx_swap_clear();
+    gfx_swap_model_clear();
     packCount = g64_swaps_scan(swapsDir, listPath, packs, G64_SWAP_PACKS);
     added = g64_swaps_apply(swapsDir, packs, packCount, add);
+    {
+        int models = g64_swaps_apply_models(swapsDir, packs, packCount, add_model);
+        if (packCount > 0)
+            printf("swap packs: %d models in use\n", models);
+    }
     {
         /* The sounds go to the sound output, which frees the table before. */
         g64_snd_swaps *t = calloc(1, sizeof *t);

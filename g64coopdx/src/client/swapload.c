@@ -324,6 +324,69 @@ int g64_swaps_apply_sounds(const char *swapsDir, g64_swap_pack *p, int count, g6
     return added;
 }
 
+int g64_swaps_apply_models(const char *swapsDir, g64_swap_pack *p, int count,
+                           int (*add)(int kind, const float *tris, int n, const uint8_t *rgba, int w, int h)) {
+    static const char *const names[2] = {"glove", "ball"};
+    int added = 0, kind, i;
+
+    for (i = 0; i < count; i++)
+        p[i].models = p[i].modelsUsed = 0;
+    for (kind = 0; kind < 2; kind++) {
+        int done = 0;
+        for (i = 0; i < count; i++) {
+            char path[1200], why[96], label[16];
+            uint8_t *file, *rgba = NULL;
+            float *tris;
+            size_t n;
+            int tn, w = 0, h = 0, r;
+
+            if (!p[i].on || !p[i].ok)
+                continue;
+            snprintf(path, sizeof path, "%.1000s/%.63s/models/%s.obj", swapsDir, p[i].folder, names[kind]);
+            snprintf(label, sizeof label, "%s.obj", names[kind]);
+            file = read_file(path, G64_OBJ_MAX, &n);
+            if (file == NULL)
+                continue;
+            p[i].models++;
+            /* A pack higher on the list has this model already: this one's isn't read. */
+            if (done) {
+                free(file);
+                continue;
+            }
+            r = g64_obj_parse((const char *)file, n, &tris, &tn, why, sizeof why);
+            free(file);
+            if (r != 0) {
+                refuse(&p[i], label, why);
+                continue;
+            }
+            snprintf(path, sizeof path, "%.1000s/%.63s/models/%s.png", swapsDir, p[i].folder, names[kind]);
+            file = read_file(path, G64_SWAP_PNG_MAX, &n);
+            if (file != NULL) {
+                r = g64_swap_png_decode(file, n, &rgba, &w, &h, why, sizeof why);
+                free(file);
+                if (r != 0) {
+                    snprintf(label, sizeof label, "%s.png", names[kind]);
+                    refuse(&p[i], label, why);
+                    free(tris);
+                    continue;
+                }
+            }
+            r = add(kind, tris, tn, rgba, w, h);
+            free(tris);
+            free(rgba);
+            if (r != 0) {
+                snprintf(label, sizeof label, "%s.png", names[kind]);
+                refuse(&p[i], label, "a side isn't 32 times a power of two");
+                continue;
+            }
+            p[i].modelsUsed++;
+            added++;
+            done = 1;
+        }
+    }
+    return added;
+}
+
 int g64_swaps_dump(const char *dir, uint64_t key, const uint8_t *rgba, int w, int h) {
     char path[1200];
     FILE *f;

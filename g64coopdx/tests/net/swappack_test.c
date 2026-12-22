@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/client/modelswap.h"
 #include "../../src/client/swapload.h"
 #include "../../src/client/swappack.h"
 #include "../../weemitt/src/port/u8file.h"
@@ -158,6 +159,52 @@ static void list_cases(void) {
     check(g64_swap_list_write(c, 4, out, 10) == 0, "swaps.txt that doesn't fit");
 }
 
+static int obj(const char *text, float **t, int *n, char *why) {
+    return g64_obj_parse(text, strlen(text), t, n, why, 96);
+}
+
+static void obj_cases(void) {
+    float *t = NULL;
+    int n = 0;
+    char why[96];
+    check(obj("# a quad\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 0 1\n"
+              "f 1/1/1 2/2/1 3/3/1 4/4/1\n", &t, &n, why) == 0 && n == 2 &&
+              t[8] == 1.0f && t[11] == 1.0f && t[16 + 0] == 1.0f && t[16 + 1] == 1.0f && t[16 + 7] == 1.0f &&
+              t[24 + 8] == 1.0f && t[24 + 16] == 0.0f && t[24 + 17] == 1.0f,
+          "OBJ: a quad cut in two from its first corner, with its texture places and normals");
+    free(t);
+    check(obj("v 0 0 0\r\nv 2 0 0\r\nv 0 2 0\r\nf -3 -2 -1\r\n", &t, &n, why) == 0 && n == 1 && t[7] == 1.0f &&
+              t[3] == 0.0f,
+          "OBJ: CR LF, indices from the end, no texture place, the face's own normal");
+    free(t);
+    check(obj("v 0 0 0\nv 1e1 0 0\nv 0 +1.5E+1 0\nvn 1 0 0\nf 1//1 2//1 3//1\n", &t, &n, why) == 0 && n == 1 &&
+              t[8] == 10.0f && t[17] == 15.0f && t[5] == 1.0f,
+          "OBJ: exponents and v//vn");
+    free(t);
+    check(obj("o box\ng side\nusemtl red\ns off\nvp 1 2\nv 0 0 0\nv 1 0 0\nv 0 1 0\nl 1 2\nf 1 2 3\n", &t, &n, why) == 0 &&
+              n == 1,
+          "OBJ: the other lines are left out");
+    free(t);
+    check(obj("v 0 0 0\nv 1 0 0\nf 1 2 3\n", &t, &n, why) != 0 && strstr(why, "line 3"), "OBJ: a corner past the points");
+    check(obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2\n", &t, &n, why) != 0, "OBJ: a face of two corners");
+    check(obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 0 1 2\n", &t, &n, why) != 0, "OBJ: index 0");
+    check(obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1.5 2 3\n", &t, &n, why) != 0, "OBJ: an index with a point");
+    check(obj("v 0 0\n", &t, &n, why) != 0 && strstr(why, "too few"), "OBJ: a point of two numbers");
+    check(obj("v 40000 0 0\n", &t, &n, why) != 0 && strstr(why, "too far"), "OBJ: a point too far from 0");
+    check(obj("v 0 0 0\n", &t, &n, why) != 0 && strstr(why, "no faces"), "OBJ: no faces");
+    check(obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3x\n", &t, &n, why) != 0, "OBJ: a letter after an index");
+}
+
+static int modelTris[2] = {-1, -1};
+/* As gfx_swap_model: a picture's side is 32 times a power of two. */
+static int add_model(int kind, const float *tris, int n, const uint8_t *rgba, int w, int h) {
+    (void)tris;
+    if (rgba != NULL && (w % 32 || h % 32))
+        return -1;
+    modelTris[kind] = n;
+    return 0;
+}
+
 static int adds;
 static uint64_t addedKeys[16];
 static int addedW[16];
@@ -261,6 +308,37 @@ static void folder_cases(const char *work) {
               "swaps.txt as saved");
         free(text);
     }
+    {
+        /* Models: b has a glove, a has a glove and a ball with a picture of a wrong size. b is first: its glove, a's
+           ball. */
+        char m[1200];
+        uint8_t *png2;
+        size_t n2;
+        g64_swap_pack mp[8];
+        int mc, used;
+        snprintf(m, sizeof m, "%s/a/models", swaps);
+        u8_mkdir(m);
+        snprintf(m, sizeof m, "%s/b/models", swaps);
+        u8_mkdir(m);
+        snprintf(m, sizeof m, "%s/b/models/glove.obj", swaps);
+        spit(m, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", 31);
+        snprintf(m, sizeof m, "%s/a/models/glove.obj", swaps);
+        spit(m, "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nf 1 2 3 4\n", 39);
+        snprintf(m, sizeof m, "%s/a/models/ball.obj", swaps);
+        spit(m, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", 31);
+        g64_swap_png_encode(big, 8, 8, &png2, &n2);
+        snprintf(m, sizeof m, "%s/a/models/ball.png", swaps);
+        spit(m, png2, n2);
+        free(png2);
+        snprintf(m, sizeof m, "on b\non a\n");
+        spit(list, m, strlen(m));
+        mc = g64_swaps_scan(swaps, list, mp, 8);
+        g64_swaps_apply(swaps, mp, mc, add);
+        used = g64_swaps_apply_models(swaps, mp, mc, add_model);
+        check(used == 1 && mp[0].models == 1 && mp[0].modelsUsed == 1 && mp[1].models == 2 && mp[1].modelsUsed == 0 &&
+                  modelTris[0] == 1 && modelTris[1] == -1 && strstr(mp[1].why, "ball.png"),
+              "models: b's glove first; a's ball refused for its picture's size, and the reason given");
+    }
     snprintf(p, sizeof p, "%s/dump", work);
     u8_mkdir(p);
     check(g64_swaps_dump(p, 0xABCull, px, 4, 4) == 0, "a texture dumped");
@@ -284,6 +362,7 @@ int main(int argc, char **argv) {
     }
     png_cases(argv[1]);
     png_round_trip();
+    obj_cases();
     info_cases();
     name_cases();
     list_cases();

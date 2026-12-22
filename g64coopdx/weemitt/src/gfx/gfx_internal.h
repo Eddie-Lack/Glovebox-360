@@ -236,6 +236,17 @@ GLuint gfx_tex_get(const GfxTexDesc *desc, int *kx, int *ky);
 GLuint gfx_swap_find(unsigned long long key, int w, int h, int *kx, int *ky);
 void gfx_swap_dumped(unsigned long long key, const u32 *rgba, int w, int h);
 extern u32 gfxSwapGen;
+/* g64coopdx: model swaps (gfx.h). A model's display list and vertices are read at GFX_MODEL_LIST(kind) through
+   gfx_mem, and its picture is the texture image GFX_MODEL_PICTURE(kind). */
+#define GFX_MODEL_FIRST 0xE0000000u
+#define GFX_MODEL_LIST(kind) (GFX_MODEL_FIRST + ((u32)(kind) << 24))
+#define GFX_MODEL_PICTURE_FIRST 0xEF000000u
+#define GFX_MODEL_PICTURE(kind) (GFX_MODEL_PICTURE_FIRST + ((u32)(kind) << 16))
+/* The model's bytes at addr, or NULL outside them; 1 when kind has a model. */
+const u8 *gfx_swap_model_mem(u32 addr, u32 size);
+int gfx_swap_model_has(int kind);
+/* The picture's texture and size for an image address of GFX_MODEL_PICTURE, or 0. */
+unsigned int gfx_swap_model_picture(u32 addr, int *w, int *h);
 /* Frees the swaps' OpenGL textures and keeps their pictures, for another gfx_init. */
 void gfx_swap_shutdown(void);
 void gfx_tex_end_frame(void);

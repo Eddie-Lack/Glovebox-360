@@ -719,7 +719,16 @@ static int build_state(DrawState *ds, int kind, int tile, const GfxTexDesc *dire
         } else {
             found = gfx_tex_describe_tile((firstTile + i) & 7, &desc, samp);
         }
-        if (found && desc.addr >= GFX_INSET_FIRST) {
+        if (found && desc.addr >= GFX_MODEL_PICTURE_FIRST && desc.addr < GFX_INSET_FIRST) {
+            /* g64coopdx: a model swap's picture (gfx_swap.c), a power of two times the tile's size. */
+            int iw = 0, ih = 0;
+            unsigned int tex = gfx_swap_model_picture(desc.addr, &iw, &ih);
+            ds->tex[i] = 0;
+            if (tex != 0 && desc.width && desc.height && iw % desc.width == 0 && ih % desc.height == 0) {
+                gfx_tex_scale_sampler(samp, iw / desc.width, ih / desc.height);
+                ds->tex[i] = tex;
+            }
+        } else if (found && desc.addr >= GFX_INSET_FIRST) {
             /* g64coopdx: an inset's picture in place of the game's (gfx.h). Its size is a power of two times the
                tile's. Without its picture, the tile samples white. */
             int iw = 0, ih = 0, kx, ky;
