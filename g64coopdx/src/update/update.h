@@ -33,6 +33,8 @@ int g64_update_ready(void);
 /* Starts the new program with the same command line. On Linux it takes this process's place; on Windows it starts,
    and this program then ends. Returns 0 when the new program started (Windows), or -1. */
 int g64_update_restart(void);
+/* 1 while a game plays: a download that ends waits before it installs, until the start screen shows again (0). */
+void g64_update_hold(int held);
 /* At the program's end: stops a check or a download. An install that has begun is waited for. */
 void g64_update_stop(void);
 

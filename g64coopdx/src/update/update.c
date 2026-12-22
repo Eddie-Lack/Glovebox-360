@@ -42,6 +42,7 @@ static struct {
     Lock lock;
     int state, checked, running;
     volatile int cancel;
+    volatile int held; /* g64_update_hold */
     unsigned long long got;
     long long total;
     char tag[UP_TAG_MAX];
@@ -228,7 +229,25 @@ static int install_job(void) {
         r = -1;
     if (r != 0 || memcmp(got, want, 32) != 0)
         return S_FAILED;
-    set_state(S_INSTALLING);
+    /* A game started during the download: the install waits for the start screen. The test and the state's change
+       are one step under the lock: g64_update_hold sees either no install or one that has begun. */
+    for (;;) {
+        int held;
+        lock(&up.lock);
+        held = up.held;
+        if (!held && !up.cancel)
+            up.state = S_INSTALLING;
+        unlock(&up.lock);
+        if (up.cancel)
+            return S_FAILED;
+        if (!held)
+            break;
+#ifdef _WIN32
+        Sleep(50);
+#else
+        usleep(50000);
+#endif
+    }
     /* Unpacked into update/new/, whose root holds the marker of the same download. */
     snprintf(unpacked, sizeof unpacked, "%s/new/", stage);
     snprintf(marker, sizeof marker, "%s/new", stage);
@@ -478,6 +497,29 @@ int g64_update_restart(void) {
     execv(up.self, up.argv);
     return -1;
 #endif
+}
+
+void g64_update_hold(int held) {
+    int k;
+    if (!up.ready)
+        return;
+    lock(&up.lock);
+    up.held = held;
+    unlock(&up.lock);
+    /* An install that has begun ends before the game starts. */
+    for (k = 0; held && k < 3000; k++) {
+        int busy;
+        lock(&up.lock);
+        busy = up.running && up.state == S_INSTALLING;
+        unlock(&up.lock);
+        if (!busy)
+            break;
+#ifdef _WIN32
+        Sleep(10);
+#else
+        usleep(10000);
+#endif
+    }
 }
 
 void g64_update_stop(void) {

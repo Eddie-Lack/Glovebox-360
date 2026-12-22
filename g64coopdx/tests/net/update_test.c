@@ -224,6 +224,20 @@ static void http(void) {
         up_chunks_init(&c);
         check(up_chunks_feed(&c, (const uint8_t *)"2\r\nabX\n", 7, collect, &got) < 0, "no line end after data");
     }
+    {
+        /* GitHub's download answers with a long signed address on another host: about 540 characters in 2026. */
+        static char head[3000], want[2000];
+        size_t k;
+        strcpy(want, "https://release-assets.githubusercontent.com/github-production-release-asset/1/2?X-Amz=a%2Fb+c");
+        for (k = strlen(want); k < 1500; k += 4)
+            strcat(want, "&a=b");
+        snprintf(head, sizeof head, "HTTP/1.1 302 Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n", want);
+        n = up_http_head(head, strlen(head), &h);
+        check(n > 0 && h.status == 302 && !strcmp(h.location, want), "a redirect of 1500 characters");
+        check(up_url_join("https://github.com/x", want, out, sizeof out) == 0 && !strcmp(out, want)
+                  && up_url_parse(out, &scheme, host, sizeof host, &port, path, sizeof path) == 0
+                  && !strcmp(host, "release-assets.githubusercontent.com"), "its address is followed");
+    }
 }
 
 /* ---- Archives ---- */
@@ -281,7 +295,7 @@ static void archives(const char *dir) {
                 }
 #endif
                 snprintf(file, sizeof file, "%spacks/a-very-long-folder-name-for-the-tar-reader/"
-                         "a-very-long-folder-name-for-the-tar-reader/a-very-long-folder-name-for-the-tar-reader/"
+                         "a-very-long-folder-name-for-the-tar-reader/"
                          "file-with-a-long-name.txt", root);
                 check(!strcmp(get(file), "long\n"), "a long name");
                 snprintf(file, sizeof file, "%sempty.txt", root);

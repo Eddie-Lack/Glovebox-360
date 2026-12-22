@@ -1685,10 +1685,11 @@ update-live: build/tests/update_live build/tests/update_live.exe build/g64sign
 # Linux, under Xvfb (needs the ROM).
 updatewindow: client build/g64sign
 	python3 tests/rom/update_window.py --exe weemitt/build/studio64/weemitt-studio --sign build/g64sign
-build/tests/update_fuzz_%: tests/fuzz/update_fuzz.c $(UPDATE_CORE) $(UPDATE_DEPS) | ap-deps
+# The readers need zlib alone: the system's (zlib1g-dev), not the Archipelago libraries.
+build/tests/update_fuzz_%: tests/fuzz/update_fuzz.c $(UPDATE_CORE) $(UPDATE_DEPS)
 	@mkdir -p build/tests
-	clang -g -O1 -fsanitize=fuzzer,address,undefined -DUPDATE_FUZZ=$(UPDATE_FUZZ_$*) -I $(AP_LINUX)/include -o $@ \
-	    tests/fuzz/update_fuzz.c $(UPDATE_CORE) -L $(AP_LINUX)/lib -lz
+	clang -g -O1 -fsanitize=fuzzer,address,undefined -DUPDATE_FUZZ=$(UPDATE_FUZZ_$*) -o $@ \
+	    tests/fuzz/update_fuzz.c $(UPDATE_CORE) -lz
 UPDATE_FUZZ_json := 1
 UPDATE_FUZZ_sums := 2
 UPDATE_FUZZ_http := 3

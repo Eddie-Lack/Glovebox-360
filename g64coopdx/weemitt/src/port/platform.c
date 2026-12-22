@@ -4754,7 +4754,10 @@ menu_again:
             netplay_set_pack_policy(1, opt.netAcceptPack);
             players = g64Players > 1 ? g64Players : 0;
             g64_title_begin(&settings);
+            /* An update installs only while the start screen shows: a game never has its files changed under it. */
+            g64_update_hold(0);
             r = g64_launcher(window, port_rom, port_rom_size, relay, &level, &players);
+            g64_update_hold(1);
             g64_title_end();
             /* The key that ended the start screen may still be down: Enter is Start, the pause menu. */
             launcherHeldArm = 1;

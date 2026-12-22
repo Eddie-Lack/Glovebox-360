@@ -54,7 +54,7 @@ int up_hex32(const char *hex, uint8_t out[32]);
 
 /* ---- URLs and HTTP answers ---- */
 
-#define UP_URL_MAX 512
+#define UP_URL_MAX 4096
 #define UP_HOST_MAX 256
 /* An http:// or https:// URL: scheme 1 for http, 2 for https; the port (80 or 443 without one); the path with its
    query, "/" without one. Returns 0, or -1 when it isn't such a URL. The host has letters, digits, dots and hyphens. */

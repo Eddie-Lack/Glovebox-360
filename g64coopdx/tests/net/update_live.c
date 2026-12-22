@@ -7,7 +7,9 @@
  * - When version.txt says "new", it is the restarted program: it runs the start's cleanup and writes
  *   "restarted: new".
  *
- * The test server and the key come from the test variables (update.h). G64_UPDATE_TEST_USER is the user folder. */
+ * The test server and the key come from the test variables (update.h). G64_UPDATE_TEST_USER is the user folder.
+ * LIVE_VERSION is the version the program reports (dev+test without it). LIVE_HOLD=1 holds the install as a game
+ * does (g64_update_hold) for 3 seconds after the download, and writes "held: old" when nothing changed then. */
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -61,8 +63,12 @@ int main(int argc, char **argv) {
         len--;
     dir[len] = 0;
 #endif
+    const char *version_of = getenv("LIVE_VERSION");
+    int holding = getenv("LIVE_HOLD") != NULL, heldAt = -1;
     if (!user)
         return 2;
+    if (!version_of)
+        version_of = "dev+test";
     snprintf(path, sizeof path, "%sversion.txt", dir);
     f = fopen(path, "rb");
     if (f) {
@@ -75,8 +81,8 @@ int main(int argc, char **argv) {
         say("restarted: new");
         return 0;
     }
-    g64_update_start(argc, argv, "dev+test", dir, user, 1);
-    for (k = 0; k < 6000; k++) {
+    g64_update_start(argc, argv, version_of, dir, user, 1);
+    for (k = 0; k < (getenv("LIVE_VERSION") ? 500 : 6000); k++) {
         char value[32];
         int shown = g64_update_bar(value, sizeof value);
         if (shown && strcmp(value, last) != 0) {
@@ -86,14 +92,34 @@ int main(int argc, char **argv) {
                 snprintf(line, sizeof line, "bar: %s", value);
                 say(line);
             }
-            if (value[0] == 'v')
+            if (value[0] == 'v') {
+                if (holding)
+                    g64_update_hold(1);
                 g64_update_choose();
+            }
             if (!strcmp(value, "FAILED") || !strcmp(value, "NO ACCESS")) {
                 snprintf(line, sizeof line, "end: %s", value);
                 say(line);
                 g64_update_stop();
                 return 1;
             }
+        }
+        if (holding && heldAt < 0 && !strcmp(last, "100%"))
+            heldAt = k;
+        if (holding && heldAt >= 0 && k - heldAt >= 300) {
+            /* 3 seconds after the download: the install still waits, and the files are the old ones. */
+            char v[16] = "";
+            snprintf(path, sizeof path, "%sversion.txt", dir);
+            f = fopen(path, "rb");
+            if (f) {
+                n = fread(v, 1, sizeof v - 1, f);
+                v[n] = 0;
+                fclose(f);
+            }
+            if (!strcmp(last, "100%") && !strncmp(v, "old", 3))
+                say("held: old");
+            holding = 0;
+            g64_update_hold(0);
         }
         if (g64_update_ready()) {
             say("ready");

@@ -27,7 +27,8 @@ without the file, or with the name of another system's archive, shows no bar.
 
 The download's address is made from the tag and that name:
 `https://github.com/Eddie-Lack/Glovebox-360/releases/download/TAG/NAME`. GitHub answers with a redirect to its
-file server. The program follows at most 5 redirects, over HTTPS only.
+file server, with a long signed address (about 540 characters in 2026). Addresses may be up to 4096 characters.
+The program follows at most 5 redirects, over HTTPS only.
 
 ## The trust chain
 
@@ -70,6 +71,10 @@ The files go to `update/new/` in the user folder first. A file that already exis
 
 ## Installing
 
+The download and the checks run while the player does anything. The install itself waits for the start screen: a
+game that starts during the download keeps its files until the player is back on the start screen
+(`g64_update_hold`). An install that has begun ends before a game starts.
+
 The program's folder is the folder of the running program. The user folder (saves, settings, packs from hosts) is
 never touched.
 
@@ -85,6 +90,9 @@ never touched.
    only names that end in `.old` and pass the path check.
 
 Files in the folder that the archive doesn't have stay. A file that a new release drops stays in the folder.
+
+On Windows a path longer than 260 characters can't be written. The install then fails and undoes itself. The
+releases' paths are under 60 characters.
 
 ## Rotating the key
 
@@ -107,7 +115,7 @@ The repository secret `G64_UPDATE_KEY` holds the private key: 64 hex digits. A r
 | --- | --- |
 | `make update-unit` (in `make test`) | versions, the release list, the marker, the signed list, URLs, HTTP heads and chunks, the archive readers with good and hostile archives (tests/net/update_archives.py), the install, its undo and the `.old` list |
 | `make update-unit-windows` (in `make test-windows`) | the same under Wine |
-| `make update-live` | the whole path against a test server, over HTTP and HTTPS, on Linux and under Wine: the check, the download, the signature, the hash, the unpack, the install and the restart; a release signed with another key and a changed archive both fail with no change |
+| `make update-live` | the whole path against a test server, over HTTP and HTTPS, on Linux and under Wine: the check, the download through a long absolute redirect, the signature, the hash, the unpack, the install and the restart; an install held as a game holds it; a release build that ignores the test variables (it may ask GitHub itself, and shows no bar); a release signed with another key and a changed archive both fail with no change |
 | `make updatewindow` | the bar in the window: shown with a newer release, not with the same version, the setting off and on (needs the ROM) |
 | `make fuzz-update-json`, `-sums`, `-http`, `-zip`, `-targz` | the readers under libFuzzer (in `make fuzz`) |
 
@@ -120,3 +128,4 @@ allowed), `G64_UPDATE_TEST_KEY` (a public key in hex), `G64_UPDATE_TEST_VERSION`
 - No proxy support.
 - A connection has no time limit of its own. Reads stop after 20 seconds without data.
 - A file that a new release drops stays in the program's folder.
+- Installs older than the first release with the updater have no `g64-build.txt`. They never show the bar.

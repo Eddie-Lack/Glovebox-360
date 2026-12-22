@@ -38,6 +38,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     files = {}
     log = []
+    base = ""
 
     def log_message(self, *args):
         pass
@@ -62,11 +63,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         prefix = "/download/%s/" % TAG
         if self.path.startswith(prefix):
             self.send_response(302)
-            self.send_header("Location", "/files/" + self.path[len(prefix):])
+            # As GitHub's: an absolute address with a long signed query (about 540 characters in 2026; here more).
+            query = "X-Amz-Credential=a%2Fb%2Bc&X-Amz-Signature=" + "0123456789abcdef" * 80 + "&response-content-type=x+y"
+            self.send_header("Location", "%s/files/%s?%s" % (Handler.base, self.path[len(prefix):], query))
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        name = self.path[len("/files/"):] if self.path.startswith("/files/") else None
+        name = self.path[len("/files/"):].split("?")[0] if self.path.startswith("/files/") else None
         if name in Handler.files:
             data = Handler.files[name]
             self.send_response(200)
@@ -142,8 +145,9 @@ def host_path(args, path):
     return ("Z:" + path.replace("/", "\\")) if args.wine else path
 
 
-def run(args, prog, exe_name, user, port, pub, wait_for):
+def run(args, prog, exe_name, user, port, pub, wait_for, extra=None):
     env = dict(os.environ)
+    env.update(extra or {})
     if args.cert:
         env["G64_UPDATE_TEST_URL"] = "https://localhost:%d" % port
         env["G64_AP_CA_FILE"] = host_path(args, args.cert)
@@ -194,6 +198,9 @@ def main():
     ap.add_argument("--tls", action="store_true")
     args = ap.parse_args()
     args.exe = os.path.abspath(args.exe)
+    args.sign = os.path.abspath(args.sign)
+    if args.wine and os.path.exists(args.wine):
+        args.wine = os.path.abspath(args.wine)
     windows = args.exe.endswith(".exe")
     if windows and not args.wine:
         print("skipped: no Wine")
@@ -218,6 +225,7 @@ def main():
         server.socket = ctx.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
+    Handler.base = ("https://localhost:%d" if args.tls else "http://127.0.0.1:%d") % port
     ok = True
     try:
         keys = os.path.join(work, "keys")
@@ -248,7 +256,27 @@ def main():
             ok &= check(not os.path.exists(os.path.join(prog, "g64-update-old.txt")), "the list of .old files is gone")
         ok &= check(leftovers(prog) == [], "no .new or .old file is left (%s)" % leftovers(prog))
 
-        # 2. A release signed with another key, 3. an archive changed after the signature.
+        # 2. The install held as a game holds it: nothing changes until the hold ends, then the update goes on.
+        make_release(args, work, windows, exe_name, asset, keys, False)
+        prog, user = install(work, args.exe, exe_name, asset)
+        result = run(args, prog, exe_name, user, port, pub, "restarted:", {"LIVE_HOLD": "1"})
+        lines = result.splitlines()
+        ok &= check("held: old" in lines, "a held install waits after the download (%s)" % ", ".join(lines))
+        ok &= check("restarted: new" in lines and read(os.path.join(prog, "version.txt")) == "new\n",
+                    "the hold's end installs and restarts")
+
+        # 3. A release build: the test variables count for nothing, and the test server gets no request. Its version
+        # is newer than any release: GitHub's answer, if one comes, shows no bar either.
+        prog, user = install(work, args.exe, exe_name, asset)
+        Handler.log = []
+        p_extra = {"LIVE_VERSION": "v99.0.0"}
+        result = run(args, prog, exe_name, user, port, pub, "end:", p_extra)
+        lines = result.splitlines()
+        ok &= check(Handler.log == [], "a release build doesn't use the test server (%s)" % Handler.log)
+        ok &= check(not any(line.startswith("bar:") for line in lines) and read(os.path.join(prog, "version.txt"))
+                    == "old\n", "a release build shows no bar from the test variables (%s)" % ", ".join(lines))
+
+        # 4. A release signed with another key, 5. an archive changed after the signature.
         for name, other_key, tamper in (("another key", True, False), ("a changed archive", False, True)):
             sign_dir = keys
             if other_key:

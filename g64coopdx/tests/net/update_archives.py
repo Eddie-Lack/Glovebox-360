@@ -18,7 +18,8 @@ import tempfile
 import zipfile
 import zlib
 
-LONG = "packs/" + "a-very-long-folder-name-for-the-tar-reader/" * 3 + "file-with-a-long-name.txt"
+# Over 100 characters with its top folder: tar writes it as a GNU long name. Short enough for Windows paths.
+LONG = "packs/" + "a-very-long-folder-name-for-the-tar-reader/" * 2 + "file-with-a-long-name.txt"
 
 
 def tree(root):
