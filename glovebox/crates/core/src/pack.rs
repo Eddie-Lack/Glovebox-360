@@ -568,6 +568,22 @@ mod tests {
         assert_eq!(z, pack.zip_bytes());
     }
 
+    /// g64coopdx's `tests/fixtures/glovebox-pack.zip` is this pack as Glovebox writes it: its `packsend_test` sends
+    /// that file from a host to a joiner. The models are the cube of `tests/fixtures/cube.models.bin` there.
+    #[test]
+    fn the_fixture_pack_is_glovebox_zip() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../g64coopdx/tests/fixtures");
+        let models = std::fs::read(fixtures.join("cube.models.bin")).unwrap();
+        let manifest = manifest("A pack from Glovebox", 10).unwrap();
+        let level = vec![0, 0, 0, 11, b't', b'.', b'l', b'n', 0, 0x7D, 0x00];
+        let pack = LevelPack { id: pack_id(&manifest, &level, None, Some(&models)), manifest, level, models: Some(models) };
+        let path = fixtures.join("glovebox-pack.zip");
+        if std::env::var_os("GLOVEBOX_WRITE_FIXTURE").is_some() {
+            pack.write_zip(&path).unwrap();
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), pack.zip_bytes());
+    }
+
     #[test]
     fn models_file() {
         let (t, o) = (vec![1u8; 16], vec![2u8; 24]);
