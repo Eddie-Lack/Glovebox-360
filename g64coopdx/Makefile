@@ -1673,11 +1673,14 @@ update-unit-windows: build/tests/update_test.exe update-unit
 	grep -q ' 0 failed' build/tests/update_test-windows.out
 test-c: update-unit
 test-windows: update-unit-windows
-# The whole path, on Linux and under Wine: check, download, verify, unpack, install and restart.
+# The whole path, on Linux and under Wine, over HTTP and HTTPS: check, download, verify, unpack, install and restart.
 update-live: build/tests/update_live build/tests/update_live.exe build/g64sign
 	python3 tests/net/update_live.py --exe build/tests/update_live --sign build/g64sign
+	python3 tests/net/update_live.py --exe build/tests/update_live --sign build/g64sign --tls
 	python3 tests/net/update_live.py --exe build/tests/update_live.exe --sign build/g64sign --wine "$(WINE64)" \
 	    --wineprefix "$(WINEPREFIX64)"
+	python3 tests/net/update_live.py --exe build/tests/update_live.exe --sign build/g64sign --wine "$(WINE64)" \
+	    --wineprefix "$(WINEPREFIX64)" --tls
 # The bar on the start screen's first page with a newer release, and none without one or with the setting off;
 # Linux, under Xvfb (needs the ROM).
 updatewindow: client build/g64sign
