@@ -206,7 +206,8 @@ and offset in the archive is checked before use, and each file's CRC-32 must mat
 
 The game reads an archive as it reads a folder, in every packs folder it looks in. Its id is the id of the same files in a folder:
 the archive's own records are not part of it. A host sends its files as it sends a folder's, and a joiner keeps a
-download as a folder. The menu's EDIT and DELETE work on folders.
+download as a folder. The menu's EDIT works on folders. DELETE also removes an archive that lies in the packs
+folder of the program's folder for settings.
 
 - `g64pack zip DIR FILE.zip` writes a pack's folder as an archive, and reads it back as the game does.
 - Glovebox's pack export writes an archive when the name chosen ends with `.zip`.

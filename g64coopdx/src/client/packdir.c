@@ -79,6 +79,7 @@ int g64_pack_delete(const char *packs, const char *name, char *err, size_t errSi
     char dir[PATH_MAX_U8], path[PATH_MAX_U8];
     u8_dir d;
     const char *e;
+    size_t n;
     int pass;
     if (!packs || !packs[0] || !g64_pack_folder_name_ok(name)) {
         snprintf(err, errSize, "the pack's folder isn't one of the packs folder's");
@@ -91,6 +92,16 @@ int g64_pack_delete(const char *packs, const char *name, char *err, size_t errSi
     if (kind_of(packs) != KIND_FOLDER) {
         snprintf(err, errSize, "the packs folder isn't a folder");
         return -1;
+    }
+    /* A pack as one archive: the file itself, when it isn't a link. */
+    n = strlen(name);
+    if (n > 4 && name[n - 4] == '.' && (name[n - 3] | 32) == 'z' && (name[n - 2] | 32) == 'i' &&
+        (name[n - 1] | 32) == 'p' && kind_of(dir) == KIND_FILE) {
+        if (u8_remove(dir) != 0) {
+            snprintf(err, errSize, "the pack's file couldn't be removed");
+            return -1;
+        }
+        return 0;
     }
     if (kind_of(dir) != KIND_FOLDER) {
         snprintf(err, errSize, "the pack's folder isn't a folder");

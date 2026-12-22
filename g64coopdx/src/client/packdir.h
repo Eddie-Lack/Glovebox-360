@@ -10,6 +10,7 @@
  *   - the pack's folder is a folder, not a link (a symbolic link, or a junction on Windows)
  *   - every entry in it is a file, not a link and not a folder. Otherwise nothing is removed
  *   - the files go first, then the folder. Nothing is removed outside it
+ *   - a pack as one archive (a name that ends in .zip) is a file, not a link, and only that file goes
  *
  * Paths are UTF-8, through u8file.h. */
 #ifndef G64_PACKDIR_H
@@ -26,7 +27,7 @@ int g64_pack_folder_name_ok(const char *name);
 /* When dir is packs, then one "/" or "\", then a name that g64_pack_folder_name_ok takes: returns that name, inside
    dir. Otherwise NULL. Only the text is compared: the folders aren't read. */
 const char *g64_pack_owned_name(const char *packs, const char *dir);
-/* Removes the pack folder packs/name and the files in it, by the rules above. Returns 0, or -1 with a message in
+/* Removes the pack folder packs/name and the files in it, or the archive packs/name, by the rules above. Returns 0, or -1 with a message in
    err; then nothing was removed, or the removal stopped at a file that couldn't be removed. */
 int g64_pack_delete(const char *packs, const char *name, char *err, size_t errSize);
 
