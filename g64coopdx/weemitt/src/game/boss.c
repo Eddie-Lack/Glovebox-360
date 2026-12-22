@@ -1064,7 +1064,8 @@ void DoFortressBoss(void) {
     }
     /* The boss's instructions change in ticks, as in the enemy scripts. */
     if (deltaTick && enemies[0].brain.instr.type == NME_FOLLOWPLAYER) {
-        if (enemies[0].brain.attackTime != 0) {
+        /* g64coopdx: a level file can leave the boss without a platform near it. */
+        if (enemies[0].brain.attackTime != 0 && nearPlat != NULL) {
             enemies[0].brain.instr.type = NME_MOVETO2D;
             enemies[0].brain.instr.params.box.min = nearPlat->actor.pos;
         }
@@ -1081,7 +1082,9 @@ void DoFortressBoss(void) {
                     }
                 }
             }
-            enemies[0].brain.instr.params.box.min = nearPlat->actor.pos;
+            if (nearPlat != NULL) {
+                enemies[0].brain.instr.params.box.min = nearPlat->actor.pos;
+            }
         }
     }
     if (deltaTick && enemies[0].brain.instr.type == NME_MOVETO2D && enemies[0].brain.attackTime == 0
@@ -1093,7 +1096,9 @@ void DoFortressBoss(void) {
         if (--elecTimer == 0) {
             for (r = 1; r < 9; r++) {
                 nearPlat = FindTaggedPlatform(&platformList.head, r);
-                nearPlat->flags &= ~0x4000;
+                if (nearPlat != NULL) {
+                    nearPlat->flags &= ~0x4000;
+                }
                 elecPlatform.pos.x = 0;
                 elecPlatform.pos.y = -900.0f;
                 elecPlatform.pos.z = 0;
@@ -1114,7 +1119,7 @@ void DoFortressBoss(void) {
     /* The bolt between the hands lives one original frame and is made again in each tick. */
     if (deltaTick && e->anim->current == 0 && en->brain.spellTimer[0] == 0) {
         AddLightning(&frankieSprite[0]->pos, &frankieSprite[1]->pos, 150, 180, 250, 8, 1, 2, 1.0f, 1.0f);
-        if ((frameCount & 1) && elecTimer == 0 &&
+        if ((frameCount & 1) && elecTimer == 0 && nearPlat != NULL &&
             DistanceBetweenPoints2D(&nearPlat->actor.pos, &enemies[0].actor.pos) < 150.0f) {
             if (en->samples[0].handle == 0) {
                 PlayContinuousSample(&en->samples[0], 60, 100, &nearPlat->actor.pos, 128);
@@ -1577,7 +1582,10 @@ static void SpaceBoss3Player(void) {
     hand.anim->speed = 0;
     hand.anim->time = 0;
     ZERO_VECTOR(&hand.vel);
-    hand.pos = handControl.checkpoint->actor.pos;
+    /* g64coopdx: a level file can lack the checkpoint that holds the glove. */
+    if (handControl.checkpoint != NULL) {
+        hand.pos = handControl.checkpoint->actor.pos;
+    }
     if (gameInfo.cameoActive == 0 && frameCount > 10) {
         if (deltaTick && spaceBossReload != 0) {
             spaceBossReload--;

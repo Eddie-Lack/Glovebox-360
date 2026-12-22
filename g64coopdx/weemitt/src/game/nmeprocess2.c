@@ -2690,7 +2690,10 @@ void NMEProcessEvilGlove(Enemy *enemy) {
         /* The count of breaths steps in ticks. The platform shrinks smoothly. */
         if (evilGloveCount >= 11) {
             plat = TagToFirstPlatform(1);
-            plat->actor.scale.y -= 0.15714285714285714 * deltaTime;
+            /* g64coopdx: a level file can put the evil glove in a level without a platform of tag 1. */
+            if (plat != NULL) {
+                plat->actor.scale.y -= 0.15714285714285714 * deltaTime;
+            }
         }
         if (deltaTick) {
             evilGloveCount++;

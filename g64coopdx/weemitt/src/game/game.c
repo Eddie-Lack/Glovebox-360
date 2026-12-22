@@ -456,6 +456,8 @@ void InitMorePersonal(s32 num) {
     CalcMaxActorRadius(&ball);
     farPlaneDist = 1000;
     ParseLandscapeFile(num);
+    /* g64coopdx: a level file that lacks what the level's own code uses stops the level (g64players.c). */
+    G64CheckLevelNeeds(num);
     if (num == 8) {
         for (j = saveSlot[currentSaveSlot].hubLevel + 1; j < 8; j++) {
             platform = TagToFirstPlatform(j);

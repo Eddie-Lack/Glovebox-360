@@ -148,7 +148,7 @@ void NMEGetNewInstruction(Enemy *enemy, s16 instructionNum, s32 overrideConditio
     if (br->instr.type == NME_CIRCLE) {
         enemy->actor.rotAim.x = 0.0f;
     }
-    if (instructionNum < 0 || instructionNum >= limit || br->curList[instructionNum] == NULL) {
+    if (instructionNum < 0 || instructionNum >= limit || br->curList == NULL || br->curList[instructionNum] == NULL) {
         return;
     }
     if (!overrideConditions) {

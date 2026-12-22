@@ -2274,7 +2274,8 @@ void MaintainAction(void) {
                     tempVect.y = 0.0f;
                     SUB_FROM_VECTOR(&hand.pos, &tempVect);
                     SUB_FROM_VECTOR(&catchPullHand, &tempVect);
-                    if (handControl.checkpoint->actor.scale.x <= 0.001) {
+                    /* g64coopdx: a level file can lack the checkpoint. */
+                    if (handControl.checkpoint != NULL && handControl.checkpoint->actor.scale.x <= 0.001) {
                         cameraInfo.followTimer = 2;
                         cameraInfo.followSpeed = tempVect.y;
                     }

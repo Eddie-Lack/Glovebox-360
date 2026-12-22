@@ -895,6 +895,9 @@ void NMEChooseRandomPoint(Enemy *enemy) {
     Vec3 tempVect;
     EnemyBox box = enemy->brain.instr.params.box;
     f32 slop = enemy->brain.instr.arg.i;
+    /* g64coopdx: a level file can give a box with no point that far from the target, and the loop never ended. After
+       this many tries the last point is taken. The game's own levels need far fewer. */
+    s32 tries = 10000;
 
     do {
         tempVect.x = box.min.x + Random(box.size.x);
@@ -904,7 +907,7 @@ void NMEChooseRandomPoint(Enemy *enemy) {
             tempVect.y = enemy->actor.pos.y;
         }
         tempVect.z = box.min.z + Random(box.size.z);
-    } while (DistanceBetweenPointsSquared(&enemy->brain.target, &tempVect) < slop * slop);
+    } while (DistanceBetweenPointsSquared(&enemy->brain.target, &tempVect) < slop * slop && --tries > 0);
     enemy->brain.target = tempVect;
 }
 

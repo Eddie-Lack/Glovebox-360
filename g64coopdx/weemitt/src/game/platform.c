@@ -773,7 +773,10 @@ void SpinPlatform(Platform *platform) {
         spin.w *= deltaTime;
         GetQuaternionFromRotation(&tempQ, &spin);
         QuaternionMultiply(&platform->actor.rotQuat, &tempQ, &platform->actor.rotQuat);
-        platform->actor.spinSpeed *= DeltaDamp(platform->motion->damping);
+        /* g64coopdx: a level file can set the spin's flag on a platform without a motion. */
+        if (platform->motion != NULL) {
+            platform->actor.spinSpeed *= DeltaDamp(platform->motion->damping);
+        }
     }
     if (platform->flags & 0x10000) {
         GetRotationFromQuaternion(&tempQ2, &platform->actor.rotQuat);

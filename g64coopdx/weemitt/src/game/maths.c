@@ -64,6 +64,11 @@ f32 acos(f32 x) {
         PRINTF("\n%f\n", x);
         Crash("ACOS");
     }
+    /* g64coopdx: Crash only writes a line. A number past the ends, or one that isn't a number (from a level file's
+       values), read outside the table. It takes the nearer end. */
+    if (!(x >= -1.000001 && x <= 1.000001)) {
+        x = x < 0.0f ? -1.0f : 1.0f;
+    }
     if (x == 1.0) {
         return 0.0f;
     }
@@ -80,6 +85,10 @@ f32 acosBetter(f32 x) {
 
     if (x > 1.0f || x < -1.0f) {
         Crash("ACOSBETTER");
+    }
+    /* g64coopdx: as in acos, a number past the ends takes the nearer end. */
+    if (!(x >= -1.0f && x <= 1.0f)) {
+        x = x < 0.0f ? -1.0f : 1.0f;
     }
     i = x * 10000.0;
     if (i == 10000) {
@@ -115,7 +124,9 @@ void InitAtan(void) {
 f32 atan(f32 x) {
     u16 *tab = atantab;
 
-    if (x > maxAtanVal) {
+    /* g64coopdx: a number that isn't a number (from a level file's values) takes the table's end, as a large one
+       does. Its index was undefined. */
+    if (!(x <= maxAtanVal)) {
         x = maxAtanVal;
     }
     tab += (s32)(x * atanStep) + 2;
