@@ -24,6 +24,7 @@ game. The rows differ only by these facts:
 | --- | --- | --- |
 | A. Online, joiner | The base rows. **Level select** is gray until the host turns on Cheats for everyone | tests/rom/cheats_window.py |
 | B. Online, host with players | Exit's list adds **Back to the lobby** | tests/rom/lobby_window.py |
+| Every session but the level editor (A to G) | **Custom**: the host changes the custom options, a joiner sees them | round `custom`, `rows` |
 | C. A game alone (`--start-alone`, SOLO) | As A, with Level select usable. Doesn't stop the game | `host-*` pictures, round `rows` |
 | D. Level editor | **Invite**; no **Back to the hub**; Level select gray in edit mode | `editor-*` pictures, round `rows` |
 | E. Canvas | As D, without **Level select** | `canvas-main` picture, round `rows` |
@@ -71,7 +72,7 @@ the game, and `tests/net/pausemenu_test.c` tests them (`make test`).
 
 Each row has a label and a list (the main list or Exit's). The enum's order is the menu's order:
 
-    Continue, Checkpoint, Level select, Practice, Settings, Mod options, Menu, Invite, Synergy Center, Exit
+    Continue, Checkpoint, Level select, Practice, Settings, Mod options, Custom, Menu, Invite, Synergy Center, Exit
     Exit's list: Back, Back to the hub, Back to the lobby, Leave
 
 A row shows when the game's facts allow it (`g64_pause_facts`: the level editor, the canvas, practice, the host, the
@@ -91,7 +92,7 @@ and what left and right do). Every list follows it:
 | Key | What it does |
 | --- | --- |
 | Up, down | Choose a row, round the ends, past the gray rows |
-| Left, right | Change the row's value (Settings, Mod options, Deluxe), or go a page (Level select, Checkpoint). Nothing in the other lists |
+| Left, right | Change the row's value (Settings, Mod options, Custom, Deluxe), or go a page (Level select, Checkpoint). Nothing in the other lists |
 | A | Pick the row. On **Back**, go back |
 | B | One list back. On the main list, close the menu |
 | Start | Close the menu |
@@ -126,6 +127,10 @@ opens the practice menu (the four C buttons' menu, `practice_open` in netplay.c)
 - **Start closes the menu from the question** before Leave and Back to the lobby. B still goes back.
 - **Mod options is in the pause menu** for the host of a pack with options, after Settings. The Esc menu keeps its
   window.
+- **Custom is in the pause menu** in every session but the level editor, also in Singleplayer's sessions, after Mod
+  options. Its list has the CUSTOM page's options and **ADVANCED**, which shows the rest. The host changes a value
+  with left and right; a joiner sees the values and can't change them. The Esc menu has a **Custom** window with the
+  same, as sliders for the host.
 - **Hide and Seek, Prop Hunt, Tag and Hot Potato hide Checkpoint** for the whole game. Glod, Garib Race, Flood,
   Clones and the others keep it. No pack hides Back to the hub.
 - **A joiner keeps the gray Level select.** Hiding it would move the rows below it.
@@ -139,5 +144,6 @@ opens the practice menu (the four C buttons' menu, `practice_open` in netplay.c)
 | Resume | Continue | The main list |
 | Leave the online game | Leave | Exit's list, the Esc menu |
 | (none) | Mod options | The main list, for the host of a pack with options. The Esc menu already had it |
+| (none) | Custom | The main list, in every session but the level editor; the Esc menu's **Online game** menu and its window. Its list's own rows: **ADVANCED**, **Back**, and the options' labels and values from g64customdef.h |
 
 The labels and values in Mod options' list are the pack's own, from its script.

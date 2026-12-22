@@ -46,6 +46,18 @@ The screen keeps your choices for next time
 
 `HOST GAME` has more bars than the screen shows at once. Scroll down.
 
+### Change the game while you wait
+
+On `HOSTING`, below `CANCEL`: `LEVEL`, `PACK`, `OPTIONS` (when the pack has some), `BALL CONTROLS`, `BALLS`, `WORLDS` and `CUSTOM`
+
+Change them with your friends in the room. Nobody has to leave
+
+- This works before the first game, and after `Back to the lobby`
+- A new pack: each player without it is asked on `JOINING`. The next game starts without a player who's still downloading. They come in once they have it
+- A pack that holds a level from your ROM can't be chosen here
+- `CUSTOM` opens the `CUSTOM` page. `B` goes back
+- `START NOW` starts with your latest choices
+
 ### LEVEL
 
 Left and Right step through the hub's stages and the game's levels, by name
@@ -92,6 +104,8 @@ The portal to the world the others are in stays open
 A room code has no I, O, 0 or 1. The `CODE` bar skips them.
 
 While you wait on `JOINING`, the `PLAYERS` panel lists who's in, the host first
+
+The `NEXT GAME` panel shows the host's choices: the level, the pack, the ball rules, and each custom option that's changed
 
 ### The list of open games
 
