@@ -58,6 +58,7 @@ static uint32_t now_ms(void) {
 #include "../../weemitt/src/game/g64practice.h"
 #include "../../weemitt/src/game/g64prview.h"
 #include "../../weemitt/src/game/g64customdef.h"
+#include "../../weemitt/src/port/g64hud.h"
 #include "../../weemitt/src/port/u8file.h"
 #include "../../weemitt/src/port/soundtable.h"
 #include "../../weemitt/src/port/g64settings.h"
@@ -758,6 +759,9 @@ void netplay_chat_send(const char *text) {
 
 /* The script's line for this player, as of the last picture. */
 static char scriptLine[64];
+/* What the script draws on this player's screen (g64hud.h), read with scriptLine. */
+static G64HudItem scriptHud[G64_HUD_MAX];
+static int scriptHudCount;
 const char *netplay_script_line(void) { return scriptLine; }
 
 int netplay_chat_count(void) { return chatCount; }
@@ -8850,6 +8854,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     /* The line of text that a level pack's script shows to this player, if any (weemitt's g64lua.c). It is read from
        the game that is about to be drawn, so it follows rollbacks. */
     snprintf(scriptLine, sizeof scriptLine, "%s", G64LuaShown(me));
+    scriptHudCount = G64LuaHud(me, scriptHud, G64_HUD_MAX);
     {
         /* A hide-and-seek mode's black screen, and its score board, where {N} stands for player N's name. Both come
            before the other text: the text goes over the black screen. */
@@ -8932,8 +8937,13 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             pane_draw(&p, pauseRamp >= 1 && pauseRamp <= RAMP_OPEN ? pauseRamp : RAMP_OPEN);
         } else if (pauseRamp > RAMP_CLOSE) {
             pane_draw(&pauseShown, pauseRamp);
-        } else if (pauseRamp == 0 && scriptLine[0] != 0)
-            G64LineView(scriptLine, tipLines > 0 ? 22 : 50); /* above an open tip's box */
+        } else if (pauseRamp == 0) {
+            /* The script's boxes and texts, then its line over them. */
+            if (scriptHudCount > 0)
+                G64HudView(scriptHud, scriptHudCount);
+            if (scriptLine[0] != 0)
+                G64LineView(scriptLine, tipLines > 0 ? 22 : 50); /* above an open tip's box */
+        }
     }
     /* The tip that this player reads, in the game's own box. None in the Forge's edit mode. While the pause menu's
        pane shows, the tip waits behind it: both use the same pane of the game's. */
