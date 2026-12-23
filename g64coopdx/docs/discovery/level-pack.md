@@ -73,7 +73,7 @@ no empty line, no comment, no other key.
 | `version` | the pack's own version: 1 to 16 of the digits, the letters, `.`, `+` and `-`. May be left out |
 | `description` | what the pack is: 1 to 120 printable ASCII characters. May be left out |
 | `type` | `shared` (the default) or `local`. A host never sends a pack of `type=local`, and a joiner refuses one. Phase 4 of the modding plan uses it for packs that change only one player's own game |
-| `api` | the version of the scripts' calls that the pack was made for: `1` today. A pack with a higher number is refused. May be left out |
+| `api` | the version of the scripts' calls that the pack was made for: `2` today (`1` is v0.19.0's calls). A game refuses a pack with a higher number than its own. [The script reference](../script-reference.md) lists each version's calls. May be left out |
 
 A game before these keys refuses a `pack.txt` that has one, as it refuses any key it doesn't know.
 

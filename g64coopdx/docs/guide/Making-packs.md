@@ -76,7 +76,7 @@ level=10
 | `version=` | The pack's own version, up to 16 characters: digits, letters, `.`, `+` and `-` |
 | `description=` | What the pack is, up to 120 plain characters |
 | `type=` | `shared` or `local`. A host never sends a `local` pack. Without the line, a pack is `shared` |
-| `api=` | The version of the script calls the pack was made for. It's `1` in this game |
+| `api=` | The version of the script calls the pack was made for. It's `2` in this game, and `1` in v0.19.0. An older game refuses the pack and doesn't run a script with calls it lacks |
 | `start=` | A mode only: the level `LEVEL` moves to when the host chooses it, and the level chosen first when you play it alone. `start=10` is Atlantis 1 |
 
 ### Don't edit pack.txt by hand!
@@ -88,7 +88,7 @@ Windows line ends break it. Change a name with `g64pack make`.
 The lines from `author=` to `api=` are optional. `g64pack make` writes each one you ask for:
 
 ```
-g64pack make MyMode --name "My mode" --script script.lua --author "Your name" --version 1.0 --description "A race for garibs" --api 1
+g64pack make MyMode --name "My mode" --script script.lua --author "Your name" --version 1.0 --description "A race for garibs" --api 2
 ```
 
 Add `--type local` for a pack that stays on your computer

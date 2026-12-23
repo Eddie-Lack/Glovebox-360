@@ -18,7 +18,8 @@
  *                 description=TEXT  what the pack is: 1 to 120 printable ASCII characters. May be left out
  *                 type=shared    the default: a host may send the pack to its joiners
  *                 type=local     the pack stays on this machine: a host never sends it, and a joiner refuses it
- *                 api=1          the version of the scripts' calls the pack was made for. A higher one is refused
+ *                 api=2          the version of the scripts' calls the pack was made for. A higher one than
+ *                                G64_PACK_API is refused
  * A pack may also be one file: a ZIP archive of these files and about.txt, each stored (packzip.h). Its id is the
  * id of the same files in a folder.
  *   level.lev   the level, in the game's own format, as Glovebox writes it. It starts with its size (u32, big-endian).
@@ -50,8 +51,9 @@
 /* The most characters of version= and of description= (pack.txt). */
 #define G64_PACK_VERSION 16
 #define G64_PACK_DESCRIPTION 120
-/* The version of the scripts' calls that this game has (api= in pack.txt). */
-#define G64_PACK_API 1
+/* The version of the scripts' calls that this game has (api= in pack.txt). It moves up with every new call:
+   tools/script-api.txt lists each version's calls, and make test fails while a call is in no version. */
+#define G64_PACK_API 2
 #define G64_PACK_ID 16
 #define G64_PACK_LEVELS 48
 /* The most bytes of a manifest and of a level file. The game's largest level file is about 15 KB. */
