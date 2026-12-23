@@ -1,13 +1,3 @@
 # Clones
 
-A game mode for g64coopdx: a pack of a script alone. Dark copies of your glove follow your path. A clone that touches
-you kills you. Take every purple garib: the clones go away and the exit opens.
-[playing-online.md](../../docs/playing-online.md#clones) says how it plays.
-
-| File | What |
-| --- | --- |
-| `pack.txt` | The pack's name. It names no level: the script plays in the game's own levels |
-| `script.lua` | The script, written from scratch. Its first lines hold the levels, the clones' delays and the options LIVES and PURPLE GARIBS |
-
-Make it again with `g64pack make packs/clones --name Clones --script packs/clones/script.lua`. `make mods` tests it
-with two players and the ROM (`tests/rom/mods.c`).
+A game mode for g64coopdx. Dark copies of each glove follow its path, and a clone's touch kills. Taking every purple garib removes the clones and opens the exit.
