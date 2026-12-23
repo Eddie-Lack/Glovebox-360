@@ -130,6 +130,22 @@ static void print_pack(const char *dir, const g64_pack *p) {
     int i;
     printf("pack: %s\n", dir);
     printf("name: %s\n", p->name);
+    /* The lines that a pack.txt may leave out show only for a pack that has them. */
+    if (p->author[0]) {
+        printf("author: %s\n", p->author);
+    }
+    if (p->version[0]) {
+        printf("version: %s\n", p->version);
+    }
+    if (p->description[0]) {
+        printf("description: %s\n", p->description);
+    }
+    if (p->local) {
+        printf("type: local, the pack stays on this machine\n");
+    }
+    if (p->api) {
+        printf("script API: %d\n", p->api);
+    }
     if (p->lev == NULL) {
         printf("level: none, a script for the game's own levels\n");
     } else {
@@ -250,7 +266,9 @@ static int check(const char *dir, const char *romPath) {
            send a level file that is a copy of one of the ROM's levels, or models that fail the ROM's rules. With a
            ROM, a pack whose models fail those rules didn't load. A host whose pack fails the rule for the level's
            object ids, or the rule for the retail object banks' sprites, stops its session before the offer. */
-        if (p.lev == NULL) {
+        if (p.local) {
+            printf("from the host: not sent, the pack stays on this machine (type=local)\n");
+        } else if (p.lev == NULL) {
             printf("from the host: players can download this pack when they join\n");
         } else if (g64_pack_check_strict(&p, NULL) != NULL) {
             printf("from the host: not sent, the level file's structure has a warning\n");
@@ -287,14 +305,39 @@ static int check(const char *dir, const char *romPath) {
     return r;
 }
 
+/* Adds the line "KEY=VALUE" to a manifest of *used bytes, and reads the whole manifest as the game does. Returns 0, or
+ * -1 when the line doesn't fit or the game's reader refuses the manifest with it. key may hold lines that come
+ * before its own. */
+static int manifest_add(char *manifest, size_t size, size_t *used, const char *key, const char *value) {
+    g64_pack parsed;
+    size_t k = strlen(key), v = strlen(value);
+    if (*used + k + v + 1 > size) {
+        return -1;
+    }
+    /* A line feed in a value would start a line of its own, which the reader could take for another key. */
+    if (memchr(value, '\n', v) != NULL) {
+        return -1;
+    }
+    memcpy(manifest + *used, key, k);
+    memcpy(manifest + *used + k, value, v);
+    manifest[*used + k + v] = '\n';
+    if (g64_pack_parse_manifest((const uint8_t *)manifest, *used + k + v + 1, &parsed) != 0) {
+        return -1;
+    }
+    *used += k + v + 1;
+    return 0;
+}
+
 static int make(int argc, char **argv) {
     const char *dir = NULL, *name = NULL, *levPath = NULL, *romPath = NULL, *scriptPath = NULL, *modelsPath = NULL;
+    const char *author = NULL, *version = NULL, *description = NULL, *type = NULL, *api = NULL;
     const char *why = NULL;
     unsigned char *lev = NULL, *script = NULL, *rom = NULL, *models = NULL;
     size_t levSize = 0, scriptSize = 0, romSize = 0, modelsSize = 0, at = 0;
     char manifest[G64_PACK_MANIFEST_MAX];
     g64_pack parsed;
     int level = -1, i, n, r = 1, scriptOnly;
+    size_t used = 0;
     for (i = 0; i < argc; i++) {
         const char *a = argv[i], **to = NULL;
         if (strcmp(a, "--name") == 0) {
@@ -307,6 +350,16 @@ static int make(int argc, char **argv) {
             to = &scriptPath;
         } else if (strcmp(a, "--models") == 0) {
             to = &modelsPath;
+        } else if (strcmp(a, "--author") == 0) {
+            to = &author;
+        } else if (strcmp(a, "--version") == 0) {
+            to = &version;
+        } else if (strcmp(a, "--description") == 0) {
+            to = &description;
+        } else if (strcmp(a, "--type") == 0) {
+            to = &type;
+        } else if (strcmp(a, "--api") == 0) {
+            to = &api;
         } else if (strcmp(a, "--level") == 0) {
             char *end = NULL;
             long v;
@@ -334,17 +387,41 @@ static int make(int argc, char **argv) {
     scriptOnly = level < 0 && levPath == NULL && romPath == NULL && modelsPath == NULL && scriptPath != NULL;
     if (dir == NULL || name == NULL || (!scriptOnly && (level < 0 || (levPath == NULL) == (romPath == NULL)))) {
         return fail("usage: g64pack make DIR --name NAME --level N (--lev FILE | --rom ROM) [--script FILE] "
-                    "[--models FILE], or g64pack make DIR --name NAME --script FILE",
+                    "[--models FILE] [--author TEXT] [--version TEXT] [--description TEXT] [--type shared|local] "
+                    "[--api N], or g64pack make DIR --name NAME --script FILE with the same last five",
                     NULL);
     }
-    /* The manifest goes through the game's own reader, which holds the rules for a name. */
-    if (scriptOnly)
-        n = snprintf(manifest, sizeof manifest, "format=1\nname=%s\n", name);
-    else
-        n = snprintf(manifest, sizeof manifest, "format=1\nname=%s\nlevel=%d\n", name, level);
-    if (n < 0 || n >= (int)sizeof manifest ||
-        g64_pack_parse_manifest((const uint8_t *)manifest, (size_t)n, &parsed) != 0) {
+    /* The manifest goes through the game's own reader, which holds the rules for each value. It is read again after
+       each line, so the tool can name the value that the reader refuses. A pack made without the last five options
+       has the same pack.txt, and the same id, as before they came. */
+    if (manifest_add(manifest, sizeof manifest, &used, "format=1\nname=", name) != 0) {
         return fail("a pack's name has 1 to 32 characters of plain ASCII", name);
+    }
+    if (!scriptOnly) {
+        char number[16];
+        snprintf(number, sizeof number, "%d", level);
+        if (manifest_add(manifest, sizeof manifest, &used, "level=", number) != 0) {
+            return fail("--level takes a number from 0 to 47; 'g64pack levels' lists them", number);
+        }
+    }
+    if (author != NULL && manifest_add(manifest, sizeof manifest, &used, "author=", author) != 0) {
+        return fail("--author takes 1 to 32 characters of plain ASCII", author);
+    }
+    if (version != NULL && manifest_add(manifest, sizeof manifest, &used, "version=", version) != 0) {
+        return fail("--version takes 1 to 16 of the digits, the letters, '.', '+' and '-'", version);
+    }
+    if (description != NULL && manifest_add(manifest, sizeof manifest, &used, "description=", description) != 0) {
+        return fail("--description takes 1 to 120 characters of plain ASCII", description);
+    }
+    if (type != NULL && manifest_add(manifest, sizeof manifest, &used, "type=", type) != 0) {
+        return fail("--type takes shared or local", type);
+    }
+    if (api != NULL && manifest_add(manifest, sizeof manifest, &used, "api=", api) != 0) {
+        return fail("--api takes the version of the scripts' calls, which is 1 in this game", api);
+    }
+    n = (int)used;
+    if (g64_pack_parse_manifest((const uint8_t *)manifest, used, &parsed) != 0) {
+        return fail("the pack's values don't make a pack.txt", NULL);
     }
     if (scriptOnly) {
         /* No level file. */
@@ -536,6 +613,11 @@ int main(int argc, char **argv) {
                     "      Glovebox wrote.\n"
                     "  g64pack make DIR --name NAME --script FILE\n"
                     "      writes a pack of a script alone, which plays in the game's own levels.\n"
+                    "  Both forms of make also take [--author TEXT] [--version TEXT] [--description TEXT]\n"
+                    "  [--type shared|local] [--api N]\n"
+                    "      which write the pack's author, its own version, what it is, whether a host may send it\n"
+                    "      (shared, the default) or it stays on this machine (local), and the version of the\n"
+                    "      scripts' calls it was made for (1).\n"
                     "  g64pack check DIR [--rom ROM]\n"
                     "      reads a pack as the game does, and prints its name, level, models and id. With your ROM,\n"
                     "      it also checks that the pack holds none of the ROM's levels, models or pictures.\n"

@@ -465,6 +465,11 @@ On Linux, write `./g64pack` in place of `g64pack` in the commands below.
    the retail ROM, whose levels are game data.
 5. Host with `--pack MyLevel`. The other players download the pack when they join, or start with the same folder.
 
+`g64pack make` also takes `--author TEXT`, `--version TEXT`, `--description TEXT`, `--type shared|local` and
+`--api N`. Each writes its line into `pack.txt` ([discovery/level-pack.md](discovery/level-pack.md) has the rules for
+each value). A pack made without them has the same `pack.txt`, and the same id, as before. `g64pack check` prints
+the ones a pack has, and says that a host doesn't send a pack of `type=local`.
+
 `g64pack make` and `g64pack check` compile the pack's script as the game does, and end with Lua's message when it
 doesn't compile.
 
