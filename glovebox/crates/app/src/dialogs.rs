@@ -125,8 +125,8 @@ pub enum Dialog {
     Patch { lines: Vec<(&'static str, String)>, quickboot: bool, pack: bool },
     BuildAll { levels: Vec<(String, String, String, bool)>, boot: Option<usize> },
     ImportModel(Box<ImportModel>),
-    /// Export level pack: the pack's name
-    Pack { name: String },
+    /// Export level pack: the pack's name, and what it says about itself
+    Pack { name: String, info: glovebox_core::pack::PackInfo },
 }
 
 pub struct ImportXml {
@@ -177,7 +177,7 @@ pub fn open_import_dialog(w: &mut Window, path: Option<PathBuf>) {
 pub fn open_pack_dialog(w: &mut Window) {
     let Some(scene) = &w.ed.scene else { return };
     let name: String = s(scene, "name").chars().filter(|c| (' '..='~').contains(c)).take(glovebox_core::pack::NAME_MAX).collect();
-    w.dialog = Some(Dialog::Pack { name });
+    w.dialog = Some(Dialog::Pack { name, info: Default::default() });
 }
 
 fn read_xml(w: &Window, d: &mut ImportXml, path: &Path) {
@@ -521,7 +521,7 @@ pub fn ui(w: &mut Window, ctx: &egui::Context) {
                     }
                 });
             }
-            Dialog::Pack { name } => {
+            Dialog::Pack { name, info } => {
                 title_bar(ui, "Export level pack");
                 style::para(ui, "A level pack for g64coopdx, the online co-op game on PC. It's a folder with the level and the models it imports. Models from other levels are named by their bank, not copied. Each player's game loads those banks from the player's own ROM. The pack holds no game data.");
                 ui.horizontal(|ui| {
@@ -536,11 +536,45 @@ pub fn ui(w: &mut Window, ctx: &egui::Context) {
                 } else {
                     ui.label(egui::RichText::new(rule).color(style::theme(ui.ctx()).err));
                 }
+                // What the pack says about itself. An empty box, the first type and no script API leave pack.txt as it
+                // was before these lines came. A value that breaks g64coopdx's rule turns its label red.
+                let err = style::theme(ui.ctx()).err;
+                let ok = [info.author_fits(), info.version_fits(), info.description_fits()];
+                egui::Grid::new("pack info").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+                    let rows = [("Author", &mut info.author, ok[0]), ("Version", &mut info.version, ok[1]), ("Description", &mut info.description, ok[2])];
+                    for (label, value, good) in rows {
+                        if good {
+                            ui.label(label);
+                        } else {
+                            ui.label(egui::RichText::new(label).color(err));
+                        }
+                        let r = ui.add(egui::TextEdit::singleline(value).desired_width(260.0));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
+                        ui.end_row();
+                    }
+                    ui.label("Type");
+                    let shown = if info.local == Some(true) { "Local" } else { "Shared" };
+                    let r = egui::ComboBox::from_id_salt("pack type").icon(style::combo_icon).selected_text(shown).width(120.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut info.local, None, "Shared");
+                        ui.selectable_value(&mut info.local, Some(true), "Local");
+                    });
+                    r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Type"));
+                    ui.end_row();
+                    ui.label("Script API");
+                    let shown = info.api.map(|v| v.to_string()).unwrap_or_else(|| "None".to_string());
+                    let r = egui::ComboBox::from_id_salt("pack api").icon(style::combo_icon).selected_text(shown).width(120.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut info.api, None, "None");
+                        ui.selectable_value(&mut info.api, Some(glovebox_core::pack::SCRIPT_API), glovebox_core::pack::SCRIPT_API.to_string());
+                    });
+                    r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Script API"));
+                    ui.end_row();
+                });
+                let fits = fits && ok.iter().all(|&o| o);
                 buttons(ui, |ui| {
                     if ui.add_enabled(fits, style::primary("Export pack")).clicked() {
                         keep = false;
-                        let n = name.clone();
-                        then = Some(Box::new(move |w: &mut Window| w.export_pack(n)));
+                        let (n, i) = (name.clone(), info.clone());
+                        then = Some(Box::new(move |w: &mut Window| w.export_pack(n, i)));
                     }
                     if ui.button("Cancel").clicked() {
                         keep = false;

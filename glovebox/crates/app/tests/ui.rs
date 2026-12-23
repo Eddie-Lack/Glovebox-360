@@ -926,20 +926,20 @@ fn editor_on_the_fixture() {
     t.click("Export level pack");
     t.shot("16b-export-pack");
     let open = t.has_containing("A level pack for g64coopdx");
-    let named = matches!(&t.w().dialog, Some(glovebox::dialogs::Dialog::Pack { name }) if name == "Fixture 1");
+    let named = matches!(&t.w().dialog, Some(glovebox::dialogs::Dialog::Pack { name, .. }) if name == "Fixture 1");
     t.click("Cancel");
     let closed = t.w().dialog.is_none();
     t.click("Export patch");
     t.click("Export level pack");
     // A name that breaks the rule is kept as typed, and Export pack waits for a good one
-    if let Some(glovebox::dialogs::Dialog::Pack { name }) = &mut t.w().dialog {
+    if let Some(glovebox::dialogs::Dialog::Pack { name, .. }) = &mut t.w().dialog {
         *name = "Glover beach level for my friends 2026".to_string();
     }
     t.settle();
     t.click("Export pack");
     t.until(60, |w| w.jobs.running == 0 && w.loading.is_empty());
-    let kept = matches!(&t.w().dialog, Some(glovebox::dialogs::Dialog::Pack { name }) if name.len() == 38);
-    if let Some(glovebox::dialogs::Dialog::Pack { name }) = &mut t.w().dialog {
+    let kept = matches!(&t.w().dialog, Some(glovebox::dialogs::Dialog::Pack { name, .. }) if name.len() == 38);
+    if let Some(glovebox::dialogs::Dialog::Pack { name, .. }) = &mut t.w().dialog {
         name.clear();
     }
     t.settle();
@@ -971,6 +971,41 @@ fn editor_on_the_fixture() {
         open && named && closed && refused && written && status.contains("Exported the level pack") && status.contains(&hex)
             && status.contains(glovebox_core::pack::GAME_BANKS_TEXT),
         format!("refused {refused} / {status} / sign {sign}, models {models:?}"),
+    );
+    // What the pack says about itself: a version that breaks the rule holds Export pack back, then every value goes
+    // into pack.txt in g64pack's order
+    let info_dir = t.home.join("packs-info");
+    let _ = std::fs::remove_dir_all(&info_dir);
+    std::fs::create_dir_all(&info_dir).unwrap();
+    t.files.0.borrow_mut().save.push_back(info_dir.clone());
+    t.click("Export patch");
+    t.click("Export level pack");
+    let labels = ["Author", "Version", "Description", "Type", "Script API"].iter().all(|l| t.has_containing(l));
+    if let Some(glovebox::dialogs::Dialog::Pack { info, .. }) = &mut t.w().dialog {
+        info.author = "A. Modder".to_string();
+        info.version = "1 0".to_string();
+        info.description = "A test = level.".to_string();
+        info.local = Some(true);
+        info.api = Some(1);
+    }
+    t.settle();
+    t.shot("16c-export-pack-info");
+    t.click("Export pack");
+    t.until(60, |w| w.jobs.running == 0 && w.loading.is_empty());
+    let held = matches!(&t.w().dialog, Some(glovebox::dialogs::Dialog::Pack { .. })) && !info_dir.join("Fixture_1.pack").exists();
+    if let Some(glovebox::dialogs::Dialog::Pack { info, .. }) = &mut t.w().dialog {
+        info.version = "1.0".to_string();
+    }
+    t.settle();
+    t.click("Export pack");
+    t.until(60, |w| w.jobs.running == 0 && w.loading.is_empty());
+    let status = t.status();
+    let manifest = String::from_utf8(std::fs::read(info_dir.join("Fixture_1.pack").join("pack.txt")).unwrap_or_default()).unwrap_or_default();
+    t.detail(
+        "click: Export level pack with an author, a version, a description, a type and a script API",
+        labels && held && manifest == "format=1\nname=Fixture 1\nlevel=16\nauthor=A. Modder\nversion=1.0\ndescription=A test = level.\ntype=local\napi=1\n"
+            && status.contains("Exported the level pack"),
+        format!("labels {labels}, held {held} / {manifest:?} / {status}"),
     );
     // A platform turned about Y goes into the pack as g64coopdx's Forge writes it, and comes back with the same turn.
     // A tilt about X still grays out Export level pack.

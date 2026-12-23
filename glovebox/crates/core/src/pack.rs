@@ -6,6 +6,8 @@
 //!
 //! - `pack.txt`: lines of `key=value` that end with a line feed alone: `format=1`, `name=` (1 to 32 printable ASCII
 //!   characters) and `level=` (the number of the level whose place the pack's level takes, 0 to 47).
+//!   A pack may also say who made it and what it is (`PackInfo`): `author=`, `version=`, `description=`, `type=` and
+//!   `api=`, in that order after `level=`.
 //! - `level.lev`: the level in the game's own format. It starts with its size.
 //!
 //! - `models.bin`, optional: the pack's own models and the numbers of the game's banks it needs (its
@@ -81,6 +83,76 @@ pub fn manifest(name: &str, level_index: usize) -> Result<Vec<u8>, String> {
         return Err(format!("The game has no level {}", level_index));
     }
     Ok(format!("format=1\nname={}\nlevel={}\n", name, level_index).into_bytes())
+}
+
+/// The most characters of `author=`, `version=` and `description=` in `pack.txt`, and the version of the scripts'
+/// calls that g64coopdx has (its src/client/pack.h).
+pub const AUTHOR_MAX: usize = 32;
+pub const VERSION_MAX: usize = 16;
+pub const DESCRIPTION_MAX: usize = 120;
+pub const SCRIPT_API: u32 = 1;
+
+/// What a pack says about itself beyond its name. Each part may be left out, and `pack.txt` then has no line for it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PackInfo {
+    /// Who made the pack: up to 32 printable ASCII characters. Empty leaves the line out.
+    pub author: String,
+    /// The pack's own version: up to 16 of the digits, the letters, `.`, `+` and `-`. Empty leaves the line out.
+    pub version: String,
+    /// What the pack is: up to 120 printable ASCII characters. Empty leaves the line out.
+    pub description: String,
+    /// `Some(true)` writes `type=local`: the pack stays on one machine, and a host never sends it. `Some(false)`
+    /// writes `type=shared`, which is also what g64coopdx takes a pack without the line for.
+    pub local: Option<bool>,
+    /// The version of the scripts' calls that the pack was made for. g64coopdx refuses a higher one than its own.
+    pub api: Option<u32>,
+}
+
+impl PackInfo {
+    /// True when the author fits g64coopdx's rule, or is empty.
+    pub fn author_fits(&self) -> bool {
+        self.author.len() <= AUTHOR_MAX && self.author.bytes().all(|c| (32..=126).contains(&c))
+    }
+
+    /// True when the version fits g64coopdx's rule, or is empty.
+    pub fn version_fits(&self) -> bool {
+        self.version.len() <= VERSION_MAX && self.version.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'+' | b'-'))
+    }
+
+    /// True when the description fits g64coopdx's rule, or is empty.
+    pub fn description_fits(&self) -> bool {
+        self.description.len() <= DESCRIPTION_MAX && self.description.bytes().all(|c| (32..=126).contains(&c))
+    }
+
+    /// The lines that these values add to `pack.txt`, in the one order Glovebox and `g64pack make` write them.
+    /// g64coopdx's reader (`manifest_line` in its src/client/pack.c) holds the rules that are checked here.
+    pub fn lines(&self) -> Result<String, String> {
+        if !self.author_fits() {
+            return Err(format!("A pack's author has at most {AUTHOR_MAX} characters of plain ASCII"));
+        }
+        if !self.version_fits() {
+            return Err(format!("A pack's version has at most {VERSION_MAX} characters: digits, letters, period, plus and minus"));
+        }
+        if !self.description_fits() {
+            return Err(format!("A pack's description has at most {DESCRIPTION_MAX} characters of plain ASCII"));
+        }
+        if self.api.is_some_and(|v| v < 1 || v > SCRIPT_API) {
+            return Err(format!("A pack's script API version is {SCRIPT_API}"));
+        }
+        let mut out = String::new();
+        for (key, value) in [("author", &self.author), ("version", &self.version), ("description", &self.description)] {
+            if !value.is_empty() {
+                out.push_str(&format!("{key}={value}\n"));
+            }
+        }
+        if let Some(local) = self.local {
+            out.push_str(if local { "type=local\n" } else { "type=shared\n" });
+        }
+        if let Some(api) = self.api {
+            out.push_str(&format!("api={api}\n"));
+        }
+        Ok(out)
+    }
 }
 
 /// Makes a pack from a level's XML. `level_index` is the number of the level whose place it takes: the level the
@@ -508,6 +580,15 @@ impl LevelPack {
         out
     }
 
+    /// Adds what the pack says about itself to `pack.txt`, and gives the pack the id of its new files. Call it once,
+    /// on a pack that `make_pack` or `export` made: their manifest has none of these lines. An `info` with every
+    /// part left out changes nothing, so the pack keeps the bytes and the id it had without one.
+    pub fn set_info(&mut self, info: &PackInfo) -> Result<(), String> {
+        self.manifest.extend_from_slice(info.lines()?.as_bytes());
+        self.id = pack_id(&self.manifest, &self.level, None, self.models.as_deref());
+        Ok(())
+    }
+
     /// Writes the pack as one file at `path` (`zip_bytes`) and returns its id.
     pub fn write_zip(&self, path: &Path) -> std::io::Result<[u8; 16]> {
         std::fs::write(path, self.zip_bytes())?;
@@ -537,6 +618,48 @@ impl LevelPack {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The lines of `PackInfo`, as g64coopdx's `g64pack make` writes them for the same values (its
+    /// tests/net/packtool_test.sh holds the same texts).
+    #[test]
+    fn info_lines() {
+        let manifest = manifest("Full", 10).unwrap();
+        let level = vec![0, 0, 0, 12, b't', b'e', b's', b't', b'.', b'l', b'n', 0];
+        let mut pack = LevelPack { id: pack_id(&manifest, &level, None, None), manifest, level, models: None };
+        let (plain, plain_id) = (pack.manifest.clone(), pack.id);
+        pack.set_info(&PackInfo::default()).unwrap();
+        assert_eq!((&pack.manifest, pack.id), (&plain, plain_id), "no info, the same pack");
+        let info = PackInfo {
+            author: "A. Modder".into(),
+            version: "1.2.0-beta+3".into(),
+            description: "A test = mode.".into(),
+            local: Some(true),
+            api: Some(1),
+        };
+        pack.set_info(&info).unwrap();
+        assert_eq!(
+            String::from_utf8(pack.manifest.clone()).unwrap(),
+            "format=1\nname=Full\nlevel=10\nauthor=A. Modder\nversion=1.2.0-beta+3\ndescription=A test = mode.\ntype=local\napi=1\n"
+        );
+        assert_ne!(pack.id, plain_id);
+        assert_eq!(pack.id, pack_id(&pack.manifest, &pack.level, None, None));
+        assert_eq!(PackInfo { local: Some(false), ..Default::default() }.lines().unwrap(), "type=shared\n");
+        let bad = [
+            PackInfo { author: "a".repeat(33), ..Default::default() },
+            PackInfo { author: "a\tb".into(), ..Default::default() },
+            PackInfo { author: "caf\u{e9}".into(), ..Default::default() },
+            PackInfo { version: "1 0".into(), ..Default::default() },
+            PackInfo { version: "1".repeat(17), ..Default::default() },
+            PackInfo { description: "d".repeat(121), ..Default::default() },
+            PackInfo { description: "a\nlevel=3".into(), ..Default::default() },
+            PackInfo { api: Some(0), ..Default::default() },
+            PackInfo { api: Some(2), ..Default::default() },
+        ];
+        for info in bad {
+            assert!(info.lines().is_err(), "{info:?}");
+        }
+        assert!(PackInfo { author: "a".repeat(32), version: "1".repeat(16), description: "d".repeat(120), ..Default::default() }.lines().is_ok());
+    }
 
     #[test]
     fn zip_holds_the_files_stored() {
