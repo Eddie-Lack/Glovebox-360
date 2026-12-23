@@ -677,6 +677,8 @@ static void ghost_sync(s32 p, s32 players) {
     G64RulesPlayerOut(slot);
 }
 
+void G64GhostCameraFollow(void);
+
 s32 G64HideGhostStep(void) {
     s32 p;
     f32 mag;
@@ -689,6 +691,9 @@ s32 G64HideGhostStep(void) {
     hand.prevPos = hand.pos;
     hand.vel.x = hand.vel.y = hand.vel.z = 0.0f;
     handControl.idleTime = 0;
+    /* MoveHand counts this timer down, and a ghost has no MoveHand. While it runs the glove gets no stick. */
+    if (deltaTick && handControl.noControlTimer)
+        handControl.noControlTimer--;
     if (ballStatic != 2 || ball.pos.y != GHOST_BALL_Y || ball.link != NULL)
         ghost_park_ball();
     mag = pad[ActiveController].mag;
@@ -708,6 +713,7 @@ s32 G64HideGhostStep(void) {
     hand.vel.x = hand.pos.x - hand.prevPos.x;
     hand.vel.y = hand.pos.y - hand.prevPos.y;
     hand.vel.z = hand.pos.z - hand.prevPos.z;
+    G64GhostCameraFollow();
     return 1;
 }
 

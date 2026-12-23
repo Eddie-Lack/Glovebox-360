@@ -1,0 +1,17 @@
+# The calls of the table game, by the version of the scripts' calls that first had them (api= in pack.txt).
+# Each line is a version and calls. A new call goes on a line of a new version, and G64_PACK_API in
+# src/client/pack.h moves to that version. tools/scriptref.py --check reads this file (make test).
+# 1: g64coopdx v0.19.0. 2: v0.20.0.
+1 frame custom clock clock_stop level has_player pos place log ball_pos ball_type garibs health lives
+1 level_garibs enemy_count enemy hud_text hud_box hud_clear spawn_enemy move_enemy remove_enemy platform_count
+1 platform move_platform pickup_count pickup remove_pickup random hurt set_health show add_life spawn_pickup
+1 session add_session option var set_var kill dying checkpoint to_start exit_pos lock_exit set_surface clone
+1 clone_pos garib_count garib tint_garib first_person ball_forms power_ball boost line tint_ball
+1 keep_ball checkpoints pause_row push has_ball take_life ball_text seed freeze blind hide_names watch props
+1 prop_name disguise buttons board legend legend_show prop_pos call_out scale gravity enemy_speed spell
+1 move_scale no_hurt cheat_effect input red_light view set_scale on_ground low_gravity reverse_stick slippery
+1 fast_enemies big_glove hunter hunter_pos hunter_target hunter_touch set_out out set_fog ground hoops
+1 hoops_score hoops_clock hoops_shot_clock hoops_phase hoops_team hoops_event hoops_has_ball hoops_period
+1 hoops_fouls pod_auto pod_over pod_next pod pod_phase pod_line pod_decks pod_road pod_cuts pod_pick pod_racer
+1 pod_mode pod_parts pod_cheats pod_mirror pod_bag
+2 ball_place ball_push ball_speed camera turn stick look
