@@ -342,8 +342,9 @@ static int editorPackChanged;
 /* The session's pack, as the host made the session: it may stay on this machine (host_offer_pack). */
 static int sessionPack;
 /* Singleplayer's tools (netplay_start_single): the mode (NETPLAY_SINGLE_), the save file the session started from
-   (-1 for none), and that file's progress, which is the session's at its start. */
-static int singleMode, singleSlot = -1;
+   (-1 for none), and that file's progress, which is the session's at its start. singlePractice: the game was started
+   from PRACTICE and has the practice tools. */
+static int singleMode, singlePractice, singleSlot = -1;
 static g64_progress singleProgress;
 
 void netplay_set_normal_ball(int on) { hostFlags = on ? hostFlags | G64_FLAG_NORMAL_BALL : hostFlags & ~G64_FLAG_NORMAL_BALL; }
@@ -1255,7 +1256,7 @@ static int reload_chat(const char *text) {
     int n = 0, i, k;
     if (strcmp(text, "/reload") != 0)
         return 0;
-    if (!active || !iclient || me != 0 || !localOnly || !netplay_practice() || !packRom || scriptNameCount == 0 ||
+    if (!active || !iclient || me != 0 || !localOnly || !singleMode || failed || !packRom || scriptNameCount == 0 ||
         g64_iclient_moving(iclient)) {
         chat_add(-1, "Reload refused");
         return 1;
@@ -2261,8 +2262,8 @@ int netplay_save_put(int slot, unsigned levels, unsigned garibs) {
     return 1;
 }
 
-int netplay_start_single(int mode, int slot, int level, const char *packDir, const uint8_t *rom, size_t romSize,
-                         char *err, size_t errSize) {
+int netplay_start_single(int mode, int practice, int slot, int level, const char *packDir, const uint8_t *rom,
+                         size_t romSize, char *err, size_t errSize) {
     g64_slot_info info[G64_SLOTS];
     netplay_cancel();
     waitStart = 0;
@@ -2323,6 +2324,7 @@ int netplay_start_single(int mode, int slot, int level, const char *packDir, con
         return fail_connect(err);
     }
     singleMode = mode;
+    singlePractice = practice != 0;
     editorFlags = 0;
     localOnly = 1;
     inviteState = 0;
@@ -3215,7 +3217,8 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             g64_ihost_set_edit(ihost, netplay_editor());
             /* A host that offers no cheats refuses them, its own too. Every game offers them now. */
             g64_ihost_set_cheats(ihost, netplay_cheats_offered());
-            /* Practice's reset and savestates: Singleplayer's one-player sessions only. */
+            /* Practice's reset and savestates: Singleplayer's one-player sessions only. A game without the practice
+               tools keeps the reset for /reload. */
             g64_ihost_set_practice(ihost, singleMode != 0);
             /* The pack's options. Every game starts without them, as a joiner's does, and has them a few frames
                later; the scripts read them each frame. */
@@ -4155,7 +4158,7 @@ static void practice_start(void) {
     practice_second_start();
 }
 
-int netplay_practice(void) { return active && iclient && singleMode != 0 && !failed; }
+int netplay_practice(void) { return active && iclient && singleMode != 0 && singlePractice && !failed; }
 
 void netplay_practice_save(void) {
     char what[32];

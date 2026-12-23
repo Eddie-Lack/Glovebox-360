@@ -1116,6 +1116,12 @@ packlistwindow: client server
 reloadwindow: client server
 	python3 tests/rom/reload_window.py --rom "$$GLOVER_ROM" --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
+.PHONY: modplaywindow
+# A pack's PLAY has no practice tools, and PRACTICE's LOAD PACK has them (tests/rom/modplay_window.py; needs the ROM
+# in GLOVER_ROM, Xvfb and xdotool).
+modplaywindow: client server
+	python3 tests/rom/modplay_window.py --rom "$$GLOVER_ROM" --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
+
 # The CUSTOM page in the window (tests/rom/custom_window.py): SINGLEPLAYER's and HOST GAME's, the keys and the mouse,
 # custom.txt, a level played alone with the options, a host and a joiner with the same options, and NON-STOP; Linux,
 # under Xvfb (needs the ROM and xdotool).

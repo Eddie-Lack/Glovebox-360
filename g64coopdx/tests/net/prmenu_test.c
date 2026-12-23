@@ -317,6 +317,20 @@ static void settings(void) {
               "values out of range are left out, and good lines are kept");
     }
     {
+        /* A file saved before the timer was off at first, and the same lines in a file of today. */
+        static const char old[] = "g64coopdx practice settings 1\nhud timer 1 60 100\nhud lag 1 152 44\n";
+        static const char now[] = "g64coopdx practice settings 2\nhud timer 1 60 100\nhud lag 1 152 44\n";
+        pr_settings_default(&b);
+        check(!b.hud[PR_HUD_TIMER].on, "the timer is off at first");
+        check(pr_settings_parse(&b, old, sizeof old - 1) == 2 && !b.hud[PR_HUD_TIMER].on && b.hud[PR_HUD_TIMER].x == 60 &&
+                  b.hud[PR_HUD_LAG].on,
+              "a settings file of version 1 reads with its timer off and the rest as saved");
+        pr_settings_default(&b);
+        check(pr_settings_parse(&b, now, sizeof now - 1) == 2 && b.hud[PR_HUD_TIMER].on,
+              "a settings file of version 2 keeps its timer");
+        check(pr_settings_parse(&b, "g64coopdx practice settings 3\n", 30) == -1, "another version is not a settings file");
+    }
+    {
         pr_look l1 = {1, 2, 2}, l6 = {6, 2, 2};
         check((pr_menu_panel_color(&l1, 0) & 0xFF) < (pr_menu_panel_color(&l6, 0) & 0xFF),
               "the menu's opacity changes the panel's alpha");

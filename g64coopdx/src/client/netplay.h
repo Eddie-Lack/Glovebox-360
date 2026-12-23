@@ -418,9 +418,10 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
  * else), without edit mode. A death takes no life and an exit has no end screen, as online.
  *   NETPLAY_SINGLE_LEVELS  LEVEL SELECT: save file slot's progress, at level. The Cheats window may be used.
  *   NETPLAY_SINGLE_CHEATS  CHEATS: the same, and the Cheats window opens at the start.
- *   NETPLAY_SINGLE_PACK    LOAD PACK: the pack in packDir, at its level. A pack of a script alone starts at level
+ *   NETPLAY_SINGLE_PACK    LOAD PACK and a pack's PLAY: the pack in packDir, at its level. A pack of a script alone starts at level
  *                          when it is 0 or more, or else at its start= level, or else at the LEVEL bar's. slot is not
  *                          used, and no save file is read or written.
+ * practice 1 gives the game the practice tools: the start screen passes it for the games started from PRACTICE.
  * In the first two the session starts with the file's progress, and its progress goes back into the file after each
  * exit and at the game's end (soloslots.h). Then netplay_poll as after netplay_start. Returns 0, or -1 with a message
  * in err. */
@@ -443,12 +444,13 @@ const g64_podghost *netplay_pod_ghost_run(void);
 /* Glod online (podpick.h): this machine's pick, from its Glod save: racer 0 to 23 (-1 for none) and each part's
    grade (1 to 6) and condition (0 to 100). It goes to the host once in each online game of the pack Glod. */
 void netplay_set_pod_pick(int racer, const int grade[7], const int cond[7]);
-int netplay_start_single(int mode, int slot, int level, const char *packDir, const unsigned char *rom, size_t romSize,
-                         char *err, size_t errSize);
+int netplay_start_single(int mode, int practice, int slot, int level, const char *packDir, const unsigned char *rom,
+                         size_t romSize, char *err, size_t errSize);
 /* The mode of the game that runs or starts now, or 0. */
 int netplay_single(void);
 /* Practice (docs/console-faithful.md, milestone 8): the tools of Singleplayer's one-player sessions. netplay_practice
- * is 1 while they work. Plain solo never has them.
+ * is 1 while they work: in a game started from PRACTICE. Plain solo never has them, and neither has a pack's PLAY
+ * or CUSTOM's PLAY.
  *   save, load    practice's savestates in the chosen slot (0 to NETPLAY_PRACTICE_SLOTS - 1): each a session event
  *                 at a frame, as a cheat is (cheats.h). A slot loads only in the level it was saved in; can_load says
  *                 so. slot_level is a slot's level, or -1 while it is empty.
