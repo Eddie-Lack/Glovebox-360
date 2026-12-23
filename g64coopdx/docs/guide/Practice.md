@@ -12,9 +12,11 @@ _Back to the [guide](README.md)_
 
 See _[Singleplayer](Singleplayer.md#level-select-and-cheats)_ for how each one starts
 
-These three have the practice tools below. So does `PLAY` on a pack's page in `MODS`
+Only these three have the practice tools below
 
 `NEW GAME` and `CONTINUE` don't: they play as the console does
+
+`PLAY` on a pack's page in `MODS` doesn't, and neither does `PLAY` on `CUSTOM`
 
 `STUDIO` has other tools: a timeline, state files and routes. See _[Studio](Studio.md)_
 
@@ -147,7 +149,9 @@ A file from a pack's level only goes back into that pack
 
 ## HUD
 
-Only the timer is on at first, with its frames and the text shadow
+Nothing shows at first. Turn on what you want to see
+
+`Timer in frames too` and `Text shadow` are on at first
 
 | Row | What it shows |
 | --- | --- |

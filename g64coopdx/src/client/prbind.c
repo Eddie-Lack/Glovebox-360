@@ -24,7 +24,7 @@ static const char *const hudKeys[PR_HUD_COUNT] = {
 
 /* The practice ROM's places, clear of the game's own HUD and of the HUD's notes. */
 static const pr_hud_place defaultHud[PR_HUD_COUNT] = {
-    [PR_HUD_TIMER] = {1, 55, 102}, [PR_HUD_INPUT] = {0, 8, 93},   [PR_HUD_GLOVE] = {0, 8, 63},
+    [PR_HUD_TIMER] = {0, 55, 102}, [PR_HUD_INPUT] = {0, 8, 93},   [PR_HUD_GLOVE] = {0, 8, 63},
     [PR_HUD_BALL] = {0, 8, 68},    [PR_HUD_ACTION] = {0, 8, 73},  [PR_HUD_FRAMES] = {0, 152, 39},
     [PR_HUD_LAG] = {0, 152, 44},   [PR_HUD_RNG] = {0, 152, 49},   [PR_HUD_LAST] = {0, 55, 107},
     [PR_HUD_GAME] = {0, 152, 54},  [PR_HUD_WATCH] = {0, 8, 34},   [PR_HUD_PAD] = {1, 128, 96},
@@ -87,7 +87,9 @@ int pr_settings_equal(const pr_settings *a, const pr_settings *b) {
     return 1;
 }
 
-#define FILE_FIRST "g64coopdx practice settings 1"
+/* A file of version 1 was saved while the timer was on at first. Its timer reads as off. */
+#define FILE_FIRST "g64coopdx practice settings 2"
+#define FILE_FIRST_OLD "g64coopdx practice settings 1"
 
 int pr_settings_write(const pr_settings *s, char *out, size_t size) {
     size_t n = 0;
@@ -221,8 +223,11 @@ static int parse_line(pr_settings *s, const char *p, const char *end) {
 int pr_settings_parse(pr_settings *s, const char *text, size_t len) {
     const char *p = text, *end = text + len;
     size_t first = strlen(FILE_FIRST);
-    int lines = 0;
-    if (len < first || memcmp(text, FILE_FIRST, first) != 0 || (len > first && text[first] != '\n' && text[first] != '\r'))
+    int lines = 0, old;
+    if (len < first || (len > first && text[first] != '\n' && text[first] != '\r'))
+        return -1;
+    old = memcmp(text, FILE_FIRST_OLD, first) == 0;
+    if (!old && memcmp(text, FILE_FIRST, first) != 0)
         return -1;
     p += first;
     while (p < end) {
@@ -235,6 +240,8 @@ int pr_settings_parse(pr_settings *s, const char *text, size_t len) {
         }
         p = eol < end ? eol + 1 : end;
     }
+    if (old)
+        s->hud[PR_HUD_TIMER].on = 0;
     return lines;
 }
 
