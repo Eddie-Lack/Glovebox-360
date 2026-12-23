@@ -1,7 +1,7 @@
 # Guide for agents
 
 Glovebox-360 builds the Glover Forge: an in-game, third-person level editor for Glover (N64, USA, NGVE), modeled on
-Halo: Reach's Forge. Read this file, then [docs/forge.md](docs/forge.md).
+Halo: Reach's Forge. Read this file first.
 
 The repository holds two programs:
 
@@ -40,8 +40,7 @@ The repository holds two programs:
 
 ## Archipelago
 
-g64coopdx gets an Archipelago mode in Single Player. Archipelago is a multiworld randomizer (archipelago.gg). The
-design is [g64coopdx/docs/archipelago.md](g64coopdx/docs/archipelago.md).
+g64coopdx gets an Archipelago mode in Single Player. Archipelago is a multiworld randomizer (archipelago.gg).
 
 - **Do not use the other Glover world.** An Archipelago world for Glover already exists, and its developer has asked
   for no AI involvement. Do not read, search for, fetch, quote or reuse that project in any form: its APWorld, its
@@ -55,8 +54,8 @@ design is [g64coopdx/docs/archipelago.md](g64coopdx/docs/archipelago.md).
 started by hand with a version (such as `v0.1.0`) publishes a pre-release. The owner playtests the Windows build.
 
 Before a release, write `docs/releases/VERSION.md` (such as `docs/releases/v0.9.1.md`). It is the release's description:
-a short list of what is new, the downloads, and a link to the wiki (https://github.com/Eddie-Lack/g64coopdx/wiki). Write
-it in the style of the player guide (`g64coopdx/docs/guide`). The run fails without it.
+a short list of what is new, the downloads, and a link to the wiki (https://github.com/Eddie-Lack/g64coopdx/wiki). The run fails
+without it.
 
 ## Everyday work
 
