@@ -673,13 +673,18 @@ impl Window {
     }
 
     /// Makes a level pack for g64coopdx of the open level, named `name`, then asks for the pack's folder and
-    /// writes it there. The back end's refusals go to the status line.
-    pub fn export_pack(&mut self, name: String) {
+    /// writes it there. `info` is what the pack says about itself in `pack.txt`. The back end's refusals go to the
+    /// status line.
+    pub fn export_pack(&mut self, name: String, info: glovebox_core::pack::PackInfo) {
         let (backend, sid, xml) = (self.ed.backend.clone(), self.ed.scene_id().to_string(), self.ed.serialize());
         self.set_status("Making the level pack…", "");
         self.loading = "Making the level pack…".to_string();
         self.jobs.run(
-            move || backend.level_pack(&sid, &xml, &name).map(|p| (p, name)).map_err(|e| e.0),
+            move || {
+                let mut pack = backend.level_pack(&sid, &xml, &name).map_err(|e| e.0)?;
+                pack.set_info(&info)?;
+                Ok::<_, String>((pack, name))
+            },
             move |w: &mut Window, res| {
                 w.loading.clear();
                 let (pack, name) = match res {

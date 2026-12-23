@@ -3,7 +3,7 @@
 //!     gbtool xml ROM SID                          print a level's XML
 //!     gbtool build ROM SID XML OUT [--quickboot] [--expansion] [--copy] [--bps] [--import 0xID]...
 //!     gbtool hwcheck ROM                          check a built ROM against the console's rules
-//!     gbtool pack ROM SID XML OUTDIR NAME [--home DIR]
+//!     gbtool pack ROM SID XML OUTDIR NAME [--author TEXT] [--version TEXT] [--description TEXT] [--type shared|local] [--api N] [--home DIR]
 //!                                                 write a level pack (docs/technical.md, "Level packs for g64coopdx")
 //!     gbtool import ROM GLTF [--scale S] [--home DIR] import a glTF model into the user folder
 //!     gbtool modelbanks GLTF OUT                  write a glTF model as a pack's models.bin for g64coopdx
@@ -39,7 +39,7 @@ fn options(opts: &[String], allowed: &[&str]) -> Result<(std::path::PathBuf, Vec
     Ok((home, rest))
 }
 
-const USAGE: &str = "usage: gbtool xml ROM SID | build ROM SID XML OUT [options] | hwcheck ROM | pack ROM SID XML OUTDIR NAME [--home DIR] | import ROM GLTF [--scale S] [--home DIR] | modelbanks GLTF OUT | levxml LEV-OR-PACK-FOLDER";
+const USAGE: &str = "usage: gbtool xml ROM SID | build ROM SID XML OUT [options] | hwcheck ROM | pack ROM SID XML OUTDIR NAME [--author TEXT] [--version TEXT] [--description TEXT] [--type shared|local] [--api N] [--home DIR] | import ROM GLTF [--scale S] [--home DIR] | modelbanks GLTF OUT | levxml LEV-OR-PACK-FOLDER";
 
 fn run(args: &[String]) -> Result<(), String> {
     let cmd = args.first().map(String::as_str).unwrap_or("");
@@ -96,11 +96,28 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         "pack" if args.len() >= 6 => {
             // The level's imports come from the ROM and from the imported models in the user folder.
-            let (home, _) = options(&args[6..], &[])?;
+            let (home, rest) = options(&args[6..], &["--author", "--version", "--description", "--type", "--api"])?;
+            let mut info = glovebox_core::pack::PackInfo::default();
+            for (key, value) in rest {
+                match key.as_str() {
+                    "--author" => info.author = value,
+                    "--version" => info.version = value,
+                    "--description" => info.description = value,
+                    "--type" => {
+                        info.local = Some(match value.as_str() {
+                            "local" => true,
+                            "shared" => false,
+                            _ => return Err(format!("--type {value} isn't shared or local")),
+                        })
+                    }
+                    _ => info.api = Some(value.parse::<u32>().map_err(|_| format!("--api {value} isn't a number"))?),
+                }
+            }
             let be = GameBackend::open(Path::new(&args[1]), home).map_err(|e| e.to_string())?;
             let scene = glovebox_core::gamedata::scene(&args[2]).map_err(|e| e.0)?;
             let xml = std::fs::read_to_string(&args[3]).map_err(|e| e.to_string())?;
-            let pack = be.level_pack(&scene.id, &xml, &args[5]).map_err(|e| e.to_string())?;
+            let mut pack = be.level_pack(&scene.id, &xml, &args[5]).map_err(|e| e.to_string())?;
+            pack.set_info(&info)?;
             // The folder's id counts a script.lua that is already there
             let id = pack.write_to(Path::new(&args[4])).map_err(|e| e.to_string())?;
             let script = if id != pack.id { ", with the folder's script.lua" } else { "" };

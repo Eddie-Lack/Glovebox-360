@@ -45,6 +45,14 @@ To change the name later, run `g64pack make` again with the new name and your ow
 g64pack make packs/my-mode --name "Garib Rush" --script packs/my-mode/script.lua
 ```
 
+`g64pack make` can also write who made the mode and its version into `pack.txt`:
+
+```
+g64pack make packs/my-mode --name "Garib Rush" --script packs/my-mode/script.lua --author "Your name" --version 1.0 --api 1
+```
+
+`--api 1` says the script was written for this game's script calls. _[Making packs](Making-packs.md#packtxt)_ has every option
+
 Don't change `pack.txt` by hand. See _[Making packs](Making-packs.md#packtxt)_.
 
 ## 4. Play it alone

@@ -25,6 +25,8 @@ PORT_C_BEGIN
 #include "enemy.h"
 #include "spell.h"
 #include "delta.h"
+#include "vent.h"
+#include "spike.h"
 #include "g64players.h"
 #include "g64rules.h"
 #include "g64nonstop.h"
@@ -308,6 +310,104 @@ void G64PlatformDetach(Platform *platform) {
     }
 }
 
+/* g64coopdx: the vents and spikes of a platform that is about to be freed. The game's own levels free such a
+   platform only when the level ends. A level file can put a vent or a spike on a platform that crumbles or breaks.
+   The vent goes on from where the platform was last, as it did while the freed block still held the platform. The
+   spike goes with its platform: it has no place of its own. */
+static void G64PlatformUsersGone(Platform *platform) {
+    Vent *vent;
+    Spike *spike;
+    Spike *spike2;
+    Vec3 v;
+
+    for (vent = ventList.head.next; vent != &ventList.head; vent = vent->next) {
+        if (vent->parent == platform) {
+            RotateVectorByQuaternion(&v, &vent->velocity, &platform->actor.rotQuat);
+            ADD_TO_VECTOR(&v, &platform->actor.vel);
+            vent->velocity = v;
+            RotateVectorByQuaternion(&v, &vent->origin, &platform->actor.rotQuat);
+            ADD_TO_VECTOR(&v, &platform->actor.pos);
+            vent->origin = v;
+            vent->parent = NULL;
+        }
+    }
+    for (spike = spikeList.head.next; spike != &spikeList.head; spike = spike2) {
+        spike2 = spike->next;
+        if (spike->platform == platform) {
+            spike->prev->next = spike->next;
+            spike->next->prev = spike->prev;
+            spikeList.count--;
+            JallocFree(&spike);
+        }
+    }
+}
+
+s32 G64TestUsers(s32 kind) {
+    Vent *vent;
+    Spike *spike;
+    s32 n = 0;
+
+    if (kind == 0) {
+        for (spike = spikeList.head.next; spike != &spikeList.head; spike = spike->next) {
+            n++;
+        }
+        return n;
+    }
+    for (vent = ventList.head.next; vent != &ventList.head; vent = vent->next) {
+        if (kind == 2 || vent->parent != NULL) {
+            n++;
+        }
+    }
+    return n;
+}
+
+s32 G64TestKillUsedPlatform(s32 kind, s32 k) {
+    Vent *vent;
+    Spike *spike;
+    Platform *platform = NULL;
+    s32 i = 0;
+
+    if (kind == 0) {
+        for (spike = spikeList.head.next; spike != &spikeList.head && platform == NULL; spike = spike->next) {
+            if (i++ == k) {
+                platform = spike->platform;
+            }
+        }
+    } else {
+        for (vent = ventList.head.next; vent != &ventList.head && platform == NULL; vent = vent->next) {
+            if (vent->parent != NULL && i++ == k) {
+                platform = vent->parent;
+            }
+        }
+    }
+    if (platform == NULL) {
+        return 0;
+    }
+    KillPlatform(platform, 1);
+    return 1;
+}
+
+s32 G64TestFillDebris(f32 x, f32 y, f32 z) {
+    Vec3 pos;
+    Vec3 vel;
+    s32 i;
+    s32 n = 0;
+
+    pos.x = x;
+    pos.y = y;
+    pos.z = z;
+    vel.x = vel.y = vel.z = 0.0f;
+    for (i = 0; i < 200; i++) {
+        AddDebris(BUBBLE, &pos, &vel, NULL, NULL);
+    }
+    for (i = 0; i < 120; i++) {
+        if (debris[i].active) {
+            n++;
+        }
+    }
+    return n;
+}
+
 void AddPlatform(Platform *platform) {
     if (platform->next == NULL) {
         /* g64coopdx: the Forge gives the platform its ref. */
@@ -407,6 +507,8 @@ void KillPlatform(Platform *platform, s32 killKids) {
             }
         }
     }
+    /* g64coopdx: a vent or a spike on the platform would read it after it is freed. */
+    G64PlatformUsersGone(platform);
     DestroyAndFreeActor(&platform->actor);
     if (killKids) {
         ptr1 = platformList.head.next;

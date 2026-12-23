@@ -22,6 +22,11 @@ Note: only share levels that use models you have the right to share
 
 - A pack is a folder. Give it a name (1 to 32 plain ASCII characters), then pick where the folder goes. The save dialog's file name is the folder's name
 - End the file name with `.zip` and the pack is one file instead of a folder. g64coopdx reads it the same way, and it has the same id
+- `Author`, `Version` and `Description` are optional. Fill them in and the pack says who made it and what it is
+- `Version` takes digits, letters, `.`, `+` and `-`, up to 16. `Author` takes up to 32 plain ASCII characters, `Description` up to 120
+- `Type` is `Shared` or `Local`. A host in g64coopdx never sends a `Local` pack to other players
+- `Script API` is for a pack you add a `script.lua` to. `1` says the script was written for g64coopdx's script calls, version 1
+- Each of these changes the pack's id
 - Your imported models go in the pack's `models.bin`
 - In a pack, an imported model can be a platform, just like in a ROM
 - Models from other levels don't: the pack names their banks, and each player's game loads them from their own ROM

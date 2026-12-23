@@ -127,7 +127,8 @@ Debris *AddDebris(s32 debrisType, Vec3 *position, Vec3 *velocity, GameSprite *af
         return NULL;
     }
     if (newDeb == NULL) {
-        for (index = 0; debris[index].active; index++) {
+        /* g64coopdx: with all 120 in use, the game's loop read the word after the table. */
+        for (index = 0; index < 120 && debris[index].active; index++) {
         }
         if (index >= 120) {
             return NULL;

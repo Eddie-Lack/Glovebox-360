@@ -458,6 +458,12 @@ the level it was made for, and the game loads that level's banks with it. Each p
   print: its own test's id for a pack of two files, and `g64pack make`'s ids for the same pack with the cube's
   `models.bin`, with and without a script. Glovebox writes no `script.lua`. `write_to` keeps one that the folder
   has, and returns the folder's id, which counts it. The app and `gbtool pack` print that id.
+- `pack.txt` may also say who made the pack and what it is: `author=`, `version=`, `description=`, `type=` and `api=`
+  (`pack::PackInfo`, with g64coopdx's limits). `LevelPack::set_info` adds the lines after `level=`, in that order,
+  and gives the pack its new id. Parts left out write no line, so a pack without any has the bytes it always had.
+  The Export level pack dialog has a box for each. `gbtool pack` takes `--author`, `--version`, `--description`,
+  `--type shared|local` and `--api N`. g64coopdx's `g64pack make` writes the same lines for the same values (the
+  test `info_lines`).
 - `gbtool pack ROM SID XML OUTDIR NAME [--home DIR]` writes a pack from the command line. The `Export level pack`
   button in the app's Export patch dialog does the same for the open level (`Backend::level_pack`), and shows the
   refusals in the status line. The toolbar has no room for one more button at 1280 pixels. The button opens a dialog

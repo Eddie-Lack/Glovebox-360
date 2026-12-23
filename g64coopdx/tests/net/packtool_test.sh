@@ -115,6 +115,59 @@ if [ "$id" != "id: 109cbc63a4986e863d0b9bde180625c5" ]; then
 fi
 run 1 check missing
 run 0 levels
+echo "the author, the version, the description, the type and the script API version"
+# Without these options, pack.txt is what the tool wrote before they came: the pack's id depends on its bytes.
+$tool make plain --name "Plain" --script script.lua > /dev/null 2>&1
+if [ "$(cat plain/pack.txt)" != "format=1
+name=Plain" ]; then
+    echo "FAIL: a pack made without the options has another pack.txt"
+    failed=$((failed + 1))
+fi
+run 0 make full --name "Full" --script script.lua --author "A. Modder" --version 1.2.0-beta+3 \
+    --description "A test = mode." --type local --api 1
+if [ "$(cat full/pack.txt)" != "format=1
+name=Full
+author=A. Modder
+version=1.2.0-beta+3
+description=A test = mode.
+type=local
+api=1" ]; then
+    echo "FAIL: the options didn't write their lines in the fixed order"
+    failed=$((failed + 1))
+fi
+has_line "author: A. Modder" check full
+has_line "version: 1.2.0-beta+3" check full
+has_line "description: A test = mode." check full
+has_line "type: local, the pack stays on this machine" check full
+has_line "script API: 1" check full
+has_line "from the host: not sent, the pack stays on this machine (type=local)" check full
+run 0 make withlevel --name "ok" --level 10 --lev whole.lev --author "A. Modder" --type shared
+if [ "$(cat withlevel/pack.txt)" != "format=1
+name=ok
+level=10
+author=A. Modder
+type=shared" ]; then
+    echo "FAIL: a level pack's options"
+    failed=$((failed + 1))
+fi
+echo "values that the game's reader refuses make no pack"
+run 1 make bad --name "ok" --script script.lua --author ""
+run 1 make bad --name "ok" --script script.lua --author "123456789012345678901234567890123"
+run 1 make bad --name "ok" --script script.lua --author "a	b"
+run 1 make bad --name "ok" --script script.lua --version "1 0"
+run 1 make bad --name "ok" --script script.lua --version "12345678901234567"
+run 1 make bad --name "ok" --script script.lua --description "$(printf '%0121d' 0)"
+run 1 make bad --name "ok" --script script.lua --description "a
+level=3"
+run 1 make bad --name "ok" --script script.lua --type both
+run 1 make bad --name "ok" --script script.lua --api 2
+run 1 make bad --name "ok" --script script.lua --api 0
+run 1 make bad --name "ok" --script script.lua --api 01
+run 1 make bad --name "ok" --script script.lua --author
+if [ -e bad ]; then
+    echo "FAIL: a refused value left a folder"
+    failed=$((failed + 1))
+fi
 
 if [ -n "$GLOVER_ROM" ] && [ -f "$GLOVER_ROM" ]; then
     echo "the retail ROM's levels are game data: make refuses them"

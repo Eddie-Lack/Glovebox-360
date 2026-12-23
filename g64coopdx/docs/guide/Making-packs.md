@@ -72,6 +72,11 @@ level=10
 | `format=1` | Always 1 |
 | `name=` | The pack's name, 1 to 32 plain characters |
 | `level=` | The level it takes the place of. A mode has none |
+| `author=` | Who made the pack, up to 32 plain characters |
+| `version=` | The pack's own version, up to 16 characters: digits, letters, `.`, `+` and `-` |
+| `description=` | What the pack is, up to 120 plain characters |
+| `type=` | `shared` or `local`. A host never sends a `local` pack. Without the line, a pack is `shared` |
+| `api=` | The version of the script calls the pack was made for. It's `1` in this game |
 | `start=` | A mode only: the level `LEVEL` moves to when the host chooses it, and the level chosen first when you play it alone. `start=10` is Atlantis 1 |
 
 ### Don't edit pack.txt by hand!
@@ -79,6 +84,18 @@ level=10
 The pack's id comes from the files' exact bytes, and the game reads only the lines `g64pack` writes
 
 Windows line ends break it. Change a name with `g64pack make`.
+
+The lines from `author=` to `api=` are optional. `g64pack make` writes each one you ask for:
+
+```
+g64pack make MyMode --name "My mode" --script script.lua --author "Your name" --version 1.0 --description "A race for garibs" --api 1
+```
+
+Add `--type local` for a pack that stays on your computer
+
+`g64pack check` shows them
+
+Each one changes the pack's id, like any change to `pack.txt`. Players with an older copy of your pack download the new one
 
 `g64pack make` doesn't write a `start=` line. The modes that come with the game have one. The format is in _[the level pack](../discovery/level-pack.md)_.
 

@@ -750,6 +750,8 @@ void FreeLevel2(s32 full) {
         spike2 = spike->next;
         JallocFree(&spike);
     }
+    /* g64coopdx: KillPlatform below walks the spikes and the vents. Both lists are empty from here on. */
+    InitSpikeList();
     for (collectable = collectableList.head.next; collectable != &collectableList.head; collectable = collectable2) {
         collectable2 = collectable->next;
         JallocFree(&collectable);
@@ -785,6 +787,7 @@ void FreeLevel2(s32 full) {
         vent2 = vent->next;
         JallocFree(&vent);
     }
+    InitVentList();
     G64ExtraPlayersFree();
     DestroyAndFreeActor(&camera);
     DestroyAndFreeActor(&cameraInfo.actor);

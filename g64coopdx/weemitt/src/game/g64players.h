@@ -405,6 +405,14 @@ void G64DisableControlAll(s32 time);
    water state at the start of a frame. */
 struct Actor *G64EventKey(struct Actor *a);
 void G64SlotWaterReset(void);
+/* For tests (platform.c): G64TestUsers counts the level's spikes (kind 0), its vents on a platform (1) and all its
+   vents (2). G64TestKillUsedPlatform frees the platform of the k-th spike (kind 0) or of the k-th vent that is on one
+   (kind 1), with its children, as the game frees a platform that has crumbled. It returns 1, or 0 when there is no
+   such spike or vent. G64TestFillDebris adds debris at a place until the game takes no more, and returns how many
+   of the table's 120 places are in use. */
+s32 G64TestUsers(s32 kind);
+s32 G64TestKillUsedPlatform(s32 kind, s32 k);
+s32 G64TestFillDebris(f32 x, f32 y, f32 z);
 /* For tests: the place of the k-th hazard of a kind (0 a wind's middle, 1 a water's middle at its surface, 2 a
    spike, 3 a buzzer's middle: 2 when it's buzzing); 0 when there's none. A player's health, their glove's
    velocity, and their glove's water state (-1 when not in this game). */
