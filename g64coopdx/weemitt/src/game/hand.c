@@ -3693,8 +3693,9 @@ void DropHand(s16 timer) {
 void KillHand(s16 type) {
     s32 i;
 
-    /* g64coopdx: a hide-and-seek prop's glove is safe: nothing kills it (g64hide.c). */
-    if (G64HideGlobalsSafe()) {
+    /* g64coopdx: a hide-and-seek prop's glove is safe: nothing kills it (g64hide.c). A fall into a pit still kills
+       one that isn't a ghost yet: it comes back at its checkpoint. */
+    if (G64HideGlobalsSafe() && (type != HURT_FALL || G64HideGlobalsGhost())) {
         return;
     }
     /* g64coopdx: the script's before_death may stop a death that isn't a fall's (g64players.c). The glove then keeps
@@ -3872,8 +3873,15 @@ void HurtHand(s32 type, s16 damage) {
 }
 
 void LoseLife(void) {
-    /* g64coopdx: a hide-and-seek prop's glove loses no life (g64hide.c). */
+    /* g64coopdx: a hide-and-seek prop's glove loses no life (g64hide.c). One that fell into a pit comes back. */
     if (G64HideGlobalsSafe()) {
+        if (!G64HideGlobalsGhost() && !IsBonusLevel()) {
+            player.health = 3;
+            if (gameInfo.level != SPACEBOSS3 && handControl.checkpoint
+                && *G64RestartTimer(handControl.checkpoint) == 0) {
+                *G64RestartTimer(handControl.checkpoint) = 65;
+            }
+        }
         return;
     }
     if (IsBonusLevel()) {
