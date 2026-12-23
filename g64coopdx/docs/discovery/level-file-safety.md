@@ -21,8 +21,7 @@ the game that use parsed values weren't read (the last section).
 g64coopdx does this work in two places: before a level loads, and in the game itself. Before the level loads, a
 check walks the file as the parser does and holds it to some of these rules ("What is checked today"). A second rule
 checks the file's object ids against the level's banks ("The level's object ids"). The game itself tests many of
-the other values where it uses them ("What the game itself guards"). A few cases are still open, and "Not read" lists
-them.
+the other values where it uses them ("What the game itself guards"). "Not read" lists the cases that came from a later read of the code.
 
 ## What is checked today
 
@@ -205,8 +204,7 @@ cases crashed in 15 of its 30 cases. Level 5 crashed from 68 objects (the sprite
 the shadows), and level 13 from 116 (the vertices). With 16 players and no added objects, the game's own levels ask for
 at most 606 vertices (level 37), and no draw finds no room.
 
-Not guarded in the game yet: the short forms, which the check before loading refuses, and the open cases at the end of
-"Not read".
+Not guarded in the game: the short forms, which the check before loading refuses.
 
 ### Damaged files in the game
 
@@ -366,8 +364,19 @@ vent of an unknown type, `RecalculatePlatformInfo`, `CheckForExit`, `nmeprocess2
 | An enemy's hold on the glove with a sphere past its 8 | `NMEActionHoldPlayer` (enemy.c) | sphere 0 |
 | A vent's sprite bullet in a world whose texture banks lack the sprite: it read a texture pointer past its frames | `InitBulletSpritesOrMesh` (bullet.c) | the bullet gets no sprite, and its first update drops it |
 
-Still open. Each one reads where it shouldn't, and writes nothing:
+Two more read where they shouldn't and wrote nothing. They are guarded too:
 
-- A vent or spike on a platform that crumbles keeps reading the freed platform (vent.c, spike.c). The block stays in
-  the game's own memory.
-- With all 120 debris in use, `AddDebris` reads past the table (debris.c), also inside the game's own memory.
+| What a file could do | Where | The guard |
+| --- | --- | --- |
+| A spike or a vent on a platform that crumbles or breaks: each kept reading the freed platform | `UpdateSpikes` (spike.c), `UpdateVent` (vent.c) | `KillPlatform` (platform.c) frees the platform's spikes with it. A vent on it takes the platform's last place and turn as its own, and has no platform after that |
+| More debris than the table's 120: the search for a free place read the word after the table | `AddDebris` (debris.c) | the search stops at the table's end |
+
+The game's own levels free a platform with a spike or a vent only when a level ends. Then the spikes and vents are
+freed first, and their lists are empty before the platforms go.
+
+`make platgone` (tests/rom/platgone.c) frees the platform under a spike in levels 12 and 20, and the platform of
+every vent that is on one, in each level that has such a vent. The spike is gone and hurts no glove at its place, the
+vent has no platform, and each level plays on with the same hash in a second run. It also fills the debris table: the
+game takes 120 and no more. Linux and Windows print the same.
+
+No case in this document is open now.

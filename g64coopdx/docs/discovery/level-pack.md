@@ -77,6 +77,10 @@ no empty line, no comment, no other key.
 
 A game before these keys refuses a `pack.txt` that has one, as it refuses any key it doesn't know.
 
+`g64pack make` writes them with `--author`, `--version`, `--description`, `--type` and `--api`, and Glovebox's pack
+export has a box for each. Both write the lines in the table's order, after `level`, and only the ones asked for.
+A pack made without them has the bytes and the id it had before the keys came.
+
 The file is 1,024 bytes at most.
 
     format=1
