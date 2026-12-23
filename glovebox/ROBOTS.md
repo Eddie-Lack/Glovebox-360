@@ -1,22 +1,16 @@
 # Guide for agents
 
-Glovebox is a level editor for Glover (N64, USA, NGVE). Read [docs/technical.md](docs/technical.md)
-before you change anything: it says how the editor is put together, what the game does with a level, and the rules a
-built ROM has to keep on a console.
+Glovebox is a level editor for Glover (N64, USA, NGVE).
 
 ## Rules
 
 - **Never commit the ROM** or anything made from it: `.z64`, `.bps`, `.lev`, extracted models or textures, the
   user folder, test dumps, savestates, emulator screenshots. The editor reads the player's own ROM.
-- The one exception, allowed by the owner: the editor's own screenshots for the guide, in `docs/guide/img/`. Nothing
-  else from the ROM goes in: no ROM, levels, models, textures, patches or emulator screenshots.
 - **Never use leaked original source code.** Facts about the game come from the
   [gloveworld](https://github.com/Eddie-Lack/gloveworld) decompilation, the ROM's own code, or tests in an emulator.
 - **A rule that fires on a vanilla level is wrong.** Every check the editor makes must pass on all 48 vanilla levels.
-- **A ROM that plays in an emulator can still freeze a console.** Keep to "Real hardware" in docs/technical.md, and
-  keep the hardware check (`crates/core/src/hwcheck.rs`) in the build: the mod patcher (`modpatch.rs`) runs it on
-  every ROM it builds.
-- Put what you learn in docs/technical.md, in the section it belongs to. Correct or remove what's no longer true.
+- **A ROM that plays in an emulator can still freeze a console.** Keep the hardware check
+  (`crates/core/src/hwcheck.rs`) in the build: the mod patcher (`modpatch.rs`) runs it on every ROM it builds.
 
 ## Pull requests
 
@@ -37,7 +31,7 @@ built ROM has to keep on a console.
 
 ## Docs for players
 
-Write pages for players (the README, `docs/` except technical.md, `app/README.txt`) in the owner's style. The
+Write pages for players (the README, `app/README.txt`) in the owner's style. The
 practice ROM's ROBOTS.md no longer has a "Writing style for docs" section. The summary here is the whole style: talk
 to the player as "you", casually; one fact per line; no period at the end of table cells, bullets or one-line
 paragraphs; links in italics; choices in backticks; important warnings in headings with "!".
@@ -84,7 +78,7 @@ cargo run -p glovebox-core --example gbtool -- hwcheck ROM     # a built ROM aga
 - `gbtool` (`crates/core/examples/gbtool.rs`) is the back end on the command line: `gbtool xml ROM LEVEL` prints a
   level's XML, `gbtool build ROM LEVEL XML OUT [--quickboot] [--expansion] [--bps]` builds a ROM or a patch.
   `gbtool pack ROM LEVEL XML OUTDIR NAME [--home DIR]` writes a level pack for g64coopdx, with the level's imports
-  from the ROM and the user folder (docs/technical.md, "Level packs for g64coopdx"). `gbtool import ROM GLTF
+  from the ROM and the user folder. `gbtool import ROM GLTF
   [--scale S] [--home DIR]` imports a glTF model into the user folder. `gbtool modelbanks GLTF OUT` writes a glTF
   model as a pack's `models.bin`. LEVEL is the level's id, two hex digits (`0a`). `gbtool --help` prints the usage.
 - The game itself is tested in gloveworld's emulator harness (`tools/emu/emu.py SCRIPT.py --rom ROM`, set up with its
@@ -92,7 +86,7 @@ cargo run -p glovebox-core --example gbtool -- hwcheck ROM     # a built ROM aga
   `make`. Make the ROM to test with `gbtool build`. Give every new ROM a new file name: the harness keeps data for a
   ROM by its name. Use angrylion (the default) for screenshots; rice sometimes draws black, and is fine for reading
   memory.
-- The emulator always has the Expansion Pak. It also runs ROMs that freeze a console (docs/technical.md, "Real hardware").
+- The emulator always has the Expansion Pak. It also runs ROMs that freeze a console.
 
 ## Building
 

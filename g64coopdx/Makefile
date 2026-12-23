@@ -937,13 +937,10 @@ pod-unit: build/tests/podphys_test build/tests/podsteer_test build/tests/podroad
 
 test: pod-unit
 
-# The script reference (docs/script-reference.md), made from weemitt/src/port/g64lua.c by tools/scriptref.py.
-# make scriptref writes it; make test checks that it matches the code and that every call has its comment.
-.PHONY: scriptref scriptref-check
-scriptref:
-	python3 tools/scriptref.py
+# Every script call in weemitt/src/port/g64lua.c has its comment and its version in tools/script-api.txt.
+.PHONY: scriptref-check
 scriptref-check:
-	python3 tools/scriptref.py --check
+	python3 tools/scriptref.py
 test: scriptref-check
 
 # The starter templates (templates/): the level pack and the mode read as the game reads them.

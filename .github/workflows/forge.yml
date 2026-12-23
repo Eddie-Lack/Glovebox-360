@@ -75,8 +75,6 @@ jobs:
           cp weemitt/deps/SDL2-mingw/x86_64-w64-mingw32/bin/SDL2.dll "$d/"
           # The OpenXR loader for --vr (docs/vr.md), with its licenses.
           cp weemitt/deps/openxr-mingw/openxr_loader.dll weemitt/deps/openxr-mingw/LICENSE-*.txt "$d/"
-          cp docs/playing-online.md "$d/README.md"
-          cp ../docs/forge.md "$d/FORGE.md"
           cp -r packs "$d/"
           cp -r templates "$d/"
           cp LICENSE "$d/LICENSE.txt"
@@ -148,8 +146,6 @@ jobs:
           cp weemitt/build/studio64/g64coopdx-sound.so "$d/"
           make packtool
           cp build/g64pack "$d/"
-          cp docs/playing-online.md "$d/README.md"
-          cp ../docs/forge.md "$d/FORGE.md"
           cp -r packs "$d/"
           cp -r templates "$d/"
           cp LICENSE "$d/LICENSE.txt"

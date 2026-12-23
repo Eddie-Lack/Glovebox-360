@@ -63,7 +63,6 @@ jobs:
           cp weemitt/deps/SDL2-mingw/x86_64-w64-mingw32/bin/SDL2.dll "$d/"
           # The OpenXR loader for --vr (docs/vr.md), with its licenses.
           cp weemitt/deps/openxr-mingw/openxr_loader.dll weemitt/deps/openxr-mingw/LICENSE-*.txt "$d/"
-          cp docs/playing-online.md "$d/README.md"
           cp -r packs "$d/"
           cp LICENSE "$d/LICENSE.txt"
           cp weemitt/LICENSE "$d/LICENSE-weemitt.txt"
@@ -92,7 +91,6 @@ jobs:
           cp weemitt/build/studio64/g64coopdx-sound.so "$d/"
           make packtool
           cp build/g64pack "$d/"
-          cp docs/playing-online.md "$d/README.md"
           cp -r packs "$d/"
           cp LICENSE "$d/LICENSE.txt"
           cp weemitt/LICENSE "$d/LICENSE-weemitt.txt"
@@ -121,5 +119,5 @@ jobs:
           echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Bad version: $VERSION"; exit 1; }
           (cd g64coopdx-windows && zip -r ../g64coopdx-windows.zip .)
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" \
-            --notes "The online prototype. See README.md inside. Each player needs their own Glover (USA) ROM." \
+            --notes "The online prototype. Each player needs their own Glover (USA) ROM." \
             g64coopdx-windows.zip g64coopdx-linux/g64coopdx-linux.tar.gz
