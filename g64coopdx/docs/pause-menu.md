@@ -28,7 +28,7 @@ game. The rows differ only by these facts:
 | C. A game alone (`--start-alone`, SOLO) | As A, with Level select usable. Doesn't stop the game | `host-*` pictures, round `rows` |
 | D. Level editor | **Invite**; no **Back to the hub**; Level select gray in edit mode | `editor-*` pictures, round `rows` |
 | E. Canvas | As D, without **Level select** | `canvas-main` picture, round `rows` |
-| F. Singleplayer's PRACTICE and MODS's PLAY | **Practice**; the game stops while the menu is open; the Esc bar keeps Settings | `single-*` pictures, rounds `rows` and `stopped` |
+| F. Singleplayer's PRACTICE and MODS's PLAY | **Practice**, in PRACTICE's games only; the game stops while the menu is open; the Esc bar keeps Settings | `single-*` pictures, rounds `rows` and `stopped` |
 | G. Packs and game modes | As A to C. Each mode's own HUD is in the picture with the pane | `glod-*`, `tag-main`, `options-*`, `basketball-main`, `nonstop-main`, `chaos-main` pictures, round `rows` |
 | H. VR | Always drawn in the GLOVER style, on the head-locked panel | `vr-main` picture |
 | I. The styles | Same rows, other look; DELUXE adds **Synergy Center** | `modern-main`, `pixel-main` pictures, rounds `styles` and `rows` |
@@ -113,7 +113,7 @@ comes from the game.
 
 ### Practice
 
-**Practice** is a row of the table, shown in Singleplayer's sessions with practice. It closes the pause menu and
+**Practice** is a row of the table, shown in the games started from Singleplayer's PRACTICE (`netplay_practice`). A pack's PLAY and CUSTOM's PLAY have no practice tools. It closes the pause menu and
 opens the practice menu (the four C buttons' menu, `practice_open` in netplay.c). It has no list of its own.
 
 ## Decisions the owner may want to change

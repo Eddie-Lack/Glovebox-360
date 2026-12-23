@@ -3683,8 +3683,8 @@ static int start_editor(launcher *L, const unsigned char *rom, unsigned long rom
 }
 
 /* Starts one of Singleplayer's tools alone, at once (netplay_start_single): LEVEL SELECT or CHEATS with save file
-   L->file at level, or LOAD PACK with a pack. B on the wait goes back to the row that started it. Returns 1 when it
-   started. */
+   L->file at level, or LOAD PACK with a pack. practice: the game has the practice tools, as the games started from
+   PRACTICE do. B on the wait goes back to the row that started it. Returns 1 when it started. */
 /* The page and the bar that started the last game of Singleplayer, or -1: the start screen opens there after it. */
 static int resumePage = -1, resumeSelected, resumeTop;
 
@@ -3694,12 +3694,12 @@ static void resume_here(const launcher *L) {
     resumeTop = L->optTop;
 }
 
-static int start_single(launcher *L, const unsigned char *rom, unsigned long romSize, int mode, int level,
-                        const char *packDir) {
+static int start_single(launcher *L, const unsigned char *rom, unsigned long romSize, int mode, int practice,
+                        int level, const char *packDir) {
     char err[200];
     L->error[0] = 0;
     send_options(packDir);
-    if (netplay_start_single(mode, L->file, level, packDir, rom, romSize, err, sizeof err) != 0) {
+    if (netplay_start_single(mode, practice, L->file, level, packDir, rom, romSize, err, sizeof err) != 0) {
         editor_gone(L, rom, romSize);
         snprintf(L->error, sizeof L->error, "%s", err);
         return 0;
@@ -3809,7 +3809,7 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
     if (glodMode == GLOD_TRIAL && !glodReverse)
         glod_ghost_load(level, racer);
     netplay_pod_ghost(glodGhostOn ? &glodGhost : NULL, glodMode == GLOD_TRIAL && !glodReverse);
-    if (!start_single(L, rom, romSize, NETPLAY_SINGLE_PACK, level, packList[pack].dir)) {
+    if (!start_single(L, rom, romSize, NETPLAY_SINGLE_PACK, 0, level, packList[pack].dir)) {
         glodUse = 0;
         netplay_set_pod_end(0);
         netplay_pod_ghost(NULL, 0);
@@ -4489,7 +4489,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 autoPress = NULL;
             } else if (!strcmp(autoPress, "levels")) {
                 L.file = 1;
-                start_single(&L, rom, romSize, NETPLAY_SINGLE_LEVELS, 10, NULL);
+                start_single(&L, rom, romSize, NETPLAY_SINGLE_LEVELS, 1, 10, NULL);
                 autoPress = NULL;
             } else if (!strcmp(autoPress, "editlevel")) {
                 start_editor(&L, rom, romSize, 10, 0, NULL);
@@ -4969,17 +4969,19 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                        start= level. Another pack of a script alone asks for the level. */
                     int m = rows[L.selected].room;
                     if (packList[m].level == PACK_ALL_LEVELS && packList[m].startOnly && packList[m].start >= 0)
-                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, packList[m].start, packList[m].dir);
+                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, what == R_LOAD_PACK, packList[m].start,
+                                     packList[m].dir);
                     else if (packList[m].level == PACK_ALL_LEVELS)
                         pack_levels_show(&L, m, what == R_MOD_PLAY ? PAGE_MOD : PAGE_LOAD);
                     else
-                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, -1, packList[m].dir);
+                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, what == R_LOAD_PACK, -1, packList[m].dir);
                     break;
                 }
                 case R_PACK_LEVEL: {
                     int m = pack_by_dir(L.playDir);
                     if (m >= 0)
-                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, rows[L.selected].room, packList[m].dir);
+                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, packLevelsFrom == PAGE_LOAD, rows[L.selected].room,
+                                     packList[m].dir);
                     break;
                 }
                 case R_MOD_EDIT:
@@ -5203,7 +5205,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_PLAY_LEVEL:
                     if (customPlay)
                         custom_arm();
-                    start_single(&L, rom, romSize, singleTool, rows[L.selected].room, NULL);
+                    start_single(&L, rom, romSize, singleTool, !customPlay, rows[L.selected].room, NULL);
                     break;
                 case R_CUSTOM_PAGE:
                     customFrom = L.connecting ? PAGE_HOST : L.page;
@@ -5231,7 +5233,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     int ns = custom_nonstop_now(), last = solo_last(), f;
                     if (ns >= 0) {
                         custom_arm();
-                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, packList[ns].start, packList[ns].dir);
+                        start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, 0, packList[ns].start, packList[ns].dir);
                         break;
                     }
                     customPlay = 1;

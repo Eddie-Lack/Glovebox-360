@@ -389,7 +389,7 @@ Open, for the owner's console measurements:
 - **What it replaces.** The bindings replace milestone 8's quick keys. The pause menu's `Practice` row opens the
   new menu in place of milestone 8's list. Milestone 13 removed the list and `g64_practice_quick_input`.
 - **The settings file.** The console's SD card and Controller Pak become `practice-settings.txt`, next to
-  `settings.ini`. Its first line is `g64coopdx practice settings 1`. It holds the HUD and its places, the bindings,
+  `settings.ini`. Its first line is `g64coopdx practice settings 2`. A file of version 1 reads with its timer off: the timer was on at first then. It holds the HUD and its places, the bindings,
   the ball controls and the menu's look. Its reader checks every line and every value
   (`tests/fuzz/prsettings_fuzz.c`, `make fuzz-prsettings`).
 - **What changes the game goes through the session.** Lives, health, garibs, a power-up and the ball controls are
