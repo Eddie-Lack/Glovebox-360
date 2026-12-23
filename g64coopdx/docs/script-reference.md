@@ -63,6 +63,7 @@ Every call is a field of the table `game`. A call marked *hook* may be made insi
 - **`game.garib`**: game.garib(k): garib k's place and whether it can be taken now: x, y, z, true or false.
 - **`game.tint_garib`**: game.tint_garib(k, color): garib k's color as 0xRRGGBB. 0xFFFFFF is its own.
 - **`game.first_person`**: game.first_person(kind): every player sees their own view from their glove's eyes: "always" turns it with the glove, "steady" with the way the glove goes, "off" gives the game's camera back.
+- **`game.look`**: game.look(p): the direction of player p's first-person view: the yaw and the pitch in radians. Nothing while the game has none for p. From the first call, each machine sends its view's direction with its input.
 - **`game.ball_forms`**: game.ball_forms(mask): the forms R's change may give, a bit for each kind as game.ball_type numbers them: 1 rubber, 2 bowling, 8 bearing, 64 crystal. game.ball_forms() gives the game's own rule back. The other bits are left out.
 - **`game.power_ball`**: game.power_ball(on): with true, the game's cheat POWERBALL is on, without its flash and message.
 - **`game.boost`**: game.boost(p, speed, jump, ball): player p's boosts, each a percent above the game's own, 0 to 100: a faster glove (walking, running, rolling), a higher jump, and more power in the ball (throws, slaps, bounces). game.boost(p) takes them away.

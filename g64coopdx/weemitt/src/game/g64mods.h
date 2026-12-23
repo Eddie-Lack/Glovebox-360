@@ -23,6 +23,18 @@ s32 G64ModsExitLocked(void);
 void G64SetFirstPerson(s32 mode);
 s32 G64FirstPerson(void);
 
+/* The direction of each player's first-person view, for a script (game.look). The view is each machine's own, so its
+   direction comes to the game with the player's input, as the buttons do. A machine sends it only once a script has
+   asked for it (G64LookWanted), and only while its player's view is first person.
+   yaw is a turn about the up axis as 65536 steps, in the convention of camera.rot.y: the view looks along
+   (sin yaw, cos yaw) in x and z. pitch is 0 for no direction, or else 32768 plus 32767 steps a quarter turn: more
+   than 32768 looks up. */
+void G64SetLooks(const u16 *yaw, const u16 *pitch, s32 players);
+/* Marks the direction as wanted. Gives 1 and the direction in radians (yaw from -pi to pi, pitch from -pi/2 to pi/2)
+   when the player's last input had one. */
+s32 G64Look(s32 player, f32 *yaw, f32 *pitch);
+s32 G64LookWanted(void);
+
 /* Clones: up to G64_CLONES copies of players' gloves. Clone k follows player p's path from the frame it is set, delay
    frames behind, 1 to G64_CLONE_PATH - 1: it shows once the player has gone on for that many frames, where the glove
    was then. The game keeps the path of a player that a clone has named, from the first such frame, until the player

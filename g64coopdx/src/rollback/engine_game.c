@@ -16,6 +16,7 @@ unsigned int G64ModsHash(void);
 unsigned int G64ScaleHash(void);
 unsigned int G64RulesHash(void);
 unsigned int G64HideHash(void);
+void G64SetLooks(const unsigned short *yaw, const unsigned short *pitch, int players);
 unsigned int G64HideInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
                           int players);
 unsigned short G64HideGameButtons(int player, unsigned short buttons);
@@ -161,6 +162,19 @@ static void step_game(void *game, const rb_input *in, int players) {
             }
         held = G64HideInput(raw, sx, sy, players < 16 ? players : 16);
         acted |= held;
+    }
+    /* The direction of each player's view, for a script's game.look (weemitt's g64mods.c). A player whose pause
+       menu's choice fills this input has none. */
+    {
+        unsigned short yaw[16], pitch[16];
+        memset(yaw, 0, sizeof yaw);
+        memset(pitch, 0, sizeof pitch);
+        for (p = 0; p < players && p < 16; p++)
+            if (in[p].present && !(in[p].buttons & ACTION_BUTTON)) {
+                yaw[p] = in[p].look_yaw;
+                pitch[p] = in[p].look_pitch;
+            }
+        G64SetLooks(yaw, pitch, players < 16 ? players : 16);
     }
     /* A player who looks like a prop walks with the stick and the D-pad. The game gets few of their buttons, and no
        stick while they turn the prop with Z. */

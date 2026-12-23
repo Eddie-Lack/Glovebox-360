@@ -380,6 +380,14 @@ void G64RulesPauseRow(int row, int on) {
 void G64SetFirstPerson(int mode) {
     (void)mode;
 }
+int G64Look(int player, float *yaw, float *pitch) {
+    /* Half of the players have a view direction. */
+    if (player & 1)
+        return 0;
+    *yaw = (float)player * 0.4f - 3.0f;
+    *pitch = (float)player * 0.1f - 0.7f;
+    return 1;
+}
 /* Non-stop's clock (g64nonstop.c): 0, and no stop. */
 unsigned int G64NonStopClock(void) {
     return 0;

@@ -59,7 +59,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         {
             /* The events after the frames, written again, are the same bytes. */
             static uint8_t again[1 + 255 * (2 + RB_EVENT_MAX)];
-            size_t frames = G64_LOG_HEAD + (size_t)c.count * (2 + 4 * (size_t)c.players);
+            size_t frames = G64_LOG_HEAD + (size_t)c.count * (2 + RB_INPUT_SIZE * (size_t)c.players);
             size_t n = rb_events_write(again, c.events, c.count);
             if (n != size - frames || memcmp(again, data + frames, n) != 0)
                 abort();

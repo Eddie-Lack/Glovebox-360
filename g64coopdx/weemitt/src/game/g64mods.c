@@ -176,6 +176,37 @@ s32 G64FirstPerson(void) {
     return firstPerson ? firstPerson : G64CustomFirstPerson();
 }
 
+/* ---- The direction of each player's view */
+
+/* Set once a script has called game.look. The machines then send their views' directions, and the hash holds them. */
+static s32 lookWanted;
+static u16 lookYaw[G64_MAX_PLAYERS];
+static u16 lookPitch[G64_MAX_PLAYERS];
+
+void G64SetLooks(const u16 *yaw, const u16 *pitch, s32 players) {
+    s32 p;
+    if (!lookWanted)
+        return;
+    for (p = 0; p < G64_MAX_PLAYERS; p++) {
+        lookYaw[p] = p < players ? yaw[p] : 0;
+        lookPitch[p] = p < players ? pitch[p] : 0;
+    }
+}
+
+s32 G64Look(s32 player, f32 *yaw, f32 *pitch) {
+    lookWanted = 1;
+    if (player < 0 || player >= G64_MAX_PLAYERS || lookPitch[player] == 0)
+        return 0;
+    /* One multiplication of a whole number each: the same on every machine. */
+    *yaw = (f32)(s16)lookYaw[player] * (3.14159265358979f / 32768.0f);
+    *pitch = (f32)((s32)lookPitch[player] - 32768) * (1.57079632679490f / 32767.0f);
+    return 1;
+}
+
+s32 G64LookWanted(void) {
+    return lookWanted;
+}
+
 /* ---- Clones */
 
 /* One frame of a player's path: what a clone needs to look as the glove did. */
@@ -763,7 +794,7 @@ u32 G64ModsHash(void) {
     u32 pod = G64PodHash();
     s32 used = surfaceKind != 0 || exitLocked || recording != 0 || firstPerson != 0 || hunter != 0 || hoops != 0 ||
                pod != 0 ||
-               ballForms != G64_BALL_FORMS_ALL || powerBall || boostUsed;
+               ballForms != G64_BALL_FORMS_ALL || powerBall || boostUsed || lookWanted;
     if (!used)
         return 0;
     memcpy(&y, &surfaceY, sizeof y);
@@ -795,6 +826,10 @@ u32 G64ModsHash(void) {
     if (boostUsed)
         for (k = 0; k < G64_MAX_PLAYERS; k++)
             MIX(0x42000000u | ((u32)k << 24) | (u32)boosts[k][0] | ((u32)boosts[k][1] << 8) | ((u32)boosts[k][2] << 16));
+    /* The views' directions, once a script has asked for them. */
+    if (lookWanted)
+        for (k = 0; k < G64_MAX_PLAYERS; k++)
+            MIX(0x4C000000u ^ ((u32)k << 28) ^ ((u32)lookYaw[k] << 8) ^ (u32)lookPitch[k] * 2654435761u);
 #undef MIX
     return h ? h : 1;
 }

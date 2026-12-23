@@ -63,6 +63,29 @@ int main(void) {
     int8_t x, y;
     int i, k;
 
+    /* ---- The view's direction as an input carries it */
+    {
+        static const float at[3] = {10.0f, 20.0f, 30.0f};
+        float to[3];
+        uint16_t yaw, pitch;
+        to[0] = at[0], to[1] = at[1], to[2] = at[2] + 50.0f;
+        g64_fp_look_code(at, to, &yaw, &pitch);
+        check(yaw == 0 && pitch == 32768, "look: along z, level: yaw 0 and the middle pitch");
+        to[0] = at[0] + 50.0f, to[2] = at[2];
+        g64_fp_look_code(at, to, &yaw, &pitch);
+        check(yaw == 16384 && pitch == 32768, "look: along x: a quarter turn");
+        to[0] = at[0] - 50.0f, to[1] = at[1] + 50.0f;
+        g64_fp_look_code(at, to, &yaw, &pitch);
+        check(yaw == 49152 && pitch == 32768 + 16384, "look: along -x and half way up");
+        to[0] = at[0], to[1] = at[1] - 50.0f;
+        g64_fp_look_code(at, to, &yaw, &pitch);
+        check(yaw == 0 && pitch == 1, "look: straight down: yaw 0 and the lowest pitch, never 0");
+        to[1] = at[1];
+        g64_fp_look_code(at, to, &yaw, &pitch);
+        check(pitch == 32768, "look: no direction at all still gives a pitch that isn't 0");
+    }
+
+
     /* ---- The Steady yaw */
 
     /* It starts at the heading. */

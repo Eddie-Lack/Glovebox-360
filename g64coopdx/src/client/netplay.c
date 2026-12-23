@@ -95,6 +95,7 @@ int G64ViewCamera(float pos[3], float target[3]);
 void G64SetViewCamera(const float pos[3]);
 /* The first-person view (firstperson.h, weemitt's g64camera.c and g64mods.c). */
 int G64FirstPerson(void);
+int G64LookWanted(void);
 int G64FirstPersonGlove(float pos[3], float *standY, float *facing, int *onBall, int *reversed);
 int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
@@ -738,6 +739,9 @@ static int canvas_song(void) { return session && (g64_session_flags(session) & G
 static g64_freecam freecam = {1, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f};
 /* This machine's first-person view, while a game mode turns it on (firstperson.h). */
 static g64_firstperson firstPerson;
+/* The direction of the last first-person view, as an input carries it, and whether a script of the game asked for it
+   (game.look; weemitt's g64mods.h). The pitch is 0 while there is none to send. */
+static uint16_t lookYaw, lookPitch;
 
 /* VR (vrview.h, docs/vr.md): on, the head's latest pose and the eyes, and what the latest view was built with. */
 static int vrOn;
@@ -9184,7 +9188,7 @@ static void pod_results(void) {
 
 int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, int max) {
     int prOwnPress = 0;
-    rb_input in;
+    rb_input in = {0};
     rb_engine_game *game;
     g64_session_state sessionState;
     if (!active)
@@ -9456,9 +9460,12 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         in.y = stickY;
         /* The free camera turns the stick by its angle, and takes C-left and C-right (freecam.h). In first person
            the stick works from the view's heading instead (firstperson.h). */
-        if (firstPerson.active)
+        if (firstPerson.active) {
             g64_fp_input(&firstPerson, &in.buttons, &in.x, &in.y);
-        else if (!prFree.active)
+            /* A script that asked for the view's direction gets it with the input. */
+            in.look_yaw = lookYaw;
+            in.look_pitch = lookPitch;
+        } else if (!prFree.active)
             g64_freecam_input(&freecam, &in.buttons, &in.x, &in.y);
         /* Practice's moon jump: controller 2's L, as a mark the game takes out (weemitt's g64practice.h). */
         if (netplay_practice() && pr_state.moonJump && (prPad2 & PR_L) && !pr_menu_open)
@@ -9792,6 +9799,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         int allowed = G64ViewCamera(game, target);
         int fpMode = !forgeWant && !G64ForgeParked(me) ? G64FirstPerson() : 0;
         float podEye[3], podLook[3];
+        lookYaw = lookPitch = 0;
         vrBuilt = g64_vr_quat_identity();
         /* Glod's chase camera behind this player's pod (weemitt's g64pod.c). */
         if (!forgeWant && (G64PodView(me, podEye, podLook) || pod_watch_view(me, buttons, podEye, podLook))) {
@@ -9836,6 +9844,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             if (g64_fp_view(&firstPerson, fpMode, allowed, g64_iclient_instance(iclient), g64_iclient_frame(iclient),
                             &glove, eye, look, up)) {
                 G64SetFirstPersonView(eye, look, up);
+                if (G64LookWanted())
+                    g64_fp_look_code(eye, look, &lookYaw, &lookPitch);
                 /* A wider view than the game's (G64_FP_FOV). It never narrows a view the game made wider (a cheat's
                    wide view). In VR the eyes' own view stands below. */
                 if (!vrOn) {

@@ -171,7 +171,7 @@ static void client_final(void *user, uint32_t frame, const void *state) {
 /* A player's controller: a new stick and buttons every 8 frames, from a hash of the player and the frame. */
 static rb_input controller(int player, uint32_t frame) {
     uint32_t h = (uint32_t)player * 0x9e3779b1u ^ (frame / 8) * 0x85ebca77u;
-    rb_input in;
+    rb_input in = {0};
     h ^= h >> 15;
     h *= 0x2c1b3c6du;
     h ^= h >> 12;
@@ -179,6 +179,11 @@ static rb_input controller(int player, uint32_t frame) {
     in.y = (int8_t)((int)((h >> 8) % 161) - 80);
     in.buttons = (h >> 20) % 5 == 0 ? 0x8000 : 0;
     in.present = 1;
+    /* Two players of three also send a look. */
+    if (player % 3 != 2 && (h >> 4) % 4 != 0) {
+        in.look_yaw = (uint16_t)(h >> 3);
+        in.look_pitch = (uint16_t)(1 + (h >> 9) % 65535);
+    }
     return in;
 }
 
@@ -454,15 +459,18 @@ static size_t make_message(world *w, uint8_t *m, size_t cap, int from, uint32_t 
         put32le(m + 2, near - rnd(w) % 4);
         put32le(m + 6, near + rnd(w) % 300 - 20);
         m[10] = (uint8_t)count;
-        len = 11 + 4 * count;
+        len = 11 + RB_INPUT_SIZE * count;
         break;
     case 2: /* confirm */
         count = 1 + rnd(w) % 32;
-        m[0] = 2, m[1] = 4;
+        m[0] = 2, m[1] = 4 | 0x80;
         put32le(m + 2, near + rnd(w) % 200 - 20);
         m[6] = (uint8_t)count;
         put32le(m + 7, near + rnd(w) % 400);
+        /* The frames, then a mask without looks for each frame. */
         len = 11 + 18 * count;
+        memset(m + len, 0, 2 * count);
+        len += 2 * count;
         /* The events after the frames: none, or one for a random frame. */
         if (rnd(w) % 2) {
             m[len] = 0;

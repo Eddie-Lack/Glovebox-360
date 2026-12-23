@@ -1347,6 +1347,19 @@ static int api_first_person(lua_State *L) {
     return 0;
 }
 
+int G64Look(int player, float *yaw, float *pitch);
+
+/* game.look(p): the direction of player p's first-person view: the yaw and the pitch in radians. Nothing while the
+   game has none for p. From the first call, each machine sends its view's direction with its input. */
+static int api_look(lua_State *L) {
+    float yaw = 0, pitch = 0;
+    if (!G64Look(player_arg(L, 1), &yaw, &pitch))
+        return 0;
+    lua_pushnumber(L, yaw);
+    lua_pushnumber(L, pitch);
+    return 2;
+}
+
 /* game.ball_forms(mask): the forms R's change may give, a bit for each kind as game.ball_type numbers them: 1 rubber,
    2 bowling, 8 bearing, 64 crystal. game.ball_forms() gives the game's own rule back. The other bits are left out. */
 static int api_ball_forms(lua_State *L) {
@@ -2203,7 +2216,7 @@ static const luaL_Reg api[] = {{"frame", api_frame}, {"custom", api_custom}, {"c
                                {"clone", api_clone},         {"clone_pos", api_clone_pos},
                                {"garib_count", api_garib_count}, {"garib", api_garib},
                                {"tint_garib", api_tint_garib},
-                               {"first_person", api_first_person},
+                               {"first_person", api_first_person}, {"look", api_look},
                                {"ball_forms", api_ball_forms}, {"power_ball", api_power_ball},
                                {"boost", api_boost},
                                {NULL, NULL}};
@@ -2374,7 +2387,7 @@ static int api_input(lua_State *L) {
                                         "drift",    "lag",     "ghost",     "no_a",      "no_b",     "hiccups",
                                         "tiptoe",   "full",    "dpad",      "no_c",      "spin",     "auto_run",
                                         "sticky",   "shuffle", "stutter",   "bunny",     "eight",    "red_light",
-                                        NULL};
+                                        "no_z",     NULL};
     G64ChaosInput(luaL_checkoption(L, 1, NULL, kinds));
     return 0;
 }
