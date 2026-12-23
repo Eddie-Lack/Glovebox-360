@@ -166,6 +166,12 @@ Every call is a field of the table `game`. A call marked *hook* may be made insi
 - **`game.pod_mirror`**: game.pod_mirror(on): true mirrors the track.
 - **`game.pod_bag`**: game.pod_bag(on): true hides a garib bag off the line in the next race.
 
+### The calls' version
+
+This game has version 2 of the calls. A pack names the version it was made for with `api=` in its `pack.txt`, and a game with a lower version refuses the pack. Version 1 is every call that is not listed here.
+
+- Version 2: `game.ball_place`, `game.ball_push`, `game.ball_speed`, `game.camera`, `game.turn`, `game.stick`, `game.look`.
+
 ### Lua's own math
 
 `math.sin` and `math.cos` are the game's own, the same on every machine. The other calls of `math` that are left out are listed below.
