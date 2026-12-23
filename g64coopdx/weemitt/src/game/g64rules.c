@@ -251,6 +251,44 @@ void G64RulesPush(s32 p, f32 x, f32 y, f32 z) {
     G64RulesPlayerOut(slot);
 }
 
+/* A free ball: one that no glove holds or walks on, and that the game hasn't parked out of play. */
+static s32 ball_free(void) {
+    return ball.link != &hand && hand.link != &ball && !ballStatic;
+}
+
+s32 G64RulesBallPlace(s32 p, f32 x, f32 y, f32 z) {
+    s32 slot = G64RulesPlayerIn(p), ok;
+    if (slot < 0)
+        return 0;
+    ok = ball_free();
+    if (ok) {
+        ball.pos.x = x, ball.pos.y = y, ball.pos.z = z;
+        ZERO_VECTOR(&ball.vel);
+    }
+    G64RulesPlayerOut(slot);
+    return ok;
+}
+
+s32 G64RulesBallPush(s32 p, f32 x, f32 y, f32 z) {
+    s32 slot = G64RulesPlayerIn(p), ok;
+    if (slot < 0)
+        return 0;
+    ok = ball_free();
+    if (ok)
+        ball.vel.x += clampf(x), ball.vel.y += clampf(y), ball.vel.z += clampf(z);
+    G64RulesPlayerOut(slot);
+    return ok;
+}
+
+s32 G64RulesBallSpeed(s32 p, f32 *x, f32 *y, f32 *z) {
+    s32 slot = G64RulesPlayerIn(p);
+    if (slot < 0)
+        return 0;
+    *x = ball.vel.x, *y = ball.vel.y, *z = ball.vel.z;
+    G64RulesPlayerOut(slot);
+    return 1;
+}
+
 s32 G64RulesHasBall(s32 p) {
     s32 slot = G64RulesPlayerIn(p), has;
     if (slot < 0)

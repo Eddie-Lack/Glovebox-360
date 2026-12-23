@@ -211,6 +211,9 @@ and KEEP BALL use their state. What they set is part of the game's state, as wit
 | `game.pause_row(name, on)` | with `false`, every player's pause menu hides the row `name`: `"checkpoint"` (**Checkpoint**) or `"hub"` (**Exit**, **Back to the hub**). The game also takes no such choice from a player's input. `true` shows it again. Hide and Seek, Prop Hunt, Tag and Hot Potato hide **Checkpoint**. See docs/pause-menu.md |
 | `game.push(p, x, y, z)` | adds a speed to player `p`'s glove, and to its ball when the glove holds it or walks on it. Each part is from -200 to 200. The game's own moves and walls act on it as on any speed |
 | `game.has_ball(p)` | `true` while player `p`'s glove holds its ball, bounces it or walks on it |
+| `game.ball_place(p, x, y, z)` | puts player `p`'s free ball at a place, at rest. Each coordinate is from -100000 to 100000. A free ball is one that no glove holds or walks on, and that the game doesn't hold out of play. Gives `true` when it did |
+| `game.ball_push(p, x, y, z)` | adds a speed to player `p`'s free ball. Each part is from -200 to 200. The game's own gravity, floors and walls act on it as on any speed. Gives `true` when it did |
+| `game.ball_speed(p)` | the speed of player `p`'s ball: three numbers `x, y, z`, in the game's units a frame |
 | `game.take_life(p)` | takes one of player `p`'s lives, down to 0. Gives `true` when it took one. Online, a death takes no life: this is the way a script takes one |
 | `game.ball_text(p, text)` | shows a short text over player `p`'s ball for 10 frames, such as a countdown. `game.ball_text(p, text, frames)` shows it for that many frames, 1 to 1200. It follows the ball, and every player in the level sees it in their own view. A new text takes the old one's place, and an empty text takes it away. The text is cut to 8 characters of plain ASCII. The window draws it over the picture: the VR headset doesn't show it |
 

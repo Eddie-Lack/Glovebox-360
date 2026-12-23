@@ -24,6 +24,12 @@ void G64RulesPauseRow(s32 row, s32 on);
 u32 G64RulesPauseHidden(void);
 /* Adds a speed to player p's glove, and to its ball when the glove has it. */
 void G64RulesPush(s32 p, f32 x, f32 y, f32 z);
+/* Player p's free ball: one that no glove holds or walks on, and that isn't parked. G64RulesBallPlace puts it at a
+   place, at rest. G64RulesBallPush adds a speed to it. Each gives 1 when it did. G64RulesBallSpeed gives the ball's
+   speed, free or not, and 0 for a player who isn't here. */
+s32 G64RulesBallPlace(s32 p, f32 x, f32 y, f32 z);
+s32 G64RulesBallPush(s32 p, f32 x, f32 y, f32 z);
+s32 G64RulesBallSpeed(s32 p, f32 *x, f32 *y, f32 *z);
 /* 1 when player p's glove has its ball: holds it, bounces it, or walks on it. -1 for a player who isn't here. */
 s32 G64RulesHasBall(s32 p);
 /* One life fewer for player p, down to 0. 1 when a life was taken. */

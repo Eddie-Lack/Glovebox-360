@@ -281,6 +281,18 @@ void G64RulesPush(int p, float x, float y, float z) {
 int G64RulesHasBall(int p) {
     return p == 0;
 }
+int G64RulesBallPlace(int p, float x, float y, float z) {
+    (void)x, (void)y, (void)z;
+    return p == 0;
+}
+int G64RulesBallPush(int p, float x, float y, float z) {
+    (void)x, (void)y, (void)z;
+    return p == 0;
+}
+int G64RulesBallSpeed(int p, float *x, float *y, float *z) {
+    *x = *y = *z = 0;
+    return p == 0;
+}
 int G64RulesTakeLife(int p) {
     return p == 0;
 }

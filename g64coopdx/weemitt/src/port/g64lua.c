@@ -1458,6 +1458,43 @@ static int api_push(lua_State *L) {
     return 0;
 }
 
+int G64RulesBallPlace(int p, float x, float y, float z);
+int G64RulesBallPush(int p, float x, float y, float z);
+int G64RulesBallSpeed(int p, float *x, float *y, float *z);
+
+/* game.ball_place(p, x, y, z): puts player p's free ball at a place, at rest. Each coordinate is from -100000 to
+   100000. Gives true when it did: false for a ball that a glove holds or walks on, and for one the game holds out of
+   play. */
+static int api_ball_place(lua_State *L) {
+    int p = player_arg(L, 1);
+    float x = coord_arg(L, 2), y = coord_arg(L, 3), z = coord_arg(L, 4);
+    lua_pushboolean(L, G64PlayerInLevel(p) && G64RulesBallPlace(p, x, y, z));
+    return 1;
+}
+
+/* game.ball_push(p, x, y, z): adds a speed to player p's free ball, each part from -200 to 200. Gives true when it
+   did: false for a ball that a glove holds or walks on, and for one the game holds out of play. */
+static int api_ball_push(lua_State *L) {
+    int p = player_arg(L, 1);
+    float v[3];
+    int i;
+    for (i = 0; i < 3; i++) {
+        lua_Number n = luaL_checknumber(L, 2 + i);
+        luaL_argcheck(L, n >= -200.0 && n <= 200.0, 2 + i, "a push is from -200 to 200");
+        v[i] = (float)n;
+    }
+    lua_pushboolean(L, G64PlayerInLevel(p) && G64RulesBallPush(p, v[0], v[1], v[2]));
+    return 1;
+}
+
+/* game.ball_speed(p): the speed of player p's ball: three numbers x, y, z, in the game's units a frame. Nothing when
+   the player isn't in this level. */
+static int api_ball_speed(lua_State *L) {
+    int p = player_arg(L, 1);
+    float x = 0, y = 0, z = 0;
+    return push_place(L, G64PlayerInLevel(p) && G64RulesBallSpeed(p, &x, &y, &z), x, y, z);
+}
+
 /* game.has_ball(p): true while player p's glove holds its ball, bounces it or walks on it. */
 static int api_has_ball(lua_State *L) {
     int p = player_arg(L, 1);
@@ -1481,6 +1518,8 @@ static const luaL_Reg rules_api[] = {{"line", api_line},           {"tint_ball",
                                      {"pause_row", api_pause_row},
                                      {"push", api_push},           {"has_ball", api_has_ball},
                                      {"take_life", api_take_life}, {"ball_text", api_ball_text},
+                                     {"ball_place", api_ball_place}, {"ball_push", api_ball_push},
+                                     {"ball_speed", api_ball_speed},
                                      {NULL, NULL}};
 /* ---- Calls for hide-and-seek game modes (weemitt's g64hide.c; docs/scripts.md, "Calls for hide-and-seek modes").
    Their own table, put into game after the others (hide_api). */

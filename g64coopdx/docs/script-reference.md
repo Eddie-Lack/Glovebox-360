@@ -78,6 +78,9 @@ Every call is a field of the table `game`. A call marked *hook* may be made insi
 - **`game.has_ball`**: game.has_ball(p): true while player p's glove holds its ball, bounces it or walks on it.
 - **`game.take_life`**: game.take_life(p): one life fewer for player p, down to 0. Gives true when a life was taken.
 - **`game.ball_text`**: game.ball_text(p, text): a short text over player p's ball, for every player in the level to see, for 10 frames. game.ball_text(p, text, frames): for that many frames, 1 to 1200. An empty text takes it away. The text is cut to 8 characters, and a character that is not plain printable ASCII becomes a question mark.
+- **`game.ball_place`**: game.ball_place(p, x, y, z): puts player p's free ball at a place, at rest. Each coordinate is from -100000 to 100000. Gives true when it did: false for a ball that a glove holds or walks on, and for one the game holds out of play.
+- **`game.ball_push`**: game.ball_push(p, x, y, z): adds a speed to player p's free ball, each part from -200 to 200. Gives true when it did: false for a ball that a glove holds or walks on, and for one the game holds out of play.
+- **`game.ball_speed`**: game.ball_speed(p): the speed of player p's ball: three numbers x, y, z, in the game's units a frame. Nothing when the player isn't in this level.
 
 ### Hide-and-seek modes
 
