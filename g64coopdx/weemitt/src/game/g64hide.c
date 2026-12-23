@@ -558,6 +558,11 @@ static void ghost_release(void) {
 /* 1 when the glove in the globals may become a ghost now: as for the Forge's edit mode, a glove that dies, comes
    back, rides something or is losing its ball stays in play until it's free. */
 static s32 ghost_may(s32 p) {
+    f32 gy;
+    s32 dry;
+    /* A glove that falls into a pit has no ground to walk on as a ghost. It stays in play until it is back. */
+    if (!ghost_floor(hand.pos.x, hand.pos.y, hand.pos.z, &gy, &dry))
+        return 0;
     return GameBeingPlayed() && !gameInfo.cameoActive && !G64ForgeParked(p) && !G64PlayerDying(p)
            && !handControl.deathTimer && !handControl.attachedTo && !ballControl.enemy && !ballControl.loseTimer
            && (hand.link == NULL || hand.link == &ball) && controlMethod == CONTROL_HAND;

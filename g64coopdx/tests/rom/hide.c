@@ -18,6 +18,8 @@
  *     glove then stays still; a find; the next round.
  *   - A glove that looks like an object from its level's first frames walks, and its camera's point follows it: in
  *     Atlantis 1, and in a boss arena without its boss, where the level's opening still holds the glove's control.
+ *     From the script's frame 200 in Atlantis 1, player 1 falls into a pit when it turns into an object: it comes
+ *     back at its checkpoint and walks.
  *   - Tag: a touch passes "it"; the player who passed it can't get it back for 2 seconds, and can after; the round
  *     ends with the longest time as the loser; the next round starts with the next player.
  *   - In a mod the players stay together: a player sent to a level takes the others along, and a late joiner joins
@@ -1188,6 +1190,7 @@ int main(int argc, char **argv) {
     ghosts(e, boot, 1);
     walks(e, boot, ATLANTIS1, 0, 2, 1);
     walks(e, boot, 38, 1, 2, 1);
+    walks(e, boot, ATLANTIS1, 0, 2, 200);
     tag(e, boot);
     together(e, boot);
     bosses(e, boot);
