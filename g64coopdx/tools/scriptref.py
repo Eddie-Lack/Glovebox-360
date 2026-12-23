@@ -19,6 +19,8 @@ ROOT = os.path.join(HERE, "..")
 SOURCE = os.path.join(ROOT, "weemitt", "src", "port", "g64lua.c")
 GAME = os.path.join(ROOT, "weemitt", "src", "game")
 OUT = os.path.join(ROOT, "docs", "script-reference.md")
+VERSIONS = os.path.join(HERE, "script-api.txt")
+PACK = os.path.join(ROOT, "src", "client", "pack.h")
 
 # The tables of calls, in the order the reference shows them, with a title for each.
 TABLES = [
@@ -86,6 +88,29 @@ def number(expr):
     return eval(expr.replace("u", ""))
 
 
+def versions(calls):
+    """Each version's calls from script-api.txt, and what is wrong with the list: a call of the code in no version, a
+    name that is no call, a call listed twice, or a highest version that isn't the game's own (G64_PACK_API)."""
+    by, wrong, seen = {}, [], set()
+    with open(VERSIONS) as f:
+        for line in f:
+            words = line.split()
+            if not words or words[0].startswith("#"):
+                continue
+            for call in words[1:]:
+                if call in seen:
+                    wrong.append("%s is listed twice" % call)
+                seen.add(call)
+                by.setdefault(int(words[0]), []).append(call)
+    wrong += ["game.%s is in no version" % c for c in calls if c not in seen]
+    wrong += ["%s is no call of the game" % c for c in sorted(seen) if c not in calls]
+    with open(PACK) as f:
+        api = number(define(f.read(), "G64_PACK_API"))
+    if not by or max(by) != api:
+        wrong.append("the highest version isn't G64_PACK_API (%d)" % api)
+    return by, api, wrong
+
+
 def hooks():
     names = set()
     for n in sorted(os.listdir(GAME)):
@@ -132,6 +157,17 @@ def make():
             mark = " *hook*" if call in hook_calls else ""
             w("- **`game.%s`**%s: %s" % (call, mark, body))
         w("")
+    by, api, wrong = versions(sorted(seen))
+    w("### The calls' version")
+    w("")
+    w("This game has version %d of the calls. A pack names the version it was made for with `api=` in its "
+      "`pack.txt`, and a game with a lower version refuses the pack. Version 1 is every call that is not listed here."
+      % api)
+    w("")
+    for v in sorted(by):
+        if v > 1:
+            w("- Version %d: %s." % (v, ", ".join("`game.%s`" % c for c in by[v])))
+    w("")
     w("### Lua's own math")
     w("")
     w("`math.sin` and `math.cos` are the game's own, the same on every machine. The other calls of `math` that are "
@@ -178,14 +214,14 @@ def make():
     w("- Items on the screens: %d, each text up to %d characters." %
       (number(define(hud, "G64_HUD_MAX")), number(define(hud, "G64_HUD_TEXT"))))
     w("")
-    return "\n".join(out), missing
+    return "\n".join(out), missing, wrong
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--check", action="store_true")
     args = p.parse_args()
-    text, missing = make()
+    text, missing, wrong = make()
     if args.check:
         try:
             with open(OUT) as f:
@@ -197,9 +233,11 @@ def main():
             print("scriptref: docs/script-reference.md doesn't match the code. Run make scriptref.")
         if missing:
             print("scriptref: calls without a comment in g64lua.c: %s" % ", ".join(missing))
-        if ok and not missing:
+        for w in wrong:
+            print("scriptref: tools/script-api.txt: %s" % w)
+        if ok and not missing and not wrong:
             print("scriptref: docs/script-reference.md matches the code")
-        sys.exit(0 if ok and not missing else 1)
+        sys.exit(0 if ok and not missing and not wrong else 1)
     with open(OUT, "w", newline="\n") as f:
         f.write(text)
     print("scriptref: wrote docs/script-reference.md: %s" % (
