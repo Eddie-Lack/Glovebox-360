@@ -88,7 +88,7 @@ static void client_final(void *user, uint32_t frame, const void *state) {
 }
 
 static rb_input controller(int p, uint32_t f) {
-    rb_input in;
+    rb_input in = {0};
     in.x = (int8_t)(((int)(f / 7) * 37 + p * 11) % 161 - 80);
     in.y = (int8_t)(((int)(f / 5) * 53 + p * 17) % 161 - 80);
     in.buttons = (f / 9 + (uint32_t)p) % 4 == 0 ? 0x8000 : 0;

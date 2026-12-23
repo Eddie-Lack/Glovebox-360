@@ -15,6 +15,10 @@
  *     garibs in place of the 6 it chose at its start, before the option came.
  *   - A script turns the first-person mode on and then off: every machine's game has the mode, and its hash holds
  *     it. FIRST PERSON, the custom option, is in custom.c.
+ *   - A script reads where the players look (game.look): player 0's view stays, player 1's turns every frame and
+ *     has no direction in some frames. Both machines read the same values, and nothing before the first call.
+ *   - game.input('no_z'): a glove whose player taps Z stays where it is, and the script still reads Z. Without
+ *     the call the taps move the glove.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: mods ROM. Without a ROM file it prints that it was skipped and exits with 0. make mods runs it. */
@@ -123,6 +127,11 @@ static void check(int ok, const char *what) {
    back and run frames again. With still set, player 1's stick only moves a little inside the game's dead zone: the
    glove stays still, but the guesses are still wrong at times. */
 static int jumper;
+/* With looker set, the players' inputs carry a view direction: player 0 a quarter turn left and a quarter of the way
+   up, player 1 another one every frame, and none in 5 frames of every 50. */
+static int looker;
+/* With zTapper set, player 0 presses Z for 4 frames of every 8. */
+static int zTapper;
 
 static rb_input controller(int p, uint32_t f) {
     rb_input in;
@@ -133,6 +142,16 @@ static rb_input controller(int p, uint32_t f) {
     /* With jumper set, player 0 presses A for 2 frames of every 60, and again 12 frames later in the air. */
     if (p == 0 && jumper && (f % 60 < 2 || (f % 60 >= 12 && f % 60 < 14)))
         in.buttons = 0x8000;
+    if (zTapper && p == 0 && f % 8 < 4)
+        in.buttons |= 0x2000;
+    if (looker && p == 0) {
+        in.look_yaw = 16384;
+        in.look_pitch = 32768 + 8192;
+    }
+    if (looker && p == 1 && f % 50 >= 5) {
+        in.look_yaw = (uint16_t)(f * 2579u);
+        in.look_pitch = (uint16_t)(1 + f * 131u % 65535u);
+    }
     return in;
 }
 
@@ -508,6 +527,111 @@ static void first_person(Engine *e, const void *boot, int mode, const char *name
     stop(e, rom, romSize);
 }
 
+/* The test's lines for game.look: the first call is at frame 60. The sums stop at frame 250, which every machine has
+   confirmed when the test reads them. */
+static const char lookLines[] =
+    "game.first_person('steady')\n"
+    "lookEarly, lookN0, lookN1, lookNone1, lookSum = 0, 0, 0, 0, 0\n"
+    "lookY0, lookP0 = -9, -9\n"
+    "function on_frame()\n"
+    "  local f = game.frame()\n"
+    "  if f < 60 or f > 250 then return end\n"
+    "  local y, p = game.look(0)\n"
+    "  if y then lookN0 = lookN0 + 1; lookY0 = y; lookP0 = p end\n"
+    "  if y and f == 60 then lookEarly = 1 end\n"
+    "  y, p = game.look(1)\n"
+    "  if y then lookN1 = lookN1 + 1; lookSum = lookSum + math.sin(y) * math.cos(p)\n"
+    "  elseif f > 62 then lookNone1 = lookNone1 + 1 end\n"
+    "  if game.look(2) or game.look(15) then lookEarly = 1 end\n"
+    "end\n";
+
+static void look(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    double v[2][7];
+    unsigned h[2] = {0, 0};
+    int p, k, ok = 1;
+    static const char *const names[7] = {"lookEarly", "lookN0", "lookN1", "lookNone1", "lookSum", "lookY0", "lookP0"};
+    still = 0;
+    looker = 1;
+    if (!start(e, boot, ATLANTIS1, NULL, lookLines)) {
+        looker = 0;
+        return;
+    }
+    run(40);
+    for (p = 0; p < PLAYERS; p++)
+        ok &= in_game(p) && G64ModsHash() != 0;
+    run(260);
+    for (p = 0; p < PLAYERS; p++) {
+        ok &= in_game(p) && G64LuaActive();
+        for (k = 0; k < 7; k++)
+            v[p][k] = G64LuaGlobal(names[k]);
+        h[p] = G64ModsHash();
+    }
+    snprintf(text, sizeof text,
+             "game.look: player 0 looks along yaw %.4f and pitch %.4f in %.0f frames; player 1 has a direction in %.0f "
+             "frames and none in %.0f (sum %.4f); nothing at the first call (%.0f)",
+             v[0][5], v[0][6], v[0][1], v[0][2], v[0][3], v[0][4], v[0][0]);
+    check(ok && v[0][0] == 0 && v[0][1] >= 185 && v[0][2] >= 160 && v[0][3] >= 15 && v[0][5] > 1.5707 &&
+              v[0][5] < 1.5709 && v[0][6] > 0.3926 && v[0][6] < 0.3928,
+          text);
+    /* The machines are at different frames, and player 1's direction of the frame is in the hash: the host's hash
+       checks compare equal frames (clean). */
+    check(memcmp(v[0], v[1], sizeof v[0]) == 0 && h[0] != 0 && h[1] != 0,
+          "game.look: both machines read the same directions, and their hashes hold them");
+    clean("game.look in Atlantis 1");
+    looker = 0;
+    stop(e, rom, romSize);
+}
+
+/* The test's lines for game.input('no_z'): from frame 100 on, how far player 0's glove is from where it was then, and
+   the frames in which the script read Z. */
+static const char noZLines[] =
+    "zX, zZ, zFar, zSeen = 0, 0, 0, 0\n"
+    "function on_frame()\n"
+    "  local f = game.frame()\n"
+    "  if not game.has_player(0) or f < 100 or f > 300 then return end\n"
+    "  local x, y, z = game.pos(0)\n"
+    "  if f == 100 then zX, zZ = x, z end\n"
+    "  local d = math.sqrt((x - zX) ^ 2 + (z - zZ) ^ 2)\n"
+    "  if d > zFar then zFar = d end\n"
+    "  if game.buttons(0) & 0x2000 ~= 0 then zSeen = zSeen + 1 end\n"
+    "end\n";
+
+static void no_z(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300], lines[1024];
+    double far[2][2], seen[2][2];
+    int p, pass, ok = 1;
+    for (pass = 0; pass < 2; pass++) {
+        still = 0;
+        zTapper = 1;
+        snprintf(lines, sizeof lines, "%s%s", pass ? "game.input('no_z')\n" : "", noZLines);
+        if (!start(e, boot, ATLANTIS1, NULL, lines)) {
+            zTapper = 0;
+            return;
+        }
+        run(350);
+        for (p = 0; p < PLAYERS; p++) {
+            ok &= in_game(p) && G64LuaActive();
+            far[pass][p] = G64LuaGlobal("zFar");
+            seen[pass][p] = G64LuaGlobal("zSeen");
+        }
+        clean(pass ? "game.input('no_z') in Atlantis 1" : "Z taps in Atlantis 1");
+        zTapper = 0;
+        stop(e, rom, romSize);
+    }
+    snprintf(text, sizeof text,
+             "game.input('no_z'): Z taps move the glove %.0f without it and %.0f with it; the script reads Z in %.0f "
+             "frames",
+             far[0][0], far[1][0], seen[1][0]);
+    check(ok && far[0][0] > 100 && far[1][0] < 5 && seen[1][0] >= 95 && seen[0][0] == seen[1][0] &&
+              far[0][0] == far[0][1] && far[1][0] == far[1][1] && seen[1][0] == seen[1][1],
+          text);
+}
+
 /* The events of phase 5 in the real game, online: on_start runs once on every machine; player 0's jumps and double
    jumps come as on_action; a puzzle variable that the script sets comes back as on_puzzle; the level's enemies can
    be read. The counts are the same on every machine. */
@@ -837,6 +961,8 @@ int main(int argc, char **argv) {
     clones(e, boot);
     first_person(e, boot, 1, "game.first_person('always')");
     first_person(e, boot, 2, "game.first_person('steady')");
+    look(e, boot);
+    no_z(e, boot);
     events(e, boot);
     hooks(e, boot);
     objects(e, boot);

@@ -98,7 +98,7 @@ static void on_client_final(void *user, uint32_t frame, const void *state) {
 /* Player 0 walks, runs and jumps; a new stick and buttons every 12 frames. */
 static rb_input controller(int player, uint32_t frame) {
     uint32_t h = (uint32_t)player * 0x9e3779b1u ^ (frame / 12) * 0x85ebca77u;
-    rb_input in;
+    rb_input in = {0};
     h ^= h >> 15;
     h *= 0x2c1b3c6du;
     h ^= h >> 12;

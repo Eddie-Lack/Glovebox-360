@@ -362,6 +362,16 @@ const char *G64CustomBallText(int p) {
 void G64SetFirstPerson(int mode) {
     firstPerson = mode;
 }
+/* Player 1 has a view direction. The others have none. */
+static int lookAsked;
+int G64Look(int player, float *yaw, float *pitch) {
+    lookAsked++;
+    if (player != 1)
+        return 0;
+    *yaw = 1.5f;
+    *pitch = -0.25f;
+    return 1;
+}
 void G64SetBallForms(int mask) {
     ballForms = mask;
 }
@@ -1455,6 +1465,23 @@ int main(void) {
             surfaceY != -250.5f || cloneAt[4][0] != 1 || cloneAt[4][1] != 30 || cloneAt[63][0] != 0 ||
             garibTint[1] != 0xC040FF) {
             printf("FAIL calls for game modes\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* game.look: nothing for a player without a view direction, the yaw and the pitch for one who has it. */
+    {
+        static const char script[] =
+            "local a, b = game.look(0)\n"
+            "local yaw, pitch = game.look(1)\n"
+            "game.log((a == nil and b == nil and 'nil nil' or 'SOMETHING') .. ' ' .. yaw * 100 // 1 .. ' ' .. pitch * 100 // 1 .. ' ' ..\n"
+            "         ((pcall(game.look, 16) or pcall(game.look, -1) or pcall(game.look)) and 'ALLOWED' or 'refused'))\n";
+        printf("game.look\n");
+        lookAsked = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        if (!G64LuaActive() || lookAsked != 2) {
+            printf("FAIL game.look\n");
             failed++;
         }
         G64LuaReset();

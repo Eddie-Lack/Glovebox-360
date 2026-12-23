@@ -156,6 +156,10 @@ float g64_fp_steady_step(g64_fp_steady *s, float dx, float dz, float heading);
  * point it looks at and the view's up direction, and returns 1; returns 0 when the game's camera stays. */
 int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t frame, const g64_fp_glove *g,
                 float eye[3], float look[3], float up[3]);
+/* The direction from eye to look as an input carries it (rb_input's look_yaw and look_pitch; weemitt's g64mods.h):
+ * the yaw as 65536 steps a turn, in the convention of camera.rot.y, and the pitch as 32768 plus 32767 steps a quarter
+ * turn, up positive. The pitch is never 0, which stands for no direction. */
+void g64_fp_look_code(const float eye[3], const float look[3], uint16_t *yaw, uint16_t *pitch);
 /* One game frame of input, as freecam.h's g64_freecam_input. Does nothing while the last view wasn't first person. */
 void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y);
 /* Turns the heading by radians (positive turns left): VR's snap and smooth turn (vrinput.h). Does nothing while the last
