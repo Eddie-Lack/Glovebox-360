@@ -1279,17 +1279,134 @@ s32 IsActorFacingPoint(Actor *actor, Vec3 *target, f32 range) {
     return FindShortestAngle(actor->rot.y, Aabs(atan2(d.x, d.z))) < range;
 }
 
+/* The camera's part of UpdateActorPositionDependencies. g64coopdx: with ghost set, for a glove that is out of play
+   (g64hide.c). Such a glove has no ball and no action. */
+static void FollowCameraFocus(s32 ghost) {
+    Vec3 temp;
+    Vec3 temp2;
+    f32 tempf;
+    f32 val;
+    f32 dist;
+    f32 camSpeed;
+    f32 step;
+    f32 maxStep;
+    f64 damp;
+
+    if (cameraInfo.mode) {
+        CalcCameraRot();
+        if (cameraInfo.overrideTimer == 0 && cameraInfo.targetFrozen == 0) {
+            if (ghost) {
+                if (cameraInfo.focus == &ball.pos) {
+                    cameraInfo.focus = &hand.pos;
+                    cameraInfo.focusVel = &hand.vel;
+                }
+            } else if (cameraInfo.focus == &hand.pos && TrackBall()) {
+                cameraInfo.focus = &ball.pos;
+                cameraInfo.focusVel = &ball.vel;
+            } else if (cameraInfo.focus == &ball.pos
+                       && (hand.state->mode == HAND_THROWAIM || hand.state->mode == HAND_AIRBOURNEWHACK)) {
+                cameraInfo.focus = &hand.pos;
+                cameraInfo.focusVel = &hand.vel;
+            }
+            if (!ghost && (cameraInfo.focus == &hand.pos || cameraInfo.focus == &ball.pos)
+                && hand.state->mode == HAND_BOUNCE) {
+                cameraInfo.targetY = ball.pos.y + (hand.pos.y - ball.pos.y) / 2.0f;
+            } else {
+                cameraInfo.targetY = cameraInfo.focus->y + cameraInfo.targetOffsetY;
+            }
+            cameraInfo.targetOffsetY = cameraInfo.distance / 11.0f;
+            /* The camera's height closes a third of the gap per original frame, at most half the follow speed. */
+            if (cameraInfo.actor.pos.y < cameraInfo.targetY) {
+                step = (cameraInfo.targetY - cameraInfo.actor.pos.y) / CameraFollowDiv(3.0f);
+                maxStep = cameraInfo.followSpeed / 2.0f * deltaTime * cameraFollowSpeed;
+                cameraInfo.actor.pos.y += maxStep > step ? step : maxStep;
+            }
+            if (cameraInfo.actor.pos.y > cameraInfo.targetY) {
+                step = (cameraInfo.actor.pos.y - cameraInfo.targetY) / CameraFollowDiv(3.0f);
+                maxStep = cameraInfo.followSpeed / 2.0f * deltaTime * cameraFollowSpeed;
+                cameraInfo.actor.pos.y -= maxStep > step ? step : maxStep;
+            }
+            /* UpdateActor has damped the camera's height speed by DeltaDamp(k) in this update, with k its friction.
+               On the N64 the two factors make one damping of 0.8 * k per frame. Two linear dampings in a short
+               update take off more than that, and the camera would rise too slowly. This factor makes the update's
+               total DeltaDamp(0.8 * k). */
+            if (deltaTime == 1.0f || (camera.flags & 0x8000)) {
+                damp = DeltaDampD(0.8);
+            } else {
+                damp = DeltaDampD(0.8 * camera.phys->friction) / DeltaDampD(camera.phys->friction);
+            }
+            camera.vel.y *= damp;
+            if (cameraInfo.sideOffsetEnabled && gameInfo.cameoActive == 0) {
+                if (ghost || hand.state->mode != HAND_BALLWALK) {
+                    val = FindShortestAngleSigned(camera.rot.y, Aabs(hand.rot.y + PI));
+                } else {
+                    val = FindShortestAngleSigned(camera.rot.y, hand.rot.y);
+                }
+                tempf = ABS(PI - ABS(val));
+                if (tempf < 0.4 || tempf > PI - 0.4) {
+                    cameraInfo.sideOffsetAim = 0.0f;
+                } else if ((tempf > 0.5 && tempf < PI - 0.5) || (tempf < PI - 0.5 && tempf > 0.5)) {
+                    if (val > 0.0f) {
+                        cameraInfo.sideOffsetAim = MIN(cameraInfo.distance / 10.0f, 40.0f);
+                    } else {
+                        cameraInfo.sideOffsetAim = MAX(-40.0f, -cameraInfo.distance / 10.0f);
+                    }
+                }
+                val = (cameraInfo.sideOffsetAim - cameraInfo.sideOffset) / 10.0f;
+                if (val > 0.0f) {
+                    val = MIN(val, 0.5);
+                } else {
+                    val = MAX(-0.5, val);
+                }
+                /* A damped spring: val is its acceleration per original frame. The original damps that
+                   acceleration in the same frame, before the move. Scaled by 0.6 / damp, it gives the original's
+                   steady speed, val * 0.6 / 0.4 per frame, at any deltaTime. */
+                damp = DeltaDampD(0.6);
+                cameraInfo.sideOffsetVel = (cameraInfo.sideOffsetVel + (f32)(val * deltaTime * (0.6 / damp))) * damp;
+                cameraInfo.sideOffset += cameraInfo.sideOffsetVel * deltaTime;
+                temp.x = cameraInfo.sideOffset;
+                temp.y = 0.0f;
+                temp.z = 0.0f;
+                RotateVector2D(&temp, &temp, camera.rot.y);
+            } else {
+                ZERO_VECTOR(&temp);
+            }
+        } else {
+            ZERO_VECTOR(&temp);
+        }
+        if (cameraInfo.targetFrozen == 0) {
+            SubVector2D(&temp2, cameraInfo.focus, &cameraInfo.actor.pos);
+            AddToVector2D(&temp2, &temp);
+            if (cameraInfo.followTimer != 0) {
+                if (deltaTick) {
+                    cameraInfo.followTimer--;
+                }
+            } else if (cameraInfo.followSpeed < 20.0f) {
+                cameraInfo.followSpeed += MIN((20.0f - cameraInfo.followSpeed) * DeltaLerp(0.125f), deltaTime);
+            }
+            /* The camera moves at most followSpeed per original frame towards its focus. */
+            camSpeed = cameraInfo.followSpeed * deltaTime;
+            if (cameraFollowSpeed != 1.0f) {
+                camSpeed *= cameraFollowSpeed;
+            }
+            dist = LENGTH_2D(&temp2);
+            if (dist > camSpeed) {
+                AddToOneScaledVector2D(&cameraInfo.actor.pos, &temp2, camSpeed / dist);
+            } else {
+                AddToVector2D(&cameraInfo.actor.pos, &temp2);
+            }
+        }
+        cameraInfo.sideOffsetEnabled = 1;
+    }
+}
+
 void UpdateActorPositionDependencies(void) {
     Vec3 temp;
     Vec3 temp2;
     Quat tempQ;
     f32 tempf;
     f32 val;
-    f32 dist;
-    f32 camSpeed;
     f32 approach;
-    f32 step;
-    f32 maxStep;
     f64 damp;
     s32 i;
 
@@ -1435,107 +1552,19 @@ void UpdateActorPositionDependencies(void) {
         val /= ball.speed;
         SCALE_VECTOR_2D(&ball.vel, MIN(1.6 - val, 0.9));
     }
-    if (cameraInfo.mode) {
-        CalcCameraRot();
-        if (cameraInfo.overrideTimer == 0 && cameraInfo.targetFrozen == 0) {
-            if (cameraInfo.focus == &hand.pos && TrackBall()) {
-                cameraInfo.focus = &ball.pos;
-                cameraInfo.focusVel = &ball.vel;
-            } else if (cameraInfo.focus == &ball.pos
-                       && (hand.state->mode == HAND_THROWAIM || hand.state->mode == HAND_AIRBOURNEWHACK)) {
-                cameraInfo.focus = &hand.pos;
-                cameraInfo.focusVel = &hand.vel;
-            }
-            if ((cameraInfo.focus == &hand.pos || cameraInfo.focus == &ball.pos)
-                && hand.state->mode == HAND_BOUNCE) {
-                cameraInfo.targetY = ball.pos.y + (hand.pos.y - ball.pos.y) / 2.0f;
-            } else {
-                cameraInfo.targetY = cameraInfo.focus->y + cameraInfo.targetOffsetY;
-            }
-            cameraInfo.targetOffsetY = cameraInfo.distance / 11.0f;
-            /* The camera's height closes a third of the gap per original frame, at most half the follow speed. */
-            if (cameraInfo.actor.pos.y < cameraInfo.targetY) {
-                step = (cameraInfo.targetY - cameraInfo.actor.pos.y) / CameraFollowDiv(3.0f);
-                maxStep = cameraInfo.followSpeed / 2.0f * deltaTime * cameraFollowSpeed;
-                cameraInfo.actor.pos.y += maxStep > step ? step : maxStep;
-            }
-            if (cameraInfo.actor.pos.y > cameraInfo.targetY) {
-                step = (cameraInfo.actor.pos.y - cameraInfo.targetY) / CameraFollowDiv(3.0f);
-                maxStep = cameraInfo.followSpeed / 2.0f * deltaTime * cameraFollowSpeed;
-                cameraInfo.actor.pos.y -= maxStep > step ? step : maxStep;
-            }
-            /* UpdateActor has damped the camera's height speed by DeltaDamp(k) in this update, with k its friction.
-               On the N64 the two factors make one damping of 0.8 * k per frame. Two linear dampings in a short
-               update take off more than that, and the camera would rise too slowly. This factor makes the update's
-               total DeltaDamp(0.8 * k). */
-            if (deltaTime == 1.0f || (camera.flags & 0x8000)) {
-                damp = DeltaDampD(0.8);
-            } else {
-                damp = DeltaDampD(0.8 * camera.phys->friction) / DeltaDampD(camera.phys->friction);
-            }
-            camera.vel.y *= damp;
-            if (cameraInfo.sideOffsetEnabled && gameInfo.cameoActive == 0) {
-                if (hand.state->mode != HAND_BALLWALK) {
-                    val = FindShortestAngleSigned(camera.rot.y, Aabs(hand.rot.y + PI));
-                } else {
-                    val = FindShortestAngleSigned(camera.rot.y, hand.rot.y);
-                }
-                tempf = ABS(PI - ABS(val));
-                if (tempf < 0.4 || tempf > PI - 0.4) {
-                    cameraInfo.sideOffsetAim = 0.0f;
-                } else if ((tempf > 0.5 && tempf < PI - 0.5) || (tempf < PI - 0.5 && tempf > 0.5)) {
-                    if (val > 0.0f) {
-                        cameraInfo.sideOffsetAim = MIN(cameraInfo.distance / 10.0f, 40.0f);
-                    } else {
-                        cameraInfo.sideOffsetAim = MAX(-40.0f, -cameraInfo.distance / 10.0f);
-                    }
-                }
-                val = (cameraInfo.sideOffsetAim - cameraInfo.sideOffset) / 10.0f;
-                if (val > 0.0f) {
-                    val = MIN(val, 0.5);
-                } else {
-                    val = MAX(-0.5, val);
-                }
-                /* A damped spring: val is its acceleration per original frame. The original damps that
-                   acceleration in the same frame, before the move. Scaled by 0.6 / damp, it gives the original's
-                   steady speed, val * 0.6 / 0.4 per frame, at any deltaTime. */
-                damp = DeltaDampD(0.6);
-                cameraInfo.sideOffsetVel = (cameraInfo.sideOffsetVel + (f32)(val * deltaTime * (0.6 / damp))) * damp;
-                cameraInfo.sideOffset += cameraInfo.sideOffsetVel * deltaTime;
-                temp.x = cameraInfo.sideOffset;
-                temp.y = 0.0f;
-                temp.z = 0.0f;
-                RotateVector2D(&temp, &temp, camera.rot.y);
-            } else {
-                ZERO_VECTOR(&temp);
-            }
-        } else {
-            ZERO_VECTOR(&temp);
-        }
-        if (cameraInfo.targetFrozen == 0) {
-            SubVector2D(&temp2, cameraInfo.focus, &cameraInfo.actor.pos);
-            AddToVector2D(&temp2, &temp);
-            if (cameraInfo.followTimer != 0) {
-                if (deltaTick) {
-                    cameraInfo.followTimer--;
-                }
-            } else if (cameraInfo.followSpeed < 20.0f) {
-                cameraInfo.followSpeed += MIN((20.0f - cameraInfo.followSpeed) * DeltaLerp(0.125f), deltaTime);
-            }
-            /* The camera moves at most followSpeed per original frame towards its focus. */
-            camSpeed = cameraInfo.followSpeed * deltaTime;
-            if (cameraFollowSpeed != 1.0f) {
-                camSpeed *= cameraFollowSpeed;
-            }
-            dist = LENGTH_2D(&temp2);
-            if (dist > camSpeed) {
-                AddToOneScaledVector2D(&cameraInfo.actor.pos, &temp2, camSpeed / dist);
-            } else {
-                AddToVector2D(&cameraInfo.actor.pos, &temp2);
-            }
-        }
-        cameraInfo.sideOffsetEnabled = 1;
+    FollowCameraFocus(0);
+}
+
+/* g64coopdx: UpdateActorPositionDependencies for a glove that is out of play (g64hide.c). */
+void G64GhostCameraFollow(void) {
+    cameraInfo.actor.prevPos = cameraInfo.actor.pos;
+    if (gameInfo.level >= INTRO) {
+        return;
     }
+    if (cameraInfo.mode) {
+        AddToOneScaledVector(&cameraInfo.actor.pos, cameraInfo.focusVel, 0.4f * deltaTime);
+    }
+    FollowCameraFocus(1);
 }
 
 s32 CheckActorForTeleport(Actor *actor, Platform *platform) {

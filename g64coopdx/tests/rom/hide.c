@@ -16,6 +16,8 @@
  *   - Prop Hunt: the level has props; every hider looks like one; a prop's A and B don't reach the game, but A raises
  *     the prop and its D-pad does reach the game; with Z held the game gets no stick from it; L sets a hider, whose
  *     glove then stays still; a find; the next round.
+ *   - A glove that looks like an object from its level's first frames walks, and its camera's point follows it: in
+ *     Atlantis 1, and in a boss arena without its boss, where the level's opening still holds the glove's control.
  *   - Tag: a touch passes "it"; the player who passed it can't get it back for 2 seconds, and can after; the round
  *     ends with the longest time as the loser; the next round starts with the next player.
  *   - In a mod the players stay together: a player sent to a level takes the others along, and a late joiner joins
@@ -314,7 +316,8 @@ static int run_until(const char *name, double value, int limit) {
 /* ---- Hide and Seek and Prop Hunt */
 
 /* The test's lines: the defaults kept, the times shortened, the state copied out every frame. In the hiding time
-   the seeker's and the first hider's gloves are measured at its frames 40 and 3 before its end. In each round but the
+   the seeker's and the first hider's gloves are measured at its frames 40 and 3 before its end. A seeker who dies in
+   between isn't measured. Nor is one whose ball has rolled off the ground with it in between: a ball on a slope rolls. In each round but the
    second, the seek moves a hider onto a seeker every 20 frames. In the second nobody is found: a seeker who walks into
    a hider by chance doesn't find them. */
 static const char hideExtra[] =
@@ -324,7 +327,7 @@ static const char hideExtra[] =
     "END_FRAMES = 60\n"
     "testDriftMax, testMovedMin, testSeekers, testInfected, testProps, testDisguised, testSettled = 0, 1e9, 0, 0, 0, 0, 0\n"
     "testSettledDrift, testEndAll, testEndTime, testRole3, testFirstSeeker = 0, 0, 0, -1, -1\n"
-    "local testA, testB, testS, testValid\n"
+    "local testA, testB, testS, testValid, testG\n"
     "local function testDist(a, b) local dx, dy, dz = a[1] - b[1], a[2] - b[2], a[3] - b[3]; return math.sqrt(dx * dx + dy * dy + dz * dz) end\n"
     "local testFrame = on_frame\n"
     "local testPhaseWas = 'wait'\n"
@@ -350,10 +353,10 @@ static const char hideExtra[] =
     "      for p = 0, 15 do if here[p] and role[p] == 'hider' and prop[p] then n = n + 1 end end\n"
     "      testDisguised, testProps = n, game.props()\n"
     "    end\n"
-    "    if t == 40 then testA = {game.pos(lastSeeker)}; testB = h and {game.pos(h)}; testValid = true end\n"
+    "    if t == 40 then testA = {game.pos(lastSeeker)}; testB = h and {game.pos(h)}; testValid = true; testG = game.on_ground(lastSeeker) end\n"
     "    if testA and game.dying(lastSeeker) then testValid = false end\n"
     "    if t == hide_frames() - 3 and testA then\n"
-    "      if testValid then\n"
+    "      if testValid and (game.on_ground(lastSeeker) == testG or not game.has_ball(lastSeeker)) then\n"
     "        testDriftMax = math.max(testDriftMax, testDist(testA, {game.pos(lastSeeker)}))\n"
     "        testSeekers = testSeekers | (1 << lastSeeker)\n"
     "      end\n"
@@ -1101,6 +1104,57 @@ static void ghosts(Engine *e, const void *boot, int flip) {
     stop(e, rom, romSize);
 }
 
+/* ---- A glove that looks like an object walks, and its camera follows it */
+
+int G64CameraTarget(int player, float *x, float *y, float *z);
+
+/* tests/rom/disguise.lua turns every player into an object in the script's frame at. Every stick pushes all the time.
+   300 frames later each glove is out of play. In the next 120 frames each glove walks, and the point that its
+   player's camera follows stays near it. Player 0 is the player in the game's variables; player 1 is not. */
+static void walks(Engine *e, const void *boot, int level, int noBosses, int players, int at) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400], extra[80];
+    float c[3], g[3], far[2] = {0, 0};
+    int n, p, stage = 0, ghost = 0, ok;
+    settlePresses = aPresses = bHeld = 0;
+    startLevel = level;
+    bossesOff = noBosses;
+    snprintf(extra, sizeof extra, "\ntestPlayers, testAt = %d, %d\n", players, at);
+    ok = start(e, boot, players, (1u << players) - 1, "tests/rom/disguise.lua", extra);
+    startLevel = ATLANTIS1;
+    bossesOff = 0;
+    if (!ok)
+        return;
+    for (n = 0; n < 2500 && stage < 2; n++) {
+        run(1);
+        stage = (int)global(0, "testStage");
+        if (stage < 1)
+            continue;
+        ghost = 0;
+        for (p = 0; p < players; p++) {
+            float d;
+            ghost += G64HideTestGhost(p) & 1;
+            G64CameraTarget(p, &c[0], &c[1], &c[2]);
+            G64PlayerPosition(p, &g[0], &g[1], &g[2]);
+            d = sqrtf((c[0] - g[0]) * (c[0] - g[0]) + (c[2] - g[2]) * (c[2] - g[2]));
+            if (d > far[p])
+                far[p] = d;
+        }
+    }
+    snprintf(text, sizeof text,
+             "level %d%s, %d players, objects from the script's frame %d (%.0f): %d out of play; in 120 frames player 0 "
+             "walks %.0f with its camera's point at most %.0f away, player 1 walks %.0f with its camera's point at "
+             "most %.0f away",
+             level, noBosses ? " without its boss" : "", players, at, global(0, "testOk"), ghost,
+             global(0, "testWalk0"), far[0], global(0, "testWalk1"), far[1]);
+    check(stage == 2 && ghost == players && global(0, "testWalk0") > 200 && far[0] < 100 &&
+              (players < 2 || (global(0, "testWalk1") > 200 && far[1] < 100)),
+          text);
+    clean("gloves that look like an object walk");
+    stop(e, rom, romSize);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -1132,6 +1186,8 @@ int main(int argc, char **argv) {
     hide_and_seek(e, boot, "packs-extra/prop-hunt/script.lua", "Prop Hunt", 1);
     ghosts(e, boot, 0);
     ghosts(e, boot, 1);
+    walks(e, boot, ATLANTIS1, 0, 2, 1);
+    walks(e, boot, 38, 1, 2, 1);
     tag(e, boot);
     together(e, boot);
     bosses(e, boot);
