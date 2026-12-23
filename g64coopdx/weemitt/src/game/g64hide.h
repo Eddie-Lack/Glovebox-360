@@ -51,6 +51,8 @@ s32 G64HidePropPosition(s32 player, f32 *x, f32 *y, f32 *z);
 void G64HideCallOut(s32 player);
 /* The buttons player held in the frame before this one, as the controller gave them. */
 s32 G64HideButtons(s32 player);
+/* Player p's stick of the frame before, x and y from -80 to 80. 0 for a player who isn't one. */
+s32 G64HideStick(s32 player, s32 *x, s32 *y);
 /* Line 0 to 7 of the score board. An empty text takes the line away. */
 void G64HideBoard(s32 line, const char *text);
 /* Line 0 to 5 of the controls' legend, drawn in the lower right corner of the players who see it. An empty text takes

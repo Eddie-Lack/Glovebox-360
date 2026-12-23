@@ -12,6 +12,8 @@ PORT_C_BEGIN
 #include "game.h"
 #include "jalloc.h"
 #include "hand.h"
+#include "ball.h"
+#include "camera.h"
 #include "maths.h"
 #include "display.h"
 #include "actor.h"
@@ -24,6 +26,7 @@ extern Actor camera;
 s32 G64PlayerPosition(s32 player, f32 *x, f32 *y, f32 *z);
 s32 G64ActorOwner(Actor *a, s32 *isBall);
 s32 G64RulesPlayerIn(s32 who);
+s32 G64GlobalsPlayer(void);
 void G64RulesPlayerOut(s32 slot);
 
 /* ---- Lines */
@@ -251,6 +254,44 @@ void G64RulesPush(s32 p, f32 x, f32 y, f32 z) {
     G64RulesPlayerOut(slot);
 }
 
+/* A free ball: one that no glove holds or walks on, and that the game hasn't parked out of play. */
+static s32 ball_free(void) {
+    return ball.link != &hand && hand.link != &ball && !ballStatic;
+}
+
+s32 G64RulesBallPlace(s32 p, f32 x, f32 y, f32 z) {
+    s32 slot = G64RulesPlayerIn(p), ok;
+    if (slot < 0)
+        return 0;
+    ok = ball_free();
+    if (ok) {
+        ball.pos.x = x, ball.pos.y = y, ball.pos.z = z;
+        ZERO_VECTOR(&ball.vel);
+    }
+    G64RulesPlayerOut(slot);
+    return ok;
+}
+
+s32 G64RulesBallPush(s32 p, f32 x, f32 y, f32 z) {
+    s32 slot = G64RulesPlayerIn(p), ok;
+    if (slot < 0)
+        return 0;
+    ok = ball_free();
+    if (ok)
+        ball.vel.x += clampf(x), ball.vel.y += clampf(y), ball.vel.z += clampf(z);
+    G64RulesPlayerOut(slot);
+    return ok;
+}
+
+s32 G64RulesBallSpeed(s32 p, f32 *x, f32 *y, f32 *z) {
+    s32 slot = G64RulesPlayerIn(p);
+    if (slot < 0)
+        return 0;
+    *x = ball.vel.x, *y = ball.vel.y, *z = ball.vel.z;
+    G64RulesPlayerOut(slot);
+    return 1;
+}
+
 s32 G64RulesHasBall(s32 p) {
     s32 slot = G64RulesPlayerIn(p), has;
     if (slot < 0)
@@ -272,6 +313,50 @@ s32 G64RulesTakeLife(s32 p) {
     return took;
 }
 
+/* ---- A script's camera, a glove's turn */
+
+/* Each player's camera as a script set it: where it is and what it looks at. camOn has a bit for each player. */
+static u32 camOn;
+static Vec3 camPos[G64_MAX_PLAYERS], camAt[G64_MAX_PLAYERS];
+
+void G64RulesCameraSet(s32 p, s32 on, f32 x, f32 y, f32 z, f32 ax, f32 ay, f32 az) {
+    if (p < 0 || p >= G64_MAX_PLAYERS)
+        return;
+    if (!on) {
+        camOn &= ~(1u << p);
+        return;
+    }
+    camOn |= 1u << p;
+    camPos[p].x = x, camPos[p].y = y, camPos[p].z = z;
+    camAt[p].x = ax, camAt[p].y = ay, camAt[p].z = az;
+}
+
+/* After MoveCam, for the player in the globals: the script's camera takes the place of the game's. The game's own
+   camera goes on from there when the script lets go. */
+void G64RulesCamera(void) {
+    s32 p = G64GlobalsPlayer();
+    if (p < 0 || p >= G64_MAX_PLAYERS || !((camOn >> p) & 1))
+        return;
+    camera.pos = camPos[p];
+    cameraInfo.actor.pos = camAt[p];
+    ZERO_VECTOR(&camera.vel);
+    CalcCameraRot();
+}
+
+s32 G64RulesCameraOn(void) {
+    s32 p = G64GlobalsPlayer();
+    return p >= 0 && p < G64_MAX_PLAYERS && ((camOn >> p) & 1);
+}
+
+s32 G64RulesTurn(s32 p, f32 angle) {
+    s32 slot = G64RulesPlayerIn(p);
+    if (slot < 0)
+        return 0;
+    hand.rot.y = hand.rotAim.y = Aabs(angle);
+    G64RulesPlayerOut(slot);
+    return 1;
+}
+
 /* ---- The level's memory */
 
 /* The level's heap is freed (FreeLevel, through G64ExtraPlayersFree): nothing here points into it any more. The lines
@@ -282,6 +367,7 @@ void G64RulesFree(void) {
         G64RulesRemoveLine(k);
     for (k = 0; k < G64_MAX_PLAYERS; k++)
         ballTint[k] = 0;
+    camOn = 0;
     if (lineVtx != NULL)
         JallocFree(&lineVtx);
 }
@@ -293,6 +379,7 @@ u32 G64RulesHash(void) {
         used |= lineA[k] != 0;
     for (k = 0; k < G64_MAX_PLAYERS; k++)
         used |= ballTint[k] != 0;
+    used |= camOn != 0;
     if (!used)
         return 0;
 #define MIX(v) (h = (h ^ (u32)(v)) * 16777619u)
@@ -308,6 +395,20 @@ u32 G64RulesHash(void) {
     }
     for (k = 0; k < G64_MAX_PLAYERS; k++)
         MIX(ballTint[k]);
+    /* Only when a script holds a camera: the hashes of the runs before this call don't change. */
+    if (camOn) {
+        MIX(camOn);
+        for (k = 0; k < G64_MAX_PLAYERS; k++) {
+            if ((camOn >> k) & 1) {
+                const u32 *from = (const u32 *)&camPos[k], *at = (const u32 *)&camAt[k];
+                s32 i;
+                for (i = 0; i < 3; i++) {
+                    MIX(from[i]);
+                    MIX(at[i]);
+                }
+            }
+        }
+    }
 #undef MIX
     return h ? h : 1;
 }

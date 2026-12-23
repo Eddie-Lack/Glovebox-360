@@ -281,6 +281,18 @@ void G64RulesPush(int p, float x, float y, float z) {
 int G64RulesHasBall(int p) {
     return p == 0;
 }
+int G64RulesBallPlace(int p, float x, float y, float z) {
+    (void)x, (void)y, (void)z;
+    return p == 0;
+}
+int G64RulesBallPush(int p, float x, float y, float z) {
+    (void)x, (void)y, (void)z;
+    return p == 0;
+}
+int G64RulesBallSpeed(int p, float *x, float *y, float *z) {
+    *x = *y = *z = 0;
+    return p == 0;
+}
 int G64RulesTakeLife(int p) {
     return p == 0;
 }
@@ -527,6 +539,17 @@ int G64HideDisguise(int p, int k) {
 }
 int G64HideButtons(int p) {
     return p == 0 ? 0x8000 : 0;
+}
+int G64HideStick(int p, int *x, int *y) {
+    *x = *y = 0;
+    return p == 0;
+}
+void G64RulesCameraSet(int p, int on, float x, float y, float z, float ax, float ay, float az) {
+    (void)p, (void)on, (void)x, (void)y, (void)z, (void)ax, (void)ay, (void)az;
+}
+int G64RulesTurn(int p, float angle) {
+    (void)angle;
+    return p == 0;
 }
 void G64HideBoard(int line, const char *text) {
     size_t n = strlen(text);

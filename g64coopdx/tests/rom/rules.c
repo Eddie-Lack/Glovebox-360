@@ -506,6 +506,49 @@ static void race(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
+/* ---- A free ball, the camera, the stick and a glove's turn */
+
+void port_game_bodies(float out[9]);
+
+/* tests/rom/freeball.lua puts player 0's ball above its glove and pushes it, holds player 0's camera for 100 frames,
+   turns player 1's glove and reads player 1's stick. */
+static void freeball(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400];
+    float b[9], camX;
+    int held, own;
+    if (!start(e, boot, 2, "tests/rom/freeball.lua", ""))
+        return;
+    walkFrom = 120;
+    walkFrames = 10;
+    run(160);
+    in_game(1);
+    camX = (float)G64LuaGlobal("testCamX");
+    snprintf(text, sizeof text,
+             "a free ball: placed %.0f, pushed %.0f, its speed along x a frame later %.2f, and it moved %.1f along x in "
+             "4 frames; player 1's glove turned %.0f; player 1's stick read %.0f, %.0f",
+             G64LuaGlobal("testPlaced"), G64LuaGlobal("testPushed"), G64LuaGlobal("testSpeed"),
+             G64LuaGlobal("testMoved"), G64LuaGlobal("testTurned"), G64LuaGlobal("testStickX"),
+             G64LuaGlobal("testStickY"));
+    check(G64LuaGlobal("testPlaced") == 1 && G64LuaGlobal("testPushed") == 1 && G64LuaGlobal("testSpeed") > 1.0 &&
+              G64LuaGlobal("testMoved") > 4.0 && G64LuaGlobal("testTurned") == 1 &&
+              G64LuaGlobal("testStickX") == 0 && G64LuaGlobal("testStickY") == 80,
+          text);
+    in_game(0);
+    port_game_bodies(b);
+    held = fabsf(b[6] - camX) < 0.01f && b[7] == 150.0f && b[8] == -40.0f;
+    run(80);
+    in_game(0);
+    port_game_bodies(b);
+    own = !(fabsf(b[6] - camX) < 0.01f && b[7] == 150.0f && b[8] == -40.0f);
+    snprintf(text, sizeof text, "a script's camera: player 0's camera is where the script put it (%d), and the game's "
+                                "own again after the script let go (%d)", held, own);
+    check(held && own, text);
+    clean("A free ball and a script's camera with two players");
+    stop(e, rom, romSize);
+}
+
 /* ---- The checkpoints off, on one machine */
 
 /* A script can't move a ball. So the gate is tested on one machine, without the network, as respawn.c does: player
@@ -601,6 +644,8 @@ int main(int argc, char **argv) {
         potato(e, boot);
     if (!only || !strcmp(only, "race"))
         race(e, boot);
+    if (!only || !strcmp(only, "freeball"))
+        freeball(e, boot);
     if (!only || !strcmp(only, "gate"))
         gate(e, boot);
     printf("%s the extra game-mode packs keep their rules and the game the same on every machine\n",

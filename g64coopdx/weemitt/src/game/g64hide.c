@@ -47,6 +47,10 @@ static s32 namesHidden;
 static s8 watching[G64_MAX_PLAYERS]; /* whom each player watches, plus 1 */
 static s8 disguise[G64_MAX_PLAYERS]; /* each player's prop, plus 1 */
 static u16 rawButtons[G64_MAX_PLAYERS];
+/* Each player's stick of this frame, x then y, and whether a script has read a stick. The hash counts the sticks
+   only then: the hashes of the runs before this call don't change. */
+static s8 rawStick[G64_MAX_PLAYERS][2];
+static u8 stickRead;
 static char board[G64_HIDE_BOARD_LINES][G64_HIDE_BOARD_TEXT + 1];
 static char legend[G64_HIDE_LEGEND_LINES][G64_HIDE_LEGEND_TEXT + 1];
 static u32 legendShown;
@@ -114,6 +118,16 @@ void G64HideWatch(s32 player, s32 who) {
 s32 G64HideButtons(s32 player) {
     used = 1;
     return player_ok(player) ? rawButtons[player] : 0;
+}
+
+s32 G64HideStick(s32 player, s32 *x, s32 *y) {
+    used = 1;
+    stickRead = 1;
+    if (!player_ok(player))
+        return 0;
+    *x = rawStick[player][0];
+    *y = rawStick[player][1];
+    return 1;
 }
 
 void G64HideBoard(s32 line, const char *text) {
@@ -726,6 +740,8 @@ u32 G64HideInput(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
         return 0;
     for (p = 0; p < G64_MAX_PLAYERS; p++) {
         rawButtons[p] = p < players ? buttons[p] : 0;
+        rawStick[p][0] = p < players ? stickX[p] : 0;
+        rawStick[p][1] = p < players ? stickY[p] : 0;
         if (((frozen >> p) & 1) || watching[p])
             held |= 1u << p;
         if (disguise[p] == 0 || p >= players)
@@ -1084,6 +1100,8 @@ void G64HideFree(void) {
     memset(watching, 0, sizeof watching);
     memset(disguise, 0, sizeof disguise);
     memset(rawButtons, 0, sizeof rawButtons);
+    memset(rawStick, 0, sizeof rawStick);
+    stickRead = 0;
     memset(board, 0, sizeof board);
     memset(legend, 0, sizeof legend);
     legendShown = 0;
@@ -1121,6 +1139,8 @@ u32 G64HideHash(void) {
         MIX(watching[i]);
         MIX(disguise[i]);
         MIX(rawButtons[i]);
+        if (stickRead)
+            MIX((u8)rawStick[i][0] | (u32)(u8)rawStick[i][1] << 8);
         MIX(propLift[i]);
         MIX(propTurn[i][0] | (u32)propTurn[i][1] << 16);
         MIX(propTurn[i][2]);

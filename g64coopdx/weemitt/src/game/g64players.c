@@ -956,6 +956,8 @@ static void player_frame(s32 p) {
     }
     /* The basketball mode's side camera (g64hoops.c). */
     G64HoopsCamera();
+    /* A script's camera (g64rules.c). */
+    G64RulesCamera();
     /* A quake rolls the camera, and the roll goes back to its aim. The game does this for the first player in
        CheckCameraForWater (water.c). */
     AddScaledVector(&cameraUpVect, &cameraUpVect, DeltaPow(0.49f), &cameraUpVectAim, DeltaTake(0.49f, 0.51f));

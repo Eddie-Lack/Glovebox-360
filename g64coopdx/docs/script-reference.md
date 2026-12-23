@@ -78,6 +78,11 @@ Every call is a field of the table `game`. A call marked *hook* may be made insi
 - **`game.has_ball`**: game.has_ball(p): true while player p's glove holds its ball, bounces it or walks on it.
 - **`game.take_life`**: game.take_life(p): one life fewer for player p, down to 0. Gives true when a life was taken.
 - **`game.ball_text`**: game.ball_text(p, text): a short text over player p's ball, for every player in the level to see, for 10 frames. game.ball_text(p, text, frames): for that many frames, 1 to 1200. An empty text takes it away. The text is cut to 8 characters, and a character that is not plain printable ASCII becomes a question mark.
+- **`game.ball_place`**: game.ball_place(p, x, y, z): puts player p's free ball at a place, at rest. Each coordinate is from -100000 to 100000. Gives true when it did: false for a ball that a glove holds or walks on, and for one the game holds out of play.
+- **`game.ball_push`**: game.ball_push(p, x, y, z): adds a speed to player p's free ball, each part from -200 to 200. Gives true when it did: false for a ball that a glove holds or walks on, and for one the game holds out of play.
+- **`game.ball_speed`**: game.ball_speed(p): the speed of player p's ball: three numbers x, y, z, in the game's units a frame. Nothing when the player isn't in this level.
+- **`game.camera`**: game.camera(p, x, y, z, ax, ay, az): player p's camera is at the place x, y, z and looks at the place ax, ay, az, until the script moves it or lets go. game.camera(p) gives the game's own camera back. Each coordinate is from -100000 to 100000.
+- **`game.turn`**: game.turn(p, angle): turns player p's glove to an angle around the upright axis, in radians, from -1000 to 1000. At 0 the glove faces along z, and the angle grows toward x. Gives true when it did.
 
 ### Hide-and-seek modes
 
@@ -90,6 +95,7 @@ Every call is a field of the table `game`. A call marked *hook* may be made insi
 - **`game.prop_name`**: game.prop_name(k): prop k's name, or nothing when there's no prop k.
 - **`game.disguise`**: game.disguise(p, k): player p looks like prop k. game.disguise(p) gives them their own look back.
 - **`game.buttons`**: game.buttons(p): the buttons player p held in the frame before this one, as a number with a bit for each.
+- **`game.stick`**: game.stick(p): the stick player p held in the frame before this one: two whole numbers x and y, each from -80 to 80. Right and up are positive. A frozen player's stick counts here. Nothing when the player isn't in this level.
 - **`game.board`**: game.board(line, text): line 1 to 8 of the score board that every player of the level sees. The text is cut to 40 characters. An empty text takes the line away.
 - **`game.legend`**: game.legend(line, text): line 1 to 6 of a legend of controls, in the lower right corner of the players who see it. The text is cut to 24 characters. An empty text takes the line away.
 - **`game.legend_show`**: game.legend_show(p, on): shows the legend to player p, or takes it away.

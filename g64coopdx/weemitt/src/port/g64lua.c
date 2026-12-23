@@ -1458,6 +1458,74 @@ static int api_push(lua_State *L) {
     return 0;
 }
 
+int G64RulesBallPlace(int p, float x, float y, float z);
+int G64RulesBallPush(int p, float x, float y, float z);
+int G64RulesBallSpeed(int p, float *x, float *y, float *z);
+
+/* game.ball_place(p, x, y, z): puts player p's free ball at a place, at rest. Each coordinate is from -100000 to
+   100000. Gives true when it did: false for a ball that a glove holds or walks on, and for one the game holds out of
+   play. */
+static int api_ball_place(lua_State *L) {
+    int p = player_arg(L, 1);
+    float x = coord_arg(L, 2), y = coord_arg(L, 3), z = coord_arg(L, 4);
+    lua_pushboolean(L, G64PlayerInLevel(p) && G64RulesBallPlace(p, x, y, z));
+    return 1;
+}
+
+/* game.ball_push(p, x, y, z): adds a speed to player p's free ball, each part from -200 to 200. Gives true when it
+   did: false for a ball that a glove holds or walks on, and for one the game holds out of play. */
+static int api_ball_push(lua_State *L) {
+    int p = player_arg(L, 1);
+    float v[3];
+    int i;
+    for (i = 0; i < 3; i++) {
+        lua_Number n = luaL_checknumber(L, 2 + i);
+        luaL_argcheck(L, n >= -200.0 && n <= 200.0, 2 + i, "a push is from -200 to 200");
+        v[i] = (float)n;
+    }
+    lua_pushboolean(L, G64PlayerInLevel(p) && G64RulesBallPush(p, v[0], v[1], v[2]));
+    return 1;
+}
+
+/* game.ball_speed(p): the speed of player p's ball: three numbers x, y, z, in the game's units a frame. Nothing when
+   the player isn't in this level. */
+static int api_ball_speed(lua_State *L) {
+    int p = player_arg(L, 1);
+    float x = 0, y = 0, z = 0;
+    int ok = G64PlayerInLevel(p) && G64RulesBallSpeed(p, &x, &y, &z);
+    return push_place(L, ok, x, y, z);
+}
+
+void G64RulesCameraSet(int p, int on, float x, float y, float z, float ax, float ay, float az);
+int G64RulesTurn(int p, float angle);
+
+/* game.camera(p, x, y, z, ax, ay, az): player p's camera is at the place x, y, z and looks at the place ax, ay, az,
+   until the script moves it or lets go. game.camera(p) gives the game's own camera back. Each coordinate is from
+   -100000 to 100000. */
+static int api_camera(lua_State *L) {
+    int p = player_arg(L, 1);
+    if (lua_isnoneornil(L, 2)) {
+        G64RulesCameraSet(p, 0, 0, 0, 0, 0, 0, 0);
+        return 0;
+    }
+    {
+        float x = coord_arg(L, 2), y = coord_arg(L, 3), z = coord_arg(L, 4);
+        float ax = coord_arg(L, 5), ay = coord_arg(L, 6), az = coord_arg(L, 7);
+        G64RulesCameraSet(p, 1, x, y, z, ax, ay, az);
+    }
+    return 0;
+}
+
+/* game.turn(p, angle): turns player p's glove to an angle around the upright axis, in radians, from -1000 to 1000.
+   At 0 the glove faces along z, and the angle grows toward x. Gives true when it did. */
+static int api_turn(lua_State *L) {
+    int p = player_arg(L, 1);
+    lua_Number a = luaL_checknumber(L, 2);
+    luaL_argcheck(L, a >= -1000.0 && a <= 1000.0, 2, "an angle is from -1000 to 1000");
+    lua_pushboolean(L, G64PlayerInLevel(p) && G64RulesTurn(p, (float)a));
+    return 1;
+}
+
 /* game.has_ball(p): true while player p's glove holds its ball, bounces it or walks on it. */
 static int api_has_ball(lua_State *L) {
     int p = player_arg(L, 1);
@@ -1481,6 +1549,9 @@ static const luaL_Reg rules_api[] = {{"line", api_line},           {"tint_ball",
                                      {"pause_row", api_pause_row},
                                      {"push", api_push},           {"has_ball", api_has_ball},
                                      {"take_life", api_take_life}, {"ball_text", api_ball_text},
+                                     {"ball_place", api_ball_place}, {"ball_push", api_ball_push},
+                                     {"ball_speed", api_ball_speed}, {"camera", api_camera},
+                                     {"turn", api_turn},
                                      {NULL, NULL}};
 /* ---- Calls for hide-and-seek game modes (weemitt's g64hide.c; docs/scripts.md, "Calls for hide-and-seek modes").
    Their own table, put into game after the others (hide_api). */
@@ -1572,6 +1643,21 @@ static int api_buttons(lua_State *L) {
     return 1;
 }
 
+int G64HideStick(int p, int *x, int *y);
+
+/* game.stick(p): the stick player p held in the frame before this one: two whole numbers x and y, each from -80 to
+   80. Right and up are positive. A frozen player's stick counts here. Nothing when the player isn't in this level. */
+static int api_stick(lua_State *L) {
+    int p = player_arg(L, 1);
+    int x = 0, y = 0;
+    if (!G64PlayerInLevel(p) || !G64HideStick(p, &x, &y)) {
+        return 0;
+    }
+    lua_pushinteger(L, x);
+    lua_pushinteger(L, y);
+    return 2;
+}
+
 /* game.board(line, text): line 1 to 8 of the score board that every player of the level sees. The text is cut to 40
    characters. An empty text takes the line away. */
 static int api_board(lua_State *L) {
@@ -1622,7 +1708,8 @@ static const luaL_Reg hide_api[] = {{"seed", api_seed},           {"freeze", api
                                     {"blind", api_blind},         {"hide_names", api_hide_names},
                                     {"watch", api_watch},         {"props", api_props},
                                     {"prop_name", api_prop_name}, {"disguise", api_disguise},
-                                    {"buttons", api_buttons},     {"board", api_board},
+                                    {"buttons", api_buttons},     {"stick", api_stick},
+                                    {"board", api_board},
                                     {"legend", api_legend},       {"legend_show", api_legend_show},
                                     {"prop_pos", api_prop_pos},   {"call_out", api_call_out},
                                     {NULL, NULL}};

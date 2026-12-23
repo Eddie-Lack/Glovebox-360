@@ -590,6 +590,30 @@ void G64RulesPush(int p, float x, float y, float z) {
 int G64RulesHasBall(int p) {
     return p == 0;
 }
+/* The stand-in's free ball: player 0's. It keeps the last place and the sum of the pushes since then. */
+static float ruleBall[3], ruleBallSpeed[3];
+int G64RulesBallPlace(int p, float x, float y, float z) {
+    if (p != 0) {
+        return 0;
+    }
+    ruleBall[0] = x, ruleBall[1] = y, ruleBall[2] = z;
+    ruleBallSpeed[0] = ruleBallSpeed[1] = ruleBallSpeed[2] = 0;
+    return 1;
+}
+int G64RulesBallPush(int p, float x, float y, float z) {
+    if (p != 0) {
+        return 0;
+    }
+    ruleBallSpeed[0] += x, ruleBallSpeed[1] += y, ruleBallSpeed[2] += z;
+    return 1;
+}
+int G64RulesBallSpeed(int p, float *x, float *y, float *z) {
+    if (p != 0) {
+        return 0;
+    }
+    *x = ruleBallSpeed[0], *y = ruleBallSpeed[1], *z = ruleBallSpeed[2];
+    return 1;
+}
 int G64RulesTakeLife(int p) {
     if (p != 0) {
         return 0;
@@ -633,6 +657,32 @@ int G64HideDisguise(int p, int k) {
 }
 int G64HideButtons(int p) {
     return p == 0 ? 0x8000 : 0;
+}
+int G64HideStick(int p, int *x, int *y) {
+    if (p != 0) {
+        return 0;
+    }
+    *x = -40, *y = 80;
+    return 1;
+}
+static float ruleCamera[6], ruleTurn;
+static int ruleCameraOn, ruleCameraCalls, ruleTurns;
+void G64RulesCameraSet(int p, int on, float x, float y, float z, float ax, float ay, float az) {
+    ruleCameraCalls++;
+    if (p != 0) {
+        return;
+    }
+    ruleCameraOn = on;
+    ruleCamera[0] = x, ruleCamera[1] = y, ruleCamera[2] = z;
+    ruleCamera[3] = ax, ruleCamera[4] = ay, ruleCamera[5] = az;
+}
+int G64RulesTurn(int p, float angle) {
+    if (p != 0) {
+        return 0;
+    }
+    ruleTurns++;
+    ruleTurn = angle;
+    return 1;
 }
 void G64HideBoard(int line, const char *text) {
     size_t n = strlen(text);
@@ -1421,12 +1471,23 @@ int main(void) {
             "game.keep_ball(true); game.checkpoints(false); game.pause_row('checkpoint', false)\n"
             "game.push(0, 1.5, -200, 200); game.push(3, 1, 1, 1)\n"
             "add(game.has_ball(0)); add(game.has_ball(3)); add(game.take_life(0)); add(game.take_life(3))\n"
+            "add(game.ball_place(0, 10, 20, 30)); add(game.ball_push(0, 1, 2, 3)); add(game.ball_push(0, 1, 2, 3))\n"
+            "add(game.ball_place(3, 1, 1, 1)); add(game.ball_push(3, 1, 1, 1)); add(game.ball_speed(3))\n"
+            "local bx, by, bz = game.ball_speed(0); add(bx + by + bz)\n"
+            "game.camera(0, 1, 2, 3, 4, 5, 6); game.camera(2, 9, 9, 9, 9, 9, 9); game.camera(2)\n"
+            "add(game.turn(0, 1.5)); add(game.turn(3, 1))\n"
+            "local sx, sy = game.stick(0); add(sx); add(sy); add(game.stick(3))\n"
             "game.log(s)\n"
             "game.log((pcall(game.line, 16, 0, 1) or pcall(game.line, -1) or pcall(game.line, 0, 0, 16) or\n"
             "          pcall(game.line, 0, 0, 1, 0x1000000) or pcall(game.tint_ball, 16, 0) or\n"
             "          pcall(game.tint_ball, 0, -1) or pcall(game.keep_ball) or pcall(game.checkpoints) or\n"
             "          pcall(game.pause_row, 'exit', false) or pcall(game.pause_row) or\n"
             "          pcall(game.push, 0, 201, 0, 0) or pcall(game.push, 0, 0, 0) or pcall(game.has_ball, -1) or\n"
+            "          pcall(game.ball_push, 0, 0, -201, 0) or pcall(game.ball_place, 0, 100001, 0, 0) or\n"
+            "          pcall(game.ball_place, 16, 0, 0, 0) or pcall(game.ball_speed, -1) or\n"
+            "          pcall(game.camera, 0, 1, 2, 3) or pcall(game.camera, 0, 100001, 0, 0, 0, 0, 0) or\n"
+            "          pcall(game.camera, 16) or pcall(game.turn, 0) or pcall(game.turn, 0, 1001) or\n"
+            "          pcall(game.stick, 16) or\n"
             "          pcall(game.take_life, 16)) and 'ALLOWED' or 'refused')\n";
         printf("calls for extra game modes\n");
         frames = 0;
@@ -1438,7 +1499,10 @@ int main(void) {
         if (!G64LuaActive() || ruleLine[3][0] != 1 || ruleLine[3][1] != 3 || ruleLine[3][2] != 0x112233 ||
             ruleLine[5][0] != 0 || ruleTint[2] != 0xFF0000 || ruleTint[4] != 0 || ruleKeep != 1 ||
             ruleCheckpoints != 0 || rulePushes != 1 || rulePush[0] != 1.5f || rulePush[1] != -200.0f ||
-            rulePush[2] != 200.0f || ruleLives != 1 || rulePause != 2) {
+            rulePush[2] != 200.0f || ruleLives != 1 || rulePause != 2 || ruleBall[0] != 10.0f ||
+            ruleBall[1] != 20.0f || ruleBall[2] != 30.0f || ruleBallSpeed[0] != 2.0f || ruleBallSpeed[1] != 4.0f ||
+            ruleBallSpeed[2] != 6.0f || ruleCameraOn != 1 || ruleCameraCalls != 3 || ruleCamera[0] != 1.0f ||
+            ruleCamera[2] != 3.0f || ruleCamera[5] != 6.0f || ruleTurns != 1 || ruleTurn != 1.5f) {
             printf("FAIL calls for extra game modes\n");
             failed++;
         }
