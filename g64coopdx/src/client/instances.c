@@ -55,7 +55,7 @@ static void put32(uint8_t *p, uint32_t v) {
     put16(p + 2, v >> 16);
 }
 
-static size_t log_frame_size(int players) { return 2 + 4 * (size_t)players; }
+static size_t log_frame_size(int players) { return 2 + RB_INPUT_SIZE * (size_t)players; }
 
 static void to_save(const g64_progress *p, G64Save *s) {
     memset(s, 0, sizeof *s);
@@ -874,7 +874,7 @@ static void send_move(g64_ihost *h, int p) {
 static void send_log(g64_ihost *h, int p) {
     const move_state *m = &h->move[p];
     const inst *in = &h->inst[m->slot];
-    uint8_t d[G64_LOG_HEAD + 255 * (2 + 4 * RB_MAX_PLAYERS) + 1 + 255 * (2 + RB_EVENT_MAX)];
+    uint8_t d[G64_LOG_HEAD + 255 * (2 + RB_INPUT_SIZE * RB_MAX_PLAYERS) + 1 + 255 * (2 + RB_EVENT_MAX)];
     uint32_t first = m->acked;
     int chunk;
     for (chunk = 0; chunk < CHUNKS_PER_TICK && first < m->join; chunk++) {
@@ -900,9 +900,7 @@ static void send_log(g64_ihost *h, int p) {
             const rb_input *src = in->log + (size_t)(first + f) * (size_t)h->players;
             uint32_t present = 0;
             for (q = 0; q < h->players; q++) {
-                put16(o + 2 + 4 * q, src[q].buttons);
-                o[2 + 4 * q + 2] = (uint8_t)src[q].x;
-                o[2 + 4 * q + 3] = (uint8_t)src[q].y;
+                rb_input_write(o + 2 + RB_INPUT_SIZE * q, src[q]);
                 present |= (uint32_t)(src[q].present & 1) << q;
             }
             put16(o, present);

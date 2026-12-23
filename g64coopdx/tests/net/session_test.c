@@ -83,7 +83,7 @@ static void on_final(void *user, uint32_t frame, const void *state) {
 }
 
 static rb_input controller(int p, uint32_t f) {
-    rb_input in;
+    rb_input in = {0};
     in.x = (int8_t)(((int)(f / 7) * 37 + p * 11) % 161 - 80);
     in.y = (int8_t)(((int)(f / 5) * 53 + p * 17) % 161 - 80);
     in.buttons = (f / 9 + (uint32_t)p) % 4 == 0 ? 0x8000 : 0;
@@ -736,8 +736,8 @@ static void test_pack(uint32_t *clock) {
     info.levSize = 20000;
     info.scriptSize = 660;
     info.modelsSize = 3000;
-    check(G64_PROTOCOL == 35 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(34, clock),
-          "the protocol is 35, and a hello of protocol 34 is refused");
+    check(G64_PROTOCOL == 36 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(35, clock),
+          "the protocol is 36, and a hello of protocol 35 is refused");
     {
         /* A joiner without the pack, and one with another pack, before the start. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err), *s2 = net_open(0, err, sizeof err);

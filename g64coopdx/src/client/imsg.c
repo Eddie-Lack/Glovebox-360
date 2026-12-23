@@ -214,7 +214,7 @@ int g64_parse_colors_event(const uint8_t *d, size_t len, int *player, uint32_t *
     return 0;
 }
 
-static size_t log_frame_size(int players) { return 2 + 4 * (size_t)players; }
+static size_t log_frame_size(int players) { return 2 + RB_INPUT_SIZE * (size_t)players; }
 
 int g64_parse_log(const uint8_t *d, size_t len, g64_log_chunk *out) {
     g64_log_chunk c;
@@ -243,10 +243,7 @@ void g64_log_frame(const g64_log_chunk *c, int i, rb_input *out) {
     uint32_t present = get16(f);
     int p;
     for (p = 0; p < c->players; p++) {
-        const uint8_t *in = f + 2 + 4 * (size_t)p;
-        out[p].buttons = (uint16_t)get16(in);
-        out[p].x = (int8_t)in[2];
-        out[p].y = (int8_t)in[3];
+        out[p] = rb_input_read(f + 2 + RB_INPUT_SIZE * (size_t)p);
         out[p].present = (uint8_t)((present >> p) & 1);
     }
 }

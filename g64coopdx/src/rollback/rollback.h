@@ -31,12 +31,24 @@
 
 /* One player's controller in one frame, and whether the player is in the game in that frame. A client sends only
  * its controller; the host decides who is present, and the confirmed inputs carry it. A game sees a player arrive
- * when present turns 1 and leave when it turns 0. */
+ * when present turns 1 and leave when it turns 0.
+ *
+ * look_yaw and look_pitch are the direction of the player's own view, for a game that asks for it (for g64coopdx, a
+ * script's game.look). They are part of the controller. The core doesn't read them. Both 0 means no direction. */
 typedef struct {
     uint16_t buttons;
     int8_t x, y;
     uint8_t present;
+    uint16_t look_yaw;
+    uint16_t look_pitch;
 } rb_input;
+
+/* The bytes of one input in an input message, a hint and a log chunk: buttons (u16), x (s8), y (s8), look_yaw (u16),
+   look_pitch (u16). A confirm message carries the look only for the players who have one. */
+#define RB_INPUT_SIZE 8
+/* Writes and reads one input of RB_INPUT_SIZE bytes. A read input has present 0. */
+void rb_input_write(uint8_t *p, rb_input in);
+rb_input rb_input_read(const uint8_t *p);
 
 /* A session event: a few bytes the host attaches to one confirmed frame, for something no player's input carries
  * (for g64coopdx, progress made in another instance). Every machine gives it to the game right before that frame's
@@ -71,7 +83,7 @@ typedef void (*rb_confirm_fn)(void *user, uint32_t frame, const rb_input *inputs
 /* The largest message the core sends: a confirm message is cut to RB_MAX_WIRE bytes, which leaves room for a
  * transport's header in one UDP datagram. RB_MAX_MESSAGE is the largest that a receiver accepts. */
 #define RB_MAX_WIRE 1100
-#define RB_MAX_MESSAGE (14 + RB_CONFIRM_BATCH * (2 + RB_MAX_PLAYERS * 4 + 2 + RB_EVENT_MAX))
+#define RB_MAX_MESSAGE (14 + RB_CONFIRM_BATCH * (2 + RB_MAX_PLAYERS * 4 + 2 + RB_MAX_PLAYERS * 4 + 2 + RB_EVENT_MAX))
 
 /* The events of a run of count frames, as a confirm message and an instance's log carry them after the frames:
  * entries (u8), then for each frame that has an event: its index in the run (u8, ascending), len (u8, 1 ..

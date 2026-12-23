@@ -85,6 +85,11 @@ static void toy_step(void *game, const rb_input *in, int players) {
             continue;
         b->vx += in[i].x * 16;
         b->vy += in[i].y * 16;
+        /* A look pushes a little, so a wrong or lost look shows in the state. */
+        if (in[i].look_pitch != 0) {
+            b->vx += in[i].look_yaw & 15;
+            b->vy += in[i].look_pitch & 7;
+        }
         if ((in[i].buttons & BUTTON_A) && b->cooldown == 0) {
             b->vx *= 2;
             b->vy *= 2;

@@ -265,6 +265,22 @@ void g64_fp_turn(g64_firstperson *f, float radians) {
     f->heading = g64_fp_wrap(f->heading + radians);
 }
 
+void g64_fp_look_code(const float eye[3], const float look[3], uint16_t *yaw, uint16_t *pitch) {
+    float dx = look[0] - eye[0], dy = look[1] - eye[1], dz = look[2] - eye[2];
+    float flat = sqrtf(dx * dx + dz * dz);
+    /* A view straight up or down has no yaw of its own: 0. */
+    float y = flat > 0.0f ? atan2f(dx, dz) : 0.0f;
+    float p = flat > 0.0f || dy != 0.0f ? atan2f(dy, flat) : 0.0f;
+    long steps = lroundf(y * (32768.0f / PI_F));
+    long tilt = lroundf(p * (32767.0f / (PI_F * 0.5f)));
+    if (tilt > 32767)
+        tilt = 32767;
+    if (tilt < -32767)
+        tilt = -32767;
+    *yaw = (uint16_t)(steps & 0xFFFF);
+    *pitch = (uint16_t)(32768 + tilt);
+}
+
 void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y) {
     int sx, sy;
     float dir, mag, angle;

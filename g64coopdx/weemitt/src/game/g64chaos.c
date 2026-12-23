@@ -523,6 +523,10 @@ void G64ChaosGameInput(s32 p, u16 *buttons, s8 *stickX, s8 *stickY) {
                 x = y = 0;
             }
             break;
+        case G64_CHAOS_INPUT_NO_Z:
+            /* Z is the script's own button (game.buttons still reads it): no cartwheel, no dive, no ball let go. */
+            v &= ~B_Z;
+            break;
     }
     /* The custom option MIRROR WORLD (g64custom.c) flips the picture: left and right of the stick, the d-pad and the C
        buttons change places with it. */

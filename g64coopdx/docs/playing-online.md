@@ -577,6 +577,11 @@ range and its default. The start screen keeps them in `custom.txt` in the progra
 The packs First Person, First Person (Steady), One Hit and Best Friends are options now: **FIRST PERSON**,
 **DAMAGE** set to **ONE HIT**, and **KEEP BALL** with **BALL TIME**.
 
+A mod may read where each player looks (`game.look`, docs/scripts.md). Your game then sends the direction of your
+first-person view with your controller's input, 4 bytes a frame. Each turn of a view is a new input: the other
+machines guess it wrong and run those frames again, as they do for a stick that moves. Without such a mod, nothing
+is sent.
+
 ### FIRST PERSON: SPINNING
 
 You see the level through your glove's eyes. The view tips and rolls with the glove: a cartwheel turns it head over

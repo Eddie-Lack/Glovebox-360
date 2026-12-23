@@ -10,13 +10,16 @@ enum { MSG_INPUT = 1, MSG_CONFIRM = 2, MSG_HASH = 3, MSG_DESYNC = 4, MSG_HINT = 
  *   input    type, player, ack (u32: confirmed frames the client has), first (u32), count (0..RB_INPUT_REPEAT),
  *            count inputs: the client's own inputs for frames first .. first + count - 1
  *   confirm  type, players, first (u32), count (1..RB_CONFIRM_BATCH), the host's clock (u32: frames it has counted),
- *            count frames: present (u16, a bit per player), players inputs; then the frames' events
- *            (rb_events_write)
+ *            count frames: present (u16, a bit per player), players controllers of 4 bytes (buttons, x, y);
+ *            then, only when bit 7 of the players byte is set, the frames' looks: for each frame, a u16 with a bit
+ *            per player whose input has a look (look_pitch isn't 0), and look_yaw (u16) and look_pitch (u16) of
+ *            each such player, by number; then the frames' events (rb_events_write). A message of frames without
+ *            a look is as it was before the looks
  *   hash     type, player, frame (u32), hash (u64)
  *   desync   type, frame (u32)
  *   hint     the layout of an input, type 5: another player's inputs as the host received them, before they're
  *            confirmed. The host forwards each input message at once; a client predicts with them.
- * An input is buttons (u16), x (s8), y (s8). */
+ * An input is RB_INPUT_SIZE bytes: buttons (u16), x (s8), y (s8), look_yaw (u16), look_pitch (u16). */
 #define INPUT_HEAD 11
 #define CONFIRM_HEAD 11
 #define HASH_SIZE 14
@@ -42,28 +45,47 @@ static uint64_t get64(const uint8_t *p) {
     return (uint64_t)get32(p) | (uint64_t)get32(p + 4) << 32;
 }
 
-static void put_input(uint8_t *p, rb_input in) {
+void rb_input_write(uint8_t *p, rb_input in) {
     p[0] = (uint8_t)in.buttons;
     p[1] = (uint8_t)(in.buttons >> 8);
     p[2] = (uint8_t)in.x;
     p[3] = (uint8_t)in.y;
+    p[4] = (uint8_t)in.look_yaw;
+    p[5] = (uint8_t)(in.look_yaw >> 8);
+    p[6] = (uint8_t)in.look_pitch;
+    p[7] = (uint8_t)(in.look_pitch >> 8);
 }
 
-static rb_input get_input(const uint8_t *p) {
+rb_input rb_input_read(const uint8_t *p) {
     rb_input in;
+    memset(&in, 0, sizeof in);
     in.buttons = (uint16_t)(p[0] | p[1] << 8);
     in.x = (int8_t)p[2];
     in.y = (int8_t)p[3];
-    in.present = 0;
+    in.look_yaw = (uint16_t)(p[4] | p[5] << 8);
+    in.look_pitch = (uint16_t)(p[6] | p[7] << 8);
     return in;
 }
 
-static int same_controller(rb_input a, rb_input b) { return a.buttons == b.buttons && a.x == b.x && a.y == b.y; }
+static int same_controller(rb_input a, rb_input b) {
+    return a.buttons == b.buttons && a.x == b.x && a.y == b.y && a.look_yaw == b.look_yaw &&
+           a.look_pitch == b.look_pitch;
+}
 
 static int same_input(rb_input a, rb_input b) { return same_controller(a, b) && a.present == b.present; }
 
 /* The bytes of one confirmed frame in a confirm message. */
 static size_t frame_size(int players) { return 2 + 4 * (size_t)players; }
+
+/* The bytes of one confirmed frame's looks. */
+static size_t looks_size(const rb_input *in, int players) {
+    size_t n = 2;
+    int p;
+    for (p = 0; p < players; p++)
+        if (in[p].look_pitch != 0)
+            n += 4;
+    return n;
+}
 
 static int same_event(const rb_event *a, const rb_event *b) {
     return a->len == b->len && memcmp(a->data, b->data, a->len) == 0;
@@ -260,7 +282,7 @@ static void run_frame(rb_client *c, uint32_t f) {
 }
 
 static void send_input(rb_client *c) {
-    uint8_t m[INPUT_HEAD + RB_INPUT_REPEAT * 4];
+    uint8_t m[INPUT_HEAD + RB_INPUT_REPEAT * RB_INPUT_SIZE];
     uint32_t count = c->queued < RB_INPUT_REPEAT ? c->queued : RB_INPUT_REPEAT;
     uint32_t first = c->queued - count, i;
     m[0] = MSG_INPUT;
@@ -269,8 +291,8 @@ static void send_input(rb_client *c) {
     put32(m + 6, first);
     m[10] = (uint8_t)count;
     for (i = 0; i < count; i++)
-        put_input(m + INPUT_HEAD + 4 * i, c->local[(first + i) % c->window]);
-    c->send(c->user, 0, m, INPUT_HEAD + 4 * count);
+        rb_input_write(m + INPUT_HEAD + RB_INPUT_SIZE * i, c->local[(first + i) % c->window]);
+    c->send(c->user, 0, m, INPUT_HEAD + RB_INPUT_SIZE * count);
 }
 
 /* Passes each newly final frame to on_final, and sends the host the hash of every RB_HASH_EVERY-th one. */
@@ -326,16 +348,38 @@ void rb_client_idle(rb_client *c) { send_input(c); }
 static int client_confirm(rb_client *c, const uint8_t *d, size_t len) {
     uint32_t first, count, i, wrong = UINT32_MAX, f;
     rb_event events[RB_CONFIRM_BATCH];
+    const uint8_t *looks[RB_CONFIRM_BATCH];
     size_t frames;
     int p;
-    if (len < CONFIRM_HEAD || d[1] != c->players)
+    if (len < CONFIRM_HEAD || (d[1] & 0x7F) != c->players)
         return -1;
     first = get32(d + 2);
     count = d[6];
     frames = CONFIRM_HEAD + (size_t)count * frame_size(c->players);
-    if (count < 1 || count > RB_CONFIRM_BATCH || len <= frames ||
-        rb_events_parse(d + frames, len - frames, count, events) != 0 || first > UINT32_MAX - count ||
-        get32(d + 7) < first + count)
+    if (count < 1 || count > RB_CONFIRM_BATCH || len <= frames)
+        return -1;
+    /* The looks follow the frames: each frame's mask names only players of this game, and its looks fit. */
+    for (i = 0; i < count; i++) {
+        static const uint8_t none[2] = {0, 0};
+        if (!(d[1] & 0x80)) {
+            looks[i] = none;
+            continue;
+        }
+        unsigned mask, n = 0;
+        if (len - frames < 2)
+            return -1;
+        mask = (unsigned)d[frames] | (unsigned)d[frames + 1] << 8;
+        if (mask >> c->players)
+            return -1;
+        for (p = 0; p < c->players; p++)
+            n += (mask >> p) & 1;
+        if (len - frames < 2 + 4 * (size_t)n)
+            return -1;
+        looks[i] = d + frames;
+        frames += 2 + 4 * (size_t)n;
+    }
+    if (len <= frames || rb_events_parse(d + frames, len - frames, count, events) != 0 ||
+        first > UINT32_MAX - count || get32(d + 7) < first + count)
         return -1;
     if (get32(d + 7) > c->host_clock)
         c->host_clock = get32(d + 7);
@@ -352,10 +396,21 @@ static int client_confirm(rb_client *c, const uint8_t *d, size_t len) {
             break;
         {
             const uint8_t *fr = d + CONFIRM_HEAD + (size_t)i * frame_size(c->players);
+            const uint8_t *lk = looks[i] + 2;
             unsigned present = (unsigned)fr[0] | (unsigned)fr[1] << 8;
+            unsigned mask = (unsigned)looks[i][0] | (unsigned)looks[i][1] << 8;
             for (p = 0; p < c->players; p++) {
-                in[p] = get_input(fr + 2 + 4 * (size_t)p);
+                const uint8_t *b = fr + 2 + 4 * (size_t)p;
+                memset(&in[p], 0, sizeof in[p]);
+                in[p].buttons = (uint16_t)(b[0] | b[1] << 8);
+                in[p].x = (int8_t)b[2];
+                in[p].y = (int8_t)b[3];
                 in[p].present = (uint8_t)((present >> p) & 1);
+                if ((mask >> p) & 1) {
+                    in[p].look_yaw = (uint16_t)(lk[0] | lk[1] << 8);
+                    in[p].look_pitch = (uint16_t)(lk[2] | lk[3] << 8);
+                    lk += 4;
+                }
             }
         }
         /* The host confirmed a frame without the input this player sent for it: it came too late. A frame run after
@@ -399,11 +454,11 @@ static int client_hint(rb_client *c, const uint8_t *d, size_t len) {
     p = d[1];
     first = get32(d + 6);
     count = d[10];
-    if (p >= c->players || p == c->me || count > RB_INPUT_REPEAT || len != INPUT_HEAD + (size_t)count * 4 ||
+    if (p >= c->players || p == c->me || count > RB_INPUT_REPEAT || len != INPUT_HEAD + (size_t)count * RB_INPUT_SIZE ||
         first > UINT32_MAX - count)
         return -1;
     for (i = 0; i < count; i++) {
-        rb_input in = get_input(d + INPUT_HEAD + 4 * i);
+        rb_input in = rb_input_read(d + INPUT_HEAD + RB_INPUT_SIZE * i);
         f = first + i;
         /* Only frames between the confirmed ones and the window's end: a hint for another frame is of no use. */
         if (f < c->confirmed || f - c->confirmed >= c->window - 1)
@@ -542,31 +597,26 @@ static void host_confirm(rb_host *h) {
     h->confirmed++;
 }
 
-static void host_send_confirmed(rb_host *h, int to) {
+/* One confirm message for client to: the frames from first, at most most of them, as many as fit in RB_MAX_WIRE
+   bytes with their looks (when looks is set) and events. Returns the count of frames sent. */
+static uint32_t host_send_frames(rb_host *h, int to, uint32_t first, uint32_t most, int looks) {
     uint8_t m[RB_MAX_MESSAGE];
     rb_event events[RB_CONFIRM_BATCH];
-    uint32_t first = h->ack[to], count, avail, i;
+    uint32_t count, i;
     size_t size = CONFIRM_HEAD + 1;
     int p;
-    if (first >= h->confirmed)
-        return;
-    /* A client further behind than the kept frames can't catch up from here. */
-    if (h->confirmed - first > RB_HOST_WINDOW)
-        first = h->confirmed - RB_HOST_WINDOW;
-    avail = h->confirmed - first;
-    if (avail > RB_CONFIRM_BATCH)
-        avail = RB_CONFIRM_BATCH;
-    /* As many frames as fit in RB_MAX_WIRE bytes with their events. */
-    for (count = 0; count < avail; count++) {
+    for (count = 0; count < most; count++) {
         const rb_event *e = &h->done_event[(first + count) % RB_HOST_WINDOW];
         size_t more = frame_size(h->players) + (e->len ? 2u + e->len : 0u);
+        if (looks)
+            more += looks_size(h->done[(first + count) % RB_HOST_WINDOW], h->players);
         if (count > 0 && size + more > RB_MAX_WIRE)
             break;
         size += more;
         events[count] = *e;
     }
     m[0] = MSG_CONFIRM;
-    m[1] = (uint8_t)h->players;
+    m[1] = (uint8_t)(h->players | (looks ? 0x80 : 0));
     put32(m + 2, first);
     m[6] = (uint8_t)count;
     put32(m + 7, h->clock);
@@ -575,15 +625,67 @@ static void host_send_confirmed(rb_host *h, int to) {
         const rb_input *in = h->done[(first + i) % RB_HOST_WINDOW];
         unsigned present = 0;
         for (p = 0; p < h->players; p++) {
-            put_input(fr + 2 + 4 * (size_t)p, in[p]);
+            uint8_t *b = fr + 2 + 4 * (size_t)p;
+            b[0] = (uint8_t)in[p].buttons;
+            b[1] = (uint8_t)(in[p].buttons >> 8);
+            b[2] = (uint8_t)in[p].x;
+            b[3] = (uint8_t)in[p].y;
             present |= (unsigned)(in[p].present & 1) << p;
         }
         fr[0] = (uint8_t)present;
         fr[1] = (uint8_t)(present >> 8);
     }
     size = CONFIRM_HEAD + (size_t)count * frame_size(h->players);
+    for (i = 0; looks && i < count; i++) {
+        const rb_input *in = h->done[(first + i) % RB_HOST_WINDOW];
+        uint8_t *lk = m + size;
+        unsigned mask = 0;
+        size += 2;
+        for (p = 0; p < h->players; p++)
+            if (in[p].look_pitch != 0) {
+                mask |= 1u << p;
+                m[size] = (uint8_t)in[p].look_yaw;
+                m[size + 1] = (uint8_t)(in[p].look_yaw >> 8);
+                m[size + 2] = (uint8_t)in[p].look_pitch;
+                m[size + 3] = (uint8_t)(in[p].look_pitch >> 8);
+                size += 4;
+            }
+        lk[0] = (uint8_t)mask;
+        lk[1] = (uint8_t)(mask >> 8);
+    }
     size += rb_events_write(m + size, events, count);
     h->send(h->user, to, m, size);
+    return count;
+}
+
+static void host_send_confirmed(rb_host *h, int to) {
+    uint32_t first = h->ack[to], count, avail, i, sent;
+    size_t size = CONFIRM_HEAD + 1;
+    int p, looks = 0, messages;
+    if (first >= h->confirmed)
+        return;
+    /* A client further behind than the kept frames can't catch up from here. */
+    if (h->confirmed - first > RB_HOST_WINDOW)
+        first = h->confirmed - RB_HOST_WINDOW;
+    avail = h->confirmed - first;
+    if (avail > RB_CONFIRM_BATCH)
+        avail = RB_CONFIRM_BATCH;
+    /* As many frames as fit in RB_MAX_WIRE bytes with their events, before any looks. */
+    for (count = 0; count < avail; count++) {
+        const rb_event *e = &h->done_event[(first + count) % RB_HOST_WINDOW];
+        const rb_input *in = h->done[(first + count) % RB_HOST_WINDOW];
+        size_t more = frame_size(h->players) + (e->len ? 2u + e->len : 0u);
+        if (count > 0 && size + more > RB_MAX_WIRE)
+            break;
+        size += more;
+        for (p = 0; p < h->players; p++)
+            looks |= in[p].look_pitch != 0;
+    }
+    /* Looks take room. The client still gets as many frames this tick as it would without them, in up to three
+       messages. */
+    messages = looks ? 3 : 1;
+    for (i = 0, sent = 0; i < (uint32_t)messages && sent < count; i++)
+        sent += host_send_frames(h, to, first + sent, count - sent, looks);
 }
 
 void rb_host_tick(rb_host *h) {
@@ -603,7 +705,7 @@ static int host_input(rb_host *h, int from, const uint8_t *d, size_t len) {
     ack = get32(d + 2);
     first = get32(d + 6);
     count = d[10];
-    if (count > RB_INPUT_REPEAT || len != INPUT_HEAD + (size_t)count * 4 || ack > h->confirmed ||
+    if (count > RB_INPUT_REPEAT || len != INPUT_HEAD + (size_t)count * RB_INPUT_SIZE || ack > h->confirmed ||
         first > UINT32_MAX - count)
         return -1;
     /* A player who isn't in this game sends nothing it needs, for example right after they left it. */
@@ -611,7 +713,7 @@ static int host_input(rb_host *h, int from, const uint8_t *d, size_t len) {
         return 0;
     {
         /* The others get these inputs at once, as hints for their predictions. */
-        uint8_t m[INPUT_HEAD + RB_INPUT_REPEAT * 4];
+        uint8_t m[INPUT_HEAD + RB_INPUT_REPEAT * RB_INPUT_SIZE];
         int p;
         memcpy(m, d, len);
         m[0] = MSG_HINT;
@@ -623,7 +725,7 @@ static int host_input(rb_host *h, int from, const uint8_t *d, size_t len) {
         h->ack[from] = ack;
     for (i = 0; i < count; i++) {
         uint32_t f = first + i;
-        rb_input in = get_input(d + INPUT_HEAD + 4 * i);
+        rb_input in = rb_input_read(d + INPUT_HEAD + RB_INPUT_SIZE * i);
         if (f < h->confirmed) {
             /* Too late: the frame was confirmed without it. Count it when the confirmed input differs. */
             if (h->confirmed - f <= RB_HOST_WINDOW && !same_controller(in, h->done[f % RB_HOST_WINDOW][from]))
