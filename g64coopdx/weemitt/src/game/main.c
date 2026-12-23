@@ -1177,6 +1177,8 @@ void MainGameLoop(void) {
         }
         /* g64coopdx: the basketball mode's side camera (g64hoops.c). */
         G64HoopsCamera();
+        /* A script's camera (g64rules.c). */
+        G64RulesCamera();
         /* g64coopdx: the other players' parts of the frame (g64players.c). */
         G64ExtraPlayersStep();
         G64AnyBallStep();

@@ -658,6 +658,32 @@ int G64HideDisguise(int p, int k) {
 int G64HideButtons(int p) {
     return p == 0 ? 0x8000 : 0;
 }
+int G64HideStick(int p, int *x, int *y) {
+    if (p != 0) {
+        return 0;
+    }
+    *x = -40, *y = 80;
+    return 1;
+}
+static float ruleCamera[6], ruleTurn;
+static int ruleCameraOn, ruleCameraCalls, ruleTurns;
+void G64RulesCameraSet(int p, int on, float x, float y, float z, float ax, float ay, float az) {
+    ruleCameraCalls++;
+    if (p != 0) {
+        return;
+    }
+    ruleCameraOn = on;
+    ruleCamera[0] = x, ruleCamera[1] = y, ruleCamera[2] = z;
+    ruleCamera[3] = ax, ruleCamera[4] = ay, ruleCamera[5] = az;
+}
+int G64RulesTurn(int p, float angle) {
+    if (p != 0) {
+        return 0;
+    }
+    ruleTurns++;
+    ruleTurn = angle;
+    return 1;
+}
 void G64HideBoard(int line, const char *text) {
     size_t n = strlen(text);
     n = n < 40 ? n : 40;
@@ -1448,6 +1474,9 @@ int main(void) {
             "add(game.ball_place(0, 10, 20, 30)); add(game.ball_push(0, 1, 2, 3)); add(game.ball_push(0, 1, 2, 3))\n"
             "add(game.ball_place(3, 1, 1, 1)); add(game.ball_push(3, 1, 1, 1)); add(game.ball_speed(3))\n"
             "local bx, by, bz = game.ball_speed(0); add(bx + by + bz)\n"
+            "game.camera(0, 1, 2, 3, 4, 5, 6); game.camera(2, 9, 9, 9, 9, 9, 9); game.camera(2)\n"
+            "add(game.turn(0, 1.5)); add(game.turn(3, 1))\n"
+            "local sx, sy = game.stick(0); add(sx); add(sy); add(game.stick(3))\n"
             "game.log(s)\n"
             "game.log((pcall(game.line, 16, 0, 1) or pcall(game.line, -1) or pcall(game.line, 0, 0, 16) or\n"
             "          pcall(game.line, 0, 0, 1, 0x1000000) or pcall(game.tint_ball, 16, 0) or\n"
@@ -1456,6 +1485,9 @@ int main(void) {
             "          pcall(game.push, 0, 201, 0, 0) or pcall(game.push, 0, 0, 0) or pcall(game.has_ball, -1) or\n"
             "          pcall(game.ball_push, 0, 0, -201, 0) or pcall(game.ball_place, 0, 100001, 0, 0) or\n"
             "          pcall(game.ball_place, 16, 0, 0, 0) or pcall(game.ball_speed, -1) or\n"
+            "          pcall(game.camera, 0, 1, 2, 3) or pcall(game.camera, 0, 100001, 0, 0, 0, 0, 0) or\n"
+            "          pcall(game.camera, 16) or pcall(game.turn, 0) or pcall(game.turn, 0, 1001) or\n"
+            "          pcall(game.stick, 16) or\n"
             "          pcall(game.take_life, 16)) and 'ALLOWED' or 'refused')\n";
         printf("calls for extra game modes\n");
         frames = 0;
@@ -1469,7 +1501,8 @@ int main(void) {
             ruleCheckpoints != 0 || rulePushes != 1 || rulePush[0] != 1.5f || rulePush[1] != -200.0f ||
             rulePush[2] != 200.0f || ruleLives != 1 || rulePause != 2 || ruleBall[0] != 10.0f ||
             ruleBall[1] != 20.0f || ruleBall[2] != 30.0f || ruleBallSpeed[0] != 2.0f || ruleBallSpeed[1] != 4.0f ||
-            ruleBallSpeed[2] != 6.0f) {
+            ruleBallSpeed[2] != 6.0f || ruleCameraOn != 1 || ruleCameraCalls != 3 || ruleCamera[0] != 1.0f ||
+            ruleCamera[2] != 3.0f || ruleCamera[5] != 6.0f || ruleTurns != 1 || ruleTurn != 1.5f) {
             printf("FAIL calls for extra game modes\n");
             failed++;
         }

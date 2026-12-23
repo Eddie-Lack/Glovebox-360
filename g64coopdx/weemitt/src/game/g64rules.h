@@ -30,6 +30,14 @@ void G64RulesPush(s32 p, f32 x, f32 y, f32 z);
 s32 G64RulesBallPlace(s32 p, f32 x, f32 y, f32 z);
 s32 G64RulesBallPush(s32 p, f32 x, f32 y, f32 z);
 s32 G64RulesBallSpeed(s32 p, f32 *x, f32 *y, f32 *z);
+/* A script's camera for player p: at a place, looking at a place, until on is 0. G64RulesCamera puts it in the
+   globals' camera after MoveCam, for the player in the globals. */
+void G64RulesCameraSet(s32 p, s32 on, f32 x, f32 y, f32 z, f32 ax, f32 ay, f32 az);
+void G64RulesCamera(void);
+/* 1 while a script holds the camera of the player in the globals. */
+s32 G64RulesCameraOn(void);
+/* Turns player p's glove to an angle around the y axis, in radians. 1 when it did. */
+s32 G64RulesTurn(s32 p, f32 angle);
 /* 1 when player p's glove has its ball: holds it, bounces it, or walks on it. -1 for a player who isn't here. */
 s32 G64RulesHasBall(s32 p);
 /* One life fewer for player p, down to 0. 1 when a life was taken. */

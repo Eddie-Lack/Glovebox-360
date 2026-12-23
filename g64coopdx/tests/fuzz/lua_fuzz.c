@@ -540,6 +540,17 @@ int G64HideDisguise(int p, int k) {
 int G64HideButtons(int p) {
     return p == 0 ? 0x8000 : 0;
 }
+int G64HideStick(int p, int *x, int *y) {
+    *x = *y = 0;
+    return p == 0;
+}
+void G64RulesCameraSet(int p, int on, float x, float y, float z, float ax, float ay, float az) {
+    (void)p, (void)on, (void)x, (void)y, (void)z, (void)ax, (void)ay, (void)az;
+}
+int G64RulesTurn(int p, float angle) {
+    (void)angle;
+    return p == 0;
+}
 void G64HideBoard(int line, const char *text) {
     size_t n = strlen(text);
     n = n < 40 ? n : 40;
