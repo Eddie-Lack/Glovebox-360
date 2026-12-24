@@ -77,6 +77,7 @@ const char *G64LuaBallText(int player);
 int G64BallPosition(int p, float *x, float *y, float *z);
 unsigned G64LuaStops(void);
 const char *G64LuaStopLine(void);
+int G64LuaCompile(const char *source, unsigned int size, char *err, unsigned int errSize);
 int G64LevelUnplayable(void);
 /* The pause menu, a script's line and the chat's newest lines, drawn by the game in its own style (weemitt's
    g64players.c). */
@@ -2035,7 +2036,13 @@ int netplay_check_pack(const char *dir, const unsigned char *rom, unsigned long 
                                         : strstr(err, "script")    ? "SCRIPT" : "FILES");
         return -1;
     }
-    /* A pack of a script alone has no level file: its script was checked when it was read. */
+    /* The script's text, as the game reads it at the start. */
+    if (p.script && G64LuaCompile((const char *)p.script, (unsigned)p.scriptSize, err, (unsigned)errSize) != 0) {
+        snprintf(what, whatSize, "SCRIPT");
+        g64_pack_free(&p);
+        return -1;
+    }
+    /* A pack of a script alone has no level file. */
     if (!p.lev) {
         g64_pack_free(&p);
         return 0;

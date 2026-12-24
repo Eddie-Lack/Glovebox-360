@@ -7,6 +7,7 @@
 #include <string.h>
 
 int G64LuaLoad(const char *source, unsigned int size);
+int G64LuaCompile(const char *source, unsigned int size, char *err, unsigned int errSize);
 void G64LuaFrame(void);
 int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
@@ -829,7 +830,21 @@ static void run(const char *name, const char *script, int count, int want) {
     G64LuaReset();
 }
 
+/* MODS's CHECK compiles a script without running it. */
+static void compile(const char *name, const char *source, int want) {
+    char err[200] = "";
+    int r = G64LuaCompile(source, (unsigned int)strlen(source), err, sizeof err);
+    printf("%s: %d%s%s\n", name, r, err[0] ? ", " : "", err);
+    if (r != want || (want != 0) != (err[0] != 0)) {
+        printf("FAIL %s: %d, expected %d\n", name, r, want);
+        failed++;
+    }
+}
+
 int main(void) {
+    compile("a script that compiles", "function on_frame() no_such_call() end\n", 0);
+    compile("a script that doesn't", "function on_frame( this is broken\n", -1);
+    compile("a script with a power Lua's reader refuses", "local x = 2 ^ 5000\n", -1);
     run("a script moves the glove",
         "function on_frame()\n"
         "  local x, y, z = game.pos(0)\n"

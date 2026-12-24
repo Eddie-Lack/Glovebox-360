@@ -192,10 +192,10 @@ int netplay_pack_nonstop(void);
  * is. Such a pack holds game data: it plays on this machine and is never sent to another player. */
 int netplay_pack_local(const unsigned char *rom, unsigned long romSize);
 /* MODS's CHECK: the checks a host runs on its pack before it offers it, on the pack in dir, with the player's ROM:
- * the files and the bank check of models.bin, the level file's structure, its object ids against the level's banks,
- * the retail banks' sprites, and the rules of models.bin that need the ROM. The chosen pack doesn't change. Returns
- * 0 with "OK" in what, or -1 with the failed check's short name in what (FILES, SCRIPT, LEVEL FILE, OBJECTS, SPRITES,
- * MODELS or ROM) and the reason in err. */
+ * the files and the bank check of models.bin, the script's text, the level file's structure, its object ids against
+ * the level's banks, the retail banks' sprites, and the rules of models.bin that need the ROM. The chosen pack
+ * doesn't change. Returns 0 with "OK" in what, or -1 with the failed check's short name in what (FILES, SCRIPT, LEVEL
+ * FILE, OBJECTS, SPRITES, MODELS or ROM) and the reason in err. */
 int netplay_check_pack(const char *dir, const unsigned char *rom, unsigned long romSize, char *what, size_t whatSize,
                        char *err, size_t errSize);
 /* 1 when the pack in dir holds game data (a copy of a level of the ROM, or a level made from one), 0 when it doesn't,
