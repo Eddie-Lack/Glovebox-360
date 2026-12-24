@@ -537,6 +537,55 @@ void G64HideFreeze(int p, int on) {
 void G64HideBlind(int p, int on) {
     hideBlind = on ? hideBlind | 1u << p : hideBlind & ~(1u << p);
 }
+void G64RulesTips(int on) {
+    (void)on;
+}
+void G64RulesRequestLevel(int level) {
+    if (level < 0 || level > 39) {
+        abort();
+    }
+}
+/* A place from a script is a number that a level can hold. */
+static void place_ok(float x, float y, float z) {
+    if (!(x >= -100000.0f && x <= 100000.0f && y >= -100000.0f && y <= 100000.0f && z >= -100000.0f &&
+          z <= 100000.0f)) {
+        abort();
+    }
+}
+int G64RulesEffect(int kind, float x, float y, float z) {
+    if (kind < 0 || kind >= 6) {
+        abort();
+    }
+    place_ok(x, y, z);
+    return kind & 1;
+}
+void G64RulesSound(int p, int kind) {
+    if (p < -1 || p > 15 || kind < 0 || kind >= 10) {
+        abort();
+    }
+}
+struct Vec3;
+static int clearWork;
+int G64HunterClear(const struct Vec3 *a, const struct Vec3 *b) {
+    const float *from = (const float *)a, *to = (const float *)b;
+    place_ok(from[0], from[1], from[2]);
+    place_ok(to[0], to[1], to[2]);
+    clearWork = to[0] > 1000.0f ? 1000000 : 100;
+    return from[0] < to[0];
+}
+int G64HunterClearWork(void) {
+    return clearWork;
+}
+void G64HideName(int p, int on) {
+    (void)on;
+    if (p < 0 || p > 15) {
+        abort();
+    }
+}
+int G64ScriptMovePickup(int k, float x, float y, float z) {
+    place_ok(x, y, z);
+    return k == 0;
+}
 void G64HideNames(int on) {
     hideNames = on;
 }

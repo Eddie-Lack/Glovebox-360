@@ -39,6 +39,7 @@ static uint32_t now_ms(void) {
 #include "freecam.h"
 #include "podwatch.h"
 #include "firstperson.h"
+#include "nametext.h"
 #include "vrview.h"
 #include "instances.h"
 #include "pack.h"
@@ -98,6 +99,7 @@ void G64SetViewCamera(const float pos[3]);
 /* The first-person view (firstperson.h, weemitt's g64camera.c and g64mods.c). */
 int G64FirstPerson(void);
 int G64LookWanted(void);
+int G64BotAimed(int player, unsigned short *yaw, unsigned short *pitch);
 int G64FirstPersonGlove(float pos[3], float *standY, float *facing, int *onBall, int *reversed);
 int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
@@ -134,6 +136,7 @@ int port_game_draw_view(void *tasks, int max);
 /* Hide-and-seek game modes (weemitt's g64hide.c): names hidden, a black screen, a watcher's view, the score board. The
    game's state holds them; this machine reads them from the game it draws (hideNames below). */
 int G64HideNamesHidden(void);
+int G64HideNameHidden(int player);
 int G64HideWatching(int player);
 void G64HideRaiseView(int player);
 const char *G64HideBoardLine(int line);
@@ -9999,7 +10002,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     {
         int p;
         for (p = 0; p < G64_SESSION_MAX_PLAYERS; p++)
-            tagHave[p] = p < players && p != me && !G64HideNamesHidden() &&
+            tagHave[p] = p < players && p != me && !G64HideNameHidden(p) &&
                          G64PlayerPosition(p, &tagPos[p][0], &tagPos[p][1], &tagPos[p][2]);
         hideNames = G64HideNamesHidden();
         /* The texts that a level pack's script shows over the balls, this player's own too. The hide-and-seek
@@ -10061,6 +10064,14 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
        the game that is about to be drawn, so it follows rollbacks. */
     snprintf(scriptLine, sizeof scriptLine, "%s", G64LuaShown(me));
     scriptHudCount = G64LuaHud(me, scriptHud, G64_HUD_MAX);
+    for (int i = 0; i < scriptHudCount; i++) {
+        /* {N} stands for player N's name here too. */
+        char line[sizeof scriptHud[0].text];
+        if (scriptHud[i].kind != 1 || strchr(scriptHud[i].text, '{') == NULL)
+            continue;
+        g64_names_text(scriptHud[i].text, line, sizeof line, netplay_display_name, G64_SESSION_MAX_PLAYERS);
+        memcpy(scriptHud[i].text, line, sizeof line);
+    }
     {
         /* A hide-and-seek mode's black screen, and its score board, where {N} stands for player N's name. Both come
            before the other text: the text goes over the black screen. */
@@ -10070,31 +10081,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         hud_view();
         G64HideView(me);
         for (line = 0; line < 8; line++) {
-            const char *from = G64HideBoardLine(line);
-            size_t at = 0;
-            while (*from && at + 1 < sizeof boardText[line]) {
-                int who = -1, used = 0;
-                if (from[0] == '{' && from[1] >= '0' && from[1] <= '9') {
-                    who = from[1] - '0';
-                    used = 2;
-                    if (from[2] >= '0' && from[2] <= '9') {
-                        who = who * 10 + from[2] - '0';
-                        used = 3;
-                    }
-                    if (from[used] != '}' || who >= G64_SESSION_MAX_PLAYERS)
-                        who = -1;
-                }
-                if (who >= 0) {
-                    at += (size_t)snprintf(boardText[line] + at, sizeof boardText[line] - at, "%.12s",
-                                           netplay_display_name(who));
-                    if (at >= sizeof boardText[line])
-                        at = sizeof boardText[line] - 1;
-                    from += used + 1;
-                } else {
-                    boardText[line][at++] = *from++;
-                }
-            }
-            boardText[line][at] = 0;
+            g64_names_text(G64HideBoardLine(line), boardText[line], sizeof boardText[line], netplay_display_name,
+                           G64_SESSION_MAX_PLAYERS);
             boardLines[line] = boardText[line];
             if (boardText[line][0])
                 n = line + 1;
@@ -10226,6 +10214,15 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             g64_freecam_view(&freecam, game, target, 0, g64_iclient_instance(iclient), at);
             if (g64_fp_view(&firstPerson, fpMode, allowed, g64_iclient_instance(iclient), g64_iclient_frame(iclient),
                             &glove, eye, look, up)) {
+                {
+                    /* A player that the computer plays looks where the script aims it (game.aim). */
+                    unsigned short yaw, pitch;
+                    if (!vrOn && G64BotAimed(me, &yaw, &pitch)) {
+                        g64_fp_look_at(eye, yaw, pitch, look);
+                        up[0] = up[2] = 0.0f;
+                        up[1] = 1.0f;
+                    }
+                }
                 G64SetFirstPersonView(eye, look, up);
                 if (G64LookWanted())
                     g64_fp_look_code(eye, look, &lookYaw, &lookPitch);

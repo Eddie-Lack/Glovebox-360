@@ -37,6 +37,9 @@ typedef struct {
        at the call (soundtable_oneshot_mix). Solo plays these (docs/console-faithful.md, G11). mixed is 0 until the
        game gave them. */
     int mixed, mixVol, mixPan;
+    /* 1 for a script's sound without a place (soundtable_flat): the owner alone hears it, or everyone with owner
+       -1. */
+    int flat;
 } SoundEvent;
 
 typedef struct {
@@ -85,6 +88,9 @@ void soundtable_step(void);
    the stand-in from recording those calls a second time; they nest. */
 void soundtable_wrap(int on);
 void soundtable_oneshot(int id, const float *pos, int vol, int pitch, float radius, int reverb);
+/* A script's short sound without a place (game.sound), for player who, or for everyone with -1. It is a one-shot: it
+   plays once, also when a rollback runs its frame again. */
+void soundtable_flat(int id, int vol, int pitch, int who);
 void soundtable_source(const void *key, int id, int handle, const float *pos, int vol, int pitch, float range,
                        int reverb, int alive);
 void soundtable_source_stop(const void *key);

@@ -22,6 +22,27 @@ void G64RulesCheckpoints(s32 on);
 void G64RulesPauseRow(s32 row, s32 on);
 /* The rows hidden now: G64_RULE_PAUSE_ bits. */
 u32 G64RulesPauseHidden(void);
+/* While off, Mr Tip's hats aren't in the level: nothing draws them, nothing opens a tip, and an open one closes. */
+void G64RulesTips(s32 on);
+s32 G64RulesNoTips(void);
+/* The level that a script asked for the whole session (game.to_level), or -1. The host reads it after each final
+   frame. */
+void G64RulesRequestLevel(s32 level);
+s32 G64RulesLevelRequest(void);
+/* A short burst of the game's own at a place, with its sound. 1 when at least a part of it is there: 0 for a kind
+   whose pictures the level lacks, and while the game's 120 bits of debris are all in use. */
+#define G64_EFFECT_EXPLOSION 0
+#define G64_EFFECT_STARS 1
+#define G64_EFFECT_SPLASH 2
+#define G64_EFFECT_SPARKLES 3
+#define G64_EFFECT_BURST 4
+#define G64_EFFECT_FLASH 5
+#define G64_EFFECTS 6
+s32 G64RulesEffect(s32 kind, f32 x, f32 y, f32 z);
+/* A short sound of the game's own, without a place, for player p alone or for everyone with -1. kind is a line of
+   the table in g64rules.c. The sound table keeps it, as it keeps the game's own sounds. */
+#define G64_SCRIPT_SOUNDS 10
+void G64RulesSound(s32 p, s32 kind);
 /* Adds a speed to player p's glove, and to its ball when the glove has it. */
 void G64RulesPush(s32 p, f32 x, f32 y, f32 z);
 /* Player p's free ball: one that no glove holds or walks on, and that isn't parked. G64RulesBallPlace puts it at a

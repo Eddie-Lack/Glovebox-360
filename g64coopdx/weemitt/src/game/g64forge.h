@@ -122,6 +122,7 @@ s32 G64ScriptPickupTotal(void);
 s32 G64ScriptPickupState(s32 k, f32 *x, f32 *y, f32 *z, s32 *kind);
 s32 G64ScriptSpawnEnemy(s32 kind, f32 x, f32 y, f32 z);
 s32 G64ScriptMoveEnemy(s32 k, f32 x, f32 y, f32 z);
+s32 G64ScriptMovePickup(s32 k, f32 x, f32 y, f32 z);
 s32 G64ScriptRemoveEnemy(s32 k);
 s32 G64ScriptMovePlatform(s32 k, f32 x, f32 y, f32 z);
 s32 G64ScriptRemovePickup(s32 k);

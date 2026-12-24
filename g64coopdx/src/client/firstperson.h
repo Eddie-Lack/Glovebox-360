@@ -160,6 +160,8 @@ int g64_fp_view(g64_firstperson *f, int mode, int allowed, int key, uint32_t fra
  * the yaw as 65536 steps a turn, in the convention of camera.rot.y, and the pitch as 32768 plus 32767 steps a quarter
  * turn, up positive. The pitch is never 0, which stands for no direction. */
 void g64_fp_look_code(const float eye[3], const float look[3], uint16_t *yaw, uint16_t *pitch);
+/* The way back: the point that a view from eye with such a direction looks at, 100 units away. */
+void g64_fp_look_at(const float eye[3], uint16_t yaw, uint16_t pitch, float look[3]);
 /* One game frame of input, as freecam.h's g64_freecam_input. Does nothing while the last view wasn't first person. */
 void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y);
 /* Turns the heading by radians (positive turns left): VR's snap and smooth turn (vrinput.h). Does nothing while the last

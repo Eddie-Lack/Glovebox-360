@@ -281,6 +281,18 @@ void g64_fp_look_code(const float eye[3], const float look[3], uint16_t *yaw, ui
     *pitch = (uint16_t)(32768 + tilt);
 }
 
+void g64_fp_look_at(const float eye[3], uint16_t yaw, uint16_t pitch, float look[3]) {
+    float y = (float)(int16_t)yaw * (PI_F / 32768.0f), p = (float)((int)pitch - 32768) * (PI_F * 0.5f / 32767.0f);
+    /* Never straight up or down: the view's up direction is the world's. */
+    if (p > 1.5f)
+        p = 1.5f;
+    if (p < -1.5f)
+        p = -1.5f;
+    look[0] = eye[0] + sinf(y) * cosf(p) * 100.0f;
+    look[1] = eye[1] + sinf(p) * 100.0f;
+    look[2] = eye[2] + cosf(y) * cosf(p) * 100.0f;
+}
+
 void g64_fp_input(g64_firstperson *f, uint16_t *buttons, int8_t *x, int8_t *y) {
     int sx, sy;
     float dir, mag, angle;

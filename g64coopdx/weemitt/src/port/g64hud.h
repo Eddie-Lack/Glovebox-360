@@ -4,7 +4,7 @@
 #ifndef G64_HUD_H
 #define G64_HUD_H
 
-#define G64_HUD_MAX 32
+#define G64_HUD_MAX 96
 #define G64_HUD_TEXT 40
 
 typedef struct {

@@ -91,6 +91,10 @@ s32 G64HideTestGhost(s32 player);
 /* What the client reads from the game it draws: whether names are hidden, whether a player's screen is black, whom a
    player watches (-1 nobody), and a line of the score board. */
 s32 G64HideNamesHidden(void);
+/* One player's name tag, hidden from the others or shown (game.hide_name). G64HideNameHidden is 1 when no tag shows
+   the player's name, by this or by G64HideNames. */
+void G64HideName(s32 player, s32 on);
+s32 G64HideNameHidden(s32 player);
 s32 G64HideIsBlind(s32 player);
 s32 G64HideWatching(s32 player);
 const char *G64HideBoardLine(s32 line);

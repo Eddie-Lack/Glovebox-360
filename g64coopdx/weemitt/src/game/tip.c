@@ -142,6 +142,9 @@ void TipDrawPage(s32 line, s32 time) {
     SetFont(0);
 }
 
+/* g64coopdx: a script switched Mr Tip's hats off (game.tips, g64rules.c). */
+s32 G64RulesNoTips(void);
+
 void UpdateTips(void) {
     Tip *tip;
     Vec3 tempVect2;
@@ -151,6 +154,12 @@ void UpdateTips(void) {
     readingTip = FALSE;
     if (deltaTick) {
         G64TipsStep();
+    }
+    if (G64RulesNoTips()) {
+        for (tip = tipList.head.next; tip != &tipList.head; tip = tip->next) {
+            tip->sprite.alpha = 0;
+        }
+        return;
     }
     for (tip = tipList.head.next; tip != &tipList.head; tip = tip->next) {
         /* The timer counts original frames. The bob and the pulse read it as continuous time. */

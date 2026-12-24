@@ -503,8 +503,8 @@ int main(int argc, char **argv) {
           "without them: no author, a shared pack, no api");
     check(manifest("format=1\nname=A\ntype=shared\n", &p) == 0 && p.local == 0, "type=shared");
     check(manifest("format=1\nname=A\ntype=Local\n", &p) != 0, "another type is refused");
-    check(manifest("format=1\nname=A\napi=3\n", &p) == 0 && p.api == G64_PACK_API, "this game's api");
-    check(manifest("format=1\nname=A\napi=4\n", &p) != 0, "a later api is refused");
+    check(manifest("format=1\nname=A\napi=4\n", &p) == 0 && p.api == G64_PACK_API, "this game's api");
+    check(manifest("format=1\nname=A\napi=5\n", &p) != 0, "a later api is refused");
     check(manifest("format=1\nname=A\napi=0\n", &p) != 0, "api=0 is refused");
     check(manifest("format=1\nname=A\nversion=1 2\n", &p) != 0, "a version with a space is refused");
     check(manifest("format=1\nname=A\nversion=12345678901234567\n", &p) != 0, "a version of 17 characters is refused");

@@ -60,6 +60,17 @@ void soundtable_oneshot(int id, const float *pos, int vol, int pitch, float radi
     e->x = pos[0], e->y = pos[1], e->z = pos[2];
 }
 
+void soundtable_flat(int id, int vol, int pitch, int who) {
+    static const float nowhere[3];
+    int was = owner;
+    owner = who;
+    soundtable_oneshot(id, nowhere, vol, pitch, 0.0f, 0);
+    if (lastEvent)
+        lastEvent->flat = 1;
+    lastEvent = 0;
+    owner = was;
+}
+
 /* A source by its structure's address and the player whose update it belongs to: a player's own sounds live in
    structures that every player's update uses in turn (g64players.c swaps them). */
 static SoundSource *find_source(unsigned int key, int add) {

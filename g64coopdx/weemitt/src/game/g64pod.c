@@ -449,6 +449,9 @@ s32 G64PodMarks(f32 *start, f32 *gates, s32 max, f32 *exitAt, s32 *exit) {
 void G64SetPod(s32 on, s32 laps) {
     if (!on) {
         S.on = 0;
+        /* A request that no race carries any more goes. stop_race does it for a race that ran. */
+        if (S.phase == G64_POD_OFF)
+            S.nextLevel = 0;
         return;
     }
     if (laps < 1 || laps > 9)
@@ -1632,6 +1635,10 @@ u32 G64PodInput(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 play
             stop_race();
         return 0;
     }
+    /* A script that asks for another level turns the race on for that request alone (game.pod_next is only taken with
+       it on). The players leave this level: no race starts here, and no race's screen shows. */
+    if (S.phase == G64_POD_OFF && S.nextLevel > 0)
+        return 0;
     if (!GameBeingPlayed())
         return 0;
     step(buttons, stickX, stickY, players);

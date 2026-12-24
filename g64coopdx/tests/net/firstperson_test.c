@@ -83,6 +83,19 @@ int main(void) {
         to[1] = at[1];
         g64_fp_look_code(at, to, &yaw, &pitch);
         check(pitch == 32768, "look: no direction at all still gives a pitch that isn't 0");
+        /* The way back, for a bot's view: the point looked at gives the same direction again. */
+        {
+            static const uint16_t dirs[4][2] = {{0, 32768}, {16384, 40000}, {49152, 20000}, {33000, 32000}};
+            int d;
+            for (d = 0; d < 4; d++) {
+                g64_fp_look_at(at, dirs[d][0], dirs[d][1], to);
+                g64_fp_look_code(at, to, &yaw, &pitch);
+                check(abs((int)(int16_t)(yaw - dirs[d][0])) <= 2 && abs((int)pitch - (int)dirs[d][1]) <= 2,
+                      "look: the point of a direction gives it back");
+            }
+            g64_fp_look_at(at, 0, 1, to);
+            check(to[1] < at[1] - 99.0f && to[2] > at[2], "look: straight down stops a little before");
+        }
     }
 
 

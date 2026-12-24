@@ -44,6 +44,7 @@ s32 G64HasPlayer(s32 player);
 static s32 used;
 static u32 frozen, blind;
 static s32 namesHidden;
+static u32 nameHidden; /* the players whose own name tag is hidden, a bit each */
 static s8 watching[G64_MAX_PLAYERS]; /* whom each player watches, plus 1 */
 static s8 disguise[G64_MAX_PLAYERS]; /* each player's prop, plus 1 */
 static u16 rawButtons[G64_MAX_PLAYERS];
@@ -106,6 +107,16 @@ void G64HideBlind(s32 player, s32 on) {
 void G64HideNames(s32 on) {
     used = 1;
     namesHidden = on != 0;
+}
+
+void G64HideName(s32 player, s32 on) {
+    if (!player_ok(player))
+        return;
+    used = 1;
+    if (on)
+        nameHidden |= 1u << player;
+    else
+        nameHidden &= ~(1u << player);
 }
 
 void G64HideWatch(s32 player, s32 who) {
@@ -784,6 +795,10 @@ s32 G64HideNamesHidden(void) {
     return namesHidden;
 }
 
+s32 G64HideNameHidden(s32 player) {
+    return namesHidden || (player_ok(player) && ((nameHidden >> player) & 1));
+}
+
 s32 G64HideIsBlind(s32 player) {
     return player_ok(player) && ((blind >> player) & 1);
 }
@@ -1107,6 +1122,7 @@ void G64HideFree(void) {
     used = 0;
     frozen = blind = 0;
     namesHidden = 0;
+    nameHidden = 0;
     propsMade = propCount = 0;
     memset(watching, 0, sizeof watching);
     memset(disguise, 0, sizeof disguise);
@@ -1145,6 +1161,9 @@ u32 G64HideHash(void) {
     MIX(frozen);
     MIX(blind);
     MIX(namesHidden);
+    /* Only while one is hidden: the hashes of the runs before this call don't change. */
+    if (nameHidden)
+        MIX(nameHidden);
     MIX(propCount);
     for (i = 0; i < G64_MAX_PLAYERS; i++) {
         MIX(watching[i]);
