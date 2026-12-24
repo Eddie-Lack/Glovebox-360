@@ -508,6 +508,9 @@ uint32_t rb_client_late_inputs(const rb_client *c) { return c->late; }
 /* ---------------------------------------------------------------------------------------------------------------
  * The host */
 
+/* The most late inputs the host keeps for a player. */
+#define RB_LATE_QUEUE 8
+
 struct rb_host {
     const rb_game_ops *ops;
     void *game;
@@ -524,6 +527,11 @@ struct rb_host {
     uint8_t dropped[RB_MAX_PLAYERS]; /* players who left: their input is 0 from then on */
     uint8_t present[RB_MAX_PLAYERS]; /* players in the game from the next confirmed frame on */
     rb_input last[RB_MAX_PLAYERS]; /* the inputs of frame confirmed - 1 */
+    /* Each player's inputs that came after their frames were confirmed, oldest first: a later confirmed frame takes
+       each in turn. late_end is the newest frame of those and of the inputs that came in time, plus 1. */
+    rb_input late_in[RB_MAX_PLAYERS][RB_LATE_QUEUE];
+    uint8_t late_count[RB_MAX_PLAYERS];
+    uint32_t late_end[RB_MAX_PLAYERS];
     /* Inputs received for frames confirmed .. confirmed + RB_HOST_WINDOW - 1. */
     rb_input pending[RB_HOST_WINDOW][RB_MAX_PLAYERS];
     uint8_t have[RB_HOST_WINDOW][RB_MAX_PLAYERS];
@@ -572,11 +580,21 @@ static void host_confirm(rb_host *h) {
     uint32_t f = h->confirmed, s = f % RB_HOST_WINDOW;
     int p;
     for (p = 0; p < h->players; p++) {
-        /* A player whose input hasn't arrived repeats their last input. */
-        if (h->dropped[p] || !h->present[p])
+        /* A player whose input hasn't arrived repeats their last input. Inputs of theirs that came too late for
+           their own frames are taken first, one a frame: a short press that is late moves to a later frame. */
+        if (h->dropped[p] || !h->present[p]) {
             memset(&h->last[p], 0, sizeof h->last[p]);
-        else if (h->have[s][p])
+            h->late_count[p] = 0;
+        } else if (h->have[s][p]) {
             h->last[p] = h->pending[s][p];
+            h->late_count[p] = 0;
+            if (f + 1 > h->late_end[p])
+                h->late_end[p] = f + 1;
+        } else if (h->late_count[p]) {
+            h->last[p] = h->late_in[p][0];
+            h->late_count[p]--;
+            memmove(&h->late_in[p][0], &h->late_in[p][1], sizeof h->late_in[p][0] * h->late_count[p]);
+        }
         h->last[p].present = (uint8_t)(h->present[p] && !h->dropped[p]);
         h->done[s][p] = h->last[p];
         h->have[s][p] = 0;
@@ -730,6 +748,16 @@ static int host_input(rb_host *h, int from, const uint8_t *d, size_t len) {
             /* Too late: the frame was confirmed without it. Count it when the confirmed input differs. */
             if (h->confirmed - f <= RB_HOST_WINDOW && !same_controller(in, h->done[f % RB_HOST_WINDOW][from]))
                 h->late++;
+            if (f + 1 > h->late_end[from]) {
+                /* A full queue lets its oldest input go. */
+                if (h->late_count[from] == RB_LATE_QUEUE) {
+                    h->late_count[from]--;
+                    memmove(&h->late_in[from][0], &h->late_in[from][1],
+                            sizeof h->late_in[from][0] * h->late_count[from]);
+                }
+                h->late_in[from][h->late_count[from]++] = in;
+                h->late_end[from] = f + 1;
+            }
         } else if (f - h->confirmed < RB_HOST_WINDOW) {
             h->pending[f % RB_HOST_WINDOW][from] = in;
             h->have[f % RB_HOST_WINDOW][from] = 1;

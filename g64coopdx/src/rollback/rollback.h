@@ -3,10 +3,11 @@
  *
  * A client predicts every frame with the inputs it has and sends its own input to the host. The host forwards each
  * input at once to the other clients, which predict with it until the frame is confirmed. At a deadline the host
- * confirms each frame: it takes each player's input, or repeats that player's last input when it hasn't arrived. It
- * runs its own copy of the game on the confirmed inputs alone, and sends the confirmed inputs to every client. A
- * client that predicted wrong loads the savestate of the first wrong frame and runs the frames again. Clients send the
- * hash of a confirmed frame now and then, and the host compares it with its own copy's hash.
+ * confirms each frame: it takes each player's input, or repeats that player's last input when it hasn't arrived. An
+ * input that comes after its frame was confirmed goes to the next frame that has none of that player's. It runs its own copy
+ * of the game on the confirmed inputs alone, and sends the confirmed inputs to every client. A client that predicted
+ * wrong loads the savestate of the first wrong frame and runs the frames again. Clients send the hash of a confirmed
+ * frame now and then, and the host compares it with its own copy's hash.
  *
  * The core knows the game only through rb_game_ops, and the network only through a send function. It reads no clock:
  * the caller calls the tick functions once per game frame. Every message it receives is checked before use. */
