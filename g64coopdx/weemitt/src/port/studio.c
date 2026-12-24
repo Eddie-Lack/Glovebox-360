@@ -1760,6 +1760,21 @@ static int route_path(const char *name, char *path, int pathSize, char *err, int
     return 0;
 }
 
+int studio_route_exists(const char *name) {
+    char path[1200], err[256];
+    FILE *f;
+
+    if (route_path(name, path, sizeof(path), err, sizeof(err)) != 0) {
+        return 0;
+    }
+    f = open_utf8(path, "rb");
+    if (f == NULL) {
+        return 0;
+    }
+    fclose(f);
+    return 1;
+}
+
 #define ROUTE_MAGIC "# weemitt studio route 1"
 
 int studio_save_route(const char *name, char *err, int errSize) {
