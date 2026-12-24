@@ -131,6 +131,7 @@ void netplay_set_custom(const short *values);
  * of option i (clamped); every level has it a few frames later, and the next start after Back to the lobby too. */
 int netplay_custom_shows(void);
 int netplay_custom_may_change(void);
+int netplay_custom_has(int i);
 int netplay_custom_value(int i);
 void netplay_set_custom_value(int i, int value);
 /* The level pack for the session: a folder with a custom level that takes the place of one of the game's levels
@@ -454,8 +455,14 @@ typedef struct {
 } netplay_pod_record;
 /* With on, the next session ends a while after its race does. It clears the results. */
 void netplay_set_pod_end(int on);
-/* The last race's results, up to max pods; returns the count, 0 for a race left before its end. */
-int netplay_pod_results(netplay_pod_record *out, int max);
+/* With on, the next session is a race of the tournament: its track, options and rules stay as they are, and the pause
+   menu and the Esc menu show no way to change them. */
+void netplay_set_pod_cup(int on);
+/* 1 when the player changed an option, a cheat, the scale or the level since the last session started. */
+int netplay_pod_changed(void);
+/* The last race's results, up to max pods, and the level it ran in; returns the count, 0 for a race left before its
+   end. */
+int netplay_pod_results(netplay_pod_record *out, int max, int *level);
 /* A time trial's ghost: show (NULL for none) is drawn at the race's clock, and with record the run is kept. The
    caller keeps show until the session ends. */
 void netplay_pod_ghost(const g64_podghost *show, int record);

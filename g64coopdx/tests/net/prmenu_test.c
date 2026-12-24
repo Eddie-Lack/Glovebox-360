@@ -23,6 +23,7 @@ const char *g64_level_name(int level) { return level == 10 ? "Atlantis 1" : "a l
 void prt_action(int action) { actions |= 1u << action; }
 int prt_in_level(void) { return 1; }
 int prt_paused(void) { return 0; }
+const char *prt_button(int button) { (void)button; return NULL; }
 void prt_slow(void) {}
 int prt_checkpoints(void) { return 3; }
 void prt_slot_text(char *buf, int size, int slot) { snprintf(buf, (size_t)size, "slot %d", slot); }

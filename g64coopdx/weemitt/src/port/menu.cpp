@@ -85,6 +85,9 @@ int rebindDev;
 static int quitAsked;
 #ifdef PORT_STUDIO
 static bool quitBar;
+/* The same question for a level that this player would go to: the level they are in has edits that no save has, and they
+   end when it does. -2 when it asks about the program. */
+static int quitLevel = -2, quitTarget;
 #endif
 
 /* Hidden test option: WEEMITT_MENU_TEST=N opens the menu with every window after N frames, saves the next frame to
@@ -2285,6 +2288,20 @@ static void mod_options_window() {
     ImGui::End();
 }
 
+/* Sends target (a player, or -1 for everyone) to a level, -1 for the hub. It asks first when this player would leave
+   edits that no save has. */
+static void send_to_level(int target, int level) {
+    int me = netplay_me();
+    if (netplay_unsaved() && (target == me || target < 0) && level != netplay_player_level(me)) {
+        quitAsked = 1;
+        quitBar = false;
+        quitLevel = level;
+        quitTarget = target;
+        return;
+    }
+    netplay_cheat_send(target, level);
+}
+
 /* g64coopdx: the custom options during a game (the CUSTOM page's, weemitt's g64customdef.h). Labels only. The host
    changes them, and every level has a change a few frames later. A joiner sees the values. */
 static void custom_options_window() {
@@ -2299,7 +2316,7 @@ static void custom_options_window() {
     ImGui::Checkbox("ADVANCED", &advanced);
     for (int i = 0; i < G64C_COUNT; i++) {
         const g64_custom_def *d = &g64CustomDefs[i];
-        if (d->advanced && !advanced) {
+        if ((d->advanced && !advanced) || !netplay_custom_has(i)) {
             continue;
         }
         int v = netplay_custom_value(i);
@@ -2428,21 +2445,21 @@ static void online_cheats_window() {
     cheat_mark("level");
     ImGui::SameLine();
     if (ImGui::Button("Go")) {
-        netplay_cheat_send(cheatTarget, cheatLevel);
+        send_to_level(cheatTarget, cheatLevel);
     }
     cheat_mark("go");
     if (!alone) {
         if (ImGui::Button("To my level")) {
             int mine = netplay_player_level(netplay_me());
             if (mine >= 0 && mine < NETPLAY_HOST_LEVELS) {
-                netplay_cheat_send(cheatTarget, mine);
+                send_to_level(cheatTarget, mine);
             }
         }
         cheat_mark("mine");
         ImGui::SameLine();
     }
     if (ImGui::Button("To the hub")) {
-        netplay_cheat_send(cheatTarget, -1);
+        send_to_level(cheatTarget, -1);
     }
     cheat_mark("hub");
 
@@ -4807,9 +4824,14 @@ void menu_bar() {
                         int here = netplay_player_level(netplay_me());
                         for (int level = 0; level < NETPLAY_HOST_LEVELS; level++) {
                             if (ImGui::MenuItem(netplay_level_name(level), NULL, level == here)) {
-                                netplay_level_select(level);
-                                netplay_pause_close();
-                                set_open(false);
+                                if (netplay_unsaved() && level != here) {
+                                    send_to_level(netplay_me(), level);
+                                    quitBar = true;
+                                } else {
+                                    netplay_level_select(level);
+                                    netplay_pause_close();
+                                    set_open(false);
+                                }
                             }
                         }
                         scroll_marks();
@@ -5426,6 +5448,7 @@ int menu_ask_quit(void) {
     quickChat = false;
     set_open(true);
     quitAsked = 1;
+    quitLevel = -2;
     return 1;
 }
 
@@ -5444,10 +5467,17 @@ static void quit_question() {
     if (ImGui::BeginPopupModal(id, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
         ImGui::TextUnformatted(netplay_leave_question());
         if (ImGui::Button("Yes")) {
-            SDL_Event q;
-            memset(&q, 0, sizeof q);
-            q.type = SDL_QUIT;
-            SDL_PushEvent(&q);
+            if (quitLevel != -2) {
+                netplay_cheat_send(quitTarget, quitLevel);
+                quitLevel = -2;
+                ImGui::CloseCurrentPopup();
+                netplay_pause_close();
+            } else {
+                SDL_Event q;
+                memset(&q, 0, sizeof q);
+                q.type = SDL_QUIT;
+                SDL_PushEvent(&q);
+            }
         }
         ImGui::SameLine();
         if (ImGui::Button("No")) {
@@ -5458,6 +5488,7 @@ static void quit_question() {
         return;
     }
     quitAsked = 0;
+    quitLevel = -2;
     if (quitBar) {
         set_open(false);
     }

@@ -4296,6 +4296,7 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
     /* With the next race due by itself, the session goes on after a race: the player leaves through the pause
        menu. */
     netplay_set_pod_end(!autoNext);
+    netplay_set_pod_cup(tour);
     glodTimed = !tour && glod_timed();
     /* A time trial races its ghost, and keeps the run. */
     glodGhostOn = 0;
@@ -4307,6 +4308,7 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
     if (!start_single(L, rom, romSize, NETPLAY_SINGLE_PACK, 0, level, packList[pack].dir)) {
         glodUse = 0;
         netplay_set_pod_end(0);
+        netplay_set_pod_cup(0);
         netplay_pod_ghost(NULL, 0);
         return 0;
     }
@@ -4324,13 +4326,24 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
 static void glod_back(launcher *L) {
     netplay_pod_record r[16];
     G64PTRecord t[16];
-    int n, k;
+    int n, k, level;
     uint32_t seed = 0x5EED6100u;
     if (!glodRacing)
         return;
     glodRacing = 0;
-    n = netplay_pod_results(r, 16);
+    n = netplay_pod_results(r, 16, &level);
     netplay_set_pod_end(0);
+    netplay_set_pod_cup(0);
+    /* A race on another track, or with other rules, than the one that started keeps no best time and no ghost. The
+       tournament has no way to one. */
+    if (netplay_pod_changed() || level != glodLevel) {
+        glodTimed = 0;
+        netplay_pod_ghost(NULL, 0);
+        if (glodMode == GLOD_TOUR)
+            n = 0;
+        else if (n > 0)
+            glodLevel = level;
+    }
     glodTime = glodGaribs = 0;
     for (k = 0; k < n; k++) {
         t[k].kind = r[k].kind;

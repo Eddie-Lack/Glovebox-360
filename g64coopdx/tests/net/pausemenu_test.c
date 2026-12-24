@@ -108,6 +108,13 @@ static void groups(void) {
     expect(&f, G64_PAUSE_MAIN_LIST, "Continue, Level select, Settings, Menu, Exit", "a script hid Checkpoint");
     expect(&f, G64_PAUSE_EXIT_LIST, "Back, Leave", "a script hid Back to the hub, and Leave stays");
 
+    /* A race of Glod's tournament: its track and its rules stay as they are. */
+    memset(&f, 0, sizeof f);
+    f.host = f.options = f.custom = f.levelsAllowed = f.cup = 1;
+    f.hidden = 1u << G64_PAUSE_ROW_CHECKPOINT;
+    expect(&f, G64_PAUSE_MAIN_LIST, "Continue, Settings, Menu, Exit", "a race of a cup");
+    expect(&f, G64_PAUSE_EXIT_LIST, "Back, Leave", "a race of a cup is run or left");
+
     /* The Esc menu's rows: every row that acts, Leave last; no Continue, Menu, Exit, Synergy Center, Mod options or
        Custom. */
     memset(&f, 0, sizeof f);

@@ -721,6 +721,9 @@ local function next_road(level)
   return order[1]
 end
 
+-- The rules that the field was made with.
+local made
+
 function on_frame()
   local road = ROADS[game.level()]
   local track = road
@@ -761,7 +764,14 @@ function on_frame()
   -- The players' cheats as flags (codes.md); a mirrored track.
   local cheats = game.option(14, "CHEATS", 0, 0, 31, 1, "INVINCIBLE+ENDLESS BOOST+AUTOPILOT+BIG HEADS+LINE VIEW")
   local mirror = game.option(15, "MIRROR", 0, 0, 1, 1, "OFF|ON")
+  -- The race takes the rules when its field is made. A rule that changes on the racer select makes the field again.
+  local rules = table.concat({laps, bots, difficulty, reverse, mode, grade, cheats, mirror}, " ")
+  if game.pod_phase() == 5 and rules ~= made then
+    game.pod(false)
+    return
+  end
   if game.pod_phase() == 0 then
+    made = rules
     local line = line_of(track[5])
     if reverse == 1 then
       line = reversed(line, track[1] == "lap")
