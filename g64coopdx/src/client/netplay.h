@@ -153,6 +153,9 @@ const char *netplay_addon_name(int i);
 void netplay_set_no_addons(void);
 /* The values of add-on i's options for the next game that this machine hosts, as netplay_set_pack_options. */
 void netplay_set_addon_options(int i, const int values[16], unsigned set);
+/* The values that the next game takes for the options of the pack (addon -1) or of add-on addon: the last ones set, by
+   the functions above or during a game by netplay_set_option. Returns 0 when there is no such add-on. */
+int netplay_next_options(int addon, int values[16]);
 /* The scripts that the session's games run, one for each of its packs, and the name of the pack of script number script
    (0 and on). */
 int netplay_scripts(void);

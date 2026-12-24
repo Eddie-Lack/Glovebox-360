@@ -546,6 +546,14 @@ static int read_pack_txt(const char *dir, char *name, size_t size, int *level, i
     return name[0] != 0;
 }
 
+/* 1 for a text that the game's fonts draw as nothing: only spaces, or characters they lack. */
+static int blank(const char *text) {
+    for (; *text; text++)
+        if (*text != ' ' && G64TitleDrawable(*text))
+            return 0;
+    return 1;
+}
+
 /* A pack's about.txt: a few sentences that say what it is, and lines of key=value for the menu: group=, pick= and
    variant=. It stays on this machine: it isn't part of the pack that a host sends, nor of its hash. The sentences'
    lines are joined with spaces. */
@@ -708,6 +716,11 @@ static void add_pack(const char *dir, const char *name, int level, int start, in
     snprintf(e->dir, sizeof e->dir, "%s", dir);
     real_path(dir, e->real, sizeof e->real);
     snprintf(e->name, sizeof e->name, "%s", name);
+    /* A name that draws as nothing would be an empty bar: the folder's name shows in its place. */
+    if (blank(name)) {
+        const char *base = strrchr(dir, '/');
+        snprintf(e->name, sizeof e->name, "%.32s", base ? base + 1 : dir);
+    }
     e->level = level;
     e->start = level == PACK_ALL_LEVELS && start >= 0 && start < NETPLAY_HOST_LEVELS ? start : -1;
     e->from = from;
@@ -777,8 +790,8 @@ static int list_packs(void) {
     return loaded;
 }
 
-/* The start screen's LEVEL and BALLS for pack m, the one just loaded, or -1 for none: the pack's start= level and
-   Non-stop's SHARED balls, or else the host's own. The host can change both after. */
+/* The start screen's LEVEL and BALLS for pack m, the one just loaded, or -1 for none: the pack's own level or its
+   start= level, and Non-stop's SHARED balls, or else the host's own. The host can change both after. */
 static void pack_rules(int m) {
     int level = ownLevel, balls = ownBalls;
     if (m >= 0 && nonstopBefore[0] && !strcmp(packList[m].dir, nonstopBefore)) {
@@ -789,6 +802,9 @@ static void pack_rules(int m) {
     } else if (m >= 0) {
         if (netplay_pack_start() >= 0)
             level = netplay_pack_start();
+        /* The LEVEL bar doesn't have every level that a pack may name. */
+        else if (netplay_pack_level() >= 0 && netplay_pack_level() < NETPLAY_HOST_LEVELS)
+            level = netplay_pack_level();
         if (netplay_pack_nonstop())
             balls = 1;
     }
@@ -1927,6 +1943,7 @@ typedef struct {
     int trying;     /* the wait is for a game alone: a pack's test (R_TRY) or the level editor */
     int backWhat;   /* the row chosen on the page that B goes back to from the wait */
     int leaveAsk;   /* the host asked to leave the HOSTING page: it asks once more */
+    int leaveWhat;  /* the row that was chosen before that question */
     int waitSub;    /* 0, or the page that HOSTING opened while the session waits (PAGE_CUSTOM, PAGE_HOST_OPTIONS) */
     int file;       /* the save file chosen on SAVE FILE, 0 to 5 */
     char modDir[1024]; /* the pack whose page shows (PAGE_MOD), by its folder */
@@ -1935,6 +1952,7 @@ typedef struct {
     int swapAt;        /* the swap pack whose page shows (PAGE_SWAP), by its place on the list */
     Uint32 quietAt;    /* when the page last changed under the player's hands (quiet_start) */
     int quiet;         /* 1 while quietAt counts */
+    int quietGame;     /* the quiet time of a joiner who comes out of a game */
     int roomsMoved;    /* the open games moved on the page since the mouse last moved */
     netplay_save_file files[NETPLAY_SAVE_FILES]; /* solo's save files, read when SINGLEPLAYER or SAVE FILE shows */
     char code[NETPLAY_ROOM_CODE + 1];
@@ -1946,23 +1964,18 @@ typedef struct {
 /* A page that comes up by itself or after a click, or a list that lost the chosen game: for a moment, A and a click do
    nothing. The second of two quick presses was meant for the page before. */
 #define QUIET_MS 300
+/* A joiner who comes out of a game may still press the game's buttons, which would leave the room. Each press starts
+   this longer time again. */
+#define QUIET_GAME_MS 1000
 static void quiet_start(launcher *L) {
     L->quiet = 1;
     L->quietAt = SDL_GetTicks();
 }
 
 static int quiet_now(launcher *L) {
-    if (L->quiet && SDL_GetTicks() - L->quietAt >= QUIET_MS)
-        L->quiet = 0;
+    if (L->quiet && SDL_GetTicks() - L->quietAt >= (L->quietGame ? QUIET_GAME_MS : QUIET_MS))
+        L->quiet = L->quietGame = 0;
     return L->quiet;
-}
-
-/* 1 for a text that the game's fonts draw as nothing: only spaces, or characters they lack. */
-static int blank(const char *text) {
-    for (; *text; text++)
-        if (*text != ' ' && G64TitleDrawable(*text))
-            return 0;
-    return 1;
 }
 
 /* The players of the last online game, shown as friends. They're kept in friends.txt in the program's folder for
@@ -2686,6 +2699,32 @@ static void send_options(const char *dir) {
     netplay_set_pack_options(values, set);
 }
 
+/* Back in the lobby: the host may have changed the options during the game. The start screen takes the values of the
+   pack's options (addon -1) or an add-on's, as OPTIONS sets them. */
+static int options_from_session(int m, int addon) {
+    int values[G64_PACK_OPTIONS], k, v, changed = 0;
+    if (m < 0 || m >= packCount || !netplay_next_options(addon, values))
+        return 0;
+    for (k = 0; k < G64_PACK_OPTIONS; k++) {
+        const g64_pack_option *o = &packList[m].opts[k];
+        if (!o->set || o->hidden)
+            continue;
+        v = g64_pack_option_clamp(o, values[k]);
+        changed |= v != packList[m].optValue[k];
+        packList[m].optValue[k] = v;
+    }
+    return changed;
+}
+
+static void all_options_from_session(void) {
+    const char *dirs[ADDONS_MAX];
+    int i, n = addons_given(dirs), changed = options_from_session(packChoice, -1);
+    for (i = 0; i < n; i++)
+        changed |= options_from_session(pack_by_dir(dirs[i]), i);
+    if (changed)
+        save_mod_options();
+}
+
 /* The level a pack's rows show: its own level, or the start level of a pack of a script alone. */
 static int pack_shown_level(const pack_entry *e) {
     return e->level == PACK_ALL_LEVELS && e->start >= 0 ? e->start : e->level;
@@ -2862,7 +2901,13 @@ static char updateValue[24];
 static int build_once(launcher *L, int adjust) {
     const char *room = netplay_room_code();
     int i, samePage;
+    static int asking;
 
+    /* The host's pack was answered, or its offer went: the second of two quick presses must not take the bar that
+       comes next. */
+    if (asking && !netplay_pack_asking())
+        quiet_start(L);
+    asking = netplay_pack_asking();
     /* While the session waits, the host may open CUSTOM and the pack's OPTIONS from HOSTING. */
     if (!(L->connecting && L->hosting && netplay_lobby_host()))
         L->waitSub = 0;
@@ -4627,9 +4672,13 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         /* The host's START NOW is chosen, the joiner's CANCEL. */
         L.selectWhat = L.hosting ? R_START_NOW : R_CANCEL;
         L.waitSub = 0;
-        /* The custom options as the game left them: the host may have changed them during it. */
-        if (L.hosting)
+        quiet_start(&L);
+        L.quietGame = !L.hosting;
+        /* The options as the game left them: the host may have changed them during it. */
+        if (L.hosting) {
             custom_from_session();
+            all_options_from_session();
+        }
         log_note_forget();
         if (getenv("G64_LAUNCHER_LOG")) {
             printf("start screen: back in the lobby, %s\n", L.hosting ? "hosting" : "joining");
@@ -5073,6 +5122,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             }
         }
         if (quiet_now(&L)) {
+            if (L.quietGame && (pressA || pressB)) {
+                L.quietAt = SDL_GetTicks();
+                pressB = 0;
+            }
             pressA = padA = 0;
             if (clicked)
                 change = 0;
@@ -5153,12 +5206,16 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         /* Up and down go to the next row that isn't grayed out. Past the first or last row, the choice goes round to
            the other end. The window of rows follows the choice. */
         if (move != 0 && rowCount > 0 && rowAll > 0) {
-            int i, s = rowFirst + L.selected;
+            int i, was = rowFirst + L.selected, s = was;
             for (i = 0; i < rowAll; i++) {
                 s = (s + move + rowAll) % rowAll;
                 if (s >= ROWS_ALL || !(rowFlagsAll[s] & G64_TITLE_OFF))
                     break;
             }
+            /* JOIN GAME's open games scroll by themselves: going round shows their other end (build_once keeps roomTop
+               inside the list). */
+            if (L.page == PAGE_JOIN && (move > 0 ? s < was : s > was))
+                L.roomTop = move > 0 ? 0 : netplay_rooms_count();
             L.optTop = top_for(L.page, L.optTop, s);
             L.selected = s - L.optTop;
             build_page(&L);
@@ -5248,9 +5305,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     changed = 1;
                 }
             }
-            /* The controller's A opens the keyboard; while it is open, its keys type. A complete room code joins on
-               A instead. */
-            if (padA && oskWhat < 0 && !(what == R_CODE && n == NETPLAY_ROOM_CODE)) {
+            /* The controller's A opens the keyboard; while it is open, its keys type. A complete room code too: it may
+               be wrong or an old one. Enter on it joins. */
+            if (padA && oskWhat < 0) {
                 osk_set(what, buf, what == R_CODE ? NETPLAY_ROOM_CODE : (int)size - 1);
                 pressA = 0;
                 build_page(&L);
@@ -5260,8 +5317,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     changed = 1;
                     osk_log();
                 }
-                if (osk.done)
+                if (osk.done) {
                     osk_set(-1, "", 0);
+                    /* The next A joins. */
+                    if (what == R_CODE && strlen(L.code) == NETPLAY_ROOM_CODE)
+                        L.selectWhat = R_JOIN;
+                }
                 build_page(&L);
             } else if (oskWhat == what && changed) {
                 osk_sync(buf);
@@ -5961,7 +6022,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_LEAVE_NO:
                     L.leaveAsk = 0;
-                    L.selected = 0;
+                    L.selectWhat = L.leaveWhat;
                     break;
                 default:
                     break;
@@ -5987,6 +6048,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         if (pressB == 1 && L.connecting && L.hosting && !L.trying) {
             L.leaveAsk = !L.leaveAsk;
             L.selected = 1;
+            if (L.leaveAsk)
+                L.leaveWhat = what;
+            else
+                L.selectWhat = L.leaveWhat;
             pressB = 0;
         }
         /* B on a pack's page: from DELETE? back to the page, from the page back to MODS on the pack's row. */

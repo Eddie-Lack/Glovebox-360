@@ -236,12 +236,15 @@ int netplay_option(int script, int n) {
     return script >= 0 && script < G64_SCRIPTS_MAX && n >= 0 && n < G64_PACK_OPTIONS ? sessionValues[script][n] : 0;
 }
 
+static void keep_option(int script, int n);
+
 void netplay_set_option(int script, int n, int value) {
     const g64_pack_option *o = netplay_options(script);
     if (!o || n < 0 || n >= G64_PACK_OPTIONS || !o[n].set)
         return;
     podChanged = 1;
     sessionValues[script][n] = g64_pack_option_clamp(&o[n], value);
+    keep_option(script, n);
     g64_ihost_set_script_option(ihost, script, n, sessionValues[script][n]);
     if (script == 0)
         plog_printf("g64coopdx: option %s is %d", o[n].label, sessionValues[script][n]);
@@ -713,6 +716,23 @@ void netplay_set_addon_options(int i, const int values[16], unsigned set) {
     for (n = 0; n < G64_PACK_OPTIONS; n++)
         addonOptionValues[i][n] = values[n];
     addonOptionsSet[i] = set;
+}
+
+/* An option that the host changed during the game: the session's next game has the value too. The pack's script, if it
+   has one, is script 0, and the add-ons' scripts come after it. */
+static void keep_option(int script, int n) {
+    int i = script - (pack.script != NULL) + addonFirst;
+    if (i >= ADDONS_MAX)
+        return;
+    (i < 0 ? optionValues : addonOptionValues[i])[n] = sessionValues[script][n];
+    *(i < 0 ? &optionsSet : &addonOptionsSet[i]) |= 1u << n;
+}
+
+int netplay_next_options(int addon, int values[16]) {
+    if (addon >= ADDONS_MAX)
+        return 0;
+    memcpy(values, addon < 0 ? optionValues : addonOptionValues[addon], sizeof optionValues);
+    return 1;
 }
 
 /* The bytes of packRom that the game reads (netplay_begin, reload_chat). */
@@ -8584,7 +8604,8 @@ static int forge_free_name(char name[33]);
 
 void netplay_forge_set_save_name(const char *name) {
     size_t n = name ? strlen(name) : 0, i;
-    if (n < 1 || n > 32)
+    /* A name of spaces alone is no name, as an empty one. */
+    if (n < 1 || n > 32 || strspn(name, " ") == n)
         return;
     for (i = 0; i < n; i++)
         if (name[i] < 0x20 || name[i] > 0x7E)
