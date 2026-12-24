@@ -30,6 +30,8 @@ enum {
     G64_SETTINGS_TITLE_SOLO_CHEATS,
     /* Solo's console options (docs/console-faithful.md, milestone 2), the last rows of OPTIONS' GAME page. */
     G64_SETTINGS_TITLE_CONSOLE,
+    /* The start screen's APPEARANCE: the menu's style and the pause menu's style. */
+    G64_SETTINGS_TITLE_APPEARANCE,
 };
 #define G64_SETTINGS_APPEARANCE_FIRST G64_SETTINGS_APPEARANCE_PAUSE
 #define G64_SETTINGS_APPEARANCE_LISTS 2

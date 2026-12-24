@@ -92,8 +92,9 @@ WALK = [
     (["b", "down", "a"], "JOIN GAME"),
     (["b", "b", "down", "a"], "LEVEL EDITOR"),
     (["b", "down", "a"], "SETTINGS"),
+    (["a"], "APPEARANCE"),
     (["a"], "PLAYER"),
-    (["b", "down", "a"], "CAMERA"),
+    (["b", "b", "down", "a"], "CAMERA"),
     (["b", "down", "a"], "ONLINE"),
     (["b", "b", "down", "a"], "MODS"),
 ]
@@ -222,6 +223,80 @@ def walk(args, work, display, shots):
             print("  level %s: %s ms, %s KB" % (level, ms, kb))
     finally:
         one.stop()
+    return ok
+
+
+STYLES = ["GLOVER", "LIST", "BANDS", "TILES", "WHEEL"]
+# HOST GAME has nine rows with no pack: the rows that each style shows at once.
+STYLE_ROWS = [5, 9, 8, 9, 9]
+# The middle of the first page's fourth row in the 320x240 picture. The first page shows a glove, so TILES draws it
+# as LIST does. In WHEEL the fourth row is three below the chosen one.
+STYLE_FOURTH = [None, (80, 89), (60, 123), (80, 89), (100, 192)]
+
+
+def styles(args, work, display, shots):
+    """The menu's styles. SETTINGS's APPEARANCE has PLAYER, MENU STYLE and PAUSE MENU; right on MENU STYLE sets LIST
+    and settings.ini keeps it. Then each style from settings.ini: HOST GAME shows the style's number of rows, and in
+    TILES the grid's right goes to the tile beside."""
+    ok = True
+    wait = ["w"] * 4
+    keys = ["w"] * 40 + ["down", "down", "down", "a"] + wait + ["a"] + wait + ["down", "right"] + wait + ["b", "b"]
+    one = Program(args, work, "styles", display, {"G64_LAUNCHER_KEYS": ",".join(keys)}, [])
+    try:
+        ok &= check(one.wait_for(r"start screen page: APPEARANCE\nstart screen rows: PLAYER, MENU STYLE, PAUSE MENU\n",
+                                 180) is not None, "APPEARANCE has PLAYER, MENU STYLE and PAUSE MENU")
+        # In LIST the first page shows its sixth row, EXIT, with the others.
+        ok &= check(one.wait_for(r"start screen rows: SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS, MODS, EXIT\n",
+                                 60) is not None, "right on MENU STYLE sets LIST: the first page shows all six rows")
+        with open(os.path.join(pref_dir(one.home), "settings.ini")) as f:
+            ok &= check(re.search(r"^menu_style=1$", f.read(), re.M) is not None, "settings.ini has menu_style=1")
+    finally:
+        one.stop()
+    for style in range(1, len(STYLES)):
+        name = "style%d" % style
+        os.makedirs(pref_dir(os.path.join(work, name)), exist_ok=True)
+        with open(os.path.join(pref_dir(os.path.join(work, name)), "settings.ini"), "w") as f:
+            f.write("[appearance]\nmenu_style=%d\n" % style)
+        os.makedirs(pref_dir(os.path.join(work, name + "-mouse")), exist_ok=True)
+        shutil.copy(os.path.join(pref_dir(os.path.join(work, name)), "settings.ini"),
+                    pref_dir(os.path.join(work, name + "-mouse")))
+        long = WAIT if shots else wait
+        keys = ["w"] * 40 + ["down", "a"] + wait + ["a", "down", "down"] + long + ["b", "b"] + wait
+        # SETTINGS: in TILES its six rows are tiles, and right twice from APPEARANCE is ONLINE. In the others down
+        # twice is.
+        keys += ["down", "down", "a"] + long + (["right", "right", "a"] if STYLES[style] == "TILES"
+                                                   else ["down", "down", "a"])
+        one = Program(args, work, name, display, {"G64_LAUNCHER_KEYS": ",".join(keys), "WEEMITT_WINDOW_SIZE": "960x720"},
+                      [])
+        try:
+            m = one.wait_for(r"start screen page: HOST GAME\nstart screen rows: (.*)\n", 180)
+            rows = len(m.group(1).split(", ")) if m else 0
+            ok &= check(rows == STYLE_ROWS[style], "%s shows %d rows of HOST GAME (%d)"
+                        % (STYLES[style], STYLE_ROWS[style], rows))
+            if m and shots:
+                ok &= check(snap(shots, one.proc.pid, display, "menu-style-%s-host" % STYLES[style].lower(), 2.0),
+                            "a picture of HOST GAME in %s" % STYLES[style])
+            m = one.wait_for(r"start screen page: SETTINGS\n", 120)
+            ok &= check(m is not None, "%s shows SETTINGS" % STYLES[style])
+            if m and shots:
+                ok &= check(snap(shots, one.proc.pid, display, "menu-style-%s-settings" % STYLES[style].lower(), 2.0),
+                            "a picture of SETTINGS in %s" % STYLES[style])
+            ok &= check(one.wait_for(r"start screen page: ONLINE\n", 120) is not None,
+                        "%s: ONLINE opens from SETTINGS's third row" % STYLES[style])
+        finally:
+            one.stop()
+        # The mouse: a click on the first page's fourth row, SETTINGS, at its place in the style.
+        one = Program(args, work, name + "-mouse", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, [])
+        try:
+            ok &= check(one.wait_for(r"start screen page: MAIN\n", 60) is not None, "%s: the menu shows" % STYLES[style])
+            time.sleep(6)
+            x, y = STYLE_FOURTH[style]
+            move_to(display, one.proc.pid, x * 3, y * 3)
+            xmouse(display, one.proc.pid, "click", "1")
+            ok &= check(one.wait_for(r"start screen page: SETTINGS\n", 30) is not None,
+                        "%s: a click on the fourth row opens SETTINGS" % STYLES[style])
+        finally:
+            one.stop()
     return ok
 
 
@@ -1759,7 +1834,7 @@ def main():
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--shots", default=None)
     p.add_argument("--only", default=None,
-                   help="walk, exit, rounds, editor, mods, swaps, single, practice, boot, studio or mouse")
+                   help="walk, styles, exit, rounds, editor, mods, swaps, single, practice, boot, studio or mouse")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("menu: skipped, no ROM (set GLOVER_ROM)")
@@ -1791,6 +1866,8 @@ def main():
             ok &= windows(args, work, display, shots)
             if shots:
                 ok &= hosting(args, work, display, shots)
+        if args.only in (None, "styles"):
+            ok &= styles(args, work, display, shots)
         if args.only in (None, "exit"):
             ok &= exit_bar(args, work, display)
         if args.only in (None, "editor"):
