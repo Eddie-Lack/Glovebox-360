@@ -136,9 +136,9 @@ static void check(int ok, const char *what) {
     failed |= !ok;
 }
 
-/* Every player walks in a square that changes every 40 frames. With settlePresses set, everyone presses L for 4
+/* Every player walks in a square that changes every 40 frames. With settlePresses set, everyone presses Z for 4
    frames of every 100. With aPresses set, everyone holds A for 40 frames of every 100 (with D-Up for 4 of them), then
-   presses Z for 4 frames and C-up for 2. The player lookPlayer presses C-up for 2 frames of every 30. */
+   presses Z for 8 frames and C-up for 2. The player lookPlayer presses C-up for 2 frames of every 30. */
 static rb_input controller(int p, uint32_t f) {
     static const signed char dirs[4][2] = {{0, 60}, {60, 0}, {0, -60}, {-60, 0}};
     rb_input in;
@@ -147,10 +147,10 @@ static rb_input controller(int p, uint32_t f) {
     in.x = dirs[(f / 40 + (uint32_t)p) % 4][0];
     in.y = dirs[(f / 40 + (uint32_t)p) % 4][1];
     if (settlePresses && f % 100 >= 50 && f % 100 < 54)
-        in.buttons = 0x0020;
+        in.buttons = 0x2000;
     if (aPresses && f % 100 < 40)
         in.buttons = f % 100 >= 10 && f % 100 < 14 ? 0x8800 : 0x8000;
-    if (aPresses && f % 100 >= 50 && f % 100 < 54)
+    if (aPresses && f % 100 >= 50 && f % 100 < 58)
         in.buttons = 0x2000;
     if (aPresses && f % 100 >= 60 && f % 100 < 62)
         in.buttons = 0x0008;
