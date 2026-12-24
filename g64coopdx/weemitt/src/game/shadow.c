@@ -20,6 +20,8 @@ PORT_C_BEGIN
 #include "porthooks.h"
 #include "g64players.h"
 
+s32 G64RulesNoTips(void);
+
 /* A squared distance from the camera, scaled by the host's camera scale (porthooks.h). */
 #define SHADOW_DIST_SQ(distSq) ((distSq) * (port_camera_dist_scale * port_camera_dist_scale))
 
@@ -326,7 +328,8 @@ void ProcessShadows(void) {
         CastShadow(&handControl.fakeball->pos, handControl.fakeball->shadow->floor, ball.radius * 0.85,
                    handControl.fakeball->shadow->altitude, 255, &shadvtx, (Vec3 *)&vertQ);
     }
-    for (tip = tipList.head.next; tip != &tipList.head; tip = tip->next) {
+    /* g64coopdx: no shadow for hats that a script switched off. */
+    for (tip = tipList.head.next; tip != &tipList.head && !G64RulesNoTips(); tip = tip->next) {
         CastShadow(&tip->pos, tip->normal, 10.0f, tip->altitude, tip->shadowAlpha, &shadvtx, (Vec3 *)&vertQ);
     }
 }

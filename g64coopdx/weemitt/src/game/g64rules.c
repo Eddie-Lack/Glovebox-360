@@ -17,12 +17,19 @@ PORT_C_BEGIN
 #include "maths.h"
 #include "display.h"
 #include "actor.h"
+#include "debris.h"
+#include "sound.h"
+#include "spell.h"
+#include "../port/soundtable.h"
 #include "g64players.h"
 #include "g64rules.h"
 #include "g64custom.h"
 
 extern s32 frameCount;
 extern Actor camera;
+extern Vec3 zero;
+extern Debris debris[120];
+extern SpriteAnim debrisAnimation[];
 s32 G64PlayerPosition(s32 player, f32 *x, f32 *y, f32 *z);
 s32 G64ActorOwner(Actor *a, s32 *isBall);
 s32 G64RulesPlayerIn(s32 who);
@@ -233,6 +240,121 @@ u32 G64RulesPauseHidden(void) {
     return pauseHidden;
 }
 
+/* ---- Mr Tip's hats, the session's next level */
+
+static s32 noTips;
+static s32 nextLevel; /* the level plus 1, or 0 */
+
+void G64TipsClose(void);
+
+void G64RulesTips(s32 on) {
+    noTips = on == 0;
+    if (noTips)
+        G64TipsClose();
+}
+
+s32 G64RulesNoTips(void) {
+    return noTips;
+}
+
+void G64RulesRequestLevel(s32 level) {
+    if (level >= 0 && level < NUM_LEVELS)
+        nextLevel = level + 1;
+}
+
+s32 G64RulesLevelRequest(void) {
+    return nextLevel - 1;
+}
+
+/* ---- Effects and sounds */
+
+/* 1 when the level's banks have the pictures of this kind of debris. AddDebris takes the next kind's pictures for
+   one without its own. */
+static s32 debris_ready(s32 type) {
+    return debrisAnimation[type].frames != NULL && debrisAnimation[type].frames->textures != NULL &&
+           debrisAnimation[type].frames->count > 0;
+}
+
+static s32 debris_free(void) {
+    s32 i, n = 0;
+    for (i = 0; i < 120; i++)
+        n += !debris[i].active;
+    return n;
+}
+
+s32 G64RulesEffect(s32 kind, f32 x, f32 y, f32 z) {
+    static const s16 needs[G64_EFFECTS][2] = {{POPA, POPB}, {STAR, STAR}, {SPLASH, SPLASH},
+                                             {FAIRY, FAIRY}, {PUFF, PUFF}, {GLOW, FAIRY_HALF}};
+    Vec3 at, was = camera.pos;
+    s32 i, room;
+    if (kind < 0 || kind >= G64_EFFECTS || !GameBeingPlayed() || !debris_ready(needs[kind][0]) ||
+        !debris_ready(needs[kind][1]))
+        return 0;
+    room = debris_free();
+    if (room < 2)
+        return 0;
+    at.x = x, at.y = y, at.z = z;
+    /* AddDebris leaves out what is far from the camera in the globals, which is one player's. The others may be near:
+       the camera stands beside the place while the effect is made. */
+    camera.pos.x = x, camera.pos.y = y + 40.0f, camera.pos.z = z + 100.0f;
+    switch (kind) {
+        case G64_EFFECT_EXPLOSION:
+            AddDebris(POPA, &at, &zero, NULL, NULL);
+            AddDebris(POPB, &at, &zero, NULL, NULL);
+            CreateDustCircleScaled(&at, 4, 0.0f, 5.0f);
+            PlaySample(106, &at, 100, 128);
+            break;
+        case G64_EFFECT_STARS:
+            CreateStarCircle(&at, 5, STAR);
+            PlaySample(147, &at, 100, 128);
+            break;
+        case G64_EFFECT_SPLASH:
+            CreateSplashCircle(&at, 5, 6.0f);
+            PlaySample(2, &at, 100, 128);
+            break;
+        case G64_EFFECT_SPARKLES:
+            for (i = 0; i < 8; i++) {
+                Vec3 from = at, vel = zero;
+                from.x += Random(25) - 12;
+                from.y += Random(25) - 6;
+                from.z += Random(25) - 12;
+                vel.y = 1.0f;
+                AddDebris(FAIRY, &from, &vel, NULL, NULL);
+            }
+            break;
+        case G64_EFFECT_BURST:
+            CreatePuffCircle(&at);
+            PlaySample(146, &at, 100, 200);
+            break;
+        case G64_EFFECT_FLASH:
+            AddBulletFlash(&at);
+            break;
+    }
+    camera.pos = was;
+    return debris_free() < room;
+}
+
+/* The sounds that scripts name (src/port/g64lua.c, game.sound), in the order of their names there: the sample and
+   its pitch, 128 for its own. */
+static const s16 scriptSounds[G64_SCRIPT_SOUNDS][2] = {
+    {140, 128}, /* garib: a garib taken */
+    {147, 128}, /* pickup: a pick-up taken */
+    {142, 128}, /* good: a cheat's chime */
+    {217, 112}, /* bad: a menu left, lower */
+    {179, 128}, /* tick: a step in a menu */
+    {216, 128}, /* select: a menu's choice */
+    {334, 180}, /* start: a gate */
+    {280, 128}, /* checkpoint */
+    {143, 128}, /* life: an extra life */
+    {106, 128}, /* boom: an explosion */
+};
+
+void G64RulesSound(s32 p, s32 kind) {
+    if (kind < 0 || kind >= G64_SCRIPT_SOUNDS || p < -1 || p >= G64_MAX_PLAYERS)
+        return;
+    soundtable_flat(scriptSounds[kind][0], 100, scriptSounds[kind][1], p);
+}
+
 /* ---- A push, the ball, a life */
 
 /* A push adds at most this much speed in each direction, in the game's units. */
@@ -368,13 +490,14 @@ void G64RulesFree(void) {
     for (k = 0; k < G64_MAX_PLAYERS; k++)
         ballTint[k] = 0;
     camOn = 0;
+    nextLevel = 0;
     if (lineVtx != NULL)
         JallocFree(&lineVtx);
 }
 
 u32 G64RulesHash(void) {
     u32 h = 2166136261u;
-    s32 k, used = keepBall || noCheckpoints || pauseHidden;
+    s32 k, used = keepBall || noCheckpoints || pauseHidden || noTips || nextLevel;
     for (k = 0; k < G64_RULE_LINES; k++)
         used |= lineA[k] != 0;
     for (k = 0; k < G64_MAX_PLAYERS; k++)
@@ -388,6 +511,11 @@ u32 G64RulesHash(void) {
     /* Only when a script hid a row: the hashes of the runs before it don't change. */
     if (pauseHidden)
         MIX(pauseHidden);
+    /* The same for the hats and for a level asked for. */
+    if (noTips)
+        MIX(0x71505u);
+    if (nextLevel)
+        MIX(0x1E7E1000u + (u32)nextLevel);
     for (k = 0; k < G64_RULE_LINES; k++) {
         MIX(lineA[k]);
         MIX(lineB[k]);

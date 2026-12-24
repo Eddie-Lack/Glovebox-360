@@ -296,13 +296,18 @@ s32 G64HunterGround(f32 x, f32 y, f32 z, f32 *groundY) {
     return ground_at(x, y, z, groundY);
 }
 
+/* The work of the last segment_clear, for a script's budget. */
+static s32 clearWork;
+
 static s32 faces_block(Actor *a, const G64HVec *from, const G64HVec *to) {
     u32 k, n;
+    clearWork++;
     if (a->inst == NULL || a->inst->obj == NULL || a->inst->obj->mesh == NULL || a->faces == NULL)
         return 0;
     if (!g64h_segment_near2d(from, to, hv(&a->pos), a->radius))
         return 0;
     n = a->inst->obj->mesh->numFaces;
+    clearWork += (s32)n;
     for (k = 0; k < n; k++) {
         CollFace *f = &a->faces[k];
         if (g64h_segment_hits(from, to, hv(&f->edgeStart[0]), hv(&f->edgeStart[1]), hv(&f->edgeStart[2])))
@@ -315,6 +320,7 @@ static s32 faces_block(Actor *a, const G64HVec *from, const G64HVec *to) {
 static s32 segment_clear(const G64HVec *from, const G64HVec *to) {
     Actor *act;
     Platform *pl;
+    clearWork = 0;
     for (act = collisionList.head.collNext; act != &collisionList.head; act = act->collNext)
         if (faces_block(act, from, to))
             return 0;
@@ -342,8 +348,13 @@ static s32 line_of_sight(const Vec3 *a, const Vec3 *b) {
     return segment_clear(&from, &to);
 }
 
+s32 G64HunterClearWork(void) {
+    return clearWork;
+}
+
 s32 G64HunterClear(const Vec3 *a, const Vec3 *b) {
     G64HVec from, to;
+    clearWork = 0;
     if (!GameBeingPlayed())
         return 0;
     from.x = a->x;

@@ -1362,6 +1362,10 @@ s32 G64ScriptMovePlatform(s32 k, f32 x, f32 y, f32 z) {
     return k >= 0 && k < G64_FORGE_SLOTS && G64ForgeScriptMove(G64_FORGE_REF(G64_FORGE_PLATFORM, k), x, y, z);
 }
 
+s32 G64ScriptMovePickup(s32 k, f32 x, f32 y, f32 z) {
+    return k >= 0 && k < G64_FORGE_SLOTS && G64ForgeScriptMove(G64_FORGE_REF(G64_FORGE_PICKUP, k), x, y, z);
+}
+
 s32 G64ScriptRemovePickup(s32 k) {
     return k >= 0 && k < G64_FORGE_SLOTS && G64ForgeScriptDelete(G64_FORGE_REF(G64_FORGE_PICKUP, k));
 }

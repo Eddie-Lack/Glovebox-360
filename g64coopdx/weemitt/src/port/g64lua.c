@@ -535,6 +535,7 @@ int G64ScriptMoveEnemy(int k, float x, float y, float z);
 int G64ScriptRemoveEnemy(int k);
 int G64ScriptMovePlatform(int k, float x, float y, float z);
 int G64ScriptRemovePickup(int k);
+int G64ScriptMovePickup(int k, float x, float y, float z);
 int G64EnemyState(int k, float *x, float *y, float *z, int *kind);
 void G64SetPuzzleVar(int n, int value);
 float port_sinf(float x);
@@ -790,8 +791,8 @@ static G64HudItem *hud_item(void) {
 
 /* game.hud_text(p, x, y, text, color, size): a line of text on player p's screen, or every player's with -1. x and y
    are its middle, in the screen's 320 by 240 points. The color is 0xRRGGBB, white by default, and the size 1 to 3,
-   1 by default. The text is cut to 40 characters of plain ASCII. It stays until game.hud_clear. Gives false when
-   the screens already hold 32 items. */
+   1 by default. The text is cut to 40 characters of plain ASCII. {N} in it shows player N's name, as in
+   game.board. It stays until game.hud_clear. Gives false when the screens already hold 96 items. */
 static int api_hud_text(lua_State *L) {
     int p = hud_player_arg(L, 1);
     short x = hud_point_arg(L, 2, 0, 320), y = hud_point_arg(L, 3, 0, 240);
@@ -821,7 +822,7 @@ static int api_hud_text(lua_State *L) {
 
 /* game.hud_box(p, x, y, w, h, color, alpha): a box on player p's screen, or every player's with -1, with its middle
    at x, y and its size w by h, in the screen's points. The color is 0xRRGGBB, black by default, and alpha 0 to 255,
-   160 by default. It stays until game.hud_clear. Gives false when the screens already hold 32 items. */
+   160 by default. It stays until game.hud_clear. Gives false when the screens already hold 96 items. */
 static int api_hud_box(lua_State *L) {
     int p = hud_player_arg(L, 1);
     short x = hud_point_arg(L, 2, 0, 320), y = hud_point_arg(L, 3, 0, 240);
@@ -1330,6 +1331,15 @@ static int api_remove_pickup(lua_State *L) {
     return 1;
 }
 
+/* game.move_pickup(k, x, y, z): moves pick-up k to a place, as the Forge does. Gives true when it did: false for one
+   that was taken. A pick-up moved far away is hidden, and a move back shows it again. */
+static int api_move_pickup(lua_State *L) {
+    int k = object_arg(L, 1);
+    float x = coord_arg(L, 2), y = coord_arg(L, 3), z = coord_arg(L, 4);
+    lua_pushboolean(L, G64ScriptMovePickup(k, x, y, z));
+    return 1;
+}
+
 /* game.tint_garib(k, color): garib k's color as 0xRRGGBB. 0xFFFFFF is its own. */
 static int api_tint_garib(lua_State *L) {
     int k = garib_arg(L, 1);
@@ -1610,7 +1620,82 @@ static int api_take_life(lua_State *L) {
     return 1;
 }
 
-static const luaL_Reg rules_api[] = {{"line", api_line},           {"tint_ball", api_tint_ball},
+void G64RulesTips(int on);
+void G64RulesRequestLevel(int level);
+int G64RulesEffect(int kind, float x, float y, float z);
+void G64RulesSound(int p, int kind);
+struct Vec3;
+int G64HunterClear(const struct Vec3 *a, const struct Vec3 *b);
+int G64HunterClearWork(void);
+static void spend(lua_State *L, unsigned long long cost);
+/* The work of a sound or an effect. It keeps a script to about 200 of them a frame: the table of the sounds holds
+   1024. */
+#define SOUND_COST 10000
+/* The work of a look at one collision face (game.sees). */
+#define FACE_COST 4
+
+/* game.tips(on): with false, Mr Tip's hats are out of the level: nobody sees them, no tip opens and an open one
+   closes. With true they are back. */
+static int api_tips(lua_State *L) {
+    luaL_checkany(L, 1);
+    G64RulesTips(lua_toboolean(L, 1));
+    return 0;
+}
+
+/* game.to_level(level): asks the host to send every player to the level, 0 to 39. The players move a few frames
+   later. Gives false in the script's first run. The level editor ignores it. */
+static int api_to_level(lua_State *L) {
+    lua_Integer level = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, level >= 0 && level <= 39, 1, "a level from 0 to 39");
+    if (!luaLoading) {
+        G64RulesRequestLevel((int)level);
+    }
+    lua_pushboolean(L, !luaLoading);
+    return 1;
+}
+
+/* game.effect(kind, x, y, z): a short burst of the game's own at a place, with its sound where it has one. The kinds
+   are "explosion", "stars", "splash", "sparkles" (no sound), "burst" and "flash" (no sound). It harms nothing. Gives
+   true when it is there: false while the level isn't played, for a kind whose pictures the level lacks, and while
+   the game's 120 bits of debris are all in use. */
+static int api_effect(lua_State *L) {
+    static const char *const kinds[] = {"explosion", "stars", "splash", "sparkles", "burst", "flash", NULL};
+    int kind = luaL_checkoption(L, 1, NULL, kinds);
+    float x = coord_arg(L, 2), y = coord_arg(L, 3), z = coord_arg(L, 4);
+    spend(L, SOUND_COST);
+    lua_pushboolean(L, G64RulesEffect(kind, x, y, z));
+    return 1;
+}
+
+/* game.sound(p, kind): a short sound of the game's own for player p, or for everyone with -1. The kinds are "garib",
+   "pickup", "good", "bad", "tick", "select", "start", "checkpoint", "life" and "boom". */
+static int api_sound(lua_State *L) {
+    static const char *const kinds[] = {"garib",  "pickup", "good",       "bad",  "tick",
+                                        "select", "start",  "checkpoint", "life", "boom", NULL};
+    int p = hud_player_arg(L, 1), kind = luaL_checkoption(L, 2, NULL, kinds);
+    spend(L, SOUND_COST);
+    G64RulesSound(p, kind);
+    return 0;
+}
+
+/* game.sees(x1, y1, z1, x2, y2, z2): true when no wall, ground or platform of the level lies between the two places.
+   Each look costs work for the collision faces it reads. False while the level isn't played. */
+static int api_sees(lua_State *L) {
+    float at[6];
+    int i, clear;
+    for (i = 0; i < 6; i++) {
+        at[i] = coord_arg(L, 1 + i);
+    }
+    clear = G64HunterClear((const struct Vec3 *)&at[0], (const struct Vec3 *)&at[3]);
+    spend(L, (unsigned long long)G64HunterClearWork() * FACE_COST);
+    lua_pushboolean(L, clear);
+    return 1;
+}
+
+static const luaL_Reg rules_api[] = {{"tips", api_tips},           {"to_level", api_to_level},
+                                     {"effect", api_effect},       {"sound", api_sound},
+                                     {"sees", api_sees},
+                                     {"line", api_line},           {"tint_ball", api_tint_ball},
                                      {"keep_ball", api_keep_ball}, {"checkpoints", api_checkpoints},
                                      {"pause_row", api_pause_row},
                                      {"push", api_push},           {"has_ball", api_has_ball},
@@ -1624,6 +1709,7 @@ static const luaL_Reg rules_api[] = {{"line", api_line},           {"tint_ball",
 void G64HideFreeze(int p, int on);
 void G64HideBlind(int p, int on);
 void G64HideNames(int on);
+void G64HideName(int p, int on);
 void G64HideWatch(int p, int who);
 int G64HidePropCount(void);
 int G64HidePropName(int k, char *out, int size);
@@ -1662,6 +1748,14 @@ static int api_blind(lua_State *L) {
 static int api_hide_names(lua_State *L) {
     luaL_checkany(L, 1);
     G64HideNames(lua_toboolean(L, 1));
+    return 0;
+}
+
+/* game.hide_name(p, on): while on, no other player sees player p's name tag. */
+static int api_hide_name(lua_State *L) {
+    int p = player_arg(L, 1);
+    luaL_checkany(L, 2);
+    G64HideName(p, lua_toboolean(L, 2));
     return 0;
 }
 
@@ -1772,6 +1866,7 @@ static int api_legend_show(lua_State *L) {
 
 static const luaL_Reg hide_api[] = {{"seed", api_seed},           {"freeze", api_freeze},
                                     {"blind", api_blind},         {"hide_names", api_hide_names},
+                                    {"hide_name", api_hide_name},
                                     {"watch", api_watch},         {"props", api_props},
                                     {"prop_name", api_prop_name}, {"disguise", api_disguise},
                                     {"buttons", api_buttons},     {"stick", api_stick},
@@ -2255,7 +2350,7 @@ static const luaL_Reg api[] = {{"frame", api_frame}, {"custom", api_custom}, {"c
                                {"remove_enemy", api_remove_enemy}, {"platform_count", api_platform_count},
                                {"platform", api_platform},   {"move_platform", api_move_platform},
                                {"pickup_count", api_pickup_count}, {"pickup", api_pickup},
-                               {"remove_pickup", api_remove_pickup},
+                               {"remove_pickup", api_remove_pickup}, {"move_pickup", api_move_pickup},
                                {"random", api_random},       {"hurt", api_hurt},
                                {"set_health", api_set_health}, {"show", api_show},
                                {"add_life", api_add_life},   {"spawn_pickup", api_spawn_pickup},

@@ -140,6 +140,7 @@ void G64SetScale(int x, int y, int z);
 void G64ChaosSetSeed(unsigned seed);
 int G64ChaosScaleRequest(int out[3]);
 int G64PodNextRequest(void);
+int G64RulesLevelRequest(void);
 
 /* The cheats in the game (weemitt's g64cheats.h). */
 void G64CheatStart(unsigned held, int open);
@@ -750,10 +751,12 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
         }
     }
     {
-        /* Glod's next race: the game's script asked for the session's next level in this frame. The host sends every
-           player there, as the Level select does for one player. The script asks in each frame until the players
-           move: the host takes a game's request for a level once. The level editor ignores it. */
-        int level = G64PodNextRequest();
+        /* The game's script asked for the session's next level in this frame (game.to_level, or game.pod_next after a
+           race). The host sends every player there, as the Level select does for one player. The request stays until
+           the players move: the host takes a game's request for a level once. The level editor ignores it. */
+        int level = G64RulesLevelRequest();
+        if (level < 0)
+            level = G64PodNextRequest();
         if (level >= 0 && level < G64_CHEAT_LEVELS && packScriptSize > 0 && !h->edit && i->next_asked != level + 1 &&
             send_everyone(h, level))
             i->next_asked = level + 1;

@@ -15,6 +15,8 @@ s32 G64HunterGround(f32 x, f32 y, f32 z, f32 *groundY);
 /* 1 when no collision face of the level or of a platform lies between a and b. */
 struct Vec3;
 s32 G64HunterClear(const struct Vec3 *a, const struct Vec3 *b);
+/* The collision faces that the last such look read, and the objects it passed by. */
+s32 G64HunterClearWork(void);
 /* 1 and the hunter's place while hunter k is there. */
 s32 G64HunterPosition(s32 k, f32 *x, f32 *y, f32 *z);
 /* The player hunter k chases, or -1. */

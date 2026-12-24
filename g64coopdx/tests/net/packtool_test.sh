@@ -160,7 +160,7 @@ run 1 make bad --name "ok" --script script.lua --description "$(printf '%0121d' 
 run 1 make bad --name "ok" --script script.lua --description "a
 level=3"
 run 1 make bad --name "ok" --script script.lua --type both
-run 1 make bad --name "ok" --script script.lua --api 4
+run 1 make bad --name "ok" --script script.lua --api 5
 run 1 make bad --name "ok" --script script.lua --api 0
 run 1 make bad --name "ok" --script script.lua --api 01
 run 1 make bad --name "ok" --script script.lua --author

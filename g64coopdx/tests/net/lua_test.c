@@ -1,9 +1,11 @@
 /* The scripts' sandbox, without the game: each script here runs for some frames, and the test prints what the
    script logged, whether it still runs, and the counts of its memory. The Linux and the Windows program must print
    the same, byte for byte (make test-windows). */
+#include "../../src/client/nametext.h"
 #include "../../weemitt/src/port/g64hud.h"
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int G64LuaLoad(const char *source, unsigned int size);
@@ -657,6 +659,53 @@ int G64RulesTakeLife(int p) {
 /* The hide-and-seek calls (weemitt's g64hide.c): the stand-in keeps what they set. The level has two props, "garib"
    and "crate". Player 0 holds A (0x8000). The session's seed is 0x12345678. */
 static unsigned hideFrozen, hideBlind;
+/* The calls of version 4 (weemitt's g64rules.c, g64hide.c and g64hunter.c): what the script set, and each value
+   checked as the game may rely on it. */
+static int tipsOn = 1, levelAsked = -1, effectsMade, effectKind = -1, soundsPlayed, soundWho = -2, soundKind = -1;
+static int seesAsked;
+static unsigned nameHidden;
+static float effectAt[3], seesTo[3];
+void G64RulesTips(int on) {
+    tipsOn = on;
+}
+void G64RulesRequestLevel(int level) {
+    levelAsked = level;
+}
+int G64RulesEffect(int kind, float x, float y, float z) {
+    if (kind < 0 || kind >= 6) {
+        abort();
+    }
+    effectsMade++;
+    effectKind = kind;
+    effectAt[0] = x, effectAt[1] = y, effectAt[2] = z;
+    return kind != 2;
+}
+void G64RulesSound(int p, int kind) {
+    if (p < -1 || p > 15 || kind < 0 || kind >= 10) {
+        abort();
+    }
+    soundsPlayed++;
+    soundWho = p;
+    soundKind = kind;
+}
+struct Vec3;
+int G64HunterClear(const struct Vec3 *a, const struct Vec3 *b) {
+    const float *from = (const float *)a, *to = (const float *)b;
+    seesAsked++;
+    seesTo[0] = to[0], seesTo[1] = to[1], seesTo[2] = to[2];
+    /* A wall at x = 0. */
+    return (from[0] < 0.0f) == (to[0] < 0.0f);
+}
+int G64HunterClearWork(void) {
+    return 5000;
+}
+void G64HideName(int p, int on) {
+    nameHidden = on ? nameHidden | 1u << p : nameHidden & ~(1u << p);
+}
+int G64ScriptMovePickup(int k, float x, float y, float z) {
+    (void)y, (void)z;
+    return k == 0 && x == 99.0f;
+}
 static int hideNames, hideWatch[16], hideDisguise[16];
 static char hideBoard[8][41];
 void G64HideFreeze(int p, int on) {
@@ -827,6 +876,14 @@ static void run(const char *name, const char *script, int count, int want) {
         failed++;
     }
     G64LuaReset();
+}
+
+static const char *test_name(int p) {
+    static char name[8];
+    if (p == 13)
+        return "A LONG NAME OF A PLAYER";
+    snprintf(name, sizeof name, "P%d", p);
+    return name;
 }
 
 int main(void) {
@@ -1181,7 +1238,7 @@ int main(void) {
         G64LuaReset();
     }
 
-    /* Phase 5's HUD: texts and boxes for one player or every player, 32 at most, until game.hud_clear. They are in
+    /* Phase 5's HUD: texts and boxes for one player or every player, 96 at most, until game.hud_clear. They are in
        the game's hash. */
     {
         static const char script[] =
@@ -1196,7 +1253,7 @@ int main(void) {
             "  if not pcall(f) then refused = refused + 1 end\n"
             "end\n"
             "local full = 0\n"
-            "for i = 1, 40 do if not game.hud_box(2, 10, 10, 5, 5) then full = full + 1 end end\n"
+            "for i = 1, 100 do if not game.hud_box(2, 10, 10, 5, 5) then full = full + 1 end end\n"
             "game.log('refused ' .. refused .. ', full ' .. full)\n"
             "function on_frame() if game.frame() == 1 then game.hud_clear(2) end if game.frame() == 2 then game.hud_clear() end end\n";
         G64HudItem items[G64_HUD_MAX];
@@ -1223,7 +1280,7 @@ int main(void) {
         frames = 2;
         G64LuaFrame();
         printf("    after game.hud_clear(): player 0 %d\n", G64LuaHud(0, items, G64_HUD_MAX));
-        if (n0 != 3 || n1 != 3 || n2 != 30 || !G64LuaActive()) {
+        if (n0 != 3 || n1 != 3 || n2 != 94 || !G64LuaActive()) {
             printf("FAIL the HUD of phase 5\n");
             failed++;
         }
@@ -1514,6 +1571,74 @@ int main(void) {
             failed++;
         }
         G64LuaReset();
+    }
+
+    /* The calls of version 4: each takes its values, refuses what it can't take, and gives what the game gave. */
+    {
+        static const char script[] =
+            "local function n(v) return v and 1 or 0 end\n"
+            "first = n(game.to_level(12)) + 2 * n(game.effect('splash', 1, 2, 3)) + 4 * n(game.effect('flash', 10, -20, 30.5)) +\n"
+            "        8 * n(game.sees(-1, 0, 0, 1, 0, 0)) + 16 * n(game.sees(1, 0, 0, 5, 6, 7)) +\n"
+            "        32 * n(game.move_pickup(0, 99, 0, 0)) + 64 * n(game.move_pickup(1, 99, 0, 0))\n"
+            "game.tips(false); game.hide_name(3, true); game.hide_name(4, true); game.hide_name(4, false)\n"
+            "game.sound(-1, 'garib'); game.sound(7, 'boom')\n"
+            "allowed = 0\n"
+            "for _, f in ipairs({function() game.tips() end, function() game.to_level(40) end, function() game.to_level(-1) end,\n"
+            "    function() game.to_level(1.5) end, function() game.effect('fire', 0, 0, 0) end, function() game.effect('stars', 0, 0) end,\n"
+            "    function() game.effect('stars', 0, 1e6, 0) end, function() game.effect(1, 0, 0, 0) end,\n"
+            "    function() game.sound(16, 'garib') end, function() game.sound(-2, 'garib') end, function() game.sound(0, 'x') end,\n"
+            "    function() game.sound(0) end, function() game.sees(0, 0, 0, 0, 0) end, function() game.sees(0, 0, 0, 0, 0, 0/0) end,\n"
+            "    function() game.hide_name(16, true) end, function() game.hide_name(1) end,\n"
+            "    function() game.move_pickup(-1, 0, 0, 0) end, function() game.move_pickup(0, 0, 0) end}) do\n"
+            "  if pcall(f) then allowed = allowed + 1 end\n"
+            "end\n"
+            "looks, hooked = 0, 0\n"
+            "function before_hurt() if not pcall(game.sees, 0, 0, 0, 0, 0, 0) then hooked = 1 end end\n"
+            "function on_frame()\n"
+            "  if game.frame() == 0 then moved = game.to_level(12) and 1 or 0 end\n"
+            "  if game.frame() == 1 then while true do game.sees(0, 0, 0, 0, 0, 0); looks = looks + 1 end end\n"
+            "end\n";
+        int ok, asked;
+        double looks;
+        printf("the calls of version 4\n");
+        frames = 0;
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        ok = G64LuaActive() && G64LuaGlobal("first") == 4 + 16 + 32 && G64LuaGlobal("allowed") == 0 && tipsOn == 0 &&
+             nameHidden == 1u << 3 && levelAsked == -1 && effectsMade == 2 && effectKind == 5 && effectAt[0] == 10.0f &&
+             effectAt[1] == -20.0f && effectAt[2] == 30.5f && soundsPlayed == 2 && soundWho == 7 && soundKind == 9 &&
+             seesAsked == 2 && seesTo[2] == 7.0f;
+        G64LuaFrame();
+        G64LuaBefore("before_hurt", 0, 1, 2);
+        ok = ok && levelAsked == 12 && G64LuaGlobal("moved") == 1 && G64LuaGlobal("hooked") == 1;
+        /* A look costs its work: a script that looks without end stops after about 100 looks of 5000 faces. */
+        frames = 1;
+        asked = seesAsked;
+        looks = G64LuaGlobal("looks");
+        G64LuaFrame();
+        printf("    looks before the stop: %d\n", seesAsked - asked);
+        ok = ok && looks == 0 && !G64LuaActive() && seesAsked - asked >= 90 && seesAsked - asked <= 101;
+        if (!ok) {
+            printf("FAIL the calls of version 4\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* {N} in a text of the screen's or the board's: player N's name. */
+    {
+        char out[41], small[8];
+        g64_names_text("{0} BEATS {13}, {16} {x} {", out, sizeof out, test_name, 16);
+        g64_names_text("ab{1}cd", small, sizeof small, test_name, 16);
+        printf("names in texts: [%s] [%s]\n", out, small);
+        if (strcmp(out, "P0 BEATS A LONG NAME , {16} {x} {") != 0 || strcmp(small, "abP1cd") != 0) {
+            printf("FAIL names in texts\n");
+            failed++;
+        }
+        g64_names_text("abcdef{13}", small, sizeof small, test_name, 16);
+        if (strcmp(small, "abcdefA") != 0) {
+            printf("FAIL a cut name in a text: [%s]\n", small);
+            failed++;
+        }
     }
 
     /* game.look: nothing for a player without a view direction, the yaw and the pitch for one who has it. */
