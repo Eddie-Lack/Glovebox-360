@@ -3717,6 +3717,65 @@ static int start_single(launcher *L, const unsigned char *rom, unsigned long rom
     return 1;
 }
 
+/* The Debug menu's Bots (menu.cpp): bots play each pack of MODS in turn, each for botsMinutes, and round again.
+   botsNext is the pack the next visit of the start screen starts. */
+static int botsOn, botsMinutes = 20, botsPlayers = 4, botsNext, botsFailed;
+static Uint32 botsSince, botsLength = 20 * 60000u;
+
+int g64_bots(void) {
+    return botsOn;
+}
+
+void g64_set_bots(int on, int minutes, int players) {
+    botsMinutes = minutes < 1 ? 1 : minutes;
+    botsLength = (Uint32)botsMinutes * 60000u;
+    botsPlayers = players < 1 ? 1 : players > 16 ? 16 : players;
+    if (on && !botsOn) {
+        /* The run starts at the chosen pack, or at the list's first. */
+        botsNext = packChoice >= 0 ? packChoice : 0;
+        botsFailed = 0;
+    }
+    botsOn = on != 0;
+    if (!botsOn)
+        netplay_set_bots(0);
+}
+
+/* Once a frame of a game: the bots' game ends when its time is up, and so does a game that stopped. */
+void g64_bots_frame(void) {
+    if (!botsOn || !netplay_bots() || netplay_quit_requested())
+        return;
+    if (SDL_GetTicks() - botsSince >= botsLength || netplay_failed()) {
+        plog_printf("g64coopdx: bots: %s", netplay_failed() ? netplay_failure() : "the time is up");
+        netplay_leave();
+    }
+}
+
+/* Starts the bots' game of the next pack that can be played. With none, the run ends. */
+static void bots_play(launcher *L, const unsigned char *rom, unsigned long romSize) {
+    int tries;
+    for (tries = 0; tries < packCount; tries++) {
+        int m = botsNext % packCount, need;
+        botsNext = (m + 1) % packCount;
+        if (packList[m].checked < 0 || (packList[m].level < 0 && packList[m].level != PACK_ALL_LEVELS))
+            continue;
+        need = packList[m].players > botsPlayers ? packList[m].players : botsPlayers;
+        netplay_set_bots(need > 16 ? 16 : need);
+        if (start_single(L, rom, romSize, NETPLAY_SINGLE_PACK, 0,
+                         packList[m].level == PACK_ALL_LEVELS ? packList[m].start : -1, packList[m].dir)) {
+            plog_printf("g64coopdx: bots: %s, %d players, %d minutes", packList[m].name, need, botsMinutes);
+            botsSince = SDL_GetTicks();
+            botsFailed = 0;
+            return;
+        }
+        plog_printf("g64coopdx: bots: %s did not start: %s", packList[m].name, L->error);
+        /* Every pack failed since the last game: the run ends. */
+        if (++botsFailed >= packCount)
+            break;
+    }
+    botsOn = 0;
+    netplay_set_bots(0);
+}
+
 /* Starts the slot's next race: the Glod pack alone at the race's track, with the tournament's options (the pack's
    script: LAPS, BOTS, DIFFICULTY, REVERSE, RACER and each part line's bonus). */
 /* The ghost file of a track and racer in the program's own folder. */
@@ -4131,6 +4190,20 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
 
     for (;;) {
         SDL_Event e;
+        /* A test: G64_TEST_BOTS=SECONDS or SECONDS:PLAYERS turns the Debug menu's Bots on at the first start screen,
+           with games of that many seconds. */
+        {
+            static int asked;
+            const char *t = getenv("G64_TEST_BOTS");
+            if (t && !asked) {
+                asked = 1;
+                g64_set_bots(1, 1, strchr(t, ':') ? atoi(strchr(t, ':') + 1) : 4);
+                botsLength = (Uint32)atoi(t) * 1000u;
+            }
+        }
+        /* The Debug menu's Bots: the next pack's game starts here. */
+        if (botsOn && !L.connecting && !lobby && packCount > 0)
+            bots_play(&L, rom, romSize);
         /* The player's input in this frame: a move up or down, left or right, a press of A or B, typed text. */
         int move = 0, change = 0, pressA = 0, pressB = 0, erase = 0, what, pageMove = 0;
         /* The controller's own A: on a text row it opens the on-screen keyboard. Its Z takes a letter away. */

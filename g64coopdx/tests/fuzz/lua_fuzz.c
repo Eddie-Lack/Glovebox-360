@@ -380,6 +380,21 @@ void G64RulesPauseRow(int row, int on) {
 void G64SetFirstPerson(int mode) {
     (void)mode;
 }
+int G64IsBot(int player) {
+    return player & 1;
+}
+int G64BotPress(int player, int buttons, int x, int y) {
+    (void)buttons, (void)x, (void)y;
+    return player & 1;
+}
+int G64BotWalk(int player, float x, float z, int buttons) {
+    (void)x, (void)z, (void)buttons;
+    return player & 1;
+}
+int G64BotAim(int player, int yaw, int pitch) {
+    (void)yaw, (void)pitch;
+    return player & 1;
+}
 int G64Look(int player, float *yaw, float *pitch) {
     /* Half of the players have a view direction. */
     if (player & 1)

@@ -1539,6 +1539,59 @@ static int api_turn(lua_State *L) {
     return 1;
 }
 
+int G64IsBot(int player);
+int G64BotPress(int player, int buttons, int x, int y);
+int G64BotWalk(int player, float x, float z, int buttons);
+int G64BotAim(int player, int yaw, int pitch);
+
+/* game.bot(p): true when the computer plays player p. The Debug menu's Bots starts a game where it plays everyone. */
+static int api_bot(lua_State *L) {
+    lua_pushboolean(L, G64IsBot(player_arg(L, 1)));
+    return 1;
+}
+
+/* game.press(p, buttons, x, y): the controller of bot p in the next frame: the buttons as game.buttons gives them,
+   and the stick, each part from -80 to 80 (0 without them). A bot with no controller from a script in a frame wanders
+   by itself. Gives true when p is a bot. */
+static int api_press(lua_State *L) {
+    int p = player_arg(L, 1);
+    lua_Integer buttons = luaL_optinteger(L, 2, 0), x = luaL_optinteger(L, 3, 0), y = luaL_optinteger(L, 4, 0);
+    luaL_argcheck(L, buttons >= 0 && buttons <= 0xFFFF, 2, "the buttons are a number from 0 to 65535");
+    luaL_argcheck(L, x >= -80 && x <= 80, 3, "a stick's part is from -80 to 80");
+    luaL_argcheck(L, y >= -80 && y <= 80, 4, "a stick's part is from -80 to 80");
+    lua_pushboolean(L, G64BotPress(p, (int)buttons, (int)x, (int)y));
+    return 1;
+}
+
+/* game.walk(p, x, z, buttons): the controller of bot p in the next frame: the stick pushed toward the place x, z of
+   the level, and the buttons (0 without them). Gives true when p is a bot. */
+static int api_walk(lua_State *L) {
+    int p = player_arg(L, 1);
+    float x = coord_arg(L, 2), z = coord_arg(L, 3);
+    lua_Integer buttons = luaL_optinteger(L, 4, 0);
+    luaL_argcheck(L, buttons >= 0 && buttons <= 0xFFFF, 4, "the buttons are a number from 0 to 65535");
+    lua_pushboolean(L, G64BotWalk(p, x, z, (int)buttons));
+    return 1;
+}
+
+/* game.aim(p, yaw, pitch): the direction of bot p's first-person view from now on, as game.look gives it: the yaw
+   from -3.14 to 3.14 and the pitch from -1.57 to 1.57, in radians. Gives true when p is a bot. */
+static int api_aim(lua_State *L) {
+    int p = player_arg(L, 1);
+    lua_Number yaw = luaL_checknumber(L, 2), pitch = luaL_checknumber(L, 3);
+    luaL_argcheck(L, yaw >= -3.15 && yaw <= 3.15, 2, "the yaw is from -3.14 to 3.14");
+    luaL_argcheck(L, pitch >= -1.58 && pitch <= 1.58, 3, "the pitch is from -1.57 to 1.57");
+    /* Whole numbers, as an input carries them (G64Look). The pitch is never 0: 0 means no direction. */
+    {
+        double ys = yaw * (32768.0 / 3.14159265358979), qs = pitch * (32767.0 / 1.57079632679490);
+        int y = (int)(ys < 0 ? ys - 0.5 : ys + 0.5), q = (int)(qs < 0 ? qs - 0.5 : qs + 0.5) + 32768;
+        y = y < -32768 ? -32768 : y > 32767 ? 32767 : y;
+        q = q < 1 ? 1 : q > 65535 ? 65535 : q;
+        lua_pushboolean(L, G64BotAim(p, y & 0xFFFF, q));
+    }
+    return 1;
+}
+
 /* game.has_ball(p): true while player p's glove holds its ball, bounces it or walks on it. */
 static int api_has_ball(lua_State *L) {
     int p = player_arg(L, 1);
@@ -2217,6 +2270,8 @@ static const luaL_Reg api[] = {{"frame", api_frame}, {"custom", api_custom}, {"c
                                {"garib_count", api_garib_count}, {"garib", api_garib},
                                {"tint_garib", api_tint_garib},
                                {"first_person", api_first_person}, {"look", api_look},
+                               {"bot", api_bot},             {"press", api_press},
+                               {"walk", api_walk},           {"aim", api_aim},
                                {"ball_forms", api_ball_forms}, {"power_ball", api_power_ball},
                                {"boost", api_boost},
                                {NULL, NULL}};

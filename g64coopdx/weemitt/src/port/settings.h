@@ -83,6 +83,8 @@ typedef struct Settings {
     int fpsCap;                        /* not saved: the drawn rate that "Unlimited" is held to now (0: a limit is set) */
     int logFile;                       /* write weemitt.log in the save folder */
     int logVerbose;                    /* also log the frame rate, the game mode and the level once a second */
+    int botMinutes;                    /* the Debug menu's Bots: how long the bots play each mod, 1 to 240 */
+    int botPlayers;                    /* the Debug menu's Bots: how many bots play, 1 to 16 */
     int recordInput;                   /* record the input from the next start (record.h) */
     int musicVolume;                   /* volume of the songs, percent (default 100) */
     int effectsVolume;                 /* volume of the sound effects, percent (default 100) */
