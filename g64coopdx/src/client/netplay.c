@@ -4608,6 +4608,8 @@ static int pauseOpen, pauseSelection, pauseQuit, actionFrames, action, actionArg
 enum { LEAVE_YES, LEAVE_NO, LEAVE_ITEMS };
 static const char *const leaveItems[LEAVE_ITEMS] = {"Yes", "No"};
 static int leaveAsk, leaveSelection, askRow;
+/* The level that Level select asks about: another level than the one with unsaved edits. */
+static int askLevel;
 /* Exit's list: open or not, and its chosen row. */
 static int exitOpen, exitSelection;
 /* Level select's list: open or not, and its chosen row. Row 0 is Back; row 1 + L is level L. The pane shows
@@ -5235,6 +5237,15 @@ static int value_custom(void *ctx, int row) {
     return i == CUSTOM_ADVANCED || (i >= 0 && netplay_custom_may_change());
 }
 
+/* Opens the question of a row, with No chosen. */
+static void ask_open(int row) {
+    leaveAsk = 1;
+    askRow = row;
+    leaveSelection = LEAVE_NO;
+    if (getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the pause menu asks %s", netplay_row_question(askRow));
+}
+
 /* Level select's list: up and down choose, left and right go a pane's rows at a time, A sends this player there. */
 static void levels_menu(const g64_pause_keys *k) {
     g64_pause_list_rules r = {LEVEL_LIST, 1, G64_PAUSE_PAGES, LEVEL_ROWS, NULL, NULL, NULL};
@@ -5251,7 +5262,10 @@ static void levels_menu(const g64_pause_keys *k) {
         netplay_pause_toggle();
     else if (what == G64_PAUSE_BACK)
         levelsOpen = 0;
-    else if (what == G64_PAUSE_PICKED) {
+    else if (what == G64_PAUSE_PICKED && netplay_unsaved() && levelsSelection - 1 != netplay_player_level(me)) {
+        askLevel = levelsSelection - 1;
+        ask_open(G64_PAUSE_ROW_LEVELS);
+    } else if (what == G64_PAUSE_PICKED) {
         netplay_level_select(levelsSelection - 1);
         netplay_pause_toggle();
     }
@@ -5291,11 +5305,7 @@ static void exit_menu(const g64_pause_keys *k) {
         return;
     kind = rows[exitSelection];
     if (row_asks(kind)) {
-        leaveAsk = 1;
-        askRow = kind;
-        leaveSelection = LEAVE_NO;
-        if (getenv("G64_TEST_MENU_LOG"))
-            plog_printf("menu test: the pause menu asks %s", netplay_row_question(askRow));
+        ask_open(kind);
         return;
     }
     kind_pick(kind);
@@ -5315,10 +5325,13 @@ static void ask_menu(const g64_pause_keys *k) {
     }
     if (what == G64_PAUSE_PICKED) {
         int row = askRow;
-        kind_pick(row);
+        if (row == G64_PAUSE_ROW_LEVELS)
+            netplay_level_select(askLevel);
+        else
+            kind_pick(row);
         leaveAsk = askRow = 0;
         /* The other rows end the game. */
-        if (row == G64_PAUSE_ROW_HUB)
+        if (row == G64_PAUSE_ROW_HUB || row == G64_PAUSE_ROW_LEVELS)
             netplay_pause_toggle();
     }
 }

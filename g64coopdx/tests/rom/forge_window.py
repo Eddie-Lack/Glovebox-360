@@ -116,7 +116,7 @@ def panel_drawn(display, wid):
 
 def alone_keys(args, work, display):
     ok = True
-    one = Program(args, work, "forge-keys", display, {"WEEMITT_WINDOW_SIZE": "960x720"},
+    one = Program(args, work, "forge-keys", display, {"WEEMITT_WINDOW_SIZE": "960x720", "G64_TEST_MENU_LOG": "1"},
                   ["--try-pack", "packs/garib-island"])
     try:
         ok &= check(one.wait_for(r"level 10, frame 300", 90, "log") is not None, "the pack's level plays")
@@ -191,6 +191,13 @@ def alone_keys(args, work, display):
         ok &= check(one.wait_for(r"forge: edit off at", 10, "log") is not None, "Tab switches back to play")
         settle(3)
         shot(display, "keys-8-back")
+        # Level select from the level with unsaved edits asks first: No, and the level stays.
+        for key, pause in (("Return", 1.0), ("Down", 0.3), ("Down", 0.3), ("c", 0.6), ("Down", 0.3), ("c", 0.6),
+                           ("c", 0.6), ("Return", 1.0)):
+            hold(display, key, 0.1)
+            time.sleep(pause)
+        ok &= check("the pause menu asks Leave without saving?" in one.text() and "level select sends" not in one.text(),
+                    "Level select asks before unsaved edits go")
         good, missing = in_order(one.log(), [r"forge: edit on", r"forge: picked", r"forge: moved", r"forge: turned",
                                              r"forge: turned \w+ to 0\.0", r"forge: undone", r"forge: edit off"])
         ok &= check(good, "the log has the steps in order" + ("" if good else " (missing: %s)" % missing))
