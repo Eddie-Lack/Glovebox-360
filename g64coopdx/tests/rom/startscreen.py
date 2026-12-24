@@ -143,11 +143,11 @@ def meet(args, work, display, host_env, join_env, round_name, by_keys=False, joi
         host.stop()
         return None, None
     if by_keys:
-        # A player with a controller: on SETTINGS, PLAYER, NAME, the old name goes, and the controller types "BB" on
-        # the on-screen keyboard (A opens it on A, right goes to B, A twice types it, Start finishes). B twice goes
-        # back to the first page. Then MULTIPLAYER, JOIN GAME, and the code typed with stray letters.
-        keys = ["down", "down", "down", "a", "a"] + ["back"] * 6 + ["pa", "pr", "pa", "pa", "ps", "b", "b", "up", "up",
-                                                                    "a", "down", "a", "t:" + junk_code(m.group(1)), "a"]
+        # A player with a controller: on SETTINGS, APPEARANCE, PLAYER, NAME, the old name goes, and the controller types
+        # "BB" on the on-screen keyboard (A opens it on A, right goes to B, A twice types it, Start finishes). B three
+        # times goes back to the first page. Then MULTIPLAYER, JOIN GAME, and the code typed with stray letters.
+        keys = (["down", "down", "down", "a", "a", "a"] + ["back"] * 6 + ["pa", "pr", "pa", "pa", "ps", "b", "b", "b"] +
+                ["up", "up", "a", "down", "a", "t:" + junk_code(m.group(1)), "a"])
         joiner = Program(args, work, round_name + "-join", display, dict({"G64_LAUNCHER_KEYS": ",".join(keys)},
                                                                          **join_env), [])
     else:
@@ -385,8 +385,8 @@ def glove_depth(args, work, display):
 
 def controller_erase(args, work, display):
     """A virtual controller's Z takes the last letter away on the NAME bar: two presses make HOSTY into HOS."""
-    # SETTINGS, PLAYER, then NAME is the chosen bar. Z (the left trigger, SDL axis 4) is pushed twice, later.
-    keys = ["down", "down", "down", "a", "a"]
+    # SETTINGS, APPEARANCE, PLAYER, then NAME is the chosen bar. Z (the left trigger, SDL axis 4) is pushed twice, later.
+    keys = ["down", "down", "down", "a", "a", "a"]
     one = Program(args, work, "four-erase", display,
                   {"G64_LAUNCHER_KEYS": ",".join(keys), "WEEMITT_VIRTUAL_PADS": "1",
                    "WEEMITT_VIRTUAL_AXIS": "0:4:240:250:300:310"}, ["--launcher", "--name", "HOSTY"])
