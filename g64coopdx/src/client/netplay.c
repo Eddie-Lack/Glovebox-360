@@ -1801,8 +1801,45 @@ void netplay_pack_answer(int yes) {
         fail_connect("no memory for the host's level pack");
 }
 
-/* A copy of a pack of this machine's own with that id: its pack or an add-on. 0, or -1 when it has none. */
-static int own_copy(const uint8_t id[G64_PACK_ID], g64_pack *out, char *err, size_t errSize) {
+/* The packs that came with the program (netplay_set_pack_folder). */
+static char packFolder[1024];
+void netplay_set_pack_folder(const char *dir) { snprintf(packFolder, sizeof packFolder, "%s", dir ? dir : ""); }
+
+/* The program's own pack with that id. Only packs with the offer's name are read in full. 0, or -1 when it has none. */
+static int program_copy(const g64_pack_offer *o, g64_pack *out, char *err, size_t errSize) {
+    u8_dir d;
+    const char *e;
+    int found = 0;
+    if (!packFolder[0] || u8_opendir(&d, packFolder) != 0)
+        return -1;
+    while (!found && (e = u8_readdir(&d)) != NULL) {
+        char dir[1024];
+        g64_pack head;
+        uint8_t *text;
+        size_t n = 0;
+        int same;
+        if (e[0] == '.' || snprintf(dir, sizeof dir, "%s/%s", packFolder, e) >= (int)sizeof dir)
+            continue;
+        text = g64_pack_file(dir, "pack.txt", G64_PACK_MANIFEST_MAX, &n);
+        if (!text)
+            continue;
+        memset(&head, 0, sizeof head);
+        same = g64_pack_parse_manifest(text, n, &head) == 0 && strcmp(head.name, o->name) == 0;
+        free(text);
+        if (!same || load_pack_dir(dir, out, err, errSize) != 0)
+            continue;
+        found = memcmp(out->id, o->id, G64_PACK_ID) == 0;
+        if (!found)
+            g64_pack_free(out);
+    }
+    u8_closedir(&d);
+    return found ? 0 : -1;
+}
+
+/* A copy of a pack of this machine's own with the offer's id: its pack, an add-on, or one that came with the program.
+   0, or -1 when it has none. */
+static int own_copy(const g64_pack_offer *o, g64_pack *out, char *err, size_t errSize) {
+    const uint8_t *id = o->id;
     int i;
     if (pack.manifest && !packTaken && ownPackDir[0] && memcmp(pack.id, id, G64_PACK_ID) == 0) {
         if (g64_pack_load(ownPackDir, &gameBanks, out, err, errSize) != 0)
@@ -1816,7 +1853,7 @@ static int own_copy(const uint8_t id[G64_PACK_ID], g64_pack *out, char *err, siz
     for (i = 0; i < addonCount && !addonsTaken; i++)
         if (memcmp(addons[i].id, id, G64_PACK_ID) == 0)
             return g64_pack_load(addonDirs[i], &gameBanks, out, err, errSize);
-    return -1;
+    return program_copy(o, out, err, errSize);
 }
 
 /* The bytes of one pack of a download: the pack as the offer names it, checked as joiner_pack says. Returns 0, or
@@ -1904,7 +1941,7 @@ static int joiner_pack(void) {
         free_kept();
         for (i = 0; i < l->count; i++) {
             const g64_pack_offer *o = &l->packs[i];
-            if ((own_copy(o->id, &keptList[i], err, sizeof err) == 0 ||
+            if ((own_copy(o, &keptList[i], err, sizeof err) == 0 ||
                  (packCache[0] && g64_pack_cache_load(packCache, o->id, &gameBanks, &keptList[i], err, sizeof err) == 0)) &&
                 strcmp(keptList[i].name, o->name) == 0 && memcmp(keptList[i].id, o->id, G64_PACK_ID) == 0)
                 keptMask |= 1u << i;

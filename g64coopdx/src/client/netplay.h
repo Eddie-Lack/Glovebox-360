@@ -170,6 +170,9 @@ const char *netplay_pack_dir(void);
  * that pack from an earlier download. netplay_pack_answer gives the player's answer. A downloaded pack is used only
  * when it reads as a pack, passes the check, and has the id the host named. */
 void netplay_set_pack_cache(const char *dir);
+/* The folder of the packs that came with the program. A joiner whose program has the host's pack there doesn't download
+ * it. The player is asked all the same. */
+void netplay_set_pack_folder(const char *dir);
 void netplay_set_pack_policy(int ask, int yes);
 int netplay_pack_asking(void);
 int netplay_pack_kept(void);

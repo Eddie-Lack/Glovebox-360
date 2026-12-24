@@ -4735,6 +4735,14 @@ menu_again:
                 }
                 netplay_set_pack_policy(0, opt.netAcceptPack);
             }
+            {
+                char *base = SDL_GetBasePath();
+                char packs[1024];
+
+                snprintf(packs, sizeof packs, "%spacks", base != NULL ? base : "");
+                netplay_set_pack_folder(base != NULL ? packs : NULL);
+                SDL_free(base);
+            }
             if (opt.netPublic) {
                 netplay_set_public(1, opt.netPublic);
             }
