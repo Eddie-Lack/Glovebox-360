@@ -814,6 +814,8 @@ enum {
     PAGE_CUSTOM,
     /* MODS's SWAPS: the swap packs, and one swap pack's page (src/client/swaps.h). */
     PAGE_SWAPS, PAGE_SWAP,
+    /* SETTINGS's APPEARANCE: PLAYER, the menu's style and the pause menu's style. */
+    PAGE_APPEARANCE,
 };
 /* What a row does. */
 enum {
@@ -845,6 +847,8 @@ enum {
     R_PRACTICE_PAGE,
     /* SINGLEPLAYER's STUDIO: the game with the studio's tools (docs/console-faithful.md, milestone 9). */
     R_STUDIO,
+    /* SETTINGS's APPEARANCE, and the start screen's menu style there (g64title.h). */
+    R_APPEARANCE_PAGE, R_MENU_STYLE,
     /* Solo's console options (docs/console-faithful.md, milestone 2). Each one's console value comes first. */
     R_CONSOLE_SHORT_TAPS, R_CONSOLE_STICK, R_CONSOLE_BLEND, R_CONSOLE_SOUND, R_CONSOLE_PICTURE,
     /* Glod's tournament. */
@@ -1027,6 +1031,13 @@ static int setting_row(int list, int id, G64SettingRow *r) {
         r->label = "PAUSE MENU";
         snprintf(v, n, "%s", g64_pause_style_name(port_setting(PORT_SET_PAUSE_STYLE)));
         return 1;
+    case R_MENU_STYLE: {
+        static const char *const names[G64_TITLE_STYLES] = {"GLOVER", "LIST", "BANDS", "TILES", "WHEEL"};
+        r->label = "MENU STYLE";
+        r->flags = G64_SETTING_ARROWS;
+        snprintf(v, n, "%s", names[port_setting(PORT_SET_MENU_STYLE) % G64_TITLE_STYLES]);
+        return 1;
+    }
     case R_FULLSCREEN:
         r->label = "FULL SCREEN";
         snprintf(v, n, "%s", port_fullscreen() ? "YES" : "NO");
@@ -1126,7 +1137,8 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     static const int controls[] = {R_KEYBOARD, R_CONTROLLER, R_STICK_DEAD, R_STICK_RANGE};
     /* The pause menu's Player has the player's own settings; how the glove and the ball look is in Appearance. */
     static const int player[] = {R_NAME, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS, R_SCOREBUG};
-    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL, R_PAUSE_STYLE};
+    static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
+    static const int titleAppearance[] = {R_MENU_STYLE, R_PAUSE_STYLE};
     static const int appearancePause[] = {R_PAUSE_STYLE};
     static const int appearanceLook[] = {R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
     static const int titleCamera[] = {R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE};
@@ -1149,12 +1161,13 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
         int count;
     } lists[] = {
         /* Appearance (G64_SETTINGS_APPEARANCE) holds lists, not rows: the pause menu shows its two lists. */
-        {graphics, 8}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 7}, {titleCamera, 6},
+        {graphics, 8}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 6}, {titleCamera, 6},
         {titleOnline, 3}, {titleSolo, 13}, {appearancePause, 1}, {appearanceLook, 5}, {titleSoloGame, 13},
-        {titleSoloCheats, 5}, {titleConsole, 5},
+        {titleSoloCheats, 5}, {titleConsole, 5}, {titleAppearance, 2},
     };
     static_assert(G64_SETTINGS_TITLE_SOLO == 8 && G64_SETTINGS_APPEARANCE_LOOK == 10 &&
-                      G64_SETTINGS_TITLE_SOLO_CHEATS == 12 && G64_SETTINGS_TITLE_CONSOLE == 13,
+                      G64_SETTINGS_TITLE_SOLO_CHEATS == 12 && G64_SETTINGS_TITLE_CONSOLE == 13 &&
+                      G64_SETTINGS_TITLE_APPEARANCE == 14,
                   "a list for each number");
     int i, n = 0;
     if (list < 0 || list >= (int)(sizeof lists / sizeof lists[0]))
@@ -1240,6 +1253,10 @@ void g64_setting_change(int id, int change) {
     case R_PAUSE_STYLE:
         port_set_setting(PORT_SET_PAUSE_STYLE, (port_setting(PORT_SET_PAUSE_STYLE) + change + G64_PAUSE_STYLES) %
                                                    G64_PAUSE_STYLES);
+        break;
+    case R_MENU_STYLE:
+        port_set_setting(PORT_SET_MENU_STYLE, (port_setting(PORT_SET_MENU_STYLE) + change + G64_TITLE_STYLES) %
+                                                  G64_TITLE_STYLES);
         break;
     case R_FULLSCREEN:
         port_set_fullscreen(!port_fullscreen());
@@ -1343,7 +1360,8 @@ void g64_setting_open(int id) {
 /* Whether the row is one that g64_setting_change changes. */
 static int setting_owned(int id) {
     return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_SOLO_SKIP_BOOT) || id == R_AP_INTRO ||
-           id == R_AP_TIP || (id >= R_CONSOLE_SHORT_TAPS && id <= R_CONSOLE_PICTURE) || id == R_UPDATE_CHECK;
+           id == R_AP_TIP || (id >= R_CONSOLE_SHORT_TAPS && id <= R_CONSOLE_PICTURE) || id == R_UPDATE_CHECK ||
+           id == R_MENU_STYLE;
 }
 
 /* The pack's levels (PAGE_PACK_LEVELS): the page they were opened from, PAGE_MOD or PAGE_LOAD. */
@@ -1417,7 +1435,8 @@ static int parent_of(int page, int *what) {
         case PAGE_HOST: *what = R_HOST_PAGE; return PAGE_MULTI;
         case PAGE_HOST_OPTIONS: *what = R_HOST_OPTIONS; return PAGE_HOST;
         case PAGE_JOIN: *what = R_JOIN_PAGE; return PAGE_MULTI;
-        case PAGE_PLAYER: *what = R_PLAYER_PAGE; return PAGE_SETTINGS;
+        case PAGE_PLAYER: *what = R_PLAYER_PAGE; return PAGE_APPEARANCE;
+        case PAGE_APPEARANCE: *what = R_APPEARANCE_PAGE; return PAGE_SETTINGS;
         case PAGE_CAMERA: *what = R_CAMERA_PAGE; return PAGE_SETTINGS;
         case PAGE_ONLINE: *what = R_ONLINE_PAGE; return PAGE_SETTINGS;
         case PAGE_SINGLE: *what = R_SINGLE_PAGE; return PAGE_MAIN;
@@ -1501,6 +1520,7 @@ static int backdrop_of(int page) {
         case PAGE_SWAPS:
         case PAGE_SWAP: return 35;     /* Space 1 */
         case PAGE_SETTINGS:
+        case PAGE_APPEARANCE:
         case PAGE_PLAYER:
         case PAGE_CAMERA:
         case PAGE_ONLINE: return 30;   /* Fear 1 */
@@ -1517,7 +1537,7 @@ typedef struct {
 /* A page offers all its rows to add_row. The game draws a window of G64_TITLE_ROWS of them, from the row rowFirst
    on (the launcher's optTop). rows holds the rows in the window; L.selected counts from its first. */
 #define ROWS_ALL 64
-static row_info rows[G64_TITLE_ROWS];
+static row_info rows[G64_TITLE_ROWS_MAX];
 static int rowCount;
 static int rowFirst;
 /* All the page's rows, and each one's flags. */
@@ -1528,15 +1548,27 @@ static int rowWhat = -1, rowWhatAt = -1;
 /* The page that was built last. */
 static int builtPage = -1;
 
+/* The rows that the window holds in the menu's style (settings.ini's menu_style). */
+static int rows_shown(void) {
+    G64TitleStyle(port_setting(PORT_SET_MENU_STYLE));
+    return G64TitleRowsShown();
+}
+
+/* The grid of tiles has five tiles a line: in the TILES style the window starts at a line's first row. */
+#define GRID_LINE 5
+static int grid_style(void) {
+    return port_setting(PORT_SET_MENU_STYLE) == G64_TITLE_STYLE_TILES;
+}
+
 /* The labels of the window's rows, for the tests' log. */
-static char rowLabels[G64_TITLE_ROWS][24];
+static char rowLabels[G64_TITLE_ROWS_MAX][24];
 static void add_row(int what, const char *label, const char *value, int flags, int room = 0) {
     int at = rowAll++;
     if (at < ROWS_ALL)
         rowFlagsAll[at] = flags;
     if (what == rowWhat && rowWhatAt < 0)
         rowWhatAt = at;
-    if (at < rowFirst || rowCount >= G64_TITLE_ROWS)
+    if (at < rowFirst || rowCount >= rows_shown())
         return;
     rows[rowCount].what = what;
     rows[rowCount].room = room;
@@ -1638,7 +1670,7 @@ static int editor_packs(int page, int *list) {
 }
 
 /* The open games that the join page shows at once, below the code and Join. */
-#define ROOMS_SHOWN (G64_TITLE_ROWS - 2)
+#define ROOMS_SHOWN (rows_shown() - 2)
 /* The number of rows of the long pages, before the page is built: when the page was built last, the build counts
    them (top_max). TITLE is there only while LISTED is YES, and the pack's SOLO only with a pack. */
 static int page_rows(int page) {
@@ -1662,8 +1694,26 @@ static int page_rows(int page) {
 
 /* The last first row of the window: the window's last row is the page's last. */
 static int top_max(int page) {
-    int n = page == builtPage ? rowAll : page_rows(page);
-    return n > G64_TITLE_ROWS ? n - G64_TITLE_ROWS : 0;
+    int n = page == builtPage ? rowAll : page_rows(page), shown = rows_shown();
+    int top = n > shown ? n - shown : 0;
+    return grid_style() ? (top + GRID_LINE - 1) / GRID_LINE * GRID_LINE : top;
+}
+
+/* The window's first row that shows the page's row s, from the first row it has now. The wheel keeps the chosen row
+   in the window's middle. */
+static int top_for(int page, int top, int s) {
+    int shown = rows_shown(), max = top_max(page);
+    if (G64TitleCentered())
+        top = s - shown / 2;
+    else if (grid_style() && s < top)
+        top = s - s % GRID_LINE;
+    else if (grid_style() && s >= top + shown)
+        top = s - s % GRID_LINE - (shown - GRID_LINE);
+    else if (s < top)
+        top = s;
+    else if (s >= top + shown)
+        top = s - (shown - 1);
+    return top > max ? max : top < 0 ? 0 : top;
 }
 
 /* A page with more rows than the window scrolls. JOIN GAME keeps CODE and JOIN at the top and scrolls its open games
@@ -2722,7 +2772,7 @@ static int build_once(launcher *L, int adjust) {
         }
         case PAGE_SETTINGS:
             G64TitlePage("SETTINGS");
-            add_row(R_PLAYER_PAGE, "PLAYER", "", 0);
+            add_row(R_APPEARANCE_PAGE, "APPEARANCE", "", 0);
             add_row(R_CAMERA_PAGE, "CAMERA", "", 0);
             add_row(R_ONLINE_PAGE, "ONLINE", "", 0);
             add_row(R_CONTROLS, "CONTROLS", "", 0);
@@ -2940,7 +2990,7 @@ static int build_once(launcher *L, int adjust) {
             else if (n == 0)
                 add_row(R_ROOM_NONE, "NO GAMES", "", G64_TITLE_OFF);
             /* Each game by its host's title. The chosen game's players and ping are in the panel. */
-            for (i = L->roomTop; i < n && rowCount < G64_TITLE_ROWS; i++) {
+            for (i = L->roomTop; i < n && rowCount < rows_shown(); i++) {
                 const net_room *r = netplay_room(i);
                 add_row(R_ROOM, r->title[0] ? r->title : "GAME", "", 0, i);
             }
@@ -2956,6 +3006,7 @@ static int build_once(launcher *L, int adjust) {
             add_row(R_SOLO_CHEATS_PAGE, "CHEATS", "", 0);
             break;
         case PAGE_PLAYER:
+        case PAGE_APPEARANCE:
         case PAGE_CAMERA:
         case PAGE_ONLINE:
         case PAGE_SOLO_GAME:
@@ -2963,16 +3014,20 @@ static int build_once(launcher *L, int adjust) {
             /* The rows that the pause menu's Settings share (g64_settings_rows). */
             G64SettingRow set[G64_SETTING_ROWS];
             int list = L->page == PAGE_PLAYER   ? G64_SETTINGS_TITLE_PLAYER
+                       : L->page == PAGE_APPEARANCE ? G64_SETTINGS_TITLE_APPEARANCE
                        : L->page == PAGE_CAMERA ? G64_SETTINGS_TITLE_CAMERA
                        : L->page == PAGE_ONLINE ? G64_SETTINGS_TITLE_ONLINE
                        : L->page == PAGE_SOLO_GAME ? G64_SETTINGS_TITLE_SOLO_GAME
                                                    : G64_SETTINGS_TITLE_SOLO_CHEATS;
             int n = g64_settings_rows(list, set, G64_SETTING_ROWS);
             G64TitlePage(L->page == PAGE_PLAYER   ? "PLAYER"
+                         : L->page == PAGE_APPEARANCE ? "APPEARANCE"
                          : L->page == PAGE_CAMERA ? "CAMERA"
                          : L->page == PAGE_ONLINE ? "ONLINE"
                          : L->page == PAGE_SOLO_GAME ? "GAME"
                                                      : "CHEATS");
+            if (L->page == PAGE_APPEARANCE)
+                add_row(R_PLAYER_PAGE, "PLAYER", "", 0);
             for (i = 0; i < n; i++)
                 add_row(set[i].id, set[i].label, set[i].value, set[i].flags);
             if (L->page == PAGE_PLAYER)
@@ -3069,7 +3124,7 @@ static int build_once(launcher *L, int adjust) {
         for (i = 0; i < rowCount && L->selectWhat >= 0; i++)
             seen |= rows[i].what == L->selectWhat;
         if (L->selectWhat >= 0 && !seen && rowWhatAt >= 0)
-            top = rowWhatAt < rowFirst ? rowWhatAt : rowWhatAt - (G64_TITLE_ROWS - 1);
+            top = top_for(L->page, rowFirst, rowWhatAt);
         if (top > top_max(L->page))
             top = top_max(L->page);
         if (top < 0)
@@ -3186,8 +3241,9 @@ static int build_once(launcher *L, int adjust) {
                                                 "GLOD",         "GLOD NAME",    "GLOD GARAGE",  "GLOD PARTS",
                                                 "GLOD LINE",    "GLOD JUNKYARD", "GLOD RESULT",  "GLOD MODES",
                                                 "GLOD SETUP",   "GLOD CODES",   "GLOD CHEATS",
-                                                "HOST OPTIONS", "CUSTOM",       "SWAPS",        "SWAP"};
-        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_SWAP + 1, "a name for every page");
+                                                "HOST OPTIONS", "CUSTOM",       "SWAPS",        "SWAP",
+                                                "APPEARANCE"};
+        static_assert(sizeof pageNames / sizeof pageNames[0] == PAGE_APPEARANCE + 1, "a name for every page");
         if (getenv("G64_LAUNCHER_LOG") && L->page != shownPage) {
             shownPage = L->page;
             printf("start screen page: %s\n", L->page == PAGE_PLAY && singleTool == NETPLAY_SINGLE_CHEATS
@@ -3318,7 +3374,7 @@ static void osk_log(void) {
 
 /* Chooses the page's row at (counted among all its rows), with the window around it. */
 static void show_row(launcher *L, int at) {
-    L->optTop = at > G64_TITLE_ROWS - 1 ? at - (G64_TITLE_ROWS - 1) : 0;
+    L->optTop = top_for(L->page, 0, at);
     L->selected = at - L->optTop;
 }
 
@@ -4419,8 +4475,11 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             mouseOn = 0;
         /* The wheel scrolls a long list: up shows the rows before. It stops at the list's ends. */
         if (wheel != 0 && (!L.connecting || L.waitSub)) {
-            if (scrolls(L.page)) {
-                L.optTop -= wheel;
+            if (G64TitleCentered() && L.page != PAGE_JOIN) {
+                /* The wheel style turns with the mouse's wheel: the choice moves. */
+                move = wheel > 0 ? -1 : 1;
+            } else if (scrolls(L.page)) {
+                L.optTop -= wheel * (grid_style() ? GRID_LINE : 1);
                 if (L.optTop > top_max(L.page))
                     L.optTop = top_max(L.page);
                 if (L.optTop < 0)
@@ -4530,6 +4589,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                nudge of the mouse must not send the next letters to another field. */
             if (L.page == PAGE_AP && rowCount > 0 && (rows[L.selected].flags & G64_TITLE_TEXT))
                 r = -1;
+            /* The wheel turns when its choice changes: the mouse over a row doesn't choose it, a click does. */
+            if (G64TitleCentered())
+                r = -1;
             if (r >= 0 && r < rowCount && !(rows[r].flags & G64_TITLE_OFF))
                 L.selected = r;
         }
@@ -4608,20 +4670,31 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 move = 0;
             }
         }
+        /* In the grid of tiles, left and right go to the tile beside, and up and down to the tile above or below.
+           Down from a line above the last goes to the last tile when no tile is below. */
+        if ((change != 0 || move != 0) && rowCount > 0 && G64TitleColumns() > 1 && (!L.connecting || L.waitSub)) {
+            int cols = G64TitleColumns(), s = rowFirst + L.selected, t = s + (change != 0 ? change : move * cols);
+            if (change == 0 && t >= rowAll && s / cols < (rowAll - 1) / cols)
+                t = rowAll - 1;
+            if (t >= 0 && t < rowAll && t < ROWS_ALL && !(rowFlagsAll[t] & G64_TITLE_OFF)) {
+                L.optTop = top_for(L.page, L.optTop, t);
+                L.selected = t - L.optTop;
+                build_page(&L);
+            }
+            change = 0;
+            move = 0;
+        }
         /* In a long list, left and right (and Page Up and Page Down) move a window's worth of rows. They stop at
            the list's ends. */
         if ((change != 0 || pageMove != 0) && rowCount > 0 && !(rows[L.selected].flags & G64_TITLE_ARROWS) &&
             !(rows[L.selected].flags & G64_TITLE_TEXT) && scrolls(L.page) && (!L.connecting || L.waitSub)) {
-            int s = rowFirst + L.selected + (pageMove != 0 ? pageMove : change) * G64_TITLE_ROWS;
+            int s = rowFirst + L.selected + (pageMove != 0 ? pageMove : change) * rows_shown();
             int d = s < rowFirst + L.selected ? 1 : -1;
             s = s < 0 ? 0 : s >= rowAll ? rowAll - 1 : s;
             while (s >= 0 && s < rowAll && s < ROWS_ALL && (rowFlagsAll[s] & G64_TITLE_OFF))
                 s += d;
             if (s >= 0 && s < rowAll) {
-                if (s < L.optTop)
-                    L.optTop = s;
-                else if (s >= L.optTop + G64_TITLE_ROWS)
-                    L.optTop = s - (G64_TITLE_ROWS - 1);
+                L.optTop = top_for(L.page, L.optTop, s);
                 L.selected = s - L.optTop;
                 build_page(&L);
             }
@@ -4636,10 +4709,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 if (s >= ROWS_ALL || !(rowFlagsAll[s] & G64_TITLE_OFF))
                     break;
             }
-            if (s < L.optTop)
-                L.optTop = s;
-            else if (s >= L.optTop + G64_TITLE_ROWS)
-                L.optTop = s - (G64_TITLE_ROWS - 1);
+            L.optTop = top_for(L.page, L.optTop, s);
             L.selected = s - L.optTop;
             build_page(&L);
         }
@@ -4921,6 +4991,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_SETTINGS_PAGE:
                 case R_MODS_PAGE:
                 case R_PLAYER_PAGE:
+                case R_APPEARANCE_PAGE:
                 case R_CAMERA_PAGE:
                 case R_ONLINE_PAGE:
                 case R_LEVELS_PAGE:
@@ -4938,6 +5009,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                              : what == R_SETTINGS_PAGE ? PAGE_SETTINGS
                              : what == R_MODS_PAGE     ? PAGE_MODS
                              : what == R_PLAYER_PAGE   ? PAGE_PLAYER
+                             : what == R_APPEARANCE_PAGE ? PAGE_APPEARANCE
                              : what == R_CAMERA_PAGE   ? PAGE_CAMERA
                              : what == R_LEVELS_PAGE   ? PAGE_LEVELS
                              : what == R_PACKS_PAGE    ? PAGE_PACKS
@@ -5494,7 +5566,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 if (L.page == PAGE_GLOD_MODES || L.page == PAGE_GLOD_PARTS) {
                     int at = L.page == PAGE_GLOD_MODES ? glodMode : glodLine;
                     L.selectWhat = -1;
-                    L.optTop = at >= G64_TITLE_ROWS ? at - (G64_TITLE_ROWS - 1) : 0;
+                    L.optTop = top_for(L.page, 0, at);
                     L.selected = at - L.optTop;
                 }
             }

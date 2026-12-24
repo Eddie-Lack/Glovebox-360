@@ -480,6 +480,10 @@ void settings_load(Settings *st, const char *path) {
             int v = atoi(val);
 
             st->pauseStyle = v < 0 || v > 6 ? 0 : v;
+        } else if (!strcmp(key, "menu_style")) {
+            int v = atoi(val);
+
+            st->menuStyle = v < 0 || v > 4 ? 0 : v;
         } else if (!strcmp(key, "menu_music")) {
             int v = atoi(val);
 
@@ -637,7 +641,7 @@ static void for_file(const Settings *st, Settings *out) {
     KEEP(windowH); KEEP(pauseMenu); KEEP(pauseUnfocused); KEEP(studioSearch); KEEP(studioInput); KEEP(studioLevel);
     KEEP(studioStates);
     KEEP(mouseSensitivity); KEEP(freeCamera); KEEP(invertY); KEEP(vr); KEEP(vrTurn); KEEP(vrScale); KEEP(menuMusic);
-    KEEP(pauseStyle);
+    KEEP(pauseStyle); KEEP(menuStyle);
     KEEP(soloChosis); KEEP(soloModels); KEEP(soloFreeCamera); KEEP(soloSkipBoot);
     KEEP(soloShortTaps); KEEP(soloRoundStick); KEEP(soloBlend); KEEP(soloLongSound); KEEP(consolePicture);
     KEEP(updateCheck);
@@ -697,6 +701,8 @@ int settings_save(const Settings *live, const char *path) {
     }
     fprintf(f, "[appearance]\n# pause_style: the online pause menu's look, 0 Glover to 6 Deluxe.\npause_style=%d\n",
             st->pauseStyle);
+    fprintf(f, "# menu_style: the start screen's menu, 0 Glover, 1 list, 2 bands, 3 tiles, 4 wheel.\nmenu_style=%d\n",
+            st->menuStyle);
     fprintf(f, "[studio]\n# The studio's windows that show: 1 or 0.\nstudio_search=%d\nstudio_input=%d\nstudio_level=%d\nstudio_states=%d\n",
             st->studioSearch, st->studioInput, st->studioLevel, st->studioStates);
     fprintf(f, "[keys]\n");

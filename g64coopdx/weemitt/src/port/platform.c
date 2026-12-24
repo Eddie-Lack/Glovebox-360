@@ -2107,6 +2107,7 @@ static int *setting_field(int which, int *min, int *max) {
     case PORT_SET_SOLO_MODELS: *max = 1; return &st->soloModels;
     case PORT_SET_SOLO_FREE_CAMERA: *max = 1; return &st->soloFreeCamera;
     case PORT_SET_PAUSE_STYLE: *max = 6; return &st->pauseStyle;
+    case PORT_SET_MENU_STYLE: *max = 4; return &st->menuStyle;
     case PORT_SET_SOLO_SKIP_BOOT: *max = 1; return &st->soloSkipBoot;
     case PORT_SET_SOLO_SHORT_TAPS: *max = 1; return &st->soloShortTaps;
     case PORT_SET_SOLO_ROUND_STICK: *max = 1; return &st->soloRoundStick;

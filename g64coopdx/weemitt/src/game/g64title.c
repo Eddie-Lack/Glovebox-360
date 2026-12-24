@@ -70,12 +70,13 @@ typedef struct {
     s32 lineCount; /* -1 until the paragraph is wrapped */
     PanelRow rows[PANEL_ROWS];
     s32 count;
+    s32 wrapGrid; /* 1 when the paragraph is wrapped for the panel along the bottom (the grid of tiles) */
 } TitlePanel;
 
 static struct {
     s32 on;
     char heading[40];
-    TitleRow rows[G64_TITLE_ROWS];
+    TitleRow rows[G64_TITLE_ROWS_MAX];
     s32 count;
     s32 selected;
     char notes[NOTES][64];
@@ -124,7 +125,7 @@ s32 G64TitleTextFull(Gfx *next, s32 n) {
 /* What the start screen keeps from frame to frame: the bars it added to the title's, each row's spin, and the row
    that was chosen before. */
 static s32 barsMade;
-static f32 jog[G64_TITLE_ROWS]; /* from 6.28 down to 0 after the row is chosen */
+static f32 jog[G64_TITLE_ROWS_MAX]; /* from 6.28 down to 0 after the row is chosen */
 static s32 lastSelected = -1;
 static s32 lastCount = -1;
 static f32 gloveTurn;
@@ -136,7 +137,7 @@ static f32 turnAt;
    bottom, and its ends. */
 static struct {
     s32 count;
-    f32 x0[G64_TITLE_ROWS], x1[G64_TITLE_ROWS], y0[G64_TITLE_ROWS], y1[G64_TITLE_ROWS];
+    f32 x0[G64_TITLE_ROWS_MAX], x1[G64_TITLE_ROWS_MAX], y0[G64_TITLE_ROWS_MAX], y1[G64_TITLE_ROWS_MAX];
 } hits;
 /* The mouse is the pointer: the glove beside the chosen bar stands at the mouse instead (G64TitlePointer). */
 static s32 pointerOn;
@@ -201,9 +202,14 @@ static const char logoName[] = "G64COOPDX";
 #define MENU_NOTE_GAP 15.0f
 #define BAR_STEP (1.0f / 0.687f)
 /* The panels at the right: their left and right ends, and the bottom of the last one. */
-#define PANEL_X0 166
-#define PANEL_X1 312
-#define PANEL_BOTTOM 228
+/* With the grid of tiles (gridOn) the one panel lies along the bottom: its heading and paragraph at the left, its
+   rows from PANEL_SPLIT on. */
+static s32 gridOn;
+#define PANEL_X0 (gridOn ? 14 : 166)
+#define PANEL_X1 (gridOn ? 306 : 312)
+#define PANEL_BOTTOM (gridOn ? 233 : 228)
+#define PANEL_SPLIT 170
+#define PANEL_ROWS_X0 (gridOn ? PANEL_SPLIT : PANEL_X0)
 /* The bars' width: the red tile is TILE_WIDTH points wide at a scale of 1. A row's text keeps TILE_MARGIN from the
    tile's ends. A row with a minus and a plus has them on the tile's ends, ARROW_AT from them, and its text keeps
    ARROW_ROOM more from the ends. */
@@ -372,7 +378,7 @@ void G64TitleTag(const char *text) {
 
 void G64TitleRow(const char *label, const char *value, int flags) {
     TitleRow *r;
-    if (page.count >= G64_TITLE_ROWS)
+    if (page.count >= G64_TITLE_ROWS_MAX)
         return;
     r = &page.rows[page.count++];
     copy_text(r->label, sizeof r->label, label);
@@ -400,7 +406,13 @@ void G64TitleRowFill(int permille) {
 }
 
 /* A slider's track on bar i: between the minus and the plus, a little below the text. */
+static s32 rows_style(void);
+static void style_track_at(s32 i, f32 *x0, f32 *x1, f32 *y);
 static void fill_track(s32 i, f32 *x0, f32 *x1, f32 *y) {
+    if (rows_style() != G64_TITLE_STYLE_GLOVER) {
+        style_track_at(i, x0, x1, y);
+        return;
+    }
     *x0 = hits.x0[i] + ARROW_HIT;
     *x1 = hits.x1[i] - ARROW_HIT;
     *y = (hits.y0[i] + hits.y1[i]) / 2.0f + 8.0f;
@@ -645,7 +657,7 @@ static s32 back_under(f32 x, f32 y) {
 #define PANEL_ROW 14
 #define PANEL_LINE 9
 #define ABOUT_SCALE 0.4f
-#define ABOUT_WIDTH (PANEL_X1 - PANEL_X0 - 16)
+#define ABOUT_WIDTH (PANEL_ROWS_X0 == PANEL_X0 ? PANEL_X1 - PANEL_X0 - 16 : PANEL_SPLIT - PANEL_X0 - 16)
 
 /* Breaks a panel's paragraph into lines that fit the panel, at spaces. A word wider than a line is cut. */
 static void wrap_about(TitlePanel *p) {
@@ -681,6 +693,10 @@ static void wrap_about(TitlePanel *p) {
 
 static s32 panel_height(TitlePanel *p) {
     wrap_about(p);
+    if (gridOn) {
+        s32 a = PANEL_HEAD + p->lineCount * PANEL_LINE + 4, b = p->count * PANEL_ROW + 6;
+        return a > b ? a : b;
+    }
     return PANEL_HEAD + (p->big[0] ? PANEL_BIG : 0) + p->lineCount * PANEL_LINE + (p->lineCount ? 4 : 0) +
            p->count * PANEL_ROW + 4;
 }
@@ -784,9 +800,17 @@ static void scroll_arrows(void) {
 
 /* The notes' first line and the distance from one line to the next. The notes stand below the rows (top and step,
    as row_layout gives them). */
+#define NOTE_STYLE_MID 239
+#define NOTE_STYLE_TOP 46.0f
 static void note_places(f32 top, f32 step, f32 *at, f32 *lineGap) {
     f32 y = page.count > 0 ? top + page.count * step - step / 2.0f + 8.0f : 60.0f;
     f32 gap = 9.0f;
+    /* The menu's other styles fill the left side with rows: the notes stand at the right, above the panels. */
+    if (rows_style() != G64_TITLE_STYLE_GLOVER) {
+        *at = NOTE_STYLE_TOP;
+        *lineGap = gap;
+        return;
+    }
     /* In the menu's layout the notes start just below the last bar. */
     if (page.menu && page.count > 0)
         y = top + (page.count - 1) * step + MENU_NOTE_GAP;
@@ -886,6 +910,431 @@ static void keyboard_text(void) {
     }
 }
 
+/* The menu's styles other than Glover's bars (G64TitleStyle). The rows are flat shapes and the large font: they
+   stay readable at a small size, and a page shows more rows.
+
+   LIST: a column of rows on dark glass. BANDS: slanted bands from the picture's left edge. TILES: a grid of tiles,
+   five across, on a page that has room for it; such a page has names alone, no notes, no keyboard, no glove and at
+   most one small panel, which lies along the bottom. Another page in the TILES style looks as LIST does. WHEEL: the
+   chosen row large in the middle, the rows before and after smaller, above and below it. */
+typedef struct {
+    f32 x0, y0, x1, y1;
+} RowBox;
+
+#define LIST_X0 14.0f
+#define LIST_X1 158.0f
+#define LIST_TOP 46.0f
+#define LIST_STEP 12.4f
+#define BAND_TOP 46.0f
+#define BAND_STEP 22.5f
+#define BAND_LEAN 7.0f
+#define BAND_END 132.0f
+#define BAND_END_CHOSEN 150.0f
+#define TILE_X0 12.0f
+#define TILE_TOP 46.0f
+#define TILE_W 56.0f
+#define TILE_H 30.0f
+#define TILE_STEP_X 60.0f
+#define TILE_STEP_Y 33.0f
+#define TILE_COLUMNS 5
+#define WHEEL_MID 136.0f
+#define WHEEL_X0 18.0f
+#define WHEEL_X1 158.0f
+#define NAVY 0x1A2678
+#define GOLD 0xFFD21F
+/* A value's minus and plus stand at the row's right end in these styles. */
+#define STYLE_ARROWS 22.0f
+/* The middle of the large font's letters lies this far below a text's place, at a scale of 1. */
+#define STYLE_TEXT_MID 9.0f
+
+static s32 titleStyle;
+
+void G64TitleStyle(int style) {
+    titleStyle = style > 0 && style < G64_TITLE_STYLES ? style : G64_TITLE_STYLE_GLOVER;
+}
+
+/* The style the page is drawn in. The first start screen's layout has Glover's bars only. */
+static s32 style_now(void) {
+    return page.menu ? titleStyle : G64_TITLE_STYLE_GLOVER;
+}
+
+int G64TitleRowsShown(void) {
+    switch (titleStyle) {
+        case G64_TITLE_STYLE_LIST:
+        case G64_TITLE_STYLE_TILES: return 15;
+        case G64_TITLE_STYLE_BANDS: return 8;
+        case G64_TITLE_STYLE_WHEEL: return 9;
+        default: return G64_TITLE_ROWS;
+    }
+}
+
+int G64TitleCentered(void) {
+    return titleStyle == G64_TITLE_STYLE_WHEEL;
+}
+
+static void style_decide(void);
+int G64TitleColumns(void) {
+    if (!barsMade)
+        return 1;
+    style_decide();
+    return gridOn ? TILE_COLUMNS : 1;
+}
+
+/* Decides whether the page shows the grid, and wraps the panels' paragraphs for the width they then have. */
+static void style_decide(void) {
+    s32 i, want = style_now() == G64_TITLE_STYLE_TILES && !keyboard.on && !page.showGlove && page.noteCount == 0 &&
+                  page.panelCount <= 1;
+    for (i = 0; want && i < page.count; i++)
+        if ((page.rows[i].flags & (G64_TITLE_ARROWS | G64_TITLE_TEXT)) || page.rows[i].fill >= 0)
+            want = 0;
+    if (want && page.panelCount == 1 && (page.panels[0].big[0] || page.panels[0].count > 5))
+        want = 0;
+    for (;;) {
+        gridOn = want;
+        for (i = 0; i < page.panelCount; i++) {
+            TitlePanel *p = &page.panels[i];
+            if (p->lineCount < 0 || p->wrapGrid != gridOn) {
+                p->lineCount = -1;
+                p->wrapGrid = gridOn;
+                wrap_about(p);
+            }
+        }
+        /* A paragraph too long for the strip: the page shows the list. */
+        if (!want || page.panelCount == 0 || page.panels[0].lineCount <= 7)
+            break;
+        want = 0;
+    }
+}
+
+/* The style the rows are drawn in: TILES without its grid is LIST. */
+static s32 rows_style(void) {
+    s32 st = style_now();
+    return st == G64_TITLE_STYLE_TILES && !gridOn ? G64_TITLE_STYLE_LIST : st;
+}
+
+/* The wheel's place for a row d rows from the chosen one: its middle and the size of its letters. */
+static f32 wheel_y(s32 d) {
+    s32 ad = d < 0 ? -d : d;
+    return d == 0 ? WHEEL_MID : WHEEL_MID + (d > 0 ? 1.0f : -1.0f) * (11.0f + ad * 19.0f - ad * ad * 1.3f);
+}
+
+static f32 wheel_scale(s32 d) {
+    s32 ad = d < 0 ? -d : d;
+    return d == 0 ? 0.8f : 0.56f - ad * 0.05f;
+}
+
+static void row_box(s32 i, RowBox *b) {
+    s32 sel = i == page.selected;
+    switch (rows_style()) {
+        case G64_TITLE_STYLE_BANDS:
+            b->x0 = 0.0f;
+            b->x1 = (sel ? BAND_END_CHOSEN : BAND_END) + BAND_LEAN;
+            b->y0 = BAND_TOP + i * BAND_STEP;
+            b->y1 = b->y0 + 19.0f;
+            break;
+        case G64_TITLE_STYLE_TILES:
+            b->x0 = TILE_X0 + (i % TILE_COLUMNS) * TILE_STEP_X;
+            b->y0 = TILE_TOP + (i / TILE_COLUMNS) * TILE_STEP_Y;
+            b->x1 = b->x0 + TILE_W;
+            b->y1 = b->y0 + TILE_H;
+            break;
+        case G64_TITLE_STYLE_WHEEL: {
+            s32 d = i - page.selected, ad = d < 0 ? -d : d;
+            f32 h = wheel_scale(d) * 21.0f;
+            b->x0 = WHEEL_X0 + ad * ad * 4.5f;
+            b->x1 = WHEEL_X1;
+            b->y0 = wheel_y(d) - h / 2.0f;
+            b->y1 = b->y0 + h;
+            break;
+        }
+        default:
+            b->x0 = LIST_X0;
+            b->x1 = LIST_X1;
+            b->y0 = LIST_TOP + i * LIST_STEP;
+            b->y1 = b->y0 + 11.0f;
+            break;
+    }
+}
+
+/* A band: a rectangle whose right end leans, its top farther right. */
+static void band(f32 x0, f32 y0, f32 x1, f32 y1, f32 lean) {
+    s32 q, rows = (s32)((y1 - y0) * 4.0f);
+    for (q = 0; q < rows; q++) {
+        f32 off = lean * (1.0f - (q + 0.5f) / rows);
+        fill_quarters((s32)(x0 * 4.0f), (s32)(y0 * 4.0f) + q, (s32)((x1 + off) * 4.0f), (s32)(y0 * 4.0f) + q + 1);
+    }
+}
+
+/* A slider's track in these styles: along the row's foot. */
+static void style_track(const RowBox *b, f32 *x0, f32 *x1, f32 *y) {
+    *x0 = b->x0 + 6.0f;
+    *x1 = b->x1 - STYLE_ARROWS - 6.0f;
+    *y = b->y1 - 2.0f;
+}
+
+static void style_track_at(s32 i, f32 *x0, f32 *x1, f32 *y) {
+    RowBox b;
+    row_box(i, &b);
+    style_track(&b, x0, x1, y);
+}
+
+/* The styles' shapes, under the text: called where the panels' glass is drawn. */
+static void style_shapes(void) {
+    static const u32 hues[8] = {0xFF5A5A, 0xFFA030, 0xFFE040, 0x70E050, 0x40D0C0, 0x50A0FF, 0x9A78FF, 0xE868D8};
+    s32 st = rows_style(), i;
+    RowBox b;
+    if (st == G64_TITLE_STYLE_GLOVER || page.count == 0)
+        return;
+    if (st == G64_TITLE_STYLE_LIST) {
+        f32 bottom = LIST_TOP + page.count * LIST_STEP + 1.5f;
+        prim(0xFFFFFF, 40);
+        round_rect(LIST_X0 - 4.0f, LIST_TOP - 3.0f, LIST_X1 + 4.0f, bottom, 5.0f);
+        prim(0x080C20, 190);
+        round_rect(LIST_X0 - 3.5f, LIST_TOP - 2.5f, LIST_X1 + 3.5f, bottom - 0.5f, 4.6f);
+    } else if (st == G64_TITLE_STYLE_WHEEL) {
+        prim(0xFFFFFF, 40);
+        round_rect(3.0f, 43.0f, WHEEL_X1 + 2.0f, 233.0f, 5.0f);
+        prim(0x080C20, 170);
+        round_rect(3.5f, 43.5f, WHEEL_X1 + 1.5f, 232.5f, 4.6f);
+        prim(GOLD, 255);
+        round_rect(9.0f, WHEEL_MID - 12.0f, 12.0f, WHEEL_MID + 12.0f, 1.5f);
+    }
+    for (i = 0; i < page.count; i++) {
+        s32 sel = i == page.selected, off = page.rows[i].flags & G64_TITLE_OFF;
+        row_box(i, &b);
+        if (st == G64_TITLE_STYLE_LIST) {
+            if (sel && !off) {
+                prim(GOLD, 255);
+                round_rect(b.x0 - 1.0f, b.y0 - 0.8f, b.x1 + 1.0f, b.y1 + 0.8f, 3.0f);
+                prim(NAVY, 255);
+                round_rect(b.x0, b.y0 + 0.2f, b.x1, b.y1 - 0.2f, 2.4f);
+            } else {
+                prim(0xFFFFFF, sel ? 50 : 20);
+                round_rect(b.x0, b.y0, b.x1, b.y1, 2.5f);
+            }
+        } else if (st == G64_TITLE_STYLE_BANDS) {
+            f32 end = b.x1 - BAND_LEAN;
+            if (sel && !off) {
+                prim(0x000000, 150);
+                band(0.0f, b.y0 + 2.0f, end + 4.0f, b.y1 + 2.0f, BAND_LEAN);
+                prim(GOLD, 255);
+                band(0.0f, b.y0 - 0.8f, end, b.y1 + 0.8f, BAND_LEAN);
+                prim(NAVY, 255);
+                band(0.0f, b.y0 + 0.6f, end - 8.0f, b.y1 - 0.6f, BAND_LEAN * 0.9f);
+            } else {
+                prim(0x10143A, off ? 130 : 215);
+                band(0.0f, b.y0, end - 4.0f, b.y1, BAND_LEAN);
+                prim(0xE02020, off ? 130 : 255);
+                {
+                    /* The band's red end, with the same lean. */
+                    s32 q, rows = (s32)((b.y1 - b.y0) * 4.0f);
+                    for (q = 0; q < rows; q++) {
+                        f32 o = BAND_LEAN * (1.0f - (q + 0.5f) / rows);
+                        fill_quarters((s32)((end - 4.0f + o) * 4.0f), (s32)(b.y0 * 4.0f) + q, (s32)((end + o) * 4.0f),
+                                      (s32)(b.y0 * 4.0f) + q + 1);
+                    }
+                }
+            }
+        } else if (st == G64_TITLE_STYLE_TILES) {
+            if (sel && !off) {
+                prim(GOLD, 255);
+                round_rect(b.x0 - 2.5f, b.y0 - 2.5f, b.x1 + 2.5f, b.y1 + 2.5f, 7.0f);
+            }
+            prim(sel && !off ? NAVY : 0x0C1028, sel && !off ? 255 : off ? 120 : 205);
+            round_rect(b.x0, b.y0, b.x1, b.y1, 5.0f);
+            prim(hues[i % 8], off ? 110 : 255);
+            round_rect(b.x0 + 4.0f, b.y0 + 2.5f, b.x1 - 4.0f, b.y0 + 5.0f, 1.2f);
+        }
+        /* A slider: a dark track, and its fill up to the value. */
+        if (page.rows[i].fill >= 0) {
+            f32 x0, x1, y;
+            style_track(&b, &x0, &x1, &y);
+            prim(0x080C20, 200);
+            round_rect(x0 - 1.0f, y - 1.0f, x1 + 1.0f, y + 2.0f, 1.5f);
+            prim(off ? 0x9A9A9A : GOLD, 255);
+            if (page.rows[i].fill > 0)
+                round_rect(x0, y - 0.3f, x0 + (x1 - x0) * page.rows[i].fill / 1000.0f, y + 1.2f, 0.75f);
+        }
+    }
+    gDPPipeSync(glistp++);
+}
+
+/* A row's text in these styles: the label with a black outline and the value without one, as on a bar. It starts at
+   x, or has its middle there (centre), with its letters' middle at height mid, and is at most room wide. base is
+   the size of a row that isn't chosen; the chosen row's is big. Letters that don't fit get smaller, down to
+   LEAST_SIZE of base; then the text is cut, with "...". */
+static void style_line(s32 i, f32 x, f32 room, f32 mid, f32 base, f32 big, s32 centre, f32 pulse, s32 alphaAll) {
+    TitleRow *r = &page.rows[i];
+    s32 flags = r->flags, off = flags & G64_TITLE_OFF, sel = i == page.selected, skip = 0;
+    char label[44], value[44], line[96];
+    f32 scale, least = base * LEAST_SIZE;
+    s32 alpha = off ? 110 : alphaAll;
+    u32 glow = sel && !off ? chosen_glow(pulse) : 0;
+    u32 rgb = off ? 0x9A9A9A : sel ? 0xFFFFFF : 0xD2D2D2;
+    snprintf(label, sizeof label, "%s", r->label);
+    snprintf(value, sizeof value, "%s", r->value);
+    if (flags & G64_TITLE_TEXT) {
+        s32 n = strlen(value);
+        if (n < (s32)sizeof value - 1) {
+            value[n] = sel && (frameCount2 & 8) ? '-' : ' ';
+            value[n + 1] = 0;
+        }
+    }
+    bar_line(line, sizeof line, label, value, skip);
+    scale = sel ? big : base;
+    if (drawn_width(line, scale) > room)
+        scale = room / drawn_width(line, 1.0f);
+    if (scale < least) {
+        scale = least;
+        if ((flags & G64_TITLE_TEXT) && value[0]) {
+            while (drawn_width(line, scale) > room && value[skip + 1] != 0) {
+                skip++;
+                bar_line(line, sizeof line, label, value, skip);
+            }
+        } else {
+            char full[44];
+            s32 n;
+            snprintf(full, sizeof full, "%s", value[0] && label[0] ? label : line);
+            n = (s32)strlen(full);
+            if (!(value[0] && label[0]))
+                value[0] = 0;
+            while (drawn_width(line, scale) > room && n > 1) {
+                n--;
+                snprintf(label, sizeof label, "%.*s...", n, full);
+                bar_line(line, sizeof line, label, value, skip);
+            }
+        }
+    }
+    {
+        f32 width = drawn_width(line, scale);
+        s32 x0 = (s32)(centre ? x - width / 2.0f : x), k = label[0] ? (s32)strlen(label) + 1 : 0;
+        s32 ty = (s32)(mid - scale * STYLE_TEXT_MID);
+        if (value[0] && label[0] && !off) {
+            f32 vx = x0 + drawn_width(label, scale) + drawn_width(" ", scale);
+            if (flags & G64_TITLE_CASE) {
+                const char *v = line + k;
+                s32 at = 0, len = (s32)strlen(v);
+                while (at < len) {
+                    char run[64];
+                    s32 sm = small_at(r, at, skip), m = 0;
+                    f32 rs = sm == 1 ? scale * 0.75f : scale;
+                    f32 drop = sm == 2 ? scale * 9.0f : (scale - rs) * 17.0f;
+                    while (at < len && m < 63 && small_at(r, at, skip) == sm)
+                        run[m++] = v[at++];
+                    run[m] = 0;
+                    text((s32)vx, (s32)(ty + drop), rgb, alpha, rs, 0, run, 0);
+                    vx += drawn_width(run, rs);
+                }
+            } else {
+                text((s32)vx, ty, (flags & G64_TITLE_HERE) ? HERE_TINT : rgb, alpha, scale, 0, line + k, 0);
+            }
+            outlined(x0, ty, rgb, alpha, scale, label, 0, glow);
+        } else {
+            outlined(x0, ty, rgb, off ? 230 : alpha, scale, line, off, glow);
+        }
+    }
+}
+
+/* The rows of these styles: their text, their places for the mouse, and the pointer's place. */
+static void style_rows(f32 pulse) {
+    s32 st = rows_style(), i;
+    RowBox b;
+    for (i = 0; i < page.count; i++) {
+        s32 sel = i == page.selected, flags = page.rows[i].flags;
+        f32 mid, pad = flags & G64_TITLE_ARROWS ? STYLE_ARROWS : 0.0f;
+        row_box(i, &b);
+        mid = (b.y0 + b.y1) / 2.0f;
+        if (st == G64_TITLE_STYLE_LIST) {
+            style_line(i, b.x0 + 6.0f, b.x1 - b.x0 - 10.0f - pad, mid, 0.4f, 0.42f, 0, pulse, 255);
+        } else if (st == G64_TITLE_STYLE_BANDS) {
+            style_line(i, sel ? 18.0f : 12.0f, b.x1 - BAND_LEAN - (sel ? 34.0f : 22.0f) - pad, mid, 0.48f, 0.56f, 0,
+                       pulse, 255);
+        } else if (st == G64_TITLE_STYLE_WHEEL) {
+            s32 d = i - page.selected, ad = d < 0 ? -d : d;
+            if (ad > 4) {
+                b.x0 = b.x1 = b.y0 = b.y1 = -100.0f;
+            } else {
+                f32 s = wheel_scale(d);
+                style_line(i, b.x0, b.x1 - b.x0 - pad, mid, s, s, 0, pulse, d == 0 ? 255 : 245 - ad * 30);
+            }
+        } else {
+            /* A tile: a name of two or more words in two lines, and the row's value small at the tile's foot. */
+            TitleRow *r = &page.rows[i];
+            s32 off = flags & G64_TITLE_OFF;
+            u32 rgb = off ? 0x9A9A9A : sel ? 0xFFFFFF : 0xD2D2D2;
+            u32 glow = sel && !off ? chosen_glow(pulse) : 0;
+            char a[44], second[44];
+            char *sp;
+            f32 cx = (b.x0 + b.x1) / 2.0f, at = mid + 2.5f - (r->value[0] ? 3.5f : 0.0f);
+            s32 lines, k;
+            snprintf(a, sizeof a, "%s", r->label);
+            second[0] = 0;
+            sp = strchr(a, ' ');
+            if (sp != NULL && !r->value[0] && drawn_width(a, 0.42f) > TILE_W - 6.0f) {
+                snprintf(second, sizeof second, "%s", sp + 1);
+                *sp = 0;
+            }
+            lines = second[0] ? 2 : 1;
+            for (k = 0; k < lines; k++) {
+                char *s = k ? second : a;
+                f32 scale = 0.42f, w;
+                if (drawn_width(s, scale) > TILE_W - 6.0f)
+                    scale = (TILE_W - 6.0f) / drawn_width(s, 1.0f);
+                w = drawn_width(s, scale);
+                outlined((s32)(cx - w / 2.0f), (s32)(at + (k - (lines - 1) / 2.0f) * 10.5f - scale * STYLE_TEXT_MID), rgb,
+                         off ? 230 : 255, scale, s, off, glow);
+            }
+            if (r->value[0]) {
+                f32 w = width_of(r->value, 1, 0.36f);
+                text((s32)(cx - w / 2.0f), (s32)(b.y1 - 9.5f), off ? 0x9A9A9A : GOLD, 255, 0.36f, 1, r->value, 0);
+            }
+        }
+        /* A band's leaning end holds no minus or plus. */
+        if (st == G64_TITLE_STYLE_BANDS)
+            b.x1 -= BAND_LEAN + 10.0f;
+        hits.x0[i] = b.x0;
+        hits.x1[i] = b.x1;
+        hits.y0[i] = b.y0;
+        hits.y1[i] = b.y1;
+        if (st == G64_TITLE_STYLE_LIST) {
+            /* The rows of a list touch: no gap that the mouse falls through. */
+            hits.y0[i] = b.y0 - (LIST_STEP - 11.0f) / 2.0f;
+            hits.y1[i] = hits.y0[i] + LIST_STEP;
+        }
+        if (sel && (flags & G64_TITLE_ARROWS)) {
+            text((s32)(b.x1 - 16.0f), (s32)(mid + 3.0f), 0xFFFF60, 255, 0.6f, 1, "-", 1);
+            text((s32)(b.x1 - 6.0f), (s32)(mid + 3.0f), 0xFFFF60, 255, 0.6f, 1, "+", 1);
+        }
+    }
+    /* No glove beside the chosen row: the row's own look shows it. The glove is the mouse's pointer only. */
+    aimBallX = -60;
+    aimBallY = 120;
+    if (!pointerOn) {
+        ballPicOL.x = -60.0f;
+        ballPicOL.y = 120.0f;
+    }
+}
+
+/* The arrows of a page that scrolls, in these styles. */
+static void style_arrows(void) {
+    f32 pulse = sinf(animFloat * 0.65) * 60.0f + 195.0f;
+    s32 alpha = pulse > 255.0f ? 255 : (s32)pulse, st = rows_style();
+    RowBox first, last;
+    if (page.count == 0)
+        return;
+    row_box(0, &first);
+    row_box(page.count - 1, &last);
+    if (st == G64_TITLE_STYLE_BANDS) {
+        G64ScrollArrows(BAND_END_CHOSEN + 9.0f, first.y0 + 3.0f, last.y1 - 3.0f, page.scrollUp, page.scrollDown,
+                        SCROLL_W, SCROLL_H, 0xFFFF60, alpha);
+    } else if (st == G64_TITLE_STYLE_WHEEL) {
+        /* The wheel shows the rows before and after the chosen one: it needs no arrows. */
+    } else {
+        G64ScrollArrows(st == G64_TITLE_STYLE_TILES ? 6.0f : 5.0f, first.y0 + 3.0f, last.y1 - 3.0f, page.scrollUp,
+                        page.scrollDown, st == G64_TITLE_STYLE_TILES ? SCROLL_W : 7.0f, SCROLL_H, 0xFFFF60, alpha);
+    }
+}
+
 void G64TitlePanelsDraw(void) {
     s32 top[TITLE_PANELS], bottom[TITLE_PANELS], i, k;
     if (!page.on || !page.menu || !barsMade)
@@ -894,12 +1343,16 @@ void G64TitlePanelsDraw(void) {
     gDPSetCycleType(glistp++, G_CYC_1CYCLE);
     gDPSetRenderMode(glistp++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
     gDPSetCombineMode(glistp++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    style_decide();
+    style_shapes();
     panel_places(top, bottom);
     if (keyboard.on)
         keyboard_draw();
     for (i = 0; i < page.panelCount && !keyboard.on; i++) {
         TitlePanel *p = &page.panels[i];
         s32 y = top[i] + PANEL_HEAD + (p->big[0] ? PANEL_BIG : 0) + p->lineCount * PANEL_LINE + (p->lineCount ? 4 : 0);
+        if (gridOn)
+            y = top[i] + 3;
         /* A thin light edge, then the dark glass inside it. */
         prim(0xFFFFFF, 40);
         round_rect(PANEL_X0, top[i], PANEL_X1, bottom[i], 5.0f);
@@ -908,7 +1361,7 @@ void G64TitlePanelsDraw(void) {
         for (k = 0; k < p->count; k++, y += PANEL_ROW) {
             PanelRow *r = &p->rows[k];
             prim(0xFFFFFF, 22);
-            round_rect(PANEL_X0 + 5, y, PANEL_X1 - 5, y + PANEL_ROW - 2, 2.5f);
+            round_rect(PANEL_ROWS_X0 + 5, y, PANEL_X1 - 5, y + PANEL_ROW - 2, 2.5f);
             if (r->tag[0]) {
                 f32 w = width_of(r->tag, 1, 0.38f) + 8.0f;
                 prim(0x3A3010, 200);
@@ -916,7 +1369,7 @@ void G64TitlePanelsDraw(void) {
             }
             if (r->mark & G64_TITLE_COLOR_SET) {
                 prim(r->mark & 0xFFFFFF, 255);
-                round_rect(PANEL_X0 + 9, y + 3.5f, PANEL_X0 + 14, y + PANEL_ROW - 5.5f, 2.5f);
+                round_rect(PANEL_ROWS_X0 + 9, y + 3.5f, PANEL_ROWS_X0 + 14, y + PANEL_ROW - 5.5f, 2.5f);
             }
         }
     }
@@ -933,6 +1386,7 @@ void G64TitlePanelsDraw(void) {
     /* The notes on the same dark glass as the tag: the backdrop moves behind them. */
     if (page.noteCount > 0) {
         f32 y, gap, w = 0.0f;
+        f32 mid = rows_style() != G64_TITLE_STYLE_GLOVER ? NOTE_STYLE_MID : MENU_MID;
         note_places(MENU_TOP, MENU_STEP, &y, &gap);
         for (i = 0; i < page.noteCount; i++) {
             f32 n = width_of(page.notes[i], 1, 0.45f);
@@ -940,11 +1394,11 @@ void G64TitlePanelsDraw(void) {
                 w = n;
         }
         prim(0x080C20, 170);
-        round_rect(MENU_MID - w / 2.0f - 6.0f, y - 2.0f, MENU_MID + w / 2.0f + 6.0f,
+        round_rect(mid - w / 2.0f - 6.0f, y - 2.0f, mid + w / 2.0f + 6.0f,
                    y + (page.noteCount - 1) * gap + 9.0f, 4.0f);
     }
     /* The sliders: a dark track, and its fill up to the value. */
-    for (i = 0; i < hits.count && i < page.count; i++) {
+    for (i = 0; i < hits.count && i < page.count && rows_style() == G64_TITLE_STYLE_GLOVER; i++) {
         f32 x0, x1, y;
         if (page.rows[i].fill < 0)
             continue;
@@ -956,7 +1410,10 @@ void G64TitlePanelsDraw(void) {
             round_rect(x0, y, x0 + (x1 - x0) * page.rows[i].fill / 1000.0f, y + 1.5f, 0.75f);
     }
     gDPPipeSync(glistp++);
-    scroll_arrows();
+    if (rows_style() != G64_TITLE_STYLE_GLOVER)
+        style_arrows();
+    else
+        scroll_arrows();
 }
 
 /* The panels' and the tag's text, for the game to draw over the glass. */
@@ -977,9 +1434,11 @@ static void panels_text(void) {
             text(PANEL_X0 + 8, y + 1, 0xD8DCF0, 255, ABOUT_SCALE, 1, p->lines[k], 0);
         if (p->lineCount)
             y += 4;
+        if (gridOn)
+            y = top[i] + 3;
         for (k = 0; k < p->count; k++, y += PANEL_ROW) {
             PanelRow *r = &p->rows[k];
-            s32 x = PANEL_X0 + ((r->mark & G64_TITLE_COLOR_SET) ? 18 : 10);
+            s32 x = PANEL_ROWS_X0 + ((r->mark & G64_TITLE_COLOR_SET) ? 18 : 10);
             text(x, y + 3, 0xFFFFFF, 255, 0.42f, 1, r->text, 0);
             if (r->tag[0]) {
                 f32 w = width_of(r->tag, 1, 0.38f);
@@ -1039,8 +1498,9 @@ s32 G64TitleMenu(void) {
     if (!barsMade) {
         return FALSE;
     }
+    style_decide();
     if (page.selected != lastSelected || page.count != lastCount) {
-        if (page.selected >= 0 && page.selected < G64_TITLE_ROWS) {
+        if (page.selected >= 0 && page.selected < G64_TITLE_ROWS_MAX) {
             jog[page.selected] = 6.28f;
         }
         lastSelected = page.selected;
@@ -1079,10 +1539,10 @@ s32 G64TitleMenu(void) {
     flatCount = 0;
     for (i = 0; i < TITLE_BARS; i++) {
         Actor *b = bar(i);
-        if (i >= page.count || i >= G64_TITLE_ROWS) {
+        if (i >= page.count || i >= G64_TITLE_ROWS || rows_style() != G64_TITLE_STYLE_GLOVER) {
             b->pos.y = -1000.0f; /* below the picture */
-            /* The start screen's own bars past the window aren't drawn at all. */
-            if (i >= G64_TITLE_ROWS)
+            /* The start screen's own bars past the window aren't drawn at all, and none are in another style. */
+            if (i >= G64_TITLE_ROWS || rows_style() != G64_TITLE_STYLE_GLOVER)
                 b->alpha = 0;
             continue;
         }
@@ -1240,6 +1700,8 @@ s32 G64TitleMenu(void) {
             }
         }
     }
+    if (rows_style() != G64_TITLE_STYLE_GLOVER)
+        style_rows(pulse);
     hits.count = page.count;
     /* The pointer glides to the chosen row, as in the game's menus. While the mouse is in use it stands at the
        mouse: the glove's fingertip is the mouse's place. */
@@ -1252,7 +1714,7 @@ s32 G64TitleMenu(void) {
     ballPicOL.x -= (ballPicOL.x - aimBallX) / DeltaDiv(3.0f);
     ballPicOL.y -= (ballPicOL.y - aimBallY) / DeltaDiv(3.0f);
     spinDecay = DeltaPowD(0.9);
-    for (i = 0; i < G64_TITLE_ROWS; i++) {
+    for (i = 0; i < G64_TITLE_ROWS_MAX; i++) {
         jog[i] *= spinDecay;
     }
     /* The notes stand below the rows, across the picture: the game draws no text right of x 288. */
@@ -1264,7 +1726,8 @@ s32 G64TitleMenu(void) {
         }
         note_places(top, step, &y, &gap);
         for (i = 0; i < page.noteCount; i++) {
-            text(page.menu ? mid : 160, (s32)(y + i * gap), page.noteColor[i], 255, 0.45f, 1, page.notes[i], 1);
+            text(rows_style() != G64_TITLE_STYLE_GLOVER ? NOTE_STYLE_MID : page.menu ? mid : 160, (s32)(y + i * gap),
+                 page.noteColor[i], 255, 0.45f, 1, page.notes[i], 1);
         }
     }
     /* The player's glove and ball turn slowly at the right, in the player's colors: the glove's middle at y 80 and the
@@ -1333,7 +1796,13 @@ int G64TitleHit(float x, float y, int *part) {
     for (i = 0; i < hits.count && i < page.count; i++) {
         if (x < hits.x0[i] || x >= hits.x1[i] || y < hits.y0[i] || y >= hits.y1[i])
             continue;
-        if (page.rows[i].flags & G64_TITLE_ARROWS) {
+        if ((page.rows[i].flags & G64_TITLE_ARROWS) && rows_style() != G64_TITLE_STYLE_GLOVER) {
+            /* The minus and the plus stand side by side at the row's right end. */
+            if (x >= hits.x1[i] - STYLE_ARROWS / 2.0f)
+                *part = 1;
+            else if (x >= hits.x1[i] - STYLE_ARROWS)
+                *part = -1;
+        } else if (page.rows[i].flags & G64_TITLE_ARROWS) {
             if (x < hits.x0[i] + ARROW_HIT)
                 *part = -1;
             else if (x >= hits.x1[i] - ARROW_HIT)

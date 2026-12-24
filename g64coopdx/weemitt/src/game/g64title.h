@@ -6,9 +6,29 @@
 extern "C" {
 #endif
 
-/* The most rows the start screen draws at once. A page with more rows shows a window of them, which the launcher
-   moves (g64launcher.cpp). */
+/* The rows that Glover's bars show at once. A page with more rows shows a window of them, which the launcher moves
+   (g64launcher.cpp). The menu's other styles show more: G64TitleRowsShown gives the number for the style that is
+   set, G64_TITLE_ROWS_MAX at most. */
 #define G64_TITLE_ROWS 5
+#define G64_TITLE_ROWS_MAX 15
+/* The menu's styles: Glover's bars, a list on dark glass, slanted bands, a grid of tiles, and a wheel with the chosen
+   row large in its middle. A style changes the look of the menu's layout only (G64TitleLayout). */
+enum {
+    G64_TITLE_STYLE_GLOVER,
+    G64_TITLE_STYLE_LIST,
+    G64_TITLE_STYLE_BANDS,
+    G64_TITLE_STYLE_TILES,
+    G64_TITLE_STYLE_WHEEL,
+    G64_TITLE_STYLES
+};
+void G64TitleStyle(int style);
+/* The rows a page shows at once in the style that is set. */
+int G64TitleRowsShown(void);
+/* The columns the page's rows stand in: more than 1 when the page shows the grid of tiles. Up and down then move a
+   whole line of tiles, and left and right move to the tile beside. Ask after the page's rows and panels are set. */
+int G64TitleColumns(void);
+/* 1 when the style keeps the chosen row in the middle of the rows it shows (the wheel). */
+int G64TitleCentered(void);
 /* A row's flags: grayed out, a value that left and right change, and a value that the player types (the chosen
    one shows a blinking mark). */
 #define G64_TITLE_OFF 1
