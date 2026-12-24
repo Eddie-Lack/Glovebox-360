@@ -5934,6 +5934,10 @@ menu_again:
         wasOriginal = 0;
         tapPending = 0;
         gfx_interp_set(-1.0f);
+        /* The renderer keeps its last lines and faces: STUDIO's points and the collision views would stay on the start
+           screen. */
+        gfx_debug_lines(NULL, 0, 0);
+        gfx_debug_tris(NULL, 0, 0);
         plog_printf("g64coopdx: back to the start screen");
         goto menu_again;
     }
