@@ -102,8 +102,6 @@ static Script *S = &luaScripts[0];
 /* The hooks (G64LuaBefore). luaCalling is 1 while a script runs: a hook doesn't run for what a script itself does
    through a call. luaInHook is 1 while a hook runs: most of game's calls refuse to run then. */
 static int luaCalling, luaInHook;
-/* The line of text that the script shows to each player (game.show), and the frame at which it goes away. It's
-   part of the game's saved state: after a rollback the screen shows what the script of the corrected frames set. */
 /* The session's values for scripts: SESSION_KEYS whole numbers of 32 bits that every level's script reads, and that
    last from level to level. luaSession is this game's copy. A script doesn't write it: it asks for an amount to be
    added (luaRequests, the key and the amount), the host adds it to the session's value, and the new value comes
@@ -127,8 +125,11 @@ static unsigned int startSession[SESSION_KEYS];
 static int luaLoading;
 #define SHOW_TEXT 60
 #define SHOW_FRAMES_MAX 1200
-static char luaShown[16][SHOW_TEXT + 1];
-static int luaShownUntil[16];
+/* The line of text that each script shows to each player (game.show), and the frame at which it goes away. It's
+   part of the game's saved state: after a rollback the screen shows what the script of the corrected frames set. A
+   script's text never takes the place of another script's: the lines stand under each other, in the scripts' order. */
+static char luaShown[G64_LUA_SCRIPTS][16][SHOW_TEXT + 1];
+static int luaShownUntil[G64_LUA_SCRIPTS][16];
 /* The short text over each player's ball (game.ball_text), and the frame at which it goes away. It's part of the
    game's saved state, as luaShown is. */
 #define BALL_TEXT 8
@@ -414,10 +415,11 @@ unsigned int G64LuaHash(void) {
         }
     }
     k = requests_hash(k);
-    for (i = 0; i < 16; i++) {
-        const char *t = luaShown[i];
+    for (i = 0; i < G64_LUA_SCRIPTS * 16; i++) {
+        const char *t = luaShown[i / 16][i % 16];
         if (t[0] != 0) {
-            k = (k ^ (unsigned int)luaShownUntil[i]) * 16777619u;
+            k = (k ^ (unsigned int)i) * 16777619u;
+            k = (k ^ (unsigned int)luaShownUntil[i / 16][i % 16]) * 16777619u;
             for (; *t != 0; t++) {
                 k = (k ^ (unsigned char)*t) * 16777619u;
             }
@@ -745,16 +747,16 @@ static int api_spawn_pickup(lua_State *L) {
    many frames, 1 to 1200. An empty text takes the line away. The text is cut to 60 characters, and a character
    that is not plain printable ASCII becomes a question mark. */
 static int api_show(lua_State *L) {
-    int p = player_arg(L, 1);
+    int p = player_arg(L, 1), k = (int)(S - luaScripts);
     size_t n = 0, i;
     const char *s = luaL_checklstring(L, 2, &n);
     lua_Integer frames = luaL_optinteger(L, 3, 60);
     luaL_argcheck(L, frames >= 1 && frames <= SHOW_FRAMES_MAX, 3, "a text shows for 1 to 1200 frames");
     for (i = 0; i < n && i < SHOW_TEXT; i++) {
-        luaShown[p][i] = (s[i] >= 32 && s[i] < 127) || s[i] == '\n' ? s[i] : '?';
+        luaShown[k][p][i] = (s[i] >= 32 && s[i] < 127) || s[i] == '\n' ? s[i] : '?';
     }
-    luaShown[p][i] = 0;
-    luaShownUntil[p] = G64FramesRun() + (int)frames;
+    luaShown[k][p][i] = 0;
+    luaShownUntil[k][p] = G64FramesRun() + (int)frames;
     return 0;
 }
 
@@ -1019,13 +1021,26 @@ void G64SetScriptSession(const unsigned int *values) {
 const char *G64CustomShown(int player);
 const char *G64CustomBallText(int player);
 
-/* For the program that draws the picture: the text the script shows to a player now, or an empty text. Without one,
-   the custom options' text (g64custom.c). */
+/* For the program that draws the picture: the texts the scripts show to a player now, a line for each script that shows
+   one, or an empty text. Without one, the custom options' text (g64custom.c). */
 const char *G64LuaShown(int player) {
-    if (!G64LuaActive() || player < 0 || player > 15 || G64FramesRun() >= luaShownUntil[player]) {
+    static char text[G64_LUA_SCRIPTS * (SHOW_TEXT + 2)];
+    size_t n = 0;
+    int k, any = 0;
+    text[0] = 0;
+    if (!G64LuaActive() || player < 0 || player > 15) {
         return G64CustomShown(player);
     }
-    return luaShown[player];
+    for (k = 0; k < G64_LUA_SCRIPTS; k++) {
+        if (G64FramesRun() >= luaShownUntil[k][player]) {
+            continue;
+        }
+        any = 1;
+        if (luaShown[k][player][0] != 0) {
+            n += (size_t)snprintf(text + n, sizeof text - n, "%s%s", n > 0 ? "\n" : "", luaShown[k][player]);
+        }
+    }
+    return any ? text : G64CustomShown(player);
 }
 
 /* For the program that draws the picture: the text over a player's ball now, or an empty text. */

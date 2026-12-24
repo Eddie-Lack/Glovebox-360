@@ -3578,10 +3578,12 @@ static s32 wrap_text(const char *text, char out[][VIEW_WIDTH + 1], s32 max) {
     return rows;
 }
 
+/* The most rows that G64LineView draws: two texts that each take two. */
+#define LINE_ROWS 4
 /* For tests: row k (from 0) of a text as G64LineView draws it, or 0 when it has no row k. */
 s32 G64LineRow(const char *text, s32 k, char *out, s32 size) {
-    char rows[2][VIEW_WIDTH + 1];
-    s32 n = wrap_text(text, rows, 2);
+    char rows[LINE_ROWS][VIEW_WIDTH + 1];
+    s32 n = wrap_text(text, rows, LINE_ROWS);
     if (k < 0 || k >= n || size <= 0)
         return 0;
     snprintf(out, (size_t)size, "%s", rows[k]);
@@ -3822,10 +3824,10 @@ void G64MenuListView(const char *title, const char *const *items, s32 count, s32
 
 /* A line of text in the upper middle of the picture, on a pane of the game's as wide as the text: what a level
    pack's script shows to the player, or why the online game ended. A text too long for one line of the game's
-   takes two. top is the middle of the first line's pane: 50 in the upper middle, less while a tip's box is open. */
+   takes two. Several scripts' texts are lines of one text, on one pane. top is the middle of the first line's pane: 50 in the upper middle, less while a tip's box is open. */
 void G64LineView(const char *text, s32 top) {
-    char rows[2][VIEW_WIDTH + 1];
-    s32 n = wrap_text(text, rows, 2), i, width = 0;
+    char rows[LINE_ROWS][VIEW_WIDTH + 1];
+    s32 n = wrap_text(text, rows, LINE_ROWS), i, width = 0;
     if (n == 0)
         return;
     SetFont(1);

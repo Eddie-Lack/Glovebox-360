@@ -1116,7 +1116,7 @@ void netplay_chat_send(const char *text) {
 }
 
 /* The script's line for this player, as of the last picture. */
-static char scriptLine[64];
+static char scriptLine[256];
 /* What the script draws on this player's screen (g64hud.h), read with scriptLine. */
 static G64HudItem scriptHud[G64_HUD_MAX];
 static int scriptHudCount;
