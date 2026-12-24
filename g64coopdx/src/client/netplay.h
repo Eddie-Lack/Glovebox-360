@@ -148,6 +148,8 @@ void netplay_set_pack_options(const int values[16], unsigned set);
 int netplay_set_addons(const char *const *dirs, int n, char *err, size_t errSize);
 int netplay_addon_count(void);
 const char *netplay_addon_name(int i);
+/* The next netplay_start_single plays without the add-ons. LEVEL SELECT and CHEATS always do. */
+void netplay_set_no_addons(void);
 /* The values of add-on i's options for the next game that this machine hosts, as netplay_set_pack_options. */
 void netplay_set_addon_options(int i, const int values[16], unsigned set);
 /* During a game that this machine hosts: the options its pack's script declares (16, each with set), or NULL, and
@@ -170,6 +172,9 @@ const char *netplay_pack_dir(void);
  * that pack from an earlier download. netplay_pack_answer gives the player's answer. A downloaded pack is used only
  * when it reads as a pack, passes the check, and has the id the host named. */
 void netplay_set_pack_cache(const char *dir);
+/* The folder of the packs that came with the program. A joiner whose program has the host's pack there doesn't download
+ * it. The player is asked all the same. */
+void netplay_set_pack_folder(const char *dir);
 void netplay_set_pack_policy(int ask, int yes);
 int netplay_pack_asking(void);
 int netplay_pack_kept(void);
@@ -192,10 +197,10 @@ int netplay_pack_nonstop(void);
  * is. Such a pack holds game data: it plays on this machine and is never sent to another player. */
 int netplay_pack_local(const unsigned char *rom, unsigned long romSize);
 /* MODS's CHECK: the checks a host runs on its pack before it offers it, on the pack in dir, with the player's ROM:
- * the files and the bank check of models.bin, the level file's structure, its object ids against the level's banks,
- * the retail banks' sprites, and the rules of models.bin that need the ROM. The chosen pack doesn't change. Returns
- * 0 with "OK" in what, or -1 with the failed check's short name in what (FILES, SCRIPT, LEVEL FILE, OBJECTS, SPRITES,
- * MODELS or ROM) and the reason in err. */
+ * the files and the bank check of models.bin, the script's text, the level file's structure, its object ids against
+ * the level's banks, the retail banks' sprites, and the rules of models.bin that need the ROM. The chosen pack
+ * doesn't change. Returns 0 with "OK" in what, or -1 with the failed check's short name in what (FILES, SCRIPT, LEVEL
+ * FILE, OBJECTS, SPRITES, MODELS or ROM) and the reason in err. */
 int netplay_check_pack(const char *dir, const unsigned char *rom, unsigned long romSize, char *what, size_t whatSize,
                        char *err, size_t errSize);
 /* 1 when the pack in dir holds game data (a copy of a level of the ROM, or a level made from one), 0 when it doesn't,
@@ -425,7 +430,7 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
  *                          used, and no save file is read or written.
  * practice 1 gives the game the practice tools: the start screen passes it for the games started from PRACTICE.
  * In the first two the session starts with the file's progress, and its progress goes back into the file after each
- * exit and at the game's end (soloslots.h). Then netplay_poll as after netplay_start. Returns 0, or -1 with a message
+ * exit and at the game's end (soloslots.h). An empty file plays as a new game, and nothing goes back into it. Then netplay_poll as after netplay_start. Returns 0, or -1 with a message
  * in err. */
 enum { NETPLAY_SINGLE_LEVELS = 1, NETPLAY_SINGLE_CHEATS, NETPLAY_SINGLE_PACK };
 

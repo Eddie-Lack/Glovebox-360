@@ -162,26 +162,37 @@ static void custom_log(int i) {
     fflush(stdout);
 }
 
-/* NON-STOP's next value: off, then each Non-stop pack, and round again. */
+/* NON-STOP's next value: off, then each Non-stop pack in the order of the folders' names, and round again. On HOST
+   GAME, off gives back the pack that was the choice before. */
 static void custom_nonstop_step(launcher *L, int change, const unsigned char *rom, unsigned long romSize) {
-    int list[PACKS_MAX + 1], n = 0, at = 0, m, now = custom_nonstop_now();
+    int list[PACKS_MAX + 1], n = 0, at = 0, m, k, now = custom_nonstop_now();
     list[n++] = -1;
     for (m = 0; m < packCount; m++)
         if (custom_is_nonstop(m)) {
-            if (m == now)
-                at = n;
-            list[n++] = m;
+            for (k = n++; k > 1 && strcmp(packList[list[k - 1]].real, packList[m].real) > 0; k--)
+                list[k] = list[k - 1];
+            list[k] = m;
         }
+    for (k = 1; k < n; k++)
+        if (list[k] == now)
+            at = k;
     at = (at + (change < 0 ? n - 1 : 1)) % n;
     m = list[at];
     if (customFrom == PAGE_HOST) {
+        if (now < 0) {
+            snprintf(nonstopBefore, sizeof nonstopBefore, "%s", packChoice >= 0 ? packList[packChoice].dir : "");
+            nonstopBeforeLevel = netplay_host_level();
+            nonstopBeforeBalls = netplay_host_any_ball();
+        } else if (m < 0) {
+            m = pack_by_dir(nonstopBefore);
+        }
         choose_pack(L, m, rom, romSize);
     } else {
         snprintf(customNonstop, sizeof customNonstop, "%s", m >= 0 ? packList[m].dir : "");
         custom_save();
     }
     if (getenv("G64_LAUNCHER_LOG")) {
-        printf("start screen custom: NON-STOP %s\n", m >= 0 ? packList[m].variant : "OFF");
+        printf("start screen custom: NON-STOP %s\n", custom_is_nonstop(m) ? packList[m].variant : "OFF");
         fflush(stdout);
     }
 }

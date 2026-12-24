@@ -2,9 +2,9 @@
 """Glod's tournament pages in the real window, under Xvfb (docs/podrace/plan.md, milestone 6).
 
 The Glod pack goes in the program's own packs folder. The start screen goes SINGLEPLAYER, GLOD, SLOT 1, types a name,
-TOURNAMENT, buys THRUSTERS grade 2 and hires a helper. RACE starts the first race of the first circuit with the
+TOURNAMENT, and buys THRUSTERS grade 2. RACE starts the first race of the first circuit with the
 throttle held. The program comes back to the start screen on the race's results, and NEXT goes to the garage. Then a
-time trial of one lap: its results have a best time, its ghost is kept, and the next run races the ghost. The slot is
+time trial of three laps: its results have a best time, its ghost is kept, and the next run races the ghost. The slot is
 in glod.sav, and glod-slot.txt keeps the slot for online games.
 
 Then the program hosts a game alone with the pack Glod through a lobby on this machine: its pick from that slot goes
@@ -30,14 +30,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 W = ["w"] * 4
 # The first visit. SINGLEPLAYER's first bar is NEW GAME: up goes round to OPTIONS, and GLOD is above it. A new slot
 # opens on its modes: TOURNAMENT is the first. The garage's bars that can be chosen: RACE, DIFFICULTY, the circuit, the
-# split, RACER, PARTS, JUNKYARD, HELPERS.
+# split, RACER, PARTS, JUNKYARD. The money left doesn't pay a helper: HELPERS is gray.
 FIRST = (["w"] * 40 + ["a"] + W + ["up", "up", "a"] + W + ["a"] + W + ["t:ACE"] + W + ["down", "a"] + W + ["a"] + W +
-         ["down"] * 5 + ["a"] + W + ["a"] + W + ["a"] + W + ["b"] + W + ["b"] + W + ["down", "down", "a"] + W +
-         ["up"] * 7 + ["a"])
-# Back from the race: NEXT goes to the garage, B to the modes, and TIME TRIAL's setup races one lap. Its bars: TRACK,
-# RACER, LAPS, REVERSE, PARTS, then RACE.
-SECOND = (["w"] * 12 + ["a"] + W + ["b"] + W + ["down", "down", "a"] + W + ["down", "down", "left", "left"] + W +
-          ["up", "up", "up", "a"])
+         ["down"] * 5 + ["a"] + W + ["a"] + W + ["a"] + W + ["b"] + W + ["b"] + W + ["up"] * 5 + ["a"])
+# Back from the race: NEXT goes to the garage, B to the modes, and TIME TRIAL's setup races its three laps. Up goes
+# round to RACE.
+SECOND = ["w"] * 12 + ["a"] + W + ["b"] + W + ["down", "down", "a"] + W + ["up", "a"]
 # Back from the time trial: NEXT goes to the setup, and up goes round to RACE: the run again, with its ghost.
 THIRD = ["w"] * 12 + ["a"] + W + ["up", "a"]
 # Back from it: NEXT, then B to the modes (TIME TRIAL chosen) and down to CODES. Two codes: GARIB RAIN (the money) and
