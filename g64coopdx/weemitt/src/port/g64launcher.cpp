@@ -3721,6 +3721,7 @@ static int start_single(launcher *L, const unsigned char *rom, unsigned long rom
    botsNext is the pack the next visit of the start screen starts. */
 static int botsOn, botsMinutes = 20, botsPlayers = 4, botsNext, botsFailed;
 static Uint32 botsSince, botsLength = 20 * 60000u;
+static bool botsLeaving;
 
 int g64_bots(void) {
     return botsOn;
@@ -3744,8 +3745,11 @@ void g64_set_bots(int on, int minutes, int players) {
 void g64_bots_frame(void) {
     if (!botsOn || !netplay_bots() || netplay_quit_requested())
         return;
-    if (SDL_GetTicks() - botsSince >= botsLength || netplay_failed()) {
+    if (botsLeaving) {
+        netplay_leave();
+    } else if (SDL_GetTicks() - botsSince >= botsLength || netplay_failed()) {
         plog_printf("g64coopdx: bots: %s", netplay_failed() ? netplay_failure() : "the time is up");
+        botsLeaving = true;
         netplay_leave();
     }
 }
@@ -3764,6 +3768,7 @@ static void bots_play(launcher *L, const unsigned char *rom, unsigned long romSi
                          packList[m].level == PACK_ALL_LEVELS ? packList[m].start : -1, packList[m].dir)) {
             plog_printf("g64coopdx: bots: %s, %d players, %d minutes", packList[m].name, need, botsMinutes);
             botsSince = SDL_GetTicks();
+            botsLeaving = false;
             botsFailed = 0;
             return;
         }
