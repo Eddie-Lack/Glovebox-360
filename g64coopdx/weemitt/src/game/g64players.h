@@ -122,6 +122,8 @@ void G64Arrive(void);
 s32 G64SoundListener(s32 player, f32 *pos, f32 *yaw, s32 *maxDist);
 /* For tests: the point a player's camera looks at; 0 when the player isn't in this game. */
 s32 G64CameraTarget(s32 player, f32 *x, f32 *y, f32 *z);
+/* The angle of a player's camera around the upright axis: the way the stick's up walks the glove. */
+s32 G64PlayerCameraYaw(s32 player, f32 *yaw);
 /* For tests: the position of the level's first platform with a tag; 0 when there's none. */
 s32 G64PlatformPosition(s32 tag, f32 *x, f32 *y, f32 *z);
 /* Moves a player's glove and ball, by number. For drawing only: the online program shifts the other players on a

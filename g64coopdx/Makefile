@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build studio-sound-build studio-sound
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps levfuzz-build levfuzz memfull-build memfull platgone-build platgone forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules custom-build custom customwindow instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps levfuzz-build levfuzz memfull-build memfull platgone-build platgone forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules botplay-build botplay custom-build custom customwindow instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -674,6 +674,23 @@ rules: rules-build
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/rules.exe "$$GLOVER_ROM" | tr -d '\r' \
 	    > build/tests/rules-windows.out
 	cmp build/tests/rules.out build/tests/rules-windows.out
+
+# The players that the computer plays, steered by a script, with the real game and four players (tests/rom/botplay.c),
+# on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
+BOTPLAY_ROM_SRC := $(subst tests/rom/rules.c,tests/rom/botplay.c,$(RULES_ROM_SRC))
+botplay-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/botplay $(BOTPLAY_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/botplay.exe $(BOTPLAY_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+botplay: botplay-build
+	build/tests/botplay "$$GLOVER_ROM" > build/tests/botplay.out || { cat build/tests/botplay.out; exit 1; }
+	tail -1 build/tests/botplay.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/botplay.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/botplay-windows.out
+	cmp build/tests/botplay.out build/tests/botplay-windows.out
 
 # The custom options with the real game, two players and a late joiner (tests/rom/custom.c), on Linux and under Wine;
 # the outputs must be equal (needs the ROM in GLOVER_ROM).

@@ -1364,6 +1364,14 @@ s32 G64CameraTarget(s32 player, f32 *x, f32 *y, f32 *z) {
     return 1;
 }
 
+s32 G64PlayerCameraYaw(s32 player, f32 *yaw) {
+    s32 i = slot_of(player);
+    if (i < 0 || (i > 0 && (i >= slotCount || !slots[i])))
+        return 0;
+    *yaw = i == 0 ? camera.rot.y : ((G64Slot *)slots[i])->camera.rot.y;
+    return 1;
+}
+
 s32 G64HasPlayer(s32 player) {
     return slot_of(player) >= 0;
 }

@@ -4411,6 +4411,38 @@ static void studio_menu() {
 }
 #endif
 
+/* The Esc bar's Debug menu: the log, and the bots that play each pack of MODS in turn (g64launcher.cpp). */
+static void debug_menu() {
+    if (!ImGui::BeginMenu("Debug")) {
+        return;
+    }
+    if (ImGui::BeginMenu("Log")) {
+        ImGui::MenuItem("Log window", NULL, &win.log);
+        ImGui::EndMenu();
+    }
+#ifdef PORT_STUDIO
+    if (!menu_studio()) {
+        bool on = g64_bots() != 0;
+        if (ImGui::MenuItem("Bots", NULL, on)) {
+            g64_set_bots(!on, cfg->botMinutes, cfg->botPlayers);
+            /* The game that runs now ends: the start screen starts the bots' first game, or is the player's again. */
+            if (menu_online()) {
+                netplay_leave();
+            } else if (soloOffer) {
+                soloLeave = true;
+            }
+            set_open(false);
+        }
+        ImGui::SetNextItemWidth(120.0f);
+        if (ImGui::SliderInt("Minutes", &cfg->botMinutes, 1, 120, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+            g64_set_bots(g64_bots(), cfg->botMinutes, cfg->botPlayers);
+            settingsDirty = true;
+        }
+    }
+#endif
+    ImGui::EndMenu();
+}
+
 void menu_bar() {
     if (!ImGui::BeginMainMenuBar()) {
         return;
@@ -4547,10 +4579,7 @@ void menu_bar() {
             }
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Log")) {
-            ImGui::MenuItem("Log window", NULL, &win.log);
-            ImGui::EndMenu();
-        }
+        debug_menu();
         if (netplay_failed()) {
             ImGui::TextDisabled("   %s", netplay_failure());
         }
@@ -4605,10 +4634,7 @@ void menu_bar() {
             studio_menu();
         }
 #endif
-        if (ImGui::BeginMenu("Log")) {
-            ImGui::MenuItem("Log window", NULL, &win.log);
-            ImGui::EndMenu();
-        }
+        debug_menu();
         bar_version();
         ImGui::EndMainMenuBar();
         return;
@@ -5197,6 +5223,7 @@ void menu_draw(SDL_Window *window) {
         }
         wasOnline = online;
     }
+    g64_bots_frame();
 #endif
     if (menu_tools_hidden()) {
         cfg->showCollision = cfg->collisionDepth = cfg->showNames = cfg->pauseLogic = 0;

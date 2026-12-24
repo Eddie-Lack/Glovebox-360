@@ -372,6 +372,29 @@ int G64Look(int player, float *yaw, float *pitch) {
     *pitch = -0.25f;
     return 1;
 }
+/* Players 0 and 1 are bots. botLast keeps the last controller a script gave one. */
+static int botLast[6];
+int G64IsBot(int player) {
+    return player == 0 || player == 1;
+}
+int G64BotPress(int player, int buttons, int x, int y) {
+    if (!G64IsBot(player))
+        return 0;
+    botLast[0] = player, botLast[1] = buttons, botLast[2] = x, botLast[3] = y;
+    return 1;
+}
+int G64BotWalk(int player, float x, float z, int buttons) {
+    if (!G64IsBot(player))
+        return 0;
+    botLast[0] = player, botLast[1] = buttons, botLast[2] = (int)x, botLast[3] = (int)z;
+    return 1;
+}
+int G64BotAim(int player, int yaw, int pitch) {
+    if (!G64IsBot(player))
+        return 0;
+    botLast[4] = yaw, botLast[5] = pitch;
+    return 1;
+}
 void G64SetBallForms(int mask) {
     ballForms = mask;
 }
@@ -1465,6 +1488,29 @@ int main(void) {
             surfaceY != -250.5f || cloneAt[4][0] != 1 || cloneAt[4][1] != 30 || cloneAt[63][0] != 0 ||
             garibTint[1] != 0xC040FF) {
             printf("FAIL calls for game modes\n");
+            failed++;
+        }
+        G64LuaReset();
+    }
+
+    /* The bots' calls: game.bot tells a bot, game.press, game.walk and game.aim give true for one and take their
+       values, and each refuses a value out of range. */
+    {
+        static const char script[] =
+            "local function n(v) return v and 1 or 0 end\n"
+            "botSeen = n(game.bot(0)) + 2 * n(game.bot(2)) + 4 * n(game.press(1, 0x8000, -80, 80)) +\n"
+            "          8 * n(game.press(2, 0x8000)) + 16 * n(game.walk(0, 100, -200, 0x4000)) + 32 * n(game.walk(5, 0, 0)) +\n"
+            "          64 * n(game.aim(1, 3.14159265358979, -1.5707963267949)) + 128 * n(game.aim(3, 0, 0))\n"
+            "botRefused = n(not (pcall(game.press, 0, 0x10000) or pcall(game.press, 0, 0, 81) or pcall(game.press, 16) or\n"
+            "               pcall(game.walk, 0, 1e9, 0) or pcall(game.aim, 0, 4, 0) or pcall(game.aim, 0, 0, 2) or\n"
+            "               pcall(game.bot)))\n";
+        printf("the bots' calls\n");
+        memset(botLast, 0, sizeof botLast);
+        G64LuaLoad(script, (unsigned int)strlen(script));
+        if (!G64LuaActive() || G64LuaGlobal("botSeen") != 85 || G64LuaGlobal("botRefused") != 1 || botLast[0] != 0 ||
+            botLast[1] != 0x4000 || botLast[2] != 100 || botLast[3] != -200 || botLast[4] != 32767 || botLast[5] != 1) {
+            printf("FAIL the bots' calls: %.0f %.0f, %d %x %d %d, aim %d %d\n", G64LuaGlobal("botSeen"),
+                   G64LuaGlobal("botRefused"), botLast[0], botLast[1], botLast[2], botLast[3], botLast[4], botLast[5]);
             failed++;
         }
         G64LuaReset();

@@ -448,6 +448,13 @@ int netplay_start_single(int mode, int practice, int slot, int level, const char
                          size_t romSize, char *err, size_t errSize);
 /* The mode of the game that runs or starts now, or 0. */
 int netplay_single(void);
+/* The Debug menu's Bots: the computer plays every player of the pack games that netplay_start_single starts from now
+ * on, count of them (1 to 16; 0 for none, the default). Such a game runs on this machine alone. netplay_bots gives a
+ * bit for each bot of the running game. netplay_leave ends the game for this player, as the pause menu's Leave
+ * does. */
+void netplay_set_bots(int count);
+int netplay_bots(void);
+void netplay_leave(void);
 /* Practice (docs/console-faithful.md, milestone 8): the tools of Singleplayer's one-player sessions. netplay_practice
  * is 1 while they work: in a game started from PRACTICE. Plain solo never has them, and neither has a pack's PLAY
  * or CUSTOM's PLAY.

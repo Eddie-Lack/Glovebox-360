@@ -185,6 +185,8 @@ void settings_defaults(Settings *st) {
     st->widescreen = WIDESCREEN_OFF;
     st->debugPad = DEBUGPAD_OFF;
     st->timerScale = TIMER_SCALE_DEFAULT;
+    st->botMinutes = 20;
+    st->botPlayers = 4;
     st->studioSearch = 1;
     st->studioInput = 1;
 }
@@ -491,6 +493,14 @@ void settings_load(Settings *st, const char *path) {
             st->logFile = atoi(val) != 0;
         } else if (!strcmp(key, "log_verbose")) {
             st->logVerbose = atoi(val) != 0;
+        } else if (!strcmp(key, "bot_minutes")) {
+            int v = atoi(val);
+
+            st->botMinutes = v < 1 ? 1 : v > 240 ? 240 : v;
+        } else if (!strcmp(key, "bot_players")) {
+            int v = atoi(val);
+
+            st->botPlayers = v < 1 ? 1 : v > 16 ? 16 : v;
         } else if (!strcmp(key, "record_input")) {
             st->recordInput = atoi(val) != 0;
         } else if (!strcmp(key, "debug_range")) {
@@ -620,7 +630,7 @@ static void for_file(const Settings *st, Settings *out) {
         memcpy(&out->field, &fileSettings.field, sizeof(out->field))
     KEEP(physicsMode); KEEP(vsync); KEEP(maxFps); KEEP(keys); KEEP(pads); KEEP(joys); KEEP(stickDead);
     KEEP(stickRange); KEEP(volume); KEEP(cameraFollow); KEEP(ballworld); KEEP(easyBall); KEEP(logFile);
-    KEEP(logVerbose); KEEP(recordInput); KEEP(musicVolume); KEEP(effectsVolume); KEEP(muteUnfocused);
+    KEEP(logVerbose); KEEP(botMinutes); KEEP(botPlayers); KEEP(recordInput); KEEP(musicVolume); KEEP(effectsVolume); KEEP(muteUnfocused);
     KEEP(skipIntro); KEEP(infiniteLives); KEEP(infiniteHealth); KEEP(unlockAll); KEEP(levelSelect);
     KEEP(pauseCheats); KEEP(debugRange); KEEP(collisionTypes); KEEP(stepKey); KEEP(pauseKey); KEEP(renderScale);
     KEEP(msaa); KEEP(texFilter); KEEP(widescreen); KEEP(fullscreen); KEEP(windowX); KEEP(windowY); KEEP(windowW);
@@ -656,9 +666,9 @@ int settings_save(const Settings *live, const char *path) {
                 (double)st->cameraFollow);
     }
     fprintf(f, "[audio]\nmaster_volume=%d\nmusic_volume=%d\neffects_volume=%d\nmenu_music=%d\nmute_unfocused=%d\n"
-               "[developer]\nlog_file=%d\nlog_verbose=%d\n",
+               "[developer]\nlog_file=%d\nlog_verbose=%d\nbot_minutes=%d\nbot_players=%d\n",
             st->volume, st->musicVolume, st->effectsVolume, st->menuMusic, st->muteUnfocused, st->logFile,
-            st->logVerbose);
+            st->logVerbose, st->botMinutes, st->botPlayers);
     if (!own_folder()) {
         fprintf(f, "record_input=%d\n", st->recordInput);
     }

@@ -48,6 +48,11 @@ void g64_launcher_ap_done(void);
 /* 1 when the game alone that starts now is SINGLEPLAYER's STUDIO: the game at power-on with the studio's tools
    (menu_studio). Solo's save file and options don't take part. */
 int g64_launcher_studio(void);
+/* The Debug menu's Bots: bots play each pack of MODS in turn, each for minutes, and round again. g64_bots is 1 while
+   the run is on. g64_bots_frame ends a game whose time is up. */
+int g64_bots(void);
+void g64_set_bots(int on, int minutes, int players);
+void g64_bots_frame(void);
 /* The reason a game from the start screen didn't start. The next start screen shows it on its first page. */
 void g64_launcher_error(const char *text);
 /* The save file that solo or a Singleplayer tool plays now (0 to 5): it is kept in solo-last.txt in the program's

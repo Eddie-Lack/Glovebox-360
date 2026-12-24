@@ -16,6 +16,10 @@ unsigned int G64ModsHash(void);
 unsigned int G64ScaleHash(void);
 unsigned int G64RulesHash(void);
 unsigned int G64HideHash(void);
+unsigned int G64BotsHash(void);
+int G64IsBot(int player);
+void G64BotsInput(unsigned short *buttons, signed char *x, signed char *y, unsigned short *yaw,
+                  unsigned short *pitch, int players);
 void G64SetLooks(const unsigned short *yaw, const unsigned short *pitch, int players);
 unsigned int G64HideInput(const unsigned short *buttons, const signed char *stickX, const signed char *stickY,
                           int players);
@@ -71,6 +75,8 @@ static uint64_t game_hash(void) {
     /* The host's custom options and the rules they run (weemitt's g64custom.c). It is 0 with every option at its
        default. */
     h ^= (uint64_t)G64CustomHash() * 0x9FB21C65u << 32;
+    /* The players that the computer plays (weemitt's g64bots.c). It is 0 in a session without them. */
+    h ^= (uint64_t)G64BotsHash() * 0x7FEB352Du << 32;
     return h;
 }
 
@@ -130,13 +136,31 @@ static void leave(void) {
     owner = NULL;
 }
 
-static void step_game(void *game, const rb_input *in, int players) {
+static void step_game(void *game, const rb_input *given, int players) {
     rb_engine_game *g = game;
     int p, q;
     unsigned present = 0, acted = 0, noStick;
     unsigned short raw[16];
     signed char sx[16], sy[16];
+    rb_input in[16];
     enter(g);
+    /* A player that the computer plays gets its controller from the game (weemitt's g64bots.c), whatever its machine
+       sent. */
+    memset(in, 0, sizeof in);
+    {
+        unsigned short yaw[16], pitch[16];
+        for (p = 0; p < players && p < 16; p++) {
+            in[p] = given[p];
+            raw[p] = in[p].buttons, sx[p] = in[p].x, sy[p] = in[p].y;
+            yaw[p] = in[p].look_yaw, pitch[p] = in[p].look_pitch;
+        }
+        G64BotsInput(raw, sx, sy, yaw, pitch, players < 16 ? players : 16);
+        for (p = 0; p < players && p < 16; p++)
+            if (in[p].present && G64IsBot(p) && !(in[p].buttons & ACTION_BUTTON)) {
+                in[p].buttons = raw[p], in[p].x = sx[p], in[p].y = sy[p];
+                in[p].look_yaw = yaw[p], in[p].look_pitch = pitch[p];
+            }
+    }
     /* Who is in the game: a player arrives or leaves when their bit changes (g64players.c). */
     for (p = 0; p < players && p < 16; p++)
         present |= (unsigned)(in[p].present & 1) << p;

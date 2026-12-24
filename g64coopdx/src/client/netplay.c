@@ -260,6 +260,18 @@ static char status[160];
 /* The local player's view: it's drawn from the local game with that player swapped into the globals, from a saved
  * state that is loaded again at the next frame. */
 static Engine *engine;
+/* The Debug menu's Bots (netplay_set_bots): the computer plays every player of a session on this machine alone.
+   botMask has a bit for each of them. The players after the first are players of this program's own, as the host's
+   own player is: botClient holds them. */
+static int botWanted;
+static unsigned botMask;
+static g64_iclient *botClient[G64_SESSION_MAX_PLAYERS];
+static int botId[G64_SESSION_MAX_PLAYERS];
+
+void netplay_set_bots(int count) {
+    botWanted = count < 0 ? 0 : count > G64_SESSION_MAX_PLAYERS ? G64_SESSION_MAX_PLAYERS : count;
+}
+
 static void *viewState;
 static int viewPending;
 static uint32_t lastPrinted;
@@ -1161,7 +1173,13 @@ void netplay_start_now(void) {
     }
 }
 
-int netplay_player_present(int p) { return session && g64_session_present(session, p); }
+static int player_in(int p) {
+    return g64_session_present(session, p) || (p >= 0 && p < G64_SESSION_MAX_PLAYERS && ((botMask >> p) & 1));
+}
+
+int netplay_player_present(int p) { return session && player_in(p); }
+
+int netplay_bots(void) { return active ? (int)botMask : 0; }
 const char *netplay_level_name(int level) { return g64_level_name(level); }
 
 /* Cheats (netplay.h). The view and the names are read while the local game is in the engine (netplay_frame). */
@@ -2150,6 +2168,7 @@ int netplay_start(const char *join, int hostPort, const char *relay, const char 
     editorFlags = localOnly = inviteState = singleMode = 0;
     singleSlot = -1;
     inviteRelay[0] = 0;
+    botMask = 0;
     return start_session(join, hostPort, relay, room, wanted, deadline, rom, romSize, err, errSize);
 }
 
@@ -2188,6 +2207,7 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
         netplay_set_pack(NULL, err, errSize);
     }
     editorFlags = G64_FLAG_EDIT | (canvas ? G64_FLAG_CANVAS : 0);
+    botMask = 0;
     singleMode = 0;
     singleSlot = -1;
     localOnly = 1;
@@ -2331,7 +2351,9 @@ int netplay_start_single(int mode, int practice, int slot, int level, const char
     inviteRelay[0] = 0;
     startAlone = 1;
     netplay_set_start_level(level);
-    if (start_session(NULL, 0, NULL, NULL, 2, 0, rom, romSize, err, errSize) != 0)
+    /* Bots play a pack's game only, without the practice tools. */
+    botMask = mode == NETPLAY_SINGLE_PACK && !practice && botWanted > 0 ? (1u << botWanted) - 1u : 0;
+    if (start_session(NULL, 0, NULL, NULL, botMask && botWanted > 2 ? botWanted : 2, 0, rom, romSize, err, errSize) != 0)
         return -1;
     return 0;
 }
@@ -2693,19 +2715,21 @@ int netplay_connect(const char *join, int hostPort, const char *relay, const cha
 
 /* On the host, its own player and the host's part talk through a queue, in this program: each message waits until
  * the next netplay_frame. */
-#define LOCAL_QUEUE 256
+#define LOCAL_QUEUE 1024
 typedef struct {
     int to_host;
+    int player; /* whose message: 0 for the host's own player, or a bot */
     size_t len;
     uint8_t data[1200];
 } local_message;
 static local_message localQueue[LOCAL_QUEUE];
 static int localCount;
 
-static void queue_local(int to_host, const uint8_t *data, size_t len) {
+static void queue_local(int to_host, int player, const uint8_t *data, size_t len) {
     if (localCount >= LOCAL_QUEUE || len > sizeof localQueue[0].data)
         return;
     localQueue[localCount].to_host = to_host;
+    localQueue[localCount].player = player;
     localQueue[localCount].len = len;
     memcpy(localQueue[localCount].data, data, len);
     localCount++;
@@ -2718,10 +2742,13 @@ static void flush_local(void) {
     memcpy(batch, localQueue, sizeof(local_message) * (size_t)n);
     localCount = 0;
     for (i = 0; i < n; i++) {
+        int p = batch[i].player;
         if (batch[i].to_host)
-            g64_ihost_receive(ihost, 0, batch[i].data, batch[i].len);
-        else
+            g64_ihost_receive(ihost, p, batch[i].data, batch[i].len);
+        else if (p == 0)
             g64_iclient_receive(iclient, batch[i].data, batch[i].len);
+        else if (p > 0 && p < G64_SESSION_MAX_PLAYERS && botClient[p])
+            g64_iclient_receive(botClient[p], batch[i].data, batch[i].len);
     }
 }
 
@@ -2736,16 +2763,21 @@ static void on_game(void *user, int from, const uint8_t *data, size_t len) {
 
 static void host_send(void *user, int to, const uint8_t *data, size_t len) {
     (void)user;
-    if (to == 0)
-        queue_local(0, data, len);
+    if (to == 0 || (to > 0 && to < G64_SESSION_MAX_PLAYERS && botClient[to]))
+        queue_local(0, to, data, len);
     else
         g64_session_send_game(session, to, data, len);
+}
+
+static void bot_send(void *user, int to, const uint8_t *data, size_t len) {
+    (void)to;
+    queue_local(1, *(const int *)user, data, len);
 }
 
 static void client_send(void *user, int to, const uint8_t *data, size_t len) {
     (void)user, (void)to;
     if (ihost)
-        queue_local(1, data, len);
+        queue_local(1, 0, data, len);
     else
         g64_session_send_game(session, 0, data, len);
 }
@@ -3025,6 +3057,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
     g64_instances_any_ball(netplay_any_ball());
     g64_instances_one_world(!netplay_any_world());
     g64_instances_single(singleMode != 0);
+    g64_instances_bots(botMask);
     /* The host's custom options, from the start message on a joiner. */
     g64_instances_custom(g64_session_custom(session));
     memcpy(customShown, g64_session_custom(session), sizeof customShown);
@@ -3207,6 +3240,8 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
         memset(colors, 0, sizeof colors);
         for (p = 0; p < players && p < 16; p++)
             g64_session_start_colors(session, p, &colors[p][0], &colors[p][1]);
+        /* The bots are in from the start. */
+        members |= botMask & ((1u << players) - 1u);
         if (me == 0) {
             ihost = g64_ihost_new_with(e, boot, players, members, colors, clevel, deadline, host_send, NULL);
             if (!ihost) {
@@ -3259,6 +3294,12 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
                                        NULL);
         if (iclient)
             g64_iclient_on_forge_ack(iclient, forge_ack, NULL);
+        for (p = 1; iclient && ihost && p < players && p < G64_SESSION_MAX_PLAYERS; p++)
+            if ((botMask >> p) & 1) {
+                botId[p] = p;
+                botClient[p] = g64_iclient_new_with(e, boot, players, members, colors, p, clevel, WINDOW, deadline,
+                                                    bot_send, &botId[p]);
+            }
         forge_reset();
         forgeInstance = -1;
         /* The level editor starts in edit mode. The enter waits until the game lets the player edit. */
@@ -4789,6 +4830,8 @@ int netplay_pause_item_id(int i) { return all_kind(i); }
 const char *netplay_pause_item(int i) { return all_kind(i) >= 0 ? row_label(all_kind(i)) : ""; }
 int netplay_pause_item_gray(int i) { return row_gray(all_kind(i)); }
 int netplay_quit_requested(void) { return pauseQuit; }
+
+void netplay_leave(void) { pauseQuit = 1; }
 int netplay_lobby_requested(void) { return pauseLobby || lobbyCame; }
 int netplay_pause_lobby_item(void) { return all_index(G64_PAUSE_ROW_LOBBY); }
 int netplay_pause_practice_item(void) { return all_index(G64_PAUSE_ROW_PRACTICE); }
@@ -9337,7 +9380,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         }
         /* Each player's level goes to the joiners with the list of players. It's for the list only. */
         for (p = 0; p < players; p++)
-            g64_session_set_level(session, p, g64_session_present(session, p) ? g64_ihost_level_of(ihost, p) : -1);
+            g64_session_set_level(session, p, player_in(p) ? g64_ihost_level_of(ihost, p) : -1);
         /* The room stays on the list while it has free places. */
         announce_room(g64_session_joined(session) < players);
     } else {
@@ -9368,13 +9411,13 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
                 levelSeen[p] = -1;
         }
         for (p = 0; p < players && p < G64_SESSION_MAX_PLAYERS; p++) {
-            int level = p != me && g64_session_present(session, p) ? netplay_player_level(p) : -1;
+            int level = p != me && player_in(p) ? netplay_player_level(p) : -1;
             if (level >= 0 && levelSeen[p] >= 0 && level != levelSeen[p]) {
                 char note[80];
                 snprintf(note, sizeof note, "%s went to %s", netplay_display_name(p), g64_level_name(level));
                 chat_add(-1, note);
             }
-            if (level >= 0 || p == me || !g64_session_present(session, p))
+            if (level >= 0 || p == me || !player_in(p))
                 levelSeen[p] = level;
         }
     }
@@ -9486,6 +9529,17 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         /* The practice menu's recording takes the input, or plays it back. */
         if (netplay_practice())
             pr_record_step(&in, prOwnPress);
+        /* The bots' own games run first: the picture comes from this player's game. The game makes a bot's
+           controller (weemitt's g64bots.c), so each sends an empty one. */
+        {
+            rb_input none;
+            int p;
+            memset(&none, 0, sizeof none);
+            none.present = 1;
+            for (p = 1; p < G64_SESSION_MAX_PLAYERS; p++)
+                if (botClient[p])
+                    g64_iclient_step(botClient[p], none);
+        }
         g64_iclient_step(iclient, in);
         practiceStepped++;
     }
@@ -9909,6 +9963,12 @@ static void game_end(int lobby) {
         g64_iclient_free(iclient);
         iclient = NULL;
     }
+    for (i = 0; i < G64_SESSION_MAX_PLAYERS; i++)
+        if (botClient[i]) {
+            g64_iclient_free(botClient[i]);
+            botClient[i] = NULL;
+        }
+    botMask = 0;
     if (ihost) {
         /* The progress of a save file's session goes back into the file, also when no exit wrote it yet. */
         single_write_back(g64_ihost_progress(ihost));
@@ -9956,6 +10016,7 @@ static void game_end(int lobby) {
     g64_instances_any_ball(0);
     g64_instances_one_world(0);
     g64_instances_single(0);
+    g64_instances_bots(0);
     g64_instances_custom(NULL);
     /* The game's statics outlive the session: solo after it plays with the defaults. */
     G64CustomSet(NULL);
