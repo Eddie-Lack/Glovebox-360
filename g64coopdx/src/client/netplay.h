@@ -335,6 +335,8 @@ int netplay_pause_lobby_item(void);
 int netplay_pause_settings_item(void);
 /* The question of a row that asks before it acts (netplay_pause_item_asks), by the row's id. */
 const char *netplay_row_question(int row);
+/* 1 while the level editor's level has edits that no save has. */
+int netplay_unsaved(void);
 /* The question before leaving, the same for the host and the joiners. */
 const char *netplay_leave_question(void);
 /* The free camera of this machine (freecam.h): on or off, and the mouse's up and down the other way round. */
@@ -765,7 +767,6 @@ typedef struct {
     const netplay_forge_choice *choices;
     int saved;           /* for two seconds after a save: 1 the pack was written, -1 it wasn't */
     char saveName[33];   /* the pack's name for the next save */
-    int saveExists;      /* a saved pack has this name: a save writes over it */
     int unsaved;         /* the level has edits since it began or since the last save */
     float saveHold;      /* how far the pad's hold for Save has come, 0 to 1 */
     int marks;

@@ -39,6 +39,7 @@ int engine_load(struct Engine *e, const void *buffer);
 #include "../../../src/client/vrxr.h"
 #include "../../../src/client/swaps.h"
 #include "g64launcher.h"
+#include "../game/g64models.h"
 #include "soundtable.h"
 #include "../../../src/archipelago/apclient.h"
 #include "../../../src/update/update.h"
@@ -802,7 +803,7 @@ static void hud_side(int side, unsigned int addr, unsigned int size) {
 /* g64coopdx: the controller's Start closes the Esc menu when it is open. That press gives the game no Start, also
    while it stays down. The Controls window that waits for a button keeps it. */
 static void start_closes_menu(const Settings *st) {
-    static int was, held;
+    static int was, held, rebinding;
     int now = 0;
 
     if (pad != NULL) {
@@ -810,6 +811,11 @@ static void start_closes_menu(const Settings *st) {
     } else if (joy != NULL) {
         now = settings_joy_down(st, joy, IN_START);
     }
+    /* The button that an input was just given is still down: it closes nothing. */
+    if (rebinding && !menu_rebinding()) {
+        was = now;
+    }
+    rebinding = menu_rebinding();
     if (now && !was && menu_is_open() && !menu_rebinding() && !menu_osk_open()) {
         menu_set_open(0);
         held = 1;
@@ -837,7 +843,7 @@ static void start_closes_menu(const Settings *st) {
    wait for a key ends. The press gives the pause menu nothing: it takes no press while the Esc menu is open, and the
    button is already held when it closes. */
 static void b_closes_menu(const Settings *st) {
-    static int was, held;
+    static int was, held, rebinding;
     int now = 0;
 
     if (pad != NULL) {
@@ -845,6 +851,10 @@ static void b_closes_menu(const Settings *st) {
     } else if (joy != NULL) {
         now = settings_joy_down(st, joy, IN_B);
     }
+    if (rebinding && !menu_rebinding_pad()) {
+        was = now;
+    }
+    rebinding = menu_rebinding_pad();
     if (now && !was && menu_is_open() && !menu_rebinding_pad() && !menu_osk_open() && netplay_active() &&
         (netplay_pause_open() || menu_pad_window())) {
         held = 1;
@@ -910,6 +920,17 @@ int port_pad_nav(void) {
         held |= G64_PAD_B;
     if (b & BTN_START)
         held |= G64_PAD_START;
+    /* While no button is A, the controller's own A presses here: the Controls window can then give A a button. */
+    {
+        int k, bound = 0;
+
+        for (k = 0; k < KEY_SLOTS; k++) {
+            bound |= st->pads[IN_A][k];
+        }
+        if (!bound && pad != NULL && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A)) {
+            held |= G64_PAD_A;
+        }
+    }
     return held;
 }
 #endif
@@ -932,6 +953,14 @@ static int name_char(int scancode) {
     if (scancode == SDL_SCANCODE_RETURN || scancode == SDL_SCANCODE_KP_ENTER)
         return '\r';
     return 0;
+}
+
+static int pad_window_over_game(void) {
+#ifdef PORT_STUDIO
+    return netplay_active() && !netplay_pause_open() && menu_pad_window();
+#else
+    return 0;
+#endif
 }
 
 static void read_input(const Settings *st) {
@@ -984,7 +1013,11 @@ static void read_input(const Settings *st) {
         if (settings_input_down(st, k, IN_DLEFT)) b |= BTN_DLEFT;
         if (settings_input_down(st, k, IN_DRIGHT)) b |= BTN_DRIGHT;
     }
-    read_pad(st, &b, &x, &y);
+    /* g64coopdx: a window that a controller opened over a running game has the controller, and the game gets the keys
+       alone. Under an open pause menu the game takes no press in any case. */
+    if (!pad_window_over_game()) {
+        read_pad(st, &b, &x, &y);
+    }
     if (st->stickOctagon) {
         /* g64coopdx: the stick's full tilts that buttons give stay inside the N64's gate. */
         stick_gate_clamp(&x, &y);
@@ -4066,7 +4099,9 @@ static int lastDevice = DEVICE_N64;
 static const Settings *labelSettings;
 void G64SetInputLabels(const char *(*fn)(int input));
 
-static void note_device(const SDL_Event *e) {
+int port_pad_last(void) { return lastDevice == DEVICE_CONTROLLER || (lastDevice == DEVICE_N64 && joy != NULL); }
+
+void port_note_device(const SDL_Event *e) {
     if (e->type == SDL_KEYDOWN && !e->key.repeat)
         lastDevice = DEVICE_KEYBOARD;
     else if (e->type == SDL_CONTROLLERBUTTONDOWN
@@ -4999,6 +5034,9 @@ menu_again:
         int w;
         int h;
         int vrPaced = 0; /* g64coopdx: the headset paces this window frame (--vr) */
+#ifdef PORT_STUDIO
+        unsigned short padPressed; /* g64coopdx: this window frame's buttons, short taps too */
+#endif
 
 #ifdef PORT_STUDIO
         /* g64coopdx: with --vr the headset's frame begins before the input is read (vr_xr_frame_start). */
@@ -5051,7 +5089,7 @@ menu_again:
             if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
                 mouseMoved = SDL_GetTicks();
             }
-            note_device(&e);
+            port_note_device(&e);
             if (e.type == SDL_WINDOWEVENT
                 && (e.window.event == SDL_WINDOWEVENT_MOVED || e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)) {
                 note_window_place();
@@ -5092,6 +5130,13 @@ menu_again:
             }
             tapPending |= pressed;
             if (e.type == SDL_QUIT) {
+#ifdef PORT_STUDIO
+                /* g64coopdx: the level editor's unsaved edits end with the program: the menu asks first. A second
+                   close ends it. */
+                if (netplay_unsaved() && menu_ask_quit()) {
+                    continue;
+                }
+#endif
                 running = 0;
             } else if (TOOLS_HIDDEN() && e.type == SDL_KEYDOWN && !e.key.repeat
                        && ((settings.pauseKey != 0 && (int)e.key.keysym.scancode == settings.pauseKey)
@@ -5175,6 +5220,7 @@ menu_again:
         }
         scripted_debug(windowTicks);
 #ifdef PORT_STUDIO
+        padPressed = port_buttons | tapPending;
         /* g64coopdx: the studio's pause chord and timeline keys work in STUDIO only (menu_studio). */
         if (!netplay_active() && menu_studio()) {
             /* The studio's controls see the short taps too (a press shorter than a drawn frame). The game gets them
@@ -5599,6 +5645,20 @@ menu_again:
         if ((soloStart || studioStart) && fromLauncher && menu_take_leave()) {
             running = 0;
             leaveToMenu = 1;
+        }
+        if (soloStart && fromLauncher && running) {
+            /* B on the console's title menu, which has no use for it there, goes back to the start screen, as it does
+               on the start screen's own pages. Only a new press counts: the B that leaves OPTIONS or the file select
+               is still down when the title menu comes. */
+            static int wasDown;
+            int title = G64SoloShows() == G64_SOLO_SHOWS_TITLE && !menu_is_open();
+
+            if (title && !wasDown && (padPressed & BTN_B)) {
+                plog_printf("g64coopdx: solo: B on the title menu: back to the start screen");
+                running = 0;
+                leaveToMenu = 1;
+            }
+            wasDown = !title || (padPressed & BTN_B) != 0;
         }
         if (soloStart && fromLauncher && running) {
             /* The game started its title menu again: B on the file select, or a quit from the game's pause menu.

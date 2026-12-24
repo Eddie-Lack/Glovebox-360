@@ -156,6 +156,7 @@ typedef struct StudioSearchInfo {
 /* Starts the search from the start point to the points, with the timeline's inputs after the start as its base.
    limits: what a runner can play, "none", "loose" or "strict" (bruteforce/README.md, "The search"). Returns 0, or
    -1 with the reason in the info's message. */
+#define STUDIO_WORKERS_MAX 32
 int studio_start_search(int workers, double seconds, const char *limits);
 void studio_stop_search(void);
 void studio_search_info(StudioSearchInfo *info);

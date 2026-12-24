@@ -18,7 +18,7 @@ Seven rounds:
    mismatches.
 4. The canvas (--canvas) invites a joiner, once without a pack and once with one of its own: the joiner makes the
    canvas from its own ROM, with the session's seed, and plays with no desync. The canvas saved with Ctrl+S plays the
-   canvas's song.
+   canvas's song. A second canvas is saved under the next number, and the window's close asks before unsaved edits go.
 5. A game of MULTIPLAYER has no edit mode: the joiner's Tab does nothing.
 6. Back sides and the wheel, on the canvas: the edit camera starts under the floor (G64_TEST_EDITCAM) and looks up.
    With Back sides on (the start), the floor's underside shows; a click on the panel's box turns it off, and the
@@ -630,6 +630,7 @@ def canvas_saved(args, work, display):
         one.stop()
     if not folder:
         return ok
+    ok &= canvas_again(args, work, display, folder)
     two = Program(args, work, "canvas-saved", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, ["--try-pack", folder])
     try:
         ok &= check(two.wait_for(r"level 38, frame 300", 90, "log") is not None, "the saved canvas plays")
@@ -645,6 +646,61 @@ def canvas_saved(args, work, display):
         ok &= check("a save of the canvas" not in three.log(), "without canvas.txt it is no canvas")
     finally:
         three.stop()
+    return ok
+
+
+def canvas_again(args, work, display, folder):
+    """A second canvas with the same settings folder gets a name of its own: the first level stays as it is. Then the
+    window's close with an edit that no save has asks first: Escape goes on, and a second close ends the program."""
+    # The settings folder also holds the first program's log: this one's lines are read from its output.
+    ok = True
+    level = os.path.join(folder, "level.lev")
+    with open(level, "rb") as f:
+        first = f.read()
+    one = Program(args, work, "canvas-save", display, {"WEEMITT_WINDOW_SIZE": "960x720", "G64_TEST_MENU_LOG": "1"},
+                  ["--canvas"])
+    try:
+        ok &= check(one.wait_for(r"forge: parked", 90) is not None, "a second canvas starts")
+        wid = window_of(one.proc.pid, display)
+        xdo(display, "windowfocus", "--sync", wid)
+        time.sleep(1)
+        xdo(display, "key", "f")
+        one.wait_for(r"forge: palette open", 10)
+        time.sleep(0.6)
+        xdo(display, "key", "Return")
+        ok &= check(one.wait_for(r"forge: added", 15) is not None, "an object is added to it")
+        time.sleep(0.8)
+        xdo(display, "key", "ctrl+s")
+        m = one.wait_for(r'forge: saved "Forge Canvas 2" to (\S+) ', 20)
+        ok &= check(m is not None, "its save gets the next number")
+        with open(level, "rb") as f:
+            ok &= check(m is not None and m.group(1) != folder and f.read() == first, "the first canvas is kept")
+        time.sleep(0.8)
+        xdo(display, "key", "ctrl+s")
+        ok &= check(one.wait_for(r'(saved "Forge Canvas 2" to (.|\n)*){2}', 20) is not None,
+                    "a second save goes over the session's own")
+        xdo(display, "key", "Return")
+        ok &= check(one.wait_for(r"forge: unsaved edits: yes(?!(.|\n)*unsaved edits: no)", 15) is not None,
+                    "one more object is not saved")
+        one.proc.terminate()
+        ok &= check(one.wait_for(r"menu test: the menu is open", 10) is not None, "the window's close asks first")
+        time.sleep(0.8)
+        shot(display, "canvas-close")
+        xdo(display, "key", "Escape")
+        ok &= check(one.wait_for(r"menu test: the menu is closed", 10) is not None and one.proc.poll() is None,
+                    "Escape goes on with the level")
+        time.sleep(0.5)
+        one.proc.terminate()
+        time.sleep(1.5)
+        ok &= check(one.proc.poll() is None, "the next close asks again")
+        one.proc.terminate()
+        try:
+            one.proc.wait(10)
+        except subprocess.TimeoutExpired:
+            pass
+        ok &= check(one.proc.poll() is not None, "a second close ends the program")
+    finally:
+        one.stop()
     return ok
 
 

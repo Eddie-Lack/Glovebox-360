@@ -4604,6 +4604,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         const char *room;
 
         while (SDL_PollEvent(&e)) {
+            port_note_device(&e);
             if (e.type == SDL_QUIT) {
                 netplay_cancel();
                 G64TitleOn(0);

@@ -4642,9 +4642,10 @@ static unsigned paneBlink;
 static int setOpen, setSection, setSelection, setSub;
 
 static int forge_unsaved(void);
+int netplay_unsaved(void) { return netplay_editor() && forge_unsaved(); }
 const char *netplay_leave_question(void) {
     /* The level editor's level has edits that no save has: they end with the game. */
-    return netplay_editor() && forge_unsaved() ? "Leave without saving?" : "Leave?";
+    return netplay_unsaved() ? "Leave without saving?" : "Leave?";
 }
 const char *netplay_row_question(int row) {
     return row == G64_PAUSE_ROW_LOBBY ? "Back to the lobby?" : row == G64_PAUSE_ROW_HUB ? "Back to the hub?"
@@ -8113,14 +8114,19 @@ static int forgePickNew = -1;    /* the ref of an added object to pick once the 
 static uint32_t forgeEditRefusedAt; /* when an add, a delete or a lock was last refused */
 static int forgeEditRefusedButton;  /* the button it belongs to (NETPLAY_FORGE_AT_ADD and the others) */
 static int forgeAddIsCopy;          /* the add on its way is a copy */
-static int forgeSaveExists;         /* a saved pack has the save's name */
 /* The level's edits at its start or at the last save, and whether it has had more since (the Leave question). */
 static uint32_t forgeSavedEdits;
 static int forgeUnsaved;
 uint32_t G64ForgeEditCount(void);
 static int forge_unsaved(void) { return forgeUnsaved; }
-static uint32_t forgeSaveLooked;    /* when that was last looked up */
 static char forgeSaveName[33];
+/* The name of the next save, which the panel shows, and when it was last looked up. */
+static char forgeNextName[33];
+static uint32_t forgeSaveLooked;
+/* The only level that a save may write over: the one that the editor opened, or the last save. Its folder and its
+   number (-1: none). */
+static char forgeOwnDir[1100];
+static int forgeOwnLevel = -1;
 static uint32_t forgeSavedAt;
 static int forgeSaveOk;
 /* Room for every object that has a ref: three kinds of G64_FORGE_SLOTS, and the enemies. */
@@ -8150,8 +8156,10 @@ static void forge_reset(void) {
     forgeCam.speed = 2;
     forgePalette = forgeAdding = forgeCopyTurn = forgeAddIsCopy = 0;
     forgePickNew = -1;
-    forgeSaveName[0] = 0;
+    forgeSaveName[0] = forgeNextName[0] = 0;
     forgeSaveLooked = 0;
+    snprintf(forgeOwnDir, sizeof forgeOwnDir, "%s", packTaken ? "" : netplay_pack_dir());
+    forgeOwnLevel = pack.lev ? pack.level : -1;
     forgeSavedEdits = 0;
     forgeUnsaved = 0;
     forgeGloveSet = 0;
@@ -8485,6 +8493,8 @@ void netplay_forge_palette_choose(int kind, int row) {
         forgePalRow[kind] = row;
 }
 
+static int forge_free_name(char name[33]);
+
 void netplay_forge_set_save_name(const char *name) {
     size_t n = name ? strlen(name) : 0, i;
     if (n < 1 || n > 32)
@@ -8492,7 +8502,12 @@ void netplay_forge_set_save_name(const char *name) {
     for (i = 0; i < n; i++)
         if (name[i] < 0x20 || name[i] > 0x7E)
             return;
+    /* The panel's own name, not a typed one. */
+    if (strcmp(name, forgeNextName) == 0)
+        return;
     memcpy(forgeSaveName, name, n + 1);
+    forge_free_name(forgeSaveName);
+    forgeSaveLooked = 0;
 }
 
 /* The names of the garibs' and the pick-ups' types, which the game has no text for. */
@@ -8515,6 +8530,30 @@ static int forge_save_dir(const char *name, char *dir, size_t dirSize) {
     g64_forge_folder_name(name, folder, sizeof folder);
     return packCache[0] && snprintf(dir, dirSize, "%s/packs/%s%s", packCache,
                                     strncmp(folder, "forge-", 6) == 0 ? "" : "forge-", folder) < (int)dirSize;
+}
+
+/* A save writes over no level that this session neither opened nor wrote last: the name gets the first number that is
+   free. Returns 0 when none is. */
+static int forge_free_name(char name[33]) {
+    char dir[1100], path[1120], base[33];
+    int n;
+    snprintf(base, sizeof base, "%s", name);
+    for (n = 1; n < 1000; n++) {
+        char end[8] = "";
+        FILE *f;
+        if (n > 1)
+            snprintf(end, sizeof end, " %d", n);
+        snprintf(name, 33, "%.*s%s", (int)(32 - strlen(end)), base, end);
+        /* With no folder there is nothing to write over. The save says so. */
+        if (!forge_save_dir(name, dir, sizeof dir) || (forgeOwnLevel == G64Level() && strcmp(dir, forgeOwnDir) == 0))
+            return 1;
+        snprintf(path, sizeof path, "%s/pack.txt", dir);
+        f = u8_fopen(path, "rb");
+        if (!f)
+            return 1;
+        fclose(f);
+    }
+    return 0;
 }
 
 /* The save's name until the player types one. A pack's own level keeps the pack's name: a Forge save opened again
@@ -8573,6 +8612,8 @@ static void forge_save(void) {
         why = "nothing was changed";
     if (!why && !forgeSaveName[0])
         forge_default_name(forgeSaveName, sizeof forgeSaveName);
+    if (!why && !forge_free_name(forgeSaveName))
+        why = "every number for the name is taken";
     /* The session's script and models go with the level: the level may use the pack's models. */
     if (!why && g64_pack_make(forgeSaveName, level, out, outSize, pack.script, pack.scriptSize, pack.models,
                               pack.modelsSize, &gameBanks, &made, err, sizeof err) != 0)
@@ -8601,6 +8642,8 @@ static void forge_save(void) {
         plog_printf("g64coopdx: forge: not saved: %s", why);
     } else {
         forgeSaveOk = 1;
+        snprintf(forgeOwnDir, sizeof forgeOwnDir, "%s", dir);
+        forgeOwnLevel = level;
         forgeSaveLooked = 0;
         forgeSavedEdits = G64ForgeEditCount();
         plog_printf("g64coopdx: forge: saved \"%s\" to %s (%d changes, %u bytes)", forgeSaveName, dir, changes,
@@ -9124,20 +9167,16 @@ static void forge_view(void) {
     forgeView.choices = forgeChoiceRows;
     forgeView.unsaved = forgeUnsaved;
     forgeView.saved = forgeSavedAt != 0 && now_ms() - forgeSavedAt < 2000u ? (forgeSaveOk ? 1 : -1) : 0;
-    if (forgeSaveName[0])
-        snprintf(forgeView.saveName, sizeof forgeView.saveName, "%s", forgeSaveName);
-    else
-        forge_default_name(forgeView.saveName, sizeof forgeView.saveName);
-    /* A saved pack with this name: a save writes over it. Looked up twice a second. */
+    /* The name of the next save. Looked up twice a second. */
     if (forgeSaveLooked == 0 || now_ms() - forgeSaveLooked > 500u) {
-        char path[1200];
-        FILE *f = forge_save_dir(forgeView.saveName, path, sizeof path - 16) ? (strcat(path, "/pack.txt"), u8_fopen(path, "rb")) : NULL;
-        forgeSaveExists = f != NULL;
-        if (f)
-            fclose(f);
+        if (forgeSaveName[0])
+            snprintf(forgeNextName, sizeof forgeNextName, "%s", forgeSaveName);
+        else
+            forge_default_name(forgeNextName, sizeof forgeNextName);
+        forge_free_name(forgeNextName);
         forgeSaveLooked = now_ms() ? now_ms() : 1;
     }
-    forgeView.saveExists = forgeSaveExists;
+    snprintf(forgeView.saveName, sizeof forgeView.saveName, "%s", forgeNextName);
     g64_editcam_ground(&forgeCam, 1.0f, 0.0f, forgeView.right);
     if (forgeView.refused) {
         for (k = 0; k < forgeCount; k++)

@@ -58,6 +58,11 @@ struct Windows {
     bool saveFile;
 } win;
 
+bool no_windows() {
+    static const Windows none = {};
+    return memcmp(&win, &none, sizeof win) == 0;
+}
+
 /* A line at the top of the window for a few seconds (menu_notice), and when it goes. */
 char noticeText[200];
 Uint32 noticeUntil;
@@ -70,9 +75,17 @@ Uint32 movedUntil;
 int rebindInput = -1;
 int rebindSlot;
 bool rebindPad;  /* the wait is for a controller button, not a key */
+bool rebindDrawn; /* the button that waits was drawn in this frame */
 
 /* Developer, frame step keys: which of them waits for a key press (0: none, 1: pause, 2: step). */
 int rebindDev;
+
+/* g64coopdx: the window's close button asks before it ends the program (menu_ask_quit): 1 the question opens in the
+   next frame, 2 it shows. quitBar: the menu opened for it alone, and closes with it. */
+static int quitAsked;
+#ifdef PORT_STUDIO
+static bool quitBar;
+#endif
 
 /* Hidden test option: WEEMITT_MENU_TEST=N opens the menu with every window after N frames, saves the next frame to
    weemitt-menu.ppm (or the file named by WEEMITT_MENU_SHOT) and quits. */
@@ -220,9 +233,14 @@ static ImGuiID oskField;
 static char *oskBuf;
 static size_t oskSize;
 static bool oskSeen;
-/* Frames since the controller's A was pressed in the menu: a field that A activates becomes active a frame or two
-   later. */
-static int padAAge = 100;
+/* The controller's A was pressed in the menu in this frame. */
+static bool padANew;
+/* A controller opened the Player window: the keyboard opens on its field at once. */
+static bool oskAsked;
+/* Frames in which the menu lights the controller's choice with no press of a direction: a window has just opened. */
+static int padLight;
+/* The bar's menu that was open last: a pick closes it, and the controller's choice goes back to it (bar_menu). */
+static const char *padBarMenu;
 /* The item that had the focus, and the one that was active, when the controller's A was pressed. */
 static ImGuiID padANav, padAActive;
 static int oskHeld;
@@ -259,7 +277,7 @@ void set_open(bool open) {
             }
         }
         if (rowWindow) {
-            win.graphics = win.audio = win.controls = win.player = false;
+            win.graphics = win.audio = win.controls = win.player = win.onlineCheats = win.saveFile = false;
         }
 #ifdef PORT_STUDIO
         /* A name typed in the Player window counts, also when its field still has the keyboard. */
@@ -275,7 +293,9 @@ void set_open(bool open) {
         padFed = 0;
         padBar = 0;
         oskField = 0;
-        nameShown = nameFocus = false;
+        nameShown = nameFocus = oskAsked = false;
+        padLight = 0;
+        padBarMenu = NULL;
     }
 #endif
     if (!open) {
@@ -287,6 +307,7 @@ void set_open(bool open) {
         botsAsked = false;
         kickAsked = -1;
         rowWindow = false;
+        quitAsked = 0;
     }
     rebindDev = 0;
     rebindInput = -1;
@@ -294,6 +315,15 @@ void set_open(bool open) {
     if (!open) {
         save_settings();
     }
+}
+
+/* The Controls window waits no more for a key or a button. */
+static void end_rebind() {
+    if (rebindInput >= 0 && !rebindPad && getenv("G64_TEST_MENU_LOG")) {
+        plog_printf("menu test: the wait for a key ended");
+    }
+    rebindInput = -1;
+    rebindPad = false;
 }
 
 /* Says which input lost the binding to the new one, at the Controls window's top. */
@@ -424,6 +454,13 @@ void place_window(const char *name, ImVec2 preferred) {
     e->frame = frameCount;
 }
 
+#ifdef PORT_STUDIO
+/* g64coopdx: at the window's right edge: the middle of the picture, where a tip shows, stays free. */
+static void place_at_right(const char *name) {
+    place_window(name, ImVec2(ImGui::GetIO().DisplaySize.x - ImGui::GetWindowSize().x - sc(10.0f), sc(30.0f)));
+}
+#endif
+
 /* A button that asks first. It returns true when the question's "Yes" was pressed. */
 bool confirm_button(const char *label, const char *question, const char *yes) {
     char id[160];
@@ -444,6 +481,7 @@ bool confirm_button(const char *label, const char *question, const char *yes) {
         if (ImGui::Button("Cancel")) {
             ImGui::CloseCurrentPopup();
         }
+        ImGui::SetItemDefaultFocus();
         ImGui::EndPopup();
     }
     return done;
@@ -655,7 +693,7 @@ void audio_window() {
 void key_button(int input, int slot) {
     char label[64];
     int key = cfg->keys[input][slot];
-    bool waiting = rebindInput == input && rebindSlot == slot;
+    bool waiting = !rebindPad && rebindInput == input && rebindSlot == slot;
 
     snprintf(label, sizeof(label), "%s###key%d_%d", waiting ? "Press a key..." : key > 0 ? SDL_GetScancodeName((SDL_Scancode)key) : "(none)",
              input, slot);
@@ -663,18 +701,22 @@ void key_button(int input, int slot) {
         rebindInput = input;
         rebindSlot = slot;
         rebindPad = false;
+        waiting = true;
         if (getenv("G64_TEST_MENU_LOG")) {
             plog_printf("menu test: waiting for a key");
         }
     }
-    /* A test: G64_TEST_MENU_LOG=1 says where the first key's button is, once, and when a wait for a key starts
-       (tests/rom/pause_window.py). */
+    rebindDrawn |= waiting;
+    /* A test: G64_TEST_MENU_LOG=1 says where the first key's button is, when it has moved, and when a wait for a key
+       starts (tests/rom/pause_window.py). */
     if (input == 0 && slot == 0 && getenv("G64_TEST_MENU_LOG")) {
-        static bool told;
+        static int lastX, lastY;
         ImVec2 at = ImGui::GetItemRectMin(), size = ImGui::GetItemRectSize();
-        if (!told) {
-            told = true;
-            plog_printf("menu test: key button at %d %d", (int)(at.x + size.x / 2), (int)(at.y + size.y / 2));
+        int x = (int)(at.x + size.x / 2), y = (int)(at.y + size.y / 2);
+        if (x != lastX || y != lastY) {
+            lastX = x;
+            lastY = y;
+            plog_printf("menu test: key button at %d %d", x, y);
         }
     }
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
@@ -684,33 +726,33 @@ void key_button(int input, int slot) {
     }
 }
 
-void bind_joy(int input, int slot, int code) {
-    /* A joystick control does one thing: take it away from any other input. */
+/* A control of the controller or the joystick does one thing: another input that has it loses it. An input whose last
+   one it was gets the one that the new box had. With nothing to give back, A and Start keep theirs: a controller alone
+   needs them to confirm. */
+void bind_button(int (*binds)[KEY_SLOTS], const char *name, int input, int slot, int code) {
+    int old = binds[input][slot];
     for (int i = 0; i < IN_COUNT; i++) {
         for (int s = 0; s < KEY_SLOTS; s++) {
-            if (cfg->joys[i][s] == code && !(i == input && s == slot)) {
-                cfg->joys[i][s] = 0;
-                note_moved(settings_joy_name(code), i, input);
+            bool last = i != input;
+            if (binds[i][s] != code || (i == input && s == slot)) {
+                continue;
             }
+            for (int k = 0; k < KEY_SLOTS; k++) {
+                last = last && (k == s || binds[i][k] == 0);
+            }
+            if (last && old == 0 && (i == IN_A || i == IN_START)) {
+                return;
+            }
+            binds[i][s] = last ? old : 0;
+            note_moved(name, i, input);
         }
     }
-    cfg->joys[input][slot] = code;
+    binds[input][slot] = code;
     settingsDirty = true;
 }
 
-void bind_pad(int input, int slot, int code) {
-    /* A controller button does one thing: take it away from any other input. */
-    for (int i = 0; i < IN_COUNT; i++) {
-        for (int s = 0; s < KEY_SLOTS; s++) {
-            if (cfg->pads[i][s] == code && !(i == input && s == slot)) {
-                cfg->pads[i][s] = 0;
-                note_moved(settings_pad_name(code), i, input);
-            }
-        }
-    }
-    cfg->pads[input][slot] = code;
-    settingsDirty = true;
-}
+void bind_joy(int input, int slot, int code) { bind_button(cfg->joys, settings_joy_name(code), input, slot, code); }
+void bind_pad(int input, int slot, int code) { bind_button(cfg->pads, settings_pad_name(code), input, slot, code); }
 
 void pad_button(int input, int slot, bool joy) {
     char label[64];
@@ -723,7 +765,9 @@ void pad_button(int input, int slot, bool joy) {
         rebindInput = input;
         rebindSlot = slot;
         rebindPad = true;
+        waiting = true;
     }
+    rebindDrawn |= waiting;
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
         binds[input][slot] = 0;
         settingsDirty = true;
@@ -978,7 +1022,8 @@ bool begin_kept(const char *name, int *setting, ImGuiWindowFlags flags) {
 }
 
 /* Asks before an action that starts a new timeline, when the old one holds points, a search or a result. The
-   question is a popup of the window it is called in. Returns true when the action should run now. */
+   question is a popup of the window it is called in: id is its text, and an ending after ## that doesn't show. Returns
+   true when the action should run now. */
 bool new_timeline_ok(const char *id, bool clicked) {
     bool go = false;
 
@@ -989,7 +1034,8 @@ bool new_timeline_ok(const char *id, bool clicked) {
             go = true;
         }
     }
-    if (ImGui::BeginPopupModal(id, NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal(id, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+        ImGui::TextUnformatted(id, strstr(id, "##"));
         if (ImGui::Button("Go on")) {
             go = true;
             ImGui::CloseCurrentPopup();
@@ -1169,7 +1215,7 @@ void studio_search_window() {
         ImGui::TextDisabled("No start point");
     }
     ImGui::SetNextItemWidth(sc(120.0f));
-    ImGui::SliderFloat("radius", &radius, 5.0f, 300.0f, "%.0f");
+    ImGui::SliderFloat("radius", &radius, 5.0f, 300.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
     if (ImGui::Button("Point: glove here")) {
         studio_add_place(0, radius);
     }
@@ -1198,7 +1244,7 @@ void studio_search_window() {
     }
     ImGui::Separator();
     ImGui::SetNextItemWidth(sc(120.0f));
-    ImGui::SliderInt("workers (0: all)", &workers, 0, 32);
+    ImGui::SliderInt("workers (0: all)", &workers, 0, STUDIO_WORKERS_MAX, "%d", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetNextItemWidth(sc(120.0f));
     ImGui::Combo("input limits", &limits, limitNames, 3);
     if (!menu_tools_hidden() && ImGui::IsItemHovered()) {
@@ -1207,7 +1253,7 @@ void studio_search_window() {
                           "frame.");
     }
     ImGui::SetNextItemWidth(sc(120.0f));
-    ImGui::SliderInt("time limit", &minutes, 0, 120, minutes ? "%d min" : "none");
+    ImGui::SliderInt("time limit", &minutes, 0, 120, minutes ? "%d min" : "none", ImGuiSliderFlags_AlwaysClamp);
     if (!si.running) {
         if (ImGui::Button("Search")) {
             studio_start_search(workers, minutes * 60.0, limitNames[limits]);
@@ -2072,10 +2118,11 @@ static void players_window() {
                 ImGui::TextDisabled("gone");
             } else if (me == 0 && p != 0) {
                 if (kickAsked == p) {
-                    /* No stands where Remove was, and is as wide: a double click on Remove removes nobody. */
+                    /* No stands where Remove was, and is as wide: a double click on Remove removes nobody. The same ID
+                       keeps the controller's choice there. */
                     ImVec2 pad = ImGui::GetStyle().FramePadding;
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(pad.x, 0.0f));
-                    if (ImGui::Button("No", ImVec2(ImGui::CalcTextSize("Remove").x + pad.x * 2.0f, 0.0f))) {
+                    if (ImGui::Button("No###kick", ImVec2(ImGui::CalcTextSize("Remove").x + pad.x * 2.0f, 0.0f))) {
                         kickAsked = -1;
                     }
                     ImGui::PopStyleVar();
@@ -2084,7 +2131,7 @@ static void players_window() {
                         netplay_kick(p);
                         kickAsked = -1;
                     }
-                } else if (ImGui::SmallButton("Remove")) {
+                } else if (ImGui::SmallButton("Remove###kick")) {
                     kickAsked = p;
                 }
             }
@@ -2195,17 +2242,20 @@ static void script_options(int s, bool named) {
                         netplay_set_option(s, n, at);
                     }
                 }
+                scroll_marks();
                 ImGui::EndCombo();
             }
             ImGui::PopID();
             continue;
         }
         ImGui::SetNextItemWidth(sc(160.0f));
-        /* The slider moves in the option's steps from its lowest value. */
+        /* The slider moves in the option's steps from its lowest value. It takes no typed number: that would be the
+           count of steps. */
         int steps = (o[n].max - o[n].min) / o[n].step, at = (v - o[n].min) / o[n].step;
         char shown[40];
         g64_pack_option_text(&o[n], v, shown, sizeof shown);
-        if (ImGui::SliderInt(o[n].label, &at, 0, steps, shown, ImGuiSliderFlags_AlwaysClamp)) {
+        if (ImGui::SliderInt(o[n].label, &at, 0, steps, shown,
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput)) {
             netplay_set_option(s, n, o[n].min + at * o[n].step);
         }
         ImGui::PopID();
@@ -2222,7 +2272,7 @@ static void mod_options_window() {
         ImGui::End();
         return;
     }
-    keep_on_screen();
+    place_at_right("Mod options");
     for (int s = 0; s < netplay_scripts(); s++) {
         with += script_has_options(s);
     }
@@ -2245,7 +2295,7 @@ static void custom_options_window() {
         ImGui::End();
         return;
     }
-    keep_on_screen();
+    place_at_right("Custom");
     ImGui::Checkbox("ADVANCED", &advanced);
     for (int i = 0; i < G64C_COUNT; i++) {
         const g64_custom_def *d = &g64CustomDefs[i];
@@ -2263,7 +2313,8 @@ static void custom_options_window() {
         }
         ImGui::SetNextItemWidth(sc(160.0f));
         int steps = (d->max - d->min) / d->step, at = (v - d->min) / d->step;
-        if (ImGui::SliderInt(d->label, &at, 0, steps, shown, ImGuiSliderFlags_AlwaysClamp)) {
+        if (ImGui::SliderInt(d->label, &at, 0, steps, shown,
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput)) {
             netplay_set_custom_value(i, d->min + at * d->step);
         }
         ImGui::PopID();
@@ -2280,7 +2331,7 @@ static void online_cheats_window() {
         ImGui::End();
         return;
     }
-    keep_on_screen();
+    place_at_right("Cheats##online");
     if (cheatTarget >= netplay_players() || (cheatTarget >= 0 && !netplay_player_present(cheatTarget))) {
         cheatTarget = -1;
     }
@@ -2477,9 +2528,11 @@ static void chat_window() {
     }
     keep_on_screen();
     ImGui::BeginChild("lines", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()), true);
+    ImGui::PushTextWrapPos(0.0f);
     for (int i = 0; i < netplay_chat_count(); i++) {
         ImGui::TextUnformatted(netplay_chat_line(i));
     }
+    ImGui::PopTextWrapPos();
     if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - sc(20.0f)) {
         ImGui::SetScrollHereY(1.0f);
     }
@@ -2497,6 +2550,8 @@ static void chat_window() {
     /* The controller's keyboard: Start or OK sends the line. */
     entered |= pad_text(chatInput, sizeof chatInput,
                         "AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz0123456789.,!?'-:/*_()&@#+= ");
+    /* ImGui takes the A that opens the keyboard as the line's Enter. */
+    entered = entered && !menu_osk_open();
     ImGui::SameLine();
     bool send = ImGui::Button("Send") || entered;
     if (send && chatInput[0]) {
@@ -2517,7 +2572,10 @@ static void chat_window() {
    and Escape closes it. The Chat window has the lines. */
 static void quick_chat_window() {
     ImVec2 size = ImGui::GetIO().DisplaySize;
-    ImGui::SetNextWindowPos(ImVec2(sc(20.0f), size.y - sc(120.0f)), ImGuiCond_Always);
+    /* Below the game's chat lines, whose place is a share of the picture's height, and inside the picture. */
+    float tall = ImGui::GetFrameHeight() + ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y * 2.0f;
+    float y = size.y * 5.0f / 6.0f;
+    ImGui::SetNextWindowPos(ImVec2(sc(20.0f), y > size.y - tall ? size.y - tall : y), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(size.x * 0.6f < sc(300.0f) ? sc(300.0f) : size.x * 0.6f, 0.0f), ImGuiCond_Always);
     if (!ImGui::Begin("Chat##quick", NULL, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
                                            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
@@ -2908,7 +2966,7 @@ static void save_file_window() {
         ImGui::End();
         return;
     }
-    keep_on_screen();
+    place_at_right("Save file");
     for (int i = 0; i < NETPLAY_SAVE_FILES; i++) {
         char label[24];
         snprintf(label, sizeof label, "%d %s", i + 1, files[i].used ? files[i].name : "-");
@@ -3760,20 +3818,6 @@ static void forge_cross() {
     ImGui::Dummy(ImVec2(s, s));
 }
 
-/* A pack that is there already and that the save writes over: an orange sheet with an arrow down onto it. */
-static void forge_over() {
-    ImGui::SameLine();
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    float s = ImGui::GetFrameHeight();
-    ImDrawList *list = ImGui::GetWindowDrawList();
-    ImU32 c = IM_COL32(255, 160, 30, 255);
-    list->AddRect(ImVec2(p.x + s * 0.2f, p.y + s * 0.55f), ImVec2(p.x + s * 0.8f, p.y + s * 0.9f), c, 2.0f, 0, 2.0f);
-    list->AddLine(ImVec2(p.x + s * 0.5f, p.y + s * 0.08f), ImVec2(p.x + s * 0.5f, p.y + s * 0.42f), c, 2.0f);
-    list->AddTriangleFilled(ImVec2(p.x + s * 0.3f, p.y + s * 0.3f), ImVec2(p.x + s * 0.7f, p.y + s * 0.3f),
-                            ImVec2(p.x + s * 0.5f, p.y + s * 0.52f), c);
-    ImGui::Dummy(ImVec2(s, s));
-}
-
 /* How far a held button has come: a ring that fills. */
 static void forge_hold(float part) {
     ImGui::SameLine();
@@ -4313,10 +4357,6 @@ static void forge_panel(float barRoom) {
             forge_glyph("RB");
             forge_hold(v->saveHold);
         }
-        /* The mark is for the name that a save would use: not while another one is typed. */
-        if (v->saveExists && !naming) {
-            forge_over();
-        }
         if (v->saved > 0) {
             forge_check();
         } else if (v->saved < 0) {
@@ -4375,7 +4415,7 @@ static void player_window() {
     } else {
         int sens = port_mouse_sensitivity();
         ImGui::SetNextItemWidth(sc(160.0f));
-        if (ImGui::SliderInt("Mouse sensitivity", &sens, 1, 40)) {
+        if (ImGui::SliderInt("Mouse sensitivity", &sens, 1, 40, "%d", ImGuiSliderFlags_AlwaysClamp)) {
             port_set_mouse_sensitivity(sens);
         }
     }
@@ -4438,25 +4478,29 @@ static int key_nav() {
 /* The controller's buttons and the keys that are down now for the menu. */
 static int nav_held() { return port_pad_nav() | key_nav(); }
 
-/* A button or a key was given to an input: it moves nothing in the menu until it is let go. */
-static void hold_nav() { padHeld = nav_held(); }
+/* A button or a key was given to an input: it moves nothing in the menu until it is let go. The input's button shows
+   the controller's choice again, which the wait hid. */
+static void hold_nav() {
+    padHeld = nav_held();
+    padLight = 1;
+}
 #else
 static void hold_nav() {}
 #endif
 
 #ifdef PORT_STUDIO
 /* g64coopdx: call right after a text field. The controller's A on it opens the on-screen keyboard (src/client/osk.h)
-   in place of the computer's keys: the field lets go, and the keyboard types into its buffer. Returns true in the
-   frame after Start or OK finished the text: the caller then takes it as the field's Enter. */
+   in place of the computer's keys: the field lets go, and the keyboard types into its buffer. The field needn't be
+   active: ImGui makes it so only for the computer's keys. Returns true in the frame after Start or OK finished the
+   text: the caller then takes it as the field's Enter. */
 static bool pad_text(char *buf, size_t size, const char *chars) {
     ImGuiID id = ImGui::GetItemID();
-    if (oskField == 0 && padOpened && padAAge <= 3 && ImGui::IsItemActive() && (padANav == id || padAActive == id)) {
-        ImGui::ClearActiveID();
+    if (oskField == 0 && padOpened && (oskAsked || (padANew && (padANav == id || padAActive == id)))) {
         g64_osk_open(&gameOsk, buf, (int)size - 1, chars, 0);
         oskField = id;
         oskBuf = buf;
         oskSize = size;
-        padAAge = 100;
+        oskAsked = false;
         /* The A that opened the keyboard types nothing: it counts only after it is let go. */
         oskHeld = port_pad_nav() | G64_PAD_A;
         if (getenv("G64_TEST_MENU_LOG")) {
@@ -4466,9 +4510,14 @@ static bool pad_text(char *buf, size_t size, const char *chars) {
     if (oskField != id) {
         return false;
     }
+    /* An active field would write its own text over the keyboard's. */
+    if (ImGui::IsItemActive()) {
+        ImGui::ClearActiveID();
+    }
     oskSeen = true;
     if (gameOsk.done) {
         oskField = 0;
+        padLight = 1;
         if (getenv("G64_TEST_MENU_LOG")) {
             plog_printf("menu test: the keyboard finished: %s", buf);
         }
@@ -4488,6 +4537,8 @@ static void osk_window() {
         ImGui::End();
         return;
     }
+    /* In front of every window, also of one that takes the focus later. The keyboard itself takes no focus. */
+    ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
     g64_osk_shown(&gameOsk, shown, sizeof shown);
     ImGui::Text("%s_", shown);
     ImGui::Separator();
@@ -4522,13 +4573,13 @@ static void osk_window() {
     ImGui::End();
 }
 
-/* g64coopdx: the bar's first menu takes the controller's focus after the pause menu's Menu, for a few frames. Down or
-   A then opens it. The focus that FocusWindow asks for would go to the next item of the bar: the request is
-   dropped. */
+/* g64coopdx: the bar's first menu takes the controller's focus after the pause menu's Menu, for a few frames, or after
+   a pick the menu that was open. Down or A then opens it. The focus that FocusWindow asks for would go to the next item
+   of the bar: the request is dropped. */
 static void pad_bar_focus(const char *label) {
-    bool first = padBarFirst;
+    bool mine = padBarMenu != NULL ? strcmp(padBarMenu, label) == 0 : padBarFirst;
     padBarFirst = false;
-    if (padBar <= 0 || !first) {
+    if (padBar <= 0 || !mine) {
         return;
     }
     padBar--;
@@ -4560,7 +4611,9 @@ static void bar_version(void) {
 static bool bar_menu(const char *label, bool enabled = true) {
     bool open = ImGui::BeginMenu(label, enabled);
 #ifdef PORT_STUDIO
-    if (!open) {
+    if (open) {
+        padBarMenu = label;
+    } else {
         pad_bar_focus(label);
     }
     padBarFirst = false;
@@ -4588,7 +4641,7 @@ static void studio_menu() {
 
 /* The Esc bar's Debug menu: the log, and the bots that play each pack of MODS in turn (g64launcher.cpp). */
 static void debug_menu() {
-    if (!ImGui::BeginMenu("Debug")) {
+    if (!bar_menu("Debug")) {
         return;
     }
     if (ImGui::BeginMenu("Log")) {
@@ -5294,19 +5347,14 @@ int menu_question_close(void) {
 }
 
 int menu_pad_window(void) {
-    return padOpened && menuOpen && (win.graphics || win.audio || win.controls || win.player);
+    return padOpened && menuOpen &&
+           (win.graphics || win.audio || win.controls || win.player || win.onlineCheats || win.saveFile);
 }
 
 void menu_close_windows(void) {
     memset(&win, 0, sizeof win);
     padOpened = false;
-    /* A key that the Controls window waited for: a controller can't give one. */
-    if (rebindInput >= 0 && !rebindPad) {
-        rebindInput = -1;
-        if (getenv("G64_TEST_MENU_LOG")) {
-            plog_printf("menu test: the wait for a key ended");
-        }
-    }
+    end_rebind();
 }
 
 #ifdef PORT_STUDIO
@@ -5314,6 +5362,7 @@ void menu_open_pad(void) {
     set_open(true);
     padOpened = true;
     padBar = 3;
+    padBarMenu = NULL;
     padHeld = nav_held();
 }
 #endif
@@ -5325,13 +5374,25 @@ void menu_open_window(int which) {
 #ifdef PORT_STUDIO
     /* The A that opened the window counts only after it is let go. */
     padHeld = nav_held();
-    /* The keyboard types the name at once. A controller's A on the field opens the on-screen keyboard. */
+    /* The keyboard types the name at once. A controller gets the on-screen keyboard. */
     nameFocus = which == MENU_WINDOW_PLAYER && port_pad_nav() == 0;
+    oskAsked = which == MENU_WINDOW_PLAYER && menu_online() && port_pad_nav() != 0;
+    padLight = SDL_GetMouseState(NULL, NULL) != 0 ? 0 : 4;
+    /* The window takes the focus and starts on its first item each time. ImGui counts no frames while the menu is
+       closed: a window that closed with it would not count as new, and keep the focus its X had. */
+    if (ImGui::GetCurrentContext() != NULL) {
+        ImGui::FocusWindow(NULL);
+        for (ImGuiWindow *w : GImGui->Windows) {
+            w->LastFrameActive = -1;
+        }
+    }
 #endif
     win.graphics = which == MENU_WINDOW_GRAPHICS;
     win.audio = which == MENU_WINDOW_AUDIO;
     win.controls = which == MENU_WINDOW_CONTROLS;
     win.player = which == MENU_WINDOW_PLAYER;
+    win.onlineCheats = which == MENU_WINDOW_CHEATS;
+    win.saveFile = which == MENU_WINDOW_SAVE_FILE;
 }
 
 void menu_open_controls(int tab) {
@@ -5359,6 +5420,51 @@ void menu_settings_changed(void) {
 }
 
 #ifdef PORT_STUDIO
+int menu_ask_quit(void) {
+    if (quitAsked) {
+        return 0;
+    }
+    quitBar = !menuOpen || quickChat;
+    quickChat = false;
+    set_open(true);
+    quitAsked = 1;
+    return 1;
+}
+
+/* The question that menu_ask_quit asks. Yes closes the window once more, which ends the program. */
+static void quit_question() {
+    const char *id = "Leave###quit";
+    if (quitAsked == 0) {
+        return;
+    }
+    if (quitAsked == 1) {
+        quitAsked = 2;
+        ImGui::OpenPopup(id);
+    }
+    ImVec2 all = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos(ImVec2(all.x * 0.5f, all.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal(id, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+        ImGui::TextUnformatted(netplay_leave_question());
+        if (ImGui::Button("Yes")) {
+            SDL_Event q;
+            memset(&q, 0, sizeof q);
+            q.type = SDL_QUIT;
+            SDL_PushEvent(&q);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("No")) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SetItemDefaultFocus();
+        ImGui::EndPopup();
+        return;
+    }
+    quitAsked = 0;
+    if (quitBar) {
+        set_open(false);
+    }
+}
+
 /* g64coopdx: the controller moves in a menu that a controller opened: the pause menu's Menu and Settings, and the
    start screen's bars. Its D-pad (or stick) and A reach ImGui as a gamepad's, from the controller's own mapping. B is
    not given: it closes the menu (platform.c). Nothing reaches ImGui while a Controls window waits for a button or the
@@ -5378,8 +5484,12 @@ static void pad_nav_feed() {
         oskField = 0;
     }
     oskSeen = false;
-    if (padAAge < 100) {
-        padAAge++;
+    padANew = false;
+    /* A window that opens shows which of its items has the controller, once ImGui has chosen the first one. */
+    if (padLight > 0 && menuOpen && padOpened && GImGui->NavId != 0) {
+        padLight--;
+        GImGui->NavDisableHighlight = false;
+        GImGui->NavDisableMouseHover = true;
     }
     if (oskField != 0 && menuOpen) {
         /* The keyboard has the controller: ImGui gets nothing from it. A move repeats every quarter second while it
@@ -5419,7 +5529,7 @@ static void pad_nav_feed() {
             padBar = 0;
         }
         if ((now & pads & G64_PAD_A) && !(padFed & G64_PAD_A)) {
-            padAAge = 0;
+            padANew = true;
             padANav = GImGui->NavId;
             padAActive = GImGui->ActiveId;
         }
@@ -5446,7 +5556,8 @@ static void pad_nav_feed() {
         } shown[] = {{"Graphics", &win.graphics}, {"Audio", &win.audio},     {"Controls", &win.controls},
                      {"Player", &win.player},     {"Players", &win.players}, {"Chat", &win.chat},
                      {"Cheats", &win.onlineCheats}, {"Mod options", &win.modOptions},
-                     {"Custom", &win.customOptions}, {"Log", &win.log}};
+                     {"Custom", &win.customOptions}, {"Save file", &win.saveFile},
+                     {"Log", &win.log}};
         static char was[160];
         char line[160] = "";
         for (size_t i = 0; i < sizeof shown / sizeof shown[0]; i++) {
@@ -5464,6 +5575,7 @@ static void pad_nav_feed() {
 
 void menu_draw(SDL_Window *window) {
     frameCount++;
+    rebindDrawn = false;
 #ifdef PORT_STUDIO
     {
         static long chatAt = -2;
@@ -5483,12 +5595,17 @@ void menu_draw(SDL_Window *window) {
             set_open(true);
             win.onlineCheats = true;
         }
-        /* Singleplayer's CHEATS opens the Cheats window when its game starts. */
+        /* Singleplayer's CHEATS opens the Cheats window when its game starts. A controller that chose the level moves in
+           the window, and the game gets nothing from it until B or Start closes the window (read_input). */
         static bool wasOnline;
         bool online = menu_online();
         if (online && !wasOnline && netplay_single() == NETPLAY_SINGLE_CHEATS) {
-            set_open(true);
-            win.onlineCheats = true;
+            if (port_pad_last()) {
+                menu_open_window(MENU_WINDOW_CHEATS);
+            } else {
+                set_open(true);
+                win.onlineCheats = true;
+            }
         }
         wasOnline = online;
     }
@@ -5558,8 +5675,8 @@ void menu_draw(SDL_Window *window) {
     bool apNotice = g64_launcher_ap() && ap_client_notice_waiting();
     /* The pause menu in a style other than the game's own draws here (g64pausestyles.cpp). */
     bool pauseStyled = menu_online() && !netplay_failed() && g64_pause_styles_wanted();
-    /* The program's version shows while the pause menu does. */
-    bool pauseVersion = menu_online() && netplay_pause_shown();
+    /* The program's version shows while the pause menu does. The open bar has it too, and its windows may lie there. */
+    bool pauseVersion = menu_online() && netplay_pause_shown() && !menuOpen;
     {
         /* Its status draws over solo's picture too (draw_ap_status). */
         G64ApHud apHud;
@@ -5613,8 +5730,11 @@ void menu_draw(SDL_Window *window) {
     if (menu_online() && netplay_practice()) {
         draw_practice_menu();
         if (netplay_practice_take_save_file()) {
-            win.saveFile = true;
-            set_open(true);
+            /* Over the pause menu, which stops the game and leaves the keys and the controller to the window. */
+            if (!netplay_pause_open()) {
+                netplay_pause_toggle();
+            }
+            menu_open_window(MENU_WINDOW_SAVE_FILE);
         }
     }
     if (flash > 0) {
@@ -5652,6 +5772,17 @@ void menu_draw(SDL_Window *window) {
 #endif
     if (menuOpen) {
         menu_bar();
+#ifdef PORT_STUDIO
+        /* A pick closed the bar's list, and ImGui left the controller with no choice: the bar has it again. */
+        if (padOpened && GImGui->OpenPopupStack.Size == 0 && GImGui->NavId == 0 && no_windows()) {
+            padBar = 3;
+        }
+        /* ImGui looks for a window's first item once, in its first frame. The Cheats window's items may all be disabled
+           then: it looks again. */
+        if (padLight > 0 && GImGui->NavId == 0 && GImGui->NavWindow != NULL && !GImGui->NavInitRequest) {
+            ImGui::NavInitWindow(GImGui->NavWindow, false);
+        }
+#endif
         /* Fresh windows start in a tidy cascade below the bar. */
         ImGui::SetNextWindowPos(sc(20, 40), ImGuiCond_FirstUseEver);
         if (win.graphics) graphics_window();
@@ -5709,14 +5840,10 @@ void menu_draw(SDL_Window *window) {
             }
             chatWasOpen = win.chat;
             if (win.chat) chat_window();
-            /* At the window's right edge: the middle of the picture, where a tip shows, stays free. */
-            bool rightFree = true;
-            auto at_right = [&]() {
-                /* The first open window of these stands there, and the others at the left. */
-                ImVec2 corner(ImGui::GetIO().DisplaySize.x - sc(10.0f), sc(30.0f));
-                ImGui::SetNextWindowPos(rightFree ? corner : sc(60, 60), ImGuiCond_FirstUseEver,
-                                        ImVec2(rightFree ? 1.0f : 0.0f, 0.0f));
-                rightFree = false;
+            /* Each of these starts at the right edge (place_at_right). */
+            auto at_right = []() {
+                ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - sc(10.0f), sc(30.0f)),
+                                        ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
             };
             if (win.onlineCheats && netplay_cheats_offered()) {
                 at_right();
@@ -5743,12 +5870,20 @@ void menu_draw(SDL_Window *window) {
 #endif
         /* The window that a row opened is closed with its X: the page or the pause menu under it takes the keys and
            the mouse again. A window that the bar opened since, or an open list of the bar, keeps the menu. */
-        {
-            static const Windows none = {};
-            if (rowWindow && GImGui->OpenPopupStack.Size == 0 && memcmp(&win, &none, sizeof win) == 0) {
-                set_open(false);
-            }
+        if (rowWindow && GImGui->OpenPopupStack.Size == 0 && no_windows()) {
+            set_open(false);
         }
+#ifdef PORT_STUDIO
+        quit_question();
+        /* The Controls window starts on its first tab, and may turn to the other one: its first item is gone then. */
+        if (padLight > 0 && GImGui->NavId != 0 && !GImGui->NavIdIsAlive) {
+            GImGui->NavId = 0;
+        }
+#endif
+    }
+    /* The Controls window was closed or shows its other tab: it waits no more. */
+    if (rebindInput >= 0 && !rebindDrawn) {
+        end_rebind();
     }
 #ifdef PORT_STUDIO
     if ((menuOpen || studio_paused()) && !menu_online() && menu_studio()) {

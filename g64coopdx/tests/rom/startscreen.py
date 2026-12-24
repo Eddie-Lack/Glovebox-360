@@ -116,6 +116,11 @@ class Program:
         if self.proc.poll() is None:
             self.proc.terminate()
             try:
+                self.proc.wait(0.5)
+            except subprocess.TimeoutExpired:
+                # The level editor with unsaved edits asks first. The second close ends it.
+                self.proc.terminate()
+            try:
                 self.proc.wait(10)
             except subprocess.TimeoutExpired:
                 self.proc.kill()

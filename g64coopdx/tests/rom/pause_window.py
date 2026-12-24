@@ -36,7 +36,8 @@ Round settings. The level editor alone (six rows in its pause menu), driven by x
 4. With the mouse: the menu again, a click on Settings, a click on Player, Down to NAME TAGS, a click right of its
    value. options.txt has number 7 = 0.
 5. Audio: Left on MASTER VOLUME. settings.ini has the volume 10 lower at once.
-6. Controls: C on KEYBOARD opens the Controls window. Escape closes it, and the pane is still at KEYBOARD.
+6. Controls: C on KEYBOARD opens the Controls window. A key's button waits for a key, and a click on the other tab ends
+   the wait. Escape closes the window, and the pane is still at KEYBOARD.
 7. A virtual controller opens the Controls window the same way. Its B closes it, and the pane is still at KEYBOARD.
    Its next B goes back to the sections.
 8. The same, with a click on the window's first key button before the B: the window waits for a key, which a
@@ -47,6 +48,8 @@ Round settings. The level editor alone (six rows in its pause menu), driven by x
     to the hub.
 11. The pause menu's Menu opens the Esc menu, and a virtual controller's D-pad and A move in it: the bar's first menu,
     its Chat item, and the on-screen keyboard on the chat's line, whose Start sends the line (round padmenu).
+12. A virtual controller's A on Player's NAME opens the Player window with the on-screen keyboard, whose Start takes the
+    name.
 
 PAUSE_SHOTS=DIR keeps a picture of each style and of the lists in DIR.
 
@@ -798,10 +801,24 @@ def settings(args, work, display):
         time.sleep(0.5)
         ok &= check("menu test: window Controls" in program.text() and "menu test: the menu is open" in program.text(),
                     "A on KEYBOARD opens the Controls window")
+        # The first key's button waits for a key. A click on the Controller tab ends the wait: no key is given.
+        at = re.findall(r"menu test: key button at (\d+) (\d+)", program.text())[-1]
+        before = setting(home, "key.A")
+        for x, y in ((0, 0), (-54, -71)):
+            subprocess.run(["xdotool", "mousemove", "--window", win, str(int(at[0]) + x), str(int(at[1]) + y)],
+                           env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.3)
+            subprocess.run(["xdotool", "click", "--window", win, "1"], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.5)
+        ok &= check(wait_more("menu test: the wait for a key ended", 0, 5) and
+                    "menu test: waiting for a key" in program.text(), "the other tab ends the wait for a key")
+        key("n")
         key("Escape")
         time.sleep(0.5)
         ok &= check(re.findall(r"menu test: the pause menu is at (.*)", program.text())[-1].strip() == "KEYBOARD",
                     "the pane is still at KEYBOARD")
+        ok &= check(before is not None and setting(home, "key.A") == before, "the next key was given to no input (%s, %s)"
+                    % (before, setting(home, "key.A")))
 
         # 5b. Player: A on NAME opens the Player window, whose field has the keyboard. Escape keeps what was typed.
         key("x")
@@ -979,6 +996,31 @@ def pad_menu(args, work, display):
     return ok
 
 
+def pad_name(args, work, display):
+    """The controller's A on the Player section's NAME opens the Player window with the on-screen keyboard. A types its
+    first key, Start takes the name, and B closes the window."""
+    ok = True
+    # In edit mode Level select is gray: two downs go from Continue past it to Settings. Player is its fourth section.
+    steps = [(6, 600)] + [(12, f) for f in (620, 630)] + [(0, 660)] + [(12, f) for f in (670, 680, 690)] + \
+        [(0, 700), (0, 720), (0, 750), (6, 780), (1, 810)]
+    plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
+    program = Program(args, work, "pad-name", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
+                                                        "WEEMITT_VIRTUAL_PADS": "1", "WEEMITT_VIRTUAL_PLAN": plan},
+                      ["--edit-level", "13", "--name", "PADDY"])
+    try:
+        if program.wait_for(r"menu test: closed by the controller's B", 150) is not None:
+            time.sleep(1)
+    finally:
+        program.stop()
+    text = program.text()
+    good = re.search(r"windows open: Player\n(?:.*\n)*?menu test: the keyboard is open\n(?:.*\n)*?"
+                     r"menu test: the keyboard finished: PADDYA\n(?:.*\n)*?menu test: closed by the controller's B", text)
+    ok &= check(good is not None, "the controller's A on NAME opens the on-screen keyboard, and Start takes the name")
+    if not ok:
+        print(text[-3000:])
+    return ok
+
+
 def pad_b_key_wait(args, work, display):
     """The controller's B closes the Controls window while it waits for a key (round settings, step 8)."""
     ok = True
@@ -1135,6 +1177,7 @@ def main():
             ok &= settings(args, work, display)
             ok &= pad_b(args, work, display)
             ok &= pad_b_key_wait(args, work, display)
+            ok &= pad_name(args, work, display)
         if args.round in (None, "settings", "padmenu"):
             ok &= pad_menu(args, work, display)
     finally:

@@ -38,6 +38,9 @@ int menu_rebinding_pad(void);
 /* g64coopdx: closes the question that is open in the menu's windows, as its Cancel does. Returns 0 when there is none.
    Escape and the controller's B ask this first. */
 int menu_question_close(void);
+/* g64coopdx: the window's close button in the level editor with unsaved edits: opens the menu with the pause menu's
+   question. Returns 0 when it is open already: the program then ends. */
+int menu_ask_quit(void);
 /* g64coopdx: 1 while a window that a controller's menu opened (menu_open_window, menu_open_controls) is open. The
    controller's B closes it, also after the pause menu has closed. */
 int menu_pad_window(void);
@@ -45,7 +48,8 @@ int menu_pad_window(void);
    Start and B don't close the menu. */
 int menu_osk_open(void);
 /* g64coopdx: opens the menu with one of its windows: MENU_WINDOW_ below. */
-enum { MENU_WINDOW_GRAPHICS, MENU_WINDOW_AUDIO, MENU_WINDOW_CONTROLS, MENU_WINDOW_PLAYER };
+enum { MENU_WINDOW_GRAPHICS, MENU_WINDOW_AUDIO, MENU_WINDOW_CONTROLS, MENU_WINDOW_PLAYER, MENU_WINDOW_CHEATS,
+       MENU_WINDOW_SAVE_FILE };
 void menu_open_window(int which);
 /* g64coopdx: opens the menu with the Controls window on its Keyboard (0) or Controller (1) tab. */
 void menu_open_controls(int tab);
