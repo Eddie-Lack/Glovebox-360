@@ -3177,6 +3177,7 @@ void UpdatePause(void) {
     u8 newFontAlpha;
     s32 step;
     f32 grow;
+    s32 middle = CheatMenuIsOpen() ? 108 : 160;
 
     /* The volumes are integers: they fade once per original frame. */
     if (gamePaused || (gameInfo.exitFlags & 1)) {
@@ -3350,14 +3351,17 @@ void UpdatePause(void) {
         tipOverlay2.y = 110.0f;
         tipOverlay2.scaleX = 5600;
         tipOverlay2.scaleY = (pauseNumItems * 128 + 512) * 4;
+    } else if (pauseCount < 1000) {
+        /* Port: the menu moves aside while the cheat list is open. The panes are at 160 already without it. */
+        tipOverlay.x = tipOverlay2.x = middle;
     }
     yPos = pauseBaseY;
     SetFont(0);
-    NEW_TEXT(160, yPos, 255, 255, 255, pauseFontAlpha, 1.0f, 1.0f, 1, pauseString[gameInfo.language], 1);
+    NEW_TEXT(middle, yPos, 255, 255, 255, pauseFontAlpha, 1.0f, 1.0f, 1, pauseString[gameInfo.language], 1);
     SetFont(1);
     yPos += 30;
     newFontAlpha = (pauseSelection == 0 && !(frameCount2 & 4)) ? pauseFontAlpha / 2 : pauseFontAlpha;
-    NEW_TEXT(160, yPos, 255, 255, 255, newFontAlpha,
+    NEW_TEXT(middle, yPos, 255, 255, 255, newFontAlpha,
              (pauseSelection == 0) ? 1.0f : 0.8f, (pauseSelection == 0) ? 1.0f : 0.8f, 1,
              pauseMenuString[0][gameInfo.language], 1);
     yPos += 20;
@@ -3372,7 +3376,7 @@ void UpdatePause(void) {
         } else {
             sprintf(buf, "%s", (char *)pauseMenuString[strNum][gameInfo.language]);
         }
-        NEW_TEXT(160, yPos, 255, 255, 255, newFontAlpha,
+        NEW_TEXT(middle, yPos, 255, 255, 255, newFontAlpha,
                  (pauseMenuList[pauseSelection] == 1) ? 1.0f : 0.8f, (pauseMenuList[pauseSelection] == 1) ? 1.0f : 0.8f, 1,
                  buf, 1);
         yPos += 20;
@@ -3380,13 +3384,13 @@ void UpdatePause(void) {
     if (pauseItemActive[1]) {
         newFontAlpha = (pauseMenuList[pauseSelection] == 2 && !(frameCount2 & 4)) ? pauseFontAlpha / 2 : pauseFontAlpha;
         if (saveSlot[currentSaveSlot].difficultyLevel == DIFFICULTY_HARD) {
-            NEW_TEXT(160, yPos, 255, 255, 255,
+            NEW_TEXT(middle, yPos, 255, 255, 255,
                      newFontAlpha,
                      (pauseMenuList[pauseSelection] == 2) ? 1.0f : 0.8f, (pauseMenuList[pauseSelection] == 2) ? 1.0f : 0.8f,
                      1, difficultyStrings[2][gameInfo.language], 1);
         } else {
             /* The Space demo has no castle: its option starts the run again (src/port/spacedemo.c). */
-            NEW_TEXT(160, yPos, 255, 255, 255,
+            NEW_TEXT(middle, yPos, 255, 255, 255,
                      newFontAlpha,
                      (pauseMenuList[pauseSelection] == 2) ? 1.0f : 0.8f, (pauseMenuList[pauseSelection] == 2) ? 1.0f : 0.8f,
                      1, spaceDemo ? (char *)"RESTART ATTEMPT" : pauseMenuString[2][gameInfo.language], 1);
@@ -3394,7 +3398,7 @@ void UpdatePause(void) {
         yPos += 20;
     }
     newFontAlpha = (pauseMenuList[pauseSelection] == 3 && !(frameCount2 & 4)) ? pauseFontAlpha / 2 : pauseFontAlpha;
-    NEW_TEXT(160, yPos, 255, 255, 255, newFontAlpha,
+    NEW_TEXT(middle, yPos, 255, 255, 255, newFontAlpha,
              (pauseMenuList[pauseSelection] == 3) ? 1.0f : 0.8f, (pauseMenuList[pauseSelection] == 3) ? 1.0f : 0.8f, 1,
              pauseMenuString[3][gameInfo.language], 1);
     if (pad[ActiveController].pressed[BUTTON_START] && pauseCount >= 13 && pauseCount < 1000) {
@@ -3501,6 +3505,10 @@ void UpdatePause(void) {
     }
     /* Port: R or Z opens the cheat list beside the menu (cheat.c). */
     if (pauseCount >= 1000) {
+        if (CheatMenuIsOpen()) {
+            /* The panes shrink from the middle, as without the list. */
+            tipOverlay.x = tipOverlay2.x = 160.0f;
+        }
         CheatMenuClose();
     } else if (CheatMenuIsOpen()) {
         CheatMenuUpdate(step, pauseFontAlpha);
