@@ -1227,6 +1227,9 @@ u32 G64ActorTint(Actor *a) {
 s32 G64PlayerPosition(s32 player, f32 *x, f32 *y, f32 *z) {
     const Actor *a;
     s32 i = slot_of(player);
+    /* With slot `swapped` in the globals for a view, its player is there and the first player is in that slot. */
+    if (swapped)
+        i = i == 0 ? swapped : i == swapped ? 0 : i;
     if (i == 0) {
         a = &hand;
     } else if (i > 0 && i < slotCount && slots[i]) {
@@ -3692,6 +3695,8 @@ static f32 pane_width(char *s, f32 size) {
     return (f32)GetStringPixelLength(s, 1.0f, 1.0f) * size;
 }
 
+void G64TextsCover(s32 x0, s32 y0, s32 x1, s32 y1);
+
 /* A text of the pane with its middle at x, by the width it has on the screen. NEW_TEXT centers it by
    GetStringPixelLength's. */
 static void pane_put(f32 x, s32 y, u8 r, u8 g, u8 b, s32 alpha, f32 size, char *s) {
@@ -3739,6 +3744,8 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
     }
     AddOverlay(&tipOverlay2);
     paneGroup = 1;
+    if (tipOverlay2.scaleY == full)
+        G64TextsCover(160 - width / 2, 110 - height / 2, 160 + width / 2, 110 + height / 2);
     if (alpha <= 0)
         return;
     /* The game's own menu has its title 24 below the pane's top. */

@@ -533,7 +533,10 @@ def two_players(args, work, display):
         time.sleep(0.5)
         shot(display, "two-3c-saved")
         xdo(display, "key", "Tab")
-        ok &= check(joiner.wait_for(r"forge: edit off at", 10, "log") is not None, "the joiner switches back")
+        m = joiner.wait_for(r"forge: edit off at (-?\d+) (-?\d+) (-?\d+)", 10, "log")
+        # The host's parked glove is 100000 units up.
+        ok &= check(m is not None and abs(int(m.group(2))) < 5000,
+                    "the joiner switches back, and its edit camera was at its own glove's level")
         time.sleep(3)
         shot(display, "two-4-back")
         # The host edits too, while the joiner's glove is in play.

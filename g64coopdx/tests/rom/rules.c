@@ -29,6 +29,7 @@
 int G64Level(void);
 int G64PlayerDying(int p);
 int G64PlayerPosition(int p, float *x, float *y, float *z);
+void G64SwapPlayer(int p);
 int G64BallPosition(int p, float *x, float *y, float *z);
 int G64PlayerHealth(int p);
 int G64PlayerLives(int p);
@@ -333,6 +334,18 @@ static void tethered(Engine *e, const void *boot) {
     snprintf(text, sizeof text, "Tethered: two lines show, the second from player 1 to player 2 (%.0f and %.0f from "
              "their gloves); hash %08x", dist(ends, a), dist(ends + 3, b), G64RulesHash());
     check(shown && dist(ends, a) < 1 && dist(ends + 3, b) < 1 && G64RulesHash() != 0, text);
+    {
+        /* In player 2's view, whose slot is swapped with the first player's, each glove is where it was. */
+        float was[3][3], now_[3][3];
+        for (p = 0; p < 3; p++)
+            G64PlayerPosition(p, &was[p][0], &was[p][1], &was[p][2]);
+        G64SwapPlayer(2);
+        for (p = 0; p < 3; p++)
+            G64PlayerPosition(p, &now_[p][0], &now_[p][1], &now_[p][2]);
+        G64SwapPlayer(2);
+        check(memcmp(was, now_, sizeof was) == 0 && dist(was[0], was[2]) > 1,
+              "Tethered: the gloves have the same places in a view of player 2");
+    }
     run(200);
     in_game(1);
     snprintf(text, sizeof text,
