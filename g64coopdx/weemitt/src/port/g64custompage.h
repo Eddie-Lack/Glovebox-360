@@ -5,7 +5,8 @@
    session at once.
 
    SINGLEPLAYER's CUSTOM plays a save file's level, or Non-stop, with the options. HOST GAME's CUSTOM sets the
-   options that the host's next game takes. The options are kept in custom.txt in the program's folder for settings,
+   options that the host's next game takes. Where a Non-stop pack has an option of the same name, as for the balls, the
+   page shows the pack's alone, and the custom option plays at its default. The options are kept in custom.txt in the program's folder for settings,
    one key=value line each (the keys of g64customdef.h), with advanced= and nonstop=. */
 #ifndef G64CUSTOMPAGE_H
 #define G64CUSTOMPAGE_H
@@ -14,6 +15,9 @@
 
 static short customValue[G64C_COUNT];
 static int customLoaded, customAdvanced;
+/* The advanced options that the page shows with ADVANCED OFF: those not at their defaults when the page opened or
+   ADVANCED was switched. An option that reaches its default keeps its row until then. */
+static unsigned char customShown[G64C_COUNT];
 /* SINGLEPLAYER's Non-stop pack (its folder), or empty for none. HOST GAME's is the chosen pack. */
 static char customNonstop[1024];
 
@@ -54,37 +58,6 @@ static void custom_load(void) {
     fclose(f);
 }
 
-static void custom_save(void) {
-    char path[1100];
-    FILE *f;
-    int i;
-    custom_path(path, sizeof path);
-    f = u8_fopen(path, "w");
-    if (!f)
-        return;
-    for (i = 0; i < G64C_COUNT; i++)
-        fprintf(f, "%s=%d\n", g64CustomDefs[i].key, customValue[i]);
-    fprintf(f, "advanced=%d\nnonstop=%s\n", customAdvanced, customNonstop);
-    fclose(f);
-    /* While the session waits, the host's next game takes them. */
-    netplay_lobby_custom(customValue);
-}
-
-/* Arms the options for the next start (netplay_set_custom). */
-static void custom_arm(void) {
-    custom_load();
-    netplay_set_custom(customValue);
-}
-
-static void custom_log(int i) {
-    char text[32];
-    if (!getenv("G64_LAUNCHER_LOG"))
-        return;
-    g64_custom_text(i, customValue[i], text, sizeof text);
-    printf("start screen custom: %s %s\n", g64CustomDefs[i].label, text);
-    fflush(stdout);
-}
-
 /* The Non-stop packs: the packs of the group NON-STOP. */
 static int custom_is_nonstop(int m) {
     return m >= 0 && m < packCount && !strcmp(packList[m].group, "NON-STOP") && packList[m].start >= 0;
@@ -98,14 +71,95 @@ static int custom_nonstop_any(void) {
     return 0;
 }
 
+/* HOST GAME's Non-stop pack, or -1. */
+static int custom_host_nonstop(void) {
+    return custom_is_nonstop(packChoice) ? packChoice : -1;
+}
+
 /* The page's Non-stop pack now, or -1. */
 static int custom_nonstop_now(void) {
     if (customFrom == PAGE_HOST)
-        return custom_is_nonstop(packChoice) ? packChoice : -1;
+        return custom_host_nonstop();
     {
         int m = customNonstop[0] ? pack_by_dir(customNonstop) : -1;
         return custom_is_nonstop(m) ? m : -1;
     }
+}
+
+/* 1 when Non-stop pack ns (-1: none) has an option of its own for custom option i. The pack's row is then the only one
+   on the page, and the custom option plays at its default. */
+static int custom_pack_has(int ns, int i) {
+    int k;
+    for (k = 0; ns >= 0 && k < G64_PACK_OPTIONS; k++)
+        if (packList[ns].opts[k].set && !strcmp(packList[ns].opts[k].label, g64CustomDefs[i].label))
+            return 1;
+    return 0;
+}
+
+/* The options that a game with Non-stop pack ns (-1: none) plays with. */
+static void custom_played(int ns, short out[G64C_COUNT]) {
+    int i;
+    custom_load();
+    for (i = 0; i < G64C_COUNT; i++)
+        out[i] = custom_pack_has(ns, i) ? g64CustomDefs[i].def : customValue[i];
+}
+
+/* HOST GAME's CUSTOM bar: DEFAULT, or CHANGED. */
+static const char *custom_host_label(void) {
+    short v[G64C_COUNT];
+    custom_played(custom_host_nonstop(), v);
+    return g64_custom_all_default(v) ? "DEFAULT" : "CHANGED";
+}
+
+/* Once a frame while the session waits: the host's next game takes the options. A change of the pack may change them
+   too. */
+static void custom_to_session(void) {
+    short v[G64C_COUNT];
+    custom_played(custom_host_nonstop(), v);
+    netplay_lobby_custom(v);
+}
+
+/* The page's options from the session that waits: a game may have changed them. An option that the pack has keeps the
+   host's own value. */
+static void custom_from_session(void) {
+    short v[G64C_COUNT];
+    int i, ns = custom_host_nonstop();
+    custom_load();
+    if (!netplay_lobby_custom_values(v))
+        return;
+    for (i = 0; i < G64C_COUNT; i++)
+        if (!custom_pack_has(ns, i))
+            customValue[i] = v[i];
+}
+
+static void custom_save(void) {
+    char path[1100];
+    FILE *f;
+    int i;
+    custom_path(path, sizeof path);
+    f = u8_fopen(path, "w");
+    if (!f)
+        return;
+    for (i = 0; i < G64C_COUNT; i++)
+        fprintf(f, "%s=%d\n", g64CustomDefs[i].key, customValue[i]);
+    fprintf(f, "advanced=%d\nnonstop=%s\n", customAdvanced, customNonstop);
+    fclose(f);
+}
+
+/* Arms the options for the next start (netplay_set_custom), with Non-stop pack ns or -1. */
+static void custom_arm(int ns) {
+    short v[G64C_COUNT];
+    custom_played(ns, v);
+    netplay_set_custom(v);
+}
+
+static void custom_log(int i) {
+    char text[32];
+    if (!getenv("G64_LAUNCHER_LOG"))
+        return;
+    g64_custom_text(i, customValue[i], text, sizeof text);
+    printf("start screen custom: %s %s\n", g64CustomDefs[i].label, text);
+    fflush(stdout);
 }
 
 /* NON-STOP's next value: off, then each Non-stop pack, and round again. */
@@ -152,9 +206,26 @@ static void custom_fill(int i, int permille) {
     custom_log(i);
 }
 
+/* 1 when Non-stop pack ns (-1: none) has an option that isn't at its default. */
+static int custom_pack_changed(int ns) {
+    int k;
+    for (k = 0; ns >= 0 && k < G64_PACK_OPTIONS; k++)
+        if (packList[ns].opts[k].set && packList[ns].optValue[k] != packList[ns].opts[k].def)
+            return 1;
+    return 0;
+}
+
+/* Every option that the page shows goes back to its default, the Non-stop pack's own too. */
 static void custom_defaults(void) {
+    int ns = custom_nonstop_now(), k;
     g64_custom_defaults(customValue);
     custom_save();
+    if (custom_pack_changed(ns)) {
+        for (k = 0; k < G64_PACK_OPTIONS; k++)
+            if (packList[ns].opts[k].set)
+                packList[ns].optValue[k] = packList[ns].opts[k].def;
+        save_mod_options();
+    }
     if (getenv("G64_LAUNCHER_LOG")) {
         printf("start screen custom: DEFAULTS\n");
         fflush(stdout);
@@ -165,16 +236,25 @@ static void custom_option_row(int i) {
     const g64_custom_def *d = &g64CustomDefs[i];
     char text[32];
     g64_custom_text(i, customValue[i], text, sizeof text);
-    add_row(R_CUSTOM_OPT, d->label, text, G64_TITLE_ARROWS, i);
-    if (!d->names)
+    if (add_row(R_CUSTOM_OPT, d->label, text, G64_TITLE_ARROWS, i) && !d->names)
         G64TitleRowFill((customValue[i] - d->min) * 1000 / (d->max - d->min));
+}
+
+/* Decides which advanced options the page shows with ADVANCED OFF: no changed option plays unseen. */
+static void custom_show_changed(void) {
+    int i;
+    for (i = 0; i < G64C_COUNT; i++)
+        customShown[i] = customValue[i] != g64CustomDefs[i].def;
 }
 
 /* The page's rows: PLAY or START, DEFAULTS, NON-STOP and its options, BALLS on HOST GAME, the basic options,
    ADVANCED, then the advanced options. */
 static void custom_rows(launcher *L) {
     int i, ns;
+    short played[G64C_COUNT];
     custom_load();
+    if (builtPage != PAGE_CUSTOM)
+        custom_show_changed();
     G64TitlePage("CUSTOM");
     /* While the session waits, HOSTING's START NOW starts the game. */
     if (customFrom == PAGE_HOST) {
@@ -182,8 +262,10 @@ static void custom_rows(launcher *L) {
             add_row(R_HOST, "START", "", packLocal ? G64_TITLE_OFF : 0);
     } else
         add_row(R_CUSTOM_PLAY, "PLAY", "", 0);
-    add_row(R_CUSTOM_DEFAULTS, "DEFAULTS", "", g64_custom_all_default(customValue) ? G64_TITLE_OFF : 0);
     ns = custom_nonstop_now();
+    custom_played(ns, played);
+    add_row(R_CUSTOM_DEFAULTS, "DEFAULTS", "",
+            g64_custom_all_default(played) && !custom_pack_changed(ns) ? G64_TITLE_OFF : 0);
     if (custom_nonstop_any())
         add_row(R_CUSTOM_NONSTOP, "NON-STOP", ns >= 0 ? packList[ns].variant : "OFF", G64_TITLE_ARROWS);
     if (ns >= 0) {
@@ -198,11 +280,11 @@ static void custom_rows(launcher *L) {
     if (customFrom == PAGE_HOST)
         add_row(R_ANY_BALL, "BALLS", netplay_host_any_ball() ? "SHARED" : "OWN", G64_TITLE_ARROWS);
     for (i = 0; i < G64C_COUNT; i++)
-        if (!g64CustomDefs[i].advanced)
+        if (!g64CustomDefs[i].advanced && !custom_pack_has(ns, i))
             custom_option_row(i);
     add_row(R_CUSTOM_ADVANCED, "ADVANCED", customAdvanced ? "ON" : "OFF", G64_TITLE_ARROWS);
-    for (i = 0; customAdvanced && i < G64C_COUNT; i++)
-        if (g64CustomDefs[i].advanced)
+    for (i = 0; i < G64C_COUNT; i++)
+        if (g64CustomDefs[i].advanced && (customAdvanced || customShown[i]) && !custom_pack_has(ns, i))
             custom_option_row(i);
 }
 

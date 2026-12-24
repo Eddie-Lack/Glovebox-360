@@ -104,6 +104,15 @@ int main(void) {
     CHECK(!strcmp(info[3].name, "XY-") && info[3].progress.levels == G64_SLOT_ALL_LEVELS);
     CHECK(info[3].progress.hub_target == G64_MAX_HUB && info[3].progress.hub_level == G64_MAX_HUB);
     CHECK(!info[1 + 1].used && !info[4].used);
+    /* A short name ends where its letters do, and a name of nothing still has one. */
+    game(d, 2, "C\0\0", 1, 0, 0, 0);
+    game(d, 4, "\0\0\0", 1, 0, 0, 0);
+    game(d, 5, "A B", 1, 0, 0, 0);
+    CHECK(g64_slots_read(d, sizeof d, cart, 1, info) == 6);
+    CHECK(!strcmp(info[2].name, "C") && !strcmp(info[4].name, "---") && !strcmp(info[5].name, "A B"));
+    blank(d);
+    game(d, 0, "ABC", 0x0000000F, 0x00000003, 2, 2);
+    game(d, 3, "xy!", 0xFFFFFFFF, 0, 200, 9);
 
     /* Another cartridge id or a short file: every file is empty. */
     d[0] ^= 1;

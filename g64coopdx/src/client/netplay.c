@@ -902,11 +902,31 @@ static char chatLines[CHAT_LINES][CHAT_TEXT];
 static uint32_t chatTimes[CHAT_LINES];
 static int chatCount;
 
-void netplay_set_name(const char *name) {
+/* A name or a title without the spaces at its ends, in printable ASCII: at most max characters into out. */
+static void trimmed(char *out, size_t max, const char *text) {
     size_t i;
-    for (i = 0; i < G64_NAME_MAX && name && name[i]; i++)
-        myName[i] = name[i] >= 32 && name[i] < 127 ? name[i] : '?';
-    myName[i] = 0;
+    while (text && *text == ' ')
+        text++;
+    for (i = 0; i < max && text && text[i]; i++)
+        out[i] = text[i] >= 32 && text[i] < 127 ? text[i] : '?';
+    while (i > 0 && out[i - 1] == ' ')
+        i--;
+    out[i] = 0;
+}
+
+/* Player p's name from the session, or "" for a name that the game's fonts draw as nothing. It is another player's
+   text. */
+static const char *session_name(int p) {
+    const char *name = session ? g64_session_name(session, p) : "", *c;
+    for (c = name; *c; c++)
+        if ((*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') ||
+            strchr("!'*,-./:?", *c))
+            return name;
+    return "";
+}
+
+void netplay_set_name(const char *name) {
+    trimmed(myName, G64_NAME_MAX, name);
     nameChosen = 1;
     if (session && active)
         g64_session_set_profile(session, myGlove, myBall, myName);
@@ -918,7 +938,7 @@ int netplay_name_chosen(void) { return nameChosen; }
 const char *netplay_display_name(int p) {
     static char shown[4][G64_NAME_MAX + 12];
     static int next;
-    const char *name = session ? g64_session_name(session, p) : "";
+    const char *name = session_name(p);
     char *out = shown[next++ % 4];
     if (name[0])
         snprintf(out, sizeof shown[0], "%s", name);
@@ -947,7 +967,7 @@ int netplay_wait_roster(const char **names, int max) {
         /* A joiner: the host's list of the room, by place. This player's own name is as this machine has it. */
         int me = g64_session_me(session);
         for (p = 0; p < g64_session_players(session) && p < G64_SESSION_MAX_PLAYERS && n < max; p++) {
-            const char *name = p == me && myName[0] ? myName : g64_session_name(session, p);
+            const char *name = p == me && myName[0] ? myName : session_name(p);
             if (!((room >> p) & 1))
                 continue;
             if (name && name[0])
@@ -972,7 +992,7 @@ int netplay_wait_roster(const char **names, int max) {
         return n;
     }
     for (p = 0; p < cwanted && p < G64_SESSION_MAX_PLAYERS && n < max; p++) {
-        const char *name = p == 0 ? myName : g64_session_name(session, p);
+        const char *name = p == 0 ? myName : session_name(p);
         if (!g64_session_member(session, p))
             continue;
         /* A player with no name yet is "Player N", as in the game. */
@@ -1003,7 +1023,7 @@ static void chat_add(int from, const char *text) {
     if (from < 0) {
         snprintf(line, CHAT_TEXT, "* %s", text);
     } else {
-        const char *name = session ? g64_session_name(session, from) : "";
+        const char *name = session_name(from);
         if (name[0])
             snprintf(line, CHAT_TEXT, "%s: %s", name, text);
         else
@@ -1052,11 +1072,8 @@ unsigned netplay_chat_age(int i) { return i >= 0 && i < chatCount ? now_ms() - c
 static uint32_t build_hash(void);
 
 void netplay_set_public(int on, const char *title) {
-    size_t i;
     publicRoom = on != 0;
-    for (i = 0; i < NET_ROOM_TITLE && title && title[i]; i++)
-        publicTitle[i] = title[i] >= 32 && title[i] < 127 ? title[i] : '?';
-    publicTitle[i] = 0;
+    trimmed(publicTitle, NET_ROOM_TITLE, title);
 }
 
 int netplay_public(void) { return publicRoom; }
@@ -1162,7 +1179,7 @@ int netplay_rooms_offline(void) {
 
 /* The players of the session, for the list in the menu. Before the start only the host knows them. */
 int netplay_me(void) { return session ? g64_session_me(session) : -1; }
-const char *netplay_player_name(int p) { return session ? g64_session_name(session, p) : ""; }
+const char *netplay_player_name(int p) { return session_name(p); }
 void netplay_set_start_alone(int on) { startAlone = on != 0; }
 void netplay_start_now(void) {
     if (session && chost) {
@@ -2550,8 +2567,8 @@ static void keep_last_names(void) {
         lastCount = 0;
         for (p = 0; p < players && lastCount < LAST_PLAYERS; p++)
             if (p != me && (g64_session_present(session, p) || ((g64_session_start_members(session) >> p) & 1)) &&
-                g64_session_name(session, p)[0])
-                snprintf(lastNames[lastCount++], sizeof lastNames[0], "%s", g64_session_name(session, p));
+                session_name(p)[0])
+                snprintf(lastNames[lastCount++], sizeof lastNames[0], "%s", session_name(p));
     }
 }
 

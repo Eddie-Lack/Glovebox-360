@@ -10,7 +10,9 @@
    joiner takes the host's options from the start message: both logs name the same options, and the game ends with
    0 desyncs and 0 hash mismatches.
 4. NON-STOP on SINGLEPLAYER's CUSTOM, with packs-extra's Non-stop: the row steps to WAYROOM, and PLAY starts the pack
-   alone with the options.
+   alone with the options. The pack has a RUBBER BALL of its own: the custom one plays at its default.
+5. Quick and held keys: Return held on SINGLEPLAYER opens its page and nothing more. A second Return right after START
+   on HOST GAME doesn't start the game, and one more after a moment does.
 
     tests/rom/custom_window.py --rom ROM --exe weemitt/build/studio64/weemitt-studio --lobby build/lobby
 
@@ -151,6 +153,12 @@ def mouse(args, work, display):
         time.sleep(0.5)
         c = custom_file(one)
         ok &= check(c.get("gravity") == "100" and c.get("jump") == "100", "custom.txt has the defaults (%s)" % c)
+        # DEFAULTS is gray now and stays chosen: more presses do nothing.
+        xmouse(display, one.proc.pid, "key", "--delay", "200", "Return", "Return")
+        time.sleep(1.5)
+        t = one.text()
+        ok &= check(t.count("start screen custom: DEFAULTS\n") == 1 and "NON-STOP" not in t.split("DEFAULTS\n")[-1] and
+                    "page: SAVE FILE" not in t, "Return on the gray DEFAULTS does nothing")
         if not ok:
             print(one.text()[-3000:])
     finally:
@@ -203,13 +211,14 @@ def host(args, work, display):
 
 def nonstop(args, work, display):
     """SINGLEPLAYER's CUSTOM with Non-stop: PLAY, DEFAULTS (gray), NON-STOP. Right steps it to WAYROOM; down to its
-    options, then up to PLAY. DEFAULTS is not gray: custom.txt sets ENEMY SPEED."""
+    options, then up to PLAY. DEFAULTS is not gray: custom.txt sets ENEMY SPEED. RUBBER BALL NO stays
+    in custom.txt, and the pack's own option plays."""
     ok = True
     pack = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "packs-extra", "non-stop")
     home = os.path.join(work, "nonstop")
     os.makedirs(pref_dir(home), exist_ok=True)
     with open(os.path.join(pref_dir(home), "custom.txt"), "w") as f:
-        f.write("enemies=0\n")
+        f.write("enemies=0\nrubber=0\n")
     keys = SINGLE_CUSTOM + ["down", "down", "right"] + WAIT + ["up", "up", "a"]
     one = Program(args, work, "nonstop", display,
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "400",
@@ -220,7 +229,38 @@ def nonstop(args, work, display):
         m = one.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay \d+(.*)", 120)
         ok &= check(m is not None and "level pack" in m.group(2), "PLAY starts Non-stop alone (%s)" % (m and m.group(0)))
         line = options_line(one)
-        ok &= check(line == "enemies=0", "Non-stop has the options (%s)" % line)
+        ok &= check(line == "enemies=0" and custom_file(one).get("rubber") == "0",
+                    "Non-stop has the options, without the ball that the pack sets (%s)" % line)
+        if not ok:
+            print(one.text()[-3000:])
+    finally:
+        one.stop()
+    return ok
+
+
+def press(args, work, display):
+    """Return held on SINGLEPLAYER, and pressed twice on HOST GAME's START."""
+    ok = True
+    one = Program(args, work, "press", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    pid = one.proc.pid
+    try:
+        ok &= check(one.wait_for(r"start screen page: MAIN\n", 90) is not None, "the start screen opens")
+        time.sleep(1.5)
+        xmouse(display, pid, "keydown", "Return", "sleep", "1.5", "keyup", "Return")
+        time.sleep(0.5)
+        pages = re.findall(r"start screen page: ([^\n]*)", one.text())
+        ok &= check(pages == ["MAIN", "SINGLEPLAYER"], "a held Return is one press (%s)" % pages)
+        # Back, MULTIPLAYER, HOST GAME, START.
+        xmouse(display, pid, "key", "--delay", "250", "Escape", "Down", "Return", "Return", "Down", "Down", "Down")
+        ok &= check(one.wait_for(r"start screen page: HOST GAME\n", 10) is not None, "HOST GAME opens")
+        time.sleep(0.5)
+        xmouse(display, pid, "key", "--delay", "120", "Return", "Return")
+        ok &= check(one.wait_for(r"start screen bar: START NOW\n", 20) is not None, "START opens HOSTING at START NOW")
+        time.sleep(3)
+        ok &= check("player 1 of" not in one.log() and "bar: YES" not in one.text(),
+                    "the second quick Return does nothing there")
+        xmouse(display, pid, "key", "Return")
+        ok &= check(one.wait_for(r"player 1 of \d+, level", 60, "log") is not None, "Return on START NOW starts the game")
         if not ok:
             print(one.text()[-3000:])
     finally:
@@ -255,7 +295,8 @@ def main():
     ok = True
     try:
         time.sleep(1)
-        for name, fn in (("single", single), ("mouse", mouse), ("host", host), ("nonstop", nonstop)):
+        for name, fn in (("single", single), ("mouse", mouse), ("host", host), ("nonstop", nonstop),
+                         ("press", press)):
             if args.round and args.round != name:
                 continue
             print("customwindow: %s" % name)
