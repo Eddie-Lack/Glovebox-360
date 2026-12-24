@@ -3781,12 +3781,8 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
         {
             /* The wide pane: smaller letters, the label at the left and the value round the right quarter. The
                chosen row's value has a mark on each side where left and right change it, as on the start screen. */
-            f32 size = i == selected ? 0.8f : 0.7f;
+            f32 size = i == selected ? 0.8f : 0.7f, left = (f32)(160 + width / 2 - 8), name = size, w;
             s32 x = 160 - width / 2 + 12;
-            /* The label starts at the pane's left. It is drawn centered on its own middle: the game places centered
-               text and text from its left at different heights. */
-            pane_text(line, labels[i], 1);
-            pane_put((f32)x + pane_width(line, size) / 2.0f, y, tone, tone, tone, a, size, line);
             if (values[i] != NULL && values[i][0] != 0) {
                 /* A long value, a player's name for one, is drawn smaller: it and its marks stay in the pane. */
                 f32 mid = (f32)(160 + width / 4), room = (f32)(width / 2 - 24), half, small = size;
@@ -3795,6 +3791,7 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
                     small = small * room / (half * 2.0f);
                     half = room / 2.0f;
                 }
+                left = mid - half - 14.0f;
                 pane_put(mid, y, tone, tone, tone, a, small, line);
                 if (i == selected && ((arrows >> i) & 1)) {
                     s32 marks = G64FontDraws('<', 1) && G64FontDraws('>', 1);
@@ -3802,6 +3799,15 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
                     pane_put(mid + half + 8.0f, y, 255, 255, 96, alpha, size, (char *)(marks ? ">" : "+"));
                 }
             }
+            /* The label starts at the pane's left, and is drawn smaller where it would run into the value's mark. It is
+               drawn centered on its own middle: the game places centered text and text from its left at different
+               heights. */
+            w = pane_width(pane_text(line, labels[i], 1), name);
+            if (w > left - (f32)x) {
+                name = name * (left - (f32)x) / w;
+                w = left - (f32)x;
+            }
+            pane_put((f32)x + w / 2.0f, y, tone, tone, tone, a, name, line);
         }
     }
     /* More rows above (more bit 0) or below (bit 1) than the pane shows: an arrow over the first row and one under
