@@ -38,9 +38,10 @@ FIRST = (["w"] * 40 + ["a"] + W + ["up", "up", "a"] + W + ["a"] + W + ["t:ACE"] 
 SECOND = ["w"] * 12 + ["a"] + W + ["b"] + W + ["down", "down", "a"] + W + ["up", "a"]
 # Back from the time trial: NEXT goes to the setup, and up goes round to RACE: the run again, with its ghost.
 THIRD = ["w"] * 12 + ["a"] + W + ["up", "a"]
-# Back from it: NEXT, then B to the modes (TIME TRIAL chosen) and down to CODES. Two codes: GARIB RAIN (the money) and
+# Back from it: NEXT, then B to the modes (TIME TRIAL chosen), LAST GLOVE and back, and down to CODES. Two codes: GARIB RAIN (the money) and
 # IRON GLOVE (a cheat). CHEATS then shows below CODES, and its INVINCIBLE is turned on.
-FOURTH = (["w"] * 12 + ["a"] + W + ["b"] + W + ["down"] * 5 + ["a"] + W + ["t:GARIB RAIN"] + W + ["down", "a"] + W +
+FOURTH = (["w"] * 12 + ["a"] + W + ["b"] + W + ["down"] * 3 + ["a"] + W + ["b"] + W + ["down"] * 2 + ["a"] + W +
+          ["t:GARIB RAIN"] + W + ["down", "a"] + W +
           ["a"] + W + ["t:IRON GLOVE"] + W + ["down", "a"] + W + ["down", "a"] + W + ["a"] + W + ["w"] * 8)
 
 
@@ -79,6 +80,14 @@ def run(args, work, display):
     finally:
         one.stop()
     found = pages(text)
+    ok &= check(re.search(r"start screen scroll: up 1 down \d\n[\s\S]*start screen scroll: up 0 down 1\n"
+                          r"start screen row 1: RACE\n", text.partition("start screen page: GLOD RESULT")[0]) is not None,
+                "up to RACE shows the garage's first row, the money, again")
+    ok &= check(re.search(r"start screen page: GLOD SETUP\nstart screen rows: .*\nstart screen row \d+: .*\n(?:start screen "
+                          r"(?!page).*\n|(?!start screen).*\n)*start screen page: GLOD MODES\nstart screen rows: .*\n"
+                          r"start screen row 5: LAST GLOVE\n", text) is not None,
+                "back from LAST GLOVE's setup, LAST GLOVE is chosen")
+    ok &= check("start screen pointer: the mouse" not in text, "with no mouse the pointer stands at the chosen row")
     ok &= check([p for p, _ in found[:10]] == ["MAIN", "SINGLEPLAYER", "GLOD", "GLOD NAME", "GLOD MODES", "GLOD GARAGE",
                                              "GLOD PARTS", "GLOD LINE", "GLOD PARTS", "GLOD GARAGE"],
                 "SINGLEPLAYER's GLOD, a slot, its name, its modes, the garage, PARTS and a line")

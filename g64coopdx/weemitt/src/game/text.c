@@ -223,6 +223,10 @@ void ShowText(void) {
                     currentFont = was;
                     if (text->x + before / 2.0f > 158.0f && text->x + before / 2.0f < 162.0f) {
                         font_set_pos(text->x - 1 - (s32)((after - before) / 2.0f), text->y - 1);
+                    } else if (after > before && text->x + after > 304.0f) {
+                        /* A long key name at the picture's right edge: the line moves left by what would be cut. */
+                        f32 cut = text->x + after - 304.0f;
+                        font_set_pos(text->x - 1 - (s32)(cut < after - before ? cut : after - before), text->y - 1);
                     }
                     font_show_string(PORT_OUT(Gfx, &glistp), shown, text->font);
                 } else {

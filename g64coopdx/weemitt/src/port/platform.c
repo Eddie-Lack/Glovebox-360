@@ -574,8 +574,10 @@ static void solo_save_path(char *out, size_t size) {
     } else if (opt.savePath != NULL) {
         snprintf(out, size, "%s", opt.savePath);
     } else {
+        /* The player's setting: the start screen asks before solo starts, and an online game turned the ball world off. */
         char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
-        snprintf(out, size, port_get_ballworld() ? "%seeprom-solo-ballworld.bin" : "%seeprom-solo.bin", pref ? pref : "");
+        snprintf(out, size, port_setting(PORT_SET_SOLO_BALLWORLD) ? "%seeprom-solo-ballworld.bin" : "%seeprom-solo.bin",
+                 pref ? pref : "");
         if (pref) {
             SDL_free(pref);
         }
@@ -4139,6 +4141,9 @@ static const char *input_label(int input) {
         return NULL;
     if (lastDevice == DEVICE_CONTROLLER)
         return pad_label(code);
+    /* On solo's name screen a letter key types, B's own too: Backspace goes back there (G64SoloType). */
+    if (nameTyping && input == IN_B && name_char(code))
+        code = SDL_SCANCODE_BACKSPACE;
     snprintf(text, sizeof text, "%s", settings_scancode_name(code));
     return text;
 }

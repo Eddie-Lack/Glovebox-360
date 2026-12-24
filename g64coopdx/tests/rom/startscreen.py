@@ -259,10 +259,10 @@ def round_one(args, work, display):
         ok &= check(joiner.wait_for(r"Start leaves the game that ended", 10, "log") is not None,
                     "Start leaves the game that ended")
         end = time.time() + 20
-        while time.time() < end and "start screen page:" not in joiner.text()[before:]:
+        while time.time() < end and "start screen page: JOIN GAME" not in joiner.text()[before:]:
             time.sleep(0.3)
-        ok &= check(joiner.proc.poll() is None and "start screen page:" in joiner.text()[before:],
-                    "the removed joiner is back on the start screen")
+        ok &= check(joiner.proc.poll() is None and "start screen page: JOIN GAME" in joiner.text()[before:],
+                    "the removed joiner is back on JOIN GAME")
     finally:
         host.stop()
         joiner.stop()

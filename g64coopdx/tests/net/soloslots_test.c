@@ -101,7 +101,7 @@ int main(void) {
     /* The boss of world 1 is bit 3. */
     CHECK(info[0].progress.worlds_done == 0x02);
     /* A damaged file's numbers are kept in range, and its name only holds what the font draws. */
-    CHECK(!strcmp(info[3].name, "XY-") && info[3].progress.levels == G64_SLOT_ALL_LEVELS);
+    CHECK(!strcmp(info[3].name, "XY!") && info[3].progress.levels == G64_SLOT_ALL_LEVELS);
     CHECK(info[3].progress.hub_target == G64_MAX_HUB && info[3].progress.hub_level == G64_MAX_HUB);
     CHECK(!info[1 + 1].used && !info[4].used);
     /* A short name ends where its letters do, and a name of nothing still has one. */
@@ -110,6 +110,12 @@ int main(void) {
     game(d, 5, "A B", 1, 0, 0, 0);
     CHECK(g64_slots_read(d, sizeof d, cart, 1, info) == 6);
     CHECK(!strcmp(info[2].name, "C") && !strcmp(info[4].name, "---") && !strcmp(info[5].name, "A B"));
+    /* The signs of the game's name screen stay. A byte that it doesn't have shows as "-". */
+    game(d, 2, "?:'", 1, 0, 0, 0);
+    game(d, 4, ".-,", 1, 0, 0, 0);
+    game(d, 5, "%_\xFF", 1, 0, 0, 0);
+    CHECK(g64_slots_read(d, sizeof d, cart, 1, info) == 6);
+    CHECK(!strcmp(info[2].name, "?:'") && !strcmp(info[4].name, ".-,") && !strcmp(info[5].name, "---"));
     blank(d);
     game(d, 0, "ABC", 0x0000000F, 0x00000003, 2, 2);
     game(d, 3, "xy!", 0xFFFFFFFF, 0, 200, 9);
