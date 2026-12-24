@@ -248,7 +248,13 @@ static void play_shot(g64_sound *s, const listener *l, const SoundEvent *e, shot
     played *p;
     if (v > 255)
         v = 255;
-    if (l->gameMix && e->mixed && !l->allAudible) {
+    if (e->flat) {
+        /* A script's sound without a place: its player alone hears it, or everyone. */
+        if (e->owner >= 0 && e->owner != l->me)
+            return;
+        vol = v;
+        pan = 128;
+    } else if (l->gameMix && e->mixed && !l->allAudible) {
         if (e->mixVol <= 0)
             return;
         vol = e->mixVol;

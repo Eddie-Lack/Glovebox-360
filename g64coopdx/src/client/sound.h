@@ -9,6 +9,7 @@
  *     table's state, not as a list of calls;
  *   - mixed for the local player's camera: sounds with a place get their volume and pan from it, and the ones it is
  *     too far from aren't played;
+ *   - a script's sound without a place (game.sound) is a one-shot at full volume, for its player or for everyone;
  *   - another player's own sounds without a place (a camera click) aren't played.
  * The reader keeps its own state outside the game. It never changes the game. */
 #ifndef G64_SOUND_H
