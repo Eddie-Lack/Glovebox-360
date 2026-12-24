@@ -7731,8 +7731,15 @@ int netplay_pause_mouse(float x, float y, int button) {
             return 1;
         }
     }
-    if (button == NETPLAY_MOUSE_PICK && row >= 0)
+    if (button == NETPLAY_MOUSE_PICK && row >= 0) {
+        static float lastX, lastY;
+        /* A click at another place than the last one is no double click. */
+        if (x - lastX > 8 || lastX - x > 8 || y - lastY > 8 || lastY - y > 8)
+            pauseQuiet = 0;
+        lastX = x;
+        lastY = y;
         mousePressed |= 0x8000;
+    }
     return 1;
 }
 

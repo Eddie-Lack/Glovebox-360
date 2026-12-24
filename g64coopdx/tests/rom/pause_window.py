@@ -1000,8 +1000,9 @@ def pad_name(args, work, display):
     """The controller's A on the Player section's NAME opens the Player window with the on-screen keyboard. A types its
     first key, Start takes the name, and B closes the window."""
     ok = True
-    # In edit mode Level select is gray: two downs go from Continue past it to Settings. Player is its fourth section.
-    steps = [(6, 600)] + [(12, f) for f in (620, 630)] + [(0, 660)] + [(12, f) for f in (670, 680, 690)] + \
+    # In edit mode there is no Checkpoint and Level select is gray: one down goes from Continue to Settings. Player is
+    # its fourth section.
+    steps = [(6, 600), (12, 620), (0, 660)] + [(12, f) for f in (670, 680, 690)] + \
         [(0, 700), (0, 720), (0, 750), (6, 780), (1, 810)]
     plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
     program = Program(args, work, "pad-name", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",

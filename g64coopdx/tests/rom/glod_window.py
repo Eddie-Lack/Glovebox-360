@@ -136,8 +136,8 @@ def online(args, work, display):
     folder = os.path.join(work, "glod", "g64coopdx", "Glover")
     with open(os.path.join(folder, "options.txt"), "w") as f:
         f.write("0 0 0 0 0 0 1 1\n\n%s\n9\n" % os.path.join(folder, "packs", "glod"))
-    # Start, down from Continue to Mod options, A, then down through its rows.
-    steps = ["300-300:1000:0:0"] + ["%d-%d:0:0:-80" % (f, f) for f in (320, 325, 330, 335)] + ["345-345:8000:0:0"] + \
+    # Start, down from Continue to Mod options, A (a pod race has no Checkpoint), then down through its rows.
+    steps = ["300-300:1000:0:0"] + ["%d-%d:0:0:-80" % (f, f) for f in (320, 325, 330)] + ["345-345:8000:0:0"] + \
         ["%d-%d:0:0:-80" % (f, f) for f in range(355, 420, 5)]
     one = Program(args, work, "glod", display, {"G64_LAUNCHER_ROUNDS": "alone", "G64_TEST_LEAVE": "600",
                                                 "G64_TEST_MENU_LOG": "1", "G64_TEST_INPUT": ";".join(steps)}, [])
