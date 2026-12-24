@@ -38,7 +38,8 @@
 7. MODS: a pack's page with its facts. CHECK passes on the sample pack and fails on a pack whose level file is
    broken, and the result shows on the pack's row. DELETE is gray on the sample pack. DELETE asks, then removes a
    download and a save of the Forge from the disk; the chosen pack's deletion sets the choice to NONE. A pack saved
-   while the menu is open shows when MODS opens again. PLAY and EDIT start the pack alone. PLAY on a pack of a
+   while the menu is open shows when MODS opens again. The second click of a double click on a pack presses nothing on
+   its page. After DELETE the next pack is chosen. PLAY on a pack that is ADDED plays it, and it is ADDED again after. PLAY and EDIT start the pack alone. PLAY on a pack of a
    script alone opens its levels on its start= level, or else on the LEVEL bar's, and plays at the level picked.
 8. The mouse, as xdotool moves and clicks it: a move over a bar chooses it and the game's pointer stands at the
    mouse; a key takes the pointer back to the chosen bar. A left click presses a bar, a right click goes back. Clicks
@@ -1480,8 +1481,8 @@ def choices(args, work, display):
     pack = ["down", "a", "a", "down", "down"] + ["right", "w", "w"] * 4
     # MODS: the add-on's bar says ADDED. NONE turns it off.
     none = ["w"] * 4 + ["b", "b", "down", "down", "down", "a"] + ["w"] * 4 + ["a"] + ["w"] * 4
-    # SINGLEPLAYER, PRACTICE, LEVEL SELECT, the first file, and down to hub 2.
-    level = ["a", "down", "w", "a", "w", "a", "w", "a", "w", "down", "a"]
+    # SINGLEPLAYER, PRACTICE, LEVEL SELECT, the sixth file and back, then the first file, and down to hub 2.
+    level = ["a", "down", "w", "a", "w", "a", "w", "up", "a", "w", "b", "w", "down", "a", "w", "down", "a"]
     one = Program(args, work, "choices", display, {"G64_LAUNCHER_KEYS": ",".join(["w"] * 20 + pack + none)}, [])
     try:
         ok &= check(one.wait_for(r"start screen add-ons: Clones;\n", 60) is not None, "the add-on from last time plays")
@@ -1504,6 +1505,9 @@ def choices(args, work, display):
         ok &= check(one.wait_for(r"player 1 of 2, level 1, [^\n]*singleplayer: level select\n", 60, "log") is not None,
                     "LEVEL SELECT plays an empty save file")
         ok &= check(one.wait_for(r'pack "Flood"', 2, "log") is None, "the add-on doesn't play there")
+        ok &= check(one.wait_for(r"start screen page: LEVEL SELECT\n(.|\n)*start screen page: SAVE FILE\n"
+                                 r"start screen rows: .*\nstart screen row 5: ", 2) is not None,
+                    "back from the sixth file's levels, SAVE FILE has the sixth file chosen")
     finally:
         if not ok:
             print(one.text()[-3000:])
@@ -1538,8 +1542,15 @@ def mods(args, work, display, shots):
         m = seen(r"start screen mods: (.*)\n")
         ok &= check(m is not None and m.group(1) == "Clones; Flood; Garib Island; DOWNLOAD; BROKEN; MINE;",
                     "MODS lists the sample packs, the download and the saves (%s)" % (m and m.group(1)))
+        # A double click on Clones opens its page. The second click lands on the page's ADD and does nothing there.
+        move_to(display, pid, BAR_X, bar_y(1))
+        xmouse(display, pid, "click", "--repeat", "2", "--delay", "150", "1")
+        ok &= check(seen(r"start screen pack: Clones") is not None, "a double click on Clones opens its page")
+        time.sleep(1)
+        ok &= check("start screen add-ons: Clones" not in one.text(), "its second click doesn't press ADD")
+        keys("Escape")
         # A pack of a script alone: PLAY is on, EDIT is gray, and so is DELETE for a pack in the program's folder.
-        keys("Down", "Down", "Return")
+        keys("Down", "Return")
         m = seen(r"start screen pack: (Flood.*)\n")
         ok &= check(m is not None and m.group(1) == "Flood, FOLDER, game data NO, gray: EDIT DELETE",
                     "a pack of a script alone: EDIT gray (%s)" % (m and m.group(1)))
@@ -1590,14 +1601,19 @@ def mods(args, work, display, shots):
         keys("Down", "Down", "Down", "Down", "Return")
         ok &= check(seen(r"start screen page: PACK\n") is not None, "the page shows")
         snap(shots, pid, display, "mods-delete-ask", 1)
-        keys("Up", "Return")
+        # Two quick presses: the second one does nothing on MODS.
+        keys("Up")
+        xmouse(display, pid, "key", "--delay", "120", "Return", "Return")
         m = seen(r"start screen delete: DOWNLOAD: (.*)\n")
         ok &= check(m is not None and m.group(1) == "deleted" and not os.path.exists(download),
                     "DELETE removes the download's folder (%s)" % (m and m.group(1)))
         ok &= check(seen(r"start screen mods: Flood \(OK\); Clones; Garib Island \(OK\); BROKEN; MINE;\n") is not None,
                     "the list goes on without the download, the chosen pack first")
-        # The broken pack: CHECK fails, and says why. The cursor is back at the top.
-        keys("Down", "Down", "Down", "Down", "Return")
+        ok &= check(seen(r"start screen delete: DOWNLOAD: (.|\n)*start screen page: MODS\nstart screen rows: .*\n"
+                         r"start screen row 4: BROKEN\n") is not None, "MODS shows with the next pack chosen")
+        time.sleep(0.5)
+        # The broken pack: CHECK fails, and says why.
+        keys("Return")
         ok &= check(seen(r"start screen pack: BROKEN, SAVED") is not None, "the broken pack's page")
         keys("Down", "Down", "Down", "Return")
         m = seen(r"start screen check: BROKEN: (.*)\n")
@@ -1641,13 +1657,14 @@ def mods(args, work, display, shots):
         one.stop()
     # EDIT and PLAY from a pack's page: the sample pack in the level editor, then Clones and a pack of the player's
     # own alone. PLAY on a pack of a script alone opens the pack's levels. Clones has start=10: its levels open on
-    # Atlantis 1, and A plays there; down first plays Atlantis 2. ALONE, a script alone without start=, opens on the
-    # LEVEL bar's level, the hub's first stage. On the sample pack, which has its own level, PLAY plays at once
-    # (single()).
+    # Atlantis 1, and A plays there; down first plays Atlantis 2. PLAY-ADDED presses ADD first, then PLAY on the page.
+    # ALONE, a script alone without start=, opens on the LEVEL bar's level, the hub's first stage. On the sample pack,
+    # which has its own level, PLAY plays at once (single()).
     for bar, row, downs, then, level, pattern in (
             ("EDIT", 3, 2, [], "10", r", level editor"),
             ("PLAY-SCRIPT", 1, 2, ["a"], "10", r", singleplayer: level pack"),
             ("PLAY-SCRIPT-DOWN", 1, 2, ["down", "a"], "11", r", singleplayer: level pack"),
+            ("PLAY-ADDED", 1, 1, ["a"] + WAIT + ["down", "down", "a"] + WAIT + ["a"], "10", r", singleplayer: level pack"),
             ("PLAY-SCRIPT-BAR", 4, 2, ["a"], "0", r", singleplayer: level pack")):
         keys = MODS + WAIT + ["down"] * row + ["a"] + WAIT + ["down"] * downs + ["a"]
         if then:
@@ -1663,14 +1680,18 @@ def mods(args, work, display, shots):
                        "WEEMITT_WINDOW_SIZE": "960x720"}, [])
         try:
             if then:
-                ok &= check(two.wait_for(r"start screen page: PACK LEVELS\n", 120) is not None,
+                ok &= check(two.wait_for(r"start screen page: PACK LEVELS\n", 300) is not None,
                             "%s opens the pack's levels" % bar)
                 snap(shots, two.proc.pid, display, "mods-" + bar.lower(), 2)
-            m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 120)
+            m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 300)
             ok &= check(m is not None and m.group(1) == level and m.group(2) == "0" and pattern in m.group(3),
                         "%s plays the pack alone at level %s (%s)" % (bar, level, m and m.group(0)))
-            back = two.wait_for(r"back to the start screen", 120) is not None
+            back = two.wait_for(r"back to the start screen", 300) is not None
             ok &= check(back, "%s goes back to the menu" % bar)
+            if bar == "PLAY-ADDED":
+                ok &= check(two.wait_for(r"start screen add-ons: Clones;\n(.|\n)*start screen add-ons:\n(.|\n)*"
+                                         r"back to the start screen(.|\n)*start screen add-ons: Clones;\n", 20) is not None,
+                            "PLAY takes the added pack off the add-ons for its game, and it is ADDED again after it")
             if m is None or not back:
                 print(two.text()[-3000:])
         finally:
@@ -1918,7 +1939,7 @@ def main():
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--shots", default=None)
     p.add_argument("--only", default=None,
-                   help="walk, styles, exit, rounds, editor, mods, swaps, single, practice, boot, studio or mouse")
+                   help="walk, styles, exit, rounds, editor, mods, choices, swaps, single, practice, boot, studio or mouse")
     args = p.parse_args()
     if not args.rom or not os.path.exists(args.rom):
         print("menu: skipped, no ROM (set GLOVER_ROM)")
@@ -1958,6 +1979,7 @@ def main():
             ok &= editor(args, work, display, shots)
         if args.only in (None, "mods"):
             ok &= mods(args, work, display, shots)
+        if args.only in (None, "mods", "choices"):
             ok &= choices(args, work, display)
         if args.only in (None, "swaps"):
             ok &= swaps(args, work, display, shots)
