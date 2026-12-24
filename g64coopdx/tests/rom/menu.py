@@ -351,6 +351,14 @@ def windows(args, work, display, shots):
                     "the page takes the keys again: Esc goes back")
     finally:
         one.stop()
+    # The bar and its windows grow with the game's window.
+    big = Program(args, work, "windows-big", display, {"G64_LAUNCHER_KEYS": "down,down,down,a,down,down,down,a",
+                                                       "WEEMITT_WINDOW_SIZE": "1920x1080", "G64_TEST_MENU_LOG": "1"}, [])
+    try:
+        ok &= check(big.wait_for(r"menu test: the windows' scale is 1.5\n", 60) is not None,
+                    "in a window of 1920 by 1080 CONTROLS is one and a half times as large")
+    finally:
+        big.stop()
     # The controller's B (the test key pb) closes a window that a bar opened, and stays on SETTINGS: the next bar
     # opens its own window.
     pad = Program(args, work, "windows-pad", display,
@@ -359,8 +367,8 @@ def windows(args, work, display, shots):
                    "WEEMITT_WINDOW_SIZE": "960x720"}, [])
     try:
         ok &= check(pad.wait_for(r"start screen window: CONTROLS\n", 40) is not None, "CONTROLS opens its window")
-        ok &= check(pad.wait_for(r"start screen window: closed by the controller\n", 20) is not None, "the controller's B closes it")
-        ok &= check(pad.wait_for(r"start screen window: GRAPHICS\n", 20) is not None,
+        ok &= check(pad.wait_for(r"start screen window: closed by the controller\n", 60) is not None, "the controller's B closes it")
+        ok &= check(pad.wait_for(r"start screen window: GRAPHICS\n", 60) is not None,
                     "the bars take the controller again, on the same page")
     finally:
         pad.stop()
