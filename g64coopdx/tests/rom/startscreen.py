@@ -285,7 +285,7 @@ def round_two(args, work, display):
             pass
         gone = time.time()
         ok &= check(host.proc.poll() is not None, "the host leaves")
-        m = joiner.wait_for(r"g64coopdx: the host stopped answering", 15, "log")
+        m = joiner.wait_for(r"g64coopdx: the host left", 15, "log")
         ok &= check(m is not None and time.time() - gone < 6,
                     "the joiner learns at once that the host left (%.1f s)" % (time.time() - gone))
     finally:
