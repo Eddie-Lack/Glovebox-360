@@ -212,6 +212,14 @@ static void settle(void) {
     run(40);
 }
 
+/* The moves between instances, one for each player who comes into one. */
+static unsigned moves;
+static void on_move(void *user, int player, int type, int from, int level, int world, uint32_t join,
+                    const g64_progress *progress) {
+    (void)user, (void)player, (void)type, (void)from, (void)level, (void)world, (void)join, (void)progress;
+    moves++;
+}
+
 static void start(Engine *e, const void *boot, int players, unsigned members, int level) {
     uint32_t none[16][2];
     int p;
@@ -222,6 +230,8 @@ static void start(Engine *e, const void *boot, int players, unsigned members, in
     host = g64_ihost_new_with(e, boot, players, members, none, level, DEADLINE, host_send, NULL);
     if (host)
         g64_ihost_set_edit(host, 1);
+    if (host)
+        g64_ihost_on_move(host, on_move, NULL);
     for (p = 0; p < PLAYERS; p++) {
         ids[p] = p;
         player[p] = NULL;
@@ -459,6 +469,31 @@ static void cheats(Engine *e, const void *boot) {
     check(notes_of(1, "P0: GO TO PIRATES 1 (P1)") == 1 && notes_of(1, "P0: GO TO PIRATES 1 (EVERYONE)") == 1 &&
               strstr(noteText[1], "P2: GO TO") == NULL,
           "a level select for others is named in the chat; a player who sends only themselves is not");
+    /* A player who chooses the level they are in comes to its start: into the same game while others play there, else
+       into a new one. A send to everyone moves nobody who is there. */
+    {
+        int id = g64_iclient_instance(player[2]), old;
+        unsigned at = moves;
+        /* The level editor's level keeps its edits: there they stay. */
+        ask(2, G64_CHEAT_SEND, 2, PIRATES1, 0);
+        check(moves == at, "in the level editor a player who chooses their own level stays");
+        g64_ihost_set_edit(host, 0);
+        ask(2, G64_CHEAT_SEND, 2, PIRATES1, 0);
+        check(moves == at + 1 && g64_iclient_instance(player[2]) == id && g64_ihost_instances(host) == 1 && same(7u),
+              "a player who chooses their own level comes back to it, and the others play on");
+        ask(0, G64_CHEAT_SEND, 0, ATLANTIS1, 0);
+        old = g64_iclient_instance(player[0]);
+        ask(0, G64_CHEAT_SEND, 0, ATLANTIS1, 0);
+        check(g64_iclient_instance(player[0]) != old && g64_iclient_level(player[0]) == ATLANTIS1 &&
+                  g64_ihost_instances(host) == 2,
+              "alone in the level, they start it again");
+        at = moves;
+        ask(0, G64_CHEAT_SEND, -1, ATLANTIS1, 0);
+        check(moves == at + 2 && g64_ihost_instances(host) == 1 && same(7u),
+              "a send to everyone leaves the player who is there already");
+        clean(3, "after a level started again");
+        g64_ihost_set_edit(host, 1);
+    }
     run(200);
     ask(0, G64_CHEAT_SEND, -1, G64_CHEAT_HUB, 0);
     check(g64_ihost_level_of(host, 0) == HUB8 && g64_ihost_level_of(host, 1) == HUB8 &&
