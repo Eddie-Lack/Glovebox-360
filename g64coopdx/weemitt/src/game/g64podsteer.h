@@ -75,13 +75,14 @@ typedef struct {
     float repairWear;  /* it repairs past this wear */
     int32_t mistakeIn; /* about one mistake in this many frames; 0 for none */
     int32_t boostUse;  /* 1 when it boosts */
+    float boostPast;   /* a boost goes on up to this many times the speed it drives at */
 } G64PSSkill;
 
 static const G64PSSkill g64ps_skills[G64PS_SKILLS] = {
-    {0.84f, 7.0f, 1.25f, 60.0f, 50.0f, 300, 0},
-    {0.91f, 7.5f, 1.1f, 75.0f, 60.0f, 600, 1},
-    {0.97f, 8.0f, 1.0f, 82.0f, 60.0f, 1200, 1},
-    {1.0f, 8.5f, 0.95f, 84.0f, 65.0f, 0, 1},
+    {0.84f, 7.0f, 1.25f, 60.0f, 50.0f, 300, 0, 1.0f},
+    {0.91f, 7.5f, 1.1f, 75.0f, 60.0f, 600, 1, 1.2f},
+    {0.97f, 8.0f, 1.0f, 82.0f, 60.0f, 1200, 1, 1.3f},
+    {1.0f, 8.5f, 0.95f, 84.0f, 65.0f, 0, 1, 1.45f},
 };
 
 /* A bot's state: 4-byte words only. */
@@ -91,6 +92,8 @@ typedef struct {
     int32_t mistake;  /* frames left of a mistake: it steers late */
     int32_t boostStep;/* 0 none; 1 the throttle let go; 2 pressed again */
     int32_t skill;
+    float form;       /* its form in this race, from its seed: times the speed it drives at */
+    float pace;       /* and its pace for the nearest player (g64ps_pace), or 1 */
 } G64PSBot;
 
 /* A pod near the bot: its place and its velocity. */
@@ -246,6 +249,7 @@ static float g64ps_bend(const G64PSLine *l, const G64PSProgress *from, float nea
 }
 
 /* A new bot: its skill and its seed. */
+#define G64PS_FORM 0.03f /* a bot's best and worst form: a race of the same racers ends differently each time */
 static void g64ps_bot_init(G64PSBot *b, int32_t skill, uint32_t seed) {
     b->rng = seed * 2654435761u + 0x9E3779B9u;
     if (!b->rng)
@@ -254,6 +258,20 @@ static void g64ps_bot_init(G64PSBot *b, int32_t skill, uint32_t seed) {
     b->offset = ((float)(g64ps_next(&b->rng) % 1000) / 1000.0f - 0.5f) * 0.8f;
     b->mistake = 0;
     b->boostStep = 0;
+    b->form = 1.0f + ((float)(g64ps_next(&b->rng) % 1001) / 500.0f - 1.0f) * G64PS_FORM;
+    b->pace = 1.0f;
+}
+
+/* A bot's pace from its way ahead of the nearest player's pod, in segments (less than 0 behind it): a little slower
+   far ahead, a little faster far behind. Within G64PS_PACE_FREE segments it drives as it is. */
+#define G64PS_PACE_FREE 4.0f
+#define G64PS_PACE_FULL 24.0f
+#define G64PS_PACE_SLOW 0.05f
+#define G64PS_PACE_FAST 0.05f
+static float g64ps_pace(float ahead) {
+    float off = g64pp_abs(ahead) - G64PS_PACE_FREE;
+    off = g64pp_clamp(off / (G64PS_PACE_FULL - G64PS_PACE_FREE), 0.0f, 1.0f);
+    return ahead > 0.0f ? 1.0f - G64PS_PACE_SLOW * off : 1.0f + G64PS_PACE_FAST * off;
 }
 
 /* The bot's input for this frame. others holds the other pods near it, count of them. */
@@ -263,6 +281,7 @@ static G64PPInput g64ps_drive(G64PSBot *bot, const G64PPParams *par, const G64PP
     G64PPInput in;
     float v = g64pp_forward(b), look, target[3], dx, dz, len, side, ahead, bend, want, across = bot->offset;
     float wear = b->wear[0] > b->wear[1] ? b->wear[0] : b->wear[1], heat = b->heat[0] > b->heat[1] ? b->heat[0] : b->heat[1];
+    float share = sk->speedShare * bot->form * bot->pace;
     int32_t k, burning = b->fire[0] || b->fire[1];
     in.stickX = in.stickY = 0;
     in.throttle = 1;
@@ -307,13 +326,14 @@ static G64PPInput g64ps_drive(G64PSBot *bot, const G64PPParams *par, const G64PP
         float spot[3], w, allow;
         g64ps_ahead_w(l, at, d, 0.0f, spot, &w);
         /* A narrow stretch allows less: a pod off its side falls or hits a wall. */
-        allow = par->top * sk->speedShare * (1.0f - g64pp_clamp(bk * 1.6f * sk->cornerCare, 0.0f, 0.8f)) *
+        allow = par->top * share * (1.0f - g64pp_clamp(bk * 1.6f * sk->cornerCare, 0.0f, 0.8f)) *
                     g64pp_clamp((w + G64PS_NARROW_ADD) / G64PS_NARROW_FULL, G64PS_NARROW_MIN, 1.0f) +
                 d * G64PS_SLOW_PER_UNIT;
         if (allow < want)
             want = allow;
     }
-    if (v > want * 1.08f)
+    /* Too fast for a turn ahead: the air brake. Too fast for the straight, after a boost: it only lets go. */
+    if (v > want * 1.08f && (want < par->top * share * 0.97f || !sk->boostUse))
         in.brake = 1, in.throttle = 0;
     else if (v > want)
         in.throttle = 0;
@@ -330,7 +350,7 @@ static G64PPInput g64ps_drive(G64PSBot *bot, const G64PPParams *par, const G64PP
        goes on past the speed it would drive at, until its heat or a turn. */
     if (sk->boostUse && !burning) {
         if (b->boosting) {
-            in.throttle = heat < sk->heatStop && bend <= 0.25f && v < want * 1.1f;
+            in.throttle = heat < sk->heatStop && bend <= 0.25f && v < want * sk->boostPast;
             in.brake = 0;
             bot->boostStep = 0;
         } else if (b->boostCharge >= 1.0f && bend < 0.12f && heat < sk->heatStop - 30.0f) {

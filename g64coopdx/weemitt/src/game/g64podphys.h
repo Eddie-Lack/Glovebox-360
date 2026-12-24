@@ -23,6 +23,8 @@
 enum { G64PP_TOP, G64PP_ACCEL, G64PP_TURN, G64PP_TRACTION, G64PP_BRAKE, G64PP_COOL, G64PP_REPAIR };
 
 /* The physics' constants. */
+#define G64PP_TOP_LOW 41.0f      /* top speed at stat 0 and at stat 200, units a frame */
+#define G64PP_TOP_HIGH 47.0f
 #define G64PP_HOVER 10.0f        /* the pod's height over the ground */
 #define G64PP_STEP 36.0f         /* a rise up to this is a slope or a step; more is a wall */
 #define G64PP_GRAVITY 2.2f       /* units a frame, each frame */
@@ -48,10 +50,18 @@ enum { G64PP_TOP, G64PP_ACCEL, G64PP_TURN, G64PP_TRACTION, G64PP_BRAKE, G64PP_CO
 #define G64PP_SNAP_FRAMES 6
 #define G64PP_WALL_BOUNCE 0.3f
 #define G64PP_WALL_SAFE 6.0f /* speed into a wall that does no harm */
+#define G64PP_WALL_RUB 0.997f /* the speed kept in each touch: a pod that leans on a wall is slower than one on the road */
+#define G64PP_WALL_TURN 0.08f /* the share of the nose's way into the wall that each touch takes away */
 #define G64PP_WALL_HURT 0.8f /* wear for each unit past it */
 #define G64PP_HARD_HIT 14.0f /* a hit this hard ends a boost */
 #define G64PP_POD_HURT 0.5f  /* wear for each unit of closing speed between two pods, past G64PP_WALL_SAFE */
 #define G64PP_WATER 0.8f     /* top speed's share over water */
+/* The slipstream: the calm air behind another pod. */
+#define G64PP_DRAFT_TOP 0.06f    /* top speed's gain in the middle of it */
+#define G64PP_DRAFT_NEAR 40.0f   /* it reaches from this far behind a pod */
+#define G64PP_DRAFT_FAR 500.0f   /* to this far, fainter with the distance */
+#define G64PP_DRAFT_SIDE 45.0f   /* and this far to each side of that pod's path */
+#define G64PP_DRAFT_SPEED 0.6f   /* both pods go at least this share of the top speed */
 /* Boost. */
 #define G64PP_BOOST_READY 0.6f /* the share of top speed from which the meter charges */
 #define G64PP_BOOST_CHARGE 12   /* frames of nose down that fill the meter */
@@ -115,6 +125,7 @@ typedef struct {
     int32_t water;       /* 1 over water at the last substep */
     float hit;           /* the hardest hit this frame, units a frame into the wall or the other pod */
     float landed;        /* the landing speed this frame, or 0 */
+    float draft;         /* the slipstream, 0 to 1: it builds up and fades in about a second */
 } G64PPBody;
 
 #define G64PP_NO_GROUND (-1.0e9f)
@@ -153,7 +164,7 @@ static float g64pp_lerp_stat(int32_t stat, float lo, float hi) {
 static G64PPParams g64pp_params(const int32_t stats[G64PP_STATS]) {
     G64PPParams p;
     float seconds;
-    p.top = g64pp_lerp_stat(stats[G64PP_TOP], 32.0f, 56.0f);
+    p.top = g64pp_lerp_stat(stats[G64PP_TOP], G64PP_TOP_LOW, G64PP_TOP_HIGH);
     seconds = g64pp_lerp_stat(stats[G64PP_ACCEL], 7.0f, 2.5f);
     p.accel = 1.47f * p.top / (seconds * 20.0f);
     p.turnGain = g64pp_lerp_stat(stats[G64PP_TURN], 0.15f, 0.6f);
@@ -225,6 +236,7 @@ static float g64pp_top(const G64PPParams *p, const G64PPBody *b) {
         float g = (float)b->boostTime / (float)G64PP_BOOST_GROW_FRAMES;
         t *= G64PP_BOOST_START + G64PP_BOOST_GROW * (g > 1.0f ? 1.0f : g);
     }
+    t *= 1.0f + G64PP_DRAFT_TOP * b->draft;
     t *= e;
     if (b->repairTime > 0 && !b->boosting)
         t *= p->repairCap;
@@ -363,9 +375,10 @@ static void g64pp_thrust(const G64PPParams *p, G64PPBody *b, const G64PPInput *i
 }
 
 /* Grip: the sideways speed shrinks to keep (less in a slide, more in a snap). The speed that goes turns toward the
-   facing, so a turn keeps most of the pod's speed. */
+   facing, so a turn keeps most of the pod's speed. Grip never adds speed: without that limit a pod that leans on a
+   wall speeds up in each substep, because the wall turns its speed sideways again. */
 static void g64pp_grip(const G64PPParams *p, G64PPBody *b, int32_t slide) {
-    float v = g64pp_forward(b), sideX, sideZ, keep = p->keep, lost, side;
+    float v = g64pp_forward(b), sideX, sideZ, keep = p->keep, lost, side, was = g64pp_flat_speed(b), now;
     if (b->air > 0)
         return;
     if (slide)
@@ -384,6 +397,11 @@ static void g64pp_grip(const G64PPParams *p, G64PPBody *b, int32_t slide) {
         b->vx += b->fx * lost * 0.8f;
         b->vz += b->fz * lost * 0.8f;
     }
+    now = g64pp_flat_speed(b);
+    if (now > was) {
+        b->vx *= was / now;
+        b->vz *= was / now;
+    }
 }
 
 /* Takes wear on the side of a hit. side < 0 is the left engine, > 0 the right, 0 both. */
@@ -400,21 +418,33 @@ static void g64pp_hurt(G64PPBody *b, float wear, float side) {
     b->wear[1] = g64pp_clamp(b->wear[1], 0.0f, G64PP_WEAR_MAX);
 }
 
-/* A hit on a wall with normal (nx, nz): the speed into it bounces back in part, and hurts. */
+/* A hit on a wall with normal (nx, nz): the speed into it bounces back in part, and hurts. A frame's substeps may each
+   touch the wall: the engines take the wear of the hardest touch, once. The wall turns the nose along itself: a pod that
+   comes in at an angle slides on and doesn't stick with its nose in the wall. */
 static void g64pp_wall(G64PPBody *b, float nx, float nz) {
-    float into = b->vx * nx + b->vz * nz, side;
+    float into = b->vx * nx + b->vz * nz, side, felt, nose = b->fx * nx + b->fz * nz, len;
     if (into >= 0.0f)
         return;
+    felt = b->hit > G64PP_WALL_SAFE ? b->hit : G64PP_WALL_SAFE;
     b->vx -= (1.0f + G64PP_WALL_BOUNCE) * into * nx;
     b->vz -= (1.0f + G64PP_WALL_BOUNCE) * into * nz;
+    b->vx *= G64PP_WALL_RUB;
+    b->vz *= G64PP_WALL_RUB;
     if (-into > b->hit)
         b->hit = -into;
     /* The wall's side of the pod: the normal points away from the wall, so the wall is on the side of -n. Right of
        the facing is (-fz, fx). */
     side = -(nx * -b->fz + nz * b->fx);
-    g64pp_hurt(b, (-into - G64PP_WALL_SAFE) * G64PP_WALL_HURT, side);
+    g64pp_hurt(b, (-into - felt) * G64PP_WALL_HURT, side);
     if (-into > G64PP_HARD_HIT)
         b->boosting = 0, b->boostTime = 0;
+    if (nose < 0.0f) {
+        b->fx -= nx * nose * G64PP_WALL_TURN;
+        b->fz -= nz * nose * G64PP_WALL_TURN;
+        len = g64pp_sqrt(b->fx * b->fx + b->fz * b->fz);
+        if (len > 0.0f)
+            b->fx /= len, b->fz /= len;
+    }
 }
 
 /* One substep's move: turn, grip, the path in x and z with walls, then the height over the ground. */
@@ -543,6 +573,20 @@ static int32_t g64pp_pair(G64PPBody *a, G64PPBody *b) {
         g64pp_hurt(b, (close - G64PP_WALL_SAFE) * G64PP_POD_HURT, side);
     }
     return 1;
+}
+
+/* The slipstream at pod b from a pod at (x, z) with velocity (vx, vz): 0 to 1. */
+static float g64pp_draft_from(const G64PPParams *p, const G64PPBody *b, float x, float z, float vx, float vz) {
+    float dx = x - b->x, dz = z - b->z, fwd = dx * b->fx + dz * b->fz, side = dx * -b->fz + dz * b->fx;
+    if (fwd < G64PP_DRAFT_NEAR || fwd > G64PP_DRAFT_FAR || side > G64PP_DRAFT_SIDE || side < -G64PP_DRAFT_SIDE ||
+        g64pp_forward(b) < G64PP_DRAFT_SPEED * p->top || vx * b->fx + vz * b->fz < G64PP_DRAFT_SPEED * p->top)
+        return 0.0f;
+    return 1.0f - (fwd - G64PP_DRAFT_NEAR) / (G64PP_DRAFT_FAR - G64PP_DRAFT_NEAR);
+}
+
+/* The pod's slipstream moves toward the strongest one it is in. Once a frame. */
+static void g64pp_draft(G64PPBody *b, float strongest) {
+    b->draft += (strongest - b->draft) * 0.1f;
 }
 
 /* 1 when an engine is worn out: the pod explodes. */

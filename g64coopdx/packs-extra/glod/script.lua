@@ -751,7 +751,7 @@ function on_frame()
     part(p3, 0),
   }
   -- The seconds the results show before the next race starts by itself on another track; 0 for never.
-  local auto = game.option(8, "AUTO NEXT", 0, 0, 60, 5, "S")
+  local auto = game.option(8, "AUTO NEXT", 20, 0, 60, 5, "S")
   -- The mode: 0 the race, 1 Garib Dash, 2 Ball Run, 3 Last Glove, 4 a race of 16 computer racers to watch.
   local mode = game.option(12, "MODE", 0, 0, 4, 1, "RACE|GARIB DASH|BALL RUN|LAST GLOVE|WATCH")
   -- Online: the highest grade at which each player's own parts count. 1 is stock parts for everyone.

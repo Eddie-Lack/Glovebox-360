@@ -20,8 +20,8 @@
  *      the stock pick. Two players and 5 bots, then 16 players, then 3 players and 13 bots on a full grid with a
  *      fourth player who joins during the race and takes the last bot's pod.
  *   8. The modes on Practice Run: Garib Dash with 2 players and 5 bots, then 16 players; Ball Run and Last Glove with
- *      2 players and 5 bots. Garibs are taken and the most garibs wins; balls are dropped and taken back; in Last
- *      Glove a pod goes out at each lap until one is left, which wins.
+ *      2 players and 5 bots. Garibs are taken and the most garibs wins; a pod that drops its ball comes back with it;
+ *      in Last Glove the last pods go out at each lap until one is left, which wins.
  * In runs 1 and 2 no machine is told of a desync, every hash check of the host matches, and frames were run again.
  * Machine 0 draws views as the window program does, with the chase camera of each player's pod. Each view leaves
  * port_hash_ram as it found it.

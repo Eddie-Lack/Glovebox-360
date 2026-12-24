@@ -77,7 +77,7 @@ static int pick_focus(g64_podwatch *w, const g64_podwatch_race *r) {
             score -= 4;
         for (j = 0; j < 3; j++)
             if (w->recent[j] == k)
-                score -= 2;
+                score -= 3;
         if (score > bestScore) {
             bestScore = score;
             best = k;
@@ -238,7 +238,7 @@ static int try_shot(g64_podwatch *w, const g64_podwatch_race *r, const g64_podwa
             w->reach = reach[shot == G64_PODWATCH_SAFE][shot == G64_PODWATCH_SIDE ? k & 1 : k];
             pose(w, r, &v);
             bad = world->sight(world->ctx, v.eye, v.aim);
-            if (bad == 0 || (shot == G64_PODWATCH_SAFE && !(bad & (G64_PODWATCH_UNDER_ROAD | G64_PODWATCH_IN_WALL))))
+            if (bad == 0 || (shot == G64_PODWATCH_SAFE && !(bad & G64_PODWATCH_NEVER)))
                 break;
         }
         return bad;

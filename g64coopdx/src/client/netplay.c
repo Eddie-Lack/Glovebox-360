@@ -8090,6 +8090,7 @@ static int forgeCamSet;        /* the edit camera has a place */
 /* The Forge's back sides: this machine's choice (on at first), and whether the view drawn last was the edit view.
    They change only the picture (gfx_set_back_faces). */
 static int forgeBackSides = 1;
+static int podGame;   /* 1 once a script ran a pod race in this session: a race moves everyone to the next track */
 static int podMirror; /* the view drawn last is of a mirrored Glod track */
 static int forgeEditDrawn;
 static float forgeGameEye[3], forgeGameLook[3]; /* the game's camera while the player played */
@@ -9709,6 +9710,7 @@ static void pod_results(void) {
     int k, n = 0;
     if (!G64PodRunning())
         return;
+    podGame = 1;
     if (ghostShow != NULL && !ghostTold) {
         plog_printf("g64coopdx: a ghost of %u frames, %u to the finish", (unsigned)ghostShow->frames,
                     (unsigned)ghostShow->time);
@@ -9899,7 +9901,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     }
     {
         /* Another player who goes to another level: the chat says where, by the level names of g64pack levels. The
-           host knows at once; a joiner learns it with the list of players. */
+           host knows at once; a joiner learns it with the list of players. In a pod race's session it says nothing. */
         static int levelSeen[G64_SESSION_MAX_PLAYERS];
         static int levelsFor = -1;
         int p;
@@ -9910,7 +9912,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         }
         for (p = 0; p < players && p < G64_SESSION_MAX_PLAYERS; p++) {
             int level = p != me && player_in(p) ? netplay_player_level(p) : -1;
-            if (level >= 0 && levelSeen[p] >= 0 && level != levelSeen[p]) {
+            if (level >= 0 && levelSeen[p] >= 0 && level != levelSeen[p] && !podGame) {
                 char note[80];
                 snprintf(note, sizeof note, "%s went to %s", netplay_display_name(p), g64_level_name(level));
                 chat_add(-1, note);
@@ -10465,7 +10467,7 @@ const char *netplay_status(void) { return status; }
    its players, its pack, its chat and the level editor's or singleplayer's mode, which a lobby never has. */
 static void game_end(int lobby) {
     int i;
-    podPickSent = podPickTold = podMirror = 0;
+    podPickSent = podPickTold = podMirror = podGame = 0;
     rb_engine_release();
     if (iclient) {
         g64_iclient_free(iclient);
