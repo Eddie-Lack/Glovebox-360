@@ -8,6 +8,7 @@
 
 #include "../../weemitt/src/lib/glover.h"
 #include "crowdsound.h"
+#include "slotsound.h"
 #include "podsound.h"
 #include "soundswap.h"
 
@@ -128,6 +129,26 @@ static void crowd_mix(int16_t *out, int frames) {
     g64_crowd_mix(&crowd, out, frames);
 }
 
+/* The Deluxe pause menu's slot machine (slotsound.h), mixed in the same way. It follows the player's effects volume
+   alone. */
+static g64_slotsnd slotsnd;
+static SDL_atomic_t slotSpin, slotCount[G64_SLOTSND_KINDS], slotArg[G64_SLOTSND_KINDS];
+static int slotSeen[G64_SLOTSND_KINDS];
+
+static void slots_mix(int16_t *out, int frames) {
+    int k;
+    g64_slotsnd_set(&slotsnd, SDL_AtomicGet(&slotSpin), SDL_AtomicGet(&effectsGain) * 10);
+    for (k = 0; k < G64_SLOTSND_KINDS; k++) {
+        int c = SDL_AtomicGet(&slotCount[k]);
+        if (c == slotSeen[k])
+            continue;
+        slotSeen[k] = c;
+        g64_slotsnd_trigger(&slotsnd, k, SDL_AtomicGet(&slotArg[k]));
+    }
+    if (g64_slotsnd_active(&slotsnd))
+        g64_slotsnd_mix(&slotsnd, out, frames);
+}
+
 static void pod_mix(int16_t *out, int frames) {
     g64_podsnd_mix m;
     int *w = (int *)&m, k;
@@ -180,6 +201,7 @@ static void SDLCALL callback(void *user, Uint8 *stream, int len) {
     memset(out + got * 2, 0, (size_t)(frames - got) * 4);
     crowd_mix(out, frames);
     pod_mix(out, frames);
+    slots_mix(out, frames);
     g64_sndmix_mix(&sndMix, out, frames,
                    (int)((long long)SDL_AtomicGet(&effectsGain) * 10 * SDL_AtomicGet(&effectsMaster) / 0x7FFF),
                    (int)((long long)SDL_AtomicGet(&musicGain) * 10 * SDL_AtomicGet(&musicMaster) / 0x7FFF));
@@ -403,6 +425,10 @@ int soundout_open(const unsigned char *rom, unsigned long romSize) {
         crowdSeen[k] = SDL_AtomicGet(&crowdCount[k]);
     SDL_AtomicSet(&podWant[0], 0);
     g64_podsnd_init(&podsnd, rate, 0x9B05688Cu);
+    SDL_AtomicSet(&slotSpin, 0);
+    g64_slotsnd_init(&slotsnd, rate, 0x3C6EF372u);
+    for (int k = 0; k < G64_SLOTSND_KINDS; k++)
+        slotSeen[k] = SDL_AtomicGet(&slotCount[k]);
     g64_sndmix_init(&sndMix, rate);
     songNow = songSwapped = 0;
     for (int k = 0; k < G64_PODSND_KINDS; k++)
@@ -587,6 +613,15 @@ void soundout_pod_event(int kind) {
     if (kind < 0 || kind >= G64_PODSND_KINDS)
         return;
     SDL_AtomicIncRef(&podCount[kind]);
+}
+
+void soundout_slots(int spin) { SDL_AtomicSet(&slotSpin, spin); }
+
+void soundout_slots_event(int kind, int arg) {
+    if (kind < 0 || kind >= G64_SLOTSND_KINDS)
+        return;
+    SDL_AtomicSet(&slotArg[kind], arg);
+    SDL_AtomicIncRef(&slotCount[kind]);
 }
 
 void soundout_crowd_event(int kind, int side) {

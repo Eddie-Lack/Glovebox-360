@@ -1257,6 +1257,17 @@ build/tests/crowdsound_test.exe: tests/net/crowdsound_test.c src/client/crowdsou
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/crowdsound_test.c src/client/crowdsound.c -lm
 
+# The Deluxe pause menu's slot machine and its sounds, without the game or a sound device (tests/net/slots_test.c).
+# The samples are integers, so Linux and Windows print the same.
+SLOTS_SRCS := tests/net/slots_test.c src/client/pauseslots.c src/client/slotsound.c
+build/tests/slots_test: $(SLOTS_SRCS) src/client/pauseslots.h src/client/slotsound.h
+	@mkdir -p build/tests
+	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ $(SLOTS_SRCS)
+
+build/tests/slots_test.exe: $(SLOTS_SRCS) src/client/pauseslots.h src/client/slotsound.h
+	@mkdir -p build/tests
+	$(MINGW64) $(CFLAGS_TEST) -static -o $@ $(SLOTS_SRCS)
+
 # Glod's race sound, without the game or a sound device (tests/net/podsound_test.c). Its samples are integers, so
 # Linux and Windows print the same.
 build/tests/podsound_test: tests/net/podsound_test.c src/client/podsound.c src/client/podsound.h
@@ -1624,7 +1635,7 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
         build/tests/pack_test build/tests/lua_test build/g64pack build/tests/levcheck_test build/tests/bankcheck_test \
         build/tests/packsend_test build/tests/mouselook_test build/tests/stickgate_test build/tests/framepace_test build/tests/freecam_test \
         build/tests/forge_test build/tests/editcam_test build/tests/forgelev_test build/tests/soloslots_test build/tests/practicefile_test build/tests/prmenu_test build/tests/packdir_test \
-        build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test \
+        build/tests/firstperson_test build/tests/vrview_test build/tests/packopts_test build/tests/crowdsound_test build/tests/slots_test \
         build/tests/interp_test build/tests/osk_test build/tests/pausemenu_test build/tests/podsound_test \
         build/tests/podwatch_test
 	@mkdir -p build/tests/pack-linux
@@ -1679,6 +1690,8 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	tail -1 build/tests/pausemenu_test.out
 	build/tests/crowdsound_test > build/tests/crowdsound_test.out || { cat build/tests/crowdsound_test.out; exit 1; }
 	tail -1 build/tests/crowdsound_test.out
+	build/tests/slots_test > build/tests/slots_test.out || { cat build/tests/slots_test.out; exit 1; }
+	tail -1 build/tests/slots_test.out
 	build/tests/podsound_test > build/tests/podsound_test.out || { cat build/tests/podsound_test.out; exit 1; }
 	tail -1 build/tests/podsound_test.out
 	build/tests/podwatch_test > build/tests/podwatch_test.out || { cat build/tests/podwatch_test.out; exit 1; }
@@ -1706,7 +1719,7 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
               build/tests/editcam_test.exe build/tests/forgelev_test.exe build/tests/soloslots_test.exe build/tests/practicefile_test.exe build/tests/prmenu_test.exe build/tests/packdir_test.exe \
               build/tests/firstperson_test.exe build/tests/vrview_test.exe build/tests/packopts_test.exe \
               build/tests/interp_test.exe build/tests/osk_test.exe build/tests/pausemenu_test.exe \
-              build/tests/crowdsound_test.exe build/tests/podsound_test.exe test-c
+              build/tests/crowdsound_test.exe build/tests/podsound_test.exe build/tests/slots_test.exe test-c
 	@mkdir -p build/tests/pack-windows
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/mouselook_test.exe | tr -d '\r' \
 	    > build/tests/mouselook_test-windows.out
@@ -1732,6 +1745,10 @@ test-windows: build/tests/loopback.exe build/tests/udp_test.exe build/tests/sess
 	    > build/tests/crowdsound_test-windows.out
 	tail -1 build/tests/crowdsound_test-windows.out
 	cmp build/tests/crowdsound_test.out build/tests/crowdsound_test-windows.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/slots_test.exe | tr -d '\r' \
+	    > build/tests/slots_test-windows.out
+	tail -1 build/tests/slots_test-windows.out
+	cmp build/tests/slots_test.out build/tests/slots_test-windows.out
 	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/podsound_test.exe | tr -d '\r' \
 	    > build/tests/podsound_test-windows.out
 	tail -1 build/tests/podsound_test-windows.out
