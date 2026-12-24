@@ -15,6 +15,8 @@ PORT_C_BEGIN
 #include "g64hide.h"
 #include "g64practice.h"
 void G64PaneArrowsDraw(void);
+s32 G64PaneOverShown(void);
+extern s32 g64ViewDraw;
 #include "soundtable.h"
 #include "camera.h"
 #include "maths.h"
@@ -836,6 +838,7 @@ void ControllerStep(void) {
    frame (SendLastFrame); the port draws them as soon as this returns (port_frame). */
 void GraphicsStep(void) {
     s32 len = 0; // computed but never used
+    s32 paneOverFade;
     f32 moved;
     f32 dist;
 
@@ -953,12 +956,20 @@ void GraphicsStep(void) {
             if (port_draw_mark_hook != NULL) {
                 port_draw_mark_hook(PORT_DRAW_HUD, NULL);
             }
+            /* g64coopdx: a game that stands still under its pause menu, in a view draw only, shows the pane over the
+               star wipe and the fade (g64players.c, G64PaneOver). */
+            paneOverFade = g64ViewDraw && G64PaneOverShown() == 2;
+            if (paneOverFade) {
+                PrintFadeOverlay();
+            }
             PrintOverlays();
             ShowText();
             /* g64coopdx: the pause pane's scroll arrows, over its text (g64players.c). */
             G64PaneArrowsDraw();
             PrintOverlaysBehind();
-            PrintFadeOverlay();
+            if (!paneOverFade) {
+                PrintFadeOverlay();
+            }
             CleanupAndSendDisplayList(0, 0);
         }
     }

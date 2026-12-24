@@ -176,18 +176,20 @@ static void test_free(void) {
     check(n == 7 && tracks[4] == 10, "the Atlantis Cup's tracks open with it");
     was = s;
     field(r, 2, 30, 1);
-    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, &o);
+    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, 1, &o);
     check(o.place == 2 && o.best && s.best[9] == 2002 && s.bestRacer[9] == 0 && s.money == was.money &&
               memcmp(s.parts, was.parts, sizeof s.parts) == 0,
           "a free race keeps its best time, and no money or wear");
     field(r, 3, 0, 0);
-    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, &o);
+    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, 1, &o);
     check(o.place == 3 && !o.best && s.best[9] == 2002, "a slower time is not kept");
-    r[0].racer = 24;
     r[0].clock = 1000;
-    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, &o);
+    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, 0, &o);
+    check(o.place == 3 && !o.best && s.best[9] == 2002, "a race that isn't timed keeps no time");
+    r[0].racer = 24;
+    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, 1, &o);
     check(s.best[9] == 2002, "a wrong racer keeps no time");
-    g64_podtour_free_result(&s, 43, r, G64PE_RACERS, &o);
+    g64_podtour_free_result(&s, 43, r, G64PE_RACERS, 1, &o);
     check(o.place == 0, "a wrong level changes nothing");
 }
 
@@ -229,12 +231,12 @@ static void test_codes(void) {
     /* The Ball: Bubble Chute finished without damage, in free play. */
     g64_podsave_new(&s, "BALL");
     field(r, 3, 5, 0);
-    g64_podtour_free_result(&s, G64PT_BALL_LEVEL, r, G64PE_RACERS, &o);
+    g64_podtour_free_result(&s, G64PT_BALL_LEVEL, r, G64PE_RACERS, 1, &o);
     check(o.newRacer == 0 && !(s.open & (1u << G64PT_BALL)), "Bubble Chute with damage opens nothing");
     field(r, 5, 0, 0);
-    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, &o);
+    g64_podtour_free_result(&s, 9, r, G64PE_RACERS, 1, &o);
     check(o.newRacer == 0, "another track without damage opens nothing");
-    g64_podtour_free_result(&s, G64PT_BALL_LEVEL, r, G64PE_RACERS, &o);
+    g64_podtour_free_result(&s, G64PT_BALL_LEVEL, r, G64PE_RACERS, 1, &o);
     check(o.newRacer == G64PT_BALL + 1 && (s.open & (1u << G64PT_BALL)), "Bubble Chute without damage opens The Ball");
 
     /* The Wizard: the Crystal Cup won at ACE. Mirrored tracks: the Crystal Cup won at PRO. */

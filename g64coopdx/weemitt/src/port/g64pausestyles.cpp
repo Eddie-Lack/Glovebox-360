@@ -148,9 +148,9 @@ void upper(char *out, size_t n, const char *s) {
     out[i] = 0;
 }
 
-/* A value with marks round it when the row is chosen: < VALUE >. */
+/* A value with marks round it when the row is chosen and left and right change it: < VALUE >. */
 void value_text(char *out, size_t n, const netplay_pane &p, int i) {
-    if (i == p.selected && !((p.gray >> i) & 1) && p.list != NETPLAY_PANE_DELUXE_HUB)
+    if (i == p.selected && ((p.arrows >> i) & 1))
         snprintf(out, n, "< %s >", p.values[i]);
     else
         snprintf(out, n, "%s", p.values[i]);
@@ -828,12 +828,15 @@ void draw_deluxe(ImDrawList *dl, const View &v, const netplay_pane &p, int ramp)
     slot_reels(dl, v, s, cx, rt, t, tx);
     {
         float px0 = x0 + 10, px1 = cx - 66, pm = (px0 + px1) * 0.5f;
+        /* The narrow pane has less room between its frame and the reels' pointer than the counter's full width. */
+        float narrow = fminf(1.0f, (px1 - px0) / 34.0f), half = 17 * narrow;
         unsigned n = s.shown % 100000u;
-        dl->AddRectFilled(v.at(pm - 17, rt + 9), v.at(pm + 17, rt + 24), rgba(0, 0, 0, tx * 0.85f), v.px(2));
-        dl->AddRect(v.at(pm - 17, rt + 9), v.at(pm + 17, rt + 24), rgba(255, 200, 40, tx), v.px(2), 0, v.px(0.8f));
+        dl->AddRectFilled(v.at(pm - half, rt + 9), v.at(pm + half, rt + 24), rgba(0, 0, 0, tx * 0.85f), v.px(2));
+        dl->AddRect(v.at(pm - half, rt + 9), v.at(pm + half, rt + 24), rgba(255, 200, 40, tx), v.px(2), 0, v.px(0.8f));
         for (int d = 0; d < 5; d++) {
             int digit = (int)(n % 10u);
-            seven_bars(dl, v, pm + 9.5f - d * 6.2f, rt + 12, 4.0f, 9.0f, digit, rgba(255, 60, 40, tx), rgba(70, 10, 10, tx));
+            seven_bars(dl, v, pm + (9.5f - d * 6.2f) * narrow, rt + 12, 4.0f * narrow, 9.0f, digit,
+                       rgba(255, 60, 40, tx), rgba(70, 10, 10, tx));
             n /= 10u;
         }
         coin(dl, v, pm, rt + 3, 3.6f, t * 3, tx);

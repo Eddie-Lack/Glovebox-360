@@ -2,9 +2,9 @@
 """Glod's tournament pages in the real window, under Xvfb (docs/podrace/plan.md, milestone 6).
 
 The Glod pack goes in the program's own packs folder. The start screen goes SINGLEPLAYER, GLOD, SLOT 1, types a name,
-TOURNAMENT, buys THRUSTERS grade 2 and hires a helper. RACE starts the first race of the first circuit with the
+TOURNAMENT, and buys THRUSTERS grade 2. RACE starts the first race of the first circuit with the
 throttle held. The program comes back to the start screen on the race's results, and NEXT goes to the garage. Then a
-time trial of one lap: its results have a best time, its ghost is kept, and the next run races the ghost. The slot is
+time trial of three laps: its results have a best time, its ghost is kept, and the next run races the ghost. The slot is
 in glod.sav, and glod-slot.txt keeps the slot for online games.
 
 Then the program hosts a game alone with the pack Glod through a lobby on this machine: its pick from that slot goes
@@ -30,14 +30,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 W = ["w"] * 4
 # The first visit. SINGLEPLAYER's first bar is NEW GAME: up goes round to OPTIONS, and GLOD is above it. A new slot
 # opens on its modes: TOURNAMENT is the first. The garage's bars that can be chosen: RACE, DIFFICULTY, the circuit, the
-# split, RACER, PARTS, JUNKYARD, HELPERS.
+# split, RACER, PARTS, JUNKYARD. The money left doesn't pay a helper: HELPERS is gray.
 FIRST = (["w"] * 40 + ["a"] + W + ["up", "up", "a"] + W + ["a"] + W + ["t:ACE"] + W + ["down", "a"] + W + ["a"] + W +
-         ["down"] * 5 + ["a"] + W + ["a"] + W + ["a"] + W + ["b"] + W + ["b"] + W + ["down", "down", "a"] + W +
-         ["up"] * 7 + ["a"])
-# Back from the race: NEXT goes to the garage, B to the modes, and TIME TRIAL's setup races one lap. Its bars: TRACK,
-# RACER, LAPS, REVERSE, PARTS, then RACE.
-SECOND = (["w"] * 12 + ["a"] + W + ["b"] + W + ["down", "down", "a"] + W + ["down", "down", "left", "left"] + W +
-          ["up", "up", "up", "a"])
+         ["down"] * 5 + ["a"] + W + ["a"] + W + ["a"] + W + ["b"] + W + ["b"] + W + ["up"] * 5 + ["a"])
+# Back from the race: NEXT goes to the garage, B to the modes, and TIME TRIAL's setup races its three laps. Up goes
+# round to RACE.
+SECOND = ["w"] * 12 + ["a"] + W + ["b"] + W + ["down", "down", "a"] + W + ["up", "a"]
 # Back from the time trial: NEXT goes to the setup, and up goes round to RACE: the run again, with its ghost.
 THIRD = ["w"] * 12 + ["a"] + W + ["up", "a"]
 # Back from it: NEXT, then B to the modes (TIME TRIAL chosen) and down to CODES. Two codes: GARIB RAIN (the money) and
@@ -124,19 +122,28 @@ def run(args, work, display):
 
 
 def online(args, work, display):
-    """HOST GAME alone with the pack Glod, chosen in options.txt: the pick goes to the host, which takes it."""
+    """HOST GAME alone with the pack Glod, chosen in options.txt: the pick goes to the host, which takes it. The pause
+    menu's Mod options then has a row for each cheat, and none for the pack's hidden options."""
     folder = os.path.join(work, "glod", "g64coopdx", "Glover")
     with open(os.path.join(folder, "options.txt"), "w") as f:
         f.write("0 0 0 0 0 0 1 1\n\n%s\n9\n" % os.path.join(folder, "packs", "glod"))
-    one = Program(args, work, "glod", display, {"G64_LAUNCHER_ROUNDS": "alone", "G64_TEST_LEAVE": "600"}, [])
+    # Start, down from Continue to Mod options, A, then down through its rows.
+    steps = ["300-300:1000:0:0"] + ["%d-%d:0:0:-80" % (f, f) for f in (320, 325, 330, 335)] + ["345-345:8000:0:0"] + \
+        ["%d-%d:0:0:-80" % (f, f) for f in range(355, 420, 5)]
+    one = Program(args, work, "glod", display, {"G64_LAUNCHER_ROUNDS": "alone", "G64_TEST_LEAVE": "600",
+                                                "G64_TEST_MENU_LOG": "1", "G64_TEST_INPUT": ";".join(steps)}, [])
     try:
         sent = one.wait_for(r"Glod: sent the pick of racer (\d+)", 120, "log")
         took = one.wait_for(r"Glod: the host took the pick", 60, "log")
+        one.wait_for(r"menu test: the pause menu shows Mod options\n(.*\n)*.*the pause menu is at Back", 60)
     finally:
         one.stop()
     ok = check(sent is not None, "an online game of the pack Glod sends the slot's pick (racer %s)" %
                (sent.group(1) if sent else "none"))
     ok &= check(took is not None, "the host takes the pick")
+    rows = re.findall(r"the pause menu is at (.*)", one.text().partition("the pause menu shows Mod options")[2])
+    ok &= check("LINE VIEW OFF" in rows and "MIRROR OFF" in rows and not any(r.startswith("_") for r in rows),
+                "Mod options has the cheats by their names and no hidden option (%s)" % rows)
     if not ok:
         print(one.text()[-3000:])
     return ok

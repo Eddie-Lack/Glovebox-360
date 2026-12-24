@@ -63,7 +63,7 @@ typedef struct {
 #define PANEL_ABOUT 240
 #define PANEL_LINES 8
 typedef struct {
-    char heading[24];
+    char heading[40];
     char big[16];
     char about[PANEL_ABOUT]; /* a paragraph under the heading, wrapped to the panel's width when it is drawn */
     char lines[PANEL_LINES][64];
@@ -92,6 +92,7 @@ static struct {
     char version[24]; /* the small text at the bottom left: the program's version */
     s32 showGlove; /* the menu's layout shows the glove and the ball */
     s32 scrollUp, scrollDown; /* rows above and below the window (G64TitleScroll) */
+    s32 first; /* the number of the window's first row among the page's rows (G64TitleScroll) */
 } page;
 
 /* The on-screen keyboard (G64TitleKeyboard): it takes the panels' place at the right. */
@@ -215,13 +216,22 @@ static s32 gridOn;
    ARROW_ROOM more from the ends. */
 #define BAR_SCALE 1.1f
 #define TILE_WIDTH 126.0f
+/* The most that the page's name takes in the menu's layout, from x 14. */
+#define HEADING_WIDTH 292.0f
 #define TILE_MARGIN 8.0f
 #define ARROW_AT 3.0f
 #define ARROW_ROOM 5.0f
 /* A click this near a tile's end is on its minus or its plus. */
 #define ARROW_HIT 22.0f
-/* A bar's letters are never smaller than this part of their size: a longer text is cut, with "...". */
+/* The letters of the other styles' rows are never smaller than this part of their size, or than LEAST_LETTERS where
+   that is smaller: a longer text is cut, with "...". BAR_LEAST is the same part for Glover's bars, whose letters are
+   larger. */
 #define LEAST_SIZE 0.6f
+#define LEAST_LETTERS 0.255f
+#define BAR_LEAST 0.45f
+/* The large font has no plus. A row's value draws it from the small font, at this part of the value's size. */
+#define PLUS_SIZE 1.1f
+#define PLUS_DROP 1.0f
 /* The tint of a row's value. The large font's own letters are yellow with a red edge: the tint makes them green. */
 #define HERE_TINT 0xFFA01E
 static Actor *bar(s32 i) {
@@ -260,14 +270,15 @@ int G64TitleDrawable(char c) {
    few marks only. A character the font lacks becomes a space; the percent sign would be read as a format. The small
    font draws the controller's buttons for the bytes from 0xA3 up, which a name or a title that another player typed
    must not have. With squeeze, a space that such a character would make next to another space or at an end is left
-   out: "FIRST PERSON (STEADY)" shows as "FIRST PERSON STEADY". */
-static void copy_text_keep(char *out, s32 size, const char *text, s32 font, s32 squeeze) {
+   out: "FIRST PERSON (STEADY)" shows as "FIRST PERSON STEADY". With plus, the text keeps its plus signs, which
+   only large_text and drawn_width know. */
+static void copy_text_plus(char *out, s32 size, const char *text, s32 font, s32 squeeze, s32 plus) {
     s32 n = 0;
     for (; text != NULL && *text != 0 && n < size - 1; text++) {
         char c = *text;
         if (c >= 'a' && c <= 'z')
             c = c - 'a' + 'A';
-        if (!drawable(c, font)) {
+        if (!drawable(c, font) && !(plus && c == '+' && drawable(c, 1))) {
             if (squeeze && (n == 0 || out[n - 1] == ' ' || text[1] == ' ' || text[1] == 0))
                 continue;
             c = ' ';
@@ -275,6 +286,10 @@ static void copy_text_keep(char *out, s32 size, const char *text, s32 font, s32 
         out[n++] = c;
     }
     out[n] = 0;
+}
+
+static void copy_text_keep(char *out, s32 size, const char *text, s32 font, s32 squeeze) {
+    copy_text_plus(out, size, text, font, squeeze, 0);
 }
 
 static void copy_text_in(char *out, s32 size, const char *text, s32 font) {
@@ -299,7 +314,7 @@ void G64TitlePage(const char *heading) {
     page.tag[0] = 0;
     page.version[0] = 0;
     page.showGlove = 0;
-    page.scrollUp = page.scrollDown = 0;
+    page.scrollUp = page.scrollDown = page.first = 0;
     keyboard.on = 0;
 }
 
@@ -321,9 +336,10 @@ void G64TitleKeyboardKey(int row, const char *label, int flags) {
     keyboard.count++;
 }
 
-void G64TitleScroll(int up, int down) {
+void G64TitleScroll(int up, int down, int first) {
     page.scrollUp = up != 0;
     page.scrollDown = down != 0;
+    page.first = first > 0 ? first : 0;
 }
 
 void G64TitleGlove(int on) {
@@ -383,7 +399,7 @@ void G64TitleRow(const char *label, const char *value, int flags) {
     r = &page.rows[page.count++];
     copy_text(r->label, sizeof r->label, label);
     /* A value in two cases keeps a place for each letter: its small letters are marked by their places. */
-    copy_text_keep(r->value, sizeof r->value, value, 0, !(flags & G64_TITLE_CASE));
+    copy_text_plus(r->value, sizeof r->value, value, 0, !(flags & G64_TITLE_CASE), 1);
     memset(r->small, 0, sizeof r->small);
     if (flags & G64_TITLE_CASE) {
         s32 n;
@@ -556,8 +572,29 @@ static void row_layout(s32 count, f32 *top, f32 *step, f32 *size, f32 *textSize)
    0, and the sprite scales it with the letters (sprite.c), so the width is the width at scale 1 times the scale.
    GetStringPixelLength adds the space unscaled: it gives more than this at a scale below 1. */
 static f32 drawn_width(char *s, f32 scale) {
-    SetFont(0);
-    return GetStringPixelLength(s, 1.0f, 1.0f) * scale;
+    char run[96];
+    f32 width = 0.0f;
+    s32 n = 0, plus = 0;
+    /* A plus has the small font's width (large_text), and the runs between two have the large font's. */
+    for (;; s++) {
+        if (*s != 0 && *s != '+' && n < (s32)sizeof run - 1) {
+            run[n++] = *s;
+            continue;
+        }
+        run[n] = 0;
+        SetFont(0);
+        width += GetStringPixelLength(run, 1.0f, 1.0f) * scale;
+        n = 0;
+        if (*s == 0)
+            break;
+        plus++;
+    }
+    if (plus) {
+        SetFont(1);
+        width += plus * GetStringPixelLength("+", 1.0f, 1.0f) * scale * PLUS_SIZE;
+        SetFont(0);
+    }
+    return width;
 }
 
 /* Draws one line of the page's text, which copy_text has already made safe. The game keeps 63 characters of a
@@ -593,20 +630,35 @@ static struct Text *flat_text(struct Text *t) {
     return t;
 }
 
+/* A row's text in the large font from its left end, each plus from the small font. */
+static void large_text(s32 x, s32 y, u32 rgb, s32 alpha, f32 scale, const char *s, s32 gray) {
+    f32 at = (f32)x;
+    while (*s != 0) {
+        char run[64];
+        s32 n = 0, plus = *s == '+';
+        struct Text *t;
+        if (plus)
+            run[n++] = *s++;
+        while (!plus && *s != 0 && *s != '+' && n < 63)
+            run[n++] = *s++;
+        run[n] = 0;
+        t = plus ? text((s32)at, y + (s32)(scale * PLUS_DROP), rgb, alpha, scale * PLUS_SIZE, 1, run, 0)
+                 : text((s32)at, y, rgb, alpha, scale, 0, run, 0);
+        if (gray)
+            flat_text(t);
+        at += drawn_width(run, scale);
+    }
+}
+
 /* A bar's text in the large font with an outline: the text, then the outline's text one point to each side. The
    outline is black, or with glow (0xRRGGBB) that flat color. The game draws a text added later in a frame below the
    ones added before it (AddText). */
 static void outlined(s32 x, s32 y, u32 rgb, s32 alpha, f32 scale, const char *s, s32 gray, u32 glow) {
     static const s8 side[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
     s32 k;
-    struct Text *t = text(x, y, rgb, alpha, scale, 0, s, 0);
-    if (gray)
-        flat_text(t);
-    for (k = 0; k < 4; k++) {
-        struct Text *o = text(x + side[k][0], y + side[k][1], glow ? glow : 0x000000, alpha, scale, 0, s, 0);
-        if (glow)
-            flat_text(o);
-    }
+    large_text(x, y, rgb, alpha, scale, s, gray);
+    for (k = 0; k < 4; k++)
+        large_text(x + side[k][0], y + side[k][1], glow ? glow : 0x000000, alpha, scale, s, glow != 0);
 }
 
 /* The chosen bar's outline: black that pulses to a light yellow. Its letters keep the font's own yellow and red. */
@@ -727,6 +779,9 @@ static s32 tag_width(void) {
 
 /* Gfx for a rectangle filled with the primitive color, from (x0, y0) to (x1, y1), in quarter points. */
 static void fill_quarters(s32 x0, s32 y0, s32 x1, s32 y1) {
+    /* The command holds 12 bits for each: a place left of the picture would become one far to its right. */
+    x0 = x0 < 0 ? 0 : x0;
+    y0 = y0 < 0 ? 0 : y0;
     if (x1 <= x0 || y1 <= y0)
         return;
     /* The renderer draws a 1-cycle rectangle to one point past its lower right corner (gfx_dl.c). */
@@ -807,7 +862,15 @@ static void note_places(f32 top, f32 step, f32 *at, f32 *lineGap) {
     f32 gap = 9.0f;
     /* The menu's other styles fill the left side with rows: the notes stand at the right, above the panels. */
     if (rows_style() != G64_TITLE_STYLE_GLOVER) {
-        *at = NOTE_STYLE_TOP;
+        s32 tops[TITLE_PANELS], bottoms[TITLE_PANELS];
+        panel_places(tops, bottoms);
+        y = NOTE_STYLE_TOP;
+        /* Tall panels, as with many players: the notes stand higher, down from the tag. */
+        if (page.panelCount > 0 && y + page.noteCount * gap + 4.0f > tops[0])
+            y = tops[0] - page.noteCount * gap - 4.0f;
+        if (y < TAG_TOP + TAG_H + 4.0f)
+            y = TAG_TOP + TAG_H + 4.0f;
+        *at = y;
         *lineGap = gap;
         return;
     }
@@ -942,6 +1005,9 @@ typedef struct {
 #define WHEEL_X1 158.0f
 #define NAVY 0x1A2678
 #define GOLD 0xFFD21F
+/* A gray row stays chosen after its own press made it gray: its edge and ground. */
+#define OFF_EDGE 0x9A9A9A
+#define OFF_FILL 0x23263A
 /* A value's minus and plus stand at the row's right end in these styles. */
 #define STYLE_ARROWS 22.0f
 /* The middle of the large font's letters lies this far below a text's place, at a scale of 1. */
@@ -1103,23 +1169,23 @@ static void style_shapes(void) {
         s32 sel = i == page.selected, off = page.rows[i].flags & G64_TITLE_OFF;
         row_box(i, &b);
         if (st == G64_TITLE_STYLE_LIST) {
-            if (sel && !off) {
-                prim(GOLD, 255);
+            if (sel) {
+                prim(off ? OFF_EDGE : GOLD, 255);
                 round_rect(b.x0 - 1.0f, b.y0 - 0.8f, b.x1 + 1.0f, b.y1 + 0.8f, 3.0f);
-                prim(NAVY, 255);
+                prim(off ? OFF_FILL : NAVY, 255);
                 round_rect(b.x0, b.y0 + 0.2f, b.x1, b.y1 - 0.2f, 2.4f);
             } else {
-                prim(0xFFFFFF, sel ? 50 : 20);
+                prim(0xFFFFFF, 20);
                 round_rect(b.x0, b.y0, b.x1, b.y1, 2.5f);
             }
         } else if (st == G64_TITLE_STYLE_BANDS) {
             f32 end = b.x1 - BAND_LEAN;
-            if (sel && !off) {
+            if (sel) {
                 prim(0x000000, 150);
                 band(0.0f, b.y0 + 2.0f, end + 4.0f, b.y1 + 2.0f, BAND_LEAN);
-                prim(GOLD, 255);
+                prim(off ? OFF_EDGE : GOLD, 255);
                 band(0.0f, b.y0 - 0.8f, end, b.y1 + 0.8f, BAND_LEAN);
-                prim(NAVY, 255);
+                prim(off ? OFF_FILL : NAVY, 255);
                 band(0.0f, b.y0 + 0.6f, end - 8.0f, b.y1 - 0.6f, BAND_LEAN * 0.9f);
             } else {
                 prim(0x10143A, off ? 130 : 215);
@@ -1136,19 +1202,26 @@ static void style_shapes(void) {
                 }
             }
         } else if (st == G64_TITLE_STYLE_TILES) {
-            if (sel && !off) {
-                prim(GOLD, 255);
+            if (sel) {
+                prim(off ? OFF_EDGE : GOLD, 255);
                 round_rect(b.x0 - 2.5f, b.y0 - 2.5f, b.x1 + 2.5f, b.y1 + 2.5f, 7.0f);
             }
-            prim(sel && !off ? NAVY : 0x0C1028, sel && !off ? 255 : off ? 120 : 205);
+            prim(sel ? off ? OFF_FILL : NAVY : 0x0C1028, sel ? 255 : off ? 120 : 205);
             round_rect(b.x0, b.y0, b.x1, b.y1, 5.0f);
-            prim(hues[i % 8], off ? 110 : 255);
+            prim(hues[(page.first + i) % 8], off ? 110 : 255);
             round_rect(b.x0 + 4.0f, b.y0 + 2.5f, b.x1 - 4.0f, b.y0 + 5.0f, 1.2f);
         }
         /* A slider: a dark track, and its fill up to the value. */
         if (page.rows[i].fill >= 0) {
             f32 x0, x1, y;
             style_track(&b, &x0, &x1, &y);
+            if (st == G64_TITLE_STYLE_LIST) {
+                /* A list's row has no room under its letters: the row's own ground is the slider. */
+                prim(off ? 0x4A4A4A : 0x2F6FB0, 255);
+                if (page.rows[i].fill > 0)
+                    round_rect(x0, b.y0 + 0.2f, x0 + (x1 - x0) * page.rows[i].fill / 1000.0f, b.y1 - 0.2f, 1.0f);
+                continue;
+            }
             prim(0x080C20, 200);
             round_rect(x0 - 1.0f, y - 1.0f, x1 + 1.0f, y + 2.0f, 1.5f);
             prim(off ? 0x9A9A9A : GOLD, 255);
@@ -1162,12 +1235,12 @@ static void style_shapes(void) {
 /* A row's text in these styles: the label with a black outline and the value without one, as on a bar. It starts at
    x, or has its middle there (centre), with its letters' middle at height mid, and is at most room wide. base is
    the size of a row that isn't chosen; the chosen row's is big. Letters that don't fit get smaller, down to
-   LEAST_SIZE of base; then the text is cut, with "...". */
+   LEAST_SIZE of base, or LEAST_LETTERS; then the text is cut, with "...". */
 static void style_line(s32 i, f32 x, f32 room, f32 mid, f32 base, f32 big, s32 centre, f32 pulse, s32 alphaAll) {
     TitleRow *r = &page.rows[i];
     s32 flags = r->flags, off = flags & G64_TITLE_OFF, sel = i == page.selected, skip = 0;
     char label[44], value[44], line[96];
-    f32 scale, least = base * LEAST_SIZE;
+    f32 scale, least = base * LEAST_SIZE < LEAST_LETTERS ? base * LEAST_SIZE : LEAST_LETTERS;
     s32 alpha = off ? 110 : alphaAll;
     u32 glow = sel && !off ? chosen_glow(pulse) : 0;
     u32 rgb = off ? 0x9A9A9A : sel ? 0xFFFFFF : 0xD2D2D2;
@@ -1192,15 +1265,17 @@ static void style_line(s32 i, f32 x, f32 room, f32 mid, f32 base, f32 big, s32 c
                 bar_line(line, sizeof line, label, value, skip);
             }
         } else {
-            char full[44];
+            /* The longer of the two loses its end: LEVEL and PACK keep their names whole, and a mod's ON or OFF
+               stays. */
+            char *cut = strlen(value) > strlen(label) && label[0] ? value : label, full[44];
             s32 n;
-            snprintf(full, sizeof full, "%s", value[0] && label[0] ? label : line);
+            snprintf(full, sizeof full, "%s", value[0] && label[0] ? cut : line);
             n = (s32)strlen(full);
             if (!(value[0] && label[0]))
                 value[0] = 0;
             while (drawn_width(line, scale) > room && n > 1) {
                 n--;
-                snprintf(label, sizeof label, "%.*s...", n, full);
+                snprintf(cut, sizeof value, "%.*s...", n, full);
                 bar_line(line, sizeof line, label, value, skip);
             }
         }
@@ -1222,11 +1297,11 @@ static void style_line(s32 i, f32 x, f32 room, f32 mid, f32 base, f32 big, s32 c
                     while (at < len && m < 63 && small_at(r, at, skip) == sm)
                         run[m++] = v[at++];
                     run[m] = 0;
-                    text((s32)vx, (s32)(ty + drop), rgb, alpha, rs, 0, run, 0);
+                    large_text((s32)vx, (s32)(ty + drop), rgb, alpha, rs, run, 0);
                     vx += drawn_width(run, rs);
                 }
             } else {
-                text((s32)vx, ty, (flags & G64_TITLE_HERE) ? HERE_TINT : rgb, alpha, scale, 0, line + k, 0);
+                large_text((s32)vx, ty, (flags & G64_TITLE_HERE) ? HERE_TINT : rgb, alpha, scale, line + k, 0);
             }
             outlined(x0, ty, rgb, alpha, scale, label, 0, glow);
         } else {
@@ -1247,42 +1322,59 @@ static void style_rows(f32 pulse) {
         if (st == G64_TITLE_STYLE_LIST) {
             style_line(i, b.x0 + 6.0f, b.x1 - b.x0 - 10.0f - pad, mid, 0.4f, 0.42f, 0, pulse, 255);
         } else if (st == G64_TITLE_STYLE_BANDS) {
-            style_line(i, sel ? 18.0f : 12.0f, b.x1 - BAND_LEAN - (sel ? 34.0f : 22.0f) - pad, mid, 0.48f, 0.56f, 0,
+            /* Only the chosen band, which is longer, has a minus and a plus. */
+            style_line(i, sel ? 18.0f : 12.0f, b.x1 - BAND_LEAN - (sel ? 34.0f + pad : 22.0f), mid, 0.48f, 0.56f, 0,
                        pulse, 255);
         } else if (st == G64_TITLE_STYLE_WHEEL) {
             s32 d = i - page.selected, ad = d < 0 ? -d : d;
             if (ad > 4) {
                 b.x0 = b.x1 = b.y0 = b.y1 = -100.0f;
             } else {
-                f32 s = wheel_scale(d);
-                style_line(i, b.x0, b.x1 - b.x0 - pad, mid, s, s, 0, pulse, d == 0 ? 255 : 245 - ad * 30);
+                /* Only the chosen row has a minus and a plus, and a little room between the minus and the value. */
+                f32 s = wheel_scale(d), end = d == 0 && pad > 0.0f ? pad + 6.0f : 4.0f;
+                style_line(i, b.x0, b.x1 - b.x0 - end, mid, s, s, 0, pulse, d == 0 ? 255 : 245 - ad * 30);
             }
         } else {
-            /* A tile: a name of two or more words in two lines, and the row's value small at the tile's foot. */
+            /* A tile: a long name of two or more words in two lines, and the row's value small at the tile's foot. */
             TitleRow *r = &page.rows[i];
             s32 off = flags & G64_TITLE_OFF;
             u32 rgb = off ? 0x9A9A9A : sel ? 0xFFFFFF : 0xD2D2D2;
             u32 glow = sel && !off ? chosen_glow(pulse) : 0;
-            char a[44], second[44];
-            char *sp;
-            f32 cx = (b.x0 + b.x1) / 2.0f, at = mid + 2.5f - (r->value[0] ? 3.5f : 0.0f);
-            s32 lines, k;
-            snprintf(a, sizeof a, "%s", r->label);
-            second[0] = 0;
-            sp = strchr(a, ' ');
-            if (sp != NULL && !r->value[0] && drawn_width(a, 0.42f) > TILE_W - 6.0f) {
-                snprintf(second, sizeof second, "%s", sp + 1);
-                *sp = 0;
+            char part[2][44];
+            char *sp, *split = NULL;
+            f32 cx = (b.x0 + b.x1) / 2.0f, at = mid + 2.5f;
+            s32 lines, k, half = (s32)strlen(r->label) / 2;
+            snprintf(part[0], sizeof part[0], "%s", r->label);
+            part[1][0] = 0;
+            if (drawn_width(part[0], 0.42f) > TILE_W - 6.0f)
+                for (sp = strchr(part[0], ' '); sp != NULL; sp = strchr(sp + 1, ' '))
+                    if (split == NULL || abs((s32)(sp - part[0]) - half) < abs((s32)(split - part[0]) - half))
+                        split = sp;
+            if (split != NULL) {
+                snprintf(part[1], sizeof part[1], "%s", split + 1);
+                *split = 0;
             }
-            lines = second[0] ? 2 : 1;
+            lines = part[1][0] ? 2 : 1;
+            if (r->value[0])
+                at -= lines == 2 ? 4.4f : 3.5f;
             for (k = 0; k < lines; k++) {
-                char *s = k ? second : a;
-                f32 scale = 0.42f, w;
-                if (drawn_width(s, scale) > TILE_W - 6.0f)
-                    scale = (TILE_W - 6.0f) / drawn_width(s, 1.0f);
+                char *s = part[k];
+                /* Two lines above a value: smaller letters, between the tile's color and the value. */
+                f32 scale = lines == 2 && r->value[0] ? 0.34f : 0.42f, w = drawn_width(s, 1.0f);
+                if (w * scale > TILE_W - 6.0f)
+                    scale = (TILE_W - 6.0f) / w;
+                if (scale < 0.42f * LEAST_SIZE) {
+                    char full[44];
+                    s32 n;
+                    scale = 0.42f * LEAST_SIZE;
+                    snprintf(full, sizeof full, "%s", s);
+                    for (n = (s32)strlen(full) - 1; n > 1 && drawn_width(s, scale) > TILE_W - 6.0f; n--)
+                        snprintf(s, sizeof part[0], "%.*s...", n, full);
+                }
                 w = drawn_width(s, scale);
-                outlined((s32)(cx - w / 2.0f), (s32)(at + (k - (lines - 1) / 2.0f) * 10.5f - scale * STYLE_TEXT_MID), rgb,
-                         off ? 230 : 255, scale, s, off, glow);
+                outlined((s32)(cx - w / 2.0f),
+                         (s32)(at + (k - (lines - 1) / 2.0f) * (r->value[0] ? 7.0f : 10.5f) - scale * STYLE_TEXT_MID),
+                         rgb, off ? 230 : 255, scale, s, off, glow);
             }
             if (r->value[0]) {
                 f32 w = width_of(r->value, 1, 0.36f);
@@ -1425,7 +1517,14 @@ static void panels_text(void) {
     for (i = 0; i < page.panelCount && !keyboard.on; i++) {
         TitlePanel *p = &page.panels[i];
         s32 y = top[i] + PANEL_HEAD;
-        text(PANEL_X0 + 7, top[i] + 4, 0xFFFFFF, 255, 0.4f, 0, p->heading, 0);
+        {
+            char heading[48];
+            s32 n = (s32)strlen(p->heading), room = (gridOn && p->count ? PANEL_SPLIT : PANEL_X1) - PANEL_X0 - 14;
+            snprintf(heading, sizeof heading, "%s", p->heading);
+            while (n > 1 && width_of(heading, 0, 0.4f) > room)
+                snprintf(heading, sizeof heading, "%.*s...", --n, p->heading);
+            text(PANEL_X0 + 7, top[i] + 4, 0xFFFFFF, 255, 0.4f, 0, heading, 0);
+        }
         if (p->big[0]) {
             text(PANEL_X0 + 7, y + 1, 0xFFFFFF, 255, 0.75f, 0, p->big, 0);
             y += PANEL_BIG;
@@ -1516,7 +1615,11 @@ s32 G64TitleMenu(void) {
             backX1 = 14.0f + width_of("BACK", 0, 0.4f) + 4.0f;
             backOn = 1;
             text(14, 8, back_under(pointerX, pointerY) && pointerOn ? 0xFFFF60 : 0xFFFFFF, 255, 0.4f, 0, "BACK", 0);
-            text(14, 18, 0xFFFFFF, 255, 0.8f, 0, page.heading, 0);
+            {
+                /* A long name gets smaller letters, on the same foot, up to the picture's right margin. */
+                f32 w = drawn_width(page.heading, 1.0f), scale = w * 0.8f > HEADING_WIDTH ? HEADING_WIDTH / w : 0.8f;
+                text(14, 18 + (s32)((0.8f - scale) * 17.0f), 0xFFFFFF, 255, scale, 0, page.heading, 0);
+            }
         } else {
             backOn = 0;
             text(14, 12, 0xFFFFFF, 255, 1.0f, 0, "GLOVER", 0);
@@ -1614,8 +1717,8 @@ s32 G64TitleMenu(void) {
             /* Letters smaller than this are hard to read: the text is cut instead, with "...". Typed text loses its
                start (the end is where the player types). Another row loses the end of its label, and its value
                stays whole. */
-            if (scale < base * LEAST_SIZE) {
-                scale = base * LEAST_SIZE;
+            if (scale < base * BAR_LEAST) {
+                scale = base * BAR_LEAST;
                 if ((flags & G64_TITLE_TEXT) && value[0]) {
                     while (drawn_width(line, scale) > room && value[skip + 1] != 0) {
                         skip++;
@@ -1664,15 +1767,12 @@ s32 G64TitleMenu(void) {
                             while (at < len && m < 63 && small_at(&page.rows[i], at, skip) == sm)
                                 run[m++] = v[at++];
                             run[m] = 0;
-                            text((s32)x, (s32)(ty + drop), rgb, alpha, rs, 0, run, 0);
+                            large_text((s32)x, (s32)(ty + drop), rgb, alpha, rs, run, 0);
                             x += drawn_width(run, rs);
                         }
-                    } else if (flags & G64_TITLE_HERE) {
-                        text(x0 + (s32)drawn_width(label, scale) + (s32)drawn_width(" ", scale), ty, HERE_TINT, alpha,
-                             scale, 0, line + k, 0);
                     } else {
-                        text(x0 + (s32)drawn_width(label, scale) + (s32)drawn_width(" ", scale), ty, rgb, alpha,
-                             scale, 0, line + k, 0);
+                        large_text(x0 + (s32)drawn_width(label, scale) + (s32)drawn_width(" ", scale), ty,
+                                   (flags & G64_TITLE_HERE) ? HERE_TINT : rgb, alpha, scale, line + k, 0);
                     }
                     outlined(x0, ty, rgb, alpha, scale, label, 0, glow);
                 } else {
@@ -1726,8 +1826,10 @@ s32 G64TitleMenu(void) {
         }
         note_places(top, step, &y, &gap);
         for (i = 0; i < page.noteCount; i++) {
-            text(rows_style() != G64_TITLE_STYLE_GLOVER ? NOTE_STYLE_MID : page.menu ? mid : 160, (s32)(y + i * gap),
-                 page.noteColor[i], 255, 0.45f, 1, page.notes[i], 1);
+            /* By its left end: the game centers a text by a wrong width, and moves it up (drawn_width). */
+            f32 at = rows_style() != G64_TITLE_STYLE_GLOVER ? NOTE_STYLE_MID : page.menu ? mid : 160;
+            text((s32)(at - width_of(page.notes[i], 1, 0.45f) / 2.0f), (s32)(y + i * gap), page.noteColor[i], 255,
+                 0.45f, 1, page.notes[i], 0);
         }
     }
     /* The player's glove and ball turn slowly at the right, in the player's colors: the glove's middle at y 80 and the

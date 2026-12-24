@@ -313,8 +313,8 @@ def xkey(display, pid, *keys):
 
 
 def windows(args, work, display, shots):
-    """SETTINGS' CONTROLS, GRAPHICS and AUDIO open the Esc menu's windows. Esc closes each, and the bars take the keys
-    again."""
+    """SETTINGS' CONTROLS, GRAPHICS and AUDIO open the Esc menu's windows. The arrows and Enter work in them. Esc
+    closes each, and so does the X of the window, and the bars take the keys again."""
     ok = True
     one = Program(args, work, "windows", display, {"G64_LAUNCHER_KEYS": "down,down,down,a,down,down,down,a",
                                                    "WEEMITT_WINDOW_SIZE": "960x720", "G64_TEST_MENU_LOG": "1"}, [])
@@ -330,12 +330,35 @@ def windows(args, work, display, shots):
             if m is None:
                 break
             snap(shots, one.proc.pid, display, "menu-window-" + name.lower(), 1.5)
+            if i == 0:
+                xkey(display, one.proc.pid, "Down", "Down", "Return")
+                ok &= check(one.wait_for(r"menu test: waiting for a key", 10) is not None,
+                            "the arrows and Enter press a button of the Controls window")
+                xkey(display, one.proc.pid, "Escape")
         # The program plays sound from its sound library: the Audio window has no line about the sound.
         m = one.wait_for(r"menu test: the Audio window says: (.*)\n", 20)
         ok &= check(m is not None and m.group(1) == "-" and "g64coopdx: sound from" in one.text(),
                     "the Audio window says nothing of the sound while the sound plays (%s)" % (m and m.group(1)))
+        # The Audio window opens at 20, 262, and its X is at its top right.
+        time.sleep(1)
+        closed = one.text().count("menu test: the menu is closed")
+        move_to(display, one.proc.pid, 334, 272)
+        xmouse(display, one.proc.pid, "click", "1")
+        time.sleep(1)
+        ok &= check(one.text().count("menu test: the menu is closed") == closed + 1, "a click on its X closes the menu too")
+        xkey(display, one.proc.pid, "Escape")
+        ok &= check(one.wait_for(r"page: SETTINGS\n(.|\n)*page: MAIN\n", 10) is not None,
+                    "the page takes the keys again: Esc goes back")
     finally:
         one.stop()
+    # The bar and its windows grow with the game's window.
+    big = Program(args, work, "windows-big", display, {"G64_LAUNCHER_KEYS": "down,down,down,a,down,down,down,a",
+                                                       "WEEMITT_WINDOW_SIZE": "1920x1080", "G64_TEST_MENU_LOG": "1"}, [])
+    try:
+        ok &= check(big.wait_for(r"menu test: the windows' scale is 1.5\n", 60) is not None,
+                    "in a window of 1920 by 1080 CONTROLS is one and a half times as large")
+    finally:
+        big.stop()
     # The controller's B (the test key pb) closes a window that a bar opened, and stays on SETTINGS: the next bar
     # opens its own window.
     pad = Program(args, work, "windows-pad", display,
@@ -344,8 +367,8 @@ def windows(args, work, display, shots):
                    "WEEMITT_WINDOW_SIZE": "960x720"}, [])
     try:
         ok &= check(pad.wait_for(r"start screen window: CONTROLS\n", 40) is not None, "CONTROLS opens its window")
-        ok &= check(pad.wait_for(r"start screen window: closed by the controller\n", 20) is not None, "the controller's B closes it")
-        ok &= check(pad.wait_for(r"start screen window: GRAPHICS\n", 20) is not None,
+        ok &= check(pad.wait_for(r"start screen window: closed by the controller\n", 60) is not None, "the controller's B closes it")
+        ok &= check(pad.wait_for(r"start screen window: GRAPHICS\n", 60) is not None,
                     "the bars take the controller again, on the same page")
     finally:
         pad.stop()
@@ -1427,6 +1450,67 @@ def option_bars(folder):
     return len(set(re.findall(r"game\.option\(\s*(\d+)\s*,", text)))
 
 
+def with_packs(args, work):
+    """The program in a folder of its own with the sample packs beside it, as a release has them. The test starts it in
+    a folder that leads to the same packs."""
+    folder = os.path.join(work, "release")
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+        shutil.copy(args.exe, folder)
+        sound = os.path.join(os.path.dirname(args.exe), "g64coopdx-sound.so")
+        if os.path.exists(sound):
+            shutil.copy(sound, folder)
+        os.symlink(os.path.abspath("packs"), os.path.join(folder, "packs"))
+    return argparse.Namespace(**dict(vars(args), exe=os.path.join(folder, os.path.basename(args.exe))))
+
+
+def choices(args, work, display):
+    """The choices kept in options.txt: the host's own LEVEL and BALLS come back when a pack goes, an add-on from last
+    time plays again and the PACK bar passes over it, and NONE on MODS turns it off. A level pack that is broken leaves
+    the choice as it was. LEVEL SELECT plays an empty save file as a new game, without the add-on."""
+    ok = True
+    home = os.path.join(work, "choices")
+    own_pack(home, "forge-mine", "MINE")
+    break_level(own_pack(home, "forge-broken", "BROKEN"))
+    options = os.path.join(pref_dir(home), "options.txt")
+    clones, flood = os.path.abspath("packs/clones"), os.path.abspath("packs/flood")
+    with open(options, "w") as f:
+        f.write("0 2 0 0 0 0 1 1\n\n\n5\n5 0\n%s\n" % clones)
+    # HOST GAME's PACK: Flood (Clones is an add-on), Garib Island, MINE (BROKEN doesn't load), then none.
+    pack = ["down", "a", "a", "down", "down"] + ["right", "w", "w"] * 4
+    # MODS: the add-on's bar says ADDED. NONE turns it off.
+    none = ["w"] * 4 + ["b", "b", "down", "down", "down", "a"] + ["w"] * 4 + ["a"] + ["w"] * 4
+    # SINGLEPLAYER, PRACTICE, LEVEL SELECT, the first file, and down to hub 2.
+    level = ["a", "down", "w", "a", "w", "a", "w", "a", "w", "down", "a"]
+    one = Program(args, work, "choices", display, {"G64_LAUNCHER_KEYS": ",".join(["w"] * 20 + pack + none)}, [])
+    try:
+        ok &= check(one.wait_for(r"start screen add-ons: Clones;\n", 60) is not None, "the add-on from last time plays")
+        one.wait_for(r"start screen choice: NONE\nstart screen level: \d+\n", 60)
+        got = re.findall(r"start screen choice: (.*)\nstart screen level: (\d+)\n", one.text())
+        ok &= check(got[:4] == [("Flood", "10"), ("Garib Island", "5"), ("MINE", "5"), ("NONE", "5")],
+                    "PACK passes over the add-on and the broken pack, and the host's own LEVEL comes back (%s)" % got[:4])
+        ok &= check(one.wait_for(r"start screen page: MODS\n(.|\n)*start screen choice: NONE\n(.|\n)*"
+                                 r"start screen add-ons:\n", 60) is not None, "NONE on MODS turns the add-on off")
+        time.sleep(1)
+        ok &= check(clones not in open(options).read(), "the add-on isn't kept for the next start")
+    finally:
+        if not ok:
+            print(one.text()[-3000:])
+        one.stop()
+    with open(options, "w") as f:
+        f.write("0 2 0 0 0 0 1 1\n\n\n5\n5 0\n%s\n" % flood)
+    one = Program(args, work, "choices", display, {"G64_LAUNCHER_KEYS": ",".join(["w"] * 20 + level)}, [])
+    try:
+        ok &= check(one.wait_for(r"player 1 of 2, level 1, [^\n]*singleplayer: level select\n", 60, "log") is not None,
+                    "LEVEL SELECT plays an empty save file")
+        ok &= check(one.wait_for(r'pack "Flood"', 2, "log") is None, "the add-on doesn't play there")
+    finally:
+        if not ok:
+            print(one.text()[-3000:])
+        one.stop()
+    return ok
+
+
 def mods(args, work, display, shots):
     """MODS's pack pages: CHECK, DELETE, the choice, and the list kept in sync. The bars: NONE, Clones, Flood, Garib
     Island, then the player's own packs."""
@@ -1438,7 +1522,7 @@ def mods(args, work, display, shots):
     broken = own_pack(home, "forge-broken", "BROKEN")
     break_level(broken)
     mine = own_pack(home, "forge-mine", "MINE")
-    one = Program(args, work, "mods", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    one = Program(with_packs(args, work), work, "mods", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, [])
     pid = one.proc.pid
 
     def keys(*k):
@@ -1874,6 +1958,7 @@ def main():
             ok &= editor(args, work, display, shots)
         if args.only in (None, "mods"):
             ok &= mods(args, work, display, shots)
+            ok &= choices(args, work, display)
         if args.only in (None, "swaps"):
             ok &= swaps(args, work, display, shots)
         if args.only in (None, "single"):

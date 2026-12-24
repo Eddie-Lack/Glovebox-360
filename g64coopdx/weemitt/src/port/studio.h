@@ -170,6 +170,8 @@ int studio_search_folders(double *megabytes);
    power-on, at the same level, or at the same state file. */
 int studio_save_route(const char *name, char *err, int errSize);
 int studio_load_route(const char *name, char *err, int errSize);
+/* 1 when studio_save_route(name) would replace a file. */
+int studio_route_exists(const char *name);
 int studio_list_routes(char (*names)[128], int max);
 const char *studio_routes_folder(void);
 /* Where the timeline starts, as route files name it: "power-on", "level N" or "state HASH". */

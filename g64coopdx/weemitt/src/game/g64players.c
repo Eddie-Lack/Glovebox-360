@@ -3671,19 +3671,36 @@ void G64PaneArrowsDraw(void) {
    open pane, 1 to 12 while it opens and 101 to 112 while it closes, as the game's own pause menu (UpdatePause) draws
    them: the pane grows out of the top left corner in 6 frames and its text comes up in 6 more; on the way out the
    text goes in 6 frames and the pane shrinks into the bottom right corner. The title is in capitals in the title's
-   font, or "PAUSED" when title is NULL. A row whose bit is set in gray can't be picked: it is drawn gray. */
+   font, or "PAUSED" when title is NULL. A row whose bit is set in gray can't be picked: it is drawn gray. The chosen
+   row's value has its marks when the row's bit is set in arrows: left and right change it. */
 /* 1 while this machine's pause menu shows in the view being drawn: a mode's own HUD that would cover its pane waits
-   (G64PodHud). It is the view's, as G64PodHudView's player is. */
+   (G64PodHud). It is 2 when the game stands still under a pane that the game draws: the pane and the HUD are then drawn
+   over the level's star wipe and the fade, which would stay over them (main.c). It is the view's, as G64PodHudView's
+   player is. */
 static s32 paneOver;
 void G64PaneOver(s32 on) {
-    paneOver = on != 0;
+    paneOver = on;
 }
 s32 G64PaneOverShown(void) {
     return paneOver;
 }
 
+/* The width that a text of the pane has on the screen at a scale. The font's space between letters is below 0, and
+   the sprite scales it with the letters: GetStringPixelLength leaves it unscaled, and gives too little below scale 1
+   (g64title.c, drawn_width). */
+static f32 pane_width(char *s, f32 size) {
+    return (f32)GetStringPixelLength(s, 1.0f, 1.0f) * size;
+}
+
+/* A text of the pane with its middle at x, by the width it has on the screen. NEW_TEXT centers it by
+   GetStringPixelLength's. */
+static void pane_put(f32 x, s32 y, u8 r, u8 g, u8 b, s32 alpha, f32 size, char *s) {
+    x -= (pane_width(s, size) - (f32)GetStringPixelLength(s, size, size)) / 2.0f;
+    NEW_TEXT((s32)(x + 0.5f), y, r, g, b, alpha, size, size, 1, s, 1);
+}
+
 void G64PaneView(const char *title, const char *const *labels, const char *const *values, s32 count, s32 selected,
-                 u32 gray, s32 ramp, s32 more, s32 blink) {
+                 u32 gray, u32 arrows, s32 ramp, s32 more, s32 blink) {
     char line[VIEW_WIDTH + 1];
     s32 i, y, height, width, full, part, wide, step, alpha;
     if (count < 1 || count > 7)
@@ -3730,13 +3747,12 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
     if (title != NULL) {
         /* The title's font is wide: a longer title than PAUSED is drawn smaller, and smaller again where it
            would be wider than the pane. */
-        f32 size = 0.7f;
-        s32 w;
+        f32 size = 0.7f, w;
         pane_text(line, title, 0);
-        w = GetStringPixelLength(line, size, size);
-        if (w > width - 20)
-            size = size * (f32)(width - 20) / (f32)w;
-        NEW_TEXT(160, y, 255, 255, 255, alpha, size, size, 1, line, 1);
+        w = pane_width(line, size);
+        if (w > (f32)(width - 20))
+            size = size * (f32)(width - 20) / w;
+        pane_put(160.0f, y, 255, 255, 255, alpha, size, line);
     } else {
         NEW_TEXT(160, y, 255, 255, 255, alpha, 1.0f, 1.0f, 1, pauseString[gameInfo.language], 1);
     }
@@ -3750,26 +3766,31 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
         u8 tone = (gray >> i) & 1 ? 110 : 255;
         if (values == NULL) {
             f32 size = i == selected ? 1.0f : 0.8f;
-            NEW_TEXT(160, y, tone, tone, tone, a, size, size, 1, pane_text(line, labels[i], 1), 1);
+            pane_put(160.0f, y, tone, tone, tone, a, size, pane_text(line, labels[i], 1));
             continue;
         }
         {
             /* The wide pane: smaller letters, the label at the left and the value round the right quarter. The
-               chosen row's value has a mark on each side, as on the start screen. */
+               chosen row's value has a mark on each side where left and right change it, as on the start screen. */
             f32 size = i == selected ? 0.8f : 0.7f;
             s32 x = 160 - width / 2 + 12;
             /* The label starts at the pane's left. It is drawn centered on its own middle: the game places centered
                text and text from its left at different heights. */
             pane_text(line, labels[i], 1);
-            NEW_TEXT(x + GetStringPixelLength(line, size, size) / 2, y, tone, tone, tone, a, size, size, 1, line, 1);
+            pane_put((f32)x + pane_width(line, size) / 2.0f, y, tone, tone, tone, a, size, line);
             if (values[i] != NULL && values[i][0] != 0) {
-                s32 mid = 160 + width / 4;
-                NEW_TEXT(mid, y, tone, tone, tone, a, size, size, 1, pane_text(line, values[i], 1), 1);
-                if (i == selected && !((gray >> i) & 1)) {
-                    s32 half = GetStringPixelLength(line, size, size) / 2;
+                /* A long value, a player's name for one, is drawn smaller: it and its marks stay in the pane. */
+                f32 mid = (f32)(160 + width / 4), room = (f32)(width / 2 - 24), half, small = size;
+                half = pane_width(pane_text(line, values[i], 1), small) / 2.0f;
+                if (half * 2.0f > room) {
+                    small = small * room / (half * 2.0f);
+                    half = room / 2.0f;
+                }
+                pane_put(mid, y, tone, tone, tone, a, small, line);
+                if (i == selected && ((arrows >> i) & 1)) {
                     s32 marks = G64FontDraws('<', 1) && G64FontDraws('>', 1);
-                    NEW_TEXT(mid - half - 8, y, 255, 255, 96, alpha, size, size, 1, (char *)(marks ? "<" : "-"), 1);
-                    NEW_TEXT(mid + half + 8, y, 255, 255, 96, alpha, size, size, 1, (char *)(marks ? ">" : "+"), 1);
+                    pane_put(mid - half - 8.0f, y, 255, 255, 96, alpha, size, (char *)(marks ? "<" : "-"));
+                    pane_put(mid + half + 8.0f, y, 255, 255, 96, alpha, size, (char *)(marks ? ">" : "+"));
                 }
             }
         }
@@ -3789,7 +3810,7 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
 }
 
 void G64MenuListView(const char *title, const char *const *items, s32 count, s32 selected, u32 gray) {
-    G64PaneView(title, items, NULL, count, selected, gray, 13, 0, -1);
+    G64PaneView(title, items, NULL, count, selected, gray, 0, 13, 0, -1);
 }
 
 /* A line of text in the upper middle of the picture, on a pane of the game's as wide as the text: what a level

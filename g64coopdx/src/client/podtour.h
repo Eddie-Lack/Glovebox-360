@@ -50,6 +50,10 @@ enum {
 #define G64PT_CODE_FIRST_CHEAT G64PT_CODE_INVINCIBLE
 #define G64PT_CHEATS 5
 #define G64PT_MONEY_CODE 5000
+/* The cheat bits whose races keep no best time and no ghost: INVINCIBLE, ENDLESS BOOST and AUTOPILOT. */
+#define G64PT_CHEAT_BIT(code) (1u << ((code) - G64PT_CODE_FIRST_CHEAT))
+#define G64PT_TIMELESS (G64PT_CHEAT_BIT(G64PT_CODE_INVINCIBLE) | G64PT_CHEAT_BIT(G64PT_CODE_BOOST) | \
+                        G64PT_CHEAT_BIT(G64PT_CODE_AUTOPILOT))
 /* The racers the secrets open: The Ball (on Bubble Chute without damage) and The Wizard (the Crystal Cup won at ACE
    or WIZARD). */
 #define G64PT_BALL 22
@@ -101,8 +105,9 @@ void g64_podtour_result(G64PodSlot *s, const G64PTRecord *records, int32_t count
 /* The tracks open outside the tournament: each track of a circuit open at some difficulty, in the circuits' order,
    each once; with the code, every track. Returns the count. */
 int32_t g64_podtour_tracks(const G64PodSlot *s, int32_t out[G64PE_LEVELS]);
-/* Applies a race outside the tournament to the slot: a new best time on its level, and The Ball's secret. No money,
-   no wear. */
-void g64_podtour_free_result(G64PodSlot *s, int32_t level, const G64PTRecord *records, int32_t count,
+/* Applies a race outside the tournament to the slot: a new best time on its level when timed is 1, and The Ball's
+   secret. No money, no wear. The best times are of G64PT_LAPS laps on the track as it is, without the cheats that make
+   a race easier (G64PT_TIMELESS): the caller says whether the race was one. */
+void g64_podtour_free_result(G64PodSlot *s, int32_t level, const G64PTRecord *records, int32_t count, int32_t timed,
                              G64PTOutcome *out);
 #endif

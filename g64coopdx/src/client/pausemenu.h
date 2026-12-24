@@ -72,10 +72,19 @@ int g64_pause_gray(const g64_pause_facts *f, int row);
 /* The rows that ask before they act: Back to the lobby and Leave. */
 int g64_pause_asks(int row);
 
-/* The presses of one frame, as the menu reads them. Each is 1 for one frame per press. */
+/* The presses of one frame, as the menu reads them. Each is 1 for one frame per press. repeat is 1 when the
+   direction comes from a key that is held (g64_pause_repeat) and not from a new press. */
 typedef struct {
     int up, down, left, right, a, b, start;
+    int repeat;
 } g64_pause_keys;
+
+/* A held direction repeats after G64_PAUSE_REPEAT_WAIT frames, on every G64_PAUSE_REPEAT_STEP-th frame. dir is the
+   direction that is held in this frame, any number above 0, or 0 for none or more than one. *last and *frames are
+   the caller's, 0 at first. Returns 1 in a frame that repeats it. */
+#define G64_PAUSE_REPEAT_WAIT 12
+#define G64_PAUSE_REPEAT_STEP 2
+int g64_pause_repeat(int dir, int *last, int *frames);
 
 /* What a list does with a frame's presses (g64_pause_step). */
 enum {
@@ -106,7 +115,8 @@ typedef struct {
     void *ctx;
 } g64_pause_list_rules;
 
-/* One frame of a list: moves *selection by the keys and says what happened. A pick on a gray row does nothing. */
+/* One frame of a list: moves *selection by the keys and says what happened. A pick on a gray row does nothing. A
+   repeat stops at the list's ends and turns no page. The caller keeps a repeat from going round a value's ends. */
 int g64_pause_step(const g64_pause_list_rules *r, int *selection, const g64_pause_keys *k, int *change);
 /* The row from row by step (1 or -1), round the ends, past the gray rows. */
 int g64_pause_next(const g64_pause_list_rules *r, int row, int step);

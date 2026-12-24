@@ -847,11 +847,13 @@ static void b_closes_menu(const Settings *st) {
     }
     if (now && !was && menu_is_open() && !menu_rebinding_pad() && !menu_osk_open() && netplay_active() &&
         (netplay_pause_open() || menu_pad_window())) {
-        menu_close_windows();
-        menu_set_open(0);
         held = 1;
-        if (getenv("G64_TEST_MENU_LOG")) {
-            plog_printf("menu test: closed by the controller's B");
+        if (!menu_question_close()) {
+            menu_close_windows();
+            menu_set_open(0);
+            if (getenv("G64_TEST_MENU_LOG")) {
+                plog_printf("menu test: closed by the controller's B");
+            }
         }
     }
     /* The on-screen keyboard takes B as its delete: the game gets none. */
@@ -4734,6 +4736,14 @@ menu_again:
                     SDL_free(prefDir);
                 }
                 netplay_set_pack_policy(0, opt.netAcceptPack);
+            }
+            {
+                char *base = SDL_GetBasePath();
+                char packs[1024];
+
+                snprintf(packs, sizeof packs, "%spacks", base != NULL ? base : "");
+                netplay_set_pack_folder(base != NULL ? packs : NULL);
+                SDL_free(base);
             }
             if (opt.netPublic) {
                 netplay_set_public(1, opt.netPublic);

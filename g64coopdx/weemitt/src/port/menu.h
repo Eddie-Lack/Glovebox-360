@@ -35,6 +35,9 @@ void menu_close_windows(void);
    true only while it waits for a controller's button: the controller's B is then the button it takes. */
 int menu_rebinding(void);
 int menu_rebinding_pad(void);
+/* g64coopdx: closes the question that is open in the menu's windows, as its Cancel does. Returns 0 when there is none.
+   Escape and the controller's B ask this first. */
+int menu_question_close(void);
 /* g64coopdx: 1 while a window that a controller's menu opened (menu_open_window, menu_open_controls) is open. The
    controller's B closes it, also after the pause menu has closed. */
 int menu_pad_window(void);

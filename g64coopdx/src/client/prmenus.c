@@ -97,6 +97,11 @@ static MENU(gameTimerMenu, "Full-game timer", gameTimerItems);
 static const char *const padDisplayNames[] = {"off", "controller 1", "controller 2"};
 static const char *const padSizeNames[] = {"50%", "75%", "100%", "125%", "150%", "200%"};
 
+static void hud_hidden_text(char *buf, int size, int arg) {
+    (void)arg;
+    on_off(buf, size, pr_state.hudHidden);
+}
+
 static const pr_item hudItems[] = {
     TOGGLE("Timer", &pr_set.hud[PR_HUD_TIMER].on),
     TOGGLE("Timer in frames too", &pr_set.timerFrames),
@@ -111,7 +116,7 @@ static const pr_item hudItems[] = {
     SUBMENU("Full-game timer", gameTimerMenu),
     TOGGLE("Text shadow", &pr_set.hudShadow),
     SUBMENU("Layout", layoutMenu),
-    QUICK("Hide HUD", PR_ACT_HUD),
+    STATE("Hide HUD", request, hud_hidden_text, PR_ACT_HUD),
 };
 static MENU(hudMenu, "HUD", hudItems);
 
