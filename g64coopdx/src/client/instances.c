@@ -2111,12 +2111,26 @@ int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b) {
 }
 
 int g64_iclient_poke(g64_iclient *c, int target, int a, int b, uint32_t address, uint32_t value) {
+    g64_cheat_msg *last = c->cheat_count > 0 ? &c->cheat_queue[c->cheat_count - 1] : NULL;
+    if (last && (c->cheat_count > 1 || c->cheat_wait == 0) && last->op == G64_CHEAT_POKE && last->target == target &&
+        last->a == a && last->b == b && last->address == address && G64_POKE_MODE(a) == G64_POKE_WRITE &&
+        g64_poke_ok(a, b, address, value)) {
+        last->value = value;
+        return 0;
+    }
     return client_request(c, G64_CHEAT_POKE, target, a, b, address, value);
 }
 
 int g64_iclient_cheat_room(const g64_iclient *c) { return CHEAT_REQUESTS - c->cheat_count; }
 
 int g64_iclient_cheat_busy(const g64_iclient *c) { return c->cheat_count > 0; }
+
+int g64_iclient_cheat_waiting(const g64_iclient *c, int i, g64_cheat_msg *out) {
+    if (i < 0 || i >= c->cheat_count)
+        return -1;
+    *out = c->cheat_queue[i];
+    return 0;
+}
 
 /* Sends the oldest request, now and every CHEAT_RESEND steps until its acknowledgment comes. */
 static void send_cheats(g64_iclient *c) {

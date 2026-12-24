@@ -38,8 +38,9 @@ static int row_shows(const g64_pause_facts *f, int row) {
     case G64_PAUSE_ROW_CUSTOM: return f->custom && !f->editor;
     case G64_PAUSE_ROW_INVITE: return f->editor && f->host;
     case G64_PAUSE_ROW_DELUXE: return f->deluxe;
-    /* The level editor would leave the level that is edited, and its unsaved changes. */
-    case G64_PAUSE_ROW_HUB: return !f->editor;
+    /* The level editor would leave the level that is edited, and its unsaved changes. Where every exit moves all
+       players, only the host ends the level for them, as with Back to the lobby. */
+    case G64_PAUSE_ROW_HUB: return !f->editor && (f->host || !f->together);
     case G64_PAUSE_ROW_LOBBY: return f->lobby;
     default: return row >= 0 && row < G64_PAUSE_ROWS;
     }
@@ -74,7 +75,9 @@ int g64_pause_gray(const g64_pause_facts *f, int row) {
     return (row == G64_PAUSE_ROW_LEVELS && !f->levelsAllowed) || (row == G64_PAUSE_ROW_INVITE && !f->inviteReady);
 }
 
-int g64_pause_asks(int row) { return row == G64_PAUSE_ROW_LOBBY || row == G64_PAUSE_ROW_LEAVE; }
+int g64_pause_asks(const g64_pause_facts *f, int row) {
+    return row == G64_PAUSE_ROW_LOBBY || row == G64_PAUSE_ROW_LEAVE || (row == G64_PAUSE_ROW_HUB && f->together);
+}
 
 static int is_gray(const g64_pause_list_rules *r, int row) { return r->gray != NULL && r->gray(r->ctx, row); }
 

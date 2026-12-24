@@ -229,12 +229,15 @@ int g64_iclient_forge_send(g64_iclient *c, const uint8_t *data, size_t len);
  * a and b the op's values. The request is sent until the host acknowledges it. Returns 0, or -1 for a request that
  * isn't valid or when too many wait. */
 int g64_iclient_cheat(g64_iclient *c, int op, int target, int a, int b);
-/* Practice's poke (G64_CHEAT_POKE), with its address and value. g64_iclient_cheat refuses that op. */
+/* Practice's poke (G64_CHEAT_POKE), with its address and value. g64_iclient_cheat refuses that op. A write takes the place
+ * of the newest request when that one writes the same bytes and hasn't been sent. */
 int g64_iclient_poke(g64_iclient *c, int target, int a, int b, uint32_t address, uint32_t value);
 /* How many more requests the queue takes now. */
 int g64_iclient_cheat_room(const g64_iclient *c);
 /* 1 while a request waits for the host's acknowledgment. */
 int g64_iclient_cheat_busy(const g64_iclient *c);
+/* The request number i (0 the oldest) of those that wait for the host's acknowledgment. Returns 0, or -1 past the last. */
+int g64_iclient_cheat_waiting(const g64_iclient *c, int i, g64_cheat_msg *out);
 /* The host's cheat notes (cheats.h, cheatnote), oldest first: each one once. Returns 0, or -1 when none waits. */
 int g64_iclient_take_note(g64_iclient *c, g64_cheat_note *out);
 /* The map scaler (scale.h): asks the host for scale s (each axis clamped). A newer request replaces one that waits.

@@ -55,6 +55,7 @@ typedef struct {
     int options;       /* the host of a pack with options */
     int custom;        /* the custom options show: an online game or Singleplayer's tools, not the level editor */
     int deluxe;        /* the Deluxe style */
+    int together;      /* an exit that one player takes moves the others too: a pack's script and more than one player */
     unsigned hidden;   /* rows a pack's script hid, 1 << the row (G64_PAUSE_SCRIPT_ROWS only) */
 } g64_pause_facts;
 
@@ -69,8 +70,8 @@ int g64_pause_all(const g64_pause_facts *f, int rows[G64_PAUSE_ROWS]);
 const char *g64_pause_label(int row);
 /* 1 when a row shows but can't be picked now. */
 int g64_pause_gray(const g64_pause_facts *f, int row);
-/* The rows that ask before they act: Back to the lobby and Leave. */
-int g64_pause_asks(int row);
+/* 1 for a row that asks before it acts: Back to the lobby, Leave, and Back to the hub where it moves every player. */
+int g64_pause_asks(const g64_pause_facts *f, int row);
 
 /* The presses of one frame, as the menu reads them. Each is 1 for one frame per press. repeat is 1 when the
    direction comes from a key that is held (g64_pause_repeat) and not from a new press. */

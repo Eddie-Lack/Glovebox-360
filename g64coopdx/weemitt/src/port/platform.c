@@ -870,9 +870,13 @@ static void b_closes_menu(const Settings *st) {
 }
 #endif
 
-/* g64coopdx: the buttons held as the start screen ends, which the game doesn't get until they are let go. */
+/* g64coopdx: the buttons held as the start screen ends, or as the Esc menu closes on a pick (port_hold_buttons), which
+   the game doesn't get until they are let go. */
 static int launcherHeldArm;
 static unsigned short launcherHeld;
+void port_hold_buttons(void) {
+    launcherHeldArm = 1;
+}
 
 /* g64coopdx: the settings of the last read of the game's input, for port_pad_nav. */
 static const Settings *navSettings;

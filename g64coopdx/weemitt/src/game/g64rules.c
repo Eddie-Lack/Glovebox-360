@@ -86,7 +86,7 @@ void G64RulesRemoveLine(s32 k) {
     lineShown[k] = 0;
 }
 
-/* After the players' proxies: the gloves are where the game has them, with no player swapped in. */
+/* After the players' proxies, in the game's own frame and in a view. */
 void G64RulesProxies(void) {
     s32 k;
     for (k = 0; k < G64_RULE_LINES; k++) {

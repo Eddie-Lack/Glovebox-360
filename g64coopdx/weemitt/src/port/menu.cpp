@@ -102,8 +102,9 @@ void save_settings() {
 /* g64coopdx: the chat key's line (quickChat), whether it has had the keyboard yet, and a typed letter of the chat
    key that must not go into it. */
 bool quickChat, quickFocused, skipText;
-/* g64coopdx: Leave was clicked once in the Online game menu: it asks once more. Back to the lobby asks the same way. */
-bool leaveAsked, lobbyAsked;
+/* g64coopdx: Leave was clicked once in the Online game menu: it asks once more. Back to the lobby and Back to the
+   hub ask the same way. */
+bool leaveAsked, lobbyAsked, hubAsked;
 /* g64coopdx: Bots was clicked once in the Debug menu while a game runs: the same question as Leave's. */
 bool botsAsked;
 /* g64coopdx: the Players window's Remove was clicked once for this player (-1: none). */
@@ -229,6 +230,12 @@ static bool pad_text(char *buf, size_t size, const char *chars);
 #endif
 
 void set_open(bool open) {
+#ifdef PORT_STUDIO
+    /* The A that picked in a menu which the controller or the keys move is still down as the menu closes. */
+    if (!open && menuOpen && padOpened && padFed != 0) {
+        port_hold_buttons();
+    }
+#endif
     if (!open) {
         padOpened = false;
     }
@@ -276,6 +283,7 @@ void set_open(bool open) {
         chatWasOpen = false;
         leaveAsked = false;
         lobbyAsked = false;
+        hubAsked = false;
         botsAsked = false;
         kickAsked = -1;
         rowWindow = false;
@@ -2126,21 +2134,29 @@ static void cheat_mark(const char *what) {
     }
 }
 
-/* g64coopdx: the pack's options during a game this machine hosts (src/client/packopts.h). Labels only: each
-   option's label, its unit and its values' names come from the pack's script. A change reaches every level a few frames later. */
-static void mod_options_window() {
-    const g64_pack_option *o = netplay_options();
-    fit_next_window();
-    if (!ImGui::Begin("Mod options", &win.modOptions, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::End();
-        return;
+/* 1 when script number s has an option that the window shows. */
+static bool script_has_options(int s) {
+    const g64_pack_option *o = netplay_options(s);
+    for (int n = 0; o != NULL && n < G64_PACK_OPTIONS; n++) {
+        if (o[n].set && !o[n].hidden) {
+            return true;
+        }
     }
-    keep_on_screen();
-    for (int n = 0; o && n < G64_PACK_OPTIONS; n++) {
+    return false;
+}
+
+/* The options of one script. named: its pack's name stands over them. */
+static void script_options(int s, bool named) {
+    const g64_pack_option *o = netplay_options(s);
+    ImGui::PushID(s);
+    if (named) {
+        ImGui::SeparatorText(netplay_script_name(s));
+    }
+    for (int n = 0; n < G64_PACK_OPTIONS; n++) {
         if (!o[n].set || o[n].hidden) {
             continue;
         }
-        int v = netplay_option(n);
+        int v = netplay_option(s, n);
         ImGui::PushID(n);
         if (o[n].flags) {
             /* An option with flags: a box for each flag, under the option's label. */
@@ -2151,7 +2167,7 @@ static void mod_options_window() {
                 g64_pack_option_flag(&o[n], b, name, sizeof name);
                 if (ImGui::Checkbox(name, &on)) {
                     v = on ? v | (1 << b) : v & ~(1 << b);
-                    netplay_set_option(n, v);
+                    netplay_set_option(s, n, v);
                 }
             }
             ImGui::PopID();
@@ -2161,7 +2177,7 @@ static void mod_options_window() {
             /* A switch: a box. */
             bool on = v != 0;
             if (ImGui::Checkbox(o[n].label, &on)) {
-                netplay_set_option(n, on ? 1 : 0);
+                netplay_set_option(s, n, on ? 1 : 0);
             }
             ImGui::PopID();
             continue;
@@ -2176,7 +2192,7 @@ static void mod_options_window() {
                     char name[40];
                     g64_pack_option_text(&o[n], at, name, sizeof name);
                     if (ImGui::Selectable(name, at == v)) {
-                        netplay_set_option(n, at);
+                        netplay_set_option(s, n, at);
                     }
                 }
                 ImGui::EndCombo();
@@ -2190,9 +2206,30 @@ static void mod_options_window() {
         char shown[40];
         g64_pack_option_text(&o[n], v, shown, sizeof shown);
         if (ImGui::SliderInt(o[n].label, &at, 0, steps, shown, ImGuiSliderFlags_AlwaysClamp)) {
-            netplay_set_option(n, o[n].min + at * o[n].step);
+            netplay_set_option(s, n, o[n].min + at * o[n].step);
         }
         ImGui::PopID();
+    }
+    ImGui::PopID();
+}
+
+/* g64coopdx: the packs' options during a game this machine hosts (src/client/packopts.h). Labels only: each
+   option's label, its unit and its values' names come from its pack's script. A change reaches every level a few frames later. */
+static void mod_options_window() {
+    int with = 0;
+    fit_next_window();
+    if (!ImGui::Begin("Mod options", &win.modOptions, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
+    keep_on_screen();
+    for (int s = 0; s < netplay_scripts(); s++) {
+        with += script_has_options(s);
+    }
+    for (int s = 0; s < netplay_scripts(); s++) {
+        if (script_has_options(s)) {
+            script_options(s, with > 1);
+        }
     }
     scroll_marks();
     ImGui::End();
@@ -4641,7 +4678,7 @@ void menu_bar() {
                 if (netplay_cheats_offered())
                     ImGui::MenuItem("Cheats", NULL, &win.onlineCheats);
                 /* The pack's options, for the host of a game whose pack has some. */
-                if (netplay_options())
+                if (netplay_has_options())
                     ImGui::MenuItem("Mod options", NULL, &win.modOptions);
                 /* The custom options: the host changes them, a joiner sees them. */
                 if (netplay_custom_shows())
@@ -4661,17 +4698,16 @@ void menu_bar() {
                 if (over && id != G64_PAUSE_ROW_LEAVE) {
                     continue;
                 }
-                /* Leave and Back to the lobby ask once more, as Remove does. After the game has ended there's nothing
-                   to ask. */
-                if (g64_pause_asks(id) && !over) {
-                    bool lobby = id == G64_PAUSE_ROW_LOBBY;
-                    bool &asked = lobby ? lobbyAsked : leaveAsked;
+                /* Leave and the other rows that ask do it once more, as Remove does. After the game has ended there's
+                   nothing to ask. */
+                if (netplay_pause_item_asks(i) && !over) {
+                    bool &asked = id == G64_PAUSE_ROW_LOBBY ? lobbyAsked : id == G64_PAUSE_ROW_HUB ? hubAsked : leaveAsked;
                     if (!asked) {
                         if (ImGui::Selectable(netplay_pause_item(i), false, ImGuiSelectableFlags_DontClosePopups)) {
                             asked = true;
                         }
                     } else {
-                        ImGui::TextDisabled("%s", lobby ? netplay_lobby_question() : netplay_leave_question());
+                        ImGui::TextDisabled("%s", netplay_row_question(id));
                         if (ImGui::MenuItem("Yes")) {
                             netplay_pause_pick(i);
                             set_open(false);
@@ -5686,7 +5722,7 @@ void menu_draw(SDL_Window *window) {
                 at_right();
                 online_cheats_window();
             }
-            if (win.modOptions && netplay_options()) {
+            if (win.modOptions && netplay_has_options()) {
                 at_right();
                 mod_options_window();
             }

@@ -81,7 +81,7 @@ void prt_clear_slot(int all);
 /* Savestate and recording files (milestone 13): 0 writes the chosen slot to its file, 1 reads it back into the
    slot, 2 writes the recording, 3 reads it back. */
 void prt_state_file(int what);
-int prt_cheat_on(int cheat);                   /* the cheat in the game now */
+int prt_cheat_on(int cheat);                   /* the cheat in the game now, or after All cheats off once that is chosen */
 void prt_cheats_apply(void);                   /* the menu closed: the chosen cheats go to the game */
 void prt_give_pickup(int choice);
 void prt_set_lives(int lives);
