@@ -73,6 +73,14 @@ s32 G64BotAim(s32 player, s32 yaw, s32 pitch) {
     return 1;
 }
 
+s32 G64BotAimed(s32 player, u16 *yaw, u16 *pitch) {
+    if (!G64IsBot(player) || aim[player][1] == 0)
+        return 0;
+    *yaw = aim[player][0];
+    *pitch = aim[player][1];
+    return 1;
+}
+
 static u32 roll(s32 player, u32 n) {
     u32 x = G64SessionSeed() * 2654435761u ^ ((u32)player + 1u) * 0x9E3779B9u ^ n * 0x85EBCA6Bu;
     x ^= x >> 15;

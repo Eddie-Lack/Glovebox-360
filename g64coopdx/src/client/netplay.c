@@ -97,6 +97,7 @@ void G64SetViewCamera(const float pos[3]);
 /* The first-person view (firstperson.h, weemitt's g64camera.c and g64mods.c). */
 int G64FirstPerson(void);
 int G64LookWanted(void);
+int G64BotAimed(int player, unsigned short *yaw, unsigned short *pitch);
 int G64FirstPersonGlove(float pos[3], float *standY, float *facing, int *onBall, int *reversed);
 int G64FirstPersonPose(float m[4][4]);
 void G64SetFirstPersonView(const float eye[3], const float look[3], const float up[3]);
@@ -9979,6 +9980,15 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             g64_freecam_view(&freecam, game, target, 0, g64_iclient_instance(iclient), at);
             if (g64_fp_view(&firstPerson, fpMode, allowed, g64_iclient_instance(iclient), g64_iclient_frame(iclient),
                             &glove, eye, look, up)) {
+                {
+                    /* A player that the computer plays looks where the script aims it (game.aim). */
+                    unsigned short yaw, pitch;
+                    if (!vrOn && G64BotAimed(me, &yaw, &pitch)) {
+                        g64_fp_look_at(eye, yaw, pitch, look);
+                        up[0] = up[2] = 0.0f;
+                        up[1] = 1.0f;
+                    }
+                }
                 G64SetFirstPersonView(eye, look, up);
                 if (G64LookWanted())
                     g64_fp_look_code(eye, look, &lookYaw, &lookPitch);

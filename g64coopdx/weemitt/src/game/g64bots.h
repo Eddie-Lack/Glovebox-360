@@ -13,6 +13,8 @@ s32 G64BotPress(s32 player, s32 buttons, s32 x, s32 y);
 s32 G64BotWalk(s32 player, f32 x, f32 z, s32 buttons);
 /* The direction of a bot's first-person view from now on, as an input carries it (rollback.h). */
 s32 G64BotAim(s32 player, s32 yaw, s32 pitch);
+/* 1 and that direction once a script has aimed the bot: the client draws its first-person view there. */
+s32 G64BotAimed(s32 player, u16 *yaw, u16 *pitch);
 /* Once a frame, before the game reads the controllers: puts each bot's controller in place of the player's own. */
 void G64BotsInput(u16 *buttons, s8 *x, s8 *y, u16 *yaw, u16 *pitch, s32 players);
 u32 G64BotsHash(void);
