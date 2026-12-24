@@ -4416,7 +4416,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             /* While the Esc menu is open, the start screen takes no buttons. B closes the menu: a window that a
                setting's bar opened has no other way to close from the controller. */
             if (menu_is_open()) {
-                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding_pad() && !menu_osk_open()) {
+                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding_pad() && !menu_osk_open() &&
+                    !menu_question_close()) {
                     menu_close_windows();
                     menu_set_open(0);
                     if (getenv("G64_LAUNCHER_LOG")) {

@@ -763,6 +763,34 @@ def settings(args, work, display):
         ok &= check(re.findall(r"menu test: the pause menu is at (.*)", program.text())[-1].strip() == "KEYBOARD",
                     "the pane is still at KEYBOARD")
 
+        # 5b. Player: A on NAME opens the Player window, whose field has the keyboard. Escape keeps what was typed.
+        key("x")
+        time.sleep(0.3)
+        ok &= check(press_until("Down", "Player"), "Down reaches Player")
+        key("c")
+        time.sleep(0.3)
+        ok &= check(press_until("Up", "Back") and (key("Down") or True) and
+                    re.findall(r"menu test: the pause menu is at (.*)", program.text())[-1].startswith("NAME"),
+                    "the section's first row is NAME")
+        key("c")
+        time.sleep(1)
+        subprocess.run(["xdotool", "type", "--window", win, "--delay", "80", "Ab cd"], env=env, stderr=subprocess.DEVNULL)
+        time.sleep(0.5)
+        key("Escape")
+        time.sleep(0.5)
+        try:
+            with open(os.path.join(folder, "name.txt")) as f:
+                name = f.read().strip()
+        except OSError:
+            name = None
+        ok &= check(name == "Ab cd", "the window's field takes the keys at once, and Escape keeps the name (%s)" % name)
+        n = log_count("menu test: windows open: Player")
+        key("Escape")
+        time.sleep(0.5)
+        ok &= check(log_count("menu test: windows open: Player") == n, "the Esc bar opens without that window")
+        key("Escape")
+        time.sleep(0.5)
+
         # 9. Appearance: its two lists, and the pause menu's style changed and kept in settings.ini.
         key("x")
         time.sleep(0.3)
@@ -812,6 +840,13 @@ def settings(args, work, display):
         ok &= check(lines[-1:] == ["Leave"], "Exit's list opens at Leave, with no Back to the hub (%s)" % lines[-1:])
         screen_shot(display, "exit", win)
         key("x")
+        time.sleep(0.3)
+
+        # 11. Menu with the keyboard: the arrows and A move in the Esc bar.
+        ok &= check(press_until("Up", "Menu"), "B goes back; Up reaches Menu")
+        key("c", "Down", "Down", "c")
+        ok &= check(wait_more("menu test: windows open: Chat", 0), "A opens the Esc menu; the arrows and A pick Chat there")
+        key("Escape")
         time.sleep(0.3)
     finally:
         program.stop()

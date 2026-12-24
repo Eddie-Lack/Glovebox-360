@@ -62,7 +62,7 @@ struct Windows {
 char noticeText[200];
 Uint32 noticeUntil;
 
-/* The line under the Controls window's table after a binding took a key from another input, and when it goes. */
+/* The Controls window's top line after a binding took a key from another input, and when it goes. */
 char movedText[160];
 Uint32 movedUntil;
 
@@ -104,6 +104,10 @@ void save_settings() {
 bool quickChat, quickFocused, skipText;
 /* g64coopdx: Leave was clicked once in the Online game menu: it asks once more. Back to the lobby asks the same way. */
 bool leaveAsked, lobbyAsked;
+/* g64coopdx: Bots was clicked once in the Debug menu while a game runs: the same question as Leave's. */
+bool botsAsked;
+/* g64coopdx: the Players window's Remove was clicked once for this player (-1: none). */
+int kickAsked = -1;
 /* g64coopdx: the menu offers Leave while solo runs, and the player chose it (menu_take_leave). */
 bool soloOffer, soloLeave;
 /* g64coopdx: the studio's parts drawn in this frame, for a test's log: the bar, (unused), Start a level, States,
@@ -183,6 +187,8 @@ static void fit_next_window() {
 /* g64coopdx: the menu's windows came from a controller's menu: the pause menu's Settings or the start screen's bars
    (menu_open_window). A menu that closes forgets it. */
 static bool padOpened;
+/* g64coopdx: one of those rows opened a window. The window closes with the menu, and the menu with the window. */
+static bool rowWindow;
 
 #ifdef PORT_STUDIO
 /* g64coopdx: the pause menu's Menu opened the Esc menu (menu_open_pad). The bar's first menu takes the controller's
@@ -191,6 +197,13 @@ static bool padOpened;
 static int padBar;
 static bool padBarFirst;
 static int padHeld, padFed;
+static int nav_held();
+/* The keys that went down since the last frame: a short tap counts also when a frame takes longer than it. */
+static Uint8 keysTapped[SDL_NUM_SCANCODES];
+/* The Player window's name, and whether the window holds the present one. nameFocus: its field waits for the
+   keyboard, until the key that opened the window is let go. */
+static char playerName[17]; /* G64_NAME_MAX (session.h) and its end */
+static bool nameShown, nameFocus;
 /* The on-screen keyboard on a text field of the menu's windows (pad_text): the field's id (0 while it is closed), its
    buffer, whether the field was drawn in the last frame, and the controller's A that a field takes to open it. */
 static g64_osk gameOsk;
@@ -225,7 +238,20 @@ void set_open(bool open) {
         if (ImGui::GetCurrentContext() != NULL) {
             ImGui::GetIO().ClearEventsQueue();
             ImGui::GetIO().ClearInputKeys();
+            /* ImGui keeps its lists and questions open while nothing draws them. The bar opens again without. */
+            if (GImGui->OpenPopupStack.Size > 0) {
+                ImGui::ClosePopupToLevel(0, false);
+            }
         }
+        if (rowWindow) {
+            win.graphics = win.audio = win.controls = win.player = false;
+        }
+#ifdef PORT_STUDIO
+        /* A name typed in the Player window counts, also when its field still has the keyboard. */
+        if (nameShown && netplay_active() && strcmp(playerName, netplay_name()) != 0) {
+            g64_set_player_name(playerName);
+        }
+#endif
     }
     menuOpen = open;
 #ifdef PORT_STUDIO
@@ -234,6 +260,7 @@ void set_open(bool open) {
         padFed = 0;
         padBar = 0;
         oskField = 0;
+        nameShown = nameFocus = false;
     }
 #endif
     if (!open) {
@@ -241,6 +268,9 @@ void set_open(bool open) {
         chatWasOpen = false;
         leaveAsked = false;
         lobbyAsked = false;
+        botsAsked = false;
+        kickAsked = -1;
+        rowWindow = false;
     }
     rebindDev = 0;
     rebindInput = -1;
@@ -250,7 +280,7 @@ void set_open(bool open) {
     }
 }
 
-/* Says which input lost the binding to the new one, under the Controls window's table. */
+/* Says which input lost the binding to the new one, at the Controls window's top. */
 void note_moved(const char *name, int from, int to) {
     if (from != to) {
         snprintf(movedText, sizeof(movedText), "%s was moved from %s to %s.", name, settings_input_name(from),
@@ -611,7 +641,7 @@ void key_button(int input, int slot) {
     int key = cfg->keys[input][slot];
     bool waiting = rebindInput == input && rebindSlot == slot;
 
-    snprintf(label, sizeof(label), "%s##%d_%d", waiting ? "Press a key..." : key > 0 ? SDL_GetScancodeName((SDL_Scancode)key) : "(none)",
+    snprintf(label, sizeof(label), "%s###key%d_%d", waiting ? "Press a key..." : key > 0 ? SDL_GetScancodeName((SDL_Scancode)key) : "(none)",
              input, slot);
     if (ImGui::Button(label, ImVec2(130.0f, 0.0f))) {
         rebindInput = input;
@@ -672,7 +702,7 @@ void pad_button(int input, int slot, bool joy) {
     int code = binds[input][slot];
     bool waiting = rebindPad && rebindInput == input && rebindSlot == slot;
 
-    snprintf(label, sizeof(label), "%s##p%d_%d", waiting ? "Press a button..." : joy ? settings_joy_name(code) : settings_pad_name(code), input, slot);
+    snprintf(label, sizeof(label), "%s###pad%d_%d", waiting ? "Press a button..." : joy ? settings_joy_name(code) : settings_pad_name(code), input, slot);
     if (ImGui::Button(label, ImVec2(150.0f, 0.0f))) {
         rebindInput = input;
         rebindSlot = slot;
@@ -750,9 +780,9 @@ void controls_window() {
         return;
     }
     keep_on_screen();
-    if (movedText[0] && SDL_GetTicks() < movedUntil) {
-        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "%s", movedText);
-    }
+    /* The line keeps its place when it is empty: the table below does not move under the pointer. */
+    ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "%s",
+                       movedText[0] && SDL_GetTicks() < movedUntil ? movedText : " ");
     if (ImGui::BeginTabBar("controls_tabs")) {
         /* g64coopdx: the pause menu's KEYBOARD and CONTROLLER rows open the window on their tab, once
            (menu_open_controls). */
@@ -1018,8 +1048,9 @@ void studio_bar() {
         ImGui::EndDisabled();
     }
     ImGui::SameLine();
-    snprintf(text, sizeof(text), "Frame %ld of %ld (%.2f s). %ld saved states, %.0f MB.", in.frame, in.length,
-             in.frame * port_game_retraces() / 60.0, in.states, in.megabytes);
+    /* No seconds: a frame's length differs from screen to screen, and the timeline doesn't keep it. */
+    snprintf(text, sizeof(text), "Frame %ld of %ld. %ld saved states, %.0f MB.", in.frame, in.length, in.states,
+             in.megabytes);
     ImGui::TextUnformatted(text);
     /* g64coopdx: labels only, no hint lines (menu_tools_hidden is 1 in its program). The guide has the controls. */
     if (!menu_tools_hidden()) {
@@ -1278,6 +1309,15 @@ void studio_level_window() {
     ImGui::End();
 }
 
+/* A button that saves a file, or replaces the one of that name. It is as wide with either label. */
+static bool save_button(const char *save, const char *replace, bool exists) {
+    float a = ImGui::CalcTextSize(save).x, b = ImGui::CalcTextSize(replace).x;
+    char label[64];
+
+    snprintf(label, sizeof(label), "%s###%s", exists ? replace : save, save);
+    return ImGui::Button(label, ImVec2((a > b ? a : b) + ImGui::GetStyle().FramePadding.x * 2.0f, 0.0f));
+}
+
 /* State files and route files in studio/states/ and studio/routes/ of the preference folder: a name box to save,
    lists to load from. */
 void studio_states_window() {
@@ -1289,9 +1329,10 @@ void studio_states_window() {
     static int routeCount = 0;
     static int selected = -1;
     static int routeSelected = -1;
-    /* Whether a state file has the name in the box. It is checked again when the name changes or a file is saved. */
+    /* Whether a state file and a route file have the name in the box. It is checked again when the name changes or a
+       file is saved. */
     static char checkedName[sizeof(name)] = "";
-    static int nameExists = -1;
+    static int nameExists = -1, routeExists;
     const char *folder = studio_states_folder();
     char path[1024];
     StudioInfo in;
@@ -1318,8 +1359,13 @@ void studio_states_window() {
     }
     ImGui::SetNextItemWidth(220.0f);
     ImGui::InputTextWithHint("##name", "name", name, sizeof(name));
+    if (nameExists < 0 || strcmp(checkedName, name) != 0) {
+        snprintf(checkedName, sizeof(checkedName), "%s", name);
+        nameExists = studio_state_exists(name);
+        routeExists = studio_route_exists(name);
+    }
     ImGui::SameLine();
-    if (ImGui::Button("Save state")) {
+    if (save_button("Save state", "Replace state", nameExists != 0)) {
         if (studio_state_path(name, path, sizeof(path), message, sizeof(message)) == 0
             && studio_save_state(path, message, sizeof(message)) == 0) {
             snprintf(message, sizeof(message), "Saved frame %ld as %s.", in.frame, name);
@@ -1329,16 +1375,13 @@ void studio_states_window() {
         }
     }
     ImGui::SameLine();
-    if (ImGui::Button("Save the route")) {
+    if (save_button("Save the route", "Replace the route", routeExists != 0)) {
         if (studio_save_route(name, message, sizeof(message)) == 0) {
             snprintf(message, sizeof(message), "Saved the route of %ld frames as %s.", in.length, name);
             routeCount = studio_list_routes(routes, 256);
             routeSelected = -1;
+            nameExists = -1;
         }
-    }
-    if (nameExists < 0 || strcmp(checkedName, name) != 0) {
-        snprintf(checkedName, sizeof(checkedName), "%s", name);
-        nameExists = studio_state_exists(name);
     }
     /* The line keeps its place when it is empty: the list below does not move. */
     if (nameExists && !menu_tools_hidden()) {
@@ -1961,15 +2004,18 @@ void log_window() {
 
 #ifdef PORT_STUDIO
 /* g64coopdx: the online game's players. The host can remove one, after a second click. */
-static int kickAsked = -1;
-
 static void players_window() {
     fit_next_window();
     if (!ImGui::Begin("Players", &win.players, ImGuiWindowFlags_AlwaysAutoResize)) {
+        kickAsked = -1;
         ImGui::End();
         return;
     }
     int n = netplay_players(), me = netplay_me();
+    /* The question goes with its player: another one may take the place. */
+    if (kickAsked >= 0 && (kickAsked >= n || !netplay_player_present(kickAsked) || netplay_player_gone(kickAsked))) {
+        kickAsked = -1;
+    }
     if (netplay_failed()) {
         /* The game has ended for this player: the window says why, in place of a list that is no longer true. */
         ImGui::TextUnformatted(netplay_failure());
@@ -2009,12 +2055,16 @@ static void players_window() {
                 ImGui::TextDisabled("gone");
             } else if (me == 0 && p != 0) {
                 if (kickAsked == p) {
-                    if (ImGui::SmallButton("Really remove?")) {
-                        netplay_kick(p);
+                    /* No stands where Remove was, and is as wide: a double click on Remove removes nobody. */
+                    ImVec2 pad = ImGui::GetStyle().FramePadding;
+                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(pad.x, 0.0f));
+                    if (ImGui::Button("No", ImVec2(ImGui::CalcTextSize("Remove").x + pad.x * 2.0f, 0.0f))) {
                         kickAsked = -1;
                     }
+                    ImGui::PopStyleVar();
                     ImGui::SameLine();
-                    if (ImGui::SmallButton("No")) {
+                    if (ImGui::SmallButton("Really remove?")) {
+                        netplay_kick(p);
                         kickAsked = -1;
                     }
                 } else if (ImGui::SmallButton("Remove")) {
@@ -4211,8 +4261,6 @@ static int name_filter(ImGuiInputTextCallbackData *data) {
    the pause menu's Settings hold every choice (g64settings.h), and the window holds only the name: the pause menu's
    NAME row opens it. A new name goes to every machine with the list of players. */
 static void player_window() {
-    static char name[17]; /* G64_NAME_MAX (session.h) and its end */
-    static bool nameShown;
     fit_next_window();
     if (!ImGui::Begin(menu_online() ? "Player###Player" : "Camera###Player", &win.player,
                       ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -4224,17 +4272,21 @@ static void player_window() {
     if (menu_online()) {
         /* The name is taken when its field lets go of the keyboard. */
         if (!nameShown) {
-            snprintf(name, sizeof(name), "%s", netplay_name());
+            snprintf(playerName, sizeof(playerName), "%s", netplay_name());
             nameShown = true;
         }
+        if (nameFocus && nav_held() == 0) {
+            ImGui::SetKeyboardFocusHere();
+            nameFocus = false;
+        }
         ImGui::SetNextItemWidth(160.0f);
-        ImGui::InputText("Name", name, sizeof(name), ImGuiInputTextFlags_CallbackCharFilter, name_filter);
+        ImGui::InputText("Name", playerName, sizeof(playerName), ImGuiInputTextFlags_CallbackCharFilter, name_filter);
         if (ImGui::IsItemDeactivatedAfterEdit()) {
-            g64_set_player_name(name);
+            g64_set_player_name(playerName);
         }
         /* The controller's keyboard: the letters that the game's fonts draw, as name_filter takes them. */
-        if (pad_text(name, sizeof name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!'*,-./:? ")) {
-            g64_set_player_name(name);
+        if (pad_text(playerName, sizeof playerName, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!'*,-./:? ")) {
+            g64_set_player_name(playerName);
         }
     } else {
         int sens = port_mouse_sensitivity();
@@ -4268,6 +4320,45 @@ void menu_toggle(const char *label, int *setting) {
         settingsDirty = true;
     }
 }
+
+#ifdef PORT_STUDIO
+/* g64coopdx: the keys that move a menu that padOpened marks, as port_pad_nav gives the controller's: the arrows and
+   Enter, and in a game the player's own keys for the stick, the D-pad and A, which move the pause menu too. Only the
+   start screen and the open pause menu leave the keys to the menu. */
+static int key_nav() {
+    static const struct {
+        int input, bit;
+    } own[] = {{IN_DUP, G64_PAD_UP},          {IN_DDOWN, G64_PAD_DOWN},        {IN_DLEFT, G64_PAD_LEFT},
+               {IN_DRIGHT, G64_PAD_RIGHT},    {IN_STICK_UP, G64_PAD_UP},       {IN_STICK_DOWN, G64_PAD_DOWN},
+               {IN_STICK_LEFT, G64_PAD_LEFT}, {IN_STICK_RIGHT, G64_PAD_RIGHT}, {IN_A, G64_PAD_A}};
+    const Uint8 *now = SDL_GetKeyboardState(NULL);
+    Uint8 k[SDL_NUM_SCANCODES];
+    bool game = menu_online();
+    int held = 0;
+
+    if (game && !netplay_pause_open()) {
+        return 0;
+    }
+    for (int i = 0; i < SDL_NUM_SCANCODES; i++) {
+        k[i] = now[i] | keysTapped[i];
+    }
+    held |= (k[SDL_SCANCODE_UP] ? G64_PAD_UP : 0) | (k[SDL_SCANCODE_DOWN] ? G64_PAD_DOWN : 0) |
+            (k[SDL_SCANCODE_LEFT] ? G64_PAD_LEFT : 0) | (k[SDL_SCANCODE_RIGHT] ? G64_PAD_RIGHT : 0) |
+            (k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_KP_ENTER] ? G64_PAD_A : 0);
+    for (size_t i = 0; game && i < sizeof own / sizeof own[0]; i++) {
+        held |= settings_input_down(cfg, k, own[i].input) ? own[i].bit : 0;
+    }
+    return held;
+}
+
+/* The controller's buttons and the keys that are down now for the menu. */
+static int nav_held() { return port_pad_nav() | key_nav(); }
+
+/* A button or a key was given to an input: it moves nothing in the menu until it is let go. */
+static void hold_nav() { padHeld = nav_held(); }
+#else
+static void hold_nav() {}
+#endif
 
 #ifdef PORT_STUDIO
 /* g64coopdx: call right after a text field. The controller's A on it opens the on-screen keyboard (src/client/osk.h)
@@ -4422,8 +4513,20 @@ static void debug_menu() {
     }
 #ifdef PORT_STUDIO
     if (!menu_studio()) {
-        bool on = g64_bots() != 0;
-        if (ImGui::MenuItem("Bots", NULL, on)) {
+        /* Turning the bots on ends the game that runs: it asks once more, as Leave does. */
+        bool on = g64_bots() != 0, pick = false;
+        if (on || (!menu_online() && !soloOffer) || (menu_online() && netplay_failed())) {
+            pick = ImGui::MenuItem("Bots", NULL, on);
+        } else if (!botsAsked) {
+            botsAsked = ImGui::Selectable("Bots", false, ImGuiSelectableFlags_DontClosePopups);
+        } else {
+            ImGui::TextDisabled("%s", menu_online() ? netplay_leave_question() : "Leave?");
+            pick = ImGui::MenuItem("Yes");
+            if (ImGui::Selectable("No", false, ImGuiSelectableFlags_DontClosePopups)) {
+                botsAsked = false;
+            }
+        }
+        if (pick) {
             g64_set_bots(!on, cfg->botMinutes, cfg->botPlayers);
             /* The game that runs now ends: the start screen starts the bots' first game, or is the player's again. */
             if (menu_online()) {
@@ -4546,6 +4649,7 @@ void menu_bar() {
                 }
                 /* Checkpoint: the gates this player reached, by their numbers, the checkpoint ticked. */
                 if (id == G64_PAUSE_ROW_CHECKPOINT) {
+                    fit_next_window();
                     if (ImGui::BeginMenu(netplay_pause_item(i))) {
                         int current, count = netplay_checkpoints(&current);
                         for (int k = 0; k < (count > 0 ? count : 1); k++) {
@@ -4554,12 +4658,14 @@ void menu_bar() {
                                 set_open(false);
                             }
                         }
+                        scroll_marks();
                         ImGui::EndMenu();
                     }
                     continue;
                 }
                 /* Level select: the levels by their names, gray while this player may not use it. */
                 if (id == G64_PAUSE_ROW_LEVELS) {
+                    fit_next_window();
                     if (ImGui::BeginMenu(netplay_pause_item(i), netplay_level_select_allowed() != 0)) {
                         int here = netplay_player_level(netplay_me());
                         for (int level = 0; level < NETPLAY_HOST_LEVELS; level++) {
@@ -4568,6 +4674,7 @@ void menu_bar() {
                                 set_open(false);
                             }
                         }
+                        scroll_marks();
                         ImGui::EndMenu();
                     }
                     continue;
@@ -4875,6 +4982,7 @@ int menu_handle_event(const SDL_Event *e) {
             }
             rebindInput = -1;
             rebindPad = false;
+            hold_nav();
             return 1;
         }
     }
@@ -4929,6 +5037,7 @@ int menu_handle_event(const SDL_Event *e) {
             }
             rebindInput = -1;
             rebindPad = false;
+            hold_nav();
             return 1;
         }
 #ifdef PORT_STUDIO
@@ -4945,7 +5054,9 @@ int menu_handle_event(const SDL_Event *e) {
         }
 #endif
         if (sc == SDL_SCANCODE_ESCAPE) {
-            set_open(!menuOpen);
+            if (!menu_question_close()) {
+                set_open(!menuOpen);
+            }
             return 1;
         }
     }
@@ -4974,6 +5085,11 @@ int menu_handle_event(const SDL_Event *e) {
     }
 #endif
     if (menuOpen) {
+#ifdef PORT_STUDIO
+        if (e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.scancode < SDL_NUM_SCANCODES) {
+            keysTapped[e->key.keysym.scancode] = 1;
+        }
+#endif
         ImGui_ImplSDL2_ProcessEvent(e);
         /* Keys that act on the window (F11, Alt+Enter) still reach the platform layer. */
         return e->type != SDL_JOYDEVICEADDED && e->type != SDL_JOYDEVICEREMOVED && e->type != SDL_CONTROLLERDEVICEADDED
@@ -5033,6 +5149,20 @@ int menu_osk_open(void) {
 #endif
 }
 
+int menu_question_close(void) {
+    if (!menuOpen || ImGui::GetCurrentContext() == NULL || GImGui->OpenPopupStack.Size == 0) {
+        return 0;
+    }
+    /* The questions are the only modal popups. The bar's lists are popups too. */
+    int last = GImGui->OpenPopupStack.Size - 1;
+    ImGuiWindow *w = GImGui->OpenPopupStack[last].Window;
+    if (w == NULL || !(w->Flags & ImGuiWindowFlags_Modal)) {
+        return 0;
+    }
+    ImGui::ClosePopupToLevel(last, true);
+    return 1;
+}
+
 int menu_pad_window(void) {
     return padOpened && menuOpen && (win.graphics || win.audio || win.controls || win.player);
 }
@@ -5054,16 +5184,19 @@ void menu_open_pad(void) {
     set_open(true);
     padOpened = true;
     padBar = 3;
-    padHeld = port_pad_nav();
+    padHeld = nav_held();
 }
 #endif
 
 void menu_open_window(int which) {
     set_open(true);
     padOpened = true;
+    rowWindow = true;
 #ifdef PORT_STUDIO
     /* The A that opened the window counts only after it is let go. */
-    padHeld = port_pad_nav();
+    padHeld = nav_held();
+    /* The keyboard types the name at once. A controller's A on the field opens the on-screen keyboard. */
+    nameFocus = which == MENU_WINDOW_PLAYER && port_pad_nav() == 0;
 #endif
     win.graphics = which == MENU_WINDOW_GRAPHICS;
     win.audio = which == MENU_WINDOW_AUDIO;
@@ -5143,14 +5276,19 @@ static void pad_nav_feed() {
         /* The buttons that are down count as held for ImGui once the keyboard closes. */
         padHeld = held;
     } else if (menuOpen && padOpened && !quickChat && !menu_rebinding()) {
-        now = port_pad_nav();
-        oskHeld = now;
+        int pads = port_pad_nav(), typed = key_nav();
+        now = pads | typed;
+        oskHeld = pads;
         padHeld &= now;
+        /* A key that types, or is half of Alt+Enter, moves nothing until it is let go. */
+        if (io.WantTextInput || (SDL_GetModState() & KMOD_ALT)) {
+            padHeld |= typed & ~pads;
+        }
         now &= ~padHeld;
         if (now != 0) {
             padBar = 0;
         }
-        if ((now & G64_PAD_A) && !(padFed & G64_PAD_A)) {
+        if ((now & pads & G64_PAD_A) && !(padFed & G64_PAD_A)) {
             padAAge = 0;
             padANav = GImGui->NavId;
             padAActive = GImGui->ActiveId;
@@ -5161,6 +5299,7 @@ static void pad_nav_feed() {
         padHeld = 0;
         padBar = 0;
     }
+    memset(keysTapped, 0, sizeof keysTapped);
     for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) {
         bool down = (now & keys[i].bit) != 0;
         if (down != ((padFed & keys[i].bit) != 0)) {
@@ -5423,6 +5562,7 @@ void menu_draw(SDL_Window *window) {
             bool small = ImGui::GetIO().DisplaySize.x < 900.0f;
             ImGui::SetNextWindowPos(small ? ImVec2(10, 40) : ImVec2(250, 300), ImGuiCond_FirstUseEver);
             if (win.players) players_window();
+            else kickAsked = -1;
             /* The chat's line stays inside a small window: the window starts 280 points above its bottom. */
             float chatY = ImGui::GetIO().DisplaySize.y - 280.0f;
             ImGui::SetNextWindowPos(ImVec2(20, chatY < 40.0f ? 40.0f : chatY > 420.0f ? 420.0f : chatY),
@@ -5449,6 +5589,14 @@ void menu_draw(SDL_Window *window) {
             }
         }
 #endif
+        /* The window that a row opened is closed with its X: the page or the pause menu under it takes the keys and
+           the mouse again. A window that the bar opened since, or an open list of the bar, keeps the menu. */
+        {
+            static const Windows none = {};
+            if (rowWindow && GImGui->OpenPopupStack.Size == 0 && memcmp(&win, &none, sizeof win) == 0) {
+                set_open(false);
+            }
+        }
     }
 #ifdef PORT_STUDIO
     if ((menuOpen || studio_paused()) && !menu_online() && menu_studio()) {
