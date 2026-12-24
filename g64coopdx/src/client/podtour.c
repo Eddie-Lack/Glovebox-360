@@ -312,7 +312,7 @@ int32_t g64_podtour_tracks(const G64PodSlot *s, int32_t out[G64PE_LEVELS]) {
 }
 
 void g64_podtour_free_result(G64PodSlot *s, int32_t level, const G64PTRecord *records, int32_t count,
-                             G64PTOutcome *out) {
+                             int32_t timed, G64PTOutcome *out) {
     const G64PTRecord *me = NULL;
     int32_t k;
     memset(out, 0, sizeof *out);
@@ -322,7 +322,7 @@ void g64_podtour_free_result(G64PodSlot *s, int32_t level, const G64PTRecord *re
     if (!s->used || me == NULL || level < 0 || level >= G64PE_LEVELS || me->place < 1 || me->place > G64PE_RACERS * 2)
         return;
     out->place = me->place;
-    if (me->finished && me->clock > 0 && me->clock <= G64_PODSAVE_TIME_MAX && me->racer >= 0 &&
+    if (timed && me->finished && me->clock > 0 && me->clock <= G64_PODSAVE_TIME_MAX && me->racer >= 0 &&
         me->racer < G64PR_RACERS && (s->best[level] == 0 || me->clock < s->best[level])) {
         s->best[level] = me->clock;
         s->bestRacer[level] = me->racer;
