@@ -957,6 +957,9 @@ static uint32_t seenEpoch[G64_SESSION_MAX_PLAYERS];
 static int inNoted[G64_SESSION_MAX_PLAYERS];
 static unsigned seenPresent;
 static int startAlone;
+/* 1 for a game that this machine plays alone and nobody can join: Singleplayer's sessions, and SOLO on HOST GAME, whose
+   session has a socket but gives out no port and no room. The level editor can still open its room. */
+static int soloGame;
 static int banPeer, banSends;
 static uint32_t banTime, listTried;
 static void send_ban(void);
@@ -2584,6 +2587,7 @@ static int start_session(const char *join, int hostPort, const char *relay, cons
     snprintf(crelay, sizeof crelay, "%s", relay ? relay : "");
     snprintf(cjoin, sizeof cjoin, "%s", join ? join : "");
     snprintf(croom, sizeof croom, "%s", room ? room : "");
+    soloGame = startAlone && !editorFlags && !join && !relay && hostPort == 0;
     /* The level editor's game opens no network port: its invite does that later (netplay_invite). */
     if (!localOnly && net_init() != 0) {
         snprintf(err, errSize, "the network didn't start");
@@ -9569,11 +9573,11 @@ const char *netplay_test_shot(void) {
     return name;
 }
 
-/* 1 while the game stops for the pause menu: in Singleplayer's sessions, which have no socket and no other player.
+/* 1 while the game stops for the pause menu: in the games that this machine plays alone (soloGame).
    The pane's fade still runs, and the game goes on when the pane begins to close. The music and the effects are
    quieter meanwhile, as in the game's own pause. */
 static int game_stopped(void) {
-    return singleMode && localOnly && !sock && players <= 2 && pauseOpen;
+    return soloGame && players <= 2 && pauseOpen;
 }
 static void duck_sound(void) {
     int want = game_stopped(), mutes = pr_sound_mutes();
