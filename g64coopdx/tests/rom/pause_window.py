@@ -575,7 +575,7 @@ def budget(args, work, display):
     # Start; Down three times to Settings (the fourth of five rows: Continue, Checkpoint, Level select, Settings, Exit);
     # A opens the sections at Graphics; A opens it; B back; Down three times to Player; A opens it; Down five times to
     # SCOREBUG.
-    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430)] + [press(440, 0x8000), press(445, 0x8000),
+    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430)] + [press(440, 0x8000), press(450, 0x8000),
              press(470, 0x4000)] + [down(f) for f in (475, 480, 485)] + [press(490, 0x8000)] + \
         [down(f) for f in range(500, 525, 5)]
     _, out, shots = game(args, work, display, "budget", ";".join(steps),
