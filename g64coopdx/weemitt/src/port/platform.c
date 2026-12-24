@@ -39,6 +39,7 @@ int engine_load(struct Engine *e, const void *buffer);
 #include "../../../src/client/vrxr.h"
 #include "../../../src/client/swaps.h"
 #include "g64launcher.h"
+#include "../game/g64models.h"
 #include "soundtable.h"
 #include "../../../src/archipelago/apclient.h"
 #include "../../../src/update/update.h"
@@ -4062,7 +4063,9 @@ static int lastDevice = DEVICE_N64;
 static const Settings *labelSettings;
 void G64SetInputLabels(const char *(*fn)(int input));
 
-static void note_device(const SDL_Event *e) {
+int port_pad_last(void) { return lastDevice == DEVICE_CONTROLLER || (lastDevice == DEVICE_N64 && joy != NULL); }
+
+void port_note_device(const SDL_Event *e) {
     if (e->type == SDL_KEYDOWN && !e->key.repeat)
         lastDevice = DEVICE_KEYBOARD;
     else if (e->type == SDL_CONTROLLERBUTTONDOWN
@@ -4995,6 +4998,9 @@ menu_again:
         int w;
         int h;
         int vrPaced = 0; /* g64coopdx: the headset paces this window frame (--vr) */
+#ifdef PORT_STUDIO
+        unsigned short padPressed; /* g64coopdx: this window frame's buttons, short taps too */
+#endif
 
 #ifdef PORT_STUDIO
         /* g64coopdx: with --vr the headset's frame begins before the input is read (vr_xr_frame_start). */
@@ -5047,7 +5053,7 @@ menu_again:
             if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
                 mouseMoved = SDL_GetTicks();
             }
-            note_device(&e);
+            port_note_device(&e);
             if (e.type == SDL_WINDOWEVENT
                 && (e.window.event == SDL_WINDOWEVENT_MOVED || e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)) {
                 note_window_place();
@@ -5171,6 +5177,7 @@ menu_again:
         }
         scripted_debug(windowTicks);
 #ifdef PORT_STUDIO
+        padPressed = port_buttons | tapPending;
         /* g64coopdx: the studio's pause chord and timeline keys work in STUDIO only (menu_studio). */
         if (!netplay_active() && menu_studio()) {
             /* The studio's controls see the short taps too (a press shorter than a drawn frame). The game gets them
@@ -5595,6 +5602,20 @@ menu_again:
         if ((soloStart || studioStart) && fromLauncher && menu_take_leave()) {
             running = 0;
             leaveToMenu = 1;
+        }
+        if (soloStart && fromLauncher && running) {
+            /* B on the console's title menu, which has no use for it there, goes back to the start screen, as it does
+               on the start screen's own pages. Only a new press counts: the B that leaves OPTIONS or the file select
+               is still down when the title menu comes. */
+            static int wasDown;
+            int title = G64SoloShows() == G64_SOLO_SHOWS_TITLE && !menu_is_open();
+
+            if (title && !wasDown && (padPressed & BTN_B)) {
+                plog_printf("g64coopdx: solo: B on the title menu: back to the start screen");
+                running = 0;
+                leaveToMenu = 1;
+            }
+            wasDown = !title || (padPressed & BTN_B) != 0;
         }
         if (soloStart && fromLauncher && running) {
             /* The game started its title menu again: B on the file select, or a quit from the game's pause menu.

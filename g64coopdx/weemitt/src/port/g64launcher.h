@@ -36,6 +36,10 @@ int g64_title_pad(void);
 #define G64_PAD_START 128
 /* The controller alone (no keys) as G64_PAD bits: the D-pad or the stick, A and B (platform.c). */
 int port_pad_nav(void);
+/* The start screen gives each of its events to port_note_device, as the game's own loop does. port_pad_last is 1 when
+   the player last pressed something on a controller or a joystick, and not on the keyboard (platform.c). */
+void port_note_device(const SDL_Event *e);
+int port_pad_last(void);
 /* Opens the Esc menu from the pause menu's Menu: the controller's D-pad and A move in it (menu.cpp). */
 void menu_open_pad(void);
 /* After the start screen, when the player chose to play alone: the console's boot or the file select at once
