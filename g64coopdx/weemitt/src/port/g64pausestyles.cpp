@@ -470,8 +470,10 @@ void draw_future(ImDrawList *dl, const View &v, const netplay_pane &p, int ramp)
 }
 
 /* ---------------------------------------------------------------------------------------------------------- */
-/* DELUXE: everything at once. A rainbow frame that turns, a gradient that won't sit still, sparkles, a header with
-   badges, a fake assistant box, meters that mean nothing, a badge on every hub row and a ticker of slogans. */
+/* DELUXE: everything at once, in a slot machine. A gold cabinet with chasing bulbs, three reels that spin on every
+   pick, a lever, beacons, a counter of coins, and a show of rays, fireworks and raining coins for a win. With them
+   sparkles, a header with badges, a fake assistant box, meters that mean nothing, a badge on every hub row and a
+   ticker of slogans. A show flashes the whole picture once, at its start. */
 ImU32 rainbow(float h, float a) {
     float r = 0.5f + 0.5f * sinf(h), g = 0.5f + 0.5f * sinf(h + 2.094f), b = 0.5f + 0.5f * sinf(h + 4.189f);
     return rgba((int)(r * 255), (int)(g * 255), (int)(b * 255), a);
@@ -490,6 +492,190 @@ void pill(ImDrawList *dl, const View &v, float x, float y, const char *s, ImU32 
     text(dl, v.px(px), v.at(x + 3, 0).x, v.at(0, y).y, ink, s, -1);
 }
 
+/* A number from 0 to 1 that stays the same for the same n. */
+float chance(unsigned n) {
+    n = (n ^ 61u) ^ (n >> 16);
+    n *= 9u;
+    n ^= n >> 4;
+    n *= 0x27d4eb2du;
+    n ^= n >> 15;
+    return (float)(n & 0xFFFFu) / 65535.0f;
+}
+
+/* A coin that turns about its upright axis. */
+void coin(ImDrawList *dl, const View &v, float x, float y, float r, float turn, float a) {
+    float w = fabsf(cosf(turn)) * r + r * 0.12f;
+    dl->AddEllipseFilled(v.at(x, y), v.px(w + 0.7f), v.px(r + 0.7f), rgba(120, 70, 0, a));
+    dl->AddEllipseFilled(v.at(x, y), v.px(w), v.px(r), rgba(255, 200, 30, a));
+    dl->AddEllipseFilled(v.at(x - w * 0.2f, y - r * 0.2f), v.px(w * 0.55f), v.px(r * 0.55f), rgba(255, 240, 150, a));
+}
+
+/* A reel's symbol (pauseslots.h) with its middle at x, y, s points from its middle to its edge. */
+void slot_symbol(ImDrawList *dl, const View &v, int symbol, float x, float y, float s, float a) {
+    switch (symbol) {
+    case G64_SLOT_SEVEN:
+        for (int pass = 0; pass < 2; pass++) {
+            float o = pass ? 0.0f : 0.14f * s;
+            ImU32 c = pass ? rgba(235, 20, 45, a) : rgba(60, 0, 10, a);
+            dl->AddQuadFilled(v.at(x - 0.7f * s - o, y - 0.85f * s - o), v.at(x + 0.75f * s + o, y - 0.85f * s - o),
+                              v.at(x + 0.75f * s + o, y - 0.4f * s + o), v.at(x - 0.7f * s - o, y - 0.4f * s + o), c);
+            dl->AddQuadFilled(v.at(x + 0.75f * s + o, y - 0.6f * s), v.at(x + 0.1f * s + o, y + 0.88f * s + o),
+                              v.at(x - 0.45f * s - o, y + 0.88f * s + o), v.at(x + 0.2f * s - o, y - 0.6f * s), c);
+        }
+        dl->AddLine(v.at(x - 0.55f * s, y - 0.7f * s), v.at(x + 0.55f * s, y - 0.7f * s), rgba(255, 170, 170, a),
+                    v.px(0.1f * s));
+        break;
+    case G64_SLOT_CHERRY:
+        dl->AddLine(v.at(x + 0.15f * s, y - 0.85f * s), v.at(x - 0.4f * s, y + 0.3f * s), rgba(40, 150, 40, a),
+                    v.px(0.14f * s));
+        dl->AddLine(v.at(x + 0.15f * s, y - 0.85f * s), v.at(x + 0.45f * s, y + 0.35f * s), rgba(40, 150, 40, a),
+                    v.px(0.14f * s));
+        dl->AddCircleFilled(v.at(x - 0.42f * s, y + 0.42f * s), v.px(0.44f * s), rgba(90, 0, 20, a), 16);
+        dl->AddCircleFilled(v.at(x + 0.45f * s, y + 0.48f * s), v.px(0.44f * s), rgba(90, 0, 20, a), 16);
+        dl->AddCircleFilled(v.at(x - 0.42f * s, y + 0.42f * s), v.px(0.36f * s), rgba(225, 20, 60, a), 16);
+        dl->AddCircleFilled(v.at(x + 0.45f * s, y + 0.48f * s), v.px(0.36f * s), rgba(225, 20, 60, a), 16);
+        dl->AddCircleFilled(v.at(x - 0.52f * s, y + 0.3f * s), v.px(0.1f * s), rgba(255, 220, 220, a), 8);
+        dl->AddCircleFilled(v.at(x + 0.35f * s, y + 0.36f * s), v.px(0.1f * s), rgba(255, 220, 220, a), 8);
+        break;
+    case G64_SLOT_BELL:
+        dl->AddCircleFilled(v.at(x, y - 0.8f * s), v.px(0.14f * s), rgba(150, 90, 0, a), 8);
+        dl->AddCircleFilled(v.at(x, y + 0.66f * s), v.px(0.2f * s), rgba(150, 90, 0, a), 10);
+        dl->AddCircleFilled(v.at(x, y - 0.22f * s), v.px(0.52f * s), rgba(250, 190, 20, a), 18);
+        dl->AddQuadFilled(v.at(x - 0.52f * s, y - 0.22f * s), v.at(x + 0.52f * s, y - 0.22f * s),
+                          v.at(x + 0.8f * s, y + 0.5f * s), v.at(x - 0.8f * s, y + 0.5f * s), rgba(250, 190, 20, a));
+        dl->AddLine(v.at(x - 0.8f * s, y + 0.5f * s), v.at(x + 0.8f * s, y + 0.5f * s), rgba(150, 90, 0, a),
+                    v.px(0.16f * s));
+        dl->AddLine(v.at(x - 0.25f * s, y - 0.45f * s), v.at(x - 0.42f * s, y + 0.25f * s), rgba(255, 245, 180, a),
+                    v.px(0.12f * s));
+        break;
+    case G64_SLOT_DIAMOND:
+        dl->AddQuadFilled(v.at(x - 0.45f * s, y - 0.65f * s), v.at(x + 0.45f * s, y - 0.65f * s),
+                          v.at(x + 0.85f * s, y - 0.15f * s), v.at(x - 0.85f * s, y - 0.15f * s), rgba(150, 240, 255, a));
+        dl->AddTriangleFilled(v.at(x - 0.85f * s, y - 0.15f * s), v.at(x + 0.85f * s, y - 0.15f * s),
+                              v.at(x, y + 0.85f * s), rgba(30, 150, 230, a));
+        dl->AddTriangleFilled(v.at(x - 0.3f * s, y - 0.15f * s), v.at(x + 0.3f * s, y - 0.15f * s),
+                              v.at(x, y + 0.85f * s), rgba(90, 200, 255, a));
+        dl->AddLine(v.at(x - 0.85f * s, y - 0.15f * s), v.at(x + 0.85f * s, y - 0.15f * s), rgba(255, 255, 255, a),
+                    v.px(0.07f * s));
+        break;
+    case G64_SLOT_STAR:
+        for (int k = 0; k < 5; k++) {
+            float a0 = -1.5708f + k * 1.25664f, a1 = a0 + 0.62832f, a2 = a0 - 0.62832f;
+            ImVec2 tip = v.at(x + cosf(a0) * 0.92f * s, y + sinf(a0) * 0.92f * s);
+            ImVec2 in1 = v.at(x + cosf(a1) * 0.4f * s, y + sinf(a1) * 0.4f * s);
+            ImVec2 in2 = v.at(x + cosf(a2) * 0.4f * s, y + sinf(a2) * 0.4f * s);
+            dl->AddTriangleFilled(tip, in1, v.at(x, y), rgba(255, 225, 40, a));
+            dl->AddTriangleFilled(tip, v.at(x, y), in2, rgba(240, 150, 0, a));
+        }
+        break;
+    default:
+        dl->AddCircleFilled(v.at(x, y), v.px(0.8f * s), rgba(10, 30, 110, a), 20);
+        dl->AddCircleFilled(v.at(x, y), v.px(0.72f * s), rgba(50, 120, 255, a), 20);
+        dl->AddCircle(v.at(x, y), v.px(0.45f * s), rgba(255, 230, 60, a), 16, v.px(0.16f * s));
+        dl->AddCircleFilled(v.at(x - 0.3f * s, y - 0.3f * s), v.px(0.18f * s), rgba(255, 255, 255, a), 8);
+        break;
+    }
+}
+
+/* A digit of seven bars, w wide and h high from x, y. */
+void seven_bars(ImDrawList *dl, const View &v, float x, float y, float w, float h, int digit, ImU32 on, ImU32 off) {
+    static const unsigned char bars[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+    float m = y + h * 0.5f, th = v.px(h * 0.12f);
+    const float seg[7][4] = {{x, y, x + w, y},     {x + w, y, x + w, m}, {x + w, m, x + w, y + h}, {x, y + h, x + w, y + h},
+                             {x, m, x, y + h},     {x, y, x, m},         {x, m, x + w, m}};
+    for (int k = 0; k < 7; k++)
+        dl->AddLine(v.at(seg[k][0], seg[k][1]), v.at(seg[k][2], seg[k][3]), (bars[digit % 10] >> k) & 1 ? on : off, th);
+}
+
+/* A light bulb, lit or not. */
+void bulb(ImDrawList *dl, const View &v, float x, float y, float r, bool lit, ImU32 color, float a) {
+    if (lit) {
+        dl->AddCircleFilled(v.at(x, y), v.px(r * 2.2f), (color & 0x00FFFFFFu) | ((ImU32)(a * 70.0f) << 24), 12);
+        dl->AddCircleFilled(v.at(x, y), v.px(r), color, 10);
+        dl->AddCircleFilled(v.at(x - r * 0.3f, y - r * 0.3f), v.px(r * 0.35f), rgba(255, 255, 255, a), 6);
+    } else {
+        dl->AddCircleFilled(v.at(x, y), v.px(r), rgba(90, 50, 10, a), 10);
+    }
+}
+
+/* The three reels in their window, w wide and h high, with its middle at cx and its top at top. */
+void slot_reels(ImDrawList *dl, const View &v, const g64_slots &s, float cx, float top, float t, float a) {
+    const float rw = 34.0f, rh = 26.0f, gap = 4.0f, cell = 19.0f;
+    float left = cx - (rw * 3 + gap * 2) * 0.5f, mid = top + rh * 0.5f;
+    bool party = s.party > 0;
+    dl->AddRectFilled(v.at(left - 4, top - 3), v.at(left + rw * 3 + gap * 2 + 4, top + rh + 3), rgba(40, 20, 0, a),
+                      v.px(4));
+    dl->AddRect(v.at(left - 4, top - 3), v.at(left + rw * 3 + gap * 2 + 4, top + rh + 3),
+                party ? rainbow(t * 12, a) : rgba(255, 200, 40, a), v.px(4), 0, v.px(1.5f));
+    for (int r = 0; r < G64_SLOT_REELS; r++) {
+        float x0 = left + r * (rw + gap), x = x0 + rw * 0.5f;
+        float f = (float)(s.pos[r] & 255) / 256.0f;
+        int at = s.pos[r] >> 8;
+        bool spin = s.left[r] > 0;
+        float bounce = !spin && s.rest[r] < 7 ? sinf(s.rest[r] * 1.1f) * 3.0f * (1.0f - s.rest[r] / 7.0f) : 0.0f;
+        dl->AddRectFilledMultiColor(v.at(x0, top), v.at(x0 + rw, mid), rgba(150, 150, 165, a), rgba(150, 150, 165, a),
+                                    rgba(255, 255, 255, a), rgba(255, 255, 255, a));
+        dl->AddRectFilledMultiColor(v.at(x0, mid), v.at(x0 + rw, top + rh), rgba(255, 255, 255, a),
+                                    rgba(255, 255, 255, a), rgba(150, 150, 165, a), rgba(150, 150, 165, a));
+        dl->PushClipRect(v.at(x0, top), v.at(x0 + rw, top + rh), true);
+        for (int k = -1; k <= 2; k++) {
+            float y = mid + (f - (float)k) * cell + bounce;
+            int symbol = g64_slots_symbol(r, at + k);
+            if (spin) {
+                /* A spinning reel smears. */
+                slot_symbol(dl, v, symbol, x, y - 5, 8.5f, a * 0.25f);
+                slot_symbol(dl, v, symbol, x, y + 5, 8.5f, a * 0.25f);
+                slot_symbol(dl, v, symbol, x, y, 8.5f, a * 0.5f);
+            } else {
+                float grow = party && k == 0 ? 1.0f + 0.12f * sinf(t * 14 + r) : 1.0f;
+                slot_symbol(dl, v, symbol, x, y, 8.5f * grow, a);
+            }
+        }
+        dl->PopClipRect();
+        dl->AddRectFilledMultiColor(v.at(x0, top), v.at(x0 + rw, top + 6), rgba(0, 0, 0, a * 0.55f),
+                                    rgba(0, 0, 0, a * 0.55f), rgba(0, 0, 0, 0), rgba(0, 0, 0, 0));
+        dl->AddRectFilledMultiColor(v.at(x0, top + rh - 6), v.at(x0 + rw, top + rh), rgba(0, 0, 0, 0), rgba(0, 0, 0, 0),
+                                    rgba(0, 0, 0, a * 0.55f), rgba(0, 0, 0, a * 0.55f));
+        if (party)
+            dl->AddRect(v.at(x0, top), v.at(x0 + rw, top + rh), rainbow(t * 10 + r * 2, a), 0, 0, v.px(1.5f));
+    }
+    /* The pay line, with a pointer at each end. */
+    ImU32 line = party ? (((int)(t * 10) & 1) ? rgba(255, 255, 255, a) : rgba(255, 230, 0, a)) : rgba(230, 20, 40, a * 0.8f);
+    float l0 = left - 3, l1 = left + rw * 3 + gap * 2 + 3;
+    dl->AddLine(v.at(l0, mid), v.at(l1, mid), line, v.px(0.7f));
+    dl->AddTriangleFilled(v.at(l0 - 4, mid - 3), v.at(l0 - 4, mid + 3), v.at(l0 + 1, mid), line);
+    dl->AddTriangleFilled(v.at(l1 + 4, mid - 3), v.at(l1 + 4, mid + 3), v.at(l1 - 1, mid), line);
+}
+
+/* Coins thrown up from x, y: n of them over span frames, at age frames. Those with (i % of) == pick are drawn. */
+void coin_fountain(ImDrawList *dl, const View &v, float x, float y, int n, int span, int age, int of, int pick,
+                   float a) {
+    for (int i = 0; i < n; i++) {
+        if (i % of != pick)
+            continue;
+        float life = (float)age - (float)i * (float)span / (float)n;
+        if (life < 0.0f || life > 70.0f)
+            continue;
+        float vx = (chance(i * 7u + 1u) - 0.5f) * 9.0f, vy = 5.0f + chance(i * 7u + 2u) * 4.5f;
+        coin(dl, v, x + vx * life, y - vy * life + 0.2f * life * life, 3.2f + chance(i * 7u + 3u) * 1.6f,
+             life * (0.3f + chance(i * 7u + 4u) * 0.4f), a);
+    }
+}
+
+/* Coins that rain down the whole picture. */
+void coin_rain(ImDrawList *dl, const View &v, int n, int age, int of, int pick, float a) {
+    for (int i = 0; i < n; i++) {
+        if (i % of != pick)
+            continue;
+        float fall = 3.0f + chance(i * 5u + 11u) * 4.0f;
+        float y = fmodf((float)age * fall + chance(i * 5u + 12u) * 300.0f, 300.0f) - 30.0f;
+        if ((float)age * fall + chance(i * 5u + 12u) * 300.0f < 300.0f * chance(i * 5u + 14u))
+            continue;
+        coin(dl, v, -40.0f + chance(i * 5u + 13u) * 400.0f, y, 3.5f + chance(i * 5u + 15u) * 2.5f,
+             (float)age * (0.25f + chance(i * 5u + 16u) * 0.4f), a);
+    }
+}
+
 void draw_deluxe(ImDrawList *dl, const View &v, const netplay_pane &p, int ramp) {
     g64_pause_geom g;
     float box, tx;
@@ -497,53 +683,176 @@ void draw_deluxe(ImDrawList *dl, const View &v, const netplay_pane &p, int ramp)
     fade(ramp, &box, &tx);
     if (box <= 0.0f)
         return;
+    const g64_slots &s = p.slots;
     float t = (float)ImGui::GetTime();
     /* A bounce: the panel overshoots its size and settles. */
     float k = box >= 1.0f ? 1.0f : box * (1.0f + 0.35f * sinf(box * 3.14159f));
     float cx = (g.x0 + g.x1) * 0.5f, cy = (g.y0 + g.y1) * 0.5f;
     float hw = (g.x1 - g.x0) * 0.5f * k, hh = (g.y1 - g.y0) * 0.5f * k;
     float x0 = cx - hw, x1 = cx + hw, y0 = cy - hh, y1 = cy + hh;
+    bool open = box >= 1.0f && tx > 0.0f;
+    /* The win's show: 1 a pair, 2 three alike, 3 three sevens. */
+    int show = open && s.party > 0 ? s.win : 0;
+    float sa = show ? tx * (s.party < 20 ? s.party / 20.0f : 1.0f) : 0.0f;
+    if (show >= G64_SLOT_THREE) {
+        /* Behind the machine: the picture dims, rays turn, fireworks burst and coins rain. */
+        dl->AddRectFilled(v.at(-200, -20), v.at(520, 260), rgba(10, 0, 30, sa * 0.45f));
+        for (int r = 0; r < 14; r++) {
+            float a0 = t * 0.9f + r * 0.4488f, a1 = a0 + 0.2244f;
+            dl->AddTriangleFilled(v.at(cx, cy), v.at(cx + cosf(a0) * 420, cy + sinf(a0) * 420),
+                                  v.at(cx + cosf(a1) * 420, cy + sinf(a1) * 420),
+                                  show == G64_SLOT_SEVENS ? rainbow(t * 3 + r, sa * 0.42f) : rgba(255, 210, 60, sa * 0.32f));
+        }
+        if (show == G64_SLOT_SEVENS)
+            for (int b = 0; b < 6; b++) {
+                int cycle = (s.age + b * 9) / 36, at = (s.age + b * 9) % 36;
+                float fx = chance(b * 31u + cycle * 7u) * 320.0f, fy = 20.0f + chance(b * 37u + cycle * 11u) * 200.0f;
+                float rad = 6.0f + at * 1.6f, fa = sa * (1.0f - at / 36.0f);
+                for (int q = 0; q < 14; q++) {
+                    float an = q * 0.4488f + b;
+                    dl->AddLine(v.at(fx + cosf(an) * rad * 0.55f, fy + sinf(an) * rad * 0.55f + at * at * 0.02f),
+                                v.at(fx + cosf(an) * rad, fy + sinf(an) * rad + at * at * 0.02f),
+                                rainbow(b * 1.3f + q * 0.2f, fa), v.px(1.4f));
+                }
+            }
+        coin_rain(dl, v, show == G64_SLOT_SEVENS ? 90 : 36, s.age, 4, 0, sa);
+        coin_rain(dl, v, show == G64_SLOT_SEVENS ? 90 : 36, s.age, 4, 1, sa);
+        coin_rain(dl, v, show == G64_SLOT_SEVENS ? 90 : 36, s.age, 4, 2, sa);
+    }
     /* Side panels that nobody asked for, where the picture has room for them. */
-    bool sides = x0 >= 58.0f;
+    bool sides = x0 >= 58.0f && p.count >= 4;
     if (box >= 1.0f && sides) {
         dl->AddRectFilled(v.at(x0 - 56, y0 + 10), v.at(x0 - 4, y0 + 92), rgba(30, 0, 60, 0.8f), v.px(6));
         dl->AddRect(v.at(x0 - 56, y0 + 10), v.at(x0 - 4, y0 + 92), rainbow(t * 2 + 1, 1), v.px(6), 0, v.px(1));
         dl->AddRectFilled(v.at(x1 + 4, y0 + 10), v.at(x1 + 56, y0 + 92), rgba(30, 0, 60, 0.8f), v.px(6));
         dl->AddRect(v.at(x1 + 4, y0 + 10), v.at(x1 + 56, y0 + 92), rainbow(t * 2 + 3, 1), v.px(6), 0, v.px(1));
     }
+    /* The lever at the machine's right side: it comes down with a pull and swings back. */
+    if (box >= 1.0f) {
+        float pull = s.lever < 4 ? s.lever / 4.0f : s.lever < 16 ? 1.0f - (s.lever - 4) / 12.0f : 0.0f;
+        float px = x1 + 8, py = y1 - 30, ang = pull * 2.3f, len = 34.0f;
+        float kx = px + 2 + sinf(ang) * len * 0.3f, ky = py - cosf(ang) * len;
+        dl->AddRectFilled(v.at(x1 + 3, y1 - 44), v.at(x1 + 13, y1 - 16), rgba(120, 80, 0, box), v.px(3));
+        dl->AddRectFilled(v.at(x1 + 4, y1 - 43), v.at(x1 + 12, y1 - 17), rgba(255, 205, 50, box), v.px(3));
+        dl->AddRectFilled(v.at(x1 + 6.5f, y1 - 40), v.at(x1 + 9.5f, y1 - 20), rgba(30, 10, 0, box), v.px(1.5f));
+        dl->AddLine(v.at(px, py), v.at(kx, ky), rgba(70, 70, 80, box), v.px(3.4f));
+        dl->AddLine(v.at(px - 0.5f, py), v.at(kx - 0.5f, ky), rgba(230, 230, 240, box), v.px(1.4f));
+        dl->AddCircleFilled(v.at(kx, ky), v.px(5.2f), rgba(90, 0, 10, box), 16);
+        dl->AddCircleFilled(v.at(kx, ky), v.px(4.4f), rgba(235, 25, 45, box), 16);
+        dl->AddCircleFilled(v.at(kx - 1.4f, ky - 1.4f), v.px(1.3f), rgba(255, 200, 200, box), 8);
+    }
+    /* Two beacons on the machine's top. They turn during a show. */
+    for (int b = 0; b < 2; b++) {
+        float bx = b ? x1 - 26 : x0 + 26, by = y0 - 2;
+        float lit = show ? 0.5f + 0.5f * sinf(t * 9 + b * 3.14159f) : 0.15f;
+        if (show >= G64_SLOT_THREE) {
+            float an = t * 5 + b * 3.14159f;
+            for (int side = 0; side < 2; side++) {
+                float a0 = an + side * 3.14159f;
+                dl->AddTriangleFilled(v.at(bx, by - 3), v.at(bx + cosf(a0 - 0.22f) * 70, by - 3 + sinf(a0 - 0.22f) * 70),
+                                      v.at(bx + cosf(a0 + 0.22f) * 70, by - 3 + sinf(a0 + 0.22f) * 70),
+                                      rgba(255, 60, 40, sa * 0.3f));
+            }
+        }
+        dl->PushClipRect(v.at(bx - 9, by - 12), v.at(bx + 9, by), true);
+        dl->AddCircleFilled(v.at(bx, by), v.px(7.5f), rgba(90, 0, 0, box), 16);
+        dl->AddCircleFilled(v.at(bx, by), v.px(6.5f), rgba(130 + (int)(125 * lit), (int)(60 * lit), (int)(40 * lit), box), 16);
+        dl->AddCircleFilled(v.at(bx - 2, by - 3), v.px(1.5f), rgba(255, 230, 230, box * (0.3f + 0.7f * lit)), 8);
+        dl->PopClipRect();
+    }
+    /* The cabinet: a glow, a gold frame, a dark body, sparkles and a ring of bulbs that chase each other. */
     for (int r = 4; r >= 1; r--)
-        dl->AddRect(v.at(x0 - r * 1.5f, y0 - r * 1.5f), v.at(x1 + r * 1.5f, y1 + r * 1.5f), rainbow(t * 3 + r, 0.25f),
-                    v.px(10), 0, v.px(1.5f));
-    dl->AddRectFilledMultiColor(v.at(x0, y0), v.at(x1, y1), rainbow(t, 0.9f), rainbow(t + 1.5f, 0.9f),
-                                rainbow(t + 3, 0.9f), rainbow(t + 4.5f, 0.9f));
-    dl->AddRectFilled(v.at(x0 + 4, y0 + 4), v.at(x1 - 4, y1 - 4), rgba(16, 6, 34, 0.88f), v.px(8));
-    for (int s = 0; s < 14; s++) {
-        float sx = x0 + fmodf(s * 37.0f + t * 9.0f * (1 + s % 3), x1 - x0);
-        float sy = y0 + fmodf(s * 53.0f + t * 4.0f, y1 - y0);
-        sparkle(dl, v, sx, sy, 1.5f + (s % 3), rainbow(t * 4 + s, 0.8f));
+        dl->AddRect(v.at(x0 - 3 - r * 1.5f, y0 - 3 - r * 1.5f), v.at(x1 + 3 + r * 1.5f, y1 + 3 + r * 1.5f),
+                    rainbow(t * 3 + r, 0.25f), v.px(10), 0, v.px(1.5f));
+    dl->AddRectFilled(v.at(x0 - 3, y0 - 3), v.at(x1 + 3, y1 + 3), rgba(110, 65, 0, 1), v.px(9));
+    dl->AddRectFilledMultiColor(v.at(x0 - 1.5f, y0 - 1.5f), v.at(x1 + 1.5f, y1 + 1.5f), rgba(255, 235, 120, 1),
+                                rgba(250, 190, 30, 1), rgba(170, 100, 0, 1), rgba(250, 190, 30, 1));
+    dl->AddRectFilledMultiColor(v.at(x0 + 5, y0 + 5), v.at(x1 - 5, y1 - 5), rgba(70, 0, 40, 0.94f), rgba(40, 0, 70, 0.94f),
+                                rgba(16, 6, 34, 0.94f), rgba(40, 0, 30, 0.94f));
+    dl->AddRect(v.at(x0 + 5, y0 + 5), v.at(x1 - 5, y1 - 5), rainbow(t, 0.9f), 0, 0, v.px(0.8f));
+    for (int q = 0; q < 14; q++) {
+        float sx = x0 + fmodf(q * 37.0f + t * 9.0f * (1 + q % 3), x1 - x0);
+        float sy = y0 + fmodf(q * 53.0f + t * 4.0f, y1 - y0);
+        sparkle(dl, v, sx, sy, 1.5f + (q % 3), rainbow(t * 4 + q, 0.8f));
+    }
+    {
+        float w = x1 - x0, h = y1 - y0, round = 2 * (w + h);
+        int n = (int)(round / 9.0f), step = (int)(t * (show ? 22.0f : 7.0f));
+        for (int i = 0; i < n; i++) {
+            float d = round * (float)i / (float)n, bx, by;
+            if (d < w) {
+                bx = x0 + d;
+                by = y0 + 1.8f;
+            } else if (d < w + h) {
+                bx = x1 - 1.8f;
+                by = y0 + (d - w);
+            } else if (d < 2 * w + h) {
+                bx = x1 - (d - w - h);
+                by = y1 - 1.8f;
+            } else {
+                bx = x0 + 1.8f;
+                by = y1 - (d - 2 * w - h);
+            }
+            bool lit = show ? ((i + step) & 1) != 0 : (i + step) % 3 == 0;
+            bulb(dl, v, bx, by, 1.6f, lit, show ? rainbow(i * 0.7f + t * 6, box) : rgba(255, 250, 170, box), box);
+        }
     }
     if (tx <= 0.0f || box < 1.0f)
         return;
-    /* The header: the title in rainbow letters, a wave under it, badges. */
+    /* Coins in front of the body and behind the text: a fountain from the reels on every win. */
+    if (show) {
+        int n = show == G64_SLOT_SEVENS ? 160 : show == G64_SLOT_THREE ? 70 : 10;
+        coin_fountain(dl, v, cx, y0 + 38, n, show == G64_SLOT_PAIR ? 6 : s.party + s.age - 60, s.age, 1, 0, sa);
+        if (show >= G64_SLOT_THREE)
+            coin_rain(dl, v, show == G64_SLOT_SEVENS ? 90 : 36, s.age, 4, 3, sa);
+    }
+    /* The header: the title in rainbow letters that wave. Three sevens put their own word there, larger. */
     char head[64];
-    snprintf(head, sizeof head, "%s", p.list == NETPLAY_PANE_MAIN ? "Pause Ultra Deluxe+" : title_of(p));
-    float hx = cx - text_width(v.px(11), head) / v.sy * 0.5f;
+    snprintf(head, sizeof head, "%s",
+             show == G64_SLOT_SEVENS ? "JACKPOT!" : p.list == NETPLAY_PANE_MAIN ? "Pause Ultra Deluxe+" : title_of(p));
+    float hpx = show == G64_SLOT_SEVENS ? 14.0f + 2.0f * sinf(t * 12) : 11.0f;
+    float hx = cx - text_width(v.px(hpx), head) / v.sy * 0.5f;
     for (int i = 0; head[i]; i++) {
         char one[2] = {head[i], 0};
-        float wob = sinf(t * 5 + i * 0.6f) * 1.2f;
-        text(dl, v.px(11), v.at(hx, 0).x, v.at(0, g.titleY - 6 + wob).y, rainbow(t * 2 + i * 0.4f, tx), one, -1);
-        hx += text_width(v.px(11), one) / v.sy;
+        float wob = sinf(t * (show ? 14 : 5) + i * 0.6f) * (show ? 2.0f : 1.2f);
+        text(dl, v.px(hpx), v.at(hx + 0.7f, 0).x, v.at(0, g.titleY + wob + 0.7f).y, rgba(0, 0, 0, tx), one, -1);
+        text(dl, v.px(hpx), v.at(hx, 0).x, v.at(0, g.titleY + wob).y, rainbow(t * (show ? 9 : 2) + i * 0.4f, tx), one, -1);
+        hx += text_width(v.px(hpx), one) / v.sy;
     }
-    pill(dl, v, x0 + 8, y0 + 9, "v9.9.9", rgba(255, 220, 0, tx), rgba(30, 0, 50, tx), 6);
-    pill(dl, v, x1 - 36, y0 + 9, "PREMIUM", rgba(255, 60, 160, tx), rgba(255, 255, 255, tx), 6);
+    if (show != G64_SLOT_SEVENS) {
+        pill(dl, v, x0 + 10, y0 + 12, "v9.9.9", rgba(255, 220, 0, tx), rgba(30, 0, 50, tx), 6);
+        pill(dl, v, x1 - 40, y0 + 12, "PREMIUM", rgba(255, 60, 160, tx), rgba(255, 255, 255, tx), 6);
+    }
+    /* The reels, the counter of coins won at their left and a block of lamps at their right. */
+    float rt = y0 + 23;
+    slot_reels(dl, v, s, cx, rt, t, tx);
+    {
+        float px0 = x0 + 10, px1 = cx - 66, pm = (px0 + px1) * 0.5f;
+        unsigned n = s.shown % 100000u;
+        dl->AddRectFilled(v.at(pm - 17, rt + 9), v.at(pm + 17, rt + 24), rgba(0, 0, 0, tx * 0.85f), v.px(2));
+        dl->AddRect(v.at(pm - 17, rt + 9), v.at(pm + 17, rt + 24), rgba(255, 200, 40, tx), v.px(2), 0, v.px(0.8f));
+        for (int d = 0; d < 5; d++) {
+            int digit = (int)(n % 10u);
+            seven_bars(dl, v, pm + 9.5f - d * 6.2f, rt + 12, 4.0f, 9.0f, digit, rgba(255, 60, 40, tx), rgba(70, 10, 10, tx));
+            n /= 10u;
+        }
+        coin(dl, v, pm, rt + 3, 3.6f, t * 3, tx);
+        float lm = (cx + 66 + x1 - 10) * 0.5f;
+        for (int i = 0; i < 6; i++) {
+            bool lit = show ? ((i + (int)(t * 16)) & 1) != 0 : g64_slots_spinning(&s) ? i == (int)(t * 14) % 6 : i < s.win * 2;
+            static const int hue[3][3] = {{255, 80, 80}, {255, 230, 60}, {80, 255, 120}};
+            bulb(dl, v, lm - 7 + (i % 2) * 14, rt + 4 + (i / 2) * 9, 3.0f, lit,
+                 rgba(hue[i / 2][0], hue[i / 2][1], hue[i / 2][2], tx), tx);
+        }
+    }
     /* A meter that means nothing. */
     float meter = 0.5f + 0.5f * sinf(t * 1.7f);
-    dl->AddRectFilled(v.at(x0 + 12, g.titleY + 5), v.at(x1 - 12, g.titleY + 8), rgba(255, 255, 255, tx * 0.15f));
-    dl->AddRectFilledMultiColor(v.at(x0 + 12, g.titleY + 5), v.at(x0 + 12 + (x1 - x0 - 24) * meter, g.titleY + 8),
+    dl->AddRectFilled(v.at(x0 + 12, y0 + 55), v.at(x1 - 12, y0 + 58), rgba(255, 255, 255, tx * 0.15f));
+    dl->AddRectFilledMultiColor(v.at(x0 + 12, y0 + 55), v.at(x0 + 12 + (x1 - x0 - 24) * meter, y0 + 58),
                                 rgba(0, 255, 180, tx), rainbow(t, tx), rainbow(t, tx), rgba(0, 255, 180, tx));
     char conf[48];
     snprintf(conf, sizeof conf, "Pause confidence: %d%%", 90 + (int)(meter * 9.9f));
-    text(dl, v.px(6), v.at(cx, 0).x, v.at(0, g.titleY + 12).y, rgba(200, 255, 230, tx), conf, 0);
+    text(dl, v.px(6), v.at(cx, 0).x, v.at(0, y0 + 63.5f).y, rgba(200, 255, 230, tx), conf, 0);
     for (int i = 0; i < p.count; i++) {
         float y = row_y(g, i);
         bool gray = (p.gray >> i) & 1, sel = i == p.selected;
@@ -551,8 +860,8 @@ void draw_deluxe(ImDrawList *dl, const View &v, const netplay_pane &p, int ramp)
             dl->AddRectFilledMultiColor(v.at(x0 + 8, y - g.rowStep * 0.45f), v.at(x1 - 8, y + g.rowStep * 0.45f),
                                         rainbow(t * 4, tx * 0.8f), rainbow(t * 4 + 2, tx * 0.8f),
                                         rainbow(t * 4 + 4, tx * 0.8f), rainbow(t * 4 + 6, tx * 0.8f));
-            sparkle(dl, v, x0 + 14, y, 3 + sinf(t * 8), rgba(255, 255, 255, tx));
-            sparkle(dl, v, x1 - 14, y, 3 + cosf(t * 8), rgba(255, 255, 255, tx));
+            coin(dl, v, x0 + 15, y, 4.0f, t * 6, tx);
+            coin(dl, v, x1 - 15, y, 4.0f, t * 6 + 1.5f, tx);
         }
         ImU32 col = gray ? rgba(120, 100, 140, tx) : sel ? rgba(255, 255, 255, tx) : rgba(230, 210, 255, tx);
         float tsz = v.px(p.hasValues ? 8.5f : 10);
@@ -562,12 +871,13 @@ void draw_deluxe(ImDrawList *dl, const View &v, const netplay_pane &p, int ramp)
             snprintf(label, sizeof label, "Smart %s", p.labels[i]);
         else
             snprintf(label, sizeof label, "%s", p.labels[i]);
+        text(dl, tsz, v.at(x0 + 24.6f, 0).x, v.at(0, y + 0.6f).y, rgba(0, 0, 0, tx * 0.8f), label, -1);
         text(dl, tsz, v.at(x0 + 24, 0).x, v.at(0, y).y, col, label, -1);
         if (p.list == NETPLAY_PANE_MAIN && strcmp(p.labels[i], "Synergy Center") == 0)
-            pill(dl, v, x1 - 34, y, "NEW!", rgba(255, 220, 0, tx), rgba(40, 0, 60, tx), 6);
+            pill(dl, v, x1 - 44, y, "NEW!", rgba(255, 220, 0, tx), rgba(40, 0, 60, tx), 6);
         if (p.hasValues && p.values[i][0]) {
             if (p.list == NETPLAY_PANE_DELUXE_HUB) {
-                pill(dl, v, x1 - 34, y, p.values[i], rgba(255, 60, 160, tx), rgba(255, 255, 255, tx), 6);
+                pill(dl, v, x1 - 44, y, p.values[i], rgba(255, 60, 160, tx), rgba(255, 255, 255, tx), 6);
             } else {
                 char val[64];
                 value_text(val, sizeof val, p, i);
@@ -581,12 +891,22 @@ void draw_deluxe(ImDrawList *dl, const View &v, const netplay_pane &p, int ramp)
     if (p.more & 2)
         arrow(dl, v, x1 - 12, g.rowTop + g.rowStep * p.count + 3, 3.5f, 1, rainbow(t * 5, tx));
     /* The assistant's box and the ticker at the foot. */
-    float fy = y1 - 18;
+    float fy = y1 - 19;
     dl->AddRectFilled(v.at(x0 + 10, fy - 6), v.at(x1 - 10, fy + 6), rgba(255, 255, 255, tx * 0.12f), v.px(6));
     text(dl, v.px(7), v.at(x0 + 16, 0).x, v.at(0, fy).y, rgba(220, 200, 255, tx * 0.8f),
          "Ask the Pause Assistant anything...", -1);
     sparkle(dl, v, x1 - 18, fy, 3, rainbow(t * 6, tx));
-    text(dl, v.px(6.5f), v.at(cx, 0).x, v.at(0, y1 - 6).y, rgba(255, 230, 120, tx), p.ticker, 0);
+    text(dl, v.px(6.5f), v.at(cx, 0).x, v.at(0, y1 - 8).y, rgba(255, 230, 120, tx), p.ticker, 0);
+    /* What a win paid, rising from the reels, and one flash of light at its start. */
+    if (show && s.age < 40) {
+        char pay[16];
+        snprintf(pay, sizeof pay, "+%u", g64_slots_pay(s.win));
+        float py = rt + 13 - s.age * 0.5f, pa = tx * (1.0f - s.age / 40.0f), size = show == G64_SLOT_PAIR ? 12.0f : 18.0f;
+        text(dl, v.px(size), v.at(cx + 1, 0).x, v.at(0, py + 1).y, rgba(60, 20, 0, pa), pay, 0);
+        text(dl, v.px(size), v.at(cx, 0).x, v.at(0, py).y, rgba(255, 240, 80, pa), pay, 0);
+    }
+    if (show >= G64_SLOT_THREE && s.age < 8)
+        dl->AddRectFilled(v.at(-200, -20), v.at(520, 260), rgba(255, 255, 220, tx * 0.3f * (1.0f - s.age / 8.0f)));
     if (!sides)
         return;
     /* The side panels' words. */

@@ -10,6 +10,7 @@
 #ifndef G64_NETPLAY_H
 #define G64_NETPLAY_H
 
+#include "pauseslots.h"
 #include "packopts.h"
 #include "podghost.h"
 #include <stddef.h>
@@ -283,6 +284,7 @@ typedef struct {
     int more, first, total, list, style, blink;
     unsigned ticks;
     char ticker[NETPLAY_PANE_TEXT];
+    g64_slots slots; /* the Deluxe style's slot machine (pauseslots.h) */
 } netplay_pane;
 int netplay_pause_pane(netplay_pane *out, int *ramp);
 /* The pause menu's style (G64_PAUSE_ in pausestyle.h), from settings.ini's pause_style. It changes only the draw. */

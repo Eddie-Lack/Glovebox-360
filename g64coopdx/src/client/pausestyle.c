@@ -63,12 +63,13 @@ void g64_pause_layout(int style, int count, int values, g64_pause_geom *g) {
         g->titleY = top + 17.0f;
         break;
     case G64_PAUSE_DELUXE:
+        /* A slot machine's cabinet: the reels' window stands between the title and the rows. */
         w = values ? 284.0f : 200.0f;
-        h = 44.0f + 18.0f * (float)count + 30.0f;
-        top = 118.0f - h / 2.0f;
+        h = 70.0f + 18.0f * (float)count + 30.0f;
+        top = 120.0f - h / 2.0f;
         g->rowStep = 18.0f;
-        g->rowTop = top + 46.0f;
-        g->titleY = top + 22.0f;
+        g->rowTop = top + 70.0f;
+        g->titleY = top + 12.0f;
         break;
     default: {
         /* The game's own pane (G64PaneHeight, G64PaneWidth): count * 16 + 64 high up to 6 rows, count * 20 + 44 for

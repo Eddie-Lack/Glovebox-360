@@ -43,6 +43,10 @@ void soundout_stop_all(void);
 void soundout_crossfade(int on);
 void soundout_crowd(int running, int level);
 void soundout_crowd_event(int kind, int side);
+/* The Deluxe pause menu's slot machine (slotsound.h), on this machine only: how many reels spin, and a start of one
+ * of its kinds (G64_SLOTSND_*). Its volume follows the effects volume. */
+void soundout_slots(int spin);
+void soundout_slots_event(int kind, int arg);
 /* Glod's race sound (podsound.h), on this machine only: what plays, and a start of one of its kinds. */
 void soundout_pod(const g64_podsnd_mix *m);
 /* Swap packs' sounds (soundswap.h): the table takes the place of the one before, which is freed. NULL for none.
