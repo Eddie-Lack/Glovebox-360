@@ -4694,7 +4694,7 @@ const char *netplay_row_question(int row) {
 /* The game the choice was made in: it isn't repeated in the next one. */
 static int actionInstance;
 static uint16_t lastButtons;
-/* Exit, Level select and Checkpoint open on a row that acts. For PAUSE_QUIET frames their lists take no A: the second
+/* A list opens on a row that acts, or on one with a value. For PAUSE_QUIET frames it takes no A and no click: the second
    press of a quick double press would act there. */
 #define PAUSE_QUIET 6
 static int pauseQuiet;
@@ -4918,6 +4918,7 @@ static void settings_shows(void) {
 /* Opens Settings' list of sections in the pause menu, at its first section. */
 static void settings_open(void) {
     setOpen = 1;
+    pauseQuiet = PAUSE_QUIET;
     setSelection = 1;
     settings_shows();
     settings_log();
@@ -5017,6 +5018,7 @@ static void opts_log(void) {
 }
 static void opts_open(void) {
     optsOpen = 1;
+    pauseQuiet = PAUSE_QUIET;
     optsSelection = opts_count() > 1 ? 1 : 0;
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: the pause menu shows Mod options");
@@ -5086,6 +5088,7 @@ static void custom_log(void) {
 }
 static void custom_open(void) {
     customOpen = 1;
+    pauseQuiet = PAUSE_QUIET;
     customSelection = 1;
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: the pause menu shows Custom");
@@ -5386,6 +5389,7 @@ static void deluxe_menu(const g64_pause_keys *k) {
     if (deluxeOpen == 1 && what == G64_PAUSE_PICKED) {
         deluxeMenu = deluxeSelection - 1;
         deluxeOpen = 2;
+        pauseQuiet = PAUSE_QUIET;
         deluxeSelection = 1;
         if (getenv("G64_TEST_MENU_LOG"))
             plog_printf("menu test: the pause menu shows %s", g64_deluxe_menu(deluxeMenu));
@@ -5465,6 +5469,7 @@ static void settings_menu(const g64_pause_keys *k) {
         return;
     if (setOpen == 1 && setSelection - 1 == G64_SETTINGS_APPEARANCE) {
         setOpen = 3;
+        pauseQuiet = PAUSE_QUIET;
         setSelection = 1;
         settings_shows();
         settings_log();
@@ -5474,6 +5479,7 @@ static void settings_menu(const g64_pause_keys *k) {
         else
             setSub = G64_SETTINGS_APPEARANCE_FIRST + setSelection - 1;
         setOpen = setOpen == 1 ? 2 : 4;
+        pauseQuiet = PAUSE_QUIET;
         setSelection = 1;
         settings_shows();
         settings_log();
@@ -7479,6 +7485,7 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
         return;
     case G64_PAUSE_ROW_DELUXE:
         deluxeOpen = 1;
+        pauseQuiet = PAUSE_QUIET;
         deluxeSelection = 1;
         if (getenv("G64_TEST_MENU_LOG"))
             plog_printf("menu test: the pause menu shows %s", g64_deluxe_hub_title());
@@ -7785,6 +7792,14 @@ int netplay_pause_mouse(float x, float y, int button) {
     /* The pane as it shows now, in the style it is drawn in. */
     pane_fill(&p);
     g64_pause_layout(pane_style(), p.count, p.hasValues, &g);
+    if (button == NETPLAY_MOUSE_PICK) {
+        static float lastX, lastY;
+        /* A click at another place than the last one is no double click. */
+        if (x - lastX > 8 || lastX - x > 8 || y - lastY > 8 || lastY - y > 8)
+            pauseQuiet = 0;
+        lastX = x;
+        lastY = y;
+    }
     shown = p.count;
     row = g64_pause_row(&g, x, y);
     if (row >= shown || (row >= 0 && ((p.gray >> row) & 1)))
@@ -7798,20 +7813,13 @@ int netplay_pause_mouse(float x, float y, int button) {
            A. */
         if (button == NETPLAY_MOUSE_PICK && p.hasValues && shown_arrows(at)) {
             float mid = (g.x0 + g.x1) / 2.0f, quarter = (g.x1 - g.x0) / 4.0f;
-            if (x >= mid)
+            if (x >= mid && pauseQuiet == 0)
                 mousePressed |= x < mid + quarter ? 0x0200 : 0x0100;
             return 1;
         }
     }
-    if (button == NETPLAY_MOUSE_PICK && row >= 0) {
-        static float lastX, lastY;
-        /* A click at another place than the last one is no double click. */
-        if (x - lastX > 8 || lastX - x > 8 || y - lastY > 8 || lastY - y > 8)
-            pauseQuiet = 0;
-        lastX = x;
-        lastY = y;
+    if (button == NETPLAY_MOUSE_PICK && row >= 0)
         mousePressed |= 0x8000;
-    }
     return 1;
 }
 
