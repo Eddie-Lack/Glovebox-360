@@ -148,6 +148,8 @@ void netplay_set_pack_options(const int values[16], unsigned set);
 int netplay_set_addons(const char *const *dirs, int n, char *err, size_t errSize);
 int netplay_addon_count(void);
 const char *netplay_addon_name(int i);
+/* The next netplay_start_single plays without the add-ons. LEVEL SELECT and CHEATS always do. */
+void netplay_set_no_addons(void);
 /* The values of add-on i's options for the next game that this machine hosts, as netplay_set_pack_options. */
 void netplay_set_addon_options(int i, const int values[16], unsigned set);
 /* During a game that this machine hosts: the options its pack's script declares (16, each with set), or NULL, and
@@ -428,7 +430,7 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
  *                          used, and no save file is read or written.
  * practice 1 gives the game the practice tools: the start screen passes it for the games started from PRACTICE.
  * In the first two the session starts with the file's progress, and its progress goes back into the file after each
- * exit and at the game's end (soloslots.h). Then netplay_poll as after netplay_start. Returns 0, or -1 with a message
+ * exit and at the game's end (soloslots.h). An empty file plays as a new game, and nothing goes back into it. Then netplay_poll as after netplay_start. Returns 0, or -1 with a message
  * in err. */
 enum { NETPLAY_SINGLE_LEVELS = 1, NETPLAY_SINGLE_CHEATS, NETPLAY_SINGLE_PACK };
 

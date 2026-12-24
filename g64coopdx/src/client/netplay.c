@@ -360,6 +360,8 @@ static int sessionPack;
    from PRACTICE and has the practice tools. */
 static int singleMode, singlePractice, singleSlot = -1;
 static g64_progress singleProgress;
+/* 1 for a game of netplay_start_single that plays without the add-ons, and for the next one (netplay_set_no_addons). */
+static int singleBare, singleBareNext;
 
 void netplay_set_normal_ball(int on) { hostFlags = on ? hostFlags | G64_FLAG_NORMAL_BALL : hostFlags & ~G64_FLAG_NORMAL_BALL; }
 
@@ -420,6 +422,9 @@ static uint8_t *addonBlob[ADDONS_MAX];
 /* The values of the add-ons' options for the next game this machine hosts (netplay_set_addon_options). */
 static int addonOptionValues[ADDONS_MAX][G64_PACK_OPTIONS];
 static unsigned addonOptionsSet[ADDONS_MAX];
+/* 1 while the first add-on is the session's pack: the pack's options are then the first add-on's, and those of
+   addons[i] are add-on i + 1's. */
+static int addonFirst;
 /* On a joiner: the packs of the host's offer that this machine has kept from an earlier download or has itself,
    bit i of keptMask for the list's pack i, and the packs it lacks. */
 static g64_pack keptList[G64_PACK_LIST_MAX];
@@ -540,8 +545,13 @@ static void free_kept(void) {
     keptMask = wantMask = 0;
 }
 
-/* The add-ons that play: none in the level editor's games. */
-static int addons_playing(void) { return editorFlags ? 0 : addonCount; }
+/* The add-ons that play: none in the level editor's games, in a save file's levels, and in a game that asked for none
+   (netplay_set_no_addons). */
+static int addons_playing(void) {
+    if (editorFlags || singleBare || singleMode == NETPLAY_SINGLE_LEVELS || singleMode == NETPLAY_SINGLE_CHEATS)
+        return 0;
+    return addonCount;
+}
 
 /* The session's packs in their order: the level pack, then the add-ons. Returns how many. */
 static int session_list(const g64_pack **out) {
@@ -568,10 +578,8 @@ static const char *list_conflict(void) {
     return g64_pack_list_conflict(l, session_list(l));
 }
 
-/* Loads the player's own add-ons from addonDirs. Each must be a pack of a script alone, and the list must play
-   together. */
+/* Loads the player's own add-ons from addonDirs. Each must be a pack of a script alone. */
 static int load_addons(char *err, size_t errSize) {
-    const char *why;
     int i;
     free_addons();
     for (i = 0; i < addonDirCount; i++) {
@@ -589,17 +597,13 @@ static int load_addons(char *err, size_t errSize) {
             return -1;
         }
     }
-    why = list_conflict();
-    if (why) {
-        snprintf(err, errSize, "the packs can't play together: %s", why);
-        free_addons();
-        return -1;
-    }
     return 0;
 }
 
 int netplay_set_addons(const char *const *dirs, int n, char *err, size_t errSize) {
-    int i;
+    const g64_pack *l[G64_PACK_LIST_MAX];
+    const char *why;
+    int i, k = 0;
     free_addons();
     addonsTaken = 0;
     addonDirCount = 0;
@@ -622,8 +626,23 @@ int netplay_set_addons(const char *const *dirs, int n, char *err, size_t errSize
         addonDirCount = 0;
         return -1;
     }
+    /* The whole list must play together, also after a game that played without the add-ons. Each start looks again
+       (make_session). */
+    if (pack.manifest)
+        l[k++] = &pack;
+    for (i = 0; i < addonCount; i++)
+        l[k++] = &addons[i];
+    why = g64_pack_list_conflict(l, k);
+    if (why) {
+        snprintf(err, errSize, "the packs can't play together: %s", why);
+        free_addons();
+        addonDirCount = 0;
+        return -1;
+    }
     return 0;
 }
+
+void netplay_set_no_addons(void) { singleBareNext = 1; }
 
 int netplay_addon_count(void) { return addonCount; }
 const char *netplay_addon_name(int i) { return i >= 0 && i < addonCount ? addons[i].name : ""; }
@@ -665,6 +684,7 @@ static const char *stop_line(const char *line) {
    The player's own packs come back after the session. */
 static void list_begin(void) {
     int i;
+    addonFirst = 0;
     if (pack.manifest || addons_playing() == 0)
         return;
     pack = addons[0];
@@ -672,7 +692,7 @@ static void list_begin(void) {
         addons[i - 1] = addons[i];
     addonCount--;
     memset(&addons[addonCount], 0, sizeof addons[0]);
-    packTaken = addonsTaken = 1;
+    packTaken = addonsTaken = addonFirst = 1;
 }
 
 /* The end of the session's pack: the host's copy for joiners goes, and the player's own pack comes back (after the
@@ -685,11 +705,7 @@ static void session_pack_end(void) {
         free(addonBlob[i]);
         addonBlob[i] = NULL;
     }
-    if (addonsTaken) {
-        char why[200];
-        addonsTaken = 0;
-        load_addons(why, sizeof why);
-    }
+    addonFirst = 0;
     if (editorPackChanged) {
         char why[200];
         netplay_set_pack(editorOwnPack, why, sizeof why);
@@ -700,6 +716,11 @@ static void session_pack_end(void) {
         packTaken = 0;
         if (ownPackDir[0])
             load_own_pack(why, sizeof why);
+    }
+    if (addonsTaken) {
+        char why[200];
+        addonsTaken = 0;
+        load_addons(why, sizeof why);
     }
 }
 
@@ -1717,6 +1738,7 @@ int netplay_lobby_set_pack(const char *dir, char *err, size_t errSize) {
     set_blobs(blobs, n);
     g64_pack_free(&pack);
     free_addons();
+    addonFirst = 0;
     if (next.manifest) {
         pack = next;
         packTaken = addonsTaken = 0;
@@ -1727,7 +1749,7 @@ int netplay_lobby_set_pack(const char *dir, char *err, size_t errSize) {
         pack = fresh[0];
         for (i = 1; i < k; i++)
             addons[addonCount++] = fresh[i];
-        packTaken = addonsTaken = 1;
+        packTaken = addonsTaken = addonFirst = 1;
     } else {
         memset(&pack, 0, sizeof pack);
         pack.level = pack.start = -1;
@@ -2210,7 +2232,7 @@ int netplay_start(const char *join, int hostPort, const char *relay, const char 
                   const uint8_t *rom, size_t romSize, char *err, size_t errSize) {
     netplay_cancel();
     custom_take();
-    editorFlags = localOnly = inviteState = singleMode = 0;
+    editorFlags = localOnly = inviteState = singleMode = singleBare = singleBareNext = 0;
     singleSlot = -1;
     inviteRelay[0] = 0;
     botMask = 0;
@@ -2253,7 +2275,7 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
     }
     editorFlags = G64_FLAG_EDIT | (canvas ? G64_FLAG_CANVAS : 0);
     botMask = 0;
-    singleMode = 0;
+    singleMode = singleBare = singleBareNext = 0;
     singleSlot = -1;
     localOnly = 1;
     inviteState = 0;
@@ -2334,6 +2356,8 @@ int netplay_start_single(int mode, int practice, int slot, int level, const char
     waitStart = 0;
     custom_take();
     singleMode = 0;
+    singleBare = singleBareNext;
+    singleBareNext = 0;
     singleSlot = -1;
     if (mode == NETPLAY_SINGLE_PACK) {
         if (!packDir || !packDir[0]) {
@@ -2361,13 +2385,17 @@ int netplay_start_single(int mode, int practice, int slot, int level, const char
         n = port_solo_save_read(data);
         G64SoloCartId(cart);
         g64_slots_read(data, n > 0 ? (size_t)n : 0, cart, port_solo_chosis(), info);
-        if (slot < 0 || slot >= G64_SLOTS || !info[slot].used) {
-            snprintf(err, errSize, "that save file is empty");
+        if (slot < 0 || slot >= G64_SLOTS) {
+            snprintf(err, errSize, "there's no such save file");
             return fail_connect(err);
         }
-        singleProgress = info[slot].progress;
-        singleSlot = slot;
-        port_solo_save_backup();
+        /* An empty file plays as a new game: the level gives the progress (g64_start_progress), and nothing is written
+           into the file. */
+        if (info[slot].used) {
+            singleProgress = info[slot].progress;
+            singleSlot = slot;
+            port_solo_save_backup();
+        }
         /* The player's own pack plays no part: the game's own levels are played. */
         if (pack.manifest) {
             snprintf(editorOwnPack, sizeof editorOwnPack, "%s", ownPackDir);
@@ -3302,11 +3330,13 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             g64_ihost_set_practice(ihost, singleMode != 0);
             /* The pack's options. Every game starts without them, as a joiner's does, and has them a few frames
                later; the scripts read them each frame. */
+            const int *packValues = addonFirst ? addonOptionValues[0] : optionValues;
+            unsigned packSet = addonFirst ? addonOptionsSet[0] : optionsSet;
             g64_pack_options((const char *)pack.script, pack.script ? pack.scriptSize : 0, sessionOptions);
             for (p = 0; p < G64_PACK_OPTIONS; p++) {
                 sessionValues[p] = sessionOptions[p].def;
-                if (sessionOptions[p].set && (optionsSet >> p & 1)) {
-                    sessionValues[p] = g64_pack_option_clamp(&sessionOptions[p], optionValues[p]);
+                if (sessionOptions[p].set && (packSet >> p & 1)) {
+                    sessionValues[p] = g64_pack_option_clamp(&sessionOptions[p], packValues[p]);
                     g64_ihost_set_option(ihost, p, sessionValues[p]);
                     plog_printf("g64coopdx: option %s is %d", sessionOptions[p].label, sessionValues[p]);
                 }
@@ -3315,11 +3345,12 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             {
                 int a, script = pack.script ? 1 : 0;
                 for (a = 0; a < addons_playing(); a++, script++) {
+                    int row = a + addonFirst;
                     g64_pack_option opts[G64_PACK_OPTIONS];
                     g64_pack_options((const char *)addons[a].script, addons[a].scriptSize, opts);
                     for (p = 0; p < G64_PACK_OPTIONS; p++)
-                        if (opts[p].set && (addonOptionsSet[a] >> p & 1)) {
-                            int v = g64_pack_option_clamp(&opts[p], addonOptionValues[a][p]);
+                        if (opts[p].set && (addonOptionsSet[row] >> p & 1)) {
+                            int v = g64_pack_option_clamp(&opts[p], addonOptionValues[row][p]);
                             g64_ihost_set_script_option(ihost, script, p, v);
                             plog_printf("g64coopdx: option %s of \"%s\" is %d", opts[p].label, addons[a].name, v);
                         }
@@ -10147,7 +10178,7 @@ static void game_end(int lobby) {
     g64_instances_canvas(0, 0);
     g64_instances_start_progress(NULL);
     if (!lobby) {
-        singleMode = 0;
+        singleMode = singleBare = 0;
         singleSlot = -1;
         session_pack_end();
         editorFlags = localOnly = inviteState = sessionPack = 0;
