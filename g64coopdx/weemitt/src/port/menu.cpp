@@ -5064,16 +5064,14 @@ static void add_fonts() {
     font.SizePixels = 13.0f * uiScale;
     font.OversampleH = font.OversampleV = 1;
     font.PixelSnapH = true;
-    plainFont = fonts->AddFontDefault(&font);
+    [[maybe_unused]] ImFont *first = fonts->AddFontDefault(&font);
 #ifdef PORT_STUDIO
     /* g64coopdx: the default font first, so it stays the default, then the same font five times as large for the
        texts over the balls (draw_ball_texts). */
     font = ImFontConfig();
     font.SizePixels = 65.0f;
     ballFont = fonts->AddFontDefault(&font);
-    if (uiScale != 1.0f) {
-        plainFont = fonts->AddFontDefault();
-    }
+    plainFont = uiScale == 1.0f ? first : fonts->AddFontDefault();
 #endif
 }
 
