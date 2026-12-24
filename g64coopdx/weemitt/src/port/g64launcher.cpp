@@ -3109,7 +3109,7 @@ static int build_once(launcher *L, int adjust) {
             up = L->roomTop > 0;
             down = L->roomTop + (rowCount > 2 ? rowCount - 2 : 0) < netplay_rooms_count();
         }
-        G64TitleScroll(up, down);
+        G64TitleScroll(up, down, rowFirst);
         /* A test: G64_LAUNCHER_LOG=1 prints the arrows when they or the page change. */
         if (getenv("G64_LAUNCHER_LOG") && said != (up | down << 1 | L->page << 2)) {
             said = up | down << 1 | L->page << 2;
