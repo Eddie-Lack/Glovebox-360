@@ -5687,6 +5687,8 @@ int netplay_practice_take_save_file(void) {
 }
 int netplay_practice_menu_open(void) { return netplay_practice() && pr_menu_open; }
 
+static void pr_load_level(int slot, int level);
+
 static void pr_record_stop(const char *why) {
     if (prRecording) {
         /* TrimChord: the stick of the binding that stopped it is no part of the run. */
@@ -5739,14 +5741,18 @@ static void pr_record_toggle(void) {
 }
 
 static void pr_play(void) {
+    int level = rb_engine_slot_level(PR_RECORD_SLOT);
     prRecording = 0;
     if (prRecCount == 0) {
         pr_message("nothing recorded");
         return;
     }
-    if (practiceGate.paused || practiceGate.slow > 1 || g64_iclient_moving(iclient) ||
-        rb_engine_slot_level(PR_RECORD_SLOT) != g64_iclient_level(iclient)) {
+    if (practiceGate.paused || practiceGate.slow > 1 || g64_iclient_moving(iclient) || level < 0) {
         pr_message("playback stopped");
+        return;
+    }
+    if (level != g64_iclient_level(iclient)) {
+        pr_load_level(PR_RECORD_SLOT, level);
         return;
     }
     prRecStart = pr_at_frame();
@@ -5869,6 +5875,15 @@ static void pr_load_slot(void) {
     snprintf(prWait.text, sizeof prWait.text, "loaded state %d", practiceSlot + 1);
 }
 
+/* The level of a slot first: its load, or the recording's playback, waits for it. */
+static void pr_load_level(int slot, int level) {
+    prLoadLevel = level;
+    prLoadSlot = slot;
+    prLoadFrom = g64_iclient_instance(iclient);
+    g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, level, 0);
+    pr_wait_for(PR_WAIT_LEVEL);
+}
+
 static void pr_load(void) {
     int level = rb_engine_slot_level(pr_state.slot);
     if (!netplay_practice() || g64_iclient_moving(iclient))
@@ -5879,12 +5894,7 @@ static void pr_load(void) {
     }
     netplay_practice_set_slot(pr_state.slot);
     if (level != g64_iclient_level(iclient)) {
-        /* The slot's level first: the load waits for it. */
-        prLoadLevel = level;
-        prLoadSlot = pr_state.slot;
-        prLoadFrom = g64_iclient_instance(iclient);
-        g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, level, 0);
-        pr_wait_for(PR_WAIT_LEVEL);
+        pr_load_level(pr_state.slot, level);
     } else {
         pr_load_slot();
     }
@@ -5955,6 +5965,9 @@ void prt_action(int action) {
         break;
     }
 }
+
+const char *G64InputLabel(int input);
+const char *prt_button(int button) { return G64InputLabel(button == PR_A ? 0 : button == PR_B ? 1 : 4); }
 
 int prt_in_level(void) { return netplay_practice() && !g64_iclient_moving(iclient) && G64PlayerInLevel(me); }
 int prt_paused(void) { return practiceGate.paused; }
@@ -6250,6 +6263,9 @@ static void pr_menu_closed(void) {
 
 /* The menu's rows show the game's lives and health while the menu doesn't change them. */
 static void pr_menu_values(void) {
+    /* The level may have changed since the number was chosen. */
+    if (prt_in_level() && pr_state.checkpoint > cpCount)
+        pr_state.checkpoint = (uint8_t)cpCount;
     pr_state.slowMotion = (uint8_t)(practiceGate.slow > 1 ? practiceGate.slow - 1 : 0);
     if (!prInspectHave)
         return;
@@ -6352,9 +6368,12 @@ static void pr_level_frame(void) {
     if (pr_state.cheatToggles && !(pr_menu_open && pr_set.menuPauses))
         prt_cheats_apply();
     if (prLoadLevel >= 0 && instance != prLoadFrom && prInstanceFrames > 2) {
-        if (g64_iclient_level(iclient) == prLoadLevel)
-            pr_load_slot();
+        int here = g64_iclient_level(iclient) == prLoadLevel;
         prLoadLevel = -1;
+        if (here && prLoadSlot == PR_RECORD_SLOT)
+            pr_play();
+        else if (here)
+            pr_load_slot();
     }
     /* The ball takes a power-up only once the level's opening is over: the in-game timer runs, or 150 frames
        passed. */
