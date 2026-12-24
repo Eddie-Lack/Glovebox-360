@@ -183,9 +183,48 @@ static void keys(void) {
     check(sel == 3, "a choice past the end comes back to the last row");
 }
 
+/* A held key: it moves the choice again after a wait, and stops at the ends. */
+static void repeats(void) {
+    g64_pause_list_rules flat = {4, 1, G64_PAUSE_FLAT, 0, NULL, NULL, NULL};
+    g64_pause_list_rules pages = {40, 1, G64_PAUSE_PAGES, 6, NULL, NULL, NULL};
+    g64_pause_list_rules values = {5, 1, G64_PAUSE_VALUES, 0, grayOdd, NULL, NULL};
+    g64_pause_keys k;
+    int sel, change, last = 0, frames = 0, f, first = 0, count = 0;
+
+    /* Frame 0 is the press. */
+    for (f = 0; f < G64_PAUSE_REPEAT_WAIT + 5 * G64_PAUSE_REPEAT_STEP; f++)
+        if (g64_pause_repeat(1, &last, &frames)) {
+            first = first ? first : f;
+            count++;
+        }
+    check(first == G64_PAUSE_REPEAT_WAIT && count == 5, "a held key repeats after the wait, on every second frame");
+    check(!g64_pause_repeat(2, &last, &frames) && frames == 0, "another direction starts the wait again");
+    check(!g64_pause_repeat(0, &last, &frames) && !g64_pause_repeat(0, &last, &frames) && frames == 0,
+          "no direction never repeats");
+
+    memset(&k, 0, sizeof k);
+    k.down = k.repeat = 1;
+    sel = 2;
+    check(g64_pause_step(&flat, &sel, &k, NULL) == G64_PAUSE_MOVED && sel == 3, "a repeat moves the choice");
+    check(g64_pause_step(&flat, &sel, &k, NULL) == G64_PAUSE_NOTHING && sel == 3, "it stops at the last row");
+    sel = 4;
+    check(g64_pause_step(&values, &sel, &k, NULL) == G64_PAUSE_NOTHING && sel == 4, "also in a list with gray rows");
+    memset(&k, 0, sizeof k);
+    k.up = k.repeat = 1;
+    sel = 0;
+    check(g64_pause_step(&flat, &sel, &k, NULL) == G64_PAUSE_NOTHING && sel == 0, "it stops at the first row");
+    memset(&k, 0, sizeof k);
+    k.right = k.repeat = 1;
+    sel = 1;
+    check(g64_pause_step(&pages, &sel, &k, NULL) == G64_PAUSE_NOTHING && sel == 1, "a repeat turns no page");
+    sel = 2;
+    check(g64_pause_step(&values, &sel, &k, &change) == G64_PAUSE_CHANGED && change == 1, "a repeat changes a value");
+}
+
 int main(void) {
     groups();
     keys();
+    repeats();
     printf("pause menu: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

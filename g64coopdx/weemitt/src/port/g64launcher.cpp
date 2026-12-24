@@ -1488,6 +1488,22 @@ void g64_setting_change(int id, int change) {
     }
 }
 
+int g64_setting_counts(int id) {
+    switch (id) {
+    case R_DELAY:
+    case R_SENSITIVITY:
+    case R_MAX_FPS:
+    case R_RENDER_SCALE:
+    case R_VOLUME:
+    case R_MUSIC_VOLUME:
+    case R_EFFECTS_VOLUME:
+    case R_STICK_DEAD:
+    case R_STICK_RANGE:
+    case R_SOLO_CAMERA_FOLLOW: return 1;
+    default: return 0;
+    }
+}
+
 void g64_menu_open_pad(void) { menu_open_pad(); }
 
 void g64_setting_open(int id) {

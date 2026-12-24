@@ -84,7 +84,7 @@ int G64LevelUnplayable(void);
 void G64MenuView(const char *const *items, int count, int selected);
 void G64MenuListView(const char *title, const char *const *items, int count, int selected, unsigned gray);
 void G64PaneView(const char *title, const char *const *labels, const char *const *values, int count, int selected,
-                 unsigned gray, int ramp, int more, int blink);
+                 unsigned gray, unsigned arrows, int ramp, int more, int blink);
 int G64PlayerGates(int player, int *gates, int max, int *current);
 int G64PaneHeight(int count);
 int G64PaneWidth(int values);
@@ -3578,6 +3578,18 @@ static int prToolsHave;
 static int prLivesWant, prHealthWant;
 static void pr_test_log(void);
 static int practiceHeld, practiceMenuStop, practiceSlot, practiceHud;
+
+/* What a practice request waits for: a save, a load, or a new game of a level (a reset, a warp, Level select). Each is
+   a session event that the host puts on a later frame. With frame advance on, the gate lets frames run until it has
+   happened, or for PR_WAIT_FRAMES at most. text is the message to show then. */
+enum { PR_WAIT_NONE, PR_WAIT_SAVE, PR_WAIT_LOAD, PR_WAIT_LEVEL };
+#define PR_WAIT_FRAMES 10
+static struct {
+    int what, frames, instance;
+    unsigned count; /* the slots' saves or loads when it has happened */
+    char text[32];
+} prWait;
+static void pr_wait_for(int what);
 static netplay_practice_info practiceInfo;
 static int practiceTold = -1;
 
@@ -3910,13 +3922,9 @@ static void practice_view(void) {
         G64PracticeInspect(&inspectNow);
         inspectHave = 1;
     }
-    if (pr_menu_open || pr_set.hud[PR_HUD_BALL].on || pr_set.hud[PR_HUD_ACTION].on || prLivesWant >= 0 ||
-        prHealthWant >= 0) {
-        G64PracticeInspect(&prInspect);
-        prInspectHave = 1;
-    } else {
-        prInspectHave = 0;
-    }
+    /* In every frame: the practice menu shows the lives and the health as it opens, and holds the game from then on. */
+    G64PracticeInspect(&prInspect);
+    prInspectHave = 1;
     G64PracticeTrainers(&trainerNow);
     trainerHave = 1;
     /* Milestone 12: the game's tools, the memory view's copy and the full-game timer. */
@@ -4299,6 +4307,7 @@ void netplay_practice_save(void) {
     if (!netplay_practice())
         return;
     g64_iclient_cheat(iclient, G64_CHEAT_SAVE_STATE, me, practiceSlot, 0);
+    pr_wait_for(PR_WAIT_SAVE);
     snprintf(what, sizeof what, "save slot %d", practiceSlot + 1);
     practice_log(what);
 }
@@ -4311,6 +4320,7 @@ void netplay_practice_load(void) {
     if (!netplay_practice_can_load())
         return;
     g64_iclient_cheat(iclient, G64_CHEAT_LOAD_STATE, me, practiceSlot, 0);
+    pr_wait_for(PR_WAIT_LOAD);
     practice_mark("load");
     snprintf(what, sizeof what, "load slot %d", practiceSlot + 1);
     practice_log(what);
@@ -4328,6 +4338,7 @@ void netplay_practice_reset(void) {
     if (!netplay_practice() || g64_iclient_moving(iclient))
         return;
     g64_iclient_cheat(iclient, G64_CHEAT_RESTART, me, 0, 0);
+    pr_wait_for(PR_WAIT_LEVEL);
     practice_log("reset");
 }
 int netplay_practice_paused(void) { return practiceGate.paused; }
@@ -4411,6 +4422,7 @@ static int lobby_allowed(void) {
    or no relay is known. */
 static int invite_ready(void) { return inviteState > 0 || netplay_can_invite(); }
 static int level_select_allowed(void);
+static int opts_count(void);
 static int pauseStyle;
 /* The rows that the pack's script hid in the local game (game.pause_row), read before each view. */
 static unsigned pauseHidden;
@@ -4425,7 +4437,7 @@ static void pause_facts(g64_pause_facts *f) {
     f->lobby = lobby_allowed();
     f->levelsAllowed = level_select_allowed();
     f->inviteReady = invite_ready();
-    f->options = netplay_options() != NULL;
+    f->options = opts_count() > 1;
     f->custom = netplay_custom_shows();
     f->deluxe = pauseStyle == G64_PAUSE_DELUXE;
     f->hidden = pauseHidden;
@@ -4561,6 +4573,10 @@ static int8_t lastStickY;
 /* Buttons that the mouse pressed in the pause menu (netplay_pause_mouse), taken by the next pause_menu. */
 static uint16_t mousePressed;
 
+/* The first shown row of a list that the mouse chose a row of, or -1: the list then stays where it is. The keys and
+   the wheel let it follow the choice again. */
+static int mouseFirst = -1;
+
 static void pane_fill(pane_t *p);
 static void ramp_log(void) {
     if (getenv("G64_TEST_MENU_LOG"))
@@ -4576,6 +4592,7 @@ static void lists_close(void) {
     deluxeOpen = 0;
     optsOpen = 0;
     customOpen = 0;
+    mouseFirst = -1;
 }
 
 /* A test: the main list's rows, once each time the menu opens (tests/rom/pause_window.py, round rows). */
@@ -4631,6 +4648,7 @@ void netplay_level_select(int level) {
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: level select sends this player to level %d", level);
     g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, level, 0);
+    pr_wait_for(PR_WAIT_LEVEL);
 }
 
 /* The pause menu's Checkpoint: the gates this player may go back to. The choice goes in their input for a few frames
@@ -4728,9 +4746,11 @@ static int set_list(G64SettingRow rows[G64_SETTING_ROWS + 1]) {
 }
 
 /* The first row that a pane of rows rows shows of a list of count: the choice is third from the top where the list
-   allows. */
+   allows. After the mouse chose a row the list stays, or its rows would run away from the pointer. */
 static int list_first(int selection, int count, int rows) {
     int first = selection - 2;
+    if (mouseFirst >= 0 && mouseFirst <= count - rows && selection >= mouseFirst && selection < mouseFirst + rows)
+        return mouseFirst;
     if (first > count - rows)
         first = count - rows;
     return first < 0 ? 0 : first;
@@ -4782,37 +4802,55 @@ static void settings_back(void) {
 }
 
 /* Mod options: the pack's options (packopts.h) for the host, as the Esc menu's Mod options window has them. Row 0 is
-   Back; row 1 + k is the k-th option the script declares. */
+   Back; then each option the script declares has a row, and an option with flags has one for each flag. */
+static int opts_rows(const g64_pack_option *o) { return !o->set || o->hidden ? 0 : o->flags ? o->flags : 1; }
 static int opts_count(void) {
     const g64_pack_option *o = netplay_options();
     int n, count = 1;
     for (n = 0; o && n < G64_PACK_OPTIONS; n++)
-        count += o[n].set != 0;
+        count += opts_rows(&o[n]);
     return count;
 }
-/* The option of row (1 and on), or -1. */
-static int opts_option(int row) {
+/* The option of row (1 and on), or -1. *flag is the row's flag, or -1 for an option without flags. */
+static int opts_option(int row, int *flag) {
     const g64_pack_option *o = netplay_options();
     int n;
-    for (n = 0; o && n < G64_PACK_OPTIONS && row > 0; n++)
-        if (o[n].set && --row == 0)
+    *flag = -1;
+    for (n = 0; o && n < G64_PACK_OPTIONS && row > 0; n++) {
+        if (row <= opts_rows(&o[n])) {
+            if (o[n].flags)
+                *flag = row - 1;
             return n;
+        }
+        row -= opts_rows(&o[n]);
+    }
     return -1;
+}
+static const char *opts_label(int row) {
+    static char name[G64_OPTION_NAME];
+    const g64_pack_option *o = netplay_options();
+    int flag, n = opts_option(row, &flag);
+    if (!o || n < 0)
+        return "Back";
+    if (flag < 0)
+        return o[n].label;
+    g64_pack_option_flag(&o[n], flag, name, sizeof name);
+    return name;
 }
 static const char *opts_value(int row) {
     static char text[NETPLAY_PANE_TEXT];
     const g64_pack_option *o = netplay_options();
-    int n = opts_option(row);
+    int flag, n = opts_option(row, &flag);
     if (!o || n < 0)
         return "";
+    if (flag >= 0)
+        return (netplay_option(n) >> flag) & 1 ? "ON" : "OFF";
     g64_pack_option_text(&o[n], netplay_option(n), text, sizeof text);
     return text;
 }
 static void opts_log(void) {
-    const g64_pack_option *o = netplay_options();
-    int n = opts_option(optsSelection);
     if (getenv("G64_TEST_MENU_LOG"))
-        plog_printf("menu test: the pause menu is at %s%s%s", o && n >= 0 ? o[n].label : "Back", n >= 0 ? " " : "",
+        plog_printf("menu test: the pause menu is at %s%s%s", opts_label(optsSelection), optsSelection > 0 ? " " : "",
                     opts_value(optsSelection));
 }
 static void opts_open(void) {
@@ -4822,13 +4860,22 @@ static void opts_open(void) {
         plog_printf("menu test: the pause menu shows Mod options");
     opts_log();
 }
-/* One step of an option: on from its value by its step, kept in its range. */
-static void opts_change(int row, int change) {
+/* One step of an option, as on the start screen's page of the options: past either end it goes round to the other. A
+   flag turns on or off. A held key's repeat steps only a number, and stops at its ends. */
+static void opts_change(int row, int change, int repeat) {
     const g64_pack_option *o = netplay_options();
-    int n = opts_option(row);
-    if (!o || n < 0)
+    int flag, v, n = opts_option(row, &flag);
+    if (!o || n < 0 || (repeat && (flag >= 0 || o[n].names[0] || g64_pack_option_switch(&o[n]))))
         return;
-    netplay_set_option(n, netplay_option(n) + change * (o[n].step > 0 ? o[n].step : 1));
+    if (flag >= 0) {
+        v = netplay_option(n) ^ (1 << flag);
+    } else {
+        v = netplay_option(n) + change * (o[n].step > 0 ? o[n].step : 1);
+        if (repeat && (v > o[n].max || v < o[n].min))
+            return;
+        v = v > o[n].max ? o[n].min : v < o[n].min ? g64_pack_option_clamp(&o[n], o[n].max) : v;
+    }
+    netplay_set_option(n, v);
     opts_log();
 }
 
@@ -4882,9 +4929,12 @@ static void custom_open(void) {
         plog_printf("menu test: the pause menu shows Custom");
     custom_log();
 }
-/* One step of a row's value. ADVANCED changes for anyone; an option only for the host. */
-static void custom_change(int row, int change) {
+/* One step of a row's value. ADVANCED changes for anyone; an option only for the host. A held key's repeat steps only
+   a number. */
+static void custom_change(int row, int change, int repeat) {
     int i = custom_option(row);
+    if (repeat && (i < 0 || g64CustomDefs[i].names))
+        return;
     if (i == CUSTOM_ADVANCED) {
         customAdvanced = !customAdvanced;
     } else if (i >= 0 && netplay_custom_may_change()) {
@@ -4973,6 +5023,11 @@ static void list_open(int kind) {
     pauseSelection = main_index(kind);
 }
 
+void netplay_pause_close(void) {
+    if (pauseOpen)
+        netplay_pause_toggle();
+}
+
 /* The Esc menu's choice of row i (netplay_pause_items). Rows with lists open them in the pane. */
 void netplay_pause_pick(int item) {
     int kind = all_kind(item);
@@ -4993,14 +5048,19 @@ void netplay_pause_pick(int item) {
         break;
     default:
         kind_pick(kind);
+        /* The pane's own rows close it too. A stopped game takes the choice only when it goes on. */
+        if (kind == G64_PAUSE_ROW_HUB || kind == G64_PAUSE_ROW_CHECKPOINT)
+            netplay_pause_close();
         break;
     }
 }
 
 /* The menu, driven by the local controller: Start opens it; up and down choose; A picks; B goes one list back; Start
  * closes it from any list. One press moves one row: after a move, the next one waits until the d-pad's up and down
- * and the stick are at rest. A key that drives both, or a press that two frames see, then can't move two rows. */
+ * and the stick are at rest. A key that drives both, or a press that two frames see, then can't move two rows. A
+ * direction that is held on repeats (g64_pause_repeat). */
 static int moveHeld;
+static int repeatDir, repeatFrames;
 static int8_t lastStickX;
 
 /* The rules of each list for g64_pause_step. */
@@ -5021,8 +5081,9 @@ static int value_deluxe(void *ctx, int row) {
     return row > 0 && deluxeOpen == 2;
 }
 static int value_opts(void *ctx, int row) {
+    int flag;
     (void)ctx;
-    return opts_option(row) >= 0;
+    return opts_option(row, &flag) >= 0;
 }
 /* A joiner's options show their values without arrows: only the host changes them. */
 static int value_custom(void *ctx, int row) {
@@ -5138,6 +5199,8 @@ static void deluxe_menu(const g64_pause_keys *k) {
         deluxe_log();
         return;
     }
+    if (deluxeOpen == 2 && what == G64_PAUSE_CHANGED && k->repeat)
+        return;
     if (deluxeOpen == 2 && (what == G64_PAUSE_CHANGED || what == G64_PAUSE_PICKED)) {
         g64_deluxe_change(deluxeMenu, deluxeSelection - 1, what == G64_PAUSE_CHANGED ? change : 1);
         deluxe_log();
@@ -5169,9 +5232,9 @@ static void opts_menu(const g64_pause_keys *k) {
     else if (what == G64_PAUSE_BACK)
         optsOpen = 0;
     else if (what == G64_PAUSE_CHANGED)
-        opts_change(optsSelection, change);
+        opts_change(optsSelection, change, k->repeat);
     else if (what == G64_PAUSE_PICKED)
-        opts_change(optsSelection, 1);
+        opts_change(optsSelection, 1, 0);
 }
 /* Custom's list: left and right change a value by its step, A steps it on. */
 static void custom_menu(const g64_pause_keys *k) {
@@ -5189,9 +5252,9 @@ static void custom_menu(const g64_pause_keys *k) {
     else if (what == G64_PAUSE_BACK)
         customOpen = 0;
     else if (what == G64_PAUSE_CHANGED)
-        custom_change(customSelection, change);
+        custom_change(customSelection, change, k->repeat);
     else if (what == G64_PAUSE_PICKED && value_custom(NULL, customSelection))
-        custom_change(customSelection, 1);
+        custom_change(customSelection, 1, 0);
 }
 /* Settings' lists: up and down choose (past the gray rows), left and right change a row's value, A opens a section,
    changes a value, or opens the window that a row names, B goes one list up. */
@@ -5215,6 +5278,8 @@ static void settings_menu(const g64_pause_keys *k) {
     }
     row = &rows[setSelection];
     if (what == G64_PAUSE_CHANGED) {
+        if (k->repeat && !g64_setting_counts(row->id))
+            return;
         g64_setting_change(row->id, change);
         settings_log();
         return;
@@ -5298,6 +5363,7 @@ static int prInstance = -1;      /* the instance this machine plays in, as last 
 static int prInstanceFrames;     /* window frames in it */
 static int prWarpGive;           /* 1: Warp's lives, garibs and power-up go to the next level */
 static int prLoadLevel = -1;     /* a load that waits for its slot's level, or -1 */
+static int prLoadFrom;           /* the instance it was asked in */
 static int prLoadSlot;
 static int prSettingsStatus;     /* 0 none, 1 saved, 2 loaded, 3 defaults, 4 failed */
 static int prLivesWant = -1, prHealthWant = -1;
@@ -5351,6 +5417,7 @@ static void pr_session_start(void) {
     prInstanceFrames = prWarpGive = 0;
     prLoadLevel = -1;
     prLivesWant = prHealthWant = -1;
+    memset(&prWait, 0, sizeof prWait);
     prSoundKey = -1;
     prWantSaveFile = 0;
     prPad2 = 0;
@@ -5629,18 +5696,55 @@ static void pr_record_check(void) {
     prRecCheck = 0;
 }
 
+static void pr_wait_for(int what) {
+    unsigned now = what == PR_WAIT_SAVE ? rb_engine_slot_saves() : rb_engine_slot_loads();
+    /* Two of a kind: the wait is for the second one. */
+    prWait.count = (what == prWait.what ? prWait.count : now) + 1;
+    prWait.what = what;
+    prWait.frames = PR_WAIT_FRAMES;
+    prWait.instance = g64_iclient_instance(iclient);
+    prWait.text[0] = 0;
+}
+
+/* 1 while the gate of frame advance lets frames run: for a request, for a load that waited for its level, for a choice
+   in the player's input (Checkpoint), and on the way to another level, where there is no frame to hold. */
+static int pr_wait_runs(void) {
+    return prWait.what != PR_WAIT_NONE || (prLoadLevel >= 0 && g64_iclient_instance(iclient) != prLoadFrom) ||
+           actionFrames > 0 || g64_iclient_moving(iclient);
+}
+
+/* After each frame of the local game: whether what the request asked for has happened. */
+static void pr_wait_check(void) {
+    int done = prWait.what == PR_WAIT_SAVE   ? (int)(rb_engine_slot_saves() - prWait.count) >= 0
+               : prWait.what == PR_WAIT_LOAD ? (int)(rb_engine_slot_loads() - prWait.count) >= 0
+                                             : g64_iclient_instance(iclient) != prWait.instance;
+    if (prWait.what == PR_WAIT_NONE)
+        return;
+    if (done && prWait.text[0])
+        pr_message(prWait.text);
+    else if (!done && prWait.frames <= 0 && prWait.what == PR_WAIT_LEVEL)
+        prLoadLevel = -1; /* the level never came: no load waits for it */
+    if (done || prWait.frames <= 0)
+        prWait.what = PR_WAIT_NONE;
+}
+
 static void pr_save(void) {
-    char what[32];
     if (!netplay_practice() || g64_iclient_moving(iclient))
         return;
     netplay_practice_set_slot(pr_state.slot);
     netplay_practice_save();
-    snprintf(what, sizeof what, "saved state %d", pr_state.slot + 1);
-    pr_message(what);
+    snprintf(prWait.text, sizeof prWait.text, "saved state %d", pr_state.slot + 1);
+}
+
+/* Loads the chosen slot, whose level this player is in. */
+static void pr_load_slot(void) {
+    if (!netplay_practice_can_load())
+        return;
+    netplay_practice_load();
+    snprintf(prWait.text, sizeof prWait.text, "loaded state %d", practiceSlot + 1);
 }
 
 static void pr_load(void) {
-    char what[32];
     int level = rb_engine_slot_level(pr_state.slot);
     if (!netplay_practice() || g64_iclient_moving(iclient))
         return;
@@ -5653,12 +5757,12 @@ static void pr_load(void) {
         /* The slot's level first: the load waits for it. */
         prLoadLevel = level;
         prLoadSlot = pr_state.slot;
+        prLoadFrom = g64_iclient_instance(iclient);
         g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, level, 0);
+        pr_wait_for(PR_WAIT_LEVEL);
     } else {
-        netplay_practice_load();
+        pr_load_slot();
     }
-    snprintf(what, sizeof what, "loaded state %d", pr_state.slot + 1);
-    pr_message(what);
 }
 
 static void pr_slow_set(void) {
@@ -5679,6 +5783,7 @@ void prt_action(int action) {
     case PR_ACT_WARP:
         if (pr_state.warpLevel < PR_WARP_LEVELS) {
             g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, pr_state.warpLevel, 0);
+            pr_wait_for(PR_WAIT_LEVEL);
             prWarpGive = pr_state.warpLives || pr_state.warpGaribs || pr_state.warpPower;
             practice_log("warp");
         }
@@ -6044,11 +6149,28 @@ static void pr_history_step(uint16_t held) {
         prHistCount++;
 }
 
+/* The stick in the practice menu: a push is the D-pad's direction, as in the pause menu. Returns that D-pad bit, or 0.
+   A push from before the menu took it (a binding's capture, a tool's own page) counts once the stick has been let
+   go or turned. */
+static uint16_t pr_menu_stick(int takes) {
+    static uint16_t old;
+    int x = pr_in.stickX, y = pr_in.stickY, ax = abs(x), ay = abs(y);
+    uint16_t dir = ax <= 40 && ay <= 40 ? 0 : ay >= ax ? (y > 0 ? PR_UP : PR_DOWN) : x < 0 ? PR_LEFT : PR_RIGHT;
+    if (!takes)
+        old = dir;
+    else if (dir != old)
+        old = 0;
+    return dir == old ? 0 : dir;
+}
+
 static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int *ownPress) {
+    static uint16_t stickWas;
+    uint16_t stick;
     unsigned acts = 0;
     int kind, a;
     /* Noclip takes the D-pad and R: the bindings are off while it is on, as on the console. */
     kind = pr_input_frame(&pr_in, &pr_set, pr_menu_open, !pr_state.noclip, buttons, stickX, stickY, prPad2, &acts);
+    stick = pr_menu_stick(pr_menu_open && !pr_menu_view && pr_in.capturing < 0);
     pr_history_step(pr_in.held);
     pr_taps_step();
     prStrip.msgs++;
@@ -6067,12 +6189,13 @@ static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int
         return;
     }
     if (kind == PR_FRAME_MENU && pr_menu_open && pr_in.capturing < 0) {
-        pr_menu_input(pr_in.pressed, pr_in.held);
+        pr_menu_input((uint16_t)(pr_in.pressed | (stick & ~stickWas)), (uint16_t)(pr_in.held | stick));
         if (!pr_menu_open) {
             pr_menu_closed();
             practice_log("menu closed");
         }
     }
+    stickWas = stick;
     for (a = 0; a < PR_ACTIONS; a++)
         if ((acts >> a) & 1)
             prt_action(a);
@@ -6098,9 +6221,9 @@ static void pr_level_frame(void) {
        hold the game, else when it closes. */
     if (pr_state.cheatToggles && !(pr_menu_open && pr_set.menuPauses))
         prt_cheats_apply();
-    if (prLoadLevel >= 0 && prInstanceFrames > 2) {
+    if (prLoadLevel >= 0 && instance != prLoadFrom && prInstanceFrames > 2) {
         if (g64_iclient_level(iclient) == prLoadLevel)
-            netplay_practice_load();
+            pr_load_slot();
         prLoadLevel = -1;
     }
     /* The ball takes a power-up only once the level's opening is over: the in-game timer runs, or 150 frames
@@ -6964,8 +7087,8 @@ int netplay_practice_draw(pr_draw *d) {
     pr_draw_clear(d);
     if (!netplay_practice())
         return 0;
-    /* A tool that has the menu's panel shows nothing under it. */
-    if (!(pr_menu_open && pr_menu_view)) {
+    /* A tool that has the menu's panel shows nothing under it, and neither does the pause menu's pane. */
+    if (!(pr_menu_open && pr_menu_view) && !netplay_pause_shown()) {
         d->shadow = pr_set.hudShadow;
         pr_hud(d);
         pr_status(d);
@@ -7006,9 +7129,18 @@ static int sideways_list(void) {
                          customOpen);
 }
 
+/* The one direction that the d-pad or the stick holds: its d-pad bit, or 0 for none or more than one. */
+static int held_dir(uint16_t buttons, int8_t stickX, int8_t stickY) {
+    int dir = buttons & 0x0F00;
+    dir |= stickY > 40 ? 0x0800 : stickY < -40 ? 0x0400 : 0;
+    dir |= stickX > 40 ? 0x0100 : stickX < -40 ? 0x0200 : 0;
+    return dir & (dir - 1) ? 0 : dir;
+}
+
 static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     uint16_t pressed;
     g64_pause_keys k;
+    int again;
     pause_ramp_step();
     pressed = (uint16_t)((buttons & ~lastButtons) | mousePressed);
     mousePressed = 0;
@@ -7027,14 +7159,24 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     if (moveHeld && !rest)
         up = down = left = right = 0;
     moveHeld = (moveHeld || up || down || left || right) && !rest;
+    /* No repeat builds up while the menu is closed or takes no press. */
+    again = g64_pause_repeat(!pauseOpen || pauseRamp < RAMP_OPEN || menu_is_open() ? 0 : held_dir(buttons, stickX, stickY),
+                             &repeatDir, &repeatFrames) && !pressed;
+    if (again) {
+        up = repeatDir == 0x0800;
+        down = repeatDir == 0x0400;
+        left = sideways && repeatDir == 0x0200;
+        right = sideways && repeatDir == 0x0100;
+    }
     /* While the pane opens it takes no press, as the game's own menu takes none before its count reaches 13. A
        button held through the opening is in lastButtons, and doesn't act when it ends. Start while the pane closes
        opens the menu again: the pane grows again from its first step. */
     if (pauseOpen && pauseRamp >= 1 && pauseRamp < RAMP_OPEN)
         return;
     /* While the Esc menu is open (a window that Settings opened, say), the keyboard and the mouse are its: the pane
-       takes no press. The button that closes it is already held when it closes. */
-    if (pauseOpen && menu_is_open())
+       takes no press, and Start doesn't open it under the Esc menu. The button that closes the Esc menu is already
+       held when it closes. */
+    if (menu_is_open())
         return;
     if (!pauseOpen) {
         if (pressed & 0x1000)
@@ -7048,6 +7190,7 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     k.a = (pressed & 0x8000) != 0;
     k.b = (pressed & 0x4000) != 0;
     k.start = (pressed & 0x1000) != 0;
+    k.repeat = again;
     paneKeys = k;
     /* Each list follows the same keys (pausemenu.h). The question comes before the list that asked. */
     if (leaveAsk) {
@@ -7153,6 +7296,8 @@ static int pane_window(pane_t *p, int selection, int total, int rows) {
     return first;
 }
 
+static int shown_arrows(int at);
+
 /* What the pane shows now: the main list, one of the other lists, or the question before Leave. */
 static void pane_fill(pane_t *p) {
     int i;
@@ -7205,15 +7350,13 @@ static void pane_fill(pane_t *p) {
                      r < 0 ? "" : deluxeOpen == 1 ? g64_deluxe_badge(r) : g64_deluxe_value(deluxeMenu, r));
         }
     } else if (optsOpen) {
-        const g64_pack_option *o = netplay_options();
         int first = pane_window(p, optsSelection, opts_count(), SET_ROWS);
         snprintf(p->title, sizeof p->title, "%s", g64_pause_label(G64_PAUSE_ROW_OPTIONS));
         p->hasTitle = 1;
         p->hasValues = 1;
         p->list = NETPLAY_PANE_SETTINGS;
         for (i = 0; i < p->count; i++) {
-            int n = opts_option(first + i);
-            snprintf(p->labels[i], sizeof p->labels[i], "%s", o && n >= 0 ? o[n].label : "Back");
+            snprintf(p->labels[i], sizeof p->labels[i], "%s", opts_label(first + i));
             snprintf(p->values[i], sizeof p->values[i], "%s", opts_value(first + i));
         }
     } else if (customOpen) {
@@ -7248,6 +7391,8 @@ static void pane_fill(pane_t *p) {
             p->gray |= main_gray(first + i) ? 1u << i : 0;
         }
     }
+    for (i = 0; i < p->count; i++)
+        p->arrows |= !((p->gray >> i) & 1) && shown_arrows(p->first + i) ? 1u << i : 0;
     if (pauseStyle == G64_PAUSE_DELUXE)
         snprintf(p->ticker, sizeof p->ticker, "%s", g64_deluxe_ticker(deluxeTicks / 90u));
 }
@@ -7268,7 +7413,7 @@ static void pane_draw(const pane_t *p, int ramp) {
         values[i] = p->values[i];
     }
     G64PaneView(p->hasTitle ? p->title : NULL, labels, p->hasValues ? values : NULL, p->count, p->selected, p->gray,
-                ramp, p->more, p->blink);
+                p->arrows, ramp, p->more, p->blink);
 }
 
 void netplay_set_pause_style(int style) {
@@ -7331,6 +7476,9 @@ static void pause_frame(uint16_t buttons, int8_t stickX, int8_t stickY) {
     unsigned ev;
     memset(&paneKeys, 0, sizeof paneKeys);
     pause_menu(buttons, stickX, stickY);
+    sub = setOpen * 64 + deluxeOpen * 16 + deluxeMenu;
+    if (shown_selection() != wasList || sub != wasSub || *wasList != wasAt)
+        mouseFirst = -1;
     if (pane_style() != G64_PAUSE_DELUXE) {
         if (slotsOn) {
             slotsOn = 0;
@@ -7345,7 +7493,6 @@ static void pause_frame(uint16_t buttons, int8_t stickX, int8_t stickY) {
         g64_slots_init(&slots, 0x51ED270Bu + paneBlink * 2654435761u);
         slotsOn = 1;
     }
-    sub = setOpen * 64 + deluxeOpen * 16 + deluxeMenu;
     if (!wasOpen && pauseOpen) {
         pull = 1;
     } else if (wasOpen && !pauseOpen) {
@@ -7402,7 +7549,7 @@ static int shown_arrows(int at) {
     if (deluxeOpen)
         return deluxeOpen == 2;
     if (optsOpen)
-        return opts_option(at) >= 0;
+        return value_opts(NULL, at);
     if (customOpen)
         return value_custom(NULL, at);
     if (setOpen)
@@ -7435,13 +7582,10 @@ int netplay_pause_mouse(float x, float y, int button) {
     row = g64_pause_row(&g, x, y);
     if (row >= shown || (row >= 0 && ((p.gray >> row) & 1)))
         row = -1;
-    /* A list that scrolls with the choice: a move over a row chooses it only on a click, or the list would run away
-       from the pointer. */
-    if (row >= 0 && p.more && button != NETPLAY_MOUSE_PICK)
-        return 1;
     if (row >= 0) {
         int at = p.first + row;
         *shown_selection() = at;
+        mouseFirst = p.first;
         /* In a list with values, a click on the value's left half is left, on its right half right. A click on the
            label of a row with a value only chooses the row. A click on Back, or on a row that opens a window, is
            A. */
@@ -9476,7 +9620,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         return 0;
     /* Practice's frame advance and slow motion: this window frame runs no game frame. The pause menu stops the game
        on its own, and takes no step from the gate. */
-    practiceHeld = netplay_practice() && !game_stopped() && !g64_practice_gate_run(&practiceGate);
+    practiceHeld = netplay_practice() && !game_stopped() && !g64_practice_gate_run(&practiceGate) &&
+                   !(practiceGate.paused && pr_wait_runs());
     /* With frame advance on, a pause menu that closes in this window frame runs no frame: a step picked there waits
        for the gate in the next one, where the host's tick and the local step run together. */
     practiceMenuStop = netplay_practice() && game_stopped() && practiceGate.paused;
@@ -9645,6 +9790,13 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         pr_input_step(&buttons, &stickX, &stickY, &prOwnPress);
     else
         prOwnPress = 0;
+    /* The buttons that the pause menu takes are no new presses for the practice menu once it closes: the A that picks
+       Practice would pick a row there too. */
+    if (netplay_practice() && pauseOpen) {
+        pr_in.held = buttons;
+        pr_in.held2 = prPad2;
+        pr_input_hide_held(&pr_in);
+    }
     pause_frame(buttons, stickX, stickY);
     duck_sound();
     {
@@ -9713,6 +9865,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         }
         g64_iclient_step(iclient, in);
         practiceStepped++;
+        if (prWait.frames > 0 && !g64_iclient_moving(iclient))
+            prWait.frames--;
     }
     if (g64_iclient_moving(iclient)) {
         snprintf(status, sizeof status, "g64coopdx - player %d of %d - going to level %d...", me + 1, players,
@@ -9790,6 +9944,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     if (netplay_practice()) {
         practice_view();
         pr_record_check();
+        pr_wait_check();
         pr_level_frame();
         pr_test_log();
     }
@@ -10004,7 +10159,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     G64CannonView(me);
     /* Glod's HUD shows this player's pod (weemitt's g64pod.c), and a time trial's ghost is drawn at the race's clock. */
     G64PodHudView(me);
-    G64PaneOver(netplay_pause_shown());
+    G64PaneOver(!netplay_pause_shown() ? 0 : game_stopped() && pane_style() == G64_PAUSE_GLOVER ? 2 : 1);
     podMirror = G64PodMirror();
     /* An extra game mode's mirrored view (weemitt's g64chaos.c). Not in VR. */
     if (G64ChaosMirror() && !vrOn)

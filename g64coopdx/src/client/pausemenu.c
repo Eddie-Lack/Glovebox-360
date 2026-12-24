@@ -90,6 +90,19 @@ int g64_pause_next(const g64_pause_list_rules *r, int row, int step) {
     return row;
 }
 
+int g64_pause_repeat(int dir, int *last, int *frames) {
+    if (dir != *last || dir == 0) {
+        *last = dir;
+        *frames = 0;
+        return 0;
+    }
+    if (++*frames < G64_PAUSE_REPEAT_WAIT)
+        return 0;
+    if (*frames == G64_PAUSE_REPEAT_WAIT + G64_PAUSE_REPEAT_STEP)
+        *frames = G64_PAUSE_REPEAT_WAIT;
+    return *frames == G64_PAUSE_REPEAT_WAIT;
+}
+
 int g64_pause_step(const g64_pause_list_rules *r, int *selection, const g64_pause_keys *k, int *change) {
     int at = *selection;
     if (change)
@@ -107,12 +120,15 @@ int g64_pause_step(const g64_pause_list_rules *r, int *selection, const g64_paus
     if (k->b)
         return G64_PAUSE_BACK;
     if (k->up || k->down) {
-        *selection = g64_pause_next(r, at, k->up ? -1 : 1);
+        int to = g64_pause_next(r, at, k->up ? -1 : 1);
+        if (k->repeat && (k->up ? to >= at : to <= at))
+            return G64_PAUSE_NOTHING;
+        *selection = to;
         return G64_PAUSE_MOVED;
     }
     if ((k->left || k->right) && r->sides == G64_PAUSE_PAGES && r->page > 0) {
         int to = k->left ? (at > r->page ? at - r->page : 0) : (at + r->page < r->count ? at + r->page : r->count - 1);
-        if (to == at)
+        if (to == at || k->repeat)
             return G64_PAUSE_NOTHING;
         *selection = to;
         return G64_PAUSE_MOVED;
