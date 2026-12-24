@@ -3723,20 +3723,6 @@ static void forge_cross() {
     ImGui::Dummy(ImVec2(s, s));
 }
 
-/* A pack that is there already and that the save writes over: an orange sheet with an arrow down onto it. */
-static void forge_over() {
-    ImGui::SameLine();
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    float s = ImGui::GetFrameHeight();
-    ImDrawList *list = ImGui::GetWindowDrawList();
-    ImU32 c = IM_COL32(255, 160, 30, 255);
-    list->AddRect(ImVec2(p.x + s * 0.2f, p.y + s * 0.55f), ImVec2(p.x + s * 0.8f, p.y + s * 0.9f), c, 2.0f, 0, 2.0f);
-    list->AddLine(ImVec2(p.x + s * 0.5f, p.y + s * 0.08f), ImVec2(p.x + s * 0.5f, p.y + s * 0.42f), c, 2.0f);
-    list->AddTriangleFilled(ImVec2(p.x + s * 0.3f, p.y + s * 0.3f), ImVec2(p.x + s * 0.7f, p.y + s * 0.3f),
-                            ImVec2(p.x + s * 0.5f, p.y + s * 0.52f), c);
-    ImGui::Dummy(ImVec2(s, s));
-}
-
 /* How far a held button has come: a ring that fills. */
 static void forge_hold(float part) {
     ImGui::SameLine();
@@ -4275,10 +4261,6 @@ static void forge_panel(float barRoom) {
             forge_glyph("LB");
             forge_glyph("RB");
             forge_hold(v->saveHold);
-        }
-        /* The mark is for the name that a save would use: not while another one is typed. */
-        if (v->saveExists && !naming) {
-            forge_over();
         }
         if (v->saved > 0) {
             forge_check();
