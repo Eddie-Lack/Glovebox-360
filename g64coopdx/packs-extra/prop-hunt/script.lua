@@ -28,6 +28,7 @@ local SET_BUTTON = 0x0020         -- L
 local NEXT_BUTTON = 0x0010        -- R
 local CALL_BUTTON = 0x0008        -- C-up
 local TURN_BUTTON = 0x2000        -- Z: C-up turns the prop while it's held
+local TAP_FRAMES = 6              -- a press of Z no longer than this, with no other button, sets too
 local CALL_FRAMES = 40            -- the shortest time between two calls
 
 -- Frames in the hiding time: the option HIDE TIME, 45 seconds unless the host sets it.
@@ -46,6 +47,7 @@ local here = {}                   -- the players in this level
 local role = {}                   -- "seeker", "hider" or "watcher", by player
 local prop = {}                   -- each hider's prop
 local settled = {}
+local zFrames, zAlone = {}, {}
 local lastButtons = {}
 local lastCall = {}               -- the frame of each hider's last call
 local lastSeeker                  -- the round's first seeker
@@ -147,7 +149,7 @@ local function become_hider(p)
     game.legend(2, "[B]  LOWER")
     game.legend(3, "HOLD [Z]  TURN")
     game.legend(4, "[R]  NEXT PROP")
-    game.legend(5, "[L]  SET OR LET GO")
+    game.legend(5, "[Z]  SET OR LET GO")
     game.legend(6, "[CU]  CALL OUT")
     game.legend_show(p, true)
   end
@@ -258,8 +260,8 @@ function on_leave(p)
   if phase == "hide" or phase == "seek" then board() end
 end
 
--- A hider of Prop Hunt picks another object with NEXT_BUTTON, sets the prop or lets it go with SET_BUTTON, and calls
--- out with CALL_BUTTON.
+-- A hider of Prop Hunt picks another object with NEXT_BUTTON, sets the prop or lets it go with SET_BUTTON or a short
+-- press of TURN_BUTTON, and calls out with CALL_BUTTON.
 local function prop_buttons(p)
   local b = game.buttons(p) or 0
   local pressed = b & ~(lastButtons[p] or 0)
@@ -269,7 +271,15 @@ local function prop_buttons(p)
     prop[p] = (prop[p] or 0) + 1
     disguise(p)
   end
-  if pressed & SET_BUTTON ~= 0 then
+  local tapped = false
+  if b & TURN_BUTTON ~= 0 then
+    zAlone[p] = (zFrames[p] or 0) == 0 and b == TURN_BUTTON or zAlone[p] and b == TURN_BUTTON
+    zFrames[p] = (zFrames[p] or 0) + 1
+  else
+    tapped = zAlone[p] == true and (zFrames[p] or 0) > 0 and zFrames[p] <= TAP_FRAMES
+    zFrames[p], zAlone[p] = 0, nil
+  end
+  if pressed & SET_BUTTON ~= 0 or tapped then
     settled[p] = not settled[p] or nil
     game.freeze(p, settled[p] == true)
   end
