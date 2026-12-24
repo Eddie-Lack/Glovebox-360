@@ -148,6 +148,8 @@ void netplay_set_pack_options(const int values[16], unsigned set);
 int netplay_set_addons(const char *const *dirs, int n, char *err, size_t errSize);
 int netplay_addon_count(void);
 const char *netplay_addon_name(int i);
+/* The next netplay_start_single plays without the add-ons. LEVEL SELECT and CHEATS always do. */
+void netplay_set_no_addons(void);
 /* The values of add-on i's options for the next game that this machine hosts, as netplay_set_pack_options. */
 void netplay_set_addon_options(int i, const int values[16], unsigned set);
 /* During a game that this machine hosts: the options its pack's script declares (16, each with set), or NULL, and
@@ -170,6 +172,9 @@ const char *netplay_pack_dir(void);
  * that pack from an earlier download. netplay_pack_answer gives the player's answer. A downloaded pack is used only
  * when it reads as a pack, passes the check, and has the id the host named. */
 void netplay_set_pack_cache(const char *dir);
+/* The folder of the packs that came with the program. A joiner whose program has the host's pack there doesn't download
+ * it. The player is asked all the same. */
+void netplay_set_pack_folder(const char *dir);
 void netplay_set_pack_policy(int ask, int yes);
 int netplay_pack_asking(void);
 int netplay_pack_kept(void);
@@ -192,10 +197,10 @@ int netplay_pack_nonstop(void);
  * is. Such a pack holds game data: it plays on this machine and is never sent to another player. */
 int netplay_pack_local(const unsigned char *rom, unsigned long romSize);
 /* MODS's CHECK: the checks a host runs on its pack before it offers it, on the pack in dir, with the player's ROM:
- * the files and the bank check of models.bin, the level file's structure, its object ids against the level's banks,
- * the retail banks' sprites, and the rules of models.bin that need the ROM. The chosen pack doesn't change. Returns
- * 0 with "OK" in what, or -1 with the failed check's short name in what (FILES, SCRIPT, LEVEL FILE, OBJECTS, SPRITES,
- * MODELS or ROM) and the reason in err. */
+ * the files and the bank check of models.bin, the script's text, the level file's structure, its object ids against
+ * the level's banks, the retail banks' sprites, and the rules of models.bin that need the ROM. The chosen pack
+ * doesn't change. Returns 0 with "OK" in what, or -1 with the failed check's short name in what (FILES, SCRIPT, LEVEL
+ * FILE, OBJECTS, SPRITES, MODELS or ROM) and the reason in err. */
 int netplay_check_pack(const char *dir, const unsigned char *rom, unsigned long romSize, char *what, size_t whatSize,
                        char *err, size_t errSize);
 /* 1 when the pack in dir holds game data (a copy of a level of the ROM, or a level made from one), 0 when it doesn't,
@@ -251,6 +256,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
  * leave the online game. */
 void netplay_pause_toggle(void);
 void netplay_pause_pick(int item);
+void netplay_pause_close(void);
 int netplay_pause_open(void);
 /* 1 while this player's pause pane shows: open, or fading out. */
 int netplay_pause_shown(void);
@@ -266,7 +272,8 @@ int netplay_holds_ball(void);
 int netplay_camera_zoom(int *step, int order[3]);
 /* The pane of the pause menu as a style other than the game's own draws it (src/client/pausestyle.h): its title,
  * its rows (at most NETPLAY_PANE_ROWS of a list of total, from row first), a value for each row in a list with
- * values, the chosen row, the gray rows, and more (1: rows hidden above, 2: below). list says which list it is.
+ * values, the chosen row, the gray rows, the rows whose value left and right change now (arrows: the chosen one's
+ * value has a mark on each side), and more (1: rows hidden above, 2: below). list says which list it is.
  * blink is 1 while the chosen row is dim, and ticks counts game frames. The Deluxe style has a line at the bottom
  * (ticker). netplay_pause_pane returns 1 and the step of the fade (pausestyle.h's ramp: 1 to 13 in, 101 to 112 out)
  * while such a pane shows; 0 while none does, and always for the Glover style, which the game draws. */
@@ -280,7 +287,7 @@ typedef struct {
     char labels[NETPLAY_PANE_ROWS][NETPLAY_PANE_TEXT];
     char values[NETPLAY_PANE_ROWS][NETPLAY_PANE_TEXT];
     int count, selected, hasValues;
-    unsigned gray;
+    unsigned gray, arrows;
     int more, first, total, list, style, blink;
     unsigned ticks;
     char ticker[NETPLAY_PANE_TEXT];
@@ -425,7 +432,7 @@ int netplay_start_editor(int level, int canvas, const char *packDir, const char 
  *                          used, and no save file is read or written.
  * practice 1 gives the game the practice tools: the start screen passes it for the games started from PRACTICE.
  * In the first two the session starts with the file's progress, and its progress goes back into the file after each
- * exit and at the game's end (soloslots.h). Then netplay_poll as after netplay_start. Returns 0, or -1 with a message
+ * exit and at the game's end (soloslots.h). An empty file plays as a new game, and nothing goes back into it. Then netplay_poll as after netplay_start. Returns 0, or -1 with a message
  * in err. */
 enum { NETPLAY_SINGLE_LEVELS = 1, NETPLAY_SINGLE_CHEATS, NETPLAY_SINGLE_PACK };
 

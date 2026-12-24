@@ -998,10 +998,11 @@ static void join_inner(g64_session *g, const uint8_t *d, int n, g64_game_fn on_g
             fail(g, "the host removed you from the game");
         break;
     case MSG_BYE:
-        /* The host left: the same end as a host that stopped answering, without the wait. */
+        /* The host left: the same end as a host that stopped answering, without the wait. Before the game starts the
+           player reads why the room closed. */
         if (n == 1)
             fail(g, g->state == G64_SESSION_STARTED || g->gameKnown ? "the host stopped answering"
-                                                                    : "no answer from the host");
+                                                                    : "the host left");
         break;
     case MSG_PACK_OFFER:
         /* The host plays with other packs than this machine's, or with none. */

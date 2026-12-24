@@ -3004,6 +3004,25 @@ static int load_one(const char *source, unsigned int size) {
     return r;
 }
 
+/* Compiles a script's text as load_script does, for MODS's CHECK. Nothing of it runs, and its state has
+   memory of its own: the game's block isn't touched. Returns 0, or -1 with Lua's message in err. */
+int G64LuaCompile(const char *source, unsigned int size, char *err, unsigned int errSize) {
+    lua_State *L = luaL_newstate();
+    int r = -1;
+    if (L == NULL) {
+        snprintf(err, errSize, "no memory for the script");
+        return -1;
+    }
+    if (luaL_loadbufferx(L, source, size, "=script.lua", "t") == LUA_OK) {
+        r = 0;
+    } else {
+        const char *why = lua_tostring(L, -1);
+        snprintf(err, errSize, "%s", why != NULL ? why : "the script doesn't compile");
+    }
+    lua_close(L);
+    return r;
+}
+
 /* Loads and runs a script's source, as the game's only script. Returns 0, or -1 when it doesn't load or its first
    run fails. */
 int G64LuaLoad(const char *source, unsigned int size) {

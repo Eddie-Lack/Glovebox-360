@@ -16,6 +16,7 @@ void menu_draw(SDL_Window *window) {}
 int menu_rebinding(void) { return 0; }
 int menu_rebinding_pad(void) { return 0; }
 int menu_osk_open(void) { return 0; }
+int menu_question_close(void) { return 0; }
 int menu_pad_window(void) { return 0; }
 void menu_notice(const char *text) {}
 void menu_settings_changed(void) {}

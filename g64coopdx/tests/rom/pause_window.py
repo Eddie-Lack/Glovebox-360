@@ -420,7 +420,8 @@ def stopped(args, work, display):
 Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while its pause menu is open: Start at
     frame 400 opens the menu, the game frame stays the same while the menu waits 60 window frames, and the hash at
     frame 600 is the hash of the same session without the menu. A pick from the stopped menu closes it. The
-    row Practice opens the practice menu, and its Warp page resets the level."""
+    row Practice opens the practice menu, and its Warp page resets the level. A held Down goes to the last row and stops
+    there. A state saved with frame advance on is saved at once."""
     ok = True
     hashes = {}
     texts = {}
@@ -484,8 +485,10 @@ Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while i
     finally:
         program.stop()
 
-    # Practice in the pause menu opens the practice menu: Return opens the pause menu, Down three times and A open the
-    # practice menu at Warp. A, down twice and A then choose Warp's Reset level.
+    # Practice in the pause menu opens the practice menu: Return opens the pause menu, a held Down goes to Exit, and Up
+    # four times and A open the practice menu at Warp, where that A picks nothing. A, down twice (the stick's key, then
+    # the D-pad's) and A then choose Warp's Reset level. The pause menu then opens the practice menu again, on that row,
+    # and that A picks nothing there either. Then frame advance on, and Save state.
     folder = os.path.join(work, "single-click", "g64coopdx", "Glover")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "settings.ini"), "w") as f:
@@ -502,21 +505,56 @@ Round stopped. A Singleplayer session (LEVEL SELECT at Atlantis 1) stops while i
         if win:
             subprocess.run(["xdotool", "windowfocus", "--sync", win], env=env, stderr=subprocess.DEVNULL)
             time.sleep(0.5)
-            for name, wait in (("Return", 1.5), ("Down", 0.6), ("Down", 0.6), ("Down", 0.6), ("c", 0.6)):
+
+            def press(name, wait=0.6, held=0.15):
                 subprocess.run(["xdotool", "keydown", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
-                time.sleep(0.15)
+                time.sleep(held)
                 subprocess.run(["xdotool", "keyup", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
                 time.sleep(wait)
+
+            press("Return", 1.5)
+            press("Down", 0.6, 4)
+            rows = re.findall(r"menu test: the pause menu is at (.*)", program.text())
+            ok &= check(rows[-1:] == ["Exit"] and "Continue" not in rows, "a held Down stops at Exit (%s)" % rows)
+            for name in ("Up", "Up", "Up", "Up", "c"):
+                press(name)
             ok &= check(program.wait_for(r"menu test: the pause menu opens the practice menu", 10) is not None and
                         program.wait_for(r"practice menu: Glover Practice\|Warp\|", 10) is not None,
                         "A on Practice opens the practice menu at Warp")
-            for name in ("c", "g", "g", "c"):
-                subprocess.run(["xdotool", "keydown", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
-                time.sleep(0.15)
-                subprocess.run(["xdotool", "keyup", "--window", win, name], env=env, stderr=subprocess.DEVNULL)
-                time.sleep(0.6)
+            ok &= check("practice menu: Warp|" not in program.text(), "that A opens no page in it")
+            for name in ("c", "Down", "g", "c"):
+                press(name)
         ok &= check(program.wait_for(r"practice: reset at frame", 20) is not None,
                     "Warp's Reset level resets the level")
+        if win:
+            time.sleep(4)
+
+            def go(name, want):
+                # Presses a key until the menu's newest line in the log ends with want: a busy machine may lose a press.
+                for _ in range(15):
+                    lines = re.findall(r"(?:practice menu: |the pause menu is at )(.*)", program.text())
+                    if lines and lines[-1].endswith(want):
+                        return
+                    press(name)
+
+            press("Return", 1.5)
+            go("Down", "Practice")
+            press("c", 1.5)
+            menus = re.findall(r"practice menu: (.*)", program.text())
+            ok &= check(menus[-1:] == ["Warp|Reset level|"] and program.text().count("practice: reset at frame") == 1,
+                        "Practice opens again at Reset level, and resets nothing (%s)" % menus[-2:])
+            # Frame advance on, then Savestate's Save state.
+            for name, want in (("x", "Glover Practice|Warp|"), ("Down", "|Frame advance|"),
+                               ("c", "Frame advance|Frame advance|")):
+                go(name, want)
+            press("c")
+            for name, want in (("x", "Glover Practice|Frame advance|"), ("Up", "|Savestate|"), ("c", "Savestate|Slot|"),
+                               ("Down", "|Save state|")):
+                go(name, want)
+            press("c")
+            ok &= check(program.wait_for(r"practice: frame advance on at frame", 10) is not None and
+                        program.wait_for(r"practice: save slot 1 at frame (.|\n)*practice menu: -\|-\|saved state 1", 10)
+                        is not None, "with frame advance on, Save state saves at once")
     finally:
         program.stop()
     if not ok:
@@ -763,6 +801,34 @@ def settings(args, work, display):
         ok &= check(re.findall(r"menu test: the pause menu is at (.*)", program.text())[-1].strip() == "KEYBOARD",
                     "the pane is still at KEYBOARD")
 
+        # 5b. Player: A on NAME opens the Player window, whose field has the keyboard. Escape keeps what was typed.
+        key("x")
+        time.sleep(0.3)
+        ok &= check(press_until("Down", "Player"), "Down reaches Player")
+        key("c")
+        time.sleep(0.3)
+        ok &= check(press_until("Up", "Back") and (key("Down") or True) and
+                    re.findall(r"menu test: the pause menu is at (.*)", program.text())[-1].startswith("NAME"),
+                    "the section's first row is NAME")
+        key("c")
+        time.sleep(1)
+        subprocess.run(["xdotool", "type", "--window", win, "--delay", "80", "Ab cd"], env=env, stderr=subprocess.DEVNULL)
+        time.sleep(0.5)
+        key("Escape")
+        time.sleep(0.5)
+        try:
+            with open(os.path.join(folder, "name.txt")) as f:
+                name = f.read().strip()
+        except OSError:
+            name = None
+        ok &= check(name == "Ab cd", "the window's field takes the keys at once, and Escape keeps the name (%s)" % name)
+        n = log_count("menu test: windows open: Player")
+        key("Escape")
+        time.sleep(0.5)
+        ok &= check(log_count("menu test: windows open: Player") == n, "the Esc bar opens without that window")
+        key("Escape")
+        time.sleep(0.5)
+
         # 9. Appearance: its two lists, and the pause menu's style changed and kept in settings.ini.
         key("x")
         time.sleep(0.3)
@@ -812,6 +878,13 @@ def settings(args, work, display):
         ok &= check(lines[-1:] == ["Leave"], "Exit's list opens at Leave, with no Back to the hub (%s)" % lines[-1:])
         screen_shot(display, "exit", win)
         key("x")
+        time.sleep(0.3)
+
+        # 11. Menu with the keyboard: the arrows and A move in the Esc bar.
+        ok &= check(press_until("Up", "Menu"), "B goes back; Up reaches Menu")
+        key("c", "Down", "Down", "c")
+        ok &= check(wait_more("menu test: windows open: Chat", 0), "A opens the Esc menu; the arrows and A pick Chat there")
+        key("Escape")
         time.sleep(0.3)
     finally:
         program.stop()

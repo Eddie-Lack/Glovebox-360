@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wctype.h>
 #include "../game/g64title.h"
 #include "../game/g64models.h"
 #include "g64launcher.h"
@@ -253,10 +254,19 @@ void g64_solo_file_played(int slot) {
 
 /* The player's other choices, kept in options.txt in the program's own folder: the input delay, and the host's
    choices on HOST GAME (the players, the ball controls, the balls, the worlds, the list and its title). The first
-   line holds the numbers, the second the title, the third the pack's folder and the fourth the start level. */
+   line holds the numbers, the second the title, the third the pack's folder and the fourth the start level. The fifth
+   holds the host's own LEVEL and BALLS (ownLevel). Each line after it is an add-on's folder. */
 static int optionsLoaded;
 static int savedWanted;
 static char savedPack[1024]; /* the folder of the pack chosen on HOST GAME, or "" */
+/* The LEVEL and the BALLS that the host set by hand. A chosen pack may put its own on the bars (pack_rules), and these
+   come back when it goes. ownLevel is -1 until they are known. */
+static int ownLevel = -1, ownBalls;
+/* The add-ons: packs of a script alone that play with the chosen pack, by their folders, in the order they were added
+   (netplay_set_addons). */
+#define ADDONS_MAX 3
+static char addonSel[ADDONS_MAX][1024];
+static int addonSelCount;
 
 static void options_path(char *out, size_t size) {
     char *pref = SDL_GetPrefPath(PORT_PREF_ORG, PORT_PREF_APP);
@@ -310,8 +320,22 @@ void g64_load_options(int host) {
                 int startLevel;
                 savedPack[strcspn(savedPack, "\r\n")] = 0;
                 /* A file from before the LEVEL bar has no fourth line. */
-                if (fscanf(f, "%d", &startLevel) == 1)
+                if (fscanf(f, "%d", &startLevel) == 1) {
+                    char line[1026];
+                    int level, balls;
                     netplay_set_host_level(startLevel);
+                    /* The rest of its line. A file from before the add-ons were kept ends there. */
+                    if (fgets(line, sizeof line, f) && fgets(line, sizeof line, f) &&
+                        sscanf(line, "%d %d", &level, &balls) == 2 && level >= 0 && level < NETPLAY_HOST_LEVELS) {
+                        ownLevel = level;
+                        ownBalls = balls != 0;
+                        while (addonSelCount < ADDONS_MAX && fgets(line, sizeof line, f)) {
+                            line[strcspn(line, "\r\n")] = 0;
+                            if (line[0])
+                                snprintf(addonSel[addonSelCount++], sizeof addonSel[0], "%.1023s", line);
+                        }
+                    }
+                }
             }
         }
     }
@@ -321,12 +345,16 @@ void g64_load_options(int host) {
 static void save_options(int wanted) {
     char path[1024];
     FILE *f;
+    int i;
     options_path(path, sizeof path);
     f = u8_fopen(path, "w");
     if (f) {
-        fprintf(f, "%d %d %d %d %d %d %d %d\n%s\n%s\n%d\n", netplay_input_delay(), wanted,
+        fprintf(f, "%d %d %d %d %d %d %d %d\n%s\n%s\n%d\n%d %d\n", netplay_input_delay(), wanted,
                 netplay_host_normal_ball(), netplay_host_any_ball(), netplay_host_any_world(), netplay_public(),
-                netplay_name_tags(), netplay_scorebug(), netplay_public_title(), savedPack, netplay_host_level());
+                netplay_name_tags(), netplay_scorebug(), netplay_public_title(), savedPack, netplay_host_level(),
+                ownLevel >= 0 ? ownLevel : netplay_host_level(), ownLevel >= 0 ? ownBalls : netplay_host_any_ball());
+        for (i = 0; i < addonSelCount; i++)
+            fprintf(f, "%s\n", addonSel[i]);
         fclose(f);
     }
 }
@@ -378,7 +406,8 @@ void g64_set_custom_color(int kind, unsigned rgb) {
 /* Writes this machine's own choices, the name tags and the scorebug, into options.txt, and with withDelay the input
    delay too. Only they change: during a game the host's choices in this program may not be the ones saved. */
 static void save_own_options(int withDelay) {
-    char path[1024], rest[2048] = "";
+    /* The rest holds the folders of the pack and of the add-ons. */
+    char path[1024], rest[(1 + ADDONS_MAX) * 1024 + 256] = "";
     int v[OPTION_NUMBERS] = {netplay_input_delay(), 0, 0, 0, 0, 0, 1, 1};
     FILE *f;
     options_path(path, sizeof path);
@@ -420,12 +449,13 @@ void g64_set_player_name(const char *name) {
 /* The level packs that HOST GAME offers: each folder with a pack.txt in "packs" next to the program, in "packs" in
    the folder the program was started in, and the packs kept from hosts (in "packs" in the program's own folder). The
    name is the one in pack.txt. The pack itself is read only when it's chosen (netplay_set_pack). */
-#define PACKS_MAX 32
+#define PACKS_MAX 128
 /* Where a pack comes from: a folder next to the program or the command line, a download from a host, or a save of
    the Forge (a folder whose name starts with forge-). */
 enum { FROM_FOLDER, FROM_DOWNLOAD, FROM_SAVE };
 typedef struct {
     char dir[1024];
+    char real[1100]; /* dir as real_path gives it: two paths to one folder are the same pack */
     char name[33];
     int level; /* the level that pack.txt names, or -1 */
     int start; /* the start= level of a pack of a script alone, or -1 */
@@ -450,12 +480,11 @@ static pack_entry packList[PACKS_MAX];
 static char packsOwned[1100];
 static int packCount;
 static int packChoice = -1; /* the chosen pack in packList, or -1 for none */
-/* The add-ons: packs of a script alone that play with the chosen pack, by their folders, in the order they were added
-   (netplay_set_addons). */
-#define ADDONS_MAX 3
-static char addonSel[ADDONS_MAX][1024];
-static int addonSelCount;
 static int addon_at(int m);
+/* The pack that was the choice before HOST GAME's CUSTOM turned NON-STOP on, by its folder, or "", and the LEVEL and
+   BALLS bars then (custom_nonstop_step). */
+static char nonstopBefore[1024];
+static int nonstopBeforeLevel, nonstopBeforeBalls;
 static int packLocal;       /* the chosen pack holds a level of the game: it is never sent to another player */
 
 /* Reads a pack's name and level from its pack.txt. Returns 0 when the file has no name. */
@@ -635,17 +664,49 @@ static void save_mod_options(void) {
     fclose(f);
 }
 
-static void add_pack(const char *dir, const char *name, int level, int start, int from) {
-    pack_entry *e;
+/* A folder's or a file's full path, the same for every way to write it. A path that doesn't exist stays as it is. */
+static void real_path(const char *path, char *out, size_t size) {
+#ifdef _WIN32
+    wchar_t w[U8_WIDE_MAX], full[U8_WIDE_MAX], *c;
+    if (u8_wide(path, w, U8_WIDE_MAX) && _wfullpath(full, w, U8_WIDE_MAX)) {
+        /* Windows takes a name in capitals and in small letters as the same. */
+        for (c = full; *c; c++)
+            *c = (wchar_t)towlower(*c);
+        if (WideCharToMultiByte(65001u, 0ul, full, -1, out, (int)size, NULL, NULL) > 0)
+            return;
+    }
+    snprintf(out, size, "%s", path);
+#else
+    char *full = realpath(path, NULL);
+    snprintf(out, size, "%s", full ? full : path);
+    free(full);
+#endif
+}
+
+/* A pack by its folder, as its number in packList, or -1 when it isn't listed. */
+static int pack_by_dir(const char *dir) {
+    char real[sizeof packList[0].real];
     int i;
-    if (packCount >= PACKS_MAX)
-        return;
     for (i = 0; i < packCount; i++)
         if (!strcmp(packList[i].dir, dir))
-            return;
+            return i;
+    if (!dir[0])
+        return -1;
+    real_path(dir, real, sizeof real);
+    for (i = 0; i < packCount; i++)
+        if (!strcmp(packList[i].real, real))
+            return i;
+    return -1;
+}
+
+static void add_pack(const char *dir, const char *name, int level, int start, int from) {
+    pack_entry *e;
+    if (packCount >= PACKS_MAX || pack_by_dir(dir) >= 0)
+        return;
     e = &packList[packCount];
     memset(e, 0, sizeof *e);
     snprintf(e->dir, sizeof e->dir, "%s", dir);
+    real_path(dir, e->real, sizeof e->real);
     snprintf(e->name, sizeof e->name, "%s", name);
     e->level = level;
     e->start = level == PACK_ALL_LEVELS && start >= 0 && start < NETPLAY_HOST_LEVELS ? start : -1;
@@ -716,9 +777,74 @@ static int list_packs(void) {
     return loaded;
 }
 
+/* The start screen's LEVEL and BALLS for pack m, the one just loaded, or -1 for none: the pack's start= level and
+   Non-stop's SHARED balls, or else the host's own. The host can change both after. */
+static void pack_rules(int m) {
+    int level = ownLevel, balls = ownBalls;
+    if (m >= 0 && nonstopBefore[0] && !strcmp(packList[m].dir, nonstopBefore)) {
+        /* CUSTOM's NON-STOP goes back to the pack from before it, with the bars as they were. */
+        level = nonstopBeforeLevel;
+        balls = nonstopBeforeBalls;
+        nonstopBefore[0] = 0;
+    } else if (m >= 0) {
+        if (netplay_pack_start() >= 0)
+            level = netplay_pack_start();
+        if (netplay_pack_nonstop())
+            balls = 1;
+    }
+    netplay_set_host_level(level);
+    netplay_set_any_ball(balls);
+}
+
+/* The host changed LEVEL or BALLS by hand: the value is the host's own. */
+static void own_rules(int levelChanged) {
+    if (levelChanged)
+        ownLevel = nonstopBeforeLevel = netplay_host_level();
+    else
+        ownBalls = nonstopBeforeBalls = netplay_host_any_ball();
+}
+
+/* Gives the online program the add-ons. When the packs can't play together, the add-on added last goes, and the reason
+   is in err. */
+static int give_addons(char *err, size_t errSize) {
+    const char *dirs[ADDONS_MAX];
+    int i, r;
+    for (i = 0; i < addonSelCount; i++)
+        dirs[i] = addonSel[i];
+    r = netplay_set_addons(dirs, addonSelCount, err, errSize);
+    if (r != 0) {
+        char again[300];
+        if (addonSelCount > 0)
+            addonSelCount--;
+        netplay_set_addons(dirs, addonSelCount, again, sizeof again);
+    }
+    /* A test: G64_LAUNCHER_LOG=1 prints the add-ons. */
+    if (getenv("G64_LAUNCHER_LOG")) {
+        printf("start screen add-ons:");
+        for (i = 0; i < netplay_addon_count(); i++)
+            printf(" %s;", netplay_addon_name(i));
+        printf("\n");
+        fflush(stdout);
+    }
+    return r;
+}
+
+/* Takes out the add-ons whose packs aren't listed any more. Returns 1 when one went. */
+static int drop_gone_addons(void) {
+    int i, n = 0, m, gone;
+    for (i = 0; i < addonSelCount; i++) {
+        m = pack_by_dir(addonSel[i]);
+        if (m >= 0)
+            snprintf(addonSel[n++], sizeof addonSel[0], "%s", packList[m].dir);
+    }
+    gone = n < addonSelCount;
+    addonSelCount = n;
+    return gone;
+}
+
 /* Lists the packs again during the start screen: after a delete, and when a page with packs opens. A save of the
    level editor or a download shows without a restart. The choice and the checks' results stay with their packs. A
-   chosen pack whose folder is gone is no longer the choice. */
+   chosen pack or an add-on whose folder is gone no longer plays. */
 static void refresh_packs(void) {
     static pack_entry old[PACKS_MAX];
     char chosen[1024];
@@ -726,34 +852,50 @@ static void refresh_packs(void) {
     memcpy(old, packList, sizeof old);
     snprintf(chosen, sizeof chosen, "%s", packChoice >= 0 ? packList[packChoice].dir : "");
     list_packs();
-    packChoice = -1;
-    for (i = 0; i < packCount; i++) {
-        if (chosen[0] && !strcmp(packList[i].dir, chosen))
-            packChoice = i;
+    packChoice = pack_by_dir(chosen);
+    for (i = 0; i < packCount; i++)
         for (j = 0; j < oldCount; j++)
-            if (!strcmp(old[j].dir, packList[i].dir)) {
+            if (!strcmp(old[j].real, packList[i].real)) {
                 packList[i].checked = old[j].checked;
                 packList[i].gameData = old[j].gameData;
                 snprintf(packList[i].check, sizeof packList[i].check, "%s", old[j].check);
                 snprintf(packList[i].checkWhy, sizeof packList[i].checkWhy, "%s", old[j].checkWhy);
             }
-    }
     if (chosen[0] && packChoice < 0) {
         char err[200];
         netplay_set_pack(NULL, err, sizeof err);
         savedPack[0] = 0;
+        pack_rules(-1);
+    }
+    /* A session that waits keeps its packs. */
+    if (!netplay_lobby_host() && drop_gone_addons()) {
+        char err[300];
+        give_addons(err, sizeof err);
     }
 }
 
 static void find_packs(void) {
-    int i;
+    static int visited;
+    char err[300];
     /* A pack from the command line (--pack) comes first, and is the choice. */
     packChoice = list_packs();
     /* Else the pack chosen last time, when it's still there and still loads. */
-    for (i = 0; packChoice < 0 && savedPack[0] && i < packCount; i++) {
-        char err[200];
-        if (!strcmp(packList[i].dir, savedPack) && netplay_set_pack(packList[i].dir, err, sizeof err) == 0)
-            packChoice = i;
+    if (packChoice < 0 && savedPack[0]) {
+        int m = pack_by_dir(savedPack);
+        if (m >= 0 && netplay_set_pack(packList[m].dir, err, sizeof err) == 0) {
+            packChoice = m;
+            snprintf(savedPack, sizeof savedPack, "%s", packList[m].dir);
+        }
+    }
+    /* The add-ons from last time that are still there, unless the command line gives its own (--add-pack). */
+    if (!visited && netplay_addon_count() > 0)
+        addonSelCount = 0;
+    visited = 1;
+    if (drop_gone_addons() || addonSelCount > 0)
+        give_addons(err, sizeof err);
+    if (ownLevel < 0) {
+        ownLevel = netplay_host_level();
+        ownBalls = netplay_host_any_ball();
     }
 }
 
@@ -1346,6 +1488,22 @@ void g64_setting_change(int id, int change) {
     }
 }
 
+int g64_setting_counts(int id) {
+    switch (id) {
+    case R_DELAY:
+    case R_SENSITIVITY:
+    case R_MAX_FPS:
+    case R_RENDER_SCALE:
+    case R_VOLUME:
+    case R_MUSIC_VOLUME:
+    case R_EFFECTS_VOLUME:
+    case R_STICK_DEAD:
+    case R_STICK_RANGE:
+    case R_SOLO_CAMERA_FOLLOW: return 1;
+    default: return 0;
+    }
+}
+
 void g64_menu_open_pad(void) { menu_open_pad(); }
 
 void g64_setting_open(int id) {
@@ -1536,7 +1694,8 @@ typedef struct {
 
 /* A page offers all its rows to add_row. The game draws a window of G64_TITLE_ROWS of them, from the row rowFirst
    on (the launcher's optTop). rows holds the rows in the window; L.selected counts from its first. */
-#define ROWS_ALL 64
+/* MODS has the most: NONE, the packs and SWAPS. */
+#define ROWS_ALL (PACKS_MAX + 2)
 static row_info rows[G64_TITLE_ROWS_MAX];
 static int rowCount;
 static int rowFirst;
@@ -1545,8 +1704,8 @@ static int rowAll;
 static int rowFlagsAll[ROWS_ALL];
 /* The first of all the rows whose what is rowWhat (the launcher's selectWhat), or -1. */
 static int rowWhat = -1, rowWhatAt = -1;
-/* The page that was built last. */
-static int builtPage = -1;
+/* The page that was built last, and what its chosen row was. */
+static int builtPage = -1, builtWhat = -1;
 
 /* The rows that the window holds in the menu's style (settings.ini's menu_style). */
 static int rows_shown(void) {
@@ -1560,22 +1719,29 @@ static int grid_style(void) {
     return port_setting(PORT_SET_MENU_STYLE) == G64_TITLE_STYLE_TILES;
 }
 
+/* The page's row t for a move in the grid: -1 when there is none, G64_TITLE_OFF when it is gray, else 0. */
+static int grid_row(int t) {
+    return t < 0 || t >= rowAll ? -1 : t < ROWS_ALL ? rowFlagsAll[t] & G64_TITLE_OFF : 0;
+}
+
 /* The labels of the window's rows, for the tests' log. */
 static char rowLabels[G64_TITLE_ROWS_MAX][24];
-static void add_row(int what, const char *label, const char *value, int flags, int room = 0) {
+/* Returns 1 when the row is in the window: G64TitleRowFill then means this row. */
+static int add_row(int what, const char *label, const char *value, int flags, int room = 0) {
     int at = rowAll++;
     if (at < ROWS_ALL)
         rowFlagsAll[at] = flags;
     if (what == rowWhat && rowWhatAt < 0)
         rowWhatAt = at;
     if (at < rowFirst || rowCount >= rows_shown())
-        return;
+        return 0;
     rows[rowCount].what = what;
     rows[rowCount].room = room;
     rows[rowCount].flags = flags;
     snprintf(rowLabels[rowCount], sizeof rowLabels[0], "%s", label);
     rowCount++;
     G64TitleRow(label, value, flags);
+    return 1;
 }
 
 /* A test: G64_LAUNCHER_LOG=1 prints each note of the page on the standard output when it's new. */
@@ -1741,12 +1907,37 @@ typedef struct {
     char playDir[1024]; /* the pack whose levels show (PAGE_PACK_LEVELS), by its folder */
     int deleteAsk;     /* the pack's page asks whether to delete it */
     int swapAt;        /* the swap pack whose page shows (PAGE_SWAP), by its place on the list */
+    Uint32 quietAt;    /* when the page last changed under the player's hands (quiet_start) */
+    int quiet;         /* 1 while quietAt counts */
+    int roomsMoved;    /* the open games moved on the page since the mouse last moved */
     netplay_save_file files[NETPLAY_SAVE_FILES]; /* solo's save files, read when SINGLEPLAYER or SAVE FILE shows */
     char code[NETPLAY_ROOM_CODE + 1];
     char title[33];
     char error[320];
     const char *relay;
 } launcher;
+
+/* A page that comes up by itself, or a list that lost the chosen game: for a moment, A and a click do nothing. The
+   second of two quick presses was meant for the page before. */
+#define QUIET_MS 300
+static void quiet_start(launcher *L) {
+    L->quiet = 1;
+    L->quietAt = SDL_GetTicks();
+}
+
+static int quiet_now(launcher *L) {
+    if (L->quiet && SDL_GetTicks() - L->quietAt >= QUIET_MS)
+        L->quiet = 0;
+    return L->quiet;
+}
+
+/* 1 for a text that the game's fonts draw as nothing: only spaces, or characters they lack. */
+static int blank(const char *text) {
+    for (; *text; text++)
+        if (*text != ' ' && G64TitleDrawable(*text))
+            return 0;
+    return 1;
+}
 
 /* The players of the last online game, shown as friends. They're kept in friends.txt in the program's folder for
    settings, one name a line. */
@@ -1834,8 +2025,10 @@ static int glodAuto;
 /* A race outside the tournament: its track, racer, laps, bots and their difficulty, the reverse way, and stock parts
    (1) or the slot's (0). */
 static int glodTrack = -1, glodFreeRacer = -1, glodLaps = 3, glodBots = 7, glodFreeDiff = 1, glodReverse, glodStock;
-/* The last race's time and garibs, for the results. */
-static int glodTime, glodGaribs;
+/* The last race's time and garibs, for the results, and 1 when it may keep a best time and a ghost (glod_timed). */
+static int glodTime, glodGaribs, glodTimed;
+/* The cup that TOURNAMENT shows: its difficulty, circuit and racer (glod_cup). */
+static int glodCupDiff, glodCupCircuit, glodCupRacer;
 /* The code being typed, the cheats held on (bits of g64_podtour_cheats), and the mirrored track in free play. */
 static char glodCode[16];
 static unsigned glodCheatsOn;
@@ -1960,6 +2153,47 @@ static G64PodSlot *glod_slot(void) {
     return glodSlot >= 0 && glodSlot < G64_PODSAVE_SLOTS ? &glodSlots[glodSlot] : &glodSlots[0];
 }
 
+/* TOURNAMENT shows the slot's own cup. */
+static void glod_cup_own(void) {
+    const G64PodSlot *s = glod_slot();
+    glodCupDiff = s->diff;
+    glodCupCircuit = s->circuit;
+    glodCupRacer = s->racer;
+}
+
+/* The slot with the cup that TOURNAMENT shows. Another cup than the slot's own starts at its first race. The slot's
+   own cup stays as it is until RACE starts the other one. */
+static G64PodSlot glod_cup(void) {
+    G64PodSlot cup = *glod_slot();
+    if ((glodCupDiff != cup.diff || glodCupCircuit != cup.circuit) &&
+        g64_podtour_choose(&cup, glodCupDiff, glodCupCircuit))
+        cup.racer = glodCupRacer;
+    return cup;
+}
+
+/* TOURNAMENT shows cup. It becomes the slot's when the slot's own has no race or bag to lose. */
+static void glod_cup_show(const G64PodSlot *cup) {
+    G64PodSlot *s = glod_slot();
+    glodCupDiff = cup->diff;
+    glodCupCircuit = cup->circuit;
+    glodCupRacer = cup->racer;
+    if (s->race == 0 && s->bags == 0)
+        *s = *cup;
+}
+
+/* 1 when a race with the setup page's choices may keep a best time and a ghost: they are of 3 laps on the track as it
+   is, without the cheats that make a race easier. */
+static int glod_timed(void) {
+    const G64PodSlot *s = glod_slot();
+    return glodLaps == G64PT_LAPS && !glodReverse && !(glodMirror && g64_podtour_mirror_open(s)) &&
+           !(glodCheatsOn & g64_podtour_cheats(s) & G64PT_TIMELESS);
+}
+
+/* 1 when the name typed for a new slot has more than spaces. */
+static int glod_named(void) {
+    return glodName[strspn(glodName, " ")] != 0;
+}
+
 /* A place as the HUD writes it: 1ST, 2ND, 3RD, 4TH. */
 static const char *glod_place(int place) {
     static char t[8];
@@ -2031,31 +2265,37 @@ static void glod_rows(int page) {
         case PAGE_GLOD_NEW:
             G64TitlePage("NAME");
             add_row(R_GLOD_NAME, "NAME", glodName, G64_TITLE_TEXT);
-            add_row(R_GLOD_CREATE, "TOURNAMENT", "", glodName[0] ? 0 : G64_TITLE_OFF);
+            add_row(R_GLOD_CREATE, "TOURNAMENT", "", glod_named() ? 0 : G64_TITLE_OFF);
             break;
         case PAGE_GLOD_GARAGE: {
-            int level = g64_podtour_level(s), race = g64_podtour_race_of(s, &count);
-            char of[16];
+            const G64PodSlot cup = glod_cup();
+            int level = g64_podtour_level(&cup), race = g64_podtour_race_of(&cup, &count);
+            int price = s->helpers < G64PE_HELPERS ? g64pe_helper_price(s->helpers) : -1;
+            char of[16], helpers[24];
             snprintf(of, sizeof of, "%d/%d", race, count);
             G64TitlePage("TOURNAMENT");
             add_row(R_GRAY, s->name, glod_number(s->money), G64_TITLE_OFF);
             add_row(R_GLOD_RACE, "RACE", level >= 0 ? g64peTrackNames[level] : "", level >= 0 ? 0 : G64_TITLE_OFF);
-            add_row(R_GLOD_DIFF, "DIFFICULTY", glodDiffs[s->diff], G64_TITLE_ARROWS);
-            add_row(R_GLOD_CIRCUIT, g64peCircuitNames[s->circuit], of, G64_TITLE_ARROWS);
+            add_row(R_GLOD_DIFF, "DIFFICULTY", glodDiffs[cup.diff], G64_TITLE_ARROWS);
+            add_row(R_GLOD_CIRCUIT, g64peCircuitNames[cup.circuit], of, G64_TITLE_ARROWS);
             add_row(R_GLOD_SPLIT, glodSplits[s->split], "", G64_TITLE_ARROWS);
             {
                 char bags[16];
                 int b, got = 0;
                 for (b = 0; b < count; b++)
-                    got += (s->bags >> b) & 1;
+                    got += (cup.bags >> b) & 1;
                 snprintf(bags, sizeof bags, "%d/%d", got, count);
                 add_row(R_GRAY, "BAGS", bags, G64_TITLE_OFF);
             }
-            add_row(R_GLOD_RACER, "RACER", g64prRacers[s->racer].name, s->race == 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF);
+            add_row(R_GLOD_RACER, "RACER", g64prRacers[cup.racer].name, cup.race == 0 ? G64_TITLE_ARROWS : G64_TITLE_OFF);
             add_row(R_GLOD_PARTS, "PARTS", "", 0);
             add_row(R_GLOD_JUNK, "JUNKYARD", "", 0);
-            add_row(R_GLOD_HELPERS, "HELPERS",
-                    s->helpers < G64PE_HELPERS ? glod_number(g64pe_helper_price(s->helpers)) : "", 0);
+            /* The helpers hired, and the next one's price. */
+            if (price >= 0)
+                snprintf(helpers, sizeof helpers, "%d/%d  %d", s->helpers, G64PE_HELPERS, price);
+            else
+                snprintf(helpers, sizeof helpers, "%d/%d", s->helpers, G64PE_HELPERS);
+            add_row(R_GLOD_HELPERS, "HELPERS", helpers, price >= 0 && price <= s->money ? 0 : G64_TITLE_OFF);
             break;
         }
         case PAGE_GLOD_PARTS:
@@ -2147,7 +2387,7 @@ static void glod_rows(int page) {
                 add_row(R_GLOD_MIRROR, "MIRROR", glodMirror ? "ON" : "OFF", G64_TITLE_ARROWS);
             if (glodMode != GLOD_TRIAL)
                 add_row(R_GLOD_AUTO, "AUTO NEXT", glodAuto ? "ON" : "OFF", G64_TITLE_ARROWS);
-            if (level >= 0 && s->best[level] > 0 && glodMode != GLOD_WATCH)
+            if (level >= 0 && s->best[level] > 0 && glodMode != GLOD_WATCH && glod_timed())
                 add_row(R_GRAY, "BEST", glod_time(s->best[level]), G64_TITLE_OFF);
             add_row(R_GLOD_GO, "RACE", "", level >= 0 ? 0 : G64_TITLE_OFF);
             break;
@@ -2172,30 +2412,42 @@ static void glod_rows(int page) {
 
 /* Left and right on a garage bar: the next open difficulty, circuit, split or racer. */
 static void glod_step(int what, int change) {
-    G64PodSlot *s = glod_slot();
+    G64PodSlot *s = glod_slot(), cup;
     int k, v;
     switch (what) {
         case R_GLOD_DIFF:
-            for (k = 1, v = s->diff; k <= G64PE_DIFFS; k++) {
-                v = (s->diff + change * k + G64PE_DIFFS * 4) % G64PE_DIFFS;
+            for (k = 1, v = glodCupDiff; k <= G64PE_DIFFS; k++) {
+                v = (glodCupDiff + change * k + G64PE_DIFFS * 4) % G64PE_DIFFS;
                 if (g64_podtour_diff_open(s, v))
                     break;
             }
-            g64_podtour_choose(s, v, g64pe_circuit_open(&s->progress, v, s->circuit) ? s->circuit : 0);
+            glodCupDiff = v;
+            if (!g64pe_circuit_open(&s->progress, v, glodCupCircuit))
+                glodCupCircuit = 0;
+            cup = glod_cup();
+            glod_cup_show(&cup);
             break;
         case R_GLOD_CIRCUIT:
-            for (k = 1; k <= G64PE_CIRCUITS; k++) {
-                v = (s->circuit + change * k + G64PE_CIRCUITS * 4) % G64PE_CIRCUITS;
-                if (g64_podtour_choose(s, s->diff, v))
+            for (k = 1, v = glodCupCircuit; k <= G64PE_CIRCUITS; k++) {
+                v = (glodCupCircuit + change * k + G64PE_CIRCUITS * 4) % G64PE_CIRCUITS;
+                if (g64pe_circuit_open(&s->progress, glodCupDiff, v))
                     break;
             }
+            glodCupCircuit = v;
+            cup = glod_cup();
+            glod_cup_show(&cup);
             break;
         case R_GLOD_SPLIT:
             s->split = (s->split + change + G64PE_SPLITS) % G64PE_SPLITS;
             break;
         case R_GLOD_RACER:
-            if (s->race == 0)
-                s->racer = g64pr_step(s->racer, change, s->open);
+            cup = glod_cup();
+            if (cup.race == 0) {
+                cup.racer = g64pr_step(cup.racer, change, cup.open);
+                if (cup.diff == s->diff && cup.circuit == s->circuit)
+                    s->racer = cup.racer;
+                glod_cup_show(&cup);
+            }
             break;
         case R_GLOD_TRACK: {
             int32_t tracks[G64PE_LEVELS];
@@ -2248,7 +2500,7 @@ static void player_panels(void) {
     /* The glove and the ball stand above the panels when there's room: with one panel. */
     G64TitleGlove(friendCount == 0);
     G64TitlePanel("PLAYER");
-    G64TitlePanelRow(nameText[0] ? nameText : netplay_name()[0] ? netplay_name() : "PLAYER", choice == CUSTOM ? "CUSTOM" : palettes[choice].name, mark_of(g));
+    G64TitlePanelRow(!blank(nameText) ? nameText : netplay_name()[0] ? netplay_name() : "PLAYER", choice == CUSTOM ? "CUSTOM" : palettes[choice].name, mark_of(g));
     G64TitlePanelRow("GLOVE", upper(G64ModelLabel(G64_MODEL_GLOVE, model_of(G64_MODEL_GLOVE))), mark_of(g));
     G64TitlePanelRow("BALL", upper(G64ModelLabel(G64_MODEL_BALL, model_of(G64_MODEL_BALL))), mark_of(b));
     if (friendCount > 0) {
@@ -2299,15 +2551,20 @@ static int group_member(int i) {
     return group_first(i);
 }
 
-/* The next pack of m's group after it (step 1) or before it (step -1), round the group. */
+/* The next pack of m's group after it (step 1) or before it (step -1), round the group. The order is that of the
+   folders' names: the list itself starts with the chosen pack. */
 static int group_step(int m, int step) {
-    int j = m, n;
-    for (n = 0; n < packCount; n++) {
-        j = (j + step + packCount) % packCount;
-        if (!strcmp(packList[j].group, packList[m].group))
-            return j;
+    int j, next = -1, end = m;
+    for (j = 0; j < packCount; j++) {
+        if (strcmp(packList[j].group, packList[m].group) != 0)
+            continue;
+        if (strcmp(packList[j].real, packList[m].real) * step > 0 &&
+            (next < 0 || strcmp(packList[j].real, packList[next].real) * step < 0))
+            next = j;
+        if (strcmp(packList[j].real, packList[end].real) * step < 0)
+            end = j;
     }
-    return m;
+    return next >= 0 ? next : end;
 }
 
 /* An option's value as its bar shows it: the value's name, or the number and the script's unit. */
@@ -2426,7 +2683,7 @@ static void pack_panels(int shown) {
     if (shown == -1) {
         G64TitlePanel("NONE");
         G64TitlePanelText("Glover as it was meant to be played.");
-        if (packChoice < 0)
+        if (packChoice < 0 && addonSelCount == 0)
             G64TitlePanelRow("CHOSEN", "", GREEN_MARK);
         return;
     }
@@ -2447,20 +2704,7 @@ static void pack_panels(int shown) {
 
 /* The pack whose page shows, as its number in packList, or -1 when it's gone. */
 static int mod_index(const launcher *L) {
-    int i;
-    for (i = 0; i < packCount; i++)
-        if (!strcmp(packList[i].dir, L->modDir))
-            return i;
-    return -1;
-}
-
-/* A pack by its folder, as its number in packList, or -1 when it's gone. */
-static int pack_by_dir(const char *dir) {
-    int i;
-    for (i = 0; i < packCount; i++)
-        if (!strcmp(packList[i].dir, dir))
-            return i;
-    return -1;
+    return pack_by_dir(L->modDir);
 }
 
 /* The facts on a pack's page: where it comes from, its level, whether it holds game data, and its check. */
@@ -2518,25 +2762,50 @@ static unsigned lobbyPackAt;
 #include "g64custompage.h"
 
 /* On JOINING: the host's choices for the next game, from the room's list. Each custom option that isn't at its
-   default has a row. */
-static void setup_panel(launcher *L) {
+   default has a row. names is how many rows the panel of players has: the two panels share the right side, from the
+   tag down, and the other styles' notes stand there too (g64title.c, note_places). */
+static void setup_panel(launcher *L, int names) {
     netplay_setup s;
     char text[32];
-    int i;
+    int i, changed = 0, rules, all, left;
+    int room = (port_setting(PORT_SET_MENU_STYLE) == G64_TITLE_STYLE_GLOVER ? 11
+                : netplay_pack_asking()                                     ? 6
+                                                                            : 9) - names;
+    room = room > 8 ? 8 : room; /* a panel's rows (g64title.c, PANEL_ROWS) */
     if (L->hosting || L->leaveAsk || !netplay_lobby_setup(&s))
         return;
-    G64TitlePanel("NEXT GAME");
-    G64TitlePanelRow("LEVEL", upper(netplay_level_name(s.level)), 0);
-    G64TitlePanelRow("PACK", s.pack[0] ? s.pack : "NONE", 0);
-    G64TitlePanelRow("BALL CONTROLS", s.normalBall ? "NORMAL" : "EASY", 0);
-    G64TitlePanelRow("BALLS", s.anyBall ? "SHARED" : "OWN", 0);
-    G64TitlePanelRow("WORLDS", s.anyWorld ? "ANY" : "TOGETHER", 0);
-    G64TitlePanelRow("CUSTOM", g64_custom_all_default(s.custom) ? "DEFAULT" : "CHANGED", 0);
     for (i = 0; i < G64C_COUNT; i++)
-        if (s.custom[i] != g64CustomDefs[i].def) {
+        if (s.custom[i] != g64CustomDefs[i].def)
+            changed++;
+    /* The rules show while there is room for them all. Else those at their defaults go first, then the last of the
+       options, and CUSTOM says how many. With the most players there is room for two rows: LEVEL goes for CUSTOM. */
+    rules = 3 + (changed ? changed : 1);
+    all = rules <= room - 2;
+    if (!all)
+        rules = (s.normalBall != 0) + (s.anyBall != 0) + (s.anyWorld != 0) + changed;
+    G64TitlePanel("NEXT GAME");
+    if (room > 2 || rules == 0)
+        G64TitlePanelRow("LEVEL", upper(netplay_level_name(s.level)), 0);
+    G64TitlePanelRow("PACK", s.pack[0] ? s.pack : "NONE", 0);
+    room = room > 2 ? room - 2 : 1;
+    left = rules <= room ? rules : room - 1;
+    if ((all || s.normalBall) && left > 0 && left--)
+        G64TitlePanelRow("BALL CONTROLS", s.normalBall ? "NORMAL" : "EASY", 0);
+    if ((all || s.anyBall) && left > 0 && left--)
+        G64TitlePanelRow("BALLS", s.anyBall ? "SHARED" : "OWN", 0);
+    if ((all || s.anyWorld) && left > 0 && left--)
+        G64TitlePanelRow("WORLDS", s.anyWorld ? "ANY" : "TOGETHER", 0);
+    if (all && !changed)
+        G64TitlePanelRow("CUSTOM", "DEFAULT", 0);
+    for (i = 0; i < G64C_COUNT; i++)
+        if (s.custom[i] != g64CustomDefs[i].def && left > 0 && left--) {
             g64_custom_text(i, s.custom[i], text, sizeof text);
             G64TitlePanelRow(g64CustomDefs[i].label, text, 0);
         }
+    if (rules > room) {
+        snprintf(text, sizeof text, "+%d", rules - (room - 1));
+        G64TitlePanelRow("CUSTOM", text, 0);
+    }
     if (getenv("G64_LAUNCHER_LOG")) {
         /* For tests: the host's choices, when they change. */
         static char said[600];
@@ -2646,7 +2915,14 @@ static int build_once(launcher *L, int adjust) {
         case PAGE_GLOD_SETUP:
         case PAGE_GLOD_CODE:
         case PAGE_GLOD_CHEATS:
-            glod_rows(L->page);
+            if (L->page == PAGE_GLOD_MODES && L->deleteAsk) {
+                /* DELETE asks first, as on a pack's page in MODS. */
+                G64TitlePage("DELETE?");
+                add_row(R_DELETE_YES, "YES", "", 0);
+                add_row(R_DELETE_NO, "NO", "", 0);
+            } else {
+                glod_rows(L->page);
+            }
             player_panels();
             break;
         case PAGE_PRACTICE:
@@ -2698,7 +2974,7 @@ static int build_once(launcher *L, int adjust) {
             G64TitlePage(singleTool == NETPLAY_SINGLE_CHEATS ? "CHEATS" : "LEVEL SELECT");
             for (i = 0; i < EDITOR_LEVELS; i++)
                 if (editable(i))
-                    add_row(R_PLAY_LEVEL, upper(netplay_level_name(i)), "", G64_TITLE_CUT, i);
+                    add_row(R_PLAY_LEVEL, upper(netplay_level_name(i)), "", 0, i);
             break;
         }
         case PAGE_LOAD: {
@@ -2737,7 +3013,7 @@ static int build_once(launcher *L, int adjust) {
             for (i = 0; i < EDITOR_LEVELS; i++) {
                 int lv = (i + EDITOR_HUBS) % EDITOR_LEVELS;
                 if (editable(lv))
-                    add_row(R_EDIT_LEVEL, upper(netplay_level_name(lv)), "", G64_TITLE_CUT, lv);
+                    add_row(R_EDIT_LEVEL, upper(netplay_level_name(lv)), "", 0, lv);
             }
             break;
         }
@@ -2751,8 +3027,7 @@ static int build_once(launcher *L, int adjust) {
                 add_row(R_GRAY, "NONE", "", G64_TITLE_OFF);
             /* The bar holds the name alone. The panel shows the level. */
             for (i = 0; i < n; i++)
-                add_row(R_EDIT_PACK, packList[list[i]].name, "",
-                        G64_TITLE_CUT | (pack_editable(list[i]) ? 0 : G64_TITLE_OFF), list[i]);
+                add_row(R_EDIT_PACK, packList[list[i]].name, "", pack_editable(list[i]) ? 0 : G64_TITLE_OFF, list[i]);
             break;
         }
         case PAGE_PACK_LEVELS: {
@@ -2767,7 +3042,7 @@ static int build_once(launcher *L, int adjust) {
             G64TitlePage("LEVEL");
             for (i = 0; i < EDITOR_LEVELS; i++)
                 if (editable(i))
-                    add_row(R_PACK_LEVEL, upper(netplay_level_name(i)), "", G64_TITLE_CUT, i);
+                    add_row(R_PACK_LEVEL, upper(netplay_level_name(i)), "", 0, i);
             break;
         }
         case PAGE_SETTINGS:
@@ -2783,23 +3058,20 @@ static int build_once(launcher *L, int adjust) {
             G64TitlePage("MODS");
             /* NONE and each pack. The row's room is the pack's number, -1 for none. */
             /* The chosen row, NONE included, says CHOSEN. A click on NONE turns every mod off. */
-            add_row(R_MOD, "NONE", packChoice < 0 ? "CHOSEN" : "", 0, -1);
+            add_row(R_MOD, "NONE", packChoice < 0 && addonSelCount == 0 ? "CHOSEN" : "", 0, -1);
             for (i = 0; i < packCount; i++) {
                 /* A group's packs are one bar, where the group's first pack is. Its room is the pack it opens. */
                 int m = group_member(i);
                 const char *value;
                 if (group_first(i) != i)
                     continue;
-                /* A checked pack's row keeps its result: the letters get smaller instead of the cut. */
                 value = m == packChoice ? "CHOSEN" : addon_at(m) >= 0 ? "ADDED" : packList[m].check;
-                add_row(R_MOD, packList[i].group[0] ? packList[i].group : packList[i].name, value,
-                        value[0] ? 0 : G64_TITLE_CUT, m);
+                add_row(R_MOD, packList[i].group[0] ? packList[i].group : packList[i].name, value, 0, m);
             }
             add_row(R_SWAPS_PAGE, "SWAPS", "", 0);
             {
                 /* A test: G64_LAUNCHER_LOG=1 prints the list of packs when it changes. */
-                static char said[1200];
-                char line[1200];
+                static char said[PACKS_MAX * 56 + 32], line[sizeof said];
                 int n = snprintf(line, sizeof line, "start screen mods:");
                 for (i = 0; i < packCount && n > 0 && (size_t)n < sizeof line; i++)
                     n += snprintf(line + n, sizeof line - (size_t)n, " %s%s%s%s;", packList[i].name,
@@ -2823,7 +3095,7 @@ static int build_once(launcher *L, int adjust) {
             if (n == 0)
                 add_row(R_GRAY, "NONE", "", G64_TITLE_OFF);
             for (i = 0; i < n; i++) {
-                add_row(R_SWAP, sp[i].ok ? sp[i].info.name : sp[i].folder, sp[i].on ? "ON" : "OFF",
+                add_row(R_SWAP, sp[i].ok ? sp[i].info.name : sp[i].folder, !sp[i].ok ? "" : sp[i].on ? "ON" : "OFF",
                         sp[i].ok ? 0 : G64_TITLE_OFF, i);
                 if (k > 0 && (size_t)k < sizeof line)
                     k += snprintf(line + k, sizeof line - (size_t)k, " %s %s;", sp[i].folder, sp[i].on ? "on" : "off");
@@ -2968,8 +3240,7 @@ static int build_once(launcher *L, int adjust) {
             ROW(R_LISTED, "LISTED", netplay_public() ? "YES" : "NO", G64_TITLE_ARROWS);
             if (netplay_public())
                 ROW(R_TITLE, "TITLE", L->title, G64_TITLE_TEXT);
-            custom_load();
-            ROW(R_CUSTOM_PAGE, "CUSTOM", g64_custom_all_default(customValue) ? "DEFAULT" : "CHANGED", 0);
+            ROW(R_CUSTOM_PAGE, "CUSTOM", custom_host_label(), 0);
 #undef ROW
             break;
         }
@@ -2992,7 +3263,7 @@ static int build_once(launcher *L, int adjust) {
             /* Each game by its host's title. The chosen game's players and ping are in the panel. */
             for (i = L->roomTop; i < n && rowCount < rows_shown(); i++) {
                 const net_room *r = netplay_room(i);
-                add_row(R_ROOM, r->title[0] ? r->title : "GAME", "", 0, i);
+                add_row(R_ROOM, blank(r->title) ? "GAME" : r->title, "", 0, i);
             }
             break;
         }
@@ -3035,6 +3306,8 @@ static int build_once(launcher *L, int adjust) {
             break;
         }
         case PAGE_WAIT:
+            if (!samePage)
+                quiet_start(L);
             G64TitlePage(L->leaveAsk ? upper(netplay_leave_question()) : L->hosting ? "HOSTING" : "JOINING");
             if (L->leaveAsk) {
                 /* Before the room goes: the same question as the pause menu's Leave, as the page's heading. */
@@ -3047,6 +3320,7 @@ static int build_once(launcher *L, int adjust) {
                 if (asked != netplay_pack_serial()) {
                     asked = netplay_pack_serial();
                     L->selectWhat = R_PACK_YES;
+                    quiet_start(L);
                     if (getenv("G64_LAUNCHER_LOG")) {
                         printf("start screen pack offer: %s\n", netplay_offer_name());
                         fflush(stdout);
@@ -3062,6 +3336,8 @@ static int build_once(launcher *L, int adjust) {
                     /* The host's cursor starts on START NOW, below COPY CODE. */
                     if (L->startNowWait && L->selectWhat < 0)
                         L->selectWhat = R_START_NOW;
+                    if (L->startNowWait)
+                        quiet_start(L);
                     L->startNowWait = 0;
                 }
                 add_row(R_CANCEL, "CANCEL", "", 0);
@@ -3085,8 +3361,7 @@ static int build_once(launcher *L, int adjust) {
                             G64_TITLE_ARROWS);
                     add_row(R_ANY_BALL, "BALLS", netplay_host_any_ball() ? "SHARED" : "OWN", G64_TITLE_ARROWS);
                     add_row(R_ANY_WORLD, "WORLDS", netplay_host_any_world() ? "ANY" : "TOGETHER", G64_TITLE_ARROWS);
-                    custom_load();
-                    add_row(R_CUSTOM_PAGE, "CUSTOM", g64_custom_all_default(customValue) ? "DEFAULT" : "CHANGED", 0);
+                    add_row(R_CUSTOM_PAGE, "CUSTOM", custom_host_label(), 0);
                 }
             }
             break;
@@ -3109,7 +3384,7 @@ static int build_once(launcher *L, int adjust) {
             up = L->roomTop > 0;
             down = L->roomTop + (rowCount > 2 ? rowCount - 2 : 0) < netplay_rooms_count();
         }
-        G64TitleScroll(up, down);
+        G64TitleScroll(up, down, rowFirst);
         /* A test: G64_LAUNCHER_LOG=1 prints the arrows when they or the page change. */
         if (getenv("G64_LAUNCHER_LOG") && said != (up | down << 1 | L->page << 2)) {
             said = up | down << 1 | L->page << 2;
@@ -3144,12 +3419,14 @@ static int build_once(launcher *L, int adjust) {
                 L->selected = i;
         L->selectWhat = -1;
     }
-    /* The chosen row is one that isn't grayed out. */
+    /* The chosen row is one that isn't grayed out. A row that went gray while it was chosen, as DEFAULTS after its own
+       press, stays chosen: the next quick press must not reach another row. */
     if (L->selected >= rowCount)
         L->selected = rowCount - 1;
     if (L->selected < 0)
         L->selected = 0;
-    if (rowCount > 0 && (rows[L->selected].flags & G64_TITLE_OFF)) {
+    if (rowCount > 0 && (rows[L->selected].flags & G64_TITLE_OFF) &&
+        !(samePage && rows[L->selected].what == builtWhat)) {
         for (i = 0; i < rowCount; i++)
             if (!(rows[i].flags & G64_TITLE_OFF)) {
                 L->selected = i;
@@ -3157,6 +3434,7 @@ static int build_once(launcher *L, int adjust) {
             }
     }
     G64TitleSelect(L->selected);
+    builtWhat = rowCount > 0 ? rows[L->selected].what : -1;
 
     /* The room code that the host sends to the other players, and the level pack that the host offers: its name,
        its size and the warning are what the player decides on. */
@@ -3173,7 +3451,7 @@ static int build_once(launcher *L, int adjust) {
         const net_room *r = netplay_room(rows[L->selected].room);
         int ping = netplay_room_ping(rows[L->selected].room);
         char text[24];
-        G64TitlePanel(r->title[0] ? r->title : "GAME");
+        G64TitlePanel(blank(r->title) ? "GAME" : r->title);
         snprintf(text, sizeof text, "%d/%d", r->joined, r->wanted);
         G64TitlePanelRow("PLAYERS", text, 0);
         G64TitlePanelRow("STARTED", (r->flags & NET_ROOM_STARTED) ? "YES" : "NO", 0);
@@ -3224,10 +3502,13 @@ static int build_once(launcher *L, int adjust) {
             else
                 snprintf(count, sizeof count, "PLAYERS");
             G64TitlePanel(count);
+            /* The question of a pack stands above the panels in the other styles: only the first names have room. */
+            if (netplay_pack_asking() && port_setting(PORT_SET_MENU_STYLE) != G64_TITLE_STYLE_GLOVER && n > 4)
+                n = 4;
             for (i = 0; i < n; i++)
                 G64TitlePanelRow(names[i], i == 0 && netplay_wait_roster_host() ? "HOST" : "", 0);
         }
-        setup_panel(L);
+        setup_panel(L, n);
     }
     {
         /* A test: G64_LAUNCHER_LOG=1 prints the page's heading when the page changes. */
@@ -3271,7 +3552,7 @@ static int build_once(launcher *L, int adjust) {
             if (netplay_offer_models() > 0) {
                 snprintf(models, sizeof models, ", models: %u KB", (unsigned)((netplay_offer_models() + 1023) / 1024));
             }
-            snprintf(line, sizeof line, "%s: %s (%u KB%s%s)", netplay_offer_count() > 1 ? "Level packs" : "Level pack",
+            snprintf(line, sizeof line, "%s: %s, %u KB%s%s", netplay_offer_count() > 1 ? "Level packs" : "Level pack",
                      netplay_offer_name(),
                      (unsigned)((netplay_offer_size() + 1023) / 1024), netplay_offer_script() ? ", with a script" : "",
                      models);
@@ -3303,6 +3584,56 @@ static const char *osk_heading(int what) {
     case R_GLOD_CODE: return "CODE";
     default: return "PASSWORD";
     }
+}
+
+/* Puts a pasted text into code when it holds a whole room code and no other letters. Returns 1 when it did. */
+static int paste_code(const char *text, char code[NETPLAY_ROOM_CODE + 1]) {
+    char c, in[NETPLAY_ROOM_CODE + 1];
+    int n = 0;
+    for (; *text; text++)
+        if ((c = code_char(*text)) != 0) {
+            if (n == NETPLAY_ROOM_CODE)
+                return 0;
+            in[n++] = c;
+        }
+    if (n != NETPLAY_ROOM_CODE)
+        return 0;
+    in[n] = 0;
+    memcpy(code, in, sizeof in);
+    return 1;
+}
+
+/* Asks the relay for the open games again. The choice stays on its game where the list changes. When that game is
+   gone, a press that is on its way joins nothing (quiet_start). */
+static void rooms_follow(launcher *L, const char *relay) {
+    char code[NETPLAY_ROOM_CODE + 1] = "";
+    int was = -1, at, n, top;
+    if (L->page == PAGE_JOIN && builtPage == PAGE_JOIN && L->selected >= 0 && L->selected < rowCount &&
+        rows[L->selected].what == R_ROOM && netplay_room(rows[L->selected].room) != NULL) {
+        was = rows[L->selected].room;
+        snprintf(code, sizeof code, "%s", netplay_room(was)->code);
+    }
+    netplay_rooms_refresh(relay);
+    if (was < 0)
+        return;
+    n = netplay_rooms_count();
+    for (at = 0; at < n && strcmp(netplay_room(at)->code, code) != 0; at++)
+        ;
+    if (at < n && at == was)
+        return;
+    L->roomsMoved = 1;
+    if (at >= n) {
+        quiet_start(L);
+        return;
+    }
+    /* The bar keeps its place in the window where the list's ends allow it. */
+    top = L->roomTop + at - was;
+    if (top > n - ROOMS_SHOWN)
+        top = n - ROOMS_SHOWN;
+    if (top < 0)
+        top = 0;
+    L->roomTop = top;
+    L->selected = 2 + at - top;
 }
 
 /* Builds the page. When its window of rows moves, the page is built again. */
@@ -3398,12 +3729,9 @@ static void lobby_pack_settle(launcher *L, int now) {
             printf("start screen pack refused: %s\n", err);
             fflush(stdout);
         }
-    } else if (packChoice >= 0) {
-        /* As on HOST GAME: the pack's start= level on the LEVEL bar, and Non-stop's SHARED balls. */
-        if (netplay_pack_start() >= 0)
-            netplay_set_host_level(netplay_pack_start());
-        if (netplay_pack_nonstop())
-            netplay_set_any_ball(1);
+    } else {
+        /* As on HOST GAME. */
+        pack_rules(packChoice);
     }
     snprintf(savedPack, sizeof savedPack, "%s", packChoice >= 0 ? packList[packChoice].dir : "");
     save_options(L->wanted);
@@ -3423,29 +3751,12 @@ static int addon_at(int m) {
     return -1;
 }
 
-/* Gives the online program the add-ons. Packs that can't play together say why, and the add-on added last goes. */
+/* Gives the online program the add-ons and keeps them for the next start. Packs that can't play together say why. */
 static void apply_addons(launcher *L) {
-    const char *dirs[ADDONS_MAX];
     char err[300];
-    int i;
-    for (i = 0; i < addonSelCount; i++)
-        dirs[i] = addonSel[i];
-    if (netplay_set_addons(dirs, addonSelCount, err, sizeof err) != 0) {
+    if (give_addons(err, sizeof err) != 0)
         snprintf(L->error, sizeof L->error, "%s", err);
-        if (addonSelCount > 0)
-            addonSelCount--;
-        for (i = 0; i < addonSelCount; i++)
-            dirs[i] = addonSel[i];
-        netplay_set_addons(dirs, addonSelCount, err, sizeof err);
-    }
-    /* A test: G64_LAUNCHER_LOG=1 prints the add-ons. */
-    if (getenv("G64_LAUNCHER_LOG")) {
-        printf("start screen add-ons:");
-        for (i = 0; i < netplay_addon_count(); i++)
-            printf(" %s;", netplay_addon_name(i));
-        printf("\n");
-        fflush(stdout);
-    }
+    save_options(L->wanted);
 }
 
 /* ADD on pack m's page: m plays as an add-on, or no longer does. */
@@ -3483,18 +3794,18 @@ static void choose_pack(launcher *L, int next, const unsigned char *rom, unsigne
         lobbyPackWait = 1;
         L->error[0] = 0;
     } else if (next >= 0 && netplay_set_pack(packList[next].dir, err, sizeof err) != 0) {
+        /* A refused pack leaves the choice as it was. */
         snprintf(L->error, sizeof L->error, "%s", err);
+        if (packChoice >= 0 && next != packChoice &&
+            netplay_set_pack(packList[packChoice].dir, err, sizeof err) == 0)
+            return;
         netplay_set_pack(NULL, err, sizeof err);
         next = -1;
     } else if (next < 0) {
         netplay_set_pack(NULL, err, sizeof err);
     }
-    /* A newly chosen pack with a start= level puts it on the LEVEL bar. The host can change it after. */
-    if (!L->connecting && next >= 0 && next != packChoice && netplay_pack_start() >= 0)
-        netplay_set_host_level(netplay_pack_start());
-    /* A newly chosen Non-stop pack turns BALLS to SHARED. The host can change it after. */
-    if (!L->connecting && next >= 0 && next != packChoice && netplay_pack_nonstop())
-        netplay_set_any_ball(1);
+    if (!L->connecting && next != packChoice)
+        pack_rules(next);
     packChoice = next;
     packLocal = !L->connecting && next >= 0 && netplay_pack_local(rom, romSize);
     snprintf(savedPack, sizeof savedPack, "%s", next >= 0 ? packList[next].dir : "");
@@ -3559,6 +3870,7 @@ static void delete_pack(launcher *L, int i, const unsigned char *rom, unsigned l
         fflush(stdout);
     }
     refresh_packs();
+    save_options(L->wanted);
     if (gone)
         mods_show(L, -1);
     else
@@ -3715,6 +4027,15 @@ static int start(launcher *L, const unsigned char *rom, unsigned long romSize, c
     return 1;
 }
 
+/* The page and the bar that started the last game alone, or -1: the start screen opens there after it. */
+static int resumePage = -1, resumeSelected, resumeTop;
+
+static void resume_here(const launcher *L) {
+    resumePage = L->page;
+    resumeSelected = L->selected;
+    resumeTop = L->optTop;
+}
+
 /* Starts the level editor alone, at once: the canvas, a level of the game, or a pack (netplay_start_editor). Nobody
    else is in it until the player invites friends from the pause menu. B goes back to the row that started it.
    Returns 1 when it started. */
@@ -3734,6 +4055,7 @@ static int start_editor(launcher *L, const unsigned char *rom, unsigned long rom
     L->copied = 0;
     L->back = L->page;
     L->backWhat = L->selected < rowCount ? rows[L->selected].what : -1;
+    resume_here(L);
     L->selected = 0;
     return 1;
 }
@@ -3741,26 +4063,19 @@ static int start_editor(launcher *L, const unsigned char *rom, unsigned long rom
 /* Starts one of Singleplayer's tools alone, at once (netplay_start_single): LEVEL SELECT or CHEATS with save file
    L->file at level, or LOAD PACK with a pack. practice: the game has the practice tools, as the games started from
    PRACTICE do. B on the wait goes back to the row that started it. Returns 1 when it started. */
-/* The page and the bar that started the last game of Singleplayer, or -1: the start screen opens there after it. */
-static int resumePage = -1, resumeSelected, resumeTop;
-
-static void resume_here(const launcher *L) {
-    resumePage = L->page;
-    resumeSelected = L->selected;
-    resumeTop = L->optTop;
-}
-
 static int start_single(launcher *L, const unsigned char *rom, unsigned long romSize, int mode, int practice,
                         int level, const char *packDir) {
     char err[200];
     L->error[0] = 0;
     send_options(packDir);
+    send_addon_options();
     if (netplay_start_single(mode, practice, L->file, level, packDir, rom, romSize, err, sizeof err) != 0) {
         editor_gone(L, rom, romSize);
         snprintf(L->error, sizeof L->error, "%s", err);
         return 0;
     }
-    if (mode != NETPLAY_SINGLE_PACK)
+    /* CONTINUE goes on with this file from now on. An empty file has nothing to go on with. */
+    if (mode != NETPLAY_SINGLE_PACK && L->files[L->file].used)
         g64_solo_file_played(L->file);
     L->connecting = 1;
     L->hosting = 1;
@@ -3888,9 +4203,11 @@ static void glod_ghost_save(const g64_podghost *g) {
 /* Starts the next race: the tournament's, or the setup page's in the mode chosen. The race's options take the place
    of the pack's own (send_options). */
 static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSize) {
-    G64PodSlot *sl = glod_slot();
+    int tour = glodMode == GLOD_TOUR;
+    G64PodSlot cup = tour ? glod_cup() : *glod_slot();
+    const G64PodSlot *sl = &cup;
     int values[G64_PACK_OPTIONS], bonus[G64PE_LINES], k, pack = glod_pack();
-    int tour = glodMode == GLOD_TOUR, level = tour ? g64_podtour_level(sl) : glodTrack;
+    int level = tour ? g64_podtour_level(sl) : glodTrack;
     int racer = tour ? sl->racer : glodFreeRacer;
     int autoNext = glodAuto && !tour && glodMode != GLOD_TRIAL;
     unsigned set = 0;
@@ -3924,16 +4241,24 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
     /* With the next race due by itself, the session goes on after a race: the player leaves through the pause
        menu. */
     netplay_set_pod_end(!autoNext);
-    /* A time trial races its ghost, and keeps the run. A reversed track has no ghost. */
+    glodTimed = !tour && glod_timed();
+    /* A time trial races its ghost, and keeps the run. */
     glodGhostOn = 0;
-    if (glodMode == GLOD_TRIAL && !glodReverse)
+    if (glodMode == GLOD_TRIAL && glodTimed)
         glod_ghost_load(level, racer);
-    netplay_pod_ghost(glodGhostOn ? &glodGhost : NULL, glodMode == GLOD_TRIAL && !glodReverse);
+    netplay_pod_ghost(glodGhostOn ? &glodGhost : NULL, glodMode == GLOD_TRIAL && glodTimed);
+    /* A race has the pack's rules alone. */
+    netplay_set_no_addons();
     if (!start_single(L, rom, romSize, NETPLAY_SINGLE_PACK, 0, level, packList[pack].dir)) {
         glodUse = 0;
         netplay_set_pod_end(0);
         netplay_pod_ghost(NULL, 0);
         return 0;
+    }
+    if (tour) {
+        /* The cup that starts is the slot's from here on. */
+        *glod_slot() = cup;
+        glod_save();
     }
     glodRacing = 1;
     glodLevel = level;
@@ -3975,9 +4300,10 @@ static void glod_back(launcher *L) {
     glodGaribs = r[k].garibs;
     if (glodMode == GLOD_TOUR) {
         g64_podtour_result(glod_slot(), t, n, seed, &glodOutcome);
+        glod_cup_own();
     } else {
         const g64_podghost *run = netplay_pod_ghost_run();
-        g64_podtour_free_result(glod_slot(), glodLevel, t, n, &glodOutcome);
+        g64_podtour_free_result(glod_slot(), glodLevel, t, n, glodTimed, &glodOutcome);
         /* A time trial's run is the track's and racer's ghost when it is the faster. */
         if (glodMode == GLOD_TRIAL && run != NULL && run->racer == r[k].racer &&
             (!glodGhostOn || run->time < glodGhost.time)) {
@@ -4207,7 +4533,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
     L.connecting = 0;
     snprintf(L.error, sizeof L.error, "%s", startError);
     startError[0] = 0;
-    /* Back from a game of Singleplayer: the page it started from, at the same bar. The tests' rounds start from
+    /* Back from a game alone: the page it started from, at the same bar. The tests' rounds start from
        the first page. */
     if (!lobby && resumePage >= 0 && !getenv("G64_LAUNCHER_ROUNDS")) {
         L.page = resumePage;
@@ -4231,10 +4557,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         L.selectWhat = L.hosting ? R_START_NOW : R_CANCEL;
         L.waitSub = 0;
         /* The custom options as the game left them: the host may have changed them during it. */
-        if (L.hosting) {
-            custom_load();
-            netplay_lobby_custom_values(customValue);
-        }
+        if (L.hosting)
+            custom_from_session();
         log_note_forget();
         if (getenv("G64_LAUNCHER_LOG")) {
             printf("start screen: back in the lobby, %s\n", L.hosting ? "hosting" : "joining");
@@ -4265,8 +4589,11 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         /* The Debug menu's Bots: the next pack's game starts here. */
         if (botsOn && !L.connecting && !lobby && packCount > 0)
             bots_play(&L, rom, romSize);
-        /* The player's input in this frame: a move up or down, left or right, a press of A or B, typed text. */
+        /* The player's input in this frame: a move up or down, left or right, a press of A or B, typed text. erase is
+           2 for a Backspace that repeats. */
         int move = 0, change = 0, pressA = 0, pressB = 0, erase = 0, what, pageMove = 0;
+        /* A came from a click, or the click was on a value's minus or plus. */
+        int clicked = 0;
         /* The controller's own A: on a text row it opens the on-screen keyboard. Its Z takes a letter away. */
         int padA = 0, padErase = 0;
         /* The controller's presses for the on-screen keyboard while it is open (G64_OSK_ bits). */
@@ -4291,6 +4618,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 port_set_fullscreen(!port_fullscreen());
                 continue;
             }
+            /* A held Escape is one press, also for the menu. */
+            if (e.type == SDL_KEYDOWN && e.key.repeat && e.key.keysym.sym == SDLK_ESCAPE)
+                continue;
             /* Escape on the first page opens the menu with the player's settings (the picture, the sound, the
                controls), as it does in the game. While it's open, the start screen takes no input. */
             if (menu_is_open() || (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE && L.page == PAGE_MAIN &&
@@ -4308,6 +4638,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 if (mouse_picture(window, e.motion.x, e.motion.y, &mouseX, &mouseY)) {
                     mouseOn = 1;
                     mouseMoved = 1;
+                    L.roomsMoved = 0;
                 }
                 continue;
             }
@@ -4317,7 +4648,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 } else if (e.button.button == SDL_BUTTON_LEFT &&
                            mouse_picture(window, e.button.x, e.button.y, &mouseX, &mouseY)) {
                     int part, r = G64TitleHit(mouseX, mouseY, &part);
+                    if (quiet_now(&L))
+                        continue;
+                    /* The open games moved under a mouse that rests: the click is for the game it chose. */
+                    if (mouseOn && L.roomsMoved && L.page == PAGE_JOIN && r >= 0 && r < rowCount &&
+                        rows[r].what == R_ROOM && rows[L.selected].what == R_ROOM)
+                        r = L.selected;
                     mouseOn = 1;
+                    clicked = 1;
                     if (r == G64_TITLE_HIT_BACK)
                         pressB = 1;
                     else if (r >= 0 && r < rowCount && !(rows[r].flags & G64_TITLE_OFF)) {
@@ -4354,17 +4692,22 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 else if (k == SDLK_RIGHT)
                     change = 1;
                 else if (k == SDLK_RETURN || k == SDLK_KP_ENTER)
-                    pressA = 1;
+                    pressA |= !e.key.repeat;
                 else if (k == SDLK_ESCAPE)
                     pressB = 1;
                 else if (k == SDLK_BACKSPACE)
-                    erase = 1;
+                    erase = e.key.repeat ? 2 : 1;
                 else if (k == SDLK_v && (e.key.keysym.mod & KMOD_CTRL)) {
                     char *clip = SDL_GetClipboardText();
-                    if (clip) {
+                    if (clip && L.page == PAGE_JOIN && !L.connecting && paste_code(clip, L.code)) {
+                        /* A whole room code takes the old one's place, whichever row is chosen. */
+                        typed[0] = 0;
+                        L.selectWhat = R_JOIN;
+                        L.error[0] = 0;
+                    } else if (clip) {
                         snprintf(typed, sizeof typed, "%s", clip);
-                        SDL_free(clip);
                     }
+                    SDL_free(clip);
                 }
             } else if (e.type == SDL_TEXTINPUT) {
                 size_t n = strlen(typed);
@@ -4416,7 +4759,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             /* While the Esc menu is open, the start screen takes no buttons. B closes the menu: a window that a
                setting's bar opened has no other way to close from the controller. */
             if (menu_is_open()) {
-                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding_pad() && !menu_osk_open()) {
+                if ((raw & ~padHeld) & G64_PAD_B && !rebinding && !menu_rebinding_pad() && !menu_osk_open() &&
+                    !menu_question_close()) {
                     menu_close_windows();
                     menu_set_open(0);
                     if (getenv("G64_LAUNCHER_LOG")) {
@@ -4474,7 +4818,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         if (keysUsed)
             mouseOn = 0;
         /* The wheel scrolls a long list: up shows the rows before. It stops at the list's ends. */
-        if (wheel != 0 && (!L.connecting || L.waitSub)) {
+        if (wheel != 0) {
             if (G64TitleCentered() && L.page != PAGE_JOIN) {
                 /* The wheel style turns with the mouse's wheel: the choice moves. */
                 move = wheel > 0 ? -1 : 1;
@@ -4533,6 +4877,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             netplay_lobby_hold(lobbyPackWait);
             send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
             send_addon_options();
+            custom_to_session();
             netplay_lobby_update();
         }
         if (L.connecting) {
@@ -4540,7 +4885,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             if (r > 0) {
                 *level = netplay_level();
                 *players = netplay_players();
-                if (!netplay_single())
+                if (!L.trying)
                     resumePage = -1;
                 G64TitleOn(0);
                 SDL_StopTextInput();
@@ -4569,7 +4914,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         }
         /* The open games that hosts have listed, for this build. The titles are other players' text. */
         if (!L.connecting && (L.page == PAGE_JOIN || (autoPress && !strcmp(autoPress, "list"))))
-            netplay_rooms_refresh(relay);
+            rooms_follow(&L, relay);
 
         /* An error from before goes when the list of open games changes. The first list after the error only
            counts the games. */
@@ -4616,7 +4961,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         }
         if (autoPress && !L.connecting) {
             if (!strcmp(autoPress, "host")) {
-                custom_arm();
+                custom_arm(custom_host_nonstop());
                 if (start(&L, rom, romSize, NULL, PAGE_HOST)) {
                     printed = 0;
                 }
@@ -4642,6 +4987,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 autoPress = NULL;
             }
         }
+        if (quiet_now(&L)) {
+            pressA = padA = 0;
+            if (clicked)
+                change = 0;
+        }
+
         /* As START NOW: once the choice of pack has settled. */
         if (startAt > 0 && L.connecting && L.hosting && netplay_joined() >= startAt && !lobbyPackWait) {
             if (!startSeenSet) {
@@ -4671,12 +5022,25 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             }
         }
         /* In the grid of tiles, left and right go to the tile beside, and up and down to the tile above or below.
-           Down from a line above the last goes to the last tile when no tile is below. */
+           Down goes to the nearest tile of the next line when no tile is straight below. */
         if ((change != 0 || move != 0) && rowCount > 0 && G64TitleColumns() > 1 && (!L.connecting || L.waitSub)) {
-            int cols = G64TitleColumns(), s = rowFirst + L.selected, t = s + (change != 0 ? change : move * cols);
-            if (change == 0 && t >= rowAll && s / cols < (rowAll - 1) / cols)
-                t = rowAll - 1;
-            if (t >= 0 && t < rowAll && t < ROWS_ALL && !(rowFlagsAll[t] & G64_TITLE_OFF)) {
+            int cols = G64TitleColumns(), s = rowFirst + L.selected, step = change != 0 ? change : move * cols;
+            int t = s + step, k;
+            /* Past gray tiles, as a list does. */
+            while (grid_row(t) == G64_TITLE_OFF)
+                t += step;
+            /* No tile straight below: the nearest one in the lines below that isn't gray, the first such line. */
+            if (step == cols && grid_row(t) < 0) {
+                t = -1;
+                for (k = (s / cols + 1) * cols; k < rowAll; k++) {
+                    int apart = abs(k % cols - s % cols), best = t < 0 ? cols : abs(t % cols - s % cols);
+                    if (t >= 0 && k / cols != t / cols)
+                        break;
+                    if (grid_row(k) == 0 && apart < best)
+                        t = k;
+                }
+            }
+            if (grid_row(t) == 0) {
                 L.optTop = top_for(L.page, L.optTop, t);
                 L.selected = t - L.optTop;
                 build_page(&L);
@@ -4686,8 +5050,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
         }
         /* In a long list, left and right (and Page Up and Page Down) move a window's worth of rows. They stop at
            the list's ends. */
-        if ((change != 0 || pageMove != 0) && rowCount > 0 && !(rows[L.selected].flags & G64_TITLE_ARROWS) &&
-            !(rows[L.selected].flags & G64_TITLE_TEXT) && scrolls(L.page) && (!L.connecting || L.waitSub)) {
+        if (rowCount > 0 && scrolls(L.page) &&
+            (pageMove != 0 ||
+             (change != 0 && !(rows[L.selected].flags & (G64_TITLE_ARROWS | G64_TITLE_TEXT))))) {
             int s = rowFirst + L.selected + (pageMove != 0 ? pageMove : change) * rows_shown();
             int d = s < rowFirst + L.selected ? 1 : -1;
             s = s < 0 ? 0 : s >= rowAll ? rowAll - 1 : s;
@@ -4822,17 +5187,21 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 netplay_set_public(netplay_public(), L.title);
                 save_options(L.wanted);
             }
-        } else if (erase && !L.connecting) {
+        } else if (erase == 1 && !L.connecting) {
             /* Backspace doesn't cancel a wait: on that page only B, Escape and CANCEL do. */
             pressB = 1;
         }
-        /* A NAME left empty is the name that the program uses: it shows once the row isn't chosen. */
-        if (what != R_NAME && !nameText[0])
+        /* A NAME left empty, or with spaces alone, is the name that the program uses: it shows once the row isn't
+           chosen. */
+        if (what != R_NAME && blank(nameText))
             snprintf(nameText, sizeof nameText, "%s", netplay_name());
         /* A move to another row takes an old error away. */
         if ((move != 0 || change != 0) && !L.connecting)
             L.error[0] = 0;
 
+        /* A row that went gray under the choice (build_once) takes no press and no change. */
+        if (rowCount > 0 && (rows[L.selected].flags & G64_TITLE_OFF))
+            pressA = change = 0;
         /* A on a value (a click on its middle too) steps it as right does. */
         if (pressA && rowCount > 0 && (rows[L.selected].flags & G64_TITLE_ARROWS) &&
             !(rows[L.selected].flags & G64_TITLE_TEXT) && !(rows[L.selected].flags & G64_TITLE_OFF)) {
@@ -4918,6 +5287,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_CUSTOM_ADVANCED:
                     customAdvanced = !customAdvanced;
+                    custom_show_changed();
                     custom_save();
                     if (getenv("G64_LAUNCHER_LOG")) {
                         printf("start screen custom: ADVANCED %s\n", customAdvanced ? "ON" : "OFF");
@@ -4938,6 +5308,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_ANY_BALL:
                     netplay_set_any_ball(!netplay_host_any_ball());
+                    own_rules(0);
                     save_options(L.wanted);
                     break;
                 case R_ANY_WORLD:
@@ -4950,22 +5321,30 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_LEVEL:
                     netplay_set_host_level((netplay_host_level() + change + NETPLAY_HOST_LEVELS) % NETPLAY_HOST_LEVELS);
+                    own_rules(1);
                     save_options(L.wanted);
                     break;
                 case R_PACK: {
-                    /* The packs and none, one after another. While the session waits, a pack that holds game data
-                       is passed over: it can't go to the players. */
+                    /* The packs and none, one after another. An add-on is passed over, and so is a pack that doesn't
+                       load. While the session waits, a pack that holds game data is too: it can't go to the
+                       players. */
                     int next = packChoice, k;
+                    nonstopBefore[0] = 0;
                     for (k = 0; k <= packCount; k++) {
                         next = next + change < -1 ? packCount - 1 : next + change >= packCount ? -1 : next + change;
-                        if (!L.connecting || next < 0)
-                            break;
-                        if (packList[next].gameData == -2)
-                            packList[next].gameData = netplay_pack_game_data(packList[next].dir, rom, romSize);
-                        if (packList[next].gameData <= 0)
+                        if (addon_at(next) >= 0)
+                            continue;
+                        if (L.connecting && next >= 0) {
+                            if (packList[next].gameData == -2)
+                                packList[next].gameData = netplay_pack_game_data(packList[next].dir, rom, romSize);
+                            if (packList[next].gameData > 0)
+                                continue;
+                        }
+                        L.error[0] = 0;
+                        choose_pack(&L, next, rom, romSize);
+                        if (packChoice == next)
                             break;
                     }
-                    choose_pack(&L, next, rom, romSize);
                     change = 0;
                     break;
                 }
@@ -5049,7 +5428,10 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 case R_MOD:
                     /* NONE is chosen at once. A pack opens its page. */
                     if (rows[L.selected].room < 0) {
+                        nonstopBefore[0] = 0;
                         choose_pack(&L, -1, rom, romSize);
+                        addonSelCount = 0;
+                        apply_addons(&L);
                     } else {
                         int m = rows[L.selected].room;
                         snprintf(L.modDir, sizeof L.modDir, "%s", packList[m].dir);
@@ -5108,6 +5490,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     /* CHOOSE on the chosen pack takes the choice back: no mod is chosen. MODS then shows the pack's
                        row without CHOSEN. */
                     int m = rows[L.selected].room;
+                    nonstopBefore[0] = 0;
                     choose_pack(&L, m == packChoice ? -1 : m, rom, romSize);
                     if (!L.error[0])
                         mods_show(&L, m);
@@ -5141,16 +5524,25 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     check_pack(rows[L.selected].room, rom, romSize);
                     break;
                 case R_MOD_DELETE:
+                case R_GLOD_DELETE:
                     L.deleteAsk = 1;
                     L.selected = 1;
+                    L.optTop = 0;
                     break;
                 case R_DELETE_YES:
-                    if (mod_index(&L) >= 0)
+                    if (L.page == PAGE_GLOD_MODES) {
+                        L.deleteAsk = 0;
+                        memset(glod_slot(), 0, sizeof(G64PodSlot));
+                        glod_save();
+                        L.page = PAGE_GLOD;
+                        L.selected = glodSlot;
+                        L.optTop = 0;
+                    } else if (mod_index(&L) >= 0)
                         delete_pack(&L, mod_index(&L), rom, romSize);
                     break;
                 case R_DELETE_NO:
                     L.deleteAsk = 0;
-                    L.selectWhat = R_MOD_DELETE;
+                    L.selectWhat = L.page == PAGE_GLOD_MODES ? R_GLOD_DELETE : R_MOD_DELETE;
                     break;
                 case R_CANVAS:
                     start_editor(&L, rom, romSize, -1, 1, NULL);
@@ -5207,16 +5599,18 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     glodSlot = rows[L.selected].room;
                     glodName[0] = 0;
                     glod_keep_slot(glodSlot);
+                    glod_cup_own();
                     L.page = glod_slot()->used ? PAGE_GLOD_MODES : PAGE_GLOD_NEW;
                     L.selected = 0;
                     L.optTop = 0;
                     build_page(&L);
                     break;
                 case R_GLOD_CREATE:
-                    if (!glodName[0])
+                    if (!glod_named())
                         break;
                     g64_podsave_new(glod_slot(), glodName);
                     glod_save();
+                    glod_cup_own();
                     L.page = PAGE_GLOD_MODES;
                     L.selected = 0;
                     L.optTop = 0;
@@ -5247,14 +5641,6 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 }
                 case R_GLOD_CHEAT:
                     glodCheatsOn ^= 1u << rows[L.selected].room;
-                    build_page(&L);
-                    break;
-                case R_GLOD_DELETE:
-                    memset(glod_slot(), 0, sizeof(G64PodSlot));
-                    glod_save();
-                    L.page = PAGE_GLOD;
-                    L.selected = glodSlot;
-                    L.optTop = 0;
                     build_page(&L);
                     break;
                 case R_GLOD_RACE:
@@ -5354,7 +5740,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     break;
                 case R_PLAY_LEVEL:
                     if (customPlay)
-                        custom_arm();
+                        custom_arm(-1);
                     start_single(&L, rom, romSize, singleTool, !customPlay, rows[L.selected].room, NULL);
                     break;
                 case R_CUSTOM_PAGE:
@@ -5362,7 +5748,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     custom_load();
                     /* While the session waits: the page shows the session's options, and changes go to it. */
                     if (L.connecting) {
-                        netplay_lobby_custom_values(customValue);
+                        custom_from_session();
                         L.waitSub = PAGE_CUSTOM;
                     }
                     L.page = PAGE_CUSTOM;
@@ -5382,7 +5768,8 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     /* Non-stop at its start, or else SAVE FILE and the levels, as LEVEL SELECT. */
                     int ns = custom_nonstop_now(), last = solo_last(), f;
                     if (ns >= 0) {
-                        custom_arm();
+                        custom_arm(ns);
+                        netplay_set_no_addons();
                         start_single(&L, rom, romSize, NETPLAY_SINGLE_PACK, 0, packList[ns].start, packList[ns].dir);
                         break;
                     }
@@ -5423,7 +5810,9 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                     netplay_set_start_alone(1);
                     netplay_set_wait_start(0);
                     netplay_set_start_level(netplay_pack_level());
-                    custom_arm();
+                    send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
+                    send_addon_options();
+                    custom_arm(custom_host_nonstop());
                     L.error[0] = 0;
                     if (netplay_start(NULL, 0, NULL, NULL, 2, 0, rom, romSize, err, sizeof err) != 0) {
                         snprintf(L.error, sizeof L.error, "%s", err);
@@ -5436,6 +5825,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                         L.copied = 0;
                         L.back = PAGE_HOST;
                         L.backWhat = R_TRY;
+                        resume_here(&L);
                         L.selected = 0;
                     }
                     break;
@@ -5445,7 +5835,7 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                         break;
                     send_options(packChoice >= 0 ? packList[packChoice].dir : NULL);
                     send_addon_options();
-                    custom_arm();
+                    custom_arm(custom_host_nonstop());
                     if (start(&L, rom, romSize, NULL, L.page == PAGE_CUSTOM ? PAGE_CUSTOM : PAGE_HOST))
                         printed = 0;
                     break;
@@ -5547,6 +5937,12 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             L.error[0] = 0;
             pressB = 0;
         }
+        /* B on GLOD's DELETE? keeps the slot. */
+        if (pressB && !L.connecting && L.page == PAGE_GLOD_MODES && L.deleteAsk) {
+            L.deleteAsk = 0;
+            L.selectWhat = R_GLOD_DELETE;
+            pressB = 0;
+        }
         if (pressB) {
             if (L.connecting) {
                 netplay_cancel();
@@ -5562,12 +5958,18 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
                 L.page = parent_of(L.page, &from);
                 L.selectWhat = from;
                 L.optTop = 0;
-                /* Glod's modes and part lines share one kind of bar each: the one chosen before is chosen again. */
-                if (L.page == PAGE_GLOD_MODES || L.page == PAGE_GLOD_PARTS) {
-                    int at = L.page == PAGE_GLOD_MODES ? glodMode : glodLine;
-                    L.selectWhat = -1;
-                    L.optTop = top_for(L.page, 0, at);
-                    L.selected = at - L.optTop;
+                /* The save files, and Glod's slots, modes and part lines, share one kind of bar each: the one that
+                   was opened is chosen again. */
+                {
+                    int at = from == R_FILE        ? L.file
+                             : from == R_GLOD_SLOT ? glodSlot
+                             : from == R_GLOD_MODE ? glodMode
+                             : from == R_GLOD_LINE ? glodLine
+                                                   : -1;
+                    if (at >= 0) {
+                        L.selectWhat = -1;
+                        show_row(&L, at);
+                    }
                 }
             }
             L.error[0] = 0;
