@@ -131,6 +131,7 @@ void netplay_set_custom(const short *values);
  * of option i (clamped); every level has it a few frames later, and the next start after Back to the lobby too. */
 int netplay_custom_shows(void);
 int netplay_custom_may_change(void);
+int netplay_custom_has(int i);
 int netplay_custom_value(int i);
 void netplay_set_custom_value(int i, int value);
 /* The level pack for the session: a folder with a custom level that takes the place of one of the game's levels

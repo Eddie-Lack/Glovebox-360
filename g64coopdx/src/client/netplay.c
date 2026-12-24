@@ -437,6 +437,19 @@ void G64CustomSet(const short *values);
 /* The level pack for the session (pack.h), the ROM this program was started with, and the buffer that holds that
    ROM with the pack's level file after it, which the game reads from once the session has begun. */
 static g64_pack pack = {.level = -1, .start = -1};
+
+static void custom_by_pack(void) {
+    g64_pack_option o[G64_PACK_OPTIONS];
+    int i, k;
+    memset(customByPack, 0, sizeof customByPack);
+    if (!pack.manifest || !pack.nonstop || !pack.script)
+        return;
+    g64_pack_options((const char *)pack.script, pack.scriptSize, o);
+    for (i = 0; i < G64C_COUNT; i++)
+        for (k = 0; k < G64_PACK_OPTIONS; k++)
+            if (o[k].set && strcmp(o[k].label, g64CustomDefs[i].label) == 0)
+                customByPack[i] = 1;
+}
 static const uint8_t *baseRom;
 static size_t baseRomSize;
 static uint8_t *packRom;
@@ -3382,6 +3395,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
         else
             plog_printf("g64coopdx: level pack \"%s\" is a script for the game's own levels", pack.name);
     }
+    custom_by_pack();
     /* Non-stop in Single Player: the session runs on this machine alone, and a level change waits 2 frames. With
        no input delay, the host confirms a frame in the same pass in which this machine sends its input for that
        frame, and the host ticks first. A deadline of 1 frame confirms every frame without the player's input. */
@@ -5036,19 +5050,19 @@ static int custom_option(int row) {
     if (row == 0)
         return CUSTOM_BACK;
     for (i = 0; i < G64C_COUNT; i++)
-        if (!g64CustomDefs[i].advanced && at++ == row)
+        if (!g64CustomDefs[i].advanced && netplay_custom_has(i) && at++ == row)
             return i;
     if (at++ == row)
         return CUSTOM_ADVANCED;
     for (i = 0; customAdvanced && i < G64C_COUNT; i++)
-        if (g64CustomDefs[i].advanced && at++ == row)
+        if (g64CustomDefs[i].advanced && netplay_custom_has(i) && at++ == row)
             return i;
     return -3;
 }
 static int custom_count(void) {
     int i, n = 2;
     for (i = 0; i < G64C_COUNT; i++)
-        n += !g64CustomDefs[i].advanced || customAdvanced;
+        n += netplay_custom_has(i) && (!g64CustomDefs[i].advanced || customAdvanced);
     return n;
 }
 static const char *custom_label(int row) {

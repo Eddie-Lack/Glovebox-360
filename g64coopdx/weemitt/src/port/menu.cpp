@@ -2316,7 +2316,7 @@ static void custom_options_window() {
     ImGui::Checkbox("ADVANCED", &advanced);
     for (int i = 0; i < G64C_COUNT; i++) {
         const g64_custom_def *d = &g64CustomDefs[i];
-        if (d->advanced && !advanced) {
+        if ((d->advanced && !advanced) || !netplay_custom_has(i)) {
             continue;
         }
         int v = netplay_custom_value(i);
