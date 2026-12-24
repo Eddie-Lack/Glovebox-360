@@ -83,7 +83,7 @@ int G64LevelUnplayable(void);
 void G64MenuView(const char *const *items, int count, int selected);
 void G64MenuListView(const char *title, const char *const *items, int count, int selected, unsigned gray);
 void G64PaneView(const char *title, const char *const *labels, const char *const *values, int count, int selected,
-                 unsigned gray, int ramp, int more, int blink);
+                 unsigned gray, unsigned arrows, int ramp, int more, int blink);
 int G64PlayerGates(int player, int *gates, int max, int *current);
 int G64PaneHeight(int count);
 int G64PaneWidth(int values);
@@ -4330,6 +4330,7 @@ static int lobby_allowed(void) {
    or no relay is known. */
 static int invite_ready(void) { return inviteState > 0 || netplay_can_invite(); }
 static int level_select_allowed(void);
+static int opts_count(void);
 static int pauseStyle;
 /* The rows that the pack's script hid in the local game (game.pause_row), read before each view. */
 static unsigned pauseHidden;
@@ -4344,7 +4345,7 @@ static void pause_facts(g64_pause_facts *f) {
     f->lobby = lobby_allowed();
     f->levelsAllowed = level_select_allowed();
     f->inviteReady = invite_ready();
-    f->options = netplay_options() != NULL;
+    f->options = opts_count() > 1;
     f->custom = netplay_custom_shows();
     f->deluxe = pauseStyle == G64_PAUSE_DELUXE;
     f->hidden = pauseHidden;
@@ -4480,6 +4481,10 @@ static int8_t lastStickY;
 /* Buttons that the mouse pressed in the pause menu (netplay_pause_mouse), taken by the next pause_menu. */
 static uint16_t mousePressed;
 
+/* The first shown row of a list that the mouse chose a row of, or -1: the list then stays where it is. The keys and
+   the wheel let it follow the choice again. */
+static int mouseFirst = -1;
+
 static void pane_fill(pane_t *p);
 static void ramp_log(void) {
     if (getenv("G64_TEST_MENU_LOG"))
@@ -4495,6 +4500,7 @@ static void lists_close(void) {
     deluxeOpen = 0;
     optsOpen = 0;
     customOpen = 0;
+    mouseFirst = -1;
 }
 
 /* A test: the main list's rows, once each time the menu opens (tests/rom/pause_window.py, round rows). */
@@ -4648,9 +4654,11 @@ static int set_list(G64SettingRow rows[G64_SETTING_ROWS + 1]) {
 }
 
 /* The first row that a pane of rows rows shows of a list of count: the choice is third from the top where the list
-   allows. */
+   allows. After the mouse chose a row the list stays, or its rows would run away from the pointer. */
 static int list_first(int selection, int count, int rows) {
     int first = selection - 2;
+    if (mouseFirst >= 0 && mouseFirst <= count - rows && selection >= mouseFirst && selection < mouseFirst + rows)
+        return mouseFirst;
     if (first > count - rows)
         first = count - rows;
     return first < 0 ? 0 : first;
@@ -4702,37 +4710,55 @@ static void settings_back(void) {
 }
 
 /* Mod options: the pack's options (packopts.h) for the host, as the Esc menu's Mod options window has them. Row 0 is
-   Back; row 1 + k is the k-th option the script declares. */
+   Back; then each option the script declares has a row, and an option with flags has one for each flag. */
+static int opts_rows(const g64_pack_option *o) { return !o->set || o->hidden ? 0 : o->flags ? o->flags : 1; }
 static int opts_count(void) {
     const g64_pack_option *o = netplay_options();
     int n, count = 1;
     for (n = 0; o && n < G64_PACK_OPTIONS; n++)
-        count += o[n].set != 0;
+        count += opts_rows(&o[n]);
     return count;
 }
-/* The option of row (1 and on), or -1. */
-static int opts_option(int row) {
+/* The option of row (1 and on), or -1. *flag is the row's flag, or -1 for an option without flags. */
+static int opts_option(int row, int *flag) {
     const g64_pack_option *o = netplay_options();
     int n;
-    for (n = 0; o && n < G64_PACK_OPTIONS && row > 0; n++)
-        if (o[n].set && --row == 0)
+    *flag = -1;
+    for (n = 0; o && n < G64_PACK_OPTIONS && row > 0; n++) {
+        if (row <= opts_rows(&o[n])) {
+            if (o[n].flags)
+                *flag = row - 1;
             return n;
+        }
+        row -= opts_rows(&o[n]);
+    }
     return -1;
+}
+static const char *opts_label(int row) {
+    static char name[G64_OPTION_NAME];
+    const g64_pack_option *o = netplay_options();
+    int flag, n = opts_option(row, &flag);
+    if (!o || n < 0)
+        return "Back";
+    if (flag < 0)
+        return o[n].label;
+    g64_pack_option_flag(&o[n], flag, name, sizeof name);
+    return name;
 }
 static const char *opts_value(int row) {
     static char text[NETPLAY_PANE_TEXT];
     const g64_pack_option *o = netplay_options();
-    int n = opts_option(row);
+    int flag, n = opts_option(row, &flag);
     if (!o || n < 0)
         return "";
+    if (flag >= 0)
+        return (netplay_option(n) >> flag) & 1 ? "ON" : "OFF";
     g64_pack_option_text(&o[n], netplay_option(n), text, sizeof text);
     return text;
 }
 static void opts_log(void) {
-    const g64_pack_option *o = netplay_options();
-    int n = opts_option(optsSelection);
     if (getenv("G64_TEST_MENU_LOG"))
-        plog_printf("menu test: the pause menu is at %s%s%s", o && n >= 0 ? o[n].label : "Back", n >= 0 ? " " : "",
+        plog_printf("menu test: the pause menu is at %s%s%s", opts_label(optsSelection), optsSelection > 0 ? " " : "",
                     opts_value(optsSelection));
 }
 static void opts_open(void) {
@@ -4742,13 +4768,22 @@ static void opts_open(void) {
         plog_printf("menu test: the pause menu shows Mod options");
     opts_log();
 }
-/* One step of an option: on from its value by its step, kept in its range. */
-static void opts_change(int row, int change) {
+/* One step of an option, as on the start screen's page of the options: past either end it goes round to the other. A
+   flag turns on or off. A held key's repeat steps only a number, and stops at its ends. */
+static void opts_change(int row, int change, int repeat) {
     const g64_pack_option *o = netplay_options();
-    int n = opts_option(row);
-    if (!o || n < 0)
+    int flag, v, n = opts_option(row, &flag);
+    if (!o || n < 0 || (repeat && (flag >= 0 || o[n].names[0] || g64_pack_option_switch(&o[n]))))
         return;
-    netplay_set_option(n, netplay_option(n) + change * (o[n].step > 0 ? o[n].step : 1));
+    if (flag >= 0) {
+        v = netplay_option(n) ^ (1 << flag);
+    } else {
+        v = netplay_option(n) + change * (o[n].step > 0 ? o[n].step : 1);
+        if (repeat && (v > o[n].max || v < o[n].min))
+            return;
+        v = v > o[n].max ? o[n].min : v < o[n].min ? g64_pack_option_clamp(&o[n], o[n].max) : v;
+    }
+    netplay_set_option(n, v);
     opts_log();
 }
 
@@ -4802,9 +4837,12 @@ static void custom_open(void) {
         plog_printf("menu test: the pause menu shows Custom");
     custom_log();
 }
-/* One step of a row's value. ADVANCED changes for anyone; an option only for the host. */
-static void custom_change(int row, int change) {
+/* One step of a row's value. ADVANCED changes for anyone; an option only for the host. A held key's repeat steps only
+   a number. */
+static void custom_change(int row, int change, int repeat) {
     int i = custom_option(row);
+    if (repeat && (i < 0 || g64CustomDefs[i].names))
+        return;
     if (i == CUSTOM_ADVANCED) {
         customAdvanced = !customAdvanced;
     } else if (i >= 0 && netplay_custom_may_change()) {
@@ -4893,6 +4931,11 @@ static void list_open(int kind) {
     pauseSelection = main_index(kind);
 }
 
+void netplay_pause_close(void) {
+    if (pauseOpen)
+        netplay_pause_toggle();
+}
+
 /* The Esc menu's choice of row i (netplay_pause_items). Rows with lists open them in the pane. */
 void netplay_pause_pick(int item) {
     int kind = all_kind(item);
@@ -4913,14 +4956,19 @@ void netplay_pause_pick(int item) {
         break;
     default:
         kind_pick(kind);
+        /* The pane's own rows close it too. A stopped game takes the choice only when it goes on. */
+        if (kind == G64_PAUSE_ROW_HUB || kind == G64_PAUSE_ROW_CHECKPOINT)
+            netplay_pause_close();
         break;
     }
 }
 
 /* The menu, driven by the local controller: Start opens it; up and down choose; A picks; B goes one list back; Start
  * closes it from any list. One press moves one row: after a move, the next one waits until the d-pad's up and down
- * and the stick are at rest. A key that drives both, or a press that two frames see, then can't move two rows. */
+ * and the stick are at rest. A key that drives both, or a press that two frames see, then can't move two rows. A
+ * direction that is held on repeats (g64_pause_repeat). */
 static int moveHeld;
+static int repeatDir, repeatFrames;
 static int8_t lastStickX;
 
 /* The rules of each list for g64_pause_step. */
@@ -4941,8 +4989,9 @@ static int value_deluxe(void *ctx, int row) {
     return row > 0 && deluxeOpen == 2;
 }
 static int value_opts(void *ctx, int row) {
+    int flag;
     (void)ctx;
-    return opts_option(row) >= 0;
+    return opts_option(row, &flag) >= 0;
 }
 /* A joiner's options show their values without arrows: only the host changes them. */
 static int value_custom(void *ctx, int row) {
@@ -5058,6 +5107,8 @@ static void deluxe_menu(const g64_pause_keys *k) {
         deluxe_log();
         return;
     }
+    if (deluxeOpen == 2 && what == G64_PAUSE_CHANGED && k->repeat)
+        return;
     if (deluxeOpen == 2 && (what == G64_PAUSE_CHANGED || what == G64_PAUSE_PICKED)) {
         g64_deluxe_change(deluxeMenu, deluxeSelection - 1, what == G64_PAUSE_CHANGED ? change : 1);
         deluxe_log();
@@ -5089,9 +5140,9 @@ static void opts_menu(const g64_pause_keys *k) {
     else if (what == G64_PAUSE_BACK)
         optsOpen = 0;
     else if (what == G64_PAUSE_CHANGED)
-        opts_change(optsSelection, change);
+        opts_change(optsSelection, change, k->repeat);
     else if (what == G64_PAUSE_PICKED)
-        opts_change(optsSelection, 1);
+        opts_change(optsSelection, 1, 0);
 }
 /* Custom's list: left and right change a value by its step, A steps it on. */
 static void custom_menu(const g64_pause_keys *k) {
@@ -5109,9 +5160,9 @@ static void custom_menu(const g64_pause_keys *k) {
     else if (what == G64_PAUSE_BACK)
         customOpen = 0;
     else if (what == G64_PAUSE_CHANGED)
-        custom_change(customSelection, change);
+        custom_change(customSelection, change, k->repeat);
     else if (what == G64_PAUSE_PICKED && value_custom(NULL, customSelection))
-        custom_change(customSelection, 1);
+        custom_change(customSelection, 1, 0);
 }
 /* Settings' lists: up and down choose (past the gray rows), left and right change a row's value, A opens a section,
    changes a value, or opens the window that a row names, B goes one list up. */
@@ -5135,6 +5186,8 @@ static void settings_menu(const g64_pause_keys *k) {
     }
     row = &rows[setSelection];
     if (what == G64_PAUSE_CHANGED) {
+        if (k->repeat && !g64_setting_counts(row->id))
+            return;
         g64_setting_change(row->id, change);
         settings_log();
         return;
@@ -6984,9 +7037,18 @@ static int sideways_list(void) {
                          customOpen);
 }
 
+/* The one direction that the d-pad or the stick holds: its d-pad bit, or 0 for none or more than one. */
+static int held_dir(uint16_t buttons, int8_t stickX, int8_t stickY) {
+    int dir = buttons & 0x0F00;
+    dir |= stickY > 40 ? 0x0800 : stickY < -40 ? 0x0400 : 0;
+    dir |= stickX > 40 ? 0x0100 : stickX < -40 ? 0x0200 : 0;
+    return dir & (dir - 1) ? 0 : dir;
+}
+
 static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     uint16_t pressed;
     g64_pause_keys k;
+    int again;
     pause_ramp_step();
     pressed = (uint16_t)((buttons & ~lastButtons) | mousePressed);
     mousePressed = 0;
@@ -7005,14 +7067,24 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     if (moveHeld && !rest)
         up = down = left = right = 0;
     moveHeld = (moveHeld || up || down || left || right) && !rest;
+    /* No repeat builds up while the menu is closed or takes no press. */
+    again = g64_pause_repeat(!pauseOpen || pauseRamp < RAMP_OPEN || menu_is_open() ? 0 : held_dir(buttons, stickX, stickY),
+                             &repeatDir, &repeatFrames) && !pressed;
+    if (again) {
+        up = repeatDir == 0x0800;
+        down = repeatDir == 0x0400;
+        left = sideways && repeatDir == 0x0200;
+        right = sideways && repeatDir == 0x0100;
+    }
     /* While the pane opens it takes no press, as the game's own menu takes none before its count reaches 13. A
        button held through the opening is in lastButtons, and doesn't act when it ends. Start while the pane closes
        opens the menu again: the pane grows again from its first step. */
     if (pauseOpen && pauseRamp >= 1 && pauseRamp < RAMP_OPEN)
         return;
     /* While the Esc menu is open (a window that Settings opened, say), the keyboard and the mouse are its: the pane
-       takes no press. The button that closes it is already held when it closes. */
-    if (pauseOpen && menu_is_open())
+       takes no press, and Start doesn't open it under the Esc menu. The button that closes the Esc menu is already
+       held when it closes. */
+    if (menu_is_open())
         return;
     if (!pauseOpen) {
         if (pressed & 0x1000)
@@ -7026,6 +7098,7 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     k.a = (pressed & 0x8000) != 0;
     k.b = (pressed & 0x4000) != 0;
     k.start = (pressed & 0x1000) != 0;
+    k.repeat = again;
     paneKeys = k;
     /* Each list follows the same keys (pausemenu.h). The question comes before the list that asked. */
     if (leaveAsk) {
@@ -7131,6 +7204,8 @@ static int pane_window(pane_t *p, int selection, int total, int rows) {
     return first;
 }
 
+static int shown_arrows(int at);
+
 /* What the pane shows now: the main list, one of the other lists, or the question before Leave. */
 static void pane_fill(pane_t *p) {
     int i;
@@ -7183,15 +7258,13 @@ static void pane_fill(pane_t *p) {
                      r < 0 ? "" : deluxeOpen == 1 ? g64_deluxe_badge(r) : g64_deluxe_value(deluxeMenu, r));
         }
     } else if (optsOpen) {
-        const g64_pack_option *o = netplay_options();
         int first = pane_window(p, optsSelection, opts_count(), SET_ROWS);
         snprintf(p->title, sizeof p->title, "%s", g64_pause_label(G64_PAUSE_ROW_OPTIONS));
         p->hasTitle = 1;
         p->hasValues = 1;
         p->list = NETPLAY_PANE_SETTINGS;
         for (i = 0; i < p->count; i++) {
-            int n = opts_option(first + i);
-            snprintf(p->labels[i], sizeof p->labels[i], "%s", o && n >= 0 ? o[n].label : "Back");
+            snprintf(p->labels[i], sizeof p->labels[i], "%s", opts_label(first + i));
             snprintf(p->values[i], sizeof p->values[i], "%s", opts_value(first + i));
         }
     } else if (customOpen) {
@@ -7226,6 +7299,8 @@ static void pane_fill(pane_t *p) {
             p->gray |= main_gray(first + i) ? 1u << i : 0;
         }
     }
+    for (i = 0; i < p->count; i++)
+        p->arrows |= !((p->gray >> i) & 1) && shown_arrows(p->first + i) ? 1u << i : 0;
     if (pauseStyle == G64_PAUSE_DELUXE)
         snprintf(p->ticker, sizeof p->ticker, "%s", g64_deluxe_ticker(deluxeTicks / 90u));
 }
@@ -7246,7 +7321,7 @@ static void pane_draw(const pane_t *p, int ramp) {
         values[i] = p->values[i];
     }
     G64PaneView(p->hasTitle ? p->title : NULL, labels, p->hasValues ? values : NULL, p->count, p->selected, p->gray,
-                ramp, p->more, p->blink);
+                p->arrows, ramp, p->more, p->blink);
 }
 
 void netplay_set_pause_style(int style) {
@@ -7309,6 +7384,9 @@ static void pause_frame(uint16_t buttons, int8_t stickX, int8_t stickY) {
     unsigned ev;
     memset(&paneKeys, 0, sizeof paneKeys);
     pause_menu(buttons, stickX, stickY);
+    sub = setOpen * 64 + deluxeOpen * 16 + deluxeMenu;
+    if (shown_selection() != wasList || sub != wasSub || *wasList != wasAt)
+        mouseFirst = -1;
     if (pane_style() != G64_PAUSE_DELUXE) {
         if (slotsOn) {
             slotsOn = 0;
@@ -7323,7 +7401,6 @@ static void pause_frame(uint16_t buttons, int8_t stickX, int8_t stickY) {
         g64_slots_init(&slots, 0x51ED270Bu + paneBlink * 2654435761u);
         slotsOn = 1;
     }
-    sub = setOpen * 64 + deluxeOpen * 16 + deluxeMenu;
     if (!wasOpen && pauseOpen) {
         pull = 1;
     } else if (wasOpen && !pauseOpen) {
@@ -7380,7 +7457,7 @@ static int shown_arrows(int at) {
     if (deluxeOpen)
         return deluxeOpen == 2;
     if (optsOpen)
-        return opts_option(at) >= 0;
+        return value_opts(NULL, at);
     if (customOpen)
         return value_custom(NULL, at);
     if (setOpen)
@@ -7413,13 +7490,10 @@ int netplay_pause_mouse(float x, float y, int button) {
     row = g64_pause_row(&g, x, y);
     if (row >= shown || (row >= 0 && ((p.gray >> row) & 1)))
         row = -1;
-    /* A list that scrolls with the choice: a move over a row chooses it only on a click, or the list would run away
-       from the pointer. */
-    if (row >= 0 && p.more && button != NETPLAY_MOUSE_PICK)
-        return 1;
     if (row >= 0) {
         int at = p.first + row;
         *shown_selection() = at;
+        mouseFirst = p.first;
         /* In a list with values, a click on the value's left half is left, on its right half right. A click on the
            label of a row with a value only chooses the row. A click on Back, or on a row that opens a window, is
            A. */
@@ -9993,7 +10067,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     G64CannonView(me);
     /* Glod's HUD shows this player's pod (weemitt's g64pod.c), and a time trial's ghost is drawn at the race's clock. */
     G64PodHudView(me);
-    G64PaneOver(netplay_pause_shown());
+    G64PaneOver(!netplay_pause_shown() ? 0 : game_stopped() && pane_style() == G64_PAUSE_GLOVER ? 2 : 1);
     podMirror = G64PodMirror();
     /* An extra game mode's mirrored view (weemitt's g64chaos.c). Not in VR. */
     if (G64ChaosMirror() && !vrOn)

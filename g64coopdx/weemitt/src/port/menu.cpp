@@ -2965,7 +2965,6 @@ static float practice_box(float *ox, float *oy) {
         fw = view.frameW * size.x;
         fh = view.frameH * size.y;
     }
-    /* The box of the N64's screen: 4:3, as large as fits. */
     float bw = fw, bh = fw * 3.0f / 4.0f;
     if (bh > fh) {
         bh = fh;
@@ -4565,6 +4564,7 @@ void menu_bar() {
                         for (int k = 0; k < (count > 0 ? count : 1); k++) {
                             if (ImGui::MenuItem(netplay_checkpoint_name(count > 0 ? k : -1), NULL, k == current)) {
                                 netplay_checkpoint_go(count > 0 ? k : -1);
+                                netplay_pause_close();
                                 set_open(false);
                             }
                         }
@@ -4579,6 +4579,7 @@ void menu_bar() {
                         for (int level = 0; level < NETPLAY_HOST_LEVELS; level++) {
                             if (ImGui::MenuItem(netplay_level_name(level), NULL, level == here)) {
                                 netplay_level_select(level);
+                                netplay_pause_close();
                                 set_open(false);
                             }
                         }

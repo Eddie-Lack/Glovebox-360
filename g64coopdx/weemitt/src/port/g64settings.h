@@ -57,6 +57,8 @@ const char *g64_settings_label(int section);
 int g64_settings_rows(int list, G64SettingRow *rows, int max);
 /* Left (-1) or right (+1) on a row, or A on a row with arrows (+1). The change is saved at once. */
 void g64_setting_change(int id, int change);
+/* 1 for a row with a number that stops at its ends. The other values go round. */
+int g64_setting_counts(int id);
 /* A on a G64_SETTING_WINDOW row: opens its window of the Esc menu. */
 void g64_setting_open(int id);
 /* The pause menu's Menu: opens the Esc menu, which the controller's D-pad and A then move in. */

@@ -251,6 +251,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
  * leave the online game. */
 void netplay_pause_toggle(void);
 void netplay_pause_pick(int item);
+void netplay_pause_close(void);
 int netplay_pause_open(void);
 /* 1 while this player's pause pane shows: open, or fading out. */
 int netplay_pause_shown(void);
@@ -266,7 +267,8 @@ int netplay_holds_ball(void);
 int netplay_camera_zoom(int *step, int order[3]);
 /* The pane of the pause menu as a style other than the game's own draws it (src/client/pausestyle.h): its title,
  * its rows (at most NETPLAY_PANE_ROWS of a list of total, from row first), a value for each row in a list with
- * values, the chosen row, the gray rows, and more (1: rows hidden above, 2: below). list says which list it is.
+ * values, the chosen row, the gray rows, the rows whose value left and right change now (arrows: the chosen one's
+ * value has a mark on each side), and more (1: rows hidden above, 2: below). list says which list it is.
  * blink is 1 while the chosen row is dim, and ticks counts game frames. The Deluxe style has a line at the bottom
  * (ticker). netplay_pause_pane returns 1 and the step of the fade (pausestyle.h's ramp: 1 to 13 in, 101 to 112 out)
  * while such a pane shows; 0 while none does, and always for the Glover style, which the game draws. */
@@ -280,7 +282,7 @@ typedef struct {
     char labels[NETPLAY_PANE_ROWS][NETPLAY_PANE_TEXT];
     char values[NETPLAY_PANE_ROWS][NETPLAY_PANE_TEXT];
     int count, selected, hasValues;
-    unsigned gray;
+    unsigned gray, arrows;
     int more, first, total, list, style, blink;
     unsigned ticks;
     char ticker[NETPLAY_PANE_TEXT];
