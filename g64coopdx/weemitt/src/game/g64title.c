@@ -101,10 +101,12 @@ static struct {
     s32 on;
     char heading[24];
     char text[40];
+    char small[40]; /* as TitleRow's */
     s32 count;
     s32 row[KEYS_MAX];
     s32 flags[KEYS_MAX];
     char label[KEYS_MAX][8];
+    s32 low[KEYS_MAX]; /* 1 for the key of "_" */
 } keyboard;
 
 /* The game draws text and pictures through one buffer of about 180 letters a frame (overlay_dl, font.c). The start
@@ -300,6 +302,20 @@ static void copy_text(char *out, s32 size, const char *text) {
     copy_text_in(out, size, text, 0);
 }
 
+/* Marks a text in two cases for its drawing: 1 for a small letter, 2 for a "_". The fonts have no "_": it is drawn
+   as a "-" on the line's foot. shown is the text as copied, one letter for each of text's. */
+static void mark_case(char *small, char *shown, s32 size, const char *text, s32 font) {
+    s32 n;
+    memset(small, 0, size);
+    for (n = 0; text != NULL && text[n] != 0 && n < size - 1; n++) {
+        small[n] = text[n] >= 'a' && text[n] <= 'z';
+        if (text[n] == '_' && drawable('-', font)) {
+            shown[n] = '-';
+            small[n] = 2;
+        }
+    }
+}
+
 void G64TitleOn(int on) {
     page.on = on;
 }
@@ -318,10 +334,17 @@ void G64TitlePage(const char *heading) {
     keyboard.on = 0;
 }
 
-void G64TitleKeyboard(const char *heading, const char *text) {
+void G64TitleKeyboard(const char *heading, const char *text, int flags) {
+    s32 over = (s32)strlen(text) - (s32)sizeof keyboard.text + 1;
     copy_text(keyboard.heading, sizeof keyboard.heading, heading);
-    /* The text keeps its case, and the font draws what it has: an unknown character shows as a space. */
+    /* The end of a long text is where the player types. The font draws what it has: an unknown character shows as a
+       space. */
+    if (over > 0)
+        text += over;
     copy_text_keep(keyboard.text, sizeof keyboard.text, text, 0, 0);
+    memset(keyboard.small, 0, sizeof keyboard.small);
+    if (flags & G64_TITLE_CASE)
+        mark_case(keyboard.small, keyboard.text, sizeof keyboard.small, text, 1);
     keyboard.count = 0;
     keyboard.on = 1;
 }
@@ -332,7 +355,8 @@ void G64TitleKeyboardKey(int row, const char *label, int flags) {
         return;
     keyboard.row[i] = row;
     keyboard.flags[i] = flags;
-    copy_text_keep(keyboard.label[i], sizeof keyboard.label[i], label, 1, 0);
+    keyboard.low[i] = label[0] == '_';
+    copy_text_keep(keyboard.label[i], sizeof keyboard.label[i], keyboard.low[i] ? "-" : label, 1, 0);
     keyboard.count++;
 }
 
@@ -401,17 +425,8 @@ void G64TitleRow(const char *label, const char *value, int flags) {
     /* A value in two cases keeps a place for each letter: its small letters are marked by their places. */
     copy_text_plus(r->value, sizeof r->value, value, 0, !(flags & G64_TITLE_CASE), 1);
     memset(r->small, 0, sizeof r->small);
-    if (flags & G64_TITLE_CASE) {
-        s32 n;
-        for (n = 0; value != NULL && value[n] != 0 && n < (s32)sizeof r->small - 1; n++) {
-            r->small[n] = value[n] >= 'a' && value[n] <= 'z';
-            /* The font has no "_": it is drawn as a "-" on the line's foot. */
-            if (value[n] == '_' && drawable('-', 0)) {
-                r->value[n] = '-';
-                r->small[n] = 2;
-            }
-        }
-    }
+    if (flags & G64_TITLE_CASE)
+        mark_case(r->small, r->value, sizeof r->small, value, 0);
     r->flags = flags;
     r->fill = -1;
 }
@@ -957,18 +972,32 @@ static void keyboard_draw(void) {
 static void keyboard_text(void) {
     s32 i, top = keyboard_top();
     char shown[40];
-    const char *t = keyboard.text;
+    const char *t = keyboard.text, *small = keyboard.small;
+    f32 x = PANEL_X0 + 9, y = top + PANEL_HEAD + 3;
     text(PANEL_X0 + 7, top + 4, 0xFFFFFF, 255, 0.4f, 0, keyboard.heading, 0);
     /* The text's end shows when it is longer than the line. */
     snprintf(shown, sizeof shown, "%s", t);
-    while (shown[0] && width_of(shown, 1, 0.5f) > PANEL_X1 - PANEL_X0 - 18)
+    while (shown[0] && width_of(shown, 1, 0.5f) > PANEL_X1 - PANEL_X0 - 18) {
         memmove(shown, shown + 1, strlen(shown));
-    text(PANEL_X0 + 9, top + PANEL_HEAD + 3, 0xFFFFFF, 255, 0.5f, 1, shown, 0);
+        small++;
+    }
+    /* In runs of one case, as a row's value. */
+    for (i = 0; shown[i] != 0;) {
+        char run[40];
+        s32 n = 0, kind = small[i];
+        f32 scale = kind == 1 ? 0.375f : 0.5f;
+        while (shown[i] != 0 && small[i] == kind)
+            run[n++] = shown[i++];
+        run[n] = 0;
+        text((s32)x, (s32)(y + (kind == 2 ? 4.0f : (0.5f - scale) * 17.0f)), 0xFFFFFF, 255, scale, 1, run, 0);
+        x += width_of(run, 1, scale);
+    }
     for (i = 0; i < keyboard.count; i++) {
         f32 x0, y0, x1, y1, scale = (keyboard.flags[i] & G64_TITLE_KEY_SMALL) ? 0.3f : 0.4f, w;
         key_box(i, &x0, &y0, &x1, &y1);
         w = width_of(keyboard.label[i], 1, scale);
-        text((s32)((x0 + x1 - w) / 2.0f), (s32)(y0 + ((keyboard.flags[i] & G64_TITLE_KEY_SMALL) ? 4.0f : 2.5f)),
+        text((s32)((x0 + x1 - w) / 2.0f),
+             (s32)(y0 + ((keyboard.flags[i] & G64_TITLE_KEY_SMALL) ? 4.0f : keyboard.low[i] ? 6.5f : 2.5f)),
              (keyboard.flags[i] & G64_TITLE_KEY_CHOSEN) ? 0xFFFF60 : 0xFFFFFF, 255, scale, 1, keyboard.label[i], 0);
     }
 }

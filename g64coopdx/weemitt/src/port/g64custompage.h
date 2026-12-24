@@ -104,11 +104,21 @@ static void custom_played(int ns, short out[G64C_COUNT]) {
         out[i] = custom_pack_has(ns, i) ? g64CustomDefs[i].def : customValue[i];
 }
 
-/* HOST GAME's CUSTOM bar: DEFAULT, or CHANGED. */
+/* 1 when Non-stop pack ns (-1: none) has an option that isn't at its default. */
+static int custom_pack_changed(int ns) {
+    int k;
+    for (k = 0; ns >= 0 && k < G64_PACK_OPTIONS; k++)
+        if (packList[ns].opts[k].set && packList[ns].optValue[k] != packList[ns].opts[k].def)
+            return 1;
+    return 0;
+}
+
+/* HOST GAME's CUSTOM bar: DEFAULT, or CHANGED when the page's DEFAULTS has something to do. */
 static const char *custom_host_label(void) {
     short v[G64C_COUNT];
-    custom_played(custom_host_nonstop(), v);
-    return g64_custom_all_default(v) ? "DEFAULT" : "CHANGED";
+    int ns = custom_host_nonstop();
+    custom_played(ns, v);
+    return g64_custom_all_default(v) && !custom_pack_changed(ns) ? "DEFAULT" : "CHANGED";
 }
 
 /* Once a frame while the session waits: the host's next game takes the options. A change of the pack may change them
@@ -215,15 +225,6 @@ static void custom_fill(int i, int permille) {
     customValue[i] = (short)g64_custom_clamp(i, d->min + (permille * steps + 500) / 1000 * d->step);
     custom_save();
     custom_log(i);
-}
-
-/* 1 when Non-stop pack ns (-1: none) has an option that isn't at its default. */
-static int custom_pack_changed(int ns) {
-    int k;
-    for (k = 0; ns >= 0 && k < G64_PACK_OPTIONS; k++)
-        if (packList[ns].opts[k].set && packList[ns].optValue[k] != packList[ns].opts[k].def)
-            return 1;
-    return 0;
 }
 
 /* Every option that the page shows goes back to its default, the Non-stop pack's own too. */

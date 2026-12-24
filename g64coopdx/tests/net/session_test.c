@@ -312,7 +312,7 @@ static void test_bye(uint32_t *clock) {
             g64_session_poll(j[1], *clock, NULL, NULL);
         }
         check(g64_session_poll(j[1], *clock, NULL, NULL) == G64_SESSION_FAILED &&
-                  strstr(g64_session_error(j[1]), round == 0 ? "host left" : "stopped answering") != NULL,
+                  strstr(g64_session_error(j[1]), "host left") != NULL,
               round == 0 ? "the host's bye before the start ends the wait at once"
                          : "the host's bye after the start ends the game at once");
         g64_session_free(h);

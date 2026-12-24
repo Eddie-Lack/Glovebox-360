@@ -36,16 +36,20 @@ Round settings. The level editor alone (six rows in its pause menu), driven by x
 4. With the mouse: the menu again, a click on Settings, a click on Player, Down to NAME TAGS, a click right of its
    value. options.txt has number 7 = 0.
 5. Audio: Left on MASTER VOLUME. settings.ini has the volume 10 lower at once.
-6. Controls: C on KEYBOARD opens the Controls window. Escape closes it, and the pane is still at KEYBOARD.
+6. Controls: C on KEYBOARD opens the Controls window. A key's button waits for a key, and a click on the other tab ends
+   the wait. Escape closes the window, and the pane is still at KEYBOARD.
 7. A virtual controller opens the Controls window the same way. Its B closes it, and the pane is still at KEYBOARD.
    Its next B goes back to the sections.
 8. The same, with a click on the window's first key button before the B: the window waits for a key, which a
    controller can't give. The controller's B still closes it, and the wait ends.
 9. Appearance: Pause menu's PAUSE MENU goes from GLOVER to 8-BIT and back, kept in settings.ini at once; Glove and
    ball opens.
-10. Checkpoint's list opens, and Exit's list opens at Leave: the level editor has no Back to the hub.
+10. Once Tab has left edit mode, Checkpoint's list opens, and Exit's list opens at Leave: the level editor has no Back
+    to the hub.
 11. The pause menu's Menu opens the Esc menu, and a virtual controller's D-pad and A move in it: the bar's first menu,
     its Chat item, and the on-screen keyboard on the chat's line, whose Start sends the line (round padmenu).
+12. A virtual controller's A on Player's NAME opens the Player window with the on-screen keyboard, whose Start takes the
+    name.
 
 PAUSE_SHOTS=DIR keeps a picture of each style and of the lists in DIR.
 
@@ -596,7 +600,8 @@ def budget_hoops(args, work, display):
     down = lambda f: "%d-%d:0:0:-80" % (f, f)
     up = lambda f: "%d-%d:0:0:80" % (f, f)
     press = lambda f, b: "%d-%d:%x:0:0" % (f, f, b)
-    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430)] + [press(440, 0x8000)] + \
+    # A match has no Checkpoint: Settings is the third row.
+    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425)] + [press(440, 0x8000)] + \
         [down(f) for f in (445, 450, 455)] + [press(460, 0x8000)] + [down(f) for f in range(470, 495, 5)] + \
         [press(515, 0x0100)] + [up(f) for f in (525, 530, 535)]
     _, out, _ = game(args, work, display, "hoops", ";".join(steps),
@@ -746,10 +751,10 @@ def settings(args, work, display):
 
         # 3. The mouse.
         ok &= check(open_menu(), "the menu opens again")
-        # The level editor's host has seven rows: Continue, Checkpoint, Level select, Settings, Menu, Invite and Exit.
-        # The pane is 184 high round 110 (G64PaneHeight), its first row's text 54 below its top and each row 20 below
-        # the one before.
-        click(160, 110 - 92 + 54 + 3 * 20 - 6)
+        # The level editor's host has six rows while they edit: Continue, Level select, Settings, Menu, Invite and
+        # Exit. The pane is 160 high round 110 (G64PaneHeight), its first row's text 54 below its top and each row 20
+        # below the one before.
+        click(160, 110 - 80 + 54 + 2 * 20 - 6)
         ok &= check(wait_more("the pause menu shows Settings", 1), "a click on Settings opens it")
         # The sections' list: Back, Graphics, Audio, Controls, Player, Appearance: 6 rows, 160 high.
         click(160, 110 - 80 + 54 + 4 * 20 - 6)
@@ -796,10 +801,24 @@ def settings(args, work, display):
         time.sleep(0.5)
         ok &= check("menu test: window Controls" in program.text() and "menu test: the menu is open" in program.text(),
                     "A on KEYBOARD opens the Controls window")
+        # The first key's button waits for a key. A click on the Controller tab ends the wait: no key is given.
+        at = re.findall(r"menu test: key button at (\d+) (\d+)", program.text())[-1]
+        before = setting(home, "key.A")
+        for x, y in ((0, 0), (-54, -71)):
+            subprocess.run(["xdotool", "mousemove", "--window", win, str(int(at[0]) + x), str(int(at[1]) + y)],
+                           env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.3)
+            subprocess.run(["xdotool", "click", "--window", win, "1"], env=env, stderr=subprocess.DEVNULL)
+            time.sleep(0.5)
+        ok &= check(wait_more("menu test: the wait for a key ended", 0, 5) and
+                    "menu test: waiting for a key" in program.text(), "the other tab ends the wait for a key")
+        key("n")
         key("Escape")
         time.sleep(0.5)
         ok &= check(re.findall(r"menu test: the pause menu is at (.*)", program.text())[-1].strip() == "KEYBOARD",
                     "the pane is still at KEYBOARD")
+        ok &= check(before is not None and setting(home, "key.A") == before, "the next key was given to no input (%s, %s)"
+                    % (before, setting(home, "key.A")))
 
         # 5b. Player: A on NAME opens the Player window, whose field has the keyboard. Escape keeps what was typed.
         key("x")
@@ -862,6 +881,12 @@ def settings(args, work, display):
             key("x")
             time.sleep(0.3)
         ok &= check(log_count("the pause menu shows the menu") > n, "B three times goes back to the main list")
+        # Checkpoint is there while the host plays: Tab leaves edit mode.
+        key("Return")
+        time.sleep(1.5)
+        key("Tab")
+        time.sleep(1.5)
+        ok &= check(open_menu(), "the menu opens in play")
         ok &= check(press_until("Up", "Checkpoint"), "Up reaches Checkpoint")
         key("c")
         time.sleep(0.5)
@@ -898,8 +923,8 @@ def pad_b(args, work, display):
     KEYBOARD. A virtual controller (WEEMITT_VIRTUAL_PLAN, in game frames) does every press: Start, Down to Settings,
     A, Down to Controls, A, A on KEYBOARD, then B. A second B later goes back to the sections."""
     ok = True
-    # In edit mode Level select is gray: two downs go from Continue past it to Settings.
-    steps = [(6, 600)] + [(12, f) for f in (620, 630)] + [(0, 660)] + [(12, f) for f in (670, 680)] + \
+    # In edit mode there is no Checkpoint and Level select is gray: one Down goes from Continue to Settings.
+    steps = [(6, 600), (12, 620)] + [(0, 660)] + [(12, f) for f in (670, 680)] + \
         [(0, 690), (0, 700), (1, 720), (1, 760)]
     plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
     program = Program(args, work, "pad-b", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
@@ -933,8 +958,8 @@ def pad_menu(args, work, display):
     its first key, B takes it away, A types it again, and Start sends the line. Start and B don't close the menu while
     the keyboard is open. B then closes the Esc menu."""
     ok = True
-    # In edit mode Level select is gray: three downs go from Continue past it and Settings to Menu.
-    steps = [(6, 600)] + [(12, f) for f in (620, 630, 640)] + [(0, 660), (0, 690), (12, 710), (0, 730)] + \
+    # In edit mode there is no Checkpoint and Level select is gray: two Downs go from Continue past Settings to Menu.
+    steps = [(6, 600)] + [(12, f) for f in (620, 630)] + [(0, 660), (0, 690), (12, 710), (0, 730)] + \
         [(0, 770), (0, 790), (1, 810), (0, 830), (6, 850), (1, 900)]
     plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
     program = Program(args, work, "pad-menu", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
@@ -971,11 +996,37 @@ def pad_menu(args, work, display):
     return ok
 
 
+def pad_name(args, work, display):
+    """The controller's A on the Player section's NAME opens the Player window with the on-screen keyboard. A types its
+    first key, Start takes the name, and B closes the window."""
+    ok = True
+    # In edit mode there is no Checkpoint and Level select is gray: one down goes from Continue to Settings. Player is
+    # its fourth section.
+    steps = [(6, 600), (12, 620), (0, 660)] + [(12, f) for f in (670, 680, 690)] + \
+        [(0, 700), (0, 720), (0, 750), (6, 780), (1, 810)]
+    plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
+    program = Program(args, work, "pad-name", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
+                                                        "WEEMITT_VIRTUAL_PADS": "1", "WEEMITT_VIRTUAL_PLAN": plan},
+                      ["--edit-level", "13", "--name", "PADDY"])
+    try:
+        if program.wait_for(r"menu test: closed by the controller's B", 150) is not None:
+            time.sleep(1)
+    finally:
+        program.stop()
+    text = program.text()
+    good = re.search(r"windows open: Player\n(?:.*\n)*?menu test: the keyboard is open\n(?:.*\n)*?"
+                     r"menu test: the keyboard finished: PADDYA\n(?:.*\n)*?menu test: closed by the controller's B", text)
+    ok &= check(good is not None, "the controller's A on NAME opens the on-screen keyboard, and Start takes the name")
+    if not ok:
+        print(text[-3000:])
+    return ok
+
+
 def pad_b_key_wait(args, work, display):
     """The controller's B closes the Controls window while it waits for a key (round settings, step 8)."""
     ok = True
-    # In edit mode Level select is gray: two downs go from Continue past it to Settings.
-    steps = [(6, 600)] + [(12, f) for f in (620, 630)] + [(0, 660)] + [(12, f) for f in (670, 680)] + \
+    # In edit mode there is no Checkpoint and Level select is gray: one Down goes from Continue to Settings.
+    steps = [(6, 600), (12, 620)] + [(0, 660)] + [(12, f) for f in (670, 680)] + \
         [(0, 690), (0, 700), (1, 800)]
     plan = ",".join("b:%d:%d:%d" % (button, f, f + 3) for button, f in steps)
     program = Program(args, work, "pad-b-key", display, {"G64_TEST_MENU_LOG": "1", "SDL_VIDEO_WINDOW_POS": "0,0",
@@ -1013,13 +1064,15 @@ def rows(args, work, display):
     a game alone, the level editor, its canvas, a pack whose script hides Checkpoint and whose host has options,
     the Deluxe style, and a Singleplayer session with practice. The log names the rows each time the menu opens."""
     ok = True
+    # At frame 400 the editor still waits for the end of level 13's opening. On the canvas the host edits by then: a
+    # parked glove has no Checkpoint.
     base = "Continue, Checkpoint, Level select, Settings, Custom, Menu, Exit"
     hide = os.path.join(ROOT, "packs-extra", "hide-and-seek")
     cases = (
         ("alone", None, None, base, "Back to the hub, Leave"),
         ("editor", ["--edit-level", "13"], None,
          "Continue, Checkpoint, Level select (gray), Settings, Menu, Invite, Exit", "Leave"),
-        ("canvas", ["--canvas"], None, "Continue, Checkpoint, Settings, Menu, Invite, Exit", "Leave"),
+        ("canvas", ["--canvas"], None, "Continue, Settings, Menu, Invite, Exit", "Leave"),
         ("hidepack", ["--pack", hide, "--start-level", "13"], None,
          "Continue, Level select, Settings, Mod options, Custom, Menu, Exit", "Back to the hub, Leave"),
         ("deluxe", None, "[appearance]\npause_style=6\n",
@@ -1125,6 +1178,7 @@ def main():
             ok &= settings(args, work, display)
             ok &= pad_b(args, work, display)
             ok &= pad_b_key_wait(args, work, display)
+            ok &= pad_name(args, work, display)
         if args.round in (None, "settings", "padmenu"):
             ok &= pad_menu(args, work, display)
     finally:

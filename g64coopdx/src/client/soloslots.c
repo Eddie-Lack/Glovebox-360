@@ -94,14 +94,14 @@ int g64_slots_read(const uint8_t *data, size_t size, const char cart[4], int on,
             continue;
         s = data + SLOTS_AT + SLOT_SIZE * i;
         o->used = 1;
-        /* The name as the game's font draws it: only its letters and digits are kept. The game leaves 0 bytes after a
-           short name. */
+        /* The name as the game's font draws it: the letters, digits and signs of the game's name screen are kept. The
+           game leaves 0 bytes after a short name. */
         for (k = 0; k < 3; k++) {
             char c = (char)s[k];
-            o->name[k] = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ? c
-                         : c >= 'a' && c <= 'z'                           ? c - 32
-                         : c == 0 || c == ' '                             ? ' '
-                                                                          : '-';
+            o->name[k] = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c != 0 && strchr("!?:-'.,", c)) ? c
+                         : c >= 'a' && c <= 'z'                                                       ? c - 32
+                         : c == 0 || c == ' '                                                         ? ' '
+                                                                                                      : '-';
         }
         for (k = 3; k > 0 && o->name[k - 1] == ' '; k--)
             ;

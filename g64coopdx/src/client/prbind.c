@@ -167,6 +167,9 @@ static int find_key(const char *const *keys, int count, const char *word) {
 /* The buttons that a binding may have: every button of the controller. */
 #define ALL_BUTTONS 0xFF3F
 
+/* Start alone on controller 1 opens the pause menu, the controller's only way to it. */
+static int start_alone(unsigned buttons, unsigned where) { return buttons == PR_START && where == 0; }
+
 static int parse_line(pr_settings *s, const char *p, const char *end) {
     char key[24], name[24];
     unsigned a, b, c;
@@ -186,7 +189,8 @@ static int parse_line(pr_settings *s, const char *p, const char *end) {
     if (strcmp(key, "bind") == 0) {
         if (read_word(&p, end, name, sizeof name) != 0 || (i = find_key(actionKeys, PR_ACTIONS, name)) < 0 ||
             read_number(&p, end, &a) != 0 || read_number(&p, end, &b) != 0 || (a & ~(unsigned)ALL_BUTTONS) != 0 ||
-            b > (PR_STICK_RIGHT << PR_BIND_STICK_SHIFT) || ((b & PR_BIND_PORT2) && b != PR_BIND_PORT2))
+            b > (PR_STICK_RIGHT << PR_BIND_STICK_SHIFT) || ((b & PR_BIND_PORT2) && b != PR_BIND_PORT2) ||
+            start_alone(a, b))
             return 0;
         set_binding(s, i, (uint16_t)a, (int)b);
         return 1;
@@ -323,9 +327,10 @@ static void bindings_capturing(pr_input *in, pr_settings *s) {
     if (in->captureStarted) {
         in->captureButtons |= (in->captureWhere & PR_BIND_PORT2) ? in->held2 : in->held;
         if (held == 0) {
-            /* B alone on controller 1 is "back", and the menu's own four C buttons never bind: both leave the
-             * binding as it was. */
+            /* B alone on controller 1 is "back", Start alone is the pause menu's, and the menu's own four C buttons
+             * never bind: each leaves the binding as it was. */
             if (!(in->captureButtons == PR_B && in->captureWhere == 0) &&
+                !start_alone(in->captureButtons, in->captureWhere) &&
                 !((in->captureButtons & PR_C_ALL) == PR_C_ALL && !(in->captureWhere & PR_BIND_PORT2))) {
                 int a;
                 for (a = 0; a < PR_ACTIONS; a++)

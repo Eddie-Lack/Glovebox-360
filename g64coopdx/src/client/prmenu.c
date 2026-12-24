@@ -406,6 +406,8 @@ void pr_menu_input(uint16_t pressed, uint16_t held) {
             if (hooks.message)
                 hooks.message("");
             pr_menu_view = item->view;
+            /* A direction held since the list doesn't run on in the page. */
+            blockedDirs = DIRECTIONS;
             if (pr_menu_view->open != NULL)
                 pr_menu_view->open();
             break;

@@ -1243,8 +1243,17 @@ static void tools(Engine *e, const void *boot) {
         }
     }
     run(200);
-    /* Pokes: a write, a freeze that holds against a change, its end, a flip and the end of all. */
-    g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 4), 0, lives_address(), 8);
+    /* Pokes: a write, a freeze that holds against a change, its end, a flip and the end of all. A write that waits can
+       be read, and a second one to the same place takes its place. */
+    {
+        g64_cheat_msg m, none;
+        memset(&m, 0, sizeof m);
+        g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 4), 0, lives_address(), 6);
+        g64_iclient_poke(player, 0, G64_POKE_A(0, G64_POKE_WRITE, 4), 0, lives_address(), 8);
+        check(g64_iclient_cheat_waiting(player, 0, &m) == 0 && m.op == G64_CHEAT_POKE && m.value == 8 &&
+                  m.address == lives_address() && g64_iclient_cheat_waiting(player, 1, &none) == -1,
+              "two writes to one place before a frame runs are one request, with the second value");
+    }
     settle();
     check(game_lives() == 8, "a poke writes the lives");
     g64_iclient_poke(player, 0, G64_POKE_A(1, G64_POKE_FREEZE, 4), 0, lives_address(), 3);

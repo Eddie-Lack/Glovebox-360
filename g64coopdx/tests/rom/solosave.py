@@ -26,7 +26,8 @@ table's recording changes nothing in the game: solo gives the same memory hash w
 The runs above start at the file select: SINGLEPLAYER's SKIP TITLE (settings.ini's [solo] solo_skip_boot)
 is on in them. The last runs show the console's boot, solo's default: the logos, the fly-through and the title menu,
 a demo after 600 idle frames, OPTIONS and its HI SCORES, then START and CONTINUE's file. NEW GAME and CHOSIS work
-after the boot, and B on the file select goes back to the game's title menu. --boot runs only these.
+after the boot, and B on the file select goes back to the game's title menu. B there goes back to the start screen.
+--boot runs only these.
 
     tests/rom/solosave.py --rom ROM --exe weemitt/build/studio64/weemitt-studio
     tests/rom/solosave.py --rom ROM --exe weemitt/build/studio-windows64/weemitt-studio.exe --wine wine
@@ -331,6 +332,13 @@ def boot(r, last):
     check(again is not None and "solo: the game's title menu" not in log,
           "after the boot, B on the file select goes back to the game's title menu (%s)" % seen)
     check("solo: file" not in log, "no game started")
+
+    # 21. One more B, on the title menu, goes back to the start screen. No test option leaves the game.
+    log = r.single(["a", "w", "w", "w", "a"], {}, BOOT + [(900, A), (1250, B), (1450, B), (1800, B)])
+    seen = shows(log)
+    again = first(seen, "the title menu", first(seen, "the file select") or 10 ** 9)
+    check(again is not None and "solo: B on the title menu" in log and "solo: file" not in log,
+          "B on the title menu goes back to the start screen (%s)" % seen)
 
 
 def main():

@@ -307,6 +307,16 @@ static void settings(void) {
     check(pr_settings_parse(&b, "menu_opacity 3\n", 15) == -1 && b.menuOpacity == 5,
           "a file without the first line is not a settings file");
     {
+        static const char start[] = "g64coopdx practice settings 2\nbind hide_hud 4096 0\nbind warp 4096 2\n"
+                                    "bind reset 4128 0\n";
+        pr_settings_default(&b);
+        pr_settings_default(&a);
+        pr_settings_parse(&b, start, sizeof start - 1);
+        check(b.bindButtons[PR_ACT_HUD] == a.bindButtons[PR_ACT_HUD] && b.bindButtons[PR_ACT_WARP] == PR_START &&
+                  b.bindButtons[PR_ACT_RESET] == (PR_START | PR_L),
+              "a file's binding of Start alone is left out, and Start with a stick or a button is kept");
+    }
+    {
         static const char bad[] = "g64coopdx practice settings 1\nmenu_opacity 9\nhud nothing 1 2 3\nbind 99 1 0\n"
                                   "menu_across 1\nhud timer 1 200 300\ntrainer_hold 0\ntrainer_hold 5\n"
                                   "hud trainer_log 1 161 20\n\x01\x02\n";
@@ -538,6 +548,33 @@ static void view_tools(void) {
         press(PR_B);
         check(pr_menu_view == NULL, "B leaves the frame log");
         pr_state.frameLog = 0;
+        back_out();
+    }
+    {
+        /* Start alone keeps the pause menu; with the stick held it can be bound. */
+        static const char *const hide[] = {"Bindings", "Hide HUD"};
+        uint16_t was = pr_set.bindButtons[PR_ACT_HUD];
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        check(go(hide, 2), "Bindings has Hide HUD");
+        press(PR_A);
+        game_frame(0, 0, 0, 0);
+        game_frame(0, 0, 0, 0);
+        press(PR_START);
+        check(pr_in.capturing < 0 && pr_set.bindButtons[PR_ACT_HUD] == was, "Start alone leaves a binding as it was");
+        back_out();
+    }
+    {
+        /* All cheats off: the rows say off at once, a second press changes nothing, and a later pick comes on. */
+        static const char *const all[] = {"Game", "Cheats", "All cheats off"};
+        while (strcmp(pr_menu_row(), "Warp") != 0)
+            press(PR_UP);
+        pr_state.cheatToggles = 1u << 3;
+        check(go(all, 3), "Cheats has All cheats off");
+        press(PR_A);
+        press(PR_A);
+        check(pr_state.cheatToggles == 1u << 22, "All cheats off drops what was chosen before, and stays chosen");
+        pr_state.cheatToggles = 0;
         back_out();
     }
     {

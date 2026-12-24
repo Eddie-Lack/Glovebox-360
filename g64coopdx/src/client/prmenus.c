@@ -253,7 +253,13 @@ static void cheat_text(char *buf, int size, int arg) {
         on_off(buf, size, prt_cheat_on(arg) ^ ((pr_state.cheatToggles >> arg) & 1));
 }
 
-static void toggle_cheat(int arg) { pr_state.cheatToggles ^= 1u << arg; }
+/* All cheats off takes the place of what was chosen before it. */
+static void toggle_cheat(int arg) {
+    if (arg == 22)
+        pr_state.cheatToggles = 1u << 22;
+    else
+        pr_state.cheatToggles ^= 1u << arg;
+}
 
 #define CHEAT(n) STATE(cheatNames[n], toggle_cheat, cheat_text, n)
 static const pr_item cheatItems[] = {

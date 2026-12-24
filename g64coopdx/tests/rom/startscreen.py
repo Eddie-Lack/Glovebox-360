@@ -116,6 +116,11 @@ class Program:
         if self.proc.poll() is None:
             self.proc.terminate()
             try:
+                self.proc.wait(0.5)
+            except subprocess.TimeoutExpired:
+                # The level editor with unsaved edits asks first. The second close ends it.
+                self.proc.terminate()
+            try:
                 self.proc.wait(10)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
@@ -254,10 +259,10 @@ def round_one(args, work, display):
         ok &= check(joiner.wait_for(r"Start leaves the game that ended", 10, "log") is not None,
                     "Start leaves the game that ended")
         end = time.time() + 20
-        while time.time() < end and "start screen page:" not in joiner.text()[before:]:
+        while time.time() < end and "start screen page: JOIN GAME" not in joiner.text()[before:]:
             time.sleep(0.3)
-        ok &= check(joiner.proc.poll() is None and "start screen page:" in joiner.text()[before:],
-                    "the removed joiner is back on the start screen")
+        ok &= check(joiner.proc.poll() is None and "start screen page: JOIN GAME" in joiner.text()[before:],
+                    "the removed joiner is back on JOIN GAME")
     finally:
         host.stop()
         joiner.stop()
@@ -285,7 +290,7 @@ def round_two(args, work, display):
             pass
         gone = time.time()
         ok &= check(host.proc.poll() is not None, "the host leaves")
-        m = joiner.wait_for(r"g64coopdx: the host stopped answering", 15, "log")
+        m = joiner.wait_for(r"g64coopdx: the host left", 15, "log")
         ok &= check(m is not None and time.time() - gone < 6,
                     "the joiner learns at once that the host left (%.1f s)" % (time.time() - gone))
     finally:

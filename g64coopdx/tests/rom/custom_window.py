@@ -239,9 +239,9 @@ def nonstop(args, work, display):
 
 
 def press(args, work, display):
-    """Return held on SINGLEPLAYER, and pressed twice on HOST GAME's START."""
+    """Return held on SINGLEPLAYER, and pressed twice on HOST GAME's START. After the game, HOST GAME shows at START."""
     ok = True
-    one = Program(args, work, "press", display, {"WEEMITT_WINDOW_SIZE": "960x720"}, [])
+    one = Program(args, work, "press", display, {"WEEMITT_WINDOW_SIZE": "960x720", "G64_TEST_LEAVE": "300"}, [])
     pid = one.proc.pid
     try:
         ok &= check(one.wait_for(r"start screen page: MAIN\n", 90) is not None, "the start screen opens")
@@ -261,6 +261,8 @@ def press(args, work, display):
                     "the second quick Return does nothing there")
         xmouse(display, pid, "key", "Return")
         ok &= check(one.wait_for(r"player 1 of \d+, level", 60, "log") is not None, "Return on START NOW starts the game")
+        ok &= check(one.wait_for(r"back to the start screen(.|\n)*start screen page: HOST GAME\nstart screen rows: .*\n"
+                                 r"start screen row 3: START\n", 90) is not None, "after the game, HOST GAME at START")
         if not ok:
             print(one.text()[-3000:])
     finally:

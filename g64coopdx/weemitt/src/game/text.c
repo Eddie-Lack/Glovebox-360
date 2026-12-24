@@ -156,6 +156,26 @@ void ClearAllText(void) {
     }
 }
 
+/* g64coopdx: the online pause menu's pane (g64players.c, G64PaneView) covers the texts that reach into its box, from
+   x0, y0 to x1, y1. The pane is see-through, and the list draws a new text before the older ones: they would stand over
+   its rows. The HUD's counts stay: they only touch its corner. In a view only, which gives the game its texts back. */
+void G64TextsCover(s32 x0, s32 y0, s32 x1, s32 y1) {
+    Font *was = currentFont;
+    Text *text;
+    s32 i;
+
+    for (text = textList.head.next; text != &textList.head; text = text->next) {
+        for (i = 0; i < MAX_STATS && stats[i].text != text; i++) {
+        }
+        currentFont = text->font;
+        if (i == MAX_STATS && text->x < x1 && text->y < y1 && text->y + text->scaleY * 12.0f > y0
+            && text->x + GetStringPixelLength(text->str, 1.0f, 1.0f) * text->scaleX > x0) {
+            text->oneShot = 2;
+        }
+    }
+    currentFont = was;
+}
+
 /* g64coopdx: the HUD's counts keep their side of the screen in a widened picture (overlay.c, G64HudSide). */
 static s32 HudTextSide(Text *text) {
     extern s32 g64HudStats;
@@ -203,6 +223,10 @@ void ShowText(void) {
                     currentFont = was;
                     if (text->x + before / 2.0f > 158.0f && text->x + before / 2.0f < 162.0f) {
                         font_set_pos(text->x - 1 - (s32)((after - before) / 2.0f), text->y - 1);
+                    } else if (after > before && text->x + after > 304.0f) {
+                        /* A long key name at the picture's right edge: the line moves left by what would be cut. */
+                        f32 cut = text->x + after - 304.0f;
+                        font_set_pos(text->x - 1 - (s32)(cut < after - before ? cut : after - before), text->y - 1);
                     }
                     font_show_string(PORT_OUT(Gfx, &glistp), shown, text->font);
                 } else {

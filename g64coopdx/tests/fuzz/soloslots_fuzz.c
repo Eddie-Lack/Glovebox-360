@@ -38,7 +38,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             abort();
         for (k = 0; o->name[k]; k++)
             if (!((o->name[k] >= 'A' && o->name[k] <= 'Z') || (o->name[k] >= '0' && o->name[k] <= '9') ||
-                  o->name[k] == '-'))
+                  strchr("!?:-'.,", o->name[k])))
                 abort();
     }
     if (size < sizeof file)

@@ -49,9 +49,19 @@ static void groups(void) {
     memset(&f, 0, sizeof f);
     f.host = f.lobby = f.levelsAllowed = 1;
     expect(&f, G64_PAUSE_EXIT_LIST, "Back, Back to the hub, Back to the lobby, Leave", "a host's ways out");
-    check(g64_pause_asks(G64_PAUSE_ROW_LOBBY) && g64_pause_asks(G64_PAUSE_ROW_LEAVE) &&
-              !g64_pause_asks(G64_PAUSE_ROW_HUB),
+    check(g64_pause_asks(&f, G64_PAUSE_ROW_LOBBY) && g64_pause_asks(&f, G64_PAUSE_ROW_LEAVE) &&
+              !g64_pause_asks(&f, G64_PAUSE_ROW_HUB),
           "Back to the lobby and Leave ask first");
+
+    /* A pack's script moves everyone with each exit: only the host has Back to the hub, and it asks. */
+    f.together = 1;
+    expect(&f, G64_PAUSE_EXIT_LIST, "Back, Back to the hub, Back to the lobby, Leave",
+           "a host's ways out where players stay together");
+    check(g64_pause_asks(&f, G64_PAUSE_ROW_HUB), "Back to the hub asks first where it moves every player");
+    f.host = f.lobby = 0;
+    expect(&f, G64_PAUSE_EXIT_LIST, "Back, Leave", "a joiner's ways out where players stay together");
+    f.together = 0;
+    f.host = f.lobby = 1;
 
     /* The host of a pack with options. */
     f.options = 1;
