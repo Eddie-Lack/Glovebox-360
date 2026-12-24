@@ -61,7 +61,9 @@ def run(args, work, display):
     home = os.path.join(work, "glod")
     folder = os.path.join(home, "g64coopdx", "Glover")
     shutil.copytree(os.path.join(ROOT, "packs-extra", "glod"), os.path.join(folder, "packs", "glod"))
-    env = {"G64_LAUNCHER_KEYS": ";".join(",".join(v) for v in (FIRST, SECOND, THIRD, FOURTH)), "G64_TEST_INPUT": "1-99999:8000:0:0"}
+    env = {"G64_LAUNCHER_KEYS": ";".join(",".join(v) for v in (FIRST, SECOND, THIRD, FOURTH)), "G64_TEST_MENU_LOG": "1",
+           # The throttle, and the pause menu for a moment in each race.
+           "G64_TEST_INPUT": "1-99999:8000:0:0;200-200:9000:0:0;260-260:9000:0:0"}
     if args.shots:
         env["G64_TEST_SHOTS"] = os.path.join(args.shots, "glod-") + ":300,1500,2600"
     one = Program(args, work, "glod", display, env, [])
@@ -91,6 +93,11 @@ def run(args, work, display):
     ok &= check([p for p, _ in found[:10]] == ["MAIN", "SINGLEPLAYER", "GLOD", "GLOD NAME", "GLOD MODES", "GLOD GARAGE",
                                              "GLOD PARTS", "GLOD LINE", "GLOD PARTS", "GLOD GARAGE"],
                 "SINGLEPLAYER's GLOD, a slot, its name, its modes, the garage, PARTS and a line")
+    menus = re.findall(r"the pause menu's rows: (.*)\n", text)
+    ok &= check(menus[:1] == ["Continue, Settings, Menu, Exit"] and "the pause menu's ways out: Leave\n" in text,
+                "a race of the tournament has no way to another track or to other rules (%s)" % menus[:1])
+    ok &= check(len(menus) > 1 and "Level select" in menus[1] and "Mod options" in menus[1] and
+                "Checkpoint" not in menus[1], "a time trial has both, and no Checkpoint (%s)" % menus[1:2])
     rows = rows_of(found, "GLOD MODES")
     ok &= check(rows == ["TOURNAMENT", "FREE PLAY", "TIME TRIAL", "GARIB DASH", "BALL RUN"],
                 "a slot's modes (%s)" % rows)

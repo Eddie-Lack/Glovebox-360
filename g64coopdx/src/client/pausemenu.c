@@ -29,6 +29,10 @@ static const struct {
 static int row_shows(const g64_pause_facts *f, int row) {
     if (row >= 0 && row < G64_PAUSE_ROWS && (f->hidden & G64_PAUSE_SCRIPT_ROWS & (1u << row)))
         return 0;
+    /* A cup's race runs to its end or is left. */
+    if (f->cup && (row == G64_PAUSE_ROW_LEVELS || row == G64_PAUSE_ROW_OPTIONS || row == G64_PAUSE_ROW_CUSTOM ||
+                   row == G64_PAUSE_ROW_HUB))
+        return 0;
     switch (row) {
     /* The canvas's level is the canvas: there is no other to select. */
     case G64_PAUSE_ROW_LEVELS: return !f->canvas;

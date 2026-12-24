@@ -199,6 +199,12 @@ static unsigned optionsSet;
 static g64_pack_option sessionOptions[G64_SCRIPTS_MAX][G64_PACK_OPTIONS];
 static int sessionValues[G64_SCRIPTS_MAX][G64_PACK_OPTIONS];
 
+/* Glod's races from its own pages. podCup: a race of the tournament, whose track, rules and options stay as they are.
+   podChanged: the player changed an option, a cheat, the scale or the level since the game started. */
+static int podCup, podChanged;
+void netplay_set_pod_cup(int on) { podCup = on != 0; }
+int netplay_pod_changed(void) { return podChanged; }
+
 void netplay_set_pack_options(const int values[16], unsigned set) {
     int n;
     for (n = 0; n < G64_PACK_OPTIONS; n++)
@@ -218,6 +224,8 @@ const g64_pack_option *netplay_options(int script) {
 
 int netplay_has_options(void) {
     int s;
+    if (podCup)
+        return 0;
     for (s = 0; s < G64_SCRIPTS_MAX; s++)
         if (netplay_options(s))
             return 1;
@@ -232,6 +240,7 @@ void netplay_set_option(int script, int n, int value) {
     const g64_pack_option *o = netplay_options(script);
     if (!o || n < 0 || n >= G64_PACK_OPTIONS || !o[n].set)
         return;
+    podChanged = 1;
     sessionValues[script][n] = g64_pack_option_clamp(&o[n], value);
     g64_ihost_set_script_option(ihost, script, n, sessionValues[script][n]);
     if (script == 0)
@@ -261,8 +270,12 @@ static g64_iclient *iclient;
 int G64CustomGet(int i);
 static short customShown[G64C_COUNT];
 
-int netplay_custom_shows(void) { return (ihost || iclient) && !netplay_editor(); }
+int netplay_custom_shows(void) { return (ihost || iclient) && !netplay_editor() && !podCup; }
 int netplay_custom_may_change(void) { return ihost != NULL && !netplay_editor(); }
+/* The custom options that the Non-stop pack has an option of the same name for, as for the balls: the pack's counts, and
+   the custom option does nothing. The CUSTOM page leaves them out too (g64custompage.h, custom_pack_has). */
+static unsigned char customByPack[G64C_COUNT];
+int netplay_custom_has(int i) { return i >= 0 && i < G64C_COUNT && !customByPack[i]; }
 int netplay_custom_value(int i) {
     short now[G64C_COUNT];
     if (i < 0 || i >= G64C_COUNT)
@@ -283,6 +296,7 @@ void netplay_set_custom_value(int i, int value) {
     value = g64_custom_clamp(i, value);
     if (now[i] == value)
         return;
+    podChanged = 1;
     now[i] = (short)value;
     g64_ihost_set_custom(ihost, now);
     g64_custom_text(i, value, text, sizeof text);
@@ -1301,6 +1315,7 @@ const char *netplay_cheat_name(int num) { return num >= 0 && num < NETPLAY_CHEAT
 static void practice_mark(const char *why);
 static void cheat_ask(int op, int target, int a, int b) {
     if (iclient && active && cheatView.allowed) {
+        podChanged = 1;
         g64_iclient_cheat(iclient, op, target, a, b);
         /* A cheat makes the try a modified one; a level select starts a new try anyway. */
         if (op != G64_CHEAT_SEND)
@@ -1330,12 +1345,14 @@ static int scale_chat(const char *text) {
     int r = g64_scale_command(text, s);
     if (r == 0)
         return 0;
-    if (r < 0)
+    if (r < 0) {
         chat_add(-1, "Scale invalid");
-    else if (!iclient || !active)
+    } else if (!iclient || !active) {
         chat_add(-1, "Scale refused");
-    else
+    } else {
+        podChanged = 1;
         g64_iclient_scale(iclient, s);
+    }
     return 1;
 }
 /* /reload: in a game that only this machine plays, from Singleplayer or from a pack's PLAY, the packs' scripts are
@@ -2494,8 +2511,9 @@ int netplay_start_single(int mode, int practice, int slot, int level, const char
 
 int netplay_single(void) { return active || cstate != C_IDLE ? singleMode : 0; }
 
-/* Every game may use cheats: Singleplayer's LEVEL SELECT too, with its cheats off at the start. */
-int netplay_cheats_offered(void) { return 1; }
+/* Every game may use cheats, Singleplayer's LEVEL SELECT too, with its cheats off at the start. Only a race of Glod's
+   tournament has none. */
+int netplay_cheats_offered(void) { return !podCup; }
 
 /* The session's progress goes back into the save file it started from: the level bits and the all-garib bits are
    joined, and the hub's target and level take the larger value (g64_slots_merge). The file is read again first: it
@@ -3384,7 +3402,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             }
             /* Only the level editor's game has edit mode. The host enforces it for every player. */
             g64_ihost_set_edit(ihost, netplay_editor());
-            /* A host that offers no cheats refuses them, its own too. Every game offers them now. */
+            /* A host that offers no cheats refuses them, its own too. */
             g64_ihost_set_cheats(ihost, netplay_cheats_offered());
             /* Practice's reset and savestates: Singleplayer's one-player sessions only. A game without the practice
                tools keeps the reset for /reload. */
@@ -3399,6 +3417,7 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             for (p = 0; p < addons_playing(); p++)
                 session_options(p + (pack.script ? 1 : 0), (const char *)addons[p].script, addons[p].scriptSize,
                                 addonOptionValues[p + addonFirst], addonOptionsSet[p + addonFirst]);
+            podChanged = 0;
             for (p = 0; p < players && p < G64_SESSION_MAX_PLAYERS; p++) {
                 seenEpoch[p] = g64_session_epoch(session, p);
                 inNoted[p] = (int)((members >> p) & 1);
@@ -4522,6 +4541,7 @@ static void pause_facts(g64_pause_facts *f) {
     f->deluxe = pauseStyle == G64_PAUSE_DELUXE;
     f->hidden = pauseHidden;
     f->together = exitMovesAll && others_in();
+    f->cup = podCup;
 }
 
 /* The rows of a list (G64_PAUSE_MAIN_LIST or G64_PAUSE_EXIT_LIST), and the Esc menu's rows. */
@@ -4731,7 +4751,7 @@ void netplay_pause_toggle(void) {
    player as the target. A host without cheats still takes this one request. A
    player in the Forge's edit mode stays where they are when sent: there the row is gray. */
 static int level_select_allowed(void) {
-    return active && iclient && !netplay_canvas() && !netplay_forge_active() && !netplay_forge_waiting() &&
+    return active && iclient && !podCup && !netplay_canvas() && !netplay_forge_active() && !netplay_forge_waiting() &&
            (me == 0 || cheatView.open);
 }
 int netplay_level_select_allowed(void) { return level_select_allowed(); }
@@ -4740,6 +4760,8 @@ void netplay_level_select(int level) {
         return;
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: level select sends this player to level %d", level);
+    if (level != netplay_player_level(me))
+        podChanged = 1;
     g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, level, 0);
     pr_wait_for(PR_WAIT_LEVEL);
 }
@@ -9553,7 +9575,7 @@ static void duck_sound(void) {
 
 /* Glod's tournament: the race's results, kept each frame while it runs. With podEnd set, the session ends a while
    after the race does. A race left before its end has no results. */
-static int podEnd, podCount, podOver;
+static int podEnd, podCount, podOver, podLevel;
 static netplay_pod_record podRecords[16];
 
 void netplay_set_pod_end(int on) {
@@ -9562,8 +9584,9 @@ void netplay_set_pod_end(int on) {
     podOver = 0;
 }
 
-int netplay_pod_results(netplay_pod_record *out, int max) {
+int netplay_pod_results(netplay_pod_record *out, int max, int *level) {
     int k;
+    *level = podLevel;
     if (!podOver)
         return 0;
     for (k = 0; k < podCount && k < max; k++)
@@ -9737,6 +9760,7 @@ static void pod_results(void) {
     for (k = 0; k < 16 && G64PodResult(k, &podRecords[n]); k++)
         n++;
     podCount = n;
+    podLevel = g64_iclient_level(iclient);
     /* A next race after this one (the option AUTO NEXT) starts without results. */
     podOver = G64PodOver() ? 1 : podEnd ? podOver : 0;
     if (podEnd && podOver && !pauseQuit) {
@@ -10118,8 +10142,9 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     {
         unsigned hid = G64RulesPauseHidden();
         pauseHidden = ((hid & 1u) ? 1u << G64_PAUSE_ROW_CHECKPOINT : 0) | ((hid & 2u) ? 1u << G64_PAUSE_ROW_HUB : 0);
-        /* A basketball match moves its players itself, and a glove that the Forge parked stays where it is. */
-        if (hoopsOn || G64ForgeParked(me))
+        /* A basketball match and a pod race move their players themselves, and a glove that the Forge parked stays where
+           it is. */
+        if (hoopsOn || G64PodRunning() || G64ForgeParked(me))
             pauseHidden |= 1u << G64_PAUSE_ROW_CHECKPOINT;
     }
     for (int i = 0; i < G64C_COUNT; i++)
