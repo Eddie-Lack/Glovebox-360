@@ -3486,6 +3486,18 @@ static int prToolsHave;
 static int prLivesWant, prHealthWant;
 static void pr_test_log(void);
 static int practiceHeld, practiceMenuStop, practiceSlot, practiceHud;
+
+/* What a practice request waits for: a save, a load, or a new game of a level (a reset, a warp, Level select). Each is
+   a session event that the host puts on a later frame. With frame advance on, the gate lets frames run until it has
+   happened, or for PR_WAIT_FRAMES at most. text is the message to show then. */
+enum { PR_WAIT_NONE, PR_WAIT_SAVE, PR_WAIT_LOAD, PR_WAIT_LEVEL };
+#define PR_WAIT_FRAMES 10
+static struct {
+    int what, frames, instance;
+    unsigned count; /* the slots' saves or loads when it has happened */
+    char text[32];
+} prWait;
+static void pr_wait_for(int what);
 static netplay_practice_info practiceInfo;
 static int practiceTold = -1;
 
@@ -3818,13 +3830,9 @@ static void practice_view(void) {
         G64PracticeInspect(&inspectNow);
         inspectHave = 1;
     }
-    if (pr_menu_open || pr_set.hud[PR_HUD_BALL].on || pr_set.hud[PR_HUD_ACTION].on || prLivesWant >= 0 ||
-        prHealthWant >= 0) {
-        G64PracticeInspect(&prInspect);
-        prInspectHave = 1;
-    } else {
-        prInspectHave = 0;
-    }
+    /* In every frame: the practice menu shows the lives and the health as it opens, and holds the game from then on. */
+    G64PracticeInspect(&prInspect);
+    prInspectHave = 1;
     G64PracticeTrainers(&trainerNow);
     trainerHave = 1;
     /* Milestone 12: the game's tools, the memory view's copy and the full-game timer. */
@@ -4207,6 +4215,7 @@ void netplay_practice_save(void) {
     if (!netplay_practice())
         return;
     g64_iclient_cheat(iclient, G64_CHEAT_SAVE_STATE, me, practiceSlot, 0);
+    pr_wait_for(PR_WAIT_SAVE);
     snprintf(what, sizeof what, "save slot %d", practiceSlot + 1);
     practice_log(what);
 }
@@ -4219,6 +4228,7 @@ void netplay_practice_load(void) {
     if (!netplay_practice_can_load())
         return;
     g64_iclient_cheat(iclient, G64_CHEAT_LOAD_STATE, me, practiceSlot, 0);
+    pr_wait_for(PR_WAIT_LOAD);
     practice_mark("load");
     snprintf(what, sizeof what, "load slot %d", practiceSlot + 1);
     practice_log(what);
@@ -4236,6 +4246,7 @@ void netplay_practice_reset(void) {
     if (!netplay_practice() || g64_iclient_moving(iclient))
         return;
     g64_iclient_cheat(iclient, G64_CHEAT_RESTART, me, 0, 0);
+    pr_wait_for(PR_WAIT_LEVEL);
     practice_log("reset");
 }
 int netplay_practice_paused(void) { return practiceGate.paused; }
@@ -4539,6 +4550,7 @@ void netplay_level_select(int level) {
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: level select sends this player to level %d", level);
     g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, level, 0);
+    pr_wait_for(PR_WAIT_LEVEL);
 }
 
 /* The pause menu's Checkpoint: the gates this player may go back to. The choice goes in their input for a few frames
@@ -5206,6 +5218,7 @@ static int prInstance = -1;      /* the instance this machine plays in, as last 
 static int prInstanceFrames;     /* window frames in it */
 static int prWarpGive;           /* 1: Warp's lives, garibs and power-up go to the next level */
 static int prLoadLevel = -1;     /* a load that waits for its slot's level, or -1 */
+static int prLoadFrom;           /* the instance it was asked in */
 static int prLoadSlot;
 static int prSettingsStatus;     /* 0 none, 1 saved, 2 loaded, 3 defaults, 4 failed */
 static int prLivesWant = -1, prHealthWant = -1;
@@ -5259,6 +5272,7 @@ static void pr_session_start(void) {
     prInstanceFrames = prWarpGive = 0;
     prLoadLevel = -1;
     prLivesWant = prHealthWant = -1;
+    memset(&prWait, 0, sizeof prWait);
     prSoundKey = -1;
     prWantSaveFile = 0;
     prPad2 = 0;
@@ -5537,18 +5551,55 @@ static void pr_record_check(void) {
     prRecCheck = 0;
 }
 
+static void pr_wait_for(int what) {
+    unsigned now = what == PR_WAIT_SAVE ? rb_engine_slot_saves() : rb_engine_slot_loads();
+    /* Two of a kind: the wait is for the second one. */
+    prWait.count = (what == prWait.what ? prWait.count : now) + 1;
+    prWait.what = what;
+    prWait.frames = PR_WAIT_FRAMES;
+    prWait.instance = g64_iclient_instance(iclient);
+    prWait.text[0] = 0;
+}
+
+/* 1 while the gate of frame advance lets frames run: for a request, for a load that waited for its level, for a choice
+   in the player's input (Checkpoint), and on the way to another level, where there is no frame to hold. */
+static int pr_wait_runs(void) {
+    return prWait.what != PR_WAIT_NONE || (prLoadLevel >= 0 && g64_iclient_instance(iclient) != prLoadFrom) ||
+           actionFrames > 0 || g64_iclient_moving(iclient);
+}
+
+/* After each frame of the local game: whether what the request asked for has happened. */
+static void pr_wait_check(void) {
+    int done = prWait.what == PR_WAIT_SAVE   ? (int)(rb_engine_slot_saves() - prWait.count) >= 0
+               : prWait.what == PR_WAIT_LOAD ? (int)(rb_engine_slot_loads() - prWait.count) >= 0
+                                             : g64_iclient_instance(iclient) != prWait.instance;
+    if (prWait.what == PR_WAIT_NONE)
+        return;
+    if (done && prWait.text[0])
+        pr_message(prWait.text);
+    else if (!done && prWait.frames <= 0 && prWait.what == PR_WAIT_LEVEL)
+        prLoadLevel = -1; /* the level never came: no load waits for it */
+    if (done || prWait.frames <= 0)
+        prWait.what = PR_WAIT_NONE;
+}
+
 static void pr_save(void) {
-    char what[32];
     if (!netplay_practice() || g64_iclient_moving(iclient))
         return;
     netplay_practice_set_slot(pr_state.slot);
     netplay_practice_save();
-    snprintf(what, sizeof what, "saved state %d", pr_state.slot + 1);
-    pr_message(what);
+    snprintf(prWait.text, sizeof prWait.text, "saved state %d", pr_state.slot + 1);
+}
+
+/* Loads the chosen slot, whose level this player is in. */
+static void pr_load_slot(void) {
+    if (!netplay_practice_can_load())
+        return;
+    netplay_practice_load();
+    snprintf(prWait.text, sizeof prWait.text, "loaded state %d", practiceSlot + 1);
 }
 
 static void pr_load(void) {
-    char what[32];
     int level = rb_engine_slot_level(pr_state.slot);
     if (!netplay_practice() || g64_iclient_moving(iclient))
         return;
@@ -5561,12 +5612,12 @@ static void pr_load(void) {
         /* The slot's level first: the load waits for it. */
         prLoadLevel = level;
         prLoadSlot = pr_state.slot;
+        prLoadFrom = g64_iclient_instance(iclient);
         g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, level, 0);
+        pr_wait_for(PR_WAIT_LEVEL);
     } else {
-        netplay_practice_load();
+        pr_load_slot();
     }
-    snprintf(what, sizeof what, "loaded state %d", pr_state.slot + 1);
-    pr_message(what);
 }
 
 static void pr_slow_set(void) {
@@ -5587,6 +5638,7 @@ void prt_action(int action) {
     case PR_ACT_WARP:
         if (pr_state.warpLevel < PR_WARP_LEVELS) {
             g64_iclient_cheat(iclient, G64_CHEAT_SEND, me, pr_state.warpLevel, 0);
+            pr_wait_for(PR_WAIT_LEVEL);
             prWarpGive = pr_state.warpLives || pr_state.warpGaribs || pr_state.warpPower;
             practice_log("warp");
         }
@@ -5952,11 +6004,28 @@ static void pr_history_step(uint16_t held) {
         prHistCount++;
 }
 
+/* The stick in the practice menu: a push is the D-pad's direction, as in the pause menu. Returns that D-pad bit, or 0.
+   A push from before the menu took it (a binding's capture, a tool's own page) counts once the stick has been let
+   go or turned. */
+static uint16_t pr_menu_stick(int takes) {
+    static uint16_t old;
+    int x = pr_in.stickX, y = pr_in.stickY, ax = abs(x), ay = abs(y);
+    uint16_t dir = ax <= 40 && ay <= 40 ? 0 : ay >= ax ? (y > 0 ? PR_UP : PR_DOWN) : x < 0 ? PR_LEFT : PR_RIGHT;
+    if (!takes)
+        old = dir;
+    else if (dir != old)
+        old = 0;
+    return dir == old ? 0 : dir;
+}
+
 static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int *ownPress) {
+    static uint16_t stickWas;
+    uint16_t stick;
     unsigned acts = 0;
     int kind, a;
     /* Noclip takes the D-pad and R: the bindings are off while it is on, as on the console. */
     kind = pr_input_frame(&pr_in, &pr_set, pr_menu_open, !pr_state.noclip, buttons, stickX, stickY, prPad2, &acts);
+    stick = pr_menu_stick(pr_menu_open && !pr_menu_view && pr_in.capturing < 0);
     pr_history_step(pr_in.held);
     pr_taps_step();
     prStrip.msgs++;
@@ -5975,12 +6044,13 @@ static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int
         return;
     }
     if (kind == PR_FRAME_MENU && pr_menu_open && pr_in.capturing < 0) {
-        pr_menu_input(pr_in.pressed, pr_in.held);
+        pr_menu_input((uint16_t)(pr_in.pressed | (stick & ~stickWas)), (uint16_t)(pr_in.held | stick));
         if (!pr_menu_open) {
             pr_menu_closed();
             practice_log("menu closed");
         }
     }
+    stickWas = stick;
     for (a = 0; a < PR_ACTIONS; a++)
         if ((acts >> a) & 1)
             prt_action(a);
@@ -6006,9 +6076,9 @@ static void pr_level_frame(void) {
        hold the game, else when it closes. */
     if (pr_state.cheatToggles && !(pr_menu_open && pr_set.menuPauses))
         prt_cheats_apply();
-    if (prLoadLevel >= 0 && prInstanceFrames > 2) {
+    if (prLoadLevel >= 0 && instance != prLoadFrom && prInstanceFrames > 2) {
         if (g64_iclient_level(iclient) == prLoadLevel)
-            netplay_practice_load();
+            pr_load_slot();
         prLoadLevel = -1;
     }
     /* The ball takes a power-up only once the level's opening is over: the in-game timer runs, or 150 frames
@@ -6872,8 +6942,8 @@ int netplay_practice_draw(pr_draw *d) {
     pr_draw_clear(d);
     if (!netplay_practice())
         return 0;
-    /* A tool that has the menu's panel shows nothing under it. */
-    if (!(pr_menu_open && pr_menu_view)) {
+    /* A tool that has the menu's panel shows nothing under it, and neither does the pause menu's pane. */
+    if (!(pr_menu_open && pr_menu_view) && !netplay_pause_shown()) {
         d->shadow = pr_set.hudShadow;
         pr_hud(d);
         pr_status(d);
@@ -9384,7 +9454,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         return 0;
     /* Practice's frame advance and slow motion: this window frame runs no game frame. The pause menu stops the game
        on its own, and takes no step from the gate. */
-    practiceHeld = netplay_practice() && !game_stopped() && !g64_practice_gate_run(&practiceGate);
+    practiceHeld = netplay_practice() && !game_stopped() && !g64_practice_gate_run(&practiceGate) &&
+                   !(practiceGate.paused && pr_wait_runs());
     /* With frame advance on, a pause menu that closes in this window frame runs no frame: a step picked there waits
        for the gate in the next one, where the host's tick and the local step run together. */
     practiceMenuStop = netplay_practice() && game_stopped() && practiceGate.paused;
@@ -9553,6 +9624,13 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         pr_input_step(&buttons, &stickX, &stickY, &prOwnPress);
     else
         prOwnPress = 0;
+    /* The buttons that the pause menu takes are no new presses for the practice menu once it closes: the A that picks
+       Practice would pick a row there too. */
+    if (netplay_practice() && pauseOpen) {
+        pr_in.held = buttons;
+        pr_in.held2 = prPad2;
+        pr_input_hide_held(&pr_in);
+    }
     pause_frame(buttons, stickX, stickY);
     duck_sound();
     {
@@ -9621,6 +9699,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         }
         g64_iclient_step(iclient, in);
         practiceStepped++;
+        if (prWait.frames > 0 && !g64_iclient_moving(iclient))
+            prWait.frames--;
     }
     if (g64_iclient_moving(iclient)) {
         snprintf(status, sizeof status, "g64coopdx - player %d of %d - going to level %d...", me + 1, players,
@@ -9698,6 +9778,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     if (netplay_practice()) {
         practice_view();
         pr_record_check();
+        pr_wait_check();
         pr_level_frame();
         pr_test_log();
     }

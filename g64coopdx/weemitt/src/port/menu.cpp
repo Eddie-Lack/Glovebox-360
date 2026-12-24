@@ -2953,20 +2953,12 @@ static void draw_practice_ghost() {
     list->AddEllipse(thumb, u * 0.4f, u * 0.2f, edge, -0.6f, 0, 1.5f);
 }
 
-/* Practice's HUD (docs/console-faithful.md, milestone 8): the in-game timer, the level's frames, the glove's place
-   and speed, the controller the game got, and frame advance, slow motion and the slot. Top left, over the picture.
-   Labels only. */
-/* g64coopdx: the practice menu, its HUD and its message (milestone 11, src/client/prtools.h). netplay.c gives a
-   list of rectangles and lines of text on a 320 by 240 screen; it is drawn here in a 4:3 box in the middle of the
-   game's picture, with the practice ROM's 5 by 7 font as runs of pixels. Nothing here changes the game. */
-static void draw_practice_menu() {
-    static pr_draw d;
+/* The box of the N64's screen in the game's picture: 4:3, as large as fits. Gives its top left corner, and returns the
+   window's pixels for each of its 320 by 240 points. */
+static float practice_box(float *ox, float *oy) {
     GfxSceneView view;
     ImVec2 size = ImGui::GetIO().DisplaySize;
     float fx = 0.0f, fy = 0.0f, fw = size.x, fh = size.y;
-    if (!netplay_practice_draw(&d) || d.count == 0) {
-        return;
-    }
     if (gfx_scene_view(&view) && view.frameW > 0 && view.frameH > 0) {
         fx = view.frameX * size.x;
         fy = view.frameY * size.y;
@@ -2979,8 +2971,26 @@ static void draw_practice_menu() {
         bh = fh;
         bw = fh * 4.0f / 3.0f;
     }
-    float ox = fx + (fw - bw) * 0.5f, oy = fy + (fh - bh) * 0.5f, s = bw / 320.0f;
-    ImDrawList *list = ImGui::GetForegroundDrawList();
+    *ox = fx + (fw - bw) * 0.5f;
+    *oy = fy + (fh - bh) * 0.5f;
+    return bw / 320.0f;
+}
+
+/* Practice's HUD (docs/console-faithful.md, milestone 8): the in-game timer, the level's frames, the glove's place
+   and speed, the controller the game got, and frame advance, slow motion and the slot. Top left, over the picture.
+   Labels only. */
+/* g64coopdx: the practice menu, its HUD and its message (milestone 11, src/client/prtools.h). netplay.c gives a
+   list of rectangles and lines of text on a 320 by 240 screen; it is drawn here in a 4:3 box in the middle of the
+   game's picture, with the practice ROM's 5 by 7 font as runs of pixels. Nothing here changes the game. */
+static void draw_practice_menu() {
+    static pr_draw d;
+    float ox, oy, s;
+    if (!netplay_practice_draw(&d) || d.count == 0) {
+        return;
+    }
+    s = practice_box(&ox, &oy);
+    /* Under the Esc menu's windows. */
+    ImDrawList *list = ImGui::GetBackgroundDrawList();
     for (int i = 0; i < d.count; i++) {
         const pr_draw_item *it = &d.item[i];
         unsigned c = it->rgba;
@@ -3379,7 +3389,11 @@ static void draw_practice_trainers() {
     }
     float line = px * 1.1f, cell = px * 1.6f;
     if (count > 0) {
-        float top = size.y * 0.2f, wide = 8.0f * cell;
+        /* Below the practice menu's status lines at the right (netplay.c, pr_status), or higher when the panel is too
+           long for that. */
+        float ox, oy, s = practice_box(&ox, &oy), high = size.y * 0.2f, wide = 8.0f * cell;
+        float top = fminf(oy + 80.0f * s, size.y - (float)count * line - px * 0.5f);
+        top = top < high ? high : top;
         for (int i = 0; i < count; i++) {
             float w = font->CalcTextSizeA(px, FLT_MAX, 0.0f, rows[i].text).x;
             wide = w > wide ? w : wide;
