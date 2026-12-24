@@ -87,6 +87,8 @@ static int failed;
 static uint32_t zFrom, zFrames;
 /* 1 while player 1 walks now and then. The tests of the rules that move gloves keep it still. */
 static int walking;
+/* The level of the next start. */
+static int level = ATLANTIS1;
 
 static uint32_t rnd(void) {
     rng ^= rng << 13;
@@ -170,7 +172,7 @@ static void run(int frames) {
 /* A script of the test's lines alone, after the ROM's bytes, as the game reads a pack's script. NULL for none. */
 static uint8_t *withScript;
 
-/* A game in Atlantis 1 for n places, of which members play from the start, with the options values (NULL for the
+/* A game in the level for n places, of which members play from the start, with the options values (NULL for the
    defaults). */
 static int start(Engine *e, const void *boot, int n, unsigned members, const short *values, const char *script) {
     uint32_t none[16][2];
@@ -196,12 +198,12 @@ static int start(Engine *e, const void *boot, int n, unsigned members, const sho
     places = n;
     zFrom = zFrames = 0;
     walking = !script;
-    host = g64_ihost_new_with(e, boot, n, members, none, ATLANTIS1, DEADLINE, host_send, NULL);
+    host = g64_ihost_new_with(e, boot, n, members, none, level, DEADLINE, host_send, NULL);
     for (p = 0; p < n; p++) {
         ids[p] = p;
         player[p] = NULL;
         if ((members >> p) & 1) {
-            player[p] = g64_iclient_new_with(e, boot, n, members, none, p, ATLANTIS1, WINDOW, DEADLINE, player_send,
+            player[p] = g64_iclient_new_with(e, boot, n, members, none, p, level, WINDOW, DEADLINE, player_send,
                                              &ids[p]);
             ok &= player[p] != NULL;
         }
@@ -582,6 +584,27 @@ static void keep_ball(Engine *e, const void *boot) {
              G64LuaGlobal("testHas0"), G64LuaGlobal("testHasAfter"));
     check(G64LuaGlobal("testHas0") > 0 && G64LuaGlobal("testHasAfter") < 50, text);
     stop(e, rom, romSize);
+
+    /* A glove that hasn't had its ball yet loses nothing: in the hubs after the first one the ball is out of play, and
+       in Atlantis 1 it lies loose. Nobody presses a button. */
+    {
+        static const int levels[] = {1, 10};
+        int k;
+        for (k = 0; k < 2; k++) {
+            level = levels[k];
+            if (start(e, boot, 2, 3u, values, NULL)) {
+                walking = 0;
+                run(400);
+                in_game(1);
+                snprintf(text, sizeof text, "KEEP BALL: nobody dies in level %d before they have the ball (lives %d and %d)",
+                         level, G64PlayerLives(0), G64PlayerLives(1));
+                check(G64PlayerLives(0) == 5 && G64PlayerLives(1) == 5, text);
+                clean("KEEP BALL without a ball");
+            }
+            stop(e, rom, romSize);
+        }
+        level = ATLANTIS1;
+    }
 }
 
 /* ---- FIRST PERSON */

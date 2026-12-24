@@ -36,7 +36,7 @@ static u8 powerCheck;  /* the power ball may have gone off */
 static s8 lastHealth[G64_MAX_PLAYERS];
 static u8 goBack[G64_MAX_PLAYERS], seen[G64_MAX_PLAYERS];
 static u8 hits[G64_MAX_PLAYERS];
-/* Keep ball: frames without the ball. Below 0 while a glove has time before the count starts. */
+/* Keep ball: frames without the ball. Below 0 while a glove has time before the count starts, or NOT_YET. */
 static s16 without[G64_MAX_PLAYERS];
 
 /* The texts the options show: to a player, and over a player's ball, each until a frame. */
@@ -47,9 +47,9 @@ static s32 shownUntil[G64_MAX_PLAYERS];
 static char ballShown[G64_MAX_PLAYERS][BALL_SHOWN];
 static s32 ballUntil[G64_MAX_PLAYERS];
 
-/* Keep ball's times, as Best Friends had them: a glove that comes into the level has GRACE frames before the count
-   starts, and one that comes back after a death BACK. */
-#define GRACE 100
+/* Keep ball's count for a glove that hasn't had its ball yet: in some levels the ball lies far away, is frozen or is
+   out of play at the start. A glove that comes back after a death has BACK frames before the count starts. */
+#define NOT_YET (-32000)
 #define BACK 40
 
 static s32 get(s32 i) {
@@ -95,7 +95,7 @@ void G64CustomSet(const s16 *values) {
 
 /* A change of one option during a game (the host's event, src/client/instances.c). What an option turned on outside
    the values (a cheat, a spell, the power ball) is turned off at the next frame (G64CustomFrame). The rules of One
-   Hit and Keep ball start again when their options change: Keep ball's grace and One Hit's health start from now. */
+   Hit and Keep ball start again when their options change: Keep ball's count and One Hit's health start from now. */
 void G64CustomChange(s32 i, s32 v) {
     s32 k, old;
     if (i < 0 || i >= G64C_COUNT)
@@ -365,15 +365,19 @@ static void one_hit(s32 p) {
 }
 
 /* Keep ball, as Best Friends had it: no glove lets go of its ball by its own move (G64CustomKeepBall in g64rules.c's
-   G64RulesBlocks). A glove without its ball for BALL TIME gives up a life and dies. */
+   G64RulesBlocks). A glove without its ball for BALL TIME gives up a life and dies. The count starts once the glove has
+   had the ball, and starts anew after the game itself held the ball or kept it out of play. */
 static void keep_ball(s32 p) {
     s32 limit = get(G64C_BALL_TIME) * 20;
     char text[SHOWN];
-    if (G64PlayerDying(p)) {
-        without[p] = -BACK;
+    if (G64BallHeld(p) > 0) {
+        without[p] = NOT_YET;
+    } else if (G64PlayerDying(p)) {
+        if (without[p] != NOT_YET)
+            without[p] = -BACK;
     } else if (G64RulesHasBall(p) > 0) {
         without[p] = 0;
-    } else {
+    } else if (without[p] != NOT_YET) {
         if (without[p] < 32000)
             without[p]++;
         if (without[p] >= limit && G64KillPlayer(p)) {
@@ -442,9 +446,9 @@ void G64CustomFrame(void) {
             seen[p] = 0;
             continue;
         }
-        /* Keep ball counts from a player's first frame here, with its grace. One Hit sets seen too. */
+        /* Keep ball starts anew for a player who comes into the level. One Hit sets seen too. */
         if (keep && !seen[p])
-            without[p] = -GRACE;
+            without[p] = NOT_YET;
         if (oneHit)
             one_hit(p);
         seen[p] = 1;
