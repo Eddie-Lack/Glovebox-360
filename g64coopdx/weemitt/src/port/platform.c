@@ -803,7 +803,7 @@ static void hud_side(int side, unsigned int addr, unsigned int size) {
 /* g64coopdx: the controller's Start closes the Esc menu when it is open. That press gives the game no Start, also
    while it stays down. The Controls window that waits for a button keeps it. */
 static void start_closes_menu(const Settings *st) {
-    static int was, held;
+    static int was, held, rebinding;
     int now = 0;
 
     if (pad != NULL) {
@@ -811,6 +811,11 @@ static void start_closes_menu(const Settings *st) {
     } else if (joy != NULL) {
         now = settings_joy_down(st, joy, IN_START);
     }
+    /* The button that an input was just given is still down: it closes nothing. */
+    if (rebinding && !menu_rebinding()) {
+        was = now;
+    }
+    rebinding = menu_rebinding();
     if (now && !was && menu_is_open() && !menu_rebinding() && !menu_osk_open()) {
         menu_set_open(0);
         held = 1;
@@ -838,7 +843,7 @@ static void start_closes_menu(const Settings *st) {
    wait for a key ends. The press gives the pause menu nothing: it takes no press while the Esc menu is open, and the
    button is already held when it closes. */
 static void b_closes_menu(const Settings *st) {
-    static int was, held;
+    static int was, held, rebinding;
     int now = 0;
 
     if (pad != NULL) {
@@ -846,6 +851,10 @@ static void b_closes_menu(const Settings *st) {
     } else if (joy != NULL) {
         now = settings_joy_down(st, joy, IN_B);
     }
+    if (rebinding && !menu_rebinding_pad()) {
+        was = now;
+    }
+    rebinding = menu_rebinding_pad();
     if (now && !was && menu_is_open() && !menu_rebinding_pad() && !menu_osk_open() && netplay_active() &&
         (netplay_pause_open() || menu_pad_window())) {
         held = 1;
@@ -907,6 +916,17 @@ int port_pad_nav(void) {
         held |= G64_PAD_B;
     if (b & BTN_START)
         held |= G64_PAD_START;
+    /* While no button is A, the controller's own A presses here: the Controls window can then give A a button. */
+    {
+        int k, bound = 0;
+
+        for (k = 0; k < KEY_SLOTS; k++) {
+            bound |= st->pads[IN_A][k];
+        }
+        if (!bound && pad != NULL && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A)) {
+            held |= G64_PAD_A;
+        }
+    }
     return held;
 }
 #endif
@@ -929,6 +949,14 @@ static int name_char(int scancode) {
     if (scancode == SDL_SCANCODE_RETURN || scancode == SDL_SCANCODE_KP_ENTER)
         return '\r';
     return 0;
+}
+
+static int pad_window_over_game(void) {
+#ifdef PORT_STUDIO
+    return netplay_active() && !netplay_pause_open() && menu_pad_window();
+#else
+    return 0;
+#endif
 }
 
 static void read_input(const Settings *st) {
@@ -981,7 +1009,11 @@ static void read_input(const Settings *st) {
         if (settings_input_down(st, k, IN_DLEFT)) b |= BTN_DLEFT;
         if (settings_input_down(st, k, IN_DRIGHT)) b |= BTN_DRIGHT;
     }
-    read_pad(st, &b, &x, &y);
+    /* g64coopdx: a window that a controller opened over a running game has the controller, and the game gets the keys
+       alone. Under an open pause menu the game takes no press in any case. */
+    if (!pad_window_over_game()) {
+        read_pad(st, &b, &x, &y);
+    }
     if (st->stickOctagon) {
         /* g64coopdx: the stick's full tilts that buttons give stay inside the N64's gate. */
         stick_gate_clamp(&x, &y);
@@ -5094,6 +5126,13 @@ menu_again:
             }
             tapPending |= pressed;
             if (e.type == SDL_QUIT) {
+#ifdef PORT_STUDIO
+                /* g64coopdx: the level editor's unsaved edits end with the program: the menu asks first. A second
+                   close ends it. */
+                if (netplay_unsaved() && menu_ask_quit()) {
+                    continue;
+                }
+#endif
                 running = 0;
             } else if (TOOLS_HIDDEN() && e.type == SDL_KEYDOWN && !e.key.repeat
                        && ((settings.pauseKey != 0 && (int)e.key.keysym.scancode == settings.pauseKey)
