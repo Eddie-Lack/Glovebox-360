@@ -1046,6 +1046,19 @@ def practice(args, work, display, shots):
         mark = len(one.log())
         c_buttons()
         ok &= check(since(mark, r"practice menu: -\|-\|", 10) is not None, "the four C buttons close the menu")
+        # The menu's own Frame step, while the menu holds the game: each press runs a frame.
+        chord("s", "t")
+        c_buttons()
+        mark = len(one.log())
+        for name in ("g", "g", "c", "g", "c", "c", "c"):
+            key(name)
+        steps = [int(f) for f in re.findall(r"practice: step at frame (\d+)", one.log()[mark:])]
+        ok &= check(len(steps) == 3 and steps[2] == steps[1] + 1 == steps[0] + 2,
+                    "Frame step in the menu runs a frame for each press (%s)" % steps)
+        for name in ("x", "t", "t"):
+            key(name)
+        c_buttons()
+        chord("s", "t")
         # A recording with the quick keys: stick left with the D-pad's left starts and stops it, right plays it.
         mark = len(one.log())
         chord("a", "f")
