@@ -150,9 +150,10 @@ def meet(args, work, display, host_env, join_env, round_name, by_keys=False, joi
     if by_keys:
         # A player with a controller: on SETTINGS, APPEARANCE, PLAYER, NAME, the old name goes, and the controller types
         # "BB" on the on-screen keyboard (A opens it on A, right goes to B, A twice types it, Start finishes). B three
-        # times goes back to the first page. Then MULTIPLAYER, JOIN GAME, and the code typed with stray letters.
+        # times goes back to the first page. Then MULTIPLAYER, JOIN GAME, and the code typed with stray letters. A opens
+        # the keyboard on the complete code, Start finishes it and goes to JOIN, and A joins.
         keys = (["down", "down", "down", "a", "a", "a"] + ["back"] * 6 + ["pa", "pr", "pa", "pa", "ps", "b", "b", "b"] +
-                ["up", "up", "a", "down", "a", "t:" + junk_code(m.group(1)), "a"])
+                ["up", "up", "a", "down", "a", "t:" + junk_code(m.group(1)), "pa", "ps", "pa"])
         joiner = Program(args, work, round_name + "-join", display, dict({"G64_LAUNCHER_KEYS": ",".join(keys)},
                                                                          **join_env), [])
     else:
@@ -284,6 +285,7 @@ def round_two(args, work, display):
         ok &= check(re.search(r"start screen keyboard: NAME\n(.|\n)*start screen keyboard text: BB\n(.|\n)*"
                               r"start screen keyboard: closed", joiner.text()) is not None,
                     "the on-screen keyboard opens on NAME, types BB and closes on Start")
+        ok &= check("start screen keyboard: CODE\n" in joiner.text(), "the on-screen keyboard opens on a complete code")
         try:
             host.proc.wait(120)
         except subprocess.TimeoutExpired:
