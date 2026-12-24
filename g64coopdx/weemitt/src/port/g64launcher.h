@@ -36,6 +36,8 @@ int g64_title_pad(void);
 #define G64_PAD_START 128
 /* The controller alone (no keys) as G64_PAD bits: the D-pad or the stick, A and B (platform.c). */
 int port_pad_nav(void);
+/* The buttons that are down now give the game nothing until each is let go. */
+void port_hold_buttons(void);
 /* Opens the Esc menu from the pause menu's Menu: the controller's D-pad and A move in it (menu.cpp). */
 void menu_open_pad(void);
 /* After the start screen, when the player chose to play alone: the console's boot or the file select at once

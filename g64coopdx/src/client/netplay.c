@@ -190,11 +190,11 @@ static int active, failed, me, players;
 /* The instances (instances.c): the host's part on the host, and every machine's own player. */
 static g64_ihost *ihost;
 /* The pack's options: the values for the next game this machine hosts (netplay_set_pack_options), and during it,
-   the options its script declares and their values. */
+   the options that each of its scripts declares and their values. */
 static int optionValues[G64_PACK_OPTIONS];
 static unsigned optionsSet;
-static g64_pack_option sessionOptions[G64_PACK_OPTIONS];
-static int sessionValues[G64_PACK_OPTIONS];
+static g64_pack_option sessionOptions[G64_SCRIPTS_MAX][G64_PACK_OPTIONS];
+static int sessionValues[G64_SCRIPTS_MAX][G64_PACK_OPTIONS];
 
 void netplay_set_pack_options(const int values[16], unsigned set) {
     int n;
@@ -203,24 +203,53 @@ void netplay_set_pack_options(const int values[16], unsigned set) {
     optionsSet = set;
 }
 
-const g64_pack_option *netplay_options(void) {
+const g64_pack_option *netplay_options(int script) {
     int n;
-    if (!ihost)
+    if (!ihost || script < 0 || script >= G64_SCRIPTS_MAX)
         return NULL;
     for (n = 0; n < G64_PACK_OPTIONS; n++)
-        if (sessionOptions[n].set)
-            return sessionOptions;
+        if (sessionOptions[script][n].set)
+            return sessionOptions[script];
     return NULL;
 }
 
-int netplay_option(int n) { return n >= 0 && n < G64_PACK_OPTIONS ? sessionValues[n] : 0; }
+int netplay_has_options(void) {
+    int s;
+    for (s = 0; s < G64_SCRIPTS_MAX; s++)
+        if (netplay_options(s))
+            return 1;
+    return 0;
+}
 
-void netplay_set_option(int n, int value) {
-    if (!ihost || n < 0 || n >= G64_PACK_OPTIONS || !sessionOptions[n].set)
+int netplay_option(int script, int n) {
+    return script >= 0 && script < G64_SCRIPTS_MAX && n >= 0 && n < G64_PACK_OPTIONS ? sessionValues[script][n] : 0;
+}
+
+void netplay_set_option(int script, int n, int value) {
+    const g64_pack_option *o = netplay_options(script);
+    if (!o || n < 0 || n >= G64_PACK_OPTIONS || !o[n].set)
         return;
-    sessionValues[n] = g64_pack_option_clamp(&sessionOptions[n], value);
-    g64_ihost_set_option(ihost, n, sessionValues[n]);
-    plog_printf("g64coopdx: option %s is %d", sessionOptions[n].label, sessionValues[n]);
+    sessionValues[script][n] = g64_pack_option_clamp(&o[n], value);
+    g64_ihost_set_script_option(ihost, script, n, sessionValues[script][n]);
+    if (script == 0)
+        plog_printf("g64coopdx: option %s is %d", o[n].label, sessionValues[script][n]);
+    else
+        plog_printf("g64coopdx: option %s of \"%s\" is %d", o[n].label, netplay_script_name(script),
+                    sessionValues[script][n]);
+}
+
+/* As the host's game starts: the options that script number script declares, with the values set for them. A joiner's
+   game starts without them, so every game gets each value as a change, a few frames later. */
+static void session_options(int script, const char *source, size_t size, const int *values, unsigned set) {
+    int n;
+    if (script >= G64_SCRIPTS_MAX)
+        return;
+    g64_pack_options(source, size, sessionOptions[script]);
+    for (n = 0; n < G64_PACK_OPTIONS; n++) {
+        sessionValues[script][n] = sessionOptions[script][n].def;
+        if (set >> n & 1)
+            netplay_set_option(script, n, values[n]);
+    }
 }
 static g64_iclient *iclient;
 
@@ -662,6 +691,9 @@ static size_t packRomSize;
 /* The names of the packs whose scripts the session's games run, in the scripts' order (netplay_begin). */
 static char scriptNames[G64_PACK_LIST_MAX][G64_PACK_NAME + 1];
 static int scriptNameCount;
+
+int netplay_scripts(void) { return scriptNameCount; }
+const char *netplay_script_name(int script) { return script >= 0 && script < scriptNameCount ? scriptNames[script] : ""; }
 
 /* A script's stop line for the chat: the log's "script: " or "script N: " becomes the name of the pack whose script
    stopped. */
@@ -1286,6 +1318,9 @@ void netplay_cheat_open(int on) {
 /* The map scaler (scale.h): the chat's /scale command, the host's answer, and the scale of the game shown. */
 int G64ScaleGet(int axis);
 static uint16_t scaleShown[3] = {G64_SCALE_ONE, G64_SCALE_ONE, G64_SCALE_ONE};
+/* The scale that a pack's script asked for last, or 0. The level starts again with it, and its game has no request then. */
+int G64ChaosScaleRequest(int out[3]);
+static uint16_t scaleAsked[3];
 /* Returns 1 when the chat line was the command: it goes to the host as a request, never as chat. */
 static int scale_chat(const char *text) {
     uint16_t s[3];
@@ -1369,22 +1404,28 @@ static int reload_chat(const char *text) {
     return 1;
 }
 
-/* After each frame: the host's answer, and a notice when the game shown has a new scale. */
+/* After each frame: the host's answer, and a notice when the game shown has a new scale that no script asked for. */
 static void read_scale(void) {
     uint16_t now[3];
-    int k, r = iclient ? g64_iclient_scale_result(iclient) : -1;
+    int ask[3], k, r = iclient ? g64_iclient_scale_result(iclient) : -1;
     if (r == G64_SCALE_REFUSED)
         chat_add(-1, "Scale refused");
     else if (r == G64_SCALE_SAME)
         chat_add(-1, "Scale unchanged");
     for (k = 0; k < 3; k++)
         now[k] = (uint16_t)G64ScaleGet(k);
+    if (G64ChaosScaleRequest(ask))
+        for (k = 0; k < 3; k++)
+            scaleAsked[k] = g64_scale_clamp(ask[k]);
+    if (memcmp(now, scaleAsked, sizeof now) == 0)
+        memcpy(scaleShown, now, sizeof now);
     if (memcmp(now, scaleShown, sizeof now) != 0) {
         char line[40], value[24];
         g64_scale_format(value, sizeof value, now);
         snprintf(line, sizeof line, "Scale %s", value);
         chat_add(-1, line);
         memcpy(scaleShown, now, sizeof now);
+        memset(scaleAsked, 0, sizeof scaleAsked);
     }
 }
 
@@ -3345,34 +3386,16 @@ int netplay_begin(Engine *e, char *err, size_t errSize) {
             /* Practice's reset and savestates: Singleplayer's one-player sessions only. A game without the practice
                tools keeps the reset for /reload. */
             g64_ihost_set_practice(ihost, singleMode != 0);
-            /* The pack's options. Every game starts without them, as a joiner's does, and has them a few frames
-               later; the scripts read them each frame. */
-            const int *packValues = addonFirst ? addonOptionValues[0] : optionValues;
-            unsigned packSet = addonFirst ? addonOptionsSet[0] : optionsSet;
-            g64_pack_options((const char *)pack.script, pack.script ? pack.scriptSize : 0, sessionOptions);
-            for (p = 0; p < G64_PACK_OPTIONS; p++) {
-                sessionValues[p] = sessionOptions[p].def;
-                if (sessionOptions[p].set && (packSet >> p & 1)) {
-                    sessionValues[p] = g64_pack_option_clamp(&sessionOptions[p], packValues[p]);
-                    g64_ihost_set_option(ihost, p, sessionValues[p]);
-                    plog_printf("g64coopdx: option %s is %d", sessionOptions[p].label, sessionValues[p]);
-                }
-            }
-            /* The add-ons' options, each for its own script: the pack's script, if it has one, is script 0. */
-            {
-                int a, script = pack.script ? 1 : 0;
-                for (a = 0; a < addons_playing(); a++, script++) {
-                    int row = a + addonFirst;
-                    g64_pack_option opts[G64_PACK_OPTIONS];
-                    g64_pack_options((const char *)addons[a].script, addons[a].scriptSize, opts);
-                    for (p = 0; p < G64_PACK_OPTIONS; p++)
-                        if (opts[p].set && (addonOptionsSet[row] >> p & 1)) {
-                            int v = g64_pack_option_clamp(&opts[p], addonOptionValues[row][p]);
-                            g64_ihost_set_script_option(ihost, script, p, v);
-                            plog_printf("g64coopdx: option %s of \"%s\" is %d", opts[p].label, addons[a].name, v);
-                        }
-                }
-            }
+            /* The options of the pack's script, then those of each add-on's: the pack's script, if it has one, is script
+               0. The scripts read them each frame. */
+            memset(sessionOptions, 0, sizeof sessionOptions);
+            memset(sessionValues, 0, sizeof sessionValues);
+            session_options(0, (const char *)pack.script, pack.script ? pack.scriptSize : 0,
+                            addonFirst ? addonOptionValues[0] : optionValues,
+                            addonFirst ? addonOptionsSet[0] : optionsSet);
+            for (p = 0; p < addons_playing(); p++)
+                session_options(p + (pack.script ? 1 : 0), (const char *)addons[p].script, addons[p].scriptSize,
+                                addonOptionValues[p + addonFirst], addonOptionsSet[p + addonFirst]);
             for (p = 0; p < players && p < G64_SESSION_MAX_PLAYERS; p++) {
                 seenEpoch[p] = g64_session_epoch(session, p);
                 inNoted[p] = (int)((members >> p) & 1);
@@ -3868,9 +3891,48 @@ int prt_frame_log(int age, pr_frame_entry *out) {
 
 void prt_frame_log_clear(void) { prLog.count = 0; }
 
+/* A game that stands under a menu or under frame advance takes no request. The menus then show what this player has asked
+   for, and count on from it. Gives the request number i of those that wait, or 0 past the last and while the game
+   runs. */
+static int asked(int i, g64_cheat_msg *m) {
+    return (game_stopped() || prHold || practiceHeld) && g64_iclient_cheat_waiting(iclient, i, m) == 0;
+}
+static void asked_cheats(void) {
+    g64_cheat_msg m;
+    int i, p;
+    for (i = 0; asked(i, &m); i++) {
+        if (m.op != G64_CHEAT_SET)
+            continue;
+        for (p = 0; p < 16; p++) {
+            unsigned *on = &cheatView.player_on[p];
+            if (m.a == G64_CHEAT_ALL_OFF)
+                *on = 0;
+            else if (m.a != 11 && m.a != 12 && /* Camera rotate has no state. */
+                     (m.target == G64_CHEAT_EVERYONE || m.target == p))
+                *on = m.b ? *on | 1u << m.a : *on & ~(1u << m.a);
+        }
+        if (m.a == G64_CHEAT_ALL_OFF)
+            cheatView.held = 0;
+        else if ((G64_CHEAT_HELD >> m.a) & 1)
+            cheatView.held = m.b ? cheatView.held | 1u << m.a : cheatView.held & ~(1u << m.a);
+    }
+    cheatView.on = cheatView.player_on[me & 15];
+}
+/* The bytes that waiting writes give the n bytes of the game's memory at first, whose copy is in to. */
+static void asked_memory(void *to, uint32_t first, uint32_t n) {
+    g64_cheat_msg m;
+    int i;
+    uint32_t k;
+    for (i = 0; asked(i, &m); i++)
+        for (k = 0; m.op == G64_CHEAT_POKE && G64_POKE_MODE(m.a) == G64_POKE_WRITE && k < G64_POKE_SIZE(m.a); k++)
+            if (m.address + k >= first && m.address + k - first < n)
+                ((uint8_t *)to)[m.address + k - first] = ((const uint8_t *)&m.value)[k];
+}
+
 static void practice_view(void) {
     int instance = g64_iclient_instance(iclient), framesRun = practiceInfo.framesRun, i;
     unsigned seed, calls;
+    g64_cheat_msg m;
     G64PracticeCounters(prStrip.counters);
     pr_frame_log_step();
     if (tryNow < 0 || tries[tryNow].instance != instance)
@@ -3886,6 +3948,9 @@ static void practice_view(void) {
             practice_mark("cheat");
         if (mode != G64_RNG_NORMAL)
             practice_mark("random");
+        for (i = 0; asked(i, &m); i++)
+            if (m.op == G64_CHEAT_RNG && m.a <= G64_RNG_DO_START)
+                practiceInfo.rngMode = m.a;
         for (i = 0; i < 3; i++)
             if (G64ScaleGet(i) != G64_SCALE_ONE)
                 practice_mark("scale");
@@ -4424,8 +4489,20 @@ static int invite_ready(void) { return inviteState > 0 || netplay_can_invite(); 
 static int level_select_allowed(void);
 static int opts_count(void);
 static int pauseStyle;
-/* The rows that the pack's script hid in the local game (game.pause_row), read before each view. */
+/* The rows that the pack's script hid in the local game (game.pause_row) or that do nothing in it now, read before each
+   view. */
 static unsigned pauseHidden;
+/* 1 while an exit that one player takes moves every player (bring_along in instances.c), read before each view. */
+static int exitMovesAll;
+
+/* Another player is in the game. The bots don't count. */
+static int others_in(void) {
+    int p;
+    for (p = 0; p < players; p++)
+        if (p != me && g64_session_present(session, p))
+            return 1;
+    return 0;
+}
 
 /* The facts that decide the menu's rows now. */
 static void pause_facts(g64_pause_facts *f) {
@@ -4441,6 +4518,7 @@ static void pause_facts(g64_pause_facts *f) {
     f->custom = netplay_custom_shows();
     f->deluxe = pauseStyle == G64_PAUSE_DELUXE;
     f->hidden = pauseHidden;
+    f->together = exitMovesAll && others_in();
 }
 
 /* The rows of a list (G64_PAUSE_MAIN_LIST or G64_PAUSE_EXIT_LIST), and the Esc menu's rows. */
@@ -4458,6 +4536,11 @@ static int row_gray(int row) {
     g64_pause_facts f;
     pause_facts(&f);
     return g64_pause_gray(&f, row);
+}
+static int row_asks(int row) {
+    g64_pause_facts f;
+    pause_facts(&f);
+    return g64_pause_asks(&f, row);
 }
 /* A row's label. Invite's row shows the room's code once the room is open. */
 static const char *row_label(int row) {
@@ -4497,11 +4580,11 @@ static int all_index(int kind) {
     return -1;
 }
 static int pauseOpen, pauseSelection, pauseQuit, actionFrames, action, actionArg;
-/* Leave asks once more: the menu then holds Yes and No (leaveAsk), with No chosen at first. Back to the lobby asks
-   the same way, with its own question (askLobby). */
+/* Leave asks once more: the menu then holds Yes and No (leaveAsk), with No chosen at first. The other rows that ask
+   (g64_pause_asks) do it the same way, each with its own question. askRow is the row that asks. */
 enum { LEAVE_YES, LEAVE_NO, LEAVE_ITEMS };
 static const char *const leaveItems[LEAVE_ITEMS] = {"Yes", "No"};
-static int leaveAsk, leaveSelection, askLobby;
+static int leaveAsk, leaveSelection, askRow;
 /* Exit's list: open or not, and its chosen row. */
 static int exitOpen, exitSelection;
 /* Level select's list: open or not, and its chosen row. Row 0 is Back; row 1 + L is level L. The pane shows
@@ -4523,8 +4606,8 @@ static int slotsOn;
 static g64_pause_keys paneKeys;
 /* Practice's list: open or not, and its chosen row. Row 0 is Back. */
 static void practice_open(void);
-/* Mod options' list: open or not, and its chosen row. Row 0 is Back, then each option the pack's script declares, in
-   its number's order. */
+/* Mod options' list: open or not, and its chosen row. Row 0 is Back, then each option that the packs' scripts declare, in
+   the order of the scripts and of the options' numbers. */
 static int optsOpen, optsSelection;
 /* Custom's list: open or not, its chosen row, and ADVANCED on or off (this machine's own). Row 0 is Back, then the
    basic options, ADVANCED, and the advanced options while it is on. */
@@ -4560,12 +4643,17 @@ const char *netplay_leave_question(void) {
     /* The level editor's level has edits that no save has: they end with the game. */
     return netplay_editor() && forge_unsaved() ? "Leave without saving?" : "Leave?";
 }
-const char *netplay_lobby_question(void) {
-    return "Back to the lobby?";
+const char *netplay_row_question(int row) {
+    return row == G64_PAUSE_ROW_LOBBY ? "Back to the lobby?" : row == G64_PAUSE_ROW_HUB ? "Back to the hub?"
+                                                                                       : netplay_leave_question();
 }
 /* The game the choice was made in: it isn't repeated in the next one. */
 static int actionInstance;
 static uint16_t lastButtons;
+/* Exit, Level select and Checkpoint open on a row that acts. For PAUSE_QUIET frames their lists take no A: the second
+   press of a quick double press would act there. */
+#define PAUSE_QUIET 6
+static int pauseQuiet;
 /* The buttons held when the menu opened or closed. The game gets none of them until each is released: the press that
    closes the menu must not also jump or grab. */
 static uint16_t heldBack;
@@ -4584,7 +4672,7 @@ static void ramp_log(void) {
 }
 
 static void lists_close(void) {
-    leaveAsk = askLobby = 0;
+    leaveAsk = askRow = 0;
     levelsOpen = 0;
     setOpen = 0;
     exitOpen = 0;
@@ -4592,6 +4680,7 @@ static void lists_close(void) {
     deluxeOpen = 0;
     optsOpen = 0;
     customOpen = 0;
+    pauseQuiet = 0;
     mouseFirst = -1;
 }
 
@@ -4686,6 +4775,7 @@ int netplay_pause_levels_item(void) { return all_index(G64_PAUSE_ROW_LEVELS); }
 static void levels_open(void) {
     int here = netplay_player_level(me);
     levelsOpen = 1;
+    pauseQuiet = PAUSE_QUIET;
     levelsSelection = here >= 0 && here < NETPLAY_HOST_LEVELS ? here + 1 : 1;
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: the level list is open at row %d", levelsSelection);
@@ -4699,6 +4789,7 @@ static void cp_log(void) {
 /* Opens Checkpoint's list on this player's checkpoint. */
 static void checkpoint_open(void) {
     cpOpen = 1;
+    pauseQuiet = PAUSE_QUIET;
     cpSelection = 1 + (cpCurrent >= 0 ? cpCurrent : 0);
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: the pause menu shows Checkpoint, %d gates", cpCount);
@@ -4719,6 +4810,7 @@ static void exit_log(void) {
 
 static void exit_open(int at) {
     exitOpen = 1;
+    pauseQuiet = PAUSE_QUIET;
     exitSelection = at;
     if (getenv("G64_TEST_MENU_LOG"))
         plog_printf("menu test: the pause menu shows Exit");
@@ -4801,51 +4893,75 @@ static void settings_back(void) {
         settings_log();
 }
 
-/* Mod options: the pack's options (packopts.h) for the host, as the Esc menu's Mod options window has them. Row 0 is
-   Back; then each option the script declares has a row, and an option with flags has one for each flag. */
+/* Mod options: the options of the packs' scripts (packopts.h) for the host, as the Esc menu's Mod options window has
+   them. Row 0 is Back; then each option has a row, script by script, and an option with flags has one for each flag. */
 static int opts_rows(const g64_pack_option *o) { return !o->set || o->hidden ? 0 : o->flags ? o->flags : 1; }
 static int opts_count(void) {
-    const g64_pack_option *o = netplay_options();
-    int n, count = 1;
-    for (n = 0; o && n < G64_PACK_OPTIONS; n++)
-        count += opts_rows(&o[n]);
+    int s, n, count = 1;
+    for (s = 0; s < G64_SCRIPTS_MAX; s++) {
+        const g64_pack_option *o = netplay_options(s);
+        for (n = 0; o && n < G64_PACK_OPTIONS; n++)
+            count += opts_rows(&o[n]);
+    }
     return count;
 }
-/* The option of row (1 and on), or -1. *flag is the row's flag, or -1 for an option without flags. */
-static int opts_option(int row, int *flag) {
-    const g64_pack_option *o = netplay_options();
-    int n;
+/* The option of row (1 and on), or -1. *script is its script, and *flag the row's flag, or -1 for an option without
+   flags. */
+static int opts_option(int row, int *script, int *flag) {
+    int s, n;
     *flag = -1;
-    for (n = 0; o && n < G64_PACK_OPTIONS && row > 0; n++) {
-        if (row <= opts_rows(&o[n])) {
-            if (o[n].flags)
-                *flag = row - 1;
-            return n;
+    *script = 0;
+    for (s = 0; s < G64_SCRIPTS_MAX && row > 0; s++) {
+        const g64_pack_option *o = netplay_options(s);
+        for (n = 0; o && n < G64_PACK_OPTIONS; n++) {
+            if (row <= opts_rows(&o[n])) {
+                if (o[n].flags)
+                    *flag = row - 1;
+                *script = s;
+                return n;
+            }
+            row -= opts_rows(&o[n]);
         }
-        row -= opts_rows(&o[n]);
     }
     return -1;
 }
-static const char *opts_label(int row) {
-    static char name[G64_OPTION_NAME];
-    const g64_pack_option *o = netplay_options();
-    int flag, n = opts_option(row, &flag);
+/* The label that a row's script gives it. */
+static const char *opts_own_label(int row, int *script, char name[G64_OPTION_LABEL]) {
+    int flag, n = opts_option(row, script, &flag);
+    const g64_pack_option *o = netplay_options(*script);
     if (!o || n < 0)
         return "Back";
     if (flag < 0)
-        return o[n].label;
-    g64_pack_option_flag(&o[n], flag, name, sizeof name);
+        snprintf(name, G64_OPTION_LABEL, "%s", o[n].label);
+    else
+        g64_pack_option_flag(&o[n], flag, name, G64_OPTION_LABEL);
     return name;
+}
+/* A label that two scripts use has its pack's name before it. The name is cut where the two would run into the value. */
+#define OPTS_LABEL 22
+static const char *opts_label(int row) {
+    static char label[G64_OPTION_LABEL + OPTS_LABEL];
+    char own[G64_OPTION_LABEL], other[G64_OPTION_LABEL];
+    int script, i, at, room, count = opts_count();
+    const char *text = opts_own_label(row, &script, own);
+    snprintf(label, sizeof label, "%s", text);
+    room = OPTS_LABEL - 1 - (int)strlen(text);
+    for (i = 1; row > 0 && room > 0 && i < count; i++)
+        if (strcmp(opts_own_label(i, &at, other), text) == 0 && at != script) {
+            snprintf(label, sizeof label, "%.*s %s", room, netplay_script_name(script), text);
+            break;
+        }
+    return label;
 }
 static const char *opts_value(int row) {
     static char text[NETPLAY_PANE_TEXT];
-    const g64_pack_option *o = netplay_options();
-    int flag, n = opts_option(row, &flag);
+    int script, flag, n = opts_option(row, &script, &flag);
+    const g64_pack_option *o = netplay_options(script);
     if (!o || n < 0)
         return "";
     if (flag >= 0)
-        return (netplay_option(n) >> flag) & 1 ? "ON" : "OFF";
-    g64_pack_option_text(&o[n], netplay_option(n), text, sizeof text);
+        return (netplay_option(script, n) >> flag) & 1 ? "ON" : "OFF";
+    g64_pack_option_text(&o[n], netplay_option(script, n), text, sizeof text);
     return text;
 }
 static void opts_log(void) {
@@ -4863,19 +4979,19 @@ static void opts_open(void) {
 /* One step of an option, as on the start screen's page of the options: past either end it goes round to the other. A
    flag turns on or off. A held key's repeat steps only a number, and stops at its ends. */
 static void opts_change(int row, int change, int repeat) {
-    const g64_pack_option *o = netplay_options();
-    int flag, v, n = opts_option(row, &flag);
+    int script, flag, v, n = opts_option(row, &script, &flag);
+    const g64_pack_option *o = netplay_options(script);
     if (!o || n < 0 || (repeat && (flag >= 0 || o[n].names[0] || g64_pack_option_switch(&o[n]))))
         return;
     if (flag >= 0) {
-        v = netplay_option(n) ^ (1 << flag);
+        v = netplay_option(script, n) ^ (1 << flag);
     } else {
-        v = netplay_option(n) + change * (o[n].step > 0 ? o[n].step : 1);
+        v = netplay_option(script, n) + change * (o[n].step > 0 ? o[n].step : 1);
         if (repeat && (v > o[n].max || v < o[n].min))
             return;
         v = v > o[n].max ? o[n].min : v < o[n].min ? g64_pack_option_clamp(&o[n], o[n].max) : v;
     }
-    netplay_set_option(n, v);
+    netplay_set_option(script, n, v);
     opts_log();
 }
 
@@ -4976,6 +5092,7 @@ int netplay_pause_items(void) {
 int netplay_pause_item_id(int i) { return all_kind(i); }
 const char *netplay_pause_item(int i) { return all_kind(i) >= 0 ? row_label(all_kind(i)) : ""; }
 int netplay_pause_item_gray(int i) { return row_gray(all_kind(i)); }
+int netplay_pause_item_asks(int i) { return row_asks(all_kind(i)); }
 int netplay_quit_requested(void) { return pauseQuit; }
 
 void netplay_leave(void) { pauseQuit = 1; }
@@ -5081,9 +5198,9 @@ static int value_deluxe(void *ctx, int row) {
     return row > 0 && deluxeOpen == 2;
 }
 static int value_opts(void *ctx, int row) {
-    int flag;
+    int script, flag;
     (void)ctx;
-    return opts_option(row, &flag) >= 0;
+    return opts_option(row, &script, &flag) >= 0;
 }
 /* A joiner's options show their values without arrows: only the host changes them. */
 static int value_custom(void *ctx, int row) {
@@ -5128,7 +5245,7 @@ static void checkpoint_menu(const g64_pause_keys *k) {
         netplay_pause_toggle();
     }
 }
-/* Exit's list: A on Back to the hub leaves at once; Leave and Back to the lobby ask first. */
+/* Exit's list: a row acts at once, or asks first (g64_pause_asks). */
 static void exit_menu(const g64_pause_keys *k) {
     int rows[G64_PAUSE_ROWS], count = exit_kinds(rows), kind;
     g64_pause_list_rules r = {count, 1, G64_PAUSE_FLAT, 0, NULL, NULL, NULL};
@@ -5147,19 +5264,18 @@ static void exit_menu(const g64_pause_keys *k) {
     if (what != G64_PAUSE_PICKED)
         return;
     kind = rows[exitSelection];
-    if (g64_pause_asks(kind)) {
+    if (row_asks(kind)) {
         leaveAsk = 1;
-        askLobby = kind == G64_PAUSE_ROW_LOBBY;
+        askRow = kind;
         leaveSelection = LEAVE_NO;
         if (getenv("G64_TEST_MENU_LOG"))
-            plog_printf("menu test: the pause menu asks %s", askLobby ? netplay_lobby_question() : netplay_leave_question());
+            plog_printf("menu test: the pause menu asks %s", netplay_row_question(askRow));
         return;
     }
     kind_pick(kind);
     netplay_pause_toggle();
 }
-/* The question before Leave and Back to the lobby: Yes acts, No and B go back to Exit's list at the row that
-   asked. */
+/* The question of a row of Exit's list: Yes acts, No and B go back to the list at the row that asked. */
 static void ask_menu(const g64_pause_keys *k) {
     g64_pause_list_rules r = {LEAVE_ITEMS, 0, G64_PAUSE_FLAT, 0, NULL, NULL, NULL};
     int what = g64_pause_step(&r, &leaveSelection, k, NULL);
@@ -5168,12 +5284,16 @@ static void ask_menu(const g64_pause_keys *k) {
         return;
     }
     if (what == G64_PAUSE_BACK || (what == G64_PAUSE_PICKED && leaveSelection == LEAVE_NO)) {
-        leaveAsk = askLobby = 0;
+        leaveAsk = askRow = 0;
         return;
     }
     if (what == G64_PAUSE_PICKED) {
-        kind_pick(askLobby ? G64_PAUSE_ROW_LOBBY : G64_PAUSE_ROW_LEAVE);
-        leaveAsk = askLobby = 0;
+        int row = askRow;
+        kind_pick(row);
+        leaveAsk = askRow = 0;
+        /* The other rows end the game. */
+        if (row == G64_PAUSE_ROW_HUB)
+            netplay_pause_toggle();
     }
 }
 /* The Deluxe style's lists: as Settings' lists, with values that change nothing. */
@@ -5220,7 +5340,7 @@ static void opts_menu(const g64_pause_keys *k) {
     g64_pause_list_rules r = {opts_count(), 1, G64_PAUSE_VALUES, 0, NULL, value_opts, NULL};
     int change, what;
     /* The host's options are gone (the game ended for the pack): the list closes. */
-    if (!netplay_options()) {
+    if (!netplay_has_options()) {
         optsOpen = 0;
         return;
     }
@@ -5707,10 +5827,11 @@ static void pr_wait_for(int what) {
 }
 
 /* 1 while the gate of frame advance lets frames run: for a request, for a load that waited for its level, for a choice
-   in the player's input (Checkpoint), and on the way to another level, where there is no frame to hold. */
+   in the player's input (Checkpoint), and on the way to another level, where there is no frame to hold. The game draws
+   nothing in a level's first frame, not even the pause menu: the second one is the first that can be held. */
 static int pr_wait_runs(void) {
     return prWait.what != PR_WAIT_NONE || (prLoadLevel >= 0 && g64_iclient_instance(iclient) != prLoadFrom) ||
-           actionFrames > 0 || g64_iclient_moving(iclient);
+           actionFrames > 0 || g64_iclient_moving(iclient) || g64_iclient_frame(iclient) <= 1;
 }
 
 /* After each frame of the local game: whether what the request asked for has happened. */
@@ -5972,14 +6093,20 @@ void prt_clear_slot(int all) {
     }
 }
 
-int prt_cheat_on(int cheat) { return cheat >= 0 && cheat < 32 && ((cheatView.on | cheatView.held) >> cheat) & 1; }
+int prt_cheat_on(int cheat) {
+    unsigned on = (pr_state.cheatToggles >> G64_CHEAT_ALL_OFF) & 1 ? 0 : cheatView.on | cheatView.held;
+    return cheat >= 0 && cheat < 32 && (on >> cheat) & 1;
+}
 
 void prt_cheats_apply(void) {
     int i;
+    /* The cheats chosen after All cheats off come after it. */
+    if ((pr_state.cheatToggles >> G64_CHEAT_ALL_OFF) & 1)
+        g64_iclient_cheat(iclient, G64_CHEAT_SET, me, G64_CHEAT_ALL_OFF, 1);
     for (i = 0; i < NETPLAY_CHEATS; i++)
-        if ((pr_state.cheatToggles >> i) & 1) {
-            /* Camera rotate and ALL CHEATS OFF! act each time they are sent. */
-            int on = i == 11 || i == 12 || i == 22 ? 1 : !prt_cheat_on(i);
+        if (i != G64_CHEAT_ALL_OFF && (pr_state.cheatToggles >> i) & 1) {
+            /* Camera rotate acts each time it is sent. */
+            int on = i == 11 || i == 12 ? 1 : !prt_cheat_on(i);
             g64_iclient_cheat(iclient, G64_CHEAT_SET, me, i, on);
         }
     if (pr_state.cheatToggles)
@@ -6150,8 +6277,7 @@ static void pr_history_step(uint16_t held) {
 }
 
 /* The stick in the practice menu: a push is the D-pad's direction, as in the pause menu. Returns that D-pad bit, or 0.
-   A push from before the menu took it (a binding's capture, a tool's own page) counts once the stick has been let
-   go or turned. */
+   A push from before the menu took it (a binding's capture) counts once the stick has been let go or turned. */
 static uint16_t pr_menu_stick(int takes) {
     static uint16_t old;
     int x = pr_in.stickX, y = pr_in.stickY, ax = abs(x), ay = abs(y);
@@ -6170,7 +6296,7 @@ static void pr_input_step(uint16_t *buttons, int8_t *stickX, int8_t *stickY, int
     int kind, a;
     /* Noclip takes the D-pad and R: the bindings are off while it is on, as on the console. */
     kind = pr_input_frame(&pr_in, &pr_set, pr_menu_open, !pr_state.noclip, buttons, stickX, stickY, prPad2, &acts);
-    stick = pr_menu_stick(pr_menu_open && !pr_menu_view && pr_in.capturing < 0);
+    stick = pr_menu_stick(pr_menu_open && pr_in.capturing < 0);
     pr_history_step(pr_in.held);
     pr_taps_step();
     prStrip.msgs++;
@@ -6266,12 +6392,15 @@ static void pr_memory_snapshot(void) {
         base = base > 0x80000000u ? 0 : G64_POKE_RAM - PR_MEM_SNAP;
     prMemBase = base;
     memcpy(prMem, port_ram + base, PR_MEM_SNAP);
+    asked_memory(prMem, base, PR_MEM_SNAP);
     for (i = 0; i < PR_WATCHES; i++) {
         uint32_t a = pr_watch[i] - 0x80000000u;
         int n = pr_watch_size[i] ? pr_watch_size[i] : 4;
         prWatchValue[i] = 0;
-        if (pr_watch[i] != 0 && a <= G64_POKE_RAM - (uint32_t)n)
+        if (pr_watch[i] != 0 && a <= G64_POKE_RAM - (uint32_t)n) {
             memcpy(&prWatchValue[i], port_ram + a, (size_t)n);
+            asked_memory(&prWatchValue[i], a, (uint32_t)n);
+        }
     }
     prMemHave = 1;
 }
@@ -7156,6 +7285,8 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     lastButtons = buttons;
     lastStickY = stickY;
     lastStickX = stickX;
+    if (pauseQuiet > 0)
+        pauseQuiet--;
     if (moveHeld && !rest)
         up = down = left = right = 0;
     moveHeld = (moveHeld || up || down || left || right) && !rest;
@@ -7187,7 +7318,7 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     k.down = down;
     k.left = left;
     k.right = right;
-    k.a = (pressed & 0x8000) != 0;
+    k.a = (pressed & 0x8000) != 0 && pauseQuiet == 0;
     k.b = (pressed & 0x4000) != 0;
     k.start = (pressed & 0x1000) != 0;
     k.repeat = again;
@@ -7306,7 +7437,7 @@ static void pane_fill(pane_t *p) {
     p->blink = (paneBlink & 4) != 0;
     p->ticks = paneBlink;
     if (leaveAsk) {
-        snprintf(p->title, sizeof p->title, "%s", askLobby ? netplay_lobby_question() : netplay_leave_question());
+        snprintf(p->title, sizeof p->title, "%s", netplay_row_question(askRow));
         p->hasTitle = 1;
         p->list = NETPLAY_PANE_ASK;
         pane_window(p, leaveSelection, LEAVE_ITEMS, LEAVE_ITEMS);
@@ -9625,8 +9756,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     /* With frame advance on, a pause menu that closes in this window frame runs no frame: a step picked there waits
        for the gate in the next one, where the host's tick and the local step run together. */
     practiceMenuStop = netplay_practice() && game_stopped() && practiceGate.paused;
-    /* The practice menu's Pause game in this menu: no frame runs while it is open. */
-    prHold = netplay_practice() && pr_menu_open && pr_set.menuPauses;
+    /* The practice menu's Pause game in this menu: no frame runs while it is open, but for the ones that frame
+       advance lets through (the menu's Frame step). */
+    prHold = netplay_practice() && pr_menu_open && pr_set.menuPauses &&
+             !(practiceGate.paused && !practiceHeld && !game_stopped());
     /* The relay's word of a ban, for a joiner whose kick message was lost. The relay's word isn't sealed, so it
        counts only once the host has also been silent for three seconds. */
     if (!chost && crelay[0] && net_relay_state(sock) < 0 && g64_session_host_silent(session, now_ms()) > 3000) {
@@ -9913,10 +10046,13 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     rb_engine_game_enter(game);
     holdsBall = G64PlayerHoldsBall(me) != 0;
     hoopsOn = G64HoopsRunning() != 0;
-    /* The pause menu's rows that the pack's script hid (game.pause_row, weemitt's g64rules.h). */
+    /* The pause menu's rows that the pack's script hid (game.pause_row, weemitt's g64rules.h) or that do nothing now. */
     {
         unsigned hid = G64RulesPauseHidden();
         pauseHidden = ((hid & 1u) ? 1u << G64_PAUSE_ROW_CHECKPOINT : 0) | ((hid & 2u) ? 1u << G64_PAUSE_ROW_HUB : 0);
+        /* A basketball match moves its players itself, and a glove that the Forge parked stays where it is. */
+        if (hoopsOn || G64ForgeParked(me))
+            pauseHidden |= 1u << G64_PAUSE_ROW_CHECKPOINT;
     }
     for (int i = 0; i < G64C_COUNT; i++)
         customShown[i] = (short)G64CustomGet(i);
@@ -9935,10 +10071,13 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     } else {
         flashGone = 0;
     }
+    /* A pack's script keeps the players together, but not in Non-stop with EACH PLAYER FINISHES. */
+    exitMovesAll = scriptNameCount > 0 && !(nonstopFlash && G64LuaSessionValue(G64_NONSTOP_ALONE_KEY) == 2);
     zoomUsable = G64PlayerCameraZoom(me, &zoomStep, zoomOrder) != 0;
     if (netplay_practice())
         practice_read(&in);
     read_cheats();
+    asked_cheats();
     read_scale();
     pod_pick_frame();
     if (netplay_practice()) {
@@ -10129,10 +10268,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             n++;
         for (i = 0; i < n; i++)
             lines[i] = chatLines[chatCount - n + i];
-        /* A list of settings fills the game's text buffer: the chat's lines wait until it goes. They are still in the
-           Chat window and the log. */
-        if (n > 0 && !(pauseOpen && (setOpen == 2 || setOpen == 4 || deluxeOpen)) &&
-            !(!pauseOpen && pauseRamp > RAMP_CLOSE && pauseShown.hasValues))
+        /* A chat line starts left of the game's own pane and would go on across its rows, and a list of settings fills
+           the game's text buffer: the chat's lines wait until the pane goes. They are still in the Chat window and the
+           log. The other styles have room for them beside their pane. */
+        if (n > 0 && !(netplay_pause_shown() && pane_style() == G64_PAUSE_GLOVER))
             G64ChatView(lines, n);
         /* The pause menu covers the middle of the picture, also while it fades in and out: the script's line waits
            behind it. Both use the same pane of the game's. The question before Leave is a list with its title, as
@@ -10376,10 +10515,11 @@ static void game_end(int lobby) {
     pauseOpen = pauseSelection = pauseQuit = actionFrames = action = actionArg = 0;
     pauseRamp = 0;
     lists_close();
+    exitMovesAll = 0;
     cpCount = 0;
     cpCurrent = -1;
     setOpen = setSection = setSelection = 0;
-    leaveAsk = leaveSelection = askLobby = 0;
+    leaveAsk = leaveSelection = askRow = 0;
     pauseLobby = lobbyCame = 0;
     levelsOpen = levelsSelection = 0;
     actionInstance = -1;
@@ -10399,6 +10539,7 @@ static void game_end(int lobby) {
     smoothGame = NULL;
     memset(&cheatView, 0, sizeof cheatView);
     scaleShown[0] = scaleShown[1] = scaleShown[2] = G64_SCALE_ONE;
+    memset(scaleAsked, 0, sizeof scaleAsked);
     startLevel = -1;
     startAlone = 0;
     testHashDone = 0;

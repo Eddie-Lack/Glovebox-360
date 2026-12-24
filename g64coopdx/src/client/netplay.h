@@ -152,11 +152,17 @@ const char *netplay_addon_name(int i);
 void netplay_set_no_addons(void);
 /* The values of add-on i's options for the next game that this machine hosts, as netplay_set_pack_options. */
 void netplay_set_addon_options(int i, const int values[16], unsigned set);
-/* During a game that this machine hosts: the options its pack's script declares (16, each with set), or NULL, and
-   an option's value now. netplay_set_option changes one: every level has it a few frames later. */
-const g64_pack_option *netplay_options(void);
-int netplay_option(int n);
-void netplay_set_option(int n, int value);
+/* The scripts that the session's games run, one for each of its packs, and the name of the pack of script number script
+   (0 and on). */
+int netplay_scripts(void);
+const char *netplay_script_name(int script);
+/* During a game that this machine hosts: the options that a script declares (16, each with set), or NULL, and an
+   option's value now. netplay_set_option changes one: every level has it a few frames later. netplay_has_options is 1
+   when any script has options. */
+const g64_pack_option *netplay_options(int script);
+int netplay_has_options(void);
+int netplay_option(int script, int n);
+void netplay_set_option(int script, int n, int value);
 const char *netplay_pack_name(void);
 /* The folder of the player's own pack (netplay_set_pack), or "" without one. */
 const char *netplay_pack_dir(void);
@@ -312,6 +318,8 @@ const char *netplay_pause_item(int i);
 int netplay_pause_item_id(int i);
 /* 1 when row i can't be picked now: it shows gray. */
 int netplay_pause_item_gray(int i);
+/* 1 when row i asks before it acts (g64_pause_asks). */
+int netplay_pause_item_asks(int i);
 /* The pause menu's Level select: the row's number in the menu (-1 on the canvas, which has none), whether this player
  * may use it now (the host, or everyone while the host lets everyone use cheats), and the request that sends this
  * player to a level (0 to NETPLAY_HOST_LEVELS - 1). The host makes the move a session event, as the Cheats window's
@@ -321,11 +329,12 @@ int netplay_level_select_allowed(void);
 void netplay_level_select(int level);
 int netplay_quit_requested(void);
 /* The pause menu's Back to the lobby: its row's number in the menu (-1 when the menu has none: on a joiner, in the
- * level editor, in singleplayer and in a game alone), and its question. */
+ * level editor, in singleplayer and in a game alone). */
 int netplay_pause_lobby_item(void);
 /* The pause menu's Settings: its row's number in the menu. */
 int netplay_pause_settings_item(void);
-const char *netplay_lobby_question(void);
+/* The question of a row that asks before it acts (netplay_pause_item_asks), by the row's id. */
+const char *netplay_row_question(int row);
 /* The question before leaving, the same for the host and the joiners. */
 const char *netplay_leave_question(void);
 /* The free camera of this machine (freecam.h): on or off, and the mouse's up and down the other way round. */
