@@ -176,7 +176,7 @@ def style_box(style, count, values=False):
     count = max(1, min(7, count))
     table = {1: ((272, 192), 24 + 16 * count + 20, 116), 2: ((276, 200), 30 + 18 * count + 14, 112),
              3: ((270, 196), 36 + 19 * count + 16, 114), 4: ((250, 150), 40 + 20 * count + 14, 120),
-             5: ((280, 210), 34 + 19 * count + 16, 116), 6: ((284, 200), 44 + 18 * count + 30, 118)}
+             5: ((280, 210), 34 + 19 * count + 16, 116), 6: ((284, 200), 70 + 18 * count + 30, 120)}
     if style == 0:
         w, h, mid = 260 if values else 175, count * 16 + 64 if count <= 6 else count * 20 + 44, 110
     else:
@@ -365,7 +365,8 @@ def styles(args, work, display, fadeHash, bases):
 
 def lists(args, work, display):
     """Round lists. The lists that scroll show their marks, and DELUXE's Synergy Center opens: Level select in GLOVER,
-    8-BIT and MODERN, and the Synergy Center and its first menu in DELUXE. With PAUSE_SHOTS, a picture of each."""
+    8-BIT and MODERN, and the Synergy Center and its first menu in DELUXE. DELUXE's slot machine is pulled at the
+    menu's start and on each pick, and pays three sevens. With PAUSE_SHOTS, a picture of each."""
     ok = True
     down = lambda f: "%d-%d:0:0:-80" % (f, f)
     press = lambda f, b: "%d-%d:%x:0:0" % (f, f, b)
@@ -391,6 +392,25 @@ def lists(args, work, display):
         keep_shot(os.path.join(work, name + "-00460.png"), "list-%s" % what)
         if style == 6:
             keep_shot(os.path.join(work, name + "-00490.png"), "list-DELUXE-menu")
+            pulls = out.count("menu test: the slot machine's lever is pulled")
+            ok &= check(pulls == 3, "DELUXE: the slot machine's lever is pulled when the menu opens and on each pick (%d)"
+                        % pulls)
+        else:
+            ok &= check("slot machine" not in out, "%s: no slot machine" % what)
+    # DELUXE's slot machine with three sevens: it pays once every reel stands, and the menu still takes its keys.
+    name = "slots"
+    folder = os.path.join(work, name, "g64coopdx", "Glover")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "settings.ini"), "w") as f:
+        f.write("[appearance]\npause_style=6\n")
+    _, out, _ = game(args, work, display, name, ";".join([press(400, 0x1000), down(420), down(470), press(520, 0x1000)]),
+                     {"G64_TEST_SLOT_WIN": "3", "G64_TEST_SHOTS": os.path.join(work, name + "-") + ":425,480"})
+    ok &= check("menu test: the slot machine pays 777" in out, "DELUXE: three sevens pay 777")
+    at = re.findall(r"menu test: the pause menu is at (.*)", out)
+    ok &= check(at[:2] == ["Checkpoint", "Level select"], "DELUXE: the menu moves during the spin and the show (%s)" % at)
+    ok &= check("menu test: the pause menu is closed" in out, "DELUXE: and closes")
+    keep_shot(os.path.join(work, name + "-00425.png"), "slots-spin")
+    keep_shot(os.path.join(work, name + "-00480.png"), "slots-jackpot")
     return ok
 
 

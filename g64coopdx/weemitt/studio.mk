@@ -54,9 +54,9 @@ STUDIO_OBJS := $(BUILD)/src/port/studio.o
 # g64coopdx: the online mode (src/client/netplay.c of the repository around this copy) and what it needs.
 G64_ROOT := ..
 G64_SRCS := $(addprefix $(G64_ROOT)/src/,client/netplay.c client/instances.c client/imsg.c client/pack.c client/packzip.c client/packopts.c client/levcheck.c session/session.c session/seal.c \
-            net/udp.c rollback/rollback.c rollback/engine_game.c client/sound.c client/soundout.c client/crowdsound.c client/podsound.c client/podwatch.c client/podsave.c client/podtour.c client/podghost.c client/podpick.c \
+            net/udp.c rollback/rollback.c rollback/engine_game.c client/sound.c client/soundout.c client/crowdsound.c client/slotsound.c client/podsound.c client/podwatch.c client/podsave.c client/podtour.c client/podghost.c client/podpick.c \
             client/fla2.c client/rombanks.c client/rombanks_game.c client/bankcheck.c client/bankranges.c \
-            client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrinput.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/bossfree.c client/nonstop.c client/flyover.c client/soloslots.c client/packdir.c client/pausestyle.c client/pausedeluxe.c client/pausemenu.c client/osk.c client/practice.c client/practicefile.c client/prmenu.c client/prbind.c client/prmenus.c client/prmemview.c client/swappack.c client/swapload.c client/swaps.c client/soundswap.c client/modelswap.c)
+            client/bankranges_table.c client/packrom.c client/freecam.c client/firstperson.c client/vrview.c client/vrinput.c client/vrxr.c client/forge.c client/cheats.c client/scale.c client/editcam.c client/forgelev.c client/canvas.c client/bossfree.c client/nonstop.c client/flyover.c client/soloslots.c client/packdir.c client/pausestyle.c client/pausedeluxe.c client/pauseslots.c client/pausemenu.c client/osk.c client/practice.c client/practicefile.c client/prmenu.c client/prbind.c client/prmenus.c client/prmemview.c client/swappack.c client/swapload.c client/swaps.c client/soundswap.c client/modelswap.c)
 # g64coopdx: the Archipelago client (src/archipelago) and its libraries, mbedTLS and zlib, which
 # tools/build_ap_deps.sh builds into deps/ap-linux64 and deps/ap-mingw64.
 G64_AP_SRCS := $(addprefix $(G64_ROOT)/src/archipelago/,apclient.c apnet.c approto.c apjson.c apws.c apsave.c)
@@ -92,7 +92,7 @@ $(BUILD)/src/port/g64launcher.o: src/port/g64launcher.cpp src/port/g64launcher.h
 
 # The pause menu's styles drawn with ImGui (src/client/pausestyle.h).
 $(BUILD)/src/port/g64pausestyles.o: src/port/g64pausestyles.cpp $(G64_ROOT)/src/client/netplay.h \
-        $(G64_ROOT)/src/client/pausestyle.h $(G64_ROOT)/src/client/pausedeluxe.h $(G64_ROOT)/src/client/pausemenu.h $(G64_ROOT)/src/client/osk.h src/gfx/gfx.h
+        $(G64_ROOT)/src/client/pausestyle.h $(G64_ROOT)/src/client/pausedeluxe.h $(G64_ROOT)/src/client/pauseslots.h $(G64_ROOT)/src/client/pausemenu.h $(G64_ROOT)/src/client/osk.h src/gfx/gfx.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(HOST_CXXFLAGS) -c $< -o $@
 

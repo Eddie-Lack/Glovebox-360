@@ -47,6 +47,7 @@ static uint32_t now_ms(void) {
 #include "sound.h"
 #include "soundout.h"
 #include "crowdsound.h"
+#include "slotsound.h"
 #include "pausestyle.h"
 #include "pausedeluxe.h"
 #include "pausemenu.h"
@@ -4412,6 +4413,10 @@ static int cp_list(void) { return 1 + (cpCount > 0 ? cpCount : 1); }
 /* The Deluxe style's own lists (pausedeluxe.h): 0 closed, 1 its hub, 2 a sub-menu. */
 static int deluxeOpen, deluxeMenu, deluxeSelection;
 static unsigned deluxeTicks;
+/* The Deluxe style's slot machine (pauseslots.h), and the keys the open menu took in this frame. */
+static g64_slots slots;
+static int slotsOn;
+static g64_pause_keys paneKeys;
 /* Practice's list: open or not, and its chosen row. Row 0 is Back. */
 static void practice_open(void);
 /* Mod options' list: open or not, and its chosen row. Row 0 is Back, then each option the pack's script declares, in
@@ -6951,6 +6956,7 @@ static void pause_menu(uint16_t buttons, int8_t stickX, int8_t stickY) {
     k.a = (pressed & 0x8000) != 0;
     k.b = (pressed & 0x4000) != 0;
     k.start = (pressed & 0x1000) != 0;
+    paneKeys = k;
     /* Each list follows the same keys (pausemenu.h). The question comes before the list that asked. */
     if (leaveAsk) {
         ask_menu(&k);
@@ -7189,11 +7195,13 @@ int netplay_pause_pane(netplay_pane *out, int *ramp) {
         return 0;
     if (pauseOpen) {
         pane_fill(out);
+        out->slots = slots;
         *ramp = pauseRamp >= 1 && pauseRamp <= RAMP_OPEN ? pauseRamp : RAMP_OPEN;
         return 1;
     }
     if (pauseRamp > RAMP_CLOSE) {
         *out = pauseShown;
+        out->slots = slots;
         out->blink = (paneBlink & 4) != 0;
         out->ticks = paneBlink;
         *ramp = pauseRamp;
@@ -7221,6 +7229,77 @@ static int *shown_selection(void) {
     if (setOpen)
         return &setSelection;
     return &pauseSelection;
+}
+
+/* One frame of the pause menu, and of the Deluxe style's slot machine: the lever is pulled when the menu opens and on
+   every pick, and each thing the menu does has its sound. The machine is this machine's own and reads no game. */
+static void pause_frame(uint16_t buttons, int8_t stickX, int8_t stickY) {
+    int wasOpen = pauseOpen, *wasList = shown_selection(), wasAt = *wasList;
+    int wasSub = setOpen * 64 + deluxeOpen * 16 + deluxeMenu, sub, pull = 0;
+    unsigned ev;
+    memset(&paneKeys, 0, sizeof paneKeys);
+    pause_menu(buttons, stickX, stickY);
+    if (pane_style() != G64_PAUSE_DELUXE) {
+        if (slotsOn) {
+            slotsOn = 0;
+            soundout_slots(0);
+            soundout_slots_event(G64_SLOTSND_CANCEL, 0);
+        }
+        return;
+    }
+    if (!slotsOn) {
+        if (!pauseOpen)
+            return;
+        g64_slots_init(&slots, 0x51ED270Bu + paneBlink * 2654435761u);
+        slotsOn = 1;
+    }
+    sub = setOpen * 64 + deluxeOpen * 16 + deluxeMenu;
+    if (!wasOpen && pauseOpen) {
+        pull = 1;
+    } else if (wasOpen && !pauseOpen) {
+        soundout_slots_event(G64_SLOTSND_CASHOUT, 0);
+    } else if (pauseOpen) {
+        if (shown_selection() != wasList || sub != wasSub) {
+            if (paneKeys.a)
+                pull = 1;
+            else
+                soundout_slots_event(G64_SLOTSND_BACK, 0);
+        } else if (*wasList != wasAt) {
+            soundout_slots_event(G64_SLOTSND_TICK, 0);
+        } else if (paneKeys.a) {
+            pull = 1;
+        } else if (paneKeys.left || paneKeys.right) {
+            soundout_slots_event(G64_SLOTSND_COIN, 0);
+        }
+    }
+    if (pull) {
+        /* A test: G64_TEST_SLOT_WIN chooses the pulls' ends, a digit for each pull in turn (tests/rom/
+           pause_window.py). */
+        const char *win = getenv("G64_TEST_SLOT_WIN");
+        if (win && win[0])
+            g64_slots_pull_as(&slots, win[slots.pulls % strlen(win)] - '0');
+        else
+            g64_slots_pull(&slots);
+        if (getenv("G64_TEST_MENU_LOG"))
+            plog_printf("menu test: the slot machine's lever is pulled");
+        soundout_slots_event(G64_SLOTSND_LEVER, 0);
+    }
+    if (!pauseOpen && pauseRamp == 0) {
+        soundout_slots(0);
+        return;
+    }
+    ev = g64_slots_step(&slots);
+    for (int r = 0; r < G64_SLOT_REELS; r++)
+        if (ev & ((unsigned)G64_SLOT_EV_STOP << r))
+            soundout_slots_event(G64_SLOTSND_STOP, r);
+    if ((ev & G64_SLOT_EV_WIN) && getenv("G64_TEST_MENU_LOG"))
+        plog_printf("menu test: the slot machine pays %u", g64_slots_pay(slots.win));
+    if (ev & G64_SLOT_EV_WIN)
+        soundout_slots_event(slots.win == G64_SLOT_SEVENS ? G64_SLOTSND_JACKPOT
+                             : slots.win == G64_SLOT_THREE ? G64_SLOTSND_BIG : G64_SLOTSND_WIN, 0);
+    if (ev & G64_SLOT_EV_COIN)
+        soundout_slots_event(G64_SLOTSND_COIN, 0);
+    soundout_slots(g64_slots_spinning(&slots));
 }
 
 /* 1 when the row at of the list that shows has a value that left and right change. */
@@ -9474,7 +9553,7 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
         pr_input_step(&buttons, &stickX, &stickY, &prOwnPress);
     else
         prOwnPress = 0;
-    pause_menu(buttons, stickX, stickY);
+    pause_frame(buttons, stickX, stickY);
     duck_sound();
     {
         /* A test: G64_TEST_PAUSE_HOLD=N closes the menu of a stopped game after N window frames, with no input: the
