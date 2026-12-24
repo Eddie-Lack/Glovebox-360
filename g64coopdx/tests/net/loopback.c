@@ -75,6 +75,8 @@ static int verbose;
 static int input_delay;
 /* The session test's events: 0, one small event every 37 frames; 1, a full-size event on every frame. */
 static int event_burst;
+/* Set for the test of late presses: player 1 alone presses, B for 3 frames from frame 300. */
+static int late_press;
 /* Messages longer than RB_MAX_WIRE, the most a datagram may carry. */
 static int oversize;
 
@@ -172,6 +174,11 @@ static void client_final(void *user, uint32_t frame, const void *state) {
 static rb_input controller(int player, uint32_t frame) {
     uint32_t h = (uint32_t)player * 0x9e3779b1u ^ (frame / 8) * 0x85ebca77u;
     rb_input in = {0};
+    if (late_press) {
+        in.present = 1;
+        in.buttons = player == 1 && frame >= 300 && frame < 303 ? 0x4000 : 0;
+        return in;
+    }
     h ^= h >> 15;
     h *= 0x2c1b3c6du;
     h ^= h >> 12;
@@ -423,6 +430,28 @@ static void test_join(const network *net) {
     finish(w);
 }
 
+/* A player whose inputs all come after the host's deadline: a press of 3 frames still reaches the confirmed game,
+   in 3 frames in a row. */
+static void test_late_press(void) {
+    static const network slow = {"slow", 12, 0, 0, 0, 3};
+    world *w;
+    uint32_t f, first = 0, held = 0;
+    char what[160];
+    late_press = 1;
+    w = session(&slow, 2, -1, 0);
+    late_press = 0;
+    for (f = 0; f < w->confirmed && f < FRAMES; f++)
+        if (w->log[f][1].buttons & 0x4000) {
+            if (!held)
+                first = f;
+            held++;
+        }
+    snprintf(what, sizeof what, "late press: the host confirmed %u frames with it, from frame %u, with %u late inputs",
+             held, first, rb_host_late_inputs(w->host));
+    check(held == 3 && first > 300 && w->log[first + 2][1].buttons == 0x4000 && rb_host_late_inputs(w->host) > 0, what);
+    finish(w);
+}
+
 static void test_desync(void) {
     world *w = session(&NETWORKS[2], 4, 2, 0);
     char what[160];
@@ -588,6 +617,7 @@ int main(int argc, char **argv) {
     event_burst = 0;
     for (n = 0; n < sizeof NETWORKS / sizeof NETWORKS[0]; n++)
         test_join(&NETWORKS[n]);
+    test_late_press();
     test_desync();
     test_malformed();
     printf("offline run, 16 players, 3000 frames: hash %016llx\n", (unsigned long long)offline_hash());
