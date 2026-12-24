@@ -4351,7 +4351,7 @@ static void forge_panel(float barRoom) {
             ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(a.x - r * 0.2f, b.y + r * 0.2f), r,
                                                         IM_COL32(255, 160, 30, 255), 12);
         }
-        if (pad && v->palette) {
+        if (pad && (v->palette || !v->picked)) {
             /* The pad saves with both bumpers held for a second. */
             forge_glyph("LB");
             forge_glyph("RB");

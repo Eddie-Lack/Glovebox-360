@@ -2602,9 +2602,9 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
             c.lift = rt - lt;
             c.rise = rt - lt;
         }
-        if (netplay_forge_panel()->palette && lb && rb) {
-            /* Save: both bumpers held for a second, with the palette open. A press by mistake saves nothing, and
-               the two together turn and fly nothing. */
+        if ((netplay_forge_panel()->palette || !picked) && lb && rb) {
+            /* Save: both bumpers held for a second, with nothing picked or with the palette open. A press by mistake
+               saves nothing, and the two together turn and fly nothing. */
             static Uint32 since;
             static int saved;
             Uint32 now = SDL_GetTicks();
