@@ -1218,6 +1218,8 @@ int studio_start_search(int workers, double seconds, const char *limits) {
     long k;
     int i;
 
+    /* Each worker is a process of its own. */
+    workers = workers < 0 ? 0 : workers > STUDIO_WORKERS_MAX ? STUDIO_WORKERS_MAX : workers;
     search.message[0] = 0;
     if (searchProc >= 0 && proc_running(searchProc)) {
         snprintf(search.message, sizeof(search.message), "A search is running. Stop it first.");

@@ -416,6 +416,13 @@ void place_window(const char *name, ImVec2 preferred) {
     e->frame = frameCount;
 }
 
+#ifdef PORT_STUDIO
+/* g64coopdx: at the window's right edge: the middle of the picture, where a tip shows, stays free. */
+static void place_at_right(const char *name) {
+    place_window(name, ImVec2(ImGui::GetIO().DisplaySize.x - ImGui::GetWindowSize().x - sc(10.0f), sc(30.0f)));
+}
+#endif
+
 /* A button that asks first. It returns true when the question's "Yes" was pressed. */
 bool confirm_button(const char *label, const char *question, const char *yes) {
     char id[160];
@@ -970,7 +977,8 @@ bool begin_kept(const char *name, int *setting, ImGuiWindowFlags flags) {
 }
 
 /* Asks before an action that starts a new timeline, when the old one holds points, a search or a result. The
-   question is a popup of the window it is called in. Returns true when the action should run now. */
+   question is a popup of the window it is called in: id is its text, and an ending after ## that doesn't show. Returns
+   true when the action should run now. */
 bool new_timeline_ok(const char *id, bool clicked) {
     bool go = false;
 
@@ -981,7 +989,8 @@ bool new_timeline_ok(const char *id, bool clicked) {
             go = true;
         }
     }
-    if (ImGui::BeginPopupModal(id, NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal(id, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+        ImGui::TextUnformatted(id, strstr(id, "##"));
         if (ImGui::Button("Go on")) {
             go = true;
             ImGui::CloseCurrentPopup();
@@ -1161,7 +1170,7 @@ void studio_search_window() {
         ImGui::TextDisabled("No start point");
     }
     ImGui::SetNextItemWidth(sc(120.0f));
-    ImGui::SliderFloat("radius", &radius, 5.0f, 300.0f, "%.0f");
+    ImGui::SliderFloat("radius", &radius, 5.0f, 300.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
     if (ImGui::Button("Point: glove here")) {
         studio_add_place(0, radius);
     }
@@ -1190,7 +1199,7 @@ void studio_search_window() {
     }
     ImGui::Separator();
     ImGui::SetNextItemWidth(sc(120.0f));
-    ImGui::SliderInt("workers (0: all)", &workers, 0, 32);
+    ImGui::SliderInt("workers (0: all)", &workers, 0, STUDIO_WORKERS_MAX, "%d", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetNextItemWidth(sc(120.0f));
     ImGui::Combo("input limits", &limits, limitNames, 3);
     if (!menu_tools_hidden() && ImGui::IsItemHovered()) {
@@ -1199,7 +1208,7 @@ void studio_search_window() {
                           "frame.");
     }
     ImGui::SetNextItemWidth(sc(120.0f));
-    ImGui::SliderInt("time limit", &minutes, 0, 120, minutes ? "%d min" : "none");
+    ImGui::SliderInt("time limit", &minutes, 0, 120, minutes ? "%d min" : "none", ImGuiSliderFlags_AlwaysClamp);
     if (!si.running) {
         if (ImGui::Button("Search")) {
             studio_start_search(workers, minutes * 60.0, limitNames[limits]);
@@ -2135,7 +2144,7 @@ static void mod_options_window() {
         ImGui::End();
         return;
     }
-    keep_on_screen();
+    place_at_right("Mod options");
     for (int n = 0; o && n < G64_PACK_OPTIONS; n++) {
         if (!o[n].set || o[n].hidden) {
             continue;
@@ -2179,17 +2188,20 @@ static void mod_options_window() {
                         netplay_set_option(n, at);
                     }
                 }
+                scroll_marks();
                 ImGui::EndCombo();
             }
             ImGui::PopID();
             continue;
         }
         ImGui::SetNextItemWidth(sc(160.0f));
-        /* The slider moves in the option's steps from its lowest value. */
+        /* The slider moves in the option's steps from its lowest value. It takes no typed number: that would be the
+           count of steps. */
         int steps = (o[n].max - o[n].min) / o[n].step, at = (v - o[n].min) / o[n].step;
         char shown[40];
         g64_pack_option_text(&o[n], v, shown, sizeof shown);
-        if (ImGui::SliderInt(o[n].label, &at, 0, steps, shown, ImGuiSliderFlags_AlwaysClamp)) {
+        if (ImGui::SliderInt(o[n].label, &at, 0, steps, shown,
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput)) {
             netplay_set_option(n, o[n].min + at * o[n].step);
         }
         ImGui::PopID();
@@ -2208,7 +2220,7 @@ static void custom_options_window() {
         ImGui::End();
         return;
     }
-    keep_on_screen();
+    place_at_right("Custom");
     ImGui::Checkbox("ADVANCED", &advanced);
     for (int i = 0; i < G64C_COUNT; i++) {
         const g64_custom_def *d = &g64CustomDefs[i];
@@ -2226,7 +2238,8 @@ static void custom_options_window() {
         }
         ImGui::SetNextItemWidth(sc(160.0f));
         int steps = (d->max - d->min) / d->step, at = (v - d->min) / d->step;
-        if (ImGui::SliderInt(d->label, &at, 0, steps, shown, ImGuiSliderFlags_AlwaysClamp)) {
+        if (ImGui::SliderInt(d->label, &at, 0, steps, shown,
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput)) {
             netplay_set_custom_value(i, d->min + at * d->step);
         }
         ImGui::PopID();
@@ -2243,7 +2256,7 @@ static void online_cheats_window() {
         ImGui::End();
         return;
     }
-    keep_on_screen();
+    place_at_right("Cheats##online");
     if (cheatTarget >= netplay_players() || (cheatTarget >= 0 && !netplay_player_present(cheatTarget))) {
         cheatTarget = -1;
     }
@@ -2440,9 +2453,11 @@ static void chat_window() {
     }
     keep_on_screen();
     ImGui::BeginChild("lines", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()), true);
+    ImGui::PushTextWrapPos(0.0f);
     for (int i = 0; i < netplay_chat_count(); i++) {
         ImGui::TextUnformatted(netplay_chat_line(i));
     }
+    ImGui::PopTextWrapPos();
     if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - sc(20.0f)) {
         ImGui::SetScrollHereY(1.0f);
     }
@@ -2480,7 +2495,10 @@ static void chat_window() {
    and Escape closes it. The Chat window has the lines. */
 static void quick_chat_window() {
     ImVec2 size = ImGui::GetIO().DisplaySize;
-    ImGui::SetNextWindowPos(ImVec2(sc(20.0f), size.y - sc(120.0f)), ImGuiCond_Always);
+    /* Below the game's chat lines, whose place is a share of the picture's height, and inside the picture. */
+    float tall = ImGui::GetFrameHeight() + ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y * 2.0f;
+    float y = size.y * 5.0f / 6.0f;
+    ImGui::SetNextWindowPos(ImVec2(sc(20.0f), y > size.y - tall ? size.y - tall : y), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(size.x * 0.6f < sc(300.0f) ? sc(300.0f) : size.x * 0.6f, 0.0f), ImGuiCond_Always);
     if (!ImGui::Begin("Chat##quick", NULL, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
                                            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
@@ -2871,7 +2889,7 @@ static void save_file_window() {
         ImGui::End();
         return;
     }
-    keep_on_screen();
+    place_at_right("Save file");
     for (int i = 0; i < NETPLAY_SAVE_FILES; i++) {
         char label[24];
         snprintf(label, sizeof label, "%d %s", i + 1, files[i].used ? files[i].name : "-");
@@ -4320,7 +4338,7 @@ static void player_window() {
     } else {
         int sens = port_mouse_sensitivity();
         ImGui::SetNextItemWidth(sc(160.0f));
-        if (ImGui::SliderInt("Mouse sensitivity", &sens, 1, 40)) {
+        if (ImGui::SliderInt("Mouse sensitivity", &sens, 1, 40, "%d", ImGuiSliderFlags_AlwaysClamp)) {
             port_set_mouse_sensitivity(sens);
         }
     }
@@ -5504,8 +5522,8 @@ void menu_draw(SDL_Window *window) {
     bool apNotice = g64_launcher_ap() && ap_client_notice_waiting();
     /* The pause menu in a style other than the game's own draws here (g64pausestyles.cpp). */
     bool pauseStyled = menu_online() && !netplay_failed() && g64_pause_styles_wanted();
-    /* The program's version shows while the pause menu does. */
-    bool pauseVersion = menu_online() && netplay_pause_shown();
+    /* The program's version shows while the pause menu does. The open bar has it too, and its windows may lie there. */
+    bool pauseVersion = menu_online() && netplay_pause_shown() && !menuOpen;
     {
         /* Its status draws over solo's picture too (draw_ap_status). */
         G64ApHud apHud;
@@ -5655,14 +5673,10 @@ void menu_draw(SDL_Window *window) {
             }
             chatWasOpen = win.chat;
             if (win.chat) chat_window();
-            /* At the window's right edge: the middle of the picture, where a tip shows, stays free. */
-            bool rightFree = true;
-            auto at_right = [&]() {
-                /* The first open window of these stands there, and the others at the left. */
-                ImVec2 corner(ImGui::GetIO().DisplaySize.x - sc(10.0f), sc(30.0f));
-                ImGui::SetNextWindowPos(rightFree ? corner : sc(60, 60), ImGuiCond_FirstUseEver,
-                                        ImVec2(rightFree ? 1.0f : 0.0f, 0.0f));
-                rightFree = false;
+            /* Each of these starts at the right edge (place_at_right). */
+            auto at_right = []() {
+                ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - sc(10.0f), sc(30.0f)),
+                                        ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
             };
             if (win.onlineCheats && netplay_cheats_offered()) {
                 at_right();
