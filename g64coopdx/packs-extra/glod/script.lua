@@ -721,6 +721,36 @@ local function next_road(level)
   return order[1]
 end
 
+-- Each player's racer in the last select, 1 to 24, from the session's values: six players to a value, 5 bits each.
+local function last_picks()
+  local out = {}
+  for p = 0, 15 do
+    local r = (game.session(p // 6) >> (5 * (p % 6))) & 31
+    out[p + 1] = r > 24 and 0 or r
+  end
+  return out
+end
+
+-- The racers of this level's select, for the next level's.
+local kept = false
+local function keep_picks()
+  if kept then
+    return
+  end
+  kept = true
+  local picks = game.pod_pick(30)
+  for key = 0, 2 do
+    local v = 0
+    for p = key * 6, math.min(key * 6 + 5, 15) do
+      v = v | (picks[p + 1] << (5 * (p % 6)))
+    end
+    local was = game.session(key)
+    if v ~= was then
+      game.add_session(key, v - was)
+    end
+  end
+end
+
 function on_frame()
   local road = ROADS[game.level()]
   local track = road
@@ -781,9 +811,11 @@ function on_frame()
       game.pod_racer(0, racer - 1, parts)
       game.pod_pick(0)
     else
-      -- The racer select: 30 seconds at most.
-      game.pod_pick(30)
+      -- The racer select: 30 seconds at most. It starts at each player's racer of the race before.
+      game.pod_pick(30, 0, last_picks())
     end
+  elseif game.pod_phase() == 2 and mode ~= 4 and racer == 0 then
+    keep_picks()
   end
   game.pod(true, track[1] == "lap" and laps or 1, bots, difficulty)
   game.pod_auto(auto)

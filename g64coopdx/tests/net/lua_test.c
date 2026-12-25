@@ -503,6 +503,12 @@ void G64SetPodPick(int seconds, unsigned int open) {
     podPick = seconds;
     podOpen = open;
 }
+static int podLast[16];
+int G64PodLastPick(int player, int racer) {
+    if (racer >= 0)
+        podLast[player] = racer + 1;
+    return podLast[player] - 1;
+}
 static int podRacer = -2, podBonusSum = -1;
 void G64SetPodRacer(int player, int racer, const int *bonus) {
     int k;
@@ -1767,7 +1773,8 @@ int main(void) {
             "game.pod_line({0, 0, 0, 50, 100, 0, 0, 50, 100, 0, 100, 60}, false)\n"
             "game.pod_decks({0, 0, 0, 100, 10, 0, 40, 0, 0, 0, 0, 0, 100, 70})\n"
             "game.pod_cuts({2, 9, 45, 12, 20, 40.5})\n"
-            "game.pod_pick(30, 0x900003)\n"
+            "local picks = game.pod_pick(30, 0x900003, {24, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1})\n"
+            "if #picks ~= 16 or picks[1] ~= 24 or picks[2] ~= 0 or picks[3] ~= 5 or picks[16] ~= 1 then error('picks') end\n"
             "game.pod_racer(1, 5, {0, 12, 24, 36, 48, 60, 0})\n"
             "game.pod_mode(2)\n"
             "game.pod_parts(4)\n"
@@ -1788,6 +1795,8 @@ int main(void) {
             "   pcall(game.pod_cuts, {1.5, 9, 40}) or pcall(game.pod_cuts, {-1, 9, 40}) or\n"
             "   pcall(game.pod_cuts, {1, 9, 40, 1, 9, 40, 1, 9, 40, 1, 9, 40, 1, 9, 40, 1, 9, 40, 1, 9, 40, 1, 9, 40,\n"
             "                         1, 9, 40}) or pcall(game.pod_pick, -1) or pcall(game.pod_pick, 61) or\n"
+            "   pcall(game.pod_pick, 10, 0, {1}) or pcall(game.pod_pick, 10, 0, 7) or\n"
+            "   pcall(game.pod_pick, 10, 0, {25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}) or\n"
             "   pcall(game.pod_pick, 10, 1 << 24) or pcall(game.pod_pick, 10, -1) or pcall(game.pod_pick, 2.5) or\n"
             "   pcall(game.pod_racer, 16, 0) or pcall(game.pod_racer, 0, 24) or pcall(game.pod_racer, 0, -2) or\n"
             "   pcall(game.pod_racer, 0, 1, {1, 2}) or pcall(game.pod_racer, 0, 1, {0, 0, 0, 0, 0, 0, 61}) or\n"

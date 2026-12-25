@@ -27,6 +27,10 @@ void G64SetPod(s32 on, s32 laps);
 /* Fixes player's racer (0 to 23, -1 for none) with each stat's bonus from its parts. The select skips that player. */
 void G64SetPodRacer(s32 player, s32 racer, const s32 *bonus);
 
+/* The racer at which player's select starts: racer 0 to 23 sets it, -1 only reads. Gives the racer of the player's last
+   select, or -1. */
+s32 G64PodLastPick(s32 player, s32 racer);
+
 /* A pod's result (G64PodResult): a player's (kind 1) or a bot's (2), its racer and place, its finish time in frames (0
    if it didn't finish), the engines' wear it took, its explosions, its garibs (Garib Dash) and 1 when it took the
    track's hidden garib bag. */

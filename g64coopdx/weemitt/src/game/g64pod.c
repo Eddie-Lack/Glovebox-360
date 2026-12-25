@@ -50,7 +50,7 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 
 #define PODS G64_POD_MAX
 #define COUNTDOWN 60       /* frames of the countdown: 3 seconds */
-#define WAIT_MAX 200       /* frames to wait for the gloves to park */
+#define WAIT_MAX 40        /* frames to wait for the gloves to park: one that can't yet is parked as soon as it can */
 #define SAFE_EVERY 10      /* frames between the places a pod may come back to */
 #define RESPAWN_FRAMES 40  /* a fall: 2 seconds */
 #define RESPAWN_SKIP 3     /* points farther on for a pod that is out again near where it came back */
@@ -96,6 +96,7 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define WATCH_LONG 1200   /* or this many after its first pod's */
 #define OUT_VIEW 60       /* Last Glove: a racer who is out watches the race after this many frames */
 #define BOARD_WAIT 40     /* the results board shows this many frames after the race's end */
+#define BOARD_EARLY 60    /* and to a player this many after their own finish, while others still race */
 #define AUTO_MAX 120      /* the longest wait before the next race, in seconds */
 #define PICK_MAX 60        /* the longest racer select the script may ask for, in seconds */
 /* The road's drawing. */
@@ -152,6 +153,8 @@ typedef struct {
     f32 dist;     /* the way driven, for tests */
     G64PSBot bot; /* a bot's own state */
     s32 seg;      /* the pod's segment of the racing line */
+    s32 near;     /* the segment it is really beside: seg stays at 0 while the pod is behind the start */
+    s32 behind;   /* 1 while it is behind the start and has not passed it in its first lap */
     f32 along;    /* the share of the way along it */
     s32 lap;      /* laps done */
     s32 gate;     /* checkpoints passed in this lap */
@@ -173,6 +176,7 @@ typedef struct {
     f32 hurt;      /* the engines' wear taken in the race */
     s32 blasts;    /* the pod's explosions in the race */
     s32 garibs;    /* Garib Dash: the garibs taken */
+    u32 took[(G64_POD_GARIBS + 31) / 32]; /* the garibs that lie there no more for this pod, as bits */
     s32 out;       /* Last Glove: 1 once the pod is out */
     s32 ballOff;   /* Ball Run: 1 while its ball lies where it fell */
     f32 ball[3];   /* Ball Run: the ball's place */
@@ -220,8 +224,9 @@ typedef struct {
     s32 mode, wantMode; /* the race's mode (G64_POD_RACE_MODE and the others), and the script's for the next grid */
     s32 outLap;         /* Last Glove: the lap whose last pod went out */
     s32 garibs;         /* Garib Dash: the garibs on the line */
-    s32 garibBack[G64_POD_GARIBS]; /* the clock when each comes back after it was taken; 0 while it lies there */
     f32 garib[G64_POD_GARIBS][3];
+    f32 garibLane[G64_POD_GARIBS]; /* each one's way from the line, as a share of the half width, right over 0 */
+    s32 garibSeg[G64_POD_GARIBS];  /* and the line's point it lies at */
     s32 garibsTaken, ballDrops, ballPicks, lastOuts; /* for tests */
     s32 net[PODS];      /* a player's pick from the session (src/client/podpick.h): the racer from 1; 0 for none */
     s32 netPart[PODS][G64PP_STATS]; /* that pick's parts: each grade times 128, plus its condition */
@@ -481,6 +486,16 @@ void G64SetPodRacer(s32 player, s32 racer, const s32 *bonus) {
     S.fixed[player] = racer + 1;
     for (k = 0; k < G64PP_STATS; k++)
         S.bonus[player][k] = bonus != NULL && bonus[k] > 0 && bonus[k] <= G64_POD_BONUS_MAX ? bonus[k] : 0;
+}
+
+/* The racer at which player's select starts: set (0 to 23), or read with racer -1. Gives the racer of the player's last
+   select, or -1. */
+s32 G64PodLastPick(s32 player, s32 racer) {
+    if (player < 0 || player >= PODS || racer >= G64PR_RACERS)
+        return -1;
+    if (racer >= 0)
+        S.lastPick[player] = racer + 1;
+    return S.lastPick[player] - 1;
 }
 
 void G64SetPodNetPick(s32 player, s32 racer, const s32 *grade, const s32 *cond) {
@@ -891,9 +906,9 @@ static void bot_racers(void) {
 /* ---- The modes */
 
 #define GARIB_REACH 40.0f  /* a pod this near a garib takes it */
-#define GARIB_BACK 20      /* frames until a taken garib lies there again */
-#define GARIB_ROW 3        /* garibs side by side in a row across the line */
-#define GARIB_SIDE 0.4f    /* the way between two of them, as a share of the line's half width */
+#define GARIB_AGAIN 4000.0f /* a garib lies there again for the pod that took it once the pod is this far from it */
+#define GARIB_GIVES 0.34f  /* the share of the boost meter that a garib fills, and of the heat that it takes */
+#define GARIB_SEE 9        /* a bot steers for a garib this many of the line's points ahead */
 #define GARIB_HIGH 14.0f   /* a garib floats this high over the line */
 #define BALL_CABLE 34.0f   /* the ball trails this far behind its pod */
 #define BALL_LAND (G64PP_LAND_SAFE + 6.0f) /* a landing this fast drops the ball */
@@ -937,26 +952,30 @@ static void find_bag(void) {
     }
 }
 
-/* The mode at the grid: Garib Dash's garibs in rows across the road at even steps along the line, and each pod's ball
-   behind it. Last Glove runs until one pod is left. */
+/* The garibs' way from side to side of the road, one after another, as shares of the half width. On a
+   road of usual width no lane has more than a third of them within a pod's reach. */
+static const f32 garibWeave[12] = {0.0f, 0.36f, 0.68f, 0.34f, -0.08f, -0.46f, -0.7f, -0.32f, 0.12f, 0.5f, 0.06f, -0.28f};
+
+/* The mode at the grid: Garib Dash's garibs at even steps along the line, and each pod's ball behind it. Last Glove runs
+   until one pod is left. */
 static void start_mode(void) {
     s32 k, n = S.line.count;
     S.mode = S.wantMode;
     S.outLap = 0;
     S.garibs = 0;
-    memset(S.garibBack, 0, sizeof S.garibBack);
     if (S.mode == G64_POD_GARIB_DASH && n >= 4) {
-        s32 rows = n - 2 < G64_POD_GARIBS / GARIB_ROW ? n - 2 : G64_POD_GARIBS / GARIB_ROW;
-        S.garibs = rows * GARIB_ROW;
+        S.garibs = n - 2 < G64_POD_GARIBS ? n - 2 : G64_POD_GARIBS;
         for (k = 0; k < S.garibs; k++) {
-            s32 at = 1 + k / GARIB_ROW * (n - 2) / rows;
+            s32 at = 1 + k * (n - 2) / S.garibs;
             const G64PSPoint *q = &S.line.pt[at], *nx = &S.line.pt[at + 1];
             f32 dx = nx->x - q->x, dz = nx->z - q->z, len = g64pp_sqrt(dx * dx + dz * dz);
-            f32 off = (f32)(k % GARIB_ROW - GARIB_ROW / 2) * GARIB_SIDE * q->w;
+            f32 off = garibWeave[k % 12] * q->w;
             if (len < 1.0f)
                 len = 1.0f, dx = dz = 0.0f;
             S.garib[k][0] = q->x - dz / len * off, S.garib[k][1] = q->y + GARIB_HIGH;
             S.garib[k][2] = q->z + dx / len * off;
+            S.garibLane[k] = garibWeave[k % 12];
+            S.garibSeg[k] = at;
         }
     }
     if (S.mode == G64_POD_LAST_GLOVE)
@@ -980,16 +999,22 @@ static void mode_pod(Pod *p) {
     G64PPBody *b = &p->body;
     s32 k;
     if (S.mode == G64_POD_GARIB_DASH && S.phase == G64_POD_RACE && !p->finished)
-        for (k = 0; k < S.garibs; k++)
-            if (S.garibBack[k] == 0 && flat_dist2(S.garib[k], b->x, b->z) < GARIB_REACH * GARIB_REACH &&
-                b->y > S.garib[k][1] - 60.0f && b->y < S.garib[k][1] + 60.0f) {
-                /* A garib cools both engines and fills the boost meter. */
-                S.garibBack[k] = S.clock + GARIB_BACK;
+        for (k = 0; k < S.garibs; k++) {
+            f32 d2 = flat_dist2(S.garib[k], b->x, b->z);
+            u32 bit = 1u << (k & 31);
+            /* Each pod takes its own: a garib that one pod took still lies there for the pods behind it. */
+            if (p->took[k >> 5] & bit) {
+                if (d2 > GARIB_AGAIN * GARIB_AGAIN)
+                    p->took[k >> 5] &= ~bit;
+            } else if (d2 < GARIB_REACH * GARIB_REACH && b->y > S.garib[k][1] - 60.0f && b->y < S.garib[k][1] + 60.0f) {
+                /* A garib cools both engines and fills a part of the boost meter. */
+                p->took[k >> 5] |= bit;
                 p->garibs++;
                 S.garibsTaken++;
-                b->heat[0] = b->heat[1] = 0.0f;
-                b->boostCharge = 1.0f;
+                b->heat[0] *= 1.0f - GARIB_GIVES, b->heat[1] *= 1.0f - GARIB_GIVES;
+                b->boostCharge = b->boostCharge + GARIB_GIVES > 1.0f ? 1.0f : b->boostCharge + GARIB_GIVES;
             }
+        }
     /* The hidden garib bag: each player's pod may take it once. */
     if (S.bagOn && p->kind == 1 && !p->bag && S.phase == G64_POD_RACE && !p->finished &&
         flat_dist2(S.bag, b->x, b->z) < BAG_REACH * BAG_REACH && b->y > S.bag[1] - 60.0f && b->y < S.bag[1] + 60.0f) {
@@ -1014,16 +1039,28 @@ static void mode_pod(Pod *p) {
     }
 }
 
-/* The garibs that come back, and Last Glove's outs: when the leader starts a new lap, the last pods still in are out.
-   Their number is from the grid's size: a game takes at most LAST_LAPS laps. The last pod left wins, and the race
-   ends. */
+/* How many pods go out when Last Glove's leader starts the next lap, with in of them still in. The number is from the
+   grid's size: a game takes at most LAST_LAPS laps. The last two always have a lap to themselves. */
 #define LAST_LAPS 5
+static s32 next_outs(s32 in) {
+    s32 outs = (S.count - 2 + LAST_LAPS - 2) / (LAST_LAPS - 1);
+    outs = outs < 1 ? 1 : outs;
+    return in <= 2 ? in - 1 : outs > in - 2 ? in - 2 : outs;
+}
+
+/* The pods still in. */
+static s32 pods_in(void) {
+    s32 k, in = 0;
+    for (k = 0; k < S.count; k++)
+        in += S.pod[k].kind && !S.pod[k].out;
+    return in;
+}
+
+/* Last Glove's outs: when the leader starts a new lap, the last pods still in are out. The last pod left wins, and the
+   race ends. */
 static void mode_frame(void) {
     s32 k, in, lead = 0, outs = 0;
     Pod *last, *left = NULL;
-    for (k = 0; k < S.garibs; k++)
-        if (S.garibBack[k] != 0 && S.clock >= S.garibBack[k])
-            S.garibBack[k] = 0;
     if (S.mode != G64_POD_LAST_GLOVE || S.phase != G64_POD_RACE)
         return;
     for (;;) {
@@ -1040,7 +1077,7 @@ static void mode_frame(void) {
                 last = p;
         }
         if (lead > S.outLap)
-            S.outLap = lead, outs = (S.count + LAST_LAPS - 2) / LAST_LAPS;
+            S.outLap = lead, outs = next_outs(in);
         if (in <= 1 || outs <= 0 || last == NULL)
             break;
         outs--;
@@ -1200,6 +1237,8 @@ static void respawn(Pod *p) {
         p->safe[3] = len > 0.01f ? dx / len : 0.0f, p->safe[4] = len > 0.01f ? dz / len : 1.0f;
         p->along = 0.0f;
     }
+    if (S.line.count >= 2)
+        p->near = p->backAt - 1, p->behind = 0;
     g64pp_place(&p->body, p->safe[0], p->safe[1], p->safe[2], p->safe[3], p->safe[4]);
     p->body.heat[0] = p->body.heat[1] = heat0;
     p->body.wear[0] = wear0;
@@ -1249,23 +1288,45 @@ static void finish(Pod *p) {
         S.firstFinish = S.clock;
 }
 
-/* After a pod's frame: its segment, its checkpoints and laps, a finish, and driving the wrong way. */
-/* A pod's place on the line, searched from its last. Before its first pass over the start, a pod on the grid is
-   behind the line's first point, which is also near the end of a lap line: it counts as at the start. */
+/* The place on the line that a pod is really beside, searched from its last. */
+static G64PSProgress line_near(const Pod *p) {
+    return g64ps_progress_cuts(&S.line, p->near, p->body.x, p->body.y, p->body.z, (const int32_t(*)[2])S.cut, S.cuts);
+}
+
+/* 1 when a pod in its first lap, now beside segment seg, is behind the start. */
+static s32 is_behind(const Pod *p, s32 seg) {
+    s32 n = segments();
+    if (!S.line.loop || p->lap > 0)
+        return 0;
+    if (p->near < n / 4 && seg >= n * 3 / 4)
+        return 1;
+    return p->behind && !(p->near >= n * 3 / 4 && seg < n / 4);
+}
+
+/* A pod's place on the line as the race counts it. Before its first pass over the start, a pod is behind the line's
+   first point, which is also near the end of a lap line: it counts as at the start. */
 static G64PSProgress line_at(const Pod *p) {
-    G64PSProgress at = g64ps_progress_cuts(&S.line, p->seg, p->body.x, p->body.y, p->body.z,
-                                           (const int32_t(*)[2])S.cut, S.cuts);
-    if (S.line.loop && p->lap == 0 && p->gate == 0 && at.seg >= segments() * 3 / 4)
+    G64PSProgress at = line_near(p);
+    if (is_behind(p, at.seg))
         at.seg = 0, at.along = 0.0f;
     return at;
 }
 
+/* After a pod's frame: its segment, its checkpoints and laps, a finish, and driving the wrong way. */
 static void follow_line(Pod *p) {
     G64PSProgress at;
     s32 n = segments(), was = p->seg, gateSeg;
     if (n <= 0)
         return;
-    at = line_at(p);
+    at = line_near(p);
+    p->behind = is_behind(p, at.seg);
+    p->near = at.seg;
+    if (p->behind) {
+        /* Its first lap starts again at the start. */
+        at.seg = 0, at.along = 0.0f;
+        p->gate = 0;
+        was = 0;
+    }
     /* A finished pod drives on: its place on the line follows it, and nothing else counts. */
     if (p->finished) {
         p->seg = at.seg, p->along = at.along;
@@ -1340,6 +1401,18 @@ static void rank(void) {
     }
 }
 
+/* Garib Dash: a bot steers for the next garib ahead: a ROOKIE for one in four, a WIZARD for each. keep is its own place
+   across the line. */
+static f32 garib_lane(const Pod *p, s32 seg, f32 keep) {
+    s32 k;
+    for (k = 0; S.mode == G64_POD_GARIB_DASH && k < S.garibs; k++) {
+        s32 ahead = S.garibSeg[k] - seg;
+        if (ahead >= 1 && ahead <= GARIB_SEE)
+            return (k * 7 + p->player * 3 + p->lap * 5) % 4 <= p->bot.skill ? S.garibLane[k] : keep;
+    }
+    return keep;
+}
+
 /* A bot's input: its steering reads the line, its pod and the pods near it. */
 static G64PPInput bot_input(Pod *p, const G64PPParams *par) {
     G64PSOther others[4];
@@ -1386,7 +1459,7 @@ static G64PPInput bot_input(Pod *p, const G64PPParams *par) {
         G64PPInput in;
         f32 keep = p->bot.offset;
         p->bot.offset = g64ps_hazard_lane(S.hazard, S.hazards, S.clock, p->body.x, p->body.z, g64pp_forward(&p->body),
-                                          keep);
+                                          garib_lane(p, at.seg, keep));
         in = g64ps_drive(&p->bot, par, &p->body, &S.line, &at, others, n);
         p->bot.offset = keep;
         return in;
@@ -1641,6 +1714,10 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
         if (S.mode == G64_POD_WATCH) {
             /* A watched race: a player who joins is parked, and watches. */
             if (G64HasPlayer(p) && !G64ForgeParked(p) && G64ForgePark(p))
+                S.parked |= 1u << p;
+        } else if (G64HasPlayer(p) && pod_of(p) != NULL && !G64ForgeParked(p)) {
+            /* A level's opening scene held the glove when the race began. */
+            if (G64ForgePark(p))
                 S.parked |= 1u << p;
         } else if (G64HasPlayer(p) && pod_of(p) == NULL && (S.count < PODS || last_bot() != NULL) && G64ForgePark(p)) {
             Pod *pod;
@@ -1953,9 +2030,18 @@ s32 G64PodView(s32 player, f32 eye[3], f32 look[3]) {
 #define LENS_FAR 16000
 extern s16 fieldOfView;
 extern s16 farPlaneDist;
+extern Actor fadeOverlay;
+#define FLASH_ALPHA 70 /* a flash of lightning in a race: the road shows through it */
+#define FLASH_AFTER 40 /* the level's own fade is over this many frames after the race began to wait */
 void G64PodLens(s32 player) {
     const Pod *p = G64PodRunning() ? pod_of(player) : NULL;
     f32 top, share, fov;
+    if (G64PodRunning()) {
+        /* The fade's overlay covers a wide lens, as the game sets it for its own (main.c). */
+        fadeOverlay.scale.x = fadeOverlay.scale.y = fadeOverlay.scale.z = 4.0f;
+        if (gameInfo.fade2 == 0 && S.frame > FLASH_AFTER && fadeOverlay.alpha > FLASH_ALPHA)
+            fadeOverlay.alpha = FLASH_ALPHA;
+    }
     if (G64PodWatching(player)) {
         fieldOfView = (s16)watchFov;
         if (on_road()) {
@@ -1965,8 +2051,14 @@ void G64PodLens(s32 player) {
         }
         return;
     }
-    if (p == NULL || S.phase == G64_POD_WAIT || S.phase == G64_POD_PICK)
+    if (p == NULL || S.phase == G64_POD_WAIT)
         return;
+    if (S.phase == G64_POD_PICK) {
+        /* The game's lens. A level's fog can be black or red up to the camera. */
+        if (on_road())
+            fog.on = 0;
+        return;
+    }
     top = g64pp_params(p->stats).top;
     share = top > 0.0f ? g64pp_flat_speed(&p->body) / top : 0.0f;
     fov = LENS_REST + (LENS_FAST - LENS_REST) * g64pp_clamp(share, 0.0f, 1.0f);
@@ -2349,8 +2441,8 @@ static void draw_pod(const Pod *p) {
     }
 }
 
-/* ---- Pods in the camera's way: another pod between a player's chase camera and that player's pod hides the road. It
-   is drawn see-through, and a part right at the camera isn't drawn at all. In a view only. */
+/* ---- Pods and barriers in the camera's way: between a player's chase camera and that player's pod they hide the road.
+   They are drawn see-through, and a part right at the camera isn't drawn at all. In a view only. */
 enum { VEIL_NONE, VEIL_THIN, VEIL_GONE };
 #define VEIL_ALPHA 60
 #define VEIL_BACK 60.0f  /* from this far behind the camera */
@@ -2358,17 +2450,40 @@ enum { VEIL_NONE, VEIL_THIN, VEIL_GONE };
 #define VEIL_SIDE 75.0f  /* the way to each side of the line from the camera to the pod */
 #define VEIL_LINE 24.0f  /* and beside the pod itself */
 
+#define VEIL_CHASE 130.0f /* a watcher's camera this near its pod follows it: what is between the two is in the way */
+#define VEIL_WATCH 110.0f /* and what is this near any watcher's camera */
+
+/* The eye of the view being drawn and the pod it shows; NULL when nothing can be in its way. */
+static const Pod *veil_eye(f32 eye[3]) {
+    const Pod *me;
+    f32 look[3];
+    if (!g64ViewDraw || S.phase == G64_POD_WAIT)
+        return NULL;
+    if (G64PodWatching(hudPlayer)) {
+        me = view_pod();
+        eye[0] = camera.pos.x, eye[1] = camera.pos.y, eye[2] = camera.pos.z;
+        return me;
+    }
+    me = pod_of(hudPlayer);
+    return me != NULL && G64PodView(hudPlayer, eye, look) ? me : NULL;
+}
+
 /* How a part at a place is in the camera's way. */
 static s32 covers(const f32 *at) {
-    const Pod *me = g64ViewDraw && S.phase != G64_POD_WAIT ? pod_of(hudPlayer) : NULL;
-    f32 eye[3], look[3], dx, dz, len, x, z, along, side;
-    if (me == NULL || !G64PodView(hudPlayer, eye, look))
+    const Pod *me;
+    f32 eye[3], dx, dz, len, x, z, along, side;
+    me = veil_eye(eye);
+    if (me == NULL)
         return VEIL_NONE;
     dx = me->body.x - eye[0], dz = me->body.z - eye[2];
     len = g64pp_sqrt(dx * dx + dz * dz);
     if (len < 1.0f || at[1] > eye[1] + 90.0f || at[1] < eye[1] - 90.0f)
         return VEIL_NONE;
     x = at[0] - eye[0], z = at[2] - eye[2];
+    if (len > VEIL_CHASE && G64PodWatching(hudPlayer)) {
+        f32 d2 = x * x + z * z;
+        return d2 < VEIL_NEAR * VEIL_NEAR ? VEIL_GONE : d2 < VEIL_WATCH * VEIL_WATCH ? VEIL_THIN : VEIL_NONE;
+    }
     along = (x * dx + z * dz) / len;
     side = g64pp_abs((x * dz - z * dx) / len);
     if (along < -VEIL_BACK || along > len || side > VEIL_SIDE || (along > len * 0.7f && side > VEIL_LINE))
@@ -2379,7 +2494,7 @@ static s32 covers(const f32 *at) {
 static s32 pod_veil(const Pod *p) {
     f32 c[3];
     s32 worst, e, v;
-    if (!g64ViewDraw || p == pod_of(hudPlayer))
+    if (!g64ViewDraw || p == view_pod())
         return VEIL_NONE;
     /* The racer select shows the player's own pod alone. */
     if (S.phase == G64_POD_PICK)
@@ -2690,16 +2805,20 @@ static void make_road(void) {
 
 /* The road near the view's pod; all of it when the view has none. The road's faces are seen from both sides. */
 static void draw_road(const Pod *me) {
-    s32 segs = S.line.loop ? S.line.count : S.line.count - 1, from = 0, n = segs, k, q;
+    s32 segs = S.line.loop ? S.line.count : S.line.count - 1, from = 0, n = segs, k, q, watch;
     Vtx *v = roadVtx;
     if (v == NULL || !on_road() || segs < 1)
         return;
-    if (me != NULL && G64PodWatching(hudPlayer) && segs > ROAD_AHEAD + ROAD_WATCH_BEHIND) {
+    watch = me != NULL && G64PodWatching(hudPlayer);
+    if (watch && segs > ROAD_AHEAD + ROAD_WATCH_BEHIND) {
         /* A watched race's cameras also look back along the road. */
-        from = me->seg - ROAD_WATCH_BEHIND;
+        from = me->near - ROAD_WATCH_BEHIND;
         n = ROAD_AHEAD + ROAD_WATCH_BEHIND;
-    } else if (me != NULL && segs > ROAD_AHEAD + ROAD_BEHIND) {
-        from = me->seg - ROAD_BEHIND;
+    } else if (me != NULL && !watch && segs > ROAD_AHEAD + ROAD_BEHIND) {
+        /* A view that looks back along the road has the most of it on that side. */
+        const G64PSPoint *a = &S.line.pt[g64ps_wrap(&S.line, me->near)], *b = &S.line.pt[g64ps_wrap(&S.line, me->near + 1)];
+        f32 along = (b->x - a->x) * me->body.fx + (b->z - a->z) * me->body.fz;
+        from = me->near - ((me->lookBack ? -along : along) < 0.0f ? ROAD_AHEAD : ROAD_BEHIND);
         n = ROAD_AHEAD + ROAD_BEHIND;
     }
     gSPClearGeometryMode(glistp++, G_CULL_BOTH);
@@ -2803,8 +2922,27 @@ static void draw_strip(const G64PSStrip *st) {
     }
 }
 
+/* A hazard's part: a box, sx long along r. In a view, the solid pass (VEIL_NONE) draws the parts that are not
+   in the camera's way, and the see-through pass (VEIL_THIN) those that are. */
+static void hazard_box(s32 pass, const f32 c[3], const f32 r[3], const f32 u[3], const f32 f[3], f32 sx, f32 sy, f32 sz,
+                       u32 rgb) {
+    f32 eye[3], at[3], t;
+    s32 k, veil = VEIL_NONE;
+    if (veil_eye(eye) != NULL) {
+        /* The part's point nearest the camera. */
+        t = g64pp_clamp((eye[0] - c[0]) * r[0] + (eye[2] - c[2]) * r[2], -sx * 0.5f, sx * 0.5f);
+        for (k = 0; k < 3; k++)
+            at[k] = c[k] + r[k] * t;
+        veil = covers(at);
+    }
+    if (veil == pass)
+        box(c, r, u, f, sx, sy, sz, rgb);
+    else if (mtxName)
+        mtxName++;
+}
+
 /* A hazard: a jet's nozzle and its flame, or a barrier on its rail. */
-static void draw_hazard(const G64PSHazard *h) {
+static void draw_hazard(s32 pass, const G64PSHazard *h) {
     f32 f[3], r[3], u[3], c[3];
     s32 k;
     f[0] = h->dx, f[1] = 0.0f, f[2] = h->dz;
@@ -2813,17 +2951,17 @@ static void draw_hazard(const G64PSHazard *h) {
     if (h->kind == G64PS_JET) {
         s32 st = g64ps_jet_state(h, S.clock);
         c[0] = h->x, c[1] = h->y + 4.0f, c[2] = h->z;
-        box(c, r, u, f, 24.0f, 8.0f, 24.0f, JET_COLOR);
+        hazard_box(pass, c, r, u, f, 24.0f, 8.0f, 24.0f, JET_COLOR);
         if (st == 1) {
             /* The flame: wide at the foot, thinner toward the top, its height flickering with the clock. */
             f32 tall = G64PS_JET_HIGH * (0.85f + 0.15f * (f32)(S.clock % 3) / 2.0f);
             c[1] = h->y + tall * 0.5f;
-            box(c, r, u, f, G64PS_JET_RADIUS * 1.6f, tall, G64PS_JET_RADIUS * 1.6f, FLAME_COLOR);
+            hazard_box(pass, c, r, u, f, G64PS_JET_RADIUS * 1.6f, tall, G64PS_JET_RADIUS * 1.6f, FLAME_COLOR);
             c[1] = h->y + tall * 0.35f;
-            box(c, r, u, f, G64PS_JET_RADIUS * 0.9f, tall * 0.7f, G64PS_JET_RADIUS * 0.9f, FLAME_CORE_COLOR);
+            hazard_box(pass, c, r, u, f, G64PS_JET_RADIUS * 0.9f, tall * 0.7f, G64PS_JET_RADIUS * 0.9f, FLAME_CORE_COLOR);
         } else if (st == 2 && S.clock % 4 < 2) {
             c[1] = h->y + 14.0f;
-            box(c, r, u, f, 14.0f, 12.0f, 14.0f, FLAME_COLOR);
+            hazard_box(pass, c, r, u, f, 14.0f, 12.0f, 14.0f, FLAME_COLOR);
         }
     } else {
         f32 v = g64ps_bar_at(h, S.clock), half = h->w * G64PS_BAR_SHARE, end;
@@ -2832,16 +2970,16 @@ static void draw_hazard(const G64PSHazard *h) {
             for (k = 0; k < 3; k++)
                 c[k] = (k == 0 ? h->x : k == 1 ? h->y : h->z) + r[k] * end * h->w;
             c[1] += (G64PS_BAR_HIGH + 16.0f) * 0.5f;
-            box(c, r, u, f, 8.0f, G64PS_BAR_HIGH + 16.0f, 8.0f, RAIL_COLOR);
+            hazard_box(pass, c, r, u, f, 8.0f, G64PS_BAR_HIGH + 16.0f, 8.0f, RAIL_COLOR);
         }
         c[0] = h->x, c[1] = h->y + G64PS_BAR_HIGH + 12.0f, c[2] = h->z;
-        box(c, r, u, f, h->w * 2.0f, 6.0f, 6.0f, RAIL_COLOR);
+        hazard_box(pass, c, r, u, f, h->w * 2.0f, 6.0f, 6.0f, RAIL_COLOR);
         /* The barrier: two halves in two colors. */
         for (end = -1.0f; end <= 1.0f; end += 2.0f) {
             c[0] = h->x + r[0] * (v + end * half * 0.5f);
             c[1] = h->y + G64PS_BAR_HIGH * 0.5f;
             c[2] = h->z + r[2] * (v + end * half * 0.5f);
-            box(c, r, u, f, half, G64PS_BAR_HIGH, G64PS_BAR_THICK * 2.0f, end < 0.0f ? BAR_COLOR : BAR_COLOR2);
+            hazard_box(pass, c, r, u, f, half, G64PS_BAR_HIGH, G64PS_BAR_THICK * 2.0f, end < 0.0f ? BAR_COLOR : BAR_COLOR2);
         }
     }
 }
@@ -2885,13 +3023,14 @@ s32 G64PodRaceClock(void) {
 #define BALL_COLOR 0xE04030u
 #define BALL_BAND 0xF4F0E8u
 #define BALL_CABLE_COLOR 0x605850u
+#define BALL_NEAR 24.0f /* the view's own ball is drawn this near its pod's middle at most */
 
 /* Eight turns of a half circle, for a garib's spin: cosine and sine. */
 static const f32 spinCos[8] = {1.0f, 0.92387953f, 0.70710678f, 0.38268343f, 0.0f, -0.38268343f, -0.70710678f, -0.92387953f};
 static const f32 spinSin[8] = {0.0f, 0.38268343f, 0.70710678f, 0.92387953f, 1.0f, 0.92387953f, 0.70710678f, 0.38268343f};
 
-/* A garib: a gold star of two thin squares turned against each other, spinning about its upright. */
-static void draw_garib(const f32 *at) {
+/* A garib: a gold star of two thin squares of a size turned against each other, spinning about its upright. */
+static void draw_garib(const f32 *at, f32 size) {
     s32 t = (S.clock / 2) & 7, k;
     f32 f[3], r[3], u[3], r2[3], u2[3], c[3];
     f[0] = spinSin[t], f[1] = 0.0f, f[2] = spinCos[t];
@@ -2902,15 +3041,18 @@ static void draw_garib(const f32 *at) {
         r2[k] = (r[k] + u[k]) * 0.70710678f;
         u2[k] = (u[k] - r[k]) * 0.70710678f;
     }
-    box(c, r, u, f, 14.0f, 14.0f, 3.0f, GARIB_COLOR);
-    box(c, r2, u2, f, 14.0f, 14.0f, 2.5f, GARIB_EDGE);
+    box(c, r, u, f, size, size, 3.0f, GARIB_COLOR);
+    box(c, r2, u2, f, size, size, 2.5f, GARIB_EDGE);
 }
 
-/* 1 when a garib is near enough to the view's pod to draw. The draw that no one sees leaves them out. */
+/* 1 when garib k is near enough to the view's pod to draw, and that pod has not taken it. The draw that no one sees
+   leaves them out. */
 #define GARIB_FAR 5000.0f
-static s32 garib_near(const f32 *at) {
+#define GARIB_SIZE 24.0f
+static s32 garib_near(s32 k) {
     const Pod *me = g64ViewDraw ? view_pod() : NULL;
-    return me != NULL && flat_dist2(at, me->body.x, me->body.z) < GARIB_FAR * GARIB_FAR;
+    const f32 *at = S.garib[k];
+    return me != NULL && !((me->took[k >> 5] >> (k & 31)) & 1) && flat_dist2(at, me->body.x, me->body.z) < GARIB_FAR * GARIB_FAR;
 }
 
 /* The garib bag: a purple sack tied at its neck, with a garib on top, turning slowly. */
@@ -2925,7 +3067,7 @@ static void draw_bag(const f32 *at) {
     c[1] += 13.0f;
     box(c, r, u, f, 10.0f, 6.0f, 10.0f, 0x6020A0);
     top[0] = at[0], top[1] = at[1] + 26.0f, top[2] = at[2];
-    draw_garib(top);
+    draw_garib(top, 14.0f);
 }
 
 /* A pod's ball: a box, and a light band round it turned an eighth of a circle. A towed ball has its cable. */
@@ -2938,9 +3080,11 @@ static void draw_ball(const Pod *p) {
         b[k] = (z[k] - x[k]) * 0.70710678f;
     }
     /* In its own player's view a ball in tow hangs right before the camera: it is drawn half as big, close behind the
-       pod. */
-    if (g64ViewDraw && !p->ballOff && p == pod_of(hudPlayer)) {
-        c[0] = p->body.x + (c[0] - p->body.x) * 0.65f, c[2] = p->body.z + (c[2] - p->body.z) * 0.65f;
+       pod, also when a boost pulls the pod away from it. */
+    if (g64ViewDraw && !p->ballOff && p == view_pod()) {
+        f32 dx = c[0] - p->body.x, dz = c[2] - p->body.z, len = g64pp_sqrt(dx * dx + dz * dz);
+        f32 in = len > BALL_NEAR ? BALL_NEAR / len : 1.0f;
+        c[0] = p->body.x + dx * in, c[1] = p->body.y, c[2] = p->body.z + dz * in;
         size = 0.5f;
     }
     c[1] += 8.0f * size;
@@ -3005,8 +3149,11 @@ void G64PodDraw(void) {
         for (k = 0; k < S.strips; k++)
             draw_strip(&S.strip[k]);
     if (S.level == gameInfo.level)
-        for (k = 0; k < S.hazards; k++)
-            draw_hazard(&S.hazard[k]);
+        for (k = 0; k < S.hazards; k++) {
+            mtxName = 0x03000000 + ((u32)k << 8);
+            draw_hazard(VEIL_NONE, &S.hazard[k]);
+        }
+    name_set(0);
     /* A time trial's ghost: drawn in a view draw only, from the pose this machine gave (G64PodGhostView). Its racer's
        model must be on the heap already: a view draw's writes to the game's memory are thrown away. */
     if (g64ViewDraw && ghostOn && S.level == gameInfo.level && modelVtx[G64_POD_FAR + ghostRacer] != NULL) {
@@ -3034,8 +3181,8 @@ void G64PodDraw(void) {
         draw_line_ahead(pod_of(hudPlayer));
     if (S.level == gameInfo.level)
         for (k = 0; k < S.garibs; k++)
-            if (S.garibBack[k] == 0 && garib_near(S.garib[k]))
-                draw_garib(S.garib[k]);
+            if (garib_near(k))
+                draw_garib(S.garib[k], GARIB_SIZE);
     podsFull = 0;
     if (gfx_room(1)) {
         glistp->words.w0 = 0xC0000007;
@@ -3048,7 +3195,7 @@ void G64PodDraw(void) {
             mtxName = 0x01000000 + ((u32)k << 16);
             draw_pod(&S.pod[k]);
             if (S.mode == G64_POD_BALL_RUN && (S.pod[k].ballOff || (!S.pod[k].wrecked && !S.pod[k].respawn)) &&
-                (&S.pod[k] == pod_of(hudPlayer) || !covers(S.pod[k].ball)))
+                (&S.pod[k] == view_pod() || !covers(S.pod[k].ball)))
                 draw_ball(&S.pod[k]);
         }
     name_set(0);
@@ -3057,6 +3204,11 @@ void G64PodDraw(void) {
         /* The pods in the camera's way first, see-through. */
         veil_mode();
         primA = VEIL_ALPHA;
+        if (S.level == gameInfo.level)
+            for (k = 0; k < S.hazards; k++) {
+                mtxName = 0x03000000 + ((u32)k << 8);
+                draw_hazard(VEIL_THIN, &S.hazard[k]);
+            }
         for (k = 0; k < S.count; k++)
             if (S.pod[k].kind && !S.pod[k].out && veil[k] == VEIL_THIN) {
                 mtxName = 0x01000000 + ((u32)k << 16);
@@ -3395,12 +3547,13 @@ static void hud_places(const Pod *me) {
 /* The race on the line: the place, the lap, the map or the places, WRONG WAY and FINISH. */
 static void hud_race(const Pod *p) {
     char s[16];
-    s32 at = 0;
+    s32 at = 0, in = S.mode == G64_POD_LAST_GLOVE && S.phase == G64_POD_RACE && !p->out ? pods_in() : 0;
     place_text(s, mode_place(p) > 0 ? mode_place(p) : 1);
     SetFont(0);
     hud_plate(8.0f, 8.0f, 20.0f + (f32)GetStringPixelLength(s, 1.0f, 1.0f),
               S.mode == G64_POD_GARIB_DASH || S.mode == G64_POD_BALL_RUN ? 62.0f : 36.0f);
-    hud_text(14.0f, 12.0f, 0xFFE060, 0, 1.0f, s, 0);
+    /* Last Glove: red while the pod is one of those that go out next. */
+    hud_text(14.0f, 12.0f, in > 0 && p->place > in - next_outs(in) ? 0xFF3020 : 0xFFE060, 0, 1.0f, s, 0);
     if (S.line.loop) {
         s32 lap = p->lap + 1 > S.laps ? S.laps : p->lap + 1;
         hud_text(270.0f, 30.0f, 0xFFFFFF, 1, 0.5f, "LAP", 2);
@@ -3494,7 +3647,7 @@ static void hud_digits(f32 x, f32 y, f32 w, f32 h, f32 t, u32 rgb, const char *s
 }
 
 /* The results board, a while after the race's end: a row for each pod in the order of the places, with its place,
-   its racer's color and name and its time, or its garibs in Garib Dash. The view's pod is yellow on a light
+   its racer's color and name and its time if it is in, or its garibs in Garib Dash. The view's pod is yellow on a light
    bar, and a player's pod light blue. With the next race due, the seconds until it. The names are the board's only
    text. */
 static void hud_board(const Pod *me) {
@@ -3531,17 +3684,19 @@ static void hud_board(const Pod *me) {
             at = 0;
             put_num(s, &at, r.garibs, 1);
             hud_digits(x + 144.0f, y + 2.0f, 4.5f, 8.0f, 1.0f, 0xFFE060, s);
-        } else if (r.finished) {
+        } else if (S.pod[k].finished) {
+            /* In Last Glove, the time at which the pod went out, in gray. */
+            s32 t = S.pod[k].finishClock;
             at = 0;
-            put_num(s, &at, r.clock / (20 * 60), 1);
+            put_num(s, &at, t / (20 * 60), 1);
             s[at++] = ':';
-            put_num(s, &at, r.clock / 20 % 60, 2);
+            put_num(s, &at, t / 20 % 60, 2);
             s[at++] = '.';
-            put_num(s, &at, r.clock % 20 / 2, 1);
-            hud_digits(x + 144.0f, y + 2.0f, 4.5f, 8.0f, 1.0f, 0xFFFFFF, s);
+            put_num(s, &at, t % 20 / 2, 1);
+            hud_digits(x + 144.0f, y + 2.0f, 4.5f, 8.0f, 1.0f, S.pod[k].out ? 0x9098A8 : 0xFFFFFF, s);
         }
     }
-    if (S.autoNext > 0) {
+    if (S.autoNext > 0 && S.phase == G64_POD_DONE) {
         s32 left = S.autoNext - (S.clock - S.doneAt) / 20;
         at = 0;
         put_num(s, &at, left > 0 ? left : 0, 1);
@@ -3599,6 +3754,9 @@ s32 G64PodHud(void) {
     if (watch)
         p = view_pod();
     board = S.phase == G64_POD_DONE && S.clock - S.doneAt >= BOARD_WAIT;
+    /* A player who is in sees the results so far while others still race. */
+    if (S.phase == G64_POD_RACE && !watch && p != NULL && p->finished && S.clock - p->finishClock >= BOARD_EARLY)
+        board = 1;
     gDPPipeSync(glistp++);
     gDPSetCycleType(glistp++, G_CYC_1CYCLE);
     gDPSetRenderMode(glistp++, G_RM_XLU_SURF, G_RM_XLU_SURF2);

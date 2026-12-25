@@ -2120,6 +2120,7 @@ void G64SetPodRoad(int on);
 void G64SetPodCuts(const float *v, int count);
 void G64SetPodPick(int seconds, unsigned int open);
 void G64SetPodRacer(int player, int racer, const int *bonus);
+int G64PodLastPick(int player, int racer);
 void G64SetPodMode(int mode);
 void G64SetPodParts(int cap);
 void G64SetPodCheats(unsigned int bits);
@@ -2220,14 +2221,36 @@ static int api_pod_cuts(lua_State *L) {
     return 0;
 }
 
-/* game.pod_pick(seconds, open): the racer select before the next grid, 0 to 60 seconds (0 for none). open is the
-   racers that may be picked, as bits of the roster's 24 (0 or left out for the roster's open racers). */
+/* game.pod_pick(seconds, open, start): the racer select before the next grid, 0 to 60 seconds (0 for none). open is the
+   racers that may be picked, as bits of the roster's 24 (0 or left out for the roster's open racers). start is left out
+   or a table of 16 numbers, the racer at which each player's select starts: 1 to 24, or 0 for the one it has. Gives such
+   a table with the racer of each player's last select in this level. */
 static int api_pod_pick(lua_State *L) {
-    lua_Integer seconds = luaL_checkinteger(L, 1), open = luaL_optinteger(L, 2, 0);
+    lua_Integer seconds = luaL_checkinteger(L, 1), open = luaL_optinteger(L, 2, 0), v;
+    int start[16], k, more = !lua_isnoneornil(L, 3);
     luaL_argcheck(L, seconds >= 0 && seconds <= 60, 1, "0 to 60 seconds");
     luaL_argcheck(L, open >= 0 && open < (1 << 24), 2, "bits of 24 racers");
+    if (more) {
+        luaL_checktype(L, 3, LUA_TTABLE);
+        luaL_argcheck(L, lua_rawlen(L, 3) == 16, 3, "16 numbers");
+    }
+    for (k = 0; k < 16; k++) {
+        start[k] = -1;
+        if (more) {
+            lua_rawgeti(L, 3, k + 1);
+            v = luaL_checkinteger(L, -1);
+            lua_pop(L, 1);
+            luaL_argcheck(L, v >= 0 && v <= 24, 3, "each from 0 to 24");
+            start[k] = (int)v - 1;
+        }
+    }
     G64SetPodPick((int)seconds, (unsigned int)open);
-    return 0;
+    lua_createtable(L, 16, 0);
+    for (k = 0; k < 16; k++) {
+        lua_pushinteger(L, G64PodLastPick(k, start[k]) + 1);
+        lua_rawseti(L, -2, k + 1);
+    }
+    return 1;
 }
 
 /* game.pod_racer(player, racer, bonus): fixes a player's racer (0 to 23, or -1 for none) for the next grid. bonus is
