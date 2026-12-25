@@ -401,6 +401,21 @@ bool overlaps_other(const Placed *self, ImVec2 pos, ImVec2 size) {
     return false;
 }
 
+/* 1 when a window at the place would cover another window's title bar. */
+bool covers_title(const Placed *self, ImVec2 pos, ImVec2 size) {
+    float bar = ImGui::GetFrameHeight();
+
+    for (int i = 0; i < placedCount; i++) {
+        const Placed &o = placed[i];
+
+        if (&o != self && o.frame >= frameCount - 1 && pos.x < o.pos.x + o.size.x && o.pos.x < pos.x + size.x
+            && pos.y < o.pos.y + bar && o.pos.y < pos.y + size.y) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Marks a fixed window (the studio bar) as taken space. */
 void reserve_space(const char *name, ImVec2 pos, ImVec2 size) {
     Placed *e = placed_entry(name);
@@ -440,6 +455,13 @@ void place_window(const char *name, ImVec2 preferred) {
                     break;
                 }
             }
+        }
+        /* With no free place, the window goes lower until no title bar is under it. */
+        for (int step = 1; !found && step <= placedCount; step++) {
+            if (!covers_title(e, at, size)) {
+                break;
+            }
+            at.y += ImGui::GetFrameHeight();
         }
         want = at;
     }

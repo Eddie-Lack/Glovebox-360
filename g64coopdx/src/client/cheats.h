@@ -160,6 +160,8 @@ int g64_poke_ok(int a, int b, uint32_t address, uint32_t value);
 #define G64_CHEAT_COUNT 26
 #define G64_CHEAT_HELD ((1u << 3) | (1u << 6) | (1u << 24) | (1u << 25))
 #define G64_CHEAT_ALL_OFF 22
+/* The spells. A spell pick-up sets the same bits (SPELLS in g64cheats.c). */
+#define G64_CHEAT_SPELLS (0x7Fu << 14)
 /* The levels a player may be sent to: 0 to 41. */
 #define G64_CHEAT_LEVELS 42
 #define G64_CHEAT_HUB 0xFE

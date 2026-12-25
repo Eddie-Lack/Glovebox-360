@@ -1966,7 +1966,7 @@ typedef struct {
 #define QUIET_MS 300
 /* A joiner who comes out of a game may still press the game's buttons, which would leave the room. Each press starts
    this longer time again. */
-#define QUIET_GAME_MS 1000
+#define QUIET_GAME_MS 2000
 static void quiet_start(launcher *L) {
     L->quiet = 1;
     L->quietAt = SDL_GetTicks();

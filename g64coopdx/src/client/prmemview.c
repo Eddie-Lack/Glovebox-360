@@ -289,8 +289,11 @@ static void pokes_draw(pr_draw *d) {
         pr_draw_text(d, x, row, i == selected ? YELLOW : WHITE, buf);
     }
     y += (PR_POKES + 2) * ROW_H;
-    pr_draw_text(d, x, y, HELP, "</> mode  C</> size  C^v bits  L R every");
-    pr_draw_text(d, x, y + ROW_H, HELP, "A write now  Z clear  Start words  B back");
+    pr_format(buf, sizeof buf, "</> mode  C</> size  C^v bits  %s %s every", prt_button(PR_L), prt_button(PR_R));
+    pr_draw_text(d, x, y, HELP, buf);
+    pr_format(buf, sizeof buf, "%s write now  %s clear  %s words  %s back", prt_button(PR_A), prt_button(PR_Z),
+              prt_button(PR_START), prt_button(PR_B));
+    pr_draw_text(d, x, y + ROW_H, HELP, buf);
     pr_draw_text(d, x, y + 2 * ROW_H, prt_pokes_running() ? ORANGE : HELP,
                  prt_pokes_running() ? "Modified game! Writes only to RDRAM" : "Writes only to RDRAM");
 }
@@ -333,9 +336,14 @@ static void draw(pr_draw *d) {
             pr_draw_text(d, x + 54 + w * 54, row, color, buf);
         }
     }
-    pr_draw_text(d, x, y + (ROWS + 2) * ROW_H, HELP,
-                 editValue ? "^v change the word  R address  B back" : "^v</> address  R edit  A watch  L clear");
-    pr_draw_text(d, x, y + (ROWS + 3) * ROW_H, HELP, "Z poke this word  Start pokes");
+    if (editValue)
+        pr_format(buf, sizeof buf, "^v change the word  %s address  %s back", prt_button(PR_R), prt_button(PR_B));
+    else
+        pr_format(buf, sizeof buf, "^v</> address  %s edit  %s watch  %s clear", prt_button(PR_R), prt_button(PR_A),
+                  prt_button(PR_L));
+    pr_draw_text(d, x, y + (ROWS + 2) * ROW_H, HELP, buf);
+    pr_format(buf, sizeof buf, "%s poke this word  %s pokes", prt_button(PR_Z), prt_button(PR_START));
+    pr_draw_text(d, x, y + (ROWS + 3) * ROW_H, HELP, buf);
 }
 
 /* The watch list on the HUD: each watched word and its value now. */

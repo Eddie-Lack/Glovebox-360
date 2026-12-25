@@ -4005,7 +4005,8 @@ static void practice_view(void) {
         unsigned rs, changes;
         G64PracticeRngRule(&mode, &rs, &changes);
         practiceInfo.rngMode = mode;
-        if (cheatView.held || cheatView.on)
+        /* The spell pick-ups set their own bits: a level's own pick-up is no cheat. */
+        if (cheatView.held || (cheatView.on & ~G64_CHEAT_SPELLS))
             practice_mark("cheat");
         if (mode != G64_RNG_NORMAL)
             practice_mark("random");
@@ -6047,7 +6048,23 @@ void prt_action(int action) {
 }
 
 const char *G64InputLabel(int input);
-const char *prt_button(int button) { return G64InputLabel(button == PR_A ? 0 : button == PR_B ? 1 : 4); }
+const char *prt_button(int button) {
+    /* The inputs' order is g64hide.c's. */
+    static const struct {
+        int button;
+        const char *n64;
+    } inputs[] = {{PR_A, "A"}, {PR_B, "B"}, {PR_Z, "Z"}, {PR_START, "Start"}, {PR_L, "L"}, {PR_R, "R"}};
+    /* The next call of G64InputLabel writes over its name: each button's name is kept here. */
+    static char names[sizeof inputs / sizeof inputs[0]][16];
+    int i;
+    for (i = 0; i < (int)(sizeof inputs / sizeof inputs[0]); i++)
+        if (inputs[i].button == button) {
+            const char *own = G64InputLabel(i);
+            snprintf(names[i], sizeof names[i], "%s", own && own[0] ? own : inputs[i].n64);
+            return names[i];
+        }
+    return "";
+}
 
 int prt_in_level(void) { return netplay_practice() && !g64_iclient_moving(iclient) && G64PlayerInLevel(me); }
 int prt_paused(void) { return practiceGate.paused; }
@@ -8666,13 +8683,22 @@ static int forge_free_name(char name[33]) {
     return 0;
 }
 
-/* The save's name until the player types one. A pack's own level keeps the pack's name: a Forge save opened again
-   saves over itself, and another pack's level gets "Forge" before its name. One of the ROM's levels, and the
+/* 1 when the level is one that this session opened from the player's own saves, or saved. */
+static int forge_own_save(int level) {
+    const char *name = forgeOwnDir, *p;
+    for (p = forgeOwnDir; *p; p++)
+        if (*p == '/' || *p == '\\')
+            name = p + 1;
+    return forgeOwnLevel == level && strncmp(name, "forge-", 6) == 0;
+}
+
+/* The save's name until the player types one. The player's own save keeps its name: it saves over itself. Another
+   pack's level gets "Forge" before its name. One of the ROM's levels, and the
    canvas, get "Forge" and the level's name. */
 static void forge_default_name(char *out, size_t size) {
     int level = G64Level();
     if (pack.name[0] && pack.lev && pack.level == level) {
-        if (strncmp(pack.name, "Forge ", 6) == 0)
+        if (strncmp(pack.name, "Forge ", 6) == 0 || forge_own_save(level))
             snprintf(out, size, "%.32s", pack.name);
         else
             snprintf(out, size, "Forge %.26s", pack.name);
@@ -10209,6 +10235,9 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
            it is. */
         if (hoopsOn || G64PodRunning() || G64ForgeParked(me))
             pauseHidden |= 1u << G64_PAUSE_ROW_CHECKPOINT;
+        /* A pod race has no hub. */
+        if (G64PodRunning())
+            pauseHidden |= 1u << G64_PAUSE_ROW_HUB;
     }
     for (int i = 0; i < G64C_COUNT; i++)
         customShown[i] = (short)G64CustomGet(i);

@@ -11,6 +11,7 @@
  *   - both leave edit mode at a place: their gloves are there;
  *   - player 2 joins the running game. They run its log, with the edits in it;
  *   - no machine is told of a desync, and every hash check of the host matches.
+ * A run in Carnival 1 has a friend who joins later, and an enemy that holds the ball of a player who starts to edit.
  * A second run has a player alone: parked in the game's own variables, while a path platform keeps moving.
  * A third run is stage 2's: two players add an object of each kind from the palette, lock, delete, restore and
  * undo, a glove stands on an added platform, a third player joins late, and the Forge's own hash changes with
@@ -41,6 +42,8 @@ int G64SongNow(void);
 int G64LevelSong(int num, int song);
 void G64SetCanvas(int on, unsigned seed);
 int G64ViewCamera(float pos[3], float target[3]);
+/* weemitt/include/ball.h: a BallControl. Its bytes 4 to 7 point to the enemy that holds the ball. */
+extern unsigned char ballControl[];
 
 /* A level with every kind of object: enum Level's PIRATES3 (weemitt/include/enums.h). */
 enum { LEVEL = 22 };
@@ -494,6 +497,67 @@ static void two_players(Engine *e, const void *boot) {
              g64_ihost_hash_mismatches(host));
     check(g64_ihost_hash_matches(host) > 50 && g64_ihost_hash_mismatches(host) == 0, what);
 done:
+    stop();
+}
+
+/* A friend who is invited after the host has gone to another level comes to that level. In Carnival 1 the elephant takes
+   the ball of a player who stands beside it: edit mode starts all the same, and the ball is free again. */
+static void friend_and_held_ball(Engine *e, const void *boot) {
+    enum { FIRST = 10, SECOND = 15, ELEPHANT = 28 };
+    static G64ForgeObject all[MAX_OBJECTS];
+    uint32_t none[16][2], enemy = 0;
+    float at[3];
+    char what[200];
+    int i, n;
+    memset(none, 0, sizeof none);
+    start(e, boot, 2, 1u, FIRST);
+    check(host && player[0], "the host starts alone in Atlantis 1");
+    if (!host || !player[0])
+        return;
+    editing[0] = editing[1] = 1; /* They stand still. */
+    run(200);
+    g64_iclient_cheat(player[0], G64_CHEAT_SEND, 0, SECOND, 0);
+    run(300);
+    check(g64_iclient_level(player[0]) == SECOND, "the host goes to Carnival 1");
+    player[1] = g64_iclient_new_with(e, boot, 2, 1u, none, 1, FIRST, WINDOW, DEADLINE, player_send, &ids[1]);
+    if (player[1])
+        g64_iclient_on_forge_ack(player[1], on_ack, &ids[1]);
+    run(300);
+    snprintf(what, sizeof what, "a friend who joins comes to the host's level: %d",
+             player[1] ? g64_iclient_level(player[1]) : -1);
+    check(player[1] && g64_iclient_level(player[1]) == SECOND &&
+              g64_iclient_instance(player[1]) == g64_iclient_instance(player[0]),
+          what);
+    check(enter_edit(0), "the host goes into edit mode");
+    rb_engine_game_enter(g64_iclient_game(player[0]));
+    n = G64ForgeObjects(all, MAX_OBJECTS);
+    for (i = 0; i < n && !(all[i].kind == G64_FORGE_ENEMY && (all[i].what & 0xFF) == ELEPHANT); i++)
+        ;
+    check(i < n, "Carnival 1 has its elephant");
+    memcpy(at, all[i < n ? i : 0].draw, sizeof at);
+    at[0] += 60.0f;
+    at[1] += 30.0f;
+    forge[0].leaveResult = -1;
+    g64_forge_client_leave(&forge[0], at);
+    settle(0);
+    for (i = 0; i < 1000 && !enemy; i++) {
+        run(1);
+        rb_engine_game_enter(g64_iclient_game(player[0]));
+        memcpy(&enemy, ballControl + 4, sizeof enemy);
+    }
+    snprintf(what, sizeof what, "an enemy takes the host's ball after %d frames", i);
+    check(enemy != 0, what);
+    check(enter_edit(0), "the host goes into edit mode while the enemy holds the ball");
+    rb_engine_game_enter(g64_iclient_game(player[0]));
+    memcpy(&enemy, ballControl + 4, sizeof enemy);
+    check(enemy == 0, "the enemy has let the ball go");
+    run(300);
+    snprintf(what, sizeof what, "the held ball: %u and %u desyncs, %u hash checks, %u mismatches",
+             g64_iclient_desyncs(player[0]), player[1] ? g64_iclient_desyncs(player[1]) : 0,
+             g64_ihost_hash_matches(host), g64_ihost_hash_mismatches(host));
+    check(player[1] && g64_iclient_desyncs(player[0]) == 0 && g64_iclient_desyncs(player[1]) == 0 &&
+              g64_ihost_hash_matches(host) > 5 && g64_ihost_hash_mismatches(host) == 0,
+          what);
     stop();
 }
 
@@ -2079,7 +2143,12 @@ int main(int argc, char **argv) {
         travel(e, boot);
         return failed;
     }
+    if (argc > 2 && !strcmp(argv[2], "friend")) {
+        friend_and_held_ball(e, boot);
+        return failed;
+    }
     two_players(e, boot);
+    friend_and_held_ball(e, boot);
     alone(e, boot);
     adds_and_deletes(e, boot);
     saving(e, boot);

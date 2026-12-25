@@ -1160,8 +1160,8 @@ int g64_ihost_add(g64_ihost *h, int p) {
             }
         return enter(h, p, CAVE, world, -1, -1);
     }
-    /* In a mod, a player who comes later joins the others where they are. */
-    for (q = 0; q < h->players && packScriptSize > 0; q++)
+    /* In a mod and in the level editor, a player who comes later joins the others where they are. */
+    for (q = 0; q < h->players && (packScriptSize > 0 || h->edit); q++)
         if (q != p && h->where[q] >= 0 && h->inst[h->where[q]].used) {
             int s = h->where[q];
             return enter(h, p, h->inst[s].start.level, h->inst[s].start.world, -1, -1);
