@@ -102,6 +102,9 @@ s32 G64NonStopMedals(s32 player[16], s32 count[16], s32 medal[16]);
 /* The client draws the ceremony over the picture, in the game's pane and fonts: the bronze first, then the silver,
    then the gold. names holds each player's name. It only draws: the game's state doesn't change. */
 void G64NonStopView(const char *const *names);
+/* In a view: the game's counts of garibs and deaths are drawn before the other texts. The game draws about 180 letters
+   a frame and drops the rest: without it the counts go when the chat and a board are up. */
+void G64NonStopCounts(void);
 /* The super-wayroom's doors: where each door's name goes (over its exit) and the level it leads to. Returns how many,
    at most max. The game's state only. */
 s32 G64NonStopDoorPlaces(f32 (*pos)[3], s32 *level, s32 max);

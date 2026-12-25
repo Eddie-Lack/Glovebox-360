@@ -46,8 +46,8 @@
    the player whose exit at its end the host takes first: a level's end (LEVEL_EXIT), a boss's end (WORLD_EXIT) or a
    bonus level's end (BONUS_DONE_EXIT), from a level of the worlds, 10 to 41. Each level counts once in a session.
    Values 2 to 5 hold a byte for each player: player p's wins are bits 8 * (p % 4) of value 2 + p / 4, at most 255.
-   Value 6 holds the levels won, bit level - 10. A boss's end also sets value 7 to its world (1 to 6) and value 8 to
-   the host's clock then, plus 1. */
+   Value 6 holds the levels won, bit level - 10. A boss's end, each time, also sets value 7 to its world (1 to 6)
+   and value 8 to the host's clock then, plus 1. */
 #define G64_NONSTOP_WINS_KEY 2
 #define G64_NONSTOP_WON_KEY 6
 #define G64_NONSTOP_WORLD_KEY 7

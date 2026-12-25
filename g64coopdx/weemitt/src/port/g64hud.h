@@ -9,10 +9,10 @@
 
 typedef struct {
     signed char player;  /* the player whose screen shows it, or -1 for every player */
-    unsigned char kind;  /* 1 a text, 2 a box */
+    unsigned char kind;  /* 1 a text, 2 a box, 3 a text in the board's letters from its top left end */
     unsigned char size;  /* a text's size, 1 to 3 */
     unsigned char alpha; /* a box's alpha, 0 to 255 */
-    short x, y, w, h;    /* a text's middle, or a box's middle and size */
+    short x, y, w, h;    /* a text's middle (kind 3: its top left end), or a box's middle and size */
     unsigned int color;  /* 0xRRGGBB */
     char text[G64_HUD_TEXT + 1];
 } G64HudItem;

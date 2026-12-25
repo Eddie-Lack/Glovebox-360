@@ -1073,16 +1073,17 @@ static void count_win(g64_ihost *h, const pending_exit *e) {
         (e->r.type != LEVEL_EXIT && e->r.type != WORLD_EXIT && e->r.type != BONUS_DONE_EXIT) ||
         from < G64_NONSTOP_FIRST_LEVEL || from > G64_NONSTOP_LAST_LEVEL)
         return;
+    /* The last boss beaten, also one that was beaten before: after the run, the script leads to the world after it. */
+    if (e->r.type == WORLD_EXIT) {
+        h->values[G64_NONSTOP_WORLD_KEY] = (uint32_t)g64_level_world(from);
+        h->values[G64_NONSTOP_WORLD_CLOCK_KEY] = h->clock + 1;
+    }
     if ((h->values[G64_NONSTOP_WON_KEY] >> (from - G64_NONSTOP_FIRST_LEVEL)) & 1)
         return;
     h->values[G64_NONSTOP_WON_KEY] |= 1u << (from - G64_NONSTOP_FIRST_LEVEL);
     wins = &h->values[G64_NONSTOP_WINS_KEY + p / 4];
     if (((*wins >> shift) & 0xFF) < 0xFF)
         *wins += 1u << shift;
-    if (e->r.type == WORLD_EXIT) {
-        h->values[G64_NONSTOP_WORLD_KEY] = (uint32_t)g64_level_world(from);
-        h->values[G64_NONSTOP_WORLD_CLOCK_KEY] = h->clock + 1;
-    }
 }
 
 /* Non-stop's option EACH PLAYER FINISHES is on (imsg.h). */

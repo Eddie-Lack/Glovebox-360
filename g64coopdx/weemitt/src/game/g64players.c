@@ -816,6 +816,9 @@ s32 G64OrbitersByProxy(void) {
 /* 1 after G64SwapPlayer: the frame that is drawn next is a player's view, and the client loads the state again
    after it. What the draw changes in the globals then doesn't reach the game. */
 static s32 viewDraw;
+/* The player that G64SwapPlayer was last asked for, plus 1, or 0: the view's own player, also while they aren't in the
+   level yet and another player stays in the globals. */
+static s32 viewPlayer;
 
 static void forget_cameo(void);
 static s32 cameo_slot(void);
@@ -1047,6 +1050,7 @@ void G64SwapPlayer(s32 player) {
     s32 i = slot_of(player);
     /* The client draws this player's view next, and loads the state again after it (G64UpdateProxies). */
     viewDraw = 1;
+    viewPlayer = player + 1;
     if (i >= 1 && i < slotCount && slots[i]) {
         swap_slot(slots[i]);
         swapped = swapped == i ? 0 : i;
@@ -2869,7 +2873,10 @@ void G64NoteDeath(void) {
 
 s32 G64HudLives(void) {
     s32 p = g64Member[globals_slot()];
-    /* Non-stop has no lives: the counter shows the player's deaths in the run, also in Single Player. */
+    /* Non-stop has no lives: the counter shows the player's deaths in the run, also in Single Player. In a view, the
+       view's own player's. */
+    if (G64NonStop() && viewDraw && viewPlayer > 0)
+        p = viewPlayer - 1;
     if (G64NonStop() && p >= 0 && p < G64_MAX_PLAYERS)
         return G64NonStopDeaths(p);
     if (g64Online && !g64SingleSession && p >= 0 && p < G64_MAX_PLAYERS)
@@ -3887,10 +3894,15 @@ void G64HudView(const G64HudItem *items, int count) {
     for (i = 0; i < count; i++) {
         const G64HudItem *h = &items[i];
         char text[G64_HUD_TEXT + 1];
-        if (h->kind != 1)
+        if (h->kind != 1 && h->kind != 3)
             continue;
         memcpy(text, h->text, sizeof text);
         text[G64_HUD_TEXT] = 0;
+        if (h->kind == 3) {
+            NEW_TEXT(h->x, h->y, (h->color >> 16) & 255, (h->color >> 8) & 255, h->color & 255, 252, 0.55f * h->size,
+                     0.55f * h->size, 1, text, 0);
+            continue;
+        }
         NEW_TEXT(h->x, h->y, (h->color >> 16) & 255, (h->color >> 8) & 255, h->color & 255, 255, 0.6f * h->size,
                  0.6f * h->size, 1, text, 1);
     }

@@ -13,6 +13,7 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "delta.h"
 #include "overlay.h"
+#include "text.h"
 #include "camera.h"
 #include "g64nonstop.h"
 
@@ -326,14 +327,19 @@ static u8 PartSong(s32 k) {
     return k >= 1 && k <= WORLDS ? levelInfo[(s32)worldInfo[k].firstLevel].song : levelInfo[HALL].song;
 }
 
+/* The part of the super-wayroom at x: 0 for the cave, 1 for the world next to it (COPY_X), and so on. */
+static s32 part_at(f32 x) {
+    s32 k = (s32)((-x + 700.0f) / 1400.0f);
+    return k < 0 ? 0 : k > WORLDS ? WORLDS : k;
+}
+
 /* Each part's song, by where the first present player's glove is. A part takes over only 100 units inside it. */
 static void Songs(void) {
     f32 x, y, z, d;
     s32 k;
     if (!FirstGlove(&x, &y, &z))
         return;
-    k = (s32)((-x + 700.0f) / 1400.0f);
-    k = WORLDS + 1 - (k < 0 ? 0 : k > WORLDS ? WORLDS : k);
+    k = WORLDS + 1 - part_at(x);
     d = x - (k <= WORLDS ? COPY_X(k) : 0.0f);
     if (part != 0 && k != part && (d < -600.0f || d > 600.0f))
         return;
@@ -690,8 +696,11 @@ s32 G64NonStopDoorView(const char *const *levelNames, s32 count) {
     char text[32];
     if (levelNames == NULL)
         return 0;
-    /* The nearest few that are in the picture. */
+    /* The nearest few that are in the picture, of the part of the room that the camera is in: the doors of the part
+       next to it are behind a wall. */
     for (i = 0; i < n; i++) {
+        if (part_at(pos[i][0]) != part_at(camera.pos.x))
+            continue;
         if (level[i] < 0 || level[i] >= count || !door_screen(pos[i], &x, &y, &depth) || depth > DOOR_NAME_FAR)
             continue;
         for (k = shown; k > 0 && far[k - 1] > depth; k--) {
@@ -877,7 +886,7 @@ void G64NonStopView(const char *const *names) {
     top = 110 - (34 + 18 * n) / 2;
     tipOverlay2.x = 160.0f;
     tipOverlay2.y = 110.0f;
-    tipOverlay2.scaleX = 220 * 32;
+    tipOverlay2.scaleX = 200 * 32;
     tipOverlay2.scaleY = (34 + 18 * n) * 32;
     tipOverlay2.alpha = (u8)(alpha * 200 / 252);
     tipOverlay2.r = 255;
@@ -893,13 +902,29 @@ void G64NonStopView(const char *const *names) {
         /* The bronze comes first, then the silver, then the gold. */
         if (t < MEDAL_STEP * (3 - k))
             continue;
-        NEW_TEXT(70, (s16)y, c[0], c[1], c[2], (u8)alpha, 0.8f, 0.8f, 1, (char *)medalName[k], 1);
-        NEW_TEXT(165, (s16)y, 255, 255, 255, (u8)alpha, 0.7f, 0.7f, 1,
+        NEW_TEXT(88, (s16)y, c[0], c[1], c[2], (u8)alpha, 0.8f, 0.8f, 1, (char *)medalName[k], 1);
+        NEW_TEXT(174, (s16)y, 255, 255, 255, (u8)alpha, 0.7f, 0.7f, 1,
                  font_text(text, 13, names != NULL ? names[player[i]] : "", 1), 1);
         sprintf(text, "%d", (int)count[i]);
-        NEW_TEXT(250, (s16)y, c[0], c[1], c[2], (u8)alpha, 0.8f, 0.8f, 1, text, 1);
+        NEW_TEXT(248, (s16)y, c[0], c[1], c[2], (u8)alpha, 0.8f, 0.8f, 1, text, 1);
     }
     SetFont(0);
+}
+
+void G64NonStopCounts(void) {
+    static const s32 counts[2] = {GARIB_STATS, LIVES_STATS};
+    s32 i;
+    for (i = 0; i < 2; i++) {
+        Text *text = stats[counts[i]].text, *first = textList.head.next;
+        if (mode == G64_NONSTOP_OFF || text == NULL || text->next == NULL || text == first)
+            continue;
+        text->prev->next = text->next;
+        text->next->prev = text->prev;
+        text->prev = &textList.head;
+        text->next = first;
+        first->prev = text;
+        textList.head.next = text;
+    }
 }
 
 u32 G64NonStopHash(void) {

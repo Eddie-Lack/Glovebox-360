@@ -237,11 +237,11 @@ static rb_input controller(int p, uint32_t f) {
         in.x = (int8_t)((f / 13) % 2 ? 3 : -3);
     if (p == 1 && walk1 && f >= walk1) {
         in.x = 0;
-        in.y = -80;
+        in.y = 80;
     }
-    /* At the fountain, player 0 walks forward from frame 60. */
+    /* At the last gate, the script's camera looks in at the fountain: player 0 walks forward from frame 60. */
     if (p == 0 && walk && f >= 60)
-        in.y = -80;
+        in.y = 80;
     /* Player 0 follows the route from frame 60. */
     if (p == 0 && routeAt >= 0 && f >= 60)
         steer(&in);
@@ -699,6 +699,22 @@ static void deaths(Engine *e, void *boot) {
                   d0 == 0 && f == 0,
               text);
     }
+    if (in_game(0)) {
+        /* A view of a player who isn't in the level yet, with another player in the globals. */
+        void *view = malloc(engine_state_size(e));
+        hud = -1;
+        if (view) {
+            engine_save(e, view);
+            G64SwapPlayer(1);
+            G64SwapPlayer(2);
+            hud = G64HudLives();
+            engine_load(e, view);
+        }
+        free(view);
+        snprintf(text, sizeof text, "the counter of a player who isn't in the level yet shows their own number: %d",
+                 hud);
+        check(hud == 0, text);
+    }
     {
         int inGame = in_game(0);
         const char *line = inGame ? G64HideBoardLine(0) : NULL;
@@ -1062,13 +1078,14 @@ static void fountain(Engine *e, void *boot) {
     static const char *const names[16] = {"HOSTY", "JOINER", "LATE"};
     void *view = malloc(engine_state_size(e));
     int views = 0, drawn = 0, kept = 0, dropped = 0;
+    const G64TestExit after[] = {{ATLANTISBOSS, 60, 0, WORLD_EXIT}, {CARNIVAL1 + 3, 60, 0, WORLD_EXIT}};
     memset(&p, 0, sizeof p);
     p.levels = 0x3FFFFFFFu;
     p.hub_target = 7;
     p.worlds_done = 0x7E;
     memset(in, -1, sizeof in);
     walk = 1;
-    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &p, fountainExtra, NULL, 0))
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &p, fountainExtra, after, 2))
         return;
     for (f = 0; f < 300; f++) {
         run(1);
@@ -1148,6 +1165,19 @@ static void fountain(Engine *e, void *boot) {
     snprintf(text, sizeof text, "back in the super-wayroom after the run, the players go on in Atlantis 1 (in %d frames) with the final time: %s",
              outro, board_line(1));
     check(outro >= 0 && strlen(board_line(1)) == 8 && !strcmp(board_line(2), ""), text);
+    /* A boss beaten after the run leads by the super-wayroom to the next world, also one that was beaten before. */
+    for (k = 0; k < 3; k++) {
+        static const int boss[3] = {ATLANTISBOSS, CARNIVAL1 + 3, ATLANTISBOSS};
+        g64_cheat_msg m = {1, G64_CHEAT_SEND, 0, 0, 0, 0, 0};
+        m.a = boss[k];
+        check(g64_ihost_cheat(host, 0, &m) == 0, "the host takes Level select after the run");
+        run(20);
+        outro = run_to(boss[k] + 2, 1000);
+        snprintf(text, sizeof text, "after the run, level %d's boss leads to level %d (in %d frames)", boss[k],
+                 g64_iclient_level(player[0]), outro);
+        check(outro >= 0, text);
+        run(40);
+    }
     clean("Non-stop's fountain");
     stop(e, boot, rom, romSize);
 }
