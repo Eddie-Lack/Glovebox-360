@@ -35,6 +35,9 @@
  *     time shows CATCH-UP from the option's first use on.
  *   - The boosts in the game: with the same inputs, a glove with a boost walks, rolls, jumps, throws, slaps and
  *     bounces more than without one.
+ *   - Non-stop (Christmas) (packs-extra/non-stop-christmas): the same run with its timer and its wins. Each machine's
+ *     screen has the same 36 flakes of snow, which fall. Each level has the haze, and its garibs are colored. The
+ *     option ICE makes the ground slippery and gives it back.
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: nonstop ROM. Without a ROM file it prints that it was skipped and exits with 0. make nonstop runs it. */
@@ -49,6 +52,7 @@
 #include "../../src/client/nonstop.h"
 #include "../../src/client/pack.h"
 #include "../../src/client/rombanks.h"
+#include "../../weemitt/src/port/g64hud.h"
 
 typedef struct {
     int level, frame, player, type;
@@ -289,6 +293,9 @@ static uint8_t *buffer;
 static uint8_t *hall;
 static size_t hallSize;
 
+/* The pack whose script the games run. */
+static const char *scriptPath = "packs-extra/non-stop/script.lua";
+
 /* The test's exits go into the state after power-on: every game is built from it, and each game's state holds them. */
 static void set_exits(Engine *e, void *boot, const G64TestExit *exits, int n) {
     int i;
@@ -303,7 +310,7 @@ static int start(Engine *e, void *boot, int mode, const g64_progress *progress, 
     uint32_t none[16][2];
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
-    FILE *f = fopen("packs-extra/non-stop/script.lua", "rb");
+    FILE *f = fopen(scriptPath, "rb");
     long n;
     size_t extraSize = strlen(extra), hallAt;
     int p;
@@ -1863,6 +1870,94 @@ static void boost_effects(Engine *e, void *boot) {
     engine_load(e, boot);
 }
 
+/* The screen's flakes on machine m (texts of one character): how many, and the sum of their places. */
+static int flakes_on(int m, long *sum) {
+    G64HudItem items[G64_HUD_MAX];
+    int n, i, flakes = 0;
+    *sum = 0;
+    if (!in_game(m))
+        return -1;
+    n = G64LuaHud(m, items, G64_HUD_MAX);
+    for (i = 0; i < n; i++)
+        if (items[i].kind == 1 && strlen(items[i].text) == 1) {
+            flakes++;
+            *sum += items[i].x * 1000L + items[i].y;
+        }
+    return flakes;
+}
+
+static const char christmasExtra[] =
+    "\nlocal testFog, testTint, testSlip, testFrame2 = game.set_fog, game.tint_garib, game.slippery, on_frame\n"
+    "local testSeen = {}\n"
+    "testHaze, testTints, testIce = -1, 0, -1\n"
+    "game.set_fog = function(a, b, c) testHaze = c return testFog(a, b, c) end\n"
+    "game.tint_garib = function(k, c)\n"
+    "  if testTint(k, c) and c ~= 0xFFFFFF and not testSeen[k] then testSeen[k], testTints = true, testTints + 1 end\n"
+    "end\n"
+    "game.slippery = function(on) testIce = on and 1 or 0 return testSlip(on) end\n"
+    "function on_frame()\n"
+    "  testFrame2()\n"
+    "  testStart, testClock, testWins, testGaribs = game.session(0), game.clock(), game.session(2), game.garib_count()\n"
+    "end\n";
+
+/* Non-stop (Christmas): Non-stop's run, with the snow, the haze, the colored garibs and the option ICE. */
+static void christmas(Engine *e, void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    const G64TestExit exits[] = {{CAVE, 120, 0, G64_NONSTOP_EXIT(1, 0)}, {ATLANTIS1, 260, 1, LEVEL_EXIT}};
+    char text[300];
+    long sum0 = 0, sum1 = 0, later = 0;
+    int n0, n1, n2;
+    double haze, tints, garibs, ice;
+    sessionPlayers = 2;
+    scriptPath = "packs-extra/non-stop-christmas/script.lua";
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, NULL, christmasExtra, exits, 2)) {
+        scriptPath = "packs-extra/non-stop/script.lua";
+        return;
+    }
+    run(100);
+    haze = in_game(0) ? G64LuaGlobal("testHaze") : -1;
+    snprintf(text, sizeof text, "Christmas: the super-wayroom plays with the haze (color %06X)", (unsigned)haze);
+    check(in_game(0) && G64Level() == CAVE && !G64LevelUnplayable() && G64LuaActive() && haze == 0xDDE8F5, text);
+    arrive(ATLANTIS1, "Christmas: the door to Atlantis 1");
+    run(60);
+    /* Both machines at the same frame of the game: the host's hash checks cover the items too. */
+    n0 = flakes_on(0, &sum0);
+    n1 = flakes_on(1, &sum1);
+    run(20);
+    n2 = flakes_on(0, &later);
+    snprintf(text, sizeof text, "Christmas: %d flakes of snow on machine 0 and %d on machine 1; they fall (%ld, then %ld)",
+             n0, n1, sum0, later);
+    check(n0 == 36 && n1 == 36 && n2 == 36 && sum0 != later, text);
+    haze = in_game(0) ? G64LuaGlobal("testHaze") : -1;
+    tints = in_game(0) ? G64LuaGlobal("testTints") : -1;
+    garibs = in_game(0) ? G64LuaGlobal("testGaribs") : -1;
+    ice = in_game(0) ? G64LuaGlobal("testIce") : -1;
+    snprintf(text, sizeof text,
+             "Christmas: Atlantis 1 has the haze (%06X), %.0f of its %.0f garibs colored, and no ice (%.0f)",
+             (unsigned)haze, tints, garibs, ice);
+    check(haze == 0xDDE8F5 && garibs > 10 && tints == garibs && ice == 0, text);
+    snprintf(text, sizeof text, "Christmas: the timer runs: [%s]", board_line(1));
+    check(in_game(0) && G64LuaGlobal("testStart") > 1 && strlen(board_line(1)) == 8, text);
+    g64_ihost_set_option(host, 7, 1);
+    run(60);
+    ice = in_game(1) ? G64LuaGlobal("testIce") : -1;
+    g64_ihost_set_option(host, 7, 0);
+    run(60);
+    snprintf(text, sizeof text, "Christmas: the option ICE makes the ground slippery (%.0f) and gives it back (%.0f)", ice,
+             in_game(1) ? G64LuaGlobal("testIce") : -1);
+    check(ice == 1 && in_game(1) && G64LuaGlobal("testIce") == 0, text);
+    arrive(ATLANTIS2, "Christmas: Atlantis 1's end leads to Atlantis 2");
+    run(40);
+    n0 = flakes_on(0, &sum0);
+    snprintf(text, sizeof text, "Christmas: Atlantis 2 has the snow (%d flakes), and player 1 has the win (%.0f)", n0,
+             in_game(0) ? G64LuaGlobal("testWins") : -1);
+    check(n0 == 36 && in_game(0) && G64LuaGlobal("testWins") == 0x0100, text);
+    clean("Christmas");
+    stop(e, boot, rom, romSize);
+    scriptPath = "packs-extra/non-stop/script.lua";
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -1919,6 +2014,7 @@ int main(int argc, char **argv) {
         alone_space(e, boot);
         catch_up(e, boot);
         boost_effects(e, boot);
+        christmas(e, boot);
     }
     printf("%s Non-stop plays the game in one run, the same on every machine\n", failed ? "FAIL" : "ok  ");
     free(hall);

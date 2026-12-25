@@ -894,7 +894,8 @@ static void work(Engine *e, const void *boot) {
                  {"packs-extra/basketball-sim", 38}, {"packs-extra/chaos", 10}, {"packs-extra/garib-race", 10},
                  {"packs-extra/glod", 20},      {"packs-extra/hide-and-seek", 10}, {"packs-extra/horror", 10},
                  {"packs-extra/hot-floor", 10}, {"packs-extra/hot-potato", 10}, {"packs-extra/hunter-1", 10},
-                 {"packs-extra/lava-waves", 10}, {"packs-extra/non-stop", 8},  {"packs-extra/prop-hunt", 10},
+                 {"packs-extra/lava-waves", 10}, {"packs-extra/non-stop", 8},  {"packs-extra/non-stop-christmas", 8},
+                 {"packs-extra/prop-hunt", 10},
                  {"packs-extra/shrinking-world", 10}, {"packs-extra/swarm", 10}, {"packs-extra/tag", 10},
                  {"packs-extra/tethered", 10}, {"templates/game-mode", 10}, {"templates/level", 10}};
     unsigned long romSize = 0;
