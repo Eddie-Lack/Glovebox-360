@@ -43,6 +43,7 @@ static uint32_t now_ms(void) {
 #include "vrview.h"
 #include "instances.h"
 #include "pack.h"
+#include "packdir.h"
 #include "packrom.h"
 #include "soloslots.h"
 #include "sound.h"
@@ -2044,6 +2045,33 @@ static int read_download(const uint8_t *d, const g64_pack_offer *o, g64_pack *go
     return 0;
 }
 
+/* The last part of a path: a folder's own name. */
+static const char *last_part(const char *path) {
+    const char *p = path, *at;
+    for (at = path; *at; at++)
+        if (*at == '/' || *at == '\\')
+            p = at + 1;
+    return p;
+}
+
+/* A new download takes the place of the older downloads of the same pack (packdir.h). The downloads of the host's
+   list stay. So do the folders with the names of this machine's own pack's and add-ons' folders: its own choice
+   comes back after the session, and it may be a download. */
+static void replace_downloads(const g64_pack *fresh, const g64_pack_list *l) {
+    char packs[sizeof packCache + 8], ids[G64_PACK_LIST_MAX][1024];
+    const char *keep[G64_PACK_LIST_MAX + 1 + ADDONS_MAX];
+    int n = 0, i;
+    snprintf(packs, sizeof packs, "%s/packs", packCache);
+    for (i = 0; i < l->count; i++)
+        if (g64_pack_cache_dir(packCache, l->packs[i].id, ids[i], sizeof ids[i]) == 0)
+            keep[n++] = last_part(ids[i]);
+    if (ownPackDir[0])
+        keep[n++] = last_part(ownPackDir);
+    for (i = 0; i < addonDirCount; i++)
+        keep[n++] = last_part(addonDirs[i]);
+    g64_pack_replace_downloads(packs, fresh->manifest, fresh->manifestSize, keep, n);
+}
+
 /* On a joiner, while it waits for the start: the host's offer of its level packs, and the download of the packs
  * that this machine lacks. A pack it has kept from an earlier download, or has itself, is read from its folder and
  * checked in full again. Returns -1 when the session ends here. */
@@ -2123,6 +2151,8 @@ static int joiner_pack(void) {
                 continue;
             if (!packCache[0] || g64_pack_cache_save(packCache, &keptList[i], why, sizeof why) != 0)
                 plog_printf("g64coopdx: the level pack \"%s\" wasn't kept for the next time", keptList[i].name);
+            else
+                replace_downloads(&keptList[i], l);
             plog_printf("g64coopdx: downloaded the level pack \"%s\" from the host", keptList[i].name);
         }
         take_list(keptList, l->count);
