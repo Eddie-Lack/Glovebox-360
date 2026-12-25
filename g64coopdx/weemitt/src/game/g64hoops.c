@@ -3064,7 +3064,7 @@ static void ft_place(void) {
             nd++;
         } else if (e->team == S.ftTeam && no < 2) {
             x = rim.x - s * 55.0f;
-            z = G64HP_CENTER_Z + (no++ ? 52.0f : -52.0f);
+            z = G64HP_CENTER_Z + (no++ ? -52.0f : 52.0f);
         } else {
             x = rim.x - s * (175.0f + 15.0f * (f32)(nx / 2));
             z = G64HP_CENTER_Z + ((nx & 1) ? 95.0f : -95.0f);

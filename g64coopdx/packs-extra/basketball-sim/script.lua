@@ -174,6 +174,7 @@ local DUNK = 34                   -- a dunk starts this near the rim
 local STEAL = 50                  -- a steal every so many frames: a missed one can be a foul
 local botHold = {}                -- how long each bot has held the ball, in frames
 local botTurn = {}                -- how often each bot has had it
+local botPass = {[0] = 0, 0}   -- the frame until which a team stands still for a pass on its way
 local botShot = {}                -- the frames a bot's B stays down
 local ballX, ballZ = 0, MID_Z     -- where a player last had the ball, or the hoop they shot at
 
@@ -197,8 +198,13 @@ local function bot_attack(p, x, z, rim)
     game.press(p, down > 1 and 0x4000 or 0, 0, 0)
   elseif inbound[p] then
     game.press(p, held % 12 == 10 and 0x8000 or 0, 0, 0)
+    if held % 12 == 10 then botPass[game.hoops_team(p)] = game.frame() + 30 end
+  elseif game.hoops_phase() == 6 then
+    if held == 20 then botShot[p] = 9 end
+    game.press(p, held == 20 and 0x4000 or 0, 0, 0)
   elseif move == 1 and held > 25 or held > 120 then
     game.press(p, held % 4 < 2 and 0x8000 or 0, 0, 0)
+    botPass[game.hoops_team(p)] = game.frame() + 30
   elseif d < (move == 2 and THREE or DUNK) and held > 8 then
     botShot[p] = 9
     game.walk(p, rim, MID_Z, 0x4000)
@@ -214,7 +220,7 @@ local function bots()
   local holder = ball_holder()
   local f = game.frame()
   local phase = game.hoops_phase()
-  local place = { [0] = 0, 0 }
+  local place = {[0] = 0, 0}
   if holder then
     local x, _, z = game.pos(holder)
     ballX, ballZ = x, z
@@ -265,6 +271,8 @@ local function bots()
             else
               game.walk(p, -rim * 0.7, MID_Z + side, press)
             end
+          elseif f < botPass[team] then
+            game.press(p, 0, 0, 0)
           elseif players >= places and n < 2 and phase == 2 then
             -- Nobody has the ball: two of the team look for it round the place where it was.
             local turn = (f // 15 + 2 * n) % 4
