@@ -59,6 +59,8 @@ int g64_launcher_studio(void);
 int g64_bots(void);
 void g64_set_bots(int on, int minutes, int players);
 void g64_bots_frame(void);
+/* Once a frame of a game: Glod's races that go on by themselves (AUTO NEXT) keep each race's results. */
+void g64_glod_frame(void);
 /* The reason a game from the start screen didn't start. The next start screen shows it on its first page. */
 void g64_launcher_error(const char *text);
 /* The save file that solo or a Singleplayer tool plays now (0 to 5): it is kept in solo-last.txt in the program's

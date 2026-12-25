@@ -2061,6 +2061,9 @@ static const char *const glodModes[GLOD_MODES] = {"TOURNAMENT", "FREE PLAY", "TI
 /* 1 when the next race starts by itself on another track, GLOD_AUTO_SECONDS after a race's end. */
 #define GLOD_AUTO_SECONDS 20
 static int glodAuto;
+/* The game that runs: 1 when it goes on to the next race by itself. Its last race: 0 not over yet, 1 over with nothing to
+   keep, 2 its results are in the slot. */
+static int glodNext, glodKept;
 /* A race outside the tournament: its track, racer, laps, bots and their difficulty, the reverse way, and stock parts
    (1) or the slot's (0). */
 static int glodTrack = -1, glodFreeRacer = -1, glodLaps = 3, glodBots = 7, glodFreeDiff = 1, glodReverse, glodStock;
@@ -4363,32 +4366,29 @@ static int glod_race(launcher *L, const unsigned char *rom, unsigned long romSiz
         glod_save();
     }
     glodRacing = 1;
+    glodNext = autoNext;
+    glodKept = 0;
     glodLevel = level;
     return 1;
 }
 
-/* Back from a race: its results go into the slot, and the start screen opens on them. */
-static void glod_back(launcher *L) {
+/* Puts the results of the race that ran last into the slot and the results page. 0 for a race left before its end. */
+static int glod_keep(void) {
     netplay_pod_record r[16];
     G64PTRecord t[16];
     int n, k, level;
     uint32_t seed = 0x5EED6100u;
-    if (!glodRacing)
-        return;
-    glodRacing = 0;
     n = netplay_pod_results(r, 16, &level);
-    netplay_set_pod_end(0);
-    netplay_set_pod_cup(0);
     /* A race on another track, or with other rules, than the one that started keeps no best time and no ghost. The
-       tournament has no way to one. */
-    if (netplay_pod_changed() || level != glodLevel) {
+       tournament has no way to one. The next race by itself is on another track, with the same rules. */
+    if (netplay_pod_changed() || (level != glodLevel && !glodNext)) {
         glodTimed = 0;
         netplay_pod_ghost(NULL, 0);
         if (glodMode == GLOD_TOUR)
             n = 0;
-        else if (n > 0)
-            glodLevel = level;
     }
+    if (n > 0)
+        glodLevel = level;
     glodTime = glodGaribs = 0;
     for (k = 0; k < n; k++) {
         t[k].kind = r[k].kind;
@@ -4405,10 +4405,8 @@ static void glod_back(launcher *L) {
     memset(&glodOutcome, 0, sizeof glodOutcome);
     for (k = 0; k < n && !(t[k].kind == 1 && t[k].place > 0); k++)
         ;
-    if (k == n) {
-        netplay_pod_ghost(NULL, 0);
-        return;
-    }
+    if (k == n)
+        return 0;
     glodTime = r[k].finished ? r[k].clock : 0;
     glodGaribs = r[k].garibs;
     if (glodMode == GLOD_TOUR) {
@@ -4425,8 +4423,38 @@ static void glod_back(launcher *L) {
             glod_ghost_save(keep);
         }
     }
-    netplay_pod_ghost(NULL, 0);
     glod_save();
+    return 1;
+}
+
+/* Once a frame of a game. With the next race due by itself, each race's results go into the slot at its end. */
+void g64_glod_frame(void) {
+    netplay_pod_record r;
+    int level, over;
+    if (!glodRacing || !glodNext)
+        return;
+    over = netplay_pod_results(&r, 1, &level) > 0;
+    if (!over)
+        glodKept = 0;
+    else if (glodKept == 0) {
+        glodKept = glod_keep() ? 2 : 1;
+        if (glodKept == 2)
+            plog_printf("g64coopdx: Glod: kept the race in level %d%s", glodLevel, glodOutcome.best ? ", a best time" : "");
+    }
+}
+
+/* Back from a race: its results go into the slot, and the start screen opens on them. */
+static void glod_back(launcher *L) {
+    int kept;
+    if (!glodRacing)
+        return;
+    kept = glodKept ? glodKept == 2 : glod_keep();
+    glodRacing = glodNext = glodKept = 0;
+    netplay_set_pod_end(0);
+    netplay_set_pod_cup(0);
+    netplay_pod_ghost(NULL, 0);
+    if (!kept)
+        return;
     L->page = PAGE_GLOD_RESULT;
     L->selected = 0;
     L->optTop = 0;

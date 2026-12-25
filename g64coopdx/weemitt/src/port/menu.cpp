@@ -5661,6 +5661,7 @@ void menu_draw(SDL_Window *window) {
         wasOnline = online;
     }
     g64_bots_frame();
+    g64_glod_frame();
 #endif
     if (menu_tools_hidden()) {
         cfg->showCollision = cfg->collisionDepth = cfg->showNames = cfg->pauseLogic = 0;
