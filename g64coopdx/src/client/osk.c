@@ -47,9 +47,12 @@ void g64_osk_open(g64_osk *k, const char *text, int limit, const char *chars, in
     k->cases = upper && lower;
     k->mask = mask != 0;
     k->limit = limit < 0 ? 0 : limit > G64_OSK_TEXT - 1 ? G64_OSK_TEXT - 1 : limit;
-    for (c = text ? text : ""; *c && k->len < k->limit; c++)
-        if (*c != 0 && strchr(k->chars, *c) != NULL)
-            k->text[k->len++] = *c;
+    for (c = text ? text : ""; *c && k->len < k->limit; c++) {
+        /* A set of capitals alone takes a small letter as its capital. */
+        char ch = is_lower(*c) && !lower ? (char)(*c - 'a' + 'A') : *c;
+        if (strchr(k->chars, ch) != NULL)
+            k->text[k->len++] = ch;
+    }
     k->text[k->len] = 0;
 }
 

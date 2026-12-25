@@ -457,7 +457,8 @@ static void view_draw(pr_draw *d) {
             break;
         pr_draw_text(d, x + 8, y + 19 + i * 11, 0xFFFFFFFFu, line);
     }
-    pr_draw_text(d, x + 8, y + h - 11, 0x8090A8FFu, "B back");
+    pr_format(line, sizeof line, "%s back", prt_button(PR_B));
+    pr_draw_text(d, x + 8, y + h - 11, 0x8090A8FFu, line);
 }
 
 static void glove_open(void) {
@@ -552,7 +553,9 @@ static void log_draw(pr_draw *d) {
             pr_format(buf + n, (int)sizeof buf - n, " r%d", e.reads);
         pr_draw_text(d, bx + 15 * PR_TEXT_ADVANCE, y, dim, buf);
     }
-    pr_draw_text(d, x0 + 6, y0 + 16 + (LOG_ROWS + 2) * row - 4, 0x8090A8FFu, "^v scroll  L on/off  Z clear  B back");
+    pr_format(buf, sizeof buf, "^v scroll  %s on/off  %s clear  %s back", prt_button(PR_L), prt_button(PR_Z),
+              prt_button(PR_B));
+    pr_draw_text(d, x0 + 6, y0 + 16 + (LOG_ROWS + 2) * row - 4, 0x8090A8FFu, buf);
 }
 static const pr_view frameLogView = {log_open, log_input, log_draw};
 
@@ -608,7 +611,8 @@ static void spawn_draw(pr_draw *d) {
     }
     pr_draw_text(d, x0 + 6, y0 + 16 + SPAWN_ROWS * row, 0xFF9060FFu, "Modified game! May crash");
     pr_draw_text(d, x0 + 6, y0 + 16 + (SPAWN_ROWS + 1) * row, 0x8090A8FFu, "Enemies: the types this level has");
-    pr_draw_text(d, x0 + 6, y0 + 16 + (SPAWN_ROWS + 2) * row, 0x8090A8FFu, "A make it at Glover  B back");
+    pr_format(buf, sizeof buf, "%s make it at Glover  %s back", prt_button(PR_A), prt_button(PR_B));
+    pr_draw_text(d, x0 + 6, y0 + 16 + (SPAWN_ROWS + 2) * row, 0x8090A8FFu, buf);
 }
 static const pr_view spawnView = {spawn_open, spawn_input, spawn_draw};
 

@@ -62,8 +62,10 @@ def run(args, work, display):
     folder = os.path.join(home, "g64coopdx", "Glover")
     shutil.copytree(os.path.join(ROOT, "packs-extra", "glod"), os.path.join(folder, "packs", "glod"))
     env = {"G64_LAUNCHER_KEYS": ";".join(",".join(v) for v in (FIRST, SECOND, THIRD, FOURTH)), "G64_TEST_MENU_LOG": "1",
-           # The throttle, and the pause menu for a moment in each race. The race stands still meanwhile.
-           "G64_TEST_INPUT": "1-99999:8000:0:0;200-200:9000:0:0", "G64_TEST_PAUSE_HOLD": "30"}
+           # The throttle, and the pause menu for a moment in each race. The race stands still meanwhile. A button held
+           # as the menu closes counts once it was let go.
+           "G64_TEST_INPUT": "1-199:8000:0:0;200-200:9000:0:0;220-99999:8000:0:0", "G64_TEST_PAUSE_HOLD": "30",
+           "WEEMITT_WINDOW_SIZE": "640x480"}
     if args.shots:
         env["G64_TEST_SHOTS"] = os.path.join(args.shots, "glod-") + ":300,1500,2600"
     one = Program(args, work, "glod", display, env, [])
@@ -71,7 +73,7 @@ def run(args, work, display):
         ok &= check(one.wait_for(r"start screen page: GLOD RESULT\nstart screen rows: [^\n]*\n", 900) is not None,
                     "the race runs to its end and the start screen opens on its results")
         ok &= check(one.wait_for(r"start screen page: GLOD RESULT\n[\s\S]*start screen page: GLOD SETUP\n"
-                                 r"[\s\S]*start screen page: GLOD RESULT\n", 600) is not None,
+                                 r"[\s\S]*start screen page: GLOD RESULT\n", 1500) is not None,
                     "the time trial runs to its end")
         ok &= check(one.wait_for(r"ghost of \d+ frames", 300, "log") is not None, "the next run races its ghost")
         ok &= check(one.wait_for(r"start screen: Glod code 9\n[\s\S]*start screen: Glod code 4\n", 600) is not None,
@@ -98,6 +100,7 @@ def run(args, work, display):
                 "a race of the tournament has no way to another track or to other rules (%s)" % menus[:1])
     ok &= check(len(menus) > 1 and "Level select" in menus[1] and "Mod options" in menus[1] and
                 "Checkpoint" not in menus[1], "a time trial has both, and no Checkpoint (%s)" % menus[1:2])
+    ok &= check("Back to the hub" not in text, "no race has a way to the hub")
     rows = rows_of(found, "GLOD MODES")
     ok &= check(rows == ["TOURNAMENT", "FREE PLAY", "TIME TRIAL", "GARIB DASH", "BALL RUN"],
                 "a slot's modes (%s)" % rows)

@@ -82,6 +82,9 @@ int main(void) {
     check(g64_osk_type(&k, 'Z') && !g64_osk_type(&k, 'z') && !g64_osk_type(&k, '#') && strcmp(k.text, "AB Z") == 0,
           "a typed letter outside the set is refused");
 
+    g64_osk_open(&k, "Fraser 7", 16, text, 0);
+    check(strcmp(k.text, "FRASER 7") == 0, "a name with small letters opens whole, in capitals");
+
     /* Archipelago's fields: both cases, one at a time, with the case key. */
     g64_osk_open(&k, "Slot_1", 16, ap, 0);
     check(strcmp(k.text, "Slot_1") == 0 && k.cases, "a set with both cases keeps the text's case");

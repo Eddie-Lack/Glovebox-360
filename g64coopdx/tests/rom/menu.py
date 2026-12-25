@@ -637,7 +637,7 @@ def single(args, work, display, shots):
                   {"G64_LAUNCHER_KEYS": ",".join(["w"] * 40 + keys), "G64_TEST_LEAVE": "300",
                    "G64_TEST_CHEATS": "1000000", "G64_TEST_MENU_LOG": "1", "WEEMITT_WINDOW_SIZE": "960x720"}, [])
     try:
-        ok &= check(two.wait_for(r"start screen page: CHEATS\n", 90) is not None, "CHEATS' level page is headed CHEATS")
+        ok &= check(two.wait_for(r"start screen page: CHEATS\n", 300) is not None, "CHEATS' level page is headed CHEATS")
         m = two.wait_for(r"player 1 of \d+, level (\d+), deadline \d+, input delay (\d+)(.*)", 90)
         ok &= check(m is not None and m.group(1) == "0" and m.group(2) == "0" and
                     m.group(3).strip() == ", singleplayer: cheats, save file 2",

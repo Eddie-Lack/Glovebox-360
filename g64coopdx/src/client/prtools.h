@@ -72,7 +72,7 @@ extern int pr_message_frames;
 void prt_action(int action);                   /* a quick action, from a row or a binding */
 int prt_in_level(void);                        /* 1 while a level runs */
 int prt_paused(void);                          /* 1 while frame advance holds the game */
-const char *prt_button(int button);            /* the name of what this player presses for A, B or L, or NULL */
+const char *prt_button(int button);            /* the name of what this player presses for A, B, Z, Start, L or R */
 void prt_slow(void);                           /* pr_state.slowMotion changed */
 int prt_checkpoints(void);                     /* the level's checkpoints with its start, or 0 */
 void prt_slot_text(char *buf, int size, int slot);
