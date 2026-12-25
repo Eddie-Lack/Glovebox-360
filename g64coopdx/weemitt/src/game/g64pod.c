@@ -1080,7 +1080,7 @@ static s32 last_over(void) {
     }
     if (players > 0 && in[1] == 0)
         return S.clock - playerOut >= OUT_END;
-    return in[2] == 0 && anyOut > 0 && S.clock - anyOut >= DUEL_LONG;
+    return in[2] == 0 && S.clock - anyOut >= DUEL_LONG;
 }
 
 /* Last Glove's outs: when the leader starts a new lap, the last pods still in are out. The last pod left wins, and the
@@ -1157,6 +1157,9 @@ static void start_grid(s32 players) {
         place_pod(pod, S.count);
         S.count++;
     }
+    /* Last Glove needs a second pod. */
+    if (S.wantMode == G64_POD_LAST_GLOVE && S.count == 1 && bots == 0)
+        bots = 1;
     /* The bots, behind the players. Each has its own seed from the session's. */
     for (b = 0; b < bots && S.count < PODS; b++) {
         Pod *pod = &S.pod[S.count];

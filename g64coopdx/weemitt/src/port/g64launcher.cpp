@@ -2224,10 +2224,10 @@ static void glod_cup_show(const G64PodSlot *cup) {
 }
 
 /* 1 when a race with the setup page's choices may keep a best time and a ghost: they are of 3 laps on the track as it
-   is, without the cheats that make a race easier. */
+   is, without the cheats that make a race easier. Last Glove keeps none: it ends when one pod is left. */
 static int glod_timed(void) {
     const G64PodSlot *s = glod_slot();
-    return glodLaps == G64PT_LAPS && !glodReverse && !(glodMirror && g64_podtour_mirror_open(s)) &&
+    return glodMode != GLOD_LAST && glodLaps == G64PT_LAPS && !glodReverse && !(glodMirror && g64_podtour_mirror_open(s)) &&
            !(glodCheatsOn & g64_podtour_cheats(s) & G64PT_TIMELESS);
 }
 
