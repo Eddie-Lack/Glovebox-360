@@ -12,7 +12,7 @@
 -- end sets value 7 to its world and value 8 to the session's frame then, plus 1. The game draws the medals at the
 -- run's end from the same values.
 -- With the option EACH PLAYER FINISHES, an exit moves only its own player, and each player has a finish of their
--- own: the frame their last crystal starts at the fountain. The host keeps player p's in value 32 + p, plus 1. The
+-- own: 60 frames after they come to the fountain. The host keeps player p's in value 32 + p, plus 1. The
 -- time of a finish counts from the same start, Atlantis 1's. Value 1 isn't used then.
 -- Non-stop has no lives. The host counts each player's deaths from the run's start in values 10 to 13: a byte for
 -- each player, player p in value 10 + p // 4. The game shows them where it shows the lives, and the boards at the
@@ -153,19 +153,23 @@ local function show_board(title, list, row)
   boardShown = true
 end
 
--- True while the medal ceremony of the run's end shows, or is about to.
+-- True while the medal ceremony of the run's end shows, or is about to. With EACH PLAYER FINISHES the outro has one,
+-- after the first finish of a player there. In other levels each finish has one, and close ones share it.
 local function ceremony(stopped, stop, who, solo)
-  local last = 0
-  if solo then
-    for p = 0, 15 do
-      if game.has_player(p) then
-        last = math.max(last, finish_of(p, stop, who) or 0)
-      end
-    end
-  else
-    last = stopped > 0 and stopped or stop and stop + 1 or 0
+  local now = game.clock() + 1
+  if not solo then
+    local last = stopped > 0 and stopped or stop and stop + 1 or 0
+    return last > 0 and now - last < CEREMONY
   end
-  return last > 0 and game.clock() + 1 - last < CEREMONY
+  local first, latest
+  for p = 0, 15 do
+    local f = game.has_player(p) and finish_of(p, stop, who)
+    if f then
+      first, latest = math.min(first or f, f), math.max(latest or f, f)
+    end
+  end
+  local from = game.level() == OUTRO and first or latest
+  return from ~= nil and now - from < CEREMONY
 end
 
 -- With EACH PLAYER FINISHES, while a player in this level has finished: the finishes on lines 2 to 8, first first,

@@ -63,9 +63,10 @@ void G64NonStopNoFade(void);
 /* The opening respawn's countdown (RestartPlayer): 1 when it skips the wait with nothing to see. */
 s32 G64NonStopSkipCountdown(void);
 
-/* Once a frame in the super-wayroom (DoCaveStuff): each part's song and the fountain. With EACH PLAYER FINISHES all 7
-   crystals fly for a player who may finish and hasn't, the last one's start is their finish, and they leave for the
-   outro alone some frames later. The hub's count of crystals stays, and the game's own ending doesn't play. */
+/* Once a frame in the super-wayroom (DoCaveStuff): each part's song and the fountain. With EACH PLAYER FINISHES a
+   player who may finish and hasn't finishes a fixed time after they come to the fountain, and leaves for the outro
+   alone some frames later. All 7 crystals fly for them, unless another player's fly then. The hub's count of crystals
+   stays, and the game's own ending doesn't play. */
 void G64NonStopTick(void);
 /* 1 while the players are held: from the last crystal's start. Not after a finish of EACH PLAYER FINISHES. */
 s32 G64NonStopHold(void);
@@ -74,7 +75,7 @@ s32 G64NonStopHold(void);
 s32 G64NonStopFinished(u32 *clock);
 /* The player whose finish stopped the timer here with EACH PLAYER FINISHES, or -1. */
 s32 G64NonStopStopPlayer(void);
-/* The level's frame at which the timer stopped (the last crystal's start), or -1. */
+/* The level's frame at which the timer stopped (the last crystal's start, or the latest finish), or -1. */
 s32 G64NonStopStopFrame(void);
 /* 1 with the session's frame at which the timer stopped in *out, or 0 while it runs. */
 s32 G64NonStopStopClock(u32 *out);
@@ -93,7 +94,8 @@ extern s32 g64NonStopRemapped, g64NonStopKept;
 s32 G64NonStopMedalsOf(const u32 wins[4], u32 present, s32 player[16], s32 count[16], s32 medal[16]);
 /* The frames since the medal ceremony began, or -1 while it doesn't show. It shows from G64_NONSTOP_CEREMONY_FROM
    frames after the timer's stop, for G64_NONSTOP_CEREMONY_FRAMES, in the super-wayroom and in the levels after it.
-   With EACH PLAYER FINISHES the stop is this level's own, or else the latest finish of a player in the level. */
+   With EACH PLAYER FINISHES the stop is a finish of a player in the level: in the outro the first one, in other levels
+   the first one whose ceremony isn't over. */
 #define G64_NONSTOP_CEREMONY_FROM 10
 #define G64_NONSTOP_CEREMONY_FRAMES 200
 s32 G64NonStopCeremonyTime(void);
