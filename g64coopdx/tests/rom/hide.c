@@ -20,8 +20,9 @@
  *     Atlantis 1, and in a boss arena without its boss, where the level's opening still holds the glove's control.
  *     From the script's frame 200 in Atlantis 1, player 1 falls into a pit when it turns into an object: it comes
  *     back at its checkpoint and walks.
- *   - Tag: a touch passes "it"; the player who passed it can't get it back for 2 seconds, and can after; the round
- *     ends with the longest time as the loser; the next round starts with the next player.
+ *   - Tag: a touch passes "it"; the player who passed it can't get it back for 2 seconds, and can after; the ball of
+ *     the player who is it comes to their glove; the round ends with the longest time as the loser; the next round
+ *     starts with the next player.
  *   - In a mod the players stay together: a player sent to a level takes the others along, and a late joiner joins
  *     them there.
  *   - A pack with bosses=off (Prop Hunt's): every boss arena of bossfree.h, from the start level and through the level
@@ -321,12 +322,13 @@ static int run_until(const char *name, double value, int limit) {
    the seeker's and the first hider's gloves are measured at its frames 40 and 3 before its end. A seeker who dies in
    between isn't measured. Nor is one whose ball has rolled off the ground with it in between: a ball on a slope rolls. In each round but the
    second, the seek moves a hider onto a seeker every 20 frames. In the second nobody is found: a seeker who walks into
-   a hider by chance doesn't find them. */
+   a hider by chance doesn't find them. The seekers' balls stay out of the gloves' reach over them: a held ball rolls. */
 static const char hideExtra[] =
     "\ntestHideDefault, testSeekDefault, testEndDefault = hide_frames(), seek_frames(), END_FRAMES\n"
     "hide_frames = function() return 100 end\n"
     "seek_frames = function() return 360 end\n"
     "END_FRAMES = 60\n"
+    "BALL_UP = 300\n"
     "testDriftMax, testMovedMin, testSeekers, testInfected, testProps, testDisguised, testSettled = 0, 1e9, 0, 0, 0, 0, 0\n"
     "testSettledDrift, testEndAll, testEndTime, testRole3, testFirstSeeker = 0, 0, 0, -1, -1\n"
     "local testA, testB, testS, testValid, testG\n"
@@ -408,7 +410,7 @@ static void hide_and_seek(Engine *e, const void *boot, const char *file, const c
     run(60);
     snprintf(text, sizeof text, "%s: the defaults: hiding %.0f frames, seeking %.0f frames", name,
              global(0, "testHideDefault"), global(0, "testSeekDefault"));
-    check(global(0, "testHideDefault") == 45 * 20 && global(0, "testSeekDefault") == 4 * 60 * 20, text);
+    check(global(0, "testHideDefault") == 30 * 20 && global(0, "testSeekDefault") == 4 * 60 * 20, text);
     ok = run_until("testPhase", 1, 1500);
     run(30);
     first = (int)global(0, "testSeeker");
@@ -514,7 +516,8 @@ static void hide_and_seek(Engine *e, const void *boot, const char *file, const c
     check(ok && global(0, "testEndTime") == 1 && (int)global(0, "testSeeker") != first &&
               global(0, "testRole3") >= 1 && same_global("testRole3"),
           text);
-    run_until("testRound", 5, 3000);
+    /* A seeker who holds their ball isn't always measured: two rounds for each player. */
+    run_until("testRound", 9, 6000);
     snprintf(text, sizeof text,
              "%s: in the hiding times the seekers' gloves move at most %.2f (seekers %02x: the player in the globals "
              "and another); a free hider's glove moves at least %.1f",
@@ -605,18 +608,23 @@ static void alone(Engine *e, const void *boot) {
 
 /* ---- Tag */
 
-/* The test's lines: a round of 500 frames. At its frame 60 "it" goes onto the next player; at 70, within the
-   immunity, the new "it" goes onto the one who passed it; at 130, after it, again. */
+/* The test's lines: a round of 500 frames. At its frame 5 the script reads the next player's place as that of
+   "it"; at 15, within the immunity, the place of the one who passed it; at 55, after it, again. A glove that holds its
+   ball can't be placed, so no glove moves. */
 static const char tagExtra[] =
     "\ntestRoundDefault, testImmuneDefault = round_frames(), IMMUNE_FRAMES\n"
     "round_frames = function() return 500 end\n"
     "END_FRAMES = 60\n"
+    "testCarried = 0\n"
+    "local testPos, testAt = game.pos\n"
+    "game.pos = function(p) return testPos(testAt == p and it or p) end\n"
     "testPasses, testBackEarly, testBackLate, testLoserOk, testSumOk, testFirst1, testFirst2 = 0, 0, 0, 0, 0, -1, -1\n"
     "local testIt, testOld\n"
     "local testFrame = on_frame\n"
     "function on_frame()\n"
     "  local wasPhase = phase\n"
     "  testFrame()\n"
+    "  testAt = nil\n"
     "  local t = game.frame() - phaseFrom\n"
     "  testRound = round\n"
     "  if round == 1 and testFirst1 < 0 then testFirst1 = firstIt end\n"
@@ -624,16 +632,19 @@ static const char tagExtra[] =
     "  if phase == 'play' then\n"
     "    if testIt and it ~= testIt then\n"
     "      testPasses = testPasses + 1\n"
-    "      if it == testOld and t < 100 then testBackEarly = testBackEarly + 1 end\n"
-    "      if it == testOld and t >= 130 then testBackLate = testBackLate + 1 end\n"
+    "      if it == testOld and t < 45 then testBackEarly = testBackEarly + 1 end\n"
+    "      if it == testOld and t >= 55 then testBackLate = testBackLate + 1 end\n"
     "      testOld = testIt\n"
     "    end\n"
     "    testIt = it\n"
+    "    local x, y, z = testPos(it)\n"
+    "    local bx, by, bz = game.ball_pos(it)\n"
+    "    if (x - bx) ^ 2 + (y - by) ^ 2 + (z - bz) ^ 2 < 60 ^ 2 then testCarried = testCarried + 1 end\n"
     "    if round == 1 then\n"
     "      local target\n"
-    "      if t == 60 then target = next_player(it) end\n"
-    "      if (t == 70 or t == 130) and passedBy then target = passedBy end\n"
-    "      if target and target ~= it then local x, y, z = game.pos(target); game.place(it, x, y, z) end\n"
+    "      if t == 5 then target = next_player(it) end\n"
+    "      if (t == 15 or t == 55) and passedBy then target = passedBy end\n"
+    "      if target and target ~= it then testAt = target end\n"
     "    end\n"
     "  end\n"
     "  if wasPhase == 'play' and phase == 'end' and round == 1 then\n"
@@ -657,8 +668,12 @@ static void tag(Engine *e, const void *boot) {
              global(0, "testRoundDefault"), global(0, "testImmuneDefault"));
     check(global(0, "testRoundDefault") == 3 * 60 * 20 && global(0, "testImmuneDefault") == 2 * 20, text);
     ok = run_until("testRound", 1, 1500);
-    run(200);
+    /* The round's first 80 frames count no touch. */
+    run(240);
     in_game(0);
+    snprintf(text, sizeof text, "Tag: the ball of the player who is it is at their glove for %.0f frames",
+             G64LuaGlobal("testCarried"));
+    check(G64LuaGlobal("testCarried") > 60, text);
     for (k = 0; k < 3; k++)
         snprintf(board[k], sizeof board[k], "%s", G64HideBoardLine(k));
     for (k = 1; k < 8; k++)
@@ -883,12 +898,14 @@ static void props_everywhere(Engine *e, const void *boot) {
    script, put under the water's surface, put in a zone that a puzzle of the level tests (ZONE), and held where an
    enemy walks. Its health, its deaths and its height are copied out. Then it looks like a glove for 90 frames, in
    which the test puts it in the look-around mode, and becomes a prop again. In the seek it's put onto the seeker, who
-   finds it; the frames after the find are measured, and the glove is put in the zone again. */
+   finds it. The balls of seekers stay where they are: a held ball changes a glove's flags. The frames after the find are
+   measured, and the glove is put in the zone again. */
 /* The middle of the box that Atlantis 1's only puzzle zone on the glove's place tests (G64PuzzleTestZone). */
 #define ZONE "-3, 99, -205"
 
 static const char ghostExtra[] =
     "\nhide_frames = function() return 900 end\n"
+    "mark_seekers = function() end\n"
     "seek_frames = function() return 600 end\n"
     "END_FRAMES = 200\n"
     "testStage, testH, testHurt, testDied, testKilled, testPitFall, testPitGround, testWaterLow = 0, -1, 0, 0, 0, 0, -1, 1e9\n"
@@ -941,6 +958,7 @@ static const char ghostExtra[] =
     "    local d = game.frame() - testFound\n"
     "    if d == 125 then game.place(testH, " ZONE ") testZone = 2 end\n"
     "    if d == 160 then testZone = 0 end\n"
+    "    testHolds = game.has_ball(testH) and 1 or 0\n"
     "  end\n"
     "end\n";
 
@@ -1074,7 +1092,8 @@ static void ghosts(Engine *e, const void *boot, int flip) {
         if (global(0, "testFound") >= 0 && global(0, "testAfterMoved") > 0)
             after = n;
     }
-    /* The glove, a glove again, in the zone where it was a ghost. */
+    /* The glove, a glove again, in the zone where it was a ghost. A glove that holds its ball has no collisions of its
+       own. */
     zoneFrames = 0;
     for (n = 0; n < 80; n++) {
         run(1);
@@ -1100,7 +1119,8 @@ static void ghosts(Engine *e, const void *boot, int flip) {
              global(0, "testFound"), global(0, "testAfterMoved"), global(0, "testAfterGround"),
              global(0, "testAfterDied"), bits);
     check(after >= 0 && global(0, "testAfterMoved") > 20.0 && global(0, "testAfterGround") > 20 &&
-              global(0, "testAfterDied") == 0 && bits == (2 | 4) && same_global("testFound"),
+              global(0, "testAfterDied") == 0 &&
+              (bits == (2 | 4) || (bits == 2 && global(0, "testHolds") == 1)) && same_global("testFound"),
           text);
     clean("a prop's glove out of play");
     stop(e, rom, romSize);

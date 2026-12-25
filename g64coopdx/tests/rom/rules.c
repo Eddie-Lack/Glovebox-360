@@ -13,7 +13,7 @@
  *     takes a life.
  *   - Garib Race, Atlantis 1, two players, with the host's option RACE TIME at 1 minute: player 0's glove takes
  *     garibs; player 1's glove runs into it and steals one. The clock counts from 1 minute. When the time is up,
- *     player 0 wins.
+ *     player 0 is first, and both go to the next level with a new race.
  *   - The checkpoints off, on one machine without the network: a ball through the level's second gate makes no
  *     checkpoint while they are off. One Hit and Best Friends are custom options now: custom.c tests them.
  *   - No machine is told of a desync, and every hash check of the host matches.
@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "../../src/client/instances.h"
+#include "../../weemitt/src/port/g64hud.h"
 
 int G64Level(void);
 int G64PlayerDying(int p);
@@ -374,11 +375,11 @@ static void tethered(Engine *e, const void *boot) {
 
 /* ---- Hot Potato */
 
-/* The test's lines for Hot Potato: the potato's passes, the texts Out and Winner, and lives taken are counted. From
-   frame 40, each glove but the potato's stands 300 from the others, along x. At frame 120 the potato's glove is put
-   on the next player's glove. */
+/* The test's lines for Hot Potato: the potato's passes, the texts Out and Winner, the gray gloves of players who are
+   out, and lives taken are counted. From frame 40, each glove but the potato's stands 300 from the others, along x. At
+   frame 180, with the first timer running, the potato's glove is put on the next player's glove. */
 static const char potatoExtra[] =
-    "\ntestHolder, testPasses, testOut, testWinner, testLives, testLives0 = -1, 0, 0, 0, 0, -1\n"
+    "\ntestHolder, testPasses, testOut, testWinner, testLives, testLives0, testGray = -1, 0, 0, 0, 0, -1, 0\n"
     "local testTint = game.tint_ball\n"
     "game.tint_ball = function(p, c)\n"
     "  if c then\n"
@@ -413,7 +414,7 @@ static const char potatoExtra[] =
     "      end\n"
     "    end\n"
     "  end\n"
-    "  if f == 120 and testHolder >= 0 then\n"
+    "  if f == 180 and testHolder >= 0 then\n"
     "    local q = (testHolder + 1) % 3\n"
     "    if game.has_player(q) then\n"
     "      local x, y, z = game.pos(q)\n"
@@ -421,6 +422,9 @@ static const char potatoExtra[] =
     "    end\n"
     "  end\n"
     "  testFrame()\n"
+    "  local gray = 0\n"
+    "  for p = 0, 15 do if game.out(p) then gray = gray + 1 end end\n"
+    "  testGray = math.max(testGray, gray)\n"
     "end\n";
 
 static void potato(Engine *e, const void *boot) {
@@ -429,7 +433,7 @@ static void potato(Engine *e, const void *boot) {
     char text[300];
     if (!start(e, boot, 3, "packs-extra/hot-potato/script.lua", potatoExtra))
         return;
-    run(200);
+    run(260);
     in_game(0);
     snprintf(text, sizeof text, "Hot Potato: the potato passed on a touch (%.0f passes); text [%s]",
              G64LuaGlobal("testPasses"), G64LuaShown(0));
@@ -441,18 +445,20 @@ static void potato(Engine *e, const void *boot) {
         snprintf(text, sizeof text, "Hot Potato: the seconds over player %d's ball [%s]", holder, over);
         check(holder >= 0 && over[0] >= '1' && over[0] <= '9' && G64LuaBallText((holder + 1) % 3)[0] == 0, text);
     }
-    run(1500);
+    run(1700);
     in_game(0);
     snprintf(text, sizeof text,
-             "Hot Potato: timeouts: Out shown %.0f times, Winner %.0f times, %.0f lives taken; text [%s]",
-             G64LuaGlobal("testOut"), G64LuaGlobal("testWinner"), G64LuaGlobal("testLives"), G64LuaShown(0));
-    check(G64LuaGlobal("testOut") > 0 && G64LuaGlobal("testWinner") > 0 && G64LuaGlobal("testLives") == 0, text);
+             "Hot Potato: timeouts: Out shown %.0f times, up to %.0f players out, Winner %.0f times, %.0f lives taken; "
+             "text [%s]",
+             G64LuaGlobal("testOut"), G64LuaGlobal("testGray"), G64LuaGlobal("testWinner"), G64LuaGlobal("testLives"),
+             G64LuaShown(0));
+    check(G64LuaGlobal("testOut") > 0 && G64LuaGlobal("testGray") == 2 && G64LuaGlobal("testWinner") > 0 && G64LuaGlobal("testLives") == 0, text);
     clean("Hot Potato with three players");
     stop(e, rom, romSize);
 
     if (!start(e, boot, 1, "packs-extra/hot-potato/script.lua", potatoExtra))
         return;
-    run(850);
+    run(1000);
     in_game(0);
     snprintf(text, sizeof text, "Hot Potato alone: a timeout takes a life: %.0f taken, lives %.0f then %d; text [%s]",
              G64LuaGlobal("testLives"), G64LuaGlobal("testLives0"), G64PlayerLives(0), G64LuaShown(0));
@@ -469,10 +475,10 @@ static void potato(Engine *e, const void *boot) {
    first 12 garibs in turn, one every 3 frames. At frame 150, player 1's glove is put on player 0's. */
 static const char raceExtra[] =
     "\ntestSteals, testGaribs0 = 0, 0\n"
-    "local testShow = game.show\n"
-    "game.show = function(p, t, f)\n"
-    "  if string.find(t, 'Stole', 1, true) == 1 then testSteals = testSteals + 1 end\n"
-    "  testShow(p, t, f)\n"
+    "local testSound = game.sound\n"
+    "game.sound = function(p, k)\n"
+    "  if k == 'good' then testSteals = testSteals + 1 end\n"
+    "  testSound(p, k)\n"
     "end\n"
     "local testGarib = on_garib\n"
     "function on_garib(p) if p == 0 then testGaribs0 = testGaribs0 + 1 end; testGarib(p) end\n"
@@ -490,11 +496,21 @@ static const char raceExtra[] =
     "  testFrame()\n"
     "end\n";
 
+/* 1 when player p's screen has a script's text that starts with want. */
+static int hud_has(int p, const char *want) {
+    static G64HudItem items[G64_HUD_MAX];
+    int i, n = G64LuaHud(p, items, G64_HUD_MAX);
+    for (i = 0; i < n; i++)
+        if (items[i].kind == 1 && strncmp(items[i].text, want, strlen(want)) == 0)
+            return 1;
+    return 0;
+}
+
 static void race(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
     char text[300], want[40];
-    int locked;
+    int locked, clock, counts;
     if (!start(e, boot, 2, "packs-extra/garib-race/script.lua", raceExtra))
         return;
     /* RACE TIME, the script's option 0, at 1 minute: the race ends at frame 1200. */
@@ -502,19 +518,22 @@ static void race(Engine *e, const void *boot) {
     run(260);
     in_game(1);
     locked = G64ModsExitLocked();
+    clock = hud_has(1, "0:4");
+    counts = hud_has(1, "P2 1");
     snprintf(text, sizeof text,
-             "Garib Race: player 0 took %.0f garibs; player 1 ran into player 0 and stole one (%.0f steal texts); the "
-             "exit is locked; the clock counts from 1 minute: text [%s]",
-             G64LuaGlobal("testGaribs0"), G64LuaGlobal("testSteals"), G64LuaShown(1));
-    check(G64LuaGlobal("testGaribs0") >= 3 && G64LuaGlobal("testSteals") == 1 && locked &&
-              strstr(G64LuaShown(1), "P2 1") != NULL && strncmp(G64LuaShown(1), "0:4", 3) == 0,
-          text);
-    run(1100);
+             "Garib Race: player 0 took %.0f garibs; player 1 ran into player 0 and stole one (%.0f steals, its count "
+             "%d); the exit is locked (%d); the clock counts from 1 minute (%d)",
+             G64LuaGlobal("testGaribs0"), G64LuaGlobal("testSteals"), counts, locked, clock);
+    check(G64LuaGlobal("testGaribs0") >= 3 && G64LuaGlobal("testSteals") == 1 && locked && counts && clock, text);
+    run(1000);
     in_game(0);
-    snprintf(want, sizeof want, "Winner P1  %.0f", G64LuaGlobal("testGaribs0") - 1);
-    snprintf(text, sizeof text, "Garib Race: the time is up and player 0 wins: text [%s], the exit open (%d)",
-             G64LuaShown(0), !G64ModsExitLocked());
-    check(strcmp(G64LuaShown(0), want) == 0 && !G64ModsExitLocked(), text);
+    snprintf(want, sizeof want, "1  {0}  %.0f", G64LuaGlobal("testGaribs0") - 1);
+    snprintf(text, sizeof text, "Garib Race: the time is up, and player 0 is first with [%s] and player 1 second", want);
+    check(hud_has(0, want) && hud_has(0, "2  {1}  1") && G64ModsExitLocked(), text);
+    run(350);
+    locked = in_game(0) && G64Level() == 11 && G64ModsExitLocked() && hud_has(0, "0:");
+    snprintf(text, sizeof text, "Garib Race: after the places both go to Atlantis 2, with a new race (%d)", locked);
+    check(locked, text);
     clean("Garib Race with two players");
     stop(e, rom, romSize);
 }

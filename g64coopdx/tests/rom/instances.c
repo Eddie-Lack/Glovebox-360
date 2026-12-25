@@ -48,6 +48,7 @@
 #include "../../src/client/pack.h"
 #include "../../src/client/packrom.h"
 #include "../../src/client/rombanks.h"
+#include "../../weemitt/src/port/g64hud.h"
 
 typedef struct {
     int level, frame, player, type;
@@ -988,11 +989,11 @@ static void ride_raft(Engine *e, void *boot) {
    the level over the slow, lossy network, its first garib is where the XML puts it, the script runs, and no machine
    disagrees. */
 /* The sample pack's script runs in the hub too, as every game of the session runs it. It's for the island only: in
-   the hub's first stage it shows nothing. The hub's start is inside its exit circle, so a script without the check
-   says at once that player 1 reached the exit. */
+   the hub's first stage it shows nothing. */
 const char *G64LuaShown(int player);
 static void hub_script(Engine *e, void *boot) {
     uint32_t none[16][2];
+    static G64HudItem items[G64_HUD_MAX];
     rb_engine_game *g;
     int shown = 0, ran = 0;
     memset(none, 0, sizeof none);
@@ -1016,7 +1017,7 @@ static void hub_script(Engine *e, void *boot) {
         if (g) {
             rb_engine_game_enter(g);
             ran |= G64LuaActive();
-            shown |= G64LuaShown(0)[0] != 0;
+            shown |= G64LuaShown(0)[0] != 0 || G64LuaHud(0, items, G64_HUD_MAX) != 0;
         }
     }
     check(ran && !shown, "the sample pack's script runs in the hub and shows nothing there");
@@ -1070,15 +1071,17 @@ static void sample_pack(Engine *e, void *boot) {
     check(nt == 1 && no == 1, "the game loaded the retail texture bank and object bank into its table");
     check(slot_has(RAFT_ID) && !table_has(RAFT_ID), "the raft is found in the pack's object slot");
     check(table_has(BELL_ID) && !slot_has(BELL_ID), "the bell is found through the retail table, in no slot");
-    /* The XML's row of garibs: z from 200 to 600 in steps of 40, x 40 or -40 in pairs, y 30. */
+    /* The XML's garibs (packs/garib-island/level.xml). */
     {
-        int k, row = -1;
-        for (k = 0; k <= 10; k++)
-            if (garibAt[2] == 200.0f + 40.0f * k)
-                row = k;
-        snprintf(err, sizeof err, "a garib of the level is at (%.0f, %.0f, %.0f), a place of the XML's row",
+        static const float places[][3] = {{40, 30, 200},   {0, 62, 240},    {-240, 60, 100}, {-240, 15, 200},
+                                          {240, 25, 220},  {160, 66, 300},  {-160, 66, 420}, {120, 66, 540},
+                                          {-320, 5, 380},  {320, 5, 420},   {-140, 5, 620}};
+        int k, found = 0;
+        for (k = 0; k < (int)(sizeof places / sizeof places[0]); k++)
+            found |= garibAt[0] == places[k][0] && garibAt[1] == places[k][1] && garibAt[2] == places[k][2];
+        snprintf(err, sizeof err, "a garib of the level is at (%.0f, %.0f, %.0f), a place of the XML's",
                  garibAt[0], garibAt[1], garibAt[2]);
-        check(row >= 0 && garibAt[1] == 30.0f && garibAt[0] == ((row / 2) % 2 == 0 ? 40.0f : -40.0f), err);
+        check(found, err);
     }
     undo_pack(e, rom, romSize);
     free(with);

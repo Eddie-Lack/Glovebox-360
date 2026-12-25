@@ -9,8 +9,8 @@
  *   - Hot Floor, Atlantis 1: player 1 stands still and is hurt again and again, with "Hot!" before each hurt. Back
  *     from a death, the glove has its grace time before the next hurt.
  *     Player 0 is moved now and then and is never hurt.
- *   - Shrinking World, Atlantis 1: after a minute every machine starts the level again at 90/90/90, and the glove's
- *     start is nine tenths as far from the middle. Then player 1 dies three times and is out: player 0 wins. The new
+ *   - Shrinking World, Atlantis 1: after 30 seconds every machine starts the level again at 70/70/70, and the glove's
+ *     start is seven tenths as far from the middle. Then player 1 dies three times and is out: player 0 wins. The new
  *     match starts the level again at the normal size, with the deaths and rounds back at 0.
  *   - Chaos, Atlantis 1: the effects that the session's seed picks run on both machines, as the test works them out
  *     from the seed; another seed picks another first effect. Then every effect of the script in turn, in turns of 5
@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "../../src/client/instances.h"
+#include "../../weemitt/src/port/g64hud.h"
 
 int G64Level(void);
 int G64PlayerDying(int p);
@@ -386,6 +387,16 @@ static const char shrinkExtra[] =
     "  if s < 100 and game.frame() % 120 == 60 and game.has_player(1) and not game.dying(1) then game.kill(1) end\n"
     "end\n";
 
+/* 1 when player p's screen has a script's text that starts with want. */
+static int hud_starts(int p, const char *want) {
+    static G64HudItem items[G64_HUD_MAX];
+    int i, n = G64LuaHud(p, items, G64_HUD_MAX);
+    for (i = 0; i < n; i++)
+        if (items[i].kind == 1 && strncmp(items[i].text, want, strlen(want)) == 0)
+            return 1;
+    return 0;
+}
+
 /* 1 when both machines' games have scale s, in level 10, and the host's session has it. */
 static int all_at(int s) {
     uint16_t h[3];
@@ -403,45 +414,48 @@ static void shrinking_world(Engine *e, const void *boot) {
     const uint8_t *rom = engine_rom(e, &romSize);
     char text[300];
     float one[3] = {0}, two[3] = {0};
-    int n, at90 = -1, won = -1, at100 = -1, p;
+    int n, at70 = -1, won = -1, at100 = -1, p;
     still = 1;
     if (!start(e, boot, ATLANTIS1, "packs-extra/shrinking-world/script.lua", NULL, shrinkExtra))
         return;
     run_to(150);
     in_game(0);
     G64PlayerPosition(0, &one[0], &one[1], &one[2]);
-    snprintf(text, sizeof text, "Shrinking World: both games at 100, with the text [%s]", G64LuaShown(0));
-    check(all_at(100) && strstr(G64LuaShown(0), "Size 100  Shrinks 0:") && strstr(G64LuaShown(0), "Lives 3"), text);
-    /* The round ends at frame 1200 of the level. */
-    for (n = 0; n < 2000 && at90 < 0; n++) {
+    n = hud_starts(0, "SIZE 100") && hud_starts(0, "0:2") && hud_starts(0, "P1 3") && hud_starts(0, "P2 3");
+    snprintf(text, sizeof text, "Shrinking World: both games at 100, with the size, the clock and the lives (%d)", n);
+    check(all_at(100) && n, text);
+    /* The round ends at frame 600 of the level. */
+    for (n = 0; n < 2000 && at70 < 0; n++) {
         run(1);
-        if (n % 5 == 0 && all_at(90))
-            at90 = n;
+        if (n % 5 == 0 && all_at(70))
+            at70 = n;
     }
     run(150);
     if (in_game(0))
         G64PlayerPosition(0, &two[0], &two[1], &two[2]);
     snprintf(text, sizeof text,
-             "Shrinking World: after a minute both games start Atlantis 1 again at 90 (after %d steps); the start "
-             "went from %.1f, %.1f, %.1f to %.1f, %.1f, %.1f; the round's 60 seconds in the session (%.0f); text [%s]",
-             at90, one[0], one[1], one[2], two[0], two[1], two[2], G64LuaGlobal("testRounds"), G64LuaShown(0));
-    check(at90 >= 0 && fabsf(two[0] - 0.9f * one[0]) < 3 && fabsf(two[2] - 0.9f * one[2]) < 3 &&
-              G64LuaGlobal("testRounds") == 60 && strstr(G64LuaShown(0), "Size 90 ") != NULL,
+             "Shrinking World: after 30 seconds both games start Atlantis 1 again at 70 (after %d steps); the start "
+             "went from %.1f, %.1f, %.1f to %.1f, %.1f, %.1f; the round's 30 seconds in the session (%.0f); the size "
+             "shows (%d)",
+             at70, one[0], one[1], one[2], two[0], two[1], two[2], G64LuaGlobal("testRounds"),
+             hud_starts(0, "SIZE 70"));
+    check(at70 >= 0 && fabsf(two[0] - 0.7f * one[0]) < 3 && fabsf(two[2] - 0.7f * one[2]) < 3 &&
+              G64LuaGlobal("testRounds") == 30 && hud_starts(0, "SIZE 70"),
           text);
     /* Player 1 dies three times: player 0 wins. */
     for (n = 0; n < 1500 && won < 0; n++) {
         run(1);
         if (n % 4 == 0)
             for (p = 0; p < PLAYERS; p++)
-                if (in_game(p) && strstr(G64LuaShown(p), "Player 1 wins") && won < 0 && p == 1)
+                if (in_game(p) && hud_starts(p, "{0} WINS") && won < 0 && p == 1)
                     won = n;
     }
     /* The third death's request reaches the session's value a few frames later. */
     run(20);
     in_game(0);
     snprintf(text, sizeof text, "Shrinking World: player 1 is out after 3 deaths (%.0f in the session's value), and "
-             "player 0 (Player 1 on the screen) wins: [%s]", G64LuaGlobal("testDeaths"), G64LuaShown(0));
-    check(won >= 0 && strstr(G64LuaShown(0), "Player 1 wins") != NULL && G64LuaGlobal("testDeaths") == 3 << 4, text);
+             "player 0 wins (%d)", G64LuaGlobal("testDeaths"), hud_starts(0, "{0} WINS"));
+    check(won >= 0 && hud_starts(0, "{0} WINS") && G64LuaGlobal("testDeaths") == 3 << 4, text);
     for (n = 0; n < 1000 && at100 < 0; n++) {
         run(1);
         if (n % 5 == 0 && all_at(100))
@@ -451,10 +465,9 @@ static void shrinking_world(Engine *e, const void *boot) {
     in_game(1);
     snprintf(text, sizeof text,
              "Shrinking World: the new match starts the level again at 100 (after %d steps); deaths %.0f, seconds of "
-             "rounds %.0f; text [%s]",
-             at100, G64LuaGlobal("testDeaths"), G64LuaGlobal("testRounds"), G64LuaShown(1));
-    check(at100 >= 0 && G64LuaGlobal("testDeaths") == 0 && G64LuaGlobal("testRounds") == 0 &&
-              strstr(G64LuaShown(1), "Lives 3") != NULL,
+             "rounds %.0f; player 1 has 3 lives (%d)",
+             at100, G64LuaGlobal("testDeaths"), G64LuaGlobal("testRounds"), hud_starts(1, "P2 3"));
+    check(at100 >= 0 && G64LuaGlobal("testDeaths") == 0 && G64LuaGlobal("testRounds") == 0 && hud_starts(1, "P2 3"),
           text);
     clean("Shrinking World in Atlantis 1");
     stop(e, rom, romSize);

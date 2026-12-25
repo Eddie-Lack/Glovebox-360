@@ -5,11 +5,14 @@
  * the pack's script: they count what happened in global variables that the test reads, and move a glove where a rule
  * must act. Every machine runs the same lines.
  *   - Flood, Atlantis 1: the water rises after its wait, and the screen counts the wait down; a glove put under it
- *     dies within a frame or two, which is no fall; the water stays while the glove dies, and once the glove is back
- *     it lies below that player's checkpoint; a level without a flood has no surface.
+ *     dies within a frame or two, which is no fall. With the checkpoint far above the water, the water goes on rising
+ *     through the death. With no dry place in the level, it sinks below the checkpoint. With player 0 on a dry place
+ *     and the checkpoint under water, the water stays, and player 1 comes back beside player 0. A level without a
+ *     flood has no surface.
  *   - Clones, Atlantis 1, players who stand still, but whose gloves are moved away from where they came into play:
- *     clones show, the screen shows the nearest clone's distance, a clone's touch kills, every death takes a life,
- *     and after the third the player starts the level again with three lives. The exit stays locked.
+ *     clones show, the screen shows the nearest clone's distance, a clone's touch kills, every death takes a life of
+ *     the game's own counter, and after the third the player starts the level again with three lives. The exit stays
+ *     locked.
  *   - Clones, Atlantis 1: player 0's glove is put on every garib of the level in turn. Every purple garib is taken:
  *     the clones go and the exit opens. Again with the host's option PURPLE GARIBS at 3: the level has 3 purple
  *     garibs in place of the 6 it chose at its start, before the option came.
@@ -22,6 +25,7 @@
  *   - No machine is told of a desync, and every hash check of the host matches.
  *
  * Usage: mods ROM. Without a ROM file it prints that it was skipped and exits with 0. make mods runs it. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -288,7 +292,9 @@ static void clean(const char *what) {
     check(desyncs == 0 && g64_ihost_hash_matches(host) > 20 && g64_ihost_hash_mismatches(host) == 0, text);
 }
 
-/* The test's lines for Flood: deaths are counted, and at frame 320 player 1's glove goes 400 below where it is. */
+/* The test's lines for Flood: deaths are counted. At frame 320 player 1's glove goes 400 below where it is. At frame
+   620 the water is 20 below player 1's checkpoint and the glove goes under it. At frame 900 player 0 stands on the
+   high ground at the exit, and at frame 920 the water is just over player 1's glove. */
 static const char floodExtra[] =
     "\ntestDeaths0, testDeaths1, testKill1, testPlaced = 0, 0, -1, -1\n"
     "local testDeath = on_death\n"
@@ -305,12 +311,23 @@ static const char floodExtra[] =
     "    game.place(1, x, y - 400, z)\n"
     "    testPlaced = game.frame()\n"
     "  end\n"
+    "  if game.frame() == 620 then\n"
+    "    local x, y, z = game.checkpoint(1)\n"
+    "    flood = y - 20\n"
+    "    game.place(1, x, y - 400, z)\n"
+    "  end\n"
+    "  if game.frame() == 900 then game.place(0, 80, 235, -2643) end\n"
+    "  if game.frame() == 920 then\n"
+    "    local x, y, z = game.checkpoint(1)\n"
+    "    game.place(1, x, y, z)\n"
+    "    flood = y + 10\n"
+    "  end\n"
     "end\n";
 
 static void flood(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
-    float y0 = 0, y1 = 0, sy = 0, x, y, z;
+    float y0 = 0, y1 = 0, sy = 0, x, y, z, x0 = 0, z0 = 0;
     int kind = 0, p, ok = 1;
     char text[240];
     still = 0;
@@ -350,17 +367,33 @@ static void flood(Engine *e, const void *boot) {
     check(G64LuaGlobal("testPlaced") > 0 && G64LuaGlobal("testKill1") >= G64LuaGlobal("testPlaced") &&
               G64LuaGlobal("testKill1") <= G64LuaGlobal("testPlaced") + 2 && G64LuaGlobal("testDeaths0") == 0,
           text);
-    snprintf(text, sizeof text, "Flood: after the death the water lies below player 1's checkpoint: %.1f under it",
+    snprintf(text, sizeof text, "Flood: the death with a dry checkpoint, %.1f above the water, doesn't lower the water",
              y - sy);
-    check(y - sy > 130, text);
+    check(y - sy > 80 && sy > y1, text);
     run(200);
     ok = in_game(1) && !G64PlayerDying(1);
     if (in_game(1))
         G64PlayerPosition(1, &x, &y, &z);
     G64TestSurface(&sy);
-    snprintf(text, sizeof text, "Flood: player 1 is back and plays, %.1f above the water, after %.0f death; text [%s]",
+    snprintf(text, sizeof text, "Flood: player 1 is back and plays, %.1f above the water, after %.0f deaths; text [%s]",
              y - sy, G64LuaGlobal("testDeaths1"), G64LuaShown(1));
-    check(ok && y > sy && G64LuaGlobal("testDeaths1") == 1 && strstr(G64LuaShown(1), " m below") != NULL, text);
+    check(ok && y > sy && y - sy > 60 && G64LuaGlobal("testDeaths1") == 2 &&
+              strstr(G64LuaShown(1), " m below") != NULL,
+          text);
+    run(320);
+    /* Player 0 stood low too when the water came up at frame 620, and died then. */
+    ok = in_game(1) && !G64PlayerDying(1) && G64LuaGlobal("testDeaths0") == 1;
+    G64TestSurface(&y1);
+    G64PlayerPosition(1, &x, &y, &z);
+    G64PlayerPosition(0, &x0, &y0, &z0);
+    snprintf(text, sizeof text,
+             "Flood: with player 0 on a dry place the water stays, from %.1f to %.1f, and player 1 comes back %.1f from "
+             "player 0, %.1f above it, after %.0f deaths (player 0: %.0f)",
+             sy, y1, sqrtf((x - x0) * (x - x0) + (z - z0) * (z - z0)), y - y1, G64LuaGlobal("testDeaths1"),
+             G64LuaGlobal("testDeaths0"));
+    check(ok && G64LuaGlobal("testDeaths1") == 3 && y1 > sy + 100 && y > y1 + 60 && fabsf(x - x0) < 100 &&
+              fabsf(z - z0) < 100,
+          text);
     clean("Flood in Atlantis 1");
     stop(e, rom, romSize);
 
@@ -376,7 +409,8 @@ static void flood(Engine *e, const void *boot) {
 /* The test's lines for Clones: deaths, kills, new starts and clones seen are counted. With collect set, player 0's
    glove goes to each of the level's garibs in turn, one every 3 frames from frame 60. */
 static const char clonesCount[] =
-    "\ntestDeaths0, testKills, testStarts, testCloneSeen, testLocked, testCloneText = 0, 0, 0, 0, 0, 0\n"
+    "\ntestDeaths0, testKills, testStarts, testCloneSeen, testLocked, testCloneText, testNone = 0, 0, 0, 0, 0, 0, 0\n"
+    "testLives, testMost = -1, 0\n"
     "local testShow = game.show\n"
     "game.show = function(p, t, ...)\n"
     "  if string.find(t, '\\nClone ', 1, true) then testCloneText = testCloneText + 1 testCloneLine = t end\n"
@@ -387,11 +421,17 @@ static const char clonesCount[] =
     "local testKill = game.kill\n"
     "game.kill = function(p) local r = testKill(p); if r then testKills = testKills + 1 end; return r end\n"
     "local testStart = game.to_start\n"
-    "game.to_start = function(p) local r = testStart(p); if r then testStarts = testStarts + 1 end; return r end\n"
+    "game.to_start = function(p)\n"
+    "  local none = game.lives(p) == 0\n"
+    "  local r = testStart(p)\n"
+    "  if r then testStarts = testStarts + 1; if none then testNone = testNone + 1 end end\n"
+    "  return r\n"
+    "end\n"
     "local testFrame = on_frame\n"
     "function on_frame()\n"
     "  testFrame()\n"
-    "  for k = 0, 5 do if game.clone_pos(k) then testCloneSeen = testCloneSeen + 1 end end\n";
+    "  if game.has_player(0) then testLives = game.lives(0); if testLives > testMost then testMost = testLives end end\n"
+    "  for k = 0, 7 do if game.clone_pos(k) then testCloneSeen = testCloneSeen + 1 end end\n";
 /* Players who stand still: their clones start only once they have moved away from where they came into play. Every
    200 frames each glove is put 80 further along x, and stands there. */
 static const char clonesStep[] =
@@ -434,18 +474,20 @@ static void clones(Engine *e, const void *boot) {
         while (rows < 2 && G64LineRow(G64LuaGlobalText("testCloneLine"), rows, row[rows], (int)sizeof row[rows]))
             rows++;
         snprintf(text, sizeof text,
-                 "Clones: the screen showed the nearest clone's distance %.0f times, on the row below the lives: [%s] "
+                 "Clones: the screen showed the nearest clone's distance %.0f times, on a row of its own: [%s] "
                  "[%s]",
                  G64LuaGlobal("testCloneText"), row[0], row[1]);
-        check(G64LuaGlobal("testCloneText") > 0 && rows == 2 && strstr(row[0], "   LIVES ") != NULL &&
+        check(G64LuaGlobal("testCloneText") > 0 && rows == 2 && strncmp(row[0], "PURPLE GARIBS 0/", 16) == 0 &&
                   strncmp(row[1], "CLONE ", 6) == 0,
               text);
     }
     snprintf(text, sizeof text,
              "Clones: players who stand still are killed by their clones: %.0f kills, player 0 died %.0f times, "
-             "%.0f new starts of the level; text [%s]",
-             G64LuaGlobal("testKills"), G64LuaGlobal("testDeaths0"), G64LuaGlobal("testStarts"), G64LuaShown(0));
+             "%.0f new starts of the level, %.0f with no lives left, at most %.0f lives; text [%s]",
+             G64LuaGlobal("testKills"), G64LuaGlobal("testDeaths0"), G64LuaGlobal("testStarts"),
+             G64LuaGlobal("testNone"), G64LuaGlobal("testMost"), G64LuaShown(0));
     check(G64LuaGlobal("testKills") >= 3 && G64LuaGlobal("testDeaths0") >= 3 && G64LuaGlobal("testStarts") >= 1 &&
+              G64LuaGlobal("testNone") == G64LuaGlobal("testStarts") && G64LuaGlobal("testMost") == 3 &&
               G64ModsExitLocked(),
           text);
     clean("Clones, standing still");
@@ -465,7 +507,8 @@ static void clones(Engine *e, const void *boot) {
              "Clones: player 0's glove takes every garib: the exit is open (%d), no clone shows (%d) after %.0f clone "
              "frames; text [%s]",
              !locked, shown, G64LuaGlobal("testCloneSeen"), G64LuaShown(0));
-    check(!locked && shown == 0 && G64LuaGlobal("testCloneSeen") > 0 && strstr(G64LuaShown(0), "Purple garibs 6/6") != NULL, text);
+    /* The player has the 5 lives back that they came with. */
+    check(!locked && shown == 0 && G64LuaGlobal("testLives") >= 5 && G64LuaGlobal("testCloneSeen") > 0 && strstr(G64LuaShown(0), "Purple garibs 6/6") != NULL, text);
     clean("Clones, the purple garibs taken");
     stop(e, rom, romSize);
 
@@ -792,17 +835,14 @@ static void objects(Engine *e, const void *boot) {
 }
 
 /* The sample game mode Swarm (packs-extra/swarm), a script alone, online in Atlantis 1 with players who stand still:
-   its waves bring in enemies, the enemies' hits cost points and not health, the exits stay locked, and both
-   players' screens show the HUD. The test's lines count the new enemies and the hits after the pack's own, and move
-   each new enemy onto player 0's glove. */
+   its waves bring in enemies that come to the gloves, the enemies' hits cost points and not health, the exits stay
+   locked, and both players' screens show the HUD. The test's lines count the new enemies and the hits after the
+   pack's own. */
 static const char swarmExtra[] =
     "\ntestSpawns, testHits = 0, 0\n"
     "local testHurt = before_hurt\n"
     "function before_hurt(p, d) testHits = testHits + 1 return testHurt(p, d) end\n"
-    "function on_enemy_spawn(k)\n"
-    "  testSpawns = testSpawns + 1\n"
-    "  if game.has_player(0) then local x, y, z = game.pos(0) game.move_enemy(k, x + 10, y, z) end\n"
-    "end\n";
+    "function on_enemy_spawn(k) testSpawns = testSpawns + 1 end\n";
 
 static void swarm(Engine *e, const void *boot) {
     unsigned long romSize = 0;
@@ -817,7 +857,7 @@ static void swarm(Engine *e, const void *boot) {
         return;
     run(1200);
     for (p = 0; p < PLAYERS; p++) {
-        int n;
+        int n, own = 0;
         in_game(p);
         v[p][0] = G64LuaGlobal("testSpawns");
         v[p][1] = G64LuaGlobal("testHits");
@@ -825,8 +865,8 @@ static void swarm(Engine *e, const void *boot) {
         n = G64LuaHud(p, items, G64_HUD_MAX);
         hud &= n >= 3 && items[0].kind == 2;
         for (i = 0; i < n; i++)
-            if (items[i].kind == 1 && items[i].player == p)
-                hud &= strncmp(items[i].text, "POINTS ", 7) == 0;
+            own |= items[i].kind == 1 && items[i].player == p && strncmp(items[i].text, "POINTS ", 7) == 0;
+        hud &= own;
     }
     for (i = 0; i < 2; i++)
         same &= v[0][i] == v[1][i];
