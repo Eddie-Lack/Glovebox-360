@@ -1,3 +1,5 @@
 format=1
 name=Prop Hunt
+api=4
 bosses=off
+start=15
