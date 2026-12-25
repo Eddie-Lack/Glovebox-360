@@ -6,7 +6,7 @@
 -- never lasts longer than the effect time.
 --
 -- The effects come from a deck of all of them, shuffled with the session's seed (game.seed): every machine draws the
--- same, and another session gets another order. The session's value DRAWN counts the cards drawn, so that the deck
+-- same, and another session gets another order. The session's value DRAWN counts the cards drawn: the deck
 -- goes on from level to level. A new deck starts when all are drawn. An effect with `boss = false` doesn't come in a
 -- boss level, one with `solo = false` doesn't come to a player alone, and one with `needs` comes only when that
 -- function says so: the deck's next card comes in its place.

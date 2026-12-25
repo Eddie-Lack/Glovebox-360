@@ -13,7 +13,8 @@
 -- faster the nearer it is. Between rounds the screen shows each player's best time in this level.
 -- In Horror a catch turns the player's view to the hunter, and nobody sees name tags.
 --
--- The packs Hunter 1 to Hunter 6 and Horror have this same script. Only the two lines below differ.
+-- The packs Hunter 1 to Hunter 6 and Horror have this same script. Only the two lines below and the 5 or 10 in hold()
+-- differ.
 local DIFFICULTY = 2
 local HORROR = false
 
@@ -36,10 +37,9 @@ local HEAR = DIFFICULTY <= 2 and 10 or 20
 local CLEAR = 600   -- a caught player comes back when the hunter is at least this far from the level's start
 
 -- Frames the hunter waits where it came out: the option HUNTER WAITS. Unless the host sets it, 10 seconds for the
--- hunters that are faster than a glove, and 5 for the others.
+-- hunters that are faster than a glove (DIFFICULTY 4 and 5), and 5 for the others.
 local function hold()
-  local fast = DIFFICULTY == 4 or DIFFICULTY == 5
-  return game.option(0, "HUNTER WAITS", fast and 10 or 5, 0, 30, 1, "S") * 20
+  return game.option(0, "HUNTER WAITS", 5, 0, 30, 1, "S") * 20
 end
 
 -- Frames a caught player is out: the option BACK AFTER, 30 seconds unless the host sets it. At 0 they are out until the
