@@ -15,9 +15,12 @@ pack, the level and the option. The host presses START NOW, with Enter held for 
 must stay shut. All three play the new game from
 power-on in level 10, with Flood's script and the option.
 
-Before that, a game hosted from the start screen for 2 players: the joiner fills the room, and nothing starts. Both
-wait on their pages for 5 seconds. The joiner's JOINING page shows the NEXT GAME panel. The host then moves the LEVEL
-bar to Atlantis 1, the joiner's panel shows it, and START NOW starts the game there for both.
+Before that, a game hosted from the start screen for 2 players, with the pack Tag: the joiner fills the room, and
+nothing starts. Both wait on their pages for 5 seconds. The joiner's JOINING page shows the NEXT GAME panel. The host
+then moves the LEVEL bar to Atlantis 1, and the joiner's panel shows it. The host's Escape asks "Leave?", and No and
+a second Escape each give the LEVEL bar back. START NOW starts the game in Atlantis 1 for both. The host changes
+Tag's ROUND TIME in the pause menu's Mod options and goes back to the lobby, while the joiner presses A again and
+again: the joiner stays in the room, and OPTIONS shows the new ROUND TIME.
 
 Every program must end each game with 0 desyncs, and the host with 0 hash mismatches.
 
@@ -93,18 +96,22 @@ def step_until(display, program, key, pattern, most=12):
 
 
 def full_room(args, work, display):
-    """A full room waits for START NOW, and the host changes the level in the meantime."""
+    """A full room waits for START NOW, and the host changes the level in the meantime. After the game, the lobby keeps
+    the joiner and the pack's option."""
     ok = True
-    size = {"WEEMITT_WINDOW_SIZE": "640x480"}
+    size = {"WEEMITT_WINDOW_SIZE": "640x480", "G64_TEST_MENU_LOG": "1"}
+    holdA = os.path.join(work, "full-hold-a")
     host = Program(args, work, "full-host", display, dict({"G64_LAUNCHER_AUTO": "host", "SDL_VIDEO_WINDOW_POS": "0,0"},
-                                                          **size), ["--name", "HOSTY", "--players", "2"])
+                                                          **size),
+                   ["--name", "HOSTY", "--players", "2", "--pack", "packs-extra/tag"])
     m = host.wait_for(r"Room code: ([A-Z0-9]{6})", 60)
     if not m:
         print(host.text()[-2000:])
         host.stop()
         return check(False, "the host gets a room code")
     joiner = Program(args, work, "full-join", display,
-                     dict({"G64_LAUNCHER_AUTO": "join:" + m.group(1), "SDL_VIDEO_WINDOW_POS": "640,0"}, **size),
+                     dict({"G64_LAUNCHER_AUTO": "join:" + m.group(1), "SDL_VIDEO_WINDOW_POS": "640,0",
+                           "G64_LAUNCHER_PACK": "yes", "G64_TEST_HOLD_A": holdA}, **size),
                      ["--name", "BUDDY"])
     try:
         ok &= check(host.wait_for(r"start screen note: 2 of 2 players are in\n", 60) is not None,
@@ -122,6 +129,13 @@ def full_room(args, work, display):
         ok &= check(joiner.wait_for(r"start screen next game: level 10, ", 30) is not None,
                     "the joiner's NEXT GAME panel shows the new level")
         ok &= check(not re.search(r"player \d of 2", host.text() + host.log()), "the room still waits")
+        for answer, how in (("Return", "No"), ("Escape", "a second Escape")):
+            asked = len(host.text())
+            tap(display, host, "Escape")
+            ok &= check(re.search(r"start screen bar: NO\n", host.text()[asked:]) is not None, "Escape asks first")
+            tap(display, host, answer)
+            ok &= check(re.findall(r"start screen bar: (.*)\n", host.text())[-1:] == ["LEVEL"],
+                        "%s goes back to LEVEL" % how)
         ok &= check(to_bar(display, host, "START NOW", "Up"), "back up to START NOW")
         tap(display, host, "Return")
         ok &= check(host.wait_for(r"player 1 of 2, level 10,", 90, "log") is not None and
@@ -129,6 +143,32 @@ def full_room(args, work, display):
                     "START NOW starts the game in level 10 for both")
         ok &= check(wait_level(host, 10, 60) and wait_level(joiner, 10, 60), "both play in level 10")
         time.sleep(8)
+        open_pause(display, host)
+        for _ in range(8):
+            if host.log().rfind("the pause menu is at Mod options") > host.log().rfind("the pause menu takes input"):
+                break
+            press(display, host, "Down")
+        press(display, host, "c", "Right", "Right")
+        ok &= check(host.wait_for(r"menu test: the pause menu is at ROUND TIME 5 MIN\n", 10, "log") is not None,
+                    "the host changes Tag's ROUND TIME during the game")
+        press(display, host, "x", "x")
+        time.sleep(2)
+        open_pause(display, host, "Up", "c", "Down", "c", "Up", "c")
+        left = len(joiner.text())
+        for _ in range(12):
+            open(holdA, "w").close()
+            time.sleep(0.15)
+            os.remove(holdA)
+            time.sleep(0.35)
+        ok &= check(host.wait_for(r"start screen: back in the lobby, hosting\n", 30) is not None and
+                    joiner.wait_for(r"start screen: back in the lobby, joining\n", 30) is not None,
+                    "both go back to the lobby")
+        ok &= check("start screen page: JOIN GAME" not in joiner.text()[left:],
+                    "a joiner who still presses A stays in the lobby")
+        ok &= check(to_bar(display, host, "OPTIONS"), "HOSTING has an OPTIONS bar")
+        tap(display, host, "Return", "Right")
+        ok &= check(host.wait_for(r"start screen option: Tag: ROUND TIME 6 MIN\n", 10) is not None,
+                    "ROUND TIME goes on from the game's 5 minutes to 6")
         ok &= check(clean_end(host) and clean_end(joiner, False), "no desync and no hash mismatch")
     finally:
         host.stop()

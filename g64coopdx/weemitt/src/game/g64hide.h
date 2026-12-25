@@ -24,6 +24,8 @@ struct Object;
    input it has no name for: the legend draws the N64 button's name. With fn NULL every input has its N64 name. Only
    the drawing uses it: the game's state never holds it. */
 void G64SetInputLabels(const char *(*fn)(s32 input));
+/* This machine's name of an input, or NULL for the N64 button's own name. */
+const char *G64InputLabel(s32 input);
 /* A tip's line as this machine draws it: each of the N64's button pictures becomes the name of what the player
    presses (G64SetInputLabels). Returns 1 when out differs from text. Only the drawing uses it. */
 s32 G64TipLabels(const char *text, char *out, s32 size);

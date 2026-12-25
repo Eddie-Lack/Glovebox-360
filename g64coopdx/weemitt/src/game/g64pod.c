@@ -665,6 +665,9 @@ static void stop_race(void) {
     s32 k;
     for (k = 0; k < S.count; k++) {
         Pod *p = &S.pod[k];
+        /* A racer select that starts again keeps the racers it was at. */
+        if (S.phase == G64_POD_PICK && p->kind == 1 && p->player < PODS)
+            S.lastPick[p->player] = p->racer + 1;
         if (p->kind == 1 && ((S.parked >> p->player) & 1) && G64ForgeParked(p->player))
             G64ForgeUnpark(p->player, p->body.x, p->body.y + 20.0f, p->body.z);
     }

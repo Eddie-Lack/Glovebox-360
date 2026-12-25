@@ -575,7 +575,7 @@ def budget(args, work, display):
     # Start; Down three times to Settings (the fourth of five rows: Continue, Checkpoint, Level select, Settings, Exit);
     # A opens the sections at Graphics; A opens it; B back; Down three times to Player; A opens it; Down five times to
     # SCOREBUG.
-    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430)] + [press(440, 0x8000), press(445, 0x8000),
+    steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430)] + [press(440, 0x8000), press(450, 0x8000),
              press(470, 0x4000)] + [down(f) for f in (475, 480, 485)] + [press(490, 0x8000)] + \
         [down(f) for f in range(500, 525, 5)]
     _, out, shots = game(args, work, display, "budget", ";".join(steps),
@@ -1119,10 +1119,13 @@ def custom(args, work, display):
     press = lambda f, b: "%d-%d:%x:0:0" % (f, f, b)
     steps = [press(400, 0x1000)] + [down(f) for f in (420, 425, 430, 435)] + [press(440, 0x8000), right(450)]
     steps += [up(455), up(460), up(465), right(470), up(475), right(480), press(490, 0x1000)]
+    # The second press of a quick double press on Custom changes nothing in the list that it opened.
+    steps.append(press(443, 0x8000))
     hash_, out, _ = game(args, work, display, "custom", ";".join(steps),
                          {"G64_TEST_SHOTS": os.path.join(work, "custom-") + ":485,560"})
     ok &= check("menu test: the pause menu shows Custom" in out, "Custom opens")
     ok &= check("menu test: the pause menu is at GRAVITY 1X" in out, "Custom opens at GRAVITY")
+    ok &= check("GRAVITY is 1.5X" not in out, "a second quick press doesn't change it")
     for want in ("GRAVITY is 1.25X", "MIRROR WORLD is ON", "FIRST PERSON is SPINNING"):
         ok &= check("g64coopdx: custom option " + want in out, "the host changes %s" % want)
     ok &= check(hash_ is not None, "the game runs on to frame 600 with the changes")

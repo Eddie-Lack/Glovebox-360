@@ -56,6 +56,7 @@ typedef struct {
     int custom;        /* the custom options show: an online game or Singleplayer's tools, not the level editor */
     int deluxe;        /* the Deluxe style */
     int together;      /* an exit that one player takes moves the others too: a pack's script and more than one player */
+    int cup;           /* a race of Glod's tournament: its track and its rules are fixed */
     unsigned hidden;   /* rows a pack's script hid, 1 << the row (G64_PAUSE_SCRIPT_ROWS only) */
 } g64_pause_facts;
 

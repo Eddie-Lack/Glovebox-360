@@ -3578,10 +3578,12 @@ static s32 wrap_text(const char *text, char out[][VIEW_WIDTH + 1], s32 max) {
     return rows;
 }
 
+/* The most rows that G64LineView draws: two texts that each take two. */
+#define LINE_ROWS 4
 /* For tests: row k (from 0) of a text as G64LineView draws it, or 0 when it has no row k. */
 s32 G64LineRow(const char *text, s32 k, char *out, s32 size) {
-    char rows[2][VIEW_WIDTH + 1];
-    s32 n = wrap_text(text, rows, 2);
+    char rows[LINE_ROWS][VIEW_WIDTH + 1];
+    s32 n = wrap_text(text, rows, LINE_ROWS);
     if (k < 0 || k >= n || size <= 0)
         return 0;
     snprintf(out, (size_t)size, "%s", rows[k]);
@@ -3779,12 +3781,8 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
         {
             /* The wide pane: smaller letters, the label at the left and the value round the right quarter. The
                chosen row's value has a mark on each side where left and right change it, as on the start screen. */
-            f32 size = i == selected ? 0.8f : 0.7f;
+            f32 size = i == selected ? 0.8f : 0.7f, left = (f32)(160 + width / 2 - 8), name = size, w;
             s32 x = 160 - width / 2 + 12;
-            /* The label starts at the pane's left. It is drawn centered on its own middle: the game places centered
-               text and text from its left at different heights. */
-            pane_text(line, labels[i], 1);
-            pane_put((f32)x + pane_width(line, size) / 2.0f, y, tone, tone, tone, a, size, line);
             if (values[i] != NULL && values[i][0] != 0) {
                 /* A long value, a player's name for one, is drawn smaller: it and its marks stay in the pane. */
                 f32 mid = (f32)(160 + width / 4), room = (f32)(width / 2 - 24), half, small = size;
@@ -3793,6 +3791,7 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
                     small = small * room / (half * 2.0f);
                     half = room / 2.0f;
                 }
+                left = mid - half - 14.0f;
                 pane_put(mid, y, tone, tone, tone, a, small, line);
                 if (i == selected && ((arrows >> i) & 1)) {
                     s32 marks = G64FontDraws('<', 1) && G64FontDraws('>', 1);
@@ -3800,6 +3799,15 @@ void G64PaneView(const char *title, const char *const *labels, const char *const
                     pane_put(mid + half + 8.0f, y, 255, 255, 96, alpha, size, (char *)(marks ? ">" : "+"));
                 }
             }
+            /* The label starts at the pane's left, and is drawn smaller where it would run into the value's mark. It is
+               drawn centered on its own middle: the game places centered text and text from its left at different
+               heights. */
+            w = pane_width(pane_text(line, labels[i], 1), name);
+            if (w > left - (f32)x) {
+                name = name * (left - (f32)x) / w;
+                w = left - (f32)x;
+            }
+            pane_put((f32)x + w / 2.0f, y, tone, tone, tone, a, name, line);
         }
     }
     /* More rows above (more bit 0) or below (bit 1) than the pane shows: an arrow over the first row and one under
@@ -3822,10 +3830,10 @@ void G64MenuListView(const char *title, const char *const *items, s32 count, s32
 
 /* A line of text in the upper middle of the picture, on a pane of the game's as wide as the text: what a level
    pack's script shows to the player, or why the online game ended. A text too long for one line of the game's
-   takes two. top is the middle of the first line's pane: 50 in the upper middle, less while a tip's box is open. */
+   takes two. Several scripts' texts are lines of one text, on one pane. top is the middle of the first line's pane: 50 in the upper middle, less while a tip's box is open. */
 void G64LineView(const char *text, s32 top) {
-    char rows[2][VIEW_WIDTH + 1];
-    s32 n = wrap_text(text, rows, 2), i, width = 0;
+    char rows[LINE_ROWS][VIEW_WIDTH + 1];
+    s32 n = wrap_text(text, rows, LINE_ROWS), i, width = 0;
     if (n == 0)
         return;
     SetFont(1);

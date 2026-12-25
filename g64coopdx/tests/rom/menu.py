@@ -1479,18 +1479,19 @@ def with_packs(args, work):
 
 
 def choices(args, work, display):
-    """The choices kept in options.txt: the host's own LEVEL and BALLS come back when a pack goes, an add-on from last
-    time plays again and the PACK bar passes over it, and NONE on MODS turns it off. A level pack that is broken leaves
-    the choice as it was. LEVEL SELECT plays an empty save file as a new game, without the add-on."""
+    """The choices kept in options.txt: a level pack puts its level on LEVEL, the host's own LEVEL and BALLS come back
+    when a pack goes, an add-on from last time plays again and the PACK bar passes over it, and NONE on MODS turns it
+    off. A level pack that is broken leaves the choice as it was, and one with a name of spaces shows its folder's
+    name. LEVEL SELECT plays an empty save file as a new game, without the add-on."""
     ok = True
     home = os.path.join(work, "choices")
-    own_pack(home, "forge-mine", "MINE")
+    own_pack(home, "forge-mine", "  ")
     break_level(own_pack(home, "forge-broken", "BROKEN"))
     options = os.path.join(pref_dir(home), "options.txt")
     clones, flood = os.path.abspath("packs/clones"), os.path.abspath("packs/flood")
     with open(options, "w") as f:
         f.write("0 2 0 0 0 0 1 1\n\n\n5\n5 0\n%s\n" % clones)
-    # HOST GAME's PACK: Flood (Clones is an add-on), Garib Island, MINE (BROKEN doesn't load), then none.
+    # HOST GAME's PACK: Flood (Clones is an add-on), Garib Island, forge-mine (BROKEN doesn't load), then none.
     pack = ["down", "a", "a", "down", "down"] + ["right", "w", "w"] * 4
     # MODS: the add-on's bar says ADDED. NONE turns it off.
     none = ["w"] * 4 + ["b", "b", "down", "down", "down", "a"] + ["w"] * 4 + ["a"] + ["w"] * 4
@@ -1501,8 +1502,9 @@ def choices(args, work, display):
         ok &= check(one.wait_for(r"start screen add-ons: Clones;\n", 60) is not None, "the add-on from last time plays")
         one.wait_for(r"start screen choice: NONE\nstart screen level: \d+\n", 60)
         got = re.findall(r"start screen choice: (.*)\nstart screen level: (\d+)\n", one.text())
-        ok &= check(got[:4] == [("Flood", "10"), ("Garib Island", "5"), ("MINE", "5"), ("NONE", "5")],
-                    "PACK passes over the add-on and the broken pack, and the host's own LEVEL comes back (%s)" % got[:4])
+        ok &= check(got[:4] == [("Flood", "10"), ("Garib Island", "10"), ("forge-mine", "10"), ("NONE", "5")],
+                    "PACK passes over the add-on and the broken pack, LEVEL goes to each pack's level, and the host's "
+                    "own LEVEL comes back (%s)" % got[:4])
         ok &= check(one.wait_for(r"start screen page: MODS\n(.|\n)*start screen choice: NONE\n(.|\n)*"
                                  r"start screen add-ons:\n", 60) is not None, "NONE on MODS turns the add-on off")
         time.sleep(1)

@@ -1534,15 +1534,23 @@ static int practice_op(int op) {
            op == G64_CHEAT_POKE;
 }
 
-/* The players of instance i whom a send to the level concerns: none when the instance is that level's. */
-static unsigned send_players(const g64_ihost *h, int i, const g64_cheat_msg *m, int level, int world) {
+/* The players of instance i whom a send to the level concerns. from is the player who asked, or -1 for a script. When
+   the instance is that level's already, its players stay, but for a player who chose their own level for themselves: they
+   leave and come to the level's start. The level is built again when nobody stays in it. In a mod the players stay
+   together, and it starts again for all of them. The level editor's level keeps its edits: nobody leaves it for itself. */
+static unsigned send_players(const g64_ihost *h, int from, int i, const g64_cheat_msg *m, int level, int world) {
     const inst *in = &h->inst[i];
     unsigned players = 0;
-    int p;
-    if (!in->used || (in->start.level == level && in->start.world == world))
+    int p, all = m->target == G64_CHEAT_EVERYONE;
+    if (!in->used)
         return 0;
+    if (in->start.level == level && in->start.world == world) {
+        if (from < 0 || m->target != from || m->a == G64_CHEAT_HUB || h->where[from] != i || h->edit)
+            return 0;
+        all = packScriptSize > 0 && !nonstop_alone(h);
+    }
     for (p = 0; p < h->players; p++)
-        if (h->where[p] == i && (m->target == G64_CHEAT_EVERYONE || m->target == p))
+        if (h->where[p] == i && (all || m->target == p))
             players |= 1u << p;
     return players;
 }
@@ -1557,7 +1565,7 @@ static int send_everyone(g64_ihost *h, int level) {
     m.target = G64_CHEAT_EVERYONE;
     m.a = (uint8_t)level;
     for (i = 0; i < G64_MAX_INSTANCES; i++)
-        if (send_players(h, i, &m, level, world) && !g64_cheat_queue_room(&h->inst[i].cheat_queue, 0))
+        if (send_players(h, -1, i, &m, level, world) && !g64_cheat_queue_room(&h->inst[i].cheat_queue, 0))
             return 0;
     /* A player who waits for an instance goes to this level when their turn comes. */
     for (p = 0; p < h->players; p++)
@@ -1569,7 +1577,7 @@ static int send_everyone(g64_ihost *h, int level) {
             h->back[p].id = -1;
         }
     for (i = 0; i < G64_MAX_INSTANCES; i++)
-        queue_cheat(&h->inst[i], 0, G64_CHEAT_SEND, send_players(h, i, &m, level, world), level, world);
+        queue_cheat(&h->inst[i], 0, G64_CHEAT_SEND, send_players(h, -1, i, &m, level, world), level, world);
     return 1;
 }
 
@@ -1699,7 +1707,7 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
             return -1;
         /* Every game it concerns must have room for the event: all of the request happens, or none of it yet. */
         for (i = 0; i < G64_MAX_INSTANCES; i++)
-            if (send_players(h, i, m, level, world) && !g64_cheat_queue_room(&h->inst[i].cheat_queue, from))
+            if (send_players(h, from, i, m, level, world) && !g64_cheat_queue_room(&h->inst[i].cheat_queue, from))
                 return 1;
         for (p = 0; p < h->players; p++) {
             if (m->target != G64_CHEAT_EVERYONE && m->target != p)
@@ -1713,9 +1721,9 @@ int g64_ihost_cheat(g64_ihost *h, int from, const g64_cheat_msg *m) {
                 h->back[p].id = -1;
             }
         }
-        /* One event for each game: its players who are to go. A player who is in the level already stays. */
+        /* One event for each game: its players who are to go (send_players). */
         for (i = 0; i < G64_MAX_INSTANCES; i++)
-            queue_cheat(&h->inst[i], from, G64_CHEAT_SEND, send_players(h, i, m, level, world), level, world);
+            queue_cheat(&h->inst[i], from, G64_CHEAT_SEND, send_players(h, from, i, m, level, world), level, world);
         return 0;
     }
     case G64_CHEAT_SET:
