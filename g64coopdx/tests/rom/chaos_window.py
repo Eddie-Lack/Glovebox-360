@@ -58,8 +58,9 @@ PACKS = {
                [3, 40, 70]),
     "chaos": ("chaos", [("local GRACE = 200", "local GRACE = 0"),
                         ('return game.option(0, "EFFECT TIME", 30, 5, 120, 5, "S") * 20', "return 100"),
-                        ("local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
-                         "local pick = (k + %d) %% #EFFECTS + 1" % (effect_index("Mirror World") - 3))],
+                        ("local LATEST = 400", "local LATEST = 0"),
+                        ("local pick = effect_on(n)",
+                         "local pick = (n + %d) %% #EFFECTS + 1" % (effect_index("Mirror World") - 3))],
               [2.5 + 5 * i for i in range(32)]),
 }
 

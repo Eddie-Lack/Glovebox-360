@@ -12,8 +12,8 @@
  *   - Shrinking World, Atlantis 1: after 30 seconds every machine starts the level again at 70/70/70, and the glove's
  *     start is seven tenths as far from the middle. Then player 1 dies three times and is out: player 0 wins. The new
  *     match starts the level again at the normal size, with the deaths and rounds back at 0.
- *   - Chaos, Atlantis 1: the effects that the session's seed picks run on both machines, as the test works them out
- *     from the seed; another seed picks another first effect. Then every effect of the script in turn, in turns of 5
+ *   - Chaos, Atlantis 1: the effects that the session's seed picks run on both machines; the same seed picks the same
+ *     again and another seed others; effects that would do nothing don't come. Then every effect of the script in turn, in turns of 5
  *     seconds (the shortest effect time), each on for half its turn: both machines' values are the same; the
  *     gravity, the stick as the game reads it, first person, the enemies, the slippery floor, the spells, the
  *     cheats and the invincible glove are as the effect says; after the effect, every value is back as it was and
@@ -521,26 +521,6 @@ static int effect_index(const char *name) {
     return -1;
 }
 
-/* The script's mix and choice (packs-extra/chaos/script.lua), in C, for two players in Atlantis 1, where every
-   effect may come. */
-static uint32_t mix(uint32_t a, uint32_t b, uint32_t c) {
-    uint32_t h = a ^ (b * 0x9E3779B1u) ^ (c * 0x85EBCA77u);
-    h = (h ^ (h >> 16)) * 0x7FEB352Du;
-    h = (h ^ (h >> 15)) * 0x846CA68Bu;
-    return h ^ (h >> 16);
-}
-
-static int effect_of(uint32_t seed, int k) {
-    int pick = -1, before = -1, j;
-    for (j = 0; j <= k; j++) {
-        before = pick;
-        pick = (int)(mix(seed, ATLANTIS1, (uint32_t)j) % (uint32_t)effects);
-        if (pick == before)
-            pick = (pick + 1) % effects;
-    }
-    return pick;
-}
-
 /* 1 when both machines run effect `want` (its name in the script's chaosName), and show the same text. */
 static int both_run(const char *want) {
     int p, ok = 1;
@@ -552,41 +532,53 @@ static int both_run(const char *want) {
     return ok && strcmp(shown[0], shown[1]) == 0;
 }
 
-static void chaos_seeded(Engine *e, const void *boot) {
+/* Plays Atlantis 1 with a seed and keeps the names of its first three effects. Gives 1 when both machines ran and
+   showed the same three, each another one. */
+static int seeded_names(Engine *e, const void *boot, uint32_t seed, const char *const *subst, char names[3][40]) {
+    static const int at[3] = {300, 960, 1560};
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
-    const uint32_t seed = 0x5EED1234u;
-    const int at[3] = {300, 900, 1500};
-    uint32_t other = seed + 1;
-    char text[400];
     int k, ok = 1;
     still = 0;
     g64_instances_canvas(0, seed);
-    if (!start(e, boot, ATLANTIS1, CHAOS_SCRIPT, NULL, ""))
-        return;
-    text[0] = 0;
+    if (!start(e, boot, ATLANTIS1, CHAOS_SCRIPT, subst, ""))
+        return 0;
     for (k = 0; k < 3; k++) {
-        const char *want = effectName[effect_of(seed, k)];
         run_to((uint32_t)at[k]);
-        ok &= both_run(want);
-        snprintf(text + strlen(text), sizeof text - strlen(text), " %s [%s]", want, in_game(0) ? G64LuaShown(0) : "");
+        snprintf(names[k], sizeof names[k], "%s", in_game(0) ? G64LuaGlobalText("chaosName") : "");
+        ok &= both_run(names[k]) && (k == 0 || strcmp(names[k], names[k - 1]) != 0);
     }
-    check(ok, "Chaos: the seed's effects run on both machines, and both show the same:");
-    printf("     %s\n", text);
+    ok &= strcmp(names[0], names[2]) != 0;
     clean("Chaos with a seed");
     stop(e, rom, romSize);
+    return ok;
+}
 
-    while (effect_of(other, 0) == effect_of(seed, 0))
-        other++;
-    g64_instances_canvas(0, other);
-    if (!start(e, boot, ATLANTIS1, CHAOS_SCRIPT, NULL, ""))
-        return;
-    run_to(300);
-    snprintf(text, sizeof text, "Chaos: another seed picks another first effect: %s [%s]",
-             effectName[effect_of(other, 0)], in_game(0) ? G64LuaShown(0) : "");
-    check(both_run(effectName[effect_of(other, 0)]), text);
-    clean("Chaos with another seed");
-    stop(e, rom, romSize);
+static void chaos_seeded(Engine *e, const void *boot) {
+    /* Without `frames` each turn takes the whole effect time. */
+    char pick[120], one[3][40], again[3][40], other[3][40], text[400];
+    const char *const plain[] = {"local length = EFFECTS[atPick].frames or slot", "local length = slot", NULL};
+    const char *const idle[] = {"local pick = effect_on(n)", pick, NULL};
+    int k, ok = seeded_names(e, boot, 0x5EED1234u, plain, one), same = 1, differ = 0;
+    snprintf(text, sizeof text, "Chaos: the seed's effects run on both machines, and both show the same: %s, %s, %s",
+             one[0], one[1], one[2]);
+    check(ok && one[0][0], text);
+    ok = seeded_names(e, boot, 0x5EED1234u, plain, again) && seeded_names(e, boot, 0x5EED1235u, plain, other);
+    for (k = 0; k < 3; k++) {
+        same &= strcmp(one[k], again[k]) == 0;
+        differ |= strcmp(one[k], other[k]) != 0;
+    }
+    snprintf(text, sizeof text, "Chaos: the same seed gives the same effects, another seed others: %s, %s, %s",
+             other[0], other[1], other[2]);
+    check(ok && same && differ, text);
+    /* Rubber Ball with rubber balls and Full Heal with full hearts would do nothing: the next card comes. */
+    snprintf(pick, sizeof pick, "local pick = ({%d, %d, %d, %d, %d})[n %% 5 + 1]", effect_index("Rubber Ball") + 1,
+             effect_index("Full Heal") + 1, effect_index("Low Gravity") + 1, effect_index("Super Speed") + 1,
+             effect_index("Tiptoes") + 1);
+    ok = seeded_names(e, boot, 7, idle, one);
+    snprintf(text, sizeof text, "Chaos: Rubber Ball and Full Heal don't come where they do nothing: %s, %s, %s",
+             one[0], one[1], one[2]);
+    check(ok && !strcmp(one[0], "Low Gravity") && !strcmp(one[1], "Super Speed") && !strcmp(one[2], "Tiptoes"), text);
 }
 
 /* Each effect in turn: turns of TURN frames from frame 260 (5 seconds, the shortest effect time), each effect on for
@@ -596,10 +588,14 @@ static const char *const chaosTurns[] = {"local GRACE = 200",
                                          "local GRACE = 260",
                                          "return game.option(0, \"EFFECT TIME\", 30, 5, 120, 5, \"S\") * 20",
                                          "return 100",
-                                         "local length = EFFECTS[e].frames or slot",
+                                         "local length = EFFECTS[atPick].frames or slot",
                                          "local length = slot // 2",
-                                         "local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
-                                         "local pick = k % #EFFECTS + 1",
+                                         "atSlot = math.min(atLength + BREAK, slot)",
+                                         "atSlot = slot",
+                                         "if pick ~= before and allowed(pick) then",
+                                         "if pick ~= before then",
+                                         "local pick = effect_on(n)",
+                                         "local pick = n % #EFFECTS + 1",
                                          NULL};
 
 int G64ChaosInputKind(void);
@@ -776,7 +772,7 @@ static void chaos_turns(Engine *e, const void *boot) {
         sameFails += !same(&s[0], &s[1]);
         /* Off again in the turn's second half: every value back as it was. */
         both(from + 3 * TURN / 4, s);
-        ok = s[0].name[0] == 0 && s[0].chaos == 0 && s[0].rules == 0 && s[0].gravity == base[0].gravity &&
+        ok = s[0].name[0] == 0 && s[0].chaos == 0 && s[0].rules == base[0].rules && s[0].gravity == base[0].gravity &&
              !s[0].first && !s[0].reversed && !((s[0].on[0] | s[0].on[1]) & (SPELL_BITS | CHEAT_BITS)) &&
              same(&s[0], &s[1]);
         for (t = 0; t < 14; t++)
@@ -831,9 +827,11 @@ static void chaos_end(Engine *e, const void *boot, const char *name, int stopAt,
                                  "local GRACE = 260",
                                  "return game.option(0, \"EFFECT TIME\", 30, 5, 120, 5, \"S\") * 20",
                                  slotText,
-                                 "local length = EFFECTS[e].frames or slot",
+                                 "local length = EFFECTS[atPick].frames or slot",
                                  "local length = slot // 2",
-                                 "local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
+                                 "atSlot = math.min(atLength + BREAK, slot)",
+                                 "atSlot = slot",
+                                 "local pick = effect_on(n)",
                                  pick,
                                  NULL};
     snap base[2], s[2];
@@ -929,8 +927,14 @@ static void chaos_pass(Engine *e, const void *boot, int level, const char *where
                                  "local GRACE = 260",
                                  "return game.option(0, \"EFFECT TIME\", 30, 5, 120, 5, \"S\") * 20",
                                  "return 100",
-                                 "local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
-                                 "local pick = k % #EFFECTS + 1",
+                                 /* No glove moves in the boss level's opening. */
+                                 "local LATEST = 400",
+                                 "local LATEST = 260",
+                                 "local pick = effect_on(n)",
+                                 "local pick = n % #EFFECTS + 1",
+                                 /* Also the effects that would do nothing here: only `boss` counts. */
+                                 "if pick ~= before and allowed(pick) then",
+                                 "if pick ~= before and not (EFFECTS[pick].boss == false and BOSS[game.level()]) then",
                                  NULL};
     snap base[2], s[2];
     char text[300];
@@ -1015,7 +1019,9 @@ static float enemy_run(Engine *e, const void *boot, const char *name, int *n) {
     char pick[80];
     const char *const subst[] = {"local GRACE = 200",
                                  "local GRACE = 60",
-                                 "local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
+                                 "local LATEST = 400",
+                                 "local LATEST = 60",
+                                 "local pick = effect_on(n)",
                                  pick,
                                  NULL};
     char text[200];

@@ -7,7 +7,9 @@
  * same lines.
  *   - Tethered, Atlantis 1, three players: player 2's glove is put far from player 1's. The tie pulls the two back
  *     together, and its line shows. Alone, the screen says so, and nothing is tied. With two players, player 1 walks
- *     away for 15 seconds, without and with its ball: the tie holds it near 400 from player 0.
+ *     away for 15 seconds, without and with its ball: the tie holds it near 250 from player 0. Player 1's glove then
+ *     hangs beside the edge of the level: it is hauled up to player 0 without a death. With both gloves over nothing,
+ *     both die within 6 seconds.
  *   - Hot Potato, Atlantis 1, three players: the potato passes on a touch; its timer runs out twice: one player is
  *     out, then another, and the last one in wins. The seconds left show over the holder's ball. Alone, a timeout
  *     takes a life.
@@ -310,9 +312,53 @@ static void walk(Engine *e, const void *boot, int grab) {
              "Tethered: player 1 walks away for 15 seconds %s: at most %.0f from player 0 (%.0f frames with the ball), "
              "%.0f at the end", grab ? "with its ball" : "without its ball", G64LuaGlobal("testMax"),
              G64LuaGlobal("testHas"), dist(a, b));
-    check(G64LuaGlobal("testMax") > 300 && G64LuaGlobal("testMax") < 480 && (!grab || G64LuaGlobal("testHas") > 200),
+    check(G64LuaGlobal("testMax") > 200 && G64LuaGlobal("testMax") < 330 && (!grab || G64LuaGlobal("testHas") > 200),
           text);
     clean(grab ? "Tethered, a walk with the ball" : "Tethered, a walk");
+    stop(e, rom, romSize);
+}
+
+/* The test's lines for a glove that hangs: at frame 200, player 0 stands near the edge at the level's start (or beside
+   it, with testBoth set), and player 1 is beside it, over nothing. */
+static const char hangExtra[] =
+    "\ntestHung, testDied0, testDied1, testDist, testY = 0, 0, 0, -1, 0\n"
+    "local testFrame = on_frame\n"
+    "function on_frame()\n"
+    "  local f = game.frame()\n"
+    "  if f == 200 then\n"
+    "    game.place(0, -645, testBoth and -60 or -10, testBoth and 540 or 430)\n"
+    "    game.place(1, -645, -60, 540)\n"
+    "  end\n"
+    "  testFrame()\n"
+    "  if f > 200 and game.has_player(1) then\n"
+    "    local ax, ay, az = game.pos(0)\n"
+    "    local bx, by, bz = game.pos(1)\n"
+    "    testDied0, testDied1 = game.dying(0) and 1 or testDied0, game.dying(1) and 1 or testDied1\n"
+    "    if not game.ground(bx, by, bz) then testHung = testHung + 1 end\n"
+    "    testDist, testY = math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2 + (az - bz) ^ 2), by\n"
+    "  end\n"
+    "end\n";
+
+static void hang(Engine *e, const void *boot, int both) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300], extra[2048];
+    int died0, died1;
+    snprintf(extra, sizeof extra, "%stestBoth = %s\n", hangExtra, both ? "true" : "false");
+    if (!start(e, boot, 2, "packs-extra/tethered/script.lua", extra))
+        return;
+    run(330);
+    in_game(1);
+    died0 = G64LuaGlobal("testDied0") > 0;
+    died1 = G64LuaGlobal("testDied1") > 0;
+    snprintf(text, sizeof text,
+             "Tethered: %s over nothing for %.0f frames: player 0 died (%d), player 1 died (%d); %.0f apart, player 1 "
+             "at height %.0f", both ? "both gloves" : "player 1's glove", G64LuaGlobal("testHung"), died0, died1,
+             G64LuaGlobal("testDist"), G64LuaGlobal("testY"));
+    check(G64LuaGlobal("testHung") > 5 &&
+              (both ? died0 && died1 : !died0 && !died1 && G64LuaGlobal("testDist") < 250 && G64LuaGlobal("testY") > -40),
+          text);
+    clean(both ? "Tethered, both over nothing" : "Tethered, a glove hauled up");
     stop(e, rom, romSize);
 }
 
@@ -352,7 +398,7 @@ static void tethered(Engine *e, const void *boot) {
     snprintf(text, sizeof text,
              "Tethered: player 2's glove, put 500 from player 1's, is pulled back: %.0f apart, then %.0f; %.0f pushes",
              G64LuaGlobal("testD0"), G64LuaGlobal("testD1"), G64LuaGlobal("testPushes"));
-    check(G64LuaGlobal("testD0") > 450 && G64LuaGlobal("testD1") > 0 && G64LuaGlobal("testD1") < 440 &&
+    check(G64LuaGlobal("testD0") > 450 && G64LuaGlobal("testD1") > 0 && G64LuaGlobal("testD1") < 290 &&
               G64LuaGlobal("testPushes") > 0,
           text);
     clean("Tethered with three players");
@@ -371,6 +417,8 @@ static void tethered(Engine *e, const void *boot) {
 
     walk(e, boot, 0);
     walk(e, boot, 1);
+    hang(e, boot, 0);
+    hang(e, boot, 1);
 }
 
 /* ---- Hot Potato */

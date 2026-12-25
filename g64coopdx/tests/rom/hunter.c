@@ -9,6 +9,9 @@
  *     near the start. The hunter comes out, catches a player, who is out: that glove takes no input and the hunter
  *     never chases it. The hunter then catches the other player. Both stay caught for 2 seconds, and the round ends:
  *     both start the level again. The screen shows the hunter's distance in meters (Horror: none).
+ *   - Hunter 3 with BACK AFTER at 5 seconds: player 1's glove keeps away from the hunter. Player 0 is caught, and their
+ *     glove, hurt and killed by the game while it is out, stays alive. They watch player 1. After 5 seconds, once
+ *     the hunter is far from the start, they are back in play in the same round.
  *   - Horror: the same, and both games are in First Person (Steady).
  *   - Hunter 1, Atlantis 1: player 0's glove is put on every garib of the level in turn. Three of its 50 garibs come
  *     out only through the level's puzzles, so the test's lines give the level 40. Once 40 are taken, the
@@ -427,6 +430,61 @@ static void hunt(Engine *e, const void *boot, int which) {
     stop(e, rom, romSize);
 }
 
+/* Player 1's glove goes to the level's garib that is farthest from the hunter, every 10 frames. The frames at which
+   player 0 is caught and is back while the hunter is there are kept. */
+static const char backLines[] =
+    "  local f = game.frame()\n"
+    "  testCaught, testBack = testCaught or -1, testBack or -1\n"
+    "  if testCaught < 0 and game.out(0) then testCaught = f end\n"
+    "  if testCaught > 0 and testBack < 0 and not game.out(0) and game.hunter_pos(0) then testBack = f end\n"
+    "  if f >= 60 and f % 10 == 0 and game.has_player(1) and game.hunter_pos(0) then\n"
+    "    local hx, hy, hz = game.hunter_pos(0)\n"
+    "    local bx, by, bz, best\n"
+    "    for k = 0, game.garib_count() - 1 do\n"
+    "      local x, y, z = game.garib(k)\n"
+    "      if x then\n"
+    "        local d = (x - hx) ^ 2 + (z - hz) ^ 2\n"
+    "        if not best or d > best then bx, by, bz, best = x, y + 10, z, d end\n"
+    "      end\n"
+    "    end\n"
+    "    if bx then game.place(1, bx, by, bz) end\n"
+    "  end\n";
+
+static void comes_back(Engine *e, const void *boot) {
+    int G64HideWatching(int player);
+    int G64LuaBefore(const char *event, int a, int b, int n);
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char extra[8192], text[300];
+    int frames, hurt = 1, death = 1, watched = -1;
+    snprintf(extra, sizeof extra, "%s%send\n", countLines, backLines);
+    if (!start(e, boot, ATLANTIS1, scripts[2], extra))
+        return;
+    /* BACK AFTER, the script's option 1, at 5 seconds. */
+    g64_ihost_set_option(host, 1, 5);
+    for (frames = 0; frames < 3000 && !(G64LuaGlobal("testCaught") > 0); frames += 10) {
+        run(10);
+        in_game(0);
+    }
+    run(60);
+    in_game(0);
+    watched = G64HideWatching(0);
+    hurt = G64LuaBefore("before_hurt", 0, 1, 2);
+    death = G64LuaBefore("before_death", 0, 0, 1);
+    for (frames = 0; frames < 1000 && !(G64LuaGlobal("testBack") > 0); frames += 10) {
+        run(10);
+        in_game(0);
+    }
+    snprintf(text, sizeof text,
+             "Hunter 3 with BACK AFTER at 5 seconds: player 0 is caught at frame %.0f, watches player %d, isn't hurt "
+             "(%d) and doesn't die (%d), and is back at %.0f", G64LuaGlobal("testCaught"), watched, hurt, death,
+             G64LuaGlobal("testBack"));
+    check(G64LuaGlobal("testCaught") > 0 && watched == 1 && hurt == 0 && death == 0 &&
+              G64LuaGlobal("testBack") >= G64LuaGlobal("testCaught") + 100, text);
+    clean("Hunter 3, a player who comes back");
+    stop(e, rom, romSize);
+}
+
 /* In each of the 18 levels with a hunter: where it comes out, from the gloves at the level's start. */
 static void spawn_sweep(Engine *e, const void *boot) {
     static const int levels[18] = {10, 11, 12, 15, 16, 17, 20, 21, 22, 25, 26, 27, 30, 31, 32, 35, 36, 37};
@@ -511,6 +569,7 @@ int main(int argc, char **argv) {
         hunt(e, boot, which);
     if (argc <= 2) {
         garibs(e, boot);
+        comes_back(e, boot);
         spawn_sweep(e, boot);
     }
     printf("%s the hunter packs keep their rules and the game the same on every machine\n", failed ? "FAIL" : "ok  ");
