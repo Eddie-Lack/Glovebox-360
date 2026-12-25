@@ -27,6 +27,10 @@ void G64SetPod(s32 on, s32 laps);
 /* Fixes player's racer (0 to 23, -1 for none) with each stat's bonus from its parts. The select skips that player. */
 void G64SetPodRacer(s32 player, s32 racer, const s32 *bonus);
 
+/* The racer at which player's select starts: racer 0 to 23 sets it, -1 only reads. Gives the racer of the player's last
+   select, or -1. */
+s32 G64PodLastPick(s32 player, s32 racer);
+
 /* A pod's result (G64PodResult): a player's (kind 1) or a bot's (2), its racer and place, its finish time in frames (0
    if it didn't finish), the engines' wear it took, its explosions, its garibs (Garib Dash) and 1 when it took the
    track's hidden garib bag. */
@@ -38,8 +42,8 @@ typedef struct {
 enum {
     G64_POD_RACE_MODE,  /* the race */
     G64_POD_GARIB_DASH, /* garibs along the line: the most garibs wins, the place breaks a tie */
-    G64_POD_BALL_RUN,   /* each pod tows a ball, and can't finish a lap without it */
-    G64_POD_LAST_GLOVE, /* the last pod at each lap's end is out; the last pod left wins */
+    G64_POD_BALL_RUN,   /* each pod tows a ball; a pod that drops it waits, and comes back with it */
+    G64_POD_LAST_GLOVE, /* the last pods at each lap's end are out; the last pod left wins */
     G64_POD_WATCH,      /* a race of 16 bots: the players have no pods, and watch */
     G64_POD_MODES
 };
@@ -73,7 +77,7 @@ s32 G64PodRaceClock(void);
 /* The ghost to draw in the view being drawn: its pose and racer, or NULL for none. In a view draw only. */
 void G64PodGhostView(const f32 *pose, s32 racer);
 /* Garib Dash's garibs on the line, at most. */
-#define G64_POD_GARIBS 24
+#define G64_POD_GARIBS 48
 
 /* The next race (game.pod_auto, game.pod_over, game.pod_next). With seconds over 0, the results board counts them
    down from the race's end, and G64PodNextDue is 1 once they have passed. G64PodRequestNext is the script's request
@@ -94,7 +98,8 @@ typedef struct {
     s32 count, laps, phase, frame, points, loop;
     G64PodWatchPod pod[G64_POD_MAX];
 } G64PodWatchInfo;
-/* 1 when the player watches: the race is a watched one, past its wait, and the player has no pod. */
+/* 1 when the player watches: the race is a watched one, past its wait, and the player has no pod; or the player is out
+   of a Last Glove. */
 s32 G64PodWatching(s32 player);
 /* The race as the director reads it: 1, or 0 without a race. */
 s32 G64PodWatchRace(G64PodWatchInfo *out);
@@ -185,6 +190,7 @@ void G64PodFree(void);
 void G64PodProxies(void);
 struct Object *G64PodModel(struct Actor *a, f32 *time, f32 *size);
 s32 G64PodActor(struct Actor *a);
+s32 G64PodActorHidden(struct Actor *a);
 u32 G64PodHash(void);
 
 /* The race of pod number pod (0 up to the pods in the race): its player (100 and up for a bot), its laps done, its

@@ -20,8 +20,8 @@
  *      the stock pick. Two players and 5 bots, then 16 players, then 3 players and 13 bots on a full grid with a
  *      fourth player who joins during the race and takes the last bot's pod.
  *   8. The modes on Practice Run: Garib Dash with 2 players and 5 bots, then 16 players; Ball Run and Last Glove with
- *      2 players and 5 bots. Garibs are taken and the most garibs wins; balls are dropped and taken back; in Last
- *      Glove a pod goes out at each lap until one is left, which wins.
+ *      2 players and 5 bots. Garibs are taken and the most garibs wins; a pod that drops its ball comes back with it;
+ *      in Last Glove the last pods go out at each lap until one is left, which wins.
  * In runs 1 and 2 no machine is told of a desync, every hash check of the host matches, and frames were run again.
  * Machine 0 draws views as the window program does, with the chase camera of each player's pod. Each view leaves
  * port_hash_ram as it found it.
@@ -1078,22 +1078,25 @@ static int next_road(uint32_t seed, int level) {
 }
 
 /* The next race by itself (the option AUTO NEXT at 5 seconds): after each race's end the results show for 5
-   seconds, then every player is in the next track of the session's order, and the next race starts. */
-static void auto_next(Engine *e, const void *boot, int n, int mode, const char *name) {
+   seconds, then every player is in the next track of the session's order, and the next race starts. With picked 1, the
+   players of the first race step to racers of their own in the select; in each later select they press A alone, and
+   drive the same racers again. */
+static void auto_next(Engine *e, const void *boot, int n, int mode, int picked, const char *name) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
     char text[300];
-    int wait, race, level = TRAINING, ok = 1, p;
+    int wait, race, level = TRAINING, ok = 1, p, racer[2] = {-1, -1}, top;
     stillPlayers = 1;
+    pickRound = picked;
     if (!start(e, boot, n, "packs-extra/glod/script.lua")) {
         check(0, "the session starts");
-        stillPlayers = 0;
+        stillPlayers = pickRound = 0;
         return;
     }
     g64_ihost_set_option(host, 0, 1);
     g64_ihost_set_option(host, 1, 3);
     g64_ihost_set_option(host, 2, 4);
-    g64_ihost_set_option(host, 4, 1);
+    g64_ihost_set_option(host, 4, picked ? 0 : 1);
     g64_ihost_set_option(host, 8, 5);
     g64_ihost_set_option(host, 12, mode);
     g64_ihost_set_option(host, 14, 4);
@@ -1102,6 +1105,15 @@ static void auto_next(Engine *e, const void *boot, int n, int mode, const char *
         for (wait = 0; wait < 3000 && !(in_game(0) && G64Level() == level && G64PodPhase() == PHASE_RACE); wait++)
             run(1);
         ok &= in_game(0) && G64Level() == level && G64PodPhase() == PHASE_RACE;
+        if (picked && ok) {
+            pickRound = 0;
+            for (p = 0; p < 2 && race == 0; p++)
+                racer[p] = G64PodTestRacer(p, &top);
+            snprintf(text, sizeof text, "%s: race %d has the players' racers %d and %d", name, race + 1,
+                     G64PodTestRacer(0, &top), G64PodTestRacer(1, &top));
+            check(racer[0] == 2 && racer[1] == 0 && G64PodTestRacer(0, &top) == racer[0] &&
+                      G64PodTestRacer(1, &top) == racer[1], text);
+        }
         for (over = 0; over < 6000 && in_game(0) && G64PodPhase() != PHASE_DONE; over++)
             run(1);
         for (wait = 0; wait < 600 && in_game(0) && G64Level() == level; wait++) {
@@ -1129,7 +1141,7 @@ static void auto_next(Engine *e, const void *boot, int n, int mode, const char *
     hashed(name, level, 1);
     clean(name);
     stop(e, rom, romSize);
-    stillPlayers = 0;
+    stillPlayers = pickRound = 0;
 }
 
 static void cheats_race(Engine *e, const void *boot, int n, int bots, int bits, int mirror, const char *name) {
@@ -1714,8 +1726,9 @@ int main(int argc, char **argv) {
             }
     }
     if (!which || which == 14) {
-        auto_next(e, boot, 2, 4, "the next race by itself, watched");
-        auto_next(e, boot, 2, 0, "the next race by itself, driven");
+        auto_next(e, boot, 2, 4, 0, "the next race by itself, watched");
+        auto_next(e, boot, 2, 0, 0, "the next race by itself, driven");
+        auto_next(e, boot, 2, 0, 1, "the next race with the same racers");
     }
     if (!which || which == 4)
         tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);

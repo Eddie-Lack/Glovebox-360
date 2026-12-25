@@ -96,7 +96,7 @@ static void test_speed(void) {
     float v, v2;
     int frames = 0;
     check(lo.top < mid.top && mid.top < hi.top, "the top speed grows with the stat");
-    check(hi.top / lo.top > 1.6f && hi.top / lo.top < 1.9f, "the stat's range spans the roster and the parts");
+    check(hi.top / lo.top > 1.1f && hi.top / lo.top < 1.25f, "top speed differs little: the other stats decide races too");
     start(&b);
     while (g64pp_forward(&b) < 0.9f * mid.top && frames < 400)
         run(&mid, &b, &w, &in, 1), frames++;
@@ -282,6 +282,56 @@ static void test_walls(void) {
         run(&mid, &s, &w, &slide, 3);
         check(s.wear[0] > 0.0f && s.wear[1] == 0.0f, "a wall on the left hurts the left engine");
     }
+    {
+        /* A pod at top speed runs into a wall at every angle and leans on it with the throttle held. */
+        int turn, faster = 0, wrecked = 0, stuck = 0;
+        for (turn = 1; turn <= 12; turn++) {
+            G64PPBody s;
+            G64PPInput lean = gas();
+            float was;
+            g64pp_place(&s, 200.0f, G64PP_HOVER, 0.0f, 0.0f, 1.0f);
+            s.vz = mid.top;
+            for (k = 0; k < 120; k++) {
+                G64PPWorld wd = world(&w);
+                /* The wall is on the pod's left. */
+                lean.stickX = k < turn ? -80 : 0;
+                was = g64pp_flat_speed(&s);
+                g64pp_frame(&mid, &s, &lean, &wd);
+                faster += g64pp_flat_speed(&s) > mid.top * 1.001f && g64pp_flat_speed(&s) > was;
+            }
+            wrecked += g64pp_wrecked(&s);
+            stuck += g64pp_flat_speed(&s) < mid.top * 0.5f;
+        }
+        check(faster == 0, "a wall never makes a pod faster");
+        check(wrecked == 0, "one long touch of a wall doesn't wreck a pod");
+        check(stuck == 0, "a pod that comes into a wall at an angle slides on along it");
+    }
+}
+
+/* The slipstream. */
+static void test_draft(void) {
+    G64PPParams mid = stats(100);
+    G64PPBody a, b;
+    World w = {0, 0.0f};
+    G64PPInput in = gas();
+    int k;
+    start(&a);
+    a.vz = mid.top * 0.95f;
+    check(g64pp_draft_from(&mid, &a, a.x, a.z + 100.0f, 0.0f, 40.0f) > 0.8f, "right behind a pod the slipstream is strong");
+    check(g64pp_draft_from(&mid, &a, a.x, a.z + 400.0f, 0.0f, 40.0f) < 0.3f, "far behind it is weak");
+    check(g64pp_draft_from(&mid, &a, a.x + 80.0f, a.z + 100.0f, 0.0f, 40.0f) == 0.0f &&
+              g64pp_draft_from(&mid, &a, a.x, a.z - 100.0f, 0.0f, 40.0f) == 0.0f &&
+              g64pp_draft_from(&mid, &a, a.x, a.z + 100.0f, 0.0f, 2.0f) == 0.0f,
+          "beside a pod, ahead of it and behind a pod that stands there is none");
+    b = a;
+    for (k = 0; k < 100; k++) {
+        G64PPWorld wd = world(&w);
+        g64pp_draft(&a, 1.0f);
+        g64pp_frame(&mid, &a, &in, &wd);
+        g64pp_frame(&mid, &b, &in, &wd);
+    }
+    check(g64pp_forward(&a) > g64pp_forward(&b) * 1.04f && g64pp_forward(&a) < g64pp_forward(&b) * 1.07f,
+          "a pod in the slipstream is a little faster");
 }
 
 static void test_pods(void) {
@@ -459,6 +509,7 @@ int main(void) {
     test_ramp();
     test_walls();
     test_pods();
+    test_draft();
     test_boost();
     test_water();
     test_same();

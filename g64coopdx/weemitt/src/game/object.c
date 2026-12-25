@@ -867,6 +867,10 @@ void DrawActor(Actor *ptr) {
     if (!ptr->alpha) {
         return;
     }
+    /* g64coopdx: the pilot of a pod in the camera's way (g64pod.c). */
+    if (G64PodActorHidden(ptr)) {
+        return;
+    }
     matrixStackCount = 0;
     squashed = !posed && ptr->state != NULL && ptr->state->squash != 0.0f;
     if (calcMtx == TRUE || !staticObj) {
