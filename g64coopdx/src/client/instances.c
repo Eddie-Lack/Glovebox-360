@@ -708,7 +708,7 @@ static void host_on_final(void *user, uint32_t frame, const void *state) {
                 h->values[req[k][0]] += (uint32_t)req[k][1];
     }
     if (nonstopRule && packScriptSize > 0) {
-        /* Non-stop with EACH PLAYER FINISHES: a player's last crystal started its flight in this frame. The game
+        /* Non-stop with EACH PLAYER FINISHES: a player finished at the fountain, at most one in a frame. The game
            lets only a player of the value G64_NONSTOP_MAY_FINISH_KEY finish; the host checks it again. A player
            finishes once. */
         unsigned at;

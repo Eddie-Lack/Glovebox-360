@@ -229,13 +229,15 @@ static char *read_text(const char *file) {
     return t;
 }
 
-/* The text without its lines that start with "local DIFFICULTY" and "local HORROR". */
+/* The text without its lines that start with "local DIFFICULTY" and "local HORROR", and without the line of the option
+   HUNTER WAITS: its default differs. */
 static void strip(char *t) {
     char *r = t, *w = t;
     while (*r) {
         char *end = strchr(r, '\n');
         size_t len = end ? (size_t)(end - r + 1) : strlen(r);
-        if (strncmp(r, "local DIFFICULTY", 16) != 0 && strncmp(r, "local HORROR", 12) != 0) {
+        if (strncmp(r, "local DIFFICULTY", 16) != 0 && strncmp(r, "local HORROR", 12) != 0 &&
+            strncmp(r, "  return game.option(0, \"HUNTER WAITS\"", 38) != 0) {
             memmove(w, r, len);
             w += len;
         }
@@ -266,7 +268,7 @@ static void same_scripts(void) {
         free(t);
     }
     free(first);
-    check(ok, "the seven scripts differ only in their difficulty and Horror lines");
+    check(ok, "the seven scripts differ only in their difficulty and Horror lines and the default of HUNTER WAITS");
 }
 
 /* The test's lines: what the script does is counted. */
