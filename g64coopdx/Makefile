@@ -751,7 +751,7 @@ hide: hide-build
 	    > build/tests/hide-windows.out
 	cmp build/tests/hide.out build/tests/hide-windows.out
 
-# The Non-stop packs (packs-extra/non-stop, packs-extra/non-stop-straight) with the real game and two players
+# The Non-stop packs (packs-extra/non-stop, packs-extra/non-stop-straight, packs-extra/non-stop-christmas) with the real game and two players
 # (tests/rom/nonstop.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 .PHONY: nonstop-build nonstop
 NONSTOP_ROM_SRC := tests/rom/nonstop.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
@@ -1660,6 +1660,9 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	build/tests/packopts_test packs/*/script.lua packs-extra/*/script.lua > build/tests/packopts_test.out \
 	    || { cat build/tests/packopts_test.out; exit 1; }
 	tail -1 build/tests/packopts_test.out
+	cmp packs-extra/non-stop/script.lua packs-extra/non-stop-straight/script.lua
+	head -c $$(wc -c < packs-extra/non-stop/script.lua) packs-extra/non-stop-christmas/script.lua \
+	    | cmp - packs-extra/non-stop/script.lua
 	build/tests/pack_test build/tests/pack-linux tests/fixtures/cube.models.bin > build/tests/pack_test.out || { cat build/tests/pack_test.out; exit 1; }
 	tail -1 build/tests/pack_test.out
 	build/tests/seal_test > build/tests/seal_test.out || { cat build/tests/seal_test.out; exit 1; }

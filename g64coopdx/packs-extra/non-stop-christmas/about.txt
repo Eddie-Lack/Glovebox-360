@@ -1,0 +1,4 @@
+group=NON-STOP
+pick=AFTER A BOSS
+variant=CHRISTMAS
+Every level in one run, with a timer. Snow falls, and the garibs are red and green.
