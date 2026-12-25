@@ -27,6 +27,8 @@
  *     fountain, out again and into Space's part. With 6 crystals due the fountain takes none. After Space's last
  *     boss a glove walks from the bridge into Space's part and back to the fountain: the crystals fly and the outro
  *     follows.
+ *   - With EACH PLAYER FINISHES, two players who come to the fountain together: each finish comes 60 frames after the
+ *     player's own arrival, and the medal ceremony opens once.
  *   - The portraits over the doors: 30, each with its door's level. The flyovers of all 30 levels draw on one
  *     machine, the plaques take their pictures in the view's copy, and the game's state doesn't change.
  *   - CATCH-UP: a player 2 wins behind gets the boosts of each strength on both machines, the leader none, and the
@@ -78,6 +80,7 @@ void G64SwapPlayer(int player);
 int G64FontDropped(int reset);
 unsigned int G64LuaSessionValue(int key);
 int G64NonStopHold(void);
+unsigned int G64NonStopClock(void);
 int G64PlayerThroughExit(int player);
 int G64PlayerInLevel(int player);
 int G64NonStopDeaths(int player);
@@ -237,11 +240,11 @@ static rb_input controller(int p, uint32_t f) {
         in.x = (int8_t)((f / 13) % 2 ? 3 : -3);
     if (p == 1 && walk1 && f >= walk1) {
         in.x = 0;
-        in.y = -80;
+        in.y = 80;
     }
-    /* At the fountain, player 0 walks forward from frame 60. */
+    /* At the last gate, the script's camera looks in at the fountain: player 0 walks forward from frame 60. */
     if (p == 0 && walk && f >= 60)
-        in.y = -80;
+        in.y = 80;
     /* Player 0 follows the route from frame 60. */
     if (p == 0 && routeAt >= 0 && f >= 60)
         steer(&in);
@@ -699,6 +702,22 @@ static void deaths(Engine *e, void *boot) {
                   d0 == 0 && f == 0,
               text);
     }
+    if (in_game(0)) {
+        /* A view of a player who isn't in the level yet, with another player in the globals. */
+        void *view = malloc(engine_state_size(e));
+        hud = -1;
+        if (view) {
+            engine_save(e, view);
+            G64SwapPlayer(1);
+            G64SwapPlayer(2);
+            hud = G64HudLives();
+            engine_load(e, view);
+        }
+        free(view);
+        snprintf(text, sizeof text, "the counter of a player who isn't in the level yet shows their own number: %d",
+                 hud);
+        check(hud == 0, text);
+    }
     {
         int inGame = in_game(0);
         const char *line = inGame ? G64HideBoardLine(0) : NULL;
@@ -1062,13 +1081,14 @@ static void fountain(Engine *e, void *boot) {
     static const char *const names[16] = {"HOSTY", "JOINER", "LATE"};
     void *view = malloc(engine_state_size(e));
     int views = 0, drawn = 0, kept = 0, dropped = 0;
+    const G64TestExit after[] = {{ATLANTISBOSS, 60, 0, WORLD_EXIT}, {CARNIVAL1 + 3, 60, 0, WORLD_EXIT}};
     memset(&p, 0, sizeof p);
     p.levels = 0x3FFFFFFFu;
     p.hub_target = 7;
     p.worlds_done = 0x7E;
     memset(in, -1, sizeof in);
     walk = 1;
-    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &p, fountainExtra, NULL, 0))
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &p, fountainExtra, after, 2))
         return;
     for (f = 0; f < 300; f++) {
         run(1);
@@ -1148,6 +1168,19 @@ static void fountain(Engine *e, void *boot) {
     snprintf(text, sizeof text, "back in the super-wayroom after the run, the players go on in Atlantis 1 (in %d frames) with the final time: %s",
              outro, board_line(1));
     check(outro >= 0 && strlen(board_line(1)) == 8 && !strcmp(board_line(2), ""), text);
+    /* A boss beaten after the run leads by the super-wayroom to the next world, also one that was beaten before. */
+    for (k = 0; k < 3; k++) {
+        static const int boss[3] = {ATLANTISBOSS, CARNIVAL1 + 3, ATLANTISBOSS};
+        g64_cheat_msg m = {1, G64_CHEAT_SEND, 0, 0, 0, 0, 0};
+        m.a = boss[k];
+        check(g64_ihost_cheat(host, 0, &m) == 0, "the host takes Level select after the run");
+        run(20);
+        outro = run_to(boss[k] + 2, 1000);
+        snprintf(text, sizeof text, "after the run, level %d's boss leads to level %d (in %d frames)", boss[k],
+                 g64_iclient_level(player[0]), outro);
+        check(outro >= 0, text);
+        run(40);
+    }
     clean("Non-stop's fountain");
     stop(e, boot, rom, romSize);
 }
@@ -1420,6 +1453,18 @@ static void alone_apart(Engine *e, void *boot) {
     stop(e, boot, rom, romSize);
 }
 
+/* The medal ceremony's openings on each machine: count them after each frame, from {-1, -1} and {0, 0}. */
+static void count_ceremonies(int last[2], int opened[2]) {
+    int m, t;
+    for (m = 0; m < 2; m++) {
+        if (!in_game(m))
+            continue;
+        t = G64NonStopCeremonyTime();
+        opened[m] += t >= 0 && (last[m] < 0 || t < last[m] - 60);
+        last[m] = t;
+    }
+}
+
 /* The fountain with EACH PLAYER FINISHES: both players arrive on the bridge. Player 0 has finished every level and
    walks to the fountain: their crystals fly, they finish, and they leave for the outro alone. Player 1, still short
    of Atlantis's boss, stays and isn't held. Then player 1 has every level, walks there and finishes too. */
@@ -1428,7 +1473,7 @@ static void alone_fountain(Engine *e, void *boot) {
     const uint8_t *rom = engine_rom(e, &romSize);
     g64_progress pr;
     char text[300];
-    int f, stopAt = -1, held = 0, ceremony = 0, out0, out1;
+    int f, stopAt = -1, held = 0, out0, out1, last[2] = {-1, -1}, opened[2] = {0, 0};
     unsigned fin0, fin1, started;
     memset(&pr, 0, sizeof pr);
     pr.levels = 0x3FFFFFFFu;
@@ -1475,29 +1520,94 @@ static void alone_fountain(Engine *e, void *boot) {
     walk1 = g64_iclient_frame(player[1]) + 20;
     for (f = 0; f < 1500 && value_on(1, G64_NONSTOP_FINISH_KEY + 1) == 0; f++)
         run(1);
+    for (f = 0; f < 120; f++) {
+        run(1);
+        count_ceremonies(last, opened);
+    }
     fin1 = value_on(1, G64_NONSTOP_FINISH_KEY + 1);
     snprintf(text, sizeof text,
-             "player 1 finishes later with crystals of their own: %u after player 0's %u (in %d frames); player 0's "
-             "finish stays",
-             fin1, fin0, f);
-    check(fin1 > fin0 && value_on(1, G64_NONSTOP_FINISH_KEY) == fin0, text);
+             "player 1 finishes later with crystals of their own: %u after player 0's %u; player 0's finish stays; the "
+             "ceremony opens for player 1 (%d) and not in the outro (%d)",
+             fin1, fin0, opened[1], opened[0]);
+    check(fin1 > fin0 + 212 && value_on(1, G64_NONSTOP_FINISH_KEY) == fin0 && opened[1] == 1 && opened[0] == 0, text);
     out1 = run_one_to(1, OUTRO, 400);
-    for (f = 0; f < 60; f++) {
+    last[0] = last[1] = -1;
+    opened[0] = opened[1] = 0;
+    for (f = 0; f < 120; f++) {
         run(1);
-        if (in_game(1))
-            ceremony |= G64NonStopCeremonyTime() >= 0;
+        count_ceremonies(last, opened);
     }
-    run(60);
     snprintf(text, sizeof text,
-             "player 1 joins player 0 in the outro (in %d frames), the ceremony shows (%d); the board: [%s] [%s] [%s] "
-             "[%s]",
-             out1, ceremony, board_on(1, 1), board_on(1, 2), board_on(1, 3), board_on(1, 4));
-    check(out1 >= 0 && ceremony && !strcmp(board_on(1, 2), "FINISHED") && !strncmp(board_on(1, 3), "1  {0}  ", 8) &&
+             "player 1 joins player 0 in the outro (in %d frames), and the ceremony doesn't open again (%d %d); the "
+             "board: [%s] [%s] [%s] [%s]",
+             out1, opened[0], opened[1], board_on(1, 1), board_on(1, 2), board_on(1, 3), board_on(1, 4));
+    check(out1 >= 0 && opened[0] == 0 && opened[1] == 0 && !strcmp(board_on(1, 2), "FINISHED") && !strncmp(board_on(1, 3), "1  {0}  ", 8) &&
               !strncmp(board_on(1, 4), "2  {1}  ", 8) && !strncmp(board_on(1, 1), board_on(1, 4) + 8, 8),
           text);
     walk = 0;
     walk1 = 0;
     clean("Non-stop with EACH PLAYER FINISHES, the fountain");
+    stop(e, boot, rom, romSize);
+}
+
+/* 1 when player p's glove is as near the fountain as the game takes, on their own machine. */
+static int at_fountain(int p) {
+    float x, y, z, fx, fy, fz;
+    return in_game(p) && G64PlayerPosition(p, &x, &y, &z) && G64PlatformPosition(10, &fx, &fy, &fz) &&
+           (x - fx) * (x - fx) + (z - fz) * (z - fz) < 600.0f * 600.0f;
+}
+
+/* Two players who may both finish come to the fountain together: player 0 walks from frame 60, player 1 from frame
+   from1. Each one's finish comes 60 frames after their own arrival, so the order is the order of the arrivals. The
+   ceremony opens once on each machine. */
+static void alone_together(Engine *e, void *boot, uint32_t from1) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    g64_progress pr;
+    char text[300], row[2][16];
+    int f, p, first, last[2] = {-1, -1}, opened[2] = {0, 0}, out0, out1;
+    unsigned came[2] = {0, 0}, fin[2];
+    memset(&pr, 0, sizeof pr);
+    pr.levels = 0x3FFFFFFFu;
+    pr.hub_target = 7;
+    pr.worlds_done = 0x7E;
+    walk = 1;
+    walk1 = from1;
+    if (!start(e, boot, G64_PACK_NONSTOP_WAYROOM, &pr, fountainExtra, NULL, 0))
+        return;
+    g64_ihost_set_option(host, G64_NONSTOP_ALONE_OPTION, 1);
+    g64_ihost_nonstop_levels(host, 0, G64_NONSTOP_NEEDED);
+    g64_ihost_nonstop_levels(host, 1, G64_NONSTOP_NEEDED);
+    for (f = 0; f < 700; f++) {
+        run(1);
+        for (p = 0; p < 2; p++)
+            if (!came[p] && at_fountain(p))
+                came[p] = G64NonStopClock();
+        count_ceremonies(last, opened);
+    }
+    for (p = 0; p < 2; p++)
+        fin[p] = value_on(0, G64_NONSTOP_FINISH_KEY + p) - 1;
+    out0 = run_one_to(0, OUTRO, 1);
+    out1 = run_one_to(1, OUTRO, 1);
+    snprintf(text, sizeof text,
+             "two players come to the fountain at %u and %u: they finish at %u and %u, 60 frames after their arrivals, "
+             "and are in the outro (%d %d); the ceremony opens %d and %d times",
+             came[0], came[1], fin[0], fin[1], out0, out1, opened[0], opened[1]);
+    check(came[0] && came[1] && fin[0] == came[0] + 60 && fin[1] == came[1] + 60 &&
+              value_on(1, G64_NONSTOP_FINISH_KEY) == fin[0] + 1 && value_on(1, G64_NONSTOP_FINISH_KEY + 1) == fin[1] + 1 &&
+              out0 == 0 && out1 == 0 && opened[0] == 1 && opened[1] == 1,
+          text);
+    first = fin[1] < fin[0];
+    snprintf(row[0], sizeof row[0], "1  {%d}  ", first);
+    snprintf(row[1], sizeof row[1], "2  {%d}  ", !first);
+    snprintf(text, sizeof text, "the board has them in the order of their arrivals: [%s] [%s] [%s]", board_on(1, 2),
+             board_on(1, 3), board_on(1, 4));
+    check(!strcmp(board_on(1, 2), "FINISHED") && !strncmp(board_on(1, 3), row[0], 8) &&
+              !strncmp(board_on(1, 4), row[1], 8),
+          text);
+    walk = 0;
+    walk1 = 0;
+    clean("Non-stop with EACH PLAYER FINISHES, players who arrive together");
     stop(e, boot, rom, romSize);
 }
 
@@ -1803,6 +1913,9 @@ int main(int argc, char **argv) {
         power_boss(e, boot);
         alone_apart(e, boot);
         alone_fountain(e, boot);
+        alone_together(e, boot, 54);
+        alone_together(e, boot, 59);
+        alone_together(e, boot, 85);
         alone_space(e, boot);
         catch_up(e, boot);
         boost_effects(e, boot);

@@ -145,6 +145,7 @@ void G64HideView(int player);
 void G64HideBoardView(const char *const *lines, int count);
 void G64NonStopView(const char *const *names);
 int G64NonStopDoorView(const char *const *levelNames, int count);
+void G64NonStopCounts(void);
 int G64NonStopPortraits(float (*pos)[3], int *level, int max);
 int G64NonStopPortraitSeen(const float pos[3], float *depth);
 int G64NonStopPortraitShow(int i, unsigned int image);
@@ -10074,7 +10075,9 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
             int level = p != me && player_in(p) ? netplay_player_level(p) : -1;
             if (level >= 0 && levelSeen[p] >= 0 && level != levelSeen[p] && !podGame) {
                 char note[80];
-                snprintf(note, sizeof note, "%s went to %s", netplay_display_name(p), g64_level_name(level));
+                /* In Non-stop, level 8 is the super-wayroom: the chat gives it the wayroom's name (level 42). */
+                snprintf(note, sizeof note, "%s went to %s", netplay_display_name(p),
+                         g64_level_name(pack.nonstop && level == 8 ? 42 : level));
                 chat_add(-1, note);
             }
             if (level >= 0 || p == me || !player_in(p))
@@ -10418,17 +10421,18 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
     for (int i = 0; i < scriptHudCount; i++) {
         /* {N} stands for player N's name here too. */
         char line[sizeof scriptHud[0].text];
-        if (scriptHud[i].kind != 1 || strchr(scriptHud[i].text, '{') == NULL)
+        if ((scriptHud[i].kind != 1 && scriptHud[i].kind != 3) || strchr(scriptHud[i].text, '{') == NULL)
             continue;
         g64_names_text(scriptHud[i].text, line, sizeof line, netplay_display_name, G64_SESSION_MAX_PLAYERS);
         memcpy(scriptHud[i].text, line, sizeof line);
     }
+    static char boardText[8][64];
+    const char *boardLines[8];
+    int boardCount = 0;
     {
         /* A hide-and-seek mode's black screen, and its score board, where {N} stands for player N's name. Both come
            before the other text: the text goes over the black screen. */
-        static char boardText[8][64];
-        const char *boardLines[8];
-        int line, n = 0;
+        int line;
         hud_view();
         G64HideView(me);
         for (line = 0; line < 8; line++) {
@@ -10436,10 +10440,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
                            G64_SESSION_MAX_PLAYERS);
             boardLines[line] = boardText[line];
             if (boardText[line][0])
-                n = line + 1;
+                boardCount = line + 1;
         }
-        if (n > 0)
-            G64HideBoardView(boardLines, n);
+        if (boardCount > 0 && !pack.nonstop)
+            G64HideBoardView(boardLines, boardCount);
     }
     /* Non-stop's medal ceremony at the run's end, in the game's pane: it waits behind the pause menu's, which is the
        same pane. */
@@ -10473,6 +10477,10 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
            log. The other styles have room for them beside their pane. */
         if (n > 0 && !(netplay_pause_shown() && pane_style() == G64_PAUSE_GLOVER))
             G64ChatView(lines, n);
+        /* The game drops the texts that were made first when its buffer for them is full: Non-stop's timer and boards
+           come after the chat's lines. */
+        if (boardCount > 0 && pack.nonstop)
+            G64HideBoardView(boardLines, boardCount);
         /* The pause menu covers the middle of the picture, also while it fades in and out: the script's line waits
            behind it. Both use the same pane of the game's. The question before Leave is a list with its title, as
            Level select and Settings are. */
@@ -10494,6 +10502,8 @@ int netplay_frame(uint16_t buttons, int8_t stickX, int8_t stickY, void *tasks, i
        pane shows, the tip waits behind it: both use the same pane of the game's. */
     if ((!forgeWant || forgeWaitEnter) && !netplay_pause_shown())
         G64TipView(me);
+    if (pack.nonstop)
+        G64NonStopCounts();
     /* In the Carnival bonus level the cannon points where this player aims. */
     G64CannonView(me);
     /* Glod's HUD shows this player's pod (weemitt's g64pod.c), and a time trial's ghost is drawn at the race's clock. */

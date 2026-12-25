@@ -21,7 +21,10 @@
  *      fourth player who joins during the race and takes the last bot's pod.
  *   8. The modes on Practice Run: Garib Dash with 2 players and 5 bots, then 16 players; Ball Run and Last Glove with
  *      2 players and 5 bots. Garibs are taken and the most garibs wins; a pod that drops its ball comes back with it;
- *      in Last Glove the last pods go out at each lap until one is left, which wins.
+ *      in Last Glove the last pods go out at each lap until one is left, which wins. A duel of the last two players
+ *      runs to its end, and a race with no player left in it ends soon.
+ *  15. The racer select's camera with four players on three tracks, each both ways: nothing is in its way. With a level
+ *      after the 15, on that level's track.
  * In runs 1 and 2 no machine is told of a desync, every hash check of the host matches, and frames were run again.
  * Machine 0 draws views as the window program does, with the chase camera of each player's pod. Each view leaves
  * port_hash_ram as it found it.
@@ -844,6 +847,58 @@ static void mode_race(Engine *e, const void *boot, int n, int bots, int mode, in
     stop(e, rom, romSize);
 }
 
+/* Last Glove's end. With still 0 the autopilot drives the players against bots at ROOKIE: they are the last two in,
+   and their duel takes the lap it needs. With still 1 the players stand still and go out first: the race ends soon
+   after. */
+static void last_race(Engine *e, const void *boot, int n, int bots, int still, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int wait, k, count = 0, won = 0, botsIn = bots, playersIn = n, botsOut = -1, playersOut = -1, over = -1;
+    PodRecord r;
+    stillPlayers = still;
+    if (!start(e, boot, n, "packs-extra/glod/script.lua")) {
+        check(0, "the session starts");
+        stillPlayers = 0;
+        return;
+    }
+    g64_ihost_set_option(host, 1, bots);
+    g64_ihost_set_option(host, 2, still ? 4 : 1);
+    g64_ihost_set_option(host, 4, 1);
+    g64_ihost_set_option(host, 12, 3);
+    g64_ihost_set_option(host, 14, still ? 0 : 4);
+    for (wait = 0; wait < 6000 && !(in_game(0) && G64PodPhase() == PHASE_RACE); wait++)
+        run(1);
+    for (wait = 0; wait < 12000 && over < 0 && in_game(0); wait++) {
+        g64_podwatch_race w;
+        run(1);
+        if (!in_game(0) || !G64PodWatchRace(&w))
+            break;
+        if (G64PodPhase() == PHASE_DONE)
+            over = wait;
+        for (k = 0, botsIn = playersIn = 0; k < w.count; k++) {
+            playersIn += w.pod[k].kind == 1;
+            botsIn += w.pod[k].kind == 2;
+        }
+        if (botsIn == 0 && botsOut < 0)
+            botsOut = wait;
+        if (playersIn == 0 && playersOut < 0)
+            playersOut = wait;
+    }
+    in_game(0);
+    for (k = 0; k < 16 && G64PodResult(k, &r); k++)
+        count++, won += r.finished && r.place == 1;
+    snprintf(text, sizeof text, "%s: the last bot out after %d frames, the last player after %d, the race over after %d "
+             "with %d in, %d of %d pods out", name, botsOut, playersOut, over, botsIn + playersIn, G64PodTestCount(19),
+             count);
+    check(over > 0 && won == 1 && botsIn + playersIn == 1 && count == n + bots && G64PodTestCount(19) == count - 1 &&
+              (still ? playersOut > 0 && over - playersOut < 100 : botsOut > 0 && over - botsOut > 600), text);
+    hashed(name, TRAINING, 1);
+    clean(name);
+    stop(e, rom, romSize);
+    stillPlayers = 0;
+}
+
 int G64PodEngines(int player, float heat[2], float wear[2], int *fire);
 
 /* Round 10: the cheats and the mirror. n players race racer 1 (a glove pilot) with the cheats in bits and the track
@@ -1222,6 +1277,47 @@ static void cheats_race(Engine *e, const void *boot, int n, int bots, int bits, 
     hashed(name, TRAINING, 1);
     clean(name);
     stop(e, rom, romSize);
+}
+
+/* The racer select's camera: the pod of every player, through a whole swing of the camera. Nothing of the road or the
+   level is between the camera and the pod, and the camera is in no wall. */
+static void select_views(Engine *e, const void *boot, int n, int level, int reverse) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    int wait, p, views = 0, bad = 0, kinds = 0;
+    startLevel = level;
+    pickRound = 1;
+    if (!start(e, boot, n, "packs-extra/glod/script.lua")) {
+        check(0, "the session starts");
+        startLevel = TRAINING;
+        pickRound = 0;
+        return;
+    }
+    g64_ihost_set_option(host, 3, reverse);
+    for (wait = 0; wait < 1200 && views < n * 240; wait++) {
+        run(1);
+        if (!in_game(0) || G64PodPhase() != PHASE_PICK || wait < 60)
+            continue;
+        for (p = 0; p < n; p++) {
+            float eye[3], look[3];
+            int sight;
+            if (!G64PodView(p, eye, look))
+                continue;
+            views++;
+            sight = G64PodSight(eye, look);
+            bad += sight != 0;
+            if (sight && getenv("POD_SELECT_TRACE"))
+                printf("     level %d, player %d: %x\n", level, p, sight);
+            kinds |= sight;
+        }
+    }
+    snprintf(text, sizeof text, "the select in level %d%s: %d views of %d pods, %d with something in the way (%x)", level,
+             reverse ? ", reversed" : "", views, n, bad, (unsigned)kinds);
+    check(views >= n * 240 && bad == 0, text);
+    stop(e, rom, romSize);
+    startLevel = TRAINING;
+    pickRound = 0;
 }
 
 /* Round 11: the hidden garib bag. n players, player 0 drives to it; the others stand still. */
@@ -1676,6 +1772,8 @@ int main(int argc, char **argv) {
         mode_race(e, boot, 16, 0, 1, 1, "Garib Dash with sixteen players");
         mode_race(e, boot, 2, 5, 2, 2, "Ball Run with two players");
         mode_race(e, boot, 2, 5, 3, 1, "Last Glove with two players");
+        last_race(e, boot, 2, 2, 0, "Last Glove's duel of two players");
+        last_race(e, boot, 2, 5, 1, "Last Glove with every player out");
     }
     if (!which || which == 9) {
         online(e, boot, 2, 2, 5, "online picks with two players");
@@ -1729,6 +1827,12 @@ int main(int argc, char **argv) {
         auto_next(e, boot, 2, 4, 0, "the next race by itself, watched");
         auto_next(e, boot, 2, 0, 0, "the next race by itself, driven");
         auto_next(e, boot, 2, 0, 1, "the next race with the same racers");
+    }
+    if (!which || which == 15) {
+        static const int roads[3] = {TRAINING, 26, 31};
+        int k;
+        for (k = 0; k < (argc > 3 ? 2 : 6); k++)
+            select_views(e, boot, 4, argc > 3 ? atoi(argv[3]) : roads[k / 2], k & 1);
     }
     if (!which || which == 4)
         tracks(e, boot, argc > 3 ? atoi(argv[3]) : -1, 0);

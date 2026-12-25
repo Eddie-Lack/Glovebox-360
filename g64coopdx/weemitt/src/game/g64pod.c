@@ -95,6 +95,8 @@ s16 GetStringPixelLength(char *str, f32 sx, f32 sy);
 #define WATCH_WAIT 60     /* a watched race ends this many frames after its last pod's finish */
 #define WATCH_LONG 1200   /* or this many after its first pod's */
 #define OUT_VIEW 60       /* Last Glove: a racer who is out watches the race after this many frames */
+#define OUT_END 60        /* and this many after the last player is out, the race ends as it stands */
+#define DUEL_LONG 3600    /* so does a race of players alone in which nobody has gone out for this many frames */
 #define BOARD_WAIT 40     /* the results board shows this many frames after the race's end */
 #define BOARD_EARLY 60    /* and to a player this many after their own finish, while others still race */
 #define AUTO_MAX 120      /* the longest wait before the next race, in seconds */
@@ -1059,13 +1061,36 @@ static s32 pods_in(void) {
     return in;
 }
 
+/* 1 when Last Glove ends as it stands: no player is left in it, or its players have stopped racing. */
+static s32 last_over(void) {
+    s32 k, players = 0, in[3] = {0, 0, 0}, playerOut = 0, anyOut = 0;
+    for (k = 0; k < S.count; k++) {
+        const Pod *p = &S.pod[k];
+        if (!p->kind)
+            continue;
+        players += p->kind == 1;
+        if (!p->out) {
+            in[p->kind]++;
+            continue;
+        }
+        if (p->finishClock > anyOut)
+            anyOut = p->finishClock;
+        if (p->kind == 1 && p->finishClock > playerOut)
+            playerOut = p->finishClock;
+    }
+    if (players > 0 && in[1] == 0)
+        return S.clock - playerOut >= OUT_END;
+    return in[2] == 0 && S.clock - anyOut >= DUEL_LONG;
+}
+
 /* Last Glove's outs: when the leader starts a new lap, the last pods still in are out. The last pod left wins, and the
    race ends. */
 static void mode_frame(void) {
-    s32 k, in, lead = 0, outs = 0;
+    s32 k, in, lead = 0, outs = 0, over;
     Pod *last, *left = NULL;
     if (S.mode != G64_POD_LAST_GLOVE || S.phase != G64_POD_RACE)
         return;
+    over = last_over();
     for (;;) {
         in = 0, last = NULL;
         for (k = 0; k < S.count; k++) {
@@ -1081,6 +1106,8 @@ static void mode_frame(void) {
         }
         if (lead > S.outLap)
             S.outLap = lead, outs = next_outs(in);
+        if (over)
+            outs = in - 1;
         if (in <= 1 || outs <= 0 || last == NULL)
             break;
         outs--;
@@ -1130,6 +1157,9 @@ static void start_grid(s32 players) {
         place_pod(pod, S.count);
         S.count++;
     }
+    /* Last Glove needs a second pod. */
+    if (S.wantMode == G64_POD_LAST_GLOVE && S.count == 1 && bots == 0)
+        bots = 1;
     /* The bots, behind the players. Each has its own seed from the session's. */
     for (b = 0; b < bots && S.count < PODS; b++) {
         Pod *pod = &S.pod[S.count];
@@ -1692,7 +1722,7 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
         S.clock++;
         S.raced++;
         /* The race ends when every player has finished, a while after the first, or a while after every bot has
-           finished. */
+           finished. Last Glove ends by its own rule (mode_frame). */
         for (k = 0; k < S.count; k++) {
             racing += S.pod[k].kind == 1 && !S.pod[k].finished;
             bots += S.pod[k].kind == 2;
@@ -1702,9 +1732,10 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
         }
         if (bots > 0 && botsOut == 0 && S.botsDone == 0)
             S.botsDone = S.clock;
-        if ((S.firstFinish > 0 && (racing == 0 || S.clock - S.firstFinish >= FINISH_WAIT)) ||
-            (S.botsDone > 0 && S.clock - S.botsDone >= (watch ? WATCH_WAIT : FINISH_WAIT)) ||
-            (watch && first > 0 && S.clock - first >= WATCH_LONG)) {
+        if (S.mode != G64_POD_LAST_GLOVE &&
+            ((S.firstFinish > 0 && (racing == 0 || S.clock - S.firstFinish >= FINISH_WAIT)) ||
+             (S.botsDone > 0 && S.clock - S.botsDone >= (watch ? WATCH_WAIT : FINISH_WAIT)) ||
+             (watch && first > 0 && S.clock - first >= WATCH_LONG))) {
             S.phase = G64_POD_DONE;
             S.doneAt = S.clock;
         }
@@ -3757,8 +3788,9 @@ s32 G64PodHud(void) {
     if (watch)
         p = view_pod();
     board = S.phase == G64_POD_DONE && S.clock - S.doneAt >= BOARD_WAIT;
-    /* A player who is in sees the results so far while others still race. */
-    if (S.phase == G64_POD_RACE && !watch && p != NULL && p->finished && S.clock - p->finishClock >= BOARD_EARLY)
+    /* A player who is in sees the results so far while others still race, and on through the race's end. */
+    if ((S.phase == G64_POD_RACE || S.phase == G64_POD_DONE) && !watch && p != NULL && p->finished &&
+        S.clock - p->finishClock >= BOARD_EARLY)
         board = 1;
     gDPPipeSync(glistp++);
     gDPSetCycleType(glistp++, G_CYC_1CYCLE);

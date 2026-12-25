@@ -33,9 +33,9 @@ W = ["w"] * 4
 # split, RACER, PARTS, JUNKYARD. The money left doesn't pay a helper: HELPERS is gray.
 FIRST = (["w"] * 40 + ["a"] + W + ["up", "up", "a"] + W + ["a"] + W + ["t:ACE"] + W + ["down", "a"] + W + ["a"] + W +
          ["down"] * 5 + ["a"] + W + ["a"] + W + ["a"] + W + ["b"] + W + ["b"] + W + ["up"] * 5 + ["a"])
-# Back from the race: NEXT goes to the garage, B to the modes, and TIME TRIAL's setup races its three laps. Up goes
-# round to RACE.
-SECOND = ["w"] * 12 + ["a"] + W + ["b"] + W + ["down", "down", "a"] + W + ["up", "a"]
+# Back from the race: NEXT goes to the garage, B to the modes, and TIME TRIAL's setup races its three laps on the next
+# track: the race of the tournament may have set a better time on the first. Up goes round to RACE.
+SECOND = ["w"] * 12 + ["a"] + W + ["b"] + W + ["down", "down", "a"] + W + ["right"] + W + ["up", "a"]
 # Back from the time trial: NEXT goes to the setup, and up goes round to RACE: the run again, with its ghost.
 THIRD = ["w"] * 12 + ["a"] + W + ["up", "a"]
 # Back from it: NEXT, then B to the modes (TIME TRIAL chosen), LAST GLOVE and back, and down to CODES. Two codes: GARIB RAIN (the money) and
@@ -132,7 +132,7 @@ def run(args, work, display):
     kept = os.path.join(folder, "glod-slot.txt")
     slot = open(kept).read().strip() if os.path.exists(kept) else ""
     ok &= check(slot == "0", "glod-slot.txt keeps slot 0 for online games (%r)" % slot)
-    ghosts = [n for n in os.listdir(folder) if n.startswith("glod-ghost-9-") and n.endswith(".bin")]
+    ghosts = [n for n in os.listdir(folder) if n.startswith("glod-ghost-") and n.endswith(".bin")]
     ghost = open(os.path.join(folder, ghosts[0]), "rb").read() if ghosts else b""
     ok &= check(len(ghosts) == 1 and ghost[:4] == b"GLGH", "the time trial's ghost is kept (%s)" % ghosts)
     if not ok:
