@@ -136,3 +136,84 @@ int g64_pack_delete(const char *packs, const char *name, char *err, size_t errSi
     }
     return 0;
 }
+
+/* 1 when name is a download's folder name: 32 digits of 0 to 9 and a to f. */
+static int download_name(const char *name) {
+    size_t i;
+    for (i = 0; name[i]; i++)
+        if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'a' && name[i] <= 'f')))
+            return 0;
+    return i == 32;
+}
+
+/* The value of the line "key=..." in a pack.txt of n bytes, and its length in len. NULL when no line has the key. */
+static const char *manifest_value(const unsigned char *d, size_t n, const char *key, size_t *len) {
+    size_t at = 0, k = strlen(key);
+    while (at < n) {
+        size_t end = at;
+        while (end < n && d[end] != '\n')
+            end++;
+        if (end - at > k && memcmp(d + at, key, k) == 0 && d[at + k] == '=') {
+            *len = end - at - k - 1;
+            return (const char *)d + at + k + 1;
+        }
+        at = end + 1;
+    }
+    *len = 0;
+    return NULL;
+}
+
+/* 1 when the two pack.txt files have the same value for the key, or both have none. */
+static int same_value(const unsigned char *a, size_t an, const unsigned char *b, size_t bn, const char *key) {
+    size_t al, bl;
+    const char *av = manifest_value(a, an, key, &al), *bv = manifest_value(b, bn, key, &bl);
+    if (!av || !bv)
+        return !av && !bv;
+    return al == bl && memcmp(av, bv, al) == 0;
+}
+
+#define REPLACE_MAX 64
+#define REPLACE_MANIFEST_MAX 1024
+
+int g64_pack_replace_downloads(const char *packs, const unsigned char *manifest, size_t manifestSize,
+                               const char *const *keep, int keepCount) {
+    static char old[REPLACE_MAX][33];
+    char path[1100], err[120];
+    size_t len;
+    u8_dir d;
+    const char *e;
+    int n = 0, i, removed = 0;
+    if (!packs || !packs[0] || !manifest || !manifest_value(manifest, manifestSize, "name", &len) ||
+        kind_of(packs) != KIND_FOLDER || u8_opendir(&d, packs) != 0)
+        return 0;
+    /* The folders are listed first and removed after the folder is closed. */
+    while (n < REPLACE_MAX && (e = u8_readdir(&d)) != NULL) {
+        unsigned char text[REPLACE_MANIFEST_MAX + 1];
+        size_t got;
+        FILE *f;
+        int kept = 0;
+        if (!download_name(e))
+            continue;
+        for (i = 0; i < keepCount && !kept; i++)
+            kept = keep[i] && !strcmp(keep[i], e);
+        if (kept || snprintf(path, sizeof path, "%s/%s", packs, e) >= (int)sizeof path || kind_of(path) != KIND_FOLDER ||
+            snprintf(path, sizeof path, "%s/%s/pack.txt", packs, e) >= (int)sizeof path || kind_of(path) != KIND_FILE)
+            continue;
+        f = u8_fopen(path, "rb");
+        if (!f)
+            continue;
+        got = fread(text, 1, sizeof text, f);
+        fclose(f);
+        /* A pack.txt longer than a pack's may be is no pack's. */
+        if (got == 0 || got > REPLACE_MANIFEST_MAX)
+            continue;
+        if (same_value(text, got, manifest, manifestSize, "name") &&
+            same_value(text, got, manifest, manifestSize, "author") &&
+            same_value(text, got, manifest, manifestSize, "level"))
+            memcpy(old[n++], e, 33);
+    }
+    u8_closedir(&d);
+    for (i = 0; i < n; i++)
+        removed += g64_pack_delete(packs, old[i], err, sizeof err) == 0;
+    return removed;
+}
