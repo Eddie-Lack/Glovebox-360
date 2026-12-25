@@ -120,6 +120,8 @@ int main(void) {
     (void)g64pp_strip;
     (void)g64pp_scorch;
     (void)g64pp_block;
+    (void)g64pp_draft_from;
+    (void)g64pp_draft;
     memset(&rookie, 0, sizeof rookie);
     memset(&wizard, 0, sizeof wizard);
     memset(&ace, 0, sizeof ace);
@@ -254,6 +256,13 @@ int main(void) {
     check(rookie.boosts == 0 && wizard.boosts > 0 && ace.boosts > 0, "ROOKIE never boosts; ACE and WIZARD boost");
     snprintf(text, sizeof text, "WIZARD (%d frames) is faster than ROOKIE (%d)", wizard.frames, rookie.frames);
     check(wizard.frames < rookie.frames, text);
+
+    /* The pace for the nearest player. */
+    check(g64ps_pace(0.0f) == 1.0f && g64ps_pace(3.0f) == 1.0f && g64ps_pace(-3.0f) == 1.0f,
+          "near a player a bot drives at its own pace");
+    check(g64ps_pace(60.0f) < 1.0f && g64ps_pace(60.0f) >= 0.94f && g64ps_pace(-60.0f) > 1.0f &&
+              g64ps_pace(-60.0f) <= 1.06f,
+          "far ahead of every player it is a little slower, far behind a little faster");
 
     /* The same seed drives the same race. */
     again = drive(&l, G64PS_WIZARD, 7, 3, 6000, 0.0f);

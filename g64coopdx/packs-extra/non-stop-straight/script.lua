@@ -17,22 +17,30 @@
 -- Non-stop has no lives. The host counts each player's deaths from the run's start in values 10 to 13: a byte for
 -- each player, player p in value 10 + p // 4. The game shows them where it shows the lives, and the boards at the
 -- run's end show them.
+-- The boards wait until the medal ceremony is over: it takes their place on the screen.
+-- After the ending the super-wayroom would play the ending again, because all its crystals are in. The players go to
+-- Atlantis 1 from there and play on, with the final time on the screen.
 --
 -- With the option CATCH-UP, a player with fewer level wins than the leader is faster, jumps higher and has more
 -- power in the ball (catch_up). A run with CATCH-UP on at any time shows CATCH-UP after the time: the script asks
--- for value 14 once, and it stays.
+-- for value 14 once, and it stays. A session that had more than 3 players in a level adds CROWD to it (show_lines).
 --
 -- The packs Non-stop and Non-stop (Next World) have this same script.
 local ATLANTIS1 = 10
 local CATCH_UP_USED = 14
+local CROWD = 256
 local CHEATS = 15
 local WINS, WORLD_END = 2, 8
 local FINISH = 32
 local DEATHS = 10
 -- Frames the level wins show after a world's end.
 local BOARD_TIME = 200
+-- Frames from a finish to the end of its medal ceremony (the game's: 200 frames, from 10 on).
+local CEREMONY = 212
+local HALL, OUTRO = 8, 47
 local asked, stopAsked, catchUpAsked = false, false, false
 local boardShown = false
+local over     -- true in the super-wayroom after the run's end
 
 -- The option that has each player finish every level themselves.
 local function alone()
@@ -75,7 +83,7 @@ local CATCH_UP_CAP = 5
 -- wins, also in another level.
 local function catch_up()
   local strength = catch_up_strength()
-  if strength > 0 and game.session(CATCH_UP_USED) == 0 and not catchUpAsked then
+  if strength > 0 and game.session(CATCH_UP_USED) % CROWD == 0 and not catchUpAsked then
     catchUpAsked = game.add_session(CATCH_UP_USED, 1)
   end
   local leader = 0
@@ -107,13 +115,72 @@ local function finish_of(p, stop, who)
   return nil
 end
 
+-- The screen's lines: 1 the time, 2 to 8 a board. With more than 3 players, the chat's lines about a move between
+-- levels fill the game's text buffer, and the game's score board gets no room. The lines are the script's own texts
+-- then (game.hud_text), at the same place: the game keeps those and drops the chat's oldest.
+local lines, own, crowdAsked = {}, false, false
+
+local function put(line, text)
+  lines[line] = text
+end
+
+local function show_lines()
+  local n = 0
+  for p = 0, 15 do
+    if game.has_player(p) then
+      n = n + 1
+    end
+  end
+  -- In a level's first frames the others are still on their way here: the session remembers that it had so many.
+  local crowd = n > 3 or game.session(CATCH_UP_USED) >= CROWD
+  if crowd and game.session(CATCH_UP_USED) < CROWD and not crowdAsked then
+    crowdAsked = game.add_session(CATCH_UP_USED, CROWD)
+  end
+  if own ~= crowd then
+    own = crowd
+    game.hud_clear()
+    for line = 1, 8 do
+      game.board(line, "")
+    end
+  end
+  if own then
+    game.hud_clear()
+  end
+  for line = 1, 8 do
+    local text = lines[line]
+    if text and not own then
+      game.board(line, text)
+    elseif text and text ~= "" then
+      -- The place is a text's middle. A letter is about 4.7 points wide. Lines 3 to 8 have a name in the place of its
+      -- number in braces: about 5 letters more.
+      local letters = #text + (line > 2 and 5 or 0)
+      game.hud_text(-1, 13 + letters * 47 // 20, 71 + 11 * (line - 1), text, 0xFFFFC8)
+    end
+  end
+end
+
 local function clear_board()
   if boardShown then
     for line = 2, 8 do
-      game.board(line, "")
+      put(line, "")
     end
     boardShown = false
   end
+end
+
+-- True while the medal ceremony of the run's end shows, or is about to.
+local function ceremony(stopped, stop, who, solo)
+  local last = 0
+  if solo then
+    for p = 0, 15 do
+      if game.has_player(p) then
+        last = math.max(last, finish_of(p, stop, who) or 0)
+      end
+    end
+  else
+    last = stopped > 0 and stopped or stop and stop + 1 or 0
+  end
+  return last > 0 and game.clock() + 1 - last < CEREMONY
 end
 
 -- With EACH PLAYER FINISHES, while a player in this level has finished: the finishes on lines 2 to 8, first first,
@@ -137,10 +204,10 @@ local function finishes(start, stop, who)
     end
     return a < b
   end)
-  game.board(2, "FINISHED")
+  put(2, "FINISHED")
   for k = 1, 6 do
     local p = list[k]
-    game.board(k + 2, p and string.format("%d  {%d}  %s  %d DEATHS", k, p, time_text(finish_of(p, stop, who) - start),
+    put(k + 2, p and string.format("%d  {%d}  %s  %d DEATHS", k, p, time_text(finish_of(p, stop, who) - start),
       deaths_of(p)) or "")
   end
   boardShown = true
@@ -168,10 +235,10 @@ local function board()
     end
     return a < b
   end)
-  game.board(2, "LEVEL WINS")
+  put(2, "LEVEL WINS")
   for k = 1, 6 do
     local p = list[k]
-    game.board(k + 2, p and string.format("%d  {%d}  %d", k, p, wins_of(p)) or "")
+    put(k + 2, p and string.format("%d  {%d}  %d", k, p, wins_of(p)) or "")
   end
   boardShown = true
   return true
@@ -195,10 +262,10 @@ local function deaths_board()
     end
     return a < b
   end)
-  game.board(2, "DEATHS")
+  put(2, "DEATHS")
   for k = 1, 6 do
     local p = list[k]
-    game.board(k + 2, p and string.format("{%d}  %d", p, deaths_of(p)) or "")
+    put(k + 2, p and string.format("{%d}  %d", p, deaths_of(p)) or "")
   end
   boardShown = true
   return true
@@ -224,14 +291,123 @@ local function alone_now(stop, who)
   return game.clock() + 1
 end
 
+-- The computer's players (the Debug menu's Bots). In the super-wayroom they walk to the nearest door of a world's first
+-- level, and in Atlantis 1 its way from the start to the exit. They jump where they come no nearer. In the other
+-- levels they wander by themselves.
+local ROUTE = {
+  {-290, 8, 150}, {0, 57, -142}, {0, 94, -481}, {0, 95, -800}, {0, 93, -1270}, {-40, 130, -1547}, {190, 153, -1775},
+  {60, 153, -2016}, {-60, 153, -2256}, {80, 205, -2534}, {80, 211, -2691},
+}
+local bot = {}      -- by player: the place it walks to, how near it came, and the frames since
+
+-- The way to walk in this level, or nil. The picture over the way into world w's first
+-- level has the tag 111 + 30 w.
+local function way(x, y)
+  if game.level() == ATLANTIS1 then
+    return ROUTE
+  elseif game.level() ~= HALL then
+    return nil
+  end
+  local door
+  for k = 0, game.platform_count() - 1 do
+    local dx, dy, dz, tag = game.platform(k)
+    if dx and tag > 130 and (tag - 111) % 30 == 0 and (not door or math.abs(dx - x) < math.abs(door[1] - x)) then
+      door = {dx - 120, y, dz - 60}
+    end
+  end
+  return door and {door}
+end
+
+local function run_bot(p)
+  local x, y, z = game.pos(p)
+  local b = bot[p]
+  if not x or game.dying(p) then
+    bot[p] = nil
+    game.press(p)
+    return
+  end
+  if not b then
+    -- At the start, or back from a death: the first place that is still ahead.
+    b = {route = way(x, y), at = 1, near = 1e9, stuck = 0}
+    bot[p] = b
+    while b.route and b.at < #b.route and b.route[b.at][3] > z + 60 do
+      b.at = b.at + 1
+    end
+  end
+  local r = b.route and b.route[b.at]
+  if not r then
+    return
+  end
+  local d = ((r[1] - x) ^ 2 + (r[3] - z) ^ 2) ^ 0.5
+  if d < b.near - 8 then
+    b.near, b.stuck = d, 0
+  else
+    b.stuck = b.stuck + 1
+  end
+  if d < 45 and b.at < #b.route and math.abs(r[2] - y) < 70 then
+    b.at, b.near, b.stuck = b.at + 1, 1e9, 0
+  end
+  -- A jump, and a second one in the air.
+  local c = game.frame() % 40
+  local jump = b.stuck > 8 or r[2] > y + 25 and d < 200
+  game.walk(p, r[1], r[3], jump and (c < 8 or c >= 12 and c < 18) and 0x8000 or 0)
+end
+
+local function run_bots()
+  for p = 0, 15 do
+    if game.has_player(p) and game.bot(p) then
+      run_bot(p)
+    end
+  end
+end
+
+-- At the gate that the last boss leads to, the game's camera stands in the cave's dark tunnel and looks out: its
+-- picture is black. A player who arrives there has a camera behind the glove, which looks in at the fountain, until
+-- they leave the gate.
+local left = {}     -- by player: true once they have left the gate, or came in elsewhere
+
+local function gate_view()
+  if game.level() ~= HALL then
+    return
+  end
+  for p = 0, 15 do
+    if not game.has_player(p) then
+      left[p] = nil
+    elseif not left[p] then
+      local x, y, z = game.pos(p)
+      if x and math.abs(x) < 150 and z > 930 and z < 1200 then
+        game.camera(p, x, y + 75, z + 160, x, y + 30, z)
+      elseif x then
+        left[p] = true
+        game.camera(p)
+      end
+    end
+  end
+end
+
+function on_start()
+  game.tips(false)
+end
+
 function on_frame()
+  gate_view()
+  run_bots()
   ball()
   catch_up()
   local start, stopped = game.session(0), game.session(1)
   local stop, who = game.clock_stop()
   local solo = alone()
-  local ended = not solo and start > 0 and (stopped > 0 or stop ~= nil)
-  if not board() and not (solo and finishes(start, stop, who)) and not (ended and deaths_board()) then
+  local level = game.level()
+  local ended = not solo and start > 0 and (stopped > 0 or stop ~= nil) and (level == HALL or level == OUTRO)
+  -- The run ended before this level began: the ending has played.
+  if over == nil then
+    over = not solo and stopped > 0 and level == HALL
+  end
+  if over and game.frame() % 20 == 1 then
+    game.to_level(ATLANTIS1)
+  end
+  if ceremony(stopped, stop, who, solo) or
+    not board() and not (solo and finishes(start, stop, who)) and not (ended and deaths_board()) then
     clear_board()
   end
   if start == 0 and not asked and game.level() == ATLANTIS1 then
@@ -242,6 +418,7 @@ function on_frame()
     stopAsked = game.add_session(1, stop + 1)
   end
   if start == 0 then
+    show_lines()
     return
   end
   local now = game.clock() + 1
@@ -259,8 +436,9 @@ function on_frame()
   if game.custom() then
     text = text .. "   CUSTOM"
   end
-  if game.session(CATCH_UP_USED) ~= 0 then
+  if game.session(CATCH_UP_USED) % CROWD ~= 0 then
     text = text .. "   CATCH-UP"
   end
-  game.board(1, text)
+  put(1, text)
+  show_lines()
 end

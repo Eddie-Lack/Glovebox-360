@@ -63,6 +63,7 @@ int main(void) {
     float least = 1.0e9f;
 
     (void)g64pp_pair, (void)g64pp_wrecked, (void)g64pp_strip, (void)g64pp_scorch, (void)g64pp_block;
+    (void)g64pp_draft_from, (void)g64pp_draft, (void)g64ps_pace;
     (void)g64ps_hazard_lane, (void)g64ps_bar_hit, (void)g64ps_in_jet, (void)g64ps_hazards, (void)g64ps_on_strip;
     (void)g64ps_strips, (void)g64ps_drive, (void)g64ps_bot_init, (void)g64ps_progress_cuts;
     square();

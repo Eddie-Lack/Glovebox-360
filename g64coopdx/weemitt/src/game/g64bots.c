@@ -29,6 +29,7 @@ static u16 nextButtons[G64_MAX_PLAYERS];
 static s8 nextStick[G64_MAX_PLAYERS][2];
 static u16 aim[G64_MAX_PLAYERS][2];
 static u32 frames;
+static u32 scripted; /* the bots whose buttons this frame came from the script */
 
 void G64SetBots(u32 players) {
     bots = players & 0xFFFFu;
@@ -36,6 +37,10 @@ void G64SetBots(u32 players) {
 
 s32 G64IsBot(s32 player) {
     return player >= 0 && player < G64_MAX_PLAYERS && ((bots >> player) & 1);
+}
+
+s32 G64BotScripted(s32 player) {
+    return G64IsBot(player) && ((scripted >> player) & 1);
 }
 
 static s32 clamp_stick(s32 v) {
@@ -118,6 +123,7 @@ void G64BotsInput(u16 *buttons, s8 *x, s8 *y, u16 *yaw, u16 *pitch, s32 players)
         yaw[p] = aim[p][0];
         pitch[p] = aim[p][1];
     }
+    scripted = pressed;
     pressed = 0;
     frames++;
 }

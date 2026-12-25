@@ -1,2 +1,4 @@
 format=1
 name=Tethered
+start=10
+api=4

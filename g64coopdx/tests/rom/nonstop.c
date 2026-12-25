@@ -330,6 +330,8 @@ static int start(Engine *e, void *boot, int mode, const g64_progress *progress, 
     memset(none, 0, sizeof none);
     count = 0;
     now = 0;
+    /* Each run loses its own messages, whatever ran before it. */
+    rng = 24680;
     set_exits(e, boot, exits, numExits);
     host = g64_ihost_new_with(e, boot, sessionPlayers, 3u, none, CAVE, DEADLINE, host_send, NULL);
     for (p = 0; p < 2; p++) {
@@ -1135,6 +1137,17 @@ static void fountain(Engine *e, void *boot) {
               text);
     }
     walk = 0;
+    /* The credits end in the super-wayroom, whose ending would play again: the script sends the players to Atlantis 1.
+       Level select stands in for the credits' end. */
+    {
+        g64_cheat_msg m = {1, G64_CHEAT_SEND, 0, CAVE, 0, 0, 0};
+        check(g64_ihost_cheat(host, 0, &m) == 0, "the host takes Level select in the outro");
+    }
+    outro = run_to(ATLANTIS1, 1000);
+    run(60);
+    snprintf(text, sizeof text, "back in the super-wayroom after the run, the players go on in Atlantis 1 (in %d frames) with the final time: %s",
+             outro, board_line(1));
+    check(outro >= 0 && strlen(board_line(1)) == 8 && !strcmp(board_line(2), ""), text);
     clean("Non-stop's fountain");
     stop(e, boot, rom, romSize);
 }
@@ -1446,13 +1459,10 @@ static void alone_fountain(Engine *e, void *boot) {
     check(stopAt >= 0 && fin0 > started && started > 0 && value_on(0, G64_NONSTOP_FINISH_KEY) == fin0 && !held &&
               value_on(1, G64_NONSTOP_FINISH_KEY + 1) == 0 && value_on(1, G64_NONSTOP_MAY_FINISH_KEY) == 1,
           text);
-    snprintf(text, sizeof text, "the board in the super-wayroom: [%s] [%s] [%s] [%s]", board_on(1, 1), board_on(1, 2),
-             board_on(1, 3), board_on(1, 4));
-    check(strlen(board_on(1, 1)) == 8 && !strcmp(board_on(1, 2), "FINISHED") && !strncmp(board_on(1, 3), "1  {0}  ", 8) &&
-              !strcmp(board_on(1, 4), ""),
-          text);
+    snprintf(text, sizeof text, "the board waits for the end of the ceremony: [%s] [%s]", board_on(1, 1), board_on(1, 2));
+    check(strlen(board_on(1, 1)) == 8 && !strcmp(board_on(1, 2), ""), text);
     out0 = run_one_to(0, OUTRO, 400);
-    run(30);
+    run(100);
     snprintf(text, sizeof text,
              "player 0 leaves for the outro alone (in %d frames); player 1 stays in level %d; the outro's board: [%s] "
              "[%s] [%s]",
@@ -1477,6 +1487,7 @@ static void alone_fountain(Engine *e, void *boot) {
         if (in_game(1))
             ceremony |= G64NonStopCeremonyTime() >= 0;
     }
+    run(60);
     snprintf(text, sizeof text,
              "player 1 joins player 0 in the outro (in %d frames), the ceremony shows (%d); the board: [%s] [%s] [%s] "
              "[%s]",

@@ -1,17 +1,22 @@
 -- Chaos: every 30 seconds a new random effect changes the game. Its name shows on the screen while it lasts.
 --
--- The first effect starts after GRACE frames. Each lasts the effect time (every()), until the next one. Some last
--- less, by their `frames`: First Person and Glove Cam SHORT frames, and the hardest ones on the controls and the
--- view HARD frames. An effect never lasts longer than the effect time.
+-- The first effect starts after GRACE frames, once a glove has moved, or after LATEST frames. Each lasts the effect
+-- time (every()), until the next one. Some last less, by their `frames`: First Person and Glove Cam SHORT frames, and
+-- the hardest ones on the controls and the view HARD frames. The next one comes BREAK frames after them. An effect
+-- never lasts longer than the effect time.
 --
--- The effect of each turn comes from the session's seed (game.seed), the level and the turn's number: every machine
--- picks the same, and another session gets other effects. The same effect never comes twice in a row. An effect with
--- `boss = false` doesn't come in a boss level, and one with `solo = false` doesn't come to a player alone: the next
--- one in the table comes in its place.
+-- The effects come from a deck of all of them, shuffled with the session's seed (game.seed): every machine draws the
+-- same, and another session gets another order. The session's value DRAWN counts the cards drawn: the deck
+-- goes on from level to level. A new deck starts when all are drawn. An effect with `boss = false` doesn't come in a
+-- boss level, one with `solo = false` doesn't come to a player alone, and one with `needs` comes only when that
+-- function says so: the deck's next card comes in its place.
+--
+-- A new effect plays a sound and shows its name large for BIG frames. A bar under the name shows the time left. Red
+-- Light's bar has the light's color.
 --
 -- An effect has `set(on)`, called when it starts and when it ends, and may have `tick(f, left)`, called every frame
 -- while it lasts. An effect that happens at once (a heal, a jump to another place) has `once()` instead: it happens
--- at the start and again every AGAIN frames while the effect lasts, and its name shows for ONCE frames each time.
+-- at the start and again every AGAIN frames while the effect lasts, and its name is large again each time.
 -- Everything an effect changes goes back at its end. The table `EFFECTS` lists them all; the guide
 -- (docs/guide/Extra-game-modes.md, "Chaos") has a line for each.
 --
@@ -19,13 +24,16 @@
 -- No effect locks the exits.
 
 local GRACE = 200   -- frames before the first effect, 20 a second
+local LATEST = 400  -- frames until the first effect comes though no glove has moved: the hub's opening is long
 local SHORT = 300   -- frames that First Person and Glove Cam last: 15 seconds
 local HARD = 200    -- frames that the hardest effects last: 10 seconds
 local AGAIN = 200   -- frames between two times of an effect that happens at once: 10 seconds
-local ONCE = 60     -- frames that its name shows each time: 3 seconds
+local BREAK = 60    -- frames between an effect that lasts less than the effect time and the next one: 3 seconds
+local BIG = 30      -- frames that a new effect's name is large
+local LAST = 60     -- the last frames of an effect, with a tick each second and an orange bar
+local DRAWN = 0     -- the session's value that counts the cards drawn
 
--- Frames between two effects: the option EFFECT TIME, 30 seconds unless the host sets it. A change counts from the
--- next effect on.
+-- The effect time: the option EFFECT TIME, 30 seconds unless the host sets it. A change counts from the next effect on.
 local function every()
   return game.option(0, "EFFECT TIME", 30, 5, 120, 5, "S") * 20
 end
@@ -42,7 +50,8 @@ end
 
 local BOSS = {[13] = true, [18] = true, [23] = true, [28] = true, [33] = true, [38] = true, [39] = true, [40] = true}
 
-local turn = -1      -- the turn of the effect that is on
+local turn = -1      -- the turn of the effect that is on, or of the last one
+local card = -1      -- the deck's card drawn last
 
 -- ---- Helpers for the effects
 
@@ -76,6 +85,36 @@ local function clamp(v, lo, hi)
   return v
 end
 
+-- The tests for an effect's `needs`: the effect would do nothing without them. The hub's chicken and the small animals
+-- (kinds from 44 on: flies, bats, fish) aren't enemies that a player notices.
+local CHICKEN, ANIMALS = 31, 44
+local function enemies_here()
+  for k = 0, game.enemy_count() - 1 do
+    local _, _, _, kind, alive = game.enemy(k)
+    if alive and kind < ANIMALS and kind ~= CHICKEN then return true end
+  end
+  return false
+end
+local function garibs_here()
+  for k = 0, game.garib_count() - 1 do
+    local _, _, _, free = game.garib(k)
+    if free then return true end
+  end
+  return false
+end
+local function exit_here()
+  return game.exit_pos() ~= nil
+end
+local function any_player(test)
+  return function()
+    local yes = false
+    each(function(p) yes = yes or test(p) end)
+    return yes
+  end
+end
+local hurt_here = any_player(function(p) return (game.health(p) or 3) < 3 end)
+local other_ball_here = any_player(function(p) return (game.ball_type(p) or 0) ~= 0 end)
+
 -- A push of player p toward a place, at most `most` on each side, nothing nearer than `near`.
 local function pull(p, x, z, k, most, near)
   local gx, _, gz = game.pos(p)
@@ -101,16 +140,16 @@ local function middle_of_others(p)
   return x / n, z / n
 end
 
--- A color of a wheel of 768 steps: red, green, blue and back.
+-- A color of a wheel of 768 steps: red, green, blue and back. No part is under 128: a dark tint makes a ball black.
 local function hue(h)
   h = h % 768
-  local f = h % 256
+  local f = h % 256 // 2
   if h < 256 then
-    return ((255 - f) << 16) | (f << 8)
+    return 0x808080 | ((127 - f) << 16) | (f << 8)
   elseif h < 512 then
-    return ((255 - f) << 8) | f
+    return 0x808080 | ((127 - f) << 8) | f
   end
-  return (f << 16) | (255 - f)
+  return 0x808080 | (f << 16) | (127 - f)
 end
 
 -- Where each glove stood on the ground, every 20 frames: the last 6 places. Rewind takes a glove back to the oldest.
@@ -207,7 +246,7 @@ local EFFECTS = {
   {name = "Low Gravity", set = function(on) game.low_gravity(on) end},
   {name = "Reversed Stick", set = function(on) game.reverse_stick(on) end},
   {name = "First Person", frames = SHORT, set = function(on) game.first_person(on and "always" or "off") end},
-  {name = "Fast Enemies", set = function(on) game.fast_enemies(on) end},
+  {name = "Fast Enemies", needs = enemies_here, set = function(on) game.fast_enemies(on) end},
   {name = "Slippery Floor", set = function(on) game.slippery(on) end},
   {name = "Big Glove", set = function() end,
    tick = function(f, left) if left % 10 == 0 then each(function(p) game.big_glove(p, left) end) end end},
@@ -228,7 +267,7 @@ local EFFECTS = {
     end)
   end},
   {name = "Wind", set = function() end, tick = function()
-    local a = (mix(game.seed(), game.level(), turn) % 8) * 0.785398
+    local a = (mix(game.seed(), game.level(), card) % 8) * 0.785398
     local wx, wz = 0.5 * math.cos(a), 0.5 * math.sin(a)
     each_alive(function(p) game.push(p, wx, 0, wz) end)
   end},
@@ -264,7 +303,7 @@ local EFFECTS = {
       end
     end)
   end},
-  {name = "Exit Magnet", set = function() end, tick = function()
+  {name = "Exit Magnet", needs = exit_here, set = function() end, tick = function()
     local x, _, z = game.exit_pos()
     if x then each_alive(function(p) pull(p, x, z, 0.003, 0.5, 40) end) end
   end},
@@ -289,7 +328,7 @@ local EFFECTS = {
     local list = {}
     each_alive(function(p) table.insert(list, p) end)
     if #list < 2 then return end
-    local x, y, z = game.pos(list[mix(game.seed(), game.level(), turn) % #list + 1])
+    local x, y, z = game.pos(list[mix(game.seed(), game.level(), card) % #list + 1])
     for i, p in ipairs(list) do game.place(p, x + (i - 1) * 8, y, z) end
   end},
   {name = "Back to Checkpoint", once = function()
@@ -351,16 +390,16 @@ local EFFECTS = {
   {name = "Long Gloves", set = view("long_gloves")},
   {name = "Tiny Balls", set = view("tiny_balls")},
   {name = "Invisible Gloves", set = view("no_gloves")},
-  {name = "Giant Enemies", set = view("giant_enemies")},
-  {name = "Tiny Enemies", set = view("tiny_enemies")},
-  {name = "Invisible Enemies", set = view("no_enemies")},
+  {name = "Giant Enemies", needs = enemies_here, set = view("giant_enemies")},
+  {name = "Tiny Enemies", needs = enemies_here, set = view("tiny_enemies")},
+  {name = "Invisible Enemies", needs = enemies_here, set = view("no_enemies")},
   {name = "Rainbow Gloves", set = view("rainbow")},
   {name = "Wobbly Gloves", set = view("wobbly")},
 
   -- Enemies.
-  {name = "Frozen Enemies", set = enemies("frozen")},
-  {name = "Slow Enemies", set = enemies("slow")},
-  {name = "Hyper Enemies", set = enemies("hyper")},
+  {name = "Frozen Enemies", needs = enemies_here, set = enemies("frozen")},
+  {name = "Slow Enemies", needs = enemies_here, set = enemies("slow")},
+  {name = "Hyper Enemies", needs = enemies_here, set = enemies("hyper")},
 
   -- Health.
   {name = "Invincible", set = function(on) game.no_hurt(on) end},
@@ -384,7 +423,7 @@ local EFFECTS = {
       end)
     end
   end},
-  {name = "Full Heal", once = function() each_alive(function(p) game.set_health(p, 3) end) end},
+  {name = "Full Heal", needs = hurt_here, once = function() each_alive(function(p) game.set_health(p, 3) end) end},
   {name = "Poison", set = function() end, tick = function(f, left)
     if left % 120 == 60 then
       each_alive(function(p) if (game.health(p) or 0) > 1 then game.hurt(p) end end)
@@ -414,10 +453,10 @@ local EFFECTS = {
   -- The game's cheats.
   {name = "Big Ball", set = cheat("big_ball"), tick = cheat_again("big_ball")},
   {name = "Fish Eye", set = cheat("fish_eye"), tick = cheat_again("fish_eye")},
-  {name = "Mad Garibs", set = cheat("mad_garibs"), tick = cheat_again("mad_garibs")},
+  {name = "Mad Garibs", needs = garibs_here, set = cheat("mad_garibs"), tick = cheat_again("mad_garibs")},
 
   -- Balls.
-  {name = "Rubber Ball", set = forms(1)},
+  {name = "Rubber Ball", needs = other_ball_here, set = forms(1)},
   {name = "Bowling Ball", set = forms(2)},
   {name = "Ball Bearing", set = forms(8)},
   {name = "Crystal Ball", set = forms(64)},
@@ -430,7 +469,7 @@ local EFFECTS = {
   end},
 
   -- The level.
-  {name = "Rainbow Garibs", set = function(on)
+  {name = "Rainbow Garibs", needs = garibs_here, set = function(on)
     if not on then
       for k = 0, game.garib_count() - 1 do game.tint_garib(k, 0xFFFFFF) end
     end
@@ -484,67 +523,165 @@ local EFFECTS = {
   end},
 }
 
--- 1 when effect e may come now: not in a boss level when it says so, and not to a player alone when it says so.
+-- True when effect e may come now.
 local function allowed(e)
   local t = EFFECTS[e]
-  if t.boss == false and BOSS[game.level()] then
-    return false
-  end
-  if t.solo == false and players() < 2 then
-    return false
-  end
-  return true
+  return not (t.boss == false and BOSS[game.level()]) and not (t.solo == false and players() < 2) and
+    not (t.needs and not t.needs())
 end
 
--- The effect of turn k, which comes after the effect `before` (or nil): its place in the table from the mix, never
--- `before`, and the next allowed one when it isn't allowed.
-local function effect_of(k, before)
-  local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1
-  for _ = 1, #EFFECTS do
+local deck, deckRound = {}, -1
+
+-- The effect on card n: its place in the table. Each #EFFECTS cards are a deck of their own, with every effect once.
+local function effect_on(n)
+  local round = n // #EFFECTS
+  if deckRound ~= round then
+    deckRound = round
+    for i = 1, #EFFECTS do
+      deck[i] = i
+    end
+    for i = #EFFECTS, 2, -1 do
+      local j = mix(game.seed(), round, i) % i + 1
+      deck[i], deck[j] = deck[j], deck[i]
+    end
+  end
+  return deck[n % #EFFECTS + 1]
+end
+
+-- Draws the next card whose effect may come now and isn't `before`, and has the session count it.
+local function draw(before)
+  local from = math.max(card + 1, game.session(DRAWN))
+  for n = from, from + #EFFECTS do
+    local pick = effect_on(n)
     if pick ~= before and allowed(pick) then
+      card = n
+      game.add_session(DRAWN, n + 1 - game.session(DRAWN))
       return pick
     end
-    pick = pick % #EFFECTS + 1
   end
-  return pick
+  return 1
 end
 
 local current        -- the effect that is on, or nil
-local at = 0         -- the turn that runs now, from GRACE on
-local atStart = GRACE -- the frame it started
-local atPick         -- turn at's effect
-local lastPick       -- the effect of the turn before
+local at = 0         -- the turn that runs now
+local atPick         -- turn at's effect, nil before the first
+local atStart, atLength, atSlot = 0, 0, 0  -- the frame it started, how long its effect lasts, and the whole turn
 
--- The effect that should be on at frame f, its turn, the frames it has left and the frames since it started. The game calls it once a frame, in
--- order.
-local function wanted(f)
-  if f < GRACE then
-    return nil, -1, 0, 0
-  end
+local function start_turn(f, before)
   local slot = every()
+  atStart, atPick = f, draw(before)
+  local length = EFFECTS[atPick].frames or slot
+  atLength = math.min(length, slot)
+  atSlot = math.min(atLength + BREAK, slot)
+end
+
+-- True once a glove has gone from the place where it first was.
+local from, moved = {}, false
+local function gloves_moved()
+  each_alive(function(p)
+    local x, _, z = game.pos(p)
+    if x then
+      from[p] = from[p] or {x, z}
+      moved = moved or math.abs(x - from[p][1]) + math.abs(z - from[p][2]) > 20
+    end
+  end)
+  return moved
+end
+
+-- The effect that should be on at frame f, its turn, the frames it has left and the frames since it started. The game
+-- calls it once a frame, in order.
+local function wanted(f)
   if not atPick then
-    atPick = effect_of(at, nil)
-  end
-  while f - atStart >= slot do
-    atStart = atStart + slot
+    if not gloves_moved() and f < LATEST or f < GRACE then
+      return nil, -1, 0, 0
+    end
+    start_turn(f, nil)
+  elseif f - atStart >= atSlot then
     at = at + 1
-    lastPick = atPick
-    atPick = effect_of(at, lastPick)
+    start_turn(f, atPick)
   end
   local into = f - atStart
-  local e = atPick
-  local length = EFFECTS[e].frames or slot
-  if length > slot then
-    length = slot
-  end
-  if into >= length then
+  if into >= atLength then
     return nil, at, 0, into
   end
-  return e, at, length - into, into
+  return atPick, at, atLength - into, into
+end
+
+-- The name, large while it is new, and the bar of the time left.
+local function draw_name(t, left, into)
+  local red = t.text and game.red_light()
+  local text = t.text and t.text() or t.name
+  local color = t.text and (red and 0xFF3030 or 0x30FF30) or left <= LAST and 0xFF8020 or 0xFFFFFF
+  local big = (t.once and into % AGAIN or into) < BIG
+  game.hud_clear()
+  if big then
+    game.hud_text(-1, 160, 58, text, t.text and color or 0xFFFF60, 2)
+  end
+  for p = 0, 15 do
+    if game.has_player(p) then
+      game.show(p, big and "" or text, 6)
+    end
+  end
+  game.hud_box(-1, 160, 65, 1 + 79 * left // atLength, 5, color, 255)
 end
 
 -- For tests: the name of the effect that is on, or "".
 chaosName = ""
+
+-- The computer's players (the Debug menu's Bots). In Atlantis 1 they walk its way from the start to the exit, x, y and
+-- z of each place, and jump where they come no nearer. In the other levels they wander by themselves.
+-- Each stops for a moment at every place, a later player for longer.
+local ROUTE = {
+  {-290, 8, 150}, {0, 57, -142}, {0, 94, -481}, {0, 95, -800}, {0, 93, -1270}, {-40, 130, -1547}, {190, 153, -1775},
+  {60, 153, -2016}, {-60, 153, -2256}, {80, 205, -2534}, {80, 211, -2691},
+}
+local bot = {}      -- by player: the place it walks to, how near it came, and the frames since
+
+local function run_bots()
+  for p = 0, 15 do
+    if game.level() == 10 and game.has_player(p) and game.bot(p) then
+      local x, y, z = game.pos(p)
+      local b = bot[p]
+      if not y or game.dying(p) then
+        bot[p] = nil
+        game.press(p)
+      else
+        if not b then
+          -- At the start, or back from a death: the first place that is still ahead.
+          b = {at = 1, near = 1e9, stuck = 0, wait = 0}
+          bot[p] = b
+          while b.at < #ROUTE and ROUTE[b.at][3] > z + 60 do
+            b.at = b.at + 1
+          end
+        end
+        local r = ROUTE[b.at]
+        local d = ((r[1] - x) ^ 2 + (r[3] - z) ^ 2) ^ 0.5
+        if d < b.near - 8 then
+          b.near, b.stuck = d, 0
+        else
+          b.stuck = b.stuck + 1
+        end
+        if d < 45 and math.abs(r[2] - y) < 70 then
+          game.press(p)
+          b.wait = b.wait + 1
+          if b.wait > p % 4 * 12 then
+            -- At the exit the bot walks to and fro.
+            b.at, b.near, b.stuck, b.wait = b.at < #ROUTE and b.at + 1 or b.at - 1, 1e9, 0, 0
+          end
+        else
+          -- A jump, and a second one in the air.
+          local c = game.frame() % 40
+          local jump = b.stuck > 8 or r[2] > y + 25 and d < 200
+          game.walk(p, r[1], r[3], jump and (c < 8 or c >= 12 and c < 18) and 0x8000 or 0)
+        end
+      end
+    end
+  end
+end
+
+function on_start()
+  game.tips(false)
+end
 
 function on_join(p)
   game.show(p, "Chaos", 60)
@@ -563,34 +700,30 @@ function on_frame()
     if current and EFFECTS[current].set then
       EFFECTS[current].set(true)
     end
+    if not current then
+      game.hud_clear()
+    end
   end
   if current then
     local t = EFFECTS[current]
     if t.tick then
       t.tick(f, left)
     end
-    -- An effect that happens at once happens again every AGAIN frames. Its name shows for ONCE frames each time.
-    local named, until_ = true, left
-    if t.once then
-      if into % AGAIN == 0 then
-        t.once()
-      end
-      named = into % AGAIN < ONCE
-      until_ = ONCE - into % AGAIN
-      if until_ > left then
-        until_ = left
-      end
+    if t.once and into % AGAIN == 0 then
+      t.once()
     end
-    -- The name shows on every screen while the effect lasts. A player who comes in later sees it too. Red Light
-    -- shows the light's color.
-    if named and until_ % 10 == 0 then
-      local show = until_ < 20 and until_ or 20
-      local text = t.text and t.text() or t.name
-      for p = 0, 15 do
-        if game.has_player(p) then
-          game.show(p, text, show)
-        end
-      end
+    if into == 0 or t.once and into % AGAIN == 0 then
+      game.sound(-1, "select")
+    elseif left <= LAST and left % 20 == 0 then
+      game.sound(-1, "tick")
+    end
+    if into % 5 == 0 or t.text then
+      draw_name(t, left, into)
     end
   end
+  run_bots()
+end
+
+function on_leave(p)
+  bot[p], trail[p], from[p] = nil, nil, nil
 end

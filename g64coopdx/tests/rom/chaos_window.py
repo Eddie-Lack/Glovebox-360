@@ -6,7 +6,7 @@ shorter times, and the rule shows within a minute:
 
 - Lava Waves: low, short waves that start at once.
 - Hot Floor: as it is.
-- Shrinking World: a round of 30 seconds and steps of 35: the level restarts at 65 and at 30.
+- Shrinking World: sizes of 100, 65 and 30: the level restarts at 65 after 30 seconds, and then at 30.
 - Chaos: a new effect every 5 seconds, each effect in turn from about Mirror World on: the view's and the drawing's
   effects. The host prints the view hash before and after each view's draw: the two must be equal.
 
@@ -54,13 +54,13 @@ PACKS = {
                             ('game.option(1, "WAVE TIME", 15, 5, 30, 1, "S") * 20', "100")],
              [0.5, 1.5, 2.5, 3.5, 4.5]),
     "hot": ("hot-floor", [], [1.2, 1.6, 2.0, 2.4, 2.8]),
-    "shrink": ("shrinking-world", [('game.option(0, "ROUND TIME", 60, 20, 180, 10, "S") * 20', "600"),
-                                   ("local STEP = 10", "local STEP = 35")],
+    "shrink": ("shrinking-world", [("local SIZES = {100, 70, 50, 35}", "local SIZES = {100, 65, 30}")],
                [3, 40, 70]),
     "chaos": ("chaos", [("local GRACE = 200", "local GRACE = 0"),
                         ('return game.option(0, "EFFECT TIME", 30, 5, 120, 5, "S") * 20', "return 100"),
-                        ("local pick = mix(game.seed(), game.level(), k) % #EFFECTS + 1",
-                         "local pick = (k + %d) %% #EFFECTS + 1" % (effect_index("Mirror World") - 3))],
+                        ("local LATEST = 400", "local LATEST = 0"),
+                        ("local pick = effect_on(n)",
+                         "local pick = (n + %d) %% #EFFECTS + 1" % (effect_index("Mirror World") - 3))],
               [2.5 + 5 * i for i in range(32)]),
 }
 
