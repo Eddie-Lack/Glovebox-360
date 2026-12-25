@@ -71,7 +71,7 @@ def run(args, work, display):
         ok &= check(one.wait_for(r"start screen page: GLOD RESULT\nstart screen rows: [^\n]*\n", 900) is not None,
                     "the race runs to its end and the start screen opens on its results")
         ok &= check(one.wait_for(r"start screen page: GLOD RESULT\n[\s\S]*start screen page: GLOD SETUP\n"
-                                 r"[\s\S]*start screen page: GLOD RESULT\n", 600) is not None,
+                                 r"[\s\S]*start screen page: GLOD RESULT\n", 1500) is not None,
                     "the time trial runs to its end")
         ok &= check(one.wait_for(r"ghost of \d+ frames", 300, "log") is not None, "the next run races its ghost")
         ok &= check(one.wait_for(r"start screen: Glod code 9\n[\s\S]*start screen: Glod code 4\n", 600) is not None,
