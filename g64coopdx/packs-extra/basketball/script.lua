@@ -1,11 +1,11 @@
 -- Basketball: two teams on a court in the canvas. The game runs the match (game.hoops). This script reads the host's
 -- options, writes the board and the legend, and shows each event for a short time. The winner stays on the board
--- until the next game. The legend shows for 10 seconds after a player joins, at a tip-off, and while the player
+-- until the next game. The legend shows for 7 seconds after a player joins, at a tip-off, and while the player
 -- holds L.
 
 local LEVEL = 38
 local EVENT_FRAMES = 2 * 20       -- how long an event stays on the board, in frames
-local LEGEND_FRAMES = 10 * 20     -- how long the legend shows
+local LEGEND_FRAMES = 7 * 20      -- how long the legend shows
 
 local TEAM = { [0] = "RED", [1] = "BLUE" }
 local POWER = { "HOT", "SPEED", "BIG", "MAGNET", "FREEZE" }
@@ -17,6 +17,7 @@ local eventUntil = 0
 local legendOn = {}
 local legendUntil = {}            -- the frame each player's legend goes away
 local winText = ""
+local places = 0                  -- the places of both teams together
 
 local function clock(frames)
   local s = (frames + 19) // 20
@@ -44,13 +45,14 @@ local function event_text(kind, p, team, value)
   return ""
 end
 
+-- The game draws a line a little wider than it measures it. The space at each line's end keeps the text in the box.
 local function legend()
-  game.legend(1, "[A]  PASS / STEAL")
-  game.legend(2, "[B]  SHOOT / JUMP")
-  game.legend(3, "[Z]  TURBO")
-  game.legend(4, "[R]  PROTECT BALL")
-  game.legend(5, "[CD] [CU]  SWITCH")
-  game.legend(6, "[CR]  SHOVE")
+  game.legend(1, "[A]  PASS / STEAL ")
+  game.legend(2, "[B]  SHOOT / JUMP ")
+  game.legend(3, "[Z]  TURBO ")
+  game.legend(4, "[R]  PROTECT BALL ")
+  game.legend(5, "[CD] [CU]  SWITCH ")
+  game.legend(6, "[CR]  SHOVE ")
 end
 
 function on_join(p)
@@ -71,6 +73,7 @@ function on_frame()
   end
   local minutes = game.option(0, "GAME LENGTH", 3, 1, 10, 1, "MIN")
   local size = game.option(1, "TEAM SIZE", 3, 1, 5, 1)
+  places = 2 * size
   local bots = game.option(2, "BOTS", 2, 1, 3, 1, "EASY|MEDIUM|HARD")
   local power = game.option(3, "POWER-UPS", 1, 0, 1, 1, "OFF|ON")
   game.hoops(true, size, minutes, bots, power == 1)
@@ -110,5 +113,108 @@ function on_frame()
       legendOn[q] = want
       game.legend_show(q, want)
     end
+  end
+end
+
+-- The players that the computer plays (the Debug menu's Bots). With the ball a bot drives to the hoop, passes, shoots
+-- a three or drives again, in turn. Without it, it switches to the teammate nearest the ball, guards and steals.
+local RIM_X, MID_Z = 282, 1300
+local THREE = 190                 -- a bot's three starts this near the rim, outside the arc
+local DUNK = 58                   -- a dunk starts this near the rim
+local STEAL = 12                  -- a steal every so many frames
+local botHold = {}                -- how long each bot has held the ball, in frames
+local botTurn = {}                -- how often each bot has had it
+local botShot = {}                -- the frames a bot's B stays down
+local ballX, ballZ = 0, MID_Z     -- where a player last had the ball, or the hoop they shot at
+
+-- The player who holds the ball. nil for one of the match's own bots, or for nobody.
+local function ball_holder()
+  for q = 0, 15 do
+    if here[q] and game.hoops_has_ball(q) then return q end
+  end
+end
+
+local function bot_attack(p, x, z, rim)
+  local held = (botHold[p] or 0) + 1
+  botHold[p] = held
+  if held == 1 then botTurn[p] = (botTurn[p] or p) + 1 end
+  local move = botTurn[p] % 4
+  local d = math.sqrt((x - rim) ^ 2 + (z - MID_Z) ^ 2)
+  local down = botShot[p] or 0
+  if down > 0 then
+    -- B stays down for 8 frames and then goes up: the best release.
+    botShot[p] = down - 1
+    game.press(p, down > 1 and 0x4000 or 0, 0, 0)
+  elseif false then
+    game.press(p, held % 12 == 10 and 0x8000 or 0, 0, 0)
+  elseif move == 1 and held > 25 or held > 120 then
+    game.press(p, held % 4 < 2 and 0x8000 or 0, 0, 0)
+  elseif d < (move == 2 and THREE or DUNK) and held > 8 then
+    botShot[p] = 9
+    game.walk(p, rim, MID_Z, 0x4000)
+  else
+    game.walk(p, rim, MID_Z + (held // 30 % 2 == 0 and 40 or -40) * (d > 100 and 1 or 0), 0x2000)
+  end
+end
+
+local function bots()
+  local holder = ball_holder()
+  local f = game.frame()
+  local phase = game.hoops_phase()
+  local place = { [0] = 0, 0 }
+  if holder then
+    local x, _, z = game.pos(holder)
+    ballX, ballZ = x, z
+    if (botShot[holder] or 0) > 0 then
+      ballX, ballZ = game.hoops_team(holder) == 0 and RIM_X - 30 or 30 - RIM_X, MID_Z
+    end
+  end
+  local players = 0
+  for p = 0, 15 do
+    if here[p] and game.hoops_team(p) >= 0 then players = players + 1 end
+  end
+  for p = 0, 15 do
+    local team = here[p] and game.hoops_team(p) or -1
+    local x, _, z = game.pos(p)
+    if x and team >= 0 then
+      local n = place[team]
+      place[team] = n + 1
+      if game.bot(p) then
+        local rim = team == 0 and RIM_X or -RIM_X
+        if holder == p then
+          bot_attack(p, x, z, rim)
+        else
+          botHold[p], botShot[p] = 0, 0
+          local side = (n % 2 == 0 and 1 or -1) * (40 + 30 * (n // 2))
+          local press = (f + p * 5) % 20 == 0 and 0x0004 or 0
+          if holder and game.hoops_team(holder) == team then
+            game.walk(p, rim * 0.6, MID_Z + side * 1.5, 0)
+          elseif holder then
+            -- The first of the team goes to the ball. The others stand before their own hoop.
+            local a, _, c = game.pos(holder)
+            if n == 0 or math.abs(a - x) < 60 then
+              game.walk(p, a - (rim > 0 and 12 or -12), c, press | ((f + p) % STEAL == 0 and 0x8000 or 0))
+            else
+              game.walk(p, -rim * 0.7, MID_Z + side, press)
+            end
+          elseif players >= places and n < 2 and phase == 2 then
+            -- Nobody has the ball: two of the team look for it round the place where it was.
+            local turn = (f // 15 + 2 * n) % 4
+            game.walk(p, ballX + (turn < 2 and 40 or -40), ballZ + (turn % 3 == 0 and 40 or -40), 0)
+          else
+            game.walk(p, phase == 2 and -rim * 0.5 or 0, MID_Z + side,
+              press | ((f + p) % STEAL == 0 and 0x8000 or 0))
+          end
+        end
+      end
+    end
+  end
+end
+
+do
+  local match = on_frame
+  function on_frame()
+    match()
+    if game.level() == LEVEL then bots() end
   end
 end
