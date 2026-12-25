@@ -2602,9 +2602,9 @@ static void forge_poll(SDL_Window *window, const Settings *st) {
             c.lift = rt - lt;
             c.rise = rt - lt;
         }
-        if (netplay_forge_panel()->palette && lb && rb) {
-            /* Save: both bumpers held for a second, with the palette open. A press by mistake saves nothing, and
-               the two together turn and fly nothing. */
+        if ((netplay_forge_panel()->palette || !picked) && lb && rb) {
+            /* Save: both bumpers held for a second, with nothing picked or with the palette open. A press by mistake
+               saves nothing, and the two together turn and fly nothing. */
             static Uint32 since;
             static int saved;
             Uint32 now = SDL_GetTicks();
@@ -5934,6 +5934,10 @@ menu_again:
         wasOriginal = 0;
         tapPending = 0;
         gfx_interp_set(-1.0f);
+        /* The renderer keeps its last lines and faces: STUDIO's points and the collision views would stay on the start
+           screen. */
+        gfx_debug_lines(NULL, 0, 0);
+        gfx_debug_tris(NULL, 0, 0);
         plog_printf("g64coopdx: back to the start screen");
         goto menu_again;
     }

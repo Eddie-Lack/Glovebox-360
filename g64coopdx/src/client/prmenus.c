@@ -768,7 +768,7 @@ static void bind_capture(int action) { pr_bind_capture(&pr_in, action); }
 static void bind_clear(int action) { pr_bind_clear(&pr_set, action); }
 
 void pr_menus_init(void) {
-    static const pr_menu_hooks hooks = {bind_text, bind_capture, bind_clear, pr_message};
+    static const pr_menu_hooks hooks = {bind_text, bind_capture, bind_clear, pr_message, prt_button};
     int i;
     for (i = 0; i < PR_WARP_LEVELS; i++)
         levelNames[i] = g64_level_name(i);

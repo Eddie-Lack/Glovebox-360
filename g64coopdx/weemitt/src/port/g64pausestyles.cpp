@@ -188,11 +188,14 @@ void draw_pixel(ImDrawList *dl, const View &v, const netplay_pane &p, int ramp) 
         if (!p.hasValues) {
             pixel_text(dl, v, g.x0 + 30, y, 1.2f, col, line, -1);
         } else {
-            pixel_text(dl, v, g.x0 + 26, y, 1.0f, col, line, -1);
             char val[64], up[64];
             value_text(val, sizeof val, p, i);
             upper(up, sizeof up, val);
-            pixel_text(dl, v, (g.x0 + g.x1) * 0.5f + (g.x1 - g.x0) * 0.25f, y, 1.0f,
+            float mid = (g.x0 + g.x1) * 0.5f + (g.x1 - g.x0) * 0.25f;
+            /* A long name is drawn smaller where it would run into the value. */
+            float room = mid - pixel_width(up, 1.0f) * 0.5f - 8.0f - (g.x0 + 26), w = pixel_width(line, 1.0f);
+            pixel_text(dl, v, g.x0 + 26, y, up[0] && w > room ? room / w : 1.0f, col, line, -1);
+            pixel_text(dl, v, mid, y, 1.0f,
                        sel ? rgba(252, 216, 168, a) : col, up, 0);
         }
         /* The cursor: a solid arrow that blinks. */

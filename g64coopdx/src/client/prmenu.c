@@ -468,23 +468,32 @@ static void value_text(const pr_item *item, int arg, char *buf, int size) {
     }
 }
 
+static void button_name(char *buf, int size, int button, const char *name) {
+    const char *own = hooks.button ? hooks.button(button) : NULL;
+    pr_format(buf, size, "%s", own != NULL && own[0] != '\0' ? own : name);
+}
+
+/* The line names the buttons as the player's device has them: A and B are rows of the Controls window. */
 static const char *key_help(const pr_item *item, int count) {
-    if (count == 0 || item->kind == PR_ITEM_INFO)
-        return "B back";
-    switch (item->kind) {
-    case PR_ITEM_BIND:
-        return "A new binding  L clear  B back";
-    case PR_ITEM_TOGGLE:
-    case PR_ITEM_CHOICE:
-    case PR_ITEM_NUMBER:
-        return "A choose  B back  </> change";
-    case PR_ITEM_ACTION:
-        if (item->info != NULL && item->min != PR_HOLD)
-            return "A choose  B back  </> change";
-        return "A choose  B back";
-    default:
-        return "A choose  B back";
+    static char line[96];
+    char a[24], b[24], l[24];
+    const char *more = "";
+    button_name(a, sizeof a, PR_A, "A");
+    button_name(b, sizeof b, PR_B, "B");
+    button_name(l, sizeof l, PR_L, "L");
+    if (count == 0 || item->kind == PR_ITEM_INFO) {
+        pr_format(line, sizeof line, "%s back", b);
+        return line;
     }
+    if (item->kind == PR_ITEM_BIND) {
+        pr_format(line, sizeof line, "%s new binding  %s clear  %s back", a, l, b);
+        return line;
+    }
+    if (item->kind == PR_ITEM_TOGGLE || item->kind == PR_ITEM_CHOICE || item->kind == PR_ITEM_NUMBER ||
+        (item->kind == PR_ITEM_ACTION && item->info != NULL && item->min != PR_HOLD))
+        more = "  </> change";
+    pr_format(line, sizeof line, "%s choose  %s back%s", a, b, more);
+    return line;
 }
 
 /* Splits TEXT at the last space that keeps the first part within WIDTH pixels. */

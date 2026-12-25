@@ -1601,6 +1601,27 @@ static void script_session(Engine *e, void *boot) {
                       g64_ihost_hash_mismatches(host) == 0,
                   what);
         }
+        /* The host chooses a level, then the same one again: with a script it starts again for every player. */
+        for (k = 0; k < 2; k++) {
+            int id = g64_iclient_instance(player[0]), ok = 1;
+            g64_iclient_cheat(player[0], G64_CHEAT_SEND, 0, ATLANTIS1, 0);
+            for (; now < (uint32_t)(RUN + 200 * (k + 1)); now++) {
+                deliver();
+                g64_ihost_tick(host);
+                for (p = 0; p < THREE; p++) {
+                    rb_input in;
+                    memset(&in, 0, sizeof in);
+                    in.present = 1;
+                    g64_iclient_step(player[p], in);
+                }
+            }
+            for (p = 0; p < THREE; p++)
+                ok &= g64_iclient_level(player[p]) == ATLANTIS1 && g64_iclient_instance(player[p]) != id &&
+                      g64_iclient_desyncs(player[p]) == 0;
+            check(ok && g64_ihost_instances(host) == 1 && g64_ihost_hash_mismatches(host) == 0,
+                  k ? "the host chooses their own level: it starts again for everyone"
+                    : "the host chooses another level: everyone goes there");
+        }
     } else {
         check(0, "a host and two players start in the hub with a script");
     }

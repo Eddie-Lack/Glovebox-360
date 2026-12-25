@@ -119,6 +119,7 @@ typedef struct {
     void (*capture)(int action);
     void (*clear)(int action);
     void (*message)(const char *text); /* the HUD's message line; "" clears it */
+    const char *(*button)(int button); /* the name of what this player presses for a PR_ button */
 } pr_menu_hooks;
 
 extern uint8_t pr_menu_open;

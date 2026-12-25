@@ -1206,6 +1206,17 @@ static void json_string_out(FILE *f, const char *text) {
     fputc('"', f);
 }
 
+/* The search's "cache": each worker saves the game's state once every this many frames of the window. With a state for
+   every frame a long route takes tens of gigabytes, and the system stops programs. The states of all workers together
+   take a quarter of the computer's memory at most. */
+static long search_cache(int workers, size_t stateSize) {
+    int n = workers > 0 ? workers : SDL_GetCPUCount();
+    double room = SDL_GetSystemRAM() * (1024.0 * 1024.0) / 4.0;
+    double need = (double)n * (double)searchWindow * (double)stateSize;
+
+    return room > 0.0 && need > room ? (long)(need / room) + 1 : 1;
+}
+
 int studio_start_search(int workers, double seconds, const char *limits) {
     char path[1024];
     char cmd[4096] = "";
@@ -1322,8 +1333,8 @@ int studio_start_search(int workers, double seconds, const char *limits) {
     fprintf(f, ",\n  \"run\": \"base.events\",\n  \"window\": [0, %ld],\n  \"lookahead\": 200,\n", searchWindow);
     fprintf(f,
             "  \"out\": \".\",\n  \"workers\": %d,\n  \"seconds\": %g,\n  \"limits\": \"%s\",\n  \"loadFrames\": %d,\n"
-            "  \"points\": [\n",
-            workers, seconds, limits, STUDIO_LOAD_FRAMES);
+            "  \"cache\": %ld,\n  \"points\": [\n",
+            workers, seconds, limits, STUDIO_LOAD_FRAMES, search_cache(workers, info.total));
     for (i = 0; i < npoints; i++) {
         if (points[i].place) {
             fprintf(f, "    {\"place\": [%.9g, %.9g, %.9g], \"radius\": %.9g, \"of\": \"%s\"}", points[i].at[0],

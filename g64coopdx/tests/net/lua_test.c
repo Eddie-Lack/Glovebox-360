@@ -2023,7 +2023,7 @@ int main(void) {
               G64LuaGlobalOf(1, "mine") == 7 && G64LuaGlobalOf(0, "heard") == 1 && G64LuaGlobalOf(1, "heard") == 1 &&
               G64LuaGlobalOf(0, "option") == 3 && G64LuaGlobalOf(1, "option") == 5 &&
               G64LuaGlobalOf(0, "garibs") == 1 && G64LuaGlobalOf(1, "garibs") == 1 &&
-              strcmp(G64LuaShown(0), "second") == 0 && n == 2 && strcmp(items[0].text, "FIRST") == 0 &&
+              strcmp(G64LuaShown(0), "first\nsecond") == 0 && n == 2 && strcmp(items[0].text, "FIRST") == 0 &&
               strcmp(items[1].text, "SECOND") == 0;
         /* Hooks in the scripts' order: the first that answers decides, and the ones after it aren't asked. */
         r[0] = G64LuaBefore("before_hurt", 0, 1, 2);

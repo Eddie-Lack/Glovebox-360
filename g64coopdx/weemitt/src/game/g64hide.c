@@ -847,6 +847,10 @@ void G64SetInputLabels(const char *(*fn)(s32 input)) {
     inputLabel = fn;
 }
 
+const char *G64InputLabel(s32 input) {
+    return inputLabel != NULL && input >= 0 && input < G64_HIDE_INPUTS ? inputLabel(input) : NULL;
+}
+
 /* g64coopdx: the game's tips draw the N64's buttons as pictures, the help font's characters 0xA3 to 0xAD. With a
    keyboard or a PC pad, they become the names of what the player presses (G64SetInputLabels). The order is the
    font's, read from the ROM's font index. A, B, Z, the stick, R, C-left and C-right appear in the English tips, and
