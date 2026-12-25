@@ -1041,12 +1041,13 @@ void netplay_set_name(const char *name) {
 
 int netplay_name_chosen(void) { return nameChosen; }
 
-/* Player p's name as the program shows it: the name they typed, or "Player N" with their number. */
+/* Player p's name as the program shows it: the name they typed, or "Player N" with their number. It stays valid until
+   as many further calls as a session has players: a view may hold every player's name at once. */
 const char *netplay_display_name(int p) {
-    static char shown[4][G64_NAME_MAX + 12];
+    static char shown[G64_SESSION_MAX_PLAYERS][G64_NAME_MAX + 12];
     static int next;
     const char *name = session_name(p);
-    char *out = shown[next++ % 4];
+    char *out = shown[next++ % G64_SESSION_MAX_PLAYERS];
     if (name[0])
         snprintf(out, sizeof shown[0], "%s", name);
     else
