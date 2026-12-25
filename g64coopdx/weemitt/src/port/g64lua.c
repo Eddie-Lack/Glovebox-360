@@ -793,9 +793,9 @@ static G64HudItem *hud_item(void) {
 
 /* game.hud_text(p, x, y, text, color, size, left): a line of text on player p's screen, or every player's with -1. x and y
    are its middle, in the screen's 320 by 240 points. With left true, x is its left end and y its top, and its letters
-   are as large as the board's (game.board): line k of the board is at 14, 53 + 11 * k. The color is 0xRRGGBB, white by default, and the size 1 to 3,
-   1 by default. The text is cut to 40 characters of plain ASCII. {N} in it shows player N's name, as in
-   game.board. It stays until game.hud_clear. Gives false when the screens already hold 96 items. */
+   are as large as the board's (game.board): line k of the board is at 14, 53 + 11 * k. The color is 0xRRGGBB, white by
+   default, and the size 1 to 3, 1 by default. The text is cut to 40 characters of plain ASCII. {N} in it shows player
+   N's name, as in game.board. It stays until game.hud_clear. Gives false when the screens already hold 96 items. */
 static int api_hud_text(lua_State *L) {
     int p = hud_player_arg(L, 1);
     short x = hud_point_arg(L, 2, 0, 320), y = hud_point_arg(L, 3, 0, 240);
