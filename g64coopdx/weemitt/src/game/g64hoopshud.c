@@ -148,7 +148,7 @@ static const char *period(const G64HudMatch *m) {
     if (m->phase == G64_HOOPS_GAMEOVER)
         return "FINAL";
     if (!m->style)
-        return m->overtime ? "OT" : "1ST";
+        return m->overtime ? "OT" : "";
     /* The sim: Q1 to Q4, then OT, OT2 and on. */
     if (m->period <= 4) {
         put(buf, &at, sizeof buf, "Q");
@@ -175,11 +175,8 @@ static s32 since(const G64HudMatch *m) {
 
 /* The scoring team while a basket's flash lasts, or -1. */
 static s32 basket_team(const G64HudMatch *m, s32 frames) {
-    s32 dt = since(m);
-    if (m->evKind >= G64_HOOPS_EV_BASKET && m->evKind <= G64_HOOPS_EV_DUNK && dt >= 0 && dt < frames
-        && (m->evTeam == 0 || m->evTeam == 1))
-        return m->evTeam;
-    return -1;
+    s32 dt = m->frame - m->bkFrame;
+    return m->bkKind && dt >= 0 && dt < frames ? m->bkTeam : -1;
 }
 
 /* The ticker's text for the latest event, and its team (or -1). Returns 0 when no event shows. The game's end stays. */
@@ -218,6 +215,14 @@ static s32 ticker(const G64HudMatch *m, char *out, s32 size, s32 *team) {
             return 0;
         case G64_HOOPS_EV_OUT:
             put(out, &at, size, "OUT OF BOUNDS");
+            return 1;
+        case G64_HOOPS_EV_FOUL:
+            /* A foul on a basket that counts: the fouled team's free throw. */
+            if (m->evValue != 1 || *team < 0)
+                break;
+            *team = 1 - *team;
+            put(out, &at, size, teamName[*team]);
+            put(out, &at, size, "  AND ONE");
             return 1;
         case G64_HOOPS_EV_PERIOD:
             *team = -1;
@@ -464,7 +469,7 @@ static void digits(f32 x, f32 y, u32 rgb, f32 sc, const char *s, s32 align, s32 
 
 /* A score that pops after a basket: larger for a few frames. */
 static f32 pop(const G64HudMatch *m, s32 team) {
-    s32 dt = since(m);
+    s32 dt = m->frame - m->bkFrame;
     if (basket_team(m, POP_FRAMES) != team)
         return 1.0f;
     return 1.0f + 0.15f * (1.0f - dt / (f32)POP_FRAMES);
@@ -474,7 +479,7 @@ static f32 pop(const G64HudMatch *m, s32 team) {
    the winner's is brighter and the loser's darker. */
 static u32 slab(const G64HudMatch *m, s32 team) {
     u32 c = m->color[team];
-    s32 dt = since(m);
+    s32 dt = m->frame - m->bkFrame;
     if (m->phase == G64_HOOPS_GAMEOVER && (m->winner == 0 || m->winner == 1))
         return m->winner == team ? mix(c, 0xFFFFFF, 25) : mix(c, 0x000000, 60);
     if (basket_team(m, FLASH_FRAMES) != team)
@@ -484,10 +489,10 @@ static u32 slab(const G64HudMatch *m, s32 team) {
 
 /* "+2" or "+3" after a basket at (x, y), beside the score; it fades out. Returns 1 while it shows. */
 static s32 plus(const G64HudMatch *m, s32 team, f32 x, f32 y, s32 align, s32 side) {
-    s32 dt = since(m);
+    s32 dt = m->frame - m->bkFrame;
     if (basket_team(m, PLUS_FRAMES) != team)
         return 0;
-    text(x, y, 0xFFE070, dt < 30 ? 252 : 252 - (dt - 30) * 24, 1, 0.45f, m->evKind == G64_HOOPS_EV_THREE ? "+3" : "+2",
+    text(x, y, 0xFFE070, dt < 30 ? 252 : 252 - (dt - 30) * 24, 1, 0.45f, m->bkKind == G64_HOOPS_EV_THREE ? "+3" : "+2",
          align, side, 0);
     return 1;
 }

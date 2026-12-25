@@ -33,7 +33,12 @@
  *      switch brings player 0 nearer the ball. While player 2 holds the ball, player 0's C-down leaves player 2 with the
  *      ball in their place.
  *  10. The same in the sim, and player 0's C-right beside BLUE's ball handler is a foul.
- *   In runs 1, 2 and 4 to 10 no machine is told of a desync, every hash check of the host matches, frames were run
+ *  11. The arcade's overtime: two players who stand, one on each team without bots, tie at 0. At 0:00 both go to
+ *      their tip-off spots, the ball goes up in the middle, and the clocks start with it. The players' gloves then meet:
+ *      player 0 walks at player 1, and they stay 10 or more apart.
+ *  12. The sim's free throws after a switch: player 0 is fouled on a shot and presses C-down while the ball flies. They
+ *      change places with a bot, and player 0 shoots the free throws.
+ *   In runs 1, 2 and 4 to 11 no machine is told of a desync, every hash check of the host matches, frames were run
  *   again, and the mode's part of the hash is set on every machine.
  *   In every run the machines draw views as the window program does, each its own way: machine 0 after every frame,
  *   machine 1 after every third frame, machine 2 never. Each view takes an arena in turn (none, the whole arena, the
@@ -69,6 +74,7 @@ int G64HoopsPhase(void);
 int G64HoopsTestBall(int *holder, float *x, float *y, float *z);
 int G64HoopsTestCount(int which);
 int G64HoopsTestSwitches(void);
+int G64HoopsTestFouled(void);
 int G64HoopsTestEntity(int i, int *team, float *x, float *z);
 int G64HoopsRunning(void);
 int G64HoopsStyle(void);
@@ -143,6 +149,10 @@ static int playing;
    a call for a pass from a teammate. */
 static unsigned press[PLAYERS];
 static int calling;
+/* Run 11: player 0 walks at player 1. */
+static int walkInto;
+/* Run 12: player 0 shoots from 80 to 170 in front of the rim, where the defenders stand. */
+static int closeShots;
 /* What machine 0's game showed, frame by frame: the longest time a loose ball lay, in frames. */
 static int looseNow, looseMax;
 /* The sim's baskets in machine 0's game: how many, and the ball's lowest and highest place in the frame of each (it
@@ -265,6 +275,10 @@ static rb_input play(uint32_t f) {
             tx = rimX - (team == 0 ? 60.0f : -60.0f);
             tz = 1300.0f + 150.0f;
         }
+        if (closeShots) {
+            tx = rimX - (team == 0 ? 1.0f : -1.0f) * (80.0f + 30.0f * (float)(possessions / 2 % 4));
+            tz = 1300.0f;
+        }
     } else {
         tx = bx;
         tz = bz;
@@ -283,7 +297,7 @@ static rb_input play(uint32_t f) {
                 in.buttons |= 0x8000; /* A: a pass */
         } else {
             float rx = rimX - x, rz = 1300.0f - z;
-            if (bHeld || (d < 400.0f && rx * rx + rz * rz > 100.0f * 100.0f)) {
+            if (bHeld || (d < 400.0f && rx * rx + rz * rz > (closeShots ? 40.0f * 40.0f : 100.0f * 100.0f))) {
                 if (bHeld == 0)
                     shotsAtHold = G64HoopsTestCount(PLAYER_SHOTS);
                 if (bHeld < 8)
@@ -312,10 +326,24 @@ static rb_input play(uint32_t f) {
    other machines' guesses about it are sometimes wrong, and the games go back and run frames again. */
 static rb_input controller(int p, uint32_t f) {
     rb_input in;
-    if (playing && p == 0)
-        return play(f);
+    if (playing && p == 0) {
+        in = play(f);
+        in.buttons |= (uint16_t)press[0];
+        press[0] = 0;
+        return in;
+    }
     memset(&in, 0, sizeof in);
     in.present = 1;
+    if (walkInto && p == 0) {
+        float x0, y0, z0, x1, y1, z1, d;
+        if (in_game(0) && G64PlayerPosition(0, &x0, &y0, &z0) && G64PlayerPosition(1, &x1, &y1, &z1)) {
+            d = sqrtf((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+            if (d > 1.0f) {
+                in.x = (signed char)((x1 - x0) / d * 70.0f);
+                in.y = (signed char)(-(z1 - z0) / d * 70.0f);
+            }
+        }
+    }
     if (p == 1)
         in.x = (int8_t)((f / 13) % 2 ? 3 : -3);
     if (calling && p == 2 && f % 20 == 0)
@@ -1397,6 +1425,114 @@ static void switch_game(Engine *e, const void *boot, int sim) {
     stop(e, rom, romSize);
 }
 
+/* Run 11: the arcade's overtime starts with a tip-off, and players stand apart. */
+static const char tieLines[] =
+    "\nlocal tieOption = game.option\n"
+    "game.option = function(i, ...)\n"
+    "  if i <= 1 then return 1 end\n"
+    "  return tieOption(i, ...)\n"
+    "end\n";
+
+static void overtime_game(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400];
+    int frames, k, t, holder, state, clockAtTip, tip = 0, away = 0;
+    float x[2], z[2], bx, by, bz, d, near = 1e9f;
+    playing = 0;
+    bossesOff = 1;
+    startLevel = CANVAS;
+    if (!start(e, boot, PLAYERS, 3u, script, tieLines))
+        return;
+    for (frames = 0; frames < 3000 && !(in_game(0) && G64HoopsPhase() == 2); frames++)
+        run(1);
+    for (frames = 0; frames < 3000; frames++) {
+        run(1);
+        in_game(0);
+        if (G64HoopsPhase() == 1) {
+            tip = 1;
+            break;
+        }
+        away |= G64HoopsPhase() == 5;
+    }
+    run(20);
+    in_game(0);
+    state = G64HoopsTestBall(&holder, &bx, &by, &bz);
+    for (k = 0; k < 2; k++)
+        G64HoopsTestEntity(k, &t, &x[k], &z[k]);
+    clockAtTip = G64HoopsClock();
+    /* Nobody jumps: the loose ball goes to a player after STALL frames, and the clocks start. */
+    run(STALL + 60);
+    in_game(0);
+    snprintf(text, sizeof text,
+             "overtime at %d : %d after %d frames: a tip-off %d (no play before it: %d), the ball in the middle %d, players "
+             "at %.0f and %.0f, the clock %d; then phase %d and the clock %d",
+             G64HoopsScore(0), G64HoopsScore(1), frames, tip, !away, state == DEAD && bx == 0.0f && bz == 1300.0f, x[0],
+             x[1], clockAtTip, G64HoopsPhase(), G64HoopsClock());
+    check(tip && !away && G64HoopsScore(0) == G64HoopsScore(1) && state == DEAD && bx == 0.0f && bz == 1300.0f &&
+              x[0] == -50.0f && x[1] == 50.0f && clockAtTip == 600 && G64HoopsPhase() == 5 && G64HoopsClock() < 600,
+          text);
+    walkInto = 1;
+    for (frames = 0; frames < 300; frames++) {
+        run(1);
+        in_game(0);
+        for (k = 0; k < 2; k++)
+            G64HoopsTestEntity(k, &t, &x[k], &z[k]);
+        d = sqrtf((x[0] - x[1]) * (x[0] - x[1]) + (z[0] - z[1]) * (z[0] - z[1]));
+        if (d < near)
+            near = d;
+    }
+    walkInto = 0;
+    snprintf(text, sizeof text, "player 0 walks at player 1 for 300 frames: they were at least %.1f apart", near);
+    check(near >= 10.0f && near < 20.0f, text);
+    hashed("the arcade's overtime", CANVAS, 1);
+    clean("the arcade's overtime");
+    stop(e, rom, romSize);
+}
+
+/* Run 12: a fouled shooter who switches keeps the free throws. One machine, without views. */
+static void fouled_switch(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400];
+    int frames, sw = -1, fouled = 0, switched = 0, kept = 0, holder;
+    float x, y, z;
+    playing = closeShots = 1;
+    noViews = 1;
+    bossesOff = 1;
+    startLevel = CANVAS;
+    if (!start(e, boot, 1, 1u, simScript, simLines))
+        return;
+    for (frames = 0; frames < 40000 && switched < 1; frames++) {
+        run(1);
+        in_game(0);
+        if (G64HoopsPhase() == 2 && G64HoopsTestFouled() >= 0 && G64HoopsTestBall(&holder, &x, &y, &z) == FLIGHT) {
+            if (sw < 0 && G64HoopsTestFouled() == 0) {
+                fouled++;
+                sw = G64HoopsTestSwitches();
+            }
+            /* C-down, then C-up, until one of them switches. */
+            if (sw >= 0 && G64HoopsTestSwitches() == sw)
+                press[0] = (frames & 1) == 0 ? 0 : (frames & 2) ? 0x0004 : 0x0008;
+        } else if (G64HoopsPhase() == 6 && sw >= 0) {
+            if (G64HoopsTestBall(&holder, &x, &y, &z) != HELD)
+                continue;
+            if (G64HoopsTestSwitches() > sw) {
+                switched++;
+                kept += holder == 0;
+            }
+            sw = -1;
+        }
+    }
+    snprintf(text, sizeof text,
+             "player 0 was fouled on %d shots in %d frames and switched to a bot after %d; they shot the free throws of %d",
+             fouled, frames, switched, kept);
+    check(switched >= 1 && kept == switched, text);
+    playing = closeShots = 0;
+    noViews = 0;
+    stop(e, rom, romSize);
+}
+
 /* hoops ROM stats SEED [BOTS [MINUTES [SIZE [arcade]]]]: one game of the Basketball Sim pack (or with arcade, of the
    Basketball pack) with bots alone (the match leaves the player out), on one machine with no views, from session seed
    SEED. SIZE is the team size (3 unless given). It prints each team's counts for tuning and checks nothing. make hoops
@@ -1515,6 +1651,10 @@ int main(int argc, char **argv) {
         switch_game(e, boot, 0);
     if (argc <= 2 || atoi(argv[2]) == 10)
         switch_game(e, boot, 1);
+    if (argc <= 2 || atoi(argv[2]) == 11)
+        overtime_game(e, boot);
+    if (argc <= 2 || atoi(argv[2]) == 12)
+        fouled_switch(e, boot);
     printf("%s the basketball pack plays its match and keeps the game the same on every machine\n",
            failed ? "FAIL" : "ok  ");
     free(boot);

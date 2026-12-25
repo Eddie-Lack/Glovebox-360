@@ -157,6 +157,9 @@ local function bot_attack(p, x, z, rim)
   end
 end
 
+-- Where a team's players wait while a teammate has the ball: as a part of the way to the rim, and across the court.
+local SPOTS = { { 0.55, -110 }, { 0.55, 110 }, { 0.85, -140 }, { 0.85, 140 }, { 0.15, 0 } }
+
 local function bots()
   local holder = ball_holder()
   local f = game.frame()
@@ -169,9 +172,18 @@ local function bots()
       ballX, ballZ = game.hoops_team(holder) == 0 and RIM_X - 30 or 30 - RIM_X, MID_Z
     end
   end
+  -- Each team's players in their order, and the one of each team who is nearest to the holder.
   local players = 0
+  local list, near, best = { [0] = {}, {} }, {}, {}
   for p = 0, 15 do
-    if here[p] and game.hoops_team(p) >= 0 then players = players + 1 end
+    local team = here[p] and game.hoops_team(p) or -1
+    local x, _, z = game.pos(p)
+    if x and team >= 0 then
+      players = players + 1
+      table.insert(list[team], p)
+      local d = (x - ballX) ^ 2 + (z - ballZ) ^ 2
+      if not best[team] or d < best[team] then near[team], best[team] = p, d end
+    end
   end
   for p = 0, 15 do
     local team = here[p] and game.hoops_team(p) or -1
@@ -188,12 +200,18 @@ local function bots()
           local side = (n % 2 == 0 and 1 or -1) * (40 + 30 * (n // 2))
           local press = (f + p * 5) % 20 == 0 and 0x0004 or 0
           if holder and game.hoops_team(holder) == team then
-            game.walk(p, rim * 0.6, MID_Z + side * 1.5, 0)
+            local spot = SPOTS[n % #SPOTS + 1]
+            game.walk(p, rim * spot[1], MID_Z + spot[2], 0)
           elseif holder then
-            -- The first of the team goes to the ball. The others stand before their own hoop.
+            -- The nearest of the team goes to the ball. The others stand between their opponent and their own hoop.
             local a, _, c = game.pos(holder)
-            if n == 0 or math.abs(a - x) < 60 then
+            local man = list[1 - team][n + 1]
+            local mx, _, mz = 0, 0, MID_Z
+            if man then mx, _, mz = game.pos(man) end
+            if near[team] == p then
               game.walk(p, a - (rim > 0 and 12 or -12), c, press | ((f + p) % STEAL == 0 and 0x8000 or 0))
+            elseif man and man ~= holder then
+              game.walk(p, mx + (-rim - mx) * 0.2, mz + (MID_Z - mz) * 0.2, press)
             else
               game.walk(p, -rim * 0.7, MID_Z + side, press)
             end
