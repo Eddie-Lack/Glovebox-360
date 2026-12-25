@@ -62,8 +62,10 @@ def run(args, work, display):
     folder = os.path.join(home, "g64coopdx", "Glover")
     shutil.copytree(os.path.join(ROOT, "packs-extra", "glod"), os.path.join(folder, "packs", "glod"))
     env = {"G64_LAUNCHER_KEYS": ";".join(",".join(v) for v in (FIRST, SECOND, THIRD, FOURTH)), "G64_TEST_MENU_LOG": "1",
-           # The throttle, and the pause menu for a moment in each race. The race stands still meanwhile.
-           "G64_TEST_INPUT": "1-99999:8000:0:0;200-200:9000:0:0", "G64_TEST_PAUSE_HOLD": "30"}
+           # The throttle, and the pause menu for a moment in each race. The race stands still meanwhile. A button held
+           # as the menu closes counts once it was let go.
+           "G64_TEST_INPUT": "1-199:8000:0:0;200-200:9000:0:0;220-99999:8000:0:0", "G64_TEST_PAUSE_HOLD": "30",
+           "WEEMITT_WINDOW_SIZE": "640x480"}
     if args.shots:
         env["G64_TEST_SHOTS"] = os.path.join(args.shots, "glod-") + ":300,1500,2600"
     one = Program(args, work, "glod", display, env, [])
