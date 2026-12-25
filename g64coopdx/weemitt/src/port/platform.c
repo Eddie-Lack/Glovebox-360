@@ -939,6 +939,7 @@ int port_pad_nav(void) {
 
 /* g64coopdx: solo's name screen is open, and the keyboard types there (G64SoloType in g64solo.c). */
 static int nameTyping;
+#define NAME_QUIET_MS 150
 void G64SoloType(int c);
 unsigned G64NameScreenOpen(void);
 
@@ -5057,12 +5058,19 @@ menu_again:
                input is recorded: a replay has only the pad. The keys held as it closes give the game nothing until
                they are let go. */
             static unsigned seen;
-            static int quiet = 99;
+            static Uint32 updatedAt;
+            static int open;
             unsigned u = G64NameScreenOpen();
             int was = nameTyping;
-            quiet = u != seen ? 0 : quiet < 99 ? quiet + 1 : quiet;
+            /* The screen updates 30 times a second at most, at any frame rate of the window. */
+            if (u != seen) {
+                updatedAt = SDL_GetTicks();
+                open = 1;
+            } else if (SDL_GetTicks() - updatedAt >= NAME_QUIET_MS) {
+                open = 0;
+            }
             seen = u;
-            nameTyping = soloConsole && quiet < 4 && !rec_active() && !menu_takes_keys();
+            nameTyping = soloConsole && open && !rec_active() && !menu_takes_keys();
             if (was && !nameTyping) {
                 launcherHeldArm = 1;
             }

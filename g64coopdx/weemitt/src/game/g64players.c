@@ -78,6 +78,7 @@ void ProcessInput(void);
 void UpdateActorPositionDependencies(void);
 void MoveBall(void);
 void MoveHand(void);
+void EnemyDropBall(void);
 void MoveCam(void);
 void PlayerSpinCamera(void);
 void RestartPlayer(void);
@@ -4734,9 +4735,10 @@ static void forge_shift(const Vec3 *d) {
 }
 
 /* 1 when the player in the globals may be parked now. A glove that is dying, that an enemy holds or that rides
-   something stays in play. */
+   something stays in play. An enemy that holds the ball drops it. */
 static s32 forge_may_park(s32 player) {
-    return !handControl.deathTimer && !handControl.attachedTo && !ballControl.enemy
+    return !handControl.deathTimer && !handControl.attachedTo
+           && (!ballControl.enemy || (ballControl.enemy->state != NULL && ballControl.enemy->state->index != -1))
            && (hand.link == NULL || hand.link == &ball) && restarts[player].timer == 0
            && (controlMethod == CONTROL_HAND || controlMethod == CONTROL_BALL);
 }
@@ -4775,6 +4777,10 @@ s32 G64ForgePark(s32 player) {
         swap_slot((G64Slot *)slots[i]);
     ok = forge_may_park(player);
     if (ok) {
+        if (ballControl.enemy) {
+            ball.link = NULL;
+            EnemyDropBall();
+        }
         d.x = 0.0f;
         d.y = G64_FORGE_PARK_LIFT;
         d.z = 0.0f;

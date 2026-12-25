@@ -98,6 +98,7 @@ def run(args, work, display):
                 "a race of the tournament has no way to another track or to other rules (%s)" % menus[:1])
     ok &= check(len(menus) > 1 and "Level select" in menus[1] and "Mod options" in menus[1] and
                 "Checkpoint" not in menus[1], "a time trial has both, and no Checkpoint (%s)" % menus[1:2])
+    ok &= check("Back to the hub" not in text, "no race has a way to the hub")
     rows = rows_of(found, "GLOD MODES")
     ok &= check(rows == ["TOURNAMENT", "FREE PLAY", "TIME TRIAL", "GARIB DASH", "BALL RUN"],
                 "a slot's modes (%s)" % rows)

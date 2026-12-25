@@ -384,9 +384,16 @@ def saved_pack(args, work, display, folder, raft):
         ok &= check(r.returncode == 0, "the pack tool's check takes the saved pack")
         if r.returncode != 0:
             print(r.stdout.decode(errors="replace"))
+    # The player's own level with a long name and without "Forge".
+    named = os.path.join(os.path.dirname(folder), "forge-castle-of-the-seven-red-targets")
+    shutil.copytree(folder, named, dirs_exist_ok=True)
+    with open(os.path.join(named, "pack.txt"), encoding="utf-8") as f:
+        text = f.read()
+    with open(os.path.join(named, "pack.txt"), "w", encoding="utf-8") as f:
+        f.write(text.replace("Forge Garib Island", "Castle of the seven red targets"))
     two = Program(args, work, "forge-saved", display, {"WEEMITT_WINDOW_SIZE": "960x720", "G64_TEST_FORGE_PICK": raft,
                                                        "G64_TEST_FORGE_PANEL": "1"},
-                  ["--try-pack", folder])
+                  ["--try-pack", named])
     try:
         ok &= check(two.wait_for(r"level 10, frame 300", 90, "log") is not None, "the saved pack's level plays")
         time.sleep(1)
@@ -409,7 +416,7 @@ def saved_pack(args, work, display, folder, raft):
         ok &= check(two.wait_for(r"forge: saved .* \(0 changes", 10, "log") is not None and picked,
                     "a save with an untouched object picked writes no change")
         # The saved pack opened again keeps its name: a save goes over it, not into a new pack.
-        ok &= check(re.search(r'forge: saved "Forge Garib Island" to', two.log()) is not None,
+        ok &= check(re.search(r'forge: saved "Castle of the seven red targets" to', two.log()) is not None,
                     "the pack opened again saves under its own name")
         ok &= refusals(two, display, wid)
         two.wait_for(r"NEVER", 3, "log")
