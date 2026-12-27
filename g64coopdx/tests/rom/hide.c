@@ -1177,6 +1177,49 @@ static void walks(Engine *e, const void *boot, int level, int noBosses, int play
     stop(e, rom, romSize);
 }
 
+/* ---- The start places of a level whose start area is narrower than the players' row */
+
+int G64HunterClear(const float *a, const float *b);
+
+/* Carnival 1's start area has a wall 60 units from the start spot. Each of 4 players who start with the level has no
+   wall between its place and the first player's, and no two players share a place. */
+static void start_places(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    float at[PLAYERS][3];
+    int n, p, q, ok, got = 0, clear = 0, apart = 1;
+    settlePresses = aPresses = bHeld = 0;
+    startLevel = 15;
+    ok = start(e, boot, PLAYERS, (1u << PLAYERS) - 1, "tests/rom/disguise.lua", "\ntestPlayers, testAt = 4, 100000\n");
+    startLevel = ATLANTIS1;
+    if (!ok)
+        return;
+    for (n = 0; n < 400 && !got; n++) {
+        run(1);
+        got = in_game(0) && G64PlayerPosition(PLAYERS - 1, &at[0][0], &at[0][1], &at[0][2]);
+    }
+    for (p = 0; got && p < PLAYERS; p++) {
+        G64PlayerPosition(p, &at[p][0], &at[p][1], &at[p][2]);
+        at[p][1] += 20.0f;
+    }
+    run(200);
+    clean("the start places");
+    /* The look for a wall may update a platform's faces, so it comes after the hashes. */
+    in_game(0);
+    for (p = 1; got && p < PLAYERS; p++) {
+        clear += G64HunterClear(at[0], at[p]);
+        for (q = 0; q < p; q++)
+            apart &= fabsf(at[p][0] - at[q][0]) + fabsf(at[p][2] - at[q][2]) > 30.0f;
+    }
+    snprintf(text, sizeof text,
+             "Carnival 1 with %d players: %d of %d start with no wall between them and the first player, each at a "
+             "place of its own",
+             PLAYERS, clear, PLAYERS - 1);
+    check(got && clear == PLAYERS - 1 && apart, text);
+    stop(e, rom, romSize);
+}
+
 int main(int argc, char **argv) {
     EngineOptions opt;
     Engine *e;
@@ -1215,6 +1258,7 @@ int main(int argc, char **argv) {
     together(e, boot);
     bosses(e, boot);
     props_everywhere(e, boot);
+    start_places(e, boot);
     printf("%s the extra game-mode packs keep their rules and the game the same on every machine\n",
            failed ? "FAIL" : "ok  ");
     free(boot);

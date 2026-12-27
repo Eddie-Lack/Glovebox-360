@@ -52,6 +52,7 @@ PORT_C_BEGIN
 #include "g64hoops.h"
 #include "g64rules.h"
 #include "g64hide.h"
+#include "g64hunter.h"
 #include "g64chaos.h"
 #include "g64cheats.h"
 #include "g64nonstop.h"
@@ -620,12 +621,72 @@ static G64Slot *copy_globals(void) {
     return s;
 }
 
+/* g64coopdx: the players who start with the level stand in a row from the start spot, 40 units apart. A level's
+   wall may cross the row (Carnival 1's start area is 60 units wide there). A player whose place has a wall between
+   it and the start spot takes the nearest free place of a grid around the spot instead: one with no wall between,
+   and floor at about the spot's height. With no such place the player keeps the row. Every machine runs the same. */
+#define START_GAP 40.0f
+#define START_RINGS 4
+#define START_EYE 20.0f
+#define START_FLOOR 40.0f
+static u8 startCell[2 * START_RINGS + 1][2 * START_RINGS + 1];
+
+static s32 start_clear(const Vec3 *spot, const Vec3 *place) {
+    Vec3 a = *spot, b = *place;
+    a.y += START_EYE;
+    b.y += START_EYE;
+    return G64HunterClear(&a, &b);
+}
+
+static s32 start_place(s32 i, const Vec3 *spot, Vec3 *place) {
+    s32 r, dx, dz;
+    Vec3 *floor;
+    Platform *plat;
+    Vec3 from = *spot;
+    f32 here, there;
+    place->x = spot->x + START_GAP * i;
+    place->y = spot->y;
+    place->z = spot->z;
+    if (start_clear(spot, place))
+        return 0;
+    here = Altitude(&from, &floor, &plat, NULL);
+    if (here < 0.0f)
+        return 0;
+    for (r = 1; r <= START_RINGS; r++)
+        for (dz = -r; dz <= r; dz++)
+            for (dx = -r; dx <= r; dx++) {
+                Vec3 at = *spot;
+                if (dx != -r && dx != r && dz != -r && dz != r)
+                    continue;
+                /* The row's places belong to the players of the row. */
+                if (dz == 0 && dx > 0 && dx < slotCount)
+                    continue;
+                if (startCell[dz + START_RINGS][dx + START_RINGS])
+                    continue;
+                at.x += START_GAP * dx;
+                at.z += START_GAP * dz;
+                if (!start_clear(spot, &at))
+                    continue;
+                there = Altitude(&at, &floor, &plat, NULL);
+                if (there < 0.0f || there - here > START_FLOOR || here - there > START_FLOOR)
+                    continue;
+                startCell[dz + START_RINGS][dx + START_RINGS] = 1;
+                *place = at;
+                return 1;
+            }
+    return 0;
+}
+
 /* Makes slot i, for a player who starts with the level as a copy of the player in the globals. */
 static void new_slot(s32 i) {
     G64Slot *s = copy_globals();
+    Vec3 place;
     /* Side by side, not inside each other. */
-    s->hand.pos.x += 40.0f * i;
-    s->ball.pos.x += 40.0f * i;
+    start_place(i, &s->hand.pos, &place);
+    s->ball.pos.x += place.x - s->hand.pos.x;
+    s->ball.pos.z += place.z - s->hand.pos.z;
+    s->hand.pos.x = place.x;
+    s->hand.pos.z = place.z;
     add_slot(i, s);
     /* A copy taken during the level's opening respawn goes on with it (the level may start the glove below the
        floor). */
@@ -721,6 +782,7 @@ void G64ExtraPlayersStart(void) {
     if (g64Players < 2 || hand_block_size() > HAND_BLOCK_MAX)
         return;
     slotCount = g64Players > G64_MAX_PLAYERS ? G64_MAX_PLAYERS : g64Players;
+    memset(startCell, 0, sizeof startCell);
     for (i = 1; i < slotCount; i++) {
         if ((cameLate >> g64Member[i]) & 1)
             new_late_slot(i);

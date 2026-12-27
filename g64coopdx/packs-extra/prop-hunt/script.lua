@@ -571,8 +571,64 @@ local function bot_hide(p, t)
   end
 end
 
+-- Each hider's way from the start: a place for every second of the hiding time. A seeker with nobody in sight walks
+-- one hider's way from the place nearest to it, looks around where the way ends, and takes another hider's way after
+-- a while. A level's walls have doors, and a way leads through them.
+local way, wayRound, botWay = {}, 0, {}
+
+local function bot_ways(f)
+  if wayRound ~= round then
+    way, wayRound, botWay = {}, round, {}
+  end
+  if phase == "hide" and f % 20 == 0 then
+    for p = 0, 15 do
+      local x, _, z = game.pos(p)
+      if here[p] and role[p] == "hider" and x then
+        way[p] = way[p] or {}
+        way[p][#way[p] + 1] = {x, z}
+      end
+    end
+  end
+end
+
+local function bot_search(p)
+  local f, w = game.frame(), botWay[p]
+  local x, _, z = game.pos(p)
+  if not w or f > w.till or role[w.who] ~= "hider" then
+    local left = {}
+    for q = 0, 15 do
+      if here[q] and role[q] == "hider" and way[q] then left[#left + 1] = q end
+    end
+    if #left == 0 then
+      bot_go(p, bot_roam(p, 800))
+      return
+    end
+    w = {who = left[game.random(#left)], at = 1, till = f + 500 + game.random(300), look = 0}
+    local best
+    for i = 1, #way[w.who] do
+      local d = (way[w.who][i][1] - x) ^ 2 + (way[w.who][i][2] - z) ^ 2
+      if not best or d < best then best, w.at = d, i end
+    end
+    botWay[p] = w
+  end
+  local places = way[w.who]
+  while w.at < #places and (places[w.at][1] - x) ^ 2 + (places[w.at][2] - z) ^ 2 < 3600 do
+    w.at = w.at + 1
+  end
+  local g = places[w.at]
+  if w.at < #places or (g[1] - x) ^ 2 + (g[2] - z) ^ 2 > 3600 and w.look == 0 then
+    bot_go(p, g[1], g[2])
+    return
+  end
+  if f > w.look then
+    w.look, w.x, w.z = f + 60 + game.random(60), g[1] + game.random(600) - 300, g[2] + game.random(600) - 300
+  end
+  bot_go(p, w.x, w.z)
+end
+
 local function bots()
   local f = game.frame()
+  bot_ways(f)
   for p = 0, 15 do
     if here[p] and game.bot(p) and not game.dying(p) then
       if not home then
@@ -585,7 +641,7 @@ local function bots()
           local x, _, z = game.pos(q)
           bot_go(p, x, z, d < 90 and f % 16 < 5 and 0x8000 or 0)
         else
-          bot_go(p, bot_roam(p, 800))
+          bot_search(p)
         end
       elseif role[p] == "hider" then
         bot_hide(p, f - phaseFrom)
