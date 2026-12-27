@@ -36,9 +36,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             o->progress.hub_target > G64_MAX_HUB || o->progress.hub_level > G64_MAX_HUB || o->levels_done < 0 ||
             o->levels_done > 30 || memchr(o->name, 0, sizeof o->name) == NULL)
             abort();
+        /* A space stays inside a name, never at its end. */
         for (k = 0; o->name[k]; k++)
             if (!((o->name[k] >= 'A' && o->name[k] <= 'Z') || (o->name[k] >= '0' && o->name[k] <= '9') ||
-                  strchr("!?:-'.,", o->name[k])))
+                  strchr("!?:-'.,", o->name[k]) || (o->name[k] == ' ' && o->name[k + 1])))
                 abort();
     }
     if (size < sizeof file)
