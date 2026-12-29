@@ -40,6 +40,7 @@ int G64PlayerCheckpoint(int p);
 int G64GatePosition(int k, float *x, float *y, float *z);
 int G64LuaActive(void);
 double G64LuaGlobal(const char *name);
+int G64PlayerInLevel(int player);
 const char *G64LuaShown(int player);
 const char *G64LuaBallText(int player);
 int G64TestRuleLine(int k, float *ends);
@@ -586,6 +587,206 @@ static void race(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
+/* ---- A place that a player left and another player takes */
+
+static void leave(int p) {
+    g64_ihost_drop(host, p);
+    g64_iclient_free(player[p]);
+    player[p] = NULL;
+}
+
+static void come(Engine *e, const void *boot, int p) {
+    uint32_t none[16][2];
+    memset(none, 0, sizeof none);
+    g64_ihost_add(host, p);
+    player[p] = g64_iclient_new_with(e, boot, players, (1u << players) - 1, none, p, ATLANTIS1, WINDOW, DEADLINE,
+                                     player_send, &ids[p]);
+}
+
+/* The test's lines for the packs that color a ball: testWrong counts the frames in which a ball has the script's
+   color and its player isn't the one the script marks (MARKED is the script's own test of that). */
+#define TINT_EXTRA(FORCE, MARKED)                                                                                      \
+    "\ntestWrong, testTinted = 0, 0\n"                                                                                \
+    "local testColor = {}\n"                                                                                           \
+    "local testTint = game.tint_ball\n"                                                                                \
+    "game.tint_ball = function(p, c) testColor[p] = c; if c then testTinted = testTinted + 1 end; testTint(p, c) end\n" \
+    "local testFrame = on_frame\n"                                                                                     \
+    "function on_frame()\n"                                                                                            \
+    "  local f = game.frame()\n"                                                                                       \
+    "  if f >= 100 and f < 260 and here[1] then " FORCE " end\n"                                                       \
+    "  testFrame()\n"                                                                                                  \
+    "  for p = 0, 15 do\n"                                                                                             \
+    "    if testColor[p] and not (" MARKED ") then testWrong = testWrong + 1 end\n"                                    \
+    "  end\n"                                                                                                          \
+    "end\n"
+
+static const char potatoPlaceExtra[] = TINT_EXTRA("if holder and holder ~= 1 then give(1) end", "holder == p");
+static const char tagPlaceExtra[] = TINT_EXTRA("if phase == 'play' then it = 1 end", "marked == p");
+/* Hide and Seek's first seeker is player 1. testSeekers counts the seekers, testRole1 is 1 while player 1 hides. */
+static const char hidePlaceExtra[] =
+    "\ngame.seed = function() return 1 end\n" TINT_EXTRA("", "marked[p]")
+    "testSeekers, testRole1 = 0, 0\n"
+    "local testCount = on_frame\n"
+    "function on_frame()\n"
+    "  testCount()\n"
+    "  testSeekers = 0\n"
+    "  for p = 0, 15 do if here[p] and role[p] == 'seeker' then testSeekers = testSeekers + 1 end end\n"
+    "  testRole1 = here[1] and role[1] == 'hider' and 1 or 0\n"
+    "end\n";
+
+/* Player 1 has the script's mark and its ball's color, leaves, and another player takes the place. */
+static void tinted_place(Engine *e, const void *boot, const char *name, const char *file, const char *extra, int hide) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    double tinted, seekers = 0;
+    if (!start(e, boot, 3, file, extra))
+        return;
+    run(230);
+    in_game(0);
+    tinted = G64LuaGlobal("testTinted");
+    leave(1);
+    run(60);
+    in_game(0);
+    if (hide)
+        seekers = G64LuaGlobal("testSeekers");
+    come(e, boot, 1);
+    run(160);
+    in_game(0);
+    snprintf(text, sizeof text,
+             "%s: player 1 left with the colored ball, and the place's next player has a ball of its own color (%.0f "
+             "colorings, %.0f wrong frames)",
+             name, tinted, G64LuaGlobal("testWrong"));
+    check(tinted >= 1 && G64PlayerInLevel(1) && G64LuaGlobal("testWrong") == 0, text);
+    if (hide) {
+        snprintf(text, sizeof text,
+                 "%s: the seeker left in the hiding time and another player seeks (%.0f seekers); the place's next "
+                 "player hides (%.0f)",
+                 name, seekers, G64LuaGlobal("testRole1"));
+        check(seekers == 1 && G64LuaGlobal("testRole1") == 1, text);
+    }
+    clean(name);
+    stop(e, rom, romSize);
+}
+
+/* The test's lines for Garib Race and Swarm: at frame 100 player 1 gets a count (COUNT is the script's table) and
+   Garib Race's extra speed. testAtJoin is the count of the place's next player in their first frame. */
+#define COUNT_EXTRA(COUNT)                                                                                             \
+    "\ntestAtJoin, testBoost1, testWas = -1, 0, true\n"                                                               \
+    "local testBoost = game.boost\n"                                                                                   \
+    "game.boost = function(p, a, b, c) if p == 1 then testBoost1 = a or 0 end; testBoost(p, a, b, c) end\n"            \
+    "local testFrame = on_frame\n"                                                                                     \
+    "function on_frame()\n"                                                                                            \
+    "  if game.frame() == 100 then " COUNT "[1] = 8; if fast then fast[1] = true; game.boost(1, 25) end end\n"         \
+    "  testFrame()\n"                                                                                                  \
+    "  local has = game.has_player(1)\n"                                                                               \
+    "  if has and not testWas then testAtJoin = " COUNT "[1] or 0 end\n"                                               \
+    "  testWas = has\n"                                                                                                \
+    "end\n"
+
+static const char racePlaceExtra[] = COUNT_EXTRA("count");
+static const char swarmPlaceExtra[] = "\nlocal fast\n" COUNT_EXTRA("points");
+
+static void counted_place(Engine *e, const void *boot, const char *name, const char *file, const char *extra) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    if (!start(e, boot, 3, file, extra))
+        return;
+    run(150);
+    leave(1);
+    run(60);
+    come(e, boot, 1);
+    run(120);
+    in_game(0);
+    snprintf(text, sizeof text, "%s: the next player in a place starts with nothing (count %.0f, extra speed %.0f)", name,
+             G64LuaGlobal("testAtJoin"), G64LuaGlobal("testBoost1"));
+    check(G64PlayerInLevel(1) && G64LuaGlobal("testAtJoin") == 0 && G64LuaGlobal("testBoost1") == 0, text);
+    clean(name);
+    stop(e, rom, romSize);
+}
+
+/* The test's lines for Shrinking World: at frame 100 the script kills player VICTIM. */
+#define SHRINK_EXTRA(VICTIM)                                                                                           \
+    "\ntestDeaths, testOut, testEnded, testBits = 0, 0, 0, 0\n"                                                       \
+    "local testFrame = on_frame\n"                                                                                     \
+    "function on_frame()\n"                                                                                            \
+    "  if game.frame() == 100 and game.has_player(" VICTIM ") then game.kill(" VICTIM ") end\n"                        \
+    "  testFrame()\n"                                                                                                  \
+    "  testDeaths = deaths[" VICTIM "]\n"                                                                              \
+    "  testOut = game.out(" VICTIM ") and 1 or 0\n"                                                                    \
+    "  testEnded = ended and 1 or 0\n"                                                                                 \
+    "  testBits = game.session(0)\n"                                                                                   \
+    "end\n"
+
+static const char shrinkPlaceExtra[] = SHRINK_EXTRA("1");
+static const char shrinkAloneExtra[] = SHRINK_EXTRA("0");
+
+static void shrink_place(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    double deaths, out, ended;
+    if (!start(e, boot, 3, "packs-extra/shrinking-world/script.lua", shrinkPlaceExtra))
+        return;
+    /* LIVES, the script's option 1, at 1: one death puts a player out. */
+    g64_ihost_set_option(host, 1, 1);
+    run(250);
+    in_game(0);
+    deaths = G64LuaGlobal("testDeaths");
+    out = G64LuaGlobal("testOut");
+    leave(1);
+    run(60);
+    come(e, boot, 1);
+    run(110);
+    in_game(0);
+    snprintf(text, sizeof text,
+             "Shrinking World: player 1 was out (%.0f death, out %.0f) and left; the place's next player has every life "
+             "(%.0f deaths, out %.0f, the session's value %.0f)",
+             deaths, out, G64LuaGlobal("testDeaths"), G64LuaGlobal("testOut"), G64LuaGlobal("testBits"));
+    check(deaths == 1 && out == 1 && G64PlayerInLevel(1) && G64LuaGlobal("testDeaths") == 0 &&
+              G64LuaGlobal("testOut") == 0 && G64LuaGlobal("testBits") == 0,
+          text);
+    clean("Shrinking World with a place taken again");
+    stop(e, rom, romSize);
+
+    if (!start(e, boot, 3, "packs-extra/shrinking-world/script.lua", shrinkAloneExtra))
+        return;
+    g64_ihost_set_option(host, 1, 1);
+    run(250);
+    in_game(0);
+    out = G64LuaGlobal("testOut");
+    leave(1);
+    leave(2);
+    run(40);
+    in_game(0);
+    ended = G64LuaGlobal("testEnded");
+    run(140);
+    in_game(0);
+    snprintf(text, sizeof text,
+             "Shrinking World: player 0 was out (%.0f) when the two others left together; the match ended (%.0f) and a "
+             "new one started (%.0f deaths, out %.0f, ended %.0f)",
+             out, ended, G64LuaGlobal("testDeaths"), G64LuaGlobal("testOut"), G64LuaGlobal("testEnded"));
+    check(out == 1 && ended == 1 && G64LuaGlobal("testDeaths") == 0 && G64LuaGlobal("testOut") == 0 &&
+              G64LuaGlobal("testEnded") == 0,
+          text);
+    come(e, boot, 1);
+    come(e, boot, 2);
+    run(80);
+    clean("Shrinking World with a player left alone");
+    stop(e, rom, romSize);
+}
+
+static void places(Engine *e, const void *boot) {
+    tinted_place(e, boot, "Hot Potato", "packs-extra/hot-potato/script.lua", potatoPlaceExtra, 0);
+    tinted_place(e, boot, "Tag", "packs-extra/tag/script.lua", tagPlaceExtra, 0);
+    tinted_place(e, boot, "Hide and Seek", "packs-extra/hide-and-seek/script.lua", hidePlaceExtra, 1);
+    tinted_place(e, boot, "Prop Hunt", "packs-extra/prop-hunt/script.lua", hidePlaceExtra, 1);
+    counted_place(e, boot, "Garib Race", "packs-extra/garib-race/script.lua", racePlaceExtra);
+    counted_place(e, boot, "Swarm", "packs-extra/swarm/script.lua", swarmPlaceExtra);
+    shrink_place(e, boot);
+}
+
 /* ---- A free ball, the camera, the stick and a glove's turn */
 
 void port_game_bodies(float out[9]);
@@ -724,6 +925,8 @@ int main(int argc, char **argv) {
         potato(e, boot);
     if (!only || !strcmp(only, "race"))
         race(e, boot);
+    if (!only || !strcmp(only, "places"))
+        places(e, boot);
     if (!only || !strcmp(only, "freeball"))
         freeball(e, boot);
     if (!only || !strcmp(only, "gate"))

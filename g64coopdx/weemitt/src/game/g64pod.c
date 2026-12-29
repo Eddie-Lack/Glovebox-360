@@ -1775,6 +1775,9 @@ static void step(const u16 *buttons, const s8 *stickX, const s8 *stickY, s32 pla
                 set_racer(pod, player_racer(p));
                 S.botTaken++;
             }
+        } else if (G64HasPlayer(p) && pod_of(p) == NULL && !G64ForgeParked(p) && G64ForgePark(p)) {
+            /* A full grid with no bot left to take over: the player is parked, and watches until the next race. */
+            S.parked |= 1u << p;
         }
     /* A player who left: the pod goes. */
     for (p = 0; p < S.count; p++)
@@ -1825,10 +1828,11 @@ s32 G64PodWatching(s32 player) {
     if (!G64PodRunning() || S.phase == G64_POD_WAIT || S.phase == G64_POD_PICK)
         return 0;
     p = pod_of(player);
-    if (S.mode == G64_POD_WATCH)
+    /* A watched race, or a player who joined a full grid: no pod of their own. */
+    if (S.mode == G64_POD_WATCH || p == NULL)
         return p == NULL;
     /* Last Glove: a racer who is out watches the others. */
-    return p != NULL && p->out && S.clock - p->finishClock >= OUT_VIEW;
+    return p->out && S.clock - p->finishClock >= OUT_VIEW;
 }
 
 s32 G64PodWatchRace(G64PodWatchInfo *out) {

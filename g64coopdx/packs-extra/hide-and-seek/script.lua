@@ -9,7 +9,8 @@
 -- seeker carries their ball, and it pulses red: everyone who sees a seeker knows it. A hider who isn't found gets a
 -- point, and the first seeker gets one when all are found. The board shows the points after each round.
 -- The level's exits are shut during a round: an exit takes everyone along and would end it.
--- A player who comes in during a round hides. The game needs at least 2 players.
+-- A player who comes in during a round hides. When the seeker leaves during the hiding time, the next player by
+-- number seeks. The game needs at least 2 players.
 --
 -- With PROPS true (the pack Prop Hunt) each hider looks like an object of the level, or one of the basic props every
 -- level has. A hider walks with the stick or the D-pad. A rises and B lowers the prop (the game moves it), and with Z
@@ -310,11 +311,24 @@ function on_join(p)
 end
 
 function on_leave(p)
+  local sought = role[p] == "seeker"
   here[p] = nil
   release(p)
   role[p] = nil
   points[p] = nil
-  marked[p] = nil
+  if marked[p] then
+    -- The next player in this place has a ball of its own color.
+    game.tint_ball(p)
+    marked[p] = nil
+  end
+  -- The seeker left during the hiding time: the next player by number seeks.
+  if phase == "hide" and sought and not any_seeker() and count_here() >= 2 then
+    lastSeeker = next_seeker()
+    release(lastSeeker)
+    role[lastSeeker] = "seeker"
+    game.freeze(lastSeeker, true)
+    game.blind(lastSeeker, true)
+  end
   -- Watchers of this player watch another seeker.
   local s = any_seeker()
   for q = 0, 15 do

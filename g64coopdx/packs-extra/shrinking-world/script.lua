@@ -10,7 +10,8 @@
 -- With two or more players in the level, each has the lives (lives()) for the whole match. A player who has lost them
 -- all is out: their glove is gray, and they watch another player. When one player is left who isn't out, and who isn't
 -- dying, that player wins. When the last ones go out within DRAW frames, nobody wins. A new match starts at the normal
--- size.
+-- size. The next player in a place that a player left has every life. When the others leave a player who is out,
+-- the match ends with no winner.
 -- Alone, one death ends the run. The time you lasted shows, with your best of the session. A new run starts at the
 -- normal size.
 -- What must last from one start of the level to the next is in the session's values:
@@ -168,7 +169,15 @@ end
 
 -- The match is over when at most one player is left. One who is dying may still lose the last life.
 local function decide(alive, last)
-  if #list < 2 or alive > 1 or last and lost(last) then
+  if #list < 2 then
+    -- The others left a player who is out: nobody can win, and a new match starts.
+    if alive == 0 and game.frame() >= 3 * JOIN then
+      ranFor = nil
+      end_match(nil)
+    end
+    return
+  end
+  if alive > 1 or last and lost(last) then
     return
   end
   if not last then
@@ -281,6 +290,8 @@ local function draw()
     row()
   end
   if ended then
+    -- A match that the others left ends alone, without a run's time.
+    solo = solo and ranFor ~= nil
     game.hud_box(-1, 160, solo and 76 or 67, 190, solo and 46 or 28, 0x101828, 180)
     if solo then
       game.hud_text(-1, 160, 72, "TIME " .. clock(ranFor or seconds()), 0xFFFFFF, 2)
@@ -447,6 +458,17 @@ function on_frame()
   end
 end
 
+-- The next player in this place has every life. A match that has ended, or a round that ends, takes care of the
+-- session's values itself.
 function on_leave(p)
   bots[p] = nil
+  if not on then
+    return
+  end
+  if deaths[p] > 0 and not ended and not asked and
+      game.add_session(p < 8 and 0 or 1, -(deaths[p] << (4 * (p % 8)))) then
+    deaths[p], outAt[p] = 0, nil
+  end
+  game.set_out(p, false)
+  game.watch(p)
 end

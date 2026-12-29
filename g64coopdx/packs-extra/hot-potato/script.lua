@@ -223,6 +223,9 @@ function on_leave(p)
   here[p] = nil
   out[p] = nil
   if holder == p then
+    -- The next player in this place has a ball of its own color.
+    game.tint_ball(p)
+    game.ball_text(p, "")
     holder = nil
     new_timer()
   end
