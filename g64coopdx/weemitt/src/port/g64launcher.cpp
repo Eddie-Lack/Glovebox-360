@@ -4736,8 +4736,14 @@ static int launcher_run(SDL_Window *window, const unsigned char *rom, unsigned l
             }
         }
         /* The Debug menu's Bots: the next pack's game starts here. */
-        if (botsOn && !L.connecting && !lobby && packCount > 0)
-            bots_play(&L, rom, romSize);
+        if (botsOn && !L.connecting && !lobby) {
+            /* With no pack to play, the run ends: left on, it would start by itself once a pack shows, such as a
+               save of the level editor. */
+            if (packCount > 0)
+                bots_play(&L, rom, romSize);
+            else
+                g64_set_bots(0, botsMinutes, botsPlayers);
+        }
         /* The player's input in this frame: a move up or down, left or right, a press of A or B, typed text. erase is
            2 for a Backspace that repeats. */
         int move = 0, change = 0, pressA = 0, pressB = 0, erase = 0, what, pageMove = 0;

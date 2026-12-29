@@ -463,7 +463,8 @@ void settings_load(Settings *st, const char *path) {
         } else if (!strcmp(key, "camera_follow")) {
             double v = atof(val);
 
-            st->cameraFollow = v < 1.0 ? 1.0f : v > 3.0 ? 3.0f : (float)v;
+            /* "nan" is no number and compares false with everything: it reads as 1. */
+            st->cameraFollow = !(v >= 1.0) ? 1.0f : v > 3.0 ? 3.0f : (float)v;
         } else if (!strcmp(key, "free_camera")) {
             st->freeCamera = atoi(val) != 0;
         } else if (!strcmp(key, "invert_y")) {

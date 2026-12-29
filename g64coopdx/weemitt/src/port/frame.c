@@ -125,7 +125,8 @@ void port_set_easy_ball(s32 on) {
 
 /* Set from the menu's Camera follow speed option. */
 void port_set_camera_follow(float speed) {
-    cameraFollowSpeed = speed < 1.0f ? 1.0f : speed > 3.0f ? 3.0f : speed;
+    /* Written so that a value that is no number becomes 1. */
+    cameraFollowSpeed = !(speed >= 1.0f) ? 1.0f : speed > 3.0f ? 3.0f : speed;
 }
 
 void port_set_camera_dist_scale(float scale) {
