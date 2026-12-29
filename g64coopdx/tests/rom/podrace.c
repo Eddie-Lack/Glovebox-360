@@ -792,6 +792,60 @@ static void online(Engine *e, const void *boot, int n, int members, int bots, co
     stop(e, rom, romSize);
 }
 
+/* A player who joins a full grid once every bot has finished: no bot's pod is left to take. The player is parked and
+   watches the race. */
+static void full_grid(Engine *e, const void *boot, const char *name) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[300];
+    uint32_t none[16][2];
+    int wait, k, bots = 0, done = 0, pods = 0, players1 = 0;
+    float f[6];
+    startMembers = 1;
+    if (!start(e, boot, 2, "packs-extra/glod/script.lua")) {
+        startMembers = 0;
+        check(0, "the session starts");
+        return;
+    }
+    startMembers = 0;
+    g64_iclient_free(player[1]);
+    player[1] = NULL;
+    /* One lap, 15 bots, and no next race by itself. Player 0 stands still. */
+    g64_ihost_set_option(host, 0, 1);
+    g64_ihost_set_option(host, 1, 15);
+    g64_ihost_set_option(host, 8, 0);
+    for (wait = 0; wait < 1200 + TRACK_FRAMES && done < 15; wait++) {
+        run(1);
+        bots = done = 0;
+        for (k = 0; in_game(0) && k < 16; k++) {
+            int who, lap, place, fin, kind = G64PodRace(k, &who, &lap, &place, &fin);
+            bots += kind == 2;
+            done += kind == 2 && fin;
+        }
+    }
+    snprintf(text, sizeof text, "%s: %d of %d bots finished", name, done, bots);
+    check(bots == 15 && done == 15, text);
+    memset(none, 0, sizeof none);
+    player[1] = g64_iclient_new_with(e, boot, 2, 1, none, 1, startLevel, WINDOW, DEADLINE, player_send, &ids[1]);
+    for (wait = 0; wait < 600 && !(in_game(1) && G64ForgeParked(1)); wait++)
+        run(1);
+    run(60);
+    in_game(1);
+    for (k = 0; k < 16; k++) {
+        int who, lap, place, fin, kind = G64PodRace(k, &who, &lap, &place, &fin);
+        pods += kind != 0;
+        players1 += kind == 1 && who == 1;
+    }
+    snprintf(text, sizeof text,
+             "%s: the joiner is parked after %d frames (%d), has no pod (%d of %d pods) and watches the race (%d)", name,
+             wait, G64ForgeParked(1), players1, pods, G64PodWatching(1));
+    check(G64ForgeParked(1) && pods == 16 && players1 == 0 && !G64PodState(1, &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) &&
+              G64PodWatching(1) && !G64PodWatching(0),
+          text);
+    clean(name);
+    stop(e, rom, romSize);
+}
+
 /* A race in a mode (the option MODE): it runs to its end, and each pod's result holds a place of its own. */
 static void mode_race(Engine *e, const void *boot, int n, int bots, int mode, int laps, const char *name) {
     unsigned long romSize = 0;
@@ -1779,6 +1833,7 @@ int main(int argc, char **argv) {
         online(e, boot, 2, 2, 5, "online picks with two players");
         online(e, boot, 16, 16, 0, "online picks with sixteen players");
         online(e, boot, 4, 3, 13, "online picks and a late joiner on a full grid");
+        full_grid(e, boot, "a late joiner on a full grid whose bots have finished");
     }
     if (!which || which == 10) {
         cheats_race(e, boot, 2, 3, 31, 0, "every cheat with two players");
