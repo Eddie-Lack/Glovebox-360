@@ -474,6 +474,8 @@ function on_frame()
   end
 end
 
+-- The next player in this place starts with no points.
 function on_leave(p)
   bots[p], coming[p], hit[p] = nil, nil, nil
+  points[p], safeUntil[p], note[p] = nil, nil, nil
 end

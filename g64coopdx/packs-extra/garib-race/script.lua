@@ -387,6 +387,9 @@ function on_frame()
   end
 end
 
+-- The next player in this place starts with no garibs and no extra speed.
 function on_leave(p)
   last[p], bots[p], fast[p] = nil, nil, nil
+  count[p], safeUntil[p], note[p] = nil, nil, nil
+  game.boost(p)
 end

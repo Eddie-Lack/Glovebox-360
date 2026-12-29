@@ -182,7 +182,11 @@ function on_leave(p)
   itTime[p] = nil
   lost[p] = nil
   if p == passedBy then passedBy = nil end
-  if p == marked then marked = nil end
+  if p == marked then
+    -- The next player in this place has a ball of its own color.
+    game.tint_ball(p)
+    marked = nil
+  end
   if p == it and (phase == "play" or phase == "ready") then
     game.freeze(p, false)
     it = next_player(p)

@@ -657,8 +657,8 @@ mods: mods-build
 	cmp build/tests/mods.out build/tests/mods-windows.out
 
 # The extra game-mode packs Tethered, Hot Potato and Garib Race (packs-extra/) with the real game
-# and two or three players (tests/rom/rules.c), on Linux and under Wine; the outputs must be equal (needs the ROM in
-# GLOVER_ROM).
+# and two or three players, and a place that a player left and another takes in seven of the packs (tests/rom/rules.c),
+# on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 RULES_ROM_SRC := tests/rom/rules.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
                  src/client/forge.c src/rollback/engine_game.c src/rollback/rollback.c weemitt/src/port/statehash.c
 rules-build: savestates

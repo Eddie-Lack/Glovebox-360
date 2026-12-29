@@ -177,6 +177,8 @@ function on_frame()
   end
 end
 
+-- The next player in this place starts with no garibs.
 function on_leave(p)
   bots[p] = nil
+  count[p] = nil
 end
