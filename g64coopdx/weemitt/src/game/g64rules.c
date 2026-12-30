@@ -414,6 +414,32 @@ s32 G64RulesBallSpeed(s32 p, f32 *x, f32 *y, f32 *z) {
     return 1;
 }
 
+/* Each player's ball size as a script set it: the radius of the ball's first sphere. 0 is the game's own. */
+static f32 ballSize[G64_MAX_PLAYERS];
+
+/* A radius from 2 to 30 sets the size, 0 gives the game's own back. Gives the ball's radius now, or -1 when the player
+   isn't in this level. */
+f32 G64RulesBallSize(s32 p, s32 set, f32 radius) {
+    s32 slot = G64RulesPlayerIn(p);
+    f32 now;
+    if (slot < 0)
+        return -1.0f;
+    if (set) {
+        if (radius == 0.0f && ballSize[p] != 0.0f && ball.obj->spheres[0].targetRadius != 0.0f)
+            ball.obj->spheres[0].targetRadius = ball.phys->radius;
+        ballSize[p] = radius;
+    }
+    now = ball.obj->spheres[0].radius;
+    G64RulesPlayerOut(slot);
+    return now;
+}
+
+/* In the ball's frame, for the player in the globals: the size a script set, or 0. */
+f32 G64RulesBallSizeNow(void) {
+    s32 p = G64GlobalsPlayer();
+    return p >= 0 && p < G64_MAX_PLAYERS ? ballSize[p] : 0.0f;
+}
+
 s32 G64RulesHasBall(s32 p) {
     s32 slot = G64RulesPlayerIn(p), has;
     if (slot < 0)
@@ -488,7 +514,7 @@ void G64RulesFree(void) {
     for (k = 0; k < G64_RULE_LINES; k++)
         G64RulesRemoveLine(k);
     for (k = 0; k < G64_MAX_PLAYERS; k++)
-        ballTint[k] = 0;
+        ballTint[k] = 0, ballSize[k] = 0.0f;
     camOn = 0;
     nextLevel = 0;
     if (lineVtx != NULL)
@@ -503,6 +529,8 @@ u32 G64RulesHash(void) {
     for (k = 0; k < G64_MAX_PLAYERS; k++)
         used |= ballTint[k] != 0;
     used |= camOn != 0;
+    for (k = 0; k < G64_MAX_PLAYERS; k++)
+        used |= ballSize[k] != 0.0f;
     if (!used)
         return 0;
 #define MIX(v) (h = (h ^ (u32)(v)) * 16777619u)
@@ -535,6 +563,13 @@ u32 G64RulesHash(void) {
                     MIX(at[i]);
                 }
             }
+        }
+    }
+    /* The same for a ball's size. */
+    for (k = 0; k < G64_MAX_PLAYERS; k++) {
+        if (ballSize[k] != 0.0f) {
+            MIX(0xBA115000u + (u32)k);
+            MIX(*(const u32 *)&ballSize[k]);
         }
     }
 #undef MIX

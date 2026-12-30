@@ -1535,6 +1535,27 @@ static int api_ball_speed(lua_State *L) {
     return push_place(L, ok, x, y, z);
 }
 
+float G64RulesBallSize(int p, int set, float radius);
+
+/* game.ball_size(p, radius): player p's ball grows or shrinks to this radius, from 2 to 30, and stays so until the
+   level ends. The game's ball has the radius 9, and its ball bearing 6. game.ball_size(p, 0) gives the game's own
+   size back. game.ball_size(p) changes nothing. Each gives the ball's radius now, or nothing when the player isn't in
+   this level. */
+static int api_ball_size(lua_State *L) {
+    int p = player_arg(L, 1), set = !lua_isnoneornil(L, 2);
+    float radius = 0, now;
+    if (set) {
+        lua_Number n = luaL_checknumber(L, 2);
+        luaL_argcheck(L, n == 0.0 || (n >= 2.0 && n <= 30.0), 2, "a ball's radius is 0, or from 2 to 30");
+        radius = (float)n;
+    }
+    now = G64PlayerInLevel(p) ? G64RulesBallSize(p, set, radius) : -1.0f;
+    if (now < 0)
+        return 0;
+    lua_pushnumber(L, now);
+    return 1;
+}
+
 void G64RulesCameraSet(int p, int on, float x, float y, float z, float ax, float ay, float az);
 int G64RulesTurn(int p, float angle);
 
@@ -1718,7 +1739,7 @@ static const luaL_Reg rules_api[] = {{"tips", api_tips},           {"to_level", 
                                      {"take_life", api_take_life}, {"ball_text", api_ball_text},
                                      {"ball_place", api_ball_place}, {"ball_push", api_ball_push},
                                      {"ball_speed", api_ball_speed}, {"camera", api_camera},
-                                     {"turn", api_turn},
+                                     {"turn", api_turn},             {"ball_size", api_ball_size},
                                      {NULL, NULL}};
 /* ---- Calls for hide-and-seek game modes (weemitt's g64hide.c; docs/scripts.md, "Calls for hide-and-seek modes").
    Their own table, put into game after the others (hide_api). */

@@ -1,7 +1,8 @@
--- The test's script for the calls on a free ball, the camera, the stick and a glove's turn (tests/rom/rules.c).
+-- The test's script for the calls on a free ball, its size, the camera, the stick and a glove's turn (tests/rom/rules.c).
 testPlaced, testPushed, testTurned, testMoved, testSpeed = 0, 0, 0, 0, 0
 testStickX, testStickY, testCamX, testWalked = 0, 0, 0, 0
 local fromX, lookX, lookZ = 0, 0, 0
+testSize, testOther, testBack = 0, 0, 0
 
 function on_frame()
   local f = game.frame()
@@ -13,7 +14,13 @@ function on_frame()
     testPlaced = game.ball_place(0, x, y + 50, z) and 1 or 0
     testPushed = game.ball_push(0, 2, 3, 0) and 1 or 0
     testCamX = x + 7
+    game.ball_size(0, 6)
   end
+  if f == 150 then
+    testSize, testOther = game.ball_size(0), game.ball_size(1)
+    game.ball_size(0, 0)
+  end
+  if f == 230 then testBack = game.ball_size(0) end
   if f == 101 then
     local vx, vy, vz = game.ball_speed(0)
     testSpeed = vx

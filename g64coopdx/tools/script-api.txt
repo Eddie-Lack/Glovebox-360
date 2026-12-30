@@ -17,3 +17,4 @@
 2 ball_place ball_push ball_speed camera turn stick look
 3 bot press walk aim
 4 tips move_pickup hide_name effect sound sees to_level
+5 ball_size

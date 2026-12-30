@@ -797,9 +797,9 @@ static void places(Engine *e, const void *boot) {
 
 void port_game_bodies(float out[9]);
 
-/* tests/rom/freeball.lua puts player 0's ball above its glove and pushes it, holds player 0's camera for 100 frames,
-   turns player 1's glove and reads player 1's stick. Under that camera player 0 presses C-up, the button of the
-   look-around mode, and then walks. */
+/* tests/rom/freeball.lua puts player 0's ball above its glove and pushes it, makes it small for a while, holds player
+   0's camera for 100 frames, turns player 1's glove and reads player 1's stick. Under that camera player 0 presses
+   C-up, the button of the look-around mode, and then walks. */
 static void freeball(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -834,6 +834,12 @@ static void freeball(Engine *e, const void *boot) {
     snprintf(text, sizeof text, "a script's camera: player 0's camera is where the script put it (%d), and the game's "
                                 "own again after the script let go (%d)", held, own);
     check(held && own, text);
+    snprintf(text, sizeof text, "a ball's size: player 0's ball has the radius %.1f after the script set 6, player 1's "
+                                "has %.1f, and player 0's has %.1f after the script let go",
+             G64LuaGlobal("testSize"), G64LuaGlobal("testOther"), G64LuaGlobal("testBack"));
+    check(fabs(G64LuaGlobal("testSize") - 6.0) < 0.05 && fabs(G64LuaGlobal("testOther") - 9.0) < 0.05 &&
+              fabs(G64LuaGlobal("testBack") - 9.0) < 0.05,
+          text);
     snprintf(text, sizeof text, "C-up under a script's camera starts no look-around mode: the glove walked %.0f after it",
              G64LuaGlobal("testWalked"));
     check(G64LuaGlobal("testWalked") > 20.0, text);

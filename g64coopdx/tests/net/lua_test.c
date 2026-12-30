@@ -656,6 +656,16 @@ int G64RulesBallSpeed(int p, float *x, float *y, float *z) {
     *x = ruleBallSpeed[0], *y = ruleBallSpeed[1], *z = ruleBallSpeed[2];
     return 1;
 }
+static float ruleBallSize = 9;
+float G64RulesBallSize(int p, int set, float radius) {
+    if (p != 0) {
+        return -1.0f;
+    }
+    if (set) {
+        ruleBallSize = radius != 0 ? radius : 9;
+    }
+    return ruleBallSize;
+}
 int G64RulesTakeLife(int p) {
     if (p != 0) {
         return 0;
@@ -1693,6 +1703,7 @@ int main(void) {
             "add(game.ball_place(0, 10, 20, 30)); add(game.ball_push(0, 1, 2, 3)); add(game.ball_push(0, 1, 2, 3))\n"
             "add(game.ball_place(3, 1, 1, 1)); add(game.ball_push(3, 1, 1, 1)); add(game.ball_speed(3))\n"
             "local bx, by, bz = game.ball_speed(0); add(bx + by + bz)\n"
+            "add(game.ball_size(0)); add(game.ball_size(0, 6)); add(game.ball_size(3, 6)); add(game.ball_size(0, 0))\n"
             "game.camera(0, 1, 2, 3, 4, 5, 6); game.camera(2, 9, 9, 9, 9, 9, 9); game.camera(2)\n"
             "add(game.turn(0, 1.5)); add(game.turn(3, 1))\n"
             "local sx, sy = game.stick(0); add(sx); add(sy); add(game.stick(3))\n"
@@ -1704,6 +1715,7 @@ int main(void) {
             "          pcall(game.push, 0, 201, 0, 0) or pcall(game.push, 0, 0, 0) or pcall(game.has_ball, -1) or\n"
             "          pcall(game.ball_push, 0, 0, -201, 0) or pcall(game.ball_place, 0, 100001, 0, 0) or\n"
             "          pcall(game.ball_place, 16, 0, 0, 0) or pcall(game.ball_speed, -1) or\n"
+            "          pcall(game.ball_size, 0, 1) or pcall(game.ball_size, 0, 31) or pcall(game.ball_size, 16) or\n"
             "          pcall(game.camera, 0, 1, 2, 3) or pcall(game.camera, 0, 100001, 0, 0, 0, 0, 0) or\n"
             "          pcall(game.camera, 16) or pcall(game.turn, 0) or pcall(game.turn, 0, 1001) or\n"
             "          pcall(game.stick, 16) or\n"
