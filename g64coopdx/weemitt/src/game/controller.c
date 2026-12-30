@@ -379,6 +379,7 @@ void DeactivateCameraControlMode(void) {
 }
 
 s32 G64RulesCameraOn(void);
+s32 G64FirstPerson(void);
 
 /* The frame window in which ProcessInput last turned the stick round on a ceiling (DeltaFirst). */
 static u32 stickFlipFrame;
@@ -405,8 +406,10 @@ void ProcessInput(void) {
         return;
     }
     /* g64coopdx: the look-around mode ends only when the camera has come to the glove. A script's camera
-       (g64rules.c) never does, so under one the mode does not start, and a mode that runs ends. */
-    if (G64RulesCameraOn()) {
+       (g64rules.c) never does, so under one the mode does not start, and a mode that runs ends. The same holds in
+       the first-person view (g64mods.c): the player looks round there already, and the mode would show the game's
+       camera and stop the glove. */
+    if (G64RulesCameraOn() || G64FirstPerson()) {
         if (controlMethod == CONTROL_CAMERA) {
             DeactivateCameraControlMode();
             cameraInfo.exitingControlMode = 0;
