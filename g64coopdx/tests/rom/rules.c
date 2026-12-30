@@ -847,6 +847,24 @@ static void freeball(Engine *e, const void *boot) {
     stop(e, rom, romSize);
 }
 
+/* tests/rom/firstlook.lua turns the first-person view on. Player 0 presses C-up, the button of the look-around mode,
+   and then walks. */
+static void firstlook(Engine *e, const void *boot) {
+    unsigned long romSize = 0;
+    const uint8_t *rom = engine_rom(e, &romSize);
+    char text[400];
+    if (!start(e, boot, 2, "tests/rom/firstlook.lua", ""))
+        return;
+    lookFrom = 130;
+    run(200);
+    in_game(0);
+    snprintf(text, sizeof text, "C-up in the first-person view starts no look-around mode: the glove walked %.0f after it",
+             G64LuaGlobal("testWalked"));
+    check(G64LuaGlobal("testWalked") > 20.0, text);
+    clean("The first-person view with two players");
+    stop(e, rom, romSize);
+}
+
 /* ---- The checkpoints off, on one machine */
 
 /* A script can't move a ball. So the gate is tested on one machine, without the network, as respawn.c does: player
@@ -946,6 +964,8 @@ int main(int argc, char **argv) {
         places(e, boot);
     if (!only || !strcmp(only, "freeball"))
         freeball(e, boot);
+    if (!only || !strcmp(only, "firstlook"))
+        firstlook(e, boot);
     if (!only || !strcmp(only, "gate"))
         gate(e, boot);
     printf("%s the extra game-mode packs keep their rules and the game the same on every machine\n",
