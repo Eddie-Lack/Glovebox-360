@@ -53,7 +53,7 @@
 #define G64_PACK_DESCRIPTION 120
 /* The version of the scripts' calls that this game has (api= in pack.txt). It moves up with every new call:
    tools/script-api.txt lists each version's calls, and make test fails while a call is in no version. */
-#define G64_PACK_API 4
+#define G64_PACK_API 5
 #define G64_PACK_ID 16
 #define G64_PACK_LEVELS 48
 /* The most bytes of a manifest and of a level file. The game's largest level file is about 15 KB. */

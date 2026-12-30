@@ -293,6 +293,10 @@ int G64RulesBallSpeed(int p, float *x, float *y, float *z) {
     *x = *y = *z = 0;
     return p == 0;
 }
+float G64RulesBallSize(int p, int set, float radius) {
+    (void)set;
+    return p == 0 ? radius : -1.0f;
+}
 int G64RulesTakeLife(int p) {
     return p == 0;
 }

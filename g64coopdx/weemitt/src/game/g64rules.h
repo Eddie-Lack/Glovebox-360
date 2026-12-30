@@ -57,6 +57,8 @@ void G64RulesCameraSet(s32 p, s32 on, f32 x, f32 y, f32 z, f32 ax, f32 ay, f32 a
 void G64RulesCamera(void);
 /* 1 while a script holds the camera of the player in the globals. */
 s32 G64RulesCameraOn(void);
+f32 G64RulesBallSize(s32 p, s32 set, f32 radius);
+f32 G64RulesBallSizeNow(void);
 /* Turns player p's glove to an angle around the y axis, in radians. 1 when it did. */
 s32 G64RulesTurn(s32 p, f32 angle);
 /* 1 when player p's glove has its ball: holds it, bounces it, or walks on it. -1 for a player who isn't here. */

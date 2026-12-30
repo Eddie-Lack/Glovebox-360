@@ -19,6 +19,7 @@ PORT_C_BEGIN
 #include "enemy.h"
 #include "spell.h"
 #include "nmeprocess2.h"
+#include "g64rules.h"
 #include "delta.h"
 #include "ballworld.h"
 #include "g64players.h"
@@ -493,6 +494,11 @@ void MoveBall(void) {
         } else {
             if ((cheatActivated & 0x200) && *G64RestartTimer(handControl.checkpoint) <= 0 && !player.powerups[VANISHBALL]) {
                 ball.obj->spheres[0].targetRadius = 20.0f;
+            }
+            /* A script's size for this ball (game.ball_size), held as the cheat above holds its own. */
+            if (G64RulesBallSizeNow() != 0.0f && *G64RestartTimer(handControl.checkpoint) <= 0
+                && !player.powerups[VANISHBALL] && ball.obj->spheres[0].targetRadius != 0.0f) {
+                ball.obj->spheres[0].targetRadius = G64RulesBallSizeNow();
             }
             ball.scale.x = ball.scale.y = ball.scale.z = ball.obj->spheres[0].radius * 0.05 / 9.0;
         }
