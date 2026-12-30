@@ -57,6 +57,7 @@ enum { ATLANTIS1 = 10 };
 #define DEADLINE 4
 #define WINDOW 32
 #define Z_BUTTON 0x2000
+#define C_UP_BUTTON 0x0008
 
 typedef struct {
     uint32_t at;
@@ -74,8 +75,9 @@ static g64_iclient *player[MAX_PLAYERS];
 static int ids[MAX_PLAYERS];
 static int failed;
 /* Frames in which player 0 holds Z: from zFrom, for zFrames frames. Frames in which the last player holds the stick
-   forward: from walkFrom, for walkFrames frames. */
-static uint32_t zFrom, zFrames, walkFrom, walkFrames;
+   forward: from walkFrom, for walkFrames frames. Player 0 presses C-up from lookFrom for 3 frames and holds the stick
+   forward from lookFrom + 15, for 25 frames. */
+static uint32_t zFrom, zFrames, walkFrom, walkFrames, lookFrom;
 
 static uint32_t rnd(void) {
     rng ^= rng << 13;
@@ -141,6 +143,10 @@ static rb_input controller(int p, uint32_t f) {
     }
     if (p == 0 && f >= zFrom && f < zFrom + zFrames)
         in.buttons = Z_BUTTON;
+    if (p == 0 && lookFrom && f >= lookFrom && f < lookFrom + 3)
+        in.buttons = C_UP_BUTTON;
+    if (p == 0 && lookFrom && f >= lookFrom + 15 && f < lookFrom + 40)
+        in.y = 80;
     return in;
 }
 
@@ -189,7 +195,7 @@ static int start(Engine *e, const void *boot, int n, const char *file, const cha
     count = 0;
     now = 0;
     players = n;
-    zFrom = zFrames = walkFrom = walkFrames = 0;
+    zFrom = zFrames = walkFrom = walkFrames = lookFrom = 0;
     host = g64_ihost_new_with(e, boot, n, (1u << n) - 1, none, ATLANTIS1, DEADLINE, host_send, NULL);
     for (p = 0; p < n; p++) {
         ids[p] = p;
@@ -792,7 +798,8 @@ static void places(Engine *e, const void *boot) {
 void port_game_bodies(float out[9]);
 
 /* tests/rom/freeball.lua puts player 0's ball above its glove and pushes it, holds player 0's camera for 100 frames,
-   turns player 1's glove and reads player 1's stick. */
+   turns player 1's glove and reads player 1's stick. Under that camera player 0 presses C-up, the button of the
+   look-around mode, and then walks. */
 static void freeball(Engine *e, const void *boot) {
     unsigned long romSize = 0;
     const uint8_t *rom = engine_rom(e, &romSize);
@@ -803,6 +810,7 @@ static void freeball(Engine *e, const void *boot) {
         return;
     walkFrom = 120;
     walkFrames = 10;
+    lookFrom = 130;
     run(160);
     in_game(1);
     camX = (float)G64LuaGlobal("testCamX");
@@ -826,6 +834,9 @@ static void freeball(Engine *e, const void *boot) {
     snprintf(text, sizeof text, "a script's camera: player 0's camera is where the script put it (%d), and the game's "
                                 "own again after the script let go (%d)", held, own);
     check(held && own, text);
+    snprintf(text, sizeof text, "C-up under a script's camera starts no look-around mode: the glove walked %.0f after it",
+             G64LuaGlobal("testWalked"));
+    check(G64LuaGlobal("testWalked") > 20.0, text);
     clean("A free ball and a script's camera with two players");
     stop(e, rom, romSize);
 }

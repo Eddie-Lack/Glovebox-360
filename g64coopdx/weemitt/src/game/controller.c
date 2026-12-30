@@ -378,6 +378,8 @@ void DeactivateCameraControlMode(void) {
     camera.obj->spheres[0].radius = camera.obj->spheres[0].targetRadius = 40.0f;
 }
 
+s32 G64RulesCameraOn(void);
+
 /* The frame window in which ProcessInput last turned the stick round on a ceiling (DeltaFirst). */
 static u32 stickFlipFrame;
 extern u32 ballWalkDismountFrame;
@@ -402,6 +404,14 @@ void ProcessInput(void) {
     if (handControl.noControlTimer) {
         return;
     }
+    /* g64coopdx: the look-around mode ends only when the camera has come to the glove. A script's camera
+       (g64rules.c) never does, so under one the mode does not start, and a mode that runs ends. */
+    if (G64RulesCameraOn()) {
+        if (controlMethod == CONTROL_CAMERA) {
+            DeactivateCameraControlMode();
+            cameraInfo.exitingControlMode = 0;
+        }
+    } else
     if (hand.state->mode != HAND_SWISH && (handControl.suctionPlane == NULL || handControl.suctionPlane->y > 0.0f)
         && gameInfo.level != SPACEBOSS3
         && (hand.obj->onGround || hand.state->mode == HAND_CLIMBDOWN || hand.state->mode == HAND_CLING
