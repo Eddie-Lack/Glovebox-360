@@ -1075,6 +1075,23 @@ instances: instances-build
 	    > build/tests/instances-windows.out
 	cmp build/tests/instances.out build/tests/instances-windows.out
 
+# The D-pad's speed under the free camera with the real game (tests/rom/dpad.c), on Linux and under Wine; the outputs must
+# be equal (needs the ROM in GLOVER_ROM).
+DPAD_ROM_SRC := $(subst tests/rom/instances.c,tests/rom/dpad.c,$(INSTANCES_SRC))
+dpad-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -Wall -Wextra -Werror -no-pie -o build/tests/dpad $(DPAD_ROM_SRC) $(ENGINE_LINUX) \
+	    -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/dpad.exe $(DPAD_ROM_SRC) $(ENGINE_WINDOWS) -lm
+
+dpad: dpad-build
+	build/tests/dpad "$$GLOVER_ROM" > build/tests/dpad.out || { cat build/tests/dpad.out; exit 1; }
+	tail -1 build/tests/dpad.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/dpad.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/dpad-windows.out
+	cmp build/tests/dpad.out build/tests/dpad-windows.out
+
 # What tests/rom/crossbuild.py runs: the Linux headless build, and the Windows library with its test host.
 crossbuild-build: headless
 	$(WEEMITT) lib-windows64-stub
@@ -1239,11 +1256,11 @@ build/tests/stickgate_test.exe: tests/net/stickgate_test.c $(STICKGATE_SRC) weem
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/stickgate_test.c $(STICKGATE_SRC) -lm
 
 # The free camera, without the game (tests/net/freecam_test.c).
-build/tests/freecam_test: tests/net/freecam_test.c src/client/freecam.c src/client/freecam.h
+build/tests/freecam_test: tests/net/freecam_test.c src/client/freecam.c src/client/freecam.h src/rollback/push.h
 	@mkdir -p build/tests
 	$(CC) $(CFLAGS_TEST) $(SANITIZE) -o $@ tests/net/freecam_test.c src/client/freecam.c -lm
 
-build/tests/freecam_test.exe: tests/net/freecam_test.c src/client/freecam.c src/client/freecam.h
+build/tests/freecam_test.exe: tests/net/freecam_test.c src/client/freecam.c src/client/freecam.h src/rollback/push.h
 	@mkdir -p build/tests
 	$(MINGW64) $(CFLAGS_TEST) -static -o $@ tests/net/freecam_test.c src/client/freecam.c -lm
 

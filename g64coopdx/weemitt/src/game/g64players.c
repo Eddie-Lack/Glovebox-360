@@ -93,6 +93,8 @@ s32 g64Member[G64_MAX_PLAYERS] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 
 u16 g64Buttons[G64_MAX_PLAYERS];
 s8 g64StickX[G64_MAX_PLAYERS];
 s8 g64StickY[G64_MAX_PLAYERS];
+u8 g64Push[G64_MAX_PLAYERS];
+s32 g64PushNow;
 
 /* The bytes of handControl and player: player starts inside handControl's last word (gen/ram.S), so they're one
    block. */
@@ -983,10 +985,13 @@ static void player_frame(s32 p) {
     Vec3 tempVect;
     if (deltaNewFrame) {
         OSContPad saved = controllerdata[ActiveController];
+        s32 savedPush = g64PushNow;
         controllerdata[ActiveController].button = g64Buttons[g64Member[p]];
         controllerdata[ActiveController].stick_x = g64StickX[g64Member[p]];
         controllerdata[ActiveController].stick_y = g64StickY[g64Member[p]];
+        g64PushNow = g64Push[g64Member[p]];
         ReadController(ActiveController);
+        g64PushNow = savedPush;
         controllerdata[ActiveController] = saved;
     }
     RestartPlayer();

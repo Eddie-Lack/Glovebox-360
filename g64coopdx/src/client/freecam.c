@@ -1,6 +1,8 @@
 /* The free camera (freecam.h). */
 #include "freecam.h"
 
+#include "../rollback/push.h"
+
 #include <math.h>
 #include <string.h>
 
@@ -57,6 +59,7 @@ static int8_t clamp_axis(float v) {
 
 void g64_freecam_input(g64_freecam *f, uint16_t *buttons, int8_t *x, int8_t *y) {
     float d, c, s, sx, sy;
+    int push = 0;
     if (!f->active)
         return;
     if (*buttons & G64_FC_CRIGHT)
@@ -66,7 +69,7 @@ void g64_freecam_input(g64_freecam *f, uint16_t *buttons, int8_t *x, int8_t *y) 
     *buttons = (uint16_t)(*buttons & ~(G64_FC_CLEFT | G64_FC_CRIGHT));
     sx = (float)*x;
     sy = (float)*y;
-    /* The game reads a resting stick and the d-pad as a full stick (controller.c), and only in levels. */
+    /* The game reads the d-pad while the stick rests (controller.c), and only in levels. */
     if (*x == 0 && *y == 0 && (*buttons & G64_FC_DPAD)) {
         if (*buttons & 0x0800)
             sy = 79.0f;
@@ -76,6 +79,7 @@ void g64_freecam_input(g64_freecam *f, uint16_t *buttons, int8_t *x, int8_t *y) 
             sx = -79.0f;
         else if (*buttons & 0x0100)
             sx = 79.0f;
+        push = 1;
         *buttons = (uint16_t)(*buttons & ~G64_FC_DPAD);
     }
     if (sx == 0.0f && sy == 0.0f)
@@ -85,6 +89,13 @@ void g64_freecam_input(g64_freecam *f, uint16_t *buttons, int8_t *x, int8_t *y) 
     d = f->gameYaw - f->yaw;
     c = cosf(d);
     s = sinf(d);
+    if (push) {
+        /* The d-pad's own strength in the turned direction (push.h). */
+        *buttons |= RB_PUSH_BUTTONS;
+        *x = (int8_t)lroundf(sx * c + sy * s);
+        *y = (int8_t)lroundf(-sx * s + sy * c);
+        return;
+    }
     *x = clamp_axis(sx * c + sy * s);
     *y = clamp_axis(-sx * s + sy * c);
 }

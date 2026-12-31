@@ -58,6 +58,7 @@ static uint32_t now_ms(void) {
 #include "prmenu.h"
 #include "prbind.h"
 #include "prtools.h"
+#include "../rollback/push.h"
 #include "../../weemitt/src/game/g64practice.h"
 #include "../../weemitt/src/game/g64prview.h"
 #include "../../weemitt/src/game/g64customdef.h"
@@ -4547,8 +4548,10 @@ static void practice_read(const rb_input *in) {
     practiceInfo.levelFrames = counts[0];
     practiceInfo.framesRun = counts[1];
     practiceInfo.buttons = in->buttons;
-    practiceInfo.stickX = in->x;
-    practiceInfo.stickY = in->y;
+    if (rb_push_is(in->buttons, in->x, in->y))
+        practiceInfo.buttons = (uint16_t)(in->buttons & ~RB_PUSH_BUTTONS);
+    practiceInfo.stickX = rb_push_stick(in->x);
+    practiceInfo.stickY = rb_push_stick(in->y);
     practiceInfo.have = 1;
     /* A test: G64_TEST_PRACTICE_LOG=1 writes the HUD's counts when the in-game timer passes each second. */
     if (getenv("G64_TEST_PRACTICE_LOG") && counts[0] / 20 != practiceTold) {
@@ -5902,8 +5905,12 @@ static void pr_record_step(rb_input *in, int ownPress) {
         }
         in->buttons = prRec[prRecFrame].b;
         /* A recording from a file may hold any stick: it plays back as far as a controller's stick goes. */
-        in->x = (int8_t)(prRec[prRecFrame].x < -80 ? -80 : prRec[prRecFrame].x > 80 ? 80 : prRec[prRecFrame].x);
-        in->y = (int8_t)(prRec[prRecFrame].y < -80 ? -80 : prRec[prRecFrame].y > 80 ? 80 : prRec[prRecFrame].y);
+        in->x = prRec[prRecFrame].x;
+        in->y = prRec[prRecFrame].y;
+        if (!rb_push_is(in->buttons, in->x, in->y)) {
+            in->x = rb_push_stick(in->x);
+            in->y = rb_push_stick(in->y);
+        }
         prRecFrame++;
     } else if (prRecording && frame >= prRecStart) {
         if (practiceGate.paused || practiceGate.slow > 1) {
