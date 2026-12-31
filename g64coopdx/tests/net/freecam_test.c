@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "../../src/client/freecam.h"
+#include "../../src/rollback/push.h"
 
 static int failures;
 
@@ -56,11 +57,38 @@ int main(void) {
     g64_freecam_input(&f, &buttons, &x, &y);
     check(abs(x) == 80 && y == 0, "a quarter turn: up on the stick is a side for the game's camera");
 
-    /* The d-pad, read as a full stick, is turned too, and its buttons go. C-left and C-right turn the camera and go;
-       C-up stays. */
+    /* The d-pad is turned too and becomes a push. C-left and C-right turn the camera and go; C-up stays. */
     buttons = 0x0800 | 0x0002 | 0x0008, x = 0, y = 0;
     g64_freecam_input(&f, &buttons, &x, &y);
-    check(buttons == 0x0008 && abs(x) >= 78 && abs(y) <= 8, "the d-pad is turned, C-left goes and C-up stays");
+    check(buttons == (RB_PUSH_BUTTONS | 0x0008) && abs(x) >= 78 && abs(y) <= 8,
+          "the d-pad is turned, C-left goes and C-up stays");
+
+    /* The push is as long as the d-pad's own at every angle between the cameras: 79 for one direction and 111.7 for
+       two. */
+    {
+        static const uint16_t pads[8] = {0x0800, 0x0900, 0x0100, 0x0500, 0x0400, 0x0600, 0x0200, 0x0A00};
+        int d, i, marked = 1, stick = 1;
+        float worst = 0.0f, turn = 0.0f, yaw = f.yaw;
+        for (d = 0; d < 360; d++)
+            for (i = 0; i < 8; i++) {
+                float want = i % 2 ? 79.0f * sqrtf(2.0f) : 79.0f, angle = (float)i * 0.7853982f, a;
+                f.yaw = f.gameYaw - (float)d * 3.14159265f / 180.0f;
+                buttons = pads[i], x = 0, y = 0;
+                g64_freecam_input(&f, &buttons, &x, &y);
+                marked &= rb_push_is(buttons, x, y);
+                worst = fmaxf(worst, fabsf(hypotf(x, y) - want));
+                a = remainderf(atan2f(x, y) - angle - (float)d * 3.14159265f / 180.0f, 6.2831853f);
+                turn = fmaxf(turn, fabsf(a));
+                buttons = pads[i], x = 0, y = 80;
+                g64_freecam_input(&f, &buttons, &x, &y);
+                stick &= buttons == pads[i] && abs(x) <= 80 && abs(y) <= 80;
+            }
+        f.yaw = yaw;
+        check(marked && worst < 0.75f && turn < 0.01f, "the d-pad keeps its strength and direction at every angle");
+        check(stick, "a held stick is no push: the d-pad's buttons stay as they came");
+    }
+    check(!rb_push_is(RB_PUSH_BUTTONS, 0, 0) && !rb_push_is(RB_PUSH_BUTTONS, 112, 112) && !rb_push_is(0x0900, 79, 79),
+          "a push is never longer than the d-pad's");
 
     /* Mouse down raises the camera; with invertY it lowers it. */
     {

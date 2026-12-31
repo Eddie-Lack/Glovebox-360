@@ -62,6 +62,10 @@ extern s32 g64Member[G64_MAX_PLAYERS];
 extern u16 g64Buttons[G64_MAX_PLAYERS];
 extern s8 g64StickX[G64_MAX_PLAYERS];
 extern s8 g64StickY[G64_MAX_PLAYERS];
+/* 1 for a player whose stick is the D-pad's push, turned by the free camera (src/rollback/push.h). engine_game.c sets
+   them for one frame. g64PushNow is the value for the player whose controller ReadController reads. */
+extern u8 g64Push[G64_MAX_PLAYERS];
+extern s32 g64PushNow;
 
 /* The extra players' slots, as copies of the first player. G64ExtraPlayersStep calls it in a level's first frame of
    play. */

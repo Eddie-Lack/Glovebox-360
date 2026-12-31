@@ -1,5 +1,6 @@
 /* Glover behind rb_game_ops (engine_game.h). */
 #include "engine_game.h"
+#include "push.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -96,6 +97,8 @@ void G64PlayerActionAt(int player, int action, int arg);
    its argument (the pause menu's Checkpoint's gate) in the stick's y. */
 #define ACTION_BUTTON 0x0080
 extern signed char g64StickX[16], g64StickY[16];
+extern unsigned char g64Push[16];
+extern int g64PushNow;
 int port_game_frame(PortFrameTask *tasks, int max);
 unsigned int port_fpu_enter(void);
 void port_fpu_leave(unsigned int saved);
@@ -142,8 +145,11 @@ static void step_game(void *game, const rb_input *given, int players) {
     unsigned present = 0, acted = 0, noStick;
     unsigned short raw[16];
     signed char sx[16], sy[16];
+    signed char pushX[16], pushY[16];
     rb_input in[16];
     enter(g);
+    memset(pushX, 0, sizeof pushX);
+    memset(pushY, 0, sizeof pushY);
     /* A player that the computer plays gets its controller from the game (weemitt's g64bots.c), whatever its machine
        sent. */
     memset(in, 0, sizeof in);
@@ -151,6 +157,12 @@ static void step_game(void *game, const rb_input *given, int players) {
         unsigned short yaw[16], pitch[16];
         for (p = 0; p < players && p < 16; p++) {
             in[p] = given[p];
+            /* The modes and scripts below see a push (push.h) as a stick. */
+            if (in[p].present && !(in[p].buttons & ACTION_BUTTON) && rb_push_is(in[p].buttons, in[p].x, in[p].y)) {
+                pushX[p] = in[p].x, pushY[p] = in[p].y;
+                in[p].buttons &= (uint16_t)~RB_PUSH_BUTTONS;
+                in[p].x = rb_push_stick(pushX[p]), in[p].y = rb_push_stick(pushY[p]);
+            }
             raw[p] = in[p].buttons, sx[p] = in[p].x, sy[p] = in[p].y;
             yaw[p] = in[p].look_yaw, pitch[p] = in[p].look_pitch;
         }
@@ -284,7 +296,24 @@ static void step_game(void *game, const rb_input *given, int players) {
         for (p = 0; p < players && p < 16; p++)
             g64Buttons[p] &= (unsigned short)~0x0040u;
     }
+    /* A push reaches the game whole when no mode above changed its stick, or only turned an axis round. */
+    for (p = 0; p < players && p < 16; p++) {
+        int x = g64StickX[p], y = g64StickY[p];
+        if ((!pushX[p] && !pushY[p]) || G64IsBot(p) || abs(x) != abs(rb_push_stick(pushX[p])) ||
+            abs(y) != abs(rb_push_stick(pushY[p])))
+            continue;
+        g64StickX[p] = (signed char)(x < 0 ? -abs(pushX[p]) : abs(pushX[p]));
+        g64StickY[p] = (signed char)(y < 0 ? -abs(pushY[p]) : abs(pushY[p]));
+        g64Push[p] = 1;
+    }
+    g64PushNow = g64Push[q];
+    if (g64PushNow) {
+        port_stick_x = g64StickX[q];
+        port_stick_y = g64StickY[q];
+    }
     lastCount = port_game_frame(lastTasks, RB_ENGINE_MAX_TASKS);
+    memset(g64Push, 0, sizeof g64Push);
+    g64PushNow = 0;
     engine_count_logic(engine);
     g->live = 1;
 }

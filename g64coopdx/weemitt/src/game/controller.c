@@ -202,6 +202,12 @@ void ReadController(s32 cntlr) {
             pad[cntlr].stickX = 79;
         }
     }
+    /* g64coopdx: the D-pad turned by the free camera (src/rollback/push.h) has the strength of the D-pad above: no
+       dead zone. */
+    if (cntlr == ActiveController && g64PushNow) {
+        pad[cntlr].stickX = controllerdata[cntlr].stick_x;
+        pad[cntlr].stickY = controllerdata[cntlr].stick_y;
+    }
     /* g64coopdx: an extra game mode's reversed stick (g64chaos.h). Off unless a script turns it on. */
     if (cntlr == ActiveController && !pauseMode && G64ChaosReversed()) {
         pad[cntlr].stickX = -pad[cntlr].stickX;

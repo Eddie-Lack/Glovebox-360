@@ -4,7 +4,8 @@
  *     camera written there never reaches the game.
  *   - The stick. Glover reads the stick by the angle of its own camera (hand.c, ProcessInput). The stick is turned by
  *     the angle between the free camera and the game's camera before it becomes this player's input. Up then moves
- *     the glove away from the free camera. The turned stick is a normal input, which the rollback core carries.
+ *     the glove away from the free camera. The turned stick is a normal input, which the rollback core carries. A
+ *     d-pad press is turned too and keeps the d-pad's strength (src/rollback/push.h).
  * While the free camera is on, the C-left and C-right buttons turn it, and the game doesn't get them. C-up and C-down
  * still reach the game: C-up's look-around mode shows the game's camera.
  *
@@ -45,9 +46,9 @@ void g64_freecam_motion(g64_freecam *f, int dx, int dy, int sensitivity);
  * says whether a free camera may stand in (G64ViewCamera), and key names the game (its instance). Writes the free
  * camera's place to out and returns 1, or returns 0 when the game's camera stays. */
 int g64_freecam_view(g64_freecam *f, const float game[3], const float target[3], int allowed, int key, float out[3]);
-/* One game frame of input: the C-left and C-right buttons turn the camera and leave *buttons, and the stick (or the
- * d-pad, which the game reads as a full stick when the stick rests) is turned by the angle between the two cameras.
- * Does nothing while the last view used the game's camera. */
+/* One game frame of input: the C-left and C-right buttons turn the camera and leave *buttons, and the stick is turned by
+ * the angle between the two cameras. While the stick rests, the d-pad is turned in its place and becomes a push
+ * (src/rollback/push.h). Does nothing while the last view used the game's camera. */
 void g64_freecam_input(g64_freecam *f, uint16_t *buttons, int8_t *x, int8_t *y);
 
 #endif
