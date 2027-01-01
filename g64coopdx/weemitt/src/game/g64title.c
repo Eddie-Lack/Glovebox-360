@@ -187,9 +187,9 @@ static const char logoName[] = "G64COOPDX";
 /* The bars turn around a point left of their middle: in the menu's layout they move right by this much, and their
    middle meets the text's. */
 #define MENU_BAR_SHIFT 9.0f
-/* The fingertip of the pointer's glove, from the pointer's place (ballPicOL). */
-#define POINTER_TIP_X 15.0f
-#define POINTER_TIP_Y (-6.0f)
+/* Where the pointer's ball meets the ground at the bottom of its bounce, from the pointer's place (ballPicOL). */
+#define POINTER_TIP_X 3.0f
+#define POINTER_TIP_Y 14.0f
 /* The glove's place in the menu's layout, at the right above the panels. */
 #define MENU_GLOVE_X -110.0f
 #define MENU_GLOVE_Y 62.0f
@@ -1833,7 +1833,7 @@ s32 G64TitleMenu(void) {
         style_rows(pulse);
     hits.count = page.count;
     /* The pointer glides to the chosen row, as in the game's menus. While the mouse is in use it stands at the
-       mouse: the glove's fingertip is the mouse's place. */
+       mouse: the ball lands on the mouse's place. */
     if (pointerOn) {
         aimBallX = (s32)(pointerX - POINTER_TIP_X);
         aimBallY = (s32)(pointerY - POINTER_TIP_Y);
