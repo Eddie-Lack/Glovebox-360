@@ -1851,7 +1851,7 @@ def mouse(args, work, display, shots):
         move_to(display, pid, 620, 330)
         time.sleep(0.5)
         at = screenshot(pid, display)
-        box = (520, 300, 640, 360)
+        box = (540, 240, 660, 310)
         xmouse(display, pid, "key", "Down")
         time.sleep(1.5)
         back = screenshot(pid, display)
