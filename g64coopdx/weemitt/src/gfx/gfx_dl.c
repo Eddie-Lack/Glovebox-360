@@ -147,6 +147,20 @@ void gfx_hud_side(unsigned int addr, int side) {
     hudList = -1;
 }
 
+void gfx_hud_hold(int on) {
+    static HudList held[2];
+    static int heldNext;
+
+    if (on) {
+        memcpy(held, hudLists, sizeof held);
+        heldNext = hudNext;
+    } else {
+        memcpy(hudLists, held, sizeof held);
+        hudNext = heldNext;
+    }
+    hudList = -1;
+}
+
 /* The side of the command at addr in a list that a task runs. */
 static void hud_at(u32 addr) {
     const HudList *l;

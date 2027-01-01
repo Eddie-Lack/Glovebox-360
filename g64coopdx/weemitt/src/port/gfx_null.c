@@ -29,6 +29,9 @@ void gfx_hud_frame(unsigned int lo, unsigned int hi) {
 void gfx_hud_side(unsigned int addr, int side) {
 }
 
+void gfx_hud_hold(int on) {
+}
+
 void gfx_set_memory_base(uintptr_t base) {
 }
 
