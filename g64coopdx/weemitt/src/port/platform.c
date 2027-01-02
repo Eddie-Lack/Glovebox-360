@@ -46,6 +46,7 @@ int engine_load(struct Engine *e, const void *buffer);
 #include "../game/g64title.h"
 #include "g64version.h"
 #endif
+#include "../game/g64customdef.h"
 #include "settings.h"
 #include "mouselook.h"
 #include "stickgate.h"
@@ -2157,6 +2158,7 @@ static int *setting_field(int which, int *min, int *max) {
     case PORT_SET_SOLO_LONG_SOUND: *max = 1; return &st->soloLongSound;
     case PORT_SET_CONSOLE_PICTURE: *max = 1; return &st->consolePicture;
     case PORT_SET_UPDATE_CHECK: *max = 1; return &st->updateCheck;
+    case PORT_SET_CHRISTMAS: *max = 1; return &st->christmas;
     default: return NULL;
     }
 }
@@ -2192,6 +2194,9 @@ void port_set_setting(int which, int value) {
         value = value >= 8 ? 8 : value >= 4 ? 4 : value >= 2 ? 2 : 0;
     }
     *v = value < min ? min : value > max ? max : value;
+    if (which == PORT_SET_CHRISTMAS) {
+        netplay_set_christmas(*v);
+    }
     if (which == PORT_SET_VSYNC) {
         SDL_GL_SetSwapInterval(*v ? 1 : 0);
     }
@@ -4510,6 +4515,9 @@ int main(int argc, char **argv) {
         copy_first_settings(settingsFile);
         settings_load(&settings, settingsFile);
         fileSettings = settings;
+#ifdef PORT_STUDIO
+        netplay_set_christmas(settings.christmas);
+#endif
         if (settings.logFile && opt.logPath == NULL) {
             char logFile[512];
 
@@ -4881,6 +4889,14 @@ menu_again:
                    Ballworld comes first: it picks the save file. */
                 apply_logic_settings(&settings);
                 g64_launcher_solo();
+                {
+                    /* SETTINGS' CHRISTMAS: solo has no session to carry the custom options. */
+                    extern void G64CustomSet(const short *values);
+                    short custom[G64C_COUNT];
+                    g64_custom_defaults(custom);
+                    custom[G64C_CHRISTMAS] = (short)(settings.christmas != 0);
+                    G64CustomSet(custom);
+                }
                 {
                     /* A test: G64_TEST_AP_ENTRANCES=WORLD:B0,...,B29 plays solo as an Archipelago run without a
                        server: the entrance at level bit k leads to the level of bit Bk, or stays the game's when Bk is

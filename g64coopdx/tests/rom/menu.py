@@ -236,16 +236,17 @@ STYLE_FOURTH = [None, (80, 89), (60, 123), (80, 89), (100, 192)]
 
 
 def styles(args, work, display, shots):
-    """The menu's styles. SETTINGS's APPEARANCE has PLAYER, MENU STYLE and PAUSE MENU; right on MENU STYLE sets LIST
-    and settings.ini keeps it. Then each style from settings.ini: HOST GAME shows the style's number of rows, and in
+    """The menu's styles. SETTINGS's APPEARANCE has PLAYER, MENU STYLE, PAUSE MENU and CHRISTMAS; right on MENU STYLE
+    sets LIST and settings.ini keeps it. Then each style from settings.ini: HOST GAME shows the style's number of rows, and in
     TILES the grid's right goes to the tile beside."""
     ok = True
     wait = ["w"] * 4
     keys = ["w"] * 40 + ["down", "down", "down", "a"] + wait + ["a"] + wait + ["down", "right"] + wait + ["b", "b"]
     one = Program(args, work, "styles", display, {"G64_LAUNCHER_KEYS": ",".join(keys)}, [])
     try:
-        ok &= check(one.wait_for(r"start screen page: APPEARANCE\nstart screen rows: PLAYER, MENU STYLE, PAUSE MENU\n",
-                                 180) is not None, "APPEARANCE has PLAYER, MENU STYLE and PAUSE MENU")
+        ok &= check(one.wait_for(r"start screen page: APPEARANCE\n"
+                                 r"start screen rows: PLAYER, MENU STYLE, PAUSE MENU, CHRISTMAS\n",
+                                 180) is not None, "APPEARANCE has PLAYER, MENU STYLE, PAUSE MENU and CHRISTMAS")
         # In LIST the first page shows its sixth row, EXIT, with the others.
         ok &= check(one.wait_for(r"start screen rows: SINGLEPLAYER, MULTIPLAYER, LEVEL EDITOR, SETTINGS, MODS, EXIT\n",
                                  60) is not None, "right on MENU STYLE sets LIST: the first page shows all six rows")

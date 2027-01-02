@@ -108,7 +108,9 @@ enum { PORT_SET_VSYNC, PORT_SET_MAX_FPS, PORT_SET_RENDER_SCALE, PORT_SET_MSAA, P
        /* The updater's check at the start (src/update/update.h), 0 or 1. */
        PORT_SET_UPDATE_CHECK,
        /* The start screen's menu style (G64_TITLE_STYLE_ in src/game/g64title.h), 0 to 4. */
-       PORT_SET_MENU_STYLE };
+       PORT_SET_MENU_STYLE,
+       /* SETTINGS' CHRISTMAS (settings.ini's christmas): every game that starts here has the custom option, 0 or 1. */
+       PORT_SET_CHRISTMAS };
 int port_setting(int which);
 void port_set_setting(int which, int value);
 /* Reads the player's saved name (name.txt in the program's folder) unless a name was already given. */

@@ -736,8 +736,8 @@ static void test_pack(uint32_t *clock) {
     info.levSize = 20000;
     info.scriptSize = 660;
     info.modelsSize = 3000;
-    check(G64_PROTOCOL == 37 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(36, clock),
-          "the protocol is 36, and a hello of protocol 35 is refused");
+    check(G64_PROTOCOL == 38 && hello_joins(G64_PROTOCOL, clock) && !hello_joins(37, clock),
+          "the protocol is 38, and a hello of protocol 37 is refused");
     {
         /* A joiner without the pack, and one with another pack, before the start. */
         net_socket *hs = net_open(0, err, sizeof err), *s1 = net_open(0, err, sizeof err), *s2 = net_open(0, err, sizeof err);

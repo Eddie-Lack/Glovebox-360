@@ -14,6 +14,7 @@ PORT_C_BEGIN
 #include "g64mods.h"
 #include "g64rules.h"
 #include "g64hide.h"
+#include "g64xmas.h"
 #include "g64hoops.h"
 #include "g64pod.h"
 #include "g64chaos.h"
@@ -920,6 +921,26 @@ void DrawActor(Actor *ptr) {
         }
         /* g64coopdx: each player's glove and ball in that player's color, through the renderer's tint (gfx_dl.c). */
         u32 tint = hideModel != NULL ? 0 : G64ActorTint(ptr);
+        /* g64coopdx: the custom option CHRISTMAS: the renderer puts snow on the ground and ice on the water
+           (G_NOOP 8 in gfx_dl.c). */
+        s32 xmas = hideModel != NULL ? 0 : G64XmasDrawKind(ptr);
+        if (xmas == 2) {
+            f32 thin[4];
+            s32 k;
+            s32 j;
+            for (k = 0; G64XmasThin(ptr, k, thin); k++) {
+                for (j = 0; thin[3] != 0.0f && j < 3; j++) {
+                    glistp->words.w0 = 0xC0000009;
+                    memcpy(&glistp->words.w1, &thin[j == 0 ? 0 : j + 1], 4);
+                    glistp++;
+                }
+            }
+        }
+        if (xmas) {
+            glistp->words.w0 = 0xC0000008;
+            glistp->words.w1 = (u32)xmas;
+            glistp++;
+        }
         if (tint) {
             glistp->words.w0 = 0xC0000000;
             glistp->words.w1 = 0x67000000 | tint;
@@ -1031,6 +1052,11 @@ void DrawActor(Actor *ptr) {
         if (tint) {
             glistp->words.w0 = 0xC0000000;
             glistp->words.w1 = 0x67000000;
+            glistp++;
+        }
+        if (xmas) {
+            glistp->words.w0 = 0xC0000008;
+            glistp->words.w1 = 0;
             glistp++;
         }
     }

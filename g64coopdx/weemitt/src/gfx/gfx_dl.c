@@ -192,6 +192,8 @@ static void hud_at(u32 addr) {
 /* A vertex in the RSP's buffer: as the GPU gets it, and its clip codes for G_CULLDL. */
 typedef struct RspVertex {
     GfxVertex v;
+    float world[3]; /* g64coopdx: the point in the world, through the model matrix alone (the game's view is part of
+                       its projection) */
     u8 clip;
     u8 wide;  /* drawn with the widened 3D view (see view_is_wide) */
 } RspVertex;
@@ -246,6 +248,9 @@ static struct {
     int modelPending;   /* g64coopdx: a model swap's kind + 1, drawn at the next model matrix (gfx_swap.c) */
     int modelSkip;      /* g64coopdx: the named glove's or ball's own triangles are left out */
     int outline;        /* g64coopdx: the triangles belong to a start screen bar, outlined in black (G_NOOP, below) */
+    int winter;         /* g64coopdx: the triangles take snow (1) or are iced water (2) (G_NOOP 8, below) */
+    float thin[3];      /* g64coopdx: a thin section of the ice as its words come (G_NOOP 9, below) */
+    int thinFill;
     /* g64coopdx: an eye's picture (gfx_dl_set_eye). proj is then the eye's projection, and these keep the game's. */
     float gameProj[16]; /* the projection as the game's commands made it; proj when no eye is set */
     float loadedP[16];  /* the latest projection loaded (G_MTX_LOAD): the game's perspective */
@@ -753,6 +758,10 @@ static void load_vertices(u32 addr, int n, int v0) {
         v->w = cw;
         v->s = s * rsp.texScale[0] / 32.0f;
         v->t = t * rsp.texScale[1] / 32.0f;
+        v->snow = v->ice = v->wx = v->wz = 0.0f;
+        rv->world[0] = x * mv[0] + y * mv[4] + z * mv[8] + mv[12];
+        rv->world[1] = x * mv[1] + y * mv[5] + z * mv[9] + mv[13];
+        rv->world[2] = x * mv[2] + y * mv[6] + z * mv[10] + mv[14];
         if (gm & GM_LIGHTING) {
             /* The normal in eye space, then the ambient light plus each directional light. */
             float nx = (s8)p[12];
@@ -920,6 +929,29 @@ static void outline_copies(const GfxVertex *poly, int n, int wide) {
     gfx_render_outline(0);
 }
 
+/* g64coopdx: the custom option CHRISTMAS (G_NOOP 8). Snow lies on a triangle that faces up: all of it on a flat
+   one, none on one steeper than about 55 degrees. A triangle's front is the side its corners run around
+   counterclockwise. Iced water is every triangle of a water's surface. */
+#define SNOW_FROM 0.55f
+#define SNOW_FULL 0.8f
+static void winter_triangle(GfxVertex *tri, const float *a, const float *b, const float *c) {
+    float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    float vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    float len = sqrtf(nx * nx + ny * ny + nz * nz);
+    float up = len > 0.0f ? ny / len : 0.0f;
+    float snow = up <= SNOW_FROM ? 0.0f : up >= SNOW_FULL ? 1.0f : (up - SNOW_FROM) / (SNOW_FULL - SNOW_FROM);
+    const float *w[3] = {a, b, c};
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        tri[k].snow = rsp.winter == 1 ? snow : 0.0f;
+        tri[k].ice = rsp.winter == 2 ? 1.0f : 0.0f;
+        tri[k].wx = w[k][0];
+        tri[k].wz = w[k][2];
+    }
+}
+
 static void triangle(int i0, int i1, int i2) {
     const GfxVertex *a;
     int back = 0;
@@ -946,6 +978,9 @@ static void triangle(int i0, int i1, int i2) {
         tri[1].r = tri[2].r = a->r;
         tri[1].g = tri[2].g = a->g;
         tri[1].b = tri[2].b = a->b;
+    }
+    if (rsp.winter) {
+        winter_triangle(tri, rsp.vtx[i0].world, rsp.vtx[i1].world, rsp.vtx[i2].world);
     }
     if (tri[0].z + tri[0].w < 0.0f || tri[1].z + tri[1].w < 0.0f || tri[2].z + tri[2].w < 0.0f) {
         poly = clipped;
@@ -999,6 +1034,7 @@ static void screen_vertex(GfxVertex *v, float x, float y, float z, float s, floa
     v->y = 1.0f - y / (SCREEN_H / 2);
     v->z = z;
     v->w = 1.0f;
+    v->snow = v->ice = v->wx = v->wz = 0.0f;
     if (eye.on && screenMap != SCREEN_EYE) {
         /* g64coopdx: the corner in the eye's clip space (gfx_dl_set_eye). The panel keeps the depth; a backdrop lies
            far away along the way the game's own view would show it, and keeps its depth too. */
@@ -1282,6 +1318,7 @@ static void sky_vertex(GfxVertex *v, float x, float y, float s, float t, const f
     v->w = c[3];
     /* Far away, as the backdrop's depth on the screen: the nearest depth, which the game's backdrops have. */
     v->z = -0.9999f * c[3];
+    v->snow = v->ice = v->wx = v->wz = 0.0f;
     v->r = shade[0];
     v->g = shade[1];
     v->b = shade[2];
@@ -1833,6 +1870,17 @@ static void command(u32 op, u32 w0, u32 w1) {
                 /* g64coopdx: a glove's or ball's name starts a model swap's place; the end of the name ends it. */
                 rsp.modelPending = (w1 >> 24) == 0x03 && gfx_swap_model_has((int)(w1 & 1)) ? (int)(w1 & 1) + 1 : 0;
                 rsp.modelSkip = 0;
+            } else if ((w0 & 0xFFFFFF) == 8) {
+                /* 8: the custom option CHRISTMAS (src/game/object.c). The triangles that follow take snow (a second
+                   word of 1) or are iced water (2), up to a second word of 0. */
+                rsp.winter = w1 <= 2 ? (int)w1 : 0;
+            } else if ((w0 & 0xFFFFFF) == 9) {
+                /* 9: a thin section of that ice, in three commands: the bits of its x, its z and its radius. */
+                memcpy(&rsp.thin[rsp.thinFill], &w1, sizeof(float));
+                if (++rsp.thinFill == 3) {
+                    rsp.thinFill = 0;
+                    gfx_render_thin(rsp.thin[0], rsp.thin[1], rsp.thin[2]);
+                }
             } else if ((w0 & 0xFFFFFF) == 7) {
                 /* 7: the farthest move between two game frames that still blends, for this frame's models and
                    camera, in world units. 0 is the renderer's own limits. Glod's pods move faster than they allow. */
@@ -1980,6 +2028,8 @@ void gfx_dl_begin_frame(void) {
     rsp.tinted = 0;
     rsp.texPairs = 0;
     rsp.outline = 0;
+    rsp.winter = 0;
+    rsp.thinFill = 0;
     gfx_interp_rect_group(0);
     memset(rsp.lights, 0, sizeof(rsp.lights));
     for (i = 0; i < 8; i++) {

@@ -458,6 +458,8 @@ void settings_load(Settings *st, const char *path) {
             st->soloLongSound = atoi(val) != 0;
         } else if (!strcmp(key, "check_updates")) {
             st->updateCheck = atoi(val) != 0;
+        } else if (!strcmp(key, "christmas")) {
+            st->christmas = atoi(val) != 0;
         } else if (!strcmp(key, "console_picture")) {
             st->consolePicture = atoi(val) != 0;
         } else if (!strcmp(key, "camera_follow")) {
@@ -645,7 +647,7 @@ static void for_file(const Settings *st, Settings *out) {
     KEEP(pauseStyle); KEEP(menuStyle);
     KEEP(soloChosis); KEEP(soloModels); KEEP(soloFreeCamera); KEEP(soloSkipBoot);
     KEEP(soloShortTaps); KEEP(soloRoundStick); KEEP(soloBlend); KEEP(soloLongSound); KEEP(consolePicture);
-    KEEP(updateCheck);
+    KEEP(updateCheck); KEEP(christmas);
 #undef KEEP
 }
 
@@ -704,6 +706,7 @@ int settings_save(const Settings *live, const char *path) {
             st->pauseStyle);
     fprintf(f, "# menu_style: the start screen's menu, 0 Glover, 1 list, 2 bands, 3 tiles, 4 wheel.\nmenu_style=%d\n",
             st->menuStyle);
+    fprintf(f, "# christmas: every game that starts here has snow and ice, 1 or 0.\nchristmas=%d\n", st->christmas);
     fprintf(f, "[studio]\n# The studio's windows that show: 1 or 0.\nstudio_search=%d\nstudio_input=%d\nstudio_level=%d\nstudio_states=%d\n",
             st->studioSearch, st->studioInput, st->studioLevel, st->studioStates);
     fprintf(f, "[keys]\n");
