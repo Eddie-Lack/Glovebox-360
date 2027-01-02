@@ -13,6 +13,7 @@ extern "C" {
 /* The input device in use, which the platform layer provides. The name is copied into name (empty for none). */
 enum { PORT_DEVICE_NONE, PORT_DEVICE_CONTROLLER, PORT_DEVICE_JOYSTICK };
 int port_input_device(char *name, int size);
+void port_rescan_devices(void);
 /* The same for the second device, which the debug pad uses when it is set to the second controller. */
 int port_debug_device(char *name, int size);
 
